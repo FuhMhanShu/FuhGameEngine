@@ -1,6 +1,9 @@
 # FuhGameEngine – Anforderungen
 
-Status: **Entwurf v0.1** (2026-12-07) – zur Abstimmung mit dem Maintainer.
+Status: **Entwurf v0.2** (2026-12-07) – zur Abstimmung mit dem Maintainer.
+Änderung v0.2: Zielgenres (Action-RPG, Shooter, Adventure, Aufbau-Strategie), Hardware-Tiers inklusive ARM/Raspberry Pi 4
+und rund sechs Jahre alter PCs, Ressourcenschonung als Querschnittsanforderung
+([4.3](#43-zielplattformen-und-hardware-tiers), [6.15](#615-genre-bausteine), [6.16](#616-ressourcenschonung)).
 Sprache dieses Dokuments: Deutsch. Code, Kommentare und API-Doku bleiben Englisch.
 
 Grundlage ist eine Durchsicht des Repos [FuhGlGraphics](https://github.com/FuhMhanShu/FuhGlGraphics)
@@ -34,6 +37,10 @@ Engine, mit der man ein **Spiel** baut: Eingabe, Spielschleife, Entities, Kollis
 KI, Speichern/Laden, Paketierung. FuhGlGraphics bleibt die Grafik- und Weltschicht; FuhGameEngine liegt
 **darüber**.
 
+**Zielbreite (Vorgabe des Maintainers):** Die Engine ist **genre-neutral** und soll Action-RPG, Shooter, Adventure
+und Aufbau-Strategie tragen. Spiele sollen noch auf **rund sechs Jahre alter Hardware** laufen; eine Zielplattform
+ist **ARM (Raspberry Pi 4 oder höher)**. Es wird grundsätzlich **so hardwareschonend wie möglich** programmiert.
+
 **Identität (aus FuhGlGraphics übernommen):** *„A seed becomes a living world."* Das ist der Unterschied zu
 Standard-Engines und bestimmt die Prioritäten: Die Engine muss mit **generierten, gestreamten, simulierten**
 Welten umgehen können, nicht nur mit handgebauten Levels.
@@ -49,6 +56,9 @@ Welten umgehen können, nicht nur mit handgebauten Levels.
 | P5 | **Alles, was ein Mensch im Editor tut, kann ein Command.** (`command::CommandStack`, MCP) | Editor-Änderungen an Spielobjekten laufen über Commands (undo, Log, Replay, KI-steuerbar). Laufzeit-Gameplay nicht (Performance). |
 | P6 | **Du besitzt die Schleife.** FuhGlGraphics hat kein `Engine`-Objekt. | FuhGameEngine liefert ein optionales `Application`/`Engine`-Objekt; die Subsysteme bleiben einzeln nutzbar. |
 | P7 | **Ehrlicher Scope.** Dokumentierte Grenzen statt Marketing. | Jede Anforderung hat ein Akzeptanzkriterium; Teilumsetzungen werden als solche markiert. |
+| P8 | **Hardwareschonend als Standard.** Der Verbrauch an CPU, GPU, Speicher, Bandbreite, Strom und Speichermedium ist eine Entwurfsgröße, kein Nachgedanke. | Budgets pro Hardware-Tier sind Tests ([4.3](#43-zielplattformen-und-hardware-tiers), [6.16](#616-ressourcenschonung)); „Leerlauf kostet nichts". |
+| P9 | **Genre-neutraler Kern, Genre-Bausteine obenauf.** | Der Kern kennt kein „Inventar" und keine „Einheit"; Genre-Module sind optional und werden nur gelinkt, wenn ein Spiel sie nutzt ([6.15](#615-genre-bausteine)). |
+| P10 | **Gameplay hängt nie vom Hardware-Tier ab.** Nur Optik und Dichte skalieren. | Gleiche Eingaben ergeben auf Pi 4 und High-End-PC denselben Spielzustand ([QS-4](#qs-4)). |
 
 **Nicht-Ziele**
 
@@ -58,6 +68,8 @@ Welten umgehen können, nicht nur mit handgebauten Levels.
 - Kein generischer Universal-Editor („IDE"); der Editor bleibt minimal wie in FuhGlGraphics.
 - Kein Mehrspieler im ersten Wurf ([NET-1](#614-netzwerk-optional)).
 - Kein visuelles Scripting (Blueprints o. Ä.).
+- Kein Anspruch auf **optische Parität** zwischen Hardware-Tiers. Auf dem Raspberry Pi 4 gilt „spielbar im Low-Preset" ([4.3](#43-zielplattformen-und-hardware-tiers)).
+- Kein Vulkan-Pfad, auch nicht für ARM (der Pi 4 kann Vulkan, aber FuhGlGraphics schließt ein zweites Backend aus; siehe [E-11](#9-offene-entscheidungen)).
 
 ---
 
@@ -85,7 +97,7 @@ Bestandsaufnahme, damit niemand etwas doppelt baut. Pfade beziehen sich auf FuhG
 | **UI** | Eigenes 2D-UI (Widgets, Container, Property Grid, Tree View, Menü, i18n, Text), Fenster-Eingabe-Glue ohne Qt | `ui/` |
 | **Editor** | Qt-freier Editor (Viewport, Szenenbaum, Inspector, Asset-Browser, Gizmo, Welt-Panels, Profiler) | `tools/editor/`, `editor/` |
 | **Qualitätssicherung** | ~118 Dateien in `tests/` (Label `unit` ohne GL, `gl_context` mit Mesa llvmpipe), Layering-Guard, Doc-Link-Check, CI auf Linux/Windows/macOS, Hardening-Flags | `tests/`, `tools/`, `.github/` |
-| **Plattform (via FuhGLCore)** | Windows (Win32/WGL), Linux (X11/GLX, EGL/Wayland/headless), macOS (Cocoa); GL 3.3 Core Basis, macOS bis GL 4.1 | FuhGLCore |
+| **Plattform (via FuhGLCore)** | Windows (Win32/WGL), Linux (X11/GLX, EGL/Wayland/headless), macOS (Cocoa); GL 3.3 Core Basis, macOS bis GL 4.1. **ARM64-Linux und OpenGL ES sind in der FuhGLCore-Doku nicht belegt** | FuhGLCore |
 | **Sprache/Build** | C++17 (nicht anheben), CMake ≥ 3.20, keine Drittanbieter-Abhängigkeiten außer FuhGLCore, `-ffp-contract=off` für Determinismus | `CLAUDE.md`, `CMakeLists.txt` |
 
 ---
@@ -113,6 +125,9 @@ FuhGameEngine.
 | Debug-Werkzeuge (Konsole/CVars, Debug-Draw, CPU-Profiler) | Debug-HUD, GPU-Profiler | [6.12](#612-debug--und-profiling-werkzeuge) |
 | Release-Build, Installer, Crash-Handling | nur Bibliotheks-Install | [6.13](#613-build-paketierung-distribution) |
 | Job-System / Task-Parallelität | nur Worker-Threads im Streamer | [6.1](#61-laufzeit-kern) |
+| Lauffähigkeit auf Raspberry Pi 4 / ARM und auf alter Hardware | GL-3.3-Core-Basis; Pi 4 bietet GLES 3.1 bzw. nicht-konformes Desktop-GL 3.1; HDR-Deferred-Renderer mit 34 Effekten; Effekt-Freigabe nur nach GL-Version | [4.3](#43-zielplattformen-und-hardware-tiers) |
+| Ressourcenschonung (Leerlauf, Takt, Thermik, Speichermedium) | nicht als Anforderung vorhanden | [6.16](#616-ressourcenschonung) |
+| Genre-Bausteine (Fähigkeiten, Waffen, Dialoge, Einheiten-Befehle, Wirtschaft) | nichts | [6.15](#615-genre-bausteine) |
 
 ---
 
@@ -125,11 +140,13 @@ FuhGameEngine.
 | RB-1 | **C++17**, nicht höher (wie FuhGlGraphics). | M | M0 |
 | RB-2 | CMake ≥ 3.20. Einbindung von FuhGlGraphics in dieser Reihenfolge (analog zu dessen FuhGLCore-Auflösung): `-DFUHGAME_FUHGLGRAPHICS_DIR=<pfad>` → `find_package(FuhGlGraphics)` → `FetchContent` von GitHub (Tag/Commit pinnbar). | M | M0 |
 | RB-3 | Ziel `FuhGameEngine::fuhgameengine` (+ Ziele je Modul, siehe [5.2](#52-module)); Installation mit `find_package(FuhGameEngine)`. | M | M0 |
-| RB-4 | Plattformen: Windows, Linux, macOS (wie CI von FuhGlGraphics). Auf macOS **kein** GL ≥ 4.3 (Compute): Features mit GL-4.3-Pflicht brauchen einen Fallback oder werden dort sauber deaktiviert. | M | M1 |
+| RB-4 | Plattformen: Windows, Linux (x86-64 **und ARM64/aarch64**), macOS (wie CI von FuhGlGraphics). Auf macOS und auf Low-Tier-Hardware **kein** GL ≥ 4.3 (Compute): Features mit GL-4.3-Pflicht brauchen einen Fallback oder werden dort sauber deaktiviert. | M | M1 |
 | RB-5 | Headless-Betrieb (EGL surfaceless, Mesa llvmpipe) für CI, Screenshots und Replay-Tests. | M | M1 |
 | RB-6 | Keine Drittanbieter-Bibliotheken ohne ADR (Architecture Decision Record, [Abschnitt 9](#9-offene-entscheidungen)). Wenn doch: nur hinter einer eigenen Schnittstelle, per CMake-Option abschaltbar, mit Lizenzprüfung. | M | M0 |
 | RB-7 | Compiler-Warnungen wie bei FuhGlGraphics (`-Wall -Wextra -Wpedantic`), Hardening-Flags übernehmen, `-ffp-contract=off` für alles, was den Weltzustand berührt. | M | M0 |
 | RB-8 | Qt-frei. | M | M0 |
+| RB-9 | **ARM64-Build** (Linux, aarch64) von Anfang an in CI; Release-Artefakte ohne `-march=native`, Baseline `armv8-a` (NEON) bzw. x86-64 mit SSE2-Baseline und Laufzeit-Dispatch für schnellere Pfade ([ECO-8](#616-ressourcenschonung)). | M | M0 |
+| RB-10 | **Kein x86-Wissen im Quelltext:** keine Intrinsics ohne portablen Fallback, keine Annahmen über Endianness, Cache-Zeilen- oder Seitengröße, `char`-Vorzeichen oder Ausrichtung. | M | M0 |
 
 ### 4.2 Lizenz (Klärung nötig – siehe [LIC-1](#lic-1))
 
@@ -147,6 +164,37 @@ FuhGameEngine nutzt, nutzt damit auch FuhGlGraphics und unterliegt dessen Beding
 | <a id="lic-1"></a>LIC-1 | Der Maintainer entscheidet die Lizenzlage und dokumentiert sie in `LICENSE`/`README`: (a) FuhGameEngine übernimmt dieselben Bedingungen wie FuhGlGraphics, (b) FuhGameEngine bleibt MIT und weist deutlich auf die abhängige Lizenz hin, (c) beides wird neu geordnet. Bis dahin steht im README ein Hinweis. (Das ist keine Rechtsberatung.) | M | M0 |
 | LIC-2 | Attribution „Powered by FuhGlGraphics by FuhMhanShu" ist im Player automatisch im Abspann/Info-Bildschirm-Template vorgesehen und abschaltbar nur nach schriftlicher Vereinbarung. | S | M5 |
 | LIC-3 | Jede neue Drittanbieter-Abhängigkeit hat eine eingetragene Lizenz (`THIRD_PARTY.md`), kompatibel mit LIC-1. | M | M0 |
+
+### 4.3 Zielplattformen und Hardware-Tiers
+
+Vorgaben des Maintainers: Genres Action-RPG, Shooter, Adventure, Aufbau-Strategie; Lauffähigkeit auf rund sechs
+Jahre alter Hardware; ARM (Raspberry Pi 4 oder höher) als Zielplattform; immer hardwareschonend.
+
+**Tiers** (die Zahlen sind Ausgangswerte und werden vom Pi-4-Spike in M0 und späteren Messungen bestätigt oder korrigiert):
+
+| Tier | Beispielhardware | Grafik-API | Ziel |
+| --- | --- | --- | --- |
+| **L** (Low, ARM) | Raspberry Pi 4 (≥ 4 GB), Raspberry Pi 5, vergleichbare ARM64-Boards; 4 Kerne, geteilter RAM, microSD/SSD | OpenGL ES 3.1 oder Desktop-GL 3.1 (Mesa V3D) | spielbar im Low-Preset: intern 720p (hochskaliert), 30 FPS (Pi 4); Pi 5 nach Möglichkeit mehr |
+| **M** (Mid, „6 Jahre alt") | PC von ca. 2020: 4 Kerne, 8 GB RAM, integrierte GPU (z. B. Intel UHD 620, AMD Vega 8) oder Einsteiger-Grafikkarte (z. B. GTX-1050-Klasse) | GL 3.3 bis 4.5 | Medium-Preset, 1080p mit dynamischer Skalierung, 60 FPS (iGPU: 30–60) |
+| **H** (High) | aktuelle Hardware | GL 4.3+ | alle Effekte, 60+ FPS |
+
+**Befund zum Raspberry Pi 4 (Stand der Recherche vom 2026-12-07):** Der Mesa-Treiber V3D ist für OpenGL ES 3.1 konform; Desktop-OpenGL
+wird nur als 3.1 und **nicht konform** angeboten, der Pi 5 hat dieselben Fähigkeiten. FuhGlGraphics und FuhGLCore verlangen dagegen einen
+**GL-3.3-Core-Kontext**, und FuhGLCore dokumentiert weder ARM64-Linux noch OpenGL ES. Der heutige Renderer ist ein HDR-Deferred-Renderer
+mit RGBA16F-Zielen und bis zu 34 Effekten, die Freigabe pro Effekt hängt nur von der GL-Version ab. **FuhGlGraphics läuft damit auf dem Pi 4
+heute nicht ohne Weiteres.** Das ist die größte technische Lücke der Zielvorgabe ([R-11](#11-risiken), [U-11](#u-11), [U-12](#u-12)).
+Auf Tier M ist die Lage besser: Für GL < 4.3 gibt es bereits Rückfälle (Partikel, Instanz-Culling, GPU-Skinning auf der CPU).
+
+| ID | Anforderung | Akzeptanzkriterium | Prio | MS |
+| --- | --- | --- | --- | --- |
+| TIER-1 | **Tier-Profile** L/M/H als Konfiguration (Feature-Satz, Preset, Budgets), automatisch erkannt (GL-Version und Renderer-Name, Kernzahl, RAM) und manuell überschreibbar. | Erkennung und Überschreiben per CVar und Menü; Profil im Log. | M | M1 |
+| TIER-2 | **Feature-Matrix** (`docs/tiers.md`): Jedes Engine-Feature definiert sein Verhalten je Tier (voll / reduziert / aus). Kein Feature ohne definierten Rückfall. | Matrix ist vollständig; CI-Test prüft, dass jedes registrierte Feature einen Eintrag hat. | M | M2 |
+| TIER-3 | **Gameplay-Unabhängigkeit** (P10): Welt-Hash, Simulation, KI-Entscheidungen und Spielzustand sind tier-unabhängig. Nur Optik (Dichte, Weitsicht, Effekte), Streaming-Radius und Audio-Stimmen skalieren. | Replay-Test ([QS-4](#qs-4)) liefert denselben Hash auf Tier L und Tier H. | M | M2 |
+| TIER-4 | **Low-Tier-Renderpfad** (Vorwärts-Renderer, LDR oder schmale HDR-Formate, ein Schattenkaskaden-Satz, einfacher Himmel, Instanzierung, einfaches Wasser, einfache Partikel, FXAA/Tonemap); Shader in einer GLSL-Untermenge, die auf GL 3.1 **und** GLES 3.1 läuft; **kein** Compute-/SSBO-Zwang. Umsetzung als Upstream-Arbeit ([U-11](#u-11)). | Referenzszene läuft auf Pi 4 mit ≥ 30 FPS. | M | M2 |
+| TIER-5 | **Sauberer Rückfall:** Fehlt eine GL-Fähigkeit, wird das Feature mit Warnung abgeschaltet (kein Absturz, kein schwarzes Bild); die Tier-Erkennung wählt nie ein Profil, das die GPU nicht kann. | Start auf GL 3.1 / GLES 3.1 / llvmpipe ohne Fehler. | M | M1 |
+| TIER-6 | **Referenzgeräte** und Messwerte: Pi 4 (4 GB) als Untergrenze Tier L, ein PC von ca. 2020 als Tier M; Ergebnisse je Release in `docs/benchmarks.md`. | Zahlen stehen im Repo und stammen aus reproduzierbaren Läufen. | M | M2 |
+| TIER-7 | **Ehrliche Grenzen:** Jedes Genre dokumentiert seine Tier-L-Grenzen (z. B. Einheitenzahl, Weitsicht, Weltgröße) ([6.15](#615-genre-bausteine)). | Grenzen stehen in der Doku und werden vom Benchmark geprüft. | M | M4 |
+| TIER-8 | **Textur-/Asset-Formate je Tier:** komprimierte Formate, die der Treiber unterstützt (BC auf Desktop; für GLES ETC2/ASTC je Gerät **prüfen**), Mip-Ketten, Größenstufen je Tier. | Ein Asset-Paket enthält je Tier passende Varianten oder wird beim Cook erzeugt. | S | M4 |
 
 ---
 
@@ -169,6 +217,7 @@ FuhGameEngine
    ├─ animation   Graph/Zustandsmaschine, Blending, Events, IK (setzt auf anim/)
    ├─ ai          Navmesh, Pfadsuche, Steering, Verhalten
    ├─ gameplay    Trigger, Spawn, Spielzustand, Speichern/Laden, Scripting-Brücke
+   ├─ genre       optionale Bausteine: rpg, shooter, adventure, strategy (jeweils eigenes Ziel)
    ├─ ui          Spiel-HUD-Bausteine, Menüs (setzt auf fuhglgraphics/ui)
    ├─ content     Pakete, Prefabs, Levels, Hot Reload (setzt auf AssetDatabase)
    ├─ tools       Konsole/CVars, Debug-Draw, CPU-Profiler, Replay
@@ -197,6 +246,7 @@ Spiel (eigenes Repo/Ziel)
 | `animation` | `fuhgame::animation` | core, entity, FuhGlGraphics `anim`, `character` |
 | `ai` | `fuhgame::ai` | core, entity, physics |
 | `gameplay` | `fuhgame::gameplay` | entity, physics, audio, animation, ai, FuhGlGraphics `command`, `world` |
+| `genre` (optional) | `fuhgame::genre_rpg`, `genre_shooter`, `genre_adventure`, `genre_strategy` | gameplay (der Kern kennt sie nicht) |
 | `ui` | `fuhgame::ui` | core, platform, FuhGlGraphics `ui` |
 | `content` | `fuhgame::content` | core, FuhGlGraphics `assets`, `io` |
 | `tools` | `fuhgame::tools` | core, ui |
@@ -411,7 +461,7 @@ Gameplay-Anbindung gehören nach **FuhGameEngine `animation`**.
 | CON-3 | **Hot Reload** für Shader (vorhanden), Texturen, Modelle, Audio, Prefabs, Konfig, Skripte. | Änderung auf Platte → < 1 s im laufenden Spiel sichtbar. | S | M4 |
 | CON-4 | **Packaging (Cook):** Assets für Release verarbeiten (Textur-Kompression soweit unterstützt, Mesh-Packs vorhanden `mesh_pack`), in Paketdateien mit Index und Prüfsumme; Lade-Reihenfolge/Priorität. | Spiel startet aus einem einzigen Paketordner ohne Quell-Assets. | M | M5 |
 | CON-5 | **Prozedurale Assets bleiben prozedural:** Seed + Parameter (Welten, Charaktere, Pflanzen) werden als Daten gespeichert, nicht als erzeugte Meshes, wenn deterministisch reproduzierbar; Cache (`asset_cache`) nutzen. | Charakter-Variante aus Seed identisch zwischen Editor und Spiel. | S | M4 |
-| CON-6 | **Texturformate/Kompression:** Plan für BC7/BC5 (Charakter-Pipeline beschreibt BC-Descriptoren); Decoder-Grenzen von FuhGlGraphics (kein Adam7/progressives JPEG) im Import-Hinweis. | Import meldet unterstützte/nicht unterstützte Formate verständlich. | S | M5 |
+| CON-6 | **Texturformate/Kompression je Tier** ([TIER-8](#43-zielplattformen-und-hardware-tiers)): BC7/BC5 für Desktop (Charakter-Pipeline beschreibt BC-Descriptoren), ETC2/ASTC für ARM/GLES nach Geräteprüfung; Decoder-Grenzen von FuhGlGraphics (kein Adam7/progressives JPEG) im Import-Hinweis. | Import meldet unterstützte/nicht unterstützte Formate verständlich; Cook erzeugt Varianten je Tier. | M | M4 |
 | CON-7 | **Eigenes Spiel-Format-Versionierung:** Jede persistierte Datei trägt Formatversion. | Siehe SYS-6/SAV-2. | M | M3 |
 
 ### 6.11 Editor und MCP
@@ -454,22 +504,99 @@ Der vorhandene Editor ist bewusst minimal. FuhGameEngine erweitert ihn nur um da
 
 | ID | Anforderung | Prio | MS |
 | --- | --- | --- | --- |
-| <a id="net-1"></a>NET-1 | Kein Netzwerk im ersten Wurf. Architektur-Entscheidungen (Fixed Step, Determinismus, Handles, Command-Replay) bleiben so, dass **Lockstep/Rollback** oder **Server-Autorität** später möglich ist. Welt ist per Seed teilbar (nur Parameter übertragen, Welt auf Clients erzeugen, `worldHash` abgleichen). | K | M6+ |
+| <a id="net-1"></a>NET-1 | Kein Netzwerk im ersten Wurf. Architektur-Entscheidungen (Fixed Step, Determinismus, Handles, Command-Replay) bleiben so, dass **Lockstep/Rollback** oder **Server-Autorität** später möglich ist. Welt ist per Seed teilbar (nur Parameter übertragen, Welt auf Clients erzeugen, `worldHash` abgleichen). Genre-Bezug: Strategie → **Lockstep** (deterministische Simulation, Befehle als Eingabe, Zustands-Hash je Tick); Shooter → Server-Autorität mit Client-Prediction und Lag-Kompensation. | K | M6+ |
+
+### 6.15 Genre-Bausteine
+
+**Prinzip (P9):** Der Kern bleibt genre-neutral. Jedes Genre bekommt ein **optionales Modul** mit Bausteinen; gemeinsame
+Bausteine liegen in `gameplay`. Ein Spiel linkt nur, was es braucht (Binärgröße, Startzeit, Speicher).
+
+Wie stark ein Genre welches Kern-Subsystem fordert (●●● hoch, ●● mittel, ● gering, – nicht nötig):
+
+| Subsystem | Action-RPG | Shooter | Adventure | Aufbau-Strategie |
+| --- | --- | --- | --- | --- |
+| Kollision / Character Controller | ●●● | ●●● | ●● | ● (Gelände-Picking) |
+| Animation (Zustände, Events, IK) | ●●● | ●●● | ●●● | ● |
+| KI / Navigation | ●●● | ●●● | ●● | ●●● (Masse) |
+| Massen-Entities | ●● | ● | ● | ●●● |
+| Kamera | Third-Person / Iso | Ego | Ego / Third / fest | RTS von oben |
+| Eingabe-Latenz | ●● | ●●● | ● | ● |
+| Netzwerk | optional | oft | selten | optional (Lockstep) |
+| Dialog / Quests | ●● | ● | ●●● | ● |
+| Wirtschaft / Simulation | ● | – | ● | ●●● |
+| Spielstand-Größe | ●● | ● | ●●● | ●●● |
+
+| ID | Anforderung | Akzeptanzkriterium | Prio | MS |
+| --- | --- | --- | --- | --- |
+| GEN-1 | **Genre-Module als eigene CMake-Ziele**; der Layering-Guard verbietet Kante Kern → Genre. | Spiel ohne Shooter-Code linkt kein Shooter-Modul. | M | M3 |
+| GEN-2 | **Gemeinsame Bausteine** in `gameplay`: Interaktionsfokus (Raycast-Ziel, Prompt), Attribute und Effekte ([GP-5](#67-gameplay-framework-und-scripting)), Inventar-Datenmodell (Slots, Stapel, Gewicht), Dialoggraph, Spielerbefehle als `command::Command`, Sequencer (Timeline), Kamera-Rigs ([CAM-1](#69-kamera-ui-und-hud)). | Jeder Baustein hat ein Beispiel und Unit-Tests ohne GL. | M | M4 |
+| GEN-D | **Mini-Demo je Genre** (`examples/genre_*`) als Abnahme und Benchmark, jeweils mit Tier-L-Lauf. | Vier Demos laufen auf Tier L und M; Messwerte in `docs/benchmarks.md`. | M | M5 |
+| GEN-R1 | **Action-RPG – Fähigkeiten:** datengetriebene Abilities (Kosten, Abklingzeit, Ziel, Wirkung, Kanalisierung). | Neue Fähigkeit nur per Datei, ohne C++-Änderung. | M | M4 |
+| GEN-R2 | **Werte und Fortschritt:** Basiswerte, additive/multiplikative Modifikatoren mit Stapelregeln, XP, Stufen, Talente. | Modifikator-Reihenfolge ist definiert und getestet. | M | M4 |
+| GEN-R3 | **Beute und Ausrüstung:** Tabellen, Seltenheit, Affixe; Würfe deterministisch per RNG-Stream ([RT-8](#61-laufzeit-kern)). | Gleicher Seed → gleiche Beute. | S | M5 |
+| GEN-R4 | **Nahkampf:** Kombos, Treffer-Fenster ([ANI-4](#65-animation), [PHY-8](#63-kollision-und-physik)), Lock-on, Rückstoß/Betäubung, Ausweichen, Blocken. | Kampf-Test: Treffer nur im Fenster, Block reduziert Schaden. | M | M4 |
+| GEN-R5 | **Iso-/Third-Person-Kamera und Klick-Bewegung** über Navmesh ([AI-2](#66-ki-und-navigation)). | Klick auf Gelände → Figur läuft hin, umgeht Hindernisse. | S | M5 |
+| GEN-S1 | **Shooter – Waffen:** Hitscan und Projektile (Geschwindigkeit, Fall, Durchschlag), Feuermodi, Magazin/Nachladen, Rückstoß und Streuung (seedbar, deterministisch). | Gleiche Eingaben → gleiche Trefferbilder im Replay. | M | M5 |
+| GEN-S2 | **Trefferzonen und Schadensmodell** (Hitboxen am Skelett, Rüstung), Rückmeldung (Hitmarker, Einschuss-Decals über [GFX-2](#69-kamera-ui-und-hud)). | Kopftreffer ≠ Beintreffer. | M | M5 |
+| GEN-S3 | **Eingabe-Latenz:** Rohmaus, Blickrichtung wird pro Frame ausgewertet (nicht erst im Fixed Step), keine erzwungene Glättung; Eingabe → Bild ≤ 2 Frames (Tier L: ≤ 3). | Messung mit Testaufbau, Wert im Benchmark. | M | M5 |
+| GEN-S4 | **Waffen-Darstellung (Viewmodel)** mit eigenem Sichtfeld und Tiefenbereich, ohne Wanddurchdringung. | Waffe schneidet nie durch Wände. | S | M5 |
+| GEN-S5 | **Deckungs- und Sicht-KI**, Geräusch-Wahrnehmung ([AI-6](#66-ki-und-navigation)). | Gegner nutzt Deckung, reagiert auf Schüsse. | S | M5 |
+| GEN-A1 | **Adventure – Dialoge:** Graph mit Bedingungen, Variablen, Sprechern, Lokalisierung ([HUD-3](#69-kamera-ui-und-hud)), Untertiteln und Sprachausgabe-Synchronisierung. | Verzweigter Dialog ist komplett aus Daten aufgebaut. | M | M4 |
+| GEN-A2 | **Interaktion und Inventar:** Fokusobjekte, Kontextaktionen, Kombinieren, Hinweise. | Gegenstand aufnehmen, kombinieren, benutzen. | M | M4 |
+| GEN-A3 | **Welt-Flags und Rätselzustand** (persistent im Spielstand, [SAV-1](#68-speichern-und-laden)) mit Bedingungen. | Zustand überlebt Speichern/Laden. | M | M4 |
+| GEN-A4 | **Sequencer/Cutscenes:** Timeline für Kamera, Animation, Audio, Events und Dialog; überspringbar; deterministisch. | Cutscene läuft frame-genau gleich bei jedem Start. | S | M5 |
+| GEN-A5 | **Journal/Quest-Log**, Speichern jederzeit oder per Checkpoint. | Quest-Zustand im Log sichtbar und gespeichert. | S | M5 |
+| GEN-A6 | **Kamera-Volumen** für feste oder geführte Kameras je Zone. | Kamerawechsel ohne Sprung. | S | M5 |
+| GEN-T1 | **Aufbau-Strategie – RTS-Kamera:** Verschieben, Zoomen, Drehen, Randscroll, an Gelände gebunden; Picking auf dem Gelände (Heightfield, [PHY-4](#63-kollision-und-physik)). | Klick trifft den sichtbaren Geländepunkt auch an LOD-Grenzen. | M | M5 |
+| GEN-T2 | **Auswahl und Befehle:** Klick-, Rahmen- und Gruppenauswahl, Befehlswarteschlange. **Alle Spielerbefehle laufen als `command::Command`** (Log, Replay, Undo wo sinnvoll, MCP). | Eine Partie lässt sich aus dem Befehlslog exakt wiedergeben. | M | M5 |
+| GEN-T3 | **Massen-Einheiten:** Ziel (vorläufig) Tier M 5 000, Tier L 1 000 aktive Einheiten; ECS, Instanzierung ([SYS-8](#62-entities-und-komponenten)), KI-LOD ([AI-9](#66-ki-und-navigation)), Flowfields/Gruppenbewegung statt Einzelpfaden, aggressives Animations-LOD ([ANI-9](#65-animation)). | Benchmark erreicht die Zahlen im Frame-Budget. | M | M5 |
+| GEN-T4 | **Bauen:** Raster/Platzierung auf Gelände (Neigung, Wasser, Footprint-Kollision, Einrasten, Drehung), Wegenetz bauen, Gelände anpassen (vorhandene Terrain-Commands der FuhGlGraphics-Schicht nutzen). | Ungültige Platzierung wird erkannt und begründet. | M | M5 |
+| GEN-T5 | **Wirtschaftssimulation:** Ressourcen, Produktionsketten, Logistik als **deterministische Tick-Simulation**, unabhängig vom Rendering, Tickrate 5–20 Hz (schont die CPU), Zeitskalierung 0×–8× ([RT-2](#61-laufzeit-kern)). | Gleiche Befehle → gleicher Wirtschaftszustand-Hash. | M | M5 |
+| GEN-T6 | **Sichtbarkeit/Nebel des Krieges**, Minimap ([HUD-5](#69-kamera-ui-und-hud)). | Entdecktes Gebiet bleibt sichtbar gespeichert. | S | M5 |
+| GEN-T7 | **Weltsimulation als Spielmechanik** (Wetter, Feuer, Vegetation, Ernte) über die vorhandene `WorldSimulation`. | Feuer breitet sich auf Gebäude/Felder aus (konfigurierbar). | S | M6 |
+| GEN-T8 | **Große Spielstände** asynchron und komprimiert speichern, ohne Frame-Spitze. | Speichern mit 5 000 Einheiten ohne Ruckler > 50 ms. | M | M5 |
+| GEN-T9 | **Render-on-Demand in Pause und bei statischer Szene** ([ECO-3](#616-ressourcenschonung)). | Pausierte Partie verbraucht ≈ Leerlauf. | M | M5 |
+
+### 6.16 Ressourcenschonung
+
+Querschnittsanforderung für alle Module (P8). Ziel: Das Spiel nutzt nur so viel Hardware, wie die Darstellung und das
+Gameplay gerade brauchen. Gilt besonders für Tier L, hilft aber auch Notebooks, Akku und Lüfterlärm.
+
+| ID | Anforderung | Akzeptanzkriterium | Prio | MS |
+| --- | --- | --- | --- | --- |
+| ECO-1 | **Frame-Limiter:** konfigurierbare Obergrenze, VSync standardmäßig an; Warten per Schlaf, nur das letzte Stück (≤ 0,5 ms) per kurzer aktiver Wartezeit; **keine Busy-Loops**. | Im Hauptmenü < 10 % eines Kerns auf Tier L (vorläufig). | M | M1 |
+| ECO-2 | **Fokus/Minimiert:** ohne Fokus ≤ 15 FPS (konfigurierbar); minimiert: kein Rendering, Simulation pausiert oder mit stark reduzierter Rate, Audio optional stumm. | Minimiertes Spiel zeigt im Task-Manager ≈ 0 % GPU, geringe CPU. | M | M2 |
+| ECO-3 | **Render-on-Demand:** Szenen ohne Änderung (Menüs, Pause, Strategie-Pause, Editor) rendern nur bei Änderung oder Eingabe; sonst wird das letzte Bild wiederverwendet. | Pausiertes Spiel: GPU- und CPU-Last nahe Leerlauf. | M | M2 |
+| ECO-4 | **Adaptive Qualität:** Frame-Zeit-Regler mit dynamischer Render-Skalierung (vorhandenes Upscaling) und Stufen für Schattenqualität, Streaming-Radius, Vegetationsdichte, Partikel; Hysterese gegen Flackern; abschaltbar. | Künstliche Last senkt Auflösung statt FPS; Qualität erholt sich danach. | M | M4 |
+| ECO-5 | **Thermik und Drosselung:** Unterspannung/Thermal-Throttling erkennen (z. B. Pi: Systemschnittstellen; Notebook: Akkubetrieb) und Qualität oder FPS-Obergrenze senken; Schnittstellen je Plattform prüfen. | Drosselung löst eine Stufe Qualitätsabsenkung aus und wird geloggt. | S | M4 |
+| ECO-6 | **Eigene Tickraten je System** (z. B. KI 10–20 Hz, Wirtschaft 5–20 Hz, Welt-Simulation wie bisher 2 Hz, 3D-Audio ca. 30 Hz, Sichtprüfungen gestaffelt) und **Schlafen außerhalb der Reichweite** (Physik-Sleep, KI-/Animations-LOD, Aktivität nur in geladenen Chunks). | Anzahl aktiver Objekte und CPU-Zeit sinken mit Entfernung; Test im Benchmark. | M | M3 |
+| ECO-7 | **Speicher:** Frame-/Arena-Allokatoren, Pools, keine Allokation pro Frame im Steady State ([NF-4](#7-nicht-funktionale-anforderungen)); komprimierte Texturen; Streaming statt Vorhalten; Budget je Tier (Tier L vorläufig: Engine + Spiel ≤ 2 GB RSS). | Speicherbericht ([DBG-7](#612-debug--und-profiling-werkzeuge)) nennt Verbraucher; Budget wird in CI geprüft. | M | M2 |
+| ECO-8 | **CPU-Effizienz:** datenorientiert (SoA, dichte Arrays, Hot/Cold-Trennung); SIMD über eine **portable Schicht** mit Laufzeitwahl (SSE2/AVX2 ↔ NEON ↔ skalar). Weltrelevante Berechnungen liefern in allen Pfaden **identische** Ergebnisse (Determinismus, [QS-4](#qs-4)). | Skalar-, SSE- und NEON-Pfad liefern identische Hashes in Unit-Tests. | M | M3 |
+| ECO-9 | **Threads:** Worker = Kerne − 1 (Tier L: 3), schlafen ohne Last (Bedingungsvariable, kein Spin), keine erzwungene Affinität; Audio-Thread schläft bis zum nächsten Puffer. | Leerlauf ohne Wake-up-Sturm (Wake-ups/s im Overlay). | M | M2 |
+| ECO-10 | **GPU-Budgets** je Tier: Draw-Calls, Zustandswechsel, Overdraw, Render-Target-Formate und -Größen; Instanzierung/Batching, Culling (vorhanden), Effekte in halber Auflösung; **Speicherbandbreite beachten** (Tier L teilt RAM mit der CPU). | Profiler zeigt Budgets je Pass; Überschreitung wird im Benchmark rot. | M | M2 |
+| ECO-11 | **Shader-/Pipeline-Cache auf Platte** (Programm-Binärdateien, wenn der Treiber sie anbietet), Vorkompilieren beim Laden, gebündeltes Schreiben. | Zweiter Start ohne Shader-Ruckler. | M | M4 |
+| ECO-12 | **Speichermedium schonen** (microSD/SSD): kein Dauer-Logging auf Platte (Ringpuffer im RAM, Schreiben bei Ereignis oder gepuffert), Autosave-Intervall konfigurierbar, Weltcache nur einmal schreiben, atomare Schreibvorgänge ([SAV-3](#68-speichern-und-laden)), keine Temp-Dateien pro Frame; Assets als Pakete mit sequentiellem Lesen. | Eine Stunde Spielzeit schreibt höchstens die konfigurierten Autosaves und Logs (gemessen). | M | M4 |
+| ECO-13 | **Weltgenerierung skalierbar:** Weltgröße, Auflösung und Dichte als Tier-Parameter; Ergebnis-Cache (Hash als Schlüssel, optional); Fortschritt und Abbruch ([GP-2](#67-gameplay-framework-und-scripting)). Referenz: ca. 0,75 s CPU für eine Standardwelt auf 2 Kernen (x86, in FuhGlGraphics gemessen); Wert für Pi 4 wird im Spike gemessen. | Tier-L-Standardwelt in vertretbarer Zeit mit Ladebalken (Ziel ≤ 15 s, vorläufig). | M | M2 |
+| ECO-14 | **Audio sparsam:** Stimmen-Limit je Tier (Tier L: 24), Dekodierung vorab oder Streaming mit kleinem Puffer, keine teuren Effekte auf Tier L. | Audio-Last im Profiler; Limit wird eingehalten. | S | M3 |
+| ECO-15 | **Messbarkeit:** CPU-Zeit je System und Frame, Wake-ups/s, Leerlauf-Last, Speicher, GPU-Zeit je Pass im Overlay **und** in CI-Benchmarks; Budgets sind Tests, keine Wünsche ([QS-9](#qs-9)). | Budgetverletzung bricht den Benchmark-Lauf. | M | M2 |
+| ECO-16 | **Eco-Modus** in den Einstellungen (30-FPS-Obergrenze, reduzierte Effekte, kleinerer Streaming-Radius); Standard-Preset passend zum erkannten Tier. | Umschalten zur Laufzeit ohne Neustart. | S | M4 |
+| ECO-17 | **Kosten-Deklaration:** Jede neue Systemfunktion nennt im Doku-Kommentar Kosten (CPU/Speicher/GPU) und Skalierung (pro Entity, pro Chunk, O(n)). | Review-Checkliste; Doxygen-Check in CI. | S | M2 |
+| ECO-18 | **Kompilierung:** `-O2`/`-O3`, LTO für Release, Strip von Symbolen im Shipping; ARM64-Baseline `armv8-a` ([RB-9](#41-technik)). | Binärgröße und Startzeit stehen im Benchmark-Bericht. | S | M5 |
 
 ---
 
 ## 7. Nicht-funktionale Anforderungen
 
-Alle Zahlen sind **vorläufig**, bis eine **Referenzhardware** festgelegt ist ([E-7](#9-offene-entscheidungen)).
+Alle Zahlen sind **vorläufig**, bis die Messungen auf den Referenzgeräten ([TIER-6](#43-zielplattformen-und-hardware-tiers)) vorliegen; die Tiers selbst sind in [4.3](#43-zielplattformen-und-hardware-tiers) festgelegt ([E-7](#9-offene-entscheidungen)).
 
 | ID | Anforderung | Messung |
 | --- | --- | --- |
-| NF-1 | **Frame-Budget:** 60 FPS (16,6 ms) auf Referenzhardware in der Referenzszene (Stadt + Wald + Wetter, 100 NPCs). Vorschlag für CPU-Anteile: Gameplay+KI ≤ 3 ms, Physik ≤ 2 ms, Animation ≤ 2 ms, Audio ≤ 0,5 ms, Rest Render-Seite. | DBG-2/DBG-4, automatisierter Benchmark. |
+| NF-1 | **Frame-Budget je Tier** (Tier-Definition in [4.3](#43-zielplattformen-und-hardware-tiers)): **Tier M** 60 FPS (16,6 ms) in der Referenzszene (Stadt + Wald + Wetter, 100 NPCs), CPU-Anteile vorläufig Gameplay+KI ≤ 3 ms, Physik ≤ 2 ms, Animation ≤ 2 ms, Audio ≤ 0,5 ms, Rest Render-Seite. **Tier L** 30 FPS (33,3 ms) in einer abgespeckten Referenzszene (Dorf + Wald, 30 NPCs, Low-Preset), Anteile nach Pi-4-Spike. **Tier H** 60+ FPS mit allen Effekten. | DBG-2/DBG-4, automatisierter Benchmark je Tier. |
 | NF-2 | **Frame-Stabilität:** kein Frame > 33 ms im Steady State; Streaming-Uploads budgetiert (`uploadBudgetMs`). 99-Perzentil dokumentiert. | Frame-Zeit-Log. |
 | NF-3 | **Ladezeit:** Spielstart bis Menü ≤ 5 s; Welt „Standardgröße" ≤ 10 s bis spielbar (Generierung ≈ 0,75 s CPU in FuhGlGraphics gemessen, Rest Streaming). | Zeitmessung je Stufe. |
 | NF-4 | **Speicher:** Laufzeit-Budget je Subsystem; keine Allokation pro Frame im Steady State (Gameplay, Physik, Audio, KI). | Allocation-Zähler in Debug-Builds. |
 | NF-5 | **Determinismus:** Weltzustand und Simulation reproduzierbar (Seed, `worldHash`, `WorldSimulation::hash()`); Replay-Tests ([QS-4](#qs-4)). | Golden Hashes in CI. |
-| NF-6 | **Portabilität:** Windows/Linux/macOS; GL 3.3-Basis, 4.3-Features abgesichert; macOS bis GL 4.1. | CI-Matrix. |
+| NF-6 | **Portabilität:** Windows, Linux (x86-64 und ARM64), macOS; GL-3.3-Basis, 4.3-Features abgesichert; macOS bis GL 4.1; Tier L zusätzlich GL 3.1 / GLES 3.1 ([TIER-4](#43-zielplattformen-und-hardware-tiers)). | CI-Matrix inklusive ARM64. |
 | NF-7 | **Skalierung:** Kern-Anzahl nutzen (Jobs); sinnvoll auf 2 Kernen (CI-Referenz), besser auf 8. | Benchmarks mit 2/4/8 Threads. |
 | NF-8 | **Robustheit:** keine Ausnahmen als Kontrollfluss; Fehler als `bool` + Text; Eingabedateien (Spielstände, Pakete, Mods) werden validiert, nie blind vertraut (Größen, Indizes, Versionen). | Fuzz-Tests für Parser/Paketleser. |
 | NF-9 | **Sicherheit:** Hardening-Flags aus FuhGlGraphics übernehmen; Skripte/Mods sandboxed ([GP-8](#67-gameplay-framework-und-scripting)); MCP-Server in Shipping standardmäßig aus. | Review + Test. |
@@ -477,6 +604,8 @@ Alle Zahlen sind **vorläufig**, bis eine **Referenzhardware** festgelegt ist ([
 | NF-11 | **Dokumentation:** je Modul eine Seite im Muster von FuhGlGraphics (*Warum, Wie, Beispiel, Grenzen, Quelle*), Tutorials (Erste Figur laufen lassen, Kollision, Audio, NPC, Speichern, Paketieren). | `docs/` + Link-Check. |
 | NF-12 | **API-Stabilität:** vor 1.0 keine Garantie, aber Änderungen im CHANGELOG; ab 1.0 SemVer. | CHANGELOG. |
 | NF-13 | **Barrierefreiheit (Spiel):** skalierbare Schrift, Rebinding, Untertitel, Farbfehlsichtigkeits-sichere Standardfarben im UI. | Checkliste. |
+| NF-14 | **Leerlauf-Effizienz:** Menü, Pause und Hintergrund verbrauchen nahezu keine Ressourcen ([ECO-1](#616-ressourcenschonung)–[ECO-3](#616-ressourcenschonung)); Wake-ups/s und Idle-CPU sind Kennzahlen. | Benchmark „Idle" je Tier. |
+| NF-15 | **Tier-Kompatibilität:** Jedes Release läuft auf den Referenzgeräten von Tier L und M ohne manuelle Eingriffe; Abweichungen stehen in den Release-Notes. | Release-Checkliste. |
 
 ---
 
@@ -497,6 +626,11 @@ Die ersten drei stehen dort teils schon in der Roadmap.
 | U-8 | **Szenen-Handle-Stabilität:** `scene::Node` per stabiler ID/Handle ansprechbar, nicht nur per Zeiger/Name/Pfad; Benachrichtigung beim Löschen. | [SYS-3](#62-entities-und-komponenten) | vor M2 |
 | U-9 | **Dokumentierte Frame-Hooks** im Renderer/Scene (vor `fillFrame`, nach Render) und ein API-Stabilitäts-Versprechen (Compatibility-Header, wie FuhGlGraphics es bereits für Änderungen vorsieht). | FuhGameEngine hängt an Schnittstellen, die sich ändern dürfen | laufend |
 | U-10 | **Lizenzlage klären** ([LIC-1](#lic-1)). | Rechtssicherheit für Spiele | vor M0 |
+| <a id="u-11"></a>U-11 | **Low-Tier-Renderpfad** in FuhGlGraphics: Vorwärts-Renderer, schmale Render-Ziel-Formate, GLSL-Untermenge für GL 3.1 und GLES 3.1, Effekt-Freigabe nach **Tier/Fähigkeit** statt nur nach GL-Version; kein Compute-/SSBO-Zwang. | [TIER-4](#43-zielplattformen-und-hardware-tiers), Pi 4 | vor M2 |
+| <a id="u-12"></a>U-12 | **FuhGLCore:** ARM64-Linux bauen und testen; Kontext mit GL 3.1 **oder** OpenGL ES 3.1 anfordern können (EGL); Fenster/Eingabe auf Pi OS (X11 und Wayland). | Pi 4 startet überhaupt | vor M1 |
+| U-13 | **Weltgenerierung skalierbar:** Parameter für Weltgröße, Auflösung und Dichte mit dokumentierten Kosten; Fortschritt je Stufe und Abbruch (`stopAfter` existiert, Abbruch während einer Stufe nicht belegt); Messung auf ARM. | [ECO-13](#616-ressourcenschonung), [GP-2](#67-gameplay-framework-und-scripting) | vor M2 |
+| U-14 | **CPU-Pfade portabel:** Audit aller SIMD-/Intrinsics-Pfade (im Charakter-Morphing sind SSE2/AVX2/NEON vorhanden), skalarer Fallback mit identischem Ergebnis; Simulation und Weltgenerator mit `-ffp-contract=off` auch auf ARM bit-gleich zum x86-Golden-Hash prüfen. | [ECO-8](#616-ressourcenschonung), [RB-10](#41-technik) | vor M3 |
+| U-15 | **Inaktive Bereiche schlafen lassen:** `WorldSimulation` und Streamer bieten Teilbereichs-Updates bzw. Aktivitäts-Callbacks (heute ein Gitter für die ganze Welt). | [ECO-6](#616-ressourcenschonung) | vor M4 |
 
 Jeder Upstream-Punkt wird dort als eigenes Issue/PR geführt; FuhGameEngine pinnt eine FuhGlGraphics-Version
 (Tag/Commit), bis der Punkt gemergt ist.
@@ -515,10 +649,12 @@ Jede Entscheidung wird als kurzer **ADR** (`docs/adr/NNNN-titel.md`: Kontext, Op
 | E-4 | Gameplay-Sprache | (a) nur C++ (optional Hot-Reload als DLL); (b) + Lua; (c) + andere Sprache | **(a)** zuerst, **(b)** als optionale Brücke ab M5, falls Mods/Iteration es verlangen. |
 | E-5 | Takt von Gameplay und Welt-Simulation | (a) getrennt (Welt 0,5 s, Gameplay z. B. 60 Hz); (b) gemeinsam | **(a)**. |
 | E-6 | KI-Entscheidungsmodell | Behavior Tree / Utility AI / Zustandsmaschine | **Behavior Tree** + einfache Zustandsmaschinen für Animation; Utility später. |
-| E-7 | Referenzhardware und Zielgröße | z. B. Mittelklasse-PC 4 Kerne, GL 4.3; größte Welt; max. NPCs | Vom Maintainer festzulegen; ohne sie bleiben [NF-1..4](#7-nicht-funktionale-anforderungen) vorläufig. |
-| E-8 | Zielspiel/Genre für den Vertical Slice | Ego/Third-Person-Erkundung, Action/Nahkampf, Survival, Aufbau | Vom Maintainer festzulegen; bestimmt Priorität von Physik, KI, Kamera. |
+| E-7 | Referenzhardware und Zielgröße | Vorgabe: ca. 6 Jahre alte PCs (Tier M) und Raspberry Pi 4+ (Tier L) | **Entschieden in Grundzügen** ([4.3](#43-zielplattformen-und-hardware-tiers)); konkrete Referenzgeräte, größte Welt und max. NPCs je Tier noch festzulegen ([TIER-6](#43-zielplattformen-und-hardware-tiers)). |
+| E-8 | Genre des Vertical Slice | Action-RPG, Shooter, Adventure, Aufbau-Strategie (Vorgabe: alle vier unterstützen) | **Third-Person-Action-RPG zuerst**: nutzt Charakter-Pipeline, Animation, Kollision, KI und Weltgenerator am breitesten; die anderen Genres beweisen die Genre-Neutralität über Mini-Demos ([GEN-D](#615-genre-bausteine)). Bitte bestätigen. |
 | E-9 | Lizenz | siehe [LIC-1](#lic-1) | Vom Maintainer festzulegen. |
-| E-10 | Plattform-Reihenfolge | Windows/Linux zuerst, macOS nachziehen? | Alle drei in CI von Anfang an (wie FuhGlGraphics), Gamepad zuerst auf einer. |
+| E-10 | Plattform-Reihenfolge | Windows/Linux zuerst, macOS nachziehen? | Alle drei plus Linux-ARM64 in CI von Anfang an (wie FuhGlGraphics), Gamepad zuerst auf einer. |
+| <a id="e-11"></a>E-11 | **Weg zum Raspberry Pi 4** (größte offene Frage) | (a) Low-Tier-Vorwärtsrenderer auf GL 3.1/GLES 3.1 in FuhGlGraphics; (b) GLES-3.1-Backend in FuhGLCore plus Low-Tier-Renderer; (c) Vulkan (verletzt Nicht-Ziel); (d) nur Software-Rendering/GL-Versions-Überschreibung als Notlösung | Erst **Spike** (M0): Baut es auf aarch64, welchen Kontext liefert Mesa, was zeigt der heutige Renderer? Danach **(a)**, wenn Desktop-GL 3.1 genügt, sonst **(b)**. (d) nur zum Testen, nicht als Zielzustand. |
+| E-12 | Schnitt der Genre-Module | ein „Gameplay-Toolkit" oder je Genre ein Modul | Je Genre ein Modul, gemeinsame Bausteine in `gameplay` ([GEN-1](#615-genre-bausteine), [GEN-2](#615-genre-bausteine)). |
 
 ---
 
@@ -529,18 +665,20 @@ dem Prinzip von FuhGlGraphics: erst Integration, dann Breite.
 
 | MS | Ziel | Inhalt (Auswahl) | Exit-Kriterium |
 | --- | --- | --- | --- |
-| **M0** | Gerüst | Repo-Struktur, CMake + FetchContent von FuhGlGraphics, CI (Linux/Win/macOS), Layering-Guard, Lizenz-Entscheid ([LIC-1](#lic-1)), Doku-Gerüst, ADR-Vorlage | `cmake` baut ein leeres `fuhgame::engine`, CI grün, FuhGlGraphics-Version gepinnt |
-| **M1** | Laufzeit | `Application`, Zeit/Fixed-Step, Log, Config, Eingabe-Aktionen, Cursor-Modus, Game-State, RNG | Beispiel „Hello World": Fenster, generierte Welt, Frei-Kamera mit Aktionen; Headless-Test läuft |
-| **M2** | Figur in der Welt | Entities + `SceneBinding`, Kollision (Terrain + Häuser), Chunk-Kollision, Character Controller, Third-Person-Kamera, Job-System, Konsole/CVars, Profiler, Debug-Draw, asynchrone Weltgenerierung | Eine Figur läuft in einer aus Seed generierten Welt über Hang, Treppe, Brücke; fällt nie durch Boden; 60 FPS im Referenzszenario |
+| **M0** | Gerüst | Repo-Struktur, CMake + FetchContent von FuhGlGraphics, CI (Linux/Win/macOS), Layering-Guard, Lizenz-Entscheid ([LIC-1](#lic-1)), Doku-Gerüst, ADR-Vorlage, **Pi-4-Spike** (FuhGLCore/FuhGlGraphics auf aarch64 bauen, Kontext/GL-Version feststellen, Messwerte) | `cmake` baut ein leeres `fuhgame::engine` auch auf Linux-ARM64, CI grün, FuhGlGraphics-Version gepinnt; **Pi-4-Spike-Bericht** ([E-11](#e-11)) liegt vor |
+| **M1** | Laufzeit | `Application`, Zeit/Fixed-Step, Log, Config, Eingabe-Aktionen, Cursor-Modus, Game-State, RNG | Beispiel „Hello World": Fenster, generierte Welt, Frei-Kamera mit Aktionen; Headless-Test läuft; **Fenster und GL-Kontext auf dem Pi 4** ([U-12](#u-12)) |
+| **M2** | Figur in der Welt | Entities + `SceneBinding`, Kollision (Terrain + Häuser), Chunk-Kollision, Character Controller, Third-Person-Kamera, Job-System, Konsole/CVars, Profiler, Debug-Draw, asynchrone Weltgenerierung | Eine Figur läuft in einer aus Seed generierten Welt über Hang, Treppe, Brücke; fällt nie durch Boden; Tier M: 60 FPS, **Tier L: ≥ 30 FPS** im Referenzszenario ([TIER-4](#43-zielplattformen-und-hardware-tiers), [U-11](#u-11)) |
 | **M3** | Leben | Audio (Mixer, 3D), Animation (Blending, Zustandsmaschine, Events, Einmal-Aktionen), Prefabs, Trigger, HUD-Grundlagen, Effekt-API | Figur mit Lauf/Angriff/Tod, Schritt- und Treffergeräusche, Prefab-NPC, HUD mit Lebensanzeige |
-| **M4** | Spielbarkeit | Navmesh + Pfadsuche + KI, Speichern/Laden, Menüs, Qualitätsstufen, Wetter-/Feuer-Audio, VFS, Hot Reload, Attribute | **Vertical Slice:** Spieler erkundet Seed-Welt, NPCs patrouillieren/verfolgen, Speichern/Laden bit-gleich, Wetter wirkt aufs Spiel |
-| **M5** | Werkzeuge + Auslieferung | Editor (Play-Modus, Entity-Inspector, Game-Commands, MCP-Tools), Packaging/Cook, Player, Shipping-Build, Rigid Bodies (falls gewählt), Massen-Rendering, Nav-Dynamik, Template | Neues Spiel aus Template bauen, paketieren, auf allen drei Plattformen starten |
+| **M4** | Spielbarkeit | Navmesh + Pfadsuche + KI, Speichern/Laden, Menüs, Qualitätsstufen, Wetter-/Feuer-Audio, VFS, Hot Reload, Attribute | **Vertical Slice:** Spieler erkundet Seed-Welt, NPCs patrouillieren/verfolgen, Speichern/Laden bit-gleich, Wetter wirkt aufs Spiel; läuft auf Tier M (60 FPS) und Tier L (30 FPS) |
+| **M5** | Werkzeuge + Auslieferung | Editor (Play-Modus, Entity-Inspector, Game-Commands, MCP-Tools), Packaging/Cook, Player, Shipping-Build, Rigid Bodies (falls gewählt), Massen-Rendering, Nav-Dynamik, Template, **Genre-Bausteine Shooter, Strategie, Adventure** ([6.15](#615-genre-bausteine)) | Neues Spiel aus Template bauen, paketieren, auf Windows, Linux (x86-64 und ARM64) und macOS starten; vier Genre-Mini-Demos laufen auf Tier M und L |
 | **M6** | Feinschliff | Mod-Fähigkeit, Release-Artefakte, Plattformdienste, Performance-Pässe, Dokumentationstiefe | Release-Kandidat 0.1 |
 
 **Vertical-Slice-Definition (M4):** Start-Menü → Seed wählen → Welt entsteht mit Fortschrittsbalken → Figur im
 Third-Person → Terrain, Häuser, Brücken, Wasser; Wetter/Tageszeit laufen; ein Blitz entzündet trockene
 Vegetation; NPCs gehen Wegen nach und reagieren auf Spieler; Kampf mit Animationen und Ton; Speichern,
 Beenden, Laden → identischer Zustand. In einem Epochen-Setting (z. B. Mittelalter) als Referenz.
+Der Slice muss auf **Tier M mit 60 FPS** und auf **Tier L (Pi 4) mit 30 FPS im Low-Preset** laufen; fehlende Optik auf Tier L ist
+zulässig, fehlendes Gameplay nicht ([P10](#1-zweck-und-leitprinzipien)).
 
 ---
 
@@ -558,6 +696,11 @@ Beenden, Laden → identischer Zustand. In einem Epochen-Setting (z. B. Mittelal
 | R-8 | **Zyklen im FuhGlGraphics-Layering** (elf Module bilden eine starke Zusammenhangskomponente laut dessen Architektur-Doku) | Hängt FuhGameEngine an einen großen Knoten | Nur an öffentliche Header binden, Guard in FuhGameEngine, Roadmap Phase 2 beobachten |
 | R-9 | **Gamepad/Cursor-Capture** fehlen in FuhGLCore (laut README nicht dokumentiert) | Eingabe-Meilenstein verzögert | [U-6](#8-anforderungen-an-fuhglgraphics-upstream) früh klären |
 | R-10 | **Bus-Faktor 1** | Fortschritt hängt an einer Person | Gute Doku, ADRs, Tests, Automatisierung (MCP/CI) |
+| <a id="r-11"></a>R-11 | **Pi 4 bietet nur GLES 3.1 bzw. nicht-konformes GL 3.1**, FuhGlGraphics braucht GL 3.3 Core; kein ARM/GLES in der FuhGLCore-Doku belegt | Die ARM-Zielplattform läuft nicht, oder nur mit großem Umbau am Renderer | **Spike in M0**, danach Entscheidung [E-11](#e-11); Low-Tier-Renderpfad ([U-11](#u-11)); Tier-L-Gameplay unabhängig von Optik halten (P10) |
+| R-12 | **Zielbreite** (vier Genres + alte Hardware + ARM) lässt den Umfang explodieren | Nichts wird fertig | Genre-neutraler Kern, ein Vertical Slice (Action-RPG), Genre-Module opt-in, Mini-Demos statt vollständiger Spiele, Tier-Matrix ([TIER-2](#43-zielplattformen-und-hardware-tiers)) |
+| R-13 | **Leistungsannahmen für Pi 4 sind ungemessen** (Frame-Zeit, Weltgenerierung, Speicherbandbreite) | Budgets in diesem Dokument sind zu optimistisch | Zahlen bis zum Spike als vorläufig kennzeichnen; ARM-Benchmarks in CI ([QS-9](#qs-9)) |
+| R-14 | **Determinismus über x86 und ARM** (FMA, Compiler, SIMD-Pfade) | Gleicher Seed, anderer Hash | `-ffp-contract=off` überall, `dmath`, Golden-Hash-Test auf ARM ([U-14](#8-anforderungen-an-fuhglgraphics-upstream)) |
+| R-15 | **Verschleiß von microSD/SSD** durch häufiges Schreiben | Defekte Datenträger beim Nutzer | [ECO-12](#616-ressourcenschonung), Schreibmengen messen |
 
 ---
 
@@ -575,6 +718,8 @@ Beenden, Laden → identischer Zustand. In einem Epochen-Setting (z. B. Mittelal
 | QS-6 | **Fuzzing** der Datei-Parser (Spielstand, Paket, Prefab, Konfig). |
 | QS-7 | **Screenshot-Regression** (vorhandene Vorgehensweise in FuhGlGraphics) für Referenzszenen, Toleranz definiert. |
 | QS-8 | **Doc-Link-Check** und Beispiele werden in CI gebaut (kein toter Beispielcode). |
+| <a id="qs-9"></a>QS-9 | **ARM64 und Benchmarks in CI:** Build und `unit`-Tests auf einem Linux-ARM64-Runner (gehostet oder eigener Pi), Benchmark-Läufe (Frame-Zeit, Idle-Last, Speicher, Weltgenerierung) mit Schwellwerten je Tier; Regressionen schlagen fehl. Verfügbarkeit gehosteter ARM-Runner bei GitHub **prüfen**. |
+| QS-10 | **Determinismus über Architekturen:** Golden-Hash-Tests (`worldHash`, Simulation, Replay) laufen auf x86-64 **und** ARM64 und müssen übereinstimmen. |
 
 ### 12.2 Vorschlag Verzeichnisstruktur
 
@@ -582,8 +727,8 @@ Beenden, Laden → identischer Zustand. In einem Epochen-Setting (z. B. Mittelal
 FuhGameEngine/
 ├─ CMakeLists.txt             CMakePresets.json
 ├─ LICENSE                    THIRD_PARTY.md        CHANGELOG.md        CLAUDE.md
-├─ include/fuhgame/{core,platform,entity,physics,audio,animation,ai,gameplay,ui,content,tools}/
-├─ src/{core,platform,entity,physics,audio,animation,ai,gameplay,ui,content,tools}/
+├─ include/fuhgame/{core,platform,entity,physics,audio,animation,ai,gameplay,genre,ui,content,tools}/
+├─ src/{core,platform,entity,physics,audio,animation,ai,gameplay,genre,ui,content,tools}/
 ├─ editor/                    fuhgame_editor (nutzt FuhGlGraphics editor/ + ui/)
 ├─ player/                    fuhgame_player
 ├─ examples/                  01_hello_world … 08_vertical_slice
@@ -621,3 +766,6 @@ deterministisch.
 `docs/world/characters.md`, `docs/world/streaming.md`, `docs/project/requirements.md`,
 `docs/project/roadmap.md`, `include/fuhglgraphics/scene/*`, `procedural/spawn.hpp`, `ui/window_input.hpp`;
 FuhGLCore-README (Fenster-Backends, GL-Versionen).
+Raspberry Pi 4/5 und Mesa V3D: <https://docs.mesa3d.org/drivers/v3d.html> (konformer GLES-3.1-Treiber),
+<https://blogs.igalia.com/itoral/2020/01/17/raspberry-pi-4-v3d-driver-gets-opengl-es-3-1-conformance/>,
+XDC 2023 „Ongoing challenges in the Raspberry Pi driver stack" (Desktop-GL 3.1 nicht konform).
