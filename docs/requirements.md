@@ -1,6 +1,7 @@
 # FuhGameEngine – Anforderungen
 
-Status: **Entwurf v0.2** (2026-12-07) – zur Abstimmung mit dem Maintainer.
+Status: **Entwurf v0.3** (2026-12-07) – zur Abstimmung mit dem Maintainer.
+Änderung v0.3: Portierungsplan Raspberry Pi ([8.1](#81-portierungsplan-raspberry-pi)).
 Änderung v0.2: Zielgenres (Action-RPG, Shooter, Adventure, Aufbau-Strategie), Hardware-Tiers inklusive ARM/Raspberry Pi 4
 und rund sechs Jahre alter PCs, Ressourcenschonung als Querschnittsanforderung
 ([4.3](#43-zielplattformen-und-hardware-tiers), [6.15](#615-genre-bausteine), [6.16](#616-ressourcenschonung)).
@@ -634,6 +635,55 @@ Die ersten drei stehen dort teils schon in der Roadmap.
 
 Jeder Upstream-Punkt wird dort als eigenes Issue/PR geführt; FuhGameEngine pinnt eine FuhGlGraphics-Version
 (Tag/Commit), bis der Punkt gemergt ist.
+
+Der Weg zum Raspberry Pi (U-11 bis U-14) ist in [8.1](#81-portierungsplan-raspberry-pi) ausgearbeitet.
+
+### 8.1 Portierungsplan Raspberry Pi
+
+Ziel: FuhGlGraphics und FuhGLCore laufen auf dem Raspberry Pi 4 (und höher) im Low-Preset ([TIER-4](#43-zielplattformen-und-hardware-tiers)).
+Der Plan gehört in die Repos **FuhGLCore** und **FuhGlGraphics**; FuhGameEngine liefert nur die Anforderung und den Spike-Bericht.
+
+**Belegte Befunde im Code** (Stand: Durchsicht vom 2026-12-07)
+
+| Befund | Fundstelle |
+| --- | --- |
+| Fenster fordert per Voreinstellung **GL 3.3 Core** an (`glMajor = 3`, `glMinor = 3`, `coreProfile`); Win32/GLX/EGL reichen die Werte durch | FuhGLCore `include/fuhgl/window.hpp`, `src/platform/window_*.cpp` |
+| EGL-Pfad bindet **Desktop-GL** (`EGL_OPENGL_API`, `EGL_OPENGL_BIT`), nicht OpenGL ES | FuhGLCore `src/platform/window_egl.cpp` |
+| Keinerlei ARM/aarch64-Bezug; CI nur `ubuntu-latest`, `windows-latest`, `macos-latest` (x86-64 bzw. Apple) | FuhGLCore `.github/workflows/ci.yml`, Suche im Repo |
+| **36 Shader `#version 330 core`** und 10 `#version 430 core` in FuhGlGraphics; 29 bzw. 1 in FuhGLCore | `shaders/`, `src/` |
+| Compute/SSBO nur in Partikeln (`emit`, `integrate`), Charakter (`morph`, `pose_driver`, `skin.vert`) und `gbuffer_skin.vert` | FuhGlGraphics `shaders/` |
+| GL-4.3-Schalter mit **CPU-Rückfall** existieren bereits (Partikel, GPU-Skinning, Instanz-Culling) | `particle_system.cpp:97`, `gpu_skinner.cpp:18`, FuhGLCore `culling.cpp:70` |
+| **RGBA16F** als Render-Ziel an rund 30 Stellen im Deferred-Renderer, dazu RGBA32F, Light-Probes und Sim-Felder | `deferred_renderer.cpp`, `light_probes.cpp`, `sim_fields.cpp` |
+| GPU-Profiler nutzt Timer-Queries (`glQueryCounter`, `GL_TIMESTAMP`) | `gpu_profiler.cpp` |
+| Effekt-Freigabe ist eine reine Funktion `effectSupported(Effect, glMajor, glMinor)` | `render/effects.hpp` |
+| FuhGLCore hat bereits einen **`ForwardRenderer`** (RGBA8 + Tiefe, Schattenkarte, Nebel, optional IBL-Umgebungslicht) | FuhGLCore `include/fuhgl/render/forward_renderer.hpp` |
+| Baseline ist dokumentiert als „OpenGL 3.3 core" | FuhGLCore `docs/REQUIREMENTS.md` Abschnitt 5 |
+
+**Schritte** (Aufwand ist eine **Schätzung ohne Messung**: S = Tage, M = ein bis zwei Wochen, L = mehrere Wochen)
+
+| ID | Schritt | Inhalt | Aufwand | MS | Abnahme |
+| --- | --- | --- | --- | --- | --- |
+| PI-1 | **Spike** (in FuhGameEngine: `docs/spikes/pi4.md`) | Auf Pi OS (64 Bit) bauen; `unit`-Tests und Headless-Weltgenerierung laufen lassen, Zeit messen; `queryDeviceInfo().report()` ausgeben (Renderer, GL-/GLSL-Version, Extensions); prüfen: GL-3.1-Kontext, **RGBA16F-Render-Ziel vollständig?**, Instanced Arrays, Sampler-Objekte, Timer-Queries, ETC2/ASTC/BC, `ForwardRenderer`-Beispiele (`triangle`, `showcase`, `shadows`). Zum Testen darf ein Mesa-Versions-Override eingesetzt werden (nur Diagnose, nie Zielzustand; Wirkung auf V3D **ungeprüft**). | S | M0 | Bericht mit Messwerten und Empfehlung für [E-11](#e-11) |
+| PI-2 | **Plattform/Kontext** (FuhGLCore) | ARM64-Build ohne `-march=native` und ARM64-CI; Fensterklasse mit **Versions-Rückfallkette** (3.3 Core → 3.1); Wayland und X11 auf Pi OS testen; Fähigkeits-Flags in `queryDeviceInfo()` ergänzen (Float-Render-Ziele, Instanced Arrays, Timer-Query, Kompressionsformate). GLES (`EGL_OPENGL_ES_API`) **nur**, wenn der Spike es verlangt. | S–M | M1 | `triangle` und `showcase` laufen auf dem Pi 4 |
+| PI-3 | **Shader-Dialekt** (FuhGLCore + FuhGlGraphics) | Shader-Bibliothek erzeugt aus einer Quelle Varianten **GLSL 3.30 / 1.40 (bzw. 3.10 es)**: Präambel mit Makros für `layout(location)` (3.1: Attribut-/Fragment-Ausgabe-Bindungen vor dem Linken setzen), Präzisionsangaben für ES, Versions-Zeile. Compute-Shader (`430`) bleiben auf Tier L aus. **CI-Test:** alle Shader-Varianten kompilieren headless (llvmpipe), ohne Pi. | M | M2 | Alle Low-Tier-Shader kompilieren in der 1.40-Variante in CI |
+| PI-4 | **Low-Tier-Renderer** (FuhGlGraphics, baut auf FuhGLCore `ForwardRenderer`) | Schmale Schnittstelle (z. B. `IFrameRenderer`), die `DeferredRenderer` und neuen `LowRenderer` bedient; **dieselben `FrameData`**, damit Szene, Streaming, Wetter, Editor und MCP unverändert bleiben. Passes: eine Schattenkaskade (nur Sonne), Himmel, Gelände + Instanzen + Häuser (CPU-Culling, vorhanden), einfaches Wasser (Farbe, Fresnel, Flowmap-Normalen, **ohne** Reflexion/Refraktion), Partikel (CPU-Pfad), Nebel, Tonemap + FXAA. Ziele **RGBA8** (schmale Float-Formate nur, wenn der Spike sie bestätigt); wenige, feste Lichter statt Cluster; keine SSAO/SSR/GI/Volumetrics/TAA/Decals. `effectSupported(...)` wird um **Tier/Fähigkeiten** statt nur GL-Version erweitert. Timer-Queries im Profiler optional. | L | M2 | Referenzszene ≥ 30 FPS auf dem Pi 4 ([TIER-4](#43-zielplattformen-und-hardware-tiers)); Gameplay-Hash unverändert ([TIER-3](#43-zielplattformen-und-hardware-tiers)) |
+| PI-5 | **Inhalt skalieren** | Parameter für Weltgröße, Auflösung, Dichte, Streaming-Radius, LOD-Distanzen, Texturgrößen je Tier ([ECO-13](#616-ressourcenschonung), [U-13](#8-anforderungen-an-fuhglgraphics-upstream)); Texturformate je Gerät ([TIER-8](#43-zielplattformen-und-hardware-tiers)); `uploadBudgetMs` und Chunk-Größe für den Pi abstimmen. | S–M | M2 | Standardwelt in vertretbarer Zeit, Streaming ohne Ruckler |
+| PI-6 | **CI und Benchmarks** | ARM64-Runner (gehostet oder eigener Pi, Verfügbarkeit **prüfen**): Build, `unit`-Tests, Golden-Hash `worldHash` und Simulation **gleich zu x86**, Frame-Zeit der Referenzszene, Idle-Last ([QS-9](#qs-9), [QS-10](#qs-9)). | S | M0–M2 | Hashes stimmen auf x86 und ARM überein |
+| PI-7 | *Optional, später:* **GLES-3.1-Backend** und **Compute auf ES 3.1** | Nur falls Desktop-GL 3.1 auf dem Pi unzuverlässig ist: `EGL_OPENGL_ES_API`, `#version 310 es`, Funktionstabellen für GLES. Danach die Compute-Pfade (Partikel, Skinning, Culling) auf `310 es` portieren, **wenn** Messungen einen Vorteil gegenüber den CPU-Pfaden zeigen. | L | nach M2 | Entscheidung per ADR |
+
+**Entscheidungsregel nach dem Spike:** Reicht ein GL-3.1-Kontext mit den benötigten Extensions und läuft der `ForwardRenderer` stabil,
+dann **PI-2 bis PI-6 auf Desktop-GL 3.1** (Pfad (a) aus [E-11](#e-11)). Sonst zuerst PI-7 vorziehen (Pfad (b)).
+
+**Ungeprüfte Annahmen** (der Spike muss sie bestätigen oder widerlegen)
+
+| Annahme | Folge, wenn falsch |
+| --- | --- |
+| Mesa V3D stellt GL 3.1 plus die nötigen Extensions (Instanced Arrays, Sampler-Objekte, Timer-Queries) zur Verfügung | Mehr Arbeit in PI-2/PI-3 oder früher Wechsel auf GLES (PI-7) |
+| RGBA16F bzw. R11G11B10F sind als Render-Ziel nutzbar | Low-Renderer bleibt strikt bei RGBA8; Himmel/Tonemapping brauchen angepasste Kurven |
+| VideoCore ist ein kachelbasierter Renderer, daher sind Render-Ziel-Wechsel und Lesen/Schreiben der Tiefe zwischen Passes teuer | Passes zusammenlegen, Blits vermeiden (Blit im Deferred-Renderer entfällt im Low-Pfad) |
+| Weltgenerierung braucht auf dem Pi 4 ein Mehrfaches der ca. 0,75 s (2 Kerne, x86) | Weltgröße je Tier ([PI-5](#81-portierungsplan-raspberry-pi)) und Ladebalken ([GP-2](#67-gameplay-framework-und-scripting)) |
+| CPU-SIMD außerhalb des Charakter-Morphings ist portabel | Audit und skalare Pfade ([U-14](#8-anforderungen-an-fuhglgraphics-upstream)) |
+| Determinismus (`-ffp-contract=off`) hält auf ARM | Abweichende Hashes; Ursache suchen ([R-14](#11-risiken)) |
 
 ---
 
