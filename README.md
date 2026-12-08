@@ -5,7 +5,7 @@ A game engine based on [FuhGlGraphics](https://github.com/FuhMhanShu/FuhGlGraphi
 **Ziele:** genre-neutral (Action-RPG, Shooter, Adventure, Aufbau-Strategie), lauffähig auf rund sechs Jahre alter
 Hardware und auf ARM (Raspberry Pi 4 oder höher), grundsätzlich hardwareschonend.
 
-**Status:** Planung. Die Anforderungen stehen in [docs/requirements.md](docs/requirements.md) (Entwurf v0.2, Deutsch).
+**Status:** Planung. Die Anforderungen stehen in [docs/requirements.md](docs/requirements.md) (Entwurf v0.3, Deutsch).
 
 > **Offene Hürde:** Der Raspberry Pi 4 bietet OpenGL ES 3.1 bzw. nicht-konformes Desktop-GL 3.1, FuhGlGraphics verlangt
 > GL 3.3 Core. Siehe [Anforderungen, Abschnitt 4.3](docs/requirements.md#43-zielplattformen-und-hardware-tiers).
