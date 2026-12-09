@@ -16,12 +16,28 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Check engine module dependencies
+        if: runner.os == 'Linux'
+        run: |
+          python3 tools/test_layering.py
+          python3 tools/check_layering.py
+      - name: Configure EGL backend for the render smoke test
+        if: matrix.os == 'ubuntu-latest'
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DFUHGL_LINUX_BACKEND=EGL
       - name: Configure with pinned dependencies
+        if: matrix.os != 'ubuntu-latest'
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - name: Build libraries
         run: cmake --build build --config Release --parallel 4
       - name: Test gameplay timing without a graphics context
         run: ctest --test-dir build -C Release -L unit --output-on-failure
+      - name: Render seed 42 and verify visible terrain
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          FUHGL_BACKEND: surfaceless
+          EGL_PLATFORM: surfaceless
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: timeout 60 ./build/fuhgame_hello_world --seed 42 --once
       - name: Install libraries and CMake packages
         run: cmake --install build --config Release --prefix "${{ runner.temp }}/engine-sdk"
       - name: Configure a separate game project

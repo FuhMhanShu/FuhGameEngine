@@ -149,20 +149,14 @@ FuhGameEngine.
 | RB-9 | **ARM64-Build** (Linux, aarch64) von Anfang an in CI; Release-Artefakte ohne `-march=native`, Baseline `armv8-a` (NEON) bzw. x86-64 mit SSE2-Baseline und Laufzeit-Dispatch für schnellere Pfade ([ECO-8](#616-ressourcenschonung)). | M | M0 |
 | RB-10 | **Kein x86-Wissen im Quelltext:** keine Intrinsics ohne portablen Fallback, keine Annahmen über Endianness, Cache-Zeilen- oder Seitengröße, `char`-Vorzeichen oder Ausrichtung. | M | M0 |
 
-### 4.2 Lizenz (Klärung nötig – siehe [LIC-1](#lic-1))
+### 4.2 Lizenz
 
-FuhGameEngine steht unter **MIT**. FuhGlGraphics steht unter einer **Source-Available-Lizenz**
-(„FuhGlGraphics Source-Available License v1.0"): kostenlos für Hobby, Lernen, Forschung und
-nicht-kommerzielle Projekte; **kommerzielle Nutzung braucht vorab eine Vereinbarung**; öffentliche Produkte
-müssen „Powered by FuhGlGraphics by FuhMhanShu" mit Link nennen. Als „Product" zählt ausdrücklich auch ein
-*Framework oder eine Engine*, die FuhGlGraphics einbindet.
-
-Folge: Die MIT-Lizenz von FuhGameEngine kann die Bedingungen von FuhGlGraphics nicht aufheben. Ein Spiel, das
-FuhGameEngine nutzt, nutzt damit auch FuhGlGraphics und unterliegt dessen Bedingungen.
+FuhGameEngine übernimmt die Source-Available-Bedingungen von FuhGlGraphics.
+Der aktuelle Wortlaut steht in [LICENSE](../LICENSE), die Entscheidung in [ADR 0001](adr/0001-lizenz.md).
 
 | ID | Anforderung | Prio | MS |
 | --- | --- | --- | --- |
-| <a id="lic-1"></a>LIC-1 | Der Maintainer entscheidet die Lizenzlage und dokumentiert sie in `LICENSE`/`README`: (a) FuhGameEngine übernimmt dieselben Bedingungen wie FuhGlGraphics, (b) FuhGameEngine bleibt MIT und weist deutlich auf die abhängige Lizenz hin, (c) beides wird neu geordnet. Bis dahin steht im README ein Hinweis. (Das ist keine Rechtsberatung.) | M | M0 |
+| <a id="lic-1"></a>LIC-1 | Entschieden: dieselben Bedingungen wie FuhGlGraphics, auf das Engine-Projekt bezogen. | M | M0 |
 | LIC-2 | Attribution „Powered by FuhGlGraphics by FuhMhanShu" ist im Player automatisch im Abspann/Info-Bildschirm-Template vorgesehen und abschaltbar nur nach schriftlicher Vereinbarung. | S | M5 |
 | LIC-3 | Jede neue Drittanbieter-Abhängigkeit hat eine eingetragene Lizenz (`THIRD_PARTY.md`), kompatibel mit LIC-1. | M | M0 |
 
@@ -701,7 +695,7 @@ Jede Entscheidung wird als kurzer **ADR** (`docs/adr/NNNN-titel.md`: Kontext, Op
 | E-6 | KI-Entscheidungsmodell | Behavior Tree / Utility AI / Zustandsmaschine | **Behavior Tree** + einfache Zustandsmaschinen für Animation; Utility später. |
 | E-7 | Referenzhardware und Zielgröße | Vorgabe: ca. 6 Jahre alte PCs (Tier M) und Raspberry Pi 4+ (Tier L) | **Entschieden in Grundzügen** ([4.3](#43-zielplattformen-und-hardware-tiers)); konkrete Referenzgeräte, größte Welt und max. NPCs je Tier noch festzulegen ([TIER-6](#43-zielplattformen-und-hardware-tiers)). |
 | E-8 | Genre des Vertical Slice | Action-RPG, Shooter, Adventure, Aufbau-Strategie (Vorgabe: alle vier unterstützen) | **Third-Person-Action-RPG zuerst**: nutzt Charakter-Pipeline, Animation, Kollision, KI und Weltgenerator am breitesten; die anderen Genres beweisen die Genre-Neutralität über Mini-Demos ([GEN-D](#615-genre-bausteine)). Bitte bestätigen. |
-| E-9 | Lizenz | siehe [LIC-1](#lic-1) | Vom Maintainer festzulegen. |
+| E-9 | Lizenz | siehe [LIC-1](#lic-1) | Entschieden in [ADR 0001](adr/0001-lizenz.md). |
 | E-10 | Plattform-Reihenfolge | Windows/Linux zuerst, macOS nachziehen? | Alle drei plus Linux-ARM64 in CI von Anfang an (wie FuhGlGraphics), Gamepad zuerst auf einer. |
 | <a id="e-11"></a>E-11 | **Weg zum Raspberry Pi 4** (größte offene Frage) | (a) Low-Tier-Vorwärtsrenderer auf GL 3.1/GLES 3.1 in FuhGlGraphics; (b) GLES-3.1-Backend in FuhGLCore plus Low-Tier-Renderer; (c) Vulkan (verletzt Nicht-Ziel); (d) nur Software-Rendering/GL-Versions-Überschreibung als Notlösung | Erst **Spike** (M0): Baut es auf aarch64, welchen Kontext liefert Mesa, was zeigt der heutige Renderer? Danach **(a)**, wenn Desktop-GL 3.1 genügt, sonst **(b)**. (d) nur zum Testen, nicht als Zielzustand. |
 | E-12 | Schnitt der Genre-Module | ein „Gameplay-Toolkit" oder je Genre ein Modul | Je Genre ein Modul, gemeinsame Bausteine in `gameplay` ([GEN-1](#615-genre-bausteine), [GEN-2](#615-genre-bausteine)). |
@@ -736,7 +730,7 @@ zulässig, fehlendes Gameplay nicht ([P10](#1-zweck-und-leitprinzipien)).
 
 | # | Risiko | Wirkung | Gegenmaßnahme |
 | --- | --- | --- | --- |
-| R-1 | **Lizenzkonflikt** MIT ↔ Source-Available | Spiele-Autoren sind sich der Bedingungen nicht bewusst | [LIC-1](#lic-1) vor M0; deutlicher README-Hinweis |
+| R-1 | **Lizenzhinweise bei Weitergabe** | Spiele-Autoren sind sich der Bedingungen nicht bewusst | [LICENSE](../LICENSE) und [Drittlizenzen](../THIRD_PARTY.md) mitliefern |
 | R-2 | **Streaming ↔ Kollision/KI** (Chunk lädt noch, Figur fällt durch Welt) | Spielbarkeit | [PHY-5](#63-kollision-und-physik), Heightfield-Rückfall, Figur wartet auf Chunk; [U-7](#8-anforderungen-an-fuhglgraphics-upstream) |
 | R-3 | **Zweiter Szenengraph durch die Hintertür** | Doppelte Wahrheit, Synchronisationsfehler | P3, [SYS-3](#62-entities-und-komponenten) einseitiger Fluss, Review-Regel |
 | R-4 | **Umfang** (Physik, Audio, Animation, KI sind jeweils große Gebiete) | Nichts wird fertig | Meilensteine mit Exit-Kriterien; „eigene Minimal-Lösung zuerst"; Nicht-Ziele |
