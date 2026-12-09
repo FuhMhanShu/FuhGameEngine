@@ -1,0 +1,56 @@
+cmake_minimum_required(VERSION 3.20)
+project(FuhGameEngine VERSION 0.1.0 LANGUAGES CXX)
+
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+
+set(FUHGAME_FUHGLGRAPHICS_DIR "" CACHE PATH "Optional local FuhGlGraphics checkout")
+set(FUHGAME_FUHGLGRAPHICS_GIT_TAG a8a2936d4edeb70c9c0c5cd1ec374dbcd10a9ed8 CACHE STRING
+    "FuhGlGraphics revision used when fetching sources")
+set(FUHGLGRAPHICS_FUHGLCORE_GIT_TAG 2dea2539a518769685e093e6f28e35844b8e7ff4 CACHE STRING
+    "FuhGLCore revision used by the FuhGlGraphics fetch fallback")
+
+if(NOT FUHGAME_FUHGLGRAPHICS_DIR AND NOT TARGET FuhGlGraphics::fuhglgraphics)
+    find_package(FuhGlGraphics CONFIG QUIET)
+endif()
+if(NOT TARGET FuhGlGraphics::fuhglgraphics)
+    # An engine build only needs the upstream libraries. Keep these options
+    # overridable for developers working on the graphics project alongside it.
+    option(FUHGLGRAPHICS_BUILD_TESTS "Build upstream graphics tests" OFF)
+    option(FUHGLGRAPHICS_BUILD_TOOLS "Build upstream graphics tools" OFF)
+    option(FUHGLGRAPHICS_BUILD_EXAMPLES "Build upstream graphics examples" OFF)
+    if(FUHGAME_FUHGLGRAPHICS_DIR)
+        add_subdirectory("${FUHGAME_FUHGLGRAPHICS_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/_deps/fuhglgraphics")
+    else()
+        include(FetchContent)
+        FetchContent_Declare(FuhGlGraphics
+            GIT_REPOSITORY https://github.com/FuhMhanShu/FuhGlGraphics.git
+            GIT_TAG ${FUHGAME_FUHGLGRAPHICS_GIT_TAG})
+        FetchContent_MakeAvailable(FuhGlGraphics)
+    endif()
+endif()
+
+add_library(fuhgameengine STATIC src/version.cpp)
+add_library(FuhGameEngine::fuhgameengine ALIAS fuhgameengine)
+target_compile_features(fuhgameengine PUBLIC cxx_std_17)
+set_target_properties(fuhgameengine PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON
+    CXX_EXTENSIONS OFF POSITION_INDEPENDENT_CODE ON)
+target_include_directories(fuhgameengine PUBLIC
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+    "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
+target_compile_definitions(fuhgameengine PRIVATE FUHGAME_VERSION_STRING="${PROJECT_VERSION}")
+target_link_libraries(fuhgameengine PUBLIC FuhGlGraphics::fuhglgraphics)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT MSVC)
+    target_compile_options(fuhgameengine PRIVATE -Wall -Wextra -Wpedantic -ffp-contract=off -fstack-protector-strong)
+endif()
+
+set(engine_package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/FuhGameEngine")
+install(TARGETS fuhgameengine EXPORT FuhGameEngineTargets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+install(EXPORT FuhGameEngineTargets NAMESPACE FuhGameEngine:: DESTINATION "${engine_package_dir}")
+configure_package_config_file(cmake/FuhGameEngineConfig.cmake.in
+    "${CMAKE_CURRENT_BINARY_DIR}/FuhGameEngineConfig.cmake" INSTALL_DESTINATION "${engine_package_dir}")
+write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/FuhGameEngineConfigVersion.cmake"
+    COMPATIBILITY SameMinorVersion)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/FuhGameEngineConfig.cmake"
+              "${CMAKE_CURRENT_BINARY_DIR}/FuhGameEngineConfigVersion.cmake" DESTINATION "${engine_package_dir}")
