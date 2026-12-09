@@ -35,3 +35,13 @@ Für die Entwicklung mit lokalen Quellen akzeptiert der erste Aufruf zusätzlich
 Ohne lokale Vorgabe sucht CMake zuerst nach installierten Paketen (bei Bedarf `CMAKE_PREFIX_PATH` setzen).
 Für fehlende Pakete lädt es die in der [CMake-Konfiguration](CMakeLists.txt) festgelegten Git-Commits.
 Bei getrennt installierten Abhängigkeiten müssen deren Installationspräfixe auch für das Beispiel auffindbar sein.
+
+## Spieleinstellungen
+
+Ein Spiel definiert seine Einstellungen als JSON-Objekt mit Standardwerten und übergibt es zusammen mit
+`argc - 1` und `argv + 1` an `fuhgame::loadConfiguration` aus `<fuhgame/core/configuration.hpp>`.
+Beispielsweise erlaubt `{"phys.debug":false,"audio.volume":1}` einen Spielstart mit
+`./spiel --config einstellungen.json --set audio.volume=0.5`. Der Punkt gehört zum Namen der Einstellung.
+Die JSON-Datei kann einzelne Werte setzen. Kommandozeilenwerte haben Vorrang. Unbekannte Namen, falsche
+JSON-Typen und Lesefehler liefern eine Fehlermeldung. Bei einem fehlgeschlagenen Neuladen bleiben die
+zuletzt übernommenen Einstellungen gültig.
