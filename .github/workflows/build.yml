@@ -20,6 +20,8 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - name: Build libraries
         run: cmake --build build --config Release --parallel 4
+      - name: Test gameplay timing without a graphics context
+        run: ctest --test-dir build -C Release -L unit --output-on-failure
       - name: Install libraries and CMake packages
         run: cmake --install build --config Release --prefix "${{ runner.temp }}/engine-sdk"
       - name: Configure a separate game project

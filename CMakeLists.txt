@@ -30,7 +30,7 @@ if(NOT TARGET FuhGlGraphics::fuhglgraphics)
     endif()
 endif()
 
-add_library(fuhgameengine STATIC src/version.cpp)
+add_library(fuhgameengine STATIC src/version.cpp src/fixed_step_clock.cpp)
 add_library(FuhGameEngine::fuhgameengine ALIAS fuhgameengine)
 target_compile_features(fuhgameengine PUBLIC cxx_std_17)
 set_target_properties(fuhgameengine PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON
@@ -54,3 +54,13 @@ write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/FuhGameEngineConfi
     COMPATIBILITY SameMinorVersion)
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/FuhGameEngineConfig.cmake"
               "${CMAKE_CURRENT_BINARY_DIR}/FuhGameEngineConfigVersion.cmake" DESTINATION "${engine_package_dir}")
+
+if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
+    include(CTest)
+    if(BUILD_TESTING)
+        add_executable(fixed_step_test tests/fixed_step_test.cpp)
+        target_link_libraries(fixed_step_test PRIVATE FuhGameEngine::fuhgameengine)
+        add_test(NAME gameplay_fixed_step COMMAND fixed_step_test)
+        set_tests_properties(gameplay_fixed_step PROPERTIES LABELS unit)
+    endif()
+endif()
