@@ -10,9 +10,12 @@ Hardware und auf ARM (Raspberry Pi 4 oder höher), grundsätzlich hardwareschone
 > **Offene Hürde:** Der Raspberry Pi 4 bietet OpenGL ES 3.1 bzw. nicht-konformes Desktop-GL 3.1, FuhGlGraphics verlangt
 > GL 3.3 Core. Siehe [Anforderungen, Abschnitt 4.3](docs/requirements.md#43-zielplattformen-und-hardware-tiers).
 
-> **Lizenzhinweis:** FuhGlGraphics steht unter einer Source-Available-Lizenz (kommerzielle Nutzung nur nach
-> Vereinbarung, Attribution Pflicht). Sie gilt auch für Spiele, die FuhGameEngine nutzen. Siehe
-> [Anforderungen, Abschnitt 4.2](docs/requirements.md#42-lizenz-klärung-nötig--siehe-lic-1).
+**Lizenz.** Seit der Lizenzumstellung gilt die [FuhGameEngine Source-Available License v1.0](LICENSE).
+Für die Grafikbibliothek gelten deren eigene Hinweise. [Abhängigkeiten und Attribution](THIRD_PARTY.md)
+
+Powered by FuhGameEngine by FuhMhanShu · [FuhGameEngine](https://github.com/FuhMhanShu/FuhGameEngine)
+
+Powered by FuhGlGraphics by FuhMhanShu · [FuhGlGraphics](https://github.com/FuhMhanShu/FuhGlGraphics)
 
 ## Bauen und prüfen
 
@@ -45,3 +48,11 @@ Beispielsweise erlaubt `{"phys.debug":false,"audio.volume":1}` einen Spielstart 
 Die JSON-Datei kann einzelne Werte setzen. Kommandozeilenwerte haben Vorrang. Unbekannte Namen, falsche
 JSON-Typen und Lesefehler liefern eine Fehlermeldung. Bei einem fehlgeschlagenen Neuladen bleiben die
 zuletzt übernommenen Einstellungen gültig.
+
+## Erste Spielszene
+
+`fuhgame_hello_world --seed 42` aus dem Build-Verzeichnis startet die Demo. Im Release-Build mit Visual Studio liegt sie unter `build/Release/`. Die Kamera fliegt mit W/A/S/D, Leertaste und linker Strg-Taste. Die Maus steuert die Blickrichtung. Escape beendet die Demo.
+
+Die Szene zeigt das Terrain einer Seed-Welt. Die Engine verwendet den Weltgenerator und den Terrain-Mesh-Builder von FuhGlGraphics sowie den ForwardRenderer von FuhGLCore. Der Test `headless_application` prüft die Kamerabewegung bei 30, 60 und 144 FPS ohne Fenster. Für einen einzelnen Renderdurchlauf unterstützt das Beispiel `--once`.
+
+[Pi-4-Prüfstand](docs/spikes/pi4.md) · [Entscheidungsvorlage](docs/adr/template.md)
