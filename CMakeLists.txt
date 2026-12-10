@@ -31,7 +31,8 @@ if(NOT TARGET FuhGlGraphics::fuhglgraphics)
 endif()
 
 add_library(fuhgameengine STATIC src/version.cpp src/fixed_step_clock.cpp src/random_stream.cpp src/configuration.cpp src/platform/application.cpp
-    src/entity/registry.cpp src/entity/scene_binding.cpp src/entity/system_schedule.cpp)
+    src/entity/registry.cpp src/entity/scene_binding.cpp src/entity/system_schedule.cpp
+    src/physics/collision_world.cpp src/physics/character_controller.cpp src/gameplay/third_person_camera.cpp)
 add_library(FuhGameEngine::fuhgameengine ALIAS fuhgameengine)
 target_compile_features(fuhgameengine PUBLIC cxx_std_17)
 set_target_properties(fuhgameengine PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON
@@ -61,6 +62,8 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/FuhGameEngineConfig.cmake"
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     add_executable(fuhgame_hello_world examples/hello_world/main.cpp)
     target_link_libraries(fuhgame_hello_world PRIVATE FuhGameEngine::fuhgameengine)
+    add_executable(fuhgame_walk_world examples/walk_world/main.cpp)
+    target_link_libraries(fuhgame_walk_world PRIVATE FuhGameEngine::fuhgameengine)
     include(CTest)
     if(BUILD_TESTING)
         add_executable(fixed_step_test tests/fixed_step_test.cpp)
@@ -84,7 +87,10 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         add_executable(system_schedule_test tests/system_schedule_test.cpp)
         target_link_libraries(system_schedule_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME entity_system_schedule COMMAND system_schedule_test)
+        add_executable(character_controller_test tests/character_controller_test.cpp)
+        target_link_libraries(character_controller_test PRIVATE FuhGameEngine::fuhgameengine)
+        add_test(NAME physics_character_controller COMMAND character_controller_test)
         set_tests_properties(headless_application gameplay_fixed_step gameplay_random_stream engine_configuration
-            entity_registry entity_scene_binding entity_system_schedule PROPERTIES LABELS unit)
+            entity_registry entity_scene_binding entity_system_schedule physics_character_controller PROPERTIES LABELS unit)
     endif()
 endif()
