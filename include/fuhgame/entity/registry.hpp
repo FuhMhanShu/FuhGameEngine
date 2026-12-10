@@ -151,11 +151,11 @@ public:
     /// allocation in the query loop. Use a const registry for read-only access.
     template<class... T, class Fn> std::size_t each(Fn&& fn) {
         static_assert(sizeof...(T) > 0, "A query needs at least one component");
-        return visit(std::make_tuple(findPool<T>()...), std::forward<Fn>(fn));
+        return visit(fn, findPool<T>()...);
     }
     template<class... T, class Fn> std::size_t each(Fn&& fn) const {
         static_assert(sizeof...(T) > 0, "A query needs at least one component");
-        return visit(std::make_tuple(findPool<T>()...), std::forward<Fn>(fn));
+        return visit(fn, findPool<T>()...);
     }
 
 private:
@@ -169,25 +169,30 @@ private:
         auto found = pools_.find(std::type_index(typeid(T)));
         return found == pools_.end() ? nullptr : static_cast<const Pool<T>*>(found->second.get());
     }
-    template<class Tuple, class Fn> std::size_t visit(Tuple pools, Fn&& fn) const {
-        return std::apply([&](auto*... pool) -> std::size_t {
-            if ((!pool || ...)) return 0;
-            const PoolBase* smallest = nullptr;
-            auto consider = [&](const PoolBase* candidate) {
-                if (!smallest || candidate->entities().size() < smallest->entities().size()) smallest = candidate;
-            };
-            (consider(pool), ...);
-            const IterationGuard guard(*this);
-            std::size_t count = 0;
-            for (Entity entity : smallest->entities()) {
-                // Resolve each dense row once. A missing component excludes the entity.
-                auto components = std::make_tuple(pool->get(entity)...);
-                std::apply([&](auto*... value) {
-                    if ((value && ...)) { fn(entity, *value...); ++count; }
-                }, components);
-            }
-            return count;
-        }, pools);
+    // Keep the tuple expansion in a regular function template: MSVC has
+    // trouble capturing a range variable and a forwarding callback inside a
+    // second generic lambda nested in std::apply.
+    template<class Tuple, class Fn, std::size_t... I>
+    static bool invokeIfPresent(const Tuple& components, Fn& fn, Entity currentEntity, std::index_sequence<I...>) {
+        if (!(std::get<I>(components) && ...)) return false;
+        fn(currentEntity, *std::get<I>(components)...);
+        return true;
+    }
+    template<class Fn, class... PoolPtr> std::size_t visit(Fn& fn, PoolPtr... pool) const {
+        if ((!pool || ...)) return 0;
+        const PoolBase* smallest = nullptr;
+        auto consider = [&](const PoolBase* candidate) {
+            if (!smallest || candidate->entities().size() < smallest->entities().size()) smallest = candidate;
+        };
+        (consider(pool), ...);
+        const IterationGuard guard(*this);
+        std::size_t count = 0;
+        for (Entity currentEntity : smallest->entities()) {
+            // Resolve each dense row once. A missing component excludes the entity.
+            auto components = std::make_tuple(pool->get(currentEntity)...);
+            if (invokeIfPresent(components, fn, currentEntity, std::index_sequence_for<PoolPtr...>{})) ++count;
+        }
+        return count;
     }
 
     std::vector<Slot> slots_;
