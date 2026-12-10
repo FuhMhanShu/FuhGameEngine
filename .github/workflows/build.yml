@@ -51,7 +51,9 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: "1"
           MESA_GL_VERSION_OVERRIDE: 3.1FC
           MESA_GLSL_VERSION_OVERRIDE: "140"
-        run: timeout 60 ./build/fuhgame_walk_world --seed 42 --once
+        run: |
+          timeout 60 ./build/fuhgame_walk_world --seed 42 --once
+          timeout 120 ./build/fuhgame_walk_world --seed 42 --streamed --once
       - name: Install libraries and CMake packages
         run: cmake --install build --config Release --prefix "${{ runner.temp }}/engine-sdk"
       - name: Configure a separate game project

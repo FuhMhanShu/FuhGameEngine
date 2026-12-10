@@ -74,3 +74,11 @@ Mausrad ändert deren Abstand und Escape beendet das Beispiel. Zwei sichtbare Bo
 zeigen Stufen- und Wandkollision. Der rote Platzhalter ist noch keine animierte Figur.
 `--once` prüft die feste Spielsimulation und das Rendering des gebundenen Spielers.
 Details und derzeitige Grenzen: [Kollisionsgrundlage](docs/adr/002-kinematic-character.md).
+
+
+Mit `fuhgame_walk_world --seed 42 --streamed` werden Gebäude, Brücken,
+Straßen, Felsen und Stadtflächen aus denselben Chunk-Daten wie die sichtbare
+Geometrie kollidierbar. Ein Hintergrundjob bereitet den nächsten Chunk vor;
+der Renderthread lädt ihn vollständig und aktiviert anschließend seine
+Kollision. `--streamed --once` prüft die Variante auch unter Desktop-GL 3.1.
+[ADR 003](docs/adr/003-streamed-collision.md) beschreibt die Grenzen.

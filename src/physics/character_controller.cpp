@@ -1,6 +1,7 @@
 #include <fuhgame/physics/character_controller.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace fuhgame::physics {
@@ -21,7 +22,31 @@ bool occupied(const CollisionWorld& world, Vec3 feet, const CharacterSettings& s
         if ((box.layer & settings.collisionMask) && overlapsFootprint(box, feet, settings.radius) &&
             feet.y < box.bounds.maximum.y - epsilon && feet.y + settings.height > box.bounds.minimum.y + epsilon) return true;
     }
-    return false;
+    const float radius = std::max(settings.radius - epsilon, settings.radius * 0.5f);
+    const Aabb body{{feet.x-radius, feet.y+epsilon, feet.z-radius},
+                    {feet.x+radius, feet.y+settings.height-epsilon, feet.z+radius}};
+    return world.meshBlocks(body, std::cos(settings.maxSlopeDegrees*kPi/180.f), settings.collisionMask);
+}
+
+// The conservative body envelope needs support/ceiling probes at its edges,
+// not only its center: otherwise transition across a ramp/deck seam can clip.
+// A single ray is still used for the camera, but body probes share the same BVH.
+bool meshSurface(const CollisionWorld& world, Vec3 feet, float radius, float fromY, float toY,
+                 LayerMask mask, RayHit& hit) {
+    const float probeRadius = std::max(radius-epsilon, radius*0.5f);
+    const std::array<Vec2,5> offsets{{{0,0},{-probeRadius,-probeRadius},{-probeRadius,probeRadius},
+                                      {probeRadius,-probeRadius},{probeRadius,probeRadius}}};
+    bool found = false;
+    for (Vec2 offset : offsets) {
+        RayHit candidate;
+        if (world.raycastMeshes({feet.x+offset.x,fromY,feet.z+offset.y},
+                               {feet.x+offset.x,toY,feet.z+offset.y},candidate,mask,0.01f) &&
+            (!found || candidate.fraction < hit.fraction)) {
+            hit = candidate;
+            found = true;
+        }
+    }
+    return found;
 }
 
 // Move one horizontal axis, keeping the other free to slide along an obstacle.
@@ -31,11 +56,17 @@ void moveAxis(const CollisionWorld& world, const CharacterSettings& settings, Ch
     if (offset.x == 0.f && offset.z == 0.f) return;
     Vec3 candidate = state.feet + offset;
     TerrainSample sample;
-    if (!world.sampleTerrain(candidate.x, candidate.z, sample)) return; // finite world boundary
+    if (!world.sampleTerrain(candidate.x, candidate.z, sample) ||
+        !world.chunksReady(candidate.x, candidate.z, settings.radius)) return; // finite world boundary
     const float climb = state.grounded ? settings.stepHeight : 0.f;
     const float limit = state.feet.y + climb + epsilon;
     if (sample.height > limit || (sample.height > state.feet.y + epsilon && sample.normal.y < minNormalY)) return;
     candidate.y = std::max(candidate.y, sample.height);
+    RayHit surface;
+    if (meshSurface(world,candidate,settings.radius,limit,sample.height-epsilon,settings.collisionMask,surface) && surface.position.y > candidate.y) {
+        if (surface.normal.y < minNormalY) return;
+        candidate.y = surface.position.y;
+    }
     for (const auto& box : world.boxes()) {
         if (!(box.layer & settings.collisionMask) || !overlapsFootprint(box, candidate, settings.radius)) continue;
         if (box.bounds.maximum.y <= limit && box.bounds.maximum.y > candidate.y && state.grounded)
@@ -59,6 +90,9 @@ void moveVertical(const CollisionWorld& world, const CharacterSettings& settings
                 box.bounds.maximum.y <= old + epsilon) floor = std::max(floor, box.bounds.maximum.y);
         }
         const float snap = state.grounded ? settings.stepHeight : 0.f;
+        RayHit surface;
+        const float lowest = std::max(sample.height-epsilon, std::min(target,old-snap)-epsilon);
+        if (meshSurface(world,state.feet,settings.radius,old+epsilon,lowest,settings.collisionMask,surface)) floor = std::max(floor,surface.position.y);
         if (target <= floor || old - floor <= snap + epsilon) {
             target = floor;
             state.verticalVelocity = 0.f;
@@ -71,11 +105,29 @@ void moveVertical(const CollisionWorld& world, const CharacterSettings& settings
             if ((box.layer & settings.collisionMask) && overlapsFootprint(box, state.feet, settings.radius) &&
                 box.bounds.minimum.y >= oldHead - epsilon) ceiling = std::min(ceiling, box.bounds.minimum.y);
         }
+        RayHit surface;
+        if (meshSurface(world,state.feet,settings.radius,oldHead,target+settings.height,settings.collisionMask,surface)) ceiling = std::min(ceiling,surface.position.y);
         if (ceiling < target + settings.height) {
             target = std::max(old, ceiling - settings.height);
             state.verticalVelocity = 0.f;
         }
         state.grounded = false;
+    }
+    // If an oblique triangle or thin overhang is met only by the hull, keep
+    // the last clear position. Bounded vertical substeps prevent skipping a
+    // thin surface between two non-overlapping body poses.
+    Vec3 candidate = state.feet;
+    candidate.y = target;
+    if (occupied(world,candidate,settings)) {
+        float safe = old, blocked = target;
+        for (int i=0;i<16;++i) {
+            candidate.y=(safe+blocked)*0.5f;
+            if (occupied(world,candidate,settings)) blocked=candidate.y;
+            else safe=candidate.y;
+        }
+        state.grounded = target < old;
+        state.verticalVelocity = 0.f;
+        target=safe;
     }
     state.feet.y = target;
 }
@@ -94,6 +146,10 @@ bool CharacterController::spawn(const CollisionWorld& world, float x, float z, C
     TerrainSample sample;
     if (!validSettings() || !world.sampleTerrain(x, z, sample)) return false;
     CharacterState next{{x, sample.height, z}, 0.f, true};
+    RayHit surface;
+    if (meshSurface(world,next.feet,settings_.radius,sample.height+settings_.stepHeight,
+                    sample.height-epsilon,settings_.collisionMask,surface) &&
+        surface.normal.y >= std::cos(settings_.maxSlopeDegrees*kPi/180.f)) next.feet.y=std::max(next.feet.y,surface.position.y);
     if (occupied(world, next.feet, settings_)) return false;
     state = next;
     return true;
@@ -110,7 +166,9 @@ bool CharacterController::step(const CollisionWorld& world, CharacterState& stat
     movement.x = std::clamp(movement.x, -1.f, 1.f);
     movement.y = std::clamp(movement.y, -1.f, 1.f);
     if (lengthSq(movement) > 1.f) movement = normalize(movement);
-    const float distance = settings_.walkSpeed * seconds * length(movement);
+    const float horizontalDistance = settings_.walkSpeed * seconds * length(movement);
+    const float speedY = jump && state.grounded ? settings_.jumpSpeed : std::abs(state.verticalVelocity);
+    const float distance = std::max(horizontalDistance, (speedY+settings_.gravity*seconds)*seconds);
     const float substepLimit = std::min(settings_.radius * 0.5f, world.terrainSpacing() * 0.5f);
     if (!std::isfinite(distance) || substepLimit <= 0.f || distance / substepLimit > 128.f) return false;
     const int steps = std::max(1, static_cast<int>(std::ceil(distance / substepLimit)));

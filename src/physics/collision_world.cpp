@@ -72,6 +72,59 @@ bool CollisionWorld::addBox(const StaticBox& box) {
     return true;
 }
 
+bool CollisionWorld::configureChunks(int chunksPerSide) noexcept {
+    if (!chunks_.empty() || chunksPerSide < 0 || (chunksPerSide > 0 &&
+        (terrainSpacing() <= 0.f || chunksPerSide > std::min(terrain_.gridW - 1, terrain_.gridH - 1)))) return false;
+    chunksPerSide_ = chunksPerSide;
+    return true;
+}
+
+bool CollisionWorld::activateChunk(fuhglgraphics::world::ChunkCoord coord, TriangleBvh&& collider) {
+    if (coord.x < 0 || coord.z < 0 || coord.x >= chunksPerSide_ || coord.z >= chunksPerSide_) return false;
+    return chunks_.try_emplace(coord, std::move(collider)).second;
+}
+
+bool CollisionWorld::deactivateChunk(fuhglgraphics::world::ChunkCoord coord) noexcept {
+    return chunks_.erase(coord) != 0;
+}
+
+bool CollisionWorld::isChunkActive(fuhglgraphics::world::ChunkCoord coord) const noexcept {
+    return chunks_.find(coord) != chunks_.end();
+}
+
+bool CollisionWorld::chunksReady(float x, float z, float radius) const noexcept {
+    if (!chunksPerSide_) return true;
+    if (!std::isfinite(x) || !std::isfinite(z) || !std::isfinite(radius) || radius < 0.f ||
+        std::abs(x) > terrain_.sizeX * 0.5f || std::abs(z) > terrain_.sizeZ * 0.5f) return false;
+    // Use the upstream sample-based partition, including non-divisible grids.
+    namespace stream = fuhglgraphics::world;
+    const auto first = stream::chunkAt(terrain_, chunksPerSide_, x-radius, z-radius);
+    const auto last = stream::chunkAt(terrain_, chunksPerSide_, x+radius, z+radius);
+    for (int row = std::max(0, first.z-1); row <= std::min(chunksPerSide_-1, last.z+1); ++row)
+        for (int column = std::max(0, first.x-1); column <= std::min(chunksPerSide_-1, last.x+1); ++column)
+            if (!isChunkActive({column,row})) return false;
+    return true;
+}
+
+bool CollisionWorld::raycastMeshes(Vec3 start, Vec3 end, RayHit& hit, LayerMask mask, float minAbsNormalY) const noexcept {
+    bool found = false;
+    RayHit closest;
+    for (const auto& entry : chunks_) {
+        RayHit candidate;
+        if (entry.second.raycast(start, end, candidate, mask, minAbsNormalY) && (!found || candidate.fraction < closest.fraction)) {
+            closest = candidate;
+            found = true;
+        }
+    }
+    if (found) hit = closest;
+    return found;
+}
+
+bool CollisionWorld::meshBlocks(const Aabb& body, float minNormalY, LayerMask mask) const noexcept {
+    for (const auto& entry : chunks_) if (entry.second.blocksBody(body,minNormalY,mask)) return true;
+    return false;
+}
+
 bool CollisionWorld::raycast(Vec3 start, Vec3 end, RayHit& hit, LayerMask mask) const noexcept {
     if (!finite(start) || !finite(end) || mask == 0) return false;
     const Vec3 direction = end - start;
@@ -86,6 +139,11 @@ bool CollisionWorld::raycast(Vec3 start, Vec3 end, RayHit& hit, LayerMask mask) 
             closest = {fraction, start + direction * fraction, normal, box.layer};
             found = true;
         }
+    }
+    RayHit meshHit;
+    if (raycastMeshes(start, end, meshHit, mask) && (!found || meshHit.fraction < closest.fraction)) {
+        closest = meshHit;
+        found = true;
     }
     const float spacing = terrainSpacing();
     if ((mask & terrainLayer) && spacing > 0.f) {

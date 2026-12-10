@@ -1,44 +1,18 @@
 #pragma once
 
-#include <fuhgl/math.hpp>
-#include <cstdint>
+#include <fuhgame/physics/triangle_bvh.hpp>
+#include <fuhglgraphics/world/streaming.hpp>
+#include <map>
 #include <vector>
 
 namespace fuhglgraphics::procedural { struct GeneratedWorld; }
 
 namespace fuhgame::physics {
 
-using LayerMask = std::uint32_t;
-constexpr LayerMask terrainLayer = 1u;
-constexpr LayerMask staticLayer = 2u;
-constexpr LayerMask allLayers = ~LayerMask{0};
-
-struct Aabb {
-    fuhgl::math::Vec3 minimum, maximum;
-    bool valid() const noexcept;
-};
-
-struct StaticBox {
-    Aabb bounds;
-    LayerMask layer = staticLayer;
-};
-
-struct TerrainSample {
-    float height = 0.f;
-    fuhgl::math::Vec3 normal{0.f, 1.f, 0.f};
-    float waterDepth = 0.f;
-};
-
-struct RayHit {
-    float fraction = 1.f; ///< segment parameter, 0 at origin, 1 at endpoint
-    fuhgl::math::Vec3 position{}, normal{};
-    LayerMask layer = 0;
-};
-
 /// Static CPU collision world. References the original GeneratedWorld heightmap
 /// rather than copying/resampling it; the world must outlive this object and
-/// remain immutable. Boxes are an initial static obstacle representation;
-/// streamed triangle meshes and spatial acceleration are future extensions.
+/// remain immutable. Static triangle BVHs are activated per resident chunk;
+/// the full terrain heightfield remains available even when chunks unload.
 class CollisionWorld {
 public:
     explicit CollisionWorld(const fuhglgraphics::procedural::GeneratedWorld& terrain) noexcept : terrain_(terrain) {}
@@ -48,6 +22,21 @@ public:
     float terrainSpacing() const noexcept;
     bool addBox(const StaticBox& box);
     const std::vector<StaticBox>& boxes() const noexcept { return boxes_; }
+    /// Opt in to residency gating; zero disables it. Configure before activation.
+    bool configureChunks(int chunksPerSide) noexcept;
+    bool activateChunk(fuhglgraphics::world::ChunkCoord coord, TriangleBvh&& collider);
+    bool deactivateChunk(fuhglgraphics::world::ChunkCoord coord) noexcept;
+    bool isChunkActive(fuhglgraphics::world::ChunkCoord coord) const noexcept;
+    std::size_t activeChunkCount() const noexcept { return chunks_.size(); }
+    /// A one-chunk safety ring covers meshes assigned by placement/centroid
+    /// which extend over a chunk boundary. Missing data blocks horizontal motion.
+    bool chunksReady(float x, float z, float radius) const noexcept;
+    /// Closest triangle hit, independent of terrain and static boxes.
+    bool raycastMeshes(fuhgl::math::Vec3 start, fuhgl::math::Vec3 end, RayHit& hit,
+                       LayerMask mask, float minAbsNormalY = 0.f) const noexcept;
+    /// Conservative body envelope versus triangles; walkable supports below
+    /// the feet are ignored rather than treated as penetrations in slopes.
+    bool meshBlocks(const Aabb& body, float minNormalY, LayerMask mask) const noexcept;
     /// Closest segment hit, filtered by layers. Exact slab test for boxes;
     /// heightfield crossing is sampled then refined (suitable for short camera
     /// probes, not a continuous terrain mesh collider). Start inside => t=0.
@@ -57,6 +46,8 @@ public:
 private:
     const fuhglgraphics::procedural::GeneratedWorld& terrain_;
     std::vector<StaticBox> boxes_;
+    int chunksPerSide_ = 0;
+    std::map<fuhglgraphics::world::ChunkCoord, TriangleBvh> chunks_;
 };
 
 } // namespace fuhgame::physics
