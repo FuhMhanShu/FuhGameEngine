@@ -56,3 +56,12 @@ zuletzt übernommenen Einstellungen gültig.
 Die Szene zeigt das Terrain einer Seed-Welt. Die Engine verwendet den Weltgenerator und den Terrain-Mesh-Builder von FuhGlGraphics sowie den ForwardRenderer von FuhGLCore. Der Test `headless_application` prüft die Kamerabewegung bei 30, 60 und 144 FPS ohne Fenster. Für einen einzelnen Renderdurchlauf unterstützt das Beispiel `--once`.
 
 [Pi-4-Prüfstand](docs/spikes/pi4.md) · [Pi-5-Hardwarebericht](docs/spikes/pi5.md) · [Entscheidungsvorlage](docs/adr/template.md)
+
+## Gameplay-Entities
+
+`fuhgame::entity::Registry` verwaltet generationengesicherte Handles, typisierte
+Komponenten und dichte Mehrkomponenten-Abfragen. `SystemSchedule` ordnet feste,
+variable und Render-Sync-Systeme. `SceneBindings` verknüpft sichtbare Entities
+mit vorhandenen Szenenknoten, ohne einen zweiten Szenengraphen aufzubauen.
+Die Synchronisation erfolgt zwischen Gameplay-Abfragen am Frame-Rand.
+Siehe [ADR 001](docs/adr/001-entity-registry.md) für Lebensdauer und Grenzen.
