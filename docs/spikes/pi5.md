@@ -76,3 +76,30 @@ Quelle: [FuhGlGraphics Hardware-CI, erfolgreicher Lauf](https://github.com/FuhMh
   Engine-Demo oder des DeferredRenderers nach.
 - Die Pi-4-Messung, die vollständigen Renderprüfungen und die Abnahme von Tier L bleiben offen.
   Eine endgültige plattformübergreifende Entscheidung E-11 wird damit nicht vorweggenommen.
+
+## Engine-Weltdemo auf der echten GPU: 10. Dezember 2026
+
+| Merkmal | Ergebnis |
+| --- | --- |
+| FuhGlGraphics | `1487859b8b91b91fa04458761f3c9246fb343e73` |
+| FuhGLCore | `2dea2539a518769685e093e6f28e35844b8e7ff4` |
+| FuhGameEngine (gepinnte Demo) | `73d965b88ef5b9921a1818dfcbfbba4d914b07de` |
+| FuhGlGraphics Unit-Tests | 100 %, 302,01 s |
+| Weltgenerator, Seed 42, drei Läufe | 1.081,4 ms Median; Hash `0cdbce1e12218a45` |
+| GPU-Sonde | Broadcom V3D 7.1.7.0, OpenGL 3.1, GLSL 1.40, RGBA8-Readback erfolgreich |
+| Downstream-SDK | FuhGlGraphics und FuhGLCore installiert; Engine dagegen gebaut |
+| Engine-Smoke | `fuhgame_hello_world --seed 42 --once`, EGL surfaceless, 960 × 540 |
+| Terrain-Tiefenpuffer | erfolgreich, GL 3.3 nicht verfügbar, Rückfall auf GL 3.1 |
+
+Der Workflow prüft zuerst mit `--require-v3d` die echte GPU, installiert danach
+das getestete SDK und baut die unveränderlich gepinnte GameEngine-Revision.
+Die Engine erzeugt die Welt und verwendet ihren regulären ForwardRenderer;
+der Test verifiziert, dass Terrain tatsächlich Tiefenwerte schreibt. Dies
+bestätigt den Forward-Renderpfad auf dem Pi 5, ist jedoch kein FPS-Benchmark
+und keine Prüfung des vollständigen DeferredRenderers.
+
+Die neue M2-Demo `fuhgame_walk_world` ist separat in der gehosteten Ubuntu-CI
+mit erzwungenem GL 3.1/GLSL 1.40 und mit Spieler-Depth-Readback geprüft.
+Der echte Pi-Lauf des Character Controllers und die Pi-4-Messungen stehen noch aus.
+
+Quelle: [FuhGlGraphics Hardware-CI mit Engine-Demo](https://github.com/FuhMhanShu/FuhGlGraphics/actions/runs/48589689348).

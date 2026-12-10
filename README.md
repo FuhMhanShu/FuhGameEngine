@@ -5,7 +5,7 @@ A game engine based on [FuhGlGraphics](https://github.com/FuhMhanShu/FuhGlGraphi
 **Ziele:** genre-neutral (Action-RPG, Shooter, Adventure, Aufbau-Strategie), lauffähig auf rund sechs Jahre alter
 Hardware und auf ARM (Raspberry Pi 4 oder höher), grundsätzlich hardwareschonend.
 
-**Status:** M0 in Arbeit. Die C++17-Bibliothek lässt sich als CMake-Paket installieren und über ein eigenständiges Beispiel ohne Grafikfenster prüfen. Die Anforderungen stehen in [docs/requirements.md](docs/requirements.md) (Entwurf v0.3, Deutsch).
+**Status:** M2-Grundlagen in Arbeit (ECS, erste Kollision und begehbare Seed-Welt). Die C++17-Bibliothek lässt sich als CMake-Paket installieren; die Pi-5-Weltdemo ist mit GL 3.1 hardwaregeprüft, die Pi-4-Abnahme bleibt offen. Die Anforderungen stehen in [docs/requirements.md](docs/requirements.md) (Entwurf v0.3, Deutsch).
 
 > **Offene Hürde:** Der Raspberry Pi 4 bietet OpenGL ES 3.1 bzw. nicht-konformes Desktop-GL 3.1, FuhGlGraphics verlangt
 > GL 3.3 Core. Siehe [Anforderungen, Abschnitt 4.3](docs/requirements.md#43-zielplattformen-und-hardware-tiers).
