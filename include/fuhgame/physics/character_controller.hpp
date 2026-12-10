@@ -22,9 +22,9 @@ struct CharacterState {
 };
 
 /// First kinematic character controller: exact generator height under the feet
-/// and conservative upright capsule envelope against static boxes. Axis sweeps
+/// and conservative upright capsule envelope against static boxes/mesh triangles. Axis sweeps
 /// use bounded substeps and slide along blocked axes. No GL, dynamic bodies,
-/// triangle mesh collision, swimming or moving-platform support yet.
+/// exact capsule sweeps, swimming or moving-platform support yet.
 class CharacterController {
 public:
     explicit CharacterController(CharacterSettings settings = {}) noexcept : settings_(settings) {}

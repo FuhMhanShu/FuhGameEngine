@@ -1,4 +1,5 @@
 #include "../hello_world/terrain_probe.hpp"
+#include "streamed_scene.hpp"
 #include <fuhgame/entity/scene_binding.hpp>
 #include <fuhgame/entity/system_schedule.hpp>
 #include <fuhgame/gameplay/third_person_camera.hpp>
@@ -44,15 +45,16 @@ bool spawnNearCenter(const physics::CollisionWorld& world, const physics::Charac
 
 int main(int argc, char** argv) {
     unsigned seed = 42;
-    bool once = false;
+    bool once = false, streamed = false;
     for (int index = 1; index < argc; ++index) {
         const std::string_view argument = argv[index];
         if (argument == "--once") once = true;
+        else if (argument == "--streamed") streamed = true;
         else if (argument == "--seed" && index + 1 < argc) {
             const std::string_view value = argv[++index];
             const auto result = std::from_chars(value.data(), value.data() + value.size(), seed);
             if (result.ec != std::errc{} || result.ptr != value.data() + value.size()) return 2;
-        } else { std::cerr << "Usage: fuhgame_walk_world [--seed N] [--once]\n"; return 2; }
+        } else { std::cerr << "Usage: fuhgame_walk_world [--seed N] [--once] [--streamed]\n"; return 2; }
     }
     fuhgame::Application application;
     std::string error;
@@ -63,14 +65,22 @@ int main(int argc, char** argv) {
     auto world = procedural::generateWorld(procedural::worldPresetParams(seed));
     physics::CollisionWorld collision(world);
     physics::CharacterController controller;
+    scene::Scene graph;
+    std::unique_ptr<walk_world::StreamedScene> streaming;
+    if (streamed) {
+        streaming = std::make_unique<walk_world::StreamedScene>(world, graph.root(), collision);
+        if (!streaming->preload({0, 0, 0})) { std::cerr << "Chunk preload failed\n"; return 1; }
+        std::cout << "Resident collision chunks: " << collision.activeChunkCount() << '\n';
+    }
     physics::CharacterState spawn;
     if (!spawnNearCenter(collision, controller, spawn)) { std::cerr << "No walkable spawn\n"; return 1; }
     fuhgl::render::Mesh terrain, playerMesh, stepMesh, wallMesh;
-    terrain.setMeshData(fuhglgraphics::world::chunkTerrainData(world, 1, {0, 0}, 1, 0.f));
     const auto& settings = controller.settings();
     fuhgl::render::shapes::box(playerMesh, {settings.radius, settings.height * 0.5f, settings.radius}, {0.9f, 0.2f, 0.1f});
-    scene::Scene graph;
-    graph.root().createChild("terrain").attach<scene::MeshComponent>().addMesh(&terrain);
+    if (!streamed) {
+        terrain.setMeshData(fuhglgraphics::world::chunkTerrainData(world, 1, {0, 0}, 1, 0.f));
+        graph.root().createChild("terrain").attach<scene::MeshComponent>().addMesh(&terrain);
+    }
     auto& playerNode = graph.root().createChild("player");
     playerNode.translation = spawn.feet;
     playerNode.attach<scene::MeshComponent>().addMesh(&playerMesh).localOffset = translate({0.f, settings.height * 0.5f, 0.f});
@@ -87,8 +97,8 @@ int main(int argc, char** argv) {
         node.attach<scene::MeshComponent>().addMesh(&mesh);
         return true;
     };
-    if (!obstacle("step", {3, 0, 0}, {0.7f, 0.12f, 1.0f}, stepMesh) ||
-        !obstacle("wall", {-3, 0, 0}, {0.4f, 1.4f, 1.5f}, wallMesh)) return 1;
+    if (!streamed && (!obstacle("step", {3, 0, 0}, {0.7f, 0.12f, 1.0f}, stepMesh) ||
+        !obstacle("wall", {-3, 0, 0}, {0.4f, 1.4f, 1.5f}, wallMesh))) return 1;
 
     entity::Registry registry;
     entity::SceneBindings bindings(registry);
@@ -142,6 +152,7 @@ int main(int argc, char** argv) {
     scene::FrameData frame;
     bool rendered = false;
     application.run(update, [&](int width, int height, double) {
+        if (streaming && !streaming->update(playerNode.translation)) { failed = true; window.setShouldClose(true); return; }
         camera.follow(collision, playerNode.translation + Vec3{0, 1.2f, 0});
         graph.fillFrame(frame, &camera, width, height);
         if (once) probe.bind();

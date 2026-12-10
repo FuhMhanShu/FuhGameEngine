@@ -32,7 +32,7 @@ endif()
 
 add_library(fuhgameengine STATIC src/version.cpp src/fixed_step_clock.cpp src/random_stream.cpp src/configuration.cpp src/platform/application.cpp
     src/entity/registry.cpp src/entity/scene_binding.cpp src/entity/system_schedule.cpp
-    src/physics/collision_world.cpp src/physics/character_controller.cpp src/gameplay/third_person_camera.cpp)
+    src/physics/collision_world.cpp src/physics/triangle_bvh.cpp src/physics/chunk_collision.cpp src/physics/character_controller.cpp src/gameplay/third_person_camera.cpp)
 add_library(FuhGameEngine::fuhgameengine ALIAS fuhgameengine)
 target_compile_features(fuhgameengine PUBLIC cxx_std_17)
 set_target_properties(fuhgameengine PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON
@@ -90,7 +90,10 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         add_executable(character_controller_test tests/character_controller_test.cpp)
         target_link_libraries(character_controller_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME physics_character_controller COMMAND character_controller_test)
+        add_executable(chunk_collision_test tests/chunk_collision_test.cpp)
+        target_link_libraries(chunk_collision_test PRIVATE FuhGameEngine::fuhgameengine)
+        add_test(NAME physics_chunk_collision COMMAND chunk_collision_test)
         set_tests_properties(headless_application gameplay_fixed_step gameplay_random_stream engine_configuration
-            entity_registry entity_scene_binding entity_system_schedule physics_character_controller PROPERTIES LABELS unit)
+            entity_registry entity_scene_binding entity_system_schedule physics_character_controller physics_chunk_collision PROPERTIES LABELS unit)
     endif()
 endif()
