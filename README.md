@@ -65,3 +65,12 @@ variable und Render-Sync-Systeme. `SceneBindings` verknüpft sichtbare Entities
 mit vorhandenen Szenenknoten, ohne einen zweiten Szenengraphen aufzubauen.
 Die Synchronisation erfolgt zwischen Gameplay-Abfragen am Frame-Rand.
 Siehe [ADR 001](docs/adr/001-entity-registry.md) für Lebensdauer und Grenzen.
+
+## Begehbare Seed-Welt
+
+`fuhgame_walk_world --seed 42` verwendet das ECS und den neuen Character Controller:
+W/A/S/D laufen relativ zur Kamera; Leertaste springt, Maus dreht die Third-Person-Kamera,
+Mausrad ändert deren Abstand und Escape beendet das Beispiel. Zwei sichtbare Boxen
+zeigen Stufen- und Wandkollision. Der rote Platzhalter ist noch keine animierte Figur.
+`--once` prüft die feste Spielsimulation und das Rendering des gebundenen Spielers.
+Details und derzeitige Grenzen: [Kollisionsgrundlage](docs/adr/002-kinematic-character.md).
