@@ -1,14 +1,29 @@
 # FuhGameEngine
 
-A game engine based on [FuhGlGraphics](https://github.com/FuhMhanShu/FuhGlGraphics).
+Universelle C++17-Spieleentwicklungsumgebung auf Basis von
+[FuhGlGraphics](https://github.com/FuhMhanShu/FuhGlGraphics) und FuhGLCore.
 
-**Ziele:** genre-neutral (Action-RPG, Shooter, Adventure, Aufbau-Strategie), lauffähig auf rund sechs Jahre alter
-Hardware und auf ARM (Raspberry Pi 4 oder höher), grundsätzlich hardwareschonend.
+**Ziel:** eigene Spiele verschiedener Genres entwickeln – Action-RPG, Shooter,
+Adventure, Aufbau-Strategie und weitere – mit handgebauten, prozeduralen oder
+hybriden Levels. Der Engine-Kern bleibt genre-neutral; optionale Module und
+FuhGameEditor bilden eine durchgängige Entwicklungsumgebung. Ressourcenschonung
+und ARM (Raspberry Pi 4 oder höher) bleiben Kernziele.
 
-**Status:** M2-Grundlagen in Arbeit (ECS, erste Kollision und begehbare Seed-Welt). Die C++17-Bibliothek lässt sich als CMake-Paket installieren; die Pi-5-Weltdemo ist mit GL 3.1 hardwaregeprüft, die Pi-4-Abnahme bleibt offen. Die Anforderungen stehen in [docs/requirements.md](docs/requirements.md) (Entwurf v0.3, Deutsch).
+**Aktueller Stand:** M2-Grundlagen (ECS, erste Kollision, begehbare Seed-Welt)
+sind in Arbeit. Die Bibliothek ist als CMake-Paket installierbar; die erste
+Pi-5-Weltdemo ist mit Desktop-GL 3.1 auf V3D hardwaregeprüft. Der Pi 4 und
+vollständige Performance-Abnahmen bleiben offen. Der FuhGameEditor (M3),
+visuelles Scripting, Fach-Editoren und Gameplay-Module sind geplant, nicht
+bereits ausgelieferte Werkzeuge.
 
-> **Offene Hürde:** Der Raspberry Pi 4 bietet OpenGL ES 3.1 bzw. nicht-konformes Desktop-GL 3.1, FuhGlGraphics verlangt
-> GL 3.3 Core. Siehe [Anforderungen, Abschnitt 4.3](docs/requirements.md#43-zielplattformen-und-hardware-tiers).
+## Dokumentation und Entwicklungsplan
+
+- [Roadmap M0–M10](docs/roadmap.md) – Prioritäten, Lieferkriterien und M3-Arbeitsfolge
+- [Anforderungen v0.4](docs/requirements.md) – Architektur, IDs, Tests, Hardware-Tiers
+- [FuhGameEditor](docs/concepts/editor.md) – Projekt-/Asset-/Level-/Prefab-Workflow und Fach-Editoren
+- [Referenzprojekte](docs/reference-projects.md) – Seed-Welt, eigenständiges isometrisches Dungeon-Action-RPG und Genre-Proben
+- [Test- und Abnahmenachweise](docs/traceability.md) – belegter Stand und offene Anforderungen
+- [ADR 004](docs/adr/004-editor-first.md) – Entscheidung für frühe Werkzeuge und Genre-Neutralität
 
 **Lizenz.** Seit der Lizenzumstellung gilt die [FuhGameEngine Source-Available License v1.0](LICENSE).
 Für die Grafikbibliothek gelten deren eigene Hinweise. [Abhängigkeiten und Attribution](THIRD_PARTY.md)

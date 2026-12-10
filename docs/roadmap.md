@@ -1,0 +1,54 @@
+# FuhGameEngine – Roadmap M0–M10
+
+Stand: 10.12.2026. **Universelle Spieleentwicklungsumgebung**, nicht ein einzelnes Spiel.
+Die Anforderungs-IDs und Prioritäten in [requirements.md](requirements.md) bleiben maßgeblich.
+Eine Etappe kann teilweise umgesetzt sein, ohne sämtliche Ziele erreicht zu haben.
+Die [Nachweisübersicht](traceability.md) trennt vorhandene Tests von geplanten Abnahmen.
+
+## Reihenfolge und Lieferkriterien
+
+| Etappe | Ergebnis | Abnahme |
+| --- | --- | --- |
+| M0 · Gerüst | C++17, CMake-Paket, gepinnte Bibliotheken und CI | Externes Spiel findet und linkt das installierte SDK; Windows, Linux x64/ARM64, macOS |
+| M1 · Laufzeit | Application, Fixed Step, Eingabe, Logging, JSON-Konfiguration, RNG | Gleiches Bewegungsresultat bei verschiedenen Frameraten; Headless-Test |
+| **M2 · Begehbare Welt** | ECS, statische Kollision/BVH, Streaming, Character Controller, einfache Kamera und Figur | Rampe, Stufe, Brücke und Wand ohne Durchfallen; lokaler GL-3.1-Smoke und Pi-5-Prüfung; Pi-4-Abnahme bleibt separat offen |
+| **M3 · FuhGameEditor** | Projektmanifest, Asset-Import, Prefabs, Szenen, Level-Generator/Overrides, Startlevel, Play/Pause/Stop, Inspector, Undo | Leeres Projekt → zwei Räume aus Modulen oder Seed → Spawn/Kamera → Play → Save/Reload; Projektdateien bleiben nach Stop unverändert |
+| M4 · Laufzeitbausteine | dynamische Körper, Trigger, Raycasts, Kamera (Iso/Ego/Third), Input-Kontexte, Audio, Debug | Ball/Objekt fällt und kollidiert, Trigger löst einmal aus, Controller/Kamera wechseln, Sound spielt; Editor-Parameter |
+| M5 · Logik | Native Gameplay-API, typisierter Logikgraph, Timer/Events, Debugger, registrierte Knoten | Schalter/Tür/Timer ohne C++-Änderung erstellen; gleiche Ereignisse Headless, Play und Player |
+| M6 · Navigation/KI | Navmesh/Grid für statische Levels und Chunks, Klick-Bewegung, Steuerung, NPCs, Verhalten | Dungeonraum und Seed-Welt navigierbar; Pfad um Wand und durch Tür; deterministischer Verhaltenstest |
+| M7 · Fach-Editoren | Animation/Marker/IK, UI-Layouts, Partikel/Decals/Licht und Audio | HUD skaliert, Angriff blendet und feuert Marker; Effekt/Sound im Editor konfigurieren und im Player auslösen |
+| M8 · Gameplay-Module | Fähigkeiten, Attribute, Ausrüstung, Beute, Kampf, Dialoge/Quests/Encounter, weitere Genre-Bausteine | Eigenständige isometrische Dungeon-RPG-Referenz mit eigenem Inhalt; keine RPG-Abhängigkeit im Engine-Kern |
+| M9 · Persistenz/Netzwerk | Versionierte Spielstände, Snapshots, Migrationen, optionale Koop-/Netzwerkadapter | Save/Load-Roundtrip mit Inventar, Dungeon und authored Level; Netzwerk optional, Einzelspieler funktioniert alleine |
+| M10 · Auslieferung | Projektvorlagen, Build-/Export-Panel, Cook, Player, Releases, Genre-Demos | Aus Editor exportiertes Spiel startet ohne Editor oder Quell-Assets; reproduzierbare Builds, Tier-Tests und Lizenzhinweise |
+
+## Lieferstrategie
+
+- M0/M1 haben lauffähige Grundlagen; Restanforderungen bleiben offen. M2 wird abgeschlossen,
+  sobald die Engine- und Pi-5-Prüfungen belegt sind. Der noch nicht vorhandene Pi 4 darf die
+  Entwicklung nicht blockieren; die endgültige Tier-L-Abnahme ist damit nicht erledigt.
+- M3 startet mit einem kleinen vollständigen Authoring-Workflow. Kein monolithischer
+  Editor-Neubau. Der erste Player kann dieselbe Runtime aus einer Projektdatei starten,
+  zunächst als Entwicklungs-Build; vollständige Paketierung folgt in M10.
+- Ab M3 entwickelt jede neue konfigurierbare Runtime-Funktion gleichzeitig Schema,
+  Validierung, Headless-Tests und eine angemessene Editor-Oberfläche. Spezialisierte
+  Werkzeuge folgen in M5/M7/M8.
+- Grafik-/Content-Grundlagen (Meshgeneratoren, Dungeonmodule, historische Objektsets,
+  Materialien, Vorschau) gehören zu FuhGlGraphics. Spielregeln, Gameplay-Entities,
+  Prefabs, Navigation und Editor-Orchestrierung zur Engine. Upstream-Anforderungen
+  sind in [Abschnitt 8](requirements.md#8-anforderungen-an-fuhglgraphics-upstream) erfasst.
+- Jede Etappe besitzt Tests, dokumentierte Grenzen, Akzeptanzkriterien und einen
+  reproduzierbaren Demo-Lauf. Die tatsächlich unterstützten Hardware-Features werden
+  gemessen; kein FPS-Versprechen ohne Messung.
+
+## Direkt nach M2: konkrete M3-Reihenfolge
+
+1. Projektmanifest, sichere relative Pfade, Versionierung, Validierung und Roundtrip.
+2. Komponenten-Schema und Prefabs über ECS, SceneBinding und AssetDatabase.
+3. Level-Dokument mit handgebauten, generierten und hybriden Szenen.
+4. FuhGameEditor-Shell: Projektbrowser, Viewport, Szenenbaum, Inspector, Asset-Browser.
+5. Transaktionale Commands, Undo/Redo, Drag-and-Drop sowie unabhängige Play-Sitzung.
+6. Modularer Raum-/Dungeongenerator (Upstream) und Generator-/Epochen-Asset-Panels (Editor).
+7. Erster projektgetriebener Laufzeitstart, reproduzierbarer Abnahmetest und Tutorial.
+
+Keine weiteren Genres benötigen Anpassungen des Engine-Kerns. Die
+[Referenzprojekte](reference-projects.md) überprüfen die Schnittstellen aus verschiedenen Blickwinkeln.
