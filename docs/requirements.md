@@ -4,7 +4,7 @@ Status: **v0.4 – Entwicklungsplanung** (2026-12-10), gemäß der Neupriorisier
 Die Anforderungen sind Zielzustände, keine Behauptungen über bereits implementierte Funktionen.
 Änderung v0.4: universelle Spieleentwicklungsumgebung, früher FuhGameEditor (M3), Projekt-/Level-/Prefab-Workflow,
 visuelles Scripting, spezialisierte Editoren und optionale Gameplay-Module. Handgebaute,
-generierte und hybride Levels werden gleichrangig unterstützt. [Roadmap](roadmap.md) und
+generierte und hybride Levels werden gleichrangig unterstützt. Ergänzung: kindgerechter Einstieg, drei Bedienmodi und überprüfbare No-Code-Abnahme (ED-19–ED-24). [Roadmap](roadmap.md) und
 [Editor-Konzept](concepts/editor.md) konkretisieren die Lieferreihenfolge.
 Änderung v0.3: Portierungsplan Raspberry Pi ([8.1](#81-portierungsplan-raspberry-pi)).
 Änderung v0.2: Zielgenres (Action-RPG, Shooter, Adventure, Aufbau-Strategie), Hardware-Tiers inklusive ARM/Raspberry Pi 4
@@ -68,6 +68,7 @@ Menschen, Zombies oder eine bestimmte Kamera aktivieren. Der Editor ist ab M3 ei
 | P10 | **Gameplay hängt nie vom Hardware-Tier ab.** Nur Optik und Dichte skalieren. | Gleiche Eingaben ergeben auf Pi 4 und High-End-PC denselben Spielzustand ([QS-4](#qs-4)). |
 | P11 | **Editor-first ab M3.** | Neue Datenformate und konfigurierbare Systeme liefern Schema, Validierung, Undo-fähige Bearbeitung und eine Vorschau; dieselben Runtime-Daten laufen im Player und im Headless-Test. |
 | P12 | **Projekt statt Demo als Produkt.** | Ein Entwickler kann Projekte erstellen, Assets importieren, Levels und Prefabs kombinieren, Spiellogik definieren, testen und exportieren, ohne den Engine-Quelltext zu ändern. |
+| P13 | **Einfach zu lernen, mächtig in der Anwendung.** | Ein Kind soll ohne Programmierkenntnisse ein eigenes kleines Spiel erstellen können. Drei Bedienmodi nutzen dieselben Daten; keine Engine-Funktion wird durch den Modus technisch eingeschränkt. |
 
 **Nicht-Ziele**
 
@@ -501,6 +502,12 @@ Fach-Editoren werden mit den zugehörigen Subsystemen schrittweise ergänzt
 | ED-16 | **Editor-Diagnostik und sichere Play-Sitzung:** Projekt- und Runtime-World getrennt, Commands transaktional, Dirty-State, fehlende Assets klar markieren, keine stillen Datenverluste. | Stop nach Tests verändert Originaldateien nicht; Undo/Redo und fehlerhafte Importdatei sind getestet. | M | M3 |
 | ED-17 | **Erweiterbare Werkzeugregistrierung:** zusätzliche Inspector-Felder, Importer, Graph-Knoten und Panels über dokumentierte Registrierung; Native Code nur aus vertrauenswürdigen Modulen. | Testmodul registriert ein Feld und einen Knoten; der Kern kennt das Modul nicht. | S | M5 |
 | ED-18 | **Build-/Export-Panel:** Zielplattform, Grafikprofil, Startlevel, Modul-/Asset-Abhängigkeiten, Build-Log und Lizenzhinweise. | Ein Projekt aus dem Editor als eigenständiges Spiel exportieren und ohne Editor starten. | M | M10 |
+| ED-19 | **Geführter Einstieg:** Anfängeransicht als Standard, umschaltbare Fortgeschrittenen-/Expertenansicht, integrierte Vorlagen und Tutorials; kein separates Projektformat. | Vorlagenprojekt öffnen, umschalten, bearbeiten und speichern; ausgeblendete Daten bleiben erhalten. | M | M3 |
+| ED-20 | **Direkte, verständliche Bearbeitung:** Drag-and-drop mit Asset-Vorschau, einfache Bezeichnungen, Einheiten, Standardwerte, Kontext-Hilfe und Play/Stop per Klick. | Ohne Terminal ein Level mit Figur, Hindernis und Ziel erstellen, testen und wieder öffnen. | M | M3 |
+| ED-21 | **Fehlertoleranz und Zugänglichkeit:** Undo/Redo, Autosave/Recovery, verständliche Fehlermeldungen, skalierbare UI, Tastaturbedienung, Text neben Symbol/Farbe, Deutsch und Englisch. | Ungültiger Import, Abbruch, Wiederherstellung und Tastaturworkflow sind geprüft; Originaldaten bleiben intakt. | M | M3 |
+| ED-22 | **No-Code-Regeln und Assistenten:** Wenn/Bedingung/Dann-Bausteine auf demselben typisierten Graph wie ED-11, kontextbezogene Knotenwahl, regulär editierbare Ergebnisse. | Anfänger erstellt ein Sammelspiel mit Punkten und Zielmeldung rein visuell; Regel- und Graph-Ausführung sind identisch. | M | M5 |
+| ED-23 | **Verbindliche Usability-Abnahme:** Aufgaben mit unerfahrenen Nutzern und freiwillige, einvernehmliche Erprobung mit Kindern; Ziele und Protokoll im [Editor-Konzept](concepts/editor.md#bedienbarkeits-abnahme). | M3-Szenenworkflow wird erprobt; M5-Sammelspiel: mindestens 4 von 5 unerfahrenen Teilnehmern in 30 Minuten ohne externe Hilfe; Kindgerechtheit separat nachweisen. | M | M5 |
+| ED-24 | **Spielvorlagen und geführter Export:** genre-neutrale Projektbasis, optionale Genre-Vorlagen, verständlicher Export-Assistent ohne Terminal oder C++ für Standardspiele. | Ein No-Code-Spiel aus Vorlage ändern, exportieren und außerhalb des Editors ausführen; fehlende Assets verständlich anzeigen. | M | M10 |
 
 ### 6.12 Debug- und Profiling-Werkzeuge
 
@@ -757,9 +764,9 @@ bleibt aber ein offener Hardware-Abnahmepunkt.
 | M0 | Gerüst und Plattform | Installierbares CMake-Paket und plattformübergreifende CI |
 | M1 | Laufzeit | Fenster/Headless, Fixed Step, Eingabe, Konfiguration, RNG |
 | M2 | Welt, Charaktere, Kollision | Begehbare Seed-Welt und statischer Referenzparcours, Pi-5-Smoke, Pi-4-Abnahme offen |
-| M3 | FuhGameEditor und Content | Neues Projekt, Level/Prefab, Asset-Import, Generator/Overrides, isoliertes Play, Undo/Redo |
+| M3 | FuhGameEditor und Content | Neues Projekt, Level/Prefab, Asset-Import, Generator/Overrides, isoliertes Play, Undo/Redo, geführter Einstieg und drei Bedienmodi |
 | M4 | Physik, Eingabe, Kameras, Audio | Dynamische Objekte, Iso-/Ego-/Third-Person-Rigs, Interaktionen und Audio-Grundlage |
-| M5 | Scripting und Logikeditor | Native API und typisierte visuelle Tür-/Timer-Logik mit Headless-Ausführung |
+| M5 | Scripting und Logikeditor | Native API und typisierte visuelle Tür-/Timer-Logik mit Headless-Ausführung und No-Code-Sammelspiel |
 | M6 | KI und Navigation | Klick-Bewegung, NPCs und Navigation in authored/prozeduralen Levels |
 | M7 | Fach-Editoren | UI, Animation, Effekte und Audio-Assets erstellen, testen und wiederverwenden |
 | M8 | Modulare Gameplay-Systeme | Eigenständiges isometrisches Action-RPG mit Beute, Fähigkeiten, Gegnern und HUD; Genre-Bausteine |

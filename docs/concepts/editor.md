@@ -11,6 +11,52 @@ ist eine Content-Option, keine technische Voraussetzung. Die vorhandenen
 FuhGlGraphics-Komponenten für Viewport, Szenendokument, Gizmos, AssetDatabase,
 Commands, UI und MCP bilden die Grundlage. Kein zweiter Szenengraph.
 
+## Bedienziel: Ein Kind kann ein eigenes Spiel erstellen
+
+Der Standard ist ein verständlicher, visuell geführter Spielbau ohne Vorwissen in
+Programmierung, ECS, Shadern, CMake oder Dateiformaten. Einfachheit darf erfahrene
+Entwickler nicht einschränken.
+
+| Modus | Sichtbare Werkzeuge |
+| --- | --- |
+| Anfänger (Standard) | Startassistent, Spielvorlagen, Asset-Vorschau, Drag-and-drop, einfache Eigenschaften, Play/Stop, Undo/Redo; ab M5 visuelle Regeln |
+| Fortgeschritten | Komponenten, Prefabs, Generatorparameter, vollständiger Logikgraph und Fach-Editoren je Meilenstein |
+| Experte | Alle registrierten Komponenten und Debug-Werkzeuge, native C++-Erweiterungen, Shader und APIs entsprechend dem jeweiligen Funktionsstand |
+
+Die Modi sind umschaltbare Ansichten auf **dasselbe** Projekt, dieselben Schemata,
+Commands und Runtime-Daten. Ein Wechsel darf ausgeblendete Eigenschaften nicht
+löschen. Expertenfunktionen werden schrittweise eingeblendet. Native Erweiterungen
+bleiben bewusst geladene, vertrauenswürdige Module.
+
+### Bedienregeln
+
+- Startseite mit „Neues Spiel“, „Öffnen“, Vorlagen und optionalen kurzen
+  Schritt-für-Schritt-Tutorials; ein leeres Projekt bleibt möglich.
+- Figuren, Gebäude, Gegenstände und Landschaft mit Bild, Name, Suche und
+  Kategorien direkt in die Szene ziehen; alternative Bedienung per Tastatur.
+- Eigenschaften wie Größe, Geschwindigkeit, Lebensenergie oder Schaden mit
+  verständlichen Namen, Einheiten, sicheren Standardwerten und kontextbezogener
+  Hilfe, sofern das entsprechende Modul verfügbar ist.
+- Ein Klick auf „Spielen“ startet die Szene. Stop kehrt sicher zurück.
+  Fehler erklären Ursache und nächsten Schritt in Alltagssprache; technische
+  Diagnosen sind aufklappbar. Autosave/Recovery schützt Entwürfe.
+- Skalierbare, lesbare UI, sichtbarer Tastaturfokus, Text neben Symbolen,
+  Status nicht allein durch Farbe. Deutsch und Englisch als Startsprachen.
+- Assistenten für Level/Generatoren ab M3; für Figuren, Quests und andere
+  Spielmechaniken mit den jeweiligen Modulen. Assistenten bleiben optional
+  und erzeugen regulär editierbare Daten; Vorschau und Bestätigung vor
+  destruktiven Änderungen, mehrstufige Schritte als Undo-Transaktion.
+
+### Visuelle Regeln ab M5
+
+Eine leicht lesbare Wenn/Dann-Ansicht (mit optionaler Bedingung) nutzt dieselben
+typisierten Knoten und denselben Interpreter wie der vollständige Logikgraph.
+Beispiel mit späteren Inventar-Bausteinen: „Wenn Spieler Truhe berührt“ →
+„Falls Schlüssel vorhanden“ → „Truhe öffnen und 100 Gold vergeben“.
+Unpassende Verbindungen werden erklärt und verhindert. Ein Moduswechsel
+verändert die Semantik nicht; nicht einfach darstellbare Graphen werden als
+solche angezeigt, nicht stillschweigend vereinfacht.
+
 ## Arbeitsbereiche
 
 | Werkzeug | Erste Lieferung | Aufgaben |
@@ -80,5 +126,26 @@ Roundtrip, Fehlerfälle, Undo/Redo, Play-Isolation, Headless-Graph und Grenzen.
 Alle späteren Fach-Editoren müssen den Projekt-Workflow statt eigener
 inkompatibler Dokumentformate nutzen.
 
-Siehe [Anforderungen ED-1–ED-18](../requirements.md#611-editor-und-mcp),
+### Bedienbarkeits-Abnahme
+
+- M3: Aus einer Vorlage Figur, Hindernis und Ziel platzieren, Eigenschaften
+  ändern, Fehler rückgängig machen, Play/Stop und Save/Reload durchführen;
+  kein Terminal, keine manuelle JSON-Bearbeitung.
+- M5: In einem kleinen Original-Sammelspiel ein Objekt einsammeln, Punkte
+  erhöhen und beim Ziel eine Meldung anzeigen, allein über visuelle Regeln.
+- M10: Ein eigenes Spiel aus dem Editor exportieren und außerhalb starten.
+  Genre-Vorlagen für die unterstützten Spieltypen werden schrittweise ergänzt.
+- Zielwert M5: Mindestens 4 von 5 erstmals testenden Personen ohne
+  Programmierkenntnisse schaffen die Sammelspiel-Aufgabe innerhalb von
+  30 Minuten mit integrierter Hilfe, ohne Eingriff einer erfahrenen Person.
+  Zeiten, Blocker und Verbesserungsvorschläge werden dokumentiert.
+  Freiwillig und mit Einverständnis der Erziehungsberechtigten wird die
+  Verständlichkeit zusätzlich mit Kindern im Zielalter von ca. 10–12 Jahren
+  erprobt. Ohne diesen Test gilt Kindgerechtheit nicht als nachgewiesen.
+- Automatisiert: Moduswechsel und Daten-Roundtrip, Vorlagenvalidierung,
+  Undo/Redo, Recovery, Eingabe- und Fokusnavigation, Regel-/Graph-Parität,
+  unzulässige Verbindungen und Play-Isolation. Usability-Tests ersetzen
+  diese Tests nicht. Alle diese Abnahmen sind geplant, nicht bereits belegt.
+
+Siehe [Anforderungen ED-1–ED-24](../requirements.md#611-editor-und-mcp),
 [Roadmap](../roadmap.md) und [Referenzprojekte](../reference-projects.md).
