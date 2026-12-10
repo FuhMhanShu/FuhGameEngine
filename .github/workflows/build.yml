@@ -21,6 +21,11 @@ jobs:
         run: |
           python3 tools/test_layering.py
           python3 tools/check_layering.py
+      - name: Install Mesa for surfaceless rendering
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libegl-mesa0 libgl1 libgl1-mesa-dri
       - name: Configure EGL backend for the render smoke test
         if: matrix.os == 'ubuntu-latest'
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DFUHGL_LINUX_BACKEND=EGL
