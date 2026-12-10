@@ -31,3 +31,48 @@ Der lokale vollständige Unit-Testlauf mit der Korrektur war erfolgreich.
 RAM, OS-/Kernel-Version und Mesa-Version sind aus diesem Lauf nicht belegt.
 
 Quelle: [FuhGlGraphics Hardware-CI, erster Lauf](https://github.com/FuhMhanShu/FuhGlGraphics/actions/runs/48473695694).
+
+## Erfolgreicher Wiederholungslauf: 10. Dezember 2026
+
+| Merkmal | Ergebnis |
+| --- | --- |
+| FuhGlGraphics | `1dbb79596c4810925df214c2fbaff048cad6584e` |
+| FuhGLCore | `2dea2539a518769685e093e6f28e35844b8e7ff4` |
+| Release-Build und Unit-Tests | erfolgreich, 304,62 s Testlauf |
+| Weltgenerator, Seed 42, drei Läufe | 1.091,0 ms Median (CI-Grenze 15.000 ms) |
+| Welt-Hash | `0cdbce1e12218a45`, identisch zur CI-Referenz |
+| Backend | EGL surfaceless, ohne Displayserver |
+| OpenGL | 3.1 Core Profile (3.3 nicht verfügbar) |
+| GLSL | 1.40 |
+| GPU | Broadcom V3D 7.1.7.0 (kein Software-Renderer) |
+| Mesa | 24.2.8-1~bpo12+rpt5 |
+| RGBA8-Dreieck | 64 × 64 Pixel, erfolgreicher GPU-Readback |
+
+### Weltgenerierung nach Stufe
+
+| Stufe | Median |
+| --- | ---: |
+| Terrain | 48,1 ms |
+| Hydrologie | 8,2 ms |
+| Klima | 13,4 ms |
+| Siedlungen | 452,6 ms |
+| Vegetation | 511,4 ms |
+| Leben | 57,3 ms |
+| Gesamt (Median der Gesamtläufe) | 1.091,0 ms |
+
+Die Geräteabfrage meldet Float-Renderziele, Instancing, Sampler-Objekte sowie
+S3TC-, ETC2- und ASTC-Texturkompression. Die maximale 2D-Texturgröße beträgt
+4.096 × 4.096 Pixel, maximal vier MSAA-Samples und acht Farbanhänge.
+Diese Angaben sind gemeldete Fähigkeiten, keine Einzel-Funktionstests; insbesondere
+RGBA16F, Timer und vollständiger Szenenrenderer sind noch nicht praktisch geprüft.
+
+Quelle: [FuhGlGraphics Hardware-CI, erfolgreicher Lauf](https://github.com/FuhMhanShu/FuhGlGraphics/actions/runs/48479959729).
+
+### Bedeutung für die Engine
+
+- Die CPU-Bibliothek und ein minimaler Desktop-GL-Renderpfad funktionieren auf dem Pi 5.
+- Der aktuell installierte Treiber benötigt einen GL-3.1-/GLSL-1.40-kompatiblen Pfad.
+  Ein erfolgreicher RGBA8-Readback weist noch nicht die Kompatibilität der vollständigen
+  Engine-Demo oder des DeferredRenderers nach.
+- Die Pi-4-Messung, die vollständigen Renderprüfungen und die Abnahme von Tier L bleiben offen.
+  Eine endgültige plattformübergreifende Entscheidung E-11 wird damit nicht vorweggenommen.
