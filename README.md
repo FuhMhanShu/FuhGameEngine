@@ -82,3 +82,12 @@ Geometrie kollidierbar. Ein Hintergrundjob bereitet den nächsten Chunk vor;
 der Renderthread lädt ihn vollständig und aktiviert anschließend seine
 Kollision. `--streamed --once` prüft die Variante auch unter Desktop-GL 3.1.
 [ADR 003](docs/adr/003-streamed-collision.md) beschreibt die Grenzen.
+
+
+`--human` ersetzt den Platzhalter durch eine bekleidete, aus dem Seed
+generierte Spielfigur. CPU-Skinning übernimmt den vorhandenen Human-Generator,
+Rig und Gangzyklus aus FuhGlGraphics, ohne Compute-Shader. Animation und
+Blickrichtung richten sich nach tatsächlich zurückgelegter Strecke; Stillstand
+und Sprünge blenden in die Standpose. Die Kollisionsform bleibt unverändert.
+Eine exakte Fußplatzierung auf unebenen Oberflächen und eigene Sprungclips
+sind noch offen. Pi-5-Messungen für die Figur stehen aus.
