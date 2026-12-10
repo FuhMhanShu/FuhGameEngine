@@ -3,6 +3,7 @@
 #include <fuhgame/entity/scene_binding.hpp>
 #include <fuhgame/entity/system_schedule.hpp>
 #include <fuhgame/gameplay/third_person_camera.hpp>
+#include <fuhgame/gameplay/procedural_avatar.hpp>
 #include <fuhgame/physics/character_controller.hpp>
 #include <fuhgame/platform/application.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
@@ -22,7 +23,7 @@ namespace scene = fuhglgraphics::scene;
 
 // Only motion state is a gameplay component. The bound scene node remains
 // the sole authoritative local transform; each fixed tick reads/writes it.
-struct Motion { float verticalVelocity = 0.f; bool grounded = true; };
+struct Motion { float verticalVelocity = 0.f; bool grounded = true; gameplay::LocomotionPose locomotion{}; };
 
 bool spawnNearCenter(const physics::CollisionWorld& world, const physics::CharacterController& controller,
                      physics::CharacterState& character) {
@@ -45,16 +46,17 @@ bool spawnNearCenter(const physics::CollisionWorld& world, const physics::Charac
 
 int main(int argc, char** argv) {
     unsigned seed = 42;
-    bool once = false, streamed = false;
+    bool once = false, streamed = false, human = false;
     for (int index = 1; index < argc; ++index) {
         const std::string_view argument = argv[index];
         if (argument == "--once") once = true;
         else if (argument == "--streamed") streamed = true;
+        else if (argument == "--human") human = true;
         else if (argument == "--seed" && index + 1 < argc) {
             const std::string_view value = argv[++index];
             const auto result = std::from_chars(value.data(), value.data() + value.size(), seed);
             if (result.ec != std::errc{} || result.ptr != value.data() + value.size()) return 2;
-        } else { std::cerr << "Usage: fuhgame_walk_world [--seed N] [--once] [--streamed]\n"; return 2; }
+        } else { std::cerr << "Usage: fuhgame_walk_world [--seed N] [--once] [--streamed] [--human]\n"; return 2; }
     }
     fuhgame::Application application;
     std::string error;
@@ -76,14 +78,25 @@ int main(int argc, char** argv) {
     if (!spawnNearCenter(collision, controller, spawn)) { std::cerr << "No walkable spawn\n"; return 1; }
     fuhgl::render::Mesh terrain, playerMesh, stepMesh, wallMesh;
     const auto& settings = controller.settings();
-    fuhgl::render::shapes::box(playerMesh, {settings.radius, settings.height * 0.5f, settings.radius}, {0.9f, 0.2f, 0.1f});
+    gameplay::ProceduralAvatar avatar;
+    fuhgl::render::MeshData skinned;
+    if (human) {
+        if (!avatar.generate(seed) || !avatar.pose({}, skinned)) {
+            std::cerr << "Procedural avatar generation failed\n"; return 1;
+        }
+        playerMesh.setMeshData(skinned, fuhgl::Buffer::Usage::DynamicDraw);
+    } else {
+        fuhgl::render::shapes::box(playerMesh, {settings.radius, settings.height * 0.5f, settings.radius}, {0.9f, 0.2f, 0.1f});
+    }
     if (!streamed) {
         terrain.setMeshData(fuhglgraphics::world::chunkTerrainData(world, 1, {0, 0}, 1, 0.f));
         graph.root().createChild("terrain").attach<scene::MeshComponent>().addMesh(&terrain);
     }
     auto& playerNode = graph.root().createChild("player");
     playerNode.translation = spawn.feet;
-    playerNode.attach<scene::MeshComponent>().addMesh(&playerMesh).localOffset = translate({0.f, settings.height * 0.5f, 0.f});
+    playerNode.attach<scene::MeshComponent>().addMesh(&playerMesh).localOffset =
+        human ? scale(Vec3{1.f, 1.f, 1.f} * (settings.height / avatar.stature())) :
+                translate({0.f, settings.height * 0.5f, 0.f});
 
     // Two matching visible static colliders: a low step and a blocking wall.
     // Place them beside (not in) the initial smoke-test walking route.
@@ -129,7 +142,11 @@ int main(int argc, char** argv) {
             }
             motion->verticalVelocity = character.verticalVelocity;
             motion->grounded = character.grounded;
-            const entity::LocalPose pose{character.feet, node->rotation, node->scale};
+            if (!motion->locomotion.advance(character.feet - node->translation, character.grounded, static_cast<float>(step.seconds))) {
+                failed = true; return;
+            }
+            const auto rotation = human ? fromAxisAngle(motion->locomotion.yaw, {0, 1, 0}) : node->rotation;
+            const entity::LocalPose pose{character.feet, rotation, node->scale};
             if (!bindings.applyPose(player, pose, pose, 1.f)) failed = true;
             jumpPressed = false;
         });
@@ -153,6 +170,11 @@ int main(int argc, char** argv) {
     bool rendered = false;
     application.run(update, [&](int width, int height, double) {
         if (streaming && !streaming->update(playerNode.translation)) { failed = true; window.setShouldClose(true); return; }
+        if (human) {
+            const auto* motion = registry.get<Motion>(player);
+            if (!motion || !avatar.pose(motion->locomotion, skinned)) { failed = true; window.setShouldClose(true); return; }
+            playerMesh.setMeshData(skinned, fuhgl::Buffer::Usage::DynamicDraw);
+        }
         camera.follow(collision, playerNode.translation + Vec3{0, 1.2f, 0});
         graph.fillFrame(frame, &camera, width, height);
         if (once) probe.bind();
