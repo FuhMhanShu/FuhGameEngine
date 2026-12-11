@@ -53,5 +53,25 @@ int main(int argc, char** argv) {
     std::ostringstream output;
     ed::serveMcp(session, input, output);
     if (!check(output.str().find("Request too large") != std::string::npos && output.str().find("\"id\":2") != std::string::npos, "Bounded stdio recovery")) return 1;
+    // A native generator's output is never edited in place. The command
+    // creates a persisted hybrid replacement and undo restores procedural mode.
+    auto procedural = reopened.level();
+    procedural.mode = fuhgame::project::LevelMode::Procedural;
+    procedural.authored.clear();
+    Json parameters; parameters.type = Json::Type::Object;
+    procedural.generator = fuhgame::project::LevelGeneratorSpec{"test-generator",1,7,parameters};
+    fuhgame::project::LevelGenerators generators;
+    if (!check(generators.add("test-generator",1,[](const auto&, auto& output, std::string&) {
+        fuhgame::project::LevelPlacement generated;
+        generated.id = "generated"; generated.prefabAssetId = "marker";
+        output.push_back(generated); return true;
+    },error), "Register native generator") ||
+        !check(fuhgame::project::saveLevel(temporary.path,reopened.manifest().startLevel,procedural,reopened.manifest(),error), "Write procedural fixture") ||
+        !check(reopened.open(temporary.path,error,generators), "Open procedural fixture") ||
+        !check(reopened.console(R"(level_set_transform {"id":"generated","translation":[2,0,0],"rotation-degrees":[0,0,0],"scale":[1,1,1]})",response,error), "Generated transform") ||
+        !check(reopened.level().mode == fuhgame::project::LevelMode::Hybrid && reopened.level().overrides.size() == 1 &&
+               reopened.anchor("generated")->translation.x == 2.f, "Hybrid override") ||
+        !check(reopened.console("command_undo",response,error) && reopened.level().mode == fuhgame::project::LevelMode::Procedural &&
+               reopened.level().overrides.empty() && reopened.anchor("generated")->translation.x == 0.f && !reopened.dirty(), "Undo generated override")) return 1;
     std::cout << "Editor session: validated shared command, rollback, undo/redo, save/reload and MCP transport\n";
 }

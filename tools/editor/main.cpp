@@ -4,6 +4,7 @@
 #include <fuhglgraphics/scene/node.hpp>
 #include <fuhglgraphics/ui/ui_root.hpp>
 #include <fuhglgraphics/ui/widgets.hpp>
+#include <fuhglgraphics/ui/text_area.hpp>
 #include <fuhglgraphics/ui/window_input.hpp>
 #include <fuhgl/render/forward_renderer.hpp>
 #include <fuhgl/render/mesh.hpp>
@@ -100,7 +101,7 @@ public:
         auto& inspector = panel({826,68,282,450},"INSPECTOR");
         selectedLabel_ = &addLabel(inspector,{0,0,266,25},"",1.5f);
         prefabLabel_ = &addLabel(inspector,{0,30,266,20},"");
-        const char* labels[] = {"Translation (X / Y / Z)", "Rotation degrees (X / Y / Z)", "Scale (X / Y / Z)"};
+        const char* labels[] = {"Translation (X / Y / Z)", "Rotation deg (X / Y / Z)", "Scale (X / Y / Z)"};
         for (int group = 0; group < 3; ++group) {
             addLabel(inspector,{0.f,65.f+group*68.f,266,20},labels[group]);
             for (int axis = 0; axis < 3; ++axis) {
@@ -111,7 +112,7 @@ public:
             }
         }
         button(inspector,{0,270,266,30},"Apply transform",[this]{ applyTransform(); });
-        addLabel(inspector,{0,313,266,20},"Prefab entities / scene.transform");
+        addLabel(inspector,{0,313,266,20},"Prefab entities (TRS)");
         entities_ = &inspector.add<ui::ListBox>(); entities_->rect = {0,339,266,65};
         auto& assets = panel({12,526,318,182},"ASSET BROWSER / MANIFEST");
         auto& list = assets.add<ui::ListBox>(); list.rect = {0,0,302,146}; list.itemHeight = 24;
@@ -121,8 +122,9 @@ public:
             list.items.push_back(std::string(asset.at("present").asBool() ? "[OK] " : "[!] ") + asset.at("id").str);
         auto& console = panel({338,526,770,182},"AI / MCP COMMAND CONSOLE");
         addLabel(console,{0,0,750,20},"Same validated tools as --mcp; enter tool name followed by JSON.");
-        consoleOutput_ = &addLabel(console,{0,27,750,52},"Ready. Try level_list or level_select.");
-        consoleOutput_->wrap = true;
+        consoleOutput_ = &console.add<ui::TextArea>();
+        consoleOutput_->rect = {0,25,754,59}; consoleOutput_->readOnly = true;
+        consoleOutput_->text = "Ready. Try level_list or level_select.";
         consoleInput_ = &console.add<ui::LineEdit>(); consoleInput_->rect = {0,90,620,30};
         consoleInput_->placeholder = "level_select {\"id\":\"checkpoint\"}"; consoleInput_->maxLength = 4096;
         button(console,{628,90,126,30},"Run tool",[this]{ executeInput(); });
@@ -169,7 +171,8 @@ private:
     Target viewport_;
     fuhgl::render::ForwardRenderer renderer_;
     fuhgl::render::Mesh proxy_, selected_, floor_, grid_;
-    ui::Label *header_ = nullptr, *selectedLabel_ = nullptr, *prefabLabel_ = nullptr, *consoleOutput_ = nullptr;
+    ui::Label *header_ = nullptr, *selectedLabel_ = nullptr, *prefabLabel_ = nullptr;
+    ui::TextArea* consoleOutput_ = nullptr;
     ui::ListBox *sceneList_ = nullptr, *entities_ = nullptr;
     ui::LineEdit *consoleInput_ = nullptr, *fields_[9]{};
     bool refreshing_ = false, runningInput_ = false;
@@ -190,9 +193,20 @@ private:
         auto& b = p.add<ui::Button>(); b.rect = rect; b.text = text; b.clicked.connect(std::move(callback));
     }
     void report(const std::string& line, bool ok, const Json& result, const std::string& error) {
-        auto detail = ok ? io::writeJson(result,0) : error;
-        if (detail.size() > 230) detail = detail.substr(0,227) + "...";
-        consoleOutput_->text = (ok ? "OK > " : "ERROR > ") + line.substr(0,100) + "\n" + detail;
+        const auto name = line.substr(0,line.find(' '));
+        std::string detail = ok ? io::writeJson(result,2) : error;
+        if (ok && name == "level_set_transform") {
+            // Concise confirmation fits the console without losing precision
+            // in the actual document or the machine-readable stdout result.
+            detail = "Placement: " + result.at("id").str;
+            for (const auto* key : {"translation","rotation-degrees","scale"}) {
+                const auto& values = result.at(key);
+                detail += (std::string(key) == "translation" ? "  |  " : "\n") + std::string(key) + ": " + numberText(values[0].number) + ", " +
+                    numberText(values[1].number) + ", " + numberText(values[2].number);
+            }
+        }
+        consoleOutput_->clear();
+        consoleOutput_->text = (ok ? "OK > " : "ERROR > ") + name + "\n" + detail;
         std::cout << (ok ? "OK " : "ERROR ") << line << ": " << (ok ? io::writeJson(result,0) : error) << '\n';
     }
     void invoke(const std::string& name, const Json& args) {
@@ -218,6 +232,7 @@ private:
         sceneList_->selected = selectedIndex;
         entities_->items = session_.entityIds(session_.selection());
         selectedLabel_->text = selectedPlacement ? selectedPlacement->id : "No selection";
+        selectedLabel_->tooltip = selectedPlacement ? selectedPlacement->id : "";
         prefabLabel_->text = selectedPlacement ? "Prefab: " + selectedPlacement->prefabAssetId : "";
         for (int i = 0; i < 9; ++i) {
             fields_[i]->enabled = selectedPlacement != nullptr;
