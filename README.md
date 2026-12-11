@@ -10,9 +10,9 @@ FuhGameEditor bilden eine durchgängige Entwicklungsumgebung. Ressourcenschonung
 und ARM (Raspberry Pi 4 oder höher) bleiben Kernziele.
 
 **Aktueller Stand:** M2-Grundlagen (ECS, erste Kollision, begehbare Seed-Welt)
-sind in Arbeit. Die Bibliothek ist als CMake-Paket installierbar; die erste
-Pi-5-Weltdemo ist mit Desktop-GL 3.1 auf V3D hardwaregeprüft. Der Pi 4 und
-vollständige Performance-Abnahmen bleiben offen. Der FuhGameEditor (M3),
+sind auf dem Raspberry Pi 5 mit Desktop-GL 3.1 auf V3D funktional geprüft.
+Die Bibliothek ist als CMake-Paket installierbar. Der Pi 4 und
+vollständige Performance-Abnahmen bleiben offen. Das Projektmanifest für M3 ist die erste Grundlage; der FuhGameEditor,
 visuelles Scripting, Fach-Editoren und Gameplay-Module sind geplant, nicht
 bereits ausgelieferte Werkzeuge.
 
@@ -105,4 +105,12 @@ Rig und Gangzyklus aus FuhGlGraphics, ohne Compute-Shader. Animation und
 Blickrichtung richten sich nach tatsächlich zurückgelegter Strecke; Stillstand
 und Sprünge blenden in die Standpose. Die Kollisionsform bleibt unverändert.
 Eine exakte Fußplatzierung auf unebenen Oberflächen und eigene Sprungclips
-sind noch offen. Pi-5-Messungen für die Figur stehen aus.
+sind noch offen. Der gestreamte Avatar-Smoke auf Pi 5 ist bestanden; langfristige
+Performance-Messungen stehen aus.
+
+## Projektmanifest (M3)
+
+Das [Projektmanifest v1](docs/concepts/project-manifest.md) speichert Projekt-ID,
+Engine-Version, Startlevel, Modul- und Asset-Referenzen über dieselbe Headless-API
+für Editor und Player. Der Loader validiert portable Pfade und versionierte Daten.
+Eine vollständige Editor-Oberfläche und die Level-/Prefab-Dateiformate folgen.

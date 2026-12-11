@@ -31,7 +31,7 @@ Commands, UI und MCP bilden die Grundlage. Kein zweiter Szenengraph.
 
 ## Datenmodell und Grenzen
 
-Das folgende Layout ist ein Vorschlag, kein bereits unterstütztes Dateiformat.
+Das Projektmanifest ist als [v1-Format](project-manifest.md) spezifiziert; die weiteren Dokumentformate und Verzeichnisse sind Zielstruktur, nicht vollständig implementiert.
 
 ```text
 MyGame/

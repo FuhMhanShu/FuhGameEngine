@@ -1,7 +1,7 @@
 # Anforderungen und Nachweise
 
-Stand: 10.12.2026. Referenz des belegten Ist-Bestands:
-`2a1c2ec5169a6df6679ed4b469a309624ca31b05` (Main nach PR #12).
+Stand: 11.12.2026. Referenz des hardwaregeprüften M2-Bestands:
+`774028c323ab2765f4955c88a63b89f3a7160d88` (Main nach PR #17).
 Die folgenden Nachweise sind Teilabnahmen, keine pauschale Behauptung, alle
 Anforderungen der jeweiligen Etappe seien erfüllt.
 
@@ -10,10 +10,11 @@ Anforderungen der jeweiligen Etappe seien erfüllt.
 | RB-1–RB-3, QS-1 | CMake, `examples/package_consumer`, `tools/check_layering.py`, CI `.github/workflows/build.yml` | geplante Einzelmodul-Ziele |
 | RT-1, RT-2, RT-4, RT-8 | `headless_application`, `gameplay_fixed_step`, `engine_configuration`, `gameplay_random_stream` | weitere Runtime-Features, vollständiger Replay |
 | SYS-1–SYS-3 | `entity_registry`, `entity_scene_binding`, `entity_system_schedule`; [ADR 001](adr/001-entity-registry.md) | Reflexion, Prefabs, Jobs, Inspector |
-| PHY-1–PHY-6, CAM-1 | `physics_character_controller`, `fuhgame_walk_world --seed 42 --once`; [ADR 002](adr/002-kinematic-character.md) | exakte Kapsel-Sweeps, vollständig integrierte Chunk-Kollision, weitere Kamera-Rigs |
-| TIER-4, TIER-5, PI-1/PI-6 | [Pi-5-Hardwarebericht](spikes/pi5.md); Desktop-GL 3.1, V3D, Engine-Terrain-Readback | vollständige Feature-Matrix/FPS, Character-/Streaming-Hardwaretest; [Pi 4](spikes/pi4.md) offen |
+| PHY-1–PHY-6, CAM-1 | `physics_character_controller`, `fuhgame_walk_world --seed 42 --once`; [ADR 002](adr/002-kinematic-character.md) | exakte Kapsel-Sweeps, weitere Kamera-Rigs, vollständige Kollisionsabnahme |
+| TIER-4, TIER-5, PI-1/PI-6 | [Pi-5-Hardwarebericht](spikes/pi5.md); Desktop-GL 3.1, V3D, Terrain-, Character-, Streaming- und Avatar-Readback | vollständige Feature-Matrix/FPS; [Pi 4](spikes/pi4.md) offen |
 | LIC-1, LIC-3 | [LICENSE](../LICENSE), [THIRD_PARTY](../THIRD_PARTY.md), [ADR 0001](adr/0001-lizenz.md) | Export-Attribution in M10 |
-| ED-1–ED-10, ED-16, SYS-4–SYS-6, CON-1–CON-3, GEN-R6 | M3 geplant | Projekt-Roundtrip, Prefab/Level-Validator, Undo/Redo, Play-Isolation, Generator-Tests |
+| ED-8 (Teil) | [Projektmanifest v1](concepts/project-manifest.md), Unit-Test `project_manifest` und Paket-Consumer | Projektbrowser, Import, Modulregistrierung und vollständige Asset-/Level-Validierung |
+| ED-1–ED-7, ED-9–ED-10, ED-16, SYS-4–SYS-6, CON-1–CON-3, GEN-R6 | M3 geplant | Prefab/Level-Validator, Undo/Redo, Play-Isolation, Generator-Tests |
 | PHY-7–PHY-10, CAM-1, AUD-1–AUD-4 | M4 geplant | Physik-/Input-/Audio-Abnahme |
 | ED-11, ED-17, GP-11–GP-13 | M5 geplant | Graph-Validator, Schrittbudget, deterministische Events, Headless/Editor-Parität |
 | AI-1–AI-10, GEN-R5 | M6 geplant | authored/streamed Navmesh, Pfad, Hindernis, NPC-Verhalten |

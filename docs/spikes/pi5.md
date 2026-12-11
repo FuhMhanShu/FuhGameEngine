@@ -100,6 +100,29 @@ und keine Prüfung des vollständigen DeferredRenderers.
 
 Die neue M2-Demo `fuhgame_walk_world` ist separat in der gehosteten Ubuntu-CI
 mit erzwungenem GL 3.1/GLSL 1.40 und mit Spieler-Depth-Readback geprüft.
-Der echte Pi-Lauf des Character Controllers und die Pi-4-Messungen stehen noch aus.
+Der echte Pi-Lauf des Character Controllers wurde später nachgewiesen (siehe unten).
 
 Quelle: [FuhGlGraphics Hardware-CI mit Engine-Demo](https://github.com/FuhMhanShu/FuhGlGraphics/actions/runs/48589689348).
+
+## Gestreamte Welt und prozeduraler Avatar: 11. Dezember 2026
+
+| Merkmal | Ergebnis |
+| --- | --- |
+| FuhGlGraphics | `ae23ce287847e884f30283780e2218f7207178e0` |
+| FuhGameEngine | `774028c323ab2765f4955c88a63b89f3a7160d88` |
+| Hardware | Raspberry Pi 5 Model B Rev 1.0, ARM64 |
+| GPU | Broadcom V3D 7.1.7.0, OpenGL 3.1 Core, Mesa 24.2.8-1~bpo12+rpt5 |
+| Grafik-Unit-Tests | 2/2 CTest-Tests, 312,66 s |
+| Engine-Unit-Tests | 10/10 einschließlich `gameplay_procedural_avatar` |
+| Weltgenerator, Seed 42 | Median 1.086,5 ms, Hash `0cdbce1e12218a45` |
+| Terrain- und Character-Readback | bestanden |
+| `--streamed --once` und `--streamed --human --once` | bestanden |
+
+Der gepinnte Engine-Merge-Commit wurde gegen das auf dem Gerät gebaute Grafik-SDK
+geprüft. V3D-Probe und RGBA8-Readback bestätigen echte Hardware. Beide neuen
+Walk-World-Smokes prüften den Spieler-Tiefenpuffer. Die funktionale M2-Prüfung
+auf Pi 5 ist damit belegt; nachhaltige FPS-, Speicher- und Auslastungsmessungen
+sowie Tier L/Pi 4 bleiben offen.
+
+Quellen: [Hardware-CI](https://github.com/FuhMhanShu/FuhGlGraphics/actions/runs/48716113263),
+[Main-CI (sechs Jobs)](https://github.com/FuhMhanShu/FuhGlGraphics/actions/runs/48716113249).

@@ -1,0 +1,78 @@
+# Projektmanifest v1 (M3)
+
+Editor und Player verwenden denselben Headless-Loader aus
+`<fuhgame/project/manifest.hpp>`. Ein Projekt ist ein Verzeichnis, keine
+Anwendung und kein Engine-Quellbaum. Der Dateiname lautet `project.json`.
+
+```json
+{
+  "formatVersion": 1,
+  "projectId": "my-game",
+  "name": "Mein Spiel",
+  "engineVersion": "0.1.0",
+  "startLevel": "levels/start.json",
+  "modules": ["inventory"],
+  "assets": [
+    {"id": "stone-wall", "path": "assets/Stone Wall.fasset"}
+  ]
+}
+```
+
+- Alle Felder sind verpflichtend. Ein leeres Projekt nutzt `null` für
+  `startLevel` und leere Arrays für `modules` und `assets`.
+- Die explizite Formatversion ist unabhängig von der Engine-Version. Andere
+  Formatversionen, unbekannte Felder und doppelte JSON-Schlüssel werden
+  abgewiesen. Migrationen werden erst für ein neues Schema implementiert.
+- Projekt-, Modul- und Asset-IDs sind stabile, vom Aufrufer vergebene IDs
+  (1–128 Zeichen aus `a-z`, `0-9`, `-`, `_`, `.`; nicht `.` oder `..`).
+  Modul- und Asset-IDs müssen jeweils eindeutig sein. Modul-IDs sind keine
+  Ladeanweisungen; die spätere Modulregistrierung bestimmt deren Verfügbarkeit.
+- Name und Engine-Version sind nichtleere UTF-8-Strings. Die Engine-Version
+  ist Metadatum, noch keine automatische Kompatibilitätsprüfung.
+- V1 verwendet bewusst portable ASCII-Dateipfade mit `/` als Trennzeichen.
+  Erlaubt sind Buchstaben, Ziffern, Leerzeichen, Punkt, Bindestrich und
+  Unterstrich. Absolute Pfade, Laufwerks-/UNC-Pfade, leere Komponenten,
+  `.`/`..`, Windows-Gerätenamen, abschließende Punkte/Leerzeichen und
+  doppelte Assetpfade (case-insensitive) werden abgewiesen.
+- `validateReferences` prüft, dass Startlevel und Assets existierende reguläre
+  Dateien innerhalb des kanonischen Projektverzeichnisses sind. Symbolische
+  Links, die aus dem Projekt hinausführen, werden abgewiesen. Die eigentliche
+  Level-/Asset-Dateistruktur wird in den nächsten M3-Schritten validiert.
+- Die Manifestgröße ist auf 1 MiB begrenzt.
+
+## Verwendung
+
+```cpp
+#include <fuhgame/project/manifest.hpp>
+
+fuhgame::project::Manifest project;
+project.projectId = "my-game";
+project.name = "Mein Spiel";
+project.engineVersion = "0.1.0";
+std::string error;
+// Das Projektverzeichnis muss bereits existieren.
+if (!fuhgame::project::saveManifest("MyGame", project, error)) {
+    // Fehler anzeigen, nicht stillschweigend ignorieren.
+}
+```
+
+`loadManifest` und `decodeManifest` lassen den vorherigen Projektzustand bei
+Fehlern unverändert. `validateReferences` ist absichtlich getrennt: Der Editor
+kann ein syntaktisch gültiges Projekt mit fehlenden Dateien öffnen und
+reparierbare Fehler anzeigen; Play/Export dürfen erst nach erfolgreicher
+Referenzprüfung folgen. `saveManifest` validiert vor dem Schreiben, benutzt
+eine eigene temporäre Datei und ersetzt das Manifest erst nach erfolgreichem
+Schreiben. Ein verlinktes `project.json` wird nicht gelesen oder überschrieben.
+Die Pfadprüfung schützt nicht gegen konkurrierende Manipulationen am
+Dateisystem zwischen Prüfung und Nutzung; sie ist keine Sicherheits-Sandbox.
+Es werden weder Assets geändert noch Module ausgeführt. Eine harte
+Crash-Durability-Garantie (fsync) ist noch nicht Bestandteil der API.
+
+`project_manifest` prüft leere und gefüllte Projekte, deterministischen
+JSON-Roundtrip, Speichern/Ersetzen/Laden, ungültige Daten und Pfade, fehlende
+Referenzen, symbolische Links (soweit das OS sie zulässt) und den Erhalt des
+vorherigen Zustands. Der installierte Paket-Consumer verwendet dieselbe API.
+
+Das ist die erste Teilabnahme von ED-8, kein fertiger Editor. Projektbrowser,
+Komponentenschema, AssetDatabase-Integration, Level- und Prefab-Formate,
+Engine-Kompatibilitätsregeln sowie Play/Stop bleiben offen.
