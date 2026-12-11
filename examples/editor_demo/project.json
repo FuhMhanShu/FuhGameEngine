@@ -1,0 +1,12 @@
+{
+  "formatVersion": 1,
+  "projectId": "editor-demo",
+  "name": "Editor Workshop",
+  "engineVersion": "0.1.0",
+  "startLevel": "levels/workshop.json",
+  "modules": [],
+  "assets": [
+    {"id": "marker", "path": "prefabs/marker.json"},
+    {"id": "tower", "path": "prefabs/tower.json"}
+  ]
+}

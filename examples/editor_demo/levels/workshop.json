@@ -1,0 +1,12 @@
+{
+  "formatVersion": 1,
+  "id": "workshop",
+  "mode": "authored",
+  "authored": [
+    {"id":"beacon","prefabAsset":"tower","variantAsset":null,"transform":{"translation":[-2,0.7,0],"rotation-degrees":[0,20,0],"scale":[1,1,1]}},
+    {"id":"platform","prefabAsset":"marker","variantAsset":null,"transform":{"translation":[1,0.4,-1],"rotation-degrees":[0,0,0],"scale":[1.6,0.6,1.5]}},
+    {"id":"checkpoint","prefabAsset":"marker","variantAsset":null,"transform":{"translation":[2,0.7,2],"rotation-degrees":[0,40,0],"scale":[1,1,1]}}
+  ],
+  "generator": null,
+  "overrides": []
+}

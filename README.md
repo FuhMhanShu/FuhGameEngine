@@ -130,4 +130,14 @@ bleiben weitere M3-Schritte.
 hybride Platzierungen mit stabilen IDs, Generatorversion, Seed und Overrides.
 Der Startlevel wird über das Projektmanifest geladen und transaktional aus
 Prefab-Dokumenten in die vorhandene Szene materialisiert. Fachgeneratoren
-und die grafische Editor-Shell folgen.
+und weitere Editor-Funktionen folgen.
+
+## FuhGameEditor (M3.4, erste Shell)
+
+```sh
+./build/fuhgame_editor examples/editor_demo
+./build/fuhgame_editor --mcp examples/editor_demo
+```
+
+Projektbrowser, Platzhalter-3D-Viewport, Placement-Inspector, Manifest-Asset-Liste und dieselben validierten Commands für UI, Konsole und MCP. GL 3.3 für die GUI, kein GL-Kontext für MCP. Details und Grenzen: [Editor-Konzept](docs/concepts/editor.md).
+

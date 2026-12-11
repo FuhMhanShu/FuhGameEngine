@@ -1,0 +1,316 @@
+// Qt-free FuhGameEditor shell. The UI never mutates runtime nodes: all
+// authoring operations pass through the same session dispatcher as MCP.
+#include <fuhgame/editor/session.hpp>
+#include <fuhglgraphics/scene/node.hpp>
+#include <fuhglgraphics/ui/ui_root.hpp>
+#include <fuhglgraphics/ui/widgets.hpp>
+#include <fuhglgraphics/ui/window_input.hpp>
+#include <fuhgl/render/forward_renderer.hpp>
+#include <fuhgl/render/mesh.hpp>
+#include <fuhgl/gl/state.hpp>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdlib>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <sstream>
+
+namespace {
+namespace ui = fuhglgraphics::ui;
+namespace io = fuhglgraphics::io;
+namespace ed = fuhgame::editor;
+namespace math = fuhgl::math;
+namespace gl = fuhgl::gl;
+using io::Json;
+constexpr int width = 1120, height = 720;
+constexpr int viewWidth = 564, viewHeight = 406;
+
+Json stringJson(const std::string& value) { Json j; j.type = Json::Type::String; j.str = value; return j; }
+Json objectJson() { Json j; j.type = Json::Type::Object; return j; }
+std::string numberText(double value) {
+    std::ostringstream out; out << std::setprecision(9) << value; return out.str();
+}
+
+/// Real offscreen framebuffer; texture is composited into the UI viewport.
+struct Target {
+    fuhgl::Framebuffer framebuffer;
+    fuhgl::Texture color;
+    fuhgl::Renderbuffer depth;
+    bool create(int w, int h) {
+        if (!framebuffer.create() || !color.create(fuhgl::Texture::Target::Tex2D) || !depth.create()) return false;
+        color.bind();
+        color.setImage2D(0, gl::GL_RGBA8, w, h, gl::GL_RGBA, gl::GL_UNSIGNED_BYTE, nullptr);
+        color.setParameteri(gl::GL_TEXTURE_MIN_FILTER, gl::GL_LINEAR);
+        color.setParameteri(gl::GL_TEXTURE_MAG_FILTER, gl::GL_LINEAR);
+        depth.bind(); depth.storage(gl::GL_DEPTH_COMPONENT24, w, h);
+        framebuffer.bind(); framebuffer.setSize(w, h);
+        framebuffer.attachTexture2D(fuhgl::Framebuffer::Attachment::Color0, color);
+        framebuffer.attachRenderbuffer(fuhgl::Framebuffer::Attachment::Depth, depth);
+        return framebuffer.isComplete();
+    }
+};
+
+class Shell {
+public:
+    explicit Shell(ed::Session& session) : session_(session) {}
+    ui::UiRoot uiRoot;
+    bool init() {
+        if (!uiRoot.create() || !viewport_.create(viewWidth, viewHeight) || !renderer_.create()) return false;
+        fuhgl::render::shapes::box(proxy_, {0.6f,0.6f,0.6f}, {0.22f,0.65f,0.79f});
+        fuhgl::render::shapes::box(selected_, {0.6f,0.6f,0.6f}, {0.98f,0.67f,0.23f});
+        fuhgl::render::shapes::box(floor_, {7.f,0.06f,7.f}, {0.21f,0.25f,0.30f});
+        fuhgl::render::shapes::box(grid_, {7.f,0.012f,0.014f}, {0.34f,0.38f,0.43f});
+        renderer_.setClearColor({0.09f,0.12f,0.17f});
+        renderer_.setAmbient({0.38f,0.38f,0.38f});
+        renderer_.addLight(fuhgl::render::Light::directional({0.4f,-1.f,-0.5f},{1.f,0.95f,0.86f},1.3f));
+        uiRoot.theme.fontScale = 1.25f;
+        uiRoot.theme.accent = {0.23f,0.72f,0.79f,1.f};
+        uiRoot.theme.selection = {0.12f,0.36f,0.44f,1.f};
+        uiRoot.root.padding = 0;
+        uiRoot.root.background = {0.075f,0.09f,0.12f,1.f};
+
+        addLabel(uiRoot.root, {16,10,380,26}, "FUHGAME / EDITOR", 2.f);
+        header_ = &addLabel(uiRoot.root, {16,39,670,20}, "");
+        button(uiRoot.root, {764,14,104,34}, "Undo", [this]{ command("command_undo"); });
+        button(uiRoot.root, {876,14,104,34}, "Redo", [this]{ command("command_redo"); });
+        button(uiRoot.root, {988,14,116,34}, "Save level", [this]{ command("project_save"); });
+
+        auto& project = panel({12,68,218,122}, "PROJECT");
+        addLabel(project,{0,0,202,18},session_.manifest().name,1.5f);
+        addLabel(project,{0,26,202,18},"Start level:");
+        addLabel(project,{0,47,202,18},session_.level().id);
+        auto& tree = panel({12,198,218,320},"LEVEL HIERARCHY");
+        addLabel(tree,{0,0,202,18},"Placement / prefab");
+        sceneList_ = &tree.add<ui::ListBox>();
+        sceneList_->rect = {0,25,202,256}; sceneList_->itemHeight = 25;
+        sceneList_->selected.onChanged().connect([this] {
+            if (refreshing_) return;
+            const int index = sceneList_->selected.get();
+            if (index >= 0 && static_cast<std::size_t>(index) < session_.placements().size()) {
+                auto args = objectJson(); args.obj["id"] = stringJson(session_.placements()[index].id);
+                invoke("level_select", args);
+            }
+        });
+        auto& view = panel({238,68,580,450},"3D VIEWPORT / PLACEMENT PROXIES");
+        auto& image = view.add<ui::Image>(); image.rect = {0,0,viewWidth,viewHeight};
+        image.tex = &viewport_.color; image.uv = {0,1,1,-1};
+        auto& inspector = panel({826,68,282,450},"INSPECTOR");
+        selectedLabel_ = &addLabel(inspector,{0,0,266,25},"",1.5f);
+        prefabLabel_ = &addLabel(inspector,{0,30,266,20},"");
+        const char* labels[] = {"Translation (X / Y / Z)", "Rotation degrees (X / Y / Z)", "Scale (X / Y / Z)"};
+        for (int group = 0; group < 3; ++group) {
+            addLabel(inspector,{0.f,65.f+group*68.f,266,20},labels[group]);
+            for (int axis = 0; axis < 3; ++axis) {
+                auto& field = inspector.add<ui::LineEdit>();
+                field.rect = {axis*88.f,89.f+group*68.f,82,28};
+                field.selectAllOnFocus = true; field.maxLength = 24;
+                fields_[group*3+axis] = &field;
+            }
+        }
+        button(inspector,{0,270,266,30},"Apply transform",[this]{ applyTransform(); });
+        addLabel(inspector,{0,313,266,20},"Prefab entities / scene.transform");
+        entities_ = &inspector.add<ui::ListBox>(); entities_->rect = {0,339,266,65};
+        auto& assets = panel({12,526,318,182},"ASSET BROWSER / MANIFEST");
+        auto& list = assets.add<ui::ListBox>(); list.rect = {0,0,302,146}; list.itemHeight = 24;
+        Json info; std::string error;
+        if (!session_.call("project_info", objectJson(), info, error)) return false;
+        for (const auto& asset : info.at("assets").arr)
+            list.items.push_back(std::string(asset.at("present").asBool() ? "[OK] " : "[!] ") + asset.at("id").str);
+        auto& console = panel({338,526,770,182},"AI / MCP COMMAND CONSOLE");
+        addLabel(console,{0,0,750,20},"Same validated tools as --mcp; enter tool name followed by JSON.");
+        consoleOutput_ = &addLabel(console,{0,27,750,52},"Ready. Try level_list or level_select.");
+        consoleOutput_->wrap = true;
+        consoleInput_ = &console.add<ui::LineEdit>(); consoleInput_->rect = {0,90,620,30};
+        consoleInput_->placeholder = "level_select {\"id\":\"checkpoint\"}"; consoleInput_->maxLength = 4096;
+        button(console,{628,90,126,30},"Run tool",[this]{ executeInput(); });
+        consoleInput_->committed.connect([this]{ executeInput(); });
+        addLabel(console,{0,127,754,18},"Project files change only after Save level / project_save.");
+        refresh();
+        return true;
+    }
+    bool command(const std::string& line) {
+        Json result; std::string error;
+        const bool ok = session_.console(line, result, error);
+        report(line, ok, result, error);
+        refresh();
+        return ok;
+    }
+    void frame(int w, int h, const Target* screen, float dt) {
+        viewport_.framebuffer.bind();
+        std::vector<fuhgl::render::DrawItem> draws{{&floor_,nullptr,math::translate({0,-0.13f,0})}};
+        for (int i = -7; i <= 7; ++i) {
+            draws.push_back({&grid_,nullptr,math::translate({0,-0.05f,float(i)})});
+            draws.push_back({&grid_,nullptr,math::translate({float(i),-0.05f,0}) *
+                math::rotateY(math::radians(90.f))});
+        }
+        for (const auto& placement : session_.placements()) {
+            const auto* anchor = session_.anchor(placement.id);
+            if (!anchor) continue;
+            const auto* mesh = placement.id == session_.selection() ? &selected_ : &proxy_;
+            for (const auto& child : anchor->children()) addNodes(*child, anchor->localMatrix(), mesh, draws);
+        }
+        fuhgl::FirstPersonCamera camera;
+        camera.position = {9.f,8.f,10.f};
+        const auto direction = math::normalize(math::Vec3{0,0.7f,0} - camera.position);
+        camera.yaw = std::atan2(direction.x,-direction.z); camera.pitch = std::asin(direction.y);
+        camera.fovY = math::radians(46.f);
+        renderer_.render(camera,draws,viewWidth,viewHeight);
+        if (screen) screen->framebuffer.bind(); else fuhgl::Framebuffer::unbind();
+        gl::viewport(0,0,w,h); gl::clearColor(0.075f,0.09f,0.12f,1);
+        gl::clear(gl::ClearBit::Color | gl::ClearBit::Depth);
+        uiRoot.scale = std::min(float(w)/width,float(h)/height);
+        uiRoot.setSize(w,h); uiRoot.update(dt); uiRoot.render();
+    }
+private:
+    ed::Session& session_;
+    Target viewport_;
+    fuhgl::render::ForwardRenderer renderer_;
+    fuhgl::render::Mesh proxy_, selected_, floor_, grid_;
+    ui::Label *header_ = nullptr, *selectedLabel_ = nullptr, *prefabLabel_ = nullptr, *consoleOutput_ = nullptr;
+    ui::ListBox *sceneList_ = nullptr, *entities_ = nullptr;
+    ui::LineEdit *consoleInput_ = nullptr, *fields_[9]{};
+    bool refreshing_ = false, runningInput_ = false;
+
+    static void addNodes(const fuhglgraphics::scene::Node& node, const math::Mat4& parent,
+                         const fuhgl::render::Mesh* mesh, std::vector<fuhgl::render::DrawItem>& draws) {
+        const auto model = parent * node.localMatrix();
+        draws.push_back({mesh,nullptr,model});
+        for (const auto& child : node.children()) addNodes(*child,model,mesh,draws);
+    }
+    ui::Panel& panel(ui::Rect rect, const std::string& title) {
+        auto& p = uiRoot.root.add<ui::Panel>(); p.rect = rect; p.title = title; p.titleBarHeight = 25; p.padding = 8; p.clipContent = true; return p;
+    }
+    static ui::Label& addLabel(ui::Container& p, ui::Rect rect, const std::string& text, float scale = 1.25f) {
+        auto& label = p.add<ui::Label>(); label.rect = rect; label.text = text; label.fontScale = scale; return label;
+    }
+    static void button(ui::Container& p, ui::Rect rect, const std::string& text, std::function<void()> callback) {
+        auto& b = p.add<ui::Button>(); b.rect = rect; b.text = text; b.clicked.connect(std::move(callback));
+    }
+    void report(const std::string& line, bool ok, const Json& result, const std::string& error) {
+        auto detail = ok ? io::writeJson(result,0) : error;
+        if (detail.size() > 230) detail = detail.substr(0,227) + "...";
+        consoleOutput_->text = (ok ? "OK > " : "ERROR > ") + line.substr(0,100) + "\n" + detail;
+        std::cout << (ok ? "OK " : "ERROR ") << line << ": " << (ok ? io::writeJson(result,0) : error) << '\n';
+    }
+    void invoke(const std::string& name, const Json& args) {
+        Json result; std::string error;
+        const bool ok = session_.call(name,args,result,error);
+        report(name,ok,result,error); refresh();
+    }
+    void executeInput() {
+        if (runningInput_ || consoleInput_->text.get().empty()) return;
+        runningInput_ = true;
+        const auto line = consoleInput_->text.get(); consoleInput_->text = std::string{};
+        command(line); runningInput_ = false;
+    }
+    void refresh() {
+        refreshing_ = true;
+        header_->text = session_.manifest().name + " / " + session_.level().id + (session_.dirty() ? "   [UNSAVED]" : "   [SAVED]");
+        sceneList_->items.clear(); int selectedIndex = -1;
+        const fuhgame::project::LevelPlacement* selectedPlacement = nullptr;
+        for (const auto& placement : session_.placements()) {
+            if (placement.id == session_.selection()) { selectedIndex = static_cast<int>(sceneList_->items.size()); selectedPlacement = &placement; }
+            sceneList_->items.push_back(placement.id + " / " + placement.prefabAssetId);
+        }
+        sceneList_->selected = selectedIndex;
+        entities_->items = session_.entityIds(session_.selection());
+        selectedLabel_->text = selectedPlacement ? selectedPlacement->id : "No selection";
+        prefabLabel_->text = selectedPlacement ? "Prefab: " + selectedPlacement->prefabAssetId : "";
+        for (int i = 0; i < 9; ++i) {
+            fields_[i]->enabled = selectedPlacement != nullptr;
+            if (!selectedPlacement) fields_[i]->text = std::string{};
+            else {
+                const auto& t = selectedPlacement->transform;
+                const auto& values = i < 3 ? t.translation : i < 6 ? t.rotationDegrees : t.scale;
+                fields_[i]->text = numberText(values[i%3]);
+            }
+        }
+        refreshing_ = false;
+    }
+    void applyTransform() {
+        if (session_.selection().empty()) return;
+        auto args = objectJson(); args.obj["id"] = stringJson(session_.selection());
+        const char* keys[] = {"translation","rotation-degrees","scale"};
+        for (int group = 0; group < 3; ++group) {
+            Json vector; vector.type = Json::Type::Array;
+            for (int axis = 0; axis < 3; ++axis) {
+                Json value; const auto& input = fields_[group*3+axis]->text.get();
+                if (!io::parseJson(input,value) || !value.isNumber()) {
+                    consoleOutput_->text = "ERROR: all nine transform fields must be numbers."; return;
+                }
+                vector.arr.push_back(value);
+            }
+            args.obj[keys[group]] = std::move(vector);
+        }
+        invoke("level_set_transform",args);
+    }
+};
+
+/// Save the actual rendered composition (bottom-origin GL -> top-origin PPM).
+bool capture(const Target& screen, const std::string& path) {
+    screen.framebuffer.bind();
+    std::vector<unsigned char> data(width*height*4);
+    gl::readPixels(0,0,width,height,gl::GL_RGBA,gl::GL_UNSIGNED_BYTE,data.data());
+    std::ofstream file(path,std::ios::binary);
+    file << "P6\n" << width << " " << height << "\n255\n";
+    for (int y = height-1; y >= 0; --y)
+        for (int x = 0; x < width; ++x) file.write(reinterpret_cast<const char*>(&data[(y*width+x)*4]),3);
+    return bool(file);
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    if (argc < 2) {
+        std::cerr << "Usage: fuhgame_editor PROJECT_DIR [--screenshot FILE.ppm] [--console 'tool {json}'] OR --mcp PROJECT_DIR\n";
+        return 2;
+    }
+    ed::Session session; std::string error;
+    if (std::string(argv[1]) == "--mcp") {
+        if (argc != 3 || !session.open(argv[2],error)) { std::cerr << error << '\n'; return 2; }
+        ed::serveMcp(session,std::cin,std::cout); return 0;
+    }
+    std::string screenshot; std::vector<std::string> commands;
+    for (int i = 2; i < argc; ++i) {
+        const std::string arg = argv[i];
+        if (arg == "--screenshot" && i+1 < argc) screenshot = argv[++i];
+        else if (arg == "--console" && i+1 < argc) commands.push_back(argv[++i]);
+        else { std::cerr << "Unknown argument: " << arg << '\n'; return 2; }
+    }
+    if (!session.open(argv[1],error)) { std::cerr << error << '\n'; return 1; }
+    if (!screenshot.empty()) {
+#ifndef _WIN32
+        if (!std::getenv("FUHGL_BACKEND")) setenv("FUHGL_BACKEND","surfaceless",0);
+#else
+        if (!std::getenv("FUHGL_BACKEND")) _putenv_s("FUHGL_BACKEND","surfaceless");
+#endif
+    }
+    fuhgl::Window window;
+    if (!window.create("FuhGameEditor", screenshot.empty() ? width : 64, screenshot.empty() ? height : 64) ||
+        !gl::version().atLeast(3,3)) { std::cerr << "Editor requires OpenGL 3.3\n"; return 2; }
+    Shell shell(session);
+    if (!shell.init()) return 1;
+    for (const auto& command : commands) if (!shell.command(command)) return 1;
+    if (!screenshot.empty()) {
+        Target target;
+        if (!target.create(width,height)) return 1;
+        shell.frame(width,height,&target,1.f/60.f);
+        if (!capture(target,screenshot)) return 1;
+        std::cout << "Captured real editor framebuffer " << width << "x" << height << '\n';
+        return 0;
+    }
+    ui::WindowInput input(shell.uiRoot); input.attach(window);
+    auto previous = std::chrono::steady_clock::now();
+    while (!window.shouldClose()) {
+        window.pollEvents(); input.update();
+        const auto now = std::chrono::steady_clock::now();
+        const int w = window.framebufferWidth(), h = window.framebufferHeight();
+        if (w > 0 && h > 0) {
+            shell.frame(w,h,nullptr,std::min(0.1f,std::chrono::duration<float>(now-previous).count()));
+            window.swapBuffers();
+        }
+        previous = now;
+    }
+}
