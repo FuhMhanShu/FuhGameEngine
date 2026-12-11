@@ -45,10 +45,11 @@ Die [Nachweisübersicht](traceability.md) trennt vorhandene Tests von geplanten 
 1. Projektmanifest, sichere relative Pfade, Versionierung, Validierung und Roundtrip.
 2. Komponenten-Schema und Prefabs über ECS, SceneBinding und AssetDatabase.
 3. Level-Dokument mit handgebauten, generierten und hybriden Szenen.
-4. FuhGameEditor-Shell: Projektbrowser, Viewport, Szenenbaum, Inspector, Asset-Browser.
+4. FuhGameEditor-Shell: erste Lieferung mit Projektbrowser, Placement-Viewport, Inspector, Asset-Liste und gemeinsamen GUI-/MCP-Commands; vollständiger Szenenbaum, Gizmos und Import bleiben offen.
 5. Transaktionale Commands, Undo/Redo, Drag-and-Drop sowie unabhängige Play-Sitzung.
 6. Modularer Raum-/Dungeongenerator (Upstream) und Generator-/Epochen-Asset-Panels (Editor).
 7. Erster projektgetriebener Laufzeitstart, reproduzierbarer Abnahmetest und Tutorial.
 
 Keine weiteren Genres benötigen Anpassungen des Engine-Kerns. Die
 [Referenzprojekte](reference-projects.md) überprüfen die Schnittstellen aus verschiedenen Blickwinkeln.
+

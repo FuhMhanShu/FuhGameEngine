@@ -12,7 +12,7 @@ und ARM (Raspberry Pi 4 oder höher) bleiben Kernziele.
 **Aktueller Stand:** M2-Grundlagen (ECS, erste Kollision, begehbare Seed-Welt)
 sind auf dem Raspberry Pi 5 mit Desktop-GL 3.1 auf V3D funktional geprüft.
 Die Bibliothek ist als CMake-Paket installierbar. Der Pi 4 und
-vollständige Performance-Abnahmen bleiben offen. Projektmanifest, Prefab-Schemata und Level-Dokumente für M3 sind die ersten Grundlagen; der FuhGameEditor,
+vollständige Performance-Abnahmen bleiben offen. Projektmanifest, Prefab-Schemata und Level-Dokumente für M3 sind die Grundlagen; eine erste FuhGameEditor-Shell ist vorhanden,
 visuelles Scripting, Fach-Editoren und Gameplay-Module sind geplant, nicht
 bereits ausgelieferte Werkzeuge.
 
@@ -113,7 +113,7 @@ Performance-Messungen stehen aus.
 Das [Projektmanifest v1](docs/concepts/project-manifest.md) speichert Projekt-ID,
 Engine-Version, Startlevel, Modul- und Asset-Referenzen über dieselbe Headless-API
 für Editor und Player. Der Loader validiert portable Pfade und versionierte Daten.
-Eine vollständige Editor-Oberfläche folgt.
+Die erste Editor-Shell nutzt dieses Manifest; weitere Projektfunktionen folgen.
 
 ## Komponenten und Prefabs (M3)
 
@@ -130,4 +130,14 @@ bleiben weitere M3-Schritte.
 hybride Platzierungen mit stabilen IDs, Generatorversion, Seed und Overrides.
 Der Startlevel wird über das Projektmanifest geladen und transaktional aus
 Prefab-Dokumenten in die vorhandene Szene materialisiert. Fachgeneratoren
-und die grafische Editor-Shell folgen.
+und weitere Editor-Funktionen folgen.
+
+## FuhGameEditor (M3.4, erste Shell)
+
+```sh
+./build/fuhgame_editor examples/editor_demo
+./build/fuhgame_editor --mcp examples/editor_demo
+```
+
+Projektbrowser, Platzhalter-3D-Viewport, Placement-Inspector, Manifest-Asset-Liste und dieselben validierten Commands für UI, Konsole und MCP. GL 3.3 für die GUI, kein GL-Kontext für MCP. Details und Grenzen: [Editor-Konzept](docs/concepts/editor.md).
+

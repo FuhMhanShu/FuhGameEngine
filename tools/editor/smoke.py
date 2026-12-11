@@ -1,0 +1,67 @@
+"""Hosted Mesa smoke: drive real editor and MCP, encode framebuffer captures."""
+import base64
+import hashlib
+import json
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import zlib
+
+editor, project, destination = map(Path, sys.argv[1:])
+destination.mkdir(parents=True, exist_ok=True)
+transform = {"id": "platform", "translation": [0, 1.4, 2],
+             "rotation-degrees": [0, 40, 0], "scale": [1.4, 1.5, 1.1]}
+requests = [
+    {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+    {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+    {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+     "params": {"name": "level_set_transform", "arguments": transform}},
+    {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+     "params": {"name": "level_inspect", "arguments": {"id": "platform"}}},
+]
+level = project / "levels/workshop.json"
+before = level.read_bytes()
+mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(json.dumps, requests))+"\n",
+                     text=True, capture_output=True, check=True, timeout=30)
+replies = list(map(json.loads, mcp.stdout.splitlines()))
+assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
+assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
+assert len(replies[1]["result"]["tools"]) == 8
+assert not replies[2]["result"]["isError"]
+assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
+assert level.read_bytes() == before
+print("MCP stdio: initialize, discovery, transform, inspection and no implicit save passed")
+
+def chunk(kind, data):
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+def capture(name, commands):
+    ppm = destination / (name + ".ppm")
+    args = [str(editor), str(project), "--screenshot", str(ppm)]
+    for command in commands:
+        args += ["--console", command]
+    subprocess.run(args, check=True, timeout=60)
+    magic, dimensions, maxval, pixels = ppm.read_bytes().split(b"\n", 3)
+    w, h = map(int, dimensions.split())
+    assert magic == b"P6" and maxval == b"255" and (w, h) == (1120, 720)
+    assert len(pixels) == w * h * 3 and len(set(pixels)) > 40
+    # Compare actual viewport pixels, not the console/selection text alone.
+    viewport = b"".join(pixels[(y*w+270)*3:(y*w+790)*3] for y in range(110, 475))
+    assert len(set(viewport)) > 30, "Viewport is not rendered"
+    rows = b"".join(b"\0" + pixels[y*w*3:(y+1)*w*3] for y in range(h))
+    png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+           + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+    (destination / (name + ".png")).write_bytes(png)
+    print(f"SCREENSHOT {name} sha256={hashlib.sha256(png).hexdigest()} bytes={len(png)}")
+    encoded = base64.b64encode(png).decode()
+    for i in range(0, len(encoded), 4000):
+        print(f"EDITOR_PNG {name} {i//4000:04d} {encoded[i:i+4000]}")
+    return viewport
+
+initial = capture("m3-editor-shell", [])
+edited = capture("m3-editor-ai", ['level_select {"id":"platform"}',
+                               "level_set_transform " + json.dumps(transform, separators=(",", ":"))])
+assert initial != edited, "AI transform did not change the viewport"
+assert level.read_bytes() == before, "Screenshot commands changed project files"
+print("Editor framebuffer readback, AI-driven viewport change and source preservation passed")

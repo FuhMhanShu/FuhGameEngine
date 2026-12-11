@@ -55,6 +55,13 @@ jobs:
           timeout 60 ./build/fuhgame_walk_world --seed 42 --once
           timeout 120 ./build/fuhgame_walk_world --seed 42 --streamed --once
           timeout 120 ./build/fuhgame_walk_world --seed 42 --streamed --human --once
+      - name: Render FuhGameEditor and verify AI command parity
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          FUHGL_BACKEND: surfaceless
+          EGL_PLATFORM: surfaceless
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: python3 tools/editor/smoke.py ./build/fuhgame_editor examples/editor_demo build/editor-screenshots
       - name: Install libraries and CMake packages
         run: cmake --install build --config Release --prefix "${{ runner.temp }}/engine-sdk"
       - name: Configure a separate game project
@@ -63,3 +70,4 @@ jobs:
         run: cmake --build build-consumer --config Release
       - name: Run game without a graphics context
         run: ctest --test-dir build-consumer -C Release --output-on-failure
+

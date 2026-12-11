@@ -1,7 +1,6 @@
 # FuhGameEditor – Konzept
 
-**Status:** Zielarchitektur, Umsetzung ab M3. Es existiert noch keine vollständige
-FuhGameEditor-Anwendung. [ADR 004](../adr/004-editor-first.md) dokumentiert die Entscheidung.
+**Status:** M3.4 liefert eine erste Qt-freie Editor-Shell mit gemeinsamen GUI-/MCP-Befehlen. Keine vollständige Entwicklungsumgebung. [ADR 004](../adr/004-editor-first.md) dokumentiert die Entscheidung.
 
 ## Warum
 
@@ -69,6 +68,48 @@ Graphen sind typisierte Daten mit Register bekannter Knoten, Schrittbudget und
 Diagnose; sie können Headless laufen. Native Erweiterungen sind bewusst geladene,
 vertrauenswürdige Module, nicht beliebige ausführbare Asset-Daten.
 
+## M3.4: Erste Editor-Shell und KI-Bedienung
+
+```sh
+./build/fuhgame_editor examples/editor_demo
+./build/fuhgame_editor --mcp examples/editor_demo
+./build/fuhgame_editor examples/editor_demo --screenshot editor.ppm --console 'level_select {"id":"platform"}'
+```
+
+Die GL-3.3-Oberfläche nutzt die gepinnten FuhGlGraphics-Widgets und den FuhGLCore-ForwardRenderer. Projekt, Startlevel, Platzierungen, Prefab-Entity-IDs und vorhandene Manifest-Assets sind sichtbar. Der Viewport zeichnet bewusst farbige Platzhalter aus dem tatsächlich materialisierten Node-Teilbaum, noch keine importierten Spielmodelle. Die neun TRS-Werte im Inspector werden mit „Apply transform“ als ein Command übernommen. Der Laufzeitpfad für Spiele bleibt GL 3.1.
+
+Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nutzt newline-delimited JSON-RPC 2.0 mit `initialize`, `ping`, `tools/list` und `tools/call`. Beide verwenden dieselbe Session und dieselben stabilen IDs, Validierungen und Commands. Kein Fernzugriff auf eine bereits geöffnete GUI und keine gleichzeitige Bearbeitung desselben Projektordners: der MCP-Host öffnet eine eigene Session. Der Host akzeptiert keine beliebigen Pfade oder ausführbaren Skripte. `project_save` schreibt ausschließlich das Startlevel; alle anderen Commands bleiben im Speicher. Undo/Redo sind auf 32 Dokumentzustände begrenzt. Generierte Platzierungen werden über Hybrid-Overrides geändert; Generatoren müssen nativ registriert sein (die Shell liefert noch keine Fachgeneratoren mit).
+
+| Tool | Zweck |
+| --- | --- |
+| `project_info` | Projekt, Startlevel, Asset-Status, Dirty-State |
+| `level_list` | Aufgelöste Platzierungen und Auswahl |
+| `level_select`, `level_inspect` | Stabile Placement-ID, native Prefab-Entity-IDs |
+| `level_set_transform` | ID, translation, rotation-degrees und scale (je 3 Zahlen) |
+| `command_undo`, `command_redo` | Dokumentzustand rückgängig/wiederherstellen |
+| `project_save` | Explizit speichern |
+
+Der Headless-Test `editor_session` prüft Validierung, Rollback, Undo/Redo, Save/Reload und MCP. Der Ubuntu-Smoke startet echte StdIO-MCP-Requests und rendert den Editor vor und nach einem KI-Command in einen GL-Framebuffer. `tools/editor/smoke.py` prüft Pixel und die unveränderten Projektdateien und erzeugt PNG-Aufnahmen. Noch offen: vollständiger Szenenbaum, assetbasierte Mesh-/Materialvorschau, Asset-Import, Gizmos, frei navigierbare Kamera, weitere Komponenten, Play/Stop-Isolation und langfristige Performance. Der Dungeon-Stil bleibt unabhängig.
+
+### Dokumentierte Framebuffer-Aufnahmen
+
+Aus dem [Ubuntu-x64-Job des PR-CI-Laufs 48813008048](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/48813008048/job/150081125685) für Commit `0b133aa7eb74368e395ae3f1bf8e4c549f6c3bfa`, Mesa/EGL surfaceless, 1120 × 720 Pixel. Es sind echte GL-Readbacks der Anwendung, keine Mockups. Die CI prüft die Änderung der Viewport-Pixel, die MCP-Operation und die unveränderte Level-Datei.
+
+**Startzustand** – Projekt, native Prefab-Teilbäume als Platzhalter und Inspector:
+
+![FuhGameEditor im Startzustand](../images/m3-editor-shell.png)
+
+**KI-Befehl** – `level_select` und `level_set_transform` verschieben und skalieren die Plattform; Inspector und Vorschau zeigen denselben Zustand. Der Status bleibt UNSAVED.
+
+![FuhGameEditor nach einem KI-Befehl](../images/m3-editor-ai.png)
+
+| Aufnahme | SHA-256 |
+| --- | --- |
+| Startzustand | `7b8bf0ed19e02cc80cf688bcb8a01279d34c80f05e6c2e5e108c4f6e663654dc` |
+| KI-Befehl | `3f94187811780d14ee69399b95452077ace920635f6053804e9683eaf134cce7` |
+
+Diese Aufnahmen belegen die Oberfläche und den Software-Rendering-Smoke; sie sind keine Raspberry-Pi-Hardware- oder Performance-Abnahme.
+
 ## Beispiel und Abnahme
 
 Ein Entwickler importiert Wand-, Boden- und Türmodule, baut zwei Räume oder
@@ -82,3 +123,4 @@ inkompatibler Dokumentformate nutzen.
 
 Siehe [Anforderungen ED-1–ED-18](../requirements.md#611-editor-und-mcp),
 [Roadmap](../roadmap.md) und [Referenzprojekte](../reference-projects.md).
+

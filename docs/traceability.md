@@ -16,6 +16,7 @@ Anforderungen der jeweiligen Etappe seien erfüllt.
 | ED-8 (Teil) | [Projektmanifest v1](concepts/project-manifest.md), Unit-Test `project_manifest` und Paket-Consumer | Projektbrowser, Import, Modulregistrierung und vollständige Asset-Validierung |
 | ED-2, SYS-4–SYS-6 (Teil) | [Komponenten und Prefabs v1](concepts/prefabs.md), Unit-Tests `project_prefab`, `project_scene_prefab`, Paket-Consumer | GPU-Fachadapter, Inspector, Migration, verschachtelte Prefabs und Performance-Abnahme |
 | Level-Dokumente (M3.3, Teil) | [Level v1](concepts/levels.md), Unit-Test `project_level`, Paket-Consumer | Fachgeneratoren, Editor-UI, vollständige Projektvalidierung und Performance |
+| Editor-Shell / KI-Commands (M3.4, Teil) | [Editor](concepts/editor.md), Unit-Test `editor_session`, Ubuntu-Framebuffer/MCP-Smoke | vollständige Asset-/Komponentenbearbeitung, Gizmos, Play-Isolation, Performance |
 | ED-1, ED-3–ED-7, ED-9–ED-10, ED-16, CON-1–CON-3, GEN-R6 | M3 geplant | Undo/Redo, Play-Isolation, fachliche Generator-Tests |
 | PHY-7–PHY-10, CAM-1, AUD-1–AUD-4 | M4 geplant | Physik-/Input-/Audio-Abnahme |
 | ED-11, ED-17, GP-11–GP-13 | M5 geplant | Graph-Validator, Schrittbudget, deterministische Events, Headless/Editor-Parität |
@@ -28,3 +29,4 @@ Anforderungen der jeweiligen Etappe seien erfüllt.
 Weitere Anforderungen und Akzeptanzkriterien bleiben in [requirements.md](requirements.md)
 dokumentiert; diese Übersicht wird mit nachgewiesenen Implementierungen ergänzt.
 Die [Roadmap](roadmap.md) enthält keine automatischen Abnahmebehauptungen.
+
