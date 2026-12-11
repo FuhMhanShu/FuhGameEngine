@@ -1,6 +1,7 @@
 #include <fuhgame/project/scene_prefab.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 #include "document_validation.hpp"
+#include "node_transform.hpp"
 
 #include <exception>
 #include <utility>
@@ -168,15 +169,8 @@ bool registerSceneTransform(ComponentSchemas& schemas, SceneComponentFactories& 
     if (factories.count(type)) return fail(error, "Duplicate scene transform adapter");
     // All values are finite and bounded before narrowing to floats.
     auto factory = [](scene::Node& node, const Json& fields, const PrefabAssets&, std::string&) {
-        node.translation = vector(fields.at("translation"));
-        node.scale = vector(fields.at("scale"));
-        const auto degrees = vector(fields.at("rotation-degrees"));
-        constexpr float radiansPerDegree = 0.01745329251994329577f;
-        const auto x = fuhgl::math::fromAxisAngle(degrees.x * radiansPerDegree, {1.f, 0.f, 0.f});
-        const auto y = fuhgl::math::fromAxisAngle(degrees.y * radiansPerDegree, {0.f, 1.f, 0.f});
-        const auto z = fuhgl::math::fromAxisAngle(degrees.z * radiansPerDegree, {0.f, 0.f, 1.f});
-        node.rotation = fuhgl::math::normalize(z * y * x);
-        node.touch();
+        applyNodeTransform(node, vector(fields.at("translation")),
+                           vector(fields.at("rotation-degrees")), vector(fields.at("scale")));
         return true;
     };
     factories.emplace(type, factory);

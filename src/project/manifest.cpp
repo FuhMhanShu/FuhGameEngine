@@ -1,5 +1,6 @@
 #include <fuhgame/project/manifest.hpp>
 #include "document_validation.hpp"
+#include "document_files.hpp"
 
 #include <fstream>
 #include <initializer_list>
@@ -257,5 +258,64 @@ bool saveManifest(const fs::path& projectRoot, const Manifest& manifest, std::st
     if (ec) return fail(error, "Cannot replace project.json: " + ec.message());
     return true;
 }
+
+
+namespace detail {
+
+bool readProjectDocument(const fs::path& root, const std::string& relativePath,
+                         std::size_t limit, std::string& output, std::string& error) {
+    fs::path file;
+    if (!resolveProjectFile(root, relativePath, file, error)) return false;
+    std::ifstream input(file, std::ios::binary);
+    if (!input) return fail(error, "Cannot open project document: " + relativePath);
+    std::string candidate;
+    char buffer[8192];
+    while (input.read(buffer, sizeof buffer) || input.gcount() > 0) {
+        candidate.append(buffer, static_cast<std::size_t>(input.gcount()));
+        if (candidate.size() > limit) return fail(error, "Project document exceeds byte limit: " + relativePath);
+    }
+    if (input.bad() || !input.eof()) return fail(error, "Cannot read project document: " + relativePath);
+    output = std::move(candidate);
+    return true;
+}
+
+bool writeProjectDocument(const fs::path& projectRoot, const std::string& relativePath,
+                          const std::string& text, std::string& error) {
+    if (!validPath(relativePath)) return fail(error, "Invalid project-relative path: " + relativePath);
+    fs::path root;
+    if (!canonicalRoot(projectRoot, root, error)) return false;
+    const auto requested = root / fs::u8path(relativePath);
+    std::error_code ec;
+    const auto parent = fs::canonical(requested.parent_path(), ec);
+    if (ec || !fs::is_directory(parent, ec) || ec || (parent != root && !isDescendant(root, parent)))
+        return fail(error, "Project document parent missing or outside root: " + relativePath);
+    const auto target = parent / requested.filename();
+    const auto status = fs::symlink_status(target, ec);
+    if (ec && ec != std::errc::no_such_file_or_directory)
+        return fail(error, "Cannot inspect project document: " + relativePath);
+    if (fs::exists(status) && !fs::is_regular_file(status))
+        return fail(error, "Project document target must be a regular file, not a symbolic link");
+    // Prevent an alias through a symlinked parent from targeting project.json
+    // or another path. Read APIs allow internal links; writes are stricter.
+    if (parent != requested.parent_path())
+        return fail(error, "Project document write through linked parent is not allowed");
+    TemporaryDirectory temporary;
+    if (!createTemporaryDirectory(parent, temporary, error)) return false;
+    const auto pending = temporary.path / "project.json";
+    {
+        std::ofstream output(pending, std::ios::binary | std::ios::trunc);
+        if (!output) return fail(error, "Cannot open temporary project document");
+        output.write(text.data(), static_cast<std::streamsize>(text.size()));
+        output.close();
+        if (!output) return fail(error, "Cannot write temporary project document");
+    }
+    ec.clear();
+    fs::rename(pending, target, ec);
+    if (ec) return fail(error, "Cannot replace project document: " + ec.message());
+    error.clear();
+    return true;
+}
+
+} // namespace detail
 
 } // namespace fuhgame::project

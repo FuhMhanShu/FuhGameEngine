@@ -1,0 +1,147 @@
+#include <fuhgame/project/level_scene.hpp>
+#include "document_files.hpp"
+#include "document_validation.hpp"
+#include "node_transform.hpp"
+
+#include <exception>
+#include <utility>
+
+namespace fuhgame::project {
+namespace {
+namespace scene = fuhglgraphics::scene;
+using namespace detail;
+constexpr std::size_t maxPrefabDocumentBytes = 1024 * 1024;
+constexpr std::size_t maxTotalDocumentBytes = 16 * 1024 * 1024;
+constexpr std::size_t maxLevelEntities = 8192;
+
+fuhgl::math::Vec3 vector(const std::array<double, 3>& values) {
+    return {static_cast<float>(values[0]), static_cast<float>(values[1]), static_cast<float>(values[2])};
+}
+
+struct PreparedPlacement {
+    const LevelPlacement* placement;
+    const Prefab* prefab;
+    const PrefabVariant* variant;
+};
+
+// Cache parsed source documents only within this materialization transaction.
+struct PreparedLevel {
+    std::map<std::string, Prefab> prefabs;
+    std::map<std::pair<std::string, std::string>, PrefabVariant> variants;
+    std::vector<PreparedPlacement> placements;
+};
+
+bool prepare(const std::vector<LevelPlacement>& placements, const Manifest& manifest,
+    const ComponentSchemas& schemas, const std::filesystem::path& root,
+    PreparedLevel& output, std::string& error) {
+    std::map<std::string, std::string> paths;
+    for (const auto& reference : manifest.assets) paths.emplace(reference.id, reference.path);
+    std::size_t bytes = 0, entities = 1; // level anchor
+    auto read = [&](const std::string& id, std::string& json) {
+        if (!readProjectDocument(root, paths.at(id), maxPrefabDocumentBytes, json, error)) return false;
+        bytes += json.size();
+        return bytes <= maxTotalDocumentBytes || fail(error, "Level prefab documents exceed total byte limit");
+    };
+    for (const auto& placement : placements) {
+        auto failPlacement = [&]() { error = "Placement " + placement.id + ": " + error; return false; };
+        auto prefab = output.prefabs.find(placement.prefabAssetId);
+        if (prefab == output.prefabs.end()) {
+            std::string json;
+            Prefab document;
+            if (!read(placement.prefabAssetId, json) || !decodePrefab(json, schemas, manifest, document, error))
+                return failPlacement();
+            prefab = output.prefabs.emplace(placement.prefabAssetId, std::move(document)).first;
+        }
+        const PrefabVariant* variant = nullptr;
+        if (!placement.variantAssetId.empty()) {
+            const auto key = std::make_pair(placement.prefabAssetId, placement.variantAssetId);
+            auto found = output.variants.find(key);
+            if (found == output.variants.end()) {
+                std::string json;
+                PrefabVariant document;
+                if (!read(placement.variantAssetId, json) ||
+                    !decodeVariant(json, prefab->second, schemas, manifest, document, error)) return failPlacement();
+                found = output.variants.emplace(key, std::move(document)).first;
+            }
+            variant = &found->second;
+        }
+        entities += 1 + prefab->second.entities.size(); // placement anchor + prefab
+        if (entities > maxLevelEntities) return fail(error, "Level exceeds runtime entity limit");
+        output.placements.push_back({&placement, &prefab->second, variant});
+    }
+    return true;
+}
+} // namespace
+
+bool instantiateLevel(const LevelDocument& level, const Manifest& manifest,
+    const LevelGenerators& generators, const ComponentSchemas& schemas,
+    const std::filesystem::path& projectRoot,
+    const fuhglgraphics::assets::AssetDatabase& database,
+    const SceneComponentFactories& sceneFactories, entity::SceneBindings& bindings,
+    scene::Node& parent, LevelInstance& output, std::string& error) {
+    error.clear();
+    auto& registry = bindings.registry();
+    if (!registry.canEditStructure()) return fail(error, "Cannot instantiate level during ECS query");
+
+    LevelInstance candidate;
+    scene::Node* levelNode = nullptr;
+    auto rollback = [&]() noexcept {
+        // Only our handles are unbound; do not globally synchronize unrelated
+        // stale bindings. Remove the entire newly published subtree in one step.
+        for (const auto& entry : candidate.placements) {
+            for (const auto& prefab : entry.second.entities) {
+                bindings.unbind(prefab.second);
+                registry.destroy(prefab.second);
+            }
+            bindings.unbind(entry.second.anchor);
+            registry.destroy(entry.second.anchor);
+        }
+        bindings.unbind(candidate.root);
+        registry.destroy(candidate.root);
+        if (levelNode) parent.removeChild(levelNode);
+    };
+    try {
+        std::vector<LevelPlacement> placements;
+        PreparedLevel prepared;
+        if (!resolveLevel(level, manifest, generators, placements, error) ||
+            !prepare(placements, manifest, schemas, projectRoot, prepared, error)) return false;
+        // Preflight has validated every source file. Bind nodes only after
+        // attachment to their final root; moving a bound detached tree would
+        // invalidate the existing SceneBindings lifetime tokens.
+        levelNode = &parent.createChild(level.id);
+        candidate.root = registry.create();
+        if (!registry.alive(candidate.root) || !bindings.bind(candidate.root, *levelNode)) {
+            rollback();
+            return fail(error, "Cannot bind level root");
+        }
+        for (const auto& item : prepared.placements) {
+            const auto& placement = *item.placement;
+            // Allocate tracking before mutating; a later exception can always
+            // find every successfully created entity and binding.
+            auto& target = candidate.placements.try_emplace(placement.id).first->second;
+            auto& anchor = levelNode->createChild(placement.id);
+            applyNodeTransform(anchor, vector(placement.transform.translation),
+                               vector(placement.transform.rotationDegrees), vector(placement.transform.scale));
+            target.anchor = registry.create();
+            if (!registry.alive(target.anchor) || !bindings.bind(target.anchor, anchor)) {
+                rollback();
+                return fail(error, "Cannot bind level placement: " + placement.id);
+            }
+            if (!instantiateScenePrefab(*item.prefab, item.variant, schemas, manifest,
+                projectRoot, database, sceneFactories, bindings, anchor, target.entities, error)) {
+                rollback();
+                return fail(error, "Placement " + placement.id + ": " + error);
+            }
+        }
+        output = std::move(candidate);
+        error.clear();
+        return true;
+    } catch (const std::exception& exception) {
+        rollback();
+        return fail(error, std::string("Level materialization failed: ") + exception.what());
+    } catch (...) {
+        rollback();
+        return fail(error, "Level materialization failed");
+    }
+}
+} // namespace fuhgame::project

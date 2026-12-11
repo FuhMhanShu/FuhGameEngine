@@ -12,7 +12,7 @@ und ARM (Raspberry Pi 4 oder höher) bleiben Kernziele.
 **Aktueller Stand:** M2-Grundlagen (ECS, erste Kollision, begehbare Seed-Welt)
 sind auf dem Raspberry Pi 5 mit Desktop-GL 3.1 auf V3D funktional geprüft.
 Die Bibliothek ist als CMake-Paket installierbar. Der Pi 4 und
-vollständige Performance-Abnahmen bleiben offen. Projektmanifest und Prefab-Schemata für M3 sind die ersten Grundlagen; der FuhGameEditor,
+vollständige Performance-Abnahmen bleiben offen. Projektmanifest, Prefab-Schemata und Level-Dokumente für M3 sind die ersten Grundlagen; der FuhGameEditor,
 visuelles Scripting, Fach-Editoren und Gameplay-Module sind geplant, nicht
 bereits ausgelieferte Werkzeuge.
 
@@ -113,7 +113,7 @@ Performance-Messungen stehen aus.
 Das [Projektmanifest v1](docs/concepts/project-manifest.md) speichert Projekt-ID,
 Engine-Version, Startlevel, Modul- und Asset-Referenzen über dieselbe Headless-API
 für Editor und Player. Der Loader validiert portable Pfade und versionierte Daten.
-Eine vollständige Editor-Oberfläche und das Level-Dateiformat folgen.
+Eine vollständige Editor-Oberfläche folgt.
 
 ## Komponenten und Prefabs (M3)
 
@@ -121,5 +121,13 @@ Eine vollständige Editor-Oberfläche und das Level-Dateiformat folgen.
 versionierte Feldschemata, Standards, Varianten, logische Asset-Referenzen und
 native ECS-Instanzen. Die Headless-Demos liefern reproduzierbare Entwicklungsnachweise.
 Die Szenenmaterialisierung nutzt die vorhandenen `SceneBindings` und importierten
-AssetDatabase-Daten; Level-Dateien, GPU-Fachadapter und Inspector-Oberfläche
+AssetDatabase-Daten; GPU-Fachadapter und Inspector-Oberfläche
 bleiben weitere M3-Schritte.
+
+## Level-Dokumente (M3)
+
+[Level v1](docs/concepts/levels.md) speichert handgesetzte, generierte und
+hybride Platzierungen mit stabilen IDs, Generatorversion, Seed und Overrides.
+Der Startlevel wird über das Projektmanifest geladen und transaktional aus
+Prefab-Dokumenten in die vorhandene Szene materialisiert. Fachgeneratoren
+und die grafische Editor-Shell folgen.

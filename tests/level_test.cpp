@@ -1,0 +1,249 @@
+#include <fuhgame/project/level_scene.hpp>
+#include <fuhglgraphics/scene/node.hpp>
+
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+
+namespace fs = std::filesystem;
+namespace scene = fuhglgraphics::scene;
+using namespace fuhgame;
+using namespace fuhgame::project;
+using fuhglgraphics::io::Json;
+
+namespace {
+struct TemporaryProject {
+    fs::path directory;
+    ~TemporaryProject() { if (!directory.empty()) { std::error_code ignored; fs::remove_all(directory, ignored); } }
+    bool create() {
+        for (int attempt = 0; attempt < 100; ++attempt) {
+            auto path = fs::temp_directory_path() / ("fuhgame-level-test-" + std::to_string(attempt));
+            std::error_code error;
+            if (fs::create_directory(path, error)) { directory = path; return true; }
+            if (error && error != std::errc::file_exists) return false;
+        }
+        return false;
+    }
+};
+Json json(const char* text) {
+    Json result;
+    if (!fuhglgraphics::io::parseJson(text, result)) throw std::runtime_error("Invalid test JSON");
+    return result;
+}
+bool check(bool condition, const char* message, const std::string& error) {
+    if (!condition) std::cerr << message << ": " << error << '\n';
+    return condition;
+}
+LevelPlacement placement(std::string id, double x) {
+    LevelPlacement value;
+    value.id = std::move(id);
+    value.prefabAssetId = "marker";
+    value.transform.translation[0] = x;
+    return value;
+}
+bool write(const fs::path& path, const std::string& data) {
+    std::ofstream out(path, std::ios::binary);
+    out << data;
+    return bool(out);
+}
+} // namespace
+
+int main() {
+    TemporaryProject temporary;
+    if (!temporary.create()) return 1;
+    const auto root = temporary.directory / "project";
+    fs::create_directories(root / "levels");
+    fs::create_directories(root / "prefabs");
+    Manifest manifest;
+    manifest.projectId = "level-test";
+    manifest.name = "Level test";
+    manifest.engineVersion = "0.1.0";
+    manifest.startLevel = "levels/start.json";
+    manifest.assets = {{"marker", "prefabs/marker.json"}, {"large", "prefabs/large.json"},
+                       {"fail", "prefabs/fail.json"}, {"missing", "prefabs/missing.json"}};
+    std::string error, encoded;
+    if (!saveManifest(root, manifest, error)) return 1;
+    ComponentSchemas schemas;
+    SceneComponentFactories sceneFactories;
+    if (!registerSceneTransform(schemas, sceneFactories, error) ||
+        !schemas.add({"fail-native", 1, {}}, [](entity::Registry&, entity::Entity, const Json&, std::string&) {
+            return false;
+        }, error)) return 1;
+    Prefab prefab;
+    prefab.id = "marker";
+    prefab.entities = {{"root", "", {{"scene.transform", 1, json(R"({"translation":[0,1,0]})")}}},
+                       {"child", "root", {{"scene.transform", 1, json("{}")}}}};
+    PrefabVariant variant;
+    variant.id = "large-marker";
+    variant.basePrefabId = "marker";
+    variant.overrides = {{"root", "scene.transform", "scale", json("[2,2,2]")}};
+    if (!encodePrefab(prefab, schemas, manifest, encoded, error) ||
+        !write(root / "prefabs/marker.json", encoded) ||
+        !encodeVariant(variant, prefab, schemas, manifest, encoded, error) ||
+        !write(root / "prefabs/large.json", encoded)) return 1;
+    auto badPrefab = prefab;
+    badPrefab.id = "bad";
+    badPrefab.entities.front().components.push_back({"fail-native", 1, json("{}")});
+    if (!encodePrefab(badPrefab, schemas, manifest, encoded, error) ||
+        !write(root / "prefabs/fail.json", encoded)) return 1;
+
+    LevelGenerators generators;
+    auto generator = [](const LevelGeneratorSpec& spec, std::vector<LevelPlacement>& output, std::string& diagnostic) {
+        if (!spec.parameters.at("spacing").isNumber() || spec.parameters.size() != 1) {
+            diagnostic = "Expected spacing"; return false;
+        }
+        const double spacing = spec.parameters.at("spacing").number;
+        for (int index = 0; index < 3; ++index)
+            output.push_back(placement("generated-" + std::to_string(index), spec.seed % 7 + index * spacing));
+        return true;
+    };
+    if (!check(generators.add("test-row", 1, generator, error) &&
+               !generators.add("test-row", 1, generator, error), "Generator registration", error)) return 1;
+
+    LevelDocument authored;
+    authored.id = "authored-level";
+    authored.authored = {placement("manual", 5)};
+    LevelDocument procedural;
+    procedural.id = "procedural-level";
+    procedural.mode = LevelMode::Procedural;
+    procedural.generator = LevelGeneratorSpec{"test-row", 1, 42, json(R"({"spacing":3})")};
+    LevelDocument hybrid = procedural;
+    hybrid.id = "hybrid-level";
+    hybrid.mode = LevelMode::Hybrid;
+    hybrid.authored = authored.authored;
+    auto replacement = placement("generated-1", 10);
+    replacement.variantAssetId = "large";
+    replacement.transform.rotationDegrees = {0, 90, 0};
+    hybrid.overrides = {{"generated-0", std::nullopt}, {"generated-1", replacement}};
+
+    LevelDocument reopened;
+    std::vector<LevelPlacement> resolved;
+    std::string roundtrip;
+    for (const auto* document : {&authored, &procedural, &hybrid}) {
+        if (!check(encodeLevel(*document, manifest, encoded, error) &&
+                   decodeLevel(encoded, manifest, reopened, error) &&
+                   encodeLevel(reopened, manifest, roundtrip, error) && roundtrip == encoded &&
+                   resolveLevel(reopened, manifest, generators, resolved, error),
+                   "All three modes roundtrip and resolve", error)) return 1;
+    }
+    if (!check(resolved.size() == 3 && resolved[0].id == "generated-1" &&
+               resolved[0].transform.translation[0] == 10 && resolved[0].variantAssetId == "large" &&
+               resolved[1].id == "generated-2" && resolved[1].transform.translation[0] == 6 &&
+               resolved[2].id == "manual", "Deterministic override order and suppression", error)) return 1;
+    std::vector<LevelPlacement> repeated;
+    if (!check(resolveLevel(hybrid, manifest, generators, repeated, error) &&
+               repeated.size() == resolved.size() &&
+               repeated[0].id == resolved[0].id && repeated[0].transform.translation == resolved[0].transform.translation &&
+               repeated[1].id == resolved[1].id && repeated[1].transform.translation == resolved[1].transform.translation,
+               "Reproducible generator output", error)) return 1;
+    auto differentSeed = procedural;
+    differentSeed.generator->seed = 43;
+    if (!check(resolveLevel(differentSeed, manifest, generators, repeated, error) &&
+               repeated.size() == 3 && repeated[0].transform.translation[0] == 1,
+               "Seed changes generated placement", error)) return 1;
+    if (!check(saveLevel(root, manifest.startLevel, hybrid, manifest, error) &&
+               loadStartLevel(root, manifest, reopened, error) && reopened.id == hybrid.id &&
+               saveLevel(root, manifest.startLevel, authored, manifest, error) &&
+               loadStartLevel(root, manifest, reopened, error) && reopened.id == authored.id &&
+               saveLevel(root, manifest.startLevel, hybrid, manifest, error), "Start level save/reopen/replace", error)) return 1;
+    if (!check(!saveLevel(root, "../escape.json", hybrid, manifest, error) &&
+               !saveLevel(root, "project.json", hybrid, manifest, error) &&
+               !saveLevel(root, "PREFABS/MARKER.JSON", hybrid, manifest, error) &&
+               !saveLevel(root, "missing-parent/new.json", hybrid, manifest, error) &&
+               loadStartLevel(root, manifest, reopened, error) && reopened.id == hybrid.id,
+               "Unsafe save targets rejected", error)) return 1;
+    std::error_code linkError;
+    fs::create_directory_symlink(temporary.directory, root / "outside", linkError);
+    if (!linkError && !check(!saveLevel(root, "outside/escape.json", hybrid, manifest, error),
+                             "Reject linked parent outside project", error)) return 1;
+
+    const auto preserved = resolved.front().id;
+    auto rejects = [&](const LevelDocument& document) {
+        return !resolveLevel(document, manifest, generators, resolved, error) &&
+            !error.empty() && resolved.size() == 3 && resolved.front().id == preserved;
+    };
+    auto invalid = hybrid;
+    invalid.generator->version = 2;
+    if (!check(rejects(invalid), "Unknown generator version", error)) return 1;
+    if (!generators.add("bad-row", 1, [](const LevelGeneratorSpec&, std::vector<LevelPlacement>& output, std::string&) {
+        output = {placement("duplicate", 0), placement("duplicate", 1)};
+        return true;
+    }, error)) return 1;
+    invalid = procedural;
+    invalid.generator->id = "bad-row";
+    if (!check(rejects(invalid), "Duplicate generated IDs", error)) return 1;
+    invalid = hybrid;
+    invalid.generator->parameters = json("{}");
+    if (!check(rejects(invalid), "Generator semantic rejection", error)) return 1;
+    invalid = hybrid;
+    invalid.overrides.push_back({"unknown", std::nullopt});
+    if (!check(rejects(invalid), "Unknown generated target", error)) return 1;
+    invalid = hybrid;
+    invalid.authored.push_back(placement("generated-2", 0));
+    if (!check(rejects(invalid), "Generated/manual collision", error)) return 1;
+    invalid = hybrid;
+    invalid.authored[0].transform.scale[0] = 0;
+    if (!check(rejects(invalid), "Invalid scale", error)) return 1;
+    invalid = hybrid;
+    invalid.authored[0].transform.translation[0] = std::numeric_limits<double>::infinity();
+    if (!check(rejects(invalid), "Nonfinite transform", error)) return 1;
+    invalid = hybrid;
+    invalid.mode = LevelMode::Procedural;
+    if (!check(rejects(invalid), "Mode mismatch", error)) return 1;
+    invalid = hybrid;
+    invalid.overrides[1].replacement->id = "renamed";
+    if (!check(rejects(invalid), "Replacement IDs immutable", error)) return 1;
+    if (!encodeLevel(hybrid, manifest, encoded, error)) return 1;
+    auto malformed = encoded;
+    const auto seedAt = malformed.find("\"seed\": 42");
+    if (seedAt == std::string::npos) return 1;
+    malformed.replace(seedAt, 10, "\"seed\": 42.5");
+    if (!check(!decodeLevel(malformed, manifest, reopened, error) && reopened.id == hybrid.id &&
+               !decodeLevel(R"({"formatVersion":1,"formatVersion":1})", manifest, reopened, error) &&
+               !decodeLevel(std::string(1024 * 1024 + 1, ' '), manifest, reopened, error),
+               "Strict JSON and bounded read", error)) return 1;
+
+    scene::Node graph("scene");
+    entity::Registry registry;
+    entity::SceneBindings bindings(registry);
+    fuhglgraphics::assets::AssetDatabase database; // no imported asset fields in these prefabs
+    auto& survivor = graph.createChild("survivor");
+    const auto survivorId = registry.create();
+    if (!bindings.bind(survivorId, survivor)) return 1;
+    LevelInstance instance;
+    auto instantiate = [&](const LevelDocument& level) {
+        return instantiateLevel(level, manifest, generators, schemas, root, database, sceneFactories,
+                                bindings, graph, instance, error);
+    };
+    if (!check(instantiate(hybrid) && instance.placements.size() == 3 && registry.size() == 11 &&
+               graph.childCount() == 2, "Hybrid scene materialization", error)) return 1;
+    const auto firstRoot = instance.root;
+    const auto& item = instance.placements.at("generated-1");
+    auto* anchor = registry.get<entity::SceneBinding>(item.anchor)->node();
+    auto* prefabRoot = registry.get<entity::SceneBinding>(item.entities.at("root"))->node();
+    if (!check(anchor && prefabRoot && prefabRoot->parent() == anchor &&
+               anchor->translation.x == 10.f && prefabRoot->translation.y == 1.f &&
+               prefabRoot->scale.x == 2.f &&
+               std::abs((anchor->rotation * fuhgl::math::Vec3{1, 0, 0}).z + 1.f) < 0.0001f,
+               "Independent placement and prefab TRS", error)) return 1;
+    invalid = authored;
+    invalid.authored.push_back(placement("late-failure", 8));
+    invalid.authored.back().prefabAssetId = "fail";
+    if (!check(!instantiate(invalid) && instance.root == firstRoot && registry.size() == 11 &&
+               graph.childCount() == 2 && registry.alive(survivorId), "Transactional late failure", error)) return 1;
+    invalid.authored.back().prefabAssetId = "missing";
+    if (!check(!instantiate(invalid) && instance.root == firstRoot && registry.size() == 11 &&
+               graph.childCount() == 2, "Missing prefab preflight", error)) return 1;
+    if (!check(registry.destroy(instance.root) && bindings.synchronize() && registry.size() == 1 &&
+               graph.childCount() == 1 && registry.alive(survivorId), "Unload through root binding", error)) return 1;
+    LevelDocument empty;
+    empty.id = "empty";
+    if (!check(instantiate(empty) && instance.placements.empty() && registry.size() == 2 &&
+               registry.destroy(instance.root) && bindings.synchronize() && registry.size() == 1,
+               "Empty authored level without generator", error)) return 1;
+    std::cout << "Level modes, deterministic overrides, document paths, prefab hierarchy and rollback passed\n";
+    return 0;
+}
