@@ -36,8 +36,8 @@ Anwendung und kein Engine-Quellbaum. Der Dateiname lautet `project.json`.
   doppelte Assetpfade (case-insensitive) werden abgewiesen.
 - `validateReferences` prüft, dass Startlevel und Assets existierende reguläre
   Dateien innerhalb des kanonischen Projektverzeichnisses sind. Symbolische
-  Links, die aus dem Projekt hinausführen, werden abgewiesen. Die eigentliche
-  Level-/Asset-Dateistruktur wird in den nächsten M3-Schritten validiert.
+  Links, die aus dem Projekt hinausführen, werden abgewiesen. Die eigentliche Level-Dateistruktur wird mit [Level v1](levels.md) und
+  die Prefab-Struktur mit [Prefab v1](prefabs.md) separat validiert.
 - Die Manifestgröße ist auf 1 MiB begrenzt.
 
 ## Verwendung
@@ -73,10 +73,11 @@ JSON-Roundtrip, Speichern/Ersetzen/Laden, ungültige Daten und Pfade, fehlende
 Referenzen, symbolische Links (soweit das OS sie zulässt) und den Erhalt des
 vorherigen Zustands. Der installierte Paket-Consumer verwendet dieselbe API.
 
-Das ist die erste Teilabnahme von ED-8, kein fertiger Editor. Projektbrowser,
-AssetDatabase-Integration, Level-Formate, Engine-Kompatibilitätsregeln sowie
-Play/Stop bleiben offen. Das [Prefab- und Komponentenschema v1](prefabs.md) ist
-der nächste implementierte Headless-Baustein.
+Das ist die erste Teilabnahme von ED-8, kein fertiger Editor. Die Headless-
+Bausteine [Prefabs v1](prefabs.md) und [Level v1](levels.md) ergänzen inzwischen
+Szenenbindung, AssetDatabase-Importdaten und das Laden des Startlevels.
+Projektbrowser, vollständiger Import-Workflow, Engine-Kompatibilitätsregeln
+sowie Play/Stop bleiben offen.
 
 ## Entwicklungsnachweis M3.1
 
