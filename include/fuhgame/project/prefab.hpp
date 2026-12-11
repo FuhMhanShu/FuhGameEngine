@@ -64,8 +64,9 @@ bool encodeVariant(const PrefabVariant& variant, const Prefab& base,
                    std::string& output, std::string& error);
 
 /// Maps stable authored local IDs to freshly allocated ECS handles. The
-/// hierarchy stays in the document; SceneBindings will attach actual scene
-/// nodes in the level materializer, avoiding a second runtime scene graph.
+/// hierarchy stays in the document for native-only instances. The separate
+/// instantiateScenePrefab adapter adds actual nodes and SceneBindings,
+/// avoiding a second runtime scene graph.
 using PrefabInstance = std::map<std::string, entity::Entity>;
 
 /// Instantiate through explicitly registered native component adapters.

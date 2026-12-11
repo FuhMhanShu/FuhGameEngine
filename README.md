@@ -120,4 +120,6 @@ Eine vollständige Editor-Oberfläche und das Level-Dateiformat folgen.
 [Komponenten- und Prefab-Dokumente v1](docs/concepts/prefabs.md) unterstützen
 versionierte Feldschemata, Standards, Varianten, logische Asset-Referenzen und
 native ECS-Instanzen. Die Headless-Demos liefern reproduzierbare Entwicklungsnachweise.
-Szenenbindung, Level-Dateien und Inspector-Oberfläche bleiben weitere M3-Schritte.
+Die Szenenmaterialisierung nutzt die vorhandenen `SceneBindings` und importierten
+AssetDatabase-Daten; Level-Dateien, GPU-Fachadapter und Inspector-Oberfläche
+bleiben weitere M3-Schritte.

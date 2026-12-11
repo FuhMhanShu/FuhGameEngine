@@ -14,7 +14,7 @@ Anforderungen der jeweiligen Etappe seien erfüllt.
 | TIER-4, TIER-5, PI-1/PI-6 | [Pi-5-Hardwarebericht](spikes/pi5.md); Desktop-GL 3.1, V3D, Terrain-, Character-, Streaming- und Avatar-Readback | vollständige Feature-Matrix/FPS; [Pi 4](spikes/pi4.md) offen |
 | LIC-1, LIC-3 | [LICENSE](../LICENSE), [THIRD_PARTY](../THIRD_PARTY.md), [ADR 0001](adr/0001-lizenz.md) | Export-Attribution in M10 |
 | ED-8 (Teil) | [Projektmanifest v1](concepts/project-manifest.md), Unit-Test `project_manifest` und Paket-Consumer | Projektbrowser, Import, Modulregistrierung und vollständige Asset-/Level-Validierung |
-| ED-2, SYS-4–SYS-6 (Teil) | [Komponenten und Prefabs v1](concepts/prefabs.md), Unit-Test `project_prefab`, Paket-Consumer | Level-/Szenenbindung, Inspector, Migration, verschachtelte Prefabs und Performance-Abnahme |
+| ED-2, SYS-4–SYS-6 (Teil) | [Komponenten und Prefabs v1](concepts/prefabs.md), Unit-Tests `project_prefab`, `project_scene_prefab`, Paket-Consumer | Level-Dokumente, GPU-Fachadapter, Inspector, Migration, verschachtelte Prefabs und Performance-Abnahme |
 | ED-1, ED-3–ED-7, ED-9–ED-10, ED-16, CON-1–CON-3, GEN-R6 | M3 geplant | Level-Validator, Undo/Redo, Play-Isolation, Generator-Tests |
 | PHY-7–PHY-10, CAM-1, AUD-1–AUD-4 | M4 geplant | Physik-/Input-/Audio-Abnahme |
 | ED-11, ED-17, GP-11–GP-13 | M5 geplant | Graph-Validator, Schrittbudget, deterministische Events, Headless/Editor-Parität |
