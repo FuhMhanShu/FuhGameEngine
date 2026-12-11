@@ -1,0 +1,24 @@
+PROJECT MANIFEST v1
+Saved project.json and reopened it.
+Roundtrip: identical | References: valid
+
+{
+  "assets": [
+    {
+      "id": "door",
+      "path": "assets/door.fasset"
+    }
+  ],
+  "engineVersion": "0.1.0",
+  "formatVersion": 1,
+  "modules": [
+    "gameplay"
+  ],
+  "name": "Editor Demo",
+  "projectId": "editor-demo",
+  "startLevel": "levels/start.json"
+}
+
+Rejected traversal: Invalid project-relative path: ../outside.json
+Missing reference: Missing or inaccessible project file: assets/door.fasset
+Project remains readable for repair.

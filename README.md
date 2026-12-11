@@ -12,7 +12,7 @@ und ARM (Raspberry Pi 4 oder höher) bleiben Kernziele.
 **Aktueller Stand:** M2-Grundlagen (ECS, erste Kollision, begehbare Seed-Welt)
 sind auf dem Raspberry Pi 5 mit Desktop-GL 3.1 auf V3D funktional geprüft.
 Die Bibliothek ist als CMake-Paket installierbar. Der Pi 4 und
-vollständige Performance-Abnahmen bleiben offen. Das Projektmanifest für M3 ist die erste Grundlage; der FuhGameEditor,
+vollständige Performance-Abnahmen bleiben offen. Projektmanifest und Prefab-Schemata für M3 sind die ersten Grundlagen; der FuhGameEditor,
 visuelles Scripting, Fach-Editoren und Gameplay-Module sind geplant, nicht
 bereits ausgelieferte Werkzeuge.
 
@@ -113,4 +113,11 @@ Performance-Messungen stehen aus.
 Das [Projektmanifest v1](docs/concepts/project-manifest.md) speichert Projekt-ID,
 Engine-Version, Startlevel, Modul- und Asset-Referenzen über dieselbe Headless-API
 für Editor und Player. Der Loader validiert portable Pfade und versionierte Daten.
-Eine vollständige Editor-Oberfläche und die Level-/Prefab-Dateiformate folgen.
+Eine vollständige Editor-Oberfläche und das Level-Dateiformat folgen.
+
+## Komponenten und Prefabs (M3)
+
+[Komponenten- und Prefab-Dokumente v1](docs/concepts/prefabs.md) unterstützen
+versionierte Feldschemata, Standards, Varianten, logische Asset-Referenzen und
+native ECS-Instanzen. Die Headless-Demos liefern reproduzierbare Entwicklungsnachweise.
+Szenenbindung, Level-Dateien und Inspector-Oberfläche bleiben weitere M3-Schritte.
