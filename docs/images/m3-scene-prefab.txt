@@ -1,0 +1,17 @@
+SCENE PREFAB / CPU MATERIALIZATION
+Before import: Asset door-shader: Imported data missing; refresh the asset database
+Scene roots: 0 | ECS entities: 0
+
+Imported assets: 2 (shader + dependency)
+Logical asset: door-shader -> assets/door.frag
+Stable database asset ID: verified
+Derived shader includes resolved: yes
+
+scene-root
+  + frame  local position = (2, 0, 3)
+    + handle  local position = (2, 0, 0)
+Variant: wide-door | Live ECS entities: 2
+SceneBinding: one node per live entity
+
+Destroy root entity + synchronize:
+Scene roots: 0 | ECS entities: 0

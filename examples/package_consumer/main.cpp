@@ -1,5 +1,6 @@
 #include <fuhgame/core/version.hpp>
-#include <fuhgame/project/prefab.hpp>
+#include <fuhgame/project/scene_prefab.hpp>
+#include <fuhglgraphics/scene/node.hpp>
 #include <iostream>
 #include <string_view>
 
@@ -43,6 +44,20 @@ int main() {
         !fuhgame::project::instantiatePrefab(reopened, nullptr, schemas, loaded, registry, instance, error) ||
         !registry.get<Marker>(instance.at("root"))) {
         std::cerr << "Prefab package check failed: " << error << '\n';
+        return 1;
+    }
+    // The installed SDK materializes the same validated data in the graphics scene.
+    fuhglgraphics::scene::Node root("scene-root");
+    fuhgame::entity::SceneBindings bindings(registry);
+    fuhglgraphics::assets::AssetDatabase database;
+    fuhgame::project::SceneComponentFactories sceneFactories;
+    if (!fuhgame::project::registerSceneTransform(schemas, sceneFactories, error)) return 1;
+    reopened.entities.front().components.push_back({"scene.transform", 1, fields});
+    if (!fuhgame::project::instantiateScenePrefab(reopened, nullptr, schemas, loaded, ".",
+        database, sceneFactories, bindings, root, instance, error) ||
+        root.childCount() != 1 || !registry.get<Marker>(instance.at("root")) ||
+        registry.get<fuhgame::entity::SceneBinding>(instance.at("root"))->node() != root.children().front().get()) {
+        std::cerr << "Scene prefab package check failed: " << error << '\n';
         return 1;
     }
     return std::string_view(versions.engineVersion) == EXPECTED_ENGINE_VERSION

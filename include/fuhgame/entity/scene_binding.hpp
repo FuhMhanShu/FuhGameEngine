@@ -47,6 +47,9 @@ public:
     SceneBindings(const SceneBindings&) = delete;
     SceneBindings& operator=(const SceneBindings&) = delete;
 
+    /// The registry owned by the caller and associated with this adapter.
+    Registry& registry() noexcept { return registry_; }
+
     /// Join one live entity to one attached, non-root node. No duplicates.
     bool bind(Entity entity, fuhglgraphics::scene::Node& node);
     /// Explicit unbind preserves both objects (e.g. before transferring a node).

@@ -31,7 +31,7 @@ Commands, UI und MCP bilden die Grundlage. Kein zweiter Szenengraph.
 
 ## Datenmodell und Grenzen
 
-Das [Projektmanifest](project-manifest.md) und die [Komponenten- und Prefab-Dokumente](prefabs.md) sind als Headless-Formate v1 implementiert; die übrigen Dokumentformate und Verzeichnisse sind Zielstruktur.
+Das [Projektmanifest](project-manifest.md) und die [Komponenten- und Prefab-Dokumente](prefabs.md) sind als Headless-Formate v1 implementiert; die Szenen-Prefab-Materialisierung verwendet vorhandene SceneBindings und AssetDatabase-Importdaten. Die übrigen Dokumentformate und Verzeichnisse sind Zielstruktur.
 
 ```text
 MyGame/
