@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Capture actual headless demo output as a documentation PNG and transcript.
 
-Usage: python tools/capture_headless_docs.py MANIFEST_EXE PREFAB_EXE [SCENE_PREFAB_EXE]
+Usage: python tools/capture_headless_docs.py MANIFEST_EXE PREFAB_EXE [SCENE_PREFAB_EXE] [LEVEL_EXE]
 Requires Pillow and DejaVu Sans Mono (or supply --font). The image renders
 only real subprocess output, not a simulated editor UI. Nonzero exit status
 aborts rather than drawing a pass. Raw stdout/stderr is saved alongside PNG.
@@ -50,6 +50,7 @@ def main():
     parser.add_argument("manifest", type=Path)
     parser.add_argument("prefab", type=Path)
     parser.add_argument("scene_prefab", type=Path, nargs="?")
+    parser.add_argument("level", type=Path, nargs="?")
     parser.add_argument("--font", default="DejaVuSansMono.ttf")
     parser.add_argument("--output", type=Path, default=Path("docs/images"))
     args = parser.parse_args()
@@ -65,6 +66,10 @@ def main():
         if args.scene_prefab:
             capture(args.scene_prefab.resolve(), [str(scratch / "scene-project")],
                     "M3.2 / Scene prefab and imported assets", "m3-scene-prefab.png",
+                    output, args.font)
+        if args.level:
+            capture(args.level.resolve(), [str(scratch / "level-project")],
+                    "M3.3 / Authored, procedural and hybrid levels", "m3-level.png",
                     output, args.font)
 
 

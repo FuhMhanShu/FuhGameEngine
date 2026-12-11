@@ -1,0 +1,16 @@
+LEVEL DOCUMENT v1 / CPU MATERIALIZATION
+authored: 1 resolved placements
+procedural: 3 resolved placements
+hybrid: 3 resolved placements
+
+project.json -> levels/start.json
+Saved and reopened: identical JSON
+Generator: demo-row v1 | seed 42
+Suppressed: generated-0 | Replaced: generated-1
+
+hybrid
+  + generated-1  X=10 -> marker  local Y=1
+  + generated-2  X=6 -> marker  local Y=1
+  + manual  X=12 -> marker  local Y=1
+ECS entities: 7 | Scene level roots: 1
+Unload: 0 entities, 0 scene roots

@@ -1,5 +1,5 @@
 #include <fuhgame/core/version.hpp>
-#include <fuhgame/project/scene_prefab.hpp>
+#include <fuhgame/project/level_scene.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 #include <iostream>
 #include <string_view>
@@ -58,6 +58,20 @@ int main() {
         root.childCount() != 1 || !registry.get<Marker>(instance.at("root")) ||
         registry.get<fuhgame::entity::SceneBinding>(instance.at("root"))->node() != root.children().front().get()) {
         std::cerr << "Scene prefab package check failed: " << error << '\n';
+        return 1;
+    }
+    // An empty authored level is valid without a seed or registered generator.
+    fuhgame::project::LevelDocument level, loadedLevel;
+    level.id = "package-level";
+    fuhgame::project::LevelGenerators generators;
+    fuhgame::project::LevelInstance levelInstance;
+    if (!fuhgame::project::encodeLevel(level, loaded, json, error) ||
+        !fuhgame::project::decodeLevel(json, loaded, loadedLevel, error) ||
+        !fuhgame::project::instantiateLevel(loadedLevel, loaded, generators, schemas, ".",
+            database, sceneFactories, bindings, root, levelInstance, error) ||
+        !registry.alive(levelInstance.root) || root.childCount() != 2 ||
+        !registry.destroy(levelInstance.root) || !bindings.synchronize() || root.childCount() != 1) {
+        std::cerr << "Level package check failed: " << error << '\n';
         return 1;
     }
     return std::string_view(versions.engineVersion) == EXPECTED_ENGINE_VERSION

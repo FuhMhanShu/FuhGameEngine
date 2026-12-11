@@ -1,0 +1,333 @@
+#include <fuhgame/project/level.hpp>
+#include "document_files.hpp"
+#include "document_validation.hpp"
+
+#include <cmath>
+#include <exception>
+#include <limits>
+#include <utility>
+
+namespace fuhgame::project {
+namespace {
+using namespace detail;
+constexpr std::size_t maxLevelBytes = 1024 * 1024;
+constexpr std::size_t maxPlacements = 1024;
+constexpr std::size_t maxParameters = 4096;
+
+const char* modeName(LevelMode mode) {
+    switch (mode) {
+    case LevelMode::Authored: return "authored";
+    case LevelMode::Procedural: return "procedural";
+    case LevelMode::Hybrid: return "hybrid";
+    }
+    return nullptr;
+}
+
+bool parseMode(const Json& value, LevelMode& output) {
+    if (!value.isString()) return false;
+    for (auto mode : {LevelMode::Authored, LevelMode::Procedural, LevelMode::Hybrid}) {
+        if (value.str == modeName(mode)) { output = mode; return true; }
+    }
+    return false;
+}
+
+bool integer(const Json& value, double minimum, double maximum) {
+    return value.isNumber() && std::isfinite(value.number) && value.number >= minimum &&
+        value.number <= maximum && std::trunc(value.number) == value.number;
+}
+
+bool boundedVector(const std::array<double, 3>& vector, double minimum, double maximum) {
+    for (double value : vector)
+        if (!std::isfinite(value) || value < minimum || value > maximum) return false;
+    return true;
+}
+
+bool validTransform(const LevelTransform& transform) {
+    return boundedVector(transform.translation, -1000000.0, 1000000.0) &&
+        boundedVector(transform.rotationDegrees, -360.0, 360.0) &&
+        boundedVector(transform.scale, 0.0001, 10000.0);
+}
+
+std::set<std::string> assetIds(const Manifest& manifest) {
+    std::set<std::string> ids;
+    for (const auto& asset : manifest.assets) ids.insert(asset.id);
+    return ids;
+}
+
+bool validPlacement(const LevelPlacement& placement, const std::set<std::string>& assets,
+                    std::string& error) {
+    if (!validId(placement.id)) return fail(error, "Invalid placement ID: " + placement.id);
+    if (!assets.count(placement.prefabAssetId))
+        return fail(error, "Unknown prefab asset: " + placement.prefabAssetId);
+    if (!placement.variantAssetId.empty() &&
+        (!assets.count(placement.variantAssetId) || placement.variantAssetId == placement.prefabAssetId))
+        return fail(error, "Invalid variant asset: " + placement.variantAssetId);
+    if (!validTransform(placement.transform)) return fail(error, "Invalid placement transform: " + placement.id);
+    return true;
+}
+
+// Keep generator configuration finite and bounded even for C++-constructed
+// documents. Semantics (recognized fields and ranges) belong to the generator.
+bool validParameters(const Json& value, std::size_t depth, std::size_t& count) {
+    if (++count > maxParameters || depth > 16) return false;
+    switch (value.type) {
+    case Json::Type::Null: case Json::Type::Bool: return true;
+    case Json::Type::Number: return std::isfinite(value.number);
+    case Json::Type::String: return value.str.empty() || validText(value.str, 4096);
+    case Json::Type::Array:
+        for (const auto& item : value.arr)
+            if (!validParameters(item, depth + 1, count)) return false;
+        return true;
+    case Json::Type::Object:
+        for (const auto& item : value.obj)
+            if (!validText(item.first, 128) || !validParameters(item.second, depth + 1, count)) return false;
+        return true;
+    }
+    return false;
+}
+
+bool parseVector(const Json& value, std::array<double, 3>& output) {
+    if (!value.isArray() || value.arr.size() != 3) return false;
+    for (std::size_t i = 0; i < 3; ++i) {
+        if (!value.arr[i].isNumber()) return false;
+        output[i] = value.arr[i].number;
+    }
+    return true;
+}
+Json vectorJson(const std::array<double, 3>& vector) {
+    Json result = arrayValue();
+    for (double value : vector) result.arr.push_back(numberValue(value));
+    return result;
+}
+
+bool parsePlacement(const Json& value, LevelPlacement& output) {
+    if (!exactFields(value, {"id", "prefabAsset", "variantAsset", "transform"}) ||
+        !value.at("id").isString() || !value.at("prefabAsset").isString() ||
+        (!value.at("variantAsset").isNull() && !value.at("variantAsset").isString())) return false;
+    const auto& transform = value.at("transform");
+    if (!exactFields(transform, {"translation", "rotation-degrees", "scale"}) ||
+        !parseVector(transform.at("translation"), output.transform.translation) ||
+        !parseVector(transform.at("rotation-degrees"), output.transform.rotationDegrees) ||
+        !parseVector(transform.at("scale"), output.transform.scale)) return false;
+    output.id = value.at("id").str;
+    output.prefabAssetId = value.at("prefabAsset").str;
+    output.variantAssetId = value.at("variantAsset").asString();
+    return value.at("variantAsset").isNull() || !output.variantAssetId.empty();
+}
+
+Json placementJson(const LevelPlacement& placement) {
+    Json result = objectValue(), transform = objectValue();
+    result.obj["id"] = stringValue(placement.id);
+    result.obj["prefabAsset"] = stringValue(placement.prefabAssetId);
+    result.obj["variantAsset"] = placement.variantAssetId.empty() ? Json{} : stringValue(placement.variantAssetId);
+    transform.obj["translation"] = vectorJson(placement.transform.translation);
+    transform.obj["rotation-degrees"] = vectorJson(placement.transform.rotationDegrees);
+    transform.obj["scale"] = vectorJson(placement.transform.scale);
+    result.obj["transform"] = std::move(transform);
+    return result;
+}
+
+std::string asciiLower(std::string text) {
+    for (char& c : text) if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
+    return text;
+}
+} // namespace
+
+bool LevelGenerators::add(std::string id, int version, LevelGenerator generator, std::string& error) {
+    error.clear();
+    if (!validId(id) || version < 1 || !generator) return fail(error, "Invalid level generator registration");
+    if (entries_.count(id)) return fail(error, "Duplicate level generator: " + id);
+    entries_.emplace(std::move(id), Entry{version, std::move(generator)});
+    return true;
+}
+const LevelGenerator* LevelGenerators::find(const std::string& id, int version) const noexcept {
+    const auto found = entries_.find(id);
+    return found == entries_.end() || found->second.version != version ? nullptr : &found->second.generator;
+}
+
+bool validateLevel(const LevelDocument& level, const Manifest& manifest, std::string& error) {
+    error.clear();
+    if (!validateManifest(manifest, error)) return false;
+    if (level.formatVersion != LevelDocument::currentFormatVersion || !validId(level.id) || !modeName(level.mode))
+        return fail(error, "Invalid level version, ID or mode");
+    if (level.authored.size() > maxPlacements || level.overrides.size() > maxPlacements)
+        return fail(error, "Too many level placements or overrides");
+    if ((level.mode == LevelMode::Authored && (level.generator || !level.overrides.empty())) ||
+        (level.mode != LevelMode::Authored && !level.generator) ||
+        (level.mode == LevelMode::Procedural && (!level.authored.empty() || !level.overrides.empty())))
+        return fail(error, "Level mode does not match generator/authored/override data");
+    if (level.generator) {
+        const auto& generator = *level.generator;
+        std::size_t count = 0;
+        if (!validId(generator.id) || generator.version < 1 || !generator.parameters.isObject() ||
+            !validParameters(generator.parameters, 0, count))
+            return fail(error, "Invalid level generator specification");
+    }
+    const auto assets = assetIds(manifest);
+    std::set<std::string> ids, targets;
+    for (const auto& placement : level.authored) {
+        if (!validPlacement(placement, assets, error)) return false;
+        if (!ids.insert(placement.id).second) return fail(error, "Duplicate authored placement: " + placement.id);
+    }
+    for (const auto& change : level.overrides) {
+        if (!validId(change.targetId) || !targets.insert(change.targetId).second || ids.count(change.targetId))
+            return fail(error, "Invalid or duplicate generated override target: " + change.targetId);
+        if (change.replacement) {
+            if (change.replacement->id != change.targetId)
+                return fail(error, "Generated replacement must preserve its ID: " + change.targetId);
+            if (!validPlacement(*change.replacement, assets, error)) return false;
+        }
+    }
+    return true;
+}
+
+bool encodeLevel(const LevelDocument& level, const Manifest& manifest,
+                 std::string& output, std::string& error) {
+    if (!validateLevel(level, manifest, error)) return false;
+    Json root = objectValue(), authored = arrayValue(), overrides = arrayValue(), generator;
+    for (const auto& placement : level.authored) authored.arr.push_back(placementJson(placement));
+    for (const auto& change : level.overrides) {
+        Json value = objectValue();
+        value.obj["targetId"] = stringValue(change.targetId);
+        value.obj["replacement"] = change.replacement ? placementJson(*change.replacement) : Json{};
+        overrides.arr.push_back(std::move(value));
+    }
+    if (level.generator) {
+        generator = objectValue();
+        generator.obj["id"] = stringValue(level.generator->id);
+        generator.obj["version"] = numberValue(level.generator->version);
+        generator.obj["seed"] = numberValue(level.generator->seed);
+        generator.obj["parameters"] = level.generator->parameters;
+    }
+    root.obj["formatVersion"] = numberValue(level.formatVersion);
+    root.obj["id"] = stringValue(level.id);
+    root.obj["mode"] = stringValue(modeName(level.mode));
+    root.obj["authored"] = std::move(authored);
+    root.obj["generator"] = std::move(generator);
+    root.obj["overrides"] = std::move(overrides);
+    auto candidate = fuhglgraphics::io::writeJson(root) + "\n";
+    if (candidate.size() > maxLevelBytes) return fail(error, "Level document exceeds 1 MiB");
+    output = std::move(candidate);
+    return true;
+}
+
+bool decodeLevel(const std::string& json, const Manifest& manifest,
+                 LevelDocument& output, std::string& error) {
+    error.clear();
+    if (json.size() > maxLevelBytes) return fail(error, "Level document exceeds 1 MiB");
+    Json root;
+    if (!fuhglgraphics::io::parseJson(json, root, &error) || !uniqueObjectKeys(json, error)) return false;
+    LevelDocument candidate;
+    if (!exactFields(root, {"formatVersion", "id", "mode", "authored", "generator", "overrides"}) ||
+        !integer(root.at("formatVersion"), LevelDocument::currentFormatVersion, LevelDocument::currentFormatVersion) ||
+        !root.at("id").isString() || !parseMode(root.at("mode"), candidate.mode) ||
+        !root.at("authored").isArray() || !root.at("overrides").isArray() ||
+        root.at("authored").arr.size() > maxPlacements || root.at("overrides").arr.size() > maxPlacements)
+        return fail(error, "Invalid level document fields or version");
+    candidate.id = root.at("id").str;
+    const auto& generator = root.at("generator");
+    if (!generator.isNull()) {
+        if (!exactFields(generator, {"id", "version", "seed", "parameters"}) ||
+            !generator.at("id").isString() ||
+            !integer(generator.at("version"), 1, std::numeric_limits<int>::max()) ||
+            !integer(generator.at("seed"), 0, std::numeric_limits<std::uint32_t>::max()) ||
+            !generator.at("parameters").isObject()) return fail(error, "Invalid generator document");
+        candidate.generator = LevelGeneratorSpec{generator.at("id").str,
+            static_cast<int>(generator.at("version").number),
+            static_cast<std::uint32_t>(generator.at("seed").number), generator.at("parameters")};
+    }
+    for (const auto& value : root.at("authored").arr) {
+        LevelPlacement placement;
+        if (!parsePlacement(value, placement)) return fail(error, "Invalid authored placement");
+        candidate.authored.push_back(std::move(placement));
+    }
+    for (const auto& value : root.at("overrides").arr) {
+        if (!exactFields(value, {"targetId", "replacement"}) || !value.at("targetId").isString())
+            return fail(error, "Invalid generated override");
+        GeneratedOverride change;
+        change.targetId = value.at("targetId").str;
+        if (!value.at("replacement").isNull()) {
+            LevelPlacement placement;
+            if (!parsePlacement(value.at("replacement"), placement)) return fail(error, "Invalid generated replacement");
+            change.replacement = std::move(placement);
+        }
+        candidate.overrides.push_back(std::move(change));
+    }
+    if (!validateLevel(candidate, manifest, error)) return false;
+    output = std::move(candidate);
+    return true;
+}
+
+bool loadLevel(const std::filesystem::path& root, const std::string& relativePath,
+               const Manifest& manifest, LevelDocument& output, std::string& error) {
+    std::string json;
+    return readProjectDocument(root, relativePath, maxLevelBytes, json, error) &&
+        decodeLevel(json, manifest, output, error);
+}
+bool saveLevel(const std::filesystem::path& root, const std::string& relativePath,
+               const LevelDocument& level, const Manifest& manifest, std::string& error) {
+    std::string json;
+    if (!encodeLevel(level, manifest, json, error)) return false;
+    const auto lowercase = asciiLower(relativePath);
+    if (lowercase == "project.json" || lowercase.size() < 5 ||
+        lowercase.compare(lowercase.size() - 5, 5, ".json") != 0)
+        return fail(error, "Level save target must be a separate JSON document");
+    for (const auto& asset : manifest.assets)
+        if (asciiLower(asset.path) == lowercase)
+            return fail(error, "Cannot overwrite a manifest asset with a level document");
+    return writeProjectDocument(root, relativePath, json, error);
+}
+bool loadStartLevel(const std::filesystem::path& root, const Manifest& manifest,
+                    LevelDocument& output, std::string& error) {
+    if (!validateManifest(manifest, error)) return false;
+    if (manifest.startLevel.empty()) return fail(error, "Project has no start level");
+    return loadLevel(root, manifest.startLevel, manifest, output, error);
+}
+
+bool resolveLevel(const LevelDocument& level, const Manifest& manifest,
+                  const LevelGenerators& generators, std::vector<LevelPlacement>& output,
+                  std::string& error) {
+    if (!validateLevel(level, manifest, error)) return false;
+    std::vector<LevelPlacement> generated, candidate;
+    if (level.generator) {
+        const auto* generator = generators.find(level.generator->id, level.generator->version);
+        if (!generator) return fail(error, "Unknown level generator or version: " + level.generator->id);
+        try {
+            if (!(*generator)(*level.generator, generated, error)) {
+                if (error.empty()) error = "Level generator failed: " + level.generator->id;
+                return false;
+            }
+        } catch (const std::exception& exception) {
+            return fail(error, std::string("Level generator failed: ") + exception.what());
+        } catch (...) {
+            return fail(error, "Level generator failed");
+        }
+        if (generated.size() > maxPlacements) return fail(error, "Generator emitted too many placements");
+    }
+    const auto assets = assetIds(manifest);
+    std::map<std::string, const GeneratedOverride*> changes;
+    std::set<std::string> ids;
+    for (const auto& change : level.overrides) changes.emplace(change.targetId, &change);
+    for (auto& placement : generated) {
+        if (!validPlacement(placement, assets, error)) return false;
+        if (!ids.insert(placement.id).second) return fail(error, "Duplicate generated placement: " + placement.id);
+        const auto change = changes.find(placement.id);
+        if (change == changes.end()) candidate.push_back(std::move(placement));
+        else {
+            if (change->second->replacement) candidate.push_back(*change->second->replacement);
+            changes.erase(change);
+        }
+    }
+    if (!changes.empty()) return fail(error, "Unknown generated override target: " + changes.begin()->first);
+    for (const auto& placement : level.authored) {
+        // IDs stay reserved even when a generated placement is suppressed.
+        if (!ids.insert(placement.id).second) return fail(error, "Authored/generated placement ID collision: " + placement.id);
+        candidate.push_back(placement);
+    }
+    if (candidate.size() > maxPlacements) return fail(error, "Resolved level exceeds placement limit");
+    output = std::move(candidate);
+    error.clear();
+    return true;
+}
+
+} // namespace fuhgame::project

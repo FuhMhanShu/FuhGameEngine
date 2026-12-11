@@ -1,0 +1,164 @@
+# Level-Dokument v1 (M3.3)
+
+Editor und Player verwenden dieselben Headless-Dokumente aus
+`<fuhgame/project/level.hpp>` und den Szenen-Materializer aus
+`<fuhgame/project/level_scene.hpp>`. Ein Level kennt stabile Platzierungs-IDs
+und verweist über die logischen IDs des Projektmanifests auf Prefab- und
+optionale Varianten-JSON-Dateien. Die tatsächliche Laufzeit-Hierarchie wird
+vom vorhandenen FuhGlGraphics-Szenengraphen und SceneBindings verwaltet.
+
+## Drei Modi
+
+| Modus | Inhalt |
+| --- | --- |
+| authored | Handgesetzte Platzierungen, auch ein leeres Level; kein Seed nötig |
+| procedural | Registrierter Generator mit ID, Version, Seed und Parametern |
+| hybrid | Generator plus handgesetzte Platzierungen und gezielte Overrides |
+
+Ein Beispiel mit Generator und manueller Platzierung:
+
+```json
+{
+  "formatVersion": 1,
+  "id": "courtyard",
+  "mode": "hybrid",
+  "authored": [
+    {
+      "id": "manual-marker",
+      "prefabAsset": "marker-prefab",
+      "variantAsset": null,
+      "transform": {
+        "translation": [12, 0, 0],
+        "rotation-degrees": [0, 0, 0],
+        "scale": [1, 1, 1]
+      }
+    }
+  ],
+  "generator": {
+    "id": "demo-row",
+    "version": 1,
+    "seed": 42,
+    "parameters": {"spacing": 3}
+  },
+  "overrides": [
+    {"targetId": "generated-0", "replacement": null},
+    {
+      "targetId": "generated-1",
+      "replacement": {
+        "id": "generated-1",
+        "prefabAsset": "marker-prefab",
+        "variantAsset": null,
+        "transform": {
+          "translation": [10, 0, 0],
+          "rotation-degrees": [0, 0, 0],
+          "scale": [1, 1, 1]
+        }
+      }
+    }
+  ]
+}
+```
+
+Alle Felder sind verpflichtend, ungenutzte Optionen verwenden `null` bzw.
+leere Arrays. Stabile IDs folgen der v1-Konvention des Projektmanifests.
+TRS-Werte bestehen aus genau drei endlichen Zahlen; die Grenzen und
+Euler-Konvention sind dieselben wie bei
+[`scene.transform`](prefabs.md#szenen--und-asset-anbindung).
+`variantAsset` ist optional (null) und muss bei Angabe ein anderer, im
+Manifest registrierter Asset-ID sein. Das Varianten-Dokument wird später
+gegen die Basis-Prefab-Datei geprüft.
+
+## Generatoren und manuelle Overrides
+
+`LevelGenerators` ist eine Registry vertrauenswürdiger nativer Strategien.
+Dokumente dürfen keine ausführbare Funktion und keinen Modulpfad bestimmen.
+Eine ID bindet eine explizite Version; unbekannte Versionen werden beim
+Auflösen abgelehnt, nicht stillschweigend aktualisiert.
+
+Ein Generator erhält nur das gespeicherte `LevelGeneratorSpec` und liefert
+eine geordnete Liste aus `LevelPlacement`. Für identische Version, Seed
+(32-Bit unsigned) und Parameter muss er reproduzierbare IDs, Reihenfolge und
+Werte erzeugen. Die Semantik seiner Parameter validiert der jeweilige
+Generator. Die Engine prüft zusätzlich JSON-Struktur, endliche Zahlen,
+UTF-8-Text, max. 16 Verschachtelungsebenen und 4096 Parameterwerte.
+
+Overrides betreffen genau eine erzeugte stabile ID. `replacement: null`
+unterdrückt sie; ein vollständiges Placement ersetzt sie, behält aber
+dieselbe ID. Unbekannte Ziele, doppelte Ziele und Kollisionen zwischen
+generierten und manuellen IDs führen zu einer Diagnose. Auch eine
+unterdrückte erzeugte ID bleibt reserviert. Die Ergebnisreihenfolge ist
+Generator-Reihenfolge (mit Ersetzungen/Entfernungen), dann authored-Reihenfolge.
+Das Generatorergebnis wird nicht verändert oder als Mesh gespeichert.
+
+Die Demo registriert lediglich eine neutrale, deterministische Marker-Reihe.
+Sie ist kein Dungeon-Generator und legt keinen Grafikstil fest.
+
+## Laden, Speichern und Auflösen
+
+- `validateLevel`, `encodeLevel` und `decodeLevel` prüfen das Dokument ohne
+  Datei-I/O und ohne Generatorausführung. Unbekannte Felder und doppelte
+  JSON-Schlüssel werden abgewiesen. Das Format ist auf 1 MiB begrenzt.
+- `saveLevel` schreibt über ein eigenes temporäres Verzeichnis und ersetzt das
+  Zieldokument erst nach erfolgreichem Schreiben. Der vorhandene Elternordner
+  muss innerhalb des Projekts liegen; symbolische Links auf das Ziel und
+  verlinkte Elternpfade werden abgelehnt. Projektmanifest und registrierte
+  Manifest-Assetpfade dürfen nicht überschrieben werden. Der Zielpfad muss
+  auf .json enden. Es gilt dieselbe portable Pfadkonvention wie für das Manifest.
+- `loadStartLevel` folgt dem gespeicherten `startLevel` aus dem Manifest.
+  Fehlende Dateien und ungültige Daten lassen den bisherigen Output unverändert.
+- `resolveLevel` ruft die registrierte Strategie auf und validiert deren
+  Ergebnis und Override-Ziele; es entstehen noch keine Entities oder Nodes.
+
+Die Dateiprüfung schützt nicht vor konkurrierenden Manipulationen zwischen
+Prüfung und Nutzung; sie ist keine Sandbox. Es gibt keine fsync-Garantie.
+
+## Szenenmaterialisierung
+
+`instantiateLevel` löst das Level auf, liest verwendete Prefab-/Varianten-
+Dokumente über sichere Projektpfade und validiert alle Dokumente vor
+Szenenänderungen. Die Operation verwendet zustandslose lokale Caches für
+die gelesenen Dokumente (max. 1 MiB pro Datei, 16 MiB insgesamt; max.
+1024 aufgelöste Platzierungen und 8192 neue Runtime-Entities).
+
+Jedes Level erhält einen Level-Root mit SceneBinding. Jede Platzierung
+erhält darunter einen eigenen gebundenen Anchor-Node, der die lokale
+Placement-TRS hält. Das bestehende Prefab wird darunter instanziiert.
+Das hält Placement-TRS und die eigene Prefab-Root-TRS unabhängig und
+vermeidet ein fehlerhaftes Zusammenfalten von Transform-Kompositionen.
+
+Die AssetDatabase- und Adapter-Verträge sind dieselben wie in M3.2;
+die bereits vorbereitete AssetDatabase muss zum Projekt passen. Prefab-
+und Variantendokumente werden aus ihren Quelldateien geladen, die dort
+referenzierten Grafik-Assets über die AssetDatabase. Bei einer verspäteten
+Instanziierungsstörung entfernt die Level-Transaktion ausschließlich ihre
+neu erzeugten Nodes, Entities und Bindings. Vorhandene Level bleiben gültig.
+Der Rückgabewert `LevelInstance` enthält die Handles, keine zweite
+Szenenhierarchie. Zum Entladen die Root-Entity zerstören und anschließend
+`SceneBindings::synchronize()` aufrufen.
+
+Noch offen: fachliche Generatoradapter einschließlich Dungeon und Seed-Welt,
+automatische GPU-Mesh-/Materialadapter, grafische Editor-Shell, Undo/Redo,
+Play-/Stop-Isolation und vollständige Performance-Abnahmen.
+
+## Entwicklungsnachweis M3.3
+
+![Tatsächlich ausgeführte Level-Demo](../images/m3-level.png)
+
+[Originalausgabe](../images/m3-level.txt). Die Demo führt alle drei Modi
+aus, speichert das hybride Level und lädt es über das Projektmanifest erneut.
+Sie überprüft die konkreten gebundenen Nodes und ECS-Handles und entlädt
+die ganze Instanz. Die PNG-Datei ist eine Darstellung realer Headless-Ausgabe,
+kein Screenshot einer Editor-Oberfläche oder gerenderten Dungeon-Szene.
+
+Der Unit-Test `project_level` prüft zusätzlich strikte JSON-Validierung,
+deterministische Auflösung, Generatorversion und Fehlerfälle, sichere
+Dateipfade, Varianten-TRS, späten Rollback und Lebenszyklus. Der separat
+gebaute Paket-Consumer lädt das öffentliche Level-API.
+
+Reproduktion (siehe auch [M3.2](prefabs.md#reproduktion-der-entwicklungsnachweise)):
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --target fuhgame_project_manifest_demo fuhgame_prefab_demo fuhgame_scene_prefab_demo fuhgame_level_demo
+python tools/capture_headless_docs.py build/fuhgame_project_manifest_demo build/fuhgame_prefab_demo build/fuhgame_scene_prefab_demo build/fuhgame_level_demo
+```

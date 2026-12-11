@@ -91,8 +91,8 @@ Entities und Komponenten.
 V1 ist bewusst datenorientiert und headless: keine dynamische Codeausführung,
 keine verschachtelten Prefabs/Variantenketten, keine Migrationen und noch keine vollständige GPU-/Materialintegration.
 Die API arbeitet auf JSON-Strings. Datei-I/O,
-sichere Projektpfade sowie Level- und Editor-Integration folgen als eigene
-Schritte; das [Projektmanifest](project-manifest.md) beschreibt bereits
+sichere Projektpfade und die Level-Integration sind in [Level v1](levels.md)
+beschrieben; die Editor-Integration folgt. Für den Projektkontext gilt: das [Projektmanifest](project-manifest.md) beschreibt bereits
 die Projektwurzel und deren Referenzen.
 
 ## Szenen- und Asset-Anbindung

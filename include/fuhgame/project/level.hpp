@@ -1,0 +1,97 @@
+#pragma once
+
+#include <fuhgame/project/manifest.hpp>
+#include <fuhglgraphics/io/json.hpp>
+
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <optional>
+
+namespace fuhgame::project {
+
+enum class LevelMode { Authored, Procedural, Hybrid };
+
+/// Placement TRS is local to the level. It is separate from the prefab's
+/// own root TRS; the runtime uses existing parent nodes to compose them.
+struct LevelTransform {
+    std::array<double, 3> translation{0, 0, 0};
+    std::array<double, 3> rotationDegrees{0, 0, 0};
+    std::array<double, 3> scale{1, 1, 1};
+};
+
+struct LevelPlacement {
+    std::string id;
+    std::string prefabAssetId;  ///< Logical manifest ID of a prefab JSON document.
+    std::string variantAssetId; ///< Optional logical manifest ID of a variant document.
+    LevelTransform transform;
+};
+
+/// The generator is a registered native strategy, never executable data.
+/// Its version and seed are saved alongside JSON parameters, not its mesh.
+struct LevelGeneratorSpec {
+    std::string id;
+    int version = 1;
+    std::uint32_t seed = 0;
+    fuhglgraphics::io::Json parameters;
+};
+
+/// A full replacement or removal of one stable generated placement. A
+/// replacement must retain targetId. The original generated data is immutable.
+struct GeneratedOverride {
+    std::string targetId;
+    std::optional<LevelPlacement> replacement;
+};
+
+struct LevelDocument {
+    static constexpr int currentFormatVersion = 1;
+    int formatVersion = currentFormatVersion;
+    std::string id;
+    LevelMode mode = LevelMode::Authored;
+    std::vector<LevelPlacement> authored;
+    std::optional<LevelGeneratorSpec> generator;
+    std::vector<GeneratedOverride> overrides;
+};
+
+/// A trusted generator must deterministically produce placements in a stable
+/// order for the same version, seed and parameters. Validate its own semantic
+/// parameters and report errors; never mutate project files or runtime state.
+using LevelGenerator = std::function<bool(const LevelGeneratorSpec&,
+    std::vector<LevelPlacement>&, std::string&)>;
+
+class LevelGenerators {
+public:
+    bool add(std::string id, int version, LevelGenerator generator, std::string& error);
+    const LevelGenerator* find(const std::string& id, int version) const noexcept;
+private:
+    struct Entry { int version; LevelGenerator generator; };
+    std::map<std::string, Entry> entries_;
+};
+
+/// Validate authored data, modes, transform bounds and manifest references
+/// without I/O or executing a generator. Unknown generator versions and
+/// generated override targets are checked by resolveLevel.
+bool validateLevel(const LevelDocument& level, const Manifest& manifest, std::string& error);
+bool encodeLevel(const LevelDocument& level, const Manifest& manifest,
+                 std::string& output, std::string& error);
+bool decodeLevel(const std::string& json, const Manifest& manifest,
+                 LevelDocument& output, std::string& error);
+
+/// Read/write bounded versioned level JSON using safe project-relative paths.
+/// Save requires an existing parent directory and never overwrites the
+/// project manifest or a manifest asset. Failure preserves the output/file.
+bool loadLevel(const std::filesystem::path& projectRoot, const std::string& relativePath,
+               const Manifest& manifest, LevelDocument& output, std::string& error);
+bool saveLevel(const std::filesystem::path& projectRoot, const std::string& relativePath,
+               const LevelDocument& level, const Manifest& manifest, std::string& error);
+bool loadStartLevel(const std::filesystem::path& projectRoot, const Manifest& manifest,
+                    LevelDocument& output, std::string& error);
+
+/// Resolve deterministically in generator order (with replacements/removals),
+/// followed by authored order. Output remains unchanged on failure.
+bool resolveLevel(const LevelDocument& level, const Manifest& manifest,
+                  const LevelGenerators& generators, std::vector<LevelPlacement>& output,
+                  std::string& error);
+
+} // namespace fuhgame::project
