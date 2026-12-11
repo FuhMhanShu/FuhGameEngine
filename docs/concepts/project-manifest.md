@@ -74,5 +74,14 @@ Referenzen, symbolische Links (soweit das OS sie zulässt) und den Erhalt des
 vorherigen Zustands. Der installierte Paket-Consumer verwendet dieselbe API.
 
 Das ist die erste Teilabnahme von ED-8, kein fertiger Editor. Projektbrowser,
-Komponentenschema, AssetDatabase-Integration, Level- und Prefab-Formate,
-Engine-Kompatibilitätsregeln sowie Play/Stop bleiben offen.
+AssetDatabase-Integration, Level-Formate, Engine-Kompatibilitätsregeln sowie
+Play/Stop bleiben offen. Das [Prefab- und Komponentenschema v1](prefabs.md) ist
+der nächste implementierte Headless-Baustein.
+
+## Entwicklungsnachweis M3.1
+
+![Tatsächlich ausgeführter Manifest-Roundtrip](../images/m3-project-manifest.png)
+
+[Originalausgabe](../images/m3-project-manifest.txt). Die PNG-Datei zeigt die
+Ausgabe der tatsächlich ausgeführten Demo, keine Editor-Oberfläche. Erneute
+Aufnahme: siehe [Reproduktion](prefabs.md#reproduktion-der-entwicklungsnachweise).

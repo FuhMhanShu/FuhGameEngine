@@ -1,0 +1,33 @@
+PREFAB v1: door
+Schema: door.state v1
+Hierarchy: frame -> handle
+Asset: door-mesh
+JSON roundtrip: identical
+
+Base instance       locked=false, speed=2
+Variant instance    locked=true, speed=3.5
+Native ECS entities: 4 (two independent instances)
+
+Variant JSON:
+{
+  "basePrefabId": "door",
+  "formatVersion": 1,
+  "id": "secure-door",
+  "overrides": [
+    {
+      "componentType": "door.state",
+      "entityId": "frame",
+      "fieldId": "locked",
+      "value": true
+    },
+    {
+      "componentType": "door.state",
+      "entityId": "frame",
+      "fieldId": "speed",
+      "value": 3.5
+    }
+  ]
+}
+
+Rejected override: frame: Invalid field or asset reference: door.state.speed
+ECS entities after error: 4
