@@ -91,6 +91,25 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 
 Der Headless-Test `editor_session` prüft Validierung, Rollback, Undo/Redo, Save/Reload und MCP. Der Ubuntu-Smoke startet echte StdIO-MCP-Requests und rendert den Editor vor und nach einem KI-Command in einen GL-Framebuffer. `tools/editor/smoke.py` prüft Pixel und die unveränderten Projektdateien und erzeugt PNG-Aufnahmen. Noch offen: vollständiger Szenenbaum, assetbasierte Mesh-/Materialvorschau, Asset-Import, Gizmos, frei navigierbare Kamera, weitere Komponenten, Play/Stop-Isolation und langfristige Performance. Der Dungeon-Stil bleibt unabhängig.
 
+### Dokumentierte Framebuffer-Aufnahmen
+
+Aus dem [Ubuntu-x64-Job des PR-CI-Laufs 48813008048](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/48813008048/job/150081125685) für Commit `0b133aa7eb74368e395ae3f1bf8e4c549f6c3bfa`, Mesa/EGL surfaceless, 1120 × 720 Pixel. Es sind echte GL-Readbacks der Anwendung, keine Mockups. Die CI prüft die Änderung der Viewport-Pixel, die MCP-Operation und die unveränderte Level-Datei.
+
+**Startzustand** – Projekt, native Prefab-Teilbäume als Platzhalter und Inspector:
+
+![FuhGameEditor im Startzustand](../images/m3-editor-shell.png)
+
+**KI-Befehl** – `level_select` und `level_set_transform` verschieben und skalieren die Plattform; Inspector und Vorschau zeigen denselben Zustand. Der Status bleibt UNSAVED.
+
+![FuhGameEditor nach einem KI-Befehl](../images/m3-editor-ai.png)
+
+| Aufnahme | SHA-256 |
+| --- | --- |
+| Startzustand | `7b8bf0ed19e02cc80cf688bcb8a01279d34c80f05e6c2e5e108c4f6e663654dc` |
+| KI-Befehl | `3f94187811780d14ee69399b95452077ace920635f6053804e9683eaf134cce7` |
+
+Diese Aufnahmen belegen die Oberfläche und den Software-Rendering-Smoke; sie sind keine Raspberry-Pi-Hardware- oder Performance-Abnahme.
+
 ## Beispiel und Abnahme
 
 Ein Entwickler importiert Wand-, Boden- und Türmodule, baut zwei Räume oder
