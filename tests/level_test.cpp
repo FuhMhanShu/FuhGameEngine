@@ -244,6 +244,30 @@ int main() {
     if (!check(instantiate(empty) && instance.placements.empty() && registry.size() == 2 &&
                registry.destroy(instance.root) && bindings.synchronize() && registry.size() == 1,
                "Empty authored level without generator", error)) return 1;
+    // Format v2: v1 documents migrate in memory; the geo world validates references.
+    LevelDocument migrated;
+    Manifest geoManifest = manifest;
+    geoManifest.assets.push_back({"terrain", "assets/geo/terrain.png"});
+    geoManifest.assets.push_back({"osm", "assets/geo/terrain_osm.json"});
+    if (!check(decodeLevel(R"({"formatVersion":1,"id":"old","mode":"authored","authored":[],"generator":null,"overrides":[]})",
+                           geoManifest, migrated, error) && migrated.formatVersion == 2 && !migrated.world, "Read v1 level", error) ||
+        !check(!decodeLevel(R"({"formatVersion":2,"id":"new","mode":"authored","authored":[],"generator":null,"overrides":[]})",
+                            geoManifest, migrated, error), "v2 requires world member", error) ||
+        !check(!decodeLevel(R"({"formatVersion":3,"id":"new","mode":"authored","authored":[],"generator":null,"overrides":[],"world":null})",
+                            geoManifest, migrated, error), "Reject future version", error)) return 1;
+    migrated.world = LevelWorld{"terrain", "osm", 7, 129, 0};
+    LevelDocument geoReloaded;
+    if (!check(encodeLevel(migrated, geoManifest, encoded, error) && decodeLevel(encoded, geoManifest, geoReloaded, error) &&
+               geoReloaded.world && geoReloaded.world->featuresAssetId == "osm" && geoReloaded.world->seed == 7 &&
+               geoReloaded.world->grid == 129 && geoReloaded.world->worldSize == 0, "World roundtrip", error)) return 1;
+    auto badWorld = migrated;
+    badWorld.world->heightmapAssetId = "unknown";
+    auto badGrid = migrated;
+    badGrid.world->grid = 4096;
+    auto sameAsset = migrated;
+    sameAsset.world->featuresAssetId = "terrain";
+    if (!check(!validateLevel(badWorld, geoManifest, error) && !validateLevel(badGrid, geoManifest, error) &&
+               !validateLevel(sameAsset, geoManifest, error), "Reject invalid world", error)) return 1;
     std::cout << "Level modes, deterministic overrides, document paths, prefab hierarchy and rollback passed\n";
     return 0;
 }

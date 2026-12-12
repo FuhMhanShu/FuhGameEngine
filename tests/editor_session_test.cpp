@@ -9,8 +9,82 @@ namespace ed = fuhgame::editor;
 using fuhglgraphics::io::Json;
 using fuhglgraphics::io::parseJson;
 
+namespace {
+struct TempDir {
+    fs::path path;
+    ~TempDir() { if (!path.empty()) { std::error_code ec; fs::remove_all(path, ec); } }
+};
+fs::path makeTemp(const std::string& name) {
+    for (int i = 0; i < 100; ++i) {
+        auto path = fs::temp_directory_path() / (name + std::to_string(i));
+        if (fs::create_directory(path)) return path;
+    }
+    return {};
+}
+
+// geo_import with an offline fetcher that copies a 65 x 65 px crop of the
+// FuhGlGraphics Plauen sample (heightmap, sidecar, OSM features).
+bool geoImportChecks(const fs::path& project, const fs::path& fixtures) {
+    TempDir temporary{makeTemp("fuhgame-editor-geo-")};
+    if (temporary.path.empty()) return false;
+    fs::copy(project, temporary.path, fs::copy_options::recursive);
+    std::string error;
+    Json response;
+    auto check = [&](bool ok, const char* message) {
+        if (!ok) std::cerr << message << ": " << error << '\n';
+        return ok;
+    };
+    int downloads = 0;
+    bool failNext = false;
+    ed::GeoFetcher fetcher = [&](const ed::GeoRequest& request, const fs::path& prefix, std::string& message) {
+        ++downloads;
+        if (request.zoom != 15 || !request.features || request.bbox[0] != 12.13) { message = "unexpected request"; return false; }
+        for (const char* suffix : {".png", ".json", "_osm.json"}) {
+            auto target = prefix; target += suffix;
+            fs::copy_file(fixtures / (std::string("plauen-mini") + suffix), target);
+            if (failNext) { message = "network down"; return false; } // Leaves a partial download behind.
+        }
+        return true;
+    };
+    const auto request = std::string(R"(geo_import {"id":"plauen","bbox":[12.13,50.49,12.14,50.495],"zoom":15,"grid":65})");
+    ed::Session session;
+    if (!check(session.open(temporary.path, error), "Open geo fixture") ||
+        !check(!session.console(request, response, error) && error.find("not set up") != std::string::npos, "No fetcher configured")) return false;
+    session.setGeoFetcher(fetcher);
+    if (!check(!session.console(R"(geo_import {"id":"plauen","bbox":[12.14,50.49,12.13,50.495],"zoom":15})", response, error), "Reject unordered bbox") ||
+        !check(!session.console(R"(geo_import {"id":"plauen","bbox":[12,50,13,51],"zoom":15})", response, error), "Reject huge bbox") ||
+        !check(!session.console(R"(geo_import {"id":"plauen","bbox":[12.13,50.49,12.14,50.495],"zoom":15,"path":"/tmp"})", response, error), "Reject extra argument") ||
+        !check(downloads == 0, "No download for invalid requests")) return false;
+    failNext = true;
+    if (!check(!session.console(request, response, error) && error.find("network down") != std::string::npos, "Failed download") ||
+        !check(!fs::exists(temporary.path / "assets/geo/plauen.png") && !fs::exists(temporary.path / "assets/geo/.import-plauen") &&
+               !session.dirty() && !session.canUndo(), "Failed download leaves no files or edits")) return false;
+    failNext = false;
+    if (!check(session.console(request, response, error), "Import") ||
+        !check(session.world() && session.world()->sizeX > 150.f && session.world()->sizeX < 250.f, "Real-scale world") ||
+        !check(session.manifest().assets.size() == 4 && session.level().world && session.level().world->grid == 65 &&
+               session.level().world->featuresAssetId == "plauen-osm" && session.dirty(), "Assets and level world") ||
+        !check(fs::exists(temporary.path / "assets/geo/plauen_osm.json") && !fs::exists(temporary.path / "assets/geo/.import-plauen"), "Published files")) return false;
+    const auto world = session.world();
+    if (!check(session.console(R"(level_set_transform {"id":"platform","translation":[0,5,0],"rotation-degrees":[0,0,0],"scale":[1,1,1]})", response, error) &&
+               session.world() == world, "Placement edit reuses the generated world") ||
+        !check(session.console("command_undo", response, error) && session.console("command_undo", response, error) &&
+               !session.world() && session.manifest().assets.size() == 2 && !session.dirty(), "Undo import") ||
+        !check(fs::exists(temporary.path / "assets/geo/plauen.png"), "Undo keeps downloaded files") ||
+        !check(!session.console(request, response, error) && error.find("file exists") != std::string::npos, "Never overwrite downloads") ||
+        !check(session.console("command_redo", response, error) && session.world() == world, "Redo reuses the generated world") ||
+        !check(session.console("project_info", response, error) && response.at("world").at("heightmapAsset").asString() == "plauen-heightmap", "World info") ||
+        !check(session.console("project_save", response, error) && !session.dirty(), "Save manifest and level")) return false;
+    ed::Session reopened;
+    if (!check(reopened.open(temporary.path, error) && reopened.world() && reopened.manifest().assets.size() == 4 &&
+               reopened.level().formatVersion == 2, "Reopen geo level") ||
+        !check(downloads == 2, "Exactly the two attempted downloads")) return false;
+    return true;
+}
+} // namespace
+
 int main(int argc, char** argv) {
-    if (argc != 2) return 1;
+    if (argc != 3) return 1;
     struct Temp {
         fs::path path;
         ~Temp() { if (!path.empty()) { std::error_code ec; fs::remove_all(path, ec); } }
@@ -48,7 +122,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 10, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 13, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);
@@ -101,6 +175,26 @@ int main(int argc, char** argv) {
     for (std::size_t i = 0; i < ed::Session::historyLimit; ++i)
         if (!check(replay.console("command_undo", response, error), "Undo bounded history")) return 1;
     if (!check(!replay.canUndo() && replay.anchor("platform")->translation.x == 7.f, "Oldest kept state")) return 1;
+    // Delete and duplicate are undoable edits and may be combined in a batch.
+    ed::Session edits;
+    if (!check(edits.open(argv[1], error), "Open edit fixture") ||
+        !check(edits.console(R"(level_duplicate {"id":"beacon"})", response, error) && response.at("id").asString() == "beacon-copy" &&
+               edits.selection() == "beacon-copy" && edits.placements().size() == 4 && edits.entityIds("beacon-copy").size() == 2, "Duplicate") ||
+        !check(edits.console(R"(level_duplicate {"id":"beacon"})", response, error) && response.at("id").asString() == "beacon-copy-2", "Second duplicate") ||
+        !check(!edits.console(R"(level_duplicate {"id":"beacon","newId":"platform"})", response, error), "Reject taken newId") ||
+        !check(!edits.console(R"(level_duplicate {"id":"beacon","newId":"Bad Id"})", response, error), "Reject invalid newId") ||
+        !check(edits.console(R"(level_delete {"id":"beacon-copy"})", response, error) && edits.placements().size() == 4 &&
+               !edits.anchor("beacon-copy") && edits.selection() == "beacon-copy-2", "Delete") ||
+        !check(edits.console("command_undo", response, error) && edits.anchor("beacon-copy") && edits.selection() == "beacon-copy-2", "Undo delete") ||
+        !check(!edits.console(R"(level_delete {"id":"nothing"})", response, error), "Reject unknown delete")) return 1;
+    const auto beforeBatch = edits.history().depth();
+    if (!check(edits.console(R"(command_batch {"commands":[
+            {"tool":"level_duplicate","arguments":{"id":"platform","newId":"platform-2"}},
+            {"tool":"level_set_transform","arguments":{"id":"platform-2","translation":[0,0,-3],"rotation-degrees":[0,0,0],"scale":[1,1,1]}},
+            {"tool":"level_delete","arguments":{"id":"checkpoint"}}]})", response, error) &&
+               edits.history().depth() == beforeBatch + 1 && edits.anchor("platform-2")->translation.z == -3.f &&
+               !edits.anchor("checkpoint") && edits.selection() == "platform-2", "Duplicate, move and delete in one batch") ||
+        !check(edits.console("command_undo", response, error) && !edits.anchor("platform-2") && edits.anchor("checkpoint"), "Undo combined batch")) return 1;
     // A native generator's output is never edited in place. The command
     // creates a persisted hybrid replacement and undo restores procedural mode.
     auto procedural = reopened.level();
@@ -120,6 +214,12 @@ int main(int argc, char** argv) {
         !check(reopened.level().mode == fuhgame::project::LevelMode::Hybrid && reopened.level().overrides.size() == 1 &&
                reopened.anchor("generated")->translation.x == 2.f, "Hybrid override") ||
         !check(reopened.console("command_undo",response,error) && reopened.level().mode == fuhgame::project::LevelMode::Procedural &&
-               reopened.level().overrides.empty() && reopened.anchor("generated")->translation.x == 0.f && !reopened.dirty(), "Undo generated override")) return 1;
+               reopened.level().overrides.empty() && reopened.anchor("generated")->translation.x == 0.f && !reopened.dirty(), "Undo generated override") ||
+        !check(reopened.console(R"(level_duplicate {"id":"generated"})", response, error) && reopened.level().authored.size() == 1 &&
+               reopened.level().mode == fuhgame::project::LevelMode::Hybrid, "Duplicate generated as authored") ||
+        !check(reopened.console(R"(level_delete {"id":"generated"})", response, error) && !reopened.anchor("generated") &&
+               reopened.level().overrides.size() == 1 && !reopened.level().overrides.front().replacement, "Delete generated via removal override") ||
+        !check(!reopened.console(R"(level_duplicate {"id":"generated-copy","newId":"generated"})", response, error), "Removed generated ID stays reserved")) return 1;
+    if (!geoImportChecks(argv[1], argv[2])) return 1;
     std::cout << "Editor session: validated shared command, rollback, undo/redo, transactions, history log, replay, save/reload and MCP transport\n";
 }

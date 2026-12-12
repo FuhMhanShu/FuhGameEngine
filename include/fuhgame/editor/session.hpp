@@ -1,7 +1,9 @@
 #pragma once
 
+#include <fuhgame/editor/geo_fetch.hpp>
 #include <fuhgame/project/level_scene.hpp>
 #include <fuhglgraphics/command/command.hpp>
+#include <fuhglgraphics/procedural/worldgen.hpp>
 
 #include <memory>
 #include <istream>
@@ -23,10 +25,15 @@ public:
     /// The initial shell supports scene.transform and placement proxies.
     bool open(const std::filesystem::path& root, std::string& error,
               project::LevelGenerators generators = {});
+    /// Download strategy of geo_import (see geo_fetch.hpp); empty disables it.
+    void setGeoFetcher(GeoFetcher fetcher) { geoFetcher_ = std::move(fetcher); }
     const project::Manifest& manifest() const { return manifest_; }
     const project::LevelDocument& level() const { return level_; }
     const std::vector<project::LevelPlacement>& placements() const { return placements_; }
     const std::string& selection() const { return selection_; }
+    /// Generated geo world of the level (terrain, roads, buildings), or null.
+    /// Shared and immutable; it stays valid as long as the caller holds it.
+    std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world() const;
     bool dirty() const;
     bool canUndo() const { return history_.canUndo(); }
     bool canRedo() const { return history_.canRedo(); }
@@ -40,9 +47,10 @@ public:
     const fuhglgraphics::scene::Node* anchor(const std::string& id) const;
     std::vector<std::string> entityIds(const std::string& id) const;
 
-    /// The single command dispatcher. Every document mutation, including a
-    /// command_batch transaction, becomes exactly one undoable history entry. IDs, not runtime handles or paths,
-    /// are accepted. Returns structured data or a diagnostic.
+    /// The single command dispatcher. IDs, not runtime handles or paths,
+    /// are accepted. Every document mutation, including a command_batch
+    /// transaction, becomes exactly one undoable history entry. Returns
+    /// structured data or a diagnostic.
     bool call(const std::string& tool, const fuhglgraphics::io::Json& arguments,
               fuhglgraphics::io::Json& result, std::string& error);
     bool console(const std::string& line, fuhglgraphics::io::Json& result, std::string& error);
@@ -50,18 +58,23 @@ public:
 private:
     struct Runtime;
     class DocumentEdit;
+    /// Level and manifest together form the undoable project state.
+    struct State {
+        project::LevelDocument level;
+        project::Manifest manifest;
+    };
     bool mutate(const std::string& tool, const fuhglgraphics::io::Json& arguments,
                 const std::vector<project::LevelPlacement>& placements, project::LevelDocument& document,
-                fuhglgraphics::io::Json& result, std::string& error) const;
+                fuhglgraphics::io::Json& result, std::string& selectAfter, std::string& error) const;
     bool batch(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
+    bool geoImport(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
     bool step(bool undo, std::string& error);
-    bool prepare(const project::LevelDocument& document, const project::Manifest& manifest,
-                 const std::filesystem::path& root, const project::LevelGenerators& generators,
-                 std::unique_ptr<Runtime>& runtime, std::vector<project::LevelPlacement>& placements,
-                 std::string& error) const;
-    bool replace(project::LevelDocument document, std::string& error);
-    bool commit(const std::string& tool, const fuhglgraphics::io::Json& arguments,
-                project::LevelDocument document, std::string& error);
+    bool prepare(const State& state, const std::filesystem::path& root, std::unique_ptr<Runtime>& runtime,
+                 std::vector<project::LevelPlacement>& placements, std::string& error) const;
+    bool replace(State state, std::string& error);
+    bool commit(const std::string& tool, const fuhglgraphics::io::Json& arguments, State state,
+                std::string selectAfter, std::string& error);
+    std::string encodeState(const State& state) const;
     std::filesystem::path root_;
     project::Manifest manifest_;
     project::LevelDocument level_;
@@ -69,7 +82,12 @@ private:
     std::unique_ptr<Runtime> runtime_;
     std::vector<project::LevelPlacement> placements_;
     fuhglgraphics::command::CommandStack history_;
-    std::string selection_, savedDocument_, historyFault_;
+    GeoFetcher geoFetcher_;
+    // The last generated world, keyed by its spec and files, so undo/redo and
+    // placement edits do not regenerate a town on every command.
+    mutable std::string worldKey_;
+    mutable std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> worldCache_;
+    std::string selection_, savedState_, historyFault_;
 };
 
 /// MCP tool descriptors and newline-delimited JSON-RPC transport. A host runs

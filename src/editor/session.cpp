@@ -1,9 +1,11 @@
 #include <fuhgame/editor/session.hpp>
+#include <fuhgame/project/level_world.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 #include "../project/document_validation.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 namespace fuhgame::editor {
 using namespace project;
@@ -40,7 +42,9 @@ bool readVector(const Json& value, std::array<double, 3>& target) {
     }
     return true;
 }
-bool mutating(const std::string& tool) { return tool == "level_set_transform"; }
+bool mutating(const std::string& tool) {
+    return tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate";
+}
 const char* actionName(fuhglgraphics::command::LogEntry::Action action) {
     using Action = fuhglgraphics::command::LogEntry::Action;
     return action == Action::Undo ? "undo" : action == Action::Redo ? "redo" : "execute";
@@ -52,24 +56,27 @@ const LevelPlacement* findPlacement(const std::vector<LevelPlacement>& placement
 } // namespace
 
 struct Session::Runtime {
+    std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world;
     entity::Registry registry;
     scene::Node graph{"editor-root"};
     entity::SceneBindings bindings{registry};
     LevelInstance instance;
 };
-/// One undoable document edit: complete before/after snapshots of the level
-/// document (no runtime handles), plus the selection at both points. Undo and
-/// redo rematerialize through Session::replace, so a failure leaves the live
-/// document untouched; the session reports it via historyFault_.
+/// One undoable project edit: complete before/after snapshots of the level
+/// document and manifest (no runtime handles), plus the selection at both
+/// points. Undo and redo rematerialize through Session::replace, so a failure
+/// leaves the live document untouched; the session reports it via historyFault_.
 class Session::DocumentEdit final : public fuhglgraphics::command::Command {
 public:
-    DocumentEdit(Session& session, std::string tool, Json arguments, LevelDocument after)
+    DocumentEdit(Session& session, std::string tool, Json arguments, State after, std::string selectAfter)
         : session_(session), tool_(std::move(tool)), arguments_(std::move(arguments)),
-          before_(session.level_), after_(std::move(after)), selectionBefore_(session.selection_) {}
+          before_{session.level_, session.manifest_}, after_(std::move(after)),
+          selectionBefore_(session.selection_), selectionAfter_(std::move(selectAfter)) {}
     std::string name() const override { return tool_; }
     bool execute(std::string* err) override {
         std::string error;
         if (!session_.replace(after_, error)) { if (err) *err = error; return false; }
+        if (findPlacement(session_.placements_, selectionAfter_)) session_.selection_ = selectionAfter_;
         selectionAfter_ = session_.selection_;
         return true;
     }
@@ -80,16 +87,16 @@ public:
         return true;
     }
 private:
-    bool restore(const LevelDocument& document, const std::string& selection) {
+    bool restore(const State& state, const std::string& selection) {
         std::string error;
-        if (!session_.replace(document, error)) { session_.historyFault_ = error; return false; }
+        if (!session_.replace(state, error)) { session_.historyFault_ = error; return false; }
         if (findPlacement(session_.placements_, selection)) session_.selection_ = selection;
         return true;
     }
     Session& session_;
     std::string tool_;
     Json arguments_;
-    LevelDocument before_, after_;
+    State before_, after_;
     std::string selectionBefore_, selectionAfter_;
 };
 
@@ -99,8 +106,7 @@ Session::Session() {
 }
 Session::~Session() = default;
 
-bool Session::prepare(const LevelDocument& document, const Manifest& manifest,
-    const std::filesystem::path& root, const LevelGenerators& generators,
+bool Session::prepare(const State& state, const std::filesystem::path& root,
     std::unique_ptr<Runtime>& runtime, std::vector<LevelPlacement>& placements, std::string& error) const {
     ComponentSchemas schemas;
     SceneComponentFactories factories;
@@ -109,34 +115,63 @@ bool Session::prepare(const LevelDocument& document, const Manifest& manifest,
     fuhglgraphics::assets::AssetDatabase database;
     auto candidate = std::make_unique<Runtime>();
     if (!registerSceneTransform(schemas, factories, error) ||
-        !resolveLevel(document, manifest, generators, placements, error) ||
-        !instantiateLevel(document, manifest, generators, schemas, root, database, factories,
+        !resolveLevel(state.level, state.manifest, generators_, placements, error) ||
+        !instantiateLevel(state.level, state.manifest, generators_, schemas, root, database, factories,
                           candidate->bindings, candidate->graph, candidate->instance, error)) return false;
+    if (state.level.world) {
+        // Asset IDs, their paths and all parameters determine the generated
+        // world; downloaded files are never overwritten by geo_import.
+        Json key = object({{"root", stringValue(root.string())}});
+        const auto& world = *state.level.world;
+        for (const auto& asset : state.manifest.assets)
+            if (asset.id == world.heightmapAssetId || asset.id == world.featuresAssetId)
+                key.obj[asset.id] = stringValue(asset.path);
+        key.obj["spec"] = object({{"h", stringValue(world.heightmapAssetId)}, {"f", stringValue(world.featuresAssetId)},
+            {"seed", numberValue(world.seed)}, {"grid", numberValue(world.grid)}, {"size", numberValue(world.worldSize)}});
+        auto encoded = io::writeJson(key, 0);
+        if (encoded != worldKey_ || !worldCache_) {
+            auto generated = std::make_shared<fuhglgraphics::procedural::GeneratedWorld>();
+            if (!generateLevelWorld(root, state.manifest, world, *generated, error)) return false;
+            worldCache_ = std::move(generated); worldKey_ = std::move(encoded);
+        }
+        candidate->world = worldCache_;
+    }
     runtime = std::move(candidate);
     return true;
 }
+std::string Session::encodeState(const State& state) const {
+    std::string level, manifest, error;
+    if (!encodeLevel(state.level, state.manifest, level, error) || !encodeManifest(state.manifest, manifest, error)) return {};
+    return manifest + level;
+}
 bool Session::open(const std::filesystem::path& root, std::string& error, LevelGenerators generators) {
-    Manifest manifest;
-    LevelDocument document;
-    std::string encoded;
+    State state;
     std::vector<LevelPlacement> placements;
     std::unique_ptr<Runtime> runtime;
-    if (!loadManifest(root, manifest, error) || !loadStartLevel(root, manifest, document, error) ||
-        !encodeLevel(document, manifest, encoded, error) ||
-        !prepare(document, manifest, root, generators, runtime, placements, error)) return false;
     std::error_code fileError;
     auto canonicalRoot = std::filesystem::canonical(root, fileError);
     if (fileError) return fail(error, "Cannot resolve project root");
-    root_ = std::move(canonicalRoot); manifest_ = std::move(manifest); level_ = std::move(document);
-    generators_ = std::move(generators); runtime_ = std::move(runtime); placements_ = std::move(placements);
-    savedDocument_ = std::move(encoded); history_.clear(); history_.clearLog();
+    auto previous = std::move(generators_);
+    generators_ = std::move(generators);
+    if (!loadManifest(canonicalRoot, state.manifest, error) ||
+        !loadStartLevel(canonicalRoot, state.manifest, state.level, error) ||
+        !prepare(state, canonicalRoot, runtime, placements, error)) {
+        generators_ = std::move(previous);
+        return false;
+    }
+    root_ = std::move(canonicalRoot); manifest_ = std::move(state.manifest); level_ = std::move(state.level);
+    runtime_ = std::move(runtime); placements_ = std::move(placements);
+    savedState_ = encodeState({level_, manifest_}); history_.clear(); history_.clearLog();
     selection_ = placements_.empty() ? "" : placements_.front().id;
     return true;
 }
 bool Session::dirty() const {
     if (!runtime_) return false;
-    std::string encoded, error;
-    return !encodeLevel(level_, manifest_, encoded, error) || encoded != savedDocument_;
+    const auto encoded = encodeState({level_, manifest_});
+    return encoded.empty() || encoded != savedState_;
+}
+std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> Session::world() const {
+    return runtime_ ? runtime_->world : nullptr;
 }
 const scene::Node* Session::anchor(const std::string& id) const {
     if (!runtime_) return nullptr;
@@ -154,19 +189,25 @@ std::vector<std::string> Session::entityIds(const std::string& id) const {
     }
     return ids;
 }
-bool Session::replace(LevelDocument document, std::string& error) {
+bool Session::replace(State state, std::string& error) {
     std::unique_ptr<Runtime> runtime;
     std::vector<LevelPlacement> placements;
-    if (!prepare(document, manifest_, root_, generators_, runtime, placements, error)) return false;
-    runtime_ = std::move(runtime); placements_ = std::move(placements); level_ = std::move(document);
+    if (!prepare(state, root_, runtime, placements, error)) return false;
+    runtime_ = std::move(runtime); placements_ = std::move(placements);
+    level_ = std::move(state.level); manifest_ = std::move(state.manifest);
     if (!findPlacement(placements_, selection_)) selection_.clear();
     return true;
 }
-bool Session::commit(const std::string& tool, const Json& arguments, LevelDocument document, std::string& error) {
-    std::string previous, next;
-    if (!encodeLevel(level_, manifest_, previous, error) || !encodeLevel(document, manifest_, next, error)) return false;
+bool Session::commit(const std::string& tool, const Json& arguments, State state, std::string selectAfter, std::string& error) {
+    const auto previous = encodeState({level_, manifest_});
+    const auto next = encodeState(state);
+    if (next.empty()) {
+        std::string ignored;
+        if (!encodeManifest(state.manifest, ignored, error) || !encodeLevel(state.level, state.manifest, ignored, error)) return false;
+        return fail(error, "Invalid project state");
+    }
     if (previous == next) return true; // A no-op edit adds no history entry.
-    return history_.execute(std::make_unique<DocumentEdit>(*this, tool, arguments, std::move(document)), &error);
+    return history_.execute(std::make_unique<DocumentEdit>(*this, tool, arguments, std::move(state), std::move(selectAfter)), &error);
 }
 bool Session::step(bool undo, std::string& error) {
     historyFault_.clear();
@@ -183,27 +224,62 @@ bool Session::step(bool undo, std::string& error) {
     return fail(error, "Undo failed, document unchanged: " + fault);
 }
 bool Session::mutate(const std::string& tool, const Json& args, const std::vector<LevelPlacement>& placements,
-                     LevelDocument& document, Json& response, std::string& error) const {
-    if (tool == "level_set_transform" && exactFields(args, {"id", "translation", "rotation-degrees", "scale"}) &&
-        args.at("id").isString()) {
-        const auto* existing = findPlacement(placements, args.at("id").str);
+                     LevelDocument& document, Json& response, std::string& selectAfter, std::string& error) const {
+    const bool hasId = args.isObject() && args.at("id").isString();
+    const auto* existing = hasId ? findPlacement(placements, args.at("id").str) : nullptr;
+    auto authored = std::find_if(document.authored.begin(), document.authored.end(),
+        [&](const auto& item) { return existing && item.id == existing->id; });
+    // Generated content is immutable; changes persist as explicit hybrid overrides.
+    auto overrideGenerated = [&](std::optional<LevelPlacement> replacement) {
+        document.mode = LevelMode::Hybrid;
+        auto change = std::find_if(document.overrides.begin(), document.overrides.end(),
+            [&](const auto& item) { return item.targetId == existing->id; });
+        if (change == document.overrides.end()) document.overrides.push_back({existing->id, std::move(replacement)});
+        else change->replacement = std::move(replacement);
+    };
+    if (tool == "level_set_transform" && hasId && exactFields(args, {"id", "translation", "rotation-degrees", "scale"})) {
         if (!existing) return fail(error, "Unknown placement");
         auto placement = *existing;
         if (!readVector(args.at("translation"), placement.transform.translation) ||
             !readVector(args.at("rotation-degrees"), placement.transform.rotationDegrees) ||
             !readVector(args.at("scale"), placement.transform.scale)) return fail(error, "Expected three finite numbers per TRS field");
-        auto authored = std::find_if(document.authored.begin(), document.authored.end(),
-            [&](const auto& item) { return item.id == placement.id; });
         if (authored != document.authored.end()) *authored = placement;
-        else {
-            // Generated content is immutable; persist an explicit hybrid override.
-            document.mode = LevelMode::Hybrid;
-            auto change = std::find_if(document.overrides.begin(), document.overrides.end(),
-                [&](const auto& item) { return item.targetId == placement.id; });
-            if (change == document.overrides.end()) document.overrides.push_back({placement.id, placement});
-            else change->replacement = placement;
-        }
+        else overrideGenerated(placement);
         response = placementJson(placement);
+        return true;
+    }
+    if (tool == "level_delete" && hasId && exactFields(args, {"id"})) {
+        if (!existing) return fail(error, "Unknown placement");
+        if (authored != document.authored.end()) document.authored.erase(authored);
+        else overrideGenerated(std::nullopt); // Removal override; the ID stays reserved.
+        response = object({{"deleted", stringValue(existing->id)}});
+        return true;
+    }
+    const bool named = args.isObject() && args.contains("newId");
+    if (tool == "level_duplicate" && hasId && (named ? exactFields(args, {"id", "newId"}) : exactFields(args, {"id"}))) {
+        if (!existing) return fail(error, "Unknown placement");
+        // Generated IDs stay reserved even when removed, so check every source.
+        std::set<std::string> taken;
+        for (const auto& item : placements) taken.insert(item.id);
+        for (const auto& item : document.authored) taken.insert(item.id);
+        for (const auto& item : document.overrides) taken.insert(item.targetId);
+        auto copy = *existing;
+        if (named) {
+            if (!args.at("newId").isString() || !validId(args.at("newId").str)) return fail(error, "Invalid newId");
+            copy.id = args.at("newId").str;
+            if (taken.count(copy.id)) return fail(error, "Placement ID already in use: " + copy.id);
+        } else {
+            for (int n = 1; n <= 1024; ++n) {
+                copy.id = existing->id + "-copy" + (n == 1 ? "" : "-" + std::to_string(n));
+                if (!taken.count(copy.id)) break;
+            }
+            if (taken.count(copy.id) || !validId(copy.id)) return fail(error, "No free ID for the duplicate; pass newId");
+        }
+        // A copy is always authored, even from generated content.
+        document.authored.push_back(copy);
+        if (document.mode == LevelMode::Procedural) document.mode = LevelMode::Hybrid;
+        selectAfter = copy.id;
+        response = placementJson(copy);
         return true;
     }
     return fail(error, "Unknown tool or invalid arguments: " + tool);
@@ -220,6 +296,7 @@ bool Session::batch(const Json& args, Json& response, std::string& error) {
     auto document = level_;
     auto placements = placements_;
     auto results = arrayValue();
+    std::string selectAfter;
     for (std::size_t i = 0; i < commands.size(); ++i) {
         const auto& entry = commands[i];
         const auto prefix = "command_batch[" + std::to_string(i) + "]: ";
@@ -232,11 +309,92 @@ bool Session::batch(const Json& args, Json& response, std::string& error) {
         if (!arguments.isObject()) return fail(error, prefix + "arguments must be an object");
         Json result;
         if ((i > 0 && !resolveLevel(document, manifest_, generators_, placements, error)) ||
-            !mutate(tool, arguments, placements, document, result, error)) return fail(error, prefix + error);
+            !mutate(tool, arguments, placements, document, result, selectAfter, error)) return fail(error, prefix + error);
         results.arr.push_back(std::move(result));
     }
-    if (!commit("command_batch", args, std::move(document), error)) return false;
+    if (!commit("command_batch", args, {std::move(document), manifest_}, std::move(selectAfter), error)) return false;
     response = object({{"results", results}, {"dirty", boolean(dirty())}});
+    return true;
+}
+bool Session::geoImport(const Json& args, Json& response, std::string& error) {
+    namespace fs = std::filesystem;
+    if (!args.isObject()) return fail(error, "Arguments must be an object");
+    for (const auto& member : args.obj)
+        if (member.first != "id" && member.first != "bbox" && member.first != "zoom" &&
+            member.first != "features" && member.first != "grid") return fail(error, "geo_import: unknown argument " + member.first);
+    const auto& idValue = args.at("id");
+    const auto& bboxValue = args.at("bbox");
+    if (!idValue.isString() || !validId(idValue.str) || idValue.str.size() > 48)
+        return fail(error, "geo_import: id must be a stable ID (max 48 chars)");
+    GeoRequest request;
+    if (!bboxValue.isArray() || bboxValue.size() != 4) return fail(error, "geo_import: bbox must be [lonMin, latMin, lonMax, latMax]");
+    for (std::size_t i = 0; i < 4; ++i) {
+        if (!bboxValue[i].isNumber() || !std::isfinite(bboxValue[i].number)) return fail(error, "geo_import: bbox needs four finite numbers");
+        request.bbox[i] = bboxValue[i].number;
+    }
+    const auto& b = request.bbox;
+    if (b[0] < -180 || b[2] > 180 || b[1] < -85 || b[3] > 85 || b[0] >= b[2] || b[1] >= b[3] ||
+        b[2] - b[0] > 0.25 || b[3] - b[1] > 0.25)
+        return fail(error, "geo_import: bbox must be ordered, in WGS84 range and at most 0.25 degrees per side");
+    const auto integerIn = [](const Json& value, int low, int high) {
+        return value.isNumber() && std::trunc(value.number) == value.number && value.number >= low && value.number <= high;
+    };
+    if (!integerIn(args.at("zoom"), 8, 15)) return fail(error, "geo_import: zoom must be an integer 8..15");
+    request.zoom = static_cast<int>(args.at("zoom").number);
+    if (args.contains("features")) {
+        if (args.at("features").type != Json::Type::Bool) return fail(error, "geo_import: features must be a boolean");
+        request.features = args.at("features").boolean;
+    }
+    LevelWorld world;
+    if (args.contains("grid")) {
+        if (!integerIn(args.at("grid"), LevelWorld::minGrid, LevelWorld::maxGrid)) return fail(error, "geo_import: grid must be 33..1025");
+        world.grid = static_cast<int>(args.at("grid").number);
+    }
+    if (level_.world) world.seed = level_.world->seed;
+    if (!geoFetcher_) return fail(error, "geo_import: downloads are not set up (FUHGAME_PYTHON, FUHGAME_GEO_PREP_DIR)");
+
+    const auto& id = idValue.str;
+    world.heightmapAssetId = id + "-heightmap";
+    if (request.features) world.featuresAssetId = id + "-osm";
+    for (const auto& asset : manifest_.assets)
+        if (asset.id == world.heightmapAssetId || asset.id == world.featuresAssetId)
+            return fail(error, "geo_import: asset ID already in the manifest: " + asset.id);
+    const std::string folder = "assets/geo/";
+    const std::vector<std::string> files = request.features
+        ? std::vector<std::string>{id + ".png", id + ".json", id + "_osm.json"}
+        : std::vector<std::string>{id + ".png", id + ".json"};
+    std::error_code ec;
+    const auto directory = root_ / "assets" / "geo";
+    fs::create_directories(directory, ec);
+    const auto real = fs::canonical(directory, ec);
+    if (ec || real != directory) return fail(error, "geo_import: assets/geo must be a plain folder inside the project");
+    for (const auto& file : files)
+        if (fs::exists(directory / file, ec)) return fail(error, "geo_import: file exists, choose another id: " + folder + file);
+    // Download into a private staging folder; publish only complete results.
+    const auto staging = directory / (".import-" + id);
+    fs::remove_all(staging, ec);
+    if (!fs::create_directory(staging, ec) || ec) return fail(error, "geo_import: cannot create staging folder");
+    struct Cleanup { fs::path path; ~Cleanup() { std::error_code ignored; fs::remove_all(path, ignored); } } cleanup{staging};
+    if (!geoFetcher_(request, staging / id, error)) return fail(error, "geo_import: " + error);
+    for (const auto& file : files)
+        if (!fs::is_regular_file(staging / file, ec)) return fail(error, "geo_import: download did not produce " + file);
+    std::vector<fs::path> published;
+    const auto unpublish = [&] { std::error_code ignored; for (const auto& path : published) fs::remove(path, ignored); };
+    for (const auto& file : files) {
+        fs::rename(staging / file, directory / file, ec);
+        if (ec) { unpublish(); return fail(error, "geo_import: cannot move " + file + ": " + ec.message()); }
+        published.push_back(directory / file);
+    }
+    State next{level_, manifest_};
+    next.manifest.assets.push_back({world.heightmapAssetId, folder + id + ".png"});
+    if (request.features) next.manifest.assets.push_back({world.featuresAssetId, folder + id + "_osm.json"});
+    next.level.world = world;
+    if (!commit("geo_import", args, std::move(next), "", error)) { unpublish(); return false; }
+    const auto generated = runtime_->world;
+    response = object({{"heightmapAsset", stringValue(world.heightmapAssetId)},
+        {"featuresAsset", world.featuresAssetId.empty() ? Json{} : stringValue(world.featuresAssetId)},
+        {"sizeX", numberValue(generated ? generated->sizeX : 0)}, {"sizeZ", numberValue(generated ? generated->sizeZ : 0)},
+        {"dirty", boolean(dirty())}});
     return true;
 }
 bool Session::call(const std::string& tool, const Json& args, Json& result, std::string& error) {
@@ -252,8 +410,16 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
             assets.arr.push_back(object({{"id", stringValue(asset.id)}, {"path", stringValue(asset.path)},
                 {"present", boolean(resolveProjectFile(root_, asset.path, path, diagnostic))}}));
         }
+        Json world;
+        if (level_.world) {
+            const auto generated = this->world();
+            world = object({{"heightmapAsset", stringValue(level_.world->heightmapAssetId)},
+                {"featuresAsset", level_.world->featuresAssetId.empty() ? Json{} : stringValue(level_.world->featuresAssetId)},
+                {"seed", numberValue(level_.world->seed)}, {"grid", numberValue(level_.world->grid)},
+                {"sizeX", numberValue(generated ? generated->sizeX : 0)}, {"sizeZ", numberValue(generated ? generated->sizeZ : 0)}});
+        }
         response = object({{"name", stringValue(manifest_.name)}, {"projectId", stringValue(manifest_.projectId)},
-            {"level", stringValue(level_.id)}, {"dirty", boolean(dirty())}, {"assets", assets}});
+            {"level", stringValue(level_.id)}, {"dirty", boolean(dirty())}, {"assets", assets}, {"world", world}});
     } else if (tool == "level_list" && noArgs()) {
         auto list = arrayValue();
         for (const auto& item : placements_) list.arr.push_back(placementJson(item));
@@ -268,8 +434,11 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         if (tool == "level_select") selection_ = item->id;
     } else if (mutating(tool)) {
         auto document = level_;
-        if (!mutate(tool, args, placements_, document, response, error) ||
-            !commit(tool, args, std::move(document), error)) return false;
+        std::string selectAfter;
+        if (!mutate(tool, args, placements_, document, response, selectAfter, error) ||
+            !commit(tool, args, {std::move(document), manifest_}, std::move(selectAfter), error)) return false;
+    } else if (tool == "geo_import") {
+        if (!geoImport(args, response, error)) return false;
     } else if (tool == "command_batch") {
         if (!batch(args, response, error)) return false;
     } else if ((tool == "command_undo" || tool == "command_redo") && noArgs()) {
@@ -288,10 +457,14 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
             {"limit", numberValue(static_cast<double>(historyLimit))},
             {"canUndo", boolean(canUndo())}, {"canRedo", boolean(canRedo())}, {"log", log}, {"replay", replay}});
     } else if (tool == "project_save" && noArgs()) {
-        std::string encoded;
-        if (!encodeLevel(level_, manifest_, encoded, error) ||
-            !saveLevel(root_, manifest_.startLevel, level_, manifest_, error)) return false;
-        savedDocument_ = std::move(encoded);
+        // Manifest first: a saved level may reference newly imported assets.
+        Manifest onDisk;
+        std::string current, stored, ignored;
+        if (!encodeManifest(manifest_, current, error)) return false;
+        const bool unchanged = loadManifest(root_, onDisk, ignored) && encodeManifest(onDisk, stored, ignored) && stored == current;
+        if (!unchanged && !saveManifest(root_, manifest_, error)) return false;
+        if (!saveLevel(root_, manifest_.startLevel, level_, manifest_, error)) return false;
+        savedState_ = encodeState({level_, manifest_});
         response = object({{"dirty", boolean(false)}});
     } else return fail(error, "Unknown tool or invalid arguments: " + tool);
     result = std::move(response);
