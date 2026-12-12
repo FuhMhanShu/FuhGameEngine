@@ -118,8 +118,9 @@ public:
             }
         }
         button(inspector,{0,262,266,28},"Apply transform",[this]{ applyTransform(); });
-        duplicate_ = &button(inspector,{0,296,129,28},"Duplicate",[this]{ selectionCommand("level_duplicate"); });
-        delete_ = &button(inspector,{137,296,129,28},"Delete",[this]{ selectionCommand("level_delete"); });
+        duplicate_ = &button(inspector,{0,296,84,28},"Duplicate",[this]{ selectionCommand("level_duplicate"); });
+        snap_ = &button(inspector,{91,296,84,28},"Snap",[this]{ selectionCommand("level_snap_to_ground"); });
+        delete_ = &button(inspector,{182,296,84,28},"Delete",[this]{ selectionCommand("level_delete"); });
         addLabel(inspector,{0,332,266,20},"Prefab entities (TRS)");
         entities_ = &inspector.add<ui::ListBox>(); entities_->rect = {0,356,266,50};
         auto& assets = panel({12,526,318,182},"ASSET BROWSER / MANIFEST");
@@ -241,7 +242,7 @@ private:
     bool keys_[4]{}, jump_ = false;
     ui::Label *header_ = nullptr, *selectedLabel_ = nullptr, *prefabLabel_ = nullptr;
     ui::TextArea* consoleOutput_ = nullptr;
-    ui::Button *play_ = nullptr, *pause_ = nullptr, *undo_ = nullptr, *redo_ = nullptr, *duplicate_ = nullptr, *delete_ = nullptr;
+    ui::Button *play_ = nullptr, *pause_ = nullptr, *undo_ = nullptr, *redo_ = nullptr, *duplicate_ = nullptr, *delete_ = nullptr, *snap_ = nullptr;
     std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> shownWorld_;
     std::deque<fuhgl::render::Mesh> worldMeshes_;
     float worldExtent_ = 0.f;
@@ -300,6 +301,7 @@ private:
         pause_->enabled = session_.play().running();
         pause_->text = session_.play().paused() ? "Resume" : "Pause";
         duplicate_->enabled = delete_->enabled = !session_.selection().empty();
+        snap_->enabled = !session_.selection().empty() && session_.world() != nullptr;
         Json info; std::string error;
         assets_->items.clear();
         if (session_.call("project_info", objectJson(), info, error))

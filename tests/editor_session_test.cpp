@@ -1,5 +1,6 @@
 #include <fuhgame/editor/session.hpp>
 #include <fuhglgraphics/scene/node.hpp>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -68,6 +69,10 @@ bool geoImportChecks(const fs::path& project, const fs::path& fixtures) {
                session.level().world->featuresAssetId == "plauen-osm" && session.dirty(), "Assets and level world") ||
         !check(fs::exists(temporary.path / "assets/geo/plauen_osm.json") && !fs::exists(temporary.path / "assets/geo/.import-plauen"), "Published files")) return false;
     const auto world = session.world();
+    const float ground = world->heightAt(1.f, -1.f); // platform stands at x 1, z -1
+    if (!check(session.console(R"(level_snap_to_ground {"id":"platform"})", response, error) &&
+               std::abs(session.anchor("platform")->translation.y - ground) < 1e-4f && ground > 1.f, "Snap to ground") ||
+        !check(session.console("command_undo", response, error) && session.anchor("platform")->translation.y == 0.4f, "Undo snap")) return false;
     if (!check(session.console(R"(level_set_transform {"id":"platform","translation":[0,5,0],"rotation-degrees":[0,0,0],"scale":[1,1,1]})", response, error) &&
                session.world() == world, "Placement edit reuses the generated world") ||
         !check(session.console("command_undo", response, error) && session.console("command_undo", response, error) &&
@@ -174,7 +179,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 18, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 19, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);

@@ -43,7 +43,8 @@ bool readVector(const Json& value, std::array<double, 3>& target) {
     return true;
 }
 bool mutating(const std::string& tool) {
-    return tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate";
+    return tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
+        tool == "level_snap_to_ground";
 }
 const char* actionName(fuhglgraphics::command::LogEntry::Action action) {
     using Action = fuhglgraphics::command::LogEntry::Action;
@@ -244,6 +245,18 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         if (!readVector(args.at("translation"), placement.transform.translation) ||
             !readVector(args.at("rotation-degrees"), placement.transform.rotationDegrees) ||
             !readVector(args.at("scale"), placement.transform.scale)) return fail(error, "Expected three finite numbers per TRS field");
+        if (authored != document.authored.end()) *authored = placement;
+        else overrideGenerated(placement);
+        response = placementJson(placement);
+        return true;
+    }
+    if (tool == "level_snap_to_ground" && hasId && exactFields(args, {"id"})) {
+        if (!existing) return fail(error, "Unknown placement");
+        const auto generated = world();
+        if (!generated) return fail(error, "The level has no world to snap to");
+        auto placement = *existing;
+        auto& t = placement.transform.translation;
+        t[1] = generated->heightAt(float(t[0]), float(t[2]));
         if (authored != document.authored.end()) *authored = placement;
         else overrideGenerated(placement);
         response = placementJson(placement);
