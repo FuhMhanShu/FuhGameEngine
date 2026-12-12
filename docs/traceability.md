@@ -17,7 +17,10 @@ Anforderungen der jeweiligen Etappe seien erfüllt.
 | ED-2, SYS-4–SYS-6 (Teil) | [Komponenten und Prefabs v1](concepts/prefabs.md), Unit-Tests `project_prefab`, `project_scene_prefab`, Paket-Consumer | GPU-Fachadapter, Inspector, Migration, verschachtelte Prefabs und Performance-Abnahme |
 | Level-Dokumente (M3.3, Teil) | [Level v1](concepts/levels.md), Unit-Test `project_level`, Paket-Consumer | Fachgeneratoren, Editor-UI, vollständige Projektvalidierung und Performance |
 | Editor-Shell / KI-Commands (M3.4, Teil) | [Editor](concepts/editor.md), Unit-Test `editor_session`, Ubuntu-Framebuffer/MCP-Smoke | vollständige Asset-/Komponentenbearbeitung, Gizmos, Play-Isolation, Performance |
-| ED-1, ED-3–ED-7, ED-9–ED-10, ED-16, CON-1–CON-3, GEN-R6 | M3 geplant | Undo/Redo, Play-Isolation, fachliche Generator-Tests |
+| ED-3, ED-16 (Teil): Commands, Undo/Redo, Transaktionen, Löschen/Duplizieren (M3.5) | [Editor](concepts/editor.md), Unit-Test `editor_session` (Batch-Rollback, Undo/Redo, Log, Replay, History-Grenze, Delete/Duplicate auch für generierte Inhalte), Ubuntu-Framebuffer/MCP-Smoke | Erzeugen neuer Entities/Komponenten, Prefab-Instanzierung aus dem Asset-Browser, Play-Isolation, fehlerhafte Importdatei |
+| ED-10 (Teil), U-18: Geo-Import als Level-Welt (M3.5) | [Level v2](concepts/levels.md#geo-welt-v2), [Geo-Import](concepts/editor.md#geo-import-overpass-api), Unit-Tests `project_level` (v1-Migration, Welt-Validierung) und `editor_session` (Offline-Fixture), manueller Lauf mit Live-Terrain | Live-Overpass-Nachweis, Wasser/Materialien in der Vorschau, Performance |
+| Player-Laufzeitstart (Teil von Schritt 7) | `fuhgame_player examples/geo_demo --once` (CI, GL 3.1): Projekt laden, Geo-Welt, Streaming-Kollision, Bewegung, Tiefen-Readback | Levels ohne Welt, Prefab-Meshes, Spawn-/Kamera-Komponenten, Export ohne Quellassets (M10) |
+| ED-1, ED-4–ED-7, ED-9–ED-10, CON-1–CON-3, GEN-R6 | M3 geplant | Play-Isolation, fachliche Generator-Tests |
 | PHY-7–PHY-10, CAM-1, AUD-1–AUD-4 | M4 geplant | Physik-/Input-/Audio-Abnahme |
 | ED-11, ED-17, GP-11–GP-13 | M5 geplant | Graph-Validator, Schrittbudget, deterministische Events, Headless/Editor-Parität |
 | AI-1–AI-10, GEN-R5 | M6 geplant | authored/streamed Navmesh, Pfad, Hindernis, NPC-Verhalten |

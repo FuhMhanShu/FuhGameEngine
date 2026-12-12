@@ -44,14 +44,29 @@ struct GeneratedOverride {
     std::optional<LevelPlacement> replacement;
 };
 
+/// Imported real-world terrain under the placements (format v2). The data are
+/// manifest assets prepared by the FuhGlGraphics geo tools: a heightmap with its
+/// sidecar JSON next to it, and optional OpenStreetMap features in heightmap
+/// pixels. The level stores references and parameters, never generated meshes.
+struct LevelWorld {
+    static constexpr int minGrid = 33, maxGrid = 1025;
+    std::string heightmapAssetId;
+    std::string featuresAssetId; ///< Optional OSM features asset ("" = terrain only).
+    std::uint32_t seed = 1;      ///< Procedural details (vegetation, materials).
+    int grid = 257;              ///< Terrain samples per side.
+    double worldSize = 0;        ///< World units across the square crop; 0 = real meters.
+};
+
 struct LevelDocument {
-    static constexpr int currentFormatVersion = 1;
+    /// v2 adds "world"; v1 documents load with world = null and save as v2.
+    static constexpr int currentFormatVersion = 2;
     int formatVersion = currentFormatVersion;
     std::string id;
     LevelMode mode = LevelMode::Authored;
     std::vector<LevelPlacement> authored;
     std::optional<LevelGeneratorSpec> generator;
     std::vector<GeneratedOverride> overrides;
+    std::optional<LevelWorld> world;
 };
 
 /// A trusted generator must deterministically produce placements in a stable

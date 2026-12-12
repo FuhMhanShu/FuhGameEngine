@@ -98,6 +98,34 @@ der Renderthread lädt ihn vollständig und aktiviert anschließend seine
 Kollision. `--streamed --once` prüft die Variante auch unter Desktop-GL 3.1.
 [ADR 003](docs/adr/003-streamed-collision.md) beschreibt die Grenzen.
 
+## Player mit Geo-Welt
+
+`fuhgame_player PROJECT_DIR` startet das Startlevel eines Projekts ohne Editor-Module. Er liest
+dieselben Dokumente wie der Editor und baut die [Geo-Welt](docs/concepts/levels.md#geo-welt-v2)
+des Levels (Gelände, Wasser, Straßen, Gebäude aus OpenStreetMap) mit `project::generateLevelWorld`.
+Die Figur startet auf der nächsten Straße beim Platzierungspunkt mit der ID `spawn` (sonst bei
+der Weltmitte). Steuerung wie in der begehbaren Seed-Welt. Kollision und Darstellung kommen aus
+denselben gestreamten Chunks (`physics::StreamedScene`, etwa 128 m pro Chunk).
+
+```sh
+./build/fuhgame_player examples/geo_demo            # 195-m-Ausschnitt aus Plauen
+./build/fuhgame_player examples/geo_demo --once     # Smoke-Test (CI, GL 3.1)
+./build/fuhgame_player MeinProjekt --screenshot bild.ppm
+```
+
+Projekte mit eigener Geo-Welt entstehen im Editor mit `geo_import` und `project_save`. Ein Level
+ohne Welt bricht der Player mit einer Meldung ab. Prefab-Platzierungen werden materialisiert,
+haben aber noch keine sichtbaren Meshes.
+
+![Player in einem per geo_import geladenen Ausschnitt von Plauen](docs/images/m3-player-geo.png)
+
+<sub>`fuhgame_player --screenshot` nach `geo_import` für `[12.125, 50.489, 12.145, 50.501]`, Zoom 15,
+Grid 513 (1334 m Seitenlänge, Welt in 3,4 s gebaut), Mesa/EGL in einer Cloud-Sandbox. Die OSM-Daten
+stammen aus der gespeicherten Overpass-Antwort in FuhGlGraphics (siehe [Editor](docs/concepts/editor.md#geo-import-overpass-api)).</sub>
+
+Höhendaten: Terrain Tiles (AWS Open Data, Mapzen/Tilezen). Kartendaten © OpenStreetMap contributors, ODbL.
+
+
 
 `--human` ersetzt den Platzhalter durch eine bekleidete, aus dem Seed
 generierte Spielfigur. CPU-Skinning übernimmt den vorhandenen Human-Generator,

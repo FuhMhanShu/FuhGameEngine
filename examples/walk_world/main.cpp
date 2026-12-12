@@ -1,10 +1,10 @@
 #include "../hello_world/terrain_probe.hpp"
-#include "streamed_scene.hpp"
 #include <fuhgame/entity/scene_binding.hpp>
 #include <fuhgame/entity/system_schedule.hpp>
 #include <fuhgame/gameplay/third_person_camera.hpp>
 #include <fuhgame/gameplay/procedural_avatar.hpp>
 #include <fuhgame/physics/character_controller.hpp>
+#include <fuhgame/physics/streamed_scene.hpp>
 #include <fuhgame/platform/application.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
 #include <fuhglgraphics/scene/scene.hpp>
@@ -68,9 +68,9 @@ int main(int argc, char** argv) {
     physics::CollisionWorld collision(world);
     physics::CharacterController controller;
     scene::Scene graph;
-    std::unique_ptr<walk_world::StreamedScene> streaming;
+    std::unique_ptr<physics::StreamedScene> streaming;
     if (streamed) {
-        streaming = std::make_unique<walk_world::StreamedScene>(world, graph.root(), collision);
+        streaming = std::make_unique<physics::StreamedScene>(world, graph.root(), collision);
         if (!streaming->preload({0, 0, 0})) { std::cerr << "Chunk preload failed\n"; return 1; }
         std::cout << "Resident collision chunks: " << collision.activeChunkCount() << '\n';
     }

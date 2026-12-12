@@ -78,7 +78,7 @@ vertrauenswürdige Module, nicht beliebige ausführbare Asset-Daten.
 
 Die GL-3.3-Oberfläche nutzt die gepinnten FuhGlGraphics-Widgets und den FuhGLCore-ForwardRenderer. Projekt, Startlevel, Platzierungen, Prefab-Entity-IDs und vorhandene Manifest-Assets sind sichtbar. Der Viewport zeichnet bewusst farbige Platzhalter aus dem tatsächlich materialisierten Node-Teilbaum, noch keine importierten Spielmodelle. Die neun TRS-Werte im Inspector werden mit „Apply transform“ als ein Command übernommen. Der Laufzeitpfad für Spiele bleibt GL 3.1.
 
-Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nutzt newline-delimited JSON-RPC 2.0 mit `initialize`, `ping`, `tools/list` und `tools/call`. Beide verwenden dieselbe Session und dieselben stabilen IDs, Validierungen und Commands. Kein Fernzugriff auf eine bereits geöffnete GUI und keine gleichzeitige Bearbeitung desselben Projektordners: der MCP-Host öffnet eine eigene Session. Der Host akzeptiert keine beliebigen Pfade oder ausführbaren Skripte. `project_save` schreibt ausschließlich das Startlevel; alle anderen Commands bleiben im Speicher. Undo/Redo sind auf 32 Dokumentzustände begrenzt. Generierte Platzierungen werden über Hybrid-Overrides geändert; Generatoren müssen nativ registriert sein (die Shell liefert noch keine Fachgeneratoren mit).
+Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nutzt newline-delimited JSON-RPC 2.0 mit `initialize`, `ping`, `tools/list` und `tools/call`. Beide verwenden dieselbe Session und dieselben stabilen IDs, Validierungen und Commands. Kein Fernzugriff auf eine bereits geöffnete GUI und keine gleichzeitige Bearbeitung desselben Projektordners: der MCP-Host öffnet eine eigene Session. Der Host akzeptiert keine beliebigen Pfade oder ausführbaren Skripte. `project_save` schreibt das Manifest (nur wenn geändert) und das Startlevel; alle anderen Commands bleiben im Speicher. Einzige Ausnahme sind die von `geo_import` heruntergeladenen Dateien. Undo/Redo laufen über die `CommandStack` aus FuhGlGraphics: jede Dokumentänderung ist ein Command mit vollständigem Vorher-/Nachher-Zustand des Level-Dokuments, begrenzt auf 32 Schritte; ein Log hält die letzten 256 Execute-/Undo-/Redo-Einträge. Ein fehlgeschlagenes Undo oder Redo lässt das Dokument unverändert. Undo/Redo stellen auch die Auswahl wieder her. `command_batch` führt bis zu 64 Edit-Edit-Commands (`level_set_transform`, `level_delete`, `level_duplicate`) als eine Transaktion aus: alle gelingen und bilden einen Undo-Schritt, sonst ändert sich nichts. Änderungen ohne Wirkung erzeugen keinen Eintrag. Die Replay-Datensätze (`{"cmd", "arguments"}`) aus `command_history` bauen das Dokument auf dem ungespeicherten Ausgangsprojekt in derselben Reihenfolge wieder auf. Generierte Platzierungen werden über Hybrid-Overrides geändert; Generatoren müssen nativ registriert sein (die Shell liefert noch keine Fachgeneratoren mit).
 
 | Tool | Zweck |
 | --- | --- |
@@ -86,10 +86,62 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `level_list` | Aufgelöste Platzierungen und Auswahl |
 | `level_select`, `level_inspect` | Stabile Placement-ID, native Prefab-Entity-IDs |
 | `level_set_transform` | ID, translation, rotation-degrees und scale (je 3 Zahlen) |
-| `command_undo`, `command_redo` | Dokumentzustand rückgängig/wiederherstellen |
-| `project_save` | Explizit speichern |
+| `level_delete` | Platzierung löschen; generierte Inhalte erhalten einen Entfernen-Override |
+| `level_duplicate` | Kopie als neue authored Platzierung (`newId` optional, sonst `<id>-copy`), wird ausgewählt |
+| `geo_import` | Echtes Gelände und OSM-Daten für eine Bounding-Box laden und als Level-Welt setzen |
+| `command_batch` | Mehrere Edit-Commands als eine Transaktion und ein Undo-Schritt |
+| `command_undo`, `command_redo` | Dokumentzustand und Auswahl rückgängig/wiederherstellen |
+| `command_history` | Undo-Tiefe, Execute-/Undo-/Redo-Log, Replay-Datensätze |
+| `project_save` | Explizit speichern: Manifest (falls geändert), dann Startlevel |
 
-Der Headless-Test `editor_session` prüft Validierung, Rollback, Undo/Redo, Save/Reload und MCP. Der Ubuntu-Smoke startet echte StdIO-MCP-Requests und rendert den Editor vor und nach einem KI-Command in einen GL-Framebuffer. `tools/editor/smoke.py` prüft Pixel und die unveränderten Projektdateien und erzeugt PNG-Aufnahmen. Noch offen: vollständiger Szenenbaum, assetbasierte Mesh-/Materialvorschau, Asset-Import, Gizmos, frei navigierbare Kamera, weitere Komponenten, Play/Stop-Isolation und langfristige Performance. Der Dungeon-Stil bleibt unabhängig.
+Der Headless-Test `editor_session` prüft Validierung, Rollback, Undo/Redo, Transaktionen, Log, Replay, History-Grenze, Save/Reload und MCP. Der Ubuntu-Smoke startet echte StdIO-MCP-Requests und rendert den Editor vor und nach einem KI-Command in einen GL-Framebuffer. `tools/editor/smoke.py` prüft Pixel und die unveränderten Projektdateien und erzeugt PNG-Aufnahmen. Der [Player](../../README.md#player-mit-geo-welt) startet ein so gespeichertes Projekt. Noch offen: Live-Nachweis der Overpass-Abfrage, Wasserflächen und Materialien in der Geo-Vorschau, frei navigierbare Kamera für große Welten, vollständiger Szenenbaum, assetbasierte Mesh-/Materialvorschau, Asset-Import, Gizmos, frei navigierbare Kamera, weitere Komponenten, Play/Stop-Isolation und langfristige Performance. Der Dungeon-Stil bleibt unabhängig.
+
+### Löschen und Duplizieren
+
+`level_delete` entfernt eine authored Platzierung. Eine generierte Platzierung erhält einen
+Override mit `replacement: null`; ihre ID bleibt reserviert. `level_duplicate` kopiert
+Prefab, Variante und Transform in eine neue authored Platzierung und wählt sie aus, auch bei
+generierten Vorlagen. Der Inspector hat dafür die Buttons „Duplicate“ und „Delete“. Beide
+Commands sind undo-fähig und in `command_batch` erlaubt.
+
+### Geo-Import (Overpass API)
+
+```text
+geo_import {"id":"plauen","bbox":[12.125,50.489,12.145,50.501],"zoom":15,"grid":257}
+```
+
+`geo_import` übernimmt den Geo-Import aus FuhGlGraphics in den Editor (Konsole, GUI und MCP):
+
+1. Prüft `id`, `bbox` (WGS84 `[lonMin, latMin, lonMax, latMax]`, höchstens 0,25° pro Seite),
+   `zoom` 8–15, optional `features` (Standard `true`) und `grid` (33–1025, Standard 257).
+2. Lädt die Höhendaten (AWS Terrain Tiles) und die OSM-Daten (Overpass API) mit
+   `fetch_terrarium.py` und `fetch_osm.py` aus `tools/geo_prep` von FuhGlGraphics, zunächst in
+   einen Staging-Ordner. Die Skripte laufen als Kindprozess ohne Shell; ihre Ausgabe geht auf
+   stderr, der MCP-Kanal bleibt sauber.
+3. Verschiebt erst vollständige Downloads nach `assets/geo/<id>.png|.json|_osm.json`. Vorhandene
+   Dateien werden nie überschrieben.
+4. Trägt `<id>-heightmap` und `<id>-osm` ins Manifest ein und setzt die [Level-Welt](levels.md#geo-welt-v2)
+   als ein Undo-Schritt. Undo entfernt nur die Referenzen; die Dateien bleiben.
+
+Der Viewport zeigt Gelände, Straßen und Gebäude aus den Chunk-Daten des FuhGlGraphics-Streamings.
+Die erzeugte Welt wird zwischengespeichert, damit Platzierungs-Commands und Undo/Redo sie nicht
+neu berechnen. Der Download braucht Python 3 und Netzwerkzugang. Den Pfad legt der Build fest
+(FuhGlGraphics-Quellen); `FUHGAME_PYTHON` und `FUHGAME_GEO_PREP_DIR` überschreiben ihn. Ohne beides
+meldet `geo_import`, dass Downloads nicht eingerichtet sind. Bei veröffentlichten Ergebnissen
+die Daten nennen: © OpenStreetMap contributors, ODbL; Terrain Tiles (AWS Open Data, Mapzen/Tilezen).
+
+Der Test `editor_session` prüft den Ablauf offline mit einem 65 × 65 px-Ausschnitt der
+FuhGlGraphics-Plauen-Beispieldaten (`examples/geo_demo/assets/geo`): Validierung, abgebrochener Download
+ohne Reste, Import, Welt-Cache, Undo/Redo, kein Überschreiben, Speichern und erneutes Öffnen.
+
+![Plauen per geo_import im Editor](../images/m3-editor-geo.png)
+
+Lauf vom 12.12.2026 in einer Cloud-Sandbox, Mesa/EGL surfaceless. Die Höhendaten kamen live
+von den AWS Terrain Tiles. Overpass war aus der Sandbox nicht erreichbar (Verbindungsabbruch auch
+mit curl), daher lief `fetch_osm.py` mit der gespeicherten echten Overpass-Antwort aus
+FuhGlGraphics (`geo-data/plauen_overpass_raw.json`, `--input`). Eine Live-Abfrage über Overpass
+ist noch nicht belegt. Höhendaten: Terrain Tiles (AWS Open Data, Mapzen/Tilezen). Kartendaten:
+© OpenStreetMap contributors, ODbL.
 
 ### Dokumentierte Framebuffer-Aufnahmen
 

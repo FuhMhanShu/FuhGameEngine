@@ -127,6 +127,43 @@ Json placementJson(const LevelPlacement& placement) {
     return result;
 }
 
+bool validWorld(const LevelWorld& world, const std::set<std::string>& assets, std::string& error) {
+    if (!assets.count(world.heightmapAssetId)) return fail(error, "Unknown world heightmap asset: " + world.heightmapAssetId);
+    if (!world.featuresAssetId.empty() &&
+        (!assets.count(world.featuresAssetId) || world.featuresAssetId == world.heightmapAssetId))
+        return fail(error, "Invalid world features asset: " + world.featuresAssetId);
+    if (world.grid < LevelWorld::minGrid || world.grid > LevelWorld::maxGrid ||
+        !std::isfinite(world.worldSize) || world.worldSize < 0 || world.worldSize > 100000 ||
+        (world.worldSize > 0 && world.worldSize < 1)) return fail(error, "Invalid world grid or size");
+    return true;
+}
+
+bool parseWorld(const Json& value, LevelWorld& output) {
+    if (!exactFields(value, {"kind", "heightmapAsset", "featuresAsset", "seed", "grid", "worldSize"}) ||
+        value.at("kind").asString() != "geo" || !value.at("heightmapAsset").isString() ||
+        (!value.at("featuresAsset").isNull() && !value.at("featuresAsset").isString()) ||
+        !integer(value.at("seed"), 0, std::numeric_limits<std::uint32_t>::max()) ||
+        !integer(value.at("grid"), LevelWorld::minGrid, LevelWorld::maxGrid) ||
+        (!value.at("worldSize").isNull() && !value.at("worldSize").isNumber())) return false;
+    output.heightmapAssetId = value.at("heightmapAsset").str;
+    output.featuresAssetId = value.at("featuresAsset").asString();
+    output.seed = static_cast<std::uint32_t>(value.at("seed").number);
+    output.grid = static_cast<int>(value.at("grid").number);
+    output.worldSize = value.at("worldSize").isNull() ? 0 : value.at("worldSize").number;
+    return value.at("featuresAsset").isNull() || !output.featuresAssetId.empty();
+}
+
+Json worldJson(const LevelWorld& world) {
+    Json result = objectValue();
+    result.obj["kind"] = stringValue("geo");
+    result.obj["heightmapAsset"] = stringValue(world.heightmapAssetId);
+    result.obj["featuresAsset"] = world.featuresAssetId.empty() ? Json{} : stringValue(world.featuresAssetId);
+    result.obj["seed"] = numberValue(world.seed);
+    result.obj["grid"] = numberValue(world.grid);
+    result.obj["worldSize"] = world.worldSize > 0 ? numberValue(world.worldSize) : Json{};
+    return result;
+}
+
 std::string asciiLower(std::string text) {
     for (char& c : text) if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
     return text;
@@ -164,6 +201,7 @@ bool validateLevel(const LevelDocument& level, const Manifest& manifest, std::st
             return fail(error, "Invalid level generator specification");
     }
     const auto assets = assetIds(manifest);
+    if (level.world && !validWorld(*level.world, assets, error)) return false;
     std::set<std::string> ids, targets;
     for (const auto& placement : level.authored) {
         if (!validPlacement(placement, assets, error)) return false;
@@ -205,6 +243,7 @@ bool encodeLevel(const LevelDocument& level, const Manifest& manifest,
     root.obj["authored"] = std::move(authored);
     root.obj["generator"] = std::move(generator);
     root.obj["overrides"] = std::move(overrides);
+    root.obj["world"] = level.world ? worldJson(*level.world) : Json{};
     auto candidate = fuhglgraphics::io::writeJson(root) + "\n";
     if (candidate.size() > maxLevelBytes) return fail(error, "Level document exceeds 1 MiB");
     output = std::move(candidate);
@@ -218,13 +257,21 @@ bool decodeLevel(const std::string& json, const Manifest& manifest,
     Json root;
     if (!fuhglgraphics::io::parseJson(json, root, &error) || !uniqueObjectKeys(json, error)) return false;
     LevelDocument candidate;
-    if (!exactFields(root, {"formatVersion", "id", "mode", "authored", "generator", "overrides"}) ||
-        !integer(root.at("formatVersion"), LevelDocument::currentFormatVersion, LevelDocument::currentFormatVersion) ||
+    // v1 has no "world" member; it is migrated in memory and saved as v2.
+    const bool legacy = integer(root.at("formatVersion"), 1, 1);
+    if (!(legacy ? exactFields(root, {"formatVersion", "id", "mode", "authored", "generator", "overrides"})
+                 : exactFields(root, {"formatVersion", "id", "mode", "authored", "generator", "overrides", "world"})) ||
+        !(legacy || integer(root.at("formatVersion"), LevelDocument::currentFormatVersion, LevelDocument::currentFormatVersion)) ||
         !root.at("id").isString() || !parseMode(root.at("mode"), candidate.mode) ||
         !root.at("authored").isArray() || !root.at("overrides").isArray() ||
         root.at("authored").arr.size() > maxPlacements || root.at("overrides").arr.size() > maxPlacements)
         return fail(error, "Invalid level document fields or version");
     candidate.id = root.at("id").str;
+    if (!legacy && !root.at("world").isNull()) {
+        LevelWorld world;
+        if (!parseWorld(root.at("world"), world)) return fail(error, "Invalid world document");
+        candidate.world = std::move(world);
+    }
     const auto& generator = root.at("generator");
     if (!generator.isNull()) {
         if (!exactFields(generator, {"id", "version", "seed", "parameters"}) ||

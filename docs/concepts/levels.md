@@ -1,4 +1,4 @@
-# Level-Dokument v1 (M3.3)
+# Level-Dokument v2 (M3.3, Geo-Welt seit M3.5)
 
 Editor und Player verwenden dieselben Headless-Dokumente aus
 `<fuhgame/project/level.hpp>` und den Szenen-Materializer aus
@@ -59,6 +59,10 @@ Ein Beispiel mit Generator und manueller Platzierung:
 }
 ```
 
+Ab `formatVersion` 2 ist zusätzlich `"world"` verpflichtend (`null` ohne Geo-Welt).
+v1-Dokumente ohne dieses Feld werden weiter gelesen, im Speicher zu v2 migriert und als
+v2 gespeichert. Höhere Versionen werden abgelehnt.
+
 Alle Felder sind verpflichtend, ungenutzte Optionen verwenden `null` bzw.
 leere Arrays. Stabile IDs folgen der v1-Konvention des Projektmanifests.
 TRS-Werte bestehen aus genau drei endlichen Zahlen; die Grenzen und
@@ -67,6 +71,37 @@ Euler-Konvention sind dieselben wie bei
 `variantAsset` ist optional (null) und muss bei Angabe ein anderer, im
 Manifest registrierter Asset-ID sein. Das Varianten-Dokument wird später
 gegen die Basis-Prefab-Datei geprüft.
+
+## Geo-Welt (v2)
+
+`world` legt echtes Gelände unter die Platzierungen. Das Level speichert nur
+Referenzen und Parameter, keine erzeugten Meshes:
+
+```json
+"world": {
+  "kind": "geo",
+  "heightmapAsset": "plauen-heightmap",
+  "featuresAsset": "plauen-osm",
+  "seed": 1,
+  "grid": 257,
+  "worldSize": null
+}
+```
+
+| Feld | Bedeutung |
+| --- | --- |
+| `heightmapAsset` | Manifest-Asset der Höhenkarte (PNG). Die Sidecar-JSON gleichen Namens liegt daneben. |
+| `featuresAsset` | Optional: OSM-Flüsse, Seen, Straßen, Gebäude und Landnutzung in Höhenkarten-Pixeln |
+| `seed` | Prozedurale Details (Vegetation, Material) |
+| `grid` | Geländeauflösung 33–1025 Samples pro Seite |
+| `worldSize` | Welteinheiten über den quadratischen Ausschnitt; `null` = echte Meter (1 Einheit = 1 m) |
+
+`generateLevelWorld()` aus `<fuhgame/project/level_world.hpp>` erzeugt daraus mit dem
+FuhGlGraphics-Geo-Import (`procedural/heightmap_import.hpp`, `procedural/geo_features.hpp`)
+eine `GeneratedWorld`. Editor und `fuhgame_player` nutzen denselben Aufruf. Prozedurale
+Siedlungen sind aus; Gebäude kommen nur aus OSM. Die Daten erzeugt der Editor-Befehl
+[`geo_import`](editor.md#geo-import-overpass-api) oder die FuhGlGraphics-Werkzeuge
+`tools/geo_prep/fetch_terrarium.py` und `fetch_osm.py`.
 
 ## Generatoren und manuelle Overrides
 

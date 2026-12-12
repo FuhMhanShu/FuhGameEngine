@@ -5,7 +5,7 @@ include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
 set(FUHGAME_FUHGLGRAPHICS_DIR "" CACHE PATH "Optional local FuhGlGraphics checkout")
-set(FUHGAME_FUHGLGRAPHICS_GIT_TAG a8a2936d4edeb70c9c0c5cd1ec374dbcd10a9ed8 CACHE STRING
+set(FUHGAME_FUHGLGRAPHICS_GIT_TAG 1df23fd0ac304da06a007187fb0889da65a62116 CACHE STRING
     "FuhGlGraphics revision used when fetching sources")
 set(FUHGLGRAPHICS_FUHGLCORE_GIT_TAG 2dea2539a518769685e093e6f28e35844b8e7ff4 CACHE STRING
     "FuhGLCore revision used by the FuhGlGraphics fetch fallback")
@@ -33,8 +33,8 @@ endif()
 add_library(fuhgameengine STATIC src/version.cpp src/fixed_step_clock.cpp src/random_stream.cpp src/configuration.cpp src/platform/application.cpp
     src/entity/registry.cpp src/entity/scene_binding.cpp src/entity/system_schedule.cpp
     src/physics/collision_world.cpp src/physics/triangle_bvh.cpp src/physics/chunk_collision.cpp src/physics/character_controller.cpp src/gameplay/third_person_camera.cpp src/gameplay/procedural_avatar.cpp
-    src/project/manifest.cpp src/project/component_schema.cpp src/project/prefab.cpp src/project/scene_prefab.cpp src/project/level.cpp src/project/level_scene.cpp
-    src/editor/session.cpp src/editor/mcp.cpp)
+    src/project/manifest.cpp src/project/component_schema.cpp src/project/prefab.cpp src/project/scene_prefab.cpp src/project/level.cpp src/project/level_scene.cpp src/project/level_world.cpp
+    src/editor/session.cpp src/editor/mcp.cpp src/editor/geo_fetch.cpp)
 add_library(FuhGameEngine::fuhgameengine ALIAS fuhgameengine)
 target_compile_features(fuhgameengine PUBLIC cxx_std_17)
 set_target_properties(fuhgameengine PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON
@@ -44,6 +44,18 @@ target_include_directories(fuhgameengine PUBLIC
     "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
 target_compile_definitions(fuhgameengine PRIVATE FUHGAME_VERSION_STRING="${PROJECT_VERSION}")
 target_link_libraries(fuhgameengine PUBLIC FuhGlGraphics::fuhglgraphics)
+# Editor geo import: the FuhGlGraphics download tools of the source tree used
+# for this build. FUHGAME_PYTHON / FUHGAME_GEO_PREP_DIR override them at run time.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(FUHGAME_FUHGLGRAPHICS_DIR)
+    set(_fuhgame_geo_prep "${FUHGAME_FUHGLGRAPHICS_DIR}/tools/geo_prep")
+elseif(DEFINED fuhglgraphics_SOURCE_DIR)
+    set(_fuhgame_geo_prep "${fuhglgraphics_SOURCE_DIR}/tools/geo_prep")
+endif()
+if(Python3_Interpreter_FOUND AND _fuhgame_geo_prep AND EXISTS "${_fuhgame_geo_prep}/fetch_terrarium.py")
+    set_source_files_properties(src/editor/geo_fetch.cpp PROPERTIES COMPILE_DEFINITIONS
+        "FUHGAME_BUILD_PYTHON=\"${Python3_EXECUTABLE}\";FUHGAME_BUILD_GEO_PREP_DIR=\"${_fuhgame_geo_prep}\"")
+endif()
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT MSVC)
     target_compile_options(fuhgameengine PRIVATE -Wall -Wextra -Wpedantic -ffp-contract=off -fstack-protector-strong)
 endif()
@@ -74,6 +86,8 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     target_link_libraries(fuhgame_scene_prefab_demo PRIVATE FuhGameEngine::fuhgameengine)
     add_executable(fuhgame_level_demo examples/level/main.cpp)
     target_link_libraries(fuhgame_level_demo PRIVATE FuhGameEngine::fuhgameengine)
+    add_executable(fuhgame_player tools/player/main.cpp)
+    target_link_libraries(fuhgame_player PRIVATE FuhGameEngine::fuhgameengine)
     add_executable(fuhgame_editor tools/editor/main.cpp)
     target_link_libraries(fuhgame_editor PRIVATE FuhGameEngine::fuhgameengine)
     include(CTest)
@@ -122,7 +136,8 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         add_test(NAME project_level COMMAND level_test)
         add_executable(editor_session_test tests/editor_session_test.cpp)
         target_link_libraries(editor_session_test PRIVATE FuhGameEngine::fuhgameengine)
-        add_test(NAME editor_session COMMAND editor_session_test "${CMAKE_CURRENT_SOURCE_DIR}/examples/editor_demo")
+        add_test(NAME editor_session COMMAND editor_session_test "${CMAKE_CURRENT_SOURCE_DIR}/examples/editor_demo"
+            "${CMAKE_CURRENT_SOURCE_DIR}/examples/geo_demo/assets/geo")
         set_tests_properties(editor_session headless_application gameplay_fixed_step gameplay_random_stream engine_configuration
             entity_registry entity_scene_binding entity_system_schedule physics_character_controller physics_chunk_collision gameplay_procedural_avatar project_manifest project_prefab project_scene_prefab project_level PROPERTIES LABELS unit)
     endif()

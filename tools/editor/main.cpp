@@ -2,6 +2,7 @@
 // authoring operations pass through the same session dispatcher as MCP.
 #include <fuhgame/editor/session.hpp>
 #include <fuhglgraphics/scene/node.hpp>
+#include <fuhglgraphics/world/streaming.hpp>
 #include <fuhglgraphics/ui/ui_root.hpp>
 #include <fuhglgraphics/ui/widgets.hpp>
 #include <fuhglgraphics/ui/text_area.hpp>
@@ -14,6 +15,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <deque>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -75,8 +77,8 @@ public:
 
         addLabel(uiRoot.root, {16,10,380,26}, "FUHGAME / EDITOR", 2.f);
         header_ = &addLabel(uiRoot.root, {16,39,670,20}, "");
-        button(uiRoot.root, {764,14,104,34}, "Undo", [this]{ command("command_undo"); });
-        button(uiRoot.root, {876,14,104,34}, "Redo", [this]{ command("command_redo"); });
+        undo_ = &button(uiRoot.root, {764,14,104,34}, "Undo", [this]{ command("command_undo"); });
+        redo_ = &button(uiRoot.root, {876,14,104,34}, "Redo", [this]{ command("command_redo"); });
         button(uiRoot.root, {988,14,116,34}, "Save level", [this]{ command("project_save"); });
 
         auto& project = panel({12,68,218,122}, "PROJECT");
@@ -111,15 +113,13 @@ public:
                 fields_[group*3+axis] = &field;
             }
         }
-        button(inspector,{0,270,266,30},"Apply transform",[this]{ applyTransform(); });
-        addLabel(inspector,{0,313,266,20},"Prefab entities (TRS)");
-        entities_ = &inspector.add<ui::ListBox>(); entities_->rect = {0,339,266,65};
+        button(inspector,{0,262,266,28},"Apply transform",[this]{ applyTransform(); });
+        duplicate_ = &button(inspector,{0,296,129,28},"Duplicate",[this]{ selectionCommand("level_duplicate"); });
+        delete_ = &button(inspector,{137,296,129,28},"Delete",[this]{ selectionCommand("level_delete"); });
+        addLabel(inspector,{0,332,266,20},"Prefab entities (TRS)");
+        entities_ = &inspector.add<ui::ListBox>(); entities_->rect = {0,356,266,50};
         auto& assets = panel({12,526,318,182},"ASSET BROWSER / MANIFEST");
-        auto& list = assets.add<ui::ListBox>(); list.rect = {0,0,302,146}; list.itemHeight = 24;
-        Json info; std::string error;
-        if (!session_.call("project_info", objectJson(), info, error)) return false;
-        for (const auto& asset : info.at("assets").arr)
-            list.items.push_back(std::string(asset.at("present").asBool() ? "[OK] " : "[!] ") + asset.at("id").str);
+        assets_ = &assets.add<ui::ListBox>(); assets_->rect = {0,0,302,146}; assets_->itemHeight = 24;
         auto& console = panel({338,526,770,182},"AI / MCP COMMAND CONSOLE");
         addLabel(console,{0,0,750,20},"Same validated tools as --mcp; enter tool name followed by JSON.");
         consoleOutput_ = &console.add<ui::TextArea>();
@@ -129,7 +129,7 @@ public:
         consoleInput_->placeholder = "level_select {\"id\":\"checkpoint\"}"; consoleInput_->maxLength = 4096;
         button(console,{628,90,126,30},"Run tool",[this]{ executeInput(); });
         consoleInput_->committed.connect([this]{ executeInput(); });
-        addLabel(console,{0,127,754,18},"Project files change only after Save level / project_save.");
+        addLabel(console,{0,127,754,18},"Files change only on Save. Geo: geo_import {id, bbox:[lon,lat,lon,lat], zoom}");
         refresh();
         return true;
     }
@@ -140,13 +140,39 @@ public:
         refresh();
         return ok;
     }
+    /// Upload the generated geo world (terrain, roads, buildings) whenever the
+    /// session's world changes; the session caches it across placement edits.
+    void updateWorld() {
+        auto world = session_.world();
+        if (world == shownWorld_) return;
+        shownWorld_ = world; worldMeshes_.clear(); worldExtent_ = 0.f;
+        if (!world) return;
+        namespace stream = fuhglgraphics::world;
+        stream::StreamParams params;
+        params.chunksPerSide = 4; params.terrainLods = params.objectLods = 1; params.streamCities = true;
+        const auto cities = stream::prepareCityChunks(*world, params);
+        for (int z = 0; z < params.chunksPerSide; ++z)
+            for (int x = 0; x < params.chunksPerSide; ++x)
+                for (const auto& entry : stream::buildChunk(*world, params, {x, z}, &cities).meshes) {
+                    if (entry.lods.empty() || entry.lods.front().vertices.empty()) continue;
+                    worldMeshes_.emplace_back();
+                    worldMeshes_.back().setMeshData(entry.lods.front());
+                }
+        worldExtent_ = std::max(world->sizeX, world->sizeZ);
+    }
     void frame(int w, int h, const Target* screen, float dt) {
+        updateWorld();
         viewport_.framebuffer.bind();
-        std::vector<fuhgl::render::DrawItem> draws{{&floor_,nullptr,math::translate({0,-0.13f,0})}};
-        for (int i = -7; i <= 7; ++i) {
-            draws.push_back({&grid_,nullptr,math::translate({0,-0.05f,float(i)})});
-            draws.push_back({&grid_,nullptr,math::translate({float(i),-0.05f,0}) *
-                math::rotateY(math::radians(90.f))});
+        std::vector<fuhgl::render::DrawItem> draws;
+        if (shownWorld_) {
+            for (auto& mesh : worldMeshes_) draws.push_back({&mesh,nullptr,math::Mat4{}});
+        } else {
+            draws.push_back({&floor_,nullptr,math::translate({0,-0.13f,0})});
+            for (int i = -7; i <= 7; ++i) {
+                draws.push_back({&grid_,nullptr,math::translate({0,-0.05f,float(i)})});
+                draws.push_back({&grid_,nullptr,math::translate({float(i),-0.05f,0}) *
+                    math::rotateY(math::radians(90.f))});
+            }
         }
         for (const auto& placement : session_.placements()) {
             const auto* anchor = session_.anchor(placement.id);
@@ -156,7 +182,15 @@ public:
         }
         fuhgl::FirstPersonCamera camera;
         camera.position = {9.f,8.f,10.f};
-        const auto direction = math::normalize(math::Vec3{0,0.7f,0} - camera.position);
+        math::Vec3 target{0,0.7f,0};
+        if (shownWorld_) {
+            // Overview of the whole imported area from the south-east.
+            const float e = worldExtent_;
+            target = {0, shownWorld_->heightAt(0.f, 0.f), 0};
+            camera.position = target + math::Vec3{0.42f*e, 0.5f*e, 0.62f*e};
+            camera.nearPlane = std::max(0.1f, e*0.002f); camera.farPlane = e*4.f;
+        }
+        const auto direction = math::normalize(target - camera.position);
         camera.yaw = std::atan2(direction.x,-direction.z); camera.pitch = std::asin(direction.y);
         camera.fovY = math::radians(46.f);
         renderer_.render(camera,draws,viewWidth,viewHeight);
@@ -173,7 +207,11 @@ private:
     fuhgl::render::Mesh proxy_, selected_, floor_, grid_;
     ui::Label *header_ = nullptr, *selectedLabel_ = nullptr, *prefabLabel_ = nullptr;
     ui::TextArea* consoleOutput_ = nullptr;
-    ui::ListBox *sceneList_ = nullptr, *entities_ = nullptr;
+    ui::Button *undo_ = nullptr, *redo_ = nullptr, *duplicate_ = nullptr, *delete_ = nullptr;
+    std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> shownWorld_;
+    std::deque<fuhgl::render::Mesh> worldMeshes_;
+    float worldExtent_ = 0.f;
+    ui::ListBox *sceneList_ = nullptr, *entities_ = nullptr, *assets_ = nullptr;
     ui::LineEdit *consoleInput_ = nullptr, *fields_[9]{};
     bool refreshing_ = false, runningInput_ = false;
 
@@ -189,8 +227,8 @@ private:
     static ui::Label& addLabel(ui::Container& p, ui::Rect rect, const std::string& text, float scale = 1.25f) {
         auto& label = p.add<ui::Label>(); label.rect = rect; label.text = text; label.fontScale = scale; return label;
     }
-    static void button(ui::Container& p, ui::Rect rect, const std::string& text, std::function<void()> callback) {
-        auto& b = p.add<ui::Button>(); b.rect = rect; b.text = text; b.clicked.connect(std::move(callback));
+    static ui::Button& button(ui::Container& p, ui::Rect rect, const std::string& text, std::function<void()> callback) {
+        auto& b = p.add<ui::Button>(); b.rect = rect; b.text = text; b.clicked.connect(std::move(callback)); return b;
     }
     void report(const std::string& line, bool ok, const Json& result, const std::string& error) {
         const auto name = line.substr(0,line.find(' '));
@@ -222,6 +260,13 @@ private:
     }
     void refresh() {
         refreshing_ = true;
+        undo_->enabled = session_.canUndo(); redo_->enabled = session_.canRedo();
+        duplicate_->enabled = delete_->enabled = !session_.selection().empty();
+        Json info; std::string error;
+        assets_->items.clear();
+        if (session_.call("project_info", objectJson(), info, error))
+            for (const auto& asset : info.at("assets").arr)
+                assets_->items.push_back(std::string(asset.at("present").asBool() ? "[OK] " : "[!] ") + asset.at("id").str);
         header_->text = session_.manifest().name + " / " + session_.level().id + (session_.dirty() ? "   [UNSAVED]" : "   [SAVED]");
         sceneList_->items.clear(); int selectedIndex = -1;
         const fuhgame::project::LevelPlacement* selectedPlacement = nullptr;
@@ -244,6 +289,11 @@ private:
             }
         }
         refreshing_ = false;
+    }
+    void selectionCommand(const char* tool) {
+        if (session_.selection().empty()) return;
+        auto args = objectJson(); args.obj["id"] = stringJson(session_.selection());
+        invoke(tool,args);
     }
     void applyTransform() {
         if (session_.selection().empty()) return;
@@ -283,6 +333,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     ed::Session session; std::string error;
+    session.setGeoFetcher(ed::defaultGeoFetcher());
     if (std::string(argv[1]) == "--mcp") {
         if (argc != 3 || !session.open(argv[2],error)) { std::cerr << error << '\n'; return 2; }
         ed::serveMcp(session,std::cin,std::cout); return 0;

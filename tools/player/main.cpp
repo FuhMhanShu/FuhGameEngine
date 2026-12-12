@@ -1,0 +1,242 @@
+// FuhGamePlayer: starts a project's start level without editor modules. It
+// reads the same versioned documents as the editor and builds the level's geo
+// world (terrain, water, roads, buildings) with project::generateLevelWorld.
+#include <fuhgame/entity/scene_binding.hpp>
+#include <fuhgame/entity/system_schedule.hpp>
+#include <fuhgame/gameplay/third_person_camera.hpp>
+#include <fuhgame/physics/character_controller.hpp>
+#include <fuhgame/physics/streamed_scene.hpp>
+#include <fuhgame/platform/application.hpp>
+#include <fuhgame/project/level_scene.hpp>
+#include <fuhgame/project/level_world.hpp>
+#include <fuhglgraphics/scene/scene.hpp>
+#include <fuhgl/gl/state.hpp>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <fstream>
+#include <iostream>
+#include <string_view>
+
+namespace {
+using namespace fuhgl::math;
+using namespace fuhgame;
+namespace scene = fuhglgraphics::scene;
+
+struct Motion { float verticalVelocity = 0.f; bool grounded = true; };
+
+struct Spawn {
+    physics::CharacterState state;
+    Vec3 direction{0, 0, -1}; ///< Along the street; used by the --once smoke run.
+};
+
+// Streets are free of buildings: stand on the nearest walkable road cell near
+// the requested point and face the direction with the longest road ahead.
+bool findSpawn(const fuhglgraphics::procedural::GeneratedWorld& world, const physics::CollisionWorld& collision,
+               const physics::CharacterController& controller, float originX, float originZ, Spawn& output) {
+    auto walkable = [&](float x, float z) {
+        physics::TerrainSample sample;
+        return collision.sampleTerrain(x, z, sample) && sample.normal.y >= 0.85f;
+    };
+    auto onRoad = [&](float x, float z) { return world.roadDistanceAt(x, z) < 1.5f && walkable(x, z); };
+    const bool hasRoads = world.roadDistanceAt(originX, originZ) < 1e8f;
+    for (int ring = 0; ring <= 80; ++ring) {
+        for (int x = -ring; x <= ring; ++x) for (int z = -ring; z <= ring; ++z) {
+            if (std::max(std::abs(x), std::abs(z)) != ring) continue;
+            const float px = originX + float(x), pz = originZ + float(z);
+            if (hasRoads ? !onRoad(px, pz) : !walkable(px, pz)) continue;
+            int best = -1;
+            for (int heading = 0; heading < 16; ++heading) {
+                const float angle = float(heading) * 3.14159265f / 8.f;
+                const Vec3 direction{std::sin(angle), 0.f, -std::cos(angle)};
+                int run = 0;
+                while (run < 8 && (hasRoads ? onRoad(px + direction.x * float(run + 1), pz + direction.z * float(run + 1))
+                                            : walkable(px + direction.x * float(run + 1), pz + direction.z * float(run + 1)))) ++run;
+                if (run > best) { best = run; output.direction = direction; }
+            }
+            if (best >= 5 && controller.spawn(collision, px, pz, output.state)) return true;
+        }
+    }
+    return false;
+}
+
+/// Surfaceless contexts have no window framebuffer: the smoke run renders to
+/// an owned target and checks that the world wrote depth.
+class DepthProbe {
+public:
+    bool create(int width, int height) {
+        if (!color_.create() || !depth_.create() || !target_.create()) return false;
+        color_.bind(); color_.storage(fuhgl::gl::GL_RGBA8, width, height);
+        depth_.bind(); depth_.storage(fuhgl::gl::GL_DEPTH_COMPONENT24, width, height);
+        target_.bind();
+        target_.attachRenderbuffer(fuhgl::Framebuffer::Attachment::Color0, color_);
+        target_.attachRenderbuffer(fuhgl::Framebuffer::Attachment::Depth, depth_);
+        return target_.isComplete();
+    }
+    void bind() const { target_.bind(); }
+    /// Color readback as a binary PPM (top row first).
+    bool save(const std::string& path, int width, int height) const {
+        bind();
+        std::vector<unsigned char> data(static_cast<std::size_t>(width) * height * 4);
+        fuhgl::gl::readPixels(0, 0, width, height, fuhgl::gl::GL_RGBA, fuhgl::gl::GL_UNSIGNED_BYTE, data.data());
+        std::ofstream file(path, std::ios::binary);
+        file << "P6\n" << width << ' ' << height << "\n255\n";
+        for (int y = height - 1; y >= 0; --y)
+            for (int x = 0; x < width; ++x) file.write(reinterpret_cast<const char*>(&data[(std::size_t(y) * width + x) * 4]), 3);
+        return bool(file);
+    }
+    bool hasDepth(int width, int height) const {
+        bind();
+        std::vector<float> depths(static_cast<std::size_t>(width) * height, 1.f);
+        fuhgl::gl::readPixels(0, 0, width, height, fuhgl::gl::GL_DEPTH_COMPONENT, fuhgl::gl::GL_FLOAT, depths.data());
+        return std::any_of(depths.begin(), depths.end(), [](float d) { return d > 0.f && d < 1.f; });
+    }
+private:
+    fuhgl::Renderbuffer color_, depth_;
+    fuhgl::Framebuffer target_;
+};
+} // namespace
+
+int main(int argc, char** argv) {
+    std::filesystem::path root;
+    bool once = false;
+    std::string screenshot;
+    for (int index = 1; index < argc; ++index) {
+        const std::string_view argument = argv[index];
+        if (argument == "--once") once = true;
+        else if (argument == "--screenshot" && index + 1 < argc) { once = true; screenshot = argv[++index]; }
+        else if (root.empty() && !argument.empty() && argument.front() != '-') root = argv[index];
+        else { root.clear(); break; }
+    }
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player PROJECT_DIR [--once] [--screenshot FILE.ppm]\n"; return 2; }
+
+    // The same validated documents and world builder as the editor.
+    std::string error;
+    project::Manifest manifest;
+    project::LevelDocument level;
+    if (!project::loadManifest(root, manifest, error) || !project::loadStartLevel(root, manifest, level, error)) {
+        std::cerr << "Cannot load project: " << error << '\n'; return 1;
+    }
+    if (!level.world) {
+        std::cerr << "Start level '" << level.id << "' has no world. The player currently needs a geo world "
+                     "(editor: geo_import).\n";
+        return 1;
+    }
+    const auto started = std::chrono::steady_clock::now();
+    fuhglgraphics::procedural::GeneratedWorld world;
+    if (!project::generateLevelWorld(root, manifest, *level.world, world, error)) {
+        std::cerr << "Cannot build the level world: " << error << '\n'; return 1;
+    }
+    std::cout << "World " << world.sizeX << " x " << world.sizeZ << " units built in "
+              << std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() << " s\n";
+
+    fuhgame::Application application;
+    if (!application.open(manifest.name, 960, 540, error)) { std::cerr << error << '\n'; return 1; }
+
+    // Placements are materialized like in the editor (their prefabs hold no
+    // meshes yet). Generated levels need registered generators: none here.
+    entity::Registry registry;
+    entity::SceneBindings bindings(registry);
+    scene::Scene graph;
+    project::ComponentSchemas schemas;
+    project::SceneComponentFactories factories;
+    fuhglgraphics::assets::AssetDatabase database;
+    project::LevelInstance instance;
+    std::vector<project::LevelPlacement> placements;
+    if (!project::registerSceneTransform(schemas, factories, error) ||
+        !project::resolveLevel(level, manifest, {}, placements, error) ||
+        !project::instantiateLevel(level, manifest, {}, schemas, root, database, factories, bindings,
+                                   graph.root(), instance, error)) {
+        std::cerr << "Cannot materialize the level: " << error << '\n'; return 1;
+    }
+    float originX = 0.f, originZ = 0.f;
+    for (const auto& placement : placements)
+        if (placement.id == "spawn") {
+            originX = float(placement.transform.translation[0]);
+            originZ = float(placement.transform.translation[2]);
+        }
+
+    // About 128 m chunks; the controller collides with streamed geometry.
+    physics::CollisionWorld collision(world);
+    physics::CharacterController controller;
+    const int chunks = std::clamp(int(std::ceil(std::max(world.sizeX, world.sizeZ) / 128.f)), 2, 16);
+    physics::StreamedScene streaming(world, graph.root(), collision, chunks);
+    if (!streaming.preload({originX, 0.f, originZ})) { std::cerr << "Chunk preload failed\n"; return 1; }
+    Spawn spawn;
+    if (!findSpawn(world, collision, controller, originX, originZ, spawn)) { std::cerr << "No walkable spawn\n"; return 1; }
+    std::cout << "Spawn at " << spawn.state.feet.x << ", " << spawn.state.feet.y << ", " << spawn.state.feet.z
+              << "; resident chunks: " << collision.activeChunkCount() << '\n';
+
+    fuhgl::render::Mesh playerMesh;
+    const auto& settings = controller.settings();
+    fuhgl::render::shapes::box(playerMesh, {settings.radius, settings.height * 0.5f, settings.radius}, {0.9f, 0.2f, 0.1f});
+    auto& playerNode = graph.root().createChild("player");
+    playerNode.translation = spawn.state.feet;
+    playerNode.attach<scene::MeshComponent>().addMesh(&playerMesh).localOffset = translate({0.f, settings.height * 0.5f, 0.f});
+    const auto player = registry.create();
+    if (!bindings.bind(player, playerNode) || !registry.emplace<Motion>(player, Motion{})) return 1;
+
+    entity::SystemSchedule systems;
+    gameplay::ThirdPersonCamera camera;
+    auto& window = application.window();
+    camera.attach(window);
+    bool jumpPressed = false, failed = false;
+    window.setKeyCallback([&](fuhgl::Key key, fuhgl::Action action) {
+        camera.onKey(key, action);
+        if (action == fuhgl::Action::Press && key == fuhgl::Key::Escape) window.setShouldClose(true);
+        if (action == fuhgl::Action::Press && key == fuhgl::Key::Space) jumpPressed = true;
+    });
+    systems.add({"character", entity::Phase::Fixed, 0, {entity::ComponentAccess::write<Motion>(), entity::ComponentAccess::read<entity::SceneBinding>()}},
+        [&](entity::Registry& state, const entity::SystemStep& step) {
+            const Vec3 direction = once ? spawn.direction :
+                camera.groundForward() * float(camera.isDown(fuhgl::Key::W) - camera.isDown(fuhgl::Key::S)) +
+                camera.groundRight() * float(camera.isDown(fuhgl::Key::D) - camera.isDown(fuhgl::Key::A));
+            auto* motion = state.get<Motion>(player);
+            const auto* binding = state.get<entity::SceneBinding>(player);
+            auto* node = binding ? binding->node() : nullptr;
+            if (!motion || !node) { failed = true; return; }
+            physics::CharacterState character{node->translation, motion->verticalVelocity, motion->grounded};
+            if (!controller.step(collision, character, {direction.x, direction.z}, jumpPressed, static_cast<float>(step.seconds))) {
+                failed = true; return;
+            }
+            motion->verticalVelocity = character.verticalVelocity;
+            motion->grounded = character.grounded;
+            const entity::LocalPose pose{character.feet, node->rotation, node->scale};
+            if (!bindings.applyPose(player, pose, pose, 1.f)) failed = true;
+            jumpPressed = false;
+        });
+    auto update = [&](double seconds) {
+        if (!bindings.synchronize() || systems.run(entity::Phase::Fixed, registry, {seconds, 0.0}) != 1) failed = true;
+        if (failed) window.setShouldClose(true);
+    };
+    if (once) {
+        using namespace std::chrono_literals;
+        for (int tick = 0; tick < 60 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
+        if (failed || length(playerNode.translation - spawn.state.feet) < 0.5f) { std::cerr << "Player did not move\n"; return 1; }
+    }
+
+    auto& renderer = application.renderer();
+    renderer.setClearColor({0.55f, 0.68f, 0.82f});
+    renderer.setAmbient({0.35f, 0.35f, 0.35f});
+    renderer.addLight(fuhgl::render::Light::directional({0.4f, -1.f, -0.3f}, {1.f, 0.95f, 0.85f}, 1.3f));
+    DepthProbe probe;
+    if (once && !probe.create(960, 540)) return 1;
+    scene::FrameData frame;
+    bool rendered = false;
+    application.run(update, [&](int width, int height, double) {
+        if (!streaming.update(playerNode.translation)) { failed = true; window.setShouldClose(true); return; }
+        camera.follow(collision, playerNode.translation + Vec3{0, 1.2f, 0});
+        graph.fillFrame(frame, &camera, width, height);
+        if (once) probe.bind();
+        renderer.render(camera, frame.view.items, width, height);
+        if (once) {
+            rendered = probe.hasDepth(960, 540) && frame.view.items.size() > 2 &&
+                (screenshot.empty() || probe.save(screenshot, 960, 540));
+            window.setShouldClose(true);
+        }
+    });
+    if (failed || (once && !rendered)) { std::cerr << "Player smoke test failed\n"; return 1; }
+    if (once) std::cout << "Project geo world: load, streaming collision, movement and depth readback passed\n";
+    return 0;
+}

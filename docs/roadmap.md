@@ -46,7 +46,7 @@ Die [Nachweisübersicht](traceability.md) trennt vorhandene Tests von geplanten 
 2. Komponenten-Schema und Prefabs über ECS, SceneBinding und AssetDatabase.
 3. Level-Dokument mit handgebauten, generierten und hybriden Szenen.
 4. FuhGameEditor-Shell: erste Lieferung mit Projektbrowser, Placement-Viewport, Inspector, Asset-Liste und gemeinsamen GUI-/MCP-Commands; vollständiger Szenenbaum, Gizmos und Import bleiben offen.
-5. Transaktionale Commands, Undo/Redo, Drag-and-Drop sowie unabhängige Play-Sitzung.
+5. Transaktionale Commands, Undo/Redo, Drag-and-Drop sowie unabhängige Play-Sitzung. Geliefert: Command-Stack mit Log, Replay und Batch-Transaktionen, Löschen/Duplizieren von Platzierungen, Geo-Import (Gelände + OSM über Overpass) als Level-Welt, `fuhgame_player` startet die Geo-Welt eines Projekts (Vorgriff auf Schritt 7); offen: Drag-and-Drop, Play-Sitzung.
 6. Modularer Raum-/Dungeongenerator (Upstream) und Generator-/Epochen-Asset-Panels (Editor).
 7. Erster projektgetriebener Laufzeitstart, reproduzierbarer Abnahmetest und Tutorial.
 

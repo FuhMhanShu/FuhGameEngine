@@ -1,0 +1,13 @@
+{
+  "formatVersion": 1,
+  "projectId": "geo-demo",
+  "name": "Geo Demo Plauen",
+  "engineVersion": "0.1.0",
+  "startLevel": "levels/town.json",
+  "modules": [],
+  "assets": [
+    {"id": "spawn-point", "path": "prefabs/spawn-point.json"},
+    {"id": "plauen-mini-heightmap", "path": "assets/geo/plauen-mini.png"},
+    {"id": "plauen-mini-osm", "path": "assets/geo/plauen-mini_osm.json"}
+  ]
+}
