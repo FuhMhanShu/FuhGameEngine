@@ -14,7 +14,7 @@ Powered by FuhGlGraphics by FuhMhanShu · [Projekt](https://github.com/FuhMhanSh
 - Kartendaten © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright) (Overpass API)
 - Höhendaten: Terrain Tiles (AWS Open Data, Mapzen/Tilezen), [Attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)
 
-`tests/fixtures/geo/` ist ein kleiner Ausschnitt der Plauen-Beispieldaten aus FuhGlGraphics und
+`examples/geo_demo/assets/geo/` ist ein kleiner Ausschnitt der Plauen-Beispieldaten aus FuhGlGraphics und
 unterliegt denselben Angaben.
 
 Diese Angaben beziehen sich auf die standardmäßig gepinnten Quellen. Bei eigenen Checkouts sind die dort enthaltenen Lizenztexte maßgeblich.

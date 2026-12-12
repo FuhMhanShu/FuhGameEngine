@@ -94,7 +94,7 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `command_history` | Undo-Tiefe, Execute-/Undo-/Redo-Log, Replay-Datensätze |
 | `project_save` | Explizit speichern: Manifest (falls geändert), dann Startlevel |
 
-Der Headless-Test `editor_session` prüft Validierung, Rollback, Undo/Redo, Transaktionen, Log, Replay, History-Grenze, Save/Reload und MCP. Der Ubuntu-Smoke startet echte StdIO-MCP-Requests und rendert den Editor vor und nach einem KI-Command in einen GL-Framebuffer. `tools/editor/smoke.py` prüft Pixel und die unveränderten Projektdateien und erzeugt PNG-Aufnahmen. Noch offen: Live-Nachweis der Overpass-Abfrage, Wasserflächen und Materialien in der Geo-Vorschau, frei navigierbare Kamera für große Welten, vollständiger Szenenbaum, assetbasierte Mesh-/Materialvorschau, Asset-Import, Gizmos, frei navigierbare Kamera, weitere Komponenten, Play/Stop-Isolation und langfristige Performance. Der Dungeon-Stil bleibt unabhängig.
+Der Headless-Test `editor_session` prüft Validierung, Rollback, Undo/Redo, Transaktionen, Log, Replay, History-Grenze, Save/Reload und MCP. Der Ubuntu-Smoke startet echte StdIO-MCP-Requests und rendert den Editor vor und nach einem KI-Command in einen GL-Framebuffer. `tools/editor/smoke.py` prüft Pixel und die unveränderten Projektdateien und erzeugt PNG-Aufnahmen. Der [Player](../../README.md#player-mit-geo-welt) startet ein so gespeichertes Projekt. Noch offen: Live-Nachweis der Overpass-Abfrage, Wasserflächen und Materialien in der Geo-Vorschau, frei navigierbare Kamera für große Welten, vollständiger Szenenbaum, assetbasierte Mesh-/Materialvorschau, Asset-Import, Gizmos, frei navigierbare Kamera, weitere Komponenten, Play/Stop-Isolation und langfristige Performance. Der Dungeon-Stil bleibt unabhängig.
 
 ### Löschen und Duplizieren
 
@@ -131,7 +131,7 @@ meldet `geo_import`, dass Downloads nicht eingerichtet sind. Bei veröffentlicht
 die Daten nennen: © OpenStreetMap contributors, ODbL; Terrain Tiles (AWS Open Data, Mapzen/Tilezen).
 
 Der Test `editor_session` prüft den Ablauf offline mit einem 65 × 65 px-Ausschnitt der
-FuhGlGraphics-Plauen-Beispieldaten (`tests/fixtures/geo`): Validierung, abgebrochener Download
+FuhGlGraphics-Plauen-Beispieldaten (`examples/geo_demo/assets/geo`): Validierung, abgebrochener Download
 ohne Reste, Import, Welt-Cache, Undo/Redo, kein Überschreiben, Speichern und erneutes Öffnen.
 
 ![Plauen per geo_import im Editor](../images/m3-editor-geo.png)

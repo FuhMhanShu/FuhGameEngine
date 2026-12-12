@@ -98,7 +98,7 @@ Referenzen und Parameter, keine erzeugten Meshes:
 
 `generateLevelWorld()` aus `<fuhgame/project/level_world.hpp>` erzeugt daraus mit dem
 FuhGlGraphics-Geo-Import (`procedural/heightmap_import.hpp`, `procedural/geo_features.hpp`)
-eine `GeneratedWorld`. Editor und späterer Player nutzen denselben Aufruf. Prozedurale
+eine `GeneratedWorld`. Editor und `fuhgame_player` nutzen denselben Aufruf. Prozedurale
 Siedlungen sind aus; Gebäude kommen nur aus OSM. Die Daten erzeugt der Editor-Befehl
 [`geo_import`](editor.md#geo-import-overpass-api) oder die FuhGlGraphics-Werkzeuge
 `tools/geo_prep/fetch_terrarium.py` und `fetch_osm.py`.
