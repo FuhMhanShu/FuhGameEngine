@@ -75,8 +75,8 @@ public:
 
         addLabel(uiRoot.root, {16,10,380,26}, "FUHGAME / EDITOR", 2.f);
         header_ = &addLabel(uiRoot.root, {16,39,670,20}, "");
-        button(uiRoot.root, {764,14,104,34}, "Undo", [this]{ command("command_undo"); });
-        button(uiRoot.root, {876,14,104,34}, "Redo", [this]{ command("command_redo"); });
+        undo_ = &button(uiRoot.root, {764,14,104,34}, "Undo", [this]{ command("command_undo"); });
+        redo_ = &button(uiRoot.root, {876,14,104,34}, "Redo", [this]{ command("command_redo"); });
         button(uiRoot.root, {988,14,116,34}, "Save level", [this]{ command("project_save"); });
 
         auto& project = panel({12,68,218,122}, "PROJECT");
@@ -173,6 +173,7 @@ private:
     fuhgl::render::Mesh proxy_, selected_, floor_, grid_;
     ui::Label *header_ = nullptr, *selectedLabel_ = nullptr, *prefabLabel_ = nullptr;
     ui::TextArea* consoleOutput_ = nullptr;
+    ui::Button *undo_ = nullptr, *redo_ = nullptr;
     ui::ListBox *sceneList_ = nullptr, *entities_ = nullptr;
     ui::LineEdit *consoleInput_ = nullptr, *fields_[9]{};
     bool refreshing_ = false, runningInput_ = false;
@@ -189,8 +190,8 @@ private:
     static ui::Label& addLabel(ui::Container& p, ui::Rect rect, const std::string& text, float scale = 1.25f) {
         auto& label = p.add<ui::Label>(); label.rect = rect; label.text = text; label.fontScale = scale; return label;
     }
-    static void button(ui::Container& p, ui::Rect rect, const std::string& text, std::function<void()> callback) {
-        auto& b = p.add<ui::Button>(); b.rect = rect; b.text = text; b.clicked.connect(std::move(callback));
+    static ui::Button& button(ui::Container& p, ui::Rect rect, const std::string& text, std::function<void()> callback) {
+        auto& b = p.add<ui::Button>(); b.rect = rect; b.text = text; b.clicked.connect(std::move(callback)); return b;
     }
     void report(const std::string& line, bool ok, const Json& result, const std::string& error) {
         const auto name = line.substr(0,line.find(' '));
@@ -222,6 +223,7 @@ private:
     }
     void refresh() {
         refreshing_ = true;
+        undo_->enabled = session_.canUndo(); redo_->enabled = session_.canRedo();
         header_->text = session_.manifest().name + " / " + session_.level().id + (session_.dirty() ? "   [UNSAVED]" : "   [SAVED]");
         sceneList_->items.clear(); int selectedIndex = -1;
         const fuhgame::project::LevelPlacement* selectedPlacement = nullptr;

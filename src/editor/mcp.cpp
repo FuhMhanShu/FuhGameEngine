@@ -41,8 +41,16 @@ Json toolCatalog() {
     add("level_select", "Select an existing placement by stable ID.", idSchema);
     add("level_inspect", "Read a placement and its native prefab entity IDs.", idSchema);
     add("level_set_transform", "Replace a placement's complete local TRS; generated content becomes a hybrid override.", transform);
-    add("command_undo", "Undo one document edit.", empty);
-    add("command_redo", "Redo one document edit.", empty);
+    const auto step = obj({{"type", str("object")}, {"properties", obj({{"tool", obj({{"type", str("string")},
+        {"enum", arr({str("level_set_transform")})}})}, {"arguments", obj({{"type", str("object")}})}})},
+        {"required", arr({str("tool")})}, {"additionalProperties", boolean(false)}});
+    const auto batch = schema(obj({{"label", obj({{"type", str("string")}, {"maxLength", numberValue(128)}})},
+        {"commands", obj({{"type", str("array")}, {"items", step}, {"minItems", numberValue(1)}, {"maxItems", numberValue(64)}})}}),
+        arr({str("commands")}));
+    add("command_batch", "Apply several edit tools as one transaction: all succeed and form one undo step, or nothing changes.", batch);
+    add("command_undo", "Undo one document edit (a batch counts as one).", empty);
+    add("command_redo", "Redo one document edit (a batch counts as one).", empty);
+    add("command_history", "Read undo depth, the execute/undo/redo log and the replay records of applied edits.", empty);
     add("project_save", "Explicitly save the current authored start level to its manifest path.", empty);
     return tools;
 }

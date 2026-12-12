@@ -1,6 +1,7 @@
 #pragma once
 
 #include <fuhgame/project/level_scene.hpp>
+#include <fuhglgraphics/command/command.hpp>
 
 #include <memory>
 #include <istream>
@@ -27,13 +28,20 @@ public:
     const std::vector<project::LevelPlacement>& placements() const { return placements_; }
     const std::string& selection() const { return selection_; }
     bool dirty() const;
-    bool canUndo() const { return !undo_.empty(); }
-    bool canRedo() const { return !redo_.empty(); }
+    bool canUndo() const { return history_.canUndo(); }
+    bool canRedo() const { return history_.canRedo(); }
+    /// Undo depth limit and the bounded execute/undo/redo log of this session.
+    static constexpr std::size_t historyLimit = 32;
+    const fuhglgraphics::command::CommandStack& history() const { return history_; }
+    /// Applied edits as {"cmd": tool, "arguments": {...}} records. Calling each
+    /// record in order on the freshly opened project reproduces the document.
+    std::vector<fuhglgraphics::io::Json> replayLog() const { return history_.replayLog(); }
     /// Borrowed node, invalidated by a successful document edit/open.
     const fuhglgraphics::scene::Node* anchor(const std::string& id) const;
     std::vector<std::string> entityIds(const std::string& id) const;
 
-    /// The single command dispatcher. IDs, not runtime handles or paths,
+    /// The single command dispatcher. Every document mutation, including a
+    /// command_batch transaction, becomes exactly one undoable history entry. IDs, not runtime handles or paths,
     /// are accepted. Returns structured data or a diagnostic.
     bool call(const std::string& tool, const fuhglgraphics::io::Json& arguments,
               fuhglgraphics::io::Json& result, std::string& error);
@@ -41,20 +49,27 @@ public:
 
 private:
     struct Runtime;
+    class DocumentEdit;
+    bool mutate(const std::string& tool, const fuhglgraphics::io::Json& arguments,
+                const std::vector<project::LevelPlacement>& placements, project::LevelDocument& document,
+                fuhglgraphics::io::Json& result, std::string& error) const;
+    bool batch(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
+    bool step(bool undo, std::string& error);
     bool prepare(const project::LevelDocument& document, const project::Manifest& manifest,
                  const std::filesystem::path& root, const project::LevelGenerators& generators,
                  std::unique_ptr<Runtime>& runtime, std::vector<project::LevelPlacement>& placements,
                  std::string& error) const;
     bool replace(project::LevelDocument document, std::string& error);
-    bool edit(project::LevelDocument document, std::string& error);
+    bool commit(const std::string& tool, const fuhglgraphics::io::Json& arguments,
+                project::LevelDocument document, std::string& error);
     std::filesystem::path root_;
     project::Manifest manifest_;
     project::LevelDocument level_;
     project::LevelGenerators generators_;
     std::unique_ptr<Runtime> runtime_;
     std::vector<project::LevelPlacement> placements_;
-    std::vector<project::LevelDocument> undo_, redo_;
-    std::string selection_, savedDocument_;
+    fuhglgraphics::command::CommandStack history_;
+    std::string selection_, savedDocument_, historyFault_;
 };
 
 /// MCP tool descriptors and newline-delimited JSON-RPC transport. A host runs
