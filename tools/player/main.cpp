@@ -9,6 +9,7 @@
 #include <fuhgame/platform/application.hpp>
 #include <fuhgame/project/level_scene.hpp>
 #include <fuhgame/project/level_world.hpp>
+#include <fuhgame/runtime/play_session.hpp>
 #include <fuhglgraphics/scene/scene.hpp>
 #include <fuhgl/gl/state.hpp>
 
@@ -25,41 +26,6 @@ using namespace fuhgame;
 namespace scene = fuhglgraphics::scene;
 
 struct Motion { float verticalVelocity = 0.f; bool grounded = true; };
-
-struct Spawn {
-    physics::CharacterState state;
-    Vec3 direction{0, 0, -1}; ///< Along the street; used by the --once smoke run.
-};
-
-// Streets are free of buildings: stand on the nearest walkable road cell near
-// the requested point and face the direction with the longest road ahead.
-bool findSpawn(const fuhglgraphics::procedural::GeneratedWorld& world, const physics::CollisionWorld& collision,
-               const physics::CharacterController& controller, float originX, float originZ, Spawn& output) {
-    auto walkable = [&](float x, float z) {
-        physics::TerrainSample sample;
-        return collision.sampleTerrain(x, z, sample) && sample.normal.y >= 0.85f;
-    };
-    auto onRoad = [&](float x, float z) { return world.roadDistanceAt(x, z) < 1.5f && walkable(x, z); };
-    const bool hasRoads = world.roadDistanceAt(originX, originZ) < 1e8f;
-    for (int ring = 0; ring <= 80; ++ring) {
-        for (int x = -ring; x <= ring; ++x) for (int z = -ring; z <= ring; ++z) {
-            if (std::max(std::abs(x), std::abs(z)) != ring) continue;
-            const float px = originX + float(x), pz = originZ + float(z);
-            if (hasRoads ? !onRoad(px, pz) : !walkable(px, pz)) continue;
-            int best = -1;
-            for (int heading = 0; heading < 16; ++heading) {
-                const float angle = float(heading) * 3.14159265f / 8.f;
-                const Vec3 direction{std::sin(angle), 0.f, -std::cos(angle)};
-                int run = 0;
-                while (run < 8 && (hasRoads ? onRoad(px + direction.x * float(run + 1), pz + direction.z * float(run + 1))
-                                            : walkable(px + direction.x * float(run + 1), pz + direction.z * float(run + 1)))) ++run;
-                if (run > best) { best = run; output.direction = direction; }
-            }
-            if (best >= 5 && controller.spawn(collision, px, pz, output.state)) return true;
-        }
-    }
-    return false;
-}
 
 /// Surfaceless contexts have no window framebuffer: the smoke run renders to
 /// an owned target and checks that the world wrote depth.
@@ -163,8 +129,10 @@ int main(int argc, char** argv) {
     const int chunks = std::clamp(int(std::ceil(std::max(world.sizeX, world.sizeZ) / 128.f)), 2, 16);
     physics::StreamedScene streaming(world, graph.root(), collision, chunks);
     if (!streaming.preload({originX, 0.f, originZ})) { std::cerr << "Chunk preload failed\n"; return 1; }
-    Spawn spawn;
-    if (!findSpawn(world, collision, controller, originX, originZ, spawn)) { std::cerr << "No walkable spawn\n"; return 1; }
+    struct { physics::CharacterState state; Vec3 direction{0, 0, -1}; } spawn;
+    if (!runtime::findStreetSpawn(world, collision, controller, originX, originZ, spawn.state, spawn.direction)) {
+        std::cerr << "No walkable spawn\n"; return 1;
+    }
     std::cout << "Spawn at " << spawn.state.feet.x << ", " << spawn.state.feet.y << ", " << spawn.state.feet.z
               << "; resident chunks: " << collision.activeChunkCount() << '\n';
 

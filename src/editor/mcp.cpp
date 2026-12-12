@@ -63,6 +63,15 @@ Json toolCatalog() {
     add("command_undo", "Undo one document edit (a batch counts as one).", empty);
     add("command_redo", "Redo one document edit (a batch counts as one).", empty);
     add("command_history", "Read undo depth, the execute/undo/redo log and the replay records of applied edits.", empty);
+    add("game_play", "Start an isolated play run of the current (unsaved) level; needs a level world. Never changes the document.", empty);
+    add("game_pause", "Pause or resume the play run's frame clock.", schema(obj({{"paused", obj({{"type", str("boolean")}})}}), arr({str("paused")})));
+    const auto move = obj({{"type", str("array")}, {"items", obj({{"type", str("number")}, {"minimum", numberValue(-1)}, {"maximum", numberValue(1)}})},
+        {"minItems", numberValue(2)}, {"maxItems", numberValue(2)}});
+    add("game_step", "Advance the play run by fixed 1/60 s ticks with world X/Z movement and an optional jump (also while paused).",
+        schema(obj({{"ticks", obj({{"type", str("integer")}, {"minimum", numberValue(1)}, {"maximum", numberValue(600)}})},
+            {"move", move}, {"jump", obj({{"type", str("boolean")}})}}), arr({str("ticks")})));
+    add("game_stop", "Stop the play run and release all runtime entities and colliders.", empty);
+    add("game_state", "Read play state: running, paused, ticks, player position, collision chunks, entities.", empty);
     add("project_save", "Explicitly save the manifest (if changed) and the start level.", empty);
     return tools;
 }

@@ -2,6 +2,7 @@
 
 #include <fuhgame/editor/geo_fetch.hpp>
 #include <fuhgame/project/level_scene.hpp>
+#include <fuhgame/runtime/play_session.hpp>
 #include <fuhglgraphics/command/command.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
 
@@ -43,6 +44,11 @@ public:
     /// Applied edits as {"cmd": tool, "arguments": {...}} records. Calling each
     /// record in order on the freshly opened project reproduces the document.
     std::vector<fuhglgraphics::io::Json> replayLog() const { return history_.replayLog(); }
+    /// The isolated play run (game_play .. game_stop). It copies the document at
+    /// start; edits, undo and save never reach a running session and the
+    /// session never changes the document. The GUI drives it with update().
+    runtime::PlaySession& play() { return play_; }
+    const runtime::PlaySession& play() const { return play_; }
     /// Borrowed node, invalidated by a successful document edit/open.
     const fuhglgraphics::scene::Node* anchor(const std::string& id) const;
     std::vector<std::string> entityIds(const std::string& id) const;
@@ -69,6 +75,8 @@ private:
     bool batch(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
     bool geoImport(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
     bool step(bool undo, std::string& error);
+    bool game(const std::string& tool, const fuhglgraphics::io::Json& arguments,
+              fuhglgraphics::io::Json& result, std::string& error);
     bool prepare(const State& state, const std::filesystem::path& root, std::unique_ptr<Runtime>& runtime,
                  std::vector<project::LevelPlacement>& placements, std::string& error) const;
     bool replace(State state, std::string& error);
@@ -83,6 +91,7 @@ private:
     std::vector<project::LevelPlacement> placements_;
     fuhglgraphics::command::CommandStack history_;
     GeoFetcher geoFetcher_;
+    runtime::PlaySession play_;
     // The last generated world, keyed by its spec and files, so undo/redo and
     // placement edits do not regenerate a town on every command.
     mutable std::string worldKey_;

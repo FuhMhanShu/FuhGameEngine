@@ -159,6 +159,7 @@ bool Session::open(const std::filesystem::path& root, std::string& error, LevelG
         generators_ = std::move(previous);
         return false;
     }
+    play_.stop();
     root_ = std::move(canonicalRoot); manifest_ = std::move(state.manifest); level_ = std::move(state.level);
     runtime_ = std::move(runtime); placements_ = std::move(placements);
     savedState_ = encodeState({level_, manifest_}); history_.clear(); history_.clearLog();
@@ -397,6 +398,53 @@ bool Session::geoImport(const Json& args, Json& response, std::string& error) {
         {"dirty", boolean(dirty())}});
     return true;
 }
+bool Session::game(const std::string& tool, const Json& args, Json& response, std::string& error) {
+    auto state = [&] {
+        const auto feet = play_.playerFeet();
+        return object({{"running", boolean(play_.running())}, {"paused", boolean(play_.paused())},
+            {"ticks", numberValue(static_cast<double>(play_.ticks()))},
+            {"player", play_.running() ? vector({feet.x, feet.y, feet.z}) : Json{}},
+            {"grounded", boolean(play_.grounded())}, {"collisionChunks", numberValue(static_cast<double>(play_.activeChunks()))},
+            {"entities", numberValue(static_cast<double>(play_.entityCount()))}});
+    };
+    if (tool == "game_state" && args.size() == 0) {
+    } else if (tool == "game_play" && args.size() == 0) {
+        if (play_.running()) return fail(error, "Already playing; game_stop first");
+        if (!play_.start(root_, manifest_, level_, generators_, world(), error)) return false;
+    } else if (tool == "game_stop" && args.size() == 0) {
+        if (!play_.running()) return fail(error, "Not playing");
+        play_.stop();
+    } else if (tool == "game_pause" && exactFields(args, {"paused"}) && args.at("paused").type == Json::Type::Bool) {
+        if (!play_.running()) return fail(error, "Not playing");
+        play_.setPaused(args.at("paused").boolean);
+    } else if (tool == "game_step") {
+        for (const auto& member : args.obj)
+            if (member.first != "ticks" && member.first != "move" && member.first != "jump")
+                return fail(error, "game_step: unknown argument " + member.first);
+        const auto& ticks = args.at("ticks");
+        if (!ticks.isNumber() || std::trunc(ticks.number) != ticks.number || ticks.number < 1 || ticks.number > 600)
+            return fail(error, "game_step: ticks must be an integer 1..600");
+        runtime::PlayInput input;
+        if (args.contains("move")) {
+            const auto& move = args.at("move");
+            if (!move.isArray() || move.size() != 2 || !move[0].isNumber() || !move[1].isNumber() ||
+                std::abs(move[0].number) > 1 || std::abs(move[1].number) > 1)
+                return fail(error, "game_step: move must be [x, z] in -1..1");
+            input.move = {float(move[0].number), float(move[1].number)};
+        }
+        if (args.contains("jump")) {
+            if (args.at("jump").type != Json::Type::Bool) return fail(error, "game_step: jump must be a boolean");
+            input.jump = args.at("jump").boolean;
+        }
+        // Single-stepping is how a paused game is advanced; it works either way.
+        for (int i = 0; i < int(ticks.number); ++i) {
+            if (!play_.step(runtime::PlaySession::fixedStep, input, error)) return false;
+            input.jump = false;
+        }
+    } else return fail(error, "Unknown tool or invalid arguments: " + tool);
+    response = state();
+    return true;
+}
 bool Session::call(const std::string& tool, const Json& args, Json& result, std::string& error) {
     error.clear();
     if (!runtime_) return fail(error, "No project open");
@@ -437,6 +485,8 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         std::string selectAfter;
         if (!mutate(tool, args, placements_, document, response, selectAfter, error) ||
             !commit(tool, args, {std::move(document), manifest_}, std::move(selectAfter), error)) return false;
+    } else if (tool.rfind("game_", 0) == 0) {
+        if (!game(tool, args, response, error)) return false;
     } else if (tool == "geo_import") {
         if (!geoImport(args, response, error)) return false;
     } else if (tool == "command_batch") {

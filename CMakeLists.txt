@@ -34,6 +34,7 @@ add_library(fuhgameengine STATIC src/version.cpp src/fixed_step_clock.cpp src/ra
     src/entity/registry.cpp src/entity/scene_binding.cpp src/entity/system_schedule.cpp
     src/physics/collision_world.cpp src/physics/triangle_bvh.cpp src/physics/chunk_collision.cpp src/physics/character_controller.cpp src/gameplay/third_person_camera.cpp src/gameplay/procedural_avatar.cpp
     src/project/manifest.cpp src/project/component_schema.cpp src/project/prefab.cpp src/project/scene_prefab.cpp src/project/level.cpp src/project/level_scene.cpp src/project/level_world.cpp
+    src/runtime/play_session.cpp
     src/editor/session.cpp src/editor/mcp.cpp src/editor/geo_fetch.cpp)
 add_library(FuhGameEngine::fuhgameengine ALIAS fuhgameengine)
 target_compile_features(fuhgameengine PUBLIC cxx_std_17)
@@ -137,7 +138,7 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         add_executable(editor_session_test tests/editor_session_test.cpp)
         target_link_libraries(editor_session_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME editor_session COMMAND editor_session_test "${CMAKE_CURRENT_SOURCE_DIR}/examples/editor_demo"
-            "${CMAKE_CURRENT_SOURCE_DIR}/examples/geo_demo/assets/geo")
+            "${CMAKE_CURRENT_SOURCE_DIR}/examples/geo_demo")
         set_tests_properties(editor_session headless_application gameplay_fixed_step gameplay_random_stream engine_configuration
             entity_registry entity_scene_binding entity_system_schedule physics_character_controller physics_chunk_collision gameplay_procedural_avatar project_manifest project_prefab project_scene_prefab project_level PROPERTIES LABELS unit)
     endif()

@@ -1,1 +1,1 @@
-{"platform":["core"],"gameplay":["physics"],"project":["entity"],"editor":["project"]}
+{"platform":["core"],"gameplay":["physics"],"project":["entity"],"runtime":["entity","physics","project"],"editor":["project","runtime"]}
