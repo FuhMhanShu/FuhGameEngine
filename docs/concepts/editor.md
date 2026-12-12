@@ -92,13 +92,13 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `command_batch` | Mehrere Edit-Commands als eine Transaktion und ein Undo-Schritt |
 | `command_undo`, `command_redo` | Dokumentzustand und Auswahl rückgängig/wiederherstellen |
 | `command_history` | Undo-Tiefe, Execute-/Undo-/Redo-Log, Replay-Datensätze |
-| `game_play`, `game_stop` | Isolierte Play-Sitzung des aktuellen (auch ungespeicherten) Levels starten/beenden |
+| `game_play`, `game_stop` | Isolierte Play-Sitzung des aktuellen (auch ungespeicherten) Levels starten/beenden; ohne Welt auf flachem Boden |
 | `game_pause` | `{"paused": bool}`: Spieltakt anhalten/fortsetzen |
 | `game_step` | `ticks` (1–600 feste 1/60-s-Schritte), optional `move` [x, z] und `jump`; auch pausiert |
 | `game_state` | Laufend/pausiert, Ticks, Spielerposition, Kollisions-Chunks, Entities |
 | `project_save` | Explizit speichern: Manifest (falls geändert), dann Startlevel |
 
-Der Headless-Test `editor_session` prüft Validierung, Rollback, Undo/Redo, Transaktionen, Log, Replay, History-Grenze, Save/Reload und MCP. Der Ubuntu-Smoke startet echte StdIO-MCP-Requests und rendert den Editor vor und nach einem KI-Command in einen GL-Framebuffer. `tools/editor/smoke.py` prüft Pixel und die unveränderten Projektdateien und erzeugt PNG-Aufnahmen. Der [Player](../../README.md#player-mit-geo-welt) startet ein so gespeichertes Projekt. Noch offen: Play für Level ohne Welt, Live-Nachweis der Overpass-Abfrage, Wasserflächen und Materialien in der Geo-Vorschau, frei navigierbare Kamera für große Welten, vollständiger Szenenbaum, assetbasierte Mesh-/Materialvorschau, Asset-Import, Gizmos, frei navigierbare Kamera, weitere Komponenten, langfristige Performance. Der Dungeon-Stil bleibt unabhängig.
+Der Headless-Test `editor_session` prüft Validierung, Rollback, Undo/Redo, Transaktionen, Log, Replay, History-Grenze, Save/Reload und MCP. Der Ubuntu-Smoke startet echte StdIO-MCP-Requests und rendert den Editor vor und nach einem KI-Command in einen GL-Framebuffer. `tools/editor/smoke.py` prüft Pixel und die unveränderten Projektdateien und erzeugt PNG-Aufnahmen. Der [Player](../../README.md#player-mit-geo-welt) startet ein so gespeichertes Projekt. Noch offen: Live-Nachweis der Overpass-Abfrage, Wasserflächen und Materialien in der Geo-Vorschau, frei navigierbare Kamera für große Welten, vollständiger Szenenbaum, assetbasierte Mesh-/Materialvorschau, Asset-Import, Gizmos, frei navigierbare Kamera, weitere Komponenten, langfristige Performance. Der Dungeon-Stil bleibt unabhängig.
 
 ### Löschen und Duplizieren
 
@@ -120,7 +120,8 @@ Dokumentstand. Die Figur startet wie im Player auf der nächsten Straße bei der
 
 In der GUI schalten „Play/Stop“ und „Pause/Resume“ die Sitzung; der Viewport folgt der Figur von
 hinten, W/A/S/D oder die Pfeiltasten bewegen sie (Blick nach Norden), die Leertaste springt. Ein
-Level ohne Welt kann noch nicht gespielt werden. Der Test `editor_session` prüft Isolation,
+Level ohne Welt läuft auf einer flachen Grundfläche (`runtime::buildPlayWorld`, wie im Player);
+sie existiert nur zur Laufzeit und ändert das Dokument nicht. Der Test `editor_session` prüft Isolation,
 Pause und Einzelschritt, Freigabe beim Stop und unveränderte Projektdateien.
 
 ### Geo-Import (Overpass API)

@@ -98,8 +98,12 @@ bool playChecks(const fs::path& plainProject, const fs::path& geoProject) {
         return ok;
     };
     ed::Session plain;
-    if (!check(plain.open(plainProject, error) && !plain.console("game_play", response, error) &&
-               error.find("level world") != std::string::npos, "Play needs a world")) return false;
+    // A level without a world plays on flat ground sized to its placements.
+    if (!check(plain.open(plainProject, error) && plain.console("game_play", response, error) &&
+               plain.play().playerFeet().y == 0.f, "Play on flat ground") ||
+        !check(plain.console(R"(game_step {"ticks":30,"move":[1,0]})", response, error) &&
+               plain.play().playerFeet().x > 0.5f && plain.play().grounded(), "Walk on flat ground") ||
+        !check(plain.console("game_stop", response, error) && !plain.dirty() && !plain.world(), "Flat world stays runtime-only")) return false;
     ed::Session session;
     const auto levelBytes = fileText(geoProject / "levels/town.json");
     const auto manifestBytes = fileText(geoProject / "project.json");

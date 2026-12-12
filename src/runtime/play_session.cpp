@@ -1,5 +1,6 @@
 #include <fuhgame/runtime/play_session.hpp>
 #include <fuhgame/physics/chunk_collision.hpp>
+#include <fuhgame/project/level_world.hpp>
 #include <fuhglgraphics/world/streaming.hpp>
 
 #include <algorithm>
@@ -42,6 +43,17 @@ bool findStreetSpawn(const fuhglgraphics::procedural::GeneratedWorld& world, con
         }
     }
     return false;
+}
+
+bool buildPlayWorld(const std::filesystem::path& root, const project::Manifest& manifest,
+                    const project::LevelDocument& level, const std::vector<project::LevelPlacement>& placements,
+                    fuhglgraphics::procedural::GeneratedWorld& output, std::string& error) {
+    if (level.world) return project::generateLevelWorld(root, manifest, *level.world, output, error);
+    double extent = 0;
+    for (const auto& placement : placements)
+        extent = std::max({extent, std::abs(placement.transform.translation[0]), std::abs(placement.transform.translation[2])});
+    const float size = float(std::clamp(2.0 * (extent + 32.0), 64.0, 4096.0));
+    return project::generateFlatWorld(size, output, error);
 }
 
 struct PlaySession::State {
@@ -103,15 +115,19 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
                         const project::LevelDocument& level, const project::LevelGenerators& generators,
                         std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world, std::string& error) {
     stop();
-    if (!world || !level.world)
-        return fail(error, "Play needs a level world (editor: geo_import); this level has none");
+    std::vector<project::LevelPlacement> placements;
+    if (!project::resolveLevel(level, manifest, generators, placements, error)) return false;
+    if (!world) {
+        if (level.world) return fail(error, "The level world has not been generated");
+        auto flat = std::make_shared<fuhglgraphics::procedural::GeneratedWorld>();
+        if (!buildPlayWorld(root, manifest, level, placements, *flat, error)) return false;
+        world = std::move(flat);
+    }
     auto state = std::make_unique<State>(std::move(world));
     project::ComponentSchemas schemas;
     project::SceneComponentFactories factories;
     fuhglgraphics::assets::AssetDatabase database;
-    std::vector<project::LevelPlacement> placements;
     if (!project::registerSceneTransform(schemas, factories, error) ||
-        !project::resolveLevel(level, manifest, generators, placements, error) ||
         !project::instantiateLevel(level, manifest, generators, schemas, root, database, factories,
                                    state->bindings, state->graph, state->level, error)) return false;
     float originX = 0.f, originZ = 0.f;

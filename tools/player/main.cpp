@@ -1,6 +1,7 @@
 // FuhGamePlayer: starts a project's start level without editor modules. It
 // reads the same versioned documents as the editor and builds the level's geo
-// world (terrain, water, roads, buildings) with project::generateLevelWorld.
+// world (terrain, water, roads, buildings) with project::generateLevelWorld, or
+// flat ground for a level without one (runtime::buildPlayWorld).
 #include <fuhgame/entity/scene_binding.hpp>
 #include <fuhgame/entity/system_schedule.hpp>
 #include <fuhgame/gameplay/third_person_camera.hpp>
@@ -84,14 +85,12 @@ int main(int argc, char** argv) {
     if (!project::loadManifest(root, manifest, error) || !project::loadStartLevel(root, manifest, level, error)) {
         std::cerr << "Cannot load project: " << error << '\n'; return 1;
     }
-    if (!level.world) {
-        std::cerr << "Start level '" << level.id << "' has no world. The player currently needs a geo world "
-                     "(editor: geo_import).\n";
-        return 1;
-    }
+    // Geo world, or flat ground for a level without one.
+    std::vector<project::LevelPlacement> resolved;
+    if (!project::resolveLevel(level, manifest, {}, resolved, error)) { std::cerr << "Cannot resolve the level: " << error << '\n'; return 1; }
     const auto started = std::chrono::steady_clock::now();
     fuhglgraphics::procedural::GeneratedWorld world;
-    if (!project::generateLevelWorld(root, manifest, *level.world, world, error)) {
+    if (!runtime::buildPlayWorld(root, manifest, level, resolved, world, error)) {
         std::cerr << "Cannot build the level world: " << error << '\n'; return 1;
     }
     std::cout << "World " << world.sizeX << " x " << world.sizeZ << " units built in "
@@ -205,6 +204,6 @@ int main(int argc, char** argv) {
         }
     });
     if (failed || (once && !rendered)) { std::cerr << "Player smoke test failed\n"; return 1; }
-    if (once) std::cout << "Project geo world: load, streaming collision, movement and depth readback passed\n";
+    if (once) std::cout << "Project level world: load, streaming collision, movement and depth readback passed\n";
     return 0;
 }
