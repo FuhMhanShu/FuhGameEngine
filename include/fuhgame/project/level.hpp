@@ -12,6 +12,10 @@
 namespace fuhgame::project {
 
 enum class LevelMode { Authored, Procedural, Hybrid };
+/// Camera a play session starts with; optional "camera" member, absent = Behind.
+enum class LevelCamera { Behind, Above, Eyes };
+const char* levelCameraName(LevelCamera camera) noexcept;
+bool parseLevelCamera(const std::string& name, LevelCamera& camera) noexcept;
 
 /// Placement TRS is local to the level. It is separate from the prefab's
 /// own root TRS; the runtime uses existing parent nodes to compose them.
@@ -113,6 +117,7 @@ struct LevelDocument {
     std::optional<LevelGeneratorSpec> generator;
     std::vector<GeneratedOverride> overrides;
     std::optional<LevelWorld> world;
+    LevelCamera camera = LevelCamera::Behind;
 };
 
 /// A trusted generator must deterministically produce placements in a stable

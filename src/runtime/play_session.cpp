@@ -94,7 +94,32 @@ bool findDungeonSpawn(const project::LevelDungeonContent& content, const physics
     for (int ring = 0; ring <= 12; ++ring)
         for (int i = -ring; i <= ring; ++i) for (int j = -ring; j <= ring; ++j)
             if (std::max(std::abs(i), std::abs(j)) == ring &&
-                controller.spawn(collision, x + 0.5f * float(i), z + 0.5f * float(j), state)) return true;
+                controller.spawn(collision, x + 0.5f * float(i), z + 0.5f * float(j), state)) {
+                // Face open space: keep the portal direction when it is free, else turn
+                // in 45 degree steps toward the direction with the most room ahead.
+                const Vec3 eye = state.feet + Vec3{0.f, 0.9f, 0.f};
+                const float reach = 3.f;
+                auto freeDistance = [&](Vec3 dir) {
+                    float free = reach;
+                    physics::RayHit hit;
+                    if (collision.raycastMeshes(eye, eye + dir * reach, hit, physics::allLayers))
+                        free = std::min(free, fuhgl::math::length(Vec3{hit.position.x - eye.x, 0.f, hit.position.z - eye.z}));
+                    if (collision.raycast(eye, eye + dir * reach, hit, physics::allLayers))
+                        free = std::min(free, fuhgl::math::length(Vec3{hit.position.x - eye.x, 0.f, hit.position.z - eye.z}));
+                    return free;
+                };
+                Vec3 best = direction;
+                float bestFree = freeDistance(direction);
+                for (int step = 1; step < 8 && bestFree < reach; ++step) {
+                    const float angle = 0.785398f * float(step);
+                    const float c = std::cos(angle), s = std::sin(angle);
+                    const Vec3 dir{direction.x * c - direction.z * s, 0.f, direction.x * s + direction.z * c};
+                    const float free = freeDistance(dir);
+                    if (free > bestFree + 0.01f) { best = dir; bestFree = free; }
+                }
+                direction = best;
+                return true;
+            }
     return false;
 }
 

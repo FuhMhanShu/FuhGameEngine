@@ -15,6 +15,8 @@ Hast du etwas gebaut? Dann probier es aus!
 | E | Tür öffnen oder schließen (im Dungeon) |
 | C | Kamera wechseln: von hinten, von oben, aus den Augen |
 
+Mit welcher Kamera dein Level startet, stellst du im Reiter „Spiel“ unten bei **Start-Kamera** ein.
+
 ![Die Spielfigur läuft durch das Level](../images/tutorial/spielen.png)
 
 - **Pause** hält das Spiel an. **Weiter** lässt es weiterlaufen.

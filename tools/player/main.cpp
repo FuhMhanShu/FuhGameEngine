@@ -221,6 +221,7 @@ int main(int argc, char** argv) {
     auto& window = application.window();
     camera.attach(window);
     camera.lookAlong(spawn.direction); // start looking where the spawn faces
+    camera.setMode(gameplay::CameraMode(int(level.camera))); // the level's start camera (same order)
     bool jumpPressed = false, interactPressed = false, failed = false;
     std::uint64_t ticks = 0;
     int titleTicks = 0; ///< the window title shows the last trigger message for 4 s

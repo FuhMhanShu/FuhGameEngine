@@ -39,6 +39,7 @@ project_save
 | `level_snap_to_ground` | Auf den Boden setzen |
 | `world_set_dungeon` | Dungeon bauen oder ändern (fehlende Felder bleiben, wie sie sind) |
 | `world_clear` | Welt entfernen |
+| `level_set_camera` | Start-Kamera des Levels: `behind`, `above` oder `eyes` |
 | `dungeon_room_override` | Raum ändern (`room`, `tag`, `type`, `clearProps`) |
 | `dungeon_spawn_rules` | Alle Regeln „Was erscheint in den Räumen?“ setzen |
 | `prop_catalog` | Alle Dinge einer Epoche (`era`: `medieval`, `antique`, `modern`) |
