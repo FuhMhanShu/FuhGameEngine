@@ -42,7 +42,16 @@ struct LevelDungeonContent {
     fuhglgraphics::procedural::DungeonLevel level; ///< room overrides applied (props/lights filtered)
     std::vector<DungeonPropMesh> props;
     std::vector<std::string> roomTags;             ///< per room id; "" = no tag
+    /// Placements from the spawn rules on room spawn sockets, facing the room
+    /// center. IDs "dungeon-r<room>-s<socket>" are stable for one layout.
+    std::vector<LevelPlacement> spawns;
+    std::vector<unsigned> spawnRooms;              ///< room of each spawn
 };
+
+/// Add the dungeon's spawns to a copy of the level as authored placements, so
+/// resolveLevel/instantiateLevel materialize them for a game run. Fails when an
+/// authored placement already uses a spawn ID.
+bool appendDungeonSpawns(LevelDocument& level, const LevelDungeonContent& dungeon, std::string& error);
 
 /// Generate a dungeon world (kind Dungeon) with the FuhGlGraphics modular
 /// dungeon generator and apply its room overrides (which must match the

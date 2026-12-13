@@ -121,6 +121,7 @@ public:
         if (!uiRoot.create() || !viewport_.create(viewWidth, viewHeight) || !renderer_.create()) return false;
         fuhgl::render::shapes::box(proxy_, {0.6f,0.6f,0.6f}, {0.22f,0.65f,0.79f});
         fuhgl::render::shapes::box(player_, {1.f,1.f,1.f}, {0.9f,0.2f,0.1f});
+        fuhgl::render::shapes::box(spawnMarker_, {0.25f,0.45f,0.25f}, {0.75f,0.2f,0.95f});
         fuhgl::render::shapes::box(selected_, {0.6f,0.6f,0.6f}, {0.98f,0.67f,0.23f});
         fuhgl::render::shapes::box(floor_, {7.f,0.06f,7.f}, {0.21f,0.25f,0.30f});
         fuhgl::render::shapes::box(grid_, {7.f,0.012f,0.014f}, {0.34f,0.38f,0.43f});
@@ -327,6 +328,11 @@ public:
             draws.push_back({&selected_,nullptr,math::translate(room.center + math::Vec3{0,0.06f,0}) *
                 math::scale(math::Vec3{room.halfInterior.x/0.6f, 0.05f, room.halfInterior.z/0.6f})});
         }
+        if (shownDungeon_) // spawn-rule spawns: violet posts on their sockets
+            for (const auto& spawn : shownDungeon_->spawns) {
+                const auto& t = spawn.transform.translation;
+                draws.push_back({&spawnMarker_,nullptr,math::translate({float(t[0]), float(t[1]) + 0.45f, float(t[2])})});
+            }
         if (dragPoint_) {
             const float s = shownWorld_ ? std::max(1.f, worldExtent_/150.f) : 1.f; // dungeons use room scale
             draws.push_back({&selected_,nullptr,math::translate(*dragPoint_ + math::Vec3{0,0.3f*s,0}) * math::scale(math::Vec3{s,s,s})});
@@ -470,7 +476,7 @@ private:
     ed::Session& session_;
     Target viewport_;
     fuhgl::render::ForwardRenderer renderer_;
-    fuhgl::render::Mesh proxy_, selected_, floor_, grid_, player_;
+    fuhgl::render::Mesh proxy_, selected_, floor_, grid_, player_, spawnMarker_;
     bool keys_[4]{}, jump_ = false;
     ui::Label *header_ = nullptr, *selectedLabel_ = nullptr, *prefabLabel_ = nullptr;
     ui::TextArea* consoleOutput_ = nullptr;
@@ -629,8 +635,9 @@ private:
         worldStats_->text = std::string{};
         if (const auto content = session_.dungeon()) {
             const auto& level = content->level;
-            worldStats_->text = std::to_string(level.rooms.size()) + " rooms, " + std::to_string(level.portals.size()) + " portals, " +
-                                std::to_string(content->props.size()) + " props";
+            worldStats_->text = std::to_string(level.rooms.size()) + " rooms, " +
+                                std::to_string(content->props.size()) + " props, " +
+                                std::to_string(content->spawns.size()) + " spawns";
             for (const auto& room : level.rooms) {
                 std::string tag = room.id == level.entrance ? "  [IN]" : room.id == level.exit ? "  [EXIT]" : "";
                 if (room.id < content->roomTags.size() && !content->roomTags[room.id].empty()) tag += "  <" + content->roomTags[room.id] + ">";

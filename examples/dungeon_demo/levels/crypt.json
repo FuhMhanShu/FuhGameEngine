@@ -5,5 +5,6 @@
   "authored": [],
   "generator": null,
   "overrides": [],
-  "world": {"kind":"dungeon","seed":7,"era":"medieval","gridWidth":6,"gridDepth":6,"roomCount":9,"loops":2,"largeRoomChance":0.45,"cellSize":9,"doorChance":0.5,"furnish":true,"ornate":true}
+  "world": {"kind":"dungeon","seed":7,"era":"medieval","gridWidth":6,"gridDepth":6,"roomCount":9,"loops":2,"largeRoomChance":0.45,"cellSize":9,"doorChance":0.5,"furnish":true,"ornate":true,
+           "spawnRules":[{"tag":null,"roomType":null,"prefabAsset":"marker","count":1}]}
 }

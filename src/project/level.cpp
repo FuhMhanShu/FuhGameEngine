@@ -131,7 +131,13 @@ bool inRange(double value, double minimum, double maximum) {
     return std::isfinite(value) && value >= minimum && value <= maximum;
 }
 
-bool validDungeon(const LevelDungeon& d, std::string& error) {
+bool knownRoomType(const std::string& type) {
+    for (const char* name : {"entrance", "exit", "hall", "chamber", "storage", "vault", "workshop"})
+        if (type == name) return true;
+    return false;
+}
+
+bool validDungeon(const LevelDungeon& d, const std::set<std::string>& assets, std::string& error) {
     if (d.era != "medieval" && d.era != "antique" && d.era != "modern") return fail(error, "Unknown dungeon era: " + d.era);
     if (d.gridWidth < 2 || d.gridWidth > 24 || d.gridDepth < 2 || d.gridDepth > 24 || d.roomCount < 2 || d.roomCount > 64 ||
         d.roomCount > d.gridWidth * d.gridDepth || d.loops < 0 || d.loops > 64 || !inRange(d.largeRoomChance, 0, 1) ||
@@ -147,13 +153,20 @@ bool validDungeon(const LevelDungeon& d, std::string& error) {
             (!o.tag.empty() && !validId(o.tag)) || (o.tag.empty() && !o.clearProps))
             return fail(error, "Invalid dungeon room override for room " + std::to_string(o.room));
     }
+    if (d.spawnRules.size() > 32) return fail(error, "Too many dungeon spawn rules");
+    for (const auto& rule : d.spawnRules) {
+        if (!assets.count(rule.prefabAssetId)) return fail(error, "Unknown dungeon spawn prefab: " + rule.prefabAssetId);
+        if ((!rule.tag.empty() && !validId(rule.tag)) || (!rule.roomType.empty() && !knownRoomType(rule.roomType)) ||
+            rule.count < 1 || rule.count > 4)
+            return fail(error, "Invalid dungeon spawn rule for " + rule.prefabAssetId + " (tag ID, known room type, count 1..4)");
+    }
     return true;
 }
 
 bool validWorld(const LevelWorld& world, const std::set<std::string>& assets, std::string& error) {
     if (world.kind == LevelWorldKind::Dungeon) {
         if (!world.heightmapAssetId.empty() || !world.featuresAssetId.empty()) return fail(error, "A dungeon world references no geo assets");
-        return validDungeon(world.dungeon, error);
+        return validDungeon(world.dungeon, assets, error);
     }
     if (!assets.count(world.heightmapAssetId)) return fail(error, "Unknown world heightmap asset: " + world.heightmapAssetId);
     if (!world.featuresAssetId.empty() &&
@@ -166,12 +179,16 @@ bool validWorld(const LevelWorld& world, const std::set<std::string>& assets, st
 }
 
 bool parseDungeon(const Json& value, LevelWorld& output) {
-    // "roomOverrides" is optional: {"topologyHash": "<decimal>", "rooms": [{room, tag, clearProps}]}.
-    const bool hasOverrides = value.isObject() && value.contains("roomOverrides");
-    if (!(hasOverrides ? exactFields(value, {"kind", "seed", "era", "gridWidth", "gridDepth", "roomCount", "loops", "largeRoomChance",
-                                             "cellSize", "doorChance", "furnish", "ornate", "roomOverrides"})
-                       : exactFields(value, {"kind", "seed", "era", "gridWidth", "gridDepth", "roomCount", "loops", "largeRoomChance",
-                                             "cellSize", "doorChance", "furnish", "ornate"})) ||
+    // Optional members: "roomOverrides" and "spawnRules".
+    if (!value.isObject()) return false;
+    const bool hasOverrides = value.contains("roomOverrides"), hasRules = value.contains("spawnRules");
+    std::vector<std::string> fields{"kind", "seed", "era", "gridWidth", "gridDepth", "roomCount", "loops", "largeRoomChance",
+                                    "cellSize", "doorChance", "furnish", "ornate"};
+    if (hasOverrides) fields.push_back("roomOverrides");
+    if (hasRules) fields.push_back("spawnRules");
+    if (value.size() != fields.size()) return false;
+    for (const auto& field : fields) if (!value.contains(field)) return false;
+    if (
         !integer(value.at("seed"), 0, std::numeric_limits<std::uint32_t>::max()) || !value.at("era").isString() ||
         !integer(value.at("gridWidth"), 2, 24) || !integer(value.at("gridDepth"), 2, 24) ||
         !integer(value.at("roomCount"), 2, 64) || !integer(value.at("loops"), 0, 64) ||
@@ -201,6 +218,18 @@ bool parseDungeon(const Json& value, LevelWorld& output) {
                 (!room.at("tag").isNull() && !room.at("tag").isString()) || !room.at("clearProps").isBool()) return false;
             d.roomOverrides.push_back({static_cast<unsigned>(room.at("room").number), room.at("tag").asString(),
                                        room.at("clearProps").boolean});
+        }
+    }
+    if (hasRules) {
+        const auto& rules = value.at("spawnRules");
+        if (!rules.isArray() || rules.size() > 32) return false;
+        for (const auto& rule : rules.arr) {
+            if (!exactFields(rule, {"tag", "roomType", "prefabAsset", "count"}) ||
+                (!rule.at("tag").isNull() && !rule.at("tag").isString()) ||
+                (!rule.at("roomType").isNull() && !rule.at("roomType").isString()) ||
+                !rule.at("prefabAsset").isString() || !integer(rule.at("count"), 1, 4)) return false;
+            d.spawnRules.push_back({rule.at("tag").asString(), rule.at("roomType").asString(), rule.at("prefabAsset").str,
+                                    static_cast<int>(rule.at("count").number)});
         }
     }
     return true;
@@ -253,6 +282,18 @@ Json worldJson(const LevelWorld& world) {
             overrides.obj["topologyHash"] = stringValue(d.overridesTopology);
             overrides.obj["rooms"] = std::move(rooms);
             result.obj["roomOverrides"] = std::move(overrides);
+        }
+        if (!d.spawnRules.empty()) {
+            Json rules; rules.type = Json::Type::Array;
+            for (const auto& rule : d.spawnRules) {
+                Json item = objectValue();
+                item.obj["tag"] = rule.tag.empty() ? Json{} : stringValue(rule.tag);
+                item.obj["roomType"] = rule.roomType.empty() ? Json{} : stringValue(rule.roomType);
+                item.obj["prefabAsset"] = stringValue(rule.prefabAssetId);
+                item.obj["count"] = numberValue(rule.count);
+                rules.arr.push_back(std::move(item));
+            }
+            result.obj["spawnRules"] = std::move(rules);
         }
         return result;
     }

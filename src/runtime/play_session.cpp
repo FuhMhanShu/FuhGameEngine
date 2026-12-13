@@ -256,10 +256,16 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
 }
 
 bool PlaySession::start(const std::filesystem::path& root, const project::Manifest& manifest,
-                        const project::LevelDocument& level, const project::LevelGenerators& generators,
+                        const project::LevelDocument& levelSource, const project::LevelGenerators& generators,
                         std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world,
                         std::shared_ptr<const project::LevelDungeonContent> dungeon, std::string& error) {
     stop();
+    project::LevelDocument withSpawns;
+    if (dungeon && !dungeon->spawns.empty()) { // spawn-rule placements become real instances
+        withSpawns = levelSource;
+        if (!project::appendDungeonSpawns(withSpawns, *dungeon, error)) return false;
+    }
+    const project::LevelDocument& level = dungeon && !dungeon->spawns.empty() ? withSpawns : levelSource;
     std::vector<project::LevelPlacement> placements;
     if (!project::resolveLevel(level, manifest, generators, placements, error)) return false;
     const bool isDungeon = level.world && level.world->kind == project::LevelWorldKind::Dungeon;

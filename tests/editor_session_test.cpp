@@ -242,6 +242,37 @@ bool dungeonChecks(const fs::path& project) {
                other.console("project_info", otherInfo, error) && otherInfo.at("world").at("topologyHash").asString() == first,
                "Same parameters, same layout")) return false;
     if (!doorChecks(*session.dungeon())) return false;
+    // Spawn rules: one marker per room but the entrance, two more in the boss room.
+    const auto rooms = static_cast<std::size_t>(info.at("world").at("rooms").size());
+    if (!check(session.console("game_play", response, error), "Play without spawns")) return false;
+    const auto plainEntities = response.at("entities").number;
+    if (!check(session.console("game_stop", response, error), "Stop plain run") ||
+        !check(session.console(R"(dungeon_spawn_rules {"rules":[{"prefabAsset":"marker"},{"tag":"boss","prefabAsset":"tower","count":2}]})",
+                               response, error) && response.at("spawnRules").size() == 2, "Set spawn rules") ||
+        !check(session.console("project_info", info, error) && info.at("world").at("spawns").size() == rooms - 1 + 2, "Spawns listed") ||
+        !check(!session.console(R"(dungeon_spawn_rules {"rules":[{"prefabAsset":"ghost"}]})", response, error), "Reject an unknown prefab") ||
+        !check(!session.console(R"(dungeon_spawn_rules {"rules":[{"prefabAsset":"marker","roomType":"attic"}]})", response, error),
+               "Reject an unknown room type") ||
+        !check(!session.console(R"(dungeon_spawn_rules {"rules":[{"prefabAsset":"marker","count":5}]})", response, error),
+               "Reject too many per room")) return false;
+    {
+        const auto content = session.dungeon();
+        bool onSockets = true, bossTowers = false;
+        for (std::size_t i = 0; i < content->spawns.size(); ++i) {
+            const auto& spawn = content->spawns[i];
+            bool found = false;
+            for (const auto& socket : content->level.sockets)
+                found = found || (std::abs(socket.position.x - float(spawn.transform.translation[0])) < 1e-4f &&
+                                  std::abs(socket.position.z - float(spawn.transform.translation[2])) < 1e-4f &&
+                                  socket.name.rfind("room/" + std::to_string(content->spawnRooms[i]) + "/spawn_", 0) == 0);
+            onSockets = onSockets && found && content->spawnRooms[i] != content->level.entrance;
+            bossTowers = bossTowers || (content->spawnRooms[i] == 3 && spawn.prefabAssetId == "tower");
+        }
+        if (!check(onSockets && bossTowers, "Spawns sit on room spawn sockets")) return false;
+    }
+    if (!check(session.console("game_play", response, error) && response.at("entities").number > plainEntities, "Spawns are instantiated") ||
+        !check(session.console("game_stop", response, error) && session.console("command_undo", response, error) &&
+               session.level().world->dungeon.spawnRules.empty() && session.dungeon()->spawns.empty(), "Undo spawn rules")) return false;
     // Play: spawn in the entrance room, walk, collide.
     const auto& play = session.play();
     if (!check(session.console("game_play", response, error) && play.running() && play.grounded() &&
@@ -300,7 +331,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 23, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 24, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);

@@ -101,9 +101,12 @@ int main(int argc, char** argv) {
     if (isDungeon && !project::generateLevelDungeon(*level.world, dungeon, error)) {
         std::cerr << "Cannot build the dungeon: " << error << '\n'; return 1;
     }
+    if (isDungeon && !project::appendDungeonSpawns(level, dungeon, error)) {
+        std::cerr << "Cannot place the dungeon spawns: " << error << '\n'; return 1;
+    }
     if (isDungeon)
         std::cout << "Dungeon: " << dungeon.level.rooms.size() << " rooms, " << dungeon.level.portals.size() << " portals, "
-                  << dungeon.props.size() << " props\n";
+                  << dungeon.props.size() << " props, " << dungeon.spawns.size() << " spawns\n";
     std::cout << "World " << world.sizeX << " x " << world.sizeZ << " units built in "
               << std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() << " s\n";
 

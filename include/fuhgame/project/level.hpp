@@ -56,6 +56,17 @@ struct DungeonRoomOverride {
     bool clearProps = false; ///< Remove generated furniture and lights (doors stay)
 };
 
+/// Places a prefab on the spawn sockets of matching rooms when the level is
+/// played. Rooms match by tag (room override) or by generator room type; with
+/// neither, every room except the entrance matches. Rules apply in order and
+/// never share a socket.
+struct DungeonSpawnRule {
+    std::string tag;            ///< "" = any tag
+    std::string roomType;       ///< "" = any type; entrance, exit, hall, chamber, storage, vault, workshop
+    std::string prefabAssetId;  ///< manifest prefab
+    int count = 1;              ///< 1..4 per room (fewer when the room has fewer sockets)
+};
+
 struct LevelDungeon {
     std::string era = "medieval";     ///< "medieval", "antique" or "modern"
     int gridWidth = 6, gridDepth = 6; ///< 2..24 cells each
@@ -70,6 +81,7 @@ struct LevelDungeon {
     /// generator's topology hash (decimal) must match, else generation fails.
     std::string overridesTopology;
     std::vector<DungeonRoomOverride> roomOverrides; ///< sorted by room, unique, at most 64
+    std::vector<DungeonSpawnRule> spawnRules;       ///< at most 32
 };
 
 /// The world under the placements (format v2): imported real-world terrain

@@ -165,6 +165,33 @@ und meldet die Anzahl; Epoche, Türen oder Zierrat ändern den Graphen nicht. `L
 enthält die gefilterten Requisiten und `roomTags` je Raum; Spielcode kann darüber z. B. den
 Bossraum finden.
 
+### Spawn-Regeln
+
+Das optionale Feld `spawnRules` (höchstens 32 Regeln) setzt Prefabs auf die Spawn-Sockel
+(`room/<id>/spawn_<n>`, 2–4 je Raum) passender Räume:
+
+```json
+"spawnRules": [
+  {"tag": null, "roomType": null, "prefabAsset": "marker", "count": 1},
+  {"tag": "boss", "roomType": null, "prefabAsset": "boss", "count": 2}
+]
+```
+
+| Feld | Bedeutung |
+| --- | --- |
+| `tag` | nur Räume mit diesem Override-Tag, oder `null` |
+| `roomType` | nur Räume dieses Typs (`entrance`, `exit`, `hall`, `chamber`, `storage`, `vault`, `workshop`), oder `null` |
+| `prefabAsset` | Prefab-Asset aus dem Manifest |
+| `count` | 1–4 Instanzen je Raum, solange freie Sockel da sind |
+
+Sind `tag` und `roomType` gesetzt, müssen beide passen; ohne beide gilt die Regel für alle Räume
+außer dem Eingang. Regeln belegen die Sockel in Regelreihenfolge, Räume nach ID, und teilen sich
+keinen Sockel. Jeder Spawn blickt zur Raummitte und heißt `dungeon-r<raum>-s<sockel>`. Da Regeln
+an Tags und Typen hängen, überstehen sie einen Reroll. `LevelDungeonContent::spawns` enthält die
+Platzierungen; Play-Sitzung und `fuhgame_player` hängen sie per `appendDungeonSpawns` an eine Kopie
+des Levels und instanziieren sie wie authored Platzierungen. Eine authored Platzierung mit einer
+Spawn-ID ist dann ein Fehler.
+
 ## Generatoren und manuelle Overrides
 
 `LevelGenerators` ist eine Registry vertrauenswürdiger nativer Strategien.

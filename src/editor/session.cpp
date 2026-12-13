@@ -59,13 +59,19 @@ Json dungeonDocumentJson(const LevelWorld& world) {
                                     {"clearProps", boolean(o.clearProps)}}));
     result.obj["roomOverrides"] = object({{"topologyHash", world.dungeon.overridesTopology.empty() ? Json{} :
         stringValue(world.dungeon.overridesTopology)}, {"rooms", rooms}});
+    auto rules = arrayValue();
+    for (const auto& rule : world.dungeon.spawnRules)
+        rules.arr.push_back(object({{"tag", rule.tag.empty() ? Json{} : stringValue(rule.tag)},
+            {"roomType", rule.roomType.empty() ? Json{} : stringValue(rule.roomType)},
+            {"prefabAsset", stringValue(rule.prefabAssetId)}, {"count", numberValue(rule.count)}}));
+    result.obj["spawnRules"] = std::move(rules);
     return result;
 }
 
 bool mutating(const std::string& tool) {
     return tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
         tool == "level_snap_to_ground" || tool == "level_place" || tool == "world_set_dungeon" || tool == "world_clear" ||
-        tool == "dungeon_room_override";
+        tool == "dungeon_room_override" || tool == "dungeon_spawn_rules";
 }
 const char* actionName(fuhglgraphics::command::LogEntry::Action action) {
     using Action = fuhglgraphics::command::LogEntry::Action;
@@ -453,6 +459,34 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         response = dungeonDocumentJson(*document.world);
         return true;
     }
+    if (tool == "dungeon_spawn_rules" && exactFields(args, {"rules"})) {
+        if (!document.world || document.world->kind != LevelWorldKind::Dungeon) return fail(error, "The level has no dungeon");
+        const auto& list = args.at("rules");
+        if (!list.isArray() || list.arr.size() > 32) return fail(error, "dungeon_spawn_rules: rules must be an array of at most 32 rules");
+        std::vector<DungeonSpawnRule> rules;
+        for (const auto& item : list.arr) {
+            if (!item.isObject()) return fail(error, "dungeon_spawn_rules: each rule must be an object");
+            DungeonSpawnRule rule;
+            for (const auto& member : item.obj) {
+                const auto& v = member.second;
+                if (member.first == "tag" || member.first == "roomType") {
+                    if (!v.isNull() && !v.isString()) return fail(error, "dungeon_spawn_rules: " + member.first + " must be a string or null");
+                    (member.first == "tag" ? rule.tag : rule.roomType) = v.isString() ? v.str : std::string{};
+                } else if (member.first == "prefabAsset") {
+                    if (!v.isString()) return fail(error, "dungeon_spawn_rules: prefabAsset must be an asset ID");
+                    rule.prefabAssetId = v.str;
+                } else if (member.first == "count") {
+                    if (!v.isNumber() || std::trunc(v.number) != v.number) return fail(error, "dungeon_spawn_rules: count must be an integer");
+                    rule.count = static_cast<int>(v.number);
+                } else return fail(error, "dungeon_spawn_rules: unknown argument " + member.first);
+            }
+            if (rule.prefabAssetId.empty()) return fail(error, "dungeon_spawn_rules: each rule needs prefabAsset");
+            rules.push_back(std::move(rule));
+        }
+        document.world->dungeon.spawnRules = std::move(rules); // range and asset checks: level validation
+        response = dungeonDocumentJson(*document.world);
+        return true;
+    }
     const bool named = args.isObject() && args.contains("newId");
     if (tool == "level_duplicate" && hasId && (named ? exactFields(args, {"id", "newId"}) : exactFields(args, {"id"}))) {
         if (!existing) return fail(error, "Unknown placement");
@@ -681,6 +715,15 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
             for (auto& portal : portals.arr) portal.obj["rooms"].arr.pop_back();
             world.obj["portals"] = std::move(portals);
             world.obj["props"] = numberValue(static_cast<double>(content->props.size()));
+            auto spawns = arrayValue();
+            for (std::size_t i = 0; i < content->spawns.size(); ++i) {
+                const auto& spawn = content->spawns[i];
+                const auto& t = spawn.transform.translation;
+                spawns.arr.push_back(object({{"id", stringValue(spawn.id)}, {"room", numberValue(content->spawnRooms[i])},
+                    {"prefabAsset", stringValue(spawn.prefabAssetId)}, {"position", vector({t[0], t[1], t[2]})},
+                    {"yawDegrees", numberValue(spawn.transform.rotationDegrees[1])}}));
+            }
+            world.obj["spawns"] = std::move(spawns);
             world.obj["entrance"] = numberValue(generated.entrance);
             world.obj["exit"] = numberValue(generated.exit);
             world.obj["topologyHash"] = stringValue(std::to_string(generated.topologyHash));
