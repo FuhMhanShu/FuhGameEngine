@@ -77,6 +77,9 @@ Json toolCatalog() {
         "count (1-4) instances of prefabAsset on the rooms' spawn sockets, facing the room center. Rules follow tags and "
         "types, so they survive a reroll; play runs instantiate the spawns. Undoable.",
         schema(obj({{"rules", obj({{"type", str("array")}, {"items", rule}, {"maxItems", numberValue(32)}})}}), arr({str("rules")})));
+    add("level_set_camera", "Set the camera a play run of this level starts with: behind (third person), above "
+        "(top-down) or eyes (first person). Players can still switch with C. Undoable.",
+        schema(obj({{"camera", obj({{"type", str("string")}, {"enum", arr({str("behind"), str("above"), str("eyes")})}})}}), arr({str("camera")})));
     add("world_clear", "Remove the level world (geo or dungeon); placements stay. Undoable.", empty);
     add("level_snap_to_ground", "Set a placement's height to the level world's ground at its X/Z (undoable).", idSchema);
     add("level_delete", "Delete a placement; generated content gets a removal override.", idSchema);
@@ -114,7 +117,7 @@ Json toolCatalog() {
         schema(obj({{"size", size}, {"once", boolType}, {"message", obj({{"type", str("string")}, {"maxLength", numberValue(200)}})},
             {"who", enumOf({str("player"), str("things"), str("any")})}, {"id", id}, {"translation", triple}}), arrayValue()));
     const auto step = obj({{"type", str("object")}, {"properties", obj({{"tool", obj({{"type", str("string")},
-        {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground"), str("level_place"), str("world_set_dungeon"), str("world_clear"), str("dungeon_room_override"), str("dungeon_spawn_rules")})}})}, {"arguments", obj({{"type", str("object")}})}})},
+        {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground"), str("level_place"), str("world_set_dungeon"), str("world_clear"), str("level_set_camera"), str("dungeon_room_override"), str("dungeon_spawn_rules")})}})}, {"arguments", obj({{"type", str("object")}})}})},
         {"required", arr({str("tool")})}, {"additionalProperties", boolean(false)}});
     const auto batch = schema(obj({{"label", obj({{"type", str("string")}, {"maxLength", numberValue(128)}})},
         {"commands", obj({{"type", str("array")}, {"items", step}, {"minItems", numberValue(1)}, {"maxItems", numberValue(64)}})}}),

@@ -1031,7 +1031,17 @@ private:
         place.tooltip = "Stellt den ausgewählten Baustein in die Mitte (im Dungeon: in den Eingang)";
         const char* tips[] = {"Beim Spielen: Lauf gegen Ball", "oder Kiste, dann schiebst du sie.",
                               "Auslöser sind unsichtbar, nur", "im Editor siehst du sie grün."};
-        for (int i = 0; i < 4; ++i) addLabel(g,{0,346.f+i*20.f,266,18},tips[i],1.f).color = {0.62f,0.68f,0.75f,1.f};
+        for (int i = 0; i < 4; ++i) addLabel(g,{0,342.f+i*18.f,266,18},tips[i],1.f).color = {0.62f,0.68f,0.75f,1.f};
+        addLabel(g,{0,423,110,18},"Start-Kamera:",1.f);
+        levelCamera_ = &g.add<ui::ComboBox>(); levelCamera_->rect = {112,418,154,26}; levelCamera_->itemHeight = 22;
+        levelCamera_->fontScale = 1.f; levelCamera_->items = {"hinter dir", "von oben", "aus den Augen"};
+        levelCamera_->selected = 0;
+        levelCamera_->tooltip = "Mit welcher Kamera dieses Level beim Spielen startet (wechseln geht immer mit C)";
+        levelCamera_->selected.onChanged().connect([this] {
+            if (refreshing_) return;
+            const char* names[] = {"behind", "above", "eyes"};
+            command(std::string("level_set_camera {\"camera\":\"") + names[std::clamp(levelCamera_->selected.get(), 0, 2)] + "\"}");
+        });
     }
     void placeGame(int item, math::Vec3 at) {
         if (item < 0 || item >= 4) return;
@@ -1072,6 +1082,8 @@ private:
     ui::LineEdit* gameMessage_ = nullptr;
     ui::Checkbox* gameOnce_ = nullptr;
     ui::ComboBox* gameWho_ = nullptr;
+    ui::ComboBox* levelCamera_ = nullptr;
+    bool wasPlaying_ = false;       ///< play start picks the level's start camera
     int gamePreview_ = -1;
     int cameraMode_ = 0;            ///< play camera: 0 behind, 1 above, 2 eyes (key C)          ///< list item being dragged
     std::size_t messagesShown_ = 0; ///< trigger messages already shown in this run
@@ -1424,6 +1436,7 @@ private:
                                : "Dungeon gebaut. Klick in der 3D-Ansicht auf einen Raum, um ihn zu ändern.";
         }
         if (name == "world_clear") return "Welt entfernt. Deine Objekte sind noch da.";
+        if (name == "level_set_camera") return "Start-Kamera gespeichert. Beim nächsten \"Spielen\" startet das Level so.";
         if (name == "dungeon_room_override") return "Raum geändert.";
         if (name == "dungeon_spawn_rules") return "Regeln gespeichert. Die lila Pfosten zeigen, wo etwas erscheint.";
         if (name == "command_undo") return "Rückgängig gemacht.";
@@ -1453,6 +1466,9 @@ private:
         play_->enabled = session_.play().running() || !session_.level().world || session_.world() || session_.dungeon();
         pause_->enabled = session_.play().running();
         pause_->text = session_.play().paused() ? "Weiter" : "Pause";
+        if (levelCamera_) levelCamera_->selected = int(session_.level().camera);
+        if (session_.play().running() && !wasPlaying_) cameraMode_ = int(session_.level().camera);
+        wasPlaying_ = session_.play().running();
         apply_->enabled = duplicate_->enabled = delete_->enabled = !session_.selection().empty();
         snap_->enabled = !session_.selection().empty() && (session_.world() || session_.dungeon());
         refreshGenerator();

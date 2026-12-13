@@ -72,6 +72,7 @@ Json dungeonDocumentJson(const LevelWorld& world) {
 bool mutating(const std::string& tool) {
     return tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
         tool == "level_snap_to_ground" || tool == "level_place" || tool == "world_set_dungeon" || tool == "world_clear" ||
+        tool == "level_set_camera" ||
         tool == "dungeon_room_override" || tool == "dungeon_spawn_rules";
 }
 const char* actionName(fuhglgraphics::command::LogEntry::Action action) {
@@ -387,6 +388,12 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         if (document.mode == LevelMode::Procedural) document.mode = LevelMode::Hybrid;
         selectAfter = placement.id;
         response = placementJson(placement);
+        return true;
+    }
+    if (tool == "level_set_camera" && exactFields(args, {"camera"})) {
+        if (!args.at("camera").isString() || !parseLevelCamera(args.at("camera").str, document.camera))
+            return fail(error, "level_set_camera: camera must be behind, above or eyes");
+        response = object({{"camera", stringValue(levelCameraName(document.camera))}});
         return true;
     }
     if (tool == "world_clear" && args.isObject() && args.size() == 0) {
@@ -1044,7 +1051,8 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
                 {"sizeX", numberValue(generated ? generated->sizeX : 0)}, {"sizeZ", numberValue(generated ? generated->sizeZ : 0)}});
         }
         response = object({{"name", stringValue(manifest_.name)}, {"projectId", stringValue(manifest_.projectId)},
-            {"level", stringValue(level_.id)}, {"dirty", boolean(dirty())}, {"assets", assets}, {"world", world}});
+            {"level", stringValue(level_.id)}, {"dirty", boolean(dirty())}, {"assets", assets}, {"world", world},
+            {"camera", stringValue(levelCameraName(level_.camera))}});
     } else if (tool == "level_list" && noArgs()) {
         auto list = arrayValue();
         for (const auto& item : placements_) list.arr.push_back(placementJson(item));

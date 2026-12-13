@@ -397,9 +397,26 @@ bool encodeLevel(const LevelDocument& level, const Manifest& manifest,
     root.obj["generator"] = std::move(generator);
     root.obj["overrides"] = std::move(overrides);
     root.obj["world"] = level.world ? worldJson(*level.world) : Json{};
+    if (level.camera != LevelCamera::Behind) root.obj["camera"] = stringValue(levelCameraName(level.camera));
     auto candidate = fuhglgraphics::io::writeJson(root) + "\n";
     if (candidate.size() > maxLevelBytes) return fail(error, "Level document exceeds 1 MiB");
     output = std::move(candidate);
+    return true;
+}
+
+const char* levelCameraName(LevelCamera camera) noexcept {
+    switch (camera) {
+    case LevelCamera::Above: return "above";
+    case LevelCamera::Eyes: return "eyes";
+    default: return "behind";
+    }
+}
+
+bool parseLevelCamera(const std::string& name, LevelCamera& camera) noexcept {
+    if (name == "behind") camera = LevelCamera::Behind;
+    else if (name == "above") camera = LevelCamera::Above;
+    else if (name == "eyes") camera = LevelCamera::Eyes;
+    else return false;
     return true;
 }
 
@@ -412,6 +429,12 @@ bool decodeLevel(const std::string& json, const Manifest& manifest,
     LevelDocument candidate;
     // v1 has no "world" member; it is migrated in memory and saved as v2.
     const bool legacy = integer(root.at("formatVersion"), 1, 1);
+    // Optional "camera" (v2 only): validated, then dropped so exactFields sees the base set.
+    if (!legacy && root.isObject() && root.contains("camera")) {
+        if (!root.at("camera").isString() || !parseLevelCamera(root.at("camera").str, candidate.camera))
+            return fail(error, "Invalid level camera (behind, above or eyes)");
+        root.obj.erase("camera");
+    }
     if (!(legacy ? exactFields(root, {"formatVersion", "id", "mode", "authored", "generator", "overrides"})
                  : exactFields(root, {"formatVersion", "id", "mode", "authored", "generator", "overrides", "world"})) ||
         !(legacy || integer(root.at("formatVersion"), LevelDocument::currentFormatVersion, LevelDocument::currentFormatVersion)) ||

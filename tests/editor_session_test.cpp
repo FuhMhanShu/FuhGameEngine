@@ -199,6 +199,30 @@ bool propChecks(const fs::path& source) {
 // Runtime building blocks: body_create / trigger_create write prefabs with
 // physics.body / trigger.zone components; play runs let bodies fall and
 // zones fire once with their message.
+bool cameraChecks(const fs::path& source) {
+    std::string error;
+    Json response;
+    auto check = [&](bool ok, const char* message) {
+        if (!ok) std::cerr << message << ": " << error << '\n';
+        return ok;
+    };
+    TempDir temporary{makeTemp("fuhgame-camera-test-")};
+    if (temporary.path.empty()) return false;
+    fs::copy(source, temporary.path, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    using fuhgame::project::LevelCamera;
+    ed::Session session;
+    if (!check(session.open(temporary.path, error) && session.level().camera == LevelCamera::Behind, "Default camera") ||
+        !check(!session.console(R"(level_set_camera {"camera":"side"})", response, error), "Reject unknown camera") ||
+        !check(session.console(R"(level_set_camera {"camera":"above"})", response, error) &&
+               response.at("camera").str == "above" && session.level().camera == LevelCamera::Above, "Set camera") ||
+        !check(session.console("command_undo", response, error) && session.level().camera == LevelCamera::Behind, "Undo camera") ||
+        !check(session.console("command_redo", response, error) && session.console("project_info", response, error) &&
+               response.at("camera").str == "above", "Redo camera") ||
+        !check(session.console("project_save", response, error), "Save camera")) return false;
+    ed::Session reopened;
+    return check(reopened.open(temporary.path, error) && reopened.level().camera == LevelCamera::Above, "Camera survives reload");
+}
+
 bool gameObjectChecks(const fs::path& source) {
     std::string error;
     Json response;
@@ -503,7 +527,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
-    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !templateChecks()) return 1;
+    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;
@@ -524,7 +548,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 28, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 29, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);
