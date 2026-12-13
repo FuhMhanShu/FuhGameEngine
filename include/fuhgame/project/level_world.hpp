@@ -39,13 +39,15 @@ struct DungeonPropMesh {
 /// the baked props. Floors are at y = 0 and the layout is centered near the
 /// origin.
 struct LevelDungeonContent {
-    fuhglgraphics::procedural::DungeonLevel level;
+    fuhglgraphics::procedural::DungeonLevel level; ///< room overrides applied (props/lights filtered)
     std::vector<DungeonPropMesh> props;
+    std::vector<std::string> roomTags;             ///< per room id; "" = no tag
 };
 
 /// Generate a dungeon world (kind Dungeon) with the FuhGlGraphics modular
-/// dungeon generator. Deterministic for the same parameters and seed; the
-/// output is unchanged on failure.
+/// dungeon generator and apply its room overrides (which must match the
+/// generated topology hash). Deterministic for the same parameters and seed;
+/// the output is unchanged on failure.
 bool generateLevelDungeon(const LevelWorld& world, LevelDungeonContent& output, std::string& error);
 
 } // namespace fuhgame::project

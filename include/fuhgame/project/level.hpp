@@ -49,6 +49,13 @@ enum class LevelWorldKind { Geo, Dungeon };
 /// Parameters of a modular dungeon (FuhGlGraphics generateDungeonLevel):
 /// rooms on a cell grid joined by corridors, period props and lights. The
 /// level stores parameters only; the same values always build the same rooms.
+/// Manual change of one generated dungeon room, keyed by its room id.
+struct DungeonRoomOverride {
+    unsigned room = 0;
+    std::string tag;        ///< Game label, e.g. "boss" ("" = none; same rules as IDs)
+    bool clearProps = false; ///< Remove generated furniture and lights (doors stay)
+};
+
 struct LevelDungeon {
     std::string era = "medieval";     ///< "medieval", "antique" or "modern"
     int gridWidth = 6, gridDepth = 6; ///< 2..24 cells each
@@ -59,6 +66,10 @@ struct LevelDungeon {
     double doorChance = 0.5;          ///< 0..1
     bool furnish = true;              ///< furniture, containers, lights
     bool ornate = true;               ///< tiles, masonry, trim
+    /// Room overrides apply only to the layout they were made for: the
+    /// generator's topology hash (decimal) must match, else generation fails.
+    std::string overridesTopology;
+    std::vector<DungeonRoomOverride> roomOverrides; ///< sorted by room, unique, at most 64
 };
 
 /// The world under the placements (format v2): imported real-world terrain

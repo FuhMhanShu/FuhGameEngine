@@ -50,10 +50,22 @@ Json dungeonJson(const LevelWorld& world) {
         {"largeRoomChance", numberValue(d.largeRoomChance)}, {"cellSize", numberValue(d.cellSize)},
         {"doorChance", numberValue(d.doorChance)}, {"furnish", boolean(d.furnish)}, {"ornate", boolean(d.ornate)}});
 }
+/// Parameters plus room overrides: the dungeon cache key and the API view.
+Json dungeonDocumentJson(const LevelWorld& world) {
+    auto result = dungeonJson(world);
+    auto rooms = arrayValue();
+    for (const auto& o : world.dungeon.roomOverrides)
+        rooms.arr.push_back(object({{"room", numberValue(o.room)}, {"tag", o.tag.empty() ? Json{} : stringValue(o.tag)},
+                                    {"clearProps", boolean(o.clearProps)}}));
+    result.obj["roomOverrides"] = object({{"topologyHash", world.dungeon.overridesTopology.empty() ? Json{} :
+        stringValue(world.dungeon.overridesTopology)}, {"rooms", rooms}});
+    return result;
+}
 
 bool mutating(const std::string& tool) {
     return tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
-        tool == "level_snap_to_ground" || tool == "level_place" || tool == "world_set_dungeon" || tool == "world_clear";
+        tool == "level_snap_to_ground" || tool == "level_place" || tool == "world_set_dungeon" || tool == "world_clear" ||
+        tool == "dungeon_room_override";
 }
 const char* actionName(fuhglgraphics::command::LogEntry::Action action) {
     using Action = fuhglgraphics::command::LogEntry::Action;
@@ -130,7 +142,7 @@ bool Session::prepare(const State& state, const std::filesystem::path& root,
         !instantiateLevel(state.level, state.manifest, generators_, schemas, root, database, factories,
                           candidate->bindings, candidate->graph, candidate->instance, error)) return false;
     if (state.level.world && state.level.world->kind == LevelWorldKind::Dungeon) {
-        auto encoded = io::writeJson(dungeonJson(*state.level.world), 0);
+        auto encoded = io::writeJson(dungeonDocumentJson(*state.level.world), 0);
         if (encoded != dungeonKey_ || !dungeonCache_) {
             auto generated = std::make_shared<LevelDungeonContent>();
             if (!generateLevelDungeon(*state.level.world, *generated, error)) return false;
@@ -192,6 +204,24 @@ bool Session::dirty() const {
 }
 std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> Session::world() const {
     return runtime_ ? runtime_->world : nullptr;
+}
+bool Session::dungeonTopology(const LevelWorld& world, std::uint64_t& topology, std::string& error, unsigned* rooms) const {
+    // The live dungeon answers when its parameters match; otherwise generate
+    // the layout once without overrides (props are irrelevant for the graph).
+    auto plain = world;
+    plain.dungeon.roomOverrides.clear(); plain.dungeon.overridesTopology.clear();
+    const auto live = dungeon();
+    if (live && level_.world && io::writeJson(dungeonJson(*level_.world), 0) == io::writeJson(dungeonJson(plain), 0)) {
+        topology = live->level.topologyHash;
+        if (rooms) *rooms = static_cast<unsigned>(live->level.rooms.size());
+        return true;
+    }
+    plain.dungeon.furnish = false;
+    LevelDungeonContent content;
+    if (!generateLevelDungeon(plain, content, error)) return false;
+    topology = content.level.topologyHash;
+    if (rooms) *rooms = static_cast<unsigned>(content.level.rooms.size());
+    return true;
 }
 std::shared_ptr<const LevelDungeonContent> Session::dungeon() const {
     return runtime_ ? runtime_->dungeon : nullptr;
@@ -373,8 +403,54 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
             else return fail(error, "world_set_dungeon: unknown argument " + key);
             if (!ok) return fail(error, "world_set_dungeon: invalid " + key);
         }
+        // Overrides belong to one layout: keep them only if the graph is unchanged.
+        std::size_t dropped = 0;
+        if (!world.dungeon.roomOverrides.empty()) {
+            std::uint64_t topology = 0;
+            if (!dungeonTopology(world, topology, error)) return false;
+            if (std::to_string(topology) != world.dungeon.overridesTopology) {
+                dropped = world.dungeon.roomOverrides.size();
+                world.dungeon.roomOverrides.clear(); world.dungeon.overridesTopology.clear();
+            }
+        }
         document.world = world;
-        response = dungeonJson(world);
+        response = dungeonDocumentJson(world);
+        response.obj["overridesDropped"] = numberValue(static_cast<double>(dropped));
+        return true;
+    }
+    if (tool == "dungeon_room_override" && args.isObject()) {
+        if (!document.world || document.world->kind != LevelWorldKind::Dungeon) return fail(error, "The level has no dungeon");
+        for (const auto& member : args.obj)
+            if (member.first != "room" && member.first != "tag" && member.first != "clearProps")
+                return fail(error, "dungeon_room_override: unknown argument " + member.first);
+        if (!args.contains("room") || !args.at("room").isNumber() || std::trunc(args.at("room").number) != args.at("room").number ||
+            args.at("room").number < 0 || args.at("room").number >= document.world->dungeon.roomCount)
+            return fail(error, "dungeon_room_override: room must be a room id of the dungeon");
+        auto& d = document.world->dungeon;
+        std::uint64_t topology = 0;
+        unsigned roomTotal = 0;
+        if (!dungeonTopology(*document.world, topology, error, &roomTotal)) return false;
+        const auto room = static_cast<unsigned>(args.at("room").number);
+        if (room >= roomTotal) return fail(error, "dungeon_room_override: no room " + std::to_string(room));
+        DungeonRoomOverride change{room, {}, false};
+        auto found = std::find_if(d.roomOverrides.begin(), d.roomOverrides.end(), [&](const auto& o) { return o.room == room; });
+        if (found != d.roomOverrides.end()) change = *found;
+        if (args.contains("tag")) {
+            const auto& tag = args.at("tag");
+            if (tag.isNull()) change.tag.clear();
+            else if (tag.isString() && (tag.str.empty() || validId(tag.str))) change.tag = tag.str;
+            else return fail(error, "dungeon_room_override: tag must be an ID (letters, digits, '-', '_', '.') or null");
+        }
+        if (args.contains("clearProps")) {
+            if (!args.at("clearProps").isBool()) return fail(error, "dungeon_room_override: clearProps must be a boolean");
+            change.clearProps = args.at("clearProps").boolean;
+        }
+        if (found != d.roomOverrides.end()) d.roomOverrides.erase(found);
+        if (!change.tag.empty() || change.clearProps)
+            d.roomOverrides.insert(std::lower_bound(d.roomOverrides.begin(), d.roomOverrides.end(), change,
+                [](const auto& a, const auto& b) { return a.room < b.room; }), change);
+        d.overridesTopology = d.roomOverrides.empty() ? std::string{} : std::to_string(topology);
+        response = dungeonDocumentJson(*document.world);
         return true;
     }
     const bool named = args.isObject() && args.contains("newId");
@@ -577,7 +653,7 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         }
         Json world;
         if (const auto content = dungeon()) {
-            world = dungeonJson(*level_.world);
+            world = dungeonDocumentJson(*level_.world);
             const auto& generated = content->level;
             auto rooms = arrayValue();
             for (const auto& room : generated.rooms)
@@ -585,10 +661,12 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
                     {"type", stringValue(fuhglgraphics::procedural::dungeonRoomTypeName(room.type))},
                     {"center", vector({room.center.x, room.center.y, room.center.z})},
                     {"halfSize", vector({room.halfInterior.x, room.halfInterior.y, room.halfInterior.z})},
-                    {"depth", numberValue(room.depth)}}));
+                    {"depth", numberValue(room.depth)},
+                    {"tag", room.id < content->roomTags.size() && !content->roomTags[room.id].empty() ?
+                            stringValue(content->roomTags[room.id]) : Json{}}}));
             world.obj["rooms"] = std::move(rooms);
             world.obj["portals"] = numberValue(static_cast<double>(generated.portals.size()));
-            world.obj["props"] = numberValue(static_cast<double>(generated.props.size()));
+            world.obj["props"] = numberValue(static_cast<double>(content->props.size()));
             world.obj["entrance"] = numberValue(generated.entrance);
             world.obj["exit"] = numberValue(generated.exit);
             world.obj["topologyHash"] = stringValue(std::to_string(generated.topologyHash));

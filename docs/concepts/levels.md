@@ -138,6 +138,32 @@ das Raster liegt um den Ursprung; Decken werden nicht erzeugt. Editor, Play-Sitz
 Dreiecke, Möbel als Boxen; Türen bleiben offen (sie haben noch keine Öffnen-Logik). Die Figur
 startet bei der Platzierung `spawn`, sonst frei im Eingangsraum mit Blick zum ersten Portal.
 
+### Raum-Overrides
+
+Einzelne erzeugte Räume lassen sich ändern, ohne den Generator zu verlassen. Das optionale Feld
+`roomOverrides` bindet die Änderungen an den Raumgraphen, für den sie gemacht wurden:
+
+```json
+"roomOverrides": {
+  "topologyHash": "4847219342163503949",
+  "rooms": [{"room": 3, "tag": "boss", "clearProps": true}]
+}
+```
+
+| Feld | Bedeutung |
+| --- | --- |
+| `topologyHash` | `topologyHash` des Layouts als Dezimaltext (64 Bit passen nicht in eine JSON-Zahl) |
+| `room` | Raum-ID des Generators, aufsteigend sortiert, eindeutig, höchstens 64 Einträge |
+| `tag` | Spiel-Kennzeichnung nach den ID-Regeln (z. B. `boss`, `treasure`) oder `null` |
+| `clearProps` | Möbel und Lichter des Raums entfernen, z. B. für handgebauten Inhalt; Türen bleiben |
+
+Ein Eintrag braucht ein Tag oder `clearProps`. Passt der Hash nicht zum erzeugten Layout, schlägt
+die Erzeugung mit einer Diagnose fehl, statt Änderungen auf fremde Räume anzuwenden. Der Editor
+verwirft Overrides deshalb, sobald neue Parameter den Raumgraphen ändern (z. B. ein anderer Seed),
+und meldet die Anzahl; Epoche, Türen oder Zierrat ändern den Graphen nicht. `LevelDungeonContent`
+enthält die gefilterten Requisiten und `roomTags` je Raum; Spielcode kann darüber z. B. den
+Bossraum finden.
+
 ## Generatoren und manuelle Overrides
 
 `LevelGenerators` ist eine Registry vertrauenswürdiger nativer Strategien.

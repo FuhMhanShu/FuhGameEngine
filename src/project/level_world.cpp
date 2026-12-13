@@ -102,8 +102,24 @@ bool generateLevelDungeon(const LevelWorld& world, LevelDungeonContent& output, 
     LevelDungeonContent content;
     std::string detail;
     if (!pg::generateDungeonLevel(params, content.level, &detail)) { error = "Dungeon generation failed: " + detail; return false; }
+    if (!d.roomOverrides.empty() && d.overridesTopology != std::to_string(content.level.topologyHash)) {
+        error = "Dungeon room overrides belong to another layout (topology " + d.overridesTopology + ", generated " +
+                std::to_string(content.level.topologyHash) + ")";
+        return false;
+    }
+    std::vector<bool> cleared(content.level.rooms.size(), false);
+    content.roomTags.assign(content.level.rooms.size(), std::string{});
+    for (const auto& change : d.roomOverrides) {
+        if (change.room >= content.level.rooms.size()) { error = "Dungeon room override for a missing room"; return false; }
+        cleared[change.room] = change.clearProps;
+        content.roomTags[change.room] = change.tag;
+    }
+    auto keep = [&](unsigned room, int portal) { return portal >= 0 || room >= cleared.size() || !cleared[room]; };
+    content.level.lights.erase(std::remove_if(content.level.lights.begin(), content.level.lights.end(),
+        [&](const auto& light) { return !keep(light.room, -1); }), content.level.lights.end());
     content.props.reserve(content.level.props.size());
     for (const auto& placement : content.level.props) {
+        if (!keep(placement.room, placement.portal)) continue; // doors stay with their portals
         pg::PropAsset prop;
         DungeonPropMesh baked;
         if (!pg::generatePlacedProp(placement, prop, 1, &detail) || !pg::bakeProp(prop, 0, baked.mesh)) {

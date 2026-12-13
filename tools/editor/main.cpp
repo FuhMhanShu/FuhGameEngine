@@ -293,6 +293,12 @@ public:
             const auto* mesh = placement.id == session_.selection() ? &selected_ : &proxy_;
             for (const auto& child : anchor->children()) addNodes(*child, anchor->localMatrix(), mesh, draws);
         }
+        if (generator_->visible && shownDungeon_ && selectedRoom_ >= 0 && selectedRoom_ < int(shownDungeon_->level.rooms.size())) {
+            // Selected room: a thin slab over its floor (selected_ is a 0.6 half-extent box).
+            const auto& room = shownDungeon_->level.rooms[std::size_t(selectedRoom_)];
+            draws.push_back({&selected_,nullptr,math::translate(room.center + math::Vec3{0,0.06f,0}) *
+                math::scale(math::Vec3{room.halfInterior.x/0.6f, 0.05f, room.halfInterior.z/0.6f})});
+        }
         if (dragPoint_) {
             const float s = shownWorld_ ? std::max(1.f, worldExtent_/150.f) : 1.f; // dungeons use room scale
             draws.push_back({&selected_,nullptr,math::translate(*dragPoint_ + math::Vec3{0,0.3f*s,0}) * math::scale(math::Vec3{s,s,s})});
@@ -352,18 +358,32 @@ public:
         return session_.placements().size() == before + 1;
     }
     void openGenerator() { showGenerator(true); }
+    /// Clicks room `index` in the generator's room list (real UI events).
+    bool clickRoom(int index) {
+        uiRoot.layout();
+        if (!generator_->visible || index < 0 || index >= int(roomList_->items.size())) {
+            std::cerr << "--room: no room " << index << " in the open generator panel\n"; return false;
+        }
+        roomList_->ensureVisible(index);
+        ui::Event e; e.type = ui::EventType::MouseButton;
+        e.x = roomList_->abs.x + 30.f; e.y = roomList_->abs.y + (index + 0.5f)*roomList_->itemHeight - roomList_->scroll;
+        e.down = true; uiRoot.dispatch(e);
+        e.down = false; uiRoot.dispatch(e);
+        return selectedRoom_ == index;
+    }
     /// Presses the visible, enabled button with this caption through the UI dispatch.
     bool click(const std::string& caption) {
         uiRoot.layout();
-        ui::Button* found = nullptr;
+        ui::Widget* found = nullptr;
         std::function<void(ui::Widget&, bool)> visit = [&](ui::Widget& widget, bool shown) {
             shown = shown && widget.visible;
             if (auto* b = dynamic_cast<ui::Button*>(&widget); b && shown && b->enabled && b->text.get() == caption) found = b;
+            if (auto* c = dynamic_cast<ui::Checkbox*>(&widget); c && shown && c->enabled && c->label == caption) found = c;
             if (auto* c = dynamic_cast<ui::Container*>(&widget))
                 for (auto& child : c->children) visit(*child, shown);
         };
         visit(uiRoot.root, true);
-        if (!found) { std::cerr << "--click: no enabled button \"" << caption << "\"\n"; return false; }
+        if (!found) { std::cerr << "--click: no enabled button or checkbox \"" << caption << "\"\n"; return false; }
         ui::Event e; e.type = ui::EventType::MouseButton;
         e.x = found->abs.x + found->abs.w*0.5f; e.y = found->abs.y + found->abs.h*0.5f;
         e.down = true; uiRoot.dispatch(e);
@@ -392,6 +412,32 @@ private:
     ui::Label *largeRoomsValue_ = nullptr, *doorsValue_ = nullptr, *worldNote_ = nullptr, *worldStats_ = nullptr;
     ui::Checkbox *furnish_ = nullptr, *ornate_ = nullptr;
     ui::ListBox* roomList_ = nullptr;
+    ui::LineEdit* roomTag_ = nullptr;
+    ui::Checkbox* roomEmpty_ = nullptr;
+    ui::Button* roomSet_ = nullptr;
+    int selectedRoom_ = -1;
+    /// Override fields show the selected room's current override.
+    void refreshRoomOverride() {
+        const auto content = session_.dungeon();
+        const auto& world = session_.level().world;
+        const bool valid = content && selectedRoom_ >= 0 && selectedRoom_ < int(content->level.rooms.size());
+        roomTag_->enabled = roomEmpty_->enabled = roomSet_->enabled = valid && !session_.play().running();
+        std::string tag; bool empty = false;
+        if (valid && world)
+            for (const auto& o : world->dungeon.roomOverrides)
+                if (int(o.room) == selectedRoom_) { tag = o.tag; empty = o.clearProps; }
+        roomTag_->text = tag; roomEmpty_->checked = empty;
+    }
+    void applyRoomOverride() {
+        if (selectedRoom_ < 0) return;
+        auto args = objectJson();
+        Json room; room.type = Json::Type::Number; room.number = selectedRoom_;
+        args.obj["room"] = room;
+        args.obj["tag"] = roomTag_->text.get().empty() ? Json{} : stringJson(roomTag_->text.get());
+        Json empty; empty.type = Json::Type::Bool; empty.boolean = roomEmpty_->checked.get();
+        args.obj["clearProps"] = empty;
+        invoke("dungeon_room_override", args);
+    }
     static constexpr const char* eras_[3] = {"medieval", "antique", "modern"};
 
     void buildGenerator() {
@@ -428,7 +474,16 @@ private:
         clearWorld_ = &button(g,{178,252,88,30},"Clear",[this]{ command("world_clear"); });
         worldNote_ = &addLabel(g,{0,288,266,18},"",1.f);
         worldStats_ = &addLabel(g,{0,306,266,18},"",1.f);
-        roomList_ = &g.add<ui::ListBox>(); roomList_->rect = {0,328,266,78}; roomList_->itemHeight = 19; roomList_->fontScale = 1.f;
+        roomList_ = &g.add<ui::ListBox>(); roomList_->rect = {0,326,266,50}; roomList_->itemHeight = 19; roomList_->fontScale = 1.f;
+        roomList_->selected.onChanged().connect([this] {
+            if (refreshing_) return;
+            selectedRoom_ = roomList_->selected.get();
+            refreshRoomOverride();
+        });
+        roomTag_ = &g.add<ui::LineEdit>(); roomTag_->rect = {0,381,98,26}; roomTag_->maxLength = 32;
+        roomTag_->placeholder = "tag"; roomTag_->selectAllOnFocus = true;
+        roomEmpty_ = &g.add<ui::Checkbox>(); roomEmpty_->rect = {104,382,78,24}; roomEmpty_->label = "Empty";
+        roomSet_ = &button(g,{186,381,80,26},"Set room",[this]{ applyRoomOverride(); });
     }
     void showGenerator(bool show) {
         generator_->visible = show; inspector_->visible = !show;
@@ -498,10 +553,15 @@ private:
                                 std::to_string(content->props.size()) + " props";
             for (const auto& room : level.rooms) {
                 std::string tag = room.id == level.entrance ? "  [IN]" : room.id == level.exit ? "  [EXIT]" : "";
+                if (room.id < content->roomTags.size() && !content->roomTags[room.id].empty()) tag += "  <" + content->roomTags[room.id] + ">";
+                for (const auto& o : world->dungeon.roomOverrides) if (o.room == room.id && o.clearProps) tag += "  (empty)";
                 roomList_->items.push_back(std::to_string(room.id) + " " + fuhglgraphics::procedural::dungeonRoomTypeName(room.type) + " " +
                     std::to_string(room.cellsX) + "x" + std::to_string(room.cellsZ) + " d" + std::to_string(room.depth) + tag);
             }
         }
+        if (selectedRoom_ >= int(roomList_->items.size())) selectedRoom_ = -1;
+        roomList_->selected = selectedRoom_;
+        refreshRoomOverride();
     }
     float worldExtent_ = 0.f;
     ui::ListBox *sceneList_ = nullptr, *entities_ = nullptr;
@@ -675,7 +735,7 @@ bool capture(const Target& screen, const std::string& path) {
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::cerr << "Usage: fuhgame_editor PROJECT_DIR [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL] OR --mcp PROJECT_DIR\n";
+        std::cerr << "Usage: fuhgame_editor PROJECT_DIR [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL] [--room N] OR --mcp PROJECT_DIR\n";
         return 2;
     }
     ed::Session session; std::string error;
@@ -687,14 +747,15 @@ int main(int argc, char** argv) {
     std::string screenshot; std::vector<std::string> commands;
     struct Drag { std::string asset; float x, y; };
     std::vector<Drag> drags;
-    std::vector<std::string> clicks;
+    std::vector<std::pair<bool, std::string>> clicks; // {is room, caption or index}
     bool generator = false;
     for (int i = 2; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--screenshot" && i+1 < argc) screenshot = argv[++i];
         else if (arg == "--console" && i+1 < argc) commands.push_back(argv[++i]);
         else if (arg == "--generator") generator = true;
-        else if (arg == "--click" && i+1 < argc) clicks.push_back(argv[++i]);
+        else if (arg == "--click" && i+1 < argc) clicks.push_back({false, argv[++i]});
+        else if (arg == "--room" && i+1 < argc) clicks.push_back({true, argv[++i]});
         else if (arg == "--drag" && i+3 < argc) {
             drags.push_back({argv[i+1], std::strtof(argv[i+2], nullptr), std::strtof(argv[i+3], nullptr)}); i += 3;
         }
@@ -722,7 +783,8 @@ int main(int argc, char** argv) {
         if (!target.create(width,height)) return 1;
         if (generator) shell.openGenerator();
         if (!drags.empty() || !clicks.empty()) shell.frame(width,height,&target,1.f/60.f); // camera + layout
-        for (const auto& caption : clicks) if (!shell.click(caption)) return 1;
+        for (const auto& action : clicks)
+            if (!(action.first ? shell.clickRoom(std::atoi(action.second.c_str())) : shell.click(action.second))) return 1;
         for (const auto& drag : drags)
             if (!shell.simulateDrag(drag.asset, drag.x, drag.y)) { std::cerr << "Drag-and-drop of " << drag.asset << " failed\n"; return 1; }
         shell.frame(width,height,&target,1.f/60.f);

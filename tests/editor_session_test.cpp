@@ -164,6 +164,27 @@ bool dungeonChecks(const fs::path& project) {
         !check(!session.console(R"(world_set_dungeon {"colour":1})", response, error), "Reject unknown argument") ||
         !check(session.console(R"(level_snap_to_ground {"id":"beacon"})", response, error) &&
                response.at("translation")[1].number == 0, "Snap onto the dungeon floor")) return false;
+    // Room overrides: tag and clear one room; kept while the graph is unchanged.
+    const auto fullProps = info.at("world").at("props").number;
+    if (!check(session.console(R"(dungeon_room_override {"room":3,"tag":"boss","clearProps":true})", response, error) &&
+               session.console("project_info", info, error) && info.at("world").at("props").number < fullProps &&
+               info.at("world").at("rooms")[3].at("tag").asString() == "boss" && session.dungeon()->roomTags[3] == "boss",
+               "Override a room") ||
+        !check(!session.console(R"(dungeon_room_override {"room":40})", response, error), "Reject a missing room") ||
+        !check(!session.console(R"(dungeon_room_override {"room":2,"tag":"Big Boss"})", response, error), "Reject an invalid tag") ||
+        !check(session.console(R"(world_set_dungeon {"era":"antique"})", response, error) &&
+               response.at("overridesDropped").number == 0 && session.level().world->dungeon.roomOverrides.size() == 1,
+               "Same graph keeps overrides") ||
+        !check(session.console("command_undo", response, error), "Undo era") ||
+        !check(session.console(R"(world_set_dungeon {"seed":9})", response, error) &&
+               response.at("overridesDropped").number == 1 && session.level().world->dungeon.roomOverrides.empty(),
+               "New graph drops overrides") ||
+        !check(session.console("command_undo", response, error) && session.level().world->dungeon.roomOverrides.size() == 1,
+               "Undo restores overrides") ||
+        !check(session.console(R"(dungeon_room_override {"room":3,"tag":null,"clearProps":false})", response, error) &&
+               session.level().world->dungeon.roomOverrides.empty() && session.level().world->dungeon.overridesTopology.empty(),
+               "Remove the override") ||
+        !check(session.console("command_undo", response, error), "Undo removal")) return false;
     ed::Session other;
     Json otherInfo;
     if (!check(other.open(project, error) && other.console(R"(world_set_dungeon {"seed":7})", response, error) &&
@@ -181,7 +202,8 @@ bool dungeonChecks(const fs::path& project) {
                std::abs(play.playerFeet().x - start.x) < 40.f, "Walls stop the player") ||
         !check(session.console("game_stop", response, error), "Stop") ||
         !check(session.console("world_clear", response, error) && !session.level().world && !session.dungeon(), "Clear the world") ||
-        !check(session.console("command_undo", response, error) && session.dungeon() == content, "Undo clear")) return false;
+        !check(session.console("command_undo", response, error) && session.dungeon() &&
+               session.dungeon()->roomTags[3] == "boss", "Undo clear")) return false;
     return true;
 }
 } // namespace
@@ -226,7 +248,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 22, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 23, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);
