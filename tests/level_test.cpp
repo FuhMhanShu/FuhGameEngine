@@ -284,10 +284,11 @@ int main() {
                dungeonReloaded.world->heightmapAssetId.empty(), "Dungeon world roundtrip", error)) return 1;
     auto overridden = dungeon;
     overridden.world->dungeon.overridesTopology = "123";
-    overridden.world->dungeon.roomOverrides = {{1, "boss", true}, {4, "", true}};
+    overridden.world->dungeon.roomOverrides = {{1, "boss", true, {}}, {4, "", true, {}}, {5, "", false, "vault"}};
     LevelDocument overriddenReloaded;
     if (!check(encodeLevel(overridden, geoManifest, encoded, error) && decodeLevel(encoded, geoManifest, overriddenReloaded, error) &&
-               overriddenReloaded.world->dungeon.roomOverrides.size() == 2 && overriddenReloaded.world->dungeon.overridesTopology == "123" &&
+               overriddenReloaded.world->dungeon.roomOverrides.size() == 3 &&
+               overriddenReloaded.world->dungeon.roomOverrides[2].type == "vault" && overriddenReloaded.world->dungeon.roomOverrides[0].type.empty() && overriddenReloaded.world->dungeon.overridesTopology == "123" &&
                overriddenReloaded.world->dungeon.roomOverrides[0].tag == "boss" && overriddenReloaded.world->dungeon.roomOverrides[1].clearProps,
                "Room override roundtrip", error)) return 1;
     auto ruled = dungeon;
@@ -307,9 +308,14 @@ int main() {
     auto badTag = overridden; badTag.world->dungeon.roomOverrides[0].tag = "Boss Room!";
     auto noop = overridden; noop.world->dungeon.roomOverrides[1].clearProps = false;
     auto outside = overridden; outside.world->dungeon.roomOverrides[1].room = 12;
+    auto entranceType = overridden; entranceType.world->dungeon.roomOverrides[0].room = 0; entranceType.world->dungeon.roomOverrides[0].type = "hall";
+    auto exitType = overridden; exitType.world->dungeon.roomOverrides[2].type = "exit";
+    auto oddType = overridden; oddType.world->dungeon.roomOverrides[2].type = "attic";
     if (!check(!validateLevel(unsorted, geoManifest, error) && !validateLevel(noHash, geoManifest, error) &&
                !validateLevel(badTag, geoManifest, error) && !validateLevel(noop, geoManifest, error) &&
-               !validateLevel(outside, geoManifest, error), "Reject invalid room overrides", error)) return 1;
+               !validateLevel(outside, geoManifest, error) && !validateLevel(entranceType, geoManifest, error) &&
+               !validateLevel(exitType, geoManifest, error) && !validateLevel(oddType, geoManifest, error),
+               "Reject invalid room overrides", error)) return 1;
     auto tooManyRooms = dungeon; tooManyRooms.world->dungeon.roomCount = 40; // 6 x 6 grid
     auto badEra = dungeon; badEra.world->dungeon.era = "future";
     auto badCell = dungeon; badCell.world->dungeon.cellSize = 3;

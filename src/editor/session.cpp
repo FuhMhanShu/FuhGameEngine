@@ -56,7 +56,7 @@ Json dungeonDocumentJson(const LevelWorld& world) {
     auto rooms = arrayValue();
     for (const auto& o : world.dungeon.roomOverrides)
         rooms.arr.push_back(object({{"room", numberValue(o.room)}, {"tag", o.tag.empty() ? Json{} : stringValue(o.tag)},
-                                    {"clearProps", boolean(o.clearProps)}}));
+                                    {"clearProps", boolean(o.clearProps)}, {"type", o.type.empty() ? Json{} : stringValue(o.type)}}));
     result.obj["roomOverrides"] = object({{"topologyHash", world.dungeon.overridesTopology.empty() ? Json{} :
         stringValue(world.dungeon.overridesTopology)}, {"rooms", rooms}});
     auto rules = arrayValue();
@@ -211,7 +211,7 @@ bool Session::dirty() const {
 std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> Session::world() const {
     return runtime_ ? runtime_->world : nullptr;
 }
-bool Session::dungeonTopology(const LevelWorld& world, std::uint64_t& topology, std::string& error, unsigned* rooms) const {
+bool Session::dungeonTopology(const LevelWorld& world, std::uint64_t& topology, std::string& error, unsigned* rooms, unsigned* exit) const {
     // The live dungeon answers when its parameters match; otherwise generate
     // the layout once without overrides (props are irrelevant for the graph).
     auto plain = world;
@@ -220,6 +220,7 @@ bool Session::dungeonTopology(const LevelWorld& world, std::uint64_t& topology, 
     if (live && level_.world && io::writeJson(dungeonJson(*level_.world), 0) == io::writeJson(dungeonJson(plain), 0)) {
         topology = live->level.topologyHash;
         if (rooms) *rooms = static_cast<unsigned>(live->level.rooms.size());
+        if (exit) *exit = live->level.exit;
         return true;
     }
     plain.dungeon.furnish = false;
@@ -227,6 +228,7 @@ bool Session::dungeonTopology(const LevelWorld& world, std::uint64_t& topology, 
     if (!generateLevelDungeon(plain, content, error)) return false;
     topology = content.level.topologyHash;
     if (rooms) *rooms = static_cast<unsigned>(content.level.rooms.size());
+    if (exit) *exit = content.level.exit;
     return true;
 }
 std::shared_ptr<const LevelDungeonContent> Session::dungeon() const {
@@ -427,18 +429,18 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
     if (tool == "dungeon_room_override" && args.isObject()) {
         if (!document.world || document.world->kind != LevelWorldKind::Dungeon) return fail(error, "The level has no dungeon");
         for (const auto& member : args.obj)
-            if (member.first != "room" && member.first != "tag" && member.first != "clearProps")
+            if (member.first != "room" && member.first != "tag" && member.first != "clearProps" && member.first != "type")
                 return fail(error, "dungeon_room_override: unknown argument " + member.first);
         if (!args.contains("room") || !args.at("room").isNumber() || std::trunc(args.at("room").number) != args.at("room").number ||
             args.at("room").number < 0 || args.at("room").number >= document.world->dungeon.roomCount)
             return fail(error, "dungeon_room_override: room must be a room id of the dungeon");
         auto& d = document.world->dungeon;
         std::uint64_t topology = 0;
-        unsigned roomTotal = 0;
-        if (!dungeonTopology(*document.world, topology, error, &roomTotal)) return false;
+        unsigned roomTotal = 0, exitRoom = 0;
+        if (!dungeonTopology(*document.world, topology, error, &roomTotal, &exitRoom)) return false;
         const auto room = static_cast<unsigned>(args.at("room").number);
         if (room >= roomTotal) return fail(error, "dungeon_room_override: no room " + std::to_string(room));
-        DungeonRoomOverride change{room, {}, false};
+        DungeonRoomOverride change{room, {}, false, {}};
         auto found = std::find_if(d.roomOverrides.begin(), d.roomOverrides.end(), [&](const auto& o) { return o.room == room; });
         if (found != d.roomOverrides.end()) change = *found;
         if (args.contains("tag")) {
@@ -451,8 +453,16 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
             if (!args.at("clearProps").isBool()) return fail(error, "dungeon_room_override: clearProps must be a boolean");
             change.clearProps = args.at("clearProps").boolean;
         }
+        if (args.contains("type")) {
+            const auto& type = args.at("type");
+            if (!type.isNull() && !type.isString())
+                return fail(error, "dungeon_room_override: type must be hall, chamber, storage, vault, workshop or null");
+            change.type = type.isString() ? type.str : std::string{};
+            if (!change.type.empty() && (room == 0 || room == exitRoom))
+                return fail(error, "dungeon_room_override: the entrance and the exit keep their type");
+        }
         if (found != d.roomOverrides.end()) d.roomOverrides.erase(found);
-        if (!change.tag.empty() || change.clearProps)
+        if (!change.tag.empty() || change.clearProps || !change.type.empty())
             d.roomOverrides.insert(std::lower_bound(d.roomOverrides.begin(), d.roomOverrides.end(), change,
                 [](const auto& a, const auto& b) { return a.room < b.room; }), change);
         d.overridesTopology = d.roomOverrides.empty() ? std::string{} : std::to_string(topology);
@@ -700,6 +710,7 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
             for (const auto& room : generated.rooms)
                 rooms.arr.push_back(object({{"id", numberValue(room.id)},
                     {"type", stringValue(fuhglgraphics::procedural::dungeonRoomTypeName(room.type))},
+                    {"generatedType", stringValue(fuhglgraphics::procedural::dungeonRoomTypeName(room.generatedType))},
                     {"center", vector({room.center.x, room.center.y, room.center.z})},
                     {"halfSize", vector({room.halfInterior.x, room.halfInterior.y, room.halfInterior.z})},
                     {"depth", numberValue(room.depth)},

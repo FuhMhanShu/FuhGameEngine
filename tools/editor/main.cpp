@@ -503,6 +503,8 @@ private:
     ui::ListBox* roomList_ = nullptr;
     ui::LineEdit* roomTag_ = nullptr;
     ui::Checkbox* roomEmpty_ = nullptr;
+    ui::ComboBox* roomType_ = nullptr; ///< "type" (keep the generated role) or a new role
+    static constexpr const char* roomTypes_[6] = {"", "hall", "chamber", "storage", "vault", "workshop"};
     ui::Button* roomSet_ = nullptr;
     int selectedRoom_ = -1;
     // Spawn rules: shown instead of the room section ("Spawns" / "Rooms").
@@ -520,7 +522,7 @@ private:
     }
     void showSpawnSection(bool spawns) {
         spawnSection_ = spawns;
-        roomList_->visible = roomTag_->visible = roomEmpty_->visible = roomSet_->visible = !spawns;
+        roomList_->visible = roomTag_->visible = roomType_->visible = roomEmpty_->visible = roomSet_->visible = !spawns;
         ruleList_->visible = ruleMatch_->visible = rulePrefab_->visible = ruleCount_->visible =
             ruleSet_->visible = ruleDelete_->visible = spawns;
         sectionToggle_->text = spawns ? "Rooms" : "Spawns";
@@ -587,11 +589,15 @@ private:
         const auto& world = session_.level().world;
         const bool valid = content && selectedRoom_ >= 0 && selectedRoom_ < int(content->level.rooms.size());
         roomTag_->enabled = roomEmpty_->enabled = roomSet_->enabled = valid && !session_.play().running();
-        std::string tag; bool empty = false;
+        // Entrance and exit keep their role.
+        roomType_->enabled = valid && !session_.play().running() && unsigned(selectedRoom_) != content->level.entrance &&
+                             unsigned(selectedRoom_) != content->level.exit;
+        std::string tag, type; bool empty = false;
         if (valid && world)
             for (const auto& o : world->dungeon.roomOverrides)
-                if (int(o.room) == selectedRoom_) { tag = o.tag; empty = o.clearProps; }
+                if (int(o.room) == selectedRoom_) { tag = o.tag; empty = o.clearProps; type = o.type; }
         roomTag_->text = tag; roomEmpty_->checked = empty;
+        roomType_->selected = int(std::find(std::begin(roomTypes_), std::end(roomTypes_), type) - std::begin(roomTypes_)) % 6;
     }
     void applyRoomOverride() {
         if (selectedRoom_ < 0) return;
@@ -601,6 +607,10 @@ private:
         args.obj["tag"] = roomTag_->text.get().empty() ? Json{} : stringJson(roomTag_->text.get());
         Json empty; empty.type = Json::Type::Bool; empty.boolean = roomEmpty_->checked.get();
         args.obj["clearProps"] = empty;
+        if (roomType_->enabled) {
+            const int type = std::clamp(roomType_->selected.get(), 0, 5);
+            args.obj["type"] = type == 0 ? Json{} : stringJson(roomTypes_[type]);
+        }
         invoke("dungeon_room_override", args);
     }
     static constexpr const char* eras_[3] = {"medieval", "antique", "modern"};
@@ -645,10 +655,12 @@ private:
             selectedRoom_ = roomList_->selected.get();
             refreshRoomOverride();
         });
-        roomTag_ = &g.add<ui::LineEdit>(); roomTag_->rect = {0,381,98,26}; roomTag_->maxLength = 32;
+        roomTag_ = &g.add<ui::LineEdit>(); roomTag_->rect = {0,381,56,26}; roomTag_->maxLength = 32;
         roomTag_->placeholder = "tag"; roomTag_->selectAllOnFocus = true;
-        roomEmpty_ = &g.add<ui::Checkbox>(); roomEmpty_->rect = {104,382,78,24}; roomEmpty_->label = "Empty";
-        roomSet_ = &button(g,{186,381,80,26},"Set room",[this]{ applyRoomOverride(); });
+        roomType_ = &g.add<ui::ComboBox>(); roomType_->rect = {60,381,76,26}; roomType_->itemHeight = 20;
+        roomType_->items = {"type", "hall", "chamber", "storage", "vault", "workshop"};
+        roomEmpty_ = &g.add<ui::Checkbox>(); roomEmpty_->rect = {140,382,70,24}; roomEmpty_->label = "Empty";
+        roomSet_ = &button(g,{214,381,52,26},"Set",[this]{ applyRoomOverride(); });
         worldNote_->rect = {0,288,190,18};
         sectionToggle_ = &button(g,{196,284,70,22},"Spawns",[this]{ showSpawnSection(!spawnSection_); });
         ruleList_ = &g.add<ui::ListBox>(); ruleList_->rect = {0,326,266,50}; ruleList_->itemHeight = 19; ruleList_->fontScale = 1.f;
@@ -738,6 +750,7 @@ private:
                 std::string tag = room.id == level.entrance ? "  [IN]" : room.id == level.exit ? "  [EXIT]" : "";
                 if (room.id < content->roomTags.size() && !content->roomTags[room.id].empty()) tag += "  <" + content->roomTags[room.id] + ">";
                 for (const auto& o : world->dungeon.roomOverrides) if (o.room == room.id && o.clearProps) tag += "  (empty)";
+                if (room.type != room.generatedType) tag += std::string("  (was ") + fuhglgraphics::procedural::dungeonRoomTypeName(room.generatedType) + ")";
                 roomList_->items.push_back(std::to_string(room.id) + " " + fuhglgraphics::procedural::dungeonRoomTypeName(room.type) + " " +
                     std::to_string(room.cellsX) + "x" + std::to_string(room.cellsZ) + " d" + std::to_string(room.depth) + tag);
             }

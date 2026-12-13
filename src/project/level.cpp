@@ -131,6 +131,12 @@ bool inRange(double value, double minimum, double maximum) {
     return std::isfinite(value) && value >= minimum && value <= maximum;
 }
 
+bool overridableRoomType(const std::string& type) {
+    for (const char* name : {"hall", "chamber", "storage", "vault", "workshop"})
+        if (type == name) return true;
+    return false;
+}
+
 bool knownRoomType(const std::string& type) {
     for (const char* name : {"entrance", "exit", "hall", "chamber", "storage", "vault", "workshop"})
         if (type == name) return true;
@@ -150,7 +156,8 @@ bool validDungeon(const LevelDungeon& d, const std::set<std::string>& assets, st
     for (std::size_t i = 0; i < d.roomOverrides.size(); ++i) {
         const auto& o = d.roomOverrides[i];
         if (o.room >= unsigned(d.roomCount) || (i > 0 && o.room <= d.roomOverrides[i-1].room) ||
-            (!o.tag.empty() && !validId(o.tag)) || (o.tag.empty() && !o.clearProps))
+            (!o.tag.empty() && !validId(o.tag)) || (!o.type.empty() && !overridableRoomType(o.type)) ||
+            (o.room == 0 && !o.type.empty()) || (o.tag.empty() && !o.clearProps && o.type.empty()))
             return fail(error, "Invalid dungeon room override for room " + std::to_string(o.room));
     }
     if (d.spawnRules.size() > 32) return fail(error, "Too many dungeon spawn rules");
@@ -214,10 +221,13 @@ bool parseDungeon(const Json& value, LevelWorld& output) {
             o.at("rooms").size() > 64) return false;
         d.overridesTopology = o.at("topologyHash").str;
         for (const auto& room : o.at("rooms").arr) {
-            if (!exactFields(room, {"room", "tag", "clearProps"}) || !integer(room.at("room"), 0, 63) ||
-                (!room.at("tag").isNull() && !room.at("tag").isString()) || !room.at("clearProps").isBool()) return false;
+            const bool typed = room.isObject() && room.contains("type"); // optional, newer documents
+            if (!(typed ? exactFields(room, {"room", "tag", "clearProps", "type"}) : exactFields(room, {"room", "tag", "clearProps"})) ||
+                !integer(room.at("room"), 0, 63) ||
+                (!room.at("tag").isNull() && !room.at("tag").isString()) || !room.at("clearProps").isBool() ||
+                (typed && !room.at("type").isNull() && !room.at("type").isString())) return false;
             d.roomOverrides.push_back({static_cast<unsigned>(room.at("room").number), room.at("tag").asString(),
-                                       room.at("clearProps").boolean});
+                                       room.at("clearProps").boolean, typed ? room.at("type").asString() : std::string{}});
         }
     }
     if (hasRules) {
@@ -276,6 +286,7 @@ Json worldJson(const LevelWorld& world) {
                 room.obj["room"] = numberValue(o.room);
                 room.obj["tag"] = o.tag.empty() ? Json{} : stringValue(o.tag);
                 room.obj["clearProps"] = boolValue(o.clearProps);
+                if (!o.type.empty()) room.obj["type"] = stringValue(o.type);
                 rooms.arr.push_back(std::move(room));
             }
             Json overrides = objectValue();

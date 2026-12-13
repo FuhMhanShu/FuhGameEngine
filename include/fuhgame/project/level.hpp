@@ -54,6 +54,9 @@ struct DungeonRoomOverride {
     unsigned room = 0;
     std::string tag;        ///< Game label, e.g. "boss" ("" = none; same rules as IDs)
     bool clearProps = false; ///< Remove generated furniture and lights (doors stay)
+    /// New room role ("" = keep): hall, chamber, storage, vault or workshop;
+    /// never on the entrance or exit. Furniture, lights and doors follow it.
+    std::string type;
 };
 
 /// Places a prefab on the spawn sockets of matching rooms when the level is
