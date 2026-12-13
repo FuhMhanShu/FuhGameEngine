@@ -125,8 +125,6 @@ public:
         fuhgl::render::shapes::box(floor_, {7.f,0.06f,7.f}, {0.21f,0.25f,0.30f});
         fuhgl::render::shapes::box(grid_, {7.f,0.012f,0.014f}, {0.34f,0.38f,0.43f});
         renderer_.setClearColor({0.09f,0.12f,0.17f});
-        renderer_.setAmbient({0.38f,0.38f,0.38f});
-        renderer_.addLight(fuhgl::render::Light::directional({0.4f,-1.f,-0.5f},{1.f,0.95f,0.86f},1.3f));
         uiRoot.theme.fontScale = 1.25f;
         uiRoot.theme.accent = {0.23f,0.72f,0.79f,1.f};
         uiRoot.theme.selection = {0.12f,0.36f,0.44f,1.f};
@@ -359,6 +357,7 @@ public:
         const auto direction = math::normalize(target - camera.position);
         camera.yaw = std::atan2(direction.x,-direction.z); camera.pitch = std::asin(direction.y);
         camera.fovY = math::radians(46.f);
+        updateLights(target, dt);
         viewProj_ = camera.viewProj(float(viewWidth)/viewHeight); farPlane_ = camera.farPlane;
         renderer_.render(camera,draws,viewWidth,viewHeight);
         if (screen) screen->framebuffer.bind(); else fuhgl::Framebuffer::unbind();
@@ -388,6 +387,28 @@ public:
         return session_.placements().size() == before + 1;
     }
     void openGenerator() { showGenerator(true); }
+    /// Sun and ambient for every view; in a dungeon also its torches and lamps,
+    /// the 60 nearest to the focus (renderer limit 64), with a gentle flicker.
+    void updateLights(const math::Vec3& focus, float dt) {
+        clock_ += dt;
+        renderer_.clearLights();
+        if (!shownDungeon_) {
+            renderer_.setAmbient({0.38f,0.38f,0.38f});
+            renderer_.addLight(fuhgl::render::Light::directional({0.4f,-1.f,-0.5f},{1.f,0.95f,0.86f},1.3f));
+            return;
+        }
+        renderer_.setAmbient({0.24f,0.23f,0.22f});
+        renderer_.addLight(fuhgl::render::Light::directional({0.4f,-1.f,-0.5f},{1.f,0.95f,0.86f},0.75f));
+        std::vector<const fuhglgraphics::procedural::DungeonLevelLight*> lights;
+        for (const auto& light : shownDungeon_->level.lights) lights.push_back(&light);
+        const auto distance = [&](const auto* light) { return math::length(light->position - focus); };
+        std::sort(lights.begin(), lights.end(), [&](const auto* a, const auto* b) { return distance(a) < distance(b); });
+        for (std::size_t i = 0; i < lights.size() && i < 60; ++i) {
+            const auto& light = *lights[i];
+            const float flicker = light.flicker ? 0.92f + 0.08f*std::sin(clock_*9.f + float(i)*1.7f) : 1.f;
+            renderer_.addLight(fuhgl::render::Light::point(light.position, light.color, light.intensity*flicker, light.radius*1.3f));
+        }
+    }
     /// A click on the viewport: with the generator panel open, select the room under it.
     void viewportClicked(float x, float y) {
         if (!generator_->visible || session_.play().running()) return;
@@ -460,6 +481,7 @@ private:
     std::vector<math::Mat4> worldModels_;
     std::vector<int> propMeshes_; ///< dungeon prop index -> worldMeshes_ index (-1 = empty)
     bool interact_ = false;
+    float clock_ = 0.f;
     std::string headerBase_;
     // World generator panel (shares the inspector's place).
     ui::Panel *inspector_ = nullptr, *generator_ = nullptr;

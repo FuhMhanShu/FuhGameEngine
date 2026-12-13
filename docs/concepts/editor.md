@@ -148,7 +148,8 @@ Dieselben Änderungen gehen per Konsole oder MCP, z. B.
 `world_set_dungeon {"era":"antique","roomCount":14,"gridWidth":7}`; fehlende Felder behalten ihren
 Wert. Das zuletzt erzeugte Ergebnis bleibt im Cache. `project_info` listet Räume mit Typ,
 Mitte, Größe und Abstand zum Eingang sowie `topologyHash`, `entrance` und `exit`. Der Viewport
-zeigt Architektur und Requisiten von schräg oben ohne Decken; Drag-and-Drop und „Snap“ setzen
+zeigt Architektur und Requisiten von schräg oben ohne Decken, beleuchtet von den Fackeln und
+Lampen des Dungeons (die 60 nächsten zum Blickpunkt bzw. zur Figur, leichtes Flackern); Drag-and-Drop und „Snap“ setzen
 Platzierungen auf den Boden (y = 0). Die Play-Sitzung startet im Eingangsraum mit steiler Kamera.
 Für Skripte und den Smoke-Test öffnet `--generator` das Panel, `--room N` wählt einen Raum aus der Liste, `--view-click X Y` klickt in den Viewport und `--click LABEL` drückt einen
 sichtbaren Button über die echte UI-Ereignisverarbeitung.
@@ -158,14 +159,14 @@ sichtbaren Button über die echte UI-Ereignisverarbeitung.
 <sub>`fuhgame_editor examples/dungeon_demo --generator --room 3 --screenshot` (Seed 7, Raum 3 markiert, mittelalterlich, 9 Räume, 228 Requisiten).</sub>
 
 Noch offen: Raumtyp oder -größe ändern (braucht Generator-Unterstützung), 
-Begegnungs-/Spawn-Regeln aus Sockeln, Lichter des Dungeons im Viewport, Türanimation (Türen
-gleiten sofort in die Wand).
+Begegnungs-/Spawn-Regeln aus Sockeln, Schatten der Dungeon-Lichter.
 
 #### Türen
 
 Im Spiel sind geschlossene Türen Kollisionsboxen über der ganzen Portalbreite. Taste E im
 Editor-Play und im Player (`interact` in `game_step`) öffnet oder schließt die nächste Tür
-in 2,2 m Reichweite. Eine offene Tür gleitet seitlich in die Wand und kollidiert nicht mehr. Eine
+in 2,2 m Reichweite. Eine Tür gleitet in 0,4 s seitlich in die Wand und gibt den Durchgang
+erst frei, wenn sie ganz offen ist; beim Schließen sperrt sie sofort. Eine
 Tür schließt sich nicht, während die Figur darin steht. Der Header zeigt „E: open“ bzw. „E: close“, wenn eine Tür
 in Reichweite ist; `game_state` meldet `doors` mit `total`, `open` und `inReach`. `project_info`
 listet die Portale mit Position, verbundenen Räumen und ob sie eine Tür haben. Der Türzustand

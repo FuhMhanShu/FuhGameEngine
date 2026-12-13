@@ -115,7 +115,8 @@ denselben gestreamten Chunks (`physics::StreamedScene`, etwa 128 m pro Chunk).
 
 Ein Level mit [Dungeon-Welt](docs/concepts/levels.md#dungeon-welt-v2) startet im Eingangsraum
 eines generierten Dungeons (`fuhgame_player examples/dungeon_demo`); Böden und Wände kollidieren
-als Dreiecke, Möbel und geschlossene Türen als Boxen. Taste E öffnet oder schließt die nächste Tür.
+als Dreiecke, Möbel und geschlossene Türen als Boxen. Taste E öffnet oder schließt die nächste Tür. Fackeln und Lampen
+des Dungeons beleuchten die Szene; die Kamera blickt beim Start in die Spawn-Richtung.
 
 Projekte mit eigener Geo-Welt entstehen im Editor mit `geo_import` und `project_save`. Ein Level
 ohne Welt läuft auf einer flachen Grundfläche, die alle Platzierungen plus 32 Einheiten Rand

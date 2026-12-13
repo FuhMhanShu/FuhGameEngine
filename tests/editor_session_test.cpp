@@ -165,15 +165,19 @@ bool doorChecks(const fuhgame::project::LevelDungeonContent& content) {
             physics::CharacterState state;
             if (!controller.spawn(collision, before.x, before.z, state)) break;
             auto walk = [&](int ticks) {
-                for (int t = 0; t < ticks; ++t)
+                for (int t = 0; t < ticks; ++t) {
                     if (!controller.step(collision, state, {along.x, along.z}, false, 1.f / 60.f)) return false;
+                    doors.advance(1.f / 60.f, collision);
+                }
                 return true;
             };
             auto through = [&] { return fuhgl::math::dot(state.feet - placement.position, along) > 0.5f; };
             if (!walk(90) || through()) return fail("A closed door blocks");
             if (doors.open(i) || !doors.toggleNear(state.feet, c.radius, c.height, collision) || !doors.open(i) ||
-                doors.openCount() != 1) return fail("Interact opens the door");
-            if (!walk(90) || !through()) return fail("The body passes an open door");
+                doors.openCount() != 1 || doors.openness(i) != 0.f) return fail("Interact opens the door");
+            // Still sliding after 0.2 s: the box blocks until the door is fully open.
+            if (!walk(12) || through() || doors.openness(i) <= 0.f || doors.openness(i) >= 1.f) return fail("The door slides open");
+            if (!walk(90) || !through() || doors.openness(i) != 1.f) return fail("The body passes an open door");
             // Step back into the doorway: closing must be refused there.
             const Vec3 inside = placement.position;
             physics::CharacterState doorway;

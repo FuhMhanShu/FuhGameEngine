@@ -17,6 +17,12 @@ void ThirdPersonCamera::onScroll(double, double dy) {
     if (std::isfinite(dy)) distance_ = static_cast<float>(std::clamp(distance_ - dy * 0.5, 2.0, 12.0));
 }
 
+void ThirdPersonCamera::lookAlong(Vec3 direction) noexcept {
+    const float length = std::sqrt(direction.x * direction.x + direction.z * direction.z);
+    if (!std::isfinite(length) || length < 1e-4f) return;
+    yaw_ = std::atan2(direction.x, -direction.z); // inverse of groundForward()
+}
+
 Vec3 ThirdPersonCamera::groundForward() const noexcept { return {std::sin(yaw_), 0.f, -std::cos(yaw_)}; }
 Vec3 ThirdPersonCamera::groundRight() const noexcept { return {std::cos(yaw_), 0.f, std::sin(yaw_)}; }
 
