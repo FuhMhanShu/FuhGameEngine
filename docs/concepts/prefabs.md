@@ -147,6 +147,15 @@ GPU-Uploads und tatsächliche Mesh-/Material-Darstellung werden über
 Fachadapter integriert; die CPU-Demo lädt real importierte Shaderbytes,
 kompiliert oder rendert sie jedoch nicht.
 
+### Epochen-Objekte (`prop.period`)
+
+`registerPeriodProp` aus `<fuhgame/project/period_prop.hpp>` registriert die Gameplay-Komponente
+`prop.period` v1: `era` (`medieval`, `antique`, `modern`), `kind` (Generator-Schlüssel, z. B. `chest`),
+`seed` (0–2³²−1, Standard 1), `variation` und `wear` (0–1). Die ECS-Instanz ist `project::PeriodProp`;
+ungültige Epochen oder Arten scheitern bei der Instanziierung. Das Prefab speichert keine Geometrie:
+`bakeLevelPeriodProps` erzeugt sie aus den FuhGlGraphics-Generatoren. Editor (`prop_create`), Play-Sitzung
+und Player registrieren die Komponente. Siehe [Editor](editor.md#epochen-objekte).
+
 ### Entwicklungsnachweis Szenenanbindung
 
 ![Ausgeführte Szene-Prefab-Demo mit AssetDatabase und SceneBindings](../images/m3-scene-prefab.png)

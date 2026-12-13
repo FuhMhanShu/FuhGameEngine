@@ -91,6 +91,15 @@ Json toolCatalog() {
             {"features", obj({{"type", str("boolean")}})},
             {"grid", obj({{"type", str("integer")}, {"minimum", numberValue(33)}, {"maximum", numberValue(1025)}})}}),
             arr({str("id"), str("bbox"), str("zoom")})));
+    const auto eraEnum = enumOf({str("medieval"), str("antique"), str("modern")});
+    add("prop_catalog", "List the period prop kinds of an era (generator keys and families: furniture, door, tool, "
+        "container, lighting).", schema(obj({{"era", eraEnum}}), arr({str("era")})));
+    add("prop_create", "Create a period prop prefab (FuhGlGraphics PA-2: furniture, doors, tools, containers, lighting of the "
+        "medieval, antique or modern era) as prefabs/props/<id>.json with a prop.period component and register it; id defaults "
+        "to <era>-<kind>-<seed>. An existing identical prop is reused; files are never overwritten. With translation it is also "
+        "placed and selected. One undo step; the file stays on disk.",
+        schema(obj({{"era", eraEnum}, {"kind", id}, {"seed", integer(0, 4294967295.0)}, {"variation", number(0, 1)},
+            {"wear", number(0, 1)}, {"id", id}, {"translation", triple}}), arr({str("era"), str("kind")})));
     const auto step = obj({{"type", str("object")}, {"properties", obj({{"tool", obj({{"type", str("string")},
         {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground"), str("level_place"), str("world_set_dungeon"), str("world_clear"), str("dungeon_room_override"), str("dungeon_spawn_rules")})}})}, {"arguments", obj({{"type", str("object")}})}})},
         {"required", arr({str("tool")})}, {"additionalProperties", boolean(false)}});

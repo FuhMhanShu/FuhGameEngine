@@ -202,6 +202,7 @@ struct PlaySession::State {
     fuhglgraphics::scene::Node graph{"play-root"};
     entity::SceneBindings bindings{registry};
     project::LevelInstance level;
+    std::vector<project::PlacedPeriodProp> props;
     entity::Entity player;
     fuhglgraphics::scene::Node* playerNode = nullptr;
     physics::CharacterState spawn;
@@ -282,9 +283,18 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
     project::ComponentSchemas schemas;
     project::SceneComponentFactories factories;
     fuhglgraphics::assets::AssetDatabase database;
-    if (!project::registerSceneTransform(schemas, factories, error) ||
+    if (!project::registerSceneTransform(schemas, factories, error) || !project::registerPeriodProp(schemas, error) ||
         !project::instantiateLevel(level, manifest, generators, schemas, root, database, factories,
-                                   state->bindings, state->graph, state->level, error)) return false;
+                                   state->bindings, state->graph, state->level, error) ||
+        !project::bakeLevelPeriodProps(state->registry, state->level, state->props, error)) return false;
+    // Period props block as their world-space bounds (static boxes).
+    const auto addPropBoxes = [&](physics::CollisionWorld& collision) {
+        for (const auto& prop : state->props) {
+            const physics::StaticBox box{{prop.bounds.minimum, prop.bounds.maximum}};
+            if (box.bounds.valid() && !collision.addBox(box)) return fail(error, "Cannot add a prop collider");
+        }
+        return true;
+    };
     float originX = 0.f, originZ = 0.f;
     bool spawnPlacement = false;
     for (const auto& placement : placements)
@@ -295,7 +305,7 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
         }
     if (state->dungeon) {
         if (!buildDungeonCollision(*state->dungeon, state->collision, error) ||
-            !state->doors.build(*state->dungeon, state->collision, error)) return false;
+            !state->doors.build(*state->dungeon, state->collision, error) || !addPropBoxes(state->collision)) return false;
         auto& node = state->graph.createChild("player");
         state->playerNode = &node;
         state_ = std::move(state);
@@ -318,6 +328,7 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
     state->params.terrainLods = state->params.objectLods = 1;
     state->params.streamCities = true;
     if (!state->collision.configureChunks(state->params.chunksPerSide)) return fail(error, "Cannot configure collision chunks");
+    if (!addPropBoxes(state->collision)) return false;
     state->cities = stream::prepareCityChunks(*state->world, state->params);
     // The player node lives in the session graph and goes away with the session.
     auto& node = state->graph.createChild("player");
@@ -390,6 +401,10 @@ std::size_t PlaySession::activeChunks() const noexcept { return state_ ? state_-
 std::size_t PlaySession::placementCount() const noexcept { return state_ ? state_->level.placements.size() : 0; }
 std::size_t PlaySession::entityCount() const noexcept { return state_ ? state_->registry.size() : 0; }
 const fuhglgraphics::scene::Node* PlaySession::scene() const noexcept { return state_ ? &state_->graph : nullptr; }
+const std::vector<project::PlacedPeriodProp>& PlaySession::props() const noexcept {
+    static const std::vector<project::PlacedPeriodProp> none;
+    return state_ ? state_->props : none;
+}
 const DungeonDoors* PlaySession::doors() const noexcept { return state_ && state_->dungeon ? &state_->doors : nullptr; }
 const physics::CollisionWorld* PlaySession::collision() const noexcept { return state_ ? &state_->collision : nullptr; }
 

@@ -78,7 +78,7 @@ vertrauenswürdige Module, nicht beliebige ausführbare Asset-Daten.
 
 Die GL-3.3-Oberfläche nutzt die gepinnten FuhGlGraphics-Widgets und den FuhGLCore-ForwardRenderer. Projekt, Startlevel, Platzierungen, Prefab-Entity-IDs und vorhandene Manifest-Assets sind sichtbar. Der Viewport zeichnet bewusst farbige Platzhalter aus dem tatsächlich materialisierten Node-Teilbaum, noch keine importierten Spielmodelle. Die neun TRS-Werte im Reiter „Objekt“ werden mit „Übernehmen“ als ein Command übernommen.
 
-Aufbau des Fensters (1120 × 720): oben Titel, Status (Projekt, Level, gespeichert/Spiel läuft) und die Knöpfe Spielen/Stopp, Pause/Weiter, Rückgängig, Wiederholen, Speichern und Hilfe; links „Szene“ (Platzierungen) und „Bausteine“ (Manifest-Assets); in der Mitte die „3D-Ansicht“; rechts die Reiter „Objekt“ (Inspector), „Welt“ (Dungeon-Generator) und „Räume“ (Raum-Overrides und Spawn-Regeln); unten „Meldungen“ mit Befehlszeile. Knöpfe haben Tooltips, Meldungen erscheinen als deutsche Sätze (Konsolenbefehle zeigen `OK >`/`FEHLER >` mit JSON). Tastenkürzel: Strg+Z, Strg+Y, Strg+S, Entf (Objekt löschen), Esc (Hilfe schließen). Der Laufzeitpfad für Spiele bleibt GL 3.1.
+Aufbau des Fensters (1120 × 720): oben Titel, Status (Projekt, Level, gespeichert/Spiel läuft) und die Knöpfe Spielen/Stopp, Pause/Weiter, Rückgängig, Wiederholen, Speichern und Hilfe; links „Szene“ (Platzierungen) und „Bausteine“ (Manifest-Assets); in der Mitte die „3D-Ansicht“; rechts die Reiter „Objekt“ (Inspector), „Welt“ (Dungeon-Generator), „Räume“ (Raum-Overrides und Spawn-Regeln) und „Dinge“ (Epochen-Objekte); unten „Meldungen“ mit Befehlszeile. Knöpfe haben Tooltips, Meldungen erscheinen als deutsche Sätze (Konsolenbefehle zeigen `OK >`/`FEHLER >` mit JSON). Tastenkürzel: Strg+Z, Strg+Y, Strg+S, Entf (Objekt löschen), Esc (Hilfe schließen). Der Laufzeitpfad für Spiele bleibt GL 3.1.
 
 Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nutzt newline-delimited JSON-RPC 2.0 mit `initialize`, `ping`, `tools/list` und `tools/call`. Beide verwenden dieselbe Session und dieselben stabilen IDs, Validierungen und Commands. Kein Fernzugriff auf eine bereits geöffnete GUI und keine gleichzeitige Bearbeitung desselben Projektordners: der MCP-Host öffnet eine eigene Session. Der Host akzeptiert keine beliebigen Pfade oder ausführbaren Skripte. `project_save` schreibt das Manifest (nur wenn geändert) und das Startlevel; alle anderen Commands bleiben im Speicher. Einzige Ausnahme sind die von `geo_import` heruntergeladenen Dateien. Undo/Redo laufen über die `CommandStack` aus FuhGlGraphics: jede Dokumentänderung ist ein Command mit vollständigem Vorher-/Nachher-Zustand des Level-Dokuments, begrenzt auf 32 Schritte; ein Log hält die letzten 256 Execute-/Undo-/Redo-Einträge. Ein fehlgeschlagenes Undo oder Redo lässt das Dokument unverändert. Undo/Redo stellen auch die Auswahl wieder her. `command_batch` führt bis zu 64 Edit-Edit-Commands (`level_set_transform`, `level_place`, `level_delete`, `level_duplicate`, `level_snap_to_ground`, `world_set_dungeon`, `world_clear`, `dungeon_room_override`, `dungeon_spawn_rules`) als eine Transaktion aus: alle gelingen und bilden einen Undo-Schritt, sonst ändert sich nichts. Änderungen ohne Wirkung erzeugen keinen Eintrag. Die Replay-Datensätze (`{"cmd", "arguments"}`) aus `command_history` bauen das Dokument auf dem ungespeicherten Ausgangsprojekt in derselben Reihenfolge wieder auf. Generierte Platzierungen werden über Hybrid-Overrides geändert; Generatoren müssen nativ registriert sein (die Shell liefert noch keine Fachgeneratoren mit).
 
@@ -96,6 +96,8 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `dungeon_room_override` | Raum `room` mit `tag` kennzeichnen (null entfernt), mit `clearProps` leeren und/oder mit `type` umwidmen (null: generierte Rolle) |
 | `dungeon_spawn_rules` | [Spawn-Regeln](levels.md#spawn-regeln) des Dungeons ersetzen (`rules`: `tag`, `roomType`, `prefabAsset`, `count`) |
 | `world_clear` | Level-Welt (Geo oder Dungeon) entfernen; Platzierungen bleiben |
+| `prop_catalog` | Epochen-Objekte einer Epoche (`era`) mit Generator-Schlüssel und Familie |
+| `prop_create` | Epochen-Objekt als Prefab `prefabs/props/<id>.json` anlegen und registrieren; mit `translation` zugleich platzieren ([Epochen-Objekte](#epochen-objekte)) |
 | `geo_import` | Echtes Gelände und OSM-Daten für eine Bounding-Box laden und als Level-Welt setzen |
 | `command_batch` | Mehrere Edit-Commands als eine Transaktion und ein Undo-Schritt |
 | `command_undo`, `command_redo` | Dokumentzustand und Auswahl rückgängig/wiederherstellen |
@@ -184,6 +186,30 @@ in Reichweite ist; `game_state` meldet `doors` mit `total`, `open` und `inReach`
 listet die Portale mit Position, verbundenen Räumen und ob sie eine Tür haben. Der Türzustand
 gehört zur Play-Sitzung, nicht zum Dokument: jeder Start beginnt mit geschlossenen Türen.
 Die Logik steckt in `runtime::DungeonDoors` (GL-frei, auch vom Player genutzt).
+
+### Epochen-Objekte
+
+Der Reiter „Dinge“ bietet alle 90 Epochen-Objekte der FuhGlGraphics-Generatoren (PA-2: Möbel, Türen,
+Werkzeug, Behälter, Licht; je 30 für Mittelalter, Antike, Moderne) mit deutschen Namen, Filter nach
+Familie, Zufallszahl (Seed), „Abwechslung“ (`variation`) und „Abnutzung“ (`wear`). Ein Eintrag lässt sich
+wie ein Baustein in die 3D-Ansicht ziehen (Vorschau des echten Meshes am Zielpunkt) oder mit „In die Mitte
+stellen“ setzen (im Dungeon in den Eingangsraum). Beides ruft `prop_create` mit `translation` auf.
+
+`prop_create` schreibt ein Prefab mit einer Entity `base` (`scene.transform` und `prop.period`) nach
+`prefabs/props/<id>.json` (Standard-ID `<era>-<kind>-<seed>`, `_` wird `-`), trägt es ins Manifest ein
+und setzt optional die Platzierung, alles als ein Undo-Schritt. Wie bei `geo_import` ist die Datei die
+Ausnahme vom expliziten Speichern: sie wird sofort geschrieben, nie überschrieben (andere Inhalte unter
+derselben ID werden abgewiesen), ein identisches Objekt wird wiederverwendet, und Undo entfernt nur die
+Manifest-Referenz. Die Komponente `prop.period` v1 (`<fuhgame/project/period_prop.hpp>`) speichert nur
+Parameter (`era`, `kind`, `seed`, `variation`, `wear`). `bakeLevelPeriodProps` erzeugt beim Materialisieren
+LOD 0 als ein Mesh, die Weltmatrix des Knotens, eine Welt-AABB und die Lichthinweise. Der Editor zeichnet
+das Mesh statt des Platzhalters (Auswahl als orangefarbene Platte), beleuchtet mit den Lichthinweisen;
+Play-Sitzung und Player setzen die AABB als statische Kollisionsbox, der Player zeichnet Mesh und Licht.
+Für Skripte zieht `--drag thing:KIND X Y` ein Objekt der aktuell gewählten Epoche.
+
+![Reiter „Dinge“](../images/tutorial/dinge.png)
+
+Noch offen: bewegliche Teile (Türflügel, Deckel) als Gameplay, LOD-Wechsel, feinere Kollisionsformen.
 
 ### Play-Sitzung
 

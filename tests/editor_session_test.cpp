@@ -140,6 +140,61 @@ bool playChecks(const fs::path& plainProject, const fs::path& geoProject) {
                play.playerFeet().x == start.x && play.playerFeet().z == start.z, "Fresh run from the document")) return false;
     return true;
 }
+// Period props ("Dinge"): prop_create writes a prefab with a prop.period
+// component (never overwriting), registers it and optionally places it as one
+// undo step; the editor bakes the mesh and play runs collide with it.
+bool propChecks(const fs::path& source) {
+    std::string error;
+    Json response;
+    auto check = [&](bool ok, const char* message) {
+        if (!ok) std::cerr << message << ": " << error << '\n';
+        return ok;
+    };
+    TempDir temporary{makeTemp("fuhgame-prop-test-")};
+    if (temporary.path.empty()) return false;
+    fs::copy(source, temporary.path, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    ed::Session session;
+    if (!check(session.open(temporary.path, error) && session.periodProps().empty(), "Open prop fixture") ||
+        !check(session.console(R"(prop_catalog {"era":"antique"})", response, error) && response.at("kinds").size() == 30 &&
+               response.at("kinds")[15].at("kind").str == "amphora" && response.at("kinds")[15].at("family").str == "container", "Catalog") ||
+        !check(!session.console(R"(prop_catalog {"era":"future"})", response, error), "Reject unknown era") ||
+        !check(!session.console(R"(prop_create {"era":"medieval","kind":"spaceship"})", response, error) &&
+               !fs::exists(temporary.path / "prefabs/props"), "Reject unknown kind without files") ||
+        !check(!session.console(R"(prop_create {"era":"medieval","kind":"crate","wear":2})", response, error), "Reject wear out of range") ||
+        !check(!session.canUndo(), "Rejected requests add no history")) return false;
+    if (!check(session.console(R"(prop_create {"era":"medieval","kind":"crate","seed":3,"translation":[0,0,-2]})", response, error) &&
+               response.at("asset").str == "medieval-crate-3" && response.at("placement").str == "medieval-crate-3-1" &&
+               response.at("created").asBool(false) && session.selection() == "medieval-crate-3-1", "Create and place") ||
+        !check(fs::exists(temporary.path / "prefabs/props/medieval-crate-3.json") && session.manifest().assets.size() == 3, "Prefab and manifest") ||
+        !check(session.periodProps().size() == 1 && !session.periodProps()[0].mesh.vertices.empty() &&
+               session.periodProps()[0].placement == "medieval-crate-3-1", "Baked prop")) return false;
+    const auto bounds = session.periodProps()[0].bounds;
+    if (!check(bounds.minimum.z < -2.f && bounds.maximum.z > -2.f && bounds.minimum.y >= -0.01f && bounds.maximum.y > 0.2f, "World bounds") ||
+        !check(session.console(R"(prop_create {"era":"medieval","kind":"crate","seed":3})", response, error) &&
+               !response.at("created").asBool(true) && session.manifest().assets.size() == 3, "Same prop is reused") ||
+        !check(session.console(R"(level_place {"prefabAsset":"medieval-crate-3","translation":[3,0,0]})", response, error) &&
+               session.periodProps().size() == 2, "Place the prop prefab again")) return false;
+    // Do not overwrite: a file with other content blocks the ID.
+    { std::ofstream other(temporary.path / "prefabs/props/medieval-crate-4.json"); other << "{}\n"; }
+    if (!check(!session.console(R"(prop_create {"era":"medieval","kind":"crate","seed":4})", response, error) &&
+               error.find("exists") != std::string::npos && fileText(temporary.path / "prefabs/props/medieval-crate-4.json") == "{}\n", "Never overwrite")) return false;
+    // Play: the crate blocks the walk north.
+    if (!check(session.console("game_play", response, error), "Play with props") ||
+        !check(session.play().props().size() == 2, "Props in the run") ||
+        !check(session.console(R"(game_step {"ticks":120,"move":[0,-1]})", response, error) &&
+               session.play().playerFeet().z > bounds.maximum.z, "Prop blocks the player") ||
+        !check(session.console("game_stop", response, error), "Stop")) return false;
+    // Undo: the placement, then the manifest entry go; the file stays for redo.
+    if (!check(session.console("command_undo", response, error) && session.periodProps().size() == 1, "Undo placement") ||
+        !check(session.console("command_undo", response, error) && session.periodProps().empty() &&
+               session.manifest().assets.size() == 2 && fs::exists(temporary.path / "prefabs/props/medieval-crate-3.json"), "Undo create keeps the file") ||
+        !check(session.console("command_redo", response, error) && session.periodProps().size() == 1, "Redo create") ||
+        !check(session.console("project_save", response, error), "Save")) return false;
+    ed::Session reopened;
+    if (!check(reopened.open(temporary.path, error) && reopened.periodProps().size() == 1 &&
+               reopened.manifest().assets.size() == 3, "Reopen with props")) return false;
+    return true;
+}
 // Doors at play time: a closed door blocks, interact opens it, the body
 // passes, and a door never closes on the body standing in it.
 bool doorChecks(const fuhgame::project::LevelDungeonContent& content) {
@@ -337,7 +392,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
-    if (!dungeonChecks(argv[1])) return 1;
+    if (!dungeonChecks(argv[1]) || !propChecks(argv[1])) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;
@@ -358,7 +413,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 24, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 26, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);

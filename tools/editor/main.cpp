@@ -21,6 +21,7 @@
 #include <iomanip>
 #include <iostream>
 #include <optional>
+#include <set>
 #include <sstream>
 
 namespace {
@@ -216,18 +217,20 @@ public:
         image.tex = &viewport_.color; image.uv = {0,1,1,-1};
         image.tooltip = "Hier siehst du dein Level. Klicke auf einen Raum, um ihn auszuwählen.";
 
-        // Right: three tabs instead of one crowded panel.
-        const char* tabNames[3] = {"Objekt", "Welt", "Räume"};
-        const char* tabTips[3] = {"Das ausgewählte Objekt verschieben, drehen, kopieren oder löschen",
-                                  "Einen Dungeon erzeugen und einstellen", "Einzelne Räume ändern und festlegen, was darin erscheint"};
-        for (int i = 0; i < 3; ++i) {
-            tabButtons_[i] = &button(uiRoot.root, {826.f + i*96.f, 68, 90, 28}, tabNames[i], [this, i]{ showTab(i); });
-            tabButtons_[i]->tooltip = tabTips[i];
+        // Right: four tabs instead of one crowded panel.
+        const char* tabNames[4] = {"Objekt", "Welt", "Räume", "Dinge"};
+        const char* tabTips[4] = {"Das ausgewählte Objekt verschieben, drehen, kopieren oder löschen",
+                                  "Einen Dungeon erzeugen und einstellen", "Einzelne Räume ändern und festlegen, was darin erscheint",
+                                  "Möbel, Türen, Werkzeug, Kisten und Lampen aus Mittelalter, Antike und Moderne"};
+        for (int i = 0; i < 4; ++i) {
+            tabButtons_[i] = &button(uiRoot.root, {826.f + i*71.f, 68, 67, 28}, tabNames[i], [this, i]{ showTab(i); });
+            tabButtons_[i]->tooltip = tabTips[i]; tabButtons_[i]->fontScale = 1.f;
         }
-        tabMarker_ = &uiRoot.root.add<ui::ProgressBar>(); tabMarker_->rect = {826,96,90,4}; tabMarker_->value = 1.f;
+        tabMarker_ = &uiRoot.root.add<ui::ProgressBar>(); tabMarker_->rect = {826,96,67,4}; tabMarker_->value = 1.f;
         buildObjectTab();
         buildGenerator();
         buildRoomsTab();
+        buildThingsTab();
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
@@ -351,9 +354,22 @@ public:
             draws.push_back({&player_,nullptr,math::translate(play.playerFeet() + math::Vec3{0,c.height*0.5f,0}) *
                 math::scale(math::Vec3{c.radius, c.height*0.5f, c.radius})});
         }
+        updatePeriodMeshes();
+        std::set<std::string> withProps;
+        for (std::size_t i = 0; i < session_.periodProps().size() && i < periodMeshes_.size(); ++i) {
+            const auto& prop = session_.periodProps()[i];
+            withProps.insert(prop.placement);
+            draws.push_back({&periodMeshes_[i],nullptr,prop.model});
+            if (prop.placement == session_.selection()) { // orange plate under the selected thing
+                const auto& b = prop.bounds;
+                draws.push_back({&selected_,nullptr,math::translate({(b.minimum.x+b.maximum.x)*0.5f, b.minimum.y+0.02f,
+                    (b.minimum.z+b.maximum.z)*0.5f}) * math::scale(math::Vec3{std::max(0.2f,(b.maximum.x-b.minimum.x)*0.5f+0.15f)/0.6f,
+                    0.02f/0.6f, std::max(0.2f,(b.maximum.z-b.minimum.z)*0.5f+0.15f)/0.6f})});
+            }
+        }
         for (const auto& placement : session_.placements()) {
             const auto* anchor = session_.anchor(placement.id);
-            if (!anchor) continue;
+            if (!anchor || withProps.count(placement.id)) continue;
             const auto* mesh = placement.id == session_.selection() ? &selected_ : &proxy_;
             for (const auto& child : anchor->children()) addNodes(*child, anchor->localMatrix(), mesh, draws);
         }
@@ -368,7 +384,9 @@ public:
                 const auto& t = spawn.transform.translation;
                 draws.push_back({&spawnMarker_,nullptr,math::translate({float(t[0]), float(t[1]) + 0.45f, float(t[2])})});
             }
-        if (dragPoint_) {
+        if (dragPoint_ && thingList_->dragging() && !thingPreviewKey_.empty()) {
+            draws.push_back({&thingPreview_,nullptr,math::translate(*dragPoint_)});
+        } else if (dragPoint_) {
             const float s = shownWorld_ ? std::max(1.f, worldExtent_/150.f) : 1.f; // dungeons use room scale
             draws.push_back({&selected_,nullptr,math::translate(*dragPoint_ + math::Vec3{0,0.3f*s,0}) * math::scale(math::Vec3{s,s,s})});
         }
@@ -409,11 +427,21 @@ public:
     }
     /// Synthetic gesture through the real UI dispatch (used by --drag and smoke tests).
     /// x/y are viewport pixels (0..564, 0..406).
+    /// ASSET "thing:KIND" drags a period prop from the "Dinge" tab (current era).
     bool simulateDrag(const std::string& asset, float x, float y) {
+        DragListBox* list = assets_;
+        int index = -1;
+        if (asset.rfind("thing:", 0) == 0) {
+            showTab(3); thingFamily_->selected = 0; refreshThings(); list = thingList_;
+            const auto found = std::find(thingKinds_.begin(), thingKinds_.end(), asset.substr(6));
+            if (found != thingKinds_.end()) index = int(found - thingKinds_.begin());
+        } else {
+            const auto found = std::find(assetIds_.begin(), assetIds_.end(), asset);
+            if (found != assetIds_.end()) index = int(found - assetIds_.begin());
+        }
         uiRoot.layout();
-        const auto found = std::find(assetIds_.begin(), assetIds_.end(), asset);
-        if (found == assetIds_.end()) { std::cerr << "--drag: no draggable asset " << asset << '\n'; return false; }
-        const int index = int(found - assetIds_.begin());
+        if (index < 0) { std::cerr << "--drag: no draggable asset " << asset << '\n'; return false; }
+        auto* assets_ = list;
         assets_->ensureVisible(index);
         auto event = [](ui::EventType type, float ex, float ey, bool down) {
             ui::Event e; e.type = type; e.x = ex; e.y = ey; e.down = down; return e;
@@ -433,15 +461,19 @@ public:
     void updateLights(const math::Vec3& focus, float dt) {
         clock_ += dt;
         renderer_.clearLights();
-        if (!shownDungeon_) {
-            renderer_.setAmbient({0.38f,0.38f,0.38f});
-            renderer_.addLight(fuhgl::render::Light::directional({0.4f,-1.f,-0.5f},{1.f,0.95f,0.86f},1.3f));
-            return;
-        }
-        renderer_.setAmbient({0.24f,0.23f,0.22f});
-        renderer_.addLight(fuhgl::render::Light::directional({0.4f,-1.f,-0.5f},{1.f,0.95f,0.86f},0.75f));
+        renderer_.setAmbient(shownDungeon_ ? math::Vec3{0.24f,0.23f,0.22f} : math::Vec3{0.38f,0.38f,0.38f});
+        renderer_.addLight(fuhgl::render::Light::directional({0.4f,-1.f,-0.5f},{1.f,0.95f,0.86f},shownDungeon_ ? 0.75f : 1.3f));
+        // Dungeon torches plus the light hints of lit period props ("Dinge").
+        std::vector<fuhglgraphics::procedural::DungeonLevelLight> owned;
+        for (const auto& prop : session_.periodProps())
+            for (const auto& hint : prop.lights) {
+                owned.emplace_back();
+                owned.back().position = hint.position; owned.back().color = hint.color;
+                owned.back().intensity = hint.intensity; owned.back().radius = hint.radius; owned.back().flicker = hint.flicker;
+            }
         std::vector<const fuhglgraphics::procedural::DungeonLevelLight*> lights;
-        for (const auto& light : shownDungeon_->level.lights) lights.push_back(&light);
+        if (shownDungeon_) for (const auto& light : shownDungeon_->level.lights) lights.push_back(&light);
+        for (const auto& light : owned) lights.push_back(&light);
         const auto distance = [&](const auto* light) { return math::length(light->position - focus); };
         std::sort(lights.begin(), lights.end(), [&](const auto* a, const auto* b) { return distance(a) < distance(b); });
         for (std::size_t i = 0; i < lights.size() && i < 60; ++i) {
@@ -532,7 +564,7 @@ private:
     std::string headerBase_;
     // World generator panel (shares the inspector's place).
     ui::Panel *objectTab_ = nullptr, *generator_ = nullptr, *roomsTab_ = nullptr, *help_ = nullptr;
-    ui::Button *tabButtons_[3]{}, *apply_ = nullptr;
+    ui::Button *tabButtons_[4]{}, *apply_ = nullptr;
     ui::ProgressBar* tabMarker_ = nullptr; ///< accent bar under the active tab
     int tab_ = 0;
     ui::Label* roomStats_ = nullptr;
@@ -555,6 +587,18 @@ private:
     ui::ComboBox *ruleMatch_ = nullptr, *rulePrefab_ = nullptr;
     ui::LineEdit* ruleCount_ = nullptr;
     int selectedRule_ = -1;                 ///< -1 or rules.size() = "(neue Regel)"
+    // Period props ("Dinge"): era, family filter, draggable kinds, parameters.
+    ui::Panel* thingsTab_ = nullptr;
+    ui::ComboBox *thingEra_ = nullptr, *thingFamily_ = nullptr;
+    DragListBox* thingList_ = nullptr;
+    ui::LineEdit* thingSeed_ = nullptr;
+    ui::Slider *thingVariation_ = nullptr, *thingWear_ = nullptr;
+    ui::Label *thingVariationValue_ = nullptr, *thingWearValue_ = nullptr;
+    std::vector<std::string> thingKinds_;   ///< generator key per list item
+    fuhgl::render::Mesh thingPreview_;      ///< the dragged thing, drawn at the drop point
+    std::string thingPreviewKey_;
+    std::deque<fuhgl::render::Mesh> periodMeshes_; ///< per session period prop
+    const void* periodSource_ = nullptr; std::size_t periodCount_ = 0; std::uint64_t periodStamp_ = ~0ull;
     std::vector<std::string> matchTags_, matchTypes_, prefabIds_; ///< per combo item
     static std::string ruleText(const fuhgame::project::DungeonSpawnRule& rule) {
         std::string where = !rule.tag.empty() ? "<" + rule.tag + ">" : "";
@@ -662,7 +706,8 @@ private:
     void showTab(int index) {
         tab_ = index;
         objectTab_->visible = index == 0; generator_->visible = index == 1; roomsTab_->visible = index == 2;
-        tabMarker_->rect.x = 826.f + index*96.f;
+        thingsTab_->visible = index == 3;
+        tabMarker_->rect.x = 826.f + index*71.f;
     }
     void buildObjectTab() {
         auto& inspector = tabPanel("AUSGEWÄHLTES OBJEKT");
@@ -739,6 +784,156 @@ private:
                               "3. Nicht schön? \"Würfeln\"!", "4. Räume änderst du im Reiter", "   \"Räume\"."};
         for (int i = 0; i < 6; ++i) addLabel(g,{0,344.f+i*20.f,266,18},tips[i],1.f).color = {0.62f,0.68f,0.75f,1.f};
     }
+    static constexpr const char* thingEras_[3] = {"medieval", "antique", "modern"};
+    static constexpr const char* thingFamilies_[6] = {"", "furniture", "door", "tool", "container", "lighting"};
+    /// German names in generator order (FuhGlGraphics PA-2 kind lists).
+    static std::string thingName(int era, int index) {
+        static const char* names[3][30] = {
+            {"Bocktisch", "Bank", "Hocker", "Stuhl", "Bett", "Regal", "Brettertür", "Bogentür", "Falltür", "Fallgitter",
+             "Hammer", "Axt", "Mistgabel", "Schaufel", "Amboss", "Fass", "Truhe", "Kiste", "Eimer", "Sack",
+             "Kerzenleuchter", "Laterne", "Wandfackel", "Feuerschale", "Kronleuchter", "Lesepult", "Schleifstein",
+             "Sense", "Kessel", "Kerzenständer"},
+            {"Klismos-Stuhl", "Klappstuhl", "Liege", "Dreibeintisch", "Thron", "Schrank", "Kassettentür", "Tempeltür",
+             "Luke", "Gittertor", "Sichel", "Spitzhacke", "Hacke", "Dreizack", "Handmühle", "Amphore", "Vorratskrug",
+             "Wasserkrug", "Truhe", "Korb", "Öllampe", "Kandelaber", "Laterne", "Feuerbecken", "Hängeleuchter",
+             "Steintisch", "Altar", "Waage", "Mischgefäß", "Wandlampe"},
+            {"Schreibtisch", "Bürostuhl", "Sofa", "Bett", "Bücherregal", "Barhocker", "Zimmertür", "Glastür",
+             "Schiebetür", "Bodenluke", "Hammer", "Schraubenschlüssel", "Schraubenzieher", "Akkubohrer", "Trittleiter",
+             "Mülltonne", "Ölfass", "Kanister", "Karton", "Werkzeugkasten", "Schreibtischlampe", "Stehlampe",
+             "Hängelampe", "Wandleuchte", "Baustrahler", "Aktenschrank", "Feuerlöscher", "Schubkarre", "Kunststoffkiste",
+             "Straßenlaterne"}};
+        return era >= 0 && era < 3 && index >= 0 && index < 30 ? names[era][index] : "?";
+    }
+    void buildThingsTab() {
+        auto& g = tabPanel("DINGE AUS DER EPOCHE");
+        thingsTab_ = &g;
+        auto rowLabel = [&](float y, const char* text) { addLabel(g,{0,y+6,118,18},text,1.f); };
+        rowLabel(0,"Epoche");
+        thingEra_ = &g.add<ui::ComboBox>(); thingEra_->rect = {122,0,144,26}; thingEra_->itemHeight = 22;
+        thingEra_->items = {"Mittelalter", "Antike", "Moderne"};
+        thingEra_->tooltip = "Aus welcher Zeit die Dinge stammen";
+        thingEra_->selected = 0;
+        rowLabel(32,"Gruppe");
+        thingFamily_ = &g.add<ui::ComboBox>(); thingFamily_->rect = {122,32,144,26}; thingFamily_->itemHeight = 22;
+        thingFamily_->items = {"Alle", "Möbel", "Türen", "Werkzeug", "Behälter", "Licht"};
+        thingFamily_->tooltip = "Zeigt nur eine Gruppe von Dingen";
+        thingFamily_->selected = 0;
+        thingEra_->selected.onChanged().connect([this]{ refreshThings(); });
+        thingFamily_->selected.onChanged().connect([this]{ refreshThings(); });
+        addLabel(g,{0,66,266,18},"In die 3D-Ansicht ziehen:",1.f);
+        thingList_ = &g.add<DragListBox>(); thingList_->rect = {0,86,266,196}; thingList_->itemHeight = 21; thingList_->fontScale = 1.f;
+        thingList_->tooltip = "Halte ein Ding mit der Maus fest und lass es in der 3D-Ansicht los.";
+        thingList_->canDrag = [this](int item) { return item >= 0 && item < int(thingKinds_.size()); };
+        thingList_->dragMoved = [this](int item, float x, float y) {
+            updateThingPreview(item);
+            dragPoint_ = pick(x, y);
+            say(dragPoint_ ? "Loslassen stellt \"" + thingList_->items[std::size_t(item)] + "\" bei " + pointText(*dragPoint_) + " hin."
+                           : "Ziehe es auf den Boden in der 3D-Ansicht.");
+        };
+        thingList_->dropped = [this](int item, float x, float y) {
+            dragPoint_.reset();
+            const auto point = pick(x, y);
+            if (!point) { say("Nicht hingestellt: Lass das Ding über dem Boden in der 3D-Ansicht los."); return; }
+            placeThing(item, *point);
+        };
+        thingList_->cancelled = [this] { dragPoint_.reset(); say("Ziehen abgebrochen."); };
+        rowLabel(290,"Zufallszahl");
+        thingSeed_ = &g.add<ui::LineEdit>(); thingSeed_->rect = {122,290,70,26}; thingSeed_->selectAllOnFocus = true;
+        thingSeed_->maxLength = 10; thingSeed_->text = std::string("1");
+        thingSeed_->tooltip = "Jede Zahl ergibt eine etwas andere Form. Gleiche Zahl = gleiches Ding.";
+        auto& roll = button(g,{198,290,68,26},"Würfeln",[this]{
+            std::uint32_t seed = 1;
+            try { seed = std::uint32_t(std::stoul(thingSeed_->text.get())) + 1; } catch (...) {}
+            thingSeed_->text = std::to_string(seed); thingPreviewKey_.clear();
+            say("Neue Zufallszahl " + std::to_string(seed) + ". Ziehe das Ding jetzt in die 3D-Ansicht.");
+        });
+        roll.fontScale = 1.f; roll.tooltip = "Nimmt die nächste Zufallszahl: eine neue Form";
+        auto slider = [&](float y, const char* text, const char* tip, float value, ui::Slider*& out, ui::Label*& label) {
+            rowLabel(y,text);
+            out = &g.add<ui::Slider>(); out->rect = {122,y+3,100,20}; out->min = 0; out->max = 1; out->step = 0.05f; out->tooltip = tip;
+            label = &addLabel(g,{228,y+6,38,18},"",1.f);
+            auto* l = label; auto* control = out;
+            out->value.onChanged().connect([this, l, control] {
+                std::ostringstream text; text << int(std::round(control->value.get()*100.f)) << " %"; l->text = text.str();
+                thingPreviewKey_.clear(); });
+            out->setValue(value);
+        };
+        slider(322,"Abwechslung","Wie stark sich Größe und Form verändern dürfen",0.5f,thingVariation_,thingVariationValue_);
+        slider(352,"Abnutzung","Wie alt und benutzt das Ding aussieht",0.25f,thingWear_,thingWearValue_);
+        auto& place = button(g,{0,386,266,30},"In die Mitte stellen",[this]{
+            const int item = thingList_->selected.get();
+            if (item < 0 || item >= int(thingKinds_.size())) { say("Wähle zuerst ein Ding in der Liste aus."); return; }
+            math::Vec3 at{0,0,0};
+            if (shownDungeon_)
+                for (const auto& room : shownDungeon_->level.rooms)
+                    if (room.type == fuhglgraphics::procedural::DungeonRoomType::Entrance) at = {room.center.x, 0.f, room.center.z};
+            if (shownWorld_) at.y = shownWorld_->heightAt(at.x, at.z);
+            placeThing(item, at);
+        });
+        place.tooltip = "Stellt das ausgewählte Ding in die Mitte (im Dungeon: in den Eingang)";
+        const char* tips[] = {"Lampen leuchten beim Spielen.", "Ändern: im Reiter \"Objekt\"."};
+        for (int i = 0; i < 2; ++i) addLabel(g,{0,426.f+i*20.f,266,18},tips[i],1.f).color = {0.62f,0.68f,0.75f,1.f};
+        refreshThings();
+    }
+    void refreshThings() {
+        const int era = std::clamp(thingEra_->selected.get(), 0, 2);
+        const int family = std::clamp(thingFamily_->selected.get(), 0, 5);
+        thingList_->items.clear(); thingKinds_.clear();
+        const auto kinds = fuhgame::project::periodPropKinds(thingEras_[era]);
+        for (std::size_t i = 0; i < kinds.size(); ++i) {
+            if (family > 0 && fuhgame::project::periodPropFamily(thingEras_[era], kinds[i]) != thingFamilies_[family]) continue;
+            thingList_->items.push_back(thingName(era, int(i)));
+            thingKinds_.push_back(kinds[i]);
+        }
+        thingList_->selected = thingKinds_.empty() ? -1 : 0;
+        thingPreviewKey_.clear();
+    }
+    fuhgame::project::PeriodProp thingSpec(int item) const {
+        fuhgame::project::PeriodProp prop;
+        prop.era = thingEras_[std::clamp(thingEra_->selected.get(), 0, 2)];
+        prop.kind = thingKinds_[std::size_t(item)];
+        try { prop.seed = std::uint32_t(std::stoul(thingSeed_->text.get())); } catch (...) { prop.seed = 1; }
+        prop.variation = std::round(thingVariation_->value.get()*100.0)/100.0;
+        prop.wear = std::round(thingWear_->value.get()*100.0)/100.0;
+        return prop;
+    }
+    void updateThingPreview(int item) {
+        if (item < 0 || item >= int(thingKinds_.size())) return;
+        const auto spec = thingSpec(item);
+        const auto key = spec.era + "/" + spec.kind + "/" + std::to_string(spec.seed) + "/" +
+                         numberText(spec.variation) + "/" + numberText(spec.wear);
+        if (key == thingPreviewKey_) return;
+        fuhglgraphics::procedural::PropAsset asset; fuhgl::render::MeshData mesh; std::string error;
+        if (fuhgame::project::generatePeriodProp(spec, asset, error) && fuhglgraphics::procedural::bakeProp(asset, 0, mesh))
+            thingPreview_.setMeshData(mesh);
+        thingPreviewKey_ = key;
+    }
+    void placeThing(int item, math::Vec3 at) {
+        if (item < 0 || item >= int(thingKinds_.size())) return;
+        const auto spec = thingSpec(item);
+        auto args = objectJson();
+        args.obj["era"] = stringJson(spec.era); args.obj["kind"] = stringJson(spec.kind);
+        Json number; number.type = Json::Type::Number;
+        number.number = spec.seed; args.obj["seed"] = number;
+        number.number = spec.variation; args.obj["variation"] = number;
+        number.number = spec.wear; args.obj["wear"] = number;
+        Json translation; translation.type = Json::Type::Array;
+        for (float v : {at.x, at.y, at.z}) { number.number = std::round(double(v)*100.0)/100.0; translation.arr.push_back(number); }
+        args.obj["translation"] = std::move(translation);
+        thingPlacedName_ = thingList_->items[std::size_t(item)];
+        invoke("prop_create", args);
+        thingPlacedName_.clear();
+    }
+    std::string thingPlacedName_;
+    /// Upload the session's baked period props when the document changed.
+    void updatePeriodMeshes() {
+        const auto& props = session_.periodProps();
+        const auto stamp = std::uint64_t(session_.history().log().empty() ? 0 : session_.history().log().back().sequence);
+        if (props.data() == periodSource_ && props.size() == periodCount_ && stamp == periodStamp_) return;
+        periodSource_ = props.data(); periodCount_ = props.size(); periodStamp_ = stamp;
+        periodMeshes_.clear();
+        for (const auto& prop : props) { periodMeshes_.emplace_back(); periodMeshes_.back().setMeshData(prop.mesh); }
+    }
     void buildRoomsTab() {
         auto& g = tabPanel("RÄUME");
         roomsTab_ = &g;
@@ -786,7 +981,7 @@ private:
         auto& h = panel({270,68,548,542},"HILFE - SO GEHT'S");
         help_ = &h; h.visible = false;
         const char* steps[] = {
-            "1. Bauen: Zieh links einen Baustein in die 3D-Ansicht.",
+            "1. Bauen: Zieh einen Baustein (links) oder ein Ding (Reiter \"Dinge\") in die 3D-Ansicht.",
             "2. Ändern: Klick ein Objekt in \"Szene\" an. Im Reiter \"Objekt\" kannst du es verschieben, "
             "drehen, größer machen, kopieren oder löschen.",
             "3. Dungeon: Im Reiter \"Welt\" stellst du alles ein und drückst \"Erzeugen\". \"Würfeln\" baut einen neuen.",
@@ -994,6 +1189,8 @@ private:
     }
     /// Plain-language confirmation of a UI action (the console shows raw JSON).
     std::string friendly(const std::string& name, const Json& result) const {
+        if (name == "prop_create") return thingPlacedName_.empty() ? "Ding angelegt: " + result.at("asset").str + "."
+            : thingPlacedName_ + " hingestellt. Im Reiter \"Objekt\" kannst du es verschieben und drehen.";
         if (name == "level_place") return "Baustein gesetzt: " + session_.selection() + ". Rechts kannst du ihn verschieben und drehen.";
         if (name == "level_set_transform") return "Objekt " + result.at("id").str + " geändert.";
         if (name == "level_duplicate") return "Kopie erstellt: " + session_.selection() + ".";

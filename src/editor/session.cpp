@@ -2,6 +2,7 @@
 #include <fuhgame/project/level_world.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 #include "../project/document_validation.hpp"
+#include "../project/document_files.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -90,6 +91,7 @@ struct Session::Runtime {
     scene::Node graph{"editor-root"};
     entity::SceneBindings bindings{registry};
     LevelInstance instance;
+    std::vector<PlacedPeriodProp> props;
 };
 /// One undoable project edit: complete before/after snapshots of the level
 /// document and manifest (no runtime handles), plus the selection at both
@@ -143,10 +145,11 @@ bool Session::prepare(const State& state, const std::filesystem::path& root,
     // supported native transform adapter. Unsupported components fail cleanly.
     fuhglgraphics::assets::AssetDatabase database;
     auto candidate = std::make_unique<Runtime>();
-    if (!registerSceneTransform(schemas, factories, error) ||
+    if (!registerSceneTransform(schemas, factories, error) || !registerPeriodProp(schemas, error) ||
         !resolveLevel(state.level, state.manifest, generators_, placements, error) ||
         !instantiateLevel(state.level, state.manifest, generators_, schemas, root, database, factories,
-                          candidate->bindings, candidate->graph, candidate->instance, error)) return false;
+                          candidate->bindings, candidate->graph, candidate->instance, error) ||
+        !bakeLevelPeriodProps(candidate->registry, candidate->instance, candidate->props, error)) return false;
     if (state.level.world && state.level.world->kind == LevelWorldKind::Dungeon) {
         auto encoded = io::writeJson(dungeonDocumentJson(*state.level.world), 0);
         if (encoded != dungeonKey_ || !dungeonCache_) {
@@ -240,6 +243,10 @@ const scene::Node* Session::anchor(const std::string& id) const {
     if (found == runtime_->instance.placements.end()) return nullptr;
     auto* binding = runtime_->registry.get<entity::SceneBinding>(found->second.anchor);
     return binding ? binding->node() : nullptr;
+}
+const std::vector<PlacedPeriodProp>& Session::periodProps() const {
+    static const std::vector<PlacedPeriodProp> none;
+    return runtime_ ? runtime_->props : none;
 }
 std::vector<std::string> Session::entityIds(const std::string& id) const {
     std::vector<std::string> ids;
@@ -635,6 +642,106 @@ bool Session::geoImport(const Json& args, Json& response, std::string& error) {
         {"dirty", boolean(dirty())}});
     return true;
 }
+bool Session::propCreate(const Json& args, Json& response, std::string& error) {
+    namespace fs = std::filesystem;
+    if (!args.isObject()) return fail(error, "prop_create: arguments must be an object");
+    for (const auto& member : args.obj)
+        if (member.first != "era" && member.first != "kind" && member.first != "seed" && member.first != "variation" &&
+            member.first != "wear" && member.first != "id" && member.first != "translation")
+            return fail(error, "prop_create: unknown argument " + member.first);
+    if (!args.at("era").isString() || !args.at("kind").isString()) return fail(error, "prop_create: era and kind are required");
+    PeriodProp prop;
+    prop.era = args.at("era").str; prop.kind = args.at("kind").str;
+    if (args.contains("seed")) {
+        const auto& seed = args.at("seed");
+        if (!seed.isNumber() || std::trunc(seed.number) != seed.number || seed.number < 0 || seed.number > 4294967295.0)
+            return fail(error, "prop_create: seed must be an integer 0..4294967295");
+        prop.seed = std::uint32_t(seed.number);
+    }
+    for (const char* field : {"variation", "wear"})
+        if (args.contains(field)) {
+            const auto& value = args.at(field);
+            if (!value.isNumber() || !std::isfinite(value.number)) return fail(error, std::string("prop_create: ") + field + " must be a number");
+            (std::string(field) == "variation" ? prop.variation : prop.wear) = std::round(value.number * 100.0) / 100.0;
+        }
+    if (!validatePeriodProp(prop, error)) return fail(error, "prop_create: " + error.substr(error.find(':') + 2));
+    std::string id = prop.era + "-" + prop.kind + "-" + std::to_string(prop.seed);
+    std::replace(id.begin(), id.end(), '_', '-');
+    if (args.contains("id")) {
+        if (!args.at("id").isString() || !validId(args.at("id").str) || args.at("id").str.size() > 64)
+            return fail(error, "prop_create: id must be a stable ID (max 64 chars)");
+        id = args.at("id").str;
+    }
+    std::optional<std::array<double, 3>> translation;
+    if (args.contains("translation")) {
+        const auto& value = args.at("translation");
+        if (!value.isArray() || value.size() != 3) return fail(error, "prop_create: translation must be three numbers");
+        std::array<double, 3> t{};
+        for (std::size_t i = 0; i < 3; ++i) {
+            if (!value[i].isNumber() || !std::isfinite(value[i].number)) return fail(error, "prop_create: translation must be three numbers");
+            t[i] = value[i].number;
+        }
+        translation = t;
+    }
+    // The prefab document: one entity with a transform and the period prop.
+    const std::string path = "prefabs/props/" + id + ".json";
+    auto fields = object({{"era", stringValue(prop.era)}, {"kind", stringValue(prop.kind)},
+        {"seed", numberValue(prop.seed)}, {"variation", numberValue(prop.variation)}, {"wear", numberValue(prop.wear)}});
+    auto components = arrayValue();
+    components.arr.push_back(object({{"type", stringValue("scene.transform")}, {"version", numberValue(1)}, {"fields", objectValue()}}));
+    components.arr.push_back(object({{"type", stringValue("prop.period")}, {"version", numberValue(1)}, {"fields", fields}}));
+    auto entities = arrayValue();
+    entities.arr.push_back(object({{"id", stringValue("base")}, {"parent", Json{}}, {"components", components}}));
+    const auto text = io::writeJson(object({{"formatVersion", numberValue(1)}, {"id", stringValue(id)}, {"entities", entities}})) + "\n";
+
+    State next{level_, manifest_};
+    bool registered = false;
+    for (const auto& asset : manifest_.assets)
+        if (asset.id == id) {
+            if (asset.path != path) return fail(error, "prop_create: asset ID already used: " + id);
+            registered = true;
+        }
+    // Never overwrite: an existing file must hold exactly this prop.
+    std::error_code ec;
+    const auto file = root_ / "prefabs" / "props" / (id + ".json");
+    bool created = false;
+    if (fs::exists(file, ec)) {
+        std::string existing;
+        if (!readProjectDocument(root_, path, 1u << 20, existing, error)) return fail(error, "prop_create: " + error);
+        if (existing != text) return fail(error, "prop_create: " + path + " exists with other content, choose another id");
+    } else {
+        if (registered) return fail(error, "prop_create: " + path + " is missing");
+        fs::create_directories(root_ / "prefabs" / "props", ec);
+        if (ec || fs::canonical(root_ / "prefabs" / "props", ec) != fs::weakly_canonical(root_ / "prefabs" / "props"))
+            return fail(error, "prop_create: prefabs/props must be a plain folder inside the project");
+        if (!writeProjectDocument(root_, path, text, error)) return fail(error, "prop_create: " + error);
+        created = true;
+    }
+    if (!registered) next.manifest.assets.push_back({id, path});
+    std::string placementId, selectAfter;
+    if (translation) {
+        std::set<std::string> taken;
+        for (const auto& item : placements_) taken.insert(item.id);
+        for (const auto& item : level_.overrides) taken.insert(item.targetId);
+        for (int n = 1; n <= 1024 && placementId.empty(); ++n)
+            if (!taken.count(id + "-" + std::to_string(n))) placementId = id + "-" + std::to_string(n);
+        if (placementId.empty() || !validId(placementId)) return fail(error, "prop_create: no free placement ID");
+        LevelPlacement placement;
+        placement.id = placementId; placement.prefabAssetId = id;
+        placement.transform.translation = *translation;
+        next.level.authored.push_back(placement);
+        selectAfter = placementId;
+    }
+    const bool changed = !registered || translation;
+    if (changed && !commit("prop_create", args, std::move(next), selectAfter, error)) {
+        if (created) fs::remove(file, ec);
+        return false;
+    }
+    response = object({{"asset", stringValue(id)}, {"path", stringValue(path)}, {"created", boolean(created)},
+        {"placement", placementId.empty() ? Json{} : stringValue(placementId)},
+        {"family", stringValue(periodPropFamily(prop.era, prop.kind))}, {"dirty", boolean(dirty())}});
+    return true;
+}
 bool Session::game(const std::string& tool, const Json& args, Json& response, std::string& error) {
     auto state = [&] {
         const auto feet = play_.playerFeet();
@@ -771,6 +878,16 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         if (!game(tool, args, response, error)) return false;
     } else if (tool == "geo_import") {
         if (!geoImport(args, response, error)) return false;
+    } else if (tool == "prop_create") {
+        if (!propCreate(args, response, error)) return false;
+    } else if (tool == "prop_catalog" && exactFields(args, {"era"}) && args.at("era").isString()) {
+        const auto kinds = periodPropKinds(args.at("era").str);
+        if (kinds.empty()) return fail(error, "prop_catalog: era must be medieval, antique or modern");
+        auto list = arrayValue();
+        for (const auto& kind : kinds)
+            list.arr.push_back(object({{"kind", stringValue(kind)},
+                {"family", stringValue(periodPropFamily(args.at("era").str, kind))}}));
+        response = object({{"era", args.at("era")}, {"kinds", list}});
     } else if (tool == "command_batch") {
         if (!batch(args, response, error)) return false;
     } else if ((tool == "command_undo" || tool == "command_redo") && noArgs()) {

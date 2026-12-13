@@ -1,4 +1,4 @@
-# Tutorial 8: Befehle für Profis
+# Tutorial 9: Befehle für Profis
 
 Alles, was du mit Knöpfen machst, geht auch mit **Befehlen**. Das ist praktisch, wenn du
 etwas ganz genau einstellen willst. Auch KI-Helfer steuern den Editor so.
@@ -41,7 +41,9 @@ project_save
 | `world_clear` | Welt entfernen |
 | `dungeon_room_override` | Raum ändern (`room`, `tag`, `type`, `clearProps`) |
 | `dungeon_spawn_rules` | Alle Regeln „Was erscheint in den Räumen?“ setzen |
-| `geo_import` | Echten Ort holen ([Tutorial 6](06-echte-orte.md)) |
+| `prop_catalog` | Alle Dinge einer Epoche (`era`: `medieval`, `antique`, `modern`) |
+| `prop_create` | Ein Ding anlegen und mit `translation` gleich hinstellen ([Tutorial 6](06-dinge.md)) |
+| `geo_import` | Echten Ort holen ([Tutorial 7](07-echte-orte.md)) |
 | `command_undo`, `command_redo` | Rückgängig, wiederholen |
 | `command_batch` | Mehrere Befehle als einen Schritt ausführen |
 | `game_play`, `game_stop`, `game_pause` | Spielen, stoppen, anhalten |

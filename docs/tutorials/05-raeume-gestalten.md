@@ -63,4 +63,4 @@ Eine Regel ändern oder löschen: Klick sie in der Liste an, stell alles neu ein
 
 Beim **Spielen** stehen die Bausteine dann wirklich in den Räumen.
 
-**Weiter:** [Tutorial 6: Echte Orte](06-echte-orte.md)
+**Weiter:** [Tutorial 6: Dinge aus der Epoche](06-dinge.md)

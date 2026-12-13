@@ -1,4 +1,4 @@
-# Tutorial 7: Ein eigenes Projekt
+# Tutorial 8: Ein eigenes Projekt
 
 Bisher hast du mit den Beispielen gespielt. Jetzt machst du dein eigenes Spiel.
 
@@ -81,4 +81,4 @@ Danach den Editor neu starten. Der Baustein steht links unter **Bausteine**. Ste
 Mehr Details: [Projektdatei](../concepts/project-manifest.md), [Bausteine](../concepts/prefabs.md),
 [Level](../concepts/levels.md).
 
-**Weiter:** [Tutorial 8: Befehle für Profis](08-befehle.md)
+**Weiter:** [Tutorial 9: Befehle für Profis](09-befehle.md)
