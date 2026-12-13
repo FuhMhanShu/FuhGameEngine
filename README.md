@@ -9,12 +9,13 @@ aus der Landkarte. Mit einem Klick auf **Spielen** läufst du sofort selbst durc
 ## Los geht's
 
 1. **Programm bauen** (einmalig, siehe unten).
-2. **Editor starten** mit einem Beispiel:
+2. **Editor starten:**
 
    ```sh
-   ./build/fuhgame_editor examples/editor_demo
+   ./build/fuhgame_editor
    ```
 
+   Auf der Startseite legst du ein neues Spiel an oder öffnest ein Beispiel.
 3. **Tutorial 1 lesen:** [Den Editor kennenlernen](docs/tutorials/01-editor-kennenlernen.md).
 
 Im Editor hilft dir jederzeit der Knopf **Hilfe** oben rechts.

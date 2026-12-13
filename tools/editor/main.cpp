@@ -1,6 +1,8 @@
 // Qt-free FuhGameEditor shell. The UI never mutates runtime nodes: all
 // authoring operations pass through the same session dispatcher as MCP.
+#include <fuhgame/core/version.hpp>
 #include <fuhgame/editor/session.hpp>
+#include <fuhgame/project/project_template.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 #include <fuhglgraphics/world/streaming.hpp>
 #include <fuhglgraphics/ui/ui_root.hpp>
@@ -30,6 +32,7 @@ namespace io = fuhglgraphics::io;
 namespace ed = fuhgame::editor;
 namespace math = fuhgl::math;
 namespace gl = fuhgl::gl;
+namespace fs = std::filesystem;
 using io::Json;
 constexpr int width = 1120, height = 720;
 constexpr int viewWidth = 532, viewHeight = 501;
@@ -130,6 +133,26 @@ public:
 private:
     float downX_ = 0.f, downY_ = 0.f;
 };
+
+/// Presses the visible, enabled button or checkbox with this caption through the UI dispatch.
+bool clickCaption(ui::UiRoot& uiRoot, const std::string& caption) {
+    uiRoot.layout();
+    ui::Widget* found = nullptr;
+    std::function<void(ui::Widget&, bool)> visit = [&](ui::Widget& widget, bool shown) {
+        shown = shown && widget.visible;
+        if (auto* b = dynamic_cast<ui::Button*>(&widget); b && shown && b->enabled && b->text.get() == caption) found = b;
+        if (auto* c = dynamic_cast<ui::Checkbox*>(&widget); c && shown && c->enabled && c->label == caption) found = c;
+        if (auto* c = dynamic_cast<ui::Container*>(&widget))
+            for (auto& child : c->children) visit(*child, shown);
+    };
+    visit(uiRoot.root, true);
+    if (!found) { std::cerr << "--click: no enabled button or checkbox \"" << caption << "\"\n"; return false; }
+    ui::Event e; e.type = ui::EventType::MouseButton;
+    e.x = found->abs.x + found->abs.w*0.5f; e.y = found->abs.y + found->abs.h*0.5f;
+    e.down = true; uiRoot.dispatch(e);
+    e.down = false; uiRoot.dispatch(e);
+    return true;
+}
 
 class Shell {
 public:
@@ -527,24 +550,8 @@ public:
         return true;
     }
     /// Presses the visible, enabled button with this caption through the UI dispatch.
-    bool click(const std::string& caption) {
-        uiRoot.layout();
-        ui::Widget* found = nullptr;
-        std::function<void(ui::Widget&, bool)> visit = [&](ui::Widget& widget, bool shown) {
-            shown = shown && widget.visible;
-            if (auto* b = dynamic_cast<ui::Button*>(&widget); b && shown && b->enabled && b->text.get() == caption) found = b;
-            if (auto* c = dynamic_cast<ui::Checkbox*>(&widget); c && shown && c->enabled && c->label == caption) found = c;
-            if (auto* c = dynamic_cast<ui::Container*>(&widget))
-                for (auto& child : c->children) visit(*child, shown);
-        };
-        visit(uiRoot.root, true);
-        if (!found) { std::cerr << "--click: no enabled button or checkbox \"" << caption << "\"\n"; return false; }
-        ui::Event e; e.type = ui::EventType::MouseButton;
-        e.x = found->abs.x + found->abs.w*0.5f; e.y = found->abs.y + found->abs.h*0.5f;
-        e.down = true; uiRoot.dispatch(e);
-        e.down = false; uiRoot.dispatch(e);
-        return true;
-    }
+    bool click(const std::string& caption) { return clickCaption(uiRoot, caption); }
+    void message(const std::string& text) { say(text); }
 private:
     ed::Session& session_;
     Target viewport_;
@@ -1306,26 +1313,150 @@ bool capture(const Target& screen, const std::string& path) {
         for (int x = 0; x < width; ++x) file.write(reinterpret_cast<const char*>(&data[(y*width+x)*4]),3);
     return bool(file);
 }
+
+/// First screen without a project argument: create a project from a template
+/// or open one found next to the editor (folder and its "examples").
+class StartScreen {
+public:
+    explicit StartScreen(fs::path base) : base_(std::move(base)) {}
+    ui::UiRoot uiRoot;
+    fs::path chosen; ///< set when a project was created or picked
+    bool created = false;
+    bool init() {
+        if (!uiRoot.create()) return false;
+        uiRoot.theme.fontScale = 1.25f;
+        uiRoot.theme.accent = {0.23f,0.72f,0.79f,1.f};
+        uiRoot.theme.selection = {0.12f,0.36f,0.44f,1.f};
+        uiRoot.root.padding = 0;
+        uiRoot.root.background = {0.075f,0.09f,0.12f,1.f};
+        label(uiRoot.root,{40,30,600,30},"FuhGame Editor",2.5f);
+        label(uiRoot.root,{40,76,900,22},"Willkommen! Lege ein neues Spiel an oder öffne ein vorhandenes.",1.25f);
+
+        auto& create = panel({40,120,500,470},"NEUES PROJEKT");
+        label(create,{0,0,460,20},"1. Wie soll dein Spiel heißen?",1.25f);
+        name_ = &create.add<ui::LineEdit>(); name_->rect = {0,28,460,32}; name_->maxLength = 64;
+        name_->text = std::string("Mein Spiel"); name_->selectAllOnFocus = true;
+        name_->tooltip = "Der Name steht oben im Editor. Der Ordner bekommt einen passenden Namen.";
+        label(create,{0,84,460,20},"2. Womit möchtest du anfangen?",1.25f);
+        empty_ = &create.add<ui::Checkbox>(); empty_->rect = {0,114,460,28}; empty_->label = "Leer";
+        empty_->tooltip = "Eine flache Fläche. Du stellst alles selbst hin.";
+        dungeon_ = &create.add<ui::Checkbox>(); dungeon_->rect = {0,176,460,28}; dungeon_->label = "Dungeon";
+        dungeon_->tooltip = "Ein fertiger Dungeon mit Räumen, Türen und Möbeln. Du kannst ihn danach ändern.";
+        label(create,{30,144,430,18},"Eine flache Fläche zum Selberbauen.",1.f).color = {0.62f,0.68f,0.75f,1.f};
+        label(create,{30,206,430,18},"Räume, Gänge, Türen und Möbel sind schon da.",1.f).color = {0.62f,0.68f,0.75f,1.f};
+        empty_->checked = true;
+        empty_->toggled.connect([this]{ dungeon_->checked = !empty_->checked.get(); updateFolder(); });
+        dungeon_->toggled.connect([this]{ empty_->checked = !dungeon_->checked.get(); updateFolder(); });
+        label(create,{0,246,460,20},"3. Hier wird es gespeichert:",1.25f);
+        folder_ = &label(create,{0,274,460,40},"",1.f);
+        folder_->wrap = true;
+        name_->text.onChanged().connect([this]{ updateFolder(); });
+        auto& make = button(create,{0,340,460,40},"Anlegen und öffnen",[this]{ createProject(); });
+        make.tooltip = "Legt den Ordner mit allem Nötigen an und öffnet den Editor";
+
+        auto& open = panel({580,120,500,470},"PROJEKT ÖFFNEN");
+        label(open,{0,0,460,20},"Klick ein Projekt an:",1.25f);
+        list_ = &open.add<ui::ListBox>(); list_->rect = {0,28,460,320}; list_->itemHeight = 26; list_->fontScale = 1.f;
+        for (const auto& folder : {base_, base_ / "examples"})
+            for (const auto& project : fuhgame::project::findProjects(folder)) {
+                projects_.push_back(project);
+                auto relative = project.lexically_relative(base_).generic_string();
+                fuhgame::project::Manifest manifest; std::string error;
+                list_->items.push_back(fuhgame::project::loadManifest(project, manifest, error)
+                    ? manifest.name + "  (" + relative + ")" : relative);
+            }
+        if (!projects_.empty()) list_->selected = 0;
+        auto& go = button(open,{0,360,460,40},"Öffnen",[this]{
+            const int index = list_->selected.get();
+            if (index >= 0 && index < int(projects_.size())) chosen = projects_[std::size_t(index)];
+            else message_->text = std::string("Wähle zuerst ein Projekt in der Liste aus.");
+        });
+        go.tooltip = "Öffnet das ausgewählte Projekt im Editor";
+        go.enabled = !projects_.empty();
+        if (projects_.empty()) label(open,{0,60,460,20},"Hier gibt es noch keine Projekte.",1.f);
+        message_ = &label(uiRoot.root,{40,610,1040,40},"",1.25f);
+        message_->color = {0.98f,0.67f,0.23f,1.f};
+        updateFolder();
+        return true;
+    }
+    bool click(const std::string& caption) { return clickCaption(uiRoot, caption); }
+    void setName(const std::string& name) { name_->text = name; }
+    void frame(int w, int h, const Target* screen, float dt) {
+        if (screen) screen->framebuffer.bind(); else fuhgl::Framebuffer::unbind();
+        gl::viewport(0,0,w,h); gl::clearColor(0.075f,0.09f,0.12f,1);
+        gl::clear(gl::ClearBit::Color | gl::ClearBit::Depth);
+        uiRoot.scale = std::min(float(w)/width,float(h)/height);
+        uiRoot.setSize(w,h); uiRoot.update(dt); uiRoot.render();
+    }
+private:
+    fs::path folderFor() const { return base_ / fuhgame::project::projectIdFromName(name_->text.get()); }
+    void updateFolder() {
+        const auto id = fuhgame::project::projectIdFromName(name_->text.get());
+        // Short form "Ordner/projekt" (the full path is in the tooltip).
+        const auto base = fs::absolute(base_).lexically_normal();
+        const auto shown = base.filename().empty() ? base.parent_path().filename() : base.filename();
+        folder_->text = id.empty() ? std::string("(Der Name braucht mindestens einen Buchstaben.)")
+                                   : "Ordner: " + (shown / id).generic_string();
+        folder_->tooltip = folderFor().string();
+    }
+    void createProject() {
+        const auto id = fuhgame::project::projectIdFromName(name_->text.get());
+        if (id.empty()) { message_->text = std::string("Der Name braucht mindestens einen Buchstaben oder eine Zahl."); return; }
+        const auto folder = folderFor();
+        std::error_code ec;
+        if (fs::exists(folder / "project.json", ec)) {
+            message_->text = "Ein Projekt \"" + id + "\" gibt es schon. Öffne es rechts oder nimm einen anderen Namen.";
+            return;
+        }
+        std::string error;
+        const auto kind = dungeon_->checked.get() ? fuhgame::project::ProjectTemplate::Dungeon : fuhgame::project::ProjectTemplate::Empty;
+        if (!fuhgame::project::createProject(folder, name_->text.get(), kind,
+                                                 fuhgame::buildInfo().engineVersion, error)) {
+            message_->text = "Das ging nicht: " + error; return;
+        }
+        chosen = folder; created = true;
+    }
+    ui::Panel& panel(ui::Rect rect, const std::string& title) {
+        auto& p = uiRoot.root.add<ui::Panel>(); p.rect = rect; p.title = title; p.titleBarHeight = 25; p.padding = 16; p.clipContent = true; return p;
+    }
+    static ui::Label& label(ui::Container& p, ui::Rect rect, const std::string& text, float scale) {
+        auto& l = p.add<ui::Label>(); l.rect = rect; l.text = text; l.fontScale = scale; return l;
+    }
+    static ui::Button& button(ui::Container& p, ui::Rect rect, const std::string& text, std::function<void()> callback) {
+        auto& b = p.add<ui::Button>(); b.rect = rect; b.text = text; b.clicked.connect(std::move(callback)); return b;
+    }
+    fs::path base_;
+    std::vector<fs::path> projects_;
+    ui::LineEdit* name_ = nullptr;
+    ui::Checkbox *empty_ = nullptr, *dungeon_ = nullptr;
+    ui::Label *folder_ = nullptr, *message_ = nullptr;
+    ui::ListBox* list_ = nullptr;
+};
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc < 2) {
-        std::cerr << "Usage: fuhgame_editor PROJECT_DIR [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL] [--room N] [--rule N] [--view-click X Y] OR --mcp PROJECT_DIR\n";
-        return 2;
-    }
     ed::Session session; std::string error;
     session.setGeoFetcher(ed::defaultGeoFetcher());
-    if (std::string(argv[1]) == "--mcp") {
+    if (argc >= 2 && std::string(argv[1]) == "--mcp") {
         if (argc != 3 || !session.open(argv[2],error)) { std::cerr << error << '\n'; return 2; }
         ed::serveMcp(session,std::cin,std::cout); return 0;
     }
-    std::string screenshot; std::vector<std::string> commands;
+    if (argc >= 2 && (std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h")) {
+        std::cerr << "Usage: fuhgame_editor [PROJECT_DIR] [--new FOLDER [--name NAME] [--template leer|dungeon]] [--projects DIR]\n"
+                     "       [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL]\n"
+                     "       [--room N] [--rule N] [--view-click X Y]  OR  --mcp PROJECT_DIR\n"
+                     "Without PROJECT_DIR the start screen creates or opens a project.\n";
+        return 0;
+    }
+    std::string screenshot, project, newFolder, newName, templateName = "leer", startName;
+    fs::path projectsDir = fs::current_path();
+    std::vector<std::string> commands, startClicks;
     struct Drag { std::string asset; float x, y; };
     std::vector<Drag> drags;
-    struct Action { int kind; std::string text; float x = 0, y = 0; }; // 0 click, 1 room, 2 viewport
+    struct Action { int kind; std::string text; float x = 0, y = 0; }; // 0 click, 1 room, 2 viewport, 3 rule
     std::vector<Action> clicks;
-    bool generator = false;
-    for (int i = 2; i < argc; ++i) {
+    bool generator = false, createdProject = false;
+    for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--screenshot" && i+1 < argc) screenshot = argv[++i];
         else if (arg == "--console" && i+1 < argc) commands.push_back(argv[++i]);
@@ -1339,12 +1470,28 @@ int main(int argc, char** argv) {
         else if (arg == "--drag" && i+3 < argc) {
             drags.push_back({argv[i+1], std::strtof(argv[i+2], nullptr), std::strtof(argv[i+3], nullptr)}); i += 3;
         }
-        else { std::cerr << "Unknown argument: " << arg << '\n'; return 2; }
+        else if (arg == "--new" && i+1 < argc) newFolder = argv[++i];
+        else if (arg == "--name" && i+1 < argc) newName = argv[++i];
+        else if (arg == "--template" && i+1 < argc) templateName = argv[++i];
+        else if (arg == "--projects" && i+1 < argc) projectsDir = argv[++i];
+        else if (arg == "--start-name" && i+1 < argc) startName = argv[++i];
+        else if (arg == "--start-click" && i+1 < argc) startClicks.push_back(argv[++i]);
+        else if (project.empty() && arg.rfind("--", 0) != 0) project = arg;
+        else { std::cerr << "Unknown argument: " << arg << " (see --help)\n"; return 2; }
     }
-    if ((!drags.empty() || !clicks.empty() || generator) && screenshot.empty()) {
-        std::cerr << "--drag, --click and --generator need --screenshot (scripted run)\n"; return 2;
+    if ((!drags.empty() || !clicks.empty() || generator || !startClicks.empty()) && screenshot.empty()) {
+        std::cerr << "--drag, --click, --start-click and --generator need --screenshot (scripted run)\n"; return 2;
     }
-    if (!session.open(argv[1],error)) { std::cerr << error << '\n'; return 1; }
+    if (!newFolder.empty()) {
+        if (!project.empty()) { std::cerr << "--new and PROJECT_DIR exclude each other\n"; return 2; }
+        fuhgame::project::ProjectTemplate kind;
+        if (!fuhgame::project::projectTemplateFromName(templateName, kind)) { std::cerr << "--template: leer or dungeon\n"; return 2; }
+        const auto name = newName.empty() ? fs::path(newFolder).filename().string() : newName;
+        if (!fuhgame::project::createProject(newFolder, name, kind, fuhgame::buildInfo().engineVersion, error)) { std::cerr << error << '\n'; return 1; }
+        std::cout << "Created project " << newFolder << " (" << templateName << ")\n";
+        project = newFolder; createdProject = true;
+    }
+    if (!project.empty() && !session.open(project,error)) { std::cerr << error << '\n'; return 1; }
     if (!screenshot.empty()) {
 #ifndef _WIN32
         if (!std::getenv("FUHGL_BACKEND")) setenv("FUHGL_BACKEND","surfaceless",0);
@@ -1355,8 +1502,48 @@ int main(int argc, char** argv) {
     fuhgl::Window window;
     if (!window.create("FuhGame Editor", screenshot.empty() ? width : 64, screenshot.empty() ? height : 64) ||
         !gl::version().atLeast(3,3)) { std::cerr << "Editor requires OpenGL 3.3\n"; return 2; }
+    if (project.empty()) {
+        // Start screen until a project is created or picked.
+        StartScreen start(projectsDir);
+        if (!start.init()) return 1;
+        if (!screenshot.empty()) {
+            Target target;
+            if (!target.create(width,height)) return 1;
+            if (!startName.empty()) start.setName(startName);
+            start.frame(width,height,&target,1.f/60.f);
+            for (const auto& caption : startClicks) if (!start.click(caption)) return 1;
+            if (start.chosen.empty()) {
+                start.frame(width,height,&target,1.f/60.f);
+                if (!capture(target,screenshot)) return 1;
+                std::cout << "Captured start screen " << width << "x" << height << '\n';
+                return 0;
+            }
+        } else {
+            ui::WindowInput input(start.uiRoot); input.attach(window);
+            auto previous = std::chrono::steady_clock::now();
+            while (!window.shouldClose() && start.chosen.empty()) {
+                window.pollEvents(); input.update();
+                const auto now = std::chrono::steady_clock::now();
+                const int w = window.framebufferWidth(), h = window.framebufferHeight();
+                if (w > 0 && h > 0) {
+                    start.frame(w,h,nullptr,std::min(0.1f,std::chrono::duration<float>(now-previous).count()));
+                    window.swapBuffers();
+                }
+                previous = now;
+            }
+            if (start.chosen.empty()) return 0;
+            window.setKeyCallback(nullptr); window.setCharCallback(nullptr);
+            window.setMouseButtonCallback(nullptr); window.setCursorPosCallback(nullptr); window.setScrollCallback(nullptr);
+        }
+        if (!session.open(start.chosen,error)) { std::cerr << error << '\n'; return 1; }
+        createdProject = start.created;
+        std::cout << "Opened project " << start.chosen.string() << '\n';
+    }
     Shell shell(session);
     if (!shell.init()) return 1;
+    if (createdProject)
+        shell.message("Dein neues Projekt \"" + session.manifest().name + "\" ist fertig! Zieh einen Baustein in die 3D-Ansicht "
+                      "oder schau unter \"Hilfe\", wie es weitergeht.");
     for (const auto& command : commands) if (!shell.command(command)) return 1;
     if (!screenshot.empty()) {
         Target target;

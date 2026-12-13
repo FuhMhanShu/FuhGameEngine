@@ -7,11 +7,19 @@ In diesem Tutorial schaust du dich im Editor um. Du musst noch nichts bauen.
 Öffne ein Terminal im Ordner `FuhGameEngine` und tippe:
 
 ```sh
-./build/fuhgame_editor examples/editor_demo
+./build/fuhgame_editor
 ```
 
-`examples/editor_demo` ist ein kleines Beispiel-Projekt. Ein **Projekt** ist ein Ordner, in dem
-alles für dein Spiel liegt.
+Zuerst kommt die **Startseite**. Ein **Projekt** ist ein Ordner, in dem alles für dein Spiel liegt.
+
+![Die Startseite](../images/tutorial/start.png)
+
+- **Links** legst du ein neues Spiel an: Name eintippen, „Leer“ oder „Dungeon“ wählen,
+  **Anlegen und öffnen** drücken. Mehr dazu in [Tutorial 8](08-eigenes-projekt.md).
+- **Rechts** öffnest du ein vorhandenes Projekt. Für dieses Tutorial nimm **Editor Workshop**
+  und drück **Öffnen**.
+
+Du kannst ein Projekt auch direkt öffnen: `./build/fuhgame_editor examples/editor_demo`.
 
 ## Was ist wo?
 

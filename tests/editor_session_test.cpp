@@ -1,5 +1,6 @@
 #include <fuhgame/editor/session.hpp>
 #include <fuhgame/project/level_world.hpp>
+#include <fuhgame/project/project_template.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 #include <algorithm>
 #include <cmath>
@@ -193,6 +194,50 @@ bool propChecks(const fs::path& source) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.periodProps().size() == 1 &&
                reopened.manifest().assets.size() == 3, "Reopen with props")) return false;
+    return true;
+}
+// M3 acceptance: an empty project from the template gets rooms from a seed,
+// a spawn, plays, stops without touching files, saves and reopens unchanged.
+bool templateChecks() {
+    namespace pj = fuhgame::project;
+    std::string error;
+    Json response;
+    auto check = [&](bool ok, const char* message) {
+        if (!ok) std::cerr << message << ": " << error << '\n';
+        return ok;
+    };
+    pj::ProjectTemplate kind;
+    if (!check(pj::projectIdFromName("Meine Höhle 2!") == "meine-hoehle-2" && pj::projectIdFromName("  Straße ") == "strasse" &&
+               pj::projectIdFromName("???").empty(), "Project IDs from names") ||
+        !check(pj::projectTemplateFromName("dungeon", kind) && kind == pj::ProjectTemplate::Dungeon &&
+               !pj::projectTemplateFromName("castle", kind), "Template names")) return false;
+    TempDir parent{makeTemp("fuhgame-template-test-")};
+    if (parent.path.empty()) return false;
+    const auto folder = parent.path / "mein-spiel";
+    if (!check(!pj::createProject(folder, "???", pj::ProjectTemplate::Empty, "0.1.0", error) && !fs::exists(folder), "Reject a name without letters") ||
+        !check(pj::createProject(folder, "Mein Spiel", pj::ProjectTemplate::Empty, "0.1.0", error), "Create empty project") ||
+        !check(!pj::createProject(folder, "Mein Spiel", pj::ProjectTemplate::Empty, "0.1.0", error) && fs::exists(folder / "project.json"),
+               "Never create into a used folder") ||
+        !check(pj::findProjects(parent.path).size() == 1, "Find the project")) return false;
+    ed::Session session;
+    if (!check(session.open(folder, error) && session.manifest().name == "Mein Spiel" && session.manifest().projectId == "mein-spiel" &&
+               session.placements().size() == 1 && session.placements()[0].id == "spawn" && !session.level().world, "Open empty project") ||
+        !check(session.console(R"(world_set_dungeon {"seed":5,"roomCount":2,"gridWidth":2,"gridDepth":2})", response, error) &&
+               session.dungeon() && session.dungeon()->level.rooms.size() == 2, "Two rooms from a seed") ||
+        !check(session.console("project_save", response, error), "Save")) return false;
+    const auto levelBytes = fileText(folder / "levels/start.json");
+    const auto manifestBytes = fileText(folder / "project.json");
+    if (!check(session.console("game_play", response, error) && session.console(R"(game_step {"ticks":30,"move":[1,0]})", response, error) &&
+               session.console("game_stop", response, error), "Play and stop") ||
+        !check(fileText(folder / "levels/start.json") == levelBytes && fileText(folder / "project.json") == manifestBytes && !session.dirty(),
+               "Files unchanged after stop")) return false;
+    ed::Session reopened;
+    if (!check(reopened.open(folder, error) && reopened.dungeon() && reopened.dungeon()->level.rooms.size() == 2 &&
+               reopened.level().world->seed == 5, "Reopen")) return false;
+    const auto cave = parent.path / "hoehle";
+    ed::Session dungeon;
+    if (!check(pj::createProject(cave, "Höhle", pj::ProjectTemplate::Dungeon, "0.1.0", error) && dungeon.open(cave, error) &&
+               dungeon.dungeon() && dungeon.placements().empty() && dungeon.console("game_play", response, error), "Dungeon template plays")) return false;
     return true;
 }
 // Doors at play time: a closed door blocks, interact opens it, the body
@@ -392,7 +437,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
-    if (!dungeonChecks(argv[1]) || !propChecks(argv[1])) return 1;
+    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !templateChecks()) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;

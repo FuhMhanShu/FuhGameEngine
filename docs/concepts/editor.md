@@ -71,6 +71,8 @@ vertrauenswürdige Module, nicht beliebige ausführbare Asset-Daten.
 ## M3.4: Erste Editor-Shell und KI-Bedienung
 
 ```sh
+./build/fuhgame_editor                                   # Startseite: neues Projekt oder öffnen
+./build/fuhgame_editor --new mein-spiel --template dungeon
 ./build/fuhgame_editor examples/editor_demo
 ./build/fuhgame_editor --mcp examples/editor_demo
 ./build/fuhgame_editor examples/editor_demo --screenshot editor.ppm --console 'level_select {"id":"platform"}'
@@ -109,6 +111,24 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `project_save` | Explizit speichern: Manifest (falls geändert), dann Startlevel |
 
 Der Headless-Test `editor_session` prüft Validierung, Rollback, Undo/Redo, Transaktionen, Log, Replay, History-Grenze, Save/Reload und MCP. Der Ubuntu-Smoke startet echte StdIO-MCP-Requests und rendert den Editor vor und nach einem KI-Command in einen GL-Framebuffer. `tools/editor/smoke.py` prüft Pixel und die unveränderten Projektdateien und erzeugt PNG-Aufnahmen. Der [Player](../entwickler.md#player-mit-geo-welt) startet ein so gespeichertes Projekt. Noch offen: Live-Nachweis der Overpass-Abfrage, Wasserflächen und Materialien in der Geo-Vorschau, frei navigierbare Kamera für große Welten, vollständiger Szenenbaum, assetbasierte Mesh-/Materialvorschau, Asset-Import, Gizmos, frei navigierbare Kamera, weitere Komponenten, langfristige Performance. Der Dungeon-Stil bleibt unabhängig.
+
+### Neues Projekt
+
+Ohne Projektordner zeigt der Editor eine Startseite. Links legt „Anlegen und öffnen“ ein Projekt aus einer
+Vorlage an: der Name wird zur Projekt-ID und zum Ordnernamen (`project::projectIdFromName`: Kleinbuchstaben,
+Ziffern, `-`, Umlaute transkribiert), die Vorlage ist „Leer“ (Platzierung `spawn` auf flachem Boden) oder
+„Dungeon“ (mittelalterlicher Dungeon, Seed 1, Start im Eingangsraum). Rechts stehen alle Projekte im
+Projektordner und dessen `examples` (`project::findProjects`). Projektordner ist das aktuelle Verzeichnis
+oder `--projects DIR`. `--new DIR [--name NAME] [--template leer|dungeon]` legt ohne Startseite an.
+
+`project::createProject` aus `<fuhgame/project/project_template.hpp>` (die Engine-Version gibt der Aufrufer mit) schreibt `project.json`,
+`levels/start.json` und `prefabs/marker.json` nur in einen neuen oder leeren Ordner und räumt bei einem
+Fehler alles wieder ab. Für Skripte füllen `--start-name` und `--start-click LABEL` die Startseite aus
+(nur mit `--screenshot`). Der Test `editor_session` prüft die M3-Abnahme: leeres Projekt → zwei Räume aus
+einem Seed → Spawn → Play → Stop ohne Dateiänderung → Speichern → erneut öffnen; außerdem die
+Dungeon-Vorlage und abgewiesene Namen/Ordner.
+
+![Startseite](../images/tutorial/start.png)
 
 ### Löschen und Duplizieren
 

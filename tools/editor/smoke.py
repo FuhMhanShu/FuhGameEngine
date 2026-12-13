@@ -88,5 +88,20 @@ placed = capture("m3-editor-things", [], ["--drag", "thing:chest", "330", "330",
                  expect='"asset":"medieval-anvil-1"', folder=things)
 assert placed != initial, "Period props did not change the viewport"
 assert (things / "prefabs/props/medieval-chest-1.json").is_file()
+# Start screen without a project, then "Neues Projekt" with the dungeon template.
+workspace = destination / "workspace"
+shutil.rmtree(workspace, ignore_errors=True)
+workspace.mkdir()
+def start(name, extra, expect):
+    ppm = destination / (name + ".ppm")
+    result = subprocess.run([str(editor), "--projects", str(workspace), "--screenshot", str(ppm), *extra],
+                            check=True, timeout=60, capture_output=True, text=True)
+    print(result.stdout, end="")
+    assert expect in result.stdout, f"{name}: missing {expect!r}"
+start("m3-editor-start", [], "Captured start screen")
+start("m3-editor-new-project", ["--start-name", "Meine Höhle", "--start-click", "Dungeon",
+                                "--start-click", "Anlegen und öffnen"], "Opened project")
+created = json.loads((workspace / "meine-hoehle/project.json").read_text(encoding="utf-8"))
+assert created["name"] == "Meine Höhle" and created["startLevel"] == "levels/start.json"
 assert level.read_bytes() == before, "Screenshot commands changed project files"
 print("Editor framebuffer readback, AI-driven viewport change and source preservation passed")

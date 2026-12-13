@@ -164,6 +164,7 @@ und weitere Editor-Funktionen folgen.
 ## FuhGameEditor
 
 ```sh
+./build/fuhgame_editor                       # Startseite: neues Projekt oder öffnen
 ./build/fuhgame_editor examples/editor_demo
 ./build/fuhgame_editor --mcp examples/editor_demo
 ```
