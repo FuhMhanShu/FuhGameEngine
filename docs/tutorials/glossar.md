@@ -19,7 +19,9 @@
 | **Reiter** | Die Knöpfe „Objekt“, „Welt“, „Räume“ und „Dinge“ rechts. Sie schalten um, was darunter steht. |
 | **Rückgängig** | Macht den letzten Schritt ungeschehen (Strg + Z). Fachwort: *Undo*. |
 | **Rundweg** | Ein Extra-Weg im Dungeon, damit man im Kreis laufen kann |
+| **Startseite** | Das erste Bild nach dem Start des Editors: neues Spiel anlegen oder eins öffnen ([Tutorial 8](08-eigenes-projekt.md)) |
 | **Szene** | Die Liste aller Objekte im Level |
+| **Vorlage** | Womit ein neues Spiel anfängt: „Leer“ oder „Dungeon“ |
 | **Zufallszahl** | Bestimmt, wie ein Dungeon aussieht. Gleiche Zahl = gleicher Dungeon. Fachwort: *Seed*. |
 | **3D-Ansicht** | Das große Bild in der Mitte. Fachwort: *Viewport*. |
 
