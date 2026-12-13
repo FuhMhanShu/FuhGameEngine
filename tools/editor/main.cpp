@@ -1,5 +1,6 @@
 // Qt-free FuhGameEditor shell. The UI never mutates runtime nodes: all
 // authoring operations pass through the same session dispatcher as MCP.
+#include <fuhgame/core/version.hpp>
 #include <fuhgame/editor/session.hpp>
 #include <fuhgame/project/project_template.hpp>
 #include <fuhglgraphics/scene/node.hpp>
@@ -1409,7 +1410,8 @@ private:
         }
         std::string error;
         const auto kind = dungeon_->checked.get() ? fuhgame::project::ProjectTemplate::Dungeon : fuhgame::project::ProjectTemplate::Empty;
-        if (!fuhgame::project::createProject(folder, name_->text.get(), kind, error)) {
+        if (!fuhgame::project::createProject(folder, name_->text.get(), kind,
+                                                 fuhgame::buildInfo().engineVersion, error)) {
             message_->text = "Das ging nicht: " + error; return;
         }
         chosen = folder; created = true;
@@ -1485,7 +1487,7 @@ int main(int argc, char** argv) {
         fuhgame::project::ProjectTemplate kind;
         if (!fuhgame::project::projectTemplateFromName(templateName, kind)) { std::cerr << "--template: leer or dungeon\n"; return 2; }
         const auto name = newName.empty() ? fs::path(newFolder).filename().string() : newName;
-        if (!fuhgame::project::createProject(newFolder, name, kind, error)) { std::cerr << error << '\n'; return 1; }
+        if (!fuhgame::project::createProject(newFolder, name, kind, fuhgame::buildInfo().engineVersion, error)) { std::cerr << error << '\n'; return 1; }
         std::cout << "Created project " << newFolder << " (" << templateName << ")\n";
         project = newFolder; createdProject = true;
     }

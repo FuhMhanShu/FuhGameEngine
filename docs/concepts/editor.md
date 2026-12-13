@@ -121,7 +121,7 @@ Ziffern, `-`, Umlaute transkribiert), die Vorlage ist „Leer“ (Platzierung `s
 Projektordner und dessen `examples` (`project::findProjects`). Projektordner ist das aktuelle Verzeichnis
 oder `--projects DIR`. `--new DIR [--name NAME] [--template leer|dungeon]` legt ohne Startseite an.
 
-`project::createProject` aus `<fuhgame/project/project_template.hpp>` schreibt `project.json`,
+`project::createProject` aus `<fuhgame/project/project_template.hpp>` (die Engine-Version gibt der Aufrufer mit) schreibt `project.json`,
 `levels/start.json` und `prefabs/marker.json` nur in einen neuen oder leeren Ordner und räumt bei einem
 Fehler alles wieder ab. Für Skripte füllen `--start-name` und `--start-click LABEL` die Startseite aus
 (nur mit `--screenshot`). Der Test `editor_session` prüft die M3-Abnahme: leeres Projekt → zwei Räume aus

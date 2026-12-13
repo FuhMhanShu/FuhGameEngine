@@ -214,9 +214,9 @@ bool templateChecks() {
     TempDir parent{makeTemp("fuhgame-template-test-")};
     if (parent.path.empty()) return false;
     const auto folder = parent.path / "mein-spiel";
-    if (!check(!pj::createProject(folder, "???", pj::ProjectTemplate::Empty, error) && !fs::exists(folder), "Reject a name without letters") ||
-        !check(pj::createProject(folder, "Mein Spiel", pj::ProjectTemplate::Empty, error), "Create empty project") ||
-        !check(!pj::createProject(folder, "Mein Spiel", pj::ProjectTemplate::Empty, error) && fs::exists(folder / "project.json"),
+    if (!check(!pj::createProject(folder, "???", pj::ProjectTemplate::Empty, "0.1.0", error) && !fs::exists(folder), "Reject a name without letters") ||
+        !check(pj::createProject(folder, "Mein Spiel", pj::ProjectTemplate::Empty, "0.1.0", error), "Create empty project") ||
+        !check(!pj::createProject(folder, "Mein Spiel", pj::ProjectTemplate::Empty, "0.1.0", error) && fs::exists(folder / "project.json"),
                "Never create into a used folder") ||
         !check(pj::findProjects(parent.path).size() == 1, "Find the project")) return false;
     ed::Session session;
@@ -236,7 +236,7 @@ bool templateChecks() {
                reopened.level().world->seed == 5, "Reopen")) return false;
     const auto cave = parent.path / "hoehle";
     ed::Session dungeon;
-    if (!check(pj::createProject(cave, "Höhle", pj::ProjectTemplate::Dungeon, error) && dungeon.open(cave, error) &&
+    if (!check(pj::createProject(cave, "Höhle", pj::ProjectTemplate::Dungeon, "0.1.0", error) && dungeon.open(cave, error) &&
                dungeon.dungeon() && dungeon.placements().empty() && dungeon.console("game_play", response, error), "Dungeon template plays")) return false;
     return true;
 }

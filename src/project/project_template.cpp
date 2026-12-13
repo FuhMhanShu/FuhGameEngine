@@ -1,5 +1,4 @@
 #include <fuhgame/project/project_template.hpp>
-#include <fuhgame/core/version.hpp>
 #include <fuhgame/project/level.hpp>
 #include <fuhgame/project/manifest.hpp>
 #include "document_files.hpp"
@@ -66,7 +65,8 @@ std::string projectIdFromName(const std::string& name) {
     return id;
 }
 
-bool createProject(const fs::path& folder, const std::string& name, ProjectTemplate kind, std::string& error) {
+bool createProject(const fs::path& folder, const std::string& name, ProjectTemplate kind,
+                   const std::string& engineVersion, std::string& error) {
     error.clear();
     if (!validText(name, 64)) return fail(error, "The project name must be 1 to 64 characters of plain text");
     const auto id = projectIdFromName(name);
@@ -95,7 +95,7 @@ bool createProject(const fs::path& folder, const std::string& name, ProjectTempl
     Manifest manifest;
     manifest.projectId = id;
     manifest.name = name;
-    manifest.engineVersion = buildInfo().engineVersion;
+    manifest.engineVersion = engineVersion;
     manifest.startLevel = "levels/start.json";
     manifest.assets.push_back({"marker", "prefabs/marker.json"});
     LevelDocument level;

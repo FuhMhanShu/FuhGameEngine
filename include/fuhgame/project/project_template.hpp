@@ -28,7 +28,7 @@ std::string projectIdFromName(const std::string& name);
 /// display name (1..64 bytes of valid text). On failure every created file
 /// and directory is removed again and error describes the reason.
 bool createProject(const std::filesystem::path& folder, const std::string& name,
-                   ProjectTemplate kind, std::string& error);
+                   ProjectTemplate kind, const std::string& engineVersion, std::string& error);
 
 /// Subfolders of `parent` that contain a project.json, sorted by name
 /// (no recursion; unreadable folders are skipped).
