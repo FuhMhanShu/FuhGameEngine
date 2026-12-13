@@ -147,7 +147,8 @@ Einzelne erzeugte Räume lassen sich ändern, ohne den Generator zu verlassen. D
 ```json
 "roomOverrides": {
   "topologyHash": "4847219342163503949",
-  "rooms": [{"room": 3, "tag": "boss", "clearProps": true}]
+  "rooms": [{"room": 3, "tag": "boss", "clearProps": true},
+            {"room": 5, "tag": null, "clearProps": false, "type": "vault"}]
 }
 ```
 
@@ -157,8 +158,13 @@ Einzelne erzeugte Räume lassen sich ändern, ohne den Generator zu verlassen. D
 | `room` | Raum-ID des Generators, aufsteigend sortiert, eindeutig, höchstens 64 Einträge |
 | `tag` | Spiel-Kennzeichnung nach den ID-Regeln (z. B. `boss`, `treasure`) oder `null` |
 | `clearProps` | Möbel und Lichter des Raums entfernen, z. B. für handgebauten Inhalt; Türen bleiben |
+| `type` | optional: neue Raumrolle `hall`, `chamber`, `storage`, `vault` oder `workshop`; nicht für Eingang (Raum 0) und Ausgang |
 
-Ein Eintrag braucht ein Tag oder `clearProps`. Passt der Hash nicht zum erzeugten Layout, schlägt
+Ein Eintrag braucht ein Tag, `clearProps` oder einen Typ. Mit `type` richtet der Generator
+Möbel, Lichter, Zierrat und Türen nach der neuen Rolle aus (Zugänge zu Tresorräumen bekommen
+immer eine Tür); der Raumgraph und damit `topologyHash` bleiben gleich, `generatedType` hält die
+ursprüngliche Rolle. Spawn-Regeln mit `roomType` folgen der neuen Rolle. Raumgrößen ergeben sich
+aus dem Raumgraphen und lassen sich nicht überschreiben. Passt der Hash nicht zum erzeugten Layout, schlägt
 die Erzeugung mit einer Diagnose fehl, statt Änderungen auf fremde Räume anzuwenden. Der Editor
 verwirft Overrides deshalb, sobald neue Parameter den Raumgraphen ändern (z. B. ein anderer Seed),
 und meldet die Anzahl; Epoche, Türen oder Zierrat ändern den Graphen nicht. `LevelDungeonContent`

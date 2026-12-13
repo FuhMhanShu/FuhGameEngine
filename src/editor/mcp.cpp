@@ -61,10 +61,13 @@ Json toolCatalog() {
             {"loops", integer(0, 64)}, {"largeRoomChance", number(0, 1)}, {"cellSize", number(6, 20)},
             {"doorChance", number(0, 1)}, {"furnish", boolType}, {"ornate", boolType}}), arrayValue()));
     add("dungeon_room_override", "Override one generated dungeon room: tag (game label such as boss, null removes) and/or "
-        "clearProps (remove its furniture and lights for handcrafted content; doors stay). Bound to the current layout: "
+        "clearProps (remove its furniture and lights for handcrafted content; doors stay) and/or type (new role: hall, "
+        "chamber, storage, vault or workshop, null keeps the generated one; not on the entrance or exit). Bound to the current layout: "
         "a later world_set_dungeon that changes the room graph drops all overrides. Undoable.",
         schema(obj({{"room", integer(0, 63)}, {"tag", obj({{"type", arr({str("string"), str("null")})}})},
-            {"clearProps", boolType}}), arr({str("room")})));
+            {"clearProps", boolType}, {"type", obj({{"type", arr({str("string"), str("null")})},
+                {"enum", arr({str("hall"), str("chamber"), str("storage"), str("vault"), str("workshop"), Json{}})}})}}),
+            arr({str("room")})));
     const auto nullableId = obj({{"type", arr({str("string"), str("null")})}});
     const auto rule = obj({{"type", str("object")}, {"properties", obj({{"tag", nullableId}, {"roomType", nullableId},
         {"prefabAsset", id}, {"count", integer(1, 4)}})}, {"required", arr({str("prefabAsset")})},

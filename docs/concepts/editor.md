@@ -91,7 +91,7 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `level_place` | Prefab-Asset als neue authored Platzierung setzen (`id` optional, sonst `<prefab>-1`, `-2` …; TRS optional), wird ausgewählt |
 | `level_duplicate` | Kopie als neue authored Platzierung (`newId` optional, sonst `<id>-copy`), wird ausgewählt |
 | `world_set_dungeon` | Level-Welt zu einem modularen Dungeon machen oder dessen Parameter ändern; fehlende Felder bleiben |
-| `dungeon_room_override` | Raum `room` mit `tag` kennzeichnen (null entfernt) und/oder mit `clearProps` leeren |
+| `dungeon_room_override` | Raum `room` mit `tag` kennzeichnen (null entfernt), mit `clearProps` leeren und/oder mit `type` umwidmen (null: generierte Rolle) |
 | `dungeon_spawn_rules` | [Spawn-Regeln](levels.md#spawn-regeln) des Dungeons ersetzen (`rules`: `tag`, `roomType`, `prefabAsset`, `count`) |
 | `world_clear` | Level-Welt (Geo oder Dungeon) entfernen; Platzierungen bleiben |
 | `geo_import` | Echtes Gelände und OSM-Daten für eine Bounding-Box laden und als Level-Welt setzen |
@@ -138,8 +138,8 @@ Felder als einen `world_set_dungeon`-Aufruf: ein Undo-Schritt, Bereichsprüfung 
 Fehler in der Konsole. „Reroll“ erhöht nur den Seed, „Clear“ ruft `world_clear`. Eine Geo-Welt
 ersetzt der Button nur ausdrücklich („Replace geo world“, per Undo umkehrbar). Darunter stehen
 Anzahl von Räumen, Requisiten und Spawns sowie die Raumliste mit Typ, Zellgröße, Abstand zum
-Eingang und Markierung von Ein- und Ausgang, Tag (`<boss>`) und geleerten Räumen (`(empty)`). Ein
-Klick auf einen Raum in der Liste oder im Viewport (Strahl auf den Boden) wählt ihn und markiert ihn gelb; darunter setzen Tag-Feld, „Empty“ und „Set room“
+Eingang und Markierung von Ein- und Ausgang, Tag (`<boss>`), geleerten Räumen (`(empty)`) und umgewidmeten Räumen (`(was chamber)`). Ein
+Klick auf einen Raum in der Liste oder im Viewport (Strahl auf den Boden) wählt ihn und markiert ihn gelb; darunter setzen Tag-Feld, Typ-Auswahl („type“ = generierte Rolle; bei Ein- und Ausgang gesperrt), „Empty“ und „Set“
 einen [Raum-Override](levels.md#raum-overrides) (`dungeon_room_override`, ein Undo-Schritt). Ändern
 neue Parameter den Raumgraphen, verwirft „Apply“/„Reroll“ die Overrides und meldet ihre Anzahl.
 „Spawns“ schaltet den Abschnitt auf die [Spawn-Regeln](levels.md#spawn-regeln) um („Rooms“ zurück):
@@ -166,8 +166,8 @@ sichtbaren Button über die echte UI-Ereignisverarbeitung.
 
 <sub>`fuhgame_editor examples/dungeon_demo --generator --screenshot` (Seed 7, mittelalterlich, 9 Räume, 228 Requisiten, 8 Spawns aus einer Regel).</sub>
 
-Noch offen: Raumtyp oder -größe ändern (braucht Generator-Unterstützung), Schatten der
-Dungeon-Lichter.
+Noch offen: Schatten der Dungeon-Lichter. Raumgrößen folgen dem Raumgraphen (Seed, Raster,
+`largeRoomChance`) und haben keinen eigenen Override.
 
 #### Türen
 

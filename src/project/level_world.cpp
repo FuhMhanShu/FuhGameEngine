@@ -102,8 +102,25 @@ bool generateLevelDungeon(const LevelWorld& world, LevelDungeonContent& output, 
     params.furnish = d.furnish; params.ornate = d.ornate;
     params.ceilings = false;
     LevelDungeonContent content;
+    for (const auto& change : d.roomOverrides) {
+        if (change.type.empty()) continue;
+        int type = 0;
+        while (type < pg::kDungeonRoomTypeCount && change.type != pg::dungeonRoomTypeName(static_cast<pg::DungeonRoomType>(type))) ++type;
+        if (type == pg::kDungeonRoomTypeCount) { error = "Unknown dungeon room type: " + change.type; return false; }
+        params.roomTypes.push_back({change.room, static_cast<pg::DungeonRoomType>(type)});
+    }
     std::string detail;
-    if (!pg::generateDungeonLevel(params, content.level, &detail)) { error = "Dungeon generation failed: " + detail; return false; }
+    if (!pg::generateDungeonLevel(params, content.level, &detail)) {
+        // A type override can fail on a foreign layout first: report the mismatch then.
+        auto plain = params; plain.roomTypes.clear();
+        pg::DungeonLevel probe;
+        if (!params.roomTypes.empty() && pg::generateDungeonLevel(plain, probe) &&
+            d.overridesTopology != std::to_string(probe.topologyHash))
+            error = "Dungeon room overrides belong to another layout (topology " + d.overridesTopology + ", generated " +
+                    std::to_string(probe.topologyHash) + ")";
+        else error = "Dungeon generation failed: " + detail;
+        return false;
+    }
     if (!d.roomOverrides.empty() && d.overridesTopology != std::to_string(content.level.topologyHash)) {
         error = "Dungeon room overrides belong to another layout (topology " + d.overridesTopology + ", generated " +
                 std::to_string(content.level.topologyHash) + ")";

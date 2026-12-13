@@ -1,6 +1,7 @@
 #include <fuhgame/editor/session.hpp>
 #include <fuhgame/project/level_world.hpp>
 #include <fuhglgraphics/scene/node.hpp>
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -222,6 +223,8 @@ bool dungeonChecks(const fs::path& project) {
                info.at("world").at("rooms")[3].at("tag").asString() == "boss" && session.dungeon()->roomTags[3] == "boss",
                "Override a room") ||
         !check(!session.console(R"(dungeon_room_override {"room":40})", response, error), "Reject a missing room") ||
+        !check(!session.console(R"(dungeon_room_override {"room":0,"type":"hall"})", response, error), "Entrance keeps its type") ||
+        !check(!session.console(R"(dungeon_room_override {"room":2,"type":"attic"})", response, error), "Reject an unknown type") ||
         !check(!session.console(R"(dungeon_room_override {"room":2,"tag":"Big Boss"})", response, error), "Reject an invalid tag") ||
         !check(session.console(R"(world_set_dungeon {"era":"antique"})", response, error) &&
                response.at("overridesDropped").number == 0 && session.level().world->dungeon.roomOverrides.size() == 1,
@@ -236,6 +239,30 @@ bool dungeonChecks(const fs::path& project) {
                session.level().world->dungeon.roomOverrides.empty() && session.level().world->dungeon.overridesTopology.empty(),
                "Remove the override") ||
         !check(session.console("command_undo", response, error), "Undo removal")) return false;
+    // Type override: same graph, new role; furniture follows, the exit refuses.
+    {
+        const auto content = session.dungeon();
+        unsigned target = 1;
+        while (target == content->level.exit || target == 3 ||
+               content->level.rooms[target].type == fuhglgraphics::procedural::DungeonRoomType::Vault) ++target;
+        const auto hash = content->level.topologyHash;
+        const auto exitCommand = std::string(R"(dungeon_room_override {"type":"hall","room":)") + std::to_string(content->level.exit) + "}";
+        const auto typeCommand = std::string(R"(dungeon_room_override {"type":"vault","room":)") + std::to_string(target) + "}";
+        if (!check(!session.console(exitCommand, response, error), "Exit keeps its type") ||
+            !check(session.console(typeCommand, response, error) && session.dungeon()->level.topologyHash == hash &&
+                   session.dungeon()->level.rooms[target].type == fuhglgraphics::procedural::DungeonRoomType::Vault &&
+                   session.dungeon()->level.rooms[target].generatedType == content->level.rooms[target].type &&
+                   session.level().world->dungeon.roomOverrides.size() == 2, "Override a room type") ||
+            !check(session.console("project_info", info, error) &&
+                   info.at("world").at("rooms")[target].at("type").asString() == "vault" &&
+                   info.at("world").at("rooms")[target].at("generatedType").asString() != "vault", "Type listed") ||
+            !check(session.console(R"(dungeon_spawn_rules {"rules":[{"roomType":"vault","prefabAsset":"marker"}]})", response, error) &&
+                   std::count(session.dungeon()->spawnRooms.begin(), session.dungeon()->spawnRooms.end(), target) == 1,
+                   "Spawn rules follow the new type") ||
+            !check(session.console("command_undo", response, error) && session.console("command_undo", response, error) &&
+                   session.level().world->dungeon.roomOverrides.size() == 1 &&
+                   session.dungeon()->level.rooms[target].type == content->level.rooms[target].type, "Undo the type")) return false;
+    }
     ed::Session other;
     Json otherInfo;
     if (!check(other.open(project, error) && other.console(R"(world_set_dungeon {"seed":7})", response, error) &&

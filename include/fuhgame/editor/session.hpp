@@ -99,7 +99,7 @@ private:
     mutable std::string worldKey_;
     mutable std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> worldCache_;
     bool dungeonTopology(const project::LevelWorld& world, std::uint64_t& topology, std::string& error,
-                         unsigned* rooms = nullptr) const;
+                         unsigned* rooms = nullptr, unsigned* exit = nullptr) const;
     mutable std::string dungeonKey_;
     mutable std::shared_ptr<const project::LevelDungeonContent> dungeonCache_;
     std::string selection_, savedState_, historyFault_;

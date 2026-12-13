@@ -71,7 +71,7 @@ generated = capture("m3-editor-generator", [], ["--generator", "--click", "Gener
 assert initial != generated, "Generator panel did not create a dungeon"
 # Select the room under a viewport click (ray picking), then empty it.
 emptied = capture("m3-editor-room-override", [], ["--generator", "--click", "Generate", "--view-click", "224", "150",
-                                                  "--click", "Empty", "--click", "Set room"])
+                                                  "--click", "Empty", "--click", "Set"])
 assert emptied != generated, "Room override did not change the viewport"
 # Spawn rules in the panel: "Add" stores the default rule (every room but the entrance, first prefab).
 spawned = capture("m3-editor-spawn-rules", [], ["--generator", "--click", "Generate", "--click", "Spawns", "--click", "Add"],
