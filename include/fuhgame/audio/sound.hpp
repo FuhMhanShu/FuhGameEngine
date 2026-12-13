@@ -1,0 +1,181 @@
+#pragma once
+
+#include <fuhgame/audio/device.hpp>
+#include <fuhgame/audio/mixer.hpp>
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace fuhgame::audio {
+
+/// A decoded audio asset: interleaved float samples in memory.
+/// Loaded from WAV (PCM) or generated procedurally (AUD-2).
+struct Sound {
+    std::vector<float> samples; ///< interleaved
+    unsigned sampleRate = 44100;
+    unsigned channels = 1;
+    float durationSeconds() const {
+        return samples.empty() ? 0.0f
+                               : static_cast<float>(samples.size()) /
+                                     static_cast<float>(channels) /
+                                     static_cast<float>(sampleRate);
+    }
+};
+
+/// 3D position for a sound emitter (AUD-4). Uses the same coordinate system
+/// as the world (metres, Y up).
+struct Vec3 {
+    float x = 0, y = 0, z = 0;
+};
+
+/// Listener position/orientation for 3D audio. `forward` and `up` define
+/// the listener's orientation (right = forward × up).
+struct Listener {
+    Vec3 position{};
+    Vec3 forward{0, 0, -1};
+    Vec3 up{0, 1, 0};
+};
+
+/// Settings for a playing sound instance.
+struct PlaySettings {
+    float gain = 1.0f;          ///< linear, multiplied with bus gain
+    float pitch = 1.0f;       ///< playback rate multiplier (0.5..2.0)
+    bool loop = false;
+    Bus bus = Bus::Effects;
+    // 3D audio (ignored for 2D sounds):
+    bool is3D = false;
+    Vec3 position{};
+    float minDistance = 1.0f;  ///< full volume within this distance
+    float maxDistance = 100.0f;///< silent beyond this distance
+    float rolloff = 1.0f;      ///< distance attenuation exponent
+};
+
+/// Handle to a playing sound. Default-constructed handle is invalid.
+struct SoundHandle {
+    std::uint32_t id = 0;
+    std::uint32_t generation = 0;
+    bool valid() const { return id != 0; }
+    bool operator==(const SoundHandle& other) const {
+        return id == other.id && generation == other.generation;
+    }
+};
+
+/// Voice-management limits (AUD-6): at most `maxVoices` simultaneous sounds;
+/// when exceeded, the quietest / lowest-priority voice is stolen.
+struct VoiceLimits {
+    std::size_t maxVoices = 48;
+    std::size_t maxSources = 200; ///< total tracked sources
+};
+
+/// Audio engine: owns the device, mixer and all playing voices. Call
+/// `update()` once per frame from the game thread; the device callback runs
+/// on the audio thread and pulls mixed samples.
+///
+/// Threading model: the game thread calls play/stop/setListener/update.
+/// The audio thread reads the current voice list. Voices are double-buffered
+/// (command queue) so no locks are needed on the audio thread.
+class AudioEngine {
+public:
+    AudioEngine();
+    ~AudioEngine();
+
+    AudioEngine(const AudioEngine&) = delete;
+    AudioEngine& operator=(const AudioEngine&) = delete;
+
+    /// Starts the output device (default 44100 Hz, stereo, float32).
+    /// If no real device is available, falls back to NullDevice so the engine
+    /// still works headless.
+    bool start(Device* device = nullptr, unsigned sampleRate = 44100,
+               unsigned channels = 2);
+    void stop();
+    bool isRunning() const;
+
+    Device& device() { return *device_; }
+    Mixer& mixer() { return mixer_; }
+
+    /// Loads a WAV file from disk (PCM 16-bit or float32, mono/stereo).
+    /// Returns false on failure. The sound is resampled to the device rate.
+    bool loadWav(const std::string& path, Sound& out);
+
+    /// Adds a pre-decoded sound to the engine's sound table and returns its ID.
+    using SoundId = std::uint32_t;
+    SoundId addSound(Sound sound);
+    const Sound* sound(SoundId id) const;
+
+    /// Plays a sound. Returns an invalid handle on failure (unknown id,
+    /// voice limit reached and nothing to steal).
+    SoundHandle play(SoundId id, const PlaySettings& settings = {});
+
+    /// Stops a playing sound. Returns false if the handle is stale.
+    bool stop(SoundHandle handle);
+
+    /// Sets gain/pitch/position of a playing sound.
+    bool setGain(SoundHandle handle, float gain);
+    bool setPitch(SoundHandle handle, float pitch);
+    bool setPosition(SoundHandle handle, Vec3 position);
+    bool setLoop(SoundHandle handle, bool loop);
+
+    /// Listener for 3D audio (AUD-4). Call once per frame.
+    void setListener(const Listener& listener);
+    Listener listener() const { return listener_; }
+
+    /// Per-frame update: processes command queue, updates 3D gains,
+    /// enforces voice limits. Call from the game thread at frame rate.
+    void update(float deltaSeconds);
+
+    /// Number of currently playing voices.
+    std::size_t voiceCount() const;
+
+    /// Voice limits (AUD-6).
+    void setVoiceLimits(const VoiceLimits& limits);
+    VoiceLimits voiceLimits() const { return voiceLimits_; }
+
+    /// Current output peak (for metering). Updated by the audio callback.
+    float outputPeak() const { return outputPeak_; }
+
+private:
+    struct Voice {
+        SoundHandle handle;
+        SoundId soundId = 0;
+        PlaySettings settings;
+        std::size_t cursor = 0; ///< sample position in the sound
+        float currentGain = 1.0f; ///< after 3D attenuation
+        bool active = false;
+    };
+
+    void audioCallback(float* output, std::size_t frameCount, unsigned channels);
+    float compute3DDistanceGain(const Voice& voice) const;
+    void enforceVoiceLimits();
+
+    Device* device_ = nullptr;
+    std::unique_ptr<Device> ownedDevice_;
+    Mixer mixer_;
+    Listener listener_;
+    VoiceLimits voiceLimits_;
+
+    std::vector<Sound> sounds_;
+    std::vector<Voice> voices_;
+    std::uint32_t nextHandleId_ = 1;
+    std::uint32_t nextGeneration_ = 1;
+
+    // Command queue (game thread → audio thread):
+    struct Command {
+        enum class Type { Play, Stop, SetGain, SetPitch, SetPosition, SetLoop } type;
+        SoundHandle handle;
+        SoundId soundId = 0;
+        PlaySettings settings;
+        float floatValue = 0;
+        Vec3 vecValue{};
+        bool boolValue = false;
+    };
+    std::vector<Command> pendingCommands_;
+    std::vector<Command> executingCommands_; ///< swapped on update
+
+    float outputPeak_ = 0.0f;
+    unsigned sampleRate_ = 44100;
+};
+
+} // namespace fuhgame::audio
