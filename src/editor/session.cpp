@@ -92,6 +92,7 @@ struct Session::Runtime {
     entity::SceneBindings bindings{registry};
     LevelInstance instance;
     std::vector<PlacedPeriodProp> props;
+    std::vector<PlacedGameObject> games;
 };
 /// One undoable project edit: complete before/after snapshots of the level
 /// document and manifest (no runtime handles), plus the selection at both
@@ -146,10 +147,12 @@ bool Session::prepare(const State& state, const std::filesystem::path& root,
     fuhglgraphics::assets::AssetDatabase database;
     auto candidate = std::make_unique<Runtime>();
     if (!registerSceneTransform(schemas, factories, error) || !registerPeriodProp(schemas, error) ||
+        !registerGameComponents(schemas, error) ||
         !resolveLevel(state.level, state.manifest, generators_, placements, error) ||
         !instantiateLevel(state.level, state.manifest, generators_, schemas, root, database, factories,
                           candidate->bindings, candidate->graph, candidate->instance, error) ||
-        !bakeLevelPeriodProps(candidate->registry, candidate->instance, candidate->props, error)) return false;
+        !bakeLevelPeriodProps(candidate->registry, candidate->instance, candidate->props, error) ||
+        !collectGameObjects(candidate->registry, candidate->instance, candidate->games, error)) return false;
     if (state.level.world && state.level.world->kind == LevelWorldKind::Dungeon) {
         auto encoded = io::writeJson(dungeonDocumentJson(*state.level.world), 0);
         if (encoded != dungeonKey_ || !dungeonCache_) {
@@ -247,6 +250,10 @@ const scene::Node* Session::anchor(const std::string& id) const {
 const std::vector<PlacedPeriodProp>& Session::periodProps() const {
     static const std::vector<PlacedPeriodProp> none;
     return runtime_ ? runtime_->props : none;
+}
+const std::vector<PlacedGameObject>& Session::gameObjects() const {
+    static const std::vector<PlacedGameObject> none;
+    return runtime_ ? runtime_->games : none;
 }
 std::vector<std::string> Session::entityIds(const std::string& id) const {
     std::vector<std::string> ids;
@@ -742,10 +749,166 @@ bool Session::propCreate(const Json& args, Json& response, std::string& error) {
         {"family", stringValue(periodPropFamily(prop.era, prop.kind))}, {"dirty", boolean(dirty())}});
     return true;
 }
+bool Session::gameCreate(const std::string& tool, const Json& args, Json& response, std::string& error) {
+    namespace fs = std::filesystem;
+    const bool isBody = tool == "body_create";
+    if (!args.isObject()) return fail(error, tool + ": arguments must be an object");
+    const std::set<std::string> allowed = isBody
+        ? std::set<std::string>{"shape", "size", "mass", "bounce", "friction", "id", "translation"}
+        : std::set<std::string>{"size", "once", "message", "who", "id", "translation"};
+    for (const auto& member : args.obj)
+        if (!allowed.count(member.first)) return fail(error, tool + ": unknown argument " + member.first);
+    auto three = [&](const char* name, std::array<double, 3>& out) {
+        const auto& value = args.at(name);
+        if (!value.isArray() || value.size() != 3) return fail(error, tool + ": " + name + " must be three numbers");
+        for (std::size_t i = 0; i < 3; ++i) {
+            if (!value[i].isNumber() || !std::isfinite(value[i].number)) return fail(error, tool + ": " + name + " must be three numbers");
+            out[i] = std::round(value[i].number * 100.0) / 100.0;
+        }
+        return true;
+    };
+    auto number = [&](const char* name, double& out) {
+        if (!args.contains(name)) return true;
+        const auto& value = args.at(name);
+        if (!value.isNumber() || !std::isfinite(value.number)) return fail(error, tool + ": " + name + " must be a number");
+        out = std::round(value.number * 100.0) / 100.0;
+        return true;
+    };
+    std::array<double, 3> size{isBody ? 1.0 : 2.0, isBody ? 1.0 : 2.0, isBody ? 1.0 : 2.0};
+    if (args.contains("size") && !three("size", size)) return false;
+    const auto vec = [](const std::array<double, 3>& v) { return vector({v[0], v[1], v[2]}); };
+    std::string base;
+    Json fields;
+    if (isBody) {
+        GameBody body;
+        if (!args.contains("shape") || !args.at("shape").isString()) return fail(error, "body_create: shape (box or ball) is required");
+        body.shape = args.at("shape").str;
+        body.size = {float(size[0]), float(size[1]), float(size[2])};
+        if (body.shape == "ball") { size[1] = size[2] = size[0]; body.size = {float(size[0]), float(size[0]), float(size[0])}; }
+        if (!number("mass", body.mass) || !number("bounce", body.bounce) || !number("friction", body.friction)) return false;
+        if (!validateGameBody(body, error)) return fail(error, "body_create: " + error.substr(error.find(':') + 2));
+        base = body.shape;
+        fields = object({{"shape", stringValue(body.shape)}, {"size", vec(size)}, {"mass", numberValue(body.mass)},
+                         {"bounce", numberValue(body.bounce)}, {"friction", numberValue(body.friction)}});
+    } else {
+        GameTrigger trigger;
+        trigger.size = {float(size[0]), float(size[1]), float(size[2])};
+        if (args.contains("once")) {
+            if (args.at("once").type != Json::Type::Bool) return fail(error, "trigger_create: once must be a boolean");
+            trigger.once = args.at("once").boolean;
+        }
+        for (const char* name : {"message", "who"})
+            if (args.contains(name)) {
+                if (!args.at(name).isString()) return fail(error, std::string("trigger_create: ") + name + " must be a string");
+                (std::string(name) == "message" ? trigger.message : trigger.who) = args.at(name).str;
+            }
+        if (!validateGameTrigger(trigger, error)) return fail(error, "trigger_create: " + error.substr(error.find(':') + 2));
+        base = "trigger";
+        fields = object({{"size", vec(size)}, {"once", boolean(trigger.once)}, {"message", stringValue(trigger.message)},
+                         {"who", stringValue(trigger.who)}});
+    }
+    std::optional<std::array<double, 3>> translation;
+    if (args.contains("translation")) {
+        std::array<double, 3> t{};
+        if (!three("translation", t)) return false;
+        translation = t;
+    }
+    auto components = arrayValue();
+    components.arr.push_back(object({{"type", stringValue("scene.transform")}, {"version", numberValue(1)}, {"fields", objectValue()}}));
+    components.arr.push_back(object({{"type", stringValue(isBody ? "physics.body" : "trigger.zone")}, {"version", numberValue(1)},
+                                     {"fields", fields}}));
+    auto entities = arrayValue();
+    entities.arr.push_back(object({{"id", stringValue("base")}, {"parent", Json{}}, {"components", components}}));
+    auto textFor = [&](const std::string& id) {
+        return io::writeJson(object({{"formatVersion", numberValue(1)}, {"id", stringValue(id)}, {"entities", entities}})) + "\n";
+    };
+    // Reuse an identical prefab (box-1, box-2, ...) or take the first free ID; never overwrite.
+    std::error_code ec;
+    std::string id, text;
+    bool registered = false, exists = false;
+    auto check = [&](const std::string& candidate, bool explicitId) {
+        const std::string path = "prefabs/game/" + candidate + ".json";
+        const auto candidateText = textFor(candidate);
+        bool inManifest = false;
+        for (const auto& asset : manifest_.assets)
+            if (asset.id == candidate) {
+                if (asset.path != path) {
+                    if (explicitId) fail(error, tool + ": asset ID already used: " + candidate);
+                    return false;
+                }
+                inManifest = true;
+            }
+        const bool onDisk = fs::exists(root_ / "prefabs" / "game" / (candidate + ".json"), ec);
+        if (onDisk) {
+            std::string existing;
+            if (!readProjectDocument(root_, path, 1u << 20, existing, error) || existing != candidateText) {
+                if (explicitId) fail(error, tool + ": " + path + " exists with other content, choose another id");
+                return false;
+            }
+        } else if (inManifest) {
+            if (explicitId) fail(error, tool + ": " + path + " is missing");
+            return false;
+        }
+        id = candidate; text = candidateText; registered = inManifest; exists = onDisk;
+        return true;
+    };
+    if (args.contains("id")) {
+        if (!args.at("id").isString() || !validId(args.at("id").str) || args.at("id").str.size() > 64)
+            return fail(error, tool + ": id must be a stable ID (max 64 chars)");
+        if (!check(args.at("id").str, true)) return false;
+    } else {
+        // Prefer an identical existing prefab, then the first free number.
+        for (int n = 1; n <= 999 && id.empty(); ++n) {
+            const auto candidate = base + "-" + std::to_string(n);
+            const bool used = fs::exists(root_ / "prefabs" / "game" / (candidate + ".json"), ec) ||
+                std::any_of(manifest_.assets.begin(), manifest_.assets.end(), [&](const auto& a) { return a.id == candidate; });
+            if (used && check(candidate, false)) break;
+        }
+        for (int n = 1; n <= 999 && id.empty(); ++n) {
+            const auto candidate = base + "-" + std::to_string(n);
+            const bool used = fs::exists(root_ / "prefabs" / "game" / (candidate + ".json"), ec) ||
+                std::any_of(manifest_.assets.begin(), manifest_.assets.end(), [&](const auto& a) { return a.id == candidate; });
+            if (!used) check(candidate, false);
+        }
+        error.clear();
+        if (id.empty()) return fail(error, tool + ": no free prefab ID");
+    }
+    const std::string path = "prefabs/game/" + id + ".json";
+    bool created = false;
+    if (!exists) {
+        fs::create_directories(root_ / "prefabs" / "game", ec);
+        if (ec || fs::canonical(root_ / "prefabs" / "game", ec) != fs::weakly_canonical(root_ / "prefabs" / "game"))
+            return fail(error, tool + ": prefabs/game must be a plain folder inside the project");
+        if (!writeProjectDocument(root_, path, text, error)) return fail(error, tool + ": " + error);
+        created = true;
+    }
+    State next{level_, manifest_};
+    if (!registered) next.manifest.assets.push_back({id, path});
+    std::string placementId;
+    if (translation) {
+        std::set<std::string> taken;
+        for (const auto& item : placements_) taken.insert(item.id);
+        for (const auto& item : level_.overrides) taken.insert(item.targetId);
+        for (int n = 1; n <= 1024 && placementId.empty(); ++n)
+            if (!taken.count(id + "-" + std::to_string(n))) placementId = id + "-" + std::to_string(n);
+        if (placementId.empty() || !validId(placementId)) return fail(error, tool + ": no free placement ID");
+        LevelPlacement placement;
+        placement.id = placementId; placement.prefabAssetId = id;
+        placement.transform.translation = *translation;
+        next.level.authored.push_back(placement);
+    }
+    if ((!registered || translation) && !commit(tool, args, std::move(next), placementId, error)) {
+        if (created) fs::remove(root_ / "prefabs" / "game" / (id + ".json"), ec);
+        return false;
+    }
+    response = object({{"asset", stringValue(id)}, {"path", stringValue(path)}, {"created", boolean(created)},
+        {"placement", placementId.empty() ? Json{} : stringValue(placementId)}, {"dirty", boolean(dirty())}});
+    return true;
+}
 bool Session::game(const std::string& tool, const Json& args, Json& response, std::string& error) {
     auto state = [&] {
         const auto feet = play_.playerFeet();
-        return object({{"running", boolean(play_.running())}, {"paused", boolean(play_.paused())},
+        auto result = object({{"running", boolean(play_.running())}, {"paused", boolean(play_.paused())},
             {"ticks", numberValue(static_cast<double>(play_.ticks()))},
             {"player", play_.running() ? vector({feet.x, feet.y, feet.z}) : Json{}},
             {"grounded", boolean(play_.grounded())}, {"collisionChunks", numberValue(static_cast<double>(play_.activeChunks()))},
@@ -753,6 +916,31 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
             {"doors", play_.doors() ? object({{"total", numberValue(static_cast<double>(play_.doors()->count()))},
                                                {"open", numberValue(static_cast<double>(play_.doors()->openCount()))},
                                                {"inReach", boolean(play_.doors()->nearest(feet) >= 0)}}) : Json{}}});
+        if (const auto* objects = play_.objects()) {
+            const auto& bodies = objects->bodies();
+            auto list = arrayValue();
+            for (std::size_t i = 0; i < bodies.count() && i < 64; ++i) {
+                const auto c = bodies.state(i).center;
+                list.arr.push_back(object({{"placement", stringValue(objects->objects()[objects->bodyObject(i)].placement)},
+                    {"center", vector({std::round(c.x * 100.0) / 100.0, std::round(c.y * 100.0) / 100.0, std::round(c.z * 100.0) / 100.0})},
+                    {"grounded", boolean(bodies.state(i).grounded)}}));
+            }
+            result.obj["bodies"] = object({{"total", numberValue(double(bodies.count()))},
+                {"moving", numberValue(double(bodies.movingCount()))}, {"impacts", numberValue(double(objects->impacts()))},
+                {"list", list}});
+            auto zones = arrayValue();
+            for (std::size_t i = 0; i < objects->triggers().count(); ++i)
+                zones.arr.push_back(object({{"placement", stringValue(objects->objects()[objects->triggerObject(i)].placement)},
+                    {"fired", numberValue(objects->triggers().fired(i))}, {"inside", boolean(objects->triggers().occupied(i))}}));
+            result.obj["triggers"] = std::move(zones);
+            auto messages = arrayValue();
+            const auto& all = objects->messages();
+            for (std::size_t i = all.size() > 10 ? all.size() - 10 : 0; i < all.size(); ++i)
+                messages.arr.push_back(object({{"tick", numberValue(double(all[i].tick))},
+                    {"placement", stringValue(all[i].placement)}, {"text", stringValue(all[i].text)}}));
+            result.obj["messages"] = std::move(messages);
+        }
+        return result;
     };
     if (tool == "game_state" && args.size() == 0) {
     } else if (tool == "game_play" && args.size() == 0) {
@@ -880,6 +1068,8 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         if (!geoImport(args, response, error)) return false;
     } else if (tool == "prop_create") {
         if (!propCreate(args, response, error)) return false;
+    } else if (tool == "body_create" || tool == "trigger_create") {
+        if (!gameCreate(tool, args, response, error)) return false;
     } else if (tool == "prop_catalog" && exactFields(args, {"era"}) && args.at("era").isString()) {
         const auto kinds = periodPropKinds(args.at("era").str);
         if (kinds.empty()) return fail(error, "prop_catalog: era must be medieval, antique or modern");

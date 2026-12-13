@@ -1,0 +1,129 @@
+#include <fuhgame/runtime/play_objects.hpp>
+
+#include <algorithm>
+#include <cmath>
+
+namespace fuhgame::runtime {
+namespace {
+using namespace fuhgl::math;
+bool fail(std::string& error, const std::string& message) { error = message; return false; }
+}
+
+physics::BodySettings PlayObjects::bodySettings(const project::PlacedGameObject& object) noexcept {
+    physics::BodySettings settings;
+    if (!object.body) return settings;
+    const auto& body = *object.body;
+    const Vec3 s = object.scale;
+    if (body.shape == "ball") {
+        settings.shape = physics::BodyShape::Ball;
+        const float r = 0.5f * body.size.x * std::max({s.x, s.y, s.z});
+        settings.halfExtents = {r, r, r};
+    } else {
+        settings.halfExtents = {0.5f * body.size.x * s.x, 0.5f * body.size.y * s.y, 0.5f * body.size.z * s.z};
+    }
+    settings.mass = float(body.mass);
+    settings.bounce = float(body.bounce);
+    settings.friction = float(body.friction);
+    return settings;
+}
+
+fuhgl::render::MeshData PlayObjects::bodyMesh(const physics::BodySettings& settings, Vec3 color) {
+    if (settings.shape != physics::BodyShape::Ball) return fuhgl::render::shapes::boxData(settings.halfExtents, color);
+    // UV sphere with a lighter band so rolling is easy to see.
+    fuhgl::render::MeshData data;
+    const int rings = 12, segments = 20;
+    const float r = settings.halfExtents.x, pi = 3.14159265f;
+    for (int i = 0; i <= rings; ++i) {
+        const float v = float(i) / float(rings), phi = v * pi;
+        for (int j = 0; j <= segments; ++j) {
+            const float u = float(j) / float(segments), theta = u * 2.f * pi;
+            const Vec3 n{std::sin(phi) * std::cos(theta), std::cos(phi), std::sin(phi) * std::sin(theta)};
+            const Vec3 c = (i == rings / 2 || i == rings / 2 + 1) ? Vec3{1.f, 0.95f, 0.8f} : color;
+            const float vertex[] = {n.x * r, n.y * r, n.z * r, n.x, n.y, n.z, c.x, c.y, c.z, u, v};
+            data.vertices.insert(data.vertices.end(), vertex, vertex + fuhgl::render::MeshData::kFloatsPerVertex);
+        }
+    }
+    for (int i = 0; i < rings; ++i)
+        for (int j = 0; j < segments; ++j) {
+            const unsigned a = unsigned(i * (segments + 1) + j), b = a + unsigned(segments + 1);
+            data.indices.insert(data.indices.end(), {a, a + 1, b, a + 1, b + 1, b});
+        }
+    return data;
+}
+
+physics::Aabb PlayObjects::triggerBounds(const project::PlacedGameObject& object) noexcept {
+    if (!object.trigger) return {};
+    const Vec3 s = object.scale, size = object.trigger->size;
+    const Vec3 half{0.5f * size.x * s.x, 0.5f * size.y * s.y, 0.5f * size.z * s.z};
+    return {object.origin - Vec3{half.x, 0.f, half.z}, object.origin + Vec3{half.x, 2.f * half.y, half.z}};
+}
+
+bool PlayObjects::build(const std::vector<project::PlacedGameObject>& objects, physics::CollisionWorld& world,
+                        std::string& error) {
+    *this = PlayObjects{};
+    objects_ = objects;
+    for (std::size_t i = 0; i < objects_.size(); ++i) {
+        const auto& object = objects_[i];
+        if (object.body) {
+            const auto settings = bodySettings(object);
+            const Vec3 center = object.origin + Vec3{0.f, settings.shape == physics::BodyShape::Ball
+                                                                ? settings.halfExtents.x : settings.halfExtents.y, 0.f};
+            std::size_t index = 0;
+            if (!bodies_.add(settings, center, world, index))
+                return fail(error, "Cannot add the body of " + object.placement + " (size, mass or count out of range)");
+            bodyObjects_.push_back(i);
+            restCenters_.push_back(center);
+        }
+        if (object.trigger) {
+            physics::TriggerZone zone;
+            zone.bounds = triggerBounds(object);
+            zone.once = object.trigger->once;
+            zone.filter = object.trigger->who == "things" ? physics::TriggerFilter::Bodies
+                        : object.trigger->who == "any" ? physics::TriggerFilter::Any : physics::TriggerFilter::Player;
+            std::size_t index = 0;
+            if (!triggers_.add(zone, index)) return fail(error, "Cannot add the trigger zone of " + object.placement);
+            triggerObjects_.push_back(i);
+        }
+    }
+    error.clear();
+    return true;
+}
+
+bool PlayObjects::step(physics::CollisionWorld& world, float seconds, Vec3 feet, const physics::CharacterSettings& player,
+                       Vec2 move, std::uint64_t tick) {
+    const physics::Aabb body{feet - Vec3{player.radius, 0.f, player.radius},
+                             feet + Vec3{player.radius, player.height, player.radius}};
+    // Walking into a body pushes it along: light things faster than heavy ones.
+    const float amount = std::sqrt(move.x * move.x + move.y * move.y);
+    if (amount > 0.01f) {
+        const Vec3 direction{move.x / amount, 0.f, move.y / amount};
+        const physics::Aabb probe{body.minimum + direction * 0.15f + Vec3{0.f, 0.05f, 0.f},
+                                  body.maximum + direction * 0.15f};
+        for (std::size_t i = 0; i < bodies_.count(); ++i) {
+            if (bodies_.state(i).lost || !physics::overlaps(probe, bodies_.bounds(i))) continue;
+            const auto& settings = bodies_.settings(i);
+            const float target = player.walkSpeed * std::min(amount, 1.f) *
+                std::clamp(2.f / settings.mass, 0.15f, settings.shape == physics::BodyShape::Ball ? 1.8f : 1.1f);
+            const float along = dot(bodies_.state(i).velocity, direction);
+            if (along < target) bodies_.push(i, direction * (target - along));
+        }
+    }
+    if (!bodies_.step(world, seconds, &body)) return false;
+    impacts_ += bodies_.impacts().size();
+    events_.clear();
+    triggers_.update(&body, &bodies_, events_);
+    for (const auto& event : events_)
+        if (event.enter) {
+            const auto& object = objects_[triggerObjects_[event.zone]];
+            messages_.push_back({tick, object.placement, object.trigger->message});
+        }
+    return true;
+}
+
+Vec3 PlayObjects::placementOffset(const std::string& placement) const noexcept {
+    for (std::size_t i = 0; i < bodyObjects_.size(); ++i)
+        if (objects_[bodyObjects_[i]].placement == placement) return bodies_.state(i).center - restCenters_[i];
+    return {};
+}
+
+} // namespace fuhgame::runtime

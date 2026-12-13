@@ -196,6 +196,72 @@ bool propChecks(const fs::path& source) {
                reopened.manifest().assets.size() == 3, "Reopen with props")) return false;
     return true;
 }
+// Runtime building blocks: body_create / trigger_create write prefabs with
+// physics.body / trigger.zone components; play runs let bodies fall and
+// zones fire once with their message.
+bool gameObjectChecks(const fs::path& source) {
+    std::string error;
+    Json response;
+    auto check = [&](bool ok, const char* message) {
+        if (!ok) std::cerr << message << ": " << error << '\n';
+        return ok;
+    };
+    TempDir temporary{makeTemp("fuhgame-body-test-")};
+    if (temporary.path.empty()) return false;
+    fs::copy(source, temporary.path, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    ed::Session session;
+    if (!check(session.open(temporary.path, error) && session.gameObjects().empty(), "Open body fixture") ||
+        !check(!session.console(R"(body_create {"shape":"cube"})", response, error) &&
+               !fs::exists(temporary.path / "prefabs/game"), "Reject unknown shape without files") ||
+        !check(!session.console(R"(body_create {"shape":"box","size":[0,1,1]})", response, error), "Reject zero size") ||
+        !check(!session.console(R"(trigger_create {"who":"ghosts"})", response, error), "Reject unknown who") ||
+        !check(!session.canUndo(), "Rejected requests add no history")) return false;
+    // Where the player starts: the zone goes 4 m north of it.
+    if (!check(session.console("game_play", response, error), "Play to find the spawn")) return false;
+    const auto spawn = session.play().playerFeet();
+    if (!check(session.console("game_stop", response, error), "Stop")) return false;
+    const auto at = [](float x, float y, float z) {
+        std::ostringstream text; text << '[' << x << ',' << y << ',' << z << ']'; return text.str();
+    };
+    if (!check(session.console(R"(body_create {"shape":"ball","size":[0.6,0.6,0.6],"bounce":0.7,"translation":)" +
+                               at(spawn.x + 3, spawn.y + 3, spawn.z) + "}", response, error) &&
+               response.at("asset").str == "ball-1" && response.at("placement").str == "ball-1-1" &&
+               response.at("created").asBool(false) && session.selection() == "ball-1-1", "Create and place a ball") ||
+        !check(fs::exists(temporary.path / "prefabs/game/ball-1.json") && session.gameObjects().size() == 1 &&
+               session.gameObjects()[0].body && session.gameObjects()[0].body->shape == "ball", "Ball prefab and component") ||
+        !check(session.console(R"(body_create {"shape":"ball","size":[0.6,0.6,0.6],"bounce":0.7})", response, error) &&
+               response.at("asset").str == "ball-1" && !response.at("created").asBool(true), "Identical ball is reused") ||
+        !check(session.console(R"(body_create {"shape":"box","mass":5})", response, error) &&
+               response.at("asset").str == "box-1" && response.at("placement").isNull(), "Register a heavy box") ||
+        !check(session.console(R"(trigger_create {"message":"Gefunden!","size":[3,2,1],"translation":)" +
+                               at(spawn.x, spawn.y, spawn.z - 4) + "}", response, error) &&
+               response.at("asset").str == "trigger-1" && session.gameObjects().size() == 2 &&
+               session.gameObjects()[1].trigger && session.gameObjects()[1].trigger->message == "Gefunden!", "Create a trigger zone")) return false;
+    // Never overwrite: a foreign file at trigger-2 is skipped, not replaced.
+    { std::ofstream other(temporary.path / "prefabs/game/trigger-2.json", std::ios::binary); other << "{}\n"; }
+    if (!check(session.console(R"(trigger_create {"once":false})", response, error) && response.at("asset").str == "trigger-3" &&
+               fileText(temporary.path / "prefabs/game/trigger-2.json") == "{}\n", "Skip a foreign file") ||
+        !check(!session.console(R"(trigger_create {"once":false,"id":"trigger-2"})", response, error) &&
+               error.find("exists") != std::string::npos, "Explicit ID never overwrites")) return false;
+    // Play: the ball falls, the zone fires exactly once.
+    if (!check(session.console("game_play", response, error) && response.at("bodies").at("total").number == 1 &&
+               response.at("triggers").size() == 1, "Play with a body and a zone") ||
+        !check(session.console(R"(game_step {"ticks":90})", response, error) &&
+               session.play().objects()->placementOffset("ball-1-1").y < -1.f && response.at("messages").size() == 0 &&
+               response.at("bodies").at("impacts").number >= 1, "Ball falls and hits the ground") ||
+        !check(session.console(R"(game_step {"ticks":90,"move":[0,-1]})", response, error) &&
+               response.at("messages").size() == 1 && response.at("messages")[0].at("text").str == "Gefunden!" &&
+               response.at("triggers")[0].at("fired").number == 1, "Zone fires on enter") ||
+        !check(session.console(R"(game_step {"ticks":90,"move":[0,1]})", response, error) &&
+               session.console(R"(game_step {"ticks":90,"move":[0,-1]})", response, error) &&
+               response.at("messages").size() == 1, "Zone fires only once") ||
+        !check(std::fabs(session.play().objects()->placementOffset("ball-1-1").y + 3.f) < 0.05f &&
+               response.at("bodies").at("moving").number == 0, "Ball comes to rest on the ground") ||
+        !check(session.console("game_stop", response, error) && session.console("project_save", response, error), "Stop and save")) return false;
+    ed::Session reopened;
+    if (!check(reopened.open(temporary.path, error) && reopened.gameObjects().size() == 2, "Reopen with bodies and zones")) return false;
+    return true;
+}
 // M3 acceptance: an empty project from the template gets rooms from a seed,
 // a spawn, plays, stops without touching files, saves and reopens unchanged.
 bool templateChecks() {
@@ -437,7 +503,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
-    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !templateChecks()) return 1;
+    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !templateChecks()) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;
@@ -458,7 +524,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 26, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 28, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);

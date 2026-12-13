@@ -100,6 +100,19 @@ Json toolCatalog() {
         "placed and selected. One undo step; the file stays on disk.",
         schema(obj({{"era", eraEnum}, {"kind", id}, {"seed", integer(0, 4294967295.0)}, {"variation", number(0, 1)},
             {"wear", number(0, 1)}, {"id", id}, {"translation", triple}}), arr({str("era"), str("kind")})));
+    const auto size = obj({{"type", str("array")}, {"items", obj({{"type", str("number")}, {"minimum", numberValue(0.1)}, {"maximum", numberValue(100)}})},
+        {"minItems", numberValue(3)}, {"maxItems", numberValue(3)}});
+    add("body_create", "Create a dynamic body prefab (physics.body: a box or ball that falls, bounces, collides and is pushed by "
+        "the player) as prefabs/game/<shape>-<n>.json and register it. size is the full extent in metres (ball: diameter = "
+        "size[0]); the node origin is the bottom center, so place it higher to let it fall. An identical prefab is reused. "
+        "With translation it is also placed and selected. One undo step.",
+        schema(obj({{"shape", enumOf({str("box"), str("ball")})}, {"size", size}, {"mass", number(0.05, 1000)},
+            {"bounce", number(0, 1)}, {"friction", number(0, 1)}, {"id", id}, {"translation", triple}}), arr({str("shape")})));
+    add("trigger_create", "Create an invisible trigger zone prefab (trigger.zone) as prefabs/game/trigger-<n>.json and register "
+        "it. It fires when who (player, things = dynamic bodies, or any) enters; once = only the first time; message is shown "
+        "in play and listed by game_state. The node origin is the bottom center. With translation it is also placed. One undo step.",
+        schema(obj({{"size", size}, {"once", boolType}, {"message", obj({{"type", str("string")}, {"maxLength", numberValue(200)}})},
+            {"who", enumOf({str("player"), str("things"), str("any")})}, {"id", id}, {"translation", triple}}), arrayValue()));
     const auto step = obj({{"type", str("object")}, {"properties", obj({{"tool", obj({{"type", str("string")},
         {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground"), str("level_place"), str("world_set_dungeon"), str("world_clear"), str("dungeon_room_override"), str("dungeon_spawn_rules")})}})}, {"arguments", obj({{"type", str("object")}})}})},
         {"required", arr({str("tool")})}, {"additionalProperties", boolean(false)}});
@@ -119,7 +132,8 @@ Json toolCatalog() {
         schema(obj({{"ticks", obj({{"type", str("integer")}, {"minimum", numberValue(1)}, {"maximum", numberValue(600)}})},
             {"move", move}, {"jump", obj({{"type", str("boolean")}})}, {"interact", obj({{"type", str("boolean")}})}}), arr({str("ticks")})));
     add("game_stop", "Stop the play run and release all runtime entities and colliders.", empty);
-    add("game_state", "Read play state: running, paused, ticks, player position, collision chunks, entities.", empty);
+    add("game_state", "Read play state: running, paused, ticks, player position, collision chunks, entities, "
+        "doors, bodies (total, moving, impacts, the first 64 with placement, center, grounded), trigger zones (fired, inside) and the last trigger messages.", empty);
     add("project_save", "Explicitly save the manifest (if changed) and the start level.", empty);
     return tools;
 }

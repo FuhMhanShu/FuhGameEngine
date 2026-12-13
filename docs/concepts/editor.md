@@ -80,7 +80,7 @@ vertrauenswürdige Module, nicht beliebige ausführbare Asset-Daten.
 
 Die GL-3.3-Oberfläche nutzt die gepinnten FuhGlGraphics-Widgets und den FuhGLCore-ForwardRenderer. Projekt, Startlevel, Platzierungen, Prefab-Entity-IDs und vorhandene Manifest-Assets sind sichtbar. Der Viewport zeichnet bewusst farbige Platzhalter aus dem tatsächlich materialisierten Node-Teilbaum, noch keine importierten Spielmodelle. Die neun TRS-Werte im Reiter „Objekt“ werden mit „Übernehmen“ als ein Command übernommen.
 
-Aufbau des Fensters (1120 × 720): oben Titel, Status (Projekt, Level, gespeichert/Spiel läuft) und die Knöpfe Spielen/Stopp, Pause/Weiter, Rückgängig, Wiederholen, Speichern und Hilfe; links „Szene“ (Platzierungen) und „Bausteine“ (Manifest-Assets); in der Mitte die „3D-Ansicht“; rechts die Reiter „Objekt“ (Inspector), „Welt“ (Dungeon-Generator), „Räume“ (Raum-Overrides und Spawn-Regeln) und „Dinge“ (Epochen-Objekte); unten „Meldungen“ mit Befehlszeile. Knöpfe haben Tooltips, Meldungen erscheinen als deutsche Sätze (Konsolenbefehle zeigen `OK >`/`FEHLER >` mit JSON). Tastenkürzel: Strg+Z, Strg+Y, Strg+S, Entf (Objekt löschen), Esc (Hilfe schließen). Der Laufzeitpfad für Spiele bleibt GL 3.1.
+Aufbau des Fensters (1120 × 720): oben Titel, Status (Projekt, Level, gespeichert/Spiel läuft) und die Knöpfe Spielen/Stopp, Pause/Weiter, Rückgängig, Wiederholen, Speichern und Hilfe; links „Szene“ (Platzierungen) und „Bausteine“ (Manifest-Assets); in der Mitte die „3D-Ansicht“; rechts die Reiter „Objekt“ (Inspector), „Welt“ (Dungeon-Generator), „Räume“ (Raum-Overrides und Spawn-Regeln), „Dinge“ (Epochen-Objekte) und „Spiel“ (Bälle, Kisten, Auslöser); unten „Meldungen“ mit Befehlszeile. Knöpfe haben Tooltips, Meldungen erscheinen als deutsche Sätze (Konsolenbefehle zeigen `OK >`/`FEHLER >` mit JSON). Tastenkürzel: Strg+Z, Strg+Y, Strg+S, Entf (Objekt löschen), Esc (Hilfe schließen). Der Laufzeitpfad für Spiele bleibt GL 3.1.
 
 Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nutzt newline-delimited JSON-RPC 2.0 mit `initialize`, `ping`, `tools/list` und `tools/call`. Beide verwenden dieselbe Session und dieselben stabilen IDs, Validierungen und Commands. Kein Fernzugriff auf eine bereits geöffnete GUI und keine gleichzeitige Bearbeitung desselben Projektordners: der MCP-Host öffnet eine eigene Session. Der Host akzeptiert keine beliebigen Pfade oder ausführbaren Skripte. `project_save` schreibt das Manifest (nur wenn geändert) und das Startlevel; alle anderen Commands bleiben im Speicher. Einzige Ausnahme sind die von `geo_import` heruntergeladenen Dateien. Undo/Redo laufen über die `CommandStack` aus FuhGlGraphics: jede Dokumentänderung ist ein Command mit vollständigem Vorher-/Nachher-Zustand des Level-Dokuments, begrenzt auf 32 Schritte; ein Log hält die letzten 256 Execute-/Undo-/Redo-Einträge. Ein fehlgeschlagenes Undo oder Redo lässt das Dokument unverändert. Undo/Redo stellen auch die Auswahl wieder her. `command_batch` führt bis zu 64 Edit-Edit-Commands (`level_set_transform`, `level_place`, `level_delete`, `level_duplicate`, `level_snap_to_ground`, `world_set_dungeon`, `world_clear`, `dungeon_room_override`, `dungeon_spawn_rules`) als eine Transaktion aus: alle gelingen und bilden einen Undo-Schritt, sonst ändert sich nichts. Änderungen ohne Wirkung erzeugen keinen Eintrag. Die Replay-Datensätze (`{"cmd", "arguments"}`) aus `command_history` bauen das Dokument auf dem ungespeicherten Ausgangsprojekt in derselben Reihenfolge wieder auf. Generierte Platzierungen werden über Hybrid-Overrides geändert; Generatoren müssen nativ registriert sein (die Shell liefert noch keine Fachgeneratoren mit).
 
@@ -100,6 +100,8 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `world_clear` | Level-Welt (Geo oder Dungeon) entfernen; Platzierungen bleiben |
 | `prop_catalog` | Epochen-Objekte einer Epoche (`era`) mit Generator-Schlüssel und Familie |
 | `prop_create` | Epochen-Objekt als Prefab `prefabs/props/<id>.json` anlegen und registrieren; mit `translation` zugleich platzieren ([Epochen-Objekte](#epochen-objekte)) |
+| `body_create` | Ball oder Kiste (`physics.body`) als Prefab `prefabs/game/<shape>-<n>.json` anlegen; mit `translation` zugleich platzieren ([Spiel-Bausteine](#spiel-bausteine)) |
+| `trigger_create` | Auslöser-Zone (`trigger.zone`) als Prefab `prefabs/game/trigger-<n>.json` anlegen; mit `translation` zugleich platzieren |
 | `geo_import` | Echtes Gelände und OSM-Daten für eine Bounding-Box laden und als Level-Welt setzen |
 | `command_batch` | Mehrere Edit-Commands als eine Transaktion und ein Undo-Schritt |
 | `command_undo`, `command_redo` | Dokumentzustand und Auswahl rückgängig/wiederherstellen |
@@ -107,7 +109,7 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `game_play`, `game_stop` | Isolierte Play-Sitzung des aktuellen (auch ungespeicherten) Levels starten/beenden; ohne Welt auf flachem Boden |
 | `game_pause` | `{"paused": bool}`: Spieltakt anhalten/fortsetzen |
 | `game_step` | `ticks` (1–600 feste 1/60-s-Schritte), optional `move` [x, z], `jump` und `interact` (nächste Tür öffnen/schließen); auch pausiert |
-| `game_state` | Laufend/pausiert, Ticks, Spielerposition, Kollisions-Chunks, Entities |
+| `game_state` | Laufend/pausiert, Ticks, Spielerposition, Kollisions-Chunks, Entities, Türen, Körper (`total`, `moving`, `impacts`, `list`), Zonen (`fired`, `inside`) und die letzten zehn Meldungen |
 | `project_save` | Explizit speichern: Manifest (falls geändert), dann Startlevel |
 
 Der Headless-Test `editor_session` prüft Validierung, Rollback, Undo/Redo, Transaktionen, Log, Replay, History-Grenze, Save/Reload und MCP. Der Ubuntu-Smoke startet echte StdIO-MCP-Requests und rendert den Editor vor und nach einem KI-Command in einen GL-Framebuffer. `tools/editor/smoke.py` prüft Pixel und die unveränderten Projektdateien und erzeugt PNG-Aufnahmen. Der [Player](../entwickler.md#player-mit-geo-welt) startet ein so gespeichertes Projekt. Noch offen: Live-Nachweis der Overpass-Abfrage, Wasserflächen und Materialien in der Geo-Vorschau, frei navigierbare Kamera für große Welten, vollständiger Szenenbaum, assetbasierte Mesh-/Materialvorschau, Asset-Import, Gizmos, frei navigierbare Kamera, weitere Komponenten, langfristige Performance. Der Dungeon-Stil bleibt unabhängig.
@@ -230,6 +232,31 @@ Für Skripte zieht `--drag thing:KIND X Y` ein Objekt der aktuell gewählten Epo
 ![Reiter „Dinge“](../images/tutorial/dinge.png)
 
 Noch offen: bewegliche Teile (Türflügel, Deckel) als Gameplay, LOD-Wechsel, feinere Kollisionsformen.
+
+### Spiel-Bausteine
+
+Der Reiter „Spiel“ bietet Ball, Kiste, schwere Kiste (20 kg) und Auslöser-Zone. Einstellungen: „Größe“
+(0,2–3 m), „Fallhöhe“ (0–8 m über dem Zielpunkt), „Sprungkraft“ (`bounce`) sowie für Zonen „Meldung“,
+„Nur einmal“ und wer auslöst („nur Spieler“, „nur Dinge“, „alle“). Ziehen (mit Vorschau) und „In die
+Mitte stellen“ rufen `body_create` bzw. `trigger_create` mit `translation` auf. Beide schreiben wie
+`prop_create` sofort ein Prefab (Entity `base` mit `scene.transform` und der Komponente) nach
+`prefabs/game/`, registrieren es und setzen optional die Platzierung, als ein Undo-Schritt. Ohne `id`
+wird ein inhaltsgleiches Prefab (`ball-1`, `box-2`, …) wiederverwendet, sonst die erste freie Nummer;
+fremde Dateien werden übersprungen, mit `id` abgewiesen, nie überschrieben.
+
+Der Viewport zeichnet Körper in ihrer Form mit gestrichelter Fall-Linie und Zonen als grünen Rahmen;
+in der Play-Sitzung fallen die Körper, ausgelöste Einmal-Zonen werden grau und die Meldung erscheint
+unter „Meldungen“. Die Simulation steckt GL-frei in `physics::DynamicBodies` (achsenparallele Boxen und
+Kugeln ohne Drehung, Schwerkraft, Substeps, Gelände, statische Boxen, Mesh-Böden und -Wände per Strahl,
+Körper untereinander, Stapeln, Reibung) und `physics::TriggerZones`; `runtime::PlayObjects` verbindet
+sie mit den Komponenten, lässt den Spieler Körper schieben und sammelt die Meldungen. Jeder Körper hat
+eine mitbewegte Box (`dynamicLayer`) in der `CollisionWorld`, daher stößt die Figur an ihn und kann auf
+Kisten stehen. Der Player nutzt dieselbe Klasse und zeigt Meldungen im Fenstertitel. Für Skripte zieht
+`--drag game:ball|box|heavy|trigger X Y` einen Baustein.
+
+![Reiter „Spiel“](../images/tutorial/spiel-bausteine.png)
+
+Noch offen: Drehung, Schlafzustand, Broadphase für sehr viele Körper, Aktionen statt Meldungen (M5).
 
 ### Play-Sitzung
 

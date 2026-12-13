@@ -156,6 +156,16 @@ ungültige Epochen oder Arten scheitern bei der Instanziierung. Das Prefab speic
 `bakeLevelPeriodProps` erzeugt sie aus den FuhGlGraphics-Generatoren. Editor (`prop_create`), Play-Sitzung
 und Player registrieren die Komponente. Siehe [Editor](editor.md#epochen-objekte).
 
+### Spiel-Bausteine (`physics.body`, `trigger.zone`)
+
+`registerGameComponents` aus `<fuhgame/project/game_components.hpp>` registriert zwei
+Gameplay-Komponenten ohne Szenenadapter. `physics.body` v1: `shape` (`box` oder `ball`), `size`
+(volle Ausdehnung in Metern, 0,1–100; Ball: Durchmesser = `size[0]`), `mass` (0,05–1000 kg), `bounce`
+und `friction` (0–1). `trigger.zone` v1: `size`, `once` (Standard `true`), `message` (höchstens
+200 Byte) und `who` (`player`, `things`, `any`). Der Knotenursprung ist jeweils die Mitte der
+Unterseite; die Knotenskalierung skaliert die Form. `collectGameObjects` liefert beide mit
+Weltposition. Siehe [Editor](editor.md#spiel-bausteine).
+
 ### Entwicklungsnachweis Szenenanbindung
 
 ![Ausgeführte Szene-Prefab-Demo mit AssetDatabase und SceneBindings](../images/m3-scene-prefab.png)

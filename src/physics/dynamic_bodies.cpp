@@ -1,0 +1,213 @@
+#include <fuhgame/physics/dynamic_bodies.hpp>
+
+#include <algorithm>
+#include <cmath>
+
+namespace fuhgame::physics {
+namespace {
+using namespace fuhgl::math;
+
+bool finite(Vec3 v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
+float& axisOf(Vec3& v, int i) { return i == 0 ? v.x : i == 1 ? v.y : v.z; }
+float axisOf(const Vec3& v, int i) { return i == 0 ? v.x : i == 1 ? v.y : v.z; }
+Vec3 unitAxis(int i, float sign) { return i == 0 ? Vec3{sign, 0, 0} : i == 1 ? Vec3{0, sign, 0} : Vec3{0, 0, sign}; }
+
+Vec3 halfOf(const BodySettings& s) {
+    return s.shape == BodyShape::Ball ? Vec3{s.halfExtents.x, s.halfExtents.x, s.halfExtents.x} : s.halfExtents;
+}
+
+/// Smallest separation of two overlapping boxes: normal points from b to a.
+bool separation(const Aabb& a, const Aabb& b, Vec3& normal, float& depth) {
+    depth = 1e30f;
+    for (int i = 0; i < 3; ++i) {
+        const float push = axisOf(b.maximum, i) - axisOf(a.minimum, i); // move a toward +
+        const float pull = axisOf(a.maximum, i) - axisOf(b.minimum, i); // move a toward -
+        if (push <= 0.f || pull <= 0.f) return false;
+        if (push < depth) { depth = push; normal = unitAxis(i, 1.f); }
+        if (pull < depth) { depth = pull; normal = unitAxis(i, -1.f); }
+    }
+    return true;
+}
+} // namespace
+
+bool BodySettings::valid() const noexcept {
+    const auto h = halfOf(*this);
+    return finite(h) && h.x >= 0.05f && h.y >= 0.05f && h.z >= 0.05f && h.x <= 50.f && h.y <= 50.f && h.z <= 50.f &&
+           mass >= 0.05f && mass <= 1000.f && bounce >= 0.f && bounce <= 1.f && friction >= 0.f && friction <= 1.f;
+}
+
+bool DynamicBodies::add(const BodySettings& settings, Vec3 center, CollisionWorld& world, std::size_t& index) {
+    if (!settings.valid() || !finite(center) || bodies_.size() >= maxBodies) return false;
+    Body body;
+    body.settings = settings;
+    body.state.center = center;
+    body.box = world.boxes().size();
+    const auto h = halfOf(settings);
+    if (!world.addBox({{center - h, center + h}, dynamicLayer})) return false;
+    index = bodies_.size();
+    bodies_.push_back(body);
+    return true;
+}
+
+Aabb DynamicBodies::bounds(std::size_t index) const noexcept {
+    const auto& body = bodies_[index];
+    const auto h = halfOf(body.settings);
+    return {body.state.center - h, body.state.center + h};
+}
+
+std::size_t DynamicBodies::movingCount() const noexcept {
+    return std::size_t(std::count_if(bodies_.begin(), bodies_.end(), [](const Body& b) {
+        return !b.state.lost && length(b.state.velocity) > 0.05f; }));
+}
+
+bool DynamicBodies::push(std::size_t index, Vec3 delta) noexcept {
+    if (index >= bodies_.size() || !finite(delta) || bodies_[index].state.lost) return false;
+    bodies_[index].state.velocity = bodies_[index].state.velocity + delta;
+    return true;
+}
+
+void DynamicBodies::contact(Body& body, Vec3 normal, std::size_t index) {
+    auto& v = body.state.velocity;
+    const float into = dot(v, normal);
+    if (into < 0.f) {
+        if (-into > 1.f) impacts_.push_back({index, -into});
+        // Slow contacts settle instead of jittering; fast ones bounce.
+        const float restitution = -into > 0.6f ? body.settings.bounce : 0.f;
+        v = v - normal * (into * (1.f + restitution));
+    }
+    if (normal.y > 0.6f) body.state.grounded = true;
+}
+
+void DynamicBodies::collideWorld(Body& body, const CollisionWorld& world, const Aabb* obstacle, std::size_t index) {
+    auto& p = body.state.center;
+    const auto h = halfOf(body.settings);
+    const LayerMask mask = allLayers & ~dynamicLayer;
+    // Terrain heightfield under the center.
+    TerrainSample sample;
+    if (world.sampleTerrain(p.x, p.z, sample) && p.y - h.y < sample.height) {
+        p.y = sample.height + h.y;
+        contact(body, sample.normal, index);
+    }
+    // Mesh floors (dungeons, streets): a ray from the center to the bottom.
+    RayHit hit;
+    if (world.raycastMeshes(p, p - Vec3{0.f, h.y, 0.f}, hit, mask, 0.5f) && hit.normal.y > 0.f) {
+        p.y = hit.position.y + h.y;
+        contact(body, hit.normal, index);
+    }
+    // Mesh walls: rays along the horizontal motion at mid and low height.
+    for (int i : {0, 2}) {
+        const float speed = axisOf(body.state.velocity, i);
+        if (speed == 0.f) continue;
+        const float sign = speed > 0.f ? 1.f : -1.f;
+        for (float lift : {0.f, -0.6f * h.y}) {
+            const Vec3 start = p + Vec3{0.f, lift, 0.f};
+            if (world.raycastMeshes(start, start + unitAxis(i, sign * axisOf(h, i)), hit, mask) && std::fabs(hit.normal.y) < 0.7f) {
+                axisOf(p, i) = axisOf(hit.position, i) - sign * axisOf(h, i);
+                contact(body, unitAxis(i, -sign), index);
+                break;
+            }
+        }
+    }
+    // Static boxes and the kinematic obstacle: push out along the smallest overlap.
+    auto separate = [&](const Aabb& box) {
+        Vec3 normal{};
+        float depth = 0.f;
+        if (!separation({p - h, p + h}, box, normal, depth)) return;
+        p = p + normal * depth;
+        contact(body, normal, index);
+    };
+    for (const auto& box : world.boxes())
+        if (box.layer & mask) separate(box.bounds);
+    if (obstacle) separate(*obstacle);
+}
+
+void DynamicBodies::collidePairs() {
+    for (std::size_t a = 0; a < bodies_.size(); ++a)
+        for (std::size_t b = a + 1; b < bodies_.size(); ++b) {
+            auto& A = bodies_[a];
+            auto& B = bodies_[b];
+            if (A.state.lost || B.state.lost) continue;
+            Vec3 normal{}; // from A to B
+            float depth = 0.f;
+            if (A.settings.shape == BodyShape::Ball && B.settings.shape == BodyShape::Ball) {
+                const Vec3 d = B.state.center - A.state.center;
+                const float distance = length(d), reach = A.settings.halfExtents.x + B.settings.halfExtents.x;
+                if (distance >= reach) continue;
+                normal = distance > 1e-5f ? d * (1.f / distance) : Vec3{0, 1, 0};
+                depth = reach - distance;
+            } else {
+                Vec3 out{};
+                if (!separation(bounds(b), bounds(a), out, depth)) continue;
+                normal = out;
+            }
+            float ia = 1.f / A.settings.mass, ib = 1.f / B.settings.mass;
+            // Stacking: a body resting on the ground carries the one on top like a floor.
+            if (normal.y > 0.6f && A.state.grounded && !B.state.grounded) ia = 0.f;
+            if (normal.y < -0.6f && B.state.grounded && !A.state.grounded) ib = 0.f;
+            A.state.center = A.state.center - normal * (depth * ia / (ia + ib));
+            B.state.center = B.state.center + normal * (depth * ib / (ia + ib));
+            const float closing = dot(B.state.velocity - A.state.velocity, normal);
+            if (closing < 0.f) {
+                if (-closing > 1.f) { impacts_.push_back({a, -closing}); impacts_.push_back({b, -closing}); }
+                const float e = -closing > 0.6f ? std::min(A.settings.bounce, B.settings.bounce) : 0.f;
+                const float j = -(1.f + e) * closing / (ia + ib);
+                A.state.velocity = A.state.velocity - normal * (j * ia);
+                B.state.velocity = B.state.velocity + normal * (j * ib);
+            }
+            if (normal.y > 0.6f) B.state.grounded = true;
+            if (normal.y < -0.6f) A.state.grounded = true;
+        }
+}
+
+bool DynamicBodies::step(CollisionWorld& world, float seconds, const Aabb* obstacle) {
+    if (!(seconds > 0.f && seconds <= 0.1f)) return false;
+    impacts_.clear();
+    // Substeps: no body moves more than a third of its smallest half extent.
+    int substeps = 1;
+    for (const auto& body : bodies_) {
+        if (body.state.lost) continue;
+        const auto h = halfOf(body.settings);
+        const float travel = (length(body.state.velocity) + gravity * seconds) * seconds;
+        const float limit = std::max(0.02f, std::min({h.x, h.y, h.z}) / 3.f);
+        substeps = std::max(substeps, int(std::ceil(travel / limit)));
+    }
+    substeps = std::min(substeps, 16);
+    const float dt = seconds / float(substeps);
+    std::vector<bool> grounded(bodies_.size(), false);
+    for (int s = 0; s < substeps; ++s) {
+        for (std::size_t i = 0; i < bodies_.size(); ++i) {
+            auto& body = bodies_[i];
+            if (body.state.lost) continue;
+            body.state.grounded = false;
+            body.state.velocity.y -= gravity * dt;
+            body.state.center = body.state.center + body.state.velocity * dt;
+            collideWorld(body, world, obstacle, i);
+        }
+        collidePairs();
+        for (std::size_t i = 0; i < bodies_.size(); ++i) grounded[i] = grounded[i] || bodies_[i].state.grounded;
+    }
+    for (std::size_t i = 0; i < bodies_.size(); ++i) {
+        auto& body = bodies_[i];
+        if (body.state.lost) continue;
+        body.state.grounded = grounded[i];
+        auto& v = body.state.velocity;
+        if (body.state.grounded) {
+            // Ground friction slows horizontal motion; balls roll far.
+            const float speed = std::sqrt(v.x * v.x + v.z * v.z);
+            const float slow = body.settings.friction * gravity * seconds * (body.settings.shape == BodyShape::Ball ? 0.08f : 1.f);
+            const float keep = speed > slow ? (speed - slow) / speed : 0.f;
+            v.x *= keep; v.z *= keep;
+            if (length(v) < 0.05f) v = {};
+        }
+        if (body.state.center.y < -1000.f || !finite(body.state.center)) {
+            body.state.lost = true;
+            body.state.velocity = {};
+            world.setBoxLayer(body.box, 0);
+            continue;
+        }
+        if (!world.setBoxBounds(body.box, bounds(i))) return false;
+    }
+    return true;
+}
+
+} // namespace fuhgame::physics

@@ -124,11 +124,14 @@ int main(int argc, char** argv) {
     project::LevelInstance instance;
     std::vector<project::LevelPlacement> placements;
     std::vector<project::PlacedPeriodProp> periodProps;
+    std::vector<project::PlacedGameObject> gameObjects;
     if (!project::registerSceneTransform(schemas, factories, error) || !project::registerPeriodProp(schemas, error) ||
+        !project::registerGameComponents(schemas, error) ||
         !project::resolveLevel(level, manifest, {}, placements, error) ||
         !project::instantiateLevel(level, manifest, {}, schemas, root, database, factories, bindings,
                                    graph.root(), instance, error) ||
-        !project::bakeLevelPeriodProps(registry, instance, periodProps, error)) {
+        !project::bakeLevelPeriodProps(registry, instance, periodProps, error) ||
+        !project::collectGameObjects(registry, instance, gameObjects, error)) {
         std::cerr << "Cannot materialize the level: " << error << '\n'; return 1;
     }
     float originX = 0.f, originZ = 0.f;
@@ -157,6 +160,21 @@ int main(int argc, char** argv) {
         graph.root().createChild("prop").attach<scene::MeshComponent>().addMesh(&periodMeshes.back()).localOffset = prop.model;
         const physics::StaticBox box{{prop.bounds.minimum, prop.bounds.maximum}};
         if (box.bounds.valid() && !collision.addBox(box)) { std::cerr << "Cannot add a prop collider\n"; return 1; }
+    }
+    // Bodies fall, bounce and get pushed; trigger zones show their message.
+    runtime::PlayObjects objects;
+    if (!objects.build(gameObjects, collision, error)) { std::cerr << error << '\n'; return 1; }
+    std::deque<fuhgl::render::Mesh> bodyMeshes;
+    std::vector<scene::Node*> bodyNodes;
+    for (std::size_t i = 0; i < objects.bodies().count(); ++i) {
+        const auto& settings = objects.bodies().settings(i);
+        bodyMeshes.emplace_back();
+        bodyMeshes.back().setMeshData(runtime::PlayObjects::bodyMesh(settings, settings.shape == physics::BodyShape::Ball
+            ? Vec3{0.85f, 0.25f, 0.2f} : Vec3{0.72f, 0.52f, 0.3f}));
+        auto& node = graph.root().createChild("body");
+        node.translation = objects.bodies().state(i).center;
+        node.attach<scene::MeshComponent>().addMesh(&bodyMeshes.back());
+        bodyNodes.push_back(&node);
     }
     if (isDungeon) {
         // One resident collider; architecture and props are static scene nodes.
@@ -204,6 +222,8 @@ int main(int argc, char** argv) {
     camera.attach(window);
     camera.lookAlong(spawn.direction); // start looking where the spawn faces
     bool jumpPressed = false, interactPressed = false, failed = false;
+    std::uint64_t ticks = 0;
+    int titleTicks = 0; ///< the window title shows the last trigger message for 4 s
     window.setKeyCallback([&](fuhgl::Key key, fuhgl::Action action) {
         camera.onKey(key, action);
         if (action == fuhgl::Action::Press && key == fuhgl::Key::Escape) window.setShouldClose(true);
@@ -231,6 +251,16 @@ int main(int argc, char** argv) {
             if (!controller.step(collision, character, {direction.x, direction.z}, jumpPressed, static_cast<float>(step.seconds))) {
                 failed = true; return;
             }
+            const auto heard = objects.messages().size();
+            if (!objects.step(collision, static_cast<float>(step.seconds), character.feet, settings,
+                              {direction.x, direction.z}, ++ticks)) { failed = true; return; }
+            for (std::size_t i = 0; i < bodyNodes.size(); ++i) bodyNodes[i]->translation = objects.bodies().state(i).center;
+            for (std::size_t i = heard; i < objects.messages().size(); ++i) {
+                const auto& text = objects.messages()[i].text;
+                std::cout << "Trigger " << objects.messages()[i].placement << (text.empty() ? "" : ": " + text) << '\n';
+                if (!text.empty()) { window.setTitle(manifest.name + "  -  " + text); titleTicks = 240; }
+            }
+            if (titleTicks > 0 && --titleTicks == 0) window.setTitle(manifest.name);
             motion->verticalVelocity = character.verticalVelocity;
             motion->grounded = character.grounded;
             const entity::LocalPose pose{character.feet, node->rotation, node->scale};

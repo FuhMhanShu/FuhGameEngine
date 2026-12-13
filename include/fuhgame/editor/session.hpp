@@ -57,6 +57,8 @@ public:
     std::vector<std::string> entityIds(const std::string& id) const;
     /// Baked period props (prop.period components) of the current document.
     const std::vector<project::PlacedPeriodProp>& periodProps() const;
+    /// Bodies and trigger zones (physics.body, trigger.zone) of the current document.
+    const std::vector<project::PlacedGameObject>& gameObjects() const;
 
     /// The single command dispatcher. IDs, not runtime handles or paths,
     /// are accepted. Every document mutation, including a command_batch
@@ -80,6 +82,8 @@ private:
     bool batch(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
     bool geoImport(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
     bool propCreate(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
+    bool gameCreate(const std::string& tool, const fuhglgraphics::io::Json& arguments,
+                    fuhglgraphics::io::Json& result, std::string& error);
     bool step(bool undo, std::string& error);
     bool game(const std::string& tool, const fuhglgraphics::io::Json& arguments,
               fuhglgraphics::io::Json& result, std::string& error);

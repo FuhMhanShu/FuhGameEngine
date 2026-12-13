@@ -8,6 +8,8 @@ namespace fuhgame::physics {
 using LayerMask = std::uint32_t;
 constexpr LayerMask terrainLayer = 1u;
 constexpr LayerMask staticLayer = 2u;
+/// Boxes that follow dynamic bodies (moved by DynamicBodies every tick).
+constexpr LayerMask dynamicLayer = 4u;
 constexpr LayerMask allLayers = ~LayerMask{0};
 
 struct Aabb {
