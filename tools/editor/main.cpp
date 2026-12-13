@@ -63,6 +63,7 @@ public:
     bool init() {
         if (!uiRoot.create() || !viewport_.create(viewWidth, viewHeight) || !renderer_.create()) return false;
         fuhgl::render::shapes::box(proxy_, {0.6f,0.6f,0.6f}, {0.22f,0.65f,0.79f});
+        fuhgl::render::shapes::box(player_, {1.f,1.f,1.f}, {0.9f,0.2f,0.1f});
         fuhgl::render::shapes::box(selected_, {0.6f,0.6f,0.6f}, {0.98f,0.67f,0.23f});
         fuhgl::render::shapes::box(floor_, {7.f,0.06f,7.f}, {0.21f,0.25f,0.30f});
         fuhgl::render::shapes::box(grid_, {7.f,0.012f,0.014f}, {0.34f,0.38f,0.43f});
@@ -76,7 +77,10 @@ public:
         uiRoot.root.background = {0.075f,0.09f,0.12f,1.f};
 
         addLabel(uiRoot.root, {16,10,380,26}, "FUHGAME / EDITOR", 2.f);
-        header_ = &addLabel(uiRoot.root, {16,39,670,20}, "");
+        header_ = &addLabel(uiRoot.root, {16,39,500,20}, "");
+        play_ = &button(uiRoot.root, {540,14,104,34}, "Play", [this]{ command(session_.play().running() ? "game_stop" : "game_play"); });
+        pause_ = &button(uiRoot.root, {652,14,104,34}, "Pause", [this]{
+            command(session_.play().paused() ? "game_pause {\"paused\":false}" : "game_pause {\"paused\":true}"); });
         undo_ = &button(uiRoot.root, {764,14,104,34}, "Undo", [this]{ command("command_undo"); });
         redo_ = &button(uiRoot.root, {876,14,104,34}, "Redo", [this]{ command("command_redo"); });
         button(uiRoot.root, {988,14,116,34}, "Save level", [this]{ command("project_save"); });
@@ -114,8 +118,9 @@ public:
             }
         }
         button(inspector,{0,262,266,28},"Apply transform",[this]{ applyTransform(); });
-        duplicate_ = &button(inspector,{0,296,129,28},"Duplicate",[this]{ selectionCommand("level_duplicate"); });
-        delete_ = &button(inspector,{137,296,129,28},"Delete",[this]{ selectionCommand("level_delete"); });
+        duplicate_ = &button(inspector,{0,296,84,28},"Duplicate",[this]{ selectionCommand("level_duplicate"); });
+        snap_ = &button(inspector,{91,296,84,28},"Snap",[this]{ selectionCommand("level_snap_to_ground"); });
+        delete_ = &button(inspector,{182,296,84,28},"Delete",[this]{ selectionCommand("level_delete"); });
         addLabel(inspector,{0,332,266,20},"Prefab entities (TRS)");
         entities_ = &inspector.add<ui::ListBox>(); entities_->rect = {0,356,266,50};
         auto& assets = panel({12,526,318,182},"ASSET BROWSER / MANIFEST");
@@ -160,8 +165,27 @@ public:
                 }
         worldExtent_ = std::max(world->sizeX, world->sizeZ);
     }
+    /// WASD / arrows / space move the player while a play run is active and
+    /// no text field has focus (unhandled UI key events only).
+    void onUnhandled(const ui::Event& event) {
+        if (event.type != ui::EventType::Key) return;
+        const int key = event.key >= 'A' && event.key <= 'Z' ? event.key - 'A' + 'a' : event.key;
+        const int index = key == 'w' || key == ui::KeyUp ? 0 : key == 's' || key == ui::KeyDown ? 1 :
+                          key == 'a' || key == ui::KeyLeft ? 2 : key == 'd' || key == ui::KeyRight ? 3 : -1;
+        if (index >= 0) keys_[index] = event.keyDown;
+        if (key == ' ' && event.keyDown) jump_ = true;
+    }
     void frame(int w, int h, const Target* screen, float dt) {
         updateWorld();
+        auto& play = session_.play();
+        if (play.running() && !play.paused()) {
+            // Camera looks north (-Z): W/S move along Z, A/D along X.
+            fuhgame::runtime::PlayInput input;
+            input.move = {float(keys_[3]) - float(keys_[2]), float(keys_[1]) - float(keys_[0])};
+            input.jump = jump_; jump_ = false;
+            std::string error;
+            if (!play.update(dt, input, error)) { consoleOutput_->text = "ERROR > play: " + error; command("game_stop"); }
+        }
         viewport_.framebuffer.bind();
         std::vector<fuhgl::render::DrawItem> draws;
         if (shownWorld_) {
@@ -174,6 +198,11 @@ public:
                     math::rotateY(math::radians(90.f))});
             }
         }
+        if (play.running()) {
+            const auto& c = play.characterSettings();
+            draws.push_back({&player_,nullptr,math::translate(play.playerFeet() + math::Vec3{0,c.height*0.5f,0}) *
+                math::scale(math::Vec3{c.radius, c.height*0.5f, c.radius})});
+        }
         for (const auto& placement : session_.placements()) {
             const auto* anchor = session_.anchor(placement.id);
             if (!anchor) continue;
@@ -183,7 +212,12 @@ public:
         fuhgl::FirstPersonCamera camera;
         camera.position = {9.f,8.f,10.f};
         math::Vec3 target{0,0.7f,0};
-        if (shownWorld_) {
+        if (play.running()) {
+            // Third-person view from behind (south of) the player.
+            target = play.playerFeet() + math::Vec3{0,1.2f,0};
+            camera.position = target + math::Vec3{0,3.5f,7.f};
+            camera.nearPlane = 0.1f; camera.farPlane = std::max(1000.f, worldExtent_*2.f);
+        } else if (shownWorld_) {
             // Overview of the whole imported area from the south-east.
             const float e = worldExtent_;
             target = {0, shownWorld_->heightAt(0.f, 0.f), 0};
@@ -204,10 +238,11 @@ private:
     ed::Session& session_;
     Target viewport_;
     fuhgl::render::ForwardRenderer renderer_;
-    fuhgl::render::Mesh proxy_, selected_, floor_, grid_;
+    fuhgl::render::Mesh proxy_, selected_, floor_, grid_, player_;
+    bool keys_[4]{}, jump_ = false;
     ui::Label *header_ = nullptr, *selectedLabel_ = nullptr, *prefabLabel_ = nullptr;
     ui::TextArea* consoleOutput_ = nullptr;
-    ui::Button *undo_ = nullptr, *redo_ = nullptr, *duplicate_ = nullptr, *delete_ = nullptr;
+    ui::Button *play_ = nullptr, *pause_ = nullptr, *undo_ = nullptr, *redo_ = nullptr, *duplicate_ = nullptr, *delete_ = nullptr, *snap_ = nullptr;
     std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> shownWorld_;
     std::deque<fuhgl::render::Mesh> worldMeshes_;
     float worldExtent_ = 0.f;
@@ -261,13 +296,19 @@ private:
     void refresh() {
         refreshing_ = true;
         undo_->enabled = session_.canUndo(); redo_->enabled = session_.canRedo();
+        play_->text = session_.play().running() ? "Stop" : "Play";
+        play_->enabled = session_.play().running() || session_.world() != nullptr;
+        pause_->enabled = session_.play().running();
+        pause_->text = session_.play().paused() ? "Resume" : "Pause";
         duplicate_->enabled = delete_->enabled = !session_.selection().empty();
+        snap_->enabled = !session_.selection().empty() && session_.world() != nullptr;
         Json info; std::string error;
         assets_->items.clear();
         if (session_.call("project_info", objectJson(), info, error))
             for (const auto& asset : info.at("assets").arr)
                 assets_->items.push_back(std::string(asset.at("present").asBool() ? "[OK] " : "[!] ") + asset.at("id").str);
-        header_->text = session_.manifest().name + " / " + session_.level().id + (session_.dirty() ? "   [UNSAVED]" : "   [SAVED]");
+        header_->text = session_.manifest().name + " / " + session_.level().id + (session_.dirty() ? "   [UNSAVED]" : "   [SAVED]") +
+            (!session_.play().running() ? "" : session_.play().paused() ? "  [PAUSED]" : "  [PLAYING]");
         sceneList_->items.clear(); int selectedIndex = -1;
         const fuhgame::project::LevelPlacement* selectedPlacement = nullptr;
         for (const auto& placement : session_.placements()) {
@@ -368,6 +409,7 @@ int main(int argc, char** argv) {
         return 0;
     }
     ui::WindowInput input(shell.uiRoot); input.attach(window);
+    input.onUnhandled = [&shell](const ui::Event& event) { shell.onUnhandled(event); };
     auto previous = std::chrono::steady_clock::now();
     while (!window.shouldClose()) {
         window.pollEvents(); input.update();

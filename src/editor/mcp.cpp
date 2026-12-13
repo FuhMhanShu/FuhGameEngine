@@ -41,6 +41,7 @@ Json toolCatalog() {
     add("level_select", "Select an existing placement by stable ID.", idSchema);
     add("level_inspect", "Read a placement and its native prefab entity IDs.", idSchema);
     add("level_set_transform", "Replace a placement's complete local TRS; generated content becomes a hybrid override.", transform);
+    add("level_snap_to_ground", "Set a placement's height to the level world's ground at its X/Z (undoable).", idSchema);
     add("level_delete", "Delete a placement; generated content gets a removal override.", idSchema);
     add("level_duplicate", "Copy a placement as a new authored placement and select it; newId is optional (default <id>-copy).",
         schema(obj({{"id", id}, {"newId", id}}), arr({str("id")})));
@@ -54,7 +55,7 @@ Json toolCatalog() {
             {"grid", obj({{"type", str("integer")}, {"minimum", numberValue(33)}, {"maximum", numberValue(1025)}})}}),
             arr({str("id"), str("bbox"), str("zoom")})));
     const auto step = obj({{"type", str("object")}, {"properties", obj({{"tool", obj({{"type", str("string")},
-        {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate")})}})}, {"arguments", obj({{"type", str("object")}})}})},
+        {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground")})}})}, {"arguments", obj({{"type", str("object")}})}})},
         {"required", arr({str("tool")})}, {"additionalProperties", boolean(false)}});
     const auto batch = schema(obj({{"label", obj({{"type", str("string")}, {"maxLength", numberValue(128)}})},
         {"commands", obj({{"type", str("array")}, {"items", step}, {"minItems", numberValue(1)}, {"maxItems", numberValue(64)}})}}),
@@ -63,6 +64,15 @@ Json toolCatalog() {
     add("command_undo", "Undo one document edit (a batch counts as one).", empty);
     add("command_redo", "Redo one document edit (a batch counts as one).", empty);
     add("command_history", "Read undo depth, the execute/undo/redo log and the replay records of applied edits.", empty);
+    add("game_play", "Start an isolated play run of the current (unsaved) level; needs a level world. Never changes the document.", empty);
+    add("game_pause", "Pause or resume the play run's frame clock.", schema(obj({{"paused", obj({{"type", str("boolean")}})}}), arr({str("paused")})));
+    const auto move = obj({{"type", str("array")}, {"items", obj({{"type", str("number")}, {"minimum", numberValue(-1)}, {"maximum", numberValue(1)}})},
+        {"minItems", numberValue(2)}, {"maxItems", numberValue(2)}});
+    add("game_step", "Advance the play run by fixed 1/60 s ticks with world X/Z movement and an optional jump (also while paused).",
+        schema(obj({{"ticks", obj({{"type", str("integer")}, {"minimum", numberValue(1)}, {"maximum", numberValue(600)}})},
+            {"move", move}, {"jump", obj({{"type", str("boolean")}})}}), arr({str("ticks")})));
+    add("game_stop", "Stop the play run and release all runtime entities and colliders.", empty);
+    add("game_state", "Read play state: running, paused, ticks, player position, collision chunks, entities.", empty);
     add("project_save", "Explicitly save the manifest (if changed) and the start level.", empty);
     return tools;
 }

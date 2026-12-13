@@ -1,6 +1,9 @@
 #include <fuhgame/editor/session.hpp>
 #include <fuhglgraphics/scene/node.hpp>
+#include <cmath>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <iostream>
 #include <sstream>
 
@@ -66,6 +69,10 @@ bool geoImportChecks(const fs::path& project, const fs::path& fixtures) {
                session.level().world->featuresAssetId == "plauen-osm" && session.dirty(), "Assets and level world") ||
         !check(fs::exists(temporary.path / "assets/geo/plauen_osm.json") && !fs::exists(temporary.path / "assets/geo/.import-plauen"), "Published files")) return false;
     const auto world = session.world();
+    const float ground = world->heightAt(1.f, -1.f); // platform stands at x 1, z -1
+    if (!check(session.console(R"(level_snap_to_ground {"id":"platform"})", response, error) &&
+               std::abs(session.anchor("platform")->translation.y - ground) < 1e-4f && ground > 1.f, "Snap to ground") ||
+        !check(session.console("command_undo", response, error) && session.anchor("platform")->translation.y == 0.4f, "Undo snap")) return false;
     if (!check(session.console(R"(level_set_transform {"id":"platform","translation":[0,5,0],"rotation-degrees":[0,0,0],"scale":[1,1,1]})", response, error) &&
                session.world() == world, "Placement edit reuses the generated world") ||
         !check(session.console("command_undo", response, error) && session.console("command_undo", response, error) &&
@@ -79,6 +86,56 @@ bool geoImportChecks(const fs::path& project, const fs::path& fixtures) {
     if (!check(reopened.open(temporary.path, error) && reopened.world() && reopened.manifest().assets.size() == 4 &&
                reopened.level().formatVersion == 2, "Reopen geo level") ||
         !check(downloads == 2, "Exactly the two attempted downloads")) return false;
+    return true;
+}
+std::string fileText(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+// Play runs in its own registry, scene and collision; it never touches the
+// document, the history or project files, and stop releases everything.
+bool playChecks(const fs::path& plainProject, const fs::path& geoProject) {
+    std::string error;
+    Json response;
+    auto check = [&](bool ok, const char* message) {
+        if (!ok) std::cerr << message << ": " << error << '\n';
+        return ok;
+    };
+    ed::Session plain;
+    // A level without a world plays on flat ground sized to its placements.
+    if (!check(plain.open(plainProject, error) && plain.console("game_play", response, error) &&
+               plain.play().playerFeet().y == 0.f, "Play on flat ground") ||
+        !check(plain.console(R"(game_step {"ticks":30,"move":[1,0]})", response, error) &&
+               plain.play().playerFeet().x > 0.5f && plain.play().grounded(), "Walk on flat ground") ||
+        !check(plain.console("game_stop", response, error) && !plain.dirty() && !plain.world(), "Flat world stays runtime-only")) return false;
+    ed::Session session;
+    const auto levelBytes = fileText(geoProject / "levels/town.json");
+    const auto manifestBytes = fileText(geoProject / "project.json");
+    if (!check(session.open(geoProject, error), "Open geo demo") ||
+        !check(!session.console(R"(game_step {"ticks":1})", response, error), "Step needs a running game") ||
+        !check(session.console("game_play", response, error) && response.at("running").asBool(false) &&
+               response.at("collisionChunks").number > 0 && response.at("entities").number >= 3, "Play")) return false;
+    const auto& play = session.play();
+    const auto start = play.playerFeet();
+    const auto direction = play.spawnDirection();
+    const auto move = std::string(R"(game_step {"ticks":60,"move":[)") + std::to_string(direction.x) + "," + std::to_string(direction.z) + "]}";
+    if (!check(session.console(move, response, error) && response.at("ticks").number == 60, "Step") ||
+        !check(fuhgl::math::length(play.playerFeet() - start) > 0.5f, "Player moved")) return false;
+    const auto moved = play.playerFeet();
+    if (!check(session.console(R"(level_set_transform {"id":"spawn","translation":[30,0,30],"rotation-degrees":[0,0,0],"scale":[1,1,1]})", response, error) &&
+               play.playerFeet().x == moved.x && play.ticks() == 60 && session.dirty(), "Edits do not reach the running game") ||
+        !check(session.console("command_undo", response, error) && !session.dirty() && !session.canUndo(), "Play adds no history")) return false;
+    if (!check(session.console(R"(game_pause {"paused":true})", response, error) &&
+               session.play().update(1.0, {}, error) && play.ticks() == 60, "Paused clock") ||
+        !check(session.console(R"(game_step {"ticks":1})", response, error) && play.ticks() == 61, "Single step while paused") ||
+        !check(!session.console("game_play", response, error), "No second run") ||
+        !check(session.console("game_stop", response, error) && !response.at("running").asBool(true) &&
+               play.entityCount() == 0 && play.activeChunks() == 0, "Stop releases the runtime") ||
+        !check(fileText(geoProject / "levels/town.json") == levelBytes && fileText(geoProject / "project.json") == manifestBytes &&
+               !session.dirty(), "Project files and document unchanged") ||
+        !check(session.console("game_play", response, error) && play.ticks() == 0 &&
+               play.playerFeet().x == start.x && play.playerFeet().z == start.z, "Fresh run from the document")) return false;
     return true;
 }
 } // namespace
@@ -122,7 +179,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 13, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 19, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);
@@ -220,6 +277,6 @@ int main(int argc, char** argv) {
         !check(reopened.console(R"(level_delete {"id":"generated"})", response, error) && !reopened.anchor("generated") &&
                reopened.level().overrides.size() == 1 && !reopened.level().overrides.front().replacement, "Delete generated via removal override") ||
         !check(!reopened.console(R"(level_duplicate {"id":"generated-copy","newId":"generated"})", response, error), "Removed generated ID stays reserved")) return 1;
-    if (!geoImportChecks(argv[1], argv[2])) return 1;
+    if (!geoImportChecks(argv[1], fs::path(argv[2]) / "assets/geo") || !playChecks(argv[1], argv[2])) return 1;
     std::cout << "Editor session: validated shared command, rollback, undo/redo, transactions, history log, replay, save/reload and MCP transport\n";
 }

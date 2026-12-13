@@ -64,4 +64,25 @@ bool generateLevelWorld(const std::filesystem::path& root, const Manifest& manif
     return true;
 }
 
+bool generateFlatWorld(float size, procedural::GeneratedWorld& output, std::string& error) {
+    error.clear();
+    if (!(size >= 8.f && size <= 4096.f)) return fail(error, "Flat world size out of range (8..4096)");
+    constexpr int samples = 65;
+    auto heightmap = std::make_shared<procedural::ImportedHeightmap>();
+    heightmap->width = heightmap->height = samples;
+    heightmap->metersPerPixel = size / float(samples - 1);
+    heightmap->meters.assign(std::size_t(samples) * samples, 0.f);
+    auto params = procedural::importedTerrainParams(heightmap, 1);
+    params.worldSize = size;
+    params.terrainGrid = samples;
+    params.settlementCount = 0;
+    params.treeCount = 0;
+    try {
+        output = procedural::generateWorld(params);
+    } catch (const std::exception& exception) {
+        return fail(error, std::string("Flat world generation failed: ") + exception.what());
+    }
+    return true;
+}
+
 } // namespace fuhgame::project

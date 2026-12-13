@@ -78,7 +78,7 @@ vertrauenswürdige Module, nicht beliebige ausführbare Asset-Daten.
 
 Die GL-3.3-Oberfläche nutzt die gepinnten FuhGlGraphics-Widgets und den FuhGLCore-ForwardRenderer. Projekt, Startlevel, Platzierungen, Prefab-Entity-IDs und vorhandene Manifest-Assets sind sichtbar. Der Viewport zeichnet bewusst farbige Platzhalter aus dem tatsächlich materialisierten Node-Teilbaum, noch keine importierten Spielmodelle. Die neun TRS-Werte im Inspector werden mit „Apply transform“ als ein Command übernommen. Der Laufzeitpfad für Spiele bleibt GL 3.1.
 
-Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nutzt newline-delimited JSON-RPC 2.0 mit `initialize`, `ping`, `tools/list` und `tools/call`. Beide verwenden dieselbe Session und dieselben stabilen IDs, Validierungen und Commands. Kein Fernzugriff auf eine bereits geöffnete GUI und keine gleichzeitige Bearbeitung desselben Projektordners: der MCP-Host öffnet eine eigene Session. Der Host akzeptiert keine beliebigen Pfade oder ausführbaren Skripte. `project_save` schreibt das Manifest (nur wenn geändert) und das Startlevel; alle anderen Commands bleiben im Speicher. Einzige Ausnahme sind die von `geo_import` heruntergeladenen Dateien. Undo/Redo laufen über die `CommandStack` aus FuhGlGraphics: jede Dokumentänderung ist ein Command mit vollständigem Vorher-/Nachher-Zustand des Level-Dokuments, begrenzt auf 32 Schritte; ein Log hält die letzten 256 Execute-/Undo-/Redo-Einträge. Ein fehlgeschlagenes Undo oder Redo lässt das Dokument unverändert. Undo/Redo stellen auch die Auswahl wieder her. `command_batch` führt bis zu 64 Edit-Edit-Commands (`level_set_transform`, `level_delete`, `level_duplicate`) als eine Transaktion aus: alle gelingen und bilden einen Undo-Schritt, sonst ändert sich nichts. Änderungen ohne Wirkung erzeugen keinen Eintrag. Die Replay-Datensätze (`{"cmd", "arguments"}`) aus `command_history` bauen das Dokument auf dem ungespeicherten Ausgangsprojekt in derselben Reihenfolge wieder auf. Generierte Platzierungen werden über Hybrid-Overrides geändert; Generatoren müssen nativ registriert sein (die Shell liefert noch keine Fachgeneratoren mit).
+Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nutzt newline-delimited JSON-RPC 2.0 mit `initialize`, `ping`, `tools/list` und `tools/call`. Beide verwenden dieselbe Session und dieselben stabilen IDs, Validierungen und Commands. Kein Fernzugriff auf eine bereits geöffnete GUI und keine gleichzeitige Bearbeitung desselben Projektordners: der MCP-Host öffnet eine eigene Session. Der Host akzeptiert keine beliebigen Pfade oder ausführbaren Skripte. `project_save` schreibt das Manifest (nur wenn geändert) und das Startlevel; alle anderen Commands bleiben im Speicher. Einzige Ausnahme sind die von `geo_import` heruntergeladenen Dateien. Undo/Redo laufen über die `CommandStack` aus FuhGlGraphics: jede Dokumentänderung ist ein Command mit vollständigem Vorher-/Nachher-Zustand des Level-Dokuments, begrenzt auf 32 Schritte; ein Log hält die letzten 256 Execute-/Undo-/Redo-Einträge. Ein fehlgeschlagenes Undo oder Redo lässt das Dokument unverändert. Undo/Redo stellen auch die Auswahl wieder her. `command_batch` führt bis zu 64 Edit-Edit-Commands (`level_set_transform`, `level_delete`, `level_duplicate`, `level_snap_to_ground`) als eine Transaktion aus: alle gelingen und bilden einen Undo-Schritt, sonst ändert sich nichts. Änderungen ohne Wirkung erzeugen keinen Eintrag. Die Replay-Datensätze (`{"cmd", "arguments"}`) aus `command_history` bauen das Dokument auf dem ungespeicherten Ausgangsprojekt in derselben Reihenfolge wieder auf. Generierte Platzierungen werden über Hybrid-Overrides geändert; Generatoren müssen nativ registriert sein (die Shell liefert noch keine Fachgeneratoren mit).
 
 | Tool | Zweck |
 | --- | --- |
@@ -87,14 +87,19 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `level_select`, `level_inspect` | Stabile Placement-ID, native Prefab-Entity-IDs |
 | `level_set_transform` | ID, translation, rotation-degrees und scale (je 3 Zahlen) |
 | `level_delete` | Platzierung löschen; generierte Inhalte erhalten einen Entfernen-Override |
+| `level_snap_to_ground` | Höhe einer Platzierung auf den Boden der Level-Welt an ihrem X/Z setzen |
 | `level_duplicate` | Kopie als neue authored Platzierung (`newId` optional, sonst `<id>-copy`), wird ausgewählt |
 | `geo_import` | Echtes Gelände und OSM-Daten für eine Bounding-Box laden und als Level-Welt setzen |
 | `command_batch` | Mehrere Edit-Commands als eine Transaktion und ein Undo-Schritt |
 | `command_undo`, `command_redo` | Dokumentzustand und Auswahl rückgängig/wiederherstellen |
 | `command_history` | Undo-Tiefe, Execute-/Undo-/Redo-Log, Replay-Datensätze |
+| `game_play`, `game_stop` | Isolierte Play-Sitzung des aktuellen (auch ungespeicherten) Levels starten/beenden; ohne Welt auf flachem Boden |
+| `game_pause` | `{"paused": bool}`: Spieltakt anhalten/fortsetzen |
+| `game_step` | `ticks` (1–600 feste 1/60-s-Schritte), optional `move` [x, z] und `jump`; auch pausiert |
+| `game_state` | Laufend/pausiert, Ticks, Spielerposition, Kollisions-Chunks, Entities |
 | `project_save` | Explizit speichern: Manifest (falls geändert), dann Startlevel |
 
-Der Headless-Test `editor_session` prüft Validierung, Rollback, Undo/Redo, Transaktionen, Log, Replay, History-Grenze, Save/Reload und MCP. Der Ubuntu-Smoke startet echte StdIO-MCP-Requests und rendert den Editor vor und nach einem KI-Command in einen GL-Framebuffer. `tools/editor/smoke.py` prüft Pixel und die unveränderten Projektdateien und erzeugt PNG-Aufnahmen. Der [Player](../../README.md#player-mit-geo-welt) startet ein so gespeichertes Projekt. Noch offen: Live-Nachweis der Overpass-Abfrage, Wasserflächen und Materialien in der Geo-Vorschau, frei navigierbare Kamera für große Welten, vollständiger Szenenbaum, assetbasierte Mesh-/Materialvorschau, Asset-Import, Gizmos, frei navigierbare Kamera, weitere Komponenten, Play/Stop-Isolation und langfristige Performance. Der Dungeon-Stil bleibt unabhängig.
+Der Headless-Test `editor_session` prüft Validierung, Rollback, Undo/Redo, Transaktionen, Log, Replay, History-Grenze, Save/Reload und MCP. Der Ubuntu-Smoke startet echte StdIO-MCP-Requests und rendert den Editor vor und nach einem KI-Command in einen GL-Framebuffer. `tools/editor/smoke.py` prüft Pixel und die unveränderten Projektdateien und erzeugt PNG-Aufnahmen. Der [Player](../../README.md#player-mit-geo-welt) startet ein so gespeichertes Projekt. Noch offen: Live-Nachweis der Overpass-Abfrage, Wasserflächen und Materialien in der Geo-Vorschau, frei navigierbare Kamera für große Welten, vollständiger Szenenbaum, assetbasierte Mesh-/Materialvorschau, Asset-Import, Gizmos, frei navigierbare Kamera, weitere Komponenten, langfristige Performance. Der Dungeon-Stil bleibt unabhängig.
 
 ### Löschen und Duplizieren
 
@@ -102,7 +107,24 @@ Der Headless-Test `editor_session` prüft Validierung, Rollback, Undo/Redo, Tran
 Override mit `replacement: null`; ihre ID bleibt reserviert. `level_duplicate` kopiert
 Prefab, Variante und Transform in eine neue authored Platzierung und wählt sie aus, auch bei
 generierten Vorlagen. Der Inspector hat dafür die Buttons „Duplicate“ und „Delete“. Beide
-Commands sind undo-fähig und in `command_batch` erlaubt.
+Commands sind undo-fähig und in `command_batch` erlaubt. „Snap“ (`level_snap_to_ground`) setzt die ausgewählte Platzierung auf den
+Boden der Level-Welt; ohne Welt meldet der Command einen Fehler.
+
+### Play-Sitzung
+
+`runtime::PlaySession` (`<fuhgame/runtime/play_session.hpp>`) ist ein GL-freier Spiellauf mit
+eigener Registry, eigenem Szenengraph, eigener Kollision und Spielerfigur. `game_play` kopiert
+Level und Manifest beim Start; Edits, Undo/Redo und Speichern erreichen eine laufende Sitzung
+nicht, und die Sitzung ändert weder Dokument noch History noch Projektdateien. `game_stop` gibt
+alle Laufzeit-Entities, Knoten und Collider frei; ein neues `game_play` startet wieder vom
+Dokumentstand. Die Figur startet wie im Player auf der nächsten Straße bei der Platzierung
+`spawn`. Kollisions-Chunks um die Figur werden synchron nachgeladen.
+
+In der GUI schalten „Play/Stop“ und „Pause/Resume“ die Sitzung; der Viewport folgt der Figur von
+hinten, W/A/S/D oder die Pfeiltasten bewegen sie (Blick nach Norden), die Leertaste springt. Ein
+Level ohne Welt läuft auf einer flachen Grundfläche (`runtime::buildPlayWorld`, wie im Player);
+sie existiert nur zur Laufzeit und ändert das Dokument nicht. Der Test `editor_session` prüft Isolation,
+Pause und Einzelschritt, Freigabe beim Stop und unveränderte Projektdateien.
 
 ### Geo-Import (Overpass API)
 

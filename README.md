@@ -114,8 +114,10 @@ denselben gestreamten Chunks (`physics::StreamedScene`, etwa 128 m pro Chunk).
 ```
 
 Projekte mit eigener Geo-Welt entstehen im Editor mit `geo_import` und `project_save`. Ein Level
-ohne Welt bricht der Player mit einer Meldung ab. Prefab-Platzierungen werden materialisiert,
-haben aber noch keine sichtbaren Meshes.
+ohne Welt läuft auf einer flachen Grundfläche, die alle Platzierungen plus 32 Einheiten Rand
+abdeckt (`runtime::buildPlayWorld`, z. B. `fuhgame_player examples/editor_demo`). Prefab-Platzierungen
+werden materialisiert, haben aber noch keine sichtbaren Meshes. Im Editor startet „Play“
+denselben Ablauf isoliert vom Dokument ([Play-Sitzung](docs/concepts/editor.md#play-sitzung)).
 
 ![Player in einem per geo_import geladenen Ausschnitt von Plauen](docs/images/m3-player-geo.png)
 
