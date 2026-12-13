@@ -13,6 +13,7 @@ Hast du etwas gebaut? Dann probier es aus!
 | W A S D oder Pfeiltasten | Laufen |
 | Leertaste | Springen |
 | E | Tür öffnen oder schließen (im Dungeon) |
+| C | Kamera wechseln: von hinten, von oben, aus den Augen |
 
 ![Die Spielfigur läuft durch das Level](../images/tutorial/spielen.png)
 

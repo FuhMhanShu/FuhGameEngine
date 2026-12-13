@@ -26,14 +26,29 @@ void ThirdPersonCamera::lookAlong(Vec3 direction) noexcept {
 Vec3 ThirdPersonCamera::groundForward() const noexcept { return {std::sin(yaw_), 0.f, -std::cos(yaw_)}; }
 Vec3 ThirdPersonCamera::groundRight() const noexcept { return {std::cos(yaw_), 0.f, std::sin(yaw_)}; }
 
+CameraMode ThirdPersonCamera::cycleMode() noexcept {
+    mode_ = mode_ == CameraMode::Behind ? CameraMode::Above : mode_ == CameraMode::Above ? CameraMode::Eyes : CameraMode::Behind;
+    return mode_;
+}
+
 void ThirdPersonCamera::follow(const physics::CollisionWorld& world, Vec3 target) {
     if (!std::isfinite(target.x) || !std::isfinite(target.y) || !std::isfinite(target.z)) return;
+    if (mode_ == CameraMode::Eyes) {
+        // First person: from eye height along the view direction (mouse pitch flipped).
+        eye_ = target + Vec3{0.f, 0.45f, 0.f};
+        const float pitch = radians(22.f) - elevation_;
+        target_ = eye_ + groundForward() * std::cos(pitch) + Vec3{0.f, std::sin(pitch), 0.f};
+        return;
+    }
     target_ = target;
-    const Vec3 direction = -groundForward() * std::cos(elevation_) + Vec3{0.f, std::sin(elevation_), 0.f};
+    const float elevation = mode_ == CameraMode::Above ? radians(58.f) : elevation_;
+    const float distance = mode_ == CameraMode::Above ? std::max(12.f, distance_ * 2.f) : distance_;
+    const Vec3 direction = -groundForward() * std::cos(elevation) + Vec3{0.f, std::sin(elevation), 0.f};
     physics::RayHit hit;
-    const Vec3 wanted = target + direction * distance_;
-    const float boom = world.raycast(target, wanted, hit)
-        ? std::max(0.05f, distance_ * hit.fraction - 0.1f) : distance_;
+    const Vec3 wanted = target + direction * distance;
+    // From above, roofs and dungeon walls must not pull the camera in.
+    const float boom = mode_ != CameraMode::Above && world.raycast(target, wanted, hit)
+        ? std::max(0.05f, distance * hit.fraction - 0.1f) : distance;
     eye_ = target + direction * boom;
 }
 
