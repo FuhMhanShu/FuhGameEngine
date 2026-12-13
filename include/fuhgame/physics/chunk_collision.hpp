@@ -8,6 +8,8 @@ namespace fuhgame::physics {
 /// Construct physics from the exact world-space full-detail render meshes.
 /// Terrain is deliberately excluded (global heightfield fallback). Reject
 /// malformed mesh buffers or instanced houses, rather than silently omit solids.
+/// Static triangles of plain meshes (no chunk semantics), e.g. dungeon floors and walls.
+bool buildMeshCollision(const std::vector<const fuhgl::render::MeshData*>& meshes, TriangleBvh& collider);
 bool buildChunkCollision(const fuhglgraphics::world::ChunkData& chunk, TriangleBvh& collider);
 
 /// Worker-built payload: render and collision are generated from the same

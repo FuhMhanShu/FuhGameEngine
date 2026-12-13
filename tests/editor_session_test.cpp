@@ -138,6 +138,52 @@ bool playChecks(const fs::path& plainProject, const fs::path& geoProject) {
                play.playerFeet().x == start.x && play.playerFeet().z == start.z, "Fresh run from the document")) return false;
     return true;
 }
+// A modular dungeon as the level world: parameters in the document, rooms
+// generated deterministically, undoable, playable with collision.
+bool dungeonChecks(const fs::path& project) {
+    std::string error;
+    Json response, info;
+    auto check = [&](bool ok, const char* message) {
+        if (!ok) std::cerr << message << ": " << error << '\n';
+        return ok;
+    };
+    ed::Session session;
+    if (!check(session.open(project, error) && !session.dungeon(), "Open dungeon fixture") ||
+        !check(session.console(R"(world_set_dungeon {"seed":7})", response, error) && session.dungeon() &&
+               session.level().world->kind == fuhgame::project::LevelWorldKind::Dungeon && session.dirty(), "Set dungeon") ||
+        !check(session.console("project_info", info, error) && info.at("world").at("kind").asString() == "dungeon" &&
+               info.at("world").at("rooms").size() == 9, "Rooms listed")) return false;
+    const auto first = info.at("world").at("topologyHash").asString();
+    if (!check(session.console(R"(world_set_dungeon {"seed":8})", response, error) &&
+               session.console("project_info", info, error) && info.at("world").at("topologyHash").asString() != first,
+               "Another seed, another layout") ||
+        !check(session.console("command_undo", response, error) && session.console("project_info", info, error) &&
+               info.at("world").at("topologyHash").asString() == first, "Undo restores the layout")) return false;
+    const auto content = session.dungeon();
+    if (!check(!session.console(R"(world_set_dungeon {"roomCount":99})", response, error) && session.dungeon() == content, "Reject too many rooms") ||
+        !check(!session.console(R"(world_set_dungeon {"colour":1})", response, error), "Reject unknown argument") ||
+        !check(session.console(R"(level_snap_to_ground {"id":"beacon"})", response, error) &&
+               response.at("translation")[1].number == 0, "Snap onto the dungeon floor")) return false;
+    ed::Session other;
+    Json otherInfo;
+    if (!check(other.open(project, error) && other.console(R"(world_set_dungeon {"seed":7})", response, error) &&
+               other.console("project_info", otherInfo, error) && otherInfo.at("world").at("topologyHash").asString() == first,
+               "Same parameters, same layout")) return false;
+    // Play: spawn in the entrance room, walk, collide.
+    const auto& play = session.play();
+    if (!check(session.console("game_play", response, error) && play.running() && play.grounded() &&
+               response.at("collisionChunks").number == 1, "Play the dungeon")) return false;
+    const auto start = play.playerFeet();
+    const auto direction = play.spawnDirection();
+    const auto move = std::string(R"(game_step {"ticks":60,"move":[)") + std::to_string(direction.x) + "," + std::to_string(direction.z) + "]}";
+    if (!check(session.console(move, response, error) && fuhgl::math::length(play.playerFeet() - start) > 0.5f, "Walk in the dungeon") ||
+        !check(session.console(R"(game_step {"ticks":600,"move":[1,0]})", response, error) &&
+               std::abs(play.playerFeet().x - start.x) < 40.f, "Walls stop the player") ||
+        !check(session.console("game_stop", response, error), "Stop") ||
+        !check(session.console("world_clear", response, error) && !session.level().world && !session.dungeon(), "Clear the world") ||
+        !check(session.console("command_undo", response, error) && session.dungeon() == content, "Undo clear")) return false;
+    return true;
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -159,6 +205,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
+    if (!dungeonChecks(argv[1])) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;
@@ -179,7 +226,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 20, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 22, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);

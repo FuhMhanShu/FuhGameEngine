@@ -33,6 +33,14 @@ Json toolCatalog() {
         {"minItems", numberValue(3)}, {"maxItems", numberValue(3)}});
     const auto transform = schema(obj({{"id", id}, {"translation", triple}, {"rotation-degrees", triple},
         {"scale", triple}}), arr({str("id"), str("translation"), str("rotation-degrees"), str("scale")}));
+    auto integer = [](double lo, double hi) {
+        return obj({{"type", str("integer")}, {"minimum", numberValue(lo)}, {"maximum", numberValue(hi)}});
+    };
+    auto number = [](double lo, double hi) {
+        return obj({{"type", str("number")}, {"minimum", numberValue(lo)}, {"maximum", numberValue(hi)}});
+    };
+    auto enumOf = [](std::initializer_list<Json> values) { return obj({{"type", str("string")}, {"enum", arr(values)}}); };
+    const auto boolType = obj({{"type", str("boolean")}});
     auto add = [&](const char* name, const char* description, const Json& input) {
         tools.arr.push_back(obj({{"name", str(name)}, {"description", str(description)}, {"inputSchema", input}}));
     };
@@ -45,6 +53,14 @@ Json toolCatalog() {
         "id is optional (default <prefab>-<n>); TRS defaults to identity.",
         schema(obj({{"prefabAsset", id}, {"variantAsset", id}, {"id", id}, {"translation", triple},
             {"rotation-degrees", triple}, {"scale", triple}}), arr({str("prefabAsset")})));
+    add("world_set_dungeon", "Make the level world a generated modular dungeon (rooms, corridors, doors, furniture, lights) "
+        "or change its parameters; omitted fields keep their current values (defaults on first use). Undoable; "
+        "project_info lists the generated rooms.",
+        schema(obj({{"seed", integer(0, 4294967295.0)}, {"era", enumOf({str("medieval"), str("antique"), str("modern")})},
+            {"gridWidth", integer(2, 24)}, {"gridDepth", integer(2, 24)}, {"roomCount", integer(2, 64)},
+            {"loops", integer(0, 64)}, {"largeRoomChance", number(0, 1)}, {"cellSize", number(6, 20)},
+            {"doorChance", number(0, 1)}, {"furnish", boolType}, {"ornate", boolType}}), arrayValue()));
+    add("world_clear", "Remove the level world (geo or dungeon); placements stay. Undoable.", empty);
     add("level_snap_to_ground", "Set a placement's height to the level world's ground at its X/Z (undoable).", idSchema);
     add("level_delete", "Delete a placement; generated content gets a removal override.", idSchema);
     add("level_duplicate", "Copy a placement as a new authored placement and select it; newId is optional (default <id>-copy).",
@@ -59,7 +75,7 @@ Json toolCatalog() {
             {"grid", obj({{"type", str("integer")}, {"minimum", numberValue(33)}, {"maximum", numberValue(1025)}})}}),
             arr({str("id"), str("bbox"), str("zoom")})));
     const auto step = obj({{"type", str("object")}, {"properties", obj({{"tool", obj({{"type", str("string")},
-        {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground"), str("level_place")})}})}, {"arguments", obj({{"type", str("object")}})}})},
+        {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground"), str("level_place"), str("world_set_dungeon"), str("world_clear")})}})}, {"arguments", obj({{"type", str("object")}})}})},
         {"required", arr({str("tool")})}, {"additionalProperties", boolean(false)}});
     const auto batch = schema(obj({{"label", obj({{"type", str("string")}, {"maxLength", numberValue(128)}})},
         {"commands", obj({{"type", str("array")}, {"items", step}, {"minItems", numberValue(1)}, {"maxItems", numberValue(64)}})}}),

@@ -255,7 +255,7 @@ int main() {
                             geoManifest, migrated, error), "v2 requires world member", error) ||
         !check(!decodeLevel(R"({"formatVersion":3,"id":"new","mode":"authored","authored":[],"generator":null,"overrides":[],"world":null})",
                             geoManifest, migrated, error), "Reject future version", error)) return 1;
-    migrated.world = LevelWorld{"terrain", "osm", 7, 129, 0};
+    migrated.world = LevelWorld{fuhgame::project::LevelWorldKind::Geo, "terrain", "osm", 7, 129, 0};
     LevelDocument geoReloaded;
     if (!check(encodeLevel(migrated, geoManifest, encoded, error) && decodeLevel(encoded, geoManifest, geoReloaded, error) &&
                geoReloaded.world && geoReloaded.world->featuresAssetId == "osm" && geoReloaded.world->seed == 7 &&
@@ -268,6 +268,28 @@ int main() {
     sameAsset.world->featuresAssetId = "terrain";
     if (!check(!validateLevel(badWorld, geoManifest, error) && !validateLevel(badGrid, geoManifest, error) &&
                !validateLevel(sameAsset, geoManifest, error), "Reject invalid world", error)) return 1;
+    // Dungeon worlds store generator parameters only and are validated by range.
+    auto dungeon = migrated;
+    dungeon.world = LevelWorld{};
+    dungeon.world->kind = fuhgame::project::LevelWorldKind::Dungeon;
+    dungeon.world->seed = 11;
+    dungeon.world->dungeon.era = "antique";
+    dungeon.world->dungeon.roomCount = 12;
+    dungeon.world->dungeon.furnish = false;
+    LevelDocument dungeonReloaded;
+    if (!check(encodeLevel(dungeon, geoManifest, encoded, error) && decodeLevel(encoded, geoManifest, dungeonReloaded, error) &&
+               dungeonReloaded.world && dungeonReloaded.world->kind == fuhgame::project::LevelWorldKind::Dungeon &&
+               dungeonReloaded.world->seed == 11 && dungeonReloaded.world->dungeon.era == "antique" &&
+               dungeonReloaded.world->dungeon.roomCount == 12 && !dungeonReloaded.world->dungeon.furnish &&
+               dungeonReloaded.world->heightmapAssetId.empty(), "Dungeon world roundtrip", error)) return 1;
+    auto tooManyRooms = dungeon; tooManyRooms.world->dungeon.roomCount = 40; // 6 x 6 grid
+    auto badEra = dungeon; badEra.world->dungeon.era = "future";
+    auto badCell = dungeon; badCell.world->dungeon.cellSize = 3;
+    auto geoAsset = dungeon; geoAsset.world->heightmapAssetId = "terrain";
+    if (!check(!validateLevel(tooManyRooms, geoManifest, error) && !validateLevel(badEra, geoManifest, error) &&
+               !validateLevel(badCell, geoManifest, error) && !validateLevel(geoAsset, geoManifest, error), "Reject invalid dungeon", error) ||
+        !check(!decodeLevel(R"({"formatVersion":2,"id":"d","mode":"authored","authored":[],"generator":null,"overrides":[],"world":{"kind":"dungeon","seed":1}})",
+                            geoManifest, dungeonReloaded, error), "Dungeon needs every parameter", error)) return 1;
     std::cout << "Level modes, deterministic overrides, document paths, prefab hierarchy and rollback passed\n";
     return 0;
 }

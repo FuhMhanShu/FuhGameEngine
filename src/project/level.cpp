@@ -127,7 +127,24 @@ Json placementJson(const LevelPlacement& placement) {
     return result;
 }
 
+bool inRange(double value, double minimum, double maximum) {
+    return std::isfinite(value) && value >= minimum && value <= maximum;
+}
+
+bool validDungeon(const LevelDungeon& d, std::string& error) {
+    if (d.era != "medieval" && d.era != "antique" && d.era != "modern") return fail(error, "Unknown dungeon era: " + d.era);
+    if (d.gridWidth < 2 || d.gridWidth > 24 || d.gridDepth < 2 || d.gridDepth > 24 || d.roomCount < 2 || d.roomCount > 64 ||
+        d.roomCount > d.gridWidth * d.gridDepth || d.loops < 0 || d.loops > 64 || !inRange(d.largeRoomChance, 0, 1) ||
+        !inRange(d.cellSize, 6, 20) || !inRange(d.doorChance, 0, 1))
+        return fail(error, "Invalid dungeon parameters (grid 2..24, rooms 2..64 within the grid, loops 0..64, cellSize 6..20, chances 0..1)");
+    return true;
+}
+
 bool validWorld(const LevelWorld& world, const std::set<std::string>& assets, std::string& error) {
+    if (world.kind == LevelWorldKind::Dungeon) {
+        if (!world.heightmapAssetId.empty() || !world.featuresAssetId.empty()) return fail(error, "A dungeon world references no geo assets");
+        return validDungeon(world.dungeon, error);
+    }
     if (!assets.count(world.heightmapAssetId)) return fail(error, "Unknown world heightmap asset: " + world.heightmapAssetId);
     if (!world.featuresAssetId.empty() &&
         (!assets.count(world.featuresAssetId) || world.featuresAssetId == world.heightmapAssetId))
@@ -138,7 +155,33 @@ bool validWorld(const LevelWorld& world, const std::set<std::string>& assets, st
     return true;
 }
 
+bool parseDungeon(const Json& value, LevelWorld& output) {
+    if (!exactFields(value, {"kind", "seed", "era", "gridWidth", "gridDepth", "roomCount", "loops", "largeRoomChance",
+                             "cellSize", "doorChance", "furnish", "ornate"}) ||
+        !integer(value.at("seed"), 0, std::numeric_limits<std::uint32_t>::max()) || !value.at("era").isString() ||
+        !integer(value.at("gridWidth"), 2, 24) || !integer(value.at("gridDepth"), 2, 24) ||
+        !integer(value.at("roomCount"), 2, 64) || !integer(value.at("loops"), 0, 64) ||
+        !value.at("largeRoomChance").isNumber() || !value.at("cellSize").isNumber() || !value.at("doorChance").isNumber() ||
+        !value.at("furnish").isBool() || !value.at("ornate").isBool()) return false;
+    output = LevelWorld{};
+    output.kind = LevelWorldKind::Dungeon;
+    output.seed = static_cast<std::uint32_t>(value.at("seed").number);
+    auto& d = output.dungeon;
+    d.era = value.at("era").str;
+    d.gridWidth = static_cast<int>(value.at("gridWidth").number);
+    d.gridDepth = static_cast<int>(value.at("gridDepth").number);
+    d.roomCount = static_cast<int>(value.at("roomCount").number);
+    d.loops = static_cast<int>(value.at("loops").number);
+    d.largeRoomChance = value.at("largeRoomChance").number;
+    d.cellSize = value.at("cellSize").number;
+    d.doorChance = value.at("doorChance").number;
+    d.furnish = value.at("furnish").boolean;
+    d.ornate = value.at("ornate").boolean;
+    return true;
+}
+
 bool parseWorld(const Json& value, LevelWorld& output) {
+    if (value.isObject() && value.contains("kind") && value.at("kind").asString() == "dungeon") return parseDungeon(value, output);
     if (!exactFields(value, {"kind", "heightmapAsset", "featuresAsset", "seed", "grid", "worldSize"}) ||
         value.at("kind").asString() != "geo" || !value.at("heightmapAsset").isString() ||
         (!value.at("featuresAsset").isNull() && !value.at("featuresAsset").isString()) ||
@@ -153,8 +196,26 @@ bool parseWorld(const Json& value, LevelWorld& output) {
     return value.at("featuresAsset").isNull() || !output.featuresAssetId.empty();
 }
 
+Json boolValue(bool value) { Json j; j.type = Json::Type::Bool; j.boolean = value; return j; }
+
 Json worldJson(const LevelWorld& world) {
     Json result = objectValue();
+    if (world.kind == LevelWorldKind::Dungeon) {
+        const auto& d = world.dungeon;
+        result.obj["kind"] = stringValue("dungeon");
+        result.obj["seed"] = numberValue(world.seed);
+        result.obj["era"] = stringValue(d.era);
+        result.obj["gridWidth"] = numberValue(d.gridWidth);
+        result.obj["gridDepth"] = numberValue(d.gridDepth);
+        result.obj["roomCount"] = numberValue(d.roomCount);
+        result.obj["loops"] = numberValue(d.loops);
+        result.obj["largeRoomChance"] = numberValue(d.largeRoomChance);
+        result.obj["cellSize"] = numberValue(d.cellSize);
+        result.obj["doorChance"] = numberValue(d.doorChance);
+        result.obj["furnish"] = boolValue(d.furnish);
+        result.obj["ornate"] = boolValue(d.ornate);
+        return result;
+    }
     result.obj["kind"] = stringValue("geo");
     result.obj["heightmapAsset"] = stringValue(world.heightmapAssetId);
     result.obj["featuresAsset"] = world.featuresAssetId.empty() ? Json{} : stringValue(world.featuresAssetId);

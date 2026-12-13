@@ -1,7 +1,8 @@
 // FuhGamePlayer: starts a project's start level without editor modules. It
 // reads the same versioned documents as the editor and builds the level's geo
-// world (terrain, water, roads, buildings) with project::generateLevelWorld, or
-// flat ground for a level without one (runtime::buildPlayWorld).
+// world (terrain, water, roads, buildings) with project::generateLevelWorld,
+// its modular dungeon with project::generateLevelDungeon, or flat ground for a
+// level without one (runtime::buildPlayWorld).
 #include <fuhgame/entity/scene_binding.hpp>
 #include <fuhgame/entity/system_schedule.hpp>
 #include <fuhgame/gameplay/third_person_camera.hpp>
@@ -17,8 +18,10 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <deque>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <string_view>
 
 namespace {
@@ -93,6 +96,14 @@ int main(int argc, char** argv) {
     if (!runtime::buildPlayWorld(root, manifest, level, resolved, world, error)) {
         std::cerr << "Cannot build the level world: " << error << '\n'; return 1;
     }
+    const bool isDungeon = level.world && level.world->kind == project::LevelWorldKind::Dungeon;
+    project::LevelDungeonContent dungeon;
+    if (isDungeon && !project::generateLevelDungeon(*level.world, dungeon, error)) {
+        std::cerr << "Cannot build the dungeon: " << error << '\n'; return 1;
+    }
+    if (isDungeon)
+        std::cout << "Dungeon: " << dungeon.level.rooms.size() << " rooms, " << dungeon.level.portals.size() << " portals, "
+                  << dungeon.props.size() << " props\n";
     std::cout << "World " << world.sizeX << " x " << world.sizeZ << " units built in "
               << std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() << " s\n";
 
@@ -116,8 +127,10 @@ int main(int argc, char** argv) {
         std::cerr << "Cannot materialize the level: " << error << '\n'; return 1;
     }
     float originX = 0.f, originZ = 0.f;
+    bool hasSpawn = false;
     for (const auto& placement : placements)
         if (placement.id == "spawn") {
+            hasSpawn = true;
             originX = float(placement.transform.translation[0]);
             originZ = float(placement.transform.translation[2]);
         }
@@ -125,12 +138,34 @@ int main(int argc, char** argv) {
     // About 128 m chunks; the controller collides with streamed geometry.
     physics::CollisionWorld collision(world);
     physics::CharacterController controller;
-    const int chunks = std::clamp(int(std::ceil(std::max(world.sizeX, world.sizeZ) / 128.f)), 2, 16);
-    physics::StreamedScene streaming(world, graph.root(), collision, chunks);
-    if (!streaming.preload({originX, 0.f, originZ})) { std::cerr << "Chunk preload failed\n"; return 1; }
     struct { physics::CharacterState state; Vec3 direction{0, 0, -1}; } spawn;
-    if (!runtime::findStreetSpawn(world, collision, controller, originX, originZ, spawn.state, spawn.direction)) {
-        std::cerr << "No walkable spawn\n"; return 1;
+    std::unique_ptr<physics::StreamedScene> streaming;
+    std::deque<fuhgl::render::Mesh> dungeonMeshes;
+    if (isDungeon) {
+        // One resident collider; architecture and props are static scene nodes.
+        if (!runtime::buildDungeonCollision(dungeon, collision, error)) { std::cerr << error << '\n'; return 1; }
+        auto& parent = graph.root().createChild("dungeon");
+        auto addMesh = [&](const fuhgl::render::MeshData& data, Vec3 position, float yaw) {
+            if (data.vertices.empty()) return;
+            dungeonMeshes.emplace_back();
+            dungeonMeshes.back().setMeshData(data);
+            auto& node = parent.createChild("part");
+            node.translation = position;
+            node.rotation = fromAxisAngle(yaw, {0.f, 1.f, 0.f});
+            node.attach<scene::MeshComponent>().addMesh(&dungeonMeshes.back());
+        };
+        for (const auto* part : {&dungeon.level.floors, &dungeon.level.walls, &dungeon.level.trim}) addMesh(*part, {}, 0.f);
+        for (const auto& prop : dungeon.props) addMesh(prop.mesh, prop.position, prop.yaw);
+        if (!runtime::findDungeonSpawn(dungeon, collision, controller, originX, originZ, hasSpawn, spawn.state, spawn.direction)) {
+            std::cerr << "No free dungeon floor for the spawn\n"; return 1;
+        }
+    } else {
+        const int chunks = std::clamp(int(std::ceil(std::max(world.sizeX, world.sizeZ) / 128.f)), 2, 16);
+        streaming = std::make_unique<physics::StreamedScene>(world, graph.root(), collision, chunks);
+        if (!streaming->preload({originX, 0.f, originZ})) { std::cerr << "Chunk preload failed\n"; return 1; }
+        if (!runtime::findStreetSpawn(world, collision, controller, originX, originZ, spawn.state, spawn.direction)) {
+            std::cerr << "No walkable spawn\n"; return 1;
+        }
     }
     std::cout << "Spawn at " << spawn.state.feet.x << ", " << spawn.state.feet.y << ", " << spawn.state.feet.z
               << "; resident chunks: " << collision.activeChunkCount() << '\n';
@@ -184,15 +219,15 @@ int main(int argc, char** argv) {
     }
 
     auto& renderer = application.renderer();
-    renderer.setClearColor({0.55f, 0.68f, 0.82f});
-    renderer.setAmbient({0.35f, 0.35f, 0.35f});
+    renderer.setClearColor(isDungeon ? Vec3{0.06f, 0.07f, 0.09f} : Vec3{0.55f, 0.68f, 0.82f});
+    renderer.setAmbient(isDungeon ? Vec3{0.42f, 0.40f, 0.38f} : Vec3{0.35f, 0.35f, 0.35f});
     renderer.addLight(fuhgl::render::Light::directional({0.4f, -1.f, -0.3f}, {1.f, 0.95f, 0.85f}, 1.3f));
     DepthProbe probe;
     if (once && !probe.create(960, 540)) return 1;
     scene::FrameData frame;
     bool rendered = false;
     application.run(update, [&](int width, int height, double) {
-        if (!streaming.update(playerNode.translation)) { failed = true; window.setShouldClose(true); return; }
+        if (streaming && !streaming->update(playerNode.translation)) { failed = true; window.setShouldClose(true); return; }
         camera.follow(collision, playerNode.translation + Vec3{0, 1.2f, 0});
         graph.fillFrame(frame, &camera, width, height);
         if (once) probe.bind();
@@ -204,6 +239,7 @@ int main(int argc, char** argv) {
         }
     });
     if (failed || (once && !rendered)) { std::cerr << "Player smoke test failed\n"; return 1; }
-    if (once) std::cout << "Project level world: load, streaming collision, movement and depth readback passed\n";
+    if (once) std::cout << "Project level world" << (isDungeon ? " (dungeon)" : "")
+                        << ": load, collision, movement and depth readback passed\n";
     return 0;
 }

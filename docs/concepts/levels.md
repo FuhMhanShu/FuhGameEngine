@@ -1,4 +1,4 @@
-# Level-Dokument v2 (M3.3, Geo-Welt seit M3.5)
+# Level-Dokument v2 (M3.3, Geo-Welt seit M3.5, Dungeon-Welt seit M3.6)
 
 Editor und Player verwenden dieselben Headless-Dokumente aus
 `<fuhgame/project/level.hpp>` und den Szenen-Materializer aus
@@ -59,7 +59,7 @@ Ein Beispiel mit Generator und manueller Platzierung:
 }
 ```
 
-Ab `formatVersion` 2 ist zusätzlich `"world"` verpflichtend (`null` ohne Geo-Welt).
+Ab `formatVersion` 2 ist zusätzlich `"world"` verpflichtend (`null` ohne Welt).
 v1-Dokumente ohne dieses Feld werden weiter gelesen, im Speicher zu v2 migriert und als
 v2 gespeichert. Höhere Versionen werden abgelehnt.
 
@@ -102,6 +102,41 @@ eine `GeneratedWorld`. Editor und `fuhgame_player` nutzen denselben Aufruf. Proz
 Siedlungen sind aus; Gebäude kommen nur aus OSM. Die Daten erzeugt der Editor-Befehl
 [`geo_import`](editor.md#geo-import-overpass-api) oder die FuhGlGraphics-Werkzeuge
 `tools/geo_prep/fetch_terrarium.py` und `fetch_osm.py`.
+
+## Dungeon-Welt (v2)
+
+`"kind": "dungeon"` erzeugt statt Gelände einen modularen Dungeon mit dem FuhGlGraphics-Generator
+`procedural/dungeon_level.hpp`: Räume auf einem Zellenraster, Korridore mit Portalen, optional
+Türen, Möbel, Behälter und Lichter in der gewählten Epoche. Gespeichert werden nur Parameter;
+dieselben Werte ergeben immer denselben Raumgraphen (`topologyHash`).
+
+```json
+"world": {
+  "kind": "dungeon", "seed": 7, "era": "medieval",
+  "gridWidth": 6, "gridDepth": 6, "roomCount": 9, "loops": 2,
+  "largeRoomChance": 0.45, "cellSize": 9, "doorChance": 0.5,
+  "furnish": true, "ornate": true
+}
+```
+
+| Feld | Bedeutung |
+| --- | --- |
+| `seed` | Layout-Seed (0 … 2³²−1) |
+| `era` | `medieval`, `antique` oder `modern` (Architektur und Requisiten) |
+| `gridWidth`, `gridDepth` | Zellenraster 2–24 je Achse |
+| `roomCount` | 2–64 Räume, höchstens Breite × Tiefe |
+| `loops` | 0–64 zusätzliche Verbindungen (Rundwege) |
+| `largeRoomChance` | 0–1, Anteil der Räume über 2×1 oder 2×2 Zellen |
+| `cellSize` | 6–20 Einheiten Rasterabstand |
+| `doorChance` | 0–1, Portale mit Tür (Schatzkammern und Ausgang immer) |
+| `furnish`, `ornate` | Möbel und Lichter; Fliesen, Mauerwerk und Zierleisten |
+
+`generateLevelDungeon()` aus `<fuhgame/project/level_world.hpp>` liefert Räume, Portale, Sockel,
+Architektur-Meshes und die gebackenen Requisiten (`LevelDungeonContent`). Böden liegen auf y = 0,
+das Raster liegt um den Ursprung; Decken werden nicht erzeugt. Editor, Play-Sitzung und
+`fuhgame_player` nutzen denselben Aufruf. Kollision: Böden, Wände und Zierleisten als
+Dreiecke, Möbel als Boxen; Türen bleiben offen (sie haben noch keine Öffnen-Logik). Die Figur
+startet bei der Platzierung `spawn`, sonst frei im Eingangsraum mit Blick zum ersten Portal.
 
 ## Generatoren und manuelle Overrides
 
@@ -171,7 +206,7 @@ Der Rückgabewert `LevelInstance` enthält die Handles, keine zweite
 Szenenhierarchie. Zum Entladen die Root-Entity zerstören und anschließend
 `SceneBindings::synchronize()` aufrufen.
 
-Noch offen: fachliche Generatoradapter einschließlich Dungeon und Seed-Welt,
+Noch offen: fachliche Generatoradapter für Seed-Welt und Platzierungen aus Dungeon-Sockeln,
 automatische GPU-Mesh-/Materialadapter, grafische Editor-Shell, Undo/Redo,
 Play-/Stop-Isolation und vollständige Performance-Abnahmen.
 

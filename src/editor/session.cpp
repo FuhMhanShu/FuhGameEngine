@@ -42,9 +42,18 @@ bool readVector(const Json& value, std::array<double, 3>& target) {
     }
     return true;
 }
+Json dungeonJson(const LevelWorld& world) {
+    const auto& d = world.dungeon;
+    return object({{"kind", stringValue("dungeon")}, {"seed", numberValue(world.seed)}, {"era", stringValue(d.era)},
+        {"gridWidth", numberValue(d.gridWidth)}, {"gridDepth", numberValue(d.gridDepth)},
+        {"roomCount", numberValue(d.roomCount)}, {"loops", numberValue(d.loops)},
+        {"largeRoomChance", numberValue(d.largeRoomChance)}, {"cellSize", numberValue(d.cellSize)},
+        {"doorChance", numberValue(d.doorChance)}, {"furnish", boolean(d.furnish)}, {"ornate", boolean(d.ornate)}});
+}
+
 bool mutating(const std::string& tool) {
     return tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
-        tool == "level_snap_to_ground" || tool == "level_place";
+        tool == "level_snap_to_ground" || tool == "level_place" || tool == "world_set_dungeon" || tool == "world_clear";
 }
 const char* actionName(fuhglgraphics::command::LogEntry::Action action) {
     using Action = fuhglgraphics::command::LogEntry::Action;
@@ -58,6 +67,7 @@ const LevelPlacement* findPlacement(const std::vector<LevelPlacement>& placement
 
 struct Session::Runtime {
     std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world;
+    std::shared_ptr<const LevelDungeonContent> dungeon;
     entity::Registry registry;
     scene::Node graph{"editor-root"};
     entity::SceneBindings bindings{registry};
@@ -119,7 +129,15 @@ bool Session::prepare(const State& state, const std::filesystem::path& root,
         !resolveLevel(state.level, state.manifest, generators_, placements, error) ||
         !instantiateLevel(state.level, state.manifest, generators_, schemas, root, database, factories,
                           candidate->bindings, candidate->graph, candidate->instance, error)) return false;
-    if (state.level.world) {
+    if (state.level.world && state.level.world->kind == LevelWorldKind::Dungeon) {
+        auto encoded = io::writeJson(dungeonJson(*state.level.world), 0);
+        if (encoded != dungeonKey_ || !dungeonCache_) {
+            auto generated = std::make_shared<LevelDungeonContent>();
+            if (!generateLevelDungeon(*state.level.world, *generated, error)) return false;
+            dungeonCache_ = std::move(generated); dungeonKey_ = std::move(encoded);
+        }
+        candidate->dungeon = dungeonCache_;
+    } else if (state.level.world) {
         // Asset IDs, their paths and all parameters determine the generated
         // world; downloaded files are never overwritten by geo_import.
         Json key = object({{"root", stringValue(root.string())}});
@@ -174,6 +192,9 @@ bool Session::dirty() const {
 }
 std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> Session::world() const {
     return runtime_ ? runtime_->world : nullptr;
+}
+std::shared_ptr<const LevelDungeonContent> Session::dungeon() const {
+    return runtime_ ? runtime_->dungeon : nullptr;
 }
 const scene::Node* Session::anchor(const std::string& id) const {
     if (!runtime_) return nullptr;
@@ -253,10 +274,10 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
     if (tool == "level_snap_to_ground" && hasId && exactFields(args, {"id"})) {
         if (!existing) return fail(error, "Unknown placement");
         const auto generated = world();
-        if (!generated) return fail(error, "The level has no world to snap to");
+        if (!generated && !dungeon()) return fail(error, "The level has no world to snap to");
         auto placement = *existing;
         auto& t = placement.transform.translation;
-        t[1] = generated->heightAt(float(t[0]), float(t[2]));
+        t[1] = generated ? generated->heightAt(float(t[0]), float(t[2])) : 0.0; // dungeon floors are at y = 0
         if (authored != document.authored.end()) *authored = placement;
         else overrideGenerated(placement);
         response = placementJson(placement);
@@ -314,6 +335,46 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         if (document.mode == LevelMode::Procedural) document.mode = LevelMode::Hybrid;
         selectAfter = placement.id;
         response = placementJson(placement);
+        return true;
+    }
+    if (tool == "world_clear" && args.isObject() && args.size() == 0) {
+        if (!document.world) return fail(error, "The level has no world");
+        document.world.reset();
+        response = object({{"world", Json{}}});
+        return true;
+    }
+    if (tool == "world_set_dungeon" && args.isObject()) {
+        LevelWorld world;
+        world.kind = LevelWorldKind::Dungeon;
+        world.seed = 42;
+        if (document.world && document.world->kind == LevelWorldKind::Dungeon) world = *document.world;
+        auto& d = world.dungeon;
+        auto integerArg = [&](const Json& v, int& out) {
+            if (!v.isNumber() || std::trunc(v.number) != v.number || std::abs(v.number) > 1e9) return false;
+            out = static_cast<int>(v.number); return true;
+        };
+        for (const auto& member : args.obj) {
+            const auto& key = member.first; const auto& v = member.second;
+            int number = 0;
+            bool ok = true;
+            if (key == "seed") {
+                ok = v.isNumber() && std::trunc(v.number) == v.number && v.number >= 0 && v.number <= 4294967295.0;
+                if (ok) world.seed = static_cast<std::uint32_t>(v.number);
+            } else if (key == "era") { ok = v.isString(); if (ok) d.era = v.str; }
+            else if (key == "gridWidth") { ok = integerArg(v, number); d.gridWidth = number; }
+            else if (key == "gridDepth") { ok = integerArg(v, number); d.gridDepth = number; }
+            else if (key == "roomCount") { ok = integerArg(v, number); d.roomCount = number; }
+            else if (key == "loops") { ok = integerArg(v, number); d.loops = number; }
+            else if (key == "largeRoomChance") { ok = v.isNumber(); d.largeRoomChance = v.number; }
+            else if (key == "cellSize") { ok = v.isNumber(); d.cellSize = v.number; }
+            else if (key == "doorChance") { ok = v.isNumber(); d.doorChance = v.number; }
+            else if (key == "furnish") { ok = v.isBool(); d.furnish = v.boolean; }
+            else if (key == "ornate") { ok = v.isBool(); d.ornate = v.boolean; }
+            else return fail(error, "world_set_dungeon: unknown argument " + key);
+            if (!ok) return fail(error, "world_set_dungeon: invalid " + key);
+        }
+        document.world = world;
+        response = dungeonJson(world);
         return true;
     }
     const bool named = args.isObject() && args.contains("newId");
@@ -466,7 +527,7 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
     if (tool == "game_state" && args.size() == 0) {
     } else if (tool == "game_play" && args.size() == 0) {
         if (play_.running()) return fail(error, "Already playing; game_stop first");
-        if (!play_.start(root_, manifest_, level_, generators_, world(), error)) return false;
+        if (!play_.start(root_, manifest_, level_, generators_, world(), dungeon(), error)) return false;
     } else if (tool == "game_stop" && args.size() == 0) {
         if (!play_.running()) return fail(error, "Not playing");
         play_.stop();
@@ -515,9 +576,28 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
                 {"present", boolean(resolveProjectFile(root_, asset.path, path, diagnostic))}}));
         }
         Json world;
-        if (level_.world) {
+        if (const auto content = dungeon()) {
+            world = dungeonJson(*level_.world);
+            const auto& generated = content->level;
+            auto rooms = arrayValue();
+            for (const auto& room : generated.rooms)
+                rooms.arr.push_back(object({{"id", numberValue(room.id)},
+                    {"type", stringValue(fuhglgraphics::procedural::dungeonRoomTypeName(room.type))},
+                    {"center", vector({room.center.x, room.center.y, room.center.z})},
+                    {"halfSize", vector({room.halfInterior.x, room.halfInterior.y, room.halfInterior.z})},
+                    {"depth", numberValue(room.depth)}}));
+            world.obj["rooms"] = std::move(rooms);
+            world.obj["portals"] = numberValue(static_cast<double>(generated.portals.size()));
+            world.obj["props"] = numberValue(static_cast<double>(generated.props.size()));
+            world.obj["entrance"] = numberValue(generated.entrance);
+            world.obj["exit"] = numberValue(generated.exit);
+            world.obj["topologyHash"] = stringValue(std::to_string(generated.topologyHash));
+            const auto& b = generated.bounds;
+            world.obj["bounds"] = object({{"min", vector({b.minimum.x, b.minimum.y, b.minimum.z})},
+                                          {"max", vector({b.maximum.x, b.maximum.y, b.maximum.z})}});
+        } else if (level_.world) {
             const auto generated = this->world();
-            world = object({{"heightmapAsset", stringValue(level_.world->heightmapAssetId)},
+            world = object({{"kind", stringValue("geo")}, {"heightmapAsset", stringValue(level_.world->heightmapAssetId)},
                 {"featuresAsset", level_.world->featuresAssetId.empty() ? Json{} : stringValue(level_.world->featuresAssetId)},
                 {"seed", numberValue(level_.world->seed)}, {"grid", numberValue(level_.world->grid)},
                 {"sizeX", numberValue(generated ? generated->sizeX : 0)}, {"sizeZ", numberValue(generated ? generated->sizeZ : 0)}});

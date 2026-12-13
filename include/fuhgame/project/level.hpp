@@ -44,17 +44,37 @@ struct GeneratedOverride {
     std::optional<LevelPlacement> replacement;
 };
 
-/// Imported real-world terrain under the placements (format v2). The data are
-/// manifest assets prepared by the FuhGlGraphics geo tools: a heightmap with its
+enum class LevelWorldKind { Geo, Dungeon };
+
+/// Parameters of a modular dungeon (FuhGlGraphics generateDungeonLevel):
+/// rooms on a cell grid joined by corridors, period props and lights. The
+/// level stores parameters only; the same values always build the same rooms.
+struct LevelDungeon {
+    std::string era = "medieval";     ///< "medieval", "antique" or "modern"
+    int gridWidth = 6, gridDepth = 6; ///< 2..24 cells each
+    int roomCount = 9;                ///< 2..64, at most gridWidth * gridDepth
+    int loops = 2;                    ///< 0..64 extra connections
+    double largeRoomChance = 0.45;    ///< 0..1
+    double cellSize = 9;              ///< 6..20 world units
+    double doorChance = 0.5;          ///< 0..1
+    bool furnish = true;              ///< furniture, containers, lights
+    bool ornate = true;               ///< tiles, masonry, trim
+};
+
+/// The world under the placements (format v2): imported real-world terrain
+/// ("geo") or a generated modular dungeon ("dungeon"). For geo worlds the
+/// data are manifest assets prepared by the FuhGlGraphics geo tools: a heightmap with its
 /// sidecar JSON next to it, and optional OpenStreetMap features in heightmap
 /// pixels. The level stores references and parameters, never generated meshes.
 struct LevelWorld {
     static constexpr int minGrid = 33, maxGrid = 1025;
+    LevelWorldKind kind = LevelWorldKind::Geo;
     std::string heightmapAssetId;
     std::string featuresAssetId; ///< Optional OSM features asset ("" = terrain only).
-    std::uint32_t seed = 1;      ///< Procedural details (vegetation, materials).
+    std::uint32_t seed = 1;      ///< Geo: procedural details; dungeon: the layout seed.
     int grid = 257;              ///< Terrain samples per side.
     double worldSize = 0;        ///< World units across the square crop; 0 = real meters.
+    LevelDungeon dungeon;        ///< Only for kind Dungeon (geo fields stay empty).
 };
 
 struct LevelDocument {

@@ -78,11 +78,11 @@ vertrauenswürdige Module, nicht beliebige ausführbare Asset-Daten.
 
 Die GL-3.3-Oberfläche nutzt die gepinnten FuhGlGraphics-Widgets und den FuhGLCore-ForwardRenderer. Projekt, Startlevel, Platzierungen, Prefab-Entity-IDs und vorhandene Manifest-Assets sind sichtbar. Der Viewport zeichnet bewusst farbige Platzhalter aus dem tatsächlich materialisierten Node-Teilbaum, noch keine importierten Spielmodelle. Die neun TRS-Werte im Inspector werden mit „Apply transform“ als ein Command übernommen. Der Laufzeitpfad für Spiele bleibt GL 3.1.
 
-Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nutzt newline-delimited JSON-RPC 2.0 mit `initialize`, `ping`, `tools/list` und `tools/call`. Beide verwenden dieselbe Session und dieselben stabilen IDs, Validierungen und Commands. Kein Fernzugriff auf eine bereits geöffnete GUI und keine gleichzeitige Bearbeitung desselben Projektordners: der MCP-Host öffnet eine eigene Session. Der Host akzeptiert keine beliebigen Pfade oder ausführbaren Skripte. `project_save` schreibt das Manifest (nur wenn geändert) und das Startlevel; alle anderen Commands bleiben im Speicher. Einzige Ausnahme sind die von `geo_import` heruntergeladenen Dateien. Undo/Redo laufen über die `CommandStack` aus FuhGlGraphics: jede Dokumentänderung ist ein Command mit vollständigem Vorher-/Nachher-Zustand des Level-Dokuments, begrenzt auf 32 Schritte; ein Log hält die letzten 256 Execute-/Undo-/Redo-Einträge. Ein fehlgeschlagenes Undo oder Redo lässt das Dokument unverändert. Undo/Redo stellen auch die Auswahl wieder her. `command_batch` führt bis zu 64 Edit-Edit-Commands (`level_set_transform`, `level_place`, `level_delete`, `level_duplicate`, `level_snap_to_ground`) als eine Transaktion aus: alle gelingen und bilden einen Undo-Schritt, sonst ändert sich nichts. Änderungen ohne Wirkung erzeugen keinen Eintrag. Die Replay-Datensätze (`{"cmd", "arguments"}`) aus `command_history` bauen das Dokument auf dem ungespeicherten Ausgangsprojekt in derselben Reihenfolge wieder auf. Generierte Platzierungen werden über Hybrid-Overrides geändert; Generatoren müssen nativ registriert sein (die Shell liefert noch keine Fachgeneratoren mit).
+Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nutzt newline-delimited JSON-RPC 2.0 mit `initialize`, `ping`, `tools/list` und `tools/call`. Beide verwenden dieselbe Session und dieselben stabilen IDs, Validierungen und Commands. Kein Fernzugriff auf eine bereits geöffnete GUI und keine gleichzeitige Bearbeitung desselben Projektordners: der MCP-Host öffnet eine eigene Session. Der Host akzeptiert keine beliebigen Pfade oder ausführbaren Skripte. `project_save` schreibt das Manifest (nur wenn geändert) und das Startlevel; alle anderen Commands bleiben im Speicher. Einzige Ausnahme sind die von `geo_import` heruntergeladenen Dateien. Undo/Redo laufen über die `CommandStack` aus FuhGlGraphics: jede Dokumentänderung ist ein Command mit vollständigem Vorher-/Nachher-Zustand des Level-Dokuments, begrenzt auf 32 Schritte; ein Log hält die letzten 256 Execute-/Undo-/Redo-Einträge. Ein fehlgeschlagenes Undo oder Redo lässt das Dokument unverändert. Undo/Redo stellen auch die Auswahl wieder her. `command_batch` führt bis zu 64 Edit-Edit-Commands (`level_set_transform`, `level_place`, `level_delete`, `level_duplicate`, `level_snap_to_ground`, `world_set_dungeon`, `world_clear`) als eine Transaktion aus: alle gelingen und bilden einen Undo-Schritt, sonst ändert sich nichts. Änderungen ohne Wirkung erzeugen keinen Eintrag. Die Replay-Datensätze (`{"cmd", "arguments"}`) aus `command_history` bauen das Dokument auf dem ungespeicherten Ausgangsprojekt in derselben Reihenfolge wieder auf. Generierte Platzierungen werden über Hybrid-Overrides geändert; Generatoren müssen nativ registriert sein (die Shell liefert noch keine Fachgeneratoren mit).
 
 | Tool | Zweck |
 | --- | --- |
-| `project_info` | Projekt, Startlevel, Asset-Status, Dirty-State |
+| `project_info` | Projekt, Startlevel, Asset-Status, Dirty-State, Welt (beim Dungeon mit Räumen, Portalen, Hash) |
 | `level_list` | Aufgelöste Platzierungen und Auswahl |
 | `level_select`, `level_inspect` | Stabile Placement-ID, native Prefab-Entity-IDs |
 | `level_set_transform` | ID, translation, rotation-degrees und scale (je 3 Zahlen) |
@@ -90,6 +90,8 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `level_snap_to_ground` | Höhe einer Platzierung auf den Boden der Level-Welt an ihrem X/Z setzen |
 | `level_place` | Prefab-Asset als neue authored Platzierung setzen (`id` optional, sonst `<prefab>-1`, `-2` …; TRS optional), wird ausgewählt |
 | `level_duplicate` | Kopie als neue authored Platzierung (`newId` optional, sonst `<id>-copy`), wird ausgewählt |
+| `world_set_dungeon` | Level-Welt zu einem modularen Dungeon machen oder dessen Parameter ändern; fehlende Felder bleiben |
+| `world_clear` | Level-Welt (Geo oder Dungeon) entfernen; Platzierungen bleiben |
 | `geo_import` | Echtes Gelände und OSM-Daten für eine Bounding-Box laden und als Level-Welt setzen |
 | `command_batch` | Mehrere Edit-Commands als eine Transaktion und ein Undo-Schritt |
 | `command_undo`, `command_redo` | Dokumentzustand und Auswahl rückgängig/wiederherstellen |
@@ -123,6 +125,25 @@ außerhalb des Bodens oder Escape bricht ab. Welt-Assets (`[WORLD]`, Höhenkarte
 und fehlende Assets lassen sich nicht ziehen. Für Skripte und den Smoke-Test spielt
 `--drag ASSET X Y` (Viewport-Pixel, nur mit `--screenshot`) die Geste über die echte
 UI-Ereignisverarbeitung ab.
+
+### Dungeon-Generator
+
+„New dungeon“ im Projekt-Panel setzt einen Standard-Dungeon als Level-Welt
+([Format](levels.md#dungeon-welt-v2)); danach heißt der Button „Reroll dungeon“ und erhöht nur
+den Seed. Alle Parameter ändert `world_set_dungeon` (Konsole oder MCP), z. B.
+`world_set_dungeon {"era":"antique","roomCount":14,"gridWidth":7}`. Jede Änderung ist ein
+Undo-Schritt; das zuletzt erzeugte Ergebnis bleibt im Cache. `project_info` listet Räume mit Typ,
+Mitte, Größe und Abstand zum Eingang sowie `topologyHash`, `entrance` und `exit`. Der Viewport
+zeigt Architektur und Requisiten von schräg oben ohne Decken; Drag-and-Drop und „Snap“ setzen
+Platzierungen auf den Boden (y = 0). Eine Geo-Welt ersetzt der Button nicht; das geht nur
+bewusst per Befehl. Die Play-Sitzung startet im Eingangsraum mit steiler Kamera.
+
+![Editor mit generiertem Dungeon](../images/m3-editor-dungeon.png)
+
+<sub>`fuhgame_editor examples/dungeon_demo --screenshot` (Seed 7, mittelalterlich, 9 Räume, 228 Requisiten).</sub>
+
+Noch offen: Generator-Panel mit Feldern statt Konsole, Overrides einzelner Räume,
+Begegnungs-/Spawn-Regeln aus Sockeln, Türen öffnen, Lichter des Dungeons im Viewport.
 
 ### Play-Sitzung
 
