@@ -68,7 +68,8 @@ dropped = capture("m3-editor-drag", [], ["--drag", "tower", "150", "300"])
 assert initial != dropped, "Drag-and-drop did not change the viewport"
 generated = capture("m3-editor-generator", [], ["--generator", "--click", "Generate", "--click", "Reroll"])
 assert initial != generated, "Generator panel did not create a dungeon"
-emptied = capture("m3-editor-room-override", [], ["--generator", "--click", "Generate", "--room", "1",
+# Select the room under a viewport click (ray picking), then empty it.
+emptied = capture("m3-editor-room-override", [], ["--generator", "--click", "Generate", "--view-click", "224", "150",
                                                   "--click", "Empty", "--click", "Set room"])
 assert emptied != generated, "Room override did not change the viewport"
 assert level.read_bytes() == before, "Screenshot commands changed project files"

@@ -138,7 +138,7 @@ Fehler in der Konsole. „Reroll“ erhöht nur den Seed, „Clear“ ruft `worl
 ersetzt der Button nur ausdrücklich („Replace geo world“, per Undo umkehrbar). Darunter stehen
 Anzahl von Räumen, Portalen und Requisiten sowie die Raumliste mit Typ, Zellgröße, Abstand zum
 Eingang und Markierung von Ein- und Ausgang, Tag (`<boss>`) und geleerten Räumen (`(empty)`). Ein
-Klick auf einen Raum markiert ihn im Viewport; darunter setzen Tag-Feld, „Empty“ und „Set room“
+Klick auf einen Raum in der Liste oder im Viewport (Strahl auf den Boden) wählt ihn und markiert ihn gelb; darunter setzen Tag-Feld, „Empty“ und „Set room“
 einen [Raum-Override](levels.md#raum-overrides) (`dungeon_room_override`, ein Undo-Schritt). Ändern
 neue Parameter den Raumgraphen, verwirft „Apply“/„Reroll“ die Overrides und meldet ihre Anzahl.
 Die Felder folgen dem Dokument, also auch Undo/Redo;
@@ -150,14 +150,14 @@ Wert. Das zuletzt erzeugte Ergebnis bleibt im Cache. `project_info` listet Räum
 Mitte, Größe und Abstand zum Eingang sowie `topologyHash`, `entrance` und `exit`. Der Viewport
 zeigt Architektur und Requisiten von schräg oben ohne Decken; Drag-and-Drop und „Snap“ setzen
 Platzierungen auf den Boden (y = 0). Die Play-Sitzung startet im Eingangsraum mit steiler Kamera.
-Für Skripte und den Smoke-Test öffnet `--generator` das Panel, `--room N` wählt einen Raum und `--click LABEL` drückt einen
+Für Skripte und den Smoke-Test öffnet `--generator` das Panel, `--room N` wählt einen Raum aus der Liste, `--view-click X Y` klickt in den Viewport und `--click LABEL` drückt einen
 sichtbaren Button über die echte UI-Ereignisverarbeitung.
 
 ![Editor mit generiertem Dungeon](../images/m3-editor-dungeon.png)
 
 <sub>`fuhgame_editor examples/dungeon_demo --generator --room 3 --screenshot` (Seed 7, Raum 3 markiert, mittelalterlich, 9 Räume, 228 Requisiten).</sub>
 
-Noch offen: Raumtyp oder -größe ändern (braucht Generator-Unterstützung), Raumauswahl per Klick im Viewport,
+Noch offen: Raumtyp oder -größe ändern (braucht Generator-Unterstützung), 
 Begegnungs-/Spawn-Regeln aus Sockeln, Lichter des Dungeons im Viewport, Türanimation (Türen
 gleiten sofort in die Wand).
 
