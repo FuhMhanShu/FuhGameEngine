@@ -5,6 +5,7 @@
 #include <fuhgame/project/level_scene.hpp>
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgame/project/period_prop.hpp>
+#include <fuhgame/runtime/play_objects.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 
@@ -144,6 +145,8 @@ public:
     const DungeonDoors* doors() const noexcept;
     /// Baked period props of the run (also static collision boxes).
     const std::vector<project::PlacedPeriodProp>& props() const noexcept;
+    /// Bodies and trigger zones of the run; null when stopped.
+    const PlayObjects* objects() const noexcept;
 
 private:
     struct State;

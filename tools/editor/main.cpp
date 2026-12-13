@@ -22,6 +22,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <map>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -161,6 +162,8 @@ public:
     bool init() {
         if (!uiRoot.create() || !viewport_.create(viewWidth, viewHeight) || !renderer_.create()) return false;
         fuhgl::render::shapes::box(proxy_, {0.6f,0.6f,0.6f}, {0.22f,0.65f,0.79f});
+        fuhgl::render::shapes::box(triggerBar_, {0.5f,0.5f,0.5f}, {0.25f,0.95f,0.35f});
+        fuhgl::render::shapes::box(triggerSpent_, {0.5f,0.5f,0.5f}, {0.55f,0.58f,0.6f});
         fuhgl::render::shapes::box(player_, {1.f,1.f,1.f}, {0.9f,0.2f,0.1f});
         fuhgl::render::shapes::box(spawnMarker_, {0.25f,0.45f,0.25f}, {0.75f,0.2f,0.95f});
         fuhgl::render::shapes::box(selected_, {0.6f,0.6f,0.6f}, {0.98f,0.67f,0.23f});
@@ -240,20 +243,22 @@ public:
         image.tex = &viewport_.color; image.uv = {0,1,1,-1};
         image.tooltip = "Hier siehst du dein Level. Klicke auf einen Raum, um ihn auszuwählen.";
 
-        // Right: four tabs instead of one crowded panel.
-        const char* tabNames[4] = {"Objekt", "Welt", "Räume", "Dinge"};
-        const char* tabTips[4] = {"Das ausgewählte Objekt verschieben, drehen, kopieren oder löschen",
+        // Right: five tabs instead of one crowded panel.
+        const char* tabNames[tabCount] = {"Objekt", "Welt", "Räume", "Dinge", "Spiel"};
+        const char* tabTips[tabCount] = {"Das ausgewählte Objekt verschieben, drehen, kopieren oder löschen",
                                   "Einen Dungeon erzeugen und einstellen", "Einzelne Räume ändern und festlegen, was darin erscheint",
-                                  "Möbel, Türen, Werkzeug, Kisten und Lampen aus Mittelalter, Antike und Moderne"};
-        for (int i = 0; i < 4; ++i) {
-            tabButtons_[i] = &button(uiRoot.root, {826.f + i*71.f, 68, 67, 28}, tabNames[i], [this, i]{ showTab(i); });
+                                  "Möbel, Türen, Werkzeug, Kisten und Lampen aus Mittelalter, Antike und Moderne",
+                                  "Bälle und Kisten, die fallen und rollen, und Auslöser, die etwas melden"};
+        for (int i = 0; i < tabCount; ++i) {
+            tabButtons_[i] = &button(uiRoot.root, {826.f + i*tabStep, 68, tabWidth, 28}, tabNames[i], [this, i]{ showTab(i); });
             tabButtons_[i]->tooltip = tabTips[i]; tabButtons_[i]->fontScale = 1.f;
         }
-        tabMarker_ = &uiRoot.root.add<ui::ProgressBar>(); tabMarker_->rect = {826,96,67,4}; tabMarker_->value = 1.f;
+        tabMarker_ = &uiRoot.root.add<ui::ProgressBar>(); tabMarker_->rect = {826,96,tabWidth,4}; tabMarker_->value = 1.f;
         buildObjectTab();
         buildGenerator();
         buildRoomsTab();
         buildThingsTab();
+        buildGameTab();
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
@@ -349,6 +354,7 @@ public:
             std::string error;
             if (!play.update(dt, input, error)) { say("Das Spiel wurde angehalten: " + error); command("game_stop"); }
         }
+        showTriggerMessages();
         {
             const auto* doors = play.running() ? play.doors() : nullptr;
             const int door = doors ? doors->nearest(play.playerFeet()) : -1;
@@ -390,6 +396,7 @@ public:
                     0.02f/0.6f, std::max(0.2f,(b.maximum.z-b.minimum.z)*0.5f+0.15f)/0.6f})});
             }
         }
+        addGameObjects(draws, withProps);
         for (const auto& placement : session_.placements()) {
             const auto* anchor = session_.anchor(placement.id);
             if (!anchor || withProps.count(placement.id)) continue;
@@ -409,6 +416,18 @@ public:
             }
         if (dragPoint_ && thingList_->dragging() && !thingPreviewKey_.empty()) {
             draws.push_back({&thingPreview_,nullptr,math::translate(*dragPoint_)});
+        } else if (dragPoint_ && gameList_->dragging() && gamePreview_ >= 0) {
+            const float size = gameSize_->value.get();
+            if (gamePreview_ == 3) {
+                const float half = std::max(0.5f, size);
+                addZoneEdges({*dragPoint_ - math::Vec3{half,0,half}, *dragPoint_ + math::Vec3{half,2.f,half}}, triggerBar_, draws);
+            } else {
+                fuhgame::physics::BodySettings s;
+                s.shape = gamePreview_ == 0 ? fuhgame::physics::BodyShape::Ball : fuhgame::physics::BodyShape::Box;
+                s.halfExtents = {size*0.5f, size*0.5f, size*0.5f};
+                s.mass = gamePreview_ == 2 ? 20.f : 1.f;
+                draws.push_back({&bodyMeshFor(s),nullptr,math::translate(*dragPoint_ + math::Vec3{0, gameDrop_->value.get() + size*0.5f, 0})});
+            }
         } else if (dragPoint_) {
             const float s = shownWorld_ ? std::max(1.f, worldExtent_/150.f) : 1.f; // dungeons use room scale
             draws.push_back({&selected_,nullptr,math::translate(*dragPoint_ + math::Vec3{0,0.3f*s,0}) * math::scale(math::Vec3{s,s,s})});
@@ -450,7 +469,8 @@ public:
     }
     /// Synthetic gesture through the real UI dispatch (used by --drag and smoke tests).
     /// x/y are viewport pixels (0..564, 0..406).
-    /// ASSET "thing:KIND" drags a period prop from the "Dinge" tab (current era).
+    /// ASSET "thing:KIND" drags a period prop from the "Dinge" tab (current era);
+    /// "game:ball|box|heavy|trigger" a building block from the "Spiel" tab.
     bool simulateDrag(const std::string& asset, float x, float y) {
         DragListBox* list = assets_;
         int index = -1;
@@ -458,6 +478,9 @@ public:
             showTab(3); thingFamily_->selected = 0; refreshThings(); list = thingList_;
             const auto found = std::find(thingKinds_.begin(), thingKinds_.end(), asset.substr(6));
             if (found != thingKinds_.end()) index = int(found - thingKinds_.begin());
+        } else if (asset.rfind("game:", 0) == 0) {
+            showTab(4); list = gameList_;
+            for (int i = 0; i < 4; ++i) if (asset.substr(5) == gameKinds_[i]) index = i;
         } else {
             const auto found = std::find(assetIds_.begin(), assetIds_.end(), asset);
             if (found != assetIds_.end()) index = int(found - assetIds_.begin());
@@ -571,7 +594,9 @@ private:
     std::string headerBase_;
     // World generator panel (shares the inspector's place).
     ui::Panel *objectTab_ = nullptr, *generator_ = nullptr, *roomsTab_ = nullptr, *help_ = nullptr;
-    ui::Button *tabButtons_[4]{}, *apply_ = nullptr;
+    static constexpr int tabCount = 5;
+    static constexpr float tabStep = 56.8f, tabWidth = 53.f;
+    ui::Button *tabButtons_[tabCount]{}, *apply_ = nullptr;
     ui::ProgressBar* tabMarker_ = nullptr; ///< accent bar under the active tab
     int tab_ = 0;
     ui::Label* roomStats_ = nullptr;
@@ -713,8 +738,8 @@ private:
     void showTab(int index) {
         tab_ = index;
         objectTab_->visible = index == 0; generator_->visible = index == 1; roomsTab_->visible = index == 2;
-        thingsTab_->visible = index == 3;
-        tabMarker_->rect.x = 826.f + index*71.f;
+        thingsTab_->visible = index == 3; gameTab_->visible = index == 4;
+        tabMarker_->rect.x = 826.f + index*tabStep;
     }
     void buildObjectTab() {
         auto& inspector = tabPanel("AUSGEWÄHLTES OBJEKT");
@@ -932,6 +957,180 @@ private:
         thingPlacedName_.clear();
     }
     std::string thingPlacedName_;
+
+    // ---- Reiter "Spiel": Bälle, Kisten und Auslöser-Zonen ----
+    static constexpr const char* gameKinds_[4] = {"ball", "box", "heavy", "trigger"};
+    void buildGameTab() {
+        auto& g = tabPanel("SPIEL-BAUSTEINE");
+        gameTab_ = &g;
+        addLabel(g,{0,0,266,18},"In die 3D-Ansicht ziehen:",1.f);
+        gameList_ = &g.add<DragListBox>(); gameList_->rect = {0,20,266,90}; gameList_->itemHeight = 21; gameList_->fontScale = 1.f;
+        gameList_->items = {"Ball (hüpft und rollt)", "Kiste (lässt sich schieben)", "Schwere Kiste", "Auslöser-Zone (unsichtbar)"};
+        gameList_->selected = 0;
+        gameList_->tooltip = "Halte einen Baustein mit der Maus fest und lass ihn in der 3D-Ansicht los.";
+        gameList_->canDrag = [](int item) { return item >= 0 && item < 4; };
+        gameList_->dragMoved = [this](int item, float x, float y) {
+            dragPoint_ = pick(x, y);
+            gamePreview_ = item;
+            say(dragPoint_ ? "Loslassen stellt \"" + gameList_->items[std::size_t(item)] + "\" bei " + pointText(*dragPoint_) + " hin."
+                           : "Ziehe ihn auf den Boden in der 3D-Ansicht.");
+        };
+        gameList_->dropped = [this](int item, float x, float y) {
+            dragPoint_.reset(); gamePreview_ = -1;
+            const auto point = pick(x, y);
+            if (!point) { say("Nicht hingestellt: Lass den Baustein über dem Boden in der 3D-Ansicht los."); return; }
+            placeGame(item, *point);
+        };
+        gameList_->cancelled = [this] { dragPoint_.reset(); gamePreview_ = -1; say("Ziehen abgebrochen."); };
+        auto slider = [&](float y, const char* text, const char* tip, float lo, float hi, float step, float value,
+                          const char* unit, ui::Slider*& out) {
+            addLabel(g,{0,y+6,118,18},text,1.f);
+            out = &g.add<ui::Slider>(); out->rect = {122,y+3,96,20}; out->min = lo; out->max = hi; out->step = step; out->tooltip = tip;
+            auto* label = &addLabel(g,{222,y+6,48,18},"",1.f);
+            auto* control = out;
+            out->value.onChanged().connect([label, control, unit] {
+                std::ostringstream text;
+                if (std::string(unit) == "%") text << int(std::round(control->value.get()*100.f)) << " %";
+                else text << std::fixed << std::setprecision(1) << control->value.get() << ' ' << unit;
+                label->text = text.str(); });
+            out->setValue(value);
+        };
+        slider(118,"Größe","Wie groß der Baustein ist (in Metern)",0.2f,3.f,0.1f,0.8f,"m",gameSize_);
+        slider(148,"Fallhöhe","Wie hoch über dem Boden er beim Spielstart hängt. Dann fällt er herunter.",0.f,8.f,0.5f,3.f,"m",gameDrop_);
+        slider(178,"Sprungkraft","Wie stark Ball und Kiste vom Boden abprallen",0.f,0.9f,0.05f,0.6f,"%",gameBounce_);
+        addLabel(g,{0,214,266,18},"Nur für Auslöser:",1.f).color = {0.62f,0.68f,0.75f,1.f};
+        gameMessage_ = &g.add<ui::LineEdit>(); gameMessage_->rect = {0,234,266,26}; gameMessage_->maxLength = 120;
+        gameMessage_->text = std::string("Geschafft!"); gameMessage_->selectAllOnFocus = true;
+        gameMessage_->tooltip = "Diese Meldung erscheint beim Spielen, wenn jemand in die Zone kommt";
+        gameOnce_ = &g.add<ui::Checkbox>(); gameOnce_->rect = {0,266,120,24}; gameOnce_->label = "Nur einmal"; gameOnce_->fontScale = 1.f;
+        gameOnce_->checked = true; gameOnce_->tooltip = "An: meldet sich nur beim ersten Mal. Aus: jedes Mal.";
+        gameWho_ = &g.add<ui::ComboBox>(); gameWho_->rect = {126,266,140,26}; gameWho_->itemHeight = 22; gameWho_->fontScale = 1.f;
+        gameWho_->items = {"nur Spieler", "nur Dinge", "alle"};
+        gameWho_->selected = 0;
+        gameWho_->tooltip = "Wer die Zone auslöst: du, ein Ball oder eine Kiste, oder alle";
+        auto& place = button(g,{0,304,266,30},"In die Mitte stellen",[this]{
+            const int item = gameList_->selected.get();
+            if (item < 0 || item >= 4) { say("Wähle zuerst einen Baustein in der Liste aus."); return; }
+            math::Vec3 at{0,0,0};
+            if (shownDungeon_)
+                for (const auto& room : shownDungeon_->level.rooms)
+                    if (room.type == fuhglgraphics::procedural::DungeonRoomType::Entrance) at = {room.center.x, 0.f, room.center.z};
+            if (shownWorld_) at.y = shownWorld_->heightAt(at.x, at.z);
+            placeGame(item, at);
+        });
+        place.tooltip = "Stellt den ausgewählten Baustein in die Mitte (im Dungeon: in den Eingang)";
+        const char* tips[] = {"Beim Spielen: Lauf gegen Ball", "oder Kiste, dann schiebst du sie.",
+                              "Auslöser sind unsichtbar, nur", "im Editor siehst du sie grün."};
+        for (int i = 0; i < 4; ++i) addLabel(g,{0,346.f+i*20.f,266,18},tips[i],1.f).color = {0.62f,0.68f,0.75f,1.f};
+    }
+    void placeGame(int item, math::Vec3 at) {
+        if (item < 0 || item >= 4) return;
+        const std::string kind = gameKinds_[item];
+        auto args = objectJson();
+        Json number; number.type = Json::Type::Number;
+        auto round = [](double v) { return std::round(v*100.0)/100.0; };
+        const double size = round(gameSize_->value.get());
+        Json sizes; sizes.type = Json::Type::Array;
+        if (kind == "trigger") {
+            for (double v : {std::max(1.0, size*2.0), 2.0, std::max(1.0, size*2.0)}) { number.number = v; sizes.arr.push_back(number); }
+            args.obj["size"] = sizes;
+            const auto message = gameMessage_->text.get();
+            if (!message.empty()) args.obj["message"] = stringJson(message);
+            Json once; once.type = Json::Type::Bool; once.boolean = gameOnce_->checked.get();
+            args.obj["once"] = once;
+            const char* who[3] = {"player", "things", "any"};
+            args.obj["who"] = stringJson(who[std::clamp(gameWho_->selected.get(), 0, 2)]);
+        } else {
+            args.obj["shape"] = stringJson(kind == "ball" ? "ball" : "box");
+            for (int i = 0; i < 3; ++i) { number.number = size; sizes.arr.push_back(number); }
+            args.obj["size"] = sizes;
+            number.number = round(gameBounce_->value.get()); args.obj["bounce"] = number;
+            number.number = kind == "heavy" ? 20.0 : kind == "ball" ? 0.5 : 2.0; args.obj["mass"] = number;
+            at.y += float(round(gameDrop_->value.get()));
+        }
+        Json translation; translation.type = Json::Type::Array;
+        for (float v : {at.x, at.y, at.z}) { number.number = round(double(v)); translation.arr.push_back(number); }
+        args.obj["translation"] = std::move(translation);
+        gamePlacedName_ = gameList_->items[std::size_t(item)].substr(0, gameList_->items[std::size_t(item)].find(" ("));
+        invoke(kind == "trigger" ? "trigger_create" : "body_create", args);
+        gamePlacedName_.clear();
+    }
+    std::string gamePlacedName_;
+    ui::Panel* gameTab_ = nullptr;
+    DragListBox* gameList_ = nullptr;
+    ui::Slider *gameSize_ = nullptr, *gameDrop_ = nullptr, *gameBounce_ = nullptr;
+    ui::LineEdit* gameMessage_ = nullptr;
+    ui::Checkbox* gameOnce_ = nullptr;
+    ui::ComboBox* gameWho_ = nullptr;
+    int gamePreview_ = -1;          ///< list item being dragged
+    std::size_t messagesShown_ = 0; ///< trigger messages already shown in this run
+    std::map<std::string, fuhgl::render::Mesh> bodyMeshes_; ///< by shape and size
+    fuhgl::render::Mesh triggerBar_, triggerSpent_;
+    const fuhgl::render::Mesh& bodyMeshFor(const fuhgame::physics::BodySettings& s) {
+        std::ostringstream key;
+        key << int(s.shape) << '/' << s.halfExtents.x << '/' << s.halfExtents.y << '/' << s.halfExtents.z;
+        auto found = bodyMeshes_.find(key.str());
+        if (found != bodyMeshes_.end()) return found->second;
+        auto& mesh = bodyMeshes_[key.str()];
+        mesh.setMeshData(fuhgame::runtime::PlayObjects::bodyMesh(s, s.shape == fuhgame::physics::BodyShape::Ball
+            ? math::Vec3{0.85f,0.25f,0.2f} : s.mass >= 10.f ? math::Vec3{0.45f,0.42f,0.4f} : math::Vec3{0.72f,0.52f,0.3f}));
+        return mesh;
+    }
+    /// Twelve thin bars along the edges of a trigger zone (bars_ is a unit cube).
+    void addZoneEdges(const fuhgame::physics::Aabb& b, const fuhgl::render::Mesh& mesh, std::vector<fuhgl::render::DrawItem>& draws) const {
+        const math::Vec3 lo = b.minimum, hi = b.maximum, size = hi - lo;
+        const float t = std::clamp(std::min({size.x, size.y, size.z}) * 0.03f, 0.02f, 0.06f);
+        auto bar = [&](math::Vec3 center, math::Vec3 extent) {
+            draws.push_back({&mesh,nullptr,math::translate(center) * math::scale(extent)});
+        };
+        for (float y : {lo.y, hi.y})
+            for (float z : {lo.z, hi.z}) bar({(lo.x+hi.x)*0.5f, y, z}, {size.x + t, t, t});
+        for (float y : {lo.y, hi.y})
+            for (float x : {lo.x, hi.x}) bar({x, y, (lo.z+hi.z)*0.5f}, {t, t, size.z + t});
+        for (float x : {lo.x, hi.x})
+            for (float z : {lo.z, hi.z}) bar({x, (lo.y+hi.y)*0.5f, z}, {t, size.y, t});
+    }
+    /// Bodies (falling during play) and trigger zone outlines.
+    void addGameObjects(std::vector<fuhgl::render::DrawItem>& draws, std::set<std::string>& drawn) {
+        using fuhgame::runtime::PlayObjects;
+        const auto& play = session_.play();
+        const auto* running = play.running() ? play.objects() : nullptr;
+        if (running) {
+            for (std::size_t i = 0; i < running->bodies().count(); ++i)
+                if (!running->bodies().state(i).lost)
+                    draws.push_back({&bodyMeshFor(running->bodies().settings(i)),nullptr,math::translate(running->bodies().state(i).center)});
+            for (std::size_t i = 0; i < running->triggers().count(); ++i)
+                addZoneEdges(running->triggers().zone(i).bounds, running->triggers().spent(i) ? triggerSpent_ : triggerBar_, draws);
+        }
+        for (const auto& object : session_.gameObjects()) {
+            drawn.insert(object.placement);
+            if (running) continue;
+            if (object.body) {
+                const auto s = PlayObjects::bodySettings(object);
+                const float lift = s.shape == fuhgame::physics::BodyShape::Ball ? s.halfExtents.x : s.halfExtents.y;
+                draws.push_back({&bodyMeshFor(s),nullptr,math::translate(object.origin + math::Vec3{0,lift,0})});
+                if (object.origin.y > 0.05f) // a dashed drop line down to the ground
+                    for (float y = object.origin.y - 0.25f; y > 0.f; y -= 0.5f)
+                        draws.push_back({&triggerSpent_,nullptr,math::translate({object.origin.x, y, object.origin.z}) *
+                            math::scale(math::Vec3{0.04f,0.25f,0.04f})});
+            }
+            if (object.trigger) addZoneEdges(PlayObjects::triggerBounds(object), triggerBar_, draws);
+            if (object.placement == session_.selection()) { // orange plate under the selected building block
+                const float r = object.trigger ? 0.5f*object.trigger->size.x : 0.5f*object.body->size.x;
+                draws.push_back({&selected_,nullptr,math::translate({object.origin.x, 0.02f, object.origin.z}) *
+                    math::scale(math::Vec3{(r+0.15f)/0.6f, 0.02f/0.6f, (r+0.15f)/0.6f})});
+            }
+        }
+    }
+    /// New trigger messages of the running game go to the message box.
+    void showTriggerMessages() {
+        const auto* objects = session_.play().running() ? session_.play().objects() : nullptr;
+        if (!objects) { messagesShown_ = 0; return; }
+        for (; messagesShown_ < objects->messages().size(); ++messagesShown_) {
+            const auto& message = objects->messages()[messagesShown_];
+            say(message.text.empty() ? "Auslöser " + message.placement + " wurde ausgelöst." : message.text);
+        }
+    }
     /// Upload the session's baked period props when the document changed.
     void updatePeriodMeshes() {
         const auto& props = session_.periodProps();
@@ -988,14 +1187,15 @@ private:
         auto& h = panel({270,68,548,542},"HILFE - SO GEHT'S");
         help_ = &h; h.visible = false;
         const char* steps[] = {
-            "1. Bauen: Zieh einen Baustein (links) oder ein Ding (Reiter \"Dinge\") in die 3D-Ansicht.",
+            "1. Bauen: Zieh einen Baustein (links), ein Ding (Reiter \"Dinge\") oder einen Ball, eine Kiste "
+            "oder einen Auslöser (Reiter \"Spiel\") in die 3D-Ansicht.",
             "2. Ändern: Klick ein Objekt in \"Szene\" an. Im Reiter \"Objekt\" kannst du es verschieben, "
             "drehen, größer machen, kopieren oder löschen.",
             "3. Dungeon: Im Reiter \"Welt\" stellst du alles ein und drückst \"Erzeugen\". \"Würfeln\" baut einen neuen.",
             "4. Räume: Klick in der 3D-Ansicht auf einen Raum. Im Reiter \"Räume\" gibst du ihm einen Namen, "
             "machst ihn leer oder zur Schatzkammer. Darunter legst du fest, was in den Räumen erscheint.",
             "5. Spielen: \"Spielen\" startet das Level. Laufen mit WASD oder den Pfeilen, springen mit der "
-            "Leertaste, Türen mit E.",
+            "Leertaste, Türen mit E. Gegen Bälle und Kisten laufen schiebt sie.",
             "6. Hoppla? \"Rückgängig\" (Strg+Z) hilft immer. \"Speichern\" (Strg+S) nicht vergessen!"};
         float y = 0.f;
         for (const char* step : steps) {
@@ -1196,6 +1396,9 @@ private:
     }
     /// Plain-language confirmation of a UI action (the console shows raw JSON).
     std::string friendly(const std::string& name, const Json& result) const {
+        if (name == "body_create" || name == "trigger_create")
+            return gamePlacedName_.empty() ? "Baustein angelegt: " + result.at("asset").str + "."
+                : gamePlacedName_ + " hingestellt. Drück \"Spielen\" und schau, was passiert!";
         if (name == "prop_create") return thingPlacedName_.empty() ? "Ding angelegt: " + result.at("asset").str + "."
             : thingPlacedName_ + " hingestellt. Im Reiter \"Objekt\" kannst du es verschieben und drehen.";
         if (name == "level_place") return "Baustein gesetzt: " + session_.selection() + ". Rechts kannst du ihn verschieben und drehen.";

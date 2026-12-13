@@ -1,0 +1,66 @@
+#pragma once
+
+#include <fuhgame/physics/character_controller.hpp>
+#include <fuhgame/physics/dynamic_bodies.hpp>
+#include <fuhgame/physics/trigger_zones.hpp>
+#include <fuhgame/project/game_components.hpp>
+#include <fuhgl/render/mesh.hpp>
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace fuhgame::runtime {
+
+/// A trigger zone that fired (entered) during play.
+struct PlayMessage {
+    std::uint64_t tick = 0;
+    std::string placement;
+    std::string text; ///< the zone's message ("" when it has none)
+};
+
+/// The bodies and trigger zones of a level at play time, built from its
+/// "physics.body" and "trigger.zone" components. Shared by the editor's play
+/// session and the player so both behave the same. GL-free.
+class PlayObjects {
+public:
+    /// Adds every body (with its follower box) to `world`, which must outlive this.
+    bool build(const std::vector<project::PlacedGameObject>& objects, physics::CollisionWorld& world, std::string& error);
+    /// One fixed tick after the player moved: the player pushes bodies it
+    /// walks into (`move` is the X/Z input), bodies fall and collide, then
+    /// the zones fire. Enter events are appended to messages().
+    bool step(physics::CollisionWorld& world, float seconds, fuhgl::math::Vec3 playerFeet,
+              const physics::CharacterSettings& player, fuhgl::math::Vec2 move, std::uint64_t tick);
+
+    const std::vector<project::PlacedGameObject>& objects() const noexcept { return objects_; }
+    const physics::DynamicBodies& bodies() const noexcept { return bodies_; }
+    const physics::TriggerZones& triggers() const noexcept { return triggers_; }
+    /// Index into objects() of body / zone `index`.
+    std::size_t bodyObject(std::size_t index) const noexcept { return bodyObjects_[index]; }
+    std::size_t triggerObject(std::size_t index) const noexcept { return triggerObjects_[index]; }
+    /// How far a placement's first body has moved from where it was placed.
+    fuhgl::math::Vec3 placementOffset(const std::string& placement) const noexcept;
+    /// Every zone enter so far, oldest first.
+    const std::vector<PlayMessage>& messages() const noexcept { return messages_; }
+    /// Number of collisions faster than 1 m/s so far (for sounds).
+    std::uint64_t impacts() const noexcept { return impacts_; }
+
+    /// Body half extents and center offset above the node origin for a component.
+    static physics::BodySettings bodySettings(const project::PlacedGameObject& object) noexcept;
+    /// Mesh of a body centered on its center: a box, or a ball (UV sphere).
+    static fuhgl::render::MeshData bodyMesh(const physics::BodySettings& settings, fuhgl::math::Vec3 color);
+    /// World box of a trigger component (bottom center at the node origin).
+    static physics::Aabb triggerBounds(const project::PlacedGameObject& object) noexcept;
+
+private:
+    std::vector<project::PlacedGameObject> objects_;
+    physics::DynamicBodies bodies_;
+    physics::TriggerZones triggers_;
+    std::vector<std::size_t> bodyObjects_, triggerObjects_;
+    std::vector<fuhgl::math::Vec3> restCenters_;
+    std::vector<PlayMessage> messages_;
+    std::vector<physics::TriggerEvent> events_;
+    std::uint64_t impacts_ = 0;
+};
+
+} // namespace fuhgame::runtime

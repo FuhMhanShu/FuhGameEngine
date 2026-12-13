@@ -28,7 +28,7 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 26
+assert len(replies[1]["result"]["tools"]) == 28
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
 assert level.read_bytes() == before
@@ -88,6 +88,17 @@ placed = capture("m3-editor-things", [], ["--drag", "thing:chest", "330", "330",
                  expect='"asset":"medieval-anvil-1"', folder=things)
 assert placed != initial, "Period props did not change the viewport"
 assert (things / "prefabs/props/medieval-chest-1.json").is_file()
+# Spiel-Bausteine: drag a ball, a box and a trigger zone from the "Spiel" tab (same project copy).
+blocks = capture("m4-editor-game", [], ["--drag", "game:ball", "300", "200", "--drag", "game:box", "200", "220",
+                                         "--drag", "game:trigger", "280", "120"], expect='"asset":"trigger-1"', folder=things)
+assert blocks != initial, "Building blocks did not change the viewport"
+for name in ("ball-1", "box-1", "trigger-1"):
+    assert (things / "prefabs/game" / (name + ".json")).is_file()
+# Play: saved bodies fall and the zone reports its message.
+played = capture("m4-editor-play", ['body_create {"shape":"ball","size":[0.8,0.8,0.8],"translation":[1.5,3,-2]}',
+                                    'trigger_create {"message":"Geschafft!","translation":[0,0,-5]}', "game_play",
+                                    'game_step {"ticks":70}', 'game_step {"ticks":60,"move":[0,-1]}'],
+                 expect='"text":"Geschafft!"', folder=things)
 # Start screen without a project, then "Neues Projekt" with the dungeon template.
 workspace = destination / "workspace"
 shutil.rmtree(workspace, ignore_errors=True)

@@ -25,6 +25,8 @@ public:
     /// Change a box's layer; 0 switches it off (e.g. an open door). The terrain
     /// layer is reserved. Returns false for an unknown index or that layer.
     bool setBoxLayer(std::size_t index, LayerMask layer) noexcept;
+    /// Move a box (e.g. one following a dynamic body). Rejects invalid bounds.
+    bool setBoxBounds(std::size_t index, const Aabb& bounds) noexcept;
     /// Opt in to residency gating; zero disables it. Configure before activation.
     bool configureChunks(int chunksPerSide) noexcept;
     bool activateChunk(fuhglgraphics::world::ChunkCoord coord, TriangleBvh&& collider);

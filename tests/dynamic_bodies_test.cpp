@@ -1,0 +1,237 @@
+#include <fuhgame/physics/character_controller.hpp>
+#include <fuhgame/physics/dynamic_bodies.hpp>
+#include <fuhgame/physics/trigger_zones.hpp>
+#include <fuhgame/runtime/play_objects.hpp>
+#include <fuhglgraphics/procedural/worldgen.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+
+using namespace fuhgl::math;
+using namespace fuhgame::physics;
+using fuhglgraphics::procedural::GeneratedWorld;
+
+namespace {
+int errors = 0;
+#define CHECK(x) do { if (!(x)) { std::cerr << __LINE__ << ": " #x "\n"; ++errors; } } while(false)
+constexpr float dt = 1.f / 60.f;
+
+GeneratedWorld flat(float height = 0.f) {
+    GeneratedWorld world;
+    world.gridW = world.gridH = 41;
+    world.sizeX = world.sizeZ = 40.f;
+    world.heightScale = 1.f;
+    world.waterLevelWorld = -10.f;
+    world.heightmap.assign(41 * 41, height);
+    return world;
+}
+
+void fallsAndRests() {
+    auto ground = flat();
+    CollisionWorld world(ground);
+    DynamicBodies bodies;
+    BodySettings box;
+    box.bounce = 0.f;
+    std::size_t index = 99;
+    CHECK(bodies.add(box, {0, 5, 0}, world, index) && index == 0);
+    CHECK(world.boxes().size() == 1 && world.boxes()[0].layer == dynamicLayer);
+    BodySettings broken;
+    broken.mass = 0.f;
+    CHECK(!bodies.add(broken, {0, 5, 0}, world, index) && bodies.count() == 1);
+    float lowest = 10.f;
+    bool impact = false;
+    for (int tick = 0; tick < 180; ++tick) {
+        CHECK(bodies.step(world, dt));
+        lowest = std::min(lowest, bodies.state(0).center.y);
+        impact = impact || !bodies.impacts().empty();
+    }
+    CHECK(impact);
+    CHECK(lowest > 0.45f);                                     // never sinks into the ground
+    CHECK(std::fabs(bodies.state(0).center.y - 0.5f) < 0.02f); // rests on it
+    CHECK(bodies.state(0).grounded && bodies.movingCount() == 0);
+    CHECK(std::fabs(world.boxes()[0].bounds.minimum.y) < 0.02f); // follower box moved along
+    CHECK(!bodies.step(world, 0.5f));
+}
+
+void bouncesAndStacks() {
+    auto ground = flat();
+    CollisionWorld world(ground);
+    DynamicBodies bodies;
+    BodySettings ball;
+    ball.shape = BodyShape::Ball;
+    ball.halfExtents = {0.3f, 0.3f, 0.3f};
+    ball.bounce = 0.8f;
+    std::size_t index = 0;
+    CHECK(bodies.add(ball, {0, 4, 0}, world, index));
+    bool landed = false, rose = false;
+    float previous = 4.f;
+    for (int tick = 0; tick < 240; ++tick) {
+        bodies.step(world, dt);
+        const float y = bodies.state(0).center.y;
+        if (y < 0.35f) landed = true;
+        if (landed && y > previous + 0.001f) rose = true;
+        previous = y;
+    }
+    CHECK(landed && rose); // the ball bounced back up
+
+    // Two boxes dropped on each other end up stacked.
+    DynamicBodies stack;
+    BodySettings crate;
+    crate.bounce = 0.f;
+    CHECK(stack.add(crate, {5, 0.5f, 5}, world, index) && stack.add(crate, {5.2f, 3.f, 5}, world, index) &&
+          stack.add(crate, {4.9f, 5.f, 5}, world, index));
+    for (int tick = 0; tick < 300; ++tick) stack.step(world, dt);
+    CHECK(std::fabs(stack.state(0).center.y - 0.5f) < 0.05f);
+    CHECK(std::fabs(stack.state(1).center.y - 1.5f) < 0.08f);
+    CHECK(std::fabs(stack.state(2).center.y - 2.5f) < 0.12f);
+    CHECK(stack.state(1).grounded && stack.state(2).grounded);
+    CHECK(stack.movingCount() == 0); // the stack comes to rest
+}
+
+void wallsAndPushes() {
+    auto ground = flat();
+    CollisionWorld world(ground);
+    CHECK(world.addBox({{{3, 0, -5}, {4, 3, 5}}})); // a wall
+    DynamicBodies bodies;
+    BodySettings box;
+    box.friction = 0.f;
+    std::size_t index = 0;
+    CHECK(bodies.add(box, {0, 0.5f, 0}, world, index));
+    CHECK(bodies.push(0, {6, 0, 0}) && !bodies.push(7, {1, 0, 0}));
+    float farthest = 0.f;
+    for (int tick = 0; tick < 120; ++tick) {
+        bodies.step(world, dt);
+        farthest = std::max(farthest, bodies.state(0).center.x);
+    }
+    CHECK(farthest <= 2.51f && farthest > 2.4f);    // reached the wall, never entered it
+    CHECK(bodies.state(0).velocity.x < 0.f);         // and bounced off
+
+    // Friction stops a sliding box; a ball rolls much farther.
+    DynamicBodies slide;
+    BodySettings rough, ball;
+    rough.friction = 0.8f;
+    ball.shape = BodyShape::Ball;
+    ball.halfExtents = {0.5f, 0.5f, 0.5f};
+    ball.friction = 0.8f;
+    CHECK(slide.add(rough, {-10, 0.5f, -8}, world, index) && slide.add(ball, {-10, 0.5f, 8}, world, index));
+    slide.push(0, {4, 0, 0});
+    slide.push(1, {4, 0, 0});
+    for (int tick = 0; tick < 240; ++tick) slide.step(world, dt);
+    const float boxTravel = slide.state(0).center.x + 10.f, ballTravel = slide.state(1).center.x + 10.f;
+    CHECK(boxTravel > 0.3f && boxTravel < 2.f && slide.movingCount() == 1);
+    CHECK(ballTravel > 3.f * boxTravel);
+
+    // A kinematic obstacle (the player) is not entered.
+    DynamicBodies onPlayer;
+    CHECK(onPlayer.add(box, {-5, 4, 0}, world, index));
+    const Aabb player{{-5.35f, 0, -0.35f}, {-4.65f, 1.8f, 0.35f}};
+    for (int tick = 0; tick < 120; ++tick) onPlayer.step(world, dt, &player);
+    CHECK(std::fabs(onPlayer.state(0).center.y - 2.3f) < 0.05f);
+}
+
+void deterministic() {
+    auto run = [] {
+        auto ground = flat();
+        CollisionWorld world(ground);
+        DynamicBodies bodies;
+        BodySettings settings;
+        std::size_t index = 0;
+        for (int i = 0; i < 6; ++i) {
+            settings.shape = i % 2 ? BodyShape::Ball : BodyShape::Box;
+            settings.bounce = 0.1f * float(i);
+            bodies.add(settings, {0.3f * float(i), 1.f + 1.2f * float(i), 0.1f * float(i)}, world, index);
+        }
+        for (int tick = 0; tick < 300; ++tick) bodies.step(world, dt);
+        Vec3 sum{};
+        for (std::size_t i = 0; i < bodies.count(); ++i) sum = sum + bodies.state(i).center;
+        return sum;
+    };
+    const auto a = run(), b = run();
+    CHECK(a.x == b.x && a.y == b.y && a.z == b.z);
+}
+
+void triggers() {
+    TriggerZones zones;
+    std::size_t index = 0;
+    CHECK(zones.add({{{0, 0, 0}, {2, 2, 2}}, TriggerFilter::Player, true}, index) && index == 0);
+    CHECK(zones.add({{{5, 0, 0}, {7, 2, 2}}, TriggerFilter::Any, false}, index) && index == 1);
+    CHECK(!zones.add({{{1, 0, 0}, {0, 2, 2}}}, index));
+    std::vector<TriggerEvent> events;
+    const Aabb outside{{-3, 0, 0}, {-2, 1, 1}}, inFirst{{0.5f, 0, 0.5f}, {1, 1, 1}}, inSecond{{5.5f, 0, 0.5f}, {6, 1, 1}};
+    zones.update(&outside, nullptr, events);
+    CHECK(events.empty());
+    zones.update(&inFirst, nullptr, events);
+    CHECK(events.size() == 1 && events[0].zone == 0 && events[0].enter && zones.fired(0) == 1 && zones.spent(0));
+    events.clear();
+    zones.update(&outside, nullptr, events);
+    zones.update(&inFirst, nullptr, events);
+    CHECK(events.empty() && zones.fired(0) == 1); // once: fires only one time
+    zones.update(&inSecond, nullptr, events);
+    zones.update(&outside, nullptr, events);
+    zones.update(&inSecond, nullptr, events);
+    CHECK(events.size() == 3 && events[0].enter && !events[1].enter && events[2].enter && zones.fired(1) == 2);
+
+    // A body falling into a zone for things sets it off.
+    auto ground = flat();
+    CollisionWorld world(ground);
+    DynamicBodies bodies;
+    bodies.add(BodySettings{}, {0, 6, 0}, world, index);
+    TriggerZones pit;
+    pit.add({{{-1, 0, -1}, {1, 0.5f, 1}}, TriggerFilter::Bodies, true}, index);
+    events.clear();
+    for (int tick = 0; tick < 120; ++tick) {
+        bodies.step(world, dt);
+        pit.update(&inFirst, &bodies, events);
+    }
+    CHECK(events.size() == 1 && events[0].enter);
+}
+
+void playObjects() {
+    using fuhgame::project::PlacedGameObject;
+    auto ground = flat();
+    CollisionWorld world(ground);
+    std::vector<PlacedGameObject> objects(3);
+    objects[0].placement = "crate"; objects[0].origin = {2, 3, 4};
+    objects[0].body = fuhgame::project::GameBody{};
+    objects[1].placement = "ball"; objects[1].origin = {-3, 0, 0};
+    objects[1].body = fuhgame::project::GameBody{"ball", {0.6f, 0.6f, 0.6f}, 0.5, 0.5, 0.5};
+    objects[2].placement = "goal"; objects[2].origin = {0, 0, -6};
+    objects[2].trigger = fuhgame::project::GameTrigger{{2, 2, 2}, true, "Tor!", "player"};
+    fuhgame::runtime::PlayObjects play;
+    std::string error;
+    CHECK(play.build(objects, world, error) && play.bodies().count() == 2 && play.triggers().count() == 1);
+    const auto zone = play.triggers().zone(0).bounds;
+    CHECK(zone.minimum.y == 0.f && zone.maximum.y == 2.f && zone.minimum.z == -7.f);
+    CharacterController controller;
+    CharacterState player;
+    CHECK(controller.spawn(world, -4.5f, 0.f, player));
+    // Walk east into the ball: it gets kicked along.
+    for (std::uint64_t tick = 1; tick <= 60; ++tick) {
+        controller.step(world, player, {1, 0}, false, dt);
+        play.step(world, dt, player.feet, controller.settings(), {1, 0}, tick);
+    }
+    CHECK(play.placementOffset("ball").x > 1.f);
+    CHECK(std::fabs(play.placementOffset("crate").y + 3.f) < 0.3f); // the crate fell down
+    CHECK(play.placementOffset("nothing").x == 0.f);
+    CHECK(play.messages().empty());
+    // Walk north into the goal zone: one message.
+    for (std::uint64_t tick = 61; tick <= 240; ++tick) {
+        controller.step(world, player, {0, -1}, false, dt);
+        play.step(world, dt, player.feet, controller.settings(), {0, -1}, tick);
+    }
+    CHECK(play.messages().size() == 1 && play.messages()[0].text == "Tor!" && play.messages()[0].placement == "goal");
+}
+} // namespace
+
+int main() {
+    fallsAndRests();
+    bouncesAndStacks();
+    wallsAndPushes();
+    deterministic();
+    triggers();
+    playObjects();
+    if (errors) { std::cerr << errors << " dynamic body check(s) failed\n"; return 1; }
+    std::cout << "Dynamic bodies, trigger zones and play objects passed\n";
+    return 0;
+}

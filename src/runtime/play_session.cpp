@@ -203,6 +203,7 @@ struct PlaySession::State {
     entity::SceneBindings bindings{registry};
     project::LevelInstance level;
     std::vector<project::PlacedPeriodProp> props;
+    PlayObjects objects;
     entity::Entity player;
     fuhglgraphics::scene::Node* playerNode = nullptr;
     physics::CharacterState spawn;
@@ -283,17 +284,20 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
     project::ComponentSchemas schemas;
     project::SceneComponentFactories factories;
     fuhglgraphics::assets::AssetDatabase database;
+    std::vector<project::PlacedGameObject> gameObjects;
     if (!project::registerSceneTransform(schemas, factories, error) || !project::registerPeriodProp(schemas, error) ||
+        !project::registerGameComponents(schemas, error) ||
         !project::instantiateLevel(level, manifest, generators, schemas, root, database, factories,
                                    state->bindings, state->graph, state->level, error) ||
-        !project::bakeLevelPeriodProps(state->registry, state->level, state->props, error)) return false;
+        !project::bakeLevelPeriodProps(state->registry, state->level, state->props, error) ||
+        !project::collectGameObjects(state->registry, state->level, gameObjects, error)) return false;
     // Period props block as their world-space bounds (static boxes).
     const auto addPropBoxes = [&](physics::CollisionWorld& collision) {
         for (const auto& prop : state->props) {
             const physics::StaticBox box{{prop.bounds.minimum, prop.bounds.maximum}};
             if (box.bounds.valid() && !collision.addBox(box)) return fail(error, "Cannot add a prop collider");
         }
-        return true;
+        return state->objects.build(gameObjects, collision, error);
     };
     float originX = 0.f, originZ = 0.f;
     bool spawnPlacement = false;
@@ -372,6 +376,9 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
     if (!state.bindings.applyPose(state.player, pose, pose, 1.f) || !state.bindings.synchronize())
         return fail(error, "Cannot apply the player pose");
     ++state.ticks;
+    if (!state.objects.step(state.collision, static_cast<float>(seconds), character.feet, controller_.settings(),
+                            input.move, state.ticks))
+        return fail(error, "Body simulation failed");
     return streamChunks(error);
 }
 
@@ -405,6 +412,7 @@ const std::vector<project::PlacedPeriodProp>& PlaySession::props() const noexcep
     static const std::vector<project::PlacedPeriodProp> none;
     return state_ ? state_->props : none;
 }
+const PlayObjects* PlaySession::objects() const noexcept { return state_ ? &state_->objects : nullptr; }
 const DungeonDoors* PlaySession::doors() const noexcept { return state_ && state_->dungeon ? &state_->doors : nullptr; }
 const physics::CollisionWorld* PlaySession::collision() const noexcept { return state_ ? &state_->collision : nullptr; }
 

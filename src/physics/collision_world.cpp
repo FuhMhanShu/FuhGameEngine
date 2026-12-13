@@ -78,6 +78,12 @@ bool CollisionWorld::setBoxLayer(std::size_t index, LayerMask layer) noexcept {
     return true;
 }
 
+bool CollisionWorld::setBoxBounds(std::size_t index, const Aabb& bounds) noexcept {
+    if (index >= boxes_.size() || !bounds.valid()) return false;
+    boxes_[index].bounds = bounds;
+    return true;
+}
+
 bool CollisionWorld::configureChunks(int chunksPerSide) noexcept {
     if (!chunks_.empty() || chunksPerSide < 0 || (chunksPerSide > 0 &&
         (terrainSpacing() <= 0.f || chunksPerSide > std::min(terrain_.gridW - 1, terrain_.gridH - 1)))) return false;

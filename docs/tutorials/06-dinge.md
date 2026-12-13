@@ -46,4 +46,4 @@ Stell das zuerst ein und zieh das Ding danach in die Welt.
 Gut zu wissen: Jedes neue Ding wird sofort als kleine Datei im Projektordner gespeichert
 (`prefabs/props/`). Dein Level musst du trotzdem mit **Speichern** sichern.
 
-**Weiter:** [Tutorial 7: Echte Orte](07-echte-orte.md)
+**Weiter:** [Tutorial 7: Bälle, Kisten und Auslöser](07-baelle-und-ausloeser.md)
