@@ -2,7 +2,7 @@
 
 | Bibliothek | Gepinnte Revision | Lizenz |
 | --- | --- | --- |
-| FuhGlGraphics | 493c684213bf0a50b669b7111e7a3adbab737cb2 | [Source-Available v1.0](licenses/FuhGlGraphics.txt) |
+| FuhGlGraphics | cb51c6b0c922db56d54a50289cc29436b7b666f1 | [Source-Available v1.0](licenses/FuhGlGraphics.txt) |
 | FuhGLCore | 2dea2539a518769685e093e6f28e35844b8e7ff4 | [MIT](licenses/FuhGLCore.txt) |
 
 Powered by FuhGlGraphics by FuhMhanShu · [Projekt](https://github.com/FuhMhanShu/FuhGlGraphics)
