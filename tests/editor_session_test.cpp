@@ -179,7 +179,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 19, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 20, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);
@@ -244,6 +244,17 @@ int main(int argc, char** argv) {
                !edits.anchor("beacon-copy") && edits.selection() == "beacon-copy-2", "Delete") ||
         !check(edits.console("command_undo", response, error) && edits.anchor("beacon-copy") && edits.selection() == "beacon-copy-2", "Undo delete") ||
         !check(!edits.console(R"(level_delete {"id":"nothing"})", response, error), "Reject unknown delete")) return 1;
+    // Placing a prefab (the drag-and-drop path) creates an authored, selected placement.
+    const auto beforePlace = edits.placements().size();
+    if (!check(edits.console(R"(level_place {"prefabAsset":"marker","translation":[2,0,-4]})", response, error) &&
+               response.at("id").asString() == "marker-1" && edits.selection() == "marker-1" &&
+               edits.placements().size() == beforePlace + 1 && edits.anchor("marker-1")->translation.z == -4.f, "Place prefab") ||
+        !check(edits.console(R"(level_place {"prefabAsset":"marker"})", response, error) && response.at("id").asString() == "marker-2", "Auto ID") ||
+        !check(!edits.console(R"(level_place {"prefabAsset":"marker","id":"platform"})", response, error), "Reject taken place id") ||
+        !check(!edits.console(R"(level_place {"prefabAsset":"missing"})", response, error), "Reject unknown asset") ||
+        !check(!edits.console(R"(level_place {"prefabAsset":"marker","colour":1})", response, error), "Reject unknown argument") ||
+        !check(edits.console("command_undo", response, error) && edits.console("command_undo", response, error) &&
+               edits.placements().size() == beforePlace && !edits.anchor("marker-1"), "Undo place")) return 1;
     const auto beforeBatch = edits.history().depth();
     if (!check(edits.console(R"(command_batch {"commands":[
             {"tool":"level_duplicate","arguments":{"id":"platform","newId":"platform-2"}},

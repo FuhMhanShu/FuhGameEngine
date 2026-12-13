@@ -78,7 +78,7 @@ vertrauenswürdige Module, nicht beliebige ausführbare Asset-Daten.
 
 Die GL-3.3-Oberfläche nutzt die gepinnten FuhGlGraphics-Widgets und den FuhGLCore-ForwardRenderer. Projekt, Startlevel, Platzierungen, Prefab-Entity-IDs und vorhandene Manifest-Assets sind sichtbar. Der Viewport zeichnet bewusst farbige Platzhalter aus dem tatsächlich materialisierten Node-Teilbaum, noch keine importierten Spielmodelle. Die neun TRS-Werte im Inspector werden mit „Apply transform“ als ein Command übernommen. Der Laufzeitpfad für Spiele bleibt GL 3.1.
 
-Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nutzt newline-delimited JSON-RPC 2.0 mit `initialize`, `ping`, `tools/list` und `tools/call`. Beide verwenden dieselbe Session und dieselben stabilen IDs, Validierungen und Commands. Kein Fernzugriff auf eine bereits geöffnete GUI und keine gleichzeitige Bearbeitung desselben Projektordners: der MCP-Host öffnet eine eigene Session. Der Host akzeptiert keine beliebigen Pfade oder ausführbaren Skripte. `project_save` schreibt das Manifest (nur wenn geändert) und das Startlevel; alle anderen Commands bleiben im Speicher. Einzige Ausnahme sind die von `geo_import` heruntergeladenen Dateien. Undo/Redo laufen über die `CommandStack` aus FuhGlGraphics: jede Dokumentänderung ist ein Command mit vollständigem Vorher-/Nachher-Zustand des Level-Dokuments, begrenzt auf 32 Schritte; ein Log hält die letzten 256 Execute-/Undo-/Redo-Einträge. Ein fehlgeschlagenes Undo oder Redo lässt das Dokument unverändert. Undo/Redo stellen auch die Auswahl wieder her. `command_batch` führt bis zu 64 Edit-Edit-Commands (`level_set_transform`, `level_delete`, `level_duplicate`, `level_snap_to_ground`) als eine Transaktion aus: alle gelingen und bilden einen Undo-Schritt, sonst ändert sich nichts. Änderungen ohne Wirkung erzeugen keinen Eintrag. Die Replay-Datensätze (`{"cmd", "arguments"}`) aus `command_history` bauen das Dokument auf dem ungespeicherten Ausgangsprojekt in derselben Reihenfolge wieder auf. Generierte Platzierungen werden über Hybrid-Overrides geändert; Generatoren müssen nativ registriert sein (die Shell liefert noch keine Fachgeneratoren mit).
+Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nutzt newline-delimited JSON-RPC 2.0 mit `initialize`, `ping`, `tools/list` und `tools/call`. Beide verwenden dieselbe Session und dieselben stabilen IDs, Validierungen und Commands. Kein Fernzugriff auf eine bereits geöffnete GUI und keine gleichzeitige Bearbeitung desselben Projektordners: der MCP-Host öffnet eine eigene Session. Der Host akzeptiert keine beliebigen Pfade oder ausführbaren Skripte. `project_save` schreibt das Manifest (nur wenn geändert) und das Startlevel; alle anderen Commands bleiben im Speicher. Einzige Ausnahme sind die von `geo_import` heruntergeladenen Dateien. Undo/Redo laufen über die `CommandStack` aus FuhGlGraphics: jede Dokumentänderung ist ein Command mit vollständigem Vorher-/Nachher-Zustand des Level-Dokuments, begrenzt auf 32 Schritte; ein Log hält die letzten 256 Execute-/Undo-/Redo-Einträge. Ein fehlgeschlagenes Undo oder Redo lässt das Dokument unverändert. Undo/Redo stellen auch die Auswahl wieder her. `command_batch` führt bis zu 64 Edit-Edit-Commands (`level_set_transform`, `level_place`, `level_delete`, `level_duplicate`, `level_snap_to_ground`) als eine Transaktion aus: alle gelingen und bilden einen Undo-Schritt, sonst ändert sich nichts. Änderungen ohne Wirkung erzeugen keinen Eintrag. Die Replay-Datensätze (`{"cmd", "arguments"}`) aus `command_history` bauen das Dokument auf dem ungespeicherten Ausgangsprojekt in derselben Reihenfolge wieder auf. Generierte Platzierungen werden über Hybrid-Overrides geändert; Generatoren müssen nativ registriert sein (die Shell liefert noch keine Fachgeneratoren mit).
 
 | Tool | Zweck |
 | --- | --- |
@@ -88,6 +88,7 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `level_set_transform` | ID, translation, rotation-degrees und scale (je 3 Zahlen) |
 | `level_delete` | Platzierung löschen; generierte Inhalte erhalten einen Entfernen-Override |
 | `level_snap_to_ground` | Höhe einer Platzierung auf den Boden der Level-Welt an ihrem X/Z setzen |
+| `level_place` | Prefab-Asset als neue authored Platzierung setzen (`id` optional, sonst `<prefab>-1`, `-2` …; TRS optional), wird ausgewählt |
 | `level_duplicate` | Kopie als neue authored Platzierung (`newId` optional, sonst `<id>-copy`), wird ausgewählt |
 | `geo_import` | Echtes Gelände und OSM-Daten für eine Bounding-Box laden und als Level-Welt setzen |
 | `command_batch` | Mehrere Edit-Commands als eine Transaktion und ein Undo-Schritt |
@@ -109,6 +110,19 @@ Prefab, Variante und Transform in eine neue authored Platzierung und wählt sie 
 generierten Vorlagen. Der Inspector hat dafür die Buttons „Duplicate“ und „Delete“. Beide
 Commands sind undo-fähig und in `command_batch` erlaubt. „Snap“ (`level_snap_to_ground`) setzt die ausgewählte Platzierung auf den
 Boden der Level-Welt; ohne Welt meldet der Command einen Fehler.
+
+### Drag-and-Drop
+
+Ein Prefab aus dem Asset-Browser lässt sich mit gedrückter linker Maustaste in den
+3D-Viewport ziehen. Ab 6 px Bewegung beginnt der Drag; die Konsole zeigt den Zielpunkt und ein
+oranger Vorschau-Würfel steht am Boden. Der Zielpunkt kommt aus einem Strahl durch den
+Mauszeiger: mit Geo-Welt geschnitten mit dem Höhenfeld (Ray-March plus Bisektion), sonst mit
+dem Boden y = 0. Beim Loslassen ruft der Editor `level_place` mit der auf Zentimeter
+gerundeten Position auf; die neue Platzierung ist ausgewählt und per Undo entfernbar. Loslassen
+außerhalb des Bodens oder Escape bricht ab. Welt-Assets (`[WORLD]`, Höhenkarte und OSM-Daten)
+und fehlende Assets lassen sich nicht ziehen. Für Skripte und den Smoke-Test spielt
+`--drag ASSET X Y` (Viewport-Pixel, nur mit `--screenshot`) die Geste über die echte
+UI-Ereignisverarbeitung ab.
 
 ### Play-Sitzung
 

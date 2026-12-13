@@ -41,6 +41,10 @@ Json toolCatalog() {
     add("level_select", "Select an existing placement by stable ID.", idSchema);
     add("level_inspect", "Read a placement and its native prefab entity IDs.", idSchema);
     add("level_set_transform", "Replace a placement's complete local TRS; generated content becomes a hybrid override.", transform);
+    add("level_place", "Place a prefab asset as a new authored placement and select it (drag-and-drop uses this). "
+        "id is optional (default <prefab>-<n>); TRS defaults to identity.",
+        schema(obj({{"prefabAsset", id}, {"variantAsset", id}, {"id", id}, {"translation", triple},
+            {"rotation-degrees", triple}, {"scale", triple}}), arr({str("prefabAsset")})));
     add("level_snap_to_ground", "Set a placement's height to the level world's ground at its X/Z (undoable).", idSchema);
     add("level_delete", "Delete a placement; generated content gets a removal override.", idSchema);
     add("level_duplicate", "Copy a placement as a new authored placement and select it; newId is optional (default <id>-copy).",
@@ -55,7 +59,7 @@ Json toolCatalog() {
             {"grid", obj({{"type", str("integer")}, {"minimum", numberValue(33)}, {"maximum", numberValue(1025)}})}}),
             arr({str("id"), str("bbox"), str("zoom")})));
     const auto step = obj({{"type", str("object")}, {"properties", obj({{"tool", obj({{"type", str("string")},
-        {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground")})}})}, {"arguments", obj({{"type", str("object")}})}})},
+        {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground"), str("level_place")})}})}, {"arguments", obj({{"type", str("object")}})}})},
         {"required", arr({str("tool")})}, {"additionalProperties", boolean(false)}});
     const auto batch = schema(obj({{"label", obj({{"type", str("string")}, {"maxLength", numberValue(128)}})},
         {"commands", obj({{"type", str("array")}, {"items", step}, {"minItems", numberValue(1)}, {"maxItems", numberValue(64)}})}}),
