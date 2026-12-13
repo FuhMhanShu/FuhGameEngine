@@ -175,7 +175,7 @@ bool propChecks(const fs::path& source) {
         !check(session.console(R"(level_place {"prefabAsset":"medieval-crate-3","translation":[3,0,0]})", response, error) &&
                session.periodProps().size() == 2, "Place the prop prefab again")) return false;
     // Do not overwrite: a file with other content blocks the ID.
-    { std::ofstream other(temporary.path / "prefabs/props/medieval-crate-4.json"); other << "{}\n"; }
+    { std::ofstream other(temporary.path / "prefabs/props/medieval-crate-4.json", std::ios::binary); other << "{}\n"; }
     if (!check(!session.console(R"(prop_create {"era":"medieval","kind":"crate","seed":4})", response, error) &&
                error.find("exists") != std::string::npos && fileText(temporary.path / "prefabs/props/medieval-crate-4.json") == "{}\n", "Never overwrite")) return false;
     // Play: the crate blocks the walk north.
