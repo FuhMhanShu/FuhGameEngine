@@ -36,13 +36,14 @@ print("MCP stdio: initialize, discovery, transform, inspection and no implicit s
 def chunk(kind, data):
     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
-def capture(name, commands, extra=()):
+def capture(name, commands, extra=(), expect=None):
     ppm = destination / (name + ".ppm")
     args = [str(editor), str(project), "--screenshot", str(ppm), *extra]
     for command in commands:
         args += ["--console", command]
     result = subprocess.run(args, check=True, timeout=60, capture_output=True, text=True)
     print(result.stdout, end="")
+    assert expect is None or expect in result.stdout, f"{name}: missing {expect!r}"
     magic, dimensions, maxval, pixels = ppm.read_bytes().split(b"\n", 3)
     w, h = map(int, dimensions.split())
     assert magic == b"P6" and maxval == b"255" and (w, h) == (1120, 720)
@@ -72,5 +73,11 @@ assert initial != generated, "Generator panel did not create a dungeon"
 emptied = capture("m3-editor-room-override", [], ["--generator", "--click", "Generate", "--view-click", "224", "150",
                                                   "--click", "Empty", "--click", "Set room"])
 assert emptied != generated, "Room override did not change the viewport"
+# Spawn rules in the panel: "Add" stores the default rule (every room but the entrance, first prefab).
+spawned = capture("m3-editor-spawn-rules", [], ["--generator", "--click", "Generate", "--click", "Spawns", "--click", "Add"],
+                  expect='"spawnRules":[{"count":1,"prefabAsset":"marker","roomType":null,"tag":null}]')
+assert spawned != generated, "Spawn markers did not change the viewport"
+capture("m3-editor-spawn-delete", [], ["--generator", "--click", "Generate", "--click", "Spawns", "--click", "Add",
+                                       "--rule", "0", "--click", "Del"], expect='"spawnRules":[]')
 assert level.read_bytes() == before, "Screenshot commands changed project files"
 print("Editor framebuffer readback, AI-driven viewport change and source preservation passed")

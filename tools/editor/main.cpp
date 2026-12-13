@@ -441,17 +441,20 @@ public:
         return true;
     }
     /// Clicks room `index` in the generator's room list (real UI events).
-    bool clickRoom(int index) {
+    bool clickRoom(int index) { return clickRow(*roomList_, index, "--room") && selectedRoom_ == index; }
+    /// Clicks row `index` of the spawn-rule list (the last row is "(new rule)").
+    bool clickRule(int index) { return clickRow(*ruleList_, index, "--rule") && selectedRule_ == index; }
+    bool clickRow(ui::ListBox& list, int index, const char* option) {
         uiRoot.layout();
-        if (!generator_->visible || index < 0 || index >= int(roomList_->items.size())) {
-            std::cerr << "--room: no room " << index << " in the open generator panel\n"; return false;
+        if (!generator_->visible || !list.visible || index < 0 || index >= int(list.items.size())) {
+            std::cerr << option << ": no row " << index << " in the open generator panel\n"; return false;
         }
-        roomList_->ensureVisible(index);
+        list.ensureVisible(index);
         ui::Event e; e.type = ui::EventType::MouseButton;
-        e.x = roomList_->abs.x + 30.f; e.y = roomList_->abs.y + (index + 0.5f)*roomList_->itemHeight - roomList_->scroll;
+        e.x = list.abs.x + 30.f; e.y = list.abs.y + (index + 0.5f)*list.itemHeight - list.scroll;
         e.down = true; uiRoot.dispatch(e);
         e.down = false; uiRoot.dispatch(e);
-        return selectedRoom_ == index;
+        return true;
     }
     /// Presses the visible, enabled button with this caption through the UI dispatch.
     bool click(const std::string& caption) {
@@ -502,6 +505,82 @@ private:
     ui::Checkbox* roomEmpty_ = nullptr;
     ui::Button* roomSet_ = nullptr;
     int selectedRoom_ = -1;
+    // Spawn rules: shown instead of the room section ("Spawns" / "Rooms").
+    ui::Button *sectionToggle_ = nullptr, *ruleSet_ = nullptr, *ruleDelete_ = nullptr;
+    ui::ListBox* ruleList_ = nullptr;
+    ui::ComboBox *ruleMatch_ = nullptr, *rulePrefab_ = nullptr;
+    ui::LineEdit* ruleCount_ = nullptr;
+    bool spawnSection_ = false;
+    int selectedRule_ = -1;                 ///< -1 or rules.size() = "(new rule)"
+    std::vector<std::string> matchTags_, matchTypes_, prefabIds_; ///< per combo item
+    static std::string ruleText(const fuhgame::project::DungeonSpawnRule& rule) {
+        std::string where = !rule.tag.empty() ? "<" + rule.tag + ">" : "";
+        if (!rule.roomType.empty()) where += (where.empty() ? "" : " ") + rule.roomType;
+        return std::to_string(rule.count) + "x " + rule.prefabAssetId + " in " + (where.empty() ? "all rooms" : where);
+    }
+    void showSpawnSection(bool spawns) {
+        spawnSection_ = spawns;
+        roomList_->visible = roomTag_->visible = roomEmpty_->visible = roomSet_->visible = !spawns;
+        ruleList_->visible = ruleMatch_->visible = rulePrefab_->visible = ruleCount_->visible =
+            ruleSet_->visible = ruleDelete_->visible = spawns;
+        sectionToggle_->text = spawns ? "Rooms" : "Spawns";
+    }
+    /// Rule fields show the selected rule (defaults for a new one).
+    void refreshRuleFields() {
+        const auto& world = session_.level().world;
+        const bool dungeon = world && world->kind == fuhgame::project::LevelWorldKind::Dungeon;
+        const auto rules = dungeon ? world->dungeon.spawnRules : std::vector<fuhgame::project::DungeonSpawnRule>{};
+        const bool existing = selectedRule_ >= 0 && selectedRule_ < int(rules.size());
+        fuhgame::project::DungeonSpawnRule rule;
+        if (existing) rule = rules[std::size_t(selectedRule_)];
+        int match = 0;
+        for (std::size_t i = 0; i < matchTags_.size(); ++i)
+            if (matchTags_[i] == rule.tag && matchTypes_[i] == rule.roomType) match = int(i);
+        ruleMatch_->selected = match;
+        const auto prefab = std::find(prefabIds_.begin(), prefabIds_.end(), rule.prefabAssetId);
+        rulePrefab_->selected = prefab != prefabIds_.end() ? int(prefab - prefabIds_.begin()) : prefabIds_.empty() ? -1 : 0;
+        ruleCount_->text = std::to_string(rule.count);
+        const bool editable = dungeon && !session_.play().running();
+        ruleMatch_->enabled = rulePrefab_->enabled = ruleCount_->enabled = ruleSet_->enabled = editable && !prefabIds_.empty();
+        ruleDelete_->enabled = editable && existing;
+        ruleSet_->text = existing ? "Set" : "Add";
+    }
+    static Json ruleJson(const fuhgame::project::DungeonSpawnRule& rule) {
+        auto item = objectJson();
+        item.obj["tag"] = rule.tag.empty() ? Json{} : stringJson(rule.tag);
+        item.obj["roomType"] = rule.roomType.empty() ? Json{} : stringJson(rule.roomType);
+        item.obj["prefabAsset"] = stringJson(rule.prefabAssetId);
+        Json count; count.type = Json::Type::Number; count.number = rule.count;
+        item.obj["count"] = count;
+        return item;
+    }
+    /// Add, replace (Set) or delete one rule: the whole list goes to
+    /// dungeon_spawn_rules as one undo step.
+    void applyRule(bool remove) {
+        const auto& world = session_.level().world;
+        if (!world || world->kind != fuhgame::project::LevelWorldKind::Dungeon) return;
+        auto rules = world->dungeon.spawnRules;
+        const bool existing = selectedRule_ >= 0 && selectedRule_ < int(rules.size());
+        if (remove) {
+            if (!existing) return;
+            rules.erase(rules.begin() + selectedRule_);
+        } else {
+            const int match = ruleMatch_->selected.get(), prefab = rulePrefab_->selected.get();
+            Json count;
+            if (!io::parseJson(ruleCount_->text.get(), count) || !count.isNumber() || std::trunc(count.number) != count.number ||
+                count.number < 1 || count.number > 4) { consoleOutput_->text = "ERROR > count must be an integer 1..4"; return; }
+            if (match < 0 || match >= int(matchTags_.size()) || prefab < 0 || prefab >= int(prefabIds_.size())) return;
+            fuhgame::project::DungeonSpawnRule rule{matchTags_[std::size_t(match)], matchTypes_[std::size_t(match)],
+                                                    prefabIds_[std::size_t(prefab)], int(count.number)};
+            if (existing) rules[std::size_t(selectedRule_)] = rule;
+            else { rules.push_back(rule); selectedRule_ = int(rules.size()) - 1; }
+        }
+        auto args = objectJson();
+        Json list; list.type = Json::Type::Array;
+        for (const auto& rule : rules) list.arr.push_back(ruleJson(rule));
+        args.obj["rules"] = list;
+        invoke("dungeon_spawn_rules", args);
+    }
     /// Override fields show the selected room's current override.
     void refreshRoomOverride() {
         const auto content = session_.dungeon();
@@ -570,6 +649,20 @@ private:
         roomTag_->placeholder = "tag"; roomTag_->selectAllOnFocus = true;
         roomEmpty_ = &g.add<ui::Checkbox>(); roomEmpty_->rect = {104,382,78,24}; roomEmpty_->label = "Empty";
         roomSet_ = &button(g,{186,381,80,26},"Set room",[this]{ applyRoomOverride(); });
+        worldNote_->rect = {0,288,190,18};
+        sectionToggle_ = &button(g,{196,284,70,22},"Spawns",[this]{ showSpawnSection(!spawnSection_); });
+        ruleList_ = &g.add<ui::ListBox>(); ruleList_->rect = {0,326,266,50}; ruleList_->itemHeight = 19; ruleList_->fontScale = 1.f;
+        ruleList_->selected.onChanged().connect([this] {
+            if (refreshing_) return;
+            selectedRule_ = ruleList_->selected.get();
+            refreshRuleFields();
+        });
+        ruleMatch_ = &g.add<ui::ComboBox>(); ruleMatch_->rect = {0,381,80,26}; ruleMatch_->itemHeight = 20;
+        rulePrefab_ = &g.add<ui::ComboBox>(); rulePrefab_->rect = {84,381,76,26}; rulePrefab_->itemHeight = 20;
+        ruleCount_ = &g.add<ui::LineEdit>(); ruleCount_->rect = {164,381,20,26}; ruleCount_->maxLength = 1; ruleCount_->selectAllOnFocus = true;
+        ruleSet_ = &button(g,{188,381,38,26},"Add",[this]{ applyRule(false); });
+        ruleDelete_ = &button(g,{230,381,36,26},"Del",[this]{ applyRule(true); });
+        showSpawnSection(false);
     }
     void showGenerator(bool show) {
         generator_->visible = show; inspector_->visible = !show;
@@ -629,15 +722,18 @@ private:
         reroll_->enabled = editable && dungeon;
         clearWorld_->enabled = editable && world.has_value();
         generate_->text = dungeon ? "Apply" : world ? "Replace geo world" : "Generate";
-        worldNote_->text = !world ? "No world: fields show the defaults." : dungeon ? "One undo step per Apply or Reroll."
+        worldNote_->text = !world ? "No world: defaults." : dungeon ? "One undo step each."
                                   : "Geo world: Replace swaps it (Undo restores).";
         roomList_->items.clear();
         worldStats_->text = std::string{};
+        sectionToggle_->visible = false;
+        if (!session_.dungeon() && spawnSection_) showSpawnSection(false);
         if (const auto content = session_.dungeon()) {
             const auto& level = content->level;
             worldStats_->text = std::to_string(level.rooms.size()) + " rooms, " +
                                 std::to_string(content->props.size()) + " props, " +
                                 std::to_string(content->spawns.size()) + " spawns";
+            sectionToggle_->visible = true;
             for (const auto& room : level.rooms) {
                 std::string tag = room.id == level.entrance ? "  [IN]" : room.id == level.exit ? "  [EXIT]" : "";
                 if (room.id < content->roomTags.size() && !content->roomTags[room.id].empty()) tag += "  <" + content->roomTags[room.id] + ">";
@@ -649,6 +745,34 @@ private:
         if (selectedRoom_ >= int(roomList_->items.size())) selectedRoom_ = -1;
         roomList_->selected = selectedRoom_;
         refreshRoomOverride();
+        // Spawn rules: match choices are all rooms, each override tag and each room type.
+        matchTags_ = {""}; matchTypes_ = {""}; ruleMatch_->items = {"all rooms"};
+        if (dungeon)
+            for (const auto& o : world->dungeon.roomOverrides)
+                if (!o.tag.empty() && std::find(matchTags_.begin(), matchTags_.end(), o.tag) == matchTags_.end()) {
+                    matchTags_.push_back(o.tag); matchTypes_.push_back(""); ruleMatch_->items.push_back("<" + o.tag + ">");
+                }
+        if (dungeon)
+            for (const auto& rule : world->dungeon.spawnRules) // keep tags whose override is gone selectable
+                if (!rule.tag.empty() && std::find(matchTags_.begin(), matchTags_.end(), rule.tag) == matchTags_.end()) {
+                    matchTags_.push_back(rule.tag); matchTypes_.push_back(rule.roomType); ruleMatch_->items.push_back("<" + rule.tag + ">");
+                }
+        for (const char* type : {"entrance", "exit", "hall", "chamber", "storage", "vault", "workshop"}) {
+            matchTags_.push_back(""); matchTypes_.push_back(type); ruleMatch_->items.push_back(type);
+        }
+        prefabIds_.clear(); rulePrefab_->items.clear();
+        for (const auto& asset : session_.manifest().assets)
+            if (!world || (asset.id != world->heightmapAssetId && asset.id != world->featuresAssetId)) {
+                prefabIds_.push_back(asset.id); rulePrefab_->items.push_back(asset.id);
+            }
+        refreshing_ = true;
+        ruleList_->items.clear();
+        if (dungeon) for (const auto& rule : world->dungeon.spawnRules) ruleList_->items.push_back(ruleText(rule));
+        if (dungeon) ruleList_->items.push_back("(new rule)");
+        if (selectedRule_ < 0 || selectedRule_ >= int(ruleList_->items.size())) selectedRule_ = int(ruleList_->items.size()) - 1;
+        ruleList_->selected = selectedRule_;
+        refreshing_ = false;
+        refreshRuleFields();
     }
     float worldExtent_ = 0.f;
     ui::ListBox *sceneList_ = nullptr, *entities_ = nullptr;
@@ -823,7 +947,7 @@ bool capture(const Target& screen, const std::string& path) {
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::cerr << "Usage: fuhgame_editor PROJECT_DIR [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL] [--room N] [--view-click X Y] OR --mcp PROJECT_DIR\n";
+        std::cerr << "Usage: fuhgame_editor PROJECT_DIR [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL] [--room N] [--rule N] [--view-click X Y] OR --mcp PROJECT_DIR\n";
         return 2;
     }
     ed::Session session; std::string error;
@@ -845,6 +969,7 @@ int main(int argc, char** argv) {
         else if (arg == "--generator") generator = true;
         else if (arg == "--click" && i+1 < argc) clicks.push_back({0, argv[++i]});
         else if (arg == "--room" && i+1 < argc) clicks.push_back({1, argv[++i]});
+        else if (arg == "--rule" && i+1 < argc) clicks.push_back({3, argv[++i]});
         else if (arg == "--view-click" && i+2 < argc) {
             clicks.push_back({2, {}, std::strtof(argv[i+1], nullptr), std::strtof(argv[i+2], nullptr)}); i += 2;
         }
@@ -877,7 +1002,8 @@ int main(int argc, char** argv) {
         if (!drags.empty() || !clicks.empty()) shell.frame(width,height,&target,1.f/60.f); // camera + layout
         for (const auto& action : clicks)
             if (!(action.kind == 2 ? shell.clickViewport(action.x, action.y) :
-                  action.kind == 1 ? shell.clickRoom(std::atoi(action.text.c_str())) : shell.click(action.text))) return 1;
+                  action.kind == 1 ? shell.clickRoom(std::atoi(action.text.c_str())) :
+                  action.kind == 3 ? shell.clickRule(std::atoi(action.text.c_str())) : shell.click(action.text))) return 1;
         for (const auto& drag : drags)
             if (!shell.simulateDrag(drag.asset, drag.x, drag.y)) { std::cerr << "Drag-and-drop of " << drag.asset << " failed\n"; return 1; }
         shell.frame(width,height,&target,1.f/60.f);
