@@ -135,7 +135,8 @@ dieselben Werte ergeben immer denselben Raumgraphen (`topologyHash`).
 Architektur-Meshes und die gebackenen Requisiten (`LevelDungeonContent`). Böden liegen auf y = 0,
 das Raster liegt um den Ursprung; Decken werden nicht erzeugt. Editor, Play-Sitzung und
 `fuhgame_player` nutzen denselben Aufruf. Kollision: Böden, Wände und Zierleisten als
-Dreiecke, Möbel als Boxen; Türen bleiben offen (sie haben noch keine Öffnen-Logik). Die Figur
+Dreiecke, Möbel als Boxen, geschlossene Türen als Boxen über dem Portal (öffnen mit
+[Interagieren](editor.md#türen)). Die Figur
 startet bei der Platzierung `spawn`, sonst frei im Eingangsraum mit Blick zum ersten Portal.
 
 ### Raum-Overrides

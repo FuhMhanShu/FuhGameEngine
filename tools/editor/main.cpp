@@ -218,7 +218,7 @@ public:
         auto world = session_.world();
         auto dungeon = session_.dungeon();
         if (world == shownWorld_ && dungeon == shownDungeon_) return;
-        shownWorld_ = world; shownDungeon_ = dungeon; worldMeshes_.clear(); worldModels_.clear(); worldExtent_ = 0.f;
+        shownWorld_ = world; shownDungeon_ = dungeon; worldMeshes_.clear(); worldModels_.clear(); propMeshes_.clear(); worldExtent_ = 0.f;
         if (dungeon) {
             // Architecture in world space, then every baked prop at its pose.
             for (const auto* part : {&dungeon->level.floors, &dungeon->level.walls, &dungeon->level.trim}) {
@@ -226,6 +226,7 @@ public:
                 worldMeshes_.emplace_back(); worldMeshes_.back().setMeshData(*part); worldModels_.push_back(math::Mat4{});
             }
             for (const auto& prop : dungeon->props) {
+                propMeshes_.push_back(prop.mesh.vertices.empty() ? -1 : int(worldMeshes_.size()));
                 if (prop.mesh.vertices.empty()) continue;
                 worldMeshes_.emplace_back(); worldMeshes_.back().setMeshData(prop.mesh);
                 worldModels_.push_back(math::translate(prop.position) * math::rotateY(prop.yaw));
@@ -258,6 +259,7 @@ public:
                           key == 'a' || key == ui::KeyLeft ? 2 : key == 'd' || key == ui::KeyRight ? 3 : -1;
         if (index >= 0) keys_[index] = event.keyDown;
         if (key == ' ' && event.keyDown) jump_ = true;
+        if (key == 'e' && event.keyDown) interact_ = true;
     }
     void frame(int w, int h, const Target* screen, float dt) {
         updateWorld();
@@ -267,13 +269,25 @@ public:
             fuhgame::runtime::PlayInput input;
             input.move = {float(keys_[3]) - float(keys_[2]), float(keys_[1]) - float(keys_[0])};
             input.jump = jump_; jump_ = false;
+            input.interact = interact_; interact_ = false;
             std::string error;
             if (!play.update(dt, input, error)) { consoleOutput_->text = "ERROR > play: " + error; command("game_stop"); }
+        }
+        {
+            const auto* doors = play.running() ? play.doors() : nullptr;
+            const int door = doors ? doors->nearest(play.playerFeet()) : -1;
+            header_->text = headerBase_ + (door < 0 ? "" : doors->open(std::size_t(door)) ? "  E: close" : "  E: open");
         }
         viewport_.framebuffer.bind();
         std::vector<fuhgl::render::DrawItem> draws;
         if (shownWorld_ || shownDungeon_) {
+            const std::size_t first = draws.size();
             for (std::size_t i = 0; i < worldMeshes_.size(); ++i) draws.push_back({&worldMeshes_[i],nullptr,worldModels_[i]});
+            // Doors of the running game: open ones are slid into the wall.
+            if (const auto* doors = play.running() ? play.doors() : nullptr)
+                for (std::size_t d = 0; d < doors->count(); ++d)
+                    if (doors->prop(d) < propMeshes_.size() && propMeshes_[doors->prop(d)] >= 0)
+                        draws[first + std::size_t(propMeshes_[doors->prop(d)])].model = doors->model(d);
         } else {
             draws.push_back({&floor_,nullptr,math::translate({0,-0.13f,0})});
             for (int i = -7; i <= 7; ++i) {
@@ -403,6 +417,9 @@ private:
     std::shared_ptr<const fuhgame::project::LevelDungeonContent> shownDungeon_;
     std::deque<fuhgl::render::Mesh> worldMeshes_;
     std::vector<math::Mat4> worldModels_;
+    std::vector<int> propMeshes_; ///< dungeon prop index -> worldMeshes_ index (-1 = empty)
+    bool interact_ = false;
+    std::string headerBase_;
     // World generator panel (shares the inspector's place).
     ui::Panel *inspector_ = nullptr, *generator_ = nullptr;
     ui::Button *generatorToggle_ = nullptr, *generate_ = nullptr, *reroll_ = nullptr, *clearWorld_ = nullptr;
@@ -672,8 +689,9 @@ private:
                 assets_->items.push_back(std::string(worldData ? "[WORLD] " : asset.at("present").asBool() ? "[OK] " : "[!] ") + id);
                 assetIds_.push_back(worldData || !asset.at("present").asBool() ? std::string{} : id);
             }
-        header_->text = session_.manifest().name + " / " + session_.level().id + (session_.dirty() ? "   [UNSAVED]" : "   [SAVED]") +
+        headerBase_ = session_.manifest().name + " / " + session_.level().id + (session_.dirty() ? "   [UNSAVED]" : "   [SAVED]") +
             (!session_.play().running() ? "" : session_.play().paused() ? "  [PAUSED]" : "  [PLAYING]");
+        header_->text = headerBase_;
         sceneList_->items.clear(); int selectedIndex = -1;
         const fuhgame::project::LevelPlacement* selectedPlacement = nullptr;
         for (const auto& placement : session_.placements()) {

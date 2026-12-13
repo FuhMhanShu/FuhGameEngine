@@ -141,21 +141,25 @@ int main(int argc, char** argv) {
     struct { physics::CharacterState state; Vec3 direction{0, 0, -1}; } spawn;
     std::unique_ptr<physics::StreamedScene> streaming;
     std::deque<fuhgl::render::Mesh> dungeonMeshes;
+    runtime::DungeonDoors doors;
+    std::vector<scene::Node*> propNodes; ///< per dungeon prop (null = empty mesh)
     if (isDungeon) {
         // One resident collider; architecture and props are static scene nodes.
         if (!runtime::buildDungeonCollision(dungeon, collision, error)) { std::cerr << error << '\n'; return 1; }
         auto& parent = graph.root().createChild("dungeon");
-        auto addMesh = [&](const fuhgl::render::MeshData& data, Vec3 position, float yaw) {
-            if (data.vertices.empty()) return;
+        auto addMesh = [&](const fuhgl::render::MeshData& data, Vec3 position, float yaw) -> scene::Node* {
+            if (data.vertices.empty()) return nullptr;
             dungeonMeshes.emplace_back();
             dungeonMeshes.back().setMeshData(data);
             auto& node = parent.createChild("part");
             node.translation = position;
             node.rotation = fromAxisAngle(yaw, {0.f, 1.f, 0.f});
             node.attach<scene::MeshComponent>().addMesh(&dungeonMeshes.back());
+            return &node;
         };
         for (const auto* part : {&dungeon.level.floors, &dungeon.level.walls, &dungeon.level.trim}) addMesh(*part, {}, 0.f);
-        for (const auto& prop : dungeon.props) addMesh(prop.mesh, prop.position, prop.yaw);
+        for (const auto& prop : dungeon.props) propNodes.push_back(addMesh(prop.mesh, prop.position, prop.yaw));
+        if (!doors.build(dungeon, collision, error)) { std::cerr << error << '\n'; return 1; }
         if (!runtime::findDungeonSpawn(dungeon, collision, controller, originX, originZ, hasSpawn, spawn.state, spawn.direction)) {
             std::cerr << "No free dungeon floor for the spawn\n"; return 1;
         }
@@ -183,11 +187,12 @@ int main(int argc, char** argv) {
     gameplay::ThirdPersonCamera camera;
     auto& window = application.window();
     camera.attach(window);
-    bool jumpPressed = false, failed = false;
+    bool jumpPressed = false, interactPressed = false, failed = false;
     window.setKeyCallback([&](fuhgl::Key key, fuhgl::Action action) {
         camera.onKey(key, action);
         if (action == fuhgl::Action::Press && key == fuhgl::Key::Escape) window.setShouldClose(true);
         if (action == fuhgl::Action::Press && key == fuhgl::Key::Space) jumpPressed = true;
+        if (action == fuhgl::Action::Press && key == fuhgl::Key::E) interactPressed = true;
     });
     systems.add({"character", entity::Phase::Fixed, 0, {entity::ComponentAccess::write<Motion>(), entity::ComponentAccess::read<entity::SceneBinding>()}},
         [&](entity::Registry& state, const entity::SystemStep& step) {
@@ -198,6 +203,13 @@ int main(int argc, char** argv) {
             const auto* binding = state.get<entity::SceneBinding>(player);
             auto* node = binding ? binding->node() : nullptr;
             if (!motion || !node) { failed = true; return; }
+            if (interactPressed && doors.toggleNear(node->translation, settings.radius, settings.height, collision)) {
+                // Open doors slide into the wall; the scene node follows.
+                for (std::size_t d = 0; d < doors.count(); ++d)
+                    if (doors.prop(d) < propNodes.size() && propNodes[doors.prop(d)])
+                        propNodes[doors.prop(d)]->translation = doors.position(d);
+            }
+            interactPressed = false;
             physics::CharacterState character{node->translation, motion->verticalVelocity, motion->grounded};
             if (!controller.step(collision, character, {direction.x, direction.z}, jumpPressed, static_cast<float>(step.seconds))) {
                 failed = true; return;

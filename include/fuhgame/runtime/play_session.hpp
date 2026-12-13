@@ -19,6 +19,41 @@ namespace fuhgame::runtime {
 struct PlayInput {
     fuhgl::math::Vec2 move{0.f, 0.f};
     bool jump = false;
+    bool interact = false; ///< edge: open/close the nearest door in reach
+};
+
+/// The doors of a dungeon at play time. Closed doors are static collision
+/// boxes over their portal; interact toggles the nearest one within reach.
+/// An open door slides sideways into the wall and stops colliding. A door
+/// does not close on a body standing in it. GL-free.
+class DungeonDoors {
+public:
+    static constexpr float reach = 2.2f;
+    /// Adds one closed box per door prop to `collision` (which must outlive this).
+    bool build(const project::LevelDungeonContent& dungeon, physics::CollisionWorld& collision, std::string& error);
+    std::size_t count() const noexcept { return doors_.size(); }
+    std::size_t openCount() const noexcept;
+    bool open(std::size_t door) const noexcept { return door < doors_.size() && doors_[door].open; }
+    /// Index into LevelDungeonContent::props.
+    std::size_t prop(std::size_t door) const noexcept { return door < doors_.size() ? doors_[door].prop : 0; }
+    /// World pose of the door prop: its placement, slid into the wall when open.
+    fuhgl::math::Mat4 model(std::size_t door) const noexcept;
+    /// Translation part of model(): the placement, slid into the wall when open.
+    fuhgl::math::Vec3 position(std::size_t door) const noexcept;
+    /// Nearest door whose leaf is within `reach` of the feet, or -1.
+    int nearest(fuhgl::math::Vec3 feet) const noexcept;
+    /// Toggle the nearest door; false when none is in reach or it would close
+    /// on the body (feet, radius, height).
+    bool toggleNear(fuhgl::math::Vec3 feet, float radius, float height, physics::CollisionWorld& collision) noexcept;
+private:
+    struct Door {
+        std::size_t prop = 0, box = 0;
+        physics::Aabb bounds;
+        fuhgl::math::Vec3 position{}, slide{};
+        float yaw = 0.f;
+        bool open = false;
+    };
+    std::vector<Door> doors_;
 };
 
 /// Stand on the nearest walkable street cell near (x, z) (streets are free of
@@ -96,6 +131,8 @@ public:
     const fuhglgraphics::scene::Node* scene() const noexcept;
     const physics::CollisionWorld* collision() const noexcept;
     const physics::CharacterSettings& characterSettings() const noexcept { return controller_.settings(); }
+    /// Doors of a dungeon run (empty otherwise).
+    const DungeonDoors* doors() const noexcept;
 
 private:
     struct State;

@@ -1,4 +1,5 @@
 #include <fuhgame/editor/session.hpp>
+#include <fuhgame/project/level_world.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 #include <cmath>
 #include <filesystem>
@@ -138,6 +139,52 @@ bool playChecks(const fs::path& plainProject, const fs::path& geoProject) {
                play.playerFeet().x == start.x && play.playerFeet().z == start.z, "Fresh run from the document")) return false;
     return true;
 }
+// Doors at play time: a closed door blocks, interact opens it, the body
+// passes, and a door never closes on the body standing in it.
+bool doorChecks(const fuhgame::project::LevelDungeonContent& content) {
+    namespace physics = fuhgame::physics;
+    using fuhgl::math::Vec3;
+    auto fail = [](const char* message) { std::cerr << message << '\n'; return false; };
+    fuhglgraphics::procedural::GeneratedWorld ground;
+    std::string error;
+    if (!fuhgame::project::generateFlatWorld(200.f, ground, error)) return fail("Flat ground");
+    physics::CollisionWorld collision(ground);
+    fuhgame::runtime::DungeonDoors doors;
+    if (!fuhgame::runtime::buildDungeonCollision(content, collision, error) || !doors.build(content, collision, error) ||
+        doors.count() == 0) return fail("Doors built");
+    physics::CharacterController controller;
+    const auto& c = controller.settings();
+    // Try doors until one has free floor on both sides (furniture may stand close).
+    for (std::size_t i = 0; i < doors.count(); ++i) {
+        const auto& placement = content.props[doors.prop(i)];
+        for (const auto& portal : content.level.portals) {
+            if (portal.door < 0 || content.level.props[std::size_t(portal.door)].position.x != placement.position.x ||
+                content.level.props[std::size_t(portal.door)].position.z != placement.position.z) continue;
+            const Vec3 along = fuhgl::math::normalize(Vec3{portal.direction.x, 0.f, portal.direction.z});
+            const Vec3 before = placement.position - along * 1.2f;
+            physics::CharacterState state;
+            if (!controller.spawn(collision, before.x, before.z, state)) break;
+            auto walk = [&](int ticks) {
+                for (int t = 0; t < ticks; ++t)
+                    if (!controller.step(collision, state, {along.x, along.z}, false, 1.f / 60.f)) return false;
+                return true;
+            };
+            auto through = [&] { return fuhgl::math::dot(state.feet - placement.position, along) > 0.5f; };
+            if (!walk(90) || through()) return fail("A closed door blocks");
+            if (doors.open(i) || !doors.toggleNear(state.feet, c.radius, c.height, collision) || !doors.open(i) ||
+                doors.openCount() != 1) return fail("Interact opens the door");
+            if (!walk(90) || !through()) return fail("The body passes an open door");
+            // Step back into the doorway: closing must be refused there.
+            const Vec3 inside = placement.position;
+            physics::CharacterState doorway;
+            if (controller.spawn(collision, inside.x, inside.z, doorway) &&
+                doors.toggleNear(doorway.feet, c.radius, c.height, collision)) return fail("A door closes on the body");
+            return true;
+        }
+    }
+    return fail("No door with free floor on both sides");
+}
+
 // A modular dungeon as the level world: parameters in the document, rooms
 // generated deterministically, undoable, playable with collision.
 bool dungeonChecks(const fs::path& project) {
@@ -190,6 +237,7 @@ bool dungeonChecks(const fs::path& project) {
     if (!check(other.open(project, error) && other.console(R"(world_set_dungeon {"seed":7})", response, error) &&
                other.console("project_info", otherInfo, error) && otherInfo.at("world").at("topologyHash").asString() == first,
                "Same parameters, same layout")) return false;
+    if (!doorChecks(*session.dungeon())) return false;
     // Play: spawn in the entrance room, walk, collide.
     const auto& play = session.play();
     if (!check(session.console("game_play", response, error) && play.running() && play.grounded() &&

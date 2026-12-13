@@ -99,7 +99,7 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `command_history` | Undo-Tiefe, Execute-/Undo-/Redo-Log, Replay-Datensätze |
 | `game_play`, `game_stop` | Isolierte Play-Sitzung des aktuellen (auch ungespeicherten) Levels starten/beenden; ohne Welt auf flachem Boden |
 | `game_pause` | `{"paused": bool}`: Spieltakt anhalten/fortsetzen |
-| `game_step` | `ticks` (1–600 feste 1/60-s-Schritte), optional `move` [x, z] und `jump`; auch pausiert |
+| `game_step` | `ticks` (1–600 feste 1/60-s-Schritte), optional `move` [x, z], `jump` und `interact` (nächste Tür öffnen/schließen); auch pausiert |
 | `game_state` | Laufend/pausiert, Ticks, Spielerposition, Kollisions-Chunks, Entities |
 | `project_save` | Explizit speichern: Manifest (falls geändert), dann Startlevel |
 
@@ -158,7 +158,19 @@ sichtbaren Button über die echte UI-Ereignisverarbeitung.
 <sub>`fuhgame_editor examples/dungeon_demo --generator --room 3 --screenshot` (Seed 7, Raum 3 markiert, mittelalterlich, 9 Räume, 228 Requisiten).</sub>
 
 Noch offen: Raumtyp oder -größe ändern (braucht Generator-Unterstützung), Raumauswahl per Klick im Viewport,
-Begegnungs-/Spawn-Regeln aus Sockeln, Türen öffnen, Lichter des Dungeons im Viewport.
+Begegnungs-/Spawn-Regeln aus Sockeln, Lichter des Dungeons im Viewport, Türanimation (Türen
+gleiten sofort in die Wand).
+
+#### Türen
+
+Im Spiel sind geschlossene Türen Kollisionsboxen über der ganzen Portalbreite. Taste E im
+Editor-Play und im Player (`interact` in `game_step`) öffnet oder schließt die nächste Tür
+in 2,2 m Reichweite. Eine offene Tür gleitet seitlich in die Wand und kollidiert nicht mehr. Eine
+Tür schließt sich nicht, während die Figur darin steht. Der Header zeigt „E: open“ bzw. „E: close“, wenn eine Tür
+in Reichweite ist; `game_state` meldet `doors` mit `total`, `open` und `inReach`. `project_info`
+listet die Portale mit Position, verbundenen Räumen und ob sie eine Tür haben. Der Türzustand
+gehört zur Play-Sitzung, nicht zum Dokument: jeder Start beginnt mit geschlossenen Türen.
+Die Logik steckt in `runtime::DungeonDoors` (GL-frei, auch vom Player genutzt).
 
 ### Play-Sitzung
 

@@ -98,10 +98,90 @@ bool findDungeonSpawn(const project::LevelDungeonContent& content, const physics
     return false;
 }
 
+bool DungeonDoors::build(const project::LevelDungeonContent& content, physics::CollisionWorld& collision, std::string& error) {
+    doors_.clear();
+    const auto& level = content.level;
+    for (std::size_t i = 0; i < level.portals.size(); ++i) {
+        const auto& portal = level.portals[i];
+        if (portal.door < 0) continue;
+        // content.props drops cleared rooms' props but keeps every door: find it by pose.
+        const auto& placement = level.props[static_cast<std::size_t>(portal.door)];
+        std::size_t prop = content.props.size();
+        for (std::size_t p = 0; p < content.props.size(); ++p)
+            if (content.props[p].door && content.props[p].position.x == placement.position.x &&
+                content.props[p].position.z == placement.position.z) { prop = p; break; }
+        if (prop == content.props.size()) continue;
+        Door door;
+        door.prop = prop;
+        door.position = placement.position;
+        door.yaw = placement.yaw;
+        // Box over the opening: the full portal width across, at least 0.3 thick.
+        const Vec3 along = fuhgl::math::normalize(Vec3{portal.direction.x, 0.f, portal.direction.z});
+        const Vec3 lateral{-along.z, 0.f, along.x};
+        const float half = portal.width * 0.5f, thick = 0.15f;
+        const Vec3 a = lateral * half + along * thick, b = lateral * half - along * thick;
+        const Vec3 extent{std::max(std::abs(a.x), std::abs(b.x)), 0.f, std::max(std::abs(a.z), std::abs(b.z))};
+        door.bounds = {{door.position.x - extent.x, door.position.y, door.position.z - extent.z},
+                       {door.position.x + extent.x, door.position.y + portal.height, door.position.z + extent.z}};
+        door.slide = lateral * portal.width;
+        door.box = collision.boxes().size();
+        if (!collision.addBox({door.bounds})) return fail(error, "Cannot add a door collider");
+        doors_.push_back(door);
+    }
+    return true;
+}
+
+std::size_t DungeonDoors::openCount() const noexcept {
+    return static_cast<std::size_t>(std::count_if(doors_.begin(), doors_.end(), [](const Door& d) { return d.open; }));
+}
+
+Vec3 DungeonDoors::position(std::size_t index) const noexcept {
+    if (index >= doors_.size()) return {};
+    const auto& door = doors_[index];
+    return door.position + (door.open ? door.slide : Vec3{});
+}
+
+fuhgl::math::Mat4 DungeonDoors::model(std::size_t index) const noexcept {
+    if (index >= doors_.size()) return {};
+    return fuhgl::math::translate(position(index)) * fuhgl::math::rotateY(doors_[index].yaw);
+}
+
+int DungeonDoors::nearest(Vec3 feet) const noexcept {
+    int best = -1;
+    float bestDistance = reach;
+    for (std::size_t i = 0; i < doors_.size(); ++i) {
+        const auto& b = doors_[i].bounds;
+        const float dx = std::max({b.minimum.x - feet.x, 0.f, feet.x - b.maximum.x});
+        const float dz = std::max({b.minimum.z - feet.z, 0.f, feet.z - b.maximum.z});
+        const float distance = std::sqrt(dx * dx + dz * dz);
+        if (distance <= bestDistance && feet.y < b.maximum.y && feet.y + 0.5f > b.minimum.y) {
+            bestDistance = distance; best = static_cast<int>(i);
+        }
+    }
+    return best;
+}
+
+bool DungeonDoors::toggleNear(Vec3 feet, float radius, float height, physics::CollisionWorld& collision) noexcept {
+    const int index = nearest(feet);
+    if (index < 0) return false;
+    auto& door = doors_[static_cast<std::size_t>(index)];
+    if (door.open) {
+        const auto& b = door.bounds;
+        const bool blocked = feet.x + radius > b.minimum.x && feet.x - radius < b.maximum.x &&
+                             feet.z + radius > b.minimum.z && feet.z - radius < b.maximum.z &&
+                             feet.y < b.maximum.y && feet.y + height > b.minimum.y;
+        if (blocked) return false;
+    }
+    if (!collision.setBoxLayer(door.box, door.open ? physics::staticLayer : 0)) return false;
+    door.open = !door.open;
+    return true;
+}
+
 struct PlaySession::State {
     std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world;
     std::shared_ptr<const project::LevelDungeonContent> dungeon;
     physics::CollisionWorld collision;
+    DungeonDoors doors;
     stream::StreamParams params;
     std::map<stream::ChunkCoord, stream::CityChunkParts> cities;
     entity::Registry registry;
@@ -194,7 +274,8 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
             originZ = float(placement.transform.translation[2]);
         }
     if (state->dungeon) {
-        if (!buildDungeonCollision(*state->dungeon, state->collision, error)) return false;
+        if (!buildDungeonCollision(*state->dungeon, state->collision, error) ||
+            !state->doors.build(*state->dungeon, state->collision, error)) return false;
         auto& node = state->graph.createChild("player");
         state->playerNode = &node;
         state_ = std::move(state);
@@ -246,6 +327,10 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
     auto& state = *state_;
     auto* motion = state.registry.get<Motion>(state.player);
     if (!motion) return fail(error, "Player entity is gone");
+    if (input.interact && state.dungeon) {
+        const auto& c = controller_.settings();
+        state.doors.toggleNear(state.playerNode->translation, c.radius, c.height, state.collision);
+    }
     physics::CharacterState character{state.playerNode->translation, motion->verticalVelocity, motion->grounded};
     if (!controller_.step(state.collision, character, input.move, input.jump, static_cast<float>(seconds)))
         return fail(error, "Character step failed");
@@ -262,11 +347,11 @@ bool PlaySession::update(double seconds, const PlayInput& input, std::string& er
     if (!state_) return fail(error, "Not playing");
     if (paused_) return true;
     state_->accumulator = std::min(state_->accumulator + std::max(0.0, seconds), 8 * fixedStep);
-    bool jump = input.jump;
+    bool jump = input.jump, interact = input.interact;
     while (state_->accumulator >= fixedStep) {
         state_->accumulator -= fixedStep;
-        if (!step(fixedStep, {input.move, jump}, error)) return false;
-        jump = false;
+        if (!step(fixedStep, {input.move, jump, interact}, error)) return false;
+        jump = false; interact = false;
     }
     return true;
 }
@@ -284,6 +369,7 @@ std::size_t PlaySession::activeChunks() const noexcept { return state_ ? state_-
 std::size_t PlaySession::placementCount() const noexcept { return state_ ? state_->level.placements.size() : 0; }
 std::size_t PlaySession::entityCount() const noexcept { return state_ ? state_->registry.size() : 0; }
 const fuhglgraphics::scene::Node* PlaySession::scene() const noexcept { return state_ ? &state_->graph : nullptr; }
+const DungeonDoors* PlaySession::doors() const noexcept { return state_ && state_->dungeon ? &state_->doors : nullptr; }
 const physics::CollisionWorld* PlaySession::collision() const noexcept { return state_ ? &state_->collision : nullptr; }
 
 } // namespace fuhgame::runtime
