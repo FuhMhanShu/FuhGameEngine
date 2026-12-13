@@ -27,7 +27,7 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 22
+assert len(replies[1]["result"]["tools"]) == 23
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
 assert level.read_bytes() == before
@@ -68,5 +68,8 @@ dropped = capture("m3-editor-drag", [], ["--drag", "tower", "150", "300"])
 assert initial != dropped, "Drag-and-drop did not change the viewport"
 generated = capture("m3-editor-generator", [], ["--generator", "--click", "Generate", "--click", "Reroll"])
 assert initial != generated, "Generator panel did not create a dungeon"
+emptied = capture("m3-editor-room-override", [], ["--generator", "--click", "Generate", "--room", "1",
+                                                  "--click", "Empty", "--click", "Set room"])
+assert emptied != generated, "Room override did not change the viewport"
 assert level.read_bytes() == before, "Screenshot commands changed project files"
 print("Editor framebuffer readback, AI-driven viewport change and source preservation passed")
