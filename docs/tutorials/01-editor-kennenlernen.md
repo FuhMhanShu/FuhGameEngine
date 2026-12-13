@@ -23,17 +23,18 @@ alles für dein Spiel liegt.
 | 2 | **Szene** | Liste aller Dinge in deinem Level. Klick eins an, um es auszuwählen. |
 | 3 | **Bausteine** | Vorlagen, die du in die Welt ziehen kannst |
 | 4 | **3D-Ansicht** | So sieht dein Level aus |
-| 5 | **Reiter** | Rechts kannst du umschalten: **Objekt**, **Welt** und **Räume** |
+| 5 | **Reiter** | Rechts kannst du umschalten: **Objekt**, **Welt**, **Räume** und **Dinge** |
 | 6 | **Meldungen** | Hier sagt dir der Editor, was passiert ist |
 
 Unter dem Titel steht, wie dein Projekt und dein Level heißen und ob alles **gespeichert**
 ist.
 
-## Die drei Reiter
+## Die vier Reiter
 
 - **Objekt:** Hier änderst du das Ding, das du gerade ausgewählt hast.
 - **Welt:** Hier lässt du einen Dungeon bauen.
 - **Räume:** Hier gestaltest du die Räume eines Dungeons.
+- **Dinge:** Hier holst du Möbel, Türen, Werkzeug, Kisten und Lampen aus einer Epoche.
 
 Der Reiter, der gerade offen ist, hat einen hellblauen Strich darunter.
 

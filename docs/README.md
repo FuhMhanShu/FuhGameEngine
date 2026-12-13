@@ -9,9 +9,10 @@ Hier lernst du Schritt für Schritt, wie du mit dem Editor Spiele baust.
 3. [Spielen](tutorials/03-spielen.md)
 4. [Einen Dungeon bauen](tutorials/04-dungeon-bauen.md)
 5. [Räume gestalten](tutorials/05-raeume-gestalten.md)
-6. [Echte Orte](tutorials/06-echte-orte.md)
-7. [Ein eigenes Projekt](tutorials/07-eigenes-projekt.md)
-8. [Befehle für Profis](tutorials/08-befehle.md)
+6. [Dinge aus der Epoche](tutorials/06-dinge.md)
+7. [Echte Orte](tutorials/07-echte-orte.md)
+8. [Ein eigenes Projekt](tutorials/08-eigenes-projekt.md)
+9. [Befehle für Profis](tutorials/09-befehle.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
 

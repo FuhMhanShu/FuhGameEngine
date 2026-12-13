@@ -4,6 +4,7 @@
 #include <fuhgame/physics/character_controller.hpp>
 #include <fuhgame/project/level_scene.hpp>
 #include <fuhgame/project/level_world.hpp>
+#include <fuhgame/project/period_prop.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 
@@ -141,6 +142,8 @@ public:
     const physics::CharacterSettings& characterSettings() const noexcept { return controller_.settings(); }
     /// Doors of a dungeon run (empty otherwise).
     const DungeonDoors* doors() const noexcept;
+    /// Baked period props of the run (also static collision boxes).
+    const std::vector<project::PlacedPeriodProp>& props() const noexcept;
 
 private:
     struct State;

@@ -39,7 +39,7 @@ Darunter steht, wie viele Räume und Möbel dein Dungeon hat.
 
 - **Entfernen** löscht den ganzen Dungeon. Deine eigenen Objekte bleiben stehen.
 - Jeder Klick auf **Erzeugen**, **Übernehmen** oder **Würfeln** lässt sich mit **Rückgängig** zurücknehmen.
-- Ist gerade ein echter Ort geladen ([Tutorial 6](06-echte-orte.md)), heißt der Knopf
+- Ist gerade ein echter Ort geladen ([Tutorial 7](07-echte-orte.md)), heißt der Knopf
   **Geo-Welt ersetzen**. So überschreibst du den Ort nicht aus Versehen.
 
 ## Ausprobieren

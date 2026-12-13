@@ -28,9 +28,10 @@ Im Editor hilft dir jederzeit der Knopf **Hilfe** oben rechts.
 | [3](docs/tutorials/03-spielen.md) | Spielen: dein Level ausprobieren |
 | [4](docs/tutorials/04-dungeon-bauen.md) | Einen Dungeon bauen lassen |
 | [5](docs/tutorials/05-raeume-gestalten.md) | Räume gestalten und Dinge in Räume setzen |
-| [6](docs/tutorials/06-echte-orte.md) | Echte Orte aus der Landkarte holen |
-| [7](docs/tutorials/07-eigenes-projekt.md) | Ein eigenes Projekt anlegen |
-| [8](docs/tutorials/08-befehle.md) | Befehle für Profis (und für KI-Helfer) |
+| [6](docs/tutorials/06-dinge.md) | Dinge aus der Epoche: Möbel, Türen, Werkzeug, Kisten, Lampen |
+| [7](docs/tutorials/07-echte-orte.md) | Echte Orte aus der Landkarte holen |
+| [8](docs/tutorials/08-eigenes-projekt.md) | Ein eigenes Projekt anlegen |
+| [9](docs/tutorials/09-befehle.md) | Befehle für Profis (und für KI-Helfer) |
 | [Glossar](docs/tutorials/glossar.md) | Was bedeutet welches Wort? |
 
 Alle Seiten im Überblick: [Dokumentation](docs/README.md).

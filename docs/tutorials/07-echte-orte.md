@@ -1,4 +1,4 @@
-# Tutorial 6: Echte Orte
+# Tutorial 7: Echte Orte
 
 Du kannst ein Stück echte Welt in dein Spiel holen: Berge, Straßen und Häuser, so wie sie
 wirklich sind. Die Daten kommen aus dem Internet von **OpenStreetMap** (eine freie Weltkarte,
@@ -53,4 +53,4 @@ Drück **Speichern**. Die heruntergeladenen Dateien liegen im Projekt im Ordner 
   Mapzen/Tilezen)“.
 - **Rückgängig** nimmt den Ort wieder aus dem Level. Die Dateien bleiben aber im Ordner.
 
-**Weiter:** [Tutorial 7: Ein eigenes Projekt](07-eigenes-projekt.md)
+**Weiter:** [Tutorial 8: Ein eigenes Projekt](08-eigenes-projekt.md)

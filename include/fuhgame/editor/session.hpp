@@ -2,6 +2,7 @@
 
 #include <fuhgame/editor/geo_fetch.hpp>
 #include <fuhgame/project/level_scene.hpp>
+#include <fuhgame/project/period_prop.hpp>
 #include <fuhgame/runtime/play_session.hpp>
 #include <fuhglgraphics/command/command.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
@@ -54,6 +55,8 @@ public:
     /// Borrowed node, invalidated by a successful document edit/open.
     const fuhglgraphics::scene::Node* anchor(const std::string& id) const;
     std::vector<std::string> entityIds(const std::string& id) const;
+    /// Baked period props (prop.period components) of the current document.
+    const std::vector<project::PlacedPeriodProp>& periodProps() const;
 
     /// The single command dispatcher. IDs, not runtime handles or paths,
     /// are accepted. Every document mutation, including a command_batch
@@ -76,6 +79,7 @@ private:
                 fuhglgraphics::io::Json& result, std::string& selectAfter, std::string& error) const;
     bool batch(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
     bool geoImport(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
+    bool propCreate(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
     bool step(bool undo, std::string& error);
     bool game(const std::string& tool, const fuhglgraphics::io::Json& arguments,
               fuhglgraphics::io::Json& result, std::string& error);

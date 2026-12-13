@@ -123,10 +123,12 @@ int main(int argc, char** argv) {
     fuhglgraphics::assets::AssetDatabase database;
     project::LevelInstance instance;
     std::vector<project::LevelPlacement> placements;
-    if (!project::registerSceneTransform(schemas, factories, error) ||
+    std::vector<project::PlacedPeriodProp> periodProps;
+    if (!project::registerSceneTransform(schemas, factories, error) || !project::registerPeriodProp(schemas, error) ||
         !project::resolveLevel(level, manifest, {}, placements, error) ||
         !project::instantiateLevel(level, manifest, {}, schemas, root, database, factories, bindings,
-                                   graph.root(), instance, error)) {
+                                   graph.root(), instance, error) ||
+        !project::bakeLevelPeriodProps(registry, instance, periodProps, error)) {
         std::cerr << "Cannot materialize the level: " << error << '\n'; return 1;
     }
     float originX = 0.f, originZ = 0.f;
@@ -146,6 +148,16 @@ int main(int argc, char** argv) {
     std::deque<fuhgl::render::Mesh> dungeonMeshes;
     runtime::DungeonDoors doors;
     std::vector<scene::Node*> propNodes; ///< per dungeon prop (null = empty mesh)
+    // Period props of the placements: drawn at their node pose, blocking as boxes.
+    std::deque<fuhgl::render::Mesh> periodMeshes;
+    for (const auto& prop : periodProps) {
+        if (prop.mesh.vertices.empty()) continue;
+        periodMeshes.emplace_back();
+        periodMeshes.back().setMeshData(prop.mesh);
+        graph.root().createChild("prop").attach<scene::MeshComponent>().addMesh(&periodMeshes.back()).localOffset = prop.model;
+        const physics::StaticBox box{{prop.bounds.minimum, prop.bounds.maximum}};
+        if (box.bounds.valid() && !collision.addBox(box)) { std::cerr << "Cannot add a prop collider\n"; return 1; }
+    }
     if (isDungeon) {
         // One resident collider; architecture and props are static scene nodes.
         if (!runtime::buildDungeonCollision(dungeon, collision, error)) { std::cerr << error << '\n'; return 1; }
@@ -239,9 +251,15 @@ int main(int argc, char** argv) {
     renderer.setClearColor(isDungeon ? Vec3{0.06f, 0.07f, 0.09f} : Vec3{0.55f, 0.68f, 0.82f});
     renderer.setAmbient(isDungeon ? Vec3{0.26f, 0.25f, 0.24f} : Vec3{0.35f, 0.35f, 0.35f});
     renderer.addLight(fuhgl::render::Light::directional({0.4f, -1.f, -0.3f}, {1.f, 0.95f, 0.85f}, isDungeon ? 0.75f : 1.3f));
-    if (isDungeon) {
-        // Torches and lamps: the 60 nearest to the spawn (renderer limit 64).
+    {
+        // Torches, lamps and lit period props: the 60 nearest to the spawn (renderer limit 64).
         auto lights = dungeon.level.lights;
+        for (const auto& prop : periodProps)
+            for (const auto& hint : prop.lights) {
+                lights.emplace_back();
+                lights.back().position = hint.position; lights.back().color = hint.color;
+                lights.back().intensity = hint.intensity; lights.back().radius = hint.radius;
+            }
         const Vec3 at = spawn.state.feet;
         std::sort(lights.begin(), lights.end(), [&](const auto& a, const auto& b) {
             return length(a.position - at) < length(b.position - at);

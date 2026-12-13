@@ -1,5 +1,6 @@
 """Hosted Mesa smoke: drive real editor and MCP, encode framebuffer captures."""
 import base64
+import shutil
 import hashlib
 import json
 from pathlib import Path
@@ -27,7 +28,7 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 24
+assert len(replies[1]["result"]["tools"]) == 26
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
 assert level.read_bytes() == before
@@ -36,9 +37,9 @@ print("MCP stdio: initialize, discovery, transform, inspection and no implicit s
 def chunk(kind, data):
     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
-def capture(name, commands, extra=(), expect=None):
+def capture(name, commands, extra=(), expect=None, folder=None):
     ppm = destination / (name + ".ppm")
-    args = [str(editor), str(project), "--screenshot", str(ppm), *extra]
+    args = [str(editor), str(folder or project), "--screenshot", str(ppm), *extra]
     for command in commands:
         args += ["--console", command]
     result = subprocess.run(args, check=True, timeout=60, capture_output=True, text=True)
@@ -79,5 +80,13 @@ spawned = capture("m3-editor-spawn-rules", [], ["--generator", "--click", "Erzeu
 assert spawned != generated, "Spawn markers did not change the viewport"
 capture("m3-editor-spawn-delete", [], ["--generator", "--click", "Erzeugen", "--click", "Räume", "--click", "Hinzufügen",
                                        "--rule", "0", "--click", "Löschen"], expect='"spawnRules":[]')
+# Period props ("Dinge") write a prefab file, so they run on a copy of the project.
+things = destination / "things-project"
+shutil.rmtree(things, ignore_errors=True)
+shutil.copytree(project, things)
+placed = capture("m3-editor-things", [], ["--drag", "thing:chest", "330", "330", "--drag", "thing:anvil", "200", "330"],
+                 expect='"asset":"medieval-anvil-1"', folder=things)
+assert placed != initial, "Period props did not change the viewport"
+assert (things / "prefabs/props/medieval-chest-1.json").is_file()
 assert level.read_bytes() == before, "Screenshot commands changed project files"
 print("Editor framebuffer readback, AI-driven viewport change and source preservation passed")
