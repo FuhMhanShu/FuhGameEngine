@@ -113,6 +113,10 @@ denselben gestreamten Chunks (`physics::StreamedScene`, etwa 128 m pro Chunk).
 ./build/fuhgame_player MeinProjekt --screenshot bild.ppm
 ```
 
+Ein Level mit [Dungeon-Welt](docs/concepts/levels.md#dungeon-welt-v2) startet im Eingangsraum
+eines generierten Dungeons (`fuhgame_player examples/dungeon_demo`); Böden und Wände kollidieren
+als Dreiecke, Möbel als Boxen.
+
 Projekte mit eigener Geo-Welt entstehen im Editor mit `geo_import` und `project_save`. Ein Level
 ohne Welt läuft auf einer flachen Grundfläche, die alle Platzierungen plus 32 Einheiten Rand
 abdeckt (`runtime::buildPlayWorld`, z. B. `fuhgame_player examples/editor_demo`). Prefab-Platzierungen

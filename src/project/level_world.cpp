@@ -31,6 +31,7 @@ bool assetFile(const std::filesystem::path& root, const Manifest& manifest, cons
 bool generateLevelWorld(const std::filesystem::path& root, const Manifest& manifest, const LevelWorld& world,
                         procedural::GeneratedWorld& output, std::string& error) {
     error.clear();
+    if (world.kind != LevelWorldKind::Geo) { error = "Not a geo world"; return false; }
     std::filesystem::path heightmapPath, featuresPath;
     if (!assetFile(root, manifest, world.heightmapAssetId, heightmapPath, error) ||
         (!world.featuresAssetId.empty() && !assetFile(root, manifest, world.featuresAssetId, featuresPath, error)))
@@ -82,6 +83,38 @@ bool generateFlatWorld(float size, procedural::GeneratedWorld& output, std::stri
     } catch (const std::exception& exception) {
         return fail(error, std::string("Flat world generation failed: ") + exception.what());
     }
+    return true;
+}
+
+bool generateLevelDungeon(const LevelWorld& world, LevelDungeonContent& output, std::string& error) {
+    namespace pg = fuhglgraphics::procedural;
+    if (world.kind != LevelWorldKind::Dungeon) { error = "Not a dungeon world"; return false; }
+    const auto& d = world.dungeon;
+    pg::DungeonLevelParams params;
+    params.seed = world.seed;
+    if (!pg::eraFromName(d.era.c_str(), params.era)) { error = "Unknown dungeon era: " + d.era; return false; }
+    params.gridWidth = d.gridWidth; params.gridDepth = d.gridDepth;
+    params.roomCount = d.roomCount; params.loops = d.loops;
+    params.largeRoomChance = float(d.largeRoomChance); params.cellSize = float(d.cellSize);
+    params.doorChance = float(d.doorChance);
+    params.furnish = d.furnish; params.ornate = d.ornate;
+    params.ceilings = false;
+    LevelDungeonContent content;
+    std::string detail;
+    if (!pg::generateDungeonLevel(params, content.level, &detail)) { error = "Dungeon generation failed: " + detail; return false; }
+    content.props.reserve(content.level.props.size());
+    for (const auto& placement : content.level.props) {
+        pg::PropAsset prop;
+        DungeonPropMesh baked;
+        if (!pg::generatePlacedProp(placement, prop, 1, &detail) || !pg::bakeProp(prop, 0, baked.mesh)) {
+            error = "Dungeon prop " + placement.assetId + " failed: " + detail;
+            return false;
+        }
+        baked.position = placement.position; baked.yaw = placement.yaw;
+        baked.footprint = placement.footprint; baked.door = placement.portal >= 0;
+        content.props.push_back(std::move(baked));
+    }
+    output = std::move(content);
     return true;
 }
 

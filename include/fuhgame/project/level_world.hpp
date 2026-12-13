@@ -1,6 +1,7 @@
 #pragma once
 
 #include <fuhgame/project/level.hpp>
+#include <fuhglgraphics/procedural/dungeon_level.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
 
 #include <filesystem>
@@ -23,5 +24,28 @@ bool generateLevelWorld(const std::filesystem::path& projectRoot, const Manifest
 /// same imported-terrain path, so play and collision behave the same way.
 /// Deterministic; used by play sessions and the player.
 bool generateFlatWorld(float size, fuhglgraphics::procedural::GeneratedWorld& output, std::string& error);
+
+/// One furnished prop of a generated dungeon, baked into a single prop-space
+/// mesh (LOD 0) and placed by position and yaw (radians about +Y).
+struct DungeonPropMesh {
+    fuhgl::render::MeshData mesh;
+    fuhgl::math::Vec3 position{};
+    float yaw = 0.f;
+    fuhglgraphics::procedural::AssetBounds footprint; ///< world space
+    bool door = false;                                ///< closes a portal
+};
+
+/// A level's dungeon world: rooms, portals, architecture meshes, lights and
+/// the baked props. Floors are at y = 0 and the layout is centered near the
+/// origin.
+struct LevelDungeonContent {
+    fuhglgraphics::procedural::DungeonLevel level;
+    std::vector<DungeonPropMesh> props;
+};
+
+/// Generate a dungeon world (kind Dungeon) with the FuhGlGraphics modular
+/// dungeon generator. Deterministic for the same parameters and seed; the
+/// output is unchanged on failure.
+bool generateLevelDungeon(const LevelWorld& world, LevelDungeonContent& output, std::string& error);
 
 } // namespace fuhgame::project

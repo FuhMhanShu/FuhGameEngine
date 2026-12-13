@@ -35,6 +35,8 @@ public:
     /// Generated geo world of the level (terrain, roads, buildings), or null.
     /// Shared and immutable; it stays valid as long as the caller holds it.
     std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world() const;
+    /// Generated dungeon of the level (rooms, meshes, props), or null.
+    std::shared_ptr<const project::LevelDungeonContent> dungeon() const;
     bool dirty() const;
     bool canUndo() const { return history_.canUndo(); }
     bool canRedo() const { return history_.canRedo(); }
@@ -96,6 +98,8 @@ private:
     // placement edits do not regenerate a town on every command.
     mutable std::string worldKey_;
     mutable std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> worldCache_;
+    mutable std::string dungeonKey_;
+    mutable std::shared_ptr<const project::LevelDungeonContent> dungeonCache_;
     std::string selection_, savedState_, historyFault_;
 };
 

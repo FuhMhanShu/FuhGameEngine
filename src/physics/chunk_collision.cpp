@@ -42,6 +42,13 @@ bool appendMesh(const fuhgl::render::MeshData& mesh, std::vector<CollisionTriang
 }
 }
 
+bool buildMeshCollision(const std::vector<const fuhgl::render::MeshData*>& meshes, TriangleBvh& collider) {
+    std::vector<CollisionTriangle> triangles;
+    for (const auto* mesh : meshes)
+        if (!mesh || !appendMesh(*mesh, triangles)) return false;
+    return collider.build(triangles);
+}
+
 bool buildChunkCollision(const stream::ChunkData& chunk, TriangleBvh& collider) {
     for (const auto& instances : chunk.instances)
         if (solid(instances.kind) && !instances.world.empty()) return false;

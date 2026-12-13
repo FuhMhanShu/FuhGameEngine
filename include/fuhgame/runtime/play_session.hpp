@@ -3,6 +3,7 @@
 #include <fuhgame/entity/scene_binding.hpp>
 #include <fuhgame/physics/character_controller.hpp>
 #include <fuhgame/project/level_scene.hpp>
+#include <fuhgame/project/level_world.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 
@@ -27,8 +28,19 @@ bool findStreetSpawn(const fuhglgraphics::procedural::GeneratedWorld& world,
                      const physics::CollisionWorld& collision, const physics::CharacterController& controller,
                      float x, float z, physics::CharacterState& state, fuhgl::math::Vec3& direction);
 
-/// The world a level is played in: its geo world, or for a level without one
-/// flat ground that covers every resolved placement plus a 32-unit margin
+/// Dungeon collision on `collision` (built over the play terrain): floors,
+/// walls and trim as one resident triangle chunk, furniture footprints as
+/// static boxes; doors are skipped so portals stay open. GL-free.
+bool buildDungeonCollision(const project::LevelDungeonContent& dungeon, physics::CollisionWorld& collision,
+                           std::string& error);
+/// Free floor at (x, z) when `useOrigin`, else in the entrance room, searched
+/// outward in half-unit rings past furniture; faces the entrance's first portal.
+bool findDungeonSpawn(const project::LevelDungeonContent& dungeon, const physics::CollisionWorld& collision,
+                      const physics::CharacterController& controller, float x, float z, bool useOrigin,
+                      physics::CharacterState& state, fuhgl::math::Vec3& direction);
+/// The terrain a level is played on: its geo world; for a dungeon world flat
+/// ground at the floor height under the whole room grid; for a level without a
+/// world flat ground that covers every resolved placement plus a 32-unit margin
 /// (64 .. 4096 units). Shared by the editor's play session and the player.
 bool buildPlayWorld(const std::filesystem::path& projectRoot, const project::Manifest& manifest,
                     const project::LevelDocument& level, const std::vector<project::LevelPlacement>& placements,
@@ -52,6 +64,13 @@ public:
     bool start(const std::filesystem::path& projectRoot, const project::Manifest& manifest,
                const project::LevelDocument& level, const project::LevelGenerators& generators,
                std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world, std::string& error);
+    /// Same for a level with a dungeon world: floors, walls and trim collide as
+    /// triangles, furniture as boxes (doors stay open). The player spawns at
+    /// placement "spawn", else in the entrance room facing its first portal.
+    bool start(const std::filesystem::path& projectRoot, const project::Manifest& manifest,
+               const project::LevelDocument& level, const project::LevelGenerators& generators,
+               std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world,
+               std::shared_ptr<const project::LevelDungeonContent> dungeon, std::string& error);
     /// Releases every runtime-owned entity, node and collider.
     void stop();
     bool running() const noexcept { return static_cast<bool>(state_); }

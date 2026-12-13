@@ -48,16 +48,59 @@ bool findStreetSpawn(const fuhglgraphics::procedural::GeneratedWorld& world, con
 bool buildPlayWorld(const std::filesystem::path& root, const project::Manifest& manifest,
                     const project::LevelDocument& level, const std::vector<project::LevelPlacement>& placements,
                     fuhglgraphics::procedural::GeneratedWorld& output, std::string& error) {
-    if (level.world) return project::generateLevelWorld(root, manifest, *level.world, output, error);
+    if (level.world && level.world->kind == project::LevelWorldKind::Geo)
+        return project::generateLevelWorld(root, manifest, *level.world, output, error);
     double extent = 0;
+    if (level.world) {
+        // The dungeon grid spans gridWidth x gridDepth cells around the origin.
+        const auto& d = level.world->dungeon;
+        extent = d.cellSize * std::max(d.gridWidth, d.gridDepth);
+    }
     for (const auto& placement : placements)
         extent = std::max({extent, std::abs(placement.transform.translation[0]), std::abs(placement.transform.translation[2])});
     const float size = float(std::clamp(2.0 * (extent + 32.0), 64.0, 4096.0));
     return project::generateFlatWorld(size, output, error);
 }
 
+bool buildDungeonCollision(const project::LevelDungeonContent& content, physics::CollisionWorld& collision,
+                           std::string& error) {
+    physics::TriangleBvh architecture;
+    if (!collision.configureChunks(1) ||
+        !physics::buildMeshCollision({&content.level.floors, &content.level.walls, &content.level.trim}, architecture) ||
+        !collision.activateChunk({0, 0}, std::move(architecture)))
+        return fail(error, "Cannot build the dungeon collision");
+    for (const auto& prop : content.props) {
+        if (prop.door) continue; // portals stay passable
+        const physics::StaticBox box{{prop.footprint.minimum, prop.footprint.maximum}};
+        if (box.bounds.valid() && !collision.addBox(box)) return fail(error, "Cannot add a dungeon prop collider");
+    }
+    return true;
+}
+
+bool findDungeonSpawn(const project::LevelDungeonContent& content, const physics::CollisionWorld& collision,
+                      const physics::CharacterController& controller, float x, float z, bool useOrigin,
+                      physics::CharacterState& state, Vec3& direction) {
+    const auto& dungeon = content.level;
+    direction = {0, 0, -1};
+    if (!useOrigin && dungeon.entrance < dungeon.rooms.size()) {
+        const auto& room = dungeon.rooms[dungeon.entrance];
+        x = room.center.x; z = room.center.z;
+        if (!room.portals.empty() && room.portals.front() < dungeon.portals.size()) {
+            const auto& portal = dungeon.portals[room.portals.front()];
+            const Vec3 toward{portal.position.x - x, 0.f, portal.position.z - z};
+            if (fuhgl::math::length(toward) > 1e-3f) direction = fuhgl::math::normalize(toward);
+        }
+    }
+    for (int ring = 0; ring <= 12; ++ring)
+        for (int i = -ring; i <= ring; ++i) for (int j = -ring; j <= ring; ++j)
+            if (std::max(std::abs(i), std::abs(j)) == ring &&
+                controller.spawn(collision, x + 0.5f * float(i), z + 0.5f * float(j), state)) return true;
+    return false;
+}
+
 struct PlaySession::State {
     std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world;
+    std::shared_ptr<const project::LevelDungeonContent> dungeon;
     physics::CollisionWorld collision;
     stream::StreamParams params;
     std::map<stream::ChunkCoord, stream::CityChunkParts> cities;
@@ -90,6 +133,7 @@ void PlaySession::stop() {
 
 bool PlaySession::streamChunks(std::string& error) {
     auto& state = *state_;
+    if (state.dungeon) return true; // one resident collider covers the dungeon
     const auto feet = state.playerNode->translation;
     const float side = std::max(state.world->sizeX, state.world->sizeZ) / float(state.params.chunksPerSide);
     // Keep the chunk under the player and its neighbors (the collision safety ring).
@@ -114,16 +158,27 @@ bool PlaySession::streamChunks(std::string& error) {
 bool PlaySession::start(const std::filesystem::path& root, const project::Manifest& manifest,
                         const project::LevelDocument& level, const project::LevelGenerators& generators,
                         std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world, std::string& error) {
+    return start(root, manifest, level, generators, std::move(world), nullptr, error);
+}
+
+bool PlaySession::start(const std::filesystem::path& root, const project::Manifest& manifest,
+                        const project::LevelDocument& level, const project::LevelGenerators& generators,
+                        std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world,
+                        std::shared_ptr<const project::LevelDungeonContent> dungeon, std::string& error) {
     stop();
     std::vector<project::LevelPlacement> placements;
     if (!project::resolveLevel(level, manifest, generators, placements, error)) return false;
+    const bool isDungeon = level.world && level.world->kind == project::LevelWorldKind::Dungeon;
+    if (isDungeon != static_cast<bool>(dungeon)) return fail(error, "The dungeon does not match the level world");
+    if (isDungeon) world = nullptr; // flat ground under the dungeon floors
     if (!world) {
-        if (level.world) return fail(error, "The level world has not been generated");
+        if (level.world && !isDungeon) return fail(error, "The level world has not been generated");
         auto flat = std::make_shared<fuhglgraphics::procedural::GeneratedWorld>();
         if (!buildPlayWorld(root, manifest, level, placements, *flat, error)) return false;
         world = std::move(flat);
     }
     auto state = std::make_unique<State>(std::move(world));
+    state->dungeon = std::move(dungeon);
     project::ComponentSchemas schemas;
     project::SceneComponentFactories factories;
     fuhglgraphics::assets::AssetDatabase database;
@@ -131,11 +186,33 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
         !project::instantiateLevel(level, manifest, generators, schemas, root, database, factories,
                                    state->bindings, state->graph, state->level, error)) return false;
     float originX = 0.f, originZ = 0.f;
+    bool spawnPlacement = false;
     for (const auto& placement : placements)
         if (placement.id == "spawn") {
+            spawnPlacement = true;
             originX = float(placement.transform.translation[0]);
             originZ = float(placement.transform.translation[2]);
         }
+    if (state->dungeon) {
+        if (!buildDungeonCollision(*state->dungeon, state->collision, error)) return false;
+        auto& node = state->graph.createChild("player");
+        state->playerNode = &node;
+        state_ = std::move(state);
+        if (!findDungeonSpawn(*state_->dungeon, state_->collision, controller_, originX, originZ, spawnPlacement,
+                              state_->spawn, state_->direction)) {
+            error = "No free floor near the dungeon spawn";
+            stop();
+            return false;
+        }
+        state_->player = state_->registry.create();
+        node.translation = state_->spawn.feet;
+        if (!state_->bindings.bind(state_->player, node) || !state_->registry.emplace<Motion>(state_->player, Motion{})) {
+            error = "Cannot create the player entity";
+            stop();
+            return false;
+        }
+        return true;
+    }
     state->params.chunksPerSide = std::clamp(int(std::ceil(std::max(state->world->sizeX, state->world->sizeZ) / 128.f)), 2, 16);
     state->params.terrainLods = state->params.objectLods = 1;
     state->params.streamCities = true;

@@ -127,14 +127,21 @@ public:
         redo_ = &button(uiRoot.root, {876,14,104,34}, "Redo", [this]{ command("command_redo"); });
         button(uiRoot.root, {988,14,116,34}, "Save level", [this]{ command("project_save"); });
 
-        auto& project = panel({12,68,218,122}, "PROJECT");
+        auto& project = panel({12,68,218,150}, "PROJECT");
         addLabel(project,{0,0,202,18},session_.manifest().name,1.5f);
         addLabel(project,{0,26,202,18},"Start level:");
         addLabel(project,{0,47,202,18},session_.level().id);
-        auto& tree = panel({12,198,218,320},"LEVEL HIERARCHY");
+        dungeonButton_ = &button(project,{0,80,202,28},"New dungeon",[this]{
+            // Reroll: same parameters, next seed. First use: default dungeon.
+            const auto& world = session_.level().world;
+            if (world && world->kind == fuhgame::project::LevelWorldKind::Dungeon)
+                command("world_set_dungeon {\"seed\":" + std::to_string((world->seed + 1u) % 4294967295u) + "}");
+            else command("world_set_dungeon {}");
+        });
+        auto& tree = panel({12,226,218,292},"LEVEL HIERARCHY");
         addLabel(tree,{0,0,202,18},"Placement / prefab");
         sceneList_ = &tree.add<ui::ListBox>();
-        sceneList_->rect = {0,25,202,256}; sceneList_->itemHeight = 25;
+        sceneList_->rect = {0,25,202,228}; sceneList_->itemHeight = 25;
         sceneList_->selected.onChanged().connect([this] {
             if (refreshing_) return;
             const int index = sceneList_->selected.get();
@@ -213,8 +220,24 @@ public:
     /// session's world changes; the session caches it across placement edits.
     void updateWorld() {
         auto world = session_.world();
-        if (world == shownWorld_) return;
-        shownWorld_ = world; worldMeshes_.clear(); worldExtent_ = 0.f;
+        auto dungeon = session_.dungeon();
+        if (world == shownWorld_ && dungeon == shownDungeon_) return;
+        shownWorld_ = world; shownDungeon_ = dungeon; worldMeshes_.clear(); worldModels_.clear(); worldExtent_ = 0.f;
+        if (dungeon) {
+            // Architecture in world space, then every baked prop at its pose.
+            for (const auto* part : {&dungeon->level.floors, &dungeon->level.walls, &dungeon->level.trim}) {
+                if (part->vertices.empty()) continue;
+                worldMeshes_.emplace_back(); worldMeshes_.back().setMeshData(*part); worldModels_.push_back(math::Mat4{});
+            }
+            for (const auto& prop : dungeon->props) {
+                if (prop.mesh.vertices.empty()) continue;
+                worldMeshes_.emplace_back(); worldMeshes_.back().setMeshData(prop.mesh);
+                worldModels_.push_back(math::translate(prop.position) * math::rotateY(prop.yaw));
+            }
+            const auto& b = dungeon->level.bounds;
+            worldExtent_ = std::max(b.maximum.x - b.minimum.x, b.maximum.z - b.minimum.z);
+            return;
+        }
         if (!world) return;
         namespace stream = fuhglgraphics::world;
         stream::StreamParams params;
@@ -226,6 +249,7 @@ public:
                     if (entry.lods.empty() || entry.lods.front().vertices.empty()) continue;
                     worldMeshes_.emplace_back();
                     worldMeshes_.back().setMeshData(entry.lods.front());
+                    worldModels_.push_back(math::Mat4{});
                 }
         worldExtent_ = std::max(world->sizeX, world->sizeZ);
     }
@@ -252,8 +276,8 @@ public:
         }
         viewport_.framebuffer.bind();
         std::vector<fuhgl::render::DrawItem> draws;
-        if (shownWorld_) {
-            for (auto& mesh : worldMeshes_) draws.push_back({&mesh,nullptr,math::Mat4{}});
+        if (shownWorld_ || shownDungeon_) {
+            for (std::size_t i = 0; i < worldMeshes_.size(); ++i) draws.push_back({&worldMeshes_[i],nullptr,worldModels_[i]});
         } else {
             draws.push_back({&floor_,nullptr,math::translate({0,-0.13f,0})});
             for (int i = -7; i <= 7; ++i) {
@@ -274,7 +298,7 @@ public:
             for (const auto& child : anchor->children()) addNodes(*child, anchor->localMatrix(), mesh, draws);
         }
         if (dragPoint_) {
-            const float s = shownWorld_ ? std::max(1.f, worldExtent_/150.f) : 1.f;
+            const float s = shownWorld_ ? std::max(1.f, worldExtent_/150.f) : 1.f; // dungeons use room scale
             draws.push_back({&selected_,nullptr,math::translate(*dragPoint_ + math::Vec3{0,0.3f*s,0}) * math::scale(math::Vec3{s,s,s})});
         }
         fuhgl::FirstPersonCamera camera;
@@ -283,8 +307,16 @@ public:
         if (play.running()) {
             // Third-person view from behind (south of) the player.
             target = play.playerFeet() + math::Vec3{0,1.2f,0};
-            camera.position = target + math::Vec3{0,3.5f,7.f};
+            // Dungeons have no ceilings: look down steeply so walls never hide the player.
+            camera.position = target + (shownDungeon_ ? math::Vec3{0,9.f,5.5f} : math::Vec3{0,3.5f,7.f});
             camera.nearPlane = 0.1f; camera.farPlane = std::max(1000.f, worldExtent_*2.f);
+        } else if (shownDungeon_) {
+            // Isometric-style overview of the whole room grid (no ceilings).
+            const auto& b = shownDungeon_->level.bounds;
+            const float e = worldExtent_;
+            target = {(b.minimum.x+b.maximum.x)*0.5f, 0.f, (b.minimum.z+b.maximum.z)*0.5f};
+            camera.position = target + math::Vec3{0.45f*e, 0.85f*e, 0.6f*e};
+            camera.nearPlane = 0.1f; camera.farPlane = e*4.f;
         } else if (shownWorld_) {
             // Overview of the whole imported area from the south-east.
             const float e = worldExtent_;
@@ -333,7 +365,10 @@ private:
     ui::TextArea* consoleOutput_ = nullptr;
     ui::Button *play_ = nullptr, *pause_ = nullptr, *undo_ = nullptr, *redo_ = nullptr, *duplicate_ = nullptr, *delete_ = nullptr, *snap_ = nullptr;
     std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> shownWorld_;
+    std::shared_ptr<const fuhgame::project::LevelDungeonContent> shownDungeon_;
     std::deque<fuhgl::render::Mesh> worldMeshes_;
+    std::vector<math::Mat4> worldModels_;
+    ui::Button* dungeonButton_ = nullptr;
     float worldExtent_ = 0.f;
     ui::ListBox *sceneList_ = nullptr, *entities_ = nullptr;
     DragListBox* assets_ = nullptr;
@@ -427,11 +462,16 @@ private:
         refreshing_ = true;
         undo_->enabled = session_.canUndo(); redo_->enabled = session_.canRedo();
         play_->text = session_.play().running() ? "Stop" : "Play";
-        play_->enabled = session_.play().running() || session_.world() != nullptr;
+        play_->enabled = session_.play().running() || !session_.level().world || session_.world() || session_.dungeon();
         pause_->enabled = session_.play().running();
         pause_->text = session_.play().paused() ? "Resume" : "Pause";
         duplicate_->enabled = delete_->enabled = !session_.selection().empty();
-        snap_->enabled = !session_.selection().empty() && session_.world() != nullptr;
+        snap_->enabled = !session_.selection().empty() && (session_.world() || session_.dungeon());
+        const auto& levelWorld = session_.level().world;
+        const bool hasDungeon = levelWorld && levelWorld->kind == fuhgame::project::LevelWorldKind::Dungeon;
+        dungeonButton_->text = hasDungeon ? "Reroll dungeon" : "New dungeon";
+        // Replacing a geo world stays a deliberate console command.
+        dungeonButton_->enabled = !session_.play().running() && (!levelWorld || hasDungeon);
         Json info; std::string error;
         assets_->items.clear(); assetIds_.clear();
         const auto& world = session_.level().world;

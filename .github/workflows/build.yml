@@ -57,6 +57,7 @@ jobs:
           timeout 120 ./build/fuhgame_walk_world --seed 42 --streamed --human --once
           timeout 120 ./build/fuhgame_player examples/geo_demo --once
           timeout 60 ./build/fuhgame_player examples/editor_demo --once
+          timeout 60 ./build/fuhgame_player examples/dungeon_demo --once
       - name: Render FuhGameEditor and verify AI command parity
         if: matrix.os == 'ubuntu-latest'
         env:
