@@ -67,17 +67,17 @@ edited = capture("m3-editor-ai", ['level_select {"id":"platform"}',
 assert initial != edited, "AI transform did not change the viewport"
 dropped = capture("m3-editor-drag", [], ["--drag", "tower", "150", "300"])
 assert initial != dropped, "Drag-and-drop did not change the viewport"
-generated = capture("m3-editor-generator", [], ["--generator", "--click", "Generate", "--click", "Reroll"])
+generated = capture("m3-editor-generator", [], ["--generator", "--click", "Erzeugen", "--click", "Würfeln"])
 assert initial != generated, "Generator panel did not create a dungeon"
 # Select the room under a viewport click (ray picking), then empty it.
-emptied = capture("m3-editor-room-override", [], ["--generator", "--click", "Generate", "--view-click", "224", "150",
-                                                  "--click", "Empty", "--click", "Set"])
+emptied = capture("m3-editor-room-override", [], ["--generator", "--click", "Erzeugen", "--view-click", "170", "230",
+                                                  "--click", "Leer", "--click", "Raum ändern"])
 assert emptied != generated, "Room override did not change the viewport"
-# Spawn rules in the panel: "Add" stores the default rule (every room but the entrance, first prefab).
-spawned = capture("m3-editor-spawn-rules", [], ["--generator", "--click", "Generate", "--click", "Spawns", "--click", "Add"],
+# Spawn rules in the panel: "Hinzufügen" stores the default rule (every room but the entrance, first prefab).
+spawned = capture("m3-editor-spawn-rules", [], ["--generator", "--click", "Erzeugen", "--click", "Räume", "--click", "Hinzufügen"],
                   expect='"spawnRules":[{"count":1,"prefabAsset":"marker","roomType":null,"tag":null}]')
 assert spawned != generated, "Spawn markers did not change the viewport"
-capture("m3-editor-spawn-delete", [], ["--generator", "--click", "Generate", "--click", "Spawns", "--click", "Add",
-                                       "--rule", "0", "--click", "Del"], expect='"spawnRules":[]')
+capture("m3-editor-spawn-delete", [], ["--generator", "--click", "Erzeugen", "--click", "Räume", "--click", "Hinzufügen",
+                                       "--rule", "0", "--click", "Löschen"], expect='"spawnRules":[]')
 assert level.read_bytes() == before, "Screenshot commands changed project files"
 print("Editor framebuffer readback, AI-driven viewport change and source preservation passed")

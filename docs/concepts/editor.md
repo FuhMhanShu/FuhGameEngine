@@ -1,6 +1,6 @@
 # FuhGameEditor – Konzept
 
-**Status:** M3.4 liefert eine erste Qt-freie Editor-Shell mit gemeinsamen GUI-/MCP-Befehlen. Keine vollständige Entwicklungsumgebung. [ADR 004](../adr/004-editor-first.md) dokumentiert die Entscheidung.
+**Status:** M3.4 liefert eine erste Qt-freie Editor-Shell mit deutscher Oberfläche und gemeinsamen GUI-/MCP-Befehlen. Keine vollständige Entwicklungsumgebung. Die Bedienung erklären die [Tutorials](../README.md); diese Seite beschreibt Technik und Befehle. [ADR 004](../adr/004-editor-first.md) dokumentiert die Entscheidung.
 
 ## Warum
 
@@ -76,7 +76,9 @@ vertrauenswürdige Module, nicht beliebige ausführbare Asset-Daten.
 ./build/fuhgame_editor examples/editor_demo --screenshot editor.ppm --console 'level_select {"id":"platform"}'
 ```
 
-Die GL-3.3-Oberfläche nutzt die gepinnten FuhGlGraphics-Widgets und den FuhGLCore-ForwardRenderer. Projekt, Startlevel, Platzierungen, Prefab-Entity-IDs und vorhandene Manifest-Assets sind sichtbar. Der Viewport zeichnet bewusst farbige Platzhalter aus dem tatsächlich materialisierten Node-Teilbaum, noch keine importierten Spielmodelle. Die neun TRS-Werte im Inspector werden mit „Apply transform“ als ein Command übernommen. Der Laufzeitpfad für Spiele bleibt GL 3.1.
+Die GL-3.3-Oberfläche nutzt die gepinnten FuhGlGraphics-Widgets und den FuhGLCore-ForwardRenderer. Projekt, Startlevel, Platzierungen, Prefab-Entity-IDs und vorhandene Manifest-Assets sind sichtbar. Der Viewport zeichnet bewusst farbige Platzhalter aus dem tatsächlich materialisierten Node-Teilbaum, noch keine importierten Spielmodelle. Die neun TRS-Werte im Reiter „Objekt“ werden mit „Übernehmen“ als ein Command übernommen.
+
+Aufbau des Fensters (1120 × 720): oben Titel, Status (Projekt, Level, gespeichert/Spiel läuft) und die Knöpfe Spielen/Stopp, Pause/Weiter, Rückgängig, Wiederholen, Speichern und Hilfe; links „Szene“ (Platzierungen) und „Bausteine“ (Manifest-Assets); in der Mitte die „3D-Ansicht“; rechts die Reiter „Objekt“ (Inspector), „Welt“ (Dungeon-Generator) und „Räume“ (Raum-Overrides und Spawn-Regeln); unten „Meldungen“ mit Befehlszeile. Knöpfe haben Tooltips, Meldungen erscheinen als deutsche Sätze (Konsolenbefehle zeigen `OK >`/`FEHLER >` mit JSON). Tastenkürzel: Strg+Z, Strg+Y, Strg+S, Entf (Objekt löschen), Esc (Hilfe schließen). Der Laufzeitpfad für Spiele bleibt GL 3.1.
 
 Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nutzt newline-delimited JSON-RPC 2.0 mit `initialize`, `ping`, `tools/list` und `tools/call`. Beide verwenden dieselbe Session und dieselben stabilen IDs, Validierungen und Commands. Kein Fernzugriff auf eine bereits geöffnete GUI und keine gleichzeitige Bearbeitung desselben Projektordners: der MCP-Host öffnet eine eigene Session. Der Host akzeptiert keine beliebigen Pfade oder ausführbaren Skripte. `project_save` schreibt das Manifest (nur wenn geändert) und das Startlevel; alle anderen Commands bleiben im Speicher. Einzige Ausnahme sind die von `geo_import` heruntergeladenen Dateien. Undo/Redo laufen über die `CommandStack` aus FuhGlGraphics: jede Dokumentänderung ist ein Command mit vollständigem Vorher-/Nachher-Zustand des Level-Dokuments, begrenzt auf 32 Schritte; ein Log hält die letzten 256 Execute-/Undo-/Redo-Einträge. Ein fehlgeschlagenes Undo oder Redo lässt das Dokument unverändert. Undo/Redo stellen auch die Auswahl wieder her. `command_batch` führt bis zu 64 Edit-Edit-Commands (`level_set_transform`, `level_place`, `level_delete`, `level_duplicate`, `level_snap_to_ground`, `world_set_dungeon`, `world_clear`, `dungeon_room_override`, `dungeon_spawn_rules`) als eine Transaktion aus: alle gelingen und bilden einen Undo-Schritt, sonst ändert sich nichts. Änderungen ohne Wirkung erzeugen keinen Eintrag. Die Replay-Datensätze (`{"cmd", "arguments"}`) aus `command_history` bauen das Dokument auf dem ungespeicherten Ausgangsprojekt in derselben Reihenfolge wieder auf. Generierte Platzierungen werden über Hybrid-Overrides geändert; Generatoren müssen nativ registriert sein (die Shell liefert noch keine Fachgeneratoren mit).
 
@@ -104,49 +106,51 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `game_state` | Laufend/pausiert, Ticks, Spielerposition, Kollisions-Chunks, Entities |
 | `project_save` | Explizit speichern: Manifest (falls geändert), dann Startlevel |
 
-Der Headless-Test `editor_session` prüft Validierung, Rollback, Undo/Redo, Transaktionen, Log, Replay, History-Grenze, Save/Reload und MCP. Der Ubuntu-Smoke startet echte StdIO-MCP-Requests und rendert den Editor vor und nach einem KI-Command in einen GL-Framebuffer. `tools/editor/smoke.py` prüft Pixel und die unveränderten Projektdateien und erzeugt PNG-Aufnahmen. Der [Player](../../README.md#player-mit-geo-welt) startet ein so gespeichertes Projekt. Noch offen: Live-Nachweis der Overpass-Abfrage, Wasserflächen und Materialien in der Geo-Vorschau, frei navigierbare Kamera für große Welten, vollständiger Szenenbaum, assetbasierte Mesh-/Materialvorschau, Asset-Import, Gizmos, frei navigierbare Kamera, weitere Komponenten, langfristige Performance. Der Dungeon-Stil bleibt unabhängig.
+Der Headless-Test `editor_session` prüft Validierung, Rollback, Undo/Redo, Transaktionen, Log, Replay, History-Grenze, Save/Reload und MCP. Der Ubuntu-Smoke startet echte StdIO-MCP-Requests und rendert den Editor vor und nach einem KI-Command in einen GL-Framebuffer. `tools/editor/smoke.py` prüft Pixel und die unveränderten Projektdateien und erzeugt PNG-Aufnahmen. Der [Player](../entwickler.md#player-mit-geo-welt) startet ein so gespeichertes Projekt. Noch offen: Live-Nachweis der Overpass-Abfrage, Wasserflächen und Materialien in der Geo-Vorschau, frei navigierbare Kamera für große Welten, vollständiger Szenenbaum, assetbasierte Mesh-/Materialvorschau, Asset-Import, Gizmos, frei navigierbare Kamera, weitere Komponenten, langfristige Performance. Der Dungeon-Stil bleibt unabhängig.
 
 ### Löschen und Duplizieren
 
 `level_delete` entfernt eine authored Platzierung. Eine generierte Platzierung erhält einen
 Override mit `replacement: null`; ihre ID bleibt reserviert. `level_duplicate` kopiert
 Prefab, Variante und Transform in eine neue authored Platzierung und wählt sie aus, auch bei
-generierten Vorlagen. Der Inspector hat dafür die Buttons „Duplicate“ und „Delete“. Beide
-Commands sind undo-fähig und in `command_batch` erlaubt. „Snap“ (`level_snap_to_ground`) setzt die ausgewählte Platzierung auf den
+generierten Vorlagen. Der Reiter „Objekt“ hat dafür die Knöpfe „Kopieren“ und „Löschen“. Beide
+Commands sind undo-fähig und in `command_batch` erlaubt. „Auf Boden“ (`level_snap_to_ground`) setzt die ausgewählte Platzierung auf den
 Boden der Level-Welt; ohne Welt meldet der Command einen Fehler.
 
 ### Drag-and-Drop
 
-Ein Prefab aus dem Asset-Browser lässt sich mit gedrückter linker Maustaste in den
+Ein Prefab aus „Bausteine“ lässt sich mit gedrückter linker Maustaste in den
 3D-Viewport ziehen. Ab 6 px Bewegung beginnt der Drag; die Konsole zeigt den Zielpunkt und ein
 oranger Vorschau-Würfel steht am Boden. Der Zielpunkt kommt aus einem Strahl durch den
 Mauszeiger: mit Geo-Welt geschnitten mit dem Höhenfeld (Ray-March plus Bisektion), sonst mit
 dem Boden y = 0. Beim Loslassen ruft der Editor `level_place` mit der auf Zentimeter
 gerundeten Position auf; die neue Platzierung ist ausgewählt und per Undo entfernbar. Loslassen
-außerhalb des Bodens oder Escape bricht ab. Welt-Assets (`[WORLD]`, Höhenkarte und OSM-Daten)
+außerhalb des Bodens oder Escape bricht ab. Welt-Assets („(Welt-Daten)“, Höhenkarte und OSM-Daten)
 und fehlende Assets lassen sich nicht ziehen. Für Skripte und den Smoke-Test spielt
 `--drag ASSET X Y` (Viewport-Pixel, nur mit `--screenshot`) die Geste über die echte
 UI-Ereignisverarbeitung ab.
 
 ### Dungeon-Generator
 
-„World generator“ im Projekt-Panel tauscht den Inspector gegen das Generator-Panel
-(„Placement inspector“ schaltet zurück). Es zeigt alle [Parameter](levels.md#dungeon-welt-v2):
-Epoche (Auswahlliste), Seed, Raster, Räume, Rundwege, Zellgröße, Anteil großer Räume und Türen
-(Schieberegler), Möbel und Zierrat. „Generate“ (bei vorhandenem Dungeon „Apply“) schickt alle
-Felder als einen `world_set_dungeon`-Aufruf: ein Undo-Schritt, Bereichsprüfung in der Session,
-Fehler in der Konsole. „Reroll“ erhöht nur den Seed, „Clear“ ruft `world_clear`. Eine Geo-Welt
-ersetzt der Button nur ausdrücklich („Replace geo world“, per Undo umkehrbar). Darunter stehen
-Anzahl von Räumen, Requisiten und Spawns sowie die Raumliste mit Typ, Zellgröße, Abstand zum
-Eingang und Markierung von Ein- und Ausgang, Tag (`<boss>`), geleerten Räumen (`(empty)`) und umgewidmeten Räumen (`(was chamber)`). Ein
-Klick auf einen Raum in der Liste oder im Viewport (Strahl auf den Boden) wählt ihn und markiert ihn gelb; darunter setzen Tag-Feld, Typ-Auswahl („type“ = generierte Rolle; bei Ein- und Ausgang gesperrt), „Empty“ und „Set“
-einen [Raum-Override](levels.md#raum-overrides) (`dungeon_room_override`, ein Undo-Schritt). Ändern
-neue Parameter den Raumgraphen, verwirft „Apply“/„Reroll“ die Overrides und meldet ihre Anzahl.
-„Spawns“ schaltet den Abschnitt auf die [Spawn-Regeln](levels.md#spawn-regeln) um („Rooms“ zurück):
-die Liste zeigt jede Regel (`2x boss in <boss>`) und als letzte Zeile „(new rule)“. Darunter wählen
-zwei Auswahllisten die Räume (alle, ein vorhandenes Override-Tag oder ein Raumtyp) und das Prefab,
-das Feld daneben die Anzahl 1–4; „Add“ hängt eine neue Regel an, „Set“ ersetzt die gewählte,
-„Del“ löscht sie. Jede Änderung schickt die ganze Liste an `dungeon_spawn_rules` (ein Undo-Schritt).
+Der Reiter „Welt“ zeigt alle [Parameter](levels.md#dungeon-welt-v2):
+Epoche (Mittelalter/Antike/Moderne), Zufallszahl (Seed), Felder B/T (Raster), Räume/Rundwege, Feldgröße,
+die Schieberegler „Große Räume“ und „Türen“ sowie „Möbel“ und „Verzierungen“. „Erzeugen“ (bei vorhandenem
+Dungeon „Übernehmen“) schickt alle Felder als einen `world_set_dungeon`-Aufruf: ein Undo-Schritt,
+Bereichsprüfung in der Session, Fehler unter „Meldungen“. „Würfeln“ erhöht nur den Seed, „Entfernen“ ruft
+`world_clear`. Eine Geo-Welt ersetzt der Knopf nur ausdrücklich („Geo-Welt ersetzen“, per Undo umkehrbar).
+Darunter stehen Anzahl von Räumen und Möbeln.
+
+Der Reiter „Räume“ listet jeden Raum mit Nummer, deutschem Typ und Zellgröße, Markierung `[Start]`/`[Ziel]`,
+Name (`<boss>`), geleerten Räumen (`(leer)`) und umgewidmeten Räumen (`(war Kammer)`). Ein Klick auf einen
+Raum in der Liste oder in der 3D-Ansicht (Strahl auf den Boden) wählt ihn, markiert ihn gelb und öffnet den
+Reiter. Namensfeld, Typ-Auswahl („wie erzeugt“ = generierte Rolle; bei Ein- und Ausgang gesperrt), „Leer“
+und „Raum ändern“ setzen einen [Raum-Override](levels.md#raum-overrides) (`dungeon_room_override`, ein
+Undo-Schritt). Ändern neue Parameter den Raumgraphen, verwerfen „Übernehmen“/„Würfeln“ die Overrides und
+melden ihre Anzahl. Darunter zeigt „Was erscheint in den Räumen?“ die [Spawn-Regeln](levels.md#spawn-regeln)
+(`2x boss in <boss>`) und als letzte Zeile „(neue Regel)“. Zwei Auswahllisten wählen die Räume (alle, ein
+vorhandener Name oder ein Raumtyp) und das Prefab, das Feld „Stück“ die Anzahl 1–4; „Hinzufügen“ hängt eine
+neue Regel an, „Ändern“ ersetzt die gewählte, „Löschen“ entfernt sie. Jede Änderung schickt die ganze Liste
+an `dungeon_spawn_rules` (ein Undo-Schritt).
 Die Felder folgen dem Dokument, also auch Undo/Redo;
 ohne Dungeon zeigen sie die Standardwerte. Während einer Play-Sitzung sind sie gesperrt.
 
@@ -157,14 +161,14 @@ Mitte, Größe und Abstand zum Eingang, die Spawns (ID, Raum, Prefab, Position, 
 `topologyHash`, `entrance` und `exit`. Spawn-Regeln setzt `dungeon_spawn_rules`; der Viewport zeigt
 jeden Spawn als violetten Pfosten, die Play-Sitzung instanziiert sie. Der Viewport
 zeigt Architektur und Requisiten von schräg oben ohne Decken, beleuchtet von den Fackeln und
-Lampen des Dungeons (die 60 nächsten zum Blickpunkt bzw. zur Figur, leichtes Flackern); Drag-and-Drop und „Snap“ setzen
+Lampen des Dungeons (die 60 nächsten zum Blickpunkt bzw. zur Figur, leichtes Flackern); Drag-and-Drop und „Auf Boden“ setzen
 Platzierungen auf den Boden (y = 0). Die Play-Sitzung startet im Eingangsraum mit steiler Kamera.
-Für Skripte und den Smoke-Test öffnet `--generator` das Panel, `--room N` wählt einen Raum aus der Liste, `--rule N` eine Spawn-Regel, `--view-click X Y` klickt in den Viewport und `--click LABEL` drückt einen
+Für Skripte und den Smoke-Test öffnet `--generator` den Reiter „Welt“, `--room N` wählt einen Raum aus der Liste, `--rule N` eine Spawn-Regel, `--view-click X Y` klickt in den Viewport und `--click LABEL` drückt einen
 sichtbaren Button über die echte UI-Ereignisverarbeitung.
 
-![Editor mit generiertem Dungeon](../images/m3-editor-dungeon.png)
+![Reiter „Welt“ mit generiertem Dungeon](../images/tutorial/dungeon-bauen.png)
 
-<sub>`fuhgame_editor examples/dungeon_demo --generator --screenshot` (Seed 7, mittelalterlich, 9 Räume, 228 Requisiten, 8 Spawns aus einer Regel).</sub>
+<sub>`fuhgame_editor examples/dungeon_demo --generator --screenshot` (Seed 7, Mittelalter, 9 Räume, 228 Möbel, 8 Spawns aus einer Regel).</sub>
 
 Noch offen: Schatten der Dungeon-Lichter. Raumgrößen folgen dem Raumgraphen (Seed, Raster,
 `largeRoomChance`) und haben keinen eigenen Override.
@@ -175,7 +179,7 @@ Im Spiel sind geschlossene Türen Kollisionsboxen über der ganzen Portalbreite.
 Editor-Play und im Player (`interact` in `game_step`) öffnet oder schließt die nächste Tür
 in 2,2 m Reichweite. Eine Tür gleitet in 0,4 s seitlich in die Wand und gibt den Durchgang
 erst frei, wenn sie ganz offen ist; beim Schließen sperrt sie sofort. Eine
-Tür schließt sich nicht, während die Figur darin steht. Der Header zeigt „E: open“ bzw. „E: close“, wenn eine Tür
+Tür schließt sich nicht, während die Figur darin steht. Der Header zeigt „E: Tür auf“ bzw. „E: Tür zu“, wenn eine Tür
 in Reichweite ist; `game_state` meldet `doors` mit `total`, `open` und `inReach`. `project_info`
 listet die Portale mit Position, verbundenen Räumen und ob sie eine Tür haben. Der Türzustand
 gehört zur Play-Sitzung, nicht zum Dokument: jeder Start beginnt mit geschlossenen Türen.
@@ -191,7 +195,7 @@ alle Laufzeit-Entities, Knoten und Collider frei; ein neues `game_play` startet 
 Dokumentstand. Die Figur startet wie im Player auf der nächsten Straße bei der Platzierung
 `spawn`. Kollisions-Chunks um die Figur werden synchron nachgeladen.
 
-In der GUI schalten „Play/Stop“ und „Pause/Resume“ die Sitzung; der Viewport folgt der Figur von
+In der GUI schalten „Spielen/Stopp“ und „Pause/Weiter“ die Sitzung; der Viewport folgt der Figur von
 hinten, W/A/S/D oder die Pfeiltasten bewegen sie (Blick nach Norden), die Leertaste springt. Ein
 Level ohne Welt läuft auf einer flachen Grundfläche (`runtime::buildPlayWorld`, wie im Player);
 sie existiert nur zur Laufzeit und ändert das Dokument nicht. Der Test `editor_session` prüft Isolation,
@@ -227,33 +231,23 @@ Der Test `editor_session` prüft den Ablauf offline mit einem 65 × 65 px-Aussch
 FuhGlGraphics-Plauen-Beispieldaten (`examples/geo_demo/assets/geo`): Validierung, abgebrochener Download
 ohne Reste, Import, Welt-Cache, Undo/Redo, kein Überschreiben, Speichern und erneutes Öffnen.
 
-![Plauen per geo_import im Editor](../images/m3-editor-geo.png)
+![Plauen im Editor](../images/tutorial/echter-ort.png)
 
-Lauf vom 12.12.2026 in einer Cloud-Sandbox, Mesa/EGL surfaceless. Die Höhendaten kamen live
+Das Bild zeigt `examples/geo_demo`. Der Import selbst lief am 12.12.2026 in einer Cloud-Sandbox, Mesa/EGL surfaceless. Die Höhendaten kamen live
 von den AWS Terrain Tiles. Overpass war aus der Sandbox nicht erreichbar (Verbindungsabbruch auch
 mit curl), daher lief `fetch_osm.py` mit der gespeicherten echten Overpass-Antwort aus
 FuhGlGraphics (`geo-data/plauen_overpass_raw.json`, `--input`). Eine Live-Abfrage über Overpass
 ist noch nicht belegt. Höhendaten: Terrain Tiles (AWS Open Data, Mapzen/Tilezen). Kartendaten:
 © OpenStreetMap contributors, ODbL.
 
-### Dokumentierte Framebuffer-Aufnahmen
+### Framebuffer-Aufnahmen
 
-Aus dem [Ubuntu-x64-Job des PR-CI-Laufs 48813008048](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/48813008048/job/150081125685) für Commit `0b133aa7eb74368e395ae3f1bf8e4c549f6c3bfa`, Mesa/EGL surfaceless, 1120 × 720 Pixel. Es sind echte GL-Readbacks der Anwendung, keine Mockups. Die CI prüft die Änderung der Viewport-Pixel, die MCP-Operation und die unveränderte Level-Datei.
-
-**Startzustand** – Projekt, native Prefab-Teilbäume als Platzhalter und Inspector:
-
-![FuhGameEditor im Startzustand](../images/m3-editor-shell.png)
-
-**KI-Befehl** – `level_select` und `level_set_transform` verschieben und skalieren die Plattform; Inspector und Vorschau zeigen denselben Zustand. Der Status bleibt UNSAVED.
-
-![FuhGameEditor nach einem KI-Befehl](../images/m3-editor-ai.png)
-
-| Aufnahme | SHA-256 |
-| --- | --- |
-| Startzustand | `7b8bf0ed19e02cc80cf688bcb8a01279d34c80f05e6c2e5e108c4f6e663654dc` |
-| KI-Befehl | `3f94187811780d14ee69399b95452077ace920635f6053804e9683eaf134cce7` |
-
-Diese Aufnahmen belegen die Oberfläche und den Software-Rendering-Smoke; sie sind keine Raspberry-Pi-Hardware- oder Performance-Abnahme.
+Die Bilder der [Tutorials](../README.md) (`docs/images/tutorial/`) sind echte GL-Readbacks des Editors
+mit `--screenshot`, Mesa/EGL surfaceless, 1120 × 720 Pixel, keine Mockups; in `editor-ueberblick.png` sind
+nur die nummerierten Kreise nachträglich eingezeichnet. Die CI erzeugt bei jedem Lauf frische Aufnahmen
+(`tools/editor/smoke.py` schreibt sie nach `build/editor-screenshots`) und prüft die Änderung der Viewport-Pixel, die
+MCP-Operation und die unveränderte Level-Datei. Sie belegen die Oberfläche und den Software-Rendering-Smoke,
+keine Raspberry-Pi-Hardware- oder Performance-Abnahme.
 
 ## Beispiel und Abnahme
 
