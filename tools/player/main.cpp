@@ -101,9 +101,12 @@ int main(int argc, char** argv) {
     if (isDungeon && !project::generateLevelDungeon(*level.world, dungeon, error)) {
         std::cerr << "Cannot build the dungeon: " << error << '\n'; return 1;
     }
+    if (isDungeon && !project::appendDungeonSpawns(level, dungeon, error)) {
+        std::cerr << "Cannot place the dungeon spawns: " << error << '\n'; return 1;
+    }
     if (isDungeon)
         std::cout << "Dungeon: " << dungeon.level.rooms.size() << " rooms, " << dungeon.level.portals.size() << " portals, "
-                  << dungeon.props.size() << " props\n";
+                  << dungeon.props.size() << " props, " << dungeon.spawns.size() << " spawns\n";
     std::cout << "World " << world.sizeX << " x " << world.sizeZ << " units built in "
               << std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() << " s\n";
 
@@ -187,6 +190,7 @@ int main(int argc, char** argv) {
     gameplay::ThirdPersonCamera camera;
     auto& window = application.window();
     camera.attach(window);
+    camera.lookAlong(spawn.direction); // start looking where the spawn faces
     bool jumpPressed = false, interactPressed = false, failed = false;
     window.setKeyCallback([&](fuhgl::Key key, fuhgl::Action action) {
         camera.onKey(key, action);
@@ -203,13 +207,14 @@ int main(int argc, char** argv) {
             const auto* binding = state.get<entity::SceneBinding>(player);
             auto* node = binding ? binding->node() : nullptr;
             if (!motion || !node) { failed = true; return; }
-            if (interactPressed && doors.toggleNear(node->translation, settings.radius, settings.height, collision)) {
-                // Open doors slide into the wall; the scene node follows.
+            if (interactPressed) doors.toggleNear(node->translation, settings.radius, settings.height, collision);
+            interactPressed = false;
+            if (doors.advance(static_cast<float>(step.seconds), collision)) {
+                // Doors slide into the wall; the scene nodes follow.
                 for (std::size_t d = 0; d < doors.count(); ++d)
                     if (doors.prop(d) < propNodes.size() && propNodes[doors.prop(d)])
                         propNodes[doors.prop(d)]->translation = doors.position(d);
             }
-            interactPressed = false;
             physics::CharacterState character{node->translation, motion->verticalVelocity, motion->grounded};
             if (!controller.step(collision, character, {direction.x, direction.z}, jumpPressed, static_cast<float>(step.seconds))) {
                 failed = true; return;
@@ -232,8 +237,18 @@ int main(int argc, char** argv) {
 
     auto& renderer = application.renderer();
     renderer.setClearColor(isDungeon ? Vec3{0.06f, 0.07f, 0.09f} : Vec3{0.55f, 0.68f, 0.82f});
-    renderer.setAmbient(isDungeon ? Vec3{0.42f, 0.40f, 0.38f} : Vec3{0.35f, 0.35f, 0.35f});
-    renderer.addLight(fuhgl::render::Light::directional({0.4f, -1.f, -0.3f}, {1.f, 0.95f, 0.85f}, 1.3f));
+    renderer.setAmbient(isDungeon ? Vec3{0.26f, 0.25f, 0.24f} : Vec3{0.35f, 0.35f, 0.35f});
+    renderer.addLight(fuhgl::render::Light::directional({0.4f, -1.f, -0.3f}, {1.f, 0.95f, 0.85f}, isDungeon ? 0.75f : 1.3f));
+    if (isDungeon) {
+        // Torches and lamps: the 60 nearest to the spawn (renderer limit 64).
+        auto lights = dungeon.level.lights;
+        const Vec3 at = spawn.state.feet;
+        std::sort(lights.begin(), lights.end(), [&](const auto& a, const auto& b) {
+            return length(a.position - at) < length(b.position - at);
+        });
+        for (std::size_t i = 0; i < lights.size() && i < 60; ++i)
+            renderer.addLight(fuhgl::render::Light::point(lights[i].position, lights[i].color, lights[i].intensity, lights[i].radius * 1.3f));
+    }
     DepthProbe probe;
     if (once && !probe.create(960, 540)) return 1;
     scene::FrameData frame;

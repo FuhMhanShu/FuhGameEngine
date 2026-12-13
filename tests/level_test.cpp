@@ -290,6 +290,18 @@ int main() {
                overriddenReloaded.world->dungeon.roomOverrides.size() == 2 && overriddenReloaded.world->dungeon.overridesTopology == "123" &&
                overriddenReloaded.world->dungeon.roomOverrides[0].tag == "boss" && overriddenReloaded.world->dungeon.roomOverrides[1].clearProps,
                "Room override roundtrip", error)) return 1;
+    auto ruled = dungeon;
+    ruled.world->dungeon.spawnRules = {{"boss", "", "terrain", 2}, {"", "vault", "terrain", 1}};
+    LevelDocument ruledReloaded;
+    if (!check(encodeLevel(ruled, geoManifest, encoded, error) && decodeLevel(encoded, geoManifest, ruledReloaded, error) &&
+               ruledReloaded.world->dungeon.spawnRules.size() == 2 && ruledReloaded.world->dungeon.spawnRules[0].tag == "boss" &&
+               ruledReloaded.world->dungeon.spawnRules[1].roomType == "vault" && ruledReloaded.world->dungeon.spawnRules[0].count == 2,
+               "Spawn rule roundtrip", error)) return 1;
+    auto ghost = ruled; ghost.world->dungeon.spawnRules[0].prefabAssetId = "ghost";
+    auto attic = ruled; attic.world->dungeon.spawnRules[1].roomType = "attic";
+    auto crowd = ruled; crowd.world->dungeon.spawnRules[0].count = 5;
+    if (!check(!validateLevel(ghost, geoManifest, error) && !validateLevel(attic, geoManifest, error) &&
+               !validateLevel(crowd, geoManifest, error), "Reject invalid spawn rules", error)) return 1;
     auto unsorted = overridden; std::swap(unsorted.world->dungeon.roomOverrides[0], unsorted.world->dungeon.roomOverrides[1]);
     auto noHash = overridden; noHash.world->dungeon.overridesTopology.clear();
     auto badTag = overridden; badTag.world->dungeon.roomOverrides[0].tag = "Boss Room!";

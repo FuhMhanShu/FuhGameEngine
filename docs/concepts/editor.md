@@ -78,7 +78,7 @@ vertrauenswürdige Module, nicht beliebige ausführbare Asset-Daten.
 
 Die GL-3.3-Oberfläche nutzt die gepinnten FuhGlGraphics-Widgets und den FuhGLCore-ForwardRenderer. Projekt, Startlevel, Platzierungen, Prefab-Entity-IDs und vorhandene Manifest-Assets sind sichtbar. Der Viewport zeichnet bewusst farbige Platzhalter aus dem tatsächlich materialisierten Node-Teilbaum, noch keine importierten Spielmodelle. Die neun TRS-Werte im Inspector werden mit „Apply transform“ als ein Command übernommen. Der Laufzeitpfad für Spiele bleibt GL 3.1.
 
-Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nutzt newline-delimited JSON-RPC 2.0 mit `initialize`, `ping`, `tools/list` und `tools/call`. Beide verwenden dieselbe Session und dieselben stabilen IDs, Validierungen und Commands. Kein Fernzugriff auf eine bereits geöffnete GUI und keine gleichzeitige Bearbeitung desselben Projektordners: der MCP-Host öffnet eine eigene Session. Der Host akzeptiert keine beliebigen Pfade oder ausführbaren Skripte. `project_save` schreibt das Manifest (nur wenn geändert) und das Startlevel; alle anderen Commands bleiben im Speicher. Einzige Ausnahme sind die von `geo_import` heruntergeladenen Dateien. Undo/Redo laufen über die `CommandStack` aus FuhGlGraphics: jede Dokumentänderung ist ein Command mit vollständigem Vorher-/Nachher-Zustand des Level-Dokuments, begrenzt auf 32 Schritte; ein Log hält die letzten 256 Execute-/Undo-/Redo-Einträge. Ein fehlgeschlagenes Undo oder Redo lässt das Dokument unverändert. Undo/Redo stellen auch die Auswahl wieder her. `command_batch` führt bis zu 64 Edit-Edit-Commands (`level_set_transform`, `level_place`, `level_delete`, `level_duplicate`, `level_snap_to_ground`, `world_set_dungeon`, `world_clear`, `dungeon_room_override`) als eine Transaktion aus: alle gelingen und bilden einen Undo-Schritt, sonst ändert sich nichts. Änderungen ohne Wirkung erzeugen keinen Eintrag. Die Replay-Datensätze (`{"cmd", "arguments"}`) aus `command_history` bauen das Dokument auf dem ungespeicherten Ausgangsprojekt in derselben Reihenfolge wieder auf. Generierte Platzierungen werden über Hybrid-Overrides geändert; Generatoren müssen nativ registriert sein (die Shell liefert noch keine Fachgeneratoren mit).
+Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nutzt newline-delimited JSON-RPC 2.0 mit `initialize`, `ping`, `tools/list` und `tools/call`. Beide verwenden dieselbe Session und dieselben stabilen IDs, Validierungen und Commands. Kein Fernzugriff auf eine bereits geöffnete GUI und keine gleichzeitige Bearbeitung desselben Projektordners: der MCP-Host öffnet eine eigene Session. Der Host akzeptiert keine beliebigen Pfade oder ausführbaren Skripte. `project_save` schreibt das Manifest (nur wenn geändert) und das Startlevel; alle anderen Commands bleiben im Speicher. Einzige Ausnahme sind die von `geo_import` heruntergeladenen Dateien. Undo/Redo laufen über die `CommandStack` aus FuhGlGraphics: jede Dokumentänderung ist ein Command mit vollständigem Vorher-/Nachher-Zustand des Level-Dokuments, begrenzt auf 32 Schritte; ein Log hält die letzten 256 Execute-/Undo-/Redo-Einträge. Ein fehlgeschlagenes Undo oder Redo lässt das Dokument unverändert. Undo/Redo stellen auch die Auswahl wieder her. `command_batch` führt bis zu 64 Edit-Edit-Commands (`level_set_transform`, `level_place`, `level_delete`, `level_duplicate`, `level_snap_to_ground`, `world_set_dungeon`, `world_clear`, `dungeon_room_override`, `dungeon_spawn_rules`) als eine Transaktion aus: alle gelingen und bilden einen Undo-Schritt, sonst ändert sich nichts. Änderungen ohne Wirkung erzeugen keinen Eintrag. Die Replay-Datensätze (`{"cmd", "arguments"}`) aus `command_history` bauen das Dokument auf dem ungespeicherten Ausgangsprojekt in derselben Reihenfolge wieder auf. Generierte Platzierungen werden über Hybrid-Overrides geändert; Generatoren müssen nativ registriert sein (die Shell liefert noch keine Fachgeneratoren mit).
 
 | Tool | Zweck |
 | --- | --- |
@@ -92,6 +92,7 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `level_duplicate` | Kopie als neue authored Platzierung (`newId` optional, sonst `<id>-copy`), wird ausgewählt |
 | `world_set_dungeon` | Level-Welt zu einem modularen Dungeon machen oder dessen Parameter ändern; fehlende Felder bleiben |
 | `dungeon_room_override` | Raum `room` mit `tag` kennzeichnen (null entfernt) und/oder mit `clearProps` leeren |
+| `dungeon_spawn_rules` | [Spawn-Regeln](levels.md#spawn-regeln) des Dungeons ersetzen (`rules`: `tag`, `roomType`, `prefabAsset`, `count`) |
 | `world_clear` | Level-Welt (Geo oder Dungeon) entfernen; Platzierungen bleiben |
 | `geo_import` | Echtes Gelände und OSM-Daten für eine Bounding-Box laden und als Level-Welt setzen |
 | `command_batch` | Mehrere Edit-Commands als eine Transaktion und ein Undo-Schritt |
@@ -136,7 +137,7 @@ Epoche (Auswahlliste), Seed, Raster, Räume, Rundwege, Zellgröße, Anteil groß
 Felder als einen `world_set_dungeon`-Aufruf: ein Undo-Schritt, Bereichsprüfung in der Session,
 Fehler in der Konsole. „Reroll“ erhöht nur den Seed, „Clear“ ruft `world_clear`. Eine Geo-Welt
 ersetzt der Button nur ausdrücklich („Replace geo world“, per Undo umkehrbar). Darunter stehen
-Anzahl von Räumen, Portalen und Requisiten sowie die Raumliste mit Typ, Zellgröße, Abstand zum
+Anzahl von Räumen, Requisiten und Spawns sowie die Raumliste mit Typ, Zellgröße, Abstand zum
 Eingang und Markierung von Ein- und Ausgang, Tag (`<boss>`) und geleerten Räumen (`(empty)`). Ein
 Klick auf einen Raum in der Liste oder im Viewport (Strahl auf den Boden) wählt ihn und markiert ihn gelb; darunter setzen Tag-Feld, „Empty“ und „Set room“
 einen [Raum-Override](levels.md#raum-overrides) (`dungeon_room_override`, ein Undo-Schritt). Ändern
@@ -147,25 +148,28 @@ ohne Dungeon zeigen sie die Standardwerte. Während einer Play-Sitzung sind sie 
 Dieselben Änderungen gehen per Konsole oder MCP, z. B.
 `world_set_dungeon {"era":"antique","roomCount":14,"gridWidth":7}`; fehlende Felder behalten ihren
 Wert. Das zuletzt erzeugte Ergebnis bleibt im Cache. `project_info` listet Räume mit Typ,
-Mitte, Größe und Abstand zum Eingang sowie `topologyHash`, `entrance` und `exit`. Der Viewport
-zeigt Architektur und Requisiten von schräg oben ohne Decken; Drag-and-Drop und „Snap“ setzen
+Mitte, Größe und Abstand zum Eingang, die Spawns (ID, Raum, Prefab, Position, Blickrichtung) sowie
+`topologyHash`, `entrance` und `exit`. Spawn-Regeln setzt `dungeon_spawn_rules`; der Viewport zeigt
+jeden Spawn als violetten Pfosten, die Play-Sitzung instanziiert sie. Der Viewport
+zeigt Architektur und Requisiten von schräg oben ohne Decken, beleuchtet von den Fackeln und
+Lampen des Dungeons (die 60 nächsten zum Blickpunkt bzw. zur Figur, leichtes Flackern); Drag-and-Drop und „Snap“ setzen
 Platzierungen auf den Boden (y = 0). Die Play-Sitzung startet im Eingangsraum mit steiler Kamera.
 Für Skripte und den Smoke-Test öffnet `--generator` das Panel, `--room N` wählt einen Raum aus der Liste, `--view-click X Y` klickt in den Viewport und `--click LABEL` drückt einen
 sichtbaren Button über die echte UI-Ereignisverarbeitung.
 
 ![Editor mit generiertem Dungeon](../images/m3-editor-dungeon.png)
 
-<sub>`fuhgame_editor examples/dungeon_demo --generator --room 3 --screenshot` (Seed 7, Raum 3 markiert, mittelalterlich, 9 Räume, 228 Requisiten).</sub>
+<sub>`fuhgame_editor examples/dungeon_demo --generator --screenshot` (Seed 7, mittelalterlich, 9 Räume, 228 Requisiten, 8 Spawns aus einer Regel).</sub>
 
-Noch offen: Raumtyp oder -größe ändern (braucht Generator-Unterstützung), 
-Begegnungs-/Spawn-Regeln aus Sockeln, Lichter des Dungeons im Viewport, Türanimation (Türen
-gleiten sofort in die Wand).
+Noch offen: Raumtyp oder -größe ändern (braucht Generator-Unterstützung), Spawn-Regeln im
+Panel bearbeiten (bisher Konsole/MCP), Schatten der Dungeon-Lichter.
 
 #### Türen
 
 Im Spiel sind geschlossene Türen Kollisionsboxen über der ganzen Portalbreite. Taste E im
 Editor-Play und im Player (`interact` in `game_step`) öffnet oder schließt die nächste Tür
-in 2,2 m Reichweite. Eine offene Tür gleitet seitlich in die Wand und kollidiert nicht mehr. Eine
+in 2,2 m Reichweite. Eine Tür gleitet in 0,4 s seitlich in die Wand und gibt den Durchgang
+erst frei, wenn sie ganz offen ist; beim Schließen sperrt sie sofort. Eine
 Tür schließt sich nicht, während die Figur darin steht. Der Header zeigt „E: open“ bzw. „E: close“, wenn eine Tür
 in Reichweite ist; `game_state` meldet `doors` mit `total`, `open` und `inReach`. `project_info`
 listet die Portale mit Position, verbundenen Räumen und ob sie eine Tür haben. Der Türzustand

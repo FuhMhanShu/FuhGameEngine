@@ -159,6 +159,12 @@ void slopesAndCamera() {
     CHECK(std::abs(dot(camera.groundForward(), camera.groundRight())) < 1e-6f);
     camera.onScroll(0, 1000);
     CHECK(camera.desiredDistance() == 2.f);
+    camera.lookAlong({0, 0, 2}); // face +Z: the boom swings to -Z behind the target
+    CHECK(length(camera.groundForward() - Vec3{0, 0, 1}) < 1e-5f);
+    camera.follow(clear, target);
+    CHECK(camera.eye().z < -1.5f);
+    camera.lookAlong({0, 1, 0}); // vertical: ignored
+    CHECK(length(camera.groundForward() - Vec3{0, 0, 1}) < 1e-5f);
 }
 }
 

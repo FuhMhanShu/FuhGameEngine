@@ -138,7 +138,7 @@ std::size_t DungeonDoors::openCount() const noexcept {
 Vec3 DungeonDoors::position(std::size_t index) const noexcept {
     if (index >= doors_.size()) return {};
     const auto& door = doors_[index];
-    return door.position + (door.open ? door.slide : Vec3{});
+    return door.position + door.slide * door.openness;
 }
 
 fuhgl::math::Mat4 DungeonDoors::model(std::size_t index) const noexcept {
@@ -172,9 +172,23 @@ bool DungeonDoors::toggleNear(Vec3 feet, float radius, float height, physics::Co
                              feet.y < b.maximum.y && feet.y + height > b.minimum.y;
         if (blocked) return false;
     }
-    if (!collision.setBoxLayer(door.box, door.open ? physics::staticLayer : 0)) return false;
+    // Closing collides at once; opening releases the box when fully open (advance).
+    if (door.open && !collision.setBoxLayer(door.box, physics::staticLayer)) return false;
     door.open = !door.open;
     return true;
+}
+
+bool DungeonDoors::advance(float seconds, physics::CollisionWorld& collision) noexcept {
+    bool moved = false;
+    const float delta = std::max(0.f, seconds) / slideSeconds;
+    for (auto& door : doors_) {
+        const float target = door.open ? 1.f : 0.f;
+        if (door.openness == target) continue;
+        door.openness = door.open ? std::min(1.f, door.openness + delta) : std::max(0.f, door.openness - delta);
+        if (door.open && door.openness == 1.f) collision.setBoxLayer(door.box, 0);
+        moved = true;
+    }
+    return moved;
 }
 
 struct PlaySession::State {
@@ -242,10 +256,16 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
 }
 
 bool PlaySession::start(const std::filesystem::path& root, const project::Manifest& manifest,
-                        const project::LevelDocument& level, const project::LevelGenerators& generators,
+                        const project::LevelDocument& levelSource, const project::LevelGenerators& generators,
                         std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world,
                         std::shared_ptr<const project::LevelDungeonContent> dungeon, std::string& error) {
     stop();
+    project::LevelDocument withSpawns;
+    if (dungeon && !dungeon->spawns.empty()) { // spawn-rule placements become real instances
+        withSpawns = levelSource;
+        if (!project::appendDungeonSpawns(withSpawns, *dungeon, error)) return false;
+    }
+    const project::LevelDocument& level = dungeon && !dungeon->spawns.empty() ? withSpawns : levelSource;
     std::vector<project::LevelPlacement> placements;
     if (!project::resolveLevel(level, manifest, generators, placements, error)) return false;
     const bool isDungeon = level.world && level.world->kind == project::LevelWorldKind::Dungeon;
@@ -331,6 +351,7 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
         const auto& c = controller_.settings();
         state.doors.toggleNear(state.playerNode->translation, c.radius, c.height, state.collision);
     }
+    if (state.dungeon) state.doors.advance(static_cast<float>(seconds), state.collision);
     physics::CharacterState character{state.playerNode->translation, motion->verticalVelocity, motion->grounded};
     if (!controller_.step(state.collision, character, input.move, input.jump, static_cast<float>(seconds)))
         return fail(error, "Character step failed");

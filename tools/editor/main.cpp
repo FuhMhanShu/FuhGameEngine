@@ -121,12 +121,11 @@ public:
         if (!uiRoot.create() || !viewport_.create(viewWidth, viewHeight) || !renderer_.create()) return false;
         fuhgl::render::shapes::box(proxy_, {0.6f,0.6f,0.6f}, {0.22f,0.65f,0.79f});
         fuhgl::render::shapes::box(player_, {1.f,1.f,1.f}, {0.9f,0.2f,0.1f});
+        fuhgl::render::shapes::box(spawnMarker_, {0.25f,0.45f,0.25f}, {0.75f,0.2f,0.95f});
         fuhgl::render::shapes::box(selected_, {0.6f,0.6f,0.6f}, {0.98f,0.67f,0.23f});
         fuhgl::render::shapes::box(floor_, {7.f,0.06f,7.f}, {0.21f,0.25f,0.30f});
         fuhgl::render::shapes::box(grid_, {7.f,0.012f,0.014f}, {0.34f,0.38f,0.43f});
         renderer_.setClearColor({0.09f,0.12f,0.17f});
-        renderer_.setAmbient({0.38f,0.38f,0.38f});
-        renderer_.addLight(fuhgl::render::Light::directional({0.4f,-1.f,-0.5f},{1.f,0.95f,0.86f},1.3f));
         uiRoot.theme.fontScale = 1.25f;
         uiRoot.theme.accent = {0.23f,0.72f,0.79f,1.f};
         uiRoot.theme.selection = {0.12f,0.36f,0.44f,1.f};
@@ -329,6 +328,11 @@ public:
             draws.push_back({&selected_,nullptr,math::translate(room.center + math::Vec3{0,0.06f,0}) *
                 math::scale(math::Vec3{room.halfInterior.x/0.6f, 0.05f, room.halfInterior.z/0.6f})});
         }
+        if (shownDungeon_) // spawn-rule spawns: violet posts on their sockets
+            for (const auto& spawn : shownDungeon_->spawns) {
+                const auto& t = spawn.transform.translation;
+                draws.push_back({&spawnMarker_,nullptr,math::translate({float(t[0]), float(t[1]) + 0.45f, float(t[2])})});
+            }
         if (dragPoint_) {
             const float s = shownWorld_ ? std::max(1.f, worldExtent_/150.f) : 1.f; // dungeons use room scale
             draws.push_back({&selected_,nullptr,math::translate(*dragPoint_ + math::Vec3{0,0.3f*s,0}) * math::scale(math::Vec3{s,s,s})});
@@ -359,6 +363,7 @@ public:
         const auto direction = math::normalize(target - camera.position);
         camera.yaw = std::atan2(direction.x,-direction.z); camera.pitch = std::asin(direction.y);
         camera.fovY = math::radians(46.f);
+        updateLights(target, dt);
         viewProj_ = camera.viewProj(float(viewWidth)/viewHeight); farPlane_ = camera.farPlane;
         renderer_.render(camera,draws,viewWidth,viewHeight);
         if (screen) screen->framebuffer.bind(); else fuhgl::Framebuffer::unbind();
@@ -388,6 +393,28 @@ public:
         return session_.placements().size() == before + 1;
     }
     void openGenerator() { showGenerator(true); }
+    /// Sun and ambient for every view; in a dungeon also its torches and lamps,
+    /// the 60 nearest to the focus (renderer limit 64), with a gentle flicker.
+    void updateLights(const math::Vec3& focus, float dt) {
+        clock_ += dt;
+        renderer_.clearLights();
+        if (!shownDungeon_) {
+            renderer_.setAmbient({0.38f,0.38f,0.38f});
+            renderer_.addLight(fuhgl::render::Light::directional({0.4f,-1.f,-0.5f},{1.f,0.95f,0.86f},1.3f));
+            return;
+        }
+        renderer_.setAmbient({0.24f,0.23f,0.22f});
+        renderer_.addLight(fuhgl::render::Light::directional({0.4f,-1.f,-0.5f},{1.f,0.95f,0.86f},0.75f));
+        std::vector<const fuhglgraphics::procedural::DungeonLevelLight*> lights;
+        for (const auto& light : shownDungeon_->level.lights) lights.push_back(&light);
+        const auto distance = [&](const auto* light) { return math::length(light->position - focus); };
+        std::sort(lights.begin(), lights.end(), [&](const auto* a, const auto* b) { return distance(a) < distance(b); });
+        for (std::size_t i = 0; i < lights.size() && i < 60; ++i) {
+            const auto& light = *lights[i];
+            const float flicker = light.flicker ? 0.92f + 0.08f*std::sin(clock_*9.f + float(i)*1.7f) : 1.f;
+            renderer_.addLight(fuhgl::render::Light::point(light.position, light.color, light.intensity*flicker, light.radius*1.3f));
+        }
+    }
     /// A click on the viewport: with the generator panel open, select the room under it.
     void viewportClicked(float x, float y) {
         if (!generator_->visible || session_.play().running()) return;
@@ -449,7 +476,7 @@ private:
     ed::Session& session_;
     Target viewport_;
     fuhgl::render::ForwardRenderer renderer_;
-    fuhgl::render::Mesh proxy_, selected_, floor_, grid_, player_;
+    fuhgl::render::Mesh proxy_, selected_, floor_, grid_, player_, spawnMarker_;
     bool keys_[4]{}, jump_ = false;
     ui::Label *header_ = nullptr, *selectedLabel_ = nullptr, *prefabLabel_ = nullptr;
     ui::TextArea* consoleOutput_ = nullptr;
@@ -460,6 +487,7 @@ private:
     std::vector<math::Mat4> worldModels_;
     std::vector<int> propMeshes_; ///< dungeon prop index -> worldMeshes_ index (-1 = empty)
     bool interact_ = false;
+    float clock_ = 0.f;
     std::string headerBase_;
     // World generator panel (shares the inspector's place).
     ui::Panel *inspector_ = nullptr, *generator_ = nullptr;
@@ -607,8 +635,9 @@ private:
         worldStats_->text = std::string{};
         if (const auto content = session_.dungeon()) {
             const auto& level = content->level;
-            worldStats_->text = std::to_string(level.rooms.size()) + " rooms, " + std::to_string(level.portals.size()) + " portals, " +
-                                std::to_string(content->props.size()) + " props";
+            worldStats_->text = std::to_string(level.rooms.size()) + " rooms, " +
+                                std::to_string(content->props.size()) + " props, " +
+                                std::to_string(content->spawns.size()) + " spawns";
             for (const auto& room : level.rooms) {
                 std::string tag = room.id == level.entrance ? "  [IN]" : room.id == level.exit ? "  [EXIT]" : "";
                 if (room.id < content->roomTags.size() && !content->roomTags[room.id].empty()) tag += "  <" + content->roomTags[room.id] + ">";

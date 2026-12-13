@@ -13,6 +13,9 @@ public:
     void onScroll(double dx, double dy) override;
     void update(float) override {} // Input events update orbit; follow updates pose.
     void follow(const physics::CollisionWorld& world, fuhgl::math::Vec3 target);
+    /// Turn the orbit so groundForward() follows `direction` on the ground plane
+    /// (e.g. the spawn heading); ignored for a vertical or zero direction.
+    void lookAlong(fuhgl::math::Vec3 direction) noexcept;
     fuhgl::math::Vec3 groundForward() const noexcept;
     fuhgl::math::Vec3 groundRight() const noexcept;
     fuhgl::math::Mat4 view() const override;

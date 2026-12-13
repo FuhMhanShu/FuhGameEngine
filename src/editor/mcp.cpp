@@ -65,6 +65,15 @@ Json toolCatalog() {
         "a later world_set_dungeon that changes the room graph drops all overrides. Undoable.",
         schema(obj({{"room", integer(0, 63)}, {"tag", obj({{"type", arr({str("string"), str("null")})}})},
             {"clearProps", boolType}}), arr({str("room")})));
+    const auto nullableId = obj({{"type", arr({str("string"), str("null")})}});
+    const auto rule = obj({{"type", str("object")}, {"properties", obj({{"tag", nullableId}, {"roomType", nullableId},
+        {"prefabAsset", id}, {"count", integer(1, 4)}})}, {"required", arr({str("prefabAsset")})},
+        {"additionalProperties", boolean(false)}});
+    add("dungeon_spawn_rules", "Replace the dungeon's spawn rules. A rule matches rooms by tag (room override) or roomType "
+        "(entrance, exit, hall, chamber, storage, vault, workshop; both = both must match; neither = every room but the entrance) and puts "
+        "count (1-4) instances of prefabAsset on the rooms' spawn sockets, facing the room center. Rules follow tags and "
+        "types, so they survive a reroll; play runs instantiate the spawns. Undoable.",
+        schema(obj({{"rules", obj({{"type", str("array")}, {"items", rule}, {"maxItems", numberValue(32)}})}}), arr({str("rules")})));
     add("world_clear", "Remove the level world (geo or dungeon); placements stay. Undoable.", empty);
     add("level_snap_to_ground", "Set a placement's height to the level world's ground at its X/Z (undoable).", idSchema);
     add("level_delete", "Delete a placement; generated content gets a removal override.", idSchema);
@@ -80,7 +89,7 @@ Json toolCatalog() {
             {"grid", obj({{"type", str("integer")}, {"minimum", numberValue(33)}, {"maximum", numberValue(1025)}})}}),
             arr({str("id"), str("bbox"), str("zoom")})));
     const auto step = obj({{"type", str("object")}, {"properties", obj({{"tool", obj({{"type", str("string")},
-        {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground"), str("level_place"), str("world_set_dungeon"), str("world_clear"), str("dungeon_room_override")})}})}, {"arguments", obj({{"type", str("object")}})}})},
+        {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground"), str("level_place"), str("world_set_dungeon"), str("world_clear"), str("dungeon_room_override"), str("dungeon_spawn_rules")})}})}, {"arguments", obj({{"type", str("object")}})}})},
         {"required", arr({str("tool")})}, {"additionalProperties", boolean(false)}});
     const auto batch = schema(obj({{"label", obj({{"type", str("string")}, {"maxLength", numberValue(128)}})},
         {"commands", obj({{"type", str("array")}, {"items", step}, {"minItems", numberValue(1)}, {"maxItems", numberValue(64)}})}}),

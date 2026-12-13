@@ -5,6 +5,8 @@
 #include <fuhglgraphics/procedural/heightmap_import.hpp>
 
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <exception>
 #include <memory>
 
@@ -130,7 +132,45 @@ bool generateLevelDungeon(const LevelWorld& world, LevelDungeonContent& output, 
         baked.footprint = placement.footprint; baked.door = placement.portal >= 0;
         content.props.push_back(std::move(baked));
     }
+    // Spawn rules: matching rooms in id order, sockets in generator order.
+    std::vector<std::vector<fuhgl::math::Vec3>> sockets(content.level.rooms.size());
+    for (const auto& socket : content.level.sockets) {
+        unsigned room = 0; int index = -1; char tail = 0;
+        if (std::sscanf(socket.name.c_str(), "room/%u/spawn_%d%c", &room, &index, &tail) == 2 &&
+            room < sockets.size() && index == int(sockets[room].size()))
+            sockets[room].push_back(socket.position);
+    }
+    std::vector<std::size_t> used(content.level.rooms.size(), 0);
+    for (const auto& rule : d.spawnRules)
+        for (const auto& room : content.level.rooms) {
+            const bool matches = !rule.tag.empty() ? content.roomTags[room.id] == rule.tag :
+                                 !rule.roomType.empty() ? rule.roomType == pg::dungeonRoomTypeName(room.type) :
+                                 room.id != content.level.entrance;
+            if (!matches || (!rule.tag.empty() && !rule.roomType.empty() && rule.roomType != pg::dungeonRoomTypeName(room.type)))
+                continue;
+            for (int n = 0; n < rule.count && used[room.id] < sockets[room.id].size(); ++n) {
+                const auto at = sockets[room.id][used[room.id]];
+                LevelPlacement spawn;
+                spawn.id = "dungeon-r" + std::to_string(room.id) + "-s" + std::to_string(used[room.id]);
+                spawn.prefabAssetId = rule.prefabAssetId;
+                spawn.transform.translation = {at.x, at.y, at.z};
+                const double yaw = std::atan2(double(room.center.x - at.x), double(room.center.z - at.z));
+                spawn.transform.rotationDegrees = {0, yaw * 180.0 / 3.14159265358979323846, 0};
+                content.spawns.push_back(std::move(spawn));
+                content.spawnRooms.push_back(room.id);
+                ++used[room.id];
+            }
+        }
     output = std::move(content);
+    return true;
+}
+
+bool appendDungeonSpawns(LevelDocument& level, const LevelDungeonContent& dungeon, std::string& error) {
+    for (const auto& spawn : dungeon.spawns) {
+        for (const auto& placement : level.authored)
+            if (placement.id == spawn.id) { error = "Placement ID " + spawn.id + " is reserved for a dungeon spawn"; return false; }
+        level.authored.push_back(spawn);
+    }
     return true;
 }
 
