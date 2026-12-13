@@ -58,7 +58,9 @@ Die [Nachweisübersicht](traceability.md) trennt vorhandene Tests von geplanten 
    `physics.body` und `trigger.zone`, `runtime::PlayObjects` für Play-Sitzung und Player, Editor-Reiter
    „Spiel“ mit Ziehen, Größe, Fallhöhe, Sprungkraft und Auslöser-Meldung, `body_create`/`trigger_create`
    (MCP), [Tutorial 7](tutorials/07-baelle-und-ausloeser.md).
-2. Offen: Kamerawechsel (Iso/Ego/Third), Input-Kontexte, Audio (Stoß-Ereignisse sind schon gezählt),
+2. Kamerawechsel. Geliefert: `gameplay::CameraMode` (von hinten, von oben, aus den Augen) mit
+   Taste C im Player und in der Play-Sitzung des Editors.
+3. Offen: Kamera-Einstellung pro Level im Editor, Input-Kontexte, Audio (Stoß-Ereignisse sind schon gezählt),
    Raycast-Abfragen fürs Gameplay, Debug-Darstellung, Drehung der Körper, Schlafzustand und
    Broadphase für viele Körper (PHY-9: 500 Körper).
 

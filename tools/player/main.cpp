@@ -227,6 +227,10 @@ int main(int argc, char** argv) {
     window.setKeyCallback([&](fuhgl::Key key, fuhgl::Action action) {
         camera.onKey(key, action);
         if (action == fuhgl::Action::Press && key == fuhgl::Key::Escape) window.setShouldClose(true);
+        if (action == fuhgl::Action::Press && key == fuhgl::Key::C) {
+            const auto mode = camera.cycleMode(); // C: behind -> above -> eyes
+            std::cout << "Camera: " << (mode == gameplay::CameraMode::Behind ? "behind" : mode == gameplay::CameraMode::Above ? "above" : "eyes") << '\n';
+        }
         if (action == fuhgl::Action::Press && key == fuhgl::Key::Space) jumpPressed = true;
         if (action == fuhgl::Action::Press && key == fuhgl::Key::E) interactPressed = true;
     });

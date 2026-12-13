@@ -5,6 +5,10 @@
 
 namespace fuhgame::gameplay {
 
+/// Behind: orbit behind the target; Above: steep view from above (isometric
+/// style); Eyes: first person from the target's eye height.
+enum class CameraMode { Behind, Above, Eyes };
+
 /// Orbiting follow camera with a collision-limited boom. GL-free; the existing
 /// FuhGLCore renderer consumes its Camera interface. Call follow after movement.
 class ThirdPersonCamera final : public fuhgl::Camera {
@@ -24,11 +28,16 @@ public:
     float zNear() const override { return 0.05f; }
     float zFar() const override { return 1000.f; }
     float desiredDistance() const noexcept { return distance_; }
+    CameraMode mode() const noexcept { return mode_; }
+    void setMode(CameraMode mode) noexcept { mode_ = mode; }
+    /// Behind -> Above -> Eyes -> Behind.
+    CameraMode cycleMode() noexcept;
 
 private:
     float yaw_ = 0.f;
     float elevation_ = fuhgl::math::radians(22.f);
     float distance_ = 6.f;
+    CameraMode mode_ = CameraMode::Behind;
     fuhgl::math::Vec3 target_{};
     fuhgl::math::Vec3 eye_{0.f, 2.f, 6.f};
 };

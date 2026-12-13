@@ -165,6 +165,15 @@ void slopesAndCamera() {
     CHECK(camera.eye().z < -1.5f);
     camera.lookAlong({0, 1, 0}); // vertical: ignored
     CHECK(length(camera.groundForward() - Vec3{0, 0, 1}) < 1e-5f);
+    // Modes: from above stays high even behind a wall; eyes sit at head height looking ahead.
+    using fuhgame::gameplay::CameraMode;
+    CHECK(camera.mode() == CameraMode::Behind && camera.cycleMode() == CameraMode::Above);
+    camera.follow(blocked, target);
+    CHECK(camera.eye().y > target.y + 9.f);
+    CHECK(camera.cycleMode() == CameraMode::Eyes);
+    camera.follow(clear, target);
+    CHECK(length(camera.eye() - (target + Vec3{0, 0.45f, 0})) < 1e-5f);
+    CHECK(camera.cycleMode() == CameraMode::Behind);
 }
 }
 

@@ -334,6 +334,11 @@ public:
         if (index >= 0) keys_[index] = event.keyDown;
         if (key == ' ' && event.keyDown) jump_ = true;
         if (key == 'e' && event.keyDown) interact_ = true;
+        if (key == 'c' && event.keyDown && session_.play().running()) {
+            cameraMode_ = (cameraMode_ + 1) % 3;
+            const char* names[3] = {"von hinten", "von oben", "aus den Augen"};
+            say(std::string("Kamera: ") + names[cameraMode_] + ". Nochmal C schaltet weiter.");
+        }
         if (!event.keyDown) return;
         const bool ctrl = (event.modifiers & ui::ModCtrl) != 0;
         if (ctrl && key == 'z' && session_.canUndo()) command("command_undo");
@@ -378,7 +383,7 @@ public:
                     math::rotateY(math::radians(90.f))});
             }
         }
-        if (play.running()) {
+        if (play.running() && cameraMode_ != 2) { // not from inside the figure
             const auto& c = play.characterSettings();
             draws.push_back({&player_,nullptr,math::translate(play.playerFeet() + math::Vec3{0,c.height*0.5f,0}) *
                 math::scale(math::Vec3{c.radius, c.height*0.5f, c.radius})});
@@ -440,6 +445,11 @@ public:
             target = play.playerFeet() + math::Vec3{0,1.2f,0};
             // Dungeons have no ceilings: look down steeply so walls never hide the player.
             camera.position = target + (shownDungeon_ ? math::Vec3{0,9.f,5.5f} : math::Vec3{0,3.5f,7.f});
+            if (cameraMode_ == 1) camera.position = target + math::Vec3{0,14.f,8.f};       // from above
+            if (cameraMode_ == 2) {                                                          // from the eyes
+                camera.position = play.playerFeet() + math::Vec3{0,1.65f,0};
+                target = camera.position + math::Vec3{0,-0.15f,-1.f};
+            }
             camera.nearPlane = 0.1f; camera.farPlane = std::max(1000.f, worldExtent_*2.f);
         } else if (shownDungeon_) {
             // Isometric-style overview of the whole room grid (no ceilings).
@@ -1062,7 +1072,8 @@ private:
     ui::LineEdit* gameMessage_ = nullptr;
     ui::Checkbox* gameOnce_ = nullptr;
     ui::ComboBox* gameWho_ = nullptr;
-    int gamePreview_ = -1;          ///< list item being dragged
+    int gamePreview_ = -1;
+    int cameraMode_ = 0;            ///< play camera: 0 behind, 1 above, 2 eyes (key C)          ///< list item being dragged
     std::size_t messagesShown_ = 0; ///< trigger messages already shown in this run
     std::map<std::string, fuhgl::render::Mesh> bodyMeshes_; ///< by shape and size
     fuhgl::render::Mesh triggerBar_, triggerSpent_;
@@ -1418,7 +1429,7 @@ private:
         if (name == "command_undo") return "Rückgängig gemacht.";
         if (name == "command_redo") return "Wiederholt.";
         if (name == "project_save") return "Gespeichert.";
-        if (name == "game_play" || name == "game_step") return "Spiel läuft! Laufen: WASD oder Pfeile, Springen: Leertaste, Tür: E. Ende mit \"Stopp\".";
+        if (name == "game_play" || name == "game_step") return "Spiel läuft! Laufen: WASD oder Pfeile, Springen: Leertaste, Tür: E, Kamera: C. Ende mit \"Stopp\".";
         if (name == "game_stop") return "Spiel beendet. Am Level hat sich nichts verändert.";
         if (name == "game_pause") return session_.play().paused() ? "Pause." : "Weiter geht's.";
         return "Erledigt: " + name;
