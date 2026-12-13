@@ -44,7 +44,7 @@ bool readVector(const Json& value, std::array<double, 3>& target) {
 }
 bool mutating(const std::string& tool) {
     return tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
-        tool == "level_snap_to_ground";
+        tool == "level_snap_to_ground" || tool == "level_place";
 }
 const char* actionName(fuhglgraphics::command::LogEntry::Action action) {
     using Action = fuhglgraphics::command::LogEntry::Action;
@@ -269,14 +269,57 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         response = object({{"deleted", stringValue(existing->id)}});
         return true;
     }
-    const bool named = args.isObject() && args.contains("newId");
-    if (tool == "level_duplicate" && hasId && (named ? exactFields(args, {"id", "newId"}) : exactFields(args, {"id"}))) {
-        if (!existing) return fail(error, "Unknown placement");
-        // Generated IDs stay reserved even when removed, so check every source.
+    // Generated IDs stay reserved even when removed, so check every source.
+    auto takenIds = [&] {
         std::set<std::string> taken;
         for (const auto& item : placements) taken.insert(item.id);
         for (const auto& item : document.authored) taken.insert(item.id);
         for (const auto& item : document.overrides) taken.insert(item.targetId);
+        return taken;
+    };
+    if (tool == "level_place" && args.isObject() && args.at("prefabAsset").isString()) {
+        for (const auto& member : args.obj)
+            if (member.first != "prefabAsset" && member.first != "variantAsset" && member.first != "id" &&
+                member.first != "translation" && member.first != "rotation-degrees" && member.first != "scale")
+                return fail(error, "level_place: unknown argument " + member.first);
+        LevelPlacement placement;
+        placement.prefabAssetId = args.at("prefabAsset").str;
+        const bool known = std::any_of(manifest_.assets.begin(), manifest_.assets.end(),
+            [&](const auto& asset) { return asset.id == placement.prefabAssetId; });
+        if (!known) return fail(error, "level_place: unknown asset " + placement.prefabAssetId);
+        if (document.world && (placement.prefabAssetId == document.world->heightmapAssetId ||
+                               placement.prefabAssetId == document.world->featuresAssetId))
+            return fail(error, "level_place: " + placement.prefabAssetId + " is world data, not a prefab");
+        if (args.contains("variantAsset")) {
+            if (!args.at("variantAsset").isString()) return fail(error, "level_place: variantAsset must be a string");
+            placement.variantAssetId = args.at("variantAsset").str;
+        }
+        if ((args.contains("translation") && !readVector(args.at("translation"), placement.transform.translation)) ||
+            (args.contains("rotation-degrees") && !readVector(args.at("rotation-degrees"), placement.transform.rotationDegrees)) ||
+            (args.contains("scale") && !readVector(args.at("scale"), placement.transform.scale)))
+            return fail(error, "level_place: expected three finite numbers per TRS field");
+        const auto taken = takenIds();
+        if (args.contains("id")) {
+            if (!args.at("id").isString() || !validId(args.at("id").str)) return fail(error, "level_place: invalid id");
+            placement.id = args.at("id").str;
+            if (taken.count(placement.id)) return fail(error, "Placement ID already in use: " + placement.id);
+        } else {
+            for (int n = 1; n <= 1024; ++n) {
+                placement.id = placement.prefabAssetId + "-" + std::to_string(n);
+                if (!taken.count(placement.id)) break;
+            }
+            if (taken.count(placement.id) || !validId(placement.id)) return fail(error, "level_place: no free ID; pass id");
+        }
+        document.authored.push_back(placement);
+        if (document.mode == LevelMode::Procedural) document.mode = LevelMode::Hybrid;
+        selectAfter = placement.id;
+        response = placementJson(placement);
+        return true;
+    }
+    const bool named = args.isObject() && args.contains("newId");
+    if (tool == "level_duplicate" && hasId && (named ? exactFields(args, {"id", "newId"}) : exactFields(args, {"id"}))) {
+        if (!existing) return fail(error, "Unknown placement");
+        const auto taken = takenIds();
         auto copy = *existing;
         if (named) {
             if (!args.at("newId").isString() || !validId(args.at("newId").str)) return fail(error, "Invalid newId");

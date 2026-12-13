@@ -10,6 +10,7 @@
 #include <fuhgl/render/forward_renderer.hpp>
 #include <fuhgl/render/mesh.hpp>
 #include <fuhgl/gl/state.hpp>
+#include <fuhgl/math/frustum.hpp>
 
 #include <algorithm>
 #include <chrono>
@@ -19,6 +20,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <optional>
 #include <sstream>
 
 namespace {
@@ -54,6 +56,46 @@ struct Target {
         framebuffer.attachRenderbuffer(fuhgl::Framebuffer::Attachment::Depth, depth);
         return framebuffer.isComplete();
     }
+};
+
+/// List whose items can be dragged out: a left press arms the drag, moving
+/// past a small threshold starts it and the release reports the drop point.
+/// The UI root keeps the mouse captured on the list for the whole gesture.
+class DragListBox : public ui::ListBox {
+public:
+    std::function<bool(int)> canDrag;
+    std::function<void(int, float, float)> dragMoved;
+    std::function<void(int, float, float)> dropped;
+    std::function<void()> cancelled;
+    bool dragging() const { return active_; }
+    bool onEvent(const ui::Event& e) override {
+        if (e.type == ui::EventType::MouseButton && e.button == ui::MouseButton::Left) {
+            if (e.down) {
+                const bool handled = ListBox::onEvent(e);
+                item_ = containsAbs(e.x, e.y) ? selected.get() : -1;
+                if (item_ >= 0 && canDrag && !canDrag(item_)) item_ = -1;
+                startX_ = e.x; startY_ = e.y; active_ = false;
+                return handled;
+            }
+            const bool wasActive = active_;
+            active_ = false;
+            const int item = item_; item_ = -1;
+            if (wasActive) { if (dropped) dropped(item, e.x, e.y); return true; }
+            return ListBox::onEvent(e);
+        }
+        if (e.type == ui::EventType::MouseMove && item_ >= 0 && pressed) {
+            if (!active_ && std::hypot(e.x - startX_, e.y - startY_) > 6.f) active_ = true;
+            if (active_) { if (dragMoved) dragMoved(item_, e.x, e.y); return true; }
+        }
+        if (e.type == ui::EventType::Key && e.keyDown && e.key == ui::KeyEscape && active_) {
+            active_ = false; item_ = -1; if (cancelled) cancelled(); return true;
+        }
+        return ListBox::onEvent(e);
+    }
+private:
+    int item_ = -1;
+    bool active_ = false;
+    float startX_ = 0.f, startY_ = 0.f;
 };
 
 class Shell {
@@ -102,7 +144,7 @@ public:
             }
         });
         auto& view = panel({238,68,580,450},"3D VIEWPORT / PLACEMENT PROXIES");
-        auto& image = view.add<ui::Image>(); image.rect = {0,0,viewWidth,viewHeight};
+        auto& image = view.add<ui::Image>(); view_ = &image; image.rect = {0,0,viewWidth,viewHeight};
         image.tex = &viewport_.color; image.uv = {0,1,1,-1};
         auto& inspector = panel({826,68,282,450},"INSPECTOR");
         selectedLabel_ = &addLabel(inspector,{0,0,266,25},"",1.5f);
@@ -124,7 +166,29 @@ public:
         addLabel(inspector,{0,332,266,20},"Prefab entities (TRS)");
         entities_ = &inspector.add<ui::ListBox>(); entities_->rect = {0,356,266,50};
         auto& assets = panel({12,526,318,182},"ASSET BROWSER / MANIFEST");
-        assets_ = &assets.add<ui::ListBox>(); assets_->rect = {0,0,302,146}; assets_->itemHeight = 24;
+        assets_ = &assets.add<DragListBox>(); assets_->rect = {0,0,302,146}; assets_->itemHeight = 24;
+        assets_->canDrag = [this](int item) { return item < int(assetIds_.size()) && !assetIds_[item].empty(); };
+        assets_->dragMoved = [this](int item, float x, float y) {
+            dragPoint_ = pick(x, y);
+            consoleOutput_->text = dragPoint_ ? "Drop to place " + assetIds_[item] + " at " + pointText(*dragPoint_)
+                                              : "Drag " + assetIds_[item] + " onto the 3D viewport";
+        };
+        assets_->dropped = [this](int item, float x, float y) {
+            dragPoint_.reset();
+            const auto point = pick(x, y);
+            if (!point) { consoleOutput_->text = "Drop cancelled: not over the ground in the 3D viewport."; return; }
+            // Centimetre grid keeps the level file readable; y follows the ground again.
+            auto at = *point;
+            at.x = std::round(at.x*100.f)/100.f; at.z = std::round(at.z*100.f)/100.f;
+            at.y = shownWorld_ ? std::round(shownWorld_->heightAt(at.x, at.z)*100.f)/100.f : 0.f;
+            const auto* p = &at;
+            auto args = objectJson(); args.obj["prefabAsset"] = stringJson(assetIds_[item]);
+            Json translation; translation.type = Json::Type::Array;
+            for (float v : {p->x, p->y, p->z}) { Json n; n.type = Json::Type::Number; n.number = std::round(double(v)*100.0)/100.0; translation.arr.push_back(n); }
+            args.obj["translation"] = std::move(translation);
+            invoke("level_place", args);
+        };
+        assets_->cancelled = [this] { dragPoint_.reset(); consoleOutput_->text = "Drag cancelled."; };
         auto& console = panel({338,526,770,182},"AI / MCP COMMAND CONSOLE");
         addLabel(console,{0,0,750,20},"Same validated tools as --mcp; enter tool name followed by JSON.");
         consoleOutput_ = &console.add<ui::TextArea>();
@@ -134,7 +198,7 @@ public:
         consoleInput_->placeholder = "level_select {\"id\":\"checkpoint\"}"; consoleInput_->maxLength = 4096;
         button(console,{628,90,126,30},"Run tool",[this]{ executeInput(); });
         consoleInput_->committed.connect([this]{ executeInput(); });
-        addLabel(console,{0,127,754,18},"Files change only on Save. Geo: geo_import {id, bbox:[lon,lat,lon,lat], zoom}");
+        addLabel(console,{0,127,754,18},"Drag a prefab into the viewport. Geo: geo_import {id, bbox:[lon,lat,lon,lat], zoom}");
         refresh();
         return true;
     }
@@ -209,6 +273,10 @@ public:
             const auto* mesh = placement.id == session_.selection() ? &selected_ : &proxy_;
             for (const auto& child : anchor->children()) addNodes(*child, anchor->localMatrix(), mesh, draws);
         }
+        if (dragPoint_) {
+            const float s = shownWorld_ ? std::max(1.f, worldExtent_/150.f) : 1.f;
+            draws.push_back({&selected_,nullptr,math::translate(*dragPoint_ + math::Vec3{0,0.3f*s,0}) * math::scale(math::Vec3{s,s,s})});
+        }
         fuhgl::FirstPersonCamera camera;
         camera.position = {9.f,8.f,10.f};
         math::Vec3 target{0,0.7f,0};
@@ -227,12 +295,33 @@ public:
         const auto direction = math::normalize(target - camera.position);
         camera.yaw = std::atan2(direction.x,-direction.z); camera.pitch = std::asin(direction.y);
         camera.fovY = math::radians(46.f);
+        viewProj_ = camera.viewProj(float(viewWidth)/viewHeight); farPlane_ = camera.farPlane;
         renderer_.render(camera,draws,viewWidth,viewHeight);
         if (screen) screen->framebuffer.bind(); else fuhgl::Framebuffer::unbind();
         gl::viewport(0,0,w,h); gl::clearColor(0.075f,0.09f,0.12f,1);
         gl::clear(gl::ClearBit::Color | gl::ClearBit::Depth);
         uiRoot.scale = std::min(float(w)/width,float(h)/height);
         uiRoot.setSize(w,h); uiRoot.update(dt); uiRoot.render();
+    }
+    /// Synthetic gesture through the real UI dispatch (used by --drag and smoke tests).
+    /// x/y are viewport pixels (0..564, 0..406).
+    bool simulateDrag(const std::string& asset, float x, float y) {
+        uiRoot.layout();
+        const auto found = std::find(assetIds_.begin(), assetIds_.end(), asset);
+        if (found == assetIds_.end()) { std::cerr << "--drag: no draggable asset " << asset << '\n'; return false; }
+        const int index = int(found - assetIds_.begin());
+        assets_->ensureVisible(index);
+        auto event = [](ui::EventType type, float ex, float ey, bool down) {
+            ui::Event e; e.type = type; e.x = ex; e.y = ey; e.down = down; return e;
+        };
+        const float sx = assets_->abs.x + 30.f, sy = assets_->abs.y + (index + 0.5f)*assets_->itemHeight - assets_->scroll;
+        const float tx = view_->abs.x + x, ty = view_->abs.y + y;
+        const auto before = session_.placements().size();
+        uiRoot.dispatch(event(ui::EventType::MouseButton, sx, sy, true));
+        for (int i = 1; i <= 4; ++i)
+            uiRoot.dispatch(event(ui::EventType::MouseMove, sx + (tx-sx)*i/4.f, sy + (ty-sy)*i/4.f, true));
+        uiRoot.dispatch(event(ui::EventType::MouseButton, tx, ty, false));
+        return session_.placements().size() == before + 1;
     }
 private:
     ed::Session& session_;
@@ -246,7 +335,48 @@ private:
     std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> shownWorld_;
     std::deque<fuhgl::render::Mesh> worldMeshes_;
     float worldExtent_ = 0.f;
-    ui::ListBox *sceneList_ = nullptr, *entities_ = nullptr, *assets_ = nullptr;
+    ui::ListBox *sceneList_ = nullptr, *entities_ = nullptr;
+    DragListBox* assets_ = nullptr;
+    ui::Image* view_ = nullptr;
+    std::vector<std::string> assetIds_; ///< per asset row; empty = not draggable (world data)
+    math::Mat4 viewProj_;
+    float farPlane_ = 1000.f;
+    std::optional<math::Vec3> dragPoint_;
+
+    static std::string pointText(const math::Vec3& p) {
+        std::ostringstream out; out << std::fixed << std::setprecision(2) << p.x << ", " << p.y << ", " << p.z; return out.str();
+    }
+    /// Ground point under a UI position in the viewport: the geo heightfield
+    /// (ray march plus bisection) or the y = 0 editor floor.
+    std::optional<math::Vec3> pick(float x, float y) const {
+        if (!view_ || !view_->abs.contains(x, y)) return std::nullopt;
+        const auto ray = math::rayFromScreen(viewProj_, x - view_->abs.x, y - view_->abs.y, view_->abs.w, view_->abs.h);
+        if (!shownWorld_) {
+            if (ray.dir.y > -1e-4f) return std::nullopt;
+            const float t = -ray.origin.y / ray.dir.y;
+            if (t < 0.f || t > farPlane_) return std::nullopt;
+            return ray.origin + ray.dir * t;
+        }
+        const auto& world = *shownWorld_;
+        const float hx = world.sizeX*0.5f, hz = world.sizeZ*0.5f;
+        auto inside = [&](const math::Vec3& p) { return std::abs(p.x) <= hx && std::abs(p.z) <= hz; };
+        auto above = [&](float t) { const auto p = ray.origin + ray.dir*t; return p.y - world.heightAt(p.x, p.z); };
+        const float step = std::max(0.25f, worldExtent_/1024.f);
+        float previous = 0.f;
+        for (float t = step; t <= farPlane_; t += step) {
+            const auto p = ray.origin + ray.dir*t;
+            if (!inside(p)) { previous = t; continue; }
+            if (above(t) <= 0.f) {
+                float lo = previous, hi = t;
+                for (int i = 0; i < 24; ++i) { const float mid = 0.5f*(lo+hi); (above(mid) > 0.f ? lo : hi) = mid; }
+                auto hit = ray.origin + ray.dir*hi;
+                hit.y = world.heightAt(hit.x, hit.z);
+                return hit;
+            }
+            previous = t;
+        }
+        return std::nullopt;
+    }
     ui::LineEdit *consoleInput_ = nullptr, *fields_[9]{};
     bool refreshing_ = false, runningInput_ = false;
 
@@ -303,10 +433,15 @@ private:
         duplicate_->enabled = delete_->enabled = !session_.selection().empty();
         snap_->enabled = !session_.selection().empty() && session_.world() != nullptr;
         Json info; std::string error;
-        assets_->items.clear();
+        assets_->items.clear(); assetIds_.clear();
+        const auto& world = session_.level().world;
         if (session_.call("project_info", objectJson(), info, error))
-            for (const auto& asset : info.at("assets").arr)
-                assets_->items.push_back(std::string(asset.at("present").asBool() ? "[OK] " : "[!] ") + asset.at("id").str);
+            for (const auto& asset : info.at("assets").arr) {
+                const auto& id = asset.at("id").str;
+                const bool worldData = world && (id == world->heightmapAssetId || id == world->featuresAssetId);
+                assets_->items.push_back(std::string(worldData ? "[WORLD] " : asset.at("present").asBool() ? "[OK] " : "[!] ") + id);
+                assetIds_.push_back(worldData || !asset.at("present").asBool() ? std::string{} : id);
+            }
         header_->text = session_.manifest().name + " / " + session_.level().id + (session_.dirty() ? "   [UNSAVED]" : "   [SAVED]") +
             (!session_.play().running() ? "" : session_.play().paused() ? "  [PAUSED]" : "  [PLAYING]");
         sceneList_->items.clear(); int selectedIndex = -1;
@@ -370,7 +505,7 @@ bool capture(const Target& screen, const std::string& path) {
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::cerr << "Usage: fuhgame_editor PROJECT_DIR [--screenshot FILE.ppm] [--console 'tool {json}'] OR --mcp PROJECT_DIR\n";
+        std::cerr << "Usage: fuhgame_editor PROJECT_DIR [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] OR --mcp PROJECT_DIR\n";
         return 2;
     }
     ed::Session session; std::string error;
@@ -380,12 +515,18 @@ int main(int argc, char** argv) {
         ed::serveMcp(session,std::cin,std::cout); return 0;
     }
     std::string screenshot; std::vector<std::string> commands;
+    struct Drag { std::string asset; float x, y; };
+    std::vector<Drag> drags;
     for (int i = 2; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--screenshot" && i+1 < argc) screenshot = argv[++i];
         else if (arg == "--console" && i+1 < argc) commands.push_back(argv[++i]);
+        else if (arg == "--drag" && i+3 < argc) {
+            drags.push_back({argv[i+1], std::strtof(argv[i+2], nullptr), std::strtof(argv[i+3], nullptr)}); i += 3;
+        }
         else { std::cerr << "Unknown argument: " << arg << '\n'; return 2; }
     }
+    if (!drags.empty() && screenshot.empty()) { std::cerr << "--drag needs --screenshot (scripted run)\n"; return 2; }
     if (!session.open(argv[1],error)) { std::cerr << error << '\n'; return 1; }
     if (!screenshot.empty()) {
 #ifndef _WIN32
@@ -403,6 +544,9 @@ int main(int argc, char** argv) {
     if (!screenshot.empty()) {
         Target target;
         if (!target.create(width,height)) return 1;
+        if (!drags.empty()) shell.frame(width,height,&target,1.f/60.f); // camera + layout for picking
+        for (const auto& drag : drags)
+            if (!shell.simulateDrag(drag.asset, drag.x, drag.y)) { std::cerr << "Drag-and-drop of " << drag.asset << " failed\n"; return 1; }
         shell.frame(width,height,&target,1.f/60.f);
         if (!capture(target,screenshot)) return 1;
         std::cout << "Captured real editor framebuffer " << width << "x" << height << '\n';

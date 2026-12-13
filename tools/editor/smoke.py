@@ -27,7 +27,7 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 19
+assert len(replies[1]["result"]["tools"]) == 20
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
 assert level.read_bytes() == before
@@ -36,12 +36,13 @@ print("MCP stdio: initialize, discovery, transform, inspection and no implicit s
 def chunk(kind, data):
     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
-def capture(name, commands):
+def capture(name, commands, extra=()):
     ppm = destination / (name + ".ppm")
-    args = [str(editor), str(project), "--screenshot", str(ppm)]
+    args = [str(editor), str(project), "--screenshot", str(ppm), *extra]
     for command in commands:
         args += ["--console", command]
-    subprocess.run(args, check=True, timeout=60)
+    result = subprocess.run(args, check=True, timeout=60, capture_output=True, text=True)
+    print(result.stdout, end="")
     magic, dimensions, maxval, pixels = ppm.read_bytes().split(b"\n", 3)
     w, h = map(int, dimensions.split())
     assert magic == b"P6" and maxval == b"255" and (w, h) == (1120, 720)
@@ -63,5 +64,7 @@ initial = capture("m3-editor-shell", [])
 edited = capture("m3-editor-ai", ['level_select {"id":"platform"}',
                                "level_set_transform " + json.dumps(transform, separators=(",", ":"))])
 assert initial != edited, "AI transform did not change the viewport"
+dropped = capture("m3-editor-drag", [], ["--drag", "tower", "150", "300"])
+assert initial != dropped, "Drag-and-drop did not change the viewport"
 assert level.read_bytes() == before, "Screenshot commands changed project files"
 print("Editor framebuffer readback, AI-driven viewport change and source preservation passed")
