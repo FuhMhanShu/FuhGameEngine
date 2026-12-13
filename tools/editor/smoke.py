@@ -66,5 +66,7 @@ edited = capture("m3-editor-ai", ['level_select {"id":"platform"}',
 assert initial != edited, "AI transform did not change the viewport"
 dropped = capture("m3-editor-drag", [], ["--drag", "tower", "150", "300"])
 assert initial != dropped, "Drag-and-drop did not change the viewport"
+generated = capture("m3-editor-generator", [], ["--generator", "--click", "Generate", "--click", "Reroll"])
+assert initial != generated, "Generator panel did not create a dungeon"
 assert level.read_bytes() == before, "Screenshot commands changed project files"
 print("Editor framebuffer readback, AI-driven viewport change and source preservation passed")

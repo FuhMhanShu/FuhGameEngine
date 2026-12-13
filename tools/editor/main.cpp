@@ -131,13 +131,7 @@ public:
         addLabel(project,{0,0,202,18},session_.manifest().name,1.5f);
         addLabel(project,{0,26,202,18},"Start level:");
         addLabel(project,{0,47,202,18},session_.level().id);
-        dungeonButton_ = &button(project,{0,80,202,28},"New dungeon",[this]{
-            // Reroll: same parameters, next seed. First use: default dungeon.
-            const auto& world = session_.level().world;
-            if (world && world->kind == fuhgame::project::LevelWorldKind::Dungeon)
-                command("world_set_dungeon {\"seed\":" + std::to_string((world->seed + 1u) % 4294967295u) + "}");
-            else command("world_set_dungeon {}");
-        });
+        generatorToggle_ = &button(project,{0,80,202,28},"World generator",[this]{ showGenerator(!generator_->visible); });
         auto& tree = panel({12,226,218,292},"LEVEL HIERARCHY");
         addLabel(tree,{0,0,202,18},"Placement / prefab");
         sceneList_ = &tree.add<ui::ListBox>();
@@ -154,6 +148,7 @@ public:
         auto& image = view.add<ui::Image>(); view_ = &image; image.rect = {0,0,viewWidth,viewHeight};
         image.tex = &viewport_.color; image.uv = {0,1,1,-1};
         auto& inspector = panel({826,68,282,450},"INSPECTOR");
+        inspector_ = &inspector;
         selectedLabel_ = &addLabel(inspector,{0,0,266,25},"",1.5f);
         prefabLabel_ = &addLabel(inspector,{0,30,266,20},"");
         const char* labels[] = {"Translation (X / Y / Z)", "Rotation deg (X / Y / Z)", "Scale (X / Y / Z)"};
@@ -172,6 +167,7 @@ public:
         delete_ = &button(inspector,{182,296,84,28},"Delete",[this]{ selectionCommand("level_delete"); });
         addLabel(inspector,{0,332,266,20},"Prefab entities (TRS)");
         entities_ = &inspector.add<ui::ListBox>(); entities_->rect = {0,356,266,50};
+        buildGenerator();
         auto& assets = panel({12,526,318,182},"ASSET BROWSER / MANIFEST");
         assets_ = &assets.add<DragListBox>(); assets_->rect = {0,0,302,146}; assets_->itemHeight = 24;
         assets_->canDrag = [this](int item) { return item < int(assetIds_.size()) && !assetIds_[item].empty(); };
@@ -355,6 +351,25 @@ public:
         uiRoot.dispatch(event(ui::EventType::MouseButton, tx, ty, false));
         return session_.placements().size() == before + 1;
     }
+    void openGenerator() { showGenerator(true); }
+    /// Presses the visible, enabled button with this caption through the UI dispatch.
+    bool click(const std::string& caption) {
+        uiRoot.layout();
+        ui::Button* found = nullptr;
+        std::function<void(ui::Widget&, bool)> visit = [&](ui::Widget& widget, bool shown) {
+            shown = shown && widget.visible;
+            if (auto* b = dynamic_cast<ui::Button*>(&widget); b && shown && b->enabled && b->text.get() == caption) found = b;
+            if (auto* c = dynamic_cast<ui::Container*>(&widget))
+                for (auto& child : c->children) visit(*child, shown);
+        };
+        visit(uiRoot.root, true);
+        if (!found) { std::cerr << "--click: no enabled button \"" << caption << "\"\n"; return false; }
+        ui::Event e; e.type = ui::EventType::MouseButton;
+        e.x = found->abs.x + found->abs.w*0.5f; e.y = found->abs.y + found->abs.h*0.5f;
+        e.down = true; uiRoot.dispatch(e);
+        e.down = false; uiRoot.dispatch(e);
+        return true;
+    }
 private:
     ed::Session& session_;
     Target viewport_;
@@ -368,7 +383,126 @@ private:
     std::shared_ptr<const fuhgame::project::LevelDungeonContent> shownDungeon_;
     std::deque<fuhgl::render::Mesh> worldMeshes_;
     std::vector<math::Mat4> worldModels_;
-    ui::Button* dungeonButton_ = nullptr;
+    // World generator panel (shares the inspector's place).
+    ui::Panel *inspector_ = nullptr, *generator_ = nullptr;
+    ui::Button *generatorToggle_ = nullptr, *generate_ = nullptr, *reroll_ = nullptr, *clearWorld_ = nullptr;
+    ui::ComboBox* era_ = nullptr;
+    ui::LineEdit *seed_ = nullptr, *gridWidth_ = nullptr, *gridDepth_ = nullptr, *rooms_ = nullptr, *loops_ = nullptr, *cellSize_ = nullptr;
+    ui::Slider *largeRooms_ = nullptr, *doors_ = nullptr;
+    ui::Label *largeRoomsValue_ = nullptr, *doorsValue_ = nullptr, *worldNote_ = nullptr, *worldStats_ = nullptr;
+    ui::Checkbox *furnish_ = nullptr, *ornate_ = nullptr;
+    ui::ListBox* roomList_ = nullptr;
+    static constexpr const char* eras_[3] = {"medieval", "antique", "modern"};
+
+    void buildGenerator() {
+        auto& g = panel({826,68,282,450},"WORLD GENERATOR / DUNGEON");
+        generator_ = &g; g.visible = false;
+        auto rowLabel = [&](float y, const char* text) { addLabel(g,{0,y+5,92,18},text,1.f); };
+        auto field = [&](float x, float y, float w) -> ui::LineEdit& {
+            auto& f = g.add<ui::LineEdit>(); f.rect = {x,y,w,26}; f.selectAllOnFocus = true; f.maxLength = 12; return f;
+        };
+        rowLabel(0,"Era");
+        era_ = &g.add<ui::ComboBox>(); era_->rect = {96,0,170,26}; era_->itemHeight = 22;
+        era_->items = {"Medieval", "Antique", "Modern"};
+        rowLabel(32,"Seed");
+        seed_ = &field(96,32,96);
+        reroll_ = &button(g,{198,32,68,26},"Reroll",[this]{ generate(true); });
+        rowLabel(64,"Grid W / D");
+        gridWidth_ = &field(96,64,82); gridDepth_ = &field(184,64,82);
+        rowLabel(96,"Rooms/Loops");
+        rooms_ = &field(96,96,82); loops_ = &field(184,96,82);
+        rowLabel(128,"Cell size");
+        cellSize_ = &field(96,128,82);
+        auto slider = [&](float y, const char* text, ui::Slider*& out, ui::Label*& value) {
+            rowLabel(y,text);
+            out = &g.add<ui::Slider>(); out->rect = {96,y+3,128,20}; out->min = 0; out->max = 1; out->step = 0.05f;
+            value = &addLabel(g,{230,y+5,36,18},"",1.f);
+            auto* label = value; auto* control = out;
+            out->value.onChanged().connect([label, control] { std::ostringstream out; out << std::fixed << std::setprecision(2) << control->value.get(); label->text = out.str(); });
+        };
+        slider(160,"Large rooms",largeRooms_,largeRoomsValue_);
+        slider(190,"Doors",doors_,doorsValue_);
+        furnish_ = &g.add<ui::Checkbox>(); furnish_->rect = {0,222,128,24}; furnish_->label = "Furniture";
+        ornate_ = &g.add<ui::Checkbox>(); ornate_->rect = {136,222,130,24}; ornate_->label = "Ornate";
+        generate_ = &button(g,{0,252,172,30},"Generate",[this]{ generate(false); });
+        clearWorld_ = &button(g,{178,252,88,30},"Clear",[this]{ command("world_clear"); });
+        worldNote_ = &addLabel(g,{0,288,266,18},"",1.f);
+        worldStats_ = &addLabel(g,{0,306,266,18},"",1.f);
+        roomList_ = &g.add<ui::ListBox>(); roomList_->rect = {0,328,266,78}; roomList_->itemHeight = 19; roomList_->fontScale = 1.f;
+    }
+    void showGenerator(bool show) {
+        generator_->visible = show; inspector_->visible = !show;
+        generatorToggle_->text = show ? "Placement inspector" : "World generator";
+    }
+    /// Collects every field into one validated world_set_dungeon call (one undo step).
+    void generate(bool nextSeed) {
+        auto args = objectJson();
+        auto integerField = [&](ui::LineEdit* f, const char* key, double lo, double hi) {
+            Json v;
+            if (!io::parseJson(f->text.get(), v) || !v.isNumber() || std::trunc(v.number) != v.number || v.number < lo || v.number > hi) {
+                consoleOutput_->text = std::string("ERROR > ") + key + " must be an integer " + numberText(lo) + ".." + numberText(hi);
+                return false;
+            }
+            args.obj[key] = v; return true;
+        };
+        if (!integerField(seed_,"seed",0,4294967295.0) || !integerField(gridWidth_,"gridWidth",2,24) ||
+            !integerField(gridDepth_,"gridDepth",2,24) || !integerField(rooms_,"roomCount",2,64) ||
+            !integerField(loops_,"loops",0,64)) return;
+        Json cell;
+        if (!io::parseJson(cellSize_->text.get(), cell) || !cell.isNumber()) { consoleOutput_->text = "ERROR > cellSize must be a number 6..20"; return; }
+        args.obj["cellSize"] = cell;
+        if (nextSeed) {
+            args.obj["seed"].number = std::fmod(args.obj["seed"].number + 1.0, 4294967296.0);
+            seed_->text = numberText(args.obj["seed"].number);
+        }
+        const int era = std::clamp(era_->selected.get(), 0, 2);
+        args.obj["era"] = stringJson(eras_[era]);
+        auto number = [](double v) { Json n; n.type = Json::Type::Number; n.number = v; return n; };
+        auto flag = [](bool v) { Json b; b.type = Json::Type::Bool; b.boolean = v; return b; };
+        args.obj["largeRoomChance"] = number(std::round(largeRooms_->value.get()*100.0)/100.0);
+        args.obj["doorChance"] = number(std::round(doors_->value.get()*100.0)/100.0);
+        args.obj["furnish"] = flag(furnish_->checked.get());
+        args.obj["ornate"] = flag(ornate_->checked.get());
+        invoke("world_set_dungeon", args);
+    }
+    /// Fields follow the document (defaults until the level has a dungeon).
+    void refreshGenerator() {
+        const auto& world = session_.level().world;
+        const bool dungeon = world && world->kind == fuhgame::project::LevelWorldKind::Dungeon;
+        fuhgame::project::LevelWorld shown;
+        shown.seed = 42;
+        if (dungeon) shown = *world;
+        const auto& d = shown.dungeon;
+        const int era = int(std::find(std::begin(eras_), std::end(eras_), d.era) - std::begin(eras_));
+        era_->selected = era < 3 ? era : 0;
+        seed_->text = numberText(shown.seed);
+        gridWidth_->text = numberText(d.gridWidth); gridDepth_->text = numberText(d.gridDepth);
+        rooms_->text = numberText(d.roomCount); loops_->text = numberText(d.loops);
+        cellSize_->text = numberText(d.cellSize);
+        largeRooms_->setValue(float(d.largeRoomChance)); doors_->setValue(float(d.doorChance));
+        furnish_->checked = d.furnish; ornate_->checked = d.ornate;
+        const bool editable = !session_.play().running();
+        for (ui::Widget* w : std::initializer_list<ui::Widget*>{era_, seed_, gridWidth_, gridDepth_, rooms_, loops_, cellSize_,
+                                                                largeRooms_, doors_, furnish_, ornate_, generate_})
+            w->enabled = editable;
+        reroll_->enabled = editable && dungeon;
+        clearWorld_->enabled = editable && world.has_value();
+        generate_->text = dungeon ? "Apply" : world ? "Replace geo world" : "Generate";
+        worldNote_->text = !world ? "No world: fields show the defaults." : dungeon ? "One undo step per Apply or Reroll."
+                                  : "Geo world: Replace swaps it (Undo restores).";
+        roomList_->items.clear();
+        worldStats_->text = std::string{};
+        if (const auto content = session_.dungeon()) {
+            const auto& level = content->level;
+            worldStats_->text = std::to_string(level.rooms.size()) + " rooms, " + std::to_string(level.portals.size()) + " portals, " +
+                                std::to_string(content->props.size()) + " props";
+            for (const auto& room : level.rooms) {
+                std::string tag = room.id == level.entrance ? "  [IN]" : room.id == level.exit ? "  [EXIT]" : "";
+                roomList_->items.push_back(std::to_string(room.id) + " " + fuhglgraphics::procedural::dungeonRoomTypeName(room.type) + " " +
+                    std::to_string(room.cellsX) + "x" + std::to_string(room.cellsZ) + " d" + std::to_string(room.depth) + tag);
+            }
+        }
+    }
     float worldExtent_ = 0.f;
     ui::ListBox *sceneList_ = nullptr, *entities_ = nullptr;
     DragListBox* assets_ = nullptr;
@@ -467,11 +601,7 @@ private:
         pause_->text = session_.play().paused() ? "Resume" : "Pause";
         duplicate_->enabled = delete_->enabled = !session_.selection().empty();
         snap_->enabled = !session_.selection().empty() && (session_.world() || session_.dungeon());
-        const auto& levelWorld = session_.level().world;
-        const bool hasDungeon = levelWorld && levelWorld->kind == fuhgame::project::LevelWorldKind::Dungeon;
-        dungeonButton_->text = hasDungeon ? "Reroll dungeon" : "New dungeon";
-        // Replacing a geo world stays a deliberate console command.
-        dungeonButton_->enabled = !session_.play().running() && (!levelWorld || hasDungeon);
+        refreshGenerator();
         Json info; std::string error;
         assets_->items.clear(); assetIds_.clear();
         const auto& world = session_.level().world;
@@ -545,7 +675,7 @@ bool capture(const Target& screen, const std::string& path) {
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::cerr << "Usage: fuhgame_editor PROJECT_DIR [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] OR --mcp PROJECT_DIR\n";
+        std::cerr << "Usage: fuhgame_editor PROJECT_DIR [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL] OR --mcp PROJECT_DIR\n";
         return 2;
     }
     ed::Session session; std::string error;
@@ -557,16 +687,22 @@ int main(int argc, char** argv) {
     std::string screenshot; std::vector<std::string> commands;
     struct Drag { std::string asset; float x, y; };
     std::vector<Drag> drags;
+    std::vector<std::string> clicks;
+    bool generator = false;
     for (int i = 2; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--screenshot" && i+1 < argc) screenshot = argv[++i];
         else if (arg == "--console" && i+1 < argc) commands.push_back(argv[++i]);
+        else if (arg == "--generator") generator = true;
+        else if (arg == "--click" && i+1 < argc) clicks.push_back(argv[++i]);
         else if (arg == "--drag" && i+3 < argc) {
             drags.push_back({argv[i+1], std::strtof(argv[i+2], nullptr), std::strtof(argv[i+3], nullptr)}); i += 3;
         }
         else { std::cerr << "Unknown argument: " << arg << '\n'; return 2; }
     }
-    if (!drags.empty() && screenshot.empty()) { std::cerr << "--drag needs --screenshot (scripted run)\n"; return 2; }
+    if ((!drags.empty() || !clicks.empty() || generator) && screenshot.empty()) {
+        std::cerr << "--drag, --click and --generator need --screenshot (scripted run)\n"; return 2;
+    }
     if (!session.open(argv[1],error)) { std::cerr << error << '\n'; return 1; }
     if (!screenshot.empty()) {
 #ifndef _WIN32
@@ -584,7 +720,9 @@ int main(int argc, char** argv) {
     if (!screenshot.empty()) {
         Target target;
         if (!target.create(width,height)) return 1;
-        if (!drags.empty()) shell.frame(width,height,&target,1.f/60.f); // camera + layout for picking
+        if (generator) shell.openGenerator();
+        if (!drags.empty() || !clicks.empty()) shell.frame(width,height,&target,1.f/60.f); // camera + layout
+        for (const auto& caption : clicks) if (!shell.click(caption)) return 1;
         for (const auto& drag : drags)
             if (!shell.simulateDrag(drag.asset, drag.x, drag.y)) { std::cerr << "Drag-and-drop of " << drag.asset << " failed\n"; return 1; }
         shell.frame(width,height,&target,1.f/60.f);
