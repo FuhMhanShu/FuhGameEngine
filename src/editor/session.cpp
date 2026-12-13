@@ -598,7 +598,10 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
             {"ticks", numberValue(static_cast<double>(play_.ticks()))},
             {"player", play_.running() ? vector({feet.x, feet.y, feet.z}) : Json{}},
             {"grounded", boolean(play_.grounded())}, {"collisionChunks", numberValue(static_cast<double>(play_.activeChunks()))},
-            {"entities", numberValue(static_cast<double>(play_.entityCount()))}});
+            {"entities", numberValue(static_cast<double>(play_.entityCount()))},
+            {"doors", play_.doors() ? object({{"total", numberValue(static_cast<double>(play_.doors()->count()))},
+                                               {"open", numberValue(static_cast<double>(play_.doors()->openCount()))},
+                                               {"inReach", boolean(play_.doors()->nearest(feet) >= 0)}}) : Json{}}});
     };
     if (tool == "game_state" && args.size() == 0) {
     } else if (tool == "game_play" && args.size() == 0) {
@@ -612,7 +615,7 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
         play_.setPaused(args.at("paused").boolean);
     } else if (tool == "game_step") {
         for (const auto& member : args.obj)
-            if (member.first != "ticks" && member.first != "move" && member.first != "jump")
+            if (member.first != "ticks" && member.first != "move" && member.first != "jump" && member.first != "interact")
                 return fail(error, "game_step: unknown argument " + member.first);
         const auto& ticks = args.at("ticks");
         if (!ticks.isNumber() || std::trunc(ticks.number) != ticks.number || ticks.number < 1 || ticks.number > 600)
@@ -629,10 +632,14 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
             if (args.at("jump").type != Json::Type::Bool) return fail(error, "game_step: jump must be a boolean");
             input.jump = args.at("jump").boolean;
         }
+        if (args.contains("interact")) {
+            if (args.at("interact").type != Json::Type::Bool) return fail(error, "game_step: interact must be a boolean");
+            input.interact = args.at("interact").boolean;
+        }
         // Single-stepping is how a paused game is advanced; it works either way.
         for (int i = 0; i < int(ticks.number); ++i) {
             if (!play_.step(runtime::PlaySession::fixedStep, input, error)) return false;
-            input.jump = false;
+            input.jump = false; input.interact = false;
         }
     } else return fail(error, "Unknown tool or invalid arguments: " + tool);
     response = state();
@@ -665,7 +672,14 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
                     {"tag", room.id < content->roomTags.size() && !content->roomTags[room.id].empty() ?
                             stringValue(content->roomTags[room.id]) : Json{}}}));
             world.obj["rooms"] = std::move(rooms);
-            world.obj["portals"] = numberValue(static_cast<double>(generated.portals.size()));
+            auto portals = arrayValue();
+            for (const auto& portal : generated.portals)
+                portals.arr.push_back(object({{"id", numberValue(portal.id)},
+                    {"rooms", vector({double(portal.roomA), double(portal.roomB), 0}) },
+                    {"position", vector({portal.position.x, portal.position.y, portal.position.z})},
+                    {"door", boolean(portal.door >= 0)}}));
+            for (auto& portal : portals.arr) portal.obj["rooms"].arr.pop_back();
+            world.obj["portals"] = std::move(portals);
             world.obj["props"] = numberValue(static_cast<double>(content->props.size()));
             world.obj["entrance"] = numberValue(generated.entrance);
             world.obj["exit"] = numberValue(generated.exit);

@@ -98,6 +98,21 @@ private:
     float startX_ = 0.f, startY_ = 0.f;
 };
 
+/// The 3D viewport image: reports a left click (press and release without
+/// dragging) in UI coordinates.
+class ViewportImage : public ui::Image {
+public:
+    std::function<void(float, float)> clicked;
+    bool onEvent(const ui::Event& e) override {
+        if (e.type != ui::EventType::MouseButton || e.button != ui::MouseButton::Left) return false;
+        if (e.down) { downX_ = e.x; downY_ = e.y; return true; }
+        if (clicked && containsAbs(e.x, e.y) && std::hypot(e.x - downX_, e.y - downY_) < 6.f) clicked(e.x, e.y);
+        return true;
+    }
+private:
+    float downX_ = 0.f, downY_ = 0.f;
+};
+
 class Shell {
 public:
     explicit Shell(ed::Session& session) : session_(session) {}
@@ -145,7 +160,8 @@ public:
             }
         });
         auto& view = panel({238,68,580,450},"3D VIEWPORT / PLACEMENT PROXIES");
-        auto& image = view.add<ui::Image>(); view_ = &image; image.rect = {0,0,viewWidth,viewHeight};
+        auto& image = view.add<ViewportImage>(); view_ = &image;
+        image.clicked = [this](float x, float y) { viewportClicked(x, y); }; image.rect = {0,0,viewWidth,viewHeight};
         image.tex = &viewport_.color; image.uv = {0,1,1,-1};
         auto& inspector = panel({826,68,282,450},"INSPECTOR");
         inspector_ = &inspector;
@@ -218,7 +234,7 @@ public:
         auto world = session_.world();
         auto dungeon = session_.dungeon();
         if (world == shownWorld_ && dungeon == shownDungeon_) return;
-        shownWorld_ = world; shownDungeon_ = dungeon; worldMeshes_.clear(); worldModels_.clear(); worldExtent_ = 0.f;
+        shownWorld_ = world; shownDungeon_ = dungeon; worldMeshes_.clear(); worldModels_.clear(); propMeshes_.clear(); worldExtent_ = 0.f;
         if (dungeon) {
             // Architecture in world space, then every baked prop at its pose.
             for (const auto* part : {&dungeon->level.floors, &dungeon->level.walls, &dungeon->level.trim}) {
@@ -226,6 +242,7 @@ public:
                 worldMeshes_.emplace_back(); worldMeshes_.back().setMeshData(*part); worldModels_.push_back(math::Mat4{});
             }
             for (const auto& prop : dungeon->props) {
+                propMeshes_.push_back(prop.mesh.vertices.empty() ? -1 : int(worldMeshes_.size()));
                 if (prop.mesh.vertices.empty()) continue;
                 worldMeshes_.emplace_back(); worldMeshes_.back().setMeshData(prop.mesh);
                 worldModels_.push_back(math::translate(prop.position) * math::rotateY(prop.yaw));
@@ -258,6 +275,7 @@ public:
                           key == 'a' || key == ui::KeyLeft ? 2 : key == 'd' || key == ui::KeyRight ? 3 : -1;
         if (index >= 0) keys_[index] = event.keyDown;
         if (key == ' ' && event.keyDown) jump_ = true;
+        if (key == 'e' && event.keyDown) interact_ = true;
     }
     void frame(int w, int h, const Target* screen, float dt) {
         updateWorld();
@@ -267,13 +285,25 @@ public:
             fuhgame::runtime::PlayInput input;
             input.move = {float(keys_[3]) - float(keys_[2]), float(keys_[1]) - float(keys_[0])};
             input.jump = jump_; jump_ = false;
+            input.interact = interact_; interact_ = false;
             std::string error;
             if (!play.update(dt, input, error)) { consoleOutput_->text = "ERROR > play: " + error; command("game_stop"); }
+        }
+        {
+            const auto* doors = play.running() ? play.doors() : nullptr;
+            const int door = doors ? doors->nearest(play.playerFeet()) : -1;
+            header_->text = headerBase_ + (door < 0 ? "" : doors->open(std::size_t(door)) ? "  E: close" : "  E: open");
         }
         viewport_.framebuffer.bind();
         std::vector<fuhgl::render::DrawItem> draws;
         if (shownWorld_ || shownDungeon_) {
+            const std::size_t first = draws.size();
             for (std::size_t i = 0; i < worldMeshes_.size(); ++i) draws.push_back({&worldMeshes_[i],nullptr,worldModels_[i]});
+            // Doors of the running game: open ones are slid into the wall.
+            if (const auto* doors = play.running() ? play.doors() : nullptr)
+                for (std::size_t d = 0; d < doors->count(); ++d)
+                    if (doors->prop(d) < propMeshes_.size() && propMeshes_[doors->prop(d)] >= 0)
+                        draws[first + std::size_t(propMeshes_[doors->prop(d)])].model = doors->model(d);
         } else {
             draws.push_back({&floor_,nullptr,math::translate({0,-0.13f,0})});
             for (int i = -7; i <= 7; ++i) {
@@ -358,6 +388,31 @@ public:
         return session_.placements().size() == before + 1;
     }
     void openGenerator() { showGenerator(true); }
+    /// A click on the viewport: with the generator panel open, select the room under it.
+    void viewportClicked(float x, float y) {
+        if (!generator_->visible || session_.play().running()) return;
+        const auto content = session_.dungeon();
+        const auto point = pick(x, y);
+        if (!content || !point) return;
+        int found = -1;
+        for (const auto& room : content->level.rooms)
+            if (std::abs(point->x - room.center.x) <= room.halfInterior.x && std::abs(point->z - room.center.z) <= room.halfInterior.z)
+                found = int(room.id);
+        if (found < 0) { consoleOutput_->text = "No room at " + pointText(*point) + " (corridor or outside)."; return; }
+        selectedRoom_ = found;
+        refreshing_ = true; roomList_->selected = found; roomList_->ensureVisible(found); refreshing_ = false;
+        refreshRoomOverride();
+        consoleOutput_->text = "Room " + std::to_string(found) + " selected: " + roomList_->items[std::size_t(found)];
+    }
+    /// Synthetic click at viewport pixels through the UI dispatch (--view-click).
+    bool clickViewport(float x, float y) {
+        uiRoot.layout();
+        ui::Event e; e.type = ui::EventType::MouseButton;
+        e.x = view_->abs.x + x; e.y = view_->abs.y + y;
+        e.down = true; uiRoot.dispatch(e);
+        e.down = false; uiRoot.dispatch(e);
+        return true;
+    }
     /// Clicks room `index` in the generator's room list (real UI events).
     bool clickRoom(int index) {
         uiRoot.layout();
@@ -403,6 +458,9 @@ private:
     std::shared_ptr<const fuhgame::project::LevelDungeonContent> shownDungeon_;
     std::deque<fuhgl::render::Mesh> worldMeshes_;
     std::vector<math::Mat4> worldModels_;
+    std::vector<int> propMeshes_; ///< dungeon prop index -> worldMeshes_ index (-1 = empty)
+    bool interact_ = false;
+    std::string headerBase_;
     // World generator panel (shares the inspector's place).
     ui::Panel *inspector_ = nullptr, *generator_ = nullptr;
     ui::Button *generatorToggle_ = nullptr, *generate_ = nullptr, *reroll_ = nullptr, *clearWorld_ = nullptr;
@@ -566,7 +624,7 @@ private:
     float worldExtent_ = 0.f;
     ui::ListBox *sceneList_ = nullptr, *entities_ = nullptr;
     DragListBox* assets_ = nullptr;
-    ui::Image* view_ = nullptr;
+    ViewportImage* view_ = nullptr;
     std::vector<std::string> assetIds_; ///< per asset row; empty = not draggable (world data)
     math::Mat4 viewProj_;
     float farPlane_ = 1000.f;
@@ -672,8 +730,9 @@ private:
                 assets_->items.push_back(std::string(worldData ? "[WORLD] " : asset.at("present").asBool() ? "[OK] " : "[!] ") + id);
                 assetIds_.push_back(worldData || !asset.at("present").asBool() ? std::string{} : id);
             }
-        header_->text = session_.manifest().name + " / " + session_.level().id + (session_.dirty() ? "   [UNSAVED]" : "   [SAVED]") +
+        headerBase_ = session_.manifest().name + " / " + session_.level().id + (session_.dirty() ? "   [UNSAVED]" : "   [SAVED]") +
             (!session_.play().running() ? "" : session_.play().paused() ? "  [PAUSED]" : "  [PLAYING]");
+        header_->text = headerBase_;
         sceneList_->items.clear(); int selectedIndex = -1;
         const fuhgame::project::LevelPlacement* selectedPlacement = nullptr;
         for (const auto& placement : session_.placements()) {
@@ -735,7 +794,7 @@ bool capture(const Target& screen, const std::string& path) {
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::cerr << "Usage: fuhgame_editor PROJECT_DIR [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL] [--room N] OR --mcp PROJECT_DIR\n";
+        std::cerr << "Usage: fuhgame_editor PROJECT_DIR [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL] [--room N] [--view-click X Y] OR --mcp PROJECT_DIR\n";
         return 2;
     }
     ed::Session session; std::string error;
@@ -747,15 +806,19 @@ int main(int argc, char** argv) {
     std::string screenshot; std::vector<std::string> commands;
     struct Drag { std::string asset; float x, y; };
     std::vector<Drag> drags;
-    std::vector<std::pair<bool, std::string>> clicks; // {is room, caption or index}
+    struct Action { int kind; std::string text; float x = 0, y = 0; }; // 0 click, 1 room, 2 viewport
+    std::vector<Action> clicks;
     bool generator = false;
     for (int i = 2; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--screenshot" && i+1 < argc) screenshot = argv[++i];
         else if (arg == "--console" && i+1 < argc) commands.push_back(argv[++i]);
         else if (arg == "--generator") generator = true;
-        else if (arg == "--click" && i+1 < argc) clicks.push_back({false, argv[++i]});
-        else if (arg == "--room" && i+1 < argc) clicks.push_back({true, argv[++i]});
+        else if (arg == "--click" && i+1 < argc) clicks.push_back({0, argv[++i]});
+        else if (arg == "--room" && i+1 < argc) clicks.push_back({1, argv[++i]});
+        else if (arg == "--view-click" && i+2 < argc) {
+            clicks.push_back({2, {}, std::strtof(argv[i+1], nullptr), std::strtof(argv[i+2], nullptr)}); i += 2;
+        }
         else if (arg == "--drag" && i+3 < argc) {
             drags.push_back({argv[i+1], std::strtof(argv[i+2], nullptr), std::strtof(argv[i+3], nullptr)}); i += 3;
         }
@@ -784,7 +847,8 @@ int main(int argc, char** argv) {
         if (generator) shell.openGenerator();
         if (!drags.empty() || !clicks.empty()) shell.frame(width,height,&target,1.f/60.f); // camera + layout
         for (const auto& action : clicks)
-            if (!(action.first ? shell.clickRoom(std::atoi(action.second.c_str())) : shell.click(action.second))) return 1;
+            if (!(action.kind == 2 ? shell.clickViewport(action.x, action.y) :
+                  action.kind == 1 ? shell.clickRoom(std::atoi(action.text.c_str())) : shell.click(action.text))) return 1;
         for (const auto& drag : drags)
             if (!shell.simulateDrag(drag.asset, drag.x, drag.y)) { std::cerr << "Drag-and-drop of " << drag.asset << " failed\n"; return 1; }
         shell.frame(width,height,&target,1.f/60.f);

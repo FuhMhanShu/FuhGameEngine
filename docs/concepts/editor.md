@@ -99,7 +99,7 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `command_history` | Undo-Tiefe, Execute-/Undo-/Redo-Log, Replay-Datensätze |
 | `game_play`, `game_stop` | Isolierte Play-Sitzung des aktuellen (auch ungespeicherten) Levels starten/beenden; ohne Welt auf flachem Boden |
 | `game_pause` | `{"paused": bool}`: Spieltakt anhalten/fortsetzen |
-| `game_step` | `ticks` (1–600 feste 1/60-s-Schritte), optional `move` [x, z] und `jump`; auch pausiert |
+| `game_step` | `ticks` (1–600 feste 1/60-s-Schritte), optional `move` [x, z], `jump` und `interact` (nächste Tür öffnen/schließen); auch pausiert |
 | `game_state` | Laufend/pausiert, Ticks, Spielerposition, Kollisions-Chunks, Entities |
 | `project_save` | Explizit speichern: Manifest (falls geändert), dann Startlevel |
 
@@ -138,7 +138,7 @@ Fehler in der Konsole. „Reroll“ erhöht nur den Seed, „Clear“ ruft `worl
 ersetzt der Button nur ausdrücklich („Replace geo world“, per Undo umkehrbar). Darunter stehen
 Anzahl von Räumen, Portalen und Requisiten sowie die Raumliste mit Typ, Zellgröße, Abstand zum
 Eingang und Markierung von Ein- und Ausgang, Tag (`<boss>`) und geleerten Räumen (`(empty)`). Ein
-Klick auf einen Raum markiert ihn im Viewport; darunter setzen Tag-Feld, „Empty“ und „Set room“
+Klick auf einen Raum in der Liste oder im Viewport (Strahl auf den Boden) wählt ihn und markiert ihn gelb; darunter setzen Tag-Feld, „Empty“ und „Set room“
 einen [Raum-Override](levels.md#raum-overrides) (`dungeon_room_override`, ein Undo-Schritt). Ändern
 neue Parameter den Raumgraphen, verwirft „Apply“/„Reroll“ die Overrides und meldet ihre Anzahl.
 Die Felder folgen dem Dokument, also auch Undo/Redo;
@@ -150,15 +150,27 @@ Wert. Das zuletzt erzeugte Ergebnis bleibt im Cache. `project_info` listet Räum
 Mitte, Größe und Abstand zum Eingang sowie `topologyHash`, `entrance` und `exit`. Der Viewport
 zeigt Architektur und Requisiten von schräg oben ohne Decken; Drag-and-Drop und „Snap“ setzen
 Platzierungen auf den Boden (y = 0). Die Play-Sitzung startet im Eingangsraum mit steiler Kamera.
-Für Skripte und den Smoke-Test öffnet `--generator` das Panel, `--room N` wählt einen Raum und `--click LABEL` drückt einen
+Für Skripte und den Smoke-Test öffnet `--generator` das Panel, `--room N` wählt einen Raum aus der Liste, `--view-click X Y` klickt in den Viewport und `--click LABEL` drückt einen
 sichtbaren Button über die echte UI-Ereignisverarbeitung.
 
 ![Editor mit generiertem Dungeon](../images/m3-editor-dungeon.png)
 
 <sub>`fuhgame_editor examples/dungeon_demo --generator --room 3 --screenshot` (Seed 7, Raum 3 markiert, mittelalterlich, 9 Räume, 228 Requisiten).</sub>
 
-Noch offen: Raumtyp oder -größe ändern (braucht Generator-Unterstützung), Raumauswahl per Klick im Viewport,
-Begegnungs-/Spawn-Regeln aus Sockeln, Türen öffnen, Lichter des Dungeons im Viewport.
+Noch offen: Raumtyp oder -größe ändern (braucht Generator-Unterstützung), 
+Begegnungs-/Spawn-Regeln aus Sockeln, Lichter des Dungeons im Viewport, Türanimation (Türen
+gleiten sofort in die Wand).
+
+#### Türen
+
+Im Spiel sind geschlossene Türen Kollisionsboxen über der ganzen Portalbreite. Taste E im
+Editor-Play und im Player (`interact` in `game_step`) öffnet oder schließt die nächste Tür
+in 2,2 m Reichweite. Eine offene Tür gleitet seitlich in die Wand und kollidiert nicht mehr. Eine
+Tür schließt sich nicht, während die Figur darin steht. Der Header zeigt „E: open“ bzw. „E: close“, wenn eine Tür
+in Reichweite ist; `game_state` meldet `doors` mit `total`, `open` und `inReach`. `project_info`
+listet die Portale mit Position, verbundenen Räumen und ob sie eine Tür haben. Der Türzustand
+gehört zur Play-Sitzung, nicht zum Dokument: jeder Start beginnt mit geschlossenen Türen.
+Die Logik steckt in `runtime::DungeonDoors` (GL-frei, auch vom Player genutzt).
 
 ### Play-Sitzung
 

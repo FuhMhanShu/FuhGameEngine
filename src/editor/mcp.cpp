@@ -93,9 +93,10 @@ Json toolCatalog() {
     add("game_pause", "Pause or resume the play run's frame clock.", schema(obj({{"paused", obj({{"type", str("boolean")}})}}), arr({str("paused")})));
     const auto move = obj({{"type", str("array")}, {"items", obj({{"type", str("number")}, {"minimum", numberValue(-1)}, {"maximum", numberValue(1)}})},
         {"minItems", numberValue(2)}, {"maxItems", numberValue(2)}});
-    add("game_step", "Advance the play run by fixed 1/60 s ticks with world X/Z movement and an optional jump (also while paused).",
+    add("game_step", "Advance the play run by fixed 1/60 s ticks with world X/Z movement, an optional jump and an optional "
+        "interact (opens or closes the nearest dungeon door in reach on the first tick; also while paused).",
         schema(obj({{"ticks", obj({{"type", str("integer")}, {"minimum", numberValue(1)}, {"maximum", numberValue(600)}})},
-            {"move", move}, {"jump", obj({{"type", str("boolean")}})}}), arr({str("ticks")})));
+            {"move", move}, {"jump", obj({{"type", str("boolean")}})}, {"interact", obj({{"type", str("boolean")}})}}), arr({str("ticks")})));
     add("game_stop", "Stop the play run and release all runtime entities and colliders.", empty);
     add("game_state", "Read play state: running, paused, ticks, player position, collision chunks, entities.", empty);
     add("project_save", "Explicitly save the manifest (if changed) and the start level.", empty);
