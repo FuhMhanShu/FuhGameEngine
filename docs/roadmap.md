@@ -60,9 +60,14 @@ Die [Nachweisübersicht](traceability.md) trennt vorhandene Tests von geplanten 
    (MCP), [Tutorial 7](tutorials/07-baelle-und-ausloeser.md).
 2. Kamerawechsel. Geliefert: `gameplay::CameraMode` (von hinten, von oben, aus den Augen) mit
    Taste C im Player und in der Play-Sitzung des Editors.
-3. Geliefert: Start-Kamera pro Level (`camera` im Level-Dokument, `level_set_camera`, Auswahl im Reiter „Spiel“). Offen: Input-Kontexte, Audio (Stoß-Ereignisse sind schon gezählt),
-   Raycast-Abfragen fürs Gameplay, Debug-Darstellung, Drehung der Körper, Schlafzustand und
-   Broadphase für viele Körper (PHY-9: 500 Körper).
+3. Geliefert: Start-Kamera pro Level (`camera` im Level-Dokument, `level_set_camera`, Auswahl im Reiter „Spiel“).
+4. Audio-Grundgerüst. Geliefert: `audio::Device` (abstraktes Backend, `NullDevice` headless, miniaudio-Schnittstelle via ADR 005),
+   `audio::Mixer` (Busse Master/Musik/Effekte/Sprache/Umgebung mit Gain+Mute), `audio::AudioEngine` (Wiedergabe, 3D-Distanzdämpfung,
+   Voice-Management mit max. 48 Stimmen, Listener), `audio::SoundGenerator` (prozedurale Sounds: Impact, Tone, Noise, Melody, Ambience;
+   deterministisch pro Seed). Offen: miniaudio-Header vendoren und echtes Backend, WAV/OGG-Dekodierung (AUD-2), Okklusion über
+   Kollisions-Raycast (AUD-4), Welt-gebundene Klangquellen (AUD-5), Sound-Assets in AssetDatabase (AUD-7), Audio-Events/Banken
+   (AUD-8), Latenz-Messung (AUD-9). Offen außerdem: Input-Kontexte, Raycast-Abfragen fürs Gameplay, Debug-Darstellung,
+   Drehung der Körper, Schlafzustand und Broadphase für viele Körper (PHY-9: 500 Körper).
 
 Keine weiteren Genres benötigen Anpassungen des Engine-Kerns. Die
 [Referenzprojekte](reference-projects.md) überprüfen die Schnittstellen aus verschiedenen Blickwinkeln.
