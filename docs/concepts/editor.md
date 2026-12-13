@@ -128,21 +128,31 @@ UI-Ereignisverarbeitung ab.
 
 ### Dungeon-Generator
 
-„New dungeon“ im Projekt-Panel setzt einen Standard-Dungeon als Level-Welt
-([Format](levels.md#dungeon-welt-v2)); danach heißt der Button „Reroll dungeon“ und erhöht nur
-den Seed. Alle Parameter ändert `world_set_dungeon` (Konsole oder MCP), z. B.
-`world_set_dungeon {"era":"antique","roomCount":14,"gridWidth":7}`. Jede Änderung ist ein
-Undo-Schritt; das zuletzt erzeugte Ergebnis bleibt im Cache. `project_info` listet Räume mit Typ,
+„World generator“ im Projekt-Panel tauscht den Inspector gegen das Generator-Panel
+(„Placement inspector“ schaltet zurück). Es zeigt alle [Parameter](levels.md#dungeon-welt-v2):
+Epoche (Auswahlliste), Seed, Raster, Räume, Rundwege, Zellgröße, Anteil großer Räume und Türen
+(Schieberegler), Möbel und Zierrat. „Generate“ (bei vorhandenem Dungeon „Apply“) schickt alle
+Felder als einen `world_set_dungeon`-Aufruf: ein Undo-Schritt, Bereichsprüfung in der Session,
+Fehler in der Konsole. „Reroll“ erhöht nur den Seed, „Clear“ ruft `world_clear`. Eine Geo-Welt
+ersetzt der Button nur ausdrücklich („Replace geo world“, per Undo umkehrbar). Darunter stehen
+Anzahl von Räumen, Portalen und Requisiten sowie die Raumliste mit Typ, Zellgröße, Abstand zum
+Eingang und Markierung von Ein- und Ausgang. Die Felder folgen dem Dokument, also auch Undo/Redo;
+ohne Dungeon zeigen sie die Standardwerte. Während einer Play-Sitzung sind sie gesperrt.
+
+Dieselben Änderungen gehen per Konsole oder MCP, z. B.
+`world_set_dungeon {"era":"antique","roomCount":14,"gridWidth":7}`; fehlende Felder behalten ihren
+Wert. Das zuletzt erzeugte Ergebnis bleibt im Cache. `project_info` listet Räume mit Typ,
 Mitte, Größe und Abstand zum Eingang sowie `topologyHash`, `entrance` und `exit`. Der Viewport
 zeigt Architektur und Requisiten von schräg oben ohne Decken; Drag-and-Drop und „Snap“ setzen
-Platzierungen auf den Boden (y = 0). Eine Geo-Welt ersetzt der Button nicht; das geht nur
-bewusst per Befehl. Die Play-Sitzung startet im Eingangsraum mit steiler Kamera.
+Platzierungen auf den Boden (y = 0). Die Play-Sitzung startet im Eingangsraum mit steiler Kamera.
+Für Skripte und den Smoke-Test öffnet `--generator` das Panel und `--click LABEL` drückt einen
+sichtbaren Button über die echte UI-Ereignisverarbeitung.
 
 ![Editor mit generiertem Dungeon](../images/m3-editor-dungeon.png)
 
-<sub>`fuhgame_editor examples/dungeon_demo --screenshot` (Seed 7, mittelalterlich, 9 Räume, 228 Requisiten).</sub>
+<sub>`fuhgame_editor examples/dungeon_demo --generator --screenshot` (Seed 7, mittelalterlich, 9 Räume, 228 Requisiten).</sub>
 
-Noch offen: Generator-Panel mit Feldern statt Konsole, Overrides einzelner Räume,
+Noch offen: Overrides einzelner Räume, Auswahl eines Raums im Viewport,
 Begegnungs-/Spawn-Regeln aus Sockeln, Türen öffnen, Lichter des Dungeons im Viewport.
 
 ### Play-Sitzung
