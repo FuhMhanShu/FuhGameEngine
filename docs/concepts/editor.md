@@ -142,6 +142,11 @@ Eingang und Markierung von Ein- und Ausgang, Tag (`<boss>`) und geleerten Räume
 Klick auf einen Raum in der Liste oder im Viewport (Strahl auf den Boden) wählt ihn und markiert ihn gelb; darunter setzen Tag-Feld, „Empty“ und „Set room“
 einen [Raum-Override](levels.md#raum-overrides) (`dungeon_room_override`, ein Undo-Schritt). Ändern
 neue Parameter den Raumgraphen, verwirft „Apply“/„Reroll“ die Overrides und meldet ihre Anzahl.
+„Spawns“ schaltet den Abschnitt auf die [Spawn-Regeln](levels.md#spawn-regeln) um („Rooms“ zurück):
+die Liste zeigt jede Regel (`2x boss in <boss>`) und als letzte Zeile „(new rule)“. Darunter wählen
+zwei Auswahllisten die Räume (alle, ein vorhandenes Override-Tag oder ein Raumtyp) und das Prefab,
+das Feld daneben die Anzahl 1–4; „Add“ hängt eine neue Regel an, „Set“ ersetzt die gewählte,
+„Del“ löscht sie. Jede Änderung schickt die ganze Liste an `dungeon_spawn_rules` (ein Undo-Schritt).
 Die Felder folgen dem Dokument, also auch Undo/Redo;
 ohne Dungeon zeigen sie die Standardwerte. Während einer Play-Sitzung sind sie gesperrt.
 
@@ -154,15 +159,15 @@ jeden Spawn als violetten Pfosten, die Play-Sitzung instanziiert sie. Der Viewpo
 zeigt Architektur und Requisiten von schräg oben ohne Decken, beleuchtet von den Fackeln und
 Lampen des Dungeons (die 60 nächsten zum Blickpunkt bzw. zur Figur, leichtes Flackern); Drag-and-Drop und „Snap“ setzen
 Platzierungen auf den Boden (y = 0). Die Play-Sitzung startet im Eingangsraum mit steiler Kamera.
-Für Skripte und den Smoke-Test öffnet `--generator` das Panel, `--room N` wählt einen Raum aus der Liste, `--view-click X Y` klickt in den Viewport und `--click LABEL` drückt einen
+Für Skripte und den Smoke-Test öffnet `--generator` das Panel, `--room N` wählt einen Raum aus der Liste, `--rule N` eine Spawn-Regel, `--view-click X Y` klickt in den Viewport und `--click LABEL` drückt einen
 sichtbaren Button über die echte UI-Ereignisverarbeitung.
 
 ![Editor mit generiertem Dungeon](../images/m3-editor-dungeon.png)
 
 <sub>`fuhgame_editor examples/dungeon_demo --generator --screenshot` (Seed 7, mittelalterlich, 9 Räume, 228 Requisiten, 8 Spawns aus einer Regel).</sub>
 
-Noch offen: Raumtyp oder -größe ändern (braucht Generator-Unterstützung), Spawn-Regeln im
-Panel bearbeiten (bisher Konsole/MCP), Schatten der Dungeon-Lichter.
+Noch offen: Raumtyp oder -größe ändern (braucht Generator-Unterstützung), Schatten der
+Dungeon-Lichter.
 
 #### Türen
 
