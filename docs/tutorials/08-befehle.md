@@ -1,0 +1,72 @@
+# Tutorial 8: Befehle für Profis
+
+Alles, was du mit Knöpfen machst, geht auch mit **Befehlen**. Das ist praktisch, wenn du
+etwas ganz genau einstellen willst. Auch KI-Helfer steuern den Editor so.
+
+## Einen Befehl eintippen
+
+Unten rechts im Bereich **Meldungen** ist das Befehlsfeld. Ein Befehl sieht so aus:
+
+```text
+name {"feld": wert, ...}
+```
+
+Der Teil in `{ }` heißt **JSON**. Wörter stehen in Anführungszeichen, Zahlen nicht, Listen in
+`[ ]`. Drück **Ausführen**. Die Antwort steht links daneben: `OK >` oder `FEHLER >`.
+
+Beispiele:
+
+```text
+level_list
+level_place {"prefabAsset":"tower","translation":[2,0,3]}
+level_set_transform {"id":"tower-1","translation":[0,0,0],"rotation-degrees":[0,45,0],"scale":[2,2,2]}
+world_set_dungeon {"era":"antique","roomCount":14,"gridWidth":7}
+dungeon_room_override {"room":3,"tag":"boss","clearProps":true}
+command_undo
+project_save
+```
+
+## Die wichtigsten Befehle
+
+| Befehl | Was er macht |
+| --- | --- |
+| `project_info` | Zeigt alles über dein Projekt (auch alle Räume eines Dungeons) |
+| `level_list` | Alle Objekte im Level |
+| `level_select` | Ein Objekt auswählen (`id`) |
+| `level_place` | Baustein hinstellen (`prefabAsset`, optional `id` und Position) |
+| `level_set_transform` | Position, Drehung, Größe setzen |
+| `level_duplicate`, `level_delete` | Kopieren, löschen |
+| `level_snap_to_ground` | Auf den Boden setzen |
+| `world_set_dungeon` | Dungeon bauen oder ändern (fehlende Felder bleiben, wie sie sind) |
+| `world_clear` | Welt entfernen |
+| `dungeon_room_override` | Raum ändern (`room`, `tag`, `type`, `clearProps`) |
+| `dungeon_spawn_rules` | Alle Regeln „Was erscheint in den Räumen?“ setzen |
+| `geo_import` | Echten Ort holen ([Tutorial 6](06-echte-orte.md)) |
+| `command_undo`, `command_redo` | Rückgängig, wiederholen |
+| `command_batch` | Mehrere Befehle als einen Schritt ausführen |
+| `game_play`, `game_stop`, `game_pause` | Spielen, stoppen, anhalten |
+| `project_save` | Speichern |
+
+Alle Befehle mit allen Feldern: [Editor-Konzept](../concepts/editor.md#m34-erste-editor-shell-und-ki-bedienung).
+
+## Den Editor von einer KI steuern lassen
+
+Der Editor kann ohne Fenster laufen und Befehle über **MCP** annehmen. MCP ist eine Sprache,
+mit der KI-Programme Werkzeuge bedienen:
+
+```sh
+./build/fuhgame_editor --mcp examples/editor_demo
+```
+
+Eine KI bekommt dann dieselben Befehle wie oben. Öffne dasselbe Projekt nicht gleichzeitig im
+Editor-Fenster, sonst überschreibt einer die Arbeit des anderen.
+
+## Bilder vom Editor machen
+
+Für Anleitungen wie diese hier kann der Editor ein Bild speichern, ohne dass du klicken musst:
+
+```sh
+./build/fuhgame_editor examples/editor_demo --screenshot bild.ppm --console 'level_select {"id":"platform"}'
+```
+
+**Zurück zur Übersicht:** [Alle Tutorials](../README.md)

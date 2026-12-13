@@ -31,10 +31,27 @@ namespace math = fuhgl::math;
 namespace gl = fuhgl::gl;
 using io::Json;
 constexpr int width = 1120, height = 720;
-constexpr int viewWidth = 564, viewHeight = 406;
+constexpr int viewWidth = 532, viewHeight = 501;
 
 Json stringJson(const std::string& value) { Json j; j.type = Json::Type::String; j.str = value; return j; }
 Json objectJson() { Json j; j.type = Json::Type::Object; return j; }
+/// Breaks plain text into lines of at most `width` characters (UTF-8 aware, at spaces).
+std::string wrapText(const std::string& text, std::size_t width) {
+    std::string out, line, word;
+    auto length = [](const std::string& s) { std::size_t n = 0; for (unsigned char c : s) n += (c & 0xC0) != 0x80; return n; };
+    auto flushWord = [&] {
+        if (word.empty()) return;
+        if (!line.empty() && length(line) + 1 + length(word) > width) { out += line + "\n"; line.clear(); }
+        line += (line.empty() ? "" : " ") + word; word.clear();
+    };
+    for (char c : text) {
+        if (c == ' ') flushWord();
+        else if (c == '\n') { flushWord(); out += line + "\n"; line.clear(); }
+        else word += c;
+    }
+    flushWord();
+    return out + line;
+}
 std::string numberText(double value) {
     std::ostringstream out; out << std::setprecision(9) << value; return out.str();
 }
@@ -132,69 +149,52 @@ public:
         uiRoot.root.padding = 0;
         uiRoot.root.background = {0.075f,0.09f,0.12f,1.f};
 
-        addLabel(uiRoot.root, {16,10,380,26}, "FUHGAME / EDITOR", 2.f);
-        header_ = &addLabel(uiRoot.root, {16,39,500,20}, "");
-        play_ = &button(uiRoot.root, {540,14,104,34}, "Play", [this]{ command(session_.play().running() ? "game_stop" : "game_play"); });
-        pause_ = &button(uiRoot.root, {652,14,104,34}, "Pause", [this]{
+        // Header: name, project state and the always-needed actions.
+        addLabel(uiRoot.root, {16,8,300,26}, "FuhGame Editor", 2.f);
+        header_ = &addLabel(uiRoot.root, {16,38,440,20}, "", 1.f);
+        play_ = &button(uiRoot.root, {466,14,96,34}, "Spielen", [this]{ command(session_.play().running() ? "game_stop" : "game_play"); });
+        play_->tooltip = "Probiere dein Level aus. Laufen: WASD oder Pfeile, Springen: Leertaste, Tür: E";
+        pause_ = &button(uiRoot.root, {568,14,90,34}, "Pause", [this]{
             command(session_.play().paused() ? "game_pause {\"paused\":false}" : "game_pause {\"paused\":true}"); });
-        undo_ = &button(uiRoot.root, {764,14,104,34}, "Undo", [this]{ command("command_undo"); });
-        redo_ = &button(uiRoot.root, {876,14,104,34}, "Redo", [this]{ command("command_redo"); });
-        button(uiRoot.root, {988,14,116,34}, "Save level", [this]{ command("project_save"); });
+        pause_->tooltip = "Hält das Spiel an oder lässt es weiterlaufen";
+        undo_ = &button(uiRoot.root, {664,14,118,34}, "Rückgängig", [this]{ command("command_undo"); });
+        undo_->tooltip = "Macht den letzten Schritt rückgängig (Strg+Z)";
+        redo_ = &button(uiRoot.root, {788,14,124,34}, "Wiederholen", [this]{ command("command_redo"); });
+        redo_->tooltip = "Holt den rückgängig gemachten Schritt zurück (Strg+Y)";
+        auto& save = button(uiRoot.root, {918,14,104,34}, "Speichern", [this]{ command("project_save"); });
+        save.tooltip = "Speichert das Level in den Projektordner (Strg+S)";
+        auto& help = button(uiRoot.root, {1028,14,80,34}, "Hilfe", [this]{ setHelp(!help_->visible); });
+        help.tooltip = "Zeigt eine kurze Anleitung";
 
-        auto& project = panel({12,68,218,150}, "PROJECT");
-        addLabel(project,{0,0,202,18},session_.manifest().name,1.5f);
-        addLabel(project,{0,26,202,18},"Start level:");
-        addLabel(project,{0,47,202,18},session_.level().id);
-        generatorToggle_ = &button(project,{0,80,202,28},"World generator",[this]{ showGenerator(!generator_->visible); });
-        auto& tree = panel({12,226,218,292},"LEVEL HIERARCHY");
-        addLabel(tree,{0,0,202,18},"Placement / prefab");
+        // Left: what is in the level, and the building blocks to add.
+        auto& tree = panel({12,68,250,262},"SZENE");
+        addLabel(tree,{0,0,234,18},"Klicke ein Objekt an:",1.f);
         sceneList_ = &tree.add<ui::ListBox>();
-        sceneList_->rect = {0,25,202,228}; sceneList_->itemHeight = 25;
+        sceneList_->rect = {0,22,234,204}; sceneList_->itemHeight = 24; sceneList_->fontScale = 1.f;
+        sceneList_->tooltip = "Alle Objekte im Level. Ein Klick wählt es aus; rechts im Reiter \"Objekt\" kannst du es ändern.";
         sceneList_->selected.onChanged().connect([this] {
             if (refreshing_) return;
             const int index = sceneList_->selected.get();
             if (index >= 0 && static_cast<std::size_t>(index) < session_.placements().size()) {
                 auto args = objectJson(); args.obj["id"] = stringJson(session_.placements()[index].id);
                 invoke("level_select", args);
+                showTab(0);
             }
         });
-        auto& view = panel({238,68,580,450},"3D VIEWPORT / PLACEMENT PROXIES");
-        auto& image = view.add<ViewportImage>(); view_ = &image;
-        image.clicked = [this](float x, float y) { viewportClicked(x, y); }; image.rect = {0,0,viewWidth,viewHeight};
-        image.tex = &viewport_.color; image.uv = {0,1,1,-1};
-        auto& inspector = panel({826,68,282,450},"INSPECTOR");
-        inspector_ = &inspector;
-        selectedLabel_ = &addLabel(inspector,{0,0,266,25},"",1.5f);
-        prefabLabel_ = &addLabel(inspector,{0,30,266,20},"");
-        const char* labels[] = {"Translation (X / Y / Z)", "Rotation deg (X / Y / Z)", "Scale (X / Y / Z)"};
-        for (int group = 0; group < 3; ++group) {
-            addLabel(inspector,{0.f,65.f+group*68.f,266,20},labels[group]);
-            for (int axis = 0; axis < 3; ++axis) {
-                auto& field = inspector.add<ui::LineEdit>();
-                field.rect = {axis*88.f,89.f+group*68.f,82,28};
-                field.selectAllOnFocus = true; field.maxLength = 24;
-                fields_[group*3+axis] = &field;
-            }
-        }
-        button(inspector,{0,262,266,28},"Apply transform",[this]{ applyTransform(); });
-        duplicate_ = &button(inspector,{0,296,84,28},"Duplicate",[this]{ selectionCommand("level_duplicate"); });
-        snap_ = &button(inspector,{91,296,84,28},"Snap",[this]{ selectionCommand("level_snap_to_ground"); });
-        delete_ = &button(inspector,{182,296,84,28},"Delete",[this]{ selectionCommand("level_delete"); });
-        addLabel(inspector,{0,332,266,20},"Prefab entities (TRS)");
-        entities_ = &inspector.add<ui::ListBox>(); entities_->rect = {0,356,266,50};
-        buildGenerator();
-        auto& assets = panel({12,526,318,182},"ASSET BROWSER / MANIFEST");
-        assets_ = &assets.add<DragListBox>(); assets_->rect = {0,0,302,146}; assets_->itemHeight = 24;
+        auto& assets = panel({12,338,250,272},"BAUSTEINE");
+        addLabel(assets,{0,0,234,18},"In die 3D-Ansicht ziehen:",1.f);
+        assets_ = &assets.add<DragListBox>(); assets_->rect = {0,22,234,214}; assets_->itemHeight = 24; assets_->fontScale = 1.f;
+        assets_->tooltip = "Halte einen Baustein mit der Maus fest und lass ihn in der 3D-Ansicht los.";
         assets_->canDrag = [this](int item) { return item < int(assetIds_.size()) && !assetIds_[item].empty(); };
         assets_->dragMoved = [this](int item, float x, float y) {
             dragPoint_ = pick(x, y);
-            consoleOutput_->text = dragPoint_ ? "Drop to place " + assetIds_[item] + " at " + pointText(*dragPoint_)
-                                              : "Drag " + assetIds_[item] + " onto the 3D viewport";
+            say(dragPoint_ ? "Loslassen setzt \"" + assetIds_[item] + "\" bei " + pointText(*dragPoint_) + "."
+                                              : "Ziehe \"" + assetIds_[item] + "\" auf den Boden in der 3D-Ansicht.");
         };
         assets_->dropped = [this](int item, float x, float y) {
             dragPoint_.reset();
             const auto point = pick(x, y);
-            if (!point) { consoleOutput_->text = "Drop cancelled: not over the ground in the 3D viewport."; return; }
+            if (!point) { say("Nicht gesetzt: Lass den Baustein über dem Boden in der 3D-Ansicht los."); return; }
             // Centimetre grid keeps the level file readable; y follows the ground again.
             auto at = *point;
             at.x = std::round(at.x*100.f)/100.f; at.z = std::round(at.z*100.f)/100.f;
@@ -205,19 +205,47 @@ public:
             for (float v : {p->x, p->y, p->z}) { Json n; n.type = Json::Type::Number; n.number = std::round(double(v)*100.0)/100.0; translation.arr.push_back(n); }
             args.obj["translation"] = std::move(translation);
             invoke("level_place", args);
+            showTab(0);
         };
-        assets_->cancelled = [this] { dragPoint_.reset(); consoleOutput_->text = "Drag cancelled."; };
-        auto& console = panel({338,526,770,182},"AI / MCP COMMAND CONSOLE");
-        addLabel(console,{0,0,750,20},"Same validated tools as --mcp; enter tool name followed by JSON.");
+        assets_->cancelled = [this] { dragPoint_.reset(); say("Ziehen abgebrochen."); };
+
+        // Middle: the 3D view (a click on a dungeon room selects it).
+        auto& view = panel({270,68,548,542},"3D-ANSICHT");
+        auto& image = view.add<ViewportImage>(); view_ = &image;
+        image.clicked = [this](float x, float y) { viewportClicked(x, y); }; image.rect = {0,0,viewWidth,viewHeight};
+        image.tex = &viewport_.color; image.uv = {0,1,1,-1};
+        image.tooltip = "Hier siehst du dein Level. Klicke auf einen Raum, um ihn auszuwählen.";
+
+        // Right: three tabs instead of one crowded panel.
+        const char* tabNames[3] = {"Objekt", "Welt", "Räume"};
+        const char* tabTips[3] = {"Das ausgewählte Objekt verschieben, drehen, kopieren oder löschen",
+                                  "Einen Dungeon erzeugen und einstellen", "Einzelne Räume ändern und festlegen, was darin erscheint"};
+        for (int i = 0; i < 3; ++i) {
+            tabButtons_[i] = &button(uiRoot.root, {826.f + i*96.f, 68, 90, 28}, tabNames[i], [this, i]{ showTab(i); });
+            tabButtons_[i]->tooltip = tabTips[i];
+        }
+        tabMarker_ = &uiRoot.root.add<ui::ProgressBar>(); tabMarker_->rect = {826,96,90,4}; tabMarker_->value = 1.f;
+        buildObjectTab();
+        buildGenerator();
+        buildRoomsTab();
+        showTab(0);
+
+        // Bottom: plain-language messages; commands for advanced users.
+        auto& console = panel({12,618,1096,92},"MELDUNGEN");
         consoleOutput_ = &console.add<ui::TextArea>();
-        consoleOutput_->rect = {0,25,754,59}; consoleOutput_->readOnly = true;
-        consoleOutput_->text = "Ready. Try level_list or level_select.";
-        consoleInput_ = &console.add<ui::LineEdit>(); consoleInput_->rect = {0,90,620,30};
-        consoleInput_->placeholder = "level_select {\"id\":\"checkpoint\"}"; consoleInput_->maxLength = 4096;
-        button(console,{628,90,126,30},"Run tool",[this]{ executeInput(); });
+        consoleOutput_->rect = {0,0,640,51}; consoleOutput_->readOnly = true;
+
+        consoleInput_ = &console.add<ui::LineEdit>(); consoleInput_->rect = {650,0,330,26};
+        consoleInput_->placeholder = "Befehl, z. B. level_list"; consoleInput_->maxLength = 4096;
+        consoleInput_->tooltip = "Für Fortgeschrittene: dieselben Befehle wie im MCP-Modus (Name, dann JSON)";
+        button(console,{986,0,94,26},"Ausführen",[this]{ executeInput(); }).fontScale = 1.f;
         consoleInput_->committed.connect([this]{ executeInput(); });
-        addLabel(console,{0,127,754,18},"Drag a prefab into the viewport. Geo: geo_import {id, bbox:[lon,lat,lon,lat], zoom}");
+        addLabel(console,{650,32,430,18},"Profi-Befehle: siehe Doku \"Befehle\"",1.f);
+
+        buildHelp();
         refresh();
+        say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
+                               "Eine Anleitung gibt es oben rechts unter \"Hilfe\".");
         return true;
     }
     bool command(const std::string& line) {
@@ -275,6 +303,13 @@ public:
         if (index >= 0) keys_[index] = event.keyDown;
         if (key == ' ' && event.keyDown) jump_ = true;
         if (key == 'e' && event.keyDown) interact_ = true;
+        if (!event.keyDown) return;
+        const bool ctrl = (event.modifiers & ui::ModCtrl) != 0;
+        if (ctrl && key == 'z' && session_.canUndo()) command("command_undo");
+        else if (ctrl && key == 'y' && session_.canRedo()) command("command_redo");
+        else if (ctrl && key == 's') command("project_save");
+        else if (key == ui::KeyDelete && !session_.play().running()) selectionCommand("level_delete");
+        else if (key == ui::KeyEscape) setHelp(false);
     }
     void frame(int w, int h, const Target* screen, float dt) {
         updateWorld();
@@ -286,12 +321,12 @@ public:
             input.jump = jump_; jump_ = false;
             input.interact = interact_; interact_ = false;
             std::string error;
-            if (!play.update(dt, input, error)) { consoleOutput_->text = "ERROR > play: " + error; command("game_stop"); }
+            if (!play.update(dt, input, error)) { say("Das Spiel wurde angehalten: " + error); command("game_stop"); }
         }
         {
             const auto* doors = play.running() ? play.doors() : nullptr;
             const int door = doors ? doors->nearest(play.playerFeet()) : -1;
-            header_->text = headerBase_ + (door < 0 ? "" : doors->open(std::size_t(door)) ? "  E: close" : "  E: open");
+            header_->text = headerBase_ + (door < 0 ? "" : doors->open(std::size_t(door)) ? "   E: Tür zu" : "   E: Tür auf");
         }
         viewport_.framebuffer.bind();
         std::vector<fuhgl::render::DrawItem> draws;
@@ -392,7 +427,7 @@ public:
         uiRoot.dispatch(event(ui::EventType::MouseButton, tx, ty, false));
         return session_.placements().size() == before + 1;
     }
-    void openGenerator() { showGenerator(true); }
+    void openGenerator() { showTab(1); }
     /// Sun and ambient for every view; in a dungeon also its torches and lamps,
     /// the 60 nearest to the focus (renderer limit 64), with a gentle flicker.
     void updateLights(const math::Vec3& focus, float dt) {
@@ -417,7 +452,7 @@ public:
     }
     /// A click on the viewport: with the generator panel open, select the room under it.
     void viewportClicked(float x, float y) {
-        if (!generator_->visible || session_.play().running()) return;
+        if (session_.play().running()) return;
         const auto content = session_.dungeon();
         const auto point = pick(x, y);
         if (!content || !point) return;
@@ -425,11 +460,12 @@ public:
         for (const auto& room : content->level.rooms)
             if (std::abs(point->x - room.center.x) <= room.halfInterior.x && std::abs(point->z - room.center.z) <= room.halfInterior.z)
                 found = int(room.id);
-        if (found < 0) { consoleOutput_->text = "No room at " + pointText(*point) + " (corridor or outside)."; return; }
+        if (found < 0) { say("Dort ist kein Raum (Gang oder außerhalb)."); return; }
         selectedRoom_ = found;
+        showTab(2);
         refreshing_ = true; roomList_->selected = found; roomList_->ensureVisible(found); refreshing_ = false;
         refreshRoomOverride();
-        consoleOutput_->text = "Room " + std::to_string(found) + " selected: " + roomList_->items[std::size_t(found)];
+        say("Raum " + roomList_->items[std::size_t(found)] + " ausgewählt. Rechts kannst du ihn ändern.");
     }
     /// Synthetic click at viewport pixels through the UI dispatch (--view-click).
     bool clickViewport(float x, float y) {
@@ -441,13 +477,15 @@ public:
         return true;
     }
     /// Clicks room `index` in the generator's room list (real UI events).
-    bool clickRoom(int index) { return clickRow(*roomList_, index, "--room") && selectedRoom_ == index; }
+    bool clickRoom(int index) { showTab(2); return clickRow(*roomList_, index, "--room") && selectedRoom_ == index; }
     /// Clicks row `index` of the spawn-rule list (the last row is "(new rule)").
-    bool clickRule(int index) { return clickRow(*ruleList_, index, "--rule") && selectedRule_ == index; }
+    bool clickRule(int index) { showTab(2); return clickRow(*ruleList_, index, "--rule") && selectedRule_ == index; }
     bool clickRow(ui::ListBox& list, int index, const char* option) {
         uiRoot.layout();
-        if (!generator_->visible || !list.visible || index < 0 || index >= int(list.items.size())) {
-            std::cerr << option << ": no row " << index << " in the open generator panel\n"; return false;
+        bool shown = true;
+        for (const ui::Widget* w = &list; w; w = w->parent) shown = shown && w->visible;
+        if (!shown || index < 0 || index >= int(list.items.size())) {
+            std::cerr << option << ": no row " << index << " in the visible tab\n"; return false;
         }
         list.ensureVisible(index);
         ui::Event e; e.type = ui::EventType::MouseButton;
@@ -493,8 +531,12 @@ private:
     float clock_ = 0.f;
     std::string headerBase_;
     // World generator panel (shares the inspector's place).
-    ui::Panel *inspector_ = nullptr, *generator_ = nullptr;
-    ui::Button *generatorToggle_ = nullptr, *generate_ = nullptr, *reroll_ = nullptr, *clearWorld_ = nullptr;
+    ui::Panel *objectTab_ = nullptr, *generator_ = nullptr, *roomsTab_ = nullptr, *help_ = nullptr;
+    ui::Button *tabButtons_[3]{}, *apply_ = nullptr;
+    ui::ProgressBar* tabMarker_ = nullptr; ///< accent bar under the active tab
+    int tab_ = 0;
+    ui::Label* roomStats_ = nullptr;
+    ui::Button *generate_ = nullptr, *reroll_ = nullptr, *clearWorld_ = nullptr;
     ui::ComboBox* era_ = nullptr;
     ui::LineEdit *seed_ = nullptr, *gridWidth_ = nullptr, *gridDepth_ = nullptr, *rooms_ = nullptr, *loops_ = nullptr, *cellSize_ = nullptr;
     ui::Slider *largeRooms_ = nullptr, *doors_ = nullptr;
@@ -507,25 +549,17 @@ private:
     static constexpr const char* roomTypes_[6] = {"", "hall", "chamber", "storage", "vault", "workshop"};
     ui::Button* roomSet_ = nullptr;
     int selectedRoom_ = -1;
-    // Spawn rules: shown instead of the room section ("Spawns" / "Rooms").
-    ui::Button *sectionToggle_ = nullptr, *ruleSet_ = nullptr, *ruleDelete_ = nullptr;
+    // Spawn rules ("Was erscheint in den Räumen?") on the rooms tab.
+    ui::Button *ruleSet_ = nullptr, *ruleDelete_ = nullptr;
     ui::ListBox* ruleList_ = nullptr;
     ui::ComboBox *ruleMatch_ = nullptr, *rulePrefab_ = nullptr;
     ui::LineEdit* ruleCount_ = nullptr;
-    bool spawnSection_ = false;
-    int selectedRule_ = -1;                 ///< -1 or rules.size() = "(new rule)"
+    int selectedRule_ = -1;                 ///< -1 or rules.size() = "(neue Regel)"
     std::vector<std::string> matchTags_, matchTypes_, prefabIds_; ///< per combo item
     static std::string ruleText(const fuhgame::project::DungeonSpawnRule& rule) {
         std::string where = !rule.tag.empty() ? "<" + rule.tag + ">" : "";
-        if (!rule.roomType.empty()) where += (where.empty() ? "" : " ") + rule.roomType;
-        return std::to_string(rule.count) + "x " + rule.prefabAssetId + " in " + (where.empty() ? "all rooms" : where);
-    }
-    void showSpawnSection(bool spawns) {
-        spawnSection_ = spawns;
-        roomList_->visible = roomTag_->visible = roomType_->visible = roomEmpty_->visible = roomSet_->visible = !spawns;
-        ruleList_->visible = ruleMatch_->visible = rulePrefab_->visible = ruleCount_->visible =
-            ruleSet_->visible = ruleDelete_->visible = spawns;
-        sectionToggle_->text = spawns ? "Rooms" : "Spawns";
+        if (!rule.roomType.empty()) where += (where.empty() ? "" : " ") + std::string(roomTypeGerman(rule.roomType));
+        return std::to_string(rule.count) + "x " + rule.prefabAssetId + " in " + (where.empty() ? "allen Räumen" : where);
     }
     /// Rule fields show the selected rule (defaults for a new one).
     void refreshRuleFields() {
@@ -545,7 +579,8 @@ private:
         const bool editable = dungeon && !session_.play().running();
         ruleMatch_->enabled = rulePrefab_->enabled = ruleCount_->enabled = ruleSet_->enabled = editable && !prefabIds_.empty();
         ruleDelete_->enabled = editable && existing;
-        ruleSet_->text = existing ? "Set" : "Add";
+        ruleSet_->text = existing ? "Ändern" : "Hinzufügen";
+        ruleSet_->tooltip = existing ? "Ändert die gewählte Regel" : "Legt eine neue Regel an";
     }
     static Json ruleJson(const fuhgame::project::DungeonSpawnRule& rule) {
         auto item = objectJson();
@@ -570,7 +605,7 @@ private:
             const int match = ruleMatch_->selected.get(), prefab = rulePrefab_->selected.get();
             Json count;
             if (!io::parseJson(ruleCount_->text.get(), count) || !count.isNumber() || std::trunc(count.number) != count.number ||
-                count.number < 1 || count.number > 4) { consoleOutput_->text = "ERROR > count must be an integer 1..4"; return; }
+                count.number < 1 || count.number > 4) { say("Bitte bei \"Stück\" eine Zahl von 1 bis 4 eintragen."); return; }
             if (match < 0 || match >= int(matchTags_.size()) || prefab < 0 || prefab >= int(prefabIds_.size())) return;
             fuhgame::project::DungeonSpawnRule rule{matchTags_[std::size_t(match)], matchTypes_[std::size_t(match)],
                                                     prefabIds_[std::size_t(prefab)], int(count.number)};
@@ -614,88 +649,180 @@ private:
         invoke("dungeon_room_override", args);
     }
     static constexpr const char* eras_[3] = {"medieval", "antique", "modern"};
-
+    /// German names of the generator's room types (same order as DungeonRoomType).
+    static const char* roomTypeGerman(const std::string& type) {
+        static const std::pair<const char*, const char*> names[] = {{"entrance","Eingang"}, {"exit","Ausgang"}, {"hall","Halle"},
+            {"chamber","Kammer"}, {"storage","Lager"}, {"vault","Schatzkammer"}, {"workshop","Werkstatt"}};
+        for (const auto& n : names) if (type == n.first) return n.second;
+        return "?";
+    }
+    ui::Panel& tabPanel(const std::string& title) {
+        auto& p = panel({826,102,282,508}, title); return p;
+    }
+    void showTab(int index) {
+        tab_ = index;
+        objectTab_->visible = index == 0; generator_->visible = index == 1; roomsTab_->visible = index == 2;
+        tabMarker_->rect.x = 826.f + index*96.f;
+    }
+    void buildObjectTab() {
+        auto& inspector = tabPanel("AUSGEWÄHLTES OBJEKT");
+        objectTab_ = &inspector;
+        selectedLabel_ = &addLabel(inspector,{0,0,266,25},"",1.5f);
+        prefabLabel_ = &addLabel(inspector,{0,28,266,20},"",1.f);
+        const char* labels[] = {"Position (X / Y / Z)", "Drehung in Grad (X / Y / Z)", "Größe (X / Y / Z)"};
+        const char* tips[] = {"Wo das Objekt steht. Y ist die Höhe.", "Wie weit das Objekt gedreht ist. Y dreht es wie ein Karussell.",
+                              "Wie groß das Objekt ist. 1 ist normal, 2 doppelt so groß."};
+        for (int group = 0; group < 3; ++group) {
+            addLabel(inspector,{0.f,58.f+group*68.f,266,20},labels[group],1.f);
+            for (int axis = 0; axis < 3; ++axis) {
+                auto& field = inspector.add<ui::LineEdit>();
+                field.rect = {axis*92.f,80.f+group*68.f,82,28};
+                field.selectAllOnFocus = true; field.maxLength = 24; field.tooltip = tips[group];
+                fields_[group*3+axis] = &field;
+            }
+        }
+        apply_ = &button(inspector,{0,262,266,30},"Übernehmen",[this]{ applyTransform(); });
+        apply_->tooltip = "Setzt die Zahlen oben für das Objekt";
+        duplicate_ = &button(inspector,{0,300,84,28},"Kopieren",[this]{ selectionCommand("level_duplicate"); });
+        duplicate_->fontScale = 1.f; duplicate_->tooltip = "Macht eine Kopie des Objekts";
+        snap_ = &button(inspector,{91,300,84,28},"Auf Boden",[this]{ selectionCommand("level_snap_to_ground"); });
+        snap_->fontScale = 1.f; snap_->tooltip = "Stellt das Objekt genau auf den Boden";
+        delete_ = &button(inspector,{182,300,84,28},"Löschen",[this]{ selectionCommand("level_delete"); });
+        delete_->fontScale = 1.f; delete_->tooltip = "Entfernt das Objekt (Entf). Rückgängig holt es zurück.";
+        addLabel(inspector,{0,340,266,20},"Teile des Bausteins:",1.f);
+        entities_ = &inspector.add<ui::ListBox>(); entities_->rect = {0,362,266,98}; entities_->fontScale = 1.f; entities_->itemHeight = 20;
+    }
     void buildGenerator() {
-        auto& g = panel({826,68,282,450},"WORLD GENERATOR / DUNGEON");
-        generator_ = &g; g.visible = false;
-        auto rowLabel = [&](float y, const char* text) { addLabel(g,{0,y+5,92,18},text,1.f); };
-        auto field = [&](float x, float y, float w) -> ui::LineEdit& {
-            auto& f = g.add<ui::LineEdit>(); f.rect = {x,y,w,26}; f.selectAllOnFocus = true; f.maxLength = 12; return f;
+        auto& g = tabPanel("DUNGEON BAUEN");
+        generator_ = &g;
+        auto rowLabel = [&](float y, const char* text) { addLabel(g,{0,y+6,118,18},text,1.f); };
+        auto field = [&](float x, float y, float w, const char* tip) -> ui::LineEdit& {
+            auto& f = g.add<ui::LineEdit>(); f.rect = {x,y,w,26}; f.selectAllOnFocus = true; f.maxLength = 12; f.tooltip = tip; return f;
         };
-        rowLabel(0,"Era");
-        era_ = &g.add<ui::ComboBox>(); era_->rect = {96,0,170,26}; era_->itemHeight = 22;
-        era_->items = {"Medieval", "Antique", "Modern"};
-        rowLabel(32,"Seed");
-        seed_ = &field(96,32,96);
-        reroll_ = &button(g,{198,32,68,26},"Reroll",[this]{ generate(true); });
-        rowLabel(64,"Grid W / D");
-        gridWidth_ = &field(96,64,82); gridDepth_ = &field(184,64,82);
-        rowLabel(96,"Rooms/Loops");
-        rooms_ = &field(96,96,82); loops_ = &field(184,96,82);
-        rowLabel(128,"Cell size");
-        cellSize_ = &field(96,128,82);
-        auto slider = [&](float y, const char* text, ui::Slider*& out, ui::Label*& value) {
+        rowLabel(0,"Epoche");
+        era_ = &g.add<ui::ComboBox>(); era_->rect = {122,0,144,26}; era_->itemHeight = 22;
+        era_->items = {"Mittelalter", "Antike", "Moderne"};
+        era_->tooltip = "Aus welcher Zeit Möbel, Türen und Wände stammen";
+        rowLabel(32,"Zufallszahl");
+        seed_ = &field(122,32,70,"Jede Zahl ergibt einen anderen Dungeon. Gleiche Zahl = gleicher Dungeon.");
+        reroll_ = &button(g,{198,32,68,26},"Würfeln",[this]{ generate(true); });
+        reroll_->fontScale = 1.f; reroll_->tooltip = "Nimmt die nächste Zufallszahl: ein neuer Dungeon";
+        rowLabel(64,"Felder B / T");
+        gridWidth_ = &field(122,64,68,"Wie viele Felder der Dungeon breit ist (2 bis 24)");
+        gridDepth_ = &field(198,64,68,"Wie viele Felder der Dungeon tief ist (2 bis 24)");
+        rowLabel(96,"Räume/Rundwege");
+        rooms_ = &field(122,96,68,"Wie viele Räume es gibt (2 bis 64)");
+        loops_ = &field(198,96,68,"Zusätzliche Verbindungen, damit man im Kreis laufen kann");
+        rowLabel(128,"Feldgröße (m)");
+        cellSize_ = &field(122,128,68,"Wie groß ein Feld in Metern ist (6 bis 20)");
+        auto slider = [&](float y, const char* text, const char* tip, ui::Slider*& out, ui::Label*& value) {
             rowLabel(y,text);
-            out = &g.add<ui::Slider>(); out->rect = {96,y+3,128,20}; out->min = 0; out->max = 1; out->step = 0.05f;
-            value = &addLabel(g,{230,y+5,36,18},"",1.f);
+            out = &g.add<ui::Slider>(); out->rect = {122,y+3,100,20}; out->min = 0; out->max = 1; out->step = 0.05f; out->tooltip = tip;
+            value = &addLabel(g,{228,y+6,38,18},"",1.f);
             auto* label = value; auto* control = out;
-            out->value.onChanged().connect([label, control] { std::ostringstream out; out << std::fixed << std::setprecision(2) << control->value.get(); label->text = out.str(); });
+            out->value.onChanged().connect([label, control] {
+                std::ostringstream out; out << int(std::round(control->value.get()*100.f)) << " %"; label->text = out.str(); });
         };
-        slider(160,"Large rooms",largeRooms_,largeRoomsValue_);
-        slider(190,"Doors",doors_,doorsValue_);
-        furnish_ = &g.add<ui::Checkbox>(); furnish_->rect = {0,222,128,24}; furnish_->label = "Furniture";
-        ornate_ = &g.add<ui::Checkbox>(); ornate_->rect = {136,222,130,24}; ornate_->label = "Ornate";
-        generate_ = &button(g,{0,252,172,30},"Generate",[this]{ generate(false); });
-        clearWorld_ = &button(g,{178,252,88,30},"Clear",[this]{ command("world_clear"); });
-        worldNote_ = &addLabel(g,{0,288,266,18},"",1.f);
-        worldStats_ = &addLabel(g,{0,306,266,18},"",1.f);
-        roomList_ = &g.add<ui::ListBox>(); roomList_->rect = {0,326,266,50}; roomList_->itemHeight = 19; roomList_->fontScale = 1.f;
+        slider(160,"Große Räume","Wie oft Räume doppelt oder vierfach so groß werden",largeRooms_,largeRoomsValue_);
+        slider(190,"Türen","Wie viele Durchgänge eine Tür bekommen",doors_,doorsValue_);
+        furnish_ = &g.add<ui::Checkbox>(); furnish_->rect = {0,222,120,24}; furnish_->label = "Möbel";
+        furnish_->tooltip = "Tische, Kisten, Fackeln und mehr in die Räume stellen";
+        ornate_ = &g.add<ui::Checkbox>(); ornate_->rect = {122,222,144,24}; ornate_->label = "Verzierungen";
+        ornate_->tooltip = "Fliesen, Mauermuster und Zierleisten";
+        generate_ = &button(g,{0,254,172,30},"Erzeugen",[this]{ generate(false); });
+        generate_->tooltip = "Baut den Dungeon mit diesen Einstellungen";
+        clearWorld_ = &button(g,{178,254,88,30},"Entfernen",[this]{ command("world_clear"); });
+        clearWorld_->fontScale = 1.f; clearWorld_->tooltip = "Entfernt die Welt. Deine Objekte bleiben.";
+        worldNote_ = &addLabel(g,{0,292,266,18},"",1.f);
+        worldStats_ = &addLabel(g,{0,312,266,18},"",1.f);
+        const char* tips[] = {"So geht's:", "1. Oben alles einstellen.", "2. \"Erzeugen\" drücken.",
+                              "3. Nicht schön? \"Würfeln\"!", "4. Räume änderst du im Reiter", "   \"Räume\"."};
+        for (int i = 0; i < 6; ++i) addLabel(g,{0,344.f+i*20.f,266,18},tips[i],1.f).color = {0.62f,0.68f,0.75f,1.f};
+    }
+    void buildRoomsTab() {
+        auto& g = tabPanel("RÄUME");
+        roomsTab_ = &g;
+        addLabel(g,{0,0,266,18},"Raum anklicken (Liste oder 3D):",1.f);
+        roomList_ = &g.add<ui::ListBox>(); roomList_->rect = {0,20,266,140}; roomList_->itemHeight = 19; roomList_->fontScale = 1.f;
         roomList_->selected.onChanged().connect([this] {
             if (refreshing_) return;
             selectedRoom_ = roomList_->selected.get();
             refreshRoomOverride();
         });
-        roomTag_ = &g.add<ui::LineEdit>(); roomTag_->rect = {0,381,56,26}; roomTag_->maxLength = 32;
-        roomTag_->placeholder = "tag"; roomTag_->selectAllOnFocus = true;
-        roomType_ = &g.add<ui::ComboBox>(); roomType_->rect = {60,381,76,26}; roomType_->itemHeight = 20;
-        roomType_->items = {"type", "hall", "chamber", "storage", "vault", "workshop"};
-        roomEmpty_ = &g.add<ui::Checkbox>(); roomEmpty_->rect = {140,382,70,24}; roomEmpty_->label = "Empty";
-        roomSet_ = &button(g,{214,381,52,26},"Set",[this]{ applyRoomOverride(); });
-        worldNote_->rect = {0,288,190,18};
-        sectionToggle_ = &button(g,{196,284,70,22},"Spawns",[this]{ showSpawnSection(!spawnSection_); });
-        ruleList_ = &g.add<ui::ListBox>(); ruleList_->rect = {0,326,266,50}; ruleList_->itemHeight = 19; ruleList_->fontScale = 1.f;
+        roomTag_ = &g.add<ui::LineEdit>(); roomTag_->rect = {0,166,86,26}; roomTag_->maxLength = 32;
+        roomTag_->placeholder = "Name"; roomTag_->selectAllOnFocus = true; roomTag_->fontScale = 1.f;
+        roomTag_->tooltip = "Ein eigener Name für den Raum, z. B. boss oder schatz (kleine Buchstaben, ohne Leerzeichen)";
+        roomType_ = &g.add<ui::ComboBox>(); roomType_->rect = {90,166,112,26}; roomType_->itemHeight = 20; roomType_->fontScale = 1.f;
+        roomType_->items = {"wie erzeugt", "Halle", "Kammer", "Lager", "Schatzkammer", "Werkstatt"};
+        roomType_->tooltip = "Was für ein Raum es ist. Möbel und Türen passen sich an. Eingang und Ausgang bleiben.";
+        roomEmpty_ = &g.add<ui::Checkbox>(); roomEmpty_->rect = {206,167,60,24}; roomEmpty_->label = "Leer"; roomEmpty_->fontScale = 1.f;
+        roomEmpty_->tooltip = "Räumt alle Möbel aus dem Raum (Türen bleiben)";
+        roomSet_ = &button(g,{0,198,266,28},"Raum ändern",[this]{ applyRoomOverride(); });
+        roomSet_->tooltip = "Übernimmt Name, Art und \"Leer\" für den gewählten Raum";
+
+        addLabel(g,{0,240,266,18},"Was erscheint in den Räumen?",1.f);
+        ruleList_ = &g.add<ui::ListBox>(); ruleList_->rect = {0,260,266,96}; ruleList_->itemHeight = 19; ruleList_->fontScale = 1.f;
+        ruleList_->tooltip = "Regeln: Welcher Baustein erscheint in welchen Räumen. \"(neue Regel)\" legt eine neue an.";
         ruleList_->selected.onChanged().connect([this] {
             if (refreshing_) return;
             selectedRule_ = ruleList_->selected.get();
             refreshRuleFields();
         });
-        ruleMatch_ = &g.add<ui::ComboBox>(); ruleMatch_->rect = {0,381,80,26}; ruleMatch_->itemHeight = 20;
-        rulePrefab_ = &g.add<ui::ComboBox>(); rulePrefab_->rect = {84,381,76,26}; rulePrefab_->itemHeight = 20;
-        ruleCount_ = &g.add<ui::LineEdit>(); ruleCount_->rect = {164,381,20,26}; ruleCount_->maxLength = 1; ruleCount_->selectAllOnFocus = true;
-        ruleSet_ = &button(g,{188,381,38,26},"Add",[this]{ applyRule(false); });
-        ruleDelete_ = &button(g,{230,381,36,26},"Del",[this]{ applyRule(true); });
-        showSpawnSection(false);
+        ruleMatch_ = &g.add<ui::ComboBox>(); ruleMatch_->rect = {0,362,131,26}; ruleMatch_->itemHeight = 20; ruleMatch_->fontScale = 1.f;
+        ruleMatch_->tooltip = "Wo: in allen Räumen, in Räumen mit einem Namen oder in einer Raumart";
+        rulePrefab_ = &g.add<ui::ComboBox>(); rulePrefab_->rect = {135,362,131,26}; rulePrefab_->itemHeight = 20; rulePrefab_->fontScale = 1.f;
+        rulePrefab_->tooltip = "Was: der Baustein, der erscheinen soll";
+        ruleCount_ = &g.add<ui::LineEdit>(); ruleCount_->rect = {0,394,28,26}; ruleCount_->maxLength = 1; ruleCount_->selectAllOnFocus = true;
+        ruleCount_->tooltip = "Wie viele pro Raum (1 bis 4)";
+        addLabel(g,{32,400,44,18},"Stück",1.f);
+        ruleSet_ = &button(g,{80,394,100,26},"Hinzufügen",[this]{ applyRule(false); });
+        ruleSet_->fontScale = 1.f;
+        ruleDelete_ = &button(g,{186,394,80,26},"Löschen",[this]{ applyRule(true); });
+        ruleDelete_->fontScale = 1.f; ruleDelete_->tooltip = "Löscht die gewählte Regel";
+        roomStats_ = &addLabel(g,{0,430,266,18},"",1.f);
     }
-    void showGenerator(bool show) {
-        generator_->visible = show; inspector_->visible = !show;
-        generatorToggle_->text = show ? "Placement inspector" : "World generator";
+    /// Short guide over the 3D view ("Hilfe"); the view is hidden behind it.
+    void buildHelp() {
+        auto& h = panel({270,68,548,542},"HILFE - SO GEHT'S");
+        help_ = &h; h.visible = false;
+        const char* steps[] = {
+            "1. Bauen: Zieh links einen Baustein in die 3D-Ansicht.",
+            "2. Ändern: Klick ein Objekt in \"Szene\" an. Im Reiter \"Objekt\" kannst du es verschieben, "
+            "drehen, größer machen, kopieren oder löschen.",
+            "3. Dungeon: Im Reiter \"Welt\" stellst du alles ein und drückst \"Erzeugen\". \"Würfeln\" baut einen neuen.",
+            "4. Räume: Klick in der 3D-Ansicht auf einen Raum. Im Reiter \"Räume\" gibst du ihm einen Namen, "
+            "machst ihn leer oder zur Schatzkammer. Darunter legst du fest, was in den Räumen erscheint.",
+            "5. Spielen: \"Spielen\" startet das Level. Laufen mit WASD oder den Pfeilen, springen mit der "
+            "Leertaste, Türen mit E.",
+            "6. Hoppla? \"Rückgängig\" (Strg+Z) hilft immer. \"Speichern\" (Strg+S) nicht vergessen!"};
+        float y = 0.f;
+        for (const char* step : steps) {
+            std::istringstream lines(wrapText(step, 52));
+            for (std::string line; std::getline(lines, line); y += 21.f) addLabel(h,{0,y,532,20},line,1.25f);
+            y += 12.f;
+        }
+        button(h,{412,470,120,30},"Schließen",[this]{ setHelp(false); });
     }
+    void setHelp(bool show) { help_->visible = show; view_->visible = !show; }
     /// Collects every field into one validated world_set_dungeon call (one undo step).
     void generate(bool nextSeed) {
         auto args = objectJson();
-        auto integerField = [&](ui::LineEdit* f, const char* key, double lo, double hi) {
+        auto integerField = [&](ui::LineEdit* f, const char* key, const char* name, double lo, double hi) {
             Json v;
             if (!io::parseJson(f->text.get(), v) || !v.isNumber() || std::trunc(v.number) != v.number || v.number < lo || v.number > hi) {
-                consoleOutput_->text = std::string("ERROR > ") + key + " must be an integer " + numberText(lo) + ".." + numberText(hi);
+                say(std::string("Bitte bei \"") + name + "\" eine ganze Zahl von " + numberText(lo) + " bis " +
+                                       numberText(hi) + " eintragen.");
                 return false;
             }
             args.obj[key] = v; return true;
         };
-        if (!integerField(seed_,"seed",0,4294967295.0) || !integerField(gridWidth_,"gridWidth",2,24) ||
-            !integerField(gridDepth_,"gridDepth",2,24) || !integerField(rooms_,"roomCount",2,64) ||
-            !integerField(loops_,"loops",0,64)) return;
+        if (!integerField(seed_,"seed","Zufallszahl",0,4294967295.0) || !integerField(gridWidth_,"gridWidth","Felder B",2,24) ||
+            !integerField(gridDepth_,"gridDepth","Felder T",2,24) || !integerField(rooms_,"roomCount","Räume",2,64) ||
+            !integerField(loops_,"loops","Rundwege",0,64)) return;
         Json cell;
-        if (!io::parseJson(cellSize_->text.get(), cell) || !cell.isNumber()) { consoleOutput_->text = "ERROR > cellSize must be a number 6..20"; return; }
+        if (!io::parseJson(cellSize_->text.get(), cell) || !cell.isNumber()) {
+            say("Bitte bei \"Feldgröße\" eine Zahl von 6 bis 20 eintragen."); return;
+        }
         args.obj["cellSize"] = cell;
         if (nextSeed) {
             args.obj["seed"].number = std::fmod(args.obj["seed"].number + 1.0, 4294967296.0);
@@ -733,33 +860,31 @@ private:
             w->enabled = editable;
         reroll_->enabled = editable && dungeon;
         clearWorld_->enabled = editable && world.has_value();
-        generate_->text = dungeon ? "Apply" : world ? "Replace geo world" : "Generate";
-        worldNote_->text = !world ? "No world: defaults." : dungeon ? "One undo step each."
-                                  : "Geo world: Replace swaps it (Undo restores).";
+        generate_->text = dungeon ? "Übernehmen" : world ? "Geo-Welt ersetzen" : "Erzeugen";
+        worldNote_->text = !world ? "Noch keine Welt im Level." : dungeon ? "Jede Änderung: Rückgängig möglich."
+                                  : "Echte Landschaft geladen (geo_import).";
         roomList_->items.clear();
         worldStats_->text = std::string{};
-        sectionToggle_->visible = false;
-        if (!session_.dungeon() && spawnSection_) showSpawnSection(false);
+        roomStats_->text = "Erst im Reiter \"Welt\" einen Dungeon erzeugen.";
         if (const auto content = session_.dungeon()) {
             const auto& level = content->level;
-            worldStats_->text = std::to_string(level.rooms.size()) + " rooms, " +
-                                std::to_string(content->props.size()) + " props, " +
-                                std::to_string(content->spawns.size()) + " spawns";
-            sectionToggle_->visible = true;
+            worldStats_->text = std::to_string(level.rooms.size()) + " Räume, " + std::to_string(content->props.size()) + " Möbel";
+            roomStats_->text = std::to_string(content->spawns.size()) + " Dinge erscheinen im Dungeon.";
+            namespace pg = fuhglgraphics::procedural;
             for (const auto& room : level.rooms) {
-                std::string tag = room.id == level.entrance ? "  [IN]" : room.id == level.exit ? "  [EXIT]" : "";
+                std::string tag = room.id == level.entrance ? "  [Start]" : room.id == level.exit ? "  [Ziel]" : "";
                 if (room.id < content->roomTags.size() && !content->roomTags[room.id].empty()) tag += "  <" + content->roomTags[room.id] + ">";
-                for (const auto& o : world->dungeon.roomOverrides) if (o.room == room.id && o.clearProps) tag += "  (empty)";
-                if (room.type != room.generatedType) tag += std::string("  (was ") + fuhglgraphics::procedural::dungeonRoomTypeName(room.generatedType) + ")";
-                roomList_->items.push_back(std::to_string(room.id) + " " + fuhglgraphics::procedural::dungeonRoomTypeName(room.type) + " " +
-                    std::to_string(room.cellsX) + "x" + std::to_string(room.cellsZ) + " d" + std::to_string(room.depth) + tag);
+                for (const auto& o : world->dungeon.roomOverrides) if (o.room == room.id && o.clearProps) tag += "  (leer)";
+                if (room.type != room.generatedType) tag += std::string("  (war ") + roomTypeGerman(pg::dungeonRoomTypeName(room.generatedType)) + ")";
+                roomList_->items.push_back(std::to_string(room.id) + " " + roomTypeGerman(pg::dungeonRoomTypeName(room.type)) + " " +
+                    std::to_string(room.cellsX) + "x" + std::to_string(room.cellsZ) + tag);
             }
         }
         if (selectedRoom_ >= int(roomList_->items.size())) selectedRoom_ = -1;
         roomList_->selected = selectedRoom_;
         refreshRoomOverride();
         // Spawn rules: match choices are all rooms, each override tag and each room type.
-        matchTags_ = {""}; matchTypes_ = {""}; ruleMatch_->items = {"all rooms"};
+        matchTags_ = {""}; matchTypes_ = {""}; ruleMatch_->items = {"alle Räume"};
         if (dungeon)
             for (const auto& o : world->dungeon.roomOverrides)
                 if (!o.tag.empty() && std::find(matchTags_.begin(), matchTags_.end(), o.tag) == matchTags_.end()) {
@@ -771,20 +896,21 @@ private:
                     matchTags_.push_back(rule.tag); matchTypes_.push_back(rule.roomType); ruleMatch_->items.push_back("<" + rule.tag + ">");
                 }
         for (const char* type : {"entrance", "exit", "hall", "chamber", "storage", "vault", "workshop"}) {
-            matchTags_.push_back(""); matchTypes_.push_back(type); ruleMatch_->items.push_back(type);
+            matchTags_.push_back(""); matchTypes_.push_back(type); ruleMatch_->items.push_back(roomTypeGerman(type));
         }
         prefabIds_.clear(); rulePrefab_->items.clear();
         for (const auto& asset : session_.manifest().assets)
             if (!world || (asset.id != world->heightmapAssetId && asset.id != world->featuresAssetId)) {
                 prefabIds_.push_back(asset.id); rulePrefab_->items.push_back(asset.id);
             }
+        const bool wasRefreshing = refreshing_;
         refreshing_ = true;
         ruleList_->items.clear();
         if (dungeon) for (const auto& rule : world->dungeon.spawnRules) ruleList_->items.push_back(ruleText(rule));
-        if (dungeon) ruleList_->items.push_back("(new rule)");
+        if (dungeon) ruleList_->items.push_back("(neue Regel)");
         if (selectedRule_ < 0 || selectedRule_ >= int(ruleList_->items.size())) selectedRule_ = int(ruleList_->items.size()) - 1;
         ruleList_->selected = selectedRule_;
-        refreshing_ = false;
+        refreshing_ = wasRefreshing;
         refreshRuleFields();
     }
     float worldExtent_ = 0.f;
@@ -831,7 +957,7 @@ private:
         return std::nullopt;
     }
     ui::LineEdit *consoleInput_ = nullptr, *fields_[9]{};
-    bool refreshing_ = false, runningInput_ = false;
+    bool refreshing_ = false, runningInput_ = false, fromConsole_ = false;
 
     static void addNodes(const fuhglgraphics::scene::Node& node, const math::Mat4& parent,
                          const fuhgl::render::Mesh* mesh, std::vector<fuhgl::render::DrawItem>& draws) {
@@ -862,9 +988,35 @@ private:
             }
         }
         consoleOutput_->clear();
-        consoleOutput_->text = (ok ? "OK > " : "ERROR > ") + name + "\n" + detail;
+        if (fromConsole_) consoleOutput_->text = (ok ? "OK > " : "FEHLER > ") + name + "\n" + detail;
+        else say(ok ? friendly(name, result) : "Das ging nicht: " + error);
         std::cout << (ok ? "OK " : "ERROR ") << line << ": " << (ok ? io::writeJson(result,0) : error) << '\n';
     }
+    /// Plain-language confirmation of a UI action (the console shows raw JSON).
+    std::string friendly(const std::string& name, const Json& result) const {
+        if (name == "level_place") return "Baustein gesetzt: " + session_.selection() + ". Rechts kannst du ihn verschieben und drehen.";
+        if (name == "level_set_transform") return "Objekt " + result.at("id").str + " geändert.";
+        if (name == "level_duplicate") return "Kopie erstellt: " + session_.selection() + ".";
+        if (name == "level_delete") return "Objekt gelöscht. \"Rückgängig\" holt es zurück.";
+        if (name == "level_snap_to_ground") return "Objekt steht jetzt auf dem Boden.";
+        if (name == "level_select") return "Ausgewählt: " + session_.selection() + ".";
+        if (name == "world_set_dungeon") {
+            const auto dropped = result.contains("overridesDropped") ? result.at("overridesDropped").number : 0.0;
+            return dropped > 0 ? "Neuer Dungeon gebaut. Die Raum-Änderungen passten nicht mehr und wurden entfernt."
+                               : "Dungeon gebaut. Klick in der 3D-Ansicht auf einen Raum, um ihn zu ändern.";
+        }
+        if (name == "world_clear") return "Welt entfernt. Deine Objekte sind noch da.";
+        if (name == "dungeon_room_override") return "Raum geändert.";
+        if (name == "dungeon_spawn_rules") return "Regeln gespeichert. Die lila Pfosten zeigen, wo etwas erscheint.";
+        if (name == "command_undo") return "Rückgängig gemacht.";
+        if (name == "command_redo") return "Wiederholt.";
+        if (name == "project_save") return "Gespeichert.";
+        if (name == "game_play" || name == "game_step") return "Spiel läuft! Laufen: WASD oder Pfeile, Springen: Leertaste, Tür: E. Ende mit \"Stopp\".";
+        if (name == "game_stop") return "Spiel beendet. Am Level hat sich nichts verändert.";
+        if (name == "game_pause") return session_.play().paused() ? "Pause." : "Weiter geht's.";
+        return "Erledigt: " + name;
+    }
+    void say(const std::string& text) { consoleOutput_->text = wrapText(text, 62); }
     void invoke(const std::string& name, const Json& args) {
         Json result; std::string error;
         const bool ok = session_.call(name,args,result,error);
@@ -872,18 +1024,18 @@ private:
     }
     void executeInput() {
         if (runningInput_ || consoleInput_->text.get().empty()) return;
-        runningInput_ = true;
+        runningInput_ = true; fromConsole_ = true;
         const auto line = consoleInput_->text.get(); consoleInput_->text = std::string{};
-        command(line); runningInput_ = false;
+        command(line); runningInput_ = false; fromConsole_ = false;
     }
     void refresh() {
         refreshing_ = true;
         undo_->enabled = session_.canUndo(); redo_->enabled = session_.canRedo();
-        play_->text = session_.play().running() ? "Stop" : "Play";
+        play_->text = session_.play().running() ? "Stopp" : "Spielen";
         play_->enabled = session_.play().running() || !session_.level().world || session_.world() || session_.dungeon();
         pause_->enabled = session_.play().running();
-        pause_->text = session_.play().paused() ? "Resume" : "Pause";
-        duplicate_->enabled = delete_->enabled = !session_.selection().empty();
+        pause_->text = session_.play().paused() ? "Weiter" : "Pause";
+        apply_->enabled = duplicate_->enabled = delete_->enabled = !session_.selection().empty();
         snap_->enabled = !session_.selection().empty() && (session_.world() || session_.dungeon());
         refreshGenerator();
         Json info; std::string error;
@@ -893,23 +1045,24 @@ private:
             for (const auto& asset : info.at("assets").arr) {
                 const auto& id = asset.at("id").str;
                 const bool worldData = world && (id == world->heightmapAssetId || id == world->featuresAssetId);
-                assets_->items.push_back(std::string(worldData ? "[WORLD] " : asset.at("present").asBool() ? "[OK] " : "[!] ") + id);
+                assets_->items.push_back(worldData ? id + " (Welt-Daten)" : asset.at("present").asBool() ? id : id + " (Datei fehlt!)");
                 assetIds_.push_back(worldData || !asset.at("present").asBool() ? std::string{} : id);
             }
-        headerBase_ = session_.manifest().name + " / " + session_.level().id + (session_.dirty() ? "   [UNSAVED]" : "   [SAVED]") +
-            (!session_.play().running() ? "" : session_.play().paused() ? "  [PAUSED]" : "  [PLAYING]");
+        headerBase_ = session_.manifest().name + " - Level " + session_.level().id +
+            (session_.play().running() ? (session_.play().paused() ? " - PAUSE" : " - SPIEL LÄUFT")
+                                       : session_.dirty() ? " - nicht gespeichert" : " - gespeichert");
         header_->text = headerBase_;
         sceneList_->items.clear(); int selectedIndex = -1;
         const fuhgame::project::LevelPlacement* selectedPlacement = nullptr;
         for (const auto& placement : session_.placements()) {
             if (placement.id == session_.selection()) { selectedIndex = static_cast<int>(sceneList_->items.size()); selectedPlacement = &placement; }
-            sceneList_->items.push_back(placement.id + " / " + placement.prefabAssetId);
+            sceneList_->items.push_back(placement.id + (placement.id == placement.prefabAssetId ? "" : "  (" + placement.prefabAssetId + ")"));
         }
         sceneList_->selected = selectedIndex;
         entities_->items = session_.entityIds(session_.selection());
-        selectedLabel_->text = selectedPlacement ? selectedPlacement->id : "No selection";
+        selectedLabel_->text = selectedPlacement ? selectedPlacement->id : "Nichts ausgewählt";
         selectedLabel_->tooltip = selectedPlacement ? selectedPlacement->id : "";
-        prefabLabel_->text = selectedPlacement ? "Prefab: " + selectedPlacement->prefabAssetId : "";
+        prefabLabel_->text = selectedPlacement ? "Baustein: " + selectedPlacement->prefabAssetId : "Wähle links ein Objekt aus.";
         for (int i = 0; i < 9; ++i) {
             fields_[i]->enabled = selectedPlacement != nullptr;
             if (!selectedPlacement) fields_[i]->text = std::string{};
@@ -935,7 +1088,7 @@ private:
             for (int axis = 0; axis < 3; ++axis) {
                 Json value; const auto& input = fields_[group*3+axis]->text.get();
                 if (!io::parseJson(input,value) || !value.isNumber()) {
-                    consoleOutput_->text = "ERROR: all nine transform fields must be numbers."; return;
+                    say("Bitte in alle neun Felder Zahlen eintragen (z. B. 1.5)."); return;
                 }
                 vector.arr.push_back(value);
             }
@@ -1003,7 +1156,7 @@ int main(int argc, char** argv) {
 #endif
     }
     fuhgl::Window window;
-    if (!window.create("FuhGameEditor", screenshot.empty() ? width : 64, screenshot.empty() ? height : 64) ||
+    if (!window.create("FuhGame Editor", screenshot.empty() ? width : 64, screenshot.empty() ? height : 64) ||
         !gl::version().atLeast(3,3)) { std::cerr << "Editor requires OpenGL 3.3\n"; return 2; }
     Shell shell(session);
     if (!shell.init()) return 1;
