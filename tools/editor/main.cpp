@@ -159,6 +159,8 @@ class Shell {
 public:
     explicit Shell(ed::Session& session) : session_(session) {}
     ui::UiRoot uiRoot;
+    float uiScale_ = 1.f;
+    ui::Panel *treePanel_ = nullptr, *assetsPanel_ = nullptr, *viewPanel_ = nullptr, *consolePanel_ = nullptr;
     bool init() {
         if (!uiRoot.create() || !viewport_.create(viewWidth, viewHeight) || !renderer_.create()) return false;
         fuhgl::render::shapes::box(proxy_, {0.6f,0.6f,0.6f}, {0.22f,0.65f,0.79f});
@@ -189,12 +191,12 @@ public:
         redo_ = &button(uiRoot.root, {788,14,124,34}, "Wiederholen", [this]{ command("command_redo"); });
         redo_->tooltip = "Holt den rückgängig gemachten Schritt zurück (Strg+Y)";
         auto& save = button(uiRoot.root, {918,14,104,34}, "Speichern", [this]{ command("project_save"); });
-        save.tooltip = "Speichert das Level in den Projektordner (Strg+S)";
+        save.tooltip = "Speichert das Level in den Projektordner (Strg+S)"; save_ = &save;
         auto& help = button(uiRoot.root, {1028,14,80,34}, "Hilfe", [this]{ setHelp(!help_->visible); });
-        help.tooltip = "Zeigt eine kurze Anleitung";
+        help.tooltip = "Zeigt eine kurze Anleitung"; helpBtn_ = &help;
 
         // Left: what is in the level, and the building blocks to add.
-        auto& tree = panel({12,68,250,262},"SZENE");
+        auto& tree = panel({12,68,250,262},"SZENE"); treePanel_ = &tree;
         addLabel(tree,{0,0,234,18},"Klicke ein Objekt an:",1.f);
         sceneList_ = &tree.add<ui::ListBox>();
         sceneList_->rect = {0,22,234,204}; sceneList_->itemHeight = 24; sceneList_->fontScale = 1.f;
@@ -208,7 +210,7 @@ public:
                 showTab(0);
             }
         });
-        auto& assets = panel({12,338,250,272},"BAUSTEINE");
+        auto& assets = panel({12,338,250,272},"BAUSTEINE"); assetsPanel_ = &assets;
         addLabel(assets,{0,0,234,18},"In die 3D-Ansicht ziehen:",1.f);
         assets_ = &assets.add<DragListBox>(); assets_->rect = {0,22,234,214}; assets_->itemHeight = 24; assets_->fontScale = 1.f;
         assets_->tooltip = "Halte einen Baustein mit der Maus fest und lass ihn in der 3D-Ansicht los.";
@@ -237,7 +239,7 @@ public:
         assets_->cancelled = [this] { dragPoint_.reset(); say("Ziehen abgebrochen."); };
 
         // Middle: the 3D view (a click on a dungeon room selects it).
-        auto& view = panel({270,68,548,542},"3D-ANSICHT");
+        auto& view = panel({270,68,548,542},"3D-ANSICHT"); viewPanel_ = &view;
         auto& image = view.add<ViewportImage>(); view_ = &image;
         image.clicked = [this](float x, float y) { viewportClicked(x, y); }; image.rect = {0,0,viewWidth,viewHeight};
         image.tex = &viewport_.color; image.uv = {0,1,1,-1};
@@ -262,7 +264,7 @@ public:
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
-        auto& console = panel({12,618,1096,92},"MELDUNGEN");
+        auto& console = panel({12,618,1096,92},"MELDUNGEN"); consolePanel_ = &console;
         consoleOutput_ = &console.add<ui::TextArea>();
         consoleOutput_->rect = {0,0,640,51}; consoleOutput_->readOnly = true;
 
@@ -346,6 +348,55 @@ public:
         else if (ctrl && key == 's') command("project_save");
         else if (key == ui::KeyDelete && !session_.play().running()) selectionCommand("level_delete");
         else if (key == ui::KeyEscape) setHelp(false);
+    }
+    /// Recalculates panel rects for the current window size (dynamic layout).
+    void relayout(int w, int h) {
+        const float fw = float(w), fh = float(h);
+        const float margin = 12.f;
+        const float headerH = 60.f;
+        const float consoleH = 92.f;
+        const float leftW = std::min(250.f, fw * 0.25f);
+        const float rightW = std::min(282.f, fw * 0.28f);
+        const float gap = 8.f;
+        const float contentY = headerH + margin;
+        const float contentH = fh - contentY - consoleH - margin;
+        const float midX = margin + leftW + gap;
+        const float midW = fw - midX - rightW - margin * 2.f - gap;
+        const float rightX = fw - rightW - margin;
+
+        if (treePanel_) {
+            const float treeH = contentH * 0.45f;
+            treePanel_->rect = {margin, contentY, leftW, treeH};
+        }
+        if (assetsPanel_) {
+            const float treeH = contentH * 0.45f;
+            assetsPanel_->rect = {margin, contentY + treeH + gap, leftW, contentH - treeH - gap};
+        }
+        if (viewPanel_) viewPanel_->rect = {midX, contentY, midW, contentH};
+        if (consolePanel_) consolePanel_->rect = {margin, fh - consoleH - margin, fw - margin * 2.f, consoleH};
+
+        if (view_) {
+            const float vw = midW - 16.f;
+            const float vh = contentH - 33.f;
+            view_->rect = {0, 0, std::max(64.f, vw), std::max(64.f, vh)};
+        }
+
+        for (int i = 0; i < tabCount; ++i) {
+            if (tabButtons_[i]) tabButtons_[i]->rect = {rightX + i * (rightW / tabCount), contentY, rightW / tabCount, 28};
+        }
+        if (tabMarker_) tabMarker_->rect = {rightX, contentY + 32, rightW / tabCount, 4};
+        const float tabPanelY = contentY + 36;
+        const float tabPanelH = contentH - 36;
+        for (auto* p : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, help_})
+            if (p) p->rect = {rightX, tabPanelY, rightW, tabPanelH};
+
+        const float btnH = 34.f, btnY = 14.f;
+        struct Btn { ui::Button** ptr; float w; };
+        Btn btns[] = {{&helpBtn_, 80.f}, {&save_, 104.f}, {&redo_, 124.f}, {&undo_, 118.f}, {&pause_, 90.f}, {&play_, 96.f}};
+        float bx = fw - margin;
+        for (auto& b : btns) {
+            if (*b.ptr) { (*b.ptr)->rect = {bx - b.w, btnY, b.w, btnH}; bx -= b.w + 6.f; }
+        }
     }
     void frame(int w, int h, const Target* screen, float dt) {
         updateWorld();
@@ -474,7 +525,9 @@ public:
         if (screen) screen->framebuffer.bind(); else fuhgl::Framebuffer::unbind();
         gl::viewport(0,0,w,h); gl::clearColor(0.075f,0.09f,0.12f,1);
         gl::clear(gl::ClearBit::Color | gl::ClearBit::Depth);
-        uiRoot.scale = std::min(float(w)/width,float(h)/height);
+        uiRoot.scale = 1.f;
+        uiScale_ = 1.f;
+        relayout(w, h);
         uiRoot.setSize(w,h); uiRoot.update(dt); uiRoot.render();
     }
     /// Synthetic gesture through the real UI dispatch (used by --drag and smoke tests).
@@ -594,6 +647,7 @@ private:
     ui::Label *header_ = nullptr, *selectedLabel_ = nullptr, *prefabLabel_ = nullptr;
     ui::TextArea* consoleOutput_ = nullptr;
     ui::Button *play_ = nullptr, *pause_ = nullptr, *undo_ = nullptr, *redo_ = nullptr, *duplicate_ = nullptr, *delete_ = nullptr, *snap_ = nullptr;
+    ui::Button *save_ = nullptr, *helpBtn_ = nullptr;
     std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> shownWorld_;
     std::shared_ptr<const fuhgame::project::LevelDungeonContent> shownDungeon_;
     std::deque<fuhgl::render::Mesh> worldMeshes_;
@@ -1800,6 +1854,10 @@ int main(int argc, char** argv) {
         const int w = window.framebufferWidth(), h = window.framebufferHeight();
         if (w > 0 && h > 0) {
             shell.frame(w,h,nullptr,std::min(0.1f,std::chrono::duration<float>(now-previous).count()));
+            const float ws = float(window.width() > 0 ? window.width() : 1);
+            const float hs = float(window.height() > 0 ? window.height() : 1);
+            const float us = shell.uiScale_ > 0.f ? shell.uiScale_ : 1.f;
+            input.setPointerScale(float(w)/ws/us, float(h)/hs/us);
             window.swapBuffers();
         }
         previous = now;
