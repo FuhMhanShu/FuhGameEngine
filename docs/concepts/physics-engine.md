@@ -495,6 +495,78 @@ Performance-Abnahme für 500 Körper, CCD in bewegten Plattformen und auf Pi
 bleiben offen. Kein plattformübergreifendes Bitgleichheitsversprechen.
 
 
+## P3.1 – Feste Verbindungen und Scharniere im SDK
+
+Die erste Gelenk-Lieferung ergänzt den GL-freien World-Vertrag um
+`JointDescription`, `JointHandle` und `JointState`. Ein Spiel kann zwei
+vorhandene Körper verbinden, ohne Bullet-Header einzubinden. Fest sperrt
+alle sechs relativen Freiheitsgrade; Scharnier lässt die Drehung um die
+lokale +Z-Achse des Verbindungsrahmens zu. Der Rahmen liegt beim Anlegen in
+Weltkoordinaten (Meter), wird in beide Schwerpunkt-Koordinatensysteme
+umgerechnet und definiert die anfängliche Nullstellung. Winkel sind rad,
+positiv nach der Rechte-Hand-Regel von Körper B relativ zu A. Optionale
+Grenzen müssen Null enthalten und innerhalb (-π, π) liegen. Ohne Grenzen
+kann sich ein Scharnier frei drehen; der gelesene Winkel ist gewickelt.
+
+```cpp
+// bodyA (z. B. statischer Pfosten) und bodyB (dynamische Tür)
+// sind gültige BodyHandles derselben World.
+fuhgame::physics::JointDescription hinge;
+hinge.type = fuhgame::physics::JointType::Hinge;
+hinge.a = bodyA;
+hinge.b = bodyB;
+hinge.worldFrame.position = {2.f, 1.f, 0.f};
+// Z der Verbindungsframe in Richtung der gewünschten Scharnierachse drehen.
+hinge.hingeLimits = fuhgame::physics::HingeLimits{-1.2f, 0.3f};
+if (auto joint = world->addJoint(hinge)) {
+    world->step(1.f / 60.f);
+    auto state = world->jointState(*joint);
+    world->removeJoint(*joint);
+}
+```
+
+Der native Bullet-Adapter besitzt die Constraints exklusiv und meldet sie
+vor dem Zerstören der Körper beim Solver ab. Das Entfernen eines Körpers
+entfernt alle seine Gelenke automatisch; veraltete, fremde und gleiche
+Handles sowie nicht-dynamische Paare werden zurückgewiesen. Das explizite
+Lösen gibt die Körper frei, ohne sie zu löschen. Verbundene Körper kollidieren
+standardmäßig nicht miteinander, können mit `collideConnected=true` jedoch
+weiter Kontakte erzeugen. Falls mehrere Verbindungen dasselbe Paar verbinden,
+genügt eine kollisionsunterdrückende Verbindung für die Unterdrückung. Die
+Kollisionsabfragen (Raycast, Overlap, Sweep) behalten ihre bisherigen
+Layer/Mask-Semantiken. Änderungen der Topologie wecken dynamische Körper.
+
+**Spielplatz:** Links ein fest verbundenes blaues Tragwerk mit Last,
+rechts das frei um seine Gelenkachse schwingende orangefarbene Pendel.
+Beide Aufnahmen stammen aus dem echten GL-Framebuffer, nicht aus einem
+Mockup. Die Verbindung bleibt stabil, während das Scharnier rotiert.
+
+![Gelenk-Spielplatz vor der Simulation](../images/physics-joints-0.png)
+
+![Gelenk-Spielplatz nach 45 festen Physik-Ticks](../images/physics-joints-45.png)
+
+```sh
+./build/fuhgame_physics_playground --joints
+# Reproduzierbare EGL-Aufnahmen:
+FUHGL_BACKEND=surfaceless EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 \
+  ./build/fuhgame_physics_playground --joints --ticks 45 --screenshot joints.ppm
+ctest --test-dir build -R physics_joints --output-on-failure
+```
+
+Der neue GL-freie Test prüft ungültige Beschreibungen, feste Verbindung
+unter Kraft/Drehmoment, Scharnierrotation und Grenzen, Kontaktunterdrückung
+und deren Aufhebung sowie explizite und kaskadierende Constraint-Lebensdauer.
+Der Installed-SDK-Consumer verwendet das neue Gelenk ohne Bullet-Header.
+Ohne Bullet bleibt der bisherige Lightweight-Pfad unverändert; World meldet
+das fehlende Backend. Lokale Plattform-Abnahme: Linux mit und ohne Bullet jeweils 23/23
+Unit-Tests, beide SDK-Consumer (je 1/1) sowie Layering-Test und
+Spielplatz-Readback bestanden.
+
+Noch nicht in P3.1: Gelenk-Presets/Serialisierung für Level, Inspector/MCP,
+Motoren, Federn, Schieber, Kugelgelenke oder Bruchgrenzen. Die Solver-Joints
+sind eine SDK-Grundlage; Editor-Spielobjekte werden in einer nachfolgenden
+Runtime-Lieferung auf diese Handles abgebildet. Plattform-CI steht aus.
+
 ## Reihenfolge und Abnahme
 
 | Stufe | Lieferumfang | Nachweis |
@@ -502,7 +574,7 @@ bleiben offen. Kein plattformübergreifendes Bitgleichheitsversprechen.
 | P0 – Schnittstelle und Build (teilweise geliefert) | Welt, Handles, Lebensdauer, Backend-Auswahl, gepinnter Bullet-Build aus dem Maintainer-Fork und Lizenzprüfung implementiert; Legacy-Adapter und weitere Fähigkeiten offen | Lokale Unit-Tests und SDK-Consumer; Fork-Abruf unter Windows, Linux x64/ARM64 und macOS erfolgreich |
 | P1 – Starrkörper (teilweise geliefert) | Statisch, dynamisch, kinematisch; Box, Kugel, Kapsel, Zylinder, konvexe Hülle, zusammengesetzte Formen; Masse, Schwerpunkt, Trägheit, Gravitation, Reibung, Restitution; lineare und Winkelgeschwindigkeit, Dämpfung, Kräfte, Impulse und Drehmomente | Fallen, Rollen, Kippen, Stapeln, Impulse, Kollision mit gedrehten Körpern; stabile Handles nach Entfernen |
 | P2 – Welt und Abfragen (teilweise geliefert) | Statische Dreiecksnetze, Terrain und CollisionWorld-Brücke einschließlich Türen und residenten Chunks vorhanden; Layer/Masken und Raycast; Dynamische Runtime-Objekte und Kontakt-Normalen integriert; native Character-Sweeps und exakte diskrete Sensoren und translatorische Starrkörper-CCD vorhanden; Sensor-/Rotations-CCD offen | Terrain/Fallback, Mesh-Raycasts, Türen, entladene/neugeladene Chunks und Körper auf Dreiecksflächen getestet; Runtime-Rollbewegung, Plattform entfernen, Character-Parcours, exakte diskrete Trigger und Play/Stop lokal geprüft; CCD gegen dünne Wände/Mesh/Terrain lokal geprüft; Sensor-/Rotations-CCD, weitere Kontakt-Ereignisse und Plattform-CI offen |
-| P3 – Gelenke | Fest, Scharnier, Schieber, Kugelgelenk; Feder/Dämpfer, Grenzen, Motoren; Lösen bei definierter Bruchkraft | Pendel, Tür, Kette, federnde Plattform und Motor; Constraint-Lebensdauer/Entfernen eines Körpers |
+| P3 – Gelenke (P3.1 geliefert) | Fest und Scharnier mit optionalen Gelenkgrenzen im SDK; offen: Runtime/Editor, Schieber, Kugelgelenk; Feder/Dämpfer, Grenzen, Motoren; Lösen bei definierter Bruchkraft | Pendel, Tür, Kette, federnde Plattform und Motor; Constraint-Lebensdauer/Entfernen eines Körpers |
 | P4 – Editor, SDK und KI | Physik-Reiter, Form-Vorschau, Material-Presets, Drag-and-Drop, Collider-/Kontakt-/Ray-Debug, Gizmos, gemeinsamer Inspector-/MCP-Command, Undo/Redo | Echter Editor-Smoke, Speichern/Öffnen/Play/Stop, unveränderte Quelldateien, Screenshots bei großen/kleinen Fenstern |
 | P5 – Erweiterungen | Ragdolls auf Skeletten und bewegte Plattformen, einfache Fahrzeug-Constraints; später Soft Bodies/Stoff nur bei tatsächlichem Bedarf | Ragdoll fällt plausibel; Performance separat belegt; optionale Features belasten kleine Projekte nicht |
 
@@ -551,6 +623,6 @@ die Kollisionsform korrekt drehen, nicht nur das sichtbare Mesh.
 
 ## Grenzen
 
-Noch offen: restlicher API-Ausbau, Gelenke, vollständige Editor-Anbindung und Leistungs-/Determinismusmessungen auf Zielhardware.
+Noch offen: restlicher API-Ausbau, weitere Gelenktypen und Runtime-Anbindung, vollständige Editor-Anbindung und Leistungs-/Determinismusmessungen auf Zielhardware.
 Die vorhandene Runtime-Physik bleibt bis zum bestandenen Kompatibilitäts- und
 Plattformtest aktiv.

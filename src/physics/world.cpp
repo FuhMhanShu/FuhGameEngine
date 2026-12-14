@@ -24,6 +24,22 @@ bool BodyPose::valid() const noexcept {
         && squaredNorm >= 1e-12 && squaredNorm <= 1e12;
 }
 
+bool JointDescription::valid() const noexcept {
+    if (!a || !b || a == b || !worldFrame.valid()) return false;
+    switch (type) {
+    case JointType::Fixed: return !hingeLimits;
+    case JointType::Hinge: {
+        if (!hingeLimits) return true;
+        constexpr float pi = 3.14159265358979323846f;
+        const auto& limits = *hingeLimits;
+        return std::isfinite(limits.lowerRadians) && std::isfinite(limits.upperRadians)
+            && limits.lowerRadians > -pi && limits.lowerRadians <= 0.f
+            && limits.upperRadians >= 0.f && limits.upperRadians < pi;
+    }
+    }
+    return false;
+}
+
 bool RigidBodyDescription::valid() const noexcept {
     if (!pose.valid() || !bounded(mass, 0.f, 1e6f)
         || !bounded(friction, 0.f, 1.f) || !bounded(restitution, 0.f, 1.f)

@@ -20,6 +20,23 @@ int main() {
         auto state = physics->state(*body);
         if (!state || state->pose.position.y >= 0.f) return 1;
         if (!physics->remove(*body) || physics->state(*body)) return 1;
+        // A connection is also fully usable via the installed SDK.
+        fuhgame::physics::RigidBodyDescription anchorDescription;
+        anchorDescription.motion = fuhgame::physics::MotionType::Static;
+        anchorDescription.pose.position = {0, 3, 0};
+        const auto anchor = physics->add(anchorDescription);
+        fuhgame::physics::RigidBodyDescription armDescription;
+        armDescription.pose.position = {1, 3, 0};
+        const auto arm = physics->add(armDescription);
+        if (!anchor || !arm) return 1;
+        fuhgame::physics::JointDescription connection;
+        connection.type = fuhgame::physics::JointType::Hinge;
+        connection.a = *anchor; connection.b = *arm;
+        connection.worldFrame.position = {0, 3, 0};
+        connection.hingeLimits = fuhgame::physics::HingeLimits{-.8f,.8f};
+        const auto joint = physics->addJoint(connection);
+        if (!joint || !physics->step(1.f/60.f) || !physics->jointState(*joint)
+            || !physics->remove(*anchor) || physics->jointState(*joint) || !physics->remove(*arm)) return 1;
         // The installed SDK also owns complex collider input; no Bullet
         // headers or third-party collision library are needed from the game.
         fuhgame::physics::HeightfieldDescription field;

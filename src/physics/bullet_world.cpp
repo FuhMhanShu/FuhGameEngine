@@ -81,6 +81,11 @@ class BulletWorld final : public World {
         std::unique_ptr<btDefaultMotionState> motion;
         std::unique_ptr<btRigidBody> body;
     };
+    struct Joint {
+        JointType type;
+        BodyHandle a, b;
+        std::unique_ptr<btTypedConstraint> constraint;
+    };
 public:
     explicit BulletWorld(const WorldSettings& settings)
         : dispatcher_(&configuration_), world_(&dispatcher_, &broadphase_, &solver_, &configuration_) {
@@ -94,6 +99,9 @@ public:
         world_.getSolverInfo().m_solverMode &= ~SOLVER_RANDMIZE_ORDER;
     }
     ~BulletWorld() override {
+        // Constraints borrow rigid bodies. Unregister and free them first.
+        for (auto& entry : joints_) world_.removeConstraint(entry.second.constraint.get());
+        joints_.clear();
         for (auto& entry : bodies_) world_.removeRigidBody(entry.second->body.get());
         bodies_.clear();
     }
@@ -187,12 +195,66 @@ public:
     bool remove(BodyHandle handle) override {
         auto it = bodies_.find(handle.value);
         if (it == bodies_.end()) return false;
+        // Remove all connected constraints before releasing either body.
+        for (auto joint = joints_.begin(); joint != joints_.end();) {
+            if (joint->second.a == handle || joint->second.b == handle) {
+                world_.removeConstraint(joint->second.constraint.get());
+                joint = joints_.erase(joint);
+            } else ++joint;
+        }
         world_.removeRigidBody(it->second->body.get());
         bodies_.erase(it);
         if (hasStepped_) wakeDynamicBodies();
         return true;
     }
     std::size_t count() const noexcept override { return bodies_.size(); }
+
+    std::optional<JointHandle> addJoint(const JointDescription& description) override {
+        if (!description.valid()) return {};
+        auto* a = find(description.a);
+        auto* b = find(description.b);
+        if (!a || !b || (a->type != MotionType::Dynamic && b->type != MotionType::Dynamic)) return {};
+        const auto id = allocateHandle();
+        if (!id) return {};
+        const auto worldFrame = native(description.worldFrame);
+        const auto frameA = a->body->getCenterOfMassTransform().inverse() * worldFrame;
+        const auto frameB = b->body->getCenterOfMassTransform().inverse() * worldFrame;
+        std::unique_ptr<btTypedConstraint> constraint;
+        if (description.type == JointType::Fixed) {
+            constraint = std::make_unique<btFixedConstraint>(*a->body, *b->body, frameA, frameB);
+        } else {
+            // Reference A gives the documented right-hand B-relative-to-A angle.
+            auto hinge = std::make_unique<btHingeConstraint>(*a->body, *b->body, frameA, frameB, true);
+            if (description.hingeLimits)
+                hinge->setLimit(description.hingeLimits->lowerRadians, description.hingeLimits->upperRadians);
+            constraint = std::move(hinge);
+        }
+        auto& joint = joints_.emplace(id.value, Joint{description.type, description.a, description.b,
+            std::move(constraint)}).first->second;
+        world_.addConstraint(joint.constraint.get(), !description.collideConnected);
+        wakeDynamicBodies();
+        return JointHandle{id.value};
+    }
+
+    bool removeJoint(JointHandle handle) override {
+        const auto joint = joints_.find(handle.value);
+        if (joint == joints_.end()) return false;
+        world_.removeConstraint(joint->second.constraint.get());
+        joints_.erase(joint);
+        wakeDynamicBodies();
+        return true;
+    }
+
+    std::size_t jointCount() const noexcept override { return joints_.size(); }
+
+    std::optional<JointState> jointState(JointHandle handle) const noexcept override {
+        const auto joint = joints_.find(handle.value);
+        if (joint == joints_.end()) return {};
+        const auto& record = joint->second;
+        const float angle = record.type == JointType::Hinge
+            ? float(static_cast<btHingeConstraint*>(record.constraint.get())->getHingeAngle()) : 0.f;
+        return JointState{record.type, record.a, record.b, angle};
+    }
     std::optional<RigidBodyState> state(BodyHandle handle) const noexcept override {
         const auto* record = find(handle);
         if (!record) return {};
@@ -387,6 +449,7 @@ private:
     btSequentialImpulseConstraintSolver solver_;
     btDiscreteDynamicsWorld world_;
     std::map<std::uint64_t, std::unique_ptr<Body>> bodies_;
+    std::map<std::uint64_t, Joint> joints_;
 };
 } // namespace
 

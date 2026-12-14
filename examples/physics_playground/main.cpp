@@ -6,6 +6,7 @@
 #include <fuhgl/gl/state.hpp>
 
 #include <charconv>
+#include <cmath>
 #include <deque>
 #include <fstream>
 #include <iostream>
@@ -34,12 +35,13 @@ struct RenderBody {
 };
 class Playground {
 public:
-    bool create(bool staticWorld, bool continuousDemo = false) {
+    bool create(bool staticWorld, bool continuousDemo = false, bool jointsDemo = false) {
         bodies_.clear();
         discreteBall_ = {}; continuousBall_ = {};
         world_ = continuousDemo ? World::create({{0,0,0}}) : World::create();
         if (!world_) return false;
         if (continuousDemo) return createContinuousDemo();
+        if (jointsDemo) return createJointsDemo();
         if (staticWorld) return createStaticWorld();
         RigidBodyDescription floor;
         floor.motion = MotionType::Static;
@@ -146,6 +148,56 @@ private:
         return true;
     }
 
+    bool createJointsDemo() {
+        // Left: a rigid cantilever. Right: a swinging pendulum, connected at
+        // its upper endpoint to a static post. The meshes follow solver poses.
+        RigidBodyDescription floor;
+        floor.motion = MotionType::Static;
+        floor.layer = staticLayer;
+        floor.halfExtents = {5.f,.15f,3.2f};
+        floor.pose.position = {0,-.15f,0};
+        if (!add(floor,{.25f,.32f,.39f})) return false;
+        RigidBodyDescription support = floor;
+        support.halfExtents = {.25f,2.f,.3f};
+        support.pose.position = {-3,2,0};
+        if (!add(support,{.60f,.67f,.73f})) return false;
+        const auto fixedSupport = bodies_.back().handle;
+        RigidBodyDescription beam;
+        beam.halfExtents = {1.15f,.23f,.25f};
+        beam.pose.position = {-1.65f,3.75f,0};
+        if (!add(beam,{.12f,.72f,.95f})) return false;
+        JointDescription fixed;
+        fixed.a = fixedSupport; fixed.b = bodies_.back().handle;
+        fixed.worldFrame.position = {-2.8f,3.75f,0};
+        if (!world_->addJoint(fixed)) return false;
+        // A visible load at the free end is joined rigidly to the beam.
+        RigidBodyDescription load;
+        load.halfExtents = {.33f,.33f,.33f};
+        load.pose.position = {-.65f,3.20f,0};
+        if (!add(load,{.12f,.72f,.95f})) return false;
+        JointDescription connection;
+        connection.a = fixed.b; connection.b = bodies_.back().handle;
+        connection.worldFrame.position = {-.65f,3.55f,0};
+        if (!world_->addJoint(connection)) return false;
+        // The post is offset in depth so the pendulum can swing freely.
+        support.pose.position = {2,2,-.55f};
+        if (!add(support,{.60f,.67f,.73f})) return false;
+        const auto hingeSupport = bodies_.back().handle;
+        RigidBodyDescription arm;
+        constexpr float initialTilt = .8f;
+        const Vec3 pivot{2,3.85f,0};
+        arm.halfExtents = {.14f,1.25f,.18f};
+        arm.pose.orientation = fromAxisAngle(initialTilt,{0,0,1});
+        arm.pose.position = pivot + Vec3{1.25f*std::sin(initialTilt),-1.25f*std::cos(initialTilt),0};
+        if (!add(arm,{.98f,.48f,.12f})) return false;
+        JointDescription hinge;
+        hinge.type = JointType::Hinge;
+        hinge.a = hingeSupport; hinge.b = bodies_.back().handle;
+        hinge.worldFrame.position = pivot;
+        hinge.hingeLimits = HingeLimits{-1.9f,.3f};
+        return bool(world_->addJoint(hinge));
+    }
+
     bool createStaticWorld() {
         HeightfieldDescription field;
         field.width = 7; field.depth = 5;
@@ -241,23 +293,24 @@ bool capture(fuhgl::render::ForwardRenderer& renderer, const PlaygroundCamera& c
 int main(int argc, char** argv) {
     std::string screenshot;
     int ticks=90;
-    bool staticWorld=false, continuousDemo=false, ticksExplicit=false;
+    bool staticWorld=false, continuousDemo=false, jointsDemo=false, ticksExplicit=false;
     for (int i=1;i<argc;++i) {
         const std::string_view arg=argv[i];
         if (arg=="--screenshot" && i+1<argc) screenshot=argv[++i];
         else if (arg=="--static-world") staticWorld=true;
         else if (arg=="--ccd") continuousDemo=true;
+        else if (arg=="--joints") jointsDemo=true;
         else if (arg=="--ticks" && i+1<argc) {
             ticksExplicit=true;
             const std::string_view value=argv[++i];
             const auto result=std::from_chars(value.data(),value.data()+value.size(),ticks);
             if (result.ec!=std::errc{} || result.ptr!=value.data()+value.size() || ticks<0 || ticks>6000) return 2;
         } else {
-            std::cerr << "Usage: fuhgame_physics_playground [--static-world | --ccd] [--screenshot file.ppm --ticks N]\n";
+            std::cerr << "Usage: fuhgame_physics_playground [--static-world | --ccd | --joints] [--screenshot file.ppm --ticks N]\n";
             return 2;
         }
     }
-    if (staticWorld && continuousDemo) return 2;
+    if (int(staticWorld)+int(continuousDemo)+int(jointsDemo)>1) return 2;
     if (continuousDemo && !ticksExplicit) ticks=1;
     if (!World::backendAvailable()) {
         std::cerr << "The physics playground requires FUHGAME_ENABLE_BULLET=ON\n"; return 1;
@@ -268,7 +321,7 @@ int main(int argc, char** argv) {
         std::cerr << error << '\n'; return 1;
     }
     Playground playground;
-    if (!playground.create(staticWorld,continuousDemo)) return 1;
+    if (!playground.create(staticWorld,continuousDemo,jointsDemo)) return 1;
     PlaygroundCamera camera(continuousDemo);
     auto& renderer=application.renderer();
     renderer.setClearColor({.075f,.105f,.15f});
