@@ -11,6 +11,7 @@
 #include "window_layout.hpp"
 #include "retro_style.hpp"
 #include "editor_camera.hpp"
+#include "transform_gizmo.hpp"
 #include <fuhgl/render/forward_renderer.hpp>
 #include <fuhgl/render/mesh.hpp>
 #include <fuhgl/gl/state.hpp>
@@ -34,6 +35,7 @@ namespace ui = fuhglgraphics::ui;
 namespace io = fuhglgraphics::io;
 namespace ed = fuhgame::editor;
 namespace math = fuhgl::math;
+namespace gizmo = editor_gizmo;
 namespace gl = fuhgl::gl;
 namespace fs = std::filesystem;
 using io::Json;
@@ -229,13 +231,21 @@ public:
         auto& image = view.add<editor_camera::ViewportImage>(); view_ = &image;
         image.clicked = [this](float x, float y) { viewportClicked(x, y); }; image.rect = {0,0,viewWidth,viewHeight};
         image.tex = &viewport_.color; image.uv = {0,1,1,-1};
-        image.tooltip = "Ziehen: drehen. Umschalt+ziehen: schieben. Mausrad: Zoom.";
+        image.tooltip = "Klick: wählen. Ziehen: Ansicht drehen. Umschalt+ziehen: Ansicht schieben. Rad: Zoom.";
         image.orbit = [this](float dx, float dy) { editCamera_.orbit(dx, dy, view_->abs.h); };
         image.pan = [this](float dx, float dy) {
             const auto [pixelWidth, pixelHeight] = viewportPixels();
             editCamera_.pan(dx, dy, view_->abs.h, float(pixelWidth)/pixelHeight);
         };
         image.zoom = [this](float steps) { editCamera_.zoom(steps); };
+        image.focusable = true; // Escape can cancel a captured transform.
+        image.beginTool = [this](float x,float y) { return beginGizmo({x,y}); };
+        image.moveTool = [this](float x,float y) { moveGizmo({x,y}); };
+        image.endTool = [this] { finishGizmo(); };
+        image.cancelTool = [this] { cancelGizmo(); };
+        image.overlay = [this](ui::Batch2D& batch) {
+            if (showGizmos()) gizmo::render(batch,gizmoLayout(),gizmoDrag_.active()?gizmoDrag_.activeAxis:-1);
+        };
 
         // View-only controls sit in the viewport title bar, not on the 3D
         // image. Therefore they never block scene selection or picking.
@@ -247,6 +257,19 @@ public:
         focusView_->tooltip = "Die Kamera zum gewählten Objekt bewegen";
         resetView_ = &button(uiRoot.root, {}, "Übersicht", [this] { editCamera_.reset(); });
         resetView_->tooltip = "Die ganze Welt wieder von der Startposition aus sehen";
+        const char* modeNames[] = {"Wählen","Schieben","Drehen","Größe"};
+        const char* modeTips[] = {"Klicke ein Objekt an. Ziehen dreht die Ansicht.",
+            "Ziehe einen farbigen Griff, um das Objekt zu verschieben",
+            "Ziehe einen farbigen Ring, um das Objekt zu drehen",
+            "Ziehe X/Y/Z für eine Richtung, Alle für gleichmäßige Größe"};
+        for (int i=0;i<4;++i) {
+            auto& control=button(uiRoot.root,{},modeNames[i],[this,i]{ setGizmoMode(gizmo::Mode(i)); });
+            toolButtons_[i]=&control; control.tooltip=modeTips[i];
+            static_cast<editor_style::Button&>(control).role=editor_style::ButtonRole::Tab;
+        }
+        snapTool_=&button(uiRoot.root,{},"Raster",[this]{ snapGizmo_=!snapGizmo_;updateTools(); });
+        snapTool_->tooltip="Raster: 25 cm beim Schieben, 15 Grad beim Drehen, 10 % bei Größe";
+        static_cast<editor_style::Button*>(snapTool_)->role=editor_style::ButtonRole::Tab;
 
         // Right: five tabs instead of one crowded panel.
         const char* tabNames[tabCount] = {"Objekt", "Welt", "Räume", "Dinge", "Spiel"};
@@ -293,6 +316,7 @@ public:
         return true;
     }
     bool command(const std::string& line) {
+        if (gizmoDrag_.active()) view_->cancelGesture();
         Json result; std::string error;
         const bool ok = session_.console(line, result, error);
         report(line, ok, result, error);
@@ -372,6 +396,15 @@ public:
         const auto viewportContent = viewPanel_->contentArea(viewPanel_->rect);
         view_->rect = {0, 0, viewportContent.w, viewportContent.h};
         const auto viewportPanel = layout.view();
+        float toolX=viewportContent.x+6.f;
+        const float toolWidths[]={76.f,90.f,74.f,68.f,79.f};
+        int toolIndex=0;
+        for(auto* control : {toolButtons_[0],toolButtons_[1],toolButtons_[2],toolButtons_[3],snapTool_}) {
+            const float controlWidth=toolWidths[toolIndex++];
+            control->rect={toolX,viewportContent.y+6.f,controlWidth,25.f};
+            control->fontScale=editor_style::typography(1.f,uiRoot.scale);
+            toolX+=controlWidth+4.f;
+        }
         float cameraRight = viewportPanel.right()-5.f;
         const float cameraWidths[] = {105.f, 138.f, 28.f, 28.f};
         int cameraIndex = 0;
@@ -471,6 +504,7 @@ public:
         for (std::size_t i = 0; i < session_.periodProps().size() && i < periodMeshes_.size(); ++i) {
             const auto& prop = session_.periodProps()[i];
             withProps.insert(prop.placement);
+            const auto first=draws.size();
             draws.push_back({&periodMeshes_[i],nullptr,prop.model});
             if (prop.placement == session_.selection()) { // orange plate under the selected thing
                 const auto& b = prop.bounds;
@@ -478,13 +512,17 @@ public:
                     (b.minimum.z+b.maximum.z)*0.5f}) * math::scale(math::Vec3{std::max(0.2f,(b.maximum.x-b.minimum.x)*0.5f+0.15f)/0.6f,
                     0.02f/0.6f, std::max(0.2f,(b.maximum.z-b.minimum.z)*0.5f+0.15f)/0.6f})});
             }
+            if(auto delta=previewDelta(prop.placement))
+                for(std::size_t draw=first;draw<draws.size();++draw) draws[draw].model=*delta*draws[draw].model;
         }
         addGameObjects(draws, withProps);
         for (const auto& placement : session_.placements()) {
             const auto* anchor = session_.anchor(placement.id);
             if (!anchor || withProps.count(placement.id)) continue;
             const auto* mesh = placement.id == session_.selection() ? &selected_ : &proxy_;
-            for (const auto& child : anchor->children()) addNodes(*child, anchor->localMatrix(), mesh, draws);
+            const auto placementModel=gizmoDrag_.active() && gizmoDrag_.placement==placement.id
+                ? gizmo::model(gizmoDrag_.preview) : anchor->localMatrix();
+            for (const auto& child : anchor->children()) addNodes(*child, placementModel, mesh, draws);
         }
         if (generator_->visible && shownDungeon_ && selectedRoom_ >= 0 && selectedRoom_ < int(shownDungeon_->level.rooms.size())) {
             // Selected room: a thin slab over its floor (selected_ is a 0.6 half-extent box).
@@ -603,9 +641,18 @@ public:
             renderer_.addLight(fuhgl::render::Light::point(light.position, light.color, light.intensity*flicker, light.radius*1.3f));
         }
     }
-    /// A click on the viewport: with the generator panel open, select the room under it.
+    /// A short click selects the nearest editable placement. The world and
+    /// room tabs retain their room-picking workflow, with no tool interference.
     void viewportClicked(float x, float y) {
         if (session_.play().running()) return;
+        if (tab_!=1 && tab_!=2) {
+            if (auto id=pickPlacement(x,y)) {
+                auto args=objectJson();args.obj["id"]=stringJson(*id);
+                showTab(0);invoke("level_select",args);
+                if (sceneList_->selected.get()>=0) sceneList_->ensureVisible(sceneList_->selected.get());
+                return;
+            }
+        }
         const auto content = session_.dungeon();
         const auto point = pick(x, y);
         if (!content || !point) return;
@@ -645,6 +692,80 @@ public:
         input.moveLogical(x+dx, y+dy);
         input.mouseButton(mouse, fuhgl::Action::Release);
         return hit;
+    }
+    /// Test the real hit geometry rather than calling a transform handler.
+    /// Amount is logical-pixel movement for linear grips, degrees around a ring.
+    bool simulateGizmo(editor_window::Input& input,const std::string& axisName,float amount,bool cancel) {
+        uiRoot.layout();
+        const auto layout=gizmoLayout();
+        const int axis=axisName=="X"?0:axisName=="Y"?1:axisName=="Z"?2:axisName=="Alle"?3:-1;
+        const auto h=std::find_if(layout.handles.begin(),layout.handles.end(),[&](const auto& handle){return handle.index==axis;});
+        if(h==layout.handles.end() || !std::isfinite(amount)) {
+            std::cerr<<"--gizmo-drag: visible handle not found: "<<axisName<<'\n';return false;
+        }
+        math::Vec2 start=h->points.back();
+        std::vector<math::Vec2> path;
+        if(layout.mode==gizmo::Mode::Rotate) {
+            const int count=int(h->points.size())-1;
+            int first=-1;
+            for(int i=0;i<count;++i) {
+                if(gizmo::hit(layout,h->points[std::size_t(i)])==axis &&
+                   view_->abs.contains(h->points[std::size_t(i)].x,h->points[std::size_t(i)].y)) {first=i;break;}
+            }
+            if(first<0)return false;
+            start=h->points[std::size_t(first)];
+            const int steps=std::clamp(int(std::lround(std::clamp(amount,-360.f,360.f)*count/360.f)),-count,count);
+            for(int i=1;i<=std::abs(steps);++i)
+                path.push_back(h->points[std::size_t((first+(steps<0?-i:i)+count)%count)]);
+        } else {
+            const auto travel=axis==3?math::Vec2{0,-amount}:math::normalize(start-layout.pivot)*amount;
+            for(int i=1;i<=5;++i)path.push_back(start+travel*(float(i)/5.f));
+        }
+        const auto* placement=selectedPlacement();
+        if(!placement)return false;
+        const std::string id=placement->id;
+        const auto previous=placement->transform;
+        const auto historySize=session_.history().log().size();
+        input.moveLogical(start.x,start.y);
+        input.mouseButton(fuhgl::MouseButton::Left,fuhgl::Action::Press);
+        if(!gizmoDrag_.active()) {
+            input.mouseButton(fuhgl::MouseButton::Left,fuhgl::Action::Release);return false;
+        }
+        for(const auto& p:path) input.moveLogical(p.x,p.y);
+        // Preview must not modify the authored transform or command history.
+        const auto* during=selectedPlacement();
+        const bool detached=during && during->id==id && !gizmo::changed(previous,during->transform) &&
+                            session_.history().log().size()==historySize;
+        if(cancel) {
+            ui::Event escape;escape.type=ui::EventType::Key;escape.key=ui::KeyEscape;escape.keyDown=true;
+            uiRoot.dispatch(escape);
+        }
+        input.mouseButton(fuhgl::MouseButton::Left,fuhgl::Action::Release);
+        const auto* after=selectedPlacement();
+        if(!detached || gizmoDrag_.active() || !after || after->id!=id) return false;
+        return cancel ? !gizmo::changed(previous,after->transform) && session_.history().log().size()==historySize :
+                        gizmo::changed(previous,after->transform) && session_.history().log().size()==historySize+1;
+    }
+    /// Project candidate points on a proxy and click through native UI events.
+    /// Useful for exact picking regression tests at different aspect ratios.
+    bool clickPlacement(editor_window::Input& input,const std::string& id) {
+        uiRoot.layout();
+        const auto projection=editProjection();
+        const auto* anchor=session_.anchor(id);
+        if(!projection || !anchor)return false;
+        std::vector<math::Vec3> candidates;
+        const auto visit=[&](const auto& self,const auto& node,const math::Mat4& parent)->void {
+            const auto model=parent*node.localMatrix();
+            candidates.push_back(gizmo::point(model,{}));
+            for(const auto& child:node.children())self(self,*child,model);
+        };
+        for(const auto& child:anchor->children())visit(visit,*child,anchor->localMatrix());
+        for(const auto& world:candidates) if(const auto position=projection->project(world)) {
+            const auto picked=pickPlacement(position->x,position->y);
+            if(picked && *picked==id && clickViewport(input,position->x-view_->abs.x,position->y-view_->abs.y))
+                return session_.selection()==id;
+        }
+        return false;
     }
     void cancelViewportGesture() { view_->cancelGesture(); }
     /// Clicks room `index` in the generator's room list (real UI events).
@@ -835,6 +956,7 @@ private:
         objectTab_->visible = index == 0; generator_->visible = index == 1; roomsTab_->visible = index == 2;
         thingsTab_->visible = index == 3; gameTab_->visible = index == 4;
         for (int i = 0; i < tabCount; ++i) static_cast<editor_style::Button*>(tabButtons_[i])->active = i == index;
+        if(help_) updateTools();
     }
     void buildObjectTab() {
         auto& inspector = tabPanel("AUSGEWÄHLTES OBJEKT");
@@ -1210,13 +1332,24 @@ private:
             for (std::size_t i = 0; i < running->triggers().count(); ++i)
                 addZoneEdges(running->triggers().zone(i).bounds, running->triggers().spent(i) ? triggerSpent_ : triggerBar_, draws);
         }
-        for (const auto& object : session_.gameObjects()) {
-            drawn.insert(object.placement);
+        for (const auto& original : session_.gameObjects()) {
+            drawn.insert(original.placement);
             if (running) continue;
+            auto object=original;
+            if(auto delta=previewDelta(original.placement)) {
+                object.model=*delta*object.model;
+                object.origin=gizmo::point(object.model,{});
+                object.scale={math::length(gizmo::direction(object.model,{1,0,0})),
+                              math::length(gizmo::direction(object.model,{0,1,0})),
+                              math::length(gizmo::direction(object.model,{0,0,1}))};
+            }
             if (object.body) {
                 const auto s = PlayObjects::bodySettings(object);
                 const float lift = s.shape == fuhgame::physics::BodyShape::Ball ? s.halfExtents.x : s.halfExtents.y;
-                draws.push_back({&bodyMeshFor(s),nullptr,math::translate(object.origin + math::Vec3{0,lift,0})});
+                const auto initial=PlayObjects::bodySettings(original);
+                const auto ratio=math::Vec3{s.halfExtents.x/std::max(.0001f,initial.halfExtents.x),
+                    s.halfExtents.y/std::max(.0001f,initial.halfExtents.y),s.halfExtents.z/std::max(.0001f,initial.halfExtents.z)};
+                draws.push_back({&bodyMeshFor(initial),nullptr,math::translate(object.origin + math::Vec3{0,lift,0})*math::scale(ratio)});
                 if (object.origin.y > 0.05f) // a dashed drop line down to the ground
                     for (float y = object.origin.y - 0.25f; y > 0.f; y -= 0.5f)
                         draws.push_back({&triggerSpent_,nullptr,math::translate({object.origin.x, y, object.origin.z}) *
@@ -1298,8 +1431,7 @@ private:
             "1. Bauen: Zieh einen Baustein (links), ein Ding (Reiter \"Dinge\") oder einen Ball, eine Kiste "
             "oder einen Auslöser (Reiter \"Spiel\") in die 3D-Ansicht.",
             "2. Ansicht: Ziehen dreht, Umschalt+ziehen schiebt, Mausrad zoomt. \"Übersicht\" setzt die Kamera zurück.",
-            "3. Ändern: Klick ein Objekt in \"Szene\" an. Im Reiter \"Objekt\" kannst du es verschieben, "
-            "drehen, größer machen, kopieren oder löschen.",
+            "3. Ändern: Klick ein Objekt in der 3D-Ansicht an. Wähle Schieben, Drehen oder Größe und ziehe die farbigen Griffe. Esc bricht ab.",
             "4. Dungeon: Im Reiter \"Welt\" stellst du alles ein und drückst \"Erzeugen\". \"Würfeln\" baut einen neuen.",
             "5. Räume: Klick in der 3D-Ansicht auf einen Raum. Im Reiter \"Räume\" gibst du ihm einen Namen, "
             "machst ihn leer oder zur Schatzkammer. Darunter legst du fest, was in den Räumen erscheint.",
@@ -1317,6 +1449,7 @@ private:
     void setHelp(bool show) {
         help_->visible = show; view_->visible = !show;
         updateCameraControls();
+        updateTools();
     }
     /// Collects every field into one validated world_set_dungeon call (one undo step).
     void generate(bool nextSeed) {
@@ -1433,6 +1566,155 @@ private:
     editor_camera::ViewportImage* view_ = nullptr;
     editor_camera::OrbitCamera editCamera_;
     ui::Button *zoomOut_ = nullptr, *zoomIn_ = nullptr, *focusView_ = nullptr, *resetView_ = nullptr;
+
+    gizmo::Mode gizmoMode_=gizmo::Mode::Select;
+    gizmo::Drag gizmoDrag_;
+    bool snapGizmo_=true;
+    ui::Button* toolButtons_[4]{};
+    ui::Button* snapTool_=nullptr;
+
+    const fuhgame::project::LevelPlacement* selectedPlacement() const {
+        for(const auto& placement:session_.placements())
+            if(placement.id==session_.selection()) return &placement;
+        return nullptr;
+    }
+    bool rotationAllowed() const {
+        // Runtime bodies and trigger boxes are axis-aligned in M4. Do not
+        // offer a rotation gesture which would appear to rotate collision.
+        for(const auto& object:session_.gameObjects())
+            if(object.placement==session_.selection()) return false;
+        return true;
+    }
+    bool showGizmos() const {
+        return !session_.play().running() && view_->visible && tab_==0 && editCamera_.ready();
+    }
+    std::optional<gizmo::Projection> editProjection() const {
+        if(!editCamera_.ready() || view_->abs.w<=0.f || view_->abs.h<=0.f) return {};
+        const auto [pixelWidth,pixelHeight]=viewportPixels();
+        const float aspect=float(pixelWidth)/pixelHeight;
+        auto camera=editCamera_.camera();
+        camera.fovY=editor_window::fitVerticalFov(camera.fovY,aspect);
+        return gizmo::Projection{camera.viewProj(aspect),view_->abs,camera.fovY};
+    }
+    gizmo::Layout gizmoLayout() const {
+        const auto* placement=selectedPlacement();
+        const auto projection=editProjection();
+        if(!placement || !projection || (gizmoMode_==gizmo::Mode::Rotate && !rotationAllowed())) return {};
+        return gizmo::layout(*projection,gizmoDrag_.active()?gizmoDrag_.preview:placement->transform,gizmoMode_);
+    }
+    void updateTools() {
+        const bool shown=!session_.play().running() && !help_->visible && tab_==0;
+        if(!shown && gizmoDrag_.active()) view_->cancelGesture();
+        const bool selected=selectedPlacement()!=nullptr;
+        if(!selected || (gizmoMode_==gizmo::Mode::Rotate && !rotationAllowed())) gizmoMode_=gizmo::Mode::Select;
+        for(int i=0;i<4;++i) {
+            toolButtons_[i]->visible=shown;
+            toolButtons_[i]->enabled=i==0 || (selected && (i!=2 || rotationAllowed()));
+            static_cast<editor_style::Button*>(toolButtons_[i])->active=int(gizmoMode_)==i;
+        }
+        snapTool_->visible=shown;
+        static_cast<editor_style::Button*>(snapTool_)->active=snapGizmo_;
+    }
+    void setGizmoMode(gizmo::Mode mode) { view_->cancelGesture(); gizmoMode_=mode; updateTools(); }
+    void showTransformFields(const gizmo::Transform& value) {
+        for(int i=0;i<9;++i) {
+            const auto& group=i<3?value.translation:i<6?value.rotationDegrees:value.scale;
+            fields_[i]->text=numberText(group[i%3]);
+        }
+    }
+    bool beginGizmo(math::Vec2 mouse) {
+        if(!showGizmos() || gizmoMode_==gizmo::Mode::Select) return false;
+        const auto* placement=selectedPlacement();
+        const auto projection=editProjection();
+        if(!placement || !projection || std::abs(gizmo::model(placement->transform).determinant())<1e-12f) return false;
+        const auto layout=gizmoLayout();
+        const int axis=gizmo::hit(layout,mouse);
+        return axis>=0 && gizmoDrag_.begin(placement->id,placement->transform,*projection,layout,axis,mouse,snapGizmo_);
+    }
+    void moveGizmo(math::Vec2 mouse) {
+        if(!gizmoDrag_.active()) return;
+        gizmoDrag_.move(mouse);showTransformFields(gizmoDrag_.preview);
+    }
+    void cancelGizmo() {
+        if(!gizmoDrag_.active()) return;
+        gizmoDrag_.cancel();
+        if(const auto* placement=selectedPlacement()) showTransformFields(placement->transform);
+    }
+    void finishGizmo() {
+        if(!gizmoDrag_.active()) return;
+        const auto* placement=selectedPlacement();
+        const auto preview=gizmoDrag_.preview;
+        const auto id=gizmoDrag_.placement;
+        const bool valid=placement && placement->id==id && !gizmo::changed(placement->transform,gizmoDrag_.start);
+        gizmoDrag_.cancel();
+        if(!valid || !gizmo::changed(preview,gizmoDrag_.start)) {
+            if(placement) showTransformFields(placement->transform);
+            return;
+        }
+        auto args=objectJson();args.obj["id"]=stringJson(id);
+        const char* keys[]={"translation","rotation-degrees","scale"};
+        for(int i=0;i<3;++i) {
+            Json values;values.type=Json::Type::Array;
+            for(double value:i==0?preview.translation:i==1?preview.rotationDegrees:preview.scale) {
+                Json number;number.type=Json::Type::Number;number.number=value;values.arr.push_back(number);
+            }
+            args.obj[keys[i]]=std::move(values);
+        }
+        invoke("level_set_transform",args); // one validated undoable document edit
+    }
+    std::optional<math::Mat4> previewDelta(const std::string& id) const {
+        if(!gizmoDrag_.active() || gizmoDrag_.placement!=id) return {};
+        return gizmo::model(gizmoDrag_.preview)*gizmo::model(gizmoDrag_.start).inverse();
+    }
+    std::optional<std::string> pickPlacement(float x,float y) const {
+        const auto projection=editProjection();
+        if(!projection || !projection->viewport.contains(x,y)) return {};
+        const auto ray=projection->ray({x,y});
+        float nearest=editCamera_.camera().farPlane;
+        std::optional<std::string> id;
+        std::set<std::string> special;
+        const auto consider=[&](const std::string& key,std::optional<float> hit) {
+            if(hit && *hit<nearest) {nearest=*hit;id=key;}
+        };
+        for(const auto& prop:session_.periodProps()) {
+            special.insert(prop.placement);
+            auto bounds=gizmo::aabbHit(ray,prop.bounds.minimum,prop.bounds.maximum);
+            if(bounds&&*bounds<nearest) consider(prop.placement,gizmo::meshHit(ray,prop.mesh,prop.model,nearest));
+        }
+        for(const auto& object:session_.gameObjects()) {
+            using fuhgame::runtime::PlayObjects;
+            special.insert(object.placement);
+            if(object.body) {
+                const auto settings=PlayObjects::bodySettings(object);
+                const auto centre=object.origin+math::Vec3{0,settings.halfExtents.y,0};
+                if(settings.shape==fuhgame::physics::BodyShape::Ball)
+                    consider(object.placement,gizmo::sphereHit(ray,centre,settings.halfExtents.x));
+                else consider(object.placement,gizmo::aabbHit(ray,centre-settings.halfExtents,centre+settings.halfExtents));
+            }
+            if(object.trigger) {
+                const auto bounds=PlayObjects::triggerBounds(object);
+                consider(object.placement,gizmo::aabbHit(ray,bounds.minimum,bounds.maximum));
+            }
+        }
+        for(const auto& placement:session_.placements()) {
+            const auto* anchor=session_.anchor(placement.id);
+            if(!anchor || special.count(placement.id)) continue;
+            const auto visit=[&](const auto& self,const auto& node,const math::Mat4& parent)->void {
+                const auto model=parent*node.localMatrix();
+                consider(placement.id,gizmo::boxHit(ray,model));
+                for(const auto& child:node.children()) self(self,*child,model);
+            };
+            for(const auto& child:anchor->children()) visit(visit,*child,anchor->localMatrix());
+        }
+        // Ground and static dungeon walls may obscure an editable placement.
+        // Generated decorations are not themselves selectable level placements.
+        if(id) {
+            if(const auto ground=pick(x,y);ground && math::length(*ground-ray.origin)+.01f<nearest) return {};
+            if(shownDungeon_ && (gizmo::meshHit(ray,shownDungeon_->level.walls,math::Mat4{},nearest) ||
+                                 gizmo::meshHit(ray,shownDungeon_->level.trim,math::Mat4{},nearest))) return {};
+        }
+        return id;
+    }
 
     editor_camera::Home overviewCamera() const {
         editor_camera::Home home;
@@ -1593,6 +1875,7 @@ private:
     }
     void say(const std::string& text) { consoleOutput_->text = wrapText(text, 62); }
     void invoke(const std::string& name, const Json& args) {
+        if(gizmoDrag_.active()) view_->cancelGesture();
         Json result; std::string error;
         const bool ok = session_.call(name,args,result,error);
         report(name,ok,result,error); refresh();
@@ -1651,6 +1934,7 @@ private:
             }
         }
         updateCameraControls();
+        updateTools();
         refreshing_ = false;
     }
     void selectionCommand(const char* tool) {
@@ -1843,7 +2127,8 @@ int main(int argc, char** argv) {
     if (argc >= 2 && (std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h")) {
         std::cerr << "Usage: fuhgame_editor [PROJECT_DIR] [--new FOLDER [--name NAME] [--template leer|dungeon]] [--projects DIR]\n"
                      "       [--size WIDTH HEIGHT] [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL]\n"
-                     "       [--room N] [--rule N] [--view-click X Y] [--view-orbit DX DY] [--view-pan DX DY] [--view-zoom STEPS]  OR  --mcp PROJECT_DIR\n"
+                     "       [--room N] [--rule N] [--view-click X Y] [--view-orbit DX DY] [--view-pan DX DY] [--view-zoom STEPS]\n"
+                     "       [--object-click ID] [--gizmo-drag X|Y|Z|Alle AMOUNT] [--gizmo-cancel X|Y|Z|Alle AMOUNT]  OR  --mcp PROJECT_DIR\n"
                      "Without PROJECT_DIR the start screen creates or opens a project.\n";
         return 0;
     }
@@ -1886,6 +2171,10 @@ int main(int argc, char** argv) {
         }
         else if (arg == "--view-zoom" && i+1 < argc) {
             clicks.push_back({6, {}, std::strtof(argv[++i], nullptr), 0});
+        }
+        else if(arg=="--object-click" && i+1<argc) clicks.push_back({9,argv[++i]});
+        else if((arg=="--gizmo-drag" || arg=="--gizmo-cancel") && i+2<argc) {
+            clicks.push_back({arg=="--gizmo-drag"?7:8,argv[i+1],std::strtof(argv[i+2],nullptr),0.f});i+=2;
         }
         else if (arg == "--drag" && i+3 < argc) {
             drags.push_back({argv[i+1], std::strtof(argv[i+2], nullptr), std::strtof(argv[i+3], nullptr)}); i += 3;
@@ -1978,7 +2267,10 @@ int main(int argc, char** argv) {
         input.setGeometryChanged([&shell]{ shell.cancelViewportGesture(); });
         input.synchronize({outputWidth, outputHeight, outputWidth, outputHeight});
         for (const auto& action : clicks)
-            if (!(action.kind >= 4 ? (shell.frame(outputWidth, outputHeight, &target, 0.f) &&
+            if (!(action.kind >= 7 ? (shell.frame(outputWidth,outputHeight,&target,0.f) &&
+                                       (action.kind==9?shell.clickPlacement(input,action.text):
+                                         shell.simulateGizmo(input,action.text,action.x,action.kind==8))) :
+                  action.kind >= 4 ? (shell.frame(outputWidth, outputHeight, &target, 0.f) &&
                                      shell.navigateViewport(input, action.kind, action.x, action.y)) :
                   action.kind == 2 ? shell.clickViewport(input, action.x, action.y) :
                   action.kind == 1 ? shell.clickRoom(input, std::atoi(action.text.c_str())) :

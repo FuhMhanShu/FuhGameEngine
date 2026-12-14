@@ -104,9 +104,8 @@ Lokal geprüft: 20/20 Unit-Tests, EGL/Mesa-Smoke. Native Desktop-Ereignisse,
 Touchpad-Gesten und sehr große importierte Geo-Welten werden in einer
 separaten manuellen Abnahme überprüft.
 
-## Nächster Schritt
+## Folgeschritt
 
-Direktes Auswählen eines Objekts im Viewport und sichtbare
-Transformationsgriffe mit Vorschau, Raster und einer Undo-Operation pro
-abgeschlossenem Drag. Die Kamera stellt dafür bereits die gemeinsame
-Projektion und die Click-/Drag-Unterscheidung bereit.
+Die [direkte Objektbearbeitung](editor-gizmos.md) nutzt diese Kamera-Projektion
+und Click-/Drag-Unterscheidung für Auswahl und sichtbare Transformationsgriffe
+mit Vorschau, Raster und einer Undo-Operation pro abgeschlossener Änderung.
