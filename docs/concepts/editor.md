@@ -101,7 +101,7 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `level_set_camera` | Start-Kamera des Levels (`behind`, `above`, `eyes`); im Level-Dokument als optionales `camera`, fehlt = `behind` |
 | `prop_catalog` | Epochen-Objekte einer Epoche (`era`) mit Generator-Schlüssel und Familie |
 | `prop_create` | Epochen-Objekt als Prefab `prefabs/props/<id>.json` anlegen und registrieren; mit `translation` zugleich platzieren ([Epochen-Objekte](#epochen-objekte)) |
-| `body_create` | Ball oder Kiste (`physics.body`) als Prefab `prefabs/game/<shape>-<n>.json` anlegen; mit `translation` zugleich platzieren ([Spiel-Bausteine](#spiel-bausteine)) |
+| `body_create` | Ball oder Kiste (`physics.body`) als Prefab `prefabs/game/<shape>-<n>.json` anlegen; mit `translation` zugleich platzieren; `ccd` (Standard `true`) konfiguriert den nativen Kollisionsschutz ([Spiel-Bausteine](#spiel-bausteine)) |
 | `trigger_create` | Auslöser-Zone (`trigger.zone`) als Prefab `prefabs/game/trigger-<n>.json` anlegen; mit `translation` zugleich platzieren |
 | `geo_import` | Echtes Gelände und OSM-Daten für eine Bounding-Box laden und als Level-Welt setzen |
 | `command_batch` | Mehrere Edit-Commands als eine Transaktion und ein Undo-Schritt |
@@ -110,7 +110,7 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `game_play`, `game_stop` | Isolierte Play-Sitzung des aktuellen (auch ungespeicherten) Levels starten/beenden; ohne Welt auf flachem Boden |
 | `game_pause` | `{"paused": bool}`: Spieltakt anhalten/fortsetzen |
 | `game_step` | `ticks` (1–600 feste 1/60-s-Schritte), optional `move` [x, z], `jump` und `interact` (nächste Tür öffnen/schließen); auch pausiert |
-| `game_state` | Laufend/pausiert, Ticks, Spielerposition, Kollisions-Chunks, Entities, Türen, Körper (`backend`, `total`, `moving`, `impacts`, `list` mit Position und Quaternion XYZW), Zonen (`fired`, `inside`), `characterCollider` (`capsule`/`envelope`), `triggerEvents` (`enter`/`stay`/`exit` des letzten Ticks) und die letzten zehn Meldungen |
+| `game_state` | Laufend/pausiert, Ticks, Spielerposition, Kollisions-Chunks, Entities, Türen, Körper (`backend`, `total`, `moving`, `impacts`, `list` mit Position, Quaternion XYZW und `ccd`/`ccdActive`), Zonen (`fired`, `inside`), `characterCollider` (`capsule`/`envelope`), `triggerEvents` (`enter`/`stay`/`exit` des letzten Ticks) und die letzten zehn Meldungen |
 | `project_save` | Explizit speichern: Manifest (falls geändert), dann Startlevel |
 
 Der Headless-Test `editor_session` prüft Validierung, Rollback, Undo/Redo, Transaktionen, Log, Replay, History-Grenze, Save/Reload und MCP. Der Ubuntu-Smoke startet echte StdIO-MCP-Requests und rendert den Editor vor und nach einem KI-Command in einen GL-Framebuffer. `tools/editor/smoke.py` prüft Pixel und die unveränderten Projektdateien und erzeugt PNG-Aufnahmen. Der [Player](../entwickler.md#player-mit-geo-welt) startet ein so gespeichertes Projekt. Noch offen: Live-Nachweis der Overpass-Abfrage, Wasserflächen und Materialien in der Geo-Vorschau, vollständige Abnahme großer Welten, vollständiger Szenenbaum, assetbasierte Mesh-/Materialvorschau, Asset-Import, weitere Komponenten, langfristige Performance. Der Dungeon-Stil bleibt unabhängig. Die [direkte Objektbearbeitung](editor-gizmos.md) ergänzt die Shell um Picking und transaktionale Transformationsgriffe.
@@ -238,7 +238,10 @@ Noch offen: bewegliche Teile (Türflügel, Deckel) als Gameplay, LOD-Wechsel, fe
 
 Der Reiter „Spiel“ bietet Ball, Kiste, schwere Kiste (20 kg) und Auslöser-Zone. Einstellungen: „Größe“
 (0,2–3 m), „Fallhöhe“ (0–8 m über dem Zielpunkt), „Sprungkraft“ (`bounce`) sowie für Zonen „Meldung“,
-„Nur einmal“ und wer auslöst („nur Spieler“, „nur Dinge“, „alle“). Ziehen (mit Vorschau) und „In die
+„Nur einmal“ und wer auslöst („nur Spieler“, „nur Dinge“, „alle“).
+Die Checkbox „Schutz vor Durchrutschen“ ist für Bälle/Kisten standardmäßig an. Sie setzt den
+MCP-/Prefab-Wert `ccd` und hilft schnellen Körpern, nicht durch dünne Wände zu tunneln.
+Im Build ohne Bullet bleiben die CPU-Substeps aktiv; dort ist `ccdActive` immer `false`. Ziehen (mit Vorschau) und „In die
 Mitte stellen“ rufen `body_create` bzw. `trigger_create` mit `translation` auf. Beide schreiben wie
 `prop_create` sofort ein Prefab (Entity `base` mit `scene.transform` und der Komponente) nach
 `prefabs/game/`, registrieren es und setzen optional die Platzierung, als ein Undo-Schritt. Ohne `id`
@@ -257,7 +260,9 @@ Baustein. Details und reproduzierbare Screenshots: [Physik-Konzept](physics-engi
 
 ![Native Charakterkapsel in einer aktiven Zone](../images/physics-character-36.png)
 
-Noch offen: CCD, Gelenke, Collider-Gizmos, Aktionen statt Meldungen (M5) und Leistungsabnahme.
+![Kollisionsschutz im Reiter Spiel](../images/physics-ccd-editor.png)
+
+Noch offen: vollständige Rotations-/Sensor-CCD, Gelenke, Collider-Gizmos, Aktionen statt Meldungen (M5) und Leistungsabnahme.
 
 ### Play-Sitzung
 

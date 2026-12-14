@@ -205,6 +205,17 @@ blocks = capture("m4-editor-game", [], ["--drag", "game:ball", "300", "200", "--
 assert blocks != initial, "Building blocks did not change the viewport"
 for name in ("ball-1", "box-1", "trigger-1"):
     assert (things / "prefabs/game" / (name + ".json")).is_file()
+# The child-friendly protection toggle is on by default. Existing v1 prefabs
+# omit that default; disabling it in the real UI writes the same field as MCP.
+body_fields = json.loads((things / "prefabs/game/ball-1.json").read_text(encoding="utf-8"))["entities"][0]["components"][1]["fields"]
+assert body_fields.get("ccd", True) is True
+ccd_project = destination / "ccd-project"
+shutil.rmtree(ccd_project, ignore_errors=True)
+shutil.copytree(project, ccd_project)
+capture("editor-ccd-opt-out", [], ["--click", "Spiel", "--click", "Schutz vor Durchrutschen", "--click", "In die Mitte stellen"],
+        expect='"asset":"ball-1"', folder=ccd_project)
+ccd_fields = json.loads((ccd_project / "prefabs/game/ball-1.json").read_text(encoding="utf-8"))["entities"][0]["components"][1]["fields"]
+assert ccd_fields["ccd"] is False, "The protection checkbox did not reach the prefab command"
 # Play: saved bodies fall and the zone reports its message.
 played = capture("m4-editor-play", ['body_create {"shape":"ball","size":[0.8,0.8,0.8],"translation":[1.5,3,-2]}',
                                     'trigger_create {"message":"Geschafft!","translation":[0,0,-5]}', "game_play",

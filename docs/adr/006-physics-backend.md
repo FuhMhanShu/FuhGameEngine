@@ -54,6 +54,10 @@ bleiben Editor, MCP, serialisierte Daten und Gameplay unabhängig vom Solver.
   Keine parallele Simulation derselben Körper.
 - Engine-eigener Fixed-Step und klare Backend-Kompatibilität. Keine
   plattformübergreifende Bitgleichheit versprechen.
+- Translatorische CCD wird pro dynamischem Körper über den Engine-Vertrag
+  aktiviert. Standard für Spiel-Bausteine, optional für direkte SDK-Nutzung.
+  Bullet nutzt eine innere Sweep-Kugel; Rotations- und Sensor-CCD bleiben
+  getrennte Erweiterungen. Leichtbau bleibt bei adaptiven Substeps.
 - [Stufen und Abnahmekriterien](../concepts/physics-engine.md).
 - Migration in klar abgegrenzten Lieferungen: Player und Editor verwenden
   denselben `PlayObjects`-Adapter. Die bisherige CollisionWorld hält nur

@@ -238,6 +238,7 @@ bool gameObjectChecks(const fs::path& source) {
         !check(!session.console(R"(body_create {"shape":"cube"})", response, error) &&
                !fs::exists(temporary.path / "prefabs/game"), "Reject unknown shape without files") ||
         !check(!session.console(R"(body_create {"shape":"box","size":[0,1,1]})", response, error), "Reject zero size") ||
+        !check(!session.console(R"(body_create {"shape":"box","ccd":1})", response, error), "Reject non-boolean CCD") ||
         !check(!session.console(R"(trigger_create {"who":"ghosts"})", response, error), "Reject unknown who") ||
         !check(!session.canUndo(), "Rejected requests add no history")) return false;
     // Where the player starts: the zone goes 4 m north of it.
@@ -252,11 +253,14 @@ bool gameObjectChecks(const fs::path& source) {
                response.at("asset").str == "ball-1" && response.at("placement").str == "ball-1-1" &&
                response.at("created").asBool(false) && session.selection() == "ball-1-1", "Create and place a ball") ||
         !check(fs::exists(temporary.path / "prefabs/game/ball-1.json") && session.gameObjects().size() == 1 &&
-               session.gameObjects()[0].body && session.gameObjects()[0].body->shape == "ball", "Ball prefab and component") ||
+               session.gameObjects()[0].body && session.gameObjects()[0].body->shape == "ball" &&
+               session.gameObjects()[0].body->continuousCollision &&
+               fileText(temporary.path / "prefabs/game/ball-1.json").find("ccd") == std::string::npos, "Legacy-compatible default CCD ball") ||
         !check(session.console(R"(body_create {"shape":"ball","size":[0.6,0.6,0.6],"bounce":0.7})", response, error) &&
                response.at("asset").str == "ball-1" && !response.at("created").asBool(true), "Identical ball is reused") ||
-        !check(session.console(R"(body_create {"shape":"box","mass":5})", response, error) &&
-               response.at("asset").str == "box-1" && response.at("placement").isNull(), "Register a heavy box") ||
+        !check(session.console(R"(body_create {"shape":"box","mass":5,"ccd":false})", response, error) &&
+               response.at("asset").str == "box-1" && response.at("placement").isNull() &&
+               fileText(temporary.path / "prefabs/game/box-1.json").find("ccd") != std::string::npos, "Register a discrete heavy box") ||
         !check(session.console(R"(trigger_create {"message":"Gefunden!","size":[3,2,1],"translation":)" +
                                at(spawn.x, spawn.y, spawn.z - 4) + "}", response, error) &&
                response.at("asset").str == "trigger-1" && session.gameObjects().size() == 2 &&
@@ -272,6 +276,8 @@ bool gameObjectChecks(const fs::path& source) {
                response.at("triggers").size() == 1 &&
                response.at("bodies").at("backend").str == (fuhgame::physics::World::backendAvailable() ? "bullet" : "lightweight") &&
                response.at("bodies").at("list")[0].at("orientation").size() == 4 &&
+               response.at("bodies").at("list")[0].at("ccd").asBool(false) &&
+               response.at("bodies").at("list")[0].at("ccdActive").asBool(true) == fuhgame::physics::World::backendAvailable() &&
                response.at("characterCollider").str == (fuhgame::physics::World::backendAvailable() ? "capsule" : "envelope") &&
                response.at("triggerEvents").type == Json::Type::Array, "Play with a body and a zone") ||
         !check(session.console(R"(game_step {"ticks":90})", response, error) &&
@@ -287,7 +293,16 @@ bool gameObjectChecks(const fs::path& source) {
                response.at("bodies").at("moving").number == 0, "Ball comes to rest on the ground") ||
         !check(session.console("game_stop", response, error) && session.console("project_save", response, error), "Stop and save")) return false;
     ed::Session reopened;
-    if (!check(reopened.open(temporary.path, error) && reopened.gameObjects().size() == 2, "Reopen with bodies and zones")) return false;
+    if (!check(reopened.open(temporary.path, error) && reopened.gameObjects().size() == 2, "Reopen with bodies and zones") ||
+        !check(reopened.console(R"(level_place {"prefabAsset":"box-1","translation":[7,2,0]})", response, error), "Place saved discrete box") ||
+        !check(reopened.console("game_play", response, error), "Play with saved CCD opt-out")) return false;
+    bool discreteBox = false;
+    for (const auto& entry : response.at("bodies").at("list").arr) {
+        if (entry.at("placement").str == "box-1-1")
+            discreteBox = !entry.at("ccd").asBool(true) && !entry.at("ccdActive").asBool(true);
+    }
+    if (!check(discreteBox, "Saved discrete body stays discrete in runtime") ||
+        !check(reopened.console("game_stop", response, error), "Stop discrete test")) return false;
     return true;
 }
 // M3 acceptance: an empty project from the template gets rooms from a seed,

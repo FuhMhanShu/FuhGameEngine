@@ -74,6 +74,7 @@ bool DynamicBodies::add(const BodySettings& settings, Vec3 center, CollisionWorl
         description.mass = settings.mass;
         description.restitution = settings.bounce;
         description.friction = settings.friction;
+        description.continuousCollision = settings.continuousCollision;
         const auto handle = bullet_->world->add(description);
         if (!handle) return false;
         body.handle = *handle;
@@ -90,7 +91,7 @@ bool DynamicBodies::add(const BodySettings& settings, Vec3 center, CollisionWorl
 Aabb DynamicBodies::bounds(std::size_t index) const noexcept {
     const auto& body = bodies_[index];
     auto h = halfOf(body.settings);
-    // Character and trigger queries still use CPU AABBs. Enclose the actual
+    // Legacy compatibility, camera and door queries use CPU AABBs. Enclose the actual
     // rotated box using the absolute rotation matrix (a sphere is invariant).
     if (bullet_ && body.settings.shape == BodyShape::Box) {
         const auto rotation = toMat3(body.state.orientation);

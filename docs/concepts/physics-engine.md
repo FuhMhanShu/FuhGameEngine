@@ -1,11 +1,12 @@
 # Ausbau zu einer vollwertigen 3D-Physik-Engine
 
 Stand: 14.12.2026 · vorgezogenes M4-Teilprojekt, vor dem visuellen Asset-Browser.
-Status: **P0/P1 und drei P2-Lieferungen implementiert**. Native Bullet-Integration,
+Status: **P0/P1 und vier P2-Lieferungen implementiert**. Native Bullet-Integration,
 3D-Starrkörper, statische komplexe Collider und die CollisionWorld-Brücke
 stehen bereit. Player und Editor benutzen Bullet für dynamische Spielobjekte;
 Charakterbewegung und Trigger-Abfragen nutzen nun ebenfalls native
-Bullet-Formen; reine Leichtbau-Builds behalten CollisionWorld.
+Bullet-Formen; schnelle dynamische Körper erhalten nativen translatorischen
+CCD-Schutz. Reine Leichtbau-Builds behalten CollisionWorld.
 
 ## Ziel
 
@@ -288,8 +289,8 @@ Rollbewegung, tatsächliches Kippen, alle acht Ecken der gedrehten
 Follower-AABB, Unterstützung, Plattform-Entfernung und weiter funktionierende
 Trigger. `editor_session` prüft die MCP-Zustandsfelder sowie Play/Stop und
 Speichern/Wiederöffnen. Player-Smokes mit echtem EGL/GL 3.1 für Geo-, Workshop-,
-Dungeon- und Physik-Demo erfolgreich. Plattform-CI für diese neue Lieferung
-steht noch aus.
+Dungeon- und Physik-Demo erfolgreich. Plattform-CI [49404207091](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/49404207091)
+auf allen vier Plattformen erfolgreich; [PR #48](https://github.com/FuhMhanShu/FuhGameEngine/pull/48) in main.
 
 ### Grenzen dieser Lieferung
 
@@ -379,15 +380,119 @@ Sweeps, Überlappungen und Charakterbewegung ohne Bullet-Header.
 Lokal: 22/22 Unit-Tests mit und ohne Bullet, beide Installed-SDK-Consumer
 (je 1/1), Layering-Prüfung, vollständiger Editor-EGL-Smoke und
 Player-Smokes für Geo-, Workshop-, Dungeon- und Sensor-Level bestanden.
+Plattform-CI [49406583690](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/49406583690)
+auf allen vier Plattformen erfolgreich; [PR #49](https://github.com/FuhMhanShu/FuhGameEngine/pull/49) in main.
 
 Die Trigger prüfen diskret am Tick-Ende (kein Sensor-CCD); schnelle Körper
 können schmale Zonen überspringen. Bewegte Plattformen, allgemeine
-Penetrationskorrektur, Abrutschen an steilen Hängen und dynamische CCD
-bleiben eigene Entwicklungsschritte. Kamera-Raycasts, Kandidatensuche beim
+Penetrationskorrektur und Abrutschen an steilen Hängen
+bleiben eigene Entwicklungsschritte. Translatorische dynamische CCD folgt in
+der vierten Lieferung unten. Kamera-Raycasts, Kandidatensuche beim
 Spawn und die konservative Tür-Schließlogik verwenden weiterhin
 CollisionWorld/Follower-AABBs. Platzierungsrotation und Collider des Editors
 sind noch nicht vollständig gekoppelt. Plattform-CI und Performance-Tests
 auf Zielhardware bleiben erforderlich.
+
+
+## P2 – schnelle Körper: Continuous Collision Detection (vierte Lieferung)
+
+Bei diskreter Kollision liegen die geprüften Positionen jeweils einen
+Fixed Step auseinander. Ein schneller kleiner Ball kann dabei vollständig
+über eine dünne Wand springen. Bullet prüft mit aktivierter CCD zusätzlich
+den Bewegungspfad; die bestehende Solver-Pose bleibt autoritativ.
+
+- **SDK:** `RigidBodyDescription::continuousCollision` ist standardmäßig
+  `false` (bisheriger expliziter Welt-Vertrag). Nur dynamische konvexe Körper
+  können CCD aktivieren. Box, Kugel, Kapsel und Y-Zylinder werden unterstützt.
+  Der Adapter verwendet eine innere Sweep-Kugel: Radius `0,9 × r`,
+  Bewegungsschwelle `0,5 × r` pro Tick. `r` ist der Kugel-/Kapselradius oder
+  die kleinste Box-/Zylinder-Halbausdehnung. Die Kugel kann daher nicht über
+  die eigene Form hinausragen. Die erlaubte CCD-Eindringtiefe ist 1 mm
+  statt Bullet-Standard 4 cm, damit auch kleine Spielbälle geschützt werden.
+  Bullet berechnet prädiktive Kontakte und begrenzt die Integration bei
+  Bedarf. Keine zweite Simulation und keine Änderung des 60-Hz-Fixed-Step.
+- **Runtime:** `BodySettings::continuousCollision` ist standardmäßig `true`.
+  Sowohl Editor als auch Player übernehmen den optionalen booleschen
+  Prefab-Wert `physics.body` v1 `ccd` (fehlt = `true`). Der Standard wird bei
+  `body_create` nicht extra geschrieben, damit alte identische Prefabs weiterhin
+  wiederverwendbar bleiben. `ccd:false` schaltet den nativen Schutz gezielt ab.
+  Alte Projekte müssen nicht migriert werden. Sie können bei sehr schnellen
+  Körpern jetzt andere, kollisionsgerechtere Trajektorien erhalten.
+- **Bedienung und KI:** Im Reiter „Spiel“ schützt die voreingestellte Checkbox
+  „Schutz vor Durchrutschen“ neue Bälle und Kisten. Sie setzt denselben
+  `body_create`-Parameter `ccd` wie MCP. `game_state.bodies.list` liefert
+  `ccd` (gewünscht) und `ccdActive` (nativer Schutz für einen lebenden Körper
+  konfiguriert). Der zweite Wert sagt nicht, dass in jedem Tick ein Sweep
+  ausgeführt wurde. Im Leichtbau-Build ist `ccdActive:false`; dort bleiben
+  die bestehenden adaptiven CPU-Substeps aktiv, auch bei `ccd:true`.
+
+```cpp
+fuhgame::physics::RigidBodyDescription ball;
+ball.collider = fuhgame::physics::ColliderType::Sphere;
+ball.radius = 0.2f;
+ball.continuousCollision = true;
+// In der nativen Welt: world->add(ball), Kräfte/Impulse wie bisher.
+```
+
+```text
+body_create {"shape":"ball","size":[0.4,0.4,0.4],"ccd":true,"translation":[0,3,-2]}
+```
+
+### Tatsächliche Render-Abnahme
+
+Der SDK-Spielplatz zeigt zwei gleiche Kugeln (Radius 0,35 m), zwei identische
+8 cm dünne Wände und 480 m/s horizontale Geschwindigkeit bei 60 Hz. Orange
+(hintere Bahn) verwendet diskrete Abfragen, Blau (vordere Bahn) CCD. Die
+Geschwindigkeit ist absichtlich extrem, um den Fehler in genau einem Tick
+reproduzieren zu können. Ausgangspunkt x = −4 m; nach einem Tick befindet
+sich die orange Kugel bei x = +4 m hinter der Wand und die blaue Kugel bei
+ca. x = −0,355 m unmittelbar davor. Dies sind gemessene Solver-Posen und
+unveränderte echte EGL-Framebuffer-Screenshots:
+
+![Identische Kugeln vor dem ersten Tick](../images/physics-ccd-0.png)
+
+![Nach einem Tick: Orange hinter, Blau vor der Wand](../images/physics-ccd-1.png)
+
+![Editor-Reiter Spiel mit aktiviertem Kollisionsschutz](../images/physics-ccd-editor.png)
+
+```bash
+export FUHGL_BACKEND=surfaceless EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1
+./build/fuhgame_physics_playground --ccd --ticks 0 --screenshot build/ccd-0.ppm
+./build/fuhgame_physics_playground --ccd --ticks 1 --screenshot build/ccd-1.ppm
+# Interaktiv: Leertaste = ein Fixed Step, R = Reset.
+./build/fuhgame_physics_playground --ccd
+# Editor-Aufnahme (neuer Projektpfad):
+./build/fuhgame_editor --new build/ccd-projekt --name Kollisionsschutz --template leer \
+  --size 1200 720 --screenshot build/ccd-setup.ppm \
+  --console 'body_create {"shape":"ball","size":[0.8,0.8,0.8],"translation":[-2,1,-2]}' \
+  --console 'body_create {"shape":"box","translation":[2,0,-2]}' \
+  --console project_save
+./build/fuhgame_editor build/ccd-projekt --size 1200 720 \
+  --screenshot build/ccd-editor.ppm --click Spiel
+```
+
+### Abnahmegrenzen
+
+`physics_world` prüft alle vier konvexen Formen gegen eine 4 cm dünne Wand,
+kleine Kugeln (Radius 5 cm), Layer-Filter, native Heightfields und Dreiecksnetze,
+Wiederholbarkeit sowie explizites Teleportieren. `physics_dynamic_bodies`
+prüft die schnelle Kugel in der echten CollisionWorld-Brücke und den
+Opt-out; `editor_session` und Editor-Smoke prüfen Default, gültige/ungültige
+MCP-Werte, Wiederverwendung und die gespeicherte Checkbox. Der separate
+Installed-SDK-Consumer verwendet CCD ohne Bullet-Header.
+Lokal: 22/22 Unit-Tests mit Bullet, 22/22 ohne Bullet, beide Installed-SDK-
+Consumer (je 1/1), Layering-Prüfung, vollständiger Editor-EGL-Smoke (inklusive
+Checkbox-Opt-out) und vier EGL-Player-Smokes bestanden. Plattform-CI für
+diese Lieferung steht noch aus.
+
+Der native Sweep ist eine inskribierte Kugel, kein vollständiger Cast einer
+rotierenden Form. Bei sehr länglichen Körpern, reiner Winkelbewegung,
+schnell aufeinander zufliegenden/rotierenden Körpern und extremen
+Geschwindigkeiten bleiben Durchdringungsfälle möglich. Die Sensor-Zonen
+sind weiterhin diskret (kein Sensor-CCD); Teleports sind explizite
+Positionsänderungen ohne Sweep. Vollständige Kontakt-Ereignisse und
+Performance-Abnahme für 500 Körper, CCD in bewegten Plattformen und auf Pi
+bleiben offen. Kein plattformübergreifendes Bitgleichheitsversprechen.
 
 
 ## Reihenfolge und Abnahme
@@ -396,7 +501,7 @@ auf Zielhardware bleiben erforderlich.
 | --- | --- | --- |
 | P0 – Schnittstelle und Build (teilweise geliefert) | Welt, Handles, Lebensdauer, Backend-Auswahl, gepinnter Bullet-Build aus dem Maintainer-Fork und Lizenzprüfung implementiert; Legacy-Adapter und weitere Fähigkeiten offen | Lokale Unit-Tests und SDK-Consumer; Fork-Abruf unter Windows, Linux x64/ARM64 und macOS erfolgreich |
 | P1 – Starrkörper (teilweise geliefert) | Statisch, dynamisch, kinematisch; Box, Kugel, Kapsel, Zylinder, konvexe Hülle, zusammengesetzte Formen; Masse, Schwerpunkt, Trägheit, Gravitation, Reibung, Restitution; lineare und Winkelgeschwindigkeit, Dämpfung, Kräfte, Impulse und Drehmomente | Fallen, Rollen, Kippen, Stapeln, Impulse, Kollision mit gedrehten Körpern; stabile Handles nach Entfernen |
-| P2 – Welt und Abfragen (teilweise geliefert) | Statische Dreiecksnetze, Terrain und CollisionWorld-Brücke einschließlich Türen und residenten Chunks vorhanden; Layer/Masken und Raycast; Dynamische Runtime-Objekte und Kontakt-Normalen integriert; native Character-Sweeps und exakte diskrete Sensoren vorhanden; CCD offen | Terrain/Fallback, Mesh-Raycasts, Türen, entladene/neugeladene Chunks und Körper auf Dreiecksflächen getestet; Runtime-Rollbewegung, Plattform entfernen, Character-Parcours, exakte diskrete Trigger und Play/Stop lokal geprüft; CCD, weitere Kontakt-Ereignisse und Plattform-CI offen |
+| P2 – Welt und Abfragen (teilweise geliefert) | Statische Dreiecksnetze, Terrain und CollisionWorld-Brücke einschließlich Türen und residenten Chunks vorhanden; Layer/Masken und Raycast; Dynamische Runtime-Objekte und Kontakt-Normalen integriert; native Character-Sweeps und exakte diskrete Sensoren und translatorische Starrkörper-CCD vorhanden; Sensor-/Rotations-CCD offen | Terrain/Fallback, Mesh-Raycasts, Türen, entladene/neugeladene Chunks und Körper auf Dreiecksflächen getestet; Runtime-Rollbewegung, Plattform entfernen, Character-Parcours, exakte diskrete Trigger und Play/Stop lokal geprüft; CCD gegen dünne Wände/Mesh/Terrain lokal geprüft; Sensor-/Rotations-CCD, weitere Kontakt-Ereignisse und Plattform-CI offen |
 | P3 – Gelenke | Fest, Scharnier, Schieber, Kugelgelenk; Feder/Dämpfer, Grenzen, Motoren; Lösen bei definierter Bruchkraft | Pendel, Tür, Kette, federnde Plattform und Motor; Constraint-Lebensdauer/Entfernen eines Körpers |
 | P4 – Editor, SDK und KI | Physik-Reiter, Form-Vorschau, Material-Presets, Drag-and-Drop, Collider-/Kontakt-/Ray-Debug, Gizmos, gemeinsamer Inspector-/MCP-Command, Undo/Redo | Echter Editor-Smoke, Speichern/Öffnen/Play/Stop, unveränderte Quelldateien, Screenshots bei großen/kleinen Fenstern |
 | P5 – Erweiterungen | Ragdolls auf Skeletten und bewegte Plattformen, einfache Fahrzeug-Constraints; später Soft Bodies/Stoff nur bei tatsächlichem Bedarf | Ragdoll fällt plausibel; Performance separat belegt; optionale Features belasten kleine Projekte nicht |
@@ -407,8 +512,8 @@ Spezialfunktionen blockiert werden.
 
 ## Daten und Editor-Bedienung
 
-Alte Projektdateien bleiben lesbar. Fehlende neue Eigenschaften erhalten die
-bisherigen Defaults; migrationsbedürftige Änderungen werden versioniert,
+Alte Projektdateien bleiben lesbar. Fehlende neue Eigenschaften erhalten
+dokumentierte Defaults (nativer Kollisionsschutz `ccd`: true); migrationsbedürftige Änderungen werden versioniert,
 getestet und erst nach einer expliziten Datenmigration übernommen. Die
 bisherige Platzierung mit Bodenkontakt (Ursprung unten) muss erhalten bleiben,
 während der Solver intern am Schwerpunkt arbeitet.
@@ -424,7 +529,7 @@ Einfache Oberfläche:
 - **Verbinden**: Scharnier, Feder oder feste Verbindung zwischen zwei Objekten.
 
 Fortgeschrittene Einstellungen wie Dämpfung, Filter, Motor, Gelenkgrenzen,
-CCD und Debug-Layer liegen in der Expertenansicht. Die Presets erzeugen dieselben
+Debug-Layer liegen in der Expertenansicht. Der einfache Kollisionsschutz ist für neue Bälle und Kisten direkt verfügbar und standardmäßig an. Die Presets erzeugen dieselben
 validierten Projektdaten und Commands wie die Expertenansicht und MCP. Jede
 Änderung ist rückgängig machbar. Die Transformationsgriffe sollen später auch
 die Kollisionsform korrekt drehen, nicht nur das sichtbare Mesh.

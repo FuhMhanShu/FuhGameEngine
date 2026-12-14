@@ -29,6 +29,13 @@ void validation() {
     CHECK(!World::backendAvailable(static_cast<WorldBackend>(99)));
     RigidBodyDescription description;
     CHECK(description.valid());
+    description.continuousCollision = true;
+    CHECK(description.valid());
+    description.motion = MotionType::Static;
+    CHECK(!description.valid());
+    description.motion = MotionType::Kinematic;
+    CHECK(!description.valid());
+    description = {};
     description.pose.orientation = {0,0,0,0};
     CHECK(!description.valid());
     description = {};
@@ -119,6 +126,75 @@ void filtersAndHandles() {
     object.radius = std::numeric_limits<float>::infinity();
     object.collider = ColliderType::Sphere;
     CHECK(!world->add(object));
+}
+// Compare identical high-speed bodies with and without native CCD. A single
+// tick crosses the whole 4 cm wall plus the collider diameter in discrete mode.
+void continuousCollision() {
+    const auto wallRun = [](ColliderType collider, bool continuous, bool filtered = false, float size = .2f) {
+        auto world = World::create({{0,0,0}});
+        CHECK(world);
+        RigidBodyDescription wall;
+        wall.motion = MotionType::Static;
+        wall.layer = staticLayer;
+        wall.halfExtents = {.02f, 3, 3};
+        add(*world, wall);
+        RigidBodyDescription projectile;
+        projectile.collider = collider;
+        projectile.radius = size;
+        projectile.height = size * 2.f;
+        projectile.halfExtents = {size, size*2.f, size};
+        projectile.pose.position = {-3,0,0};
+        projectile.continuousCollision = continuous;
+        projectile.mask = filtered ? dynamicLayer : allLayers;
+        const auto id = add(*world, projectile);
+        CHECK(world->setVelocity(id,{360,0,0},{}));
+        run(*world,1);
+        const auto first = world->state(id);
+        CHECK(first);
+        if (continuous && !filtered) {
+            CHECK(first->pose.position.x < 0.f && first->pose.position.x > -1.f);
+            run(*world,20);
+            CHECK(world->state(id)->pose.position.x < 0.f);
+        } else CHECK(first->pose.position.x > 2.9f);
+        return first->pose.position.x;
+    };
+    for (auto shape : {ColliderType::Sphere, ColliderType::Box, ColliderType::Capsule, ColliderType::Cylinder}) {
+        CHECK(wallRun(shape,true) == wallRun(shape,true)); // stable within the same build
+        CHECK(wallRun(shape,false) > 2.9f);
+    }
+    CHECK(wallRun(ColliderType::Sphere,true,true) > 2.9f); // collision masks respected
+    CHECK(wallRun(ColliderType::Sphere,true,false,.05f) < 0.f); // smallest gameplay ball
+
+    // Concave static geometry uses the same native CCD path as a primitive.
+    for (const bool mesh : {false,true}) {
+        auto world = World::create({{0,0,0}});
+        CHECK(world);
+        if (mesh) {
+            StaticMeshDescription surface;
+            surface.triangles = {{{{-4,0,-4},{-4,0,4},{4,0,4}}}, {{{-4,0,-4},{4,0,4},{4,0,-4}}}};
+            CHECK(world->addStaticMesh(surface));
+        } else {
+            HeightfieldDescription field;
+            field.width = field.depth = 2;
+            field.sizeX = field.sizeZ = 8;
+            field.heights = {0,0,0,0};
+            CHECK(world->addHeightfield(field));
+        }
+        RigidBodyDescription projectile;
+        projectile.collider = ColliderType::Sphere;
+        projectile.radius = .2f;
+        projectile.pose.position = {.5f,3,0};
+        projectile.continuousCollision = true;
+        auto id = add(*world,projectile);
+        CHECK(world->setVelocity(id,{0,-360,0},{}));
+        run(*world,1);
+        CHECK(world->state(id)->pose.position.y > 0.f && world->state(id)->pose.position.y < .5f);
+        run(*world,20);
+        CHECK(world->state(id)->pose.position.y > 0.f);
+        // Explicit teleport remains a teleport, not a velocity-driven sweep.
+        CHECK(world->setPose(id,{{0,-3,0},{}}));
+        CHECK(world->state(id)->pose.position.y == -3.f);
+    }
 }
 void convexQueries() {
     auto world = World::create({{0,0,0}});
@@ -360,6 +436,7 @@ int main() {
     fallingAndRotation();
     filtersAndHandles();
     convexQueries();
+    continuousCollision();
     otherShapesAndKinematics();
     removalWakesSleepingBodies();
     complexStaticShapes();

@@ -46,6 +46,18 @@ std::unique_ptr<btCollisionShape> makeShape(const RigidBodyDescription& descript
     return {};
 }
 
+/// Radius of a sphere contained in the actual convex collider. Using the
+/// smallest half extent avoids creating an invisible larger collider for
+/// thin or elongated boxes/cylinders. A capsule always contains its cap sphere.
+float inscribedRadius(const RigidBodyDescription& description) noexcept {
+    switch (description.collider) {
+    case ColliderType::Sphere: case ColliderType::Capsule: return description.radius;
+    case ColliderType::Box: case ColliderType::Cylinder:
+        return std::min({description.halfExtents.x, description.halfExtents.y, description.halfExtents.z});
+    }
+    return 0.f;
+}
+
 // Process-unique, monotonically increasing identities. Zero is reserved.
 std::atomic<std::uint64_t> nextId{1};
 BodyHandle allocateHandle() {
@@ -73,6 +85,11 @@ public:
     explicit BulletWorld(const WorldSettings& settings)
         : dispatcher_(&configuration_), world_(&dispatcher_, &broadphase_, &solver_, &configuration_) {
         world_.setGravity(native(settings.gravity));
+        world_.getDispatchInfo().m_useContinuous = true;
+        // Bullet's default 4 cm CCD allowance is large relative to the
+        // smallest gameplay balls (5 cm radius). Use a 1 mm allowance so
+        // fast small bodies are not effectively point-sized during the cast.
+        world_.getDispatchInfo().m_allowedCcdPenetration = .001f;
         // Single-threaded solver with a stable ordering for repeatable runs.
         world_.getSolverInfo().m_solverMode &= ~SOLVER_RANDMIZE_ORDER;
     }
@@ -146,6 +163,14 @@ private:
         info.m_linearDamping = description.linearDamping;
         info.m_angularDamping = description.angularDamping;
         record->body = std::make_unique<btRigidBody>(info);
+        if (description.continuousCollision) {
+            const float radius = inscribedRadius(description);
+            // Cast when the centre moves more than half the inscribed
+            // radius per tick. The slightly smaller swept sphere leaves room
+            // for the discrete narrow phase to resolve the actual contact.
+            record->body->setCcdMotionThreshold(radius * .5f);
+            record->body->setCcdSweptSphereRadius(radius * .9f);
+        }
         if (description.motion == MotionType::Kinematic) {
             record->body->setCollisionFlags((record->body->getCollisionFlags() & ~btCollisionObject::CF_STATIC_OBJECT)
                                              | btCollisionObject::CF_KINEMATIC_OBJECT);

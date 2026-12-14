@@ -28,7 +28,7 @@ bool RigidBodyDescription::valid() const noexcept {
     if (!pose.valid() || !bounded(mass, 0.f, 1e6f)
         || !bounded(friction, 0.f, 1.f) || !bounded(restitution, 0.f, 1.f)
         || !bounded(linearDamping, 0.f, 1.f) || !bounded(angularDamping, 0.f, 1.f)
-        || layer == 0) return false;
+        || layer == 0 || (continuousCollision && motion != MotionType::Dynamic)) return false;
     switch (motion) {
     case MotionType::Dynamic: if (mass < 1e-3f) return false; break;
     case MotionType::Static: case MotionType::Kinematic: break;

@@ -24,6 +24,7 @@ physics::BodySettings PlayObjects::bodySettings(const project::PlacedGameObject&
     settings.mass = float(body.mass);
     settings.bounce = float(body.bounce);
     settings.friction = float(body.friction);
+    settings.continuousCollision = body.continuousCollision;
     return settings;
 }
 
