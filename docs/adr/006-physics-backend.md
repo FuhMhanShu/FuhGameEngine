@@ -2,7 +2,7 @@
 
 **Status und Datum:** Angenommen, 14. Dezember 2026. Bullet ist der Standard
 der neuen Schnittstelle; die bisherige Runtime migriert erst bei nachgewiesener
-Kompatibilität. Maintainer-Fork angefordert, Erstellung steht noch aus.
+Kompatibilität. Der Maintainer-Fork ist verfügbar und Standard-Quelle.
 **Bezug:** E-2, PHY-1–PHY-13, vorgezogenes M4-Teilprojekt.
 
 ## Ausgangslage
@@ -40,9 +40,9 @@ bleiben Editor, MCP, serialisierte Daten und Gameplay unabhängig vom Solver.
 
 - Bullet 3.25 ist auf `2c204c49e56ed15ec5fcfa71d199ab6d6570b3f5`
   festgesetzt. Standard: `FUHGAME_ENABLE_BULLET=ON`; explizites Opt-out OFF.
-  Der gewünschte Fork `FuhMhanShu/bullet3` wird als Standard-Quelle
-  gesetzt, sobald seine Verfügbarkeit und dieser Commit verifiziert sind.
-  Bis dahin verweist der Repository-Cache-Eintrag transparent auf Upstream.
+  Der öffentliche [Maintainer-Fork](https://github.com/FuhMhanShu/bullet3)
+  ist Standard-Quelle; dieselbe gepinnte Revision ist im Fork verifiziert.
+  Die Upstream-Herkunft und die Lizenzhinweise bleiben erhalten.
   Lokaler Checkout und Repository/Revision sind per CMake überschreibbar.
 - Bullet-Kern ist laut Upstream unter zlib lizenziert (Ausnahmen bei Extras
   und Drittbibliotheken); Lizenztexte und konkrete eingebundene Dateien

@@ -4,11 +4,15 @@
 | --- | --- | --- |
 | FuhGlGraphics | cb51c6b0c922db56d54a50289cc29436b7b666f1 | [Source-Available v1.0](licenses/FuhGlGraphics.txt) |
 | FuhGLCore | 2dea2539a518769685e093e6f28e35844b8e7ff4 | [MIT](licenses/FuhGLCore.txt) |
-| Bullet Physics (3.25, native CPU-Module) | 2c204c49e56ed15ec5fcfa71d199ab6d6570b3f5 | [zlib](licenses/Bullet.txt), zusätzliche Dateihinweise unten |
+| [Bullet Physics (3.25, native CPU-Module, Maintainer-Fork)](https://github.com/FuhMhanShu/bullet3) | 2c204c49e56ed15ec5fcfa71d199ab6d6570b3f5 | [zlib](licenses/Bullet.txt), zusätzliche Dateihinweise unten |
 
 Powered by FuhGlGraphics by FuhMhanShu · [Projekt](https://github.com/FuhMhanShu/FuhGlGraphics)
 
 ## Bullet Physics
+
+Quelle: [FuhMhanShu/bullet3](https://github.com/FuhMhanShu/bullet3), Fork des
+[Bullet Physics SDK](https://github.com/bulletphysics/bullet3). Der Commit-Pin
+bleibt identisch zur zuvor geprüften Upstream-Revision.
 
 Standardmäßig werden nur die CPU-Module LinearMath, BulletCollision und
 BulletDynamics gebaut. Keine Beispiele, Extras, Python-Bindings oder OpenCL.

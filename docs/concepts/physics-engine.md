@@ -69,13 +69,14 @@ Stop verändert das bearbeitete Level-Dokument nicht.
   (`2c204c49e56ed15ec5fcfa71d199ab6d6570b3f5`). Installed-SDK-Consumer
   benötigt keine Bullet-Header und keine separat installierte Bullet-Library.
   Attribution und ergänzende Lizenzen: [THIRD_PARTY.md](../../THIRD_PARTY.md).
-- **Fork:** Gewünschte Standard-Quelle ist `FuhMhanShu/bullet3`. Die
-  Erstellung des GitHub-Forks benötigt Zugriff auf eine angemeldete
-  GitHub-Sitzung und ist noch nicht bestätigt. Bis dahin wird exakt dieselbe
-  gepinnte Revision aus dem öffentlichen Upstream bezogen; kein Verweis auf
-  ein nicht verfügbares Repository. Ein vorhandener Fork kann mit
-  `-DFUHGAME_BULLET_REPOSITORY=https://github.com/FuhMhanShu/bullet3.git` verwendet
-  werden, der Commit-Pin bleibt gleich.
+- **Fork:** Der öffentliche [FuhMhanShu/bullet3](https://github.com/FuhMhanShu/bullet3)
+  ist jetzt die Standard-Bezugsquelle. Die bereits getestete Revision
+  [2c204c49](https://github.com/FuhMhanShu/bullet3/commit/2c204c49e56ed15ec5fcfa71d199ab6d6570b3f5)
+  bleibt unverändert. Kein automatischer Wechsel auf einen beweglichen Branch.
+  Bereits konfigurierte Build-Verzeichnisse behalten explizite Cache-Werte;
+  dort setzt `cmake -S . -B build -U FUHGAME_BULLET_REPOSITORY` die
+  Repository-Auswahl auf den neuen Standard zurück. Andere Checkouts bleiben
+  über die CMake-Optionen möglich.
 
 ### Build und Beispiel
 
@@ -133,14 +134,14 @@ prüft insbesondere Validierung, Fall/Schlafzustand, Kräfte/Drehimpulse,
 kinematische Pose, Raycast/Masken, Entfernen, nicht wiederverwendete
 Handles, Entfernen einer Auflage und Wiederholbarkeit im selben Build.
 Beide Screenshots stammen aus dem echten EGL-Framebuffer. Noch offen:
-Plattform-CI, Fremd-Hardware, Fork-Pin, Legacy-Adapter/Terrain-Brücke,
+CI für den Fork-Abruf, Fremd-Hardware, Legacy-Adapter/Terrain-Brücke,
 komplexe Formen, Kontakte/Trigger/CCD, Gelenke und Editorintegration.
 
 ## Reihenfolge und Abnahme
 
 | Stufe | Lieferumfang | Nachweis |
 | --- | --- | --- |
-| P0 – Schnittstelle und Build (teilweise geliefert) | Welt, Handles, Lebensdauer, Backend-Auswahl, gepinnter Bullet-Build und Lizenzprüfung implementiert; Fork-Pin, Legacy-Adapter und weitere Fähigkeiten offen | Lokale Unit-Tests und SDK-Consumer; Windows, Linux x64/ARM64, macOS noch abzunehmen |
+| P0 – Schnittstelle und Build (teilweise geliefert) | Welt, Handles, Lebensdauer, Backend-Auswahl, gepinnter Bullet-Build aus dem Maintainer-Fork und Lizenzprüfung implementiert; Legacy-Adapter und weitere Fähigkeiten offen | Lokale Unit-Tests und SDK-Consumer; Windows, Linux x64/ARM64, macOS mit derselben Bullet-Revision aus Upstream erfolgreich; neuer Fork-Abruf noch per CI zu bestätigen |
 | P1 – Starrkörper (teilweise geliefert) | Statisch, dynamisch, kinematisch; Box, Kugel, Kapsel, Zylinder, konvexe Hülle, zusammengesetzte Formen; Masse, Schwerpunkt, Trägheit, Gravitation, Reibung, Restitution; lineare und Winkelgeschwindigkeit, Dämpfung, Kräfte, Impulse und Drehmomente | Fallen, Rollen, Kippen, Stapeln, Impulse, Kollision mit gedrehten Körpern; stabile Handles nach Entfernen |
 | P2 – Welt und Abfragen | Level-/Dungeon-/Geo-Kollision, statische Dreiecksnetze und Terrain; Layer und Masken, Raycast, Sweep, Overlap, stabile Kontakt-/Sensor-Ereignisse; dynamische Broadphase, Schlafzustand, CCD | Charakter-Parcours, Chunk-Wechsel ohne Durchfallen, Trigger Enter/Stay/Exit, schnelle Kugel gegen dünne Wand, bestehende Welten und Play/Stop |
 | P3 – Gelenke | Fest, Scharnier, Schieber, Kugelgelenk; Feder/Dämpfer, Grenzen, Motoren; Lösen bei definierter Bruchkraft | Pendel, Tür, Kette, federnde Plattform und Motor; Constraint-Lebensdauer/Entfernen eines Körpers |
@@ -192,7 +193,7 @@ die Kollisionsform korrekt drehen, nicht nur das sichtbare Mesh.
 
 ## Grenzen
 
-Noch offen: Fork-Aktivierung, restlicher API-Ausbau, CollisionWorld-Brücke,
+Noch offen: restlicher API-Ausbau, CollisionWorld-Brücke,
 Gelenke, Editor-Anbindung und Leistungs-/Determinismusmessungen auf Zielhardware.
 Die vorhandene Runtime-Physik bleibt bis zum bestandenen Kompatibilitäts- und
 Plattformtest aktiv.

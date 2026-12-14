@@ -32,8 +32,8 @@ endif()
 
 option(FUHGAME_ENABLE_BULLET "Build the default native Bullet physics backend" ON)
 set(FUHGAME_BULLET_DIR "" CACHE PATH "Optional local Bullet source checkout")
-set(FUHGAME_BULLET_REPOSITORY "https://github.com/bulletphysics/bullet3.git" CACHE STRING
-    "Bullet source repository (override with the maintainer's fork)")
+set(FUHGAME_BULLET_REPOSITORY "https://github.com/FuhMhanShu/bullet3.git" CACHE STRING
+    "Bullet source repository (maintainer fork by default)")
 set(FUHGAME_BULLET_GIT_TAG "2c204c49e56ed15ec5fcfa71d199ab6d6570b3f5" CACHE STRING
     "Pinned Bullet revision (3.25)")
 if(FUHGAME_ENABLE_BULLET)
