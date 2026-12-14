@@ -525,9 +525,8 @@ public:
         if (screen) screen->framebuffer.bind(); else fuhgl::Framebuffer::unbind();
         gl::viewport(0,0,w,h); gl::clearColor(0.075f,0.09f,0.12f,1);
         gl::clear(gl::ClearBit::Color | gl::ClearBit::Depth);
-        uiRoot.scale = 1.f;
-        uiScale_ = 1.f;
-        relayout(w, h);
+        uiRoot.scale = std::min(float(w)/width,float(h)/height);
+        uiScale_ = uiRoot.scale;
         uiRoot.setSize(w,h); uiRoot.update(dt); uiRoot.render();
     }
     /// Synthetic gesture through the real UI dispatch (used by --drag and smoke tests).
@@ -1849,15 +1848,18 @@ int main(int argc, char** argv) {
     input.onUnhandled = [&shell](const ui::Event& event) { shell.onUnhandled(event); };
     auto previous = std::chrono::steady_clock::now();
     while (!window.shouldClose()) {
-        window.pollEvents(); input.update();
-        const auto now = std::chrono::steady_clock::now();
         const int w = window.framebufferWidth(), h = window.framebufferHeight();
         if (w > 0 && h > 0) {
-            shell.frame(w,h,nullptr,std::min(0.1f,std::chrono::duration<float>(now-previous).count()));
+            // Sync pointer scale BEFORE pollEvents so mouse coords match the UI scale:
             const float ws = float(window.width() > 0 ? window.width() : 1);
             const float hs = float(window.height() > 0 ? window.height() : 1);
-            const float us = shell.uiScale_ > 0.f ? shell.uiScale_ : 1.f;
+            const float us = std::min(float(w)/width,float(h)/height);
             input.setPointerScale(float(w)/ws/us, float(h)/hs/us);
+        }
+        window.pollEvents(); input.update();
+        const auto now = std::chrono::steady_clock::now();
+        if (w > 0 && h > 0) {
+            shell.frame(w,h,nullptr,std::min(0.1f,std::chrono::duration<float>(now-previous).count()));
             window.swapBuffers();
         }
         previous = now;
