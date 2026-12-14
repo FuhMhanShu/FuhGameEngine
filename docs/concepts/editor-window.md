@@ -72,6 +72,8 @@ CLI-Mausaktionen werden jetzt ebenfalls über den Eingabeadapter geleitet.
 
 ## Screenshots aus dem tatsächlichen OpenGL-Framebuffer
 
+Stand der responsiven Retro-Oberfläche vor der [Erweiterung der Editor-Kamera](editor-camera.md).
+
 Standardfenster, 1120 × 720: kompaktere Controls, klare Hierarchie und
 beibehaltene Pixelschrift.
 
