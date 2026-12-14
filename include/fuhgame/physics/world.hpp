@@ -139,6 +139,18 @@ public:
     virtual bool step(float seconds) = 0;
     /// Touching contacts from the latest tick, including resting contacts.
     virtual std::vector<WorldContact> contacts() const = 0;
+    /// Translate a transient convex shape without rotating it. Its pose is
+    /// the start centre, its collider/size and layer/mask specify the query;
+    /// material and motion are not used. Returns the earliest blocking hit
+    /// (contact normal points out of the hit surface). Separating/tangential
+    /// contacts are ignored. Invalid queries and misses both return nullopt.
+    virtual std::optional<WorldRayHit> sweep(const RigidBodyDescription& shape,
+        fuhgl::math::Vec3 target, BodyHandle ignore = {}) const = 0;
+    /// Strict shape overlap at the given pose, not bounding-box overlap.
+    /// Results are unique, sorted by handle. Touching and invalid queries
+    /// return no overlaps; queries never register or move a solver body.
+    virtual std::vector<BodyHandle> overlap(const RigidBodyDescription& shape,
+        BodyHandle ignore = {}) = 0;
     /// Closest segment hit, filtered by collision layer/mask, including static
     /// and dynamic objects. Nullopt also represents an invalid segment.
     virtual std::optional<WorldRayHit> raycast(fuhgl::math::Vec3 start,

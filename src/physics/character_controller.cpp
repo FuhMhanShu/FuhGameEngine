@@ -187,4 +187,170 @@ bool CharacterController::step(const CollisionWorld& world, CharacterState& stat
     return true;
 }
 
+
+namespace {
+// Keep a small gap from solved contacts; otherwise finite-precision convex
+// casts can immediately collide with the same surface on the next tick.
+constexpr float nativeSkin = .002f;
+
+struct NativeMove {
+    Vec3 feet;
+    std::optional<WorldRayHit> hit;
+};
+
+NativeMove sweepCapsule(const CharacterController& controller, World& solver, Vec3 start, Vec3 offset) {
+    const float distance = length(offset);
+    if (distance < 1e-6f) return {start, {}};
+    const auto shape = controller.capsuleAt(start);
+    const auto hit = solver.sweep(shape, shape.pose.position + offset);
+    if (!hit) return {start + offset, {}};
+    // Retreat along the cast direction by at most skin, never backtrack.
+    const float fraction = std::clamp(hit->fraction - nativeSkin / distance, 0.f, 1.f);
+    return {start + offset * fraction, hit};
+}
+
+bool residentPosition(const CollisionWorld& source, Vec3 feet, float radius) {
+    TerrainSample sample;
+    return source.sampleTerrain(feet.x, feet.z, sample) && source.chunksReady(feet.x, feet.z, radius);
+}
+
+// A rounded capsule touching the edge of a horizontal stair receives an
+// oblique shape normal. Confirm the top on that same collider with a short
+// inward face ray so a real ledge is walkable but a steep ramp is not.
+bool walkableSupport(const CharacterController& controller, World& solver, const WorldRayHit& contact,
+                     float minNormalY) {
+    if (contact.normal.y >= minNormalY) return true;
+    if (contact.normal.y <= .01f) return false;
+    const Vec3 lateral{contact.normal.x, 0, contact.normal.z};
+    if (lengthSq(lateral) < 1e-6f) return false;
+    const Vec3 inset = contact.position - normalize(lateral) * .025f;
+    const auto face = solver.raycast(inset + Vec3{0,.10f,0}, inset - Vec3{0,.15f,0},
+        controller.settings().collisionMask & ~characterLayer, characterLayer);
+    return face && face->body == contact.body && face->normal.y >= minNormalY;
+}
+
+// Move on one axis. A grounded obstruction can be negotiated by a bounded
+// up/across/down sequence; the capsule must fit under ceilings and the final
+// support must be walkable. Tall walls cannot be stepped onto.
+void moveNativeAxis(const CharacterController& controller, const CollisionWorld& source, World& solver,
+                    CharacterState& state, Vec3 offset, float minNormalY) {
+    if (lengthSq(offset) < 1e-12f) return;
+    const auto& settings = controller.settings();
+    const Vec3 start = state.feet;
+    if (!residentPosition(source, start + offset, settings.radius)) return;
+    const auto direct = sweepCapsule(controller, solver, start, offset);
+    if (!direct.hit || !state.grounded || settings.stepHeight < nativeSkin) {
+        state.feet = direct.feet;
+        return;
+    }
+    const auto raised = sweepCapsule(controller, solver, start, {0, settings.stepHeight + nativeSkin, 0});
+    const auto across = sweepCapsule(controller, solver, raised.feet, offset);
+    if (!across.hit) {
+        const auto support = sweepCapsule(controller, solver, across.feet,
+            {0, -(raised.feet.y - start.y + settings.stepHeight + 2.f * nativeSkin), 0});
+        if (support.hit && walkableSupport(controller, solver, *support.hit, minNormalY) &&
+            // At a rounded edge the capsule feet can be well below the
+            // actual obstacle top. Check the contact height too, otherwise
+            // repeated ticks would scale a ledge taller than stepHeight.
+            support.hit->position.y <= start.y + settings.stepHeight + 2.f * nativeSkin &&
+            support.feet.y <= start.y + settings.stepHeight + 2.f * nativeSkin) {
+            state.feet = support.feet;
+            return;
+        }
+    }
+    state.feet = direct.feet;
+}
+
+void moveNativeVertical(const CharacterController& controller, World& solver,
+                        CharacterState& state, float dt, float minNormalY) {
+    const auto& settings = controller.settings();
+    state.verticalVelocity -= settings.gravity * dt;
+    const float displacement = state.verticalVelocity * dt;
+    if (displacement > 0.f) {
+        const auto raised = sweepCapsule(controller, solver, state.feet, {0, displacement, 0});
+        state.feet = raised.feet;
+        if (raised.hit) state.verticalVelocity = 0.f;
+        state.grounded = false;
+        return;
+    }
+    // Snap only to actual walkable support. A drop-off greater than the step
+    // height falls under gravity rather than teleporting down the cliff.
+    const float snap = state.grounded ? settings.stepHeight + nativeSkin : -displacement;
+    const float probeDistance = std::max(-displacement, snap);
+    const auto support = sweepCapsule(controller, solver, state.feet, {0, -probeDistance, 0});
+    if (support.hit && walkableSupport(controller, solver, *support.hit, minNormalY)) {
+        state.feet = support.feet;
+        state.verticalVelocity = 0.f;
+        state.grounded = true;
+        return;
+    }
+    // On steep surfaces the gravity cast may still block penetration, but
+    // they are not counted as grounded and cannot grant another jump.
+    const auto falling = sweepCapsule(controller, solver, state.feet, {0, displacement, 0});
+    state.feet = falling.feet;
+    if (falling.hit) state.verticalVelocity = 0.f;
+    state.grounded = false;
+}
+} // namespace
+
+RigidBodyDescription CharacterController::capsuleAt(Vec3 feet) const noexcept {
+    RigidBodyDescription description;
+    description.motion = MotionType::Kinematic;
+    description.collider = ColliderType::Capsule;
+    description.radius = settings_.radius;
+    description.height = settings_.height - 2.f * settings_.radius;
+    description.pose.position = feet + Vec3{0, settings_.height * .5f, 0};
+    description.layer = characterLayer;
+    description.mask = settings_.collisionMask & ~characterLayer;
+    return description;
+}
+
+bool CharacterController::alignNative(const CollisionWorld& source, World& solver, CharacterState& state) const {
+    if (!validSettings() || !finite(state.feet) || !residentPosition(source, state.feet, settings_.radius)) return false;
+    const float minNormalY = std::cos(settings_.maxSlopeDegrees * kPi / 180.f);
+    // The generator candidate uses bilinear terrain. A capsule can need a
+    // slightly higher start on a slope; try smaller lifts under low ceilings.
+    const float lift = settings_.stepHeight + settings_.radius + nativeSkin;
+    for (float scale : {1.f, .75f, .5f, .25f, 0.f}) {
+        const Vec3 start = state.feet + Vec3{0, lift * scale, 0};
+        if (!solver.overlap(capsuleAt(start)).empty()) continue;
+        const auto support = sweepCapsule(*this, solver, start, {0, -(lift * scale + lift), 0});
+        if (!support.hit || !walkableSupport(*this, solver, *support.hit, minNormalY) ||
+            !solver.overlap(capsuleAt(support.feet)).empty()) continue;
+        state = {support.feet, 0.f, true};
+        return true;
+    }
+    return false;
+}
+
+bool CharacterController::stepNative(const CollisionWorld& source, World& solver, CharacterState& state,
+                                     Vec2 movement, bool jump, float seconds) const {
+    TerrainSample sample;
+    if (!validSettings() || !capsuleAt(state.feet).valid() || !std::isfinite(state.verticalVelocity) ||
+        !std::isfinite(movement.x) || !std::isfinite(movement.y) || !(seconds > 0.f && seconds <= .1f) ||
+        !source.sampleTerrain(state.feet.x, state.feet.z, sample)) return false;
+    movement.x = std::clamp(movement.x, -1.f, 1.f);
+    movement.y = std::clamp(movement.y, -1.f, 1.f);
+    if (lengthSq(movement) > 1.f) movement = normalize(movement);
+    const float horizontalDistance = settings_.walkSpeed * seconds * length(movement);
+    const float verticalSpeed = jump && state.grounded ? settings_.jumpSpeed : std::abs(state.verticalVelocity);
+    const float distance = std::max(horizontalDistance, (verticalSpeed + settings_.gravity * seconds) * seconds);
+    const float limit = settings_.radius * .5f;
+    if (!std::isfinite(distance) || distance / limit > 128.f) return false;
+    const int substeps = std::max(1, int(std::ceil(distance / limit)));
+    const float dt = seconds / float(substeps);
+    const auto displacement = movement * (settings_.walkSpeed * dt);
+    const float minNormalY = std::cos(settings_.maxSlopeDegrees * kPi / 180.f);
+    CharacterState next = state;
+    if (jump && next.grounded) { next.grounded = false; next.verticalVelocity = settings_.jumpSpeed; }
+    for (int step = 0; step < substeps; ++step) {
+        moveNativeAxis(*this, source, solver, next, {displacement.x, 0, 0}, minNormalY);
+        moveNativeAxis(*this, source, solver, next, {0, 0, displacement.y}, minNormalY);
+        moveNativeVertical(*this, solver, next, dt, minNormalY);
+        if (!capsuleAt(next.feet).valid() || !std::isfinite(next.verticalVelocity)) return false;
+    }
+    state = next;
+    return true;
+}
+
 } // namespace fuhgame::physics

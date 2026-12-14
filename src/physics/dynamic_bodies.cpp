@@ -45,6 +45,18 @@ bool DynamicBodies::enableBullet(CollisionWorld& source) {
     return true;
 }
 
+World* DynamicBodies::queryWorld(CollisionWorld& source) {
+    if (!bullet_ || &bullet_->source != &source || !bullet_->bridge.synchronize()) return nullptr;
+    return bullet_->world.get();
+}
+
+std::optional<std::size_t> DynamicBodies::bodyIndex(BodyHandle handle) const noexcept {
+    if (!handle || !bullet_) return {};
+    for (std::size_t index = 0; index < bodies_.size(); ++index)
+        if (bodies_[index].handle == handle && !bodies_[index].state.lost) return index;
+    return {};
+}
+
 bool DynamicBodies::add(const BodySettings& settings, Vec3 center, CollisionWorld& world, std::size_t& index) {
     if (!settings.valid() || !finite(center) || bodies_.size() >= maxBodies ||
         (bullet_ && &world != &bullet_->source)) return false;
@@ -198,10 +210,10 @@ void DynamicBodies::collidePairs() {
         }
 }
 
-bool DynamicBodies::step(CollisionWorld& world, float seconds, const Aabb* obstacle) {
+bool DynamicBodies::step(CollisionWorld& world, float seconds, const Aabb* obstacle, bool capsule) {
     if (!(seconds > 0.f && seconds <= 0.1f)) return false;
     impacts_.clear();
-    if (bullet_) return stepBullet(world, seconds, obstacle);
+    if (bullet_) return stepBullet(world, seconds, obstacle, capsule);
     // Substeps: no body moves more than a third of its smallest half extent.
     int substeps = 1;
     for (const auto& body : bodies_) {
@@ -251,10 +263,9 @@ bool DynamicBodies::step(CollisionWorld& world, float seconds, const Aabb* obsta
 }
 
 
-bool DynamicBodies::stepBullet(CollisionWorld& source, float seconds, const Aabb* obstacle) {
+bool DynamicBodies::stepBullet(CollisionWorld& source, float seconds, const Aabb* obstacle, bool capsule) {
     auto& runtime = *bullet_;
     if (&source != &runtime.source || (obstacle && !obstacle->valid())) return false;
-    if (bodies_.empty()) return true; // no native terrain allocation for empty levels
     auto& solver = *runtime.world;
     // A single native world owns all dynamic bodies, plus the static-world
     // mirror. CPU character followers are excluded by StaticWorldBridge.
@@ -262,20 +273,27 @@ bool DynamicBodies::stepBullet(CollisionWorld& source, float seconds, const Aabb
     if (obstacle) {
         const Vec3 half = (obstacle->maximum - obstacle->minimum) * .5f;
         const BodyPose pose{obstacle->minimum + half, {}};
-        if (!runtime.player || lengthSq(half - runtime.playerHalf) > 1e-8f) {
+        if (!runtime.player || lengthSq(half - runtime.playerHalf) > 1e-8f || runtime.playerCapsule != capsule) {
             if (runtime.player) solver.remove(runtime.player);
             runtime.player = {};
             RigidBodyDescription proxy;
             proxy.motion = MotionType::Kinematic;
             proxy.pose = pose;
             proxy.halfExtents = half;
-            proxy.layer = staticLayer;
+            if (capsule) {
+                if (std::fabs(half.x - half.z) > .001f || half.y < half.x) return false;
+                proxy.collider = ColliderType::Capsule;
+                proxy.radius = half.x;
+                proxy.height = 2.f * (half.y - half.x);
+            }
+            proxy.layer = characterLayer;
             proxy.mask = dynamicLayer;
             proxy.restitution = 1.f;
             const auto handle = solver.add(proxy);
             if (!handle) return false;
             runtime.player = *handle;
             runtime.playerHalf = half;
+            runtime.playerCapsule = capsule;
         } else if (!solver.setKinematicTarget(runtime.player, pose)) return false;
     } else if (runtime.player) {
         solver.remove(runtime.player);

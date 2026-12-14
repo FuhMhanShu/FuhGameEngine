@@ -1,6 +1,7 @@
 #pragma once
 
 #include <fuhgame/physics/collision_world.hpp>
+#include <fuhgame/physics/world.hpp>
 
 namespace fuhgame::physics {
 
@@ -21,10 +22,10 @@ struct CharacterState {
     bool grounded = false;
 };
 
-/// First kinematic character controller: exact generator height under the feet
-/// and conservative upright capsule envelope against static boxes/mesh triangles. Axis sweeps
-/// use bounded substeps and slide along blocked axes. No GL, dynamic bodies,
-/// exact capsule sweeps, swimming or moving-platform support yet.
+/// Kinematic character controller. The legacy SDK path uses the generator
+/// height and conservative CPU envelope; the native runtime uses convex
+/// capsule sweeps against actual Bullet shapes. Both stay GL-free and keep
+/// fixed-step input, step height, jump and resident-chunk safety gating.
 class CharacterController {
 public:
     explicit CharacterController(CharacterSettings settings = {}) noexcept : settings_(settings) {}
@@ -36,6 +37,15 @@ public:
     /// Jump is a press edge. Invalid input or excessive tick leaves state intact.
     bool step(const CollisionWorld& world, CharacterState& state, fuhgl::math::Vec2 movement,
               bool jump, float seconds) const noexcept;
+    /// Build the same capsule for movement, native player proxy and push probes.
+    RigidBodyDescription capsuleAt(fuhgl::math::Vec3 feet) const noexcept;
+    /// Refine the existing spawn candidate onto actual native support, without
+    /// mutating the world. The legacy placement search and level bounds remain.
+    bool alignNative(const CollisionWorld& source, World& solver, CharacterState& state) const;
+    /// Native fixed tick. The borrowed solver must already mirror the source.
+    /// The native player layer is excluded so the player never hits itself.
+    bool stepNative(const CollisionWorld& source, World& solver, CharacterState& state,
+                    fuhgl::math::Vec2 movement, bool jump, float seconds) const;
 private:
     bool validSettings() const noexcept;
     CharacterSettings settings_;

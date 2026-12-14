@@ -28,7 +28,15 @@ int main() {
         field.heights = {1,1,1,1};
         const auto terrain = physics->addHeightfield(field);
         const auto hit = physics->raycast({0,5,0},{0,-5,0},fuhgame::physics::terrainLayer);
-        if (!terrain || !hit || hit->body != *terrain || !physics->remove(*terrain)) return 1;
+        if (!terrain || !hit || hit->body != *terrain) return 1;
+        fuhgame::physics::RigidBodyDescription probe;
+        probe.collider = fuhgame::physics::ColliderType::Sphere;
+        probe.radius = .5f;
+        probe.pose.position = {0, 3, 0};
+        const auto swept = physics->sweep(probe, {0,0,0});
+        probe.pose.position = {0, 1, 0};
+        if (!swept || swept->body != *terrain || physics->overlap(probe).empty() ||
+            !physics->remove(*terrain)) return 1;
     }
     // A real gameplay component uses the correct backend through the SDK,
     // including the explicit no-Bullet build, without any renderer context.
@@ -48,6 +56,12 @@ int main() {
         objects.bodies().usingBullet() != fuhgame::physics::World::backendAvailable()) return 1;
     if (!objects.step(collision, 1.f/60.f, {4, 0, 4}, {}, {}, 1) ||
         objects.placementOffset("crate").y >= 0.f) return 1;
+    fuhgame::physics::CharacterController controller;
+    fuhgame::physics::CharacterState character;
+    if (!controller.spawn(collision, -3, 0, character) ||
+        !objects.alignPlayer(collision, controller, character) ||
+        !objects.movePlayer(collision, controller, character, {1,0}, false, 1.f/60.f) ||
+        character.feet.x <= -3.f || !character.grounded) return 1;
     // Exercise the new headless API through the installed CMake package.
     fuhgame::project::Manifest project;
     project.projectId = "package-consumer";

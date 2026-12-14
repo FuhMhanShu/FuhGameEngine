@@ -110,7 +110,7 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `game_play`, `game_stop` | Isolierte Play-Sitzung des aktuellen (auch ungespeicherten) Levels starten/beenden; ohne Welt auf flachem Boden |
 | `game_pause` | `{"paused": bool}`: Spieltakt anhalten/fortsetzen |
 | `game_step` | `ticks` (1–600 feste 1/60-s-Schritte), optional `move` [x, z], `jump` und `interact` (nächste Tür öffnen/schließen); auch pausiert |
-| `game_state` | Laufend/pausiert, Ticks, Spielerposition, Kollisions-Chunks, Entities, Türen, Körper (`backend`, `total`, `moving`, `impacts`, `list` mit Position und Quaternion XYZW), Zonen (`fired`, `inside`) und die letzten zehn Meldungen |
+| `game_state` | Laufend/pausiert, Ticks, Spielerposition, Kollisions-Chunks, Entities, Türen, Körper (`backend`, `total`, `moving`, `impacts`, `list` mit Position und Quaternion XYZW), Zonen (`fired`, `inside`), `characterCollider` (`capsule`/`envelope`), `triggerEvents` (`enter`/`stay`/`exit` des letzten Ticks) und die letzten zehn Meldungen |
 | `project_save` | Explizit speichern: Manifest (falls geändert), dann Startlevel |
 
 Der Headless-Test `editor_session` prüft Validierung, Rollback, Undo/Redo, Transaktionen, Log, Replay, History-Grenze, Save/Reload und MCP. Der Ubuntu-Smoke startet echte StdIO-MCP-Requests und rendert den Editor vor und nach einem KI-Command in einen GL-Framebuffer. `tools/editor/smoke.py` prüft Pixel und die unveränderten Projektdateien und erzeugt PNG-Aufnahmen. Der [Player](../entwickler.md#player-mit-geo-welt) startet ein so gespeichertes Projekt. Noch offen: Live-Nachweis der Overpass-Abfrage, Wasserflächen und Materialien in der Geo-Vorschau, vollständige Abnahme großer Welten, vollständiger Szenenbaum, assetbasierte Mesh-/Materialvorschau, Asset-Import, weitere Komponenten, langfristige Performance. Der Dungeon-Stil bleibt unabhängig. Die [direkte Objektbearbeitung](editor-gizmos.md) ergänzt die Shell um Picking und transaktionale Transformationsgriffe.
@@ -246,18 +246,18 @@ wird ein inhaltsgleiches Prefab (`ball-1`, `box-2`, …) wiederverwendet, sonst 
 fremde Dateien werden übersprungen, mit `id` abgewiesen, nie überschrieben.
 
 Der Viewport zeichnet Körper in ihrer Form mit gestrichelter Fall-Linie und Zonen als grünen Rahmen;
-in der Play-Sitzung fallen die Körper, ausgelöste Einmal-Zonen werden grau und die Meldung erscheint
-unter „Meldungen“. Die Simulation steckt GL-frei in `physics::DynamicBodies` (achsenparallele Boxen und
-Kugeln ohne Drehung, Schwerkraft, Substeps, Gelände, statische Boxen, Mesh-Böden und -Wände per Strahl,
-Körper untereinander, Stapeln, Reibung) und `physics::TriggerZones`; `runtime::PlayObjects` verbindet
-sie mit den Komponenten, lässt den Spieler Körper schieben und sammelt die Meldungen. Jeder Körper hat
-eine mitbewegte Box (`dynamicLayer`) in der `CollisionWorld`, daher stößt die Figur an ihn und kann auf
-Kisten stehen. Der Player nutzt dieselbe Klasse und zeigt Meldungen im Fenstertitel. Für Skripte zieht
-`--drag game:ball|box|heavy|trigger X Y` einen Baustein.
+in der Play-Sitzung fallen und drehen sich native Körper, belegte Zonen werden gelb, verbrauchte
+Einmal-Zonen grau. Beim Eintritt erscheint die Nachricht unter „Meldungen“. `runtime::PlayObjects`
+verbindet die GL-freie Physik mit den Komponenten: Standard ist Bullet (native Starrkörper, Kapsel-Sweeps,
+exakte diskrete Sensor-Overlaps), der explizite Build ohne Bullet behält die frühere Hüllkasten-Abfrage.
+Der Player verwendet denselben Adapter. Für Skripte zieht `--drag game:ball|box|heavy|trigger X Y` einen
+Baustein. Details und reproduzierbare Screenshots: [Physik-Konzept](physics-engine.md#p2--native-charakterkapsel-und-trigger-dritte-lieferung).
 
 ![Reiter „Spiel“](../images/tutorial/spiel-bausteine.png)
 
-Noch offen: Drehung, Schlafzustand, Broadphase für sehr viele Körper, Aktionen statt Meldungen (M5).
+![Native Charakterkapsel in einer aktiven Zone](../images/physics-character-36.png)
+
+Noch offen: CCD, Gelenke, Collider-Gizmos, Aktionen statt Meldungen (M5) und Leistungsabnahme.
 
 ### Play-Sitzung
 

@@ -1,10 +1,11 @@
 # Ausbau zu einer vollwertigen 3D-Physik-Engine
 
 Stand: 14.12.2026 · vorgezogenes M4-Teilprojekt, vor dem visuellen Asset-Browser.
-Status: **P0/P1 und zwei P2-Lieferungen implementiert**. Native Bullet-Integration,
+Status: **P0/P1 und drei P2-Lieferungen implementiert**. Native Bullet-Integration,
 3D-Starrkörper, statische komplexe Collider und die CollisionWorld-Brücke
 stehen bereit. Player und Editor benutzen Bullet für dynamische Spielobjekte;
-CharacterController und Trigger-Abfragen bleiben zunächst bei CollisionWorld.
+Charakterbewegung und Trigger-Abfragen nutzen nun ebenfalls native
+Bullet-Formen; reine Leichtbau-Builds behalten CollisionWorld.
 
 ## Ziel
 
@@ -292,13 +293,101 @@ steht noch aus.
 
 ### Grenzen dieser Lieferung
 
-CharacterController-Bewegung und Trigger-Zonen verwenden weiterhin
-CPU-AABBs (kein Bullet-Sweep und keine exakten Sensor-Kontakte). Die
+In dieser zweiten P2-Lieferung verwendeten CharacterController und
+Trigger noch CPU-AABBs; die dritte Lieferung unten ersetzt diese Abfragen. Die
 ursprüngliche Editor-Rotation einer Platzierung wird wie bisher nicht auf
 die Collider übertragen; neu ist die **simulierte** Drehung beim Spielen.
 Vollständige Entity-/Mesh-Kopplung, CCD, Gelenke, Collider-Gizmos,
 genaue Kontakt-Ereignisse und Performance-Abnahme auf Pi 4/5 folgen.
 Die alte und die native Physik haben bewusst keine identischen Trajektorien.
+
+
+## P2 – native Charakterkapsel und Trigger (dritte Lieferung)
+
+Editor-Spielmodus und Player teilen `PlayObjects::alignPlayer`, `movePlayer`
+und `step`. Bei Bullet-Builds ist dieselbe native Welt für Starrkörper,
+Charakter-Sweeps und Trigger zuständig. Kein zweiter Solver und keine
+Bullet-Typen in öffentlichen Headern.
+
+- `World::sweep` verschiebt eine konvexe Form (Box, Kugel, Kapsel, Zylinder)
+  ohne Drehung und meldet den frühesten blockierenden Kontakt mit Handle,
+  Normale, Position und Weganteil. Layer/Masken und ein optional zu
+  ignorierendes Handle gelten wie bei den übrigen Weltabfragen. Tangentiale
+  und trennende Kontakte bremsen nicht. `World::overlap` erkennt eine echte
+  Formüberschneidung, nicht den Hüllkasten; Rückgabe sind eindeutige sortierte
+  Handles. Beide registrieren keine zusätzlichen Simulationskörper.
+- `CharacterController::capsuleAt` beschreibt eine aufrechte Kapsel (Radius
+  0,35 m, Gesamthöhe 1,8 m in den Standard-Einstellungen). Die bisherige
+  Spawn-Suche liefert einen Kandidaten, `alignNative` setzt ihn auf echte
+  begehbare Unterstützung. Pro Fixed Step folgen X-/Z-Sweeps, bei Bedarf
+  ein begrenzter Aufwärts-/Vorwärts-/Abwärtsversuch und vertikale Sweeps für
+  Gravitation, Sprung, Decke und Boden. Die tatsächliche Kontakt-Höhe begrenzt
+  die Stufenhöhe auch am runden Kapselrand. Geländegrenzen und die erforderliche
+  Chunk-Kollisionsring-Freigabe bleiben erhalten; Tür- und Chunk-Änderungen
+  werden vor der Abfrage synchronisiert.
+- Der kinematische Spieler-Proxy benutzt dieselbe Kapsel auf `characterLayer`;
+  Eigenkollision ist ausgeschlossen. Dynamische Körper reagieren auf Spieler
+  und Schiebeprobe mit ihrer tatsächlichen Form. Editor und Player zeichnen
+  die Kapsel statt des bisherigen Hüllkastens.
+- Trigger sind weiterhin nicht-blockierende, achsenparallele Zonen. Sie
+  prüfen nach dem Physik-Tick per Form-Overlap auf Spieler, Dinge oder beide.
+  Eine Kugel neben einer Zonenecke löst daher nicht bloß wegen ihrer AABB aus.
+  `TriggerPhase` meldet `Enter`, `Stay` (optional für die SDK-API) und `Exit`
+  beim Wechsel der **aggregierten Zonenbelegung**, nicht pro Einzelakteur.
+  Einmal-Zonen melden nur den ersten Eintritt. Spielmeldungen entstehen nur
+  beim Eintritt; `game_state.triggerEvents` enthält die Ereignisse des letzten
+  einzelnen Ticks, `characterCollider` meldet `capsule` bzw. `envelope`.
+- Der explizite Leichtbau-Build behält CPU-Kollisionen und die Hüllbox; das
+  Ereignisformat ist identisch. Fehler der nativen Abfragen führen nicht zu
+  einem stillen Backend-Wechsel.
+
+### Tatsächliche Editor-Aufnahmen
+
+Ein leerer Level mit einer wiederholbaren Spieler-Zone in z = −3 m.
+Der grüne Rahmen ist bereit, der gelbe Rahmen signalisiert Belegung. Nach
+36 Ticks (0,6 s) steht die Kapsel in der Zone; die echte MCP-Ausgabe meldet
+`characterCollider: capsule`, `phase: stay`, `inside: true` sowie den Eintritt
+bei Tick 20 mit der Meldung „Tor erreicht!“. Beide Bilder wurden im
+1200 × 720 EGL-Framebuffer aufgenommen.
+
+![Kapsel vor der grünen Auslöser-Zone](../images/physics-character-0.png)
+
+![Kapsel in der gelben Zone mit Spielmeldung](../images/physics-character-36.png)
+
+Reproduktion (neuer, noch nicht existierender Projektpfad):
+
+```bash
+export FUHGL_BACKEND=surfaceless EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1
+./build/fuhgame_editor --new build/sensor-projekt --name Sensor-Spielplatz --template leer \
+  --size 1200 720 --screenshot build/setup.ppm \
+  --console 'trigger_create {"who":"player","once":false,"message":"Tor erreicht!","size":[2,2,2],"translation":[0,0,-3]}' \
+  --console 'level_set_camera {"camera":"above"}' --console project_save
+./build/fuhgame_editor build/sensor-projekt --size 1200 720 \
+  --screenshot build/character-0.ppm --console game_play --console 'game_pause {"paused":true}'
+./build/fuhgame_editor build/sensor-projekt --size 1200 720 \
+  --screenshot build/character-36.ppm --console game_play --console 'game_pause {"paused":true}' \
+  --console 'game_step {"ticks":36,"move":[0,-1]}'
+```
+
+### Abnahme und Grenzen
+
+Die neuen Regressionstests decken dünne Wände, niedrige/zu hohe Stufen,
+Deckenkollision, Sprünge, begehbare und steile Hänge, Türen, noch nicht
+residente Chunks, Layer/Masken, Kugel-Ecken, gedrehte Boxen, Zonenfilter
+und Einmal-/Wiederhol-Ereignisse ab. Der Installed-SDK-Consumer verwendet
+Sweeps, Überlappungen und Charakterbewegung ohne Bullet-Header.
+Lokal: 22/22 Unit-Tests mit und ohne Bullet, beide Installed-SDK-Consumer
+(je 1/1), Layering-Prüfung, vollständiger Editor-EGL-Smoke und
+Player-Smokes für Geo-, Workshop-, Dungeon- und Sensor-Level bestanden.
+
+Die Trigger prüfen diskret am Tick-Ende (kein Sensor-CCD); schnelle Körper
+können schmale Zonen überspringen. Bewegte Plattformen, allgemeine
+Penetrationskorrektur, Abrutschen an steilen Hängen und dynamische CCD
+bleiben eigene Entwicklungsschritte. Kamera-Raycasts, Kandidatensuche beim
+Spawn und die konservative Tür-Schließlogik verwenden weiterhin
+CollisionWorld/Follower-AABBs. Platzierungsrotation und Collider des Editors
+sind noch nicht vollständig gekoppelt. Plattform-CI und Performance-Tests
+auf Zielhardware bleiben erforderlich.
 
 
 ## Reihenfolge und Abnahme
@@ -307,7 +396,7 @@ Die alte und die native Physik haben bewusst keine identischen Trajektorien.
 | --- | --- | --- |
 | P0 – Schnittstelle und Build (teilweise geliefert) | Welt, Handles, Lebensdauer, Backend-Auswahl, gepinnter Bullet-Build aus dem Maintainer-Fork und Lizenzprüfung implementiert; Legacy-Adapter und weitere Fähigkeiten offen | Lokale Unit-Tests und SDK-Consumer; Fork-Abruf unter Windows, Linux x64/ARM64 und macOS erfolgreich |
 | P1 – Starrkörper (teilweise geliefert) | Statisch, dynamisch, kinematisch; Box, Kugel, Kapsel, Zylinder, konvexe Hülle, zusammengesetzte Formen; Masse, Schwerpunkt, Trägheit, Gravitation, Reibung, Restitution; lineare und Winkelgeschwindigkeit, Dämpfung, Kräfte, Impulse und Drehmomente | Fallen, Rollen, Kippen, Stapeln, Impulse, Kollision mit gedrehten Körpern; stabile Handles nach Entfernen |
-| P2 – Welt und Abfragen (teilweise geliefert) | Statische Dreiecksnetze, Terrain und CollisionWorld-Brücke einschließlich Türen und residenten Chunks vorhanden; Layer/Masken und Raycast; Dynamische Runtime-Objekte und Kontakt-Normalen integriert; Character-Sweep, exakte Sensoren und CCD offen | Terrain/Fallback, Mesh-Raycasts, Türen, entladene/neugeladene Chunks und Körper auf Dreiecksflächen getestet; Runtime-Rollbewegung, Plattform entfernen, AABB-Trigger und Play/Stop lokal geprüft; Character-Parcours, exakte Trigger/Kontakte, CCD und Plattform-CI offen |
+| P2 – Welt und Abfragen (teilweise geliefert) | Statische Dreiecksnetze, Terrain und CollisionWorld-Brücke einschließlich Türen und residenten Chunks vorhanden; Layer/Masken und Raycast; Dynamische Runtime-Objekte und Kontakt-Normalen integriert; native Character-Sweeps und exakte diskrete Sensoren vorhanden; CCD offen | Terrain/Fallback, Mesh-Raycasts, Türen, entladene/neugeladene Chunks und Körper auf Dreiecksflächen getestet; Runtime-Rollbewegung, Plattform entfernen, Character-Parcours, exakte diskrete Trigger und Play/Stop lokal geprüft; CCD, weitere Kontakt-Ereignisse und Plattform-CI offen |
 | P3 – Gelenke | Fest, Scharnier, Schieber, Kugelgelenk; Feder/Dämpfer, Grenzen, Motoren; Lösen bei definierter Bruchkraft | Pendel, Tür, Kette, federnde Plattform und Motor; Constraint-Lebensdauer/Entfernen eines Körpers |
 | P4 – Editor, SDK und KI | Physik-Reiter, Form-Vorschau, Material-Presets, Drag-and-Drop, Collider-/Kontakt-/Ray-Debug, Gizmos, gemeinsamer Inspector-/MCP-Command, Undo/Redo | Echter Editor-Smoke, Speichern/Öffnen/Play/Stop, unveränderte Quelldateien, Screenshots bei großen/kleinen Fenstern |
 | P5 – Erweiterungen | Ragdolls auf Skeletten und bewegte Plattformen, einfache Fahrzeug-Constraints; später Soft Bodies/Stoff nur bei tatsächlichem Bedarf | Ragdoll fällt plausibel; Performance separat belegt; optionale Features belasten kleine Projekte nicht |
@@ -357,7 +446,6 @@ die Kollisionsform korrekt drehen, nicht nur das sichtbare Mesh.
 
 ## Grenzen
 
-Noch offen: restlicher API-Ausbau, Anbindung der CollisionWorld-Brücke an die
-Runtime, Gelenke, Editor-Anbindung und Leistungs-/Determinismusmessungen auf Zielhardware.
+Noch offen: restlicher API-Ausbau, Gelenke, vollständige Editor-Anbindung und Leistungs-/Determinismusmessungen auf Zielhardware.
 Die vorhandene Runtime-Physik bleibt bis zum bestandenen Kompatibilitäts- und
 Plattformtest aktiv.

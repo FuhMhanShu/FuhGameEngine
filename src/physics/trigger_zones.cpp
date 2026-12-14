@@ -14,7 +14,7 @@ bool TriggerZones::add(const TriggerZone& zone, std::size_t& index) {
     return true;
 }
 
-void TriggerZones::update(const Aabb* player, const DynamicBodies* bodies, std::vector<TriggerEvent>& events) {
+void TriggerZones::update(const Aabb* player, const DynamicBodies* bodies, std::vector<TriggerEvent>& events, bool reportStay) {
     for (std::size_t i = 0; i < zones_.size(); ++i) {
         auto& entry = zones_[i];
         const auto filter = entry.zone.filter;
@@ -23,12 +23,38 @@ void TriggerZones::update(const Aabb* player, const DynamicBodies* bodies, std::
         if (!inside && bodies && filter != TriggerFilter::Player)
             for (std::size_t b = 0; b < bodies->count() && !inside; ++b)
                 inside = !bodies->state(b).lost && overlaps(bodies->bounds(b), entry.zone.bounds);
-        if (inside == entry.occupied) continue;
-        entry.occupied = inside;
-        if (entry.zone.once && entry.fired > 0) continue;
-        if (inside) ++entry.fired;
-        events.push_back({i, inside});
+        report(i, inside, events, reportStay);
     }
+}
+
+
+void TriggerZones::updateNative(World& solver, std::vector<TriggerEvent>& events, bool reportStay) {
+    for (std::size_t i = 0; i < zones_.size(); ++i) {
+        const auto& zone = zones_[i].zone;
+        RigidBodyDescription query;
+        query.motion = MotionType::Static;
+        query.halfExtents = (zone.bounds.maximum - zone.bounds.minimum) * .5f;
+        query.pose.position = zone.bounds.minimum + query.halfExtents;
+        // Both actual player and gameplay bodies accept this query group;
+        // never include terrain, doors or other static objects in the sensor.
+        query.layer = dynamicLayer;
+        query.mask = zone.filter == TriggerFilter::Player ? characterLayer :
+                     zone.filter == TriggerFilter::Bodies ? dynamicLayer : characterLayer | dynamicLayer;
+        report(i, !solver.overlap(query).empty(), events, reportStay);
+    }
+}
+
+void TriggerZones::report(std::size_t index, bool inside, std::vector<TriggerEvent>& events, bool reportStay) {
+    auto& entry = zones_[index];
+    if (inside == entry.occupied) {
+        if (inside && reportStay && !(entry.zone.once && entry.fired > 0))
+            events.push_back({index, false, TriggerPhase::Stay});
+        return;
+    }
+    entry.occupied = inside;
+    if (entry.zone.once && entry.fired > 0) return;
+    if (inside) ++entry.fired;
+    events.push_back({index, inside, inside ? TriggerPhase::Enter : TriggerPhase::Exit});
 }
 
 } // namespace fuhgame::physics

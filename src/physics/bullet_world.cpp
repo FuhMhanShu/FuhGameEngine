@@ -236,6 +236,81 @@ public:
         }
         return result;
     }
+    std::optional<WorldRayHit> sweep(const RigidBodyDescription& description, Vec3 target,
+                                     BodyHandle ignore) const override {
+        if (!description.valid() || !validVector(target) || !description.mask ||
+            fuhgl::math::lengthSq(target - description.pose.position) < 1e-12f) return {};
+        const auto shape = makeShape(description);
+        // All primitive collider types are convex. Query geometry is local,
+        // never added to the broadphase and cannot create contact responses.
+        const auto* convex = static_cast<const btConvexShape*>(shape.get());
+        const auto start = native(description.pose);
+        auto end = start;
+        end.setOrigin(native(target));
+        struct SweepHit final : btCollisionWorld::ClosestConvexResultCallback {
+            SweepHit(const btVector3& from, const btVector3& to, const Body* ignored)
+                : ClosestConvexResultCallback(from, to), ignored(ignored), direction((to - from).normalized()) {}
+            bool needsCollision(btBroadphaseProxy* proxy) const override {
+                if (!ClosestConvexResultCallback::needsCollision(proxy)) return false;
+                const auto* object = static_cast<const btCollisionObject*>(proxy->m_clientObject);
+                return !ignored || object->getUserPointer() != ignored;
+            }
+            btScalar addSingleResult(btCollisionWorld::LocalConvexResult& result, bool worldNormal) override {
+                const auto normal = worldNormal ? result.m_hitNormalLocal :
+                    result.m_hitCollisionObject->getWorldTransform().getBasis() * result.m_hitNormalLocal;
+                // A contact at rest must not stop walking along the floor or
+                // moving away from a wall. Only normals opposing the cast block.
+                if (normal.dot(direction) >= -1e-4f) return m_closestHitFraction;
+                return ClosestConvexResultCallback::addSingleResult(result, worldNormal);
+            }
+            const Body* ignored;
+            btVector3 direction;
+        } hit(start.getOrigin(), end.getOrigin(), find(ignore));
+        hit.m_collisionFilterGroup = bits(description.layer);
+        hit.m_collisionFilterMask = bits(description.mask);
+        world_.convexSweepTest(convex, start, end, hit);
+        if (!hit.hasHit()) return {};
+        const auto* record = static_cast<const Body*>(hit.m_hitCollisionObject->getUserPointer());
+        if (!record) return {};
+        return WorldRayHit{record->handle, float(hit.m_closestHitFraction), engine(hit.m_hitPointWorld),
+                           engine(hit.m_hitNormalWorld), record->layer};
+    }
+    std::vector<BodyHandle> overlap(const RigidBodyDescription& description, BodyHandle ignore) override {
+        if (!description.valid() || !description.mask) return {};
+        const auto shape = makeShape(description);
+        btCollisionObject query;
+        query.setCollisionShape(shape.get());
+        query.setWorldTransform(native(description.pose));
+        struct OverlapHits final : btCollisionWorld::ContactResultCallback {
+            OverlapHits(const btCollisionObject& query, const Body* ignored) : query(query), ignored(ignored) {}
+            bool needsCollision(btBroadphaseProxy* proxy) const override {
+                if (!ContactResultCallback::needsCollision(proxy)) return false;
+                const auto* object = static_cast<const btCollisionObject*>(proxy->m_clientObject);
+                return !ignored || object->getUserPointer() != ignored;
+            }
+            btScalar addSingleResult(btManifoldPoint& point, const btCollisionObjectWrapper* a, int, int,
+                                     const btCollisionObjectWrapper* b, int, int) override {
+                // Treat mere contact as outside. The small tolerance avoids
+                // firing a sensor because of floating-point noise at a face.
+                if (point.getDistance() >= -1e-4f) return 0;
+                const auto* first = a->getCollisionObject();
+                const auto* second = b->getCollisionObject();
+                const auto* other = first == &query ? second : first;
+                if (const auto* record = static_cast<const Body*>(other->getUserPointer()))
+                    handles.push_back(record->handle);
+                return 0;
+            }
+            const btCollisionObject& query;
+            const Body* ignored;
+            std::vector<BodyHandle> handles;
+        } hits(query, find(ignore));
+        hits.m_collisionFilterGroup = bits(description.layer);
+        hits.m_collisionFilterMask = bits(description.mask);
+        world_.contactTest(&query, hits);
+        std::sort(hits.handles.begin(), hits.handles.end(), [](BodyHandle a, BodyHandle b) { return a.value < b.value; });
+        hits.handles.erase(std::unique(hits.handles.begin(), hits.handles.end()), hits.handles.end());
+        return hits.handles;
+    }
     std::optional<WorldRayHit> raycast(Vec3 start, Vec3 end, LayerMask mask, LayerMask queryLayer) const override {
         if (!validVector(start) || !validVector(end) || fuhgl::math::lengthSq(end-start) < 1e-12f
             || mask == 0 || queryLayer == 0) return {};

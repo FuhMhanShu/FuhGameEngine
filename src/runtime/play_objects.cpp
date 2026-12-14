@@ -51,6 +51,39 @@ fuhgl::render::MeshData PlayObjects::bodyMesh(const physics::BodySettings& setti
     return data;
 }
 
+fuhgl::render::MeshData PlayObjects::characterMesh(const physics::CharacterSettings& settings, bool capsule) {
+    const Vec3 color{.9f,.2f,.1f};
+    if (!capsule) return fuhgl::render::shapes::boxData({settings.radius, settings.height * .5f, settings.radius}, color);
+    // Two hemispheres with a cylinder between their equators. This geometry is
+    // centred exactly like the Bullet capsule, rather than a larger red box.
+    fuhgl::render::MeshData data;
+    constexpr int rings = 6, segments = 20;
+    const float cylinderHalf = settings.height * .5f - settings.radius;
+    for (int hemisphere = 0; hemisphere < 2; ++hemisphere)
+        for (int i = 0; i <= rings; ++i) {
+            const float phi = (float(hemisphere) + float(i)/float(rings)) * kPi * .5f;
+            const float offset = hemisphere ? -cylinderHalf : cylinderHalf;
+            for (int j = 0; j <= segments; ++j) {
+                const float u = float(j) / segments;
+                const float theta = u * 2.f * kPi;
+                const Vec3 normal{std::sin(phi)*std::cos(theta), std::cos(phi), std::sin(phi)*std::sin(theta)};
+                const Vec3 point = normal * settings.radius + Vec3{0,offset,0};
+                // A contrasting centre band makes the cylindrical section visible.
+                const Vec3 shade = (hemisphere == 0 && i == rings) || (hemisphere == 1 && i == 0)
+                    ? Vec3{.95f,.47f,.18f} : color;
+                const float vertex[] = {point.x,point.y,point.z,normal.x,normal.y,normal.z,
+                                        shade.x,shade.y,shade.z,u,phi/kPi};
+                data.vertices.insert(data.vertices.end(),vertex,vertex+fuhgl::render::MeshData::kFloatsPerVertex);
+            }
+        }
+    for (int i = 0; i < 2*(rings+1)-1; ++i)
+        for (int j = 0; j < segments; ++j) {
+            const unsigned a = unsigned(i*(segments+1)+j), b = a + unsigned(segments+1);
+            data.indices.insert(data.indices.end(), {a,a+1,b,a+1,b+1,b});
+        }
+    return data;
+}
+
 physics::Aabb PlayObjects::triggerBounds(const project::PlacedGameObject& object) noexcept {
     if (!object.trigger) return {};
     const Vec3 s = object.scale, size = object.trigger->size;
@@ -93,29 +126,55 @@ bool PlayObjects::build(const std::vector<project::PlacedGameObject>& objects, p
     return true;
 }
 
+bool PlayObjects::alignPlayer(physics::CollisionWorld& world, const physics::CharacterController& controller,
+                              physics::CharacterState& character) {
+    if (!bodies_.usingBullet()) return true;
+    auto* solver = bodies_.queryWorld(world);
+    return solver && controller.alignNative(world, *solver, character);
+}
+
+bool PlayObjects::movePlayer(physics::CollisionWorld& world, const physics::CharacterController& controller,
+                             physics::CharacterState& character, Vec2 movement, bool jump, float seconds) {
+    if (!bodies_.usingBullet()) return controller.step(world, character, movement, jump, seconds);
+    auto* solver = bodies_.queryWorld(world);
+    return solver && controller.stepNative(world, *solver, character, movement, jump, seconds);
+}
+
 bool PlayObjects::step(physics::CollisionWorld& world, float seconds, Vec3 feet, const physics::CharacterSettings& player,
                        Vec2 move, std::uint64_t tick) {
     const physics::Aabb body{feet - Vec3{player.radius, 0.f, player.radius},
                              feet + Vec3{player.radius, player.height, player.radius}};
+    auto* solver = bodies_.usingBullet() ? bodies_.queryWorld(world) : nullptr;
+    if (bodies_.usingBullet() && !solver) return false;
     // Walking into a body pushes it along: light things faster than heavy ones.
+    // Native mode probes the real capsule, not the conservative follower AABB.
     const float amount = std::sqrt(move.x * move.x + move.y * move.y);
     if (amount > 0.01f) {
         const Vec3 direction{move.x / amount, 0.f, move.y / amount};
         const physics::Aabb probe{body.minimum + direction * 0.15f + Vec3{0.f, 0.05f, 0.f},
                                   body.maximum + direction * 0.15f};
-        for (std::size_t i = 0; i < bodies_.count(); ++i) {
-            if (bodies_.state(i).lost || !physics::overlaps(probe, bodies_.bounds(i))) continue;
+        const auto push = [&](std::size_t i) {
             const auto& settings = bodies_.settings(i);
             const float target = player.walkSpeed * std::min(amount, 1.f) *
                 std::clamp(2.f / settings.mass, 0.15f, settings.shape == physics::BodyShape::Ball ? 1.8f : 1.1f);
             const float along = dot(bodies_.state(i).velocity, direction);
             if (along < target) bodies_.push(i, direction * (target - along));
+        };
+        if (solver) {
+            auto capsule = physics::CharacterController(player).capsuleAt(feet + direction * .15f);
+            capsule.mask = physics::dynamicLayer;
+            for (const auto handle : solver->overlap(capsule))
+                if (const auto index = bodies_.bodyIndex(handle)) push(*index);
+        } else {
+            for (std::size_t i = 0; i < bodies_.count(); ++i)
+                if (!bodies_.state(i).lost && physics::overlaps(probe, bodies_.bounds(i))) push(i);
         }
     }
-    if (!bodies_.step(world, seconds, &body)) return false;
+    if (!bodies_.step(world, seconds, &body, solver != nullptr)) return false;
     impacts_ += bodies_.impacts().size();
     events_.clear();
-    triggers_.update(&body, &bodies_, events_);
+    if (solver) triggers_.updateNative(*solver, events_, true);
+    else triggers_.update(&body, &bodies_, events_, true);
     for (const auto& event : events_)
         if (event.enter) {
             const auto& object = objects_[triggerObjects_[event.zone]];
