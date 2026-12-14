@@ -19,6 +19,9 @@ public:
     bool build(const std::vector<CollisionTriangle>& triangles);
     std::size_t triangleCount() const noexcept { return primitives_.size(); }
     std::size_t nodeCount() const noexcept { return nodes_.size(); }
+    /// Copy the validated, nondegenerate world-space triangles for a second
+    /// collision backend. Call on chunk activation, not on every query.
+    std::vector<CollisionTriangle> triangles() const;
     /// Two-sided segment intersection with a normal facing against the ray.
     /// minAbsNormalY filters for floor/ceiling surfaces. Optional diagnostic
     /// counts exact triangle tests, never AABB rejection tests.

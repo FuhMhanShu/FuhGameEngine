@@ -93,6 +93,13 @@ bool TriangleBvh::build(const std::vector<CollisionTriangle>& triangles) {
     return true;
 }
 
+std::vector<CollisionTriangle> TriangleBvh::triangles() const {
+    std::vector<CollisionTriangle> result;
+    result.reserve(primitives_.size());
+    for (const auto& primitive : primitives_) result.push_back(primitive.triangle);
+    return result;
+}
+
 std::size_t TriangleBvh::split(std::size_t begin,std::size_t end) {
     Aabb bounds=primitives_[begin].bounds;
     Vec3 minCenter=primitives_[begin].center,maxCenter=minCenter;

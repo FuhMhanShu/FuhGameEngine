@@ -18,6 +18,15 @@ int main() {
         auto state = physics->state(*body);
         if (!state || state->pose.position.y >= 0.f) return 1;
         if (!physics->remove(*body) || physics->state(*body)) return 1;
+        // The installed SDK also owns complex collider input; no Bullet
+        // headers or third-party collision library are needed from the game.
+        fuhgame::physics::HeightfieldDescription field;
+        field.width = field.depth = 2;
+        field.sizeX = field.sizeZ = 4;
+        field.heights = {1,1,1,1};
+        const auto terrain = physics->addHeightfield(field);
+        const auto hit = physics->raycast({0,5,0},{0,-5,0},fuhgame::physics::terrainLayer);
+        if (!terrain || !hit || hit->body != *terrain || !physics->remove(*terrain)) return 1;
     }
     // Exercise the new headless API through the installed CMake package.
     fuhgame::project::Manifest project;
