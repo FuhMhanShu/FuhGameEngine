@@ -339,7 +339,8 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
         state->playerNode = &node;
         state_ = std::move(state);
         if (!findDungeonSpawn(*state_->dungeon, state_->collision, controller_, originX, originZ, spawnPlacement,
-                              state_->spawn, state_->direction)) {
+                              state_->spawn, state_->direction) ||
+            !state_->objects.alignPlayer(state_->collision, controller_, state_->spawn)) {
             error = "No free floor near the dungeon spawn";
             stop();
             return false;
@@ -365,7 +366,8 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
     state->playerNode = &node;
     state_ = std::move(state);
     if (!streamChunks(error) ||
-        !findStreetSpawn(*state_->world, state_->collision, controller_, originX, originZ, state_->spawn, state_->direction)) {
+        !findStreetSpawn(*state_->world, state_->collision, controller_, originX, originZ, state_->spawn, state_->direction) ||
+        !state_->objects.alignPlayer(state_->collision, controller_, state_->spawn)) {
         if (error.empty()) error = "No walkable spawn near the spawn point";
         stop();
         return false;
@@ -393,7 +395,7 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
     }
     if (state.dungeon) state.doors.advance(static_cast<float>(seconds), state.collision);
     physics::CharacterState character{state.playerNode->translation, motion->verticalVelocity, motion->grounded};
-    if (!controller_.step(state.collision, character, input.move, input.jump, static_cast<float>(seconds)))
+    if (!state.objects.movePlayer(state.collision, controller_, character, input.move, input.jump, static_cast<float>(seconds)))
         return fail(error, "Character step failed");
     motion->verticalVelocity = character.verticalVelocity;
     motion->grounded = character.grounded;

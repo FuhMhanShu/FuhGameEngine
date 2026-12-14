@@ -26,6 +26,14 @@ class PlayObjects {
 public:
     /// Adds every body (with its follower box) to `world`, which must outlive this.
     bool build(const std::vector<project::PlacedGameObject>& objects, physics::CollisionWorld& world, std::string& error);
+    /// Refine the chosen spawn onto the native capsule support if available.
+    /// With a lightweight build the already validated spawn stays unchanged.
+    bool alignPlayer(physics::CollisionWorld& world, const physics::CharacterController& controller,
+                     physics::CharacterState& character);
+    /// Move the player through the same authoritative backend as its bodies.
+    /// This is shared by player and editor; no native failure is hidden.
+    bool movePlayer(physics::CollisionWorld& world, const physics::CharacterController& controller,
+                    physics::CharacterState& character, fuhgl::math::Vec2 movement, bool jump, float seconds);
     /// One fixed tick after the player moved: the player pushes bodies it
     /// walks into (`move` is the X/Z input), bodies fall and collide, then
     /// the zones fire. Enter events are appended to messages().
@@ -40,6 +48,8 @@ public:
     std::size_t triggerObject(std::size_t index) const noexcept { return triggerObjects_[index]; }
     /// How far a placement's first body has moved from where it was placed.
     fuhgl::math::Vec3 placementOffset(const std::string& placement) const noexcept;
+    /// Sensor phases for the latest fixed tick (including Stay for repeatable zones).
+    const std::vector<physics::TriggerEvent>& triggerEvents() const noexcept { return events_; }
     /// Every zone enter so far, oldest first.
     const std::vector<PlayMessage>& messages() const noexcept { return messages_; }
     /// Number of collisions faster than 1 m/s so far (for sounds).
@@ -49,6 +59,8 @@ public:
     static physics::BodySettings bodySettings(const project::PlacedGameObject& object) noexcept;
     /// Mesh of a body centered on its center: a box, or a ball (UV sphere).
     static fuhgl::render::MeshData bodyMesh(const physics::BodySettings& settings, fuhgl::math::Vec3 color);
+    /// Centered visual of the exact native capsule (or legacy box envelope).
+    static fuhgl::render::MeshData characterMesh(const physics::CharacterSettings& settings, bool capsule);
     /// World box of a trigger component (bottom center at the node origin).
     static physics::Aabb triggerBounds(const project::PlacedGameObject& object) noexcept;
 

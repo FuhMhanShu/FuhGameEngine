@@ -10,6 +10,8 @@ constexpr LayerMask terrainLayer = 1u;
 constexpr LayerMask staticLayer = 2u;
 /// Boxes that follow dynamic bodies (moved by DynamicBodies every tick).
 constexpr LayerMask dynamicLayer = 4u;
+/// Native kinematic player capsule (not mirrored from CollisionWorld).
+constexpr LayerMask characterLayer = 8u;
 constexpr LayerMask allLayers = ~LayerMask{0};
 
 struct Aabb {

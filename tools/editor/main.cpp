@@ -154,7 +154,10 @@ public:
         fuhgl::render::shapes::box(proxy_, {0.6f,0.6f,0.6f}, {0.22f,0.65f,0.79f});
         fuhgl::render::shapes::box(triggerBar_, {0.5f,0.5f,0.5f}, {0.25f,0.95f,0.35f});
         fuhgl::render::shapes::box(triggerSpent_, {0.5f,0.5f,0.5f}, {0.55f,0.58f,0.6f});
-        fuhgl::render::shapes::box(player_, {1.f,1.f,1.f}, {0.9f,0.2f,0.1f});
+        const auto& character = session_.play().characterSettings();
+        player_.setMeshData(fuhgame::runtime::PlayObjects::characterMesh(character, false));
+        playerCapsule_.setMeshData(fuhgame::runtime::PlayObjects::characterMesh(character, true));
+        fuhgl::render::shapes::box(triggerOccupied_, {0.5f,0.5f,0.5f}, {1.f,0.68f,0.18f});
         fuhgl::render::shapes::box(spawnMarker_, {0.25f,0.45f,0.25f}, {0.75f,0.2f,0.95f});
         fuhgl::render::shapes::box(selected_, {0.6f,0.6f,0.6f}, {0.98f,0.67f,0.23f});
         fuhgl::render::shapes::box(floor_, {7.f,0.06f,7.f}, {0.21f,0.25f,0.30f});
@@ -496,8 +499,9 @@ public:
         }
         if (play.running() && cameraMode_ != 2) { // not from inside the figure
             const auto& c = play.characterSettings();
-            draws.push_back({&player_,nullptr,math::translate(play.playerFeet() + math::Vec3{0,c.height*0.5f,0}) *
-                math::scale(math::Vec3{c.radius, c.height*0.5f, c.radius})});
+            const bool native = play.objects() && play.objects()->bodies().usingBullet();
+            draws.push_back({native ? &playerCapsule_ : &player_,nullptr,
+                math::translate(play.playerFeet() + math::Vec3{0,c.height*0.5f,0})});
         }
         updatePeriodMeshes();
         std::set<std::string> withProps;
@@ -793,7 +797,7 @@ private:
     ed::Session& session_;
     Target viewport_;
     fuhgl::render::ForwardRenderer renderer_;
-    fuhgl::render::Mesh proxy_, selected_, floor_, grid_, player_, spawnMarker_;
+    fuhgl::render::Mesh proxy_, selected_, floor_, grid_, player_, playerCapsule_, spawnMarker_;
     bool keys_[4]{}, jump_ = false;
     ui::Label *title_ = nullptr, *header_ = nullptr, *selectedLabel_ = nullptr, *prefabLabel_ = nullptr;
     ui::TextArea* consoleOutput_ = nullptr;
@@ -1295,7 +1299,7 @@ private:
     int cameraMode_ = 0;            ///< play camera: 0 behind, 1 above, 2 eyes (key C)          ///< list item being dragged
     std::size_t messagesShown_ = 0; ///< trigger messages already shown in this run
     std::map<std::string, fuhgl::render::Mesh> bodyMeshes_; ///< by shape and size
-    fuhgl::render::Mesh triggerBar_, triggerSpent_;
+    fuhgl::render::Mesh triggerBar_, triggerSpent_, triggerOccupied_;
     const fuhgl::render::Mesh& bodyMeshFor(const fuhgame::physics::BodySettings& s) {
         std::ostringstream key;
         key << int(s.shape) << '/' << s.halfExtents.x << '/' << s.halfExtents.y << '/' << s.halfExtents.z;
@@ -1329,8 +1333,12 @@ private:
             for (std::size_t i = 0; i < running->bodies().count(); ++i)
                 if (!running->bodies().state(i).lost)
                     draws.push_back({&bodyMeshFor(running->bodies().settings(i)),nullptr,math::translate(running->bodies().state(i).center) * math::toMat4(running->bodies().state(i).orientation)});
-            for (std::size_t i = 0; i < running->triggers().count(); ++i)
-                addZoneEdges(running->triggers().zone(i).bounds, running->triggers().spent(i) ? triggerSpent_ : triggerBar_, draws);
+            for (std::size_t i = 0; i < running->triggers().count(); ++i) {
+                const auto& triggers = running->triggers();
+                // Children can see instantly when a zone detects a pawn/ball.
+                const auto& outline = triggers.occupied(i) ? triggerOccupied_ : triggers.spent(i) ? triggerSpent_ : triggerBar_;
+                addZoneEdges(triggers.zone(i).bounds, outline, draws);
+            }
         }
         for (const auto& original : session_.gameObjects()) {
             drawn.insert(original.placement);

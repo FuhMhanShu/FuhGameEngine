@@ -55,6 +55,11 @@ public:
     /// retain the lightweight solver unless they explicitly opt in.
     bool enableBullet(CollisionWorld& world);
     bool usingBullet() const noexcept { return bool(bullet_); }
+    /// Synchronize native static geometry for queries before moving the
+    /// character. Do not register bodies through this borrowed pointer.
+    World* queryWorld(CollisionWorld& source);
+    /// Resolve a live solver handle to a gameplay body, if owned here.
+    std::optional<std::size_t> bodyIndex(BodyHandle handle) const noexcept;
 
     /// Adds the body and its follower box to `world` (which must outlive this).
     bool add(const BodySettings& settings, fuhgl::math::Vec3 center, CollisionWorld& world, std::size_t& index);
@@ -69,7 +74,9 @@ public:
 
     /// One fixed tick (up to 0.1 s; legacy uses adaptive substeps).
     /// `obstacle` (may be null) is a kinematic box the bodies cannot enter.
-    bool step(CollisionWorld& world, float seconds, const Aabb* obstacle = nullptr);
+    /// Native play mode requests the upright capsule fitted into these bounds;
+    /// the lightweight solver intentionally retains its original box envelope.
+    bool step(CollisionWorld& world, float seconds, const Aabb* obstacle = nullptr, bool capsule = false);
     /// Impacts of the last step().
     const std::vector<BodyImpact>& impacts() const noexcept { return impacts_; }
 
@@ -88,8 +95,9 @@ private:
         StaticWorldBridge bridge;
         BodyHandle player;
         fuhgl::math::Vec3 playerHalf{};
+        bool playerCapsule = false;
     };
-    bool stepBullet(CollisionWorld& world, float seconds, const Aabb* obstacle);
+    bool stepBullet(CollisionWorld& world, float seconds, const Aabb* obstacle, bool capsule);
     std::unique_ptr<BulletRuntime> bullet_;
     void collideWorld(Body& body, const CollisionWorld& world, const Aabb* obstacle, std::size_t index);
     void collidePairs();

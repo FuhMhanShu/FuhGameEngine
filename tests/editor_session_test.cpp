@@ -108,7 +108,7 @@ bool playChecks(const fs::path& plainProject, const fs::path& geoProject) {
     ed::Session plain;
     // A level without a world plays on flat ground sized to its placements.
     if (!check(plain.open(plainProject, error) && plain.console("game_play", response, error) &&
-               plain.play().playerFeet().y == 0.f, "Play on flat ground") ||
+               std::abs(plain.play().playerFeet().y) < .02f, "Play on flat ground") ||
         !check(plain.console(R"(game_step {"ticks":30,"move":[1,0]})", response, error) &&
                plain.play().playerFeet().x > 0.5f && plain.play().grounded(), "Walk on flat ground") ||
         !check(plain.console("game_stop", response, error) && !plain.dirty() && !plain.world(), "Flat world stays runtime-only")) return false;
@@ -271,7 +271,9 @@ bool gameObjectChecks(const fs::path& source) {
     if (!check(session.console("game_play", response, error) && response.at("bodies").at("total").number == 1 &&
                response.at("triggers").size() == 1 &&
                response.at("bodies").at("backend").str == (fuhgame::physics::World::backendAvailable() ? "bullet" : "lightweight") &&
-               response.at("bodies").at("list")[0].at("orientation").size() == 4, "Play with a body and a zone") ||
+               response.at("bodies").at("list")[0].at("orientation").size() == 4 &&
+               response.at("characterCollider").str == (fuhgame::physics::World::backendAvailable() ? "capsule" : "envelope") &&
+               response.at("triggerEvents").type == Json::Type::Array, "Play with a body and a zone") ||
         !check(session.console(R"(game_step {"ticks":90})", response, error) &&
                session.play().objects()->placementOffset("ball-1-1").y < -1.f && response.at("messages").size() == 0 &&
                response.at("bodies").at("impacts").number >= 1, "Ball falls and hits the ground") ||

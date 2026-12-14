@@ -939,6 +939,15 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
             result.obj["bodies"] = object({{"backend", stringValue(bodies.usingBullet() ? "bullet" : "lightweight")}, {"total", numberValue(double(bodies.count()))},
                 {"moving", numberValue(double(bodies.movingCount()))}, {"impacts", numberValue(double(objects->impacts()))},
                 {"list", list}});
+            result.obj["characterCollider"] = stringValue(bodies.usingBullet() ? "capsule" : "envelope");
+            auto phases = arrayValue();
+            for (const auto& event : objects->triggerEvents()) {
+                const char* phase = event.phase == physics::TriggerPhase::Enter ? "enter" :
+                                    event.phase == physics::TriggerPhase::Stay ? "stay" : "exit";
+                phases.arr.push_back(object({{"placement", stringValue(objects->objects()[objects->triggerObject(event.zone)].placement)},
+                                             {"phase", stringValue(phase)}}));
+            }
+            result.obj["triggerEvents"] = std::move(phases);
             auto zones = arrayValue();
             for (std::size_t i = 0; i < objects->triggers().count(); ++i)
                 zones.arr.push_back(object({{"placement", stringValue(objects->objects()[objects->triggerObject(i)].placement)},

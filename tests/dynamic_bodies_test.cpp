@@ -258,6 +258,49 @@ void triggers() {
     CHECK(events.size() == 1 && events[0].enter);
 }
 
+void nativeTriggers() {
+    if (!World::backendAvailable()) return;
+    auto solver = World::create({{0,0,0}});
+    RigidBodyDescription sphere;
+    sphere.collider = ColliderType::Sphere;
+    sphere.radius = 1.f;
+    sphere.pose.position = {0,1,0};
+    const auto body = solver->add(sphere);
+    CHECK(body);
+    auto player = CharacterController{}.capsuleAt({4,0,0});
+    player.mask = dynamicLayer;
+    const auto actor = solver->add(player);
+    CHECK(actor);
+    TriggerZones sensors;
+    std::size_t index;
+    CHECK(sensors.add({{{.8f,1.8f,.8f},{1.f,2.f,1.f}}, TriggerFilter::Bodies, false}, index));
+    CHECK(sensors.add({{{3.8f,.2f,-.2f},{4.2f,1.6f,.2f}}, TriggerFilter::Player, false}, index));
+    CHECK(sensors.add({{{3.8f,.2f,-.2f},{4.2f,1.6f,.2f}}, TriggerFilter::Bodies, false}, index));
+    CHECK(sensors.add({{{3.8f,.2f,-.2f},{4.2f,1.6f,.2f}}, TriggerFilter::Any, true}, index));
+    std::vector<TriggerEvent> events;
+    sensors.updateNative(*solver, events);
+    CHECK(events.size() == 2 && events[0].zone == 1 && events[0].enter && events[1].zone == 3);
+    CHECK(!sensors.occupied(0) && !sensors.occupied(2)); // AABB corner and player filter
+    events.clear();
+    sensors.updateNative(*solver, events);
+    CHECK(events.empty()); // existing transition-only API remains compatible
+    sensors.updateNative(*solver, events, true);
+    CHECK(events.size() == 1 && events[0].zone == 1 && events[0].phase == TriggerPhase::Stay && !events[0].enter);
+    events.clear();
+    CHECK(solver->setPose(*actor, {{6,.9f,0},{}}));
+    sensors.updateNative(*solver, events);
+    CHECK(events.size() == 1 && events[0].zone == 1 && events[0].phase == TriggerPhase::Exit && !events[0].enter);
+    events.clear();
+    CHECK(solver->setPose(*actor, player.pose));
+    sensors.updateNative(*solver, events);
+    CHECK(events.size() == 1 && events[0].zone == 1 && events[0].phase == TriggerPhase::Enter && events[0].enter && sensors.fired(3) == 1);
+    events.clear();
+    CHECK(solver->setPose(*body, {{.9f,1.9f,.9f},{}}));
+    sensors.updateNative(*solver, events);
+    CHECK(events.size() == 1 && events[0].zone == 0 && events[0].enter);
+    CHECK(solver->count() == 2); // queries are not colliders
+}
+
 void playObjects() {
     using fuhgame::project::PlacedGameObject;
     auto ground = flat();
@@ -277,11 +320,11 @@ void playObjects() {
     CHECK(zone.minimum.y == 0.f && zone.maximum.y == 2.f && zone.minimum.z == -7.f);
     CharacterController controller;
     CharacterState player;
-    CHECK(controller.spawn(world, -4.5f, 0.f, player));
+    CHECK(controller.spawn(world, -4.5f, 0.f, player) && play.alignPlayer(world, controller, player));
     // Walk east into the ball: it gets kicked along.
     for (std::uint64_t tick = 1; tick <= 60; ++tick) {
-        controller.step(world, player, {1, 0}, false, dt);
-        play.step(world, dt, player.feet, controller.settings(), {1, 0}, tick);
+        CHECK(play.movePlayer(world, controller, player, {1, 0}, false, dt));
+        CHECK(play.step(world, dt, player.feet, controller.settings(), {1, 0}, tick));
     }
     CHECK(play.placementOffset("ball").x > 1.f);
     CHECK(std::fabs(play.placementOffset("crate").y + 3.f) < 0.3f); // the crate fell down
@@ -289,8 +332,8 @@ void playObjects() {
     CHECK(play.messages().empty());
     // Walk north into the goal zone: one message.
     for (std::uint64_t tick = 61; tick <= 240; ++tick) {
-        controller.step(world, player, {0, -1}, false, dt);
-        play.step(world, dt, player.feet, controller.settings(), {0, -1}, tick);
+        CHECK(play.movePlayer(world, controller, player, {0, -1}, false, dt));
+        CHECK(play.step(world, dt, player.feet, controller.settings(), {0, -1}, tick));
     }
     CHECK(play.messages().size() == 1 && play.messages()[0].text == "Tor!" && play.messages()[0].placement == "goal");
 }
@@ -303,6 +346,7 @@ int main() {
     deterministic();
     bulletRuntime();
     triggers();
+    nativeTriggers();
     playObjects();
     if (errors) { std::cerr << errors << " dynamic body check(s) failed\n"; return 1; }
     std::cout << "Dynamic bodies, trigger zones and play objects passed\n";

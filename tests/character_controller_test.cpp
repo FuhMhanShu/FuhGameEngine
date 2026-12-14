@@ -1,5 +1,6 @@
 #include <fuhgame/core/fixed_step_clock.hpp>
 #include <fuhgame/physics/character_controller.hpp>
+#include <fuhgame/physics/static_world_bridge.hpp>
 #include <fuhgame/gameplay/third_person_camera.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
 
@@ -103,6 +104,97 @@ void stairsAndCeiling() {
     CHECK(peak <= 0.201f && peak > 0.1f && body.grounded);
 }
 
+void nativeCapsuleCourse() {
+    if (!World::backendAvailable()) return;
+    auto ground = terrain();
+    CollisionWorld source(ground);
+    CHECK(source.addBox({{{1,0,-1},{2,.25f,1}}}));
+    CHECK(source.addBox({{{2,0,-1},{3,.5f,1}}}));
+    CHECK(source.addBox({{{5,0,-1},{5.04f,3,1}}})); // thin wall
+    auto world = World::create();
+    StaticWorldBridge bridge(*world, source);
+    CHECK(bridge.synchronize());
+    CharacterController controller;
+    CharacterState body;
+    CHECK(controller.spawn(source,0,0,body) && controller.alignNative(source,*world,body));
+    float peak = body.feet.y;
+    for (int tick = 0; tick < 100; ++tick) {
+        CHECK(controller.stepNative(source,*world,body,{1,0},false,dt));
+        peak = std::max(peak,body.feet.y);
+    }
+    CHECK(peak > .45f && peak < .65f);
+    CHECK(body.feet.x > 4.5f && body.feet.x < 4.66f && body.grounded);
+    CHECK(std::abs(body.feet.y) < .02f);
+    CHECK(controller.stepNative(source,*world,body,{},true,dt) && !body.grounded && body.feet.y > .05f);
+    peak = body.feet.y;
+    for (int tick = 0; tick < 90; ++tick) {
+        CHECK(controller.stepNative(source,*world,body,{},false,dt));
+        peak = std::max(peak,body.feet.y);
+    }
+    CHECK(peak > 1.f && body.grounded);
+    const auto old = body;
+    CHECK(!controller.stepNative(source,*world,body,{},false,.5f) && body.feet == old.feet);
+    // Removing a door or chunk is reflected before the next character cast.
+    CHECK(source.setBoxLayer(2,0) && bridge.synchronize());
+    for (int tick = 0; tick < 30; ++tick) CHECK(controller.stepNative(source,*world,body,{1,0},false,dt));
+    CHECK(body.feet.x > 6.5f);
+    // A rounded capsule must not ratchet up the edge of a single tall box.
+    CHECK(source.addBox({{{-1,0,-2.32f},{1,.585f,-1.68f}}}) && bridge.synchronize());
+    CHECK(controller.spawn(source,0,0,body) && controller.alignNative(source,*world,body));
+    for (int tick=0; tick<100; ++tick) CHECK(controller.stepNative(source,*world,body,{0,-1},false,dt));
+    CHECK(body.feet.z > -1.68f && body.feet.y < .02f && body.grounded);
+    // Ceiling clearance is checked with the capsule, not a head-only ray.
+    CHECK(source.addBox({{{-1,2,-1},{1,3,1}}}) && bridge.synchronize());
+    CHECK(controller.spawn(source,0,0,body) && controller.alignNative(source,*world,body));
+    CHECK(controller.stepNative(source,*world,body,{},true,dt));
+    peak = body.feet.y;
+    for (int tick = 0; tick < 90; ++tick) {
+        CHECK(controller.stepNative(source,*world,body,{},false,dt));
+        peak = std::max(peak,body.feet.y);
+    }
+    CHECK(peak > .1f && peak < .22f && body.grounded);
+    // A walkable terrain slope is followed using the native triangle surface.
+    auto hill = terrain(.25f);
+    CollisionWorld slope(hill);
+    auto slopeWorld = World::create();
+    StaticWorldBridge slopeBridge(*slopeWorld, slope);
+    CHECK(slopeBridge.synchronize());
+    CHECK(controller.spawn(slope,0,0,body) && controller.alignNative(slope,*slopeWorld,body));
+    for (int tick = 0; tick < 60; ++tick) CHECK(controller.stepNative(slope,*slopeWorld,body,{1,0},false,dt));
+    CHECK(body.feet.x > 4.8f && body.grounded && std::abs(body.feet.y - hill.heightAt(body.feet.x, body.feet.z)) < .06f);
+    // Spawn rejects an actual non-walkable slope. The CPU generator remains
+    // useful for a candidate, but native support makes the final decision.
+    auto steepGround = terrain(2.f);
+    CollisionWorld steep(steepGround);
+    auto steepWorld = World::create();
+    StaticWorldBridge steepBridge(*steepWorld, steep);
+    CHECK(steepBridge.synchronize());
+    CHECK(controller.spawn(steep,0,0,body) && !controller.alignNative(steep,*steepWorld,body));
+
+    // Residency gating is independent of the native heightfield: without the
+    // next safety ring the capsule cannot leave the verified area.
+    CollisionWorld streamed(ground);
+    CHECK(streamed.configureChunks(4));
+    for (int x=0; x<2; ++x) for (int z=0; z<4; ++z) {
+        TriangleBvh empty;
+        CHECK(empty.build({}) && streamed.activateChunk({x,z},std::move(empty)));
+    }
+    auto streamWorld = World::create();
+    StaticWorldBridge streamBridge(*streamWorld, streamed);
+    CHECK(streamBridge.synchronize());
+    CHECK(controller.spawn(streamed,-7.5f,-7.5f,body) && controller.alignNative(streamed,*streamWorld,body));
+    for (int tick=0; tick<60; ++tick) CHECK(controller.stepNative(streamed,*streamWorld,body,{1,0},false,dt));
+    CHECK(body.feet.x > -6.f && body.feet.x < -5.2f && body.grounded);
+    for (int z=0; z<4; ++z) {
+        TriangleBvh empty;
+        CHECK(empty.build({}) && streamed.activateChunk({2,z},std::move(empty)));
+    }
+    CHECK(streamBridge.synchronize());
+    for (int tick=0; tick<30; ++tick) CHECK(controller.stepNative(streamed,*streamWorld,body,{1,0},false,dt));
+    CHECK(body.feet.x > -3.2f);
+
+}
+
 void fixedStepReplayAndBoundary() {
     auto ground = terrain();
     CollisionWorld world(ground);
@@ -181,6 +273,7 @@ int main() {
     samplesAndRays();
     walkJumpAndWalls();
     stairsAndCeiling();
+    nativeCapsuleCourse();
     fixedStepReplayAndBoundary();
     slopesAndCamera();
     return errors ? 1 : 0;

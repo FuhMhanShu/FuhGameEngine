@@ -120,6 +120,57 @@ void filtersAndHandles() {
     object.collider = ColliderType::Sphere;
     CHECK(!world->add(object));
 }
+void convexQueries() {
+    auto world = World::create({{0,0,0}});
+    CHECK(world);
+    RigidBodyDescription sphere;
+    sphere.collider = ColliderType::Sphere;
+    sphere.radius = 1.f;
+    sphere.pose.position = {0, 0, 0};
+    const auto ball = add(*world, sphere);
+    RigidBodyDescription query;
+    query.motion = MotionType::Static;
+    query.halfExtents = {.05f, .05f, .05f};
+    query.pose.position = {.9f, .9f, .9f};
+    query.mask = dynamicLayer;
+    CHECK(world->overlap(query).empty()); // inside sphere AABB, outside real sphere
+    query.pose.position = {.5f, .5f, .5f};
+    CHECK(world->overlap(query) == std::vector<BodyHandle>{ball});
+    CHECK(world->overlap(query, ball).empty());
+    query.mask = staticLayer;
+    CHECK(world->overlap(query).empty());
+    // A very thin native wall cannot be skipped by a long capsule cast.
+    RigidBodyDescription wall;
+    wall.motion = MotionType::Static;
+    wall.layer = staticLayer;
+    wall.halfExtents = {.02f, 3.f, 3.f};
+    wall.pose.position = {4, 0, 0};
+    const auto barrier = add(*world, wall);
+    query.collider = ColliderType::Capsule;
+    query.radius = .35f;
+    query.height = 1.1f;
+    query.pose.position = {2, 0, 0};
+    const auto hit = world->sweep(query, {8, 0, 0});
+    CHECK(hit && hit->body == barrier && near(hit->fraction, (4.f - .02f - .35f - 2.f) / 6.f, .02f));
+    CHECK(hit->normal.x < -.9f && !world->sweep(query, {8, 0, 0}, barrier));
+    CHECK(world->count() == 2 && world->state(ball)->pose.position == sphere.pose.position);
+    RigidBodyDescription rotated;
+    rotated.pose.position = {10,0,0};
+    rotated.pose.orientation = fromAxisAngle(kPi*.25f,{0,1,0});
+    rotated.halfExtents = {.8f,.5f,.15f};
+    const auto crate = add(*world, rotated);
+    query = {};
+    query.halfExtents = {.05f,.05f,.05f};
+    query.pose.position = {10.5f,0,.5f};
+    query.mask = dynamicLayer;
+    CHECK(world->overlap(query).empty()); // within the crate's AABB, outside its rotated shape
+    query.pose.position = {10,0,0};
+    CHECK(world->overlap(query) == std::vector<BodyHandle>{crate});
+    query.collider = ColliderType::Capsule;
+
+    query.radius = -1.f;
+    CHECK(!world->sweep(query, {8, 0, 0}) && world->overlap(query).empty());
+}
 void otherShapesAndKinematics() {
     auto world = World::create({{0,0,0}});
     CHECK(world);
@@ -308,6 +359,7 @@ int main() {
     CHECK(World::backendAvailable());
     fallingAndRotation();
     filtersAndHandles();
+    convexQueries();
     otherShapesAndKinematics();
     removalWakesSleepingBodies();
     complexStaticShapes();

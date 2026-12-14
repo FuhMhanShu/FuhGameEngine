@@ -205,12 +205,13 @@ int main(int argc, char** argv) {
             std::cerr << "No walkable spawn\n"; return 1;
         }
     }
+    if (!objects.alignPlayer(collision, controller, spawn.state)) { std::cerr << "Cannot align native player spawn\n"; return 1; }
     std::cout << "Spawn at " << spawn.state.feet.x << ", " << spawn.state.feet.y << ", " << spawn.state.feet.z
               << "; resident chunks: " << collision.activeChunkCount() << '\n';
 
     fuhgl::render::Mesh playerMesh;
     const auto& settings = controller.settings();
-    fuhgl::render::shapes::box(playerMesh, {settings.radius, settings.height * 0.5f, settings.radius}, {0.9f, 0.2f, 0.1f});
+    playerMesh.setMeshData(runtime::PlayObjects::characterMesh(settings, objects.bodies().usingBullet()));
     auto& playerNode = graph.root().createChild("player");
     playerNode.translation = spawn.state.feet;
     playerNode.attach<scene::MeshComponent>().addMesh(&playerMesh).localOffset = translate({0.f, settings.height * 0.5f, 0.f});
@@ -254,7 +255,7 @@ int main(int argc, char** argv) {
                         propNodes[doors.prop(d)]->translation = doors.position(d);
             }
             physics::CharacterState character{node->translation, motion->verticalVelocity, motion->grounded};
-            if (!controller.step(collision, character, {direction.x, direction.z}, jumpPressed, static_cast<float>(step.seconds))) {
+            if (!objects.movePlayer(collision, controller, character, {direction.x, direction.z}, jumpPressed, static_cast<float>(step.seconds))) {
                 failed = true; return;
             }
             const auto heard = objects.messages().size();
