@@ -47,6 +47,34 @@ bool RigidBodyDescription::valid() const noexcept {
     return false;
 }
 
+bool StaticMeshDescription::valid() const noexcept {
+    // Keep native index sizes and input memory bounded.
+    if (triangles.empty() || triangles.size() > 1000000 || !layer
+        || !bounded(friction, 0.f, 1.f) || !bounded(restitution, 0.f, 1.f)) return false;
+    for (const auto& triangle : triangles) {
+        if (!vectorValid(triangle[0]) || !vectorValid(triangle[1]) || !vectorValid(triangle[2])) return false;
+        const auto normal = fuhgl::math::cross(triangle[1] - triangle[0], triangle[2] - triangle[0]);
+        const float areaSquared = fuhgl::math::lengthSq(normal);
+        if (!std::isfinite(areaSquared) || areaSquared < 1e-16f) return false;
+    }
+    return true;
+}
+
+bool HeightfieldDescription::valid() const noexcept {
+    // Check dimensions before multiplication, then check every sample before
+    // handing its address to the native collision shape.
+    constexpr std::size_t maxSamples = 16000000;
+    if (width < 2 || depth < 2 || width > maxSamples / depth
+        || heights.size() != width * depth || !layer
+        || !bounded(friction, 0.f, 1.f) || !bounded(restitution, 0.f, 1.f)
+        || !bounded(sizeX, .001f, 2e6f) || !bounded(sizeZ, .001f, 2e6f)
+        || !bounded(centerX, -1e6f, 1e6f) || !bounded(centerZ, -1e6f, 1e6f)
+        || std::abs(centerX) + sizeX * .5f > 1e6f || std::abs(centerZ) + sizeZ * .5f > 1e6f
+        || sizeX / float(width - 1) < .001f || sizeZ / float(depth - 1) < .001f) return false;
+    for (float height : heights) if (!bounded(height, -1e6f, 1e6f)) return false;
+    return true;
+}
+
 #ifdef FUHGAME_HAS_BULLET
 std::unique_ptr<World> createBulletWorld(const WorldSettings& settings);
 #endif

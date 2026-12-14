@@ -31,9 +31,10 @@ struct RenderBody {
 };
 class Playground {
 public:
-    bool create() {
+    bool create(bool staticWorld) {
         world_ = World::create();
         if (!world_) return false;
+        if (staticWorld) return createStaticWorld();
         RigidBodyDescription floor;
         floor.motion = MotionType::Static;
         floor.halfExtents = {6.f, .25f, 4.f};
@@ -79,6 +80,77 @@ public:
         return result;
     }
 private:
+    using Triangle = std::array<Vec3,3>;
+    // Both the render mesh and Bullet collider use the very same triangles
+    // (including the terrain cell diagonal). Visuals are stored relative to
+    // the centre returned by the solver, just like the primitive bodies.
+    bool addSurface(std::optional<BodyHandle> handle, const std::vector<Triangle>& triangles, Vec3 color) {
+        if (!handle) return false;
+        const auto state = world_->state(*handle);
+        if (!state) return false;
+        render::MeshData data;
+        for (const auto& triangle : triangles) {
+            const Vec3 normal = normalize(cross(triangle[1]-triangle[0],triangle[2]-triangle[0]));
+            for (const auto vertex : triangle) {
+                const Vec3 local = vertex-state->pose.position;
+                data.vertices.insert(data.vertices.end(),{local.x,local.y,local.z,normal.x,normal.y,normal.z,
+                    color.x,color.y,color.z,0,0});
+            }
+        }
+        bodies_.emplace_back();
+        bodies_.back().handle = *handle;
+        bodies_.back().mesh.setMeshData(data);
+        return true;
+    }
+
+    bool createStaticWorld() {
+        HeightfieldDescription field;
+        field.width = 7; field.depth = 5;
+        field.sizeX = 12; field.sizeZ = 8;
+        // A low ridge at the back and a shallow irregular valley beneath an
+        // elevated pathway. This is native collision geometry, not a box.
+        field.heights = {
+            .6f,1.1f,1.5f,1.2f,.7f,1.2f,.5f,
+            .2f,.6f,.5f,.4f,.1f,.3f,.6f,
+            0,0,0,-.2f,-.5f,-.3f,.1f,
+            0,0,0,-.2f,-.4f,-.3f,.2f,
+            .1f,.1f,.2f,.1f,0,.2f,.5f
+        };
+        const auto vertex = [&](std::size_t x, std::size_t z) {
+            return Vec3{-field.sizeX*.5f+float(x)*field.sizeX/float(field.width-1),
+                         field.heights[x+field.width*z],
+                         -field.sizeZ*.5f+float(z)*field.sizeZ/float(field.depth-1)};
+        };
+        std::vector<Triangle> terrain;
+        for (std::size_t z=0;z+1<field.depth;++z) for (std::size_t x=0;x+1<field.width;++x) {
+            terrain.push_back({vertex(x,z),vertex(x,z+1),vertex(x+1,z+1)});
+            terrain.push_back({vertex(x,z),vertex(x+1,z+1),vertex(x+1,z)});
+        }
+        if (!addSurface(world_->addHeightfield(field),terrain,{.28f,.47f,.36f})) return false;
+        StaticMeshDescription pathway;
+        // A ramp and a raised deck: there is open space below the triangles.
+        const auto quad = [&](Vec3 a,Vec3 b,Vec3 c,Vec3 d) {
+            pathway.triangles.push_back({a,b,c});
+            pathway.triangles.push_back({a,c,d});
+        };
+        quad({0,.15f,-1},{0,.15f,1},{2,1.2f,1},{2,1.2f,-1});
+        quad({2,1.2f,-1},{2,1.2f,1},{5,1.2f,1},{5,1.2f,-1});
+        if (!addSurface(world_->addStaticMesh(pathway),pathway.triangles,{.52f,.59f,.69f})) return false;
+        RigidBodyDescription box;
+        box.pose.position = {-3,4,0};
+        box.pose.orientation = fromAxisAngle(.35f,{1,0,1});
+        if (!add(box,{.17f,.72f,.82f})) return false;
+        box.pose.position = {3.8f,4.2f,0};
+        box.pose.orientation = {};
+        if (!add(box,{.98f,.48f,.18f})) return false;
+        RigidBodyDescription ball;
+        ball.collider = ColliderType::Sphere;
+        ball.radius = .48f;
+        ball.pose.position = {1.5f,3.8f,0};
+        ball.restitution = .2f;
+        return add(ball,{.98f,.77f,.16f});
+    }
+
     bool add(const RigidBodyDescription& description, Vec3 color) {
         auto body = world_->add(description);
         if (!body) return false;
@@ -125,15 +197,17 @@ bool capture(fuhgl::render::ForwardRenderer& renderer, const PlaygroundCamera& c
 int main(int argc, char** argv) {
     std::string screenshot;
     int ticks=90;
+    bool staticWorld=false;
     for (int i=1;i<argc;++i) {
         const std::string_view arg=argv[i];
         if (arg=="--screenshot" && i+1<argc) screenshot=argv[++i];
+        else if (arg=="--static-world") staticWorld=true;
         else if (arg=="--ticks" && i+1<argc) {
             const std::string_view value=argv[++i];
             const auto result=std::from_chars(value.data(),value.data()+value.size(),ticks);
             if (result.ec!=std::errc{} || result.ptr!=value.data()+value.size() || ticks<0 || ticks>6000) return 2;
         } else {
-            std::cerr << "Usage: fuhgame_physics_playground [--screenshot file.ppm --ticks N]\n";
+            std::cerr << "Usage: fuhgame_physics_playground [--static-world] [--screenshot file.ppm --ticks N]\n";
             return 2;
         }
     }
@@ -146,7 +220,7 @@ int main(int argc, char** argv) {
         std::cerr << error << '\n'; return 1;
     }
     Playground playground;
-    if (!playground.create()) return 1;
+    if (!playground.create(staticWorld)) return 1;
     PlaygroundCamera camera;
     auto& renderer=application.renderer();
     renderer.setClearColor({.075f,.105f,.15f});

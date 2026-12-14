@@ -15,11 +15,19 @@ namespace fuhgame::physics {
 /// the full terrain heightfield remains available even when chunks unload.
 class CollisionWorld {
 public:
+    struct ResidentChunk {
+        TriangleBvh collider;
+        // A reloaded chunk at the same coordinate has a different revision.
+        std::uint64_t revision;
+    };
+    using ResidentChunks = std::map<fuhglgraphics::world::ChunkCoord, ResidentChunk>;
     explicit CollisionWorld(const fuhglgraphics::procedural::GeneratedWorld& terrain) noexcept : terrain_(terrain) {}
     CollisionWorld(const fuhglgraphics::procedural::GeneratedWorld&&) = delete;
     bool sampleTerrain(float x, float z, TerrainSample& sample) const noexcept;
     /// Cell spacing in world units, or zero when no valid terrain exists.
     float terrainSpacing() const noexcept;
+    const fuhglgraphics::procedural::GeneratedWorld& terrain() const noexcept { return terrain_; }
+    const ResidentChunks& residentChunks() const noexcept { return chunks_; }
     bool addBox(const StaticBox& box);
     const std::vector<StaticBox>& boxes() const noexcept { return boxes_; }
     /// Change a box's layer; 0 switches it off (e.g. an open door). The terrain
@@ -52,7 +60,8 @@ private:
     const fuhglgraphics::procedural::GeneratedWorld& terrain_;
     std::vector<StaticBox> boxes_;
     int chunksPerSide_ = 0;
-    std::map<fuhglgraphics::world::ChunkCoord, TriangleBvh> chunks_;
+    ResidentChunks chunks_;
+    std::uint64_t nextChunkRevision_ = 1;
 };
 
 } // namespace fuhgame::physics

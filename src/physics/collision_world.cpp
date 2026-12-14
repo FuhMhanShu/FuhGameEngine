@@ -93,7 +93,9 @@ bool CollisionWorld::configureChunks(int chunksPerSide) noexcept {
 
 bool CollisionWorld::activateChunk(fuhglgraphics::world::ChunkCoord coord, TriangleBvh&& collider) {
     if (coord.x < 0 || coord.z < 0 || coord.x >= chunksPerSide_ || coord.z >= chunksPerSide_) return false;
-    return chunks_.try_emplace(coord, std::move(collider)).second;
+    if (chunks_.find(coord) != chunks_.end() || nextChunkRevision_ == std::numeric_limits<std::uint64_t>::max()) return false;
+    chunks_.emplace(coord, ResidentChunk{std::move(collider), nextChunkRevision_++});
+    return true;
 }
 
 bool CollisionWorld::deactivateChunk(fuhglgraphics::world::ChunkCoord coord) noexcept {
@@ -123,7 +125,7 @@ bool CollisionWorld::raycastMeshes(Vec3 start, Vec3 end, RayHit& hit, LayerMask 
     RayHit closest;
     for (const auto& entry : chunks_) {
         RayHit candidate;
-        if (entry.second.raycast(start, end, candidate, mask, minAbsNormalY) && (!found || candidate.fraction < closest.fraction)) {
+        if (entry.second.collider.raycast(start, end, candidate, mask, minAbsNormalY) && (!found || candidate.fraction < closest.fraction)) {
             closest = candidate;
             found = true;
         }
@@ -133,7 +135,7 @@ bool CollisionWorld::raycastMeshes(Vec3 start, Vec3 end, RayHit& hit, LayerMask 
 }
 
 bool CollisionWorld::meshBlocks(const Aabb& body, float minNormalY, LayerMask mask) const noexcept {
-    for (const auto& entry : chunks_) if (entry.second.blocksBody(body,minNormalY,mask)) return true;
+    for (const auto& entry : chunks_) if (entry.second.collider.blocksBody(body,minNormalY,mask)) return true;
     return false;
 }
 

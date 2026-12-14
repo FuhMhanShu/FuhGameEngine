@@ -6,8 +6,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <array>
 #include <memory>
 #include <optional>
+#include <vector>
 
 namespace fuhgame::physics {
 
@@ -60,6 +62,29 @@ struct RigidBodyState {
     bool sleeping = false;
 };
 
+/// Static concave collider. Vertices are initially in world space, in metres;
+/// the body starts at the identity pose. The solver owns a copy of the mesh.
+/// Each mesh has one layer/mask; separate meshes may use different filters.
+struct StaticMeshDescription {
+    std::vector<std::array<fuhgl::math::Vec3, 3>> triangles;
+    float friction = .5f, restitution = .0f;
+    LayerMask layer = staticLayer, mask = allLayers;
+    bool valid() const noexcept;
+};
+
+/// Y-up heightfield centred at (centerX, centerZ), in metres. Heights are
+/// absolute world Y values, row-major x + width*z. Each grid cell is split
+/// along its 00-to-11 diagonal, matching the streamed terrain renderer.
+/// The returned body's pose is the centre of its height range.
+struct HeightfieldDescription {
+    std::size_t width = 0, depth = 0;
+    float sizeX = 0, sizeZ = 0, centerX = 0, centerZ = 0;
+    std::vector<float> heights;
+    float friction = .5f, restitution = .0f;
+    LayerMask layer = terrainLayer, mask = allLayers;
+    bool valid() const noexcept;
+};
+
 struct WorldRayHit {
     BodyHandle body;
     float fraction = 1.f;
@@ -83,6 +108,10 @@ public:
     virtual WorldBackend backend() const noexcept = 0;
 
     virtual std::optional<BodyHandle> add(const RigidBodyDescription& description) = 0;
+    /// Complex concave shapes are static only. Input storage may be released
+    /// immediately after creation; handles work with state/raycast/remove.
+    virtual std::optional<BodyHandle> addStaticMesh(const StaticMeshDescription& description) = 0;
+    virtual std::optional<BodyHandle> addHeightfield(const HeightfieldDescription& description) = 0;
     virtual bool remove(BodyHandle body) = 0;
     virtual std::size_t count() const noexcept = 0;
     virtual std::optional<RigidBodyState> state(BodyHandle body) const noexcept = 0;

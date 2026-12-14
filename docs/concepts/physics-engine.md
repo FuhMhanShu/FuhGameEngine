@@ -1,9 +1,9 @@
 # Ausbau zu einer vollwertigen 3D-Physik-Engine
 
 Stand: 14.12.2026 · vorgezogenes M4-Teilprojekt, vor dem visuellen Asset-Browser.
-Status: **P0/P1 in Arbeit**. Native Bullet-Integration und erste öffentlich
-verfügbare 3D-Starrkörper-Schnittstelle implementiert; bestehender Player/Editor
-noch nicht auf die neue Runtime-Welt migriert.
+Status: **P0/P1 und erste P2-Lieferung implementiert**. Native Bullet-Integration,
+3D-Starrkörper, statische komplexe Collider und die CollisionWorld-Brücke
+stehen bereit; bestehender Player/Editor noch nicht auf die neue Runtime-Welt migriert.
 
 ## Ziel
 
@@ -134,16 +134,90 @@ prüft insbesondere Validierung, Fall/Schlafzustand, Kräfte/Drehimpulse,
 kinematische Pose, Raycast/Masken, Entfernen, nicht wiederverwendete
 Handles, Entfernen einer Auflage und Wiederholbarkeit im selben Build.
 Beide Screenshots stammen aus dem echten EGL-Framebuffer. Noch offen:
-CI für den Fork-Abruf, Fremd-Hardware, Legacy-Adapter/Terrain-Brücke,
-komplexe Formen, Kontakte/Trigger/CCD, Gelenke und Editorintegration.
+Fremd-Hardware, Legacy-Runtime-Adapter, weitere komplexe Formen,
+Kontakte/Trigger/CCD, Gelenke und Editorintegration. Der CI-Lauf
+[49366871489](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/49366871489)
+bestätigt den Fork-Abruf auf Linux x64/ARM64, Windows und macOS.
+
+## P2 – statische Weltgeometrie (erste Lieferung)
+
+- `World::addHeightfield`: echter Y-Heightfield-Collider. Grid und Höhen in
+  Welt-Metern, rechteckige Ausdehnung und negative Höhen möglich. Der
+  Rückgabekörper liegt in der Mitte des Höhenbereichs; Bullet besitzt eine
+  eigene Kopie der Samples und einen Raycast-Beschleuniger. Die Diagonale
+  00–11 stimmt mit dem gestreamten Terrain-Mesh überein.
+- `World::addStaticMesh`: statisches konkaves Dreiecksnetz mit BVH und eigenen
+  Vertex-/Indexdaten. Kein künstlicher Hüllkasten (offene Räume unter
+  Brücken bleiben frei). Statische Collider unterstützen die vorhandenen
+  Handles, Layer/Masken, Raycasts, Entfernen und Aufwecken von Körpern.
+- `StaticWorldBridge`: Adapter vom bisherigen `CollisionWorld` zur neuen
+  `World`. Er spiegelt die **ganze Terrain-Höhenkarte**, aktive statische
+  Boxen und resident geladene, nach Layer getrennte Chunk-Dreiecke.
+  Änderungen an Tür-Layern/Boxpositionen und Chunk-Revisionen werden jeweils
+  vor dem Fixed-Step-Tick über `synchronize()` übernommen. Beim Entladen
+  wird nur das betreffende Chunk-Netz entfernt. Unveränderte Bodies behalten
+  Handles. Boxen auf dem dynamischen Layer sind Follower und werden absichtlich
+  nicht gespiegelt; sonst würden sie doppelt mit dem Solver kollidieren.
+- Die Eingabedaten werden geprüft; bei fehlgeschlagener Synchronisierung
+  werden neu registrierte Körper entfernt und die alte Geometrie bleibt
+  intakt. Bridge, Quelle und Solver werden im selben Thread verwendet;
+  Quelle und Solver müssen die Bridge überleben. Ein fehlerhafter Sync kann
+  ruhende Bodies aufwecken, nicht aber die bisherige Kollisionsgeometrie
+  ersetzen.
+
+```cpp
+#include <fuhgame/physics/static_world_bridge.hpp>
+
+// collision ist die bestehende CollisionWorld des Levels.
+auto solver = fuhgame::physics::World::create();
+if (solver) {
+    fuhgame::physics::StaticWorldBridge bridge(*solver, collision);
+    // Nach Door-/Chunk-Änderungen und vor dem Physik-Tick:
+    if (bridge.synchronize()) {
+        solver->step(1.f / 60.f);
+    }
+}
+```
+
+### Abnahme und Grenzen
+
+`physics_world_test` prüft rechteckiges und flaches Terrain, nichtplanare
+Zellen mit der Render-Diagonale, negative Höhen, Lebensdauer der Eingabedaten,
+gefilterte Mesh-/Terrain-Rays einschließlich hoher Layer-Bits, physisches
+Aufliegen auf einem Mesh, offene Fläche neben einem Dreieck, Türstatus,
+unveränderte Handles, Chunk-Reload und Terrain-Fallback nach dem Entladen.
+Ungültige Collider und Rollback der Geometrie werden ebenfalls geprüft.
+Lokale Abnahme: 22/22 Unit-Tests mit Bullet, 22/22 ohne Bullet und
+1/1 separater Installed-SDK-Consumer in beiden Konfigurationen.
+
+Das Terrain des bisherigen CharacterControllers wird bilinear abgetastet;
+Bullet benutzt dagegen planare Render-Dreiecke. Auf nichtplanaren Zellen
+können die Höhen zwischen Gitterpunkten voneinander abweichen. Die bisherige
+Charakterbewegung ist unverändert. **Noch nicht aktiv im Player/Editor:**
+Migration der dynamischen Spielobjekte, Character-Kopplung, Kontakte,
+Trigger, Kollisions-Debug-Grafik und CCD. Es gibt noch keine Streaming-
+Leistungsmessung mit großen Welten; nur geänderte Chunk-Netze werden neu gebaut.
+
+Der Physik-Spielplatz besitzt nun einen zweiten Modus, dessen sichtbares
+Terrain und Rampen-/Brückennetz genau den Collider-Dreiecken entsprechen.
+Die Screenshots sind echte EGL-Aufnahmen vor und nach 120 Solver-Ticks:
+
+![Terrain und Dreiecksnetz vor der Simulation](../images/static-world-0.png)
+
+![Körper auf Terrain und Dreiecksnetz nach zwei Sekunden](../images/static-world-120.png)
+
+```bash
+FUHGL_BACKEND=surfaceless EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 \
+  ./build/fuhgame_physics_playground --static-world --screenshot terrain.ppm --ticks 120
+```
 
 ## Reihenfolge und Abnahme
 
 | Stufe | Lieferumfang | Nachweis |
 | --- | --- | --- |
-| P0 – Schnittstelle und Build (teilweise geliefert) | Welt, Handles, Lebensdauer, Backend-Auswahl, gepinnter Bullet-Build aus dem Maintainer-Fork und Lizenzprüfung implementiert; Legacy-Adapter und weitere Fähigkeiten offen | Lokale Unit-Tests und SDK-Consumer; Windows, Linux x64/ARM64, macOS mit derselben Bullet-Revision aus Upstream erfolgreich; neuer Fork-Abruf noch per CI zu bestätigen |
+| P0 – Schnittstelle und Build (teilweise geliefert) | Welt, Handles, Lebensdauer, Backend-Auswahl, gepinnter Bullet-Build aus dem Maintainer-Fork und Lizenzprüfung implementiert; Legacy-Adapter und weitere Fähigkeiten offen | Lokale Unit-Tests und SDK-Consumer; Fork-Abruf unter Windows, Linux x64/ARM64 und macOS erfolgreich |
 | P1 – Starrkörper (teilweise geliefert) | Statisch, dynamisch, kinematisch; Box, Kugel, Kapsel, Zylinder, konvexe Hülle, zusammengesetzte Formen; Masse, Schwerpunkt, Trägheit, Gravitation, Reibung, Restitution; lineare und Winkelgeschwindigkeit, Dämpfung, Kräfte, Impulse und Drehmomente | Fallen, Rollen, Kippen, Stapeln, Impulse, Kollision mit gedrehten Körpern; stabile Handles nach Entfernen |
-| P2 – Welt und Abfragen | Level-/Dungeon-/Geo-Kollision, statische Dreiecksnetze und Terrain; Layer und Masken, Raycast, Sweep, Overlap, stabile Kontakt-/Sensor-Ereignisse; dynamische Broadphase, Schlafzustand, CCD | Charakter-Parcours, Chunk-Wechsel ohne Durchfallen, Trigger Enter/Stay/Exit, schnelle Kugel gegen dünne Wand, bestehende Welten und Play/Stop |
+| P2 – Welt und Abfragen (teilweise geliefert) | Statische Dreiecksnetze, Terrain und CollisionWorld-Brücke einschließlich Türen und residenten Chunks vorhanden; Layer/Masken und Raycast; Runtime-Migration, Sweep, Overlap, Kontakte/Sensoren, CCD offen | Terrain/Fallback, Mesh-Raycasts, Türen, entladene/neugeladene Chunks und Körper auf Dreiecksflächen getestet; Charakter-Parcours, Trigger Enter/Stay/Exit, schnelle Kugel gegen dünne Wand, bestehende Welten und Play/Stop offen |
 | P3 – Gelenke | Fest, Scharnier, Schieber, Kugelgelenk; Feder/Dämpfer, Grenzen, Motoren; Lösen bei definierter Bruchkraft | Pendel, Tür, Kette, federnde Plattform und Motor; Constraint-Lebensdauer/Entfernen eines Körpers |
 | P4 – Editor, SDK und KI | Physik-Reiter, Form-Vorschau, Material-Presets, Drag-and-Drop, Collider-/Kontakt-/Ray-Debug, Gizmos, gemeinsamer Inspector-/MCP-Command, Undo/Redo | Echter Editor-Smoke, Speichern/Öffnen/Play/Stop, unveränderte Quelldateien, Screenshots bei großen/kleinen Fenstern |
 | P5 – Erweiterungen | Ragdolls auf Skeletten und bewegte Plattformen, einfache Fahrzeug-Constraints; später Soft Bodies/Stoff nur bei tatsächlichem Bedarf | Ragdoll fällt plausibel; Performance separat belegt; optionale Features belasten kleine Projekte nicht |
@@ -193,7 +267,7 @@ die Kollisionsform korrekt drehen, nicht nur das sichtbare Mesh.
 
 ## Grenzen
 
-Noch offen: restlicher API-Ausbau, CollisionWorld-Brücke,
-Gelenke, Editor-Anbindung und Leistungs-/Determinismusmessungen auf Zielhardware.
+Noch offen: restlicher API-Ausbau, Anbindung der CollisionWorld-Brücke an die
+Runtime, Gelenke, Editor-Anbindung und Leistungs-/Determinismusmessungen auf Zielhardware.
 Die vorhandene Runtime-Physik bleibt bis zum bestandenen Kompatibilitäts- und
 Plattformtest aktiv.

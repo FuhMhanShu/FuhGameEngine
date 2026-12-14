@@ -1,4 +1,6 @@
 #include <fuhgame/physics/world.hpp>
+#include <fuhgame/physics/static_world_bridge.hpp>
+#include <fuhglgraphics/procedural/worldgen.hpp>
 
 #include <cmath>
 #include <cstdlib>
@@ -39,6 +41,22 @@ void validation() {
     CHECK(!description.valid());
     description.halfExtents.z = 2;
     CHECK(description.valid());
+    StaticMeshDescription mesh;
+    CHECK(!mesh.valid());
+    mesh.triangles.push_back({Vec3{0,0,0},Vec3{1,0,0},Vec3{0,0,1}});
+    CHECK(mesh.valid());
+    mesh.triangles[0][2] = mesh.triangles[0][1];
+    CHECK(!mesh.valid()); // degenerate
+    HeightfieldDescription field;
+    field.width = field.depth = 2;
+    field.sizeX = field.sizeZ = 4;
+    field.heights = {0,0,0,2};
+    CHECK(field.valid());
+    field.width = std::numeric_limits<std::size_t>::max();
+    CHECK(!field.valid());
+    field.width = 2;
+    field.heights[0] = std::numeric_limits<float>::quiet_NaN();
+    CHECK(!field.valid());
 }
 void fallingAndRotation() {
     auto world = World::create();
@@ -153,6 +171,125 @@ void removalWakesSleepingBodies() {
     run(*world,30);
     CHECK(world->state(body)->pose.position.y<0);
 }
+void complexStaticShapes() {
+    auto world = World::create();
+    CHECK(world);
+    BodyHandle fieldHandle;
+    {
+        HeightfieldDescription field;
+        field.width = 3;
+        field.depth = 2;
+        field.sizeX = 8; field.sizeZ = 4;
+        field.centerX = 10; field.centerZ = -2;
+        field.heights = {-2,-2,-2,-2,2,-2};
+        field.mask = staticLayer | dynamicLayer;
+        const auto created = world->addHeightfield(field);
+        CHECK(created);
+        fieldHandle = *created;
+        field.heights.assign(6,999); // solver owns the original samples
+    }
+    // At local grid coordinate (.75,.25), diagonal 00->11 gives Y=-1
+    // rather than the Y=-2 of the opposite diagonal or bilinear -1.25.
+    const auto hit = world->raycast({9,6,-3},{9,-8,-3},terrainLayer);
+    CHECK(hit && hit->body == fieldHandle && near(hit->position.y,-1.f,.005f));
+    CHECK(!world->raycast({5,6,-3},{5,-8,-3},terrainLayer));
+    CHECK(!world->raycast({9,6,-3},{9,-8,-3},terrainLayer,0x80000000u));
+    BodyHandle meshHandle;
+    {
+        StaticMeshDescription mesh;
+        mesh.triangles = {{{Vec3{-2,2,-2},Vec3{-2,2,2},Vec3{2,2,2}}}};
+        mesh.layer = 0x80000000u;
+        const auto created = world->addStaticMesh(mesh);
+        CHECK(created);
+        meshHandle = *created;
+        CHECK(!world->applyImpulse(meshHandle,{0,10,0}));
+    }
+    auto meshHit = world->raycast({-1,6,1},{-1,0,1},0x80000000u);
+    CHECK(meshHit && meshHit->body == meshHandle && near(meshHit->position.y,2.f));
+    CHECK(!world->raycast({1,6,-1},{1,0,-1},0x80000000u)); // outside triangle, inside its AABB
+    RigidBodyDescription sphere;
+    sphere.collider = ColliderType::Sphere;
+    sphere.pose.position = {-1,5,1};
+    auto ball = add(*world,sphere);
+    run(*world,240);
+    CHECK(near(world->state(ball)->pose.position.y,2.5f,.06f));
+    CHECK(world->remove(meshHandle));
+    run(*world,60);
+    CHECK(world->state(ball)->pose.position.y < 1.f);
+}
+void streamedStaticBridge() {
+    fuhglgraphics::procedural::GeneratedWorld terrain;
+    terrain.gridW = 11; terrain.gridH = 7;
+    terrain.sizeX = 20; terrain.sizeZ = 12;
+    terrain.heightScale = 4;
+    terrain.heightmap.assign(77,.25f); // flat, world Y=1
+    CollisionWorld collision(terrain);
+    CHECK(collision.configureChunks(2));
+    CHECK(collision.addBox({{{-5,1,-1},{-3,3,1}},staticLayer}));
+    CHECK(collision.addBox({{{6,1,-1},{7,3,1}},dynamicLayer})); // pre-existing body follower
+    auto world = World::create();
+    CHECK(world);
+    const auto loadChunk = [&](float height) {
+        TriangleBvh chunk;
+        CHECK(chunk.build({{{-2,height,-2},{-2,height,2},{2,height,2},staticLayer},
+                           {{-2,height,-2},{2,height,2},{2,height,-2},staticLayer},
+                           {{3,4,0},{3,4,2},{5,4,2},8u}}));
+        CHECK(collision.activateChunk({0,0},std::move(chunk)));
+    };
+    loadChunk(3.f);
+    const auto down = [&](float x, float z, LayerMask mask = allLayers) {
+        return world->raycast({x,10,z},{x,-2,z},mask);
+    };
+    {
+        StaticWorldBridge bridge(*world,collision);
+        CHECK(bridge.synchronize() && world->count()==4);
+        const auto originalTerrain = down(0,0,terrainLayer);
+        const auto originalMesh = down(0,0,staticLayer);
+        const auto originalDoor = down(-4,0,staticLayer);
+        CHECK(originalTerrain && near(originalTerrain->position.y,1.f));
+        CHECK(originalMesh && near(originalMesh->position.y,3.f));
+        CHECK(originalDoor && near(originalDoor->position.y,3.f));
+        CHECK(!down(6.5f,0,dynamicLayer));
+        CHECK(down(3.5f,1.5f,8u) && !down(3.5f,1.5f,staticLayer));
+        CHECK(bridge.synchronize() && world->count()==4);
+        CHECK(down(0,0,staticLayer)->body==originalMesh->body);
+        // A door changes its layer to zero when opened.
+        CHECK(collision.setBoxLayer(0,0) && bridge.synchronize());
+        CHECK(!down(-4,0,staticLayer));
+        CHECK(collision.setBoxLayer(0,staticLayer) && bridge.synchronize());
+        CHECK(down(-4,0,staticLayer)->body!=originalDoor->body);
+        // A failed sync rolls back a successfully created replacement, not
+        // just the invalid collider itself.
+        const auto reopenedDoor = down(-4,0,staticLayer)->body;
+        CHECK(collision.setBoxBounds(0,{{-7,1,-1},{-5,3,1}}));
+        CHECK(collision.addBox({{{-5,1,-1},{-4.9999f,3,1}},staticLayer}));
+        CHECK(!bridge.synchronize() && world->count()==4 && down(-4,0,staticLayer));
+        CHECK(down(-4,0,staticLayer)->body==reopenedDoor && !down(-6,0,staticLayer));
+        CHECK(collision.setBoxLayer(2,0));
+        CHECK(collision.setBoxBounds(0,{{-5,1,-1},{-3,3,1}}));
+        CHECK(bridge.synchronize());
+        // Reload the same coordinate between ticks: a new revision replaces
+        // its old geometry, rather than assuming a coordinate is immutable.
+        CHECK(collision.deactivateChunk({0,0}));
+        loadChunk(4.f);
+        CHECK(bridge.synchronize());
+        CHECK(down(0,0,staticLayer)->body!=originalMesh->body);
+        CHECK(near(down(0,0,staticLayer)->position.y,4.f));
+        RigidBodyDescription ball;
+        ball.collider = ColliderType::Sphere;
+        ball.pose.position = {0,6,0};
+        const auto body = add(*world,ball);
+        run(*world,240);
+        CHECK(near(world->state(body)->pose.position.y,4.5f,.07f));
+        CHECK(collision.deactivateChunk({0,0}) && bridge.synchronize());
+        CHECK(!down(0,0,staticLayer));
+        CHECK(down(0,0,terrainLayer)->body==originalTerrain->body);
+        run(*world,240);
+        CHECK(near(world->state(body)->pose.position.y,1.5f,.07f));
+        CHECK(world->remove(body));
+    }
+    CHECK(world->count()==0); // bridge releases all its bodies
+}
 RigidBodyState repeatedRun() {
     auto world=World::create();
     CHECK(world);
@@ -173,6 +310,8 @@ int main() {
     filtersAndHandles();
     otherShapesAndKinematics();
     removalWakesSleepingBodies();
+    complexStaticShapes();
+    streamedStaticBridge();
     const auto first=repeatedRun(), second=repeatedRun();
     CHECK(first.pose.position == second.pose.position && first.pose.orientation == second.pose.orientation
         && first.angularVelocity == second.angularVelocity);

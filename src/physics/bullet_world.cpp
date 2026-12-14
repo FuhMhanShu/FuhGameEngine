@@ -1,7 +1,9 @@
 #include <fuhgame/physics/world.hpp>
 
 #include <btBulletDynamicsCommon.h>
+#include <BulletCollision/CollisionShapes/btHeightfieldTerrainShape.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <limits>
@@ -59,7 +61,10 @@ class BulletWorld final : public World {
         BodyHandle handle;
         MotionType type;
         LayerMask layer;
-        // Declaration order ensures body is destroyed before motion/shape.
+        // The native concave shapes borrow their data. Declaration order
+        // ensures body, motion and shape are destroyed before their backing.
+        std::vector<float> heights;
+        std::unique_ptr<btTriangleMesh> triangleMesh;
         std::unique_ptr<btCollisionShape> shape;
         std::unique_ptr<btDefaultMotionState> motion;
         std::unique_ptr<btRigidBody> body;
@@ -78,13 +83,59 @@ public:
     WorldBackend backend() const noexcept override { return WorldBackend::Bullet; }
     std::optional<BodyHandle> add(const RigidBodyDescription& description) override {
         if (!description.valid()) return {};
+        auto record = std::make_unique<Body>();
+        record->shape = makeShape(description);
+        return registerBody(std::move(record), description);
+    }
+    std::optional<BodyHandle> addStaticMesh(const StaticMeshDescription& description) override {
+        if (!description.valid()) return {};
+        auto record = std::make_unique<Body>();
+        record->triangleMesh = std::make_unique<btTriangleMesh>();
+        // Don't search for duplicate vertices: triangle soup can be large,
+        // and Bullet's duplicate search would turn streaming into O(n²).
+        for (const auto& triangle : description.triangles)
+            record->triangleMesh->addTriangle(native(triangle[0]), native(triangle[1]), native(triangle[2]), false);
+        record->shape = std::make_unique<btBvhTriangleMeshShape>(record->triangleMesh.get(), true);
+        RigidBodyDescription body;
+        body.motion = MotionType::Static;
+        body.friction = description.friction;
+        body.restitution = description.restitution;
+        body.layer = description.layer;
+        body.mask = description.mask;
+        return registerBody(std::move(record), body);
+    }
+    std::optional<BodyHandle> addHeightfield(const HeightfieldDescription& description) override {
+        if (!description.valid()) return {};
+        auto record = std::make_unique<Body>();
+        record->heights = description.heights;
+        const auto limits = std::minmax_element(record->heights.begin(), record->heights.end());
+        const float minimum = *limits.first, maximum = *limits.second;
+        // Even a flat grid receives a nonzero vertical AABB; the symmetric
+        // padding does not change the height of any surface vertex.
+        const float padding = maximum == minimum ? .1f : 0.f;
+        auto shape = std::make_unique<btHeightfieldTerrainShape>(
+            int(description.width), int(description.depth), record->heights.data(),
+            minimum - padding, maximum + padding, 1, true);
+        shape->setLocalScaling(btVector3(description.sizeX / float(description.width - 1), 1.f,
+                                         description.sizeZ / float(description.depth - 1)));
+        shape->buildAccelerator();
+        record->shape = std::move(shape);
+        RigidBodyDescription body;
+        body.motion = MotionType::Static;
+        body.pose.position = {description.centerX, minimum + (maximum - minimum) * .5f, description.centerZ};
+        body.friction = description.friction;
+        body.restitution = description.restitution;
+        body.layer = description.layer;
+        body.mask = description.mask;
+        return registerBody(std::move(record), body);
+    }
+private:
+    std::optional<BodyHandle> registerBody(std::unique_ptr<Body> record, const RigidBodyDescription& description) {
         const auto handle = allocateHandle();
         if (!handle) return {};
-        auto record = std::make_unique<Body>();
         record->handle = handle;
         record->type = description.motion;
         record->layer = description.layer;
-        record->shape = makeShape(description);
         record->motion = std::make_unique<btDefaultMotionState>(native(description.pose));
         const float mass = description.motion == MotionType::Dynamic ? description.mass : 0.f;
         btVector3 inertia(0, 0, 0);
@@ -107,6 +158,7 @@ public:
         if (hasStepped_) wakeDynamicBodies();
         return handle;
     }
+public:
     bool remove(BodyHandle handle) override {
         auto it = bodies_.find(handle.value);
         if (it == bodies_.end()) return false;

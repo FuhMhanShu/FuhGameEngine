@@ -69,7 +69,8 @@ auch für Kinder verständlich sein; komplexe Optionen bleiben freiwillig.
    drei Fenstergrößen im EGL-Smoke. Native HiDPI-Abnahme bleibt offen.
 4. **Vorgezogenes M4-Physikpaket:** [vollwertige 3D-Physik wie Bullet](concepts/physics-engine.md)
    mit nativem C++-Bullet-Backend als Default der eigenen Schnittstelle
-   (erste Lieferung und Fork-Pin implementiert; Runtime-Migration offen),
+   (erste Lieferung, Fork-Pin, statische Mesh-/Terrain-Collider und
+   CollisionWorld-Brücke implementiert; Runtime-Migration offen),
    starren Körpern samt Drehung, Kräften, erweiterten Kollisionen und Gelenken,
    Physik-Editor, Debug-Visualisierung, MCP und plattformübergreifender Abnahme.
    P0–P4 vor dem Asset-Browser; Ragdolls/Fahrzeug-/Soft-Body-Erweiterungen
