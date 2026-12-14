@@ -928,11 +928,15 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
             auto list = arrayValue();
             for (std::size_t i = 0; i < bodies.count() && i < 64; ++i) {
                 const auto c = bodies.state(i).center;
+                const auto q = bodies.state(i).orientation;
+                auto orientation = arrayValue();
+                orientation.arr = {numberValue(q.x), numberValue(q.y), numberValue(q.z), numberValue(q.w)};
                 list.arr.push_back(object({{"placement", stringValue(objects->objects()[objects->bodyObject(i)].placement)},
                     {"center", vector({std::round(c.x * 100.0) / 100.0, std::round(c.y * 100.0) / 100.0, std::round(c.z * 100.0) / 100.0})},
+                    {"orientation", orientation},
                     {"grounded", boolean(bodies.state(i).grounded)}}));
             }
-            result.obj["bodies"] = object({{"total", numberValue(double(bodies.count()))},
+            result.obj["bodies"] = object({{"backend", stringValue(bodies.usingBullet() ? "bullet" : "lightweight")}, {"total", numberValue(double(bodies.count()))},
                 {"moving", numberValue(double(bodies.movingCount()))}, {"impacts", numberValue(double(objects->impacts()))},
                 {"list", list}});
             auto zones = arrayValue();

@@ -1,9 +1,10 @@
 # Ausbau zu einer vollwertigen 3D-Physik-Engine
 
 Stand: 14.12.2026 · vorgezogenes M4-Teilprojekt, vor dem visuellen Asset-Browser.
-Status: **P0/P1 und erste P2-Lieferung implementiert**. Native Bullet-Integration,
+Status: **P0/P1 und zwei P2-Lieferungen implementiert**. Native Bullet-Integration,
 3D-Starrkörper, statische komplexe Collider und die CollisionWorld-Brücke
-stehen bereit; bestehender Player/Editor noch nicht auf die neue Runtime-Welt migriert.
+stehen bereit. Player und Editor benutzen Bullet für dynamische Spielobjekte;
+CharacterController und Trigger-Abfragen bleiben zunächst bei CollisionWorld.
 
 ## Ziel
 
@@ -36,8 +37,7 @@ funktionieren, auch wenn Chunks noch nicht geladen sind.
 hinter der Engine-eigenen Welt-Schnittstelle einzusetzen. BulletSharp ist
 ein .NET-Wrapper desselben Physikkerns und für dieses C++-Projekt nicht nötig.
 Keine Bullet-Typen in öffentlichen Engine-Headern oder Spiel-Dateien.
-Die bisherige leichte Physik bleibt zunächst als Referenz und Rückfall für
-die noch nicht migrierte Runtime. `World::backendAvailable` gibt an, ob das
+Die bisherige leichte Physik bleibt als Referenz und für Builds ohne Bullet. `World::backendAvailable` gibt an, ob das
 native Backend im Build enthalten ist; ein Build ohne Bullet liefert
 `nullptr`, kein stillschweigendes anderes Verhalten. Fähigkeiten und weitere
 Backend-Adapter werden mit der Migration ausgebaut.
@@ -193,9 +193,11 @@ Lokale Abnahme: 22/22 Unit-Tests mit Bullet, 22/22 ohne Bullet und
 Das Terrain des bisherigen CharacterControllers wird bilinear abgetastet;
 Bullet benutzt dagegen planare Render-Dreiecke. Auf nichtplanaren Zellen
 können die Höhen zwischen Gitterpunkten voneinander abweichen. Die bisherige
-Charakterbewegung ist unverändert. **Noch nicht aktiv im Player/Editor:**
-Migration der dynamischen Spielobjekte, Character-Kopplung, Kontakte,
-Trigger, Kollisions-Debug-Grafik und CCD. Es gibt noch keine Streaming-
+Charakterbewegung ist unverändert. Die erste P2-Lieferung wurde mit
+[PR #47](https://github.com/FuhMhanShu/FuhGameEngine/pull/47) integriert;
+[CI 49399967260](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/49399967260)
+war auf Linux x64/ARM64, Windows und macOS erfolgreich. Die anschließende
+Runtime-Migration ist unten beschrieben. Es gibt noch keine Streaming-
 Leistungsmessung mit großen Welten; nur geänderte Chunk-Netze werden neu gebaut.
 
 Der Physik-Spielplatz besitzt nun einen zweiten Modus, dessen sichtbares
@@ -211,13 +213,101 @@ FUHGL_BACKEND=surfaceless EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 \
   ./build/fuhgame_physics_playground --static-world --screenshot terrain.ppm --ticks 120
 ```
 
+## P2 – dynamische Spielobjekte in Player und Editor
+
+**Für den Spieler:** Bälle rollen und hüpfen, Kisten können kippen und
+aufeinander liegen. Die vorhandenen Bausteine im Editor bleiben unverändert:
+Spiel starten, ausprobieren, stoppen. Keine neuen Pflichtfelder im Projekt.
+
+- `PlayObjects` wählt Bullet, wenn das Backend zum Build gehört. Bei
+  `FUHGAME_ENABLE_BULLET=OFF` bleibt der alte, achsenparallele Solver aktiv.
+  Ein Fehler eines vorhandenen Bullet-Backends führt nicht zum stillen
+  Wechsel. Direkte `DynamicBodies`-SDK-Nutzer behalten das bisherige
+  Verhalten und können vor dem ersten Körper `enableBullet(world)` wählen.
+- Ein Solver pro Sammlung; `StaticWorldBridge` spiegelt Terrain, Boxen,
+  Türen und residente Mesh-Chunks vor dem Tick. Ein Body erhält die Masse,
+  Form, Reibung und Restitution seiner vorhandenen `physics.body`-Komponente.
+  Die statischen Runtime-Materialien erhalten Restitution 1, damit Bullet
+  beim Multiplizieren der Materialien den eingestellten Körper-Bounce
+  nicht auf null setzt. Der Schwerpunkt bleibt oberhalb des Boden-Pivots.
+- Der Spieler behält seinen bisherigen CharacterController. Seine Hülle
+  wird zusätzlich als kinematische Box in Bullet gesetzt; vorhandene
+  Schiebe-Impulse wirken auf die nativen Körper. Position, Quaternion
+  und Geschwindigkeiten kommen nach einem Fixed Step ausschließlich aus
+  Bullet. Rotierte Boxen besitzen eine konservative Follower-AABB für
+  Charakter und Trigger; die native Welt spiegelt diesen Follower nicht.
+- `World::contacts()` liefert Berührungen (Normalen von B nach A und
+  Normalimpulse). Aufliegen wird über die Kontaktnormale ermittelt,
+  `impacts` über die Summe der Impulse pro Masse und Tick (Näherung für
+  Geräusche, keine exakte Kollisionsgeschwindigkeit). `game_state` nennt
+  `bodies.backend` (`bullet`/`lightweight`) und die Quaternion XYZW jedes
+  angezeigten Körpers. Editor und Player zeichnen dieselbe Solver-Pose.
+- Im Editor wird weiterhin ausschließlich die isolierte Play-Sitzung
+  verändert; die authored Platzierungen und Dateien bleiben erhalten.
+
+### Tatsächliche Editor-Aufnahmen
+
+Ein leeres Projekt enthält zwei übereinander angeordnete Kisten und einen
+fallenden Ball. Links im Editor sind die vorhandenen Bausteine sichtbar;
+`game_play`, `game_pause` und `game_step` fahren dieselbe Runtime wie die
+Bedienung per Maus. Aufnahme jeweils bei angehaltener Spielzeit (0 / 90 Ticks,
+1200 × 720, EGL/Mesa):
+
+![Vor der Simulation: obere Kiste und Ball in der Luft](../images/physics-runtime-0.png)
+
+![Nach 90 Ticks: gestapelte Kisten und gedrehter, springender Ball](../images/physics-runtime-90.png)
+
+Die zweite `game_state`-Ausgabe meldet `backend: bullet`, vier Impulse,
+die obere Kiste bei y = 1,8 m (vorher 3,0 m) und eine gedrehte Ball-Quaternion.
+Die Bilder sind echte Framebuffer-Readbacks, keine nachgezeichnete UI.
+
+Reproduktion (neuer, noch nicht existierender Projektpfad):
+
+```bash
+export FUHGL_BACKEND=surfaceless EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1
+./build/fuhgame_editor --new build/physik-projekt --name Physik-Spielplatz --template leer \
+  --size 1200 720 --screenshot build/setup.ppm \
+  --console 'body_create {"shape":"box","size":[1.2,1.2,1.2],"bounce":0,"translation":[-1.6,0,-4]}' \
+  --console 'body_create {"shape":"box","size":[1.2,1.2,1.2],"bounce":0,"translation":[-1.1,2.4,-4]}' \
+  --console 'body_create {"shape":"ball","size":[1,1,1],"bounce":0.6,"translation":[1.4,2.7,-3]}' \
+  --console project_save
+./build/fuhgame_editor build/physik-projekt --size 1200 720 \
+  --screenshot build/runtime-0.ppm --console game_play --console 'game_pause {"paused":true}'
+./build/fuhgame_editor build/physik-projekt --size 1200 720 \
+  --screenshot build/runtime-90.ppm --console game_play --console 'game_pause {"paused":true}' \
+  --console 'game_step {"ticks":90}'
+./build/fuhgame_player build/physik-projekt --once
+```
+
+### Lokale Abnahme
+
+22/22 Unit-Tests mit Bullet und 22/22 ohne Bullet; beide separat installierten
+SDK-Consumer bestanden. `physics_dynamic_bodies` prüft die Backend-Auswahl,
+Rollbewegung, tatsächliches Kippen, alle acht Ecken der gedrehten
+Follower-AABB, Unterstützung, Plattform-Entfernung und weiter funktionierende
+Trigger. `editor_session` prüft die MCP-Zustandsfelder sowie Play/Stop und
+Speichern/Wiederöffnen. Player-Smokes mit echtem EGL/GL 3.1 für Geo-, Workshop-,
+Dungeon- und Physik-Demo erfolgreich. Plattform-CI für diese neue Lieferung
+steht noch aus.
+
+### Grenzen dieser Lieferung
+
+CharacterController-Bewegung und Trigger-Zonen verwenden weiterhin
+CPU-AABBs (kein Bullet-Sweep und keine exakten Sensor-Kontakte). Die
+ursprüngliche Editor-Rotation einer Platzierung wird wie bisher nicht auf
+die Collider übertragen; neu ist die **simulierte** Drehung beim Spielen.
+Vollständige Entity-/Mesh-Kopplung, CCD, Gelenke, Collider-Gizmos,
+genaue Kontakt-Ereignisse und Performance-Abnahme auf Pi 4/5 folgen.
+Die alte und die native Physik haben bewusst keine identischen Trajektorien.
+
+
 ## Reihenfolge und Abnahme
 
 | Stufe | Lieferumfang | Nachweis |
 | --- | --- | --- |
 | P0 – Schnittstelle und Build (teilweise geliefert) | Welt, Handles, Lebensdauer, Backend-Auswahl, gepinnter Bullet-Build aus dem Maintainer-Fork und Lizenzprüfung implementiert; Legacy-Adapter und weitere Fähigkeiten offen | Lokale Unit-Tests und SDK-Consumer; Fork-Abruf unter Windows, Linux x64/ARM64 und macOS erfolgreich |
 | P1 – Starrkörper (teilweise geliefert) | Statisch, dynamisch, kinematisch; Box, Kugel, Kapsel, Zylinder, konvexe Hülle, zusammengesetzte Formen; Masse, Schwerpunkt, Trägheit, Gravitation, Reibung, Restitution; lineare und Winkelgeschwindigkeit, Dämpfung, Kräfte, Impulse und Drehmomente | Fallen, Rollen, Kippen, Stapeln, Impulse, Kollision mit gedrehten Körpern; stabile Handles nach Entfernen |
-| P2 – Welt und Abfragen (teilweise geliefert) | Statische Dreiecksnetze, Terrain und CollisionWorld-Brücke einschließlich Türen und residenten Chunks vorhanden; Layer/Masken und Raycast; Runtime-Migration, Sweep, Overlap, Kontakte/Sensoren, CCD offen | Terrain/Fallback, Mesh-Raycasts, Türen, entladene/neugeladene Chunks und Körper auf Dreiecksflächen getestet; Charakter-Parcours, Trigger Enter/Stay/Exit, schnelle Kugel gegen dünne Wand, bestehende Welten und Play/Stop offen |
+| P2 – Welt und Abfragen (teilweise geliefert) | Statische Dreiecksnetze, Terrain und CollisionWorld-Brücke einschließlich Türen und residenten Chunks vorhanden; Layer/Masken und Raycast; Dynamische Runtime-Objekte und Kontakt-Normalen integriert; Character-Sweep, exakte Sensoren und CCD offen | Terrain/Fallback, Mesh-Raycasts, Türen, entladene/neugeladene Chunks und Körper auf Dreiecksflächen getestet; Runtime-Rollbewegung, Plattform entfernen, AABB-Trigger und Play/Stop lokal geprüft; Character-Parcours, exakte Trigger/Kontakte, CCD und Plattform-CI offen |
 | P3 – Gelenke | Fest, Scharnier, Schieber, Kugelgelenk; Feder/Dämpfer, Grenzen, Motoren; Lösen bei definierter Bruchkraft | Pendel, Tür, Kette, federnde Plattform und Motor; Constraint-Lebensdauer/Entfernen eines Körpers |
 | P4 – Editor, SDK und KI | Physik-Reiter, Form-Vorschau, Material-Presets, Drag-and-Drop, Collider-/Kontakt-/Ray-Debug, Gizmos, gemeinsamer Inspector-/MCP-Command, Undo/Redo | Echter Editor-Smoke, Speichern/Öffnen/Play/Stop, unveränderte Quelldateien, Screenshots bei großen/kleinen Fenstern |
 | P5 – Erweiterungen | Ragdolls auf Skeletten und bewegte Plattformen, einfache Fahrzeug-Constraints; später Soft Bodies/Stoff nur bei tatsächlichem Bedarf | Ragdoll fällt plausibel; Performance separat belegt; optionale Features belasten kleine Projekte nicht |

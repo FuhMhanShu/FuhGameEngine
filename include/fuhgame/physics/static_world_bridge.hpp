@@ -11,7 +11,11 @@ namespace fuhgame::physics {
 /// tick boundaries. Dynamic follower boxes are deliberately never mirrored.
 class StaticWorldBridge {
 public:
-    StaticWorldBridge(World& world, const CollisionWorld& source) noexcept : world_(world), source_(source) {}
+    /// Static restitution defaults to zero for standalone callers. The game
+    /// runtime uses 1 so authored body bounce is preserved (Bullet combines
+    /// the two materials by multiplication).
+    StaticWorldBridge(World& world, const CollisionWorld& source, float restitution = 0.f) noexcept
+        : world_(world), source_(source), restitution_(restitution) {}
     ~StaticWorldBridge();
     StaticWorldBridge(const StaticWorldBridge&) = delete;
     StaticWorldBridge& operator=(const StaticWorldBridge&) = delete;
@@ -32,6 +36,7 @@ private:
     };
     World& world_;
     const CollisionWorld& source_;
+    float restitution_;
     bool initialized_ = false;
     BodyHandle terrain_;
     std::vector<BoxMirror> boxes_;

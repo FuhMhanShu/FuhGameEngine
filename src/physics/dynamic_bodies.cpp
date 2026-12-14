@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 namespace fuhgame::physics {
 namespace {
@@ -36,14 +37,39 @@ bool BodySettings::valid() const noexcept {
            mass >= 0.05f && mass <= 1000.f && bounce >= 0.f && bounce <= 1.f && friction >= 0.f && friction <= 1.f;
 }
 
+bool DynamicBodies::enableBullet(CollisionWorld& source) {
+    if (!bodies_.empty() || bullet_) return false;
+    auto solver = World::create();
+    if (!solver) return false;
+    bullet_ = std::make_unique<BulletRuntime>(source, std::move(solver));
+    return true;
+}
+
 bool DynamicBodies::add(const BodySettings& settings, Vec3 center, CollisionWorld& world, std::size_t& index) {
-    if (!settings.valid() || !finite(center) || bodies_.size() >= maxBodies) return false;
+    if (!settings.valid() || !finite(center) || bodies_.size() >= maxBodies ||
+        (bullet_ && &world != &bullet_->source)) return false;
     Body body;
     body.settings = settings;
     body.state.center = center;
     body.box = world.boxes().size();
     const auto h = halfOf(settings);
-    if (!world.addBox({{center - h, center + h}, dynamicLayer})) return false;
+    if (bullet_) {
+        RigidBodyDescription description;
+        description.collider = settings.shape == BodyShape::Ball ? ColliderType::Sphere : ColliderType::Box;
+        description.halfExtents = h;
+        description.radius = h.x;
+        description.pose.position = center;
+        description.mass = settings.mass;
+        description.restitution = settings.bounce;
+        description.friction = settings.friction;
+        const auto handle = bullet_->world->add(description);
+        if (!handle) return false;
+        body.handle = *handle;
+    }
+    if (!world.addBox({{center - h, center + h}, dynamicLayer})) {
+        if (bullet_) bullet_->world->remove(body.handle);
+        return false;
+    }
     index = bodies_.size();
     bodies_.push_back(body);
     return true;
@@ -51,18 +77,31 @@ bool DynamicBodies::add(const BodySettings& settings, Vec3 center, CollisionWorl
 
 Aabb DynamicBodies::bounds(std::size_t index) const noexcept {
     const auto& body = bodies_[index];
-    const auto h = halfOf(body.settings);
+    auto h = halfOf(body.settings);
+    // Character and trigger queries still use CPU AABBs. Enclose the actual
+    // rotated box using the absolute rotation matrix (a sphere is invariant).
+    if (bullet_ && body.settings.shape == BodyShape::Box) {
+        const auto rotation = toMat3(body.state.orientation);
+        const Vec3 local = h;
+        for (int row = 0; row < 3; ++row)
+            h[row] = std::fabs(rotation(0, row)) * local.x +
+                     std::fabs(rotation(1, row)) * local.y + std::fabs(rotation(2, row)) * local.z;
+    }
     return {body.state.center - h, body.state.center + h};
 }
 
 std::size_t DynamicBodies::movingCount() const noexcept {
     return std::size_t(std::count_if(bodies_.begin(), bodies_.end(), [](const Body& b) {
-        return !b.state.lost && length(b.state.velocity) > 0.05f; }));
+        return !b.state.lost && (length(b.state.velocity) > 0.05f || length(b.state.angularVelocity) > 0.05f); }));
 }
 
 bool DynamicBodies::push(std::size_t index, Vec3 delta) noexcept {
     if (index >= bodies_.size() || !finite(delta) || bodies_[index].state.lost) return false;
-    bodies_[index].state.velocity = bodies_[index].state.velocity + delta;
+    auto& body = bodies_[index];
+    if (bullet_) {
+        if (!bullet_->world->applyImpulse(body.handle, delta * body.settings.mass)) return false;
+    }
+    body.state.velocity = body.state.velocity + delta;
     return true;
 }
 
@@ -162,6 +201,7 @@ void DynamicBodies::collidePairs() {
 bool DynamicBodies::step(CollisionWorld& world, float seconds, const Aabb* obstacle) {
     if (!(seconds > 0.f && seconds <= 0.1f)) return false;
     impacts_.clear();
+    if (bullet_) return stepBullet(world, seconds, obstacle);
     // Substeps: no body moves more than a third of its smallest half extent.
     int substeps = 1;
     for (const auto& body : bodies_) {
@@ -207,6 +247,81 @@ bool DynamicBodies::step(CollisionWorld& world, float seconds, const Aabb* obsta
         }
         if (!world.setBoxBounds(body.box, bounds(i))) return false;
     }
+    return true;
+}
+
+
+bool DynamicBodies::stepBullet(CollisionWorld& source, float seconds, const Aabb* obstacle) {
+    auto& runtime = *bullet_;
+    if (&source != &runtime.source || (obstacle && !obstacle->valid())) return false;
+    if (bodies_.empty()) return true; // no native terrain allocation for empty levels
+    auto& solver = *runtime.world;
+    // A single native world owns all dynamic bodies, plus the static-world
+    // mirror. CPU character followers are excluded by StaticWorldBridge.
+    if (!runtime.bridge.synchronize()) return false;
+    if (obstacle) {
+        const Vec3 half = (obstacle->maximum - obstacle->minimum) * .5f;
+        const BodyPose pose{obstacle->minimum + half, {}};
+        if (!runtime.player || lengthSq(half - runtime.playerHalf) > 1e-8f) {
+            if (runtime.player) solver.remove(runtime.player);
+            runtime.player = {};
+            RigidBodyDescription proxy;
+            proxy.motion = MotionType::Kinematic;
+            proxy.pose = pose;
+            proxy.halfExtents = half;
+            proxy.layer = staticLayer;
+            proxy.mask = dynamicLayer;
+            proxy.restitution = 1.f;
+            const auto handle = solver.add(proxy);
+            if (!handle) return false;
+            runtime.player = *handle;
+            runtime.playerHalf = half;
+        } else if (!solver.setKinematicTarget(runtime.player, pose)) return false;
+    } else if (runtime.player) {
+        solver.remove(runtime.player);
+        runtime.player = {};
+    }
+    if (!solver.step(seconds)) return false;
+    // Consume the solver's contacts once. The normal, not vertical velocity,
+    // distinguishes real support from the apex of a jump. Sum impulses per
+    // body as a mass-normalized impact estimate for existing sound events.
+    std::map<std::uint64_t, std::size_t> indices;
+    std::vector<float> impactSpeed(bodies_.size(), 0.f);
+    for (std::size_t i = 0; i < bodies_.size(); ++i) {
+        auto& body = bodies_[i];
+        if (body.state.lost) continue;
+        const auto state = solver.state(body.handle);
+        if (!state) return false;
+        body.state.center = state->pose.position;
+        body.state.orientation = state->pose.orientation;
+        body.state.velocity = state->linearVelocity;
+        body.state.angularVelocity = state->angularVelocity;
+        body.state.grounded = false;
+        if (body.state.center.y < -1000.f || !finite(body.state.center)) {
+            body.state.lost = true;
+            body.state.velocity = {};
+            body.state.angularVelocity = {};
+            solver.remove(body.handle);
+            body.handle = {};
+            source.setBoxLayer(body.box, 0);
+            continue;
+        }
+        if (!source.setBoxBounds(body.box, bounds(i))) return false;
+        indices.emplace(body.handle.value, i);
+    }
+    const auto record = [&](BodyHandle handle, float normalY, float impulse) {
+        const auto it = indices.find(handle.value);
+        if (it == indices.end()) return;
+        auto& body = bodies_[it->second];
+        if (normalY > .6f) body.state.grounded = true;
+        impactSpeed[it->second] += impulse / body.settings.mass;
+    };
+    for (const auto& contact : solver.contacts()) {
+        record(contact.a, contact.normalOnB.y, contact.normalImpulse);
+        record(contact.b, -contact.normalOnB.y, contact.normalImpulse);
+    }
+    for (std::size_t i = 0; i < impactSpeed.size(); ++i)
+        if (impactSpeed[i] > 1.f) impacts_.push_back({i, impactSpeed[i]});
     return true;
 }
 

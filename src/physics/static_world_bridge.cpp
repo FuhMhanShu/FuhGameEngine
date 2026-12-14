@@ -46,6 +46,7 @@ bool StaticWorldBridge::synchronize() {
         if (terrain.gridW != 0 || terrain.gridH != 0 || !terrain.heightmap.empty()) {
             if (source_.terrainSpacing() <= 0.f) return false;
             HeightfieldDescription field;
+            field.restitution = restitution_;
             field.width = std::size_t(terrain.gridW);
             field.depth = std::size_t(terrain.gridH);
             field.sizeX = terrain.sizeX;
@@ -72,6 +73,7 @@ bool StaticWorldBridge::synchronize() {
                 body.halfExtents = (box.bounds.maximum - box.bounds.minimum) * .5f;
                 body.pose.position = box.bounds.minimum + body.halfExtents;
                 body.layer = box.layer;
+                body.restitution = restitution_;
                 handle = pending.remember(world_.add(body));
                 if (!handle) return false;
             }
@@ -93,6 +95,7 @@ bool StaticWorldBridge::synchronize() {
         for (const auto& triangle : entry.second.collider.triangles()) {
             auto& mesh = meshes[triangle.layer];
             mesh.layer = triangle.layer;
+            mesh.restitution = restitution_;
             mesh.triangles.push_back({triangle.a, triangle.b, triangle.c});
         }
         for (const auto& mesh : meshes) {

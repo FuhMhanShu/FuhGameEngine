@@ -1,5 +1,7 @@
 #include <fuhgame/core/version.hpp>
 #include <fuhgame/physics/world.hpp>
+#include <fuhgame/runtime/play_objects.hpp>
+#include <fuhglgraphics/procedural/worldgen.hpp>
 #include <fuhgame/project/level_scene.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 #include <iostream>
@@ -28,6 +30,24 @@ int main() {
         const auto hit = physics->raycast({0,5,0},{0,-5,0},fuhgame::physics::terrainLayer);
         if (!terrain || !hit || hit->body != *terrain || !physics->remove(*terrain)) return 1;
     }
+    // A real gameplay component uses the correct backend through the SDK,
+    // including the explicit no-Bullet build, without any renderer context.
+    fuhglgraphics::procedural::GeneratedWorld ground;
+    ground.gridW = ground.gridH = 2;
+    ground.sizeX = ground.sizeZ = 10.f;
+    ground.heightmap = {0, 0, 0, 0};
+    ground.heightScale = 1.f;
+    fuhgame::physics::CollisionWorld collision(ground);
+    fuhgame::runtime::PlayObjects objects;
+    fuhgame::project::PlacedGameObject crate;
+    crate.placement = "crate";
+    crate.origin = {0, 2, 0};
+    crate.body = fuhgame::project::GameBody{};
+    std::string physicsError;
+    if (!objects.build({crate}, collision, physicsError) ||
+        objects.bodies().usingBullet() != fuhgame::physics::World::backendAvailable()) return 1;
+    if (!objects.step(collision, 1.f/60.f, {4, 0, 4}, {}, {}, 1) ||
+        objects.placementOffset("crate").y >= 0.f) return 1;
     // Exercise the new headless API through the installed CMake package.
     fuhgame::project::Manifest project;
     project.projectId = "package-consumer";
