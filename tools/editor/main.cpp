@@ -448,8 +448,8 @@ public:
         header_->rect.w = title_->rect.w;
         header_->fontScale = editor_style::typography(1.f, uiRoot.scale);
     }
-    bool frame(int w, int h, const Target* screen, float dt) {
-        const editor_window::Geometry geometry{w,h,w,h};
+    bool frame(const editor_window::Geometry& geometry, const Target* screen, float dt) {
+        const int w = geometry.framebufferWidth, h = geometry.framebufferHeight;
         geometry.apply(uiRoot);
         relayout();
         const auto [pixelWidth, pixelHeight] = viewportPixels();
@@ -2073,8 +2073,9 @@ public:
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
         createPanel_->fontScale = openPanel_->fontScale = uiRoot.theme.fontScale;
     }
-    void frame(int w, int h, const Target* screen, float dt) {
-        editor_window::Geometry{w,h,w,h}.apply(uiRoot);
+    void frame(const editor_window::Geometry& geometry, const Target* screen, float dt) {
+        const int w = geometry.framebufferWidth, h = geometry.framebufferHeight;
+        geometry.apply(uiRoot);
         relayout();
         if (screen) screen->framebuffer.bind(); else fuhgl::Framebuffer::unbind();
         gl::viewport(0,0,w,h); gl::clearColor(0.075f,0.09f,0.12f,1);
@@ -2142,6 +2143,7 @@ int main(int argc, char** argv) {
                      "       [--size WIDTH HEIGHT] [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL]\n"
                      "       [--room N] [--rule N] [--view-click X Y] [--view-orbit DX DY] [--view-pan DX DY] [--view-zoom STEPS]\n"
                      "       [--object-click ID] [--gizmo-drag X|Y|Z|Alle AMOUNT] [--gizmo-cancel X|Y|Z|Alle AMOUNT]  OR  --mcp PROJECT_DIR\n"
+                     "       [--resize-from WINDOW_W WINDOW_H FRAMEBUFFER_W FRAMEBUFFER_H] (repeatable, screenshot only)\n"
                      "Without PROJECT_DIR the start screen creates or opens a project.\n";
         return 0;
     }
@@ -2154,6 +2156,7 @@ int main(int argc, char** argv) {
     std::vector<Action> clicks;
     bool generator = false, createdProject = false;
     int outputWidth = width, outputHeight = height;
+    std::vector<editor_window::Geometry> resizeSequence;
     const auto parseDimension = [](const char* text, int& dimension) {
         char* end = nullptr;
         const long value = std::strtol(text, &end, 10);
@@ -2169,6 +2172,17 @@ int main(int argc, char** argv) {
                 std::cerr << "--size requires width and height in 1..8192\n"; return 2;
             }
             i += 2;
+        }
+        else if (arg == "--resize-from" && i+4 < argc) {
+            editor_window::Geometry geometry;
+            if (!parseDimension(argv[i+1], geometry.windowWidth) ||
+                !parseDimension(argv[i+2], geometry.windowHeight) ||
+                !parseDimension(argv[i+3], geometry.framebufferWidth) ||
+                !parseDimension(argv[i+4], geometry.framebufferHeight)) {
+                std::cerr << "--resize-from requires four dimensions in 1..8192\n"; return 2;
+            }
+            resizeSequence.push_back(geometry);
+            i += 4;
         }
         else if (arg == "--console" && i+1 < argc) commands.push_back(argv[++i]);
         else if (arg == "--generator") generator = true;
@@ -2201,8 +2215,8 @@ int main(int argc, char** argv) {
         else if (project.empty() && arg.rfind("--", 0) != 0) project = arg;
         else { std::cerr << "Unknown argument: " << arg << " (see --help)\n"; return 2; }
     }
-    if ((!drags.empty() || !clicks.empty() || generator || !startClicks.empty()) && screenshot.empty()) {
-        std::cerr << "--drag, --click, --start-click and --generator need --screenshot (scripted run)\n"; return 2;
+    if ((!drags.empty() || !clicks.empty() || generator || !startClicks.empty() || !resizeSequence.empty()) && screenshot.empty()) {
+        std::cerr << "--drag, --click, --start-click, --resize-from and --generator need --screenshot (scripted run)\n"; return 2;
     }
     if (!newFolder.empty()) {
         if (!project.empty()) { std::cerr << "--new and PROJECT_DIR exclude each other\n"; return 2; }
@@ -2221,6 +2235,7 @@ int main(int argc, char** argv) {
         if (!std::getenv("FUHGL_BACKEND")) _putenv_s("FUHGL_BACKEND","surfaceless");
 #endif
     }
+    const editor_window::Geometry outputGeometry{outputWidth, outputHeight, outputWidth, outputHeight};
     editor_window::Pointer pointer;
     fuhgl::Window window;
     if (!window.create("FuhGame Editor", screenshot.empty() ? outputWidth : 64, screenshot.empty() ? outputHeight : 64) ||
@@ -2233,12 +2248,18 @@ int main(int argc, char** argv) {
             Target target;
             if (!target.create(outputWidth,outputHeight)) return 1;
             if (!startName.empty()) start.setName(startName);
-            start.frame(outputWidth,outputHeight,&target,1.f/60.f);
             editor_window::Input input(start.uiRoot, pointer, [&start]{ start.relayout(); });
-            input.synchronize({outputWidth, outputHeight, outputWidth, outputHeight});
+            for (const auto& geometry : resizeSequence) {
+                Target intermediate;
+                if (!intermediate.create(geometry.framebufferWidth, geometry.framebufferHeight)) return 1;
+                input.synchronize(geometry);
+                start.frame(input.geometry(), &intermediate, 0.f);
+            }
+            input.synchronize(outputGeometry);
+            start.frame(input.geometry(), &target, 1.f/60.f);
             for (const auto& caption : startClicks) if (!start.click(input, caption)) return 1;
             if (start.chosen.empty()) {
-                start.frame(outputWidth,outputHeight,&target,1.f/60.f);
+                start.frame(input.geometry(), &target, 1.f/60.f);
                 if (!capture(target,screenshot)) return 1;
                 std::cout << "Captured start screen " << outputWidth << "x" << outputHeight << '\n';
                 return 0;
@@ -2249,12 +2270,12 @@ int main(int argc, char** argv) {
             auto previous = std::chrono::steady_clock::now();
             while (!window.shouldClose() && start.chosen.empty()) {
                 window.pollEvents();
+                if (window.shouldClose()) break; // no drawing into a closed native drawable
                 const bool valid = input.sync();
                 input.updateCursor();
                 const auto now = std::chrono::steady_clock::now();
-                const int w = window.framebufferWidth(), h = window.framebufferHeight();
                 if (valid) {
-                    start.frame(w,h,nullptr,std::min(0.1f,std::chrono::duration<float>(now-previous).count()));
+                    start.frame(input.geometry(),nullptr,std::min(0.1f,std::chrono::duration<float>(now-previous).count()));
                     window.swapBuffers();
                 }
                 previous = now;
@@ -2275,22 +2296,30 @@ int main(int argc, char** argv) {
         Target target;
         if (!target.create(outputWidth,outputHeight)) return 1;
         if (generator) shell.openGenerator();
-        if ((!drags.empty() || !clicks.empty()) && !shell.frame(outputWidth,outputHeight,&target,1.f/60.f)) return 1; // camera + layout
         editor_window::Input input(shell.uiRoot, pointer, [&shell]{ shell.relayout(); });
         input.setGeometryChanged([&shell]{ shell.cancelViewportGesture(); });
-        input.synchronize({outputWidth, outputHeight, outputWidth, outputHeight});
+        // Keep the same shell and viewport resources across the entire resize
+        // sequence, including point/pixel changes typical of Retina displays.
+        for (const auto& geometry : resizeSequence) {
+            Target intermediate;
+            if (!intermediate.create(geometry.framebufferWidth, geometry.framebufferHeight)) return 1;
+            input.synchronize(geometry);
+            if (!shell.frame(input.geometry(), &intermediate, 0.f)) return 1;
+        }
+        input.synchronize(outputGeometry);
+        if ((!drags.empty() || !clicks.empty()) && !shell.frame(input.geometry(), &target, 1.f/60.f)) return 1; // camera + layout
         for (const auto& action : clicks)
-            if (!(action.kind >= 7 ? (shell.frame(outputWidth,outputHeight,&target,0.f) &&
+            if (!(action.kind >= 7 ? (shell.frame(input.geometry(),&target,0.f) &&
                                        (action.kind==9?shell.clickPlacement(input,action.text):
                                          shell.simulateGizmo(input,action.text,action.x,action.kind==8))) :
-                  action.kind >= 4 ? (shell.frame(outputWidth, outputHeight, &target, 0.f) &&
+                  action.kind >= 4 ? (shell.frame(input.geometry(), &target, 0.f) &&
                                      shell.navigateViewport(input, action.kind, action.x, action.y)) :
                   action.kind == 2 ? shell.clickViewport(input, action.x, action.y) :
                   action.kind == 1 ? shell.clickRoom(input, std::atoi(action.text.c_str())) :
                   action.kind == 3 ? shell.clickRule(input, std::atoi(action.text.c_str())) : shell.click(input, action.text))) return 1;
         for (const auto& drag : drags)
             if (!shell.simulateDrag(input, drag.asset, drag.x, drag.y)) { std::cerr << "Drag-and-drop of " << drag.asset << " failed\n"; return 1; }
-        if (!shell.frame(outputWidth,outputHeight,&target,1.f/60.f)) return 1;
+        if (!shell.frame(input.geometry(),&target,1.f/60.f)) return 1;
         if (!capture(target,screenshot)) return 1;
         std::cout << "Captured real editor framebuffer " << outputWidth << "x" << outputHeight << '\n';
         return 0;
@@ -2301,17 +2330,18 @@ int main(int argc, char** argv) {
     input.attach(window);
     // Establish the initial camera and rendered layout before accepting a click.
     if (input.sync()) {
-        if (!shell.frame(window.framebufferWidth(), window.framebufferHeight(), nullptr, 0.f)) return 1;
+        if (!shell.frame(input.geometry(), nullptr, 0.f)) return 1;
         window.swapBuffers();
     }
     auto previous = std::chrono::steady_clock::now();
     while (!window.shouldClose()) {
         window.pollEvents();
+        if (window.shouldClose()) break; // GL resources are released before the window
         const bool valid = input.sync();
         input.updateCursor();
         const auto now = std::chrono::steady_clock::now();
         if (valid) {
-            if (!shell.frame(window.framebufferWidth(), window.framebufferHeight(), nullptr,
+            if (!shell.frame(input.geometry(), nullptr,
                              std::min(0.1f,std::chrono::duration<float>(now-previous).count()))) return 1;
             window.swapBuffers();
         }

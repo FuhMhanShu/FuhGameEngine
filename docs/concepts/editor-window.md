@@ -126,3 +126,55 @@ und auf Raspberry Pi. Manuell: das Fenster während der Mausbedienung mehrfach
 ändern, über Schaltflächen und Listen fahren, klicken/scrollen, Bausteine
 ablegen, Hilfe öffnen/schließen und minimieren/wiederherstellen. Bei HiDPI auch
 zwischen Bildschirmen mit unterschiedlicher Skalierung wechseln.
+
+### Nachtrag: natives macOS-Fenster nach Vergrößerung
+
+Der zuvor getestete Offscreen-Framebuffer konnte einen Fehler im Cocoa-Backend
+nicht erkennen: Die View und der Renderer nutzten unterschiedliche
+OpenGL-Kontexte, und die gemeldete Retina-Backing-Größe war nicht zuverlässig
+mit der realen Zeichenfläche synchronisiert. Die Korrektur liegt deshalb in
+[FuhGLCore](https://github.com/FuhMhanShu/FuhGLCore/pull/60); dieser Engine-Build
+pinnt exakt den korrigierten Commit (ohne weitere Core-Änderungen).
+
+Das Cocoa-Backend aktualisiert die Zeichenfläche vor dem Resize-Callback, auch
+wenn nur die Backing-Skalierung wechselt oder keine weiteren Events vorliegen.
+Bei minimierten Fenstern beträgt die Framebuffer-Größe null. Beide Editor-
+Bildschirme verwenden denselben Geometrie-Snapshot für Eingabe und Rendern.
+
+Der neue macOS-CI-Test `editor_native_resize` vergrößert und verkleinert ein
+echtes Cocoa-Fenster und liest vier unterschiedlich gefärbte Ecken des
+Standard-Framebuffers zurück. Ein kleiner, abgeschnittener Drawable führt zu
+einem Fehler, auch wenn die gemeldeten Maße stimmen.
+
+```sh
+ctest --test-dir build -L native_window --output-on-failure --no-tests=error
+# Lokal verwendeten alten FetchContent-Pin entfernen, dann neu bauen:
+cmake -S . -B build -U FUHGLGRAPHICS_FUHGLCORE_GIT_TAG
+cmake --build build --parallel 4
+```
+
+Wer FuhGLCore/FuhGlGraphics extern installiert oder als lokalen Checkout
+einbindet, muss diese Abhängigkeiten ebenfalls mit der Korrektur neu bauen.
+
+Der EGL-Smoke-Test rendert nun mehrfach **dieselbe** Editor-Instanz, darunter
+eine simulierte 2×-Backing-Größe, und vergleicht den finalen Viewport mit einem
+frisch geöffneten Fenster. Echte Mesa-Framebuffer-Aufnahmen nach der Sequenz:
+
+![Editor nach Vergrößerung auf 1600 × 720](../images/editor-resize-live-wide.png)
+
+![Editor nach Verkleinerung auf 800 × 480](../images/editor-resize-live-small.png)
+
+Lokal bestanden: alle 22 Unit-Tests, vollständiger EGL-Smoke inklusive
+mehrstufiger Resize-Sequenz. Die Aufnahmen sind nicht von einem Mac.
+Die native macOS-CI und der manuelle Test auf einem Retina-Mac stehen aus.
+
+Der gemeldete Absturz beim Beenden wird im gleichen Core-Fix behandelt:
+Unter ARC darf AppKit das Fenster bei `close` nicht eigenständig freigeben.
+Der PIMPL besitzt es bis zur kontrollierten Zerstörung; dabei werden der
+Observer entfernt, der GL-Kontext von der View getrennt und das Fenster
+geschlossen. Beide Editor-Schleifen beenden das Rendering unmittelbar nach
+der Schließanforderung, sodass die GL-Ressourcen noch vor dem Kontext
+freigegeben werden. Der native Regressionstest prüft zusätzlich einen echten
+Fensterschließvorgang, genau einen Close-Callback und wiederholtes
+`destroy()`. Ohne macOS-Crashbericht bleibt die genaue Ursache des
+beobachteten Absturzes eine begründete Hypothese bis zur nativen Abnahme.

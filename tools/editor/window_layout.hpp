@@ -91,6 +91,7 @@ public:
     void setGeometryChanged(std::function<void()> callback) { geometryChanged_ = std::move(callback); }
     bool sync() { return window_ ? synchronize(Geometry::from(*window_)) : geometry_.valid(); }
     void updateCursor() { input_.update(); }
+    const Geometry& geometry() const { return geometry_; }
 
     /// Apply the render geometry atomically before routing any pointer event.
     /// A stationary cursor must be reprojected too (clicks/wheel use the last

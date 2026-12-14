@@ -36,6 +36,9 @@ jobs:
         run: cmake --build build --config Release --parallel 4
       - name: Test gameplay timing without a graphics context
         run: ctest --test-dir build -C Release -L unit --output-on-failure
+      - name: Test real Cocoa drawable after native window resizing
+        if: runner.os == 'macOS'
+        run: ctest --test-dir build -C Release -L native_window --output-on-failure --no-tests=error
       - name: Render seed 42 and verify visible terrain
         if: matrix.os == 'ubuntu-latest'
         env:

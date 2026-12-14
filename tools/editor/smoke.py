@@ -132,9 +132,16 @@ assert capture("editor-camera-play-stop", [], ["--view-orbit", "115", "35", "--c
 # enlargement and shrinking, plus a non-reference aspect ratio. At 1600x720
 # the 3D view is wider than the old fixed 532 logical pixels.
 wide = capture("editor-resize-wide", [], size=(1600, 720))
+# Resize the same live shell through small, 2x backing and tall surfaces;
+# the final viewport must match a freshly opened shell at that resolution.
+resize_sequence = ["--resize-from", "800", "480", "800", "480",
+                   "--resize-from", "800", "450", "1600", "900",
+                   "--resize-from", "900", "1000", "900", "1000"]
+assert capture("editor-resize-live-wide", [], resize_sequence, size=(1600, 720)) == wide
 wide_drop = capture("editor-resize-wide-drag", [], ["--drag", "tower", "540", "300"], size=(1600, 720))
 assert wide != wide_drop, "Drag into extended viewport did not change it"
 small = capture("editor-resize-small", [], size=(800, 480))
+assert capture("editor-resize-live-small", [], resize_sequence, size=(800, 480)) == small
 small_drop = capture("editor-resize-small-drag", [], ["--drag", "tower", "150", "300"], size=(800, 480))
 assert small != small_drop, "Scaled mouse coordinates did not place the object"
 capture("editor-resize-help", [], ["--click", "Hilfe", "--click", "Schließen"], size=(1600, 720))
