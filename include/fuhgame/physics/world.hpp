@@ -104,6 +104,44 @@ struct WorldContact {
     float normalImpulse = 0.f;
 };
 
+/// Stable identity of a solver-owned connection. Like bodies, joints are
+/// process-unique, and removed or foreign handles are invalid.
+struct JointHandle {
+    std::uint64_t value = 0;
+    explicit operator bool() const noexcept { return value != 0; }
+    friend bool operator==(JointHandle a, JointHandle b) noexcept { return a.value == b.value; }
+    friend bool operator!=(JointHandle a, JointHandle b) noexcept { return !(a == b); }
+};
+
+enum class JointType { Fixed, Hinge };
+
+struct HingeLimits {
+    float lowerRadians = 0.f;
+    float upperRadians = 0.f;
+};
+
+/// The frame is specified in world metres at creation and converted to both
+/// bodies' local centre-of-mass frames. Fixed connections lock all relative
+/// motion; hinges allow rotation about the frame's local +Z axis. Zero angle
+/// is the initial relative orientation. Positive is B around A (right hand).
+/// At least one body must be dynamic. Limits are optional and must include
+/// zero, within (-pi, pi); a fixed joint cannot specify hinge limits.
+/// By default the connected bodies do not collide with each other.
+struct JointDescription {
+    JointType type = JointType::Fixed;
+    BodyHandle a, b;
+    BodyPose worldFrame;
+    std::optional<HingeLimits> hingeLimits;
+    bool collideConnected = false;
+    bool valid() const noexcept;
+};
+
+struct JointState {
+    JointType type = JointType::Fixed;
+    BodyHandle a, b;
+    float angleRadians = 0.f; ///< current hinge angle in [-pi, pi]; fixed = 0
+};
+
 /// One authoritative solver instance. Call from one thread using a fixed
 /// timestep. Both a headless game and a render loop can own the same API.
 class World {
@@ -126,6 +164,14 @@ public:
     virtual std::optional<BodyHandle> addHeightfield(const HeightfieldDescription& description) = 0;
     virtual bool remove(BodyHandle body) = 0;
     virtual std::size_t count() const noexcept = 0;
+
+    /// Joints belong to this world. Removing either connected body removes
+    /// its joints before destroying solver bodies; joint handles then expire.
+    virtual std::optional<JointHandle> addJoint(const JointDescription& description) = 0;
+    virtual bool removeJoint(JointHandle joint) = 0;
+    virtual std::size_t jointCount() const noexcept = 0;
+    virtual std::optional<JointState> jointState(JointHandle joint) const noexcept = 0;
+
     virtual std::optional<RigidBodyState> state(BodyHandle body) const noexcept = 0;
     /// Teleport to a new pose. Current velocities are preserved.
     virtual bool setPose(BodyHandle body, const BodyPose& pose) = 0;
