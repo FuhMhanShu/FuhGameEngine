@@ -112,5 +112,6 @@ FUHGL_BACKEND=surfaceless EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 \
   an transparenten Stellen gewählt werden. Die Szenenliste bleibt der
   alternative Auswahlweg. Große Geo-Welten und sehr komplexe Meshes
   benötigen eine gesonderte Performance-Abnahme.
-- Nächste Roadmap-Etappe: visueller Asset-Browser mit Vorschaubildern,
-  Kategorien, Suche und bestehenden Drag-and-Drop-Commands.
+- Nächste Roadmap-Etappe: [Ausbau der 3D-Physik](physics-engine.md),
+  danach visueller Asset-Browser mit Vorschaubildern, Kategorien, Suche
+  und bestehenden Drag-and-Drop-Commands.

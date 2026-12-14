@@ -67,19 +67,29 @@ auch für Kinder verständlich sein; komplexe Optionen bleiben freiwillig.
    Screenshots](concepts/editor-gizmos.md). Eine Änderungsgeste = ein Command,
    Undo/Redo, gemeinsame Inspector-/MCP-Commands; identische Verschiebung bei
    drei Fenstergrößen im EGL-Smoke. Native HiDPI-Abnahme bleibt offen.
-4. **Visueller Asset-Browser:** kategorisierte Vorschaubilder, Suche, Drag &
+4. **Vorgezogenes M4-Physikpaket:** [vollwertige 3D-Physik wie Bullet](concepts/physics-engine.md)
+   mit nativem C++-Backend hinter einer eigenen Schnittstelle (Entscheidungsvorschlag),
+   starren Körpern samt Drehung, Kräften, erweiterten Kollisionen und Gelenken,
+   Physik-Editor, Debug-Visualisierung, MCP und plattformübergreifender Abnahme.
+   P0–P4 vor dem Asset-Browser; Ragdolls/Fahrzeug-/Soft-Body-Erweiterungen
+   (P5) nach Bedarf. Vorhandene Kollision/Charakterbewegung bleiben erhalten.
+5. **Visueller Asset-Browser:** kategorisierte Vorschaubilder, Suche, Drag &
    Drop, verständliche Anzeige fehlender Assets. Nutzt die vorhandene
    AssetDatabase, keine doppelte Asset-Verwaltung.
-5. **Einsteiger- und Expertenansicht:** dieselben Spiel-Daten und Commands,
+6. **Einsteiger- und Expertenansicht:** dieselben Spiel-Daten und Commands,
    schrittweise Hilfen und einfache Defaults; erweiterte Steuerung optional.
-6. **Live-KI-Bedienung:** die bereits bestehenden MCP-Commands sicher mit der
+7. **Live-KI-Bedienung:** die bereits bestehenden MCP-Commands sicher mit der
    aktiven GUI-Session verbinden, sofort sichtbare Ergebnisse und Undo.
    Keine konkurrierenden Schreibzugriffe; keine beliebige Code-Ausführung.
-7. **M5 visuelle Logik**, dann **M6 Navigation/Verhalten** gemäß den
+8. **M5 visuelle Logik**, dann **M6 Navigation/Verhalten** gemäß den
    Lieferkriterien oben. M4-Restarbeiten (z. B. Audio-Backend) bleiben davon
    unabhängige Runtime-Aufgaben.
 
 ## M4: Laufzeitbausteine – Stand
+
+Der Ausbau der 3D-Physik wird als [eigenes Paket](concepts/physics-engine.md)
+vor dem visuellen Asset-Browser bearbeitet. Die bestehenden Bausteine
+bleiben bis zur Abnahme des neuen Backends aktiv.
 
 1. Dynamische Körper und Trigger. Geliefert: `physics::DynamicBodies` (Box/Ball, Masse, Sprungkraft,
    Reibung, Stapeln, Schieben durch den Spieler, deterministisch, Substeps gegen Durchtunneln),
