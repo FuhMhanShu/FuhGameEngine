@@ -74,6 +74,21 @@ edited = capture("m3-editor-ai", ['level_select {"id":"platform"}',
 assert initial != edited, "AI transform did not change the viewport"
 dropped = capture("m3-editor-drag", [], ["--drag", "tower", "150", "300"])
 assert initial != dropped, "Drag-and-drop did not change the viewport"
+# Real viewport gestures and title-bar controls: the camera is visual-only,
+# so a reset reproduces the original framebuffer and Play/Stop preserves it.
+orbit_view = capture("editor-camera-orbit", [], ["--view-orbit", "115", "35"])
+assert orbit_view != initial, "Dragging did not orbit the camera"
+zoom_view = capture("editor-camera-zoom", [], ["--view-zoom", "4"])
+assert zoom_view != initial, "Wheel did not zoom the camera"
+pan_view = capture("editor-camera-pan", [], ["--view-pan", "80", "25"])
+assert pan_view != initial, "Middle drag did not pan the camera"
+focus_view = capture("editor-camera-focus", [], ["--click", "Objekt zeigen"])
+assert focus_view != initial, "Focus button did not frame the selection"
+assert capture("editor-camera-reset", [], ["--view-orbit", "115", "35", "--view-pan", "80", "25",
+                                          "--view-zoom", "4", "--click", "Übersicht"]) == initial
+assert capture("editor-camera-play-stop", [], ["--view-orbit", "115", "35", "--click", "Spielen",
+                                              "--click", "Stopp"]) == orbit_view, "Play/Stop lost the editor view"
+
 # Same native-coordinate adapter used for real mouse events. Exercise both
 # enlargement and shrinking, plus a non-reference aspect ratio. At 1600x720
 # the 3D view is wider than the old fixed 532 logical pixels.
@@ -93,7 +108,7 @@ for size in ((1600, 720), (800, 480)):
 
 # Picking the exact centre must hit the same world location independent of
 # the framebuffer resolution and projection aspect ratio.
-def centre_drop(size):
+def centre_drop(size, camera_actions=()):
     w, h = size
     scale = min(w / 1120, h / 720)
     extra_width = max(0, w / scale - 1120)
@@ -101,15 +116,24 @@ def centre_drop(size):
     y = (501 + h / scale - 720) / 2
     ppm = destination / f"editor-centre-{w}x{h}.ppm"
     result = subprocess.run([str(editor), str(project), "--size", str(w), str(h),
-                             "--screenshot", str(ppm), "--drag", "tower", str(x), str(y)],
+                             "--screenshot", str(ppm), *camera_actions, "--drag", "tower", str(x), str(y)],
                             check=True, timeout=60, capture_output=True, text=True)
     placement = next(line for line in result.stdout.splitlines() if line.startswith("OK level_place: "))
     return json.loads(placement.split(": ", 1)[1])["translation"]
 centre = centre_drop((1120, 720))
 for size in ((1600, 720), (800, 480), (900, 1000)):
     assert centre_drop(size) == centre, f"Picking shifted with window size {size}"
+camera_actions = ("--view-orbit", "115", "35", "--view-zoom", "3", "--view-pan", "80", "25")
+new_centre = centre_drop((1120, 720), camera_actions)
+assert new_centre != centre, "Placement ray did not follow camera navigation"
+for size in ((1600, 720), (800, 480)):
+    assert centre_drop(size, camera_actions) == new_centre, f"Navigated picking shifted at {size}"
+capture("editor-camera-compact", [], ["--view-orbit", "115", "35", "--view-zoom", "3"], size=(800, 480))
 generated = capture("m3-editor-generator", [], ["--generator", "--click", "Erzeugen", "--click", "Würfeln"])
 assert initial != generated, "Generator panel did not create a dungeon"
+dungeon_camera = capture("editor-camera-dungeon", [],
+                         ["--generator", "--click", "Erzeugen", "--view-orbit", "-80", "25", "--view-zoom", "4"])
+assert dungeon_camera != generated, "Dungeon camera did not navigate the generated world"
 # Select the room under a viewport click (ray picking), then empty it.
 emptied = capture("m3-editor-room-override", [], ["--generator", "--click", "Erzeugen", "--view-click", "170", "230",
                                                   "--click", "Leer", "--click", "Raum ändern"])

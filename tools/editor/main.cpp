@@ -10,6 +10,7 @@
 #include <fuhglgraphics/ui/text_area.hpp>
 #include "window_layout.hpp"
 #include "retro_style.hpp"
+#include "editor_camera.hpp"
 #include <fuhgl/render/forward_renderer.hpp>
 #include <fuhgl/render/mesh.hpp>
 #include <fuhgl/gl/state.hpp>
@@ -121,21 +122,6 @@ private:
     float startX_ = 0.f, startY_ = 0.f;
 };
 
-/// The 3D viewport image: reports a left click (press and release without
-/// dragging) in UI coordinates.
-class ViewportImage : public ui::Image {
-public:
-    std::function<void(float, float)> clicked;
-    bool onEvent(const ui::Event& e) override {
-        if (e.type != ui::EventType::MouseButton || e.button != ui::MouseButton::Left) return false;
-        if (e.down) { downX_ = e.x; downY_ = e.y; return true; }
-        if (clicked && containsAbs(e.x, e.y) && std::hypot(e.x - downX_, e.y - downY_) < 6.f) clicked(e.x, e.y);
-        return true;
-    }
-private:
-    float downX_ = 0.f, downY_ = 0.f;
-};
-
 /// Presses the visible, enabled button or checkbox with this caption through the UI dispatch.
 bool clickCaption(ui::UiRoot& uiRoot, editor_window::Input& input, const std::string& caption) {
     uiRoot.layout();
@@ -240,10 +226,27 @@ public:
         // Middle: the 3D view (a click on a dungeon room selects it).
         auto& view = panel({270,68,548,542},"3D-ANSICHT"); viewPanel_ = &view;
         static_cast<editor_style::Panel&>(view).accentTitle = true;
-        auto& image = view.add<ViewportImage>(); view_ = &image;
+        auto& image = view.add<editor_camera::ViewportImage>(); view_ = &image;
         image.clicked = [this](float x, float y) { viewportClicked(x, y); }; image.rect = {0,0,viewWidth,viewHeight};
         image.tex = &viewport_.color; image.uv = {0,1,1,-1};
-        image.tooltip = "Hier siehst du dein Level. Klicke auf einen Raum, um ihn auszuwählen.";
+        image.tooltip = "Ziehen: drehen. Umschalt+ziehen: schieben. Mausrad: Zoom.";
+        image.orbit = [this](float dx, float dy) { editCamera_.orbit(dx, dy, view_->abs.h); };
+        image.pan = [this](float dx, float dy) {
+            const auto [pixelWidth, pixelHeight] = viewportPixels();
+            editCamera_.pan(dx, dy, view_->abs.h, float(pixelWidth)/pixelHeight);
+        };
+        image.zoom = [this](float steps) { editCamera_.zoom(steps); };
+
+        // View-only controls sit in the viewport title bar, not on the 3D
+        // image. Therefore they never block scene selection or picking.
+        zoomOut_ = &button(uiRoot.root, {}, "-", [this] { editCamera_.zoom(-1.f); });
+        zoomOut_->tooltip = "Weiter weg schauen (Mausrad nach unten)";
+        zoomIn_ = &button(uiRoot.root, {}, "+", [this] { editCamera_.zoom(1.f); });
+        zoomIn_->tooltip = "Näher heran schauen (Mausrad nach oben)";
+        focusView_ = &button(uiRoot.root, {}, "Objekt zeigen", [this] { focusSelected(); });
+        focusView_->tooltip = "Die Kamera zum gewählten Objekt bewegen";
+        resetView_ = &button(uiRoot.root, {}, "Übersicht", [this] { editCamera_.reset(); });
+        resetView_->tooltip = "Die ganze Welt wieder von der Startposition aus sehen";
 
         // Right: five tabs instead of one crowded panel.
         const char* tabNames[tabCount] = {"Objekt", "Welt", "Räume", "Dinge", "Spiel"};
@@ -368,6 +371,16 @@ public:
         consolePanel_->rect = layout.console();
         const auto viewportContent = viewPanel_->contentArea(viewPanel_->rect);
         view_->rect = {0, 0, viewportContent.w, viewportContent.h};
+        const auto viewportPanel = layout.view();
+        float cameraRight = viewportPanel.right()-5.f;
+        const float cameraWidths[] = {105.f, 138.f, 28.f, 28.f};
+        int cameraIndex = 0;
+        for (auto* control : {resetView_, focusView_, zoomIn_, zoomOut_}) {
+            const float controlWidth = cameraWidths[cameraIndex++];
+            control->rect = {cameraRight-controlWidth, viewportPanel.y+3.f, controlWidth, 20.f};
+            control->fontScale = editor_style::typography(1.f, uiRoot.scale);
+            cameraRight -= controlWidth+4.f;
+        }
         for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_})
             panel->rect = layout.inspector();
         for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, help_})
@@ -502,37 +515,25 @@ public:
             const float s = shownWorld_ ? std::max(1.f, worldExtent_/150.f) : 1.f; // dungeons use room scale
             draws.push_back({&selected_,nullptr,math::translate(*dragPoint_ + math::Vec3{0,0.3f*s,0}) * math::scale(math::Vec3{s,s,s})});
         }
-        fuhgl::FirstPersonCamera camera;
-        camera.position = {9.f,8.f,10.f};
-        math::Vec3 target{0,0.7f,0};
+        // A camera move is never an editor command or a runtime transform.
+        // Adjust the overview only if the world framing changes, and keep the
+        // edit pose alive while the independent play session is running.
+        editCamera_.syncHome(overviewCamera());
+        auto camera = editCamera_.camera();
+        auto target = editCamera_.target();
         if (play.running()) {
-            // Third-person view from behind (south of) the player.
             target = play.playerFeet() + math::Vec3{0,1.2f,0};
-            // Dungeons have no ceilings: look down steeply so walls never hide the player.
             camera.position = target + (shownDungeon_ ? math::Vec3{0,9.f,5.5f} : math::Vec3{0,3.5f,7.f});
-            if (cameraMode_ == 1) camera.position = target + math::Vec3{0,14.f,8.f};       // from above
-            if (cameraMode_ == 2) {                                                          // from the eyes
+            if (cameraMode_ == 1) camera.position = target + math::Vec3{0,14.f,8.f};
+            if (cameraMode_ == 2) {
                 camera.position = play.playerFeet() + math::Vec3{0,1.65f,0};
                 target = camera.position + math::Vec3{0,-0.15f,-1.f};
             }
             camera.nearPlane = 0.1f; camera.farPlane = std::max(1000.f, worldExtent_*2.f);
-        } else if (shownDungeon_) {
-            // Isometric-style overview of the whole room grid (no ceilings).
-            const auto& b = shownDungeon_->level.bounds;
-            const float e = worldExtent_;
-            target = {(b.minimum.x+b.maximum.x)*0.5f, 0.f, (b.minimum.z+b.maximum.z)*0.5f};
-            camera.position = target + math::Vec3{0.45f*e, 0.85f*e, 0.6f*e};
-            camera.nearPlane = 0.1f; camera.farPlane = e*4.f;
-        } else if (shownWorld_) {
-            // Overview of the whole imported area from the south-east.
-            const float e = worldExtent_;
-            target = {0, shownWorld_->heightAt(0.f, 0.f), 0};
-            camera.position = target + math::Vec3{0.42f*e, 0.5f*e, 0.62f*e};
-            camera.nearPlane = std::max(0.1f, e*0.002f); camera.farPlane = e*4.f;
+            const auto direction = math::normalize(target - camera.position);
+            camera.yaw = std::atan2(direction.x,-direction.z);
+            camera.pitch = std::asin(direction.y);
         }
-        const auto direction = math::normalize(target - camera.position);
-        camera.yaw = std::atan2(direction.x,-direction.z); camera.pitch = std::asin(direction.y);
-        camera.fovY = math::radians(46.f);
         updateLights(target, dt);
         lastCamera_ = camera;
         camera.fovY = editor_window::fitVerticalFov(camera.fovY, float(pixelWidth) / pixelHeight);
@@ -630,6 +631,22 @@ public:
         input.mouseButton(fuhgl::MouseButton::Left, fuhgl::Action::Release);
         return hit;
     }
+    /// Scripted camera gestures pass through the same coordinate conversion,
+    /// capture and click/drag distinction as the native event loop.
+    bool navigateViewport(editor_window::Input& input, int operation, float dx, float dy) {
+        uiRoot.layout();
+        const float x = view_->abs.x+view_->abs.w*0.5f, y = view_->abs.y+view_->abs.h*0.5f;
+        input.moveLogical(x, y);
+        if (!view_->visible || !view_->navigationEnabled || uiRoot.hovered() != view_) return false;
+        if (operation == 6) { input.scroll(0, dx); return true; }
+        const auto mouse = operation == 5 ? fuhgl::MouseButton::Middle : fuhgl::MouseButton::Left;
+        input.mouseButton(mouse, fuhgl::Action::Press);
+        const bool hit = uiRoot.captured() == view_;
+        input.moveLogical(x+dx, y+dy);
+        input.mouseButton(mouse, fuhgl::Action::Release);
+        return hit;
+    }
+    void cancelViewportGesture() { view_->cancelGesture(); }
     /// Clicks room `index` in the generator's room list (real UI events).
     bool clickRoom(editor_window::Input& input, int index) { showTab(2); return clickRow(input, *roomList_, index, "--room") && selectedRoom_ == index; }
     /// Clicks row `index` of the spawn-rule list (the last row is "(new rule)").
@@ -1280,23 +1297,27 @@ private:
         const char* steps[] = {
             "1. Bauen: Zieh einen Baustein (links), ein Ding (Reiter \"Dinge\") oder einen Ball, eine Kiste "
             "oder einen Auslöser (Reiter \"Spiel\") in die 3D-Ansicht.",
-            "2. Ändern: Klick ein Objekt in \"Szene\" an. Im Reiter \"Objekt\" kannst du es verschieben, "
+            "2. Ansicht: Ziehen dreht, Umschalt+ziehen schiebt, Mausrad zoomt. \"Übersicht\" setzt die Kamera zurück.",
+            "3. Ändern: Klick ein Objekt in \"Szene\" an. Im Reiter \"Objekt\" kannst du es verschieben, "
             "drehen, größer machen, kopieren oder löschen.",
-            "3. Dungeon: Im Reiter \"Welt\" stellst du alles ein und drückst \"Erzeugen\". \"Würfeln\" baut einen neuen.",
-            "4. Räume: Klick in der 3D-Ansicht auf einen Raum. Im Reiter \"Räume\" gibst du ihm einen Namen, "
+            "4. Dungeon: Im Reiter \"Welt\" stellst du alles ein und drückst \"Erzeugen\". \"Würfeln\" baut einen neuen.",
+            "5. Räume: Klick in der 3D-Ansicht auf einen Raum. Im Reiter \"Räume\" gibst du ihm einen Namen, "
             "machst ihn leer oder zur Schatzkammer. Darunter legst du fest, was in den Räumen erscheint.",
-            "5. Spielen: \"Spielen\" startet das Level. Laufen mit WASD oder den Pfeilen, springen mit der "
+            "6. Spielen: \"Spielen\" startet das Level. Laufen mit WASD oder den Pfeilen, springen mit der "
             "Leertaste, Türen mit E. Gegen Bälle und Kisten laufen schiebt sie.",
-            "6. Hoppla? \"Rückgängig\" (Strg+Z) hilft immer. \"Speichern\" (Strg+S) nicht vergessen!"};
+            "7. Hoppla? \"Rückgängig\" (Strg+Z) hilft immer. \"Speichern\" (Strg+S) nicht vergessen!"};
         float y = 0.f;
         for (const char* step : steps) {
             std::istringstream lines(wrapText(step, 52));
-            for (std::string line; std::getline(lines, line); y += 21.f) addLabel(h,{0,y,532,20},line,1.25f);
-            y += 12.f;
+            for (std::string line; std::getline(lines, line); y += 18.f) addLabel(h,{0,y,532,17},line,1.10f);
+            y += 7.f;
         }
         button(h,{412,470,120,30},"Schließen",[this]{ setHelp(false); });
     }
-    void setHelp(bool show) { help_->visible = show; view_->visible = !show; }
+    void setHelp(bool show) {
+        help_->visible = show; view_->visible = !show;
+        updateCameraControls();
+    }
     /// Collects every field into one validated world_set_dungeon call (one undo step).
     void generate(bool nextSeed) {
         auto args = objectJson();
@@ -1409,7 +1430,51 @@ private:
     float worldExtent_ = 0.f;
     ui::ListBox *sceneList_ = nullptr, *entities_ = nullptr;
     DragListBox* assets_ = nullptr;
-    ViewportImage* view_ = nullptr;
+    editor_camera::ViewportImage* view_ = nullptr;
+    editor_camera::OrbitCamera editCamera_;
+    ui::Button *zoomOut_ = nullptr, *zoomIn_ = nullptr, *focusView_ = nullptr, *resetView_ = nullptr;
+
+    editor_camera::Home overviewCamera() const {
+        editor_camera::Home home;
+        if (shownDungeon_) {
+            const auto& bounds = shownDungeon_->level.bounds;
+            const float extent = std::max(1.f, worldExtent_);
+            home.target = {(bounds.minimum.x+bounds.maximum.x)*0.5f, 0.f,
+                           (bounds.minimum.z+bounds.maximum.z)*0.5f};
+            home.position = home.target + math::Vec3{0.45f*extent, 0.85f*extent, 0.6f*extent};
+            home.farPlane = extent*4.f;
+        } else if (shownWorld_) {
+            const float extent = std::max(1.f, worldExtent_);
+            home.target = {0, shownWorld_->heightAt(0.f, 0.f), 0};
+            home.position = home.target + math::Vec3{0.42f*extent, 0.5f*extent, 0.62f*extent};
+            home.nearPlane = std::max(0.1f, extent*0.002f);
+            home.farPlane = extent*4.f;
+        }
+        return home;
+    }
+
+    /// Approximate the object's framing from placement scale. Actual mesh
+    /// bounds can replace this estimate once imported assets are previewed.
+    void focusSelected() {
+        for (const auto& placement : session_.placements()) {
+            if (placement.id != session_.selection()) continue;
+            const auto& transform = placement.transform;
+            const float radius = std::max({std::abs(float(transform.scale[0])),
+                std::abs(float(transform.scale[1])), std::abs(float(transform.scale[2])), 0.25f});
+            editCamera_.focus({float(transform.translation[0]), float(transform.translation[1])+radius*0.5f,
+                               float(transform.translation[2])}, radius);
+            break;
+        }
+    }
+
+    void updateCameraControls() {
+        const bool enabled = !session_.play().running() && !help_->visible;
+        if (!enabled) view_->cancelGesture();
+        view_->navigationEnabled = enabled;
+        for (auto* control : {resetView_, focusView_, zoomIn_, zoomOut_})
+            control->visible = enabled;
+        focusView_->enabled = !session_.selection().empty();
+    }
     std::vector<std::string> assetIds_; ///< per asset row; empty = not draggable (world data)
     std::optional<fuhgl::FirstPersonCamera> lastCamera_;
     std::pair<int, int> viewportPixels() const {
@@ -1429,10 +1494,10 @@ private:
         // 3D render. Reproject the last visible camera using the new aspect.
         const auto [pixelWidth, pixelHeight] = viewportPixels();
         const float aspect = float(pixelWidth) / pixelHeight;
-        auto pickingCamera = *lastCamera_;
+        auto pickingCamera = editCamera_.ready() && !session_.play().running() ? editCamera_.camera() : *lastCamera_;
         pickingCamera.fovY = editor_window::fitVerticalFov(pickingCamera.fovY, aspect);
         const auto viewProj = pickingCamera.viewProj(aspect);
-        const float farPlane = lastCamera_->farPlane;
+        const float farPlane = pickingCamera.farPlane;
         const auto ray = math::rayFromScreen(viewProj, x - view_->abs.x, y - view_->abs.y, view_->abs.w, view_->abs.h);
         if (!shownWorld_) {
             if (ray.dir.y > -1e-4f) return std::nullopt;
@@ -1585,6 +1650,7 @@ private:
                 fields_[i]->text = numberText(values[i%3]);
             }
         }
+        updateCameraControls();
         refreshing_ = false;
     }
     void selectionCommand(const char* tool) {
@@ -1777,7 +1843,7 @@ int main(int argc, char** argv) {
     if (argc >= 2 && (std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h")) {
         std::cerr << "Usage: fuhgame_editor [PROJECT_DIR] [--new FOLDER [--name NAME] [--template leer|dungeon]] [--projects DIR]\n"
                      "       [--size WIDTH HEIGHT] [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL]\n"
-                     "       [--room N] [--rule N] [--view-click X Y]  OR  --mcp PROJECT_DIR\n"
+                     "       [--room N] [--rule N] [--view-click X Y] [--view-orbit DX DY] [--view-pan DX DY] [--view-zoom STEPS]  OR  --mcp PROJECT_DIR\n"
                      "Without PROJECT_DIR the start screen creates or opens a project.\n";
         return 0;
     }
@@ -1786,7 +1852,7 @@ int main(int argc, char** argv) {
     std::vector<std::string> commands, startClicks;
     struct Drag { std::string asset; float x, y; };
     std::vector<Drag> drags;
-    struct Action { int kind; std::string text; float x = 0, y = 0; }; // 0 click, 1 room, 2 viewport, 3 rule
+    struct Action { int kind; std::string text; float x = 0, y = 0; }; // 0 click, 1 room, 2 viewport, 3 rule, 4 orbit, 5 pan, 6 zoom
     std::vector<Action> clicks;
     bool generator = false, createdProject = false;
     int outputWidth = width, outputHeight = height;
@@ -1813,6 +1879,13 @@ int main(int argc, char** argv) {
         else if (arg == "--rule" && i+1 < argc) clicks.push_back({3, argv[++i]});
         else if (arg == "--view-click" && i+2 < argc) {
             clicks.push_back({2, {}, std::strtof(argv[i+1], nullptr), std::strtof(argv[i+2], nullptr)}); i += 2;
+        }
+        else if ((arg == "--view-orbit" || arg == "--view-pan") && i+2 < argc) {
+            clicks.push_back({arg == "--view-orbit" ? 4 : 5, {}, std::strtof(argv[i+1], nullptr),
+                              std::strtof(argv[i+2], nullptr)}); i += 2;
+        }
+        else if (arg == "--view-zoom" && i+1 < argc) {
+            clicks.push_back({6, {}, std::strtof(argv[++i], nullptr), 0});
         }
         else if (arg == "--drag" && i+3 < argc) {
             drags.push_back({argv[i+1], std::strtof(argv[i+2], nullptr), std::strtof(argv[i+3], nullptr)}); i += 3;
@@ -1902,9 +1975,12 @@ int main(int argc, char** argv) {
         if (generator) shell.openGenerator();
         if ((!drags.empty() || !clicks.empty()) && !shell.frame(outputWidth,outputHeight,&target,1.f/60.f)) return 1; // camera + layout
         editor_window::Input input(shell.uiRoot, pointer, [&shell]{ shell.relayout(); });
+        input.setGeometryChanged([&shell]{ shell.cancelViewportGesture(); });
         input.synchronize({outputWidth, outputHeight, outputWidth, outputHeight});
         for (const auto& action : clicks)
-            if (!(action.kind == 2 ? shell.clickViewport(input, action.x, action.y) :
+            if (!(action.kind >= 4 ? (shell.frame(outputWidth, outputHeight, &target, 0.f) &&
+                                     shell.navigateViewport(input, action.kind, action.x, action.y)) :
+                  action.kind == 2 ? shell.clickViewport(input, action.x, action.y) :
                   action.kind == 1 ? shell.clickRoom(input, std::atoi(action.text.c_str())) :
                   action.kind == 3 ? shell.clickRule(input, std::atoi(action.text.c_str())) : shell.click(input, action.text))) return 1;
         for (const auto& drag : drags)
@@ -1915,6 +1991,7 @@ int main(int argc, char** argv) {
         return 0;
     }
     editor_window::Input input(shell.uiRoot, pointer, [&shell]{ shell.relayout(); });
+    input.setGeometryChanged([&shell]{ shell.cancelViewportGesture(); });
     input.setUnhandled([&shell](const ui::Event& event) { shell.onUnhandled(event); });
     input.attach(window);
     // Establish the initial camera and rendered layout before accepting a click.

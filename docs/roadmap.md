@@ -50,6 +50,33 @@ Die [Nachweisübersicht](traceability.md) trennt vorhandene Tests von geplanten 
 6. Modularer Raum-/Dungeongenerator (Upstream) und Generator-/Epochen-Asset-Panels (Editor). Geliefert: Dungeon als Level-Welt (`kind: "dungeon"`, Parameter + Seed im Dokument), `world_set_dungeon`/`world_clear`, Generator-Panel mit allen Parametern, Raumliste und Reroll im Editor, Raum-Overrides (Tag, Raum leeren; an den Raumgraphen gebunden), spielbar in Play-Sitzung und `fuhgame_player` mit Kollision; Schiebetüren, Fackellicht, Spawn-Regeln (Prefabs auf Raum-Sockeln nach Tag/Raumtyp); Spawn-Regeln auch im Editor; Raumtyp-Overrides (FuhGlGraphics `roomTypes`); deutsche Oberfläche mit Reitern „Objekt“, „Welt“, „Räume“, Hilfe und Tastenkürzeln; Epochen-Asset-Panel: Reiter „Dinge“ mit allen 90 Epochen-Objekten (Komponente `prop.period`, `prop_create`), im Editor, in der Play-Sitzung und im Player sichtbar und kollidierbar.
 7. Erster projektgetriebener Laufzeitstart, reproduzierbarer Abnahmetest und Tutorial. Geliefert: zehn [Tutorials](README.md) mit Glossar für Einsteiger (auch Kinder); Startseite im Editor mit „Neues Projekt“ aus Vorlagen (leer, Dungeon) und Projektliste; M3-Abnahme (leeres Projekt → Räume aus Seed → Spawn → Play → Stop → Save/Reload) als Test in `editor_session`.
 
+## M3 – Vertiefung der Editor-Bedienung (Reihenfolge vom 14.12.2026)
+
+Die Arbeit an der Editor-Oberfläche bleibt unabhängig von der Dungeon-Grafik
+(FuhGlGraphics). Jede Lieferung erhält verständliche GUI-Beschriftungen,
+Tests, Dokumentation und echte Screenshots. Bedienung und Datenwege sollen
+auch für Kinder verständlich sein; komplexe Optionen bleiben freiwillig.
+
+1. **Fenster- und Oberflächenbasis:** Koordinaten, Resize/HiDPI und
+   responsive Retro-Bedienelemente ([Dokumentation](concepts/editor-window.md)).
+2. **Editor-Kamera:** freie Orbit-/Pan-/Zoom-Navigation, Übersicht und
+   Objekt-Fokus, ohne Spielzustand oder Level zu verändern.
+   Implementiert: [Kamera, Tests und Screenshots](concepts/editor-camera.md).
+3. **Direkte Objektbearbeitung:** 3D-Auswahl, Verschieben/Drehen/Skalieren über
+   sichtbare Griffe, Fangraster. Abnahme: eine Geste = ein Command, Undo/Redo,
+   identische Position bei Resize/HiDPI und per MCP/Inspector.
+4. **Visueller Asset-Browser:** kategorisierte Vorschaubilder, Suche, Drag &
+   Drop, verständliche Anzeige fehlender Assets. Nutzt die vorhandene
+   AssetDatabase, keine doppelte Asset-Verwaltung.
+5. **Einsteiger- und Expertenansicht:** dieselben Spiel-Daten und Commands,
+   schrittweise Hilfen und einfache Defaults; erweiterte Steuerung optional.
+6. **Live-KI-Bedienung:** die bereits bestehenden MCP-Commands sicher mit der
+   aktiven GUI-Session verbinden, sofort sichtbare Ergebnisse und Undo.
+   Keine konkurrierenden Schreibzugriffe; keine beliebige Code-Ausführung.
+7. **M5 visuelle Logik**, dann **M6 Navigation/Verhalten** gemäß den
+   Lieferkriterien oben. M4-Restarbeiten (z. B. Audio-Backend) bleiben davon
+   unabhängige Runtime-Aufgaben.
+
 ## M4: Laufzeitbausteine – Stand
 
 1. Dynamische Körper und Trigger. Geliefert: `physics::DynamicBodies` (Box/Ball, Masse, Sprungkraft,
