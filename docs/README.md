@@ -21,6 +21,9 @@ Hier lernst du Schritt für Schritt, wie du mit dem Editor Spiele baust.
 
 - [Entwickler-Seite](entwickler.md) – bauen, prüfen, Engine-Bausteine, Player
 - [Editor-Konzept](concepts/editor.md) – alle Befehle, Datenfluss, Play-Sitzung, Geo-Import
+- [Editor-Kamera](concepts/editor-camera.md) – Bedienung, Architektur, Tests und Screenshots
+- [Direkte Objektbearbeitung](concepts/editor-gizmos.md) – Auswahl, Griffe, Raster, Undo und Screenshots
+- [3D-Physik-Ausbau](concepts/physics-engine.md) – Architektur, Bedienung und Abnahmestufen
 - [Projektdatei](concepts/project-manifest.md), [Bausteine (Prefabs)](concepts/prefabs.md), [Level](concepts/levels.md)
 - [Roadmap](roadmap.md), [Anforderungen](requirements.md), [Nachweise](traceability.md), [Referenzprojekte](reference-projects.md)
 - Entscheidungen: [ADRs](adr/), Hardware-Prüfungen: [Spikes](spikes/)

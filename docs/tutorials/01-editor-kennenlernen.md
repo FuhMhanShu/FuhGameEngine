@@ -37,6 +37,20 @@ Du kannst ein Projekt auch direkt öffnen: `./build/fuhgame_editor examples/edit
 Unter dem Titel steht, wie dein Projekt und dein Level heißen und ob alles **gespeichert**
 ist.
 
+## Schau dich in der Welt um
+
+- Halte die linke oder rechte Maustaste auf der **3D-Ansicht** fest und zieh:
+  Du drehst deinen Blick.
+- Halte zusätzlich **Umschalt** (oder die mittlere Maustaste) zum Verschieben.
+- Drehe am Mausrad oder drück **+** und **−**, um näher oder weiter weg zu schauen.
+- Wähle links ein Objekt und drück **Objekt zeigen**. Jetzt siehst du es ganz nah!
+- Mit **Übersicht** findest du immer zur ursprünglichen Ansicht zurück.
+
+![Ein ausgewähltes Objekt aus der Nähe](../images/editor-camera-focus.png)
+
+Du änderst dabei nur deinen Blick, nicht das Spiel. Ein Klick ohne Ziehen
+wählt wie bisher einen Raum im Dungeon aus.
+
 ## Die fünf Reiter
 
 - **Objekt:** Hier änderst du das Ding, das du gerade ausgewählt hast.
@@ -53,7 +67,7 @@ Der Reiter, der gerade offen ist, hat einen hellblauen Strich darunter.
 - Der Knopf **Hilfe** zeigt eine kurze Anleitung. **Schließen** (oder die Taste Esc) macht sie
   wieder zu.
 
-![Die Hilfe im Editor](../images/tutorial/hilfe.png)
+![Die Hilfe im Editor](../images/editor-camera-help.png)
 
 - Graue Knöpfe gehen gerade nicht. **Rückgängig** ist zum Beispiel grau, solange du noch nichts
   geändert hast.

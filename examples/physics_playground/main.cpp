@@ -1,0 +1,165 @@
+// A small, independent physics playground. Every visible body pose comes
+// from the public World API; no Bullet header or renderer-driven motion.
+#include <fuhgame/physics/world.hpp>
+#include <fuhgame/platform/application.hpp>
+#include <fuhgame/runtime/play_objects.hpp>
+#include <fuhgl/gl/state.hpp>
+
+#include <charconv>
+#include <deque>
+#include <fstream>
+#include <iostream>
+#include <string_view>
+
+namespace {
+using namespace fuhgame::physics;
+using namespace fuhgl::math;
+namespace render = fuhgl::render;
+namespace gl = fuhgl::gl;
+
+class PlaygroundCamera final : public fuhgl::Camera {
+public:
+    Vec3 eye() const override { return {11.f, 8.f, 15.f}; }
+    Mat4 view() const override { return lookAt(eye(), {0.f, 1.8f, 0.f}, {0,1,0}); }
+    Mat4 projection(float aspect) const override { return perspective(radians(42.f), aspect, .1f, 100.f); }
+    void update(float) override {}
+};
+
+struct RenderBody {
+    BodyHandle handle;
+    render::Mesh mesh;
+};
+class Playground {
+public:
+    bool create() {
+        world_ = World::create();
+        if (!world_) return false;
+        RigidBodyDescription floor;
+        floor.motion = MotionType::Static;
+        floor.halfExtents = {6.f, .25f, 4.f};
+        floor.pose.position = {0,-.25f,0};
+        floor.layer = staticLayer;
+        if (!add(floor, {.20f,.30f,.35f})) return false;
+        // A three-body stack and a falling impactor.
+        RigidBodyDescription box;
+        for (int i=0;i<3;++i) {
+            box.pose.position = {-2.f, .5f+i, 0};
+            if (!add(box,{.17f,.72f,.82f})) return false;
+        }
+        box.pose.position = {-1.65f, 5.2f, .20f};
+        box.pose.orientation = fromAxisAngle(.5f,{1,0,1});
+        if (!add(box,{.98f,.48f,.18f})) return false;
+        if (!world_->applyTorqueImpulse(bodies_.back().handle,{.08f,.1f,.10f})) return false;
+        // A pitched ramp with a rolling ball; mesh and collider use the
+        // exact same orientation returned from the solver.
+        RigidBodyDescription ramp;
+        ramp.motion = MotionType::Static;
+        ramp.layer = staticLayer;
+        ramp.halfExtents = {2.f,.18f,.8f};
+        ramp.pose.position = {2.8f, .85f,-.2f};
+        ramp.pose.orientation = fromAxisAngle(-.35f,{0,0,1});
+        if (!add(ramp,{.35f,.48f,.60f})) return false;
+        RigidBodyDescription ball;
+        ball.collider = ColliderType::Sphere;
+        ball.radius = .48f;
+        ball.pose.position = {1.5f, 2.8f,-.20f};
+        ball.restitution = .3f;
+        if (!add(ball,{.98f,.77f,.16f})) return false;
+        return true;
+    }
+    bool step() { return world_->step(1.f/60.f); }
+    std::vector<render::DrawItem> draws() const {
+        std::vector<render::DrawItem> result;
+        for (const auto& visual : bodies_) {
+            if (const auto state = world_->state(visual.handle)) {
+                result.push_back({&visual.mesh,nullptr,
+                    translate(state->pose.position)*toMat4(state->pose.orientation)});
+            }
+        }
+        return result;
+    }
+private:
+    bool add(const RigidBodyDescription& description, Vec3 color) {
+        auto body = world_->add(description);
+        if (!body) return false;
+        bodies_.emplace_back();
+        auto& visual = bodies_.back();
+        visual.handle = *body;
+        // Reuse the engine's existing banded sphere mesh, which makes the
+        // angular motion visible rather than drawing a featureless sphere.
+        BodySettings meshSettings;
+        meshSettings.shape = description.collider == ColliderType::Sphere ? BodyShape::Ball : BodyShape::Box;
+        meshSettings.halfExtents = description.collider == ColliderType::Sphere
+            ? Vec3{description.radius,description.radius,description.radius} : description.halfExtents;
+        visual.mesh.setMeshData(fuhgame::runtime::PlayObjects::bodyMesh(meshSettings,color));
+        return true;
+    }
+    std::unique_ptr<World> world_;
+    std::deque<RenderBody> bodies_;
+};
+
+/// Actual GPU readback in screenshot mode (also works on surfaceless EGL).
+bool capture(fuhgl::render::ForwardRenderer& renderer, const PlaygroundCamera& camera,
+             const Playground& playground, const std::string& path, int width, int height) {
+    fuhgl::Renderbuffer color, depth;
+    fuhgl::Framebuffer target;
+    if (!color.create() || !depth.create() || !target.create()) return false;
+    color.bind(); color.storage(gl::GL_RGBA8,width,height);
+    depth.bind(); depth.storage(gl::GL_DEPTH_COMPONENT24,width,height);
+    target.bind();
+    target.attachRenderbuffer(fuhgl::Framebuffer::Attachment::Color0,color);
+    target.attachRenderbuffer(fuhgl::Framebuffer::Attachment::Depth,depth);
+    if (!target.isComplete()) return false;
+    renderer.render(camera, playground.draws(), width, height);
+    target.bind();
+    std::vector<unsigned char> data(std::size_t(width)*height*4);
+    gl::readPixels(0,0,width,height,gl::GL_RGBA,gl::GL_UNSIGNED_BYTE,data.data());
+    std::ofstream output(path,std::ios::binary);
+    output << "P6\n" << width << " " << height << "\n255\n";
+    for (int y=height-1;y>=0;--y) for (int x=0;x<width;++x)
+        output.write(reinterpret_cast<const char*>(&data[(y*width+x)*4]),3);
+    return bool(output);
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    std::string screenshot;
+    int ticks=90;
+    for (int i=1;i<argc;++i) {
+        const std::string_view arg=argv[i];
+        if (arg=="--screenshot" && i+1<argc) screenshot=argv[++i];
+        else if (arg=="--ticks" && i+1<argc) {
+            const std::string_view value=argv[++i];
+            const auto result=std::from_chars(value.data(),value.data()+value.size(),ticks);
+            if (result.ec!=std::errc{} || result.ptr!=value.data()+value.size() || ticks<0 || ticks>6000) return 2;
+        } else {
+            std::cerr << "Usage: fuhgame_physics_playground [--screenshot file.ppm --ticks N]\n";
+            return 2;
+        }
+    }
+    if (!World::backendAvailable()) {
+        std::cerr << "The physics playground requires FUHGAME_ENABLE_BULLET=ON\n"; return 1;
+    }
+    fuhgame::Application application;
+    std::string error;
+    if (!application.open("FuhGameEngine - Physik-Spielplatz",960,540,error)) {
+        std::cerr << error << '\n'; return 1;
+    }
+    Playground playground;
+    if (!playground.create()) return 1;
+    PlaygroundCamera camera;
+    auto& renderer=application.renderer();
+    renderer.setClearColor({.075f,.105f,.15f});
+    renderer.setAmbient({.39f,.39f,.39f});
+    renderer.addLight(render::Light::directional({.4f,-1.f,-.5f},{1,.97f,.88f},1.2f));
+    if (!screenshot.empty()) {
+        for (int i=0;i<ticks;++i) if (!playground.step()) return 1;
+        return capture(renderer,camera,playground,screenshot,960,540) ? 0 : 1;
+    }
+    auto& window=application.window();
+    window.setKeyCallback([&](fuhgl::Key key,fuhgl::Action event) {
+        if (key==fuhgl::Key::Escape && event==fuhgl::Action::Press) window.setShouldClose(true);
+    });
+    application.run([&](double) { if (!playground.step()) window.setShouldClose(true); },
+        [&](int width,int height,double) { renderer.render(camera,playground.draws(),width,height); });
+}

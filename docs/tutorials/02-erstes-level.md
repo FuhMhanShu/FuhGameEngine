@@ -23,13 +23,22 @@ Einträge mit „(Welt-Daten)“ sind keine Bausteine, sondern Landkarten. Die k
 ## 2. Ein Objekt auswählen
 
 Klick in der Liste **Szene** auf ein Objekt, zum Beispiel `platform`. Rechts öffnet sich
-der Reiter **Objekt**.
+der Reiter **Objekt**. Du kannst im Reiter Objekt auch direkt auf einen Baustein
+in der 3D-Ansicht klicken.
 
-![Ein Objekt ist ausgewählt](../images/tutorial/objekt-aendern.png)
+![Ein Objekt ist direkt in 3D ausgewählt](../images/editor-gizmo-select.png)
 
 ## 3. Verschieben, drehen, größer machen
 
-Im Reiter **Objekt** gibt es drei Zeilen mit je drei Feldern:
+Wähle oben in der 3D-Ansicht **Schieben**, **Drehen** oder **Größe**.
+Halte einen bunten Griff gedrückt und ziehe ihn mit der Maus. Loslassen übernimmt
+die Änderung; Esc bricht sie ab. Mit **Alle** machst du das Objekt gleichmäßig
+größer oder kleiner. **Raster** lässt die Werte in kleinen Schritten einrasten.
+
+![Den Turm entlang X verschieben](../images/editor-gizmo-moved.png)
+
+Wenn du eine ganz genaue Zahl eingeben möchtest, gibt es im Reiter **Objekt**
+drei Zeilen mit je drei Feldern:
 
 | Zeile | Was sie macht |
 | --- | --- |

@@ -86,6 +86,9 @@ public:
     void setUnhandled(std::function<void(const ui::Event&)> callback) {
         input_.onUnhandled = std::move(callback);
     }
+    /// Notify a navigation tool before a synthetic reprojected mouse move.
+    /// The tool can cancel its relative gesture without moving the camera.
+    void setGeometryChanged(std::function<void()> callback) { geometryChanged_ = std::move(callback); }
     bool sync() { return window_ ? synchronize(Geometry::from(*window_)) : geometry_.valid(); }
     void updateCursor() { input_.update(); }
 
@@ -96,12 +99,14 @@ public:
         if (next == geometry_) return next.valid();
         const bool wasValid = geometry_.valid();
         geometry_ = next;
+        if (wasValid && geometryChanged_) geometryChanged_();
         if (!next.valid()) {
             if (wasValid) {
                 // Release a capture outside the visible area when minimized;
                 // do not leave a button pressed or a drag armed until restore.
                 input_.onCursorPos(-1, -1);
-                if (root_.captured()) input_.onMouseButton(fuhgl::MouseButton::Left, fuhgl::Action::Release);
+                if (captureButton_) input_.onMouseButton(*captureButton_, fuhgl::Action::Release);
+                captureButton_.reset();
             }
             return false;
         }
@@ -125,6 +130,15 @@ public:
     }
     void mouseButton(fuhgl::MouseButton button, fuhgl::Action action) {
         if (!geometry_.valid() || !pointer_) return;
+        // UiRoot owns a single capture. Do not steal it or release it when
+        // another mouse button is pressed during an active navigation/drag.
+        if (action == fuhgl::Action::Press) {
+            if (captureButton_) return;
+            captureButton_ = button;
+        } else if (action == fuhgl::Action::Release) {
+            if (!captureButton_ || *captureButton_ != button) return;
+            captureButton_.reset();
+        }
         // A previous event in the same poll may have opened a different tab.
         root_.layout();
         input_.onMouseButton(button, action);
@@ -138,7 +152,8 @@ public:
 private:
     ui::UiRoot& root_;
     Pointer& pointer_;
-    std::function<void()> relayout_;
+    std::function<void()> relayout_, geometryChanged_;
+    std::optional<fuhgl::MouseButton> captureButton_;
     ui::WindowInput input_;
     fuhgl::Window* window_ = nullptr;
     Geometry geometry_;
