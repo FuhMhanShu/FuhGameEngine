@@ -37,7 +37,8 @@ print("MCP stdio: initialize, discovery, transform, inspection and no implicit s
 def chunk(kind, data):
     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
-def capture(name, commands, extra=(), expect=None, folder=None, size=(1120, 720)):
+def capture(name, commands, extra=(), expect=None, folder=None, size=(1120, 720),
+            transform_calls=None, expected_transform=None):
     ppm = destination / (name + ".ppm")
     args = [str(editor), str(folder or project), "--screenshot", str(ppm),
             "--size", str(size[0]), str(size[1]), *extra]
@@ -46,6 +47,12 @@ def capture(name, commands, extra=(), expect=None, folder=None, size=(1120, 720)
     result = subprocess.run(args, check=True, timeout=60, capture_output=True, text=True)
     print(result.stdout, end="")
     assert expect is None or expect in result.stdout, f"{name}: missing {expect!r}"
+    edits = [json.loads(line.split(": ", 1)[1]) for line in result.stdout.splitlines()
+             if line.startswith("OK level_set_transform: ")]
+    if transform_calls is not None:
+        assert len(edits) == transform_calls, f"{name}: expected {transform_calls} committed edits, found {len(edits)}"
+    if expected_transform is not None:
+        assert edits and all(edits[-1][key] == value for key, value in expected_transform.items()), f"{name}: {edits}"
     magic, dimensions, maxval, pixels = ppm.read_bytes().split(b"\n", 3)
     w, h = map(int, dimensions.split())
     assert magic == b"P6" and maxval == b"255" and (w, h) == size
@@ -54,7 +61,9 @@ def capture(name, commands, extra=(), expect=None, folder=None, size=(1120, 720)
     scale = min(w / 1120, h / 720)
     extra_width = max(0, w / scale - 1120)
     left_growth, right_growth = min(92, extra_width * .2), min(160, extra_width * .3)
-    left, top = round((278 + left_growth) * scale), round(101 * scale)
+    # The view-only toolbar can be hovered/focused, so omit its first 36 logical
+    # rows when comparing the actual rendered scene and projected gizmos.
+    left, top = round((278 + left_growth) * scale), round(137 * scale)
     right, bottom = round(w - (310 + right_growth) * scale), round(h - 118 * scale)
     viewport = b"".join(pixels[(y*w+left)*3:(y*w+right)*3] for y in range(top, bottom))
     assert len(set(viewport)) > 30, "Viewport is not rendered"
@@ -74,9 +83,39 @@ edited = capture("m3-editor-ai", ['level_select {"id":"platform"}',
 assert initial != edited, "AI transform did not change the viewport"
 dropped = capture("m3-editor-drag", [], ["--drag", "tower", "150", "300"])
 assert initial != dropped, "Drag-and-drop did not change the viewport"
+# Select the nearest proxy in the actual 3D image (not in the scene list)
+# and test the same projected geometry at smaller and wider window sizes.
+capture("editor-gizmo-select", [], ["--view-click", "310", "250"], expect='"id":"platform"')
+for resolution in ((1600, 720), (800, 480), (900, 1000)):
+    capture(f"editor-gizmo-select-{resolution[0]}x{resolution[1]}", [],
+            ["--object-click", "platform"], expect='"id":"platform"', size=resolution)
+
+move = ["--click", "Schieben", "--gizmo-drag", "X", "45"]
+move_start = capture("editor-gizmo-translate", [], ["--click", "Schieben"], transform_calls=0)
+moved = capture("editor-gizmo-moved", [], move, transform_calls=1,
+                expected_transform={"id":"beacon","translation":[-.75,.7,0]})
+assert moved != move_start
+assert capture("editor-gizmo-undo", [], move+["--click","Rückgängig"], transform_calls=1) == move_start
+assert capture("editor-gizmo-redo", [], move+["--click","Rückgängig","--click","Wiederholen"], transform_calls=1) == moved
+assert capture("editor-gizmo-cancel", [], ["--click","Schieben","--gizmo-cancel","X","45"],
+               transform_calls=0) == move_start
+for resolution in ((1600, 720), (800, 480)):
+    capture(f"editor-gizmo-moved-{resolution[0]}", [], move, size=resolution, transform_calls=1,
+            expected_transform={"translation":[-.75,.7,0]})
+rotate_start = capture("editor-gizmo-rotate-start", [], ["--click","Drehen"], transform_calls=0)
+rotated = capture("editor-gizmo-rotated", [], ["--click","Drehen","--gizmo-drag","Y","60"], transform_calls=1,
+                  expected_transform={"rotation-degrees":[0,80,0]})
+assert rotated != rotate_start
+scale_start = capture("editor-gizmo-scale-start", [], ["--click","Größe"], transform_calls=0)
+scaled = capture("editor-gizmo-scaled", [], ["--click","Größe","--gizmo-drag","Alle","38"], transform_calls=1,
+                 expected_transform={"scale":[1.5,1.5,1.5]})
+assert scaled != scale_start
+
 # Real viewport gestures and title-bar controls: the camera is visual-only,
 # so a reset reproduces the original framebuffer and Play/Stop preserves it.
 orbit_view = capture("editor-camera-orbit", [], ["--view-orbit", "115", "35"])
+capture("editor-gizmo-select-orbit", [], ["--view-orbit","115","35","--object-click","platform"],
+        expect='"id":"platform"')
 assert orbit_view != initial, "Dragging did not orbit the camera"
 zoom_view = capture("editor-camera-zoom", [], ["--view-zoom", "4"])
 assert zoom_view != initial, "Wheel did not zoom the camera"
@@ -148,6 +187,14 @@ capture("m3-editor-spawn-delete", [], ["--generator", "--click", "Erzeugen", "--
 things = destination / "things-project"
 shutil.rmtree(things, ignore_errors=True)
 shutil.copytree(project, things)
+gizmo_project = destination / "gizmo-project"
+shutil.rmtree(gizmo_project, ignore_errors=True)
+shutil.copytree(project, gizmo_project)
+capture("editor-gizmo-game-scale", ['body_create {"shape":"box","size":[1,1,1],"translation":[0,0,2]}'],
+        ["--click","Größe","--gizmo-drag","Alle","38"], folder=gizmo_project, transform_calls=1,
+        expected_transform={"scale":[1.5,1.5,1.5]})
+# prop creation writes its own prefab into the copied project, not the source.
+
 placed = capture("m3-editor-things", [], ["--drag", "thing:chest", "330", "330", "--drag", "thing:anvil", "200", "330"],
                  expect='"asset":"medieval-anvil-1"', folder=things)
 assert placed != initial, "Period props did not change the viewport"

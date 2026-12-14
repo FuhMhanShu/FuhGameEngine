@@ -128,22 +128,48 @@ public:
     std::function<void(float, float)> orbit, pan;
     std::function<void(float)> zoom;
     bool navigationEnabled = true;
+    // Optional higher-priority authoring tool. Left press on a handle reserves
+    // the same native capture as camera navigation; no camera/selection event
+    // escapes until commit or cancellation.
+    std::function<bool(float,float)> beginTool;
+    std::function<void(float,float)> moveTool;
+    std::function<void()> endTool, cancelTool;
+    std::function<void(ui::Batch2D&)> overlay;
 
-    void cancelGesture() { button_.reset(); dragging_ = false; }
+    void render(ui::Batch2D& batch,const ui::Theme& theme,float ox,float oy) const override {
+        ui::Image::render(batch,theme,ox,oy);
+        if(overlay) {batch.pushScissor(abs);overlay(batch);batch.popScissor();}
+    }
+
+    void cancelGesture() {
+        if(toolActive_ && cancelTool) cancelTool();
+        toolActive_=false; button_.reset(); dragging_=false;
+    }
     ui::CursorKind cursorKind() const override {
-        return navigationEnabled && dragging_ ? ui::CursorKind::ResizeAll : ui::CursorKind::Arrow;
+        return navigationEnabled && (dragging_ || toolActive_) ? ui::CursorKind::ResizeAll : ui::CursorKind::Arrow;
     }
 
     bool onEvent(const ui::Event& event) override {
+        if (event.type == ui::EventType::Key && event.keyDown && event.key == ui::KeyEscape && toolActive_) {
+            cancelGesture(); return true;
+        }
         if (event.type == ui::EventType::MouseButton) {
             if (event.down) {
                 if (!containsAbs(event.x, event.y) || !navigationEnabled) return false;
                 button_ = event.button;
                 dragAsPan_ = event.button == ui::MouseButton::Middle || (event.modifiers & ui::ModShift);
                 originX_ = lastX_ = event.x; originY_ = lastY_ = event.y; dragging_ = false;
+                toolActive_ = event.button == ui::MouseButton::Left && !dragAsPan_ &&
+                              beginTool && beginTool(event.x,event.y);
                 return true;
             }
             if (!button_ || event.button != *button_) return false;
+            if(toolActive_) {
+                if((dragging_ || std::hypot(event.x-originX_,event.y-originY_)>=threshold_) && moveTool) moveTool(event.x,event.y);
+                toolActive_=false; cancelGesture();
+                if(endTool) endTool();
+                return true;
+            }
             const bool select = !dragging_ && *button_ == ui::MouseButton::Left && !dragAsPan_ &&
                 std::hypot(event.x-originX_, event.y-originY_) < threshold_ && containsAbs(event.x, event.y);
             cancelGesture();
@@ -151,6 +177,11 @@ public:
             return true;
         }
         if (event.type == ui::EventType::MouseMove && button_ && navigationEnabled) {
+            if(toolActive_) {
+                if(std::hypot(event.x-originX_,event.y-originY_)>=threshold_) dragging_=true;
+                if(dragging_ && moveTool) moveTool(event.x,event.y);
+                return true;
+            }
             if (!dragging_ && std::hypot(event.x-originX_, event.y-originY_) < threshold_) return true;
             dragging_ = true;
             const float dx = event.x-lastX_, dy = event.y-lastY_;
@@ -168,7 +199,7 @@ public:
 
 private:
     std::optional<ui::MouseButton> button_;
-    bool dragging_ = false, dragAsPan_ = false;
+    bool dragging_ = false, dragAsPan_ = false, toolActive_=false;
     float originX_ = 0.f, originY_ = 0.f, lastX_ = 0.f, lastY_ = 0.f;
     static constexpr float threshold_ = 6.f;
 };

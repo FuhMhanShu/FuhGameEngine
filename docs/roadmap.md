@@ -1,6 +1,6 @@
 # FuhGameEngine – Roadmap M0–M10
 
-Stand: 10.12.2026. **Universelle Spieleentwicklungsumgebung**, nicht ein einzelnes Spiel.
+Stand: 14.12.2026. **Universelle Spieleentwicklungsumgebung**, nicht ein einzelnes Spiel.
 Die Anforderungs-IDs und Prioritäten in [requirements.md](requirements.md) bleiben maßgeblich.
 Eine Etappe kann teilweise umgesetzt sein, ohne sämtliche Ziele erreicht zu haben.
 Die [Nachweisübersicht](traceability.md) trennt vorhandene Tests von geplanten Abnahmen.
@@ -45,7 +45,7 @@ Die [Nachweisübersicht](traceability.md) trennt vorhandene Tests von geplanten 
 1. Projektmanifest, sichere relative Pfade, Versionierung, Validierung und Roundtrip.
 2. Komponenten-Schema und Prefabs über ECS, SceneBinding und AssetDatabase.
 3. Level-Dokument mit handgebauten, generierten und hybriden Szenen.
-4. FuhGameEditor-Shell: erste Lieferung mit Projektbrowser, Placement-Viewport, Inspector, Asset-Liste und gemeinsamen GUI-/MCP-Commands; vollständiger Szenenbaum, Gizmos und Import bleiben offen.
+4. FuhGameEditor-Shell: erste Lieferung mit Projektbrowser, Placement-Viewport, Inspector, Asset-Liste und gemeinsamen GUI-/MCP-Commands; vollständiger Szenenbaum und Import bleiben offen; direkte Gizmos siehe Vertiefung Schritt 3.
 5. Transaktionale Commands, Undo/Redo, Drag-and-Drop sowie unabhängige Play-Sitzung. Geliefert: Command-Stack mit Log, Replay und Batch-Transaktionen, Löschen/Duplizieren von Platzierungen, Geo-Import (Gelände + OSM über Overpass) als Level-Welt, `fuhgame_player` startet die Geo-Welt eines Projekts (Vorgriff auf Schritt 7), isolierte Play-Sitzung im Editor (GUI + MCP), Level ohne Welt spielbar auf flachem Boden, Drag-and-Drop von Prefabs aus dem Asset-Browser in den Viewport (`level_place`).
 6. Modularer Raum-/Dungeongenerator (Upstream) und Generator-/Epochen-Asset-Panels (Editor). Geliefert: Dungeon als Level-Welt (`kind: "dungeon"`, Parameter + Seed im Dokument), `world_set_dungeon`/`world_clear`, Generator-Panel mit allen Parametern, Raumliste und Reroll im Editor, Raum-Overrides (Tag, Raum leeren; an den Raumgraphen gebunden), spielbar in Play-Sitzung und `fuhgame_player` mit Kollision; Schiebetüren, Fackellicht, Spawn-Regeln (Prefabs auf Raum-Sockeln nach Tag/Raumtyp); Spawn-Regeln auch im Editor; Raumtyp-Overrides (FuhGlGraphics `roomTypes`); deutsche Oberfläche mit Reitern „Objekt“, „Welt“, „Räume“, Hilfe und Tastenkürzeln; Epochen-Asset-Panel: Reiter „Dinge“ mit allen 90 Epochen-Objekten (Komponente `prop.period`, `prop_create`), im Editor, in der Play-Sitzung und im Player sichtbar und kollidierbar.
 7. Erster projektgetriebener Laufzeitstart, reproduzierbarer Abnahmetest und Tutorial. Geliefert: zehn [Tutorials](README.md) mit Glossar für Einsteiger (auch Kinder); Startseite im Editor mit „Neues Projekt“ aus Vorlagen (leer, Dungeon) und Projektliste; M3-Abnahme (leeres Projekt → Räume aus Seed → Spawn → Play → Stop → Save/Reload) als Test in `editor_session`.
@@ -63,8 +63,10 @@ auch für Kinder verständlich sein; komplexe Optionen bleiben freiwillig.
    Objekt-Fokus, ohne Spielzustand oder Level zu verändern.
    Implementiert: [Kamera, Tests und Screenshots](concepts/editor-camera.md).
 3. **Direkte Objektbearbeitung:** 3D-Auswahl, Verschieben/Drehen/Skalieren über
-   sichtbare Griffe, Fangraster. Abnahme: eine Geste = ein Command, Undo/Redo,
-   identische Position bei Resize/HiDPI und per MCP/Inspector.
+   sichtbare Griffe, Fangraster. Implementiert: [Bedienung, Architektur, Tests und
+   Screenshots](concepts/editor-gizmos.md). Eine Änderungsgeste = ein Command,
+   Undo/Redo, gemeinsame Inspector-/MCP-Commands; identische Verschiebung bei
+   drei Fenstergrößen im EGL-Smoke. Native HiDPI-Abnahme bleibt offen.
 4. **Visueller Asset-Browser:** kategorisierte Vorschaubilder, Suche, Drag &
    Drop, verständliche Anzeige fehlender Assets. Nutzt die vorhandene
    AssetDatabase, keine doppelte Asset-Verwaltung.

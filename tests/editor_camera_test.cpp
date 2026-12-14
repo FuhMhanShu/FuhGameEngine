@@ -148,5 +148,24 @@ int main() {
     CHECK(orbits == beforeResize && clicks == 1 && wheels == 1);
     input.move(20,10); press(Button::Left); release(Button::Left);
     CHECK(buttonClicks == 1);
+
+    // A transform grip gets priority over navigation. It receives movement
+    // and a single release, while geometry changes and Escape cancel instead.
+    viewport.navigationEnabled=true;viewport.focusable=true;
+    int begins=0,moves=0,ends=0,cancels=0;
+    viewport.beginTool=[&](float,float){++begins;return true;};
+    viewport.moveTool=[&](float,float){++moves;};
+    viewport.endTool=[&]{++ends;};
+    viewport.cancelTool=[&]{++cancels;};
+    input.move(400,300);press(Button::Left);input.move(450,320);release(Button::Left);
+    CHECK(begins==1 && moves>=1 && ends==1 && cancels==0 && orbits==beforeResize);
+    input.move(400,300);press(Button::Left);input.move(450,320);
+    CHECK(input.synchronize({1600,720,1600,720}));
+    release(Button::Left);
+    CHECK(begins==2 && ends==1 && cancels==1);
+    input.move(400,300);press(Button::Left);input.move(450,320);
+    ui::Event escape;escape.type=ui::EventType::Key;escape.key=ui::KeyEscape;escape.keyDown=true;
+    root.dispatch(escape);release(Button::Left);
+    CHECK(begins==3 && ends==1 && cancels==2 && orbits==beforeResize);
     std::cout << "Orbit pose, pan, zoom, focus, projection, resize and native viewport gestures passed\n";
 }
