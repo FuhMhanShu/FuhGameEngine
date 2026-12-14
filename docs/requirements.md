@@ -345,7 +345,8 @@ FuhGlGraphics liefert Terrain-Höhen (`GeneratedWorld::heightAt`), Häuser-Footp
 Mesh-Daten (`MeshEntry::meshData`), aber keine Kollisionsabfragen außer Strahl gegen Dreiecke (Picking).
 
 **Staffelung:** erst Kollision und Charakter-Bewegung (M2), dann optionale Rigid-Body-Dynamik (M4), siehe
-[E-2](#9-offene-entscheidungen).
+[E-2](#9-offene-entscheidungen). Das vorgezogene M4-Paket [3D-Physik-Ausbau](concepts/physics-engine.md)
+plant die erweiterte Physik hinter einer Engine-eigenen Backend-Schnittstelle.
 
 | ID | Anforderung | Akzeptanzkriterium | Prio | MS |
 | --- | --- | --- | --- | --- |
@@ -357,7 +358,7 @@ Mesh-Daten (`MeshEntry::meshData`), aber keine Kollisionsabfragen außer Strahl 
 | PHY-6 | **Character Controller:** Kapsel, Treppen/Stufen, Rampen, maximale Neigung, Rutschen, Springen, Schweben/Schwimmen (Wasser aus Hydrologie), Boden-Haftung auf bewegten Plattformen. | Referenz-Parcours (Treppe, Rampe, Brücke, Hang) bestehbar; kein Hängenbleiben an Kanten. | M | M2 |
 | PHY-7 | **Trigger/Sensoren** (Überlappung ohne Reaktion) mit Enter/Stay/Exit-Events. | Trigger-Volumen löst genau einmal Enter/Exit aus. | M | M4 |
 | PHY-8 | **Treffer-Abfragen für Nahkampf/Projektile:** Hitboxen an Knochen (aus Skelett), Zeitfenster aus Animations-Events ([ANI-4](#65-animation)). | Axt-/Schwerthieb trifft nur im Animationsfenster. | S | M4 |
-| PHY-9 | **Rigid Bodies:** Masse, Reibung, Restitution, Gelenke (min. Scharnier/Feder), Schlafzustand, Kollisions-Callbacks. Entscheidung: eigene Minimal-Lösung **oder** Adapter zu einer bewährten Bibliothek (z. B. Jolt) hinter `physics::World`-Schnittstelle. | 500 aktive Körper stabil bei 60 Hz; kein Durchtunneln bei schnellen Objekten (CCD). | S | M4 |
+| PHY-9 | **Rigid Bodies:** Masse, Reibung, Restitution, Gelenke (min. Scharnier/Feder), Schlafzustand, Kollisions-Callbacks. Entscheidung: eigene Minimal-Lösung **oder** Adapter zu einer bewährten Bibliothek (bevorzugt Bullet, siehe [ADR 006](adr/006-physics-backend.md)) hinter `physics::World`-Schnittstelle. | 500 aktive Körper stabil bei 60 Hz; kein Durchtunneln bei schnellen Objekten (CCD). | S | M4 |
 | PHY-10 | **Ragdolls** aus dem Skelett der Charakter-Pipeline (Todes-Variante „physikalisch"). | Figur fällt plausibel, ohne Gliederzittern. | K | M4 |
 | PHY-11 | **Wetter-/Simulationskopplung:** Reibung auf nasser Fläche (`surfaceWet`), Feuerzellen als Schadens-/Blockierzonen. | Gleiche Figur rutscht im Regen messbar mehr (konfigurierbar). | K | M8 |
 | PHY-12 | **Debug-Darstellung** aller Formen, Kontakte, Raycasts ([DBG-3](#612-debug--und-profiling-werkzeuge)). | Per CVar zuschaltbar. | M | M2 |
@@ -729,7 +730,7 @@ Jede Entscheidung wird als kurzer **ADR** (`docs/adr/NNNN-titel.md`: Kontext, Op
 | ID | Frage | Optionen | Empfehlung (vorläufig) |
 | --- | --- | --- | --- |
 | E-1 | Gameplay-Daten: ECS oder Komponenten am `scene::Node`? | (a) Sparse-Set-ECS + `SceneBinding`; (b) Komponenten direkt am Node erweitern; (c) beides gemischt | **(a)**: Gameplay-Daten dicht und massentauglich, Node bleibt einziger Hierarchiebaum. (b) würde Render-Komponenten mit Spielzuständen mischen und viele Objekte teuer machen. |
-| E-2 | Physik: eigene oder Bibliothek? | (a) eigene Kollision + Charakter-Controller, Rigid Bodies später; (b) sofort Jolt/Bullet hinter Schnittstelle; (c) nur eigene, nie Rigid Bodies | **(a)**: passt zur Zero-Dependency-Linie; Kollision/Controller sind für Weltspiele zentral und eng an Streaming/Terrain gebunden. Rigid Bodies bei Bedarf über Adapter. |
+| E-2 | Physik: eigene oder Bibliothek? | (a) eigene Kollision + Charakter-Controller, Rigid Bodies später; (b) sofort Jolt/Bullet hinter Schnittstelle; (c) nur eigene, nie Rigid Bodies | **(a)**: passt zur Zero-Dependency-Linie; Kollision/Controller sind für Weltspiele zentral und eng an Streaming/Terrain gebunden. Rigid Bodies über Adapter: [ADR 006](adr/006-physics-backend.md) schlägt Bullet als optionales Backend vor; endgültige Entscheidung nach Abnahme. |
 | E-3 | Audio-Backend | (a) eigene Plattform-Backends; (b) miniaudio (einzelne Header-Datei, Public Domain/MIT-0); (c) OpenAL Soft | **(b)**: spart Plattformarbeit, minimal, hinter `audio::Device` austauschbar. |
 | E-4 | Gameplay-Sprache | (a) nur C++ (optional Hot-Reload als DLL); (b) + Lua; (c) + andere Sprache | **C++ zuerst; typisierte visuelle Logik ab M5 verpflichtendes Werkzeug.** Lua bleibt optionale Brücke per ADR, falls Mods/Iteration es verlangen. |
 | E-5 | Takt von Gameplay und Welt-Simulation | (a) getrennt (Welt 0,5 s, Gameplay z. B. 60 Hz); (b) gemeinsam | **(a)**. |
