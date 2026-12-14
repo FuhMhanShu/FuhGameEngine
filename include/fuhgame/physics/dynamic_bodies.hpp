@@ -21,6 +21,9 @@ struct BodySettings {
     float mass = 1.f;     ///< kilograms, 0.05 .. 1000
     float bounce = 0.3f;  ///< restitution 0..1 (0 = no bounce)
     float friction = 0.5f; ///< 0..1 (balls roll: they lose much less speed)
+    /// Native translational CCD, on by default for gameplay. The lightweight
+    /// solver keeps its existing adaptive substeps instead.
+    bool continuousCollision = true;
     bool valid() const noexcept;
 };
 

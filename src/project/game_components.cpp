@@ -59,7 +59,8 @@ bool registerGameComponents(ComponentSchemas& schemas, std::string& error) {
             {"size", FieldKind::Vec3, vec(1, 1, 1), 0.1, 100.0},
             {"mass", FieldKind::Number, numberValue(1), 0.05, 1000.0},
             {"bounce", FieldKind::Number, numberValue(0.3), 0.0, 1.0},
-            {"friction", FieldKind::Number, numberValue(0.5), 0.0, 1.0}
+            {"friction", FieldKind::Number, numberValue(0.5), 0.0, 1.0},
+            {"ccd", FieldKind::Boolean, flag(true), std::nullopt, std::nullopt}
         }}, [](entity::Registry& registry, entity::Entity entity, const Json& fields, std::string& error) {
             GameBody body;
             body.shape = fields.at("shape").str;
@@ -67,6 +68,7 @@ bool registerGameComponents(ComponentSchemas& schemas, std::string& error) {
             body.mass = fields.at("mass").number;
             body.bounce = fields.at("bounce").number;
             body.friction = fields.at("friction").number;
+            body.continuousCollision = fields.at("ccd").boolean;
             if (!validateGameBody(body, error)) return false;
             if (!registry.emplace<GameBody>(entity, std::move(body))) return fail(error, "physics.body: cannot add component");
             return true;

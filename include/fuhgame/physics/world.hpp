@@ -53,6 +53,10 @@ struct RigidBodyDescription {
     float linearDamping = .0f, angularDamping = .0f;
     LayerMask layer = dynamicLayer;
     LayerMask mask = allLayers;
+    /// Enable native translational continuous collision detection (CCD).
+    /// Dynamic convex bodies only; the solver derives an inscribed swept
+    /// sphere and a size-dependent motion threshold. Not full rotational CCD.
+    bool continuousCollision = false;
     bool valid() const noexcept;
 };
 

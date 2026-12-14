@@ -37,6 +37,19 @@ int main() {
         probe.pose.position = {0, 1, 0};
         if (!swept || swept->body != *terrain || physics->overlap(probe).empty() ||
             !physics->remove(*terrain)) return 1;
+        // CCD is available through the installed engine headers alone.
+        fuhgame::physics::RigidBodyDescription wall;
+        wall.motion = fuhgame::physics::MotionType::Static;
+        wall.halfExtents = {.02f,2,2};
+        const auto wallId = physics->add(wall);
+        fuhgame::physics::RigidBodyDescription fast;
+        fast.collider = fuhgame::physics::ColliderType::Sphere;
+        fast.radius = .2f;
+        fast.continuousCollision = true;
+        fast.pose.position = {-3,0,0};
+        const auto fastId = physics->add(fast);
+        if (!wallId || !fastId || !physics->setVelocity(*fastId,{360,0,0},{}) ||
+            !physics->step(1.f/60.f) || physics->state(*fastId)->pose.position.x >= 0.f) return 1;
     }
     // A real gameplay component uses the correct backend through the SDK,
     // including the explicit no-Bullet build, without any renderer context.
@@ -53,7 +66,8 @@ int main() {
     crate.body = fuhgame::project::GameBody{};
     std::string physicsError;
     if (!objects.build({crate}, collision, physicsError) ||
-        objects.bodies().usingBullet() != fuhgame::physics::World::backendAvailable()) return 1;
+        objects.bodies().usingBullet() != fuhgame::physics::World::backendAvailable() ||
+        !objects.bodies().settings(0).continuousCollision) return 1;
     if (!objects.step(collision, 1.f/60.f, {4, 0, 4}, {}, {}, 1) ||
         objects.placementOffset("crate").y >= 0.f) return 1;
     fuhgame::physics::CharacterController controller;

@@ -23,6 +23,7 @@ struct GameBody {
     double mass = 1.0;                      ///< 0.05 .. 1000 kg
     double bounce = 0.3;                    ///< 0..1
     double friction = 0.5;                  ///< 0..1
+    bool continuousCollision = true;       ///< Bullet CCD; optional in existing v1 prefabs
 };
 
 /// ECS value of "trigger.zone" v1. The node origin is the bottom center of the zone.

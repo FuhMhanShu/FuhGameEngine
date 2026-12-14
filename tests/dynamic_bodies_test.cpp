@@ -222,6 +222,32 @@ void bulletRuntime() {
     CHECK(tilted);
 }
 
+void fastRuntimeBody() {
+    if (!World::backendAvailable()) return;
+    // Real bridge geometry and the runtime's default settings, not merely a
+    // solver-only test. A fast ball must stay on the near side of a thin wall.
+    for (bool continuous : {true,false}) {
+        auto ground = flat();
+        CollisionWorld collision(ground);
+        CHECK(collision.addBox({{{-.02f,0,-2},{.02f,3,2}}}));
+        DynamicBodies bodies;
+        CHECK(bodies.enableBullet(collision));
+        BodySettings ball;
+        CHECK(ball.continuousCollision);
+        ball.shape = BodyShape::Ball;
+        ball.halfExtents = {.2f,.2f,.2f};
+        ball.bounce = 0;
+        ball.continuousCollision = continuous;
+        std::size_t index;
+        CHECK(bodies.add(ball,{-3,1,0},collision,index));
+        CHECK(bodies.push(index,{360,0,0}));
+        CHECK(bodies.step(collision,dt));
+        const auto position = bodies.state(index).center;
+        CHECK(continuous ? (position.x < 0.f && position.x > -1.f) : position.x > 2.9f);
+        CHECK(collision.boxes()[1].bounds.minimum == bodies.bounds(index).minimum);
+    }
+}
+
 void triggers() {
     TriggerZones zones;
     std::size_t index = 0;
@@ -316,6 +342,7 @@ void playObjects() {
     std::string error;
     CHECK(play.build(objects, world, error) && play.bodies().count() == 2 && play.triggers().count() == 1);
     CHECK(play.bodies().usingBullet() == World::backendAvailable());
+    CHECK(play.bodies().settings(0).continuousCollision && play.bodies().settings(1).continuousCollision);
     const auto zone = play.triggers().zone(0).bounds;
     CHECK(zone.minimum.y == 0.f && zone.maximum.y == 2.f && zone.minimum.z == -7.f);
     CharacterController controller;
@@ -345,6 +372,7 @@ int main() {
     wallsAndPushes();
     deterministic();
     bulletRuntime();
+    fastRuntimeBody();
     triggers();
     nativeTriggers();
     playObjects();

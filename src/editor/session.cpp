@@ -761,7 +761,7 @@ bool Session::gameCreate(const std::string& tool, const Json& args, Json& respon
     const bool isBody = tool == "body_create";
     if (!args.isObject()) return fail(error, tool + ": arguments must be an object");
     const std::set<std::string> allowed = isBody
-        ? std::set<std::string>{"shape", "size", "mass", "bounce", "friction", "id", "translation"}
+        ? std::set<std::string>{"shape", "size", "mass", "bounce", "friction", "ccd", "id", "translation"}
         : std::set<std::string>{"size", "once", "message", "who", "id", "translation"};
     for (const auto& member : args.obj)
         if (!allowed.count(member.first)) return fail(error, tool + ": unknown argument " + member.first);
@@ -793,10 +793,16 @@ bool Session::gameCreate(const std::string& tool, const Json& args, Json& respon
         body.size = {float(size[0]), float(size[1]), float(size[2])};
         if (body.shape == "ball") { size[1] = size[2] = size[0]; body.size = {float(size[0]), float(size[0]), float(size[0])}; }
         if (!number("mass", body.mass) || !number("bounce", body.bounce) || !number("friction", body.friction)) return false;
+        if (args.contains("ccd")) {
+            if (args.at("ccd").type != Json::Type::Bool) return fail(error, "body_create: ccd must be a boolean");
+            body.continuousCollision = args.at("ccd").boolean;
+        }
         if (!validateGameBody(body, error)) return fail(error, "body_create: " + error.substr(error.find(':') + 2));
         base = body.shape;
         fields = object({{"shape", stringValue(body.shape)}, {"size", vec(size)}, {"mass", numberValue(body.mass)},
                          {"bounce", numberValue(body.bounce)}, {"friction", numberValue(body.friction)}});
+        // Omit the true default to keep byte-identical legacy prefabs reusable.
+        if (!body.continuousCollision) fields.obj["ccd"] = boolean(false);
     } else {
         GameTrigger trigger;
         trigger.size = {float(size[0]), float(size[1]), float(size[2])};
@@ -934,6 +940,8 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
                 list.arr.push_back(object({{"placement", stringValue(objects->objects()[objects->bodyObject(i)].placement)},
                     {"center", vector({std::round(c.x * 100.0) / 100.0, std::round(c.y * 100.0) / 100.0, std::round(c.z * 100.0) / 100.0})},
                     {"orientation", orientation},
+                    {"ccd", boolean(bodies.settings(i).continuousCollision)},
+                    {"ccdActive", boolean(bodies.usingBullet() && bodies.settings(i).continuousCollision && !bodies.state(i).lost)},
                     {"grounded", boolean(bodies.state(i).grounded)}}));
             }
             result.obj["bodies"] = object({{"backend", stringValue(bodies.usingBullet() ? "bullet" : "lightweight")}, {"total", numberValue(double(bodies.count()))},

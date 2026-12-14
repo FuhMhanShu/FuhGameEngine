@@ -161,7 +161,8 @@ und Player registrieren die Komponente. Siehe [Editor](editor.md#epochen-objekte
 `registerGameComponents` aus `<fuhgame/project/game_components.hpp>` registriert zwei
 Gameplay-Komponenten ohne Szenenadapter. `physics.body` v1: `shape` (`box` oder `ball`), `size`
 (volle Ausdehnung in Metern, 0,1–100; Ball: Durchmesser = `size[0]`), `mass` (0,05–1000 kg), `bounce`
-und `friction` (0–1). `trigger.zone` v1: `size`, `once` (Standard `true`), `message` (höchstens
+und `friction` (0–1), optional `ccd` (Boolean, Standard `true`; aktiviert den nativen
+translatorischen Kollisionsschutz). In älteren Prefabs fehlt das Feld, sie bleiben gültig. `trigger.zone` v1: `size`, `once` (Standard `true`), `message` (höchstens
 200 Byte) und `who` (`player`, `things`, `any`). Der Knotenursprung ist jeweils die Mitte der
 Unterseite; die Knotenskalierung skaliert die Form. `collectGameObjects` liefert beide mit
 Weltposition. Siehe [Editor](editor.md#spiel-bausteine).

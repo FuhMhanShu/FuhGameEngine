@@ -108,9 +108,9 @@ Json toolCatalog() {
     add("body_create", "Create a dynamic body prefab (physics.body: a box or ball that falls, bounces, collides and is pushed by "
         "the player) as prefabs/game/<shape>-<n>.json and register it. size is the full extent in metres (ball: diameter = "
         "size[0]); the node origin is the bottom center, so place it higher to let it fall. An identical prefab is reused. "
-        "With translation it is also placed and selected. One undo step.",
+        "With translation it is also placed and selected. Native ccd defaults to true; set false to use discrete collision. One undo step.",
         schema(obj({{"shape", enumOf({str("box"), str("ball")})}, {"size", size}, {"mass", number(0.05, 1000)},
-            {"bounce", number(0, 1)}, {"friction", number(0, 1)}, {"id", id}, {"translation", triple}}), arr({str("shape")})));
+            {"bounce", number(0, 1)}, {"friction", number(0, 1)}, {"ccd", boolType}, {"id", id}, {"translation", triple}}), arr({str("shape")})));
     add("trigger_create", "Create an invisible trigger zone prefab (trigger.zone) as prefabs/game/trigger-<n>.json and register "
         "it. It fires when who (player, things = dynamic bodies, or any) enters; once = only the first time; message is shown "
         "in play and listed by game_state. The node origin is the bottom center. With translation it is also placed. One undo step.",
@@ -136,7 +136,7 @@ Json toolCatalog() {
             {"move", move}, {"jump", obj({{"type", str("boolean")}})}, {"interact", obj({{"type", str("boolean")}})}}), arr({str("ticks")})));
     add("game_stop", "Stop the play run and release all runtime entities and colliders.", empty);
     add("game_state", "Read play state: running, paused, ticks, player position, collision chunks, entities, "
-        "doors, characterCollider, bodies (backend, total, moving, impacts, the first 64 with placement, center, orientation quaternion XYZW, grounded), trigger zones (fired, inside), triggerEvents (enter/stay/exit of the latest tick) and the last trigger messages.", empty);
+        "doors, characterCollider, bodies (backend, total, moving, impacts, the first 64 with placement, center, orientation quaternion XYZW, grounded, ccd requested, ccdActive effective), trigger zones (fired, inside), triggerEvents (enter/stay/exit of the latest tick) and the last trigger messages.", empty);
     add("project_save", "Explicitly save the manifest (if changed) and the start level.", empty);
     return tools;
 }

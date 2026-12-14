@@ -19,10 +19,13 @@ namespace gl = fuhgl::gl;
 
 class PlaygroundCamera final : public fuhgl::Camera {
 public:
-    Vec3 eye() const override { return {11.f, 8.f, 15.f}; }
-    Mat4 view() const override { return lookAt(eye(), {0.f, 1.8f, 0.f}, {0,1,0}); }
-    Mat4 projection(float aspect) const override { return perspective(radians(42.f), aspect, .1f, 100.f); }
+    explicit PlaygroundCamera(bool continuousDemo = false) : continuousDemo_(continuousDemo) {}
+    Vec3 eye() const override { return continuousDemo_ ? Vec3{-3.f, 10.f, 12.f} : Vec3{11.f, 8.f, 15.f}; }
+    Mat4 view() const override { return lookAt(eye(), continuousDemo_ ? Vec3{0,0,0} : Vec3{0,1.8f,0}, {0,1,0}); }
+    Mat4 projection(float aspect) const override { return perspective(radians(continuousDemo_ ? 35.f : 42.f), aspect, .1f, 100.f); }
     void update(float) override {}
+private:
+    bool continuousDemo_;
 };
 
 struct RenderBody {
@@ -31,9 +34,12 @@ struct RenderBody {
 };
 class Playground {
 public:
-    bool create(bool staticWorld) {
-        world_ = World::create();
+    bool create(bool staticWorld, bool continuousDemo = false) {
+        bodies_.clear();
+        discreteBall_ = {}; continuousBall_ = {};
+        world_ = continuousDemo ? World::create({{0,0,0}}) : World::create();
         if (!world_) return false;
+        if (continuousDemo) return createContinuousDemo();
         if (staticWorld) return createStaticWorld();
         RigidBodyDescription floor;
         floor.motion = MotionType::Static;
@@ -69,6 +75,11 @@ public:
         return true;
     }
     bool step() { return world_->step(1.f/60.f); }
+    void printContinuousResult() const {
+        if (discreteBall_ && continuousBall_)
+            std::cout << "Discrete ball x=" << world_->state(discreteBall_)->pose.position.x
+                      << ", CCD ball x=" << world_->state(continuousBall_)->pose.position.x << '\n';
+    }
     std::vector<render::DrawItem> draws() const {
         std::vector<render::DrawItem> result;
         for (const auto& visual : bodies_) {
@@ -100,6 +111,38 @@ private:
         bodies_.emplace_back();
         bodies_.back().handle = *handle;
         bodies_.back().mesh.setMeshData(data);
+        return true;
+    }
+
+    bool createContinuousDemo() {
+        // Two separate tracks, identical metre-scale walls, balls and input
+        // velocities. No gravity: the experiment isolates translation in X.
+        // Orange (far track) is discrete; blue (near track) uses CCD.
+        for (bool continuous : {false,true}) {
+            const float z = continuous ? 1.8f : -1.8f;
+            RigidBodyDescription track;
+            track.motion = MotionType::Static;
+            track.layer = staticLayer;
+            track.halfExtents = {5.f,.09f,1.3f};
+            track.pose.position = {0,-.09f,z};
+            if (!add(track,{.24f,.32f,.39f})) return false;
+            RigidBodyDescription wall;
+            wall.motion = MotionType::Static;
+            wall.layer = staticLayer;
+            wall.halfExtents = {.04f,.8f,1.1f};
+            wall.pose.position = {0,.8f,z};
+            if (!add(wall,{.64f,.69f,.75f})) return false;
+            RigidBodyDescription ball;
+            ball.collider = ColliderType::Sphere;
+            ball.radius = .35f;
+            ball.pose.position = {-4,.5f,z};
+            ball.continuousCollision = continuous;
+            if (!add(ball,continuous ? Vec3{.12f,.72f,.95f} : Vec3{.98f,.48f,.12f})) return false;
+            const auto body = bodies_.back().handle;
+            (continuous ? continuousBall_ : discreteBall_) = body;
+            // Exactly 8 m per 60 Hz tick if no collision occurs.
+            if (!world_->setVelocity(body,{480,0,0},{})) return false;
+        }
         return true;
     }
 
@@ -168,6 +211,7 @@ private:
     }
     std::unique_ptr<World> world_;
     std::deque<RenderBody> bodies_;
+    BodyHandle discreteBall_, continuousBall_;
 };
 
 /// Actual GPU readback in screenshot mode (also works on surfaceless EGL).
@@ -197,20 +241,24 @@ bool capture(fuhgl::render::ForwardRenderer& renderer, const PlaygroundCamera& c
 int main(int argc, char** argv) {
     std::string screenshot;
     int ticks=90;
-    bool staticWorld=false;
+    bool staticWorld=false, continuousDemo=false, ticksExplicit=false;
     for (int i=1;i<argc;++i) {
         const std::string_view arg=argv[i];
         if (arg=="--screenshot" && i+1<argc) screenshot=argv[++i];
         else if (arg=="--static-world") staticWorld=true;
+        else if (arg=="--ccd") continuousDemo=true;
         else if (arg=="--ticks" && i+1<argc) {
+            ticksExplicit=true;
             const std::string_view value=argv[++i];
             const auto result=std::from_chars(value.data(),value.data()+value.size(),ticks);
             if (result.ec!=std::errc{} || result.ptr!=value.data()+value.size() || ticks<0 || ticks>6000) return 2;
         } else {
-            std::cerr << "Usage: fuhgame_physics_playground [--static-world] [--screenshot file.ppm --ticks N]\n";
+            std::cerr << "Usage: fuhgame_physics_playground [--static-world | --ccd] [--screenshot file.ppm --ticks N]\n";
             return 2;
         }
     }
+    if (staticWorld && continuousDemo) return 2;
+    if (continuousDemo && !ticksExplicit) ticks=1;
     if (!World::backendAvailable()) {
         std::cerr << "The physics playground requires FUHGAME_ENABLE_BULLET=ON\n"; return 1;
     }
@@ -220,20 +268,28 @@ int main(int argc, char** argv) {
         std::cerr << error << '\n'; return 1;
     }
     Playground playground;
-    if (!playground.create(staticWorld)) return 1;
-    PlaygroundCamera camera;
+    if (!playground.create(staticWorld,continuousDemo)) return 1;
+    PlaygroundCamera camera(continuousDemo);
     auto& renderer=application.renderer();
     renderer.setClearColor({.075f,.105f,.15f});
     renderer.setAmbient({.39f,.39f,.39f});
     renderer.addLight(render::Light::directional({.4f,-1.f,-.5f},{1,.97f,.88f},1.2f));
     if (!screenshot.empty()) {
         for (int i=0;i<ticks;++i) if (!playground.step()) return 1;
+        playground.printContinuousResult();
         return capture(renderer,camera,playground,screenshot,960,540) ? 0 : 1;
     }
     auto& window=application.window();
+    if (continuousDemo) std::cout << "CCD comparison: Space = one fixed tick, R = reset, Escape = exit\n";
     window.setKeyCallback([&](fuhgl::Key key,fuhgl::Action event) {
-        if (key==fuhgl::Key::Escape && event==fuhgl::Action::Press) window.setShouldClose(true);
+        if (event!=fuhgl::Action::Press) return;
+        if (key==fuhgl::Key::Escape) window.setShouldClose(true);
+        if (continuousDemo && key==fuhgl::Key::R && !playground.create(false,true)) window.setShouldClose(true);
+        if (continuousDemo && key==fuhgl::Key::Space) {
+            if (!playground.step()) window.setShouldClose(true);
+            else playground.printContinuousResult();
+        }
     });
-    application.run([&](double) { if (!playground.step()) window.setShouldClose(true); },
+    application.run([&](double) { if (!continuousDemo && !playground.step()) window.setShouldClose(true); },
         [&](int width,int height,double) { renderer.render(camera,playground.draws(),width,height); });
 }

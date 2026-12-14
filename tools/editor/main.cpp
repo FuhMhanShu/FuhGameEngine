@@ -1219,17 +1219,21 @@ private:
         slider(118,"Größe","Wie groß der Baustein ist (in Metern)",0.2f,3.f,0.1f,0.8f,"m",gameSize_);
         slider(148,"Fallhöhe","Wie hoch über dem Boden er beim Spielstart hängt. Dann fällt er herunter.",0.f,8.f,0.5f,3.f,"m",gameDrop_);
         slider(178,"Sprungkraft","Wie stark Ball und Kiste vom Boden abprallen",0.f,0.9f,0.05f,0.6f,"%",gameBounce_);
-        addLabel(g,{0,214,266,18},"Nur für Auslöser:",1.f).color = {0.62f,0.68f,0.75f,1.f};
-        gameMessage_ = &g.add<ui::LineEdit>(); gameMessage_->rect = {0,234,266,26}; gameMessage_->maxLength = 120;
+        gameContinuous_ = &g.add<ui::Checkbox>(); gameContinuous_->rect = {0,208,266,24};
+        gameContinuous_->label = "Schutz vor Durchrutschen"; gameContinuous_->fontScale = 1.f;
+        gameContinuous_->checked = true;
+        gameContinuous_->tooltip = "Hilft schnellen Bällen und Kisten, nicht durch Wände zu rutschen. Wirkt mit Bullet-Physik.";
+        addLabel(g,{0,240,266,18},"Nur für Auslöser:",1.f).color = {0.62f,0.68f,0.75f,1.f};
+        gameMessage_ = &g.add<ui::LineEdit>(); gameMessage_->rect = {0,260,266,26}; gameMessage_->maxLength = 120;
         gameMessage_->text = std::string("Geschafft!"); gameMessage_->selectAllOnFocus = true;
         gameMessage_->tooltip = "Diese Meldung erscheint beim Spielen, wenn jemand in die Zone kommt";
-        gameOnce_ = &g.add<ui::Checkbox>(); gameOnce_->rect = {0,266,120,24}; gameOnce_->label = "Nur einmal"; gameOnce_->fontScale = 1.f;
+        gameOnce_ = &g.add<ui::Checkbox>(); gameOnce_->rect = {0,292,120,24}; gameOnce_->label = "Nur einmal"; gameOnce_->fontScale = 1.f;
         gameOnce_->checked = true; gameOnce_->tooltip = "An: meldet sich nur beim ersten Mal. Aus: jedes Mal.";
-        gameWho_ = &g.add<editor_style::ComboBox>(); gameWho_->rect = {126,266,140,26}; gameWho_->itemHeight = 22; gameWho_->fontScale = 1.f;
+        gameWho_ = &g.add<editor_style::ComboBox>(); gameWho_->rect = {126,292,140,26}; gameWho_->itemHeight = 22; gameWho_->fontScale = 1.f;
         gameWho_->items = {"nur Spieler", "nur Dinge", "alle"};
         gameWho_->selected = 0;
         gameWho_->tooltip = "Wer die Zone auslöst: du, ein Ball oder eine Kiste, oder alle";
-        auto& place = button(g,{0,304,266,30},"In die Mitte stellen",[this]{
+        auto& place = button(g,{0,330,266,30},"In die Mitte stellen",[this]{
             const int item = gameList_->selected.get();
             if (item < 0 || item >= 4) { say("Wähle zuerst einen Baustein in der Liste aus."); return; }
             math::Vec3 at{0,0,0};
@@ -1240,10 +1244,9 @@ private:
             placeGame(item, at);
         });
         place.tooltip = "Stellt den ausgewählten Baustein in die Mitte (im Dungeon: in den Eingang)";
-        const char* tips[] = {"Beim Spielen: Lauf gegen Ball", "oder Kiste, dann schiebst du sie.",
-                              "Auslöser sind unsichtbar, nur", "im Editor siehst du sie grün."};
-        for (int i = 0; i < 4; ++i) addLabel(g,{0,342.f+i*18.f,266,18},tips[i],1.f).color = {0.62f,0.68f,0.75f,1.f};
-        addLabel(g,{0,423,110,18},"Start-Kamera:",1.f);
+        const char* tips[] = {"Beim Spielen: Lauf gegen Ball", "oder Kiste, dann schiebst du sie."};
+        for (int i = 0; i < 2; ++i) addLabel(g,{0,368.f+i*18.f,266,18},tips[i],1.f).color = {0.62f,0.68f,0.75f,1.f};
+        addLabel(g,{0,423,110,18},"Kamera:",1.f);
         levelCamera_ = &g.add<editor_style::ComboBox>(); levelCamera_->rect = {112,418,154,26}; levelCamera_->itemHeight = 22;
         levelCamera_->fontScale = 1.f; levelCamera_->items = {"hinter dir", "von oben", "aus den Augen"};
         levelCamera_->selected = 0;
@@ -1276,6 +1279,8 @@ private:
             for (int i = 0; i < 3; ++i) { number.number = size; sizes.arr.push_back(number); }
             args.obj["size"] = sizes;
             number.number = round(gameBounce_->value.get()); args.obj["bounce"] = number;
+            Json continuous; continuous.type = Json::Type::Bool; continuous.boolean = gameContinuous_->checked.get();
+            args.obj["ccd"] = continuous;
             number.number = kind == "heavy" ? 20.0 : kind == "ball" ? 0.5 : 2.0; args.obj["mass"] = number;
             at.y += float(round(gameDrop_->value.get()));
         }
@@ -1291,7 +1296,7 @@ private:
     DragListBox* gameList_ = nullptr;
     ui::Slider *gameSize_ = nullptr, *gameDrop_ = nullptr, *gameBounce_ = nullptr;
     ui::LineEdit* gameMessage_ = nullptr;
-    ui::Checkbox* gameOnce_ = nullptr;
+    ui::Checkbox *gameOnce_ = nullptr, *gameContinuous_ = nullptr;
     ui::ComboBox* gameWho_ = nullptr;
     ui::ComboBox* levelCamera_ = nullptr;
     bool wasPlaying_ = false;       ///< play start picks the level's start camera
