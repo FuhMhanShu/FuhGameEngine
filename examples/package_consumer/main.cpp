@@ -1,4 +1,5 @@
 #include <fuhgame/core/version.hpp>
+#include <fuhgame/physics/world.hpp>
 #include <fuhgame/project/level_scene.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 #include <iostream>
@@ -8,6 +9,16 @@ int main() {
     const auto versions = fuhgame::buildInfo();
     std::cout << "FuhGameEngine " << versions.engineVersion
               << ", FuhGlGraphics " << versions.graphicsVersion << '\n';
+    // Link and execute the default physics backend using only the installed SDK.
+    if (fuhgame::physics::World::backendAvailable()) {
+        auto physics = fuhgame::physics::World::create();
+        if (!physics) return 1;
+        auto body = physics->add({});
+        if (!body || !physics->step(1.f/60.f)) return 1;
+        auto state = physics->state(*body);
+        if (!state || state->pose.position.y >= 0.f) return 1;
+        if (!physics->remove(*body) || physics->state(*body)) return 1;
+    }
     // Exercise the new headless API through the installed CMake package.
     fuhgame::project::Manifest project;
     project.projectId = "package-consumer";

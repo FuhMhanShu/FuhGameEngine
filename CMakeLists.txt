@@ -30,9 +30,19 @@ if(NOT TARGET FuhGlGraphics::fuhglgraphics)
     endif()
 endif()
 
+option(FUHGAME_ENABLE_BULLET "Build the default native Bullet physics backend" ON)
+set(FUHGAME_BULLET_DIR "" CACHE PATH "Optional local Bullet source checkout")
+set(FUHGAME_BULLET_REPOSITORY "https://github.com/FuhMhanShu/bullet3.git" CACHE STRING
+    "Bullet source repository (maintainer fork by default)")
+set(FUHGAME_BULLET_GIT_TAG "2c204c49e56ed15ec5fcfa71d199ab6d6570b3f5" CACHE STRING
+    "Pinned Bullet revision (3.25)")
+if(FUHGAME_ENABLE_BULLET)
+    add_subdirectory(cmake/bullet)
+endif()
+
 add_library(fuhgameengine STATIC src/version.cpp src/fixed_step_clock.cpp src/random_stream.cpp src/configuration.cpp src/platform/application.cpp
     src/entity/registry.cpp src/entity/scene_binding.cpp src/entity/system_schedule.cpp
-    src/physics/collision_world.cpp src/physics/triangle_bvh.cpp src/physics/chunk_collision.cpp src/physics/character_controller.cpp src/physics/dynamic_bodies.cpp src/physics/trigger_zones.cpp src/gameplay/third_person_camera.cpp src/gameplay/procedural_avatar.cpp
+    src/physics/collision_world.cpp src/physics/triangle_bvh.cpp src/physics/chunk_collision.cpp src/physics/character_controller.cpp src/physics/dynamic_bodies.cpp src/physics/trigger_zones.cpp src/physics/world.cpp src/gameplay/third_person_camera.cpp src/gameplay/procedural_avatar.cpp
     src/project/manifest.cpp src/project/component_schema.cpp src/project/prefab.cpp src/project/scene_prefab.cpp src/project/level.cpp src/project/level_scene.cpp src/project/level_world.cpp src/project/period_prop.cpp src/project/project_template.cpp src/project/game_components.cpp
     src/runtime/play_session.cpp src/runtime/play_objects.cpp
     src/editor/session.cpp src/editor/mcp.cpp src/editor/geo_fetch.cpp
@@ -46,6 +56,12 @@ target_include_directories(fuhgameengine PUBLIC
     "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
 target_compile_definitions(fuhgameengine PRIVATE FUHGAME_VERSION_STRING="${PROJECT_VERSION}")
 target_link_libraries(fuhgameengine PUBLIC FuhGlGraphics::fuhglgraphics)
+if(FUHGAME_ENABLE_BULLET)
+    target_sources(fuhgameengine PRIVATE src/physics/bullet_world.cpp)
+    target_compile_definitions(fuhgameengine PRIVATE FUHGAME_HAS_BULLET=1)
+    target_include_directories(fuhgameengine SYSTEM PRIVATE "${FUHGAME_BULLET_INCLUDE_DIR}")
+    target_link_libraries(fuhgameengine PRIVATE BulletDynamics BulletCollision LinearMath)
+endif()
 # Editor geo import: the FuhGlGraphics download tools of the source tree used
 # for this build. FUHGAME_PYTHON / FUHGAME_GEO_PREP_DIR override them at run time.
 find_package(Python3 COMPONENTS Interpreter QUIET)
@@ -88,6 +104,10 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     target_link_libraries(fuhgame_scene_prefab_demo PRIVATE FuhGameEngine::fuhgameengine)
     add_executable(fuhgame_level_demo examples/level/main.cpp)
     target_link_libraries(fuhgame_level_demo PRIVATE FuhGameEngine::fuhgameengine)
+    if(FUHGAME_ENABLE_BULLET)
+        add_executable(fuhgame_physics_playground examples/physics_playground/main.cpp)
+        target_link_libraries(fuhgame_physics_playground PRIVATE FuhGameEngine::fuhgameengine)
+    endif()
     add_executable(fuhgame_player tools/player/main.cpp)
     target_link_libraries(fuhgame_player PRIVATE FuhGameEngine::fuhgameengine)
     add_executable(fuhgame_editor tools/editor/main.cpp)
@@ -121,6 +141,12 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         add_executable(chunk_collision_test tests/chunk_collision_test.cpp)
         target_link_libraries(chunk_collision_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME physics_chunk_collision COMMAND chunk_collision_test)
+        add_executable(physics_world_test tests/physics_world_test.cpp)
+        target_link_libraries(physics_world_test PRIVATE FuhGameEngine::fuhgameengine)
+        if(FUHGAME_ENABLE_BULLET)
+            target_compile_definitions(physics_world_test PRIVATE EXPECT_BULLET=1)
+        endif()
+        add_test(NAME physics_world COMMAND physics_world_test)
         add_executable(dynamic_bodies_test tests/dynamic_bodies_test.cpp)
         target_link_libraries(dynamic_bodies_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME physics_dynamic_bodies COMMAND dynamic_bodies_test)
@@ -159,6 +185,6 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         target_link_libraries(audio_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME audio_system COMMAND audio_test)
         set_tests_properties(editor_gizmo editor_camera editor_style editor_window editor_session headless_application gameplay_fixed_step gameplay_random_stream engine_configuration
-            entity_registry entity_scene_binding entity_system_schedule physics_character_controller physics_chunk_collision physics_dynamic_bodies gameplay_procedural_avatar project_manifest project_prefab project_scene_prefab project_level audio_system PROPERTIES LABELS unit)
+            entity_registry entity_scene_binding entity_system_schedule physics_character_controller physics_chunk_collision physics_dynamic_bodies physics_world gameplay_procedural_avatar project_manifest project_prefab project_scene_prefab project_level audio_system PROPERTIES LABELS unit)
     endif()
 endif()

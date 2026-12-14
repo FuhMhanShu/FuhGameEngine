@@ -1,0 +1,228 @@
+#include <fuhgame/physics/world.hpp>
+
+#include <btBulletDynamicsCommon.h>
+
+#include <atomic>
+#include <cmath>
+#include <limits>
+#include <map>
+
+namespace fuhgame::physics {
+namespace {
+using fuhgl::math::Quat;
+using fuhgl::math::Vec3;
+
+btVector3 native(Vec3 value) { return {value.x, value.y, value.z}; }
+Vec3 engine(const btVector3& value) { return {float(value.x()), float(value.y()), float(value.z())}; }
+bool validVector(Vec3 value) {
+    return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z)
+        && std::abs(value.x) <= 1e6f && std::abs(value.y) <= 1e6f && std::abs(value.z) <= 1e6f;
+}
+btTransform native(const BodyPose& pose) {
+    const auto orientation = fuhgl::math::normalize(pose.orientation);
+    return btTransform(btQuaternion(orientation.x, orientation.y, orientation.z, orientation.w), native(pose.position));
+}
+BodyPose engine(const btTransform& transform) {
+    const auto q = transform.getRotation();
+    return {engine(transform.getOrigin()), Quat{float(q.x()), float(q.y()), float(q.z()), float(q.w())}};
+}
+
+// Bullet uses signed 32-bit groups/masks. Convert bit masks without a
+// platform-dependent out-of-range unsigned-to-signed cast.
+int bits(LayerMask mask) noexcept {
+    static_assert(std::numeric_limits<int>::digits == 31, "Bullet filter requires a 32-bit int");
+    return mask <= 0x7fffffffu ? int(mask) : -1 - int(~mask);
+}
+
+std::unique_ptr<btCollisionShape> makeShape(const RigidBodyDescription& description) {
+    switch (description.collider) {
+    case ColliderType::Box: return std::make_unique<btBoxShape>(native(description.halfExtents));
+    case ColliderType::Sphere: return std::make_unique<btSphereShape>(description.radius);
+    case ColliderType::Capsule: return std::make_unique<btCapsuleShape>(description.radius, description.height);
+    case ColliderType::Cylinder: return std::make_unique<btCylinderShape>(native(description.halfExtents));
+    }
+    return {};
+}
+
+// Process-unique, monotonically increasing identities. Zero is reserved.
+std::atomic<std::uint64_t> nextId{1};
+BodyHandle allocateHandle() {
+    auto id = nextId.load(std::memory_order_relaxed);
+    while (id != std::numeric_limits<std::uint64_t>::max()) {
+        if (nextId.compare_exchange_weak(id, id + 1, std::memory_order_relaxed)) return {id};
+    }
+    return {};
+}
+
+class BulletWorld final : public World {
+    struct Body {
+        BodyHandle handle;
+        MotionType type;
+        LayerMask layer;
+        // Declaration order ensures body is destroyed before motion/shape.
+        std::unique_ptr<btCollisionShape> shape;
+        std::unique_ptr<btDefaultMotionState> motion;
+        std::unique_ptr<btRigidBody> body;
+    };
+public:
+    explicit BulletWorld(const WorldSettings& settings)
+        : dispatcher_(&configuration_), world_(&dispatcher_, &broadphase_, &solver_, &configuration_) {
+        world_.setGravity(native(settings.gravity));
+        // Single-threaded solver with a stable ordering for repeatable runs.
+        world_.getSolverInfo().m_solverMode &= ~SOLVER_RANDMIZE_ORDER;
+    }
+    ~BulletWorld() override {
+        for (auto& entry : bodies_) world_.removeRigidBody(entry.second->body.get());
+        bodies_.clear();
+    }
+    WorldBackend backend() const noexcept override { return WorldBackend::Bullet; }
+    std::optional<BodyHandle> add(const RigidBodyDescription& description) override {
+        if (!description.valid()) return {};
+        const auto handle = allocateHandle();
+        if (!handle) return {};
+        auto record = std::make_unique<Body>();
+        record->handle = handle;
+        record->type = description.motion;
+        record->layer = description.layer;
+        record->shape = makeShape(description);
+        record->motion = std::make_unique<btDefaultMotionState>(native(description.pose));
+        const float mass = description.motion == MotionType::Dynamic ? description.mass : 0.f;
+        btVector3 inertia(0, 0, 0);
+        if (mass > 0) record->shape->calculateLocalInertia(mass, inertia);
+        btRigidBody::btRigidBodyConstructionInfo info(mass, record->motion.get(), record->shape.get(), inertia);
+        info.m_friction = description.friction;
+        info.m_restitution = description.restitution;
+        info.m_linearDamping = description.linearDamping;
+        info.m_angularDamping = description.angularDamping;
+        record->body = std::make_unique<btRigidBody>(info);
+        if (description.motion == MotionType::Kinematic) {
+            record->body->setCollisionFlags((record->body->getCollisionFlags() & ~btCollisionObject::CF_STATIC_OBJECT)
+                                             | btCollisionObject::CF_KINEMATIC_OBJECT);
+            record->body->setActivationState(DISABLE_DEACTIVATION);
+        }
+        record->body->setUserPointer(record.get());
+        // Establish ownership before registering a non-owning pointer.
+        auto& stored = bodies_.emplace(handle.value, std::move(record)).first->second;
+        world_.addRigidBody(stored->body.get(), bits(description.layer), bits(description.mask));
+        if (hasStepped_) wakeDynamicBodies();
+        return handle;
+    }
+    bool remove(BodyHandle handle) override {
+        auto it = bodies_.find(handle.value);
+        if (it == bodies_.end()) return false;
+        world_.removeRigidBody(it->second->body.get());
+        bodies_.erase(it);
+        if (hasStepped_) wakeDynamicBodies();
+        return true;
+    }
+    std::size_t count() const noexcept override { return bodies_.size(); }
+    std::optional<RigidBodyState> state(BodyHandle handle) const noexcept override {
+        const auto* record = find(handle);
+        if (!record) return {};
+        const auto& body = *record->body;
+        return RigidBodyState{engine(body.getWorldTransform()), engine(body.getLinearVelocity()),
+            engine(body.getAngularVelocity()), record->type == MotionType::Dynamic && !body.isActive()};
+    }
+    bool setPose(BodyHandle handle, const BodyPose& pose) override {
+        auto* record = find(handle);
+        if (!record || !pose.valid()) return false;
+        auto& body = *record->body;
+        const auto transform = native(pose);
+        body.setCenterOfMassTransform(transform);
+        body.setInterpolationWorldTransform(transform);
+        record->motion->setWorldTransform(transform);
+        world_.updateSingleAabb(&body);
+        body.activate(true);
+        if (hasStepped_) wakeDynamicBodies();
+        return true;
+    }
+    bool setKinematicTarget(BodyHandle handle, const BodyPose& pose) override {
+        auto* record = find(handle);
+        if (!record || record->type != MotionType::Kinematic || !pose.valid()) return false;
+        record->motion->setWorldTransform(native(pose));
+        return true;
+    }
+    bool setVelocity(BodyHandle handle, Vec3 linear, Vec3 angular) override {
+        auto* body = dynamic(handle);
+        if (!body || !validVector(linear) || !validVector(angular)) return false;
+        body->setLinearVelocity(native(linear));
+        body->setAngularVelocity(native(angular));
+        body->activate(true);
+        return true;
+    }
+    bool applyForce(BodyHandle handle, Vec3 force) override {
+        return apply(handle, force, &btRigidBody::applyCentralForce);
+    }
+    bool applyImpulse(BodyHandle handle, Vec3 impulse) override {
+        return apply(handle, impulse, &btRigidBody::applyCentralImpulse);
+    }
+    bool applyTorque(BodyHandle handle, Vec3 torque) override {
+        return apply(handle, torque, &btRigidBody::applyTorque);
+    }
+    bool applyTorqueImpulse(BodyHandle handle, Vec3 impulse) override {
+        return apply(handle, impulse, &btRigidBody::applyTorqueImpulse);
+    }
+    bool step(float seconds) override {
+        if (!std::isfinite(seconds) || seconds < 1e-5f || seconds > .1f) return false;
+        world_.stepSimulation(seconds, 0); // exactly one caller-controlled fixed tick
+        hasStepped_ = true;
+        return true;
+    }
+    std::optional<WorldRayHit> raycast(Vec3 start, Vec3 end, LayerMask mask, LayerMask queryLayer) const override {
+        if (!validVector(start) || !validVector(end) || fuhgl::math::lengthSq(end-start) < 1e-12f
+            || mask == 0 || queryLayer == 0) return {};
+        btCollisionWorld::ClosestRayResultCallback hit(native(start), native(end));
+        hit.m_collisionFilterGroup = bits(queryLayer);
+        hit.m_collisionFilterMask = bits(mask);
+        world_.rayTest(native(start), native(end), hit);
+        if (!hit.hasHit()) return {};
+        const auto* record = static_cast<const Body*>(hit.m_collisionObject->getUserPointer());
+        if (!record) return {};
+        return WorldRayHit{record->handle, float(hit.m_closestHitFraction),
+            engine(hit.m_hitPointWorld), engine(hit.m_hitNormalWorld), record->layer};
+    }
+
+private:
+    Body* find(BodyHandle handle) {
+        const auto it = bodies_.find(handle.value);
+        return it == bodies_.end() ? nullptr : it->second.get();
+    }
+    const Body* find(BodyHandle handle) const {
+        const auto it = bodies_.find(handle.value);
+        return it == bodies_.end() ? nullptr : it->second.get();
+    }
+    btRigidBody* dynamic(BodyHandle handle) {
+        auto* record = find(handle);
+        return record && record->type == MotionType::Dynamic ? record->body.get() : nullptr;
+    }
+    bool apply(BodyHandle handle, Vec3 value, void (btRigidBody::*operation)(const btVector3&)) {
+        auto* body = dynamic(handle);
+        if (!body || !validVector(value)) return false;
+        (body->*operation)(native(value));
+        body->activate(true);
+        return true;
+    }
+
+    // A materialized world may be edited between ticks. Removing or moving a
+    // support must wake resting bodies; otherwise they can remain suspended.
+    // This conservative O(n) wake-up runs only on explicit topology/pose edits.
+    void wakeDynamicBodies() {
+        for (auto& entry : bodies_) {
+            if (entry.second->type == MotionType::Dynamic) entry.second->body->activate(true);
+        }
+    }
+
+    bool hasStepped_ = false;
+    btDefaultCollisionConfiguration configuration_;
+    btCollisionDispatcher dispatcher_;
+    btDbvtBroadphase broadphase_;
+    btSequentialImpulseConstraintSolver solver_;
+    btDiscreteDynamicsWorld world_;
+    std::map<std::uint64_t, std::unique_ptr<Body>> bodies_;
+};
+} // namespace
+
+std::unique_ptr<World> createBulletWorld(const WorldSettings& settings) {
+    return std::make_unique<BulletWorld>(settings);
+}
+} // namespace fuhgame::physics
