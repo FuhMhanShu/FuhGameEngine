@@ -92,6 +92,14 @@ struct WorldRayHit {
     LayerMask layer = 0;
 };
 
+/// A persistent solver contact after a tick. The normal points from B to A;
+/// impulse is the normal impulse in N*s (zero for a sleeping contact).
+struct WorldContact {
+    BodyHandle a, b;
+    fuhgl::math::Vec3 normalOnB{};
+    float normalImpulse = 0.f;
+};
+
 /// One authoritative solver instance. Call from one thread using a fixed
 /// timestep. Both a headless game and a render loop can own the same API.
 class World {
@@ -129,6 +137,8 @@ public:
     /// Perform one explicit solver tick (1e-5 <= seconds <= .1); no accumulated
     /// time or implicit substeps. Forces apply to that tick and are cleared.
     virtual bool step(float seconds) = 0;
+    /// Touching contacts from the latest tick, including resting contacts.
+    virtual std::vector<WorldContact> contacts() const = 0;
     /// Closest segment hit, filtered by collision layer/mask, including static
     /// and dynamic objects. Nullopt also represents an invalid segment.
     virtual std::optional<WorldRayHit> raycast(fuhgl::math::Vec3 start,

@@ -220,6 +220,22 @@ public:
         hasStepped_ = true;
         return true;
     }
+    std::vector<WorldContact> contacts() const override {
+        std::vector<WorldContact> result;
+        for (int i = 0; i < dispatcher_.getNumManifolds(); ++i) {
+            const auto* manifold = dispatcher_.getManifoldByIndexInternal(i);
+            const auto* a = static_cast<const Body*>(manifold->getBody0()->getUserPointer());
+            const auto* b = static_cast<const Body*>(manifold->getBody1()->getUserPointer());
+            if (!a || !b) continue;
+            for (int j = 0; j < manifold->getNumContacts(); ++j) {
+                const auto& point = manifold->getContactPoint(j);
+                if (point.getDistance() <= .02f)
+                    result.push_back({a->handle, b->handle, engine(point.m_normalWorldOnB),
+                                      float(point.getAppliedImpulse())});
+            }
+        }
+        return result;
+    }
     std::optional<WorldRayHit> raycast(Vec3 start, Vec3 end, LayerMask mask, LayerMask queryLayer) const override {
         if (!validVector(start) || !validVector(end) || fuhgl::math::lengthSq(end-start) < 1e-12f
             || mask == 0 || queryLayer == 0) return {};

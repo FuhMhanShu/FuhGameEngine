@@ -1328,7 +1328,7 @@ private:
         if (running) {
             for (std::size_t i = 0; i < running->bodies().count(); ++i)
                 if (!running->bodies().state(i).lost)
-                    draws.push_back({&bodyMeshFor(running->bodies().settings(i)),nullptr,math::translate(running->bodies().state(i).center)});
+                    draws.push_back({&bodyMeshFor(running->bodies().settings(i)),nullptr,math::translate(running->bodies().state(i).center) * math::toMat4(running->bodies().state(i).orientation)});
             for (std::size_t i = 0; i < running->triggers().count(); ++i)
                 addZoneEdges(running->triggers().zone(i).bounds, running->triggers().spent(i) ? triggerSpent_ : triggerBar_, draws);
         }

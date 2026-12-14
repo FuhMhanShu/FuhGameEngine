@@ -173,6 +173,7 @@ int main(int argc, char** argv) {
             ? Vec3{0.85f, 0.25f, 0.2f} : Vec3{0.72f, 0.52f, 0.3f}));
         auto& node = graph.root().createChild("body");
         node.translation = objects.bodies().state(i).center;
+        node.rotation = objects.bodies().state(i).orientation;
         node.attach<scene::MeshComponent>().addMesh(&bodyMeshes.back());
         bodyNodes.push_back(&node);
     }
@@ -259,7 +260,14 @@ int main(int argc, char** argv) {
             const auto heard = objects.messages().size();
             if (!objects.step(collision, static_cast<float>(step.seconds), character.feet, settings,
                               {direction.x, direction.z}, ++ticks)) { failed = true; return; }
-            for (std::size_t i = 0; i < bodyNodes.size(); ++i) bodyNodes[i]->translation = objects.bodies().state(i).center;
+            for (std::size_t i = 0; i < bodyNodes.size(); ++i) {
+                const auto& body = objects.bodies().state(i);
+                bodyNodes[i]->translation = body.center;
+                bodyNodes[i]->rotation = body.orientation;
+                if (body.lost) {
+                    if (const auto* mesh = bodyNodes[i]->find<scene::MeshComponent>()) bodyNodes[i]->detach(mesh);
+                }
+            }
             for (std::size_t i = heard; i < objects.messages().size(); ++i) {
                 const auto& text = objects.messages()[i].text;
                 std::cout << "Trigger " << objects.messages()[i].placement << (text.empty() ? "" : ": " + text) << '\n';

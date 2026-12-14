@@ -151,6 +151,77 @@ void deterministic() {
     CHECK(a.x == b.x && a.y == b.y && a.z == b.z);
 }
 
+// Exercise the actual game-body adapter, not just the low-level World API.
+void bulletRuntime() {
+    auto ground = flat();
+    CollisionWorld world(ground);
+    DynamicBodies bodies;
+    if (!World::backendAvailable()) {
+        CHECK(!bodies.enableBullet(world) && !bodies.usingBullet());
+        return;
+    }
+    CHECK(bodies.enableBullet(world) && bodies.usingBullet());
+    CHECK(!bodies.enableBullet(world));
+    // A removable platform, with the ground still available after removal.
+    CHECK(world.addBox({{{-2, 1, -2}, {2, 2, 2}}}));
+    BodySettings box;
+    box.bounce = 0.f;
+    std::size_t index = 0;
+    CHECK(bodies.add(box, {0, 4, 0}, world, index));
+    BodySettings ball;
+    ball.shape = BodyShape::Ball;
+    ball.bounce = 0.f;
+    ball.friction = .8f;
+    CHECK(bodies.add(ball, {-8, .5f, 4}, world, index));
+    CHECK(bodies.push(1, {3, 0, 0}));
+    bool hit = false;
+    for (int tick = 0; tick < 180; ++tick) {
+        CHECK(bodies.step(world, dt));
+        hit = hit || !bodies.impacts().empty();
+    }
+    CHECK(hit && bodies.state(0).grounded);
+    CHECK(std::fabs(bodies.state(0).center.y - 2.5f) < .05f);
+    CHECK(bodies.state(1).center.x > -5.f);
+    CHECK(angle(bodies.state(1).orientation, Quat{}) > .1f);
+    CHECK(world.boxes()[1].bounds.minimum == bodies.bounds(0).minimum);
+    CHECK(world.boxes()[2].bounds.maximum == bodies.bounds(1).maximum);
+    CHECK(world.setBoxLayer(0, 0));
+    for (int tick = 0; tick < 180; ++tick) CHECK(bodies.step(world, dt));
+    CHECK(std::fabs(bodies.state(0).center.y - .5f) < .05f);
+    CHECK(bodies.state(0).grounded);
+    // The trigger still queries the follower of the same solver body.
+    TriggerZones sensors;
+    CHECK(sensors.add({{{-1, 0, -1}, {1, 1, 1}}, TriggerFilter::Bodies, true}, index));
+    std::vector<TriggerEvent> events;
+    sensors.update(nullptr, &bodies, events);
+    CHECK(events.size() == 1 && events[0].enter);
+    // Another source cannot be accidentally stepped through the same bridge.
+    CollisionWorld other(ground);
+    CHECK(!bodies.step(other, dt));
+
+    // An off-center impact on a ledge must tip a real box. Its CPU follower
+    // has to enclose all eight rotated corners at every tick, not its rest AABB.
+    CollisionWorld ledge(ground);
+    CHECK(ledge.addBox({{{-1, 0, -1}, {1, 1, 1}}}));
+    DynamicBodies tipping;
+    CHECK(tipping.enableBullet(ledge));
+    CHECK(tipping.add(box, {1.35f, 2.2f, 0}, ledge, index));
+    bool tilted = false;
+    for (int tick = 0; tick < 120; ++tick) {
+        CHECK(tipping.step(ledge, dt));
+        const auto& state = tipping.state(0);
+        const auto bounds = tipping.bounds(0);
+        tilted = tilted || angle(state.orientation, Quat{}) > .2f;
+        for (float x : {-.5f, .5f}) for (float y : {-.5f, .5f}) for (float z : {-.5f, .5f}) {
+            const Vec3 vertex = state.center + state.orientation * Vec3{x, y, z};
+            for (int axis = 0; axis < 3; ++axis)
+                CHECK(vertex[axis] >= bounds.minimum[axis] - .001f && vertex[axis] <= bounds.maximum[axis] + .001f);
+        }
+        CHECK(ledge.boxes()[1].bounds.minimum == bounds.minimum);
+    }
+    CHECK(tilted);
+}
+
 void triggers() {
     TriggerZones zones;
     std::size_t index = 0;
@@ -201,6 +272,7 @@ void playObjects() {
     fuhgame::runtime::PlayObjects play;
     std::string error;
     CHECK(play.build(objects, world, error) && play.bodies().count() == 2 && play.triggers().count() == 1);
+    CHECK(play.bodies().usingBullet() == World::backendAvailable());
     const auto zone = play.triggers().zone(0).bounds;
     CHECK(zone.minimum.y == 0.f && zone.maximum.y == 2.f && zone.minimum.z == -7.f);
     CharacterController controller;
@@ -229,6 +301,7 @@ int main() {
     bouncesAndStacks();
     wallsAndPushes();
     deterministic();
+    bulletRuntime();
     triggers();
     playObjects();
     if (errors) { std::cerr << errors << " dynamic body check(s) failed\n"; return 1; }

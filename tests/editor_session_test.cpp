@@ -269,7 +269,9 @@ bool gameObjectChecks(const fs::path& source) {
                error.find("exists") != std::string::npos, "Explicit ID never overwrites")) return false;
     // Play: the ball falls, the zone fires exactly once.
     if (!check(session.console("game_play", response, error) && response.at("bodies").at("total").number == 1 &&
-               response.at("triggers").size() == 1, "Play with a body and a zone") ||
+               response.at("triggers").size() == 1 &&
+               response.at("bodies").at("backend").str == (fuhgame::physics::World::backendAvailable() ? "bullet" : "lightweight") &&
+               response.at("bodies").at("list")[0].at("orientation").size() == 4, "Play with a body and a zone") ||
         !check(session.console(R"(game_step {"ticks":90})", response, error) &&
                session.play().objects()->placementOffset("ball-1-1").y < -1.f && response.at("messages").size() == 0 &&
                response.at("bodies").at("impacts").number >= 1, "Ball falls and hits the ground") ||

@@ -62,6 +62,10 @@ bool PlayObjects::build(const std::vector<project::PlacedGameObject>& objects, p
                         std::string& error) {
     *this = PlayObjects{};
     objects_ = objects;
+    // Bullet is the standard game runtime when compiled in. A build without
+    // it keeps the original solver; a native failure is not hidden by fallback.
+    if (physics::World::backendAvailable() && !bodies_.enableBullet(world))
+        return fail(error, "Cannot initialize the Bullet game runtime");
     for (std::size_t i = 0; i < objects_.size(); ++i) {
         const auto& object = objects_[i];
         if (object.body) {

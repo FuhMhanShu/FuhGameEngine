@@ -17,8 +17,10 @@ Gelenke, breitphasige Dynamik und CCD benötigen einen umfassenderen Solver.
 Ein eigener C++17-Backend-Vertrag (`physics::World`) kapselt den Solver.
 Das native Bullet Physics SDK ist das Standard-Backend dieser Schnittstelle
 und ist standardmäßig im Build enthalten; BulletSharp (.NET) wird nicht
-benötigt. Die ältere `DynamicBodies`-/CollisionWorld-Runtime bleibt bis zur
-Migration verfügbar. Ein Build ohne Bullet liefert über `World::create`
+benötigt. Die ältere `DynamicBodies`-/CollisionWorld-Runtime bleibt als expliziter
+Leichtbaupfad verfügbar. Die nächste P2-Lieferung aktiviert Bullet in
+`PlayObjects` für Boxen und Kugeln; der CharacterController bleibt vorerst
+bei CollisionWorld. Ein Build ohne Bullet liefert über `World::create`
 explizit keinen Solver, statt inkompatible Funktionen vorzutäuschen.
 
 - Eigener Solver: maximale Kontrolle, jedoch erhebliche Entwicklungs- und
@@ -54,9 +56,11 @@ bleiben Editor, MCP, serialisierte Daten und Gameplay unabhängig vom Solver.
 - Engine-eigener Fixed-Step und klare Backend-Kompatibilität. Keine
   plattformübergreifende Bitgleichheit versprechen.
 - [Stufen und Abnahmekriterien](../concepts/physics-engine.md).
-- Migration von Player und Editor auf die neue Welt erst nach bestandenem
-  Terrain-/Chunk-/Charakter- und Plattform-Kompatibilitätstest; keine
-  gleichzeitige Simulation der gleichen Objekte in zwei Welten.
+- Migration in klar abgegrenzten Lieferungen: Player und Editor verwenden
+  denselben `PlayObjects`-Adapter. Die bisherige CollisionWorld hält nur
+  konservative Follower-AABBs der Bullet-Körper für Charakter und Trigger,
+  keine gleichzeitige Simulation derselben Körper. Plattform-CI bleibt
+  Voraussetzung für den Merge der Runtime-Migration.
 
 **Upstream-Quellen:** [Bullet C++ SDK](https://github.com/bulletphysics/bullet3),
 [Bullet-Lizenz](https://github.com/bulletphysics/bullet3/blob/master/LICENSE.txt),
