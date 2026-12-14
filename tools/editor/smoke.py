@@ -37,9 +37,10 @@ print("MCP stdio: initialize, discovery, transform, inspection and no implicit s
 def chunk(kind, data):
     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
-def capture(name, commands, extra=(), expect=None, folder=None):
+def capture(name, commands, extra=(), expect=None, folder=None, size=(1120, 720)):
     ppm = destination / (name + ".ppm")
-    args = [str(editor), str(folder or project), "--screenshot", str(ppm), *extra]
+    args = [str(editor), str(folder or project), "--screenshot", str(ppm),
+            "--size", str(size[0]), str(size[1]), *extra]
     for command in commands:
         args += ["--console", command]
     result = subprocess.run(args, check=True, timeout=60, capture_output=True, text=True)
@@ -47,10 +48,13 @@ def capture(name, commands, extra=(), expect=None, folder=None):
     assert expect is None or expect in result.stdout, f"{name}: missing {expect!r}"
     magic, dimensions, maxval, pixels = ppm.read_bytes().split(b"\n", 3)
     w, h = map(int, dimensions.split())
-    assert magic == b"P6" and maxval == b"255" and (w, h) == (1120, 720)
+    assert magic == b"P6" and maxval == b"255" and (w, h) == size
     assert len(pixels) == w * h * 3 and len(set(pixels)) > 40
     # Compare actual viewport pixels, not the console/selection text alone.
-    viewport = b"".join(pixels[(y*w+270)*3:(y*w+790)*3] for y in range(110, 475))
+    scale = min(w / 1120, h / 720)
+    left, top = round(278 * scale), round(101 * scale)
+    right, bottom = round(w - 310 * scale), round(h - 118 * scale)
+    viewport = b"".join(pixels[(y*w+left)*3:(y*w+right)*3] for y in range(top, bottom))
     assert len(set(viewport)) > 30, "Viewport is not rendered"
     rows = b"".join(b"\0" + pixels[y*w*3:(y+1)*w*3] for y in range(h))
     png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
@@ -68,6 +72,33 @@ edited = capture("m3-editor-ai", ['level_select {"id":"platform"}',
 assert initial != edited, "AI transform did not change the viewport"
 dropped = capture("m3-editor-drag", [], ["--drag", "tower", "150", "300"])
 assert initial != dropped, "Drag-and-drop did not change the viewport"
+# Same native-coordinate adapter used for real mouse events. Exercise both
+# enlargement and shrinking, plus a non-reference aspect ratio. At 1600x720
+# the 3D view is wider than the old fixed 532 logical pixels.
+wide = capture("editor-resize-wide", [], size=(1600, 720))
+wide_drop = capture("editor-resize-wide-drag", [], ["--drag", "tower", "540", "300"], size=(1600, 720))
+assert wide != wide_drop, "Drag into extended viewport did not change it"
+small = capture("editor-resize-small", [], size=(800, 480))
+small_drop = capture("editor-resize-small-drag", [], ["--drag", "tower", "150", "300"], size=(800, 480))
+assert small != small_drop, "Scaled mouse coordinates did not place the object"
+capture("editor-resize-help", [], ["--click", "Hilfe", "--click", "Schließen"], size=(1600, 720))
+capture("editor-resize-tall", [], size=(900, 1000))
+
+# Picking the exact centre must hit the same world location independent of
+# the framebuffer resolution and projection aspect ratio.
+def centre_drop(size):
+    w, h = size
+    scale = min(w / 1120, h / 720)
+    x, y = (532 + w / scale - 1120) / 2, (501 + h / scale - 720) / 2
+    ppm = destination / f"editor-centre-{w}x{h}.ppm"
+    result = subprocess.run([str(editor), str(project), "--size", str(w), str(h),
+                             "--screenshot", str(ppm), "--drag", "tower", str(x), str(y)],
+                            check=True, timeout=60, capture_output=True, text=True)
+    placement = next(line for line in result.stdout.splitlines() if line.startswith("OK level_place: "))
+    return json.loads(placement.split(": ", 1)[1])["translation"]
+centre = centre_drop((1120, 720))
+for size in ((1600, 720), (800, 480), (900, 1000)):
+    assert centre_drop(size) == centre, f"Picking shifted with window size {size}"
 generated = capture("m3-editor-generator", [], ["--generator", "--click", "Erzeugen", "--click", "Würfeln"])
 assert initial != generated, "Generator panel did not create a dungeon"
 # Select the room under a viewport click (ray picking), then empty it.
@@ -103,15 +134,19 @@ played = capture("m4-editor-play", ['body_create {"shape":"ball","size":[0.8,0.8
 workspace = destination / "workspace"
 shutil.rmtree(workspace, ignore_errors=True)
 workspace.mkdir()
-def start(name, extra, expect):
+def start(name, extra, expect, size=(1120, 720)):
     ppm = destination / (name + ".ppm")
-    result = subprocess.run([str(editor), "--projects", str(workspace), "--screenshot", str(ppm), *extra],
+    result = subprocess.run([str(editor), "--projects", str(workspace), "--screenshot", str(ppm), "--size", str(size[0]), str(size[1]), *extra],
                             check=True, timeout=60, capture_output=True, text=True)
     print(result.stdout, end="")
     assert expect in result.stdout, f"{name}: missing {expect!r}"
+    magic, dimensions, maxval, pixels = ppm.read_bytes().split(b"\n", 3)
+    assert magic == b"P6" and maxval == b"255" and tuple(map(int, dimensions.split())) == size
+    assert len(pixels) == size[0] * size[1] * 3 and len(set(pixels)) > 40
 start("m3-editor-start", [], "Captured start screen")
+start("editor-start-tall", [], "Captured start screen", size=(900, 1000))
 start("m3-editor-new-project", ["--start-name", "Meine Höhle", "--start-click", "Dungeon",
-                                "--start-click", "Anlegen und öffnen"], "Opened project")
+                                "--start-click", "Anlegen und öffnen"], "Opened project", size=(900, 1000))
 created = json.loads((workspace / "meine-hoehle/project.json").read_text(encoding="utf-8"))
 assert created["name"] == "Meine Höhle" and created["startLevel"] == "levels/start.json"
 assert level.read_bytes() == before, "Screenshot commands changed project files"

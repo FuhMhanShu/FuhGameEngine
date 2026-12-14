@@ -8,7 +8,7 @@
 #include <fuhglgraphics/ui/ui_root.hpp>
 #include <fuhglgraphics/ui/widgets.hpp>
 #include <fuhglgraphics/ui/text_area.hpp>
-#include <fuhglgraphics/ui/window_input.hpp>
+#include "window_layout.hpp"
 #include <fuhgl/render/forward_renderer.hpp>
 #include <fuhgl/render/mesh.hpp>
 #include <fuhgl/gl/state.hpp>
@@ -35,8 +35,8 @@ namespace math = fuhgl::math;
 namespace gl = fuhgl::gl;
 namespace fs = std::filesystem;
 using io::Json;
-constexpr int width = 1120, height = 720;
-constexpr int viewWidth = 532, viewHeight = 501;
+constexpr int width = editor_window::designWidth, height = editor_window::designHeight;
+constexpr int viewWidth = editor_window::designViewWidth, viewHeight = editor_window::designViewHeight;
 
 Json stringJson(const std::string& value) { Json j; j.type = Json::Type::String; j.str = value; return j; }
 Json objectJson() { Json j; j.type = Json::Type::Object; return j; }
@@ -136,7 +136,7 @@ private:
 };
 
 /// Presses the visible, enabled button or checkbox with this caption through the UI dispatch.
-bool clickCaption(ui::UiRoot& uiRoot, const std::string& caption) {
+bool clickCaption(ui::UiRoot& uiRoot, editor_window::Input& input, const std::string& caption) {
     uiRoot.layout();
     ui::Widget* found = nullptr;
     std::function<void(ui::Widget&, bool)> visit = [&](ui::Widget& widget, bool shown) {
@@ -148,18 +148,17 @@ bool clickCaption(ui::UiRoot& uiRoot, const std::string& caption) {
     };
     visit(uiRoot.root, true);
     if (!found) { std::cerr << "--click: no enabled button or checkbox \"" << caption << "\"\n"; return false; }
-    ui::Event e; e.type = ui::EventType::MouseButton;
-    e.x = found->abs.x + found->abs.w*0.5f; e.y = found->abs.y + found->abs.h*0.5f;
-    e.down = true; uiRoot.dispatch(e);
-    e.down = false; uiRoot.dispatch(e);
-    return true;
+    input.moveLogical(found->abs.x + found->abs.w*0.5f, found->abs.y + found->abs.h*0.5f);
+    input.mouseButton(fuhgl::MouseButton::Left, fuhgl::Action::Press);
+    const bool hit = uiRoot.captured() == found;
+    input.mouseButton(fuhgl::MouseButton::Left, fuhgl::Action::Release);
+    return hit;
 }
 
 class Shell {
 public:
     explicit Shell(ed::Session& session) : session_(session) {}
     ui::UiRoot uiRoot;
-    float uiScale_ = 1.f;
     ui::Panel *treePanel_ = nullptr, *assetsPanel_ = nullptr, *viewPanel_ = nullptr, *consolePanel_ = nullptr;
     bool init() {
         if (!uiRoot.create() || !viewport_.create(viewWidth, viewHeight) || !renderer_.create()) return false;
@@ -271,9 +270,10 @@ public:
         consoleInput_ = &console.add<ui::LineEdit>(); consoleInput_->rect = {650,0,330,26};
         consoleInput_->placeholder = "Befehl, z. B. level_list"; consoleInput_->maxLength = 4096;
         consoleInput_->tooltip = "Für Fortgeschrittene: dieselben Befehle wie im MCP-Modus (Name, dann JSON)";
-        button(console,{986,0,94,26},"Ausführen",[this]{ executeInput(); }).fontScale = 1.f;
+        consoleExecute_ = &button(console,{986,0,94,26},"Ausführen",[this]{ executeInput(); });
+        consoleExecute_->fontScale = 1.f;
         consoleInput_->committed.connect([this]{ executeInput(); });
-        addLabel(console,{650,32,430,18},"Profi-Befehle: siehe Doku \"Befehle\"",1.f);
+        consoleHint_ = &addLabel(console,{650,32,430,18},"Profi-Befehle: siehe Doku \"Befehle\"",1.f);
 
         buildHelp();
         refresh();
@@ -349,56 +349,46 @@ public:
         else if (key == ui::KeyDelete && !session_.play().running()) selectionCommand("level_delete");
         else if (key == ui::KeyEscape) setHelp(false);
     }
-    /// Recalculates panel rects for the current window size (dynamic layout).
-    void relayout(int w, int h) {
-        const float fw = float(w), fh = float(h);
-        const float margin = 12.f;
-        const float headerH = 60.f;
-        const float consoleH = 92.f;
-        const float leftW = std::min(250.f, fw * 0.25f);
-        const float rightW = std::min(282.f, fw * 0.28f);
-        const float gap = 8.f;
-        const float contentY = headerH + margin;
-        const float contentH = fh - contentY - consoleH - margin;
-        const float midX = margin + leftW + gap;
-        const float midW = fw - midX - rightW - margin * 2.f - gap;
-        const float rightX = fw - rightW - margin;
-
-        if (treePanel_) {
-            const float treeH = contentH * 0.45f;
-            treePanel_->rect = {margin, contentY, leftW, treeH};
-        }
-        if (assetsPanel_) {
-            const float treeH = contentH * 0.45f;
-            assetsPanel_->rect = {margin, contentY + treeH + gap, leftW, contentH - treeH - gap};
-        }
-        if (viewPanel_) viewPanel_->rect = {midX, contentY, midW, contentH};
-        if (consolePanel_) consolePanel_->rect = {margin, fh - consoleH - margin, fw - margin * 2.f, consoleH};
-
-        if (view_) {
-            const float vw = midW - 16.f;
-            const float vh = contentH - 33.f;
-            view_->rect = {0, 0, std::max(64.f, vw), std::max(64.f, vh)};
-        }
-
-        for (int i = 0; i < tabCount; ++i) {
-            if (tabButtons_[i]) tabButtons_[i]->rect = {rightX + i * (rightW / tabCount), contentY, rightW / tabCount, 28};
-        }
-        if (tabMarker_) tabMarker_->rect = {rightX, contentY + 32, rightW / tabCount, 4};
-        const float tabPanelY = contentY + 36;
-        const float tabPanelH = contentH - 36;
-        for (auto* p : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, help_})
-            if (p) p->rect = {rightX, tabPanelY, rightW, tabPanelH};
-
-        const float btnH = 34.f, btnY = 14.f;
-        struct Btn { ui::Button** ptr; float w; };
-        Btn btns[] = {{&helpBtn_, 80.f}, {&save_, 104.f}, {&redo_, 124.f}, {&undo_, 118.f}, {&pause_, 90.f}, {&play_, 96.f}};
-        float bx = fw - margin;
-        for (auto& b : btns) {
-            if (*b.ptr) { (*b.ptr)->rect = {bx - b.w, btnY, b.w, btnH}; bx -= b.w + 6.f; }
-        }
+    /// Reflow in logical units, preserving every baseline control's size.
+    void relayout() {
+        const editor_window::ShellLayout layout(uiRoot);
+        treePanel_->rect = layout.scene();
+        assetsPanel_->rect = layout.assets();
+        viewPanel_->rect = help_->rect = layout.view();
+        consolePanel_->rect = layout.console();
+        sceneList_->rect.h = 204 + layout.extraHeight * 0.5f;
+        assets_->rect.h = 214 + layout.extraHeight * 0.5f;
+        view_->rect = {0, 0, viewWidth + layout.extraWidth, viewHeight + layout.extraHeight};
+        for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_})
+            panel->rect = layout.inspector();
+        for (int i = 0; i < tabCount; ++i)
+            tabButtons_[i]->rect.x = 826.f + layout.extraWidth + i * tabStep;
+        tabMarker_->rect.x = tabButtons_[tab_]->rect.x;
+        play_->rect.x = 466 + layout.extraWidth;
+        pause_->rect.x = 568 + layout.extraWidth;
+        undo_->rect.x = 664 + layout.extraWidth;
+        redo_->rect.x = 788 + layout.extraWidth;
+        save_->rect.x = 918 + layout.extraWidth;
+        helpBtn_->rect.x = 1028 + layout.extraWidth;
+        header_->rect.w = 440 + layout.extraWidth;
+        consoleOutput_->rect.w = 640 + layout.extraWidth;
+        consoleInput_->rect.x = consoleHint_->rect.x = 650 + layout.extraWidth;
+        consoleExecute_->rect.x = 986 + layout.extraWidth;
     }
-    void frame(int w, int h, const Target* screen, float dt) {
+    bool frame(int w, int h, const Target* screen, float dt) {
+        const editor_window::Geometry geometry{w,h,w,h};
+        geometry.apply(uiRoot);
+        relayout();
+        const auto [pixelWidth, pixelHeight] = viewportPixels();
+        if (viewport_.framebuffer.width() != pixelWidth || viewport_.framebuffer.height() != pixelHeight) {
+            // Allocate only on resize; keep the old target intact on failure.
+            Target resized;
+            if (!resized.create(pixelWidth, pixelHeight)) {
+                std::cerr << "Could not resize the editor 3D framebuffer\n";
+                return false;
+            }
+            viewport_ = std::move(resized); // Image points to the stable color member address.
+        }
         updateWorld();
         auto& play = session_.play();
         if (play.running() && !play.paused()) {
@@ -520,20 +510,20 @@ public:
         camera.yaw = std::atan2(direction.x,-direction.z); camera.pitch = std::asin(direction.y);
         camera.fovY = math::radians(46.f);
         updateLights(target, dt);
-        viewProj_ = camera.viewProj(float(viewWidth)/viewHeight); farPlane_ = camera.farPlane;
-        renderer_.render(camera,draws,viewWidth,viewHeight);
+        lastCamera_ = camera;
+        camera.fovY = editor_window::fitVerticalFov(camera.fovY, float(pixelWidth) / pixelHeight);
+        renderer_.render(camera,draws,pixelWidth,pixelHeight);
         if (screen) screen->framebuffer.bind(); else fuhgl::Framebuffer::unbind();
         gl::viewport(0,0,w,h); gl::clearColor(0.075f,0.09f,0.12f,1);
         gl::clear(gl::ClearBit::Color | gl::ClearBit::Depth);
-        uiRoot.scale = std::min(float(w)/width,float(h)/height);
-        uiScale_ = uiRoot.scale;
-        uiRoot.setSize(w,h); uiRoot.update(dt); uiRoot.render();
+        uiRoot.update(dt); uiRoot.render();
+        return true;
     }
     /// Synthetic gesture through the real UI dispatch (used by --drag and smoke tests).
-    /// x/y are viewport pixels (0..564, 0..406).
+    /// x/y are logical units relative to the current viewport.
     /// ASSET "thing:KIND" drags a period prop from the "Dinge" tab (current era);
     /// "game:ball|box|heavy|trigger" a building block from the "Spiel" tab.
-    bool simulateDrag(const std::string& asset, float x, float y) {
+    bool simulateDrag(editor_window::Input& input, const std::string& asset, float x, float y) {
         DragListBox* list = assets_;
         int index = -1;
         if (asset.rfind("thing:", 0) == 0) {
@@ -551,16 +541,14 @@ public:
         if (index < 0) { std::cerr << "--drag: no draggable asset " << asset << '\n'; return false; }
         auto* assets_ = list;
         assets_->ensureVisible(index);
-        auto event = [](ui::EventType type, float ex, float ey, bool down) {
-            ui::Event e; e.type = type; e.x = ex; e.y = ey; e.down = down; return e;
-        };
         const float sx = assets_->abs.x + 30.f, sy = assets_->abs.y + (index + 0.5f)*assets_->itemHeight - assets_->scroll;
         const float tx = view_->abs.x + x, ty = view_->abs.y + y;
         const auto before = session_.placements().size();
-        uiRoot.dispatch(event(ui::EventType::MouseButton, sx, sy, true));
+        input.moveLogical(sx, sy);
+        input.mouseButton(fuhgl::MouseButton::Left, fuhgl::Action::Press);
         for (int i = 1; i <= 4; ++i)
-            uiRoot.dispatch(event(ui::EventType::MouseMove, sx + (tx-sx)*i/4.f, sy + (ty-sy)*i/4.f, true));
-        uiRoot.dispatch(event(ui::EventType::MouseButton, tx, ty, false));
+            input.moveLogical(sx + (tx-sx)*i/4.f, sy + (ty-sy)*i/4.f);
+        input.mouseButton(fuhgl::MouseButton::Left, fuhgl::Action::Release);
         return session_.placements().size() == before + 1;
     }
     void openGenerator() { showTab(1); }
@@ -608,19 +596,21 @@ public:
         say("Raum " + roomList_->items[std::size_t(found)] + " ausgewählt. Rechts kannst du ihn ändern.");
     }
     /// Synthetic click at viewport pixels through the UI dispatch (--view-click).
-    bool clickViewport(float x, float y) {
+    bool clickViewport(editor_window::Input& input, float x, float y) {
         uiRoot.layout();
-        ui::Event e; e.type = ui::EventType::MouseButton;
-        e.x = view_->abs.x + x; e.y = view_->abs.y + y;
-        e.down = true; uiRoot.dispatch(e);
-        e.down = false; uiRoot.dispatch(e);
-        return true;
+        const float targetX = view_->abs.x + x, targetY = view_->abs.y + y;
+        if (!view_->containsAbs(targetX, targetY)) return false;
+        input.moveLogical(targetX, targetY);
+        input.mouseButton(fuhgl::MouseButton::Left, fuhgl::Action::Press);
+        const bool hit = uiRoot.captured() == view_;
+        input.mouseButton(fuhgl::MouseButton::Left, fuhgl::Action::Release);
+        return hit;
     }
     /// Clicks room `index` in the generator's room list (real UI events).
-    bool clickRoom(int index) { showTab(2); return clickRow(*roomList_, index, "--room") && selectedRoom_ == index; }
+    bool clickRoom(editor_window::Input& input, int index) { showTab(2); return clickRow(input, *roomList_, index, "--room") && selectedRoom_ == index; }
     /// Clicks row `index` of the spawn-rule list (the last row is "(new rule)").
-    bool clickRule(int index) { showTab(2); return clickRow(*ruleList_, index, "--rule") && selectedRule_ == index; }
-    bool clickRow(ui::ListBox& list, int index, const char* option) {
+    bool clickRule(editor_window::Input& input, int index) { showTab(2); return clickRow(input, *ruleList_, index, "--rule") && selectedRule_ == index; }
+    bool clickRow(editor_window::Input& input, ui::ListBox& list, int index, const char* option) {
         uiRoot.layout();
         bool shown = true;
         for (const ui::Widget* w = &list; w; w = w->parent) shown = shown && w->visible;
@@ -628,14 +618,14 @@ public:
             std::cerr << option << ": no row " << index << " in the visible tab\n"; return false;
         }
         list.ensureVisible(index);
-        ui::Event e; e.type = ui::EventType::MouseButton;
-        e.x = list.abs.x + 30.f; e.y = list.abs.y + (index + 0.5f)*list.itemHeight - list.scroll;
-        e.down = true; uiRoot.dispatch(e);
-        e.down = false; uiRoot.dispatch(e);
-        return true;
+        input.moveLogical(list.abs.x + 30.f, list.abs.y + (index + 0.5f)*list.itemHeight - list.scroll);
+        input.mouseButton(fuhgl::MouseButton::Left, fuhgl::Action::Press);
+        const bool hit = uiRoot.captured() == &list;
+        input.mouseButton(fuhgl::MouseButton::Left, fuhgl::Action::Release);
+        return hit;
     }
     /// Presses the visible, enabled button with this caption through the UI dispatch.
-    bool click(const std::string& caption) { return clickCaption(uiRoot, caption); }
+    bool click(editor_window::Input& input, const std::string& caption) { return clickCaption(uiRoot, input, caption); }
     void message(const std::string& text) { say(text); }
 private:
     ed::Session& session_;
@@ -645,6 +635,8 @@ private:
     bool keys_[4]{}, jump_ = false;
     ui::Label *header_ = nullptr, *selectedLabel_ = nullptr, *prefabLabel_ = nullptr;
     ui::TextArea* consoleOutput_ = nullptr;
+    ui::Label* consoleHint_ = nullptr;
+    ui::Button* consoleExecute_ = nullptr;
     ui::Button *play_ = nullptr, *pause_ = nullptr, *undo_ = nullptr, *redo_ = nullptr, *duplicate_ = nullptr, *delete_ = nullptr, *snap_ = nullptr;
     ui::Button *save_ = nullptr, *helpBtn_ = nullptr;
     std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> shownWorld_;
@@ -802,7 +794,7 @@ private:
         tab_ = index;
         objectTab_->visible = index == 0; generator_->visible = index == 1; roomsTab_->visible = index == 2;
         thingsTab_->visible = index == 3; gameTab_->visible = index == 4;
-        tabMarker_->rect.x = 826.f + index*tabStep;
+        tabMarker_->rect.x = tabButtons_[index]->rect.x;
     }
     void buildObjectTab() {
         auto& inspector = tabPanel("AUSGEWÄHLTES OBJEKT");
@@ -1396,8 +1388,11 @@ private:
     DragListBox* assets_ = nullptr;
     ViewportImage* view_ = nullptr;
     std::vector<std::string> assetIds_; ///< per asset row; empty = not draggable (world data)
-    math::Mat4 viewProj_;
-    float farPlane_ = 1000.f;
+    std::optional<fuhgl::FirstPersonCamera> lastCamera_;
+    std::pair<int, int> viewportPixels() const {
+        return {std::max(1, int(std::lround(view_->rect.w * uiRoot.scale))),
+                std::max(1, int(std::lround(view_->rect.h * uiRoot.scale)))};
+    }
     std::optional<math::Vec3> dragPoint_;
 
     static std::string pointText(const math::Vec3& p) {
@@ -1406,12 +1401,20 @@ private:
     /// Ground point under a UI position in the viewport: the geo heightfield
     /// (ray march plus bisection) or the y = 0 editor floor.
     std::optional<math::Vec3> pick(float x, float y) const {
-        if (!view_ || !view_->abs.contains(x, y)) return std::nullopt;
-        const auto ray = math::rayFromScreen(viewProj_, x - view_->abs.x, y - view_->abs.y, view_->abs.w, view_->abs.h);
+        if (!view_ || !view_->effectivelyEnabled() || !view_->abs.contains(x, y) || !lastCamera_) return std::nullopt;
+        // Resize events can precede a click in the same poll, before the next
+        // 3D render. Reproject the last visible camera using the new aspect.
+        const auto [pixelWidth, pixelHeight] = viewportPixels();
+        const float aspect = float(pixelWidth) / pixelHeight;
+        auto pickingCamera = *lastCamera_;
+        pickingCamera.fovY = editor_window::fitVerticalFov(pickingCamera.fovY, aspect);
+        const auto viewProj = pickingCamera.viewProj(aspect);
+        const float farPlane = lastCamera_->farPlane;
+        const auto ray = math::rayFromScreen(viewProj, x - view_->abs.x, y - view_->abs.y, view_->abs.w, view_->abs.h);
         if (!shownWorld_) {
             if (ray.dir.y > -1e-4f) return std::nullopt;
             const float t = -ray.origin.y / ray.dir.y;
-            if (t < 0.f || t > farPlane_) return std::nullopt;
+            if (t < 0.f || t > farPlane) return std::nullopt;
             return ray.origin + ray.dir * t;
         }
         const auto& world = *shownWorld_;
@@ -1420,7 +1423,7 @@ private:
         auto above = [&](float t) { const auto p = ray.origin + ray.dir*t; return p.y - world.heightAt(p.x, p.z); };
         const float step = std::max(0.25f, worldExtent_/1024.f);
         float previous = 0.f;
-        for (float t = step; t <= farPlane_; t += step) {
+        for (float t = step; t <= farPlane; t += step) {
             const auto p = ray.origin + ray.dir*t;
             if (!inside(p)) { previous = t; continue; }
             if (above(t) <= 0.f) {
@@ -1588,7 +1591,8 @@ private:
 /// Save the actual rendered composition (bottom-origin GL -> top-origin PPM).
 bool capture(const Target& screen, const std::string& path) {
     screen.framebuffer.bind();
-    std::vector<unsigned char> data(width*height*4);
+    const int width = screen.framebuffer.width(), height = screen.framebuffer.height();
+    std::vector<unsigned char> data(std::size_t(width)*height*4);
     gl::readPixels(0,0,width,height,gl::GL_RGBA,gl::GL_UNSIGNED_BYTE,data.data());
     std::ofstream file(path,std::ios::binary);
     file << "P6\n" << width << " " << height << "\n255\n";
@@ -1612,8 +1616,10 @@ public:
         uiRoot.theme.selection = {0.12f,0.36f,0.44f,1.f};
         uiRoot.root.padding = 0;
         uiRoot.root.background = {0.075f,0.09f,0.12f,1.f};
-        label(uiRoot.root,{40,30,600,30},"FuhGame Editor",2.5f);
-        label(uiRoot.root,{40,76,900,22},"Willkommen! Lege ein neues Spiel an oder öffne ein vorhandenes.",1.25f);
+        content_ = &uiRoot.root.add<ui::Container>();
+        content_->padding = 0;
+        label(*content_,{40,30,600,30},"FuhGame Editor",2.5f);
+        label(*content_,{40,76,900,22},"Willkommen! Lege ein neues Spiel an oder öffne ein vorhandenes.",1.25f);
 
         auto& create = panel({40,120,500,470},"NEUES PROJEKT");
         label(create,{0,0,460,20},"1. Wie soll dein Spiel heißen?",1.25f);
@@ -1657,19 +1663,25 @@ public:
         go.tooltip = "Öffnet das ausgewählte Projekt im Editor";
         go.enabled = !projects_.empty();
         if (projects_.empty()) label(open,{0,60,460,20},"Hier gibt es noch keine Projekte.",1.f);
-        message_ = &label(uiRoot.root,{40,610,1040,40},"",1.25f);
+        message_ = &label(*content_,{40,610,1040,40},"",1.25f);
         message_->color = {0.98f,0.67f,0.23f,1.f};
         updateFolder();
         return true;
     }
-    bool click(const std::string& caption) { return clickCaption(uiRoot, caption); }
+    bool click(editor_window::Input& input, const std::string& caption) { return clickCaption(uiRoot, input, caption); }
     void setName(const std::string& name) { name_->text = name; }
+    void relayout() {
+        content_->rect = {std::max(0.f, (uiRoot.logicalWidth() - width) * 0.5f),
+                          std::max(0.f, (uiRoot.logicalHeight() - height) * 0.5f),
+                          float(width), float(height)};
+    }
     void frame(int w, int h, const Target* screen, float dt) {
+        editor_window::Geometry{w,h,w,h}.apply(uiRoot);
+        relayout();
         if (screen) screen->framebuffer.bind(); else fuhgl::Framebuffer::unbind();
         gl::viewport(0,0,w,h); gl::clearColor(0.075f,0.09f,0.12f,1);
         gl::clear(gl::ClearBit::Color | gl::ClearBit::Depth);
-        uiRoot.scale = std::min(float(w)/width,float(h)/height);
-        uiRoot.setSize(w,h); uiRoot.update(dt); uiRoot.render();
+        uiRoot.update(dt); uiRoot.render();
     }
 private:
     fs::path folderFor() const { return base_ / fuhgame::project::projectIdFromName(name_->text.get()); }
@@ -1700,7 +1712,7 @@ private:
         chosen = folder; created = true;
     }
     ui::Panel& panel(ui::Rect rect, const std::string& title) {
-        auto& p = uiRoot.root.add<ui::Panel>(); p.rect = rect; p.title = title; p.titleBarHeight = 25; p.padding = 16; p.clipContent = true; return p;
+        auto& p = content_->add<ui::Panel>(); p.rect = rect; p.title = title; p.titleBarHeight = 25; p.padding = 16; p.clipContent = true; return p;
     }
     static ui::Label& label(ui::Container& p, ui::Rect rect, const std::string& text, float scale) {
         auto& l = p.add<ui::Label>(); l.rect = rect; l.text = text; l.fontScale = scale; return l;
@@ -1709,6 +1721,7 @@ private:
         auto& b = p.add<ui::Button>(); b.rect = rect; b.text = text; b.clicked.connect(std::move(callback)); return b;
     }
     fs::path base_;
+    ui::Container* content_ = nullptr;
     std::vector<fs::path> projects_;
     ui::LineEdit* name_ = nullptr;
     ui::Checkbox *empty_ = nullptr, *dungeon_ = nullptr;
@@ -1726,7 +1739,7 @@ int main(int argc, char** argv) {
     }
     if (argc >= 2 && (std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h")) {
         std::cerr << "Usage: fuhgame_editor [PROJECT_DIR] [--new FOLDER [--name NAME] [--template leer|dungeon]] [--projects DIR]\n"
-                     "       [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL]\n"
+                     "       [--size WIDTH HEIGHT] [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL]\n"
                      "       [--room N] [--rule N] [--view-click X Y]  OR  --mcp PROJECT_DIR\n"
                      "Without PROJECT_DIR the start screen creates or opens a project.\n";
         return 0;
@@ -1739,9 +1752,23 @@ int main(int argc, char** argv) {
     struct Action { int kind; std::string text; float x = 0, y = 0; }; // 0 click, 1 room, 2 viewport, 3 rule
     std::vector<Action> clicks;
     bool generator = false, createdProject = false;
+    int outputWidth = width, outputHeight = height;
+    const auto parseDimension = [](const char* text, int& dimension) {
+        char* end = nullptr;
+        const long value = std::strtol(text, &end, 10);
+        if (end == text || *end != '\0' || value < 1 || value > 8192) return false;
+        dimension = int(value);
+        return true;
+    };
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--screenshot" && i+1 < argc) screenshot = argv[++i];
+        else if (arg == "--size" && i+2 < argc) {
+            if (!parseDimension(argv[i+1], outputWidth) || !parseDimension(argv[i+2], outputHeight)) {
+                std::cerr << "--size requires width and height in 1..8192\n"; return 2;
+            }
+            i += 2;
+        }
         else if (arg == "--console" && i+1 < argc) commands.push_back(argv[++i]);
         else if (arg == "--generator") generator = true;
         else if (arg == "--click" && i+1 < argc) clicks.push_back({0, argv[++i]});
@@ -1782,8 +1809,9 @@ int main(int argc, char** argv) {
         if (!std::getenv("FUHGL_BACKEND")) _putenv_s("FUHGL_BACKEND","surfaceless");
 #endif
     }
+    editor_window::Pointer pointer;
     fuhgl::Window window;
-    if (!window.create("FuhGame Editor", screenshot.empty() ? width : 64, screenshot.empty() ? height : 64) ||
+    if (!window.create("FuhGame Editor", screenshot.empty() ? outputWidth : 64, screenshot.empty() ? outputHeight : 64) ||
         !gl::version().atLeast(3,3)) { std::cerr << "Editor requires OpenGL 3.3\n"; return 2; }
     if (project.empty()) {
         // Start screen until a project is created or picked.
@@ -1791,32 +1819,35 @@ int main(int argc, char** argv) {
         if (!start.init()) return 1;
         if (!screenshot.empty()) {
             Target target;
-            if (!target.create(width,height)) return 1;
+            if (!target.create(outputWidth,outputHeight)) return 1;
             if (!startName.empty()) start.setName(startName);
-            start.frame(width,height,&target,1.f/60.f);
-            for (const auto& caption : startClicks) if (!start.click(caption)) return 1;
+            start.frame(outputWidth,outputHeight,&target,1.f/60.f);
+            editor_window::Input input(start.uiRoot, pointer, [&start]{ start.relayout(); });
+            input.synchronize({outputWidth, outputHeight, outputWidth, outputHeight});
+            for (const auto& caption : startClicks) if (!start.click(input, caption)) return 1;
             if (start.chosen.empty()) {
-                start.frame(width,height,&target,1.f/60.f);
+                start.frame(outputWidth,outputHeight,&target,1.f/60.f);
                 if (!capture(target,screenshot)) return 1;
-                std::cout << "Captured start screen " << width << "x" << height << '\n';
+                std::cout << "Captured start screen " << outputWidth << "x" << outputHeight << '\n';
                 return 0;
             }
         } else {
-            ui::WindowInput input(start.uiRoot); input.attach(window);
+            editor_window::Input input(start.uiRoot, pointer, [&start]{ start.relayout(); });
+            input.attach(window);
             auto previous = std::chrono::steady_clock::now();
             while (!window.shouldClose() && start.chosen.empty()) {
-                window.pollEvents(); input.update();
+                window.pollEvents();
+                const bool valid = input.sync();
+                input.updateCursor();
                 const auto now = std::chrono::steady_clock::now();
                 const int w = window.framebufferWidth(), h = window.framebufferHeight();
-                if (w > 0 && h > 0) {
+                if (valid) {
                     start.frame(w,h,nullptr,std::min(0.1f,std::chrono::duration<float>(now-previous).count()));
                     window.swapBuffers();
                 }
                 previous = now;
             }
             if (start.chosen.empty()) return 0;
-            window.setKeyCallback(nullptr); window.setCharCallback(nullptr);
-            window.setMouseButtonCallback(nullptr); window.setCursorPosCallback(nullptr); window.setScrollCallback(nullptr);
         }
         if (!session.open(start.chosen,error)) { std::cerr << error << '\n'; return 1; }
         createdProject = start.created;
@@ -1830,36 +1861,39 @@ int main(int argc, char** argv) {
     for (const auto& command : commands) if (!shell.command(command)) return 1;
     if (!screenshot.empty()) {
         Target target;
-        if (!target.create(width,height)) return 1;
+        if (!target.create(outputWidth,outputHeight)) return 1;
         if (generator) shell.openGenerator();
-        if (!drags.empty() || !clicks.empty()) shell.frame(width,height,&target,1.f/60.f); // camera + layout
+        if ((!drags.empty() || !clicks.empty()) && !shell.frame(outputWidth,outputHeight,&target,1.f/60.f)) return 1; // camera + layout
+        editor_window::Input input(shell.uiRoot, pointer, [&shell]{ shell.relayout(); });
+        input.synchronize({outputWidth, outputHeight, outputWidth, outputHeight});
         for (const auto& action : clicks)
-            if (!(action.kind == 2 ? shell.clickViewport(action.x, action.y) :
-                  action.kind == 1 ? shell.clickRoom(std::atoi(action.text.c_str())) :
-                  action.kind == 3 ? shell.clickRule(std::atoi(action.text.c_str())) : shell.click(action.text))) return 1;
+            if (!(action.kind == 2 ? shell.clickViewport(input, action.x, action.y) :
+                  action.kind == 1 ? shell.clickRoom(input, std::atoi(action.text.c_str())) :
+                  action.kind == 3 ? shell.clickRule(input, std::atoi(action.text.c_str())) : shell.click(input, action.text))) return 1;
         for (const auto& drag : drags)
-            if (!shell.simulateDrag(drag.asset, drag.x, drag.y)) { std::cerr << "Drag-and-drop of " << drag.asset << " failed\n"; return 1; }
-        shell.frame(width,height,&target,1.f/60.f);
+            if (!shell.simulateDrag(input, drag.asset, drag.x, drag.y)) { std::cerr << "Drag-and-drop of " << drag.asset << " failed\n"; return 1; }
+        if (!shell.frame(outputWidth,outputHeight,&target,1.f/60.f)) return 1;
         if (!capture(target,screenshot)) return 1;
-        std::cout << "Captured real editor framebuffer " << width << "x" << height << '\n';
+        std::cout << "Captured real editor framebuffer " << outputWidth << "x" << outputHeight << '\n';
         return 0;
     }
-    ui::WindowInput input(shell.uiRoot); input.attach(window);
-    input.onUnhandled = [&shell](const ui::Event& event) { shell.onUnhandled(event); };
+    editor_window::Input input(shell.uiRoot, pointer, [&shell]{ shell.relayout(); });
+    input.setUnhandled([&shell](const ui::Event& event) { shell.onUnhandled(event); });
+    input.attach(window);
+    // Establish the initial camera and rendered layout before accepting a click.
+    if (input.sync()) {
+        if (!shell.frame(window.framebufferWidth(), window.framebufferHeight(), nullptr, 0.f)) return 1;
+        window.swapBuffers();
+    }
     auto previous = std::chrono::steady_clock::now();
     while (!window.shouldClose()) {
-        const int w = window.framebufferWidth(), h = window.framebufferHeight();
-        if (w > 0 && h > 0) {
-            // Sync pointer scale BEFORE pollEvents so mouse coords match the UI scale:
-            const float ws = float(window.width() > 0 ? window.width() : 1);
-            const float hs = float(window.height() > 0 ? window.height() : 1);
-            const float us = std::min(float(w)/width,float(h)/height);
-            input.setPointerScale(float(w)/ws/us, float(h)/hs/us);
-        }
-        window.pollEvents(); input.update();
+        window.pollEvents();
+        const bool valid = input.sync();
+        input.updateCursor();
         const auto now = std::chrono::steady_clock::now();
-        if (w > 0 && h > 0) {
-            shell.frame(w,h,nullptr,std::min(0.1f,std::chrono::duration<float>(now-previous).count()));
+        if (valid) {
+            if (!shell.frame(window.framebufferWidth(), window.framebufferHeight(), nullptr,
+                             std::min(0.1f,std::chrono::duration<float>(now-previous).count()))) return 1;
             window.swapBuffers();
         }
         previous = now;
