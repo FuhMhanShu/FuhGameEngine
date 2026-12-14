@@ -52,8 +52,10 @@ def capture(name, commands, extra=(), expect=None, folder=None, size=(1120, 720)
     assert len(pixels) == w * h * 3 and len(set(pixels)) > 40
     # Compare actual viewport pixels, not the console/selection text alone.
     scale = min(w / 1120, h / 720)
-    left, top = round(278 * scale), round(101 * scale)
-    right, bottom = round(w - 310 * scale), round(h - 118 * scale)
+    extra_width = max(0, w / scale - 1120)
+    left_growth, right_growth = min(92, extra_width * .2), min(160, extra_width * .3)
+    left, top = round((278 + left_growth) * scale), round(101 * scale)
+    right, bottom = round(w - (310 + right_growth) * scale), round(h - 118 * scale)
     viewport = b"".join(pixels[(y*w+left)*3:(y*w+right)*3] for y in range(top, bottom))
     assert len(set(viewport)) > 30, "Viewport is not rendered"
     rows = b"".join(b"\0" + pixels[y*w*3:(y+1)*w*3] for y in range(h))
@@ -83,13 +85,20 @@ small_drop = capture("editor-resize-small-drag", [], ["--drag", "tower", "150", 
 assert small != small_drop, "Scaled mouse coordinates did not place the object"
 capture("editor-resize-help", [], ["--click", "Hilfe", "--click", "Schließen"], size=(1600, 720))
 capture("editor-resize-tall", [], size=(900, 1000))
+capture("editor-retro-world", [], ["--click", "Welt"], size=(1600, 720))
+for size in ((1600, 720), (800, 480)):
+    generated_resized = capture(f"editor-resize-generate-{size[0]}", [],
+                                ["--click", "Welt", "--click", "Erzeugen"], size=size)
+    assert generated_resized != (wide if size[0] == 1600 else small), "Resized controls did not generate a dungeon"
 
 # Picking the exact centre must hit the same world location independent of
 # the framebuffer resolution and projection aspect ratio.
 def centre_drop(size):
     w, h = size
     scale = min(w / 1120, h / 720)
-    x, y = (532 + w / scale - 1120) / 2, (501 + h / scale - 720) / 2
+    extra_width = max(0, w / scale - 1120)
+    x = (532 + extra_width - min(92, extra_width * .2) - min(160, extra_width * .3)) / 2
+    y = (501 + h / scale - 720) / 2
     ppm = destination / f"editor-centre-{w}x{h}.ppm"
     result = subprocess.run([str(editor), str(project), "--size", str(w), str(h),
                              "--screenshot", str(ppm), "--drag", "tower", str(x), str(y)],

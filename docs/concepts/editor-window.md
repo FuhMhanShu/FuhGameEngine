@@ -30,8 +30,27 @@ Dadurch bleiben alle Bedienelemente erreichbar, auch wenn das Fenster kleiner
 wird. Überschüssige Breite und Höhe werden den Arbeitsflächen zugeteilt:
 Die 3D-Ansicht wächst, linke Listen nutzen zusätzliche Höhe, der Inspector
 und seine Reiter bleiben rechts, die Meldungen und Befehle unten. Die
-Startseite ist innerhalb des verfügbaren Platzes zentriert. Die Schaltflächen
-behalten ihre Proportionen; die Hilfe belegt weiterhin den mittleren Bereich.
+Startseite ist innerhalb des verfügbaren Platzes zentriert. Seitliche
+Arbeitsbereiche erhalten einen begrenzten Anteil zusätzlicher Breite; die
+3D-Ansicht erhält den Rest. Die Hilfe belegt weiterhin den mittleren Bereich.
+
+### Responsive Retro-Oberfläche
+
+[`retro_style.hpp`](../../tools/editor/retro_style.hpp) kapselt ein eigenes
+Editor-Theme: Die ursprüngliche Bitmap-Schrift bleibt, während feinere
+Konturen, dezente Ecken, dunklere Eingabefelder und Türkis für aktive Reiter
+und Hauptaktionen die Bedienelemente klarer unterscheiden. Destruktive
+Aktionen sind separat farblich gekennzeichnet.
+
+Die Layout-Strategie `ReferenceLayout` speichert die ursprünglichen
+Widget-Rechtecke, Schriftgrößen und Zeilenhöhen und berechnet sie bei jeder
+Größenänderung erneut. So entsteht kein kumulativer Skalierungsfehler.
+Schriften werden gleichmäßig skaliert und in kleinen Fenstern etwas stärker
+gewichtet. In hohen Fenstern wächst primär die verfügbare Listenfläche;
+Zeilen und Formulare werden nicht unbegrenzt vergrößert. Die Reiter passen
+sich der Inspector-Breite an. Dropdowns können sich nach oben öffnen und
+werden an der Fenstergrenze ausgerichtet. Zeichenfläche und Trefferprüfung
+verwenden dieselben Widget-Rechtecke. Die Spiel-/Runtime-UI bleibt unverändert.
 
 `Input` ist ein Adapter um die bestehende FuhGlGraphics-Klasse `WindowInput`.
 Er synchronisiert die UI vor der Weitergabe nativer Mausereignisse und bei
@@ -53,7 +72,17 @@ CLI-Mausaktionen werden jetzt ebenfalls über den Eingabeadapter geleitet.
 
 ## Screenshots aus dem tatsächlichen OpenGL-Framebuffer
 
-Breites Fenster, 1600 × 720: zusätzlicher Platz für die 3D-Ansicht.
+Standardfenster, 1120 × 720: kompaktere Controls, klare Hierarchie und
+beibehaltene Pixelschrift.
+
+![Editor im Retro-Stil](../images/editor-retro-standard.png)
+
+Breites Fenster, 1600 × 720: zusätzliche Breite für die Seitenbereiche und
+die 3D-Ansicht, breitere Formulare und größere Schrift.
+
+![Dungeon-Inspector im breiten Fenster](../images/editor-retro-world.png)
+
+Objekt-Inspector bei derselben Fenstergröße:
 
 ![Breites Editorfenster](../images/editor-resize-wide.png)
 
@@ -85,6 +114,9 @@ Minimieren/Wiederherstellen und die Adressierung der Panelgrenzen. Der
 Editor-Smoke-Test rendert mehrere Formate und überprüft Drag-and-drop in der
 erweiterten und verkleinerten Ansicht, Hilfe, Projekterstellung und die
 Weltkoordinate unter der Viewportmitte über verschiedene Seitenverhältnisse.
+`editor_style_test` prüft zusätzlich Schriftanpassung, begrenzte Zeilenhöhen,
+wiederholte Resize-Zyklen ohne Drift, Scrollposition, Klicks auf die neu
+angeordneten Widgets und Dropdown-Auswahl am Fensterrand.
 
 Die Screenshots sind Offscreen-Aufnahmen mit Mesa; sie ersetzen keine
 Abnahme der nativen Fensterereignisse unter Windows, macOS, X11 oder Wayland

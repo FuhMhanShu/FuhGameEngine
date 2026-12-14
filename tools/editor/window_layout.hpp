@@ -144,17 +144,20 @@ private:
     Geometry geometry_;
 };
 
-/// The UI's baseline content expands without squeezing its controls. Use the
-/// same logical rectangles for rendering and hit-testing; no second layout.
+/// Extra space is shared by the working panels; the viewport still receives
+/// the majority. Caps keep the sidebars useful instead of bloating them on
+/// ultrawide displays. Each panel then adapts its own internal widgets.
 struct ShellLayout {
     float extraWidth, extraHeight;
     explicit ShellLayout(const ui::UiRoot& root)
         : extraWidth(std::max(0.f, root.logicalWidth() - designWidth)),
           extraHeight(std::max(0.f, root.logicalHeight() - designHeight)) {}
-    ui::Rect scene() const { return {12, 68, 250, 262 + extraHeight * 0.5f}; }
-    ui::Rect assets() const { return {12, 338 + extraHeight * 0.5f, 250, 272 + extraHeight * 0.5f}; }
-    ui::Rect view() const { return {270, 68, 548 + extraWidth, 542 + extraHeight}; }
-    ui::Rect inspector() const { return {826 + extraWidth, 102, 282, 508 + extraHeight}; }
+    float leftGrowth() const { return std::min(92.f, extraWidth * 0.20f); }
+    float rightGrowth() const { return std::min(160.f, extraWidth * 0.30f); }
+    ui::Rect scene() const { return {12, 68, 250 + leftGrowth(), 262 + extraHeight * 0.5f}; }
+    ui::Rect assets() const { return {12, 338 + extraHeight * 0.5f, 250 + leftGrowth(), 272 + extraHeight * 0.5f}; }
+    ui::Rect view() const { return {270 + leftGrowth(), 68, 548 + extraWidth - leftGrowth() - rightGrowth(), 542 + extraHeight}; }
+    ui::Rect inspector() const { return {826 + extraWidth - rightGrowth(), 102, 282 + rightGrowth(), 508 + extraHeight}; }
     ui::Rect console() const { return {12, 618 + extraHeight, 1096 + extraWidth, 92}; }
 };
 

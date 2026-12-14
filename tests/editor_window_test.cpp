@@ -51,7 +51,7 @@ int main() {
     CHECK(root.hovered() != &button);
     click();
     CHECK(clicks == 1);
-    input.move(1355, 35);
+    input.move(ew::ShellLayout(root).inspector().x + 50.f, 35);
     CHECK(root.hovered() == &button);
     click();
     CHECK(clicks == 2);
