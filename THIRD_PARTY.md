@@ -4,8 +4,29 @@
 | --- | --- | --- |
 | FuhGlGraphics | cb51c6b0c922db56d54a50289cc29436b7b666f1 | [Source-Available v1.0](licenses/FuhGlGraphics.txt) |
 | FuhGLCore | 2dea2539a518769685e093e6f28e35844b8e7ff4 | [MIT](licenses/FuhGLCore.txt) |
+| Bullet Physics (3.25, native CPU-Module) | 2c204c49e56ed15ec5fcfa71d199ab6d6570b3f5 | [zlib](licenses/Bullet.txt), zusätzliche Dateihinweise unten |
 
 Powered by FuhGlGraphics by FuhMhanShu · [Projekt](https://github.com/FuhMhanShu/FuhGlGraphics)
+
+## Bullet Physics
+
+Standardmäßig werden nur die CPU-Module LinearMath, BulletCollision und
+BulletDynamics gebaut. Keine Beispiele, Extras, Python-Bindings oder OpenCL.
+Die Bullet-Dateien bleiben unverändert und behalten ihre ursprüngliche Lizenz;
+kein Wechsel auf die Engine-Lizenz. Der SDK-Installer liefert auch die
+Original-Lizenz und Autorenliste des tatsächlich verwendeten Checkouts.
+Die erlaubten alternativen Lizenzen werden für GImpact (zlib) und ODE (BSD)
+gewählt. Weitere sichtbare Hinweise der eingebundenen Module:
+
+- [Original-Dateihinweise](licenses/Bullet-source-notices.txt), darunter MIT/QR-SVD
+- [Discregrid MIT](licenses/Bullet-Discregrid-MIT.txt), [Quelle](https://github.com/InteractiveComputerGraphics/Discregrid/blob/ddf20dc0480874bf02e0bdc6ded76c1f101b17fb/LICENSE)
+- [libccd BSD](licenses/Bullet-libccd-BSD.txt), [Quelle](https://github.com/danfis/libccd/blob/7931e764a19ef6b21b443376c699bbc9c6d4fba8/BSD-LICENSE)
+- [Open Dynamics Engine BSD](licenses/Bullet-ODE-BSD.txt), [Quelle](https://github.com/odedevs/ode/blob/dfb68c622743be9029adb0b82ef8e595785854b3/LICENSE-BSD)
+
+Ein vollständiger GitHub-Fork muss auch alle abweichenden Lizenztexte in
+Extras und Beispielen unverändert bewahren; diese werden von der Engine
+nicht gebaut oder in das SDK übernommen. Bei einer anderen Revision müssen
+die Lizenzhinweise erneut geprüft werden.
 
 ## Geodaten
 
