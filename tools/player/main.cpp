@@ -163,7 +163,7 @@ int main(int argc, char** argv) {
     }
     // Bodies fall, bounce and get pushed; trigger zones show their message.
     runtime::PlayObjects objects;
-    if (!objects.build(gameObjects, collision, error)) { std::cerr << error << '\n'; return 1; }
+    if (!objects.build(gameObjects, collision, error, level.joints)) { std::cerr << error << '\n'; return 1; }
     std::deque<fuhgl::render::Mesh> bodyMeshes;
     std::vector<scene::Node*> bodyNodes;
     for (std::size_t i = 0; i < objects.bodies().count(); ++i) {

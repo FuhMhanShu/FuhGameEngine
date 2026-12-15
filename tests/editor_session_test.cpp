@@ -305,6 +305,71 @@ bool gameObjectChecks(const fs::path& source) {
         !check(reopened.console("game_stop", response, error), "Stop discrete test")) return false;
     return true;
 }
+// A level connection is a document edit: validate endpoints before commit,
+ // serialize stable IDs, restore cascading deletion through undo, then build
+ // actual constraints in the same isolated PlaySession used by the editor.
+bool jointChecks(const fs::path& source) {
+    std::string error;
+    Json response;
+    const auto check = [&](bool ok, const char* message) {
+        if (!ok) std::cerr << message << ": " << error << '\n';
+        return ok;
+    };
+    TempDir temporary{makeTemp("fuhgame-joints-test-")};
+    if (temporary.path.empty()) return false;
+    fs::copy(source, temporary.path, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    ed::Session session;
+    const auto call = [&](const std::string& command) { return session.console(command,response,error); };
+    if (!check(session.open(temporary.path,error) && session.level().joints.empty(), "Legacy levels have no joints") ||
+        !check(call(R"(body_create {"shape":"box","size":[0.7,0.7,0.7],"bounce":0,"translation":[-2,4,0]})"), "First body") ||
+        !check(call(R"(level_place {"prefabAsset":"box-1","id":"second","translation":[-0.8,4,0]})"), "Second body") ||
+        !check(call(R"(level_place {"prefabAsset":"box-1","id":"third","translation":[1,4,0]})"), "Third body")) return false;
+    const auto depth = session.replayLog().size();
+    if (!check(!call(R"(joint_create {"id":"bad","a":"beacon","b":"second","kind":"fixed"})") &&
+               !call(R"(joint_create {"id":"bad","a":"second","b":"second","kind":"fixed"})") &&
+               !call(R"(joint_create {"id":"bad","a":"second","b":"missing","kind":"hinge"})") &&
+               !call(R"(joint_create {"id":"bad","a":"second","b":"third","kind":"hinge","limitDegrees":180})") &&
+               session.level().joints.empty() && session.replayLog().size()==depth, "Reject bad joint edits atomically")) return false;
+    if (!check(call(R"(joint_create {"id":"fixed","a":"box-1-1","b":"second","kind":"fixed"})") &&
+               call(R"(joint_create {"id":"hinge","a":"second","b":"third","kind":"hinge","axis":"y","limitDegrees":45})") &&
+               call("joint_list") && response.at("joints").size()==2, "Create fixed and limited hinge") ||
+        !check(!call(R"(joint_create {"id":"other","a":"second","b":"box-1-1","kind":"hinge"})") &&
+               session.level().joints.size()==2, "Reject reverse duplicate") ||
+        !check(!call(R"(command_batch {"commands":[{"tool":"joint_delete","arguments":{"id":"hinge"}},{"tool":"joint_create","arguments":{"id":"bad","a":"beacon","b":"second","kind":"fixed"}}]})") &&
+               session.level().joints.size()==2, "Invalid joint batch rolls back deletion") ||
+        !check(call(R"(joint_delete {"id":"hinge"})") && session.level().joints.size()==1 &&
+               call("command_undo") && session.level().joints.size()==2 &&
+               call("command_redo") && session.level().joints.size()==1 &&
+               call("command_undo") && session.level().joints.size()==2, "Undo/redo joint removal") ||
+        !check(call(R"(level_delete {"id":"second"})") && session.level().joints.empty() &&
+               call("command_undo") && session.level().joints.size()==2, "Deleting a body also removes connections; undo restores both") ||
+        !check(call("project_save"), "Save joints")) return false;
+    const auto saved = fileText(temporary.path / "levels/workshop.json");
+    ed::Session reopened;
+    if (!check(reopened.open(temporary.path,error) && reopened.level().joints.size()==2 &&
+               reopened.level().joints[1].axis=="y" && reopened.level().joints[1].limitDegrees==45., "Reload joint document")) return false;
+    if (!fuhgame::physics::World::backendAvailable()) {
+        return check(!reopened.console("game_play",response,error) && !reopened.play().running() &&
+                     error.find("Bullet")!=std::string::npos, "No silent fallback for a jointed level");
+    }
+    if (!check(reopened.console("game_play",response,error) && response.at("joints").size()==2 &&
+               response.at("joints")[0].at("active").asBool() && response.at("joints")[1].at("active").asBool(),
+               "Play creates real solver joints") ||
+        !check(reopened.console(R"(game_step {"ticks":120})",response,error), "Simulate connected bodies")) return false;
+    const auto* objects = reopened.play().objects();
+    const auto& fixed = objects->connections()[0];
+    const auto a = objects->bodies().state(fixed.a).center, b = objects->bodies().state(fixed.b).center;
+    if (!check(std::fabs(fuhgl::math::length(b-a)-1.2f)<.09f &&
+               objects->bodies().jointState(fixed.handle).has_value(), "Fixed connection holds separation after falling") ||
+        !check(response.at("joints")[1].at("angleDegrees").isNumber() &&
+               std::abs(response.at("joints")[1].at("angleDegrees").number)<49.0, "Hinge reports actual bounded solver angle") ||
+        !check(reopened.console("game_stop",response,error) && !reopened.dirty() &&
+               fileText(temporary.path / "levels/workshop.json")==saved, "Play/Stop preserves saved document") ||
+        !check(reopened.console("game_play",response,error) && response.at("joints")[0].at("active").asBool() &&
+               reopened.console("game_stop",response,error), "Restart rebuilds native handles")) return false;
+    return true;
+}
+
 // M3 acceptance: an empty project from the template gets rooms from a seed,
 // a spawn, plays, stops without touching files, saves and reopens unchanged.
 bool templateChecks() {
@@ -546,7 +611,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
-    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
+    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !jointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;
@@ -567,7 +632,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 29, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 32, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);

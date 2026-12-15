@@ -567,6 +567,43 @@ Motoren, Federn, Schieber, Kugelgelenke oder Bruchgrenzen. Die Solver-Joints
 sind eine SDK-Grundlage; Editor-Spielobjekte werden in einer nachfolgenden
 Runtime-Lieferung auf diese Handles abgebildet. Plattform-CI steht aus.
 
+## P3.2 – Verbindungen im Level und Editor
+
+P3.1 bleibt die einzige Quelle für native Joint-Handles. P3.2 legt eine
+serialisierbare `LevelJoint`-Beschreibung im Level-Dokument an. Editor,
+MCP und Player verwenden stabile Placement-IDs, keine solverabhängigen
+Identitäten. `PlayObjects` validiert die materialisierten Endpunkte und
+löst sie nach dem Erzeugen aller Körper in Body-Indizes auf.
+`DynamicBodies::connect` hält die Zuordnung zu den nativen Handles intern
+und delegiert an `World::addJoint`. Ein neuer Play-Lauf baut alle Handles
+aus dem aktuellen Level neu auf, Stop verwirft den Lauf vollständig.
+Wird ein Körper im Solver entfernt (z. B. aus der Welt gefallen), erkennt
+`game_state` den abgelaufenen Joint-Handle.
+
+Der automatische Pivot ist der Mittelpunkt der initialen Schwerpunkte.
+Scharnierachsen X/Y/Z und symmetrische Grenzen in Grad werden in
+World-Frame-Quaternionen und Rad umgerechnet. Verbundene Körper kollidieren
+nicht miteinander; alle anderen Kollisions-/Sensorregeln bleiben erhalten.
+Ein Level mit Verbindungen kann ohne Bullet bearbeitet, aber nicht mit dem
+Lightweight-Solver gespielt werden (kein stilles Ignorieren der Constraints).
+
+**Abnahme:** Beide Typen lassen sich über echte GUI-Klicks und die
+MCP-Befehle erstellen und lösen. Der Editor rendert goldene/lila
+Verbindungsvorschauen auch bei Transform-Gesten; die Markierungen haben
+keinen Collider. Tests prüfen Validierung, Dokument-Roundtrip, Undo/Redo,
+kaskadierendes Löschen, Native-Winkel/Zustand, Spielisolation und
+erneuten Start. Der eigenständige Player liest dasselbe gespeicherte Level.
+
+![Editor mit zwei Verbindungen](../images/editor-level-joints.png)
+
+![Testlauf der verbundenen Körper](../images/editor-level-joints-play.png)
+
+Siehe [Level-Daten](levels.md#physik-verbindungen-optionales-v2-feld) und
+[Editor-Anleitung](editor.md#verbindungen). Noch offen sind statische
+Weltanker, freier Pivot, mehrere Körper einer Platzierung, generierte
+Endpunkte, Motoren, Federn, Schieber, Kugelgelenke und Bruchgrenzen.
+Diese Lieferung erweitert nicht die bestehenden Projekt-Prefab-Komponenten.
+
 ## Reihenfolge und Abnahme
 
 | Stufe | Lieferumfang | Nachweis |
@@ -574,7 +611,7 @@ Runtime-Lieferung auf diese Handles abgebildet. Plattform-CI steht aus.
 | P0 – Schnittstelle und Build (teilweise geliefert) | Welt, Handles, Lebensdauer, Backend-Auswahl, gepinnter Bullet-Build aus dem Maintainer-Fork und Lizenzprüfung implementiert; Legacy-Adapter und weitere Fähigkeiten offen | Lokale Unit-Tests und SDK-Consumer; Fork-Abruf unter Windows, Linux x64/ARM64 und macOS erfolgreich |
 | P1 – Starrkörper (teilweise geliefert) | Statisch, dynamisch, kinematisch; Box, Kugel, Kapsel, Zylinder, konvexe Hülle, zusammengesetzte Formen; Masse, Schwerpunkt, Trägheit, Gravitation, Reibung, Restitution; lineare und Winkelgeschwindigkeit, Dämpfung, Kräfte, Impulse und Drehmomente | Fallen, Rollen, Kippen, Stapeln, Impulse, Kollision mit gedrehten Körpern; stabile Handles nach Entfernen |
 | P2 – Welt und Abfragen (teilweise geliefert) | Statische Dreiecksnetze, Terrain und CollisionWorld-Brücke einschließlich Türen und residenten Chunks vorhanden; Layer/Masken und Raycast; Dynamische Runtime-Objekte und Kontakt-Normalen integriert; native Character-Sweeps und exakte diskrete Sensoren und translatorische Starrkörper-CCD vorhanden; Sensor-/Rotations-CCD offen | Terrain/Fallback, Mesh-Raycasts, Türen, entladene/neugeladene Chunks und Körper auf Dreiecksflächen getestet; Runtime-Rollbewegung, Plattform entfernen, Character-Parcours, exakte diskrete Trigger und Play/Stop lokal geprüft; CCD gegen dünne Wände/Mesh/Terrain lokal geprüft; Sensor-/Rotations-CCD, weitere Kontakt-Ereignisse und Plattform-CI offen |
-| P3 – Gelenke (P3.1 geliefert) | Fest und Scharnier mit optionalen Gelenkgrenzen im SDK; offen: Runtime/Editor, Schieber, Kugelgelenk; Feder/Dämpfer, Grenzen, Motoren; Lösen bei definierter Bruchkraft | Pendel, Tür, Kette, federnde Plattform und Motor; Constraint-Lebensdauer/Entfernen eines Körpers |
+| P3 – Gelenke (P3.2 geliefert) | Fest und Scharnier mit optionalen Grenzen in SDK, Level, Runtime, Editor und MCP; offen: statische Anker, freier Pivot, Schieber, Kugelgelenk; Feder/Dämpfer, Grenzen, Motoren; Lösen bei definierter Bruchkraft | Pendel, Tür, Kette, federnde Plattform und Motor; Constraint-Lebensdauer/Entfernen eines Körpers |
 | P4 – Editor, SDK und KI | Physik-Reiter, Form-Vorschau, Material-Presets, Drag-and-Drop, Collider-/Kontakt-/Ray-Debug, Gizmos, gemeinsamer Inspector-/MCP-Command, Undo/Redo | Echter Editor-Smoke, Speichern/Öffnen/Play/Stop, unveränderte Quelldateien, Screenshots bei großen/kleinen Fenstern |
 | P5 – Erweiterungen | Ragdolls auf Skeletten und bewegte Plattformen, einfache Fahrzeug-Constraints; später Soft Bodies/Stoff nur bei tatsächlichem Bedarf | Ragdoll fällt plausibel; Performance separat belegt; optionale Features belasten kleine Projekte nicht |
 
@@ -623,6 +660,6 @@ die Kollisionsform korrekt drehen, nicht nur das sichtbare Mesh.
 
 ## Grenzen
 
-Noch offen: restlicher API-Ausbau, weitere Gelenktypen und Runtime-Anbindung, vollständige Editor-Anbindung und Leistungs-/Determinismusmessungen auf Zielhardware.
+Noch offen: restlicher API-Ausbau, weitere Gelenktypen und fortgeschrittene Runtime-Anbindung, vollständige Editor-Anbindung und Leistungs-/Determinismusmessungen auf Zielhardware.
 Die vorhandene Runtime-Physik bleibt bis zum bestandenen Kompatibilitäts- und
 Plattformtest aktiv.

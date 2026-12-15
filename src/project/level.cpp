@@ -2,6 +2,7 @@
 #include "document_files.hpp"
 #include "document_validation.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <exception>
 #include <limits>
@@ -335,6 +336,49 @@ const LevelGenerator* LevelGenerators::find(const std::string& id, int version) 
     return found == entries_.end() || found->second.version != version ? nullptr : &found->second.generator;
 }
 
+namespace {
+bool validJoint(const LevelJoint& joint, std::string& error) {
+    if (!validId(joint.id) || !validId(joint.a) || !validId(joint.b) || joint.a == joint.b)
+        return fail(error, "Invalid joint identity or endpoints");
+    if (joint.kind == "fixed") {
+        if (joint.axis != "z" || joint.limitDegrees)
+            return fail(error, "Fixed joints cannot specify a hinge axis or limit");
+    } else if (joint.kind == "hinge") {
+        if (joint.axis != "x" && joint.axis != "y" && joint.axis != "z")
+            return fail(error, "Hinge axis must be x, y or z");
+        if (joint.limitDegrees && !inRange(*joint.limitDegrees, 1, 179))
+            return fail(error, "Hinge limit must be between 1 and 179 degrees");
+    } else return fail(error, "Joint kind must be fixed or hinge");
+    return true;
+}
+}
+
+Json levelJointJson(const LevelJoint& joint) {
+    Json value = objectValue();
+    value.obj["id"] = stringValue(joint.id);
+    value.obj["a"] = stringValue(joint.a);
+    value.obj["b"] = stringValue(joint.b);
+    value.obj["kind"] = stringValue(joint.kind);
+    value.obj["axis"] = stringValue(joint.axis);
+    value.obj["limitDegrees"] = joint.limitDegrees ? numberValue(*joint.limitDegrees) : Json{};
+    return value;
+}
+
+bool parseLevelJoint(const Json& value, LevelJoint& output, std::string& error) {
+    error.clear();
+    if (!exactFields(value, {"id","a","b","kind","axis","limitDegrees"}) ||
+        !value.at("id").isString() || !value.at("a").isString() || !value.at("b").isString() ||
+        !value.at("kind").isString() || !value.at("axis").isString() ||
+        (!value.at("limitDegrees").isNull() && !value.at("limitDegrees").isNumber()))
+        return fail(error, "Invalid joint document fields");
+    LevelJoint candidate{value.at("id").str, value.at("a").str, value.at("b").str,
+        value.at("kind").str, value.at("axis").str, {}};
+    if (value.at("limitDegrees").isNumber()) candidate.limitDegrees = value.at("limitDegrees").number;
+    if (!validJoint(candidate, error)) return false;
+    output = std::move(candidate);
+    return true;
+}
+
 bool validateLevel(const LevelDocument& level, const Manifest& manifest, std::string& error) {
     error.clear();
     if (!validateManifest(manifest, error)) return false;
@@ -359,6 +403,17 @@ bool validateLevel(const LevelDocument& level, const Manifest& manifest, std::st
     for (const auto& placement : level.authored) {
         if (!validPlacement(placement, assets, error)) return false;
         if (!ids.insert(placement.id).second) return fail(error, "Duplicate authored placement: " + placement.id);
+    }
+    if (level.joints.size() > maxLevelJoints) return fail(error, "Too many level joints");
+    std::set<std::string> jointIds;
+    std::set<std::pair<std::string, std::string>> pairs;
+    for (const auto& joint : level.joints) {
+        if (!validJoint(joint, error)) return false;
+        if (!ids.count(joint.a) || !ids.count(joint.b))
+            return fail(error, "Joint endpoints must be authored placements: " + joint.id);
+        if (!jointIds.insert(joint.id).second ||
+            !pairs.insert(std::minmax(joint.a, joint.b)).second)
+            return fail(error, "Duplicate joint ID or connection: " + joint.id);
     }
     for (const auto& change : level.overrides) {
         if (!validId(change.targetId) || !targets.insert(change.targetId).second || ids.count(change.targetId))
@@ -398,6 +453,11 @@ bool encodeLevel(const LevelDocument& level, const Manifest& manifest,
     root.obj["overrides"] = std::move(overrides);
     root.obj["world"] = level.world ? worldJson(*level.world) : Json{};
     if (level.camera != LevelCamera::Behind) root.obj["camera"] = stringValue(levelCameraName(level.camera));
+    if (!level.joints.empty()) {
+        auto joints = arrayValue();
+        for (const auto& joint : level.joints) joints.arr.push_back(levelJointJson(joint));
+        root.obj["joints"] = std::move(joints);
+    }
     auto candidate = fuhglgraphics::io::writeJson(root) + "\n";
     if (candidate.size() > maxLevelBytes) return fail(error, "Level document exceeds 1 MiB");
     output = std::move(candidate);
@@ -434,6 +494,17 @@ bool decodeLevel(const std::string& json, const Manifest& manifest,
         if (!root.at("camera").isString() || !parseLevelCamera(root.at("camera").str, candidate.camera))
             return fail(error, "Invalid level camera (behind, above or eyes)");
         root.obj.erase("camera");
+    }
+    if (!legacy && root.isObject() && root.contains("joints")) {
+        const auto& joints = root.at("joints");
+        if (!joints.isArray() || joints.arr.size() > maxLevelJoints)
+            return fail(error, "Invalid level joints array");
+        for (const auto& value : joints.arr) {
+            LevelJoint joint;
+            if (!parseLevelJoint(value, joint, error)) return false;
+            candidate.joints.push_back(std::move(joint));
+        }
+        root.obj.erase("joints");
     }
     if (!(legacy ? exactFields(root, {"formatVersion", "id", "mode", "authored", "generator", "overrides"})
                  : exactFields(root, {"formatVersion", "id", "mode", "authored", "generator", "overrides", "world"})) ||

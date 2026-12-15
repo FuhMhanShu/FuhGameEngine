@@ -57,6 +57,23 @@ std::optional<std::size_t> DynamicBodies::bodyIndex(BodyHandle handle) const noe
     return {};
 }
 
+std::optional<JointHandle> DynamicBodies::connect(std::size_t a, std::size_t b, JointType type,
+        const BodyPose& frame, std::optional<HingeLimits> limits) {
+    if (!bullet_ || a >= bodies_.size() || b >= bodies_.size() || a == b ||
+        bodies_[a].state.lost || bodies_[b].state.lost) return {};
+    JointDescription description;
+    description.type = type;
+    description.a = bodies_[a].handle;
+    description.b = bodies_[b].handle;
+    description.worldFrame = frame;
+    description.hingeLimits = limits;
+    return bullet_->world->addJoint(description);
+}
+
+std::optional<JointState> DynamicBodies::jointState(JointHandle handle) const noexcept {
+    return bullet_ ? bullet_->world->jointState(handle) : std::nullopt;
+}
+
 bool DynamicBodies::add(const BodySettings& settings, Vec3 center, CollisionWorld& world, std::size_t& index) {
     if (!settings.valid() || !finite(center) || bodies_.size() >= maxBodies ||
         (bullet_ && &world != &bullet_->source)) return false;

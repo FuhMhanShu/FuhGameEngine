@@ -67,7 +67,9 @@ jobs:
           FUHGL_BACKEND: surfaceless
           EGL_PLATFORM: surfaceless
           LIBGL_ALWAYS_SOFTWARE: "1"
-        run: python3 tools/editor/smoke.py ./build/fuhgame_editor examples/editor_demo build/editor-screenshots
+        run: |
+          python3 tools/editor/smoke.py ./build/fuhgame_editor examples/editor_demo build/editor-screenshots
+          timeout 60 ./build/fuhgame_player build/editor-screenshots/joint-project --once
       - name: Install libraries and CMake packages
         run: cmake --install build --config Release --prefix "${{ runner.temp }}/engine-sdk"
       - name: Configure a separate game project
