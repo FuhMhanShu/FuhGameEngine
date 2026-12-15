@@ -559,6 +559,80 @@ bool jointChecks(const fs::path& source) {
     return true;
 }
 
+// Geometry edits are atomic, independent of drive settings, and persist
+// only after saving. Every supported joint kind uses the same transaction.
+bool jointGeometryChecks(const fs::path& source) {
+    std::string error; Json response;
+    TempDir temporary{makeTemp("fuhgame-joint-geometry-test-")};
+    if (temporary.path.empty()) return false;
+    fs::copy(source, temporary.path, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    ed::Session session;
+    const auto call = [&](const std::string& command) { return session.console(command,response,error); };
+    const auto check = [&](bool ok,const char* message) { if(!ok) std::cerr<<message<<": "<<error<<'\n'; return ok; };
+    if (!check(session.open(temporary.path,error) &&
+        call(R"(body_create {"id":"base","shape":"box","stationary":true,"translation":[0,5,0]})") &&
+        call(R"(body_create {"id":"arm","shape":"box","translation":[2,5,0]})") &&
+        call(R"(level_place {"id":"slide","prefabAsset":"arm","translation":[-2,5,0]})") &&
+        call(R"(level_place {"id":"spring","prefabAsset":"arm","translation":[0,3,0]})") &&
+        call(R"(level_place {"id":"ball","prefabAsset":"arm","translation":[0,7,0]})") &&
+        call(R"(level_place {"id":"fixed","prefabAsset":"arm","translation":[0,5,2]})") &&
+        call(R"(joint_create {"id":"hinge","a":"base-1","b":"arm-1","kind":"hinge","axis":"y","limitDegrees":45,"servo":{"target":10,"maxSpeed":90,"maxEffort":100},"breakLimits":{"forceNewtons":100000}})") &&
+        call(R"(joint_create {"id":"slider","a":"base-1","b":"slide","kind":"slider","axis":"y","travelMeters":[-1,2],"sliderMotor":{"speedMetersPerSecond":1.5,"maxForce":100}})") &&
+        call(R"(joint_create {"id":"shock","a":"base-1","b":"spring","kind":"spring","axis":"y","travelMeters":[-1,2],"spring":{"stiffnessNewtonsPerMeter":40,"dampingNewtonSecondsPerMeter":8,"equilibriumMeters":0.5}})") &&
+        call(R"(joint_create {"id":"ball","a":"base-1","b":"ball","kind":"ball"})") &&
+        call(R"(joint_create {"id":"fixed","a":"base-1","b":"fixed","kind":"fixed"})"),"Create independent geometries")) return false;
+    const auto original = fileText(temporary.path/"levels/workshop.json");
+    const auto encoded=[&](size_t i){return fuhglgraphics::io::writeJson(fuhgame::project::levelJointJson(session.level().joints[i]),0);};
+    const auto before=encoded(0);
+    const auto history=session.replayLog().size();
+    if (!check(call(R"(joint_set_geometry {"id":"hinge","pivotOffset":[0.125,1.5,-0.25],"axis":"x","limitDegrees":30})") &&
+        session.level().joints[0].axis=="x" && session.level().joints[0].limitDegrees==30 &&
+        session.level().joints[0].pivotOffset==std::array<double,3>{.125,1.5,-.25} &&
+        session.level().joints[0].servo->target==10 && session.level().joints[0].breakLimits->forceNewtons==100000 &&
+        session.level().joints[0].a=="base-1" && session.level().joints[0].b=="arm-1" &&
+        session.replayLog().size()==history+1,"One atomic geometry patch preserves drive and endpoints")) return false;
+    const auto patched=encoded(0);
+    if (!check(call("command_undo")&&encoded(0)==before&&call("command_redo")&&encoded(0)==patched,"Geometry undo/redo")) return false;
+    const auto depth=session.replayLog().size();
+    for(const char* invalid:{
+        R"(joint_set_geometry {"id":"hinge","axis":"w"})",
+        R"(joint_set_geometry {"id":"hinge","axis":null})",
+        R"(joint_set_geometry {"id":"hinge","limitDegrees":5})",
+        R"(joint_set_geometry {"id":"hinge","pivotOffset":[1,2]})",
+        R"(joint_set_geometry {"id":"hinge","kind":"ball"})",
+        R"(joint_set_geometry {"id":"hinge","travelMeters":[-1,1]})",
+        R"(joint_set_geometry {"id":"hinge"})",
+        R"(joint_set_geometry {"id":"missing","pivotOffset":null})",
+        R"(joint_set_geometry {"id":"shock","travelMeters":[-1,0]})",
+        R"(joint_set_geometry {"id":"ball","axis":"x"})",
+        R"(joint_set_geometry {"id":"fixed","limitDegrees":45})",
+        R"(command_batch {"commands":[{"tool":"joint_set_geometry","arguments":{"id":"hinge","pivotOffset":null}},{"tool":"joint_set_geometry","arguments":{"id":"slider","travelMeters":[1,2]}}]})"
+    }) if(!check(!call(invalid)&&encoded(0)==patched&&session.replayLog().size()==depth,"Reject invalid geometry without history")) return false;
+    if (!check(call(R"(joint_set_geometry {"id":"slider","axis":"z","travelMeters":[0,3.5]})") &&
+        session.level().joints[1].travelMeters==std::array<double,2>{0,3.5} &&
+        session.level().joints[1].sliderMotor->maxForce==100 &&
+        call(R"(joint_set_geometry {"id":"shock","axis":"x","travelMeters":null})") &&
+        !session.level().joints[2].travelMeters && session.level().joints[2].spring->equilibriumMeters==.5 &&
+        call(R"(joint_set_geometry {"id":"ball","pivotOffset":[1,0,0]})") &&
+        call(R"(joint_set_geometry {"id":"fixed","pivotOffset":[0,1,0]})") &&
+        call(R"(joint_set_geometry {"id":"hinge","pivotOffset":null,"limitDegrees":null})") &&
+        !session.level().joints[0].pivotOffset && !session.level().joints[0].limitDegrees &&
+        call("command_undo") && encoded(0)==patched &&
+        fileText(temporary.path/"levels/workshop.json")==original &&
+        call("project_save"),"Independent geometries, free travel, reset and save")) return false;
+    ed::Session reopened;
+    if(!check(reopened.open(temporary.path,error)&&reopened.level().joints.size()==5 &&
+        fuhglgraphics::io::writeJson(fuhgame::project::levelJointJson(reopened.level().joints[0]),0)==patched,"Reload geometry")) return false;
+    if(!fuhgame::physics::World::backendAvailable())
+        return check(!reopened.console("game_play",response,error)&&error.find("Bullet")!=std::string::npos,"No silent solver fallback");
+    const auto saved=fileText(temporary.path/"levels/workshop.json");
+    return check(reopened.console("game_play",response,error)&&response.at("joints").size()==5&&
+        response.at("joints")[0].at("active").asBool()&&
+        reopened.console(R"(game_step {"ticks":10})",response,error)&&
+        reopened.console("game_stop",response,error)&&fileText(temporary.path/"levels/workshop.json")==saved,
+        "Native solver can use edited geometries without changing level files");
+}
+
 // Stationary blocks participate in authoring, document transactions and the
 // native runtime exactly like a normal endpoint, but never become moving bodies.
 bool anchorChecks(const fs::path& source) {
@@ -1114,7 +1188,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
-    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !bodyInspectorChecks(argv[1]) || !materialChecks(argv[1]) || !colliderChecks(argv[1]) || !jointChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
+    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !bodyInspectorChecks(argv[1]) || !materialChecks(argv[1]) || !colliderChecks(argv[1]) || !jointChecks(argv[1]) || !jointGeometryChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;
@@ -1135,7 +1209,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 46, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 47, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);

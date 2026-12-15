@@ -202,6 +202,17 @@ int main() {
     fuhgame::project::LevelBodyProperties parsedProperties;
     if (!fuhgame::project::parseLevelBodyProperties(fuhgame::project::levelBodyPropertiesJson(properties),parsedProperties,error) ||
         parsedProperties.mass!=3.125 || parsedProperties.friction!=.75 || parsedProperties.continuousCollision) return 1;
+    // Public level geometry codec is also available without Bullet.
+    fuhgame::project::LevelJoint geometry, parsedGeometry;
+    geometry.id="adjustable"; geometry.a="post"; geometry.b="arm";
+    geometry.kind="hinge"; geometry.axis="x";
+    geometry.limitDegrees=72.125;
+    geometry.pivotOffset=std::array<double,3>{.125,-.375,.5};
+    geometry.servo=fuhgame::project::LevelServo{20,90,100,{}};
+    if (!fuhgame::project::parseLevelJoint(fuhgame::project::levelJointJson(geometry),parsedGeometry,error) ||
+        parsedGeometry.axis!="x" || parsedGeometry.pivotOffset!=geometry.pivotOffset ||
+        parsedGeometry.limitDegrees!=geometry.limitDegrees || !parsedGeometry.servo ||
+        parsedGeometry.servo->target!=20) return 1;
     return std::string_view(versions.engineVersion) == EXPECTED_ENGINE_VERSION
         && !std::string_view(versions.graphicsVersion).empty() ? 0 : 1;
 }

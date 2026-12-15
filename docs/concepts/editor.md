@@ -82,7 +82,7 @@ Die GL-3.3-Oberfläche nutzt die gepinnten FuhGlGraphics-Widgets und den FuhGLCo
 
 Aufbau des Fensters (Referenzgröße 1120 × 720, dynamisch skalierbar): oben Titel, Status (Projekt, Level, gespeichert/Spiel läuft) und die Knöpfe Spielen/Stopp, Pause/Weiter, Rückgängig, Wiederholen, Speichern und Hilfe; links „Szene“ (Platzierungen) und „Bausteine“ (Manifest-Assets); in der Mitte die „3D-Ansicht“; rechts die Reiter „Objekt“ (Inspector), „Welt“ (Dungeon-Generator), „Räume“ (Raum-Overrides und Spawn-Regeln), „Dinge“ (Epochen-Objekte), „Spiel“ (Bälle, Kisten, Auslöser) und „Physik“ (Eigenschaften ausgewählter Körper); unten „Meldungen“ mit Befehlszeile. Knöpfe haben Tooltips, Meldungen erscheinen als deutsche Sätze (Konsolenbefehle zeigen `OK >`/`FEHLER >` mit JSON). Tastenkürzel: Strg+Z, Strg+Y, Strg+S, Entf (Objekt löschen), Esc (Hilfe schließen). Der Laufzeitpfad für Spiele bleibt GL 3.1. Details zur [Fensteranpassung, Mausumrechnung und 3D-Projektion](editor-window.md) mit Screenshots und Regressionstests. Die [frei steuerbare Editor-Kamera](editor-camera.md) bietet Drehen, Verschieben, Zoom, Übersicht und Objekt-Fokus getrennt vom Spiel.
 
-Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nutzt newline-delimited JSON-RPC 2.0 mit `initialize`, `ping`, `tools/list` und `tools/call`. Beide verwenden dieselbe Session und dieselben stabilen IDs, Validierungen und Commands. Kein Fernzugriff auf eine bereits geöffnete GUI und keine gleichzeitige Bearbeitung desselben Projektordners: der MCP-Host öffnet eine eigene Session. Der Host akzeptiert keine beliebigen Pfade oder ausführbaren Skripte. `project_save` schreibt das Manifest (nur wenn geändert) und das Startlevel; alle anderen Commands bleiben im Speicher. Einzige Ausnahme sind die von `geo_import` heruntergeladenen Dateien. Undo/Redo laufen über die `CommandStack` aus FuhGlGraphics: jede Dokumentänderung ist ein Command mit vollständigem Vorher-/Nachher-Zustand des Level-Dokuments, begrenzt auf 32 Schritte; ein Log hält die letzten 256 Execute-/Undo-/Redo-Einträge. Ein fehlgeschlagenes Undo oder Redo lässt das Dokument unverändert. Undo/Redo stellen auch die Auswahl wieder her. `command_batch` führt bis zu 64 Edit-Edit-Commands (`level_set_transform`, `level_place`, `level_delete`, `level_duplicate`, `level_snap_to_ground`, `world_set_dungeon`, `world_clear`, `level_set_camera`, `dungeon_room_override`, `dungeon_spawn_rules`, `joint_create`, `joint_delete`, `joint_set_motor`, `joint_set_slider_motor`, `joint_set_servo`) als eine Transaktion aus: alle gelingen und bilden einen Undo-Schritt, sonst ändert sich nichts. Änderungen ohne Wirkung erzeugen keinen Eintrag. Die Replay-Datensätze (`{"cmd", "arguments"}`) aus `command_history` bauen das Dokument auf dem ungespeicherten Ausgangsprojekt in derselben Reihenfolge wieder auf. Generierte Platzierungen werden über Hybrid-Overrides geändert; Generatoren müssen nativ registriert sein (die Shell liefert noch keine Fachgeneratoren mit).
+Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nutzt newline-delimited JSON-RPC 2.0 mit `initialize`, `ping`, `tools/list` und `tools/call`. Beide verwenden dieselbe Session und dieselben stabilen IDs, Validierungen und Commands. Kein Fernzugriff auf eine bereits geöffnete GUI und keine gleichzeitige Bearbeitung desselben Projektordners: der MCP-Host öffnet eine eigene Session. Der Host akzeptiert keine beliebigen Pfade oder ausführbaren Skripte. `project_save` schreibt das Manifest (nur wenn geändert) und das Startlevel; alle anderen Commands bleiben im Speicher. Einzige Ausnahme sind die von `geo_import` heruntergeladenen Dateien. Undo/Redo laufen über die `CommandStack` aus FuhGlGraphics: jede Dokumentänderung ist ein Command mit vollständigem Vorher-/Nachher-Zustand des Level-Dokuments, begrenzt auf 32 Schritte; ein Log hält die letzten 256 Execute-/Undo-/Redo-Einträge. Ein fehlgeschlagenes Undo oder Redo lässt das Dokument unverändert. Undo/Redo stellen auch die Auswahl wieder her. `command_batch` führt bis zu 64 Edit-Edit-Commands (`level_set_transform`, `level_place`, `level_delete`, `level_duplicate`, `level_snap_to_ground`, `world_set_dungeon`, `world_clear`, `level_set_camera`, `dungeon_room_override`, `dungeon_spawn_rules`, `joint_create`, `joint_set_geometry`, `joint_delete`, `joint_set_motor`, `joint_set_slider_motor`, `joint_set_servo`) als eine Transaktion aus: alle gelingen und bilden einen Undo-Schritt, sonst ändert sich nichts. Änderungen ohne Wirkung erzeugen keinen Eintrag. Die Replay-Datensätze (`{"cmd", "arguments"}`) aus `command_history` bauen das Dokument auf dem ungespeicherten Ausgangsprojekt in derselben Reihenfolge wieder auf. Generierte Platzierungen werden über Hybrid-Overrides geändert; Generatoren müssen nativ registriert sein (die Shell liefert noch keine Fachgeneratoren mit).
 
 | Tool | Zweck |
 | --- | --- |
@@ -108,6 +108,7 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `material_set_preset` | Eigene Level-Vorlage speichern oder mit null löschen |
 | `body_set_material` | Kontaktwerte eines festen oder beweglichen Körpers setzen (Werte, Vorlagen-ID oder null) |
 | `body_set_collider` | Geometrie, Maße und Versatz einer Körperinstanz setzen oder mit null zurücksetzen; Undo, Batch und MCP |
+| `joint_set_geometry` | ID und Teilmenge von pivotOffset, axis, limitDegrees, travelMeters; atomar/Undo, Antriebe bleiben erhalten |
 | `joint_set_break` | `id`, `breakLimits`: Kraft-/Momentgrenze für jede Verbindung, null deaktiviert; Undo, laufender Snapshot unverändert |
 | `joint_set_spring` | Authored Federwerte per ID ändern (k, c, Ruhelage); undo-fähig, laufender Snapshot bleibt unverändert |
 | `joint_list` | Gespeicherte Verbindungen mit stabilen Platzierungs-IDs lesen |
@@ -601,3 +602,18 @@ und neu laden. Erst Übernehmen ändert den Körper; Zurücksetzen erbt
 darunterliegende Werte. Auch feste Körper sind editierbar, während des
 Spiels bleiben Eingaben gesperrt. [Tutorial 18](../tutorials/18-kontaktmaterialien.md).
 
+
+
+### Gelenkgeometrie (P4.4)
+
+**Spiel → Verbindungen → Gelenk bearbeiten** bearbeitet das gewählte
+Gelenk per ID. Die XYZ-Griffe nutzen Projektion und Ziehlogik des
+Transform-Gizmos in logischen Pixeln; der Vorschaupunkt liegt am
+tatsächlichen Start-Pivot. Numerische Eingaben und 25-cm-Raster sind
+optional. Hinge-Winkel und Schieber-/Federwege werden in der Startpose
+gezeichnet. Der Entwurf bleibt lokal, Escape setzt den laufenden Zug
+zurück. Übernehmen erzeugt einen einzelnen `joint_set_geometry`-Command
+mit normaler Parser-Validierung und Undo/Redo. Ungültige Geometrie kann
+nicht übernommen werden; gespeicherte Linien bleiben sichtbar. Kein
+Gelenk wird neu erstellt, und im Play-Modus sind die Felder gesperrt.
+[Tutorial 19](../tutorials/19-gelenkgeometrie.md).

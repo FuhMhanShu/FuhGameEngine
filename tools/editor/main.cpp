@@ -256,7 +256,7 @@ public:
         image.endTool = [this] { finishGizmo(); };
         image.cancelTool = [this] { cancelGizmo(); };
         image.overlay = [this](ui::Batch2D& batch) {
-            if (showGizmos()) gizmo::render(batch,gizmoLayout(),gizmoDrag_.active()?gizmoDrag_.activeAxis:-1);
+            if (showGizmos()) gizmo::render(batch,gizmoLayout(),jointPivotDrag_.active()?jointPivotDrag_.activeAxis:gizmoDrag_.active()?gizmoDrag_.activeAxis:-1);
         };
 
         // View-only controls sit in the viewport title bar, not on the 3D
@@ -301,6 +301,7 @@ public:
         buildThingsTab();
         buildGameTab();
         buildJointTab();
+        buildJointGeometryTab();
         buildServoTab();
         buildBreakTab();
         buildPhysicsTab();
@@ -327,7 +328,7 @@ public:
         // grow in both directions but cap vertical expansion to stay compact.
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
-        for (auto* p : {generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, help_, consolePanel_})
+        for (auto* p : {generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -335,7 +336,7 @@ public:
         return true;
     }
     bool command(const std::string& line) {
-        if (gizmoDrag_.active()) view_->cancelGesture();
+        if (gizmoDrag_.active() || jointPivotDrag_.active()) view_->cancelGesture();
         Json result; std::string error;
         const bool ok = session_.console(line, result, error);
         report(line, ok, result, error);
@@ -433,9 +434,9 @@ public:
             control->fontScale = editor_style::typography(1.f, uiRoot.scale);
             cameraRight -= controlWidth+4.f;
         }
-        for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_})
+        for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_})
             panel->rect = layout.inspector();
-        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -667,6 +668,26 @@ public:
     /// room tabs retain their room-picking workflow, with no tool interference.
     void viewportClicked(float x, float y) {
         if (session_.play().running()) return;
+        if(jointGeometryTab_->visible) {
+            const auto projection=editProjection();
+            if(!projection)return;
+            int nearest=-1;float distance=14.f;
+            for(std::size_t i=0;i<jointGeometryIds_.size();++i) {
+                const auto& joint=session_.level().joints[i];
+                const auto preview=joint.id==jointGeometryId_?jointGeometryDraft():std::optional<fuhgame::project::LevelJoint>{};
+                const auto pivot=jointRestPivot(preview?*preview:joint);
+                if(!pivot)continue;
+                const auto projected=projection->project(*pivot);
+                if(projected && math::length(*projected-math::Vec2{x,y})<distance) {
+                    distance=math::length(*projected-math::Vec2{x,y});nearest=int(i);
+                }
+            }
+            if(nearest>=0) {
+                jointGeometryList_->selected=nearest;
+                jointGeometryList_->ensureVisible(nearest);
+            }
+            return; // camera clicks must not leave the joint editor
+        }
         if (tab_!=1 && tab_!=2) {
             if (auto id=pickPlacement(x,y)) {
                 auto args=objectJson();args.obj["id"]=stringJson(*id);
@@ -744,6 +765,34 @@ public:
             const auto travel=axis==3?math::Vec2{0,-amount}:math::normalize(start-layout.pivot)*amount;
             for(int i=1;i<=5;++i)path.push_back(start+travel*(float(i)/5.f));
         }
+        if(jointGeometryTab_->visible) {
+            const auto* joint=selectedJointGeometry();
+            if(!joint)return false;
+            const auto before=fuhgame::project::levelJointJson(*joint);
+            const auto historySize=session_.history().log().size();
+            const auto old=jointGeometryDraft();
+            if(!old)return false;
+            const auto oldGeometry=fuhgame::project::levelJointJson(*old);
+            input.moveLogical(start.x,start.y);
+            input.mouseButton(fuhgl::MouseButton::Left,fuhgl::Action::Press);
+            if(!jointPivotDrag_.active()) {
+                input.mouseButton(fuhgl::MouseButton::Left,fuhgl::Action::Release);return false;
+            }
+            for(const auto& p:path) input.moveLogical(p.x,p.y);
+            const auto* during=selectedJointGeometry();
+            const bool detached=during && io::writeJson(fuhgame::project::levelJointJson(*during))==io::writeJson(before) &&
+                session_.history().log().size()==historySize;
+            if(cancel) {
+                ui::Event escape;escape.type=ui::EventType::Key;escape.key=ui::KeyEscape;escape.keyDown=true;
+                uiRoot.dispatch(escape);
+            }
+            input.mouseButton(fuhgl::MouseButton::Left,fuhgl::Action::Release);
+            const auto* after=selectedJointGeometry();const auto next=jointGeometryDraft();
+            if(!detached || jointPivotDrag_.active() || !after || !next ||
+               io::writeJson(fuhgame::project::levelJointJson(*after))!=io::writeJson(before) || session_.history().log().size()!=historySize)return false;
+            const bool unchanged=io::writeJson(fuhgame::project::levelJointJson(*next))==io::writeJson(oldGeometry);
+            return cancel?unchanged:!unchanged;
+        }
         const auto* placement=selectedPlacement();
         if(!placement)return false;
         const std::string id=placement->id;
@@ -814,10 +863,10 @@ public:
     bool clickJointCombo(editor_window::Input& input, const std::string& field, int row) {
         ui::ComboBox* box = field == "first" ? jointA_ : field == "second" ? jointB_ :
                             field == "kind" ? jointKind_ : field == "axis" ? jointAxis_ : field == "pivot" ? jointPivot_ : field == "motor" ? jointMotor_ : field == "servo-joint" ? servoJoint_ :
-                            field == "servo-trigger" ? servoTrigger_ : field == "servo-phase" ? servoPhase_ : field == "collider" ? colliderShape_ : field == "material" ? materialPreset_ : nullptr;
+                            field == "servo-trigger" ? servoTrigger_ : field == "servo-phase" ? servoPhase_ : field == "collider" ? colliderShape_ : field == "material" ? materialPreset_ : field == "geometry-axis" ? jointGeometryAxis_ : nullptr;
         uiRoot.layout();
-        if(field=="collider" || field=="material") {
-            auto* activePanel=field=="collider"?colliderTab_:materialTab_;
+        if(field=="collider" || field=="material" || field=="geometry-axis") {
+            auto* activePanel=field=="collider"?colliderTab_:field=="material"?materialTab_:jointGeometryTab_;
             const auto inspector=editor_window::ShellLayout(uiRoot).inspector();
             // The input target must use the inspector's real resized bounds,
             // not its original 1120x720 reference rectangle over the viewport.
@@ -825,7 +874,7 @@ public:
                std::abs(activePanel->abs.w-inspector.w)>1.f ||
                std::abs(activePanel->abs.h-inspector.h)>1.f) return false;
         }
-        if ((!jointTab_->visible && !servoTab_->visible && !colliderTab_->visible && !materialTab_->visible) || !box || !box->enabled || row < 0 ||
+        if ((!jointTab_->visible && !servoTab_->visible && !colliderTab_->visible && !materialTab_->visible && !jointGeometryTab_->visible) || !box || !box->enabled || row < 0 ||
             row >= int(box->items.size()) || row >= box->maxVisibleItems ||
             int(box->items.size()) > box->maxVisibleItems) return false;
         const auto click = [&](float x, float y) {
@@ -850,6 +899,7 @@ public:
         if (colliderTab_->visible && axis >= 15 && axis < 21) field=colliderFields_[std::size_t(axis-15)];
         if (materialTab_->visible && axis >= 21 && axis < 23) field=materialFields_[std::size_t(axis-21)];
         if (materialTab_->visible && axis == 23) field=materialName_;
+        if (jointGeometryTab_->visible && axis>=24 && axis<29)field=jointGeometryFields_[std::size_t(axis-24)];
         if (servoTab_->visible && axis >= 3 && axis < 7) field=servoFields_[std::size_t(axis-3)];
         if (!field) return false;
         if (!field->enabled || value.empty()) return false;
@@ -1061,6 +1111,7 @@ private:
         auto& p = panel({826,102,282,508}, title); return p;
     }
     void showTab(int index) {
+        view_->cancelGesture();
         tab_ = index;
         objectTab_->visible = index == 0; generator_->visible = index == 1; roomsTab_->visible = index == 2;
         thingsTab_->visible = index == 3; gameTab_->visible = index == 4;
@@ -1069,6 +1120,7 @@ private:
         materialTab_->visible = false;
         if (index == 5) refreshPhysics();
         jointTab_->visible = false;
+        jointGeometryTab_->visible = false;
         servoTab_->visible = false;
         breakTab_->visible = false;
         for (int i = 0; i < tabCount; ++i) static_cast<editor_style::Button*>(tabButtons_[i])->active = i == index;
@@ -1447,7 +1499,6 @@ private:
             jointSpringFields_[i]=&field;
         }
         jointCreate_ = &button(panel,{0,319,266,28},"Verbinden",[this]{ createJoint(); });
-        addLabel(panel,{0,350,266,18},"Deine Verbindungen",1.f);
         jointList_ = &panel.add<ui::ListBox>(); jointList_->rect = {0,369,266,47};
         jointList_->itemHeight = 24; jointList_->fontScale = 1.f;
         jointRemove_ = &button(panel,{0,420,130,28},"Verbindung lösen",[this] {
@@ -1473,14 +1524,215 @@ private:
                 invoke(session_.play().running() ? "game_joint_motor" : "joint_set_motor",args);
             }
         });
-        jointHint_ = &addLabel(panel,{0,450,266,18},"Farbe zeigt Verbindungsart",1.f);
-        jointHint_->color = editor_style::mutedText;
+        jointGeometryOpen_=&button(panel,{0,453,266,27},"Gelenk bearbeiten",[this]{
+            const int row=jointList_->selected.get();
+            if(row<0 || row>=int(session_.level().joints.size())) return;
+            jointGeometryId_=session_.level().joints[std::size_t(row)].id;
+            jointTab_->visible=false; jointGeometryTab_->visible=true;
+            refreshJointGeometry();updateTools();
+        });
+        jointGeometryOpen_->tooltip="Punkt mit den XYZ-Griffen verschieben; Achse und Grenzen frei einstellen.";
+        // Keep the creation feedback as a tooltip without crowding the list.
+        jointHint_ = &addLabel(panel,{0,350,266,18},"Deine Verbindungen",1.f);
+        jointHint_->color=editor_style::mutedText;
         for (auto* control : {jointA_,jointB_,jointKind_,jointPivot_,jointMotor_}) control->selected.onChanged().connect([this]{ updateJointControls(); });
         jointList_->selected.onChanged().connect([this]{ loadJointMotorPreset(); updateJointControls(); });
     }
 
-    // The inspector works on the chosen placement, not the shared asset. Its
-    // data comes from the same read/write commands exposed to console and MCP.
+    /// The geometry editor works on a detached draft. Moving a handle is
+    /// just another way of typing its offset; only Apply is a document edit.
+    void buildJointGeometryTab() {
+        auto& pane=tabPanel("GELENKGEOMETRIE");
+        jointGeometryTab_=&pane;
+        button(pane,{0,0,266,27},"Zurück zu Verbindungen",[this]{
+            view_->cancelGesture();jointGeometryTab_->visible=false;jointTab_->visible=true;
+            refreshJoints();
+            const auto& joints=session_.level().joints;
+            const auto selected=std::find_if(joints.begin(),joints.end(),[&](const auto& joint){return joint.id==jointGeometryId_;});
+            if(selected!=joints.end()) {
+                jointList_->selected=int(selected-joints.begin());
+                jointList_->ensureVisible(jointList_->selected.get());
+            }
+            updateTools();
+        });
+        jointGeometryList_=&pane.add<ui::ListBox>();
+        jointGeometryList_->rect={0,34,266,58};jointGeometryList_->itemHeight=23;jointGeometryList_->fontScale=1.f;
+        jointGeometryList_->tooltip="Wähle die Verbindung, nicht einen einzelnen Körper.";
+        jointGeometryKind_=&addLabel(pane,{0,100,266,20},"",1.f);
+        addLabel(pane,{0,129,266,18},"Punkt: Versatz in Metern",1.f);
+        for(int i=0;i<3;++i) {
+            addLabel(pane,{float(i*89),158,18,18},std::string(1,"XYZ"[i]),1.f);
+            auto& field=pane.add<ui::LineEdit>();field.rect={float(i*89+18),151,66,29};
+            field.maxLength=24;field.selectAllOnFocus=true;
+            field.tooltip="Versatz vom Mittelpunkt der Körper; Griff in der 3D-Ansicht ziehen.";
+            jointGeometryFields_[i]=&field;
+        }
+        jointGeometryCenter_=&button(pane,{0,188,130,27},"Punkt in Mitte",[this]{
+            for(int i=0;i<3;++i) jointGeometryFields_[i]->text=std::string("0");
+        });
+        jointGeometryReset_=&button(pane,{136,188,130,27},"Entwurf verwerfen",[this]{loadJointGeometry();});
+        addLabel(pane,{0,232,76,20},"Achse",1.f);
+        auto& axis=pane.add<editor_style::ComboBox>();jointGeometryAxis_=&axis;
+        axis.rect={78,225,188,29};axis.itemHeight=23;axis.fontScale=1.f;
+        axis.items={"X (waagerecht)","Y (senkrecht)","Z (waagerecht)"};
+        axis.tooltip="Weltachse für Scharnier, Schieber oder Feder. Keine Achse bei Fest/Kugel.";
+        jointGeometryLimited_=&pane.add<ui::Checkbox>();
+        jointGeometryLimited_->rect={0,264,266,25};jointGeometryLimited_->label="Bewegung begrenzen";
+        jointGeometryLimited_->fontScale=1.f;
+        jointGeometryLabels_[0]=&addLabel(pane,{0,300,130,18},"",1.f);
+        jointGeometryLabels_[1]=&addLabel(pane,{136,300,130,18},"",1.f);
+        for(int i=0;i<2;++i) {
+            auto& field=pane.add<ui::LineEdit>();field.rect={float(i*136),322,130,28};
+            field.maxLength=24;field.selectAllOnFocus=true;
+            jointGeometryFields_[3+i]=&field;
+        }
+        jointGeometrySnap_=&pane.add<ui::Checkbox>();
+        jointGeometrySnap_->rect={0,362,266,25};jointGeometrySnap_->label="Raster 25 cm";
+        jointGeometrySnap_->fontScale=1.f;jointGeometrySnap_->checked=true;
+        jointGeometryApply_=&button(pane,{0,395,266,30},"Geometrie übernehmen",[this]{applyJointGeometry();});
+        jointGeometryHint_=&addLabel(pane,{0,433,266,20},"XYZ-Griffe ziehen.",1.f);
+        jointGeometryHint_->tooltip="Änderungen bleiben Entwurf bis Übernehmen; Escape bricht den aktuellen Zug ab.";
+        jointGeometryList_->selected.onChanged().connect([this]{
+            if(loadingJointGeometry_) return;
+            view_->cancelGesture();
+            const int row=jointGeometryList_->selected.get();
+            jointGeometryId_=row>=0 && row<int(jointGeometryIds_.size())?jointGeometryIds_[std::size_t(row)]:"";
+            loadJointGeometry();
+        });
+        jointGeometryLimited_->checked.onChanged().connect([this]{if(!loadingJointGeometry_) updateJointGeometryControls();});
+    }
+    const fuhgame::project::LevelJoint* selectedJointGeometry() const {
+        const auto& joints=session_.level().joints;
+        const auto found=std::find_if(joints.begin(),joints.end(),[&](const auto& joint){return joint.id==jointGeometryId_;});
+        return found==joints.end()?nullptr:&*found;
+    }
+    void refreshJointGeometry() {
+        if(!jointGeometryTab_ || !jointGeometryTab_->visible) return;
+        loadingJointGeometry_=true;
+        jointGeometryIds_.clear();jointGeometryList_->items.clear();
+        int row=-1;
+        for(const auto& joint:session_.level().joints) {
+            if(joint.id==jointGeometryId_) row=int(jointGeometryIds_.size());
+            jointGeometryIds_.push_back(joint.id);
+            jointGeometryList_->items.push_back(joint.id+" ("+joint.kind+")");
+        }
+        jointGeometryList_->selected=row;
+        loadingJointGeometry_=false;loadJointGeometry();
+    }
+    void loadJointGeometry() {
+        const auto* joint=selectedJointGeometry();
+        loadingJointGeometry_=true;
+        const auto offset=joint && joint->pivotOffset?*joint->pivotOffset:std::array<double,3>{};
+        for(int i=0;i<3;++i) jointGeometryFields_[i]->text=numberText(offset[std::size_t(i)]);
+        jointGeometryAxis_->selected=joint && joint->axis=="x"?0:joint && joint->axis=="y"?1:2;
+        const bool hinge=joint && joint->kind=="hinge";
+        const bool linear=joint && (joint->kind=="slider" || joint->kind=="spring");
+        jointGeometryLimited_->checked=joint && (joint->limitDegrees.has_value() || joint->travelMeters.has_value());
+        const auto travel=joint && joint->travelMeters?*joint->travelMeters:std::array<double,2>{-1.,1.};
+        jointGeometryFields_[3]->text=numberText(hinge?joint->limitDegrees.value_or(90.):travel[0]);
+        jointGeometryFields_[4]->text=numberText(travel[1]);
+        jointGeometryLabels_[0]->text=hinge?"+/- Grad":linear?"Min. (m)":"";
+        jointGeometryLabels_[1]->text=linear?"Max. (m)":"";
+        const std::string kind=!joint?"Keine Verbindung":joint->kind=="fixed"?"Fest":joint->kind=="ball"?"Kugelgelenk":hinge?"Scharnier":joint->kind=="spring"?"Feder / Dämpfer":"Schieber";
+        jointGeometryKind_->text=joint?kind+": "+joint->a+" + "+joint->b:kind;
+        jointGeometryKind_->tooltip=jointGeometryKind_->text.get();
+        loadingJointGeometry_=false;updateJointGeometryControls();
+    }
+    void updateJointGeometryControls() {
+        const auto* joint=selectedJointGeometry();
+        const bool edit=joint && !session_.play().running();
+        const bool hinge=joint && joint->kind=="hinge";
+        const bool linear=joint && (joint->kind=="slider" || joint->kind=="spring");
+        for(int i=0;i<3;++i) jointGeometryFields_[i]->enabled=edit;
+        jointGeometryAxis_->enabled=edit && (hinge || linear);
+        jointGeometryLimited_->enabled=edit && (hinge || linear);
+        for(int i=0;i<2;++i) {
+            jointGeometryFields_[3+i]->visible=jointGeometryLabels_[i]->visible=i==0?(hinge||linear):linear;
+            jointGeometryFields_[3+i]->enabled=edit && jointGeometryLimited_->checked.get() && (i==0?(hinge||linear):linear);
+        }
+        jointGeometryApply_->enabled=jointGeometryCenter_->enabled=jointGeometryReset_->enabled=jointGeometrySnap_->enabled=edit;
+        jointGeometryHint_->text=session_.play().running()?"Zum Ändern: Spiel stoppen":!joint?"Wähle eine Verbindung.":"XYZ-Griffe ziehen.";
+    }
+    static std::optional<double> geometryNumber(const ui::LineEdit* field,double original) {
+        auto value=field->text.get();
+        // Keep exact stored doubles when readable formatting rounded them.
+        if(value==numberText(original)) return original;
+        std::replace(value.begin(),value.end(),',','.');
+        try {
+            std::size_t end=0; const double parsed=std::stod(value,&end);
+            if(end==value.size() && std::isfinite(parsed)) return parsed;
+        } catch(const std::exception&) {}
+        return {};
+    }
+    std::optional<fuhgame::project::LevelJoint> jointGeometryDraft(std::string* error=nullptr) const {
+        const auto* joint=selectedJointGeometry();
+        if(!joint) return {};
+        auto candidate=fuhgame::project::levelJointJson(*joint);
+        auto number=[](double value){Json result;result.type=Json::Type::Number;result.number=value;return result;};
+        auto invalid=[&](){if(error)*error="Bitte gültige Zahlen für Punkt und Grenzen eingeben.";return std::optional<fuhgame::project::LevelJoint>{};};
+        Json offset;offset.type=Json::Type::Array;
+        const auto original=joint->pivotOffset.value_or(std::array<double,3>{});
+        bool nonzero=false;
+        for(int i=0;i<3;++i) {
+            const auto v=geometryNumber(jointGeometryFields_[i],original[std::size_t(i)]);
+            if(!v)return invalid();
+            nonzero|=*v!=0.;offset.arr.push_back(number(*v));
+        }
+        if(nonzero || joint->pivotOffset)candidate.obj["pivotOffset"]=offset;
+        else candidate.obj.erase("pivotOffset");
+        const bool hinge=joint->kind=="hinge",linear=joint->kind=="slider" || joint->kind=="spring";
+        if(hinge || linear) {
+            const char* axes[]={"x","y","z"};
+            candidate.obj["axis"]=stringJson(axes[std::clamp(jointGeometryAxis_->selected.get(),0,2)]);
+        }
+        if(hinge) {
+            candidate.obj["limitDegrees"]=Json{};
+            if(jointGeometryLimited_->checked.get()) {
+                const auto angle=geometryNumber(jointGeometryFields_[3],joint->limitDegrees.value_or(90.));
+                if(!angle)return invalid();
+                candidate.obj["limitDegrees"]=number(*angle);
+            }
+        }
+        if(linear) {
+            candidate.obj.erase("travelMeters");
+            if(jointGeometryLimited_->checked.get()) {
+                const auto originalTravel=joint->travelMeters.value_or(std::array<double,2>{-1.,1.});
+                Json travel;travel.type=Json::Type::Array;
+                for(int i=0;i<2;++i) {
+                    const auto v=geometryNumber(jointGeometryFields_[3+i],originalTravel[std::size_t(i)]);
+                    if(!v)return invalid();
+                    travel.arr.push_back(number(*v));
+                }
+                candidate.obj["travelMeters"]=std::move(travel);
+            }
+        }
+        fuhgame::project::LevelJoint draft;std::string explanation;
+        if(!fuhgame::project::parseLevelJoint(candidate,draft,explanation)) {
+            if(error)*error=explanation;return {};
+        }
+        return draft;
+    }
+    void applyJointGeometry() {
+        if(session_.play().running())return;
+        std::string error;const auto draft=jointGeometryDraft(&error);
+        if(!draft){say(error);return;}
+        const auto encoded=fuhgame::project::levelJointJson(*draft);
+        auto args=objectJson();args.obj["id"]=encoded.at("id");
+        args.obj["pivotOffset"]=encoded.at("pivotOffset");
+        if(draft->kind=="hinge" || draft->kind=="slider" || draft->kind=="spring") args.obj["axis"]=encoded.at("axis");
+        if(draft->kind=="hinge") args.obj["limitDegrees"]=encoded.at("limitDegrees");
+        if(draft->kind=="slider" || draft->kind=="spring") args.obj["travelMeters"]=encoded.at("travelMeters");
+        invoke("joint_set_geometry",args);
+    }
+    std::optional<math::Vec3> jointRestPivot(const fuhgame::project::LevelJoint& joint) const {
+        std::optional<math::Vec3> first,second;
+        for(const auto& object:session_.gameObjects()) if(object.body) {
+            if(object.placement==joint.a)first=fuhgame::runtime::PlayObjects::bodyCenter(object);
+            if(object.placement==joint.b)second=fuhgame::runtime::PlayObjects::bodyCenter(object);
+        }
+        if(!first || !second)return {};
+        return fuhgame::runtime::PlayObjects::jointPivot(joint,*first,*second);
+    }
     void buildPhysicsTab() {
         auto& panel = tabPanel("PHYSIK DES OBJEKTS");
         physicsTab_ = &panel;
@@ -2208,7 +2460,8 @@ private:
         jointSetMotor_->enabled = springMode ? editing && selectedSpring : selectedDriven && validPreset;
         jointCreate_->enabled = editing && (kind == 0 || kind == 8 || kind == 9 || (kind >= 1 && kind <= 5 && validPreset)) && two && !bothFixed && !duplicate && session_.level().joints.size() < fuhgame::project::maxLevelJoints;
         jointRemove_->enabled = editing && jointList_->selected.get() >= 0 && jointList_->selected.get() < int(jointList_->items.size());
-        jointHint_->text = !editing ? (selectedDriven ? "Motor ändern wirkt nur im Spiel." : "Zum Ändern: Spiel stoppen") : jointBodyIds_.size() < 2 ? "Stelle zuerst zwei Bausteine hin."
+        jointGeometryOpen_->enabled=row>=0 && row<int(session_.level().joints.size());
+        jointCreate_->tooltip = !editing ? (selectedDriven ? "Motor ändern wirkt nur im Spiel." : "Zum Ändern: Spiel stoppen") : jointBodyIds_.size() < 2 ? "Stelle zuerst zwei Bausteine hin."
             : bothFixed ? "Einer muss sich bewegen können." : duplicate ? "Diese beiden sind schon verbunden." : "Farbe zeigt Verbindungsart";
     }
 
@@ -2332,6 +2585,17 @@ private:
     std::string gamePlacedName_;
     ui::Panel* gameTab_ = nullptr;
     ui::Panel* jointTab_ = nullptr;
+    ui::Panel* jointGeometryTab_ = nullptr;
+    ui::ListBox* jointGeometryList_=nullptr;
+    ui::ComboBox* jointGeometryAxis_=nullptr;
+    ui::Checkbox *jointGeometryLimited_=nullptr,*jointGeometrySnap_=nullptr;
+    ui::Button *jointGeometryOpen_=nullptr,*jointGeometryApply_=nullptr,*jointGeometryCenter_=nullptr,*jointGeometryReset_=nullptr;
+    ui::Label *jointGeometryKind_=nullptr,*jointGeometryHint_=nullptr;
+    std::array<ui::Label*,2> jointGeometryLabels_{};
+    std::array<ui::LineEdit*,5> jointGeometryFields_{};
+    std::vector<std::string> jointGeometryIds_;
+    std::string jointGeometryId_;
+    bool loadingJointGeometry_=false;
     ui::Panel* servoTab_ = nullptr;
     ui::Panel* breakTab_ = nullptr;
     ui::ListBox* breakList_ = nullptr;
@@ -2502,7 +2766,10 @@ private:
         }
         // Preview the connection, not a physical rod: it follows unsaved
         // transform gestures, and is omitted in play mode.
-        if (!running) for (const auto& joint : session_.level().joints) {
+        const auto geometryPreview=!running && jointGeometryTab_->visible?jointGeometryDraft():std::optional<fuhgame::project::LevelJoint>{};
+        if (!running) for (const auto& savedJoint : session_.level().joints) {
+            const bool editingJoint=jointGeometryTab_->visible && savedJoint.id==jointGeometryId_;
+            const auto& joint=geometryPreview && editingJoint?*geometryPreview:savedJoint;
             const auto a = restCenters.find(joint.a), b = restCenters.find(joint.b);
             if (a == restCenters.end() || b == restCenters.end()) continue;
             const auto pivot = PlayObjects::jointPivot(joint, a->second, b->second);
@@ -2521,7 +2788,35 @@ private:
                 draws.push_back({mesh,nullptr,math::translate((center+pivot)*.5f)*math::toMat4(rotation)*math::scale({.09f,.09f,length})});
             }
             draws.push_back({joint.kind == "ball" ? &ballPivotMesh_ : mesh,nullptr,math::translate(pivot)*math::scale({.25f,.25f,.25f})});
-            if (joint.kind == "slider") {
+            if(editingJoint) {
+                // A violet arc previews the permitted angular sweep; the
+                // straight axis points out of its plane. This is a geometric
+                // guide at the assembly pose, not a live solver reading.
+                const int axisIndex=joint.axis=="x"?0:joint.axis=="y"?1:2;
+                const auto axis=gizmo::axis(axisIndex);
+                auto bar=[&](math::Vec3 from,math::Vec3 to,const fuhgl::render::Mesh& color,float thickness){
+                    const auto delta=to-from;const float length=math::length(delta);
+                    if(length<=.0001f)return;
+                    const auto direction=delta/length;
+                    const auto rotationAxis=math::cross(math::Vec3{0,0,1},direction);
+                    math::Quat rotation;
+                    if(math::length(rotationAxis)>.0001f)rotation=math::fromAxisAngle(std::acos(std::clamp(direction.z,-1.f,1.f)),rotationAxis);
+                    else if(direction.z<0.f)rotation=math::fromAxisAngle(math::kPi,{0,1,0});
+                    draws.push_back({&color,nullptr,math::translate((from+to)*.5f)*math::toMat4(rotation)*math::scale({thickness,thickness,length})});
+                };
+                if(joint.kind=="hinge") {
+                    bar(pivot-axis*1.25f,pivot+axis*1.25f,hingeJointMesh_,.08f);
+                    const auto u=gizmo::axis((axisIndex+1)%3),v=math::cross(axis,u);
+                    const float limit=math::radians(float(joint.limitDegrees.value_or(180.)));
+                    auto arcPoint=[&](float angle){return pivot+(u*std::cos(angle)+v*std::sin(angle))*.9f;};
+                    for(int i=0;i<32;++i)bar(arcPoint(-limit+2.f*limit*i/32),arcPoint(-limit+2.f*limit*(i+1)/32),hingeJointMesh_,.055f);
+                    if(joint.limitDegrees) {
+                        bar(pivot,arcPoint(-limit),hingeJointMesh_,.045f);
+                        bar(pivot,arcPoint(limit),hingeJointMesh_,.045f);
+                    }
+                }
+            }
+            if (joint.kind == "slider" || (editingJoint && joint.kind=="spring")) {
                 // A blue guide along the initial axis shows travel, including
                 // asymmetric stops. Unlimited sliders get a short guide only.
                 const math::Vec3 axis = joint.axis == "x" ? math::Vec3{1,0,0} :
@@ -2745,7 +3040,9 @@ private:
     ui::Button *zoomOut_ = nullptr, *zoomIn_ = nullptr, *focusView_ = nullptr, *resetView_ = nullptr;
 
     gizmo::Mode gizmoMode_=gizmo::Mode::Select;
-    gizmo::Drag gizmoDrag_;
+    gizmo::Drag gizmoDrag_,jointPivotDrag_;
+    std::array<std::string,3> jointDragText_{};
+    std::array<double,3> jointDragOffset_{};
     bool snapGizmo_=true;
     ui::Button* toolButtons_[4]{};
     ui::Button* snapTool_=nullptr;
@@ -2763,7 +3060,7 @@ private:
         return true;
     }
     bool showGizmos() const {
-        return !session_.play().running() && view_->visible && tab_==0 && editCamera_.ready();
+        return !session_.play().running() && view_->visible && (tab_==0 || jointGeometryTab_->visible) && editCamera_.ready();
     }
     std::optional<gizmo::Projection> editProjection() const {
         if(!editCamera_.ready() || view_->abs.w<=0.f || view_->abs.h<=0.f) return {};
@@ -2774,14 +3071,23 @@ private:
         return gizmo::Projection{camera.viewProj(aspect),view_->abs,camera.fovY};
     }
     gizmo::Layout gizmoLayout() const {
-        const auto* placement=selectedPlacement();
         const auto projection=editProjection();
+        if(jointGeometryTab_->visible) {
+            const auto draft=jointGeometryDraft();
+            if(!draft || !projection) return {};
+            const auto pivot=jointRestPivot(*draft);
+            if(!pivot) return {};
+            gizmo::Transform transform;
+            transform.translation={pivot->x,pivot->y,pivot->z};
+            return gizmo::layout(*projection,transform,gizmo::Mode::Translate);
+        }
+        const auto* placement=selectedPlacement();
         if(!placement || !projection || (gizmoMode_==gizmo::Mode::Rotate && !rotationAllowed())) return {};
         return gizmo::layout(*projection,gizmoDrag_.active()?gizmoDrag_.preview:placement->transform,gizmoMode_);
     }
     void updateTools() {
         const bool shown=!session_.play().running() && !help_->visible && tab_==0;
-        if(!shown && gizmoDrag_.active()) view_->cancelGesture();
+        if((!shown && gizmoDrag_.active()) || ((!jointGeometryTab_->visible || session_.play().running() || help_->visible) && jointPivotDrag_.active())) view_->cancelGesture();
         const bool selected=selectedPlacement()!=nullptr;
         if(!selected || (gizmoMode_==gizmo::Mode::Rotate && !rotationAllowed())) gizmoMode_=gizmo::Mode::Select;
         for(int i=0;i<4;++i) {
@@ -2800,7 +3106,22 @@ private:
         }
     }
     bool beginGizmo(math::Vec2 mouse) {
-        if(!showGizmos() || gizmoMode_==gizmo::Mode::Select) return false;
+        if(!showGizmos()) return false;
+        if(jointGeometryTab_->visible) {
+            const auto draft=jointGeometryDraft();
+            const auto projection=editProjection();
+            if(!draft || !projection)return false;
+            const auto pivot=jointRestPivot(*draft);
+            if(!pivot)return false;
+            const auto layout=gizmoLayout();
+            const int axis=gizmo::hit(layout,mouse);
+            if(axis<0)return false;
+            gizmo::Transform transform;transform.translation={pivot->x,pivot->y,pivot->z};
+            jointDragOffset_=draft->pivotOffset.value_or(std::array<double,3>{});
+            for(int i=0;i<3;++i)jointDragText_[i]=jointGeometryFields_[i]->text.get();
+            return jointPivotDrag_.begin(jointGeometryId_,transform,*projection,layout,axis,mouse,jointGeometrySnap_->checked.get());
+        }
+        if(gizmoMode_==gizmo::Mode::Select) return false;
         const auto* placement=selectedPlacement();
         const auto projection=editProjection();
         if(!placement || !projection || std::abs(gizmo::model(placement->transform).determinant())<1e-12f) return false;
@@ -2809,15 +3130,34 @@ private:
         return axis>=0 && gizmoDrag_.begin(placement->id,placement->transform,*projection,layout,axis,mouse,snapGizmo_);
     }
     void moveGizmo(math::Vec2 mouse) {
+        if(jointPivotDrag_.active()) {
+            jointPivotDrag_.move(mouse);
+            const int i=jointPivotDrag_.activeAxis;
+            const double delta=jointPivotDrag_.preview.translation[i]-jointPivotDrag_.start.translation[i];
+            const double offset=std::clamp(jointDragOffset_[i]+delta,-1000000.,1000000.);
+            // Only the dragged coordinate changes. Returning to the start
+            // also restores exact text (no rounding of authored precision).
+            jointGeometryFields_[i]->text=delta==0.?jointDragText_[i]:numberText(offset);
+            return;
+        }
         if(!gizmoDrag_.active()) return;
         gizmoDrag_.move(mouse);showTransformFields(gizmoDrag_.preview);
     }
     void cancelGizmo() {
+        if(jointPivotDrag_.active()) {
+            jointPivotDrag_.cancel();
+            for(int i=0;i<3;++i) jointGeometryFields_[i]->text=jointDragText_[i];
+            return;
+        }
         if(!gizmoDrag_.active()) return;
         gizmoDrag_.cancel();
         if(const auto* placement=selectedPlacement()) showTransformFields(placement->transform);
     }
     void finishGizmo() {
+        if(jointPivotDrag_.active()) {
+            jointPivotDrag_.cancel(); // release leaves a draft; Apply commits it
+            return;
+        }
         if(!gizmoDrag_.active()) return;
         const auto* placement=selectedPlacement();
         const auto preview=gizmoDrag_.preview;
@@ -3060,7 +3400,7 @@ private:
     }
     void say(const std::string& text) { consoleOutput_->text = wrapText(text, 62); }
     void invoke(const std::string& name, const Json& args) {
-        if(gizmoDrag_.active()) view_->cancelGesture();
+        if(gizmoDrag_.active() || jointPivotDrag_.active()) view_->cancelGesture();
         Json result; std::string error;
         const bool ok = session_.call(name,args,result,error);
         report(name,ok,result,error); refresh();
@@ -3086,6 +3426,7 @@ private:
         snap_->enabled = !session_.selection().empty() && (session_.world() || session_.dungeon());
         refreshGenerator();
         refreshJoints();
+        refreshJointGeometry();
         refreshServos();
         refreshBreaks();
         refreshPhysics();
@@ -3383,8 +3724,14 @@ int main(int argc, char** argv) {
             char* end = nullptr;
             const long row = std::strtol(argv[i+2],&end,10);
             if (end == argv[i+2] || *end != '\0' || row < 0 || row > (field == "kind" ? 9 : 7) ||
-                (field != "first" && field != "second" && field != "kind" && field != "axis" && field != "pivot" && field != "motor" && field != "servo-joint" && field != "servo-trigger" && field != "servo-phase" && field != "collider" && field != "material")) return 2;
+                (field != "first" && field != "second" && field != "kind" && field != "axis" && field != "pivot" && field != "motor" && field != "servo-joint" && field != "servo-trigger" && field != "servo-phase" && field != "collider" && field != "material" && field != "geometry-axis")) return 2;
             clicks.push_back({10,field,float(row)}); i+=2;
+        }
+        else if(arg=="--joint-geometry-value" && i+2<argc) {
+            const std::array<std::string,5> names{"x","y","z","minimum","maximum"};
+            const auto found=std::find(names.begin(),names.end(),argv[i+1]);
+            if(found==names.end()) return 2;
+            clicks.push_back({11,argv[i+2],float(24+int(found-names.begin()))});i+=2;
         }
         else if (arg == "--material-value" && i+2 < argc) {
             const std::string field=argv[i+1];

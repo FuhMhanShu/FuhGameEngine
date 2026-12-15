@@ -160,7 +160,7 @@ Json toolCatalog() {
         schema(obj({{"size", size}, {"once", boolType}, {"message", obj({{"type", str("string")}, {"maxLength", numberValue(200)}})},
             {"who", enumOf({str("player"), str("things"), str("any")})}, {"id", id}, {"translation", triple}}), arrayValue()));
     const auto step = obj({{"type", str("object")}, {"properties", obj({{"tool", obj({{"type", str("string")},
-        {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground"), str("level_place"), str("world_set_dungeon"), str("world_clear"), str("level_set_camera"), str("dungeon_room_override"), str("dungeon_spawn_rules"), str("joint_create"), str("joint_delete"), str("joint_set_motor"), str("joint_set_slider_motor"),str("joint_set_servo"),str("joint_set_spring"),str("joint_set_break"),str("body_set_properties"),str("body_set_collider"),str("body_set_material"),str("material_set_preset")})}})}, {"arguments", obj({{"type", str("object")}})}})},
+        {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground"), str("level_place"), str("world_set_dungeon"), str("world_clear"), str("level_set_camera"), str("dungeon_room_override"), str("dungeon_spawn_rules"), str("joint_create"), str("joint_set_geometry"), str("joint_delete"), str("joint_set_motor"), str("joint_set_slider_motor"),str("joint_set_servo"),str("joint_set_spring"),str("joint_set_break"),str("body_set_properties"),str("body_set_collider"),str("body_set_material"),str("material_set_preset")})}})}, {"arguments", obj({{"type", str("object")}})}})},
         {"required", arr({str("tool")})}, {"additionalProperties", boolean(false)}});
     const auto batch = schema(obj({{"label", obj({{"type", str("string")}, {"maxLength", numberValue(128)}})},
         {"commands", obj({{"type", str("array")}, {"items", step}, {"minItems", numberValue(1)}, {"maxItems", numberValue(64)}})}}),
@@ -171,6 +171,10 @@ Json toolCatalog() {
             {"axis", enumOf({str("x"), str("y"), str("z")})}, {"pivotOffset", triple}, {"motor", motor}, {"travelMeters",travel}, {"sliderMotor",sliderMotor},{"servo",servo},{"spring",spring},{"breakLimits",breakLimits},
             {"limitDegrees", obj({{"type", arr({str("number"), str("null")})}, {"minimum", numberValue(1)}, {"maximum", numberValue(179)}})}}),
             arr({str("id"),str("a"),str("b"),str("kind")})));
+    add("joint_set_geometry", "Patch a saved joint's pivot offset (XYZ metres from rest-centre midpoint, null resets), axis (hinge/slider/spring), angular limit (hinge) or linear travel (slider/spring). Null limits mean free. Omitted values remain unchanged. Rejects incompatible motor/servo/spring configurations. Keeps kind, endpoints, drives and break thresholds; undoable; affects next play only.",
+        schema(obj({{"id",id},{"pivotOffset",obj({{"anyOf",arr({triple,obj({{"type",str("null")}})})}})},
+            {"axis",enumOf({str("x"),str("y"),str("z")})},{"limitDegrees",obj({{"type",arr({str("number"),str("null")})},{"minimum",numberValue(1)},{"maximum",numberValue(179)}})},
+            {"travelMeters",travel}}),arr({str("id")})));
     add("joint_set_motor", "Change a saved hinge motor (or null for passive). Undoable; does not change a running game.", setMotor);
     add("joint_set_break", "Edit authored break thresholds (N and/or Nm); null removes them. Undoable; does not change a running game.", setBreak);
     add("joint_set_spring", "Edit authored passive spring coefficients and equilibrium; undoable, does not change a running game.", setSpring);

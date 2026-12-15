@@ -516,3 +516,19 @@ Kisten sind zulässig. Die Kontaktwerte gelten nach Prefab/Variante und
 können Level mit den neuen Feldern nicht lesen. Null beim Materialcommand
 entfernt nur dieses Overlay; vollständiges Setzen/Reset von
 `bodyProperties` ersetzt auch dieses Overlay.
+
+
+## Gelenkgeometrie (seit P4.4)
+
+Es gibt keine Änderung des Level-Formats. `joint_set_geometry` ist ein
+Teilupdate eines vorhandenen Gelenks über dessen ID. Unterstützt sind
+`pivotOffset` (drei Weltachsen-Meter relativ zur Mitte der Start-Schwerpunkte,
+je ±1.000.000; null entfernt das Feld), `axis` (x/y/z bei Scharnier,
+Schieber, Feder), `limitDegrees` (Scharnier, 1–179 oder null) und
+`travelMeters` (Schieber/Feder, [untere, obere Grenze], jeweils innerhalb
+±1000 m; Null muss eingeschlossen sein, Länge mindestens 0,01 m; null
+entfernt die Grenzen). Nur angegebene Felder ändern sich. Fest/Kugel
+akzeptieren nur Pivot. Die vollständige gemeinsame Gelenkvalidierung
+schützt außerdem bestehende Servo-/Trigger-Ziele und Feder-Ruhelagen.
+Kein automatisches Ersetzen von Antrieben oder Bruchgrenzen, Endpunkten
+oder Typ. Das nächste Play verwendet das geänderte Dokument.

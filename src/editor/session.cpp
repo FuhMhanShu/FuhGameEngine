@@ -72,7 +72,7 @@ Json dungeonDocumentJson(const LevelWorld& world) {
 bool mutating(const std::string& tool) {
     return tool == "material_set_preset" || tool == "body_set_material" || tool == "body_set_collider" || tool == "body_set_properties" || tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
         tool == "level_snap_to_ground" || tool == "level_place" || tool == "world_set_dungeon" || tool == "world_clear" ||
-        tool == "level_set_camera" || tool == "joint_create" || tool == "joint_delete" || tool == "joint_set_motor" || tool == "joint_set_slider_motor" || tool == "joint_set_servo" || tool == "joint_set_spring" || tool == "joint_set_break" ||
+        tool == "level_set_camera" || tool == "joint_create" || tool == "joint_set_geometry" || tool == "joint_delete" || tool == "joint_set_motor" || tool == "joint_set_slider_motor" || tool == "joint_set_servo" || tool == "joint_set_spring" || tool == "joint_set_break" ||
         tool == "dungeon_room_override" || tool == "dungeon_spawn_rules";
 }
 const char* actionName(fuhglgraphics::command::LogEntry::Action action) {
@@ -326,6 +326,38 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         document.joints.push_back(joint);
         response = levelJointJson(joint);
         selectAfter = joint.a;
+        return true;
+    }
+    if (tool == "joint_set_geometry" && hasId) {
+        // A geometry patch preserves endpoints, identity, joint kind and all
+        // drive/spring/break settings. Validate the complete candidate using
+        // the level parser, including compatibility with existing servos.
+        if (args.size() < 2) return fail(error, "At least one geometry field is required");
+        auto joint=std::find_if(document.joints.begin(),document.joints.end(),
+            [&](const auto& item){return item.id==args.at("id").str;});
+        if (joint==document.joints.end()) return fail(error,"Unknown joint");
+        auto candidate=levelJointJson(*joint);
+        for (const auto& entry:args.obj) {
+            const auto& key=entry.first;
+            if (key=="id") continue;
+            if (key=="axis") {
+                if (joint->kind=="fixed" || joint->kind=="ball")
+                    return fail(error,"Fixed and ball joints have no axis");
+            } else if (key=="limitDegrees") {
+                if (joint->kind!="hinge") return fail(error,"Only hinges accept angular limits");
+            } else if (key=="travelMeters") {
+                if (joint->kind!="slider" && joint->kind!="spring") return fail(error,"Only sliders/springs accept travel limits");
+            } else if (key!="pivotOffset") return fail(error,"Unknown joint geometry field: "+key);
+            // Null restores the midpoint or removes a travel limit. The
+            // serialized angular limit always exists, even when unlimited.
+            if (entry.second.isNull() && (key=="pivotOffset" || key=="travelMeters")) candidate.obj.erase(key);
+            else candidate.obj[key]=entry.second;
+        }
+        LevelJoint replacement;
+        if (!parseLevelJoint(candidate,replacement,error)) return false;
+        *joint=std::move(replacement);
+        response=levelJointJson(*joint);
+        selectAfter=selection_;
         return true;
     }
     if (tool == "joint_set_break" && hasId && exactFields(args, {"id","breakLimits"})) {
