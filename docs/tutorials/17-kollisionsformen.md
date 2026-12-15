@@ -67,3 +67,5 @@ Die Befehle verwenden dieselben Daten wie der Inspector, unterstützen Undo,
 Batch und MCP und ändern keine Prefab-Datei oder laufende Physiksitzung.
 Siehe [Level-Datenformat](../concepts/levels.md) und
 [Physik-Architektur](../concepts/physics-engine.md#p42--kollisionsformen-und-3d-vorschau).
+
+**Weiter:** [Tutorial 18 – Kontaktmaterialien](18-kontaktmaterialien.md).

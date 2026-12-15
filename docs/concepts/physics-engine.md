@@ -1013,7 +1013,7 @@ Undo/Redo, SDK, GUI/MCP/Player. Native Simulation benötigt Bullet.
 | P1 – Starrkörper (teilweise geliefert) | Statisch, dynamisch, kinematisch; Box, Kugel, Kapsel, Zylinder, konvexe Hülle, zusammengesetzte Formen; Masse, Schwerpunkt, Trägheit, Gravitation, Reibung, Restitution; lineare und Winkelgeschwindigkeit, Dämpfung, Kräfte, Impulse und Drehmomente | Fallen, Rollen, Kippen, Stapeln, Impulse, Kollision mit gedrehten Körpern; stabile Handles nach Entfernen |
 | P2 – Welt und Abfragen (teilweise geliefert) | Statische Dreiecksnetze, Terrain und CollisionWorld-Brücke einschließlich Türen und residenten Chunks vorhanden; Layer/Masken und Raycast; Dynamische Runtime-Objekte und Kontakt-Normalen integriert; native Character-Sweeps und exakte diskrete Sensoren und translatorische Starrkörper-CCD vorhanden; Sensor-/Rotations-CCD offen | Terrain/Fallback, Mesh-Raycasts, Türen, entladene/neugeladene Chunks und Körper auf Dreiecksflächen getestet; Runtime-Rollbewegung, Plattform entfernen, Character-Parcours, exakte diskrete Trigger und Play/Stop lokal geprüft; CCD gegen dünne Wände/Mesh/Terrain lokal geprüft; Sensor-/Rotations-CCD, weitere Kontakt-Ereignisse und Plattform-CI offen |
 | P3 – Gelenke (P3.10 geliefert) | Fest und Scharnier mit optionalen Grenzen, statischen Box-Halterungen und versetztem Pivot sowie drehmomentbegrenzten Scharniermotoren und kraftbegrenzten Schiebern in SDK, Level, Runtime, Editor und MCP; Positionsservos, freie Trigger-Zuordnungen und physikalische Mitfahrt in der Runtime; freie Kugelgelenke, axiale Feder/Dämpfer und brechbare Verbindungen mit N/N·m-Schwellen und Runtime-Events | Pendel, Tür, Kette, Aufzug und Scharniermotor; Mitfahrt, Absprung, Kollision und Sensor-Endpose; freie räumliche Drehung und Punktbindung; Feder-Ruhelage und Dämpfung; Kraft-/Momentbruch und Ereignisse; Constraint-Lebensdauer/Entfernen eines Körpers |
-| P4 – Editor, SDK und KI (P4.1–P4.2 geliefert) | Zentraler Physik-Reiter plus Kollisionsform-Vorschau, Instanzwerte für Masse, Rückprall, Reibung, CCD, Geometrie, gemeinsame Inspector-/MCP-Commands, Undo/Redo; Material-Presets, Collider-/Kontakt-/Ray-Debug und erweiterte Gizmos folgen | `project_level`, `editor_session`, SDK, echter Editor-Smoke, Speichern/Öffnen/Play/Stop, unveränderte Quelldateien, Screenshots bei großen/kleinen Fenstern |
+| P4 – Editor, SDK und KI (P4.1–P4.3 geliefert) | Zentraler Physik-Reiter plus Kollisionsform-Vorschau, Instanzwerte für Masse, Rückprall, Reibung, CCD, Geometrie, gemeinsame Inspector-/MCP-Commands, Undo/Redo; Materialvorlagen und feste Kontaktflächen; Collider-/Kontakt-/Ray-Debug und erweiterte Gizmos folgen | `project_level`, `editor_session`, SDK, echter Editor-Smoke, Speichern/Öffnen/Play/Stop, unveränderte Quelldateien, Screenshots bei großen/kleinen Fenstern |
 | P5 – Erweiterungen | Ragdolls auf Skeletten und erweiterte Plattformmechaniken, einfache Fahrzeug-Constraints; später Soft Bodies/Stoff nur bei tatsächlichem Bedarf | Ragdoll fällt plausibel; Performance separat belegt; optionale Features belasten kleine Projekte nicht |
 
 P0–P4 bilden das nächste abgegrenzte Arbeitspaket. P5 kann nachgeliefert
@@ -1142,3 +1142,40 @@ die Kollisionsform korrekt drehen, nicht nur das sichtbare Mesh.
 Noch offen: restlicher API-Ausbau, weitere Gelenktypen und fortgeschrittene Runtime-Anbindung, vollständige Editor-Anbindung und Leistungs-/Determinismusmessungen auf Zielhardware.
 Die vorhandene Runtime-Physik bleibt bis zum bestandenen Kompatibilitäts- und
 Plattformtest aktiv.
+
+## P4.3 – Kontaktmaterialien
+
+`LevelContactMaterial` enthält genau zwei endliche dimensionslose Koeffizienten
+(0–1) und wird gemeinsam von Level-Parser und Editor-Kommandos validiert.
+Die Level-Map `materialPresets` speichert optionale benannte Startwerte
+(64 benutzerdefinierte Vorlagen); `bodyMaterials` speichert vollständige
+Kontaktwert-Kopien je stabiler Entity-ID. Die vier eingebauten IDs sind
+reserviert. Kein Verweis auf eine Vorlage ist zur Laufzeit notwendig.
+Auflösung: Prefab/Variante → vollständige dynamische Körperwerte →
+Kontaktmaterial; Geometrie bleibt unabhängig. Diese Schichtung arbeitet
+auch mit generierten Replacement-Overrides. Setzen/Reset der vollständigen
+Körperwerte ersetzt bzw. entfernt eine separate Kontaktüberschreibung.
+
+Statische Körper erhalten ihre expliziten Koeffizienten über
+`CollisionWorld::StaticBox::material` (Typ `SurfaceMaterial`).
+`StaticWorldBridge` berücksichtigt die Werte bei Erzeugung und
+Wiederverwendung nativer Boxen. Bullet kombiniert Körperkoeffizienten
+multiplikativ. Dauerhaft feste Körper ohne Überschreibung behalten die
+bisherige Standard-Reibung 0,5 und Rückprall 1 der Spiel-Runtime.
+Im SDK kann ein anderer Bridge-Standard gelten. Ohne Bullet multipliziert
+der vereinfachte Solver den Rückprall beim Kontakt mit einer expliziten
+festen Fläche und die Bodendämpfung mit deren Reibung. Bei mehreren
+Unterstützungsflächen zählt der größte Koeffizient im Tick; ungeänderte
+Flächen behalten den bisherigen Faktor 1. Keine Änderung der bisherigen
+vereinfachten dynamisch-dynamischen Reibung und kein neues Rutschmodell
+des kinematischen Spieler-Controllers. Terrain/Chunk-Meshes bleiben unverändert.
+
+Der Inspector wählt Vorlagen nur als Entwurf, verarbeitet explizit
+Übernehmen/Reset und speichert eigene Vorlagen per DocumentEdit. Keine
+Änderung an Geometrie, visuellen Materialien oder laufenden Spielzuständen.
+Tests vergleichen die Gleitstrecke und Rückprallgeschwindigkeit zweier
+identischer Körper auf unterschiedlichen Oberflächen mit und ohne Bullet,
+sowie Validierung, Isolation, Persistenz, Undo und MCP/Player.
+[Tutorial 18](../tutorials/18-kontaktmaterialien.md).
+
+![Kontaktmaterial-Entwurf im realen Editor](../images/editor-material-draft.png)

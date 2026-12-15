@@ -67,7 +67,7 @@ bool CollisionWorld::sampleTerrain(float x, float z, TerrainSample& sample) cons
 }
 
 bool CollisionWorld::addBox(const StaticBox& box) {
-    if (!box.bounds.valid() || box.layer == 0 || (box.layer & terrainLayer)) return false;
+    if (!box.bounds.valid() || box.layer == 0 || (box.layer & terrainLayer) || (box.material && !box.material->valid())) return false;
     boxes_.push_back(box);
     return true;
 }

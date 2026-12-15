@@ -21,6 +21,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 15. [Brechbare Verbindungen einsetzen](tutorials/15-brechbare-verbindungen.md)
 16. [Physik eines Objekts ändern](tutorials/16-physik-inspector.md)
 17. [Kollisionsformen bearbeiten](tutorials/17-kollisionsformen.md)
+18. [Kontaktmaterialien und eigene Vorlagen](tutorials/18-kontaktmaterialien.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
 

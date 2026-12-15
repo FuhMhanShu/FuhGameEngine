@@ -27,6 +27,47 @@ GeneratedWorld flat(float height = 0.f) {
     return world;
 }
 
+// Both backends must use the authored contact coefficients, not merely
+// expose them in the inspector. Use a large raised platform to isolate it
+// from the unchanged terrain and compare otherwise identical simulations.
+void contactMaterials() {
+    for(bool native:{false,true}) {
+        if(native && !World::backendAvailable()) continue;
+        auto slide=[&](float friction) {
+            auto ground=flat(-5.f); CollisionWorld world(ground);
+            CHECK(world.addBox({{{-15,-1,-5},{15,0,5}},staticLayer,SurfaceMaterial{friction,0}}));
+            DynamicBodies bodies;
+            if(native) CHECK(bodies.enableBullet(world));
+            BodySettings settings;settings.friction=1;settings.bounce=0;
+            std::size_t index=0;
+            CHECK(bodies.add(settings,{0,.5f,0},world,index));
+            for(int i=0;i<60;++i) CHECK(bodies.step(world,dt));
+            CHECK(bodies.push(index,{4,0,0}));
+            for(int i=0;i<60;++i) CHECK(bodies.step(world,dt));
+            return bodies.state(index).center.x;
+        };
+        CHECK(slide(0.f)>slide(1.f)+1.f);
+        auto rebound=[&](float restitution) {
+            auto ground=flat(-5.f); CollisionWorld world(ground);
+            CHECK(world.addBox({{{-5,-1,-5},{5,0,5}},staticLayer,SurfaceMaterial{0,restitution}}));
+            DynamicBodies bodies;
+            if(native) CHECK(bodies.enableBullet(world));
+            BodySettings settings;settings.bounce=1;settings.friction=0;
+            std::size_t index=0;
+            CHECK(bodies.add(settings,{0,2.5f,0},world,index));
+            float upward=0;
+            for(int i=0;i<90;++i) {
+                CHECK(bodies.step(world,dt));
+                upward=std::max(upward,bodies.state(index).velocity.y);
+            }
+            return upward;
+        };
+        CHECK(rebound(1.f)>rebound(0.f)+1.f);
+    }
+    auto ground=flat(); CollisionWorld world(ground);
+    CHECK(!world.addBox({{{-1,0,-1},{1,1,1}},staticLayer,SurfaceMaterial{-1,0}}));
+}
+
 void colliderShapes() {
     using fuhgame::runtime::PlayObjects;
     using fuhgame::project::GameBody;
@@ -521,6 +562,7 @@ void movingPlatformRuntime() {
 } // namespace
 
 int main() {
+    contactMaterials();
     colliderShapes();
     fallsAndRests();
     bouncesAndStacks();

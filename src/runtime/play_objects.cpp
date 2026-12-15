@@ -217,7 +217,12 @@ bool PlayObjects::build(const std::vector<project::PlacedGameObject>& objects, p
                 if (!settings.valid() || settings.shape != physics::BodyShape::Box)
                     return fail(error, "Invalid stationary body of " + object.placement);
                 index = world.boxes().size();
-                if (!world.addBox({{center-settings.halfExtents, center+settings.halfExtents}}))
+                physics::StaticBox fixedBox{{center-settings.halfExtents, center+settings.halfExtents}};
+                if (object.body->materialOverride) {
+                    const auto& material = *object.body->materialOverride;
+                    fixedBox.material = physics::SurfaceMaterial{float(material.friction),float(material.bounce)};
+                }
+                if (!world.addBox(fixedBox))
                     return fail(error, "Cannot add the stationary body of " + object.placement);
                 stationaryObjects_.push_back(i);
             } else {

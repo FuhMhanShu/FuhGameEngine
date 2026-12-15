@@ -134,3 +134,12 @@ batch-/Undo-fähig, per MCP verfügbar und ändert kein laufendes Spiel.
 **Für eigene physikalische Spielmechaniken:** [Tutorial 11: Ziele und Auslöser](11-mechaniken-und-ziele.md).
 
 **Zurück zur Übersicht:** [Alle Tutorials](../README.md)
+
+### Kontaktmaterialien (P4.3)
+
+`material_list` liest Vorlagen. `material_set_preset {"id":"grip","material":{"friction":0.625,"bounce":0.8}}`
+speichert eine eigene Level-Vorlage. `body_set_material {"id":"crate-1","entity":"base","material":"grip"}`
+kopiert Werte; statt einer ID ist ein Objekt mit beiden Koeffizienten erlaubt.
+`null` entfernt die Kontaktüberschreibung bzw. löscht eine eigene Vorlage.
+Alle drei Befehle sind über MCP verfügbar und die Änderungen undo-/batch-fähig.
+[Tutorial 18](18-kontaktmaterialien.md).

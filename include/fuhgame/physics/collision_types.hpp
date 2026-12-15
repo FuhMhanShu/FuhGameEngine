@@ -2,6 +2,8 @@
 
 #include <fuhgl/math.hpp>
 #include <cstdint>
+#include <optional>
+#include <cmath>
 
 namespace fuhgame::physics {
 
@@ -19,9 +21,24 @@ struct Aabb {
     bool valid() const noexcept;
 };
 
+/// Optional explicit coefficients for a fixed contact surface. Missing values
+/// retain legacy backend defaults (including terrain and generated colliders).
+struct SurfaceMaterial {
+    float friction = .5f;
+    float restitution = 1.f;
+    bool valid() const noexcept {
+        return std::isfinite(friction) && std::isfinite(restitution) &&
+            friction >= 0.f && friction <= 1.f && restitution >= 0.f && restitution <= 1.f;
+    }
+    friend bool operator==(const SurfaceMaterial& a, const SurfaceMaterial& b) noexcept {
+        return a.friction == b.friction && a.restitution == b.restitution;
+    }
+    friend bool operator!=(const SurfaceMaterial& a, const SurfaceMaterial& b) noexcept { return !(a==b); }
+};
 struct StaticBox {
     Aabb bounds;
     LayerMask layer = staticLayer;
+    std::optional<SurfaceMaterial> material = std::nullopt;
 };
 
 struct TerrainSample {

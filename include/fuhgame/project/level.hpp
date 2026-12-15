@@ -50,6 +50,17 @@ struct LevelCollider {
 fuhglgraphics::io::Json levelColliderJson(const LevelCollider& collider);
 bool parseLevelCollider(const fuhglgraphics::io::Json& value, LevelCollider& output, std::string& error);
 
+/// Dimensionless contact coefficients, independent of geometry, mass and appearance.
+struct LevelContactMaterial {
+    double friction = .5;
+    double bounce = .3;
+    bool valid() const noexcept;
+};
+fuhglgraphics::io::Json levelContactMaterialJson(const LevelContactMaterial& material);
+bool parseLevelContactMaterial(const fuhglgraphics::io::Json& value, LevelContactMaterial& output, std::string& error);
+/// Illustrative starting values, not measured physical material constants.
+const std::map<std::string, LevelContactMaterial>& builtinContactMaterials();
+
 struct LevelPlacement {
     std::string id;
     std::string prefabAssetId;  ///< Logical manifest ID of a prefab JSON document.
@@ -59,6 +70,7 @@ struct LevelPlacement {
     /// be independently configured. Applied after prefab variant resolution.
     std::map<std::string, LevelBodyProperties> bodyProperties;
     std::map<std::string, LevelCollider> colliders; ///< independently inherited geometry
+    std::map<std::string, LevelContactMaterial> bodyMaterials; ///< copied values per entity, not preset references
 };
 
 /// The generator is a registered native strategy, never executable data.
@@ -227,6 +239,7 @@ struct LevelDocument {
     std::optional<LevelWorld> world;
     LevelCamera camera = LevelCamera::Behind;
     std::vector<LevelJoint> joints; ///< optional v2 field; absent = no connections
+    std::map<std::string, LevelContactMaterial> materialPresets; ///< optional level-local user templates
 };
 
 /// A trusted generator must deterministically produce placements in a stable

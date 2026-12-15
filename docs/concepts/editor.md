@@ -104,6 +104,9 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `body_create` | Kugel, Kiste, Kapsel, Zylinder oder Halterung (`physics.body`, `stationary:true` für eine feste Box) als Prefab anlegen; mit `translation` zugleich platzieren; `ccd` (Standard `true`) konfiguriert den nativen Kollisionsschutz ([Spiel-Bausteine](#spiel-bausteine)) |
 | `body_inspect` | Wirksame Material- und Collider-Eigenschaften je Entity einer Platzierung, mit Override-Status |
 | `body_set_properties` | Masse, Reibung, Abprallen und CCD einer beweglichen Körperinstanz setzen oder mit null zurücksetzen |
+| `material_list` | Eingebaute und eigene Kontaktmaterial-Vorlagen lesen |
+| `material_set_preset` | Eigene Level-Vorlage speichern oder mit null löschen |
+| `body_set_material` | Kontaktwerte eines festen oder beweglichen Körpers setzen (Werte, Vorlagen-ID oder null) |
 | `body_set_collider` | Geometrie, Maße und Versatz einer Körperinstanz setzen oder mit null zurücksetzen; Undo, Batch und MCP |
 | `joint_set_break` | `id`, `breakLimits`: Kraft-/Momentgrenze für jede Verbindung, null deaktiviert; Undo, laufender Snapshot unverändert |
 | `joint_set_spring` | Authored Federwerte per ID ändern (k, c, Ruhelage); undo-fähig, laufender Snapshot bleibt unverändert |
@@ -291,7 +294,7 @@ Masse (kg), Abprallen und Reibung (je 0–1) sowie der native Kollisionsschutz
 lassen sich frei ändern. Der Befehl `body_set_properties` speichert alle
 vier Werte für genau diese Instanz; `body_inspect` liefert die wirksamen
 Werte samt stabiler Entity-ID und Override-Status. **Bausteinwerte zurück**
-entfernt die Instanzwerte und stellt die Prefab-/Variantenwerte wieder her.
+entfernt die Instanzwerte inklusive Kontaktüberschreibung und stellt die Prefab-/Variantenwerte wieder her.
 MCP, Konsole, GUI und Undo/Redo verwenden denselben Dokumentpfad.
 Im Spiel zeigt der Reiter die authored Werte schreibgeschützt. Eine explizite
 Konsolenänderung betrifft nur das nächste Spiel. `game_state` berichtet die
@@ -587,4 +590,14 @@ inkompatibler Dokumentformate nutzen.
 
 Siehe [Anforderungen ED-1–ED-18](../requirements.md#611-editor-und-mcp),
 [Roadmap](../roadmap.md) und [Referenzprojekte](../reference-projects.md).
+
+
+### Kontaktmaterialien (P4.3)
+
+**Physik → Material bearbeiten** öffnet die Kontaktseite für den gewählten
+Körper. Optionale Vorlagen Holz, Metall, Gummi, Eis sind nur Startwerte.
+Eigene Werte 0–1 lassen sich frei editieren, per ID im Level speichern
+und neu laden. Erst Übernehmen ändert den Körper; Zurücksetzen erbt
+darunterliegende Werte. Auch feste Körper sind editierbar, während des
+Spiels bleiben Eingaben gesperrt. [Tutorial 18](../tutorials/18-kontaktmaterialien.md).
 

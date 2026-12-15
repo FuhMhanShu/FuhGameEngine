@@ -373,6 +373,65 @@ bool bodyInspectorChecks(const fs::path& source) {
     return false;
 }
 
+// User templates are value copies; level edits never mutate the prefab or
+// a running simulation. Fixed and dynamic bodies share the same command.
+bool materialChecks(const fs::path& source) {
+    TempDir temporary{makeTemp("fuhgame-material-test-")};
+    if (temporary.path.empty()) return false;
+    fs::copy(source,temporary.path,fs::copy_options::recursive|fs::copy_options::overwrite_existing);
+    ed::Session session;Json response;std::string error;
+    const auto call=[&](const std::string& command) {
+        if(session.console(command,response,error)) return true;
+        std::cerr<<command<<": "<<error<<'\n';return false;
+    };
+    const auto inspect=[&](const std::string& id,double friction,bool overridden) {
+        return call("body_inspect {\"id\":\""+id+"\"}") &&
+            response.at("bodies")[0].at("material").at("friction").number==friction &&
+            response.at("bodies")[0].at("materialOverridden").boolean==overridden;
+    };
+    if(!session.open(temporary.path,error) ||
+       !call(R"(body_create {"id":"stuff","shape":"box","mass":4,"ccd":false,"translation":[3,2,0]})") ||
+       !call(R"(level_place {"id":"other","prefabAsset":"stuff","translation":[-3,2,0]})") ||
+       !call(R"(body_create {"id":"anchor","shape":"box","stationary":true,"translation":[5,1,1]})")) return false;
+    const auto levelFile=temporary.path/"levels/workshop.json",prefabFile=temporary.path/"prefabs/game/stuff.json";
+    const auto levelBefore=fileText(levelFile),prefabBefore=fileText(prefabFile);
+    if(!call(R"(material_set_preset {"id":"custom","material":{"friction":0.625,"bounce":0.25}})") ||
+       !call(R"(body_set_material {"id":"stuff-1","entity":"base","material":"custom"})") ||
+       !inspect("stuff-1",.625,true) || response.at("bodies")[0].at("properties").at("mass").number!=4 ||
+       response.at("bodies")[0].at("properties").at("ccd").boolean ||
+       !inspect("other",.5,false) ||
+       !call(R"(body_set_material {"id":"anchor-1","entity":"base","material":"ice"})") || !inspect("anchor-1",.025,true) ||
+       !call(R"(material_set_preset {"id":"custom","material":{"friction":1,"bounce":0}})") || !inspect("stuff-1",.625,true) ||
+       !call(R"(material_set_preset {"id":"custom","material":null})") || !inspect("stuff-1",.625,true) ||
+       !call("command_undo") || !call("material_list") || !response.at("custom").contains("custom")) return false;
+    const auto depth=session.history().depth();
+    for(const char* rejected:{
+        R"(material_set_preset {"id":"ice","material":{"friction":0,"bounce":0}})",
+        R"(body_set_material {"id":"stuff-1","entity":"missing","material":"ice"})",
+        R"(body_set_material {"id":"stuff-1","entity":"base","material":{"friction":1.1,"bounce":0}})",
+        R"(body_set_material {"id":"stuff-1","entity":"base","material":"missing"})",
+        R"(command_batch {"commands":[{"tool":"material_set_preset","arguments":{"id":"rollback","material":{"friction":0,"bounce":0}}},{"tool":"body_set_material","arguments":{"id":"stuff-1","entity":"missing","material":"rollback"}}]})"})
+        if(session.console(rejected,response,error) || session.history().depth()!=depth || !inspect("stuff-1",.625,true)) return false;
+    if(!call("material_list") || response.at("custom").contains("rollback") ||
+       !call(R"(command_batch {"commands":[{"tool":"material_set_preset","arguments":{"id":"batch","material":{"friction":0.25,"bounce":0.5}}},{"tool":"body_set_material","arguments":{"id":"other","entity":"base","material":"batch"}}]})") ||
+       !inspect("other",.25,true) || !call("command_undo") || !inspect("other",.5,false) ||
+       !call(R"(body_set_properties {"id":"stuff-1","entity":"base","properties":{"mass":4,"friction":0.375,"bounce":0.125,"ccd":false}})") ||
+       !inspect("stuff-1",.375,false) || !call("command_undo") || !inspect("stuff-1",.625,true) ||
+       !call("game_play")) return false;
+    bool fixed=false,moving=false;
+    for(const auto& anchor:response.at("anchors").arr) if(anchor.at("placement").str=="anchor-1")
+        fixed=anchor.at("material").at("friction").number==.025;
+    for(const auto& body:response.at("bodies").at("list").arr) if(body.at("placement").str=="stuff-1")
+        moving=body.at("friction").number==.625;
+    if(!moving || !fixed || !call("game_stop") ||
+       !call(R"(body_set_material {"id":"stuff-1","entity":"base","material":null})") || !inspect("stuff-1",.5,false) ||
+       !call("command_undo") || !inspect("stuff-1",.625,true) ||
+       fileText(levelFile)!=levelBefore || fileText(prefabFile)!=prefabBefore || !call("project_save")) return false;
+    ed::Session reopened;
+    return reopened.open(temporary.path,error) && reopened.console(R"(body_inspect {"id":"stuff-1"})",response,error) &&
+        response.at("bodies")[0].at("material").at("friction").number==.625 && fileText(prefabFile)==prefabBefore;
+}
+
 // Geometry and material overrides are independent, with transactional
 // validation, persistence and isolation from a running play session.
 bool colliderChecks(const fs::path& source) {
@@ -1055,7 +1114,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
-    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !bodyInspectorChecks(argv[1]) || !colliderChecks(argv[1]) || !jointChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
+    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !bodyInspectorChecks(argv[1]) || !materialChecks(argv[1]) || !colliderChecks(argv[1]) || !jointChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;
@@ -1076,7 +1135,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 43, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 46, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);

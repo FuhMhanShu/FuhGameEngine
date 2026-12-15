@@ -305,6 +305,7 @@ public:
         buildBreakTab();
         buildPhysicsTab();
         buildColliderTab();
+        buildMaterialTab();
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
@@ -326,7 +327,7 @@ public:
         // grow in both directions but cap vertical expansion to stay compact.
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
-        for (auto* p : {generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, help_, consolePanel_})
+        for (auto* p : {generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -432,9 +433,9 @@ public:
             control->fontScale = editor_style::typography(1.f, uiRoot.scale);
             cameraRight -= controlWidth+4.f;
         }
-        for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, breakTab_, physicsTab_, colliderTab_})
+        for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_})
             panel->rect = layout.inspector();
-        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -813,17 +814,18 @@ public:
     bool clickJointCombo(editor_window::Input& input, const std::string& field, int row) {
         ui::ComboBox* box = field == "first" ? jointA_ : field == "second" ? jointB_ :
                             field == "kind" ? jointKind_ : field == "axis" ? jointAxis_ : field == "pivot" ? jointPivot_ : field == "motor" ? jointMotor_ : field == "servo-joint" ? servoJoint_ :
-                            field == "servo-trigger" ? servoTrigger_ : field == "servo-phase" ? servoPhase_ : field == "collider" ? colliderShape_ : nullptr;
+                            field == "servo-trigger" ? servoTrigger_ : field == "servo-phase" ? servoPhase_ : field == "collider" ? colliderShape_ : field == "material" ? materialPreset_ : nullptr;
         uiRoot.layout();
-        if(field=="collider") {
+        if(field=="collider" || field=="material") {
+            auto* activePanel=field=="collider"?colliderTab_:materialTab_;
             const auto inspector=editor_window::ShellLayout(uiRoot).inspector();
             // The input target must use the inspector's real resized bounds,
             // not its original 1120x720 reference rectangle over the viewport.
-            if(std::abs(colliderTab_->abs.x-inspector.x)>1.f ||
-               std::abs(colliderTab_->abs.w-inspector.w)>1.f ||
-               std::abs(colliderTab_->abs.h-inspector.h)>1.f) return false;
+            if(std::abs(activePanel->abs.x-inspector.x)>1.f ||
+               std::abs(activePanel->abs.w-inspector.w)>1.f ||
+               std::abs(activePanel->abs.h-inspector.h)>1.f) return false;
         }
-        if ((!jointTab_->visible && !servoTab_->visible && !colliderTab_->visible) || !box || !box->enabled || row < 0 ||
+        if ((!jointTab_->visible && !servoTab_->visible && !colliderTab_->visible && !materialTab_->visible) || !box || !box->enabled || row < 0 ||
             row >= int(box->items.size()) || row >= box->maxVisibleItems ||
             int(box->items.size()) > box->maxVisibleItems) return false;
         const auto click = [&](float x, float y) {
@@ -846,6 +848,8 @@ public:
         if (breakTab_->visible && axis >= 10 && axis < 12) field=breakFields_[std::size_t(axis-10)];
         if (physicsTab_->visible && axis >= 12 && axis < 15) field=physicsFields_[std::size_t(axis-12)];
         if (colliderTab_->visible && axis >= 15 && axis < 21) field=colliderFields_[std::size_t(axis-15)];
+        if (materialTab_->visible && axis >= 21 && axis < 23) field=materialFields_[std::size_t(axis-21)];
+        if (materialTab_->visible && axis == 23) field=materialName_;
         if (servoTab_->visible && axis >= 3 && axis < 7) field=servoFields_[std::size_t(axis-3)];
         if (!field) return false;
         if (!field->enabled || value.empty()) return false;
@@ -895,6 +899,16 @@ private:
     int tab_ = 0;
     ui::Panel* physicsTab_ = nullptr;
     ui::Panel* colliderTab_ = nullptr;
+    ui::Panel* materialTab_ = nullptr;
+    ui::ComboBox* materialPreset_ = nullptr;
+    ui::Label *materialTarget_=nullptr,*materialStatus_=nullptr;
+    ui::Button *materialOpen_=nullptr,*materialApply_=nullptr,*materialReset_=nullptr,*materialSave_=nullptr,*materialDelete_=nullptr;
+    std::array<ui::LineEdit*,2> materialFields_{};
+    ui::LineEdit* materialName_=nullptr;
+    std::vector<std::string> materialIds_;
+    std::vector<Json> materialValues_;
+    Json materialOriginal_;
+    bool loadingMaterial_=false;
     ui::ComboBox* colliderShape_ = nullptr;
     ui::Label *colliderTarget_=nullptr, *colliderHint_=nullptr, *colliderStatus_=nullptr, *colliderPreviewLabel_=nullptr;
     std::array<ui::LineEdit*,6> colliderFields_{};
@@ -1052,6 +1066,7 @@ private:
         thingsTab_->visible = index == 3; gameTab_->visible = index == 4;
         physicsTab_->visible = index == 5;
         colliderTab_->visible = false;
+        materialTab_->visible = false;
         if (index == 5) refreshPhysics();
         jointTab_->visible = false;
         servoTab_->visible = false;
@@ -1472,27 +1487,31 @@ private:
         physicsSelection_ = &addLabel(panel,{0,0,266,20},"",1.15f);
         addLabel(panel,{0,29,266,18},"Körper im Objekt:",1.f);
         physicsBodies_ = &panel.add<ui::ListBox>();
-        physicsBodies_->rect = {0,50,266,78}; physicsBodies_->itemHeight=24; physicsBodies_->fontScale=1.f;
+        physicsBodies_->rect = {0,50,266,62}; physicsBodies_->itemHeight=24; physicsBodies_->fontScale=1.f;
         physicsBodies_->tooltip = "Bei mehreren Körpern kannst du jeden einzeln einstellen.";
-        physicsShape_ = &addLabel(panel,{0,138,266,20},"",1.f);
+        physicsShape_ = &addLabel(panel,{0,122,266,20},"",1.f);
         const char* names[] = {"Masse (kg)", "Abprallen (0-1)", "Reibung (0-1)"};
         const char* tips[] = {"Wie schwer ist der Körper? 0,05 bis 1000 kg.",
             "0: springt nicht zurück. 1: maximal elastisch. Freie Zahl von 0 bis 1.",
             "0: gleitet leicht. 1: viel Reibung. Freie Zahl von 0 bis 1."};
         for (int i=0; i<3; ++i) {
-            addLabel(panel,{0,float(170+i*38),135,20},names[i],1.f);
-            auto& field = panel.add<ui::LineEdit>(); field.rect = {138,float(164+i*38),128,28};
+            addLabel(panel,{0,float(147+i*38),135,20},names[i],1.f);
+            auto& field = panel.add<ui::LineEdit>(); field.rect = {138,float(141+i*38),128,28};
             field.maxLength=24; field.selectAllOnFocus=true; field.tooltip=tips[i];
             physicsFields_[i]=&field;
         }
-        physicsCcd_ = &panel.add<ui::Checkbox>(); physicsCcd_->rect={0,282,266,25};
+        physicsCcd_ = &panel.add<ui::Checkbox>(); physicsCcd_->rect={0,260,266,25};
         physicsCcd_->label = "Schutz vor Durchrutschen"; physicsCcd_->fontScale=1.f;
         physicsCcd_->tooltip = "Bullet: schützt schnelle Körper vor dem Durchqueren dünner Wände.";
-        physicsApply_ = &button(panel,{0,319,266,30},"Physik übernehmen",[this]{applyPhysics(false);});
-        physicsReset_ = &button(panel,{0,355,266,28},"Bausteinwerte zurück",[this]{applyPhysics(true);});
+        physicsApply_ = &button(panel,{0,291,266,30},"Physik übernehmen",[this]{applyPhysics(false);});
+        physicsReset_ = &button(panel,{0,325,266,28},"Bausteinwerte zurück",[this]{applyPhysics(true);});
         physicsReset_->fontScale=1.f;
         physicsReset_->tooltip = "Entfernt nur die eigenen Werte dieses Körpers; danach gelten wieder die Baustein-/Variantenwerte.";
-        physicsStatus_ = &addLabel(panel,{0,394,266,20},"",1.f);
+        physicsStatus_ = &addLabel(panel,{0,358,266,20},"",1.f);
+        materialOpen_=&button(panel,{0,383,266,27},"Material bearbeiten",[this]{
+            physicsTab_->visible=false;materialTab_->visible=true;loadMaterialFields();
+        });
+        materialOpen_->tooltip="Kontaktwerte und optionale Vorlagen, auch für feste Körper.";
         colliderOpen_=&button(panel,{0,420,266,27},"Kollisionsform bearbeiten",[this]{
             physicsTab_->visible=false;colliderTab_->visible=true;loadColliderFields();
         });
@@ -1536,6 +1555,7 @@ private:
             if(item->at("shape").str==colliderTypes_[i]) shapeName=colliderNames_[i];
         physicsShape_->text=item ? shapeName+(moving ? " - beweglich" : " - bleibt fest") : "Kein Physik-Körper vorhanden";
         colliderOpen_->enabled=item!=nullptr;
+        materialOpen_->enabled=item!=nullptr;
         const char* keys[]={"mass","bounce","friction"};
         for (int i=0;i<3;++i) {
             physicsFields_[i]->enabled=editing;
@@ -1543,10 +1563,11 @@ private:
         }
         physicsCcd_->enabled=editing; physicsCcd_->checked=moving && item->at("properties").at("ccd").boolean;
         physicsApply_->enabled=editing;
-        physicsReset_->enabled=editing && item->at("overridden").boolean;
+        physicsReset_->enabled=editing && (item->at("overridden").boolean || item->at("materialOverridden").boolean);
         physicsStatus_->text=session_.play().running() ? "Zum Ändern: Spiel stoppen" : !moving ? "Wähle einen beweglichen Körper" :
             item->at("overridden").boolean ? "Eigene Werte (nur dieses Objekt)" : "Werte vom Baustein";
         if(colliderTab_ && colliderTab_->visible) loadColliderFields();
+        if(materialTab_ && materialTab_->visible) loadMaterialFields();
     }
     void applyPhysics(bool reset) {
         const auto* item=selectedPhysicsBody();
@@ -1570,6 +1591,106 @@ private:
             args.obj["properties"]=fuhgame::project::levelBodyPropertiesJson(properties);
         }
         invoke("body_set_properties",args);
+    }
+    void buildMaterialTab() {
+        auto& pane=tabPanel("KONTAKTMATERIAL");
+        materialTab_=&pane;
+        button(pane,{0,0,266,27},"Zurück zu Physik",[this]{showTab(5);});
+        materialTarget_=&addLabel(pane,{0,35,266,20},"",1.f);
+        addLabel(pane,{0,65,266,20},"Vorlage wählen (optional)",1.f);
+        auto& combo=pane.add<editor_style::ComboBox>();materialPreset_=&combo;
+        combo.rect={0,89,266,29};combo.itemHeight=23;combo.fontScale=1.f;combo.maxVisibleItems=7;
+        combo.tooltip="Vorlagen liefern nur Startwerte. Erst Übernehmen ändert den Körper.";
+        combo.selected.onChanged().connect([this]{
+            if(loadingMaterial_) return;
+            const int row=materialPreset_->selected.get();
+            if(row>=0 && row<int(materialValues_.size())) setMaterialDraft(materialValues_[std::size_t(row)]);
+            const bool custom=row>=5 && row<int(materialIds_.size());
+            materialDelete_->enabled=custom && !session_.play().running();
+            if(custom) materialName_->text=materialIds_[std::size_t(row)];
+        });
+        const char* labels[]={"Reibung (0-1)","Abprallen (0-1)"};
+        for(int i=0;i<2;++i) {
+            addLabel(pane,{0,float(145+i*39),135,20},labels[i],1.f);
+            auto& field=pane.add<ui::LineEdit>();field.rect={138,float(139+i*39),128,28};
+            field.maxLength=24;field.selectAllOnFocus=true;
+            materialFields_[i]=&field;
+        }
+        materialApply_=&button(pane,{0,225,266,30},"Material übernehmen",[this]{applyMaterial(false);});
+        materialReset_=&button(pane,{0,261,266,28},"Material zurücksetzen",[this]{applyMaterial(true);});
+        materialStatus_=&addLabel(pane,{0,303,266,20},"",1.f);
+        addLabel(pane,{0,334,266,20},"Eigene Vorlage (Level)",1.f);
+        auto& name=pane.add<ui::LineEdit>();materialName_=&name;
+        name.rect={0,358,266,28};name.maxLength=128;name.selectAllOnFocus=true;
+        name.tooltip="Vorlagen-ID, z. B. boden_glatt; frei wählbare Werte.";
+        materialSave_=&button(pane,{0,393,266,28},"Vorlage speichern",[this]{saveMaterialPreset(false);});
+        materialDelete_=&button(pane,{0,427,266,28},"Vorlage löschen",[this]{saveMaterialPreset(true);});
+    }
+    void setMaterialDraft(const Json& values) {
+        materialOriginal_=values;
+        const char* keys[]={"friction","bounce"};
+        for(int i=0;i<2;++i) materialFields_[i]->text=values.isObject()?numberText(values.at(keys[i]).number):"";
+    }
+    void loadMaterialFields() {
+        if(!materialPreset_) return;
+        const auto* item=selectedPhysicsBody();
+        const bool editable=item && !session_.play().running();
+        loadingMaterial_=true;
+        materialTarget_->text=item?physicsPlacement_+" / "+item->at("entity").str:"Kein Physik-Körper";
+        materialTarget_->tooltip=materialTarget_->text.get();
+        materialPreset_->items.clear();materialIds_.clear();materialValues_.clear();
+        auto add=[&](const std::string& id,const std::string& label,const Json& value){
+            materialIds_.push_back(id);materialPreset_->items.push_back(label);materialValues_.push_back(value);
+        };
+        add("","Aktuelle / freie Werte",item?item->at("material"):Json{});
+        const auto& builtins=fuhgame::project::builtinContactMaterials();
+        const char* ids[]={"wood","metal","rubber","ice"};
+        const char* labels[]={"Holz","Metall","Gummi","Eis"};
+        for(int i=0;i<4;++i)
+            add(ids[i],labels[i],fuhgame::project::levelContactMaterialJson(builtins.at(ids[i])));
+        for(const auto& entry:session_.level().materialPresets)
+            add(entry.first,entry.first,fuhgame::project::levelContactMaterialJson(entry.second));
+        materialPreset_->selected=0;
+        setMaterialDraft(materialValues_.front());
+        materialPreset_->enabled=editable;
+        for(auto* field:materialFields_) field->enabled=editable;
+        materialName_->enabled=editable;materialName_->text=std::string{};
+        materialApply_->enabled=editable;
+        materialReset_->enabled=editable && item->at("materialOverridden").boolean;
+        materialSave_->enabled=editable;materialDelete_->enabled=false;
+        materialStatus_->text=session_.play().running()?"Zum Ändern: Spiel stoppen":
+            item && item->at("materialOverridden").boolean?"Eigene Kontaktwerte":"Geerbte Kontaktwerte";
+        loadingMaterial_=false;
+    }
+    std::optional<fuhgame::project::LevelContactMaterial> materialDraft() {
+        std::array<double,2> values{};
+        const char* keys[]={"friction","bounce"};
+        for(int i=0;i<2;++i) {
+            const auto parsed=servoNumber(materialFields_[i]);if(!parsed) return {};
+            const double original=materialOriginal_.at(keys[i]).number;
+            values[i]=materialFields_[i]->text.get()==numberText(original)?original:*parsed;
+        }
+        const fuhgame::project::LevelContactMaterial material{values[0],values[1]};
+        if(!material.valid()) {say("Kontaktwerte müssen zwischen 0 und 1 liegen.");return {};}
+        return material;
+    }
+    void applyMaterial(bool reset) {
+        const auto* item=selectedPhysicsBody();
+        if(!item || session_.play().running()) return;
+        auto args=objectJson();args.obj["id"]=stringJson(physicsPlacement_);args.obj["entity"]=item->at("entity");
+        if(reset) args.obj["material"]=Json{};
+        else {const auto draft=materialDraft();if(!draft) return;args.obj["material"]=fuhgame::project::levelContactMaterialJson(*draft);}
+        invoke("body_set_material",args);
+    }
+    void saveMaterialPreset(bool remove) {
+        if(session_.play().running()) return;
+        auto args=objectJson();
+        const int row=materialPreset_->selected.get();
+        if(remove && (row<5 || row>=int(materialIds_.size()))) return;
+        args.obj["id"]=stringJson(remove?materialIds_[std::size_t(row)]:materialName_->text.get());
+        if(remove) args.obj["material"]=Json{};
+        else {const auto draft=materialDraft();if(!draft) return;args.obj["material"]=fuhgame::project::levelContactMaterialJson(*draft);}
+        invoke("material_set_preset",args);
     }
     void buildColliderTab() {
         auto& pane=tabPanel("KOLLISIONSFORM");
@@ -3262,9 +3383,15 @@ int main(int argc, char** argv) {
             char* end = nullptr;
             const long row = std::strtol(argv[i+2],&end,10);
             if (end == argv[i+2] || *end != '\0' || row < 0 || row > (field == "kind" ? 9 : 7) ||
-                (field != "first" && field != "second" && field != "kind" && field != "axis" && field != "pivot" && field != "motor" && field != "servo-joint" && field != "servo-trigger" && field != "servo-phase" && field != "collider")) return 2;
+                (field != "first" && field != "second" && field != "kind" && field != "axis" && field != "pivot" && field != "motor" && field != "servo-joint" && field != "servo-trigger" && field != "servo-phase" && field != "collider" && field != "material")) return 2;
             clicks.push_back({10,field,float(row)}); i+=2;
         }
+        else if (arg == "--material-value" && i+2 < argc) {
+            const std::string field=argv[i+1];
+            if(field!="friction" && field!="bounce") return 2;
+            clicks.push_back({11,argv[i+2],field=="friction"?21.f:22.f});i+=2;
+        }
+        else if (arg == "--material-name" && i+1 < argc) clicks.push_back({11,argv[++i],23.f});
         else if (arg == "--collider-value" && i+2 < argc) {
             const std::string field=argv[i+1];
             const std::array<std::string,6> names{"size-x","size-y","size-z","offset-x","offset-y","offset-z"};

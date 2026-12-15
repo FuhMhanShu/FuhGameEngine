@@ -150,6 +150,19 @@ bool instantiateLevel(const LevelDocument& level, const Manifest& manifest,
                 body->friction = settings.friction;
                 body->continuousCollision = settings.continuousCollision;
             }
+            // Contact overrides are resolved after complete dynamic settings.
+            // Fixed bodies may also have an explicit surface material.
+            for (const auto& entry : placement.bodyMaterials) {
+                const auto found = target.entities.find(entry.first);
+                auto* body = found == target.entities.end() ? nullptr : registry.get<GameBody>(found->second);
+                if (!body || !entry.second.valid()) {
+                    rollback();
+                    return fail(error, "Placement " + placement.id + ": material needs a physics.body entity: " + entry.first);
+                }
+                body->friction = entry.second.friction;
+                body->bounce = entry.second.bounce;
+                body->materialOverride = entry.second;
+            }
             // Geometry is an independent override: resetting it never
             // discards material settings, even in a multi-body variant.
             for (const auto& entry : placement.colliders) {
