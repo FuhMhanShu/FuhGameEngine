@@ -385,6 +385,22 @@ int main() {
         if (!check(!parseLevelSliderMotor(json(invalid),linearMotor,error) && linearMotor && linearMotor->maxForce==10.,
                    "Invalid linear motor preserves output",error)) return 1;
     if (!check(parseLevelSliderMotor(json("null"),linearMotor,error) && !linearMotor,"Null disables linear motor",error)) return 1;
+    auto servoLevel=slider;
+    servoLevel.joints[0].sliderMotor.reset();
+    servoLevel.joints[0].servo=LevelServo{1.,2.,100.,{}};
+    std::string servoEncoded;
+    LevelDocument servoReloaded;
+    if (!check(encodeLevel(servoLevel,manifest,servoEncoded,error) && decodeLevel(servoEncoded,manifest,servoReloaded,error) &&
+        servoReloaded.joints[0].servo && servoReloaded.joints[0].servo->target==1. &&
+        encodeLevel(servoReloaded,manifest,roundtrip,error) && servoEncoded==roundtrip,"Servo roundtrip",error)) return 1;
+    servoLevel.joints[0].servo->actions={{"missing","enter",1.}};
+    if (!check(!validateLevel(servoLevel,manifest,error),"Reject missing trigger reference",error)) return 1;
+    servoLevel.joints[0].servo->actions.clear();
+    servoLevel.joints[0].servo->target=4;
+    if (!check(!validateLevel(servoLevel,manifest,error),"Reject target outside travel",error)) return 1;
+    servoLevel.joints[0].servo->target=1;
+    servoLevel.joints[0].sliderMotor=LevelSliderMotor{1.,100.};
+    if (!check(!validateLevel(servoLevel,manifest,error),"Reject ambiguous motor mode",error)) return 1;
     auto badJoint = connected; badJoint.joints[0].b="generated-0";
     auto duplicateJoint = connected; duplicateJoint.joints.push_back({"reverse","other","manual","fixed","z",{}});
     auto badAxis = connected; badAxis.joints[0].axis="diagonal";

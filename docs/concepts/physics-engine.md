@@ -743,6 +743,44 @@ spezielle Mitfahr-/Plattformlogik für die Spielerfigur, Kugelgelenke,
 Federn und Bruchgrenzen. Dieses Paket stellt einen physischen
 Schiebeantrieb bereit, keinen vollständigen Fahrstuhl-Gameplay-Controller.
 
+## P3.6 – Positionsziele und Auslöser
+
+Ein optionaler `LevelServo` ersetzt den konstanten Winkel-/Linearmotor
+durch einen positionsabhängigen Geschwindigkeitsregler. Der Regler liegt
+bewusst in der GL-freien gemeinsamen Runtime `PlayObjects`, nicht in einem
+speziellen Türen-/Aufzugssystem: Er arbeitet gleichermaßen mit beliebigen
+authored Hinge-/Slider-Gelenken, statischen oder dynamischen Endpunkten.
+Pro Tick liest er den gemessenen Winkel bzw. Weg aus `JointState` und setzt
+die Sollgeschwindigkeit auf `clamp(6 * Zielfehler, -maxSpeed, +maxSpeed)`.
+Die konstante Verstärkung hat die Einheit 1/s. Bei freien Scharnieren
+wird der kürzeste Winkelweg gewählt; bei begrenzten Scharnieren/Schiebern
+ist der Fehler eine vorzeichenbehaftete Koordinatendifferenz. Bullet erhält
+den vorhandenen Drehmoment-/Kraftgrenzwert und löst Kollisionen und Anschläge.
+Kein Teleport, keine Garantie das Ziel bei übergroßer Last zu erreichen.
+
+Jedes Gelenk kann eine unabhängig konfigurierbare Liste von bis zu 32
+`ServoAction`-Regeln besitzen (Placement-ID, enter/exit, Ziel).
+Native Triggerereignisse werden nach dem Physikschritt in stabiler
+Zonenreihenfolge verarbeitet; bei mehreren passenden Ereignissen gewinnt
+das letzte. Das neue Ziel beeinflusst erst den nächsten Tick. Die
+Once- und Who-Filter der Zone bleiben maßgeblich; kein dauerhaftes
+Stay-Polling. Beim Löschen eines Auslösers werden seine Regeln
+transaktional entfernt; Undo restauriert sie. Die Runtime besitzt eine
+eigene Kopie von Ziel und Regeln. `joint_set_servo` ist authored und
+undo-fähig, `game_joint_servo` ändert nur Play/Pause. Der direkte Motorbefehl
+wechselt bewusst auf Geschwindigkeitsmodus und entfernt den Servo in
+der entsprechenden Ebene. Entfernte native Handles bleiben inaktiv.
+
+**Abnahme:** Zielanfahrt und Halten von Hinge/Slider, Enter-/Exit-Wechsel,
+gültige und ungültige Targets, Auslöser-Zuordnung, Save/Reload, Undo,
+Live-Überschreiben und Neustart; reale GUI-Eingaben und MCP-Aufrufe.
+Siehe [Tutorial 11](../tutorials/11-mechaniken-und-ziele.md).
+Mitfahrlogik für die Figur folgt in P3.7.
+
+![Frei einstellbarer Ziel-Inspector](../images/editor-servo-edit.png)
+
+![Zielanfahrt im realen Play-Modus](../images/editor-servo-play.png)
+
 ## Reihenfolge und Abnahme
 
 | Stufe | Lieferumfang | Nachweis |
@@ -750,7 +788,7 @@ Schiebeantrieb bereit, keinen vollständigen Fahrstuhl-Gameplay-Controller.
 | P0 – Schnittstelle und Build (teilweise geliefert) | Welt, Handles, Lebensdauer, Backend-Auswahl, gepinnter Bullet-Build aus dem Maintainer-Fork und Lizenzprüfung implementiert; Legacy-Adapter und weitere Fähigkeiten offen | Lokale Unit-Tests und SDK-Consumer; Fork-Abruf unter Windows, Linux x64/ARM64 und macOS erfolgreich |
 | P1 – Starrkörper (teilweise geliefert) | Statisch, dynamisch, kinematisch; Box, Kugel, Kapsel, Zylinder, konvexe Hülle, zusammengesetzte Formen; Masse, Schwerpunkt, Trägheit, Gravitation, Reibung, Restitution; lineare und Winkelgeschwindigkeit, Dämpfung, Kräfte, Impulse und Drehmomente | Fallen, Rollen, Kippen, Stapeln, Impulse, Kollision mit gedrehten Körpern; stabile Handles nach Entfernen |
 | P2 – Welt und Abfragen (teilweise geliefert) | Statische Dreiecksnetze, Terrain und CollisionWorld-Brücke einschließlich Türen und residenten Chunks vorhanden; Layer/Masken und Raycast; Dynamische Runtime-Objekte und Kontakt-Normalen integriert; native Character-Sweeps und exakte diskrete Sensoren und translatorische Starrkörper-CCD vorhanden; Sensor-/Rotations-CCD offen | Terrain/Fallback, Mesh-Raycasts, Türen, entladene/neugeladene Chunks und Körper auf Dreiecksflächen getestet; Runtime-Rollbewegung, Plattform entfernen, Character-Parcours, exakte diskrete Trigger und Play/Stop lokal geprüft; CCD gegen dünne Wände/Mesh/Terrain lokal geprüft; Sensor-/Rotations-CCD, weitere Kontakt-Ereignisse und Plattform-CI offen |
-| P3 – Gelenke (P3.5 geliefert) | Fest und Scharnier mit optionalen Grenzen, statischen Box-Halterungen und versetztem Pivot sowie drehmomentbegrenzten Scharniermotoren und kraftbegrenzten Schiebern in SDK, Level, Runtime, Editor und MCP; offen: Kugelgelenk, Feder/Dämpfer, Servo-Antriebe; Lösen bei definierter Bruchkraft | Pendel, Tür, Kette, Aufzug und Scharniermotor; Constraint-Lebensdauer/Entfernen eines Körpers |
+| P3 – Gelenke (P3.6 geliefert) | Fest und Scharnier mit optionalen Grenzen, statischen Box-Halterungen und versetztem Pivot sowie drehmomentbegrenzten Scharniermotoren und kraftbegrenzten Schiebern in SDK, Level, Runtime, Editor und MCP; Positionsservos und freie Trigger-Zuordnungen in der Runtime; offen: Mitfahrlogik, Kugelgelenk, Feder/Dämpfer; Lösen bei definierter Bruchkraft | Pendel, Tür, Kette, Aufzug und Scharniermotor; Constraint-Lebensdauer/Entfernen eines Körpers |
 | P4 – Editor, SDK und KI | Physik-Reiter, Form-Vorschau, Material-Presets, Drag-and-Drop, Collider-/Kontakt-/Ray-Debug, Gizmos, gemeinsamer Inspector-/MCP-Command, Undo/Redo | Echter Editor-Smoke, Speichern/Öffnen/Play/Stop, unveränderte Quelldateien, Screenshots bei großen/kleinen Fenstern |
 | P5 – Erweiterungen | Ragdolls auf Skeletten und bewegte Plattformen, einfache Fahrzeug-Constraints; später Soft Bodies/Stoff nur bei tatsächlichem Bedarf | Ragdoll fällt plausibel; Performance separat belegt; optionale Features belasten kleine Projekte nicht |
 

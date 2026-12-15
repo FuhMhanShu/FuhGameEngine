@@ -65,4 +65,6 @@ Gut zu wissen: Jeder neue Baustein wird sofort als kleine Datei im Projektordner
 (`prefabs/game/`). Gleiche Bausteine teilen sich eine Datei. Dein Level musst du trotzdem mit
 **Speichern** sichern.
 
+**Mechaniken kombinieren:** [Tutorial 11: Bewegliche Mechaniken und automatische Ziele](11-mechaniken-und-ziele.md)
+
 **Weiter:** [Tutorial 8: Echte Orte](08-echte-orte.md)

@@ -128,6 +128,21 @@ struct LevelSliderMotor {
 fuhglgraphics::io::Json levelSliderMotorJson(const std::optional<LevelSliderMotor>& motor);
 bool parseLevelSliderMotor(const fuhglgraphics::io::Json& value, std::optional<LevelSliderMotor>& output, std::string& error);
 
+/// A reusable, optional position controller. The joint kind defines units:
+/// degrees/degree/s/N*m for hinges, metres/m/s/N for sliders.
+struct ServoAction {
+    std::string trigger; ///< Stable authored placement with one trigger.zone.
+    std::string phase = "enter"; ///< enter / exit (honours the zone's once flag)
+    double target = 0;
+};
+struct LevelServo {
+    double target = 0, maxSpeed = 1, maxEffort = 100;
+    std::vector<ServoAction> actions; ///< Independent rules, not a prescribed route.
+};
+constexpr std::size_t maxServoActions = 32;
+fuhglgraphics::io::Json levelServoJson(const std::optional<LevelServo>& servo);
+bool parseLevelServo(const fuhglgraphics::io::Json& value, std::optional<LevelServo>& output, std::string& error);
+
 /// A connection between two authored placements, each containing exactly
 /// one physics.body, at least one dynamic. Its default pivot is their
 /// centre-of-mass midpoint at play start; an optional world-axis offset
@@ -143,7 +158,10 @@ struct LevelJoint {
     std::optional<LevelMotor> motor; ///< hinge only; absent = passive
     std::optional<std::array<double,2>> travelMeters; ///< slider only: lower, upper relative to rest; absent = free
     std::optional<LevelSliderMotor> sliderMotor; ///< slider only; absent = passive
+    std::optional<LevelServo> servo; ///< exclusive with constant velocity motors
 };
+/// Validate shape-specific target, speed, effort and rule uniqueness.
+bool validateServo(const LevelJoint& joint, const LevelServo& servo, std::string& error);
 constexpr std::size_t maxLevelJoints = 256;
 /// Shared strict JSON contract for project documents and editor/MCP tools.
 fuhglgraphics::io::Json levelJointJson(const LevelJoint& joint);

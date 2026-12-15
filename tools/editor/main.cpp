@@ -295,6 +295,7 @@ public:
         buildThingsTab();
         buildGameTab();
         buildJointTab();
+        buildServoTab();
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
@@ -316,7 +317,7 @@ public:
         // grow in both directions but cap vertical expansion to stay compact.
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
-        for (auto* p : {generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, help_, consolePanel_})
+        for (auto* p : {generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -422,9 +423,9 @@ public:
             control->fontScale = editor_style::typography(1.f, uiRoot.scale);
             cameraRight -= controlWidth+4.f;
         }
-        for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_})
+        for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_})
             panel->rect = layout.inspector();
-        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -479,6 +480,7 @@ public:
             if (!play.update(dt, input, error)) { say("Das Spiel wurde angehalten: " + error); command("game_stop"); }
         }
         showTriggerMessages();
+        updateServoStatus();
         {
             const auto* doors = play.running() ? play.doors() : nullptr;
             const int door = doors ? doors->nearest(play.playerFeet()) : -1;
@@ -799,9 +801,10 @@ public:
     /// same native-position adapter as a child's mouse, not by setting Property.
     bool clickJointCombo(editor_window::Input& input, const std::string& field, int row) {
         ui::ComboBox* box = field == "first" ? jointA_ : field == "second" ? jointB_ :
-                            field == "kind" ? jointKind_ : field == "axis" ? jointAxis_ : field == "pivot" ? jointPivot_ : field == "motor" ? jointMotor_ : nullptr;
+                            field == "kind" ? jointKind_ : field == "axis" ? jointAxis_ : field == "pivot" ? jointPivot_ : field == "motor" ? jointMotor_ : field == "servo-joint" ? servoJoint_ :
+                            field == "servo-trigger" ? servoTrigger_ : field == "servo-phase" ? servoPhase_ : nullptr;
         uiRoot.layout();
-        if (!jointTab_->visible || !box || !box->enabled || row < 0 ||
+        if ((!jointTab_->visible && !servoTab_->visible) || !box || !box->enabled || row < 0 ||
             row >= int(box->items.size()) || row >= box->maxVisibleItems ||
             int(box->items.size()) > box->maxVisibleItems) return false;
         const auto click = [&](float x, float y) {
@@ -818,8 +821,10 @@ public:
     /// Enter an offset via focus and normal character events, for the GUI smoke.
     bool typeJointOffset(editor_window::Input& input, int axis, const std::string& value) {
         uiRoot.layout();
-        if (!jointTab_->visible || axis < 0 || axis >= int(jointOffsets_.size())) return false;
-        auto* field = jointOffsets_[std::size_t(axis)];
+        ui::LineEdit* field = nullptr;
+        if (jointTab_->visible && axis >= 0 && axis < int(jointOffsets_.size())) field=jointOffsets_[std::size_t(axis)];
+        if (servoTab_->visible && axis >= 3 && axis < 7) field=servoFields_[std::size_t(axis-3)];
+        if (!field) return false;
         if (!field->enabled || value.empty()) return false;
         input.moveLogical(field->abs.x+field->abs.w*.5f,field->abs.y+field->abs.h*.5f);
         input.mouseButton(fuhgl::MouseButton::Left,fuhgl::Action::Press);
@@ -1006,6 +1011,7 @@ private:
         objectTab_->visible = index == 0; generator_->visible = index == 1; roomsTab_->visible = index == 2;
         thingsTab_->visible = index == 3; gameTab_->visible = index == 4;
         jointTab_->visible = false;
+        servoTab_->visible = false;
         for (int i = 0; i < tabCount; ++i) static_cast<editor_style::Button*>(tabButtons_[i])->active = i == index;
         if(help_) updateTools();
     }
@@ -1291,11 +1297,16 @@ private:
             placeGame(item, at);
         });
         place.tooltip = "Stellt den ausgewählten Baustein in die Mitte (im Dungeon: in den Eingang)";
-        button(g,{0,384,266,30},"Verbindungen", [this] {
+        button(g,{0,384,130,30},"Verbindungen", [this] {
             gameTab_->visible = false;
             jointTab_->visible = true;
             refreshJoints();
         }).tooltip = "Verbinde Bälle, Kisten und feste Halterungen.";
+        button(g,{136,384,130,30},"Ziele", [this] {
+            gameTab_->visible=false;
+            servoTab_->visible=true;
+            refreshServos();
+        }).tooltip = "Zielpositionen und Auslöser für Scharniere und Schieber einstellen.";
         addLabel(g,{0,435,110,18},"Kamera:",1.f);
         levelCamera_ = &g.add<editor_style::ComboBox>(); levelCamera_->rect = {112,430,154,26}; levelCamera_->itemHeight = 22;
         levelCamera_->fontScale = 1.f; levelCamera_->items = {"hinter dir", "von oben", "aus den Augen"};
@@ -1385,6 +1396,163 @@ private:
         jointList_->selected.onChanged().connect([this]{ loadJointMotorPreset(); updateJointControls(); });
     }
 
+    void buildServoTab() {
+        auto& pane=tabPanel("ZIELE UND AUSLÖSER");
+        servoTab_=&pane;
+        button(pane,{0,0,266,28},"Zurück zu Spiel",[this]{ showTab(4); });
+        auto combo=[&](float y,const char* caption) {
+            addLabel(pane,{0,y+3,78,20},caption,1.f);
+            auto& box=pane.add<editor_style::ComboBox>(); box.rect={78,y,188,28};
+            box.fontScale=1.f; box.itemHeight=22; return &box;
+        };
+        auto field=[&](std::size_t index,float y,const char* caption) {
+            auto& label=addLabel(pane,{0,y+3,130,20},caption,1.f);
+            auto& input=pane.add<ui::LineEdit>(); input.rect={130,y,136,28};
+            input.selectAllOnFocus=true; input.maxLength=18; input.text=std::string("0");
+            servoFields_[index]=&input;
+            return &label;
+        };
+        servoJoint_=combo(34,"Gelenk");
+        servoTargetLabel_=field(0,68,"Ziel");
+        button(pane,{0,100,130,25},"Start (0)",[this]{servoFields_[0]->text=std::string("0");});
+        button(pane,{136,100,130,25},"Ende (+)",[this]{
+            if (const auto* joint=selectedServoJoint()) {
+                const double target=joint->kind=="slider" ? (joint->travelMeters ? (*joint->travelMeters)[1] : 1.) :
+                    (joint->limitDegrees ? *joint->limitDegrees : 90.);
+                servoFields_[0]->text=numberText(target);
+            }
+        });
+        servoSpeedLabel_=field(1,130,"Tempo");
+        servoEffortLabel_=field(2,164,"Kraft");
+        servoApply_=&button(pane,{0,198,130,28},"Ziel setzen",[this]{
+            if (const auto servo=readServoFields()) submitServo(servo);
+        });
+        servoOff_=&button(pane,{136,198,130,28},"Automatik aus",[this]{ submitServo(std::nullopt); });
+        servoStatusLabel_=&addLabel(pane,{0,232,266,19},"Wenn ein Auslöser reagiert:",1.f);
+        servoTrigger_=combo(254,"Zone");
+        servoPhase_=combo(288,"Wann");
+        servoPhase_->items={"Beim Betreten","Beim Verlassen"}; servoPhase_->selected=0;
+        servoRuleLabel_=field(3,322,"Neues Ziel");
+        servoAdd_=&button(pane,{0,356,266,28},"Regel hinzufügen",[this]{
+            auto servo=readServoFields();
+            const int index=servoTrigger_->selected.get();
+            if (!servo || index<0 || index>=int(servoTriggers_.size())) return;
+            const auto target=servoNumber(servoFields_[3]); if (!target) return;
+            const auto& trigger=servoTriggers_[std::size_t(index)];
+            const std::string phase=servoPhase_->selected.get()==0 ? "enter" : "exit";
+            auto rule=std::find_if(servo->actions.begin(),servo->actions.end(),[&](const auto& entry){return entry.trigger==trigger && entry.phase==phase;});
+            if (rule==servo->actions.end()) servo->actions.push_back({trigger,phase,*target});
+            else rule->target=*target;
+            submitServo(servo);
+        });
+        servoRuleList_=&pane.add<ui::ListBox>(); servoRuleList_->rect={0,390,266,44}; servoRuleList_->fontScale=1.f; servoRuleList_->itemHeight=22;
+        servoDelete_=&button(pane,{0,438,266,28},"Regel löschen",[this]{
+            auto servo=readServoFields(); const int row=servoRuleList_->selected.get();
+            if (!servo || row<0 || row>=int(servo->actions.size())) return;
+            servo->actions.erase(servo->actions.begin()+row); submitServo(servo);
+        });
+        servoJoint_->selected.onChanged().connect([this]{loadServoFields();});
+        servoRuleList_->selected.onChanged().connect([this]{
+            servoDelete_->enabled=servoRuleList_->selected.get()>=0 && servoRuleList_->selected.get()<int(servoRuleList_->items.size());
+        });
+    }
+
+    /// The form works with stable IDs and never stores a pointer across a
+    /// document edit. Arbitrary numeric values are accepted by the same
+    /// validated command contract as MCP.
+    const fuhgame::project::LevelJoint* selectedServoJoint() const {
+        const int row=servoJoint_->selected.get();
+        if (row<0 || row>=int(servoJointIds_.size())) return nullptr;
+        const auto& joints=session_.level().joints;
+        const auto found=std::find_if(joints.begin(),joints.end(),[&](const auto& joint){return joint.id==servoJointIds_[std::size_t(row)];});
+        return found==joints.end() ? nullptr : &*found;
+    }
+    std::optional<fuhgame::project::LevelServo> selectedServo() const {
+        const auto* joint=selectedServoJoint();
+        if (!joint) return {};
+        if (const auto* objects=session_.play().objects())
+            for (const auto& connection : objects->connections())
+                if (connection.spec.id==joint->id) return connection.servo;
+        return joint->servo;
+    }
+    void refreshServos() {
+        if (!servoJoint_) return;
+        const auto* old=selectedServoJoint();
+        const std::string oldId=old ? old->id : "";
+        servoJointIds_.clear(); servoJoint_->items.clear();
+        for (const auto& joint : session_.level().joints) if (joint.kind=="slider" || joint.kind=="hinge") {
+            servoJointIds_.push_back(joint.id); servoJoint_->items.push_back(joint.id+(joint.kind=="slider" ? " (Schieber)" : " (Scharnier)"));
+        }
+        const auto found=std::find(servoJointIds_.begin(),servoJointIds_.end(),oldId);
+        servoJoint_->selected=servoJointIds_.empty() ? -1 : found==servoJointIds_.end() ? 0 : int(found-servoJointIds_.begin());
+        servoTriggers_.clear();
+        for (const auto& object : session_.gameObjects()) if (object.trigger &&
+            std::any_of(session_.level().authored.begin(),session_.level().authored.end(),[&](const auto& placement){return placement.id==object.placement;}) &&
+            std::none_of(servoTriggers_.begin(),servoTriggers_.end(),[&](const auto& id){return id==object.placement;}))
+            servoTriggers_.push_back(object.placement);
+        servoTrigger_->items=servoTriggers_;
+        servoTrigger_->selected=servoTriggers_.empty() ? -1 : std::clamp(servoTrigger_->selected.get(),0,int(servoTriggers_.size())-1);
+        loadServoFields();
+    }
+    void loadServoFields() {
+        const auto* joint=selectedServoJoint();
+        const bool linear=joint && joint->kind=="slider";
+        const auto servo=selectedServo();
+        servoTargetLabel_->text=linear ? "Ziel (m)" : "Ziel (Grad)";
+        servoRuleLabel_->text=linear ? "Neues Ziel (m)" : "Neues Ziel (Grad)";
+        servoSpeedLabel_->text=linear ? "Tempo (m/s)" : "Tempo (Grad/s)";
+        servoEffortLabel_->text=linear ? "Kraft (N)" : "Drehkraft (Nm)";
+        servoFields_[0]->text=numberText(servo ? servo->target : 0.);
+        servoFields_[1]->text=numberText(servo ? servo->maxSpeed : linear ? 1. : 90.);
+        servoFields_[2]->text=numberText(servo ? servo->maxEffort : 100.);
+        servoFields_[3]->text=std::string("0");
+        for (auto* field : servoFields_) field->enabled=joint!=nullptr;
+        servoApply_->enabled=joint!=nullptr;
+        servoOff_->enabled=servo.has_value();
+        servoAdd_->enabled=joint && !servoTriggers_.empty();
+        servoRuleList_->items.clear();
+        if (servo) for (const auto& rule : servo->actions)
+            servoRuleList_->items.push_back(rule.trigger+(rule.phase=="enter" ? " rein: " : " raus: ")+numberText(rule.target));
+        servoRuleList_->selected=servoRuleList_->items.empty() ? -1 : std::clamp(servoRuleList_->selected.get(),0,int(servoRuleList_->items.size())-1);
+        servoDelete_->enabled=servoRuleList_->selected.get()>=0;
+        updateServoStatus();
+    }
+    void updateServoStatus() {
+        if (!servoTab_ || !servoTab_->visible || !servoStatusLabel_) return;
+        // A live trigger can change the goal between UI commands. Display
+        // its true value separately without overwriting an in-progress edit.
+        if (!session_.play().running()) {
+            servoStatusLabel_->text="Wenn ein Auslöser reagiert:";
+            return;
+        }
+        const auto* joint=selectedServoJoint();
+        const auto servo=selectedServo();
+        servoStatusLabel_->text=joint && servo ? "Laufziel: "+numberText(servo->target)+(joint->kind=="slider" ? " m" : " Grad")+" | Regeln" : "Automatik aus | Regeln";
+    }
+    std::optional<double> servoNumber(ui::LineEdit* field) {
+        try {
+            auto value=field->text.get(); std::replace(value.begin(),value.end(),',','.');
+            std::size_t end=0; const double number=std::stod(value,&end);
+            if (end==value.size() && std::isfinite(number)) return number;
+        } catch (const std::exception&) {}
+        say("Bitte gib eine gültige Zahl ein."); return {};
+    }
+    std::optional<fuhgame::project::LevelServo> readServoFields() {
+        if (!selectedServoJoint()) return {};
+        const auto target=servoNumber(servoFields_[0]), speed=servoNumber(servoFields_[1]), effort=servoNumber(servoFields_[2]);
+        if (!target || !speed || !effort) return {};
+        auto servo=selectedServo().value_or(fuhgame::project::LevelServo{});
+        servo.target=*target; servo.maxSpeed=*speed; servo.maxEffort=*effort;
+        return servo;
+    }
+    void submitServo(const std::optional<fuhgame::project::LevelServo>& servo) {
+        if (const auto* joint=selectedServoJoint()) {
+            auto args=objectJson(); args.obj["id"]=stringJson(joint->id);
+            args.obj["servo"]=fuhgame::project::levelServoJson(servo);
+            invoke(session_.play().running() ? "game_joint_servo" : "joint_set_servo",args);
+        }
+    }
+
     /// Keep endpoint choices by stable ID across edits and undo, never by
     /// transient body indices. Exclude generated/multi-body/trigger placements.
     void refreshJoints() {
@@ -1419,7 +1587,7 @@ private:
         jointA_->selected = choose(oldA,0); jointB_->selected = choose(oldB,1);
         jointList_->items.clear();
         for (const auto& joint : session_.level().joints)
-            jointList_->items.push_back((joint.kind == "fixed" ? "Fest: " : joint.kind == "slider" ? (joint.sliderMotor ? "Schubmotor: " : "Schieber: ") : joint.motor ? "Motor: " : "Scharnier: ") + joint.a + " + " + joint.b);
+            jointList_->items.push_back((joint.kind == "fixed" ? "Fest: " : joint.servo ? "Ziel: " : joint.kind == "slider" ? (joint.sliderMotor ? "Schubmotor: " : "Schieber: ") : joint.motor ? "Motor: " : "Scharnier: ") + joint.a + " + " + joint.b);
         jointList_->selected = jointList_->items.empty() ? -1 : std::clamp(oldRow, 0, int(jointList_->items.size())-1);
         loadJointMotorPreset();
         updateJointControls();
@@ -1630,6 +1798,13 @@ private:
     std::string gamePlacedName_;
     ui::Panel* gameTab_ = nullptr;
     ui::Panel* jointTab_ = nullptr;
+    ui::Panel* servoTab_ = nullptr;
+    ui::ComboBox *servoJoint_=nullptr,*servoTrigger_=nullptr,*servoPhase_=nullptr;
+    std::array<ui::LineEdit*,4> servoFields_{};
+    ui::Label *servoTargetLabel_=nullptr,*servoSpeedLabel_=nullptr,*servoEffortLabel_=nullptr,*servoRuleLabel_=nullptr,*servoStatusLabel_=nullptr;
+    ui::Button *servoApply_=nullptr,*servoOff_=nullptr,*servoAdd_=nullptr,*servoDelete_=nullptr;
+    ui::ListBox* servoRuleList_=nullptr;
+    std::vector<std::string> servoJointIds_,servoTriggers_;
     ui::ComboBox *jointA_ = nullptr, *jointB_ = nullptr, *jointKind_ = nullptr, *jointAxis_ = nullptr, *jointPivot_ = nullptr, *jointMotor_ = nullptr;
     std::array<ui::LineEdit*,3> jointOffsets_{};
     ui::ListBox* jointList_ = nullptr;
@@ -1731,7 +1906,7 @@ private:
             const auto a = restCenters.find(joint.a), b = restCenters.find(joint.b);
             if (a == restCenters.end() || b == restCenters.end()) continue;
             const auto pivot = PlayObjects::jointPivot(joint, a->second, b->second);
-            const auto* mesh = joint.kind == "fixed" ? &fixedJointMesh_ : (joint.motor || joint.sliderMotor) ? &motorJointMesh_ : joint.kind == "slider" ? &sliderJointMesh_ : &hingeJointMesh_;
+            const auto* mesh = joint.kind == "fixed" ? &fixedJointMesh_ : (joint.motor || joint.sliderMotor || joint.servo) ? &motorJointMesh_ : joint.kind == "slider" ? &sliderJointMesh_ : &hingeJointMesh_;
             // Two arms lead to the true pivot (including an offset away from
             // the line between the bodies), with a distinct pivot cube.
             for (const auto& center : {a->second,b->second}) {
@@ -2244,6 +2419,8 @@ private:
     /// Plain-language confirmation of a UI action (the console shows raw JSON).
     std::string friendly(const std::string& name, const Json& result) const {
         if (name == "joint_create") return "Verbunden! Drück Spielen und probiere es aus.";
+        if (name == "joint_set_servo") return "Ziel und Regeln geändert. Speichern sichert das Level.";
+        if (name == "game_joint_servo") return "Ziel im Spiel geändert.";
         if (name == "joint_set_motor" || name == "joint_set_slider_motor") return "Motor geändert! Drück Spielen und probiere es aus.";
         if (name == "game_joint_motor" || name == "game_joint_slider_motor") return "Motor im Spiel geändert.";
         if (name == "joint_delete") return "Verbindung gelöst. Beide Bausteine bleiben da.";
@@ -2302,6 +2479,7 @@ private:
         snap_->enabled = !session_.selection().empty() && (session_.world() || session_.dungeon());
         refreshGenerator();
         refreshJoints();
+        refreshServos();
         Json info; std::string error;
         assets_->items.clear(); assetIds_.clear();
         const auto& world = session_.level().world;
@@ -2532,7 +2710,7 @@ int main(int argc, char** argv) {
         std::cerr << "Usage: fuhgame_editor [PROJECT_DIR] [--new FOLDER [--name NAME] [--template leer|dungeon]] [--projects DIR]\n"
                      "       [--size WIDTH HEIGHT] [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL]\n"
                      "       [--room N] [--rule N] [--view-click X Y] [--view-orbit DX DY] [--view-pan DX DY] [--view-zoom STEPS]\n"
-                     "       [--joint-select first|second|kind|axis|pivot|motor ROW] [--joint-offset X|Y|Z VALUE]\n"
+                     "       [--joint-select first|second|kind|axis|pivot|motor|servo-joint|servo-trigger|servo-phase ROW] [--joint-offset X|Y|Z VALUE] [--servo-value target|speed|effort|rule VALUE]\n"
                      "       [--object-click ID] [--gizmo-drag X|Y|Z|Alle AMOUNT] [--gizmo-cancel X|Y|Z|Alle AMOUNT]  OR  --mcp PROJECT_DIR\n"
                      "       [--resize-from WINDOW_W WINDOW_H FRAMEBUFFER_W FRAMEBUFFER_H] (repeatable, screenshot only)\n"
                      "Without PROJECT_DIR the start screen creates or opens a project.\n";
@@ -2596,8 +2774,15 @@ int main(int argc, char** argv) {
             char* end = nullptr;
             const long row = std::strtol(argv[i+2],&end,10);
             if (end == argv[i+2] || *end != '\0' || row < 0 || row > 7 ||
-                (field != "first" && field != "second" && field != "kind" && field != "axis" && field != "pivot" && field != "motor")) return 2;
+                (field != "first" && field != "second" && field != "kind" && field != "axis" && field != "pivot" && field != "motor" && field != "servo-joint" && field != "servo-trigger" && field != "servo-phase")) return 2;
             clicks.push_back({10,field,float(row)}); i+=2;
+        }
+        else if (arg == "--servo-value" && i+2 < argc) {
+            const std::string field=argv[i+1];
+            const std::array<std::string,4> names{"target","speed","effort","rule"};
+            const auto found=std::find(names.begin(),names.end(),field);
+            if (found==names.end()) return 2;
+            clicks.push_back({11,argv[i+2],float(3+int(found-names.begin()))}); i+=2;
         }
         else if (arg == "--joint-offset" && i+2 < argc) {
             const std::string axis = argv[i+1];

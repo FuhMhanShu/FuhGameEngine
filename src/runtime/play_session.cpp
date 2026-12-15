@@ -443,6 +443,10 @@ bool PlaySession::setJointMotor(const std::string& id, const std::optional<proje
     if (!state_) return fail(error, "Not playing");
     return state_->objects.setJointMotor(id, motor, error);
 }
+bool PlaySession::setJointServo(const std::string& id, const std::optional<project::LevelServo>& servo, std::string& error) {
+    if (!state_) return fail(error,"Not playing");
+    return state_->objects.setJointServo(id,servo,error);
+}
 bool PlaySession::setJointSliderMotor(const std::string& id, const std::optional<project::LevelSliderMotor>& motor, std::string& error) {
     if (!state_) return fail(error, "Not playing");
     return state_->objects.setJointSliderMotor(id, motor, error);

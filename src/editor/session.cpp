@@ -72,7 +72,7 @@ Json dungeonDocumentJson(const LevelWorld& world) {
 bool mutating(const std::string& tool) {
     return tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
         tool == "level_snap_to_ground" || tool == "level_place" || tool == "world_set_dungeon" || tool == "world_clear" ||
-        tool == "level_set_camera" || tool == "joint_create" || tool == "joint_delete" || tool == "joint_set_motor" || tool == "joint_set_slider_motor" ||
+        tool == "level_set_camera" || tool == "joint_create" || tool == "joint_delete" || tool == "joint_set_motor" || tool == "joint_set_slider_motor" || tool == "joint_set_servo" ||
         tool == "dungeon_room_override" || tool == "dungeon_spawn_rules";
 }
 const char* actionName(fuhglgraphics::command::LogEntry::Action action) {
@@ -334,6 +334,7 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         if (joint == document.joints.end()) return fail(error, "Unknown joint");
         if (joint->kind != "hinge") return fail(error, "Only hinges accept motors");
         if (!parseLevelMotor(args.at("motor"), joint->motor, error)) return false;
+        joint->servo.reset();
         response = levelJointJson(*joint);
         selectAfter = selection_;
         return true;
@@ -344,8 +345,22 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         if (joint == document.joints.end()) return fail(error, "Unknown joint");
         if (joint->kind != "slider") return fail(error, "Only sliders accept linear motors");
         if (!parseLevelSliderMotor(args.at("sliderMotor"), joint->sliderMotor, error)) return false;
+        joint->servo.reset();
         response = levelJointJson(*joint);
         selectAfter = selection_;
+        return true;
+    }
+    if (tool == "joint_set_servo" && hasId && exactFields(args, {"id","servo"})) {
+        auto joint=std::find_if(document.joints.begin(),document.joints.end(),[&](const auto& candidate){return candidate.id==args.at("id").str;});
+        if (joint==document.joints.end()) return fail(error,"Unknown joint");
+        if (joint->kind!="hinge" && joint->kind!="slider") return fail(error,"Joint cannot use a servo");
+        if (!parseLevelServo(args.at("servo"),joint->servo,error)) return false;
+        if (joint->servo) {
+            if (!validateServo(*joint,*joint->servo,error)) return false;
+            joint->motor.reset(); joint->sliderMotor.reset();
+        }
+        response=levelJointJson(*joint);
+        selectAfter=selection_;
         return true;
     }
     if (tool == "joint_delete" && hasId && exactFields(args, {"id"})) {
@@ -387,6 +402,12 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
             // The complete before/after document restores connections on undo.
             document.joints.erase(std::remove_if(document.joints.begin(), document.joints.end(),
                 [&](const auto& joint) { return joint.a == existing->id || joint.b == existing->id; }), document.joints.end());
+            // Deleting a trigger removes its rule references atomically;
+            // undo restores the entire authored configuration.
+            for (auto& joint : document.joints) if (joint.servo) {
+                auto& rules=joint.servo->actions;
+                rules.erase(std::remove_if(rules.begin(),rules.end(),[&](const auto& rule){return rule.trigger==existing->id;}),rules.end());
+            }
         } else overrideGenerated(std::nullopt); // Removal override; the ID stays reserved.
         response = object({{"deleted", stringValue(existing->id)}});
         return true;
@@ -1031,6 +1052,7 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
                 if (nativeState && nativeState->sliderMotor) runtimeSliderMotor = LevelSliderMotor{
                     nativeState->sliderMotor->metersPerSecond, nativeState->sliderMotor->maxForce};
                 entry.obj["runtimeSliderMotor"] = levelSliderMotorJson(runtimeSliderMotor);
+                entry.obj["runtimeServo"] = levelServoJson(nativeState ? connection.servo : std::nullopt);
                 joints.arr.push_back(std::move(entry));
             }
             result.obj["joints"] = std::move(joints);
@@ -1074,6 +1096,9 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
         std::optional<LevelSliderMotor> motor;
         if (!parseLevelSliderMotor(args.at("sliderMotor"), motor, error) ||
             !play_.setJointSliderMotor(args.at("id").str, motor, error)) return false;
+    } else if (tool == "game_joint_servo" && exactFields(args,{"id","servo"}) && args.at("id").isString()) {
+        std::optional<LevelServo> servo;
+        if (!parseLevelServo(args.at("servo"),servo,error) || !play_.setJointServo(args.at("id").str,servo,error)) return false;
     } else if (tool == "game_step") {
         for (const auto& member : args.obj)
             if (member.first != "ticks" && member.first != "move" && member.first != "jump" && member.first != "interact")
