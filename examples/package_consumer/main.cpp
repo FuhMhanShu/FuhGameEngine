@@ -95,6 +95,12 @@ int main() {
         if (!wallId || !fastId || !physics->setVelocity(*fastId,{360,0,0},{}) ||
             !physics->step(1.f/60.f) || physics->state(*fastId)->pose.position.x >= 0.f) return 1;
     }
+    fuhgame::project::LevelCollider collider;
+    fuhgame::project::LevelCollider parsedCollider;
+    std::string colliderError;
+    collider.shape="capsule";collider.size={.75,2,.75};collider.offset={0,.25,0};
+    if(!fuhgame::project::parseLevelCollider(fuhgame::project::levelColliderJson(collider),parsedCollider,colliderError) ||
+       parsedCollider.shape!="capsule" || parsedCollider.offset[1]!=.25) return 1;
     // A real gameplay component uses the correct backend through the SDK,
     // including the explicit no-Bullet build, without any renderer context.
     fuhglgraphics::procedural::GeneratedWorld ground;

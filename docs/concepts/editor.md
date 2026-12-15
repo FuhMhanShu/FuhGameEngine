@@ -101,7 +101,10 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `level_set_camera` | Start-Kamera des Levels (`behind`, `above`, `eyes`); im Level-Dokument als optionales `camera`, fehlt = `behind` |
 | `prop_catalog` | Epochen-Objekte einer Epoche (`era`) mit Generator-Schlüssel und Familie |
 | `prop_create` | Epochen-Objekt als Prefab `prefabs/props/<id>.json` anlegen und registrieren; mit `translation` zugleich platzieren ([Epochen-Objekte](#epochen-objekte)) |
-| `body_create` | Ball, Kiste oder Halterung (`physics.body`, `stationary:true` für eine feste Box) als Prefab anlegen; mit `translation` zugleich platzieren; `ccd` (Standard `true`) konfiguriert den nativen Kollisionsschutz ([Spiel-Bausteine](#spiel-bausteine)) |
+| `body_create` | Kugel, Kiste, Kapsel, Zylinder oder Halterung (`physics.body`, `stationary:true` für eine feste Box) als Prefab anlegen; mit `translation` zugleich platzieren; `ccd` (Standard `true`) konfiguriert den nativen Kollisionsschutz ([Spiel-Bausteine](#spiel-bausteine)) |
+| `body_inspect` | Wirksame Material- und Collider-Eigenschaften je Entity einer Platzierung, mit Override-Status |
+| `body_set_properties` | Masse, Reibung, Abprallen und CCD einer beweglichen Körperinstanz setzen oder mit null zurücksetzen |
+| `body_set_collider` | Geometrie, Maße und Versatz einer Körperinstanz setzen oder mit null zurücksetzen; Undo, Batch und MCP |
 | `joint_set_break` | `id`, `breakLimits`: Kraft-/Momentgrenze für jede Verbindung, null deaktiviert; Undo, laufender Snapshot unverändert |
 | `joint_set_spring` | Authored Federwerte per ID ändern (k, c, Ruhelage); undo-fähig, laufender Snapshot bleibt unverändert |
 | `joint_list` | Gespeicherte Verbindungen mit stabilen Platzierungs-IDs lesen |
@@ -296,9 +299,24 @@ im laufenden Solver verwendeten Masse-, Rückprall-, Reibungs- und CCD-Werte.
 
 ![Zentraler Physik-Inspector bei breitem Editorfenster](../images/editor-physics-inspector.png)
 
-Die Form ist zunächst nur lesbar; die Formbearbeitung und detaillierte
-Collider-Vorschau gehören zur nächsten Stufe. Neue Körper/Auslöser und die
-vorhandenen Verbindungen sind über die beiden Schaltflächen erreichbar.
+**Kollisionsform bearbeiten** öffnet die P4.2-Formseite für den gewählten
+Körper. Form, Maße (volle Meter vor Skalierung) und Versatz lassen sich
+einstellen; die gelbe Drahtvorschau zeigt den gültigen Entwurf im 3D-Fenster,
+ohne ihn zu speichern. Erst **Form übernehmen** ist ein Undo-Schritt;
+**Form zurücksetzen** stellt nur die Geometrie des Bausteins/der Variante
+wieder her. Die Formseite bleibt bei einer neuen Objektauswahl offen; die
+Felder werden für den neuen Körper geladen (unbestätigte Entwürfe entfallen).
+Neue Körper/Auslöser und Verbindungen bleiben über den Physik-Reiter erreichbar.
+
+![Gelbe Kollisionsform-Vorschau im echten Editor](../images/editor-collider-preview.png)
+
+Dynamische Körper: Kiste, Kugel, Kapsel und Zylinder; feste Halterungen
+bleiben die vorhandenen achsenparallelen Kisten. Kugel: X ist Durchmesser,
+Kapsel/Zylinder: X Durchmesser, Y Gesamthöhe; Z folgt X. Die Kapsel-Höhe ist
+mindestens der Durchmesser. Feldwerte dürfen ohne Presets gewählt werden.
+Im Play-Modus sind die Bearbeitungsfelder gesperrt. Der native Player nutzt
+die exakte Form, Lightweight Kapsel/Zylinder als AABB-Hülle.
+[Tutorial 17](../tutorials/17-kollisionsformen.md) zeigt den vollständigen Ablauf.
 [Tutorial 16](../tutorials/16-physik-inspector.md) zeigt den vollständigen Ablauf.
 
 ### Verbindungen

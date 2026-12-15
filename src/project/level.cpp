@@ -68,6 +68,10 @@ bool validPlacement(const LevelPlacement& placement, const std::set<std::string>
     for (const auto& entry : placement.bodyProperties)
         if (!validId(entry.first) || !entry.second.valid())
             return fail(error, "Invalid body properties on placement: " + placement.id);
+    if (placement.colliders.size() > 256) return fail(error, "Too many collider overrides");
+    for (const auto& entry : placement.colliders)
+        if (!validId(entry.first) || !entry.second.valid())
+            return fail(error, "Invalid collider on placement: " + placement.id);
     return true;
 }
 
@@ -108,6 +112,7 @@ Json vectorJson(const std::array<double, 3>& vector) {
 bool parsePlacement(const Json& value, LevelPlacement& output) {
     auto required = value;
     required.obj.erase("bodyProperties");
+    required.obj.erase("colliders");
     if (!exactFields(required, {"id", "prefabAsset", "variantAsset", "transform"}) ||
         !value.at("id").isString() || !value.at("prefabAsset").isString() ||
         (!value.at("variantAsset").isNull() && !value.at("variantAsset").isString())) return false;
@@ -129,6 +134,16 @@ bool parsePlacement(const Json& value, LevelPlacement& output) {
             output.bodyProperties.emplace(entry.first, settings);
         }
     }
+    if (value.contains("colliders")) {
+        const auto& colliders = value.at("colliders");
+        if (!colliders.isObject() || colliders.size() > 256) return false;
+        for (const auto& entry : colliders.obj) {
+            LevelCollider collider;
+            std::string error;
+            if (!validId(entry.first) || !parseLevelCollider(entry.second, collider, error)) return false;
+            output.colliders.emplace(entry.first, collider);
+        }
+    }
     return value.at("variantAsset").isNull() || !output.variantAssetId.empty();
 }
 
@@ -146,6 +161,12 @@ Json placementJson(const LevelPlacement& placement) {
         for (const auto& entry : placement.bodyProperties)
             properties.obj[entry.first] = levelBodyPropertiesJson(entry.second);
         result.obj["bodyProperties"] = std::move(properties);
+    }
+    if (!placement.colliders.empty()) {
+        auto colliders = objectValue();
+        for (const auto& entry : placement.colliders)
+            colliders.obj[entry.first] = levelColliderJson(entry.second);
+        result.obj["colliders"] = std::move(colliders);
     }
     return result;
 }
@@ -345,6 +366,32 @@ std::string asciiLower(std::string text) {
     return text;
 }
 } // namespace
+
+bool LevelCollider::valid() const noexcept {
+    if (!boundedVector(size, .1, 100.) || !boundedVector(offset, -100., 100.)) return false;
+    if (shape == "box") return true;
+    if (shape == "ball") return size[0] == size[1] && size[0] == size[2];
+    if (shape == "cylinder") return size[0] == size[2];
+    return shape == "capsule" && size[0] == size[2] && size[1] >= size[0];
+}
+Json levelColliderJson(const LevelCollider& collider) {
+    auto result = objectValue();
+    result.obj["shape"] = stringValue(collider.shape);
+    result.obj["size"] = vectorJson(collider.size);
+    result.obj["offset"] = vectorJson(collider.offset);
+    return result;
+}
+bool parseLevelCollider(const Json& value, LevelCollider& output, std::string& error) {
+    LevelCollider candidate;
+    if (!exactFields(value, {"shape", "size", "offset"}) || !value.at("shape").isString() ||
+        !parseVector(value.at("size"), candidate.size) || !parseVector(value.at("offset"), candidate.offset))
+        return fail(error, "Collider requires shape, size and offset (three metres each)");
+    candidate.shape = value.at("shape").str;
+    if (!candidate.valid()) return fail(error, "Collider: box/ball/capsule/cylinder, size 0.1..100 m, offset -100..100 m; round X=Z, ball X=Y=Z, capsule Y>=X");
+    output = candidate;
+    error.clear();
+    return true;
+}
 
 bool LevelBodyProperties::valid() const noexcept {
     return inRange(mass, .05, 1000.) && inRange(bounce, 0., 1.) && inRange(friction, 0., 1.);

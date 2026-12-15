@@ -150,6 +150,23 @@ bool instantiateLevel(const LevelDocument& level, const Manifest& manifest,
                 body->friction = settings.friction;
                 body->continuousCollision = settings.continuousCollision;
             }
+            // Geometry is an independent override: resetting it never
+            // discards material settings, even in a multi-body variant.
+            for (const auto& entry : placement.colliders) {
+                const auto found = target.entities.find(entry.first);
+                auto* body = found == target.entities.end() ? nullptr : registry.get<GameBody>(found->second);
+                if (!body || !entry.second.valid()) {
+                    rollback();
+                    return fail(error, "Placement " + placement.id + ": collider override needs a physics.body entity: " + entry.first);
+                }
+                body->shape = entry.second.shape;
+                body->size = vector(entry.second.size);
+                body->colliderOffset = vector(entry.second.offset);
+                if (!validateGameBody(*body, error)) {
+                    rollback();
+                    return false;
+                }
+            }
         }
         output = std::move(candidate);
         error.clear();

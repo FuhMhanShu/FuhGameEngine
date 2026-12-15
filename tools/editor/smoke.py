@@ -28,7 +28,7 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 42
+assert len(replies[1]["result"]["tools"]) == 43
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
 assert level.read_bytes() == before
@@ -38,7 +38,7 @@ def chunk(kind, data):
     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
 def capture(name, commands, extra=(), expect=None, folder=None, size=(1120, 720),
-            transform_calls=None, expected_transform=None, minimum_slider_travel=None):
+            transform_calls=None, expected_transform=None, minimum_slider_travel=None, collider_edits=None):
     ppm = destination / (name + ".ppm")
     args = [str(editor), str(folder or project), "--screenshot", str(ppm),
             "--size", str(size[0]), str(size[1]), *extra]
@@ -49,6 +49,8 @@ def capture(name, commands, extra=(), expect=None, folder=None, size=(1120, 720)
     assert expect is None or expect in result.stdout, f"{name}: missing {expect!r}"
     edits = [json.loads(line.split(": ", 1)[1]) for line in result.stdout.splitlines()
              if line.startswith("OK level_set_transform: ")]
+    if collider_edits is not None:
+        assert sum(line.startswith("OK body_set_collider: ") for line in result.stdout.splitlines()) == collider_edits, f"{name}: incorrect collider commit count"
     if transform_calls is not None:
         assert len(edits) == transform_calls, f"{name}: expected {transform_calls} committed edits, found {len(edits)}"
     if expected_transform is not None:
@@ -634,6 +636,53 @@ capture("editor-physics-inspector-play",['level_select {"id":"shared-crate-1"}',
     expect='"mass":4.125',folder=inspector_project,size=(1600,720))
 assert inspector_level.read_bytes()==inspector_saved
 print("Physics inspector GUI, per-instance override, resize, MCP reset/undo, runtime settings and source preservation passed")
+
+# Collider geometry draft: real keyboard/combo events do not edit the file
+# or create history until Apply. The saved project is used by standalone Player.
+collider_project=destination/"collider-project"
+shutil.rmtree(collider_project,ignore_errors=True)
+shutil.copytree(project,collider_project)
+collider_level=collider_project/"levels/workshop.json"
+collider_before=collider_level.read_bytes()
+collider_commands=[
+    'body_create {"shape":"box","id":"shared-body","size":[0.8,0.8,0.8],"translation":[-2,2,1]}',
+    'level_place {"id":"other-body","prefabAsset":"shared-body","translation":[2,2,1]}',
+    'body_create {"shape":"cylinder","id":"roller","size":[0.8,1.4,0.8],"translation":[0,2,1]}',
+    'level_select {"id":"shared-body-1"}']
+collider_page=["--click","Physik","--click","Kollisionsform bearbeiten"]
+collider_input=collider_page+["--joint-select","collider","2","--collider-value","size-x","0.75",
+    "--collider-value","size-y","2","--collider-value","offset-x","0.5","--collider-value","offset-y","-0.25"]
+original_outline=capture("editor-collider-original",collider_commands,collider_page,folder=collider_project,size=(1600,720),collider_edits=0)
+draft_outline=capture("editor-collider-preview",collider_commands,collider_input+resize_sequence,folder=collider_project,size=(1600,720),collider_edits=0)
+assert original_outline!=draft_outline and collider_level.read_bytes()==collider_before
+prefab_file=collider_project/"prefabs/game/shared-body.json"
+prefab_before=prefab_file.read_bytes()
+capture("editor-collider-small",collider_commands,collider_input+["--click","Form übernehmen","--click","Speichern"],
+    expect='"shape":"capsule"',folder=collider_project,size=(900,1000),collider_edits=1)
+saved=collider_level.read_bytes()
+assert saved!=collider_before and prefab_file.read_bytes()==prefab_before
+collider_calls=[("body_inspect",{"id":"shared-body-1"}),("body_inspect",{"id":"other-body"}),
+    ("game_play",{}),("game_step",{"ticks":120}),("game_stop",{}),
+    ("body_set_collider",{"id":"shared-body-1","entity":"base","collider":None}),
+    ("body_inspect",{"id":"shared-body-1"}),("command_undo",{}),("body_inspect",{"id":"shared-body-1"})]
+collider_requests=[{"jsonrpc":"2.0","id":i+1,"method":"tools/call","params":{"name":name,"arguments":args}}
+    for i,(name,args) in enumerate(collider_calls)]
+rpc=subprocess.run([str(editor),"--mcp",str(collider_project)],input="\n".join(map(json.dumps,collider_requests))+"\n",
+    text=True,capture_output=True,check=True,timeout=30)
+replies_c=list(map(json.loads,rpc.stdout.splitlines()))
+assert len(replies_c)==len(collider_calls) and all(not r["result"]["isError"] for r in replies_c)
+results_c=[json.loads(r["result"]["content"][0]["text"]) for r in replies_c]
+expected={"shape":"capsule","size":[.75,2,.75],"offset":[.5,-.25,0]}
+assert results_c[0]["bodies"][0]["collider"]==expected
+assert results_c[1]["bodies"][0]["shape"]=="box" and not results_c[1]["bodies"][0]["colliderOverridden"]
+for state in results_c[2:4]:
+    body=next(b for b in state["bodies"]["list"] if b["placement"]=="shared-body-1")
+    assert body["shape"]=="capsule" and body["size"]==[.75,2,.75]
+assert results_c[6]["bodies"][0]["shape"]=="box" and results_c[8]["bodies"][0]["collider"]==expected
+capture("editor-collider-play",['level_select {"id":"shared-body-1"}',"game_play",'game_step {"ticks":120}'],
+    collider_page,expect='"shape":"capsule"',folder=collider_project,size=(1600,720))
+assert collider_level.read_bytes()==saved and prefab_file.read_bytes()==prefab_before
+print("Collider preview, native shapes, independent instance, GUI/MCP, save/reset/undo and play passed")
 
 # Start screen without a project, then "Neues Projekt" with the dungeon template.
 workspace = destination / "workspace"

@@ -304,6 +304,7 @@ public:
         buildServoTab();
         buildBreakTab();
         buildPhysicsTab();
+        buildColliderTab();
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
@@ -325,7 +326,7 @@ public:
         // grow in both directions but cap vertical expansion to stay compact.
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
-        for (auto* p : {generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, breakTab_, physicsTab_, help_, consolePanel_})
+        for (auto* p : {generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -431,9 +432,9 @@ public:
             control->fontScale = editor_style::typography(1.f, uiRoot.scale);
             cameraRight -= controlWidth+4.f;
         }
-        for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, breakTab_, physicsTab_})
+        for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, breakTab_, physicsTab_, colliderTab_})
             panel->rect = layout.inspector();
-        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, breakTab_, physicsTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -812,9 +813,17 @@ public:
     bool clickJointCombo(editor_window::Input& input, const std::string& field, int row) {
         ui::ComboBox* box = field == "first" ? jointA_ : field == "second" ? jointB_ :
                             field == "kind" ? jointKind_ : field == "axis" ? jointAxis_ : field == "pivot" ? jointPivot_ : field == "motor" ? jointMotor_ : field == "servo-joint" ? servoJoint_ :
-                            field == "servo-trigger" ? servoTrigger_ : field == "servo-phase" ? servoPhase_ : nullptr;
+                            field == "servo-trigger" ? servoTrigger_ : field == "servo-phase" ? servoPhase_ : field == "collider" ? colliderShape_ : nullptr;
         uiRoot.layout();
-        if ((!jointTab_->visible && !servoTab_->visible) || !box || !box->enabled || row < 0 ||
+        if(field=="collider") {
+            const auto inspector=editor_window::ShellLayout(uiRoot).inspector();
+            // The input target must use the inspector's real resized bounds,
+            // not its original 1120x720 reference rectangle over the viewport.
+            if(std::abs(colliderTab_->abs.x-inspector.x)>1.f ||
+               std::abs(colliderTab_->abs.w-inspector.w)>1.f ||
+               std::abs(colliderTab_->abs.h-inspector.h)>1.f) return false;
+        }
+        if ((!jointTab_->visible && !servoTab_->visible && !colliderTab_->visible) || !box || !box->enabled || row < 0 ||
             row >= int(box->items.size()) || row >= box->maxVisibleItems ||
             int(box->items.size()) > box->maxVisibleItems) return false;
         const auto click = [&](float x, float y) {
@@ -836,6 +845,7 @@ public:
         if (jointTab_->visible && axis >= 7 && axis < 10) field=jointSpringFields_[std::size_t(axis-7)];
         if (breakTab_->visible && axis >= 10 && axis < 12) field=breakFields_[std::size_t(axis-10)];
         if (physicsTab_->visible && axis >= 12 && axis < 15) field=physicsFields_[std::size_t(axis-12)];
+        if (colliderTab_->visible && axis >= 15 && axis < 21) field=colliderFields_[std::size_t(axis-15)];
         if (servoTab_->visible && axis >= 3 && axis < 7) field=servoFields_[std::size_t(axis-3)];
         if (!field) return false;
         if (!field->enabled || value.empty()) return false;
@@ -884,6 +894,14 @@ private:
     ui::Button *tabButtons_[tabCount]{}, *apply_ = nullptr;
     int tab_ = 0;
     ui::Panel* physicsTab_ = nullptr;
+    ui::Panel* colliderTab_ = nullptr;
+    ui::ComboBox* colliderShape_ = nullptr;
+    ui::Label *colliderTarget_=nullptr, *colliderHint_=nullptr, *colliderStatus_=nullptr, *colliderPreviewLabel_=nullptr;
+    std::array<ui::LineEdit*,6> colliderFields_{};
+    ui::Button *colliderOpen_=nullptr, *colliderApply_=nullptr, *colliderReset_=nullptr;
+    bool loadingCollider_=false;
+    static constexpr std::array<const char*,4> colliderTypes_{"box","ball","capsule","cylinder"};
+    static constexpr std::array<const char*,4> colliderNames_{"Kiste","Kugel","Kapsel","Zylinder"};
     ui::ListBox* physicsBodies_ = nullptr;
     ui::Label *physicsSelection_ = nullptr, *physicsStatus_ = nullptr, *physicsShape_ = nullptr;
     ui::Button *physicsApply_ = nullptr, *physicsReset_ = nullptr;
@@ -1033,6 +1051,7 @@ private:
         objectTab_->visible = index == 0; generator_->visible = index == 1; roomsTab_->visible = index == 2;
         thingsTab_->visible = index == 3; gameTab_->visible = index == 4;
         physicsTab_->visible = index == 5;
+        colliderTab_->visible = false;
         if (index == 5) refreshPhysics();
         jointTab_->visible = false;
         servoTab_->visible = false;
@@ -1474,8 +1493,12 @@ private:
         physicsReset_->fontScale=1.f;
         physicsReset_->tooltip = "Entfernt nur die eigenen Werte dieses Körpers; danach gelten wieder die Baustein-/Variantenwerte.";
         physicsStatus_ = &addLabel(panel,{0,394,266,20},"",1.f);
-        button(panel,{0,429,130,28},"Spiel-Bausteine",[this]{showTab(4);}).tooltip="Neue Körper und Auslöser anlegen.";
-        button(panel,{136,429,130,28},"Verbindungen",[this]{showTab(4);gameTab_->visible=false;jointTab_->visible=true;refreshJoints();});
+        colliderOpen_=&button(panel,{0,420,266,27},"Kollisionsform bearbeiten",[this]{
+            physicsTab_->visible=false;colliderTab_->visible=true;loadColliderFields();
+        });
+        colliderOpen_->tooltip="Form, Maße und Versatz mit Vorschau im 3D-Fenster.";
+        button(panel,{0,452,130,28},"Spiel-Bausteine",[this]{showTab(4);}).tooltip="Neue Körper und Auslöser anlegen.";
+        button(panel,{136,452,130,28},"Verbindungen",[this]{showTab(4);gameTab_->visible=false;jointTab_->visible=true;refreshJoints();});
         physicsBodies_->selected.onChanged().connect([this]{if(!loadingPhysics_) loadPhysicsFields();});
     }
     const Json* selectedPhysicsBody() const {
@@ -1508,7 +1531,11 @@ private:
         const auto* item=selectedPhysicsBody();
         const bool moving=item && !item->at("stationary").boolean;
         const bool editing=moving && !session_.play().running();
-        physicsShape_->text=item ? std::string(item->at("shape").str=="ball" ? "Kugel" : "Kiste")+(moving ? " - fällt und rollt" : " - bleibt fest") : "Kein Physik-Körper vorhanden";
+        std::string shapeName="Kiste";
+        if(item) for(std::size_t i=0;i<colliderTypes_.size();++i)
+            if(item->at("shape").str==colliderTypes_[i]) shapeName=colliderNames_[i];
+        physicsShape_->text=item ? shapeName+(moving ? " - beweglich" : " - bleibt fest") : "Kein Physik-Körper vorhanden";
+        colliderOpen_->enabled=item!=nullptr;
         const char* keys[]={"mass","bounce","friction"};
         for (int i=0;i<3;++i) {
             physicsFields_[i]->enabled=editing;
@@ -1519,6 +1546,7 @@ private:
         physicsReset_->enabled=editing && item->at("overridden").boolean;
         physicsStatus_->text=session_.play().running() ? "Zum Ändern: Spiel stoppen" : !moving ? "Wähle einen beweglichen Körper" :
             item->at("overridden").boolean ? "Eigene Werte (nur dieses Objekt)" : "Werte vom Baustein";
+        if(colliderTab_ && colliderTab_->visible) loadColliderFields();
     }
     void applyPhysics(bool reset) {
         const auto* item=selectedPhysicsBody();
@@ -1542,6 +1570,115 @@ private:
             args.obj["properties"]=fuhgame::project::levelBodyPropertiesJson(properties);
         }
         invoke("body_set_properties",args);
+    }
+    void buildColliderTab() {
+        auto& pane=tabPanel("KOLLISIONSFORM");
+        colliderTab_=&pane;
+        button(pane,{0,0,266,27},"Zurück zu Physik",[this]{showTab(5);});
+        colliderTarget_=&addLabel(pane,{0,35,266,19},"",1.f);
+        addLabel(pane,{0,65,58,22},"Form",1.f);
+        auto& combo=pane.add<editor_style::ComboBox>(); colliderShape_=&combo;
+        combo.rect={62,60,204,29};combo.itemHeight=24;combo.fontScale=1.f;combo.maxVisibleItems=4;
+        combo.tooltip="Wähle die Form, mit der dieser Körper tatsächlich kollidiert.";
+        combo.selected.onChanged().connect([this]{if(!loadingCollider_) updateColliderInputs();});
+        addLabel(pane,{0,102,266,20},"Größe in Metern (X / Y / Z)",1.f);
+        addLabel(pane,{0,183,266,20},"Versatz in Metern (X / Y / Z)",1.f);
+        for(int i=0;i<6;++i) {
+            addLabel(pane,{float(i%3*90),float(i<3?126:207),86,18},std::string(1,"XYZ"[i%3]),1.f);
+            auto& field=pane.add<ui::LineEdit>();field.rect={float(i%3*90),float(i<3?145:226),86,30};
+            field.maxLength=24;field.selectAllOnFocus=true;
+            field.tooltip=i<3?"Volle Abmessung vor Skalierung, 0,1 bis 100 m.":"Verschiebt nur die Kollisionsform, nicht den Objekt-Anker (-100 bis 100 m).";
+            colliderFields_[i]=&field;
+        }
+        colliderHint_=&addLabel(pane,{0,268,266,20},"",1.f);
+        colliderPreviewLabel_=&addLabel(pane,{0,298,266,19},"Gelber Umriss = Vorschau",1.f);
+        colliderApply_=&button(pane,{0,329,266,30},"Form übernehmen",[this]{applyCollider(false);});
+        colliderReset_=&button(pane,{0,365,266,28},"Form zurücksetzen",[this]{applyCollider(true);});
+        colliderStatus_=&addLabel(pane,{0,408,266,20},"",1.f);
+        colliderStatus_->tooltip="Die Änderung gilt nur für den gewählten Körper dieser Instanz.";
+    }
+    void updateColliderInputs() {
+        const auto* item=selectedPhysicsBody();
+        int shape=colliderShape_->selected.get();
+        bool editable=item && !session_.play().running();
+        for(int i=0;i<6;++i)
+            colliderFields_[i]->enabled=editable && !(i==2 && shape>0) && !(i==1 && shape==1);
+        // Locked axes cannot diverge: the actual values are derived from X.
+        colliderHint_->text=shape==1?"X = Durchmesser (alle Achsen)":
+            shape==2?"X = Durchmesser, Y = Gesamthöhe":
+            shape==3?"X = Durchmesser, Y = Höhe":"X Breite / Y Höhe / Z Tiefe";
+        if(shape>0) colliderFields_[2]->text="wie X";
+        if(shape==1) colliderFields_[1]->text="wie X";
+        // When returning to a shape using these axes, restore a useful free
+        // starting value instead of leaving a non-numeric placeholder.
+        for(int i=1;i<=2;++i)
+            if(colliderFields_[i]->enabled && colliderFields_[i]->text.get()=="wie X")
+                colliderFields_[i]->text=colliderFields_[0]->text.get();
+    }
+    static std::string colliderNumberText(double value) {
+        // Float prefab dimensions such as 0.8 must not appear as 0.800000012.
+        // Draft parsing retains the exact stored value if this text is untouched.
+        std::ostringstream stream;stream<<std::setprecision(7)<<value;return stream.str();
+    }
+    void loadColliderFields() {
+        if(!colliderShape_) return;
+        const auto* item=selectedPhysicsBody();
+        const bool editable=item && !session_.play().running();
+        loadingCollider_=true;
+        colliderTarget_->text=item?physicsPlacement_+" / "+item->at("entity").str:"Kein Physik-Körper";
+        colliderTarget_->tooltip=colliderTarget_->text.get();
+        colliderShape_->items.clear();
+        const bool stationary=item && item->at("stationary").boolean;
+        const int count=stationary?1:4;
+        int shape=0;
+        for(int i=0;i<count;++i) {
+            colliderShape_->items.push_back(colliderNames_[i]);
+            if(item && item->at("shape").str==colliderTypes_[i]) shape=i;
+        }
+        colliderShape_->selected=shape;colliderShape_->enabled=editable && !stationary;
+        for(int i=0;i<6;++i)
+            colliderFields_[i]->text=item?colliderNumberText(item->at("collider").at(i<3?"size":"offset")[i%3].number):"";
+        colliderApply_->enabled=editable;
+        colliderReset_->enabled=editable && item->at("colliderOverridden").boolean;
+        colliderPreviewLabel_->text=session_.play().running()?"Spiel läuft: echte Körper":"Gelber Umriss = Vorschau";
+        colliderStatus_->text=session_.play().running()?"Zum Ändern: Spiel stoppen":
+            stationary?"Fester Körper: Kiste":item && item->at("colliderOverridden").boolean?"Eigene Form (nur dieses Objekt)":"Form vom Baustein";
+        loadingCollider_=false;updateColliderInputs();
+    }
+    std::optional<fuhgame::project::LevelCollider> colliderDraft() const {
+        const auto* item=selectedPhysicsBody();
+        const int shape=colliderShape_->selected.get();
+        if(!item || shape<0 || shape>=4 || session_.play().running()) return {};
+        fuhgame::project::LevelCollider draft;
+        draft.shape=colliderTypes_[shape];
+        // Silently validate intermediate typed fragments; they are not edits
+        // and must not emit errors every render frame. Apply reports an error.
+        for(int i=0;i<6;++i) {
+            if(i==2 && shape>0) {draft.size[2]=draft.size[0];continue;}
+            if(i==1 && shape==1) {draft.size[1]=draft.size[0];continue;}
+            auto text=colliderFields_[i]->text.get();std::replace(text.begin(),text.end(),',','.');
+            const double original=item->at("collider").at(i<3?"size":"offset")[i%3].number;
+            try {
+                std::size_t end=0;
+                const double value=std::stod(text,&end);
+                if(end!=text.size() || !std::isfinite(value)) return {};
+                (i<3?draft.size:draft.offset)[i%3]=text==colliderNumberText(original)?original:value;
+            } catch(const std::exception&) {return {};}
+        }
+        if(!draft.valid()) return {};
+        return draft;
+    }
+    void applyCollider(bool reset) {
+        const auto* item=selectedPhysicsBody();
+        if(!item || session_.play().running()) return;
+        auto args=objectJson();args.obj["id"]=stringJson(physicsPlacement_);args.obj["entity"]=item->at("entity");
+        if(reset) args.obj["collider"]=Json{};
+        else {
+            const auto draft=colliderDraft();
+            if(!draft) {say("Maße 0,1 bis 100 m, Versatz -100 bis 100 m; Kapsel: Höhe mindestens Durchmesser.");return;}
+            args.obj["collider"]=fuhgame::project::levelColliderJson(*draft);
+        }
+        invoke("body_set_collider",args);
     }
     void buildBreakTab() {
         auto& pane=tabPanel("BRECHBARE VERBINDUNGEN");
@@ -2133,6 +2270,56 @@ private:
         for (float x : {lo.x, hi.x})
             for (float z : {lo.z, hi.z}) bar({x, (lo.y+hi.y)*0.5f, z}, {t, size.y, t});
     }
+    /// Draw an uncommitted shape from the real gameplay geometry conversion.
+    /// Use a single shared bar mesh, so typing arbitrary values never allocates
+    /// a stream of GPU meshes. The selected solid body is hidden during a valid preview.
+    bool addColliderPreview(fuhgame::project::PlacedGameObject object,std::vector<fuhgl::render::DrawItem>& draws) const {
+        const auto draft=colliderDraft();if(!draft) return false;
+        const auto asVec=[](const auto& a){return math::Vec3{float(a[0]),float(a[1]),float(a[2])};};
+        object.body->shape=draft->shape;object.body->size=asVec(draft->size);object.body->colliderOffset=asVec(draft->offset);
+        using fuhgame::runtime::PlayObjects;
+        using fuhgame::physics::BodyShape;
+        const auto settings=PlayObjects::bodySettings(object);
+        if(!settings.valid()) return false;
+        const auto center=PlayObjects::bodyCenter(object),half=settings.halfExtents;
+        if(settings.shape==BodyShape::Box) {
+            addZoneEdges({center-half,center+half},fixedJointMesh_,draws);
+            return true;
+        }
+        const float thickness=std::clamp(half.x*.045f,.018f,.06f);
+        const auto line=[&](math::Vec3 a,math::Vec3 b){
+            const auto delta=b-a;const float length=math::length(delta);
+            if(length<.0001f) return;
+            const auto direction=delta/length,axis=math::cross(math::Vec3{0,0,1},direction);
+            math::Quat rotation;
+            if(math::length(axis)>.0001f) rotation=math::fromAxisAngle(std::acos(std::clamp(direction.z,-1.f,1.f)),axis);
+            else if(direction.z<0.f) rotation=math::fromAxisAngle(math::kPi,{0,1,0});
+            draws.push_back({&fixedJointMesh_,nullptr,math::translate(center+(a+b)*.5f)*math::toMat4(rotation)*math::scale({thickness,thickness,length+thickness})});
+        };
+        const float radius=half.x;
+        const float stem=settings.shape==BodyShape::Capsule?half.y-radius:settings.shape==BodyShape::Cylinder?half.y:0.f;
+        constexpr int segments=24;
+        for(float y : {-stem,stem}) {
+
+            for(int i=0;i<segments;++i) {
+                const auto point=[&](int n){const float a=2.f*math::kPi*n/segments;return math::Vec3{radius*std::cos(a),y,radius*std::sin(a)};};
+                line(point(i),point(i+1));
+            }
+            if(stem==0.f) break;
+        }
+        // Two orthogonal meridians, plus cylinder sides or capsule tips.
+        for(int plane=0;plane<2;++plane) {
+            const auto point=[&](float x,float y){return plane?math::Vec3{0,y,x}:math::Vec3{x,y,0};};
+            if(stem>0.f) for(float x:{-radius,radius}) line(point(x,-stem),point(x,stem));
+            if(settings.shape==BodyShape::Cylinder) continue;
+            for(int i=0;i<segments;++i) {
+                // Separate the two hemispheres; do not join diagonally at equators.
+                const float a=2.f*math::kPi*i/segments,b=2.f*math::kPi*(i+1)/segments,offset=i<segments/2?stem:-stem;
+                line(point(radius*std::cos(a),radius*std::sin(a)+offset),point(radius*std::cos(b),radius*std::sin(b)+offset));
+            }
+        }
+        return true;
+    }
     /// Bodies (falling during play) and trigger zone outlines.
     void addGameObjects(std::vector<fuhgl::render::DrawItem>& draws, std::set<std::string>& drawn) {
         using fuhgame::runtime::PlayObjects;
@@ -2167,12 +2354,19 @@ private:
             }
             if (object.body) {
                 const auto s = PlayObjects::bodySettings(object);
-                const float lift = s.shape == fuhgame::physics::BodyShape::Ball ? s.halfExtents.x : s.halfExtents.y;
                 restCenters[object.placement] = PlayObjects::bodyCenter(object);
                 const auto initial=PlayObjects::bodySettings(original);
                 const auto ratio=math::Vec3{s.halfExtents.x/std::max(.0001f,initial.halfExtents.x),
                     s.halfExtents.y/std::max(.0001f,initial.halfExtents.y),s.halfExtents.z/std::max(.0001f,initial.halfExtents.z)};
-                draws.push_back({&bodyMeshFor(initial,object.body->stationary),nullptr,math::translate(object.origin + math::Vec3{0,lift,0})*math::scale(ratio)});
+                bool previewed=false;
+                if(colliderTab_->visible && object.placement==physicsPlacement_) {
+                    const auto* picked=selectedPhysicsBody();
+                    if(picked && picked->at("entity").str==object.entity)
+                        previewed=addColliderPreview(object,draws);
+                }
+                // Omit the solid selected body during the draft preview so
+                // even a smaller collider inside it is visible.
+                if(!previewed) draws.push_back({&bodyMeshFor(initial,object.body->stationary),nullptr,math::translate(PlayObjects::bodyCenter(object))*math::scale(ratio)});
                 if (!object.body->stationary && object.origin.y > 0.05f) // a dashed drop line down to the ground
                     for (float y = object.origin.y - 0.25f; y > 0.f; y -= 0.5f)
                         draws.push_back({&triggerSpent_,nullptr,math::translate({object.origin.x, y, object.origin.z}) *
@@ -2548,7 +2742,7 @@ private:
             special.insert(object.placement);
             if(object.body) {
                 const auto settings=PlayObjects::bodySettings(object);
-                const auto centre=object.origin+math::Vec3{0,settings.halfExtents.y,0};
+                const auto centre=PlayObjects::bodyCenter(object);
                 if(settings.shape==fuhgame::physics::BodyShape::Ball)
                     consider(object.placement,gizmo::sphereHit(ray,centre,settings.halfExtents.x));
                 else consider(object.placement,gizmo::aabbHit(ray,centre-settings.halfExtents,centre+settings.halfExtents));
@@ -2707,6 +2901,7 @@ private:
     }
     /// Plain-language confirmation of a UI action (the console shows raw JSON).
     std::string friendly(const std::string& name, const Json& result) const {
+        if (name == "body_set_collider") return result.at("collider").isNull() ? "Bausteinform wiederhergestellt." : "Kollisionsform übernommen. Spiele zum Testen.";
         if (name == "body_set_properties") return result.at("properties").isNull() ? "Bausteinwerte wiederhergestellt." : "Physik geändert - nur für diesen Körper. Drück Spielen und probiere es aus.";
         if (name == "joint_create") return "Verbunden! Drück Spielen und probiere es aus.";
         if (name == "joint_set_servo") return "Ziel und Regeln geändert. Speichern sichert das Level.";
@@ -3067,8 +3262,15 @@ int main(int argc, char** argv) {
             char* end = nullptr;
             const long row = std::strtol(argv[i+2],&end,10);
             if (end == argv[i+2] || *end != '\0' || row < 0 || row > (field == "kind" ? 9 : 7) ||
-                (field != "first" && field != "second" && field != "kind" && field != "axis" && field != "pivot" && field != "motor" && field != "servo-joint" && field != "servo-trigger" && field != "servo-phase")) return 2;
+                (field != "first" && field != "second" && field != "kind" && field != "axis" && field != "pivot" && field != "motor" && field != "servo-joint" && field != "servo-trigger" && field != "servo-phase" && field != "collider")) return 2;
             clicks.push_back({10,field,float(row)}); i+=2;
+        }
+        else if (arg == "--collider-value" && i+2 < argc) {
+            const std::string field=argv[i+1];
+            const std::array<std::string,6> names{"size-x","size-y","size-z","offset-x","offset-y","offset-z"};
+            const auto found=std::find(names.begin(),names.end(),field);
+            if(found==names.end()) return 2;
+            clicks.push_back({11,argv[i+2],float(15+int(found-names.begin()))});i+=2;
         }
         else if (arg == "--body-value" && i+2 < argc) {
             const std::string field=argv[i+1];

@@ -11,13 +11,15 @@
 
 namespace fuhgame::physics {
 
-enum class BodyShape { Box, Ball };
+enum class BodyShape { Box, Ball, Capsule, Cylinder };
+const char* bodyShapeName(BodyShape shape) noexcept;
 
-/// A dynamic box or ball that falls, bounces, slides and is pushed.
+/// A dynamic primitive that falls, bounces, slides and is pushed.
+/// Capsule/cylinder are native Bullet shapes; the lightweight solver uses their AABB.
 /// Rotation is supported by the optional Bullet runtime.
 struct BodySettings {
     BodyShape shape = BodyShape::Box;
-    fuhgl::math::Vec3 halfExtents{0.5f, 0.5f, 0.5f}; ///< ball: x is the radius
+    fuhgl::math::Vec3 halfExtents{0.5f, 0.5f, 0.5f}; ///< round: x=z radius, y=half total height
     float mass = 1.f;     ///< kilograms, 0.05 .. 1000
     float bounce = 0.3f;  ///< restitution 0..1 (0 = no bounce)
     float friction = 0.5f; ///< 0..1 (balls roll: they lose much less speed)
@@ -45,7 +47,7 @@ struct BodyImpact {
 /// or explicitly selected Bullet. Both use a CollisionWorld:
 /// terrain heightfield, static boxes and resident mesh chunks (floor rays
 /// down, wall rays sideways), one optional kinematic obstacle (the player)
-/// and each other (legacy boxes as AABBs, Bullet as rotated shapes). Every body
+/// and each other (legacy non-ball shapes as AABBs, Bullet as rotated shapes). Every body
 /// owns a box on dynamicLayer in the world, kept at its bounds, so the
 /// character controller collides with it. GL-free; call on one thread.
 class DynamicBodies {

@@ -72,6 +72,33 @@ Euler-Konvention sind dieselben wie bei
 Manifest registrierter Asset-ID sein. Das Varianten-Dokument wird später
 gegen die Basis-Prefab-Datei geprüft.
 
+## Kollisionsgeometrie je Instanz (optionales Feld seit P4.2)
+
+Eine Platzierung in einem v2-Level kann neben `bodyProperties` eine unabhängige
+`colliders`-Map besitzen. Schlüssel ist die stabile Prefab-Entity-ID (max.
+256 Einträge je Platzierung); jeder Eintrag ersetzt genau eine Körperform:
+
+```json
+"colliders": {
+  "base": {"shape":"capsule", "size":[0.75,2,0.75], "offset":[0.5,-0.25,0]}
+}
+```
+
+- `shape`: `box`, `ball`, `capsule`, `cylinder`; stationär nur `box`.
+- `size`: drei volle Abmessungen in Metern vor Skalierung (je 0,1–100).
+  Bei Kugeln X=Y=Z, bei Kapseln/Zylindern X=Z; Kapsel-Y ist mindestens X.
+- `offset`: XYZ in Metern vor Skalierung (je -100 bis +100), additiv zur
+  üblichen unteren Mitte. Die Achsen sind beim Spawn wie bei bisherigen
+  Spielkörpern weltparallel, nicht die gedrehten visuellen Node-Achsen.
+
+Die Map gilt auch für generierte Platzierungen über deren bestehende
+Replacement-Overrides. Instanziierung löst erst Prefab/Variante auf, dann
+Geometrie und Material pro Entity. Fehlende/stale Entity-IDs und ungültige
+Formen führen zu Transaktions-Rollback; andere Instanzen bleiben unverändert.
+Fehlt die Map, bleibt die alte Geometrie unverändert. Kein Asset wird
+umgeschrieben. Ein altes Engine-Build ohne dieses optionale Feld kann
+entsprechend neue Level nicht lesen. [Tutorial 17](../tutorials/17-kollisionsformen.md).
+
 ## Körper-Eigenschaften je Instanz (optionales Feld seit P4.1)
 
 Ein Placement (auch die vollständige `replacement` eines generierten Objekts)

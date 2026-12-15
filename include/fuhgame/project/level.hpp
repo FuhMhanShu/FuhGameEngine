@@ -38,6 +38,18 @@ struct LevelBodyProperties {
 fuhglgraphics::io::Json levelBodyPropertiesJson(const LevelBodyProperties& properties);
 bool parseLevelBodyProperties(const fuhglgraphics::io::Json& value, LevelBodyProperties& output, std::string& error);
 
+/// Complete instance-local collider geometry. Dimensions are full, unscaled
+/// metres; offset is from the default bottom-centre, in world-aligned body
+/// axes before placement scaling. Round shapes use equal X/Z diameters.
+struct LevelCollider {
+    std::string shape = "box";
+    std::array<double,3> size{1,1,1};
+    std::array<double,3> offset{0,0,0};
+    bool valid() const noexcept;
+};
+fuhglgraphics::io::Json levelColliderJson(const LevelCollider& collider);
+bool parseLevelCollider(const fuhglgraphics::io::Json& value, LevelCollider& output, std::string& error);
+
 struct LevelPlacement {
     std::string id;
     std::string prefabAssetId;  ///< Logical manifest ID of a prefab JSON document.
@@ -46,6 +58,7 @@ struct LevelPlacement {
     /// Key is the stable prefab entity ID; multiple bodies in a prefab can
     /// be independently configured. Applied after prefab variant resolution.
     std::map<std::string, LevelBodyProperties> bodyProperties;
+    std::map<std::string, LevelCollider> colliders; ///< independently inherited geometry
 };
 
 /// The generator is a registered native strategy, never executable data.

@@ -70,7 +70,7 @@ Json dungeonDocumentJson(const LevelWorld& world) {
 }
 
 bool mutating(const std::string& tool) {
-    return tool == "body_set_properties" || tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
+    return tool == "body_set_collider" || tool == "body_set_properties" || tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
         tool == "level_snap_to_ground" || tool == "level_place" || tool == "world_set_dungeon" || tool == "world_clear" ||
         tool == "level_set_camera" || tool == "joint_create" || tool == "joint_delete" || tool == "joint_set_motor" || tool == "joint_set_slider_motor" || tool == "joint_set_servo" || tool == "joint_set_spring" || tool == "joint_set_break" ||
         tool == "dungeon_room_override" || tool == "dungeon_spawn_rules";
@@ -392,6 +392,24 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         response = levelJointJson(*joint);
         document.joints.erase(joint);
         selectAfter = selection_;
+        return true;
+    }
+    if (tool == "body_set_collider" && hasId && exactFields(args, {"id", "entity", "collider"})) {
+        if (!existing || !args.at("entity").isString() || !validId(args.at("entity").str))
+            return fail(error, "body_set_collider: expected placement and entity IDs");
+        auto placement = *existing;
+        const auto& entityId = args.at("entity").str;
+        if (args.at("collider").isNull()) {
+            if (!placement.colliders.erase(entityId)) return fail(error, "No collider override to reset");
+        } else {
+            LevelCollider collider;
+            if (!parseLevelCollider(args.at("collider"), collider, error)) return false;
+            placement.colliders[entityId] = collider;
+        }
+        if (authored != document.authored.end()) *authored = placement;
+        else overrideGenerated(placement);
+        response = object({{"id",args.at("id")},{"entity",args.at("entity")},{"collider",args.at("collider")}});
+        selectAfter = placement.id;
         return true;
     }
     if (tool == "body_set_properties" && hasId && exactFields(args, {"id", "entity", "properties"})) {
@@ -900,7 +918,7 @@ bool Session::gameCreate(const std::string& tool, const Json& args, Json& respon
     Json fields;
     if (isBody) {
         GameBody body;
-        if (!args.contains("shape") || !args.at("shape").isString()) return fail(error, "body_create: shape (box or ball) is required");
+        if (!args.contains("shape") || !args.at("shape").isString()) return fail(error, "body_create: shape (box, ball, capsule or cylinder) is required");
         body.shape = args.at("shape").str;
         body.size = {float(size[0]), float(size[1]), float(size[2])};
         if (body.shape == "ball") { size[1] = size[2] = size[0]; body.size = {float(size[0]), float(size[0]), float(size[0])}; }
@@ -1059,6 +1077,9 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
                 list.arr.push_back(object({{"placement", stringValue(objects->objects()[objects->bodyObject(i)].placement)},
                     {"center", vector({std::round(c.x * 100.0) / 100.0, std::round(c.y * 100.0) / 100.0, std::round(c.z * 100.0) / 100.0})},
                     {"orientation", orientation},
+                    {"entity", stringValue(objects->objects()[objects->bodyObject(i)].entity)},
+                    {"shape", stringValue(physics::bodyShapeName(bodies.settings(i).shape))},
+                    {"size", vector({2*bodies.settings(i).halfExtents.x,2*bodies.settings(i).halfExtents.y,2*bodies.settings(i).halfExtents.z})},
                     {"mass", numberValue(bodies.settings(i).mass)}, {"bounce", numberValue(bodies.settings(i).bounce)},
                     {"friction", numberValue(bodies.settings(i).friction)},
                     {"ccd", boolean(bodies.settings(i).continuousCollision)},
@@ -1286,9 +1307,15 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         for (const auto& item : gameObjects()) if (item.placement == placement->id && item.body) {
             const auto& body = *item.body;
             const LevelBodyProperties properties{body.mass, body.bounce, body.friction, body.continuousCollision};
+            LevelCollider collider{body.shape,{body.size.x,body.size.y,body.size.z},
+                {body.colliderOffset.x,body.colliderOffset.y,body.colliderOffset.z}};
+            if (body.shape=="ball") collider.size[1]=collider.size[2]=collider.size[0]; // legacy diameter semantics
+            const auto saved=placement->colliders.find(item.entity);
+            if (saved!=placement->colliders.end()) collider=saved->second; // preserve authored double precision
             bodies.arr.push_back(object({{"entity", stringValue(item.entity)}, {"shape", stringValue(body.shape)},
                 {"size", vector({body.size.x, body.size.y, body.size.z})}, {"stationary", boolean(body.stationary)},
-                {"properties", levelBodyPropertiesJson(properties)}, {"overridden", boolean(placement->bodyProperties.count(item.entity) != 0)}}));
+                {"properties", levelBodyPropertiesJson(properties)}, {"overridden", boolean(placement->bodyProperties.count(item.entity) != 0)},
+                {"collider",levelColliderJson(collider)}, {"colliderOverridden",boolean(saved!=placement->colliders.end())}}));
         }
         response = object({{"id", args.at("id")}, {"bodies", std::move(bodies)}});
     } else if (mutating(tool)) {

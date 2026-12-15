@@ -373,6 +373,68 @@ bool bodyInspectorChecks(const fs::path& source) {
     return false;
 }
 
+// Geometry and material overrides are independent, with transactional
+// validation, persistence and isolation from a running play session.
+bool colliderChecks(const fs::path& source) {
+    TempDir temporary{makeTemp("fuhgame-collider-test-")};
+    if (temporary.path.empty()) return false;
+    fs::copy(source,temporary.path,fs::copy_options::recursive|fs::copy_options::overwrite_existing);
+    ed::Session session;
+    Json response;std::string error;
+    const auto call=[&](const std::string& command) {
+        if(session.console(command,response,error)) return true;
+        std::cerr<<command<<": "<<error<<'\n';return false;
+    };
+    const auto inspect=[&](const std::string& id,const std::string& shape,bool overridden) {
+        return call("body_inspect {\"id\":\""+id+"\"}") &&
+            response.at("bodies").size()==1 &&
+            response.at("bodies")[0].at("collider").at("shape").str==shape &&
+            response.at("bodies")[0].at("colliderOverridden").boolean==overridden;
+    };
+    if(!session.open(temporary.path,error) ||
+       !call(R"(body_create {"id":"shape","shape":"box","translation":[3,2,0]})") ||
+       !call(R"(level_place {"id":"other","prefabAsset":"shape","translation":[-3,2,0]})") ||
+       !call(R"(body_create {"id":"anchor","shape":"box","stationary":true,"translation":[5,1,1]})")) return false;
+    const auto levelFile=temporary.path/"levels/workshop.json",prefabFile=temporary.path/"prefabs/game/shape.json";
+    const auto levelBefore=fileText(levelFile),prefabBefore=fileText(prefabFile);
+    const auto change=R"(body_set_collider {"id":"shape-1","entity":"base","collider":{"shape":"capsule","size":[0.75,2,0.75],"offset":[0.5,-0.25,0]}})";
+    if(!call(change) || !inspect("shape-1","capsule",true) || !inspect("other","box",false) ||
+       !call(R"(body_set_properties {"id":"shape-1","entity":"base","properties":{"mass":4,"bounce":0.1,"friction":0.8,"ccd":true}})") ||
+       !inspect("shape-1","capsule",true) || response.at("bodies")[0].at("properties").at("mass").number!=4 ||
+       !call("command_undo") || !call("command_undo") || !inspect("shape-1","box",false) ||
+       !call("command_redo") || !call("command_redo") || !inspect("shape-1","capsule",true)) return false;
+    const auto depth=session.history().depth();
+    for(const char* rejected:{
+        R"(body_set_collider {"id":"shape-1","entity":"bad","collider":{"shape":"box","size":[1,1,1],"offset":[0,0,0]}})",
+        R"(body_set_collider {"id":"platform","entity":"base","collider":{"shape":"box","size":[1,1,1],"offset":[0,0,0]}})",
+        R"(body_set_collider {"id":"anchor-1","entity":"base","collider":{"shape":"ball","size":[1,1,1],"offset":[0,0,0]}})",
+        R"(body_set_collider {"id":"shape-1","entity":"base","collider":{"shape":"capsule","size":[2,1,2],"offset":[0,0,0]}})",
+        R"(body_set_collider {"id":"shape-1","entity":"base","collider":{"shape":"cylinder","size":[1,2,3],"offset":[0,0,0]}})",
+        R"(body_set_collider {"id":"shape-1","entity":"base","collider":{"shape":"box","size":[1,1,1],"offset":[101,0,0]}})",
+        R"(command_batch {"commands":[{"tool":"body_set_collider","arguments":{"id":"other","entity":"base","collider":{"shape":"ball","size":[1,1,1],"offset":[0,0,0]}}},{"tool":"body_set_collider","arguments":{"id":"shape-1","entity":"missing","collider":{"shape":"box","size":[1,1,1],"offset":[0,0,0]}}}]})"})
+        if(session.console(rejected,response,error) || session.history().depth()!=depth ||
+           !inspect("shape-1","capsule",true) || !inspect("other","box",false)) return false;
+    if(!call(R"(body_set_collider {"id":"anchor-1","entity":"base","collider":{"shape":"box","size":[2,0.5,2],"offset":[0,0.25,0]}})") ||
+       !call(R"(level_duplicate {"id":"shape-1","newId":"copy"})") || !inspect("copy","capsule",true) ||
+       !call(R"(body_set_collider {"id":"copy","entity":"base","collider":null})") || !inspect("copy","box",false) ||
+       response.at("bodies")[0].at("properties").at("mass").number!=4 ||
+       !call(R"(level_set_transform {"id":"copy","translation":[6,2,0],"rotation-degrees":[0,0,0],"scale":[1,1,1]})") ||
+       !call("game_play")) return false;
+    auto runtimeCapsule=[&]{
+        for(const auto& body:response.at("bodies").at("list").arr)
+            if(body.at("placement").str=="shape-1") return body.at("shape").str=="capsule" &&
+                body.at("size")[0].number==.75 && body.at("size")[1].number==2;
+        return false;
+    };
+    if(!runtimeCapsule() || !call(R"(body_set_collider {"id":"shape-1","entity":"base","collider":null})") ||
+       !call("game_state") || !runtimeCapsule() || !call("game_stop") || !inspect("shape-1","box",false) ||
+       !call("command_undo") || !inspect("shape-1","capsule",true) ||
+       fileText(levelFile)!=levelBefore || fileText(prefabFile)!=prefabBefore || !call("project_save")) return false;
+    ed::Session reopened;
+    return reopened.open(temporary.path,error) && reopened.console(R"(body_inspect {"id":"shape-1"})",response,error) &&
+        response.at("bodies")[0].at("collider").at("offset")[0].number==.5 && fileText(prefabFile)==prefabBefore;
+}
+
 // A level connection is a document edit: validate endpoints before commit,
  // serialize stable IDs, restore cascading deletion through undo, then build
  // actual constraints in the same isolated PlaySession used by the editor.
@@ -993,7 +1055,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
-    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !bodyInspectorChecks(argv[1]) || !jointChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
+    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !bodyInspectorChecks(argv[1]) || !colliderChecks(argv[1]) || !jointChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;
@@ -1014,7 +1076,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 42, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 43, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);

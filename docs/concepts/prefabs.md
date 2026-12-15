@@ -159,8 +159,8 @@ und Player registrieren die Komponente. Siehe [Editor](editor.md#epochen-objekte
 ### Spiel-Bausteine (`physics.body`, `trigger.zone`)
 
 `registerGameComponents` aus `<fuhgame/project/game_components.hpp>` registriert zwei
-Gameplay-Komponenten ohne Szenenadapter. `physics.body` v1: `shape` (`box` oder `ball`), `size`
-(volle Ausdehnung in Metern, 0,1–100; Ball: Durchmesser = `size[0]`), `mass` (0,05–1000 kg), `bounce`
+Gameplay-Komponenten ohne Szenenadapter. `physics.body` v1: `shape` (`box`, `ball`, `capsule`, `cylinder`), `size`
+(volle Ausdehnung in Metern, 0,1–100; Ball: Durchmesser = `size[0]`; Kapsel/Zylinder: X=Z Durchmesser, Y Gesamthöhe; Kapsel Y>=X), `mass` (0,05–1000 kg), `bounce`
 und `friction` (0–1), optional `ccd` (Boolean, Standard `true`; aktiviert den nativen
 translatorischen Kollisionsschutz) und optional `stationary` (Boolean, Standard `false`).
 Mit `stationary:true` ist ausschließlich `shape:"box"` erlaubt: eine feste, achsenparallele
@@ -169,7 +169,7 @@ Reibung und CCD beeinflussen die statische Box nicht; die normale statische Welt
 Alte Prefabs ohne diese Felder bleiben gültig; ältere Reader kennen die neue Option nicht. `trigger.zone` v1: `size`, `once` (Standard `true`), `message` (höchstens
 200 Byte) und `who` (`player`, `things`, `any`). Der Knotenursprung ist jeweils die Mitte der
 Unterseite; die Knotenskalierung skaliert die Form. `collectGameObjects` liefert beide mit
-Weltposition. Siehe [Editor](editor.md#spiel-bausteine).
+Weltposition. Seit P4.2 können Form, Größe und Versatz je Instanz unabhängig vom Prefab geändert werden ([Level-Referenz](levels.md#kollisionsgeometrie-je-instanz-optionales-feld-seit-p42)); ältere Reader unterstützen die neuen Formen nicht. Siehe [Editor](editor.md#spiel-bausteine).
 
 ### Entwicklungsnachweis Szenenanbindung
 

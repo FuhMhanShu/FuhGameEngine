@@ -1013,7 +1013,7 @@ Undo/Redo, SDK, GUI/MCP/Player. Native Simulation benötigt Bullet.
 | P1 – Starrkörper (teilweise geliefert) | Statisch, dynamisch, kinematisch; Box, Kugel, Kapsel, Zylinder, konvexe Hülle, zusammengesetzte Formen; Masse, Schwerpunkt, Trägheit, Gravitation, Reibung, Restitution; lineare und Winkelgeschwindigkeit, Dämpfung, Kräfte, Impulse und Drehmomente | Fallen, Rollen, Kippen, Stapeln, Impulse, Kollision mit gedrehten Körpern; stabile Handles nach Entfernen |
 | P2 – Welt und Abfragen (teilweise geliefert) | Statische Dreiecksnetze, Terrain und CollisionWorld-Brücke einschließlich Türen und residenten Chunks vorhanden; Layer/Masken und Raycast; Dynamische Runtime-Objekte und Kontakt-Normalen integriert; native Character-Sweeps und exakte diskrete Sensoren und translatorische Starrkörper-CCD vorhanden; Sensor-/Rotations-CCD offen | Terrain/Fallback, Mesh-Raycasts, Türen, entladene/neugeladene Chunks und Körper auf Dreiecksflächen getestet; Runtime-Rollbewegung, Plattform entfernen, Character-Parcours, exakte diskrete Trigger und Play/Stop lokal geprüft; CCD gegen dünne Wände/Mesh/Terrain lokal geprüft; Sensor-/Rotations-CCD, weitere Kontakt-Ereignisse und Plattform-CI offen |
 | P3 – Gelenke (P3.10 geliefert) | Fest und Scharnier mit optionalen Grenzen, statischen Box-Halterungen und versetztem Pivot sowie drehmomentbegrenzten Scharniermotoren und kraftbegrenzten Schiebern in SDK, Level, Runtime, Editor und MCP; Positionsservos, freie Trigger-Zuordnungen und physikalische Mitfahrt in der Runtime; freie Kugelgelenke, axiale Feder/Dämpfer und brechbare Verbindungen mit N/N·m-Schwellen und Runtime-Events | Pendel, Tür, Kette, Aufzug und Scharniermotor; Mitfahrt, Absprung, Kollision und Sensor-Endpose; freie räumliche Drehung und Punktbindung; Feder-Ruhelage und Dämpfung; Kraft-/Momentbruch und Ereignisse; Constraint-Lebensdauer/Entfernen eines Körpers |
-| P4 – Editor, SDK und KI (P4.1 geliefert) | Zentraler Physik-Reiter: Instanzwerte für Masse, Rückprall, Reibung, CCD, gemeinsame Inspector-/MCP-Commands, Undo/Redo; Form-Vorschau, Material-Presets, Collider-/Kontakt-/Ray-Debug und erweiterte Gizmos folgen | `project_level`, `editor_session`, SDK, echter Editor-Smoke, Speichern/Öffnen/Play/Stop, unveränderte Quelldateien, Screenshots bei großen/kleinen Fenstern |
+| P4 – Editor, SDK und KI (P4.1–P4.2 geliefert) | Zentraler Physik-Reiter plus Kollisionsform-Vorschau, Instanzwerte für Masse, Rückprall, Reibung, CCD, Geometrie, gemeinsame Inspector-/MCP-Commands, Undo/Redo; Material-Presets, Collider-/Kontakt-/Ray-Debug und erweiterte Gizmos folgen | `project_level`, `editor_session`, SDK, echter Editor-Smoke, Speichern/Öffnen/Play/Stop, unveränderte Quelldateien, Screenshots bei großen/kleinen Fenstern |
 | P5 – Erweiterungen | Ragdolls auf Skeletten und erweiterte Plattformmechaniken, einfache Fahrzeug-Constraints; später Soft Bodies/Stoff nur bei tatsächlichem Bedarf | Ragdoll fällt plausibel; Performance separat belegt; optionale Features belasten kleine Projekte nicht |
 
 P0–P4 bilden das nächste abgegrenzte Arbeitspaket. P5 kann nachgeliefert
@@ -1049,6 +1049,54 @@ Materialvorlagen, Gelenk-Gizmos und Debug-Daten werden separat geliefert.
 erklären Bedienung und Datenaustausch. Die Screenshots entstehen im realen
 EGL-Framebuffer des Editors: `tools/editor/smoke.py` bearbeitet eine Kopie,
 prüft die andere Kopie desselben Prefabs, speichert explizit und testet Player/MCP.
+
+## P4.2 – Kollisionsformen und 3D-Vorschau
+
+`LevelCollider` ist unabhängig von `LevelBodyProperties`; der strikte
+JSON-Parser wird für die Level-Map und `body_set_collider` verwendet.
+`instantiateLevel` löst die Form pro Entity nach dem Prefab/der Variante auf.
+`PlayObjects::bodySettings`, `bodyCenter` und `bodyMesh` konvertieren
+dieselben effektiven Daten für Runtime, Player, Edit-Vorschau und Picking
+(Picking bei Kapseln/Zylindern konservativ per AABB). Die gelbe Drahtform
+benutzt ein gemeinsames Bar-Mesh, keine neue GPU-Allokation beim Tippen.
+Gültige Entwürfe werden nur angezeigt, bis der normale undo-fähige Command
+bestätigt wird. Ungültige Zwischeneingaben zeigen den ursprünglichen Körper.
+
+Bullet nutzt native `btBoxShape`, `btSphereShape`, `btCapsuleShape` und
+`btCylinderShape` über `RigidBodyDescription`. Kapsel-Höhe bezeichnet
+die gesamte Höhe; an Bullet wird der gerade Mittelteil
+(Gesamthöhe minus Durchmesser) übergeben. Die Runtime skaliert volle
+Abmessungen wie bisher mit den Node-Spaltenlängen. Kugelradien nutzen das
+Maximum aller drei Skalierungsachsen, Kapsel/Zylinder das Maximum aus X/Z.
+Eine skalierte Kapsel bleibt mindestens so hoch wie ihr Durchmesser.
+Runtime-Grenze: effektive Maße 0,1–100 m; außerhalb lehnt Spielaufbau ab.
+Versatz wird in den bestehenden weltparallelen Körperachsen vor Skalierung
+interpretiert; Startrotation des Colliders bleibt wie bisher aufrecht,
+Bullet darf danach physikalisch drehen. Feste Körper bleiben Kisten, ihre
+Formgröße und Offset werden genau wie die vorhandenen statischen Boxen
+gespiegelt. Kein automatischer Wechsel des Bewegungsmodus.
+
+Der Lightweight-Solver verwendet für Kapsel und Zylinder die konservative
+AABB-Hülle; er simuliert keine Rotation. Er bleibt kompatibel, bietet aber
+keine exakten runden Kontakte wie Bullet. Die erzeugten Spielkörper sind
+weiterhin zugleich sichtbare primitive Platzhalter und Collider; unabhängige
+importierte Mesh-Optik, Compound-Collider, initiale Rotations-Offsets und
+allgemeine Collider-/Kontakt-Debugging-Ansicht sind nicht Teil dieser Stufe.
+Es gibt keine vorgeschriebene Platzierungsreihenfolge, Level-Route oder
+Genre-Beschränkung.
+
+![Kapselentwurf im 3D-Editor](../images/editor-collider-preview.png)
+
+![Schmaleres Fenster mit angewendeter Kollisionsform](../images/editor-collider-small.png)
+
+![Echte Kapsel und Zylinder im laufenden Spiel](../images/editor-collider-play.png)
+
+Regressionstests prüfen JSON-Validierung, unabhängige Instanzen, Multi-Entity/
+Varianten, Undo/Redo/Batch, Offset und effektive Runtime-Abmessungen,
+tatsächlich runde Bullet-Kollisionen (Raycast außerhalb der Kreisfläche)
+und Fall-/Bodenkontakt mit und ohne Bullet. Der SDK-Consumer verwendet den
+neuen Parser; Editor/MCP/Player-Smokes überprüfen konkrete Formdaten und
+echte Framebuffer-PNGs. [Tutorial 17](../tutorials/17-kollisionsformen.md).
 
 ## Daten und Editor-Bedienung
 

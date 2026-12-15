@@ -1,8 +1,8 @@
 #pragma once
 
 /// @file game_components.hpp
-/// @brief Runtime building blocks as prefab components: "physics.body" (a box
-/// or ball that falls, bounces and can be pushed) and "trigger.zone" (an
+/// @brief Runtime building blocks as prefab components: "physics.body" (a
+/// primitive that falls, bounces and can be pushed) and "trigger.zone" (an
 /// invisible box that reports when the player or a body enters it). The
 /// components hold parameters only; the runtime builds the simulation.
 
@@ -18,13 +18,14 @@ namespace fuhgame::project {
 /// ECS value of "physics.body" v1. The entity's node origin is the bottom
 /// center of the shape (a body placed at Y = 0 stands on the ground).
 struct GameBody {
-    std::string shape = "box";              ///< "box" or "ball"
-    fuhgl::math::Vec3 size{1.f, 1.f, 1.f};  ///< full extents (ball: diameter = x)
+    std::string shape = "box";              ///< box, ball, capsule, cylinder (stationary: box)
+    fuhgl::math::Vec3 size{1.f, 1.f, 1.f};  ///< full extents (ball: diameter=x, round x=z, capsule y=total height)
     double mass = 1.0;                      ///< 0.05 .. 1000 kg
     double bounce = 0.3;                    ///< 0..1
     double friction = 0.5;                  ///< 0..1
     bool continuousCollision = true;       ///< Bullet CCD; optional in existing v1 prefabs
     bool stationary = false;                ///< solid fixed box, not simulated as a dynamic body
+    fuhgl::math::Vec3 colliderOffset{};      ///< additive offset from default bottom-centre, unscaled
 };
 
 /// ECS value of "trigger.zone" v1. The node origin is the bottom center of the zone.
