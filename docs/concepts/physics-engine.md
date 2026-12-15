@@ -1198,3 +1198,35 @@ Abnahme: Geometry-Parser/Transaktion aller fünf Typen, Undo/Redo,
 Rollback/Save/Reload, tatsächlicher Start mit Bullet und explizite
 Ablehnung ohne Bullet; GUI-Gesten einschließlich Escape, Resize,
 MCP und Standalone-Player. [Tutorial 19](../tutorials/19-gelenkgeometrie.md).
+
+## P4.5 – Physik-Debug
+
+Die editorseitige, GL-freie Schnittstelle `capturePhysicsDebug(Session)`
+liefert Werte statt Solver-Zeigern. Im Entwurf werden Startformen dargestellt;
+im Play-Modus stammen Mittelpunkt und Quaternion aus der isolierten Runtime.
+Gezeichnet werden die expliziten festen/dynamischen Körper und die
+Spielerhülle (keine Terrain- oder generierten Dreiecksmesh-Drahtmodelle).
+Lightweight verwendet für Kapsel/Zylinder konservative AABB-Hüllen.
+
+`DynamicBodies` merkt sich bis zu 256 Kontakte des zuletzt ausgeführten
+nativen Solver-Ticks; die volle Anzahl bleibt sichtbar. Jeder Eintrag enthält
+den tatsächlichen Weltpunkt auf B, die Normale von B nach A und den vom
+Solver gemeldeten Normalimpuls in N·s. Der Quotient durch die Tickdauer ist
+eine äquivalente mittlere Normalkraft in N, keine gesamte Kraftbilanz;
+bei schlafenden Körpern können Solverwerte aus dem Kontaktcache stammen.
+Die Gewichtskraft ist die nominale Masse mal g (9,81 m/s²). Lightweight
+besitzt keine gemessenen Solverimpulse; vor dem ersten Tick oder im
+Entwurf sind keine Kontaktmessungen verfügbar.
+
+`tracePhysicsDebugRay` prüft ein frei definiertes endliches Segment in
+Weltmetern (je Komponente ±1.000.000; verschiedene Endpunkte). Bitmaske:
+1 Terrain, 2 fest, 4 dynamisch, 8 Charakter; 1–15 zulässig.
+Bullet befragt die bereits synchronisierte native Kollisionswelt;
+Lightweight die bestehende CPU-Kollisionswelt (Hüllen und Terrain-Sampling,
+keine exakten runden Raycast-Formen). Nur der nächste Treffer wird geliefert:
+Segmentanteil, Weltposition, Normale und Layer; bei nativ zuordenbarem
+dynamischem Körper zusätzlich Placement/Entity. Ein Fehlschuss liefert
+`hit: null`. Abfragen verändern weder Solver noch Zeit, Undo oder Level.
+Die Stichprobe ist auf 512 Collider und 256 Kontaktpunkte begrenzt, mit
+vollständigen Zählwerten und Trunkierungsindikatoren. GUI und MCP verwenden
+dieselbe Schnittstelle. [Tutorial 20](../tutorials/20-physik-debug.md).

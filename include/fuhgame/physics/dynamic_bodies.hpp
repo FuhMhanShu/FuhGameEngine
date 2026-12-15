@@ -106,6 +106,22 @@ public:
     /// Update the native proxy after a collision-swept carry so sensors see
     /// the final pose in the same fixed tick. No-op in the lightweight solver.
     bool synchronizePlayerProxy(fuhgl::math::Vec3 feet);
+    /// Bounded read-only diagnostic sample of the most recent successful
+    /// Bullet solver tick. The lightweight integrator does not measure
+    /// persistent normal impulses; an empty sample does not imply no contact.
+    static constexpr std::size_t debugContactLimit = 256;
+    const std::vector<WorldContact>& debugContacts() const noexcept { return debugContacts_; }
+    std::size_t debugContactCount() const noexcept { return debugContactCount_; }
+    float debugContactSeconds() const noexcept { return debugContactSeconds_; }
+    struct DebugRayHit {
+        RayHit hit;
+        std::optional<std::size_t> bodyIndex; ///< only if an exact native gameplay body maps to this hit
+    };
+    /// Read-only raycast of the existing synchronized solver world; deliberately
+    /// does not synchronize/mutate the native mirror or advance a paused game.
+    /// Lightweight uses the conservative CollisionWorld ray (box followers).
+    std::optional<DebugRayHit> debugRaycast(const CollisionWorld& source, fuhgl::math::Vec3 start,
+        fuhgl::math::Vec3 end, LayerMask mask) const;
     /// Impacts of the last step().
     const std::vector<BodyImpact>& impacts() const noexcept { return impacts_; }
 
@@ -135,6 +151,9 @@ private:
     void contact(Body& body, fuhgl::math::Vec3 normal, std::size_t index, const SurfaceMaterial* surface = nullptr);
     std::vector<Body> bodies_;
     std::vector<BodyImpact> impacts_;
+    std::vector<WorldContact> debugContacts_;
+    std::size_t debugContactCount_ = 0;
+    float debugContactSeconds_ = 0.f;
 };
 
 } // namespace fuhgame::physics

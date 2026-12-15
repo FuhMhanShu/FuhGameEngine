@@ -82,6 +82,7 @@ jobs:
           timeout 60 ./build/fuhgame_player build/editor-screenshots/material-project --once
           timeout 60 ./build/fuhgame_player build/editor-screenshots/joint-geometry-project --once
           timeout 60 ./build/fuhgame_player build/editor-screenshots/joint-travel-project --once
+          timeout 60 ./build/fuhgame_player build/editor-screenshots/debug-project --once
           timeout 60 ./build/fuhgame_player build/editor-screenshots/break-project --once > build/break-player.log
           cat build/break-player.log
           test "$(grep -c '^Joint broken weak ' build/break-player.log)" = 1

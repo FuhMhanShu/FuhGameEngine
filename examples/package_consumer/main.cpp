@@ -1,4 +1,6 @@
 #include <fuhgame/core/version.hpp>
+#include <fuhgame/editor/session.hpp>
+#include <fuhgame/editor/physics_debug.hpp>
 #include <fuhgame/physics/world.hpp>
 #include <fuhgame/runtime/play_objects.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
@@ -213,6 +215,12 @@ int main() {
         parsedGeometry.axis!="x" || parsedGeometry.pivotOffset!=geometry.pivotOffset ||
         parsedGeometry.limitDegrees!=geometry.limitDegrees || !parsedGeometry.servo ||
         parsedGeometry.servo->target!=20) return 1;
+    // The installed SDK exposes the same GL-free diagnostic contract.
+    fuhgame::editor::Session session;
+    const auto diagnostics=fuhgame::editor::capturePhysicsDebug(session);
+    fuhgame::editor::PhysicsDebugRay ray;
+    if(diagnostics.running||diagnostics.backend!="authored"||diagnostics.contactsAvailable||
+        fuhgame::editor::tracePhysicsDebugRay(session,{0,1,0},{0,0,0},1,ray,error)) return 1;
     return std::string_view(versions.engineVersion) == EXPECTED_ENGINE_VERSION
         && !std::string_view(versions.graphicsVersion).empty() ? 0 : 1;
 }

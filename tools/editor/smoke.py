@@ -28,7 +28,7 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 47
+assert len(replies[1]["result"]["tools"]) == 49
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
 assert level.read_bytes() == before
@@ -798,6 +798,50 @@ capture("editor-joint-gizmo-travel",linear_commands,geometry_page+["--joint-geom
 linear_joint=json.loads((linear_project/"levels/workshop.json").read_bytes())["joints"][0]
 assert linear_joint["travelMeters"]==[-.625,3.125] and linear_joint["sliderMotor"]=={"speedMetersPerSecond":.5,"maxForce":100}
 print("Joint geometry GUI, detached drag/cancel, resize, native solver, MCP, save/reset/undo passed")
+
+# Read-only physics diagnostics use the actual paused simulation and the
+# authored body geometry. Compare scene pixels independently of UI labels.
+debug_project=destination/"debug-project"
+shutil.rmtree(debug_project,ignore_errors=True)
+shutil.copytree(project,debug_project)
+debug_level=debug_project/"levels/workshop.json"
+debug_page=["--click","Physik","--click","Physik-Debug"]
+debug_setup=[
+    'body_create {"id":"debug-platform","shape":"box","stationary":true,"size":[2,0.5,2],"translation":[1.5,0,-1.5]}',
+    'body_create {"id":"debug-ball","shape":"ball","size":[1,1,1],"mass":2,"bounce":0,"translation":[1.5,3,-1.5]}',
+    'body_create {"id":"debug-capsule","shape":"capsule","size":[0.8,1.8,0.8],"translation":[-1.6,2,-1]}',
+    'body_create {"id":"debug-cylinder","shape":"cylinder","size":[0.8,1.3,0.8],"translation":[2.8,2,-2]}',
+    'project_save']
+without_debug=capture("editor-physics-debug-off",debug_setup,debug_page+["--click","Kollisionsformen"],
+    folder=debug_project,size=(1600,720))
+saved_debug_level=debug_level.read_bytes()
+assert capture("editor-physics-debug-colliders",[],debug_page+resize_sequence,
+    folder=debug_project,size=(1600,720))!=without_debug
+debug_play=["game_play",'game_pause {"paused":true}','game_step {"ticks":100}']
+play_shapes=capture("editor-physics-debug-play",debug_play,debug_page,folder=debug_project,size=(1600,720))
+assert capture("editor-physics-debug-contacts",debug_play,debug_page+["--click","Kontaktpunkte","--click","Kraftpfeile"],
+    folder=debug_project,size=(1600,720))!=play_shapes
+ray_args=["--debug-ray-value","start-x","1.5","--debug-ray-value","end-x","1.5","--debug-ray-value","start-z","-1.5","--debug-ray-value","end-z","-1.5","--click","Strahl testen"]
+ray_base=capture("editor-physics-debug-ray-base",debug_play,debug_page,folder=debug_project,size=(900,1000))
+assert capture("editor-physics-debug-ray",debug_play,debug_page+ray_args,folder=debug_project,size=(900,1000),
+    expect="DEBUG_RAY tick=100 hit=1 layer=4")!=ray_base
+debug_calls=[("physics_debug",{}),("game_play",{}),("game_pause",{"paused":True}),("game_step",{"ticks":100}),
+    ("physics_debug",{}),("physics_raycast",{"start":[1.5,4,-1.5],"end":[1.5,-1,-1.5],"mask":4}),
+    ("physics_raycast",{"start":[20,4,20],"end":[20,3,20],"mask":4}),
+    ("physics_debug",{}),("physics_raycast",{"start":[1.5,4,-1.5],"end":[1.5,4,-1.5]}),("game_stop",{}),("physics_debug",{})]
+debug_requests=[{"jsonrpc":"2.0","id":i+1,"method":"tools/call","params":{"name":name,"arguments":args}}
+    for i,(name,args) in enumerate(debug_calls)]
+debug_rpc=subprocess.run([str(editor),"--mcp",str(debug_project)],input="\n".join(map(json.dumps,debug_requests))+"\n",
+    text=True,capture_output=True,check=True,timeout=30)
+debug_replies=list(map(json.loads,debug_rpc.stdout.splitlines()))
+assert len(debug_replies)==len(debug_calls)
+assert [i for i,r in enumerate(debug_replies) if r["result"]["isError"]]==[8]
+debug_results=[json.loads(r["result"]["content"][0]["text"]) if not r["result"]["isError"] else None for r in debug_replies]
+assert debug_results[0]==debug_results[10] and debug_results[4]==debug_results[7]
+assert debug_results[4]["tick"]==100 and debug_results[4]["contactsAvailable"] and debug_results[4]["contacts"]
+assert debug_results[5]["hit"]["placement"]=="debug-ball-1" and debug_results[6]["hit"] is None
+assert debug_level.read_bytes()==saved_debug_level
+print("Physics debug GUI overlays, resize, real native contacts/ray, MCP and read-only project passed")
 
 # Start screen without a project, then "Neues Projekt" with the dungeon template.
 workspace = destination / "workspace"

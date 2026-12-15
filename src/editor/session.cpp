@@ -1,4 +1,5 @@
 #include <fuhgame/editor/session.hpp>
+#include <fuhgame/editor/physics_debug.hpp>
 #include <fuhgame/project/level_world.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 #include "../project/document_validation.hpp"
@@ -1379,6 +1380,49 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         for (const auto& entry : builtinContactMaterials()) builtins.obj[entry.first] = levelContactMaterialJson(entry.second);
         for (const auto& entry : level_.materialPresets) custom.obj[entry.first] = levelContactMaterialJson(entry.second);
         response = object({{"builtins",std::move(builtins)},{"custom",std::move(custom)}});
+    } else if (tool == "physics_debug" && noArgs()) {
+        // Both GUI and MCP consume one typed, read-only snapshot. Diagnostics
+        // never enter the document edit/undo path or advance the play clock.
+        const auto snapshot=capturePhysicsDebug(*this);
+        const auto vec=[](fuhgl::math::Vec3 v){return vector({v.x,v.y,v.z});};
+        auto colliders=arrayValue(), contacts=arrayValue();
+        for(const auto& item:snapshot.colliders) {
+            auto rotation=arrayValue();
+            for(float q:{item.orientation.x,item.orientation.y,item.orientation.z,item.orientation.w}) rotation.arr.push_back(numberValue(q));
+            colliders.arr.push_back(object({{"placement",item.placement.empty()?Json{}:stringValue(item.placement)},
+                {"entity",item.entity.empty()?Json{}:stringValue(item.entity)},{"character",boolean(item.character)},
+                {"shape",stringValue(physics::bodyShapeName(item.shape))},{"center",vec(item.center)},
+                {"halfExtents",vec(item.halfExtents)},{"orientation",rotation},{"stationary",boolean(item.stationary)},
+                {"approximate",boolean(item.approximate)},{"gravityNewtons",numberValue(item.gravityNewtons)}}));
+        }
+        for(const auto& contact:snapshot.contacts) contacts.arr.push_back(object({
+            {"bodyA",contact.bodyA.empty()?Json{}:stringValue(contact.bodyA)},{"bodyB",contact.bodyB.empty()?Json{}:stringValue(contact.bodyB)},
+            {"position",vec(contact.position)},{"normalOnB",vec(contact.normalOnB)},
+            {"normalImpulseNs",numberValue(contact.normalImpulse)},{"meanNormalForceNewtons",numberValue(contact.meanNormalForce)}}));
+        response=object({{"backend",stringValue(snapshot.backend)},{"running",boolean(snapshot.running)},
+            {"tick",numberValue(double(snapshot.tick))},{"contactsAvailable",boolean(snapshot.contactsAvailable)},
+            {"contactSeconds",snapshot.contactsAvailable?numberValue(snapshot.contactSeconds):Json{}},
+            {"colliderCount",numberValue(double(snapshot.colliderCount))},{"colliderTruncated",boolean(snapshot.colliderCount>snapshot.colliders.size())},
+            {"contactCount",numberValue(double(snapshot.contactCount))},{"contactTruncated",boolean(snapshot.contactCount>snapshot.contacts.size())},
+            {"colliders",std::move(colliders)},{"contacts",std::move(contacts)}});
+    } else if (tool == "physics_raycast" && (exactFields(args,{"start","end"}) || exactFields(args,{"start","end","mask"}))) {
+        std::array<double,3> start{},end{};
+        const auto& maskValue=args.at("mask");
+        const auto bounded=[](const auto& points){return std::all_of(points.begin(),points.end(),[](double p){return std::abs(p)<=1e6;});};
+        if(!readVector(args.at("start"),start)||!readVector(args.at("end"),end)||!bounded(start)||!bounded(end)||
+            (args.contains("mask")&&(!maskValue.isNumber()||!(maskValue.number>=1&&maskValue.number<=15)||std::floor(maskValue.number)!=maskValue.number)))
+            return fail(error,"physics_raycast: start/end are finite XYZ metre vectors within +/-1000000; mask is an integer 1..15");
+        PhysicsDebugRay ray;
+        const auto point=[](const auto& p){return fuhgl::math::Vec3{float(p[0]),float(p[1]),float(p[2])};};
+        const auto vec=[](fuhgl::math::Vec3 v){return vector({v.x,v.y,v.z});};
+        if(!tracePhysicsDebugRay(*this,point(start),point(end),args.contains("mask")?physics::LayerMask(maskValue.number):15,ray,error)) return false;
+        Json hit;
+        if(ray.hit) hit=object({{"fraction",numberValue(ray.hit->fraction)},{"position",vec(ray.hit->position)},
+            {"normal",vec(ray.hit->normal)},{"layer",numberValue(ray.hit->layer)},
+            {"placement",ray.placement.empty()?Json{}:stringValue(ray.placement)},
+            {"entity",ray.entity.empty()?Json{}:stringValue(ray.entity)}});
+        response=object({{"start",vec(ray.start)},{"end",vec(ray.end)},{"mask",numberValue(ray.mask)},
+            {"backend",stringValue(ray.backend)},{"tick",numberValue(double(ray.tick))},{"hit",std::move(hit)}});
     } else if (tool == "body_inspect" && exactFields(args, {"id"}) && args.at("id").isString()) {
         const auto* placement = findPlacement(placements_, args.at("id").str);
         if (!placement) return fail(error, "Unknown placement");

@@ -39,6 +39,7 @@ Anforderungen der jeweiligen Etappe seien erfüllt.
 | PHY-2–3, ED (Teil): Kontaktmaterialien P4.3 | [Physik-Konzept](concepts/physics-engine.md#p43--kontaktmaterialien), `project_level`, `physics_dynamic_bodies`, `editor_session`, SDK, GUI/MCP/Player-Smoke, Framebuffer-PNGs | Lightweight-Kontakte approximiert, kein Spieler-Rutschmodell |
 | PHY-2–3, ED (Teil): Gelenkgeometrie P4.4 | [Physik-Konzept](concepts/physics-engine.md#p44--gelenkgeometrie), `editor_session`, `editor_gizmo`, SDK, GUI/MCP/Player-Smoke, Framebuffer-PNGs | Bestehende Gelenkarten und kartesische Weltachsen, keine neuen Solver-Constraints |
 | PHY-1–3, ED (Teil): Kollisionsformen P4.2 | [Physik-Konzept](concepts/physics-engine.md#p42--kollisionsformen-und-3d-vorschau), `project_level`, `physics_dynamic_bodies`, `editor_session`, SDK, GUI/MCP/Player-Smoke und Framebuffer-PNGs | Compound-/Mesh-Formen, feste Rundkörper und initiale Collider-Rotation nicht Teil von P4.2 |
+| PHY-1–3, ED (Teil): Physik-Debug P4.5 | [Physik-Konzept](concepts/physics-engine.md#p45--physik-debug), editor_session, editor_gizmo, SDK, GUI/MCP/Player-Smoke und Framebuffer-PNGs | Lightweight ohne Solverimpulse; keine Terrain-Mesh-Drahtansicht oder vollständige Kraftbilanz |
 | PHY-8, PHY-10, AUD-1–AUD-4 | M4 geplant | Physik-/Input-/Audio-Abnahme |
 | ED-11, ED-17, GP-11–GP-13 | M5 geplant | Graph-Validator, Schrittbudget, deterministische Events, Headless/Editor-Parität |
 | AI-1–AI-10, GEN-R5 | M6 geplant | authored/streamed Navmesh, Pfad, Hindernis, NPC-Verhalten |

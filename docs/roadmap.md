@@ -95,7 +95,7 @@ auch für Kinder verständlich sein; komplexe Optionen bleiben freiwillig.
 | P4.2 – geliefert | Kiste/Kugel/Kapsel/Zylinder, Maße und Versatz je Körper, echte ungecommitete 3D-Vorschau, native Bullet-Formen und dokumentierte Lightweight-Hülle, Stationär-Kiste, GUI/MCP/Undo |
 | P4.3 – geliefert | Optionale Kontaktmaterialien und eigene Level-Vorlagen, freie Koeffizienten je Körper einschließlich fester Flächen, GUI/MCP/Undo, Bullet und dokumentierte Lightweight-Approximation |
 | P4.4 – geliefert | Grafische Gelenkgeometrie, XYZ-Pivot-Griffe mit Raster und Vorschau, frei wählbare Weltachsen und numerische Grenzen innerhalb der unterstützten Gelenktypen, atomare GUI/MCP-Änderung ohne Verlust von Antrieben und Bruchgrenzen |
-| P4.5 | Sichtbare Collider, Kräfte/Kontakte und Raycast-Debug |
+| P4.5 – geliefert | Optionale Collider-Drahtmodelle mit tatsächlicher Laufzeitpose, gemessene Bullet-Kontakte und Kraftindikatoren, frei definierbare Raycast-Segmente (Layerfilter, Treffer/Normale/Tick), GUI/MCP ohne Dokumentänderung |
 | P4.6 | KI-Steuerung und Bedienungsoptimierung |
 | P4.7 | Integrationstests, genreunabhängige Beispielwelten, Tutorials |
 
