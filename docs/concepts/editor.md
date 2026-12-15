@@ -103,7 +103,7 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `prop_create` | Epochen-Objekt als Prefab `prefabs/props/<id>.json` anlegen und registrieren; mit `translation` zugleich platzieren ([Epochen-Objekte](#epochen-objekte)) |
 | `body_create` | Ball, Kiste oder Halterung (`physics.body`, `stationary:true` für eine feste Box) als Prefab anlegen; mit `translation` zugleich platzieren; `ccd` (Standard `true`) konfiguriert den nativen Kollisionsschutz ([Spiel-Bausteine](#spiel-bausteine)) |
 | `joint_list` | Gespeicherte Verbindungen mit stabilen Platzierungs-IDs lesen |
-| `joint_create` | Zwei authored Bausteine verbinden (mindestens einer dynamisch); `id`, `a`, `b`, `kind` (fixed/hinge/slider), optional `axis` (x/y/z, Standard z), `limitDegrees` (1–179 oder null), `pivotOffset` (XYZ-Abstand vom Mittelpunkt), `motor` (Scharnier), `travelMeters`, `sliderMotor` (Schieber) |
+| `joint_create` | Zwei authored Bausteine verbinden (mindestens einer dynamisch); `id`, `a`, `b`, `kind` (fixed/hinge/slider/ball), optional `axis` (x/y/z, Standard z), `limitDegrees` (1–179 oder null), `pivotOffset` (XYZ-Abstand vom Mittelpunkt), `motor` (Scharnier), `travelMeters`, `sliderMotor` (Schieber) |
 | `joint_set_motor` | `id`, `motor`: Scharnier-Antrieb ändern (Undo) oder mit null ausschalten |
 | `joint_set_slider_motor` | `id`, `sliderMotor`: Schiebeantrieb ändern (Undo) oder mit null ausschalten |
 | `joint_set_servo` | `id`, `servo`: Ziel, Tempo, Kraft und optionale Trigger-Regeln setzen, null deaktiviert; Undo |
@@ -119,7 +119,7 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `game_joint_motor` | `id`, `motor`: Antrieb im laufenden/pausierten Spiel ändern, ohne das Level zu ändern |
 | `game_joint_slider_motor` | `id`, `sliderMotor`: Schiebeantrieb nur im laufenden/pausierten Spiel ändern |
 | `game_joint_servo` | `id`, `servo`: Zielsteuerung nur in der laufenden/pausierten Play-Sitzung ändern |
-| `game_state` | Laufend/pausiert, Ticks, Spielerposition, Kollisions-Chunks, Entities, Türen, Körper (`backend`, `total`, `moving`, `impacts`, `list` mit Position, Quaternion XYZW und `ccd`/`ccdActive`), Zonen (`fired`, `inside`), `characterCollider` (`capsule`/`envelope`), `triggerEvents` (`enter`/`stay`/`exit` des letzten Ticks) Halterungen (`anchors`: Placement-ID, Mittelpunkt) und Verbindungen (`joints`: `active`, `angleDegrees`, `angularSpeedDegreesPerSecond`, `runtimeMotor`, `displacementMeters`, `linearSpeedMetersPerSecond`, `runtimeSliderMotor`), und die letzten zehn Meldungen |
+| `game_state` | Laufend/pausiert, Ticks, Spielerposition, Kollisions-Chunks, Entities, Türen, Körper (`backend`, `total`, `moving`, `impacts`, `list` mit Position, Quaternion XYZW und `ccd`/`ccdActive`), Zonen (`fired`, `inside`), `characterCollider` (`capsule`/`envelope`), `triggerEvents` (`enter`/`stay`/`exit` des letzten Ticks) Halterungen (`anchors`: Placement-ID, Mittelpunkt) und Verbindungen (`joints`: `active`, `angleDegrees`, `angularSpeedDegreesPerSecond`, `runtimeMotor`, `displacementMeters`, `linearSpeedMetersPerSecond`, `runtimeSliderMotor`; bei Kugelgelenken auch `pivotA`, `pivotB`, `pivotErrorMeters`), und die letzten zehn Meldungen |
 | `project_save` | Explizit speichern: Manifest (falls geändert), dann Startlevel |
 
 Der Headless-Test `editor_session` prüft Validierung, Rollback, Undo/Redo, Transaktionen, Log, Replay, History-Grenze, Save/Reload und MCP. Der Ubuntu-Smoke startet echte StdIO-MCP-Requests und rendert den Editor vor und nach einem KI-Command in einen GL-Framebuffer. `tools/editor/smoke.py` prüft Pixel und die unveränderten Projektdateien und erzeugt PNG-Aufnahmen. Der [Player](../entwickler.md#player-mit-geo-welt) startet ein so gespeichertes Projekt. Noch offen: Live-Nachweis der Overpass-Abfrage, Wasserflächen und Materialien in der Geo-Vorschau, vollständige Abnahme großer Welten, vollständiger Szenenbaum, assetbasierte Mesh-/Materialvorschau, Asset-Import, weitere Komponenten, langfristige Performance. Der Dungeon-Stil bleibt unabhängig. Die [direkte Objektbearbeitung](editor-gizmos.md) ergänzt die Shell um Picking und transaktionale Transformationsgriffe.
@@ -325,6 +325,16 @@ aufgenommen werden. `game_state` meldet die tatsächlich aktiven Verbindungen
 und bei Scharnieren den Solverwinkel in Grad; ein verlorener Körper lässt
 seine native Verbindung auslaufen (`active=false`). Die Screenshots werden
 durch echte GUI-Events und OpenGL-Readback in `tools/editor/smoke.py` erzeugt.
+
+#### Freie Kugelgelenke
+
+Wähle **Kugelgelenk frei** und einen beliebigen Verbindungspunkt (auch
+**Selbst bestimmen** mit XYZ in Metern). Die rosa Markierung zeigt das
+Gelenk. Es gibt keine auswählbare Drehachse, Winkelgrenze, keinen Motor
+und keinen Servo für diese Verbindungsart. Die Körper können sich in
+alle Richtungen um den gemeinsamen Punkt bewegen. Kombiniere mehrere
+Gelenke frei mit anderen Bausteinen. Details und reproduzierbares
+Beispiel: [Tutorial 13](../tutorials/13-kugelgelenke.md).
 
 #### Motoren
 

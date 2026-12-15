@@ -151,8 +151,8 @@ bool parseLevelServo(const fuhglgraphics::io::Json& value, std::optional<LevelSe
 /// limit in degrees. Stable placement IDs survive save, undo and replay.
 struct LevelJoint {
     std::string id, a, b;
-    std::string kind = "fixed"; ///< fixed, hinge or slider
-    std::string axis = "z";     ///< x, y or z (fixed always z)
+    std::string kind = "fixed"; ///< fixed, hinge, slider or ball
+    std::string axis = "z";     ///< x, y or z (fixed/ball always z; no axis)
     std::optional<double> limitDegrees; ///< hinge only, 1..179; absent = free
     std::optional<std::array<double, 3>> pivotOffset; ///< metres from rest midpoint; absent = zero
     std::optional<LevelMotor> motor; ///< hinge only; absent = passive

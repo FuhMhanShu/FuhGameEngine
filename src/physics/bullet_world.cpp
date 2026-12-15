@@ -224,6 +224,11 @@ public:
         std::unique_ptr<btTypedConstraint> constraint;
         if (description.type == JointType::Fixed) {
             constraint = std::make_unique<btFixedConstraint>(*a->body, *b->body, frameA, frameB);
+        } else if (description.type == JointType::Ball) {
+            // Each body owns its local pivot. The native point-to-point
+            // constraint locks relative translation there, not orientation.
+            constraint = std::make_unique<btPoint2PointConstraint>(*a->body, *b->body,
+                frameA.getOrigin(), frameB.getOrigin());
         } else if (description.type == JointType::Slider) {
             // Public frames use +Z consistently. Bullet's slider uses +X;
             // this rotation maps its +X column to the public +Z column.
@@ -297,7 +302,7 @@ public:
         const auto joint = joints_.find(handle.value);
         if (joint == joints_.end()) return {};
         const auto& record = joint->second;
-        JointState result{record.type, record.a, record.b, 0.f, 0.f, record.motor, 0.f, 0.f, record.sliderMotor};
+        JointState result{record.type, record.a, record.b, 0.f, 0.f, record.motor, 0.f, 0.f, record.sliderMotor, {}};
         if (record.type == JointType::Hinge) {
             const auto& hinge = *static_cast<btHingeConstraint*>(record.constraint.get());
             // Bullet's angle getter is not const although it only reads transforms.
@@ -306,6 +311,13 @@ public:
             const auto& b = *find(record.b)->body;
             const auto axis = (a.getCenterOfMassTransform() * hinge.getAFrame()).getBasis().getColumn(2);
             result.radiansPerSecond = float((b.getAngularVelocity()-a.getAngularVelocity()).dot(axis));
+        } else if (record.type == JointType::Ball) {
+            const auto& ball = *static_cast<btPoint2PointConstraint*>(record.constraint.get());
+            const auto& a = *find(record.a)->body;
+            const auto& b = *find(record.b)->body;
+            result.ballPivots = BallJointPivots{
+                engine(a.getCenterOfMassTransform() * ball.getPivotInA()),
+                engine(b.getCenterOfMassTransform() * ball.getPivotInB())};
         } else if (record.type == JointType::Slider) {
             const auto& slider = *static_cast<btSliderConstraint*>(record.constraint.get());
             const auto& a = *find(record.a)->body;

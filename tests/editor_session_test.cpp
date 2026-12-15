@@ -406,6 +406,40 @@ bool anchorChecks(const fs::path& source) {
     return true;
 }
 
+bool ballJointChecks(const fs::path& source) {
+    TempDir temporary{makeTemp("fuhgame-ball-joint-")};
+    if (temporary.path.empty()) return false;
+    fs::copy(source,temporary.path,fs::copy_options::recursive|fs::copy_options::overwrite_existing);
+    ed::Session session; Json response; std::string error;
+    const auto call=[&](const std::string& command){return session.console(command,response,error);};
+    const auto check=[&](bool ok,const char* name){if(!ok) std::cerr<<name<<": "<<error<<" / "<<fuhglgraphics::io::writeJson(response)<<'\n';return ok;};
+    if (!check(session.open(temporary.path,error) &&
+        call(R"(body_create {"id":"socket","shape":"box","stationary":true,"translation":[-2,4,0]})") &&
+        call(R"(body_create {"id":"arm","shape":"box","translation":[0,4,1]})") &&
+        !call(R"(joint_create {"id":"bad","a":"socket-1","b":"arm-1","kind":"ball","axis":"x"})") &&
+        !call(R"(joint_create {"id":"bad","a":"socket-1","b":"arm-1","kind":"ball","limitDegrees":90})") &&
+        session.level().joints.empty() &&
+        call(R"(joint_create {"id":"socket-link","a":"socket-1","b":"arm-1","kind":"ball","pivotOffset":[-1,0.2,-0.5]})") &&
+        !call(R"(joint_set_motor {"id":"socket-link","motor":null})") &&
+        !call(R"(joint_set_servo {"id":"socket-link","servo":null})") &&
+        call(R"(joint_delete {"id":"socket-link"})") && session.level().joints.empty() &&
+        call("command_undo") && session.level().joints.size()==1 && call("project_save"),
+        "Ball creation, strict fields, deletion and undo")) return false;
+    ed::Session reopened;
+    if(!check(reopened.open(temporary.path,error) && reopened.level().joints[0].kind=="ball","Reload ball")) return false;
+    const auto bytes=fileText(temporary.path/"levels/workshop.json");
+    const auto play=[&](const std::string& command){return reopened.console(command,response,error);};
+    if(!fuhgame::physics::World::backendAvailable()) return check(!play("game_play"),"Ball requires Bullet");
+    if(!check(play("game_play") && play(R"(game_step {"ticks":45})") &&
+        response.at("joints")[0].at("active").asBool() &&
+        response.at("joints")[0].at("pivotErrorMeters").isNumber() &&
+        response.at("joints")[0].at("pivotErrorMeters").number<.08 &&
+        response.at("joints")[0].at("angleDegrees").isNull() &&
+        play("game_stop") && fileText(temporary.path/"levels/workshop.json")==bytes,
+        "Ball runtime measurement and isolated play")) return false;
+    return true;
+}
+
 // A motor is a persistent authored setting, but live controls belong only
 // to the play snapshot. Test the full public editor/MCP command path.
 bool motorChecks(const fs::path& source) {
@@ -812,7 +846,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
-    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !jointChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
+    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !jointChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;

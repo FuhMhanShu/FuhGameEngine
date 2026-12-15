@@ -156,6 +156,21 @@ Trigger bleiben unabhängige optionale Bausteine. Die mitfahrende Figur,
 Laufzeitpose und Auflage-ID werden nicht in die Leveldatei geschrieben.
 Siehe [Tutorial 12](../tutorials/12-bewegliche-plattformen.md).
 
+Ab P3.8 akzeptiert `kind` zusätzlich `ball` (freies Kugelgelenk).
+Die bisherigen Endpunktregeln gelten. `pivotOffset` darf wie bei anderen
+Verbindungen einen XYZ-Offset in Metern enthalten. `axis` wird weggelassen
+oder auf den kanonischen Wert `z` gesetzt; sie definiert keine Drehachse.
+Winkel-/Weggrenzen, Motoren und Positionsservos sind für `ball` ungültig.
+Alle drei relativen Drehfreiheitsgrade bleiben erhalten. Beispiel:
+
+```json
+{"id":"socket","a":"halterung","b":"pendel","kind":"ball","pivotOffset":[-1,0.5,-0.6]}
+```
+
+Ältere Reader benötigen ein Update, um `ball` zu laden.
+[Tutorial 13](../tutorials/13-kugelgelenke.md) erklärt die freie Anordnung.
+
+
 Siehe [Editor-Bedienung](editor.md#verbindungen) und
 [Physik-Runtime](physics-engine.md#p32--verbindungen-im-level-und-editor).
 

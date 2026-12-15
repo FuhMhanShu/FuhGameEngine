@@ -64,6 +64,12 @@ void validation() {
     joint.sliderMotor = SliderMotor{1.f,std::numeric_limits<float>::quiet_NaN()}; CHECK(!joint.valid());
     joint.sliderMotor.reset();
     joint.sliderLimits.reset();
+    joint.type = JointType::Ball;
+    CHECK(joint.valid());
+    joint.hingeLimits = HingeLimits{-.2f,.2f}; CHECK(!joint.valid()); joint.hingeLimits.reset();
+    joint.motor = HingeMotor{1.f,100.f}; CHECK(!joint.valid()); joint.motor.reset();
+    joint.sliderLimits = SliderLimits{-.2f,.4f}; CHECK(!joint.valid()); joint.sliderLimits.reset();
+    joint.sliderMotor = SliderMotor{1.f,100.f}; CHECK(!joint.valid()); joint.sliderMotor.reset();
     joint.b = joint.a;
     CHECK(!joint.valid());
 }
@@ -105,7 +111,7 @@ void fixedAndLifetime() {
     CHECK(!world->jointState(*replacement) && !world->jointState(*second));
     run(*world, 10);
 }
-void collisionPolicy() {
+void collisionPolicy(JointType type = JointType::Fixed) {
     // The overlap is real, not a raycast: only contact generation between
     // linked bodies is suppressed; removing the joint restores it.
     for (bool collide : {false,true}) {
@@ -114,7 +120,7 @@ void collisionPolicy() {
         const auto a = add(*world, MotionType::Dynamic, {0,0,0});
         const auto b = add(*world, MotionType::Dynamic, {.4f,0,0});
         JointDescription description;
-        description.a = a; description.b = b;
+        description.type = type; description.a = a; description.b = b;
         description.worldFrame.position = {.2f,0,0};
         description.collideConnected = collide;
         const auto joint = world->addJoint(description);
@@ -300,12 +306,68 @@ float sliderAcceleration(int frequency) {
     return state->metersPerSecond;
 }
 
+// Each rotation is independent: a point connection is not a hinge with a
+// hidden default axis. At a centre pivot a torque cannot translate the body.
+void ballAxes() {
+    for (const Vec3 axis : {Vec3{1,0,0},Vec3{0,1,0},Vec3{0,0,1}}) {
+        auto world = World::create({{0,0,0}});
+        const auto anchor = add(*world,MotionType::Static,{0,0,0});
+        const auto body = add(*world,MotionType::Dynamic,{0,0,0});
+        JointDescription description;
+        description.type = JointType::Ball;
+        description.a = anchor; description.b = body;
+        // An arbitrary frame orientation must not introduce a hidden axis.
+        description.worldFrame.orientation = fromAxisAngle(.6f,normalize(Vec3{1,2,3}));
+        const auto joint = world->addJoint(description);
+        CHECK(joint && !world->setHingeMotor(*joint,HingeMotor{1,10}) &&
+              !world->setSliderMotor(*joint,SliderMotor{1,10}));
+        CHECK(world->applyTorqueImpulse(body,axis*.05f) && world->applyImpulse(body,{.2f,.2f,.2f}));
+        run(*world,30);
+        const auto state = world->state(body);
+        const auto link = world->jointState(*joint);
+        CHECK(link && link->type==JointType::Ball && link->ballPivots);
+        CHECK(length(link->ballPivots->a-link->ballPivots->b)<.02f);
+        CHECK(length(state->pose.position)<.02f);
+        CHECK(std::abs(dot(Vec3{state->pose.orientation.x,state->pose.orientation.y,state->pose.orientation.z},axis))>.15f);
+        CHECK(world->remove(body) && !world->jointState(*joint));
+    }
+}
+
+// Two independent local anchors per joint, including a rotated rest pose,
+// keep a freely configured chain together under impulses and gravity.
+void ballChain() {
+    auto world = World::create();
+    const auto anchor = add(*world,MotionType::Static,{0,5,0});
+    const auto middle = add(*world,MotionType::Dynamic,{1,4,0});
+    const auto end = add(*world,MotionType::Dynamic,{2,3,1});
+    CHECK(world->setPose(middle,{{1,4,0},fromAxisAngle(.4f,{0,1,0})}));
+    JointDescription link;
+    link.type=JointType::Ball; link.a=anchor; link.b=middle;
+    link.worldFrame.position={.2f,4.7f,.1f};
+    const auto first=world->addJoint(link);
+    link.a=middle; link.b=end; link.worldFrame.position={1.4f,3.8f,.3f};
+    const auto second=world->addJoint(link);
+    CHECK(first && second && *first!=*second);
+    CHECK(world->applyImpulse(end,{0,0,1}) && world->applyTorqueImpulse(middle,{.03f,.05f,.08f}));
+    run(*world,90);
+    for(const auto handle : {*first,*second}) {
+        const auto state=world->jointState(handle);
+        CHECK(state && state->ballPivots && length(state->ballPivots->a-state->ballPivots->b)<.08f);
+    }
+    CHECK(length(world->state(end)->pose.position-Vec3{2,3,1})>.2f);
+    CHECK(world->remove(middle) && world->jointCount()==0 &&
+          !world->jointState(*first) && !world->jointState(*second));
+}
+
 }
 int main() {
     validation();
     if (!World::backendAvailable()) { CHECK(!World::create()); return 0; }
     fixedAndLifetime();
     collisionPolicy();
+    collisionPolicy(JointType::Ball);
+    ballAxes();
+    ballChain();
     hinge(false);
     hinge(true);
     motorDirection(true);
@@ -315,5 +377,5 @@ int main() {
     sliderDirection(false,true);
     sliderDynamicPair();
     CHECK(std::abs(sliderAcceleration(60)-sliderAcceleration(120))<.025f);
-    std::cout << "Fixed, hinge and slider joints, motor torque/force, limits and ownership passed\n";
+    std::cout << "Fixed, hinge, slider and ball joints, motor torque/force, limits and ownership passed\n";
 }

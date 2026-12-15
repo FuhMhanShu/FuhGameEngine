@@ -41,7 +41,7 @@ bool SliderMotor::valid() const noexcept {
 bool JointDescription::valid() const noexcept {
     if (!a || !b || a == b || !worldFrame.valid()) return false;
     switch (type) {
-    case JointType::Fixed: return !hingeLimits && !motor && !sliderLimits && !sliderMotor;
+    case JointType::Fixed: case JointType::Ball: return !hingeLimits && !motor && !sliderLimits && !sliderMotor;
     case JointType::Slider: return !hingeLimits && !motor && (!sliderLimits || sliderLimits->valid())
         && (!sliderMotor || sliderMotor->valid());
     case JointType::Hinge: {

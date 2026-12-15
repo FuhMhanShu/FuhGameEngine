@@ -208,7 +208,8 @@ bool PlayObjects::build(const std::vector<project::PlacedGameObject>& objects, p
         physics::BodyPose frame;
         frame.position = jointPivot(joint, first.center, second.center);
         const auto type = joint.kind == "hinge" ? physics::JointType::Hinge :
-            joint.kind == "slider" ? physics::JointType::Slider : physics::JointType::Fixed;
+            joint.kind == "slider" ? physics::JointType::Slider :
+            joint.kind == "ball" ? physics::JointType::Ball : physics::JointType::Fixed;
         if (joint.axis == "x") frame.orientation = fromAxisAngle(kPi*.5f, {0,1,0});
         if (joint.axis == "y") frame.orientation = fromAxisAngle(-kPi*.5f, {1,0,0});
         std::optional<physics::HingeLimits> limits;

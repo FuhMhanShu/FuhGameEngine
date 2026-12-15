@@ -157,6 +157,10 @@ public:
         fuhgl::render::shapes::box(hingeJointMesh_, {0.5f,0.5f,0.5f}, {0.79f,0.35f,1.f});
         fuhgl::render::shapes::box(motorJointMesh_, {0.5f,0.5f,0.5f}, {0.24f,0.9f,0.48f});
         fuhgl::render::shapes::box(sliderJointMesh_, {0.5f,0.5f,0.5f}, {0.20f,0.56f,1.f});
+        fuhgl::render::shapes::box(ballJointMesh_, {0.5f,0.5f,0.5f}, {1.f,0.42f,0.65f});
+        fuhgame::physics::BodySettings ballMarker;
+        ballMarker.shape = fuhgame::physics::BodyShape::Ball;
+        ballPivotMesh_.setMeshData(fuhgame::runtime::PlayObjects::bodyMesh(ballMarker, {1.f,0.42f,0.65f}));
         fuhgl::render::shapes::box(triggerSpent_, {0.5f,0.5f,0.5f}, {0.55f,0.58f,0.6f});
         const auto& character = session_.play().characterSettings();
         player_.setMeshData(fuhgame::runtime::PlayObjects::characterMesh(character, false));
@@ -1345,9 +1349,10 @@ private:
         jointA_->tooltip = jointB_->tooltip = "Wähle Bälle, Kisten oder feste Halterungen. Mindestens einer muss beweglich sein.";
         addLabel(panel,{0,128,266,18},"2. Wie und wo?",1.f);
         jointKind_ = combo(150,"Art");
-        jointKind_->items = {"Fest", "Scharnier 90 Grad", "Scharnier frei", "Schieber +/- 1 m", "Schieber +/- 3 m", "Schieber frei", "Schieber eigener Weg", "Scharnier eigener Winkel"};
+        jointKind_->items = {"Fest", "Scharnier 90 Grad", "Scharnier frei", "Schieber +/- 1 m", "Schieber +/- 3 m", "Schieber frei", "Schieber eigener Weg", "Scharnier eigener Winkel", "Kugelgelenk frei"};
+        jointKind_->maxVisibleItems = int(jointKind_->items.size());
         jointKind_->selected = 0;
-        jointKind_->tooltip = "Fest: wie zusammengeklebt. Scharnier: drehen. Schieber: gerade schieben, ohne Drehen. Die Meter sind der Weg in jede Richtung.";
+        jointKind_->tooltip = "Fest: wie zusammengeklebt. Scharnier: drehen. Schieber: gerade schieben, ohne Drehen. Die Meter sind der Weg in jede Richtung. Kugelgelenk: frei um einen Punkt drehen.";
         jointAxis_ = combo(184,"Achse");
         jointAxis_->items = {"X (waagerecht)", "Y (senkrecht)", "Z (waagerecht)"};
         jointAxis_->selected = 2;
@@ -1390,7 +1395,7 @@ private:
                 invoke(session_.play().running() ? "game_joint_motor" : "joint_set_motor",args);
             }
         });
-        jointHint_ = &addLabel(panel,{0,450,266,18},"Gold/Lila/Blau/Grün: Verbindung",1.f);
+        jointHint_ = &addLabel(panel,{0,450,266,18},"Farbe zeigt Verbindungsart",1.f);
         jointHint_->color = editor_style::mutedText;
         for (auto* control : {jointA_,jointB_,jointKind_,jointPivot_,jointMotor_}) control->selected.onChanged().connect([this]{ updateJointControls(); });
         jointList_->selected.onChanged().connect([this]{ loadJointMotorPreset(); updateJointControls(); });
@@ -1587,7 +1592,7 @@ private:
         jointA_->selected = choose(oldA,0); jointB_->selected = choose(oldB,1);
         jointList_->items.clear();
         for (const auto& joint : session_.level().joints)
-            jointList_->items.push_back((joint.kind == "fixed" ? "Fest: " : joint.servo ? "Ziel: " : joint.kind == "slider" ? (joint.sliderMotor ? "Schubmotor: " : "Schieber: ") : joint.motor ? "Motor: " : "Scharnier: ") + joint.a + " + " + joint.b);
+            jointList_->items.push_back((joint.kind == "fixed" ? "Fest: " : joint.kind == "ball" ? "Kugel: " : joint.servo ? "Ziel: " : joint.kind == "slider" ? (joint.sliderMotor ? "Schubmotor: " : "Schieber: ") : joint.motor ? "Motor: " : "Scharnier: ") + joint.a + " + " + joint.b);
         jointList_->selected = jointList_->items.empty() ? -1 : std::clamp(oldRow, 0, int(jointList_->items.size())-1);
         loadJointMotorPreset();
         updateJointControls();
@@ -1625,7 +1630,7 @@ private:
             };
             jointA_->selected = bodyRow(joint.a);
             jointB_->selected = bodyRow(joint.b);
-            int kind = 0;
+            int kind = joint.kind == "ball" ? 8 : 0;
             if (joint.kind == "hinge") kind = !joint.limitDegrees ? 2 : *joint.limitDegrees == 90. ? 1 : 7;
             if (joint.kind == "slider") {
                 kind = 5;
@@ -1680,19 +1685,22 @@ private:
         }
         jointA_->enabled = jointB_->enabled = editing && !jointBodyIds_.empty();
         jointKind_->enabled = editing;
-        jointAxis_->enabled = editing && jointKind_->selected.get() != 0;
+        const int kind = jointKind_->selected.get();
+        const bool driveKind = kind >= 1 && kind <= 7;
+        jointAxis_->enabled = editing && driveKind;
         jointPivot_->enabled = editing;
         for (auto* field : jointOffsets_) field->enabled = editing && jointPivot_->selected.get() == 3;
         const int row = jointList_->selected.get();
         const bool selectedDriven = row >= 0 && row < int(session_.level().joints.size()) &&
-            session_.level().joints[std::size_t(row)].kind != "fixed";
+            (session_.level().joints[std::size_t(row)].kind == "hinge" ||
+             session_.level().joints[std::size_t(row)].kind == "slider");
         const bool validPreset = jointMotor_->selected.get() >= 0 && jointMotor_->selected.get() < int(motorSpeeds_.size());
-        jointMotor_->enabled = selectedDriven || (editing && jointKind_->selected.get() != 0);
+        jointMotor_->enabled = selectedDriven || (editing && driveKind);
         jointSetMotor_->enabled = selectedDriven && validPreset;
-        jointCreate_->enabled = editing && jointKind_->selected.get() >= 0 && jointKind_->selected.get() <= 5 && (jointKind_->selected.get() == 0 || validPreset) && two && !bothFixed && !duplicate && session_.level().joints.size() < fuhgame::project::maxLevelJoints;
+        jointCreate_->enabled = editing && (kind == 0 || kind == 8 || (kind >= 1 && kind <= 5 && validPreset)) && two && !bothFixed && !duplicate && session_.level().joints.size() < fuhgame::project::maxLevelJoints;
         jointRemove_->enabled = editing && jointList_->selected.get() >= 0 && jointList_->selected.get() < int(jointList_->items.size());
         jointHint_->text = !editing ? (selectedDriven ? "Motor ändern wirkt nur im Spiel." : "Zum Ändern: Spiel stoppen") : jointBodyIds_.size() < 2 ? "Stelle zuerst zwei Bausteine hin."
-            : bothFixed ? "Einer muss sich bewegen können." : duplicate ? "Diese beiden sind schon verbunden." : "Gold/Lila/Blau/Grün: Verbindung";
+            : bothFixed ? "Einer muss sich bewegen können." : duplicate ? "Diese beiden sind schon verbunden." : "Farbe zeigt Verbindungsart";
     }
 
     void createJoint() {
@@ -1709,8 +1717,8 @@ private:
         args.obj["a"] = stringJson(jointBodyIds_[std::size_t(a)]);
         args.obj["b"] = stringJson(jointBodyIds_[std::size_t(b)]);
         const int kind = jointKind_->selected.get();
-        args.obj["kind"] = stringJson(kind == 0 ? "fixed" : kind >= 3 ? "slider" : "hinge");
-        if (kind != 0) {
+        args.obj["kind"] = stringJson(kind == 0 ? "fixed" : kind == 8 ? "ball" : kind >= 3 ? "slider" : "hinge");
+        if (kind >= 1 && kind <= 5) {
             if (kind >= 3) {
                 if (const auto motor = sliderMotorPreset()) args.obj["sliderMotor"] = fuhgame::project::levelSliderMotorJson(motor);
                 if (kind == 3 || kind == 4) {
@@ -1823,7 +1831,7 @@ private:
     int cameraMode_ = 0;            ///< play camera: 0 behind, 1 above, 2 eyes (key C)          ///< list item being dragged
     std::size_t messagesShown_ = 0; ///< trigger messages already shown in this run
     std::map<std::string, fuhgl::render::Mesh> bodyMeshes_; ///< by shape and size
-    fuhgl::render::Mesh triggerBar_, triggerSpent_, triggerOccupied_, fixedJointMesh_, hingeJointMesh_, motorJointMesh_, sliderJointMesh_;
+    fuhgl::render::Mesh triggerBar_, triggerSpent_, triggerOccupied_, fixedJointMesh_, hingeJointMesh_, motorJointMesh_, sliderJointMesh_, ballJointMesh_, ballPivotMesh_;
     const fuhgl::render::Mesh& bodyMeshFor(const fuhgame::physics::BodySettings& s, bool stationary = false) {
         std::ostringstream key;
         key << int(s.shape) << '/' << s.halfExtents.x << '/' << s.halfExtents.y << '/' << s.halfExtents.z << '/' << stationary << '/' << (s.mass >= 10.f);
@@ -1906,7 +1914,7 @@ private:
             const auto a = restCenters.find(joint.a), b = restCenters.find(joint.b);
             if (a == restCenters.end() || b == restCenters.end()) continue;
             const auto pivot = PlayObjects::jointPivot(joint, a->second, b->second);
-            const auto* mesh = joint.kind == "fixed" ? &fixedJointMesh_ : (joint.motor || joint.sliderMotor || joint.servo) ? &motorJointMesh_ : joint.kind == "slider" ? &sliderJointMesh_ : &hingeJointMesh_;
+            const auto* mesh = joint.kind == "fixed" ? &fixedJointMesh_ : joint.kind == "ball" ? &ballJointMesh_ : (joint.motor || joint.sliderMotor || joint.servo) ? &motorJointMesh_ : joint.kind == "slider" ? &sliderJointMesh_ : &hingeJointMesh_;
             // Two arms lead to the true pivot (including an offset away from
             // the line between the bodies), with a distinct pivot cube.
             for (const auto& center : {a->second,b->second}) {
@@ -1920,7 +1928,7 @@ private:
                 else if (direction.z < 0.f) rotation = math::fromAxisAngle(math::kPi,{0,1,0});
                 draws.push_back({mesh,nullptr,math::translate((center+pivot)*.5f)*math::toMat4(rotation)*math::scale({.09f,.09f,length})});
             }
-            draws.push_back({mesh,nullptr,math::translate(pivot)*math::scale({.25f,.25f,.25f})});
+            draws.push_back({joint.kind == "ball" ? &ballPivotMesh_ : mesh,nullptr,math::translate(pivot)*math::scale({.25f,.25f,.25f})});
             if (joint.kind == "slider") {
                 // A blue guide along the initial axis shows travel, including
                 // asymmetric stops. Unlimited sliders get a short guide only.
@@ -2773,7 +2781,7 @@ int main(int argc, char** argv) {
             const std::string field = argv[i+1];
             char* end = nullptr;
             const long row = std::strtol(argv[i+2],&end,10);
-            if (end == argv[i+2] || *end != '\0' || row < 0 || row > 7 ||
+            if (end == argv[i+2] || *end != '\0' || row < 0 || row > (field == "kind" ? 8 : 7) ||
                 (field != "first" && field != "second" && field != "kind" && field != "axis" && field != "pivot" && field != "motor" && field != "servo-joint" && field != "servo-trigger" && field != "servo-phase")) return 2;
             clicks.push_back({10,field,float(row)}); i+=2;
         }

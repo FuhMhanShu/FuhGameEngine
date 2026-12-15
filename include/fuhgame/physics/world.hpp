@@ -113,7 +113,7 @@ struct JointHandle {
     friend bool operator!=(JointHandle a, JointHandle b) noexcept { return !(a == b); }
 };
 
-enum class JointType { Fixed, Hinge, Slider };
+enum class JointType { Fixed, Hinge, Slider, Ball };
 
 struct HingeLimits {
     float lowerRadians = 0.f;
@@ -148,11 +148,12 @@ struct SliderMotor {
 /// The frame is specified in world metres at creation and converted to both
 /// bodies' local centre-of-mass frames. Fixed connections lock all relative
 /// motion; hinges rotate and sliders translate about/along the frame's +Z axis.
-/// Sliders lock all relative rotation. Zero angle/displacement is the initial
+/// Sliders lock all relative rotation. Ball joints coincide at the pivot
+/// and permit all three relative rotations; frame orientation is irrelevant. Zero angle/displacement is the initial
 /// relative pose. Positive motion is B relative to A (right hand for hinges).
 /// At least one body must be dynamic. Limits are optional and must include
 /// zero: hinge limits within (-pi, pi), slider limits within +/-1000 m.
-/// Fixed joints cannot specify limits or motors.
+/// Fixed and ball joints cannot specify limits or motors.
 /// By default the connected bodies do not collide with each other.
 struct JointDescription {
     JointType type = JointType::Fixed;
@@ -166,6 +167,11 @@ struct JointDescription {
     bool valid() const noexcept;
 };
 
+/// Measured world-space endpoints of a ball joint. Their separation
+/// expresses solver error, not a configurable translational freedom.
+struct BallJointPivots {
+    fuhgl::math::Vec3 a{}, b{};
+};
 struct JointState {
     JointType type = JointType::Fixed;
     BodyHandle a, b;
@@ -175,6 +181,7 @@ struct JointState {
     float displacementMeters = 0.f; ///< B relative to A along the slide axis
     float metersPerSecond = 0.f; ///< measured relative velocity of the joint frames
     std::optional<SliderMotor> sliderMotor;
+    std::optional<BallJointPivots> ballPivots; ///< ball only, world metres
 };
 
 /// One authoritative solver instance. Call from one thread using a fixed

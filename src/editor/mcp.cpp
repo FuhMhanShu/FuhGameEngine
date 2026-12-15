@@ -139,9 +139,9 @@ Json toolCatalog() {
     const auto batch = schema(obj({{"label", obj({{"type", str("string")}, {"maxLength", numberValue(128)}})},
         {"commands", obj({{"type", str("array")}, {"items", step}, {"minItems", numberValue(1)}, {"maxItems", numberValue(64)}})}}),
         arr({str("commands")}));
-    add("joint_list", "List saved fixed, hinge and slider connections by stable placement IDs.", empty);
-    add("joint_create", "Connect two authored placements with exactly one physics.body each; at least one must be dynamic. Fixed locks all motion; hinge rotates around a world axis with optional symmetric limit in degrees (default free). pivotOffset is an optional XYZ vector in metres from the rest-centre midpoint. Optional motor is a hinge velocity drive with speedDegreesPerSecond and maxTorque in N*m; null is passive. Slider only translates along axis, with optional travelMeters [lower,upper] including zero, and sliderMotor (speedMetersPerSecond, maxForce in N). Undoable; Bullet required to play.",
-        schema(obj({{"id", id}, {"a", id}, {"b", id}, {"kind", enumOf({str("fixed"), str("hinge"), str("slider")})},
+    add("joint_list", "List saved fixed, hinge, slider and ball connections by stable placement IDs.", empty);
+    add("joint_create", "Connect two authored placements with exactly one physics.body each; at least one must be dynamic. Fixed locks all motion; hinge rotates around a world axis with optional symmetric limit in degrees (default free). pivotOffset is an optional XYZ vector in metres from the rest-centre midpoint. Optional motor is a hinge velocity drive with speedDegreesPerSecond and maxTorque in N*m; null is passive. Slider only translates along axis, with optional travelMeters [lower,upper] including zero, and sliderMotor (speedMetersPerSecond, maxForce in N). Ball locks only the shared pivot and permits free rotation in all three axes; no axis, limits or drive. Undoable; Bullet required to play.",
+        schema(obj({{"id", id}, {"a", id}, {"b", id}, {"kind", enumOf({str("fixed"), str("hinge"), str("slider"), str("ball")})},
             {"axis", enumOf({str("x"), str("y"), str("z")})}, {"pivotOffset", triple}, {"motor", motor}, {"travelMeters",travel}, {"sliderMotor",sliderMotor},{"servo",servo},
             {"limitDegrees", obj({{"type", arr({str("number"), str("null")})}, {"minimum", numberValue(1)}, {"maximum", numberValue(179)}})}}),
             arr({str("id"),str("a"),str("b"),str("kind")})));
