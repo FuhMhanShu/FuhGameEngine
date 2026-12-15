@@ -40,6 +40,7 @@ public:
     };
     const std::vector<Connection>& connections() const noexcept { return connections_; }
     /// Change a live hinge by stable level ID, without altering its authored spec.
+    bool setJointSliderMotor(const std::string& id, const std::optional<project::LevelSliderMotor>& motor, std::string& error);
     bool setJointMotor(const std::string& id, const std::optional<project::LevelMotor>& motor, std::string& error);
     /// Refine the chosen spawn onto the native capsule support if available.
     /// With a lightweight build the already validated spawn stays unchanged.

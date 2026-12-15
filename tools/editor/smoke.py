@@ -28,7 +28,7 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 34
+assert len(replies[1]["result"]["tools"]) == 36
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
 assert level.read_bytes() == before
@@ -38,7 +38,7 @@ def chunk(kind, data):
     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
 def capture(name, commands, extra=(), expect=None, folder=None, size=(1120, 720),
-            transform_calls=None, expected_transform=None):
+            transform_calls=None, expected_transform=None, minimum_slider_travel=None):
     ppm = destination / (name + ".ppm")
     args = [str(editor), str(folder or project), "--screenshot", str(ppm),
             "--size", str(size[0]), str(size[1]), *extra]
@@ -53,6 +53,10 @@ def capture(name, commands, extra=(), expect=None, folder=None, size=(1120, 720)
         assert len(edits) == transform_calls, f"{name}: expected {transform_calls} committed edits, found {len(edits)}"
     if expected_transform is not None:
         assert edits and all(edits[-1][key] == value for key, value in expected_transform.items()), f"{name}: {edits}"
+    if minimum_slider_travel is not None:
+        states = [json.loads(line.split(": ",1)[1]) for line in result.stdout.splitlines()
+                  if line.startswith("OK game_step ")]
+        assert states and states[-1]["joints"][0]["displacementMeters"] >= minimum_slider_travel, f"{name}: lift did not rise"
     magic, dimensions, maxval, pixels = ppm.read_bytes().split(b"\n", 3)
     w, h = map(int, dimensions.split())
     assert magic == b"P6" and maxval == b"255" and (w, h) == size
@@ -319,6 +323,53 @@ capture("editor-motor-live-gui", ["game_play"], joint_page + [
         "--joint-select", "motor", "2", "--click", "Motor ändern"],
         expect="OK game_joint_motor", folder=motor_project)
 assert json.loads(motor_level.read_text(encoding="utf-8"))["joints"][0]["motor"]["speedDegreesPerSecond"] == 90
+
+# P3.5: create a lift via GUI, verify its real rail guide, reverse the
+# saved motor and separately change a running motor without saving.
+slider_project = destination / "slider-project"
+shutil.rmtree(slider_project, ignore_errors=True)
+shutil.copytree(project, slider_project)
+slider_level = slider_project / "levels/workshop.json"
+slider_before = slider_level.read_bytes()
+slider_commands = ['body_create {"id":"mast","shape":"box","stationary":true,"size":[0.5,2.4,0.5],"translation":[-2.1,0.1,1]}',
+                   'body_create {"id":"lift","shape":"box","size":[1.6,0.3,1.3],"bounce":0,"translation":[-0.1,1.3,1]}',
+                   'level_select {"id":"lift-1"}']
+slider_controls = joint_page + ["--joint-select", "kind", "3", "--joint-select", "axis", "1",
+                               "--joint-select", "pivot", "0", "--joint-select", "motor", "3", "--click", "Verbinden"]
+capture("editor-slider-edit", slider_commands, slider_controls + ["--view-zoom", "2"],
+        expect='"travelMeters":[-1,1]', folder=slider_project, size=(1600,720))
+capture("editor-slider-reverse", slider_commands, slider_controls + ["--joint-select", "motor", "2", "--click", "Motor ändern"],
+        expect='"sliderMotor":{"maxForce":100,"speedMetersPerSecond":-0.5}', folder=slider_project, size=(1600,720))
+assert slider_level.read_bytes() == slider_before, "Slider editing implicitly saved"
+slider_setup = slider_commands + [
+    'joint_create {"id":"lift","a":"mast-1","b":"lift-1","kind":"slider","axis":"y","travelMeters":[0,2],"sliderMotor":{"speedMetersPerSecond":1.5,"maxForce":100}}',
+    "project_save", "game_play"]
+initial_lift = capture("editor-slider-start", slider_setup, joint_page, expect='"runtimeSliderMotor":', folder=slider_project, size=(1600,720))
+raised_lift = capture("editor-slider-play", ['level_select {"id":"lift-1"}', "game_play", 'game_step {"ticks":45}'], joint_page,
+        expect='"displacementMeters":', folder=slider_project, size=(1600,720), minimum_slider_travel=.8)
+assert initial_lift != raised_lift, "Lift did not visually move"
+capture("editor-slider-live", ["game_play", 'game_step {"ticks":45}'], joint_page + [
+        "--joint-select", "motor", "2", "--click", "Motor ändern"],
+        expect="OK game_joint_slider_motor", folder=slider_project)
+assert json.loads(slider_level.read_text(encoding="utf-8"))["joints"][0]["sliderMotor"]["speedMetersPerSecond"] == 1.5
+
+# Verify real JSON-RPC calls for linear motors, not merely discovery.
+slider_saved = slider_level.read_bytes()
+slider_requests = [{"jsonrpc":"2.0","id":i+1,"method":"tools/call",
+                    "params":{"name":name,"arguments":args}}
+                   for i,(name,args) in enumerate([
+                       ("game_play",{}), ("game_step",{"ticks":45}),
+                       ("game_joint_slider_motor",{"id":"lift","sliderMotor":{"speedMetersPerSecond":-1.5,"maxForce":100}}),
+                       ("game_step",{"ticks":30}), ("game_stop",{})])]
+slider_rpc = subprocess.run([str(editor),"--mcp",str(slider_project)],
+    input="\n".join(map(json.dumps,slider_requests))+"\n", text=True, capture_output=True, check=True, timeout=30)
+slider_replies = list(map(json.loads,slider_rpc.stdout.splitlines()))
+assert len(slider_replies)==5 and all(not reply["result"]["isError"] for reply in slider_replies)
+slider_states = [json.loads(reply["result"]["content"][0]["text"]) for reply in slider_replies]
+assert slider_states[1]["joints"][0]["displacementMeters"] > .8
+assert slider_states[3]["joints"][0]["displacementMeters"] < slider_states[1]["joints"][0]["displacementMeters"]-.5
+assert slider_states[3]["joints"][0]["runtimeSliderMotor"]["speedMetersPerSecond"] == -1.5
+assert slider_level.read_bytes()==slider_saved, "MCP live motor edits changed project files"
 
 # Start screen without a project, then "Neues Projekt" with the dungeon template.
 workspace = destination / "workspace"

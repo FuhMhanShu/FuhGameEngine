@@ -96,6 +96,16 @@ bleiben lesbar. Ein älterer Editor ohne diese Erweiterung kann Level mit
   Optional verschiebt `pivotOffset` ihn um drei endliche Weltachsen-Abstände (X/Y/Z in Metern,
   je ±1.000.000; fehlend = Mitte). Derselbe Offset folgt beim Editieren dem Mittelpunkt.
   Editor und Player berechnen ihn beim Start identisch; Solver-Laufzeitdaten ändern niemals das Dokument.
+- `slider` (ab P3.5): verschiebt B relativ zu A entlang der Weltachse
+  `x`, `y` oder `z` beim Spielstart; relative Drehung ist gesperrt.
+  Optional `travelMeters: [untereGrenze, obereGrenze]` in Metern, relativ zur
+  Ausgangsposition; beide Grenzen müssen null einschließen, im Bereich
+  ±1000 m liegen und mindestens 0,01 m auseinanderliegen. Fehlend oder
+  `null` = freier Schieber. `limitDegrees` muss `null` sein.
+  Optional `sliderMotor` mit exakt `speedMetersPerSecond` (−20 bis +20 m/s)
+  und `maxForce` (0,01–100.000 N). Nullgeschwindigkeit bremst; fehlt der
+  Motor oder ist er `null`, bleibt der Schieber passiv. Scharnier- und
+  Schieber-Felder dürfen nicht vermischt werden.
 - Ein Scharnier kann ab P3.4 optional einen `motor` besitzen. Das Objekt enthält
   genau `speedDegreesPerSecond` (−360 bis +360 Grad/s) und `maxTorque`
   (0,01 bis 100.000 Newtonmeter, beide endlich). Positive Werte drehen B
@@ -113,6 +123,17 @@ bleiben lesbar. Ein älterer Editor ohne diese Erweiterung kann Level mit
 - Löschen eines Endpunkts im Editor entfernt die zugehörigen Verbindungen;
   Undo stellt Objekt und Verbindungen gemeinsam wieder her. Duplizieren
   eines Körpers kopiert keine Verbindung.
+
+Beispiel für einen Aufzug mit zwei Metern Weg nach oben ab Ruheposition:
+
+```json
+{"id":"lift","a":"halterung","b":"plattform","kind":"slider","axis":"y",
+ "limitDegrees":null,"travelMeters":[0,2],
+ "sliderMotor":{"speedMetersPerSecond":1.5,"maxForce":100}}
+```
+
+Alte Level ohne die neuen Felder bleiben lesbar und ihr kanonisches Format
+bleibt unverändert. Reader vor P3.5 können keine Slider-Dokumente lesen.
 
 Siehe [Editor-Bedienung](editor.md#verbindungen) und
 [Physik-Runtime](physics-engine.md#p32--verbindungen-im-level-und-editor).

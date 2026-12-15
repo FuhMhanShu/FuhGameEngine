@@ -48,6 +48,22 @@ void validation() {
     joint.motor = HingeMotor{1.f,0.f}; CHECK(!joint.valid());
     joint.motor = HingeMotor{7.f,100.f}; CHECK(!joint.valid());
     joint.motor.reset();
+    joint.type = JointType::Slider;
+    CHECK(joint.valid());
+    joint.sliderLimits = SliderLimits{-.2f,.4f};
+    joint.sliderMotor = SliderMotor{2.f,50.f};
+    CHECK(joint.valid());
+    joint.type = JointType::Hinge; CHECK(!joint.valid());
+    joint.type = JointType::Fixed; CHECK(!joint.valid());
+    joint.type = JointType::Slider;
+    joint.sliderLimits = SliderLimits{.2f,.4f}; CHECK(!joint.valid());
+    joint.sliderLimits = SliderLimits{0.f,.001f}; CHECK(!joint.valid());
+    joint.sliderLimits = SliderLimits{-.2f,.4f};
+    joint.sliderMotor = SliderMotor{21.f,50.f}; CHECK(!joint.valid());
+    joint.sliderMotor = SliderMotor{1.f,0.f}; CHECK(!joint.valid());
+    joint.sliderMotor = SliderMotor{1.f,std::numeric_limits<float>::quiet_NaN()}; CHECK(!joint.valid());
+    joint.sliderMotor.reset();
+    joint.sliderLimits.reset();
     joint.b = joint.a;
     CHECK(!joint.valid());
 }
@@ -191,6 +207,99 @@ float accelerationAt(int frequency) {
     return state->radiansPerSecond;
 }
 
+/// Native slider axis and sign are independent of Bullet's internal +X
+/// convention and of which endpoint happens to be the static anchor.
+void sliderDirection(bool staticFirst, bool xAxis) {
+    auto world = World::create({{0,0,0}});
+    CHECK(world);
+    const Vec3 axis = xAxis ? Vec3{1,0,0} : Vec3{0,0,1};
+    const auto anchor = add(*world, MotionType::Static, {});
+    const auto platform = add(*world, MotionType::Dynamic, axis*2.f);
+    JointDescription description;
+    description.type = JointType::Slider;
+    description.a = staticFirst ? anchor : platform;
+    description.b = staticFirst ? platform : anchor;
+    description.worldFrame.position = axis;
+    if (xAxis) description.worldFrame.orientation = {0,.70710678f,0,.70710678f};
+    description.sliderLimits = SliderLimits{-.4f,.8f};
+    description.sliderMotor = SliderMotor{1.f,100.f};
+    const auto joint = world->addJoint(description);
+    CHECK(joint && world->jointState(*joint)->sliderMotor.has_value());
+    CHECK(!world->setHingeMotor(*joint,HingeMotor{1.f,100.f}));
+    run(*world,20);
+    const auto moving = world->jointState(*joint);
+    CHECK(moving && moving->displacementMeters > .25f && moving->displacementMeters < .4f);
+    CHECK(std::abs(moving->metersPerSecond-1.f)<.09f);
+    const auto body = world->state(platform);
+    CHECK(length(body->pose.position - axis*(2.f+(staticFirst ? 1.f : -1.f)*moving->displacementMeters))<.035f);
+    // A transverse impulse and torque cannot move the body off the rail
+    // or turn it. Actual angular velocity is constrained by the solver.
+    CHECK(world->applyImpulse(platform,{0,1,0}));
+    CHECK(world->applyTorqueImpulse(platform,{.1f,0,0}));
+    run(*world,100);
+    CHECK(std::abs(world->jointState(*joint)->displacementMeters-.8f)<.035f);
+    CHECK(std::abs(world->state(platform)->pose.position.y)<.035f);
+    const auto orientation=world->state(platform)->pose.orientation;
+    CHECK(std::abs(orientation.w)>.998f && length(world->state(platform)->angularVelocity)<.035f);
+    CHECK(!world->setSliderMotor(*joint,SliderMotor{1.f,-1.f}));
+    CHECK(world->jointState(*joint)->sliderMotor->maxForce==100.f);
+    CHECK(world->setSliderMotor(*joint,SliderMotor{-1.f,100.f}));
+    run(*world,30);
+    CHECK(world->jointState(*joint)->displacementMeters<.4f);
+    CHECK(world->jointState(*joint)->metersPerSecond<-.9f);
+    run(*world,100);
+    CHECK(std::abs(world->jointState(*joint)->displacementMeters+.4f)<.035f);
+    CHECK(world->setSliderMotor(*joint,SliderMotor{1.f,100.f}));
+    run(*world,20);
+    CHECK(world->setSliderMotor(*joint,SliderMotor{0.f,100.f}));
+    run(*world,10);
+    CHECK(std::abs(world->jointState(*joint)->metersPerSecond)<.035f);
+    CHECK(world->setSliderMotor(*joint,std::nullopt) && !world->jointState(*joint)->sliderMotor);
+    // Passive connection still constrains the axis but no longer brakes.
+    CHECK(world->applyImpulse(platform,axis*(staticFirst ? .2f : -.2f)));
+    run(*world,10);
+    CHECK(world->jointState(*joint)->metersPerSecond>.1f);
+    CHECK(world->remove(platform) && !world->setSliderMotor(*joint,SliderMotor{1.f,100.f}));
+}
+
+/// A free slider between two dynamic bodies moves both in opposite
+/// directions, retaining their centre of mass and relative orientation.
+void sliderDynamicPair() {
+    auto world = World::create({{0,0,0}});
+    const auto a=add(*world,MotionType::Dynamic,{0,0,-1});
+    const auto b=add(*world,MotionType::Dynamic,{0,0,1});
+    JointDescription description;
+    description.type=JointType::Slider;
+    description.a=a; description.b=b;
+    description.sliderMotor=SliderMotor{2.f,100.f};
+    const auto slider=world->addJoint(description);
+    CHECK(slider);
+    run(*world,90);
+    const auto state=world->jointState(*slider);
+    CHECK(state && state->displacementMeters>2.7f && state->metersPerSecond>1.9f);
+    const auto bodyA=world->state(a), bodyB=world->state(b);
+    CHECK(bodyA->pose.position.z<-2.3f && bodyB->pose.position.z>2.3f);
+    CHECK(length(bodyA->pose.position+bodyB->pose.position)<.02f);
+    CHECK(std::abs(bodyA->pose.orientation.w)>.998f && std::abs(bodyB->pose.orientation.w)>.998f);
+}
+float sliderAcceleration(int frequency) {
+    auto world = World::create({{0,0,0}});
+    const auto a = add(*world, MotionType::Static, {});
+    const auto b = add(*world, MotionType::Dynamic, {0,0,2});
+    JointDescription description;
+    description.type=JointType::Fixed; description.a=a; description.b=b;
+    const auto fixed=world->addJoint(description);
+    CHECK(fixed && !world->setSliderMotor(*fixed,SliderMotor{1.f,10.f}));
+    CHECK(world->removeJoint(*fixed));
+    description.type=JointType::Slider; description.sliderMotor=SliderMotor{5.f,.5f};
+    const auto joint=world->addJoint(description);
+    CHECK(joint);
+    for(int tick=0;tick<frequency;++tick) CHECK(world->step(1.f/float(frequency)));
+    const auto state=world->jointState(*joint);
+    CHECK(state && state->metersPerSecond>.4f && state->metersPerSecond<.56f);
+    return state->metersPerSecond;
+}
+
 }
 int main() {
     validation();
@@ -202,5 +311,9 @@ int main() {
     motorDirection(true);
     motorDirection(false);
     CHECK(std::abs(accelerationAt(60)-accelerationAt(120))<.025f);
-    std::cout << "Fixed and hinge joints, motor torque, limits and ownership passed\n";
+    sliderDirection(true,false);
+    sliderDirection(false,true);
+    sliderDynamicPair();
+    CHECK(std::abs(sliderAcceleration(60)-sliderAcceleration(120))<.025f);
+    std::cout << "Fixed, hinge and slider joints, motor torque/force, limits and ownership passed\n";
 }

@@ -359,6 +359,32 @@ int main() {
         if (!check(!parseLevelMotor(json(invalid),motor,error) && motor && motor->speedDegreesPerSecond==90.,
                    "Invalid motor preserves output",error)) return 1;
     if (!check(parseLevelMotor(json("null"),motor,error) && !motor,"Null disables motor",error)) return 1;
+    auto slider = connected;
+    auto& slide = slider.joints[0];
+    slide.kind="slider"; slide.axis="y"; slide.motor.reset(); slide.limitDegrees.reset();
+    slide.travelMeters=std::array<double,2>{0.,3.};
+    slide.sliderMotor=LevelSliderMotor{1.5,150.};
+    std::string sliderEncoded;
+    LevelDocument sliderReloaded;
+    if (!check(encodeLevel(slider,manifest,sliderEncoded,error) && decodeLevel(sliderEncoded,manifest,sliderReloaded,error) &&
+        sliderReloaded.joints[0].travelMeters == slide.travelMeters && sliderReloaded.joints[0].sliderMotor &&
+        sliderReloaded.joints[0].sliderMotor->speedMetersPerSecond==1.5 &&
+        sliderReloaded.joints[0].sliderMotor->maxForce==150. &&
+        encodeLevel(sliderReloaded,manifest,roundtrip,error) && sliderEncoded==roundtrip, "Slider roundtrip",error)) return 1;
+    auto invalidSlide=slider;
+    invalidSlide.joints[0].travelMeters=std::array<double,2>{1.,3.};
+    if (!check(!validateLevel(invalidSlide,manifest,error),"Travel must include zero",error)) return 1;
+    invalidSlide.joints[0].travelMeters=std::array<double,2>{0.,.001};
+    if (!check(!validateLevel(invalidSlide,manifest,error),"Reject zero travel",error)) return 1;
+    invalidSlide=slider; invalidSlide.joints[0].motor=LevelMotor{1.,10.};
+    if (!check(!validateLevel(invalidSlide,manifest,error),"No angular motor on slider",error)) return 1;
+    invalidSlide=connected; invalidSlide.joints[0].sliderMotor=LevelSliderMotor{1.,100.};
+    if (!check(!validateLevel(invalidSlide,manifest,error),"No linear motor on hinge",error)) return 1;
+    std::optional<LevelSliderMotor> linearMotor=LevelSliderMotor{1.,10.};
+    for (const char* invalid : {R"({"speedMetersPerSecond":21,"maxForce":100})",R"({"speedMetersPerSecond":1,"maxForce":0})",R"({"speedMetersPerSecond":1,"maxForce":100,"other":0})"})
+        if (!check(!parseLevelSliderMotor(json(invalid),linearMotor,error) && linearMotor && linearMotor->maxForce==10.,
+                   "Invalid linear motor preserves output",error)) return 1;
+    if (!check(parseLevelSliderMotor(json("null"),linearMotor,error) && !linearMotor,"Null disables linear motor",error)) return 1;
     auto badJoint = connected; badJoint.joints[0].b="generated-0";
     auto duplicateJoint = connected; duplicateJoint.joints.push_back({"reverse","other","manual","fixed","z",{}});
     auto badAxis = connected; badAxis.joints[0].axis="diagonal";

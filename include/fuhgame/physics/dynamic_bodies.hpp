@@ -67,12 +67,15 @@ public:
     /// Connect two live gameplay bodies without exposing mutable solver handles.
     /// The caller specifies a world frame; Bullet owns the actual constraint.
     std::optional<JointHandle> connect(std::size_t a, std::size_t b, JointType type,
-                                       const BodyPose& frame, std::optional<HingeLimits> limits = {}, std::optional<HingeMotor> motor = {});
+                                       const BodyPose& frame, std::optional<HingeLimits> limits = {}, std::optional<HingeMotor> motor = {},
+                                       std::optional<SliderLimits> sliderLimits = {}, std::optional<SliderMotor> sliderMotor = {});
     /// Connect a live dynamic body to the actual mirrored static box.
     /// staticFirst preserves the authored A/B order and hinge angle sign.
     std::optional<JointHandle> connectToStatic(std::size_t dynamic, std::size_t staticBox, bool staticFirst,
-        JointType type, const BodyPose& frame, std::optional<HingeLimits> limits = {}, std::optional<HingeMotor> motor = {});
+        JointType type, const BodyPose& frame, std::optional<HingeLimits> limits = {}, std::optional<HingeMotor> motor = {},
+                                       std::optional<SliderLimits> sliderLimits = {}, std::optional<SliderMotor> sliderMotor = {});
     bool setHingeMotor(JointHandle handle, std::optional<HingeMotor> motor);
+    bool setSliderMotor(JointHandle handle, std::optional<SliderMotor> motor);
     std::optional<JointState> jointState(JointHandle handle) const noexcept;
 
     /// Adds the body and its follower box to `world` (which must outlive this).

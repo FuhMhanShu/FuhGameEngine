@@ -688,6 +688,61 @@ den Dreharm im Spiel und startet dasselbe gespeicherte Level im Player.
 
 ![Angetriebener Dreharm in der Runtime](../images/editor-motor-play.png)
 
+## P3.5 – Schieber und lineare Kraftantriebe
+
+`JointType::Slider` ist ein natives prismatic joint. Im öffentlichen SDK
+beschreibt die lokale +Z-Achse des Weltrahmens die Bewegungsrichtung.
+Der Bullet-Adapter transformiert diesen Rahmen mit einer Rotation um Y
+um −90 Grad in den nativen +X-Rahmen des `btSliderConstraint`.
+Mit Reference A ist positive Bewegung die Verschiebung von B relativ zu A.
+Alle drei relativen Rotationsfreiheitsgrade und beide Querachsen werden
+gesperrt. `SliderLimits` beschreiben den optionalen Fahrweg als
+`lowerMeters` und `upperMeters`, die Null enthalten (±1000 m, mindestens
+0,01 m Gesamtweg); ohne Grenzen konfiguriert der Adapter freien linearen Weg.
+
+`SliderMotor` beschreibt die Sollgeschwindigkeit (±20 m/s) und
+maximale Kraft (0,01–100.000 N). Anders als bei der Bullet-Hinge-Schnittstelle
+erwartet `setMaxLinMotorForce` unmittelbar die Kraft; der native Solver
+wandelt sie selbst mit der Schrittfrequenz in einen Linearimpuls um. Eine zusätzliche Multiplikation mit dt wäre falsch.
+`setSliderMotor` ändert oder deaktiviert den Drive am bestehenden Constraint.
+Die Endpunkte werden bei einem aktiven Motor aufgeweckt, passive Gelenke
+können schlafen. Grenzen bleiben bei jedem Motorwechsel erhalten.
+Ein Null-Sollwert ist eine Bremse, keine Positionsregelung.
+
+`JointState.displacementMeters` ist die Projektion der aktuellen
+Differenz der beiden Welt-Gelenkrahmen auf die Achse von A; der Messwert
+stammt nicht aus einem veralteten Solver-Cache. `metersPerSecond` misst
+die auf die Achse projizierte Differenz der Punktgeschwindigkeiten an diesen
+Rahmen, einschließlich Rotationsanteilen. Dadurch werden alte Hinge-Werte
+nicht als Meter missinterpretiert. Beim Entfernen eines Endpunkt-Handles
+endet wie bisher auch die native Verbindung.
+
+`LevelJoint.travelMeters` und `LevelJoint.sliderMotor` sind optionale
+Dokumentfelder. `joint_set_slider_motor` ist undo-fähig, während
+`game_joint_slider_motor` nur die Play-Sitzung verändert. `game_state`
+liefert gemessenen Weg und Geschwindigkeit sowie die aktive
+Motorkonfiguration. Die einfachen GUI-Vorgaben begrenzen den Fahrweg;
+KI/MCP kann asymmetrische Wege (beispielsweise [0,2] m) angeben.
+Der Player nutzt denselben `PlayObjects`-Pfad; ohne Bullet werden Level
+mit Verbindungen weiterhin ausdrücklich abgelehnt.
+
+**Abnahme:** beide Endpunkt-Reihenfolgen, X/Z-Achsen und vertikaler
+Aufzug unter Gravitation, Translationsanschläge, Sperrung der Drehung,
+positive/negative Geschwindigkeit, Bremsen und passiv, Kraftgrenze bei 60/120 Hz,
+ungültige/abgelaufene Handles, Dokument-Roundtrip und Batch-Rollback,
+Spielpause und Neustart. GUI-Smoke klickt Verbindungsart und Motor,
+prüft Bildschirm-Aufnahmen der Plattform vor/nach Ticks und Live-Motorwechsel.
+Die Aufnahmen sind echte GL-Framebuffer, keine Mockups.
+
+![Aufzug mit begrenztem Fahrweg im Editor](../images/editor-slider-edit.png)
+
+![Plattform im Spielbetrieb](../images/editor-slider-play.png)
+
+Noch offen: Positionsservos, automatische Zielwahl (Etagen, Trigger),
+spezielle Mitfahr-/Plattformlogik für die Spielerfigur, Kugelgelenke,
+Federn und Bruchgrenzen. Dieses Paket stellt einen physischen
+Schiebeantrieb bereit, keinen vollständigen Fahrstuhl-Gameplay-Controller.
+
 ## Reihenfolge und Abnahme
 
 | Stufe | Lieferumfang | Nachweis |
@@ -695,7 +750,7 @@ den Dreharm im Spiel und startet dasselbe gespeicherte Level im Player.
 | P0 – Schnittstelle und Build (teilweise geliefert) | Welt, Handles, Lebensdauer, Backend-Auswahl, gepinnter Bullet-Build aus dem Maintainer-Fork und Lizenzprüfung implementiert; Legacy-Adapter und weitere Fähigkeiten offen | Lokale Unit-Tests und SDK-Consumer; Fork-Abruf unter Windows, Linux x64/ARM64 und macOS erfolgreich |
 | P1 – Starrkörper (teilweise geliefert) | Statisch, dynamisch, kinematisch; Box, Kugel, Kapsel, Zylinder, konvexe Hülle, zusammengesetzte Formen; Masse, Schwerpunkt, Trägheit, Gravitation, Reibung, Restitution; lineare und Winkelgeschwindigkeit, Dämpfung, Kräfte, Impulse und Drehmomente | Fallen, Rollen, Kippen, Stapeln, Impulse, Kollision mit gedrehten Körpern; stabile Handles nach Entfernen |
 | P2 – Welt und Abfragen (teilweise geliefert) | Statische Dreiecksnetze, Terrain und CollisionWorld-Brücke einschließlich Türen und residenten Chunks vorhanden; Layer/Masken und Raycast; Dynamische Runtime-Objekte und Kontakt-Normalen integriert; native Character-Sweeps und exakte diskrete Sensoren und translatorische Starrkörper-CCD vorhanden; Sensor-/Rotations-CCD offen | Terrain/Fallback, Mesh-Raycasts, Türen, entladene/neugeladene Chunks und Körper auf Dreiecksflächen getestet; Runtime-Rollbewegung, Plattform entfernen, Character-Parcours, exakte diskrete Trigger und Play/Stop lokal geprüft; CCD gegen dünne Wände/Mesh/Terrain lokal geprüft; Sensor-/Rotations-CCD, weitere Kontakt-Ereignisse und Plattform-CI offen |
-| P3 – Gelenke (P3.4 geliefert) | Fest und Scharnier mit optionalen Grenzen, statischen Box-Halterungen und versetztem Pivot sowie drehmomentbegrenzten Scharniermotoren in SDK, Level, Runtime, Editor und MCP; offen: Schieber, Kugelgelenk, Feder/Dämpfer, Servo-Antriebe; Lösen bei definierter Bruchkraft | Pendel, Tür, Kette, federnde Plattform und Motor; Constraint-Lebensdauer/Entfernen eines Körpers |
+| P3 – Gelenke (P3.5 geliefert) | Fest und Scharnier mit optionalen Grenzen, statischen Box-Halterungen und versetztem Pivot sowie drehmomentbegrenzten Scharniermotoren und kraftbegrenzten Schiebern in SDK, Level, Runtime, Editor und MCP; offen: Kugelgelenk, Feder/Dämpfer, Servo-Antriebe; Lösen bei definierter Bruchkraft | Pendel, Tür, Kette, Aufzug und Scharniermotor; Constraint-Lebensdauer/Entfernen eines Körpers |
 | P4 – Editor, SDK und KI | Physik-Reiter, Form-Vorschau, Material-Presets, Drag-and-Drop, Collider-/Kontakt-/Ray-Debug, Gizmos, gemeinsamer Inspector-/MCP-Command, Undo/Redo | Echter Editor-Smoke, Speichern/Öffnen/Play/Stop, unveränderte Quelldateien, Screenshots bei großen/kleinen Fenstern |
 | P5 – Erweiterungen | Ragdolls auf Skeletten und bewegte Plattformen, einfache Fahrzeug-Constraints; später Soft Bodies/Stoff nur bei tatsächlichem Bedarf | Ragdoll fällt plausibel; Performance separat belegt; optionale Features belasten kleine Projekte nicht |
 

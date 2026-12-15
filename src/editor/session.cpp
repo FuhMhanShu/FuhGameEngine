@@ -72,7 +72,7 @@ Json dungeonDocumentJson(const LevelWorld& world) {
 bool mutating(const std::string& tool) {
     return tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
         tool == "level_snap_to_ground" || tool == "level_place" || tool == "world_set_dungeon" || tool == "world_clear" ||
-        tool == "level_set_camera" || tool == "joint_create" || tool == "joint_delete" || tool == "joint_set_motor" ||
+        tool == "level_set_camera" || tool == "joint_create" || tool == "joint_delete" || tool == "joint_set_motor" || tool == "joint_set_slider_motor" ||
         tool == "dungeon_room_override" || tool == "dungeon_spawn_rules";
 }
 const char* actionName(fuhglgraphics::command::LogEntry::Action action) {
@@ -334,6 +334,16 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         if (joint == document.joints.end()) return fail(error, "Unknown joint");
         if (joint->kind != "hinge") return fail(error, "Only hinges accept motors");
         if (!parseLevelMotor(args.at("motor"), joint->motor, error)) return false;
+        response = levelJointJson(*joint);
+        selectAfter = selection_;
+        return true;
+    }
+    if (tool == "joint_set_slider_motor" && hasId && exactFields(args, {"id","sliderMotor"})) {
+        auto joint = std::find_if(document.joints.begin(), document.joints.end(),
+            [&](const auto& item) { return item.id == args.at("id").str; });
+        if (joint == document.joints.end()) return fail(error, "Unknown joint");
+        if (joint->kind != "slider") return fail(error, "Only sliders accept linear motors");
+        if (!parseLevelSliderMotor(args.at("sliderMotor"), joint->sliderMotor, error)) return false;
         response = levelJointJson(*joint);
         selectAfter = selection_;
         return true;
@@ -1011,6 +1021,16 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
                 if (nativeState && nativeState->motor) runtimeMotor = LevelMotor{
                     nativeState->motor->radiansPerSecond * 180.0 / fuhgl::math::kPi, nativeState->motor->maxTorque};
                 entry.obj["runtimeMotor"] = levelMotorJson(runtimeMotor);
+                // Linear and angular measurements deliberately have distinct
+                // names/units. Never return an angle as a slider distance.
+                entry.obj["displacementMeters"] = nativeState && connection.spec.kind == "slider"
+                    ? numberValue(nativeState->displacementMeters) : Json{};
+                entry.obj["linearSpeedMetersPerSecond"] = nativeState && connection.spec.kind == "slider"
+                    ? numberValue(nativeState->metersPerSecond) : Json{};
+                std::optional<LevelSliderMotor> runtimeSliderMotor;
+                if (nativeState && nativeState->sliderMotor) runtimeSliderMotor = LevelSliderMotor{
+                    nativeState->sliderMotor->metersPerSecond, nativeState->sliderMotor->maxForce};
+                entry.obj["runtimeSliderMotor"] = levelSliderMotorJson(runtimeSliderMotor);
                 joints.arr.push_back(std::move(entry));
             }
             result.obj["joints"] = std::move(joints);
@@ -1050,6 +1070,10 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
     } else if (tool == "game_joint_motor" && exactFields(args, {"id","motor"}) && args.at("id").isString()) {
         std::optional<LevelMotor> motor;
         if (!parseLevelMotor(args.at("motor"), motor, error) || !play_.setJointMotor(args.at("id").str, motor, error)) return false;
+    } else if (tool == "game_joint_slider_motor" && exactFields(args, {"id","sliderMotor"}) && args.at("id").isString()) {
+        std::optional<LevelSliderMotor> motor;
+        if (!parseLevelSliderMotor(args.at("sliderMotor"), motor, error) ||
+            !play_.setJointSliderMotor(args.at("id").str, motor, error)) return false;
     } else if (tool == "game_step") {
         for (const auto& member : args.obj)
             if (member.first != "ticks" && member.first != "move" && member.first != "jump" && member.first != "interact")

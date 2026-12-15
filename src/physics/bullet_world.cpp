@@ -86,6 +86,7 @@ class BulletWorld final : public World {
         BodyHandle a, b;
         std::unique_ptr<btTypedConstraint> constraint;
         std::optional<HingeMotor> motor;
+        std::optional<SliderMotor> sliderMotor;
     };
 public:
     explicit BulletWorld(const WorldSettings& settings)
@@ -223,6 +224,24 @@ public:
         std::unique_ptr<btTypedConstraint> constraint;
         if (description.type == JointType::Fixed) {
             constraint = std::make_unique<btFixedConstraint>(*a->body, *b->body, frameA, frameB);
+        } else if (description.type == JointType::Slider) {
+            // Public frames use +Z consistently. Bullet's slider uses +X;
+            // this rotation maps its +X column to the public +Z column.
+            const btTransform toSlider(btQuaternion(btVector3(0, 1, 0), -SIMD_HALF_PI));
+            auto slider = std::make_unique<btSliderConstraint>(*a->body, *b->body,
+                frameA * toSlider, frameB * toSlider, true);
+            // Lock relative rotation, including around the translation axis.
+            slider->setLowerAngLimit(0.f);
+            slider->setUpperAngLimit(0.f);
+            if (description.sliderLimits) {
+                slider->setLowerLinLimit(description.sliderLimits->lowerMeters);
+                slider->setUpperLinLimit(description.sliderLimits->upperMeters);
+            } else {
+                // In Bullet, lower > upper means unlimited travel.
+                slider->setLowerLinLimit(1.f);
+                slider->setUpperLinLimit(-1.f);
+            }
+            constraint = std::move(slider);
         } else {
             // Reference A gives the documented right-hand B-relative-to-A angle.
             auto hinge = std::make_unique<btHingeConstraint>(*a->body, *b->body, frameA, frameB, true);
@@ -231,7 +250,7 @@ public:
             constraint = std::move(hinge);
         }
         auto& joint = joints_.emplace(id.value, Joint{description.type, description.a, description.b,
-            std::move(constraint), description.motor}).first->second;
+            std::move(constraint), description.motor, description.sliderMotor}).first->second;
         world_.addConstraint(joint.constraint.get(), !description.collideConnected);
         wakeDynamicBodies();
         return JointHandle{id.value};
@@ -246,6 +265,18 @@ public:
         // Step provides the actual impulse limit. Disable immediately when
         // removing the drive, including while the game is paused.
         hinge.enableAngularMotor(false, 0.f, 0.f);
+        if (auto* body = dynamic(record.a)) body->activate(true);
+        if (auto* body = dynamic(record.b)) body->activate(true);
+        return true;
+    }
+
+    bool setSliderMotor(JointHandle handle, std::optional<SliderMotor> motor) override {
+        auto joint = joints_.find(handle.value);
+        if (joint == joints_.end() || joint->second.type != JointType::Slider || (motor && !motor->valid())) return false;
+        auto& record = joint->second;
+        record.sliderMotor = motor;
+        auto& slider = *static_cast<btSliderConstraint*>(record.constraint.get());
+        slider.setPoweredLinMotor(false);
         if (auto* body = dynamic(record.a)) body->activate(true);
         if (auto* body = dynamic(record.b)) body->activate(true);
         return true;
@@ -266,7 +297,7 @@ public:
         const auto joint = joints_.find(handle.value);
         if (joint == joints_.end()) return {};
         const auto& record = joint->second;
-        JointState result{record.type, record.a, record.b, 0.f, 0.f, record.motor};
+        JointState result{record.type, record.a, record.b, 0.f, 0.f, record.motor, 0.f, 0.f, record.sliderMotor};
         if (record.type == JointType::Hinge) {
             const auto& hinge = *static_cast<btHingeConstraint*>(record.constraint.get());
             // Bullet's angle getter is not const although it only reads transforms.
@@ -275,6 +306,18 @@ public:
             const auto& b = *find(record.b)->body;
             const auto axis = (a.getCenterOfMassTransform() * hinge.getAFrame()).getBasis().getColumn(2);
             result.radiansPerSecond = float((b.getAngularVelocity()-a.getAngularVelocity()).dot(axis));
+        } else if (record.type == JointType::Slider) {
+            const auto& slider = *static_cast<btSliderConstraint*>(record.constraint.get());
+            const auto& a = *find(record.a)->body;
+            const auto& b = *find(record.b)->body;
+            const auto frameA = a.getCenterOfMassTransform() * slider.getFrameOffsetA();
+            const auto frameB = b.getCenterOfMassTransform() * slider.getFrameOffsetB();
+            const auto axis = frameA.getBasis().getColumn(0);
+            // Read current transforms, not Bullet's cached pre-solve linear position.
+            result.displacementMeters = float((frameB.getOrigin()-frameA.getOrigin()).dot(axis));
+            const auto velocityA = a.getVelocityInLocalPoint(frameA.getOrigin()-a.getCenterOfMassPosition());
+            const auto velocityB = b.getVelocityInLocalPoint(frameB.getOrigin()-b.getCenterOfMassPosition());
+            result.metersPerSecond = float((velocityB-velocityA).dot(axis));
         }
         return result;
     }
@@ -331,10 +374,19 @@ public:
         // physical torque budget per second as a 60 Hz game.
         for (auto& entry : joints_) {
             auto& record = entry.second;
-            if (!record.motor) continue;
-            const auto& motor = *record.motor;
-            auto& hinge = *static_cast<btHingeConstraint*>(record.constraint.get());
-            hinge.enableAngularMotor(true, motor.radiansPerSecond, motor.maxTorque * seconds);
+            if (record.motor) {
+                const auto& motor = *record.motor;
+                auto& hinge = *static_cast<btHingeConstraint*>(record.constraint.get());
+                hinge.enableAngularMotor(true, motor.radiansPerSecond, motor.maxTorque * seconds);
+            } else if (record.sliderMotor) {
+                const auto& motor = *record.sliderMotor;
+                auto& slider = *static_cast<btSliderConstraint*>(record.constraint.get());
+                // Unlike the hinge API, the native slider accepts force:
+                // Bullet itself divides it by fps to obtain the impulse.
+                slider.setTargetLinMotorVelocity(motor.metersPerSecond);
+                slider.setMaxLinMotorForce(motor.maxForce);
+                slider.setPoweredLinMotor(true);
+            } else continue;
             // A drive can restart a stalled or sleeping mechanism. Do not
             // prevent sleeping for passive hinges or other unrelated bodies.
             if (auto* body = dynamic(record.a)) body->activate(true);
