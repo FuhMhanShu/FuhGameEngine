@@ -9,6 +9,10 @@ namespace fuhgame::runtime {
 namespace {
 using namespace fuhgl::math;
 bool fail(std::string& error, const std::string& message) { error = message; return false; }
+std::optional<physics::HingeMotor> nativeMotor(const std::optional<project::LevelMotor>& motor) noexcept {
+    if (!motor) return {};
+    return physics::HingeMotor{float(motor->speedDegreesPerSecond * double(kPi) / 180.), float(motor->maxTorque)};
+}
 }
 
 physics::BodySettings PlayObjects::bodySettings(const project::PlacedGameObject& object) noexcept {
@@ -205,13 +209,24 @@ bool PlayObjects::build(const std::vector<project::PlacedGameObject>& objects, p
             const float radians = float(*joint.limitDegrees) * kPi / 180.f;
             limits = physics::HingeLimits{-radians, radians};
         }
-        const auto handle = first.stationary ? bodies_.connectToStatic(second.index, first.index, true, type, frame, limits)
-            : second.stationary ? bodies_.connectToStatic(first.index, second.index, false, type, frame, limits)
-            : bodies_.connect(first.index, second.index, type, frame, limits);
+        const auto motor = nativeMotor(joint.motor);
+        const auto handle = first.stationary ? bodies_.connectToStatic(second.index, first.index, true, type, frame, limits, motor)
+            : second.stationary ? bodies_.connectToStatic(first.index, second.index, false, type, frame, limits, motor)
+            : bodies_.connect(first.index, second.index, type, frame, limits, motor);
         if (!handle) return fail(error, "Cannot create native joint " + joint.id);
         connections_.push_back({joint, first.stationary ? std::nullopt : std::optional<std::size_t>(first.index),
             second.stationary ? std::nullopt : std::optional<std::size_t>(second.index), *handle});
     }
+    error.clear();
+    return true;
+}
+
+bool PlayObjects::setJointMotor(const std::string& id, const std::optional<project::LevelMotor>& motor, std::string& error) {
+    const auto connection = std::find_if(connections_.begin(), connections_.end(), [&](const auto& item) { return item.spec.id == id; });
+    if (connection == connections_.end()) return fail(error, "Unknown runtime joint: " + id);
+    if (connection->spec.kind != "hinge") return fail(error, "Only hinges accept motors: " + id);
+    if (motor && !motor->valid()) return fail(error, "Invalid motor settings");
+    if (!bodies_.setHingeMotor(connection->handle, nativeMotor(motor))) return fail(error, "Runtime joint is no longer active: " + id);
     error.clear();
     return true;
 }

@@ -120,6 +120,15 @@ struct HingeLimits {
     float upperRadians = 0.f;
 };
 
+/// Velocity drive, not a teleport or position servo. A target of zero brakes
+/// rotation, whereas an absent motor leaves the hinge passive. The maximum
+/// torque is in N*m, independent of the caller's fixed tick duration.
+struct HingeMotor {
+    float radiansPerSecond = 0.f; ///< -2*pi .. +2*pi (one revolution per second)
+    float maxTorque = 100.f;      ///< .01 .. 100000 N*m
+    bool valid() const noexcept;
+};
+
 /// The frame is specified in world metres at creation and converted to both
 /// bodies' local centre-of-mass frames. Fixed connections lock all relative
 /// motion; hinges allow rotation about the frame's local +Z axis. Zero angle
@@ -133,6 +142,7 @@ struct JointDescription {
     BodyPose worldFrame;
     std::optional<HingeLimits> hingeLimits;
     bool collideConnected = false;
+    std::optional<HingeMotor> motor; ///< hinge only; absent = passive
     bool valid() const noexcept;
 };
 
@@ -140,6 +150,8 @@ struct JointState {
     JointType type = JointType::Fixed;
     BodyHandle a, b;
     float angleRadians = 0.f; ///< current hinge angle in [-pi, pi]; fixed = 0
+    float radiansPerSecond = 0.f; ///< actual relative angular speed around the hinge axis
+    std::optional<HingeMotor> motor; ///< currently configured native drive
 };
 
 /// One authoritative solver instance. Call from one thread using a fixed
@@ -168,6 +180,10 @@ public:
     /// Joints belong to this world. Removing either connected body removes
     /// its joints before destroying solver bodies; joint handles then expire.
     virtual std::optional<JointHandle> addJoint(const JointDescription& description) = 0;
+    /// Change/disable a live hinge motor without replacing the joint, losing
+    /// its reference angle or touching the authored level. Invalid or expired
+    /// handles and fixed joints return false without changing anything.
+    virtual bool setHingeMotor(JointHandle joint, std::optional<HingeMotor> motor) = 0;
     virtual bool removeJoint(JointHandle joint) = 0;
     virtual std::size_t jointCount() const noexcept = 0;
     virtual std::optional<JointState> jointState(JointHandle joint) const noexcept = 0;

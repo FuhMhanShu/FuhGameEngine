@@ -647,6 +647,47 @@ Nicht enthalten: Gelenkpunkt direkt mit Maus-Gizmo verschieben, beliebige
 Deko-/Dungeon-Geometrie als Anker, mehrere Körper einer Platzierung, Motoren,
 Federn, Schieber, Kugelgelenke oder Bruchgrenzen.
 
+## P3.4 – Scharniermotoren
+
+`HingeMotor` ist Teil der optionalen Scharnierbeschreibung im öffentlichen
+Physik-SDK: Ziel-Winkelgeschwindigkeit in rad/s (±2π), positives maximal
+zulässiges Drehmoment in Nm (0,01–100.000). Fehlend bedeutet passiv, eine
+Zielgeschwindigkeit von null wirkt als drehmomentbegrenzte Bremse.
+`World::setHingeMotor` und `DynamicBodies::setHingeMotor` ändern einen
+bestehenden nativen Constraint, ohne Handles neu zu erzeugen. Ungültige
+Werte, feste Gelenke und veraltete Handles werden abgewiesen.
+
+Der Bullet-Adapter verwendet `btHingeConstraint::enableAngularMotor`. Bullet
+erwartet als Obergrenze einen Winkelimpuls, deshalb wird bei **jedem**
+Physikschritt mit dessen tatsächlicher Dauer multipliziert:
+`maxMotorImpulse = maxTorque * seconds`. Somit hängt die gewünschte
+Drehmomentgrenze nicht von der Simulationsfrequenz ab. Der Solver respektiert
+die Winkelgrenzen, die Trägheit, die Kollisionen und die Masse der verbundenen
+Körper. Angetriebene dynamische Endpunkte werden wach gehalten; das
+Ausschalten beendet den Antrieb unmittelbar. Positive Geschwindigkeit ist
+die Bewegung von B relativ zu A um die Scharnierachse. Der gemessene
+Winkelgeschwindigkeitsvektor-Unterschied wird auf die Weltachse projiziert;
+er ist nicht einfach die Soll-Geschwindigkeit.
+
+`LevelJoint.motor` verwendet Grad/s und Nm. `PlayObjects` wandelt die
+Einheiten einmal beim Erstellen oder Live-Ändern um. Die Session trennt
+`joint_set_motor` (Dokument, Undo/Redo, Batch, Save) von
+`game_joint_motor` (nur isolierte Laufzeit). Ohne Bullet wird ein Level mit
+Gelenken weiterhin ausdrücklich abgelehnt. Alte Level ohne Motor bleiben
+unverändert lesbar. Keine automatische Positionierung, keine linearen
+Antriebe, Servo-Zielwinkel oder Trigger-Motor-Verknüpfungen in dieser Stufe.
+
+**Abnahme:** native Tests für beide Endpunkt-Reihenfolgen, Winkelgrenzen,
+Vorwärts-/Rückwärtslauf, Bremse, ungültige und entfernte Handles und
+vergleichbare Beschleunigung bei 60/120 Hz. Session-Tests prüfen Persistenz,
+Undo/Redo, Batch-Rollback, laufenden Motorwechsel und unveränderte
+Level-Dateien. Der echte Editor-Smoke klickt die Motorvorgaben, zeigt
+den Dreharm im Spiel und startet dasselbe gespeicherte Level im Player.
+
+![Motor im Editor](../images/editor-motor-edit.png)
+
+![Angetriebener Dreharm in der Runtime](../images/editor-motor-play.png)
+
 ## Reihenfolge und Abnahme
 
 | Stufe | Lieferumfang | Nachweis |
@@ -654,7 +695,7 @@ Federn, Schieber, Kugelgelenke oder Bruchgrenzen.
 | P0 – Schnittstelle und Build (teilweise geliefert) | Welt, Handles, Lebensdauer, Backend-Auswahl, gepinnter Bullet-Build aus dem Maintainer-Fork und Lizenzprüfung implementiert; Legacy-Adapter und weitere Fähigkeiten offen | Lokale Unit-Tests und SDK-Consumer; Fork-Abruf unter Windows, Linux x64/ARM64 und macOS erfolgreich |
 | P1 – Starrkörper (teilweise geliefert) | Statisch, dynamisch, kinematisch; Box, Kugel, Kapsel, Zylinder, konvexe Hülle, zusammengesetzte Formen; Masse, Schwerpunkt, Trägheit, Gravitation, Reibung, Restitution; lineare und Winkelgeschwindigkeit, Dämpfung, Kräfte, Impulse und Drehmomente | Fallen, Rollen, Kippen, Stapeln, Impulse, Kollision mit gedrehten Körpern; stabile Handles nach Entfernen |
 | P2 – Welt und Abfragen (teilweise geliefert) | Statische Dreiecksnetze, Terrain und CollisionWorld-Brücke einschließlich Türen und residenten Chunks vorhanden; Layer/Masken und Raycast; Dynamische Runtime-Objekte und Kontakt-Normalen integriert; native Character-Sweeps und exakte diskrete Sensoren und translatorische Starrkörper-CCD vorhanden; Sensor-/Rotations-CCD offen | Terrain/Fallback, Mesh-Raycasts, Türen, entladene/neugeladene Chunks und Körper auf Dreiecksflächen getestet; Runtime-Rollbewegung, Plattform entfernen, Character-Parcours, exakte diskrete Trigger und Play/Stop lokal geprüft; CCD gegen dünne Wände/Mesh/Terrain lokal geprüft; Sensor-/Rotations-CCD, weitere Kontakt-Ereignisse und Plattform-CI offen |
-| P3 – Gelenke (P3.3 geliefert) | Fest und Scharnier mit optionalen Grenzen, statischen Box-Halterungen und versetztem Pivot in SDK, Level, Runtime, Editor und MCP; offen: Schieber, Kugelgelenk; Feder/Dämpfer, Grenzen, Motoren; Lösen bei definierter Bruchkraft | Pendel, Tür, Kette, federnde Plattform und Motor; Constraint-Lebensdauer/Entfernen eines Körpers |
+| P3 – Gelenke (P3.4 geliefert) | Fest und Scharnier mit optionalen Grenzen, statischen Box-Halterungen und versetztem Pivot sowie drehmomentbegrenzten Scharniermotoren in SDK, Level, Runtime, Editor und MCP; offen: Schieber, Kugelgelenk, Feder/Dämpfer, Servo-Antriebe; Lösen bei definierter Bruchkraft | Pendel, Tür, Kette, federnde Plattform und Motor; Constraint-Lebensdauer/Entfernen eines Körpers |
 | P4 – Editor, SDK und KI | Physik-Reiter, Form-Vorschau, Material-Presets, Drag-and-Drop, Collider-/Kontakt-/Ray-Debug, Gizmos, gemeinsamer Inspector-/MCP-Command, Undo/Redo | Echter Editor-Smoke, Speichern/Öffnen/Play/Stop, unveränderte Quelldateien, Screenshots bei großen/kleinen Fenstern |
 | P5 – Erweiterungen | Ragdolls auf Skeletten und bewegte Plattformen, einfache Fahrzeug-Constraints; später Soft Bodies/Stoff nur bei tatsächlichem Bedarf | Ragdoll fällt plausibel; Performance separat belegt; optionale Features belasten kleine Projekte nicht |
 

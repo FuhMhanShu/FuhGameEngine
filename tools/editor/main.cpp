@@ -155,6 +155,7 @@ public:
         fuhgl::render::shapes::box(triggerBar_, {0.5f,0.5f,0.5f}, {0.25f,0.95f,0.35f});
         fuhgl::render::shapes::box(fixedJointMesh_, {0.5f,0.5f,0.5f}, {1.f,0.72f,0.16f});
         fuhgl::render::shapes::box(hingeJointMesh_, {0.5f,0.5f,0.5f}, {0.79f,0.35f,1.f});
+        fuhgl::render::shapes::box(motorJointMesh_, {0.5f,0.5f,0.5f}, {0.24f,0.9f,0.48f});
         fuhgl::render::shapes::box(triggerSpent_, {0.5f,0.5f,0.5f}, {0.55f,0.58f,0.6f});
         const auto& character = session_.play().characterSettings();
         player_.setMeshData(fuhgame::runtime::PlayObjects::characterMesh(character, false));
@@ -797,7 +798,7 @@ public:
     /// same native-position adapter as a child's mouse, not by setting Property.
     bool clickJointCombo(editor_window::Input& input, const std::string& field, int row) {
         ui::ComboBox* box = field == "first" ? jointA_ : field == "second" ? jointB_ :
-                            field == "kind" ? jointKind_ : field == "axis" ? jointAxis_ : field == "pivot" ? jointPivot_ : nullptr;
+                            field == "kind" ? jointKind_ : field == "axis" ? jointAxis_ : field == "pivot" ? jointPivot_ : field == "motor" ? jointMotor_ : nullptr;
         uiRoot.layout();
         if (!jointTab_->visible || !box || !box->enabled || row < 0 ||
             row >= int(box->items.size()) || row >= box->maxVisibleItems ||
@@ -1351,20 +1352,31 @@ private:
             field.text = std::string("0"); field.tooltip = "Abstand vom Mittelpunkt in Metern (+ oder -). Y ist die Höhe.";
             jointOffsets_[i] = &field;
         }
-        jointCreate_ = &button(panel,{0,291,266,30},"Verbinden",[this]{ createJoint(); });
-        addLabel(panel,{0,329,266,18},"Deine Verbindungen",1.f);
-        jointList_ = &panel.add<ui::ListBox>(); jointList_->rect = {0,351,266,54};
+        jointMotor_ = combo(286,"Motor");
+        jointMotor_->items = {"Aus", "Langsam vor", "Langsam zurück", "Schnell vor", "Schnell zurück", "Bremsen", "Eigene Werte (KI)"};
+        jointMotor_->selected = 0;
+        jointMotor_->tooltip = "Antrieb: langsam 45, schnell 180 Grad/s; 100 Nm. Bremsen hält die Geschwindigkeit bei null. Eigene Werte per KI.";
+        jointCreate_ = &button(panel,{0,319,266,28},"Verbinden",[this]{ createJoint(); });
+        addLabel(panel,{0,350,266,18},"Deine Verbindungen",1.f);
+        jointList_ = &panel.add<ui::ListBox>(); jointList_->rect = {0,369,266,47};
         jointList_->itemHeight = 24; jointList_->fontScale = 1.f;
-        jointRemove_ = &button(panel,{0,411,266,30},"Verbindung lösen",[this] {
+        jointRemove_ = &button(panel,{0,420,130,28},"Verbindung lösen",[this] {
             const int index = jointList_->selected.get();
             if (index < 0 || index >= int(session_.level().joints.size())) return;
             auto args = objectJson(); args.obj["id"] = stringJson(session_.level().joints[std::size_t(index)].id);
             invoke("joint_delete",args);
         });
-        jointHint_ = &addLabel(panel,{0,447,266,18},"Gold = fest, Lila = Scharnier",1.f);
+        jointSetMotor_ = &button(panel,{136,420,130,28},"Motor ändern",[this] {
+            if (!jointSetMotor_->enabled) return;
+            const auto& joint = session_.level().joints[std::size_t(jointList_->selected.get())];
+            auto args = objectJson(); args.obj["id"] = stringJson(joint.id);
+            args.obj["motor"] = fuhgame::project::levelMotorJson(motorPreset());
+            invoke(session_.play().running() ? "game_joint_motor" : "joint_set_motor",args);
+        });
+        jointHint_ = &addLabel(panel,{0,450,266,18},"Gold: fest, Lila: frei, Grün: Motor",1.f);
         jointHint_->color = editor_style::mutedText;
-        for (auto* control : {jointA_,jointB_,jointKind_,jointPivot_}) control->selected.onChanged().connect([this]{ updateJointControls(); });
-        jointList_->selected.onChanged().connect([this]{ updateJointControls(); });
+        for (auto* control : {jointA_,jointB_,jointKind_,jointPivot_,jointMotor_}) control->selected.onChanged().connect([this]{ updateJointControls(); });
+        jointList_->selected.onChanged().connect([this]{ loadJointMotorPreset(); updateJointControls(); });
     }
 
     /// Keep endpoint choices by stable ID across edits and undo, never by
@@ -1401,9 +1413,43 @@ private:
         jointA_->selected = choose(oldA,0); jointB_->selected = choose(oldB,1);
         jointList_->items.clear();
         for (const auto& joint : session_.level().joints)
-            jointList_->items.push_back((joint.kind == "fixed" ? "Fest: " : "Scharnier: ") + joint.a + " + " + joint.b);
+            jointList_->items.push_back((joint.kind == "fixed" ? "Fest: " : joint.motor ? "Motor: " : "Scharnier: ") + joint.a + " + " + joint.b);
         jointList_->selected = jointList_->items.empty() ? -1 : std::clamp(oldRow, 0, int(jointList_->items.size())-1);
+        loadJointMotorPreset();
         updateJointControls();
+    }
+
+    /// Presets are deliberately limited to intuitive choices. Keep arbitrary
+    /// authored/AI values intact instead of rounding or overwriting them.
+    static constexpr std::array<double,6> motorSpeeds_{0,45,-45,180,-180,0};
+    std::optional<fuhgame::project::LevelMotor> motorPreset() const {
+        const int row = jointMotor_->selected.get();
+        if (row <= 0 || row >= int(motorSpeeds_.size())) return std::nullopt;
+        return fuhgame::project::LevelMotor{motorSpeeds_[std::size_t(row)],100};
+    }
+
+    void loadJointMotorPreset() {
+        const int row = jointList_->selected.get();
+        if (row < 0 || row >= int(session_.level().joints.size())) return;
+        const auto& joint = session_.level().joints[std::size_t(row)];
+        auto motor = joint.motor;
+        // A running game owns its own motor state; never write it into the level.
+        if (const auto* objects = session_.play().objects()) {
+            for (const auto& connection : objects->connections()) if (connection.spec.id == joint.id) {
+                if (const auto state = objects->bodies().jointState(connection.handle)) {
+                    motor.reset();
+                    if (state->motor) motor = fuhgame::project::LevelMotor{
+                        state->motor->radiansPerSecond * 180.0 / fuhgl::math::kPi, state->motor->maxTorque};
+                }
+                break;
+            }
+        }
+        int preset = motor ? 6 : 0;
+        if (motor && std::abs(motor->maxTorque - 100) < 0.01) {
+            for (std::size_t i = 1; i < motorSpeeds_.size(); ++i)
+                if (std::abs(motor->speedDegreesPerSecond - motorSpeeds_[i]) < 0.01) preset = int(i);
+        }
+        jointMotor_->selected = preset;
     }
 
     void updateJointControls() {
@@ -1423,10 +1469,16 @@ private:
         jointAxis_->enabled = editing && jointKind_->selected.get() != 0;
         jointPivot_->enabled = editing;
         for (auto* field : jointOffsets_) field->enabled = editing && jointPivot_->selected.get() == 3;
-        jointCreate_->enabled = editing && two && !bothFixed && !duplicate && session_.level().joints.size() < fuhgame::project::maxLevelJoints;
+        const int row = jointList_->selected.get();
+        const bool selectedHinge = row >= 0 && row < int(session_.level().joints.size()) &&
+            session_.level().joints[std::size_t(row)].kind == "hinge";
+        const bool validPreset = jointMotor_->selected.get() >= 0 && jointMotor_->selected.get() < int(motorSpeeds_.size());
+        jointMotor_->enabled = selectedHinge || (editing && jointKind_->selected.get() != 0);
+        jointSetMotor_->enabled = selectedHinge && validPreset;
+        jointCreate_->enabled = editing && (jointKind_->selected.get() == 0 || validPreset) && two && !bothFixed && !duplicate && session_.level().joints.size() < fuhgame::project::maxLevelJoints;
         jointRemove_->enabled = editing && jointList_->selected.get() >= 0 && jointList_->selected.get() < int(jointList_->items.size());
-        jointHint_->text = !editing ? "Zum Ändern: Spiel stoppen" : jointBodyIds_.size() < 2 ? "Stelle zuerst zwei Bausteine hin."
-            : bothFixed ? "Einer muss sich bewegen können." : duplicate ? "Diese beiden sind schon verbunden." : "Gold = fest, Lila = Scharnier";
+        jointHint_->text = !editing ? (selectedHinge ? "Motor ändern wirkt nur im Spiel." : "Zum Ändern: Spiel stoppen") : jointBodyIds_.size() < 2 ? "Stelle zuerst zwei Bausteine hin."
+            : bothFixed ? "Einer muss sich bewegen können." : duplicate ? "Diese beiden sind schon verbunden." : "Gold: fest, Lila: frei, Grün: Motor";
     }
 
     void createJoint() {
@@ -1445,6 +1497,7 @@ private:
         const int kind = jointKind_->selected.get();
         args.obj["kind"] = stringJson(kind == 0 ? "fixed" : "hinge");
         if (kind != 0) {
+            if (const auto motor = motorPreset()) args.obj["motor"] = fuhgame::project::levelMotorJson(motor);
             const char* axes[] = {"x","y","z"};
             args.obj["axis"] = stringJson(axes[std::clamp(jointAxis_->selected.get(),0,2)]);
             if (kind == 1) {
@@ -1521,10 +1574,10 @@ private:
     std::string gamePlacedName_;
     ui::Panel* gameTab_ = nullptr;
     ui::Panel* jointTab_ = nullptr;
-    ui::ComboBox *jointA_ = nullptr, *jointB_ = nullptr, *jointKind_ = nullptr, *jointAxis_ = nullptr, *jointPivot_ = nullptr;
+    ui::ComboBox *jointA_ = nullptr, *jointB_ = nullptr, *jointKind_ = nullptr, *jointAxis_ = nullptr, *jointPivot_ = nullptr, *jointMotor_ = nullptr;
     std::array<ui::LineEdit*,3> jointOffsets_{};
     ui::ListBox* jointList_ = nullptr;
-    ui::Button *jointCreate_ = nullptr, *jointRemove_ = nullptr;
+    ui::Button *jointCreate_ = nullptr, *jointRemove_ = nullptr, *jointSetMotor_ = nullptr;
     ui::Label* jointHint_ = nullptr;
     std::vector<std::string> jointBodyIds_;
     std::vector<bool> jointStationary_;
@@ -1539,7 +1592,7 @@ private:
     int cameraMode_ = 0;            ///< play camera: 0 behind, 1 above, 2 eyes (key C)          ///< list item being dragged
     std::size_t messagesShown_ = 0; ///< trigger messages already shown in this run
     std::map<std::string, fuhgl::render::Mesh> bodyMeshes_; ///< by shape and size
-    fuhgl::render::Mesh triggerBar_, triggerSpent_, triggerOccupied_, fixedJointMesh_, hingeJointMesh_;
+    fuhgl::render::Mesh triggerBar_, triggerSpent_, triggerOccupied_, fixedJointMesh_, hingeJointMesh_, motorJointMesh_;
     const fuhgl::render::Mesh& bodyMeshFor(const fuhgame::physics::BodySettings& s, bool stationary = false) {
         std::ostringstream key;
         key << int(s.shape) << '/' << s.halfExtents.x << '/' << s.halfExtents.y << '/' << s.halfExtents.z << '/' << stationary << '/' << (s.mass >= 10.f);
@@ -1622,7 +1675,7 @@ private:
             const auto a = restCenters.find(joint.a), b = restCenters.find(joint.b);
             if (a == restCenters.end() || b == restCenters.end()) continue;
             const auto pivot = PlayObjects::jointPivot(joint, a->second, b->second);
-            const auto* mesh = joint.kind == "fixed" ? &fixedJointMesh_ : &hingeJointMesh_;
+            const auto* mesh = joint.kind == "fixed" ? &fixedJointMesh_ : joint.motor ? &motorJointMesh_ : &hingeJointMesh_;
             // Two arms lead to the true pivot (including an offset away from
             // the line between the bodies), with a distinct pivot cube.
             for (const auto& center : {a->second,b->second}) {
@@ -2122,6 +2175,8 @@ private:
     /// Plain-language confirmation of a UI action (the console shows raw JSON).
     std::string friendly(const std::string& name, const Json& result) const {
         if (name == "joint_create") return "Verbunden! Drück Spielen und probiere es aus.";
+        if (name == "joint_set_motor") return "Motor geändert! Drück Spielen und probiere es aus.";
+        if (name == "game_joint_motor") return "Motor im Spiel geändert.";
         if (name == "joint_delete") return "Verbindung gelöst. Beide Bausteine bleiben da.";
         if (name == "body_create" || name == "trigger_create")
             return gamePlacedName_.empty() ? "Baustein angelegt: " + result.at("asset").str + "."
@@ -2408,7 +2463,7 @@ int main(int argc, char** argv) {
         std::cerr << "Usage: fuhgame_editor [PROJECT_DIR] [--new FOLDER [--name NAME] [--template leer|dungeon]] [--projects DIR]\n"
                      "       [--size WIDTH HEIGHT] [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL]\n"
                      "       [--room N] [--rule N] [--view-click X Y] [--view-orbit DX DY] [--view-pan DX DY] [--view-zoom STEPS]\n"
-                     "       [--joint-select first|second|kind|axis|pivot ROW] [--joint-offset X|Y|Z VALUE]\n"
+                     "       [--joint-select first|second|kind|axis|pivot|motor ROW] [--joint-offset X|Y|Z VALUE]\n"
                      "       [--object-click ID] [--gizmo-drag X|Y|Z|Alle AMOUNT] [--gizmo-cancel X|Y|Z|Alle AMOUNT]  OR  --mcp PROJECT_DIR\n"
                      "       [--resize-from WINDOW_W WINDOW_H FRAMEBUFFER_W FRAMEBUFFER_H] (repeatable, screenshot only)\n"
                      "Without PROJECT_DIR the start screen creates or opens a project.\n";
@@ -2472,7 +2527,7 @@ int main(int argc, char** argv) {
             char* end = nullptr;
             const long row = std::strtol(argv[i+2],&end,10);
             if (end == argv[i+2] || *end != '\0' || row < 0 || row > 7 ||
-                (field != "first" && field != "second" && field != "kind" && field != "axis" && field != "pivot")) return 2;
+                (field != "first" && field != "second" && field != "kind" && field != "axis" && field != "pivot" && field != "motor")) return 2;
             clicks.push_back({10,field,float(row)}); i+=2;
         }
         else if (arg == "--joint-offset" && i+2 < argc) {

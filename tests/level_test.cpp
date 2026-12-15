@@ -344,6 +344,21 @@ int main() {
     auto distantPivot=connected; (*distantPivot.joints[0].pivotOffset)[0]=1000001.;
     if (!check(!validateLevel(nonfinitePivot,manifest,error) && !validateLevel(distantPivot,manifest,error),
                "Reject nonfinite and unbounded offsets",error)) return 1;
+    connected.joints[0].motor=LevelMotor{-90.,25.};
+    if (!check(encodeLevel(connected,manifest,encoded,error) && decodeLevel(encoded,manifest,jointReloaded,error) &&
+               jointReloaded.joints[0].motor && jointReloaded.joints[0].motor->speedDegreesPerSecond==-90. &&
+               jointReloaded.joints[0].motor->maxTorque==25. && encodeLevel(jointReloaded,manifest,roundtrip,error) && encoded==roundtrip,
+               "Motor and pivot roundtrip",error)) return 1;
+    auto badMotor=connected; badMotor.joints[0].motor->maxTorque=0.;
+    auto fixedMotor=connected; fixedMotor.joints[0].kind="fixed"; fixedMotor.joints[0].axis="z"; fixedMotor.joints[0].limitDegrees.reset();
+    auto fastMotor=connected; fastMotor.joints[0].motor->speedDegreesPerSecond=361.;
+    if (!check(!validateLevel(badMotor,manifest,error) && !validateLevel(fixedMotor,manifest,error) &&
+               !validateLevel(fastMotor,manifest,error), "Reject unsafe motor fields and fixed motor",error)) return 1;
+    std::optional<LevelMotor> motor=LevelMotor{90.,10.};
+    for (const char* invalid : {R"({"speedDegreesPerSecond":1})",R"({"speedDegreesPerSecond":1,"maxTorque":-1})",R"({"speedDegreesPerSecond":"90","maxTorque":1})",R"({"speedDegreesPerSecond":1,"maxTorque":1,"other":0})"})
+        if (!check(!parseLevelMotor(json(invalid),motor,error) && motor && motor->speedDegreesPerSecond==90.,
+                   "Invalid motor preserves output",error)) return 1;
+    if (!check(parseLevelMotor(json("null"),motor,error) && !motor,"Null disables motor",error)) return 1;
     auto badJoint = connected; badJoint.joints[0].b="generated-0";
     auto duplicateJoint = connected; duplicateJoint.joints.push_back({"reverse","other","manual","fixed","z",{}});
     auto badAxis = connected; badAxis.joints[0].axis="diagonal";

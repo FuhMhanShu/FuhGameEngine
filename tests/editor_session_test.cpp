@@ -406,6 +406,61 @@ bool anchorChecks(const fs::path& source) {
     return true;
 }
 
+// A motor is a persistent authored setting, but live controls belong only
+// to the play snapshot. Test the full public editor/MCP command path.
+bool motorChecks(const fs::path& source) {
+    TempDir temporary{makeTemp("fuhgame-motor-test-")};
+    if (temporary.path.empty()) return false;
+    fs::copy(source, temporary.path, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    ed::Session session;
+    Json response;
+    std::string error;
+    const auto call = [&](const std::string& command) { return session.console(command,response,error); };
+    const auto check = [&](bool ok, const char* message) {
+        if (!ok) std::cerr << message << ": " << error << " / " << fuhglgraphics::io::writeJson(response) << '\n';
+        return ok;
+    };
+    if (!check(session.open(temporary.path,error) &&
+        call(R"(body_create {"id":"motor-anchor","shape":"box","stationary":true,"size":[0.5,0.5,0.5],"translation":[0,3,-2]})") &&
+        call(R"(body_create {"id":"motor-arm","shape":"box","size":[1,0.3,0.3],"translation":[1,3,-2]})") &&
+        !call(R"(joint_create {"id":"bad","a":"motor-anchor-1","b":"motor-arm-1","kind":"fixed","motor":{"speedDegreesPerSecond":90,"maxTorque":100}})") &&
+        call(R"(joint_create {"id":"drive","a":"motor-anchor-1","b":"motor-arm-1","kind":"hinge","axis":"y","limitDegrees":90,"pivotOffset":[-0.5,0,0],"motor":{"speedDegreesPerSecond":90,"maxTorque":100}})") &&
+        !call(R"(joint_set_motor {"id":"drive","motor":{"speedDegreesPerSecond":361,"maxTorque":100}})") &&
+        !call(R"(joint_set_motor {"id":"drive","motor":{"speedDegreesPerSecond":90,"maxTorque":0}})") &&
+        !call(R"(game_joint_motor {"id":"drive","motor":null})"), "Create and validate motor")) return false;
+    if (!check(call(R"(joint_set_motor {"id":"drive","motor":null})") && !session.level().joints[0].motor &&
+        call("command_undo") && session.level().joints[0].motor &&
+        call("command_redo") && !session.level().joints[0].motor &&
+        call("command_undo") && session.level().joints[0].motor &&
+        !call(R"(command_batch {"commands":[{"tool":"joint_set_motor","arguments":{"id":"drive","motor":null}},{"tool":"joint_set_motor","arguments":{"id":"missing","motor":null}}]})") &&
+        session.level().joints[0].motor->speedDegreesPerSecond == 90 && call("project_save"), "Motor edit, undo/redo and batch rollback")) return false;
+    const auto bytes = fileText(temporary.path / "levels/workshop.json");
+    ed::Session reopened;
+    if (!check(reopened.open(temporary.path,error) && reopened.level().joints[0].motor &&
+        reopened.level().joints[0].motor->maxTorque == 100, "Reload motor")) return false;
+    const auto play = [&](const std::string& command) { return reopened.console(command,response,error); };
+    if (!fuhgame::physics::World::backendAvailable())
+        return check(!play("game_play") && error.find("Bullet") != std::string::npos, "No lightweight motor fallback");
+    const auto history = reopened.replayLog().size();
+    const auto joint = [&]() { return response.at("joints")[0]; };
+    if (!check(play("game_play") && play(R"(game_step {"ticks":45})") &&
+        joint().at("active").asBool() && joint().at("angleDegrees").number > 35 &&
+        joint().at("angularSpeedDegreesPerSecond").number > 70, "Motor turns native body")) return false;
+    const auto angle = joint().at("angleDegrees").number;
+    if (!check(play(R"(game_joint_motor {"id":"drive","motor":{"speedDegreesPerSecond":-90,"maxTorque":100}})") &&
+        play(R"(game_step {"ticks":30})") && joint().at("angleDegrees").number < angle-15 &&
+        joint().at("angularSpeedDegreesPerSecond").number < -70 &&
+        joint().at("motor").at("speedDegreesPerSecond").number == 90 &&
+        joint().at("runtimeMotor").at("speedDegreesPerSecond").number < -89, "Live reversal is separate from document") ||
+        !check(play(R"(game_joint_motor {"id":"drive","motor":{"speedDegreesPerSecond":0,"maxTorque":100}})") &&
+        play(R"(game_step {"ticks":20})") && std::abs(joint().at("angularSpeedDegreesPerSecond").number) < 1 &&
+        play(R"(game_joint_motor {"id":"drive","motor":null})") && joint().at("runtimeMotor").type == Json::Type::Null, "Brake and disable") ||
+        !check(play("game_stop") && play("game_play") && joint().at("runtimeMotor").at("speedDegreesPerSecond").number > 89 &&
+        play("game_stop") && !reopened.dirty() && reopened.replayLog().size() == history &&
+        fileText(temporary.path / "levels/workshop.json") == bytes, "Restart restores motor and runtime edits never save")) return false;
+    return true;
+}
+
 // M3 acceptance: an empty project from the template gets rooms from a seed,
 // a spawn, plays, stops without touching files, saves and reopens unchanged.
 bool templateChecks() {
@@ -647,7 +702,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
-    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !jointChecks(argv[1]) || !anchorChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
+    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !jointChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;
@@ -668,7 +723,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 32, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 34, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);

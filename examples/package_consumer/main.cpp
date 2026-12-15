@@ -34,8 +34,10 @@ int main() {
         connection.a = *anchor; connection.b = *arm;
         connection.worldFrame.position = {0, 3, 0};
         connection.hingeLimits = fuhgame::physics::HingeLimits{-.8f,.8f};
+        connection.motor = fuhgame::physics::HingeMotor{1.f,100.f};
         const auto joint = physics->addJoint(connection);
-        if (!joint || !physics->step(1.f/60.f) || !physics->jointState(*joint)
+        if (!joint || !physics->step(1.f/60.f) || !physics->jointState(*joint) || !physics->jointState(*joint)->motor
+            || !physics->setHingeMotor(*joint, std::nullopt) || physics->jointState(*joint)->motor
             || !physics->remove(*anchor) || physics->jointState(*joint) || !physics->remove(*arm)) return 1;
         // The installed SDK also owns complex collider input; no Bullet
         // headers or third-party collision library are needed from the game.

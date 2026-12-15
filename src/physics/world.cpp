@@ -24,11 +24,17 @@ bool BodyPose::valid() const noexcept {
         && squaredNorm >= 1e-12 && squaredNorm <= 1e12;
 }
 
+bool HingeMotor::valid() const noexcept {
+    constexpr float maxSpeed = 6.28318530717958647692f;
+    return bounded(radiansPerSecond, -maxSpeed, maxSpeed) && bounded(maxTorque, .01f, 100000.f);
+}
+
 bool JointDescription::valid() const noexcept {
     if (!a || !b || a == b || !worldFrame.valid()) return false;
     switch (type) {
-    case JointType::Fixed: return !hingeLimits;
+    case JointType::Fixed: return !hingeLimits && !motor;
     case JointType::Hinge: {
+        if (motor && !motor->valid()) return false;
         if (!hingeLimits) return true;
         constexpr float pi = 3.14159265358979323846f;
         const auto& limits = *hingeLimits;
