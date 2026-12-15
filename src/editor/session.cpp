@@ -1004,6 +1004,8 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
                                                {"open", numberValue(static_cast<double>(play_.doors()->openCount()))},
                                                {"inReach", boolean(play_.doors()->nearest(feet) >= 0)}}) : Json{}}});
         if (const auto* objects = play_.objects()) {
+            const auto& support = objects->playerSupportPlacement();
+            result.obj["supportPlacement"] = support.empty() ? Json{} : stringValue(support);
             const auto& bodies = objects->bodies();
             auto list = arrayValue();
             for (std::size_t i = 0; i < bodies.count() && i < 64; ++i) {

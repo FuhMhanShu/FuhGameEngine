@@ -385,7 +385,7 @@ einem vertikalen Aufzug sollte der erste Baustein die Halterung sein. Die
 Kraft muss groß genug sein, um das Gewicht zu heben; Ausschalten bedeutet
 nicht Festhalten. Bremsen ist kraftbegrenzt und kein Positionsservo.
 Eine Schiebetür stoppt am Anschlag; automatisches Öffnen durch Auslöser
-oder Fahrstuhl-Etagensteuerung sind noch nicht Teil dieser Stufe.
+oder Fahrstuhl-Etagensteuerung sind im folgenden Abschnitt als Positionsziele beschrieben.
 
 Für eigene Wege und Kräfte kann die KI z. B. einen Aufzug nach oben bauen:
 
@@ -404,6 +404,19 @@ game_stop
 `runtimeSliderMotor`. Die authored Konfiguration heißt `sliderMotor`.
 Scharnierwerte sind davon getrennt. Eigene Motorwerte werden nicht auf
 Editor-Vorgaben gerundet; **Eigene Werte (KI)** zeigt sie an.
+
+#### Auf einer Plattform mitfahren
+
+Eine begehbare dynamische Kiste kann die Spielerfigur automatisch tragen.
+Dazu muss sie weder als Aufzug noch als spezieller Plattformtyp markiert
+werden: Form, echte Kollisionen und die aktuelle Bewegung zählen. Du kannst
+einen Schieber, ein Drehgelenk oder einen frei bewegten Körper verwenden.
+Teste ausreichende Kopffreiheit, sichere Zu- und Abgänge und die benötigte
+Motorkraft im Spielmodus. Springen oder Verlassen beendet die Mitfahrt.
+`game_state.supportPlacement` meldet die Placement-ID der dynamischen Auflage
+nach dem letzten Tick (null ohne dynamische Auflage). Die Datei bleibt
+unverändert. [Tutorial 12](../tutorials/12-bewegliche-plattformen.md) zeigt
+eine mögliche Anordnung, keine Vorgabe für dein Level.
 
 #### Ziele und Auslöser
 

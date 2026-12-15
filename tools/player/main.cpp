@@ -263,12 +263,9 @@ int main(int argc, char** argv) {
                         propNodes[doors.prop(d)]->translation = doors.position(d);
             }
             physics::CharacterState character{node->translation, motion->verticalVelocity, motion->grounded};
-            if (!objects.movePlayer(collision, controller, character, {direction.x, direction.z}, jumpPressed, static_cast<float>(step.seconds))) {
-                failed = true; return;
-            }
             const auto heard = objects.messages().size();
-            if (!objects.step(collision, static_cast<float>(step.seconds), character.feet, settings,
-                              {direction.x, direction.z}, ++ticks)) { failed = true; return; }
+            if (!objects.tickPlayer(collision, controller, character, {direction.x, direction.z}, jumpPressed,
+                                    static_cast<float>(step.seconds), ++ticks)) { failed = true; return; }
             for (std::size_t i = 0; i < bodyNodes.size(); ++i) {
                 const auto& body = objects.bodies().state(i);
                 bodyNodes[i]->translation = body.center;

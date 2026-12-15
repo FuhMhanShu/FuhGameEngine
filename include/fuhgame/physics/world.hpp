@@ -228,6 +228,14 @@ public:
     /// Perform one explicit solver tick (1e-5 <= seconds <= .1); no accumulated
     /// time or implicit substeps. Forces apply to that tick and are cleared.
     virtual bool step(float seconds) = 0;
+    /// A kinematic character standing on a dynamic body is carried separately
+    /// by capsule sweeps. Suppress only their mutual contact for this tick, so
+    /// an upward-moving support is not blocked by the old character pose.
+    /// Both handles must be live, or both empty. Other collisions remain active.
+    /// Backends without this capability reject a non-empty pair.
+    virtual bool stepWithSupport(float seconds, BodyHandle rider, BodyHandle support) {
+        return !rider && !support && step(seconds);
+    }
     /// Touching contacts from the latest tick, including resting contacts.
     virtual std::vector<WorldContact> contacts() const = 0;
     /// Translate a transient convex shape without rotating it. Its pose is

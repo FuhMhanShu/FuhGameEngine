@@ -148,6 +148,14 @@ je Zone/Phase maximal eine; eine Zone darf mehrere Gelenke steuern.
 Der Trigger behält seine eigenen Filter und Einmal-Semantik.
 Beim Entfernen einer Zone werden betroffene Regeln entfernt (Undo möglich).
 
+Ab P3.7 kann die Figur in nativen Bullet-Spielsitzungen auf jeder tatsächlich
+begehbaren dynamischen Auflage mitfahren. Dafür existiert bewusst kein
+zusätzliches Plattform- oder Pfad-Feld: Das bestehende `physics.body` und
+die physischen Bewegungen des Körpers genügen. Gelenke, Antriebe und
+Trigger bleiben unabhängige optionale Bausteine. Die mitfahrende Figur,
+Laufzeitpose und Auflage-ID werden nicht in die Leveldatei geschrieben.
+Siehe [Tutorial 12](../tutorials/12-bewegliche-plattformen.md).
+
 Siehe [Editor-Bedienung](editor.md#verbindungen) und
 [Physik-Runtime](physics-engine.md#p32--verbindungen-im-level-und-editor).
 

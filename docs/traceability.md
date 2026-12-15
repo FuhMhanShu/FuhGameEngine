@@ -10,7 +10,7 @@ Anforderungen der jeweiligen Etappe seien erfüllt.
 | RB-1–RB-3, QS-1 | CMake, `examples/package_consumer`, `tools/check_layering.py`, CI `.github/workflows/build.yml` | geplante Einzelmodul-Ziele |
 | RT-1, RT-2, RT-4, RT-8 | `headless_application`, `gameplay_fixed_step`, `engine_configuration`, `gameplay_random_stream` | weitere Runtime-Features, vollständiger Replay |
 | SYS-1–SYS-3 | `entity_registry`, `entity_scene_binding`, `entity_system_schedule`; [ADR 001](adr/001-entity-registry.md) | Jobs, Inspector und umfassende Reflexion |
-| PHY-1–PHY-6, CAM-1 | `physics_character_controller`, `fuhgame_walk_world --seed 42 --once`; [ADR 002](adr/002-kinematic-character.md) | exakte Kapsel-Sweeps, weitere Kamera-Rigs, vollständige Kollisionsabnahme |
+| PHY-1–PHY-6, CAM-1 | `physics_character_controller`, `fuhgame_walk_world --seed 42 --once`; [ADR 002](adr/002-kinematic-character.md) | native Kapsel-Sweeps und dynamische Mitfahrt: `physics_dynamic_bodies`, `tools/editor/smoke.py` (P3.7); weitere Kamera-Rigs, Schwimmen und vollständige Kollisionsabnahme offen |
 | TIER-4, TIER-5, PI-1/PI-6 | [Pi-5-Hardwarebericht](spikes/pi5.md); Desktop-GL 3.1, V3D, Terrain-, Character-, Streaming- und Avatar-Readback | vollständige Feature-Matrix/FPS; [Pi 4](spikes/pi4.md) offen |
 | LIC-1, LIC-3 | [LICENSE](../LICENSE), [THIRD_PARTY](../THIRD_PARTY.md), [ADR 0001](adr/0001-lizenz.md) | Export-Attribution in M10 |
 | ED-8 (Teil) | [Projektmanifest v1](concepts/project-manifest.md), Unit-Test `project_manifest` und Paket-Consumer | Projektbrowser, Import, Modulregistrierung und vollständige Asset-Validierung |

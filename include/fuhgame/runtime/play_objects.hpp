@@ -58,6 +58,12 @@ public:
     bool step(physics::CollisionWorld& world, float seconds, fuhgl::math::Vec3 playerFeet,
               const physics::CharacterSettings& player, fuhgl::math::Vec2 move, std::uint64_t tick);
 
+    /// Complete one player tick in the shared runtime: input,
+    /// body simulation, swept support carry, then sensors at the final pose.
+    bool tickPlayer(physics::CollisionWorld& world, const physics::CharacterController& controller,
+                    physics::CharacterState& character, fuhgl::math::Vec2 movement, bool jump,
+                    float seconds, std::uint64_t tick);
+
     const std::vector<project::PlacedGameObject>& objects() const noexcept { return objects_; }
     const physics::DynamicBodies& bodies() const noexcept { return bodies_; }
     /// Indices into objects() of the fixed, collidable anchor blocks.
@@ -66,6 +72,9 @@ public:
     /// Index into objects() of body / zone `index`.
     std::size_t bodyObject(std::size_t index) const noexcept { return bodyObjects_[index]; }
     std::size_t triggerObject(std::size_t index) const noexcept { return triggerObjects_[index]; }
+    /// Dynamic support at the end of the last shared tick, empty on ground,
+    /// in the air or in a build without Bullet.
+    const std::string& playerSupportPlacement() const noexcept { return playerSupportPlacement_; }
     /// How far a placement's first body has moved from where it was placed.
     fuhgl::math::Vec3 placementOffset(const std::string& placement) const noexcept;
     /// Sensor phases for the latest fixed tick (including Stay for repeatable zones).
@@ -89,6 +98,9 @@ public:
     static physics::Aabb triggerBounds(const project::PlacedGameObject& object) noexcept;
 
 private:
+    bool stepImpl(physics::CollisionWorld& world, float seconds, fuhgl::math::Vec3 feet,
+                  const physics::CharacterSettings& player, fuhgl::math::Vec2 move, std::uint64_t tick,
+                  physics::CharacterState* character, const physics::CharacterController* controller);
     /// Compute a bounded velocity from measured solver position each fixed tick.
     bool driveServo(Connection& connection);
     std::vector<project::PlacedGameObject> objects_;
@@ -99,6 +111,7 @@ private:
     std::vector<Connection> connections_;
     std::vector<PlayMessage> messages_;
     std::vector<physics::TriggerEvent> events_;
+    std::string playerSupportPlacement_;
     std::uint64_t impacts_ = 0;
 };
 

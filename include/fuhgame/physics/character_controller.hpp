@@ -46,6 +46,14 @@ public:
     /// The native player layer is excluded so the player never hits itself.
     bool stepNative(const CollisionWorld& source, World& solver, CharacterState& state,
                     fuhgl::math::Vec2 movement, bool jump, float seconds) const;
+    /// Actual current walkable native support, not a follower box or proximity.
+    std::optional<WorldRayHit> nativeSupport(World& solver, const CharacterState& state) const;
+    /// Follow the measured rigid motion of a supporting body (including rotation).
+    /// The upright capsule is swept against every other collider, then support
+    /// is rechecked. Lost or unwalkable supports detach. Returns false if the
+    /// support traps the rider with no collision-free result (e.g. crushing).
+    bool carryNative(const CollisionWorld& source, World& solver, CharacterState& state,
+                     BodyHandle support, const BodyPose& previousPose) const;
 private:
     bool validSettings() const noexcept;
     CharacterSettings settings_;

@@ -350,8 +350,7 @@ void playObjects() {
     CHECK(controller.spawn(world, -4.5f, 0.f, player) && play.alignPlayer(world, controller, player));
     // Walk east into the ball: it gets kicked along.
     for (std::uint64_t tick = 1; tick <= 60; ++tick) {
-        CHECK(play.movePlayer(world, controller, player, {1, 0}, false, dt));
-        CHECK(play.step(world, dt, player.feet, controller.settings(), {1, 0}, tick));
+        CHECK(play.tickPlayer(world, controller, player, {1, 0}, false, dt, tick));
     }
     CHECK(play.placementOffset("ball").x > 1.f);
     CHECK(std::fabs(play.placementOffset("crate").y + 3.f) < 0.3f); // the crate fell down
@@ -359,8 +358,7 @@ void playObjects() {
     CHECK(play.messages().empty());
     // Walk north into the goal zone: one message.
     for (std::uint64_t tick = 61; tick <= 240; ++tick) {
-        CHECK(play.movePlayer(world, controller, player, {0, -1}, false, dt));
-        CHECK(play.step(world, dt, player.feet, controller.settings(), {0, -1}, tick));
+        CHECK(play.tickPlayer(world, controller, player, {0, -1}, false, dt, tick));
     }
     CHECK(play.messages().size() == 1 && play.messages()[0].text == "Tor!" && play.messages()[0].placement == "goal");
 }
@@ -424,6 +422,58 @@ void stationaryConnections() {
     CHECK(play.bodies().jointState(links[1].handle).has_value());
     CHECK(world.boxes()[0].layer==staticLayer && length(world.boxes()[0].bounds.minimum-Vec3{-.3f,5.f,-.3f})<.001f);
 }
+// The shared Editor/Player tick must carry a rider on an actual servo
+// lift, update native trigger occupancy in the same tick, and detach on
+// jumping or walking off. The lightweight path stays available separately.
+void movingPlatformRuntime() {
+    if (!World::backendAvailable()) return;
+    using namespace fuhgame::project;
+    using fuhgame::runtime::PlayObjects;
+    auto terrain = flat();
+    CollisionWorld world(terrain);
+    std::vector<PlacedGameObject> objects(3);
+    objects[0].placement = "rail"; objects[0].origin = {-3,1,0};
+    objects[0].body = GameBody{}; objects[0].body->stationary = true;
+    objects[1].placement = "deck"; objects[1].origin = {0,1,0};
+    objects[1].body = GameBody{}; objects[1].body->size = {3,.2,3}; objects[1].body->bounce = 0;
+    objects[2].placement = "arrival"; objects[2].origin = {0,4.1f,0};
+    objects[2].trigger = GameTrigger{{2,.2,2},false,"Arrived","player"};
+    LevelJoint joint;
+    joint.id = "lift"; joint.a = "rail"; joint.b = "deck";
+    joint.kind = "slider"; joint.axis = "y"; joint.travelMeters = std::array<double,2>{0,2};
+    joint.servo = LevelServo{2,1.5,100,{}};
+    PlayObjects play;
+    std::string error;
+    if (!play.build(objects,world,error,{joint})) { std::cerr << error << '\n'; CHECK(false); return; }
+    CharacterController controller;
+    CharacterState player{{0,1.202f,0},0,true};
+    CHECK(play.alignPlayer(world,controller,player));
+    const auto initial = player.feet;
+    for (std::uint64_t tick=1;tick<=150;++tick) {
+        if (!play.tickPlayer(world,controller,player,{},false,dt,tick)) { CHECK(false); return; }
+        CHECK(player.grounded && play.playerSupportPlacement()=="deck");
+    }
+    const auto displacement = play.placementOffset("deck");
+    CHECK(displacement.y>1.95f && std::abs(player.feet.y-initial.y-displacement.y)<.035f);
+    CHECK(play.messages().size()==1 && play.messages()[0].placement=="arrival");
+    CHECK(play.setJointServo("lift",LevelServo{0,1.5,100,{}},error));
+    // Jumping grants no continued carry, even as the deck descends.
+    const auto beforeJump = player.feet;
+    CHECK(play.tickPlayer(world,controller,player,{},true,dt,151));
+    CHECK(!player.grounded && player.feet.y>beforeJump.y+.05f && play.playerSupportPlacement().empty());
+    for (std::uint64_t tick=152;tick<=340;++tick)
+        if (!play.tickPlayer(world,controller,player,{},false,dt,tick)) { CHECK(false); return; }
+    CHECK(player.grounded && std::abs(player.feet.y-initial.y)<.05f);
+    // Walk beyond the deck. A later ascent must not drag the player back.
+    for (std::uint64_t tick=341;tick<=400;++tick)
+        if (!play.tickPlayer(world,controller,player,{1,0},false,dt,tick)) { CHECK(false); return; }
+    const auto offDeck = player.feet;
+    CHECK(offDeck.x>3 && offDeck.y<.03f && play.playerSupportPlacement().empty());
+    CHECK(play.setJointServo("lift",LevelServo{2,1.5,100,{}},error));
+    for (std::uint64_t tick=401;tick<=550;++tick)
+        if (!play.tickPlayer(world,controller,player,{},false,dt,tick)) { CHECK(false); return; }
+    CHECK(length(player.feet-offDeck)<.03f && play.placementOffset("deck").y>1.95f);
+}
 } // namespace
 
 int main() {
@@ -437,6 +487,7 @@ int main() {
     nativeTriggers();
     playObjects();
     stationaryConnections();
+    movingPlatformRuntime();
     if (errors) { std::cerr << errors << " dynamic body check(s) failed\n"; return 1; }
     std::cout << "Dynamic bodies, trigger zones and play objects passed\n";
     return 0;

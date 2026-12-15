@@ -198,11 +198,11 @@ struct NativeMove {
     std::optional<WorldRayHit> hit;
 };
 
-NativeMove sweepCapsule(const CharacterController& controller, World& solver, Vec3 start, Vec3 offset) {
+NativeMove sweepCapsule(const CharacterController& controller, World& solver, Vec3 start, Vec3 offset, BodyHandle ignore = {}) {
     const float distance = length(offset);
     if (distance < 1e-6f) return {start, {}};
     const auto shape = controller.capsuleAt(start);
-    const auto hit = solver.sweep(shape, shape.pose.position + offset);
+    const auto hit = solver.sweep(shape, shape.pose.position + offset, ignore);
     if (!hit) return {start + offset, {}};
     // Retreat along the cast direction by at most skin, never backtrack.
     const float fraction = std::clamp(hit->fraction - nativeSkin / distance, 0.f, 1.f);
@@ -321,6 +321,42 @@ bool CharacterController::alignNative(const CollisionWorld& source, World& solve
         return true;
     }
     return false;
+}
+
+std::optional<WorldRayHit> CharacterController::nativeSupport(World& solver, const CharacterState& state) const {
+    if (!state.grounded || !validSettings() || !capsuleAt(state.feet).valid()) return {};
+    const auto contact = sweepCapsule(*this, solver, state.feet, {0, -.025f, 0});
+    const float minNormalY = std::cos(settings_.maxSlopeDegrees * kPi / 180.f);
+    if (!contact.hit || !walkableSupport(*this, solver, *contact.hit, minNormalY)) return {};
+    return contact.hit;
+}
+
+bool CharacterController::carryNative(const CollisionWorld& source, World& solver, CharacterState& state,
+                                      BodyHandle support, const BodyPose& previousPose) const {
+    if (!state.grounded) return true;
+    if (!validSettings() || !capsuleAt(state.feet).valid() || !previousPose.valid()) return false;
+    const auto current = solver.state(support);
+    if (!current) { state.grounded = false; return true; }
+    // The lower hemisphere centre stays at the same local point of the
+    // support, while the rest of the player capsule remains world-up.
+    const Vec3 capOffset{0, settings_.radius, 0};
+    const Vec3 oldCenter = state.feet + capOffset;
+    const Vec3 localCenter = toMat3(inverse(previousPose.orientation)) * (oldCenter - previousPose.position);
+    const Vec3 desired = current->pose.position + toMat3(current->pose.orientation) * localCenter - capOffset;
+    CharacterState next = state;
+    if (residentPosition(source, desired, settings_.radius)) {
+        // The support is already at its new pose. Exclude it from this cast
+        // only, otherwise an ascending lift blocks the rider from below.
+        next.feet = sweepCapsule(*this, solver, state.feet, desired - state.feet, support).feet;
+    }
+    // Never force the rider through the support or another obstacle. A
+    // blocked horizontal ride can simply slide off; an actual crush is
+    // reported rather than silently teleporting across the obstruction.
+    if (!solver.overlap(capsuleAt(next.feet)).empty()) return false;
+    next.grounded = bool(nativeSupport(solver, next));
+    if (next.grounded) next.verticalVelocity = 0.f;
+    state = next;
+    return true;
 }
 
 bool CharacterController::stepNative(const CollisionWorld& source, World& solver, CharacterState& state,

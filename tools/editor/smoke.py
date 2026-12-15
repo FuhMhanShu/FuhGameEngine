@@ -411,6 +411,53 @@ assert servo_states[1]["joints"][0]["displacementMeters"]>1.9
 assert abs(servo_states[3]["joints"][0]["displacementMeters"]-1)<.05
 assert servo_level.read_bytes()==servo_saved
 
+# P3.7: stand on a user-authored platform, capture real framebuffer at both
+# heights, then verify carry, detachment, sensor occupancy and live-only edits
+# through a separate MCP session. No level genre or prescribed path required.
+platform_project=destination/"platform-project"
+shutil.rmtree(platform_project,ignore_errors=True)
+shutil.copytree(project,platform_project)
+platform_setup=[
+    'body_create {"id":"rail","shape":"box","stationary":true,"size":[0.5,2.4,0.5],"translation":[-2.8,0,-1.8]}',
+    'body_create {"id":"deck","shape":"box","size":[2.4,0.2,2.2],"bounce":0,"translation":[0,0,-1.8]}',
+    'joint_create {"id":"lift","a":"rail-1","b":"deck-1","kind":"slider","axis":"y","travelMeters":[0,2],"servo":{"target":0,"maxSpeed":1.5,"maxEffort":100}}',
+    'trigger_create {"id":"arrival","size":[2,0.3,2],"who":"player","once":false,"translation":[0,3.8,-1.8]}',
+    "project_save"]
+board=["game_play",'game_step {"ticks":21,"move":[0,-1]}']
+ascend=['game_joint_servo {"id":"lift","servo":{"target":2,"maxSpeed":1.5,"maxEffort":100}}',
+        'game_step {"ticks":150}']
+platform_low=capture("editor-platform-board",platform_setup+board,servo_page,
+                     expect='"supportPlacement":"deck-1"',folder=platform_project,size=(1600,720))
+platform_level=platform_project/"levels/workshop.json"
+platform_saved=platform_level.read_bytes()
+platform_high=capture("editor-platform-ride",board+ascend,servo_page,
+                      expect='"supportPlacement":"deck-1"',folder=platform_project,size=(1600,720),
+                      minimum_slider_travel=1.95)
+assert platform_low!=platform_high, "Lift ride did not change actual viewport"
+platform_calls=[
+    ("game_play",{}),("game_step",{"ticks":21,"move":[0,-1]}),
+    ("game_joint_servo",{"id":"lift","servo":{"target":2,"maxSpeed":1.5,"maxEffort":100}}),
+    ("game_step",{"ticks":150}),
+    ("game_joint_servo",{"id":"lift","servo":{"target":0,"maxSpeed":1.5,"maxEffort":100}}),
+    ("game_step",{"ticks":1,"jump":True}),("game_step",{"ticks":190}),
+    ("game_step",{"ticks":60,"move":[1,0]}),("game_stop",{})]
+platform_requests=[{"jsonrpc":"2.0","id":i+1,"method":"tools/call",
+    "params":{"name":name,"arguments":args}} for i,(name,args) in enumerate(platform_calls)]
+platform_rpc=subprocess.run([str(editor),"--mcp",str(platform_project)],
+    input="\n".join(map(json.dumps,platform_requests))+"\n", text=True, capture_output=True, check=True, timeout=30)
+platform_replies=list(map(json.loads,platform_rpc.stdout.splitlines()))
+assert len(platform_replies)==len(platform_calls) and all(not r["result"]["isError"] for r in platform_replies)
+platform_states=[json.loads(r["result"]["content"][0]["text"]) for r in platform_replies]
+low, high, jumped, returned, walked=map(platform_states.__getitem__,[1,3,5,6,7])
+assert low["grounded"] and high["grounded"] and low["supportPlacement"]==high["supportPlacement"]=="deck-1"
+assert abs((high["player"][1]-low["player"][1])-high["joints"][0]["displacementMeters"])<.05
+assert any(m["placement"]=="arrival-1" for m in high["messages"])
+assert not jumped["grounded"] and jumped["supportPlacement"] is None and jumped["player"][1]>high["player"][1]
+assert returned["grounded"] and abs(returned["player"][1]-low["player"][1])<.05
+assert walked["supportPlacement"] is None and walked["player"][0]>3
+assert platform_level.read_bytes()==platform_saved, "Platform play mutated authored level"
+print("Native platform carry, contact, trigger, jump, walk-off and isolated play passed")
+
 # Start screen without a project, then "Neues Projekt" with the dungeon template.
 workspace = destination / "workspace"
 shutil.rmtree(workspace, ignore_errors=True)

@@ -93,7 +93,13 @@ public:
     /// `obstacle` (may be null) is a kinematic box the bodies cannot enter.
     /// Native play mode requests the upright capsule fitted into these bounds;
     /// the lightweight solver intentionally retains its original box envelope.
-    bool step(CollisionWorld& world, float seconds, const Aabb* obstacle = nullptr, bool capsule = false);
+    /// Optional support identifies a dynamic body whose contact with the
+    /// native player proxy is suppressed only for this tick; the caller must
+    /// carry the capsule using the resulting pose and update the proxy.
+    bool step(CollisionWorld& world, float seconds, const Aabb* obstacle = nullptr, bool capsule = false, BodyHandle support = {});
+    /// Update the native proxy after a collision-swept carry so sensors see
+    /// the final pose in the same fixed tick. No-op in the lightweight solver.
+    bool synchronizePlayerProxy(fuhgl::math::Vec3 feet);
     /// Impacts of the last step().
     const std::vector<BodyImpact>& impacts() const noexcept { return impacts_; }
 
@@ -114,7 +120,7 @@ private:
         fuhgl::math::Vec3 playerHalf{};
         bool playerCapsule = false;
     };
-    bool stepBullet(CollisionWorld& world, float seconds, const Aabb* obstacle, bool capsule);
+    bool stepBullet(CollisionWorld& world, float seconds, const Aabb* obstacle, bool capsule, BodyHandle support);
     std::unique_ptr<BulletRuntime> bullet_;
     void collideWorld(Body& body, const CollisionWorld& world, const Aabb* obstacle, std::size_t index);
     void collidePairs();
