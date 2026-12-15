@@ -2,7 +2,7 @@
 
 ## Tutorials (für alle)
 
-Hier lernst du Schritt für Schritt, wie du mit dem Editor Spiele baust.
+Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele baust. Die Tutorials sind keine vorgeschriebenen Level-Pfade: Profi-Designer können freie Geometrie, eigene Werte und wiederverwendbare Mechaniken wählen.
 
 1. [Den Editor kennenlernen](tutorials/01-editor-kennenlernen.md)
 2. [Dein erstes Level](tutorials/02-erstes-level.md)
@@ -14,6 +14,7 @@ Hier lernst du Schritt für Schritt, wie du mit dem Editor Spiele baust.
 8. [Echte Orte](tutorials/08-echte-orte.md)
 9. [Ein eigenes Projekt](tutorials/09-eigenes-projekt.md)
 10. [Befehle für Profis](tutorials/10-befehle.md)
+11. [Bewegliche Mechaniken und automatische Ziele](tutorials/11-mechaniken-und-ziele.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
 

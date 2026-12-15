@@ -75,4 +75,6 @@ Für Anleitungen wie diese hier kann der Editor ein Bild speichern, ohne dass du
 ./build/fuhgame_editor examples/editor_demo --screenshot bild.ppm --console 'level_select {"id":"platform"}'
 ```
 
+**Für eigene physikalische Spielmechaniken:** [Tutorial 11: Ziele und Auslöser](11-mechaniken-und-ziele.md).
+
 **Zurück zur Übersicht:** [Alle Tutorials](../README.md)

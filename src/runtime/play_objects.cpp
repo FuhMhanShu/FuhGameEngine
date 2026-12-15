@@ -133,6 +133,12 @@ bool PlayObjects::validateJoints(const std::vector<project::PlacedGameObject>& o
                 if (object.placement == *endpoint && object.body && !object.body->stationary) hasDynamic = true;
         }
         if (!hasDynamic) return fail(error, "Joint " + joint.id + " needs at least one dynamic body");
+        if (joint.servo) for (const auto& action : joint.servo->actions) {
+            const auto count = std::count_if(objects.begin(),objects.end(),[&](const auto& object) {
+                return object.placement == action.trigger && object.trigger.has_value();
+            });
+            if (count != 1) return fail(error, "Servo action needs exactly one trigger.zone: " + action.trigger);
+        }
     }
     error.clear();
     return true;
@@ -220,7 +226,7 @@ bool PlayObjects::build(const std::vector<project::PlacedGameObject>& objects, p
             : bodies_.connect(first.index, second.index, type, frame, limits, motor, sliderLimits, sliderMotor);
         if (!handle) return fail(error, "Cannot create native joint " + joint.id);
         connections_.push_back({joint, first.stationary ? std::nullopt : std::optional<std::size_t>(first.index),
-            second.stationary ? std::nullopt : std::optional<std::size_t>(second.index), *handle});
+            second.stationary ? std::nullopt : std::optional<std::size_t>(second.index), *handle, joint.servo});
     }
     error.clear();
     return true;
@@ -232,6 +238,7 @@ bool PlayObjects::setJointMotor(const std::string& id, const std::optional<proje
     if (connection->spec.kind != "hinge") return fail(error, "Only hinges accept motors: " + id);
     if (motor && !motor->valid()) return fail(error, "Invalid motor settings");
     if (!bodies_.setHingeMotor(connection->handle, nativeMotor(motor))) return fail(error, "Runtime joint is no longer active: " + id);
+    connection->servo.reset();
     error.clear();
     return true;
 }
@@ -244,8 +251,53 @@ bool PlayObjects::setJointSliderMotor(const std::string& id, const std::optional
     std::optional<physics::SliderMotor> nativeMotor;
     if (motor) nativeMotor = physics::SliderMotor{float(motor->speedMetersPerSecond),float(motor->maxForce)};
     if (!bodies_.setSliderMotor(connection->handle, nativeMotor)) return fail(error, "Runtime joint is no longer active: " + id);
+    connection->servo.reset();
     error.clear();
     return true;
+}
+
+bool PlayObjects::setJointServo(const std::string& id, const std::optional<project::LevelServo>& servo, std::string& error) {
+    auto connection = std::find_if(connections_.begin(),connections_.end(),[&](const auto& c){return c.spec.id==id;});
+    if (connection==connections_.end()) return fail(error,"Unknown runtime joint: "+id);
+    if (connection->spec.kind!="hinge" && connection->spec.kind!="slider") return fail(error,"Joint cannot use a servo");
+    if (servo) {
+        if (!project::validateServo(connection->spec,*servo,error)) return false;
+        for (const auto& rule : servo->actions) {
+            const auto count = std::count_if(objects_.begin(),objects_.end(),[&](const auto& object) {
+                return object.placement==rule.trigger && object.trigger.has_value();
+            });
+            if (count!=1) return fail(error,"Unknown or ambiguous runtime trigger: "+rule.trigger);
+        }
+    }
+    if (!bodies_.jointState(connection->handle)) return fail(error,"Runtime joint is no longer active: "+id);
+    // When switching modes, end the previous drive before the next tick.
+    if (servo || connection->servo) {
+        const bool ok = connection->spec.kind=="slider" ?
+            bodies_.setSliderMotor(connection->handle,{}) : bodies_.setHingeMotor(connection->handle,{});
+        if (!ok) return fail(error,"Runtime joint is no longer active: "+id);
+    }
+    connection->servo=servo;
+    if (servo && !driveServo(*connection)) return fail(error,"Cannot drive joint: "+id);
+    error.clear();
+    return true;
+}
+
+bool PlayObjects::driveServo(Connection& connection) {
+    if (!connection.servo) return true;
+    const auto state=bodies_.jointState(connection.handle);
+    if (!state) return true; // An expired constraint is reported inactive, not recreated.
+    const auto& servo=*connection.servo;
+    const bool linear=connection.spec.kind=="slider";
+    const double current=linear ? state->displacementMeters : state->angleRadians*180.0/kPi;
+    double error=servo.target-current;
+    // Unbounded hinges use the shortest angular route. Bounded hinges and
+    // sliders use a signed coordinate so they never try to cross a stop.
+    if (!linear && !connection.spec.limitDegrees) error=std::remainder(error,360.);
+    // Proportional velocity control slows down near the target; Bullet still
+    // owns contacts, inertia, force limits, and the actual movement.
+    const double speed=std::clamp(error*6.0,-servo.maxSpeed,servo.maxSpeed);
+    if (linear) return bodies_.setSliderMotor(connection.handle,physics::SliderMotor{float(speed),float(servo.maxEffort)});
+    return bodies_.setHingeMotor(connection.handle,physics::HingeMotor{float(speed*kPi/180.),float(servo.maxEffort)});
 }
 
 bool PlayObjects::alignPlayer(physics::CollisionWorld& world, const physics::CharacterController& controller,
@@ -292,16 +344,28 @@ bool PlayObjects::step(physics::CollisionWorld& world, float seconds, Vec3 feet,
                 if (!bodies_.state(i).lost && physics::overlaps(probe, bodies_.bounds(i))) push(i);
         }
     }
+    for (auto& connection : connections_) if (!driveServo(connection)) return false;
     if (!bodies_.step(world, seconds, &body, solver != nullptr)) return false;
     impacts_ += bodies_.impacts().size();
     events_.clear();
     if (solver) triggers_.updateNative(*solver, events_, true);
     else triggers_.update(&body, &bodies_, events_, true);
-    for (const auto& event : events_)
+    for (const auto& event : events_) {
+        // Trigger events arrive in stable zone order. If several rules
+        // select different targets in a single tick, the last event wins.
+        // Apply on the next physics tick, not by teleporting the body.
+        if (event.phase != physics::TriggerPhase::Stay) {
+            const auto& trigger = objects_[triggerObjects_[event.zone]].placement;
+            const char* phase = event.phase == physics::TriggerPhase::Enter ? "enter" : "exit";
+            for (auto& connection : connections_) if (connection.servo)
+                for (const auto& rule : connection.servo->actions)
+                    if (rule.trigger==trigger && rule.phase==phase) connection.servo->target=rule.target;
+        }
         if (event.enter) {
             const auto& object = objects_[triggerObjects_[event.zone]];
             messages_.push_back({tick, object.placement, object.trigger->message});
         }
+    }
     return true;
 }
 

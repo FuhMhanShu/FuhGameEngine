@@ -386,6 +386,67 @@ bool parseLevelSliderMotor(const Json& value, std::optional<LevelSliderMotor>& o
     return true;
 }
 
+Json levelServoJson(const std::optional<LevelServo>& servo) {
+    if (!servo) return {};
+    auto value = objectValue();
+    value.obj["target"] = numberValue(servo->target);
+    value.obj["maxSpeed"] = numberValue(servo->maxSpeed);
+    value.obj["maxEffort"] = numberValue(servo->maxEffort);
+    Json actions; actions.type = Json::Type::Array;
+    for (const auto& action : servo->actions) {
+        auto item = objectValue();
+        item.obj["trigger"] = stringValue(action.trigger);
+        item.obj["phase"] = stringValue(action.phase);
+        item.obj["target"] = numberValue(action.target);
+        actions.arr.push_back(std::move(item));
+    }
+    value.obj["actions"] = std::move(actions);
+    return value;
+}
+
+bool parseLevelServo(const Json& value, std::optional<LevelServo>& output, std::string& error) {
+    error.clear();
+    if (value.isNull()) { output.reset(); return true; }
+    if (!value.isObject()) return fail(error, "Servo must be an object or null");
+    auto required = value; required.obj.erase("actions");
+    if (!exactFields(required, {"target","maxSpeed","maxEffort"}) ||
+        !value.at("target").isNumber() || !value.at("maxSpeed").isNumber() || !value.at("maxEffort").isNumber())
+        return fail(error, "Servo requires target, maxSpeed and maxEffort");
+    LevelServo candidate{value.at("target").number,value.at("maxSpeed").number,value.at("maxEffort").number,{}};
+    if (!inRange(candidate.target,-1000.,1000.) || !inRange(candidate.maxSpeed,.01,360.) ||
+        !inRange(candidate.maxEffort,.01,100000.)) return fail(error, "Invalid servo values");
+    if (value.contains("actions")) {
+        const auto& actions = value.at("actions");
+        if (!actions.isArray() || actions.size() > maxServoActions) return fail(error, "Servo actions must be an array of at most 32 rules");
+        for (const auto& item : actions.arr) {
+            if (!exactFields(item,{"trigger","phase","target"}) || !item.at("trigger").isString() ||
+                !item.at("phase").isString() || !item.at("target").isNumber() ||
+                !validId(item.at("trigger").str) || (item.at("phase").str!="enter" && item.at("phase").str!="exit") ||
+                !inRange(item.at("target").number,-1000.,1000.)) return fail(error, "Invalid servo action");
+            candidate.actions.push_back({item.at("trigger").str,item.at("phase").str,item.at("target").number});
+        }
+    }
+    output = std::move(candidate);
+    return true;
+}
+
+bool validateServo(const LevelJoint& joint, const LevelServo& servo, std::string& error) {
+    if (joint.kind != "hinge" && joint.kind != "slider") return fail(error, "Only hinge and slider connections accept servos");
+    const bool linear = joint.kind == "slider";
+    double lower = linear ? -1000. : -179., upper = linear ? 1000. : 179.;
+    if (linear && joint.travelMeters) { lower=(*joint.travelMeters)[0]; upper=(*joint.travelMeters)[1]; }
+    if (!linear && joint.limitDegrees) { lower=-*joint.limitDegrees; upper=*joint.limitDegrees; }
+    if (!inRange(servo.target,lower,upper) || !inRange(servo.maxSpeed,.01,linear ? 20. : 360.) ||
+        !inRange(servo.maxEffort,.01,100000.) || servo.actions.size() > maxServoActions)
+        return fail(error, "Servo target, speed or effort outside joint limits");
+    std::set<std::pair<std::string,std::string>> rules;
+    for (const auto& action : servo.actions)
+        if (!validId(action.trigger) || (action.phase!="enter" && action.phase!="exit") ||
+            !inRange(action.target,lower,upper) || !rules.emplace(action.trigger,action.phase).second)
+            return fail(error, "Invalid or duplicate servo action");
+    return true;
+}
+
 namespace {
 bool validJoint(const LevelJoint& joint, std::string& error) {
     if (!validId(joint.id) || !validId(joint.a) || !validId(joint.b) || joint.a == joint.b)
@@ -413,6 +474,10 @@ bool validJoint(const LevelJoint& joint, std::string& error) {
                 return fail(error, "Slider travel must include zero within +/-1000 m, with at least .01 m of travel");
         }
     } else return fail(error, "Joint kind must be fixed, hinge or slider");
+    if (joint.servo && (joint.motor || joint.sliderMotor || !validateServo(joint,*joint.servo,error))) {
+        if (joint.motor || joint.sliderMotor) return fail(error, "A servo and a velocity motor cannot be active simultaneously");
+        return false;
+    }
     return true;
 }
 }
@@ -433,6 +498,7 @@ Json levelJointJson(const LevelJoint& joint) {
         value.obj["travelMeters"] = std::move(travel);
     }
     if (joint.sliderMotor) value.obj["sliderMotor"] = levelSliderMotorJson(joint.sliderMotor);
+    if (joint.servo) value.obj["servo"] = levelServoJson(joint.servo);
     return value;
 }
 
@@ -440,17 +506,17 @@ bool parseLevelJoint(const Json& value, LevelJoint& output, std::string& error) 
     error.clear();
     // Strip only the known optional fields before checking the required
     // keys; this accepts old documents and rejects arbitrary extra keys.
-    if (!value.isObject() || value.size() > 10) return fail(error, "Invalid joint document fields");
+    if (!value.isObject() || value.size() > 11) return fail(error, "Invalid joint document fields");
     auto required = value;
     required.obj.erase("pivotOffset"); required.obj.erase("motor");
-    required.obj.erase("travelMeters"); required.obj.erase("sliderMotor");
+    required.obj.erase("travelMeters"); required.obj.erase("sliderMotor"); required.obj.erase("servo");
     if (!exactFields(required, {"id","a","b","kind","axis","limitDegrees"}) ||
         !value.at("id").isString() || !value.at("a").isString() || !value.at("b").isString() ||
         !value.at("kind").isString() || !value.at("axis").isString() ||
         (!value.at("limitDegrees").isNull() && !value.at("limitDegrees").isNumber()))
         return fail(error, "Invalid joint document fields");
     LevelJoint candidate{value.at("id").str, value.at("a").str, value.at("b").str,
-        value.at("kind").str, value.at("axis").str, {}, {}, {}, {}, {}};
+        value.at("kind").str, value.at("axis").str, {}, {}, {}, {}, {}, {}};
     if (value.at("limitDegrees").isNumber()) candidate.limitDegrees = value.at("limitDegrees").number;
     if (value.contains("pivotOffset")) {
         std::array<double,3> offset{};
@@ -465,6 +531,7 @@ bool parseLevelJoint(const Json& value, LevelJoint& output, std::string& error) 
         candidate.travelMeters = std::array<double,2>{travel[0].number,travel[1].number};
     }
     if (value.contains("sliderMotor") && !parseLevelSliderMotor(value.at("sliderMotor"), candidate.sliderMotor, error)) return false;
+    if (value.contains("servo") && !parseLevelServo(value.at("servo"),candidate.servo,error)) return false;
     if (!validJoint(candidate, error)) return false;
     output = std::move(candidate);
     return true;
@@ -502,6 +569,8 @@ bool validateLevel(const LevelDocument& level, const Manifest& manifest, std::st
         if (!validJoint(joint, error)) return false;
         if (!ids.count(joint.a) || !ids.count(joint.b))
             return fail(error, "Joint endpoints must be authored placements: " + joint.id);
+        if (joint.servo) for (const auto& rule : joint.servo->actions)
+            if (!ids.count(rule.trigger)) return fail(error, "Servo action trigger must be an authored placement: " + rule.trigger);
         if (!jointIds.insert(joint.id).second ||
             !pairs.insert(std::minmax(joint.a, joint.b)).second)
             return fail(error, "Duplicate joint ID or connection: " + joint.id);

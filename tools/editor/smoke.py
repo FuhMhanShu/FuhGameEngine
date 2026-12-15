@@ -28,7 +28,7 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 36
+assert len(replies[1]["result"]["tools"]) == 38
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
 assert level.read_bytes() == before
@@ -370,6 +370,46 @@ assert slider_states[1]["joints"][0]["displacementMeters"] > .8
 assert slider_states[3]["joints"][0]["displacementMeters"] < slider_states[1]["joints"][0]["displacementMeters"]-.5
 assert slider_states[3]["joints"][0]["runtimeSliderMotor"]["speedMetersPerSecond"] == -1.5
 assert slider_level.read_bytes()==slider_saved, "MCP live motor edits changed project files"
+
+# P3.6: choose a reusable position target and two independent event rules
+# through the actual editor controls. Then play a saved version.
+servo_project=destination/"servo-project"
+shutil.rmtree(servo_project,ignore_errors=True)
+shutil.copytree(project,servo_project)
+servo_level=servo_project/"levels/workshop.json"
+servo_before=servo_level.read_bytes()
+servo_commands=[
+    'body_create {"id":"rail","shape":"box","stationary":true,"size":[0.5,2.4,0.5],"translation":[-2.1,0.1,1]}',
+    'body_create {"id":"lift","shape":"box","size":[1.6,0.3,1.3],"translation":[-0.1,1.3,1]}',
+    'trigger_create {"id":"switch","size":[2,3,2],"once":false,"who":"player","translation":[0,0,0]}',
+    'joint_create {"id":"lift","a":"rail-1","b":"lift-1","kind":"slider","axis":"y","travelMeters":[0,2]}']
+servo_page=["--click","Spiel","--click","Ziele"]
+capture("editor-servo-edit",servo_commands,servo_page+[
+    "--servo-value","speed","1.5","--click","Ziel setzen",
+    "--servo-value","rule","2","--click","Regel hinzufügen",
+    "--joint-select","servo-phase","1","--servo-value","rule","0","--click","Regel hinzufügen"],
+    expect='"phase":"exit"',folder=servo_project,size=(1600,720))
+assert servo_level.read_bytes()==servo_before
+servo_setup=servo_commands+[
+    'joint_set_servo {"id":"lift","servo":{"target":0,"maxSpeed":1.5,"maxEffort":100,"actions":[{"trigger":"switch-1","phase":"enter","target":2},{"trigger":"switch-1","phase":"exit","target":0}]}}',
+    "project_save","game_play",'game_step {"ticks":150}']
+capture("editor-servo-play",servo_setup,servo_page,expect='"runtimeServo":',folder=servo_project,size=(1600,720),minimum_slider_travel=1.9)
+servo_saved=servo_level.read_bytes()
+capture("editor-servo-live",["game_play",'game_step {"ticks":150}'],servo_page+[
+    "--servo-value","target","1","--click","Ziel setzen"],expect="OK game_joint_servo",folder=servo_project)
+assert servo_level.read_bytes()==servo_saved
+servo_requests=[{"jsonrpc":"2.0","id":i+1,"method":"tools/call","params":{"name":name,"arguments":args}}
+    for i,(name,args) in enumerate([("game_play",{}),("game_step",{"ticks":150}),
+    ("game_joint_servo",{"id":"lift","servo":{"target":1,"maxSpeed":1,"maxEffort":100}}),
+    ("game_step",{"ticks":150}),("game_stop",{})])]
+servo_rpc=subprocess.run([str(editor),"--mcp",str(servo_project)],input="\n".join(map(json.dumps,servo_requests))+"\n",
+    text=True,capture_output=True,check=True,timeout=30)
+servo_replies=list(map(json.loads,servo_rpc.stdout.splitlines()))
+assert len(servo_replies)==5 and all(not reply["result"]["isError"] for reply in servo_replies)
+servo_states=[json.loads(reply["result"]["content"][0]["text"]) for reply in servo_replies]
+assert servo_states[1]["joints"][0]["displacementMeters"]>1.9
+assert abs(servo_states[3]["joints"][0]["displacementMeters"]-1)<.05
+assert servo_level.read_bytes()==servo_saved
 
 # Start screen without a project, then "Neues Projekt" with the dungeon template.
 workspace = destination / "workspace"

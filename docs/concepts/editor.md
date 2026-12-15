@@ -82,7 +82,7 @@ Die GL-3.3-Oberfläche nutzt die gepinnten FuhGlGraphics-Widgets und den FuhGLCo
 
 Aufbau des Fensters (Referenzgröße 1120 × 720, dynamisch skalierbar): oben Titel, Status (Projekt, Level, gespeichert/Spiel läuft) und die Knöpfe Spielen/Stopp, Pause/Weiter, Rückgängig, Wiederholen, Speichern und Hilfe; links „Szene“ (Platzierungen) und „Bausteine“ (Manifest-Assets); in der Mitte die „3D-Ansicht“; rechts die Reiter „Objekt“ (Inspector), „Welt“ (Dungeon-Generator), „Räume“ (Raum-Overrides und Spawn-Regeln), „Dinge“ (Epochen-Objekte) und „Spiel“ (Bälle, Kisten, Auslöser); unten „Meldungen“ mit Befehlszeile. Knöpfe haben Tooltips, Meldungen erscheinen als deutsche Sätze (Konsolenbefehle zeigen `OK >`/`FEHLER >` mit JSON). Tastenkürzel: Strg+Z, Strg+Y, Strg+S, Entf (Objekt löschen), Esc (Hilfe schließen). Der Laufzeitpfad für Spiele bleibt GL 3.1. Details zur [Fensteranpassung, Mausumrechnung und 3D-Projektion](editor-window.md) mit Screenshots und Regressionstests. Die [frei steuerbare Editor-Kamera](editor-camera.md) bietet Drehen, Verschieben, Zoom, Übersicht und Objekt-Fokus getrennt vom Spiel.
 
-Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nutzt newline-delimited JSON-RPC 2.0 mit `initialize`, `ping`, `tools/list` und `tools/call`. Beide verwenden dieselbe Session und dieselben stabilen IDs, Validierungen und Commands. Kein Fernzugriff auf eine bereits geöffnete GUI und keine gleichzeitige Bearbeitung desselben Projektordners: der MCP-Host öffnet eine eigene Session. Der Host akzeptiert keine beliebigen Pfade oder ausführbaren Skripte. `project_save` schreibt das Manifest (nur wenn geändert) und das Startlevel; alle anderen Commands bleiben im Speicher. Einzige Ausnahme sind die von `geo_import` heruntergeladenen Dateien. Undo/Redo laufen über die `CommandStack` aus FuhGlGraphics: jede Dokumentänderung ist ein Command mit vollständigem Vorher-/Nachher-Zustand des Level-Dokuments, begrenzt auf 32 Schritte; ein Log hält die letzten 256 Execute-/Undo-/Redo-Einträge. Ein fehlgeschlagenes Undo oder Redo lässt das Dokument unverändert. Undo/Redo stellen auch die Auswahl wieder her. `command_batch` führt bis zu 64 Edit-Edit-Commands (`level_set_transform`, `level_place`, `level_delete`, `level_duplicate`, `level_snap_to_ground`, `world_set_dungeon`, `world_clear`, `level_set_camera`, `dungeon_room_override`, `dungeon_spawn_rules`, `joint_create`, `joint_delete`, `joint_set_motor`, `joint_set_slider_motor`) als eine Transaktion aus: alle gelingen und bilden einen Undo-Schritt, sonst ändert sich nichts. Änderungen ohne Wirkung erzeugen keinen Eintrag. Die Replay-Datensätze (`{"cmd", "arguments"}`) aus `command_history` bauen das Dokument auf dem ungespeicherten Ausgangsprojekt in derselben Reihenfolge wieder auf. Generierte Platzierungen werden über Hybrid-Overrides geändert; Generatoren müssen nativ registriert sein (die Shell liefert noch keine Fachgeneratoren mit).
+Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nutzt newline-delimited JSON-RPC 2.0 mit `initialize`, `ping`, `tools/list` und `tools/call`. Beide verwenden dieselbe Session und dieselben stabilen IDs, Validierungen und Commands. Kein Fernzugriff auf eine bereits geöffnete GUI und keine gleichzeitige Bearbeitung desselben Projektordners: der MCP-Host öffnet eine eigene Session. Der Host akzeptiert keine beliebigen Pfade oder ausführbaren Skripte. `project_save` schreibt das Manifest (nur wenn geändert) und das Startlevel; alle anderen Commands bleiben im Speicher. Einzige Ausnahme sind die von `geo_import` heruntergeladenen Dateien. Undo/Redo laufen über die `CommandStack` aus FuhGlGraphics: jede Dokumentänderung ist ein Command mit vollständigem Vorher-/Nachher-Zustand des Level-Dokuments, begrenzt auf 32 Schritte; ein Log hält die letzten 256 Execute-/Undo-/Redo-Einträge. Ein fehlgeschlagenes Undo oder Redo lässt das Dokument unverändert. Undo/Redo stellen auch die Auswahl wieder her. `command_batch` führt bis zu 64 Edit-Edit-Commands (`level_set_transform`, `level_place`, `level_delete`, `level_duplicate`, `level_snap_to_ground`, `world_set_dungeon`, `world_clear`, `level_set_camera`, `dungeon_room_override`, `dungeon_spawn_rules`, `joint_create`, `joint_delete`, `joint_set_motor`, `joint_set_slider_motor`, `joint_set_servo`) als eine Transaktion aus: alle gelingen und bilden einen Undo-Schritt, sonst ändert sich nichts. Änderungen ohne Wirkung erzeugen keinen Eintrag. Die Replay-Datensätze (`{"cmd", "arguments"}`) aus `command_history` bauen das Dokument auf dem ungespeicherten Ausgangsprojekt in derselben Reihenfolge wieder auf. Generierte Platzierungen werden über Hybrid-Overrides geändert; Generatoren müssen nativ registriert sein (die Shell liefert noch keine Fachgeneratoren mit).
 
 | Tool | Zweck |
 | --- | --- |
@@ -106,6 +106,7 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `joint_create` | Zwei authored Bausteine verbinden (mindestens einer dynamisch); `id`, `a`, `b`, `kind` (fixed/hinge/slider), optional `axis` (x/y/z, Standard z), `limitDegrees` (1–179 oder null), `pivotOffset` (XYZ-Abstand vom Mittelpunkt), `motor` (Scharnier), `travelMeters`, `sliderMotor` (Schieber) |
 | `joint_set_motor` | `id`, `motor`: Scharnier-Antrieb ändern (Undo) oder mit null ausschalten |
 | `joint_set_slider_motor` | `id`, `sliderMotor`: Schiebeantrieb ändern (Undo) oder mit null ausschalten |
+| `joint_set_servo` | `id`, `servo`: Ziel, Tempo, Kraft und optionale Trigger-Regeln setzen, null deaktiviert; Undo |
 | `joint_delete` | Verbindung anhand ihrer ID lösen, Körper bleiben; Undo möglich |
 | `trigger_create` | Auslöser-Zone (`trigger.zone`) als Prefab `prefabs/game/trigger-<n>.json` anlegen; mit `translation` zugleich platzieren |
 | `geo_import` | Echtes Gelände und OSM-Daten für eine Bounding-Box laden und als Level-Welt setzen |
@@ -117,6 +118,7 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `game_step` | `ticks` (1–600 feste 1/60-s-Schritte), optional `move` [x, z], `jump` und `interact` (nächste Tür öffnen/schließen); auch pausiert |
 | `game_joint_motor` | `id`, `motor`: Antrieb im laufenden/pausierten Spiel ändern, ohne das Level zu ändern |
 | `game_joint_slider_motor` | `id`, `sliderMotor`: Schiebeantrieb nur im laufenden/pausierten Spiel ändern |
+| `game_joint_servo` | `id`, `servo`: Zielsteuerung nur in der laufenden/pausierten Play-Sitzung ändern |
 | `game_state` | Laufend/pausiert, Ticks, Spielerposition, Kollisions-Chunks, Entities, Türen, Körper (`backend`, `total`, `moving`, `impacts`, `list` mit Position, Quaternion XYZW und `ccd`/`ccdActive`), Zonen (`fired`, `inside`), `characterCollider` (`capsule`/`envelope`), `triggerEvents` (`enter`/`stay`/`exit` des letzten Ticks) Halterungen (`anchors`: Placement-ID, Mittelpunkt) und Verbindungen (`joints`: `active`, `angleDegrees`, `angularSpeedDegreesPerSecond`, `runtimeMotor`, `displacementMeters`, `linearSpeedMetersPerSecond`, `runtimeSliderMotor`), und die letzten zehn Meldungen |
 | `project_save` | Explizit speichern: Manifest (falls geändert), dann Startlevel |
 
@@ -402,6 +404,21 @@ game_stop
 `runtimeSliderMotor`. Die authored Konfiguration heißt `sliderMotor`.
 Scharnierwerte sind davon getrennt. Eigene Motorwerte werden nicht auf
 Editor-Vorgaben gerundet; **Eigene Werte (KI)** zeigt sie an.
+
+#### Ziele und Auslöser
+
+Der zusätzliche Reiter **Spiel → Ziele** bietet einfache Start-/Ende-Vorgaben
+und freie numerische Ziel-, Tempo- und Kraftwerte. Die Einheiten wechseln mit
+der Verbindung. Eine Zone kann beim Betreten und Verlassen verschiedene
+Ziele wählen; weitere Zonen und Gelenke sind frei kombinierbar.
+**Regel hinzufügen** ersetzt eine vorhandene Regel für dieselbe Zone/Phase;
+**Regel löschen** entfernt nur die gewählte Zuordnung.
+**Ziel setzen** übernimmt die Werte samt vorhandenen Regeln; **Automatik aus**
+entfernt den Servo. Während Play/Pause ändern dieselben Knöpfe nur die Runtime.
+Es gibt keine fest codierten Tür-, Aufzug- oder Levelpfade.
+`game_state.joints` meldet authored `servo` und `runtimeServo`; dessen Ziel
+kann sich durch einen Trigger ändern, ohne das Level zu ändern.
+Siehe [Tutorial 11](../tutorials/11-mechaniken-und-ziele.md) mit Screenshots.
 
 ### Play-Sitzung
 

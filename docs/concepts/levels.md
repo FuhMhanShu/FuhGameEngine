@@ -135,6 +135,19 @@ Beispiel für einen Aufzug mit zwei Metern Weg nach oben ab Ruheposition:
 Alte Level ohne die neuen Felder bleiben lesbar und ihr kanonisches Format
 bleibt unverändert. Reader vor P3.5 können keine Slider-Dokumente lesen.
 
+Ab P3.6 kann ein Scharnier oder Schieber alternativ zu einem
+Geschwindigkeitsmotor einen `servo` mit `target`, `maxSpeed`, `maxEffort`
+und optionalen `actions` enthalten. Die Einheiten entsprechen dem Gelenk
+(Grad, Grad/s, Nm bzw. m, m/s, N). Ziel und alle Aktionsziele müssen
+innerhalb der Grenzen liegen; freie Scharniere erlauben ±179 Grad,
+freie Schieber ±1000 m. Tempo mindestens 0,01, höchstens 360 Grad/s
+bzw. 20 m/s; Kraft/Drehmoment 0,01–100.000. Eine Regel besteht aus
+`trigger` (stabile authored Placement-ID mit genau einer Zone),
+`phase` (enter/exit) und `target`. Bis zu 32 Regeln pro Gelenk,
+je Zone/Phase maximal eine; eine Zone darf mehrere Gelenke steuern.
+Der Trigger behält seine eigenen Filter und Einmal-Semantik.
+Beim Entfernen einer Zone werden betroffene Regeln entfernt (Undo möglich).
+
 Siehe [Editor-Bedienung](editor.md#verbindungen) und
 [Physik-Runtime](physics-engine.md#p32--verbindungen-im-level-und-editor).
 

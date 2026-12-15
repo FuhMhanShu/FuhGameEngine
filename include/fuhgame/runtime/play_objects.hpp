@@ -37,9 +37,11 @@ public:
         project::LevelJoint spec;
         std::optional<std::size_t> a, b; ///< dynamic indices; absent for stationary endpoints
         physics::JointHandle handle;
+        std::optional<project::LevelServo> servo; ///< isolated runtime target and event rules
     };
     const std::vector<Connection>& connections() const noexcept { return connections_; }
     /// Change a live hinge by stable level ID, without altering its authored spec.
+    bool setJointServo(const std::string& id, const std::optional<project::LevelServo>& servo, std::string& error);
     bool setJointSliderMotor(const std::string& id, const std::optional<project::LevelSliderMotor>& motor, std::string& error);
     bool setJointMotor(const std::string& id, const std::optional<project::LevelMotor>& motor, std::string& error);
     /// Refine the chosen spawn onto the native capsule support if available.
@@ -87,6 +89,8 @@ public:
     static physics::Aabb triggerBounds(const project::PlacedGameObject& object) noexcept;
 
 private:
+    /// Compute a bounded velocity from measured solver position each fixed tick.
+    bool driveServo(Connection& connection);
     std::vector<project::PlacedGameObject> objects_;
     physics::DynamicBodies bodies_;
     physics::TriggerZones triggers_;

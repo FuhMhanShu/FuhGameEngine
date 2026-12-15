@@ -458,6 +458,9 @@ bool motorChecks(const fs::path& source) {
         !check(play("game_stop") && play("game_play") && joint().at("runtimeMotor").at("speedDegreesPerSecond").number > 89 &&
         play("game_stop") && !reopened.dirty() && reopened.replayLog().size() == history &&
         fileText(temporary.path / "levels/workshop.json") == bytes, "Restart restores motor and runtime edits never save")) return false;
+    if (!check(play("game_play") && play(R"(game_joint_servo {"id":"drive","servo":{"target":-45,"maxSpeed":90,"maxEffort":100}})") &&
+        play(R"(game_step {"ticks":120})") && std::abs(joint().at("angleDegrees").number+45)<1 &&
+        std::abs(joint().at("angularSpeedDegreesPerSecond").number)<1 && play("game_stop"),"Hinge servo target and settling")) return false;
     return true;
 }
 
@@ -516,6 +519,55 @@ bool sliderChecks(const fs::path& source) {
         std::abs(joint().at("displacementMeters").number)<.001 &&
         play("game_stop") && !reopened.dirty() && reopened.replayLog().size()==history &&
         fileText(temporary.path / "levels/workshop.json")==bytes,"Restart restores authored slider")) return false;
+    return true;
+}
+
+/// The same generic trigger rules can operate any bounded slider or hinge
+/// without prescribing a level layout. Runtime edits stay in the snapshot.
+bool servoChecks(const fs::path& source) {
+    TempDir temporary{makeTemp("fuhgame-servo-test-")};
+    if (temporary.path.empty()) return false;
+    fs::copy(source,temporary.path,fs::copy_options::recursive|fs::copy_options::overwrite_existing);
+    ed::Session session;
+    Json response; std::string error;
+    const auto call=[&](const std::string& command){return session.console(command,response,error);};
+    const auto check=[&](bool ok,const char* message){
+        if(!ok) std::cerr<<message<<": "<<error<<" / "<<fuhglgraphics::io::writeJson(response)<<'\n';
+        return ok;
+    };
+    if (!check(session.open(temporary.path,error) &&
+        call(R"(body_create {"id":"rail","shape":"box","stationary":true,"translation":[-2,3,-2]})") &&
+        call(R"(body_create {"id":"platform","shape":"box","size":[1,0.3,1],"translation":[-0.8,3,-2]})") &&
+        call(R"(trigger_create {"id":"sensor","size":[2,3,2],"once":false,"who":"player","translation":[0,0,0]})") &&
+        call(R"(joint_create {"id":"lift","a":"rail-1","b":"platform-1","kind":"slider","axis":"y","travelMeters":[0,2],"sliderMotor":{"speedMetersPerSecond":1,"maxForce":100}})") &&
+        !call(R"(joint_set_servo {"id":"lift","servo":{"target":3,"maxSpeed":1,"maxEffort":100}})") &&
+        !call(R"(joint_set_servo {"id":"lift","servo":{"target":0,"maxSpeed":1,"maxEffort":100,"actions":[{"trigger":"rail-1","phase":"enter","target":2}]}})") &&
+        call(R"(joint_set_servo {"id":"lift","servo":{"target":0,"maxSpeed":1.5,"maxEffort":100,"actions":[{"trigger":"sensor-1","phase":"enter","target":2},{"trigger":"sensor-1","phase":"exit","target":0}]}})") &&
+        session.level().joints[0].servo && !session.level().joints[0].sliderMotor &&
+        call(R"(level_delete {"id":"sensor-1"})") && session.level().joints[0].servo->actions.empty() &&
+        call("command_undo") && session.level().joints[0].servo->actions.size()==2 && call("project_save"),
+        "Servo validation, mode replacement and trigger deletion/undo")) return false;
+    ed::Session reopened;
+    if (!check(reopened.open(temporary.path,error) && reopened.level().joints[0].servo &&
+        reopened.level().joints[0].servo->actions.size()==2,"Reload servo")) return false;
+    const auto bytes=fileText(temporary.path/"levels/workshop.json");
+    const auto play=[&](const std::string& command){return reopened.console(command,response,error);};
+    if (!fuhgame::physics::World::backendAvailable()) return check(!play("game_play"),"Servo requires Bullet");
+    const auto joint=[&](){return response.at("joints")[0];};
+    if (!check(play("game_play") && play(R"(game_step {"ticks":150})") &&
+        joint().at("runtimeServo").at("target").number==2 &&
+        joint().at("displacementMeters").number>1.95 &&
+        joint().at("servo").at("target").number==0,"Enter target, ease and hold")) return false;
+    if (!check(play(R"(game_step {"ticks":60,"move":[0,-1]})") &&
+        joint().at("runtimeServo").at("target").number==0 &&
+        play(R"(game_step {"ticks":150})") && std::abs(joint().at("displacementMeters").number)<.05,
+        "Exit returns to independent target")) return false;
+    if (!check(!play(R"(game_joint_servo {"id":"lift","servo":{"target":4,"maxSpeed":1,"maxEffort":100}})") &&
+        play(R"(game_joint_servo {"id":"lift","servo":{"target":1,"maxSpeed":1,"maxEffort":100}})") &&
+        play(R"(game_step {"ticks":150})") && std::abs(joint().at("displacementMeters").number-1)<.05 &&
+        play(R"(game_joint_slider_motor {"id":"lift","sliderMotor":{"speedMetersPerSecond":-.5,"maxForce":100}})") &&
+        joint().at("runtimeServo").isNull() && play("game_stop") && !reopened.dirty() &&
+        fileText(temporary.path/"levels/workshop.json")==bytes,"Live override and untouched file")) return false;
     return true;
 }
 
@@ -760,7 +812,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
-    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !jointChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !sliderChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
+    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !jointChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;
@@ -781,7 +833,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 36, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 38, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);
