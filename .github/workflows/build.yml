@@ -76,6 +76,7 @@ jobs:
           timeout 60 ./build/fuhgame_player build/editor-screenshots/servo-project --once
           timeout 60 ./build/fuhgame_player build/editor-screenshots/platform-project --once
           timeout 60 ./build/fuhgame_player build/editor-screenshots/ball-joint-project --once
+          timeout 60 ./build/fuhgame_player build/editor-screenshots/spring-project --once
       - name: Install libraries and CMake packages
         run: cmake --install build --config Release --prefix "${{ runner.temp }}/engine-sdk"
       - name: Configure a separate game project

@@ -209,7 +209,8 @@ bool PlayObjects::build(const std::vector<project::PlacedGameObject>& objects, p
         frame.position = jointPivot(joint, first.center, second.center);
         const auto type = joint.kind == "hinge" ? physics::JointType::Hinge :
             joint.kind == "slider" ? physics::JointType::Slider :
-            joint.kind == "ball" ? physics::JointType::Ball : physics::JointType::Fixed;
+            joint.kind == "ball" ? physics::JointType::Ball :
+            joint.kind == "spring" ? physics::JointType::Spring : physics::JointType::Fixed;
         if (joint.axis == "x") frame.orientation = fromAxisAngle(kPi*.5f, {0,1,0});
         if (joint.axis == "y") frame.orientation = fromAxisAngle(-kPi*.5f, {1,0,0});
         std::optional<physics::HingeLimits> limits;
@@ -222,9 +223,11 @@ bool PlayObjects::build(const std::vector<project::PlacedGameObject>& objects, p
         if (joint.travelMeters) sliderLimits = physics::SliderLimits{float((*joint.travelMeters)[0]),float((*joint.travelMeters)[1])};
         std::optional<physics::SliderMotor> sliderMotor;
         if (joint.sliderMotor) sliderMotor = physics::SliderMotor{float(joint.sliderMotor->speedMetersPerSecond),float(joint.sliderMotor->maxForce)};
-        const auto handle = first.stationary ? bodies_.connectToStatic(second.index, first.index, true, type, frame, limits, motor, sliderLimits, sliderMotor)
-            : second.stationary ? bodies_.connectToStatic(first.index, second.index, false, type, frame, limits, motor, sliderLimits, sliderMotor)
-            : bodies_.connect(first.index, second.index, type, frame, limits, motor, sliderLimits, sliderMotor);
+        std::optional<physics::SpringSettings> spring;
+        if (joint.spring) spring = physics::SpringSettings{float(joint.spring->stiffnessNewtonsPerMeter),float(joint.spring->dampingNewtonSecondsPerMeter),float(joint.spring->equilibriumMeters)};
+        const auto handle = first.stationary ? bodies_.connectToStatic(second.index, first.index, true, type, frame, limits, motor, sliderLimits, sliderMotor, spring)
+            : second.stationary ? bodies_.connectToStatic(first.index, second.index, false, type, frame, limits, motor, sliderLimits, sliderMotor, spring)
+            : bodies_.connect(first.index, second.index, type, frame, limits, motor, sliderLimits, sliderMotor, spring);
         if (!handle) return fail(error, "Cannot create native joint " + joint.id);
         connections_.push_back({joint, first.stationary ? std::nullopt : std::optional<std::size_t>(first.index),
             second.stationary ? std::nullopt : std::optional<std::size_t>(second.index), *handle, joint.servo});

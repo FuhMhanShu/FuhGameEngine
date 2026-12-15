@@ -72,7 +72,7 @@ Json dungeonDocumentJson(const LevelWorld& world) {
 bool mutating(const std::string& tool) {
     return tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
         tool == "level_snap_to_ground" || tool == "level_place" || tool == "world_set_dungeon" || tool == "world_clear" ||
-        tool == "level_set_camera" || tool == "joint_create" || tool == "joint_delete" || tool == "joint_set_motor" || tool == "joint_set_slider_motor" || tool == "joint_set_servo" ||
+        tool == "level_set_camera" || tool == "joint_create" || tool == "joint_delete" || tool == "joint_set_motor" || tool == "joint_set_slider_motor" || tool == "joint_set_servo" || tool == "joint_set_spring" ||
         tool == "dungeon_room_override" || tool == "dungeon_spawn_rules";
 }
 const char* actionName(fuhglgraphics::command::LogEntry::Action action) {
@@ -326,6 +326,19 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         document.joints.push_back(joint);
         response = levelJointJson(joint);
         selectAfter = joint.a;
+        return true;
+    }
+    if (tool == "joint_set_spring" && hasId && exactFields(args, {"id","spring"})) {
+        auto joint = std::find_if(document.joints.begin(),document.joints.end(),
+            [&](const auto& item){ return item.id == args.at("id").str; });
+        if (joint == document.joints.end() || joint->kind != "spring") return fail(error,"Unknown spring joint");
+        LevelSpring spring;
+        if (!parseLevelSpring(args.at("spring"),spring,error)) return false;
+        joint->spring = spring;
+        // The normal document transaction validates travel and rolls back
+        // invalid settings before they can modify history.
+        response = levelJointJson(*joint);
+        selectAfter = selection_;
         return true;
     }
     if (tool == "joint_set_motor" && hasId && exactFields(args, {"id","motor"})) {
@@ -1055,9 +1068,9 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
                 entry.obj["runtimeMotor"] = levelMotorJson(runtimeMotor);
                 // Linear and angular measurements deliberately have distinct
                 // names/units. Never return an angle as a slider distance.
-                entry.obj["displacementMeters"] = nativeState && connection.spec.kind == "slider"
+                entry.obj["displacementMeters"] = nativeState && (connection.spec.kind == "slider" || connection.spec.kind == "spring")
                     ? numberValue(nativeState->displacementMeters) : Json{};
-                entry.obj["linearSpeedMetersPerSecond"] = nativeState && connection.spec.kind == "slider"
+                entry.obj["linearSpeedMetersPerSecond"] = nativeState && (connection.spec.kind == "slider" || connection.spec.kind == "spring")
                     ? numberValue(nativeState->metersPerSecond) : Json{};
                 std::optional<LevelSliderMotor> runtimeSliderMotor;
                 if (nativeState && nativeState->sliderMotor) runtimeSliderMotor = LevelSliderMotor{

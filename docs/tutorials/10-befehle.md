@@ -91,6 +91,16 @@ kanonisch z, ohne Drehbeschränkung. Keine Motoren, Servos oder
 Gelenkgrenzen. `game_state` meldet die Weltpunkte `pivotA` und `pivotB`
 und ihren Abstand `pivotErrorMeters`. Siehe [Tutorial 13](13-kugelgelenke.md).
 
+### Federn und Dämpfer (P3.9)
+
+`joint_create` mit `kind:"spring"`, `axis`, optionalem Pivot
+und `travelMeters` sowie vollständigem `spring`-Objekt:
+`stiffnessNewtonsPerMeter`, `dampingNewtonSecondsPerMeter`,
+`equilibriumMeters`. `joint_set_spring` bearbeitet diese drei
+authored Werte einer Verbindung; Undo/Redo und explizites Speichern.
+`game_state` meldet gemessenen Weg und Geschwindigkeit, nicht
+bloß eine Animation. [Tutorial 14](14-federn-und-daempfer.md).
+
 **Für eigene physikalische Spielmechaniken:** [Tutorial 11: Ziele und Auslöser](11-mechaniken-und-ziele.md).
 
 **Zurück zur Übersicht:** [Alle Tutorials](../README.md)

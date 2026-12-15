@@ -102,8 +102,9 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `prop_catalog` | Epochen-Objekte einer Epoche (`era`) mit Generator-Schlüssel und Familie |
 | `prop_create` | Epochen-Objekt als Prefab `prefabs/props/<id>.json` anlegen und registrieren; mit `translation` zugleich platzieren ([Epochen-Objekte](#epochen-objekte)) |
 | `body_create` | Ball, Kiste oder Halterung (`physics.body`, `stationary:true` für eine feste Box) als Prefab anlegen; mit `translation` zugleich platzieren; `ccd` (Standard `true`) konfiguriert den nativen Kollisionsschutz ([Spiel-Bausteine](#spiel-bausteine)) |
+| `joint_set_spring` | Authored Federwerte per ID ändern (k, c, Ruhelage); undo-fähig, laufender Snapshot bleibt unverändert |
 | `joint_list` | Gespeicherte Verbindungen mit stabilen Platzierungs-IDs lesen |
-| `joint_create` | Zwei authored Bausteine verbinden (mindestens einer dynamisch); `id`, `a`, `b`, `kind` (fixed/hinge/slider/ball), optional `axis` (x/y/z, Standard z), `limitDegrees` (1–179 oder null), `pivotOffset` (XYZ-Abstand vom Mittelpunkt), `motor` (Scharnier), `travelMeters`, `sliderMotor` (Schieber) |
+| `joint_create` | Zwei authored Bausteine verbinden (mindestens einer dynamisch); `id`, `a`, `b`, `kind` (fixed/hinge/slider/ball/spring), optional `axis` (x/y/z, Standard z), `limitDegrees` (1–179 oder null), `pivotOffset` (XYZ-Abstand vom Mittelpunkt), `motor` (Scharnier), `travelMeters`, `sliderMotor` (Schieber), `spring` (Federwerte in SI) |
 | `joint_set_motor` | `id`, `motor`: Scharnier-Antrieb ändern (Undo) oder mit null ausschalten |
 | `joint_set_slider_motor` | `id`, `sliderMotor`: Schiebeantrieb ändern (Undo) oder mit null ausschalten |
 | `joint_set_servo` | `id`, `servo`: Ziel, Tempo, Kraft und optionale Trigger-Regeln setzen, null deaktiviert; Undo |
@@ -335,6 +336,18 @@ und keinen Servo für diese Verbindungsart. Die Körper können sich in
 alle Richtungen um den gemeinsamen Punkt bewegen. Kombiniere mehrere
 Gelenke frei mit anderen Bausteinen. Details und reproduzierbares
 Beispiel: [Tutorial 13](../tutorials/13-kugelgelenke.md).
+
+#### Federn und Dämpfer
+
+Wähle **Feder / Dämpfer** und eine Achse sowie einen freien Pivot.
+Die Felder k (N/m), c (N·s/m) und Ruhe (m) ersetzen den Motor.
+Die Werte sind frei innerhalb der validierten Bereiche. Mit **Feder ändern**
+bearbeitest du die markierte Feder, ohne sie neu verbinden zu müssen.
+Die GUI erzeugt freie Weglänge; eigene Weggrenzen lassen sich per
+`joint_create` mit `travelMeters` setzen. Cyan markiert die Feder.
+Die beiden Körper bewegen sich elastisch entlang der Achse, ohne
+relative Drehung. Ohne aktive Antriebe; andere Gelenke bleiben frei
+kombinierbar. [Tutorial 14](../tutorials/14-federn-und-daempfer.md).
 
 #### Motoren
 

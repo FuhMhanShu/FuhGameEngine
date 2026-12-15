@@ -70,8 +70,95 @@ void validation() {
     joint.motor = HingeMotor{1.f,100.f}; CHECK(!joint.valid()); joint.motor.reset();
     joint.sliderLimits = SliderLimits{-.2f,.4f}; CHECK(!joint.valid()); joint.sliderLimits.reset();
     joint.sliderMotor = SliderMotor{1.f,100.f}; CHECK(!joint.valid()); joint.sliderMotor.reset();
+    joint.type = JointType::Spring;
+    CHECK(!joint.valid());
+    joint.spring = SpringSettings{50.f,10.f,.5f}; CHECK(joint.valid());
+    joint.sliderLimits = SliderLimits{-.2f,.4f}; CHECK(!joint.valid());
+    joint.sliderLimits = SliderLimits{-1.f,1.f}; CHECK(joint.valid());
+    joint.sliderMotor = SliderMotor{1.f,100.f}; CHECK(!joint.valid()); joint.sliderMotor.reset();
+    joint.spring = SpringSettings{0.f,10.f,0.f}; CHECK(joint.valid());
+    joint.spring = SpringSettings{10.f,0.f,0.f}; CHECK(joint.valid());
+    joint.spring = SpringSettings{0.f,0.f,0.f}; CHECK(!joint.valid());
+    joint.spring = SpringSettings{-1.f,10.f,0.f}; CHECK(!joint.valid());
+    joint.spring = SpringSettings{10.f,std::numeric_limits<float>::infinity(),0.f}; CHECK(!joint.valid());
+    joint.spring = SpringSettings{100001.f,0.f,0.f}; CHECK(!joint.valid());
+    joint.spring = SpringSettings{10.f,5.f,0.f};
+    joint.type = JointType::Slider; CHECK(!joint.valid());
+    joint.type = JointType::Ball; CHECK(!joint.valid());
+    joint.spring.reset(); joint.sliderLimits.reset();
     joint.b = joint.a;
     CHECK(!joint.valid());
+}
+void springResponse() {
+    auto world = World::create({{0,0,0}});
+    CHECK(world);
+    const auto anchor = add(*world,MotionType::Static,{0,0,0});
+    const auto body = add(*world,MotionType::Dynamic,{0,0,1});
+    const auto other = add(*world,MotionType::Dynamic,{3,0,0});
+    JointDescription spring;
+    spring.a=anchor; spring.b=body; spring.type=JointType::Spring;
+    spring.worldFrame.position={0,0,.5f};
+    spring.spring=SpringSettings{25.f,8.f,.75f};
+    spring.sliderLimits=SliderLimits{-1.f,1.f};
+    const auto first=world->addJoint(spring);
+    CHECK(first && world->jointState(*first)->spring);
+    // Independent damper on another axis, with no restoring force.
+    spring.b=other; spring.worldFrame.position={1.5f,0,0};
+    spring.worldFrame.orientation=fromAxisAngle(kPi*.5f,{0,1,0});
+    spring.spring=SpringSettings{0.f,8.f,0.f}; spring.sliderLimits.reset();
+    const auto second=world->addJoint(spring);
+    CHECK(second && world->jointCount()==2);
+    CHECK(world->applyImpulse(other,{2,0,0}) && world->applyImpulse(body,{1,0,0}));
+    run(*world,20);
+    const auto moving=world->jointState(*first);
+    CHECK(moving && moving->displacementMeters>.1f && moving->displacementMeters<.9f);
+    CHECK(std::abs(world->state(body)->pose.position.x)<.03f);
+    run(*world,180);
+    const auto settled=world->jointState(*first), damped=world->jointState(*second);
+    CHECK(settled && std::abs(settled->displacementMeters-.75f)<.03f && std::abs(settled->metersPerSecond)<.03f);
+    CHECK(damped && damped->displacementMeters>.04f && std::abs(damped->metersPerSecond)<.03f);
+    CHECK(std::abs(world->state(body)->pose.orientation.w)>.999f);
+    CHECK(!world->setSliderMotor(*first,SliderMotor{1.f,100.f}));
+    CHECK(world->removeJoint(*first) && world->jointState(*second));
+    CHECK(world->remove(anchor) && world->jointCount()==0 && !world->jointState(*second));
+}
+void springDynamicPair() {
+    // Equal masses move equally and oppositely: no hidden world anchor.
+    auto world=World::create({{0,0,0}});
+    CHECK(world);
+    const auto a=add(*world,MotionType::Dynamic,{0,0,-1});
+    const auto b=add(*world,MotionType::Dynamic,{0,0,1});
+    JointDescription spring; spring.type=JointType::Spring; spring.a=a; spring.b=b;
+    spring.spring=SpringSettings{20.f,4.f,.6f};
+    const auto link=world->addJoint(spring); CHECK(link);
+    run(*world,180);
+    const auto first=world->state(a), second=world->state(b);
+    CHECK(first && second && first->pose.position.z < -1.2f && second->pose.position.z > 1.2f);
+    CHECK(std::abs(first->pose.position.z+second->pose.position.z)<.02f);
+    CHECK(std::abs(world->jointState(*link)->displacementMeters-.6f)<.03f);
+    CHECK(world->remove(b) && world->jointCount()==0 && !world->jointState(*link));
+}
+void springStability() {
+    // At extreme authored coefficients the mass-/step-aware Bullet limits
+    // must keep a light body finite, while travel stops remain effective.
+    auto world=World::create({{0,0,0}});
+    CHECK(world);
+    const auto anchor=add(*world,MotionType::Static,{0,0,0});
+    RigidBodyDescription light; light.mass=.1f; light.pose.position={0,0,1};
+    const auto moving=world->add(light); CHECK(moving);
+    JointDescription spring; spring.type=JointType::Spring;
+    spring.a=anchor; spring.b=*moving; spring.worldFrame.position={0,0,.5f};
+    spring.spring=SpringSettings{100000.f,100000.f,.3f};
+    spring.sliderLimits=SliderLimits{-.4f,.4f};
+    const auto connection=world->addJoint(spring); CHECK(connection);
+    CHECK(world->applyImpulse(*moving,{0,0,1.f}));
+    for (int tick=0;tick<600;++tick) {
+        CHECK(world->step(1.f/60.f));
+        const auto state=world->jointState(*connection);
+        CHECK(state && std::isfinite(state->displacementMeters) && std::isfinite(state->metersPerSecond));
+        CHECK(std::abs(state->displacementMeters)<.6f);
+    }
+    CHECK(std::abs(world->jointState(*connection)->displacementMeters-.3f)<.03f);
 }
 void fixedAndLifetime() {
     auto world = World::create();
@@ -123,6 +210,7 @@ void collisionPolicy(JointType type = JointType::Fixed) {
         description.type = type; description.a = a; description.b = b;
         description.worldFrame.position = {.2f,0,0};
         description.collideConnected = collide;
+        if (type == JointType::Spring) description.spring = SpringSettings{25.f,8.f,0.f};
         const auto joint = world->addJoint(description);
         CHECK(joint);
         run(*world, 1);
@@ -366,8 +454,12 @@ int main() {
     fixedAndLifetime();
     collisionPolicy();
     collisionPolicy(JointType::Ball);
+    collisionPolicy(JointType::Spring);
     ballAxes();
     ballChain();
+    springResponse();
+    springDynamicPair();
+    springStability();
     hinge(false);
     hinge(true);
     motorDirection(true);
@@ -377,5 +469,5 @@ int main() {
     sliderDirection(false,true);
     sliderDynamicPair();
     CHECK(std::abs(sliderAcceleration(60)-sliderAcceleration(120))<.025f);
-    std::cout << "Fixed, hinge, slider and ball joints, motor torque/force, limits and ownership passed\n";
+    std::cout << "Fixed, hinge, slider, ball and spring joints, motor torque/force, limits and ownership passed\n";
 }

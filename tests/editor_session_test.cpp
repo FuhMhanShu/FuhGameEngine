@@ -406,6 +406,41 @@ bool anchorChecks(const fs::path& source) {
     return true;
 }
 
+bool springJointChecks(const fs::path& source) {
+    TempDir temporary{makeTemp("fuhgame-spring-joint-")};
+    if (temporary.path.empty()) return false;
+    fs::copy(source,temporary.path,fs::copy_options::recursive|fs::copy_options::overwrite_existing);
+    ed::Session session; Json response; std::string error;
+    const auto call=[&](const std::string& command){return session.console(command,response,error);};
+    const auto check=[&](bool ok,const char* name){if(!ok) std::cerr<<name<<": "<<error<<" / "<<fuhglgraphics::io::writeJson(response)<<'\n';return ok;};
+    if (!check(session.open(temporary.path,error) &&
+        call(R"(body_create {"id":"holder","shape":"box","stationary":true,"translation":[-2,4,0]})") &&
+        call(R"(body_create {"id":"weight","shape":"box","mass":1,"translation":[0,4,0]})") &&
+        !call(R"(joint_create {"id":"bad","a":"holder-1","b":"weight-1","kind":"spring","axis":"y"})") &&
+        call(R"(joint_create {"id":"shock","a":"holder-1","b":"weight-1","kind":"spring","axis":"y","travelMeters":[-2,1],"spring":{"stiffnessNewtonsPerMeter":40,"dampingNewtonSecondsPerMeter":8,"equilibriumMeters":0}})") &&
+        !call(R"(joint_set_spring {"id":"shock","spring":{"stiffnessNewtonsPerMeter":50,"dampingNewtonSecondsPerMeter":8,"equilibriumMeters":2}})") &&
+        session.level().joints[0].spring->equilibriumMeters==0. &&
+        call(R"(joint_set_spring {"id":"shock","spring":{"stiffnessNewtonsPerMeter":20,"dampingNewtonSecondsPerMeter":6,"equilibriumMeters":-0.2}})") &&
+        call("command_undo") && session.level().joints[0].spring->stiffnessNewtonsPerMeter==40. &&
+        call("command_redo") && session.level().joints[0].spring->stiffnessNewtonsPerMeter==20. &&
+        call("project_save"),"Spring create, edit, rollback, undo/redo")) return false;
+    ed::Session reopened;
+    if (!check(reopened.open(temporary.path,error) && reopened.level().joints[0].spring &&
+        reopened.level().joints[0].spring->equilibriumMeters==-.2,"Spring reload")) return false;
+    const auto bytes=fileText(temporary.path/"levels/workshop.json");
+    const auto play=[&](const std::string& command){return reopened.console(command,response,error);};
+    if (!fuhgame::physics::World::backendAvailable()) return check(!play("game_play"),"Spring requires Bullet");
+    return check(play("game_play") && play(R"(game_step {"ticks":180})") &&
+        response.at("joints")[0].at("active").asBool() &&
+        response.at("joints")[0].at("displacementMeters").isNumber() &&
+        response.at("joints")[0].at("displacementMeters").number<-.3 &&
+        response.at("joints")[0].at("angleDegrees").isNull() &&
+        play(R"(joint_set_spring {"id":"shock","spring":{"stiffnessNewtonsPerMeter":100,"dampingNewtonSecondsPerMeter":10,"equilibriumMeters":0}})") &&
+        play("game_state") && response.at("joints")[0].at("spring").at("stiffnessNewtonsPerMeter").number==20 &&
+        play("game_stop") && fileText(temporary.path/"levels/workshop.json")==bytes,
+        "Native spring measurement and isolated play");
+}
+
 bool ballJointChecks(const fs::path& source) {
     TempDir temporary{makeTemp("fuhgame-ball-joint-")};
     if (temporary.path.empty()) return false;
@@ -846,7 +881,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
-    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !jointChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
+    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !jointChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;
@@ -867,7 +902,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 38, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 39, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);

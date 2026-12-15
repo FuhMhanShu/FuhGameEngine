@@ -28,7 +28,7 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 38
+assert len(replies[1]["result"]["tools"]) == 39
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
 assert level.read_bytes() == before
@@ -499,6 +499,45 @@ assert abs(arm["center"][2]-initial_arm["center"][2])>.1
 assert abs(arm["orientation"][3])<.99
 assert ball_level.read_bytes()==ball_saved, "Ball joint play mutated authored level"
 print("Native ball joint GUI, free rotation, pivot constraint, MCP and isolated play passed")
+
+# Passive axial spring/damper: authored SI values through real GUI events,
+# then a separate MCP session measures the settled position and velocity.
+spring_project=destination/"spring-project"
+shutil.rmtree(spring_project,ignore_errors=True)
+shutil.copytree(project,spring_project)
+spring_level=spring_project/"levels/workshop.json"
+spring_before=spring_level.read_bytes()
+spring_commands=[
+    'body_create {"id":"holder","shape":"box","stationary":true,"size":[0.6,0.6,0.6],"translation":[-2.5,3.8,1]}',
+    'body_create {"id":"weight","shape":"box","mass":1,"size":[0.8,0.8,0.8],"bounce":0,"translation":[-0.8,3.8,1]}',
+    'level_select {"id":"holder-1"}']
+spring_controls=joint_page+["--joint-select","kind","9","--joint-select","axis","1",
+    "--spring-value","stiffness","40","--spring-value","damping","8","--spring-value","equilibrium","-0.3","--click","Verbinden",
+    "--spring-value","stiffness","30","--spring-value","equilibrium","-0.5","--click","Feder ändern"]
+spring_edit=capture("editor-spring-edit",spring_commands,spring_controls,
+    expect='"stiffnessNewtonsPerMeter":30',folder=spring_project,size=(1600,720))
+assert spring_level.read_bytes()==spring_before
+spring_setup=spring_commands+[
+    'joint_create {"id":"shock","a":"holder-1","b":"weight-1","kind":"spring","axis":"y","spring":{"stiffnessNewtonsPerMeter":30,"dampingNewtonSecondsPerMeter":8,"equilibriumMeters":-0.5}}',
+    "project_save","game_play",'game_step {"ticks":180}']
+spring_play=capture("editor-spring-play",spring_setup,joint_page,
+    expect='"displacementMeters":',folder=spring_project,size=(1600,720))
+assert spring_edit!=spring_play
+spring_saved=spring_level.read_bytes()
+spring_calls=[("game_play",{}),("game_step",{"ticks":180}),("game_stop",{})]
+spring_requests=[{"jsonrpc":"2.0","id":i+1,"method":"tools/call",
+    "params":{"name":name,"arguments":args}} for i,(name,args) in enumerate(spring_calls)]
+spring_rpc=subprocess.run([str(editor),"--mcp",str(spring_project)],
+    input="\n".join(map(json.dumps,spring_requests))+"\n",text=True,capture_output=True,check=True,timeout=30)
+spring_replies=list(map(json.loads,spring_rpc.stdout.splitlines()))
+assert len(spring_replies)==len(spring_calls) and all(not r["result"]["isError"] for r in spring_replies)
+spring_state=json.loads(spring_replies[1]["result"]["content"][0]["text"])
+shock=spring_state["joints"][0]
+assert shock["kind"]=="spring" and shock["active"] and shock["spring"]["stiffnessNewtonsPerMeter"]==30
+assert abs(shock["displacementMeters"]-(-.5-9.81/30))<.08 and abs(shock["linearSpeedMetersPerSecond"])<.05, shock
+assert shock["angleDegrees"] is None and shock["runtimeSliderMotor"] is None
+assert spring_level.read_bytes()==spring_saved
+print("Native spring GUI, SI coefficients, equilibrium, damping, MCP and isolated play passed")
 
 # Start screen without a project, then "Neues Projekt" with the dungeon template.
 workspace = destination / "workspace"

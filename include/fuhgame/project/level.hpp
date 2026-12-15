@@ -143,6 +143,15 @@ constexpr std::size_t maxServoActions = 32;
 fuhglgraphics::io::Json levelServoJson(const std::optional<LevelServo>& servo);
 bool parseLevelServo(const fuhglgraphics::io::Json& value, std::optional<LevelServo>& output, std::string& error);
 
+/// Authored axial spring settings in SI units. Zero stiffness or damping
+/// is allowed independently, but at least one must be positive.
+struct LevelSpring {
+    double stiffnessNewtonsPerMeter = 100, dampingNewtonSecondsPerMeter = 10, equilibriumMeters = 0;
+    bool valid() const noexcept;
+};
+fuhglgraphics::io::Json levelSpringJson(const LevelSpring& spring);
+bool parseLevelSpring(const fuhglgraphics::io::Json& value, LevelSpring& output, std::string& error);
+
 /// A connection between two authored placements, each containing exactly
 /// one physics.body, at least one dynamic. Its default pivot is their
 /// centre-of-mass midpoint at play start; an optional world-axis offset
@@ -151,14 +160,15 @@ bool parseLevelServo(const fuhglgraphics::io::Json& value, std::optional<LevelSe
 /// limit in degrees. Stable placement IDs survive save, undo and replay.
 struct LevelJoint {
     std::string id, a, b;
-    std::string kind = "fixed"; ///< fixed, hinge, slider or ball
+    std::string kind = "fixed"; ///< fixed, hinge, slider, ball or spring
     std::string axis = "z";     ///< x, y or z (fixed/ball always z; no axis)
     std::optional<double> limitDegrees; ///< hinge only, 1..179; absent = free
     std::optional<std::array<double, 3>> pivotOffset; ///< metres from rest midpoint; absent = zero
     std::optional<LevelMotor> motor; ///< hinge only; absent = passive
-    std::optional<std::array<double,2>> travelMeters; ///< slider only: lower, upper relative to rest; absent = free
+    std::optional<std::array<double,2>> travelMeters; ///< slider/spring: lower, upper relative to rest; absent = free
     std::optional<LevelSliderMotor> sliderMotor; ///< slider only; absent = passive
     std::optional<LevelServo> servo; ///< exclusive with constant velocity motors
+    std::optional<LevelSpring> spring; ///< required for spring joints
 };
 /// Validate shape-specific target, speed, effort and rule uniqueness.
 bool validateServo(const LevelJoint& joint, const LevelServo& servo, std::string& error);
