@@ -153,6 +153,8 @@ public:
         if (!uiRoot.create() || !viewport_.create(viewWidth, viewHeight) || !renderer_.create()) return false;
         fuhgl::render::shapes::box(proxy_, {0.6f,0.6f,0.6f}, {0.22f,0.65f,0.79f});
         fuhgl::render::shapes::box(triggerBar_, {0.5f,0.5f,0.5f}, {0.25f,0.95f,0.35f});
+        fuhgl::render::shapes::box(fixedJointMesh_, {0.5f,0.5f,0.5f}, {1.f,0.72f,0.16f});
+        fuhgl::render::shapes::box(hingeJointMesh_, {0.5f,0.5f,0.5f}, {0.79f,0.35f,1.f});
         fuhgl::render::shapes::box(triggerSpent_, {0.5f,0.5f,0.5f}, {0.55f,0.58f,0.6f});
         const auto& character = session_.play().characterSettings();
         player_.setMeshData(fuhgame::runtime::PlayObjects::characterMesh(character, false));
@@ -290,6 +292,7 @@ public:
         buildRoomsTab();
         buildThingsTab();
         buildGameTab();
+        buildJointTab();
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
@@ -311,7 +314,7 @@ public:
         // grow in both directions but cap vertical expansion to stay compact.
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
-        for (auto* p : {generator_, roomsTab_, thingsTab_, gameTab_, help_, consolePanel_})
+        for (auto* p : {generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -417,9 +420,9 @@ public:
             control->fontScale = editor_style::typography(1.f, uiRoot.scale);
             cameraRight -= controlWidth+4.f;
         }
-        for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_})
+        for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_})
             panel->rect = layout.inspector();
-        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -790,6 +793,26 @@ public:
         input.mouseButton(fuhgl::MouseButton::Left, fuhgl::Action::Release);
         return hit;
     }
+    /// Scripted regression entry point: choose an actual popup row via the
+    /// same native-position adapter as a child's mouse, not by setting Property.
+    bool clickJointCombo(editor_window::Input& input, const std::string& field, int row) {
+        ui::ComboBox* box = field == "first" ? jointA_ : field == "second" ? jointB_ :
+                            field == "kind" ? jointKind_ : field == "axis" ? jointAxis_ : nullptr;
+        uiRoot.layout();
+        if (!jointTab_->visible || !box || !box->enabled || row < 0 ||
+            row >= int(box->items.size()) || row >= box->maxVisibleItems ||
+            int(box->items.size()) > box->maxVisibleItems) return false;
+        const auto click = [&](float x, float y) {
+            input.moveLogical(x,y);
+            input.mouseButton(fuhgl::MouseButton::Left,fuhgl::Action::Press);
+            input.mouseButton(fuhgl::MouseButton::Left,fuhgl::Action::Release);
+        };
+        if (!box->isOpen()) click(box->abs.x+box->abs.w*.5f,box->abs.y+box->abs.h*.5f);
+        if (!box->isOpen()) return false;
+        const auto popup = box->popupRect();
+        click(popup.x+popup.w*.5f,popup.y+2.f+(row+.5f)*box->itemHeight);
+        return !box->isOpen() && box->selected.get()==row;
+    }
     /// Presses the visible, enabled button with this caption through the UI dispatch.
     bool click(editor_window::Input& input, const std::string& caption) { return clickCaption(uiRoot, input, caption); }
     void message(const std::string& text) { say(text); }
@@ -959,6 +982,7 @@ private:
         tab_ = index;
         objectTab_->visible = index == 0; generator_->visible = index == 1; roomsTab_->visible = index == 2;
         thingsTab_->visible = index == 3; gameTab_->visible = index == 4;
+        jointTab_->visible = false;
         for (int i = 0; i < tabCount; ++i) static_cast<editor_style::Button*>(tabButtons_[i])->active = i == index;
         if(help_) updateTools();
     }
@@ -1244,8 +1268,11 @@ private:
             placeGame(item, at);
         });
         place.tooltip = "Stellt den ausgewählten Baustein in die Mitte (im Dungeon: in den Eingang)";
-        const char* tips[] = {"Beim Spielen: Lauf gegen Ball", "oder Kiste, dann schiebst du sie."};
-        for (int i = 0; i < 2; ++i) addLabel(g,{0,368.f+i*18.f,266,18},tips[i],1.f).color = {0.62f,0.68f,0.75f,1.f};
+        button(g,{0,372,266,30},"Verbindungen", [this] {
+            gameTab_->visible = false;
+            jointTab_->visible = true;
+            refreshJoints();
+        }).tooltip = "Verbinde zwei Bälle oder Kisten fest oder mit einem Scharnier.";
         addLabel(g,{0,423,110,18},"Kamera:",1.f);
         levelCamera_ = &g.add<editor_style::ComboBox>(); levelCamera_->rect = {112,418,154,26}; levelCamera_->itemHeight = 22;
         levelCamera_->fontScale = 1.f; levelCamera_->items = {"hinter dir", "von oben", "aus den Augen"};
@@ -1257,6 +1284,121 @@ private:
             command(std::string("level_set_camera {\"camera\":\"") + names[std::clamp(levelCamera_->selected.get(), 0, 2)] + "\"}");
         });
     }
+    void buildJointTab() {
+        auto& panel = tabPanel("VERBINDUNGEN");
+        jointTab_ = &panel;
+        button(panel,{0,0,266,28},"Zurück zu Spiel",[this]{ showTab(4); });
+        addLabel(panel,{0,38,266,18},"1. Zwei Bausteine wählen",1.f);
+        auto combo = [&](float y, const char* text) -> editor_style::ComboBox* {
+            addLabel(panel,{0,y+6,76,18},text,1.f);
+            auto& box = panel.add<editor_style::ComboBox>();
+            box.rect = {78,y,188,28}; box.itemHeight = 24; box.fontScale = 1.f;
+            return &box;
+        };
+        jointA_ = combo(59,"Erster");
+        jointB_ = combo(93,"Zweiter");
+        jointA_->tooltip = jointB_->tooltip = "Hier stehen nur Bausteine mit genau einem Physik-Körper.";
+        addLabel(panel,{0,133,266,18},"2. Wie verbinden?",1.f);
+        jointKind_ = combo(155,"Art");
+        jointKind_->items = {"Fest", "Scharnier 90 Grad", "Scharnier frei"};
+        jointKind_->selected = 0;
+        jointKind_->tooltip = "Fest: wie zusammengeklebt. Scharnier: wie ein Gelenk, begrenzt oder frei.";
+        jointAxis_ = combo(189,"Achse");
+        jointAxis_->items = {"X (waagerecht)", "Y (senkrecht)", "Z (waagerecht)"};
+        jointAxis_->selected = 2;
+        jointAxis_->tooltip = "Um diese Achse darf sich das Scharnier drehen.";
+        jointCreate_ = &button(panel,{0,225,266,30},"Verbinden",[this]{ createJoint(); });
+        addLabel(panel,{0,263,266,18},"Deine Verbindungen",1.f);
+        jointList_ = &panel.add<ui::ListBox>(); jointList_->rect = {0,286,266,108};
+        jointList_->itemHeight = 24; jointList_->fontScale = 1.f;
+        jointRemove_ = &button(panel,{0,402,266,30},"Verbindung lösen",[this] {
+            const int index = jointList_->selected.get();
+            if (index < 0 || index >= int(session_.level().joints.size())) return;
+            auto args = objectJson(); args.obj["id"] = stringJson(session_.level().joints[std::size_t(index)].id);
+            invoke("joint_delete",args);
+        });
+        jointHint_ = &addLabel(panel,{0,441,266,18},"Gold = fest, Lila = Scharnier",1.f);
+        jointHint_->color = editor_style::mutedText;
+        for (auto* control : {jointA_,jointB_,jointKind_}) control->selected.onChanged().connect([this]{ updateJointControls(); });
+        jointList_->selected.onChanged().connect([this]{ updateJointControls(); });
+    }
+
+    /// Keep endpoint choices by stable ID across edits and undo, never by
+    /// transient body indices. Exclude generated/multi-body/trigger placements.
+    void refreshJoints() {
+        const auto previous = [&](ui::ComboBox* box) -> std::string {
+            const auto index = box->selected.get();
+            return index >= 0 && index < int(jointBodyIds_.size()) ? jointBodyIds_[std::size_t(index)] : std::string{};
+        };
+        const auto oldA = previous(jointA_), oldB = previous(jointB_);
+        const int oldRow = jointList_->selected.get();
+        jointBodyIds_.clear();
+        for (const auto& placement : session_.level().authored) {
+            const auto count = std::count_if(session_.gameObjects().begin(), session_.gameObjects().end(), [&](const auto& object) {
+                return object.placement == placement.id && object.body.has_value();
+            });
+            if (count == 1) jointBodyIds_.push_back(placement.id);
+        }
+        jointA_->items = jointB_->items = jointBodyIds_;
+        const auto choose = [&](const std::string& id, int fallback) {
+            const auto found = std::find(jointBodyIds_.begin(), jointBodyIds_.end(), id);
+            return found == jointBodyIds_.end() ? (fallback < int(jointBodyIds_.size()) ? fallback : -1)
+                                              : int(found - jointBodyIds_.begin());
+        };
+        jointA_->selected = choose(oldA,0); jointB_->selected = choose(oldB,1);
+        jointList_->items.clear();
+        for (const auto& joint : session_.level().joints)
+            jointList_->items.push_back((joint.kind == "fixed" ? "Fest: " : "Scharnier: ") + joint.a + " + " + joint.b);
+        jointList_->selected = jointList_->items.empty() ? -1 : std::clamp(oldRow, 0, int(jointList_->items.size())-1);
+        updateJointControls();
+    }
+
+    void updateJointControls() {
+        if (!jointCreate_) return;
+        const bool editing = !session_.play().running();
+        const int a = jointA_->selected.get(), b = jointB_->selected.get();
+        const bool two = a >= 0 && b >= 0 && a != b && a < int(jointBodyIds_.size()) && b < int(jointBodyIds_.size());
+        bool duplicate = false;
+        if (two) for (const auto& joint : session_.level().joints) {
+            const auto& first = jointBodyIds_[std::size_t(a)];
+            const auto& second = jointBodyIds_[std::size_t(b)];
+            duplicate |= (joint.a == first && joint.b == second) || (joint.a == second && joint.b == first);
+        }
+        jointA_->enabled = jointB_->enabled = editing && !jointBodyIds_.empty();
+        jointKind_->enabled = editing;
+        jointAxis_->enabled = editing && jointKind_->selected.get() != 0;
+        jointCreate_->enabled = editing && two && !duplicate && session_.level().joints.size() < fuhgame::project::maxLevelJoints;
+        jointRemove_->enabled = editing && jointList_->selected.get() >= 0 && jointList_->selected.get() < int(jointList_->items.size());
+        jointHint_->text = !editing ? "Zum Ändern: Spiel stoppen" : jointBodyIds_.size() < 2 ? "Stelle zuerst zwei Bausteine hin."
+            : duplicate ? "Diese beiden sind schon verbunden." : "Gold = fest, Lila = Scharnier";
+    }
+
+    void createJoint() {
+        if (!jointCreate_->enabled) return;
+        const auto a = jointA_->selected.get(), b = jointB_->selected.get();
+        std::string id;
+        for (std::size_t n = 1; n <= fuhgame::project::maxLevelJoints; ++n) {
+            id = "connection-" + std::to_string(n);
+            if (std::none_of(session_.level().joints.begin(), session_.level().joints.end(),
+                    [&](const auto& joint){ return joint.id == id; })) break;
+        }
+        auto args = objectJson();
+        args.obj["id"] = stringJson(id);
+        args.obj["a"] = stringJson(jointBodyIds_[std::size_t(a)]);
+        args.obj["b"] = stringJson(jointBodyIds_[std::size_t(b)]);
+        const int kind = jointKind_->selected.get();
+        args.obj["kind"] = stringJson(kind == 0 ? "fixed" : "hinge");
+        if (kind != 0) {
+            const char* axes[] = {"x","y","z"};
+            args.obj["axis"] = stringJson(axes[std::clamp(jointAxis_->selected.get(),0,2)]);
+            if (kind == 1) {
+                Json limit; limit.type = Json::Type::Number; limit.number = 90;
+                args.obj["limitDegrees"] = limit;
+            }
+        }
+        invoke("joint_create",args);
+    }
+
     void placeGame(int item, math::Vec3 at) {
         if (item < 0 || item >= 4) return;
         const std::string kind = gameKinds_[item];
@@ -1293,6 +1435,12 @@ private:
     }
     std::string gamePlacedName_;
     ui::Panel* gameTab_ = nullptr;
+    ui::Panel* jointTab_ = nullptr;
+    ui::ComboBox *jointA_ = nullptr, *jointB_ = nullptr, *jointKind_ = nullptr, *jointAxis_ = nullptr;
+    ui::ListBox* jointList_ = nullptr;
+    ui::Button *jointCreate_ = nullptr, *jointRemove_ = nullptr;
+    ui::Label* jointHint_ = nullptr;
+    std::vector<std::string> jointBodyIds_;
     DragListBox* gameList_ = nullptr;
     ui::Slider *gameSize_ = nullptr, *gameDrop_ = nullptr, *gameBounce_ = nullptr;
     ui::LineEdit* gameMessage_ = nullptr;
@@ -1304,7 +1452,7 @@ private:
     int cameraMode_ = 0;            ///< play camera: 0 behind, 1 above, 2 eyes (key C)          ///< list item being dragged
     std::size_t messagesShown_ = 0; ///< trigger messages already shown in this run
     std::map<std::string, fuhgl::render::Mesh> bodyMeshes_; ///< by shape and size
-    fuhgl::render::Mesh triggerBar_, triggerSpent_, triggerOccupied_;
+    fuhgl::render::Mesh triggerBar_, triggerSpent_, triggerOccupied_, fixedJointMesh_, hingeJointMesh_;
     const fuhgl::render::Mesh& bodyMeshFor(const fuhgame::physics::BodySettings& s) {
         std::ostringstream key;
         key << int(s.shape) << '/' << s.halfExtents.x << '/' << s.halfExtents.y << '/' << s.halfExtents.z;
@@ -1345,6 +1493,7 @@ private:
                 addZoneEdges(triggers.zone(i).bounds, outline, draws);
             }
         }
+        std::map<std::string, math::Vec3> restCenters;
         for (const auto& original : session_.gameObjects()) {
             drawn.insert(original.placement);
             if (running) continue;
@@ -1359,6 +1508,7 @@ private:
             if (object.body) {
                 const auto s = PlayObjects::bodySettings(object);
                 const float lift = s.shape == fuhgame::physics::BodyShape::Ball ? s.halfExtents.x : s.halfExtents.y;
+                restCenters[object.placement] = object.origin + math::Vec3{0,lift,0};
                 const auto initial=PlayObjects::bodySettings(original);
                 const auto ratio=math::Vec3{s.halfExtents.x/std::max(.0001f,initial.halfExtents.x),
                     s.halfExtents.y/std::max(.0001f,initial.halfExtents.y),s.halfExtents.z/std::max(.0001f,initial.halfExtents.z)};
@@ -1374,6 +1524,25 @@ private:
                 draws.push_back({&selected_,nullptr,math::translate({object.origin.x, 0.02f, object.origin.z}) *
                     math::scale(math::Vec3{(r+0.15f)/0.6f, 0.02f/0.6f, (r+0.15f)/0.6f})});
             }
+        }
+        // Preview the connection, not a physical rod: it follows unsaved
+        // transform gestures, and is omitted in play mode.
+        if (!running) for (const auto& joint : session_.level().joints) {
+            const auto a = restCenters.find(joint.a), b = restCenters.find(joint.b);
+            if (a == restCenters.end() || b == restCenters.end()) continue;
+            const auto delta = b->second - a->second;
+            const float length = math::length(delta);
+            const auto middle = (a->second + b->second)*.5f;
+            math::Quat rotation;
+            if (length > 0.0001f) {
+                const auto direction = delta / length;
+                const auto axis = math::cross(math::Vec3{0,0,1}, direction);
+                if (math::length(axis) > .0001f) rotation = math::fromAxisAngle(std::acos(std::clamp(direction.z,-1.f,1.f)),axis);
+                else if (direction.z < 0.f) rotation = math::fromAxisAngle(math::kPi,{0,1,0});
+            }
+            const auto* mesh = joint.kind == "fixed" ? &fixedJointMesh_ : &hingeJointMesh_;
+            draws.push_back({mesh,nullptr,math::translate(middle)*math::toMat4(rotation)*math::scale({.09f,.09f,std::max(length,.18f)})});
+            draws.push_back({mesh,nullptr,math::translate(middle)*math::scale({.20f,.20f,.20f})});
         }
     }
     /// New trigger messages of the running game go to the message box.
@@ -1442,7 +1611,7 @@ private:
         help_ = &h; h.visible = false;
         const char* steps[] = {
             "1. Bauen: Zieh einen Baustein (links), ein Ding (Reiter \"Dinge\") oder einen Ball, eine Kiste "
-            "oder einen Auslöser (Reiter \"Spiel\") in die 3D-Ansicht.",
+            "oder einen Auslöser (Reiter \"Spiel\") in die 3D-Ansicht. Verbinden: Spiel > Verbindungen.",
             "2. Ansicht: Ziehen dreht, Umschalt+ziehen schiebt, Mausrad zoomt. \"Übersicht\" setzt die Kamera zurück.",
             "3. Ändern: Klick ein Objekt in der 3D-Ansicht an. Wähle Schieben, Drehen oder Größe und ziehe die farbigen Griffe. Esc bricht ab.",
             "4. Dungeon: Im Reiter \"Welt\" stellst du alles ein und drückst \"Erzeugen\". \"Würfeln\" baut einen neuen.",
@@ -1858,6 +2027,8 @@ private:
     }
     /// Plain-language confirmation of a UI action (the console shows raw JSON).
     std::string friendly(const std::string& name, const Json& result) const {
+        if (name == "joint_create") return "Verbunden! Drück Spielen und probiere es aus.";
+        if (name == "joint_delete") return "Verbindung gelöst. Beide Bausteine bleiben da.";
         if (name == "body_create" || name == "trigger_create")
             return gamePlacedName_.empty() ? "Baustein angelegt: " + result.at("asset").str + "."
                 : gamePlacedName_ + " hingestellt. Drück \"Spielen\" und schau, was passiert!";
@@ -1912,6 +2083,7 @@ private:
         apply_->enabled = duplicate_->enabled = delete_->enabled = !session_.selection().empty();
         snap_->enabled = !session_.selection().empty() && (session_.world() || session_.dungeon());
         refreshGenerator();
+        refreshJoints();
         Json info; std::string error;
         assets_->items.clear(); assetIds_.clear();
         const auto& world = session_.level().world;
@@ -2142,6 +2314,7 @@ int main(int argc, char** argv) {
         std::cerr << "Usage: fuhgame_editor [PROJECT_DIR] [--new FOLDER [--name NAME] [--template leer|dungeon]] [--projects DIR]\n"
                      "       [--size WIDTH HEIGHT] [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL]\n"
                      "       [--room N] [--rule N] [--view-click X Y] [--view-orbit DX DY] [--view-pan DX DY] [--view-zoom STEPS]\n"
+                     "       [--joint-select first|second|kind|axis ROW]\n"
                      "       [--object-click ID] [--gizmo-drag X|Y|Z|Alle AMOUNT] [--gizmo-cancel X|Y|Z|Alle AMOUNT]  OR  --mcp PROJECT_DIR\n"
                      "       [--resize-from WINDOW_W WINDOW_H FRAMEBUFFER_W FRAMEBUFFER_H] (repeatable, screenshot only)\n"
                      "Without PROJECT_DIR the start screen creates or opens a project.\n";
@@ -2200,6 +2373,14 @@ int main(int argc, char** argv) {
             clicks.push_back({6, {}, std::strtof(argv[++i], nullptr), 0});
         }
         else if(arg=="--object-click" && i+1<argc) clicks.push_back({9,argv[++i]});
+        else if(arg=="--joint-select" && i+2<argc) {
+            const std::string field = argv[i+1];
+            char* end = nullptr;
+            const long row = std::strtol(argv[i+2],&end,10);
+            if (end == argv[i+2] || *end != '\0' || row < 0 || row > 7 ||
+                (field != "first" && field != "second" && field != "kind" && field != "axis")) return 2;
+            clicks.push_back({10,field,float(row)}); i+=2;
+        }
         else if((arg=="--gizmo-drag" || arg=="--gizmo-cancel") && i+2<argc) {
             clicks.push_back({arg=="--gizmo-drag"?7:8,argv[i+1],std::strtof(argv[i+2],nullptr),0.f});i+=2;
         }
@@ -2309,7 +2490,8 @@ int main(int argc, char** argv) {
         input.synchronize(outputGeometry);
         if ((!drags.empty() || !clicks.empty()) && !shell.frame(input.geometry(), &target, 1.f/60.f)) return 1; // camera + layout
         for (const auto& action : clicks)
-            if (!(action.kind >= 7 ? (shell.frame(input.geometry(),&target,0.f) &&
+            if (!(action.kind == 10 ? shell.clickJointCombo(input,action.text,int(action.x)) :
+                  action.kind >= 7 ? (shell.frame(input.geometry(),&target,0.f) &&
                                        (action.kind==9?shell.clickPlacement(input,action.text):
                                          shell.simulateGizmo(input,action.text,action.x,action.kind==8))) :
                   action.kind >= 4 ? (shell.frame(input.geometry(), &target, 0.f) &&

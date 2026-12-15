@@ -107,6 +107,21 @@ struct LevelWorld {
     LevelDungeon dungeon;        ///< Only for kind Dungeon (geo fields stay empty).
 };
 
+/// A connection between two authored placements, each containing exactly
+/// one physics.body. Its pivot is their centre-of-mass midpoint at play start.
+/// A hinge rotates around a world axis at creation, with an optional symmetric
+/// limit in degrees. Stable placement IDs survive save, undo and replay.
+struct LevelJoint {
+    std::string id, a, b;
+    std::string kind = "fixed"; ///< fixed or hinge
+    std::string axis = "z";     ///< x, y or z (fixed always z)
+    std::optional<double> limitDegrees; ///< hinge only, 1..179; absent = free
+};
+constexpr std::size_t maxLevelJoints = 256;
+/// Shared strict JSON contract for project documents and editor/MCP tools.
+fuhglgraphics::io::Json levelJointJson(const LevelJoint& joint);
+bool parseLevelJoint(const fuhglgraphics::io::Json& value, LevelJoint& output, std::string& error);
+
 struct LevelDocument {
     /// v2 adds "world"; v1 documents load with world = null and save as v2.
     static constexpr int currentFormatVersion = 2;
@@ -118,6 +133,7 @@ struct LevelDocument {
     std::vector<GeneratedOverride> overrides;
     std::optional<LevelWorld> world;
     LevelCamera camera = LevelCamera::Behind;
+    std::vector<LevelJoint> joints; ///< optional v2 field; absent = no connections
 };
 
 /// A trusted generator must deterministically produce placements in a stable

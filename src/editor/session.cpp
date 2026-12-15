@@ -72,7 +72,7 @@ Json dungeonDocumentJson(const LevelWorld& world) {
 bool mutating(const std::string& tool) {
     return tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
         tool == "level_snap_to_ground" || tool == "level_place" || tool == "world_set_dungeon" || tool == "world_clear" ||
-        tool == "level_set_camera" ||
+        tool == "level_set_camera" || tool == "joint_create" || tool == "joint_delete" ||
         tool == "dungeon_room_override" || tool == "dungeon_spawn_rules";
 }
 const char* actionName(fuhglgraphics::command::LogEntry::Action action) {
@@ -153,7 +153,8 @@ bool Session::prepare(const State& state, const std::filesystem::path& root,
         !instantiateLevel(state.level, state.manifest, generators_, schemas, root, database, factories,
                           candidate->bindings, candidate->graph, candidate->instance, error) ||
         !bakeLevelPeriodProps(candidate->registry, candidate->instance, candidate->props, error) ||
-        !collectGameObjects(candidate->registry, candidate->instance, candidate->games, error)) return false;
+        !collectGameObjects(candidate->registry, candidate->instance, candidate->games, error) ||
+        !fuhgame::runtime::PlayObjects::validateJoints(candidate->games, state.level.joints, error)) return false;
     if (state.level.world && state.level.world->kind == LevelWorldKind::Dungeon) {
         auto encoded = io::writeJson(dungeonDocumentJson(*state.level.world), 0);
         if (encoded != dungeonKey_ || !dungeonCache_) {
@@ -313,6 +314,29 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         if (change == document.overrides.end()) document.overrides.push_back({existing->id, std::move(replacement)});
         else change->replacement = std::move(replacement);
     };
+    if (tool == "joint_create") {
+        // Use the same strict field parser as saved levels; only the two
+        // optional hinge settings receive defaults in the interactive API.
+        if (!args.isObject()) return fail(error, "joint_create expects an object");
+        Json normalized = args;
+        if (!normalized.contains("axis")) normalized.obj["axis"] = stringValue("z");
+        if (!normalized.contains("limitDegrees")) normalized.obj["limitDegrees"] = Json{};
+        LevelJoint joint;
+        if (!parseLevelJoint(normalized, joint, error)) return false;
+        document.joints.push_back(joint);
+        response = levelJointJson(joint);
+        selectAfter = joint.a;
+        return true;
+    }
+    if (tool == "joint_delete" && hasId && exactFields(args, {"id"})) {
+        auto joint = std::find_if(document.joints.begin(), document.joints.end(),
+            [&](const auto& item) { return item.id == args.at("id").str; });
+        if (joint == document.joints.end()) return fail(error, "Unknown joint");
+        response = levelJointJson(*joint);
+        document.joints.erase(joint);
+        selectAfter = selection_;
+        return true;
+    }
     if (tool == "level_set_transform" && hasId && exactFields(args, {"id", "translation", "rotation-degrees", "scale"})) {
         if (!existing) return fail(error, "Unknown placement");
         auto placement = *existing;
@@ -338,8 +362,12 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
     }
     if (tool == "level_delete" && hasId && exactFields(args, {"id"})) {
         if (!existing) return fail(error, "Unknown placement");
-        if (authored != document.authored.end()) document.authored.erase(authored);
-        else overrideGenerated(std::nullopt); // Removal override; the ID stays reserved.
+        if (authored != document.authored.end()) {
+            document.authored.erase(authored);
+            // The complete before/after document restores connections on undo.
+            document.joints.erase(std::remove_if(document.joints.begin(), document.joints.end(),
+                [&](const auto& joint) { return joint.a == existing->id || joint.b == existing->id; }), document.joints.end());
+        } else overrideGenerated(std::nullopt); // Removal override; the ID stays reserved.
         response = object({{"deleted", stringValue(existing->id)}});
         return true;
     }
@@ -947,6 +975,16 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
             result.obj["bodies"] = object({{"backend", stringValue(bodies.usingBullet() ? "bullet" : "lightweight")}, {"total", numberValue(double(bodies.count()))},
                 {"moving", numberValue(double(bodies.movingCount()))}, {"impacts", numberValue(double(objects->impacts()))},
                 {"list", list}});
+            auto joints = arrayValue();
+            for (const auto& connection : objects->connections()) {
+                auto entry = levelJointJson(connection.spec);
+                const auto nativeState = bodies.jointState(connection.handle);
+                entry.obj["active"] = boolean(bool(nativeState));
+                entry.obj["angleDegrees"] = nativeState && connection.spec.kind == "hinge"
+                    ? numberValue(nativeState->angleRadians * 180.0 / fuhgl::math::kPi) : Json{};
+                joints.arr.push_back(std::move(entry));
+            }
+            result.obj["joints"] = std::move(joints);
             result.obj["characterCollider"] = stringValue(bodies.usingBullet() ? "capsule" : "envelope");
             auto phases = arrayValue();
             for (const auto& event : objects->triggerEvents()) {
@@ -1074,6 +1112,10 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         response = object({{"name", stringValue(manifest_.name)}, {"projectId", stringValue(manifest_.projectId)},
             {"level", stringValue(level_.id)}, {"dirty", boolean(dirty())}, {"assets", assets}, {"world", world},
             {"camera", stringValue(levelCameraName(level_.camera))}});
+    } else if (tool == "joint_list" && noArgs()) {
+        auto list = arrayValue();
+        for (const auto& joint : level_.joints) list.arr.push_back(levelJointJson(joint));
+        response = object({{"joints", list}});
     } else if (tool == "level_list" && noArgs()) {
         auto list = arrayValue();
         for (const auto& item : placements_) list.arr.push_back(placementJson(item));

@@ -117,11 +117,18 @@ Json toolCatalog() {
         schema(obj({{"size", size}, {"once", boolType}, {"message", obj({{"type", str("string")}, {"maxLength", numberValue(200)}})},
             {"who", enumOf({str("player"), str("things"), str("any")})}, {"id", id}, {"translation", triple}}), arrayValue()));
     const auto step = obj({{"type", str("object")}, {"properties", obj({{"tool", obj({{"type", str("string")},
-        {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground"), str("level_place"), str("world_set_dungeon"), str("world_clear"), str("level_set_camera"), str("dungeon_room_override"), str("dungeon_spawn_rules")})}})}, {"arguments", obj({{"type", str("object")}})}})},
+        {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground"), str("level_place"), str("world_set_dungeon"), str("world_clear"), str("level_set_camera"), str("dungeon_room_override"), str("dungeon_spawn_rules"), str("joint_create"), str("joint_delete")})}})}, {"arguments", obj({{"type", str("object")}})}})},
         {"required", arr({str("tool")})}, {"additionalProperties", boolean(false)}});
     const auto batch = schema(obj({{"label", obj({{"type", str("string")}, {"maxLength", numberValue(128)}})},
         {"commands", obj({{"type", str("array")}, {"items", step}, {"minItems", numberValue(1)}, {"maxItems", numberValue(64)}})}}),
         arr({str("commands")}));
+    add("joint_list", "List saved fixed and hinge connections by stable placement IDs.", empty);
+    add("joint_create", "Connect two authored placements with exactly one physics.body each. Fixed locks all motion; hinge rotates around a world axis with optional symmetric limit in degrees (default free). Pivot is the rest-centre midpoint. Undoable; Bullet required to play.",
+        schema(obj({{"id", id}, {"a", id}, {"b", id}, {"kind", enumOf({str("fixed"), str("hinge")})},
+            {"axis", enumOf({str("x"), str("y"), str("z")})},
+            {"limitDegrees", obj({{"type", arr({str("number"), str("null")})}, {"minimum", numberValue(1)}, {"maximum", numberValue(179)}})}}),
+            arr({str("id"),str("a"),str("b"),str("kind")})));
+    add("joint_delete", "Remove a saved connection by ID without deleting its bodies. Undoable.", idSchema);
     add("command_batch", "Apply several edit tools as one transaction: all succeed and form one undo step, or nothing changes.", batch);
     add("command_undo", "Undo one document edit (a batch counts as one).", empty);
     add("command_redo", "Redo one document edit (a batch counts as one).", empty);

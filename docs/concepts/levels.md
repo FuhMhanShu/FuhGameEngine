@@ -72,6 +72,40 @@ Euler-Konvention sind dieselben wie bei
 Manifest registrierter Asset-ID sein. Das Varianten-Dokument wird später
 gegen die Basis-Prefab-Datei geprüft.
 
+## Physik-Verbindungen (optionales v2-Feld)
+
+`joints` verbindet zwei **authored** Placement-IDs mit jeweils genau einer
+`physics.body`-Komponente. Die Level-Datei speichert keine Bullet-Handles.
+Fehlt das Feld, besitzt das Level keine Verbindungen; alte v1/v2-Dateien
+bleiben lesbar. Ein älterer Editor ohne diese Erweiterung kann Level mit
+`joints` nicht öffnen. Leere Listen werden beim Speichern weggelassen.
+
+```json
+"joints": [
+  {"id":"link","a":"box-a","b":"box-b","kind":"fixed","axis":"z","limitDegrees":null},
+  {"id":"hinge","a":"box-b","b":"ball","kind":"hinge","axis":"y","limitDegrees":90}
+]
+```
+
+- Maximal 256 Verbindungen pro Level; stabile, eindeutige IDs und höchstens
+  eine Verbindung je ungeordnetem Paar. Beide Endpunkte müssen verschieden sein.
+- `fixed`: feste Verbindung, Achse `z`, Grenze `null`.
+- `hinge`: Drehachse `x`, `y` oder `z` in Weltkoordinaten, symmetrischer
+  Winkelbereich von minus bis plus `limitDegrees` (1–179 Grad), `null` für frei.
+- Der Mittelpunkt zwischen den beiden Schwerpunkt-Ruhepositionen ist der
+  Verbindungspunkt. Er wird beim Start von Editor-Spielbetrieb und Player
+  berechnet; Solver-Laufzeitdaten ändern niemals das Dokument.
+- Die Dokumentprüfung validiert IDs und Felder ohne Datei-I/O. Die
+  Materialisierungsprüfung verlangt genau einen dynamischen Körper pro
+  Endpunkt; Trigger, statische Deko, generierte Objekte und Mehrkörper-Prefabs
+  sind in dieser Stufe nicht zulässig.
+- Löschen eines Endpunkts im Editor entfernt die zugehörigen Verbindungen;
+  Undo stellt Objekt und Verbindungen gemeinsam wieder her. Duplizieren
+  eines Körpers kopiert keine Verbindung.
+
+Siehe [Editor-Bedienung](editor.md#verbindungen) und
+[Physik-Runtime](physics-engine.md#p32--verbindungen-im-level-und-editor).
+
 ## Geo-Welt (v2)
 
 `world` legt echtes Gelände unter die Platzierungen. Das Level speichert nur

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 namespace fuhgame::runtime {
 namespace {
@@ -92,8 +93,37 @@ physics::Aabb PlayObjects::triggerBounds(const project::PlacedGameObject& object
     return {object.origin - Vec3{half.x, 0.f, half.z}, object.origin + Vec3{half.x, 2.f * half.y, half.z}};
 }
 
+bool PlayObjects::validateJoints(const std::vector<project::PlacedGameObject>& objects,
+        const std::vector<project::LevelJoint>& joints, std::string& error) {
+    if (joints.size() > project::maxLevelJoints) return fail(error, "Too many level joints");
+    std::set<std::string> ids;
+    std::set<std::pair<std::string,std::string>> pairs;
+    for (const auto& joint : joints) {
+        project::LevelJoint parsed;
+        if (!project::parseLevelJoint(project::levelJointJson(joint), parsed, error)) return false;
+        if (!ids.insert(joint.id).second || !pairs.insert(std::minmax(joint.a,joint.b)).second)
+            return fail(error, "Duplicate joint ID or connection: " + joint.id);
+        for (const auto* endpoint : {&joint.a, &joint.b}) {
+            const auto count = std::count_if(objects.begin(), objects.end(), [&](const auto& object) {
+                return object.placement == *endpoint && object.body.has_value();
+            });
+            if (count != 1) return fail(error, "Joint " + joint.id + ": " + *endpoint + " needs exactly one physics.body");
+        }
+    }
+    error.clear();
+    return true;
+}
+
 bool PlayObjects::build(const std::vector<project::PlacedGameObject>& objects, physics::CollisionWorld& world,
                         std::string& error) {
+    return build(objects, world, error, {});
+}
+
+bool PlayObjects::build(const std::vector<project::PlacedGameObject>& objects, physics::CollisionWorld& world,
+        std::string& error, const std::vector<project::LevelJoint>& joints) {
+    if (!validateJoints(objects, joints, error)) return false;
+    if (!joints.empty() && !physics::World::backendAvailable())
+        return fail(error, "Level connections require the Bullet physics backend");
     *this = PlayObjects{};
     objects_ = objects;
     // Bullet is the standard game runtime when compiled in. A build without
@@ -122,6 +152,31 @@ bool PlayObjects::build(const std::vector<project::PlacedGameObject>& objects, p
             if (!triggers_.add(zone, index)) return fail(error, "Cannot add the trigger zone of " + object.placement);
             triggerObjects_.push_back(i);
         }
+    }
+    // Resolve only after all dynamic bodies exist. Each joint starts at the
+    // midpoint of their authoritative rest centres; no authored transforms move.
+    const auto bodyIndex = [&](const std::string& id) {
+        for (std::size_t i = 0; i < bodyObjects_.size(); ++i)
+            if (objects_[bodyObjects_[i]].placement == id) return i;
+        return bodyObjects_.size();
+    };
+    for (const auto& joint : joints) {
+        const auto a = bodyIndex(joint.a), b = bodyIndex(joint.b);
+        if (a == bodyObjects_.size() || b == bodyObjects_.size())
+            return fail(error, "Cannot resolve joint " + joint.id);
+        physics::BodyPose frame;
+        frame.position = (restCenters_[a] + restCenters_[b]) * .5f;
+        const auto type = joint.kind == "hinge" ? physics::JointType::Hinge : physics::JointType::Fixed;
+        if (joint.axis == "x") frame.orientation = fromAxisAngle(kPi*.5f, {0,1,0});
+        if (joint.axis == "y") frame.orientation = fromAxisAngle(-kPi*.5f, {1,0,0});
+        std::optional<physics::HingeLimits> limits;
+        if (joint.limitDegrees) {
+            const float radians = float(*joint.limitDegrees) * kPi / 180.f;
+            limits = physics::HingeLimits{-radians, radians};
+        }
+        const auto handle = bodies_.connect(a, b, type, frame, limits);
+        if (!handle) return fail(error, "Cannot create native joint " + joint.id);
+        connections_.push_back({joint, a, b, *handle});
     }
     error.clear();
     return true;

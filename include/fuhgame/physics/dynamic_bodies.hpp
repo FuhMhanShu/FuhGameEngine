@@ -64,6 +64,12 @@ public:
     /// Resolve a live solver handle to a gameplay body, if owned here.
     std::optional<std::size_t> bodyIndex(BodyHandle handle) const noexcept;
 
+    /// Connect two live gameplay bodies without exposing mutable solver handles.
+    /// The caller specifies a world frame; Bullet owns the actual constraint.
+    std::optional<JointHandle> connect(std::size_t a, std::size_t b, JointType type,
+                                       const BodyPose& frame, std::optional<HingeLimits> limits = {});
+    std::optional<JointState> jointState(JointHandle handle) const noexcept;
+
     /// Adds the body and its follower box to `world` (which must outlive this).
     bool add(const BodySettings& settings, fuhgl::math::Vec3 center, CollisionWorld& world, std::size_t& index);
     std::size_t count() const noexcept { return bodies_.size(); }

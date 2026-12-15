@@ -322,7 +322,7 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
             const physics::StaticBox box{{prop.bounds.minimum, prop.bounds.maximum}};
             if (box.bounds.valid() && !collision.addBox(box)) return fail(error, "Cannot add a prop collider");
         }
-        return state->objects.build(gameObjects, collision, error);
+        return state->objects.build(gameObjects, collision, error, level.joints);
     };
     float originX = 0.f, originZ = 0.f;
     bool spawnPlacement = false;

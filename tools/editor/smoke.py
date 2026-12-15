@@ -28,7 +28,7 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 29
+assert len(replies[1]["result"]["tools"]) == 32
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
 assert level.read_bytes() == before
@@ -228,6 +228,41 @@ played = capture("m4-editor-play", ['body_create {"shape":"ball","size":[0.8,0.8
                                     'trigger_create {"message":"Geschafft!","translation":[0,0,-5]}', "game_play",
                                     'game_step {"ticks":70}', 'game_step {"ticks":60,"move":[0,-1]}'],
                  expect='"text":"Geschafft!"', folder=things)
+# Real GUI clicks create a fixed connection and a hinge through popup rows.
+# The same commands are then used by an AI/script to save and play. Compare rendered markers,
+# then remove the fixed link through the panel and prove undo restores it.
+joint_project = destination / "joint-project"
+shutil.rmtree(joint_project, ignore_errors=True)
+shutil.copytree(project, joint_project)
+joint_level = joint_project / "levels/workshop.json"
+joint_before = joint_level.read_bytes()
+joint_commands = ['body_create {"shape":"box","size":[0.7,0.7,0.7],"bounce":0,"translation":[-2,2,1]}',
+                  'level_place {"prefabAsset":"box-1","id":"second","translation":[-0.6,2,1]}',
+                  'body_create {"shape":"ball","size":[0.8,0.8,0.8],"translation":[1,2,1]}',
+                  'level_select {"id":"box-1-1"}']
+joint_page = ["--click", "Spiel", "--click", "Verbindungen"]
+before_link = capture("editor-joints-unconnected", joint_commands, joint_page, folder=joint_project)
+after_link = capture("editor-joints-fixed", joint_commands, joint_page + ["--click", "Verbinden"],
+                     expect='"id":"connection-1"', folder=joint_project)
+assert before_link != after_link, "GUI connection did not render a marker"
+removed_link = capture("editor-joints-removed", joint_commands,
+                       joint_page + ["--click", "Verbinden", "--click", "Verbindung lösen"],
+                       expect="OK joint_delete", folder=joint_project)
+assert removed_link == before_link, "Removing a connection changed the rendered bodies"
+hinge_command = 'joint_create {"id":"hinge","a":"second","b":"ball-1-1","kind":"hinge","axis":"z","limitDegrees":90}'
+both = capture("editor-joints-both", joint_commands,
+               joint_page + ["--click", "Verbinden", "--joint-select", "first", "1",
+                             "--joint-select", "second", "2", "--joint-select", "kind", "1",
+                             "--joint-select", "axis", "2", "--click", "Verbinden"],
+               expect='"kind":"hinge","limitDegrees":90', folder=joint_project, size=(1600,720))
+assert joint_level.read_bytes() == joint_before, "Joint editing implicitly saved"
+# Save only this test copy, then play using the persisted links.
+capture("editor-joints-play", joint_commands + [hinge_command,
+        'joint_create {"id":"fixed","a":"box-1-1","b":"second","kind":"fixed"}',
+        "project_save", "game_play", 'game_step {"ticks":90}'],
+        expect='"active":true', folder=joint_project)
+assert len(json.loads(joint_level.read_text(encoding="utf-8"))["joints"]) == 2
+
 # Start screen without a project, then "Neues Projekt" with the dungeon template.
 workspace = destination / "workspace"
 shutil.rmtree(workspace, ignore_errors=True)

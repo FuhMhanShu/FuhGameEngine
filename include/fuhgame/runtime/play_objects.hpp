@@ -26,6 +26,19 @@ class PlayObjects {
 public:
     /// Adds every body (with its follower box) to `world`, which must outlive this.
     bool build(const std::vector<project::PlacedGameObject>& objects, physics::CollisionWorld& world, std::string& error);
+    /// Build with authored connections. Endpoint validation precedes native
+    /// allocation; an unavailable backend is reported rather than dropping joints.
+    bool build(const std::vector<project::PlacedGameObject>& objects, physics::CollisionWorld& world,
+               std::string& error, const std::vector<project::LevelJoint>& joints);
+    /// Validate exactly one body per endpoint in the materialized level.
+    static bool validateJoints(const std::vector<project::PlacedGameObject>& objects,
+                               const std::vector<project::LevelJoint>& joints, std::string& error);
+    struct Connection {
+        project::LevelJoint spec;
+        std::size_t a, b; ///< body indices, not placement indices
+        physics::JointHandle handle;
+    };
+    const std::vector<Connection>& connections() const noexcept { return connections_; }
     /// Refine the chosen spawn onto the native capsule support if available.
     /// With a lightweight build the already validated spawn stays unchanged.
     bool alignPlayer(physics::CollisionWorld& world, const physics::CharacterController& controller,
@@ -70,6 +83,7 @@ private:
     physics::TriggerZones triggers_;
     std::vector<std::size_t> bodyObjects_, triggerObjects_;
     std::vector<fuhgl::math::Vec3> restCenters_;
+    std::vector<Connection> connections_;
     std::vector<PlayMessage> messages_;
     std::vector<physics::TriggerEvent> events_;
     std::uint64_t impacts_ = 0;

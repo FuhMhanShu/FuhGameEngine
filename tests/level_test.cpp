@@ -324,6 +324,30 @@ int main() {
                !validateLevel(badCell, geoManifest, error) && !validateLevel(geoAsset, geoManifest, error), "Reject invalid dungeon", error) ||
         !check(!decodeLevel(R"({"formatVersion":2,"id":"d","mode":"authored","authored":[],"generator":null,"overrides":[],"world":{"kind":"dungeon","seed":1}})",
                             geoManifest, dungeonReloaded, error), "Dungeon needs every parameter", error)) return 1;
+    // Optional v2 member: legacy levels retain their exact empty-joint
+    // representation, malformed or dangling joint data never replaces output.
+    auto connected = authored;
+    connected.authored.push_back(placement("other",7));
+    connected.joints = {{"link","manual","other","hinge","x",45.}};
+    LevelDocument jointReloaded;
+    if (!check(encodeLevel(connected, manifest, encoded, error) && decodeLevel(encoded, manifest, jointReloaded, error) &&
+               jointReloaded.joints.size()==1 && jointReloaded.joints[0].axis=="x" &&
+               jointReloaded.joints[0].limitDegrees==45. &&
+               encodeLevel(jointReloaded, manifest, roundtrip, error) && encoded==roundtrip,
+               "Joint document roundtrip", error)) return 1;
+    auto badJoint = connected; badJoint.joints[0].b="generated-0";
+    auto duplicateJoint = connected; duplicateJoint.joints.push_back({"reverse","other","manual","fixed","z",{}});
+    auto badAxis = connected; badAxis.joints[0].axis="diagonal";
+    auto badLimit = connected; badLimit.joints[0].limitDegrees=std::numeric_limits<double>::quiet_NaN();
+    if (!check(!validateLevel(badJoint,manifest,error) && !validateLevel(duplicateJoint,manifest,error) &&
+               !validateLevel(badAxis,manifest,error) && !validateLevel(badLimit,manifest,error),
+               "Reject dangling, duplicate and invalid joints",error)) return 1;
+    Json malformedJointDocument;
+    if (!fuhglgraphics::io::parseJson(encoded,malformedJointDocument)) return 1;
+    malformedJointDocument.obj["joints"] = json(R"([{"id":"invalid","a":"manual","b":"other","kind":"hinge","axis":"x","limitDegrees":0}])");
+    if (!check(!decodeLevel(fuhglgraphics::io::writeJson(malformedJointDocument),manifest,jointReloaded,error) &&
+               jointReloaded.joints.size()==1 && jointReloaded.joints[0].id=="link",
+               "Invalid saved joints preserve the previous document",error)) return 1;
     std::cout << "Level modes, deterministic overrides, document paths, prefab hierarchy and rollback passed\n";
     return 0;
 }
