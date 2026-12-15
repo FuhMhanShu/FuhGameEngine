@@ -101,9 +101,9 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `level_set_camera` | Start-Kamera des Levels (`behind`, `above`, `eyes`); im Level-Dokument als optionales `camera`, fehlt = `behind` |
 | `prop_catalog` | Epochen-Objekte einer Epoche (`era`) mit Generator-Schlüssel und Familie |
 | `prop_create` | Epochen-Objekt als Prefab `prefabs/props/<id>.json` anlegen und registrieren; mit `translation` zugleich platzieren ([Epochen-Objekte](#epochen-objekte)) |
-| `body_create` | Ball oder Kiste (`physics.body`) als Prefab `prefabs/game/<shape>-<n>.json` anlegen; mit `translation` zugleich platzieren; `ccd` (Standard `true`) konfiguriert den nativen Kollisionsschutz ([Spiel-Bausteine](#spiel-bausteine)) |
+| `body_create` | Ball, Kiste oder Halterung (`physics.body`, `stationary:true` für eine feste Box) als Prefab anlegen; mit `translation` zugleich platzieren; `ccd` (Standard `true`) konfiguriert den nativen Kollisionsschutz ([Spiel-Bausteine](#spiel-bausteine)) |
 | `joint_list` | Gespeicherte Verbindungen mit stabilen Platzierungs-IDs lesen |
-| `joint_create` | Zwei dynamische authored Bausteine verbinden; `id`, `a`, `b`, `kind` (fixed/hinge), optional `axis` (x/y/z, Standard z), `limitDegrees` (1–179 oder null) |
+| `joint_create` | Zwei authored Bausteine verbinden (mindestens einer dynamisch); `id`, `a`, `b`, `kind` (fixed/hinge), optional `axis` (x/y/z, Standard z), `limitDegrees` (1–179 oder null), `pivotOffset` (XYZ-Abstand vom Mittelpunkt) |
 | `joint_delete` | Verbindung anhand ihrer ID lösen, Körper bleiben; Undo möglich |
 | `trigger_create` | Auslöser-Zone (`trigger.zone`) als Prefab `prefabs/game/trigger-<n>.json` anlegen; mit `translation` zugleich platzieren |
 | `geo_import` | Echtes Gelände und OSM-Daten für eine Bounding-Box laden und als Level-Welt setzen |
@@ -113,7 +113,7 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `game_play`, `game_stop` | Isolierte Play-Sitzung des aktuellen (auch ungespeicherten) Levels starten/beenden; ohne Welt auf flachem Boden |
 | `game_pause` | `{"paused": bool}`: Spieltakt anhalten/fortsetzen |
 | `game_step` | `ticks` (1–600 feste 1/60-s-Schritte), optional `move` [x, z], `jump` und `interact` (nächste Tür öffnen/schließen); auch pausiert |
-| `game_state` | Laufend/pausiert, Ticks, Spielerposition, Kollisions-Chunks, Entities, Türen, Körper (`backend`, `total`, `moving`, `impacts`, `list` mit Position, Quaternion XYZW und `ccd`/`ccdActive`), Zonen (`fired`, `inside`), `characterCollider` (`capsule`/`envelope`), `triggerEvents` (`enter`/`stay`/`exit` des letzten Ticks) Verbindungen (`joints`: `active`, `angleDegrees`), und die letzten zehn Meldungen |
+| `game_state` | Laufend/pausiert, Ticks, Spielerposition, Kollisions-Chunks, Entities, Türen, Körper (`backend`, `total`, `moving`, `impacts`, `list` mit Position, Quaternion XYZW und `ccd`/`ccdActive`), Zonen (`fired`, `inside`), `characterCollider` (`capsule`/`envelope`), `triggerEvents` (`enter`/`stay`/`exit` des letzten Ticks) Halterungen (`anchors`: Placement-ID, Mittelpunkt) und Verbindungen (`joints`: `active`, `angleDegrees`), und die letzten zehn Meldungen |
 | `project_save` | Explizit speichern: Manifest (falls geändert), dann Startlevel |
 
 Der Headless-Test `editor_session` prüft Validierung, Rollback, Undo/Redo, Transaktionen, Log, Replay, History-Grenze, Save/Reload und MCP. Der Ubuntu-Smoke startet echte StdIO-MCP-Requests und rendert den Editor vor und nach einem KI-Command in einen GL-Framebuffer. `tools/editor/smoke.py` prüft Pixel und die unveränderten Projektdateien und erzeugt PNG-Aufnahmen. Der [Player](../entwickler.md#player-mit-geo-welt) startet ein so gespeichertes Projekt. Noch offen: Live-Nachweis der Overpass-Abfrage, Wasserflächen und Materialien in der Geo-Vorschau, vollständige Abnahme großer Welten, vollständiger Szenenbaum, assetbasierte Mesh-/Materialvorschau, Asset-Import, weitere Komponenten, langfristige Performance. Der Dungeon-Stil bleibt unabhängig. Die [direkte Objektbearbeitung](editor-gizmos.md) ergänzt die Shell um Picking und transaktionale Transformationsgriffe.
@@ -239,8 +239,8 @@ Noch offen: bewegliche Teile (Türflügel, Deckel) als Gameplay, LOD-Wechsel, fe
 
 ### Spiel-Bausteine
 
-Der Reiter „Spiel“ bietet Ball, Kiste, schwere Kiste (20 kg) und Auslöser-Zone. Einstellungen: „Größe“
-(0,2–3 m), „Fallhöhe“ (0–8 m über dem Zielpunkt), „Sprungkraft“ (`bounce`) sowie für Zonen „Meldung“,
+Der Reiter „Spiel“ bietet Ball, Kiste, schwere Kiste (20 kg), Auslöser-Zone und Halterung. Einstellungen: „Größe“
+(0,2–3 m), „Starthöhe“ (0–8 m über dem Zielpunkt), „Sprungkraft“ (`bounce`) sowie für Zonen „Meldung“,
 „Nur einmal“ und wer auslöst („nur Spieler“, „nur Dinge“, „alle“).
 Die Checkbox „Schutz vor Durchrutschen“ ist für Bälle/Kisten standardmäßig an. Sie setzt den
 MCP-/Prefab-Wert `ccd` und hilft schnellen Körpern, nicht durch dünne Wände zu tunneln.
@@ -256,10 +256,12 @@ in der Play-Sitzung fallen und drehen sich native Körper, belegte Zonen werden 
 Einmal-Zonen grau. Beim Eintritt erscheint die Nachricht unter „Meldungen“. `runtime::PlayObjects`
 verbindet die GL-freie Physik mit den Komponenten: Standard ist Bullet (native Starrkörper, Kapsel-Sweeps,
 exakte diskrete Sensor-Overlaps), der explizite Build ohne Bullet behält die frühere Hüllkasten-Abfrage.
-Der Player verwendet denselben Adapter. Für Skripte zieht `--drag game:ball|box|heavy|trigger X Y` einen
+Der Player verwendet denselben Adapter. Für Skripte zieht `--drag game:ball|box|heavy|trigger|anchor X Y` einen
 Baustein. Details und reproduzierbare Screenshots: [Physik-Konzept](physics-engine.md#p2--native-charakterkapsel-und-trigger-dritte-lieferung).
 
 ![Reiter „Spiel“](../images/tutorial/spiel-bausteine.png)
+
+![Feste Halterung aus der Spiel-Bausteinliste](../images/editor-anchor-toolbox.png)
 
 ![Native Charakterkapsel in einer aktiven Zone](../images/physics-character-36.png)
 
@@ -269,13 +271,16 @@ Noch offen: vollständige Rotations-/Sensor-CCD, weitere Gelenktypen, Collider-G
 
 ### Verbindungen
 
-Zwei Bälle oder Kisten können zusammenbleiben oder sich wie ein Gelenk drehen:
+Zwei Spiel-Bausteine können zusammenbleiben oder sich wie ein Gelenk drehen.
+Eine blaue **Halterung** bleibt an ihrer Position; ein Ball oder eine Kiste kann daran hängen.
 
 1. Stelle zwei Spiel-Bausteine hin. Öffne im Reiter **Spiel** die Schaltfläche **Verbindungen**.
 2. Wähle den ersten und zweiten Baustein. „Fest“ verbindet sie wie Kleber.
    „Scharnier 90 Grad“ lässt sie um bis zu 90 Grad in jede Richtung drehen;
    „Scharnier frei“ begrenzt die Drehung nicht. Bei Scharnieren wählst du die Drehachse.
-3. Drücke **Verbinden**. Eine goldene Linie (fest) oder eine lila Linie
+3. Wähle den Punkt: **In der Mitte**, **Am ersten**, **Am zweiten** oder **Selbst bestimmen**.
+   Für den letzten Fall gib X/Y/Z-Abstände in Metern von der Mitte ein; Y ist die Höhe.
+   Drücke **Verbinden**. Eine goldene Linie (fest) oder eine lila Linie
    (Scharnier) zeigt die Verbindung im Bearbeitungsmodus.
 4. Spiele das Level. **Verbindung lösen** trennt die markierte Verbindung,
    ohne eines der Objekte zu löschen. Rückgängig funktioniert auch hier.
@@ -288,14 +293,23 @@ Die Linien sind Editor-Markierungen, keine zusätzliche Kollisionsgeometrie.
 Der Spielbetrieb verwendet native Bullet-Verbindungen und zeigt die echten
 Körperposen. Ohne Bullet bleibt das Erstellen möglich; das Spielen eines
 Levels mit Verbindungen meldet ausdrücklich, dass das Backend fehlt.
-Der Verbindungspunkt wird automatisch aus den beiden Körpermitten berechnet.
-Eine frei platzierbare Gelenkachse und feste Weltanker sind spätere Schritte.
+Der farbige Würfel zeigt den tatsächlichen Verbindungspunkt. Ein eigener Punkt ist ein
+Abstand vom Mittelpunkt und folgt ihm beim Verschieben der Objekte. Auch eine Halterung
+ist eine echte Kollisionsbox; nur die direkt verbundenen Körper kollidieren nicht miteinander.
+Zwei Halterungen können nicht verbunden werden. Um einen vorhandenen Punkt neu zu setzen,
+löse die Verbindung und verbinde erneut.
+
+![Feste Halterung und versetztes Scharnier im Editor](../images/editor-anchor-offset.png)
+
+![Pendel während der Simulation](../images/editor-anchor-play.png)
 
 KI und GUI nutzen denselben undo-fähigen Commandpfad, beispielsweise:
 
 ```text
 joint_create {"id":"link","a":"box-1-1","b":"box-1-2","kind":"fixed"}
 joint_create {"id":"hinge","a":"box-1-2","b":"ball-1-1","kind":"hinge","axis":"z","limitDegrees":90}
+body_create {"shape":"box","stationary":true,"translation":[0,3,0]}
+joint_create {"id":"swing","a":"anchor-1-1","b":"ball-1-1","kind":"hinge","axis":"z","pivotOffset":[-1,0.5,0]}
 joint_list
 joint_delete {"id":"hinge"}
 ```

@@ -340,6 +340,8 @@ namespace {
 bool validJoint(const LevelJoint& joint, std::string& error) {
     if (!validId(joint.id) || !validId(joint.a) || !validId(joint.b) || joint.a == joint.b)
         return fail(error, "Invalid joint identity or endpoints");
+    if (joint.pivotOffset && !boundedVector(*joint.pivotOffset, -1000000.0, 1000000.0))
+        return fail(error, "Joint pivotOffset must contain three finite numbers within +/-1000000 metres");
     if (joint.kind == "fixed") {
         if (joint.axis != "z" || joint.limitDegrees)
             return fail(error, "Fixed joints cannot specify a hinge axis or limit");
@@ -361,19 +363,26 @@ Json levelJointJson(const LevelJoint& joint) {
     value.obj["kind"] = stringValue(joint.kind);
     value.obj["axis"] = stringValue(joint.axis);
     value.obj["limitDegrees"] = joint.limitDegrees ? numberValue(*joint.limitDegrees) : Json{};
+    if (joint.pivotOffset) value.obj["pivotOffset"] = vectorJson(*joint.pivotOffset);
     return value;
 }
 
 bool parseLevelJoint(const Json& value, LevelJoint& output, std::string& error) {
     error.clear();
-    if (!exactFields(value, {"id","a","b","kind","axis","limitDegrees"}) ||
+    if ((!exactFields(value, {"id","a","b","kind","axis","limitDegrees"}) &&
+         !exactFields(value, {"id","a","b","kind","axis","limitDegrees","pivotOffset"})) ||
         !value.at("id").isString() || !value.at("a").isString() || !value.at("b").isString() ||
         !value.at("kind").isString() || !value.at("axis").isString() ||
         (!value.at("limitDegrees").isNull() && !value.at("limitDegrees").isNumber()))
         return fail(error, "Invalid joint document fields");
     LevelJoint candidate{value.at("id").str, value.at("a").str, value.at("b").str,
-        value.at("kind").str, value.at("axis").str, {}};
+        value.at("kind").str, value.at("axis").str, {}, {}};
     if (value.at("limitDegrees").isNumber()) candidate.limitDegrees = value.at("limitDegrees").number;
+    if (value.contains("pivotOffset")) {
+        std::array<double,3> offset{};
+        if (!parseVector(value.at("pivotOffset"), offset)) return fail(error, "Invalid joint pivotOffset");
+        candidate.pivotOffset = offset;
+    }
     if (!validJoint(candidate, error)) return false;
     output = std::move(candidate);
     return true;

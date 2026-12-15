@@ -358,7 +358,7 @@ bool jointChecks(const fs::path& source) {
         !check(reopened.console(R"(game_step {"ticks":120})",response,error), "Simulate connected bodies")) return false;
     const auto* objects = reopened.play().objects();
     const auto& fixed = objects->connections()[0];
-    const auto a = objects->bodies().state(fixed.a).center, b = objects->bodies().state(fixed.b).center;
+    const auto a = objects->bodies().state(*fixed.a).center, b = objects->bodies().state(*fixed.b).center;
     if (!check(std::fabs(fuhgl::math::length(b-a)-1.2f)<.09f &&
                objects->bodies().jointState(fixed.handle).has_value(), "Fixed connection holds separation after falling") ||
         !check(response.at("joints")[1].at("angleDegrees").isNumber() &&
@@ -367,6 +367,42 @@ bool jointChecks(const fs::path& source) {
                fileText(temporary.path / "levels/workshop.json")==saved, "Play/Stop preserves saved document") ||
         !check(reopened.console("game_play",response,error) && response.at("joints")[0].at("active").asBool() &&
                reopened.console("game_stop",response,error), "Restart rebuilds native handles")) return false;
+    return true;
+}
+
+// Stationary blocks participate in authoring, document transactions and the
+// native runtime exactly like a normal endpoint, but never become moving bodies.
+bool anchorChecks(const fs::path& source) {
+    std::string error; Json response;
+    TempDir temporary{makeTemp("fuhgame-anchors-test-")};
+    if (temporary.path.empty()) return false;
+    fs::copy(source, temporary.path, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    ed::Session session;
+    const auto call = [&](const std::string& command) { return session.console(command,response,error); };
+    const auto check = [&](bool ok, const char* message) { if (!ok) std::cerr << message << ": " << error << '\n'; return ok; };
+    if (!check(session.open(temporary.path,error) &&
+               !call(R"(body_create {"shape":"ball","stationary":true})") &&
+               !call(R"(body_create {"shape":"box","stationary":1})") &&
+               call(R"(body_create {"shape":"box","stationary":true,"size":[0.6,0.6,0.6],"translation":[-2,4,0]})") &&
+               call(R"(level_place {"prefabAsset":"anchor-1","id":"anchor-two","translation":[2,4,0]})") &&
+               call(R"(body_create {"shape":"box","size":[0.6,0.6,0.6],"translation":[0,4,0]})"), "Create and reuse stationary block")) return false;
+    const auto depth = session.replayLog().size();
+    if (!check(!call(R"(joint_create {"id":"bad","a":"anchor-1-1","b":"anchor-two","kind":"fixed"})") &&
+               !call(R"(joint_create {"id":"bad","a":"anchor-1-1","b":"box-1-1","kind":"hinge","pivotOffset":[0,1]})") &&
+               session.replayLog().size()==depth && session.level().joints.empty(), "Reject two stationary bodies and malformed pivot atomically") ||
+        !check(call(R"(joint_create {"id":"swing","a":"anchor-1-1","b":"box-1-1","kind":"hinge","pivotOffset":[-1,0.5,0]})") &&
+               call("joint_list") && response.at("joints")[0].at("pivotOffset")[1].number==.5, "Create offset, read joint") ||
+        !check(call(R"(level_delete {"id":"anchor-1-1"})") && session.level().joints.empty() &&
+               call("command_undo") && session.level().joints.size()==1 && call("project_save"), "Undo removing anchor restores link") ) return false;
+    ed::Session reopened;
+    if (!check(reopened.open(temporary.path,error) && reopened.level().joints.size()==1 &&
+               reopened.level().joints[0].pivotOffset==session.level().joints[0].pivotOffset, "Reload anchors and offset")) return false;
+    if (!fuhgame::physics::World::backendAvailable())
+        return check(!reopened.console("game_play",response,error) && error.find("Bullet")!=std::string::npos, "No fallback on anchored joint");
+    if (!check(reopened.console("game_play",response,error) && response.at("anchors").size()==2 &&
+               response.at("bodies").at("total").number==1 && response.at("joints")[0].at("active").asBool(), "Native anchor and dynamic body counts") ||
+        !check(reopened.console(R"(game_step {"ticks":60})",response,error) && response.at("joints")[0].at("active").asBool(), "Native anchor survives ticks") ||
+        !check(reopened.console("game_stop",response,error) && !reopened.dirty(), "Stop retains saved anchor and pivot")) return false;
     return true;
 }
 
@@ -611,7 +647,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
-    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !jointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
+    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !jointChecks(argv[1]) || !anchorChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;

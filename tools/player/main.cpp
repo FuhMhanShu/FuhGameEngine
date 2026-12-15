@@ -177,6 +177,14 @@ int main(int argc, char** argv) {
         node.attach<scene::MeshComponent>().addMesh(&bodyMeshes.back());
         bodyNodes.push_back(&node);
     }
+    for (const auto index : objects.stationaryObjects()) {
+        const auto& object = objects.objects()[index];
+        bodyMeshes.emplace_back();
+        bodyMeshes.back().setMeshData(runtime::PlayObjects::bodyMesh(runtime::PlayObjects::bodySettings(object), {0.24f,0.6f,0.72f}));
+        auto& node = graph.root().createChild("anchor");
+        node.translation = runtime::PlayObjects::bodyCenter(object);
+        node.attach<scene::MeshComponent>().addMesh(&bodyMeshes.back());
+    }
     if (isDungeon) {
         // One resident collider; architecture and props are static scene nodes.
         if (!runtime::buildDungeonCollision(dungeon, collision, error)) { std::cerr << error << '\n'; return 1; }

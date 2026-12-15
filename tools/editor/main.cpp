@@ -554,7 +554,7 @@ public:
                 s.shape = gamePreview_ == 0 ? fuhgame::physics::BodyShape::Ball : fuhgame::physics::BodyShape::Box;
                 s.halfExtents = {size*0.5f, size*0.5f, size*0.5f};
                 s.mass = gamePreview_ == 2 ? 20.f : 1.f;
-                draws.push_back({&bodyMeshFor(s),nullptr,math::translate(*dragPoint_ + math::Vec3{0, gameDrop_->value.get() + size*0.5f, 0})});
+                draws.push_back({&bodyMeshFor(s, gamePreview_ == 4),nullptr,math::translate(*dragPoint_ + math::Vec3{0, gameDrop_->value.get() + size*0.5f, 0})});
             }
         } else if (dragPoint_) {
             const float s = shownWorld_ ? std::max(1.f, worldExtent_/150.f) : 1.f; // dungeons use room scale
@@ -592,7 +592,7 @@ public:
     /// Synthetic gesture through the real UI dispatch (used by --drag and smoke tests).
     /// x/y are logical units relative to the current viewport.
     /// ASSET "thing:KIND" drags a period prop from the "Dinge" tab (current era);
-    /// "game:ball|box|heavy|trigger" a building block from the "Spiel" tab.
+    /// "game:ball|box|heavy|trigger|anchor" a building block from the "Spiel" tab.
     bool simulateDrag(editor_window::Input& input, const std::string& asset, float x, float y) {
         DragListBox* list = assets_;
         int index = -1;
@@ -602,7 +602,7 @@ public:
             if (found != thingKinds_.end()) index = int(found - thingKinds_.begin());
         } else if (asset.rfind("game:", 0) == 0) {
             showTab(4); list = gameList_;
-            for (int i = 0; i < 4; ++i) if (asset.substr(5) == gameKinds_[i]) index = i;
+            for (int i = 0; i < 5; ++i) if (asset.substr(5) == gameKinds_[i]) index = i;
         } else {
             const auto found = std::find(assetIds_.begin(), assetIds_.end(), asset);
             if (found != assetIds_.end()) index = int(found - assetIds_.begin());
@@ -797,7 +797,7 @@ public:
     /// same native-position adapter as a child's mouse, not by setting Property.
     bool clickJointCombo(editor_window::Input& input, const std::string& field, int row) {
         ui::ComboBox* box = field == "first" ? jointA_ : field == "second" ? jointB_ :
-                            field == "kind" ? jointKind_ : field == "axis" ? jointAxis_ : nullptr;
+                            field == "kind" ? jointKind_ : field == "axis" ? jointAxis_ : field == "pivot" ? jointPivot_ : nullptr;
         uiRoot.layout();
         if (!jointTab_->visible || !box || !box->enabled || row < 0 ||
             row >= int(box->items.size()) || row >= box->maxVisibleItems ||
@@ -812,6 +812,27 @@ public:
         const auto popup = box->popupRect();
         click(popup.x+popup.w*.5f,popup.y+2.f+(row+.5f)*box->itemHeight);
         return !box->isOpen() && box->selected.get()==row;
+    }
+    /// Enter an offset via focus and normal character events, for the GUI smoke.
+    bool typeJointOffset(editor_window::Input& input, int axis, const std::string& value) {
+        uiRoot.layout();
+        if (!jointTab_->visible || axis < 0 || axis >= int(jointOffsets_.size())) return false;
+        auto* field = jointOffsets_[std::size_t(axis)];
+        if (!field->enabled || value.empty()) return false;
+        input.moveLogical(field->abs.x+field->abs.w*.5f,field->abs.y+field->abs.h*.5f);
+        input.mouseButton(fuhgl::MouseButton::Left,fuhgl::Action::Press);
+        input.mouseButton(fuhgl::MouseButton::Left,fuhgl::Action::Release);
+        if (!field->focused) return false;
+        // A mouse click positions the caret even with selectAllOnFocus.
+        // Select the old value exactly as a user would before typing.
+        input.key(fuhgl::Key::LeftControl,fuhgl::Action::Press);
+        input.key(fuhgl::Key::A,fuhgl::Action::Press);
+        input.key(fuhgl::Key::A,fuhgl::Action::Release);
+        input.key(fuhgl::Key::LeftControl,fuhgl::Action::Release);
+        for (const unsigned char character : value) input.character(character);
+        if (field->text.get() == value) return true;
+        std::cerr << "--joint-offset: expected " << value << ", got " << field->text.get() << '\n';
+        return false;
     }
     /// Presses the visible, enabled button with this caption through the UI dispatch.
     bool click(editor_window::Input& input, const std::string& caption) { return clickCaption(uiRoot, input, caption); }
@@ -1204,16 +1225,16 @@ private:
     std::string thingPlacedName_;
 
     // ---- Reiter "Spiel": Bälle, Kisten und Auslöser-Zonen ----
-    static constexpr const char* gameKinds_[4] = {"ball", "box", "heavy", "trigger"};
+    static constexpr const char* gameKinds_[5] = {"ball", "box", "heavy", "trigger", "anchor"};
     void buildGameTab() {
         auto& g = tabPanel("SPIEL-BAUSTEINE");
         gameTab_ = &g;
         addLabel(g,{0,0,266,18},"In die 3D-Ansicht ziehen:",1.f);
-        gameList_ = &g.add<DragListBox>(); gameList_->rect = {0,20,266,90}; gameList_->itemHeight = 21; gameList_->fontScale = 1.f;
-        gameList_->items = {"Ball (hüpft und rollt)", "Kiste (lässt sich schieben)", "Schwere Kiste", "Auslöser-Zone (unsichtbar)"};
+        gameList_ = &g.add<DragListBox>(); gameList_->rect = {0,20,266,105}; gameList_->itemHeight = 21; gameList_->fontScale = 1.f;
+        gameList_->items = {"Ball (hüpft und rollt)", "Kiste (lässt sich schieben)", "Schwere Kiste", "Auslöser-Zone (unsichtbar)", "Halterung (bleibt fest)"};
         gameList_->selected = 0;
         gameList_->tooltip = "Halte einen Baustein mit der Maus fest und lass ihn in der 3D-Ansicht los.";
-        gameList_->canDrag = [](int item) { return item >= 0 && item < 4; };
+        gameList_->canDrag = [](int item) { return item >= 0 && item < 5; };
         gameList_->dragMoved = [this](int item, float x, float y) {
             dragPoint_ = pick(x, y);
             gamePreview_ = item;
@@ -1240,26 +1261,26 @@ private:
                 label->text = text.str(); });
             out->setValue(value);
         };
-        slider(118,"Größe","Wie groß der Baustein ist (in Metern)",0.2f,3.f,0.1f,0.8f,"m",gameSize_);
-        slider(148,"Fallhöhe","Wie hoch über dem Boden er beim Spielstart hängt. Dann fällt er herunter.",0.f,8.f,0.5f,3.f,"m",gameDrop_);
-        slider(178,"Sprungkraft","Wie stark Ball und Kiste vom Boden abprallen",0.f,0.9f,0.05f,0.6f,"%",gameBounce_);
-        gameContinuous_ = &g.add<ui::Checkbox>(); gameContinuous_->rect = {0,208,266,24};
+        slider(130,"Größe","Wie groß der Baustein ist (in Metern)",0.2f,3.f,0.1f,0.8f,"m",gameSize_);
+        slider(160,"Starthöhe","Höhe über dem Boden. Eine Halterung bleibt dort, andere Körper fallen.",0.f,8.f,0.5f,3.f,"m",gameDrop_);
+        slider(190,"Sprungkraft","Wie stark Ball und Kiste vom Boden abprallen",0.f,0.9f,0.05f,0.6f,"%",gameBounce_);
+        gameContinuous_ = &g.add<ui::Checkbox>(); gameContinuous_->rect = {0,220,266,24};
         gameContinuous_->label = "Schutz vor Durchrutschen"; gameContinuous_->fontScale = 1.f;
         gameContinuous_->checked = true;
         gameContinuous_->tooltip = "Hilft schnellen Bällen und Kisten, nicht durch Wände zu rutschen. Wirkt mit Bullet-Physik.";
-        addLabel(g,{0,240,266,18},"Nur für Auslöser:",1.f).color = {0.62f,0.68f,0.75f,1.f};
-        gameMessage_ = &g.add<ui::LineEdit>(); gameMessage_->rect = {0,260,266,26}; gameMessage_->maxLength = 120;
+        addLabel(g,{0,252,266,18},"Nur für Auslöser:",1.f).color = {0.62f,0.68f,0.75f,1.f};
+        gameMessage_ = &g.add<ui::LineEdit>(); gameMessage_->rect = {0,272,266,26}; gameMessage_->maxLength = 120;
         gameMessage_->text = std::string("Geschafft!"); gameMessage_->selectAllOnFocus = true;
         gameMessage_->tooltip = "Diese Meldung erscheint beim Spielen, wenn jemand in die Zone kommt";
-        gameOnce_ = &g.add<ui::Checkbox>(); gameOnce_->rect = {0,292,120,24}; gameOnce_->label = "Nur einmal"; gameOnce_->fontScale = 1.f;
+        gameOnce_ = &g.add<ui::Checkbox>(); gameOnce_->rect = {0,304,120,24}; gameOnce_->label = "Nur einmal"; gameOnce_->fontScale = 1.f;
         gameOnce_->checked = true; gameOnce_->tooltip = "An: meldet sich nur beim ersten Mal. Aus: jedes Mal.";
-        gameWho_ = &g.add<editor_style::ComboBox>(); gameWho_->rect = {126,292,140,26}; gameWho_->itemHeight = 22; gameWho_->fontScale = 1.f;
+        gameWho_ = &g.add<editor_style::ComboBox>(); gameWho_->rect = {126,304,140,26}; gameWho_->itemHeight = 22; gameWho_->fontScale = 1.f;
         gameWho_->items = {"nur Spieler", "nur Dinge", "alle"};
         gameWho_->selected = 0;
         gameWho_->tooltip = "Wer die Zone auslöst: du, ein Ball oder eine Kiste, oder alle";
-        auto& place = button(g,{0,330,266,30},"In die Mitte stellen",[this]{
+        auto& place = button(g,{0,342,266,30},"In die Mitte stellen",[this]{
             const int item = gameList_->selected.get();
-            if (item < 0 || item >= 4) { say("Wähle zuerst einen Baustein in der Liste aus."); return; }
+            if (item < 0 || item >= 5) { say("Wähle zuerst einen Baustein in der Liste aus."); return; }
             math::Vec3 at{0,0,0};
             if (shownDungeon_)
                 for (const auto& room : shownDungeon_->level.rooms)
@@ -1268,16 +1289,27 @@ private:
             placeGame(item, at);
         });
         place.tooltip = "Stellt den ausgewählten Baustein in die Mitte (im Dungeon: in den Eingang)";
-        button(g,{0,372,266,30},"Verbindungen", [this] {
+        button(g,{0,384,266,30},"Verbindungen", [this] {
             gameTab_->visible = false;
             jointTab_->visible = true;
             refreshJoints();
-        }).tooltip = "Verbinde zwei Bälle oder Kisten fest oder mit einem Scharnier.";
-        addLabel(g,{0,423,110,18},"Kamera:",1.f);
-        levelCamera_ = &g.add<editor_style::ComboBox>(); levelCamera_->rect = {112,418,154,26}; levelCamera_->itemHeight = 22;
+        }).tooltip = "Verbinde Bälle, Kisten und feste Halterungen.";
+        addLabel(g,{0,435,110,18},"Kamera:",1.f);
+        levelCamera_ = &g.add<editor_style::ComboBox>(); levelCamera_->rect = {112,430,154,26}; levelCamera_->itemHeight = 22;
         levelCamera_->fontScale = 1.f; levelCamera_->items = {"hinter dir", "von oben", "aus den Augen"};
         levelCamera_->selected = 0;
         levelCamera_->tooltip = "Mit welcher Kamera dieses Level beim Spielen startet (wechseln geht immer mit C)";
+        // Only offer settings that matter to the selected building block.
+        const auto updateBlockControls = [this] {
+            const int item = gameList_->selected.get();
+            const bool moving = item >= 0 && item < 3;
+            const bool trigger = item == 3;
+            gameBounce_->enabled = gameContinuous_->enabled = moving;
+            gameDrop_->enabled = !trigger;
+            gameMessage_->enabled = gameOnce_->enabled = gameWho_->enabled = trigger;
+        };
+        gameList_->selected.onChanged().connect(updateBlockControls);
+        updateBlockControls();
         levelCamera_->selected.onChanged().connect([this] {
             if (refreshing_) return;
             const char* names[] = {"behind", "above", "eyes"};
@@ -1297,29 +1329,41 @@ private:
         };
         jointA_ = combo(59,"Erster");
         jointB_ = combo(93,"Zweiter");
-        jointA_->tooltip = jointB_->tooltip = "Hier stehen nur Bausteine mit genau einem Physik-Körper.";
-        addLabel(panel,{0,133,266,18},"2. Wie verbinden?",1.f);
-        jointKind_ = combo(155,"Art");
+        jointA_->tooltip = jointB_->tooltip = "Wähle Bälle, Kisten oder feste Halterungen. Mindestens einer muss beweglich sein.";
+        addLabel(panel,{0,128,266,18},"2. Wie und wo?",1.f);
+        jointKind_ = combo(150,"Art");
         jointKind_->items = {"Fest", "Scharnier 90 Grad", "Scharnier frei"};
         jointKind_->selected = 0;
         jointKind_->tooltip = "Fest: wie zusammengeklebt. Scharnier: wie ein Gelenk, begrenzt oder frei.";
-        jointAxis_ = combo(189,"Achse");
+        jointAxis_ = combo(184,"Achse");
         jointAxis_->items = {"X (waagerecht)", "Y (senkrecht)", "Z (waagerecht)"};
         jointAxis_->selected = 2;
         jointAxis_->tooltip = "Um diese Achse darf sich das Scharnier drehen.";
-        jointCreate_ = &button(panel,{0,225,266,30},"Verbinden",[this]{ createJoint(); });
-        addLabel(panel,{0,263,266,18},"Deine Verbindungen",1.f);
-        jointList_ = &panel.add<ui::ListBox>(); jointList_->rect = {0,286,266,108};
+        jointPivot_ = combo(218,"Punkt");
+        jointPivot_->items = {"In der Mitte", "Am ersten", "Am zweiten", "Selbst bestimmen"};
+        jointPivot_->selected = 0;
+        jointPivot_->tooltip = "Der Punkt, um den sich das Gelenk dreht. Wähle eine einfache Position oder verschiebe ihn selbst.";
+        const char* labels[] = {"X", "Y", "Z"};
+        for (int i = 0; i < 3; ++i) {
+            addLabel(panel,{float(i*89),259,17,18},labels[i],1.f);
+            auto& field = panel.add<ui::LineEdit>();
+            field.rect = {float(i*89+18),253,66,28}; field.selectAllOnFocus = true; field.maxLength = 16;
+            field.text = std::string("0"); field.tooltip = "Abstand vom Mittelpunkt in Metern (+ oder -). Y ist die Höhe.";
+            jointOffsets_[i] = &field;
+        }
+        jointCreate_ = &button(panel,{0,291,266,30},"Verbinden",[this]{ createJoint(); });
+        addLabel(panel,{0,329,266,18},"Deine Verbindungen",1.f);
+        jointList_ = &panel.add<ui::ListBox>(); jointList_->rect = {0,351,266,54};
         jointList_->itemHeight = 24; jointList_->fontScale = 1.f;
-        jointRemove_ = &button(panel,{0,402,266,30},"Verbindung lösen",[this] {
+        jointRemove_ = &button(panel,{0,411,266,30},"Verbindung lösen",[this] {
             const int index = jointList_->selected.get();
             if (index < 0 || index >= int(session_.level().joints.size())) return;
             auto args = objectJson(); args.obj["id"] = stringJson(session_.level().joints[std::size_t(index)].id);
             invoke("joint_delete",args);
         });
-        jointHint_ = &addLabel(panel,{0,441,266,18},"Gold = fest, Lila = Scharnier",1.f);
+        jointHint_ = &addLabel(panel,{0,447,266,18},"Gold = fest, Lila = Scharnier",1.f);
         jointHint_->color = editor_style::mutedText;
-        for (auto* control : {jointA_,jointB_,jointKind_}) control->selected.onChanged().connect([this]{ updateJointControls(); });
+        for (auto* control : {jointA_,jointB_,jointKind_,jointPivot_}) control->selected.onChanged().connect([this]{ updateJointControls(); });
         jointList_->selected.onChanged().connect([this]{ updateJointControls(); });
     }
 
@@ -1333,13 +1377,22 @@ private:
         const auto oldA = previous(jointA_), oldB = previous(jointB_);
         const int oldRow = jointList_->selected.get();
         jointBodyIds_.clear();
+        jointStationary_.clear();
+        std::vector<std::string> labels;
         for (const auto& placement : session_.level().authored) {
             const auto count = std::count_if(session_.gameObjects().begin(), session_.gameObjects().end(), [&](const auto& object) {
                 return object.placement == placement.id && object.body.has_value();
             });
-            if (count == 1) jointBodyIds_.push_back(placement.id);
+            if (count == 1) {
+                const auto body = std::find_if(session_.gameObjects().begin(), session_.gameObjects().end(), [&](const auto& object) {
+                    return object.placement == placement.id && object.body.has_value();
+                });
+                jointBodyIds_.push_back(placement.id);
+                jointStationary_.push_back(body->body->stationary);
+                labels.push_back(placement.id + (body->body->stationary ? " (fest)" : ""));
+            }
         }
-        jointA_->items = jointB_->items = jointBodyIds_;
+        jointA_->items = jointB_->items = labels;
         const auto choose = [&](const std::string& id, int fallback) {
             const auto found = std::find(jointBodyIds_.begin(), jointBodyIds_.end(), id);
             return found == jointBodyIds_.end() ? (fallback < int(jointBodyIds_.size()) ? fallback : -1)
@@ -1358,6 +1411,7 @@ private:
         const bool editing = !session_.play().running();
         const int a = jointA_->selected.get(), b = jointB_->selected.get();
         const bool two = a >= 0 && b >= 0 && a != b && a < int(jointBodyIds_.size()) && b < int(jointBodyIds_.size());
+        const bool bothFixed = two && jointStationary_[std::size_t(a)] && jointStationary_[std::size_t(b)];
         bool duplicate = false;
         if (two) for (const auto& joint : session_.level().joints) {
             const auto& first = jointBodyIds_[std::size_t(a)];
@@ -1367,10 +1421,12 @@ private:
         jointA_->enabled = jointB_->enabled = editing && !jointBodyIds_.empty();
         jointKind_->enabled = editing;
         jointAxis_->enabled = editing && jointKind_->selected.get() != 0;
-        jointCreate_->enabled = editing && two && !duplicate && session_.level().joints.size() < fuhgame::project::maxLevelJoints;
+        jointPivot_->enabled = editing;
+        for (auto* field : jointOffsets_) field->enabled = editing && jointPivot_->selected.get() == 3;
+        jointCreate_->enabled = editing && two && !bothFixed && !duplicate && session_.level().joints.size() < fuhgame::project::maxLevelJoints;
         jointRemove_->enabled = editing && jointList_->selected.get() >= 0 && jointList_->selected.get() < int(jointList_->items.size());
         jointHint_->text = !editing ? "Zum Ändern: Spiel stoppen" : jointBodyIds_.size() < 2 ? "Stelle zuerst zwei Bausteine hin."
-            : duplicate ? "Diese beiden sind schon verbunden." : "Gold = fest, Lila = Scharnier";
+            : bothFixed ? "Einer muss sich bewegen können." : duplicate ? "Diese beiden sind schon verbunden." : "Gold = fest, Lila = Scharnier";
     }
 
     void createJoint() {
@@ -1396,11 +1452,39 @@ private:
                 args.obj["limitDegrees"] = limit;
             }
         }
+        const int pivot = jointPivot_->selected.get();
+        if (pivot != 0) {
+            std::array<double,3> offset{};
+            if (pivot == 3) {
+                for (std::size_t i = 0; i < offset.size(); ++i) {
+                    try {
+                        auto text = jointOffsets_[i]->text.get();
+                        std::replace(text.begin(), text.end(), ',', '.');
+                        std::size_t end = 0;
+                        offset[i] = std::stod(text, &end);
+                        if (end != text.size() || !std::isfinite(offset[i]) || std::abs(offset[i]) > 1000000.0)
+                            throw std::invalid_argument("offset");
+                    } catch (const std::exception&) { say("Gib bei X, Y und Z eine Zahl ein."); return; }
+                }
+            } else {
+                // Presets use the exact same rest centres as the game runtime.
+                math::Vec3 first{}, second{};
+                for (const auto& object : session_.gameObjects()) if (object.body) {
+                    if (object.placement == jointBodyIds_[std::size_t(a)]) first = fuhgame::runtime::PlayObjects::bodyCenter(object);
+                    if (object.placement == jointBodyIds_[std::size_t(b)]) second = fuhgame::runtime::PlayObjects::bodyCenter(object);
+                }
+                const auto value = (pivot == 1 ? first-second : second-first)*.5f;
+                offset = {value.x,value.y,value.z};
+            }
+            Json vector; vector.type = Json::Type::Array;
+            for (double coordinate : offset) { Json value; value.type = Json::Type::Number; value.number = coordinate; vector.arr.push_back(value); }
+            args.obj["pivotOffset"] = std::move(vector);
+        }
         invoke("joint_create",args);
     }
 
     void placeGame(int item, math::Vec3 at) {
-        if (item < 0 || item >= 4) return;
+        if (item < 0 || item >= 5) return;
         const std::string kind = gameKinds_[item];
         auto args = objectJson();
         Json number; number.type = Json::Type::Number;
@@ -1424,6 +1508,7 @@ private:
             Json continuous; continuous.type = Json::Type::Bool; continuous.boolean = gameContinuous_->checked.get();
             args.obj["ccd"] = continuous;
             number.number = kind == "heavy" ? 20.0 : kind == "ball" ? 0.5 : 2.0; args.obj["mass"] = number;
+            if (kind == "anchor") { Json fixed; fixed.type = Json::Type::Bool; fixed.boolean = true; args.obj["stationary"] = fixed; }
             at.y += float(round(gameDrop_->value.get()));
         }
         Json translation; translation.type = Json::Type::Array;
@@ -1436,11 +1521,13 @@ private:
     std::string gamePlacedName_;
     ui::Panel* gameTab_ = nullptr;
     ui::Panel* jointTab_ = nullptr;
-    ui::ComboBox *jointA_ = nullptr, *jointB_ = nullptr, *jointKind_ = nullptr, *jointAxis_ = nullptr;
+    ui::ComboBox *jointA_ = nullptr, *jointB_ = nullptr, *jointKind_ = nullptr, *jointAxis_ = nullptr, *jointPivot_ = nullptr;
+    std::array<ui::LineEdit*,3> jointOffsets_{};
     ui::ListBox* jointList_ = nullptr;
     ui::Button *jointCreate_ = nullptr, *jointRemove_ = nullptr;
     ui::Label* jointHint_ = nullptr;
     std::vector<std::string> jointBodyIds_;
+    std::vector<bool> jointStationary_;
     DragListBox* gameList_ = nullptr;
     ui::Slider *gameSize_ = nullptr, *gameDrop_ = nullptr, *gameBounce_ = nullptr;
     ui::LineEdit* gameMessage_ = nullptr;
@@ -1453,13 +1540,13 @@ private:
     std::size_t messagesShown_ = 0; ///< trigger messages already shown in this run
     std::map<std::string, fuhgl::render::Mesh> bodyMeshes_; ///< by shape and size
     fuhgl::render::Mesh triggerBar_, triggerSpent_, triggerOccupied_, fixedJointMesh_, hingeJointMesh_;
-    const fuhgl::render::Mesh& bodyMeshFor(const fuhgame::physics::BodySettings& s) {
+    const fuhgl::render::Mesh& bodyMeshFor(const fuhgame::physics::BodySettings& s, bool stationary = false) {
         std::ostringstream key;
-        key << int(s.shape) << '/' << s.halfExtents.x << '/' << s.halfExtents.y << '/' << s.halfExtents.z;
+        key << int(s.shape) << '/' << s.halfExtents.x << '/' << s.halfExtents.y << '/' << s.halfExtents.z << '/' << stationary << '/' << (s.mass >= 10.f);
         auto found = bodyMeshes_.find(key.str());
         if (found != bodyMeshes_.end()) return found->second;
         auto& mesh = bodyMeshes_[key.str()];
-        mesh.setMeshData(fuhgame::runtime::PlayObjects::bodyMesh(s, s.shape == fuhgame::physics::BodyShape::Ball
+        mesh.setMeshData(fuhgame::runtime::PlayObjects::bodyMesh(s, stationary ? math::Vec3{0.24f,0.6f,0.72f} : s.shape == fuhgame::physics::BodyShape::Ball
             ? math::Vec3{0.85f,0.25f,0.2f} : s.mass >= 10.f ? math::Vec3{0.45f,0.42f,0.4f} : math::Vec3{0.72f,0.52f,0.3f}));
         return mesh;
     }
@@ -1486,6 +1573,10 @@ private:
             for (std::size_t i = 0; i < running->bodies().count(); ++i)
                 if (!running->bodies().state(i).lost)
                     draws.push_back({&bodyMeshFor(running->bodies().settings(i)),nullptr,math::translate(running->bodies().state(i).center) * math::toMat4(running->bodies().state(i).orientation)});
+            for (const auto index : running->stationaryObjects()) {
+                const auto& object = running->objects()[index];
+                draws.push_back({&bodyMeshFor(PlayObjects::bodySettings(object),true),nullptr,math::translate(PlayObjects::bodyCenter(object))});
+            }
             for (std::size_t i = 0; i < running->triggers().count(); ++i) {
                 const auto& triggers = running->triggers();
                 // Children can see instantly when a zone detects a pawn/ball.
@@ -1508,12 +1599,12 @@ private:
             if (object.body) {
                 const auto s = PlayObjects::bodySettings(object);
                 const float lift = s.shape == fuhgame::physics::BodyShape::Ball ? s.halfExtents.x : s.halfExtents.y;
-                restCenters[object.placement] = object.origin + math::Vec3{0,lift,0};
+                restCenters[object.placement] = PlayObjects::bodyCenter(object);
                 const auto initial=PlayObjects::bodySettings(original);
                 const auto ratio=math::Vec3{s.halfExtents.x/std::max(.0001f,initial.halfExtents.x),
                     s.halfExtents.y/std::max(.0001f,initial.halfExtents.y),s.halfExtents.z/std::max(.0001f,initial.halfExtents.z)};
-                draws.push_back({&bodyMeshFor(initial),nullptr,math::translate(object.origin + math::Vec3{0,lift,0})*math::scale(ratio)});
-                if (object.origin.y > 0.05f) // a dashed drop line down to the ground
+                draws.push_back({&bodyMeshFor(initial,object.body->stationary),nullptr,math::translate(object.origin + math::Vec3{0,lift,0})*math::scale(ratio)});
+                if (!object.body->stationary && object.origin.y > 0.05f) // a dashed drop line down to the ground
                     for (float y = object.origin.y - 0.25f; y > 0.f; y -= 0.5f)
                         draws.push_back({&triggerSpent_,nullptr,math::translate({object.origin.x, y, object.origin.z}) *
                             math::scale(math::Vec3{0.04f,0.25f,0.04f})});
@@ -1530,19 +1621,22 @@ private:
         if (!running) for (const auto& joint : session_.level().joints) {
             const auto a = restCenters.find(joint.a), b = restCenters.find(joint.b);
             if (a == restCenters.end() || b == restCenters.end()) continue;
-            const auto delta = b->second - a->second;
-            const float length = math::length(delta);
-            const auto middle = (a->second + b->second)*.5f;
-            math::Quat rotation;
-            if (length > 0.0001f) {
+            const auto pivot = PlayObjects::jointPivot(joint, a->second, b->second);
+            const auto* mesh = joint.kind == "fixed" ? &fixedJointMesh_ : &hingeJointMesh_;
+            // Two arms lead to the true pivot (including an offset away from
+            // the line between the bodies), with a distinct pivot cube.
+            for (const auto& center : {a->second,b->second}) {
+                const auto delta = pivot-center;
+                const float length = math::length(delta);
+                if (length <= .0001f) continue;
                 const auto direction = delta / length;
                 const auto axis = math::cross(math::Vec3{0,0,1}, direction);
+                math::Quat rotation;
                 if (math::length(axis) > .0001f) rotation = math::fromAxisAngle(std::acos(std::clamp(direction.z,-1.f,1.f)),axis);
                 else if (direction.z < 0.f) rotation = math::fromAxisAngle(math::kPi,{0,1,0});
+                draws.push_back({mesh,nullptr,math::translate((center+pivot)*.5f)*math::toMat4(rotation)*math::scale({.09f,.09f,length})});
             }
-            const auto* mesh = joint.kind == "fixed" ? &fixedJointMesh_ : &hingeJointMesh_;
-            draws.push_back({mesh,nullptr,math::translate(middle)*math::toMat4(rotation)*math::scale({.09f,.09f,std::max(length,.18f)})});
-            draws.push_back({mesh,nullptr,math::translate(middle)*math::scale({.20f,.20f,.20f})});
+            draws.push_back({mesh,nullptr,math::translate(pivot)*math::scale({.25f,.25f,.25f})});
         }
     }
     /// New trigger messages of the running game go to the message box.
@@ -1610,8 +1704,8 @@ private:
         auto& h = panel({270,68,548,542},"HILFE - SO GEHT'S");
         help_ = &h; h.visible = false;
         const char* steps[] = {
-            "1. Bauen: Zieh einen Baustein (links), ein Ding (Reiter \"Dinge\") oder einen Ball, eine Kiste "
-            "oder einen Auslöser (Reiter \"Spiel\") in die 3D-Ansicht. Verbinden: Spiel > Verbindungen.",
+            "1. Bauen: Zieh einen Baustein (links), ein Ding (Reiter \"Dinge\") oder einen Ball, eine Kiste, "
+            "eine Halterung oder einen Auslöser (Reiter \"Spiel\") in die 3D-Ansicht. Verbinden: Spiel > Verbindungen.",
             "2. Ansicht: Ziehen dreht, Umschalt+ziehen schiebt, Mausrad zoomt. \"Übersicht\" setzt die Kamera zurück.",
             "3. Ändern: Klick ein Objekt in der 3D-Ansicht an. Wähle Schieben, Drehen oder Größe und ziehe die farbigen Griffe. Esc bricht ab.",
             "4. Dungeon: Im Reiter \"Welt\" stellst du alles ein und drückst \"Erzeugen\". \"Würfeln\" baut einen neuen.",
@@ -2314,7 +2408,7 @@ int main(int argc, char** argv) {
         std::cerr << "Usage: fuhgame_editor [PROJECT_DIR] [--new FOLDER [--name NAME] [--template leer|dungeon]] [--projects DIR]\n"
                      "       [--size WIDTH HEIGHT] [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL]\n"
                      "       [--room N] [--rule N] [--view-click X Y] [--view-orbit DX DY] [--view-pan DX DY] [--view-zoom STEPS]\n"
-                     "       [--joint-select first|second|kind|axis ROW]\n"
+                     "       [--joint-select first|second|kind|axis|pivot ROW] [--joint-offset X|Y|Z VALUE]\n"
                      "       [--object-click ID] [--gizmo-drag X|Y|Z|Alle AMOUNT] [--gizmo-cancel X|Y|Z|Alle AMOUNT]  OR  --mcp PROJECT_DIR\n"
                      "       [--resize-from WINDOW_W WINDOW_H FRAMEBUFFER_W FRAMEBUFFER_H] (repeatable, screenshot only)\n"
                      "Without PROJECT_DIR the start screen creates or opens a project.\n";
@@ -2378,8 +2472,13 @@ int main(int argc, char** argv) {
             char* end = nullptr;
             const long row = std::strtol(argv[i+2],&end,10);
             if (end == argv[i+2] || *end != '\0' || row < 0 || row > 7 ||
-                (field != "first" && field != "second" && field != "kind" && field != "axis")) return 2;
+                (field != "first" && field != "second" && field != "kind" && field != "axis" && field != "pivot")) return 2;
             clicks.push_back({10,field,float(row)}); i+=2;
+        }
+        else if (arg == "--joint-offset" && i+2 < argc) {
+            const std::string axis = argv[i+1];
+            if (axis != "X" && axis != "Y" && axis != "Z") return 2;
+            clicks.push_back({11,argv[i+2],float(axis[0]-'X')}); i+=2;
         }
         else if((arg=="--gizmo-drag" || arg=="--gizmo-cancel") && i+2<argc) {
             clicks.push_back({arg=="--gizmo-drag"?7:8,argv[i+1],std::strtof(argv[i+2],nullptr),0.f});i+=2;
@@ -2490,7 +2589,8 @@ int main(int argc, char** argv) {
         input.synchronize(outputGeometry);
         if ((!drags.empty() || !clicks.empty()) && !shell.frame(input.geometry(), &target, 1.f/60.f)) return 1; // camera + layout
         for (const auto& action : clicks)
-            if (!(action.kind == 10 ? shell.clickJointCombo(input,action.text,int(action.x)) :
+            if (!(action.kind == 11 ? shell.typeJointOffset(input,int(action.x),action.text) :
+                  action.kind == 10 ? shell.clickJointCombo(input,action.text,int(action.x)) :
                   action.kind >= 7 ? (shell.frame(input.geometry(),&target,0.f) &&
                                        (action.kind==9?shell.clickPlacement(input,action.text):
                                          shell.simulateGizmo(input,action.text,action.x,action.kind==8))) :

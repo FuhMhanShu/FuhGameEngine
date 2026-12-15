@@ -144,6 +144,9 @@ public:
         root_.layout();
         input_.onMouseButton(button, action);
     }
+    /// Scripted text input follows the native WindowInput character path.
+    void key(fuhgl::Key key, fuhgl::Action action) { if (geometry_.valid()) input_.onKey(key,action); }
+    void character(char32_t codepoint) { if (geometry_.valid()) input_.onChar(codepoint); }
     void scroll(double dx, double dy) {
         if (!geometry_.valid() || !pointer_) return;
         root_.layout();

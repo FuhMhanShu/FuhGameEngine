@@ -24,6 +24,9 @@ public:
     /// Unchanged geometry retains its handles; unloading a chunk removes only
     /// that chunk's bodies, while the full-resolution heightfield remains.
     bool synchronize();
+    /// Resolve a source static-box index after synchronize. Dynamic follower
+    /// boxes and removed/disabled boxes never have a native handle.
+    std::optional<BodyHandle> boxHandle(std::size_t index) const noexcept;
 
 private:
     struct BoxMirror {

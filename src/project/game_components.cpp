@@ -36,6 +36,7 @@ bool sizeOk(math::Vec3 size) {
 bool validateGameBody(const GameBody& body, std::string& error) {
     error.clear();
     if (body.shape != "box" && body.shape != "ball") return fail(error, "physics.body: shape must be box or ball");
+    if (body.stationary && body.shape != "box") return fail(error, "physics.body: stationary bodies must be boxes");
     if (!sizeOk(body.size)) return fail(error, "physics.body: size must be 0.1 .. 100 per axis");
     if (!(body.mass >= 0.05 && body.mass <= 1000.0)) return fail(error, "physics.body: mass must be 0.05 .. 1000");
     if (!(body.bounce >= 0.0 && body.bounce <= 1.0) || !(body.friction >= 0.0 && body.friction <= 1.0))
@@ -60,7 +61,8 @@ bool registerGameComponents(ComponentSchemas& schemas, std::string& error) {
             {"mass", FieldKind::Number, numberValue(1), 0.05, 1000.0},
             {"bounce", FieldKind::Number, numberValue(0.3), 0.0, 1.0},
             {"friction", FieldKind::Number, numberValue(0.5), 0.0, 1.0},
-            {"ccd", FieldKind::Boolean, flag(true), std::nullopt, std::nullopt}
+            {"ccd", FieldKind::Boolean, flag(true), std::nullopt, std::nullopt},
+            {"stationary", FieldKind::Boolean, flag(false), std::nullopt, std::nullopt}
         }}, [](entity::Registry& registry, entity::Entity entity, const Json& fields, std::string& error) {
             GameBody body;
             body.shape = fields.at("shape").str;
@@ -69,6 +71,7 @@ bool registerGameComponents(ComponentSchemas& schemas, std::string& error) {
             body.bounce = fields.at("bounce").number;
             body.friction = fields.at("friction").number;
             body.continuousCollision = fields.at("ccd").boolean;
+            body.stationary = fields.at("stationary").boolean;
             if (!validateGameBody(body, error)) return false;
             if (!registry.emplace<GameBody>(entity, std::move(body))) return fail(error, "physics.body: cannot add component");
             return true;

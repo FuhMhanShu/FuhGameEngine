@@ -263,6 +263,34 @@ capture("editor-joints-play", joint_commands + [hinge_command,
         expect='"active":true', folder=joint_project)
 assert len(json.loads(joint_level.read_text(encoding="utf-8"))["joints"]) == 2
 
+# P3.3: real drag of a fixed support, dropdown presets and typed XYZ offset.
+anchor_project = destination / "anchor-project"
+shutil.rmtree(anchor_project, ignore_errors=True)
+shutil.copytree(project, anchor_project)
+anchor_level = anchor_project / "levels/workshop.json"
+anchor_before = anchor_level.read_bytes()
+capture("editor-anchor-toolbox", [], ["--drag", "game:anchor", "300", "200"],
+        expect='"asset":"anchor-1"', folder=anchor_project)
+anchor_commands = ['body_create {"id":"hanger","shape":"box","stationary":true,"size":[0.6,0.6,0.6],"translation":[-1.6,3,1]}',
+                   'body_create {"id":"pendulum","shape":"box","size":[0.65,0.65,0.65],"bounce":0,"translation":[0.4,3,1]}',
+                   'level_select {"id":"hanger-1"}']
+anchor_controls = joint_page + ["--joint-select", "kind", "2", "--joint-select", "axis", "2"]
+preset = capture("editor-anchor-preset", anchor_commands,
+                 anchor_controls + ["--joint-select", "pivot", "1", "--click", "Verbinden"],
+                 expect='"pivotOffset":', folder=anchor_project, size=(1600,720))
+custom = capture("editor-anchor-offset", anchor_commands,
+                 anchor_controls + ["--joint-select", "pivot", "3", "--joint-offset", "X", "-1",
+                                    "--joint-offset", "Y", "0.5", "--joint-offset", "Z", "0",
+                                    "--click", "Verbinden"],
+                 expect='"pivotOffset":[-1,0.5,0]', folder=anchor_project, size=(1600,720))
+assert preset != custom, "Offset pivot did not change the actual view"
+assert anchor_level.read_bytes() == anchor_before, "Anchor editing implicitly saved"
+capture("editor-anchor-play", anchor_commands + [
+        'joint_create {"id":"swing","a":"hanger-1","b":"pendulum-1","kind":"hinge","pivotOffset":[-1,0.5,0]}',
+        "project_save", "game_play", 'game_step {"ticks":45}'],
+        expect='"active":true', folder=anchor_project)
+assert json.loads(anchor_level.read_text(encoding="utf-8"))["joints"][0]["pivotOffset"] == [-1,0.5,0]
+
 # Start screen without a project, then "Neues Projekt" with the dungeon template.
 workspace = destination / "workspace"
 shutil.rmtree(workspace, ignore_errors=True)

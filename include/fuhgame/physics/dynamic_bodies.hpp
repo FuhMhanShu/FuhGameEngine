@@ -68,6 +68,10 @@ public:
     /// The caller specifies a world frame; Bullet owns the actual constraint.
     std::optional<JointHandle> connect(std::size_t a, std::size_t b, JointType type,
                                        const BodyPose& frame, std::optional<HingeLimits> limits = {});
+    /// Connect a live dynamic body to the actual mirrored static box.
+    /// staticFirst preserves the authored A/B order and hinge angle sign.
+    std::optional<JointHandle> connectToStatic(std::size_t dynamic, std::size_t staticBox, bool staticFirst,
+        JointType type, const BodyPose& frame, std::optional<HingeLimits> limits = {});
     std::optional<JointState> jointState(JointHandle handle) const noexcept;
 
     /// Adds the body and its follower box to `world` (which must outlive this).

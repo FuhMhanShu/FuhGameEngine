@@ -83,7 +83,7 @@ bleiben lesbar. Ein älterer Editor ohne diese Erweiterung kann Level mit
 ```json
 "joints": [
   {"id":"link","a":"box-a","b":"box-b","kind":"fixed","axis":"z","limitDegrees":null},
-  {"id":"hinge","a":"box-b","b":"ball","kind":"hinge","axis":"y","limitDegrees":90}
+  {"id":"hinge","a":"halterung","b":"ball","kind":"hinge","axis":"z","limitDegrees":90,"pivotOffset":[-1,0.5,0]}
 ]
 ```
 
@@ -92,13 +92,16 @@ bleiben lesbar. Ein älterer Editor ohne diese Erweiterung kann Level mit
 - `fixed`: feste Verbindung, Achse `z`, Grenze `null`.
 - `hinge`: Drehachse `x`, `y` oder `z` in Weltkoordinaten, symmetrischer
   Winkelbereich von minus bis plus `limitDegrees` (1–179 Grad), `null` für frei.
-- Der Mittelpunkt zwischen den beiden Schwerpunkt-Ruhepositionen ist der
-  Verbindungspunkt. Er wird beim Start von Editor-Spielbetrieb und Player
-  berechnet; Solver-Laufzeitdaten ändern niemals das Dokument.
+- Standardmäßig liegt der Verbindungspunkt in der Mitte der beiden Schwerpunkt-Ruhepositionen.
+  Optional verschiebt `pivotOffset` ihn um drei endliche Weltachsen-Abstände (X/Y/Z in Metern,
+  je ±1.000.000; fehlend = Mitte). Derselbe Offset folgt beim Editieren dem Mittelpunkt.
+  Editor und Player berechnen ihn beim Start identisch; Solver-Laufzeitdaten ändern niemals das Dokument.
 - Die Dokumentprüfung validiert IDs und Felder ohne Datei-I/O. Die
-  Materialisierungsprüfung verlangt genau einen dynamischen Körper pro
-  Endpunkt; Trigger, statische Deko, generierte Objekte und Mehrkörper-Prefabs
-  sind in dieser Stufe nicht zulässig.
+  Materialisierungsprüfung verlangt genau einen Körper pro Endpunkt und mindestens
+  einen dynamischen Körper. Eine `physics.body`-Box mit `stationary:true` ist eine
+  feste kollidierende Halterung. Zwei Halterungen, Trigger, andere statische Deko,
+  generierte Objekte und Mehrkörper-Prefabs sind nicht zulässig.
+  Die optionale Pivot-Erweiterung benötigt P3.3 oder neuer.
 - Löschen eines Endpunkts im Editor entfernt die zugehörigen Verbindungen;
   Undo stellt Objekt und Verbindungen gemeinsam wieder her. Duplizieren
   eines Körpers kopiert keine Verbindung.

@@ -604,6 +604,49 @@ Weltanker, freier Pivot, mehrere Körper einer Platzierung, generierte
 Endpunkte, Motoren, Federn, Schieber, Kugelgelenke und Bruchgrenzen.
 Diese Lieferung erweitert nicht die bestehenden Projekt-Prefab-Komponenten.
 
+## P3.3 – Feste Halterungen und verschiebbare Gelenkpunkte
+
+`physics.body` v1 erhält das optionale Boolean-Feld `stationary` (Standard
+`false`). Eine stationäre Box ist eine reguläre `CollisionWorld`-Kollisionsbox
+mit `staticLayer`, kein dynamischer Körper mit extrem hoher Masse. Sie bleibt
+außerhalb von `DynamicBodies`, wird nicht gestoßen und löst keine Sensoren für
+bewegliche Körper aus. Auch ohne Bullet kann sie Spieler und andere Körper
+abstützen. Die Grenze von 512 Gameplay-Körpern gilt gemeinsam für
+dynamische Körper und Halterungen. Die Form bleibt wie die bestehenden authoring-Boxen achsenparallel.
+
+`StaticWorldBridge::boxHandle` löst die unveränderte Quellbox nach der
+Synchronisierung in genau ihren nativen Collider auf. `DynamicBodies::connectToStatic`
+verbindet ihn mit einem lebenden dynamischen Handle, ohne zusätzliche Proxybox.
+Mindestens ein Endpunkt muss dynamisch sein; A/B-Reihenfolge und Winkelsinn bleiben
+auch bei vertauschter Halterung erhalten. Der native Solver unterdrückt nur
+Kontakte zwischen den beiden direkt verbundenen Körpern. Beim Entfernen eines
+Handles entfernt er dessen Gelenke. `PlayObjects` und beide Renderer verwenden
+identische statische Boxen und Restzentren; `Connection.a/b` sind optionale
+dynamische Body-Indizes (leer für eine Halterung). `game_state.anchors` gibt die festen
+Objekte getrennt von den beweglichen Körpern aus.
+
+Ein optionaler `LevelJoint.pivotOffset` verschiebt den Rest-Mittelpunkt in
+Weltkoordinaten (XYZ in Metern, ±1.000.000). Ohne Offset ist das alte Verhalten
+unverändert. `PlayObjects::jointPivot` berechnet denselben Punkt für GUI und
+Solver. Der Editor bietet drei einfache Positionen oder eigene XYZ-Werte, zeigt
+zwei farbige Arme und einen Würfel am Pivot. Ein Offset folgt dem Mittelpunkt
+beim Umplatzieren; er ist keine absolute Weltkoordinate. Alte Level ohne das
+Feld bleiben lesbar. Das neue Feld ist nicht mit älteren Readern kompatibel.
+
+**Abnahme:** Tests für feste Stütze in beiden Solvern, Pendel-Radius über
+120 Ticks, Fixierung, A/B-Reihenfolge, fehlerhafte Verbindungen, Undo/Redo,
+Speichern/Laden und den fehlenden Bullet-Backend. Echter GUI-Smoke zieht eine
+Halterung, klickt die Pivot-Vorgaben, tippt XYZ über native Eingabeereignisse und
+prüft die gespeicherte Verbindung. Der Player lädt dasselbe Level.
+
+![Editor mit versetztem Gelenk](../images/editor-anchor-offset.png)
+
+![Pendel an Halterung im echten Spielmodus](../images/editor-anchor-play.png)
+
+Nicht enthalten: Gelenkpunkt direkt mit Maus-Gizmo verschieben, beliebige
+Deko-/Dungeon-Geometrie als Anker, mehrere Körper einer Platzierung, Motoren,
+Federn, Schieber, Kugelgelenke oder Bruchgrenzen.
+
 ## Reihenfolge und Abnahme
 
 | Stufe | Lieferumfang | Nachweis |
@@ -611,7 +654,7 @@ Diese Lieferung erweitert nicht die bestehenden Projekt-Prefab-Komponenten.
 | P0 – Schnittstelle und Build (teilweise geliefert) | Welt, Handles, Lebensdauer, Backend-Auswahl, gepinnter Bullet-Build aus dem Maintainer-Fork und Lizenzprüfung implementiert; Legacy-Adapter und weitere Fähigkeiten offen | Lokale Unit-Tests und SDK-Consumer; Fork-Abruf unter Windows, Linux x64/ARM64 und macOS erfolgreich |
 | P1 – Starrkörper (teilweise geliefert) | Statisch, dynamisch, kinematisch; Box, Kugel, Kapsel, Zylinder, konvexe Hülle, zusammengesetzte Formen; Masse, Schwerpunkt, Trägheit, Gravitation, Reibung, Restitution; lineare und Winkelgeschwindigkeit, Dämpfung, Kräfte, Impulse und Drehmomente | Fallen, Rollen, Kippen, Stapeln, Impulse, Kollision mit gedrehten Körpern; stabile Handles nach Entfernen |
 | P2 – Welt und Abfragen (teilweise geliefert) | Statische Dreiecksnetze, Terrain und CollisionWorld-Brücke einschließlich Türen und residenten Chunks vorhanden; Layer/Masken und Raycast; Dynamische Runtime-Objekte und Kontakt-Normalen integriert; native Character-Sweeps und exakte diskrete Sensoren und translatorische Starrkörper-CCD vorhanden; Sensor-/Rotations-CCD offen | Terrain/Fallback, Mesh-Raycasts, Türen, entladene/neugeladene Chunks und Körper auf Dreiecksflächen getestet; Runtime-Rollbewegung, Plattform entfernen, Character-Parcours, exakte diskrete Trigger und Play/Stop lokal geprüft; CCD gegen dünne Wände/Mesh/Terrain lokal geprüft; Sensor-/Rotations-CCD, weitere Kontakt-Ereignisse und Plattform-CI offen |
-| P3 – Gelenke (P3.2 geliefert) | Fest und Scharnier mit optionalen Grenzen in SDK, Level, Runtime, Editor und MCP; offen: statische Anker, freier Pivot, Schieber, Kugelgelenk; Feder/Dämpfer, Grenzen, Motoren; Lösen bei definierter Bruchkraft | Pendel, Tür, Kette, federnde Plattform und Motor; Constraint-Lebensdauer/Entfernen eines Körpers |
+| P3 – Gelenke (P3.3 geliefert) | Fest und Scharnier mit optionalen Grenzen, statischen Box-Halterungen und versetztem Pivot in SDK, Level, Runtime, Editor und MCP; offen: Schieber, Kugelgelenk; Feder/Dämpfer, Grenzen, Motoren; Lösen bei definierter Bruchkraft | Pendel, Tür, Kette, federnde Plattform und Motor; Constraint-Lebensdauer/Entfernen eines Körpers |
 | P4 – Editor, SDK und KI | Physik-Reiter, Form-Vorschau, Material-Presets, Drag-and-Drop, Collider-/Kontakt-/Ray-Debug, Gizmos, gemeinsamer Inspector-/MCP-Command, Undo/Redo | Echter Editor-Smoke, Speichern/Öffnen/Play/Stop, unveränderte Quelldateien, Screenshots bei großen/kleinen Fenstern |
 | P5 – Erweiterungen | Ragdolls auf Skeletten und bewegte Plattformen, einfache Fahrzeug-Constraints; später Soft Bodies/Stoff nur bei tatsächlichem Bedarf | Ragdoll fällt plausibel; Performance separat belegt; optionale Features belasten kleine Projekte nicht |
 
