@@ -361,6 +361,31 @@ bool parseLevelMotor(const Json& value, std::optional<LevelMotor>& output, std::
     return true;
 }
 
+bool LevelSliderMotor::valid() const noexcept {
+    return std::isfinite(speedMetersPerSecond) && speedMetersPerSecond >= -20. && speedMetersPerSecond <= 20.
+        && std::isfinite(maxForce) && maxForce >= .01 && maxForce <= 100000.;
+}
+
+Json levelSliderMotorJson(const std::optional<LevelSliderMotor>& motor) {
+    if (!motor) return {};
+    auto value = objectValue();
+    value.obj["speedMetersPerSecond"] = numberValue(motor->speedMetersPerSecond);
+    value.obj["maxForce"] = numberValue(motor->maxForce);
+    return value;
+}
+
+bool parseLevelSliderMotor(const Json& value, std::optional<LevelSliderMotor>& output, std::string& error) {
+    error.clear();
+    if (value.isNull()) { output.reset(); return true; }
+    if (!exactFields(value, {"speedMetersPerSecond","maxForce"}) ||
+        !value.at("speedMetersPerSecond").isNumber() || !value.at("maxForce").isNumber())
+        return fail(error, "Slider motor must be null or contain speedMetersPerSecond and maxForce");
+    LevelSliderMotor candidate{value.at("speedMetersPerSecond").number, value.at("maxForce").number};
+    if (!candidate.valid()) return fail(error, "Slider speed must be -20..20 m/s and maxForce .01..100000 N");
+    output = candidate;
+    return true;
+}
+
 namespace {
 bool validJoint(const LevelJoint& joint, std::string& error) {
     if (!validId(joint.id) || !validId(joint.a) || !validId(joint.b) || joint.a == joint.b)
@@ -368,15 +393,26 @@ bool validJoint(const LevelJoint& joint, std::string& error) {
     if (joint.pivotOffset && !boundedVector(*joint.pivotOffset, -1000000.0, 1000000.0))
         return fail(error, "Joint pivotOffset must contain three finite numbers within +/-1000000 metres");
     if (joint.kind == "fixed") {
-        if (joint.axis != "z" || joint.limitDegrees || joint.motor)
-            return fail(error, "Fixed joints cannot specify a hinge axis, limit or motor");
+        if (joint.axis != "z" || joint.limitDegrees || joint.motor || joint.travelMeters || joint.sliderMotor)
+            return fail(error, "Fixed joints cannot specify an axis, limit or motor");
     } else if (joint.kind == "hinge") {
+        if (joint.travelMeters || joint.sliderMotor) return fail(error, "Hinges cannot specify slider settings");
         if (joint.axis != "x" && joint.axis != "y" && joint.axis != "z")
             return fail(error, "Hinge axis must be x, y or z");
         if (joint.motor && !joint.motor->valid()) return fail(error, "Invalid hinge motor settings");
         if (joint.limitDegrees && !inRange(*joint.limitDegrees, 1, 179))
             return fail(error, "Hinge limit must be between 1 and 179 degrees");
-    } else return fail(error, "Joint kind must be fixed or hinge");
+    } else if (joint.kind == "slider") {
+        if (joint.axis != "x" && joint.axis != "y" && joint.axis != "z")
+            return fail(error, "Slider axis must be x, y or z");
+        if (joint.limitDegrees || joint.motor) return fail(error, "Sliders cannot specify hinge settings");
+        if (joint.sliderMotor && !joint.sliderMotor->valid()) return fail(error, "Invalid slider motor settings");
+        if (joint.travelMeters) {
+            const auto& travel = *joint.travelMeters;
+            if (!inRange(travel[0], -1000., 0.) || !inRange(travel[1], 0., 1000.) || travel[1]-travel[0] < .01)
+                return fail(error, "Slider travel must include zero within +/-1000 m, with at least .01 m of travel");
+        }
+    } else return fail(error, "Joint kind must be fixed, hinge or slider");
     return true;
 }
 }
@@ -391,23 +427,30 @@ Json levelJointJson(const LevelJoint& joint) {
     value.obj["limitDegrees"] = joint.limitDegrees ? numberValue(*joint.limitDegrees) : Json{};
     if (joint.pivotOffset) value.obj["pivotOffset"] = vectorJson(*joint.pivotOffset);
     if (joint.motor) value.obj["motor"] = levelMotorJson(joint.motor);
+    if (joint.travelMeters) {
+        Json travel; travel.type = Json::Type::Array;
+        for (const auto endpoint : *joint.travelMeters) travel.arr.push_back(numberValue(endpoint));
+        value.obj["travelMeters"] = std::move(travel);
+    }
+    if (joint.sliderMotor) value.obj["sliderMotor"] = levelSliderMotorJson(joint.sliderMotor);
     return value;
 }
 
 bool parseLevelJoint(const Json& value, LevelJoint& output, std::string& error) {
     error.clear();
-    // Strip only the two known optional fields before checking the required
+    // Strip only the known optional fields before checking the required
     // keys; this accepts old documents and rejects arbitrary extra keys.
-    if (!value.isObject() || value.size() > 8) return fail(error, "Invalid joint document fields");
+    if (!value.isObject() || value.size() > 10) return fail(error, "Invalid joint document fields");
     auto required = value;
     required.obj.erase("pivotOffset"); required.obj.erase("motor");
+    required.obj.erase("travelMeters"); required.obj.erase("sliderMotor");
     if (!exactFields(required, {"id","a","b","kind","axis","limitDegrees"}) ||
         !value.at("id").isString() || !value.at("a").isString() || !value.at("b").isString() ||
         !value.at("kind").isString() || !value.at("axis").isString() ||
         (!value.at("limitDegrees").isNull() && !value.at("limitDegrees").isNumber()))
         return fail(error, "Invalid joint document fields");
     LevelJoint candidate{value.at("id").str, value.at("a").str, value.at("b").str,
-        value.at("kind").str, value.at("axis").str, {}, {}, {}};
+        value.at("kind").str, value.at("axis").str, {}, {}, {}, {}, {}};
     if (value.at("limitDegrees").isNumber()) candidate.limitDegrees = value.at("limitDegrees").number;
     if (value.contains("pivotOffset")) {
         std::array<double,3> offset{};
@@ -415,6 +458,13 @@ bool parseLevelJoint(const Json& value, LevelJoint& output, std::string& error) 
         candidate.pivotOffset = offset;
     }
     if (value.contains("motor") && !parseLevelMotor(value.at("motor"), candidate.motor, error)) return false;
+    if (value.contains("travelMeters") && !value.at("travelMeters").isNull()) {
+        const auto& travel = value.at("travelMeters");
+        if (!travel.isArray() || travel.size() != 2 || !travel[0].isNumber() || !travel[1].isNumber())
+            return fail(error, "travelMeters must be null or [lower, upper]");
+        candidate.travelMeters = std::array<double,2>{travel[0].number,travel[1].number};
+    }
+    if (value.contains("sliderMotor") && !parseLevelSliderMotor(value.at("sliderMotor"), candidate.sliderMotor, error)) return false;
     if (!validJoint(candidate, error)) return false;
     output = std::move(candidate);
     return true;

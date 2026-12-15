@@ -38,7 +38,15 @@ int main() {
         const auto joint = physics->addJoint(connection);
         if (!joint || !physics->step(1.f/60.f) || !physics->jointState(*joint) || !physics->jointState(*joint)->motor
             || !physics->setHingeMotor(*joint, std::nullopt) || physics->jointState(*joint)->motor
-            || !physics->remove(*anchor) || physics->jointState(*joint) || !physics->remove(*arm)) return 1;
+            || !physics->removeJoint(*joint) || physics->jointState(*joint)) return 1;
+        connection.type = fuhgame::physics::JointType::Slider;
+        connection.hingeLimits.reset(); connection.motor.reset();
+        connection.sliderLimits = fuhgame::physics::SliderLimits{0.f,2.f};
+        connection.sliderMotor = fuhgame::physics::SliderMotor{1.f,100.f};
+        const auto slider = physics->addJoint(connection);
+        if (!slider || !physics->step(1.f/60.f) || !physics->jointState(*slider)->sliderMotor
+            || !physics->setSliderMotor(*slider,std::nullopt) || physics->jointState(*slider)->sliderMotor
+            || !physics->remove(*anchor) || physics->jointState(*slider) || !physics->remove(*arm)) return 1;
         // The installed SDK also owns complex collider input; no Bullet
         // headers or third-party collision library are needed from the game.
         fuhgame::physics::HeightfieldDescription field;

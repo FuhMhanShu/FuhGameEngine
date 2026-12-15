@@ -29,12 +29,23 @@ bool HingeMotor::valid() const noexcept {
     return bounded(radiansPerSecond, -maxSpeed, maxSpeed) && bounded(maxTorque, .01f, 100000.f);
 }
 
+bool SliderLimits::valid() const noexcept {
+    return bounded(lowerMeters, -1000.f, 0.f) && bounded(upperMeters, 0.f, 1000.f)
+        && upperMeters - lowerMeters >= .01f;
+}
+
+bool SliderMotor::valid() const noexcept {
+    return bounded(metersPerSecond, -20.f, 20.f) && bounded(maxForce, .01f, 100000.f);
+}
+
 bool JointDescription::valid() const noexcept {
     if (!a || !b || a == b || !worldFrame.valid()) return false;
     switch (type) {
-    case JointType::Fixed: return !hingeLimits && !motor;
+    case JointType::Fixed: return !hingeLimits && !motor && !sliderLimits && !sliderMotor;
+    case JointType::Slider: return !hingeLimits && !motor && (!sliderLimits || sliderLimits->valid())
+        && (!sliderMotor || sliderMotor->valid());
     case JointType::Hinge: {
-        if (motor && !motor->valid()) return false;
+        if (sliderLimits || sliderMotor || (motor && !motor->valid())) return false;
         if (!hingeLimits) return true;
         constexpr float pi = 3.14159265358979323846f;
         const auto& limits = *hingeLimits;

@@ -461,6 +461,64 @@ bool motorChecks(const fs::path& source) {
     return true;
 }
 
+/// Linear drives use their own units; controls on the live play snapshot
+/// cannot rewrite the authored joint or the undo stack.
+bool sliderChecks(const fs::path& source) {
+    TempDir temporary{makeTemp("fuhgame-slider-test-")};
+    if (temporary.path.empty()) return false;
+    fs::copy(source, temporary.path, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    ed::Session session;
+    Json response;
+    std::string error;
+    const auto call = [&](const std::string& command) { return session.console(command,response,error); };
+    const auto check = [&](bool ok, const char* message) {
+        if (!ok) std::cerr << message << ": " << error << " / " << fuhglgraphics::io::writeJson(response) << '\n';
+        return ok;
+    };
+    if (!check(session.open(temporary.path,error) &&
+        call(R"(body_create {"id":"lift-base","shape":"box","stationary":true,"size":[0.5,0.5,0.5],"translation":[-2,3,-2]})") &&
+        call(R"(body_create {"id":"lift-platform","shape":"box","size":[1,0.3,1],"translation":[-0.8,3,-2]})") &&
+        !call(R"(joint_create {"id":"bad","a":"lift-base-1","b":"lift-platform-1","kind":"slider","axis":"y","travelMeters":[1,2]})") &&
+        call(R"(joint_create {"id":"lift","a":"lift-base-1","b":"lift-platform-1","kind":"slider","axis":"y","travelMeters":[0,2],"sliderMotor":{"speedMetersPerSecond":1.5,"maxForce":100}})") &&
+        !call(R"(joint_set_motor {"id":"lift","motor":null})") &&
+        !call(R"(joint_set_slider_motor {"id":"lift","sliderMotor":{"speedMetersPerSecond":21,"maxForce":100}})") &&
+        !call(R"(game_joint_slider_motor {"id":"lift","sliderMotor":null})"), "Create and validate slider")) return false;
+    if (!check(call(R"(joint_set_slider_motor {"id":"lift","sliderMotor":null})") && !session.level().joints[0].sliderMotor &&
+        call("command_undo") && session.level().joints[0].sliderMotor &&
+        call("command_redo") && !session.level().joints[0].sliderMotor &&
+        call("command_undo") && session.level().joints[0].sliderMotor &&
+        !call(R"(command_batch {"commands":[{"tool":"joint_set_slider_motor","arguments":{"id":"lift","sliderMotor":null}},{"tool":"joint_set_slider_motor","arguments":{"id":"missing","sliderMotor":null}}]})") &&
+        session.level().joints[0].sliderMotor->speedMetersPerSecond == 1.5 && call("project_save"), "Slider undo, redo and rollback")) return false;
+    const auto bytes=fileText(temporary.path / "levels/workshop.json");
+    ed::Session reopened;
+    if (!check(reopened.open(temporary.path,error) && reopened.level().joints[0].travelMeters &&
+        (*reopened.level().joints[0].travelMeters)[1]==2 && reopened.level().joints[0].sliderMotor &&
+        reopened.level().joints[0].sliderMotor->maxForce==100,"Reload travel and motor")) return false;
+    const auto play=[&](const std::string& command){return reopened.console(command,response,error);};
+    if (!fuhgame::physics::World::backendAvailable())
+        return check(!play("game_play") && error.find("Bullet")!=std::string::npos,"Reject slider without Bullet");
+    const auto history=reopened.replayLog().size();
+    const auto joint=[&](){return response.at("joints")[0];};
+    if (!check(play("game_play") && play(R"(game_step {"ticks":45})") &&
+        joint().at("active").asBool() && joint().at("displacementMeters").number>.8 &&
+        joint().at("linearSpeedMetersPerSecond").number>1.3 && joint().at("angleDegrees").isNull(), "Lift rises under gravity")) return false;
+    const auto distance=joint().at("displacementMeters").number;
+    if (!check(play(R"(game_pause {"paused":true})") &&
+        play(R"(game_joint_slider_motor {"id":"lift","sliderMotor":{"speedMetersPerSecond":-1.5,"maxForce":100}})") &&
+        play(R"(game_step {"ticks":30})") && joint().at("displacementMeters").number<distance-.5 &&
+        joint().at("linearSpeedMetersPerSecond").number<-1.3 &&
+        joint().at("sliderMotor").at("speedMetersPerSecond").number==1.5 &&
+        joint().at("runtimeSliderMotor").at("speedMetersPerSecond").number==-1.5, "Paused live reversal") ||
+        !check(play(R"(game_joint_slider_motor {"id":"lift","sliderMotor":{"speedMetersPerSecond":0,"maxForce":100}})") &&
+        play(R"(game_step {"ticks":20})") && std::abs(joint().at("linearSpeedMetersPerSecond").number)<.04 &&
+        play(R"(game_joint_slider_motor {"id":"lift","sliderMotor":null})") && joint().at("runtimeSliderMotor").isNull(),"Brake and disable lift") ||
+        !check(play("game_stop") && play("game_play") && joint().at("runtimeSliderMotor").at("speedMetersPerSecond").number==1.5 &&
+        std::abs(joint().at("displacementMeters").number)<.001 &&
+        play("game_stop") && !reopened.dirty() && reopened.replayLog().size()==history &&
+        fileText(temporary.path / "levels/workshop.json")==bytes,"Restart restores authored slider")) return false;
+    return true;
+}
+
 // M3 acceptance: an empty project from the template gets rooms from a seed,
 // a spawn, plays, stops without touching files, saves and reopens unchanged.
 bool templateChecks() {
@@ -702,7 +760,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
-    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !jointChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
+    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !jointChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !sliderChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;
@@ -723,7 +781,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 34, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 36, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);

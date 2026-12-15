@@ -113,7 +113,7 @@ struct JointHandle {
     friend bool operator!=(JointHandle a, JointHandle b) noexcept { return !(a == b); }
 };
 
-enum class JointType { Fixed, Hinge };
+enum class JointType { Fixed, Hinge, Slider };
 
 struct HingeLimits {
     float lowerRadians = 0.f;
@@ -129,12 +129,30 @@ struct HingeMotor {
     bool valid() const noexcept;
 };
 
+/// Linear travel relative to the creation position, in metres. Limits must
+/// include zero; an absent limit permits unrestricted travel along the axis.
+struct SliderLimits {
+    float lowerMeters = 0.f;
+    float upperMeters = 0.f;
+    bool valid() const noexcept;
+};
+
+/// A force-limited velocity drive (N, not N*s). Zero speed brakes; absence
+/// leaves the slider passive. The target moves B relative to A along +Z.
+struct SliderMotor {
+    float metersPerSecond = 0.f; ///< -20 .. +20 m/s
+    float maxForce = 100.f;       ///< .01 .. 100000 N
+    bool valid() const noexcept;
+};
+
 /// The frame is specified in world metres at creation and converted to both
 /// bodies' local centre-of-mass frames. Fixed connections lock all relative
-/// motion; hinges allow rotation about the frame's local +Z axis. Zero angle
-/// is the initial relative orientation. Positive is B around A (right hand).
+/// motion; hinges rotate and sliders translate about/along the frame's +Z axis.
+/// Sliders lock all relative rotation. Zero angle/displacement is the initial
+/// relative pose. Positive motion is B relative to A (right hand for hinges).
 /// At least one body must be dynamic. Limits are optional and must include
-/// zero, within (-pi, pi); a fixed joint cannot specify hinge limits.
+/// zero: hinge limits within (-pi, pi), slider limits within +/-1000 m.
+/// Fixed joints cannot specify limits or motors.
 /// By default the connected bodies do not collide with each other.
 struct JointDescription {
     JointType type = JointType::Fixed;
@@ -143,6 +161,8 @@ struct JointDescription {
     std::optional<HingeLimits> hingeLimits;
     bool collideConnected = false;
     std::optional<HingeMotor> motor; ///< hinge only; absent = passive
+    std::optional<SliderLimits> sliderLimits; ///< slider only
+    std::optional<SliderMotor> sliderMotor; ///< slider only; absent = passive
     bool valid() const noexcept;
 };
 
@@ -152,6 +172,9 @@ struct JointState {
     float angleRadians = 0.f; ///< current hinge angle in [-pi, pi]; fixed = 0
     float radiansPerSecond = 0.f; ///< actual relative angular speed around the hinge axis
     std::optional<HingeMotor> motor; ///< currently configured native drive
+    float displacementMeters = 0.f; ///< B relative to A along the slide axis
+    float metersPerSecond = 0.f; ///< measured relative velocity of the joint frames
+    std::optional<SliderMotor> sliderMotor;
 };
 
 /// One authoritative solver instance. Call from one thread using a fixed
@@ -184,6 +207,8 @@ public:
     /// its reference angle or touching the authored level. Invalid or expired
     /// handles and fixed joints return false without changing anything.
     virtual bool setHingeMotor(JointHandle joint, std::optional<HingeMotor> motor) = 0;
+    /// Change a slider drive without resetting its zero position or limits.
+    virtual bool setSliderMotor(JointHandle joint, std::optional<SliderMotor> motor) = 0;
     virtual bool removeJoint(JointHandle joint) = 0;
     virtual std::size_t jointCount() const noexcept = 0;
     virtual std::optional<JointState> jointState(JointHandle joint) const noexcept = 0;

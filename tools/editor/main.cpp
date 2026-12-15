@@ -156,6 +156,7 @@ public:
         fuhgl::render::shapes::box(fixedJointMesh_, {0.5f,0.5f,0.5f}, {1.f,0.72f,0.16f});
         fuhgl::render::shapes::box(hingeJointMesh_, {0.5f,0.5f,0.5f}, {0.79f,0.35f,1.f});
         fuhgl::render::shapes::box(motorJointMesh_, {0.5f,0.5f,0.5f}, {0.24f,0.9f,0.48f});
+        fuhgl::render::shapes::box(sliderJointMesh_, {0.5f,0.5f,0.5f}, {0.20f,0.56f,1.f});
         fuhgl::render::shapes::box(triggerSpent_, {0.5f,0.5f,0.5f}, {0.55f,0.58f,0.6f});
         const auto& character = session_.play().characterSettings();
         player_.setMeshData(fuhgame::runtime::PlayObjects::characterMesh(character, false));
@@ -1333,13 +1334,13 @@ private:
         jointA_->tooltip = jointB_->tooltip = "Wähle Bälle, Kisten oder feste Halterungen. Mindestens einer muss beweglich sein.";
         addLabel(panel,{0,128,266,18},"2. Wie und wo?",1.f);
         jointKind_ = combo(150,"Art");
-        jointKind_->items = {"Fest", "Scharnier 90 Grad", "Scharnier frei"};
+        jointKind_->items = {"Fest", "Scharnier 90 Grad", "Scharnier frei", "Schieber +/- 1 m", "Schieber +/- 3 m", "Schieber frei", "Schieber eigener Weg", "Scharnier eigener Winkel"};
         jointKind_->selected = 0;
-        jointKind_->tooltip = "Fest: wie zusammengeklebt. Scharnier: wie ein Gelenk, begrenzt oder frei.";
+        jointKind_->tooltip = "Fest: wie zusammengeklebt. Scharnier: drehen. Schieber: gerade schieben, ohne Drehen. Die Meter sind der Weg in jede Richtung.";
         jointAxis_ = combo(184,"Achse");
         jointAxis_->items = {"X (waagerecht)", "Y (senkrecht)", "Z (waagerecht)"};
         jointAxis_->selected = 2;
-        jointAxis_->tooltip = "Um diese Achse darf sich das Scharnier drehen.";
+        jointAxis_->tooltip = "Scharnier: drehen um diese Achse. Schieber: entlang dieser Achse schieben.";
         jointPivot_ = combo(218,"Punkt");
         jointPivot_->items = {"In der Mitte", "Am ersten", "Am zweiten", "Selbst bestimmen"};
         jointPivot_->selected = 0;
@@ -1355,7 +1356,7 @@ private:
         jointMotor_ = combo(286,"Motor");
         jointMotor_->items = {"Aus", "Langsam vor", "Langsam zurück", "Schnell vor", "Schnell zurück", "Bremsen", "Eigene Werte (KI)"};
         jointMotor_->selected = 0;
-        jointMotor_->tooltip = "Antrieb: langsam 45, schnell 180 Grad/s; 100 Nm. Bremsen hält die Geschwindigkeit bei null. Eigene Werte per KI.";
+        jointMotor_->tooltip = "Scharnier: langsam 45, schnell 180 Grad/s (100 Nm). Schieber: langsam 0,5, schnell 2 m/s (100 N). Bremsen: Zieltempo null. Eigene Werte per KI.";
         jointCreate_ = &button(panel,{0,319,266,28},"Verbinden",[this]{ createJoint(); });
         addLabel(panel,{0,350,266,18},"Deine Verbindungen",1.f);
         jointList_ = &panel.add<ui::ListBox>(); jointList_->rect = {0,369,266,47};
@@ -1370,10 +1371,15 @@ private:
             if (!jointSetMotor_->enabled) return;
             const auto& joint = session_.level().joints[std::size_t(jointList_->selected.get())];
             auto args = objectJson(); args.obj["id"] = stringJson(joint.id);
-            args.obj["motor"] = fuhgame::project::levelMotorJson(motorPreset());
-            invoke(session_.play().running() ? "game_joint_motor" : "joint_set_motor",args);
+            if (joint.kind == "slider") {
+                args.obj["sliderMotor"] = fuhgame::project::levelSliderMotorJson(sliderMotorPreset());
+                invoke(session_.play().running() ? "game_joint_slider_motor" : "joint_set_slider_motor",args);
+            } else {
+                args.obj["motor"] = fuhgame::project::levelMotorJson(motorPreset());
+                invoke(session_.play().running() ? "game_joint_motor" : "joint_set_motor",args);
+            }
         });
-        jointHint_ = &addLabel(panel,{0,450,266,18},"Gold: fest, Lila: frei, Grün: Motor",1.f);
+        jointHint_ = &addLabel(panel,{0,450,266,18},"Gold/Lila/Blau/Grün: Verbindung",1.f);
         jointHint_->color = editor_style::mutedText;
         for (auto* control : {jointA_,jointB_,jointKind_,jointPivot_,jointMotor_}) control->selected.onChanged().connect([this]{ updateJointControls(); });
         jointList_->selected.onChanged().connect([this]{ loadJointMotorPreset(); updateJointControls(); });
@@ -1413,7 +1419,7 @@ private:
         jointA_->selected = choose(oldA,0); jointB_->selected = choose(oldB,1);
         jointList_->items.clear();
         for (const auto& joint : session_.level().joints)
-            jointList_->items.push_back((joint.kind == "fixed" ? "Fest: " : joint.motor ? "Motor: " : "Scharnier: ") + joint.a + " + " + joint.b);
+            jointList_->items.push_back((joint.kind == "fixed" ? "Fest: " : joint.kind == "slider" ? (joint.sliderMotor ? "Schubmotor: " : "Schieber: ") : joint.motor ? "Motor: " : "Scharnier: ") + joint.a + " + " + joint.b);
         jointList_->selected = jointList_->items.empty() ? -1 : std::clamp(oldRow, 0, int(jointList_->items.size())-1);
         loadJointMotorPreset();
         updateJointControls();
@@ -1428,16 +1434,50 @@ private:
         return fuhgame::project::LevelMotor{motorSpeeds_[std::size_t(row)],100};
     }
 
+    static constexpr std::array<double,6> sliderSpeeds_{0,.5,-.5,2,-2,0};
+    std::optional<fuhgame::project::LevelSliderMotor> sliderMotorPreset() const {
+        const int row = jointMotor_->selected.get();
+        if (row <= 0 || row >= int(sliderSpeeds_.size())) return std::nullopt;
+        return fuhgame::project::LevelSliderMotor{sliderSpeeds_[std::size_t(row)],100};
+    }
+
     void loadJointMotorPreset() {
         const int row = jointList_->selected.get();
         if (row < 0 || row >= int(session_.level().joints.size())) return;
         const auto& joint = session_.level().joints[std::size_t(row)];
         auto motor = joint.motor;
+        auto sliderMotor = joint.sliderMotor;
         // A running game owns its own motor state; never write it into the level.
         if (const auto* objects = session_.play().objects()) {
+            // In play mode these fields are read-only: show the selected
+            // connection rather than stale defaults for a new connection.
+            const auto bodyRow = [&](const std::string& id) {
+                const auto found = std::find(jointBodyIds_.begin(),jointBodyIds_.end(),id);
+                return found == jointBodyIds_.end() ? -1 : int(found-jointBodyIds_.begin());
+            };
+            jointA_->selected = bodyRow(joint.a);
+            jointB_->selected = bodyRow(joint.b);
+            int kind = 0;
+            if (joint.kind == "hinge") kind = !joint.limitDegrees ? 2 : *joint.limitDegrees == 90. ? 1 : 7;
+            if (joint.kind == "slider") {
+                kind = 5;
+                if (joint.travelMeters) {
+                    const auto travel = *joint.travelMeters;
+                    kind = travel[0] == -1. && travel[1] == 1. ? 3 :
+                           travel[0] == -3. && travel[1] == 3. ? 4 : 6;
+                }
+            }
+            jointKind_->selected = kind;
+            jointAxis_->selected = joint.axis == "x" ? 0 : joint.axis == "y" ? 1 : 2;
+            jointPivot_->selected = joint.pivotOffset ? 3 : 0;
+            for (std::size_t i = 0; i < jointOffsets_.size(); ++i)
+                jointOffsets_[i]->text = numberText(joint.pivotOffset ? (*joint.pivotOffset)[i] : 0.);
             for (const auto& connection : objects->connections()) if (connection.spec.id == joint.id) {
                 if (const auto state = objects->bodies().jointState(connection.handle)) {
                     motor.reset();
+                    sliderMotor.reset();
+                    if (state->sliderMotor) sliderMotor = fuhgame::project::LevelSliderMotor{
+                        state->sliderMotor->metersPerSecond, state->sliderMotor->maxForce};
                     if (state->motor) motor = fuhgame::project::LevelMotor{
                         state->motor->radiansPerSecond * 180.0 / fuhgl::math::kPi, state->motor->maxTorque};
                 }
@@ -1448,6 +1488,12 @@ private:
         if (motor && std::abs(motor->maxTorque - 100) < 0.01) {
             for (std::size_t i = 1; i < motorSpeeds_.size(); ++i)
                 if (std::abs(motor->speedDegreesPerSecond - motorSpeeds_[i]) < 0.01) preset = int(i);
+        }
+        if (joint.kind == "slider") {
+            preset = sliderMotor ? 6 : 0;
+            if (sliderMotor && std::abs(sliderMotor->maxForce - 100) < 0.01)
+                for (std::size_t i = 1; i < sliderSpeeds_.size(); ++i)
+                    if (std::abs(sliderMotor->speedMetersPerSecond - sliderSpeeds_[i]) < 0.01) preset = int(i);
         }
         jointMotor_->selected = preset;
     }
@@ -1470,15 +1516,15 @@ private:
         jointPivot_->enabled = editing;
         for (auto* field : jointOffsets_) field->enabled = editing && jointPivot_->selected.get() == 3;
         const int row = jointList_->selected.get();
-        const bool selectedHinge = row >= 0 && row < int(session_.level().joints.size()) &&
-            session_.level().joints[std::size_t(row)].kind == "hinge";
+        const bool selectedDriven = row >= 0 && row < int(session_.level().joints.size()) &&
+            session_.level().joints[std::size_t(row)].kind != "fixed";
         const bool validPreset = jointMotor_->selected.get() >= 0 && jointMotor_->selected.get() < int(motorSpeeds_.size());
-        jointMotor_->enabled = selectedHinge || (editing && jointKind_->selected.get() != 0);
-        jointSetMotor_->enabled = selectedHinge && validPreset;
-        jointCreate_->enabled = editing && (jointKind_->selected.get() == 0 || validPreset) && two && !bothFixed && !duplicate && session_.level().joints.size() < fuhgame::project::maxLevelJoints;
+        jointMotor_->enabled = selectedDriven || (editing && jointKind_->selected.get() != 0);
+        jointSetMotor_->enabled = selectedDriven && validPreset;
+        jointCreate_->enabled = editing && jointKind_->selected.get() >= 0 && jointKind_->selected.get() <= 5 && (jointKind_->selected.get() == 0 || validPreset) && two && !bothFixed && !duplicate && session_.level().joints.size() < fuhgame::project::maxLevelJoints;
         jointRemove_->enabled = editing && jointList_->selected.get() >= 0 && jointList_->selected.get() < int(jointList_->items.size());
-        jointHint_->text = !editing ? (selectedHinge ? "Motor ändern wirkt nur im Spiel." : "Zum Ändern: Spiel stoppen") : jointBodyIds_.size() < 2 ? "Stelle zuerst zwei Bausteine hin."
-            : bothFixed ? "Einer muss sich bewegen können." : duplicate ? "Diese beiden sind schon verbunden." : "Gold: fest, Lila: frei, Grün: Motor";
+        jointHint_->text = !editing ? (selectedDriven ? "Motor ändern wirkt nur im Spiel." : "Zum Ändern: Spiel stoppen") : jointBodyIds_.size() < 2 ? "Stelle zuerst zwei Bausteine hin."
+            : bothFixed ? "Einer muss sich bewegen können." : duplicate ? "Diese beiden sind schon verbunden." : "Gold/Lila/Blau/Grün: Verbindung";
     }
 
     void createJoint() {
@@ -1495,9 +1541,19 @@ private:
         args.obj["a"] = stringJson(jointBodyIds_[std::size_t(a)]);
         args.obj["b"] = stringJson(jointBodyIds_[std::size_t(b)]);
         const int kind = jointKind_->selected.get();
-        args.obj["kind"] = stringJson(kind == 0 ? "fixed" : "hinge");
+        args.obj["kind"] = stringJson(kind == 0 ? "fixed" : kind >= 3 ? "slider" : "hinge");
         if (kind != 0) {
-            if (const auto motor = motorPreset()) args.obj["motor"] = fuhgame::project::levelMotorJson(motor);
+            if (kind >= 3) {
+                if (const auto motor = sliderMotorPreset()) args.obj["sliderMotor"] = fuhgame::project::levelSliderMotorJson(motor);
+                if (kind == 3 || kind == 4) {
+                    const double range = kind == 3 ? 1. : 3.;
+                    Json travel; travel.type = Json::Type::Array;
+                    for (const double endpoint : {-range,range}) {
+                        Json value; value.type = Json::Type::Number; value.number = endpoint; travel.arr.push_back(value);
+                    }
+                    args.obj["travelMeters"] = std::move(travel);
+                }
+            } else if (const auto motor = motorPreset()) args.obj["motor"] = fuhgame::project::levelMotorJson(motor);
             const char* axes[] = {"x","y","z"};
             args.obj["axis"] = stringJson(axes[std::clamp(jointAxis_->selected.get(),0,2)]);
             if (kind == 1) {
@@ -1592,7 +1648,7 @@ private:
     int cameraMode_ = 0;            ///< play camera: 0 behind, 1 above, 2 eyes (key C)          ///< list item being dragged
     std::size_t messagesShown_ = 0; ///< trigger messages already shown in this run
     std::map<std::string, fuhgl::render::Mesh> bodyMeshes_; ///< by shape and size
-    fuhgl::render::Mesh triggerBar_, triggerSpent_, triggerOccupied_, fixedJointMesh_, hingeJointMesh_, motorJointMesh_;
+    fuhgl::render::Mesh triggerBar_, triggerSpent_, triggerOccupied_, fixedJointMesh_, hingeJointMesh_, motorJointMesh_, sliderJointMesh_;
     const fuhgl::render::Mesh& bodyMeshFor(const fuhgame::physics::BodySettings& s, bool stationary = false) {
         std::ostringstream key;
         key << int(s.shape) << '/' << s.halfExtents.x << '/' << s.halfExtents.y << '/' << s.halfExtents.z << '/' << stationary << '/' << (s.mass >= 10.f);
@@ -1675,7 +1731,7 @@ private:
             const auto a = restCenters.find(joint.a), b = restCenters.find(joint.b);
             if (a == restCenters.end() || b == restCenters.end()) continue;
             const auto pivot = PlayObjects::jointPivot(joint, a->second, b->second);
-            const auto* mesh = joint.kind == "fixed" ? &fixedJointMesh_ : joint.motor ? &motorJointMesh_ : &hingeJointMesh_;
+            const auto* mesh = joint.kind == "fixed" ? &fixedJointMesh_ : (joint.motor || joint.sliderMotor) ? &motorJointMesh_ : joint.kind == "slider" ? &sliderJointMesh_ : &hingeJointMesh_;
             // Two arms lead to the true pivot (including an offset away from
             // the line between the bodies), with a distinct pivot cube.
             for (const auto& center : {a->second,b->second}) {
@@ -1690,6 +1746,19 @@ private:
                 draws.push_back({mesh,nullptr,math::translate((center+pivot)*.5f)*math::toMat4(rotation)*math::scale({.09f,.09f,length})});
             }
             draws.push_back({mesh,nullptr,math::translate(pivot)*math::scale({.25f,.25f,.25f})});
+            if (joint.kind == "slider") {
+                // A blue guide along the initial axis shows travel, including
+                // asymmetric stops. Unlimited sliders get a short guide only.
+                const math::Vec3 axis = joint.axis == "x" ? math::Vec3{1,0,0} :
+                    joint.axis == "y" ? math::Vec3{0,1,0} : math::Vec3{0,0,1};
+                const float lower = joint.travelMeters ? float((*joint.travelMeters)[0]) : -1.f;
+                const float upper = joint.travelMeters ? float((*joint.travelMeters)[1]) : 1.f;
+                const float length = upper-lower;
+                const math::Vec3 dimensions{.06f+axis.x*length,.06f+axis.y*length,.06f+axis.z*length};
+                draws.push_back({&sliderJointMesh_,nullptr,math::translate(pivot+axis*((upper+lower)*.5f))*math::scale(dimensions)});
+                if (joint.travelMeters) for (const float stop : {lower,upper})
+                    draws.push_back({&sliderJointMesh_,nullptr,math::translate(pivot+axis*stop)*math::scale({.16f,.16f,.16f})});
+            }
         }
     }
     /// New trigger messages of the running game go to the message box.
@@ -2175,8 +2244,8 @@ private:
     /// Plain-language confirmation of a UI action (the console shows raw JSON).
     std::string friendly(const std::string& name, const Json& result) const {
         if (name == "joint_create") return "Verbunden! Drück Spielen und probiere es aus.";
-        if (name == "joint_set_motor") return "Motor geändert! Drück Spielen und probiere es aus.";
-        if (name == "game_joint_motor") return "Motor im Spiel geändert.";
+        if (name == "joint_set_motor" || name == "joint_set_slider_motor") return "Motor geändert! Drück Spielen und probiere es aus.";
+        if (name == "game_joint_motor" || name == "game_joint_slider_motor") return "Motor im Spiel geändert.";
         if (name == "joint_delete") return "Verbindung gelöst. Beide Bausteine bleiben da.";
         if (name == "body_create" || name == "trigger_create")
             return gamePlacedName_.empty() ? "Baustein angelegt: " + result.at("asset").str + "."

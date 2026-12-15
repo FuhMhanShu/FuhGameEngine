@@ -82,7 +82,7 @@ Die GL-3.3-Oberfläche nutzt die gepinnten FuhGlGraphics-Widgets und den FuhGLCo
 
 Aufbau des Fensters (Referenzgröße 1120 × 720, dynamisch skalierbar): oben Titel, Status (Projekt, Level, gespeichert/Spiel läuft) und die Knöpfe Spielen/Stopp, Pause/Weiter, Rückgängig, Wiederholen, Speichern und Hilfe; links „Szene“ (Platzierungen) und „Bausteine“ (Manifest-Assets); in der Mitte die „3D-Ansicht“; rechts die Reiter „Objekt“ (Inspector), „Welt“ (Dungeon-Generator), „Räume“ (Raum-Overrides und Spawn-Regeln), „Dinge“ (Epochen-Objekte) und „Spiel“ (Bälle, Kisten, Auslöser); unten „Meldungen“ mit Befehlszeile. Knöpfe haben Tooltips, Meldungen erscheinen als deutsche Sätze (Konsolenbefehle zeigen `OK >`/`FEHLER >` mit JSON). Tastenkürzel: Strg+Z, Strg+Y, Strg+S, Entf (Objekt löschen), Esc (Hilfe schließen). Der Laufzeitpfad für Spiele bleibt GL 3.1. Details zur [Fensteranpassung, Mausumrechnung und 3D-Projektion](editor-window.md) mit Screenshots und Regressionstests. Die [frei steuerbare Editor-Kamera](editor-camera.md) bietet Drehen, Verschieben, Zoom, Übersicht und Objekt-Fokus getrennt vom Spiel.
 
-Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nutzt newline-delimited JSON-RPC 2.0 mit `initialize`, `ping`, `tools/list` und `tools/call`. Beide verwenden dieselbe Session und dieselben stabilen IDs, Validierungen und Commands. Kein Fernzugriff auf eine bereits geöffnete GUI und keine gleichzeitige Bearbeitung desselben Projektordners: der MCP-Host öffnet eine eigene Session. Der Host akzeptiert keine beliebigen Pfade oder ausführbaren Skripte. `project_save` schreibt das Manifest (nur wenn geändert) und das Startlevel; alle anderen Commands bleiben im Speicher. Einzige Ausnahme sind die von `geo_import` heruntergeladenen Dateien. Undo/Redo laufen über die `CommandStack` aus FuhGlGraphics: jede Dokumentänderung ist ein Command mit vollständigem Vorher-/Nachher-Zustand des Level-Dokuments, begrenzt auf 32 Schritte; ein Log hält die letzten 256 Execute-/Undo-/Redo-Einträge. Ein fehlgeschlagenes Undo oder Redo lässt das Dokument unverändert. Undo/Redo stellen auch die Auswahl wieder her. `command_batch` führt bis zu 64 Edit-Edit-Commands (`level_set_transform`, `level_place`, `level_delete`, `level_duplicate`, `level_snap_to_ground`, `world_set_dungeon`, `world_clear`, `level_set_camera`, `dungeon_room_override`, `dungeon_spawn_rules`, `joint_create`, `joint_delete`, `joint_set_motor`) als eine Transaktion aus: alle gelingen und bilden einen Undo-Schritt, sonst ändert sich nichts. Änderungen ohne Wirkung erzeugen keinen Eintrag. Die Replay-Datensätze (`{"cmd", "arguments"}`) aus `command_history` bauen das Dokument auf dem ungespeicherten Ausgangsprojekt in derselben Reihenfolge wieder auf. Generierte Platzierungen werden über Hybrid-Overrides geändert; Generatoren müssen nativ registriert sein (die Shell liefert noch keine Fachgeneratoren mit).
+Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nutzt newline-delimited JSON-RPC 2.0 mit `initialize`, `ping`, `tools/list` und `tools/call`. Beide verwenden dieselbe Session und dieselben stabilen IDs, Validierungen und Commands. Kein Fernzugriff auf eine bereits geöffnete GUI und keine gleichzeitige Bearbeitung desselben Projektordners: der MCP-Host öffnet eine eigene Session. Der Host akzeptiert keine beliebigen Pfade oder ausführbaren Skripte. `project_save` schreibt das Manifest (nur wenn geändert) und das Startlevel; alle anderen Commands bleiben im Speicher. Einzige Ausnahme sind die von `geo_import` heruntergeladenen Dateien. Undo/Redo laufen über die `CommandStack` aus FuhGlGraphics: jede Dokumentänderung ist ein Command mit vollständigem Vorher-/Nachher-Zustand des Level-Dokuments, begrenzt auf 32 Schritte; ein Log hält die letzten 256 Execute-/Undo-/Redo-Einträge. Ein fehlgeschlagenes Undo oder Redo lässt das Dokument unverändert. Undo/Redo stellen auch die Auswahl wieder her. `command_batch` führt bis zu 64 Edit-Edit-Commands (`level_set_transform`, `level_place`, `level_delete`, `level_duplicate`, `level_snap_to_ground`, `world_set_dungeon`, `world_clear`, `level_set_camera`, `dungeon_room_override`, `dungeon_spawn_rules`, `joint_create`, `joint_delete`, `joint_set_motor`, `joint_set_slider_motor`) als eine Transaktion aus: alle gelingen und bilden einen Undo-Schritt, sonst ändert sich nichts. Änderungen ohne Wirkung erzeugen keinen Eintrag. Die Replay-Datensätze (`{"cmd", "arguments"}`) aus `command_history` bauen das Dokument auf dem ungespeicherten Ausgangsprojekt in derselben Reihenfolge wieder auf. Generierte Platzierungen werden über Hybrid-Overrides geändert; Generatoren müssen nativ registriert sein (die Shell liefert noch keine Fachgeneratoren mit).
 
 | Tool | Zweck |
 | --- | --- |
@@ -103,8 +103,9 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `prop_create` | Epochen-Objekt als Prefab `prefabs/props/<id>.json` anlegen und registrieren; mit `translation` zugleich platzieren ([Epochen-Objekte](#epochen-objekte)) |
 | `body_create` | Ball, Kiste oder Halterung (`physics.body`, `stationary:true` für eine feste Box) als Prefab anlegen; mit `translation` zugleich platzieren; `ccd` (Standard `true`) konfiguriert den nativen Kollisionsschutz ([Spiel-Bausteine](#spiel-bausteine)) |
 | `joint_list` | Gespeicherte Verbindungen mit stabilen Platzierungs-IDs lesen |
-| `joint_create` | Zwei authored Bausteine verbinden (mindestens einer dynamisch); `id`, `a`, `b`, `kind` (fixed/hinge), optional `axis` (x/y/z, Standard z), `limitDegrees` (1–179 oder null), `pivotOffset` (XYZ-Abstand vom Mittelpunkt), `motor` (siehe unten) |
+| `joint_create` | Zwei authored Bausteine verbinden (mindestens einer dynamisch); `id`, `a`, `b`, `kind` (fixed/hinge/slider), optional `axis` (x/y/z, Standard z), `limitDegrees` (1–179 oder null), `pivotOffset` (XYZ-Abstand vom Mittelpunkt), `motor` (Scharnier), `travelMeters`, `sliderMotor` (Schieber) |
 | `joint_set_motor` | `id`, `motor`: Scharnier-Antrieb ändern (Undo) oder mit null ausschalten |
+| `joint_set_slider_motor` | `id`, `sliderMotor`: Schiebeantrieb ändern (Undo) oder mit null ausschalten |
 | `joint_delete` | Verbindung anhand ihrer ID lösen, Körper bleiben; Undo möglich |
 | `trigger_create` | Auslöser-Zone (`trigger.zone`) als Prefab `prefabs/game/trigger-<n>.json` anlegen; mit `translation` zugleich platzieren |
 | `geo_import` | Echtes Gelände und OSM-Daten für eine Bounding-Box laden und als Level-Welt setzen |
@@ -115,7 +116,8 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `game_pause` | `{"paused": bool}`: Spieltakt anhalten/fortsetzen |
 | `game_step` | `ticks` (1–600 feste 1/60-s-Schritte), optional `move` [x, z], `jump` und `interact` (nächste Tür öffnen/schließen); auch pausiert |
 | `game_joint_motor` | `id`, `motor`: Antrieb im laufenden/pausierten Spiel ändern, ohne das Level zu ändern |
-| `game_state` | Laufend/pausiert, Ticks, Spielerposition, Kollisions-Chunks, Entities, Türen, Körper (`backend`, `total`, `moving`, `impacts`, `list` mit Position, Quaternion XYZW und `ccd`/`ccdActive`), Zonen (`fired`, `inside`), `characterCollider` (`capsule`/`envelope`), `triggerEvents` (`enter`/`stay`/`exit` des letzten Ticks) Halterungen (`anchors`: Placement-ID, Mittelpunkt) und Verbindungen (`joints`: `active`, `angleDegrees`, `angularSpeedDegreesPerSecond`, `runtimeMotor`), und die letzten zehn Meldungen |
+| `game_joint_slider_motor` | `id`, `sliderMotor`: Schiebeantrieb nur im laufenden/pausierten Spiel ändern |
+| `game_state` | Laufend/pausiert, Ticks, Spielerposition, Kollisions-Chunks, Entities, Türen, Körper (`backend`, `total`, `moving`, `impacts`, `list` mit Position, Quaternion XYZW und `ccd`/`ccdActive`), Zonen (`fired`, `inside`), `characterCollider` (`capsule`/`envelope`), `triggerEvents` (`enter`/`stay`/`exit` des letzten Ticks) Halterungen (`anchors`: Placement-ID, Mittelpunkt) und Verbindungen (`joints`: `active`, `angleDegrees`, `angularSpeedDegreesPerSecond`, `runtimeMotor`, `displacementMeters`, `linearSpeedMetersPerSecond`, `runtimeSliderMotor`), und die letzten zehn Meldungen |
 | `project_save` | Explizit speichern: Manifest (falls geändert), dann Startlevel |
 
 Der Headless-Test `editor_session` prüft Validierung, Rollback, Undo/Redo, Transaktionen, Log, Replay, History-Grenze, Save/Reload und MCP. Der Ubuntu-Smoke startet echte StdIO-MCP-Requests und rendert den Editor vor und nach einem KI-Command in einen GL-Framebuffer. `tools/editor/smoke.py` prüft Pixel und die unveränderten Projektdateien und erzeugt PNG-Aufnahmen. Der [Player](../entwickler.md#player-mit-geo-welt) startet ein so gespeichertes Projekt. Noch offen: Live-Nachweis der Overpass-Abfrage, Wasserflächen und Materialien in der Geo-Vorschau, vollständige Abnahme großer Welten, vollständiger Szenenbaum, assetbasierte Mesh-/Materialvorschau, Asset-Import, weitere Komponenten, langfristige Performance. Der Dungeon-Stil bleibt unabhängig. Die [direkte Objektbearbeitung](editor-gizmos.md) ergänzt die Shell um Picking und transaktionale Transformationsgriffe.
@@ -316,7 +318,7 @@ joint_list
 joint_delete {"id":"hinge"}
 ```
 
-`joint_create`, `joint_delete` und `joint_set_motor` können in eine `command_batch`-Transaktion
+`joint_create`, `joint_delete`, `joint_set_motor` und `joint_set_slider_motor` können in eine `command_batch`-Transaktion
 aufgenommen werden. `game_state` meldet die tatsächlich aktiven Verbindungen
 und bei Scharnieren den Solverwinkel in Grad; ein verlorener Körper lässt
 seine native Verbindung auslaufen (`active=false`). Die Screenshots werden
@@ -357,6 +359,49 @@ den tatsächlich aktiven `runtimeMotor` (null = aus) und die gemessene relative
 Winkelgeschwindigkeit. Ein ausgeschalteter Motor bremst nicht; er lässt das
 Scharnier frei. Die Drehmomentgrenze und vorhandene Winkelgrenzen gelten auch
 für die Laufzeitsteuerung. Eine fixe Verbindung hat keinen Motor.
+
+#### Schieber: Aufzug oder Schiebetür bauen
+
+1. Stelle eine **feste Halterung** und eine **Kiste** als bewegliche Plattform auf.
+2. Öffne **Spiel → Verbindungen**, wähle beide Bausteine und als Art
+   **Schieber +/- 1 m** oder **Schieber +/- 3 m**. Der Weg ist ab der
+   Anfangsposition in beide Richtungen begrenzt; **Schieber frei** hat keine Anschläge.
+3. Wähle die Achse: Y für hoch/runter, X oder Z für eine Schiebetür.
+   Der blaue Strich zeigt den Weg, die kleinen Würfel seine Enden
+   (nur bei begrenztem Weg). Die Markierungen sind keine Kollisionsobjekte.
+4. Wähle unter Motor **Langsam vor/zurück** (0,5 m/s), **Schnell vor/zurück**
+   (2 m/s), **Bremsen** oder **Aus**. Die Standardkraft ist 100 N.
+5. Drücke **Verbinden**, dann **Spielen**. Wähle die Verbindung und ändere
+   den Motor auch während des Spiels; dadurch ändert sich nicht das Level.
+
+![Schieber mit blauem Fahrweg und grünem Motor im echten Editor](../images/editor-slider-edit.png)
+
+![Angetriebene Plattform im Spiel nach 45 festen Physik-Ticks](../images/editor-slider-play.png)
+
+Die Vorwärtsrichtung ist B relativ zu A entlang der positiven Achse. Bei
+einem vertikalen Aufzug sollte der erste Baustein die Halterung sein. Die
+Kraft muss groß genug sein, um das Gewicht zu heben; Ausschalten bedeutet
+nicht Festhalten. Bremsen ist kraftbegrenzt und kein Positionsservo.
+Eine Schiebetür stoppt am Anschlag; automatisches Öffnen durch Auslöser
+oder Fahrstuhl-Etagensteuerung sind noch nicht Teil dieser Stufe.
+
+Für eigene Wege und Kräfte kann die KI z. B. einen Aufzug nach oben bauen:
+
+```text
+joint_create {"id":"lift","a":"anchor-1-1","b":"box-1-1","kind":"slider","axis":"y","travelMeters":[0,2],"sliderMotor":{"speedMetersPerSecond":1.5,"maxForce":100}}
+joint_set_slider_motor {"id":"lift","sliderMotor":{"speedMetersPerSecond":1,"maxForce":100}}
+game_play
+game_joint_slider_motor {"id":"lift","sliderMotor":{"speedMetersPerSecond":-1,"maxForce":100}}
+game_step {"ticks":30}
+game_joint_slider_motor {"id":"lift","sliderMotor":null}
+game_stop
+```
+
+`game_state.joints` meldet die tatsächlich gemessenen
+`displacementMeters` und `linearSpeedMetersPerSecond` sowie den aktiven
+`runtimeSliderMotor`. Die authored Konfiguration heißt `sliderMotor`.
+Scharnierwerte sind davon getrennt. Eigene Motorwerte werden nicht auf
+Editor-Vorgaben gerundet; **Eigene Werte (KI)** zeigt sie an.
 
 ### Play-Sitzung
 

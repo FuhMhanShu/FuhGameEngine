@@ -118,6 +118,16 @@ struct LevelMotor {
 fuhglgraphics::io::Json levelMotorJson(const std::optional<LevelMotor>& motor);
 bool parseLevelMotor(const fuhglgraphics::io::Json& value, std::optional<LevelMotor>& output, std::string& error);
 
+/// Linear drive in metres per second and newtons. Its units intentionally
+/// differ from LevelMotor so callers cannot accidentally pass angular units.
+struct LevelSliderMotor {
+    double speedMetersPerSecond = 0;
+    double maxForce = 100;
+    bool valid() const noexcept;
+};
+fuhglgraphics::io::Json levelSliderMotorJson(const std::optional<LevelSliderMotor>& motor);
+bool parseLevelSliderMotor(const fuhglgraphics::io::Json& value, std::optional<LevelSliderMotor>& output, std::string& error);
+
 /// A connection between two authored placements, each containing exactly
 /// one physics.body, at least one dynamic. Its default pivot is their
 /// centre-of-mass midpoint at play start; an optional world-axis offset
@@ -126,11 +136,13 @@ bool parseLevelMotor(const fuhglgraphics::io::Json& value, std::optional<LevelMo
 /// limit in degrees. Stable placement IDs survive save, undo and replay.
 struct LevelJoint {
     std::string id, a, b;
-    std::string kind = "fixed"; ///< fixed or hinge
+    std::string kind = "fixed"; ///< fixed, hinge or slider
     std::string axis = "z";     ///< x, y or z (fixed always z)
     std::optional<double> limitDegrees; ///< hinge only, 1..179; absent = free
     std::optional<std::array<double, 3>> pivotOffset; ///< metres from rest midpoint; absent = zero
     std::optional<LevelMotor> motor; ///< hinge only; absent = passive
+    std::optional<std::array<double,2>> travelMeters; ///< slider only: lower, upper relative to rest; absent = free
+    std::optional<LevelSliderMotor> sliderMotor; ///< slider only; absent = passive
 };
 constexpr std::size_t maxLevelJoints = 256;
 /// Shared strict JSON contract for project documents and editor/MCP tools.

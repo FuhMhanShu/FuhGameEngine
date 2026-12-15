@@ -443,6 +443,10 @@ bool PlaySession::setJointMotor(const std::string& id, const std::optional<proje
     if (!state_) return fail(error, "Not playing");
     return state_->objects.setJointMotor(id, motor, error);
 }
+bool PlaySession::setJointSliderMotor(const std::string& id, const std::optional<project::LevelSliderMotor>& motor, std::string& error) {
+    if (!state_) return fail(error, "Not playing");
+    return state_->objects.setJointSliderMotor(id, motor, error);
+}
 const PlayObjects* PlaySession::objects() const noexcept { return state_ ? &state_->objects : nullptr; }
 const DungeonDoors* PlaySession::doors() const noexcept { return state_ && state_->dungeon ? &state_->doors : nullptr; }
 const physics::CollisionWorld* PlaySession::collision() const noexcept { return state_ ? &state_->collision : nullptr; }

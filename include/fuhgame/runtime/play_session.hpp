@@ -148,6 +148,7 @@ public:
     /// Bodies and trigger zones of the run; null when stopped.
     const PlayObjects* objects() const noexcept;
     /// Change a motor during a running/paused session; never writes the level.
+    bool setJointSliderMotor(const std::string& id, const std::optional<project::LevelSliderMotor>& motor, std::string& error);
     bool setJointMotor(const std::string& id, const std::optional<project::LevelMotor>& motor, std::string& error);
 
 private:

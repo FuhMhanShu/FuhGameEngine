@@ -201,7 +201,8 @@ bool PlayObjects::build(const std::vector<project::PlacedGameObject>& objects, p
         const auto& second = b->second;
         physics::BodyPose frame;
         frame.position = jointPivot(joint, first.center, second.center);
-        const auto type = joint.kind == "hinge" ? physics::JointType::Hinge : physics::JointType::Fixed;
+        const auto type = joint.kind == "hinge" ? physics::JointType::Hinge :
+            joint.kind == "slider" ? physics::JointType::Slider : physics::JointType::Fixed;
         if (joint.axis == "x") frame.orientation = fromAxisAngle(kPi*.5f, {0,1,0});
         if (joint.axis == "y") frame.orientation = fromAxisAngle(-kPi*.5f, {1,0,0});
         std::optional<physics::HingeLimits> limits;
@@ -210,9 +211,13 @@ bool PlayObjects::build(const std::vector<project::PlacedGameObject>& objects, p
             limits = physics::HingeLimits{-radians, radians};
         }
         const auto motor = nativeMotor(joint.motor);
-        const auto handle = first.stationary ? bodies_.connectToStatic(second.index, first.index, true, type, frame, limits, motor)
-            : second.stationary ? bodies_.connectToStatic(first.index, second.index, false, type, frame, limits, motor)
-            : bodies_.connect(first.index, second.index, type, frame, limits, motor);
+        std::optional<physics::SliderLimits> sliderLimits;
+        if (joint.travelMeters) sliderLimits = physics::SliderLimits{float((*joint.travelMeters)[0]),float((*joint.travelMeters)[1])};
+        std::optional<physics::SliderMotor> sliderMotor;
+        if (joint.sliderMotor) sliderMotor = physics::SliderMotor{float(joint.sliderMotor->speedMetersPerSecond),float(joint.sliderMotor->maxForce)};
+        const auto handle = first.stationary ? bodies_.connectToStatic(second.index, first.index, true, type, frame, limits, motor, sliderLimits, sliderMotor)
+            : second.stationary ? bodies_.connectToStatic(first.index, second.index, false, type, frame, limits, motor, sliderLimits, sliderMotor)
+            : bodies_.connect(first.index, second.index, type, frame, limits, motor, sliderLimits, sliderMotor);
         if (!handle) return fail(error, "Cannot create native joint " + joint.id);
         connections_.push_back({joint, first.stationary ? std::nullopt : std::optional<std::size_t>(first.index),
             second.stationary ? std::nullopt : std::optional<std::size_t>(second.index), *handle});
@@ -227,6 +232,18 @@ bool PlayObjects::setJointMotor(const std::string& id, const std::optional<proje
     if (connection->spec.kind != "hinge") return fail(error, "Only hinges accept motors: " + id);
     if (motor && !motor->valid()) return fail(error, "Invalid motor settings");
     if (!bodies_.setHingeMotor(connection->handle, nativeMotor(motor))) return fail(error, "Runtime joint is no longer active: " + id);
+    error.clear();
+    return true;
+}
+
+bool PlayObjects::setJointSliderMotor(const std::string& id, const std::optional<project::LevelSliderMotor>& motor, std::string& error) {
+    const auto connection = std::find_if(connections_.begin(), connections_.end(), [&](const auto& item) { return item.spec.id == id; });
+    if (connection == connections_.end()) return fail(error, "Unknown runtime joint: " + id);
+    if (connection->spec.kind != "slider") return fail(error, "Only sliders accept linear motors: " + id);
+    if (motor && !motor->valid()) return fail(error, "Invalid slider motor settings");
+    std::optional<physics::SliderMotor> nativeMotor;
+    if (motor) nativeMotor = physics::SliderMotor{float(motor->speedMetersPerSecond),float(motor->maxForce)};
+    if (!bodies_.setSliderMotor(connection->handle, nativeMotor)) return fail(error, "Runtime joint is no longer active: " + id);
     error.clear();
     return true;
 }
