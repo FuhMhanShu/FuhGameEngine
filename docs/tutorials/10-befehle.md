@@ -101,6 +101,15 @@ authored Werte einer Verbindung; Undo/Redo und explizites Speichern.
 `game_state` meldet gemessenen Weg und Geschwindigkeit, nicht
 bloß eine Animation. [Tutorial 14](14-federn-und-daempfer.md).
 
+### Brechbare Verbindungen (P3.10)
+
+`joint_create` optional mit `breakLimits` oder nachträglich
+`joint_set_break {"id":"weak","breakLimits":{"forceNewtons":5}}`.
+Alternativ/zusätzlich `torqueNewtonMeters` (N·m um Körper-COM);
+null für unzerbrechlich. `game_state` und `game_step` zeigen
+`broken`, `load` und die einmaligen Ereignisse
+`jointBreakEvents` der Spielsitzung. [Tutorial 15](15-brechbare-verbindungen.md).
+
 **Für eigene physikalische Spielmechaniken:** [Tutorial 11: Ziele und Auslöser](11-mechaniken-und-ziele.md).
 
 **Zurück zur Übersicht:** [Alle Tutorials](../README.md)

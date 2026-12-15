@@ -85,10 +85,15 @@ class BulletWorld final : public World {
     struct Joint {
         JointType type;
         BodyHandle a, b;
+        // The feedback storage must outlive the non-owning pointer inside
+        // the constraint, including removal and world destruction.
+        std::unique_ptr<btJointFeedback> feedback;
         std::unique_ptr<btTypedConstraint> constraint;
         std::optional<HingeMotor> motor;
         std::optional<SliderMotor> sliderMotor;
         std::optional<SpringSettings> spring;
+        std::optional<JointBreakLimits> breakLimits;
+        std::optional<JointLoad> load;
     };
 public:
     explicit BulletWorld(const WorldSettings& settings)
@@ -273,7 +278,12 @@ public:
             constraint = std::move(hinge);
         }
         auto& joint = joints_.emplace(id.value, Joint{description.type, description.a, description.b,
-            std::move(constraint), description.motor, description.sliderMotor, description.spring}).first->second;
+            nullptr, std::move(constraint), description.motor, description.sliderMotor, description.spring, description.breakLimits, {}}).first->second;
+        if (joint.breakLimits) {
+            joint.feedback = std::make_unique<btJointFeedback>();
+            joint.constraint->setJointFeedback(joint.feedback.get());
+            joint.load = JointLoad{};
+        }
         world_.addConstraint(joint.constraint.get(), !description.collideConnected);
         wakeDynamicBodies();
         return JointHandle{id.value};
@@ -315,12 +325,13 @@ public:
     }
 
     std::size_t jointCount() const noexcept override { return joints_.size(); }
+    const std::vector<JointBreakEvent>& jointBreakEvents() const noexcept override { return breaks_; }
 
     std::optional<JointState> jointState(JointHandle handle) const noexcept override {
         const auto joint = joints_.find(handle.value);
         if (joint == joints_.end()) return {};
         const auto& record = joint->second;
-        JointState result{record.type, record.a, record.b, 0.f, 0.f, record.motor, 0.f, 0.f, record.sliderMotor, {}, record.spring};
+        JointState result{record.type, record.a, record.b, 0.f, 0.f, record.motor, 0.f, 0.f, record.sliderMotor, {}, record.spring, record.breakLimits, record.load};
         if (record.type == JointType::Hinge) {
             const auto& hinge = *static_cast<btHingeConstraint*>(record.constraint.get());
             // Bullet's angle getter is not const although it only reads transforms.
@@ -416,6 +427,13 @@ public:
         if (bool(rider) != bool(support) || (rider &&
             (!riderBody || !supportBody || riderBody->type != MotionType::Kinematic ||
              supportBody->type != MotionType::Dynamic))) return false;
+        breaks_.clear();
+        // Clear even sleeping constraints: Bullet may skip their islands.
+        // Never re-use a reaction from an earlier step.
+        for (auto& entry : joints_) if (auto* feedback = entry.second.feedback.get()) {
+            feedback->m_appliedForceBodyA.setZero(); feedback->m_appliedForceBodyB.setZero();
+            feedback->m_appliedTorqueBodyA.setZero(); feedback->m_appliedTorqueBodyB.setZero();
+        }
         // Bullet expects angular impulse per solver tick, not torque.
         // Recompute for the actual duration so a 120 Hz game has the same
         // physical torque budget per second as a 60 Hz game.
@@ -459,6 +477,32 @@ public:
             riderBody->body->setIgnoreCollisionCheck(supportBody->body.get(), false);
             supportBody->body->setIgnoreCollisionCheck(riderBody->body.get(), false);
         }
+        // Bullet's feedback sums the solved row impulses divided by the
+        // actual tick duration. Evaluate the resultant force/COM torque
+        // after the solver, never delete a constraint during iteration.
+        const auto magnitude = [](const btVector3& v) {
+            return float(std::hypot(double(v.x()),double(v.y()),double(v.z())));
+        };
+        for (auto& entry : joints_) if (auto* feedback=entry.second.feedback.get()) {
+            const float forceA=magnitude(feedback->m_appliedForceBodyA), forceB=magnitude(feedback->m_appliedForceBodyB);
+            const float torqueA=magnitude(feedback->m_appliedTorqueBodyA), torqueB=magnitude(feedback->m_appliedTorqueBodyB);
+            if (!std::isfinite(forceA) || !std::isfinite(forceB) ||
+                !std::isfinite(torqueA) || !std::isfinite(torqueB)) return false;
+            entry.second.load=JointLoad{std::max(forceA,forceB),std::max(torqueA,torqueB)};
+        }
+        for (auto it=joints_.begin(); it!=joints_.end();) {
+            auto& record=it->second;
+            if (!record.breakLimits) { ++it; continue; }
+            const auto& limits=*record.breakLimits;
+            const auto load=*record.load;
+            const bool force=limits.forceNewtons && load.forceNewtons>=*limits.forceNewtons;
+            const bool torque=limits.torqueNewtonMeters && load.torqueNewtonMeters>=*limits.torqueNewtonMeters;
+            if (!force && !torque) { ++it; continue; }
+            breaks_.push_back({JointHandle{it->first},record.a,record.b,load,force,torque});
+            world_.removeConstraint(record.constraint.get());
+            it=joints_.erase(it);
+        }
+        if (!breaks_.empty()) wakeDynamicBodies();
         hasStepped_ = true;
         return true;
     }
@@ -605,6 +649,7 @@ private:
     btDiscreteDynamicsWorld world_;
     std::map<std::uint64_t, std::unique_ptr<Body>> bodies_;
     std::map<std::uint64_t, Joint> joints_;
+    std::vector<JointBreakEvent> breaks_;
 };
 } // namespace
 

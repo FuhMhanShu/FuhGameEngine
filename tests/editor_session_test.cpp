@@ -406,6 +406,50 @@ bool anchorChecks(const fs::path& source) {
     return true;
 }
 
+bool breakJointChecks(const fs::path& source) {
+    TempDir temporary{makeTemp("fuhgame-break-joint-")};
+    if (temporary.path.empty()) return false;
+    fs::copy(source,temporary.path,fs::copy_options::recursive|fs::copy_options::overwrite_existing);
+    ed::Session session; Json response; std::string error;
+    const auto call=[&](const std::string& command){return session.console(command,response,error);};
+    const auto check=[&](bool ok,const char* name){if(!ok) std::cerr<<name<<": "<<error<<" / "<<fuhglgraphics::io::writeJson(response)<<'\n';return ok;};
+    if (!check(session.open(temporary.path,error) &&
+        call(R"(body_create {"id":"holder","shape":"box","stationary":true,"translation":[-2,4,0]})") &&
+        call(R"(body_create {"id":"weight","shape":"box","mass":1,"translation":[0,4,0]})") &&
+        !call(R"(joint_create {"id":"bad","a":"holder-1","b":"weight-1","kind":"fixed","breakLimits":{}})") &&
+        call(R"(joint_create {"id":"weak","a":"holder-1","b":"weight-1","kind":"slider","axis":"x","servo":{"target":0,"maxSpeed":1,"maxEffort":100}})") &&
+        !call(R"(joint_set_break {"id":"weak","breakLimits":{"forceNewtons":0}})") &&
+        !call(R"(joint_set_break {"id":"weak","breakLimits":{"unknown":5}})") &&
+        call(R"(joint_set_break {"id":"weak","breakLimits":{"forceNewtons":5}})") &&
+        call(R"(joint_set_break {"id":"weak","breakLimits":null})") &&
+        !session.level().joints[0].breakLimits &&
+        call("command_undo") && session.level().joints[0].breakLimits->forceNewtons==5. &&
+        call("command_redo") && !session.level().joints[0].breakLimits &&
+        call("command_undo") && call("project_save"),"Break create, edit, invalid rollback, undo/redo")) return false;
+    ed::Session reopened;
+    if (!check(reopened.open(temporary.path,error) && reopened.level().joints[0].breakLimits &&
+        reopened.level().joints[0].breakLimits->forceNewtons==5.,"Break reload")) return false;
+    const auto bytes=fileText(temporary.path/"levels/workshop.json");
+    const auto play=[&](const std::string& command){return reopened.console(command,response,error);};
+    if (!fuhgame::physics::World::backendAvailable()) return check(!play("game_play"),"Breakable joints require Bullet");
+    for (int repeat=0;repeat<2;++repeat) {
+        if (!check(play("game_play") && response.at("jointBreakEvents").size()==0 &&
+            response.at("joints")[0].at("active").asBool() &&
+            play(R"(game_step {"ticks":45})") &&
+            response.at("running").asBool() && !response.at("joints")[0].at("active").asBool() &&
+            response.at("joints")[0].at("broken").asBool() && response.at("joints")[0].at("runtimeServo").isNull() &&
+            response.at("jointBreakEvents").size()==1 && response.at("jointBreakEvents")[0].at("id").str=="weak" &&
+            response.at("jointBreakEvents")[0].at("forceExceeded").asBool() &&
+            response.at("jointBreakEvents")[0].at("forceNewtons").number>=5. &&
+            response.at("jointBreakEvents")[0].at("tick").number>=1. &&
+            play(R"(game_step {"ticks":30})") && response.at("jointBreakEvents").size()==1 &&
+            !play(R"(game_joint_servo {"id":"weak","servo":{"target":1,"maxSpeed":1,"maxEffort":100}})") &&
+            play("game_stop") && reopened.level().joints.size()==1 &&
+            fileText(temporary.path/"levels/workshop.json")==bytes,"Break history, expired servo, replay and isolated source")) return false;
+    }
+    return true;
+}
+
 bool springJointChecks(const fs::path& source) {
     TempDir temporary{makeTemp("fuhgame-spring-joint-")};
     if (temporary.path.empty()) return false;
@@ -881,7 +925,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
-    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !jointChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
+    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !jointChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;
@@ -902,7 +946,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 39, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 40, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);

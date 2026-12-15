@@ -77,6 +77,9 @@ jobs:
           timeout 60 ./build/fuhgame_player build/editor-screenshots/platform-project --once
           timeout 60 ./build/fuhgame_player build/editor-screenshots/ball-joint-project --once
           timeout 60 ./build/fuhgame_player build/editor-screenshots/spring-project --once
+          timeout 60 ./build/fuhgame_player build/editor-screenshots/break-project --once > build/break-player.log
+          cat build/break-player.log
+          test "$(grep -c '^Joint broken weak ' build/break-player.log)" = 1
       - name: Install libraries and CMake packages
         run: cmake --install build --config Release --prefix "${{ runner.temp }}/engine-sdk"
       - name: Configure a separate game project

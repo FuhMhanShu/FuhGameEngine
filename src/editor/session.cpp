@@ -72,7 +72,7 @@ Json dungeonDocumentJson(const LevelWorld& world) {
 bool mutating(const std::string& tool) {
     return tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
         tool == "level_snap_to_ground" || tool == "level_place" || tool == "world_set_dungeon" || tool == "world_clear" ||
-        tool == "level_set_camera" || tool == "joint_create" || tool == "joint_delete" || tool == "joint_set_motor" || tool == "joint_set_slider_motor" || tool == "joint_set_servo" || tool == "joint_set_spring" ||
+        tool == "level_set_camera" || tool == "joint_create" || tool == "joint_delete" || tool == "joint_set_motor" || tool == "joint_set_slider_motor" || tool == "joint_set_servo" || tool == "joint_set_spring" || tool == "joint_set_break" ||
         tool == "dungeon_room_override" || tool == "dungeon_spawn_rules";
 }
 const char* actionName(fuhglgraphics::command::LogEntry::Action action) {
@@ -326,6 +326,15 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         document.joints.push_back(joint);
         response = levelJointJson(joint);
         selectAfter = joint.a;
+        return true;
+    }
+    if (tool == "joint_set_break" && hasId && exactFields(args, {"id","breakLimits"})) {
+        auto joint=std::find_if(document.joints.begin(),document.joints.end(),
+            [&](const auto& item){return item.id==args.at("id").str;});
+        if (joint==document.joints.end()) return fail(error,"Unknown joint");
+        if (!parseLevelBreakLimits(args.at("breakLimits"),joint->breakLimits,error)) return false;
+        response=levelJointJson(*joint);
+        selectAfter=selection_;
         return true;
     }
     if (tool == "joint_set_spring" && hasId && exactFields(args, {"id","spring"})) {
@@ -1049,6 +1058,11 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
                 auto entry = levelJointJson(connection.spec);
                 const auto nativeState = bodies.jointState(connection.handle);
                 entry.obj["active"] = boolean(bool(nativeState));
+                entry.obj["broken"] = boolean(bool(connection.broken));
+                const auto load=connection.broken ? std::optional<physics::JointLoad>(connection.broken->load)
+                    : nativeState ? nativeState->load : std::nullopt;
+                entry.obj["load"] = load ? object({{"forceNewtons",numberValue(load->forceNewtons)},
+                    {"torqueNewtonMeters",numberValue(load->torqueNewtonMeters)}}) : Json{};
                 if (connection.spec.kind == "ball") {
                     entry.obj["pivotA"] = entry.obj["pivotB"] = entry.obj["pivotErrorMeters"] = Json{};
                     if (nativeState && nativeState->ballPivots) {
@@ -1080,6 +1094,15 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
                 joints.arr.push_back(std::move(entry));
             }
             result.obj["joints"] = std::move(joints);
+            auto breaks=arrayValue();
+            for (const auto& record:objects->jointBreakEvents()) {
+                const auto& event=record.event;
+                breaks.arr.push_back(object({{"id",stringValue(record.id)},{"a",stringValue(record.a)},{"b",stringValue(record.b)},
+                    {"tick",numberValue(double(record.tick))},{"forceNewtons",numberValue(event.load.forceNewtons)},
+                    {"torqueNewtonMeters",numberValue(event.load.torqueNewtonMeters)},
+                    {"forceExceeded",boolean(event.forceExceeded)},{"torqueExceeded",boolean(event.torqueExceeded)}}));
+            }
+            result.obj["jointBreakEvents"]=std::move(breaks);
             result.obj["characterCollider"] = stringValue(bodies.usingBullet() ? "capsule" : "envelope");
             auto phases = arrayValue();
             for (const auto& event : objects->triggerEvents()) {

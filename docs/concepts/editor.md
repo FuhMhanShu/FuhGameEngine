@@ -102,9 +102,10 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `prop_catalog` | Epochen-Objekte einer Epoche (`era`) mit Generator-Schlüssel und Familie |
 | `prop_create` | Epochen-Objekt als Prefab `prefabs/props/<id>.json` anlegen und registrieren; mit `translation` zugleich platzieren ([Epochen-Objekte](#epochen-objekte)) |
 | `body_create` | Ball, Kiste oder Halterung (`physics.body`, `stationary:true` für eine feste Box) als Prefab anlegen; mit `translation` zugleich platzieren; `ccd` (Standard `true`) konfiguriert den nativen Kollisionsschutz ([Spiel-Bausteine](#spiel-bausteine)) |
+| `joint_set_break` | `id`, `breakLimits`: Kraft-/Momentgrenze für jede Verbindung, null deaktiviert; Undo, laufender Snapshot unverändert |
 | `joint_set_spring` | Authored Federwerte per ID ändern (k, c, Ruhelage); undo-fähig, laufender Snapshot bleibt unverändert |
 | `joint_list` | Gespeicherte Verbindungen mit stabilen Platzierungs-IDs lesen |
-| `joint_create` | Zwei authored Bausteine verbinden (mindestens einer dynamisch); `id`, `a`, `b`, `kind` (fixed/hinge/slider/ball/spring), optional `axis` (x/y/z, Standard z), `limitDegrees` (1–179 oder null), `pivotOffset` (XYZ-Abstand vom Mittelpunkt), `motor` (Scharnier), `travelMeters`, `sliderMotor` (Schieber), `spring` (Federwerte in SI) |
+| `joint_create` | Zwei authored Bausteine verbinden (mindestens einer dynamisch); `id`, `a`, `b`, `kind` (fixed/hinge/slider/ball/spring), optional `axis` (x/y/z, Standard z), `limitDegrees` (1–179 oder null), `pivotOffset` (XYZ-Abstand vom Mittelpunkt), `motor` (Scharnier), `travelMeters`, `sliderMotor` (Schieber), `spring` (Federwerte in SI), `breakLimits` (N/Nm) |
 | `joint_set_motor` | `id`, `motor`: Scharnier-Antrieb ändern (Undo) oder mit null ausschalten |
 | `joint_set_slider_motor` | `id`, `sliderMotor`: Schiebeantrieb ändern (Undo) oder mit null ausschalten |
 | `joint_set_servo` | `id`, `servo`: Ziel, Tempo, Kraft und optionale Trigger-Regeln setzen, null deaktiviert; Undo |
@@ -348,6 +349,17 @@ Die GUI erzeugt freie Weglänge; eigene Weggrenzen lassen sich per
 Die beiden Körper bewegen sich elastisch entlang der Achse, ohne
 relative Drehung. Ohne aktive Antriebe; andere Gelenke bleiben frei
 kombinierbar. [Tutorial 14](../tutorials/14-federn-und-daempfer.md).
+
+#### Brechbare Verbindungen
+
+Öffne **Spiel → Verbindungen → Bruchgrenzen**. Wähle eine beliebige
+bestehende Verbindung und gib Kraft (N) und/oder Moment (Nm) ein.
+Null im GUI bedeutet deaktivierte Einzelgrenze; gültig sind positive
+Werte von 0,01 bis 100.000.000. **Grenzen setzen** übernimmt die
+authored Konfiguration. Im Play-Modus zeigen Status und Last
+die gemessene Reaktion, nach einem Bruch die Bruchlast.
+Die Körper bleiben bestehen; die Leveldatei ändert sich durch
+das Spielen nicht. [Tutorial 15](../tutorials/15-brechbare-verbindungen.md).
 
 #### Motoren
 

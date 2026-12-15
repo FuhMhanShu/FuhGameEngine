@@ -421,6 +421,21 @@ int main() {
         springReloaded.joints[0].spring->dampingNewtonSecondsPerMeter==8. &&
         encodeLevel(springReloaded,manifest,roundtrip,error) && roundtrip==springEncoded,
         "Spring SI JSON roundtrip",error)) return 1;
+    auto breakLevel=springLevel;
+    breakLevel.joints[0].breakLimits=LevelBreakLimits{500.,125.};
+    std::string breakEncoded; LevelDocument breakReloaded;
+    if (!check(encodeLevel(breakLevel,manifest,breakEncoded,error) &&
+        decodeLevel(breakEncoded,manifest,breakReloaded,error) &&
+        breakReloaded.joints[0].breakLimits && breakReloaded.joints[0].breakLimits->forceNewtons==500. &&
+        breakReloaded.joints[0].breakLimits->torqueNewtonMeters==125. &&
+        encodeLevel(breakReloaded,manifest,roundtrip,error) && roundtrip==breakEncoded,
+        "Optional fracture limits roundtrip",error)) return 1;
+    auto badBreak=breakLevel; badBreak.joints[0].breakLimits=LevelBreakLimits{};
+    if (!check(!validateLevel(badBreak,manifest,error),"Empty break thresholds rejected",error)) return 1;
+    badBreak=breakLevel; badBreak.joints[0].breakLimits=LevelBreakLimits{0.,{}};
+    if (!check(!validateLevel(badBreak,manifest,error),"Zero threshold rejected",error)) return 1;
+    badBreak=breakLevel; badBreak.joints[0].breakLimits=LevelBreakLimits{{},-1.};
+    if (!check(!validateLevel(badBreak,manifest,error),"Negative torque rejected",error)) return 1;
     auto invalidSpring=springLevel; invalidSpring.joints[0].spring.reset();
     if (!check(!validateLevel(invalidSpring,manifest,error),"Spring settings required",error)) return 1;
     invalidSpring=springLevel; invalidSpring.joints[0].spring->equilibriumMeters=2.;

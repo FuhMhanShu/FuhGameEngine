@@ -59,7 +59,7 @@ std::optional<std::size_t> DynamicBodies::bodyIndex(BodyHandle handle) const noe
 
 std::optional<JointHandle> DynamicBodies::connect(std::size_t a, std::size_t b, JointType type,
         const BodyPose& frame, std::optional<HingeLimits> limits, std::optional<HingeMotor> motor,
-        std::optional<SliderLimits> sliderLimits, std::optional<SliderMotor> sliderMotor, std::optional<SpringSettings> spring) {
+        std::optional<SliderLimits> sliderLimits, std::optional<SliderMotor> sliderMotor, std::optional<SpringSettings> spring, std::optional<JointBreakLimits> breakLimits) {
     if (!bullet_ || a >= bodies_.size() || b >= bodies_.size() || a == b ||
         bodies_[a].state.lost || bodies_[b].state.lost) return {};
     JointDescription description;
@@ -72,12 +72,13 @@ std::optional<JointHandle> DynamicBodies::connect(std::size_t a, std::size_t b, 
     description.sliderLimits = sliderLimits;
     description.sliderMotor = sliderMotor;
     description.spring = spring;
+    description.breakLimits = breakLimits;
     return bullet_->world->addJoint(description);
 }
 
 std::optional<JointHandle> DynamicBodies::connectToStatic(std::size_t dynamic, std::size_t staticBox,
         bool staticFirst, JointType type, const BodyPose& frame, std::optional<HingeLimits> limits, std::optional<HingeMotor> motor,
-        std::optional<SliderLimits> sliderLimits, std::optional<SliderMotor> sliderMotor, std::optional<SpringSettings> spring) {
+        std::optional<SliderLimits> sliderLimits, std::optional<SliderMotor> sliderMotor, std::optional<SpringSettings> spring, std::optional<JointBreakLimits> breakLimits) {
     if (!bullet_ || dynamic >= bodies_.size() || bodies_[dynamic].state.lost ||
         !bullet_->bridge.synchronize()) return {};
     const auto anchor = bullet_->bridge.boxHandle(staticBox);
@@ -92,6 +93,7 @@ std::optional<JointHandle> DynamicBodies::connectToStatic(std::size_t dynamic, s
     description.sliderLimits = sliderLimits;
     description.sliderMotor = sliderMotor;
     description.spring = spring;
+    description.breakLimits = breakLimits;
     return bullet_->world->addJoint(description);
 }
 

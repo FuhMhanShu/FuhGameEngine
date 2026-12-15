@@ -264,6 +264,7 @@ int main(int argc, char** argv) {
             }
             physics::CharacterState character{node->translation, motion->verticalVelocity, motion->grounded};
             const auto heard = objects.messages().size();
+            const auto fractures=objects.jointBreakEvents().size();
             if (!objects.tickPlayer(collision, controller, character, {direction.x, direction.z}, jumpPressed,
                                     static_cast<float>(step.seconds), ++ticks)) { failed = true; return; }
             for (std::size_t i = 0; i < bodyNodes.size(); ++i) {
@@ -278,6 +279,12 @@ int main(int argc, char** argv) {
                 const auto& text = objects.messages()[i].text;
                 std::cout << "Trigger " << objects.messages()[i].placement << (text.empty() ? "" : ": " + text) << '\n';
                 if (!text.empty()) { window.setTitle(manifest.name + "  -  " + text); titleTicks = 240; }
+            }
+            for (std::size_t i=fractures;i<objects.jointBreakEvents().size();++i) {
+                const auto& fracture=objects.jointBreakEvents()[i];
+                std::cout << "Joint broken " << fracture.id << " tick=" << fracture.tick
+                    << " force=" << fracture.event.load.forceNewtons << " N torque="
+                    << fracture.event.load.torqueNewtonMeters << " Nm" << '\n';
             }
             if (titleTicks > 0 && --titleTicks == 0) window.setTitle(manifest.name);
             motion->verticalVelocity = character.verticalVelocity;

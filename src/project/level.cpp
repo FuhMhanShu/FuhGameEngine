@@ -472,12 +472,40 @@ bool parseLevelSpring(const Json& value, LevelSpring& output, std::string& error
     return true;
 }
 
+bool LevelBreakLimits::valid() const noexcept {
+    return (forceNewtons || torqueNewtonMeters)
+        && (!forceNewtons || inRange(*forceNewtons,.01,100000000.))
+        && (!torqueNewtonMeters || inRange(*torqueNewtonMeters,.01,100000000.));
+}
+Json levelBreakLimitsJson(const std::optional<LevelBreakLimits>& limits) {
+    if (!limits) return Json{};
+    auto result=objectValue();
+    if (limits->forceNewtons) result.obj["forceNewtons"]=numberValue(*limits->forceNewtons);
+    if (limits->torqueNewtonMeters) result.obj["torqueNewtonMeters"]=numberValue(*limits->torqueNewtonMeters);
+    return result;
+}
+bool parseLevelBreakLimits(const Json& value, std::optional<LevelBreakLimits>& output, std::string& error) {
+    if (value.isNull()) { output.reset(); return true; }
+    if (!value.isObject() || value.size()>2) return fail(error,"Invalid breakLimits object");
+    LevelBreakLimits limits;
+    for (const auto& member:value.obj) {
+        if (!member.second.isNumber()) return fail(error,"Break thresholds must be numbers");
+        if (member.first=="forceNewtons") limits.forceNewtons=member.second.number;
+        else if (member.first=="torqueNewtonMeters") limits.torqueNewtonMeters=member.second.number;
+        else return fail(error,"Unknown break threshold");
+    }
+    if (!limits.valid()) return fail(error,"Break needs at least one threshold in 0.01..100000000 N or Nm");
+    output=limits;
+    return true;
+}
+
 namespace {
 bool validJoint(const LevelJoint& joint, std::string& error) {
     if (!validId(joint.id) || !validId(joint.a) || !validId(joint.b) || joint.a == joint.b)
         return fail(error, "Invalid joint identity or endpoints");
     if (joint.pivotOffset && !boundedVector(*joint.pivotOffset, -1000000.0, 1000000.0))
         return fail(error, "Joint pivotOffset must contain three finite numbers within +/-1000000 metres");
+    if (joint.breakLimits && !joint.breakLimits->valid()) return fail(error,"Invalid break thresholds");
     if (joint.spring && joint.kind != "spring") return fail(error, "Only spring joints accept spring settings");
     if (joint.kind == "fixed" || joint.kind == "ball") {
         if (joint.axis != "z" || joint.limitDegrees || joint.motor || joint.travelMeters || joint.sliderMotor || joint.servo)
@@ -530,6 +558,7 @@ Json levelJointJson(const LevelJoint& joint) {
     if (joint.sliderMotor) value.obj["sliderMotor"] = levelSliderMotorJson(joint.sliderMotor);
     if (joint.servo) value.obj["servo"] = levelServoJson(joint.servo);
     if (joint.spring) value.obj["spring"] = levelSpringJson(*joint.spring);
+    if (joint.breakLimits) value.obj["breakLimits"] = levelBreakLimitsJson(joint.breakLimits);
     return value;
 }
 
@@ -537,17 +566,17 @@ bool parseLevelJoint(const Json& value, LevelJoint& output, std::string& error) 
     error.clear();
     // Strip only the known optional fields before checking the required
     // keys; this accepts old documents and rejects arbitrary extra keys.
-    if (!value.isObject() || value.size() > 12) return fail(error, "Invalid joint document fields");
+    if (!value.isObject() || value.size() > 13) return fail(error, "Invalid joint document fields");
     auto required = value;
     required.obj.erase("pivotOffset"); required.obj.erase("motor");
-    required.obj.erase("travelMeters"); required.obj.erase("sliderMotor"); required.obj.erase("servo"); required.obj.erase("spring");
+    required.obj.erase("travelMeters"); required.obj.erase("sliderMotor"); required.obj.erase("servo"); required.obj.erase("spring"); required.obj.erase("breakLimits");
     if (!exactFields(required, {"id","a","b","kind","axis","limitDegrees"}) ||
         !value.at("id").isString() || !value.at("a").isString() || !value.at("b").isString() ||
         !value.at("kind").isString() || !value.at("axis").isString() ||
         (!value.at("limitDegrees").isNull() && !value.at("limitDegrees").isNumber()))
         return fail(error, "Invalid joint document fields");
     LevelJoint candidate{value.at("id").str, value.at("a").str, value.at("b").str,
-        value.at("kind").str, value.at("axis").str, {}, {}, {}, {}, {}, {}};
+        value.at("kind").str, value.at("axis").str, {}, {}, {}, {}, {}, {}, {}, {}};
     if (value.at("limitDegrees").isNumber()) candidate.limitDegrees = value.at("limitDegrees").number;
     if (value.contains("pivotOffset")) {
         std::array<double,3> offset{};
@@ -564,6 +593,7 @@ bool parseLevelJoint(const Json& value, LevelJoint& output, std::string& error) 
     if (value.contains("sliderMotor") && !parseLevelSliderMotor(value.at("sliderMotor"), candidate.sliderMotor, error)) return false;
     if (value.contains("servo") && !parseLevelServo(value.at("servo"),candidate.servo,error)) return false;
     if (value.contains("spring")) { LevelSpring spring; if (!parseLevelSpring(value.at("spring"),spring,error)) return false; candidate.spring = spring; }
+    if (value.contains("breakLimits") && !parseLevelBreakLimits(value.at("breakLimits"),candidate.breakLimits,error)) return false;
     if (!validJoint(candidate, error)) return false;
     output = std::move(candidate);
     return true;

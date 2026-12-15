@@ -191,6 +191,27 @@ keine Änderung der gespeicherten Werte. Ohne Bullet bleibt das
 Dokument bearbeitbar, nicht spielbar. Ältere Reader müssen für
 diesen neuen Typ aktualisiert werden. [Tutorial 14](../tutorials/14-federn-und-daempfer.md).
 
+Ab P3.10 darf jede Verbindungsart zusätzlich ein optionales
+`breakLimits`-Objekt enthalten. Es hat mindestens eines der Felder
+`forceNewtons` bzw. `torqueNewtonMeters` (endliche Werte von 0,01
+bis 100.000.000). Fehlende Felder werden nicht überwacht; beide
+fehlen nur, wenn das komplette Objekt weggelassen oder null ist.
+Die Schwellen beziehen sich auf die resultierende native
+Constraint-Reaktionskraft bzw. das Moment um einen der
+Körpermassenschwerpunkte, im jeweiligen Tick. Beispiel:
+
+```json
+{"id":"weak","a":"halterung","b":"gewicht","kind":"fixed",
+ "breakLimits":{"forceNewtons":5,"torqueNewtonMeters":20}}
+```
+
+Der Bruch löscht nur den Laufzeit-Constraint, nie die authored
+Verbindung. Stoppen und erneutes Spielen stellt sie wieder her.
+Ohne zusätzliche Felder bleiben alte Level unverändert lesbar.
+Ältere Reader müssen für `breakLimits` aktualisiert werden.
+[Tutorial 15](../tutorials/15-brechbare-verbindungen.md).
+
+
 
 
 Siehe [Editor-Bedienung](editor.md#verbindungen) und

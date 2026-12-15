@@ -154,6 +154,24 @@ struct SpringSettings {
     bool valid() const noexcept;
 };
 
+/// Optional independent limits on the per-tick native solver reaction,
+/// not external applied force and not an impulse. Torque is the larger
+/// magnitude about either body's centre of mass, not material stress.
+/// A missing limit does not participate. At least one threshold is required.
+struct JointBreakLimits {
+    std::optional<float> forceNewtons, torqueNewtonMeters;
+    bool valid() const noexcept;
+};
+struct JointLoad {
+    float forceNewtons = 0.f, torqueNewtonMeters = 0.f;
+};
+struct JointBreakEvent {
+    JointHandle joint;
+    BodyHandle a, b;
+    JointLoad load;
+    bool forceExceeded = false, torqueExceeded = false;
+};
+
 /// The frame is specified in world metres at creation and converted to both
 /// bodies' local centre-of-mass frames. Fixed connections lock all relative
 /// motion; hinges rotate and sliders translate about/along the frame's +Z axis.
@@ -175,6 +193,7 @@ struct JointDescription {
     std::optional<SliderLimits> sliderLimits; ///< slider or spring
     std::optional<SliderMotor> sliderMotor; ///< slider only; absent = passive
     std::optional<SpringSettings> spring; ///< required for Spring; no velocity drive
+    std::optional<JointBreakLimits> breakLimits; ///< all joint kinds; absent = unbreakable
     bool valid() const noexcept;
 };
 
@@ -194,6 +213,8 @@ struct JointState {
     std::optional<SliderMotor> sliderMotor;
     std::optional<BallJointPivots> ballPivots; ///< ball only, world metres
     std::optional<SpringSettings> spring; ///< requested SI settings, before timestep limiting
+    std::optional<JointBreakLimits> breakLimits;
+    std::optional<JointLoad> load; ///< monitored joint only; most recent tick, zero before solve
 };
 
 /// One authoritative solver instance. Call from one thread using a fixed
@@ -231,6 +252,10 @@ public:
     virtual bool removeJoint(JointHandle joint) = 0;
     virtual std::size_t jointCount() const noexcept = 0;
     virtual std::optional<JointState> jointState(JointHandle joint) const noexcept = 0;
+    /// Breaks in the latest successful solver tick, in stable handle order.
+    /// Broken handles already expired; manual/body removal is not a break.
+    /// The caller can copy events before the next tick.
+    virtual const std::vector<JointBreakEvent>& jointBreakEvents() const noexcept = 0;
 
     virtual std::optional<RigidBodyState> state(BodyHandle body) const noexcept = 0;
     /// Teleport to a new pose. Current velocities are preserved.

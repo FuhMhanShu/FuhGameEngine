@@ -19,6 +19,14 @@ struct PlayMessage {
     std::string text; ///< the zone's message ("" when it has none)
 };
 
+/// Persistent per-play-session record, with stable authored IDs. A multi-
+/// tick game_step can therefore report earlier fractures exactly once each.
+struct PlayJointBreak {
+    std::uint64_t tick = 0;
+    std::string id, a, b;
+    physics::JointBreakEvent event;
+};
+
 /// The bodies and trigger zones of a level at play time, built from its
 /// "physics.body" and "trigger.zone" components. Shared by the editor's play
 /// session and the player so both behave the same. GL-free.
@@ -38,8 +46,10 @@ public:
         std::optional<std::size_t> a, b; ///< dynamic indices; absent for stationary endpoints
         physics::JointHandle handle;
         std::optional<project::LevelServo> servo; ///< isolated runtime target and event rules
+        std::optional<physics::JointBreakEvent> broken; ///< runtime-only; no authored deletion
     };
     const std::vector<Connection>& connections() const noexcept { return connections_; }
+    const std::vector<PlayJointBreak>& jointBreakEvents() const noexcept { return jointBreakEvents_; }
     /// Change a live hinge by stable level ID, without altering its authored spec.
     bool setJointServo(const std::string& id, const std::optional<project::LevelServo>& servo, std::string& error);
     bool setJointSliderMotor(const std::string& id, const std::optional<project::LevelSliderMotor>& motor, std::string& error);
@@ -109,6 +119,7 @@ private:
     std::vector<std::size_t> bodyObjects_, stationaryObjects_, triggerObjects_;
     std::vector<fuhgl::math::Vec3> restCenters_;
     std::vector<Connection> connections_;
+    std::vector<PlayJointBreak> jointBreakEvents_;
     std::vector<PlayMessage> messages_;
     std::vector<physics::TriggerEvent> events_;
     std::string playerSupportPlacement_;
