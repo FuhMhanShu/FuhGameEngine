@@ -120,6 +120,17 @@ validierte Instanzwerte, z. B.
 in `command_batch`, Undo/Redo und MCP verfügbar, verändert weder die
 Prefab-Datei noch laufende Physikkörper. [Tutorial 16](16-physik-inspector.md).
 
+### Kollisionsformen (P4.2)
+
+`body_set_collider {"id":"crate-1","entity":"base","collider":{"shape":"capsule","size":[0.75,2,0.75],"offset":[0.5,-0.25,0]}}`
+ändert genau einen Körper. `collider:null` entfernt nur den Geometrie-Override;
+Materialwerte bleiben bestehen. `body_inspect` liefert die komplette
+`collider`-Struktur und `colliderOverridden`. `game_state` zeigt tatsächliche
+Runtime-Form und skalierte Größe beweglicher Körper. Der Befehl ist
+batch-/Undo-fähig, per MCP verfügbar und ändert kein laufendes Spiel.
+`body_create` unterstützt auch `capsule` und `cylinder`.
+[Formen, Maße, Grenzen und Beispiele](17-kollisionsformen.md).
+
 **Für eigene physikalische Spielmechaniken:** [Tutorial 11: Ziele und Auslöser](11-mechaniken-und-ziele.md).
 
 **Zurück zur Übersicht:** [Alle Tutorials](../README.md)

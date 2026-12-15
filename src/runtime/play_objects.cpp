@@ -24,6 +24,11 @@ physics::BodySettings PlayObjects::bodySettings(const project::PlacedGameObject&
         settings.shape = physics::BodyShape::Ball;
         const float r = 0.5f * body.size.x * std::max({s.x, s.y, s.z});
         settings.halfExtents = {r, r, r};
+    } else if (body.shape == "capsule" || body.shape == "cylinder") {
+        settings.shape = body.shape == "capsule" ? physics::BodyShape::Capsule : physics::BodyShape::Cylinder;
+        const float radius = .5f * body.size.x * std::max(s.x,s.z);
+        const float halfHeight = .5f * body.size.y * s.y;
+        settings.halfExtents = {radius, settings.shape == physics::BodyShape::Capsule ? std::max(radius,halfHeight) : halfHeight, radius};
     } else {
         settings.halfExtents = {0.5f * body.size.x * s.x, 0.5f * body.size.y * s.y, 0.5f * body.size.z * s.z};
     }
@@ -37,7 +42,10 @@ physics::BodySettings PlayObjects::bodySettings(const project::PlacedGameObject&
 Vec3 PlayObjects::bodyCenter(const project::PlacedGameObject& object) noexcept {
     const auto settings = bodySettings(object);
     const float lift = settings.shape == physics::BodyShape::Ball ? settings.halfExtents.x : settings.halfExtents.y;
-    return object.origin + Vec3{0.f, lift, 0.f};
+    const auto offset = object.body ? object.body->colliderOffset : Vec3{};
+    // Preserve the established world-aligned spawn convention. The relative
+    // bottom offset scales with the resolved node, independently of its mesh.
+    return object.origin + Vec3{offset.x*object.scale.x, lift+offset.y*object.scale.y, offset.z*object.scale.z};
 }
 
 Vec3 PlayObjects::jointPivot(const project::LevelJoint& joint, Vec3 a, Vec3 b) noexcept {
@@ -50,7 +58,40 @@ Vec3 PlayObjects::jointPivot(const project::LevelJoint& joint, Vec3 a, Vec3 b) n
 }
 
 fuhgl::render::MeshData PlayObjects::bodyMesh(const physics::BodySettings& settings, Vec3 color) {
-    if (settings.shape != physics::BodyShape::Ball) return fuhgl::render::shapes::boxData(settings.halfExtents, color);
+    if (settings.shape == physics::BodyShape::Box) return fuhgl::render::shapes::boxData(settings.halfExtents, color);
+    if (settings.shape == physics::BodyShape::Capsule || settings.shape == physics::BodyShape::Cylinder) {
+        fuhgl::render::MeshData data;
+        constexpr int segments = 24;
+        const float radius = settings.halfExtents.x, halfHeight = settings.halfExtents.y;
+        // A ring contains radius, height, radial normal and vertical normal.
+        struct Ring { float r, y, nr, ny; };
+        std::vector<Ring> rings;
+        if (settings.shape == physics::BodyShape::Cylinder) {
+            rings = {{0,halfHeight,0,1},{radius,halfHeight,0,1},{radius,halfHeight,1,0},
+                     {radius,-halfHeight,1,0},{radius,-halfHeight,0,-1},{0,-halfHeight,0,-1}};
+        } else {
+            const float stem = halfHeight-radius;
+            for (int hemisphere=0; hemisphere<2; ++hemisphere)
+                for (int i=0;i<=8;++i) {
+                    const float phi = (float(hemisphere)+float(i)/8.f)*kPi*.5f;
+                    rings.push_back({radius*std::sin(phi),radius*std::cos(phi)+(hemisphere ? -stem : stem),
+                                     std::sin(phi),std::cos(phi)});
+                }
+        }
+        for (const auto& ring : rings)
+            for (int j=0;j<=segments;++j) {
+                const float u=float(j)/segments, theta=u*2.f*kPi;
+                const float c=std::cos(theta), s=std::sin(theta);
+                const float vertex[]{ring.r*c,ring.y,ring.r*s,ring.nr*c,ring.ny,ring.nr*s,color.x,color.y,color.z,u,0.f};
+                data.vertices.insert(data.vertices.end(),vertex,vertex+fuhgl::render::MeshData::kFloatsPerVertex);
+            }
+        for (unsigned i=0;i+1<rings.size();++i)
+            for (unsigned j=0;j<segments;++j) {
+                const unsigned a=i*(segments+1)+j,b=a+segments+1;
+                data.indices.insert(data.indices.end(),{a,a+1,b,a+1,b+1,b});
+            }
+        return data;
+    }
     // UV sphere with a lighter band so rolling is easy to see.
     fuhgl::render::MeshData data;
     const int rings = 12, segments = 20;

@@ -35,7 +35,14 @@ bool sizeOk(math::Vec3 size) {
 
 bool validateGameBody(const GameBody& body, std::string& error) {
     error.clear();
-    if (body.shape != "box" && body.shape != "ball") return fail(error, "physics.body: shape must be box or ball");
+    if (body.shape != "box" && body.shape != "ball" && body.shape != "capsule" && body.shape != "cylinder")
+        return fail(error, "physics.body: shape must be box, ball, capsule or cylinder");
+    if ((body.shape == "capsule" || body.shape == "cylinder") && body.size.x != body.size.z)
+        return fail(error, "physics.body: round bodies require equal X/Z diameter");
+    if (body.shape == "capsule" && body.size.y < body.size.x)
+        return fail(error, "physics.body: capsule total height must be at least its diameter");
+    for (float value : {body.colliderOffset.x, body.colliderOffset.y, body.colliderOffset.z})
+        if (!(value >= -100.f && value <= 100.f)) return fail(error, "physics.body: collider offset must be -100 .. 100 m");
     if (body.stationary && body.shape != "box") return fail(error, "physics.body: stationary bodies must be boxes");
     if (!sizeOk(body.size)) return fail(error, "physics.body: size must be 0.1 .. 100 per axis");
     if (!(body.mass >= 0.05 && body.mass <= 1000.0)) return fail(error, "physics.body: mass must be 0.05 .. 1000");

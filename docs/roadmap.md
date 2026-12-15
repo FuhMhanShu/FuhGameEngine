@@ -92,7 +92,7 @@ auch für Kinder verständlich sein; komplexe Optionen bleiben freiwillig.
 | Teilstufe | Umfang |
 | --- | --- |
 | P4.1 – geliefert | Physik-Inspector für dynamische Körper: einzelne Instanzwerte, freie Eingabe, Rücksetzen, gemeinsame GUI/MCP-Commands, Undo/Redo |
-| P4.2 | Kollisionsformen und visuelle Form-Vorschau |
+| P4.2 – geliefert | Kiste/Kugel/Kapsel/Zylinder, Maße und Versatz je Körper, echte ungecommitete 3D-Vorschau, native Bullet-Formen und dokumentierte Lightweight-Hülle, Stationär-Kiste, GUI/MCP/Undo |
 | P4.3 | Optionale Materialvorlagen mit frei editierbaren Werten |
 | P4.4 | Grafische Gelenkbearbeitung und Gizmos |
 | P4.5 | Sichtbare Collider, Kräfte/Kontakte und Raycast-Debug |

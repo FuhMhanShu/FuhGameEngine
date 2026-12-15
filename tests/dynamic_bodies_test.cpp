@@ -27,6 +27,50 @@ GeneratedWorld flat(float height = 0.f) {
     return world;
 }
 
+void colliderShapes() {
+    using fuhgame::runtime::PlayObjects;
+    using fuhgame::project::GameBody;
+    using fuhgame::project::PlacedGameObject;
+    for(const auto& shape:{std::string("capsule"),std::string("cylinder")}) {
+        auto ground=flat(); CollisionWorld world(ground);
+        PlacedGameObject object;object.placement="body";object.origin={2,4,0};object.scale={2,1,1};
+        object.body=GameBody{};object.body->shape=shape;object.body->size={1,3,1};
+        object.body->colliderOffset={.5f,-.5f,0};object.body->bounce=0;
+        const auto settings=PlayObjects::bodySettings(object);
+        const auto center=PlayObjects::bodyCenter(object);
+        CHECK(settings.valid() && settings.halfExtents.x==1 && settings.halfExtents.y==1.5f && settings.halfExtents.z==1);
+        CHECK(center.x==3 && center.y==5 && center.z==0);
+        const auto mesh=PlayObjects::bodyMesh(settings,{1,1,1});
+        CHECK(!mesh.indices.empty() && !mesh.vertices.empty());
+        const auto stride=fuhgl::render::MeshData::kFloatsPerVertex;
+        float minY=100,maxY=-100;
+        for(std::size_t i=0;i<mesh.vertices.size();i+=stride) {
+            minY=std::min(minY,mesh.vertices[i+1]);maxY=std::max(maxY,mesh.vertices[i+1]);
+            CHECK(std::abs(mesh.vertices[i])<=1.001f);
+        }
+        CHECK(std::abs(minY+1.5f)<.001f && std::abs(maxY-1.5f)<.001f);
+        PlayObjects play;std::string error;
+        CHECK(play.build({object},world,error));
+        if(play.bodies().count()!=1) continue;
+        CHECK(play.bodies().settings(0).shape==settings.shape);
+        // Corner is inside the conservative AABB but outside the actual
+        // circular shape. This catches accidental box creation in Bullet.
+        if(play.bodies().usingBullet()) {
+            auto* native=const_cast<DynamicBodies&>(play.bodies()).queryWorld(world);
+            CHECK(native);
+            if(native) {
+                CHECK(native->raycast(center+Vec3{0,0,3},center-Vec3{0,0,3},dynamicLayer).has_value());
+                CHECK(!native->raycast(center+Vec3{.95f,3,.95f},center+Vec3{.95f,-3,.95f},dynamicLayer));
+            }
+        }
+        for(int tick=1;tick<=240;++tick) CHECK(play.step(world,dt,{-10,0,-10},{},{},tick));
+        CHECK(std::abs(play.bodies().state(0).center.y-1.5f)<.08f);
+    }
+    BodySettings bad;bad.shape=BodyShape::Capsule;bad.halfExtents={1,.5f,1};
+    CHECK(!bad.valid());
+    bad.shape=BodyShape::Cylinder;bad.halfExtents.z=.7f;CHECK(!bad.valid());
+}
+
 void fallsAndRests() {
     auto ground = flat();
     CollisionWorld world(ground);
@@ -477,6 +521,7 @@ void movingPlatformRuntime() {
 } // namespace
 
 int main() {
+    colliderShapes();
     fallsAndRests();
     bouncesAndStacks();
     wallsAndPushes();

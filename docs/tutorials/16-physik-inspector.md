@@ -40,7 +40,7 @@ Die Bilder zeigen echte Editor-Framebuffer aus dem Linux-EGL-Smoke.
 | Schutz vor Durchrutschen | Bullet-Kollisionsschutz für schnelle Körper; im Lightweight-Build gelten die bisherigen adaptiven Substeps | An/Aus |
 
 Eine feste Halterung bleibt fest. Objekte ohne Physikkörper zeigen keine
-bearbeitbaren Felder. Formen und Größen werden hier noch nicht verändert.
+bearbeitbaren Materialfelder. Formen und Maße findest du separat über **Kollisionsform bearbeiten** (Tutorial 17).
 Während des Spiels sind die Felder gesperrt: stoppe das Spiel zum Ändern.
 
 ## Die gleichen Einstellungen per Konsole oder KI
@@ -66,3 +66,5 @@ Eigenschaften des aktuell laufenden Solvers. Mit `project_save` speicherst du
 nur das Level und gegebenenfalls zuvor registrierte Assets.
 
 [Alle Tutorials](../README.md) · [Technische Referenz](../concepts/physics-engine.md#p41--zentraler-physik-inspector)
+
+**Weiter:** [Tutorial 17 – Kollisionsformen bearbeiten](17-kollisionsformen.md).

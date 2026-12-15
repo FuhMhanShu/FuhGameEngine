@@ -31,7 +31,27 @@ bool separation(const Aabb& a, const Aabb& b, Vec3& normal, float& depth) {
 }
 } // namespace
 
+const char* bodyShapeName(BodyShape shape) noexcept {
+    switch (shape) {
+    case BodyShape::Box: return "box";
+    case BodyShape::Ball: return "ball";
+    case BodyShape::Capsule: return "capsule";
+    case BodyShape::Cylinder: return "cylinder";
+    }
+    return "unknown";
+}
+
 bool BodySettings::valid() const noexcept {
+    switch (shape) {
+    case BodyShape::Box: case BodyShape::Ball: break;
+    case BodyShape::Capsule:
+        if (halfExtents.y < halfExtents.x) return false;
+        [[fallthrough]];
+    case BodyShape::Cylinder:
+        if (halfExtents.x != halfExtents.z) return false;
+        break;
+    default: return false;
+    }
     const auto h = halfOf(*this);
     return finite(h) && h.x >= 0.05f && h.y >= 0.05f && h.z >= 0.05f && h.x <= 50.f && h.y <= 50.f && h.z <= 50.f &&
            mass >= 0.05f && mass <= 1000.f && bounce >= 0.f && bounce <= 1.f && friction >= 0.f && friction <= 1.f;
@@ -119,9 +139,15 @@ bool DynamicBodies::add(const BodySettings& settings, Vec3 center, CollisionWorl
     const auto h = halfOf(settings);
     if (bullet_) {
         RigidBodyDescription description;
-        description.collider = settings.shape == BodyShape::Ball ? ColliderType::Sphere : ColliderType::Box;
+        switch (settings.shape) {
+        case BodyShape::Box: description.collider = ColliderType::Box; break;
+        case BodyShape::Ball: description.collider = ColliderType::Sphere; break;
+        case BodyShape::Capsule: description.collider = ColliderType::Capsule; break;
+        case BodyShape::Cylinder: description.collider = ColliderType::Cylinder; break;
+        }
         description.halfExtents = h;
         description.radius = h.x;
+        description.height = std::max(0.f, 2.f * (h.y - h.x)); // capsule straight section
         description.pose.position = center;
         description.mass = settings.mass;
         description.restitution = settings.bounce;
@@ -145,7 +171,7 @@ Aabb DynamicBodies::bounds(std::size_t index) const noexcept {
     auto h = halfOf(body.settings);
     // Legacy compatibility, camera and door queries use CPU AABBs. Enclose the actual
     // rotated box using the absolute rotation matrix (a sphere is invariant).
-    if (bullet_ && body.settings.shape == BodyShape::Box) {
+    if (bullet_ && body.settings.shape != BodyShape::Ball) {
         const auto rotation = toMat3(body.state.orientation);
         const Vec3 local = h;
         for (int row = 0; row < 3; ++row)

@@ -493,7 +493,8 @@ int main() {
         !encodeVariant(pairVariant,pair,schemas,manifest,encoded,error) || !write(root/"prefabs/pair-variant.json",encoded)) return 1;
     auto bodyLevel=authored; bodyLevel.authored[0].prefabAssetId="pair"; bodyLevel.authored[0].variantAssetId="variant";
     bodyLevel.authored[0].bodyProperties["left"]={.05,.125,.875,false};
-    auto otherBody=bodyLevel.authored[0]; otherBody.id="other-pair"; otherBody.bodyProperties.clear();
+    bodyLevel.authored[0].colliders["left"]={"cylinder",{.5,2,.5},{1,-.5,0}};
+    auto otherBody=bodyLevel.authored[0]; otherBody.id="other-pair"; otherBody.bodyProperties.clear();otherBody.colliders.clear();
     bodyLevel.authored.push_back(otherBody);
     if (!check(encodeLevel(bodyLevel,manifest,encoded,error) && decodeLevel(encoded,manifest,reopened,error) &&
         encodeLevel(reopened,manifest,roundtrip,error) && encoded==roundtrip && instantiate(reopened), "Body override roundtrip and materialize",error)) return 1;
@@ -504,6 +505,15 @@ int main() {
     if (!check(overriddenBody && overriddenBody->mass==.05 && overriddenBody->friction==.875 && !overriddenBody->continuousCollision &&
         materializedBody("manual","right")->mass==3 && materializedBody("other-pair","left")->mass==5 &&
         materializedBody("other-pair","right")->mass==3, "Independent entity and variant values",error)) return 1;
+    if (!check(overriddenBody->shape=="cylinder" && overriddenBody->size.y==2 &&
+        overriddenBody->colliderOffset.x==1 && materializedBody("manual","right")->shape=="box" &&
+        materializedBody("other-pair","left")->shape=="box","Independent geometry and variant values",error)) return 1;
+    auto staleCollider=bodyLevel;staleCollider.authored[0].colliders["missing"]={};
+    const auto previousColliderRoot=instance.root;const auto previousColliderCount=registry.size();
+    if(!check(!instantiate(staleCollider) && instance.root==previousColliderRoot && registry.size()==previousColliderCount,
+        "Stale geometry override rolls back",error)) return 1;
+    auto badCollider=bodyLevel;badCollider.authored[0].colliders["left"].offset[0]=std::numeric_limits<double>::quiet_NaN();
+    if(!check(!validateLevel(badCollider,manifest,error),"Non-finite offset rejected",error)) return 1;
     auto staleBody=bodyLevel; staleBody.authored[0].bodyProperties["missing"]={};
     const auto previousBodyRoot=instance.root; const auto previousCount=registry.size();
     if (!check(!instantiate(staleBody) && instance.root==previousBodyRoot && registry.size()==previousCount && graph.childCount()==2,
