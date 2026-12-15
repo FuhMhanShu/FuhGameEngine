@@ -162,7 +162,11 @@ und Player registrieren die Komponente. Siehe [Editor](editor.md#epochen-objekte
 Gameplay-Komponenten ohne Szenenadapter. `physics.body` v1: `shape` (`box` oder `ball`), `size`
 (volle Ausdehnung in Metern, 0,1–100; Ball: Durchmesser = `size[0]`), `mass` (0,05–1000 kg), `bounce`
 und `friction` (0–1), optional `ccd` (Boolean, Standard `true`; aktiviert den nativen
-translatorischen Kollisionsschutz). In älteren Prefabs fehlt das Feld, sie bleiben gültig. `trigger.zone` v1: `size`, `once` (Standard `true`), `message` (höchstens
+translatorischen Kollisionsschutz) und optional `stationary` (Boolean, Standard `false`).
+Mit `stationary:true` ist ausschließlich `shape:"box"` erlaubt: eine feste, achsenparallele
+Kollisionsbox, die nicht fällt oder geschoben wird, auch ohne Bullet. Masse, Sprungkraft,
+Reibung und CCD beeinflussen die statische Box nicht; die normale statische Weltmaterialbehandlung gilt.
+Alte Prefabs ohne diese Felder bleiben gültig; ältere Reader kennen die neue Option nicht. `trigger.zone` v1: `size`, `once` (Standard `true`), `message` (höchstens
 200 Byte) und `who` (`player`, `things`, `any`). Der Knotenursprung ist jeweils die Mitte der
 Unterseite; die Knotenskalierung skaliert die Form. `collectGameObjects` liefert beide mit
 Weltposition. Siehe [Editor](editor.md#spiel-bausteine).

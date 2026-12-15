@@ -105,12 +105,12 @@ Json toolCatalog() {
             {"wear", number(0, 1)}, {"id", id}, {"translation", triple}}), arr({str("era"), str("kind")})));
     const auto size = obj({{"type", str("array")}, {"items", obj({{"type", str("number")}, {"minimum", numberValue(0.1)}, {"maximum", numberValue(100)}})},
         {"minItems", numberValue(3)}, {"maxItems", numberValue(3)}});
-    add("body_create", "Create a dynamic body prefab (physics.body: a box or ball that falls, bounces, collides and is pushed by "
+    add("body_create", "Create a body prefab (physics.body: a box or ball that falls, bounces, collides and is pushed by "
         "the player) as prefabs/game/<shape>-<n>.json and register it. size is the full extent in metres (ball: diameter = "
         "size[0]); the node origin is the bottom center, so place it higher to let it fall. An identical prefab is reused. "
-        "With translation it is also placed and selected. Native ccd defaults to true; set false to use discrete collision. One undo step.",
+        "With translation it is also placed and selected. stationary=true creates a solid fixed box (anchor); mass, bounce, friction and CCD do not apply to anchors. Native ccd defaults to true. One undo step.",
         schema(obj({{"shape", enumOf({str("box"), str("ball")})}, {"size", size}, {"mass", number(0.05, 1000)},
-            {"bounce", number(0, 1)}, {"friction", number(0, 1)}, {"ccd", boolType}, {"id", id}, {"translation", triple}}), arr({str("shape")})));
+            {"bounce", number(0, 1)}, {"friction", number(0, 1)}, {"ccd", boolType}, {"stationary", boolType}, {"id", id}, {"translation", triple}}), arr({str("shape")})));
     add("trigger_create", "Create an invisible trigger zone prefab (trigger.zone) as prefabs/game/trigger-<n>.json and register "
         "it. It fires when who (player, things = dynamic bodies, or any) enters; once = only the first time; message is shown "
         "in play and listed by game_state. The node origin is the bottom center. With translation it is also placed. One undo step.",
@@ -123,9 +123,9 @@ Json toolCatalog() {
         {"commands", obj({{"type", str("array")}, {"items", step}, {"minItems", numberValue(1)}, {"maxItems", numberValue(64)}})}}),
         arr({str("commands")}));
     add("joint_list", "List saved fixed and hinge connections by stable placement IDs.", empty);
-    add("joint_create", "Connect two authored placements with exactly one physics.body each. Fixed locks all motion; hinge rotates around a world axis with optional symmetric limit in degrees (default free). Pivot is the rest-centre midpoint. Undoable; Bullet required to play.",
+    add("joint_create", "Connect two authored placements with exactly one physics.body each; at least one must be dynamic. Fixed locks all motion; hinge rotates around a world axis with optional symmetric limit in degrees (default free). pivotOffset is an optional XYZ vector in metres from the rest-centre midpoint. Undoable; Bullet required to play.",
         schema(obj({{"id", id}, {"a", id}, {"b", id}, {"kind", enumOf({str("fixed"), str("hinge")})},
-            {"axis", enumOf({str("x"), str("y"), str("z")})},
+            {"axis", enumOf({str("x"), str("y"), str("z")})}, {"pivotOffset", triple},
             {"limitDegrees", obj({{"type", arr({str("number"), str("null")})}, {"minimum", numberValue(1)}, {"maximum", numberValue(179)}})}}),
             arr({str("id"),str("a"),str("b"),str("kind")})));
     add("joint_delete", "Remove a saved connection by ID without deleting its bodies. Undoable.", idSchema);
@@ -143,7 +143,7 @@ Json toolCatalog() {
             {"move", move}, {"jump", obj({{"type", str("boolean")}})}, {"interact", obj({{"type", str("boolean")}})}}), arr({str("ticks")})));
     add("game_stop", "Stop the play run and release all runtime entities and colliders.", empty);
     add("game_state", "Read play state: running, paused, ticks, player position, collision chunks, entities, "
-        "doors, characterCollider, bodies (backend, total, moving, impacts, the first 64 with placement, center, orientation quaternion XYZW, grounded, ccd requested, ccdActive effective), trigger zones (fired, inside), triggerEvents (enter/stay/exit of the latest tick) and the last trigger messages.", empty);
+        "doors, characterCollider, bodies (backend, total, moving, impacts, the first 64 with placement, center, orientation quaternion XYZW, grounded, ccd requested, ccdActive effective), anchors (stationary placement and center), joints (active, angleDegrees), trigger zones (fired, inside), triggerEvents (enter/stay/exit of the latest tick) and the last trigger messages.", empty);
     add("project_save", "Explicitly save the manifest (if changed) and the start level.", empty);
     return tools;
 }

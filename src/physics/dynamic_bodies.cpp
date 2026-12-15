@@ -70,6 +70,21 @@ std::optional<JointHandle> DynamicBodies::connect(std::size_t a, std::size_t b, 
     return bullet_->world->addJoint(description);
 }
 
+std::optional<JointHandle> DynamicBodies::connectToStatic(std::size_t dynamic, std::size_t staticBox,
+        bool staticFirst, JointType type, const BodyPose& frame, std::optional<HingeLimits> limits) {
+    if (!bullet_ || dynamic >= bodies_.size() || bodies_[dynamic].state.lost ||
+        !bullet_->bridge.synchronize()) return {};
+    const auto anchor = bullet_->bridge.boxHandle(staticBox);
+    if (!anchor) return {};
+    JointDescription description;
+    description.type = type;
+    description.a = staticFirst ? *anchor : bodies_[dynamic].handle;
+    description.b = staticFirst ? bodies_[dynamic].handle : *anchor;
+    description.worldFrame = frame;
+    description.hingeLimits = limits;
+    return bullet_->world->addJoint(description);
+}
+
 std::optional<JointState> DynamicBodies::jointState(JointHandle handle) const noexcept {
     return bullet_ ? bullet_->world->jointState(handle) : std::nullopt;
 }

@@ -332,9 +332,18 @@ int main() {
     LevelDocument jointReloaded;
     if (!check(encodeLevel(connected, manifest, encoded, error) && decodeLevel(encoded, manifest, jointReloaded, error) &&
                jointReloaded.joints.size()==1 && jointReloaded.joints[0].axis=="x" &&
-               jointReloaded.joints[0].limitDegrees==45. &&
+               jointReloaded.joints[0].limitDegrees==45. && !jointReloaded.joints[0].pivotOffset &&
                encodeLevel(jointReloaded, manifest, roundtrip, error) && encoded==roundtrip,
                "Joint document roundtrip", error)) return 1;
+    connected.joints[0].pivotOffset = std::array<double,3>{.5,-1.25,2};
+    if (!check(encodeLevel(connected, manifest, encoded, error) && decodeLevel(encoded, manifest, jointReloaded, error) &&
+               jointReloaded.joints[0].pivotOffset == connected.joints[0].pivotOffset &&
+               encodeLevel(jointReloaded, manifest, roundtrip, error) && encoded==roundtrip,
+               "Offset joint roundtrip",error)) return 1;
+    auto nonfinitePivot=connected; (*nonfinitePivot.joints[0].pivotOffset)[1]=std::numeric_limits<double>::infinity();
+    auto distantPivot=connected; (*distantPivot.joints[0].pivotOffset)[0]=1000001.;
+    if (!check(!validateLevel(nonfinitePivot,manifest,error) && !validateLevel(distantPivot,manifest,error),
+               "Reject nonfinite and unbounded offsets",error)) return 1;
     auto badJoint = connected; badJoint.joints[0].b="generated-0";
     auto duplicateJoint = connected; duplicateJoint.joints.push_back({"reverse","other","manual","fixed","z",{}});
     auto badAxis = connected; badAxis.joints[0].axis="diagonal";
@@ -348,6 +357,12 @@ int main() {
     if (!check(!decodeLevel(fuhglgraphics::io::writeJson(malformedJointDocument),manifest,jointReloaded,error) &&
                jointReloaded.joints.size()==1 && jointReloaded.joints[0].id=="link",
                "Invalid saved joints preserve the previous document",error)) return 1;
+    for (auto invalid : {R"([1,2])", R"([1,2,"3"])", "null"}) {
+        malformedJointDocument.obj["joints"] = json(R"([{"id":"invalid","a":"manual","b":"other","kind":"fixed","axis":"z","limitDegrees":null}])");
+        malformedJointDocument.obj["joints"].arr[0].obj["pivotOffset"] = json(invalid);
+        if (!check(!decodeLevel(fuhglgraphics::io::writeJson(malformedJointDocument),manifest,jointReloaded,error) &&
+                   jointReloaded.joints[0].id=="link", "Reject malformed pivot, preserve output",error)) return 1;
+    }
     std::cout << "Level modes, deterministic overrides, document paths, prefab hierarchy and rollback passed\n";
     return 0;
 }

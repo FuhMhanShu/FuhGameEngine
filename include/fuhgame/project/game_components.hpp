@@ -24,6 +24,7 @@ struct GameBody {
     double bounce = 0.3;                    ///< 0..1
     double friction = 0.5;                  ///< 0..1
     bool continuousCollision = true;       ///< Bullet CCD; optional in existing v1 prefabs
+    bool stationary = false;                ///< solid fixed box, not simulated as a dynamic body
 };
 
 /// ECS value of "trigger.zone" v1. The node origin is the bottom center of the zone.

@@ -789,7 +789,7 @@ bool Session::gameCreate(const std::string& tool, const Json& args, Json& respon
     const bool isBody = tool == "body_create";
     if (!args.isObject()) return fail(error, tool + ": arguments must be an object");
     const std::set<std::string> allowed = isBody
-        ? std::set<std::string>{"shape", "size", "mass", "bounce", "friction", "ccd", "id", "translation"}
+        ? std::set<std::string>{"shape", "size", "mass", "bounce", "friction", "ccd", "stationary", "id", "translation"}
         : std::set<std::string>{"size", "once", "message", "who", "id", "translation"};
     for (const auto& member : args.obj)
         if (!allowed.count(member.first)) return fail(error, tool + ": unknown argument " + member.first);
@@ -825,12 +825,17 @@ bool Session::gameCreate(const std::string& tool, const Json& args, Json& respon
             if (args.at("ccd").type != Json::Type::Bool) return fail(error, "body_create: ccd must be a boolean");
             body.continuousCollision = args.at("ccd").boolean;
         }
+        if (args.contains("stationary")) {
+            if (args.at("stationary").type != Json::Type::Bool) return fail(error, "body_create: stationary must be a boolean");
+            body.stationary = args.at("stationary").boolean;
+        }
         if (!validateGameBody(body, error)) return fail(error, "body_create: " + error.substr(error.find(':') + 2));
-        base = body.shape;
+        base = body.stationary ? "anchor" : body.shape;
         fields = object({{"shape", stringValue(body.shape)}, {"size", vec(size)}, {"mass", numberValue(body.mass)},
                          {"bounce", numberValue(body.bounce)}, {"friction", numberValue(body.friction)}});
         // Omit the true default to keep byte-identical legacy prefabs reusable.
         if (!body.continuousCollision) fields.obj["ccd"] = boolean(false);
+        if (body.stationary) fields.obj["stationary"] = boolean(true);
     } else {
         GameTrigger trigger;
         trigger.size = {float(size[0]), float(size[1]), float(size[2])};
@@ -975,6 +980,14 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
             result.obj["bodies"] = object({{"backend", stringValue(bodies.usingBullet() ? "bullet" : "lightweight")}, {"total", numberValue(double(bodies.count()))},
                 {"moving", numberValue(double(bodies.movingCount()))}, {"impacts", numberValue(double(objects->impacts()))},
                 {"list", list}});
+            auto anchors = arrayValue();
+            for (const auto index : objects->stationaryObjects()) {
+                const auto& anchor = objects->objects()[index];
+                const auto center = fuhgame::runtime::PlayObjects::bodyCenter(anchor);
+                anchors.arr.push_back(object({{"placement", stringValue(anchor.placement)},
+                    {"center", vector({center.x,center.y,center.z})}}));
+            }
+            result.obj["anchors"] = std::move(anchors);
             auto joints = arrayValue();
             for (const auto& connection : objects->connections()) {
                 auto entry = levelJointJson(connection.spec);

@@ -37,6 +37,11 @@ StaticWorldBridge::~StaticWorldBridge() {
     for (const auto& entry : chunks_) for (auto handle : entry.second.handles) world_.remove(handle);
 }
 
+std::optional<BodyHandle> StaticWorldBridge::boxHandle(std::size_t index) const noexcept {
+    if (index >= boxes_.size() || !boxes_[index].handle) return {};
+    return boxes_[index].handle;
+}
+
 bool StaticWorldBridge::synchronize() {
     PendingBodies pending(world_);
     BodyHandle nextTerrain = terrain_;

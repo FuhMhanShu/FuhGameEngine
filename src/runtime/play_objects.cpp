@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <set>
+#include <map>
 
 namespace fuhgame::runtime {
 namespace {
@@ -27,6 +28,21 @@ physics::BodySettings PlayObjects::bodySettings(const project::PlacedGameObject&
     settings.friction = float(body.friction);
     settings.continuousCollision = body.continuousCollision;
     return settings;
+}
+
+Vec3 PlayObjects::bodyCenter(const project::PlacedGameObject& object) noexcept {
+    const auto settings = bodySettings(object);
+    const float lift = settings.shape == physics::BodyShape::Ball ? settings.halfExtents.x : settings.halfExtents.y;
+    return object.origin + Vec3{0.f, lift, 0.f};
+}
+
+Vec3 PlayObjects::jointPivot(const project::LevelJoint& joint, Vec3 a, Vec3 b) noexcept {
+    Vec3 pivot = (a+b)*.5f;
+    if (joint.pivotOffset) {
+        const auto& offset = *joint.pivotOffset;
+        pivot = pivot + Vec3{float(offset[0]), float(offset[1]), float(offset[2])};
+    }
+    return pivot;
 }
 
 fuhgl::render::MeshData PlayObjects::bodyMesh(const physics::BodySettings& settings, Vec3 color) {
@@ -103,12 +119,16 @@ bool PlayObjects::validateJoints(const std::vector<project::PlacedGameObject>& o
         if (!project::parseLevelJoint(project::levelJointJson(joint), parsed, error)) return false;
         if (!ids.insert(joint.id).second || !pairs.insert(std::minmax(joint.a,joint.b)).second)
             return fail(error, "Duplicate joint ID or connection: " + joint.id);
+        bool hasDynamic = false;
         for (const auto* endpoint : {&joint.a, &joint.b}) {
             const auto count = std::count_if(objects.begin(), objects.end(), [&](const auto& object) {
                 return object.placement == *endpoint && object.body.has_value();
             });
             if (count != 1) return fail(error, "Joint " + joint.id + ": " + *endpoint + " needs exactly one physics.body");
+            for (const auto& object : objects)
+                if (object.placement == *endpoint && object.body && !object.body->stationary) hasDynamic = true;
         }
+        if (!hasDynamic) return fail(error, "Joint " + joint.id + " needs at least one dynamic body");
     }
     error.clear();
     return true;
@@ -130,17 +150,32 @@ bool PlayObjects::build(const std::vector<project::PlacedGameObject>& objects, p
     // it keeps the original solver; a native failure is not hidden by fallback.
     if (physics::World::backendAvailable() && !bodies_.enableBullet(world))
         return fail(error, "Cannot initialize the Bullet game runtime");
+    struct Endpoint { std::size_t index; Vec3 center; bool stationary; };
+    std::map<std::string, Endpoint> endpoints;
+    if (std::count_if(objects.begin(), objects.end(), [](const auto& object){ return bool(object.body); }) >
+        static_cast<std::ptrdiff_t>(physics::DynamicBodies::maxBodies)) return fail(error, "Too many gameplay bodies");
     for (std::size_t i = 0; i < objects_.size(); ++i) {
         const auto& object = objects_[i];
         if (object.body) {
             const auto settings = bodySettings(object);
-            const Vec3 center = object.origin + Vec3{0.f, settings.shape == physics::BodyShape::Ball
-                                                                ? settings.halfExtents.x : settings.halfExtents.y, 0.f};
+            const Vec3 center = bodyCenter(object);
             std::size_t index = 0;
-            if (!bodies_.add(settings, center, world, index))
-                return fail(error, "Cannot add the body of " + object.placement + " (size, mass or count out of range)");
-            bodyObjects_.push_back(i);
-            restCenters_.push_back(center);
+            if (object.body->stationary) {
+                // The bridge mirrors this exact box. It remains a solid
+                // obstacle for both solvers and can never be pushed or lost.
+                if (!settings.valid() || settings.shape != physics::BodyShape::Box)
+                    return fail(error, "Invalid stationary body of " + object.placement);
+                index = world.boxes().size();
+                if (!world.addBox({{center-settings.halfExtents, center+settings.halfExtents}}))
+                    return fail(error, "Cannot add the stationary body of " + object.placement);
+                stationaryObjects_.push_back(i);
+            } else {
+                if (!bodies_.add(settings, center, world, index))
+                    return fail(error, "Cannot add the body of " + object.placement + " (size, mass or count out of range)");
+                bodyObjects_.push_back(i);
+                restCenters_.push_back(center);
+            }
+            endpoints.emplace(object.placement, Endpoint{index, center, object.body->stationary});
         }
         if (object.trigger) {
             physics::TriggerZone zone;
@@ -153,19 +188,15 @@ bool PlayObjects::build(const std::vector<project::PlacedGameObject>& objects, p
             triggerObjects_.push_back(i);
         }
     }
-    // Resolve only after all dynamic bodies exist. Each joint starts at the
-    // midpoint of their authoritative rest centres; no authored transforms move.
-    const auto bodyIndex = [&](const std::string& id) {
-        for (std::size_t i = 0; i < bodyObjects_.size(); ++i)
-            if (objects_[bodyObjects_[i]].placement == id) return i;
-        return bodyObjects_.size();
-    };
+    // Resolve after all colliders exist. Static endpoints name the actual
+    // source box; dynamic endpoints name a gameplay body, never a proxy.
     for (const auto& joint : joints) {
-        const auto a = bodyIndex(joint.a), b = bodyIndex(joint.b);
-        if (a == bodyObjects_.size() || b == bodyObjects_.size())
-            return fail(error, "Cannot resolve joint " + joint.id);
+        const auto a = endpoints.find(joint.a), b = endpoints.find(joint.b);
+        if (a == endpoints.end() || b == endpoints.end()) return fail(error, "Cannot resolve joint " + joint.id);
+        const auto& first = a->second;
+        const auto& second = b->second;
         physics::BodyPose frame;
-        frame.position = (restCenters_[a] + restCenters_[b]) * .5f;
+        frame.position = jointPivot(joint, first.center, second.center);
         const auto type = joint.kind == "hinge" ? physics::JointType::Hinge : physics::JointType::Fixed;
         if (joint.axis == "x") frame.orientation = fromAxisAngle(kPi*.5f, {0,1,0});
         if (joint.axis == "y") frame.orientation = fromAxisAngle(-kPi*.5f, {1,0,0});
@@ -174,9 +205,12 @@ bool PlayObjects::build(const std::vector<project::PlacedGameObject>& objects, p
             const float radians = float(*joint.limitDegrees) * kPi / 180.f;
             limits = physics::HingeLimits{-radians, radians};
         }
-        const auto handle = bodies_.connect(a, b, type, frame, limits);
+        const auto handle = first.stationary ? bodies_.connectToStatic(second.index, first.index, true, type, frame, limits)
+            : second.stationary ? bodies_.connectToStatic(first.index, second.index, false, type, frame, limits)
+            : bodies_.connect(first.index, second.index, type, frame, limits);
         if (!handle) return fail(error, "Cannot create native joint " + joint.id);
-        connections_.push_back({joint, a, b, *handle});
+        connections_.push_back({joint, first.stationary ? std::nullopt : std::optional<std::size_t>(first.index),
+            second.stationary ? std::nullopt : std::optional<std::size_t>(second.index), *handle});
     }
     error.clear();
     return true;

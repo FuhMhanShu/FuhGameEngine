@@ -364,6 +364,66 @@ void playObjects() {
     }
     CHECK(play.messages().size() == 1 && play.messages()[0].text == "Tor!" && play.messages()[0].placement == "goal");
 }
+// A stationary gameplay block is a real solid obstacle in both solvers.
+// A native joint uses its actual collider and retains the authored A/B order.
+void stationaryConnections() {
+    using fuhgame::project::PlacedGameObject;
+    using fuhgame::project::GameBody;
+    using fuhgame::project::LevelJoint;
+    using fuhgame::runtime::PlayObjects;
+    auto ground = flat();
+    std::string error;
+    auto body = [](const std::string& id, Vec3 origin, bool stationary) {
+        PlacedGameObject object;
+        object.placement = id; object.origin = origin;
+        object.body = GameBody{}; object.body->size = {.6f,.6f,.6f};
+        object.body->bounce = 0.; object.body->stationary = stationary;
+        return object;
+    };
+    {
+        CollisionWorld world(ground);
+        const std::vector<PlacedGameObject> objects{body("support", {0,2,0}, true), body("drop", {0,4,0}, false)};
+        PlayObjects play;
+        CHECK(play.build(objects, world, error));
+        CHECK(play.stationaryObjects().size() == 1 && play.bodies().count() == 1);
+        CHECK(world.boxes().size()==2 && world.boxes()[0].layer==staticLayer && world.boxes()[1].layer==dynamicLayer);
+        for (std::uint64_t t=1; t<=150; ++t) CHECK(play.step(world,dt,{-8,0,0},{},{},t));
+        CHECK(std::abs(play.bodies().state(0).center.y-2.9f)<.09f);
+        CHECK(play.placementOffset("support") == Vec3{});
+    }
+    const std::vector<PlacedGameObject> objects{body("anchor", {0,5,0}, true), body("pendulum", {2,5,0}, false),
+        body("other-anchor", {-4,5,0}, true), body("held", {-2.5f,5,0}, false)};
+    const LevelJoint hinge{"pendulum-link","anchor","pendulum","hinge","z",{},std::array<double,3>{-1,.5,0}};
+    const LevelJoint fixed{"fixed-link","held","other-anchor","fixed","z",{},std::array<double,3>{.25,0,0}};
+    const LevelJoint invalid{"bad","anchor","other-anchor","fixed","z",{}, {}};
+    CHECK(!PlayObjects::validateJoints(objects,{invalid},error));
+    CHECK(PlayObjects::validateJoints(objects,{hinge,fixed},error));
+    CollisionWorld world(ground);
+    PlayObjects play;
+    if (!World::backendAvailable()) { CHECK(!play.build(objects,world,error,{hinge,fixed}) && world.boxes().empty()); return; }
+    if (!play.build(objects,world,error,{hinge,fixed})) { std::cerr << error << '\n'; CHECK(false); return; }
+    const auto& links = play.connections();
+    CHECK(links.size()==2 && !links[0].a && links[0].b && links[1].a && !links[1].b);
+    if (links.size()!=2 || !links[0].b || !links[1].a) return;
+    const auto pivot = PlayObjects::jointPivot(hinge,PlayObjects::bodyCenter(objects[0]),PlayObjects::bodyCenter(objects[1]));
+    CHECK(length(pivot-Vec3{0,5.8f,0})<.001f);
+    const auto initialPendulum = play.bodies().state(*links[0].b).center;
+    const auto initialHeld = play.bodies().state(*links[1].a).center;
+    float largestAngle=0.f, lowest=initialPendulum.y;
+    for (std::uint64_t t=1; t<=120; ++t) {
+        CHECK(play.step(world,dt,{-8,0,0},{},{},t));
+        const auto angle=play.bodies().jointState(links[0].handle);
+        CHECK(angle.has_value());
+        if (angle) largestAngle=std::max(largestAngle,std::abs(angle->angleRadians));
+        const auto current=play.bodies().state(*links[0].b).center;
+        lowest=std::min(lowest,current.y);
+        CHECK(std::abs(length(current-pivot)-length(initialPendulum-pivot))<.15f);
+    }
+    CHECK(largestAngle>.5f && lowest<initialPendulum.y-.7f);
+    CHECK(length(play.bodies().state(*links[1].a).center-initialHeld)<.05f);
+    CHECK(play.bodies().jointState(links[1].handle).has_value());
+    CHECK(world.boxes()[0].layer==staticLayer && length(world.boxes()[0].bounds.minimum-Vec3{-.3f,5.f,-.3f})<.001f);
+}
 } // namespace
 
 int main() {
@@ -376,6 +436,7 @@ int main() {
     triggers();
     nativeTriggers();
     playObjects();
+    stationaryConnections();
     if (errors) { std::cerr << errors << " dynamic body check(s) failed\n"; return 1; }
     std::cout << "Dynamic bodies, trigger zones and play objects passed\n";
     return 0;

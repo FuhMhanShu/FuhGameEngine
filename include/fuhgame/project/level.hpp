@@ -108,7 +108,9 @@ struct LevelWorld {
 };
 
 /// A connection between two authored placements, each containing exactly
-/// one physics.body. Its pivot is their centre-of-mass midpoint at play start.
+/// one physics.body, at least one dynamic. Its default pivot is their
+/// centre-of-mass midpoint at play start; an optional world-axis offset
+/// follows that midpoint when either authored placement moves.
 /// A hinge rotates around a world axis at creation, with an optional symmetric
 /// limit in degrees. Stable placement IDs survive save, undo and replay.
 struct LevelJoint {
@@ -116,6 +118,7 @@ struct LevelJoint {
     std::string kind = "fixed"; ///< fixed or hinge
     std::string axis = "z";     ///< x, y or z (fixed always z)
     std::optional<double> limitDegrees; ///< hinge only, 1..179; absent = free
+    std::optional<std::array<double, 3>> pivotOffset; ///< metres from rest midpoint; absent = zero
 };
 constexpr std::size_t maxLevelJoints = 256;
 /// Shared strict JSON contract for project documents and editor/MCP tools.

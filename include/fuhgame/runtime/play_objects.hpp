@@ -30,12 +30,12 @@ public:
     /// allocation; an unavailable backend is reported rather than dropping joints.
     bool build(const std::vector<project::PlacedGameObject>& objects, physics::CollisionWorld& world,
                std::string& error, const std::vector<project::LevelJoint>& joints);
-    /// Validate exactly one body per endpoint in the materialized level.
+    /// Validate exactly one body per endpoint, at least one dynamic.
     static bool validateJoints(const std::vector<project::PlacedGameObject>& objects,
                                const std::vector<project::LevelJoint>& joints, std::string& error);
     struct Connection {
         project::LevelJoint spec;
-        std::size_t a, b; ///< body indices, not placement indices
+        std::optional<std::size_t> a, b; ///< dynamic indices; absent for stationary endpoints
         physics::JointHandle handle;
     };
     const std::vector<Connection>& connections() const noexcept { return connections_; }
@@ -55,6 +55,8 @@ public:
 
     const std::vector<project::PlacedGameObject>& objects() const noexcept { return objects_; }
     const physics::DynamicBodies& bodies() const noexcept { return bodies_; }
+    /// Indices into objects() of the fixed, collidable anchor blocks.
+    const std::vector<std::size_t>& stationaryObjects() const noexcept { return stationaryObjects_; }
     const physics::TriggerZones& triggers() const noexcept { return triggers_; }
     /// Index into objects() of body / zone `index`.
     std::size_t bodyObject(std::size_t index) const noexcept { return bodyObjects_[index]; }
@@ -70,6 +72,10 @@ public:
 
     /// Body half extents and center offset above the node origin for a component.
     static physics::BodySettings bodySettings(const project::PlacedGameObject& object) noexcept;
+    /// Authoritative rest centre, shared by construction and the editor preview.
+    static fuhgl::math::Vec3 bodyCenter(const project::PlacedGameObject& object) noexcept;
+    /// A joint's rest midpoint plus its optional authored world-axis offset.
+    static fuhgl::math::Vec3 jointPivot(const project::LevelJoint& joint, fuhgl::math::Vec3 a, fuhgl::math::Vec3 b) noexcept;
     /// Mesh of a body centered on its center: a box, or a ball (UV sphere).
     static fuhgl::render::MeshData bodyMesh(const physics::BodySettings& settings, fuhgl::math::Vec3 color);
     /// Centered visual of the exact native capsule (or legacy box envelope).
@@ -81,7 +87,7 @@ private:
     std::vector<project::PlacedGameObject> objects_;
     physics::DynamicBodies bodies_;
     physics::TriggerZones triggers_;
-    std::vector<std::size_t> bodyObjects_, triggerObjects_;
+    std::vector<std::size_t> bodyObjects_, stationaryObjects_, triggerObjects_;
     std::vector<fuhgl::math::Vec3> restCenters_;
     std::vector<Connection> connections_;
     std::vector<PlayMessage> messages_;
