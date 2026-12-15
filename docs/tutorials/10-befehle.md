@@ -143,3 +143,18 @@ kopiert Werte; statt einer ID ist ein Objekt mit beiden Koeffizienten erlaubt.
 `null` entfernt die Kontaktüberschreibung bzw. löscht eine eigene Vorlage.
 Alle drei Befehle sind über MCP verfügbar und die Änderungen undo-/batch-fähig.
 [Tutorial 18](18-kontaktmaterialien.md).
+
+
+### Gelenkgeometrie (P4.4)
+
+```text
+joint_set_geometry {"id":"hinge","pivotOffset":[0,0.5,0],"axis":"x","limitDegrees":60}
+joint_set_geometry {"id":"slider","travelMeters":[-1,2]}
+joint_set_geometry {"id":"hinge","pivotOffset":null,"limitDegrees":null}
+```
+
+Nur angegebene Geometriefelder ändern sich; Typ, Körper, Antriebe,
+Federwerte und Bruchgrenzen bleiben erhalten. Null setzt Pivot auf Mitte
+oder Grenzen auf frei. Nicht passende Felder oder Grenzen, die bestehende
+Ziel- oder Federwerte ausschließen, werden atomar abgelehnt.
+[Tutorial 19](19-gelenkgeometrie.md).

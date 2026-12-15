@@ -28,7 +28,7 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 46
+assert len(replies[1]["result"]["tools"]) == 47
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
 assert level.read_bytes() == before
@@ -38,7 +38,7 @@ def chunk(kind, data):
     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
 def capture(name, commands, extra=(), expect=None, folder=None, size=(1120, 720),
-            transform_calls=None, expected_transform=None, minimum_slider_travel=None, collider_edits=None):
+            transform_calls=None, expected_transform=None, minimum_slider_travel=None, collider_edits=None, geometry_edits=None):
     ppm = destination / (name + ".ppm")
     args = [str(editor), str(folder or project), "--screenshot", str(ppm),
             "--size", str(size[0]), str(size[1]), *extra]
@@ -51,6 +51,8 @@ def capture(name, commands, extra=(), expect=None, folder=None, size=(1120, 720)
              if line.startswith("OK level_set_transform: ")]
     if collider_edits is not None:
         assert sum(line.startswith("OK body_set_collider: ") for line in result.stdout.splitlines()) == collider_edits, f"{name}: incorrect collider commit count"
+    if geometry_edits is not None:
+        assert sum(line.startswith("OK joint_set_geometry: ") for line in result.stdout.splitlines()) == geometry_edits, f"{name}: incorrect geometry commit count"
     if transform_calls is not None:
         assert len(edits) == transform_calls, f"{name}: expected {transform_calls} committed edits, found {len(edits)}"
     if expected_transform is not None:
@@ -737,6 +739,65 @@ capture("editor-material-fixed-play",['level_select {"id":"floor-1"}',"game_play
     material_page,expect='"friction":0.025',folder=material_project,size=(1600,720))
 assert material_level.read_bytes()==material_saved and material_prefab.read_bytes()==material_prefab_before
 print("Contact material GUI, presets, static/dynamic runtime, copy/reset/undo and saved project passed")
+
+# Joint pivot gestures use the same real viewport mouse input as object
+# gizmos, but remain a detached draft until one explicit geometry edit.
+geometry_project=destination/"joint-geometry-project"
+shutil.rmtree(geometry_project,ignore_errors=True)
+shutil.copytree(project,geometry_project)
+geometry_level=geometry_project/"levels/workshop.json"
+geometry_before=geometry_level.read_bytes()
+geometry_commands=[
+    'body_create {"id":"hinge-post","shape":"box","stationary":true,"size":[1,1,1],"translation":[-1.6,1,1]}',
+    'body_create {"id":"hinge-arm","shape":"box","size":[3,0.5,0.5],"translation":[0.5,2,1]}',
+    'joint_create {"id":"adjustable","a":"hinge-post-1","b":"hinge-arm-1","kind":"hinge","axis":"y","limitDegrees":45,"pivotOffset":[0,0,0],"breakLimits":{"forceNewtons":100000}}']
+geometry_page=joint_page+["--click","Gelenk bearbeiten"]
+original_guide=capture("editor-joint-gizmo-original",geometry_commands,geometry_page,
+    folder=geometry_project,size=(1600,720),geometry_edits=0)
+assert capture("editor-joint-gizmo-cancel",geometry_commands,geometry_page+["--gizmo-cancel","Y","45"],
+    folder=geometry_project,size=(1600,720),geometry_edits=0)==original_guide
+draft_inputs=geometry_page+["--gizmo-drag","Y","45","--joint-select","geometry-axis","0",
+    "--joint-geometry-value","minimum","70"]
+draft_guide=capture("editor-joint-gizmo-draft",geometry_commands,draft_inputs+resize_sequence,
+    folder=geometry_project,size=(1600,720),geometry_edits=0)
+assert original_guide!=draft_guide and geometry_level.read_bytes()==geometry_before
+capture("editor-joint-gizmo-small",geometry_commands,draft_inputs+["--click","Geometrie übernehmen","--click","Speichern"],
+    folder=geometry_project,size=(900,1000),geometry_edits=1,expect='"limitDegrees":70')
+geometry_saved=geometry_level.read_bytes()
+saved_joint=json.loads(geometry_saved)["joints"][0]
+assert saved_joint["axis"]=="x" and saved_joint["limitDegrees"]==70 and saved_joint["pivotOffset"][1]!=0
+assert saved_joint["breakLimits"]=={"forceNewtons":100000}
+geometry_calls=[("joint_list",{}),("game_play",{}),("game_step",{"ticks":30}),("game_stop",{}),
+    ("joint_set_geometry",{"id":"adjustable","pivotOffset":None,"limitDegrees":None}),
+    ("joint_list",{}),("command_undo",{}),("joint_list",{}),
+    ("joint_set_geometry",{"id":"adjustable","travelMeters":[-1,1]}),("joint_list",{})]
+geometry_requests=[{"jsonrpc":"2.0","id":i+1,"method":"tools/call","params":{"name":name,"arguments":args}}
+    for i,(name,args) in enumerate(geometry_calls)]
+geometry_rpc=subprocess.run([str(editor),"--mcp",str(geometry_project)],input="\n".join(map(json.dumps,geometry_requests))+"\n",
+    text=True,capture_output=True,check=True,timeout=30)
+geometry_replies=list(map(json.loads,geometry_rpc.stdout.splitlines()))
+assert len(geometry_replies)==len(geometry_calls)
+assert [i for i,r in enumerate(geometry_replies) if r["result"]["isError"]]==[8]
+geometry_results=[json.loads(r["result"]["content"][0]["text"]) if not r["result"]["isError"] else None for r in geometry_replies]
+assert geometry_results[0]["joints"][0]==saved_joint
+assert geometry_results[1]["joints"][0]["active"]
+assert geometry_results[5]["joints"][0].get("pivotOffset") is None and geometry_results[5]["joints"][0]["limitDegrees"] is None
+assert geometry_results[7]["joints"][0]==geometry_results[9]["joints"][0]==saved_joint
+assert geometry_level.read_bytes()==geometry_saved
+# An asymmetric linear limit uses two independently editable fields.
+linear_project=destination/"joint-travel-project"
+shutil.rmtree(linear_project,ignore_errors=True)
+shutil.copytree(project,linear_project)
+linear_commands=[
+    'body_create {"id":"rail","shape":"box","stationary":true,"translation":[-2,2,1]}',
+    'body_create {"id":"platform","shape":"box","size":[2,0.5,1],"translation":[1,2,1]}',
+    'joint_create {"id":"travel","a":"rail-1","b":"platform-1","kind":"slider","axis":"x","travelMeters":[-1,2],"sliderMotor":{"speedMetersPerSecond":0.5,"maxForce":100}}']
+capture("editor-joint-gizmo-travel",linear_commands,geometry_page+["--joint-geometry-value","minimum","-0.625",
+    "--joint-geometry-value","maximum","3.125","--click","Geometrie übernehmen","--click","Speichern"],
+    folder=linear_project,size=(1600,720),geometry_edits=1)
+linear_joint=json.loads((linear_project/"levels/workshop.json").read_bytes())["joints"][0]
+assert linear_joint["travelMeters"]==[-.625,3.125] and linear_joint["sliderMotor"]=={"speedMetersPerSecond":.5,"maxForce":100}
+print("Joint geometry GUI, detached drag/cancel, resize, native solver, MCP, save/reset/undo passed")
 
 # Start screen without a project, then "Neues Projekt" with the dungeon template.
 workspace = destination / "workspace"

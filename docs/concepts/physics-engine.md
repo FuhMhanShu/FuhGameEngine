@@ -1179,3 +1179,22 @@ sowie Validierung, Isolation, Persistenz, Undo und MCP/Player.
 [Tutorial 18](../tutorials/18-kontaktmaterialien.md).
 
 ![Kontaktmaterial-Entwurf im realen Editor](../images/editor-material-draft.png)
+
+
+## P4.4 – Gelenkgeometrie
+
+Die grafische Bearbeitung verwendet dieselbe Startpunktberechnung wie
+`PlayObjects::jointPivot`: Schwerpunkt-Mittelpunkt plus Weltachsenversatz.
+XYZ-Translation bearbeitet ausschließlich diesen Offset. Scharnierbogen
+und lineare Wege sind Orientierungshilfen für die hinterlegte Grenze,
+keine Behauptung über die tatsächliche Bewegung bei Kollisionen.
+Die Solver-Implementierung und fünf nativen Gelenkarten ändern sich nicht.
+Freie gültige Zahlenwerte statt fester Presets; weiterhin drei
+kartesische Achsen und symmetrische Scharniergrenzen. Die Session
+validiert das vollständige Gelenk nach dem Teilupdate, einschließlich
+aller bestehenden Servoziele, Feder-Ruhelagen, Antriebe und Bruchgrenzen.
+Spiel-Snapshots werden nicht umgebaut. Kein neuer Lightweight-Fallback.
+Abnahme: Geometry-Parser/Transaktion aller fünf Typen, Undo/Redo,
+Rollback/Save/Reload, tatsächlicher Start mit Bullet und explizite
+Ablehnung ohne Bullet; GUI-Gesten einschließlich Escape, Resize,
+MCP und Standalone-Player. [Tutorial 19](../tutorials/19-gelenkgeometrie.md).

@@ -74,3 +74,5 @@ Der Materialbefehl dagegen ändert weder Masse noch CCD oder Geometrie.
 Alle Änderungen verwenden dieselben Undo-/MCP-Funktionen; eine laufende
 Sitzung wird nicht verändert. Siehe [Level-Datenformat](../concepts/levels.md#kontaktmaterialien-seit-p43)
 und [Physik-Konzept](../concepts/physics-engine.md#p43--kontaktmaterialien).
+
+Weiter: [19 – Gelenkgeometrie bearbeiten](19-gelenkgeometrie.md).
