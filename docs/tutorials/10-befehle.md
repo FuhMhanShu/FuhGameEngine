@@ -83,6 +83,14 @@ Auflage oder null. Der Wert entsteht aus realen Kapsel-Kontakten und
 kann nicht im Level gespeichert oder erzwungen werden. Es gibt keinen
 separaten Mitfahr-Befehl. Siehe [Tutorial 12](12-bewegliche-plattformen.md).
 
+### Kugelgelenke (P3.8)
+
+`joint_create` akzeptiert `kind:"ball"`. Der freie Verbindungspunkt kann
+mit `pivotOffset` in Metern verschoben werden. Die Achse bleibt
+kanonisch z, ohne Drehbeschränkung. Keine Motoren, Servos oder
+Gelenkgrenzen. `game_state` meldet die Weltpunkte `pivotA` und `pivotB`
+und ihren Abstand `pivotErrorMeters`. Siehe [Tutorial 13](13-kugelgelenke.md).
+
 **Für eigene physikalische Spielmechaniken:** [Tutorial 11: Ziele und Auslöser](11-mechaniken-und-ziele.md).
 
 **Zurück zur Übersicht:** [Alle Tutorials](../README.md)

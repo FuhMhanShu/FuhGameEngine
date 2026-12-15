@@ -458,6 +458,48 @@ assert walked["supportPlacement"] is None and walked["player"][0]>3
 assert platform_level.read_bytes()==platform_saved, "Platform play mutated authored level"
 print("Native platform carry, contact, trigger, jump, walk-off and isolated play passed")
 
+# A ball socket constrains a shared point, not an axis. Use GUI creation
+# with an authored XYZ offset, then verify the independent MCP play session.
+ball_project=destination/"ball-joint-project"
+shutil.rmtree(ball_project,ignore_errors=True)
+shutil.copytree(project,ball_project)
+ball_level=ball_project/"levels/workshop.json"
+ball_before=ball_level.read_bytes()
+ball_commands=[
+    'body_create {"id":"socket","shape":"box","stationary":true,"size":[0.6,0.6,0.6],"translation":[-1.6,3,1]}',
+    'body_create {"id":"arm","shape":"box","size":[0.65,0.65,0.65],"bounce":0,"translation":[0.4,3,2.2]}',
+    'level_select {"id":"socket-1"}']
+ball_controls=joint_page+["--joint-select","kind","8","--joint-select","pivot","3",
+    "--joint-offset","X","-1","--joint-offset","Y","0.5","--joint-offset","Z","-0.6","--click","Verbinden"]
+ball_edit=capture("editor-ball-joint-edit",ball_commands,ball_controls,
+    expect='"kind":"ball"',folder=ball_project,size=(1600,720))
+assert ball_level.read_bytes()==ball_before
+ball_setup=ball_commands+[
+    'joint_create {"id":"socket-link","a":"socket-1","b":"arm-1","kind":"ball","pivotOffset":[-1,0.5,-0.6]}',
+    "project_save","game_play",'game_step {"ticks":45}']
+ball_play=capture("editor-ball-joint-play",ball_setup,joint_page,
+    expect='"pivotErrorMeters":',folder=ball_project,size=(1600,720))
+assert ball_edit!=ball_play, "Ball joint simulation did not change the rendered scene"
+ball_saved=ball_level.read_bytes()
+ball_calls=[("game_play",{}),("game_step",{"ticks":45}),("game_stop",{})]
+ball_requests=[{"jsonrpc":"2.0","id":i+1,"method":"tools/call",
+    "params":{"name":name,"arguments":args}} for i,(name,args) in enumerate(ball_calls)]
+ball_rpc=subprocess.run([str(editor),"--mcp",str(ball_project)],
+    input="\n".join(map(json.dumps,ball_requests))+"\n",text=True,capture_output=True,check=True,timeout=30)
+ball_replies=list(map(json.loads,ball_rpc.stdout.splitlines()))
+assert len(ball_replies)==len(ball_calls) and all(not r["result"]["isError"] for r in ball_replies)
+ball_initial,ball_state,_=[json.loads(r["result"]["content"][0]["text"]) for r in ball_replies]
+socket=ball_state["joints"][0]
+assert socket["kind"]=="ball" and socket["active"] and socket["pivotErrorMeters"]<.08
+assert socket["angleDegrees"] is None and socket["displacementMeters"] is None
+arm=next(b for b in ball_state["bodies"]["list"] if b["placement"]=="arm-1")
+initial_arm=next(b for b in ball_initial["bodies"]["list"] if b["placement"]=="arm-1")
+assert arm["center"][1]<initial_arm["center"][1]-.1
+assert abs(arm["center"][2]-initial_arm["center"][2])>.1
+assert abs(arm["orientation"][3])<.99
+assert ball_level.read_bytes()==ball_saved, "Ball joint play mutated authored level"
+print("Native ball joint GUI, free rotation, pivot constraint, MCP and isolated play passed")
+
 # Start screen without a project, then "Neues Projekt" with the dungeon template.
 workspace = destination / "workspace"
 shutil.rmtree(workspace, ignore_errors=True)

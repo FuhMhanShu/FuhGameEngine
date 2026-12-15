@@ -401,6 +401,26 @@ int main() {
     servoLevel.joints[0].servo->target=1;
     servoLevel.joints[0].sliderMotor=LevelSliderMotor{1.,100.};
     if (!check(!validateLevel(servoLevel,manifest,error),"Reject ambiguous motor mode",error)) return 1;
+    auto ballLevel=connected;
+    auto& ball=ballLevel.joints[0];
+    ball.kind="ball"; ball.axis="z"; ball.limitDegrees.reset(); ball.motor.reset();
+    std::string ballEncoded; LevelDocument ballReloaded;
+    if (!check(encodeLevel(ballLevel,manifest,ballEncoded,error) &&
+        decodeLevel(ballEncoded,manifest,ballReloaded,error) &&
+        ballReloaded.joints[0].kind=="ball" && ballReloaded.joints[0].pivotOffset==ball.pivotOffset &&
+        encodeLevel(ballReloaded,manifest,roundtrip,error) && roundtrip==ballEncoded,
+        "Free ball joint roundtrip",error)) return 1;
+    auto invalidBall=ballLevel;
+    invalidBall.joints[0].axis="x";
+    if (!check(!validateLevel(invalidBall,manifest,error),"Ball has no axis",error)) return 1;
+    invalidBall=ballLevel; invalidBall.joints[0].limitDegrees=90.;
+    if (!check(!validateLevel(invalidBall,manifest,error),"Ball has no unsupported angular limit",error)) return 1;
+    invalidBall=ballLevel; invalidBall.joints[0].motor=LevelMotor{1.,100.};
+    if (!check(!validateLevel(invalidBall,manifest,error),"Ball has no hinge motor",error)) return 1;
+    invalidBall=ballLevel; invalidBall.joints[0].travelMeters=std::array<double,2>{-1.,1.};
+    if (!check(!validateLevel(invalidBall,manifest,error),"Ball has no slider travel",error)) return 1;
+    invalidBall=ballLevel; invalidBall.joints[0].servo=LevelServo{0.,1.,100.,{}};
+    if (!check(!validateLevel(invalidBall,manifest,error),"Ball has no servo",error)) return 1;
     auto badJoint = connected; badJoint.joints[0].b="generated-0";
     auto duplicateJoint = connected; duplicateJoint.joints.push_back({"reverse","other","manual","fixed","z",{}});
     auto badAxis = connected; badAxis.joints[0].axis="diagonal";

@@ -1036,6 +1036,15 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
                 auto entry = levelJointJson(connection.spec);
                 const auto nativeState = bodies.jointState(connection.handle);
                 entry.obj["active"] = boolean(bool(nativeState));
+                if (connection.spec.kind == "ball") {
+                    entry.obj["pivotA"] = entry.obj["pivotB"] = entry.obj["pivotErrorMeters"] = Json{};
+                    if (nativeState && nativeState->ballPivots) {
+                        const auto a = nativeState->ballPivots->a, b = nativeState->ballPivots->b;
+                        entry.obj["pivotA"] = vector({a.x,a.y,a.z});
+                        entry.obj["pivotB"] = vector({b.x,b.y,b.z});
+                        entry.obj["pivotErrorMeters"] = numberValue(fuhgl::math::length(a-b));
+                    }
+                }
                 entry.obj["angleDegrees"] = nativeState && connection.spec.kind == "hinge"
                     ? numberValue(nativeState->angleRadians * 180.0 / fuhgl::math::kPi) : Json{};
                 entry.obj["angularSpeedDegreesPerSecond"] = nativeState && connection.spec.kind == "hinge"

@@ -453,9 +453,9 @@ bool validJoint(const LevelJoint& joint, std::string& error) {
         return fail(error, "Invalid joint identity or endpoints");
     if (joint.pivotOffset && !boundedVector(*joint.pivotOffset, -1000000.0, 1000000.0))
         return fail(error, "Joint pivotOffset must contain three finite numbers within +/-1000000 metres");
-    if (joint.kind == "fixed") {
-        if (joint.axis != "z" || joint.limitDegrees || joint.motor || joint.travelMeters || joint.sliderMotor)
-            return fail(error, "Fixed joints cannot specify an axis, limit or motor");
+    if (joint.kind == "fixed" || joint.kind == "ball") {
+        if (joint.axis != "z" || joint.limitDegrees || joint.motor || joint.travelMeters || joint.sliderMotor || joint.servo)
+            return fail(error, "Fixed and ball joints cannot specify an axis, limit, motor or servo");
     } else if (joint.kind == "hinge") {
         if (joint.travelMeters || joint.sliderMotor) return fail(error, "Hinges cannot specify slider settings");
         if (joint.axis != "x" && joint.axis != "y" && joint.axis != "z")
@@ -473,7 +473,7 @@ bool validJoint(const LevelJoint& joint, std::string& error) {
             if (!inRange(travel[0], -1000., 0.) || !inRange(travel[1], 0., 1000.) || travel[1]-travel[0] < .01)
                 return fail(error, "Slider travel must include zero within +/-1000 m, with at least .01 m of travel");
         }
-    } else return fail(error, "Joint kind must be fixed, hinge or slider");
+    } else return fail(error, "Joint kind must be fixed, hinge, slider or ball");
     if (joint.servo && (joint.motor || joint.sliderMotor || !validateServo(joint,*joint.servo,error))) {
         if (joint.motor || joint.sliderMotor) return fail(error, "A servo and a velocity motor cannot be active simultaneously");
         return false;

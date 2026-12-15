@@ -837,6 +837,45 @@ Siehe [Tutorial 12 – Bewegliche Plattformen](../tutorials/12-bewegliche-plattf
 
 ![Figur nach der physikalischen Mitfahrt](../images/editor-platform-ride.png)
 
+## P3.8 – Freie Kugelgelenke
+
+`JointType::Ball` verwendet nativ `btPoint2PointConstraint`. Zwei
+Körper teilen einen Verbindungspunkt, ohne eine Drehachse festzulegen.
+Alle drei relativen Translationen am Punkt sind beschränkt; alle drei
+relativen Rotationen bleiben frei. Die Körper können statisch/dynamisch
+oder dynamisch/dynamisch verbunden sein, und mehrere unabhängige
+Verbindungen dürfen ein Netz bilden. Das bisherige Verbot der Kollision
+unmittelbar verbundener Körper und die Lebensdauer der Handles gelten
+auch hier. Entfernen eines Endpunktes entfernt seine Constraints.
+
+Der authored Weltpunkt wird aus den Körpermittelpunkten plus freiem
+XYZ-Offset in Metern berechnet. Beim Aufbau konvertiert Bullet den Punkt
+in die jeweiligen lokalen Körperkoordinaten, inklusive ihrer anfänglichen
+Rotation. Während der Simulation folgt jeder lokale Punkt der Pose seines
+Körpers. `JointState::ballPivots` enthält beide tatsächlich berechneten
+Weltpunkte. MCP meldet `pivotA`, `pivotB` und `pivotErrorMeters` (Abstand
+der beiden Werte); ein kleiner numerischer Solverfehler ist möglich.
+Es gibt keinen eindeutigen skalaren Winkel oder Schieberweg.
+
+In Level/Editor/MCP: `kind: "ball"`, optional `pivotOffset`.
+Die bestehende Achse z ist lediglich der kanonische Formatwert, keine
+physikalische Beschränkung; andere Achsen, Scharnier-/Schiebergrenzen,
+Motoren und Servos werden für Kugelgelenke abgelehnt. Kegel-/Twistgrenzen
+sind noch nicht implementiert. Die GUI blendet keine neue Pflichtstruktur
+oder vorgeschriebene Mechanik ein; rosa markiert die freien Gelenke.
+Native Simulation benötigt Bullet; ohne Bullet bleiben authored Daten
+bearbeitbar, Play meldet die fehlende Unterstützung.
+
+**Abnahme:** freie Rotation um alle drei Achsen, native Punktbindung,
+versetzte Pivots mit gedrehten Ausgangsposen, Mehrkörperkette,
+Kollisionsfilter, Entfernen und Handle-Lebensdauer, JSON-Validierung,
+Undo/Redo, SDK, Editor/MCP/Player und unveränderte Leveldatei.
+Siehe [Tutorial 13 – Freie Kugelgelenke](../tutorials/13-kugelgelenke.md).
+
+![Frei platzierbarer Kugelgelenkpunkt im Editor](../images/editor-ball-joint-edit.png)
+
+![Kugelgelenk während der nativen Simulation](../images/editor-ball-joint-play.png)
+
 ## Reihenfolge und Abnahme
 
 | Stufe | Lieferumfang | Nachweis |
@@ -844,7 +883,7 @@ Siehe [Tutorial 12 – Bewegliche Plattformen](../tutorials/12-bewegliche-plattf
 | P0 – Schnittstelle und Build (teilweise geliefert) | Welt, Handles, Lebensdauer, Backend-Auswahl, gepinnter Bullet-Build aus dem Maintainer-Fork und Lizenzprüfung implementiert; Legacy-Adapter und weitere Fähigkeiten offen | Lokale Unit-Tests und SDK-Consumer; Fork-Abruf unter Windows, Linux x64/ARM64 und macOS erfolgreich |
 | P1 – Starrkörper (teilweise geliefert) | Statisch, dynamisch, kinematisch; Box, Kugel, Kapsel, Zylinder, konvexe Hülle, zusammengesetzte Formen; Masse, Schwerpunkt, Trägheit, Gravitation, Reibung, Restitution; lineare und Winkelgeschwindigkeit, Dämpfung, Kräfte, Impulse und Drehmomente | Fallen, Rollen, Kippen, Stapeln, Impulse, Kollision mit gedrehten Körpern; stabile Handles nach Entfernen |
 | P2 – Welt und Abfragen (teilweise geliefert) | Statische Dreiecksnetze, Terrain und CollisionWorld-Brücke einschließlich Türen und residenten Chunks vorhanden; Layer/Masken und Raycast; Dynamische Runtime-Objekte und Kontakt-Normalen integriert; native Character-Sweeps und exakte diskrete Sensoren und translatorische Starrkörper-CCD vorhanden; Sensor-/Rotations-CCD offen | Terrain/Fallback, Mesh-Raycasts, Türen, entladene/neugeladene Chunks und Körper auf Dreiecksflächen getestet; Runtime-Rollbewegung, Plattform entfernen, Character-Parcours, exakte diskrete Trigger und Play/Stop lokal geprüft; CCD gegen dünne Wände/Mesh/Terrain lokal geprüft; Sensor-/Rotations-CCD, weitere Kontakt-Ereignisse und Plattform-CI offen |
-| P3 – Gelenke (P3.7 geliefert) | Fest und Scharnier mit optionalen Grenzen, statischen Box-Halterungen und versetztem Pivot sowie drehmomentbegrenzten Scharniermotoren und kraftbegrenzten Schiebern in SDK, Level, Runtime, Editor und MCP; Positionsservos, freie Trigger-Zuordnungen und physikalische Mitfahrt in der Runtime; offen: Kugelgelenk, Feder/Dämpfer; Lösen bei definierter Bruchkraft | Pendel, Tür, Kette, Aufzug und Scharniermotor; Mitfahrt, Absprung, Kollision und Sensor-Endpose; Constraint-Lebensdauer/Entfernen eines Körpers |
+| P3 – Gelenke (P3.8 geliefert) | Fest und Scharnier mit optionalen Grenzen, statischen Box-Halterungen und versetztem Pivot sowie drehmomentbegrenzten Scharniermotoren und kraftbegrenzten Schiebern in SDK, Level, Runtime, Editor und MCP; Positionsservos, freie Trigger-Zuordnungen und physikalische Mitfahrt in der Runtime; freie Kugelgelenke; offen: Feder/Dämpfer; Lösen bei definierter Bruchkraft | Pendel, Tür, Kette, Aufzug und Scharniermotor; Mitfahrt, Absprung, Kollision und Sensor-Endpose; freie räumliche Drehung und Punktbindung; Constraint-Lebensdauer/Entfernen eines Körpers |
 | P4 – Editor, SDK und KI | Physik-Reiter, Form-Vorschau, Material-Presets, Drag-and-Drop, Collider-/Kontakt-/Ray-Debug, Gizmos, gemeinsamer Inspector-/MCP-Command, Undo/Redo | Echter Editor-Smoke, Speichern/Öffnen/Play/Stop, unveränderte Quelldateien, Screenshots bei großen/kleinen Fenstern |
 | P5 – Erweiterungen | Ragdolls auf Skeletten und erweiterte Plattformmechaniken, einfache Fahrzeug-Constraints; später Soft Bodies/Stoff nur bei tatsächlichem Bedarf | Ragdoll fällt plausibel; Performance separat belegt; optionale Features belasten kleine Projekte nicht |
 

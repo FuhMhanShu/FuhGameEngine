@@ -46,7 +46,12 @@ int main() {
         const auto slider = physics->addJoint(connection);
         if (!slider || !physics->step(1.f/60.f) || !physics->jointState(*slider)->sliderMotor
             || !physics->setSliderMotor(*slider,std::nullopt) || physics->jointState(*slider)->sliderMotor
-            || !physics->remove(*anchor) || physics->jointState(*slider) || !physics->remove(*arm)) return 1;
+            || !physics->removeJoint(*slider) || physics->jointState(*slider)) return 1;
+        connection.type = fuhgame::physics::JointType::Ball;
+        connection.sliderLimits.reset(); connection.sliderMotor.reset();
+        const auto ballJoint = physics->addJoint(connection);
+        if (!ballJoint || !physics->step(1.f/60.f) || !physics->jointState(*ballJoint)->ballPivots
+            || !physics->remove(*anchor) || physics->jointState(*ballJoint) || !physics->remove(*arm)) return 1;
         // The installed SDK also owns complex collider input; no Bullet
         // headers or third-party collision library are needed from the game.
         fuhgame::physics::HeightfieldDescription field;
