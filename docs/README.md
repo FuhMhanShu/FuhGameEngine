@@ -19,6 +19,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 13. [Freie Kugelgelenke verwenden](tutorials/13-kugelgelenke.md)
 14. [Federn und Dämpfer konfigurieren](tutorials/14-federn-und-daempfer.md)
 15. [Brechbare Verbindungen einsetzen](tutorials/15-brechbare-verbindungen.md)
+16. [Physik eines Objekts ändern](tutorials/16-physik-inspector.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
 

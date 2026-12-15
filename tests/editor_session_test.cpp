@@ -305,6 +305,74 @@ bool gameObjectChecks(const fs::path& source) {
         !check(reopened.console("game_stop", response, error), "Stop discrete test")) return false;
     return true;
 }
+// Physics properties belong to one placement/entity; the prefab and other
+// copies keep their authored values, including across undo, save and play.
+bool bodyInspectorChecks(const fs::path& source) {
+    TempDir temporary{makeTemp("fuhgame-inspector-")};
+    if (temporary.path.empty()) return false;
+    fs::copy(source, temporary.path, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    const auto levelFile = temporary.path / "levels/workshop.json";
+    const auto originalLevel = fileText(levelFile);
+    ed::Session session; Json response; std::string error;
+    const auto call = [&](const std::string& command) {
+        if (session.console(command,response,error)) return true;
+        std::cerr << command << ": " << error << '\n'; return false;
+    };
+    const auto inspect = [&](const std::string& id, double mass, bool overridden) {
+        return call("body_inspect {\"id\":\""+id+"\"}") && response.at("bodies").size()==1 &&
+            response.at("bodies")[0].at("properties").at("mass").number==mass &&
+            response.at("bodies")[0].at("overridden").boolean==overridden;
+    };
+    if (!session.open(temporary.path,error) ||
+        !call(R"(body_create {"shape":"box","id":"crate","mass":2,"translation":[3,2,0]})") ||
+        !call(R"(level_place {"id":"other","prefabAsset":"crate","translation":[-3,2,0]})") ||
+        !call(R"(body_create {"shape":"box","id":"fixed","stationary":true,"translation":[5,1,1]})") ||
+        !inspect("crate-1",2.,false)) return false;
+    const auto prefabFile=temporary.path/"prefabs/game/crate.json";
+    const auto prefabBefore=fileText(prefabFile);
+    const auto change=R"(body_set_properties {"id":"crate-1","entity":"base","properties":{"mass":4.125,"bounce":0.125,"friction":0.875,"ccd":false}})";
+    if (!call(change) || !inspect("crate-1",4.125,true) || !inspect("other",2.,false) ||
+        !call("command_undo") || !inspect("crate-1",2.,false) ||
+        !call("command_redo") || !inspect("crate-1",4.125,true)) return false;
+    const auto undoDepth=session.history().depth();
+    for (const auto* command : {
+        R"(body_set_properties {"id":"crate-1","entity":"missing","properties":{"mass":1,"bounce":0,"friction":0,"ccd":true}})",
+        R"(body_set_properties {"id":"fixed-1","entity":"base","properties":{"mass":1,"bounce":0,"friction":0,"ccd":true}})",
+        R"(body_set_properties {"id":"platform","entity":"base","properties":{"mass":1,"bounce":0,"friction":0,"ccd":true}})",
+        R"(body_set_properties {"id":"crate-1","entity":"base","properties":{"mass":0,"bounce":0,"friction":0,"ccd":true}})",
+        R"(body_set_properties {"id":"crate-1","entity":"base","properties":{"mass":1,"bounce":0,"friction":0,"ccd":1}})",
+        R"(body_set_properties {"id":"crate-1","entity":"base","properties":{"mass":1,"bounce":0,"friction":0,"ccd":true,"unknown":0}})"})
+        if (session.console(command,response,error) || session.history().depth()!=undoDepth || !inspect("crate-1",4.125,true)) return false;
+    // Duplicate carries the settings but can be reset independently. Batch
+    // transaction rolls back even if only materialization discovers an error.
+    if (!call(R"(level_duplicate {"id":"crate-1","newId":"copy"})") || !inspect("copy",4.125,true) ||
+        !call(R"(body_set_properties {"id":"copy","entity":"base","properties":null})") || !inspect("copy",2.,false) ||
+        !inspect("crate-1",4.125,true) ||
+        session.console(R"(command_batch {"commands":[{"tool":"body_set_properties","arguments":{"id":"other","entity":"base","properties":{"mass":3,"bounce":0,"friction":0,"ccd":true}}},{"tool":"body_set_properties","arguments":{"id":"fixed-1","entity":"bad","properties":{"mass":1,"bounce":0,"friction":0,"ccd":true}}}]})",response,error) ||
+        !inspect("other",2.,false) || fileText(levelFile)!=originalLevel || fileText(prefabFile)!=prefabBefore) return false;
+    if (!call(R"(level_set_transform {"id":"copy","translation":[6,2,0],"rotation-degrees":[0,0,0],"scale":[1,1,1]})") ||
+        !call("game_play")) return false;
+    const auto bodySettings=[&](double expectedMass, bool ccd) {
+        for (const auto& entry:response.at("bodies").at("list").arr)
+            if (entry.at("placement").str=="crate-1")
+                return entry.at("mass").number==expectedMass && entry.at("ccd").boolean==ccd;
+        return false;
+    };
+    if (!bodySettings(4.125,false) || !call(R"(game_step {"ticks":8})") || !bodySettings(4.125,false) ||
+        !call(R"(body_set_properties {"id":"crate-1","entity":"base","properties":null})") ||
+        !call("game_state") || !bodySettings(4.125,false) || !call("game_stop") ||
+        !inspect("crate-1",2.,false) || !call("command_undo") || !inspect("crate-1",4.125,true) ||
+        fileText(levelFile)!=originalLevel || !call("project_save") || fileText(prefabFile)!=prefabBefore) return false;
+    ed::Session reopened;
+    if (!reopened.open(temporary.path,error) || !reopened.console(R"(body_inspect {"id":"crate-1"})",response,error) ||
+        response.at("bodies")[0].at("properties").at("friction").number!=.875 ||
+        !reopened.console("game_play",response,error) || !bodySettings(4.125,false)) return false;
+    for (const auto& entry:response.at("bodies").at("list").arr)
+        if (entry.at("placement").str=="crate-1")
+            return entry.at("bounce").number==.125 && entry.at("friction").number==.875;
+    return false;
+}
+
 // A level connection is a document edit: validate endpoints before commit,
  // serialize stable IDs, restore cascading deletion through undo, then build
  // actual constraints in the same isolated PlaySession used by the editor.
@@ -925,7 +993,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
-    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !jointChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
+    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !bodyInspectorChecks(argv[1]) || !jointChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;
@@ -946,7 +1014,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 40, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 42, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);

@@ -72,6 +72,34 @@ Euler-Konvention sind dieselben wie bei
 Manifest registrierter Asset-ID sein. Das Varianten-Dokument wird später
 gegen die Basis-Prefab-Datei geprüft.
 
+## Körper-Eigenschaften je Instanz (optionales Feld seit P4.1)
+
+Ein Placement (auch die vollständige `replacement` eines generierten Objekts)
+kann optional ein `bodyProperties`-Objekt enthalten. Schlüssel sind stabile
+**Entity-IDs innerhalb seines Prefabs** (nicht Laufzeithandles). Jeder Eintrag
+ersetzt die vier Eigenschaften eines existierenden, dynamischen `physics.body`:
+
+```json
+"bodyProperties": {
+  "base": {"mass": 4.125, "bounce": 0.125, "friction": 0.875, "ccd": false}
+}
+```
+
+Masse: 0,05–1000 kg; Rückprall und Reibung: 0–1; `ccd`: boolesch. Alle Werte
+müssen vorhanden und gültig sein. Maximal 256 Einträge pro Placement;
+die normale Level-/Entity-Grenze gilt zusätzlich. Das Fehlen eines Eintrags
+bedeutet, dass die zugrunde liegenden Prefab-/Variantenwerte gelten. Leere
+Maps werden nicht gespeichert. Ältere Projekte ohne dieses optionale Feld
+bleiben lesbar; ältere Engine-Versionen können Level mit dem neuen Feld nicht
+lesen. Der Level-Materializer prüft die Entity-ID und dass tatsächlich ein
+dynamischer Körper vorliegt. Die Werte werden nach der Variantenauflösung in
+nur diese Instanz geschrieben – auch im standalone Player. Eine ungültige
+Referenz bricht die gesamte Materialisierung ohne Teilzustände ab. Form,
+Größe, vorhandene Beziehungen und Quelldateien bleiben unverändert.
+`level_duplicate` kopiert die Instanzwerte; spätere Änderungen an der Kopie
+sind unabhängig. `body_set_properties` mit `properties: null` entfernt einen
+vorhandenen Eintrag. Alles wird erst mit `project_save` dauerhaft gespeichert.
+
 ## Physik-Verbindungen (optionales v2-Feld)
 
 `joints` verbindet zwei **authored** Placement-IDs mit jeweils genau einer

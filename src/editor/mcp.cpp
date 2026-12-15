@@ -135,13 +135,19 @@ Json toolCatalog() {
         "With translation it is also placed and selected. stationary=true creates a solid fixed box (anchor); mass, bounce, friction and CCD do not apply to anchors. Native ccd defaults to true. One undo step.",
         schema(obj({{"shape", enumOf({str("box"), str("ball")})}, {"size", size}, {"mass", number(0.05, 1000)},
             {"bounce", number(0, 1)}, {"friction", number(0, 1)}, {"ccd", boolType}, {"stationary", boolType}, {"id", id}, {"translation", triple}}), arr({str("shape")})));
+    add("body_inspect", "Read effective authored properties of every physics body of the placement, including the stable entity ID, shape, size, stationary and overridden flags. No mutation.", idSchema);
+    const auto bodyProperties = schema(obj({{"mass",number(.05,1000)}, {"bounce",number(0,1)}, {"friction",number(0,1)}, {"ccd",boolType}}),
+        arr({str("mass"),str("bounce"),str("friction"),str("ccd")}));
+    add("body_set_properties", "Set the selected dynamic body entity's complete instance-local mass (kg), bounce, friction and CCD. Null resets to prefab/variant. Other copies and source asset files stay unchanged; undoable. Does not change a running game.",
+        schema(obj({{"id",id},{"entity",id},{"properties",obj({{"anyOf",arr({bodyProperties,obj({{"type",str("null")}})})}})}}),
+            arr({str("id"),str("entity"),str("properties")})));
     add("trigger_create", "Create an invisible trigger zone prefab (trigger.zone) as prefabs/game/trigger-<n>.json and register "
         "it. It fires when who (player, things = dynamic bodies, or any) enters; once = only the first time; message is shown "
         "in play and listed by game_state. The node origin is the bottom center. With translation it is also placed. One undo step.",
         schema(obj({{"size", size}, {"once", boolType}, {"message", obj({{"type", str("string")}, {"maxLength", numberValue(200)}})},
             {"who", enumOf({str("player"), str("things"), str("any")})}, {"id", id}, {"translation", triple}}), arrayValue()));
     const auto step = obj({{"type", str("object")}, {"properties", obj({{"tool", obj({{"type", str("string")},
-        {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground"), str("level_place"), str("world_set_dungeon"), str("world_clear"), str("level_set_camera"), str("dungeon_room_override"), str("dungeon_spawn_rules"), str("joint_create"), str("joint_delete"), str("joint_set_motor"), str("joint_set_slider_motor"),str("joint_set_servo"),str("joint_set_spring"),str("joint_set_break")})}})}, {"arguments", obj({{"type", str("object")}})}})},
+        {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground"), str("level_place"), str("world_set_dungeon"), str("world_clear"), str("level_set_camera"), str("dungeon_room_override"), str("dungeon_spawn_rules"), str("joint_create"), str("joint_delete"), str("joint_set_motor"), str("joint_set_slider_motor"),str("joint_set_servo"),str("joint_set_spring"),str("joint_set_break"),str("body_set_properties")})}})}, {"arguments", obj({{"type", str("object")}})}})},
         {"required", arr({str("tool")})}, {"additionalProperties", boolean(false)}});
     const auto batch = schema(obj({{"label", obj({{"type", str("string")}, {"maxLength", numberValue(128)}})},
         {"commands", obj({{"type", str("array")}, {"items", step}, {"minItems", numberValue(1)}, {"maxItems", numberValue(64)}})}}),

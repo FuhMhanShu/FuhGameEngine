@@ -186,6 +186,10 @@ int main() {
         std::cerr << "Level package check failed: " << error << '\n';
         return 1;
     }
+    const fuhgame::project::LevelBodyProperties properties{3.125,.25,.75,false};
+    fuhgame::project::LevelBodyProperties parsedProperties;
+    if (!fuhgame::project::parseLevelBodyProperties(fuhgame::project::levelBodyPropertiesJson(properties),parsedProperties,error) ||
+        parsedProperties.mass!=3.125 || parsedProperties.friction!=.75 || parsedProperties.continuousCollision) return 1;
     return std::string_view(versions.engineVersion) == EXPECTED_ENGINE_VERSION
         && !std::string_view(versions.graphicsVersion).empty() ? 0 : 1;
 }

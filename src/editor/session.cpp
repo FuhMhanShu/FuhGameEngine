@@ -70,7 +70,7 @@ Json dungeonDocumentJson(const LevelWorld& world) {
 }
 
 bool mutating(const std::string& tool) {
-    return tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
+    return tool == "body_set_properties" || tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
         tool == "level_snap_to_ground" || tool == "level_place" || tool == "world_set_dungeon" || tool == "world_clear" ||
         tool == "level_set_camera" || tool == "joint_create" || tool == "joint_delete" || tool == "joint_set_motor" || tool == "joint_set_slider_motor" || tool == "joint_set_servo" || tool == "joint_set_spring" || tool == "joint_set_break" ||
         tool == "dungeon_room_override" || tool == "dungeon_spawn_rules";
@@ -392,6 +392,27 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         response = levelJointJson(*joint);
         document.joints.erase(joint);
         selectAfter = selection_;
+        return true;
+    }
+    if (tool == "body_set_properties" && hasId && exactFields(args, {"id", "entity", "properties"})) {
+        if (!existing || !args.at("entity").isString() || !validId(args.at("entity").str))
+            return fail(error, "body_set_properties: expected placement and entity IDs");
+        auto placement = *existing;
+        const auto& entityId = args.at("entity").str;
+        if (args.at("properties").isNull()) {
+            if (!placement.bodyProperties.erase(entityId))
+                return fail(error, "No body override to reset");
+        } else {
+            LevelBodyProperties properties;
+            if (!parseLevelBodyProperties(args.at("properties"), properties, error)) return false;
+            // Materialization verifies this entity is actually a dynamic
+            // body, including placements introduced earlier in a batch.
+            placement.bodyProperties[entityId] = properties;
+        }
+        if (authored != document.authored.end()) *authored = placement;
+        else overrideGenerated(placement);
+        response = object({{"id", args.at("id")}, {"entity", args.at("entity")}, {"properties", args.at("properties")}});
+        selectAfter = placement.id;
         return true;
     }
     if (tool == "level_set_transform" && hasId && exactFields(args, {"id", "translation", "rotation-degrees", "scale"})) {
@@ -1038,6 +1059,8 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
                 list.arr.push_back(object({{"placement", stringValue(objects->objects()[objects->bodyObject(i)].placement)},
                     {"center", vector({std::round(c.x * 100.0) / 100.0, std::round(c.y * 100.0) / 100.0, std::round(c.z * 100.0) / 100.0})},
                     {"orientation", orientation},
+                    {"mass", numberValue(bodies.settings(i).mass)}, {"bounce", numberValue(bodies.settings(i).bounce)},
+                    {"friction", numberValue(bodies.settings(i).friction)},
                     {"ccd", boolean(bodies.settings(i).continuousCollision)},
                     {"ccdActive", boolean(bodies.usingBullet() && bodies.settings(i).continuousCollision && !bodies.state(i).lost)},
                     {"grounded", boolean(bodies.state(i).grounded)}}));
@@ -1256,6 +1279,18 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         for (const auto& id : entityIds(item->id)) ids.arr.push_back(stringValue(id));
         response.obj["entities"] = std::move(ids);
         if (tool == "level_select") selection_ = item->id;
+    } else if (tool == "body_inspect" && exactFields(args, {"id"}) && args.at("id").isString()) {
+        const auto* placement = findPlacement(placements_, args.at("id").str);
+        if (!placement) return fail(error, "Unknown placement");
+        auto bodies = arrayValue();
+        for (const auto& item : gameObjects()) if (item.placement == placement->id && item.body) {
+            const auto& body = *item.body;
+            const LevelBodyProperties properties{body.mass, body.bounce, body.friction, body.continuousCollision};
+            bodies.arr.push_back(object({{"entity", stringValue(item.entity)}, {"shape", stringValue(body.shape)},
+                {"size", vector({body.size.x, body.size.y, body.size.z})}, {"stationary", boolean(body.stationary)},
+                {"properties", levelBodyPropertiesJson(properties)}, {"overridden", boolean(placement->bodyProperties.count(item.entity) != 0)}}));
+        }
+        response = object({{"id", args.at("id")}, {"bodies", std::move(bodies)}});
     } else if (mutating(tool)) {
         auto document = level_;
         std::string selectAfter;

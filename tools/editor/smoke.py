@@ -28,7 +28,7 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 40
+assert len(replies[1]["result"]["tools"]) == 42
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
 assert level.read_bytes() == before
@@ -587,6 +587,53 @@ for index in (1,2,5):
 assert break_states[0]["jointBreakEvents"]==break_states[4]["jointBreakEvents"]==[]
 assert break_level.read_bytes()==break_saved
 print("Native fracture GUI, weak/strong independence, persistent one-shot events, MCP, replay and source preservation passed")
+
+# The physics inspector edits an instance of a shared prefab. Mouse/keyboard
+# events exercise the same command as MCP; only explicit save writes a level.
+inspector_project=destination/"inspector-project"
+shutil.rmtree(inspector_project,ignore_errors=True)
+shutil.copytree(project,inspector_project)
+inspector_level=inspector_project/"levels/workshop.json"
+inspector_before=inspector_level.read_bytes()
+inspector_commands=[
+    'body_create {"shape":"box","id":"shared-crate","size":[0.9,0.9,0.9],"mass":2,"translation":[-2,2,1]}',
+    'level_place {"id":"other-crate","prefabAsset":"shared-crate","translation":[2,2,1]}',
+    'level_select {"id":"shared-crate-1"}']
+inspector_edit=["--click","Physik","--body-value","mass","4.125","--body-value","bounce","0.125", "--body-value","friction","0.875",
+    "--click","Schutz vor Durchrutschen","--click","Physik übernehmen"]
+capture("editor-physics-inspector",inspector_commands,inspector_edit,
+    expect='"mass":4.125',folder=inspector_project,size=(1600,720))
+assert inspector_level.read_bytes()==inspector_before
+inspector_prefab=inspector_project/"prefabs/game/shared-crate.json"
+inspector_prefab_bytes=inspector_prefab.read_bytes()
+capture("editor-physics-inspector-small",inspector_commands,inspector_edit+["--click","Speichern"],
+    expect='"mass":4.125',folder=inspector_project,size=(900,1000))
+inspector_saved=inspector_level.read_bytes()
+assert inspector_saved!=inspector_before and inspector_prefab.read_bytes()==inspector_prefab_bytes
+inspector_calls=[("body_inspect",{"id":"shared-crate-1"}),("body_inspect",{"id":"other-crate"}),
+    ("game_play",{}),("game_step",{"ticks":40}),("game_stop",{}),
+    ("body_set_properties",{"id":"shared-crate-1","entity":"base","properties":None}),
+    ("body_inspect",{"id":"shared-crate-1"}),("command_undo",{}),("body_inspect",{"id":"shared-crate-1"})]
+inspector_requests=[{"jsonrpc":"2.0","id":i+1,"method":"tools/call","params":{"name":name,"arguments":args}}
+    for i,(name,args) in enumerate(inspector_calls)]
+inspector_rpc=subprocess.run([str(editor),"--mcp",str(inspector_project)],input="\n".join(map(json.dumps,inspector_requests))+"\n",
+    text=True,capture_output=True,check=True,timeout=30)
+inspector_replies=list(map(json.loads,inspector_rpc.stdout.splitlines()))
+assert len(inspector_replies)==len(inspector_calls) and all(not reply["result"]["isError"] for reply in inspector_replies)
+inspector_results=[json.loads(reply["result"]["content"][0]["text"]) for reply in inspector_replies]
+expected_properties={"mass":4.125,"bounce":.125,"friction":.875,"ccd":False}
+assert inspector_results[0]["bodies"][0]["properties"]==expected_properties
+assert inspector_results[0]["bodies"][0]["overridden"] and not inspector_results[1]["bodies"][0]["overridden"]
+assert inspector_results[1]["bodies"][0]["properties"]["mass"]==2
+for result in inspector_results[2:4]:
+    body=next(body for body in result["bodies"]["list"] if body["placement"]=="shared-crate-1")
+    assert all(body[key]==value for key,value in expected_properties.items())
+assert inspector_results[6]["bodies"][0]["properties"]["mass"]==2 and inspector_results[8]["bodies"][0]["properties"]==expected_properties
+assert inspector_level.read_bytes()==inspector_saved and inspector_prefab.read_bytes()==inspector_prefab_bytes
+capture("editor-physics-inspector-play",['level_select {"id":"shared-crate-1"}',"game_play",'game_step {"ticks":40}'],["--click","Physik"],
+    expect='"mass":4.125',folder=inspector_project,size=(1600,720))
+assert inspector_level.read_bytes()==inspector_saved
+print("Physics inspector GUI, per-instance override, resize, MCP reset/undo, runtime settings and source preservation passed")
 
 # Start screen without a project, then "Neues Projekt" with the dungeon template.
 workspace = destination / "workspace"

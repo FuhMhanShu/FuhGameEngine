@@ -31,7 +31,7 @@ Du kannst ein Projekt auch direkt öffnen: `./build/fuhgame_editor examples/edit
 | 2 | **Szene** | Liste aller Dinge in deinem Level. Klick eins an, um es auszuwählen. |
 | 3 | **Bausteine** | Vorlagen, die du in die Welt ziehen kannst |
 | 4 | **3D-Ansicht** | So sieht dein Level aus |
-| 5 | **Reiter** | Rechts kannst du umschalten: **Objekt**, **Welt**, **Räume**, **Dinge** und **Spiel** |
+| 5 | **Reiter** | Rechts kannst du umschalten: **Objekt**, **Welt**, **Räume**, **Dinge**, **Spiel** und **Physik** |
 | 6 | **Meldungen** | Hier sagt dir der Editor, was passiert ist |
 
 Unter dem Titel steht, wie dein Projekt und dein Level heißen und ob alles **gespeichert**
@@ -51,13 +51,15 @@ ist.
 Du änderst dabei nur deinen Blick, nicht das Spiel. Ein Klick ohne Ziehen
 wählt wie bisher einen Raum im Dungeon aus.
 
-## Die fünf Reiter
+## Die sechs Reiter
 
 - **Objekt:** Hier änderst du das Ding, das du gerade ausgewählt hast.
 - **Welt:** Hier lässt du einen Dungeon bauen.
 - **Räume:** Hier gestaltest du die Räume eines Dungeons.
 - **Dinge:** Hier holst du Möbel, Türen, Werkzeug, Kisten und Lampen aus einer Epoche.
 - **Spiel:** Hier holst du Bälle und Kisten, die fallen und rollen, und Auslöser, die etwas melden.
+
+- **Physik:** Hier legst du fest, wie schwer ein Ball oder eine Kiste ist, wie stark sie hüpft und wie gut sie gleitet. [Tutorial 16](16-physik-inspector.md).
 
 Der Reiter, der gerade offen ist, hat einen hellblauen Strich darunter.
 

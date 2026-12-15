@@ -64,6 +64,10 @@ bool validPlacement(const LevelPlacement& placement, const std::set<std::string>
         (!assets.count(placement.variantAssetId) || placement.variantAssetId == placement.prefabAssetId))
         return fail(error, "Invalid variant asset: " + placement.variantAssetId);
     if (!validTransform(placement.transform)) return fail(error, "Invalid placement transform: " + placement.id);
+    if (placement.bodyProperties.size() > 256) return fail(error, "Too many body property overrides");
+    for (const auto& entry : placement.bodyProperties)
+        if (!validId(entry.first) || !entry.second.valid())
+            return fail(error, "Invalid body properties on placement: " + placement.id);
     return true;
 }
 
@@ -102,7 +106,9 @@ Json vectorJson(const std::array<double, 3>& vector) {
 }
 
 bool parsePlacement(const Json& value, LevelPlacement& output) {
-    if (!exactFields(value, {"id", "prefabAsset", "variantAsset", "transform"}) ||
+    auto required = value;
+    required.obj.erase("bodyProperties");
+    if (!exactFields(required, {"id", "prefabAsset", "variantAsset", "transform"}) ||
         !value.at("id").isString() || !value.at("prefabAsset").isString() ||
         (!value.at("variantAsset").isNull() && !value.at("variantAsset").isString())) return false;
     const auto& transform = value.at("transform");
@@ -113,6 +119,16 @@ bool parsePlacement(const Json& value, LevelPlacement& output) {
     output.id = value.at("id").str;
     output.prefabAssetId = value.at("prefabAsset").str;
     output.variantAssetId = value.at("variantAsset").asString();
+    if (value.contains("bodyProperties")) {
+        const auto& properties = value.at("bodyProperties");
+        if (!properties.isObject() || properties.size() > 256) return false;
+        for (const auto& entry : properties.obj) {
+            LevelBodyProperties settings;
+            std::string error;
+            if (!validId(entry.first) || !parseLevelBodyProperties(entry.second, settings, error)) return false;
+            output.bodyProperties.emplace(entry.first, settings);
+        }
+    }
     return value.at("variantAsset").isNull() || !output.variantAssetId.empty();
 }
 
@@ -125,6 +141,12 @@ Json placementJson(const LevelPlacement& placement) {
     transform.obj["rotation-degrees"] = vectorJson(placement.transform.rotationDegrees);
     transform.obj["scale"] = vectorJson(placement.transform.scale);
     result.obj["transform"] = std::move(transform);
+    if (!placement.bodyProperties.empty()) {
+        auto properties = objectValue();
+        for (const auto& entry : placement.bodyProperties)
+            properties.obj[entry.first] = levelBodyPropertiesJson(entry.second);
+        result.obj["bodyProperties"] = std::move(properties);
+    }
     return result;
 }
 
@@ -323,6 +345,31 @@ std::string asciiLower(std::string text) {
     return text;
 }
 } // namespace
+
+bool LevelBodyProperties::valid() const noexcept {
+    return inRange(mass, .05, 1000.) && inRange(bounce, 0., 1.) && inRange(friction, 0., 1.);
+}
+Json levelBodyPropertiesJson(const LevelBodyProperties& properties) {
+    auto result = objectValue();
+    result.obj["mass"] = numberValue(properties.mass);
+    result.obj["bounce"] = numberValue(properties.bounce);
+    result.obj["friction"] = numberValue(properties.friction);
+    Json ccd; ccd.type = Json::Type::Bool; ccd.boolean = properties.continuousCollision;
+    result.obj["ccd"] = ccd;
+    return result;
+}
+bool parseLevelBodyProperties(const Json& value, LevelBodyProperties& output, std::string& error) {
+    if (!exactFields(value, {"mass", "bounce", "friction", "ccd"}) ||
+        !value.at("mass").isNumber() || !value.at("bounce").isNumber() ||
+        !value.at("friction").isNumber() || !value.at("ccd").isBool())
+        return fail(error, "Body properties require mass, bounce, friction and boolean ccd");
+    LevelBodyProperties candidate{value.at("mass").number, value.at("bounce").number,
+        value.at("friction").number, value.at("ccd").boolean};
+    if (!candidate.valid()) return fail(error, "Body properties: mass 0.05..1000 kg, bounce and friction 0..1");
+    output = candidate;
+    error.clear();
+    return true;
+}
 
 bool LevelGenerators::add(std::string id, int version, LevelGenerator generator, std::string& error) {
     error.clear();
