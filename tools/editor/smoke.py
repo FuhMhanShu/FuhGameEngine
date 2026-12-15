@@ -28,7 +28,7 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 39
+assert len(replies[1]["result"]["tools"]) == 40
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
 assert level.read_bytes() == before
@@ -538,6 +538,55 @@ assert abs(shock["displacementMeters"]-(-.5-9.81/30))<.08 and abs(shock["linearS
 assert shock["angleDegrees"] is None and shock["runtimeSliderMotor"] is None
 assert spring_level.read_bytes()==spring_saved
 print("Native spring GUI, SI coefficients, equilibrium, damping, MCP and isolated play passed")
+
+# Breakable connections: selected weak and strong attachments share a
+# holder but have independent limits. The actual solver breaks only weak.
+break_project=destination/"break-project"
+shutil.rmtree(break_project,ignore_errors=True)
+shutil.copytree(project,break_project)
+break_level=break_project/"levels/workshop.json"
+break_before=break_level.read_bytes()
+break_commands=[
+    'body_create {"id":"holder","shape":"box","stationary":true,"size":[0.6,0.6,0.6],"translation":[-1.5,3.2,1]}',
+    'body_create {"id":"weakbox","shape":"box","mass":1,"size":[0.7,0.7,0.7],"bounce":0,"translation":[0.2,3.2,1]}',
+    'body_create {"id":"strongbox","shape":"box","mass":2,"size":[0.7,0.7,0.7],"bounce":0,"translation":[-3,3.2,1]}',
+    'joint_create {"id":"weak","a":"holder-1","b":"weakbox-1","kind":"fixed"}',
+    'joint_create {"id":"strong","a":"holder-1","b":"strongbox-1","kind":"fixed","breakLimits":{"forceNewtons":1000}}']
+break_page=joint_page+["--click","Bruchgrenzen"]
+break_edit=capture("editor-break-edit",break_commands,break_page+[
+    "--break-value","force","5","--click","Grenzen setzen"],
+    expect='"forceNewtons":5',folder=break_project,size=(1600,720))
+assert break_level.read_bytes()==break_before
+break_setup=break_commands+[
+    'joint_set_break {"id":"weak","breakLimits":{"forceNewtons":5}}',
+    "project_save","game_play",'game_step {"ticks":45}']
+break_play=capture("editor-break-play",break_setup,break_page,
+    expect='"broken":true',folder=break_project,size=(1600,720))
+assert break_edit!=break_play
+break_saved=break_level.read_bytes()
+break_calls=[("game_play",{}),("game_step",{"ticks":45}),("game_step",{"ticks":20}),
+    ("game_stop",{}),("game_play",{}),("game_step",{"ticks":45}),("game_stop",{})]
+break_requests=[{"jsonrpc":"2.0","id":i+1,"method":"tools/call",
+    "params":{"name":name,"arguments":args}} for i,(name,args) in enumerate(break_calls)]
+break_rpc=subprocess.run([str(editor),"--mcp",str(break_project)],
+    input="\n".join(map(json.dumps,break_requests))+"\n",text=True,capture_output=True,check=True,timeout=30)
+break_replies=list(map(json.loads,break_rpc.stdout.splitlines()))
+assert len(break_replies)==len(break_calls) and all(not r["result"]["isError"] for r in break_replies)
+break_states=[json.loads(r["result"]["content"][0]["text"]) for r in break_replies]
+for index in (1,2,5):
+    state=break_states[index]
+    assert len(state["jointBreakEvents"])==1
+    event=state["jointBreakEvents"][0]
+    assert event["id"]=="weak" and event["forceExceeded"] and event["forceNewtons"]>=5
+    assert event["tick"]>=1 and not event["torqueExceeded"]
+    weak,strong=state["joints"]
+    assert weak["broken"] and not weak["active"] and weak["load"]["forceNewtons"]>=5
+    assert strong["active"] and not strong["broken"] and strong["load"]["forceNewtons"]<1000
+    bodies={b["placement"]:b for b in state["bodies"]["list"]}
+    assert bodies["strongbox-1"]["center"][1]-bodies["weakbox-1"]["center"][1]>.5
+assert break_states[0]["jointBreakEvents"]==break_states[4]["jointBreakEvents"]==[]
+assert break_level.read_bytes()==break_saved
+print("Native fracture GUI, weak/strong independence, persistent one-shot events, MCP, replay and source preservation passed")
 
 # Start screen without a project, then "Neues Projekt" with the dungeon template.
 workspace = destination / "workspace"

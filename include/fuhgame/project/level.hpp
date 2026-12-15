@@ -152,6 +152,14 @@ struct LevelSpring {
 fuhglgraphics::io::Json levelSpringJson(const LevelSpring& spring);
 bool parseLevelSpring(const fuhglgraphics::io::Json& value, LevelSpring& output, std::string& error);
 
+/// Optional independent solver-reaction thresholds in N and N*m.
+struct LevelBreakLimits {
+    std::optional<double> forceNewtons, torqueNewtonMeters;
+    bool valid() const noexcept;
+};
+fuhglgraphics::io::Json levelBreakLimitsJson(const std::optional<LevelBreakLimits>& limits);
+bool parseLevelBreakLimits(const fuhglgraphics::io::Json& value, std::optional<LevelBreakLimits>& output, std::string& error);
+
 /// A connection between two authored placements, each containing exactly
 /// one physics.body, at least one dynamic. Its default pivot is their
 /// centre-of-mass midpoint at play start; an optional world-axis offset
@@ -169,6 +177,7 @@ struct LevelJoint {
     std::optional<LevelSliderMotor> sliderMotor; ///< slider only; absent = passive
     std::optional<LevelServo> servo; ///< exclusive with constant velocity motors
     std::optional<LevelSpring> spring; ///< required for spring joints
+    std::optional<LevelBreakLimits> breakLimits; ///< optional on every joint kind
 };
 /// Validate shape-specific target, speed, effort and rule uniqueness.
 bool validateServo(const LevelJoint& joint, const LevelServo& servo, std::string& error);

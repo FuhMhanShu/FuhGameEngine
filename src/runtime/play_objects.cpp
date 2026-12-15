@@ -225,12 +225,18 @@ bool PlayObjects::build(const std::vector<project::PlacedGameObject>& objects, p
         if (joint.sliderMotor) sliderMotor = physics::SliderMotor{float(joint.sliderMotor->speedMetersPerSecond),float(joint.sliderMotor->maxForce)};
         std::optional<physics::SpringSettings> spring;
         if (joint.spring) spring = physics::SpringSettings{float(joint.spring->stiffnessNewtonsPerMeter),float(joint.spring->dampingNewtonSecondsPerMeter),float(joint.spring->equilibriumMeters)};
-        const auto handle = first.stationary ? bodies_.connectToStatic(second.index, first.index, true, type, frame, limits, motor, sliderLimits, sliderMotor, spring)
-            : second.stationary ? bodies_.connectToStatic(first.index, second.index, false, type, frame, limits, motor, sliderLimits, sliderMotor, spring)
-            : bodies_.connect(first.index, second.index, type, frame, limits, motor, sliderLimits, sliderMotor, spring);
+        std::optional<physics::JointBreakLimits> breakLimits;
+        if (joint.breakLimits) {
+            breakLimits.emplace();
+            if (joint.breakLimits->forceNewtons) breakLimits->forceNewtons=float(*joint.breakLimits->forceNewtons);
+            if (joint.breakLimits->torqueNewtonMeters) breakLimits->torqueNewtonMeters=float(*joint.breakLimits->torqueNewtonMeters);
+        }
+        const auto handle = first.stationary ? bodies_.connectToStatic(second.index, first.index, true, type, frame, limits, motor, sliderLimits, sliderMotor, spring, breakLimits)
+            : second.stationary ? bodies_.connectToStatic(first.index, second.index, false, type, frame, limits, motor, sliderLimits, sliderMotor, spring, breakLimits)
+            : bodies_.connect(first.index, second.index, type, frame, limits, motor, sliderLimits, sliderMotor, spring, breakLimits);
         if (!handle) return fail(error, "Cannot create native joint " + joint.id);
         connections_.push_back({joint, first.stationary ? std::nullopt : std::optional<std::size_t>(first.index),
-            second.stationary ? std::nullopt : std::optional<std::size_t>(second.index), *handle, joint.servo});
+            second.stationary ? std::nullopt : std::optional<std::size_t>(second.index), *handle, joint.servo, {}});
     }
     error.clear();
     return true;
@@ -377,6 +383,14 @@ bool PlayObjects::stepImpl(physics::CollisionWorld& world, float seconds, Vec3 f
     }
     for (auto& connection : connections_) if (!driveServo(connection)) return false;
     if (!bodies_.step(world, seconds, &body, solver != nullptr, support)) return false;
+    if (solver) for (const auto& event:solver->jointBreakEvents()) {
+        auto connection=std::find_if(connections_.begin(),connections_.end(),
+            [&](const auto& item){return item.handle==event.joint;});
+        if (connection==connections_.end() || connection->broken) continue;
+        connection->broken=event;
+        connection->servo.reset(); // no later trigger may re-drive an expired handle
+        jointBreakEvents_.push_back({tick,connection->spec.id,connection->spec.a,connection->spec.b,event});
+    }
     // Use solved poses, not motor targets or linear-velocity guesses.
     // Update the native proxy before querying trigger zones.
     if (supportPose && (!controller->carryNative(world, *solver, *character, support, *supportPose) ||

@@ -932,6 +932,79 @@ Leveldatei. Siehe [Tutorial 14](../tutorials/14-federn-und-daempfer.md).
 
 ![Native Feder mit abgesenktem Gewicht](../images/editor-spring-play.png)
 
+## P3.10 – Brechbare Verbindungen
+
+Jede vorhandene Verbindungsart (fest, Scharnier, Schieber,
+Kugelgelenk und axiale Feder) kann unabhängig eine
+`JointBreakLimits`-Konfiguration bekommen. Mindestens eine der
+beiden endlichen Schwellen ist notwendig:
+
+- `forceNewtons`: Betrag der resultierenden Solver-Reaktionskraft
+  in N (größerer Betrag an Körper A/B).
+- `torqueNewtonMeters`: Betrag des resultierenden Solver-
+  Reaktionsmoments um den jeweiligen **Körpermassenschwerpunkt**
+  in N·m (größerer Betrag an A/B). Ein versetzter Pivot kann
+  aufgrund des Hebelarms ein Moment erzeugen, auch ohne
+  winkelbegrenzendes Gelenk.
+
+Jeweils 0,01 bis 100.000.000; fehlende Schwelle bedeutet nicht
+überwacht, nicht Null. Fehlt das komplette Objekt, ist die
+Verbindung wie bisher unzerbrechlich. Sind beide angegeben, reicht
+eine erreichte/überschrittene Schwelle. Messdaten stammen aus
+`btJointFeedback` des nativen Solvers: über alle gelösten
+Constraint-Zeilen summierte Vektorimpulse geteilt durch den
+tatsächlichen festen Zeitschritt. Kraft und Moment werden getrennt
+behandelt, keine dimensionswidrige Umrechnung von N in N·m.
+Die Last ist keine externe Kraftmessung, keine Spannung im
+Material und kein Moment um den beliebigen Welt-Pivot. Die
+Kräfte aus Kontakt, Gravitation, Antrieben und Federn wirken über
+die tatsächlichen Constraint-Reaktionen. Bei schlafenden, in
+diesem Tick nicht gelösten Gelenken wird keine alte Last wiederverwendet.
+
+Der Solver beendet zunächst den Tick mit dem Constraint, danach
+werden überlastete Constraints in stabiler Handle-Reihenfolge
+entfernt. Beide Körper bleiben bestehen; die bisherige gegenseitige
+Kollisionsunterdrückung dieser Verbindung entfällt für den nächsten
+Solver-Tick. Der Handle verfällt, Motor/Servo kann das Gelenk nicht
+erneut antreiben. Manuelles Löschen/Entfernen eines Körpers ist kein
+Bruchereignis. Keine Teilbeschädigung, Materialermüdung oder
+Subtick-Bruchzeit; bei sehr schnellen Stößen ist die gemessene
+Tick-Mittellast zeitschrittabhängig. Der Tick wird nicht auf die
+Schwelle begrenzt. Für kleine Bruchzeiten feinere feste Ticks
+und realistische Massen wählen.
+
+**Schnittstellen:**
+
+- SDK: `JointDescription.breakLimits`, `JointState.load` für
+  überwachte Gelenke, `World::jointBreakEvents()` für genau den
+  letzten erfolgreich gelösten Tick. Jedes Ereignis enthält
+  abgelaufenen Joint-Handle, beide damaligen Body-Handles, Last
+  und getrennte Grenzflags. Alte Events vor neuem Tick kopieren.
+- Gemeinsame Runtime: `PlayObjects::jointBreakEvents()` hält eine
+  Folge der einmaligen Ereignisse mit Tick und stabilen Level-IDs
+  während dieser Spielsitzung (höchstens eine je Verbindung).
+  Editor zeigt Meldung und Zustand an; Player meldet den Bruch.
+- Level: optional `breakLimits`; `joint_set_break` ändert
+  nur authored Einstellungen undo-fähig, auch per Batch/MCP.
+  `game_state` / `game_step`: `active`, `broken`, `load` am
+  Gelenk und `jointBreakEvents` seit Spielstart. Dadurch gehen
+  Ereignisse bei mehreren Ticks pro Aufruf nicht verloren.
+  `load` ist null bei unüberwachten Gelenken; beim Bruch bleibt
+  die letzte Bruchlast im Runtimezustand. Beim nächsten Spielstart
+  gelten wieder die authored Verbindungen und Grenzen. Keine
+  automatische Änderung oder Speicherung der Leveldatei.
+
+**Abnahme:** Kraftgrenze für alle fünf Gelenktypen bei 60/120 Hz,
+separate Drehmomentgrenze, unabhängige starke/schwache Verbindungen,
+Kollision nach Bruch, sichere Handle-Lebensdauer, abgelaufene
+Servos, Replay und unveränderte Leveldatei, validierte JSON-Werte,
+Undo/Redo, SDK, GUI/MCP/Player. Native Simulation benötigt Bullet.
+[Tutorial 15](../tutorials/15-brechbare-verbindungen.md).
+
+![Bruchgrenzen einer frei gewählten Verbindung im Editor](../images/editor-break-edit.png)
+
+![Verbindung tatsächlich gebrochen, Gewicht fällt und Meldung erscheint](../images/editor-break-play.png)
+
 ## Reihenfolge und Abnahme
 
 | Stufe | Lieferumfang | Nachweis |
@@ -939,7 +1012,7 @@ Leveldatei. Siehe [Tutorial 14](../tutorials/14-federn-und-daempfer.md).
 | P0 – Schnittstelle und Build (teilweise geliefert) | Welt, Handles, Lebensdauer, Backend-Auswahl, gepinnter Bullet-Build aus dem Maintainer-Fork und Lizenzprüfung implementiert; Legacy-Adapter und weitere Fähigkeiten offen | Lokale Unit-Tests und SDK-Consumer; Fork-Abruf unter Windows, Linux x64/ARM64 und macOS erfolgreich |
 | P1 – Starrkörper (teilweise geliefert) | Statisch, dynamisch, kinematisch; Box, Kugel, Kapsel, Zylinder, konvexe Hülle, zusammengesetzte Formen; Masse, Schwerpunkt, Trägheit, Gravitation, Reibung, Restitution; lineare und Winkelgeschwindigkeit, Dämpfung, Kräfte, Impulse und Drehmomente | Fallen, Rollen, Kippen, Stapeln, Impulse, Kollision mit gedrehten Körpern; stabile Handles nach Entfernen |
 | P2 – Welt und Abfragen (teilweise geliefert) | Statische Dreiecksnetze, Terrain und CollisionWorld-Brücke einschließlich Türen und residenten Chunks vorhanden; Layer/Masken und Raycast; Dynamische Runtime-Objekte und Kontakt-Normalen integriert; native Character-Sweeps und exakte diskrete Sensoren und translatorische Starrkörper-CCD vorhanden; Sensor-/Rotations-CCD offen | Terrain/Fallback, Mesh-Raycasts, Türen, entladene/neugeladene Chunks und Körper auf Dreiecksflächen getestet; Runtime-Rollbewegung, Plattform entfernen, Character-Parcours, exakte diskrete Trigger und Play/Stop lokal geprüft; CCD gegen dünne Wände/Mesh/Terrain lokal geprüft; Sensor-/Rotations-CCD, weitere Kontakt-Ereignisse und Plattform-CI offen |
-| P3 – Gelenke (P3.9 geliefert) | Fest und Scharnier mit optionalen Grenzen, statischen Box-Halterungen und versetztem Pivot sowie drehmomentbegrenzten Scharniermotoren und kraftbegrenzten Schiebern in SDK, Level, Runtime, Editor und MCP; Positionsservos, freie Trigger-Zuordnungen und physikalische Mitfahrt in der Runtime; freie Kugelgelenke, axiale Feder/Dämpfer; offen: Lösen bei definierter Bruchkraft | Pendel, Tür, Kette, Aufzug und Scharniermotor; Mitfahrt, Absprung, Kollision und Sensor-Endpose; freie räumliche Drehung und Punktbindung; Feder-Ruhelage und Dämpfung; Constraint-Lebensdauer/Entfernen eines Körpers |
+| P3 – Gelenke (P3.10 geliefert) | Fest und Scharnier mit optionalen Grenzen, statischen Box-Halterungen und versetztem Pivot sowie drehmomentbegrenzten Scharniermotoren und kraftbegrenzten Schiebern in SDK, Level, Runtime, Editor und MCP; Positionsservos, freie Trigger-Zuordnungen und physikalische Mitfahrt in der Runtime; freie Kugelgelenke, axiale Feder/Dämpfer und brechbare Verbindungen mit N/N·m-Schwellen und Runtime-Events | Pendel, Tür, Kette, Aufzug und Scharniermotor; Mitfahrt, Absprung, Kollision und Sensor-Endpose; freie räumliche Drehung und Punktbindung; Feder-Ruhelage und Dämpfung; Kraft-/Momentbruch und Ereignisse; Constraint-Lebensdauer/Entfernen eines Körpers |
 | P4 – Editor, SDK und KI | Physik-Reiter, Form-Vorschau, Material-Presets, Drag-and-Drop, Collider-/Kontakt-/Ray-Debug, Gizmos, gemeinsamer Inspector-/MCP-Command, Undo/Redo | Echter Editor-Smoke, Speichern/Öffnen/Play/Stop, unveränderte Quelldateien, Screenshots bei großen/kleinen Fenstern |
 | P5 – Erweiterungen | Ragdolls auf Skeletten und erweiterte Plattformmechaniken, einfache Fahrzeug-Constraints; später Soft Bodies/Stoff nur bei tatsächlichem Bedarf | Ragdoll fällt plausibel; Performance separat belegt; optionale Features belasten kleine Projekte nicht |
 

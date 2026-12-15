@@ -86,8 +86,69 @@ void validation() {
     joint.type = JointType::Slider; CHECK(!joint.valid());
     joint.type = JointType::Ball; CHECK(!joint.valid());
     joint.spring.reset(); joint.sliderLimits.reset();
+    joint.type=JointType::Fixed;
+    joint.breakLimits=JointBreakLimits{}; CHECK(!joint.valid());
+    joint.breakLimits=JointBreakLimits{0.f,{}}; CHECK(!joint.valid());
+    joint.breakLimits=JointBreakLimits{{},-1.f}; CHECK(!joint.valid());
+    joint.breakLimits=JointBreakLimits{std::numeric_limits<float>::quiet_NaN(),100.f}; CHECK(!joint.valid());
+    joint.breakLimits=JointBreakLimits{100000001.f*2.f,{}}; CHECK(!joint.valid());
+    joint.breakLimits=JointBreakLimits{.01f,100.f}; CHECK(joint.valid());
+    joint.breakLimits=JointBreakLimits{{},100.f}; CHECK(joint.valid());
     joint.b = joint.a;
     CHECK(!joint.valid());
+}
+void breakForce(JointType type, float seconds) {
+    auto world=World::create({{0,0,0}}); CHECK(world);
+    const auto anchor=add(*world,MotionType::Static,{0,0,0});
+    const auto weak=add(*world,MotionType::Dynamic,{0,0,2});
+    const auto strong=add(*world,MotionType::Dynamic,{0,0,-2});
+    JointDescription description; description.type=type; description.a=anchor; description.b=weak;
+    description.worldFrame.position={0,0,2};
+    if (type==JointType::Spring) description.spring=SpringSettings{20.f,4.f,0.f};
+    description.breakLimits=JointBreakLimits{15.f,{}};
+    const auto weakJoint=world->addJoint(description); CHECK(weakJoint);
+    description.b=strong; description.worldFrame.position={0,0,-2};
+    description.breakLimits=JointBreakLimits{100.f,{}};
+    const auto strongJoint=world->addJoint(description); CHECK(strongJoint);
+    CHECK(world->jointState(*strongJoint)->load && world->jointBreakEvents().empty());
+    // Actual transverse constraint reaction is ~30 N, irrespective of tick.
+    CHECK(world->applyForce(weak,{30,0,0}) && world->applyForce(strong,{30,0,0}));
+    CHECK(world->step(seconds));
+    CHECK(world->jointCount()==1 && !world->jointState(*weakJoint));
+    const auto load=world->jointState(*strongJoint)->load; CHECK(load && load->forceNewtons>25.f && load->forceNewtons<35.f);
+    CHECK(world->jointBreakEvents().size()==1);
+    const auto event=world->jointBreakEvents().front();
+    CHECK(event.joint==*weakJoint && event.a==anchor && event.b==weak && event.forceExceeded && !event.torqueExceeded);
+    CHECK(event.load.forceNewtons>25.f && event.load.forceNewtons<35.f);
+    CHECK(!world->removeJoint(*weakJoint) && !world->setHingeMotor(*weakJoint,HingeMotor{1.f,1.f}));
+    CHECK(world->state(weak) && world->state(strong));
+    CHECK(world->step(seconds) && world->jointBreakEvents().empty());
+    CHECK(world->remove(anchor) && world->jointCount()==0 && world->jointBreakEvents().empty());
+}
+void breakTorque() {
+    // At the dynamic COM, pure torque is sufficient to break. Force is not
+    // configured (and no force-to-torque unit conversion is invented).
+    auto world=World::create({{0,0,0}}); CHECK(world);
+    const auto a=add(*world,MotionType::Static,{0,0,0});
+    const auto b=add(*world,MotionType::Dynamic,{0,0,1});
+    JointDescription d; d.a=a; d.b=b; d.worldFrame.position={0,0,1};
+    d.breakLimits=JointBreakLimits{{},10.f};
+    const auto joint=world->addJoint(d); CHECK(joint);
+    CHECK(world->applyTorque(b,{0,0,20}) && world->step(1.f/60.f));
+    CHECK(!world->jointState(*joint) && world->jointBreakEvents().size()==1);
+    const auto& event=world->jointBreakEvents()[0];
+    CHECK(event.torqueExceeded && !event.forceExceeded && event.load.torqueNewtonMeters>15.f && event.load.torqueNewtonMeters<25.f);
+}
+void breakRestoresContacts() {
+    auto world=World::create({{0,0,0}}); CHECK(world);
+    const auto a=add(*world,MotionType::Dynamic,{0,0,0});
+    const auto b=add(*world,MotionType::Dynamic,{.4f,0,0});
+    JointDescription d; d.a=a; d.b=b; d.worldFrame.position={.2f,0,0};
+    d.breakLimits=JointBreakLimits{1.f,{}};
+    const auto joint=world->addJoint(d); CHECK(joint);
+    CHECK(world->applyForce(a,{20,0,0}) && world->step(1.f/60.f));
+    CHECK(!world->jointState(*joint) && world->jointBreakEvents().size()==1 && world->contacts().empty());
+    CHECK(world->step(1.f/60.f) && !world->contacts().empty() && world->jointBreakEvents().empty());
 }
 void springResponse() {
     auto world = World::create({{0,0,0}});
@@ -457,6 +518,11 @@ int main() {
     collisionPolicy(JointType::Spring);
     ballAxes();
     ballChain();
+    for (auto type:{JointType::Fixed,JointType::Hinge,JointType::Slider,JointType::Ball,JointType::Spring}) {
+        breakForce(type,1.f/60.f); breakForce(type,1.f/120.f);
+    }
+    breakTorque();
+    breakRestoresContacts();
     springResponse();
     springDynamicPair();
     springStability();

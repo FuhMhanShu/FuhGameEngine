@@ -45,8 +45,13 @@ bool SpringSettings::valid() const noexcept {
         && bounded(equilibriumMeters, -1000.f, 1000.f);
 }
 
+bool JointBreakLimits::valid() const noexcept {
+    return (forceNewtons || torqueNewtonMeters)
+        && (!forceNewtons || bounded(*forceNewtons,.01f,100000000.f))
+        && (!torqueNewtonMeters || bounded(*torqueNewtonMeters,.01f,100000000.f));
+}
 bool JointDescription::valid() const noexcept {
-    if (!a || !b || a == b || !worldFrame.valid() || (spring && type != JointType::Spring)) return false;
+    if (!a || !b || a == b || !worldFrame.valid() || (spring && type != JointType::Spring) || (breakLimits && !breakLimits->valid())) return false;
     switch (type) {
     case JointType::Fixed: case JointType::Ball: return !hingeLimits && !motor && !sliderLimits && !sliderMotor;
     case JointType::Spring:

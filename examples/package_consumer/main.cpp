@@ -56,7 +56,14 @@ int main() {
         connection.spring = fuhgame::physics::SpringSettings{50.f,8.f,.25f};
         const auto spring = physics->addJoint(connection);
         if (!spring || !physics->step(1.f/60.f) || !physics->jointState(*spring)->spring
-            || !physics->remove(*anchor) || physics->jointState(*spring) || !physics->remove(*arm)) return 1;
+            || !physics->removeJoint(*spring)) return 1;
+        connection.type=fuhgame::physics::JointType::Fixed; connection.spring.reset();
+        connection.breakLimits=fuhgame::physics::JointBreakLimits{1.f,{}};
+        const auto weak=physics->addJoint(connection);
+        if (!weak || !physics->applyForce(*arm,{50,0,0}) || !physics->step(1.f/60.f)
+            || physics->jointState(*weak) || physics->jointBreakEvents().size()!=1
+            || !physics->jointBreakEvents()[0].forceExceeded
+            || !physics->remove(*anchor) || !physics->remove(*arm)) return 1;
         // The installed SDK also owns complex collider input; no Bullet
         // headers or third-party collision library are needed from the game.
         fuhgame::physics::HeightfieldDescription field;

@@ -301,6 +301,7 @@ public:
         buildGameTab();
         buildJointTab();
         buildServoTab();
+        buildBreakTab();
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
@@ -322,7 +323,7 @@ public:
         // grow in both directions but cap vertical expansion to stay compact.
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
-        for (auto* p : {generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, help_, consolePanel_})
+        for (auto* p : {generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, breakTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -428,9 +429,9 @@ public:
             control->fontScale = editor_style::typography(1.f, uiRoot.scale);
             cameraRight -= controlWidth+4.f;
         }
-        for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_})
+        for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, breakTab_})
             panel->rect = layout.inspector();
-        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, breakTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -486,6 +487,7 @@ public:
         }
         showTriggerMessages();
         updateServoStatus();
+        updateBreakStatus();
         {
             const auto* doors = play.running() ? play.doors() : nullptr;
             const int door = doors ? doors->nearest(play.playerFeet()) : -1;
@@ -829,6 +831,7 @@ public:
         ui::LineEdit* field = nullptr;
         if (jointTab_->visible && axis >= 0 && axis < int(jointOffsets_.size())) field=jointOffsets_[std::size_t(axis)];
         if (jointTab_->visible && axis >= 7 && axis < 10) field=jointSpringFields_[std::size_t(axis-7)];
+        if (breakTab_->visible && axis >= 10 && axis < 12) field=breakFields_[std::size_t(axis-10)];
         if (servoTab_->visible && axis >= 3 && axis < 7) field=servoFields_[std::size_t(axis-3)];
         if (!field) return false;
         if (!field->enabled || value.empty()) return false;
@@ -1018,6 +1021,7 @@ private:
         thingsTab_->visible = index == 3; gameTab_->visible = index == 4;
         jointTab_->visible = false;
         servoTab_->visible = false;
+        breakTab_->visible = false;
         for (int i = 0; i < tabCount; ++i) static_cast<editor_style::Button*>(tabButtons_[i])->active = i == index;
         if(help_) updateTools();
     }
@@ -1338,7 +1342,10 @@ private:
     void buildJointTab() {
         auto& panel = tabPanel("VERBINDUNGEN");
         jointTab_ = &panel;
-        button(panel,{0,0,266,28},"Zurück zu Spiel",[this]{ showTab(4); });
+        button(panel,{0,0,130,28},"Zurück zu Spiel",[this]{ showTab(4); });
+        button(panel,{136,0,130,28},"Bruchgrenzen",[this] {
+            jointTab_->visible=false; breakTab_->visible=true; refreshBreaks();
+        }).tooltip="Optional Kraft- und Drehmomentgrenzen für jede Verbindung einstellen.";
         addLabel(panel,{0,38,266,18},"1. Zwei Bausteine wählen",1.f);
         auto combo = [&](float y, const char* text) -> editor_style::ComboBox* {
             auto& label = addLabel(panel,{0,y+6,76,18},text,1.f);
@@ -1421,6 +1428,102 @@ private:
         jointHint_->color = editor_style::mutedText;
         for (auto* control : {jointA_,jointB_,jointKind_,jointPivot_,jointMotor_}) control->selected.onChanged().connect([this]{ updateJointControls(); });
         jointList_->selected.onChanged().connect([this]{ loadJointMotorPreset(); updateJointControls(); });
+    }
+
+    void buildBreakTab() {
+        auto& pane=tabPanel("BRECHBARE VERBINDUNGEN");
+        breakTab_=&pane;
+        button(pane,{0,0,266,28},"Zurück zu Verbindungen",[this]{
+            breakTab_->visible=false; jointTab_->visible=true; refreshJoints();
+        });
+        addLabel(pane,{0,40,266,20},"1. Verbindung wählen",1.f);
+        breakList_=&pane.add<ui::ListBox>();
+        breakList_->rect={0,65,266,104}; breakList_->fontScale=1.f; breakList_->itemHeight=24;
+        addLabel(pane,{0,182,266,18},"2. Grenze (0 = aus)",1.f);
+        const char* labels[]={"Kraft (N)","Moment (Nm)"};
+        const char* tips[]={"Resultierende Solver-Kraft in N, 0.01 bis 100000000 oder 0 für aus.",
+            "Größtes Reaktionsmoment um einen Körpermittelpunkt in Nm, 0.01 bis 100000000 oder 0 für aus."};
+        for (int i=0;i<2;++i) {
+            addLabel(pane,{0,float(212+i*36),104,20},labels[i],1.f);
+            auto& field=pane.add<ui::LineEdit>(); field.rect={108,float(206+i*36),158,28};
+            field.text=std::string("0"); field.selectAllOnFocus=true; field.maxLength=20; field.tooltip=tips[i];
+            breakFields_[i]=&field;
+        }
+        breakApply_=&button(pane,{0,286,266,28},"Grenzen setzen",[this] {
+            const auto* joint=selectedBreakJoint();
+            if (!joint || session_.play().running()) return;
+            const auto force=servoNumber(breakFields_[0]), torque=servoNumber(breakFields_[1]);
+            if (!force || !torque) return;
+            std::optional<fuhgame::project::LevelBreakLimits> limits;
+            if (*force!=0. || *torque!=0.) {
+                limits.emplace();
+                if (*force!=0.) limits->forceNewtons=*force;
+                if (*torque!=0.) limits->torqueNewtonMeters=*torque;
+                if (!limits->valid()) { say("0 = aus, sonst 0,01 bis 100000000."); return; }
+            }
+            auto args=objectJson(); args.obj["id"]=stringJson(joint->id);
+            args.obj["breakLimits"]=fuhgame::project::levelBreakLimitsJson(limits);
+            invoke("joint_set_break",args);
+        });
+        addLabel(pane,{0,328,266,19},"3. Zustand im Spiel",1.f);
+        breakStatus_=&addLabel(pane,{0,351,266,20},"",1.f);
+        breakForce_=&addLabel(pane,{0,378,266,18},"",1.f);
+        breakTorque_=&addLabel(pane,{0,401,266,18},"",1.f);
+        addLabel(pane,{0,437,266,18},"Bruch wirkt nur im Spiel.",1.f);
+        breakList_->selected.onChanged().connect([this]{loadBreakFields();});
+    }
+    const fuhgame::project::LevelJoint* selectedBreakJoint() const {
+        const int row=breakList_->selected.get();
+        if (row<0 || row>=int(breakIds_.size())) return nullptr;
+        const auto& joints=session_.level().joints;
+        const auto found=std::find_if(joints.begin(),joints.end(),[&](const auto& joint){return joint.id==breakIds_[std::size_t(row)];});
+        return found==joints.end() ? nullptr : &*found;
+    }
+    const fuhgame::runtime::PlayObjects::Connection* selectedBreakConnection() const {
+        const auto* joint=selectedBreakJoint();
+        const auto* objects=session_.play().objects();
+        if (!joint || !objects) return nullptr;
+        for (const auto& connection:objects->connections()) if (connection.spec.id==joint->id) return &connection;
+        return nullptr;
+    }
+    void refreshBreaks() {
+        if (!breakList_) return;
+        const int oldRow=breakList_->selected.get();
+        const std::string oldId=oldRow>=0 && oldRow<int(breakIds_.size()) ? breakIds_[std::size_t(oldRow)] : "";
+        breakIds_.clear(); breakList_->items.clear();
+        for (const auto& joint:session_.level().joints) {
+            breakIds_.push_back(joint.id);
+            breakList_->items.push_back(joint.id+" ("+joint.kind+")");
+        }
+        const auto found=std::find(breakIds_.begin(),breakIds_.end(),oldId);
+        breakList_->selected=breakIds_.empty() ? -1 : found==breakIds_.end() ? 0 : int(found-breakIds_.begin());
+        loadBreakFields();
+    }
+    void loadBreakFields() {
+        const auto* joint=selectedBreakJoint();
+        const auto* connection=selectedBreakConnection();
+        const auto limits=connection ? connection->spec.breakLimits : joint ? joint->breakLimits : std::nullopt;
+        breakFields_[0]->text=numberText(limits && limits->forceNewtons ? *limits->forceNewtons : 0.);
+        breakFields_[1]->text=numberText(limits && limits->torqueNewtonMeters ? *limits->torqueNewtonMeters : 0.);
+        const bool editing=joint && !session_.play().running();
+        for (auto* field:breakFields_) field->enabled=editing;
+        breakApply_->enabled=editing;
+        updateBreakStatus();
+    }
+    void updateBreakStatus() {
+        if (!breakTab_ || !breakTab_->visible || !breakStatus_) return;
+        const auto* joint=selectedBreakJoint();
+        const auto* connection=selectedBreakConnection();
+        std::optional<fuhgame::physics::JointLoad> load;
+        if (connection) {
+            const auto state=session_.play().objects()->bodies().jointState(connection->handle);
+            load=connection->broken ? std::optional<fuhgame::physics::JointLoad>(connection->broken->load)
+                : state ? state->load : std::nullopt;
+            breakStatus_->text=connection->broken ? "Gebrochen" : state ? "Aktiv" : "Inaktiv";
+        } else breakStatus_->text=!joint ? "Keine Verbindung" : joint->breakLimits ? "Grenzen eingestellt" : "Unzerbrechlich";
+        breakForce_->text=load ? "Kraft: "+numberText(load->forceNewtons)+" N" : "Kraft: -";
+        breakTorque_->text=load ? "Moment: "+numberText(load->torqueNewtonMeters)+" Nm" : "Moment: -";
+        breakStatus_->color=connection && connection->broken ? math::Vec4{1.f,.42f,.28f,1.f} : editor_style::mutedText;
     }
 
     void buildServoTab() {
@@ -1859,6 +1962,12 @@ private:
     ui::Panel* gameTab_ = nullptr;
     ui::Panel* jointTab_ = nullptr;
     ui::Panel* servoTab_ = nullptr;
+    ui::Panel* breakTab_ = nullptr;
+    ui::ListBox* breakList_ = nullptr;
+    std::array<ui::LineEdit*,2> breakFields_{};
+    ui::Button* breakApply_ = nullptr;
+    ui::Label *breakStatus_=nullptr,*breakForce_=nullptr,*breakTorque_=nullptr;
+    std::vector<std::string> breakIds_;
     ui::ComboBox *servoJoint_=nullptr,*servoTrigger_=nullptr,*servoPhase_=nullptr;
     std::array<ui::LineEdit*,4> servoFields_{};
     ui::Label *servoTargetLabel_=nullptr,*servoSpeedLabel_=nullptr,*servoEffortLabel_=nullptr,*servoRuleLabel_=nullptr,*servoStatusLabel_=nullptr;
@@ -1883,6 +1992,7 @@ private:
     bool wasPlaying_ = false;       ///< play start picks the level's start camera
     int gamePreview_ = -1;
     int cameraMode_ = 0;            ///< play camera: 0 behind, 1 above, 2 eyes (key C)          ///< list item being dragged
+    std::size_t breaksShown_ = 0; ///< runtime fracture events already displayed
     std::size_t messagesShown_ = 0; ///< trigger messages already shown in this run
     std::map<std::string, fuhgl::render::Mesh> bodyMeshes_; ///< by shape and size
     fuhgl::render::Mesh triggerBar_, triggerSpent_, triggerOccupied_, fixedJointMesh_, hingeJointMesh_, motorJointMesh_, sliderJointMesh_, ballJointMesh_, ballPivotMesh_, springJointMesh_;
@@ -2001,10 +2111,14 @@ private:
     /// New trigger messages of the running game go to the message box.
     void showTriggerMessages() {
         const auto* objects = session_.play().running() ? session_.play().objects() : nullptr;
-        if (!objects) { messagesShown_ = 0; return; }
+        if (!objects) { messagesShown_ = breaksShown_ = 0; return; }
         for (; messagesShown_ < objects->messages().size(); ++messagesShown_) {
             const auto& message = objects->messages()[messagesShown_];
             say(message.text.empty() ? "Auslöser " + message.placement + " wurde ausgelöst." : message.text);
+        }
+        for (; breaksShown_ < objects->jointBreakEvents().size(); ++breaksShown_) {
+            const auto& broken=objects->jointBreakEvents()[breaksShown_];
+            say("Verbindung gebrochen: "+broken.id+" | "+numberText(broken.event.load.forceNewtons)+" N / "+numberText(broken.event.load.torqueNewtonMeters)+" Nm");
         }
     }
     /// Upload the session's baked period props when the document changed.
@@ -2537,11 +2651,13 @@ private:
         if (levelCamera_) levelCamera_->selected = int(session_.level().camera);
         if (session_.play().running() && !wasPlaying_) cameraMode_ = int(session_.level().camera);
         wasPlaying_ = session_.play().running();
+        if (!wasPlaying_) breaksShown_ = messagesShown_ = 0;
         apply_->enabled = duplicate_->enabled = delete_->enabled = !session_.selection().empty();
         snap_->enabled = !session_.selection().empty() && (session_.world() || session_.dungeon());
         refreshGenerator();
         refreshJoints();
         refreshServos();
+        refreshBreaks();
         Json info; std::string error;
         assets_->items.clear(); assetIds_.clear();
         const auto& world = session_.level().world;
@@ -2772,7 +2888,7 @@ int main(int argc, char** argv) {
         std::cerr << "Usage: fuhgame_editor [PROJECT_DIR] [--new FOLDER [--name NAME] [--template leer|dungeon]] [--projects DIR]\n"
                      "       [--size WIDTH HEIGHT] [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL]\n"
                      "       [--room N] [--rule N] [--view-click X Y] [--view-orbit DX DY] [--view-pan DX DY] [--view-zoom STEPS]\n"
-                     "       [--joint-select first|second|kind|axis|pivot|motor|servo-joint|servo-trigger|servo-phase ROW] [--joint-offset X|Y|Z VALUE] [--servo-value target|speed|effort|rule VALUE] [--spring-value stiffness|damping|equilibrium VALUE]\n"
+                     "       [--joint-select first|second|kind|axis|pivot|motor|servo-joint|servo-trigger|servo-phase ROW] [--joint-offset X|Y|Z VALUE] [--servo-value target|speed|effort|rule VALUE] [--spring-value stiffness|damping|equilibrium VALUE] [--break-value force|torque VALUE]\n"
                      "       [--object-click ID] [--gizmo-drag X|Y|Z|Alle AMOUNT] [--gizmo-cancel X|Y|Z|Alle AMOUNT]  OR  --mcp PROJECT_DIR\n"
                      "       [--resize-from WINDOW_W WINDOW_H FRAMEBUFFER_W FRAMEBUFFER_H] (repeatable, screenshot only)\n"
                      "Without PROJECT_DIR the start screen creates or opens a project.\n";
@@ -2838,6 +2954,11 @@ int main(int argc, char** argv) {
             if (end == argv[i+2] || *end != '\0' || row < 0 || row > (field == "kind" ? 9 : 7) ||
                 (field != "first" && field != "second" && field != "kind" && field != "axis" && field != "pivot" && field != "motor" && field != "servo-joint" && field != "servo-trigger" && field != "servo-phase")) return 2;
             clicks.push_back({10,field,float(row)}); i+=2;
+        }
+        else if (arg == "--break-value" && i+2 < argc) {
+            const std::string field=argv[i+1];
+            if (field!="force" && field!="torque") return 2;
+            clicks.push_back({11,argv[i+2],field=="force" ? 10.f : 11.f}); i+=2;
         }
         else if (arg == "--spring-value" && i+2 < argc) {
             const std::string field=argv[i+1];
