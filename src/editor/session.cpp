@@ -72,7 +72,7 @@ Json dungeonDocumentJson(const LevelWorld& world) {
 bool mutating(const std::string& tool) {
     return tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
         tool == "level_snap_to_ground" || tool == "level_place" || tool == "world_set_dungeon" || tool == "world_clear" ||
-        tool == "level_set_camera" || tool == "joint_create" || tool == "joint_delete" ||
+        tool == "level_set_camera" || tool == "joint_create" || tool == "joint_delete" || tool == "joint_set_motor" ||
         tool == "dungeon_room_override" || tool == "dungeon_spawn_rules";
 }
 const char* actionName(fuhglgraphics::command::LogEntry::Action action) {
@@ -326,6 +326,16 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         document.joints.push_back(joint);
         response = levelJointJson(joint);
         selectAfter = joint.a;
+        return true;
+    }
+    if (tool == "joint_set_motor" && hasId && exactFields(args, {"id","motor"})) {
+        auto joint = std::find_if(document.joints.begin(), document.joints.end(),
+            [&](const auto& item) { return item.id == args.at("id").str; });
+        if (joint == document.joints.end()) return fail(error, "Unknown joint");
+        if (joint->kind != "hinge") return fail(error, "Only hinges accept motors");
+        if (!parseLevelMotor(args.at("motor"), joint->motor, error)) return false;
+        response = levelJointJson(*joint);
+        selectAfter = selection_;
         return true;
     }
     if (tool == "joint_delete" && hasId && exactFields(args, {"id"})) {
@@ -995,6 +1005,12 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
                 entry.obj["active"] = boolean(bool(nativeState));
                 entry.obj["angleDegrees"] = nativeState && connection.spec.kind == "hinge"
                     ? numberValue(nativeState->angleRadians * 180.0 / fuhgl::math::kPi) : Json{};
+                entry.obj["angularSpeedDegreesPerSecond"] = nativeState && connection.spec.kind == "hinge"
+                    ? numberValue(nativeState->radiansPerSecond * 180.0 / fuhgl::math::kPi) : Json{};
+                std::optional<LevelMotor> runtimeMotor;
+                if (nativeState && nativeState->motor) runtimeMotor = LevelMotor{
+                    nativeState->motor->radiansPerSecond * 180.0 / fuhgl::math::kPi, nativeState->motor->maxTorque};
+                entry.obj["runtimeMotor"] = levelMotorJson(runtimeMotor);
                 joints.arr.push_back(std::move(entry));
             }
             result.obj["joints"] = std::move(joints);
@@ -1031,6 +1047,9 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
     } else if (tool == "game_pause" && exactFields(args, {"paused"}) && args.at("paused").type == Json::Type::Bool) {
         if (!play_.running()) return fail(error, "Not playing");
         play_.setPaused(args.at("paused").boolean);
+    } else if (tool == "game_joint_motor" && exactFields(args, {"id","motor"}) && args.at("id").isString()) {
+        std::optional<LevelMotor> motor;
+        if (!parseLevelMotor(args.at("motor"), motor, error) || !play_.setJointMotor(args.at("id").str, motor, error)) return false;
     } else if (tool == "game_step") {
         for (const auto& member : args.obj)
             if (member.first != "ticks" && member.first != "move" && member.first != "jump" && member.first != "interact")

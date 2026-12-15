@@ -439,6 +439,10 @@ const std::vector<project::PlacedPeriodProp>& PlaySession::props() const noexcep
     static const std::vector<project::PlacedPeriodProp> none;
     return state_ ? state_->props : none;
 }
+bool PlaySession::setJointMotor(const std::string& id, const std::optional<project::LevelMotor>& motor, std::string& error) {
+    if (!state_) return fail(error, "Not playing");
+    return state_->objects.setJointMotor(id, motor, error);
+}
 const PlayObjects* PlaySession::objects() const noexcept { return state_ ? &state_->objects : nullptr; }
 const DungeonDoors* PlaySession::doors() const noexcept { return state_ && state_->dungeon ? &state_->doors : nullptr; }
 const physics::CollisionWorld* PlaySession::collision() const noexcept { return state_ ? &state_->collision : nullptr; }

@@ -85,6 +85,7 @@ class BulletWorld final : public World {
         JointType type;
         BodyHandle a, b;
         std::unique_ptr<btTypedConstraint> constraint;
+        std::optional<HingeMotor> motor;
     };
 public:
     explicit BulletWorld(const WorldSettings& settings)
@@ -230,10 +231,24 @@ public:
             constraint = std::move(hinge);
         }
         auto& joint = joints_.emplace(id.value, Joint{description.type, description.a, description.b,
-            std::move(constraint)}).first->second;
+            std::move(constraint), description.motor}).first->second;
         world_.addConstraint(joint.constraint.get(), !description.collideConnected);
         wakeDynamicBodies();
         return JointHandle{id.value};
+    }
+
+    bool setHingeMotor(JointHandle handle, std::optional<HingeMotor> motor) override {
+        auto joint = joints_.find(handle.value);
+        if (joint == joints_.end() || joint->second.type != JointType::Hinge || (motor && !motor->valid())) return false;
+        auto& record = joint->second;
+        record.motor = motor;
+        auto& hinge = *static_cast<btHingeConstraint*>(record.constraint.get());
+        // Step provides the actual impulse limit. Disable immediately when
+        // removing the drive, including while the game is paused.
+        hinge.enableAngularMotor(false, 0.f, 0.f);
+        if (auto* body = dynamic(record.a)) body->activate(true);
+        if (auto* body = dynamic(record.b)) body->activate(true);
+        return true;
     }
 
     bool removeJoint(JointHandle handle) override {
@@ -251,9 +266,17 @@ public:
         const auto joint = joints_.find(handle.value);
         if (joint == joints_.end()) return {};
         const auto& record = joint->second;
-        const float angle = record.type == JointType::Hinge
-            ? float(static_cast<btHingeConstraint*>(record.constraint.get())->getHingeAngle()) : 0.f;
-        return JointState{record.type, record.a, record.b, angle};
+        JointState result{record.type, record.a, record.b, 0.f, 0.f, record.motor};
+        if (record.type == JointType::Hinge) {
+            const auto& hinge = *static_cast<btHingeConstraint*>(record.constraint.get());
+            // Bullet's angle getter is not const although it only reads transforms.
+            result.angleRadians = float(static_cast<btHingeConstraint*>(record.constraint.get())->getHingeAngle());
+            const auto& a = *find(record.a)->body;
+            const auto& b = *find(record.b)->body;
+            const auto axis = (a.getCenterOfMassTransform() * hinge.getAFrame()).getBasis().getColumn(2);
+            result.radiansPerSecond = float((b.getAngularVelocity()-a.getAngularVelocity()).dot(axis));
+        }
+        return result;
     }
     std::optional<RigidBodyState> state(BodyHandle handle) const noexcept override {
         const auto* record = find(handle);
@@ -303,6 +326,20 @@ public:
     }
     bool step(float seconds) override {
         if (!std::isfinite(seconds) || seconds < 1e-5f || seconds > .1f) return false;
+        // Bullet expects angular impulse per solver tick, not torque.
+        // Recompute for the actual duration so a 120 Hz game has the same
+        // physical torque budget per second as a 60 Hz game.
+        for (auto& entry : joints_) {
+            auto& record = entry.second;
+            if (!record.motor) continue;
+            const auto& motor = *record.motor;
+            auto& hinge = *static_cast<btHingeConstraint*>(record.constraint.get());
+            hinge.enableAngularMotor(true, motor.radiansPerSecond, motor.maxTorque * seconds);
+            // A drive can restart a stalled or sleeping mechanism. Do not
+            // prevent sleeping for passive hinges or other unrelated bodies.
+            if (auto* body = dynamic(record.a)) body->activate(true);
+            if (auto* body = dynamic(record.b)) body->activate(true);
+        }
         world_.stepSimulation(seconds, 0); // exactly one caller-controlled fixed tick
         hasStepped_ = true;
         return true;

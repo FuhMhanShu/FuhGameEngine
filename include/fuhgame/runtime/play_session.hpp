@@ -147,6 +147,8 @@ public:
     const std::vector<project::PlacedPeriodProp>& props() const noexcept;
     /// Bodies and trigger zones of the run; null when stopped.
     const PlayObjects* objects() const noexcept;
+    /// Change a motor during a running/paused session; never writes the level.
+    bool setJointMotor(const std::string& id, const std::optional<project::LevelMotor>& motor, std::string& error);
 
 private:
     struct State;

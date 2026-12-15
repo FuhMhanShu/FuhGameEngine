@@ -28,7 +28,7 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 32
+assert len(replies[1]["result"]["tools"]) == 34
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
 assert level.read_bytes() == before
@@ -290,6 +290,35 @@ capture("editor-anchor-play", anchor_commands + [
         "project_save", "game_play", 'game_step {"ticks":45}'],
         expect='"active":true', folder=anchor_project)
 assert json.loads(anchor_level.read_text(encoding="utf-8"))["joints"][0]["pivotOffset"] == [-1,0.5,0]
+
+# P3.4: real dropdown preset, selection/edit, play and live reversal.
+motor_project = destination / "motor-project"
+shutil.rmtree(motor_project, ignore_errors=True)
+shutil.copytree(project, motor_project)
+motor_level = motor_project / "levels/workshop.json"
+motor_before = motor_level.read_bytes()
+motor_commands = ['body_create {"id":"motor-anchor","shape":"box","stationary":true,"size":[0.6,0.6,0.6],"translation":[-1.6,2.2,1]}',
+                  'body_create {"id":"motor-arm","shape":"box","size":[1.8,0.35,0.45],"bounce":0,"translation":[0,2.2,1]}',
+                  'level_select {"id":"motor-anchor-1"}']
+motor_controls = joint_page + ["--joint-select", "kind", "2", "--joint-select", "axis", "1",
+                               "--joint-select", "pivot", "1", "--joint-select", "motor", "1", "--click", "Verbinden"]
+capture("editor-motor-edit", motor_commands, motor_controls,
+        expect='"motor":{"maxTorque":100,"speedDegreesPerSecond":45}', folder=motor_project, size=(1600,720))
+capture("editor-motor-reverse", motor_commands, motor_controls + ["--joint-select", "motor", "2", "--click", "Motor ändern"],
+        expect='"motor":{"maxTorque":100,"speedDegreesPerSecond":-45}', folder=motor_project, size=(1600,720))
+assert motor_level.read_bytes() == motor_before, "Motor editing implicitly saved"
+motor_setup = motor_commands + [
+    'joint_create {"id":"drive","a":"motor-anchor-1","b":"motor-arm-1","kind":"hinge","axis":"y","pivotOffset":[-0.8,0,0],"motor":{"speedDegreesPerSecond":90,"maxTorque":100}}',
+    "project_save", "game_play", 'game_step {"ticks":45}']
+forward = capture("editor-motor-play", motor_setup, expect='"runtimeMotor":', folder=motor_project, size=(1600,720))
+reverse = capture("editor-motor-play-reverse", motor_setup[:3] + ["game_play", 'game_step {"ticks":45}',
+    'game_joint_motor {"id":"drive","motor":{"speedDegreesPerSecond":-90,"maxTorque":100}}', 'game_step {"ticks":30}'],
+    expect="OK game_joint_motor", folder=motor_project, size=(1600,720))
+assert forward != reverse, "Live motor reversal did not change the actual view"
+capture("editor-motor-live-gui", ["game_play"], joint_page + [
+        "--joint-select", "motor", "2", "--click", "Motor ändern"],
+        expect="OK game_joint_motor", folder=motor_project)
+assert json.loads(motor_level.read_text(encoding="utf-8"))["joints"][0]["motor"]["speedDegreesPerSecond"] == 90
 
 # Start screen without a project, then "Neues Projekt" with the dungeon template.
 workspace = destination / "workspace"

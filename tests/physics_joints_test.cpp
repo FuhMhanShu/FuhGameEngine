@@ -38,6 +38,16 @@ void validation() {
     joint.worldFrame.orientation = {0,0,0,0};
     CHECK(!joint.valid());
     joint.worldFrame.orientation = {};
+    joint.motor = HingeMotor{1.f,100.f};
+    CHECK(joint.valid());
+    joint.type = JointType::Fixed;
+    CHECK(!joint.valid());
+    joint.type = JointType::Hinge;
+    joint.motor = HingeMotor{std::numeric_limits<float>::quiet_NaN(),100.f};
+    CHECK(!joint.valid());
+    joint.motor = HingeMotor{1.f,0.f}; CHECK(!joint.valid());
+    joint.motor = HingeMotor{7.f,100.f}; CHECK(!joint.valid());
+    joint.motor.reset();
     joint.b = joint.a;
     CHECK(!joint.valid());
 }
@@ -124,6 +134,63 @@ void hinge(bool limited) {
     CHECK(std::abs(state->pose.position.y-std::sin(angle)) < .04f);
     CHECK(world->remove(arm) && world->jointCount() == 0);
 }
+/// The exact solver motor must follow the documented sign for either endpoint
+/// ordering, respect hard hinge limits, and preserve its reference on reversal.
+void motorDirection(bool staticFirst) {
+    auto world = World::create({{0,0,0}});
+    CHECK(world);
+    const auto anchor = add(*world, MotionType::Static, {0,0,0});
+    const auto arm = add(*world, MotionType::Dynamic, {1,0,0});
+    JointDescription description;
+    description.type = JointType::Hinge;
+    description.a = staticFirst ? anchor : arm;
+    description.b = staticFirst ? arm : anchor;
+    description.hingeLimits = HingeLimits{-.8f,.8f};
+    description.motor = HingeMotor{1.f,100.f};
+    const auto joint = world->addJoint(description);
+    CHECK(joint && world->jointState(*joint)->motor.has_value());
+    run(*world, 20);
+    const auto moving = world->jointState(*joint);
+    CHECK(moving && moving->angleRadians > .2f && moving->angleRadians < .45f);
+    CHECK(std::abs(moving->radiansPerSecond-1.f)<.08f);
+    CHECK(std::abs(world->state(arm)->pose.position.y-(staticFirst ? 1.f : -1.f)*std::sin(moving->angleRadians))<.04f);
+    run(*world, 100);
+    CHECK(std::abs(world->jointState(*joint)->angleRadians-.8f)<.035f);
+    CHECK(!world->setHingeMotor(*joint,HingeMotor{1.f,-1.f}));
+    CHECK(world->jointState(*joint)->motor->maxTorque==100.f);
+    CHECK(world->setHingeMotor(*joint,HingeMotor{-1.f,100.f}));
+    // Same handle, same angle on reversal, then motion in the other direction.
+    CHECK(std::abs(world->jointState(*joint)->angleRadians-.8f)<.035f);
+    run(*world, 25);
+    CHECK(world->jointState(*joint)->radiansPerSecond<-.9f);
+    CHECK(world->jointState(*joint)->angleRadians<.5f);
+    CHECK(world->setHingeMotor(*joint,HingeMotor{0.f,100.f}));
+    run(*world, 8);
+    CHECK(std::abs(world->jointState(*joint)->radiansPerSecond)<.03f);
+    CHECK(world->setHingeMotor(*joint,std::nullopt));
+    CHECK(!world->jointState(*joint)->motor);
+    CHECK(world->remove(arm) && !world->setHingeMotor(*joint,HingeMotor{1.f,100.f}));
+}
+/// A low-torque motor needs time to accelerate. The same torque over one
+/// simulated second must not double when the step rate doubles.
+float accelerationAt(int frequency) {
+    auto world = World::create({{0,0,0}});
+    const auto anchor = add(*world, MotionType::Static, {});
+    const auto arm = add(*world, MotionType::Dynamic, {});
+    JointDescription description;
+    description.type=JointType::Fixed; description.a=anchor; description.b=arm;
+    const auto fixed=world->addJoint(description);
+    CHECK(fixed && !world->setHingeMotor(*fixed,HingeMotor{1.f,10.f}));
+    CHECK(world->removeJoint(*fixed));
+    description.type=JointType::Hinge; description.motor=HingeMotor{3.f,.02f};
+    const auto joint=world->addJoint(description);
+    CHECK(joint);
+    for(int tick=0;tick<frequency;++tick) CHECK(world->step(1.f/float(frequency)));
+    const auto state=world->jointState(*joint);
+    CHECK(state && state->radiansPerSecond>.4f && state->radiansPerSecond<.56f);
+    return state->radiansPerSecond;
+}
+
 }
 int main() {
     validation();
@@ -132,5 +199,8 @@ int main() {
     collisionPolicy();
     hinge(false);
     hinge(true);
-    std::cout << "Fixed and hinge joints, limits and ownership passed\n";
+    motorDirection(true);
+    motorDirection(false);
+    CHECK(std::abs(accelerationAt(60)-accelerationAt(120))<.025f);
+    std::cout << "Fixed and hinge joints, motor torque, limits and ownership passed\n";
 }

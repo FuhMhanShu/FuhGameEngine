@@ -83,7 +83,7 @@ bleiben lesbar. Ein älterer Editor ohne diese Erweiterung kann Level mit
 ```json
 "joints": [
   {"id":"link","a":"box-a","b":"box-b","kind":"fixed","axis":"z","limitDegrees":null},
-  {"id":"hinge","a":"halterung","b":"ball","kind":"hinge","axis":"z","limitDegrees":90,"pivotOffset":[-1,0.5,0]}
+  {"id":"hinge","a":"halterung","b":"ball","kind":"hinge","axis":"z","limitDegrees":90,"pivotOffset":[-1,0.5,0],"motor":{"speedDegreesPerSecond":45,"maxTorque":100}}
 ]
 ```
 
@@ -96,6 +96,14 @@ bleiben lesbar. Ein älterer Editor ohne diese Erweiterung kann Level mit
   Optional verschiebt `pivotOffset` ihn um drei endliche Weltachsen-Abstände (X/Y/Z in Metern,
   je ±1.000.000; fehlend = Mitte). Derselbe Offset folgt beim Editieren dem Mittelpunkt.
   Editor und Player berechnen ihn beim Start identisch; Solver-Laufzeitdaten ändern niemals das Dokument.
+- Ein Scharnier kann ab P3.4 optional einen `motor` besitzen. Das Objekt enthält
+  genau `speedDegreesPerSecond` (−360 bis +360 Grad/s) und `maxTorque`
+  (0,01 bis 100.000 Newtonmeter, beide endlich). Positive Werte drehen B
+  relativ zu A um die gewählte Achse; negative Werte umgekehrt. Bei null
+  Geschwindigkeit bremst der Motor; fehlt das Feld oder ist es `null`, bleibt
+  das Gelenk passiv. Feste Verbindungen erlauben keinen aktiven Motor.
+  Die Winkelgrenzen gelten weiterhin; der Motor ist keine Positionssteuerung.
+  Alte Level bleiben lesbar, ältere Reader verstehen das neue Feld nicht.
 - Die Dokumentprüfung validiert IDs und Felder ohne Datei-I/O. Die
   Materialisierungsprüfung verlangt genau einen Körper pro Endpunkt und mindestens
   einen dynamischen Körper. Eine `physics.body`-Box mit `stationary:true` ist eine

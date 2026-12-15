@@ -107,6 +107,17 @@ struct LevelWorld {
     LevelDungeon dungeon;        ///< Only for kind Dungeon (geo fields stay empty).
 };
 
+/// Authored velocity drive in child-friendly degrees per second and physical
+/// torque in N*m. Zero speed brakes; no motor means a passive hinge.
+struct LevelMotor {
+    double speedDegreesPerSecond = 0;
+    double maxTorque = 100;
+    bool valid() const noexcept;
+};
+/// Shared strict contract for creating a motor and changing/removing it later.
+fuhglgraphics::io::Json levelMotorJson(const std::optional<LevelMotor>& motor);
+bool parseLevelMotor(const fuhglgraphics::io::Json& value, std::optional<LevelMotor>& output, std::string& error);
+
 /// A connection between two authored placements, each containing exactly
 /// one physics.body, at least one dynamic. Its default pivot is their
 /// centre-of-mass midpoint at play start; an optional world-axis offset
@@ -119,6 +130,7 @@ struct LevelJoint {
     std::string axis = "z";     ///< x, y or z (fixed always z)
     std::optional<double> limitDegrees; ///< hinge only, 1..179; absent = free
     std::optional<std::array<double, 3>> pivotOffset; ///< metres from rest midpoint; absent = zero
+    std::optional<LevelMotor> motor; ///< hinge only; absent = passive
 };
 constexpr std::size_t maxLevelJoints = 256;
 /// Shared strict JSON contract for project documents and editor/MCP tools.

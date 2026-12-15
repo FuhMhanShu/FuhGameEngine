@@ -336,6 +336,31 @@ const LevelGenerator* LevelGenerators::find(const std::string& id, int version) 
     return found == entries_.end() || found->second.version != version ? nullptr : &found->second.generator;
 }
 
+bool LevelMotor::valid() const noexcept {
+    return std::isfinite(speedDegreesPerSecond) && speedDegreesPerSecond >= -360. && speedDegreesPerSecond <= 360.
+        && std::isfinite(maxTorque) && maxTorque >= .01 && maxTorque <= 100000.;
+}
+
+Json levelMotorJson(const std::optional<LevelMotor>& motor) {
+    if (!motor) return {};
+    auto value = objectValue();
+    value.obj["speedDegreesPerSecond"] = numberValue(motor->speedDegreesPerSecond);
+    value.obj["maxTorque"] = numberValue(motor->maxTorque);
+    return value;
+}
+
+bool parseLevelMotor(const Json& value, std::optional<LevelMotor>& output, std::string& error) {
+    error.clear();
+    if (value.isNull()) { output.reset(); return true; }
+    if (!exactFields(value, {"speedDegreesPerSecond","maxTorque"}) ||
+        !value.at("speedDegreesPerSecond").isNumber() || !value.at("maxTorque").isNumber())
+        return fail(error, "Motor must be null or contain speedDegreesPerSecond and maxTorque");
+    LevelMotor candidate{value.at("speedDegreesPerSecond").number, value.at("maxTorque").number};
+    if (!candidate.valid()) return fail(error, "Motor speed must be -360..360 degrees/s and maxTorque .01..100000 N*m");
+    output = candidate;
+    return true;
+}
+
 namespace {
 bool validJoint(const LevelJoint& joint, std::string& error) {
     if (!validId(joint.id) || !validId(joint.a) || !validId(joint.b) || joint.a == joint.b)
@@ -343,11 +368,12 @@ bool validJoint(const LevelJoint& joint, std::string& error) {
     if (joint.pivotOffset && !boundedVector(*joint.pivotOffset, -1000000.0, 1000000.0))
         return fail(error, "Joint pivotOffset must contain three finite numbers within +/-1000000 metres");
     if (joint.kind == "fixed") {
-        if (joint.axis != "z" || joint.limitDegrees)
-            return fail(error, "Fixed joints cannot specify a hinge axis or limit");
+        if (joint.axis != "z" || joint.limitDegrees || joint.motor)
+            return fail(error, "Fixed joints cannot specify a hinge axis, limit or motor");
     } else if (joint.kind == "hinge") {
         if (joint.axis != "x" && joint.axis != "y" && joint.axis != "z")
             return fail(error, "Hinge axis must be x, y or z");
+        if (joint.motor && !joint.motor->valid()) return fail(error, "Invalid hinge motor settings");
         if (joint.limitDegrees && !inRange(*joint.limitDegrees, 1, 179))
             return fail(error, "Hinge limit must be between 1 and 179 degrees");
     } else return fail(error, "Joint kind must be fixed or hinge");
@@ -364,25 +390,31 @@ Json levelJointJson(const LevelJoint& joint) {
     value.obj["axis"] = stringValue(joint.axis);
     value.obj["limitDegrees"] = joint.limitDegrees ? numberValue(*joint.limitDegrees) : Json{};
     if (joint.pivotOffset) value.obj["pivotOffset"] = vectorJson(*joint.pivotOffset);
+    if (joint.motor) value.obj["motor"] = levelMotorJson(joint.motor);
     return value;
 }
 
 bool parseLevelJoint(const Json& value, LevelJoint& output, std::string& error) {
     error.clear();
-    if ((!exactFields(value, {"id","a","b","kind","axis","limitDegrees"}) &&
-         !exactFields(value, {"id","a","b","kind","axis","limitDegrees","pivotOffset"})) ||
+    // Strip only the two known optional fields before checking the required
+    // keys; this accepts old documents and rejects arbitrary extra keys.
+    if (!value.isObject() || value.size() > 8) return fail(error, "Invalid joint document fields");
+    auto required = value;
+    required.obj.erase("pivotOffset"); required.obj.erase("motor");
+    if (!exactFields(required, {"id","a","b","kind","axis","limitDegrees"}) ||
         !value.at("id").isString() || !value.at("a").isString() || !value.at("b").isString() ||
         !value.at("kind").isString() || !value.at("axis").isString() ||
         (!value.at("limitDegrees").isNull() && !value.at("limitDegrees").isNumber()))
         return fail(error, "Invalid joint document fields");
     LevelJoint candidate{value.at("id").str, value.at("a").str, value.at("b").str,
-        value.at("kind").str, value.at("axis").str, {}, {}};
+        value.at("kind").str, value.at("axis").str, {}, {}, {}};
     if (value.at("limitDegrees").isNumber()) candidate.limitDegrees = value.at("limitDegrees").number;
     if (value.contains("pivotOffset")) {
         std::array<double,3> offset{};
         if (!parseVector(value.at("pivotOffset"), offset)) return fail(error, "Invalid joint pivotOffset");
         candidate.pivotOffset = offset;
     }
+    if (value.contains("motor") && !parseLevelMotor(value.at("motor"), candidate.motor, error)) return false;
     if (!validJoint(candidate, error)) return false;
     output = std::move(candidate);
     return true;
