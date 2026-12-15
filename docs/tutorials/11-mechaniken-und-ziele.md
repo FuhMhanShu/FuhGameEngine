@@ -61,9 +61,11 @@ dort auch die Regeln; nach Stopp gilt wieder das Dokument. Du kannst dieselbe
 Schnittstelle per MCP nutzen. **Automatik aus** schaltet die Zielsteuerung aus.
 Eine manuelle Geschwindigkeitssteuerung ersetzt die Automatik ebenfalls.
 
-Die Plattform kann sich schon physikalisch bewegen; die spezielle Mitfahrlogik
-für die Spielerfigur folgt in P3.7. Für komplexe Spielregeln sind später
-zusätzliche Ereignis-/Scripting-Systeme vorgesehen.
+Die Plattform bewegt sich physikalisch, und die Figur kann auf einer
+begehbaren dynamischen Auflage mitfahren (P3.7). In
+[Tutorial 12](12-bewegliche-plattformen.md) testest du Zu- und Abgänge,
+Kopffreiheit und Sensoren. Für komplexe Spielregeln sind später zusätzliche
+Ereignis-/Scripting-Systeme vorgesehen.
 
 [Technik und weitere Beispiele](../concepts/physics-engine.md#p36--positionsziele-und-auslöser) ·
 [Zurück zur Tutorial-Übersicht](../README.md)

@@ -316,10 +316,36 @@ bool PlayObjects::movePlayer(physics::CollisionWorld& world, const physics::Char
 
 bool PlayObjects::step(physics::CollisionWorld& world, float seconds, Vec3 feet, const physics::CharacterSettings& player,
                        Vec2 move, std::uint64_t tick) {
+    return stepImpl(world, seconds, feet, player, move, tick, nullptr, nullptr);
+}
+
+bool PlayObjects::tickPlayer(physics::CollisionWorld& world, const physics::CharacterController& controller,
+                             physics::CharacterState& character, Vec2 movement, bool jump,
+                             float seconds, std::uint64_t tick) {
+    playerSupportPlacement_.clear();
+    if (!movePlayer(world, controller, character, movement, jump, seconds)) return false;
+    return stepImpl(world, seconds, character.feet, controller.settings(), movement, tick, &character, &controller);
+}
+
+bool PlayObjects::stepImpl(physics::CollisionWorld& world, float seconds, Vec3 feet,
+                           const physics::CharacterSettings& player, Vec2 move, std::uint64_t tick,
+                           physics::CharacterState* character, const physics::CharacterController* controller) {
     const physics::Aabb body{feet - Vec3{player.radius, 0.f, player.radius},
                              feet + Vec3{player.radius, player.height, player.radius}};
     auto* solver = bodies_.usingBullet() ? bodies_.queryWorld(world) : nullptr;
     if (bodies_.usingBullet() && !solver) return false;
+    // After player input and before the solver tick, keep only a genuine
+    // walkable contact with one of our live dynamic bodies. A jump or step
+    // off already cleared grounded; neither can remain attached.
+    physics::BodyHandle support;
+    std::optional<physics::BodyPose> supportPose;
+    if (solver && character && controller) {
+        const auto contact = controller->nativeSupport(*solver, *character);
+        if (contact && bodies_.bodyIndex(contact->body)) {
+            const auto pose = solver->state(contact->body);
+            if (pose) { support = contact->body; supportPose = pose->pose; }
+        }
+    }
     // Walking into a body pushes it along: light things faster than heavy ones.
     // Native mode probes the real capsule, not the conservative follower AABB.
     const float amount = std::sqrt(move.x * move.x + move.y * move.y);
@@ -338,14 +364,25 @@ bool PlayObjects::step(physics::CollisionWorld& world, float seconds, Vec3 feet,
             auto capsule = physics::CharacterController(player).capsuleAt(feet + direction * .15f);
             capsule.mask = physics::dynamicLayer;
             for (const auto handle : solver->overlap(capsule))
-                if (const auto index = bodies_.bodyIndex(handle)) push(*index);
+                if (handle != support)
+                    if (const auto index = bodies_.bodyIndex(handle)) push(*index);
         } else {
             for (std::size_t i = 0; i < bodies_.count(); ++i)
                 if (!bodies_.state(i).lost && physics::overlaps(probe, bodies_.bounds(i))) push(i);
         }
     }
     for (auto& connection : connections_) if (!driveServo(connection)) return false;
-    if (!bodies_.step(world, seconds, &body, solver != nullptr)) return false;
+    if (!bodies_.step(world, seconds, &body, solver != nullptr, support)) return false;
+    // Use solved poses, not motor targets or linear-velocity guesses.
+    // Update the native proxy before querying trigger zones.
+    if (supportPose && (!controller->carryNative(world, *solver, *character, support, *supportPose) ||
+                        !bodies_.synchronizePlayerProxy(character->feet))) return false;
+    if (solver && character && controller) {
+        const auto finalContact = controller->nativeSupport(*solver, *character);
+        if (finalContact)
+            if (const auto index = bodies_.bodyIndex(finalContact->body))
+                playerSupportPlacement_ = objects_[bodyObjects_[*index]].placement;
+    }
     impacts_ += bodies_.impacts().size();
     events_.clear();
     if (solver) triggers_.updateNative(*solver, events_, true);

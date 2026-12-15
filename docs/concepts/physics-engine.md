@@ -775,11 +775,67 @@ der entsprechenden Ebene. Entfernte native Handles bleiben inaktiv.
 gültige und ungültige Targets, Auslöser-Zuordnung, Save/Reload, Undo,
 Live-Überschreiben und Neustart; reale GUI-Eingaben und MCP-Aufrufe.
 Siehe [Tutorial 11](../tutorials/11-mechaniken-und-ziele.md).
-Mitfahrlogik für die Figur folgt in P3.7.
+Die physikalische Mitfahrlogik wird in P3.7 ergänzt.
 
 ![Frei einstellbarer Ziel-Inspector](../images/editor-servo-edit.png)
 
 ![Zielanfahrt im realen Play-Modus](../images/editor-servo-play.png)
+
+## P3.7 – Mitfahren auf dynamischen Körpern
+
+Die Figur bleibt eine aufrechte, kinematisch gesteuerte Kapsel. Die gemeinsame
+Runtime verwendet jetzt `PlayObjects::tickPlayer` im Editor **und** im
+eigenständigen Player. Der Tick besteht aus:
+
+1. Eingabe, Schwerkraft, Sprung und die bisherigen Kapsel-Sweeps ausführen.
+2. Wenn die Figur am Boden steht, mit einem kurzen Kapsel-Sweep die echte
+   begehbare Auflage und ihren stabilen Handle ermitteln. Nur ein lebender
+   dynamischer Spielkörper ist ein Mitfahr-Kandidat. Die ursprüngliche Pose
+   dieses Körpers wird vor dem Solver-Tick gelesen.
+3. Bullet löst alle Körper und Verbindungen. Nur die gegenseitige Kollision
+   zwischen dem kinematischen Spieler-Proxy und seiner eigenen Auflage
+   wird während dieses Ticks ausgesetzt: Ein Aufzug kann die Figur von unten
+   tragen, statt an der alten Proxy-Position zu blockieren. Alle anderen
+   Körper-Kollisionen bleiben aktiv. Es entsteht keine persistente Verbindung.
+4. Transformiere den Mittelpunkt der unteren Kapselhalbkugel aus der alten
+   Auflage-Pose in die tatsächlich gelöste neue Weltpose. Das erfasst
+   Translation und Rotation, unabhängig davon ob die Bewegung durch
+   Kräfte, Stöße, Motor, Servo, Schwerkraft oder eine Verbindung entsteht.
+   Die Figur selbst bleibt aufrecht. Ein Capsule-Sweep gegen alle anderen
+   Collider und die Prüfung aktiver Chunks begrenzen die Bewegung.
+5. Prüfe erneut Auflage und strikte Überlappungen; aktualisiere den
+   nativen Spieler-Proxy, danach Trigger-Ereignisse und Spielzustand.
+   Sensoren sehen damit dieselbe Endposition wie Darstellung und Kamera.
+
+Springen, Herunterlaufen, entfernte Auflagen oder zu steile Flächen lösen
+die Mitfahrt ohne festes Parenting. Bei einer Wand wird der Weg gekürzt,
+nicht durch die Wand teleportiert. Ist der Raum zwischen der Auflage und
+einem Hindernis physikalisch zu klein, wird der Tick als blockiert gemeldet
+und der Editor beendet den Testlauf sicher. Noch keine Gameplay-Regel
+für Quetschschaden oder dynamische Last des kinematischen Charakters;
+beim Absprung gilt weiterhin die eigenständige Charakterbewegung ohne
+vererbten Horizontalimpuls. Es handelt sich nicht um vollständige
+Rotations-CCD oder einen Solver für beliebig extreme Bewegung binnen
+eines Ticks. Ohne Bullet bleibt der bisherige Leichtbau-Controller
+verfügbar, ohne native Mitfahrt.
+
+Es sind **keine neuen Level-Felder, Plattform-Klassen, Fahrstrecken oder
+Pflicht-Aktivatoren** notwendig. Ein Körper, der tatsächlich begehbar ist,
+kann tragen. Designer können Bewegung und Auslöser unabhängig kombinieren.
+`game_state.supportPlacement` und `game_step` zeigen nach einem Tick die
+Placement-ID der dynamischen Auflage oder null. Beide SDK-Einstiegspunkte
+`movePlayer` und `step` bleiben für bestehende Nutzer verfügbar; für
+Mitfahrt und Sensor-Konsistenz in eigenen Runtime-Schleifen
+`tickPlayer` verwenden.
+
+**Abnahme:** lineare und rotierende native Körper, Wand, Decke, Absprung,
+Verlassen und Entfernen der Auflage; Servo-Aufzug in der gemeinsamen Runtime,
+Sensorereignis, Rückfahrt, GUI/MCP/Player und unveränderte Leveldatei.
+Siehe [Tutorial 12 – Bewegliche Plattformen](../tutorials/12-bewegliche-plattformen.md).
+
+![Figur auf der unteren Plattform](../images/editor-platform-board.png)
+
+![Figur nach der physikalischen Mitfahrt](../images/editor-platform-ride.png)
 
 ## Reihenfolge und Abnahme
 
@@ -788,9 +844,9 @@ Mitfahrlogik für die Figur folgt in P3.7.
 | P0 – Schnittstelle und Build (teilweise geliefert) | Welt, Handles, Lebensdauer, Backend-Auswahl, gepinnter Bullet-Build aus dem Maintainer-Fork und Lizenzprüfung implementiert; Legacy-Adapter und weitere Fähigkeiten offen | Lokale Unit-Tests und SDK-Consumer; Fork-Abruf unter Windows, Linux x64/ARM64 und macOS erfolgreich |
 | P1 – Starrkörper (teilweise geliefert) | Statisch, dynamisch, kinematisch; Box, Kugel, Kapsel, Zylinder, konvexe Hülle, zusammengesetzte Formen; Masse, Schwerpunkt, Trägheit, Gravitation, Reibung, Restitution; lineare und Winkelgeschwindigkeit, Dämpfung, Kräfte, Impulse und Drehmomente | Fallen, Rollen, Kippen, Stapeln, Impulse, Kollision mit gedrehten Körpern; stabile Handles nach Entfernen |
 | P2 – Welt und Abfragen (teilweise geliefert) | Statische Dreiecksnetze, Terrain und CollisionWorld-Brücke einschließlich Türen und residenten Chunks vorhanden; Layer/Masken und Raycast; Dynamische Runtime-Objekte und Kontakt-Normalen integriert; native Character-Sweeps und exakte diskrete Sensoren und translatorische Starrkörper-CCD vorhanden; Sensor-/Rotations-CCD offen | Terrain/Fallback, Mesh-Raycasts, Türen, entladene/neugeladene Chunks und Körper auf Dreiecksflächen getestet; Runtime-Rollbewegung, Plattform entfernen, Character-Parcours, exakte diskrete Trigger und Play/Stop lokal geprüft; CCD gegen dünne Wände/Mesh/Terrain lokal geprüft; Sensor-/Rotations-CCD, weitere Kontakt-Ereignisse und Plattform-CI offen |
-| P3 – Gelenke (P3.6 geliefert) | Fest und Scharnier mit optionalen Grenzen, statischen Box-Halterungen und versetztem Pivot sowie drehmomentbegrenzten Scharniermotoren und kraftbegrenzten Schiebern in SDK, Level, Runtime, Editor und MCP; Positionsservos und freie Trigger-Zuordnungen in der Runtime; offen: Mitfahrlogik, Kugelgelenk, Feder/Dämpfer; Lösen bei definierter Bruchkraft | Pendel, Tür, Kette, Aufzug und Scharniermotor; Constraint-Lebensdauer/Entfernen eines Körpers |
+| P3 – Gelenke (P3.7 geliefert) | Fest und Scharnier mit optionalen Grenzen, statischen Box-Halterungen und versetztem Pivot sowie drehmomentbegrenzten Scharniermotoren und kraftbegrenzten Schiebern in SDK, Level, Runtime, Editor und MCP; Positionsservos, freie Trigger-Zuordnungen und physikalische Mitfahrt in der Runtime; offen: Kugelgelenk, Feder/Dämpfer; Lösen bei definierter Bruchkraft | Pendel, Tür, Kette, Aufzug und Scharniermotor; Mitfahrt, Absprung, Kollision und Sensor-Endpose; Constraint-Lebensdauer/Entfernen eines Körpers |
 | P4 – Editor, SDK und KI | Physik-Reiter, Form-Vorschau, Material-Presets, Drag-and-Drop, Collider-/Kontakt-/Ray-Debug, Gizmos, gemeinsamer Inspector-/MCP-Command, Undo/Redo | Echter Editor-Smoke, Speichern/Öffnen/Play/Stop, unveränderte Quelldateien, Screenshots bei großen/kleinen Fenstern |
-| P5 – Erweiterungen | Ragdolls auf Skeletten und bewegte Plattformen, einfache Fahrzeug-Constraints; später Soft Bodies/Stoff nur bei tatsächlichem Bedarf | Ragdoll fällt plausibel; Performance separat belegt; optionale Features belasten kleine Projekte nicht |
+| P5 – Erweiterungen | Ragdolls auf Skeletten und erweiterte Plattformmechaniken, einfache Fahrzeug-Constraints; später Soft Bodies/Stoff nur bei tatsächlichem Bedarf | Ragdoll fällt plausibel; Performance separat belegt; optionale Features belasten kleine Projekte nicht |
 
 P0–P4 bilden das nächste abgegrenzte Arbeitspaket. P5 kann nachgeliefert
 werden, damit Asset-Browser und weitere Editor-Roadmap nicht durch optionale

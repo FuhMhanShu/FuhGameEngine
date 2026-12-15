@@ -195,6 +195,65 @@ void nativeCapsuleCourse() {
 
 }
 
+// Carry follows native rigid pose changes, not a velocity estimate or an
+// authored rail. A capsule can be stopped by a wall without being teleported.
+void movingSupports() {
+    if (!World::backendAvailable()) return;
+    auto ground = terrain();
+    CollisionWorld source(ground);
+    auto solver = World::create({{0,0,0}});
+    StaticWorldBridge bridge(*solver, source);
+    CHECK(bridge.synchronize());
+    CharacterController controller;
+    RigidBodyDescription platform;
+    platform.pose.position = {0,1,0};
+    platform.halfExtents = {2,.2f,2};
+    const auto support = solver->add(platform);
+    CHECK(support.has_value());
+    if (!support) return;
+    CharacterState player{{1,1.202f,0},0,true};
+    const auto initialContact = controller.nativeSupport(*solver, player);
+    CHECK(initialContact && initialContact->body == *support);
+    for (int tick = 0; tick < 60; ++tick) {
+        const auto old = solver->state(*support)->pose;
+        CHECK(solver->setVelocity(*support,{1,1,0},{0,0,0}) && solver->step(dt));
+        CHECK(controller.carryNative(source,*solver,player,*support,old));
+        CHECK(player.grounded);
+    }
+    CHECK(length(player.feet-Vec3{2,2.202f,0})<.03f);
+    // Rotate around the vertical axis through the existing centre: off-axis
+    // riders describe an arc while the capsule itself stays upright.
+    const auto beforeTurn = solver->state(*support)->pose;
+    for (int tick=0; tick<60; ++tick) {
+        const auto old = solver->state(*support)->pose;
+        CHECK(solver->setVelocity(*support,{0,0,0},{0,kPi*.5f,0}) && solver->step(dt));
+        CHECK(controller.carryNative(source,*solver,player,*support,old));
+    }
+    CHECK(length(player.feet-Vec3{1,2.202f,-1})<.04f && player.grounded);
+    CHECK(controller.stepNative(source,*solver,player,{},true,dt) && !player.grounded);
+    const auto jumped = player.feet;
+    CHECK(controller.carryNative(source,*solver,player,*support,beforeTurn) && player.feet == jumped);
+    // A real blocking cast clips travel before a thin wall. The support
+    // remains wide enough to stand on after the rider's movement stops.
+    player = {{1,2.202f,-1},0,true};
+    CHECK(source.addBox({{{1.65f,0,-3},{1.68f,6,3}}}) && bridge.synchronize());
+    const auto beforeWall = solver->state(*support)->pose;
+    CHECK(solver->setPose(*support,{beforeWall.position+Vec3{1,0,0},beforeWall.orientation}));
+    CHECK(controller.carryNative(source,*solver,player,*support,beforeWall));
+    CHECK(player.feet.x>1.2f && player.feet.x<1.31f && player.grounded);
+    CHECK(solver->overlap(controller.capsuleAt(player.feet)).empty());
+    // A solid ceiling must not be bypassed when a lift has no rider clearance.
+    CHECK(source.addBox({{{-2,4.1f,-3},{1.6f,4.3f,3}}}) && bridge.synchronize());
+    const auto beforeCeiling = solver->state(*support)->pose;
+    const auto uncrushed = player.feet;
+    CHECK(solver->setPose(*support,{beforeCeiling.position+Vec3{0,.5f,0},beforeCeiling.orientation}));
+    CHECK(!controller.carryNative(source,*solver,player,*support,beforeCeiling) && player.feet == uncrushed);
+    // Lost handles never carry or grant a grounded jump.
+    const auto beforeRemoval = solver->state(*support)->pose;
+    CHECK(solver->remove(*support));
+    CHECK(controller.carryNative(source,*solver,player,*support,beforeRemoval) && !player.grounded);
+}
+
 void fixedStepReplayAndBoundary() {
     auto ground = terrain();
     CollisionWorld world(ground);
@@ -274,6 +333,7 @@ int main() {
     walkJumpAndWalls();
     stairsAndCeiling();
     nativeCapsuleCourse();
+    movingSupports();
     fixedStepReplayAndBoundary();
     slopesAndCamera();
     return errors ? 1 : 0;

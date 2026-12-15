@@ -259,10 +259,11 @@ void DynamicBodies::collidePairs() {
         }
 }
 
-bool DynamicBodies::step(CollisionWorld& world, float seconds, const Aabb* obstacle, bool capsule) {
+bool DynamicBodies::step(CollisionWorld& world, float seconds, const Aabb* obstacle, bool capsule, BodyHandle support) {
     if (!(seconds > 0.f && seconds <= 0.1f)) return false;
     impacts_.clear();
-    if (bullet_) return stepBullet(world, seconds, obstacle, capsule);
+    if (bullet_) return stepBullet(world, seconds, obstacle, capsule, support);
+    if (support) return false;
     // Substeps: no body moves more than a third of its smallest half extent.
     int substeps = 1;
     for (const auto& body : bodies_) {
@@ -312,7 +313,19 @@ bool DynamicBodies::step(CollisionWorld& world, float seconds, const Aabb* obsta
 }
 
 
-bool DynamicBodies::stepBullet(CollisionWorld& source, float seconds, const Aabb* obstacle, bool capsule) {
+bool DynamicBodies::synchronizePlayerProxy(Vec3 feet) {
+    if (!bullet_) return true;
+    auto& runtime = *bullet_;
+    if (!runtime.player) return false;
+    const auto current = runtime.world->state(runtime.player);
+    if (!current) return false;
+    const BodyPose pose{feet + Vec3{0, runtime.playerHalf.y, 0}, {}};
+    if (lengthSq(pose.position - current->pose.position) < 1e-12f) return true;
+    return runtime.world->setPose(runtime.player, pose);
+}
+
+
+bool DynamicBodies::stepBullet(CollisionWorld& source, float seconds, const Aabb* obstacle, bool capsule, BodyHandle support) {
     auto& runtime = *bullet_;
     if (&source != &runtime.source || (obstacle && !obstacle->valid())) return false;
     auto& solver = *runtime.world;
@@ -348,7 +361,7 @@ bool DynamicBodies::stepBullet(CollisionWorld& source, float seconds, const Aabb
         solver.remove(runtime.player);
         runtime.player = {};
     }
-    if (!solver.step(seconds)) return false;
+    if (support ? !solver.stepWithSupport(seconds, runtime.player, support) : !solver.step(seconds)) return false;
     // Consume the solver's contacts once. The normal, not vertical velocity,
     // distinguishes real support from the apex of a jump. Sum impulses per
     // body as a mass-normalized impact estimate for existing sound events.

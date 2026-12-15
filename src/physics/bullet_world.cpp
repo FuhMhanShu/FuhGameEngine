@@ -367,8 +367,14 @@ public:
     bool applyTorqueImpulse(BodyHandle handle, Vec3 impulse) override {
         return apply(handle, impulse, &btRigidBody::applyTorqueImpulse);
     }
-    bool step(float seconds) override {
+    bool step(float seconds) override { return stepWithSupport(seconds, {}, {}); }
+    bool stepWithSupport(float seconds, BodyHandle rider, BodyHandle support) override {
         if (!std::isfinite(seconds) || seconds < 1e-5f || seconds > .1f) return false;
+        auto* riderBody = find(rider);
+        auto* supportBody = find(support);
+        if (bool(rider) != bool(support) || (rider &&
+            (!riderBody || !supportBody || riderBody->type != MotionType::Kinematic ||
+             supportBody->type != MotionType::Dynamic))) return false;
         // Bullet expects angular impulse per solver tick, not torque.
         // Recompute for the actual duration so a 120 Hz game has the same
         // physical torque budget per second as a 60 Hz game.
@@ -392,7 +398,26 @@ public:
             if (auto* body = dynamic(record.a)) body->activate(true);
             if (auto* body = dynamic(record.b)) body->activate(true);
         }
+        // Suppress only the temporary rider/support pair. A cached manifold
+        // from the previous tick must not retain an impulse while ignored.
+        // Leave existing joint-based suppression intact.
+        const bool suppress = riderBody && supportBody &&
+            riderBody->body->checkCollideWith(supportBody->body.get()) &&
+            supportBody->body->checkCollideWith(riderBody->body.get());
+        if (suppress) {
+            auto* a = riderBody->body.get();
+            auto* b = supportBody->body.get();
+            a->setIgnoreCollisionCheck(b, true);
+            b->setIgnoreCollisionCheck(a, true);
+            auto* cache = broadphase_.getOverlappingPairCache();
+            if (auto* pair = cache->findPair(a->getBroadphaseHandle(), b->getBroadphaseHandle()))
+                cache->cleanOverlappingPair(*pair, &dispatcher_);
+        }
         world_.stepSimulation(seconds, 0); // exactly one caller-controlled fixed tick
+        if (suppress) {
+            riderBody->body->setIgnoreCollisionCheck(supportBody->body.get(), false);
+            supportBody->body->setIgnoreCollisionCheck(riderBody->body.get(), false);
+        }
         hasStepped_ = true;
         return true;
     }

@@ -75,6 +75,14 @@ Für Anleitungen wie diese hier kann der Editor ein Bild speichern, ohne dass du
 ./build/fuhgame_editor examples/editor_demo --screenshot bild.ppm --console 'level_select {"id":"platform"}'
 ```
 
+### Bewegliche Auflagen (P3.7)
+
+`game_step` und `game_state` melden nach einem nativen Tick
+`supportPlacement`: die Placement-ID der gerade tragenden dynamischen
+Auflage oder null. Der Wert entsteht aus realen Kapsel-Kontakten und
+kann nicht im Level gespeichert oder erzwungen werden. Es gibt keinen
+separaten Mitfahr-Befehl. Siehe [Tutorial 12](12-bewegliche-plattformen.md).
+
 **Für eigene physikalische Spielmechaniken:** [Tutorial 11: Ziele und Auslöser](11-mechaniken-und-ziele.md).
 
 **Zurück zur Übersicht:** [Alle Tutorials](../README.md)

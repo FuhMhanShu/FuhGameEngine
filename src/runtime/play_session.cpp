@@ -395,17 +395,15 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
     }
     if (state.dungeon) state.doors.advance(static_cast<float>(seconds), state.collision);
     physics::CharacterState character{state.playerNode->translation, motion->verticalVelocity, motion->grounded};
-    if (!state.objects.movePlayer(state.collision, controller_, character, input.move, input.jump, static_cast<float>(seconds)))
-        return fail(error, "Character step failed");
+    if (!state.objects.tickPlayer(state.collision, controller_, character, input.move, input.jump,
+                                  static_cast<float>(seconds), state.ticks + 1))
+        return fail(error, "Character/body step failed (including blocked platform carry)");
     motion->verticalVelocity = character.verticalVelocity;
     motion->grounded = character.grounded;
     const entity::LocalPose pose{character.feet, state.playerNode->rotation, state.playerNode->scale};
     if (!state.bindings.applyPose(state.player, pose, pose, 1.f) || !state.bindings.synchronize())
         return fail(error, "Cannot apply the player pose");
     ++state.ticks;
-    if (!state.objects.step(state.collision, static_cast<float>(seconds), character.feet, controller_.settings(),
-                            input.move, state.ticks))
-        return fail(error, "Body simulation failed");
     return streamChunks(error);
 }
 
