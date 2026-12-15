@@ -70,7 +70,7 @@ Json dungeonDocumentJson(const LevelWorld& world) {
 }
 
 bool mutating(const std::string& tool) {
-    return tool == "body_set_collider" || tool == "body_set_properties" || tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
+    return tool == "material_set_preset" || tool == "body_set_material" || tool == "body_set_collider" || tool == "body_set_properties" || tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
         tool == "level_snap_to_ground" || tool == "level_place" || tool == "world_set_dungeon" || tool == "world_clear" ||
         tool == "level_set_camera" || tool == "joint_create" || tool == "joint_delete" || tool == "joint_set_motor" || tool == "joint_set_slider_motor" || tool == "joint_set_servo" || tool == "joint_set_spring" || tool == "joint_set_break" ||
         tool == "dungeon_room_override" || tool == "dungeon_spawn_rules";
@@ -394,6 +394,45 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         selectAfter = selection_;
         return true;
     }
+    if (tool == "material_set_preset" && hasId && exactFields(args, {"id","material"})) {
+        const auto& id = args.at("id").str;
+        if (!validId(id) || builtinContactMaterials().count(id)) return fail(error, "Invalid or reserved material preset ID");
+        if (args.at("material").isNull()) {
+            if (!document.materialPresets.erase(id)) return fail(error, "Unknown custom preset");
+        } else {
+            LevelContactMaterial material;
+            if (!parseLevelContactMaterial(args.at("material"), material, error)) return false;
+            document.materialPresets[id] = material;
+        }
+        response = args;
+        selectAfter = selection_;
+        return true;
+    }
+    if (tool == "body_set_material" && hasId && exactFields(args, {"id","entity","material"})) {
+        if (!existing || !args.at("entity").isString() || !validId(args.at("entity").str))
+            return fail(error, "body_set_material: expected placement and entity IDs");
+        auto placement = *existing;
+        const auto& entityId = args.at("entity").str;
+        const auto& value = args.at("material");
+        if (value.isNull()) {
+            if (!placement.bodyMaterials.erase(entityId)) return fail(error, "No contact material to reset");
+        } else {
+            LevelContactMaterial material;
+            if (value.isString()) {
+                const auto custom = document.materialPresets.find(value.str);
+                const auto builtin = builtinContactMaterials().find(value.str);
+                if (custom != document.materialPresets.end()) material = custom->second;
+                else if (builtin != builtinContactMaterials().end()) material = builtin->second;
+                else return fail(error, "Unknown material preset");
+            } else if (!parseLevelContactMaterial(value, material, error)) return false;
+            placement.bodyMaterials[entityId] = material;
+        }
+        if (authored != document.authored.end()) *authored = placement;
+        else overrideGenerated(placement);
+        response = args;
+        selectAfter = placement.id;
+        return true;
+    }
     if (tool == "body_set_collider" && hasId && exactFields(args, {"id", "entity", "collider"})) {
         if (!existing || !args.at("entity").isString() || !validId(args.at("entity").str))
             return fail(error, "body_set_collider: expected placement and entity IDs");
@@ -418,7 +457,8 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         auto placement = *existing;
         const auto& entityId = args.at("entity").str;
         if (args.at("properties").isNull()) {
-            if (!placement.bodyProperties.erase(entityId))
+            const auto removedMaterial = placement.bodyMaterials.erase(entityId);
+            if (!placement.bodyProperties.erase(entityId) && !removedMaterial)
                 return fail(error, "No body override to reset");
         } else {
             LevelBodyProperties properties;
@@ -426,6 +466,7 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
             // Materialization verifies this entity is actually a dynamic
             // body, including placements introduced earlier in a batch.
             placement.bodyProperties[entityId] = properties;
+            placement.bodyMaterials.erase(entityId); // complete settings replace contact coefficients too
         }
         if (authored != document.authored.end()) *authored = placement;
         else overrideGenerated(placement);
@@ -1094,7 +1135,8 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
                 const auto& anchor = objects->objects()[index];
                 const auto center = fuhgame::runtime::PlayObjects::bodyCenter(anchor);
                 anchors.arr.push_back(object({{"placement", stringValue(anchor.placement)},
-                    {"center", vector({center.x,center.y,center.z})}}));
+                    {"center", vector({center.x,center.y,center.z})},
+                    {"material",levelContactMaterialJson(anchor.body->materialOverride.value_or(LevelContactMaterial{.5,1.}))}}));
             }
             result.obj["anchors"] = std::move(anchors);
             auto joints = arrayValue();
@@ -1300,6 +1342,11 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         for (const auto& id : entityIds(item->id)) ids.arr.push_back(stringValue(id));
         response.obj["entities"] = std::move(ids);
         if (tool == "level_select") selection_ = item->id;
+    } else if (tool == "material_list" && noArgs()) {
+        auto builtins = objectValue(), custom = objectValue();
+        for (const auto& entry : builtinContactMaterials()) builtins.obj[entry.first] = levelContactMaterialJson(entry.second);
+        for (const auto& entry : level_.materialPresets) custom.obj[entry.first] = levelContactMaterialJson(entry.second);
+        response = object({{"builtins",std::move(builtins)},{"custom",std::move(custom)}});
     } else if (tool == "body_inspect" && exactFields(args, {"id"}) && args.at("id").isString()) {
         const auto* placement = findPlacement(placements_, args.at("id").str);
         if (!placement) return fail(error, "Unknown placement");
@@ -1312,7 +1359,10 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
             if (body.shape=="ball") collider.size[1]=collider.size[2]=collider.size[0]; // legacy diameter semantics
             const auto saved=placement->colliders.find(item.entity);
             if (saved!=placement->colliders.end()) collider=saved->second; // preserve authored double precision
-            bodies.arr.push_back(object({{"entity", stringValue(item.entity)}, {"shape", stringValue(body.shape)},
+            const LevelContactMaterial material = body.materialOverride.value_or(
+                body.stationary ? LevelContactMaterial{.5,1.} : LevelContactMaterial{body.friction,body.bounce});
+            bodies.arr.push_back(object({{"material",levelContactMaterialJson(material)},
+                {"materialOverridden",boolean(body.materialOverride.has_value())},{"entity", stringValue(item.entity)}, {"shape", stringValue(body.shape)},
                 {"size", vector({body.size.x, body.size.y, body.size.z})}, {"stationary", boolean(body.stationary)},
                 {"properties", levelBodyPropertiesJson(properties)}, {"overridden", boolean(placement->bodyProperties.count(item.entity) != 0)},
                 {"collider",levelColliderJson(collider)}, {"colliderOverridden",boolean(saved!=placement->colliders.end())}}));

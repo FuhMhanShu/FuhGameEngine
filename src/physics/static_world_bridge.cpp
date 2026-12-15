@@ -26,7 +26,7 @@ private:
 
 bool sameBox(const StaticBox& first, const StaticBox& second) noexcept {
     return first.layer == second.layer && first.bounds.minimum == second.bounds.minimum
-        && first.bounds.maximum == second.bounds.maximum;
+        && first.bounds.maximum == second.bounds.maximum && first.material == second.material;
 }
 
 } // namespace
@@ -78,7 +78,8 @@ bool StaticWorldBridge::synchronize() {
                 body.halfExtents = (box.bounds.maximum - box.bounds.minimum) * .5f;
                 body.pose.position = box.bounds.minimum + body.halfExtents;
                 body.layer = box.layer;
-                body.restitution = restitution_;
+                body.restitution = box.material ? box.material->restitution : restitution_;
+                if (box.material) body.friction = box.material->friction;
                 handle = pending.remember(world_.add(body));
                 if (!handle) return false;
             }

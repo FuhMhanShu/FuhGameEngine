@@ -26,6 +26,7 @@ struct GameBody {
     bool continuousCollision = true;       ///< Bullet CCD; optional in existing v1 prefabs
     bool stationary = false;                ///< solid fixed box, not simulated as a dynamic body
     fuhgl::math::Vec3 colliderOffset{};      ///< additive offset from default bottom-centre, unscaled
+    std::optional<LevelContactMaterial> materialOverride = std::nullopt; ///< explicit instance contact material
 };
 
 /// ECS value of "trigger.zone" v1. The node origin is the bottom center of the zone.

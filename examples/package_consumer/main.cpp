@@ -178,6 +178,12 @@ int main() {
         std::cerr << "Scene prefab package check failed: " << error << '\n';
         return 1;
     }
+    fuhgame::project::LevelContactMaterial contact{.625,.25}, parsedContact;
+    std::string contactError;
+    if (!fuhgame::project::parseLevelContactMaterial(fuhgame::project::levelContactMaterialJson(contact),parsedContact,contactError) ||
+        parsedContact.friction!=.625 || parsedContact.bounce!=.25 ||
+        fuhgame::project::builtinContactMaterials().count("ice")!=1) return 1;
+
     // An empty authored level is valid without a seed or registered generator.
     fuhgame::project::LevelDocument level, loadedLevel;
     level.id = "package-level";

@@ -492,3 +492,27 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release --target fuhgame_project_manifest_demo fuhgame_prefab_demo fuhgame_scene_prefab_demo fuhgame_level_demo
 python tools/capture_headless_docs.py build/fuhgame_project_manifest_demo build/fuhgame_prefab_demo build/fuhgame_scene_prefab_demo build/fuhgame_level_demo
 ```
+
+## Kontaktmaterialien (seit P4.3)
+
+Optionales Feld auf v2-Level-Ebene:
+```json
+"materialPresets": {"grip":{"friction":0.625,"bounce":0.8}}
+```
+
+Optionales Feld je Placement bzw. Replacement:
+```json
+"bodyMaterials": {"base":{"friction":0.625,"bounce":0.8}}
+```
+
+Jeweils genau zwei endliche Zahlen zwischen 0 und 1; Schlüssel sind
+gültige IDs, maximal 64 eigene Vorlagen je Level und 256 Körper je Placement.
+Die eingebauten Vorlagen-IDs `wood`, `metal`, `rubber`, `ice` sind
+reserviert und werden nicht gespeichert. Angewendete Werte sind Kopien.
+Keine Vorlagenbindung, keine automatische Änderung bestehender Körper.
+Körper-IDs müssen auf ein tatsächliches `physics.body` zeigen; auch feste
+Kisten sind zulässig. Die Kontaktwerte gelten nach Prefab/Variante und
+`bodyProperties`. Fehlende Felder behalten alte Semantik, ältere Reader
+können Level mit den neuen Feldern nicht lesen. Null beim Materialcommand
+entfernt nur dieses Overlay; vollständiges Setzen/Reset von
+`bodyProperties` ersetzt auch dieses Overlay.

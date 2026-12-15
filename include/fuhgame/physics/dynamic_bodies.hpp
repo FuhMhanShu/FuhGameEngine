@@ -115,6 +115,8 @@ private:
         BodyState state;
         std::size_t box = 0;
         BodyHandle handle;
+        float groundFrictionScale = 1.f;
+        bool contactedGround = false;
     };
     struct BulletRuntime {
         explicit BulletRuntime(CollisionWorld& source, std::unique_ptr<World> solver)
@@ -130,7 +132,7 @@ private:
     std::unique_ptr<BulletRuntime> bullet_;
     void collideWorld(Body& body, const CollisionWorld& world, const Aabb* obstacle, std::size_t index);
     void collidePairs();
-    void contact(Body& body, fuhgl::math::Vec3 normal, std::size_t index);
+    void contact(Body& body, fuhgl::math::Vec3 normal, std::size_t index, const SurfaceMaterial* surface = nullptr);
     std::vector<Body> bodies_;
     std::vector<BodyImpact> impacts_;
 };

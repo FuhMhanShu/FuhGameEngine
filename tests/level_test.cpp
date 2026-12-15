@@ -494,7 +494,9 @@ int main() {
     auto bodyLevel=authored; bodyLevel.authored[0].prefabAssetId="pair"; bodyLevel.authored[0].variantAssetId="variant";
     bodyLevel.authored[0].bodyProperties["left"]={.05,.125,.875,false};
     bodyLevel.authored[0].colliders["left"]={"cylinder",{.5,2,.5},{1,-.5,0}};
-    auto otherBody=bodyLevel.authored[0]; otherBody.id="other-pair"; otherBody.bodyProperties.clear();otherBody.colliders.clear();
+    bodyLevel.materialPresets["grip"]={.75,.25};
+    bodyLevel.authored[0].bodyMaterials["left"]={.625,.125};
+    auto otherBody=bodyLevel.authored[0]; otherBody.id="other-pair"; otherBody.bodyProperties.clear();otherBody.colliders.clear();otherBody.bodyMaterials.clear();
     bodyLevel.authored.push_back(otherBody);
     if (!check(encodeLevel(bodyLevel,manifest,encoded,error) && decodeLevel(encoded,manifest,reopened,error) &&
         encodeLevel(reopened,manifest,roundtrip,error) && encoded==roundtrip && instantiate(reopened), "Body override roundtrip and materialize",error)) return 1;
@@ -502,12 +504,20 @@ int main() {
         return registry.get<GameBody>(instance.placements.at(placementId).entities.at(entityId));
     };
     const auto* overriddenBody=materializedBody("manual","left");
-    if (!check(overriddenBody && overriddenBody->mass==.05 && overriddenBody->friction==.875 && !overriddenBody->continuousCollision &&
+    if (!check(overriddenBody && overriddenBody->mass==.05 && overriddenBody->friction==.625 && overriddenBody->materialOverride && reopened.materialPresets.at("grip").bounce==.25 && !overriddenBody->continuousCollision &&
         materializedBody("manual","right")->mass==3 && materializedBody("other-pair","left")->mass==5 &&
         materializedBody("other-pair","right")->mass==3, "Independent entity and variant values",error)) return 1;
     if (!check(overriddenBody->shape=="cylinder" && overriddenBody->size.y==2 &&
         overriddenBody->colliderOffset.x==1 && materializedBody("manual","right")->shape=="box" &&
         materializedBody("other-pair","left")->shape=="box","Independent geometry and variant values",error)) return 1;
+    auto staleMaterial=bodyLevel;staleMaterial.authored[0].bodyMaterials["missing"]={};
+    const auto previousMaterialRoot=instance.root;const auto previousMaterialCount=registry.size();
+    if(!check(!instantiate(staleMaterial) && instance.root==previousMaterialRoot && registry.size()==previousMaterialCount,
+        "Stale contact override rolls back",error)) return 1;
+    auto badMaterial=bodyLevel;badMaterial.materialPresets["ice"]={};
+    if(!check(!validateLevel(badMaterial,manifest,error),"Reserved template rejected",error)) return 1;
+    badMaterial=bodyLevel;badMaterial.authored[0].bodyMaterials["left"].bounce=std::numeric_limits<double>::quiet_NaN();
+    if(!check(!validateLevel(badMaterial,manifest,error),"Non-finite material rejected",error)) return 1;
     auto staleCollider=bodyLevel;staleCollider.authored[0].colliders["missing"]={};
     const auto previousColliderRoot=instance.root;const auto previousColliderCount=registry.size();
     if(!check(!instantiate(staleCollider) && instance.root==previousColliderRoot && registry.size()==previousColliderCount,

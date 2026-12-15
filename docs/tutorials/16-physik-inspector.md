@@ -68,3 +68,5 @@ nur das Level und gegebenenfalls zuvor registrierte Assets.
 [Alle Tutorials](../README.md) · [Technische Referenz](../concepts/physics-engine.md#p41--zentraler-physik-inspector)
 
 **Weiter:** [Tutorial 17 – Kollisionsformen bearbeiten](17-kollisionsformen.md).
+
+Seit [P4.3](18-kontaktmaterialien.md) gibt es zusätzlich **Material bearbeiten** für unabhängige Kontaktwerte. Vollständiges Übernehmen/Reset auf der Physik-Seite ersetzt/entfernt eine separate Kontaktüberschreibung.

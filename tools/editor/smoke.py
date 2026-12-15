@@ -28,7 +28,7 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 43
+assert len(replies[1]["result"]["tools"]) == 46
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
 assert level.read_bytes() == before
@@ -683,6 +683,60 @@ capture("editor-collider-play",['level_select {"id":"shared-body-1"}',"game_play
     collider_page,expect='"shape":"capsule"',folder=collider_project,size=(1600,720))
 assert collider_level.read_bytes()==saved and prefab_file.read_bytes()==prefab_before
 print("Collider preview, native shapes, independent instance, GUI/MCP, save/reset/undo and play passed")
+
+# Material presets are optional, editable value copies. Exercise the
+# actual popup, keyboard entry, named template storage, and static surfaces.
+material_project=destination/"material-project"
+shutil.rmtree(material_project,ignore_errors=True)
+shutil.copytree(project,material_project)
+material_level=material_project/"levels/workshop.json"
+material_before=material_level.read_bytes()
+material_commands=[
+    'body_create {"id":"material-crate","shape":"box","mass":4,"ccd":false,"translation":[-2,2,1]}',
+    'level_place {"id":"other-crate","prefabAsset":"material-crate","translation":[2,2,1]}',
+    'body_create {"id":"floor","shape":"box","stationary":true,"size":[6,0.5,4],"translation":[0,0,1]}',
+    'body_set_material {"id":"floor-1","entity":"base","material":"ice"}',
+    'level_select {"id":"material-crate-1"}']
+material_page=["--click","Physik","--click","Material bearbeiten"]
+capture("editor-material-draft",material_commands,material_page+["--joint-select","material","3",
+    "--material-value","friction","0.625"]+resize_sequence,folder=material_project,size=(1600,720))
+assert material_level.read_bytes()==material_before
+material_prefab=material_project/"prefabs/game/material-crate.json"
+material_prefab_before=material_prefab.read_bytes()
+capture("editor-material-custom",material_commands,material_page+["--joint-select","material","3",
+    "--material-value","friction","0.625","--material-name","grip","--click","Vorlage speichern",
+    "--joint-select","material","5","--click","Material übernehmen","--click","Speichern"],
+    folder=material_project,size=(900,1000),expect='body_set_material')
+material_saved=material_level.read_bytes()
+assert material_saved!=material_before and material_prefab.read_bytes()==material_prefab_before
+material_calls=[("material_list",{}),("body_inspect",{"id":"material-crate-1"}),("body_inspect",{"id":"other-crate"}),
+    ("body_inspect",{"id":"floor-1"}),("game_play",{}),("game_step",{"ticks":45}),("game_stop",{}),
+    ("material_set_preset",{"id":"grip","material":None}),("body_inspect",{"id":"material-crate-1"}),
+    ("body_set_material",{"id":"material-crate-1","entity":"base","material":None}),
+    ("body_inspect",{"id":"material-crate-1"}),("command_undo",{}),("body_inspect",{"id":"material-crate-1"})]
+material_requests=[{"jsonrpc":"2.0","id":i+1,"method":"tools/call","params":{"name":name,"arguments":args}}
+    for i,(name,args) in enumerate(material_calls)]
+material_rpc=subprocess.run([str(editor),"--mcp",str(material_project)],input="\n".join(map(json.dumps,material_requests))+"\n",
+    text=True,capture_output=True,check=True,timeout=30)
+material_replies=list(map(json.loads,material_rpc.stdout.splitlines()))
+assert len(material_replies)==len(material_calls) and all(not r["result"]["isError"] for r in material_replies)
+material_results=[json.loads(r["result"]["content"][0]["text"]) for r in material_replies]
+grip={"friction":.625,"bounce":.8}
+assert material_results[0]["custom"]["grip"]==grip
+assert material_results[1]["bodies"][0]["material"]==grip
+assert material_results[1]["bodies"][0]["properties"]["mass"]==4 and not material_results[1]["bodies"][0]["properties"]["ccd"]
+assert not material_results[2]["bodies"][0]["materialOverridden"]
+assert material_results[3]["bodies"][0]["stationary"] and material_results[3]["bodies"][0]["material"]=={"friction":.025,"bounce":.05}
+for state in material_results[4:6]:
+    moving=next(body for body in state["bodies"]["list"] if body["placement"]=="material-crate-1")
+    fixed=next(anchor for anchor in state["anchors"] if anchor["placement"]=="floor-1")
+    assert moving["friction"]==.625 and abs(moving["bounce"]-.8)<1e-6 and fixed["material"]["friction"]==.025
+assert material_results[8]["bodies"][0]["material"]==grip and not material_results[10]["bodies"][0]["materialOverridden"]
+assert material_results[12]["bodies"][0]["material"]==grip
+capture("editor-material-fixed-play",['level_select {"id":"floor-1"}',"game_play",'game_step {"ticks":45}'],
+    material_page,expect='"friction":0.025',folder=material_project,size=(1600,720))
+assert material_level.read_bytes()==material_saved and material_prefab.read_bytes()==material_prefab_before
+print("Contact material GUI, presets, static/dynamic runtime, copy/reset/undo and saved project passed")
 
 # Start screen without a project, then "Neues Projekt" with the dungeon template.
 workspace = destination / "workspace"

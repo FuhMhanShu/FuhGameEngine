@@ -68,6 +68,10 @@ bool validPlacement(const LevelPlacement& placement, const std::set<std::string>
     for (const auto& entry : placement.bodyProperties)
         if (!validId(entry.first) || !entry.second.valid())
             return fail(error, "Invalid body properties on placement: " + placement.id);
+    if (placement.bodyMaterials.size() > 256) return fail(error, "Too many body material overrides");
+    for (const auto& entry : placement.bodyMaterials)
+        if (!validId(entry.first) || !entry.second.valid())
+            return fail(error, "Invalid contact material on placement: " + placement.id);
     if (placement.colliders.size() > 256) return fail(error, "Too many collider overrides");
     for (const auto& entry : placement.colliders)
         if (!validId(entry.first) || !entry.second.valid())
@@ -113,6 +117,7 @@ bool parsePlacement(const Json& value, LevelPlacement& output) {
     auto required = value;
     required.obj.erase("bodyProperties");
     required.obj.erase("colliders");
+    required.obj.erase("bodyMaterials");
     if (!exactFields(required, {"id", "prefabAsset", "variantAsset", "transform"}) ||
         !value.at("id").isString() || !value.at("prefabAsset").isString() ||
         (!value.at("variantAsset").isNull() && !value.at("variantAsset").isString())) return false;
@@ -132,6 +137,16 @@ bool parsePlacement(const Json& value, LevelPlacement& output) {
             std::string error;
             if (!validId(entry.first) || !parseLevelBodyProperties(entry.second, settings, error)) return false;
             output.bodyProperties.emplace(entry.first, settings);
+        }
+    }
+    if (value.contains("bodyMaterials")) {
+        const auto& materials = value.at("bodyMaterials");
+        if (!materials.isObject() || materials.size() > 256) return false;
+        for (const auto& entry : materials.obj) {
+            LevelContactMaterial material;
+            std::string error;
+            if (!validId(entry.first) || !parseLevelContactMaterial(entry.second, material, error)) return false;
+            output.bodyMaterials.emplace(entry.first, material);
         }
     }
     if (value.contains("colliders")) {
@@ -161,6 +176,12 @@ Json placementJson(const LevelPlacement& placement) {
         for (const auto& entry : placement.bodyProperties)
             properties.obj[entry.first] = levelBodyPropertiesJson(entry.second);
         result.obj["bodyProperties"] = std::move(properties);
+    }
+    if (!placement.bodyMaterials.empty()) {
+        auto materials = objectValue();
+        for (const auto& entry : placement.bodyMaterials)
+            materials.obj[entry.first] = levelContactMaterialJson(entry.second);
+        result.obj["bodyMaterials"] = std::move(materials);
     }
     if (!placement.colliders.empty()) {
         auto colliders = objectValue();
@@ -366,6 +387,30 @@ std::string asciiLower(std::string text) {
     return text;
 }
 } // namespace
+
+bool LevelContactMaterial::valid() const noexcept {
+    return inRange(friction, 0., 1.) && inRange(bounce, 0., 1.);
+}
+Json levelContactMaterialJson(const LevelContactMaterial& material) {
+    auto result = objectValue();
+    result.obj["friction"] = numberValue(material.friction);
+    result.obj["bounce"] = numberValue(material.bounce);
+    return result;
+}
+bool parseLevelContactMaterial(const Json& value, LevelContactMaterial& output, std::string& error) {
+    if (!exactFields(value, {"friction", "bounce"}) || !value.at("friction").isNumber() || !value.at("bounce").isNumber())
+        return fail(error, "Material requires numeric friction and bounce");
+    const LevelContactMaterial candidate{value.at("friction").number, value.at("bounce").number};
+    if (!candidate.valid()) return fail(error, "Material coefficients must be finite and between 0 and 1");
+    output = candidate;
+    error.clear();
+    return true;
+}
+const std::map<std::string, LevelContactMaterial>& builtinContactMaterials() {
+    static const std::map<std::string, LevelContactMaterial> materials{
+        {"wood",{.55,.3}}, {"metal",{.4,.15}}, {"rubber",{.9,.8}}, {"ice",{.025,.05}}};
+    return materials;
+}
 
 bool LevelCollider::valid() const noexcept {
     if (!boundedVector(size, .1, 100.) || !boundedVector(offset, -100., 100.)) return false;
@@ -718,6 +763,10 @@ bool validateLevel(const LevelDocument& level, const Manifest& manifest, std::st
         if (!validPlacement(placement, assets, error)) return false;
         if (!ids.insert(placement.id).second) return fail(error, "Duplicate authored placement: " + placement.id);
     }
+    if (level.materialPresets.size() > 64) return fail(error, "Too many custom material presets");
+    for (const auto& entry : level.materialPresets)
+        if (!validId(entry.first) || builtinContactMaterials().count(entry.first) || !entry.second.valid())
+            return fail(error, "Invalid or reserved material preset ID: " + entry.first);
     if (level.joints.size() > maxLevelJoints) return fail(error, "Too many level joints");
     std::set<std::string> jointIds;
     std::set<std::pair<std::string, std::string>> pairs;
@@ -769,6 +818,11 @@ bool encodeLevel(const LevelDocument& level, const Manifest& manifest,
     root.obj["overrides"] = std::move(overrides);
     root.obj["world"] = level.world ? worldJson(*level.world) : Json{};
     if (level.camera != LevelCamera::Behind) root.obj["camera"] = stringValue(levelCameraName(level.camera));
+    if (!level.materialPresets.empty()) {
+        auto presets = objectValue();
+        for (const auto& entry : level.materialPresets) presets.obj[entry.first] = levelContactMaterialJson(entry.second);
+        root.obj["materialPresets"] = std::move(presets);
+    }
     if (!level.joints.empty()) {
         auto joints = arrayValue();
         for (const auto& joint : level.joints) joints.arr.push_back(levelJointJson(joint));
@@ -810,6 +864,16 @@ bool decodeLevel(const std::string& json, const Manifest& manifest,
         if (!root.at("camera").isString() || !parseLevelCamera(root.at("camera").str, candidate.camera))
             return fail(error, "Invalid level camera (behind, above or eyes)");
         root.obj.erase("camera");
+    }
+    if (!legacy && root.isObject() && root.contains("materialPresets")) {
+        const auto& presets = root.at("materialPresets");
+        if (!presets.isObject() || presets.size() > 64) return fail(error, "Invalid custom material presets");
+        for (const auto& entry : presets.obj) {
+            LevelContactMaterial material;
+            if (!parseLevelContactMaterial(entry.second, material, error)) return false;
+            candidate.materialPresets.emplace(entry.first, material);
+        }
+        root.obj.erase("materialPresets");
     }
     if (!legacy && root.isObject() && root.contains("joints")) {
         const auto& joints = root.at("joints");

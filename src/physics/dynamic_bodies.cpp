@@ -196,16 +196,23 @@ bool DynamicBodies::push(std::size_t index, Vec3 delta) noexcept {
     return true;
 }
 
-void DynamicBodies::contact(Body& body, Vec3 normal, std::size_t index) {
+void DynamicBodies::contact(Body& body, Vec3 normal, std::size_t index, const SurfaceMaterial* surface) {
     auto& v = body.state.velocity;
     const float into = dot(v, normal);
     if (into < 0.f) {
         if (-into > 1.f) impacts_.push_back({index, -into});
         // Slow contacts settle instead of jittering; fast ones bounce.
-        const float restitution = -into > 0.6f ? body.settings.bounce : 0.f;
+        const float restitution = -into > 0.6f ? body.settings.bounce * (surface ? surface->restitution : 1.f) : 0.f;
         v = v - normal * (into * (1.f + restitution));
     }
-    if (normal.y > 0.6f) body.state.grounded = true;
+    if (normal.y > 0.6f) {
+        body.state.grounded = true;
+        const float scale = surface ? surface->friction : 1.f;
+        // A body resting on several surfaces uses the greatest support
+        // friction in this lightweight approximation, independent of order.
+        body.groundFrictionScale = body.contactedGround ? std::max(body.groundFrictionScale,scale) : scale;
+        body.contactedGround = true;
+    }
 }
 
 void DynamicBodies::collideWorld(Body& body, const CollisionWorld& world, const Aabb* obstacle, std::size_t index) {
@@ -239,15 +246,15 @@ void DynamicBodies::collideWorld(Body& body, const CollisionWorld& world, const 
         }
     }
     // Static boxes and the kinematic obstacle: push out along the smallest overlap.
-    auto separate = [&](const Aabb& box) {
+    auto separate = [&](const Aabb& box, const SurfaceMaterial* surface = nullptr) {
         Vec3 normal{};
         float depth = 0.f;
         if (!separation({p - h, p + h}, box, normal, depth)) return;
         p = p + normal * depth;
-        contact(body, normal, index);
+        contact(body, normal, index, surface);
     };
     for (const auto& box : world.boxes())
-        if (box.layer & mask) separate(box.bounds);
+        if (box.layer & mask) separate(box.bounds, box.material ? &*box.material : nullptr);
     if (obstacle) separate(*obstacle);
 }
 
@@ -306,6 +313,7 @@ bool DynamicBodies::step(CollisionWorld& world, float seconds, const Aabb* obsta
     substeps = std::min(substeps, 16);
     const float dt = seconds / float(substeps);
     std::vector<bool> grounded(bodies_.size(), false);
+    for (auto& body : bodies_) { body.groundFrictionScale = 1.f; body.contactedGround = false; }
     for (int s = 0; s < substeps; ++s) {
         for (std::size_t i = 0; i < bodies_.size(); ++i) {
             auto& body = bodies_[i];
@@ -326,7 +334,7 @@ bool DynamicBodies::step(CollisionWorld& world, float seconds, const Aabb* obsta
         if (body.state.grounded) {
             // Ground friction slows horizontal motion; balls roll far.
             const float speed = std::sqrt(v.x * v.x + v.z * v.z);
-            const float slow = body.settings.friction * gravity * seconds * (body.settings.shape == BodyShape::Ball ? 0.08f : 1.f);
+            const float slow = body.settings.friction * body.groundFrictionScale * gravity * seconds * (body.settings.shape == BodyShape::Ball ? 0.08f : 1.f);
             const float keep = speed > slow ? (speed - slow) / speed : 0.f;
             v.x *= keep; v.z *= keep;
             if (length(v) < 0.05f) v = {};
