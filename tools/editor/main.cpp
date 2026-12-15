@@ -206,7 +206,7 @@ public:
             if (index >= 0 && static_cast<std::size_t>(index) < session_.placements().size()) {
                 auto args = objectJson(); args.obj["id"] = stringJson(session_.placements()[index].id);
                 invoke("level_select", args);
-                showTab(0);
+                if (tab_ != 5) showTab(0); // Keep the physics inspector while comparing objects.
             }
         });
         auto& assets = panel({12,338,250,272},"BAUSTEINE"); assetsPanel_ = &assets;
@@ -283,12 +283,13 @@ public:
         snapTool_->tooltip="Raster: 25 cm beim Schieben, 15 Grad beim Drehen, 10 % bei Größe";
         static_cast<editor_style::Button*>(snapTool_)->role=editor_style::ButtonRole::Tab;
 
-        // Right: five tabs instead of one crowded panel.
-        const char* tabNames[tabCount] = {"Objekt", "Welt", "Räume", "Dinge", "Spiel"};
+        // Right: focused tabs instead of one crowded panel.
+        const char* tabNames[tabCount] = {"Objekt", "Welt", "Räume", "Dinge", "Spiel", "Physik"};
         const char* tabTips[tabCount] = {"Das ausgewählte Objekt verschieben, drehen, kopieren oder löschen",
                                   "Einen Dungeon erzeugen und einstellen", "Einzelne Räume ändern und festlegen, was darin erscheint",
                                   "Möbel, Türen, Werkzeug, Kisten und Lampen aus Mittelalter, Antike und Moderne",
-                                  "Bälle und Kisten, die fallen und rollen, und Auslöser, die etwas melden"};
+                                  "Bälle und Kisten, die fallen und rollen, und Auslöser, die etwas melden",
+                                  "Gewicht, Abprallen und Reibung des gewählten Körpers ändern"};
         for (int i = 0; i < tabCount; ++i) {
             tabButtons_[i] = &button(uiRoot.root, {826.f + i*tabStep, 68, tabWidth, 28}, tabNames[i], [this, i]{ showTab(i); });
             tabButtons_[i]->tooltip = tabTips[i]; tabButtons_[i]->fontScale = 1.f;
@@ -302,6 +303,7 @@ public:
         buildJointTab();
         buildServoTab();
         buildBreakTab();
+        buildPhysicsTab();
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
@@ -323,7 +325,7 @@ public:
         // grow in both directions but cap vertical expansion to stay compact.
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
-        for (auto* p : {generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, breakTab_, help_, consolePanel_})
+        for (auto* p : {generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, breakTab_, physicsTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -429,9 +431,9 @@ public:
             control->fontScale = editor_style::typography(1.f, uiRoot.scale);
             cameraRight -= controlWidth+4.f;
         }
-        for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, breakTab_})
+        for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, breakTab_, physicsTab_})
             panel->rect = layout.inspector();
-        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, breakTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, servoTab_, breakTab_, physicsTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -666,7 +668,8 @@ public:
         if (tab_!=1 && tab_!=2) {
             if (auto id=pickPlacement(x,y)) {
                 auto args=objectJson();args.obj["id"]=stringJson(*id);
-                showTab(0);invoke("level_select",args);
+                if (tab_ != 5) showTab(0);
+                invoke("level_select",args);
                 if (sceneList_->selected.get()>=0) sceneList_->ensureVisible(sceneList_->selected.get());
                 return;
             }
@@ -832,6 +835,7 @@ public:
         if (jointTab_->visible && axis >= 0 && axis < int(jointOffsets_.size())) field=jointOffsets_[std::size_t(axis)];
         if (jointTab_->visible && axis >= 7 && axis < 10) field=jointSpringFields_[std::size_t(axis-7)];
         if (breakTab_->visible && axis >= 10 && axis < 12) field=breakFields_[std::size_t(axis-10)];
+        if (physicsTab_->visible && axis >= 12 && axis < 15) field=physicsFields_[std::size_t(axis-12)];
         if (servoTab_->visible && axis >= 3 && axis < 7) field=servoFields_[std::size_t(axis-3)];
         if (!field) return false;
         if (!field->enabled || value.empty()) return false;
@@ -875,10 +879,19 @@ private:
     std::string headerBase_;
     // World generator panel (shares the inspector's place).
     ui::Panel *objectTab_ = nullptr, *generator_ = nullptr, *roomsTab_ = nullptr, *help_ = nullptr;
-    static constexpr int tabCount = 5;
+    static constexpr int tabCount = 6;
     static constexpr float tabStep = 56.8f, tabWidth = 53.f;
     ui::Button *tabButtons_[tabCount]{}, *apply_ = nullptr;
     int tab_ = 0;
+    ui::Panel* physicsTab_ = nullptr;
+    ui::ListBox* physicsBodies_ = nullptr;
+    ui::Label *physicsSelection_ = nullptr, *physicsStatus_ = nullptr, *physicsShape_ = nullptr;
+    ui::Button *physicsApply_ = nullptr, *physicsReset_ = nullptr;
+    ui::Checkbox* physicsCcd_ = nullptr;
+    std::array<ui::LineEdit*, 3> physicsFields_{};
+    Json physicsBodyRows_;
+    std::string physicsPlacement_;
+    bool loadingPhysics_ = false;
     ui::Label* roomStats_ = nullptr;
     ui::Button *generate_ = nullptr, *reroll_ = nullptr, *clearWorld_ = nullptr;
     ui::ComboBox* era_ = nullptr;
@@ -1019,6 +1032,8 @@ private:
         tab_ = index;
         objectTab_->visible = index == 0; generator_->visible = index == 1; roomsTab_->visible = index == 2;
         thingsTab_->visible = index == 3; gameTab_->visible = index == 4;
+        physicsTab_->visible = index == 5;
+        if (index == 5) refreshPhysics();
         jointTab_->visible = false;
         servoTab_->visible = false;
         breakTab_->visible = false;
@@ -1430,6 +1445,104 @@ private:
         jointList_->selected.onChanged().connect([this]{ loadJointMotorPreset(); updateJointControls(); });
     }
 
+    // The inspector works on the chosen placement, not the shared asset. Its
+    // data comes from the same read/write commands exposed to console and MCP.
+    void buildPhysicsTab() {
+        auto& panel = tabPanel("PHYSIK DES OBJEKTS");
+        physicsTab_ = &panel;
+        physicsSelection_ = &addLabel(panel,{0,0,266,20},"",1.15f);
+        addLabel(panel,{0,29,266,18},"Körper im Objekt:",1.f);
+        physicsBodies_ = &panel.add<ui::ListBox>();
+        physicsBodies_->rect = {0,50,266,78}; physicsBodies_->itemHeight=24; physicsBodies_->fontScale=1.f;
+        physicsBodies_->tooltip = "Bei mehreren Körpern kannst du jeden einzeln einstellen.";
+        physicsShape_ = &addLabel(panel,{0,138,266,20},"",1.f);
+        const char* names[] = {"Masse (kg)", "Abprallen (0-1)", "Reibung (0-1)"};
+        const char* tips[] = {"Wie schwer ist der Körper? 0,05 bis 1000 kg.",
+            "0: springt nicht zurück. 1: maximal elastisch. Freie Zahl von 0 bis 1.",
+            "0: gleitet leicht. 1: viel Reibung. Freie Zahl von 0 bis 1."};
+        for (int i=0; i<3; ++i) {
+            addLabel(panel,{0,float(170+i*38),135,20},names[i],1.f);
+            auto& field = panel.add<ui::LineEdit>(); field.rect = {138,float(164+i*38),128,28};
+            field.maxLength=24; field.selectAllOnFocus=true; field.tooltip=tips[i];
+            physicsFields_[i]=&field;
+        }
+        physicsCcd_ = &panel.add<ui::Checkbox>(); physicsCcd_->rect={0,282,266,25};
+        physicsCcd_->label = "Schutz vor Durchrutschen"; physicsCcd_->fontScale=1.f;
+        physicsCcd_->tooltip = "Bullet: schützt schnelle Körper vor dem Durchqueren dünner Wände.";
+        physicsApply_ = &button(panel,{0,319,266,30},"Physik übernehmen",[this]{applyPhysics(false);});
+        physicsReset_ = &button(panel,{0,355,266,28},"Bausteinwerte zurück",[this]{applyPhysics(true);});
+        physicsReset_->fontScale=1.f;
+        physicsReset_->tooltip = "Entfernt nur die eigenen Werte dieses Körpers; danach gelten wieder die Baustein-/Variantenwerte.";
+        physicsStatus_ = &addLabel(panel,{0,394,266,20},"",1.f);
+        button(panel,{0,429,130,28},"Spiel-Bausteine",[this]{showTab(4);}).tooltip="Neue Körper und Auslöser anlegen.";
+        button(panel,{136,429,130,28},"Verbindungen",[this]{showTab(4);gameTab_->visible=false;jointTab_->visible=true;refreshJoints();});
+        physicsBodies_->selected.onChanged().connect([this]{if(!loadingPhysics_) loadPhysicsFields();});
+    }
+    const Json* selectedPhysicsBody() const {
+        const int row = physicsBodies_->selected.get();
+        return row>=0 && row<int(physicsBodyRows_.arr.size()) ? &physicsBodyRows_.arr[std::size_t(row)] : nullptr;
+    }
+    void refreshPhysics() {
+        if (!physicsBodies_) return;
+        loadingPhysics_=true;
+        const auto* previous = selectedPhysicsBody();
+        const std::string entity = previous && physicsPlacement_==session_.selection() ? previous->at("entity").str : "";
+        physicsPlacement_=session_.selection();
+        physicsBodyRows_=Json{}; physicsBodies_->items.clear();
+        Json result; std::string error; auto args=objectJson(); args.obj["id"]=stringJson(physicsPlacement_);
+        if (!physicsPlacement_.empty() && session_.call("body_inspect",args,result,error))
+            physicsBodyRows_=result.at("bodies");
+        int selected = physicsBodyRows_.arr.empty() ? -1 : 0;
+        for (std::size_t i=0; i<physicsBodyRows_.arr.size(); ++i) {
+            const auto& item=physicsBodyRows_.arr[i];
+            physicsBodies_->items.push_back(item.at("entity").str + (item.at("stationary").boolean ? " (fest)" : " (beweglich)"));
+            if(item.at("entity").str==entity) selected=int(i);
+        }
+        physicsBodies_->selected=selected;
+        physicsSelection_->text=physicsPlacement_.empty() ? "Wähle links ein Objekt" : physicsPlacement_;
+        physicsSelection_->tooltip=physicsPlacement_;
+        loadingPhysics_=false;
+        loadPhysicsFields();
+    }
+    void loadPhysicsFields() {
+        const auto* item=selectedPhysicsBody();
+        const bool moving=item && !item->at("stationary").boolean;
+        const bool editing=moving && !session_.play().running();
+        physicsShape_->text=item ? std::string(item->at("shape").str=="ball" ? "Kugel" : "Kiste")+(moving ? " - fällt und rollt" : " - bleibt fest") : "Kein Physik-Körper vorhanden";
+        const char* keys[]={"mass","bounce","friction"};
+        for (int i=0;i<3;++i) {
+            physicsFields_[i]->enabled=editing;
+            physicsFields_[i]->text=moving ? numberText(item->at("properties").at(keys[i]).number) : "";
+        }
+        physicsCcd_->enabled=editing; physicsCcd_->checked=moving && item->at("properties").at("ccd").boolean;
+        physicsApply_->enabled=editing;
+        physicsReset_->enabled=editing && item->at("overridden").boolean;
+        physicsStatus_->text=session_.play().running() ? "Zum Ändern: Spiel stoppen" : !moving ? "Wähle einen beweglichen Körper" :
+            item->at("overridden").boolean ? "Eigene Werte (nur dieses Objekt)" : "Werte vom Baustein";
+    }
+    void applyPhysics(bool reset) {
+        const auto* item=selectedPhysicsBody();
+        if(!item || item->at("stationary").boolean || session_.play().running()) return;
+        auto args=objectJson(); args.obj["id"]=stringJson(physicsPlacement_);
+        args.obj["entity"]=item->at("entity");
+        if(reset) args.obj["properties"]=Json{};
+        else {
+            // Preserve full underlying precision for untouched fields; the
+            // GUI's readable formatting must never silently round other values.
+            const auto& original=item->at("properties");
+            const char* keys[]={"mass","bounce","friction"};
+            std::array<double,3> values{};
+            for(int i=0;i<3;++i) {
+                const auto parsed=servoNumber(physicsFields_[i]); if(!parsed) return;
+                const double previous=original.at(keys[i]).number;
+                values[i]=physicsFields_[i]->text.get()==numberText(previous) ? previous : *parsed;
+            }
+            const fuhgame::project::LevelBodyProperties properties{values[0],values[1],values[2],physicsCcd_->checked.get()};
+            if(!properties.valid()) {say("Masse: 0,05 bis 1000 kg. Abprallen und Reibung: 0 bis 1.");return;}
+            args.obj["properties"]=fuhgame::project::levelBodyPropertiesJson(properties);
+        }
+        invoke("body_set_properties",args);
+    }
     void buildBreakTab() {
         auto& pane=tabPanel("BRECHBARE VERBINDUNGEN");
         breakTab_=&pane;
@@ -2594,6 +2707,7 @@ private:
     }
     /// Plain-language confirmation of a UI action (the console shows raw JSON).
     std::string friendly(const std::string& name, const Json& result) const {
+        if (name == "body_set_properties") return result.at("properties").isNull() ? "Bausteinwerte wiederhergestellt." : "Physik geändert - nur für diesen Körper. Drück Spielen und probiere es aus.";
         if (name == "joint_create") return "Verbunden! Drück Spielen und probiere es aus.";
         if (name == "joint_set_servo") return "Ziel und Regeln geändert. Speichern sichert das Level.";
         if (name == "game_joint_servo") return "Ziel im Spiel geändert.";
@@ -2658,6 +2772,7 @@ private:
         refreshJoints();
         refreshServos();
         refreshBreaks();
+        refreshPhysics();
         Json info; std::string error;
         assets_->items.clear(); assetIds_.clear();
         const auto& world = session_.level().world;
@@ -2888,7 +3003,7 @@ int main(int argc, char** argv) {
         std::cerr << "Usage: fuhgame_editor [PROJECT_DIR] [--new FOLDER [--name NAME] [--template leer|dungeon]] [--projects DIR]\n"
                      "       [--size WIDTH HEIGHT] [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL]\n"
                      "       [--room N] [--rule N] [--view-click X Y] [--view-orbit DX DY] [--view-pan DX DY] [--view-zoom STEPS]\n"
-                     "       [--joint-select first|second|kind|axis|pivot|motor|servo-joint|servo-trigger|servo-phase ROW] [--joint-offset X|Y|Z VALUE] [--servo-value target|speed|effort|rule VALUE] [--spring-value stiffness|damping|equilibrium VALUE] [--break-value force|torque VALUE]\n"
+                     "       [--joint-select first|second|kind|axis|pivot|motor|servo-joint|servo-trigger|servo-phase ROW] [--joint-offset X|Y|Z VALUE] [--servo-value target|speed|effort|rule VALUE] [--spring-value stiffness|damping|equilibrium VALUE] [--break-value force|torque VALUE] [--body-value mass|bounce|friction VALUE]\n"
                      "       [--object-click ID] [--gizmo-drag X|Y|Z|Alle AMOUNT] [--gizmo-cancel X|Y|Z|Alle AMOUNT]  OR  --mcp PROJECT_DIR\n"
                      "       [--resize-from WINDOW_W WINDOW_H FRAMEBUFFER_W FRAMEBUFFER_H] (repeatable, screenshot only)\n"
                      "Without PROJECT_DIR the start screen creates or opens a project.\n";
@@ -2954,6 +3069,13 @@ int main(int argc, char** argv) {
             if (end == argv[i+2] || *end != '\0' || row < 0 || row > (field == "kind" ? 9 : 7) ||
                 (field != "first" && field != "second" && field != "kind" && field != "axis" && field != "pivot" && field != "motor" && field != "servo-joint" && field != "servo-trigger" && field != "servo-phase")) return 2;
             clicks.push_back({10,field,float(row)}); i+=2;
+        }
+        else if (arg == "--body-value" && i+2 < argc) {
+            const std::string field=argv[i+1];
+            const std::array<std::string,3> names{"mass","bounce","friction"};
+            const auto found=std::find(names.begin(),names.end(),field);
+            if(found==names.end()) return 2;
+            clicks.push_back({11,argv[i+2],float(12+int(found-names.begin()))});i+=2;
         }
         else if (arg == "--break-value" && i+2 < argc) {
             const std::string field=argv[i+1];

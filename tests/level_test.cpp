@@ -1,4 +1,5 @@
 #include <fuhgame/project/level_scene.hpp>
+#include <fuhgame/project/game_components.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 
 #include <cmath>
@@ -478,6 +479,42 @@ int main() {
         if (!check(!decodeLevel(fuhglgraphics::io::writeJson(malformedJointDocument),manifest,jointReloaded,error) &&
                    jointReloaded.joints[0].id=="link", "Reject malformed pivot, preserve output",error)) return 1;
     }
-    std::cout << "Level modes, deterministic overrides, document paths, prefab hierarchy and rollback passed\n";
+    // Inspector overrides survive the JSON roundtrip, apply after variants,
+    // and address separate entities of reusable, multi-body prefabs.
+    if (!registerGameComponents(schemas,error)) return 1;
+    manifest.assets.push_back({"pair","prefabs/pair.json"});
+    manifest.assets.push_back({"variant","prefabs/pair-variant.json"});
+    Prefab pair; pair.id="pair";
+    pair.entities={{"left","",{{"scene.transform",1,json("{}")},{"physics.body",1,json(R"({"mass":2})")}}},
+                   {"right","left",{{"scene.transform",1,json(R"({"translation":[2,0,0]})")},{"physics.body",1,json(R"({"mass":3})")}}}};
+    PrefabVariant pairVariant; pairVariant.id="pair-variant"; pairVariant.basePrefabId="pair";
+    pairVariant.overrides={{"left","physics.body","mass",json("5")}};
+    if (!encodePrefab(pair,schemas,manifest,encoded,error) || !write(root/"prefabs/pair.json",encoded) ||
+        !encodeVariant(pairVariant,pair,schemas,manifest,encoded,error) || !write(root/"prefabs/pair-variant.json",encoded)) return 1;
+    auto bodyLevel=authored; bodyLevel.authored[0].prefabAssetId="pair"; bodyLevel.authored[0].variantAssetId="variant";
+    bodyLevel.authored[0].bodyProperties["left"]={.05,.125,.875,false};
+    auto otherBody=bodyLevel.authored[0]; otherBody.id="other-pair"; otherBody.bodyProperties.clear();
+    bodyLevel.authored.push_back(otherBody);
+    if (!check(encodeLevel(bodyLevel,manifest,encoded,error) && decodeLevel(encoded,manifest,reopened,error) &&
+        encodeLevel(reopened,manifest,roundtrip,error) && encoded==roundtrip && instantiate(reopened), "Body override roundtrip and materialize",error)) return 1;
+    auto materializedBody=[&](const std::string& placementId,const std::string& entityId) {
+        return registry.get<GameBody>(instance.placements.at(placementId).entities.at(entityId));
+    };
+    const auto* overriddenBody=materializedBody("manual","left");
+    if (!check(overriddenBody && overriddenBody->mass==.05 && overriddenBody->friction==.875 && !overriddenBody->continuousCollision &&
+        materializedBody("manual","right")->mass==3 && materializedBody("other-pair","left")->mass==5 &&
+        materializedBody("other-pair","right")->mass==3, "Independent entity and variant values",error)) return 1;
+    auto staleBody=bodyLevel; staleBody.authored[0].bodyProperties["missing"]={};
+    const auto previousBodyRoot=instance.root; const auto previousCount=registry.size();
+    if (!check(!instantiate(staleBody) && instance.root==previousBodyRoot && registry.size()==previousCount && graph.childCount()==2,
+        "Stale override rolls back all new entities",error)) return 1;
+    auto invalidBody=bodyLevel; invalidBody.authored[0].bodyProperties["left"].mass=std::numeric_limits<double>::quiet_NaN();
+    if (!check(!validateLevel(invalidBody,manifest,error), "Non-finite mass rejected",error)) return 1;
+    Json bodyJson;
+    if (!fuhglgraphics::io::parseJson(encoded,bodyJson)) return 1;
+    bodyJson.obj["authored"].arr[0].obj["bodyProperties"].obj["left"].obj["ccd"]=json("1");
+    if (!check(!decodeLevel(fuhglgraphics::io::writeJson(bodyJson),manifest,reopened,error) && reopened.authored[0].bodyProperties.at("left").mass==.05,
+        "Invalid body property JSON preserves previous level",error)) return 1;
+    std::cout << "Level modes, deterministic overrides, document paths, prefab hierarchy, body overrides and rollback passed\n";
     return 0;
 }

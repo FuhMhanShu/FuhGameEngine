@@ -1013,12 +1013,42 @@ Undo/Redo, SDK, GUI/MCP/Player. Native Simulation benötigt Bullet.
 | P1 – Starrkörper (teilweise geliefert) | Statisch, dynamisch, kinematisch; Box, Kugel, Kapsel, Zylinder, konvexe Hülle, zusammengesetzte Formen; Masse, Schwerpunkt, Trägheit, Gravitation, Reibung, Restitution; lineare und Winkelgeschwindigkeit, Dämpfung, Kräfte, Impulse und Drehmomente | Fallen, Rollen, Kippen, Stapeln, Impulse, Kollision mit gedrehten Körpern; stabile Handles nach Entfernen |
 | P2 – Welt und Abfragen (teilweise geliefert) | Statische Dreiecksnetze, Terrain und CollisionWorld-Brücke einschließlich Türen und residenten Chunks vorhanden; Layer/Masken und Raycast; Dynamische Runtime-Objekte und Kontakt-Normalen integriert; native Character-Sweeps und exakte diskrete Sensoren und translatorische Starrkörper-CCD vorhanden; Sensor-/Rotations-CCD offen | Terrain/Fallback, Mesh-Raycasts, Türen, entladene/neugeladene Chunks und Körper auf Dreiecksflächen getestet; Runtime-Rollbewegung, Plattform entfernen, Character-Parcours, exakte diskrete Trigger und Play/Stop lokal geprüft; CCD gegen dünne Wände/Mesh/Terrain lokal geprüft; Sensor-/Rotations-CCD, weitere Kontakt-Ereignisse und Plattform-CI offen |
 | P3 – Gelenke (P3.10 geliefert) | Fest und Scharnier mit optionalen Grenzen, statischen Box-Halterungen und versetztem Pivot sowie drehmomentbegrenzten Scharniermotoren und kraftbegrenzten Schiebern in SDK, Level, Runtime, Editor und MCP; Positionsservos, freie Trigger-Zuordnungen und physikalische Mitfahrt in der Runtime; freie Kugelgelenke, axiale Feder/Dämpfer und brechbare Verbindungen mit N/N·m-Schwellen und Runtime-Events | Pendel, Tür, Kette, Aufzug und Scharniermotor; Mitfahrt, Absprung, Kollision und Sensor-Endpose; freie räumliche Drehung und Punktbindung; Feder-Ruhelage und Dämpfung; Kraft-/Momentbruch und Ereignisse; Constraint-Lebensdauer/Entfernen eines Körpers |
-| P4 – Editor, SDK und KI | Physik-Reiter, Form-Vorschau, Material-Presets, Drag-and-Drop, Collider-/Kontakt-/Ray-Debug, Gizmos, gemeinsamer Inspector-/MCP-Command, Undo/Redo | Echter Editor-Smoke, Speichern/Öffnen/Play/Stop, unveränderte Quelldateien, Screenshots bei großen/kleinen Fenstern |
+| P4 – Editor, SDK und KI (P4.1 geliefert) | Zentraler Physik-Reiter: Instanzwerte für Masse, Rückprall, Reibung, CCD, gemeinsame Inspector-/MCP-Commands, Undo/Redo; Form-Vorschau, Material-Presets, Collider-/Kontakt-/Ray-Debug und erweiterte Gizmos folgen | `project_level`, `editor_session`, SDK, echter Editor-Smoke, Speichern/Öffnen/Play/Stop, unveränderte Quelldateien, Screenshots bei großen/kleinen Fenstern |
 | P5 – Erweiterungen | Ragdolls auf Skeletten und erweiterte Plattformmechaniken, einfache Fahrzeug-Constraints; später Soft Bodies/Stoff nur bei tatsächlichem Bedarf | Ragdoll fällt plausibel; Performance separat belegt; optionale Features belasten kleine Projekte nicht |
 
 P0–P4 bilden das nächste abgegrenzte Arbeitspaket. P5 kann nachgeliefert
 werden, damit Asset-Browser und weitere Editor-Roadmap nicht durch optionale
 Spezialfunktionen blockiert werden.
+
+## P4.1 – Zentraler Physik-Inspector
+
+Die bisherige Erstellung im Reiter **Spiel** bleibt erhalten. Der neue Reiter
+**Physik** bearbeitet existierende, dynamische Körper über ihre Placement- und
+Prefab-Entity-ID. Bei mehreren Bodies in derselben Instanz sind diese einzeln
+wählbar. `LevelBodyProperties` kapselt validierte Werte in SI-Einheiten bzw.
+dimensionslosen Koeffizienten; derselbe Parser wird für gespeicherte Level und
+Editor-Kommandos benutzt. `instantiateLevel` überträgt Instanzwerte auf die
+aufgelöste `GameBody`-Komponente vor `collectGameObjects` und `PlayObjects::build`.
+Damit gelten sie in der GL-freien Vorschau, im Bullet- oder Lightweight-Spiel
+und im Player, ohne globale Änderungen an wiederverwendeten Prefabs.
+
+Die Instanzwerte haben Vorrang vor Varianten, Änderungen und Rücksetzen sind
+normale `DocumentEdit`-Transaktionen. Ungültige Entity-IDs oder feste Körper
+scheitern atomar. Die GUI nimmt Komma oder Punkt als Dezimalzeichen an,
+Tooltips erklären Einheiten und frei wählbare Grenzen. Unbearbeitete
+Textfelder bewahren die ursprünglichen Werte. Kein automatischer Umbau der
+Collider oder Umwandlung von statisch zu dynamisch. Form-Vorschau/-Bearbeitung,
+Materialvorlagen, Gelenk-Gizmos und Debug-Daten werden separat geliefert.
+
+![Physik-Inspector bei schmalem Editorfenster](../images/editor-physics-inspector-small.png)
+
+![Schreibgeschützter Inspector während des Spiels](../images/editor-physics-inspector-play.png)
+
+[Tutorial 16](../tutorials/16-physik-inspector.md) und die
+[Level-Referenz](levels.md#körper-eigenschaften-je-instanz-optionales-feld-seit-p41)
+erklären Bedienung und Datenaustausch. Die Screenshots entstehen im realen
+EGL-Framebuffer des Editors: `tools/editor/smoke.py` bearbeitet eine Kopie,
+prüft die andere Kopie desselben Prefabs, speichert explizit und testet Player/MCP.
 
 ## Daten und Editor-Bedienung
 

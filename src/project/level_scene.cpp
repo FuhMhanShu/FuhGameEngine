@@ -1,4 +1,5 @@
 #include <fuhgame/project/level_scene.hpp>
+#include <fuhgame/project/game_components.hpp>
 #include "document_files.hpp"
 #include "document_validation.hpp"
 #include "node_transform.hpp"
@@ -131,6 +132,23 @@ bool instantiateLevel(const LevelDocument& level, const Manifest& manifest,
                 projectRoot, database, sceneFactories, bindings, anchor, target.entities, error)) {
                 rollback();
                 return fail(error, "Placement " + placement.id + ": " + error);
+            }
+            // Overrides are applied only to the new instance after all prefab
+            // and variant fields resolve. The same transaction builds the
+            // editor preview and standalone player; unrelated instances and
+            // prefab documents remain untouched. Roll back on stale entity IDs.
+            for (const auto& entry : placement.bodyProperties) {
+                const auto found = target.entities.find(entry.first);
+                auto* body = found == target.entities.end() ? nullptr : registry.get<GameBody>(found->second);
+                if (!body || body->stationary || !entry.second.valid()) {
+                    rollback();
+                    return fail(error, "Placement " + placement.id + ": body override needs a dynamic body entity: " + entry.first);
+                }
+                const auto& settings = entry.second;
+                body->mass = settings.mass;
+                body->bounce = settings.bounce;
+                body->friction = settings.friction;
+                body->continuousCollision = settings.continuousCollision;
             }
         }
         output = std::move(candidate);

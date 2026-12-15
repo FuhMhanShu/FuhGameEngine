@@ -110,6 +110,16 @@ null für unzerbrechlich. `game_state` und `game_step` zeigen
 `broken`, `load` und die einmaligen Ereignisse
 `jointBreakEvents` der Spielsitzung. [Tutorial 15](15-brechbare-verbindungen.md).
 
+### Physik-Inspector (P4.1)
+
+`body_inspect {"id":"crate-1"}` listet die wirksamen Werte und Entity-IDs
+für alle Körper der Platzierung. `body_set_properties` übernimmt vier
+validierte Instanzwerte, z. B.
+`body_set_properties {"id":"crate-1","entity":"base","properties":{"mass":4.125,"bounce":0.125,"friction":0.875,"ccd":false}}`.
+`properties: null` setzt einen vorhandenen Override zurück. Der Befehl ist
+in `command_batch`, Undo/Redo und MCP verfügbar, verändert weder die
+Prefab-Datei noch laufende Physikkörper. [Tutorial 16](16-physik-inspector.md).
+
 **Für eigene physikalische Spielmechaniken:** [Tutorial 11: Ziele und Auslöser](11-mechaniken-und-ziele.md).
 
 **Zurück zur Übersicht:** [Alle Tutorials](../README.md)

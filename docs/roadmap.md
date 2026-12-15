@@ -87,6 +87,18 @@ auch für Kinder verständlich sein; komplexe Optionen bleiben freiwillig.
    Lieferkriterien oben. M4-Restarbeiten (z. B. Audio-Backend) bleiben davon
    unabhängige Runtime-Aufgaben.
 
+## Physik-Editor: P4-Ausbaustufen
+
+| Teilstufe | Umfang |
+| --- | --- |
+| P4.1 – geliefert | Physik-Inspector für dynamische Körper: einzelne Instanzwerte, freie Eingabe, Rücksetzen, gemeinsame GUI/MCP-Commands, Undo/Redo |
+| P4.2 | Kollisionsformen und visuelle Form-Vorschau |
+| P4.3 | Optionale Materialvorlagen mit frei editierbaren Werten |
+| P4.4 | Grafische Gelenkbearbeitung und Gizmos |
+| P4.5 | Sichtbare Collider, Kräfte/Kontakte und Raycast-Debug |
+| P4.6 | KI-Steuerung und Bedienungsoptimierung |
+| P4.7 | Integrationstests, genreunabhängige Beispielwelten, Tutorials |
+
 ## M4: Laufzeitbausteine – Stand
 
 Der Ausbau der 3D-Physik wird als [eigenes Paket](concepts/physics-engine.md)

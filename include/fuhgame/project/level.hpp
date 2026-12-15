@@ -25,11 +25,27 @@ struct LevelTransform {
     std::array<double, 3> scale{1, 1, 1};
 };
 
+/// Instance-local physical properties of a dynamic prefab body. A replacement
+/// is complete; absence inherits the resolved prefab/variant. No asset is edited.
+struct LevelBodyProperties {
+    double mass = 1.0;       ///< kg, 0.05 .. 1000
+    double bounce = 0.3;     ///< restitution 0 .. 1
+    double friction = 0.5;    ///< friction 0 .. 1
+    bool continuousCollision = true;
+    bool valid() const noexcept;
+};
+/// Shared strict representation for level serialization and editor commands.
+fuhglgraphics::io::Json levelBodyPropertiesJson(const LevelBodyProperties& properties);
+bool parseLevelBodyProperties(const fuhglgraphics::io::Json& value, LevelBodyProperties& output, std::string& error);
+
 struct LevelPlacement {
     std::string id;
     std::string prefabAssetId;  ///< Logical manifest ID of a prefab JSON document.
     std::string variantAssetId; ///< Optional logical manifest ID of a variant document.
     LevelTransform transform;
+    /// Key is the stable prefab entity ID; multiple bodies in a prefab can
+    /// be independently configured. Applied after prefab variant resolution.
+    std::map<std::string, LevelBodyProperties> bodyProperties;
 };
 
 /// The generator is a registered native strategy, never executable data.

@@ -80,7 +80,7 @@ vertrauenswürdige Module, nicht beliebige ausführbare Asset-Daten.
 
 Die GL-3.3-Oberfläche nutzt die gepinnten FuhGlGraphics-Widgets und den FuhGLCore-ForwardRenderer. Projekt, Startlevel, Platzierungen, Prefab-Entity-IDs und vorhandene Manifest-Assets sind sichtbar. Der Viewport zeichnet bewusst farbige Platzhalter aus dem tatsächlich materialisierten Node-Teilbaum, noch keine importierten Spielmodelle. Die neun TRS-Werte im Reiter „Objekt“ werden mit „Übernehmen“ als ein Command übernommen.
 
-Aufbau des Fensters (Referenzgröße 1120 × 720, dynamisch skalierbar): oben Titel, Status (Projekt, Level, gespeichert/Spiel läuft) und die Knöpfe Spielen/Stopp, Pause/Weiter, Rückgängig, Wiederholen, Speichern und Hilfe; links „Szene“ (Platzierungen) und „Bausteine“ (Manifest-Assets); in der Mitte die „3D-Ansicht“; rechts die Reiter „Objekt“ (Inspector), „Welt“ (Dungeon-Generator), „Räume“ (Raum-Overrides und Spawn-Regeln), „Dinge“ (Epochen-Objekte) und „Spiel“ (Bälle, Kisten, Auslöser); unten „Meldungen“ mit Befehlszeile. Knöpfe haben Tooltips, Meldungen erscheinen als deutsche Sätze (Konsolenbefehle zeigen `OK >`/`FEHLER >` mit JSON). Tastenkürzel: Strg+Z, Strg+Y, Strg+S, Entf (Objekt löschen), Esc (Hilfe schließen). Der Laufzeitpfad für Spiele bleibt GL 3.1. Details zur [Fensteranpassung, Mausumrechnung und 3D-Projektion](editor-window.md) mit Screenshots und Regressionstests. Die [frei steuerbare Editor-Kamera](editor-camera.md) bietet Drehen, Verschieben, Zoom, Übersicht und Objekt-Fokus getrennt vom Spiel.
+Aufbau des Fensters (Referenzgröße 1120 × 720, dynamisch skalierbar): oben Titel, Status (Projekt, Level, gespeichert/Spiel läuft) und die Knöpfe Spielen/Stopp, Pause/Weiter, Rückgängig, Wiederholen, Speichern und Hilfe; links „Szene“ (Platzierungen) und „Bausteine“ (Manifest-Assets); in der Mitte die „3D-Ansicht“; rechts die Reiter „Objekt“ (Inspector), „Welt“ (Dungeon-Generator), „Räume“ (Raum-Overrides und Spawn-Regeln), „Dinge“ (Epochen-Objekte), „Spiel“ (Bälle, Kisten, Auslöser) und „Physik“ (Eigenschaften ausgewählter Körper); unten „Meldungen“ mit Befehlszeile. Knöpfe haben Tooltips, Meldungen erscheinen als deutsche Sätze (Konsolenbefehle zeigen `OK >`/`FEHLER >` mit JSON). Tastenkürzel: Strg+Z, Strg+Y, Strg+S, Entf (Objekt löschen), Esc (Hilfe schließen). Der Laufzeitpfad für Spiele bleibt GL 3.1. Details zur [Fensteranpassung, Mausumrechnung und 3D-Projektion](editor-window.md) mit Screenshots und Regressionstests. Die [frei steuerbare Editor-Kamera](editor-camera.md) bietet Drehen, Verschieben, Zoom, Übersicht und Objekt-Fokus getrennt vom Spiel.
 
 Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nutzt newline-delimited JSON-RPC 2.0 mit `initialize`, `ping`, `tools/list` und `tools/call`. Beide verwenden dieselbe Session und dieselben stabilen IDs, Validierungen und Commands. Kein Fernzugriff auf eine bereits geöffnete GUI und keine gleichzeitige Bearbeitung desselben Projektordners: der MCP-Host öffnet eine eigene Session. Der Host akzeptiert keine beliebigen Pfade oder ausführbaren Skripte. `project_save` schreibt das Manifest (nur wenn geändert) und das Startlevel; alle anderen Commands bleiben im Speicher. Einzige Ausnahme sind die von `geo_import` heruntergeladenen Dateien. Undo/Redo laufen über die `CommandStack` aus FuhGlGraphics: jede Dokumentänderung ist ein Command mit vollständigem Vorher-/Nachher-Zustand des Level-Dokuments, begrenzt auf 32 Schritte; ein Log hält die letzten 256 Execute-/Undo-/Redo-Einträge. Ein fehlgeschlagenes Undo oder Redo lässt das Dokument unverändert. Undo/Redo stellen auch die Auswahl wieder her. `command_batch` führt bis zu 64 Edit-Edit-Commands (`level_set_transform`, `level_place`, `level_delete`, `level_duplicate`, `level_snap_to_ground`, `world_set_dungeon`, `world_clear`, `level_set_camera`, `dungeon_room_override`, `dungeon_spawn_rules`, `joint_create`, `joint_delete`, `joint_set_motor`, `joint_set_slider_motor`, `joint_set_servo`) als eine Transaktion aus: alle gelingen und bilden einen Undo-Schritt, sonst ändert sich nichts. Änderungen ohne Wirkung erzeugen keinen Eintrag. Die Replay-Datensätze (`{"cmd", "arguments"}`) aus `command_history` bauen das Dokument auf dem ungespeicherten Ausgangsprojekt in derselben Reihenfolge wieder auf. Generierte Platzierungen werden über Hybrid-Overrides geändert; Generatoren müssen nativ registriert sein (die Shell liefert noch keine Fachgeneratoren mit).
 
@@ -276,6 +276,30 @@ Baustein. Details und reproduzierbare Screenshots: [Physik-Konzept](physics-engi
 ![Kollisionsschutz im Reiter Spiel](../images/physics-ccd-editor.png)
 
 Noch offen: vollständige Rotations-/Sensor-CCD, weitere Gelenktypen, Collider-Gizmos, Aktionen statt Meldungen (M5) und Leistungsabnahme.
+
+### Physik-Inspector (P4.1)
+
+Wähle eine Platzierung in der Szene oder in der 3D-Ansicht und öffne
+**Physik**. Der Reiter bleibt bei der Wahl eines anderen Objekts offen.
+Bei einem Prefab mit mehreren `physics.body`-Entities lässt sich jeder
+Körper einzeln wählen. Feste Halterungen, Auslöser und Objekte ohne
+Physikkörper werden nicht versehentlich als beweglich behandelt.
+Masse (kg), Abprallen und Reibung (je 0–1) sowie der native Kollisionsschutz
+lassen sich frei ändern. Der Befehl `body_set_properties` speichert alle
+vier Werte für genau diese Instanz; `body_inspect` liefert die wirksamen
+Werte samt stabiler Entity-ID und Override-Status. **Bausteinwerte zurück**
+entfernt die Instanzwerte und stellt die Prefab-/Variantenwerte wieder her.
+MCP, Konsole, GUI und Undo/Redo verwenden denselben Dokumentpfad.
+Im Spiel zeigt der Reiter die authored Werte schreibgeschützt. Eine explizite
+Konsolenänderung betrifft nur das nächste Spiel. `game_state` berichtet die
+im laufenden Solver verwendeten Masse-, Rückprall-, Reibungs- und CCD-Werte.
+
+![Zentraler Physik-Inspector bei breitem Editorfenster](../images/editor-physics-inspector.png)
+
+Die Form ist zunächst nur lesbar; die Formbearbeitung und detaillierte
+Collider-Vorschau gehören zur nächsten Stufe. Neue Körper/Auslöser und die
+vorhandenen Verbindungen sind über die beiden Schaltflächen erreichbar.
+[Tutorial 16](../tutorials/16-physik-inspector.md) zeigt den vollständigen Ablauf.
 
 ### Verbindungen
 
