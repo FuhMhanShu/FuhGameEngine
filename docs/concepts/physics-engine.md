@@ -876,6 +876,62 @@ Siehe [Tutorial 13 – Freie Kugelgelenke](../tutorials/13-kugelgelenke.md).
 
 ![Kugelgelenk während der nativen Simulation](../images/editor-ball-joint-play.png)
 
+## P3.9 – Federn und Dämpfer
+
+Eine passive, axial geführte Feder ist eine eigene Verbindung
+(`JointType::Spring` / `kind: "spring"`). Bullet löst sie als
+`btGeneric6DofSpring2Constraint` entlang der lokalen +Z-Achse des
+gemeinsamen Gelenkrahmens (SDK: beliebige räumliche Orientierung,
+Level: X/Y/Z). Die anderen beiden Translationen und alle relativen
+Drehungen sind gesperrt. Anders als ein Motor gibt eine Feder kein
+Zieltempo und keine konstante Kraft vor. In der idealisierten
+eindimensionalen Gleichung wirkt auf B relativ zu A:
+
+`F = -k * (x - x0) - c * v`
+
+- `stiffnessNewtonsPerMeter` (k, N/m): 0 bis 100.000
+- `dampingNewtonSecondsPerMeter` (c, N·s/m): 0 bis 100.000
+- `equilibriumMeters` (x0, m): −1000 bis +1000 relativ zur
+  Ausgangsposition; positives Vorzeichen entlang der Rahmenachse.
+  Bei k=0 hat die Ruhelage keine Kraftwirkung. Beide Koeffizienten
+  dürfen einzeln null sein, nicht gleichzeitig.
+- Optional `travelMeters` wie beim Schieber: untere und obere Grenze
+  mit Null und Ruhelage im Intervall, mindestens 0,01 m breit.
+
+Alle Werte müssen endlich sein. Der Solver begrenzt intern die
+effektive Steifigkeit und Dämpfung abhängig von Zeitschritt und
+Körpermassen; numerisch zu steife Federn werden dadurch weicher, Werte
+im Level werden **nicht** verändert. Die Gleichung ist ein
+Entwurfsmodell, keine Garantie exakter Kräfte bei beliebigen Massen,
+Kollisionen oder großen Zeitschritten. Für hohe Steifigkeit kleinere
+feste Physikticks und geeignete Massen wählen. `JointState.spring`
+liefert die angeforderten Werte; `displacementMeters` und
+`metersPerSecond` messen reale relative Gelenkrahmen. MCP meldet
+`spring`, `displacementMeters`, `linearSpeedMetersPerSecond`
+für aktive Verbindungen. Keine Live-Regelung, keine Winkel- oder
+Rotationsfeder. Keine Kombination mit Motor/Servo auf derselben
+Verbindung, jedoch freie Kombination verschiedener Verbindungen und
+Körper in Netzen (wie bisher eine authored Verbindung je Körperpaar). Native Simulation benötigt Bullet.
+
+GUI: **Spiel → Verbindungen → Feder / Dämpfer**, Eingabefelder für
+k, c und Ruhelage, **Feder ändern** für die gewählte Verbindung. Der
+MCP-/Konsolenbefehl `joint_set_spring` bearbeitet authored Werte
+undo-fähig, auch in einer Batch-Transaktion. Eine bewusste Änderung des
+Dokuments während Play via MCP ändert den laufenden Snapshot nicht;
+erst erneuter Spielstart übernimmt sie. Freie Weggrenzen und Werte
+über `joint_create`, kein implizites Speichern. Es gilt weiterhin
+die Kollisions- und Handle-Lebensdauer anderer Gelenke.
+
+**Abnahme:** Ruhelagenverschiebung, reine Dämpfung, unabhängige
+Verbindungen, lokale Achse, Sperrung der übrigen Freiheitsgrade,
+hohe Koeffizienten bei leichter Masse mit Stops, strikte
+JSON-Validierung, Undo/Redo, SDK, GUI/MCP/Player und unveränderte
+Leveldatei. Siehe [Tutorial 14](../tutorials/14-federn-und-daempfer.md).
+
+![Federwerte im echten Verbindungs-Inspector](../images/editor-spring-edit.png)
+
+![Native Feder mit abgesenktem Gewicht](../images/editor-spring-play.png)
+
 ## Reihenfolge und Abnahme
 
 | Stufe | Lieferumfang | Nachweis |
@@ -883,7 +939,7 @@ Siehe [Tutorial 13 – Freie Kugelgelenke](../tutorials/13-kugelgelenke.md).
 | P0 – Schnittstelle und Build (teilweise geliefert) | Welt, Handles, Lebensdauer, Backend-Auswahl, gepinnter Bullet-Build aus dem Maintainer-Fork und Lizenzprüfung implementiert; Legacy-Adapter und weitere Fähigkeiten offen | Lokale Unit-Tests und SDK-Consumer; Fork-Abruf unter Windows, Linux x64/ARM64 und macOS erfolgreich |
 | P1 – Starrkörper (teilweise geliefert) | Statisch, dynamisch, kinematisch; Box, Kugel, Kapsel, Zylinder, konvexe Hülle, zusammengesetzte Formen; Masse, Schwerpunkt, Trägheit, Gravitation, Reibung, Restitution; lineare und Winkelgeschwindigkeit, Dämpfung, Kräfte, Impulse und Drehmomente | Fallen, Rollen, Kippen, Stapeln, Impulse, Kollision mit gedrehten Körpern; stabile Handles nach Entfernen |
 | P2 – Welt und Abfragen (teilweise geliefert) | Statische Dreiecksnetze, Terrain und CollisionWorld-Brücke einschließlich Türen und residenten Chunks vorhanden; Layer/Masken und Raycast; Dynamische Runtime-Objekte und Kontakt-Normalen integriert; native Character-Sweeps und exakte diskrete Sensoren und translatorische Starrkörper-CCD vorhanden; Sensor-/Rotations-CCD offen | Terrain/Fallback, Mesh-Raycasts, Türen, entladene/neugeladene Chunks und Körper auf Dreiecksflächen getestet; Runtime-Rollbewegung, Plattform entfernen, Character-Parcours, exakte diskrete Trigger und Play/Stop lokal geprüft; CCD gegen dünne Wände/Mesh/Terrain lokal geprüft; Sensor-/Rotations-CCD, weitere Kontakt-Ereignisse und Plattform-CI offen |
-| P3 – Gelenke (P3.8 geliefert) | Fest und Scharnier mit optionalen Grenzen, statischen Box-Halterungen und versetztem Pivot sowie drehmomentbegrenzten Scharniermotoren und kraftbegrenzten Schiebern in SDK, Level, Runtime, Editor und MCP; Positionsservos, freie Trigger-Zuordnungen und physikalische Mitfahrt in der Runtime; freie Kugelgelenke; offen: Feder/Dämpfer; Lösen bei definierter Bruchkraft | Pendel, Tür, Kette, Aufzug und Scharniermotor; Mitfahrt, Absprung, Kollision und Sensor-Endpose; freie räumliche Drehung und Punktbindung; Constraint-Lebensdauer/Entfernen eines Körpers |
+| P3 – Gelenke (P3.9 geliefert) | Fest und Scharnier mit optionalen Grenzen, statischen Box-Halterungen und versetztem Pivot sowie drehmomentbegrenzten Scharniermotoren und kraftbegrenzten Schiebern in SDK, Level, Runtime, Editor und MCP; Positionsservos, freie Trigger-Zuordnungen und physikalische Mitfahrt in der Runtime; freie Kugelgelenke, axiale Feder/Dämpfer; offen: Lösen bei definierter Bruchkraft | Pendel, Tür, Kette, Aufzug und Scharniermotor; Mitfahrt, Absprung, Kollision und Sensor-Endpose; freie räumliche Drehung und Punktbindung; Feder-Ruhelage und Dämpfung; Constraint-Lebensdauer/Entfernen eines Körpers |
 | P4 – Editor, SDK und KI | Physik-Reiter, Form-Vorschau, Material-Presets, Drag-and-Drop, Collider-/Kontakt-/Ray-Debug, Gizmos, gemeinsamer Inspector-/MCP-Command, Undo/Redo | Echter Editor-Smoke, Speichern/Öffnen/Play/Stop, unveränderte Quelldateien, Screenshots bei großen/kleinen Fenstern |
 | P5 – Erweiterungen | Ragdolls auf Skeletten und erweiterte Plattformmechaniken, einfache Fahrzeug-Constraints; später Soft Bodies/Stoff nur bei tatsächlichem Bedarf | Ragdoll fällt plausibel; Performance separat belegt; optionale Features belasten kleine Projekte nicht |
 

@@ -49,6 +49,9 @@ Json toolCatalog() {
         arr({str("speedMetersPerSecond"),str("maxForce")}));
     const auto sliderMotor = obj({{"anyOf", arr({sliderMotorSettings,obj({{"type",str("null")}})})}});
     const auto setSliderMotor = schema(obj({{"id",id},{"sliderMotor",sliderMotor}}), arr({str("id"),str("sliderMotor")}));
+    const auto spring = schema(obj({{"stiffnessNewtonsPerMeter",number(0,100000)},{"dampingNewtonSecondsPerMeter",number(0,100000)},{"equilibriumMeters",number(-1000,1000)}}),
+        arr({str("stiffnessNewtonsPerMeter"),str("dampingNewtonSecondsPerMeter"),str("equilibriumMeters")}));
+    const auto setSpring = schema(obj({{"id",id},{"spring",spring}}),arr({str("id"),str("spring")}));
     const auto travel = obj({{"anyOf",arr({obj({{"type",str("array")},{"items",number(-1000,1000)},
         {"minItems",numberValue(2)},{"maxItems",numberValue(2)}}),obj({{"type",str("null")}})})}});
     const auto servoRule = schema(obj({{"trigger",id},{"phase",enumOf({str("enter"),str("exit")})},{"target",number(-1000,1000)}}),
@@ -134,18 +137,19 @@ Json toolCatalog() {
         schema(obj({{"size", size}, {"once", boolType}, {"message", obj({{"type", str("string")}, {"maxLength", numberValue(200)}})},
             {"who", enumOf({str("player"), str("things"), str("any")})}, {"id", id}, {"translation", triple}}), arrayValue()));
     const auto step = obj({{"type", str("object")}, {"properties", obj({{"tool", obj({{"type", str("string")},
-        {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground"), str("level_place"), str("world_set_dungeon"), str("world_clear"), str("level_set_camera"), str("dungeon_room_override"), str("dungeon_spawn_rules"), str("joint_create"), str("joint_delete"), str("joint_set_motor"), str("joint_set_slider_motor"),str("joint_set_servo")})}})}, {"arguments", obj({{"type", str("object")}})}})},
+        {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground"), str("level_place"), str("world_set_dungeon"), str("world_clear"), str("level_set_camera"), str("dungeon_room_override"), str("dungeon_spawn_rules"), str("joint_create"), str("joint_delete"), str("joint_set_motor"), str("joint_set_slider_motor"),str("joint_set_servo"),str("joint_set_spring")})}})}, {"arguments", obj({{"type", str("object")}})}})},
         {"required", arr({str("tool")})}, {"additionalProperties", boolean(false)}});
     const auto batch = schema(obj({{"label", obj({{"type", str("string")}, {"maxLength", numberValue(128)}})},
         {"commands", obj({{"type", str("array")}, {"items", step}, {"minItems", numberValue(1)}, {"maxItems", numberValue(64)}})}}),
         arr({str("commands")}));
-    add("joint_list", "List saved fixed, hinge, slider and ball connections by stable placement IDs.", empty);
-    add("joint_create", "Connect two authored placements with exactly one physics.body each; at least one must be dynamic. Fixed locks all motion; hinge rotates around a world axis with optional symmetric limit in degrees (default free). pivotOffset is an optional XYZ vector in metres from the rest-centre midpoint. Optional motor is a hinge velocity drive with speedDegreesPerSecond and maxTorque in N*m; null is passive. Slider only translates along axis, with optional travelMeters [lower,upper] including zero, and sliderMotor (speedMetersPerSecond, maxForce in N). Ball locks only the shared pivot and permits free rotation in all three axes; no axis, limits or drive. Undoable; Bullet required to play.",
-        schema(obj({{"id", id}, {"a", id}, {"b", id}, {"kind", enumOf({str("fixed"), str("hinge"), str("slider"), str("ball")})},
-            {"axis", enumOf({str("x"), str("y"), str("z")})}, {"pivotOffset", triple}, {"motor", motor}, {"travelMeters",travel}, {"sliderMotor",sliderMotor},{"servo",servo},
+    add("joint_list", "List saved fixed, hinge, slider, ball and spring connections by stable placement IDs.", empty);
+    add("joint_create", "Connect two authored placements with exactly one physics.body each; at least one must be dynamic. Fixed locks all motion; hinge rotates around a world axis with optional symmetric limit in degrees (default free). pivotOffset is an optional XYZ vector in metres from the rest-centre midpoint. Optional motor is a hinge velocity drive with speedDegreesPerSecond and maxTorque in N*m; null is passive. Slider only translates along axis, with optional travelMeters [lower,upper] including zero, and sliderMotor (speedMetersPerSecond, maxForce in N). Ball locks only the shared pivot and permits free rotation in all three axes; no axis, limits or drive. Spring is a passive axial spring/damper with SI coefficients, equilibrium relative to assembly and optional travelMeters. Undoable; Bullet required to play.",
+        schema(obj({{"id", id}, {"a", id}, {"b", id}, {"kind", enumOf({str("fixed"), str("hinge"), str("slider"), str("ball"), str("spring")})},
+            {"axis", enumOf({str("x"), str("y"), str("z")})}, {"pivotOffset", triple}, {"motor", motor}, {"travelMeters",travel}, {"sliderMotor",sliderMotor},{"servo",servo},{"spring",spring},
             {"limitDegrees", obj({{"type", arr({str("number"), str("null")})}, {"minimum", numberValue(1)}, {"maximum", numberValue(179)}})}}),
             arr({str("id"),str("a"),str("b"),str("kind")})));
     add("joint_set_motor", "Change a saved hinge motor (or null for passive). Undoable; does not change a running game.", setMotor);
+    add("joint_set_spring", "Edit authored passive spring coefficients and equilibrium; undoable, does not change a running game.", setSpring);
     add("joint_set_slider_motor", "Change a saved slider motor (or null for passive). Undoable; does not change a running game.", setSliderMotor);
     add("joint_set_servo", "Set an authored position servo for a hinge (degrees, degrees/s, Nm) or slider (m, m/s, N). Optional ordered actions map trigger placement + enter/exit to a target. Replaces velocity motor; null disables servo. Undoable.", setServo);
     add("joint_delete", "Remove a saved connection by ID without deleting its bodies. Undoable.", idSchema);
@@ -166,7 +170,7 @@ Json toolCatalog() {
     add("game_joint_motor", "Change a live hinge motor in the running or paused game by ID, without changing the saved level or reference angle. null disables; zero speed brakes.", setMotor);
     add("game_stop", "Stop the play run and release all runtime entities and colliders.", empty);
     add("game_state", "Read play state: running, paused, ticks, player position, collision chunks, entities, "
-        "doors, characterCollider, bodies (backend, total, moving, impacts, the first 64 with placement, center, orientation quaternion XYZW, grounded, ccd requested, ccdActive effective), anchors (stationary placement and center), joints (active, angleDegrees, angularSpeedDegreesPerSecond, authored motor and runtimeMotor; displacementMeters, linearSpeedMetersPerSecond, authored sliderMotor and runtimeSliderMotor; authored servo and runtimeServo with target and actions), trigger zones (fired, inside), triggerEvents (enter/stay/exit of the latest tick) and the last trigger messages.", empty);
+        "doors, characterCollider, bodies (backend, total, moving, impacts, the first 64 with placement, center, orientation quaternion XYZW, grounded, ccd requested, ccdActive effective), anchors (stationary placement and center), joints (active, angleDegrees, angularSpeedDegreesPerSecond, authored motor and runtimeMotor; displacementMeters, linearSpeedMetersPerSecond, authored sliderMotor and runtimeSliderMotor; authored servo and runtimeServo with target and actions; ball pivotA/pivotB/pivotErrorMeters; spring SI settings plus measured displacementMeters and linearSpeedMetersPerSecond), trigger zones (fired, inside), triggerEvents (enter/stay/exit of the latest tick) and the last trigger messages.", empty);
     add("project_save", "Explicitly save the manifest (if changed) and the start level.", empty);
     return tools;
 }

@@ -447,12 +447,38 @@ bool validateServo(const LevelJoint& joint, const LevelServo& servo, std::string
     return true;
 }
 
+bool LevelSpring::valid() const noexcept {
+    return inRange(stiffnessNewtonsPerMeter,0.,100000.) && inRange(dampingNewtonSecondsPerMeter,0.,100000.)
+        // Reject a positive double that would underflow to a zero solver coefficient.
+        && (float(stiffnessNewtonsPerMeter)>0.f || float(dampingNewtonSecondsPerMeter)>0.f)
+        && inRange(equilibriumMeters,-1000.,1000.);
+}
+
+Json levelSpringJson(const LevelSpring& spring) {
+    auto result = objectValue();
+    result.obj["stiffnessNewtonsPerMeter"] = numberValue(spring.stiffnessNewtonsPerMeter);
+    result.obj["dampingNewtonSecondsPerMeter"] = numberValue(spring.dampingNewtonSecondsPerMeter);
+    result.obj["equilibriumMeters"] = numberValue(spring.equilibriumMeters);
+    return result;
+}
+
+bool parseLevelSpring(const Json& value, LevelSpring& output, std::string& error) {
+    if (!exactFields(value, {"stiffnessNewtonsPerMeter","dampingNewtonSecondsPerMeter","equilibriumMeters"})
+        || !value.at("stiffnessNewtonsPerMeter").isNumber() || !value.at("dampingNewtonSecondsPerMeter").isNumber()
+        || !value.at("equilibriumMeters").isNumber()) return fail(error, "Spring requires stiffness, damping and equilibrium in SI units");
+    LevelSpring candidate{value.at("stiffnessNewtonsPerMeter").number,value.at("dampingNewtonSecondsPerMeter").number,value.at("equilibriumMeters").number};
+    if (!candidate.valid()) return fail(error, "Spring coefficients 0..100000 (at least one positive), equilibrium -1000..1000 m");
+    output = candidate;
+    return true;
+}
+
 namespace {
 bool validJoint(const LevelJoint& joint, std::string& error) {
     if (!validId(joint.id) || !validId(joint.a) || !validId(joint.b) || joint.a == joint.b)
         return fail(error, "Invalid joint identity or endpoints");
     if (joint.pivotOffset && !boundedVector(*joint.pivotOffset, -1000000.0, 1000000.0))
         return fail(error, "Joint pivotOffset must contain three finite numbers within +/-1000000 metres");
+    if (joint.spring && joint.kind != "spring") return fail(error, "Only spring joints accept spring settings");
     if (joint.kind == "fixed" || joint.kind == "ball") {
         if (joint.axis != "z" || joint.limitDegrees || joint.motor || joint.travelMeters || joint.sliderMotor || joint.servo)
             return fail(error, "Fixed and ball joints cannot specify an axis, limit, motor or servo");
@@ -463,17 +489,21 @@ bool validJoint(const LevelJoint& joint, std::string& error) {
         if (joint.motor && !joint.motor->valid()) return fail(error, "Invalid hinge motor settings");
         if (joint.limitDegrees && !inRange(*joint.limitDegrees, 1, 179))
             return fail(error, "Hinge limit must be between 1 and 179 degrees");
-    } else if (joint.kind == "slider") {
+    } else if (joint.kind == "slider" || joint.kind == "spring") {
         if (joint.axis != "x" && joint.axis != "y" && joint.axis != "z")
-            return fail(error, "Slider axis must be x, y or z");
-        if (joint.limitDegrees || joint.motor) return fail(error, "Sliders cannot specify hinge settings");
+            return fail(error, "Slider/spring axis must be x, y or z");
+        if (joint.limitDegrees || joint.motor) return fail(error, "Sliders/springs cannot specify hinge settings");
         if (joint.sliderMotor && !joint.sliderMotor->valid()) return fail(error, "Invalid slider motor settings");
+        if (joint.kind == "spring" && (!joint.spring || !joint.spring->valid() || joint.sliderMotor || joint.servo))
+            return fail(error, "Spring requires valid passive spring settings, no motor or servo");
         if (joint.travelMeters) {
             const auto& travel = *joint.travelMeters;
             if (!inRange(travel[0], -1000., 0.) || !inRange(travel[1], 0., 1000.) || travel[1]-travel[0] < .01)
-                return fail(error, "Slider travel must include zero within +/-1000 m, with at least .01 m of travel");
+                return fail(error, "Slider/spring travel must include zero within +/-1000 m, with at least .01 m of travel");
+            if (joint.spring && (joint.spring->equilibriumMeters<travel[0] || joint.spring->equilibriumMeters>travel[1]))
+                return fail(error, "Spring equilibrium must be within travel");
         }
-    } else return fail(error, "Joint kind must be fixed, hinge, slider or ball");
+    } else return fail(error, "Joint kind must be fixed, hinge, slider, ball or spring");
     if (joint.servo && (joint.motor || joint.sliderMotor || !validateServo(joint,*joint.servo,error))) {
         if (joint.motor || joint.sliderMotor) return fail(error, "A servo and a velocity motor cannot be active simultaneously");
         return false;
@@ -499,6 +529,7 @@ Json levelJointJson(const LevelJoint& joint) {
     }
     if (joint.sliderMotor) value.obj["sliderMotor"] = levelSliderMotorJson(joint.sliderMotor);
     if (joint.servo) value.obj["servo"] = levelServoJson(joint.servo);
+    if (joint.spring) value.obj["spring"] = levelSpringJson(*joint.spring);
     return value;
 }
 
@@ -506,10 +537,10 @@ bool parseLevelJoint(const Json& value, LevelJoint& output, std::string& error) 
     error.clear();
     // Strip only the known optional fields before checking the required
     // keys; this accepts old documents and rejects arbitrary extra keys.
-    if (!value.isObject() || value.size() > 11) return fail(error, "Invalid joint document fields");
+    if (!value.isObject() || value.size() > 12) return fail(error, "Invalid joint document fields");
     auto required = value;
     required.obj.erase("pivotOffset"); required.obj.erase("motor");
-    required.obj.erase("travelMeters"); required.obj.erase("sliderMotor"); required.obj.erase("servo");
+    required.obj.erase("travelMeters"); required.obj.erase("sliderMotor"); required.obj.erase("servo"); required.obj.erase("spring");
     if (!exactFields(required, {"id","a","b","kind","axis","limitDegrees"}) ||
         !value.at("id").isString() || !value.at("a").isString() || !value.at("b").isString() ||
         !value.at("kind").isString() || !value.at("axis").isString() ||
@@ -532,6 +563,7 @@ bool parseLevelJoint(const Json& value, LevelJoint& output, std::string& error) 
     }
     if (value.contains("sliderMotor") && !parseLevelSliderMotor(value.at("sliderMotor"), candidate.sliderMotor, error)) return false;
     if (value.contains("servo") && !parseLevelServo(value.at("servo"),candidate.servo,error)) return false;
+    if (value.contains("spring")) { LevelSpring spring; if (!parseLevelSpring(value.at("spring"),spring,error)) return false; candidate.spring = spring; }
     if (!validJoint(candidate, error)) return false;
     output = std::move(candidate);
     return true;

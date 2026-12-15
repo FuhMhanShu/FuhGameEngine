@@ -170,6 +170,28 @@ Alle drei relativen Drehfreiheitsgrade bleiben erhalten. Beispiel:
 Ältere Reader benötigen ein Update, um `ball` zu laden.
 [Tutorial 13](../tutorials/13-kugelgelenke.md) erklärt die freie Anordnung.
 
+Ab P3.9 ist `kind: "spring"` eine passive axiale Feder/Dämpfer-
+Verbindung mit der gewählten X/Y/Z-Achse, optionalem Pivot und
+`travelMeters` (wie Schieber). Ein vollständiges `spring`-Objekt
+mit drei endlichen SI-Werten ist Pflicht. Positive Ruhelage bedeutet
+Verschiebung B relativ zu A entlang der Achse; Null entspricht der
+zusammengebauten Pose. Mindestens k oder c muss positiv sein.
+Keine Motor-, Servo- oder Winkelparameter für diesen Typ.
+
+```json
+{"id":"shock","a":"halterung","b":"gewicht","kind":"spring","axis":"y",
+ "travelMeters":[-2,1],"spring":{"stiffnessNewtonsPerMeter":30,
+ "dampingNewtonSecondsPerMeter":8,"equilibriumMeters":-0.5}}
+```
+
+Die Koeffizienten liegen in [0,100000] N/m bzw. N·s/m, die Ruhelage
+in [−1000,1000] m und ggf. innerhalb der Weggrenzen. Effektive
+Solver-Werte können massen-/zeitschrittabhängig begrenzt werden;
+keine Änderung der gespeicherten Werte. Ohne Bullet bleibt das
+Dokument bearbeitbar, nicht spielbar. Ältere Reader müssen für
+diesen neuen Typ aktualisiert werden. [Tutorial 14](../tutorials/14-federn-und-daempfer.md).
+
+
 
 Siehe [Editor-Bedienung](editor.md#verbindungen) und
 [Physik-Runtime](physics-engine.md#p32--verbindungen-im-level-und-editor).

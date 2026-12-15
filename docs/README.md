@@ -17,6 +17,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 11. [Bewegliche Mechaniken und automatische Ziele](tutorials/11-mechaniken-und-ziele.md)
 12. [Auf beweglichen Plattformen mitfahren](tutorials/12-bewegliche-plattformen.md)
 13. [Freie Kugelgelenke verwenden](tutorials/13-kugelgelenke.md)
+14. [Federn und Dämpfer konfigurieren](tutorials/14-federn-und-daempfer.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
 

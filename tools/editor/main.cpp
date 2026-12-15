@@ -157,6 +157,7 @@ public:
         fuhgl::render::shapes::box(hingeJointMesh_, {0.5f,0.5f,0.5f}, {0.79f,0.35f,1.f});
         fuhgl::render::shapes::box(motorJointMesh_, {0.5f,0.5f,0.5f}, {0.24f,0.9f,0.48f});
         fuhgl::render::shapes::box(sliderJointMesh_, {0.5f,0.5f,0.5f}, {0.20f,0.56f,1.f});
+        fuhgl::render::shapes::box(springJointMesh_, {0.5f,0.5f,0.5f}, {0.20f,0.92f,0.92f});
         fuhgl::render::shapes::box(ballJointMesh_, {0.5f,0.5f,0.5f}, {1.f,0.42f,0.65f});
         fuhgame::physics::BodySettings ballMarker;
         ballMarker.shape = fuhgame::physics::BodyShape::Ball;
@@ -827,6 +828,7 @@ public:
         uiRoot.layout();
         ui::LineEdit* field = nullptr;
         if (jointTab_->visible && axis >= 0 && axis < int(jointOffsets_.size())) field=jointOffsets_[std::size_t(axis)];
+        if (jointTab_->visible && axis >= 7 && axis < 10) field=jointSpringFields_[std::size_t(axis-7)];
         if (servoTab_->visible && axis >= 3 && axis < 7) field=servoFields_[std::size_t(axis-3)];
         if (!field) return false;
         if (!field->enabled || value.empty()) return false;
@@ -1339,7 +1341,8 @@ private:
         button(panel,{0,0,266,28},"Zurück zu Spiel",[this]{ showTab(4); });
         addLabel(panel,{0,38,266,18},"1. Zwei Bausteine wählen",1.f);
         auto combo = [&](float y, const char* text) -> editor_style::ComboBox* {
-            addLabel(panel,{0,y+6,76,18},text,1.f);
+            auto& label = addLabel(panel,{0,y+6,76,18},text,1.f);
+            if (std::string(text) == "Motor") jointMotorLabel_ = &label;
             auto& box = panel.add<editor_style::ComboBox>();
             box.rect = {78,y,188,28}; box.itemHeight = 24; box.fontScale = 1.f;
             return &box;
@@ -1349,10 +1352,10 @@ private:
         jointA_->tooltip = jointB_->tooltip = "Wähle Bälle, Kisten oder feste Halterungen. Mindestens einer muss beweglich sein.";
         addLabel(panel,{0,128,266,18},"2. Wie und wo?",1.f);
         jointKind_ = combo(150,"Art");
-        jointKind_->items = {"Fest", "Scharnier 90 Grad", "Scharnier frei", "Schieber +/- 1 m", "Schieber +/- 3 m", "Schieber frei", "Schieber eigener Weg", "Scharnier eigener Winkel", "Kugelgelenk frei"};
+        jointKind_->items = {"Fest", "Scharnier 90 Grad", "Scharnier frei", "Schieber +/- 1 m", "Schieber +/- 3 m", "Schieber frei", "Schieber eigener Weg", "Scharnier eigener Winkel", "Kugelgelenk frei", "Feder / Dämpfer"};
         jointKind_->maxVisibleItems = int(jointKind_->items.size());
         jointKind_->selected = 0;
-        jointKind_->tooltip = "Fest: wie zusammengeklebt. Scharnier: drehen. Schieber: gerade schieben, ohne Drehen. Die Meter sind der Weg in jede Richtung. Kugelgelenk: frei um einen Punkt drehen.";
+        jointKind_->tooltip = "Fest: wie zusammengeklebt. Scharnier: drehen. Schieber: gerade schieben, ohne Drehen. Die Meter sind der Weg in jede Richtung. Kugelgelenk: frei um einen Punkt drehen. Feder: elastische Bewegung entlang der Achse.";
         jointAxis_ = combo(184,"Achse");
         jointAxis_->items = {"X (waagerecht)", "Y (senkrecht)", "Z (waagerecht)"};
         jointAxis_->selected = 2;
@@ -1373,6 +1376,20 @@ private:
         jointMotor_->items = {"Aus", "Langsam vor", "Langsam zurück", "Schnell vor", "Schnell zurück", "Bremsen", "Eigene Werte (KI)"};
         jointMotor_->selected = 0;
         jointMotor_->tooltip = "Scharnier: langsam 45, schnell 180 Grad/s (100 Nm). Schieber: langsam 0,5, schnell 2 m/s (100 N). Bremsen: Zieltempo null. Eigene Werte per KI.";
+        // The passive spring parameters occupy the same space as the motor
+        // controls. Explicit units in tooltips, no forced preset.
+        const char* springLabels[] = {"k","c","Ruhe"};
+        const char* springValues[] = {"100","10","0"};
+        const char* springTips[] = {"Federsteifigkeit k in N/m (0..100000)", "Dämpfung c in Ns/m (0..100000)", "Ruhelage relativ zur Startpose in m (-1000..1000)"};
+        for (int i=0;i<3;++i) {
+            jointSpringLabels_[i] = &addLabel(panel,{float(i*89),291,42,18},springLabels[i],1.f);
+            jointSpringLabels_[i]->visible = false;
+            auto& field = panel.add<ui::LineEdit>();
+            field.rect = {float(i*89+(i==2?35:18)),286,float(i==2?49:66),28};
+            field.text = std::string(springValues[i]); field.tooltip = springTips[i];
+            field.selectAllOnFocus = true; field.maxLength = 16; field.visible = false;
+            jointSpringFields_[i]=&field;
+        }
         jointCreate_ = &button(panel,{0,319,266,28},"Verbinden",[this]{ createJoint(); });
         addLabel(panel,{0,350,266,18},"Deine Verbindungen",1.f);
         jointList_ = &panel.add<ui::ListBox>(); jointList_->rect = {0,369,266,47};
@@ -1387,7 +1404,12 @@ private:
             if (!jointSetMotor_->enabled) return;
             const auto& joint = session_.level().joints[std::size_t(jointList_->selected.get())];
             auto args = objectJson(); args.obj["id"] = stringJson(joint.id);
-            if (joint.kind == "slider") {
+            if (joint.kind == "spring") {
+                const auto spring = readSpringFields();
+                if (!spring) return;
+                args.obj["spring"] = fuhgame::project::levelSpringJson(*spring);
+                invoke("joint_set_spring",args);
+            } else if (joint.kind == "slider") {
                 args.obj["sliderMotor"] = fuhgame::project::levelSliderMotorJson(sliderMotorPreset());
                 invoke(session_.play().running() ? "game_joint_slider_motor" : "joint_set_slider_motor",args);
             } else {
@@ -1592,7 +1614,7 @@ private:
         jointA_->selected = choose(oldA,0); jointB_->selected = choose(oldB,1);
         jointList_->items.clear();
         for (const auto& joint : session_.level().joints)
-            jointList_->items.push_back((joint.kind == "fixed" ? "Fest: " : joint.kind == "ball" ? "Kugel: " : joint.servo ? "Ziel: " : joint.kind == "slider" ? (joint.sliderMotor ? "Schubmotor: " : "Schieber: ") : joint.motor ? "Motor: " : "Scharnier: ") + joint.a + " + " + joint.b);
+            jointList_->items.push_back((joint.kind == "fixed" ? "Fest: " : joint.kind == "ball" ? "Kugel: " : joint.kind == "spring" ? "Feder: " : joint.servo ? "Ziel: " : joint.kind == "slider" ? (joint.sliderMotor ? "Schubmotor: " : "Schieber: ") : joint.motor ? "Motor: " : "Scharnier: ") + joint.a + " + " + joint.b);
         jointList_->selected = jointList_->items.empty() ? -1 : std::clamp(oldRow, 0, int(jointList_->items.size())-1);
         loadJointMotorPreset();
         updateJointControls();
@@ -1618,6 +1640,13 @@ private:
         const int row = jointList_->selected.get();
         if (row < 0 || row >= int(session_.level().joints.size())) return;
         const auto& joint = session_.level().joints[std::size_t(row)];
+        if (joint.spring) {
+            jointKind_->selected = 9;
+            jointAxis_->selected = joint.axis == "x" ? 0 : joint.axis == "y" ? 1 : 2;
+            jointSpringFields_[0]->text = numberText(joint.spring->stiffnessNewtonsPerMeter);
+            jointSpringFields_[1]->text = numberText(joint.spring->dampingNewtonSecondsPerMeter);
+            jointSpringFields_[2]->text = numberText(joint.spring->equilibriumMeters);
+        }
         auto motor = joint.motor;
         auto sliderMotor = joint.sliderMotor;
         // A running game owns its own motor state; never write it into the level.
@@ -1630,7 +1659,7 @@ private:
             };
             jointA_->selected = bodyRow(joint.a);
             jointB_->selected = bodyRow(joint.b);
-            int kind = joint.kind == "ball" ? 8 : 0;
+            int kind = joint.kind == "ball" ? 8 : joint.kind == "spring" ? 9 : 0;
             if (joint.kind == "hinge") kind = !joint.limitDegrees ? 2 : *joint.limitDegrees == 90. ? 1 : 7;
             if (joint.kind == "slider") {
                 kind = 5;
@@ -1687,7 +1716,7 @@ private:
         jointKind_->enabled = editing;
         const int kind = jointKind_->selected.get();
         const bool driveKind = kind >= 1 && kind <= 7;
-        jointAxis_->enabled = editing && driveKind;
+        jointAxis_->enabled = editing && (driveKind || kind == 9);
         jointPivot_->enabled = editing;
         for (auto* field : jointOffsets_) field->enabled = editing && jointPivot_->selected.get() == 3;
         const int row = jointList_->selected.get();
@@ -1695,12 +1724,28 @@ private:
             (session_.level().joints[std::size_t(row)].kind == "hinge" ||
              session_.level().joints[std::size_t(row)].kind == "slider");
         const bool validPreset = jointMotor_->selected.get() >= 0 && jointMotor_->selected.get() < int(motorSpeeds_.size());
-        jointMotor_->enabled = selectedDriven || (editing && driveKind);
-        jointSetMotor_->enabled = selectedDriven && validPreset;
-        jointCreate_->enabled = editing && (kind == 0 || kind == 8 || (kind >= 1 && kind <= 5 && validPreset)) && two && !bothFixed && !duplicate && session_.level().joints.size() < fuhgame::project::maxLevelJoints;
+        const bool springMode = kind == 9;
+        const bool selectedSpring = row >= 0 && row < int(session_.level().joints.size()) && session_.level().joints[std::size_t(row)].kind == "spring";
+        jointMotorLabel_->visible = jointMotor_->visible = !springMode;
+        for (auto* label : jointSpringLabels_) label->visible = springMode;
+        for (auto* field : jointSpringFields_) { field->visible = springMode; field->enabled = editing && springMode; }
+        jointMotor_->enabled = !springMode && (selectedDriven || (editing && driveKind));
+        jointSetMotor_->text = springMode ? "Feder ändern" : "Motor ändern";
+        jointSetMotor_->enabled = springMode ? editing && selectedSpring : selectedDriven && validPreset;
+        jointCreate_->enabled = editing && (kind == 0 || kind == 8 || kind == 9 || (kind >= 1 && kind <= 5 && validPreset)) && two && !bothFixed && !duplicate && session_.level().joints.size() < fuhgame::project::maxLevelJoints;
         jointRemove_->enabled = editing && jointList_->selected.get() >= 0 && jointList_->selected.get() < int(jointList_->items.size());
         jointHint_->text = !editing ? (selectedDriven ? "Motor ändern wirkt nur im Spiel." : "Zum Ändern: Spiel stoppen") : jointBodyIds_.size() < 2 ? "Stelle zuerst zwei Bausteine hin."
             : bothFixed ? "Einer muss sich bewegen können." : duplicate ? "Diese beiden sind schon verbunden." : "Farbe zeigt Verbindungsart";
+    }
+
+    std::optional<fuhgame::project::LevelSpring> readSpringFields() {
+        const auto stiffness = servoNumber(jointSpringFields_[0]);
+        const auto damping = servoNumber(jointSpringFields_[1]);
+        const auto equilibrium = servoNumber(jointSpringFields_[2]);
+        if (!stiffness || !damping || !equilibrium) return {};
+        const fuhgame::project::LevelSpring spring{*stiffness,*damping,*equilibrium};
+        if (!spring.valid()) { say("k/c: 0 bis 100000 (einer positiv), Ruhelage: +/-1000 m."); return {}; }
+        return spring;
     }
 
     void createJoint() {
@@ -1717,7 +1762,14 @@ private:
         args.obj["a"] = stringJson(jointBodyIds_[std::size_t(a)]);
         args.obj["b"] = stringJson(jointBodyIds_[std::size_t(b)]);
         const int kind = jointKind_->selected.get();
-        args.obj["kind"] = stringJson(kind == 0 ? "fixed" : kind == 8 ? "ball" : kind >= 3 ? "slider" : "hinge");
+        args.obj["kind"] = stringJson(kind == 0 ? "fixed" : kind == 8 ? "ball" : kind == 9 ? "spring" : kind >= 3 ? "slider" : "hinge");
+        if (kind == 9) {
+            const auto spring = readSpringFields();
+            if (!spring) return;
+            args.obj["spring"] = fuhgame::project::levelSpringJson(*spring);
+            const char* axes[] = {"x","y","z"};
+            args.obj["axis"] = stringJson(axes[std::clamp(jointAxis_->selected.get(),0,2)]);
+        }
         if (kind >= 1 && kind <= 5) {
             if (kind >= 3) {
                 if (const auto motor = sliderMotorPreset()) args.obj["sliderMotor"] = fuhgame::project::levelSliderMotorJson(motor);
@@ -1814,7 +1866,9 @@ private:
     ui::ListBox* servoRuleList_=nullptr;
     std::vector<std::string> servoJointIds_,servoTriggers_;
     ui::ComboBox *jointA_ = nullptr, *jointB_ = nullptr, *jointKind_ = nullptr, *jointAxis_ = nullptr, *jointPivot_ = nullptr, *jointMotor_ = nullptr;
-    std::array<ui::LineEdit*,3> jointOffsets_{};
+    std::array<ui::LineEdit*,3> jointOffsets_{}, jointSpringFields_{};
+    std::array<ui::Label*,3> jointSpringLabels_{};
+    ui::Label* jointMotorLabel_ = nullptr;
     ui::ListBox* jointList_ = nullptr;
     ui::Button *jointCreate_ = nullptr, *jointRemove_ = nullptr, *jointSetMotor_ = nullptr;
     ui::Label* jointHint_ = nullptr;
@@ -1831,7 +1885,7 @@ private:
     int cameraMode_ = 0;            ///< play camera: 0 behind, 1 above, 2 eyes (key C)          ///< list item being dragged
     std::size_t messagesShown_ = 0; ///< trigger messages already shown in this run
     std::map<std::string, fuhgl::render::Mesh> bodyMeshes_; ///< by shape and size
-    fuhgl::render::Mesh triggerBar_, triggerSpent_, triggerOccupied_, fixedJointMesh_, hingeJointMesh_, motorJointMesh_, sliderJointMesh_, ballJointMesh_, ballPivotMesh_;
+    fuhgl::render::Mesh triggerBar_, triggerSpent_, triggerOccupied_, fixedJointMesh_, hingeJointMesh_, motorJointMesh_, sliderJointMesh_, ballJointMesh_, ballPivotMesh_, springJointMesh_;
     const fuhgl::render::Mesh& bodyMeshFor(const fuhgame::physics::BodySettings& s, bool stationary = false) {
         std::ostringstream key;
         key << int(s.shape) << '/' << s.halfExtents.x << '/' << s.halfExtents.y << '/' << s.halfExtents.z << '/' << stationary << '/' << (s.mass >= 10.f);
@@ -1914,7 +1968,7 @@ private:
             const auto a = restCenters.find(joint.a), b = restCenters.find(joint.b);
             if (a == restCenters.end() || b == restCenters.end()) continue;
             const auto pivot = PlayObjects::jointPivot(joint, a->second, b->second);
-            const auto* mesh = joint.kind == "fixed" ? &fixedJointMesh_ : joint.kind == "ball" ? &ballJointMesh_ : (joint.motor || joint.sliderMotor || joint.servo) ? &motorJointMesh_ : joint.kind == "slider" ? &sliderJointMesh_ : &hingeJointMesh_;
+            const auto* mesh = joint.kind == "fixed" ? &fixedJointMesh_ : joint.kind == "ball" ? &ballJointMesh_ : joint.kind == "spring" ? &springJointMesh_ : (joint.motor || joint.sliderMotor || joint.servo) ? &motorJointMesh_ : joint.kind == "slider" ? &sliderJointMesh_ : &hingeJointMesh_;
             // Two arms lead to the true pivot (including an offset away from
             // the line between the bodies), with a distinct pivot cube.
             for (const auto& center : {a->second,b->second}) {
@@ -2718,7 +2772,7 @@ int main(int argc, char** argv) {
         std::cerr << "Usage: fuhgame_editor [PROJECT_DIR] [--new FOLDER [--name NAME] [--template leer|dungeon]] [--projects DIR]\n"
                      "       [--size WIDTH HEIGHT] [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL]\n"
                      "       [--room N] [--rule N] [--view-click X Y] [--view-orbit DX DY] [--view-pan DX DY] [--view-zoom STEPS]\n"
-                     "       [--joint-select first|second|kind|axis|pivot|motor|servo-joint|servo-trigger|servo-phase ROW] [--joint-offset X|Y|Z VALUE] [--servo-value target|speed|effort|rule VALUE]\n"
+                     "       [--joint-select first|second|kind|axis|pivot|motor|servo-joint|servo-trigger|servo-phase ROW] [--joint-offset X|Y|Z VALUE] [--servo-value target|speed|effort|rule VALUE] [--spring-value stiffness|damping|equilibrium VALUE]\n"
                      "       [--object-click ID] [--gizmo-drag X|Y|Z|Alle AMOUNT] [--gizmo-cancel X|Y|Z|Alle AMOUNT]  OR  --mcp PROJECT_DIR\n"
                      "       [--resize-from WINDOW_W WINDOW_H FRAMEBUFFER_W FRAMEBUFFER_H] (repeatable, screenshot only)\n"
                      "Without PROJECT_DIR the start screen creates or opens a project.\n";
@@ -2781,9 +2835,16 @@ int main(int argc, char** argv) {
             const std::string field = argv[i+1];
             char* end = nullptr;
             const long row = std::strtol(argv[i+2],&end,10);
-            if (end == argv[i+2] || *end != '\0' || row < 0 || row > (field == "kind" ? 8 : 7) ||
+            if (end == argv[i+2] || *end != '\0' || row < 0 || row > (field == "kind" ? 9 : 7) ||
                 (field != "first" && field != "second" && field != "kind" && field != "axis" && field != "pivot" && field != "motor" && field != "servo-joint" && field != "servo-trigger" && field != "servo-phase")) return 2;
             clicks.push_back({10,field,float(row)}); i+=2;
+        }
+        else if (arg == "--spring-value" && i+2 < argc) {
+            const std::string field=argv[i+1];
+            const std::array<std::string,3> names{"stiffness","damping","equilibrium"};
+            const auto found=std::find(names.begin(),names.end(),field);
+            if (found==names.end()) return 2;
+            clicks.push_back({11,argv[i+2],float(7+int(found-names.begin()))}); i+=2;
         }
         else if (arg == "--servo-value" && i+2 < argc) {
             const std::string field=argv[i+1];

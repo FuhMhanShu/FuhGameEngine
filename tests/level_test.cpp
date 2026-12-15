@@ -410,6 +410,29 @@ int main() {
         ballReloaded.joints[0].kind=="ball" && ballReloaded.joints[0].pivotOffset==ball.pivotOffset &&
         encodeLevel(ballReloaded,manifest,roundtrip,error) && roundtrip==ballEncoded,
         "Free ball joint roundtrip",error)) return 1;
+    auto springLevel=ballLevel;
+    auto& spring=springLevel.joints[0];
+    spring.kind="spring"; spring.axis="y"; spring.spring=LevelSpring{125.,8.,.3};
+    spring.travelMeters=std::array<double,2>{-1.,1.};
+    std::string springEncoded; LevelDocument springReloaded;
+    if (!check(encodeLevel(springLevel,manifest,springEncoded,error) &&
+        decodeLevel(springEncoded,manifest,springReloaded,error) &&
+        springReloaded.joints[0].spring && springReloaded.joints[0].spring->stiffnessNewtonsPerMeter==125. &&
+        springReloaded.joints[0].spring->dampingNewtonSecondsPerMeter==8. &&
+        encodeLevel(springReloaded,manifest,roundtrip,error) && roundtrip==springEncoded,
+        "Spring SI JSON roundtrip",error)) return 1;
+    auto invalidSpring=springLevel; invalidSpring.joints[0].spring.reset();
+    if (!check(!validateLevel(invalidSpring,manifest,error),"Spring settings required",error)) return 1;
+    invalidSpring=springLevel; invalidSpring.joints[0].spring->equilibriumMeters=2.;
+    if (!check(!validateLevel(invalidSpring,manifest,error),"Spring equilibrium within stops",error)) return 1;
+    invalidSpring=springLevel; invalidSpring.joints[0].spring->dampingNewtonSecondsPerMeter=-1.;
+    if (!check(!validateLevel(invalidSpring,manifest,error),"No negative damping",error)) return 1;
+    invalidSpring=springLevel; invalidSpring.joints[0].spring=LevelSpring{0.,0.,0.};
+    if (!check(!validateLevel(invalidSpring,manifest,error),"No inert spring",error)) return 1;
+    invalidSpring=springLevel; invalidSpring.joints[0].sliderMotor=LevelSliderMotor{1.,100.};
+    if (!check(!validateLevel(invalidSpring,manifest,error),"No motor on spring",error)) return 1;
+    invalidSpring=springLevel; invalidSpring.joints[0].kind="slider";
+    if (!check(!validateLevel(invalidSpring,manifest,error),"Spring settings not silently ignored",error)) return 1;
     auto invalidBall=ballLevel;
     invalidBall.joints[0].axis="x";
     if (!check(!validateLevel(invalidBall,manifest,error),"Ball has no axis",error)) return 1;

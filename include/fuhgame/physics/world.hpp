@@ -113,7 +113,7 @@ struct JointHandle {
     friend bool operator!=(JointHandle a, JointHandle b) noexcept { return !(a == b); }
 };
 
-enum class JointType { Fixed, Hinge, Slider, Ball };
+enum class JointType { Fixed, Hinge, Slider, Ball, Spring };
 
 struct HingeLimits {
     float lowerRadians = 0.f;
@@ -145,14 +145,24 @@ struct SliderMotor {
     bool valid() const noexcept;
 };
 
+/// Passive axial spring/damper. Values are SI, not normalized ratios.
+/// Bullet caps effective stiffness/damping for the timestep and masses.
+struct SpringSettings {
+    float stiffnessNewtonsPerMeter = 100.f;
+    float dampingNewtonSecondsPerMeter = 10.f;
+    float equilibriumMeters = 0.f; ///< signed displacement from assembled pose
+    bool valid() const noexcept;
+};
+
 /// The frame is specified in world metres at creation and converted to both
 /// bodies' local centre-of-mass frames. Fixed connections lock all relative
 /// motion; hinges rotate and sliders translate about/along the frame's +Z axis.
-/// Sliders lock all relative rotation. Ball joints coincide at the pivot
+/// Sliders and axial springs lock all relative rotation; springs also apply
+/// restoring and/or damping force along +Z. Ball joints coincide at the pivot
 /// and permit all three relative rotations; frame orientation is irrelevant. Zero angle/displacement is the initial
 /// relative pose. Positive motion is B relative to A (right hand for hinges).
 /// At least one body must be dynamic. Limits are optional and must include
-/// zero: hinge limits within (-pi, pi), slider limits within +/-1000 m.
+/// zero: hinge limits within (-pi, pi), slider/spring limits within +/-1000 m.
 /// Fixed and ball joints cannot specify limits or motors.
 /// By default the connected bodies do not collide with each other.
 struct JointDescription {
@@ -162,8 +172,9 @@ struct JointDescription {
     std::optional<HingeLimits> hingeLimits;
     bool collideConnected = false;
     std::optional<HingeMotor> motor; ///< hinge only; absent = passive
-    std::optional<SliderLimits> sliderLimits; ///< slider only
+    std::optional<SliderLimits> sliderLimits; ///< slider or spring
     std::optional<SliderMotor> sliderMotor; ///< slider only; absent = passive
+    std::optional<SpringSettings> spring; ///< required for Spring; no velocity drive
     bool valid() const noexcept;
 };
 
@@ -182,6 +193,7 @@ struct JointState {
     float metersPerSecond = 0.f; ///< measured relative velocity of the joint frames
     std::optional<SliderMotor> sliderMotor;
     std::optional<BallJointPivots> ballPivots; ///< ball only, world metres
+    std::optional<SpringSettings> spring; ///< requested SI settings, before timestep limiting
 };
 
 /// One authoritative solver instance. Call from one thread using a fixed

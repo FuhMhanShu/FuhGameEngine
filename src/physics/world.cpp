@@ -38,10 +38,22 @@ bool SliderMotor::valid() const noexcept {
     return bounded(metersPerSecond, -20.f, 20.f) && bounded(maxForce, .01f, 100000.f);
 }
 
+bool SpringSettings::valid() const noexcept {
+    return bounded(stiffnessNewtonsPerMeter, 0.f, 100000.f)
+        && bounded(dampingNewtonSecondsPerMeter, 0.f, 100000.f)
+        && (stiffnessNewtonsPerMeter > 0.f || dampingNewtonSecondsPerMeter > 0.f)
+        && bounded(equilibriumMeters, -1000.f, 1000.f);
+}
+
 bool JointDescription::valid() const noexcept {
-    if (!a || !b || a == b || !worldFrame.valid()) return false;
+    if (!a || !b || a == b || !worldFrame.valid() || (spring && type != JointType::Spring)) return false;
     switch (type) {
     case JointType::Fixed: case JointType::Ball: return !hingeLimits && !motor && !sliderLimits && !sliderMotor;
+    case JointType::Spring:
+        return !hingeLimits && !motor && !sliderMotor && spring && spring->valid()
+            && (!sliderLimits || (sliderLimits->valid()
+                && spring->equilibriumMeters >= sliderLimits->lowerMeters
+                && spring->equilibriumMeters <= sliderLimits->upperMeters));
     case JointType::Slider: return !hingeLimits && !motor && (!sliderLimits || sliderLimits->valid())
         && (!sliderMotor || sliderMotor->valid());
     case JointType::Hinge: {

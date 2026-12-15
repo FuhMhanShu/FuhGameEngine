@@ -1,6 +1,7 @@
 #include <fuhgame/physics/world.hpp>
 
 #include <btBulletDynamicsCommon.h>
+#include <BulletDynamics/ConstraintSolver/btGeneric6DofSpring2Constraint.h>
 #include <BulletCollision/CollisionShapes/btHeightfieldTerrainShape.h>
 
 #include <algorithm>
@@ -87,6 +88,7 @@ class BulletWorld final : public World {
         std::unique_ptr<btTypedConstraint> constraint;
         std::optional<HingeMotor> motor;
         std::optional<SliderMotor> sliderMotor;
+        std::optional<SpringSettings> spring;
     };
 public:
     explicit BulletWorld(const WorldSettings& settings)
@@ -229,6 +231,22 @@ public:
             // constraint locks relative translation there, not orientation.
             constraint = std::make_unique<btPoint2PointConstraint>(*a->body, *b->body,
                 frameA.getOrigin(), frameB.getOrigin());
+        } else if (description.type == JointType::Spring) {
+            // The common +Z frame is the compliant axis. Orthogonal
+            // translation and all relative rotation remain constrained.
+            auto spring = std::make_unique<btGeneric6DofSpring2Constraint>(*a->body, *b->body, frameA, frameB);
+            const auto travel = description.sliderLimits;
+            spring->setLinearLowerLimit({0,0,travel ? travel->lowerMeters : 1.f});
+            spring->setLinearUpperLimit({0,0,travel ? travel->upperMeters : -1.f});
+            spring->setAngularLowerLimit({0,0,0});
+            spring->setAngularUpperLimit({0,0,0});
+            const auto& settings = *description.spring;
+            spring->enableSpring(2, true);
+            // Keep Bullet's per-tick mass-aware stability clamps active.
+            spring->setStiffness(2, settings.stiffnessNewtonsPerMeter, true);
+            spring->setDamping(2, settings.dampingNewtonSecondsPerMeter, true);
+            spring->setEquilibriumPoint(2, settings.equilibriumMeters);
+            constraint = std::move(spring);
         } else if (description.type == JointType::Slider) {
             // Public frames use +Z consistently. Bullet's slider uses +X;
             // this rotation maps its +X column to the public +Z column.
@@ -255,7 +273,7 @@ public:
             constraint = std::move(hinge);
         }
         auto& joint = joints_.emplace(id.value, Joint{description.type, description.a, description.b,
-            std::move(constraint), description.motor, description.sliderMotor}).first->second;
+            std::move(constraint), description.motor, description.sliderMotor, description.spring}).first->second;
         world_.addConstraint(joint.constraint.get(), !description.collideConnected);
         wakeDynamicBodies();
         return JointHandle{id.value};
@@ -302,7 +320,7 @@ public:
         const auto joint = joints_.find(handle.value);
         if (joint == joints_.end()) return {};
         const auto& record = joint->second;
-        JointState result{record.type, record.a, record.b, 0.f, 0.f, record.motor, 0.f, 0.f, record.sliderMotor, {}};
+        JointState result{record.type, record.a, record.b, 0.f, 0.f, record.motor, 0.f, 0.f, record.sliderMotor, {}, record.spring};
         if (record.type == JointType::Hinge) {
             const auto& hinge = *static_cast<btHingeConstraint*>(record.constraint.get());
             // Bullet's angle getter is not const although it only reads transforms.
@@ -318,6 +336,17 @@ public:
             result.ballPivots = BallJointPivots{
                 engine(a.getCenterOfMassTransform() * ball.getPivotInA()),
                 engine(b.getCenterOfMassTransform() * ball.getPivotInB())};
+        } else if (record.type == JointType::Spring) {
+            const auto& spring = *static_cast<btGeneric6DofSpring2Constraint*>(record.constraint.get());
+            const auto& a = *find(record.a)->body;
+            const auto& b = *find(record.b)->body;
+            const auto frameA = a.getCenterOfMassTransform() * spring.getFrameOffsetA();
+            const auto frameB = b.getCenterOfMassTransform() * spring.getFrameOffsetB();
+            const auto axis = frameA.getBasis().getColumn(2);
+            result.displacementMeters = float((frameB.getOrigin()-frameA.getOrigin()).dot(axis));
+            const auto velocityA = a.getVelocityInLocalPoint(frameA.getOrigin()-a.getCenterOfMassPosition());
+            const auto velocityB = b.getVelocityInLocalPoint(frameB.getOrigin()-b.getCenterOfMassPosition());
+            result.metersPerSecond = float((velocityB-velocityA).dot(axis));
         } else if (record.type == JointType::Slider) {
             const auto& slider = *static_cast<btSliderConstraint*>(record.constraint.get());
             const auto& a = *find(record.a)->body;
