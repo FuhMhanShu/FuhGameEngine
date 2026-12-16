@@ -101,6 +101,20 @@ Details zur Zielplattform siehe [Anforderungen](requirements.md#44-web-plattform
 6. Modularer Raum-/Dungeongenerator (Upstream) und Generator-/Epochen-Asset-Panels (Editor). Geliefert: Dungeon als Level-Welt (`kind: "dungeon"`, Parameter + Seed im Dokument), `world_set_dungeon`/`world_clear`, Generator-Panel mit allen Parametern, Raumliste und Reroll im Editor, Raum-Overrides (Tag, Raum leeren; an den Raumgraphen gebunden), spielbar in Play-Sitzung und `fuhgame_player` mit Kollision; Schiebetüren, Fackellicht, Spawn-Regeln (Prefabs auf Raum-Sockeln nach Tag/Raumtyp); Spawn-Regeln auch im Editor; Raumtyp-Overrides (FuhGlGraphics `roomTypes`); deutsche Oberfläche mit Reitern „Objekt“, „Welt“, „Räume“, Hilfe und Tastenkürzeln; Epochen-Asset-Panel: Reiter „Dinge“ mit allen 90 Epochen-Objekten (Komponente `prop.period`, `prop_create`), im Editor, in der Play-Sitzung und im Player sichtbar und kollidierbar.
 7. Erster projektgetriebener Laufzeitstart, reproduzierbarer Abnahmetest und Tutorial. Geliefert: zehn [Tutorials](README.md) mit Glossar für Einsteiger (auch Kinder); Startseite im Editor mit „Neues Projekt“ aus Vorlagen (leer, Dungeon) und Projektliste; M3-Abnahme (leeres Projekt → Räume aus Seed → Spawn → Play → Stop → Save/Reload) als Test in `editor_session`.
 
+### M3 – Erweiterung: Prozedurale Seed-Welt (Landschaftsgenerator)
+
+Als dritter Welt-Typ neben Geo (echte Orte) und Dungeon: eine frei generierte
+Landschaft aus dem FuhGlGraphics-Upstream (`procedural::generateWorld`). Ziel:
+`kind: "seed"` im Level-Dokument mit Parametern (Seed, Weltgröße, Terrain-Grid,
+Siedlungsanzahl, Vegetation, Epoche) und eigenem Generator-Panel im Reiter
+„Welt“, analog zu `world_set_dungeon`/`world_clear`. Geliefert: `world_set_seed`,
+deterministische Regenerierung aus Seed, spielbar in Play-Sitzung und
+`fuhgame_player` mit Terrain-Kollision (`heightAt`), async mit Fortschrittsanzeige
+(GP-2), Speicher-/Lade-Roundtrip über Seed + `worldHash` (SAV-1). Editor-Panel
+zeigt Vorschau, Biome, Siedlungen, Straßen und Flüsse; Overrides für
+Siedlungs-/Vegetationsdichte pro Chunk. Deutsche Oberfläche, Tutorial
+„Landschaft bauen“.
+
 ## M3 – Vertiefung der Editor-Bedienung (Reihenfolge vom 14.12.2026)
 
 Die Arbeit an der Editor-Oberfläche bleibt unabhängig von der Dungeon-Grafik
