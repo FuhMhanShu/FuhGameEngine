@@ -991,6 +991,7 @@ private:
     bool loadingPhysics_ = false;
     ui::Label* roomStats_ = nullptr;
     ui::Button *generate_ = nullptr, *reroll_ = nullptr, *clearWorld_ = nullptr;
+    ui::ComboBox* worldType_ = nullptr;
     ui::ComboBox* era_ = nullptr;
     ui::LineEdit *seed_ = nullptr, *gridWidth_ = nullptr, *gridDepth_ = nullptr, *rooms_ = nullptr, *loops_ = nullptr, *cellSize_ = nullptr;
     ui::Slider *largeRooms_ = nullptr, *doors_ = nullptr;
@@ -1171,28 +1172,33 @@ private:
         entities_ = &inspector.add<ui::ListBox>(); entities_->rect = {0,362,266,98}; entities_->fontScale = 1.f; entities_->itemHeight = 20;
     }
     void buildGenerator() {
-        auto& g = tabPanel("DUNGEON BAUEN");
+        auto& g = tabPanel("WELT BAUEN");
         generator_ = &g;
         auto rowLabel = [&](float y, const char* text) { addLabel(g,{0,y+6,118,18},text,1.f); };
         auto field = [&](float x, float y, float w, const char* tip) -> ui::LineEdit& {
             auto& f = g.add<ui::LineEdit>(); f.rect = {x,y,w,26}; f.selectAllOnFocus = true; f.maxLength = 12; f.tooltip = tip; return f;
         };
-        rowLabel(0,"Epoche");
-        era_ = &g.add<editor_style::ComboBox>(); era_->rect = {122,0,144,26}; era_->itemHeight = 22;
+        rowLabel(0,"Welt-Typ");
+        worldType_ = &g.add<editor_style::ComboBox>(); worldType_->rect = {122,0,144,26}; worldType_->itemHeight = 22;
+        worldType_->items = {"Leer", "Dungeon", "Landschaft"};
+        worldType_->tooltip = "Welche Art von Welt das Level bekommen soll";
+        worldType_->selected.onChanged().connect([this]{ onWorldTypeChanged(); });
+        rowLabel(32,"Epoche");
+        era_ = &g.add<editor_style::ComboBox>(); era_->rect = {122,32,144,26}; era_->itemHeight = 22;
         era_->items = {"Mittelalter", "Antike", "Moderne"};
         era_->tooltip = "Aus welcher Zeit Möbel, Türen und Wände stammen";
-        rowLabel(32,"Zufallszahl");
-        seed_ = &field(122,32,70,"Jede Zahl ergibt einen anderen Dungeon. Gleiche Zahl = gleicher Dungeon.");
-        reroll_ = &button(g,{198,32,68,26},"Würfeln",[this]{ generate(true); });
+        rowLabel(64,"Zufallszahl");
+        seed_ = &field(122,64,70,"Jede Zahl ergibt einen anderen Dungeon. Gleiche Zahl = gleicher Dungeon.");
+        reroll_ = &button(g,{198,64,68,26},"Würfeln",[this]{ generate(true); });
         reroll_->fontScale = 1.f; reroll_->tooltip = "Nimmt die nächste Zufallszahl: ein neuer Dungeon";
-        rowLabel(64,"Felder B / T");
-        gridWidth_ = &field(122,64,68,"Wie viele Felder der Dungeon breit ist (2 bis 24)");
-        gridDepth_ = &field(198,64,68,"Wie viele Felder der Dungeon tief ist (2 bis 24)");
-        rowLabel(96,"Räume/Rundwege");
-        rooms_ = &field(122,96,68,"Wie viele Räume es gibt (2 bis 64)");
-        loops_ = &field(198,96,68,"Zusätzliche Verbindungen, damit man im Kreis laufen kann");
-        rowLabel(128,"Feldgröße (m)");
-        cellSize_ = &field(122,128,68,"Wie groß ein Feld in Metern ist (6 bis 20)");
+        rowLabel(96,"Felder B / T");
+        gridWidth_ = &field(122,96,68,"Wie viele Felder der Dungeon breit ist (2 bis 24)");
+        gridDepth_ = &field(198,96,68,"Wie viele Felder der Dungeon tief ist (2 bis 24)");
+        rowLabel(128,"Räume/Rundwege");
+        rooms_ = &field(122,128,68,"Wie viele Räume es gibt (2 bis 64)");
+        loops_ = &field(198,128,68,"Zusätzliche Verbindungen, damit man im Kreis laufen kann");
+        rowLabel(160,"Feldgröße (m)");
+        cellSize_ = &field(122,160,68,"Wie groß ein Feld in Metern ist (6 bis 20)");
         auto slider = [&](float y, const char* text, const char* tip, ui::Slider*& out, ui::Label*& value) {
             rowLabel(y,text);
             out = &g.add<ui::Slider>(); out->rect = {122,y+3,100,20}; out->min = 0; out->max = 1; out->step = 0.05f; out->tooltip = tip;
@@ -1201,21 +1207,32 @@ private:
             out->value.onChanged().connect([label, control] {
                 std::ostringstream out; out << int(std::round(control->value.get()*100.f)) << " %"; label->text = out.str(); });
         };
-        slider(160,"Große Räume","Wie oft Räume doppelt oder vierfach so groß werden",largeRooms_,largeRoomsValue_);
-        slider(190,"Türen","Wie viele Durchgänge eine Tür bekommen",doors_,doorsValue_);
-        furnish_ = &g.add<ui::Checkbox>(); furnish_->rect = {0,222,120,24}; furnish_->label = "Möbel";
+        slider(192,"Große Räume","Wie oft Räume doppelt oder vierfach so groß werden",largeRooms_,largeRoomsValue_);
+        slider(222,"Türen","Wie viele Durchgänge eine Tür bekommen",doors_,doorsValue_);
+        furnish_ = &g.add<ui::Checkbox>(); furnish_->rect = {0,254,120,24}; furnish_->label = "Möbel";
         furnish_->tooltip = "Tische, Kisten, Fackeln und mehr in die Räume stellen";
-        ornate_ = &g.add<ui::Checkbox>(); ornate_->rect = {122,222,144,24}; ornate_->label = "Verzierungen";
+        ornate_ = &g.add<ui::Checkbox>(); ornate_->rect = {122,254,144,24}; ornate_->label = "Verzierungen";
         ornate_->tooltip = "Fliesen, Mauermuster und Zierleisten";
-        generate_ = &button(g,{0,254,172,30},"Erzeugen",[this]{ generate(false); });
-        generate_->tooltip = "Baut den Dungeon mit diesen Einstellungen";
-        clearWorld_ = &button(g,{178,254,88,30},"Entfernen",[this]{ command("world_clear"); });
+        generate_ = &button(g,{0,286,172,30},"Erzeugen",[this]{ generate(false); });
+        generate_->tooltip = "Baut die Welt mit diesen Einstellungen";
+        clearWorld_ = &button(g,{178,286,88,30},"Entfernen",[this]{ command("world_clear"); });
         clearWorld_->fontScale = 1.f; clearWorld_->tooltip = "Entfernt die Welt. Deine Objekte bleiben.";
-        worldNote_ = &addLabel(g,{0,292,266,18},"",1.f);
-        worldStats_ = &addLabel(g,{0,312,266,18},"",1.f);
-        const char* tips[] = {"So geht's:", "1. Oben alles einstellen.", "2. \"Erzeugen\" drücken.",
-                              "3. Nicht schön? \"Würfeln\"!", "4. Räume änderst du im Reiter", "   \"Räume\"."};
-        for (int i = 0; i < 6; ++i) addLabel(g,{0,344.f+i*20.f,266,18},tips[i],1.f).color = {0.62f,0.68f,0.75f,1.f};
+        worldNote_ = &addLabel(g,{0,324,266,18},"",1.f);
+        worldStats_ = &addLabel(g,{0,344,266,18},"",1.f);
+        const char* tips[] = {"So geht's:", "1. Welt-Typ oben wählen.", "2. Einstellungen darunter.", "3. \"Erzeugen\" drücken.",
+                              "4. Nicht schön? \"Würfeln\"!", "5. Räume änderst du im Reiter", "   \"Räume\"."};
+        for (int i = 0; i < 6; ++i) addLabel(g,{0,376.f+i*20.f,266,18},tips[i],1.f).color = {0.62f,0.68f,0.75f,1.f};
+    }
+    void onWorldTypeChanged() {
+        const int sel = worldType_->selected.get();
+        if (sel == 0) {
+            command("world_clear");
+        } else if (sel == 1) {
+            generate(false);
+        } else if (sel == 2) {
+            say("Landschafts-Generator ist noch in Arbeit (siehe Roadmap).");
+            refreshGenerator();
+        }
     }
     static constexpr const char* thingEras_[3] = {"medieval", "antique", "modern"};
     static constexpr const char* thingFamilies_[6] = {"", "furniture", "door", "tool", "container", "lighting"};
@@ -3104,6 +3121,8 @@ private:
     void refreshGenerator() {
         const auto& world = session_.level().world;
         const bool dungeon = world && world->kind == fuhgame::project::LevelWorldKind::Dungeon;
+        const bool geo = world && world->kind == fuhgame::project::LevelWorldKind::Geo;
+        worldType_->selected = !world ? 0 : dungeon ? 1 : 2;
         fuhgame::project::LevelWorld shown;
         shown.seed = 42;
         if (dungeon) shown = *world;
@@ -3122,9 +3141,10 @@ private:
             w->enabled = editable;
         reroll_->enabled = editable && dungeon;
         clearWorld_->enabled = editable && world.has_value();
-        generate_->text = dungeon ? "Übernehmen" : world ? "Geo-Welt ersetzen" : "Erzeugen";
+        generate_->text = dungeon ? "Übernehmen" : geo ? "Geo-Welt ersetzen" : "Erzeugen";
         worldNote_->text = !world ? "Noch keine Welt im Level." : dungeon ? "Jede Änderung: Rückgängig möglich."
-                                  : "Echte Landschaft geladen (geo_import).";
+                                  : geo ? "Echte Landschaft geladen (geo_import)."
+                                  : "Landschafts-Generator in Arbeit (siehe Roadmap).";
         roomList_->items.clear();
         worldStats_->text = std::string{};
         roomStats_->text = "Erst im Reiter \"Welt\" einen Dungeon erzeugen.";
