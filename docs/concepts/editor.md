@@ -617,3 +617,22 @@ mit normaler Parser-Validierung und Undo/Redo. Ungültige Geometrie kann
 nicht übernommen werden; gespeicherte Linien bleiben sichtbar. Kein
 Gelenk wird neu erstellt, und im Play-Modus sind die Felder gesperrt.
 [Tutorial 19](../tutorials/19-gelenkgeometrie.md).
+
+### Physik-Debug (P4.5)
+
+Unter **Physik → Physik-Debug** unabhängig zuschaltbare Ebenen:
+Kollisionsformen (Türkis bzw. Amber für approximierte Laufzeithüllen),
+Kontaktpunkte und Normalen (Grün), nominale Gewichtskraft (Rot) und aus
+Solverimpulsen abgeleitete Kontaktkraft (Pink). Die Diagnose ist eine
+X-Ray-Drahtansicht, kein Ersatz für die normale Material-/Geometrieansicht.
+Alle Linien nutzen die letzte tatsächliche Renderkamera mit
+Frustum-Clipping vor der perspektivischen Division und dem
+Viewport-Clip, auch bei Resize und HiDPI. Die sichtbaren Kraftpfeile sind
+bei 10 N pro Meter auf 2 m Länge gekappt; MCP liefert ungekappt gemessene
+Werte. Ein Teststrahl wird mit Start/Ziel (XYZ in m) und frei wählbaren
+Layern explizit ausgelöst. Gelb bis zum ersten Treffer, Grau danach,
+weiße Treffernormale; die Messung bleibt am angezeigten Tick, bis sie
+gelöscht, neu gemessen oder das Spiel gestoppt wird. Im Entwurf können
+Startformen sichtbar gemacht werden; Teststrahlen benötigen eine laufende
+oder pausierte Play-Sitzung. Kein Undo-Eintrag, keine Leveldateiänderung.
+[Tutorial 20](../tutorials/20-physik-debug.md).

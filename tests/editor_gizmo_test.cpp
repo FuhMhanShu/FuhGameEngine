@@ -2,6 +2,7 @@
 // by the forward editor, including negative/rotated scale and viewport resize.
 #include "../tools/editor/transform_gizmo.hpp"
 #include "../tools/editor/editor_camera.hpp"
+#include "../tools/editor/physics_debug_overlay.hpp"
 
 #include <iostream>
 
@@ -97,5 +98,22 @@ int main() {
     drag.move(handles.pivot+m::Vec2{0,-38});
     CHECK(near(drag.preview.scale[0],-1.5));
     CHECK(!g::changed(original,original));
+    // Homogeneous clipping must keep rays inside resized viewport bounds,
+    // even if both endpoints are outside or the start is behind the view.
+    const g::Projection clip{m::Mat4{}, {20,30,200,100},1.f};
+    const auto across=editor_debug::clipSegment(clip,{-2,0,0},{2,0,0});
+    CHECK(across && near((*across)[0].x,20) && near((*across)[1].x,220));
+    CHECK(!editor_debug::clipSegment(clip,{-3,2,0},{3,2,0}));
+    const auto crossing=editor_debug::clipSegment(clip,{0,0,-2},{0,0,0});
+    CHECK(crossing && near((*crossing)[0].x,120));
+    fuhgame::editor::DebugCollider collider;
+    collider.shape=fuhgame::physics::BodyShape::Capsule;collider.halfExtents={.5f,1.5f,.5f};
+    collider.center={2,0,0};collider.orientation=m::fromAxisAngle(m::kPi*.5f,{0,0,1});
+    float minX=100,maxX=-100;int segments=0;
+    editor_debug::wireCollider(collider,[&](m::Vec3 a,m::Vec3 b){
+        minX=std::min({minX,a.x,b.x});maxX=std::max({maxX,a.x,b.x});++segments;
+    });
+    CHECK(segments>24 && near(minX,.5) && near(maxX,3.5));
+    CHECK(near(editor_debug::forceLength(10),1) && near(editor_debug::forceLength(500),2));
     std::cout<<"Oriented and triangle picking, projected grips, snapping, immutable preview and resize passed\n";
 }

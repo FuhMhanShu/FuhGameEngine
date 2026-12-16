@@ -158,3 +158,27 @@ Federwerte und Bruchgrenzen bleiben erhalten. Null setzt Pivot auf Mitte
 oder Grenzen auf frei. Nicht passende Felder oder Grenzen, die bestehende
 Ziel- oder Federwerte ausschließen, werden atomar abgelehnt.
 [Tutorial 19](19-gelenkgeometrie.md).
+
+### Physikdiagnose (P4.5)
+
+```text
+physics_debug
+game_play
+game_pause {"paused":true}
+game_step {"ticks":100}
+physics_debug
+physics_raycast {"start":[1.5,4,-1.5],"end":[1.5,-1,-1.5],"mask":4}
+physics_raycast {"start":[0,8,0],"end":[0,-5,0],"mask":3}
+game_stop
+```
+
+Beide Diagnosebefehle sind auch als MCP-Tools verfügbar. `physics_debug`
+liefert Backend, Tick, Start-/Laufzeitformen, Quaternionen (XYZW),
+Gewichtskraft, Kontaktpunkt auf B, Normale B→A, Normalimpuls (N·s),
+äquivalente mittlere Normalkraft (N), vollständige Anzahlen und
+Trunkierungsindikatoren. `contactsAvailable` kennzeichnet echte Messdaten.
+`physics_raycast` liefert den ersten Treffer bzw. `hit: null`, mit
+Weltkoordinaten, Normale, Layer, Segmentanteil und ggf. Placement/Entity.
+Die optionale Bitmaske ist 1 Terrain, 2 fest, 4 dynamisch, 8 Spieler,
+Standard 15. Nur im Play-Modus (auch pausiert), kein Dokument-Edit.
+Siehe [Tutorial 20](20-physik-debug.md).

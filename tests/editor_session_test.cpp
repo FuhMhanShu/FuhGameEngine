@@ -559,6 +559,80 @@ bool jointChecks(const fs::path& source) {
     return true;
 }
 
+// Diagnostics must expose actual solver geometry and measurements without
+// touching authored state, undo history, pause state, or ticking the game.
+bool physicsDebugChecks(const fs::path& source) {
+    std::string error; Json response;
+    TempDir temporary{makeTemp("fuhgame-physics-debug-test-")};
+    if(temporary.path.empty()) return false;
+    fs::copy(source,temporary.path,fs::copy_options::recursive|fs::copy_options::overwrite_existing);
+    ed::Session session;
+    const auto call=[&](const std::string& command){return session.console(command,response,error);};
+    const auto check=[&](bool ok,const char* message){if(!ok)std::cerr<<message<<": "<<error<<" / "<<fuhglgraphics::io::writeJson(response,0)<<'\n';return ok;};
+    if(!check(session.open(temporary.path,error)&&
+        call(R"(body_create {"id":"debug-platform","shape":"box","stationary":true,"size":[3,1,3],"translation":[2,0,0]})")&&
+        call(R"(body_create {"id":"debug-ball","shape":"ball","size":[1,1,1],"mass":2,"bounce":0,"translation":[2,3,0]})")&&
+        call(R"(body_create {"id":"debug-capsule","shape":"capsule","size":[0.8,1.8,0.8],"translation":[-2,2,1]})")&&
+        call("project_save"),"Prepare diagnostic scene"))return false;
+    const auto file=fileText(temporary.path/"levels/workshop.json");
+    const auto history=session.history().log().size();
+    const auto collider=[&](const std::string& id) {
+        for(const auto& item:response.at("colliders").arr)if(item.at("placement").str==id)return item;
+        return Json{};
+    };
+    if(!check(call("physics_debug")&&response.at("backend").str=="authored"&&
+        response.at("colliderCount").number==3&&!response.at("contactsAvailable").boolean&&
+        collider("debug-ball-1").at("center")[1].number==3.5&&
+        std::abs(collider("debug-ball-1").at("gravityNewtons").number-19.62)<.001&&
+        !call(R"(physics_raycast {"start":[2,6,0],"end":[2,0,0]})"),"Authored geometry and no stopped ray"))return false;
+    const bool native=fuhgame::physics::World::backendAvailable();
+    if(!check(call("game_play")&&call(R"(game_pause {"paused":true})")&&call("physics_debug")&&
+        response.at("backend").str==(native?"bullet":"lightweight")&&response.at("colliderCount").number==4&&
+        !response.at("contactsAvailable").boolean&&
+        collider("debug-capsule-1").at("shape").str==(native?"capsule":"box")&&
+        collider("debug-capsule-1").at("approximate").boolean==!native,
+        "Live shape versus lightweight envelope before first tick"))return false;
+    if(!check(call(R"(physics_raycast {"start":[2,6,0],"end":[2,0,0],"mask":4})")&&
+        response.at("hit").at("layer").number==4&&std::abs(response.at("hit").at("position")[1].number-4.)<.03&&
+        (!native||response.at("hit").at("placement").str=="debug-ball-1"),"Real dynamic ray and stable native placement ID"))return false;
+    if(!check(call(R"(physics_raycast {"start":[2.45,6,0.45],"end":[2.45,0,0.45],"mask":4})")&&
+        response.at("hit").isNull()==native,"Native sphere excludes AABB corner; lightweight ray uses box follower"))return false;
+    if(!check(call(R"(physics_raycast {"start":[2,6,0],"end":[2,-1,0],"mask":2})")&&
+        response.at("hit").at("layer").number==2&&std::abs(response.at("hit").at("position")[1].number-1.)<.03&&
+        call(R"(physics_raycast {"start":[20,6,0],"end":[20,5,0],"mask":4})")&&response.at("hit").isNull(),
+        "Filtered solid hit and valid miss"))return false;
+    for(const char* invalid:{
+        R"(physics_raycast {"start":[0,0,0],"end":[0,0,0]})",
+        R"(physics_raycast {"start":[0,0,0],"end":[0,1,0],"mask":0})",
+        R"(physics_raycast {"start":[0,0,0],"end":[0,1,0],"mask":1.5})",
+        R"(physics_raycast {"start":[0,0,0],"end":[0,1,0],"mask":16})",
+        R"(physics_raycast {"start":[1000001,0,0],"end":[0,1,0]})",
+        R"(physics_raycast {"start":[0,0],"end":[0,1,0]})",
+        R"(physics_raycast {"start":[0,0,0],"end":[0,1,0],"tick":2})"
+    })if(!check(!call(invalid)&&session.play().ticks()==0,"Reject malformed ray without running ticks"))return false;
+    if(!check(call(R"(game_step {"ticks":120})")&&call("physics_debug")&&response.at("tick").number==120&&
+        response.at("contactsAvailable").boolean==native&&
+        collider("debug-ball-1").at("center")[1].number<2.1,"Snapshot tracks real falling body"))return false;
+    if(native) {
+        bool witnessed=false;
+        for(const auto& c:response.at("contacts").arr) {
+            if(c.at("bodyA").str!="debug-ball-1"&&c.at("bodyB").str!="debug-ball-1")continue;
+            const double impulse=c.at("normalImpulseNs").number,force=c.at("meanNormalForceNewtons").number;
+            if(impulse>0 && std::abs(c.at("position")[1].number-1.)<.08 &&
+                std::abs(c.at("normalOnB")[1].number)>.9&&std::abs(force-impulse/response.at("contactSeconds").number)<.01)
+                witnessed=true;
+        }
+        if(!check(witnessed,"Measured Bullet contact location, normal and impulse/tick force"))return false;
+    } else if(!check(response.at("contacts").arr.empty()&&response.at("contactSeconds").isNull(),"No invented lightweight contact data"))return false;
+    const auto previous=fuhglgraphics::io::writeJson(response,0);
+    if(!check(call("physics_debug")&&fuhglgraphics::io::writeJson(response,0)==previous&&
+        session.play().paused()&&session.play().ticks()==120&&session.history().log().size()==history&&
+        fileText(temporary.path/"levels/workshop.json")==file&&!session.dirty(),
+        "Repeated diagnostics are pure and paused tick stable"))return false;
+    return check(call("game_stop")&&call("physics_debug")&&response.at("backend").str=="authored"&&
+        response.at("contacts").arr.empty()&&response.at("tick").number==0,"Stop discards all live diagnostics");
+}
+
 // Geometry edits are atomic, independent of drive settings, and persist
 // only after saving. Every supported joint kind uses the same transaction.
 bool jointGeometryChecks(const fs::path& source) {
@@ -1188,7 +1262,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
-    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !bodyInspectorChecks(argv[1]) || !materialChecks(argv[1]) || !colliderChecks(argv[1]) || !jointChecks(argv[1]) || !jointGeometryChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
+    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !bodyInspectorChecks(argv[1]) || !materialChecks(argv[1]) || !colliderChecks(argv[1]) || !jointChecks(argv[1]) || !jointGeometryChecks(argv[1]) || !physicsDebugChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;
@@ -1209,7 +1283,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 47, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 49, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);

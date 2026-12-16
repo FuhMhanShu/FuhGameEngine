@@ -2,6 +2,7 @@
 // authoring operations pass through the same session dispatcher as MCP.
 #include <fuhgame/core/version.hpp>
 #include <fuhgame/editor/session.hpp>
+#include <fuhgame/editor/physics_debug.hpp>
 #include <fuhgame/project/project_template.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 #include <fuhglgraphics/world/streaming.hpp>
@@ -12,6 +13,7 @@
 #include "retro_style.hpp"
 #include "editor_camera.hpp"
 #include "transform_gizmo.hpp"
+#include "physics_debug_overlay.hpp"
 #include <fuhgl/render/forward_renderer.hpp>
 #include <fuhgl/render/mesh.hpp>
 #include <fuhgl/gl/state.hpp>
@@ -256,6 +258,7 @@ public:
         image.endTool = [this] { finishGizmo(); };
         image.cancelTool = [this] { cancelGizmo(); };
         image.overlay = [this](ui::Batch2D& batch) {
+            if (physicsDebugTab_->visible) renderPhysicsDebug(batch);
             if (showGizmos()) gizmo::render(batch,gizmoLayout(),jointPivotDrag_.active()?jointPivotDrag_.activeAxis:gizmoDrag_.active()?gizmoDrag_.activeAxis:-1);
         };
 
@@ -307,6 +310,7 @@ public:
         buildPhysicsTab();
         buildColliderTab();
         buildMaterialTab();
+        buildPhysicsDebugTab();
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
@@ -328,7 +332,7 @@ public:
         // grow in both directions but cap vertical expansion to stay compact.
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
-        for (auto* p : {generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, help_, consolePanel_})
+        for (auto* p : {generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -434,9 +438,9 @@ public:
             control->fontScale = editor_style::typography(1.f, uiRoot.scale);
             cameraRight -= controlWidth+4.f;
         }
-        for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_})
+        for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_})
             panel->rect = layout.inspector();
-        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -491,6 +495,8 @@ public:
             if (!play.update(dt, input, error)) { say("Das Spiel wurde angehalten: " + error); command("game_stop"); }
         }
         showTriggerMessages();
+        if (!play.running()) debugRay_.reset();
+        updatePhysicsDebug();
         updateServoStatus();
         updateBreakStatus();
         {
@@ -900,6 +906,7 @@ public:
         if (materialTab_->visible && axis >= 21 && axis < 23) field=materialFields_[std::size_t(axis-21)];
         if (materialTab_->visible && axis == 23) field=materialName_;
         if (jointGeometryTab_->visible && axis>=24 && axis<29)field=jointGeometryFields_[std::size_t(axis-24)];
+        if (physicsDebugTab_->visible && axis>=29 && axis<35)field=debugRayFields_[std::size_t(axis-29)];
         if (servoTab_->visible && axis >= 3 && axis < 7) field=servoFields_[std::size_t(axis-3)];
         if (!field) return false;
         if (!field->enabled || value.empty()) return false;
@@ -966,6 +973,14 @@ private:
     bool loadingCollider_=false;
     static constexpr std::array<const char*,4> colliderTypes_{"box","ball","capsule","cylinder"};
     static constexpr std::array<const char*,4> colliderNames_{"Kiste","Kugel","Kapsel","Zylinder"};
+    ui::Panel* physicsDebugTab_=nullptr;
+    ui::Checkbox *debugColliders_=nullptr,*debugContacts_=nullptr,*debugForces_=nullptr;
+    std::array<ui::Checkbox*,4> debugLayers_{};
+    std::array<ui::LineEdit*,6> debugRayFields_{};
+    ui::Label *debugBackend_=nullptr,*debugCounts_=nullptr,*debugForceStatus_=nullptr,*debugRayStatus_=nullptr,*debugRayTick_=nullptr;
+    ui::Button* debugTrace_=nullptr;
+    ed::PhysicsDebugSnapshot debugSnapshot_;
+    std::optional<ed::PhysicsDebugRay> debugRay_;
     ui::ListBox* physicsBodies_ = nullptr;
     ui::Label *physicsSelection_ = nullptr, *physicsStatus_ = nullptr, *physicsShape_ = nullptr;
     ui::Button *physicsApply_ = nullptr, *physicsReset_ = nullptr;
@@ -1118,6 +1133,7 @@ private:
         physicsTab_->visible = index == 5;
         colliderTab_->visible = false;
         materialTab_->visible = false;
+        physicsDebugTab_->visible = false;
         if (index == 5) refreshPhysics();
         jointTab_->visible = false;
         jointGeometryTab_->visible = false;
@@ -1770,7 +1786,134 @@ private:
         colliderOpen_->tooltip="Form, Maße und Versatz mit Vorschau im 3D-Fenster.";
         button(panel,{0,452,130,28},"Spiel-Bausteine",[this]{showTab(4);}).tooltip="Neue Körper und Auslöser anlegen.";
         button(panel,{136,452,130,28},"Verbindungen",[this]{showTab(4);gameTab_->visible=false;jointTab_->visible=true;refreshJoints();});
+        button(panel,{0,486,266,28},"Physik-Debug",[this]{
+            physicsTab_->visible=false;physicsDebugTab_->visible=true;
+            updatePhysicsDebug();
+        }).tooltip="Zeigt Kollisionsformen, echte Kontakte, Kraftpfeile und Teststrahlen.";
         physicsBodies_->selected.onChanged().connect([this]{if(!loadingPhysics_) loadPhysicsFields();});
+    }
+    /// Optional expert panel: x-ray overlays never interfere with editing
+    /// transforms or change the isolated play snapshot. The simple collider
+    /// toggle is the only layer enabled by default.
+    void buildPhysicsDebugTab() {
+        auto& pane=tabPanel("PHYSIK-DEBUG");
+        physicsDebugTab_=&pane;
+        button(pane,{0,0,266,27},"Zurück zu Physik",[this]{
+            physicsDebugTab_->visible=false;physicsTab_->visible=true;refreshPhysics();
+        });
+        debugBackend_=&addLabel(pane,{0,32,266,18},"",1.f);
+        debugCounts_=&addLabel(pane,{0,54,266,18},"",1.f);
+        const auto checkbox=[&](float y,const std::string& caption,bool initial){
+            auto& box=pane.add<ui::Checkbox>();box.rect={0,y,266,24};box.label=caption;box.fontScale=1.f;box.checked=initial;return &box;
+        };
+        debugColliders_=checkbox(77,"Kollisionsformen",true);
+        addLabel(pane,{21,101,245,18},"Türkis / gelb: Hülle",1.f).color=editor_debug::colliderColor;
+        debugContacts_=checkbox(121,"Kontaktpunkte",false);
+        addLabel(pane,{21,145,245,18},"Grün: Punkt + Normale",1.f).color=editor_debug::contactColor;
+        debugForces_=checkbox(165,"Kraftpfeile",false);
+        addLabel(pane,{21,190,245,18},"Rot: Gewicht; Pink: Kontakt",1.f).color=editor_debug::forceColor;
+        debugForceStatus_=&addLabel(pane,{0,211,266,18},"10 N = 1 m, max. 2 m",1.f);
+        debugForceStatus_->tooltip="Gewicht = Masse × g; Kontakt = gemeldeter Normalimpuls / Tickdauer, nicht die Gesamtkraft.";
+        addLabel(pane,{0,239,266,18},"Teststrahl (XYZ in m)",1.05f);
+        const char* labels[]={"Von","Ziel"};
+        for(int row=0;row<2;++row) {
+            addLabel(pane,{0,float(267+row*35),43,18},labels[row],1.f);
+            for(int axis=0;axis<3;++axis) {
+                auto& field=pane.add<ui::LineEdit>();field.rect={float(44+axis*74),float(260+row*35),70,28};
+                field.maxLength=24;field.selectAllOnFocus=true;field.tooltip=std::string(labels[row])+" "+std::string(1,"XYZ"[axis])+" in Weltmetern";
+                const double defaults[]={1,4,0,1,-1,0};
+                field.text=numberText(defaults[row*3+axis]);debugRayFields_[row*3+axis]=&field;
+            }
+        }
+        const char* layerNames[]={"Boden","Fest","Körper","Spieler"};
+        for(int i=0;i<4;++i) {
+            auto& box=pane.add<ui::Checkbox>();box.rect={float((i%2)*136),float(331+i/2*26),130,24};
+            box.label=layerNames[i];box.fontScale=1.f;box.checked=i<3;debugLayers_[i]=&box;
+        }
+        debugTrace_=&button(pane,{0,388,160,29},"Strahl testen",[this]{traceDebugRay();});
+        button(pane,{166,388,100,29},"Löschen",[this]{debugRay_.reset();updatePhysicsDebug();});
+        debugRayStatus_=&addLabel(pane,{0,423,266,20},"",1.f);
+        debugRayTick_=&addLabel(pane,{0,446,266,20},"",1.f);
+        debugRayStatus_->tooltip="Gelb bis zum ersten Treffer, Grau danach. Weiße Normale am Treffer. Die Messung bleibt am gemessenen Tick.";
+    }
+    void traceDebugRay() {
+        std::array<float,6> values{};
+        for(int i=0;i<6;++i) {
+            auto text=debugRayFields_[i]->text.get();std::replace(text.begin(),text.end(),',','.');
+            try {
+                std::size_t end=0;const double number=std::stod(text,&end);
+                if(end!=text.size()||!std::isfinite(number)||std::abs(number)>1e6)throw std::out_of_range("coordinate");
+                values[i]=float(number);
+            } catch(const std::exception&) {say("Bitte sechs gültige XYZ-Koordinaten eingeben.");return;}
+        }
+        fuhgame::physics::LayerMask mask=0;
+        for(int i=0;i<4;++i)if(debugLayers_[i]->checked.get())mask|=1u<<i;
+        ed::PhysicsDebugRay ray;std::string error;
+        if(!ed::tracePhysicsDebugRay(session_,{values[0],values[1],values[2]},{values[3],values[4],values[5]},mask,ray,error)) {
+            say(error);return;
+        }
+        debugRay_=std::move(ray);
+        std::cout<<"DEBUG_RAY tick="<<debugRay_->tick<<" hit="<<(debugRay_->hit?1:0)<<" layer="<<(debugRay_->hit?debugRay_->hit->layer:0)<<'\n';
+        updatePhysicsDebug();
+    }
+    void updatePhysicsDebug() {
+        if(!physicsDebugTab_->visible)return;
+        debugSnapshot_=ed::capturePhysicsDebug(session_);
+        const bool running=debugSnapshot_.running;
+        debugBackend_->text=!running?"Entwurf: Startformen":debugSnapshot_.backend=="bullet"?"Spiel: Bullet":"Spiel: Lightweight";
+        std::string count=std::to_string(debugSnapshot_.colliders.size())+" Körper";
+        if(debugSnapshot_.colliderCount>debugSnapshot_.colliders.size())count+="/"+std::to_string(debugSnapshot_.colliderCount);
+        if(debugSnapshot_.contactsAvailable) {
+            count+=" | "+std::to_string(debugSnapshot_.contacts.size());
+            if(debugSnapshot_.contactCount>debugSnapshot_.contacts.size())count+="/"+std::to_string(debugSnapshot_.contactCount);
+            count+=" Kontakte";
+        }
+        else count+=" | keine Messung";
+        debugCounts_->text=count;debugCounts_->tooltip="Körper gesamt: "+std::to_string(debugSnapshot_.colliderCount)+
+            "; Kontakte gesamt: "+std::to_string(debugSnapshot_.contactCount)+". Begrenzte Diagnosestichprobe, nicht begrenzte Simulation.";
+        debugTrace_->enabled=running;
+        for(auto* field:debugRayFields_)field->enabled=running;
+        for(auto* layer:debugLayers_)layer->enabled=running;
+        if(!running||(debugRay_&&debugRay_->tick>debugSnapshot_.tick))debugRay_.reset();
+        std::ostringstream distance;
+        if(debugRay_&&debugRay_->hit) distance<<std::fixed<<std::setprecision(3)<<math::length(debugRay_->hit->position-debugRay_->start);
+        debugRayStatus_->text=!running?"Zum Testen: Spiel starten":!debugRay_?"Strahl frei eingeben":
+            debugRay_->hit?"Treffer nach "+distance.str()+" m":"Kein Treffer";
+        debugRayTick_->text=debugRay_?"Messung: Tick "+std::to_string(debugRay_->tick):"";
+    }
+    void renderPhysicsDebug(ui::Batch2D& batch) const {
+        if(!lastCamera_)return;
+        const auto [pixelWidth,pixelHeight]=viewportPixels();
+        auto camera=*lastCamera_;
+        const float aspect=float(pixelWidth)/pixelHeight;
+        camera.fovY=editor_window::fitVerticalFov(camera.fovY,aspect);
+        const gizmo::Projection projection{camera.viewProj(aspect),view_->abs,camera.fovY};
+        using namespace editor_debug;
+        if(debugColliders_->checked.get()) for(const auto& collider:debugSnapshot_.colliders) {
+            wireCollider(collider,[&](math::Vec3 a,math::Vec3 b){
+                drawLine(batch,projection,a,b,collider.approximate?approximateColor:colliderColor);
+            });
+        }
+        if(debugForces_->checked.get()) {
+            for(const auto& collider:debugSnapshot_.colliders)if(collider.gravityNewtons>0.f)
+                drawArrow(batch,projection,collider.center,collider.center+math::Vec3{0,-forceLength(collider.gravityNewtons),0},gravityColor);
+            for(const auto& contact:debugSnapshot_.contacts)if(contact.meanNormalForce>0.f)
+                drawArrow(batch,projection,contact.position,contact.position+contact.normalOnB*forceLength(contact.meanNormalForce),forceColor);
+        }
+        if(debugContacts_->checked.get()) for(const auto& contact:debugSnapshot_.contacts) {
+            if(const auto position=projection.project(contact.position))if(view_->abs.contains(position->x,position->y))
+                batch.fillCircle(position->x,position->y,3.f,contactColor);
+            drawArrow(batch,projection,contact.position,contact.position+contact.normalOnB*.35f,contactColor);
+        }
+        if(debugRay_) {
+            if(const auto hit=debugRay_->hit) {
+                drawLine(batch,projection,debugRay_->start,hit->position,rayColor,2.5f);
+                drawLine(batch,projection,hit->position,debugRay_->end,rayRestColor,1.5f);
+                if(const auto position=projection.project(hit->position))if(view_->abs.contains(position->x,position->y))
+                    batch.fillCircle(position->x,position->y,4.f,rayColor);
+                drawArrow(batch,projection,hit->position,hit->position+hit->normal*.6f,{1,1,1,1});
+            } else drawLine(batch,projection,debugRay_->start,debugRay_->end,rayColor,2.5f);
+        }
     }
     const Json* selectedPhysicsBody() const {
         const int row = physicsBodies_->selected.get();
@@ -3421,7 +3564,7 @@ private:
         if (levelCamera_) levelCamera_->selected = int(session_.level().camera);
         if (session_.play().running() && !wasPlaying_) cameraMode_ = int(session_.level().camera);
         wasPlaying_ = session_.play().running();
-        if (!wasPlaying_) breaksShown_ = messagesShown_ = 0;
+        if (!wasPlaying_) {breaksShown_ = messagesShown_ = 0;debugRay_.reset();}
         apply_->enabled = duplicate_->enabled = delete_->enabled = !session_.selection().empty();
         snap_->enabled = !session_.selection().empty() && (session_.world() || session_.dungeon());
         refreshGenerator();
@@ -3726,6 +3869,12 @@ int main(int argc, char** argv) {
             if (end == argv[i+2] || *end != '\0' || row < 0 || row > (field == "kind" ? 9 : 7) ||
                 (field != "first" && field != "second" && field != "kind" && field != "axis" && field != "pivot" && field != "motor" && field != "servo-joint" && field != "servo-trigger" && field != "servo-phase" && field != "collider" && field != "material" && field != "geometry-axis")) return 2;
             clicks.push_back({10,field,float(row)}); i+=2;
+        }
+        else if(arg=="--debug-ray-value" && i+2<argc) {
+            const std::array<std::string,6> names{"start-x","start-y","start-z","end-x","end-y","end-z"};
+            const auto found=std::find(names.begin(),names.end(),argv[i+1]);
+            if(found==names.end()) return 2;
+            clicks.push_back({11,argv[i+2],float(29+int(found-names.begin()))});i+=2;
         }
         else if(arg=="--joint-geometry-value" && i+2<argc) {
             const std::array<std::string,5> names{"x","y","z","minimum","maximum"};

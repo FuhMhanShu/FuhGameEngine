@@ -517,7 +517,7 @@ public:
                 const auto& point = manifold->getContactPoint(j);
                 if (point.getDistance() <= .02f)
                     result.push_back({a->handle, b->handle, engine(point.m_normalWorldOnB),
-                                      float(point.getAppliedImpulse())});
+                                      float(point.getAppliedImpulse()), engine(point.getPositionWorldOnB())});
             }
         }
         return result;

@@ -102,6 +102,7 @@ struct WorldContact {
     BodyHandle a, b;
     fuhgl::math::Vec3 normalOnB{};
     float normalImpulse = 0.f;
+    fuhgl::math::Vec3 pointOnB{}; ///< world-space position on B, metres
 };
 
 /// Stable identity of a solver-owned connection. Like bodies, joints are

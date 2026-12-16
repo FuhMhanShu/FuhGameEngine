@@ -81,3 +81,5 @@ ist auf ±1.000.000 m je Komponente beschränkt. Der Befehl ist auch über
 MCP und als Teil von `command_batch` verfügbar. Siehe
 [Level-Datenformat](../concepts/levels.md#gelenkgeometrie-seit-p44)
 und [Physik-Konzept](../concepts/physics-engine.md#p44--gelenkgeometrie).
+
+Weiter: [Physik sichtbar machen und Teststrahlen verwenden](20-physik-debug.md).

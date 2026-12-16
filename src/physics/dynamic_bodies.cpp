@@ -77,6 +77,20 @@ std::optional<std::size_t> DynamicBodies::bodyIndex(BodyHandle handle) const noe
     return {};
 }
 
+std::optional<DynamicBodies::DebugRayHit> DynamicBodies::debugRaycast(const CollisionWorld& source,
+        Vec3 start, Vec3 end, LayerMask mask) const {
+    if (!finite(start) || !finite(end) || !mask || lengthSq(end-start)<1e-12f) return {};
+    if (bullet_) {
+        if (&source != &bullet_->source) return {};
+        const auto hit = bullet_->world->raycast(start,end,mask);
+        if (!hit) return {};
+        return DebugRayHit{{hit->fraction,hit->position,hit->normal,hit->layer},bodyIndex(hit->body)};
+    }
+    RayHit hit;
+    if (!source.raycast(start,end,hit,mask)) return {};
+    return DebugRayHit{hit,{}};
+}
+
 std::optional<JointHandle> DynamicBodies::connect(std::size_t a, std::size_t b, JointType type,
         const BodyPose& frame, std::optional<HingeLimits> limits, std::optional<HingeMotor> motor,
         std::optional<SliderLimits> sliderLimits, std::optional<SliderMotor> sliderMotor, std::optional<SpringSettings> spring, std::optional<JointBreakLimits> breakLimits) {
@@ -299,6 +313,7 @@ void DynamicBodies::collidePairs() {
 bool DynamicBodies::step(CollisionWorld& world, float seconds, const Aabb* obstacle, bool capsule, BodyHandle support) {
     if (!(seconds > 0.f && seconds <= 0.1f)) return false;
     impacts_.clear();
+    debugContacts_.clear(); debugContactCount_=0; debugContactSeconds_=0.f;
     if (bullet_) return stepBullet(world, seconds, obstacle, capsule, support);
     if (support) return false;
     // Substeps: no body moves more than a third of its smallest half extent.
@@ -434,7 +449,13 @@ bool DynamicBodies::stepBullet(CollisionWorld& source, float seconds, const Aabb
         if (normalY > .6f) body.state.grounded = true;
         impactSpeed[it->second] += impulse / body.settings.mass;
     };
-    for (const auto& contact : solver.contacts()) {
+    const auto contacts = solver.contacts();
+    debugContactCount_=contacts.size();
+    debugContactSeconds_=seconds;
+    // Keep diagnostics bounded, without truncating the contacts used by
+    // gameplay support/impact calculations below.
+    debugContacts_.assign(contacts.begin(),contacts.begin()+std::min(contacts.size(),debugContactLimit));
+    for (const auto& contact : contacts) {
         record(contact.a, contact.normalOnB.y, contact.normalImpulse);
         record(contact.b, -contact.normalOnB.y, contact.normalImpulse);
     }

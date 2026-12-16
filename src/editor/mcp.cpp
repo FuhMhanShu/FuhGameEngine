@@ -185,6 +185,11 @@ Json toolCatalog() {
     add("command_undo", "Undo one document edit (a batch counts as one).", empty);
     add("command_redo", "Redo one document edit (a batch counts as one).", empty);
     add("command_history", "Read undo depth, the execute/undo/redo log and the replay records of applied edits.", empty);
+    add("physics_debug", "Read authored or isolated live body collider shapes/poses, nominal gravity in N and last Bullet tick contacts (position, normal B to A, normal impulse N*s and impulse/dt in N). Counts and truncation flags are explicit. Lightweight does not measure persistent contact impulses. No play or document changes.", empty);
+    const auto rayPoint=obj({{"type",str("array")},{"items",number(-1000000,1000000)},
+        {"minItems",numberValue(3)},{"maxItems",numberValue(3)}});
+    add("physics_raycast", "Read-only closest segment hit in running/paused game on the existing solver mirror. Start/end world XYZ metres; layer bitmask 1 terrain, 2 static, 4 dynamic, 8 character (default 15); returns hit=null for miss. Lightweight uses approximate CPU boxes/terrain. No history or implicit tick.",
+        schema(obj({{"start",rayPoint},{"end",rayPoint},{"mask",obj({{"type",str("integer")},{"minimum",numberValue(1)},{"maximum",numberValue(15)}})}}),arr({str("start"),str("end")})));
     add("game_play", "Start an isolated play run of the current (unsaved) level; needs a level world. Never changes the document.", empty);
     add("game_pause", "Pause or resume the play run's frame clock.", schema(obj({{"paused", obj({{"type", str("boolean")}})}}), arr({str("paused")})));
     const auto move = obj({{"type", str("array")}, {"items", obj({{"type", str("number")}, {"minimum", numberValue(-1)}, {"maximum", numberValue(1)}})},

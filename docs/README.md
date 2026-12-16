@@ -23,6 +23,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 17. [Kollisionsformen bearbeiten](tutorials/17-kollisionsformen.md)
 18. [Kontaktmaterialien und eigene Vorlagen](tutorials/18-kontaktmaterialien.md)
 19. [Gelenkpunkte, Achsen und Bewegungsgrenzen](tutorials/19-gelenkgeometrie.md)
+20. [Physik sichtbar machen und Teststrahlen verwenden](tutorials/20-physik-debug.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
 

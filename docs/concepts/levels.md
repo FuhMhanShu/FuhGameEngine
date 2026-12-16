@@ -532,3 +532,9 @@ akzeptieren nur Pivot. Die vollständige gemeinsame Gelenkvalidierung
 schützt außerdem bestehende Servo-/Trigger-Ziele und Feder-Ruhelagen.
 Kein automatisches Ersetzen von Antrieben oder Bruchgrenzen, Endpunkten
 oder Typ. Das nächste Play verwendet das geänderte Dokument.
+
+### Physikdiagnose seit P4.5
+
+Die Debug-Ansicht und `physics_debug`/`physics_raycast` sind
+reine Diagnosewerkzeuge. Sie fügen keine Felder zum Level-JSON hinzu,
+ändern keine Körper oder Materialwerte und werden nicht gespeichert.
