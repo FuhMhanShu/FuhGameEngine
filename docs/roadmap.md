@@ -1,6 +1,6 @@
 # FuhGameEngine – Roadmap M0–M10
 
-Stand: 14.12.2026. **Universelle Spieleentwicklungsumgebung**, nicht ein einzelnes Spiel.
+Stand: 15.12.2026. **Universelle Spieleentwicklungsumgebung**, nicht ein einzelnes Spiel.
 Die Anforderungs-IDs und Prioritäten in [requirements.md](requirements.md) bleiben maßgeblich.
 Eine Etappe kann teilweise umgesetzt sein, ohne sämtliche Ziele erreicht zu haben.
 Die [Nachweisübersicht](traceability.md) trennt vorhandene Tests von geplanten Abnahmen.
@@ -39,6 +39,57 @@ Die [Nachweisübersicht](traceability.md) trennt vorhandene Tests von geplanten 
 - Jede Etappe besitzt Tests, dokumentierte Grenzen, Akzeptanzkriterien und einen
   reproduzierbaren Demo-Lauf. Die tatsächlich unterstützten Hardware-Features werden
   gemessen; kein FPS-Versprechen ohne Messung.
+
+## Web-Plattform (W0–W5, geplanter Parallelstrang vom 15.12.2026)
+
+FuhGameEngine und FuhGlGraphics sollen zusätzlich als Web-Anwendungen und
+Spiele im Browser laufen. Der gemeinsame C++17-Kern bleibt erhalten:
+Emscripten/WebAssembly, WebGL 2 als Kompatibilitätsbasis und später optional
+WebGPU für leistungsfähige Geräte. Desktop-, ARM- und Pi-Ziele bleiben unverändert.
+Eine Web-App ist kein zweiter Engine-Kern und kein eigenes Projektformat.
+
+**Reihenfolge:** Die laufenden M3-/M4-Aufgaben, insbesondere P4.3–P4.7 und die
+offene Bullet-Runtime-Migration, werden in ihrer bestehenden Reihenfolge
+weiterbearbeitet; danach Asset-Browser, Einsteiger-/Expertenansicht und
+Live-KI-Anbindung, dann M5/M6. Nicht bis M10 mit der Portabilität warten:
+FuhGLCore beginnt unabhängig mit einem kleinen WebGL-2-Spike, danach folgt
+FuhGlGraphics. Die GameEngine startet die frühe WASM-/Player-Abnahme, sobald
+ein stabiler Upstream-WebGL-Pfad und die gemeinsame Physik-Runtime vorhanden
+sind. Den vollständigen Web-Editor erst mit stabilem Editor-Workflow und
+gemeinsamem Command-/Datenmodell portieren. WebGPU ist kein Blocker für WebGL,
+Editor- oder Gameplay-Meilensteine.
+
+| Stufe | Aufgabe | Abnahme |
+| --- | --- | --- |
+| W0 · Grundlagen jetzt upstream | Browser-Fenster, Eingabe, nicht blockierende Frame-Schleife, WebGL 2 und GLSL ES 300 in [FuhGLCore](https://github.com/FuhMhanShu/FuhGLCore/blob/main/docs/ROADMAP.md) | Reproduzierbarer CMake/WASM-Build, echtes Browser-Bild, Resize/HiDPI, native CI weiterhin grün |
+| W1 · Grafik upstream | Reuse von Generatoren, Szenen, CPU-Fallbacks, kompaktem Renderpfad und Editor-Grundlagen in [FuhGlGraphics](https://github.com/FuhMhanShu/FuhGlGraphics/blob/main/docs/project/roadmap.md) | Seed-Welt, Dungeon und Figur im Browser; deterministische CPU-Welttests, Feature- und Speichergrenzen dokumentiert |
+| W2 · Engine/Player | C++-Runtime, Fixed Step, ECS, Projekt-/Prefab-/Level-Loader und bestehender Bullet-Fork (LinearMath, BulletCollision, BulletDynamics) mit Emscripten; browserfähige Plattform-Adapter | Dieselbe Referenzwelt nativ/headless und im Browser spielbar; Bewegung, Collider, dynamische Körper, Trigger, Speicher-/Reload-Test; kein editorabhängiger Player |
+| W3 · Web-Editor | Gemeinsame GUI-/MCP-Commands, Undo/Redo, Play/Stop, Projekt/Asset-I/O (Browser-Speicher, Import/Export), Touch, Web Audio und asynchroner Geo-Import; optional installierbare PWA | Leeres Projekt → eigene/erzeugte Szene → bearbeiten → spielen → speichern/öffnen in Web und Desktop; echte Tutorials & Screenshots; Einsteiger- und Expertenansicht ohne Genre-Zwang |
+| W4 · Web-Export (M10) | Reproduzierbares Build-/Export-Ziel aus demselben Projekt, nur benötigte Runtime und Assets, statisches HTTPS-Paket, optional Offline/PWA | Exportiertes Spiel startet per URL ohne Editor/Compiler; Update-, Cache-, Import/Export- und Lizenzprüfung; keine Pflicht zu einem Server für Einzelspieler |
+| W5 · High-End optional | WebGPU nach Upstream-Spike, automatische/konfigurierbare Qualitätsprofile | Identische Spielzustände/Projektformate auf WebGL/WebGPU/Native; belegte Grafik- und Performance-Matrix, Fallback bei fehlender Unterstützung |
+
+### Verbindliche Portabilitätsleitlinien für neue Arbeiten
+
+- Plattformabhängiges I/O, Fenster/Input, Audio, Zeit, Jobs und externe Prozesse
+  hinter kleinen Adaptern halten; Browser-Loop und asynchrones Laden ermöglichen.
+  Erst kooperative/single-threaded Ausführung, später Workers bei Bedarf.
+- Keine neue Pflichtabhängigkeit auf Compute/SSBO, native Dateipfade oder Python/
+  stdio-Prozesse im Gameplay-Kern; Web Audio und sichere HTTP-/MCP-Adapter für
+  Web-Funktionen. Browser-Sandbox respektieren; keine AI-API-Schlüssel im Client,
+  ausdrückliche Autorisierung und die bestehende Command-Validierung beibehalten.
+- Dieselben Projekt-/Level-/Prefab-Schemata, Fixed-Step-Semantik und physikalischen
+  Regeln verwenden; numerische Physik-Toleranzen und deterministische CPU-Hashes
+  explizit testen, nicht bitgenaue Bullet-Parität ungeprüft versprechen.
+- Neue konfigurierbare Funktionen liefern Schema, UI, Commands und Unit-Tests wie
+  bisher. Browser-Build und Smoke-Tests werden ab W2 zusätzlich in der CI geführt.
+  Native CI, Pi-Abnahmen und genreunabhängiger Editor bleiben Lieferkriterien.
+- Ziel: kompatible Browser auf Desktop, Chromebook, Tablet und Pi/ARM; tatsächlich
+  unterstützte Geräte erst nach Tests benennen. Chromium-Smoke zuerst, Firefox,
+  Safari und Touch/ARM separat abnehmen. Ladezeit, RAM, Framezeiten messen.
+  Keine FPS-Garantie oder vollständige WebGL/WebGPU-Effektgleichheit vor Nachweis.
+
+**Status:** Planung, kein WASM-Build oder Browsertest der Engine nachgewiesen.
+Details zur Zielplattform siehe [Anforderungen](requirements.md#44-web-plattform).
 
 ## Direkt nach M2: konkrete M3-Reihenfolge
 

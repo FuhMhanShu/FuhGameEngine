@@ -198,6 +198,29 @@ Der [Pi-4-Spike](spikes/pi4.md) bleibt bewusst offen; GLES-Portierung nur nach B
 | TIER-7 | **Ehrliche Grenzen:** Jedes Genre dokumentiert seine Tier-L-Grenzen (z. B. Einheitenzahl, Weitsicht, Weltgröße) ([6.15](#615-genre-bausteine)). | Grenzen stehen in der Doku und werden vom Benchmark geprüft. | M | M8 |
 | TIER-8 | **Textur-/Asset-Formate je Tier:** komprimierte Formate, die der Treiber unterstützt (BC auf Desktop; für GLES ETC2/ASTC je Gerät **prüfen**), Mip-Ketten, Größenstufen je Tier. | Ein Asset-Paket enthält je Tier passende Varianten oder wird beim Cook erzeugt. | S | M10 |
 
+### 4.4 Web-Plattform
+
+Geplanter ergänzender Zielpfad (15.12.2026), siehe
+[Web-Roadmap](roadmap.md#web-plattform-w0w5-geplanter-parallelstrang-vom-15122026).
+Die nativen Hardware-Tiers L/M/H und die bestehende M0–M10-Reihenfolge bleiben bestehen.
+
+- WebAssembly aus dem gemeinsamen C++17-Code; WebGL 2 als Basis, gesonderter
+  WebGPU-Pfad optional und abhängig von Fähigkeiten. Kein zweiter Gameplay-Kern.
+- Kompatible Projekt-, Level- und Prefab-Daten, gleiche validierte Commands
+  und gleiches Laufzeitverhalten auf Native und Web; Plattform-Adapter für
+  Eingabe, Zeit, Dateien, Audio, Jobs, Geo-Import sowie sichere MCP-Anbindung.
+  Spielregeln bleiben unabhängig vom Grafikprofil.
+- Bestehenden Bullet-Fork als WebAssembly-Ziel prüfen; kein zweites
+  Physiksystem neben der bestehenden Schnittstelle.
+- Web-Player vor vollständigem Web-Editor; Web-Export als Teil M10.
+  Einsteiger- und Expertenansicht, handgemachte/prozedurale/hybride Levels
+  und genreunabhängige Werkzeuge gelten auch im Browser.
+- Akzeptanz: reproduzierbare WASM-Builds, Browser-Smoke und gemeinsame
+  Headless-/Runtime-Tests, dokumentierte Capability-Fallbacks, echte
+  Screenshots und Tutorials, projektübergreifender Save/Load-Roundtrip,
+  gemessene Ressourcenbudgets; keine Abnahme ohne reale Browser-Läufe.
+  Native Tests und vereinbarte Pi-Ziele bleiben unverändert.
+
 ---
 
 ## 5. Architektur
