@@ -118,7 +118,7 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `joint_set_servo` | `id`, `servo`: Ziel, Tempo, Kraft und optionale Trigger-Regeln setzen, null deaktiviert; Undo |
 | `joint_delete` | Verbindung anhand ihrer ID lösen, Körper bleiben; Undo möglich |
 | `trigger_create` | Auslöser-Zone (`trigger.zone`) als Prefab `prefabs/game/trigger-<n>.json` anlegen; mit `translation` zugleich platzieren |
-| `geo_import` | Echtes Gelände und OSM-Daten für eine Bounding-Box laden und als Level-Welt setzen |
+| `geo_import` | Echtes Gelände und OSM-Daten für einen Ort (bbox, Ortsname oder Mittelpunkt + Radius) laden und als Level-Welt setzen |
 | `command_batch` | Mehrere Edit-Commands als eine Transaktion und ein Undo-Schritt |
 | `command_undo`, `command_redo` | Dokumentzustand und Auswahl rückgängig/wiederherstellen |
 | `command_history` | Undo-Tiefe, Execute-/Undo-/Redo-Log, Replay-Datensätze |
@@ -533,13 +533,17 @@ Pause und Einzelschritt, Freigabe beim Stop und unveränderte Projektdateien.
 ### Geo-Import (Overpass API)
 
 ```text
-geo_import {"id":"plauen","bbox":[12.125,50.489,12.145,50.501],"zoom":15,"grid":257}
+geo_import {"id":"plauen","place":"Plauen, Germany","zoom":15,"grid":257}
 ```
 
-`geo_import` übernimmt den Geo-Import aus FuhGlGraphics in den Editor (Konsole, GUI und MCP):
+`geo_import` übernimmt den Geo-Import aus FuhGlGraphics in den Editor (Konsole, GUI und MCP).
+Neben `id`, `zoom` (8–15), optional `features` (Standard `true`) und `grid` (33–1025, Standard 257)
+wird **genau eine** Ortsangabe erwartet — `bbox`, `place` oder `center` + `radiusMeters`:
 
-1. Prüft `id`, `bbox` (WGS84 `[lonMin, latMin, lonMax, latMax]`, höchstens 0,25° pro Seite),
-   `zoom` 8–15, optional `features` (Standard `true`) und `grid` (33–1025, Standard 257).
+1. Prüft die Argumente. `bbox` ist WGS84 `[lonMin, latMin, lonMax, latMax]` (höchstens 0,25° pro
+   Seite). `place` wird über `geocode.py` (Nominatim) in eine bbox aufgelöst. `center` ist
+   `[lon, lat]` und `radiusMeters` der Radius in Metern (1–100000); die bbox wird daraus per
+   Haversine-Metrik berechnet.
 2. Lädt die Höhendaten (AWS Terrain Tiles) und die OSM-Daten (Overpass API) mit
    `fetch_terrarium.py` und `fetch_osm.py` aus `tools/geo_prep` von FuhGlGraphics, zunächst in
    einen Staging-Ordner. Die Skripte laufen als Kindprozess ohne Shell; ihre Ausgabe geht auf

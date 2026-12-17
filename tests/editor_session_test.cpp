@@ -91,6 +91,67 @@ bool geoImportChecks(const fs::path& project, const fs::path& fixtures) {
         !check(downloads == 2, "Exactly the two attempted downloads")) return false;
     return true;
 }
+// geo_import location forms: place (geocoded via an injected resolver) and
+// center + radiusMeters (pure math), plus the mutual-exclusion validation.
+bool geoImportLocationChecks(const fs::path& project, const fs::path& fixtures) {
+    TempDir temporary{makeTemp("fuhgame-editor-geo-loc-")};
+    if (temporary.path.empty()) return false;
+    fs::copy(project, temporary.path, fs::copy_options::recursive);
+    std::string error;
+    Json response;
+    auto check = [&](bool ok, const char* message) {
+        if (!ok) std::cerr << message << ": " << error << '\n';
+        return ok;
+    };
+    ed::GeoRequest lastRequest;
+    ed::GeoFetcher fetcher = [&](const ed::GeoRequest& request, const fs::path& prefix, std::string& message) {
+        lastRequest = request;
+        for (const char* suffix : {".png", ".json", "_osm.json"}) {
+            auto target = prefix; target += suffix;
+            fs::copy_file(fixtures / (std::string("plauen-mini") + suffix), target);
+        }
+        return true;
+    };
+    ed::GeoResolver resolver = [](const std::string& query, std::array<double, 4>& bbox,
+                                 std::string& displayName, std::string& message) {
+        if (query != "Plauen") { message = "unknown place"; return false; }
+        bbox = {12.13, 50.49, 12.14, 50.495};
+        displayName = "Plauen, Sachsen, Germany";
+        return true;
+    };
+    ed::Session session;
+    if (!check(session.open(temporary.path, error), "Open fixture") ||
+        !check(!session.console(R"(geo_import {"id":"x","place":"Plauen","zoom":15})", response, error) &&
+               error.find("geocoding is not set up") != std::string::npos, "place needs a resolver")) return false;
+    session.setGeoFetcher(fetcher);
+    session.setGeoResolver(resolver);
+    if (!check(!session.console(R"(geo_import {"id":"x","place":"Plauen","bbox":[12.13,50.49,12.14,50.495],"zoom":15})", response, error) &&
+               error.find("exactly one") != std::string::npos, "Reject bbox + place") ||
+        !check(!session.console(R"(geo_import {"id":"x","place":"Plauen","center":[12.13,50.49],"radiusMeters":500,"zoom":15})", response, error) &&
+               error.find("exactly one") != std::string::npos, "Reject place + center") ||
+        !check(!session.console(R"(geo_import {"id":"x","center":[12.13,50.49],"zoom":15})", response, error) &&
+               error.find("radiusMeters") != std::string::npos, "center needs radiusMeters") ||
+        !check(!session.console(R"(geo_import {"id":"x","center":[12.13,50.49],"radiusMeters":0,"zoom":15})", response, error) ||
+               !session.console(R"(geo_import {"id":"x","center":[12.13,50.49],"radiusMeters":200000,"zoom":15})", response, error),
+               "radiusMeters range 1..100000") ||
+        !check(!session.console(R"(geo_import {"id":"x","place":"Nowhere","zoom":15})", response, error) &&
+               error.find("unknown place") != std::string::npos, "Resolver error propagates")) return false;
+    if (!check(session.console(R"(geo_import {"id":"geo-place","place":"Plauen","zoom":15})", response, error), "place import") ||
+        !check(response.at("place").asString() == "Plauen, Sachsen, Germany" && response.at("bbox").isArray() &&
+               response.at("bbox").size() == 4 && response.at("bbox")[0].asNumber() == 12.13, "place response has bbox + name") ||
+        !check(lastRequest.bbox[0] == 12.13 && lastRequest.bbox[3] == 50.495, "Fetcher saw the geocoded bbox") ||
+        !check(session.world() && session.manifest().assets.size() == 4, "place import registered assets")) return false;
+    if (!check(session.console(R"(geo_import {"id":"geo-center","center":[12.135,50.4925],"radiusMeters":400,"zoom":15})", response, error), "center import") ||
+        !check(response.at("bbox").isArray() && response.at("bbox").size() == 4, "center response has bbox")) return false;
+    const auto& bb = response.at("bbox");
+    const double midLon = 0.5 * (bb[0].asNumber() + bb[2].asNumber());
+    const double midLat = 0.5 * (bb[1].asNumber() + bb[3].asNumber());
+    if (!check(std::abs(midLon - 12.135) < 1e-9 && std::abs(midLat - 50.4925) < 1e-9 &&
+               bb[0].asNumber() < bb[2].asNumber() && bb[1].asNumber() < bb[3].asNumber() &&
+               bb[2].asNumber() - bb[0].asNumber() <= 0.25 && bb[3].asNumber() - bb[1].asNumber() <= 0.25,
+               "center/radius bbox is symmetric, ordered and within limits")) return false;
+    return true;
+}
 std::string fileText(const fs::path& path) {
     std::ifstream in(path, std::ios::binary);
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
@@ -1392,6 +1453,7 @@ int main(int argc, char** argv) {
         !check(reopened.console(R"(level_delete {"id":"generated"})", response, error) && !reopened.anchor("generated") &&
                reopened.level().overrides.size() == 1 && !reopened.level().overrides.front().replacement, "Delete generated via removal override") ||
         !check(!reopened.console(R"(level_duplicate {"id":"generated-copy","newId":"generated"})", response, error), "Removed generated ID stays reserved")) return 1;
-    if (!geoImportChecks(argv[1], fs::path(argv[2]) / "assets/geo") || !playChecks(argv[1], argv[2])) return 1;
+    if (!geoImportChecks(argv[1], fs::path(argv[2]) / "assets/geo") || !geoImportLocationChecks(argv[1], fs::path(argv[2]) / "assets/geo") ||
+        !playChecks(argv[1], argv[2])) return 1;
     std::cout << "Editor session: validated shared command, rollback, undo/redo, transactions, history log, replay, save/reload and MCP transport\n";
 }

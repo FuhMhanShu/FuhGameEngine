@@ -29,6 +29,8 @@ public:
               project::LevelGenerators generators = {});
     /// Download strategy of geo_import (see geo_fetch.hpp); empty disables it.
     void setGeoFetcher(GeoFetcher fetcher) { geoFetcher_ = std::move(fetcher); }
+    /// Place-name resolution for geo_import's `place` argument; empty disables it.
+    void setGeoResolver(GeoResolver resolver) { geoResolver_ = std::move(resolver); }
     const project::Manifest& manifest() const { return manifest_; }
     const project::LevelDocument& level() const { return level_; }
     const std::vector<project::LevelPlacement>& placements() const { return placements_; }
@@ -101,6 +103,7 @@ private:
     std::vector<project::LevelPlacement> placements_;
     fuhglgraphics::command::CommandStack history_;
     GeoFetcher geoFetcher_;
+    GeoResolver geoResolver_;
     runtime::PlaySession play_;
     // The last generated world, keyed by its spec and files, so undo/redo and
     // placement edits do not regenerate a town on every command.

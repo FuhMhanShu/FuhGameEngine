@@ -111,13 +111,18 @@ Json toolCatalog() {
         schema(obj({{"id", id}, {"newId", id}}), arr({str("id")})));
     const auto degrees = obj({{"type", str("array")}, {"items", obj({{"type", str("number")}})},
         {"minItems", numberValue(4)}, {"maxItems", numberValue(4)}});
-    add("geo_import", "Download real terrain (AWS Terrain Tiles) and OpenStreetMap features (Overpass API) for a WGS84 bbox "
-        "[lonMin, latMin, lonMax, latMax] (max 0.25 deg per side) into assets/geo/, register them and set the level world. "
-        "Undoable; files stay on disk. Data: (c) OpenStreetMap contributors, ODbL.",
-        schema(obj({{"id", id}, {"bbox", degrees}, {"zoom", obj({{"type", str("integer")}, {"minimum", numberValue(8)}, {"maximum", numberValue(15)}})},
+    const auto lonLat = obj({{"type", str("array")}, {"items", obj({{"type", str("number")}})},
+        {"minItems", numberValue(2)}, {"maxItems", numberValue(2)}});
+    add("geo_import", "Download real terrain (AWS Terrain Tiles) and OpenStreetMap features (Overpass API) for a place into "
+        "assets/geo/, register them and set the level world. Give exactly one location: bbox [lonMin, latMin, lonMax, latMax] "
+        "(max 0.25 deg per side), place (a name geocoded via Nominatim, e.g. \"Plauen, Germany\"), or center [lon, lat] plus "
+        "radiusMeters (1..100000). Undoable; files stay on disk. Data: (c) OpenStreetMap contributors, ODbL.",
+        schema(obj({{"id", id}, {"bbox", degrees}, {"place", id}, {"center", lonLat},
+            {"radiusMeters", number(1, 100000)},
+            {"zoom", obj({{"type", str("integer")}, {"minimum", numberValue(8)}, {"maximum", numberValue(15)}})},
             {"features", obj({{"type", str("boolean")}})},
             {"grid", obj({{"type", str("integer")}, {"minimum", numberValue(33)}, {"maximum", numberValue(1025)}})}}),
-            arr({str("id"), str("bbox"), str("zoom")})));
+            arr({str("id"), str("zoom")})));
     const auto eraEnum = enumOf({str("medieval"), str("antique"), str("modern")});
     add("prop_catalog", "List the period prop kinds of an era (generator keys and families: furniture, door, tool, "
         "container, lighting).", schema(obj({{"era", eraEnum}}), arr({str("era")})));
