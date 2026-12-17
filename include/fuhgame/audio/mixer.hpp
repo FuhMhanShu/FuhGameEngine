@@ -38,6 +38,28 @@ struct BusSettings {
     bool muted = false;
 };
 
+/// Per-bus audio effects (AUD-3): ducking, lowpass filter and a simple
+/// feedback-delay hall. All are optional and default to off/identity.
+struct BusEffects {
+    // Ducking: when `duckTarget` bus has signal, this bus is attenuated by
+    // up to `duckAmount` (0..1). E.g. Music ducks when Voice plays.
+    bool duckingEnabled = false;
+    Bus duckTarget = Bus::Voice;
+    float duckAmount = 0.7f;       ///< max attenuation (0..1)
+    float duckAttack = 0.01f;      ///< seconds to reach full duck
+    float duckRelease = 0.2f;      ///< seconds to recover
+
+    // Lowpass: simple one-pole filter, cutoff in Hz.
+    bool lowpassEnabled = false;
+    float lowpassCutoffHz = 2000.0f;
+
+    // Hall: simple feedback delay (mono, applied per channel).
+    bool hallEnabled = false;
+    float hallDelaySeconds = 0.08f;
+    float hallFeedback = 0.3f;     ///< 0..0.95
+    float hallMix = 0.2f;          ///< wet/dry mix 0..1
+};
+
 /// A mono or stereo audio buffer that the mixer sums into the output.
 /// `frames` is the number of sample frames; `channels` is 1 or 2.
 /// `gain` is a per-source linear multiplier applied before the bus gain.
@@ -61,25 +83,54 @@ public:
     void setBus(Bus bus, float gain, bool muted = false);
     BusSettings bus(Bus bus) const;
 
+    /// Sets the effects for a bus.
+    void setBusEffects(Bus bus, const BusEffects& effects);
+    BusEffects busEffects(Bus bus) const;
+
     /// Convenience: set gain for a bus by name (e.g. "music"). Returns false
     /// for unknown names.
     bool setBusByName(const std::string& name, float gain, bool muted = false);
 
     /// Master gain convenience.
     void setMasterGain(float gain);
-    float masterGain() const { return buses_[0].gain; }
+    float masterGain() const { return buses_[0].settings.gain; }
 
     /// Mixes `inputs` into `output` (interleaved float, `frameCount` frames,
-    /// `outChannels` channels). Clears output first. Returns the peak sample
-    /// value (0..inf) for metering.
+    /// `outChannels` channels). Clears output first. Applies per-bus effects
+    /// (ducking, lowpass, hall). Returns the peak sample value (0..inf).
+    /// `sampleRate` is needed for filter/delay state; pass the device rate.
     float mix(const AudioBuffer* inputs, std::size_t inputCount,
-              float* output, std::size_t frameCount, unsigned outChannels);
+              float* output, std::size_t frameCount, unsigned outChannels,
+              unsigned sampleRate = 44100);
 
-    /// Resets all buses to defaults (gain 1, not muted).
+    /// Resets all buses to defaults (gain 1, not muted, effects off).
     void reset();
 
 private:
-    std::array<BusSettings, busCount()> buses_{};
+    struct BusState {
+        BusSettings settings;
+        BusEffects effects;
+        // Ducking envelope state:
+        float duckLevel = 0.0f; // 0 = no duck, 1 = full duck
+        // Lowpass state (per channel, max 8):
+        float lpState[8] = {};
+        // Hall delay line (per channel, ring buffer):
+        static constexpr std::size_t maxDelay = 4096;
+        float delay[8][maxDelay] = {};
+        std::size_t delayPos = 0;
+    };
+
+    std::array<BusState, busCount()> buses_{};
+
+    void applyLowpass(BusState& state, Bus bus, float* samples,
+                      std::size_t frameCount, unsigned channels,
+                      unsigned sampleRate);
+    void applyHall(BusState& state, float* samples,
+                   std::size_t frameCount, unsigned channels,
+                   unsigned sampleRate);
+    float computeDuckLevel(BusState& state, Bus targetBus,
+                           const float* mixed, std::size_t frameCount,
+                           unsigned channels, float sampleRate, float dt);
 };
 
 } // namespace fuhgame::audio
