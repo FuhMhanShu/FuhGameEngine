@@ -6,6 +6,7 @@
 | FuhGLCore | 2dea2539a518769685e093e6f28e35844b8e7ff4 | [MIT](licenses/FuhGLCore.txt) |
 | [Bullet Physics (3.25, native CPU-Module, Maintainer-Fork)](https://github.com/FuhMhanShu/bullet3) | 2c204c49e56ed15ec5fcfa71d199ab6d6570b3f5 | [zlib](licenses/Bullet.txt), zusätzliche Dateihinweise unten |
 | [miniaudio](https://github.com/mackron/miniaudio) (Audio-Backend, vendored single-header) | b52e8b6 | Public Domain / MIT-0, siehe [third_party/miniaudio/LICENSE.miniaudio.txt](third_party/miniaudio/LICENSE.miniaudio.txt) |
+| [stb_vorbis](https://github.com/nothings/stb) (OGG-Vorbis-Dekoder, vendored single-header) | v1.22 | Public Domain / MIT, siehe [third_party/stb/LICENSE.stb_vorbis.txt](third_party/stb/LICENSE.stb_vorbis.txt) |
 
 Powered by FuhGlGraphics by FuhMhanShu · [Projekt](https://github.com/FuhMhanShu/FuhGlGraphics)
 
@@ -52,5 +53,14 @@ MIT-0, siehe `third_party/miniaudio/LICENSE.miniaudio.txt`. miniaudio wird
 hinter `fuhgame::audio::Device` als konkretes Ausgabe-Backend verwendet
 (ADR 005); ohne Header fällt die Engine auf `NullDevice` und ihren eigenen
 WAV/PCM-Dekoder zurück.
+
+## stb_vorbis
+
+Quelle: [nothings/stb](https://github.com/nothings/stb), vendored als
+Single-Header unter `third_party/stb/stb_vorbis.c` (siehe
+`third_party/stb/README.md` zum Nachladen). Lizenz: Public Domain / MIT,
+siehe `third_party/stb/LICENSE.stb_vorbis.txt`. stb_vorbis dekodiert OGG
+Vorbis ohne externe Abhängigkeiten (AUD-2); ohne Header ist nur WAV
+verfügbar.
 
 Diese Angaben beziehen sich auf die standardmäßig gepinnten Quellen. Bei eigenen Checkouts sind die dort enthaltenen Lizenztexte maßgeblich.

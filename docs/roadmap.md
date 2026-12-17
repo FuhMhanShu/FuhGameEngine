@@ -185,9 +185,11 @@ bleiben bis zur Abnahme des neuen Backends aktiv.
    deterministisch pro Seed), `audio::decodeWavFile`/`decodeWavMemory` (WAV PCM 8/16/24/32-bit int + IEEE float, mono/stereo,
    Resampling, ohne externe Abhängigkeiten – AUD-2), `MiniaudioDevice` (echtes Backend hinter `FUHGAME_HAS_MINIAUDIO`, Header
    vendored unter `third_party/miniaudio/` – AUD-1), Okklusion pro Stimme via `setOcclusion` (0..1, dämpft Gain – AUD-4),
-   Latenz-Messung via `measureLatency()`/`latencyMs()` (AUD-9). Offen: OGG/Opus-Dekodierung (AUD-2), Okklusion über
-   Kollisions-Raycast automatisiert aus der Physik, Welt-gebundene Klangquellen (AUD-5), Sound-Assets in AssetDatabase (AUD-7),
-   Audio-Events/Banken (AUD-8). Offen außerdem: Input-Kontexte, Raycast-Abfragen fürs Gameplay, Debug-Darstellung,
+   Latenz-Messung via `measureLatency()`/`latencyMs()` (AUD-9), `audio::AudioBank`/`AudioEvent` (benannte Events mit
+   Varianten, Pitch-/Gain-Streuung, Cooldown – AUD-8), `audio::decodeOggFile`/`decodeOggMemory` (OGG Vorbis via vendored
+   stb_vorbis – AUD-2), Mixer-Effekte (Ducking, Tiefpass, Hall pro Bus – AUD-3). Offen: Okklusion über
+   Kollisions-Raycast automatisiert aus der Physik, Welt-gebundene Klangquellen (AUD-5), Sound-Assets in AssetDatabase (AUD-7).
+   Offen außerdem: Input-Kontexte, Raycast-Abfragen fürs Gameplay, Debug-Darstellung,
    Drehung der Körper, Schlafzustand und Broadphase für viele Körper (PHY-9: 500 Körper).
 
 Keine weiteren Genres benötigen Anpassungen des Engine-Kerns. Die
