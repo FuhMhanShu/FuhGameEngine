@@ -64,7 +64,7 @@ Drück **Speichern**. Die heruntergeladenen Dateien liegen im Projekt im Ordner 
 
 - Wenn du Bilder oder Spiele mit echten Orten zeigst, schreib dazu:
   „Kartendaten © OpenStreetMap contributors, ODbL. Höhendaten: Terrain Tiles (AWS Open Data,
-  Mapzen/Tilezen)“.
+  Mapzen/Tilezen)“. Das gilt auch für die Vorschaubarte im Reiter **Orte** (OSM-Rasterkacheln).
 - **Rückgängig** nimmt den Ort wieder aus dem Level. Die Dateien bleiben aber im Ordner.
 
 **Weiter:** [Tutorial 9: Ein eigenes Projekt](09-eigenes-projekt.md)

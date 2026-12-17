@@ -301,7 +301,8 @@ FuhGlGraphics-Geo-Import (`procedural/heightmap_import.hpp`, `procedural/geo_fea
 eine `GeneratedWorld`. Editor und `fuhgame_player` nutzen denselben Aufruf. Prozedurale
 Siedlungen sind aus; Gebäude kommen nur aus OSM. Die Daten erzeugt der Editor-Befehl
 [`geo_import`](editor.md#geo-import-overpass-api) oder die FuhGlGraphics-Werkzeuge
-`tools/geo_prep/fetch_terrarium.py` und `fetch_osm.py`.
+`tools/geo_prep/fetch_terrarium.py` und `fetch_osm.py`; Ortsnamen löst `geocode.py` auf,
+Vorschaubilder für die Karte erzeugt `map_preview.py`.
 
 ## Dungeon-Welt (v2)
 

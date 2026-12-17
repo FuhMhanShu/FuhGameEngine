@@ -19,7 +19,7 @@
 | **Player** | Das Programm, das ein fertiges Spiel ohne Editor abspielt (`fuhgame_player`) |
 | **Projekt** | Ein Ordner mit allem, was zu deinem Spiel gehört |
 | **Regel** | Sagt, welcher Baustein in welchen Räumen erscheint. Fachwort: *Spawn-Regel*. |
-| **Reiter** | Die Knöpfe „Objekt“, „Welt“, „Räume“, „Dinge“ und „Spiel“ rechts. Sie schalten um, was darunter steht. |
+| **Reiter** | Die Knöpfe rechts oben: „Objekt“, „Welt“, „Räume“, „Dinge“, „Spiel“, „Physik“ und „Orte“. Sie schalten um, was darunter steht. |
 | **Rückgängig** | Macht den letzten Schritt ungeschehen (Strg + Z). Fachwort: *Undo*. |
 | **Rundweg** | Ein Extra-Weg im Dungeon, damit man im Kreis laufen kann |
 | **Sprungkraft** | Wie stark ein Ball oder eine Kiste vom Boden abprallt |
