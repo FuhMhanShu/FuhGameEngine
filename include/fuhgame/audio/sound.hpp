@@ -51,6 +51,7 @@ struct PlaySettings {
     float minDistance = 1.0f;  ///< full volume within this distance
     float maxDistance = 100.0f;///< silent beyond this distance
     float rolloff = 1.0f;      ///< distance attenuation exponent
+    float occlusion = 0.0f;    ///< 0 = clear line of sight, 1 = fully occluded (AUD-4)
 };
 
 /// Handle to a playing sound. Default-constructed handle is invalid.
@@ -117,6 +118,9 @@ public:
     bool setPitch(SoundHandle handle, float pitch);
     bool setPosition(SoundHandle handle, Vec3 position);
     bool setLoop(SoundHandle handle, bool loop);
+    /// Sets occlusion factor 0..1 for a 3D sound (AUD-4). Typically driven
+    /// by a collision raycast from listener to emitter.
+    bool setOcclusion(SoundHandle handle, float occlusion);
 
     /// Listener for 3D audio (AUD-4). Call once per frame.
     void setListener(const Listener& listener);
@@ -135,6 +139,16 @@ public:
 
     /// Current output peak (for metering). Updated by the audio callback.
     float outputPeak() const { return outputPeak_; }
+
+    /// Measured input→output latency in milliseconds (AUD-9). Updated when
+    /// `measureLatency()` is called with a test signal. Returns -1 if no
+    /// measurement has been taken yet.
+    float latencyMs() const { return latencyMs_; }
+
+    /// Injects a short test impulse and schedules a latency measurement on
+    /// the next audio callback. The result is available via `latencyMs()`
+    /// after a few frames. Returns false if the engine is not running.
+    bool measureLatency();
 
 private:
     struct Voice {
@@ -163,7 +177,7 @@ private:
 
     // Command queue (game thread → audio thread):
     struct Command {
-        enum class Type { Play, Stop, SetGain, SetPitch, SetPosition, SetLoop } type;
+        enum class Type { Play, Stop, SetGain, SetPitch, SetPosition, SetLoop, SetOcclusion } type;
         SoundHandle handle;
         SoundId soundId = 0;
         PlaySettings settings;
@@ -176,6 +190,12 @@ private:
 
     float outputPeak_ = 0.0f;
     unsigned sampleRate_ = 44100;
+
+    // Latency measurement (AUD-9):
+    float latencyMs_ = -1.0f;
+    bool latencyPending_ = false;
+    std::uint64_t latencyStartFrame_ = 0;
+    std::uint64_t audioFrameCounter_ = 0;
 };
 
 } // namespace fuhgame::audio

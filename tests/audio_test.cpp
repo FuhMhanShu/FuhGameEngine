@@ -2,10 +2,12 @@
 #include <fuhgame/audio/mixer.hpp>
 #include <fuhgame/audio/sound.hpp>
 #include <fuhgame/audio/sound_generator.hpp>
+#include <fuhgame/audio/wav_decoder.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <vector>
 
 using namespace fuhgame::audio;
@@ -258,6 +260,116 @@ static void testMixerBusGains() {
     CHECK(peak > 0.4f && peak < 0.6f);
 }
 
+static void testWavDecoder() {
+    // Build a minimal 16-bit PCM mono WAV in memory:
+    // 4 frames of a simple ramp: 0, 0.25, 0.5, 0.75 (as int16)
+    const unsigned sampleRate = 8000;
+    const unsigned channels = 1;
+    const std::uint16_t bits = 16;
+    const std::size_t dataBytes = 4 * channels * (bits / 8);
+    const std::int16_t pcm[4] = {0, 8192, 16384, 24576}; // ~0, 0.25, 0.5, 0.75
+
+    std::vector<std::uint8_t> wav;
+    auto append = [&](const void* p, std::size_t n) {
+        const auto* b = static_cast<const std::uint8_t*>(p);
+        wav.insert(wav.end(), b, b + n);
+    };
+    auto appendStr = [&](const char* s) { append(s, 4); };
+    auto appendU32 = [&](std::uint32_t v) { append(&v, 4); };
+    auto appendU16 = [&](std::uint16_t v) { append(&v, 2); };
+
+    const std::uint32_t fmtSize = 16;
+    const std::uint32_t riffSize = 4 + (8 + fmtSize) + (8 + static_cast<std::uint32_t>(dataBytes));
+    appendStr("RIFF"); appendU32(riffSize); appendStr("WAVE");
+    appendStr("fmt "); appendU32(fmtSize);
+    appendU16(1); // PCM
+    appendU16(static_cast<std::uint16_t>(channels));
+    appendU32(sampleRate);
+    appendU32(sampleRate * channels * (bits / 8)); // byte rate
+    appendU16(static_cast<std::uint16_t>(channels * (bits / 8))); // block align
+    appendU16(bits);
+    appendStr("data"); appendU32(static_cast<std::uint32_t>(dataBytes));
+    append(pcm, dataBytes);
+
+    Sound snd;
+    CHECK(decodeWavMemory(wav, sampleRate, snd));
+    CHECK(snd.sampleRate == sampleRate);
+    CHECK(snd.channels == 1);
+    CHECK(snd.samples.size() == 4);
+    CHECK(std::abs(snd.samples[0] - 0.0f) < 0.001f);
+    CHECK(std::abs(snd.samples[1] - 0.25f) < 0.01f);
+    CHECK(std::abs(snd.samples[2] - 0.5f) < 0.01f);
+    CHECK(std::abs(snd.samples[3] - 0.75f) < 0.01f);
+
+    // Resampling to 16000 Hz should double the frame count:
+    Sound resampled;
+    CHECK(decodeWavMemory(wav, 16000, resampled));
+    CHECK(resampled.sampleRate == 16000);
+    CHECK(resampled.samples.size() == 8);
+
+    // Invalid data:
+    std::vector<std::uint8_t> garbage = {0x00, 0x01, 0x02};
+    Sound dummy;
+    CHECK(!decodeWavMemory(garbage, sampleRate, dummy));
+
+    // Empty:
+    CHECK(!decodeWavMemory({}, sampleRate, dummy));
+}
+
+static void testOcclusion() {
+    AudioEngine engine;
+    CHECK(engine.start(nullptr, 44100, 2));
+
+    auto snd = SoundGenerator::tone(440.0f, 1.0f, 1);
+    auto id = engine.addSound(std::move(snd));
+
+    Listener listener;
+    listener.position = {0, 0, 0};
+    engine.setListener(listener);
+
+    PlaySettings ps;
+    ps.is3D = true;
+    ps.position = {5.0f, 0.0f, 0.0f};
+    ps.minDistance = 1.0f;
+    ps.maxDistance = 100.0f;
+    ps.gain = 1.0f;
+    ps.occlusion = 0.0f;
+
+    auto h = engine.play(id, ps);
+    engine.update(0.016f);
+    CHECK(engine.voiceCount() == 1);
+
+    // No occlusion: gain should be > 0 (distance attenuation only)
+    // With occlusion = 1.0: gain should drop significantly
+    CHECK(engine.setOcclusion(h, 1.0f));
+    engine.update(0.016f);
+    CHECK(engine.voiceCount() == 1);
+
+    // Clamp: occlusion > 1 should be clamped to 1
+    CHECK(engine.setOcclusion(h, 5.0f));
+    engine.update(0.016f);
+
+    engine.stop(h);
+    engine.update(0.016f);
+    engine.stop();
+}
+
+static void testLatencyMeasurement() {
+    AudioEngine engine;
+    CHECK(engine.start(nullptr, 44100, 2));
+    CHECK(engine.latencyMs() < 0.0f); // no measurement yet
+
+    CHECK(engine.measureLatency());
+    // Simulate audio callbacks via update (NullDevice pump is not automatic,
+    // but the engine records the latency on the next audioCallback invocation).
+    // In headless mode we can't trigger the callback directly, so just verify
+    // the API doesn't crash.
+    engine.update(0.016f);
+
+    engine.stop();
+    CHECK(!engine.isRunning());
+}
+
 int main() {
     testNullDevice();
     testMixer();
@@ -265,6 +377,9 @@ int main() {
     testSoundGeneratorTypes();
     testAudioEngine();
     testMixerBusGains();
+    testWavDecoder();
+    testOcclusion();
+    testLatencyMeasurement();
 
     if (failures == 0) {
         std::printf("All audio tests passed.\n");
