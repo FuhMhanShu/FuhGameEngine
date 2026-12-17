@@ -28,4 +28,24 @@ GeoFetcher scriptGeoFetcher(std::filesystem::path python, std::filesystem::path 
 /// neither is available; geo_import then reports that downloads are not set up.
 GeoFetcher defaultGeoFetcher();
 
+/// Resolves a place name to a WGS84 bbox and display name (runs geocode.py,
+/// Nominatim). Used by geo_import's `place` argument.
+using GeoResolver = std::function<bool(const std::string& query, std::array<double, 4>& bbox,
+                                       std::string& displayName, std::string& error)>;
+
+/// Downloads a square OSM raster map preview around a center (map_preview.py):
+/// writes <prefix>.png + <prefix>.json (webmercator sidecar). Drives the editor's
+/// interactive map; must not touch any other file.
+using MapPreviewFetcher = std::function<bool(double lon, double lat, int zoom, int size,
+                                             const std::filesystem::path& prefix, std::string& error)>;
+
+GeoResolver scriptGeoResolver(std::filesystem::path python, std::filesystem::path scriptsDirectory);
+GeoResolver defaultGeoResolver();
+MapPreviewFetcher scriptMapPreviewFetcher(std::filesystem::path python, std::filesystem::path scriptsDirectory);
+MapPreviewFetcher defaultMapPreviewFetcher();
+
+/// Pure math: square bbox around (lon, lat) covering `radiusMeters` in each
+/// direction (WGS84 degree deltas via the haversine scale). False on bad input.
+bool bboxFromCenterRadius(double lon, double lat, double radiusMeters, std::array<double, 4>& bbox);
+
 } // namespace fuhgame::editor

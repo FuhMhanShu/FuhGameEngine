@@ -16,33 +16,47 @@ Das ist ein kleines Stück der Stadt Plauen. Drück **Spielen** und lauf durch d
 
 ## Einen eigenen Ort holen
 
-Dafür brauchst du Internet und Python 3. Das geht mit einem **Befehl** im Feld unten rechts
-(neben **Ausführen**).
+Dafür brauchst du Internet und Python 3. Am bequemsten geht es über den Reiter **Orte** (oben
+neben „Physik“):
 
-### 1. Den Ort finden
+1. Tipp oben einen **Ortsnamen** ein, z. B. `Plauen`, und drück **Suchen**. Die Karte
+   zentriert sich auf den Ort und der gefundene Umriss ist schon ausgewählt.
+2. Wähl bei **Karte** den Detailgrad (10 = Landschaft, 15 = Stadt) und drück **Laden**,
+   um die Karte neu zu laden.
+3. **Zieh auf der Karte mit der Maus ein Rechteck** um den Bereich, den du holen willst.
+   Ohne Rechteck wird die ganze Karte genommen.
+4. Gib unter **Name** einen Namen ein (nur kleine Buchstaben, Zahlen und Minus) und wähl die
+   **Genauigkeit** (13–15, 15 ist am genauesten).
+5. Drück **Importieren** und warte. Unter **Meldungen** steht, wenn es fertig ist.
 
-Ein Ort wird mit vier Zahlen beschrieben: ein Rechteck auf der Landkarte.
+### Per Befehl (für Profis)
 
-1. Geh auf [openstreetmap.org](https://www.openstreetmap.org) und such deinen Ort.
-2. Klick oben auf **Export**. Links stehen jetzt vier Zahlen: links, unten, rechts, oben.
-3. Nimm ein **kleines** Stück, etwa so groß wie ein Stadtviertel. Sonst dauert es lange.
+Unten im Befehlsfeld (neben **Ausführen**) geht es auch direkt. Gib **genau eine** Ortsangabe an:
 
-### 2. Den Befehl eintippen
+```text
+geo_import {"id":"plauen","place":"Plauen, Germany","zoom":15}
+```
 
-Tipp unten in das Befehlsfeld (ein Beispiel für Plauen):
+- `place` ist ein Ortsname, der über die OpenStreetMap-Suche (Nominatim) aufgelöst wird.
+- Alternativ ein Mittelpunkt und Radius in Metern:
+
+```text
+geo_import {"id":"plauen","center":[12.135,50.495],"radiusMeters":400,"zoom":15}
+```
+
+- Oder wie bisher vier Zahlen als Rechteck (Reihenfolge **links, unten, rechts, oben**; zum
+  Ablesen auf [openstreetmap.org](https://www.openstreetmap.org) unter **Export** schauen):
 
 ```text
 geo_import {"id":"plauen","bbox":[12.125,50.489,12.145,50.501],"zoom":15}
 ```
 
-- `id` ist ein Name für deinen Ort: nur kleine Buchstaben, Zahlen und Minus.
-- `bbox` sind die vier Zahlen in dieser Reihenfolge: **links, unten, rechts, oben**.
-  Für Kommazahlen nimmst du einen Punkt.
-- `zoom` ist die Genauigkeit (8 bis 15). 15 ist am genauesten.
+- `zoom` ist die Genauigkeit (8 bis 15). 15 ist am genauesten. Der Bereich darf höchstens
+  0,25° pro Seite groß sein, sonst dauert es lange.
 
 Drück **Ausführen** und warte. Unter **Meldungen** steht, wenn es fertig ist.
 
-### 3. Speichern nicht vergessen
+### Speichern nicht vergessen
 
 Drück **Speichern**. Die heruntergeladenen Dateien liegen im Projekt im Ordner `assets/geo`.
 

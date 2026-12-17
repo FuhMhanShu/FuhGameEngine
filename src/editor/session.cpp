@@ -784,16 +784,43 @@ bool Session::geoImport(const Json& args, Json& response, std::string& error) {
     if (!args.isObject()) return fail(error, "Arguments must be an object");
     for (const auto& member : args.obj)
         if (member.first != "id" && member.first != "bbox" && member.first != "zoom" &&
-            member.first != "features" && member.first != "grid") return fail(error, "geo_import: unknown argument " + member.first);
+            member.first != "features" && member.first != "grid" && member.first != "place" &&
+            member.first != "center" && member.first != "radiusMeters")
+            return fail(error, "geo_import: unknown argument " + member.first);
     const auto& idValue = args.at("id");
-    const auto& bboxValue = args.at("bbox");
     if (!idValue.isString() || !validId(idValue.str) || idValue.str.size() > 48)
         return fail(error, "geo_import: id must be a stable ID (max 48 chars)");
     GeoRequest request;
-    if (!bboxValue.isArray() || bboxValue.size() != 4) return fail(error, "geo_import: bbox must be [lonMin, latMin, lonMax, latMax]");
-    for (std::size_t i = 0; i < 4; ++i) {
-        if (!bboxValue[i].isNumber() || !std::isfinite(bboxValue[i].number)) return fail(error, "geo_import: bbox needs four finite numbers");
-        request.bbox[i] = bboxValue[i].number;
+    std::string displayName;
+    const bool hasBbox = args.contains("bbox");
+    const bool hasPlace = args.contains("place");
+    const bool hasCenter = args.contains("center");
+    if (int(hasBbox) + int(hasPlace) + int(hasCenter) != 1)
+        return fail(error, "geo_import: exactly one of bbox, place or center is required");
+    if (hasBbox) {
+        const auto& bboxValue = args.at("bbox");
+        if (!bboxValue.isArray() || bboxValue.size() != 4) return fail(error, "geo_import: bbox must be [lonMin, latMin, lonMax, latMax]");
+        for (std::size_t i = 0; i < 4; ++i) {
+            if (!bboxValue[i].isNumber() || !std::isfinite(bboxValue[i].number)) return fail(error, "geo_import: bbox needs four finite numbers");
+            request.bbox[i] = bboxValue[i].number;
+        }
+    } else if (hasPlace) {
+        const auto& placeValue = args.at("place");
+        if (!placeValue.isString() || placeValue.str.empty() || placeValue.str.size() > 200)
+            return fail(error, "geo_import: place must be a non-empty string (max 200 chars)");
+        if (!geoResolver_) return fail(error, "geo_import: geocoding is not set up (FUHGAME_PYTHON, FUHGAME_GEO_PREP_DIR)");
+        if (!geoResolver_(placeValue.str, request.bbox, displayName, error))
+            return fail(error, "geo_import: cannot resolve place: " + error);
+    } else {
+        const auto& centerValue = args.at("center");
+        const auto& radiusValue = args.at("radiusMeters");
+        if (!centerValue.isArray() || centerValue.size() != 2 ||
+            !centerValue[0].isNumber() || !centerValue[1].isNumber())
+            return fail(error, "geo_import: center must be [lon, lat]");
+        if (!radiusValue.isNumber() || !std::isfinite(radiusValue.number))
+            return fail(error, "geo_import: center needs radiusMeters (a finite number of meters)");
+        if (!bboxFromCenterRadius(centerValue[0].number, centerValue[1].number, radiusValue.number, request.bbox))
+            return fail(error, "geo_import: center/radiusMeters out of range (lat ±85, radius 1..100000 m)");
     }
     const auto& b = request.bbox;
     if (b[0] < -180 || b[2] > 180 || b[1] < -85 || b[3] > 85 || b[0] >= b[2] || b[1] >= b[3] ||
@@ -854,8 +881,12 @@ bool Session::geoImport(const Json& args, Json& response, std::string& error) {
     next.level.world = world;
     if (!commit("geo_import", args, std::move(next), "", error)) { unpublish(); return false; }
     const auto generated = runtime_->world;
+    auto bboxJson = arrayValue();
+    for (double value : request.bbox) bboxJson.arr.push_back(numberValue(value));
     response = object({{"heightmapAsset", stringValue(world.heightmapAssetId)},
         {"featuresAsset", world.featuresAssetId.empty() ? Json{} : stringValue(world.featuresAssetId)},
+        {"bbox", std::move(bboxJson)},
+        {"place", displayName.empty() ? Json{} : stringValue(displayName)},
         {"sizeX", numberValue(generated ? generated->sizeX : 0)}, {"sizeZ", numberValue(generated ? generated->sizeZ : 0)},
         {"dirty", boolean(dirty())}});
     return true;

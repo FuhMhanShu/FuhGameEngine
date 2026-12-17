@@ -14,6 +14,7 @@
 #include "editor_camera.hpp"
 #include "transform_gizmo.hpp"
 #include "physics_debug_overlay.hpp"
+#include "geo_map.hpp"
 #include <fuhgl/render/forward_renderer.hpp>
 #include <fuhgl/render/mesh.hpp>
 #include <fuhgl/gl/state.hpp>
@@ -287,12 +288,13 @@ public:
         static_cast<editor_style::Button*>(snapTool_)->role=editor_style::ButtonRole::Tab;
 
         // Right: focused tabs instead of one crowded panel.
-        const char* tabNames[tabCount] = {"Objekt", "Welt", "Räume", "Dinge", "Spiel", "Physik"};
+        const char* tabNames[tabCount] = {"Objekt", "Welt", "Räume", "Dinge", "Spiel", "Physik", "Orte"};
         const char* tabTips[tabCount] = {"Das ausgewählte Objekt verschieben, drehen, kopieren oder löschen",
                                   "Einen Dungeon erzeugen und einstellen", "Einzelne Räume ändern und festlegen, was darin erscheint",
                                   "Möbel, Türen, Werkzeug, Kisten und Lampen aus Mittelalter, Antike und Moderne",
                                   "Bälle und Kisten, die fallen und rollen, und Auslöser, die etwas melden",
-                                  "Gewicht, Abprallen und Reibung des gewählten Körpers ändern"};
+                                  "Gewicht, Abprallen und Reibung des gewählten Körpers ändern",
+                                  "Echte Orte aus der Landkarte holen: Ort suchen, Bereich auf der Karte wählen, importieren"};
         for (int i = 0; i < tabCount; ++i) {
             tabButtons_[i] = &button(uiRoot.root, {826.f + i*tabStep, 68, tabWidth, 28}, tabNames[i], [this, i]{ showTab(i); });
             tabButtons_[i]->tooltip = tabTips[i]; tabButtons_[i]->fontScale = 1.f;
@@ -300,6 +302,7 @@ public:
         }
         buildObjectTab();
         buildGenerator();
+        buildGeoTab();
         buildRoomsTab();
         buildThingsTab();
         buildGameTab();
@@ -332,7 +335,7 @@ public:
         // grow in both directions but cap vertical expansion to stay compact.
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
-        for (auto* p : {generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, help_, consolePanel_})
+        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -950,10 +953,23 @@ private:
     std::string headerBase_;
     // World generator panel (shares the inspector's place).
     ui::Panel *objectTab_ = nullptr, *generator_ = nullptr, *roomsTab_ = nullptr, *help_ = nullptr;
-    static constexpr int tabCount = 6;
-    static constexpr float tabStep = 56.8f, tabWidth = 53.f;
+    static constexpr int tabCount = 7;
+    static constexpr float tabStep = 40.f, tabWidth = 37.f;
     ui::Button *tabButtons_[tabCount]{}, *apply_ = nullptr;
     int tab_ = 0;
+    ui::Panel* geoTab_ = nullptr;
+    ui::LineEdit* geoPlace_ = nullptr;
+    ui::Button* geoSearch_ = nullptr;
+    editor_style::ComboBox* geoMapZoom_ = nullptr;
+    ui::Button* geoLoadMap_ = nullptr;
+    editor_geo::GeoMapView* geoMap_ = nullptr;
+    ui::Label* geoStatus_ = nullptr;
+    ui::LineEdit* geoId_ = nullptr;
+    editor_style::ComboBox* geoImportZoom_ = nullptr;
+    ui::Button* geoImport_ = nullptr;
+    ed::MapPreviewFetcher mapPreview_ = ed::defaultMapPreviewFetcher();
+    double mapCenter_[2] = {12.135, 50.495}; // Plauen
+    bool mapRequested_ = false;
     ui::Panel* physicsTab_ = nullptr;
     ui::Panel* colliderTab_ = nullptr;
     ui::Panel* materialTab_ = nullptr;
@@ -1132,6 +1148,8 @@ private:
         objectTab_->visible = index == 0; generator_->visible = index == 1; roomsTab_->visible = index == 2;
         thingsTab_->visible = index == 3; gameTab_->visible = index == 4;
         physicsTab_->visible = index == 5;
+        geoTab_->visible = index == 6;
+        if (index == 6) refreshGeoTab();
         colliderTab_->visible = false;
         materialTab_->visible = false;
         physicsDebugTab_->visible = false;
@@ -1230,9 +1248,87 @@ private:
         } else if (sel == 1) {
             generate(false);
         } else if (sel == 2) {
-            say("Landschafts-Generator ist noch in Arbeit (siehe Roadmap).");
-            refreshGenerator();
+            showTab(6);
         }
+    }
+    // --- "Orte" tab: interactive map + geo_import ------------------------------
+    void buildGeoTab() {
+        auto& g = tabPanel("ECHTE ORTE");
+        geoTab_ = &g;
+        auto rowLabel = [&](float y, const char* text) { addLabel(g,{0,y+6,118,18},text,1.f); };
+        rowLabel(0,"Ort");
+        geoPlace_ = &g.add<ui::LineEdit>(); geoPlace_->rect = {122,0,144,26};
+        geoPlace_->placeholder = "z. B. Plauen"; geoPlace_->maxLength = 200; geoPlace_->selectAllOnFocus = true;
+        geoPlace_->tooltip = "Ein Ortsname, z. B. \"Plauen\" oder \"Berlin, Germany\"";
+        geoPlace_->committed.connect([this]{ geoSearch(); });
+        geoSearch_ = &button(g,{0,30,84,26},"Suchen",[this]{ geoSearch(); });
+        geoSearch_->fontScale = 1.f; geoSearch_->tooltip = "Sucht den Ort und zentriert die Karte darauf";
+        rowLabel(30,"Karte");
+        geoMapZoom_ = &g.add<editor_style::ComboBox>(); geoMapZoom_->rect = {122,30,62,26}; geoMapZoom_->itemHeight = 20;
+        geoMapZoom_->items = {"10","11","12","13","14","15"};
+        geoMapZoom_->selected = 3;
+        geoMapZoom_->tooltip = "Detailgrad der Vorschaubarte (10 = Land, 15 = Stadt)";
+        geoLoadMap_ = &button(g,{190,30,76,26},"Laden",[this]{ loadMapPreview(); });
+        geoLoadMap_->fontScale = 1.f; geoLoadMap_->tooltip = "Lädt die Karte um die aktuelle Mitte";
+        geoMap_ = &g.add<editor_geo::GeoMapView>(); geoMap_->rect = {0,62,266,200};
+        geoMap_->tooltip = "Ziehe mit der Maus ein Rechteck: das wird importiert";
+        geoStatus_ = &addLabel(g,{0,266,266,18},"",1.f);
+        rowLabel(288,"Name");
+        geoId_ = &g.add<ui::LineEdit>(); geoId_->rect = {122,288,144,26}; geoId_->text = "ort";
+        geoId_->maxLength = 48; geoId_->tooltip = "Name für den Ort (kleine Buchstaben, Zahlen, Minus)";
+        rowLabel(318,"Genauigkeit");
+        geoImportZoom_ = &g.add<editor_style::ComboBox>(); geoImportZoom_->rect = {122,318,62,26}; geoImportZoom_->itemHeight = 20;
+        geoImportZoom_->items = {"13","14","15"}; geoImportZoom_->selected = 2;
+        geoImportZoom_->tooltip = "Genauigkeit der Höhendaten (15 ist am genauesten)";
+        geoImport_ = &button(g,{0,348,140,30},"Importieren",[this]{ geoImportFromMap(); });
+        geoImport_->tooltip = "Holt Gelände und Straßen für das gewählte Rechteck";
+        const char* tips[] = {"So geht's:", "1. Ort oben eingeben und \"Suchen\".", "2. Auf der Karte ein Rechteck", "   aufziehen (oder ganze Karte).",
+                              "3. \"Importieren\" drücken.", "4. Speichern nicht vergessen!"};
+        for (int i = 0; i < 5; ++i) addLabel(g,{0,388.f+i*20.f,266,18},tips[i],1.f).color = {0.62f,0.68f,0.75f,1.f};
+    }
+    void refreshGeoTab() {
+        if (!geoTab_) return;
+        const bool editable = !session_.play().running();
+        for (ui::Widget* w : std::initializer_list<ui::Widget*>{geoPlace_, geoSearch_, geoMapZoom_, geoLoadMap_, geoId_, geoImportZoom_, geoImport_})
+            w->enabled = editable;
+        if (!mapRequested_ && !geoMap_->hasImage()) { mapRequested_ = true; loadMapPreview(); }
+    }
+    bool loadMapPreview() {
+        if (!mapPreview_) { say("Karten-Download nicht eingerichtet (FUHGAME_PYTHON, FUHGAME_GEO_PREP_DIR)."); return false; }
+        std::error_code ec;
+        const auto dir = fs::temp_directory_path() / "fuhgame-map-preview";
+        fs::create_directories(dir, ec);
+        const auto prefix = dir / "preview";
+        const int zoom = 10 + geoMapZoom_->selected.get();
+        std::string error;
+        say("Karte wird geladen ...");
+        if (!mapPreview_(mapCenter_[0], mapCenter_[1], zoom, 512, prefix, error)) { say("Karte laden fehlgeschlagen: " + error); return false; }
+        if (!geoMap_->load(prefix.string() + ".png", prefix.string() + ".json", error)) { say("Karte laden fehlgeschlagen: " + error); return false; }
+        geoStatus_->text = "Karte geladen. Rechteck aufziehen zum Auswählen.";
+        return true;
+    }
+    void geoSearch() {
+        const auto query = geoPlace_->text.get();
+        if (query.empty()) { say("Erst einen Ort eingeben, z. B. \"Plauen\"."); return; }
+        auto resolver = ed::defaultGeoResolver();
+        if (!resolver) { say("Ortssuche nicht eingerichtet (FUHGAME_PYTHON, FUHGAME_GEO_PREP_DIR)."); return; }
+        std::array<double,4> bbox{};
+        std::string displayName, error;
+        say("Suche \"" + query + "\" ...");
+        if (!resolver(query, bbox, displayName, error)) { say("Ort nicht gefunden: " + error); return; }
+        mapCenter_[0] = 0.5 * (bbox[0] + bbox[2]);
+        mapCenter_[1] = 0.5 * (bbox[1] + bbox[3]);
+        if (loadMapPreview()) geoMap_->setSelectionBBox(bbox.data());
+        geoStatus_->text = displayName;
+    }
+    void geoImportFromMap() {
+        if (!geoMap_->hasImage()) { say("Erst eine Karte laden (\"Laden\" oder Ort suchen)."); return; }
+        double bbox[4] = {0,0,0,0};
+        if (!geoMap_->selectionBBox(bbox)) { say("Keine Karte geladen."); return; }
+        std::ostringstream cmd;
+        cmd << "geo_import {\"id\":\"" << geoId_->text.get() << "\",\"bbox\":[" << numberText(bbox[0]) << "," << numberText(bbox[1])
+            << "," << numberText(bbox[2]) << "," << numberText(bbox[3]) << "],\"zoom\":" << (13 + geoImportZoom_->selected.get()) << "}";
+        command(cmd.str());
     }
     static constexpr const char* thingEras_[3] = {"medieval", "antique", "modern"};
     static constexpr const char* thingFamilies_[6] = {"", "furniture", "door", "tool", "container", "lighting"};
@@ -3815,6 +3911,7 @@ private:
 int main(int argc, char** argv) {
     ed::Session session; std::string error;
     session.setGeoFetcher(ed::defaultGeoFetcher());
+    session.setGeoResolver(ed::defaultGeoResolver());
     if (argc >= 2 && std::string(argv[1]) == "--mcp") {
         if (argc != 3 || !session.open(argv[2],error)) { std::cerr << error << '\n'; return 2; }
         ed::serveMcp(session,std::cin,std::cout); return 0;
