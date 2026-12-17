@@ -86,6 +86,13 @@ jobs:
           timeout 60 ./build/fuhgame_player build/editor-screenshots/break-project --once > build/break-player.log
           cat build/break-player.log
           test "$(grep -c '^Joint broken weak ' build/break-player.log)" = 1
+      - name: Upload editor screenshots
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: editor-screenshots
+          path: build/editor-screenshots/
+          retention-days: 14
       - name: Install libraries and CMake packages
         run: cmake --install build --config Release --prefix "${{ runner.temp }}/engine-sdk"
       - name: Configure a separate game project

@@ -1291,7 +1291,10 @@ private:
         const bool editable = !session_.play().running();
         for (ui::Widget* w : std::initializer_list<ui::Widget*>{geoPlace_, geoSearch_, geoMapZoom_, geoLoadMap_, geoId_, geoImportZoom_, geoImport_})
             w->enabled = editable;
-        if (!mapRequested_ && !geoMap_->hasImage()) { mapRequested_ = true; loadMapPreview(); }
+        if (!mapRequested_ && !geoMap_->hasImage() && !std::getenv("FUHGAME_EDITOR_NO_AUTO_MAP")) {
+            mapRequested_ = true;
+            loadMapPreview();
+        }
     }
     bool loadMapPreview() {
         if (!mapPreview_) { say("Karten-Download nicht eingerichtet (FUHGAME_PYTHON, FUHGAME_GEO_PREP_DIR)."); return false; }
