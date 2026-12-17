@@ -31,6 +31,12 @@ if(NOT TARGET FuhGlGraphics::fuhglgraphics)
 endif()
 
 option(FUHGAME_ENABLE_BULLET "Build the default native Bullet physics backend" ON)
+option(FUHGAME_ENABLE_MINIAUDIO "Build with vendored miniaudio header for real audio output" ON)
+if(FUHGAME_ENABLE_MINIAUDIO AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/miniaudio/miniaudio.h")
+    set(FUHGAME_HAS_MINIAUDIO ON)
+else()
+    set(FUHGAME_HAS_MINIAUDIO OFF)
+endif()
 set(FUHGAME_BULLET_DIR "" CACHE PATH "Optional local Bullet source checkout")
 set(FUHGAME_BULLET_REPOSITORY "https://github.com/FuhMhanShu/bullet3.git" CACHE STRING
     "Bullet source repository (maintainer fork by default)")
@@ -46,7 +52,7 @@ add_library(fuhgameengine STATIC src/version.cpp src/fixed_step_clock.cpp src/ra
     src/project/manifest.cpp src/project/component_schema.cpp src/project/prefab.cpp src/project/scene_prefab.cpp src/project/level.cpp src/project/level_scene.cpp src/project/level_world.cpp src/project/period_prop.cpp src/project/project_template.cpp src/project/game_components.cpp
     src/runtime/play_session.cpp src/runtime/play_objects.cpp
     src/editor/session.cpp src/editor/mcp.cpp src/editor/geo_fetch.cpp src/editor/physics_debug.cpp
-    src/audio/device.cpp src/audio/mixer.cpp src/audio/sound.cpp src/audio/sound_generator.cpp)
+    src/audio/device.cpp src/audio/mixer.cpp src/audio/sound.cpp src/audio/sound_generator.cpp src/audio/wav_decoder.cpp)
 add_library(FuhGameEngine::fuhgameengine ALIAS fuhgameengine)
 target_compile_features(fuhgameengine PUBLIC cxx_std_17)
 set_target_properties(fuhgameengine PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON
@@ -61,6 +67,16 @@ if(FUHGAME_ENABLE_BULLET)
     target_compile_definitions(fuhgameengine PRIVATE FUHGAME_HAS_BULLET=1)
     target_include_directories(fuhgameengine SYSTEM PRIVATE "${FUHGAME_BULLET_INCLUDE_DIR}")
     target_link_libraries(fuhgameengine PRIVATE BulletDynamics BulletCollision LinearMath)
+endif()
+if(FUHGAME_HAS_MINIAUDIO)
+    target_sources(fuhgameengine PRIVATE src/audio/miniaudio_device.cpp)
+    target_compile_definitions(fuhgameengine PRIVATE FUHGAME_HAS_MINIAUDIO=1)
+    target_include_directories(fuhgameengine SYSTEM PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/third_party/miniaudio")
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(fuhgameengine PRIVATE dl pthread m)
+    elseif(APPLE)
+        target_link_libraries(fuhgameengine PRIVATE "-framework CoreAudio" "-framework CoreFoundation" "-framework AudioUnit")
+    endif()
 endif()
 # Editor geo import: the FuhGlGraphics download tools of the source tree used
 # for this build. FUHGAME_PYTHON / FUHGAME_GEO_PREP_DIR override them at run time.

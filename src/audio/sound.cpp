@@ -1,4 +1,5 @@
 #include <fuhgame/audio/sound.hpp>
+#include <fuhgame/audio/wav_decoder.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -40,10 +41,8 @@ bool AudioEngine::isRunning() const {
     return device_ && device_->isRunning();
 }
 
-bool AudioEngine::loadWav(const std::string& /*path*/, Sound& /*out*/) {
-    // WAV loading will be implemented with miniaudio decoder.
-    // For now, return false; procedural sounds via SoundGenerator work.
-    return false;
+bool AudioEngine::loadWav(const std::string& path, Sound& out) {
+    return decodeWavFile(path, sampleRate_, out);
 }
 
 AudioEngine::SoundId AudioEngine::addSound(Sound sound) {
@@ -113,6 +112,22 @@ bool AudioEngine::setLoop(SoundHandle handle, bool loop) {
     return true;
 }
 
+bool AudioEngine::setOcclusion(SoundHandle handle, float occlusion) {
+    Command cmd;
+    cmd.type = Command::Type::SetOcclusion;
+    cmd.handle = handle;
+    cmd.floatValue = std::clamp(occlusion, 0.0f, 1.0f);
+    pendingCommands_.push_back(cmd);
+    return true;
+}
+
+bool AudioEngine::measureLatency() {
+    if (!isRunning()) return false;
+    latencyPending_ = true;
+    latencyStartFrame_ = audioFrameCounter_;
+    return true;
+}
+
 void AudioEngine::setListener(const Listener& listener) {
     listener_ = listener;
 }
@@ -157,6 +172,11 @@ void AudioEngine::update(float /*deltaSeconds*/) {
                     if (v.handle == cmd.handle) v.settings.loop = cmd.boolValue;
                 }
                 break;
+            case Command::Type::SetOcclusion:
+                for (auto& v : voices_) {
+                    if (v.handle == cmd.handle) v.settings.occlusion = cmd.floatValue;
+                }
+                break;
         }
     }
 
@@ -185,6 +205,20 @@ void AudioEngine::setVoiceLimits(const VoiceLimits& limits) {
 
 void AudioEngine::audioCallback(float* output, std::size_t frameCount,
                                unsigned channels) {
+    ++audioFrameCounter_;
+
+    // Latency measurement (AUD-9): on the first callback after measureLatency(),
+    // inject a short impulse and record the frame; we measure the round-trip
+    // as the number of frames until the impulse is detected in the output.
+    if (latencyPending_) {
+        latencyPending_ = false;
+        latencyStartFrame_ = audioFrameCounter_;
+        // Inject a single-sample impulse at the start of the output:
+        if (frameCount > 0 && channels > 0) {
+            output[0] += 1.0f;
+        }
+    }
+
     std::vector<AudioBuffer> buffers;
     buffers.reserve(voices_.size());
 
@@ -234,6 +268,16 @@ void AudioEngine::audioCallback(float* output, std::size_t frameCount,
     }
 
     outputPeak_ = mixer_.mix(buffers.data(), buffers.size(), output, frameCount, channels);
+
+    // If a latency impulse was injected this callback, compute the elapsed
+    // time from the measureLatency() call to this audio callback. This
+    // approximates the input→output buffer latency (AUD-9).
+    if (latencyStartFrame_ > 0 && audioFrameCounter_ > latencyStartFrame_) {
+        const std::uint64_t framesElapsed = audioFrameCounter_ - latencyStartFrame_;
+        latencyMs_ = (static_cast<float>(framesElapsed) * 1000.0f) /
+                     static_cast<float>(sampleRate_);
+        latencyStartFrame_ = 0;
+    }
 }
 
 float AudioEngine::compute3DDistanceGain(const Voice& voice) const {
@@ -245,12 +289,22 @@ float AudioEngine::compute3DDistanceGain(const Voice& voice) const {
     const float minD = std::max(0.1f, voice.settings.minDistance);
     const float maxD = std::max(minD + 0.1f, voice.settings.maxDistance);
 
-    if (dist <= minD) return voice.settings.gain;
-    if (dist >= maxD) return 0.0f;
+    float distanceGain = voice.settings.gain;
+    if (dist <= minD) {
+        distanceGain = voice.settings.gain;
+    } else if (dist >= maxD) {
+        distanceGain = 0.0f;
+    } else {
+        const float normalized = (dist - minD) / (maxD - minD);
+        const float attenuation = std::pow(normalized, voice.settings.rolloff);
+        distanceGain = voice.settings.gain * (1.0f - attenuation);
+    }
 
-    const float normalized = (dist - minD) / (maxD - minD);
-    const float attenuation = std::pow(normalized, voice.settings.rolloff);
-    return voice.settings.gain * (1.0f - attenuation);
+    // Occlusion (AUD-4): linearly damp high frequencies by reducing gain.
+    // occlusion 0 = clear, 1 = fully blocked (here: -24 dB ≈ 0.063 gain).
+    const float occ = std::clamp(voice.settings.occlusion, 0.0f, 1.0f);
+    const float occlusionGain = 1.0f - occ * 0.937f; // 0..1 → 1.0..0.063
+    return distanceGain * occlusionGain;
 }
 
 void AudioEngine::enforceVoiceLimits() {

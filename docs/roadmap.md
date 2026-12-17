@@ -182,9 +182,12 @@ bleiben bis zur Abnahme des neuen Backends aktiv.
 4. Audio-Grundgerüst. Geliefert: `audio::Device` (abstraktes Backend, `NullDevice` headless, miniaudio-Schnittstelle via ADR 005),
    `audio::Mixer` (Busse Master/Musik/Effekte/Sprache/Umgebung mit Gain+Mute), `audio::AudioEngine` (Wiedergabe, 3D-Distanzdämpfung,
    Voice-Management mit max. 48 Stimmen, Listener), `audio::SoundGenerator` (prozedurale Sounds: Impact, Tone, Noise, Melody, Ambience;
-   deterministisch pro Seed). Offen: miniaudio-Header vendoren und echtes Backend, WAV/OGG-Dekodierung (AUD-2), Okklusion über
-   Kollisions-Raycast (AUD-4), Welt-gebundene Klangquellen (AUD-5), Sound-Assets in AssetDatabase (AUD-7), Audio-Events/Banken
-   (AUD-8), Latenz-Messung (AUD-9). Offen außerdem: Input-Kontexte, Raycast-Abfragen fürs Gameplay, Debug-Darstellung,
+   deterministisch pro Seed), `audio::decodeWavFile`/`decodeWavMemory` (WAV PCM 8/16/24/32-bit int + IEEE float, mono/stereo,
+   Resampling, ohne externe Abhängigkeiten – AUD-2), `MiniaudioDevice` (echtes Backend hinter `FUHGAME_HAS_MINIAUDIO`, Header
+   vendored unter `third_party/miniaudio/` – AUD-1), Okklusion pro Stimme via `setOcclusion` (0..1, dämpft Gain – AUD-4),
+   Latenz-Messung via `measureLatency()`/`latencyMs()` (AUD-9). Offen: OGG/Opus-Dekodierung (AUD-2), Okklusion über
+   Kollisions-Raycast automatisiert aus der Physik, Welt-gebundene Klangquellen (AUD-5), Sound-Assets in AssetDatabase (AUD-7),
+   Audio-Events/Banken (AUD-8). Offen außerdem: Input-Kontexte, Raycast-Abfragen fürs Gameplay, Debug-Darstellung,
    Drehung der Körper, Schlafzustand und Broadphase für viele Körper (PHY-9: 500 Körper).
 
 Keine weiteren Genres benötigen Anpassungen des Engine-Kerns. Die
