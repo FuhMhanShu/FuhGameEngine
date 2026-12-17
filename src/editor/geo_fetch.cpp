@@ -8,6 +8,7 @@
 #include <vector>
 
 #ifdef _WIN32
+#define NOMINMAX
 #include <process.h>
 #include <windows.h>
 #else
