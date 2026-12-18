@@ -90,13 +90,15 @@ public:
             for (std::string line; std::getline(input, line);) lines.push_back(std::move(line));
         }
         if (lines.empty()) return;
-        const auto maximumLines = static_cast<std::size_t>(std::max(1.f, std::floor(r.h / f.lineHeight())));
+        // Wrapped text gets leading; the bitmap font's line height is the bare cell.
+        const float pitch = wrap ? f.lineHeight() * 1.6f : f.lineHeight();
+        const auto maximumLines = static_cast<std::size_t>(std::max(1.f, std::floor(r.h / pitch)));
         if (lines.size() > maximumLines) {
             lines.resize(maximumLines);
             lines.back() += "...";
         }
         batch.pushScissor(r);
-        float y = r.y + (r.h - f.lineHeight() * static_cast<float>(lines.size())) * 0.5f;
+        float y = wrap ? r.y : r.y + (r.h - f.lineHeight() * static_cast<float>(lines.size())) * 0.5f;
         const Vec4 ink = color.w > 0.f ? color : (enabled ? th.text : th.textDisabled);
         for (const auto& line : lines) {
             const auto clipped = ellipsis(line, f, r.w);
@@ -104,7 +106,7 @@ public:
             const float x = align == Align::Center ? r.x + (r.w - width) * 0.5f :
                             align == Align::Right ? r.right() - width : r.x;
             batch.text(f, clipped, x, y, ink);
-            y += f.lineHeight();
+            y += pitch;
         }
         batch.popScissor();
     }

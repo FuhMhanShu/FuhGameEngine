@@ -1335,6 +1335,17 @@ berührende Flächen) und `editor_session` (`physicsAssistChecks`: Meldung,
 Behebung durch Löschen, Push nur im Spiel, Ablehnung unbekannter Placements,
 zu großer und unvollständiger Vektoren, Leveldatei unverändert).
 
-Offen für P4.6: Anzeige der `physics_check`-Hinweise im Physik-Reiter des
-Editors (mit Screenshots), ein Klick „Beheben“ für einfache Fälle und die
-Anbindung an die laufende GUI-Sitzung (Live-KI, Roadmap-Schritt 7).
+**Editor-Seite „Physik prüfen“** (Reiter Physik): dieselbe Prüfung
+(`PlayObjects::check`) mit kindgerechten Titeln und Erklärungen, Knöpfe
+„Zeigen“ für jedes betroffene Objekt (Auswahl und Kamerafokus) und
+„Schutz einschalten“ für `tunneling_risk` (setzt über `body_set_properties`
+nur CCD, rückgängig machbar; Körper mit eigenem Material werden an den
+Physik-Reiter verwiesen). Umbrochene Texte im Editor-Stil haben nun
+Zeilenabstand. Der Editor-Smoke prüft die Seite per echtem Klick bei
+1120 × 720 und 800 × 480 und dass die Leveldatei unverändert bleibt.
+[Tutorial 21](../tutorials/21-physik-pruefen.md).
+
+![Physik prüfen im Editor, echte EGL-Aufnahme](../images/editor-physics-check.png)
+
+Offen für P4.6: weitere Ein-Klick-Lösungen (z. B. Körper auseinanderschieben)
+und die Anbindung an die laufende GUI-Sitzung (Live-KI, Roadmap-Schritt 7).

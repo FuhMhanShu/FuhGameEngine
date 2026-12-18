@@ -4,6 +4,7 @@
 #include <fuhgame/editor/session.hpp>
 #include <fuhgame/editor/physics_debug.hpp>
 #include <fuhgame/project/project_template.hpp>
+#include <fuhgame/runtime/play_objects.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 #include <fuhglgraphics/world/streaming.hpp>
 #include <fuhglgraphics/ui/ui_root.hpp>
@@ -314,6 +315,7 @@ public:
         buildColliderTab();
         buildMaterialTab();
         buildPhysicsDebugTab();
+        buildPhysicsCheckTab();
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
@@ -335,7 +337,7 @@ public:
         // grow in both directions but cap vertical expansion to stay compact.
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
-        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, help_, consolePanel_})
+        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -441,9 +443,9 @@ public:
             control->fontScale = editor_style::typography(1.f, uiRoot.scale);
             cameraRight -= controlWidth+4.f;
         }
-        for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_})
+        for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_})
             panel->rect = layout.inspector();
-        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -990,6 +992,13 @@ private:
     static constexpr std::array<const char*,4> colliderTypes_{"box","ball","capsule","cylinder"};
     static constexpr std::array<const char*,4> colliderNames_{"Kiste","Kugel","Kapsel","Zylinder"};
     ui::Panel* physicsDebugTab_=nullptr;
+    ui::Panel* physicsCheckTab_=nullptr;
+    ui::Label* checkStatus_=nullptr;
+    ui::Label* checkDetail_=nullptr;
+    ui::ListBox* checkIssues_=nullptr;
+    std::array<ui::Button*,2> checkShow_{};
+    ui::Button* checkFix_=nullptr;
+    std::vector<fuhgame::runtime::PhysicsIssue> checkResults_;
     ui::Checkbox *debugColliders_=nullptr,*debugContacts_=nullptr,*debugForces_=nullptr;
     std::array<ui::Checkbox*,4> debugLayers_{};
     std::array<ui::LineEdit*,6> debugRayFields_{};
@@ -1153,6 +1162,7 @@ private:
         colliderTab_->visible = false;
         materialTab_->visible = false;
         physicsDebugTab_->visible = false;
+        physicsCheckTab_->visible = false;
         if (index == 5) refreshPhysics();
         jointTab_->visible = false;
         jointGeometryTab_->visible = false;
@@ -1902,10 +1912,13 @@ private:
         colliderOpen_->tooltip="Form, Maße und Versatz mit Vorschau im 3D-Fenster.";
         button(panel,{0,452,130,28},"Spiel-Bausteine",[this]{showTab(4);}).tooltip="Neue Körper und Auslöser anlegen.";
         button(panel,{136,452,130,28},"Verbindungen",[this]{showTab(4);gameTab_->visible=false;jointTab_->visible=true;refreshJoints();});
-        button(panel,{0,486,266,28},"Physik-Debug",[this]{
+        button(panel,{0,486,130,28},"Physik-Debug",[this]{
             physicsTab_->visible=false;physicsDebugTab_->visible=true;
             updatePhysicsDebug();
         }).tooltip="Zeigt Kollisionsformen, echte Kontakte, Kraftpfeile und Teststrahlen.";
+        button(panel,{136,486,130,28},"Physik prüfen",[this]{
+            physicsTab_->visible=false;physicsCheckTab_->visible=true;runPhysicsCheck();
+        }).tooltip="Sucht typische Fehler im Aufbau, ohne das Spiel zu starten.";
         physicsBodies_->selected.onChanged().connect([this]{if(!loadingPhysics_) loadPhysicsFields();});
     }
     /// Optional expert panel: x-ray overlays never interfere with editing
@@ -1951,6 +1964,100 @@ private:
         debugRayStatus_=&addLabel(pane,{0,423,266,20},"",1.f);
         debugRayTick_=&addLabel(pane,{0,446,266,20},"",1.f);
         debugRayStatus_->tooltip="Gelb bis zum ersten Treffer, Grau danach. Weiße Normale am Treffer. Die Messung bleibt am gemessenen Tick.";
+    }
+    /// P4.6: the same check as the MCP tool physics_check, in plain words.
+    /// Selecting a hint shows its objects; simple cases can be fixed directly.
+    void buildPhysicsCheckTab() {
+        auto& pane=tabPanel("PHYSIK PRÜFEN");
+        physicsCheckTab_=&pane;
+        button(pane,{0,0,266,27},"Zurück zu Physik",[this]{
+            physicsCheckTab_->visible=false;physicsTab_->visible=true;refreshPhysics();
+        });
+        button(pane,{0,32,266,29},"Jetzt prüfen",[this]{runPhysicsCheck();})
+            .tooltip="Prüft alle Körper und Verbindungen des Levels. Das Level bleibt unverändert.";
+        checkStatus_=&addLabel(pane,{0,68,266,20},"",1.f);
+        checkIssues_=&pane.add<ui::ListBox>();
+        checkIssues_->rect={0,92,266,122};checkIssues_->itemHeight=24;checkIssues_->fontScale=1.f;
+        checkIssues_->tooltip="Klick einen Hinweis an, um die Erklärung und die Objekte zu sehen.";
+        checkDetail_=&addLabel(pane,{0,222,266,112},"",1.f);
+        checkDetail_->wrap=true;
+        for(int i=0;i<2;++i) {
+            checkShow_[std::size_t(i)]=&button(pane,{0,float(340+i*33),266,28},"",[this,i]{showCheckPlacement(i);});
+            checkShow_[std::size_t(i)]->fontScale=1.f;
+            checkShow_[std::size_t(i)]->tooltip="Wählt das Objekt aus und zeigt es in der 3D-Ansicht.";
+        }
+        checkFix_=&button(pane,{0,412,266,29},"Schutz einschalten",[this]{fixCheckIssue();});
+        checkFix_->tooltip="Schaltet den Schutz vor Durchrutschen für diesen Körper ein (rückgängig machbar).";
+        checkIssues_->selected.onChanged().connect([this]{showCheckIssue();});
+    }
+    static std::string checkTitle(const fuhgame::runtime::PhysicsIssue& issue) {
+        if(issue.code=="start_overlap") return "Ineinander";
+        if(issue.code=="mass_ratio") return "Ungleich schwer";
+        if(issue.code=="tunneling_risk") return "Rutscht durch";
+        return issue.code;
+    }
+    static std::string checkExplanation(const fuhgame::runtime::PhysicsIssue& issue) {
+        if(issue.code=="start_overlap")
+            return "Diese Körper beginnen ineinander und springen beim Start auseinander. Schiebe sie ein Stück auseinander.";
+        if(issue.code=="mass_ratio")
+            return "Verbindung \""+issue.joint+"\": ein Körper ist über 100-mal schwerer. Das wackelt. Massen angleichen oder an eine Halterung hängen.";
+        if(issue.code=="tunneling_risk")
+            return "Kleiner Körper ohne Schutz vor Durchrutschen. Wenn er schnell ist, kann er durch dünne Wände fallen.";
+        return issue.message;
+    }
+    void runPhysicsCheck() {
+        checkResults_=fuhgame::runtime::PlayObjects::check(session_.gameObjects(),session_.level().joints);
+        checkIssues_->items.clear();
+        for(const auto& issue:checkResults_) checkIssues_->items.push_back(checkTitle(issue)+": "+issue.placements.front());
+        checkStatus_->text=checkResults_.empty()?"Alles in Ordnung - keine Hinweise.":
+            std::to_string(checkResults_.size())+(checkResults_.size()==1?" Hinweis gefunden":" Hinweise gefunden");
+        checkStatus_->color=checkResults_.empty()?math::Vec4{.45f,.9f,.45f,1.f}:math::Vec4{1.f,.78f,.3f,1.f};
+        checkIssues_->selected=checkResults_.empty()?-1:0;
+        showCheckIssue();
+        std::cout<<"PHYSICS_CHECK issues="<<checkResults_.size();
+        for(const auto& issue:checkResults_) std::cout<<' '<<issue.code;
+        std::cout<<'\n';
+    }
+    const fuhgame::runtime::PhysicsIssue* selectedCheckIssue() const {
+        const int row=checkIssues_->selected.get();
+        return row>=0 && std::size_t(row)<checkResults_.size()?&checkResults_[std::size_t(row)]:nullptr;
+    }
+    void showCheckIssue() {
+        const auto* issue=selectedCheckIssue();
+        checkDetail_->text=issue?checkExplanation(*issue):"";
+        for(std::size_t i=0;i<2;++i) {
+            const bool has=issue && i<issue->placements.size();
+            checkShow_[i]->visible=has;
+            if(has) checkShow_[i]->text="Zeigen: "+issue->placements[i];
+        }
+        checkFix_->visible=issue && issue->code=="tunneling_risk";
+        checkFix_->enabled=!session_.play().running();
+    }
+    void showCheckPlacement(int index) {
+        const auto* issue=selectedCheckIssue();
+        if(!issue || std::size_t(index)>=issue->placements.size()) return;
+        auto args=objectJson();args.obj["id"]=stringJson(issue->placements[std::size_t(index)]);
+        invoke("level_select",args);
+        focusSelected();
+    }
+    void fixCheckIssue() {
+        const auto* issue=selectedCheckIssue();
+        if(!issue || issue->code!="tunneling_risk") return;
+        const std::string placement=issue->placements.front();
+        Json result; std::string error; auto args=objectJson(); args.obj["id"]=stringJson(placement);
+        if(!session_.call("body_inspect",args,result,error)) {say(error);return;}
+        for(const auto& item:result.at("bodies").arr) {
+            if(item.at("stationary").boolean || item.at("properties").at("ccd").boolean) continue;
+            if(item.at("materialOverridden").boolean) {
+                say("Dieser Körper hat ein eigenes Material. Schalte den Schutz im Reiter Physik ein.");return;
+            }
+            auto edit=objectJson(); edit.obj["id"]=stringJson(placement); edit.obj["entity"]=item.at("entity");
+            auto properties=item.at("properties"); Json on; on.type=Json::Type::Bool; on.boolean=true; properties.obj["ccd"]=on;
+            edit.obj["properties"]=properties;
+            invoke("body_set_properties",edit);
+            break;
+        }
+        runPhysicsCheck();
     }
     void traceDebugRay() {
         std::array<float,6> values{};
