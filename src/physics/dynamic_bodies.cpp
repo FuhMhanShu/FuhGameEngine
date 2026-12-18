@@ -170,11 +170,19 @@ std::optional<JointState> DynamicBodies::jointState(JointHandle handle) const no
 }
 
 bool DynamicBodies::add(const BodySettings& settings, Vec3 center, CollisionWorld& world, std::size_t& index) {
-    if (!settings.valid() || !finite(center) || bodies_.size() >= maxBodies ||
-        (bullet_ && &world != &bullet_->source)) return false;
+    return add(settings, center, Quat{}, world, index);
+}
+
+bool DynamicBodies::add(const BodySettings& settings, Vec3 center, Quat orientation, CollisionWorld& world,
+                        std::size_t& index) {
+    const float norm = orientation.x * orientation.x + orientation.y * orientation.y +
+                       orientation.z * orientation.z + orientation.w * orientation.w;
+    if (!settings.valid() || !finite(center) || bodies_.size() >= maxBodies || !std::isfinite(norm) ||
+        std::fabs(norm - 1.f) > 1e-3f || (bullet_ && &world != &bullet_->source)) return false;
     Body body;
     body.settings = settings;
     body.state.center = center;
+    if (bullet_) body.state.orientation = normalize(orientation);
     body.box = world.boxes().size();
     const auto h = halfOf(settings);
     if (bullet_) {
@@ -189,6 +197,7 @@ bool DynamicBodies::add(const BodySettings& settings, Vec3 center, CollisionWorl
         description.radius = h.x;
         description.height = std::max(0.f, 2.f * (h.y - h.x)); // capsule straight section
         description.pose.position = center;
+        description.pose.orientation = body.state.orientation;
         description.mass = settings.mass;
         description.restitution = settings.bounce;
         description.friction = settings.friction;
@@ -197,7 +206,8 @@ bool DynamicBodies::add(const BodySettings& settings, Vec3 center, CollisionWorl
         if (!handle) return false;
         body.handle = *handle;
     }
-    if (!world.addBox({{center - h, center + h}, dynamicLayer})) {
+    const Aabb follower = bullet_ && settings.shape != BodyShape::Ball ? OrientedBox{center, h, body.state.orientation}.enclosing() : Aabb{center - h, center + h};
+    if (!world.addBox({follower, dynamicLayer})) {
         if (bullet_) bullet_->world->remove(body.handle);
         return false;
     }

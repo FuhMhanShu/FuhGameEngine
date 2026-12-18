@@ -138,7 +138,8 @@ auch für Kinder verständlich sein; komplexe Optionen bleiben freiwillig.
    mit nativem C++-Bullet-Backend als Default der eigenen Schnittstelle
    (erste Lieferung, Fork-Pin, statische Mesh-/Terrain-Collider und
    CollisionWorld-Brücke implementiert; Runtime-Migration für Charakter, Trigger,
-   Kamera und Türen geliefert, Spawn-Suche und Platzierungsrotation offen),
+   Kamera, Türen und Platzierungsdrehung geliefert, Spawn-Suche und gedrehte
+   Auslösezonen offen),
    starren Körpern samt Drehung, Kräften, erweiterten Kollisionen und Gelenken,
    Physik-Editor, Debug-Visualisierung, MCP und plattformübergreifender Abnahme.
    P0–P4 vor dem Asset-Browser; Ragdolls/Fahrzeug-/Soft-Body-Erweiterungen

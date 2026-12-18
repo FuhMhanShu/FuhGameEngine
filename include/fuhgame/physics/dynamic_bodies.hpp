@@ -86,6 +86,11 @@ public:
 
     /// Adds the body and its follower box to `world` (which must outlive this).
     bool add(const BodySettings& settings, fuhgl::math::Vec3 center, CollisionWorld& world, std::size_t& index);
+    /// As above with an initial rotation (e.g. the editor placement). The
+    /// native solver starts rotated; the axis-aligned lightweight solver
+    /// ignores it and keeps the identity, as documented.
+    bool add(const BodySettings& settings, fuhgl::math::Vec3 center, fuhgl::math::Quat orientation,
+             CollisionWorld& world, std::size_t& index);
     std::size_t count() const noexcept { return bodies_.size(); }
     const BodySettings& settings(std::size_t index) const noexcept { return bodies_[index].settings; }
     const BodyState& state(std::size_t index) const noexcept { return bodies_[index].state; }

@@ -2975,7 +2975,8 @@ private:
                     draws.push_back({&bodyMeshFor(running->bodies().settings(i)),nullptr,math::translate(running->bodies().state(i).center) * math::toMat4(running->bodies().state(i).orientation)});
             for (const auto index : running->stationaryObjects()) {
                 const auto& object = running->objects()[index];
-                draws.push_back({&bodyMeshFor(PlayObjects::bodySettings(object),true),nullptr,math::translate(PlayObjects::bodyCenter(object))});
+                draws.push_back({&bodyMeshFor(PlayObjects::bodySettings(object),true),nullptr,
+                    math::translate(PlayObjects::bodyCenter(object))*math::toMat4(PlayObjects::bodyOrientation(object))});
             }
             for (std::size_t i = 0; i < running->triggers().count(); ++i) {
                 const auto& triggers = running->triggers();
@@ -3010,7 +3011,8 @@ private:
                 }
                 // Omit the solid selected body during the draft preview so
                 // even a smaller collider inside it is visible.
-                if(!previewed) draws.push_back({&bodyMeshFor(initial,object.body->stationary),nullptr,math::translate(PlayObjects::bodyCenter(object))*math::scale(ratio)});
+                if(!previewed) draws.push_back({&bodyMeshFor(initial,object.body->stationary),nullptr,
+                    math::translate(PlayObjects::bodyCenter(object))*math::toMat4(PlayObjects::bodyOrientation(object))*math::scale(ratio)});
                 if (!object.body->stationary && object.origin.y > 0.05f) // a dashed drop line down to the ground
                     for (float y = object.origin.y - 0.25f; y > 0.f; y -= 0.5f)
                         draws.push_back({&triggerSpent_,nullptr,math::translate({object.origin.x, y, object.origin.z}) *

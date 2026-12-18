@@ -183,6 +183,7 @@ int main(int argc, char** argv) {
         bodyMeshes.back().setMeshData(runtime::PlayObjects::bodyMesh(runtime::PlayObjects::bodySettings(object), {0.24f,0.6f,0.72f}));
         auto& node = graph.root().createChild("anchor");
         node.translation = runtime::PlayObjects::bodyCenter(object);
+        node.rotation = runtime::PlayObjects::bodyOrientation(object);
         node.attach<scene::MeshComponent>().addMesh(&bodyMeshes.back());
     }
     if (isDungeon) {

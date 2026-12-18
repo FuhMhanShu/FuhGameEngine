@@ -43,9 +43,32 @@ Vec3 PlayObjects::bodyCenter(const project::PlacedGameObject& object) noexcept {
     const auto settings = bodySettings(object);
     const float lift = settings.shape == physics::BodyShape::Ball ? settings.halfExtents.x : settings.halfExtents.y;
     const auto offset = object.body ? object.body->colliderOffset : Vec3{};
-    // Preserve the established world-aligned spawn convention. The relative
-    // bottom offset scales with the resolved node, independently of its mesh.
-    return object.origin + Vec3{offset.x*object.scale.x, lift+offset.y*object.scale.y, offset.z*object.scale.z};
+    // The relative bottom offset scales with the resolved node, independently
+    // of its mesh, and turns with it about the bottom-centre origin. Without
+    // rotation this is the established world-aligned spawn convention.
+    const Vec3 local{offset.x*object.scale.x, lift+offset.y*object.scale.y, offset.z*object.scale.z};
+    return object.origin + toMat3(bodyOrientation(object)) * local;
+}
+
+Quat PlayObjects::bodyOrientation(const project::PlacedGameObject& object) noexcept {
+    // Gram-Schmidt on the node axes removes scale (and any shear from a
+    // non-uniformly scaled parent); a degenerate matrix keeps the identity.
+    const auto column = [&](int c) { return Vec3{object.model(c, 0), object.model(c, 1), object.model(c, 2)}; };
+    const Vec3 a = column(0), b = column(1);
+    const float la = length(a);
+    if (!(la > 1e-6f) || !std::isfinite(la)) return {};
+    const Vec3 x = a * (1.f / la);
+    const Vec3 yRaw = b - x * dot(x, b);
+    const float ly = length(yRaw);
+    if (!(ly > 1e-6f) || !std::isfinite(ly)) return {};
+    const Vec3 y = yRaw * (1.f / ly);
+    Vec3 z = cross(x, y);
+    if (dot(z, column(2)) < 0.f) return {}; // mirrored node: no proper rotation
+    Mat3 m;
+    for (int i = 0; i < 3; ++i) { m(0, i) = x[i]; m(1, i) = y[i]; m(2, i) = z[i]; }
+    const Quat q = fromMat3(m);
+    const float n = q.x*q.x + q.y*q.y + q.z*q.z + q.w*q.w;
+    return std::isfinite(n) && std::fabs(n - 1.f) < 1e-3f ? q : Quat{};
 }
 
 Vec3 PlayObjects::jointPivot(const project::LevelJoint& joint, Vec3 a, Vec3 b) noexcept {
@@ -217,7 +240,7 @@ bool PlayObjects::build(const std::vector<project::PlacedGameObject>& objects, p
                 if (!settings.valid() || settings.shape != physics::BodyShape::Box)
                     return fail(error, "Invalid stationary body of " + object.placement);
                 index = world.boxes().size();
-                physics::StaticBox fixedBox{{center-settings.halfExtents, center+settings.halfExtents}};
+                physics::StaticBox fixedBox = physics::orientedStaticBox({center, settings.halfExtents, bodyOrientation(object)});
                 if (object.body->materialOverride) {
                     const auto& material = *object.body->materialOverride;
                     fixedBox.material = physics::SurfaceMaterial{float(material.friction),float(material.bounce)};
@@ -226,7 +249,7 @@ bool PlayObjects::build(const std::vector<project::PlacedGameObject>& objects, p
                     return fail(error, "Cannot add the stationary body of " + object.placement);
                 stationaryObjects_.push_back(i);
             } else {
-                if (!bodies_.add(settings, center, world, index))
+                if (!bodies_.add(settings, center, bodyOrientation(object), world, index))
                     return fail(error, "Cannot add the body of " + object.placement + " (size, mass or count out of range)");
                 bodyObjects_.push_back(i);
                 restCenters_.push_back(center);

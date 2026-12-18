@@ -106,7 +106,11 @@ public:
     /// Body half extents and center offset above the node origin for a component.
     static physics::BodySettings bodySettings(const project::PlacedGameObject& object) noexcept;
     /// Authoritative rest centre, shared by construction and the editor preview.
+    /// The collider rotates with the placement about its bottom-centre origin.
     static fuhgl::math::Vec3 bodyCenter(const project::PlacedGameObject& object) noexcept;
+    /// Rotation of the placement's node (scale removed); identity if degenerate.
+    /// Native bodies and stationary anchors start with it.
+    static fuhgl::math::Quat bodyOrientation(const project::PlacedGameObject& object) noexcept;
     /// A joint's rest midpoint plus its optional authored world-axis offset.
     static fuhgl::math::Vec3 jointPivot(const project::LevelJoint& joint, fuhgl::math::Vec3 a, fuhgl::math::Vec3 b) noexcept;
     /// Mesh of a body centered on its center: a box, or a ball (UV sphere).

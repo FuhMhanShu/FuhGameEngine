@@ -592,6 +592,67 @@ void runtimeQueries() {
     }
 }
 
+// Editor rotation reaches the colliders: rotated anchors are exact oriented
+// boxes in the native mirror, rotated bodies start rotated, offsets turn along.
+void rotatedPlacements() {
+    using fuhgame::project::PlacedGameObject;
+    using fuhgame::runtime::PlayObjects;
+    const Quat yaw45 = fromAxisAngle(kPi * .25f, {0, 1, 0});
+    const auto same = [](Quat a, Quat b) { return std::abs(std::abs(a.x*b.x + a.y*b.y + a.z*b.z + a.w*b.w) - 1.f) < 1e-5f; };
+    // Oriented static boxes: enclosing CPU bounds, validation, reset on move.
+    {
+        const auto plain = orientedStaticBox({{0, 1, 0}, {1, 1, 1}, Quat{}});
+        CHECK(!plain.oriented && plain.bounds.minimum == Vec3(-1, 0, -1) && plain.bounds.maximum == Vec3(1, 2, 1));
+        const auto turned = orientedStaticBox({{0, .5f, 0}, {2, .5f, .5f}, yaw45});
+        CHECK(turned.oriented && std::abs(turned.bounds.maximum.x - 2.5f * std::sqrt(.5f)) < 1e-4f);
+        auto ground = flat();
+        CollisionWorld world(ground);
+        auto tooSmall = turned;
+        tooSmall.bounds.maximum.x -= .5f;
+        CHECK(!world.addBox(tooSmall) && world.addBox(turned) && world.boxes()[0].oriented);
+        CHECK(world.setBoxBounds(0, turned.bounds) && !world.boxes()[0].oriented);
+    }
+    // Rotation from a scaled node; degenerate nodes keep the identity.
+    PlacedGameObject probe;
+    probe.model = translate({1, 2, 3}) * toMat4(yaw45) * scale({2, 3, 4});
+    const Quat q = PlayObjects::bodyOrientation(probe);
+    CHECK(same(q, yaw45));
+    probe.model = scale({0, 1, 1});
+    CHECK(PlayObjects::bodyOrientation(probe).w == 1.f);
+    // The collider offset turns with the node about its bottom-centre origin.
+    PlacedGameObject offset;
+    offset.origin = {5, 0, 5};
+    offset.model = translate(offset.origin) * toMat4(fromAxisAngle(kPi * .5f, {0, 1, 0}));
+    offset.body = fuhgame::project::GameBody{};
+    offset.body->colliderOffset = {1, 0, 0};
+    const Vec4 expected = offset.model * Vec4{1, .5f, 0, 1};
+    CHECK(length(PlayObjects::bodyCenter(offset) - Vec3{expected.x, expected.y, expected.z}) < 1e-5f);
+
+    auto ground = flat();
+    CollisionWorld world(ground);
+    std::vector<PlacedGameObject> objects(2);
+    objects[0].placement = "beam"; objects[0].model = toMat4(yaw45);
+    objects[0].body = fuhgame::project::GameBody{"box", {4, 1, 1}};
+    objects[0].body->stationary = true;
+    objects[1].placement = "crate"; objects[1].origin = {8, 0, 0};
+    objects[1].model = translate(objects[1].origin) * toMat4(yaw45);
+    objects[1].body = fuhgame::project::GameBody{};
+    PlayObjects play;
+    std::string error;
+    CHECK(play.build(objects, world, error));
+    const bool native = play.bodies().usingBullet();
+    CHECK(world.boxes()[0].oriented.has_value());
+    // A dynamic body starts rotated in the native solver only.
+    CHECK(same(play.bodies().state(0).orientation, yaw45) == native);
+    // Queries read the mirror synchronized by the first fixed tick.
+    CHECK(play.step(world, dt, {20, 0, 20}, CharacterSettings{}, {0, 0}, 1));
+    // Centre of the beam: both backends. Corner of its enclosing box: only the CPU box.
+    const auto centre = play.raycast(world, {0, 3, 0}, {0, -1, 0}, staticLayer);
+    CHECK(centre && std::abs(centre->position.y - 1.f) < 1e-3f);
+    const auto corner = play.raycast(world, {1.7f, 3, 1.7f}, {1.7f, -1, 1.7f}, staticLayer);
+    CHECK(corner.has_value() == !native);
+}
+
 int main() {
     contactMaterials();
     colliderShapes();
@@ -607,6 +668,7 @@ int main() {
     stationaryConnections();
     movingPlatformRuntime();
     runtimeQueries();
+    rotatedPlacements();
     if (errors) { std::cerr << errors << " dynamic body check(s) failed\n"; return 1; }
     std::cout << "Dynamic bodies, trigger zones and play objects passed\n";
     return 0;

@@ -389,8 +389,8 @@ Penetrationskorrektur und Abrutschen an steilen Hängen
 bleiben eigene Entwicklungsschritte. Translatorische dynamische CCD folgt in
 der vierten Lieferung unten. Kamera und Tür-Schließlogik sind inzwischen
 migriert (siehe [Runtime-Migration: Kamera und Türen](#runtime-migration-kamera-und-türen));
-die Kandidatensuche beim Spawn verwendet weiterhin die CollisionWorld. Platzierungsrotation und Collider des Editors
-sind noch nicht vollständig gekoppelt. Plattform-CI und Performance-Tests
+die Kandidatensuche beim Spawn verwendet weiterhin die CollisionWorld. Die Platzierungsrotation
+erreicht inzwischen die Collider (siehe [Editor-Drehung](#editor-drehung-erreicht-die-collider)). Plattform-CI und Performance-Tests
 auf Zielhardware bleiben erforderlich.
 
 
@@ -423,10 +423,39 @@ Box-Ecke einer Kugel, Belegt/frei/falscher Layer/leere Box, beide Backends),
 Unit-Tests mit Bullet und ohne Bullet, Player-Smokes (Geo, Editor-Demo, Dungeon)
 mit EGL/GL 3.1.
 
+### Editor-Drehung erreicht die Collider
+
+Eine im Editor gedrehte Platzierung dreht jetzt auch ihre Kollisionsform,
+nicht nur das sichtbare Mesh:
+
+- `PlayObjects::bodyOrientation` liest die Drehung aus der Knotenmatrix
+  (Skalierung entfernt; entartete oder gespiegelte Knoten behalten die
+  Identität). `bodyCenter` dreht den Collider-Versatz mit dem Knoten um den
+  Boden-Mittelpunkt; ohne Drehung bleibt alles wie bisher.
+- **Dynamische Körper** starten im Bullet-Solver mit dieser Drehung
+  (`DynamicBodies::add` mit Orientierung). Der achsenparallele
+  Leichtbau-Solver ignoriert sie bewusst und behält die Identität.
+- **Feste Halterungen** werden zu `StaticBox` mit `oriented`
+  (`physics::OrientedBox`). Der Solver-Spiegel (`StaticWorldBridge`) legt die
+  exakte gedrehte Box an; `bounds` ist die umschließende Box für
+  CPU-Abfragen und den Leichtbau-Solver. `addBox` prüft, dass `bounds` die
+  gedrehte Box enthält; `setBoxBounds` verwirft die exakte Form.
+- Player, Editor-Vorschau und Physik-Debug zeichnen Halterungen und Vorschau
+  mit derselben Drehung wie der Solver.
+
+![Gedrehte und geneigte Halterung im Player (35° Gier, 20° Neigung), echte EGL/GL-3.1-Aufnahme](../images/physics-rotated-anchor.png)
+
+Tests: `dynamic_bodies` (`rotatedPlacements`: umschließende Box, Validierung,
+Zurücksetzen, Drehung aus skaliertem Knoten, mitgedrehter Versatz,
+gedrehter Startkörper nur nativ, Strahl durch die Ecke der umschließenden Box
+trifft nur den CPU-Rückfall). Lokal 23/23 Unit-Tests mit und ohne Bullet,
+Player-Smokes (Geo, Editor-Demo, Dungeon, Halterungsprojekt) und Editor-EGL-Smoke.
+
 Offen: Kandidatensuche beim Spawn (läuft vor dem Aufbau der Körper und sieht
-nur statische Geometrie, die auch der Solver spiegelt), Sensor-/Rotations-CCD
-und die Kopplung der Editor-Platzierungsrotation an die Collider. Die
-Follower-AABBs bleiben für den Leichtbau-Solver und als CPU-Rückfall.
+nur statische Geometrie, die auch der Solver spiegelt), Sensor-/Rotations-CCD,
+gedrehte Auslösezonen (weiterhin achsenparallel) und die Auswahl per Klick im
+Editor, die für Körper noch die ungedrehte Box testet. Die Follower-AABBs
+bleiben für den Leichtbau-Solver und als CPU-Rückfall.
 
 ## P2 – schnelle Körper: Continuous Collision Detection (vierte Lieferung)
 
@@ -1153,8 +1182,8 @@ Einfache Oberfläche:
 Fortgeschrittene Einstellungen wie Dämpfung, Filter, Motor, Gelenkgrenzen,
 Debug-Layer liegen in der Expertenansicht. Der einfache Kollisionsschutz ist für neue Bälle und Kisten direkt verfügbar und standardmäßig an. Die Presets erzeugen dieselben
 validierten Projektdaten und Commands wie die Expertenansicht und MCP. Jede
-Änderung ist rückgängig machbar. Die Transformationsgriffe sollen später auch
-die Kollisionsform korrekt drehen, nicht nur das sichtbare Mesh.
+Änderung ist rückgängig machbar. Die Transformationsgriffe drehen auch
+die Kollisionsform (Bullet), nicht nur das sichtbare Mesh.
 
 ## Qualität und Plattformen
 
