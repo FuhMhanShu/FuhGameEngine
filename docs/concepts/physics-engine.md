@@ -387,12 +387,75 @@ Die Trigger prüfen diskret am Tick-Ende (kein Sensor-CCD); schnelle Körper
 können schmale Zonen überspringen. Bewegte Plattformen, allgemeine
 Penetrationskorrektur und Abrutschen an steilen Hängen
 bleiben eigene Entwicklungsschritte. Translatorische dynamische CCD folgt in
-der vierten Lieferung unten. Kamera-Raycasts, Kandidatensuche beim
-Spawn und die konservative Tür-Schließlogik verwenden weiterhin
-CollisionWorld/Follower-AABBs. Platzierungsrotation und Collider des Editors
-sind noch nicht vollständig gekoppelt. Plattform-CI und Performance-Tests
+der vierten Lieferung unten. Kamera und Tür-Schließlogik sind inzwischen
+migriert (siehe [Runtime-Migration: Kamera und Türen](#runtime-migration-kamera-und-türen));
+die Kandidatensuche beim Spawn verwendet weiterhin die CollisionWorld. Die Platzierungsrotation
+erreicht inzwischen die Collider (siehe [Editor-Drehung](#editor-drehung-erreicht-die-collider)). Plattform-CI und Performance-Tests
 auf Zielhardware bleiben erforderlich.
 
+
+## Runtime-Migration: Kamera und Türen
+
+Die letzten Laufzeitabfragen, die bei Bullet-Builds noch die konservativen
+Follower-AABBs der CollisionWorld nutzten, laufen jetzt über denselben
+Solver wie Körper, Charakter und Trigger:
+
+- `PlayObjects::raycast` ist der gemeinsame Strahl-Einstieg für Player und
+  Editor-Play-Sitzung: mit Bullet die exakten (auch gedrehten) Formen des
+  synchronisierten Solver-Spiegels, ohne Bullet die CollisionWorld wie bisher.
+  Die Abfrage ist rein lesend; sie tickt und synchronisiert nicht.
+- `ThirdPersonCamera::follow(RayQuery, ziel)` nimmt eine beliebige
+  Strahlabfrage. Der Player übergibt `PlayObjects::raycast` ohne den
+  Charakter-Layer, damit die eigene Kapsel den Kameraarm nie verkürzt.
+  Die bisherige Überladung mit `CollisionWorld` bleibt für SDK-Nutzer.
+  Ein Ball neben dem Spieler verkürzt den Arm nur noch, wenn der Strahl die
+  Kugel selbst trifft, nicht schon ihre Hüllbox.
+- `PlayObjects::occupied` prüft strikte Überlappung einer Box mit
+  dynamischen Körpern und (nativ) der Spielerkapsel. `DungeonDoors::toggleNear`
+  nimmt diese Abfrage optional entgegen: Eine Tür schließt nicht mehr auf
+  einem Ball oder einer Kiste in der Türöffnung. Player und Play-Sitzung
+  nutzen sie; die alte Überladung ohne Abfrage bleibt erhalten.
+
+Tests: `dynamic_bodies` (`runtimeQueries`: Strahl durch Mitte und
+Box-Ecke einer Kugel, Belegt/frei/falscher Layer/leere Box, beide Backends),
+`character_controller` (Kamera mit eigener Abfrage und leerer Abfrage),
+`editor_session` (Tür bleibt bei belegter Öffnung offen). Lokal 23/23
+Unit-Tests mit Bullet und ohne Bullet, Player-Smokes (Geo, Editor-Demo, Dungeon)
+mit EGL/GL 3.1.
+
+### Editor-Drehung erreicht die Collider
+
+Eine im Editor gedrehte Platzierung dreht jetzt auch ihre Kollisionsform,
+nicht nur das sichtbare Mesh:
+
+- `PlayObjects::bodyOrientation` liest die Drehung aus der Knotenmatrix
+  (Skalierung entfernt; entartete oder gespiegelte Knoten behalten die
+  Identität). `bodyCenter` dreht den Collider-Versatz mit dem Knoten um den
+  Boden-Mittelpunkt; ohne Drehung bleibt alles wie bisher.
+- **Dynamische Körper** starten im Bullet-Solver mit dieser Drehung
+  (`DynamicBodies::add` mit Orientierung). Der achsenparallele
+  Leichtbau-Solver ignoriert sie bewusst und behält die Identität.
+- **Feste Halterungen** werden zu `StaticBox` mit `oriented`
+  (`physics::OrientedBox`). Der Solver-Spiegel (`StaticWorldBridge`) legt die
+  exakte gedrehte Box an; `bounds` ist die umschließende Box für
+  CPU-Abfragen und den Leichtbau-Solver. `addBox` prüft, dass `bounds` die
+  gedrehte Box enthält; `setBoxBounds` verwirft die exakte Form.
+- Player, Editor-Vorschau und Physik-Debug zeichnen Halterungen und Vorschau
+  mit derselben Drehung wie der Solver.
+
+![Gedrehte und geneigte Halterung im Player (35° Gier, 20° Neigung), echte EGL/GL-3.1-Aufnahme](../images/physics-rotated-anchor.png)
+
+Tests: `dynamic_bodies` (`rotatedPlacements`: umschließende Box, Validierung,
+Zurücksetzen, Drehung aus skaliertem Knoten, mitgedrehter Versatz,
+gedrehter Startkörper nur nativ, Strahl durch die Ecke der umschließenden Box
+trifft nur den CPU-Rückfall). Lokal 23/23 Unit-Tests mit und ohne Bullet,
+Player-Smokes (Geo, Editor-Demo, Dungeon, Halterungsprojekt) und Editor-EGL-Smoke.
+
+Offen: Kandidatensuche beim Spawn (läuft vor dem Aufbau der Körper und sieht
+nur statische Geometrie, die auch der Solver spiegelt), Sensor-/Rotations-CCD,
+gedrehte Auslösezonen (weiterhin achsenparallel) und die Auswahl per Klick im
+Editor, die für Körper noch die ungedrehte Box testet. Die Follower-AABBs
+bleiben für den Leichtbau-Solver und als CPU-Rückfall.
 
 ## P2 – schnelle Körper: Continuous Collision Detection (vierte Lieferung)
 
@@ -1119,8 +1182,8 @@ Einfache Oberfläche:
 Fortgeschrittene Einstellungen wie Dämpfung, Filter, Motor, Gelenkgrenzen,
 Debug-Layer liegen in der Expertenansicht. Der einfache Kollisionsschutz ist für neue Bälle und Kisten direkt verfügbar und standardmäßig an. Die Presets erzeugen dieselben
 validierten Projektdaten und Commands wie die Expertenansicht und MCP. Jede
-Änderung ist rückgängig machbar. Die Transformationsgriffe sollen später auch
-die Kollisionsform korrekt drehen, nicht nur das sichtbare Mesh.
+Änderung ist rückgängig machbar. Die Transformationsgriffe drehen auch
+die Kollisionsform (Bullet), nicht nur das sichtbare Mesh.
 
 ## Qualität und Plattformen
 
@@ -1131,7 +1194,7 @@ die Kollisionsform korrekt drehen, nicht nur das sichtbare Mesh.
 - 60-Hz-Fixed-Step, Ziel aus PHY-9: 500 aktive Körper stabil. CPU-Zeit pro Tick,
   Speicher, Anzahl aktiver/schlafender Körper und Kontakte messen; keine
   zugesicherte Leistung ohne Messung auf Zielhardware.
-- Linux x64/ARM64, Windows, macOS und Raspberry Pi 5; Pi 4 bleibt gesonderte
+- Linux x64/ARM64, Windows, macOS und Raspberry Pi 5; Pi 4 nur optional (sehr niedrige Priorität) als
   Hardware-Abnahme. Kein GPU- oder Desktop-Zwang für Physics/SDK.
 - Ein separater kleiner Physik-Spielplatz demonstriert Fallen, Rollen,
   Gelenke, Auslöser und Debug-Ansicht. Jede sichtbare Editor-Lieferung erhält
@@ -1230,3 +1293,85 @@ dynamischem Körper zusätzlich Placement/Entity. Ein Fehlschuss liefert
 Die Stichprobe ist auf 512 Collider und 256 Kontaktpunkte begrenzt, mit
 vollständigen Zählwerten und Trunkierungsindikatoren. GUI und MCP verwenden
 dieselbe Schnittstelle. [Tutorial 20](../tutorials/20-physik-debug.md).
+
+## P4.6 – KI-Steuerung und Bedienung (erste Lieferung)
+
+Eine KI (oder ein Testskript) soll den Physik-Aufbau eines Levels prüfen und
+im Spiel gezielt ausprobieren können, ohne das Level zu verändern.
+
+- **`physics_check`** (MCP und Konsole, rein lesend, ohne Spielstart):
+  meldet typische Aufbaufehler mit betroffenen Placements und einem
+  Lösungshinweis.
+  - `start_overlap`: zwei Körper beginnen ineinander (feste Halterungen
+    untereinander und verbundene Paare zählen nicht). Konservativer
+    Boxtest; gedrehte Formen werden umschlossen, sich berührende Flächen
+    (bis 2 cm) gelten nicht als Überlappung.
+  - `mass_ratio`: ein Gelenk zwischen zwei dynamischen Körpern mit mehr als
+    100-fachem Massenunterschied (weicher, zitternder Solver).
+  - `tunneling_risk`: dynamischer Körper unter 20 cm mit ausgeschaltetem
+    Kollisionsschutz (CCD).
+  Antwort `{"ok": bool, "issues": [...]}`, höchstens 64 Einträge. Die Logik
+  liegt GL-frei in `PlayObjects::check` und ist damit auch für SDK und Player
+  nutzbar.
+- **`game_body_push`** (nur laufendes oder pausiertes Spiel): addiert eine
+  Geschwindigkeitsänderung (XYZ in m/s, Betrag höchstens 50) zum ersten
+  lebenden Körper eines Placements und wirkt im nächsten Tick. Beide Solver;
+  Level, Undo-Verlauf und Dateien bleiben unverändert
+  (`PlayObjects::pushPlacement`, `PlaySession::pushBody`).
+
+```text
+physics_check
+game_play
+game_step {"ticks":20}
+game_body_push {"placement":"ball-1","velocity":[6,0,0]}
+game_step {"ticks":30}
+game_state
+game_stop
+```
+
+Tests: `dynamic_bodies` (`physicsCheck`: Überlappung, Halterungspaare,
+verbundene Paare, Massenverhältnis mit Gelenk-ID, Tunnelrisiko, Grenze,
+berührende Flächen) und `editor_session` (`physicsAssistChecks`: Meldung,
+Behebung durch Löschen, Push nur im Spiel, Ablehnung unbekannter Placements,
+zu großer und unvollständiger Vektoren, Leveldatei unverändert).
+
+**Editor-Seite „Physik prüfen“** (Reiter Physik): dieselbe Prüfung
+(`PlayObjects::check`) mit kindgerechten Titeln und Erklärungen, Knöpfe
+„Zeigen“ für jedes betroffene Objekt (Auswahl und Kamerafokus) und
+„Schutz einschalten“ für `tunneling_risk` (setzt über `body_set_properties`
+nur CCD, rückgängig machbar; Körper mit eigenem Material werden an den
+Physik-Reiter verwiesen). Umbrochene Texte im Editor-Stil haben nun
+Zeilenabstand. Der Editor-Smoke prüft die Seite per echtem Klick bei
+1120 × 720 und 800 × 480 und dass die Leveldatei unverändert bleibt.
+[Tutorial 21](../tutorials/21-physik-pruefen.md).
+
+![Physik prüfen im Editor, echte EGL-Aufnahme](../images/editor-physics-check.png)
+
+Offen für P4.6: weitere Ein-Klick-Lösungen (z. B. Körper auseinanderschieben)
+und die Anbindung an die laufende GUI-Sitzung (Live-KI, Roadmap-Schritt 7).
+
+## P4.7 – Integrationstests und Beispielwelt (erste Lieferung)
+
+`examples/physics_demo` („Physik-Parcours“) ist eine kleine,
+genreunabhängige Beispielwelt, die mehrere Physikbausteine zusammen zeigt.
+Sie wurde ausschließlich über die öffentlichen Editor-/MCP-Befehle gebaut
+(`body_create`, `level_set_transform`, `trigger_create`, `joint_create`,
+`material_set_preset`, `body_set_material`) und meldet bei `physics_check`
+keine Hinweise.
+
+| Station | Bausteine | Erwartetes Verhalten |
+| --- | --- | --- |
+| Rampe | feste, um 15° geneigte Halterung (gedrehte Kollisionsform), Ball, Auslöser „things“ | Ball rollt hinunter und löst einmal „Ball im Ziel!“ aus |
+| Motortür | feste Säule, Türflügel, Scharnier um Y mit 90°-Grenze und Motor 45°/s | Tür öffnet sich selbst bis zur Grenze |
+| Gummimatte | feste Matte mit Vorlage „gummi“ (Reibung 0,9, Rückprall 1), Ball mit Rückprall 0,9 | Ball springt dauerhaft weiter |
+
+**Integrationstest** `editor_session` (`physicsDemoChecks`): öffnet eine Kopie,
+`physics_check` ohne Hinweise, spielt 180 Ticks headless und prüft Ballposition
+hinter der Rampe, genau eine Ziel-Meldung, Türwinkel 85–91°, einen echten
+Rücksprung über 1 m nach dem Aufprall und die unveränderte Leveldatei. Ohne
+Bullet wird der Spielstart mit klarer Meldung abgelehnt (Gelenke brauchen
+Bullet). Die CI startet zusätzlich `fuhgame_player examples/physics_demo --once`
+unter GL 3.1. [Tutorial 22](../tutorials/22-physik-parcours.md).
+
+![Physik-Parcours im Editor nach 100 Ticks mit Kollisionsformen](../images/physics-demo-editor.png)
+

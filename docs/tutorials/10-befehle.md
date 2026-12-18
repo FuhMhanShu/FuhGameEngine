@@ -182,3 +182,19 @@ Weltkoordinaten, Normale, Layer, Segmentanteil und ggf. Placement/Entity.
 Die optionale Bitmaske ist 1 Terrain, 2 fest, 4 dynamisch, 8 Spieler,
 Standard 15. Nur im Play-Modus (auch pausiert), kein Dokument-Edit.
 Siehe [Tutorial 20](20-physik-debug.md).
+
+### Physik prüfen und anstoßen (P4.6)
+
+```text
+physics_check
+game_play
+game_body_push {"placement":"ball-1","velocity":[6,0,0]}
+game_step {"ticks":30}
+game_stop
+```
+
+`physics_check` sucht ohne Spielstart nach Körpern, die ineinander
+beginnen, Gelenken mit über 100-fachem Massenunterschied und kleinen
+Körpern ohne Kollisionsschutz, und schlägt jeweils eine Lösung vor.
+`game_body_push` gibt einem Körper im laufenden Spiel einen Stoß
+(Geschwindigkeit in m/s, höchstens 50); das Level bleibt unverändert.

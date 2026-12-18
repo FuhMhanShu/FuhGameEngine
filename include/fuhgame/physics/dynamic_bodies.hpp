@@ -86,6 +86,11 @@ public:
 
     /// Adds the body and its follower box to `world` (which must outlive this).
     bool add(const BodySettings& settings, fuhgl::math::Vec3 center, CollisionWorld& world, std::size_t& index);
+    /// As above with an initial rotation (e.g. the editor placement). The
+    /// native solver starts rotated; the axis-aligned lightweight solver
+    /// ignores it and keeps the identity, as documented.
+    bool add(const BodySettings& settings, fuhgl::math::Vec3 center, fuhgl::math::Quat orientation,
+             CollisionWorld& world, std::size_t& index);
     std::size_t count() const noexcept { return bodies_.size(); }
     const BodySettings& settings(std::size_t index) const noexcept { return bodies_[index].settings; }
     const BodyState& state(std::size_t index) const noexcept { return bodies_[index].state; }
@@ -122,6 +127,10 @@ public:
     /// Lightweight uses the conservative CollisionWorld ray (box followers).
     std::optional<DebugRayHit> debugRaycast(const CollisionWorld& source, fuhgl::math::Vec3 start,
         fuhgl::math::Vec3 end, LayerMask mask) const;
+    /// True when a body of `mask` (dynamic and/or the native player capsule)
+    /// strictly overlaps `box`. Native: exact solver shapes of the synchronized
+    /// mirror; lightweight: the conservative body boxes (no character proxy).
+    bool occupied(const CollisionWorld& source, const Aabb& box, LayerMask mask) const;
     /// Impacts of the last step().
     const std::vector<BodyImpact>& impacts() const noexcept { return impacts_; }
 

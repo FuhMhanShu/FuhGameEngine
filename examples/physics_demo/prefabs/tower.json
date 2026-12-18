@@ -1,0 +1,8 @@
+{
+  "formatVersion": 1,
+  "id": "tower",
+  "entities": [
+    {"id": "base", "parent": null, "components": [{"type":"scene.transform","version":1,"fields":{}}]},
+    {"id": "top", "parent": "base", "components": [{"type":"scene.transform","version":1,"fields":{"translation":[0,1.3,0],"scale":[0.6,0.6,0.6]}}]}
+  ]
+}

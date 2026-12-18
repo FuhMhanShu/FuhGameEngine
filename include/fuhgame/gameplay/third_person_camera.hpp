@@ -3,6 +3,9 @@
 #include <fuhgame/physics/collision_world.hpp>
 #include <fuhgl/cam/camera.hpp>
 
+#include <functional>
+#include <optional>
+
 namespace fuhgame::gameplay {
 
 /// Behind: orbit behind the target; Above: steep view from above (isometric
@@ -17,6 +20,10 @@ public:
     void onScroll(double dx, double dy) override;
     void update(float) override {} // Input events update orbit; follow updates pose.
     void follow(const physics::CollisionWorld& world, fuhgl::math::Vec3 target);
+    /// Segment query used to shorten the boom; e.g. PlayObjects::raycast so the
+    /// camera sees the same native shapes as the solver. An empty query never hits.
+    using RayQuery = std::function<std::optional<physics::RayHit>(fuhgl::math::Vec3, fuhgl::math::Vec3)>;
+    void follow(const RayQuery& ray, fuhgl::math::Vec3 target);
     /// Turn the orbit so groundForward() follows `direction` on the ground plane
     /// (e.g. the spawn heading); ignored for a vertical or zero direction.
     void lookAlong(fuhgl::math::Vec3 direction) noexcept;

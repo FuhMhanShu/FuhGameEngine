@@ -29,7 +29,7 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 49
+assert len(replies[1]["result"]["tools"]) == 51
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
 assert level.read_bytes() == before
@@ -848,6 +848,28 @@ assert debug_results[4]["tick"]==100 and debug_results[4]["contactsAvailable"] a
 assert debug_results[5]["hit"]["placement"]=="debug-ball-1" and debug_results[6]["hit"] is None
 assert debug_level.read_bytes()==saved_debug_level
 print("Physics debug GUI overlays, resize, real native contacts/ray, MCP and read-only project passed")
+
+# P4.6: the physics check page lists authoring mistakes in plain words, shows
+# the objects and switches on the anti-tunnelling protection with one click.
+check_project=destination/"check-project"
+shutil.rmtree(check_project,ignore_errors=True)
+shutil.copytree(project,check_project)
+check_level=check_project/"levels/workshop.json"
+saved_check_level=check_level.read_bytes()
+check_setup=[
+    'body_create {"id":"ball","shape":"ball","size":[0.5,0.5,0.5],"translation":[0,0,3]}',
+    'body_create {"id":"crate","shape":"box","size":[0.6,0.6,0.6],"translation":[0.2,0,3]}',
+    'body_create {"id":"pebble","shape":"box","size":[0.15,0.15,0.15],"ccd":false,"translation":[2,0,2]}']
+check_page=["--click","Physik","--click","Physik prüfen"]
+found=capture("editor-physics-check",check_setup,check_page,folder=check_project,
+    expect="PHYSICS_CHECK issues=2 tunneling_risk start_overlap")
+fixed=capture("editor-physics-check-fixed",check_setup,check_page+["--click","Schutz einschalten","--click","Zeigen: ball-1"],
+    folder=check_project,expect="PHYSICS_CHECK issues=1 start_overlap")
+assert found!=fixed, "Showing an object did not change the viewport"
+capture("editor-physics-check-small",check_setup,check_page,folder=check_project,size=(800,480),
+    expect="PHYSICS_CHECK issues=2")
+assert check_level.read_bytes()==saved_check_level
+print("Physics check GUI, one-click CCD fix, object focus and unchanged project file passed")
 
 # Start screen without a project, then "Neues Projekt" with the dungeon template.
 workspace = destination / "workspace"

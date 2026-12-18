@@ -1,0 +1,33 @@
+{
+  "entities": [
+    {
+      "components": [
+        {
+          "fields": {},
+          "type": "scene.transform",
+          "version": 1
+        },
+        {
+          "fields": {
+            "bounce": 0.29999999999999999,
+            "friction": 0.5,
+            "mass": 1,
+            "shape": "box",
+            "size": [
+              2,
+              0.20000000000000001,
+              2
+            ],
+            "stationary": true
+          },
+          "type": "physics.body",
+          "version": 1
+        }
+      ],
+      "id": "base",
+      "parent": null
+    }
+  ],
+  "formatVersion": 1,
+  "id": "pad"
+}

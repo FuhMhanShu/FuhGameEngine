@@ -10,6 +10,7 @@
 #include <fuhglgraphics/scene/node.hpp>
 
 #include <cstdint>
+#include <functional>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -55,6 +56,11 @@ public:
     /// Toggle the nearest door; false when none is in reach or it would close
     /// on the body (feet, radius, height).
     bool toggleNear(fuhgl::math::Vec3 feet, float radius, float height, physics::CollisionWorld& collision) noexcept;
+    /// As above; closing is also refused while `occupied` reports something in
+    /// the door's box (e.g. PlayObjects::occupied: balls, crates, native capsule).
+    using Occupancy = std::function<bool(const physics::Aabb&)>;
+    bool toggleNear(fuhgl::math::Vec3 feet, float radius, float height, physics::CollisionWorld& collision,
+                    const Occupancy& occupied);
 private:
     struct Door {
         std::size_t prop = 0, box = 0;
@@ -151,6 +157,8 @@ public:
     bool setJointServo(const std::string& id, const std::optional<project::LevelServo>& servo, std::string& error);
     bool setJointSliderMotor(const std::string& id, const std::optional<project::LevelSliderMotor>& motor, std::string& error);
     bool setJointMotor(const std::string& id, const std::optional<project::LevelMotor>& motor, std::string& error);
+    /// Kick a dynamic body of the running or paused game (runtime only).
+    bool pushBody(const std::string& placement, fuhgl::math::Vec3 delta, std::string& error);
 
 private:
     struct State;

@@ -66,7 +66,43 @@ bool CollisionWorld::sampleTerrain(float x, float z, TerrainSample& sample) cons
     return true;
 }
 
+bool OrientedBox::valid() const noexcept {
+    const auto& q = orientation;
+    const float norm = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
+    return std::isfinite(center.x) && std::isfinite(center.y) && std::isfinite(center.z) &&
+        halfExtents.x > 0.f && halfExtents.y > 0.f && halfExtents.z > 0.f &&
+        std::isfinite(halfExtents.x) && std::isfinite(halfExtents.y) && std::isfinite(halfExtents.z) &&
+        std::isfinite(norm) && std::fabs(norm - 1.f) < 1e-3f;
+}
+
+Aabb OrientedBox::enclosing() const noexcept {
+    const auto rotation = fuhgl::math::toMat3(orientation);
+    fuhgl::math::Vec3 h;
+    for (int row = 0; row < 3; ++row)
+        h[row] = std::fabs(rotation(0, row)) * halfExtents.x + std::fabs(rotation(1, row)) * halfExtents.y +
+                 std::fabs(rotation(2, row)) * halfExtents.z;
+    return {center - h, center + h};
+}
+
+StaticBox orientedStaticBox(const OrientedBox& box, LayerMask layer) {
+    StaticBox result;
+    result.bounds = box.enclosing();
+    result.layer = layer;
+    const auto& q = box.orientation;
+    if (std::fabs(q.x) > 1e-6f || std::fabs(q.y) > 1e-6f || std::fabs(q.z) > 1e-6f) result.oriented = box;
+    else result.bounds = {box.center - box.halfExtents, box.center + box.halfExtents};
+    return result;
+}
+
 bool CollisionWorld::addBox(const StaticBox& box) {
+    if (box.oriented) {
+        // The CPU bounds must contain the exact box (tolerance for rounding).
+        const auto inner = box.oriented->valid() ? box.oriented->enclosing() : Aabb{};
+        const float e = 1e-4f;
+        if (!box.oriented->valid() || inner.minimum.x < box.bounds.minimum.x - e || inner.minimum.y < box.bounds.minimum.y - e ||
+            inner.minimum.z < box.bounds.minimum.z - e || inner.maximum.x > box.bounds.maximum.x + e ||
+            inner.maximum.y > box.bounds.maximum.y + e || inner.maximum.z > box.bounds.maximum.z + e) return false;
+    }
     if (!box.bounds.valid() || box.layer == 0 || (box.layer & terrainLayer) || (box.material && !box.material->valid())) return false;
     boxes_.push_back(box);
     return true;
@@ -81,6 +117,7 @@ bool CollisionWorld::setBoxLayer(std::size_t index, LayerMask layer) noexcept {
 bool CollisionWorld::setBoxBounds(std::size_t index, const Aabb& bounds) noexcept {
     if (index >= boxes_.size() || !bounds.valid()) return false;
     boxes_[index].bounds = bounds;
+    boxes_[index].oriented.reset(); // moved: the exact rotated box no longer applies
     return true;
 }
 

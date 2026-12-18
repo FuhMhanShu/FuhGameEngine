@@ -11,7 +11,7 @@ Die [Nachweisübersicht](traceability.md) trennt vorhandene Tests von geplanten 
 | --- | --- | --- |
 | M0 · Gerüst | C++17, CMake-Paket, gepinnte Bibliotheken und CI | Externes Spiel findet und linkt das installierte SDK; Windows, Linux x64/ARM64, macOS |
 | M1 · Laufzeit | Application, Fixed Step, Eingabe, Logging, JSON-Konfiguration, RNG | Gleiches Bewegungsresultat bei verschiedenen Frameraten; Headless-Test |
-| **M2 · Begehbare Welt** | ECS, statische Kollision/BVH, Streaming, Character Controller, einfache Kamera und Figur | Rampe, Stufe, Brücke und Wand ohne Durchfallen; lokaler GL-3.1-Smoke und Pi-5-Prüfung; Pi-4-Abnahme bleibt separat offen |
+| **M2 · Begehbare Welt** | ECS, statische Kollision/BVH, Streaming, Character Controller, einfache Kamera und Figur | Rampe, Stufe, Brücke und Wand ohne Durchfallen; lokaler GL-3.1-Smoke und Pi-5-Prüfung |
 | **M3 · FuhGameEditor** | Projektmanifest, Asset-Import, Prefabs, Szenen, Level-Generator/Overrides, Startlevel, Play/Pause/Stop, Inspector, Undo | Leeres Projekt → zwei Räume aus Modulen oder Seed → Spawn/Kamera → Play → Save/Reload; Projektdateien bleiben nach Stop unverändert |
 | M4 · Laufzeitbausteine | dynamische Körper, Trigger, Raycasts, Kamera (Iso/Ego/Third), Input-Kontexte, Audio, Debug | Ball/Objekt fällt und kollidiert, Trigger löst einmal aus, Controller/Kamera wechseln, Sound spielt; Editor-Parameter |
 | M5 · Logik | Native Gameplay-API, typisierter Logikgraph, Timer/Events, Debugger, registrierte Knoten | Schalter/Tür/Timer ohne C++-Änderung erstellen; gleiche Ereignisse Headless, Play und Player |
@@ -24,8 +24,10 @@ Die [Nachweisübersicht](traceability.md) trennt vorhandene Tests von geplanten 
 ## Lieferstrategie
 
 - M0/M1 haben lauffähige Grundlagen; Restanforderungen bleiben offen. M2 wird abgeschlossen,
-  sobald die Engine- und Pi-5-Prüfungen belegt sind. Der noch nicht vorhandene Pi 4 darf die
-  Entwicklung nicht blockieren; die endgültige Tier-L-Abnahme ist damit nicht erledigt.
+  sobald die Engine- und Pi-5-Prüfungen belegt sind.
+- **Raspberry Pi 4: sehr niedrige Priorität** (Stand 18.12.2026). Der Pi 5 ist die ARM-Referenz
+  und Abnahmegerät für Tier L. Pi-4-Arbeiten (Spike, Messungen, Abnahme) werden nur nebenbei
+  oder gar nicht erledigt; sie blockieren keine Etappe und werden eventuell gestrichen.
 - M3 startet mit einem kleinen vollständigen Authoring-Workflow. Kein monolithischer
   Editor-Neubau. Der erste Player kann dieselbe Runtime aus einer Projektdatei starten,
   zunächst als Entwicklungs-Build; vollständige Paketierung folgt in M10.
@@ -135,7 +137,9 @@ auch für Kinder verständlich sein; komplexe Optionen bleiben freiwillig.
 4. **Vorgezogenes M4-Physikpaket:** [vollwertige 3D-Physik wie Bullet](concepts/physics-engine.md)
    mit nativem C++-Bullet-Backend als Default der eigenen Schnittstelle
    (erste Lieferung, Fork-Pin, statische Mesh-/Terrain-Collider und
-   CollisionWorld-Brücke implementiert; Runtime-Migration offen),
+   CollisionWorld-Brücke implementiert; Runtime-Migration für Charakter, Trigger,
+   Kamera, Türen und Platzierungsdrehung geliefert, Spawn-Suche und gedrehte
+   Auslösezonen offen),
    starren Körpern samt Drehung, Kräften, erweiterten Kollisionen und Gelenken,
    Physik-Editor, Debug-Visualisierung, MCP und plattformübergreifender Abnahme.
    P0–P4 vor dem Asset-Browser; Ragdolls/Fahrzeug-/Soft-Body-Erweiterungen
@@ -161,8 +165,8 @@ auch für Kinder verständlich sein; komplexe Optionen bleiben freiwillig.
 | P4.3 – geliefert | Optionale Kontaktmaterialien und eigene Level-Vorlagen, freie Koeffizienten je Körper einschließlich fester Flächen, GUI/MCP/Undo, Bullet und dokumentierte Lightweight-Approximation |
 | P4.4 – geliefert | Grafische Gelenkgeometrie, XYZ-Pivot-Griffe mit Raster und Vorschau, frei wählbare Weltachsen und numerische Grenzen innerhalb der unterstützten Gelenktypen, atomare GUI/MCP-Änderung ohne Verlust von Antrieben und Bruchgrenzen |
 | P4.5 – geliefert | Optionale Collider-Drahtmodelle mit tatsächlicher Laufzeitpose, gemessene Bullet-Kontakte und Kraftindikatoren, frei definierbare Raycast-Segmente (Layerfilter, Treffer/Normale/Tick), GUI/MCP ohne Dokumentänderung |
-| P4.6 | KI-Steuerung und Bedienungsoptimierung |
-| P4.7 | Integrationstests, genreunabhängige Beispielwelten, Tutorials |
+| P4.6 – teilweise geliefert | KI-Steuerung und Bedienungsoptimierung: `physics_check` (Aufbaufehler ohne Spielstart), `game_body_push` (Körper im Spiel anstoßen) und Editor-Seite „Physik prüfen“ mit Ein-Klick-Schutz geliefert; weitere Ein-Klick-Lösungen offen |
+| P4.7 – teilweise geliefert | Integrationstests, genreunabhängige Beispielwelten, Tutorials: Beispiel `examples/physics_demo` (Rampe, Ziel-Zone, Motortür, Gummiball) mit Headless-Integrationstest, Player-Smoke in der CI und Tutorial 22; weitere Beispielwelten offen |
 
 ## M4: Laufzeitbausteine – Stand
 

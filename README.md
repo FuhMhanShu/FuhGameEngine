@@ -57,7 +57,7 @@ werden. Danach liegen die Programme im Ordner `build`:
 | `fuhgame_player` | Spielt ein fertiges Projekt ohne Editor |
 
 Für den Editor braucht dein Computer OpenGL 3.3, für den Player reicht OpenGL 3.1
-(z. B. Raspberry Pi 4 oder 5).
+(z. B. Raspberry Pi 5).
 
 ## Für Entwickler
 

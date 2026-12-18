@@ -1,0 +1,32 @@
+{
+  "entities": [
+    {
+      "components": [
+        {
+          "fields": {},
+          "type": "scene.transform",
+          "version": 1
+        },
+        {
+          "fields": {
+            "bounce": 0.90000000000000002,
+            "friction": 0.5,
+            "mass": 1,
+            "shape": "ball",
+            "size": [
+              0.5,
+              0.5,
+              0.5
+            ]
+          },
+          "type": "physics.body",
+          "version": 1
+        }
+      ],
+      "id": "base",
+      "parent": null
+    }
+  ],
+  "formatVersion": 1,
+  "id": "bouncer"
+}

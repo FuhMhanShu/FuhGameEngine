@@ -27,6 +27,14 @@ struct PlayJointBreak {
     physics::JointBreakEvent event;
 };
 
+/// A likely authoring mistake found by PlayObjects::check (no play needed).
+struct PhysicsIssue {
+    std::string code;                    ///< start_overlap, mass_ratio, tunneling_risk
+    std::vector<std::string> placements; ///< affected stable placement IDs
+    std::string joint;                   ///< joint ID for mass_ratio, else empty
+    std::string message;                 ///< short English explanation with a fix
+};
+
 /// The bodies and trigger zones of a level at play time, built from its
 /// "physics.body" and "trigger.zone" components. Shared by the editor's play
 /// session and the player so both behave the same. GL-free.
@@ -38,6 +46,12 @@ public:
     /// allocation; an unavailable backend is reported rather than dropping joints.
     bool build(const std::vector<project::PlacedGameObject>& objects, physics::CollisionWorld& world,
                std::string& error, const std::vector<project::LevelJoint>& joints);
+    /// Authoring diagnosis: bodies that start inside each other (conservative,
+    /// rotated boxes are enclosed; connected pairs are skipped), connected
+    /// dynamic bodies with a mass ratio above 100 (unstable solver), and bodies
+    /// under 20 cm with CCD off. At most `limit` issues; pure, GL-free.
+    static std::vector<PhysicsIssue> check(const std::vector<project::PlacedGameObject>& objects,
+                                           const std::vector<project::LevelJoint>& joints, std::size_t limit = 64);
     /// Validate exactly one body per endpoint, at least one dynamic.
     static bool validateJoints(const std::vector<project::PlacedGameObject>& objects,
                                const std::vector<project::LevelJoint>& joints, std::string& error);
@@ -74,6 +88,19 @@ public:
                     physics::CharacterState& character, fuhgl::math::Vec2 movement, bool jump,
                     float seconds, std::uint64_t tick);
 
+    /// Add a velocity change (m/s) to the first live dynamic body of a
+    /// placement, e.g. an AI or test kicking a ball. Runtime only; the
+    /// level document is never changed. |delta| must be finite and <= 50 m/s.
+    bool pushPlacement(const std::string& placement, fuhgl::math::Vec3 delta, std::string& error);
+    /// Closest hit through the authoritative backend: the native solver mirror
+    /// (exact, rotated body shapes) in Bullet builds, else the CollisionWorld
+    /// with its conservative body boxes. Read-only; never ticks or synchronizes.
+    std::optional<physics::RayHit> raycast(const physics::CollisionWorld& world, fuhgl::math::Vec3 start,
+                                           fuhgl::math::Vec3 end, physics::LayerMask mask = physics::allLayers) const;
+    /// True when a dynamic body or (native) the player capsule overlaps `box`;
+    /// used e.g. so a door never closes on a ball lying in the doorway.
+    bool occupied(const physics::CollisionWorld& world, const physics::Aabb& box,
+                  physics::LayerMask mask = physics::dynamicLayer | physics::characterLayer) const;
     const std::vector<project::PlacedGameObject>& objects() const noexcept { return objects_; }
     const physics::DynamicBodies& bodies() const noexcept { return bodies_; }
     /// Indices into objects() of the fixed, collidable anchor blocks.
@@ -97,7 +124,11 @@ public:
     /// Body half extents and center offset above the node origin for a component.
     static physics::BodySettings bodySettings(const project::PlacedGameObject& object) noexcept;
     /// Authoritative rest centre, shared by construction and the editor preview.
+    /// The collider rotates with the placement about its bottom-centre origin.
     static fuhgl::math::Vec3 bodyCenter(const project::PlacedGameObject& object) noexcept;
+    /// Rotation of the placement's node (scale removed); identity if degenerate.
+    /// Native bodies and stationary anchors start with it.
+    static fuhgl::math::Quat bodyOrientation(const project::PlacedGameObject& object) noexcept;
     /// A joint's rest midpoint plus its optional authored world-axis offset.
     static fuhgl::math::Vec3 jointPivot(const project::LevelJoint& joint, fuhgl::math::Vec3 a, fuhgl::math::Vec3 b) noexcept;
     /// Mesh of a body centered on its center: a box, or a ball (UV sphere).

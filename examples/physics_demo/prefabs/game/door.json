@@ -1,0 +1,32 @@
+{
+  "entities": [
+    {
+      "components": [
+        {
+          "fields": {},
+          "type": "scene.transform",
+          "version": 1
+        },
+        {
+          "fields": {
+            "bounce": 0.29999999999999999,
+            "friction": 0.5,
+            "mass": 5,
+            "shape": "box",
+            "size": [
+              1.2,
+              2,
+              0.14999999999999999
+            ]
+          },
+          "type": "physics.body",
+          "version": 1
+        }
+      ],
+      "id": "base",
+      "parent": null
+    }
+  ],
+  "formatVersion": 1,
+  "id": "door"
+}

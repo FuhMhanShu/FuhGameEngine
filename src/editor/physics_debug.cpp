@@ -21,7 +21,7 @@ PhysicsDebugSnapshot capturePhysicsDebug(const Session& session) {
     const auto fromObject=[&](const project::PlacedGameObject& object) {
         const auto settings=PlayObjects::bodySettings(object);
         return DebugCollider{object.placement,object.entity,settings.shape,
-            PlayObjects::bodyCenter(object),settings.halfExtents,{},object.body->stationary,false,false,
+            PlayObjects::bodyCenter(object),settings.halfExtents,PlayObjects::bodyOrientation(object),object.body->stationary,false,false,
             object.body->stationary?0.f:settings.mass*DynamicBodies::gravity};
     };
     if (!objects) {

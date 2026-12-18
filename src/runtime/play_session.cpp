@@ -187,6 +187,11 @@ int DungeonDoors::nearest(Vec3 feet) const noexcept {
 }
 
 bool DungeonDoors::toggleNear(Vec3 feet, float radius, float height, physics::CollisionWorld& collision) noexcept {
+    return toggleNear(feet, radius, height, collision, Occupancy{});
+}
+
+bool DungeonDoors::toggleNear(Vec3 feet, float radius, float height, physics::CollisionWorld& collision,
+                              const Occupancy& occupied) {
     const int index = nearest(feet);
     if (index < 0) return false;
     auto& door = doors_[static_cast<std::size_t>(index)];
@@ -195,7 +200,7 @@ bool DungeonDoors::toggleNear(Vec3 feet, float radius, float height, physics::Co
         const bool blocked = feet.x + radius > b.minimum.x && feet.x - radius < b.maximum.x &&
                              feet.z + radius > b.minimum.z && feet.z - radius < b.maximum.z &&
                              feet.y < b.maximum.y && feet.y + height > b.minimum.y;
-        if (blocked) return false;
+        if (blocked || (occupied && occupied(b))) return false;
     }
     // Closing collides at once; opening releases the box when fully open (advance).
     if (door.open && !collision.setBoxLayer(door.box, physics::staticLayer)) return false;
@@ -391,7 +396,8 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
     if (!motion) return fail(error, "Player entity is gone");
     if (input.interact && state.dungeon) {
         const auto& c = controller_.settings();
-        state.doors.toggleNear(state.playerNode->translation, c.radius, c.height, state.collision);
+        state.doors.toggleNear(state.playerNode->translation, c.radius, c.height, state.collision,
+            [&state](const physics::Aabb& box) { return state.objects.occupied(state.collision, box); });
     }
     if (state.dungeon) state.doors.advance(static_cast<float>(seconds), state.collision);
     physics::CharacterState character{state.playerNode->translation, motion->verticalVelocity, motion->grounded};
@@ -440,6 +446,10 @@ const std::vector<project::PlacedPeriodProp>& PlaySession::props() const noexcep
 bool PlaySession::setJointMotor(const std::string& id, const std::optional<project::LevelMotor>& motor, std::string& error) {
     if (!state_) return fail(error, "Not playing");
     return state_->objects.setJointMotor(id, motor, error);
+}
+bool PlaySession::pushBody(const std::string& placement, Vec3 delta, std::string& error) {
+    if (!state_) return fail(error, "Not playing");
+    return state_->objects.pushPlacement(placement, delta, error);
 }
 bool PlaySession::setJointServo(const std::string& id, const std::optional<project::LevelServo>& servo, std::string& error) {
     if (!state_) return fail(error,"Not playing");

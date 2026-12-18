@@ -91,6 +91,32 @@ std::optional<DynamicBodies::DebugRayHit> DynamicBodies::debugRaycast(const Coll
     return DebugRayHit{hit,{}};
 }
 
+bool DynamicBodies::occupied(const CollisionWorld& source, const Aabb& box, LayerMask mask) const {
+    if (!mask || !finite(box.minimum) || !finite(box.maximum)) return false;
+    const Vec3 half = (box.maximum - box.minimum) * 0.5f;
+    if (!(half.x > 0.f && half.y > 0.f && half.z > 0.f)) return false;
+    if (bullet_) {
+        if (&source != &bullet_->source) return false;
+        RigidBodyDescription shape;
+        shape.motion = MotionType::Static;
+        shape.collider = ColliderType::Box;
+        shape.pose.position = box.minimum + half;
+        shape.halfExtents = half;
+        shape.layer = allLayers;
+        shape.mask = mask;
+        return !bullet_->world->overlap(shape).empty();
+    }
+    if (!(mask & dynamicLayer)) return false;
+    for (std::size_t i = 0; i < bodies_.size(); ++i) {
+        if (bodies_[i].state.lost) continue;
+        const Aabb b = bounds(i);
+        if (b.minimum.x < box.maximum.x && b.maximum.x > box.minimum.x &&
+            b.minimum.y < box.maximum.y && b.maximum.y > box.minimum.y &&
+            b.minimum.z < box.maximum.z && b.maximum.z > box.minimum.z) return true;
+    }
+    return false;
+}
+
 std::optional<JointHandle> DynamicBodies::connect(std::size_t a, std::size_t b, JointType type,
         const BodyPose& frame, std::optional<HingeLimits> limits, std::optional<HingeMotor> motor,
         std::optional<SliderLimits> sliderLimits, std::optional<SliderMotor> sliderMotor, std::optional<SpringSettings> spring, std::optional<JointBreakLimits> breakLimits) {
@@ -144,11 +170,19 @@ std::optional<JointState> DynamicBodies::jointState(JointHandle handle) const no
 }
 
 bool DynamicBodies::add(const BodySettings& settings, Vec3 center, CollisionWorld& world, std::size_t& index) {
-    if (!settings.valid() || !finite(center) || bodies_.size() >= maxBodies ||
-        (bullet_ && &world != &bullet_->source)) return false;
+    return add(settings, center, Quat{}, world, index);
+}
+
+bool DynamicBodies::add(const BodySettings& settings, Vec3 center, Quat orientation, CollisionWorld& world,
+                        std::size_t& index) {
+    const float norm = orientation.x * orientation.x + orientation.y * orientation.y +
+                       orientation.z * orientation.z + orientation.w * orientation.w;
+    if (!settings.valid() || !finite(center) || bodies_.size() >= maxBodies || !std::isfinite(norm) ||
+        std::fabs(norm - 1.f) > 1e-3f || (bullet_ && &world != &bullet_->source)) return false;
     Body body;
     body.settings = settings;
     body.state.center = center;
+    if (bullet_) body.state.orientation = normalize(orientation);
     body.box = world.boxes().size();
     const auto h = halfOf(settings);
     if (bullet_) {
@@ -163,6 +197,7 @@ bool DynamicBodies::add(const BodySettings& settings, Vec3 center, CollisionWorl
         description.radius = h.x;
         description.height = std::max(0.f, 2.f * (h.y - h.x)); // capsule straight section
         description.pose.position = center;
+        description.pose.orientation = body.state.orientation;
         description.mass = settings.mass;
         description.restitution = settings.bounce;
         description.friction = settings.friction;
@@ -171,7 +206,8 @@ bool DynamicBodies::add(const BodySettings& settings, Vec3 center, CollisionWorl
         if (!handle) return false;
         body.handle = *handle;
     }
-    if (!world.addBox({{center - h, center + h}, dynamicLayer})) {
+    const Aabb follower = bullet_ && settings.shape != BodyShape::Ball ? OrientedBox{center, h, body.state.orientation}.enclosing() : Aabb{center - h, center + h};
+    if (!world.addBox({follower, dynamicLayer})) {
         if (bullet_) bullet_->world->remove(body.handle);
         return false;
     }

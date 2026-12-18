@@ -561,6 +561,138 @@ void movingPlatformRuntime() {
 }
 } // namespace
 
+// Runtime queries (camera boom, door closing) go through the authoritative
+// backend: exact native shapes with Bullet, conservative boxes without.
+void runtimeQueries() {
+    for (bool native : {false, true}) {
+        if (native && !World::backendAvailable()) continue;
+        auto ground = flat();
+        CollisionWorld world(ground);
+        DynamicBodies bodies;
+        if (native) CHECK(bodies.enableBullet(world));
+        BodySettings ball;
+        ball.shape = BodyShape::Ball;
+        ball.halfExtents = {0.5f, 0.5f, 0.5f};
+        std::size_t index = 0;
+        CHECK(bodies.add(ball, {0, 0.5f, 0}, world, index));
+        for (int i = 0; i < 30; ++i) CHECK(bodies.step(world, dt));
+        const Vec3 c = bodies.state(index).center;
+        // Through the centre: both backends hit the ball.
+        const auto centre = bodies.debugRaycast(world, c + Vec3{-3, 0, 0}, c + Vec3{3, 0, 0}, dynamicLayer);
+        CHECK(centre && std::abs(centre->hit.position.x - (c.x - 0.5f)) < 0.05f);
+        // Through the box corner, outside the sphere: only the box follower hits.
+        const Vec3 corner = c + Vec3{0, 0.45f, 0.45f};
+        const auto edge = bodies.debugRaycast(world, corner + Vec3{-3, 0, 0}, corner + Vec3{3, 0, 0}, dynamicLayer);
+        CHECK(edge.has_value() == !native);
+        // Occupancy: the ball blocks a doorway box around it, not one beside it.
+        CHECK(bodies.occupied(world, {c - Vec3{0.3f, 0.3f, 0.3f}, c + Vec3{0.3f, 0.3f, 0.3f}}, dynamicLayer));
+        CHECK(!bodies.occupied(world, {c + Vec3{2, -0.5f, -0.5f}, c + Vec3{3, 0.5f, 0.5f}}, dynamicLayer));
+        CHECK(!bodies.occupied(world, {c - Vec3{0.3f, 0.3f, 0.3f}, c + Vec3{0.3f, 0.3f, 0.3f}}, staticLayer));
+        CHECK(!bodies.occupied(world, {c, c}, dynamicLayer)); // empty box
+    }
+}
+
+// Editor rotation reaches the colliders: rotated anchors are exact oriented
+// boxes in the native mirror, rotated bodies start rotated, offsets turn along.
+void rotatedPlacements() {
+    using fuhgame::project::PlacedGameObject;
+    using fuhgame::runtime::PlayObjects;
+    const Quat yaw45 = fromAxisAngle(kPi * .25f, {0, 1, 0});
+    const auto same = [](Quat a, Quat b) { return std::abs(std::abs(a.x*b.x + a.y*b.y + a.z*b.z + a.w*b.w) - 1.f) < 1e-5f; };
+    // Oriented static boxes: enclosing CPU bounds, validation, reset on move.
+    {
+        const auto plain = orientedStaticBox({{0, 1, 0}, {1, 1, 1}, Quat{}});
+        CHECK(!plain.oriented && plain.bounds.minimum == Vec3(-1, 0, -1) && plain.bounds.maximum == Vec3(1, 2, 1));
+        const auto turned = orientedStaticBox({{0, .5f, 0}, {2, .5f, .5f}, yaw45});
+        CHECK(turned.oriented && std::abs(turned.bounds.maximum.x - 2.5f * std::sqrt(.5f)) < 1e-4f);
+        auto ground = flat();
+        CollisionWorld world(ground);
+        auto tooSmall = turned;
+        tooSmall.bounds.maximum.x -= .5f;
+        CHECK(!world.addBox(tooSmall) && world.addBox(turned) && world.boxes()[0].oriented);
+        CHECK(world.setBoxBounds(0, turned.bounds) && !world.boxes()[0].oriented);
+    }
+    // Rotation from a scaled node; degenerate nodes keep the identity.
+    PlacedGameObject probe;
+    probe.model = translate({1, 2, 3}) * toMat4(yaw45) * scale({2, 3, 4});
+    const Quat q = PlayObjects::bodyOrientation(probe);
+    CHECK(same(q, yaw45));
+    probe.model = scale({0, 1, 1});
+    CHECK(PlayObjects::bodyOrientation(probe).w == 1.f);
+    // The collider offset turns with the node about its bottom-centre origin.
+    PlacedGameObject offset;
+    offset.origin = {5, 0, 5};
+    offset.model = translate(offset.origin) * toMat4(fromAxisAngle(kPi * .5f, {0, 1, 0}));
+    offset.body = fuhgame::project::GameBody{};
+    offset.body->colliderOffset = {1, 0, 0};
+    const Vec4 expected = offset.model * Vec4{1, .5f, 0, 1};
+    CHECK(length(PlayObjects::bodyCenter(offset) - Vec3{expected.x, expected.y, expected.z}) < 1e-5f);
+
+    auto ground = flat();
+    CollisionWorld world(ground);
+    std::vector<PlacedGameObject> objects(2);
+    objects[0].placement = "beam"; objects[0].model = toMat4(yaw45);
+    objects[0].body = fuhgame::project::GameBody{"box", {4, 1, 1}};
+    objects[0].body->stationary = true;
+    objects[1].placement = "crate"; objects[1].origin = {8, 0, 0};
+    objects[1].model = translate(objects[1].origin) * toMat4(yaw45);
+    objects[1].body = fuhgame::project::GameBody{};
+    PlayObjects play;
+    std::string error;
+    CHECK(play.build(objects, world, error));
+    const bool native = play.bodies().usingBullet();
+    CHECK(world.boxes()[0].oriented.has_value());
+    // A dynamic body starts rotated in the native solver only.
+    CHECK(same(play.bodies().state(0).orientation, yaw45) == native);
+    // Queries read the mirror synchronized by the first fixed tick.
+    CHECK(play.step(world, dt, {20, 0, 20}, CharacterSettings{}, {0, 0}, 1));
+    // Centre of the beam: both backends. Corner of its enclosing box: only the CPU box.
+    const auto centre = play.raycast(world, {0, 3, 0}, {0, -1, 0}, staticLayer);
+    CHECK(centre && std::abs(centre->position.y - 1.f) < 1e-3f);
+    const auto corner = play.raycast(world, {1.7f, 3, 1.7f}, {1.7f, -1, 1.7f}, staticLayer);
+    CHECK(corner.has_value() == !native);
+}
+
+// P4.6 authoring check: overlaps (not for anchors among themselves or joined
+// pairs), extreme mass ratios across joints, and small bodies without CCD.
+void physicsCheck() {
+    using fuhgame::project::PlacedGameObject;
+    using fuhgame::runtime::PlayObjects;
+    std::vector<PlacedGameObject> objects(5);
+    const auto body = [&](std::size_t i, const char* id, Vec3 origin, Vec3 size, double mass, bool stationary) {
+        objects[i].placement = id; objects[i].origin = origin; objects[i].model = translate(origin);
+        objects[i].body = fuhgame::project::GameBody{"box", size, mass};
+        objects[i].body->stationary = stationary;
+    };
+    body(0, "a", {0, 0, 0}, {1, 1, 1}, 1, false);
+    body(1, "b", {.5f, 0, 0}, {1, 1, 1}, 1, false);     // overlaps a
+    body(2, "wall", {.5f, 0, 0}, {1, 1, 1}, 1, true);   // overlaps a and b
+    body(3, "post", {.5f, .2f, 0}, {1, 1, 1}, 1, true); // anchor vs anchor: fine
+    body(4, "pebble", {9, 0, 0}, {.12f, .12f, .12f}, 1000, false);
+    objects[4].body->continuousCollision = false;
+    const auto has = [](const std::vector<fuhgame::runtime::PhysicsIssue>& issues, const char* code,
+                        const char* x, const char* y) {
+        return std::any_of(issues.begin(), issues.end(), [&](const auto& issue) {
+            return issue.code == code && std::find(issue.placements.begin(), issue.placements.end(), x) != issue.placements.end() &&
+                (!y || std::find(issue.placements.begin(), issue.placements.end(), y) != issue.placements.end()); });
+    };
+    auto issues = PlayObjects::check(objects, {});
+    CHECK(has(issues, "start_overlap", "a", "b") && has(issues, "start_overlap", "a", "wall"));
+    CHECK(!has(issues, "start_overlap", "wall", "post") && has(issues, "tunneling_risk", "pebble", nullptr));
+    fuhgame::project::LevelJoint joint;
+    joint.id = "link"; joint.a = "a"; joint.b = "pebble"; joint.kind = "hinge";
+    issues = PlayObjects::check(objects, {joint});
+    CHECK(has(issues, "mass_ratio", "a", "pebble") && issues.back().joint == "link");
+    joint.b = "b";
+    issues = PlayObjects::check(objects, {joint});
+    CHECK(!has(issues, "start_overlap", "a", "b") && has(issues, "start_overlap", "b", "wall"));
+    CHECK(PlayObjects::check(objects, {}, 1).size() == 1);
+    // Resting contact (touching faces) is not an overlap.
+    objects.resize(2);
+    body(1, "b", {1, 0, 0}, {1, 1, 1}, 1, false);
+    CHECK(PlayObjects::check(objects, {}).empty());
+}
+
 int main() {
     contactMaterials();
     colliderShapes();
@@ -575,6 +707,9 @@ int main() {
     playObjects();
     stationaryConnections();
     movingPlatformRuntime();
+    runtimeQueries();
+    rotatedPlacements();
+    physicsCheck();
     if (errors) { std::cerr << errors << " dynamic body check(s) failed\n"; return 1; }
     std::cout << "Dynamic bodies, trigger zones and play objects passed\n";
     return 0;

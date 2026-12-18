@@ -1165,6 +1165,12 @@ bool doorChecks(const fuhgame::project::LevelDungeonContent& content) {
             // Still sliding after 0.2 s: the box blocks until the door is fully open.
             if (!walk(12) || through() || doors.openness(i) <= 0.f || doors.openness(i) >= 1.f) return fail("The door slides open");
             if (!walk(90) || !through() || doors.openness(i) != 1.f) return fail("The body passes an open door");
+            // A ball or crate in the doorway (PlayObjects::occupied) also keeps it open.
+            physics::CharacterState outside;
+            if (!controller.spawn(collision, before.x, before.z, outside) ||
+                doors.nearest(outside.feet) != static_cast<int>(i) ||
+                doors.toggleNear(outside.feet, c.radius, c.height, collision, [](const physics::Aabb&) { return true; }) ||
+                !doors.open(i)) return fail("A door closes on an occupied doorway");
             // Step back into the doorway: closing must be refused there.
             const Vec3 inside = placement.position;
             physics::CharacterState doorway;
@@ -1304,6 +1310,95 @@ bool dungeonChecks(const fs::path& project) {
 }
 } // namespace
 
+// P4.6: an AI checks the physics setup before playing and kicks bodies in the
+// isolated run; neither touches the saved level.
+bool physicsAssistChecks(const fs::path& source) {
+    TempDir temporary{makeTemp("fuhgame-physics-assist-test-")};
+    if (temporary.path.empty()) return false;
+    fs::copy(source, temporary.path, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    ed::Session session;
+    Json response;
+    std::string error;
+    const auto call = [&](const std::string& command) { return session.console(command,response,error); };
+    const auto check = [&](bool ok, const char* message) {
+        if (!ok) std::cerr << message << ": " << error << " / " << fuhglgraphics::io::writeJson(response) << '\n';
+        return ok;
+    };
+    const auto hasIssue = [&](const std::string& code, const std::string& placement) {
+        for (const auto& issue : response.at("issues").arr)
+            if (issue.at("code").str == code)
+                for (const auto& item : issue.at("placements").arr) if (item.str == placement) return true;
+        return false;
+    };
+    if (!check(session.open(temporary.path,error) && call("physics_check") && response.at("ok").asBool() &&
+        call(R"(body_create {"id":"kick","shape":"ball","size":[0.5,0.5,0.5],"translation":[0,0,3]})") &&
+        call(R"(body_create {"id":"crowd","shape":"box","size":[0.5,0.5,0.5],"translation":[0.2,0,3]})") &&
+        call("physics_check") && !response.at("ok").asBool() && hasIssue("start_overlap","kick-1") &&
+        hasIssue("start_overlap","crowd-1") && !call(R"(physics_check {"x":1})"), "Overlap is reported")) return false;
+    if (!check(call(R"(level_delete {"id":"crowd-1"})") && call("physics_check") && response.at("ok").asBool() &&
+        call("project_save"), "Moving the problem away clears it")) return false;
+    const auto bytes = fileText(temporary.path/"levels/workshop.json");
+    const auto ballX = [&]() {
+        for (const auto& body : response.at("bodies").at("list").arr)
+            if (body.at("placement").str == "kick-1") return body.at("center")[0].number;
+        return -1000.0;
+    };
+    if (!check(!call(R"(game_body_push {"placement":"kick-1","velocity":[6,0,0]})") &&
+        call("game_play") && call(R"(game_step {"ticks":20})"), "Push needs a running game")) return false;
+    const double before = ballX();
+    if (!check(before > -1 && call(R"(game_body_push {"placement":"kick-1","velocity":[6,0,0]})") &&
+        call(R"(game_step {"ticks":30})") && ballX() > before + 1.0 &&
+        !call(R"(game_body_push {"placement":"nothing","velocity":[1,0,0]})") &&
+        !call(R"(game_body_push {"placement":"kick-1","velocity":[40,40,0]})") &&
+        !call(R"(game_body_push {"placement":"kick-1","velocity":[1,0]})") &&
+        call("game_stop") && fileText(temporary.path/"levels/workshop.json")==bytes, "Push kicks only the play run")) return false;
+    return true;
+}
+
+// P4.7: the genre-neutral physics example plays headless exactly as the
+// tutorial describes: a ball rolls down a rotated ramp into a goal zone, a
+// motor opens a hinged door to its limit and a ball keeps bouncing on rubber.
+bool physicsDemoChecks(const fs::path& source) {
+    TempDir temporary{makeTemp("fuhgame-physics-demo-test-")};
+    if (temporary.path.empty()) return false;
+    fs::copy(source, temporary.path, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    ed::Session session;
+    Json response;
+    std::string error;
+    const auto call = [&](const std::string& command) { return session.console(command,response,error); };
+    const auto check = [&](bool ok, const char* message) {
+        if (!ok) std::cerr << message << ": " << error << " / " << fuhglgraphics::io::writeJson(response) << '\n';
+        return ok;
+    };
+    if (!check(session.open(temporary.path,error) && call("physics_check") && response.at("ok").asBool() &&
+        session.level().joints.size() == 1, "Physics demo is set up without hints")) return false;
+    const auto bytes = fileText(temporary.path/"levels/workshop.json");
+    if (!fuhgame::physics::World::backendAvailable())
+        return check(!call("game_play") && error.find("Bullet") != std::string::npos, "Physics demo needs Bullet");
+    const auto center = [&](const std::string& placement) {
+        for (const auto& body : response.at("bodies").at("list").arr)
+            if (body.at("placement").str == placement) return body.at("center");
+        return Json{};
+    };
+    if (!check(call("game_play"), "Play physics demo")) return false;
+    double lowest = 10, highestAfter = 0;
+    bool bounced = false;
+    for (int step = 0; step < 18; ++step) {
+        if (!check(call(R"(game_step {"ticks":10})"), "Step physics demo")) return false;
+        const double y = center("bouncer-1")[1].number;
+        if (y < lowest) lowest = y;
+        if (lowest < 0.6 && y > lowest + 1.0) { bounced = true; highestAfter = std::max(highestAfter, y); }
+    }
+    const auto& messages = response.at("messages").arr;
+    const auto& joint = response.at("joints")[0];
+    if (!check(response.at("bodies").at("total").number == 3 && center("rollball-1")[0].number > 3.0 &&
+        center("rollball-1")[1].number < 0.4 && messages.size() == 1 && messages[0].at("text").str == "Ball im Ziel!" &&
+        joint.at("active").asBool() && joint.at("angleDegrees").number > 85 && joint.at("angleDegrees").number < 91 &&
+        bounced && highestAfter > 1.5, "Ramp, goal zone, motor door and rubber bounce")) return false;
+    return check(call("game_stop") && fileText(temporary.path/"levels/workshop.json") == bytes,
+                 "Playing the demo keeps the level file");
+}
+
 int main(int argc, char** argv) {
     if (argc != 3) return 1;
     struct Temp {
@@ -1323,7 +1418,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
-    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !bodyInspectorChecks(argv[1]) || !materialChecks(argv[1]) || !colliderChecks(argv[1]) || !jointChecks(argv[1]) || !jointGeometryChecks(argv[1]) || !physicsDebugChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
+    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !bodyInspectorChecks(argv[1]) || !materialChecks(argv[1]) || !colliderChecks(argv[1]) || !jointChecks(argv[1]) || !jointGeometryChecks(argv[1]) || !physicsDebugChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !physicsAssistChecks(argv[1]) || !physicsDemoChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;
@@ -1344,7 +1439,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 49, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 51, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);

@@ -306,6 +306,12 @@ void slopesAndCamera() {
     CHECK(camera.eye().z < 2.f && camera.eye().z > 1.5f);
     camera.follow(clear, target);
     CHECK(camera.eye().z > 5.f); // restore full boom when obstacle disappears
+    // Backend-neutral query (e.g. the native solver mirror): same boom rule.
+    camera.follow([](Vec3, Vec3) -> std::optional<fuhgame::physics::RayHit> {
+        fuhgame::physics::RayHit hit; hit.fraction = 0.5f; return hit; }, target);
+    CHECK(std::abs(length(camera.eye() - target) - (camera.desiredDistance() * 0.5f - 0.1f)) < 0.001f);
+    camera.follow(fuhgame::gameplay::ThirdPersonCamera::RayQuery{}, target); // empty query: full boom
+    CHECK(std::abs(length(camera.eye() - target) - camera.desiredDistance()) < 0.001f);
     camera.onMouseMove(800, 0);
     CHECK(std::abs(dot(camera.groundForward(), camera.groundRight())) < 1e-6f);
     camera.onScroll(0, 1000);
