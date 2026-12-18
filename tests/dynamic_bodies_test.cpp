@@ -653,6 +653,46 @@ void rotatedPlacements() {
     CHECK(corner.has_value() == !native);
 }
 
+// P4.6 authoring check: overlaps (not for anchors among themselves or joined
+// pairs), extreme mass ratios across joints, and small bodies without CCD.
+void physicsCheck() {
+    using fuhgame::project::PlacedGameObject;
+    using fuhgame::runtime::PlayObjects;
+    std::vector<PlacedGameObject> objects(5);
+    const auto body = [&](std::size_t i, const char* id, Vec3 origin, Vec3 size, double mass, bool stationary) {
+        objects[i].placement = id; objects[i].origin = origin; objects[i].model = translate(origin);
+        objects[i].body = fuhgame::project::GameBody{"box", size, mass};
+        objects[i].body->stationary = stationary;
+    };
+    body(0, "a", {0, 0, 0}, {1, 1, 1}, 1, false);
+    body(1, "b", {.5f, 0, 0}, {1, 1, 1}, 1, false);     // overlaps a
+    body(2, "wall", {.5f, 0, 0}, {1, 1, 1}, 1, true);   // overlaps a and b
+    body(3, "post", {.5f, .2f, 0}, {1, 1, 1}, 1, true); // anchor vs anchor: fine
+    body(4, "pebble", {9, 0, 0}, {.12f, .12f, .12f}, 1000, false);
+    objects[4].body->continuousCollision = false;
+    const auto has = [](const std::vector<fuhgame::runtime::PhysicsIssue>& issues, const char* code,
+                        const char* x, const char* y) {
+        return std::any_of(issues.begin(), issues.end(), [&](const auto& issue) {
+            return issue.code == code && std::find(issue.placements.begin(), issue.placements.end(), x) != issue.placements.end() &&
+                (!y || std::find(issue.placements.begin(), issue.placements.end(), y) != issue.placements.end()); });
+    };
+    auto issues = PlayObjects::check(objects, {});
+    CHECK(has(issues, "start_overlap", "a", "b") && has(issues, "start_overlap", "a", "wall"));
+    CHECK(!has(issues, "start_overlap", "wall", "post") && has(issues, "tunneling_risk", "pebble", nullptr));
+    fuhgame::project::LevelJoint joint;
+    joint.id = "link"; joint.a = "a"; joint.b = "pebble"; joint.kind = "hinge";
+    issues = PlayObjects::check(objects, {joint});
+    CHECK(has(issues, "mass_ratio", "a", "pebble") && issues.back().joint == "link");
+    joint.b = "b";
+    issues = PlayObjects::check(objects, {joint});
+    CHECK(!has(issues, "start_overlap", "a", "b") && has(issues, "start_overlap", "b", "wall"));
+    CHECK(PlayObjects::check(objects, {}, 1).size() == 1);
+    // Resting contact (touching faces) is not an overlap.
+    objects.resize(2);
+    body(1, "b", {1, 0, 0}, {1, 1, 1}, 1, false);
+    CHECK(PlayObjects::check(objects, {}).empty());
+}
+
 int main() {
     contactMaterials();
     colliderShapes();
@@ -669,6 +709,7 @@ int main() {
     movingPlatformRuntime();
     runtimeQueries();
     rotatedPlacements();
+    physicsCheck();
     if (errors) { std::cerr << errors << " dynamic body check(s) failed\n"; return 1; }
     std::cout << "Dynamic bodies, trigger zones and play objects passed\n";
     return 0;

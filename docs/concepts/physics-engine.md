@@ -1293,3 +1293,48 @@ dynamischem Körper zusätzlich Placement/Entity. Ein Fehlschuss liefert
 Die Stichprobe ist auf 512 Collider und 256 Kontaktpunkte begrenzt, mit
 vollständigen Zählwerten und Trunkierungsindikatoren. GUI und MCP verwenden
 dieselbe Schnittstelle. [Tutorial 20](../tutorials/20-physik-debug.md).
+
+## P4.6 – KI-Steuerung und Bedienung (erste Lieferung)
+
+Eine KI (oder ein Testskript) soll den Physik-Aufbau eines Levels prüfen und
+im Spiel gezielt ausprobieren können, ohne das Level zu verändern.
+
+- **`physics_check`** (MCP und Konsole, rein lesend, ohne Spielstart):
+  meldet typische Aufbaufehler mit betroffenen Placements und einem
+  Lösungshinweis.
+  - `start_overlap`: zwei Körper beginnen ineinander (feste Halterungen
+    untereinander und verbundene Paare zählen nicht). Konservativer
+    Boxtest; gedrehte Formen werden umschlossen, sich berührende Flächen
+    (bis 2 cm) gelten nicht als Überlappung.
+  - `mass_ratio`: ein Gelenk zwischen zwei dynamischen Körpern mit mehr als
+    100-fachem Massenunterschied (weicher, zitternder Solver).
+  - `tunneling_risk`: dynamischer Körper unter 20 cm mit ausgeschaltetem
+    Kollisionsschutz (CCD).
+  Antwort `{"ok": bool, "issues": [...]}`, höchstens 64 Einträge. Die Logik
+  liegt GL-frei in `PlayObjects::check` und ist damit auch für SDK und Player
+  nutzbar.
+- **`game_body_push`** (nur laufendes oder pausiertes Spiel): addiert eine
+  Geschwindigkeitsänderung (XYZ in m/s, Betrag höchstens 50) zum ersten
+  lebenden Körper eines Placements und wirkt im nächsten Tick. Beide Solver;
+  Level, Undo-Verlauf und Dateien bleiben unverändert
+  (`PlayObjects::pushPlacement`, `PlaySession::pushBody`).
+
+```text
+physics_check
+game_play
+game_step {"ticks":20}
+game_body_push {"placement":"ball-1","velocity":[6,0,0]}
+game_step {"ticks":30}
+game_state
+game_stop
+```
+
+Tests: `dynamic_bodies` (`physicsCheck`: Überlappung, Halterungspaare,
+verbundene Paare, Massenverhältnis mit Gelenk-ID, Tunnelrisiko, Grenze,
+berührende Flächen) und `editor_session` (`physicsAssistChecks`: Meldung,
+Behebung durch Löschen, Push nur im Spiel, Ablehnung unbekannter Placements,
+zu großer und unvollständiger Vektoren, Leveldatei unverändert).
+
+Offen für P4.6: Anzeige der `physics_check`-Hinweise im Physik-Reiter des
+Editors (mit Screenshots), ein Klick „Beheben“ für einfache Fälle und die
+Anbindung an die laufende GUI-Sitzung (Live-KI, Roadmap-Schritt 7).

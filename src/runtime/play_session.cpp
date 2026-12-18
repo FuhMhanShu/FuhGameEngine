@@ -447,6 +447,10 @@ bool PlaySession::setJointMotor(const std::string& id, const std::optional<proje
     if (!state_) return fail(error, "Not playing");
     return state_->objects.setJointMotor(id, motor, error);
 }
+bool PlaySession::pushBody(const std::string& placement, Vec3 delta, std::string& error) {
+    if (!state_) return fail(error, "Not playing");
+    return state_->objects.pushPlacement(placement, delta, error);
+}
 bool PlaySession::setJointServo(const std::string& id, const std::optional<project::LevelServo>& servo, std::string& error) {
     if (!state_) return fail(error,"Not playing");
     return state_->objects.setJointServo(id,servo,error);

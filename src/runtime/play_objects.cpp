@@ -379,6 +379,76 @@ bool PlayObjects::driveServo(Connection& connection) {
     return bodies_.setHingeMotor(connection.handle,physics::HingeMotor{float(speed*kPi/180.),float(servo.maxEffort)});
 }
 
+bool PlayObjects::pushPlacement(const std::string& placement, Vec3 delta, std::string& error) {
+    if (!std::isfinite(delta.x) || !std::isfinite(delta.y) || !std::isfinite(delta.z) || length(delta) > 50.f)
+        return fail(error, "Velocity change must be finite and at most 50 m/s");
+    bool found = false;
+    for (std::size_t i = 0; i < bodyObjects_.size(); ++i) {
+        if (objects_[bodyObjects_[i]].placement != placement) continue;
+        found = true;
+        if (bodies_.state(i).lost) continue;
+        if (!bodies_.push(i, delta)) return fail(error, "Cannot push the body of " + placement);
+        error.clear();
+        return true;
+    }
+    return fail(error, found ? "The body of " + placement + " fell out of the world"
+                             : "No dynamic body in placement " + placement);
+}
+
+std::vector<PhysicsIssue> PlayObjects::check(const std::vector<project::PlacedGameObject>& objects,
+                                             const std::vector<project::LevelJoint>& joints, std::size_t limit) {
+    std::vector<PhysicsIssue> issues;
+    const auto add = [&](PhysicsIssue issue) { if (issues.size() < limit) issues.push_back(std::move(issue)); };
+    std::set<std::pair<std::string, std::string>> connected;
+    for (const auto& joint : joints) connected.insert(std::minmax(joint.a, joint.b));
+    struct Shape { const project::PlacedGameObject* object; physics::BodySettings settings; physics::Aabb box; };
+    std::vector<Shape> shapes;
+    for (const auto& object : objects) {
+        if (!object.body) continue;
+        const auto settings = bodySettings(object);
+        if (!settings.valid()) continue;
+        const Vec3 center = bodyCenter(object);
+        const auto box = settings.shape == physics::BodyShape::Ball
+            ? physics::Aabb{center - settings.halfExtents, center + settings.halfExtents}
+            : physics::OrientedBox{center, settings.halfExtents, bodyOrientation(object)}.enclosing();
+        shapes.push_back({&object, settings, box});
+        const float smallest = std::min({settings.halfExtents.x, settings.halfExtents.y, settings.halfExtents.z});
+        if (!object.body->stationary && !object.body->continuousCollision && smallest < .1f)
+            add({"tunneling_risk", {object.placement}, {},
+                 "Small body (under 20 cm) with continuous collision off can pass through thin walls when fast; enable ccd."});
+    }
+    constexpr float tolerance = .02f; // resting contact and rounding are not overlaps
+    for (std::size_t i = 0; i < shapes.size(); ++i)
+        for (std::size_t j = i + 1; j < shapes.size(); ++j) {
+            const auto& a = shapes[i];
+            const auto& b = shapes[j];
+            if (a.object->body->stationary && b.object->body->stationary) continue;
+            if (a.object->placement == b.object->placement) continue;
+            if (connected.count(std::minmax(a.object->placement, b.object->placement))) continue;
+            bool overlap = true;
+            for (int axis = 0; axis < 3; ++axis)
+                overlap = overlap && std::min(a.box.maximum[axis], b.box.maximum[axis]) -
+                                     std::max(a.box.minimum[axis], b.box.minimum[axis]) > tolerance;
+            if (overlap)
+                add({"start_overlap", {a.object->placement, b.object->placement}, {},
+                     "Bodies start inside each other and will be pushed apart violently; move them apart "
+                     "(conservative bounding-box test, rotated shapes may only touch)."});
+        }
+    for (const auto& joint : joints) {
+        const auto mass = [&](const std::string& placement) -> std::optional<float> {
+            for (const auto& shape : shapes)
+                if (shape.object->placement == placement && !shape.object->body->stationary) return shape.settings.mass;
+            return {};
+        };
+        const auto ma = mass(joint.a), mb = mass(joint.b);
+        if (ma && mb && std::max(*ma, *mb) > 100.f * std::min(*ma, *mb))
+            add({"mass_ratio", {joint.a, joint.b}, joint.id,
+                 "Connected bodies differ in mass by more than 100x; the solver becomes soft or jittery. "
+                 "Bring the masses closer or connect the light body to a fixed anchor."});
+    }
+    return issues;
+}
+
 std::optional<physics::RayHit> PlayObjects::raycast(const physics::CollisionWorld& world, Vec3 start, Vec3 end,
                                                     physics::LayerMask mask) const {
     if (const auto hit = bodies_.debugRaycast(world, start, end, mask)) return hit->hit;

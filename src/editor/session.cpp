@@ -1289,6 +1289,11 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
     } else if (tool == "game_joint_motor" && exactFields(args, {"id","motor"}) && args.at("id").isString()) {
         std::optional<LevelMotor> motor;
         if (!parseLevelMotor(args.at("motor"), motor, error) || !play_.setJointMotor(args.at("id").str, motor, error)) return false;
+    } else if (tool == "game_body_push" && exactFields(args, {"placement","velocity"}) && args.at("placement").isString()) {
+        std::array<double,3> velocity{};
+        if (!readVector(args.at("velocity"), velocity))
+            return fail(error, "game_body_push: velocity is an XYZ vector in m/s");
+        if (!play_.pushBody(args.at("placement").str, {float(velocity[0]),float(velocity[1]),float(velocity[2])}, error)) return false;
     } else if (tool == "game_joint_slider_motor" && exactFields(args, {"id","sliderMotor"}) && args.at("id").isString()) {
         std::optional<LevelSliderMotor> motor;
         if (!parseLevelSliderMotor(args.at("sliderMotor"), motor, error) ||
@@ -1436,6 +1441,16 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
             {"colliderCount",numberValue(double(snapshot.colliderCount))},{"colliderTruncated",boolean(snapshot.colliderCount>snapshot.colliders.size())},
             {"contactCount",numberValue(double(snapshot.contactCount))},{"contactTruncated",boolean(snapshot.contactCount>snapshot.contacts.size())},
             {"colliders",std::move(colliders)},{"contacts",std::move(contacts)}});
+    } else if (tool == "physics_check" && args.size() == 0) {
+        auto issues = arrayValue();
+        const auto found = runtime::PlayObjects::check(gameObjects(), level_.joints);
+        for (const auto& issue : found) {
+            auto placements = arrayValue();
+            for (const auto& placement : issue.placements) placements.arr.push_back(stringValue(placement));
+            issues.arr.push_back(object({{"code",stringValue(issue.code)},{"placements",std::move(placements)},
+                {"joint",issue.joint.empty() ? Json{} : stringValue(issue.joint)},{"message",stringValue(issue.message)}}));
+        }
+        response = object({{"ok",boolean(found.empty())},{"issues",std::move(issues)}});
     } else if (tool == "physics_raycast" && (exactFields(args,{"start","end"}) || exactFields(args,{"start","end","mask"}))) {
         std::array<double,3> start{},end{};
         const auto& maskValue=args.at("mask");

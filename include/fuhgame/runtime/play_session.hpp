@@ -157,6 +157,8 @@ public:
     bool setJointServo(const std::string& id, const std::optional<project::LevelServo>& servo, std::string& error);
     bool setJointSliderMotor(const std::string& id, const std::optional<project::LevelSliderMotor>& motor, std::string& error);
     bool setJointMotor(const std::string& id, const std::optional<project::LevelMotor>& motor, std::string& error);
+    /// Kick a dynamic body of the running or paused game (runtime only).
+    bool pushBody(const std::string& placement, fuhgl::math::Vec3 delta, std::string& error);
 
 private:
     struct State;

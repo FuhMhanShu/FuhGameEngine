@@ -206,6 +206,14 @@ Json toolCatalog() {
     add("game_joint_servo", "Set position servo and optional trigger rules in the running/paused game only. Replaces live velocity motor; null disables servo. Targets must respect joint limits.", setServo);
     add("game_joint_slider_motor", "Change a running or paused slider motor without altering the level or zero position. null disables; zero speed brakes.", setSliderMotor);
     add("game_joint_motor", "Change a live hinge motor in the running or paused game by ID, without changing the saved level or reference angle. null disables; zero speed brakes.", setMotor);
+    add("game_body_push", "Kick a dynamic body in the running or paused game: add a velocity change (XYZ m/s, length at most 50) "
+        "to the first live body of the placement. Takes effect on the next tick; the saved level never changes.",
+        schema(obj({{"placement",id},{"velocity",obj({{"type",str("array")},{"items",number(-50,50)},
+            {"minItems",numberValue(3)},{"maxItems",numberValue(3)}})}}),arr({str("placement"),str("velocity")})));
+    add("physics_check", "Read-only check of the current level's physics setup without playing: start_overlap (bodies "
+        "start inside each other; conservative boxes, connected pairs skipped), mass_ratio (a joint between dynamic bodies "
+        "over 100x mass ratio) and tunneling_risk (body under 20 cm with ccd off). Returns ok and up to 64 issues "
+        "with placements, joint and a fix hint.", empty);
     add("game_stop", "Stop the play run and release all runtime entities and colliders.", empty);
     add("game_state", "Read play state: running, paused, ticks, player position, collision chunks, entities, "
         "doors, characterCollider, bodies (backend, total, moving, impacts, the first 64 with placement, center, orientation quaternion XYZW, grounded, ccd requested, ccdActive effective), anchors (stationary placement and center), joints (active, angleDegrees, angularSpeedDegreesPerSecond, authored motor and runtimeMotor; displacementMeters, linearSpeedMetersPerSecond, authored sliderMotor and runtimeSliderMotor; authored servo and runtimeServo with target and actions; ball pivotA/pivotB/pivotErrorMeters; spring SI settings plus measured displacementMeters and linearSpeedMetersPerSecond; breakLimits, broken, load), jointBreakEvents (all fractures this play session, stable IDs, tick, measured N/Nm, exceeded flags), trigger zones (fired, inside), triggerEvents (enter/stay/exit of the latest tick) and the last trigger messages.", empty);
