@@ -561,6 +561,37 @@ void movingPlatformRuntime() {
 }
 } // namespace
 
+// Runtime queries (camera boom, door closing) go through the authoritative
+// backend: exact native shapes with Bullet, conservative boxes without.
+void runtimeQueries() {
+    for (bool native : {false, true}) {
+        if (native && !World::backendAvailable()) continue;
+        auto ground = flat();
+        CollisionWorld world(ground);
+        DynamicBodies bodies;
+        if (native) CHECK(bodies.enableBullet(world));
+        BodySettings ball;
+        ball.shape = BodyShape::Ball;
+        ball.halfExtents = {0.5f, 0.5f, 0.5f};
+        std::size_t index = 0;
+        CHECK(bodies.add(ball, {0, 0.5f, 0}, world, index));
+        for (int i = 0; i < 30; ++i) CHECK(bodies.step(world, dt));
+        const Vec3 c = bodies.state(index).center;
+        // Through the centre: both backends hit the ball.
+        const auto centre = bodies.debugRaycast(world, c + Vec3{-3, 0, 0}, c + Vec3{3, 0, 0}, dynamicLayer);
+        CHECK(centre && std::abs(centre->hit.position.x - (c.x - 0.5f)) < 0.05f);
+        // Through the box corner, outside the sphere: only the box follower hits.
+        const Vec3 corner = c + Vec3{0, 0.45f, 0.45f};
+        const auto edge = bodies.debugRaycast(world, corner + Vec3{-3, 0, 0}, corner + Vec3{3, 0, 0}, dynamicLayer);
+        CHECK(edge.has_value() == !native);
+        // Occupancy: the ball blocks a doorway box around it, not one beside it.
+        CHECK(bodies.occupied(world, {c - Vec3{0.3f, 0.3f, 0.3f}, c + Vec3{0.3f, 0.3f, 0.3f}}, dynamicLayer));
+        CHECK(!bodies.occupied(world, {c + Vec3{2, -0.5f, -0.5f}, c + Vec3{3, 0.5f, 0.5f}}, dynamicLayer));
+        CHECK(!bodies.occupied(world, {c - Vec3{0.3f, 0.3f, 0.3f}, c + Vec3{0.3f, 0.3f, 0.3f}}, staticLayer));
+        CHECK(!bodies.occupied(world, {c, c}, dynamicLayer)); // empty box
+    }
+}
+
 int main() {
     contactMaterials();
     colliderShapes();
@@ -575,6 +606,7 @@ int main() {
     playObjects();
     stationaryConnections();
     movingPlatformRuntime();
+    runtimeQueries();
     if (errors) { std::cerr << errors << " dynamic body check(s) failed\n"; return 1; }
     std::cout << "Dynamic bodies, trigger zones and play objects passed\n";
     return 0;

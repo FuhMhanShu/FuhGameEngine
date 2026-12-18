@@ -91,6 +91,32 @@ std::optional<DynamicBodies::DebugRayHit> DynamicBodies::debugRaycast(const Coll
     return DebugRayHit{hit,{}};
 }
 
+bool DynamicBodies::occupied(const CollisionWorld& source, const Aabb& box, LayerMask mask) const {
+    if (!mask || !finite(box.minimum) || !finite(box.maximum)) return false;
+    const Vec3 half = (box.maximum - box.minimum) * 0.5f;
+    if (!(half.x > 0.f && half.y > 0.f && half.z > 0.f)) return false;
+    if (bullet_) {
+        if (&source != &bullet_->source) return false;
+        RigidBodyDescription shape;
+        shape.motion = MotionType::Static;
+        shape.collider = ColliderType::Box;
+        shape.pose.position = box.minimum + half;
+        shape.halfExtents = half;
+        shape.layer = allLayers;
+        shape.mask = mask;
+        return !bullet_->world->overlap(shape).empty();
+    }
+    if (!(mask & dynamicLayer)) return false;
+    for (std::size_t i = 0; i < bodies_.size(); ++i) {
+        if (bodies_[i].state.lost) continue;
+        const Aabb b = bounds(i);
+        if (b.minimum.x < box.maximum.x && b.maximum.x > box.minimum.x &&
+            b.minimum.y < box.maximum.y && b.maximum.y > box.minimum.y &&
+            b.minimum.z < box.maximum.z && b.maximum.z > box.minimum.z) return true;
+    }
+    return false;
+}
+
 std::optional<JointHandle> DynamicBodies::connect(std::size_t a, std::size_t b, JointType type,
         const BodyPose& frame, std::optional<HingeLimits> limits, std::optional<HingeMotor> motor,
         std::optional<SliderLimits> sliderLimits, std::optional<SliderMotor> sliderMotor, std::optional<SpringSettings> spring, std::optional<JointBreakLimits> breakLimits) {

@@ -62,8 +62,9 @@ bleiben Editor, MCP, serialisierte Daten und Gameplay unabhängig vom Solver.
 - Migration in klar abgegrenzten Lieferungen: Player und Editor verwenden
   denselben `PlayObjects`-Adapter. Die bisherige CollisionWorld hält nur
   konservative Follower-AABBs der Bullet-Körper für CPU-Kompatibilität
-  (Kamera, Spawn-Kandidaten, Türen); Charakter und Trigger verwenden native
-  Sweeps bzw. Overlaps. Keine gleichzeitige Simulation derselben Körper. Plattform-CI bleibt
+  (Spawn-Kandidaten, Leichtbau-Rückfall); Charakter und Trigger verwenden native
+  Sweeps bzw. Overlaps, Kamera und Tür-Schließprüfung `PlayObjects::raycast`
+  bzw. `PlayObjects::occupied` auf dem Solver. Keine gleichzeitige Simulation derselben Körper. Plattform-CI bleibt
   Voraussetzung für den Merge der Runtime-Migration.
 
 **Upstream-Quellen:** [Bullet C++ SDK](https://github.com/bulletphysics/bullet3),

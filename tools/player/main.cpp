@@ -254,7 +254,8 @@ int main(int argc, char** argv) {
             const auto* binding = state.get<entity::SceneBinding>(player);
             auto* node = binding ? binding->node() : nullptr;
             if (!motion || !node) { failed = true; return; }
-            if (interactPressed) doors.toggleNear(node->translation, settings.radius, settings.height, collision);
+            if (interactPressed) doors.toggleNear(node->translation, settings.radius, settings.height, collision,
+                [&](const physics::Aabb& box) { return objects.occupied(collision, box); });
             interactPressed = false;
             if (doors.advance(static_cast<float>(step.seconds), collision)) {
                 // Doors slide into the wall; the scene nodes follow.
@@ -329,7 +330,10 @@ int main(int argc, char** argv) {
     bool rendered = false;
     application.run(update, [&](int width, int height, double) {
         if (streaming && !streaming->update(playerNode.translation)) { failed = true; window.setShouldClose(true); return; }
-        camera.follow(collision, playerNode.translation + Vec3{0, 1.2f, 0});
+        // Same native shapes as the solver; the player's own capsule never blocks the boom.
+        camera.follow([&](Vec3 start, Vec3 end) {
+            return objects.raycast(collision, start, end, physics::allLayers & ~physics::characterLayer);
+        }, playerNode.translation + Vec3{0, 1.2f, 0});
         graph.fillFrame(frame, &camera, width, height);
         if (once) probe.bind();
         renderer.render(camera, frame.view.items, width, height);

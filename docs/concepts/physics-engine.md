@@ -387,12 +387,46 @@ Die Trigger prüfen diskret am Tick-Ende (kein Sensor-CCD); schnelle Körper
 können schmale Zonen überspringen. Bewegte Plattformen, allgemeine
 Penetrationskorrektur und Abrutschen an steilen Hängen
 bleiben eigene Entwicklungsschritte. Translatorische dynamische CCD folgt in
-der vierten Lieferung unten. Kamera-Raycasts, Kandidatensuche beim
-Spawn und die konservative Tür-Schließlogik verwenden weiterhin
-CollisionWorld/Follower-AABBs. Platzierungsrotation und Collider des Editors
+der vierten Lieferung unten. Kamera und Tür-Schließlogik sind inzwischen
+migriert (siehe [Runtime-Migration: Kamera und Türen](#runtime-migration-kamera-und-türen));
+die Kandidatensuche beim Spawn verwendet weiterhin die CollisionWorld. Platzierungsrotation und Collider des Editors
 sind noch nicht vollständig gekoppelt. Plattform-CI und Performance-Tests
 auf Zielhardware bleiben erforderlich.
 
+
+## Runtime-Migration: Kamera und Türen
+
+Die letzten Laufzeitabfragen, die bei Bullet-Builds noch die konservativen
+Follower-AABBs der CollisionWorld nutzten, laufen jetzt über denselben
+Solver wie Körper, Charakter und Trigger:
+
+- `PlayObjects::raycast` ist der gemeinsame Strahl-Einstieg für Player und
+  Editor-Play-Sitzung: mit Bullet die exakten (auch gedrehten) Formen des
+  synchronisierten Solver-Spiegels, ohne Bullet die CollisionWorld wie bisher.
+  Die Abfrage ist rein lesend; sie tickt und synchronisiert nicht.
+- `ThirdPersonCamera::follow(RayQuery, ziel)` nimmt eine beliebige
+  Strahlabfrage. Der Player übergibt `PlayObjects::raycast` ohne den
+  Charakter-Layer, damit die eigene Kapsel den Kameraarm nie verkürzt.
+  Die bisherige Überladung mit `CollisionWorld` bleibt für SDK-Nutzer.
+  Ein Ball neben dem Spieler verkürzt den Arm nur noch, wenn der Strahl die
+  Kugel selbst trifft, nicht schon ihre Hüllbox.
+- `PlayObjects::occupied` prüft strikte Überlappung einer Box mit
+  dynamischen Körpern und (nativ) der Spielerkapsel. `DungeonDoors::toggleNear`
+  nimmt diese Abfrage optional entgegen: Eine Tür schließt nicht mehr auf
+  einem Ball oder einer Kiste in der Türöffnung. Player und Play-Sitzung
+  nutzen sie; die alte Überladung ohne Abfrage bleibt erhalten.
+
+Tests: `dynamic_bodies` (`runtimeQueries`: Strahl durch Mitte und
+Box-Ecke einer Kugel, Belegt/frei/falscher Layer/leere Box, beide Backends),
+`character_controller` (Kamera mit eigener Abfrage und leerer Abfrage),
+`editor_session` (Tür bleibt bei belegter Öffnung offen). Lokal 23/23
+Unit-Tests mit Bullet und ohne Bullet, Player-Smokes (Geo, Editor-Demo, Dungeon)
+mit EGL/GL 3.1.
+
+Offen: Kandidatensuche beim Spawn (läuft vor dem Aufbau der Körper und sieht
+nur statische Geometrie, die auch der Solver spiegelt), Sensor-/Rotations-CCD
+und die Kopplung der Editor-Platzierungsrotation an die Collider. Die
+Follower-AABBs bleiben für den Leichtbau-Solver und als CPU-Rückfall.
 
 ## P2 – schnelle Körper: Continuous Collision Detection (vierte Lieferung)
 
@@ -1131,7 +1165,7 @@ die Kollisionsform korrekt drehen, nicht nur das sichtbare Mesh.
 - 60-Hz-Fixed-Step, Ziel aus PHY-9: 500 aktive Körper stabil. CPU-Zeit pro Tick,
   Speicher, Anzahl aktiver/schlafender Körper und Kontakte messen; keine
   zugesicherte Leistung ohne Messung auf Zielhardware.
-- Linux x64/ARM64, Windows, macOS und Raspberry Pi 5; Pi 4 bleibt gesonderte
+- Linux x64/ARM64, Windows, macOS und Raspberry Pi 5; Pi 4 nur optional (sehr niedrige Priorität) als
   Hardware-Abnahme. Kein GPU- oder Desktop-Zwang für Physics/SDK.
 - Ein separater kleiner Physik-Spielplatz demonstriert Fallen, Rollen,
   Gelenke, Auslöser und Debug-Ansicht. Jede sichtbare Editor-Lieferung erhält

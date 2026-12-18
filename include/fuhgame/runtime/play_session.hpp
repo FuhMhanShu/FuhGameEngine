@@ -10,6 +10,7 @@
 #include <fuhglgraphics/scene/node.hpp>
 
 #include <cstdint>
+#include <functional>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -55,6 +56,11 @@ public:
     /// Toggle the nearest door; false when none is in reach or it would close
     /// on the body (feet, radius, height).
     bool toggleNear(fuhgl::math::Vec3 feet, float radius, float height, physics::CollisionWorld& collision) noexcept;
+    /// As above; closing is also refused while `occupied` reports something in
+    /// the door's box (e.g. PlayObjects::occupied: balls, crates, native capsule).
+    using Occupancy = std::function<bool(const physics::Aabb&)>;
+    bool toggleNear(fuhgl::math::Vec3 feet, float radius, float height, physics::CollisionWorld& collision,
+                    const Occupancy& occupied);
 private:
     struct Door {
         std::size_t prop = 0, box = 0;

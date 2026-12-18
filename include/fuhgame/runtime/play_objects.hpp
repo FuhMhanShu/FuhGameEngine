@@ -74,6 +74,15 @@ public:
                     physics::CharacterState& character, fuhgl::math::Vec2 movement, bool jump,
                     float seconds, std::uint64_t tick);
 
+    /// Closest hit through the authoritative backend: the native solver mirror
+    /// (exact, rotated body shapes) in Bullet builds, else the CollisionWorld
+    /// with its conservative body boxes. Read-only; never ticks or synchronizes.
+    std::optional<physics::RayHit> raycast(const physics::CollisionWorld& world, fuhgl::math::Vec3 start,
+                                           fuhgl::math::Vec3 end, physics::LayerMask mask = physics::allLayers) const;
+    /// True when a dynamic body or (native) the player capsule overlaps `box`;
+    /// used e.g. so a door never closes on a ball lying in the doorway.
+    bool occupied(const physics::CollisionWorld& world, const physics::Aabb& box,
+                  physics::LayerMask mask = physics::dynamicLayer | physics::characterLayer) const;
     const std::vector<project::PlacedGameObject>& objects() const noexcept { return objects_; }
     const physics::DynamicBodies& bodies() const noexcept { return bodies_; }
     /// Indices into objects() of the fixed, collidable anchor blocks.

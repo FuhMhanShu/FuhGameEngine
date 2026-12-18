@@ -356,6 +356,16 @@ bool PlayObjects::driveServo(Connection& connection) {
     return bodies_.setHingeMotor(connection.handle,physics::HingeMotor{float(speed*kPi/180.),float(servo.maxEffort)});
 }
 
+std::optional<physics::RayHit> PlayObjects::raycast(const physics::CollisionWorld& world, Vec3 start, Vec3 end,
+                                                    physics::LayerMask mask) const {
+    if (const auto hit = bodies_.debugRaycast(world, start, end, mask)) return hit->hit;
+    return {};
+}
+
+bool PlayObjects::occupied(const physics::CollisionWorld& world, const physics::Aabb& box, physics::LayerMask mask) const {
+    return bodies_.occupied(world, box, mask);
+}
+
 bool PlayObjects::alignPlayer(physics::CollisionWorld& world, const physics::CharacterController& controller,
                               physics::CharacterState& character) {
     if (!bodies_.usingBullet()) return true;

@@ -1165,6 +1165,12 @@ bool doorChecks(const fuhgame::project::LevelDungeonContent& content) {
             // Still sliding after 0.2 s: the box blocks until the door is fully open.
             if (!walk(12) || through() || doors.openness(i) <= 0.f || doors.openness(i) >= 1.f) return fail("The door slides open");
             if (!walk(90) || !through() || doors.openness(i) != 1.f) return fail("The body passes an open door");
+            // A ball or crate in the doorway (PlayObjects::occupied) also keeps it open.
+            physics::CharacterState outside;
+            if (!controller.spawn(collision, before.x, before.z, outside) ||
+                doors.nearest(outside.feet) != static_cast<int>(i) ||
+                doors.toggleNear(outside.feet, c.radius, c.height, collision, [](const physics::Aabb&) { return true; }) ||
+                !doors.open(i)) return fail("A door closes on an occupied doorway");
             // Step back into the doorway: closing must be refused there.
             const Vec3 inside = placement.position;
             physics::CharacterState doorway;

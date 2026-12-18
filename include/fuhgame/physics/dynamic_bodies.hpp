@@ -122,6 +122,10 @@ public:
     /// Lightweight uses the conservative CollisionWorld ray (box followers).
     std::optional<DebugRayHit> debugRaycast(const CollisionWorld& source, fuhgl::math::Vec3 start,
         fuhgl::math::Vec3 end, LayerMask mask) const;
+    /// True when a body of `mask` (dynamic and/or the native player capsule)
+    /// strictly overlaps `box`. Native: exact solver shapes of the synchronized
+    /// mirror; lightweight: the conservative body boxes (no character proxy).
+    bool occupied(const CollisionWorld& source, const Aabb& box, LayerMask mask) const;
     /// Impacts of the last step().
     const std::vector<BodyImpact>& impacts() const noexcept { return impacts_; }
 
