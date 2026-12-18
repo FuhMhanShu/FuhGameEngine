@@ -25,6 +25,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 19. [Gelenkpunkte, Achsen und Bewegungsgrenzen](tutorials/19-gelenkgeometrie.md)
 20. [Physik sichtbar machen und Teststrahlen verwenden](tutorials/20-physik-debug.md)
 21. [Physik prüfen, bevor du spielst](tutorials/21-physik-pruefen.md)
+22. [Der Physik-Parcours zum Ausprobieren](tutorials/22-physik-parcours.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
 

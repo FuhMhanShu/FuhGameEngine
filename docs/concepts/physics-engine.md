@@ -1349,3 +1349,29 @@ Zeilenabstand. Der Editor-Smoke prüft die Seite per echtem Klick bei
 
 Offen für P4.6: weitere Ein-Klick-Lösungen (z. B. Körper auseinanderschieben)
 und die Anbindung an die laufende GUI-Sitzung (Live-KI, Roadmap-Schritt 7).
+
+## P4.7 – Integrationstests und Beispielwelt (erste Lieferung)
+
+`examples/physics_demo` („Physik-Parcours“) ist eine kleine,
+genreunabhängige Beispielwelt, die mehrere Physikbausteine zusammen zeigt.
+Sie wurde ausschließlich über die öffentlichen Editor-/MCP-Befehle gebaut
+(`body_create`, `level_set_transform`, `trigger_create`, `joint_create`,
+`material_set_preset`, `body_set_material`) und meldet bei `physics_check`
+keine Hinweise.
+
+| Station | Bausteine | Erwartetes Verhalten |
+| --- | --- | --- |
+| Rampe | feste, um 15° geneigte Halterung (gedrehte Kollisionsform), Ball, Auslöser „things“ | Ball rollt hinunter und löst einmal „Ball im Ziel!“ aus |
+| Motortür | feste Säule, Türflügel, Scharnier um Y mit 90°-Grenze und Motor 45°/s | Tür öffnet sich selbst bis zur Grenze |
+| Gummimatte | feste Matte mit Vorlage „gummi“ (Reibung 0,9, Rückprall 1), Ball mit Rückprall 0,9 | Ball springt dauerhaft weiter |
+
+**Integrationstest** `editor_session` (`physicsDemoChecks`): öffnet eine Kopie,
+`physics_check` ohne Hinweise, spielt 180 Ticks headless und prüft Ballposition
+hinter der Rampe, genau eine Ziel-Meldung, Türwinkel 85–91°, einen echten
+Rücksprung über 1 m nach dem Aufprall und die unveränderte Leveldatei. Ohne
+Bullet wird der Spielstart mit klarer Meldung abgelehnt (Gelenke brauchen
+Bullet). Die CI startet zusätzlich `fuhgame_player examples/physics_demo --once`
+unter GL 3.1. [Tutorial 22](../tutorials/22-physik-parcours.md).
+
+![Physik-Parcours im Editor nach 100 Ticks mit Kollisionsformen](../images/physics-demo-editor.png)
+

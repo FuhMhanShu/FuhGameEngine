@@ -1,0 +1,46 @@
+{
+  "assets": [
+    {
+      "id": "marker",
+      "path": "prefabs/marker.json"
+    },
+    {
+      "id": "tower",
+      "path": "prefabs/tower.json"
+    },
+    {
+      "id": "ramp",
+      "path": "prefabs/game/ramp.json"
+    },
+    {
+      "id": "rollball",
+      "path": "prefabs/game/rollball.json"
+    },
+    {
+      "id": "goal",
+      "path": "prefabs/game/goal.json"
+    },
+    {
+      "id": "post",
+      "path": "prefabs/game/post.json"
+    },
+    {
+      "id": "door",
+      "path": "prefabs/game/door.json"
+    },
+    {
+      "id": "pad",
+      "path": "prefabs/game/pad.json"
+    },
+    {
+      "id": "bouncer",
+      "path": "prefabs/game/bouncer.json"
+    }
+  ],
+  "engineVersion": "0.1.0",
+  "formatVersion": 1,
+  "modules": [],
+  "name": "Physik-Parcours",
+  "projectId": "physics-demo",
+  "startLevel": "levels/workshop.json"
+}

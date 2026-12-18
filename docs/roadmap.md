@@ -166,7 +166,7 @@ auch für Kinder verständlich sein; komplexe Optionen bleiben freiwillig.
 | P4.4 – geliefert | Grafische Gelenkgeometrie, XYZ-Pivot-Griffe mit Raster und Vorschau, frei wählbare Weltachsen und numerische Grenzen innerhalb der unterstützten Gelenktypen, atomare GUI/MCP-Änderung ohne Verlust von Antrieben und Bruchgrenzen |
 | P4.5 – geliefert | Optionale Collider-Drahtmodelle mit tatsächlicher Laufzeitpose, gemessene Bullet-Kontakte und Kraftindikatoren, frei definierbare Raycast-Segmente (Layerfilter, Treffer/Normale/Tick), GUI/MCP ohne Dokumentänderung |
 | P4.6 – teilweise geliefert | KI-Steuerung und Bedienungsoptimierung: `physics_check` (Aufbaufehler ohne Spielstart), `game_body_push` (Körper im Spiel anstoßen) und Editor-Seite „Physik prüfen“ mit Ein-Klick-Schutz geliefert; weitere Ein-Klick-Lösungen offen |
-| P4.7 | Integrationstests, genreunabhängige Beispielwelten, Tutorials |
+| P4.7 – teilweise geliefert | Integrationstests, genreunabhängige Beispielwelten, Tutorials: Beispiel `examples/physics_demo` (Rampe, Ziel-Zone, Motortür, Gummiball) mit Headless-Integrationstest, Player-Smoke in der CI und Tutorial 22; weitere Beispielwelten offen |
 
 ## M4: Laufzeitbausteine – Stand
 

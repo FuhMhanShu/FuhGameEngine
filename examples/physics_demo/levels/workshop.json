@@ -1,0 +1,195 @@
+{
+  "authored": [
+    {
+      "id": "ramp-1",
+      "prefabAsset": "ramp",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          -15
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          0,
+          1,
+          -6
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "rollball-1",
+      "prefabAsset": "rollball",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          -1.5,
+          2.2000000000000002,
+          -6
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "goal-1",
+      "prefabAsset": "goal",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          4,
+          0,
+          -6
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "post-1",
+      "prefabAsset": "post",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          -4,
+          0,
+          -3
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "door-1",
+      "prefabAsset": "door",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          -3.25,
+          0.050000000000000003,
+          -3
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "bodyMaterials": {
+        "base": {
+          "bounce": 1,
+          "friction": 0.90000000000000002
+        }
+      },
+      "id": "pad-1",
+      "prefabAsset": "pad",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          0,
+          0,
+          4
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "bouncer-1",
+      "prefabAsset": "bouncer",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          0,
+          3,
+          4
+        ]
+      },
+      "variantAsset": null
+    }
+  ],
+  "formatVersion": 2,
+  "generator": null,
+  "id": "workshop",
+  "joints": [
+    {
+      "a": "post-1",
+      "axis": "y",
+      "b": "door-1",
+      "id": "door-hinge",
+      "kind": "hinge",
+      "limitDegrees": 90,
+      "motor": {
+        "maxTorque": 200,
+        "speedDegreesPerSecond": 45
+      },
+      "pivotOffset": [
+        -0.22500000000000001,
+        0,
+        0
+      ]
+    }
+  ],
+  "materialPresets": {
+    "gummi": {
+      "bounce": 1,
+      "friction": 0.90000000000000002
+    }
+  },
+  "mode": "authored",
+  "overrides": [],
+  "world": null
+}
