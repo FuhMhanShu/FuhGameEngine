@@ -7,12 +7,12 @@ einbinden. Wer nur Spiele im Editor bauen möchte, startet mit den [Tutorials](R
 Adventure, Aufbau-Strategie und weitere – mit handgebauten, prozeduralen oder
 hybriden Levels. Der Engine-Kern bleibt genre-neutral; optionale Module und
 FuhGameEditor bilden eine durchgängige Entwicklungsumgebung. Ressourcenschonung
-und ARM (Raspberry Pi 4 oder höher) bleiben Kernziele.
+und ARM (Raspberry Pi 5) bleiben Kernziele; der Pi 4 ist optional.
 
 **Aktueller Stand:** M2-Grundlagen (ECS, erste Kollision, begehbare Seed-Welt)
 sind auf dem Raspberry Pi 5 mit Desktop-GL 3.1 auf V3D funktional geprüft.
-Die Bibliothek ist als CMake-Paket installierbar. Der Pi 4 und
-vollständige Performance-Abnahmen bleiben offen. Projektmanifest, Prefab-Schemata,
+Die Bibliothek ist als CMake-Paket installierbar. Vollständige Performance-Abnahmen
+bleiben offen; der Pi 4 hat sehr niedrige Priorität. Projektmanifest, Prefab-Schemata,
 Level-Dokumente, Editor mit Dungeon-Generator und Player sind vorhanden;
 visuelles Scripting, Fach-Editoren und Gameplay-Module sind geplant.
 

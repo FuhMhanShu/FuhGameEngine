@@ -46,6 +46,6 @@ soll handgebaute Räume, modulare Generator-Räume und besondere Räume kombinie
 Für jedes Genre bleiben Module opt-in. Die vollständige Abnahme M10 verlangt
 reproduzierbare Runs der vier ursprünglichen Zielgenres, auf Tier M und L
 soweit die Hardware verfügbar ist. Pi 5 ist derzeit der reale ARM-Prüfstand;
-Pi 4 bleibt ein ausdrücklich offener Abnahmepunkt.
+Pi 4 ist optional (sehr niedrige Priorität) und kein Abnahmepunkt.
 
 Siehe [M3–M10 Roadmap](roadmap.md) und [Genre-Anforderungen](requirements.md#615-genre-bausteine).

@@ -45,7 +45,7 @@ KI, Speichern/Laden, Paketierung. FuhGlGraphics bleibt die Grafik- und Weltschic
 
 **Zielbreite (Vorgabe des Maintainers):** Die Engine ist **genre-neutral** und soll Action-RPG, Shooter, Adventure
 und Aufbau-Strategie tragen; weitere Genres (z. B. Plattformspiele) sollen ohne Änderungen am Kern möglich sein. Spiele sollen noch auf **rund sechs Jahre alter Hardware** laufen; eine Zielplattform
-ist **ARM (Raspberry Pi 4 oder höher)**. Es wird grundsätzlich **so hardwareschonend wie möglich** programmiert.
+ist **ARM (Raspberry Pi 5 als Referenz; Pi 4 nur optional mit sehr niedriger Priorität)**. Es wird grundsätzlich **so hardwareschonend wie möglich** programmiert.
 
 **Identität:** Die prozedurale Kompetenz von FuhGlGraphics (*„A seed becomes a living world."*) bleibt eine
 Stärke, aber keine Voraussetzung. Ein Spiel kann eine handgebaute Arena, einen modularen Dungeon,
@@ -171,13 +171,15 @@ Der aktuelle Wortlaut steht in [LICENSE](../LICENSE), die Entscheidung in [ADR 0
 ### 4.3 Zielplattformen und Hardware-Tiers
 
 Vorgaben des Maintainers: Genres Action-RPG, Shooter, Adventure, Aufbau-Strategie; Lauffähigkeit auf rund sechs
-Jahre alter Hardware; ARM (Raspberry Pi 4 oder höher) als Zielplattform; immer hardwareschonend.
+Jahre alter Hardware; ARM (Raspberry Pi 5 als Referenz) als Zielplattform; immer hardwareschonend.
 
-**Tiers** (Zielwerte; Pi 5 ist verfügbar und erste GL-3.1-Tests sind belegt. Pi 4 bleibt als Untergrenze ohne Messwerte offen):
+**Priorität (18.12.2026):** Der Raspberry Pi 4 hat **sehr niedrige Priorität** (optional, möglicherweise gestrichen); der Pi 5 ist die ARM-Referenz für Tier L. Keine Aufgabe wartet auf den Pi 4.
+
+**Tiers** (Zielwerte; Pi 5 ist verfügbar und erste GL-3.1-Tests sind belegt. Pi 4 ist optional, sehr niedrige Priorität):
 
 | Tier | Beispielhardware | Grafik-API | Ziel |
 | --- | --- | --- | --- |
-| **L** (Low, ARM) | Raspberry Pi 4 (≥ 4 GB), Raspberry Pi 5, vergleichbare ARM64-Boards; 4 Kerne, geteilter RAM, microSD/SSD | OpenGL ES 3.1 oder Desktop-GL 3.1 (Mesa V3D) | spielbar im Low-Preset: intern 720p (hochskaliert), 30 FPS (Pi 4); Pi 5 nach Möglichkeit mehr |
+| **L** (Low, ARM) | Raspberry Pi 5 (Referenz), vergleichbare ARM64-Boards; Pi 4 (≥ 4 GB) nur optional; 4 Kerne, geteilter RAM, microSD/SSD | OpenGL ES 3.1 oder Desktop-GL 3.1 (Mesa V3D) | spielbar im Low-Preset: intern 720p (hochskaliert), 30 FPS (Pi 5) |
 | **M** (Mid, „6 Jahre alt") | PC von ca. 2020: 4 Kerne, 8 GB RAM, integrierte GPU (z. B. Intel UHD 620, AMD Vega 8) oder Einsteiger-Grafikkarte (z. B. GTX-1050-Klasse) | GL 3.3 bis 4.5 | Medium-Preset, 1080p mit dynamischer Skalierung, 60 FPS (iGPU: 30–60) |
 | **H** (High) | aktuelle Hardware | GL 4.3+ | alle Effekte, 60+ FPS |
 
@@ -185,16 +187,16 @@ Jahre alter Hardware; ARM (Raspberry Pi 4 oder höher) als Zielplattform; immer 
 Der [Pi-5-Hardwarebericht](spikes/pi5.md) belegt inzwischen ARM64, EGL, V3D, Desktop-GL 3.1/GLSL 1.40
 und das tatsächliche Forward-Rendering der Engine-Weltdemo. Der vollständige Deferred-Renderer,
 Editor-Performance, weitere Gameplay-Demos und die FPS-Zielwerte sind damit nicht abgenommen.
-Der [Pi-4-Spike](spikes/pi4.md) bleibt bewusst offen; GLES-Portierung nur nach Bedarf.
+Der [Pi-4-Spike](spikes/pi4.md) hat sehr niedrige Priorität und wird eventuell gestrichen; GLES-Portierung nur nach Bedarf.
 
 | ID | Anforderung | Akzeptanzkriterium | Prio | MS |
 | --- | --- | --- | --- | --- |
 | TIER-1 | **Tier-Profile** L/M/H als Konfiguration (Feature-Satz, Preset, Budgets), automatisch erkannt (GL-Version und Renderer-Name, Kernzahl, RAM) und manuell überschreibbar. | Erkennung und Überschreiben per CVar und Menü; Profil im Log. | M | M1 |
 | TIER-2 | **Feature-Matrix** (`docs/tiers.md`): Jedes Engine-Feature definiert sein Verhalten je Tier (voll / reduziert / aus). Kein Feature ohne definierten Rückfall. | Matrix ist vollständig; CI-Test prüft, dass jedes registrierte Feature einen Eintrag hat. | M | M2 |
 | TIER-3 | **Gameplay-Unabhängigkeit** (P10): Welt-Hash, Simulation, KI-Entscheidungen und Spielzustand sind tier-unabhängig. Nur Optik (Dichte, Weitsicht, Effekte), Streaming-Radius und Audio-Stimmen skalieren. | Replay-Test ([QS-4](#qs-4)) liefert denselben Hash auf Tier L und Tier H. | M | M2 |
-| TIER-4 | **Low-Tier-Renderpfad** (Vorwärts-Renderer, LDR oder schmale HDR-Formate, ein Schattenkaskaden-Satz, einfacher Himmel, Instanzierung, einfaches Wasser, einfache Partikel, FXAA/Tonemap); Shader in einer GLSL-Untermenge, die auf GL 3.1 **und** GLES 3.1 läuft; **kein** Compute-/SSBO-Zwang. Umsetzung als Upstream-Arbeit ([U-11](#u-11)). | Referenzszene läuft auf Pi 4 mit ≥ 30 FPS. | M | M2 |
+| TIER-4 | **Low-Tier-Renderpfad** (Vorwärts-Renderer, LDR oder schmale HDR-Formate, ein Schattenkaskaden-Satz, einfacher Himmel, Instanzierung, einfaches Wasser, einfache Partikel, FXAA/Tonemap); Shader in einer GLSL-Untermenge, die auf GL 3.1 **und** GLES 3.1 läuft; **kein** Compute-/SSBO-Zwang. Umsetzung als Upstream-Arbeit ([U-11](#u-11)). | Referenzszene läuft auf Pi 5 mit ≥ 30 FPS. | M | M2 |
 | TIER-5 | **Sauberer Rückfall:** Fehlt eine GL-Fähigkeit, wird das Feature mit Warnung abgeschaltet (kein Absturz, kein schwarzes Bild); die Tier-Erkennung wählt nie ein Profil, das die GPU nicht kann. | Start auf GL 3.1 / GLES 3.1 / llvmpipe ohne Fehler. | M | M1 |
-| TIER-6 | **Referenzgeräte** und Messwerte: Pi 4 (4 GB) als Untergrenze Tier L, ein PC von ca. 2020 als Tier M; Ergebnisse je Release in `docs/benchmarks.md`. | Zahlen stehen im Repo und stammen aus reproduzierbaren Läufen. | M | M2 |
+| TIER-6 | **Referenzgeräte** und Messwerte: Pi 5 als Untergrenze Tier L (Pi 4 optional), ein PC von ca. 2020 als Tier M; Ergebnisse je Release in `docs/benchmarks.md`. | Zahlen stehen im Repo und stammen aus reproduzierbaren Läufen. | M | M2 |
 | TIER-7 | **Ehrliche Grenzen:** Jedes Genre dokumentiert seine Tier-L-Grenzen (z. B. Einheitenzahl, Weitsicht, Weltgröße) ([6.15](#615-genre-bausteine)). | Grenzen stehen in der Doku und werden vom Benchmark geprüft. | M | M8 |
 | TIER-8 | **Textur-/Asset-Formate je Tier:** komprimierte Formate, die der Treiber unterstützt (BC auf Desktop; für GLES ETC2/ASTC je Gerät **prüfen**), Mip-Ketten, Größenstufen je Tier. | Ein Asset-Paket enthält je Tier passende Varianten oder wird beim Cook erzeugt. | S | M10 |
 
@@ -699,7 +701,7 @@ Der Weg zum Raspberry Pi (U-11 bis U-14) ist in [8.1](#81-portierungsplan-raspbe
 
 ### 8.1 Portierungsplan Raspberry Pi
 
-Ziel: FuhGlGraphics und FuhGLCore laufen auf dem Raspberry Pi 4 (und höher) im Low-Preset ([TIER-4](#43-zielplattformen-und-hardware-tiers)).
+Ziel: FuhGlGraphics und FuhGLCore laufen auf dem Raspberry Pi 5 im Low-Preset ([TIER-4](#43-zielplattformen-und-hardware-tiers)).
 Der Plan gehört in die Repos **FuhGLCore** und **FuhGlGraphics**; FuhGameEngine liefert nur die Anforderung und den Spike-Bericht.
 
 **Historische Befunde im Code** (Stand: 2026-12-07; aktueller Pi-5-Nachweis siehe [Hardwarebericht](spikes/pi5.md))
@@ -722,12 +724,12 @@ Der Plan gehört in die Repos **FuhGLCore** und **FuhGlGraphics**; FuhGameEngine
 
 | ID | Schritt | Inhalt | Aufwand | MS | Abnahme |
 | --- | --- | --- | --- | --- | --- |
-| PI-1 | **Spike** (in FuhGameEngine: `docs/spikes/pi4.md`) | Auf Pi OS (64 Bit) bauen; `unit`-Tests und Headless-Weltgenerierung laufen lassen, Zeit messen; `queryDeviceInfo().report()` ausgeben (Renderer, GL-/GLSL-Version, Extensions); prüfen: GL-3.1-Kontext, **RGBA16F-Render-Ziel vollständig?**, Instanced Arrays, Sampler-Objekte, Timer-Queries, ETC2/ASTC/BC, `ForwardRenderer`-Beispiele (`triangle`, `showcase`, `shadows`). Zum Testen darf ein Mesa-Versions-Override eingesetzt werden (nur Diagnose, nie Zielzustand; Wirkung auf V3D **ungeprüft**). | S | M0 | Bericht mit Messwerten und Empfehlung für [E-11](#e-11) |
-| PI-2 | **Plattform/Kontext** (FuhGLCore) | ARM64-Build ohne `-march=native` und ARM64-CI; Fensterklasse mit **Versions-Rückfallkette** (3.3 Core → 3.1); Wayland und X11 auf Pi OS testen; Fähigkeits-Flags in `queryDeviceInfo()` ergänzen (Float-Render-Ziele, Instanced Arrays, Timer-Query, Kompressionsformate). GLES (`EGL_OPENGL_ES_API`) **nur**, wenn der Spike es verlangt. | S–M | M1 | `triangle` und `showcase` laufen auf dem Pi 4 |
+| PI-1 | **Spike** (Pi 5 erledigt: `docs/spikes/pi5.md`; Pi 4 optional, sehr niedrige Priorität: `docs/spikes/pi4.md`) | Auf Pi OS (64 Bit) bauen; `unit`-Tests und Headless-Weltgenerierung laufen lassen, Zeit messen; `queryDeviceInfo().report()` ausgeben (Renderer, GL-/GLSL-Version, Extensions); prüfen: GL-3.1-Kontext, **RGBA16F-Render-Ziel vollständig?**, Instanced Arrays, Sampler-Objekte, Timer-Queries, ETC2/ASTC/BC, `ForwardRenderer`-Beispiele (`triangle`, `showcase`, `shadows`). Zum Testen darf ein Mesa-Versions-Override eingesetzt werden (nur Diagnose, nie Zielzustand; Wirkung auf V3D **ungeprüft**). | S | M0 | Bericht mit Messwerten und Empfehlung für [E-11](#e-11) |
+| PI-2 | **Plattform/Kontext** (FuhGLCore) | ARM64-Build ohne `-march=native` und ARM64-CI; Fensterklasse mit **Versions-Rückfallkette** (3.3 Core → 3.1); Wayland und X11 auf Pi OS testen; Fähigkeits-Flags in `queryDeviceInfo()` ergänzen (Float-Render-Ziele, Instanced Arrays, Timer-Query, Kompressionsformate). GLES (`EGL_OPENGL_ES_API`) **nur**, wenn der Spike es verlangt. | S–M | M1 | `triangle` und `showcase` laufen auf dem Pi 5 |
 | PI-3 | **Shader-Dialekt** (FuhGLCore + FuhGlGraphics) | Shader-Bibliothek erzeugt aus einer Quelle Varianten **GLSL 3.30 / 1.40 (bzw. 3.10 es)**: Präambel mit Makros für `layout(location)` (3.1: Attribut-/Fragment-Ausgabe-Bindungen vor dem Linken setzen), Präzisionsangaben für ES, Versions-Zeile. Compute-Shader (`430`) bleiben auf Tier L aus. **CI-Test:** alle Shader-Varianten kompilieren headless (llvmpipe), ohne Pi. | M | M2 | Alle Low-Tier-Shader kompilieren in der 1.40-Variante in CI |
-| PI-4 | **Low-Tier-Renderer** (FuhGlGraphics, baut auf FuhGLCore `ForwardRenderer`) | Schmale Schnittstelle (z. B. `IFrameRenderer`), die `DeferredRenderer` und neuen `LowRenderer` bedient; **dieselben `FrameData`**, damit Szene, Streaming, Wetter, Editor und MCP unverändert bleiben. Passes: eine Schattenkaskade (nur Sonne), Himmel, Gelände + Instanzen + Häuser (CPU-Culling, vorhanden), einfaches Wasser (Farbe, Fresnel, Flowmap-Normalen, **ohne** Reflexion/Refraktion), Partikel (CPU-Pfad), Nebel, Tonemap + FXAA. Ziele **RGBA8** (schmale Float-Formate nur, wenn der Spike sie bestätigt); wenige, feste Lichter statt Cluster; keine SSAO/SSR/GI/Volumetrics/TAA/Decals. `effectSupported(...)` wird um **Tier/Fähigkeiten** statt nur GL-Version erweitert. Timer-Queries im Profiler optional. | L | M2 | Referenzszene ≥ 30 FPS auf dem Pi 4 ([TIER-4](#43-zielplattformen-und-hardware-tiers)); Gameplay-Hash unverändert ([TIER-3](#43-zielplattformen-und-hardware-tiers)) |
+| PI-4 | **Low-Tier-Renderer** (FuhGlGraphics, baut auf FuhGLCore `ForwardRenderer`) | Schmale Schnittstelle (z. B. `IFrameRenderer`), die `DeferredRenderer` und neuen `LowRenderer` bedient; **dieselben `FrameData`**, damit Szene, Streaming, Wetter, Editor und MCP unverändert bleiben. Passes: eine Schattenkaskade (nur Sonne), Himmel, Gelände + Instanzen + Häuser (CPU-Culling, vorhanden), einfaches Wasser (Farbe, Fresnel, Flowmap-Normalen, **ohne** Reflexion/Refraktion), Partikel (CPU-Pfad), Nebel, Tonemap + FXAA. Ziele **RGBA8** (schmale Float-Formate nur, wenn der Spike sie bestätigt); wenige, feste Lichter statt Cluster; keine SSAO/SSR/GI/Volumetrics/TAA/Decals. `effectSupported(...)` wird um **Tier/Fähigkeiten** statt nur GL-Version erweitert. Timer-Queries im Profiler optional. | L | M2 | Referenzszene ≥ 30 FPS auf dem Pi 5 ([TIER-4](#43-zielplattformen-und-hardware-tiers)); Gameplay-Hash unverändert ([TIER-3](#43-zielplattformen-und-hardware-tiers)) |
 | PI-5 | **Inhalt skalieren** | Parameter für Weltgröße, Auflösung, Dichte, Streaming-Radius, LOD-Distanzen, Texturgrößen je Tier ([ECO-13](#616-ressourcenschonung), [U-13](#8-anforderungen-an-fuhglgraphics-upstream)); Texturformate je Gerät ([TIER-8](#43-zielplattformen-und-hardware-tiers)); `uploadBudgetMs` und Chunk-Größe für den Pi abstimmen. | S–M | M2 | Standardwelt in vertretbarer Zeit, Streaming ohne Ruckler |
-| PI-6 | **CI und Benchmarks** | ARM64-Runner (gehostet und eigener Pi 5; Pi 4 offen): Build, `unit`-Tests, Golden-Hash `worldHash` und Simulation **gleich zu x86**, Frame-Zeit der Referenzszene, Idle-Last ([QS-9](#qs-9), [QS-10](#qs-9)). | S | M0–M2 | Hashes stimmen auf x86 und ARM überein |
+| PI-6 | **CI und Benchmarks** | ARM64-Runner (gehostet und eigener Pi 5; Pi 4 optional): Build, `unit`-Tests, Golden-Hash `worldHash` und Simulation **gleich zu x86**, Frame-Zeit der Referenzszene, Idle-Last ([QS-9](#qs-9), [QS-10](#qs-9)). | S | M0–M2 | Hashes stimmen auf x86 und ARM überein |
 | PI-7 | *Optional, später:* **GLES-3.1-Backend** und **Compute auf ES 3.1** | Nur falls Desktop-GL 3.1 auf dem Pi unzuverlässig ist: `EGL_OPENGL_ES_API`, `#version 310 es`, Funktionstabellen für GLES. Danach die Compute-Pfade (Partikel, Skinning, Culling) auf `310 es` portieren, **wenn** Messungen einen Vorteil gegenüber den CPU-Pfaden zeigen. | L | nach M2 | Entscheidung per ADR |
 
 **Entscheidungsregel nach dem Spike:** Reicht ein GL-3.1-Kontext mit den benötigten Extensions und läuft der `ForwardRenderer` stabil,
@@ -758,11 +760,11 @@ Jede Entscheidung wird als kurzer **ADR** (`docs/adr/NNNN-titel.md`: Kontext, Op
 | E-4 | Gameplay-Sprache | (a) nur C++ (optional Hot-Reload als DLL); (b) + Lua; (c) + andere Sprache | **C++ zuerst; typisierte visuelle Logik ab M5 verpflichtendes Werkzeug.** Lua bleibt optionale Brücke per ADR, falls Mods/Iteration es verlangen. |
 | E-5 | Takt von Gameplay und Welt-Simulation | (a) getrennt (Welt 0,5 s, Gameplay z. B. 60 Hz); (b) gemeinsam | **(a)**. |
 | E-6 | KI-Entscheidungsmodell | Behavior Tree / Utility AI / Zustandsmaschine | **Behavior Tree** + einfache Zustandsmaschinen für Animation; Utility später. |
-| E-7 | Referenzhardware und Zielgröße | Vorgabe: ca. 6 Jahre alte PCs (Tier M) und Raspberry Pi 4+ (Tier L) | **Entschieden in Grundzügen** ([4.3](#43-zielplattformen-und-hardware-tiers)); konkrete Referenzgeräte, größte Welt und max. NPCs je Tier noch festzulegen ([TIER-6](#43-zielplattformen-und-hardware-tiers)). |
+| E-7 | Referenzhardware und Zielgröße | Vorgabe: ca. 6 Jahre alte PCs (Tier M) und Raspberry Pi 5 (Tier L; Pi 4 optional) | **Entschieden in Grundzügen** ([4.3](#43-zielplattformen-und-hardware-tiers)); konkrete Referenzgeräte, größte Welt und max. NPCs je Tier noch festzulegen ([TIER-6](#43-zielplattformen-und-hardware-tiers)). |
 | E-8 | Genre des Vertical Slice | Action-RPG, Shooter, Adventure, Aufbau-Strategie (Vorgabe: alle vier unterstützen) | **Zwei komplementäre Referenzen:** Third-Person-Seed-Welt als Techniktest (M2), eigenständiges isometrisches Dungeon-Action-RPG als Editor-/Gameplay-Abnahme (M8/M10); weitere Genres über Mini-Demos ([GEN-D](#615-genre-bausteine)). |
 | E-9 | Lizenz | siehe [LIC-1](#lic-1) | Entschieden in [ADR 0001](adr/0001-lizenz.md). |
 | E-10 | Plattform-Reihenfolge | Windows/Linux zuerst, macOS nachziehen? | Alle drei plus Linux-ARM64 in CI von Anfang an (wie FuhGlGraphics), Gamepad zuerst auf einer. |
-| <a id="e-11"></a>E-11 | **Weg zum Raspberry Pi 4** (größte offene Frage) | (a) Low-Tier-Vorwärtsrenderer auf GL 3.1/GLES 3.1 in FuhGlGraphics; (b) GLES-3.1-Backend in FuhGLCore plus Low-Tier-Renderer; (c) Vulkan (verletzt Nicht-Ziel); (d) nur Software-Rendering/GL-Versions-Überschreibung als Notlösung | Pi 5 bestätigt Desktop-GL 3.1 und Forward-Rendering; der Pi-4-Spike bleibt offen. Danach **(a)**, wenn Desktop-GL 3.1 genügt, sonst **(b)**. (d) nur zum Testen, nicht als Zielzustand. |
+| <a id="e-11"></a>E-11 | **Weg zum Raspberry Pi 4** (sehr niedrige Priorität, eventuell gestrichen) | (a) Low-Tier-Vorwärtsrenderer auf GL 3.1/GLES 3.1 in FuhGlGraphics; (b) GLES-3.1-Backend in FuhGLCore plus Low-Tier-Renderer; (c) Vulkan (verletzt Nicht-Ziel); (d) nur Software-Rendering/GL-Versions-Überschreibung als Notlösung | Pi 5 bestätigt Desktop-GL 3.1 und Forward-Rendering und ist die Referenz. Der Pi-4-Spike ist optional. Danach **(a)**, wenn Desktop-GL 3.1 genügt, sonst **(b)**. (d) nur zum Testen, nicht als Zielzustand. |
 | E-12 | Schnitt der Genre-Module | ein „Gameplay-Toolkit" oder je Genre ein Modul | Je Genre ein Modul, gemeinsame Bausteine in `gameplay` ([GEN-1](#615-genre-bausteine), [GEN-2](#615-genre-bausteine)). |
 | E-13 | Editor- und Runtime-Grenze | eigener Szenengraph, Fork oder Erweiterung des vorhandenen Editors | **Erweiterung**, getrennte Play-Sitzung und unabhängiger Player; siehe [ADR 004](adr/004-editor-first.md). |
 
@@ -773,14 +775,14 @@ Jede Entscheidung wird als kurzer **ADR** (`docs/adr/NNNN-titel.md`: Kontext, Op
 Die verbindliche Lieferreihenfolge und Abnahme stehen in der [Roadmap](roadmap.md).
 Jeder Meilenstein liefert lauffähige Beispiele, grüne CI, dokumentierte Grenzen und ab M3
 eine passende Editor- oder Datenoberfläche. M0/M1 sind vorhandene Grundlagen, keine pauschal vollständig
-abgenommenen Meilensteine; M2 läuft. Der fehlende Pi 4 verhindert nicht die weitere Entwicklung,
-bleibt aber ein offener Hardware-Abnahmepunkt.
+abgenommenen Meilensteine; M2 läuft. Der Pi 4 hat sehr niedrige Priorität und ist kein Abnahmepunkt;
+er wird eventuell gestrichen.
 
 | MS | Schwerpunkt | Abnahme (Kurzfassung) |
 | --- | --- | --- |
 | M0 | Gerüst und Plattform | Installierbares CMake-Paket und plattformübergreifende CI |
 | M1 | Laufzeit | Fenster/Headless, Fixed Step, Eingabe, Konfiguration, RNG |
-| M2 | Welt, Charaktere, Kollision | Begehbare Seed-Welt und statischer Referenzparcours, Pi-5-Smoke, Pi-4-Abnahme offen |
+| M2 | Welt, Charaktere, Kollision | Begehbare Seed-Welt und statischer Referenzparcours, Pi-5-Smoke (Pi 4 optional) |
 | M3 | FuhGameEditor und Content | Neues Projekt, Level/Prefab, Asset-Import, Generator/Overrides, isoliertes Play, Undo/Redo |
 | M4 | Physik, Eingabe, Kameras, Audio | Dynamische Objekte, Iso-/Ego-/Third-Person-Rigs, Interaktionen und Audio-Grundlage |
 | M5 | Scripting und Logikeditor | Native API und typisierte visuelle Tür-/Timer-Logik mit Headless-Ausführung |
@@ -812,9 +814,9 @@ Ausführliche Kriterien und Abhängigkeiten siehe [Referenzprojekte](reference-p
 | R-8 | **Zyklen im FuhGlGraphics-Layering** (elf Module bilden eine starke Zusammenhangskomponente laut dessen Architektur-Doku) | Hängt FuhGameEngine an einen großen Knoten | Nur an öffentliche Header binden, Guard in FuhGameEngine, Roadmap Phase 2 beobachten |
 | R-9 | **Gamepad/Cursor-Capture** fehlen in FuhGLCore (laut README nicht dokumentiert) | Eingabe-Meilenstein verzögert | [U-6](#8-anforderungen-an-fuhglgraphics-upstream) früh klären |
 | R-10 | **Bus-Faktor 1** | Fortschritt hängt an einer Person | Gute Doku, ADRs, Tests, Automatisierung (MCP/CI) |
-| <a id="r-11"></a>R-11 | **Pi 4 bietet nur GLES 3.1 bzw. nicht-konformes GL 3.1**, der vollständige Low-Tier-Pfad und Pi 4 sind noch nicht abgenommen | Die ARM-Zielplattform läuft nicht, oder nur mit großem Umbau am Renderer | **Pi-5-Befund vorhanden, Pi-4-Spike offen**, danach Entscheidung [E-11](#e-11); Low-Tier-Renderpfad ([U-11](#u-11)); Tier-L-Gameplay unabhängig von Optik halten (P10) |
+| <a id="r-11"></a>R-11 | **Pi 4 bietet nur GLES 3.1 bzw. nicht-konformes GL 3.1**, der vollständige Low-Tier-Pfad und Pi 4 sind noch nicht abgenommen | Die ARM-Zielplattform läuft nicht, oder nur mit großem Umbau am Renderer | **Pi-5-Befund vorhanden; Pi 4 nur optional** ([E-11](#e-11)); Low-Tier-Renderpfad ([U-11](#u-11)); Tier-L-Gameplay unabhängig von Optik halten (P10) |
 | R-12 | **Zielbreite** (vier Genres + alte Hardware + ARM) lässt den Umfang explodieren | Nichts wird fertig | Genre-neutraler Kern, zwei kleine komplementäre Referenzen, Genre-Module opt-in, Mini-Demos statt vollständiger Spiele, Tier-Matrix ([TIER-2](#43-zielplattformen-und-hardware-tiers)) |
-| R-13 | **Leistungsannahmen für Pi 4 sind ungemessen** (Frame-Zeit, Weltgenerierung, Speicherbandbreite) | Budgets in diesem Dokument sind zu optimistisch | Zahlen bis zum Spike als vorläufig kennzeichnen; ARM-Benchmarks in CI ([QS-9](#qs-9)) |
+| R-13 | **Leistungsannahmen für Tier L (Pi 5) sind unvollständig gemessen** (Frame-Zeit, Weltgenerierung, Speicherbandbreite) | Budgets in diesem Dokument sind zu optimistisch | Zahlen bis zum Spike als vorläufig kennzeichnen; ARM-Benchmarks in CI ([QS-9](#qs-9)) |
 | R-14 | **Determinismus über x86 und ARM** (FMA, Compiler, SIMD-Pfade) | Gleicher Seed, anderer Hash | `-ffp-contract=off` überall, `dmath`, Golden-Hash-Test auf ARM ([U-14](#8-anforderungen-an-fuhglgraphics-upstream)) |
 | R-15 | **Verschleiß von microSD/SSD** durch häufiges Schreiben | Defekte Datenträger beim Nutzer | [ECO-12](#616-ressourcenschonung), Schreibmengen messen |
 | R-16 | **Editor wird zu spät oder zu groß** | Systeme nur per C++ nutzbar oder kein nutzbares Werkzeug | M3 mit kleinem Projekt-zu-Play-Workflow; Fach-Editoren iterativ, gemeinsame Runtime-Daten, bestehende UI/Commands wiederverwenden. |
