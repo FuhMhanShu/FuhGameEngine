@@ -1,5 +1,6 @@
 """Hosted Mesa smoke: drive real editor and MCP, encode framebuffer captures."""
 import base64
+import os
 import shutil
 import hashlib
 import json
@@ -91,6 +92,11 @@ edited = capture("m3-editor-ai", ['level_select {"id":"platform"}',
 assert initial != edited, "AI transform did not change the viewport"
 dropped = capture("m3-editor-drag", [], ["--drag", "tower", "150", "300"])
 assert initial != dropped, "Drag-and-drop did not change the viewport"
+# The "Orte" tab (geo import with the interactive map); the automatic map
+# download is disabled so the smoke run stays offline and deterministic.
+os.environ["FUHGAME_EDITOR_NO_AUTO_MAP"] = "1"
+capture("editor-geo-orte", [], ["--click", "Orte"], expect="Captured real editor framebuffer")
+del os.environ["FUHGAME_EDITOR_NO_AUTO_MAP"]
 # Select the nearest proxy in the actual 3D image (not in the scene list)
 # and test the same projected geometry at smaller and wider window sizes.
 capture("editor-gizmo-select", [], ["--view-click", "310", "250"], expect='"id":"platform"')

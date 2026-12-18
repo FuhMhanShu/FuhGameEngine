@@ -46,7 +46,7 @@ project_save
 | `prop_create` | Ein Ding anlegen und mit `translation` gleich hinstellen ([Tutorial 6](06-dinge.md)) |
 | `body_create` | Ball oder Kiste anlegen (`shape`: `ball` oder `box`, optional `size`, `mass`, `bounce`, `translation`) ([Tutorial 7](07-baelle-und-ausloeser.md)) |
 | `trigger_create` | Auslöser-Zone anlegen (optional `size`, `message`, `once`, `who`, `translation`) |
-| `geo_import` | Echten Ort holen ([Tutorial 8](08-echte-orte.md)) |
+| `geo_import` | Echten Ort holen: `bbox` (vier Zahlen), `place` (Ortsname) oder `center` + `radiusMeters` ([Tutorial 8](08-echte-orte.md)) |
 | `command_undo`, `command_redo` | Rückgängig, wiederholen |
 | `command_batch` | Mehrere Befehle als einen Schritt ausführen |
 | `game_play`, `game_stop`, `game_pause` | Spielen, stoppen, anhalten |

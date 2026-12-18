@@ -1291,7 +1291,10 @@ private:
         const bool editable = !session_.play().running();
         for (ui::Widget* w : std::initializer_list<ui::Widget*>{geoPlace_, geoSearch_, geoMapZoom_, geoLoadMap_, geoId_, geoImportZoom_, geoImport_})
             w->enabled = editable;
-        if (!mapRequested_ && !geoMap_->hasImage()) { mapRequested_ = true; loadMapPreview(); }
+        if (!mapRequested_ && !geoMap_->hasImage() && !std::getenv("FUHGAME_EDITOR_NO_AUTO_MAP")) {
+            mapRequested_ = true;
+            loadMapPreview();
+        }
     }
     bool loadMapPreview() {
         if (!mapPreview_) { say("Karten-Download nicht eingerichtet (FUHGAME_PYTHON, FUHGAME_GEO_PREP_DIR)."); return false; }
@@ -3161,11 +3164,13 @@ private:
             "2. Ansicht: Ziehen dreht, Umschalt+ziehen schiebt, Mausrad zoomt. \"Übersicht\" setzt die Kamera zurück.",
             "3. Ändern: Klick ein Objekt in der 3D-Ansicht an. Wähle Schieben, Drehen oder Größe und ziehe die farbigen Griffe. Esc bricht ab.",
             "4. Dungeon: Im Reiter \"Welt\" stellst du alles ein und drückst \"Erzeugen\". \"Würfeln\" baut einen neuen.",
-            "5. Räume: Klick in der 3D-Ansicht auf einen Raum. Im Reiter \"Räume\" gibst du ihm einen Namen, "
+            "5. Echter Ort: Im Reiter \"Orte\" einen Ortnamen suchen, auf der Karte einen Bereich aufziehen "
+            "und \"Importieren\" drücken.",
+            "6. Räume: Klick in der 3D-Ansicht auf einen Raum. Im Reiter \"Räume\" gibst du ihm einen Namen, "
             "machst ihn leer oder zur Schatzkammer. Darunter legst du fest, was in den Räumen erscheint.",
-            "6. Spielen: \"Spielen\" startet das Level. Laufen mit WASD oder den Pfeilen, springen mit der "
+            "7. Spielen: \"Spielen\" startet das Level. Laufen mit WASD oder den Pfeilen, springen mit der "
             "Leertaste, Türen mit E. Gegen Bälle und Kisten laufen schiebt sie.",
-            "7. Hoppla? \"Rückgängig\" (Strg+Z) hilft immer. \"Speichern\" (Strg+S) nicht vergessen!"};
+            "8. Hoppla? \"Rückgängig\" (Strg+Z) hilft immer. \"Speichern\" (Strg+S) nicht vergessen!"};
         float y = 0.f;
         for (const char* step : steps) {
             std::istringstream lines(wrapText(step, 52));
@@ -3240,7 +3245,7 @@ private:
         generate_->text = dungeon ? "Übernehmen" : geo ? "Geo-Welt ersetzen" : "Erzeugen";
         worldNote_->text = !world ? "Noch keine Welt im Level." : dungeon ? "Jede Änderung: Rückgängig möglich."
                                   : geo ? "Echte Landschaft geladen (geo_import)."
-                                  : "Landschafts-Generator in Arbeit (siehe Roadmap).";
+                                  : "Echten Ort im Reiter \"Orte\" holen.";
         roomList_->items.clear();
         worldStats_->text = std::string{};
         roomStats_->text = "Erst im Reiter \"Welt\" einen Dungeon erzeugen.";
