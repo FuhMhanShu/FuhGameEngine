@@ -21,7 +21,23 @@ enum class GeneratorType {
     Melody,
     /// Environmental ambience: mix of Noise + occasional Tone events
     /// (birds, distant wind). For 3D world-bound sources (AUD-5).
-    Ambience
+    Ambience,
+    // --- World sounds (AUD-5). The first four are seamless loops: the last sample
+    // flows into the first without a click (circular filtering, wrapped events).
+    /// Rain loop: hiss bed + droplets; `intensity` sets the droplet density (light .. downpour).
+    Rain,
+    /// Wind loop: gusting low rumble plus a slowly wandering whistle band.
+    Wind,
+    /// Fire loop: flickering rumble, hiss and random crackles/pops.
+    Fire,
+    /// Water loop: murmuring bed plus rising bubbles; `intensity` 0 = brook .. 1 = waterfall.
+    Water,
+    /// One-shot thunder: crack (near only) + rolling rumble, darker and longer with `distanceMeters`.
+    Thunder,
+    /// Loop of sparse bird phrases (chirps with vibrato); `intensity` sets how busy it is.
+    Birds,
+    /// Loop of a cricket chorus (pulsed 4-5 kHz chirps), the night counterpart of Birds.
+    Crickets
 };
 
 /// Parameters for the sound generator. All fields have sensible defaults.
@@ -50,6 +66,12 @@ struct GeneratorParams {
 
     // Ambience:
     float eventProbability = 0.1f; ///< chance of a Tone event per second
+
+    // World sounds (Rain, Wind, Fire, Water, Thunder, Birds, Crickets):
+    float intensity = 0.5f;        ///< 0..1: density/heaviness of the texture (meaning per type, see GeneratorType)
+    float distanceMeters = 500.0f; ///< Thunder: distance of the strike (darker, longer, quieter crack when far)
+    /// Peak the result is normalised to (0 = leave as generated). Impact/Tone/... keep 0.8.
+    float normalizePeak = 0.8f;
 };
 
 /// Procedural sound generator: creates Sound objects without asset files.
@@ -80,6 +102,29 @@ public:
     /// Convenience: generate ambience (noise bed + sparse events).
     static Sound ambience(float durationSeconds = 10.0f, uint64_t seed = 42,
                           unsigned sampleRate = 44100);
+
+    // --- World sounds (AUD-5): all deterministic per seed, mono unless noted.
+    /// Seamless rain loop (stereo, decorrelated channels). intensity 0.. light drizzle, 1 = downpour.
+    static Sound rain(float intensity, float durationSeconds = 4.0f, uint64_t seed = 42,
+                      unsigned sampleRate = 22050);
+    /// Seamless wind loop (stereo). intensity 0 = breeze, 1 = gale.
+    static Sound wind(float intensity, float durationSeconds = 6.0f, uint64_t seed = 42,
+                      unsigned sampleRate = 22050);
+    /// Seamless fire loop (mono, it is a point source). intensity 0 = embers, 1 = bonfire.
+    static Sound fire(float intensity, float durationSeconds = 4.0f, uint64_t seed = 42,
+                      unsigned sampleRate = 22050);
+    /// Seamless water loop (mono). intensity 0 = brook, 1 = waterfall.
+    static Sound water(float intensity, float durationSeconds = 4.0f, uint64_t seed = 42,
+                       unsigned sampleRate = 22050);
+    /// One-shot thunder at `distanceMeters` (mono). Longer and darker the farther away.
+    static Sound thunder(float distanceMeters, float durationSeconds = 6.0f, uint64_t seed = 42,
+                         unsigned sampleRate = 22050);
+    /// Seamless bird phrases loop (mono).
+    static Sound birds(float intensity = 0.5f, float durationSeconds = 10.0f, uint64_t seed = 42,
+                       unsigned sampleRate = 22050);
+    /// Seamless cricket chorus loop (mono).
+    static Sound crickets(float intensity = 0.5f, float durationSeconds = 8.0f, uint64_t seed = 42,
+                          unsigned sampleRate = 22050);
 };
 
 } // namespace fuhgame::audio
