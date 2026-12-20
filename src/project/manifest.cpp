@@ -126,6 +126,13 @@ bool validateManifest(const Manifest& manifest, std::string& error) {
             return fail(error, "Invalid or duplicate asset ID: " + asset.id);
         if (!validPath(asset.path) || !assetPaths.insert(asciiLower(asset.path)).second)
             return fail(error, "Invalid or duplicate asset path: " + asset.path);
+        if (!asset.category.empty() && (!validId(asset.category) || asset.category.size() > 32))
+            return fail(error, "Invalid category of asset " + asset.id + " (use a short lowercase ID)");
+        if (asset.tags.size() > 12) return fail(error, "Asset " + asset.id + " has more than 12 tags");
+        std::set<std::string> tags;
+        for (const auto& tag : asset.tags)
+            if (!validId(tag) || tag.size() > 32 || !tags.insert(tag).second)
+                return fail(error, "Invalid or duplicate tag of asset " + asset.id + ": " + tag);
     }
     return true;
 }
@@ -137,8 +144,9 @@ bool decodeManifest(const std::string& json, Manifest& output, std::string& erro
     if (!fuhglgraphics::io::parseJson(json, root, &error) || !uniqueObjectKeys(json, error)) return false;
     if (!root.isObject()) return fail(error, "Expected a project JSON object");
     const auto& version = root.at("formatVersion");
-    if (!version.isNumber() || version.asNumber() != Manifest::currentFormatVersion)
+    if (!version.isNumber() || (version.asNumber() != 1 && version.asNumber() != Manifest::currentFormatVersion))
         return fail(error, "Unsupported project format version");
+    const bool legacy = version.asNumber() == 1;
     if (!exactFields(root, {"formatVersion", "projectId", "name", "engineVersion",
                             "startLevel", "modules", "assets"}))
         return fail(error, "Missing or unknown project manifest fields");
@@ -147,7 +155,7 @@ bool decodeManifest(const std::string& json, Manifest& output, std::string& erro
         !root.at("assets").isArray() ||
         (!root.at("startLevel").isNull() && !root.at("startLevel").isString()))
         return fail(error, "Unexpected project manifest field type");
-    Manifest candidate;
+    Manifest candidate; // formatVersion is already the current one: v1 is migrated
     candidate.projectId = root.at("projectId").str;
     candidate.name = root.at("name").str;
     candidate.engineVersion = root.at("engineVersion").str;
@@ -159,10 +167,22 @@ bool decodeManifest(const std::string& json, Manifest& output, std::string& erro
         candidate.modules.push_back(module.str);
     }
     for (const auto& asset : root.at("assets").arr) {
-        if (!exactFields(asset, {"id", "path"}) || !asset.at("id").isString() ||
-            !asset.at("path").isString())
+        if (!asset.isObject()) return fail(error, "Expected asset object with id and path strings");
+        for (const auto& field : asset.obj)
+            if (field.first != "id" && field.first != "path" && (legacy || (field.first != "category" && field.first != "tags")))
+                return fail(error, "Expected asset object with id and path strings");
+        if (!asset.at("id").isString() || !asset.at("path").isString() ||
+            (asset.contains("category") && !asset.at("category").isString()) ||
+            (asset.contains("tags") && !asset.at("tags").isArray()))
             return fail(error, "Expected asset object with id and path strings");
-        candidate.assets.push_back({asset.at("id").str, asset.at("path").str});
+        AssetReference reference{asset.at("id").str, asset.at("path").str, {}, {}};
+        if (asset.contains("category")) reference.category = asset.at("category").str;
+        if (asset.contains("tags"))
+            for (const auto& tag : asset.at("tags").arr) {
+                if (!tag.isString()) return fail(error, "Expected tag strings");
+                reference.tags.push_back(tag.str);
+            }
+        candidate.assets.push_back(std::move(reference));
     }
     if (!validateManifest(candidate, error)) return false;
     output = std::move(candidate);
@@ -186,12 +206,34 @@ bool encodeManifest(const Manifest& manifest, std::string& output, std::string& 
         Json reference = objectValue();
         reference.obj["id"] = stringValue(asset.id);
         reference.obj["path"] = stringValue(asset.path);
+        if (!asset.category.empty()) reference.obj["category"] = stringValue(asset.category);
+        if (!asset.tags.empty()) {
+            reference.obj["tags"] = arrayValue();
+            for (const auto& tag : asset.tags) reference.obj["tags"].arr.push_back(stringValue(tag));
+        }
         root.obj["assets"].arr.push_back(std::move(reference));
     }
     auto encoded = fuhglgraphics::io::writeJson(root) + "\n";
     if (encoded.size() > maxManifestBytes) return fail(error, "Project manifest exceeds 1 MiB");
     output = std::move(encoded);
     return true;
+}
+
+std::string assetCategory(const AssetReference& asset) {
+    if (!asset.category.empty()) return asset.category;
+    const auto lower = asciiLower(asset.path);
+    const auto ends = [&](const char* suffix) {
+        const std::string tail = suffix;
+        return lower.size() >= tail.size() && lower.compare(lower.size() - tail.size(), tail.size(), tail) == 0;
+    };
+    const auto starts = [&](const char* prefix) { return lower.rfind(prefix, 0) == 0; };
+    if (ends(".wav") || ends(".ogg") || ends(".sound.json")) return "ton";
+    if (starts("prefabs/game/")) return "physik";
+    if (starts("prefabs/props/")) return "props";
+    if (starts("prefabs/")) return "bausteine";
+    if (ends(".png") || ends(".jpg") || ends(".jpeg")) return "bild";
+    if (ends("_osm.json")) return "karte";
+    return "sonstiges";
 }
 
 bool resolveProjectFile(const fs::path& projectRoot, const std::string& relativePath,

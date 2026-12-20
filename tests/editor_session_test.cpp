@@ -259,6 +259,101 @@ bool propChecks(const fs::path& source) {
                reopened.manifest().assets.size() == 3, "Reopen with props")) return false;
     return true;
 }
+// Shared setup for the small genre-neutral physics examples (P4.7): copy the
+// project, open it, run physics_check and play it headless.
+struct ExampleRun {
+    TempDir temporary;
+    ed::Session session;
+    Json response;
+    std::string error;
+    bool call(const std::string& command) { return session.console(command, response, error); }
+    bool check(bool ok, const char* message) {
+        if (!ok) std::cerr << message << ": " << error << " / " << fuhglgraphics::io::writeJson(response) << '\n';
+        return ok;
+    }
+    bool open(const fs::path& source, const char* tag) {
+        temporary.path = makeTemp(tag);
+        if (temporary.path.empty()) return false;
+        fs::copy(source, temporary.path, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+        return session.open(temporary.path, error) && call("physics_check") && response.at("ok").asBool();
+    }
+    Json center(const std::string& placement) {
+        for (const auto& body : response.at("bodies").at("list").arr)
+            if (body.at("placement").str == placement) return body.at("center");
+        return Json{};
+    }
+};
+
+// Asset browser data: manifest v2 categories and tags, asset_list/asset_info
+// (the same filter the editor shows), asset_set_info with undo, missing files.
+bool assetBrowserChecks(const fs::path& source) {
+    ExampleRun run;
+    const auto call = [&](const std::string& command) { return run.call(command); };
+    if (!run.check(run.open(source, "fuhgame-asset-browser-test-") && run.session.manifest().formatVersion == 2,
+                   "Open the v1 fixture as v2")) return false;
+    std::string furniture;
+    if (!run.check(call(R"(prop_catalog {"era":"medieval"})"), "Catalog")) return false;
+    for (const auto& item : run.response.at("kinds").arr)
+        if (item.at("family").str == "furniture") { furniture = item.at("kind").str; break; }
+    if (!run.check(!furniture.empty() &&
+                   call(R"(prop_create {"era":"medieval","kind":"crate","seed":3,"translation":[0,0,-2]})") &&
+                   call(R"(prop_create {"era":"antique","kind":"amphora","seed":1})") &&
+                   call(R"(prop_create {"era":"medieval","kind":")" + furniture + R"(","seed":5})"), "Create props")) return false;
+    if (!run.check(call(R"(asset_list {"category":"kisten"})") && run.response.at("assets").size() == 2 &&
+                   call(R"(asset_list {"query":"CRATE"})") && run.response.at("assets").size() == 1 &&
+                   run.response.at("assets")[0].at("category").str == "kisten" &&
+                   run.response.at("assets")[0].at("tags")[0].str == "medieval" &&
+                   call(R"(asset_list {"tag":"antique"})") && run.response.at("assets").size() == 1 &&
+                   call(R"(asset_list {"category":"moebel"})") && run.response.at("assets").size() == 1 &&
+                   call(R"(asset_list {"category":"gibt-es-nicht"})") && run.response.at("assets").size() == 0 &&
+                   !call(R"(asset_list {"colour":"red"})") && !call(R"(asset_list {"query":3})"),
+                   "asset_list filters by category, tag and text")) return false;
+    // Counts cover the whole project; files are classified by kind when no category is set.
+    int total = 0;
+    bool physics = false;
+    if (!run.check(call("asset_list {}"), "List all")) return false;
+    for (const auto& entry : run.response.at("categories").arr) {
+        total += int(entry.at("count").number);
+        physics = physics || entry.at("category").str == "physik";
+    }
+    if (!run.check(total == int(run.session.manifest().assets.size()) && physics &&
+                   run.response.at("assets").size() == run.session.manifest().assets.size(), "Category counts")) return false;
+    // asset_info: usage and size.
+    if (!run.check(call(R"(asset_info {"id":"medieval-crate-3"})") && run.response.at("usedBy").size() == 1 &&
+                   run.response.at("usedBy")[0].str == "medieval-crate-3-1" && run.response.at("bytes").number > 50 &&
+                   run.response.at("present").asBool(false) && !call(R"(asset_info {"id":"nope"})") &&
+                   !call("asset_info {}"), "asset_info")) return false;
+    // Edit metadata: undoable, validated, automatic category with an empty string.
+    if (!run.check(call(R"(asset_set_info {"id":"medieval-crate-3","category":"truhen","tags":["holz","alt"]})") &&
+                   call(R"(asset_list {"category":"truhen","tag":"holz"})") && run.response.at("assets").size() == 1, "Set category and tags") ||
+        !run.check(!call(R"(asset_set_info {"id":"medieval-crate-3","category":"Möbel!"})") &&
+                   !call(R"(asset_set_info {"id":"medieval-crate-3","tags":["a","a"]})") &&
+                   !call(R"(asset_set_info {"id":"medieval-crate-3"})") && !call(R"(asset_set_info {"id":"nope","tags":[]})"),
+                   "Invalid metadata is rejected")) return false;
+    if (!run.check(call("command_undo") && call(R"(asset_info {"id":"medieval-crate-3"})") &&
+                   run.response.at("category").str == "kisten" && run.response.at("tags").size() == 2 &&
+                   run.response.at("tags")[0].str == "medieval", "Undo restores the metadata") ||
+        !run.check(call("command_redo") && call(R"(asset_set_info {"id":"medieval-crate-3","category":""})") &&
+                   call(R"(asset_info {"id":"medieval-crate-3"})") && run.response.at("category").str == "props" &&
+                   !run.response.at("categoryExplicit").asBool(true), "Empty category means automatic")) return false;
+    // A missing file is shown, not hidden.
+    fs::remove(run.temporary.path / "prefabs/props/antique-amphora-1.json");
+    if (!run.check(call(R"(asset_list {"query":"amphora"})") && run.response.at("assets").size() == 1 &&
+                   !run.response.at("assets")[0].at("present").asBool(true) &&
+                   run.response.at("assets")[0].at("problem").str.find("antique-amphora-1") != std::string::npos &&
+                   call(R"(asset_info {"id":"antique-amphora-1"})") && !run.response.at("present").asBool(true) &&
+                   run.response.at("bytes").type == Json::Type::Null, "Missing asset is reported")) return false;
+    // Save writes v2 with the metadata; the project reloads unchanged.
+    if (!run.check(call(R"(asset_set_info {"id":"medieval-crate-3","category":"truhen","tags":["holz"]})") && call("project_save"), "Save")) return false;
+    ed::Session reopened;
+    if (!run.check(reopened.open(run.temporary.path, run.error) && reopened.manifest().formatVersion == 2, "Reopen")) return false;
+    const auto& assets = reopened.manifest().assets;
+    const auto crate = std::find_if(assets.begin(), assets.end(), [](const auto& a) { return a.id == "medieval-crate-3"; });
+    return run.check(crate != assets.end() &&
+                     crate->category == "truhen" && crate->tags == std::vector<std::string>{"holz"} &&
+                     fileText(run.temporary.path / "project.json").find("\"formatVersion\": 2") != std::string::npos,
+                     "Reload keeps categories and tags");
+}
 // Runtime building blocks: body_create / trigger_create write prefabs with
 // physics.body / trigger.zone components; play runs let bodies fall and
 // zones fire once with their message.
@@ -1420,31 +1515,6 @@ bool physicsDemoChecks(const fs::path& source) {
                  "Playing the demo keeps the level file");
 }
 
-// Shared setup for the small genre-neutral physics examples (P4.7): copy the
-// project, open it, run physics_check and play it headless.
-struct ExampleRun {
-    TempDir temporary;
-    ed::Session session;
-    Json response;
-    std::string error;
-    bool call(const std::string& command) { return session.console(command, response, error); }
-    bool check(bool ok, const char* message) {
-        if (!ok) std::cerr << message << ": " << error << " / " << fuhglgraphics::io::writeJson(response) << '\n';
-        return ok;
-    }
-    bool open(const fs::path& source, const char* tag) {
-        temporary.path = makeTemp(tag);
-        if (temporary.path.empty()) return false;
-        fs::copy(source, temporary.path, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
-        return session.open(temporary.path, error) && call("physics_check") && response.at("ok").asBool();
-    }
-    Json center(const std::string& placement) {
-        for (const auto& body : response.at("bodies").at("list").arr)
-            if (body.at("placement").str == placement) return body.at("center");
-        return Json{};
-    }
-};
-
 bool physicsHingesChecks(const fs::path& source) {
     ExampleRun run;
     if (!run.check(run.open(source, "fuhgame-physics-hinges-test-") && run.session.level().joints.size() == 2,
@@ -1602,7 +1672,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
-    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !bodyInspectorChecks(argv[1]) || !materialChecks(argv[1]) || !colliderChecks(argv[1]) || !jointChecks(argv[1]) || !jointGeometryChecks(argv[1]) || !physicsDebugChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !physicsAssistChecks(argv[1]) || !physicsDemoChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !physicsHingesChecks(fs::path(argv[1]).parent_path() / "physics_hinges") || !physicsDominoChecks(fs::path(argv[1]).parent_path() / "physics_domino") || !audioSourceChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
+    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !bodyInspectorChecks(argv[1]) || !materialChecks(argv[1]) || !colliderChecks(argv[1]) || !jointChecks(argv[1]) || !jointGeometryChecks(argv[1]) || !physicsDebugChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !physicsAssistChecks(argv[1]) || !physicsDemoChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !assetBrowserChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !physicsHingesChecks(fs::path(argv[1]).parent_path() / "physics_hinges") || !physicsDominoChecks(fs::path(argv[1]).parent_path() / "physics_domino") || !audioSourceChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;
@@ -1623,7 +1693,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 52, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 55, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);
