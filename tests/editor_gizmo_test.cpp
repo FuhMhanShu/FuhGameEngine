@@ -24,6 +24,17 @@ int main() {
     const auto rotated=g::boxHit(ray,m::rotateY(m::radians(90.f))*m::scale({3,1,.5f}));
     CHECK(rotated && near(*rotated,8.2));
     CHECK(!g::boxHit(ray,m::scale({0,1,1})));
+    {
+        // A long box turned 90 degrees about Y: a ray along Z hits its long side,
+        // a ray that only the unturned box would catch misses it.
+        const auto turned=m::fromAxisAngle(m::radians(90.f),{0,1,0});
+        const auto side=g::orientedBoxHit(ray,{0,0,0},{2.f,.5f,.25f},turned);
+        CHECK(side && near(*side,8.f)); // the long side now spans z -2..2: first face at z=+2
+        const m::Ray offAxis{{1.5f,0,10},{0,0,-1}};
+        CHECK(g::aabbHit(offAxis,{-2.f,-.5f,-.25f},{2.f,.5f,.25f})); // the old unturned test would hit
+        CHECK(!g::orientedBoxHit(offAxis,{0,0,0},{2.f,.5f,.25f},turned)); // the turned box is not there
+        CHECK(g::orientedBoxHit(ray,{0,0,0},{2.f,.5f,.25f},m::Quat{}) && near(*g::orientedBoxHit(ray,{0,0,0},{2.f,.5f,.25f},m::Quat{}),9.75)); // unturned: the thin end faces the ray
+    }
     CHECK(near(*g::sphereHit(ray,{0,0,3},2),5));
     CHECK(!g::sphereHit(ray,{5,0,3},2));
     fuhgl::render::MeshData triangle;

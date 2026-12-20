@@ -58,6 +58,11 @@ inline std::optional<float> boxHit(const math::Ray& ray, const math::Mat4& matri
     if (!scene::rayIntersectAabb(local, half*(-1.f), half, distance)) return {};
     return distance;
 }
+/// Exact hit on a rotated box of the given half extents around `center`
+/// (a physics body or trigger zone), not on its axis-aligned hull.
+inline std::optional<float> orientedBoxHit(const math::Ray& ray, math::Vec3 center, math::Vec3 half, math::Quat orientation) {
+    return boxHit(ray, math::translate(center)*math::toMat4(orientation), half);
+}
 inline std::optional<float> aabbHit(const math::Ray& ray, math::Vec3 lo, math::Vec3 hi) {
     float distance;
     if (!scene::rayIntersectAabb({ray.origin,ray.dir},lo,hi,distance)) return {};

@@ -452,8 +452,8 @@ gedrehter Startkörper nur nativ, Strahl durch die Ecke der umschließenden Box
 trifft nur den CPU-Rückfall). Lokal 23/23 Unit-Tests mit und ohne Bullet,
 Player-Smokes (Geo, Editor-Demo, Dungeon, Halterungsprojekt) und Editor-EGL-Smoke.
 
-Offen: Sensor-/Rotations-CCD und die Auswahl per Klick im
-Editor, die für Körper noch die ungedrehte Box testet. Die Follower-AABBs
+Offen: Sensor-/Rotations-CCD. Die Klick-Auswahl im Editor trifft gedrehte
+Körper und gedrehte Zonen als gedrehte Box (`orientedBoxHit`). Die Follower-AABBs
 bleiben für den Leichtbau-Solver und als CPU-Rückfall.
 
 ## P2 – schnelle Körper: Continuous Collision Detection (vierte Lieferung)
