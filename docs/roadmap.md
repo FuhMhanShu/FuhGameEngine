@@ -16,7 +16,7 @@ Die [Nachweisübersicht](traceability.md) trennt vorhandene Tests von geplanten 
 | M4 · Laufzeitbausteine | dynamische Körper, Trigger, Raycasts, Kamera (Iso/Ego/Third), Input-Kontexte, Audio, Debug | Ball/Objekt fällt und kollidiert, Trigger löst einmal aus, Controller/Kamera wechseln, Sound spielt; Editor-Parameter |
 | M5 · Logik | Native Gameplay-API, typisierter Logikgraph, Timer/Events, Debugger, registrierte Knoten | Schalter/Tür/Timer ohne C++-Änderung erstellen; gleiche Ereignisse Headless, Play und Player |
 | M6 · Navigation/KI | Navmesh/Grid für statische Levels und Chunks, Klick-Bewegung, Steuerung, NPCs, Verhalten | Dungeonraum und Seed-Welt navigierbar; Pfad um Wand und durch Tür; deterministischer Verhaltenstest |
-| M7 · Fach-Editoren | Animation/Marker/IK, UI-Layouts, Partikel/Decals/Licht und Audio | HUD skaliert, Angriff blendet und feuert Marker; Effekt/Sound im Editor konfigurieren und im Player auslösen |
+| M7 · Fach-Editoren | Animation/Marker/IK, UI-Layouts, universeller VFX-/Audioeditor (mehrschichtige visuelle Effekte) | HUD skaliert, Angriff blendet und feuert Marker; Feuer, Zauber und frei gestaltete Effekte im Editor konfigurieren, speichern und im Player auslösen |
 | M8 · Gameplay-Module | Fähigkeiten, Attribute, Ausrüstung, Beute, Kampf, Dialoge/Quests/Encounter, weitere Genre-Bausteine | Eigenständige isometrische Dungeon-RPG-Referenz mit eigenem Inhalt; keine RPG-Abhängigkeit im Engine-Kern |
 | M9 · Persistenz/Netzwerk | Versionierte Spielstände, Snapshots, Migrationen, optionale Koop-/Netzwerkadapter | Save/Load-Roundtrip mit Inventar, Dungeon und authored Level; Netzwerk optional, Einzelspieler funktioniert alleine |
 | M10 · Auslieferung | Projektvorlagen, Build-/Export-Panel, Cook, Player, Releases, Genre-Demos | Aus Editor exportiertes Spiel startet ohne Editor oder Quell-Assets; reproduzierbare Builds, Tier-Tests und Lizenzhinweise |
@@ -291,7 +291,42 @@ Tutorials [24](tutorials/24-spielregeln.md), [25](tutorials/25-spielstaende.md),
    in der Welt, gemerkte Körper und Türen je Level, Bearbeiten von `game.json` mit Undo und
    eigener Seite im Editor.
 
-Nächste sinnvolle Schritte: M7 (Animationsgraph, UI-Layouts, Spielfigur als Mensch), M8
+<a id="m7-vfx"></a>
+
+## M7 – Universeller visueller Effekt-Editor (VFX-1–VFX-5, ED-14; geplant 20.12.2026)
+
+Ziel: eindrucksvolle, mehrschichtige Effekte ohne Programmierung erstellen, bearbeiten und
+wiederverwenden, z. B. mächtige Zauber in einem Action-RPG, Feuer, Explosionen, Maschinenfunken,
+Rauch, Wetter, Heilung, Portale oder atmosphärische Effekte. Ein Zauber ist ein Anwendungsfall,
+kein fest verdrahtetes Genre oder eine Pflichtmechanik.
+
+- **Einsteiger:** Vorlagen mit Live-3D-Vorschau und wenigen verständlichen Reglern (Farbe, Größe,
+  Dauer, Tempo, Intensität); Platzierung in der Welt oder Bindung an ein Ereignis mit wenigen Klicks.
+- **Experten:** frei kombinierbare Effekt-Schichten, Emitter und Meshes, Kurven und Zeitachsen,
+  Texturen/Materialien, Spawn-Bursts, Trails/Strahlen, Leuchten/Licht, Rauch, Decals und Sound.
+  Mehrphasige Effekte können Aufladung, Auslösung, Flug, Einschlag und Ausklingen koordinieren.
+- **Integration:** eigene versionierte Effekt-Assets im bestehenden Projekt-/Asset-System,
+  Objekt- und Knochen-Anker, Vorschau/Player mit derselben Laufzeit, gemeinsame validierte GUI-/MCP-
+  Commands und Undo/Redo. Gameplay-Regeln (Schaden, Treffer, Heilung) bleiben separat von der Optik.
+- **Technik:** FuhGlGraphics stellt die wiederverwendbaren Render-, Partikel-, Material-, Licht-,
+  Decal- und Trail-Bausteine bereit und erweitert sie nur bei konkretem Bedarf; FuhGameEngine
+  besitzt Effekt-Assets, Fach-Editor, Ereignisbindung, Laufzeit-Lebenszyklus, Audio und Export.
+  Kein zweiter Renderer und keine doppelte Asset-Verwaltung.
+- **Skalierbarkeit:** GPU-Effekte nur bei gemessener Unterstützung; CPU-/vereinfachte Rückfälle
+  für Pi 5 und WebGL 2, Pools, Budgets, LOD; Intensitäts-, Flacker- und Kamerawackel-Optionen.
+
+| Inkrement | Lieferung | Abnahme |
+| --- | --- | --- |
+| VFX-A | Asset-Format, Validierung, AssetDatabase, Parameter und Laufzeit-Lebenszyklus (VFX-1/4) | Headless-Roundtrip, fehlende Assets, Start/Stop, Pooling, Cleanup bei Levelwechsel, Export |
+| VFX-B | Einfacher visueller Emitter-/Schichten-Baukasten mit Vorschau und Vorlagen (VFX-2, ED-14) | Feuer und Funken ohne Code bearbeiten, GUI/MCP/Undo/Redo, Screenshot und Tutorial |
+| VFX-C | Zeitachsen, Kurven, Trails/Strahlen, Meshes, Lichtpulse und optionale erweiterte Renderer-Effekte (VFX-3) | Spektakulärer mehrphasiger Zauber mit eigener Optik, zusätzlich ein nicht-magisches Beispiel |
+| VFX-D | Ereignis-/Animationsbindungen, Sound, Anker (VFX-4) | Spielregel oder Treffer-Marker startet Effekt; Vorschau und Player verwenden dieselben Daten; Gameplay unverändert ohne VFX |
+| VFX-E | Profilierung, Budgets, Qualitätsstufen, barriereärmere Optionen und Web-/Pi-5-Fallback (VFX-5) | Gemessene Stressszene und dokumentierte Rückfälle; Unit-, Integrations-, Browser-/Hardware-Smokes soweit verfügbar |
+
+Jedes Inkrement separat mit dokumentierten Grenzen, Unit-Tests, ggf. Player-/Editor-Smoke,
+Tutorials und echten Screenshots. Kein Anspruch auf vollständige Grafikparität ohne Messungen.
+
+Nächste sinnvolle Schritte: M7 (Animationsgraph, UI-Layouts, Spielfigur als Mensch und universeller Effekt-Editor), M8
 (Inventar-Bildschirm, Dialoge/Quests, Kampfwerte aus den vorhandenen Bausteinen) und M4-Reste
 (Input-Kontexte, Audio-Bedienung im Editor).
 
