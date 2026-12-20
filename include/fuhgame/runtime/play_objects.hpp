@@ -7,6 +7,7 @@
 #include <fuhgl/render/mesh.hpp>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -137,6 +138,9 @@ public:
     static fuhgl::render::MeshData characterMesh(const physics::CharacterSettings& settings, bool capsule);
     /// World box of a trigger component (bottom center at the node origin).
     static physics::Aabb triggerBounds(const project::PlacedGameObject& object) noexcept;
+    /// The exact oriented box of a rotated trigger zone (turning about the
+    /// bottom-centre origin); empty for an unrotated zone, whose box is `triggerBounds`.
+    static std::optional<physics::OrientedBox> triggerShape(const project::PlacedGameObject& object) noexcept;
 
 private:
     bool stepImpl(physics::CollisionWorld& world, float seconds, fuhgl::math::Vec3 feet,

@@ -3008,11 +3008,15 @@ private:
         return mesh;
     }
     /// Twelve thin bars along the edges of a trigger zone (bars_ is a unit cube).
-    void addZoneEdges(const fuhgame::physics::Aabb& b, const fuhgl::render::Mesh& mesh, std::vector<fuhgl::render::DrawItem>& draws) const {
-        const math::Vec3 lo = b.minimum, hi = b.maximum, size = hi - lo;
+    void addZoneEdges(const fuhgame::physics::Aabb& b, const fuhgl::render::Mesh& mesh, std::vector<fuhgl::render::DrawItem>& draws,
+                      const fuhgame::physics::OrientedBox* oriented = nullptr) const {
+        // A rotated zone is drawn in its own frame, so the outline matches what the game tests.
+        const math::Mat4 frame = oriented ? math::translate(oriented->center) * math::toMat4(oriented->orientation) : math::Mat4{};
+        const math::Vec3 lo = oriented ? -oriented->halfExtents : b.minimum, hi = oriented ? oriented->halfExtents : b.maximum;
+        const math::Vec3 size = hi - lo;
         const float t = std::clamp(std::min({size.x, size.y, size.z}) * 0.03f, 0.02f, 0.06f);
         auto bar = [&](math::Vec3 center, math::Vec3 extent) {
-            draws.push_back({&mesh,nullptr,math::translate(center) * math::scale(extent)});
+            draws.push_back({&mesh,nullptr,frame * math::translate(center) * math::scale(extent)});
         };
         for (float y : {lo.y, hi.y})
             for (float z : {lo.z, hi.z}) bar({(lo.x+hi.x)*0.5f, y, z}, {size.x + t, t, t});
@@ -3089,7 +3093,7 @@ private:
                 const auto& triggers = running->triggers();
                 // Children can see instantly when a zone detects a pawn/ball.
                 const auto& outline = triggers.occupied(i) ? triggerOccupied_ : triggers.spent(i) ? triggerSpent_ : triggerBar_;
-                addZoneEdges(triggers.zone(i).bounds, outline, draws);
+                addZoneEdges(triggers.zone(i).bounds, outline, draws, triggers.zone(i).oriented ? &*triggers.zone(i).oriented : nullptr);
             }
         }
         std::map<std::string, math::Vec3> restCenters;
