@@ -79,6 +79,7 @@ static void testRiver() {
     fgwater::River river;
     for (int i = 0; i < 40; ++i) {
         fgwater::RiverPoint pt;
+        pt.discharge = 5.1f; // m^3/s
         pt.pos = {static_cast<float>(i) * 1.5f, 0.0f, 0.0f};
         pt.distance = static_cast<float>(i) * 1.5f;
         pt.speed = 1.0f;
@@ -88,8 +89,8 @@ static void testRiver() {
     }
     fgwater::Waterfall fall;
     fall.base = {30.0f, -5.0f, 0.0f};
-    fall.power = 500000.0f; // 500 kW
-    fall.sprayRadius = 4.0f;
+    fall.height = 10.0f;    // 9810 * 5.1 m^3/s * 10 m = about 500 kW
+    fall.pathIndex = 20;
     river.falls.push_back(fall);
 
     const auto emitters = riverEmittersFrom(river, 100, 25.0f);
@@ -103,8 +104,10 @@ static void testRiver() {
     for (const auto& e : emitters) CHECK(e.minDistance < e.maxDistance);
 
     fgwater::Waterfall trickle;
-    trickle.power = 800.0f;
-    CHECK(waterfallEmitterFrom(0, trickle).loudness == 0.0f);
+    trickle.height = 2.0f;
+    CHECK(waterfallEmitterFrom(0, trickle, 0.01f).loudness == 0.0f);        // 200 W: a trickle
+    CHECK(waterfallEmitterFrom(0, trickle, 30.0f).loudness > 0.5f);        // a flood over a small step
+    CHECK(waterfallEmitterFrom(0, trickle, -1.0f).loudness == 0.0f);       // bad input stays silent
 }
 
 int main() {

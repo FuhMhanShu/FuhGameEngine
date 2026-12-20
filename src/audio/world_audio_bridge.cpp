@@ -50,13 +50,14 @@ std::vector<FireEmitter> fireEmittersFrom(const std::vector<fuhglgraphics::rende
     return out;
 }
 
-WaterEmitter waterfallEmitterFrom(std::uint32_t id, const fuhglgraphics::water::Waterfall& fall) {
+WaterEmitter waterfallEmitterFrom(std::uint32_t id, const fuhglgraphics::water::Waterfall& fall, float dischargeM3s) {
     WaterEmitter e;
     e.id = id;
     e.position = {fall.base.x, fall.base.y, fall.base.z};
-    // power in W: 1 kW (a trickle) -> 0, 1 MW (a big fall) -> 1
-    e.loudness = clamp01(std::log10(std::max(fall.power, 1.0f) / 1000.0f) / 3.0f);
-    e.minDistance = std::max(3.0f, fall.sprayRadius);
+    const float power = 9810.0f * std::max(0.0f, dischargeM3s) * std::max(0.0f, fall.height); // rho g Q h in W
+    // 1 kW (a trickle) -> 0, 1 MW (a big fall) -> 1
+    e.loudness = clamp01(std::log10(std::max(power, 1.0f) / 1000.0f) / 3.0f);
+    e.minDistance = std::max(3.0f, 0.4f * fall.height); // the pool and its spray
     e.maxDistance = 30.0f + 150.0f * e.loudness;
     return e;
 }
@@ -65,7 +66,12 @@ std::vector<WaterEmitter> riverEmittersFrom(const fuhglgraphics::water::River& r
                                             float spacingMeters) {
     std::vector<WaterEmitter> out;
     std::uint32_t id = idBase;
-    for (const auto& fall : river.falls) out.push_back(waterfallEmitterFrom(id++, fall));
+    for (const auto& fall : river.falls) {
+        const float q = fall.pathIndex >= 0 && static_cast<std::size_t>(fall.pathIndex) < river.path.size()
+                            ? river.path[static_cast<std::size_t>(fall.pathIndex)].discharge
+                            : 0.0f;
+        out.push_back(waterfallEmitterFrom(id++, fall, q));
+    }
 
     float sinceLast = spacingMeters; // the first sample gets an emitter
     float prevDistance = 0.0f;

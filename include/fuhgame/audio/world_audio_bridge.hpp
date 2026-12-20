@@ -25,8 +25,9 @@ FireEmitter fireEmitterFrom(std::uint32_t id, const fuhglgraphics::render::FireS
 /// position on a 4 m grid, so a fire keeps its voice while the list reorders itself every step.
 std::vector<FireEmitter> fireEmittersFrom(const std::vector<fuhglgraphics::render::FireSource>& fires);
 
-/// A waterfall roars at its pool; loudness and reach follow its power (rho g Q h).
-WaterEmitter waterfallEmitterFrom(std::uint32_t id, const fuhglgraphics::water::Waterfall& fall);
+/// A waterfall roars at its pool; loudness and reach follow its power rho g Q h (`dischargeM3s` is Q at
+/// the lip, `River::path[fall.pathIndex].discharge`). Computed here, so it works with every FuhGlGraphics revision.
+WaterEmitter waterfallEmitterFrom(std::uint32_t id, const fuhglgraphics::water::Waterfall& fall, float dischargeM3s);
 
 /// All waterfalls of a river plus a murmur emitter every `spacingMeters` along its course (louder in
 /// rapids and fast water). Ids are `idBase + index`; only the nearest few get a voice.
