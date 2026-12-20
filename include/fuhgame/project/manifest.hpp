@@ -1,10 +1,27 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace fuhgame::project {
+
+/// Import settings of a sound asset (AUD-7), applied after decoding every time the sound loads, also on a
+/// hot reload. Order: mono, normalize, gain. Only sound files (.wav, .ogg, .sound.json) may carry them.
+struct SoundImport {
+    static constexpr double minGainDb = -24.0, maxGainDb = 12.0;
+    double gainDb = 0.0;      ///< louder or softer, -24..+12 dB
+    bool normalize = false;   ///< scale the loudest peak to 0.9 before the gain
+    bool mono = false;        ///< mix all channels down to one (smaller, and 3D sources are mono anyway)
+    bool valid() const noexcept;
+    bool isDefault() const noexcept { return gainDb == 0.0 && !normalize && !mono; }
+    bool operator==(const SoundImport& other) const noexcept {
+        return gainDb == other.gainDb && normalize == other.normalize && mono == other.mono;
+    }
+};
+/// True for the paths of sound assets: .wav, .ogg and .sound.json (any case).
+bool isSoundPath(const std::string& path);
 
 /// A stable asset identifier and a project-relative portable file reference.
 /// `category` and `tags` (v2) are optional editor metadata for finding assets:
@@ -15,6 +32,7 @@ struct AssetReference {
     std::string path;
     std::string category;
     std::vector<std::string> tags;
+    std::optional<SoundImport> sound; ///< import settings of a sound asset; absent = as decoded
 };
 
 /// The category shown for an asset: the explicit one, else by file kind:

@@ -17,6 +17,22 @@ enum class LevelCamera { Behind, Above, Eyes };
 const char* levelCameraName(LevelCamera camera) noexcept;
 bool parseLevelCamera(const std::string& name, LevelCamera& camera) noexcept;
 
+/// Weather and time of day of a level, as far as sound goes (AUD-5): rain, wind, thunder, birds by
+/// day and crickets by night. Optional "ambience" member; absent = no weather sounds.
+struct LevelAmbience {
+    std::string weather = "clear"; ///< "clear", "cloudy", "rain" or "storm"
+    double timeOfDay = 12;         ///< hours, 0..24 (12 = noon)
+    double wind = 0.3;             ///< 0 (still) .. 1 (gale)
+    bool valid() const noexcept;
+    bool operator==(const LevelAmbience& other) const noexcept {
+        return weather == other.weather && timeOfDay == other.timeOfDay && wind == other.wind;
+    }
+};
+bool validLevelWeather(const std::string& name) noexcept;
+fuhglgraphics::io::Json levelAmbienceJson(const LevelAmbience& ambience);
+/// Strict: exactly the members weather, timeOfDay and wind (all required), values in range.
+bool parseLevelAmbience(const fuhglgraphics::io::Json& value, LevelAmbience& output, std::string& error);
+
 /// Placement TRS is local to the level. It is separate from the prefab's
 /// own root TRS; the runtime uses existing parent nodes to compose them.
 struct LevelTransform {
@@ -238,6 +254,7 @@ struct LevelDocument {
     std::vector<GeneratedOverride> overrides;
     std::optional<LevelWorld> world;
     LevelCamera camera = LevelCamera::Behind;
+    std::optional<LevelAmbience> ambience; ///< optional v2 field; absent = no weather sounds
     std::vector<LevelJoint> joints; ///< optional v2 field; absent = no connections
     std::map<std::string, LevelContactMaterial> materialPresets; ///< optional level-local user templates
 };

@@ -50,6 +50,12 @@ AudioEngine::SoundId AudioEngine::addSound(Sound sound) {
     return static_cast<SoundId>(sounds_.size()); // 1-based
 }
 
+bool AudioEngine::replaceSound(SoundId id, Sound replacement) {
+    if (id == 0 || id > sounds_.size() || replacement.samples.empty() || replacement.channels == 0) return false;
+    sounds_[id - 1] = std::move(replacement);
+    return true;
+}
+
 const Sound* AudioEngine::sound(SoundId id) const {
     if (id == 0 || id > sounds_.size()) return nullptr;
     return &sounds_[id - 1];

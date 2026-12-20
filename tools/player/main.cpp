@@ -169,10 +169,14 @@ int main(int argc, char** argv) {
     // Sounds of "audio.source" components: the real output, or silent in the smoke test.
     audio::NullDevice silentDevice;
     runtime::PlayAudio playAudio;
-    if (!playAudio.build(root, manifest, audioSources, once ? &silentDevice : nullptr, error)) {
+    runtime::WorldAudioSetup worldAudio;
+    worldAudio.ambience = level.ambience;
+    worldAudio.seed = level.world ? level.world->seed : 1u;
+    if (!playAudio.build(root, manifest, audioSources, once ? &silentDevice : nullptr, error, worldAudio)) {
         std::cerr << "Cannot start the sounds: " << error << '\n'; return 1;
     }
-    if (playAudio.active()) std::cout << "Sounds: " << playAudio.sources().size() << " sources\n";
+    if (playAudio.active())
+        std::cout << "Sounds: " << playAudio.sources().size() << " sources" << (playAudio.soundscape() ? ", weather sounds" : "") << "\n";
     // Each spawn candidate must also stand on native support; blocked ones are skipped.
     const runtime::SpawnAccept alignSpawn = [&](physics::CharacterState& candidate) {
         return objects.alignPlayer(collision, controller, candidate);

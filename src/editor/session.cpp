@@ -74,7 +74,7 @@ Json dungeonDocumentJson(const LevelWorld& world) {
 bool mutating(const std::string& tool) {
     return tool == "material_set_preset" || tool == "body_set_material" || tool == "body_set_collider" || tool == "body_set_properties" || tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
         tool == "level_snap_to_ground" || tool == "level_place" || tool == "world_set_dungeon" || tool == "world_clear" ||
-        tool == "level_set_camera" || tool == "joint_create" || tool == "joint_set_geometry" || tool == "joint_delete" || tool == "joint_set_motor" || tool == "joint_set_slider_motor" || tool == "joint_set_servo" || tool == "joint_set_spring" || tool == "joint_set_break" ||
+        tool == "level_set_camera" || tool == "level_set_ambience" || tool == "joint_create" || tool == "joint_set_geometry" || tool == "joint_delete" || tool == "joint_set_motor" || tool == "joint_set_slider_motor" || tool == "joint_set_servo" || tool == "joint_set_spring" || tool == "joint_set_break" ||
         tool == "dungeon_room_override" || tool == "dungeon_spawn_rules";
 }
 const char* actionName(fuhglgraphics::command::LogEntry::Action action) {
@@ -87,6 +87,9 @@ Json assetJson(const AssetReference& asset, const std::string& missing) {
     auto result = object({{"id", stringValue(asset.id)}, {"path", stringValue(asset.path)}, {"category", stringValue(assetCategory(asset))},
         {"categoryExplicit", boolean(!asset.category.empty())}, {"tags", std::move(tags)}, {"present", boolean(missing.empty())}});
     if (!missing.empty()) result.obj["problem"] = stringValue(missing);
+    if (asset.sound)
+        result.obj["sound"] = object({{"gainDb", numberValue(asset.sound->gainDb)}, {"normalize", boolean(asset.sound->normalize)},
+                                      {"mono", boolean(asset.sound->mono)}});
     return result;
 }
 const LevelPlacement* findPlacement(const std::vector<LevelPlacement>& placements, const std::string& id) {
@@ -607,6 +610,33 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         if (!args.at("camera").isString() || !parseLevelCamera(args.at("camera").str, document.camera))
             return fail(error, "level_set_camera: camera must be behind, above or eyes");
         response = object({{"camera", stringValue(levelCameraName(document.camera))}});
+        return true;
+    }
+    if (tool == "level_set_ambience" && args.isObject() && args.contains("weather") && args.size() >= 1 && args.size() <= 3) {
+        // Merge into the current ambience (or the defaults); weather "none" removes the block.
+        for (const auto& member : args.obj)
+            if (member.first != "weather" && member.first != "timeOfDay" && member.first != "wind")
+                return fail(error, "level_set_ambience: unknown field " + member.first);
+        if (!args.at("weather").isString()) return fail(error, "level_set_ambience: weather must be a string");
+        if (args.at("weather").str == "none") {
+            if (args.size() != 1) return fail(error, "level_set_ambience: weather none takes no other field");
+            document.ambience.reset();
+            response = object({{"ambience", Json{}}});
+            return true;
+        }
+        LevelAmbience next = document.ambience ? *document.ambience : LevelAmbience{};
+        next.weather = args.at("weather").str;
+        if (args.contains("timeOfDay")) {
+            if (!args.at("timeOfDay").isNumber()) return fail(error, "level_set_ambience: timeOfDay must be a number");
+            next.timeOfDay = args.at("timeOfDay").number;
+        }
+        if (args.contains("wind")) {
+            if (!args.at("wind").isNumber()) return fail(error, "level_set_ambience: wind must be a number");
+            next.wind = args.at("wind").number;
+        }
+        if (!next.valid()) return fail(error, "level_set_ambience: weather clear, cloudy, rain or storm (or none); timeOfDay 0..24; wind 0..1");
+        document.ambience = next;
+        response = object({{"ambience", levelAmbienceJson(next)}});
         return true;
     }
     if (tool == "world_clear" && args.isObject() && args.size() == 0) {
@@ -1421,7 +1451,8 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         }
         response = object({{"name", stringValue(manifest_.name)}, {"projectId", stringValue(manifest_.projectId)},
             {"level", stringValue(level_.id)}, {"dirty", boolean(dirty())}, {"assets", assets}, {"world", world},
-            {"camera", stringValue(levelCameraName(level_.camera))}});
+            {"camera", stringValue(levelCameraName(level_.camera))},
+            {"ambience", level_.ambience ? levelAmbienceJson(*level_.ambience) : Json{}}});
     } else if (tool == "joint_list" && noArgs()) {
         auto list = arrayValue();
         for (const auto& joint : level_.joints) list.arr.push_back(levelJointJson(joint));
@@ -1539,6 +1570,36 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
             }
         }
         if (std::string invalid; !validateManifest(next.manifest, invalid)) return fail(error, "asset_set_info: " + invalid);
+        const auto id = asset->id;
+        if (!commit(tool, args, std::move(next), "", error)) return false;
+        const auto changed = std::find_if(manifest_.assets.begin(), manifest_.assets.end(), [&](const auto& a) { return a.id == id; });
+        response = assetJson(*changed, "");
+    } else if (tool == "asset_set_sound" && args.isObject() && args.contains("id") && args.at("id").isString() && args.size() >= 2 &&
+               args.size() <= 4) {
+        // Import settings of a sound asset: merged into the current ones; all defaults = none stored.
+        for (const auto& field : args.obj)
+            if (field.first != "id" && field.first != "gainDb" && field.first != "normalize" && field.first != "mono")
+                return fail(error, "asset_set_sound: id with gainDb, normalize and/or mono");
+        State next{level_, manifest_};
+        const auto asset = std::find_if(next.manifest.assets.begin(), next.manifest.assets.end(), [&](const auto& a) { return a.id == args.at("id").str; });
+        if (asset == next.manifest.assets.end()) return fail(error, "asset_set_sound: unknown asset " + args.at("id").str);
+        if (!isSoundPath(asset->path)) return fail(error, "asset_set_sound: " + asset->id + " is not a sound (.wav, .ogg, .sound.json)");
+        SoundImport settings = asset->sound ? *asset->sound : SoundImport{};
+        if (args.contains("gainDb")) {
+            if (!args.at("gainDb").isNumber()) return fail(error, "asset_set_sound: gainDb must be a number (-24 .. 12)");
+            settings.gainDb = args.at("gainDb").number;
+        }
+        if (args.contains("normalize")) {
+            if (!args.at("normalize").isBool()) return fail(error, "asset_set_sound: normalize must be true or false");
+            settings.normalize = args.at("normalize").asBool(false);
+        }
+        if (args.contains("mono")) {
+            if (!args.at("mono").isBool()) return fail(error, "asset_set_sound: mono must be true or false");
+            settings.mono = args.at("mono").asBool(false);
+        }
+        if (!settings.valid()) return fail(error, "asset_set_sound: gainDb must be -24 .. 12");
+        if (settings.isDefault()) asset->sound.reset(); else asset->sound = settings;
+        if (std::string invalid; !validateManifest(next.manifest, invalid)) return fail(error, "asset_set_sound: " + invalid);
         const auto id = asset->id;
         if (!commit(tool, args, std::move(next), "", error)) return false;
         const auto changed = std::find_if(manifest_.assets.begin(), manifest_.assets.end(), [&](const auto& a) { return a.id == id; });
