@@ -18,7 +18,7 @@ struct Motion { float verticalVelocity = 0.f; bool grounded = true; };
 
 bool findStreetSpawn(const fuhglgraphics::procedural::GeneratedWorld& world, const physics::CollisionWorld& collision,
                      const physics::CharacterController& controller, float originX, float originZ,
-                     physics::CharacterState& state, Vec3& direction) {
+                     physics::CharacterState& state, Vec3& direction, const SpawnAccept& accept) {
     auto walkable = [&](float x, float z) {
         physics::TerrainSample sample;
         return collision.sampleTerrain(x, z, sample) && sample.normal.y >= 0.85f;
@@ -39,7 +39,10 @@ bool findStreetSpawn(const fuhglgraphics::procedural::GeneratedWorld& world, con
                 while (run < 8 && open(px + candidate.x * float(run + 1), pz + candidate.z * float(run + 1))) ++run;
                 if (run > best) { best = run; heading = candidate; }
             }
-            if (best >= 5 && controller.spawn(collision, px, pz, state)) { direction = heading; return true; }
+            physics::CharacterState candidate;
+            if (best >= 5 && controller.spawn(collision, px, pz, candidate) && (!accept || accept(candidate))) {
+                state = candidate; direction = heading; return true;
+            }
         }
     }
     return false;
@@ -79,7 +82,7 @@ bool buildDungeonCollision(const project::LevelDungeonContent& content, physics:
 
 bool findDungeonSpawn(const project::LevelDungeonContent& content, const physics::CollisionWorld& collision,
                       const physics::CharacterController& controller, float x, float z, bool useOrigin,
-                      physics::CharacterState& state, Vec3& direction) {
+                      physics::CharacterState& state, Vec3& direction, const SpawnAccept& accept) {
     const auto& dungeon = content.level;
     direction = {0, 0, -1};
     if (!useOrigin && dungeon.entrance < dungeon.rooms.size()) {
@@ -94,7 +97,8 @@ bool findDungeonSpawn(const project::LevelDungeonContent& content, const physics
     for (int ring = 0; ring <= 12; ++ring)
         for (int i = -ring; i <= ring; ++i) for (int j = -ring; j <= ring; ++j)
             if (std::max(std::abs(i), std::abs(j)) == ring &&
-                controller.spawn(collision, x + 0.5f * float(i), z + 0.5f * float(j), state)) {
+                controller.spawn(collision, x + 0.5f * float(i), z + 0.5f * float(j), state) &&
+                (!accept || accept(state))) {
                 // Face open space: keep the portal direction when it is free, else turn
                 // in 45 degree steps toward the direction with the most room ahead.
                 const Vec3 eye = state.feet + Vec3{0.f, 0.9f, 0.f};
@@ -343,9 +347,12 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
         auto& node = state->graph.createChild("player");
         state->playerNode = &node;
         state_ = std::move(state);
+        // Every candidate must also stand on native support; blocked ones are skipped.
+        const SpawnAccept align = [this](physics::CharacterState& candidate) {
+            return state_->objects.alignPlayer(state_->collision, controller_, candidate);
+        };
         if (!findDungeonSpawn(*state_->dungeon, state_->collision, controller_, originX, originZ, spawnPlacement,
-                              state_->spawn, state_->direction) ||
-            !state_->objects.alignPlayer(state_->collision, controller_, state_->spawn)) {
+                              state_->spawn, state_->direction, align)) {
             error = "No free floor near the dungeon spawn";
             stop();
             return false;
@@ -370,9 +377,12 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
     node.translation = {originX, state->world->heightAt(originX, originZ), originZ};
     state->playerNode = &node;
     state_ = std::move(state);
+    const SpawnAccept align = [this](physics::CharacterState& candidate) {
+        return state_->objects.alignPlayer(state_->collision, controller_, candidate);
+    };
     if (!streamChunks(error) ||
-        !findStreetSpawn(*state_->world, state_->collision, controller_, originX, originZ, state_->spawn, state_->direction) ||
-        !state_->objects.alignPlayer(state_->collision, controller_, state_->spawn)) {
+        !findStreetSpawn(*state_->world, state_->collision, controller_, originX, originZ, state_->spawn, state_->direction,
+                         align)) {
         if (error.empty()) error = "No walkable spawn near the spawn point";
         stop();
         return false;

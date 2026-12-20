@@ -389,7 +389,7 @@ Penetrationskorrektur und Abrutschen an steilen Hängen
 bleiben eigene Entwicklungsschritte. Translatorische dynamische CCD folgt in
 der vierten Lieferung unten. Kamera und Tür-Schließlogik sind inzwischen
 migriert (siehe [Runtime-Migration: Kamera und Türen](#runtime-migration-kamera-und-türen));
-die Kandidatensuche beim Spawn verwendet weiterhin die CollisionWorld. Die Platzierungsrotation
+die Kandidatensuche beim Spawn verwendet weiterhin die CollisionWorld, prüft jeden Kandidaten aber zusätzlich nativ (siehe [Spawn-Kandidaten](#spawn-kandidaten-nativ-geprüft)). Die Platzierungsrotation
 erreicht inzwischen die Collider (siehe [Editor-Drehung](#editor-drehung-erreicht-die-collider)). Plattform-CI und Performance-Tests
 auf Zielhardware bleiben erforderlich.
 
@@ -451,8 +451,7 @@ gedrehter Startkörper nur nativ, Strahl durch die Ecke der umschließenden Box
 trifft nur den CPU-Rückfall). Lokal 23/23 Unit-Tests mit und ohne Bullet,
 Player-Smokes (Geo, Editor-Demo, Dungeon, Halterungsprojekt) und Editor-EGL-Smoke.
 
-Offen: Kandidatensuche beim Spawn (läuft vor dem Aufbau der Körper und sieht
-nur statische Geometrie, die auch der Solver spiegelt), Sensor-/Rotations-CCD,
+Offen: Sensor-/Rotations-CCD,
 gedrehte Auslösezonen (weiterhin achsenparallel) und die Auswahl per Klick im
 Editor, die für Körper noch die ungedrehte Box testet. Die Follower-AABBs
 bleiben für den Leichtbau-Solver und als CPU-Rückfall.
@@ -1375,3 +1374,13 @@ unter GL 3.1. [Tutorial 22](../tutorials/22-physik-parcours.md).
 
 ![Physik-Parcours im Editor nach 100 Ticks mit Kollisionsformen](../images/physics-demo-editor.png)
 
+## Spawn-Kandidaten nativ geprüft
+
+`findStreetSpawn` und `findDungeonSpawn` suchen weiter mit der `CollisionWorld`,
+nehmen aber einen optionalen Prüfer `SpawnAccept` entgegen. Er sieht jeden
+Kandidaten, darf ihn verfeinern und mit `false` ablehnen; dann geht die Suche
+nach außen weiter, statt den ganzen Start scheitern zu lassen. `PlaySession`
+und `fuhgame_player` übergeben `PlayObjects::alignPlayer`, sodass der Spieler
+nur dort startet, wo er auch nativ auf tragfähigem Boden steht (z. B. nicht in
+einem Körper, der nur der Solver kennt). Ohne Prüfer verhalten sich beide
+Funktionen wie bisher. Test: `spawn_search_test`.
