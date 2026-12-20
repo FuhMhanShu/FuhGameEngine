@@ -126,69 +126,123 @@ static void testThunderDistance() {
 static void testEngineLoopPlayback() {
     // A short looping sound with a fractional pitch must wrap cleanly (this used to read past the end).
     NullDevice dev_engine;
+    std::fprintf(stderr, "step %d\n", 1); std::fflush(stderr);
     AudioEngine engine;
+    std::fprintf(stderr, "step %d\n", 2); std::fflush(stderr);
     CHECK(engine.start(&dev_engine, 44100, 2));
+    std::fprintf(stderr, "step %d\n", 3); std::fflush(stderr);
     Sound saw;
+    std::fprintf(stderr, "step %d\n", 4); std::fflush(stderr);
     saw.sampleRate = 44100;
+    std::fprintf(stderr, "step %d\n", 5); std::fflush(stderr);
     saw.channels = 1;
+    std::fprintf(stderr, "step %d\n", 6); std::fflush(stderr);
     for (int i = 0; i < 100; ++i) saw.samples.push_back(0.5f);
     const auto id = engine.addSound(std::move(saw));
+    std::fprintf(stderr, "step %d\n", 7); std::fflush(stderr);
     PlaySettings ps;
+    std::fprintf(stderr, "step %d\n", 8); std::fflush(stderr);
     ps.loop = true;
+    std::fprintf(stderr, "step %d\n", 9); std::fflush(stderr);
     ps.pitch = 1.73f;
+    std::fprintf(stderr, "step %d\n", 10); std::fflush(stderr);
     const auto h = engine.play(id, ps);
+    std::fprintf(stderr, "step %d\n", 11); std::fflush(stderr);
     engine.update(0.01f);
+    std::fprintf(stderr, "step %d\n", 12); std::fflush(stderr);
     for (int i = 0; i < 200; ++i) pumpBlock(engine, 64);
     CHECK(engine.isPlaying(h));
+    std::fprintf(stderr, "step %d\n", 13); std::fflush(stderr);
     CHECK(engine.outputPeak() > 0.1f && std::isfinite(engine.outputPeak()));
+    std::fprintf(stderr, "step %d\n", 14); std::fflush(stderr);
     engine.stop(h);
+    std::fprintf(stderr, "step %d\n", 15); std::fflush(stderr);
     CHECK(engine.isPlaying(h)); // the stop is still queued
     engine.update(0.01f);
+    std::fprintf(stderr, "step %d\n", 16); std::fflush(stderr);
     CHECK(!engine.isPlaying(h));
+    std::fprintf(stderr, "step %d\n", 17); std::fflush(stderr);
     engine.stop();
+    std::fprintf(stderr, "step %d\n", 18); std::fflush(stderr);
 
     // Sample-rate aware: a 22.05 kHz sound lasts twice as long at a 44.1 kHz device.
     NullDevice dev_e2;
+    std::fprintf(stderr, "step %d\n", 19); std::fflush(stderr);
     AudioEngine e2;
+    std::fprintf(stderr, "step %d\n", 20); std::fflush(stderr);
     CHECK(e2.start(&dev_e2, 44100, 2));
+    std::fprintf(stderr, "step %d\n", 21); std::fflush(stderr);
     Sound slow;
+    std::fprintf(stderr, "step %d\n", 22); std::fflush(stderr);
     slow.sampleRate = 22050;
+    std::fprintf(stderr, "step %d\n", 23); std::fflush(stderr);
     slow.channels = 1;
+    std::fprintf(stderr, "step %d\n", 24); std::fflush(stderr);
     slow.samples.assign(1000, 0.5f);
+    std::fprintf(stderr, "step %d\n", 25); std::fflush(stderr);
     const auto id2 = e2.addSound(std::move(slow));
+    std::fprintf(stderr, "step %d\n", 26); std::fflush(stderr);
     e2.play(id2);
+    std::fprintf(stderr, "step %d\n", 27); std::fflush(stderr);
     e2.update(0.01f);
+    std::fprintf(stderr, "step %d\n", 28); std::fflush(stderr);
     pumpBlock(e2, 1500); // 1000 source frames need 2000 device frames
     e2.update(0.01f);
+    std::fprintf(stderr, "step %d\n", 29); std::fflush(stderr);
     CHECK(e2.voiceCount() == 1);
+    std::fprintf(stderr, "step %d\n", 30); std::fflush(stderr);
     pumpBlock(e2, 600);
+    std::fprintf(stderr, "step %d\n", 31); std::fflush(stderr);
     e2.update(0.01f);
+    std::fprintf(stderr, "step %d\n", 32); std::fflush(stderr);
     CHECK(e2.voiceCount() == 0);
+    std::fprintf(stderr, "step %d\n", 33); std::fflush(stderr);
     e2.stop();
+    std::fprintf(stderr, "step %d\n", 34); std::fflush(stderr);
 
     // Gain changes are ramped over the block (no click): the first block after a drop to 0 still carries signal.
     NullDevice dev_e3;
+    std::fprintf(stderr, "step %d\n", 35); std::fflush(stderr);
     AudioEngine e3;
+    std::fprintf(stderr, "step %d\n", 36); std::fflush(stderr);
     CHECK(e3.start(&dev_e3, 44100, 2));
+    std::fprintf(stderr, "step %d\n", 37); std::fflush(stderr);
     Sound dc;
+    std::fprintf(stderr, "step %d\n", 38); std::fflush(stderr);
     dc.sampleRate = 44100;
+    std::fprintf(stderr, "step %d\n", 39); std::fflush(stderr);
     dc.channels = 1;
+    std::fprintf(stderr, "step %d\n", 40); std::fflush(stderr);
     dc.samples.assign(44100, 1.0f);
+    std::fprintf(stderr, "step %d\n", 41); std::fflush(stderr);
     const auto id3 = e3.addSound(std::move(dc));
+    std::fprintf(stderr, "step %d\n", 42); std::fflush(stderr);
     PlaySettings loud;
+    std::fprintf(stderr, "step %d\n", 43); std::fflush(stderr);
     loud.loop = true;
+    std::fprintf(stderr, "step %d\n", 44); std::fflush(stderr);
     const auto h3 = e3.play(id3, loud);
+    std::fprintf(stderr, "step %d\n", 45); std::fflush(stderr);
     e3.update(0.01f);
+    std::fprintf(stderr, "step %d\n", 46); std::fflush(stderr);
     pumpBlock(e3, 256);
+    std::fprintf(stderr, "step %d\n", 47); std::fflush(stderr);
     const float steady = e3.outputPeak();
+    std::fprintf(stderr, "step %d\n", 48); std::fflush(stderr);
     CHECK(steady > 0.1f);
+    std::fprintf(stderr, "step %d\n", 49); std::fflush(stderr);
     e3.setGain(h3, 0.0f);
+    std::fprintf(stderr, "step %d\n", 50); std::fflush(stderr);
     e3.update(0.01f);
+    std::fprintf(stderr, "step %d\n", 51); std::fflush(stderr);
     pumpBlock(e3, 256);
+    std::fprintf(stderr, "step %d\n", 52); std::fflush(stderr);
     CHECK(e3.outputPeak() > 0.9f * steady); // starts from the old gain and ramps down
     pumpBlock(e3, 256);
+    std::fprintf(stderr, "step %d\n", 53); std::fflush(stderr);
     CHECK(e3.outputPeak() < 0.01f);          // and is silent afterwards
     e3.stop();
+    std::fprintf(stderr, "step %d\n", 54); std::fflush(stderr);
 }
 
 /// Weather without any bed sound (no birds either), so voice counts only show what a test adds.
