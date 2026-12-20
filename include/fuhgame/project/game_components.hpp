@@ -37,11 +37,26 @@ struct GameTrigger {
     std::string who = "player";             ///< "player", "things" or "any"
 };
 
-/// Register "physics.body" v1 and "trigger.zone" v1 (no scene adapters: the
-/// node keeps its transform; the runtime reads the components).
+/// ECS value of "audio.source" v1: a sound that plays from this node's place in
+/// the world (AUD-5). `sound` is a project asset ID (.wav, .ogg or a
+/// .sound.json generator recipe, AUD-7). A source on a placement with a
+/// "physics.body" follows that body.
+struct GameAudioSource {
+    std::string sound;                      ///< project asset ID (checked against the manifest when playing)
+    std::string bus = "effects";            ///< effects, music, voice or ambient
+    double gain = 1.0;                      ///< 0 .. 2
+    bool loop = true;
+    double minDistance = 2.0;               ///< full volume within this distance (m)
+    double maxDistance = 30.0;              ///< silent beyond this distance (m)
+    bool occlusion = true;                  ///< walls and bodies in between muffle it
+};
+
+/// Register "physics.body", "trigger.zone" and "audio.source" v1 (no scene
+/// adapters: the node keeps its transform; the runtime reads the components).
 bool registerGameComponents(ComponentSchemas& schemas, std::string& error);
 bool validateGameBody(const GameBody& body, std::string& error);
 bool validateGameTrigger(const GameTrigger& trigger, std::string& error);
+bool validateGameAudioSource(const GameAudioSource& source, std::string& error);
 
 /// One body or trigger of a materialized level at its rest pose.
 struct PlacedGameObject {
@@ -58,5 +73,18 @@ struct PlacedGameObject {
 /// placement then entity order.
 bool collectGameObjects(const entity::Registry& registry, const LevelInstance& level,
                         std::vector<PlacedGameObject>& output, std::string& error);
+
+/// One "audio.source" of a materialized level at its rest pose.
+struct PlacedAudioSource {
+    std::string placement;      ///< owning level placement
+    std::string entity;         ///< prefab entity ID
+    fuhgl::math::Vec3 origin{}; ///< node world position
+    GameAudioSource source;
+};
+
+/// Collect every audio source of a materialized level, in placement then
+/// entity order. Kept apart from collectGameObjects: sources are not physics.
+bool collectAudioSources(const entity::Registry& registry, const LevelInstance& level,
+                         std::vector<PlacedAudioSource>& output, std::string& error);
 
 } // namespace fuhgame::project

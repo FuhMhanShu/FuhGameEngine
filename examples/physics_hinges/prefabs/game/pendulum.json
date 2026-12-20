@@ -21,6 +21,19 @@
           },
           "type": "physics.body",
           "version": 1
+        },
+        {
+          "fields": {
+            "sound": "hum",
+            "gain": 0.3,
+            "loop": true,
+            "min-distance": 2,
+            "max-distance": 25,
+            "bus": "effects",
+            "occlusion": true
+          },
+          "type": "audio.source",
+          "version": 1
         }
       ],
       "id": "base",

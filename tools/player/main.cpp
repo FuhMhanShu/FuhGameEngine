@@ -125,13 +125,15 @@ int main(int argc, char** argv) {
     std::vector<project::LevelPlacement> placements;
     std::vector<project::PlacedPeriodProp> periodProps;
     std::vector<project::PlacedGameObject> gameObjects;
+    std::vector<project::PlacedAudioSource> audioSources;
     if (!project::registerSceneTransform(schemas, factories, error) || !project::registerPeriodProp(schemas, error) ||
         !project::registerGameComponents(schemas, error) ||
         !project::resolveLevel(level, manifest, {}, placements, error) ||
         !project::instantiateLevel(level, manifest, {}, schemas, root, database, factories, bindings,
                                    graph.root(), instance, error) ||
         !project::bakeLevelPeriodProps(registry, instance, periodProps, error) ||
-        !project::collectGameObjects(registry, instance, gameObjects, error)) {
+        !project::collectGameObjects(registry, instance, gameObjects, error) ||
+        !project::collectAudioSources(registry, instance, audioSources, error)) {
         std::cerr << "Cannot materialize the level: " << error << '\n'; return 1;
     }
     float originX = 0.f, originZ = 0.f;
@@ -164,6 +166,13 @@ int main(int argc, char** argv) {
     // Bodies fall, bounce and get pushed; trigger zones show their message.
     runtime::PlayObjects objects;
     if (!objects.build(gameObjects, collision, error, level.joints)) { std::cerr << error << '\n'; return 1; }
+    // Sounds of "audio.source" components: the real output, or silent in the smoke test.
+    audio::NullDevice silentDevice;
+    runtime::PlayAudio playAudio;
+    if (!playAudio.build(root, manifest, audioSources, once ? &silentDevice : nullptr, error)) {
+        std::cerr << "Cannot start the sounds: " << error << '\n'; return 1;
+    }
+    if (playAudio.active()) std::cout << "Sounds: " << playAudio.sources().size() << " sources\n";
     // Each spawn candidate must also stand on native support; blocked ones are skipped.
     const runtime::SpawnAccept alignSpawn = [&](physics::CharacterState& candidate) {
         return objects.alignPlayer(collision, controller, candidate);
@@ -274,6 +283,7 @@ int main(int argc, char** argv) {
             const auto fractures=objects.jointBreakEvents().size();
             if (!objects.tickPlayer(collision, controller, character, {direction.x, direction.z}, jumpPressed,
                                     static_cast<float>(step.seconds), ++ticks)) { failed = true; return; }
+            playAudio.update(objects, collision, character.feet, camera.groundForward(), static_cast<float>(step.seconds));
             for (std::size_t i = 0; i < bodyNodes.size(); ++i) {
                 const auto& body = objects.bodies().state(i);
                 bodyNodes[i]->translation = body.center;

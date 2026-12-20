@@ -191,8 +191,10 @@ bleiben bis zur Abnahme des neuen Backends aktiv.
    vendored unter `third_party/miniaudio/` – AUD-1), Okklusion pro Stimme via `setOcclusion` (0..1, dämpft Gain – AUD-4),
    Latenz-Messung via `measureLatency()`/`latencyMs()` (AUD-9), `audio::AudioBank`/`AudioEvent` (benannte Events mit
    Varianten, Pitch-/Gain-Streuung, Cooldown – AUD-8), `audio::decodeOggFile`/`decodeOggMemory` (OGG Vorbis via vendored
-   stb_vorbis – AUD-2), Mixer-Effekte (Ducking, Tiefpass, Hall pro Bus – AUD-3). Offen: Okklusion über
-   Kollisions-Raycast automatisiert aus der Physik, Welt-gebundene Klangquellen (AUD-5), Sound-Assets in AssetDatabase (AUD-7).
+   stb_vorbis – AUD-2), Mixer-Effekte (Ducking, Tiefpass, Hall pro Bus – AUD-3). Okklusion automatisch per Physik-Raycast, Komponente `audio.source` (Klang folgt seinem Körper)
+   und Sound-Assets im Projekt (`.wav`, `.ogg`, `.sound.json`) – erste Lieferung von AUD-5/AUD-7, siehe
+   [Physik-Konzept](concepts/physics-engine.md#klang-aus-der-welt-audiosource). Offen: Quellen aus Wetter/Feuer/Wasser,
+   Import-Einstellungen und Hot Reload in der `AssetDatabase`, Bedienung im Editor.
    Offen außerdem: Input-Kontexte, Raycast-Abfragen fürs Gameplay, Debug-Darstellung,
    Drehung der Körper, Schlafzustand und Broadphase für viele Körper (PHY-9: 500 Körper).
 

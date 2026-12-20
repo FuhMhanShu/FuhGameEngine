@@ -4042,6 +4042,7 @@ int main(int argc, char** argv) {
         if (argc != 3 || !session.open(argv[2],error)) { std::cerr << error << '\n'; return 2; }
         ed::serveMcp(session,std::cin,std::cout); return 0;
     }
+    session.play().setAudio(true); // the window plays "audio.source" sounds (MCP stays silent)
     if (argc >= 2 && (std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h")) {
         std::cerr << "Usage: fuhgame_editor [PROJECT_DIR] [--new FOLDER [--name NAME] [--template leer|dungeon]] [--projects DIR]\n"
                      "       [--size WIDTH HEIGHT] [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL]\n"

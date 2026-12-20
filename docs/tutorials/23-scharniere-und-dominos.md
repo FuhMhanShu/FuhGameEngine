@@ -15,6 +15,10 @@ die jeweils nur eine Sache zeigen. Beide passen zu jedem Genre.
 | **Pendel** | Der Ball von der Rampe stößt das Pendel an. Es schwingt hin und her. | Feste Säule, schwerer Arm, Verbindung **Scharnier** um Z mit Grenze 80° |
 | **Wippe** | Ein fallender Ball kippt die Wippe bis zur Grenze (20°). Danach rollt er weg. | Feste Säule, Brett, Verbindung **Scharnier** um Z mit Grenze 20° |
 
+Das Pendel summt leise. Der Ton kommt von der Komponente `audio.source` am
+Pendel und folgt ihm. Geh hinter die Säule oder eine Wand: dann klingt er
+gedämpft ([Physik-Konzept](../concepts/physics-engine.md#klang-aus-der-welt-audiosource)).
+
 Das Scharnier sitzt jeweils oben an der Säule (Pivot-Versatz). So hängt das
 Pendel nach unten und die Wippe liegt oben auf.
 

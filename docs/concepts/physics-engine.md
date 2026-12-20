@@ -1393,6 +1393,35 @@ unter GL 3.1. [Tutorial 22](../tutorials/22-physik-parcours.md).
 | `examples/physics_hinges` | Pendel (Scharnier um Z, Grenze 80°), Wippe (Grenze 20°), Ball von der Rampe | Pendelausschlag 12–81°, Wippe erreicht ihre Grenze, Ball rollt weiter |
 | `examples/physics_domino` | 14 Dominosteine (je 0,4 kg), Rampe mit Ball, Zielzone | alle 14 Steine liegen, genau eine Ziel-Meldung |
 
+## Klang aus der Welt (`audio.source`)
+
+Eine Komponente `audio.source` v1 lässt ein Objekt Geräusche machen. Felder:
+`sound` (Asset-ID des Projekts), `bus` (effects, music, voice, ambient),
+`gain` 0–2, `loop`, `min-distance`/`max-distance` (Meter) und `occlusion`.
+
+- **Sounds sind Projekt-Assets** (Eintrag in `project.json`): `.wav`, `.ogg`
+  oder `.sound.json`, ein kleines Rezept für den Klang-Generator
+  (`type` impact/tone/noise/melody/ambience, `seconds`, `frequency`, `seed`,
+  `lowpassHz`, `decaySeconds`). `runtime::loadSoundAsset` liest nur unterhalb
+  des Projektordners und rechnet auf die Geräterate um.
+- **`runtime::PlayAudio`** startet für jede Quelle eine 3D-Stimme (höchstens
+  64 pro Level), setzt den Hörer auf Kopfhöhe des Spielers (1,6 m) und lässt die
+  Quelle ihrem Körper folgen (`PlayObjects::placementOffset`).
+- **Automatische Verdeckung:** pro Tick geht ein Physik-Strahl vom Hörer zur
+  Quelle (`PlayObjects::raycast`, Gelände, feste und bewegliche Körper). Ist
+  etwas dazwischen, steigt die Okklusion weich auf 0,8 (6 pro Sekunde), sonst
+  fällt sie auf 0. Eine Quelle, die weniger als 0,75 m hinter dem Hindernis
+  liegt (z. B. im eigenen Körper), gilt als frei.
+- **Standard stumm:** `PlaySession::setAudio(true)` schaltet den Ton ein; der
+  Player und das Editor-Fenster tun das, `--mcp` und Tests nicht. Ohne
+  Audiogerät läuft das Spiel still weiter. `game_state` zeigt unter `audio`
+  Quellen mit Position, Abstand und Okklusion.
+
+Noch offen: Quellen aus Wetter, Feuer und Wasser (AUD-5 vollständig),
+Sound-Assets mit Import-Einstellungen und Hot Reload in der `AssetDatabase`
+(AUD-7), Bedienung im Editor-Reiter „Spiel“. `examples/physics_hinges` hat ein
+leises Summen am Pendel. Test: `editor_session` (`audioSourceChecks`).
+
 ## Spawn-Kandidaten nativ geprüft
 
 `findStreetSpawn` und `findDungeonSpawn` suchen weiter mit der `CollisionWorld`,
