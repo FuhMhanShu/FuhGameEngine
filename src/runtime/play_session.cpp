@@ -281,6 +281,7 @@ const std::string& PlaySession::levelId() const noexcept {
 }
 
 void PlaySession::stop() {
+    effects_.clearRecipes(); // notify adapters before releasing level state
     if (state_) {
         // Bindings reference nodes and the registry: release in reverse order.
         state_->registry.destroy(state_->level.root);
@@ -325,6 +326,13 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
                         std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world,
                         std::shared_ptr<const project::LevelDungeonContent> dungeon, std::string& error) {
     if (!launch(root, manifest, level, generators, std::move(world), std::move(dungeon), error)) return false;
+    // Keep existing callers with synthetic, VFX-free manifests compatible.
+    if (std::any_of(manifest.assets.begin(), manifest.assets.end(), [](const auto& asset) {
+            return project::isEffectPath(asset.path);
+        }) && !effects_.loadCatalog(root, manifest, error)) {
+        stop();
+        return false;
+    }
     std::string resumeError; // keepLevels: a kept rule state of this level goes on
     if (state_->logic.resumeLevel(state_->levelId, resumeError)) state_->refreshHidden();
     else if (!resumeError.empty()) { stop(); return fail(error, "Cannot resume level " + level.id + ": " + resumeError); }
@@ -465,6 +473,11 @@ bool PlaySession::launch(const std::filesystem::path& root, const project::Manif
     return true;
 }
 
+bool PlaySession::startEffect(std::string_view assetId, EffectPosition position, EffectHandle& output, std::string& error) {
+    if (!state_ || levelLoad_) return fail(error, "No active level for effect");
+    return effects_.start(assetId, position, output, error);
+}
+
 bool PlaySession::step(double seconds, const PlayInput& input, std::string& error) {
     if (!state_) return fail(error, "Not playing");
     if (levelLoad_) return true; // waits for the host to load the next level
@@ -503,6 +516,7 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
     state.logic.step(state.ticks + 1, seconds, logicInput, requests);
     if (requests.levelLoad) {
         levelLoad_ = requests.levelLoad;
+        effects_.clear(); // release adapters even if subsequent tick work fails
         state.logic.rememberLevel(state.levelId); // keepLevels: the level goes on from here on the next visit
     }
     for (const auto& servo : requests.servos) {
@@ -526,7 +540,10 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
         state.audio.update(state.objects, state.collision, character.feet, Vec3{0, 0, -1},
                            static_cast<float>(seconds));
     ++state.ticks;
-    return streamChunks(error);
+    if (!streamChunks(error)) return false;
+    // The host may wait several frames before loading the destination.
+    if (!levelLoad_) effects_.advance(seconds);
+    return true;
 }
 
 bool PlaySession::update(double seconds, const PlayInput& input, std::string& error) {
@@ -589,7 +606,9 @@ bool PlaySession::load(const SaveGame& save, std::string& error) {
         return fail(error, "Cannot apply the player pose");
     state.ticks = save.tick;
     state.accumulator = 0;
-    return streamChunks(error);
+    if (!streamChunks(error)) return false;
+    effects_.clear(); // transient presentation is not part of save files
+    return true;
 }
 
 const NpcAgents* PlaySession::npcs() const noexcept { return state_ ? &state_->npcs : nullptr; }

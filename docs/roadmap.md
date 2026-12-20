@@ -317,7 +317,7 @@ kein fest verdrahtetes Genre oder eine Pflichtmechanik.
 
 | Inkrement | Lieferung | Abnahme |
 | --- | --- | --- |
-| VFX-A | **A.1 implementiert:** [VFX-Rezept v1](concepts/effect-definition.md), Manifest-Assets, strikte Validierung, Zeitfenster und Headless-Uhr mit Start/Stop/Loop; Export-Prüfung. **A.2 offen:** mehrere Instanzen, Pooling, Levelwechsel-Cleanup, Adapter zur AssetDatabase | Headless-Roundtrip, fehlende Assets, Start/Stop, Pooling, Cleanup bei Levelwechsel, Export |
+| VFX-A | **A.1 implementiert:** [VFX-Rezept v1](concepts/effect-definition.md), Manifest-Assets, strikte Validierung, Zeitfenster und Headless-Uhr mit Start/Stop/Loop; Export-Prüfung. **A.2 Basis implementiert:** parallele logische Instanzen (128), generationengesicherte Handles, Start-/Stop-Übergänge, Manifest-Katalog, PlaySession-Cleanup und Emitter-/Licht-Parameteradapter. **Offen:** GPU-/CPU-Ressourcen-Pooling, AssetDatabase und tatsächlicher Render-/Audio-Anschluss | Headless-Roundtrip, fehlende Assets, Start/Stop, Pooling, Cleanup bei Levelwechsel, Export |
 | VFX-B | Einfacher visueller Emitter-/Schichten-Baukasten mit Vorschau und Vorlagen (VFX-2, ED-14) | Feuer und Funken ohne Code bearbeiten, GUI/MCP/Undo/Redo, Screenshot und Tutorial |
 | VFX-C | Zeitachsen, Kurven, Trails/Strahlen, Meshes, Lichtpulse und optionale erweiterte Renderer-Effekte (VFX-3) | Spektakulärer mehrphasiger Zauber mit eigener Optik, zusätzlich ein nicht-magisches Beispiel |
 | VFX-D | Ereignis-/Animationsbindungen, Sound, Anker (VFX-4) | Spielregel oder Treffer-Marker startet Effekt; Vorschau und Player verwenden dieselben Daten; Gameplay unverändert ohne VFX |
@@ -343,7 +343,7 @@ Tutorials und echten Screenshots. Kein Anspruch auf vollständige Grafikparität
    Grafik-Qualitätsstufen. WebGPU und Pi 4 bleiben nachrangig.
 
 Die Teilstränge dürfen unabhängig in kleinen PRs landen; gemeinsam genutzte Daten und
-öffentliche Schnittstellen werden abgestimmt. VFX-A.1 behauptet noch keine sichtbare Vorschau.
+öffentliche Schnittstellen werden abgestimmt. VFX-A.1/A.2 liefern noch keine sichtbare Vorschau.
 
 Keine weiteren Genres benötigen Anpassungen des Engine-Kerns. Die
 [Referenzprojekte](reference-projects.md) überprüfen die Schnittstellen aus verschiedenen Blickwinkeln.

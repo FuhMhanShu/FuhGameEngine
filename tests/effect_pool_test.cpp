@@ -1,0 +1,213 @@
+#include <fuhgame/runtime/effect_pool.hpp>
+#include <fuhgame/runtime/effect_render_bridge.hpp>
+
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <random>
+
+using namespace fuhgame::project;
+using namespace fuhgame::runtime;
+namespace fs = std::filesystem;
+
+namespace {
+int failures = 0;
+#define CHECK(condition) do { if (!(condition)) { \
+    std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition); ++failures; \
+} } while (0)
+
+struct Event {
+    EffectTransition transition;
+    EffectHandle handle;
+    std::size_t layer;
+    double elapsed;
+};
+struct Recorder final : EffectEventSink {
+    std::array<Event, 512> events{};
+    std::size_t count = 0;
+    void onEffectLayer(EffectTransition transition, const EffectLayerView& view) noexcept override {
+        if (count < events.size()) events[count] = {transition, view.instance, view.layerIndex, view.elapsed};
+        ++count;
+    }
+    bool matches(std::size_t index, EffectTransition type, EffectHandle handle, std::size_t layer, double elapsed) const {
+        if (index >= count || index >= events.size()) return false;
+        const auto& event = events[index];
+        return event.transition == type && event.handle == handle && event.layer == layer && event.elapsed == elapsed;
+    }
+};
+
+EffectDefinition recipe(bool loop = false) {
+    EffectDefinition definition;
+    definition.name = "Spark";
+    definition.duration = 1.0;
+    definition.loop = loop;
+    definition.layers = {
+        {"initial", EffectLayerKind::Particles, 0.0, 0.25, {}, 2.0, 1.0, {1, 0.25, 0, 0.5}},
+        {"flash", EffectLayerKind::Light, 0.25, 0.5, {}, 4.0, 2.0, {0.5, 1, 0.5, 0.5}},
+        {"short", EffectLayerKind::Particles, 0.25, 0.375, {}, 1.0, 1.0, {1, 1, 1, 1}}
+    };
+    return definition;
+}
+
+void concurrentChecks() {
+    Recorder sink;
+    EffectPool pool(2);
+    std::string error;
+    CHECK(pool.setSink(&sink));
+    CHECK(pool.registerRecipe("spark", recipe(), error));
+    EffectHandle first, second, reused;
+    CHECK(pool.start("spark", {1, 2, 3}, first, error));
+    CHECK(pool.start("spark", {-1, 0, 4}, second, error));
+    CHECK(first != second && pool.activeCount() == 2);
+    CHECK(sink.matches(0, EffectTransition::Start, first, 0, 0) &&
+          sink.matches(1, EffectTransition::Start, second, 0, 0));
+    CHECK(!pool.setSink(nullptr));
+    EffectHandle unchanged = second;
+    CHECK(!pool.start("spark", {}, unchanged, error) && unchanged == second && sink.count == 2);
+    CHECK(!pool.advance(-1) && !pool.advance(std::numeric_limits<double>::quiet_NaN()) && sink.count == 2);
+    CHECK(!pool.move(first, {std::numeric_limits<float>::infinity(), 0, 0}));
+    // Cross both edges of a short layer; stop precedes start at a shared time.
+    CHECK(pool.advance(0.5));
+    CHECK(sink.count == 12);
+    CHECK(sink.matches(2, EffectTransition::Stop, first, 0, 0.25));
+    CHECK(sink.matches(3, EffectTransition::Start, first, 1, 0.25));
+    CHECK(sink.matches(4, EffectTransition::Start, first, 2, 0.25));
+    CHECK(sink.matches(5, EffectTransition::Stop, first, 2, 0.375));
+    CHECK(sink.matches(6, EffectTransition::Stop, first, 1, 0.5));
+    CHECK(sink.matches(7, EffectTransition::Stop, second, 0, 0.25));
+    CHECK(pool.stop(first) && !pool.stop(first));
+    CHECK(pool.start("spark", {}, reused, error) && reused.slot == first.slot && reused != first);
+    CHECK(!pool.active(first) && !pool.move(first, {}) && pool.active(second));
+    CHECK(pool.advance(0.5) && !pool.active(second) && pool.active(reused));
+    CHECK(pool.move(reused, {7, 8, 9}));
+    double elapsed = -1;
+    CHECK(pool.elapsed(reused, elapsed) && elapsed == 0.5);
+    CHECK(!pool.elapsed(first, elapsed) && elapsed == 0.5);
+    pool.clear();
+    CHECK(pool.activeCount() == 0 && !pool.active(reused) && pool.recipeCount() == 1);
+    CHECK(pool.setSink(nullptr));
+    CHECK(!pool.start("unknown", {}, unchanged, error) && unchanged == second);
+    CHECK(!pool.start("spark", {0, 0, std::numeric_limits<float>::quiet_NaN()}, unchanged, error));
+    EffectPool empty(0), oversized(1000);
+    CHECK(empty.registerRecipe("spark", recipe(), error) && !empty.start("spark", {}, unchanged, error));
+    CHECK(oversized.capacity() == EffectPool::maxInstances);
+}
+
+void budgetAndTeardownChecks() {
+    Recorder sink;
+    std::string error;
+    {
+        EffectPool pool;
+        CHECK(pool.setSink(&sink) && pool.registerRecipe("spark", recipe(true), error));
+        std::array<EffectHandle, EffectPool::maxInstances> handles{};
+        for (auto& handle : handles) CHECK(pool.start("spark", {}, handle, error));
+        EffectHandle rejected;
+        CHECK(pool.activeCount() == handles.size() && !pool.start("spark", {}, rejected, error) && !rejected);
+        CHECK(pool.stop(handles[0]) && sink.matches(handles.size(), EffectTransition::Stop, handles[0], 0, 0));
+        CHECK(pool.start("spark", {}, rejected, error) && rejected != handles[0]);
+        pool.clear();
+        CHECK(pool.activeCount() == 0 && sink.count == 2 * handles.size() + 2);
+        // Destruction stops a still-active layer too.
+        CHECK(pool.start("spark", {}, rejected, error));
+    }
+    CHECK(sink.count == 2 * EffectPool::maxInstances + 4 &&
+          sink.events[sink.count - 1].transition == EffectTransition::Stop);
+}
+
+void loopAndSnapshotChecks() {
+    Recorder sink;
+    std::string error;
+    EffectPool pool;
+    CHECK(pool.setSink(&sink) && pool.registerRecipe("spark", recipe(true), error));
+    EffectHandle first, replacement;
+    CHECK(pool.start("spark", {}, first, error));
+    CHECK(pool.advance(1.0));
+    double elapsed = -1;
+    CHECK(pool.elapsed(first, elapsed) && elapsed == 0 && sink.count == 7 &&
+          sink.matches(6, EffectTransition::Start, first, 0, 0));
+    auto newer = recipe(false);
+    newer.layers.clear();
+    CHECK(pool.registerRecipe("spark", newer, error) && pool.start("spark", {}, replacement, error));
+    CHECK(pool.activeCount() == 2 && sink.count == 7);
+    EffectAdvanceStats stats;
+    CHECK(pool.advance(10000.25, &stats) && stats.coalescedInstances == 1);
+    CHECK(pool.elapsed(first, elapsed) && elapsed == 0.25 && !pool.active(replacement));
+    CHECK(sink.count == 10 && sink.matches(7, EffectTransition::Stop, first, 0, 0) &&
+          sink.matches(8, EffectTransition::Start, first, 1, 0.25) &&
+          sink.matches(9, EffectTransition::Start, first, 2, 0.25));
+    CHECK(pool.advance(std::numeric_limits<double>::max(), &stats) && stats.coalescedInstances == 1);
+    pool.clearRecipes();
+    CHECK(pool.activeCount() == 0 && pool.recipeCount() == 0);
+    CHECK(!pool.registerRecipe("bad/path", newer, error));
+    newer.duration = 0;
+    CHECK(!pool.registerRecipe("bad", newer, error));
+}
+
+void renderBridgeChecks() {
+    EffectPool pool;
+    std::string error;
+    CHECK(pool.registerRecipe("spark", recipe(), error));
+    EffectHandle first, second;
+    CHECK(pool.start("spark", {1, 2, 3}, first, error) && pool.start("spark", {-1, 0, 0}, second, error));
+    unsigned firstSeed = 0;
+    std::size_t emitterCount = 0;
+    pool.forEachActiveLayer([&](const EffectLayerView& view) {
+        fuhglgraphics::particles::EmitterConfig config;
+        fuhgl::render::Light light;
+        CHECK(effectEmitterConfig(view, config));
+        CHECK(config.rate == 160.f && config.alpha == 0.5f && config.color.y == 0.25f);
+        CHECK(config.position.x == view.position.x && config.seed != 0 && !effectPointLight(view, light));
+        if (emitterCount++ == 0) firstSeed = config.seed;
+        else CHECK(firstSeed != config.seed);
+    });
+    CHECK(emitterCount == 2);
+    CHECK(pool.advance(0.25));
+    std::vector<fuhgl::render::Light> lights(1);
+    lights[0].intensity = 99;
+    CHECK(appendEffectLights(pool, lights, 2) == 1 && lights.size() == 2);
+    CHECK(lights[0].intensity == 99 && lights[1].position.x == 1 &&
+          lights[1].intensity == 2 && lights[1].range == 8);
+    CHECK(appendEffectLights(pool, lights, 2) == 0);
+    lights.resize(fuhgl::render::kMaxLights);
+    CHECK(appendEffectLights(pool, lights, 1000) == 0);
+    pool.clear();
+    lights.clear();
+    CHECK(appendEffectLights(pool, lights) == 0);
+}
+
+void catalogChecks() {
+    const auto root = fs::temp_directory_path() / ("fuhgame-effect-pool-" + std::to_string(std::random_device{}()));
+    std::error_code ec;
+    if (!fs::create_directory(root, ec)) { CHECK(false); return; }
+    struct Cleanup { fs::path path; ~Cleanup() { std::error_code ignored; fs::remove_all(path, ignored); } } cleanup{root};
+    Manifest manifest;
+    manifest.projectId = "pool-test"; manifest.name = "Pool test"; manifest.engineVersion = "1";
+    manifest.assets = {{"spark", "spark.vfx.json", {}, {}, {}}};
+    std::string error;
+    EffectPool pool;
+    CHECK(pool.registerRecipe("old", recipe(), error));
+    CHECK(saveEffectDefinition(root, manifest, "spark", recipe(), error));
+    CHECK(pool.loadCatalog(root, manifest, error) && pool.recipeCount() == 1);
+    EffectHandle handle;
+    CHECK(!pool.start("old", {}, handle, error) && pool.start("spark", {}, handle, error));
+    CHECK(!pool.loadCatalog(root, manifest, error) && pool.active(handle));
+    pool.clear();
+    manifest.assets.push_back({"missing", "missing.vfx.json", {}, {}, {}});
+    CHECK(!pool.loadCatalog(root, manifest, error) && pool.recipeCount() == 1);
+    CHECK(pool.start("spark", {}, handle, error));
+}
+} // namespace
+
+int main() {
+    concurrentChecks();
+    budgetAndTeardownChecks();
+    loopAndSnapshotChecks();
+    renderBridgeChecks();
+    catalogChecks();
+    if (failures) std::fprintf(stderr, "%d check(s) failed\n", failures);
+    else std::puts("effect pool: instances, events, reuse, loop budget, catalog and graphics descriptors passed");
+    return failures ? 1 : 0;
+}
