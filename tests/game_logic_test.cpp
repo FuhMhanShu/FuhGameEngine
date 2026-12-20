@@ -6,6 +6,7 @@
 #include <fuhgame/runtime/game_logic.hpp>
 #include <fuhglgraphics/io/json.hpp>
 
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <iostream>
@@ -235,10 +236,47 @@ static void sessionChecks(const fs::path& source) {
     fs::remove_all(folder, ignored);
 }
 
+/// The example "Schatzsuche": collect three lanterns, then open the chest.
+static void treasureChecks(const fs::path& project) {
+    editor::Session session;
+    Json response;
+    std::string error;
+    const auto call = [&](const std::string& line) {
+        const bool ok = session.console(line, response, error);
+        if (!ok) std::fprintf(stderr, "  %s -> %s\n", line.c_str(), error.c_str());
+        return ok;
+    };
+    CHECK(session.open(project, error) && call("game_play"));
+    auto walkTo = [&](double x, double z) {
+        for (int i = 0; i < 120; ++i) {
+            if (!call(R"(game_step {"ticks":1})")) return false;
+            const double dx = x - response.at("player")[0].number, dz = z - response.at("player")[2].number;
+            const double d = std::sqrt(dx * dx + dz * dz);
+            if (d < 0.6 || response.at("logic").at("outcome").str != "playing") return true;
+            if (!call("game_step {\"ticks\":5,\"move\":[" + std::to_string(dx / d) + "," + std::to_string(dz / d) + "]}"))
+                return false;
+        }
+        return false;
+    };
+    auto found = [&] { return response.at("logic").at("values").at("found").number; };
+    // The chest refuses to open early.
+    CHECK(walkTo(0, -15) && found() == 1 && response.at("logic").at("outcome").str == "playing");
+    CHECK(walkTo(0, -5) && walkTo(4, -10) && found() == 2);
+    CHECK(walkTo(-4, -10) && found() == 3 && response.at("logic").at("hidden").size() == 3);
+    CHECK(walkTo(0, -14.5) && response.at("logic").at("outcome").str == "won" &&
+          response.at("logic").at("outcomeText").str == "Schatz gefunden!");
+    bool early = false;
+    for (const auto& notice : response.at("logic").at("notices").arr)
+        early = early || notice.at("rule").str == "too-early";
+    CHECK(early);
+    CHECK(call("game_stop") && !session.dirty());
+}
+
 int main(int argc, char** argv) {
     documentChecks();
     runtimeChecks();
     if (argc > 1) sessionChecks(argv[1]);
+    if (argc > 2) treasureChecks(argv[2]);
     if (failures) std::fprintf(stderr, "%d check(s) failed\n", failures);
     else std::puts("game logic: document, runtime and editor checks passed");
     return failures ? 1 : 0;

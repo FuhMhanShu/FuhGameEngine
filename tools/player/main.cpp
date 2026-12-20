@@ -11,6 +11,7 @@
 #include <fuhgame/platform/application.hpp>
 #include <fuhgame/project/level_scene.hpp>
 #include <fuhgame/project/level_world.hpp>
+#include <fuhgame/runtime/play_hud.hpp>
 #include <fuhgame/runtime/play_session.hpp>
 #include <fuhglgraphics/scene/scene.hpp>
 #include <fuhgl/gl/state.hpp>
@@ -21,6 +22,7 @@
 #include <deque>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <string_view>
 
@@ -66,52 +68,14 @@ private:
     fuhgl::Renderbuffer color_, depth_;
     fuhgl::Framebuffer target_;
 };
-} // namespace
 
-int main(int argc, char** argv) {
-    std::filesystem::path root;
-    bool once = false;
-    std::string screenshot;
-    for (int index = 1; index < argc; ++index) {
-        const std::string_view argument = argv[index];
-        if (argument == "--once") once = true;
-        else if (argument == "--screenshot" && index + 1 < argc) { once = true; screenshot = argv[++index]; }
-        else if (root.empty() && !argument.empty() && argument.front() != '-') root = argv[index];
-        else { root.clear(); break; }
-    }
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player PROJECT_DIR [--once] [--screenshot FILE.ppm]\n"; return 2; }
-
-    // The same validated documents and world builder as the editor.
+/// Builds and plays the level once in the open window. `restart` is set when
+/// the player pressed R: main() then builds the level again from scratch.
+int runLevel(fuhgame::Application& application, const std::filesystem::path& root, const project::Manifest& manifest,
+             const project::LevelDocument& level, const fuhglgraphics::procedural::GeneratedWorld& world,
+             const project::LevelDungeonContent& dungeon, bool isDungeon, bool once, const std::string& screenshot, bool& restart) {
     std::string error;
-    project::Manifest manifest;
-    project::LevelDocument level;
-    if (!project::loadManifest(root, manifest, error) || !project::loadStartLevel(root, manifest, level, error)) {
-        std::cerr << "Cannot load project: " << error << '\n'; return 1;
-    }
-    // Geo world, or flat ground for a level without one.
-    std::vector<project::LevelPlacement> resolved;
-    if (!project::resolveLevel(level, manifest, {}, resolved, error)) { std::cerr << "Cannot resolve the level: " << error << '\n'; return 1; }
-    const auto started = std::chrono::steady_clock::now();
-    fuhglgraphics::procedural::GeneratedWorld world;
-    if (!runtime::buildPlayWorld(root, manifest, level, resolved, world, error)) {
-        std::cerr << "Cannot build the level world: " << error << '\n'; return 1;
-    }
-    const bool isDungeon = level.world && level.world->kind == project::LevelWorldKind::Dungeon;
-    project::LevelDungeonContent dungeon;
-    if (isDungeon && !project::generateLevelDungeon(*level.world, dungeon, error)) {
-        std::cerr << "Cannot build the dungeon: " << error << '\n'; return 1;
-    }
-    if (isDungeon && !project::appendDungeonSpawns(level, dungeon, error)) {
-        std::cerr << "Cannot place the dungeon spawns: " << error << '\n'; return 1;
-    }
-    if (isDungeon)
-        std::cout << "Dungeon: " << dungeon.level.rooms.size() << " rooms, " << dungeon.level.portals.size() << " portals, "
-                  << dungeon.props.size() << " props, " << dungeon.spawns.size() << " spawns\n";
-    std::cout << "World " << world.sizeX << " x " << world.sizeZ << " units built in "
-              << std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() << " s\n";
-
-    fuhgame::Application application;
-    if (!application.open(manifest.name, 960, 540, error)) { std::cerr << error << '\n'; return 1; }
+    restart = false;
 
     // Placements are materialized like in the editor (their prefabs hold no
     // meshes yet). Generated levels need registered generators: none here.
@@ -155,17 +119,33 @@ int main(int argc, char** argv) {
     std::vector<scene::Node*> propNodes; ///< per dungeon prop (null = empty mesh)
     // Period props of the placements: drawn at their node pose, blocking as boxes.
     std::deque<fuhgl::render::Mesh> periodMeshes;
+    // Every drawn mesh of a placement, so rules can hide and show it ("hide"/"show").
+    struct Visual { std::string placement; scene::MeshEntry* entry; fuhgl::render::Mesh* mesh; };
+    std::vector<Visual> visuals;
+    std::vector<std::pair<std::string, std::size_t>> propBoxes; ///< hidden props stop colliding
     for (const auto& prop : periodProps) {
         if (prop.mesh.vertices.empty()) continue;
         periodMeshes.emplace_back();
         periodMeshes.back().setMeshData(prop.mesh);
-        graph.root().createChild("prop").attach<scene::MeshComponent>().addMesh(&periodMeshes.back()).localOffset = prop.model;
+        auto& entry = graph.root().createChild("prop").attach<scene::MeshComponent>().addMesh(&periodMeshes.back());
+        entry.localOffset = prop.model;
+        visuals.push_back({prop.placement, &entry, &periodMeshes.back()});
         const physics::StaticBox box{{prop.bounds.minimum, prop.bounds.maximum}};
-        if (box.bounds.valid() && !collision.addBox(box)) { std::cerr << "Cannot add a prop collider\n"; return 1; }
+        if (!box.bounds.valid()) continue;
+        propBoxes.emplace_back(prop.placement, collision.boxes().size());
+        if (!collision.addBox(box)) { std::cerr << "Cannot add a prop collider\n"; return 1; }
     }
     // Bodies fall, bounce and get pushed; trigger zones show their message.
     runtime::PlayObjects objects;
     if (!objects.build(gameObjects, collision, error, level.joints)) { std::cerr << error << '\n'; return 1; }
+    // The level's rules (M5): variables, timers, win and lose.
+    runtime::GameLogic logic;
+    logic.build(level.logic);
+    std::map<std::string, Vec3> anchors; ///< teleport targets
+    for (const auto& placement : placements) {
+        const auto& t = placement.transform.translation;
+        anchors[placement.id] = {float(t[0]), float(t[1]), float(t[2])};
+    }
     // Sounds of "audio.source" components: the real output, or silent in the smoke test.
     audio::NullDevice silentDevice;
     runtime::PlayAudio playAudio;
@@ -191,7 +171,8 @@ int main(int argc, char** argv) {
         auto& node = graph.root().createChild("body");
         node.translation = objects.bodies().state(i).center;
         node.rotation = objects.bodies().state(i).orientation;
-        node.attach<scene::MeshComponent>().addMesh(&bodyMeshes.back());
+        auto& entry = node.attach<scene::MeshComponent>().addMesh(&bodyMeshes.back());
+        visuals.push_back({objects.objects()[objects.bodyObject(i)].placement, &entry, &bodyMeshes.back()});
         bodyNodes.push_back(&node);
     }
     for (const auto index : objects.stationaryObjects()) {
@@ -201,7 +182,8 @@ int main(int argc, char** argv) {
         auto& node = graph.root().createChild("anchor");
         node.translation = runtime::PlayObjects::bodyCenter(object);
         node.rotation = runtime::PlayObjects::bodyOrientation(object);
-        node.attach<scene::MeshComponent>().addMesh(&bodyMeshes.back());
+        auto& entry = node.attach<scene::MeshComponent>().addMesh(&bodyMeshes.back());
+        visuals.push_back({object.placement, &entry, &bodyMeshes.back()});
     }
     if (isDungeon) {
         // One resident collider; architecture and props are static scene nodes.
@@ -253,10 +235,12 @@ int main(int argc, char** argv) {
     camera.setMode(gameplay::CameraMode(int(level.camera))); // the level's start camera (same order)
     bool jumpPressed = false, interactPressed = false, failed = false;
     std::uint64_t ticks = 0;
-    int titleTicks = 0; ///< the window title shows the last trigger message for 4 s
+    struct ZoneMessage { std::uint64_t tick; std::string text; };
+    std::vector<ZoneMessage> zoneMessages; ///< trigger zone messages, shown on the HUD for 4 s
     window.setKeyCallback([&](fuhgl::Key key, fuhgl::Action action) {
         camera.onKey(key, action);
         if (action == fuhgl::Action::Press && key == fuhgl::Key::Escape) window.setShouldClose(true);
+        if (action == fuhgl::Action::Press && key == fuhgl::Key::R && !once) { restart = true; window.setShouldClose(true); }
         if (action == fuhgl::Action::Press && key == fuhgl::Key::C) {
             const auto mode = camera.cycleMode(); // C: behind -> above -> eyes
             std::cout << "Camera: " << (mode == gameplay::CameraMode::Behind ? "behind" : mode == gameplay::CameraMode::Above ? "above" : "eyes") << '\n';
@@ -266,7 +250,8 @@ int main(int argc, char** argv) {
     });
     systems.add({"character", entity::Phase::Fixed, 0, {entity::ComponentAccess::write<Motion>(), entity::ComponentAccess::read<entity::SceneBinding>()}},
         [&](entity::Registry& state, const entity::SystemStep& step) {
-            const Vec3 direction = once ? spawn.direction :
+            const bool playing = logic.outcome() == runtime::GameOutcome::Playing; // a finished game ignores input
+            const Vec3 direction = !playing ? Vec3{} : once ? spawn.direction :
                 camera.groundForward() * float(camera.isDown(fuhgl::Key::W) - camera.isDown(fuhgl::Key::S)) +
                 camera.groundRight() * float(camera.isDown(fuhgl::Key::D) - camera.isDown(fuhgl::Key::A));
             auto* motion = state.get<Motion>(player);
@@ -285,8 +270,30 @@ int main(int argc, char** argv) {
             physics::CharacterState character{node->translation, motion->verticalVelocity, motion->grounded};
             const auto heard = objects.messages().size();
             const auto fractures=objects.jointBreakEvents().size();
-            if (!objects.tickPlayer(collision, controller, character, {direction.x, direction.z}, jumpPressed,
+            if (!objects.tickPlayer(collision, controller, character, {direction.x, direction.z}, jumpPressed && playing,
                                     static_cast<float>(step.seconds), ++ticks)) { failed = true; return; }
+            const auto noticed = logic.notices().size();
+            const auto outcome = logic.outcome();
+            runtime::LogicRequests requests;
+            logic.tick(ticks, step.seconds, objects.logicZoneEvents(), requests);
+            for (const auto& servo : requests.servos) {
+                std::string ignored; // a broken or motor-driven joint does not follow
+                objects.setJointServoTarget(servo.first, servo.second, ignored);
+            }
+            if (requests.teleport) {
+                const auto found = anchors.find(*requests.teleport);
+                physics::CharacterState moved{found == anchors.end() ? character.feet : found->second + Vec3{0.f, 0.05f, 0.f}, 0.f, false};
+                if (found != anchors.end() && objects.alignPlayer(collision, controller, moved)) character = moved;
+            }
+            if (requests.hiddenChanged)
+            {
+                for (auto& visual : visuals) visual.entry->mesh = logic.hidden(visual.placement) ? nullptr : visual.mesh;
+                for (const auto& box : propBoxes)
+                    collision.setBoxLayer(box.second, logic.hidden(box.first) ? 0 : physics::staticLayer);
+            }
+            for (std::size_t i = noticed; i < logic.notices().size(); ++i) std::cout << "Message: " << logic.notices()[i].text << '\n';
+            if (outcome != logic.outcome())
+                std::cout << "Game " << runtime::gameOutcomeName(logic.outcome()) << ": " << logic.outcomeText() << '\n';
             playAudio.update(objects, collision, character.feet, camera.groundForward(), static_cast<float>(step.seconds));
             for (std::size_t i = 0; i < bodyNodes.size(); ++i) {
                 const auto& body = objects.bodies().state(i);
@@ -299,7 +306,7 @@ int main(int argc, char** argv) {
             for (std::size_t i = heard; i < objects.messages().size(); ++i) {
                 const auto& text = objects.messages()[i].text;
                 std::cout << "Trigger " << objects.messages()[i].placement << (text.empty() ? "" : ": " + text) << '\n';
-                if (!text.empty()) { window.setTitle(manifest.name + "  -  " + text); titleTicks = 240; }
+                if (!text.empty()) zoneMessages.push_back({ticks, text});
             }
             for (std::size_t i=fractures;i<objects.jointBreakEvents().size();++i) {
                 const auto& fracture=objects.jointBreakEvents()[i];
@@ -307,7 +314,7 @@ int main(int argc, char** argv) {
                     << " force=" << fracture.event.load.forceNewtons << " N torque="
                     << fracture.event.load.torqueNewtonMeters << " Nm" << '\n';
             }
-            if (titleTicks > 0 && --titleTicks == 0) window.setTitle(manifest.name);
+            while (!zoneMessages.empty() && ticks - zoneMessages.front().tick > 240) zoneMessages.erase(zoneMessages.begin());
             motion->verticalVelocity = character.verticalVelocity;
             motion->grounded = character.grounded;
             const entity::LocalPose pose{character.feet, node->rotation, node->scale};
@@ -325,6 +332,7 @@ int main(int argc, char** argv) {
     }
 
     auto& renderer = application.renderer();
+    renderer.clearLights(); // a restart builds the level again in the same window
     renderer.setClearColor(isDungeon ? Vec3{0.06f, 0.07f, 0.09f} : Vec3{0.55f, 0.68f, 0.82f});
     renderer.setAmbient(isDungeon ? Vec3{0.26f, 0.25f, 0.24f} : Vec3{0.35f, 0.35f, 0.35f});
     renderer.addLight(fuhgl::render::Light::directional({0.4f, -1.f, -0.3f}, {1.f, 0.95f, 0.85f}, isDungeon ? 0.75f : 1.3f));
@@ -344,6 +352,8 @@ int main(int argc, char** argv) {
         for (std::size_t i = 0; i < lights.size() && i < 60; ++i)
             renderer.addLight(fuhgl::render::Light::point(lights[i].position, lights[i].color, lights[i].intensity, lights[i].radius * 1.3f));
     }
+    runtime::PlayHud hud;
+    if (!hud.create()) { std::cerr << "Cannot create the HUD\n"; return 1; }
     DepthProbe probe;
     if (once && !probe.create(960, 540)) return 1;
     scene::FrameData frame;
@@ -357,6 +367,9 @@ int main(int argc, char** argv) {
         graph.fillFrame(frame, &camera, width, height);
         if (once) probe.bind();
         renderer.render(camera, frame.view.items, width, height);
+        std::vector<std::string> extra;
+        for (const auto& message : zoneMessages) extra.push_back(message.text);
+        hud.draw(runtime::hudContent(&logic, extra, "R: nochmal   Esc: Ende"), width, height, std::max(1.f, float(height) / 540.f));
         if (once) {
             rendered = probe.hasDepth(960, 540) && frame.view.items.size() > 2 &&
                 (screenshot.empty() || probe.save(screenshot, 960, 540));
@@ -364,7 +377,63 @@ int main(int argc, char** argv) {
         }
     });
     if (failed || (once && !rendered)) { std::cerr << "Player smoke test failed\n"; return 1; }
+    if (once) std::cout << "Rules: " << logic.document().rules.size() << ", outcome " << runtime::gameOutcomeName(logic.outcome()) << '\n';
     if (once) std::cout << "Project level world" << (isDungeon ? " (dungeon)" : "")
                         << ": load, collision, movement and depth readback passed\n";
+    return 0;
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    std::filesystem::path root;
+    bool once = false;
+    std::string screenshot;
+    for (int index = 1; index < argc; ++index) {
+        const std::string_view argument = argv[index];
+        if (argument == "--once") once = true;
+        else if (argument == "--screenshot" && index + 1 < argc) { once = true; screenshot = argv[++index]; }
+        else if (root.empty() && !argument.empty() && argument.front() != '-') root = argv[index];
+        else { root.clear(); break; }
+    }
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player PROJECT_DIR [--once] [--screenshot FILE.ppm]\n"; return 2; }
+
+    // The same validated documents and world builder as the editor.
+    std::string error;
+    project::Manifest manifest;
+    project::LevelDocument level;
+    if (!project::loadManifest(root, manifest, error) || !project::loadStartLevel(root, manifest, level, error)) {
+        std::cerr << "Cannot load project: " << error << '\n'; return 1;
+    }
+    // Geo world, or flat ground for a level without one.
+    std::vector<project::LevelPlacement> resolved;
+    if (!project::resolveLevel(level, manifest, {}, resolved, error)) { std::cerr << "Cannot resolve the level: " << error << '\n'; return 1; }
+    const auto started = std::chrono::steady_clock::now();
+    fuhglgraphics::procedural::GeneratedWorld world;
+    if (!runtime::buildPlayWorld(root, manifest, level, resolved, world, error)) {
+        std::cerr << "Cannot build the level world: " << error << '\n'; return 1;
+    }
+    const bool isDungeon = level.world && level.world->kind == project::LevelWorldKind::Dungeon;
+    project::LevelDungeonContent dungeon;
+    if (isDungeon && !project::generateLevelDungeon(*level.world, dungeon, error)) {
+        std::cerr << "Cannot build the dungeon: " << error << '\n'; return 1;
+    }
+    if (isDungeon && !project::appendDungeonSpawns(level, dungeon, error)) {
+        std::cerr << "Cannot place the dungeon spawns: " << error << '\n'; return 1;
+    }
+    if (isDungeon)
+        std::cout << "Dungeon: " << dungeon.level.rooms.size() << " rooms, " << dungeon.level.portals.size() << " portals, "
+                  << dungeon.props.size() << " props, " << dungeon.spawns.size() << " spawns\n";
+    std::cout << "World " << world.sizeX << " x " << world.sizeZ << " units built in "
+              << std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() << " s\n";
+
+    fuhgame::Application application;
+    if (!application.open(manifest.name, 960, 540, error)) { std::cerr << error << '\n'; return 1; }
+    // R restarts the level: everything but the window and the generated world is built again.
+    for (bool restart = true; restart;) {
+        application.window().setShouldClose(false);
+        const int result = runLevel(application, root, manifest, level, world, dungeon, isDungeon, once, screenshot, restart);
+        if (result != 0) return result;
+        if (restart) std::cout << "Restart\n";
+    }
     return 0;
 }

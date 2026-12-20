@@ -4,6 +4,7 @@
 #include <fuhgame/editor/session.hpp>
 #include <fuhgame/editor/physics_debug.hpp>
 #include <fuhgame/project/project_template.hpp>
+#include <fuhgame/runtime/play_hud.hpp>
 #include <fuhgame/runtime/play_objects.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 #include <fuhglgraphics/world/streaming.hpp>
@@ -400,6 +401,8 @@ public:
         if (index >= 0) keys_[index] = event.keyDown;
         if (key == ' ' && event.keyDown) jump_ = true;
         if (key == 'e' && event.keyDown) interact_ = true;
+        if (key == 'r' && event.keyDown && session_.play().running() &&
+            session_.play().outcome() != fuhgame::runtime::GameOutcome::Playing) command("game_restart");
         if (key == 'c' && event.keyDown && session_.play().running()) {
             cameraMode_ = (cameraMode_ + 1) % 3;
             const char* names[3] = {"von hinten", "von oben", "aus den Augen"};
@@ -535,9 +538,11 @@ public:
         }
         updatePeriodMeshes();
         std::set<std::string> withProps;
+        const auto* playLogic = play.running() ? play.logic() : nullptr; // rules may hide things while playing
         for (std::size_t i = 0; i < session_.periodProps().size() && i < periodMeshes_.size(); ++i) {
             const auto& prop = session_.periodProps()[i];
             withProps.insert(prop.placement);
+            if (playLogic && playLogic->hidden(prop.placement)) continue;
             const auto first=draws.size();
             draws.push_back({&periodMeshes_[i],nullptr,prop.model});
             if (prop.placement == session_.selection()) { // orange plate under the selected thing
@@ -552,7 +557,7 @@ public:
         addGameObjects(draws, withProps);
         for (const auto& placement : session_.placements()) {
             const auto* anchor = session_.anchor(placement.id);
-            if (!anchor || withProps.count(placement.id)) continue;
+            if (!anchor || withProps.count(placement.id) || (playLogic && playLogic->hidden(placement.id))) continue;
             const auto* mesh = placement.id == session_.selection() ? &selected_ : &proxy_;
             const auto placementModel=gizmoDrag_.active() && gizmoDrag_.placement==placement.id
                 ? gizmo::model(gizmoDrag_.preview) : anchor->localMatrix();
@@ -610,6 +615,9 @@ public:
         lastCamera_ = camera;
         camera.fovY = editor_window::fitVerticalFov(camera.fovY, float(pixelWidth) / pixelHeight);
         renderer_.render(camera,draws,pixelWidth,pixelHeight);
+        if (play.running() && play.logic() && !play.logic()->empty() && playHud_.create())
+            playHud_.draw(fuhgame::runtime::hudContent(play.logic(), {}, "R: nochmal"), pixelWidth, pixelHeight,
+                          std::max(1.f, float(pixelHeight) / 540.f));
         if (screen) screen->framebuffer.bind(); else fuhgl::Framebuffer::unbind();
         gl::viewport(0,0,w,h); gl::clearColor(0.075f,0.09f,0.12f,1);
         gl::clear(gl::ClearBit::Color | gl::ClearBit::Depth);
@@ -937,6 +945,7 @@ private:
     ed::Session& session_;
     Target viewport_;
     fuhgl::render::ForwardRenderer renderer_;
+    fuhgame::runtime::PlayHud playHud_; ///< rule HUD over the 3D view while playing
     fuhgl::render::Mesh proxy_, selected_, floor_, grid_, player_, playerCapsule_, spawnMarker_;
     bool keys_[4]{}, jump_ = false;
     ui::Label *title_ = nullptr, *header_ = nullptr, *selectedLabel_ = nullptr, *prefabLabel_ = nullptr;
@@ -3094,6 +3103,8 @@ private:
             }
             for (std::size_t i = 0; i < running->triggers().count(); ++i) {
                 const auto& triggers = running->triggers();
+                const auto* logic = session_.play().logic();
+                if (logic && logic->hidden(running->objects()[running->triggerObject(i)].placement)) continue;
                 // Children can see instantly when a zone detects a pawn/ball.
                 const auto& outline = triggers.occupied(i) ? triggerOccupied_ : triggers.spent(i) ? triggerSpent_ : triggerBar_;
                 addZoneEdges(triggers.zone(i).bounds, outline, draws, triggers.zone(i).oriented ? &*triggers.zone(i).oriented : nullptr);

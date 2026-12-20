@@ -241,6 +241,7 @@ struct PlaySession::State {
     PlayAudio audio;
     GameLogic logic;
     std::map<std::string, Vec3> anchors; ///< placement ID -> level position (teleport targets)
+    std::vector<std::pair<std::string, std::size_t>> propBoxes; ///< placement, static box (hidden props stop colliding)
     entity::Entity player;
     fuhglgraphics::scene::Node* playerNode = nullptr;
     physics::CharacterState spawn;
@@ -338,7 +339,9 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
     const auto addPropBoxes = [&](physics::CollisionWorld& collision) {
         for (const auto& prop : state->props) {
             const physics::StaticBox box{{prop.bounds.minimum, prop.bounds.maximum}};
-            if (box.bounds.valid() && !collision.addBox(box)) return fail(error, "Cannot add a prop collider");
+            if (!box.bounds.valid()) continue;
+            state->propBoxes.emplace_back(prop.placement, collision.boxes().size());
+            if (!collision.addBox(box)) return fail(error, "Cannot add a prop collider");
         }
         return state->objects.build(gameObjects, collision, error, level.joints);
     };
@@ -438,6 +441,9 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
         std::string ignored; // a joint that broke or has a motor simply does not follow
         state.objects.setJointServoTarget(servo.first, servo.second, ignored);
     }
+    if (requests.hiddenChanged)
+        for (const auto& box : state.propBoxes)
+            state.collision.setBoxLayer(box.second, state.logic.hidden(box.first) ? 0 : physics::staticLayer);
     if (requests.teleport) {
         const auto found = state.anchors.find(*requests.teleport);
         if (found != state.anchors.end()) {

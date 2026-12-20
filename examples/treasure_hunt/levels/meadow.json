@@ -1,0 +1,33 @@
+{
+  "formatVersion": 2,
+  "id": "meadow",
+  "mode": "authored",
+  "authored": [
+    {"id": "spawn", "prefabAsset": "marker", "variantAsset": null, "transform": {"translation": [0, 0, 0], "rotation-degrees": [0, 0, 0], "scale": [1, 1, 1]}},
+    {"id": "lantern-1", "prefabAsset": "lantern", "variantAsset": null, "transform": {"translation": [0, 0, -5], "rotation-degrees": [0, 0, 0], "scale": [1, 1, 1]}},
+    {"id": "lantern-2", "prefabAsset": "lantern", "variantAsset": null, "transform": {"translation": [5, 0, -10], "rotation-degrees": [0, 30, 0], "scale": [1, 1, 1]}},
+    {"id": "lantern-3", "prefabAsset": "lantern", "variantAsset": null, "transform": {"translation": [-5, 0, -10], "rotation-degrees": [0, -30, 0], "scale": [1, 1, 1]}},
+    {"id": "chest", "prefabAsset": "chest", "variantAsset": null, "transform": {"translation": [0, 0, -16], "rotation-degrees": [0, 0, 0], "scale": [1, 1, 1]}}
+  ],
+  "generator": null,
+  "overrides": [],
+  "world": null,
+  "logic": {
+    "variables": [
+      {"id": "found", "initial": 0, "label": "Laternen", "hud": true, "min": 0, "max": 3}
+    ],
+    "timers": [
+      {"id": "clock", "seconds": 90, "autostart": true, "hud": true, "label": "Zeit"}
+    ],
+    "rules": [
+      {"id": "welcome", "when": {"event": "start"}, "then": [{"do": "message", "text": "Finde 3 Laternen, dann lauf zur Truhe!"}]},
+      {"id": "take-1", "when": {"event": "zone_enter", "source": "lantern-1"}, "then": [{"do": "add", "target": "found", "value": 1}, {"do": "hide", "target": "lantern-1"}]},
+      {"id": "take-2", "when": {"event": "zone_enter", "source": "lantern-2"}, "then": [{"do": "add", "target": "found", "value": 1}, {"do": "hide", "target": "lantern-2"}]},
+      {"id": "take-3", "when": {"event": "zone_enter", "source": "lantern-3"}, "then": [{"do": "add", "target": "found", "value": 1}, {"do": "hide", "target": "lantern-3"}]},
+      {"id": "all-found", "when": {"event": "variable", "source": "found"}, "if": [{"variable": "found", "compare": ">=", "value": 3}], "then": [{"do": "message", "text": "Alle Laternen! Ab zur Truhe!"}], "once": true},
+      {"id": "too-early", "when": {"event": "zone_enter", "source": "chest"}, "if": [{"variable": "found", "compare": "<", "value": 3}], "then": [{"do": "message", "text": "Die Truhe ist noch zu. Erst alle Laternen!"}]},
+      {"id": "treasure", "when": {"event": "zone_enter", "source": "chest"}, "if": [{"variable": "found", "compare": ">=", "value": 3}], "then": [{"do": "win", "text": "Schatz gefunden!"}]},
+      {"id": "time-up", "when": {"event": "timer", "source": "clock"}, "then": [{"do": "lose", "text": "Die Zeit ist um!"}]}
+    ]
+  }
+}
