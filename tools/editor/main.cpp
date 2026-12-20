@@ -26,6 +26,7 @@
 #include <fuhgl/math/frustum.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -1639,7 +1640,17 @@ private:
     void buildLogicTab() {
         auto& g = tabPanel("SPIELREGELN");
         logicTab_ = &g;
-        button(g,{0,0,130,28},"Zurück",[this]{ showTab(4); }).tooltip = "Zurück zu den Spiel-Bausteinen";
+        button(g,{0,0,96,28},"Zurück",[this]{ showTab(4); }).tooltip = "Zurück zu den Spiel-Bausteinen";
+        logicLevel_ = &g.add<editor_style::ComboBox>(); logicLevel_->rect = {102,0,164,28}; logicLevel_->itemHeight = 22;
+        logicLevel_->fontScale = 1.f;
+        logicLevel_->tooltip = "Level des Spiels: hier ein anderes zum Bearbeiten öffnen (erst speichern).\n"
+                               "Neues Level: Befehl level_create {\"id\":\"keller\"}";
+        logicLevel_->selected.onChanged().connect([this] {
+            if (refreshing_) return;
+            const int row = logicLevel_->selected.get();
+            if (row < 0 || row >= int(logicLevelIds_.size()) || logicLevelIds_[std::size_t(row)] == session_.level().id) return;
+            command("level_open {\"id\":" + jsonText(logicLevelIds_[std::size_t(row)]) + "}");
+        });
         addLabel(g,{0,36,266,18},"Regeln (Wenn ... dann ...):",1.f);
         logicRules_ = &g.add<ui::ListBox>(); logicRules_->rect = {0,56,266,120}; logicRules_->itemHeight = 19; logicRules_->fontScale = 1.f;
         logicRules_->tooltip = "Eine Regel anklicken: unten steht sie ganz.";
@@ -1656,9 +1667,13 @@ private:
         logicTemplate_->fontScale = 1.f;
         logicTemplate_->items = {"Einsammeln: Zone gibt +1 Punkt", "Ziel: Zone = gewonnen", "Falle: Zone = verloren",
                                  "Punkte-Ziel: ab Zahl gewonnen", "Countdown: Zahl Sekunden", "Begrüßung beim Start",
-                                 "Gefangen: Figur berührt dich = verloren"};
+                                 "Gefangen: Figur berührt dich = verloren",
+                                 "Aufheben: Zone gibt Gegenstand (Text)", "Tür: E öffnet mit Gegenstand (Text)",
+                                 "Ausgang: E = Level (Text = Level-ID)", "Leben: Zone schadet Zahl je Sekunde",
+                                 "Heiltrank: Taste heilt Zahl Leben"};
         logicTemplate_->selected = 0;
-        logicTemplate_->tooltip = "Für Zonen-Vorlagen erst eine Auslöser-Zone, für \"Gefangen\" eine Figur in der Szene auswählen.";
+        logicTemplate_->tooltip = "Für Zonen-Vorlagen erst eine Auslöser-Zone, für \"Gefangen\" eine Figur in der Szene auswählen.\n"
+                                  "Gegenstände, Leben und Heiltrank gelten im ganzen Spiel (game.json, sofort gespeichert).";
         addLabel(g,{0,328,44,18},"Text",1.f);
         logicText_ = &g.add<ui::LineEdit>(); logicText_->rect = {46,324,220,26}; logicText_->maxLength = 120;
         logicText_->text = std::string("Geschafft!"); logicText_->selectAllOnFocus = true;
@@ -1678,6 +1693,19 @@ private:
     }
     void refreshLogic() {
         if (!logicRules_) return;
+        if (logicLevel_) { // the levels of the game, the open one selected
+            Json game; std::string ignored;
+            logicLevelIds_.clear(); logicLevel_->items.clear();
+            int open = 0;
+            if (session_.console("game_get", game, ignored))
+                for (const auto& level : game.at("levels").arr) {
+                    if (!level.at("id").isString()) continue;
+                    if (level.at("open").asBool(false)) open = int(logicLevelIds_.size());
+                    logicLevelIds_.push_back(level.at("id").str);
+                    logicLevel_->items.push_back("Level " + level.at("id").str);
+                }
+            logicLevel_->selected = logicLevelIds_.empty() ? -1 : open;
+        }
         const auto& logic = session_.level().logic;
         const int old = logicRules_->selected.get();
         logicRuleIds_.clear(); logicRules_->items.clear();
@@ -1709,14 +1737,70 @@ private:
         const std::string zone = session_.selection();
         const bool isZone = std::any_of(session_.gameObjects().begin(), session_.gameObjects().end(),
             [&](const auto& object) { return object.placement == zone && object.trigger; });
-        if (kind <= 2 && !isZone) { say("Wähle zuerst eine Auslöser-Zone in der Szene aus (Reiter \"Spiel\": Auslöser-Zone)."); return; }
+        if ((kind <= 2 || (kind >= 7 && kind <= 10)) && !isZone) { say("Wähle zuerst eine Auslöser-Zone in der Szene aus (Reiter \"Spiel\": Auslöser-Zone)."); return; }
         const bool isNpc = std::any_of(session_.npcs().begin(), session_.npcs().end(),
             [&](const auto& npc) { return npc.placement == zone; });
         if (kind == 6 && !isNpc) { say("Wähle zuerst eine Figur in der Szene aus (Reiter \"Spiel\": Wache, Jäger oder Wächter)."); return; }
         const std::string text = logicText_->text.get();
         double number = 0;
         try { number = std::stod(logicNumber_->text.get()); } catch (...) { number = -1; }
-        if ((kind == 3 || kind == 4) && !(number > 0 && number <= 86400)) { say("Gib bei \"Zahl\" eine Zahl über 0 ein."); return; }
+        if ((kind == 3 || kind == 4 || kind == 10 || kind == 11) && !(number > 0 && number <= 86400)) { say("Gib bei \"Zahl\" eine Zahl über 0 ein."); return; }
+        // Game-wide parts (items, health) go to game.json first: they are saved at once.
+        const auto slug = [](const std::string& label) {
+            std::string id;
+            for (std::size_t i = 0; i < label.size(); ++i) {
+                const unsigned char c = static_cast<unsigned char>(label[i]);
+                if (c == 0xC3 && i + 1 < label.size()) { // ä ö ü ß (UTF-8)
+                    const unsigned char n = static_cast<unsigned char>(label[++i]);
+                    id += n == 0xA4 || n == 0x84 ? "ae" : n == 0xB6 || n == 0x96 ? "oe" : n == 0xBC || n == 0x9C ? "ue" : n == 0x9F ? "ss" : "-";
+                } else if (std::isalnum(c)) id += char(std::tolower(c));
+                else if (!id.empty() && id.back() != '-') id += '-';
+            }
+            while (!id.empty() && id.back() == '-') id.pop_back();
+            return id.substr(0, 48);
+        };
+        const auto gameHas = [&](const char* list, const std::string& id) {
+            Json game; std::string ignored;
+            if (!session_.console("game_get", game, ignored) || !game.contains(list)) return false;
+            for (const auto& entry : game.at(list).arr) if (entry.contains("id") && entry.at("id").str == id) return true;
+            return false;
+        };
+        const auto gameSet = [&](const std::string& kind, const std::string& value) {
+            return command("game_set {\"kind\":\"" + kind + "\",\"value\":" + value + "}");
+        };
+        const auto ensureHealth = [&] {
+            if (!gameHas("variables", "health") &&
+                !gameSet("variable", R"({"id":"health","initial":100,"min":0,"max":100,"hud":true,"label":"Leben"})")) return false;
+            if (!gameHas("rules", "dead") &&
+                !gameSet("rule", R"({"id":"dead","when":{"event":"variable","source":"game.health"},"if":[{"variable":"game.health","compare":"<=","value":0}],"then":[{"do":"lose","text":"Keine Kraft mehr"}]})"))
+                return false;
+            return true;
+        };
+        std::string item;
+        if (kind == 7 || kind == 8) {
+            const std::string label = text.empty() || text == "Geschafft!" ? "Schlüssel" : text;
+            item = slug(label);
+            if (item.empty()) { say("Schreib bei \"Text\" den Namen des Gegenstands, z. B. Schlüssel."); return; }
+            if (!gameHas("items", item) && !gameSet("item", "{\"id\":" + jsonText(item) + ",\"label\":" + jsonText(label) + "}")) return;
+        }
+        if (kind == 9) {
+            Json game; std::string ignored; bool known = false;
+            if (session_.console("game_get", game, ignored))
+                for (const auto& level : game.at("levels").arr) known = known || (level.at("id").isString() && level.at("id").str == text);
+            if (!known) { say("Schreib bei \"Text\" die ID eines Levels des Projekts (Reiter Spiel: Level)."); return; }
+        }
+        if (kind == 10 && !ensureHealth()) return;
+        if (kind == 11) {
+            if (!ensureHealth()) return;
+            if (!gameHas("items", "potion") &&
+                !gameSet("item", R"({"id":"potion","label":"Heiltrank","max":3,"usable":true})")) return;
+            if (!gameSet("rule", "{\"id\":\"drink\",\"when\":{\"event\":\"item_use\",\"source\":\"potion\"},\"then\":["
+                                 "{\"do\":\"add\",\"target\":\"game.health\",\"value\":" + numberText(number) + "},"
+                                 "{\"do\":\"item_take\",\"target\":\"potion\",\"value\":1}]}")) return;
+            say("Heiltrank: Taste 1 heilt " + numberText(number) + " Leben (game.json). Mit \"Aufheben\" und Text Heiltrank "
+                "legst du Tränke in die Welt.");
+            return;
+        }
         const auto& logic = session_.level().logic;
         std::vector<std::string> steps;
         const auto ensureScore = [&] {
@@ -1744,6 +1828,23 @@ private:
             steps.push_back("{\"tool\":\"logic_set_timer\",\"arguments\":{\"timer\":{\"id\":\"countdown\",\"seconds\":" + numberText(number) +
                             ",\"autostart\":true,\"hud\":true,\"label\":\"Zeit\"}}}");
             rule("countdown-end", R"({"event":"timer","source":"countdown"})", "", "[" + withText("lose", "Die Zeit ist um!") + "]");
+        } else if (kind == 7) {
+            rule("take-" + zone, enter, "", "[{\"do\":\"item_give\",\"target\":" + jsonText(item) + ",\"value\":1},"
+                 "{\"do\":\"hide\",\"target\":" + jsonText(zone) + "}]");
+        } else if (kind == 8) {
+            const std::string use = "{\"event\":\"zone_use\",\"source\":" + jsonText(zone) + "}";
+            rule("locked-" + zone, use, "[{\"item\":" + jsonText(item) + ",\"compare\":\"<\",\"value\":1}]",
+                 "[{\"do\":\"message\",\"text\":\"Abgeschlossen.\"}]");
+            rule("open-" + zone, use, "[{\"item\":" + jsonText(item) + ",\"compare\":\">=\",\"value\":1}]",
+                 "[{\"do\":\"item_take\",\"target\":" + jsonText(item) + ",\"value\":1},{\"do\":\"hide\",\"target\":" +
+                 jsonText(zone) + "}]");
+        } else if (kind == 9) {
+            rule("exit-" + zone, "{\"event\":\"zone_use\",\"source\":" + jsonText(zone) + "}", "",
+                 "[{\"do\":\"level_load\",\"target\":" + jsonText(text) + "}]");
+        } else if (kind == 10) {
+            steps.push_back("{\"tool\":\"logic_set_rule\",\"arguments\":{\"rule\":{\"id\":" + jsonText("hurt-" + zone) +
+                ",\"when\":{\"event\":\"zone_stay\",\"source\":" + jsonText(zone) + "},\"cooldown\":1,\"then\":["
+                "{\"do\":\"add\",\"target\":\"game.health\",\"value\":" + numberText(-number) + "}]}}}");
         } else if (kind == 6) {
             rule("caught-" + zone, "{\"event\":\"npc_touch\",\"source\":" + jsonText(zone) + "}", "",
                  "[" + withText("lose", "Erwischt!") + "]");
@@ -3140,6 +3241,8 @@ private:
     ui::ListBox* logicRules_ = nullptr;
     ui::TextArea *logicRuleText_ = nullptr, *logicValues_ = nullptr;
     editor_style::ComboBox* logicTemplate_ = nullptr;
+    editor_style::ComboBox* logicLevel_ = nullptr;
+    std::vector<std::string> logicLevelIds_;
     ui::LineEdit *logicText_ = nullptr, *logicNumber_ = nullptr;
     std::vector<std::string> logicRuleIds_;
     ui::Panel* jointTab_ = nullptr;

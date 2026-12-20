@@ -6,6 +6,7 @@
 #include <fuhglgraphics/scene/node.hpp>
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -1490,6 +1491,60 @@ bool physicsAssistChecks(const fs::path& source) {
     return true;
 }
 
+// A game of several levels in the editor: game.json tools, level_create /
+// level_open, and a rule's level_load during play opening the other level.
+bool multiLevelChecks(const fs::path& source) {
+    TempDir temporary{makeTemp("fuhgame-castle-test-")};
+    if (temporary.path.empty()) return false;
+    fs::copy(source, temporary.path, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    // Save games of this check go to the temporary project, not the user's folder.
+    const auto saves = (temporary.path / ".saves").string();
+#if defined(_WIN32)
+    _putenv_s("FUHGAME_SAVE_DIR", saves.c_str());
+#else
+    setenv("FUHGAME_SAVE_DIR", saves.c_str(), 1);
+#endif
+    ed::Session session;
+    Json response;
+    std::string error;
+    const auto call = [&](const std::string& command) { return session.console(command, response, error); };
+    const auto check = [&](bool ok, const char* message) {
+        if (!ok) std::cerr << message << ": " << error << " / " << fuhglgraphics::io::writeJson(response) << '\n';
+        return ok;
+    };
+    if (!check(session.open(temporary.path, error) && session.level().id == "courtyard" &&
+               session.levelPath() == "levels/courtyard.json", "Open castle quest") ||
+        !check(call("game_get") && response.at("levels").size() == 2 && response.at("items").size() == 3 &&
+               response.at("keepLevels").asBool(false) && response.at("ruleTexts").size() == 4, "Read game.json") ||
+        !check(call(R"(game_set {"kind":"item","value":{"id":"map","label":"Karte","max":1}})") &&
+               response.at("items").size() == 4, "Add an item") ||
+        !check(!call(R"(game_set {"kind":"rule","value":{"id":"x","when":{"event":"start"},"then":[{"do":"level_load","target":"nowhere"}]}})"),
+               "Unknown level refused") ||
+        !check(call(R"(game_delete {"kind":"item","id":"map"})") && response.at("items").size() == 3, "Delete an item") ||
+        !check(call(R"(game_options {"keepLevels":false})") && !response.contains("keepLevels") &&
+               call(R"(game_options {"keepLevels":true})"), "Options") ||
+        !check(!session.dirty(), "game.json edits are saved at once") ||
+        // A new level, opened and back.
+        !check(call(R"(level_create {"id":"attic"})") && session.manifest().levels.size() == 2 &&
+               fs::exists(temporary.path / "levels/attic.json") && !session.dirty(), "Create a level") ||
+        !check(call(R"(level_open {"id":"attic"})") && session.level().id == "attic" && session.placements().empty(), "Open a level") ||
+        !check(call(R"(level_open {"id":"courtyard"})") && session.level().id == "courtyard", "Open the start level again"))
+        return false;
+    // A rule that leaves at once: the editor opens the cellar and the game goes on there.
+    if (!check(call(R"(logic_set_rule {"rule":{"id":"go","when":{"event":"start"},"then":[{"do":"level_load","target":"cellar","at":"stairs"}]}})") &&
+               session.dirty(), "Add a leave rule") ||
+        !check(call("game_play") && !call("game_step {\"ticks\":2}") && error.find("unsaved") != std::string::npos &&
+               !session.play().running(), "Unsaved level stops the switch") ||
+        !check(call("project_save") && call("game_play") && call(R"(game_item_set {"item":"key","count":1})") &&
+               call("game_step {\"ticks\":3}") && session.level().id == "cellar" && session.play().running() &&
+               response.at("level").str == "cellar" && response.at("game").at("items").at("key").number == 1, "Level switch in the editor") ||
+        !check(call("game_save {\"slot\":\"castle\"}") && call("game_stop") && call(R"(level_open {"id":"courtyard"})") &&
+               call("game_load {\"slot\":\"castle\"}") && session.level().id == "cellar" && response.at("level").str == "cellar",
+               "A save opens its level"))
+        return false;
+    return true;
+}
+
 // P4.7: the genre-neutral physics example plays headless exactly as the
 // tutorial describes: a ball rolls down a rotated ramp into a goal zone, a
 // motor opens a hinged door to its limit and a ball keeps bouncing on rubber.
@@ -1691,7 +1746,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
-    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !bodyInspectorChecks(argv[1]) || !materialChecks(argv[1]) || !colliderChecks(argv[1]) || !jointChecks(argv[1]) || !jointGeometryChecks(argv[1]) || !physicsDebugChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !physicsAssistChecks(argv[1]) || !physicsDemoChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !assetBrowserChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !physicsHingesChecks(fs::path(argv[1]).parent_path() / "physics_hinges") || !physicsDominoChecks(fs::path(argv[1]).parent_path() / "physics_domino") || !audioSourceChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
+    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !bodyInspectorChecks(argv[1]) || !materialChecks(argv[1]) || !colliderChecks(argv[1]) || !jointChecks(argv[1]) || !jointGeometryChecks(argv[1]) || !physicsDebugChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !physicsAssistChecks(argv[1]) || !physicsDemoChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !assetBrowserChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !physicsHingesChecks(fs::path(argv[1]).parent_path() / "physics_hinges") || !physicsDominoChecks(fs::path(argv[1]).parent_path() / "physics_domino") || !audioSourceChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks() || !multiLevelChecks(fs::path(argv[1]).parent_path() / "castle_quest")) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;
@@ -1712,7 +1767,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 69, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 76, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);

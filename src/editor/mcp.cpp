@@ -267,26 +267,49 @@ Json toolCatalog() {
     add("logic_set_timer", "Add or replace (same id) a countdown: {\"id\":\"clock\",\"seconds\":60,\"autostart\":true,"
         "\"hud\":true,\"label\":\"Zeit\",\"repeat\":false}. Running out fires the event timer. Undoable.",
         schema(obj({{"timer", anyObject}}), arr({str("timer")})));
-    add("logic_set_rule", "Add or replace (same id) a rule. when.event: start, zone_enter, zone_exit, npc_touch (source = trigger or NPC "
-        "placement), timer (source = timer), variable (source = variable, runs when it changes). if: up to 8 "
-        "{variable, compare (== != < <= > >=), value}. then: 1..16 actions {do, target, value, text}: set/add (target "
-        "variable, value), message (text), timer_start/timer_stop (target timer), win/lose (optional text), hide/show "
-        "(target placement: look, trigger zones and NPC), teleport (target placement), servo (target joint, value = degrees or "
-        "metres). once: run at most one time per play. Example: {\"id\":\"coin1\",\"when\":{\"event\":\"zone_enter\","
+    add("logic_set_rule", "Add or replace (same id) a rule. when.event: start, zone_enter, zone_exit, zone_stay (every tick "
+        "inside), zone_use (E inside), npc_touch (source = trigger or NPC placement), timer (source = timer), variable (source = "
+        "variable, runs when it changes), item (source = item, its count changed), item_use (source = usable item, keys 1-9). "
+        "Game-wide variables and timers of game.json are named game.<id>. if: up to 8 {variable, compare (== != < <= > >=), "
+        "value} or {item, compare, value}. then: 1..16 actions {do, target, value, text, at}: set/add (target "
+        "variable, value), message (text), timer_start/timer_stop (target timer), win/lose (optional text, ends the whole game), "
+        "hide/show (target placement: look, trigger zones and NPC), teleport (target placement), servo (target joint, value = "
+        "degrees or metres), item_give/item_take (target item, value = whole count), level_load (target level ID, optional at = "
+        "placement there). once: run at most one time per level visit; cooldown: at most every N seconds. Example: {\"id\":\"coin1\",\"when\":{\"event\":\"zone_enter\","
         "\"source\":\"coin1\"},\"then\":[{\"do\":\"add\",\"target\":\"coins\",\"value\":1},{\"do\":\"hide\","
         "\"target\":\"coin1\"}]}. Undoable.", schema(obj({{"rule", anyObject}}), arr({str("rule")})));
     add("logic_delete", "Delete a logic variable, timer or rule by id (refused while a rule still uses it). Undoable.",
         schema(obj({{"kind", enumOf({str("variable"), str("timer"), str("rule")})}, {"id", id}}), arr({str("kind"), str("id")})));
-    add("game_save", "Save the running game (player, bodies, zones, doors, rule values and timers) under a slot name "
+    add("game_save", "Save the running game (level, player, bodies, zones, doors, rule values and timers, items and game variables) under a slot name "
         "(a-z, 0-9, - _ .) in the user's save folder (FUHGAME_SAVE_DIR overrides it). The level is not changed.",
         schema(obj({{"slot", id}}), arr({str("slot")})));
-    add("game_load", "Start a fresh play run of the current level and put the saved game of a slot into it. Refused when "
-        "the level was changed since saving.", schema(obj({{"slot", id}}), arr({str("slot")})));
+    add("game_load", "Start a fresh play run of the saved game's level (another level is opened in the editor first) and put "
+        "the saved game of a slot into it, with items and game variables. Refused when the level was changed since saving.", schema(obj({{"slot", id}}), arr({str("slot")})));
     add("game_saves", "List the save slots of this project.", empty);
     add("game_restart", "Restart the running play run from the level as it is now (fresh variables, timers and positions).", empty);
     add("game_logic_set", "Set a logic variable of the running game (debugging; the level is not changed).",
         schema(obj({{"variable", id}, {"value", obj({{"type", str("number")}})}}), arr({str("variable"), str("value")})));
-    add("project_save", "Explicitly save the manifest (if changed) and the start level.", empty);
+    add("game_item_set", "Set how many of an item the player carries in the running game (debugging; clamped to 0..max).",
+        schema(obj({{"item", id}, {"count", obj({{"type", str("number")}})}}), arr({str("item"), str("count")})));
+    const auto gameKind = enumOf({str("variable"), str("timer"), str("item"), str("rule")});
+    add("game_get", "Read the game document (game.json: what lasts across the levels of a game): game-wide variables and "
+        "timers (named game.<id> in every rule), items (id, label, initial, max, hud, usable), game rules with a German sentence "
+        "per rule in ruleTexts, keepLevels, the file and every playable level (path, id, start, open).", empty);
+    add("game_set", "Add or replace (same id) something in game.json and save it at once (no undo; game.json is created and "
+        "named in the manifest on first use). kind variable/timer/rule take the same objects as logic_set_variable/timer/rule; "
+        "kind item: {\"id\":\"key\",\"label\":\"Schlüssel\",\"initial\":0,\"max\":1,\"hud\":true,\"usable\":false} "
+        "(usable puts it on a use key 1-9 for item_use rules). Checked against every level of the project.",
+        schema(obj({{"kind", gameKind}, {"value", anyObject}}), arr({str("kind"), str("value")})));
+    add("game_delete", "Delete a game-wide variable, timer, item or rule from game.json and save it at once (refused while a "
+        "game rule still uses it).", schema(obj({{"kind", gameKind}, {"id", id}}), arr({str("kind"), str("id")})));
+    add("game_options", "Game options in game.json, saved at once. keepLevels: a level left by level_load goes on where it was "
+        "on the next visit (rule state: values, timers, rule runs, hidden things); false: every visit starts it fresh.",
+        schema(obj({{"keepLevels", obj({{"type", str("boolean")}})}}), arr({str("keepLevels")})));
+    add("level_create", "Create an empty level levels/<id>.json, add it to the manifest's levels and save both at once "
+        "(refused with unsaved changes). Open it with level_open.", schema(obj({{"id", id}}), arr({str("id")})));
+    add("level_open", "Open another level of the project (start level or one of levels) by level ID or path for editing; "
+        "refused with unsaved changes. Stops a play run; undo starts empty.", schema(obj({{"id", id}}), arr({str("id")})));
+    add("project_save", "Explicitly save the manifest (if changed) and the open level.", empty);
     add("project_export", "Export the saved project as a game folder that runs without the editor: the player program, "
         "game/ (project.json, start level, manifest assets), start.sh/start.bat, LIESMICH.txt and the licence texts. "
         "folder: absolute path, new or empty, not inside the project. Refused while there are unsaved changes.",

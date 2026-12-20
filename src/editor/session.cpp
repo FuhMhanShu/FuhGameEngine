@@ -1514,6 +1514,9 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
     } else if (tool == "game_restart" && args.size() == 0) {
         if (!play_.running()) return fail(error, "Not playing");
         if (!startPlay(error)) return false; // a fresh game in the open level
+    } else if (tool == "game_item_set" && exactFields(args, {"item", "count"}) && args.at("item").isString() &&
+               args.at("count").isNumber()) {
+        if (!play_.setItemCount(args.at("item").str, args.at("count").number, error)) return false;
     } else if (tool == "game_logic_set" && exactFields(args, {"variable", "value"}) && args.at("variable").isString() &&
                args.at("value").isNumber()) {
         if (!play_.setLogicValue(args.at("variable").str, args.at("value").number, error)) return false;
@@ -1945,7 +1948,8 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         std::string selectAfter;
         if (!mutate(tool, args, placements_, document, response, selectAfter, error) ||
             !commit(tool, args, {std::move(document), manifest_}, std::move(selectAfter), error)) return false;
-    } else if (tool.rfind("game_", 0) == 0) {
+    } else if (tool.rfind("game_", 0) == 0 && tool != "game_get" && tool != "game_set" && tool != "game_delete" &&
+               tool != "game_options") {
         if (!game(tool, args, response, error)) return false;
     } else if (tool == "geo_import") {
         if (!geoImport(args, response, error)) return false;
@@ -1978,6 +1982,124 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         response = object({{"depth", numberValue(static_cast<double>(history_.depth()))},
             {"limit", numberValue(static_cast<double>(historyLimit))},
             {"canUndo", boolean(canUndo())}, {"canRedo", boolean(canRedo())}, {"log", log}, {"replay", replay}});
+    } else if (tool == "game_get" && noArgs()) {
+        // The game document (game.json) and every playable level of the project.
+        GameDefinition game;
+        if (!loadGameDefinition(root_, manifest_, game, error)) return false;
+        response = gameDefinitionJson(game);
+        auto texts = arrayValue(), levels = arrayValue();
+        for (const auto& rule : game.logic.rules) texts.arr.push_back(stringValue(describeLogicRule(rule)));
+        for (const auto& path : playableLevels(manifest_)) {
+            LevelDocument level;
+            std::string ignored;
+            const bool open = path == levelPath_;
+            const bool read = open || loadLevel(root_, path, manifest_, level, ignored);
+            levels.arr.push_back(object({{"path", stringValue(path)}, {"id", read ? stringValue(open ? level_.id : level.id) : Json{}},
+                {"start", boolean(path == manifest_.startLevel)}, {"open", boolean(open)}}));
+        }
+        response.obj["ruleTexts"] = std::move(texts);
+        response.obj["levels"] = std::move(levels);
+        response.obj["file"] = manifest_.game.empty() ? Json{} : stringValue(manifest_.game);
+    } else if ((tool == "game_set" && exactFields(args, {"kind", "value"}) && args.at("kind").isString()) ||
+               (tool == "game_delete" && exactFields(args, {"kind", "id"}) && args.at("kind").isString() && args.at("id").isString()) ||
+               (tool == "game_options" && exactFields(args, {"keepLevels"}) && args.at("keepLevels").type == Json::Type::Bool)) {
+        // game.json is its own document: every change is checked and saved at once (no undo).
+        GameDefinition game;
+        if (!loadGameDefinition(root_, manifest_, game, error)) return false;
+        const std::string kind = tool == "game_options" ? "" : args.at("kind").str;
+        Json changed;
+        const auto put = [](auto& list, auto item) {
+            auto found = std::find_if(list.begin(), list.end(), [&](const auto& v) { return v.id == item.id; });
+            if (found != list.end()) *found = item; else list.push_back(item);
+        };
+        if (tool == "game_options") {
+            game.keepLevels = args.at("keepLevels").boolean;
+        } else if (tool == "game_set") {
+            const auto& value = args.at("value");
+            if (kind == "variable") { LogicVariable v; if (!parseLogicVariable(value, v, error)) return false; put(game.logic.variables, v); }
+            else if (kind == "timer") { LogicTimer v; if (!parseLogicTimer(value, v, error)) return false; put(game.logic.timers, v); }
+            else if (kind == "rule") {
+                LogicRule v; if (!parseLogicRule(value, v, error)) return false;
+                put(game.logic.rules, v);
+                changed = stringValue(describeLogicRule(v));
+            }
+            else if (kind == "item") { GameItem v; if (!parseGameItem(value, v, error)) return false; put(game.items, v); }
+            else return fail(error, "game_set: kind must be variable, timer, item or rule");
+        } else {
+            const auto& id = args.at("id").str;
+            const auto erase = [&](auto& list) {
+                const auto before = list.size();
+                list.erase(std::remove_if(list.begin(), list.end(), [&](const auto& v) { return v.id == id; }), list.end());
+                return list.size() != before;
+            };
+            bool removed = false;
+            if (kind == "variable") removed = erase(game.logic.variables);
+            else if (kind == "timer") removed = erase(game.logic.timers);
+            else if (kind == "rule") removed = erase(game.logic.rules);
+            else if (kind == "item") removed = erase(game.items);
+            else return fail(error, "game_delete: kind must be variable, timer, item or rule");
+            if (!removed) return fail(error, "game_delete: no " + kind + " " + id);
+        }
+        std::set<std::string> levelIds;
+        for (const auto& path : playableLevels(manifest_)) {
+            LevelDocument level;
+            std::string ignored;
+            if (path == levelPath_) levelIds.insert(level_.id);
+            else if (loadLevel(root_, path, manifest_, level, ignored)) levelIds.insert(level.id);
+        }
+        if (!validateGameDefinition(game, &levelIds, error)) return false;
+        if (manifest_.game.empty()) {
+            // The first game change creates game.json and names it in the saved manifest.
+            Manifest onDisk;
+            if (!loadManifest(root_, onDisk, error)) return false;
+            onDisk.game = "game.json";
+            const bool wasDirty = dirty();
+            if (!saveManifest(root_, onDisk, error)) return false;
+            manifest_.game = onDisk.game;
+            if (!wasDirty) savedState_ = encodeState({level_, manifest_});
+            if (!saveGameDefinition(root_, manifest_, game, error)) return false;
+        } else if (!saveGameDefinition(root_, manifest_, game, error)) return false;
+        response = gameDefinitionJson(game);
+        if (changed.isString()) response.obj["text"] = changed;
+        response.obj["saved"] = stringValue(manifest_.game);
+    } else if (tool == "level_create" && exactFields(args, {"id"}) && args.at("id").isString()) {
+        // A new, empty level beside the others (levels/<id>.json); file and manifest are saved at once.
+        const auto& id = args.at("id").str;
+        if (!validId(id) || id.size() > 64) return fail(error, "level_create: the ID must be a-z, 0-9, - _ . (at most 64)");
+        if (dirty()) return fail(error, "Save the project first (project_save): level_create saves the manifest");
+        const std::string path = "levels/" + id + ".json";
+        std::error_code ignored;
+        if (std::filesystem::exists(root_ / path, ignored)) return fail(error, "level_create: " + path + " already exists");
+        for (const auto& other : playableLevels(manifest_)) {
+            LevelDocument level;
+            std::string skip;
+            if ((other == levelPath_ ? level_.id : (loadLevel(root_, other, manifest_, level, skip) ? level.id : "")) == id)
+                return fail(error, "level_create: a level with ID " + id + " exists");
+        }
+        Manifest next = manifest_;
+        next.levels.push_back(path);
+        LevelDocument level;
+        level.id = id;
+        std::filesystem::create_directories((root_ / path).parent_path(), ignored);
+        if (!saveLevel(root_, path, level, next, error)) return false;
+        if (!saveManifest(root_, next, error)) { std::filesystem::remove(root_ / path, ignored); return false; }
+        manifest_ = std::move(next);
+        savedState_ = encodeState({level_, manifest_});
+        response = object({{"id", stringValue(id)}, {"path", stringValue(path)}});
+    } else if (tool == "level_open" && exactFields(args, {"id"}) && args.at("id").isString()) {
+        // By level ID or project-relative path; the play run stops.
+        const auto& wanted = args.at("id").str;
+        std::string path;
+        for (const auto& other : playableLevels(manifest_)) {
+            LevelDocument level;
+            std::string skip;
+            if (other == wanted || (other == levelPath_ ? level_.id == wanted :
+                                    loadLevel(root_, other, manifest_, level, skip) && level.id == wanted)) { path = other; break; }
+        }
+        if (path.empty()) return fail(error, "level_open: no level " + wanted + " (startLevel or levels)");
+        play_.stop();
+        if (path != levelPath_ && !openLevel(path, error)) return false;
+        response = object({{"id", stringValue(level_.id)}, {"path", stringValue(levelPath_)}});
     } else if (tool == "project_save" && noArgs()) {
         // Manifest first: a saved level may reference newly imported assets.
         Manifest onDisk;
