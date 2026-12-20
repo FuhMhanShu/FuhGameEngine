@@ -1312,6 +1312,16 @@ im Spiel gezielt ausprobieren können, ohne das Level zu verändern.
   Antwort `{"ok": bool, "issues": [...]}`, höchstens 64 Einträge. Die Logik
   liegt GL-frei in `PlayObjects::check` und ist damit auch für SDK und Player
   nutzbar.
+- **`physics_fix`** `{"code","placement"}`: behebt einen Hinweis von
+  `physics_check` mit einem Klick, als ganz normale rückgängig machbare
+  Änderung. `placement` ist ein Placement, das der Hinweis nennt.
+  - `tunneling_risk`: Kollisionsschutz (CCD) des Körpers einschalten.
+  - `mass_ratio`: den schwereren Körper auf das 50-Fache des leichteren setzen.
+  - `start_overlap`: den beweglichen Körper des Paars (bei zwei beweglichen den
+    zweiten) entlang der Achse mit der kleinsten Überlappung herausschieben.
+  Schlägt fehl, wenn der Hinweis nicht (mehr) besteht oder der Körper ein
+  eigenes Kontaktmaterial hat (dann `body_set_properties`). Der Editor-Knopf
+  im Reiter „Physik prüfen“ ruft denselben Befehl auf.
 - **`game_body_push`** (nur laufendes oder pausiertes Spiel): addiert eine
   Geschwindigkeitsänderung (XYZ in m/s, Betrag höchstens 50) zum ersten
   lebenden Körper eines Placements und wirkt im nächsten Tick. Beide Solver;
