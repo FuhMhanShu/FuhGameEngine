@@ -239,6 +239,8 @@ struct PlaySession::State {
     std::vector<project::PlacedPeriodProp> props;
     PlayObjects objects;
     PlayAudio audio;
+    GameLogic logic;
+    std::map<std::string, Vec3> anchors; ///< placement ID -> level position (teleport targets)
     entity::Entity player;
     fuhglgraphics::scene::Node* playerNode = nullptr;
     physics::CharacterState spawn;
@@ -340,6 +342,11 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
         }
         return state->objects.build(gameObjects, collision, error, level.joints);
     };
+    state->logic.build(level.logic);
+    for (const auto& placement : placements) {
+        const auto& t = placement.transform.translation;
+        state->anchors[placement.id] = {float(t[0]), float(t[1]), float(t[2])};
+    }
     float originX = 0.f, originZ = 0.f;
     bool spawnPlacement = false;
     for (const auto& placement : placements)
@@ -420,9 +427,24 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
     }
     if (state.dungeon) state.doors.advance(static_cast<float>(seconds), state.collision);
     physics::CharacterState character{state.playerNode->translation, motion->verticalVelocity, motion->grounded};
-    if (!state.objects.tickPlayer(state.collision, controller_, character, input.move, input.jump,
-                                  static_cast<float>(seconds), state.ticks + 1))
+    // A finished game (won or lost) ignores the player's input; the world keeps moving.
+    const bool playing = state.logic.outcome() == GameOutcome::Playing;
+    if (!state.objects.tickPlayer(state.collision, controller_, character, playing ? input.move : fuhgl::math::Vec2{0.f, 0.f},
+                                  playing && input.jump, static_cast<float>(seconds), state.ticks + 1))
         return fail(error, "Character/body step failed (including blocked platform carry)");
+    LogicRequests requests;
+    state.logic.tick(state.ticks + 1, seconds, state.objects.logicZoneEvents(), requests);
+    for (const auto& servo : requests.servos) {
+        std::string ignored; // a joint that broke or has a motor simply does not follow
+        state.objects.setJointServoTarget(servo.first, servo.second, ignored);
+    }
+    if (requests.teleport) {
+        const auto found = state.anchors.find(*requests.teleport);
+        if (found != state.anchors.end()) {
+            physics::CharacterState moved{found->second + Vec3{0.f, 0.05f, 0.f}, 0.f, false};
+            if (state.objects.alignPlayer(state.collision, controller_, moved)) character = moved;
+        }
+    }
     motion->verticalVelocity = character.verticalVelocity;
     motion->grounded = character.grounded;
     const entity::LocalPose pose{character.feet, state.playerNode->rotation, state.playerNode->scale};
@@ -448,6 +470,13 @@ bool PlaySession::update(double seconds, const PlayInput& input, std::string& er
     return true;
 }
 
+const GameLogic* PlaySession::logic() const noexcept { return state_ ? &state_->logic : nullptr; }
+GameOutcome PlaySession::outcome() const noexcept { return state_ ? state_->logic.outcome() : GameOutcome::Playing; }
+bool PlaySession::setLogicValue(const std::string& variable, double value, std::string& error) {
+    if (!state_) return fail(error, "Not playing");
+    if (!state_->logic.setValue(variable, value)) return fail(error, "Unknown logic variable or bad value: " + variable);
+    return true;
+}
 std::uint64_t PlaySession::ticks() const noexcept { return state_ ? state_->ticks : 0; }
 Vec3 PlaySession::playerFeet() const noexcept { return state_ ? state_->playerNode->translation : Vec3{}; }
 Vec3 PlaySession::spawnFeet() const noexcept { return state_ ? state_->spawn.feet : Vec3{}; }

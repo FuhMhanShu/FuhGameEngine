@@ -75,7 +75,8 @@ bool mutating(const std::string& tool) {
     return tool == "material_set_preset" || tool == "body_set_material" || tool == "body_set_collider" || tool == "body_set_properties" || tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
         tool == "level_snap_to_ground" || tool == "level_place" || tool == "world_set_dungeon" || tool == "world_clear" ||
         tool == "level_set_camera" || tool == "level_set_ambience" || tool == "joint_create" || tool == "joint_set_geometry" || tool == "joint_delete" || tool == "joint_set_motor" || tool == "joint_set_slider_motor" || tool == "joint_set_servo" || tool == "joint_set_spring" || tool == "joint_set_break" ||
-        tool == "dungeon_room_override" || tool == "dungeon_spawn_rules";
+        tool == "dungeon_room_override" || tool == "dungeon_spawn_rules" ||
+        tool == "logic_set_variable" || tool == "logic_set_timer" || tool == "logic_set_rule" || tool == "logic_delete";
 }
 const char* actionName(fuhglgraphics::command::LogEntry::Action action) {
     using Action = fuhglgraphics::command::LogEntry::Action;
@@ -435,6 +436,7 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
             [&](const auto& item) { return item.id == args.at("id").str; });
         if (joint == document.joints.end()) return fail(error, "Unknown joint");
         response = levelJointJson(*joint);
+        forgetLogicJoint(document.logic, joint->id);
         document.joints.erase(joint);
         selectAfter = selection_;
         return true;
@@ -546,6 +548,8 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         if (!existing) return fail(error, "Unknown placement");
         if (authored != document.authored.end()) {
             document.authored.erase(authored);
+            for (const auto& joint : document.joints)
+                if (joint.a == existing->id || joint.b == existing->id) forgetLogicJoint(document.logic, joint.id);
             // The complete before/after document restores connections on undo.
             document.joints.erase(std::remove_if(document.joints.begin(), document.joints.end(),
                 [&](const auto& joint) { return joint.a == existing->id || joint.b == existing->id; }), document.joints.end());
@@ -555,6 +559,7 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
                 auto& rules=joint.servo->actions;
                 rules.erase(std::remove_if(rules.begin(),rules.end(),[&](const auto& rule){return rule.trigger==existing->id;}),rules.end());
             }
+            forgetLogicPlacement(document.logic, existing->id);
         } else overrideGenerated(std::nullopt); // Removal override; the ID stays reserved.
         response = object({{"deleted", stringValue(existing->id)}});
         return true;
@@ -637,6 +642,51 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         if (!next.valid()) return fail(error, "level_set_ambience: weather clear, cloudy, rain or storm (or none); timeOfDay 0..24; wind 0..1");
         document.ambience = next;
         response = object({{"ambience", levelAmbienceJson(next)}});
+        return true;
+    }
+    // Game rules (M5): replace an item with the same ID or append it; validated with the whole level.
+    if (tool == "logic_set_variable" && exactFields(args, {"variable"})) {
+        LogicVariable item;
+        if (!parseLogicVariable(args.at("variable"), item, error)) return false;
+        auto& list = document.logic.variables;
+        auto found = std::find_if(list.begin(), list.end(), [&](const auto& v) { return v.id == item.id; });
+        if (found != list.end()) *found = item; else list.push_back(item);
+        response = object({{"variable", logicVariableJson(item)}});
+        return true;
+    }
+    if (tool == "logic_set_timer" && exactFields(args, {"timer"})) {
+        LogicTimer item;
+        if (!parseLogicTimer(args.at("timer"), item, error)) return false;
+        auto& list = document.logic.timers;
+        auto found = std::find_if(list.begin(), list.end(), [&](const auto& v) { return v.id == item.id; });
+        if (found != list.end()) *found = item; else list.push_back(item);
+        response = object({{"timer", logicTimerJson(item)}});
+        return true;
+    }
+    if (tool == "logic_set_rule" && exactFields(args, {"rule"})) {
+        LogicRule item;
+        if (!parseLogicRule(args.at("rule"), item, error)) return false;
+        auto& list = document.logic.rules;
+        auto found = std::find_if(list.begin(), list.end(), [&](const auto& v) { return v.id == item.id; });
+        if (found != list.end()) *found = item; else list.push_back(item);
+        response = object({{"rule", logicRuleJson(item)}, {"text", stringValue(describeLogicRule(item))}});
+        return true;
+    }
+    if (tool == "logic_delete" && exactFields(args, {"kind", "id"}) && args.at("kind").isString() && args.at("id").isString()) {
+        const auto& kind = args.at("kind").str;
+        const auto& id = args.at("id").str;
+        auto erase = [&](auto& list) {
+            const auto before = list.size();
+            list.erase(std::remove_if(list.begin(), list.end(), [&](const auto& v) { return v.id == id; }), list.end());
+            return list.size() != before;
+        };
+        bool removed = false;
+        if (kind == "variable") removed = erase(document.logic.variables);
+        else if (kind == "timer") removed = erase(document.logic.timers);
+        else if (kind == "rule") removed = erase(document.logic.rules);
+        else return fail(error, "logic_delete: kind must be variable, timer or rule");
+        if (!removed) return fail(error, "logic_delete: no " + kind + " " + id);
+        response = object({{"deleted", object({{"kind", stringValue(kind)}, {"id", stringValue(id)}})}});
         return true;
     }
     if (tool == "world_clear" && args.isObject() && args.size() == 0) {
@@ -1332,12 +1382,36 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
                     {"placement", stringValue(all[i].placement)}, {"text", stringValue(all[i].text)}}));
             result.obj["messages"] = std::move(messages);
         }
+        if (const auto* logic = play_.logic(); logic && !logic->empty()) {
+            auto values = objectValue(), timers = objectValue(), hud = arrayValue(), notices = arrayValue(), hidden = arrayValue();
+            for (const auto& v : logic->document().variables) values.obj[v.id] = numberValue(logic->value(v.id).value_or(0));
+            for (const auto& t : logic->document().timers)
+                timers.obj[t.id] = object({{"running", boolean(logic->timerRunning(t.id))},
+                    {"remaining", numberValue(std::round(logic->timerRemaining(t.id) * 1000.0) / 1000.0)}});
+            for (const auto& line : logic->hudLines()) hud.arr.push_back(stringValue(line));
+            const auto& all = logic->notices();
+            for (std::size_t i = all.size() > 10 ? all.size() - 10 : 0; i < all.size(); ++i)
+                notices.arr.push_back(object({{"tick", numberValue(double(all[i].tick))}, {"text", stringValue(all[i].text)},
+                                              {"rule", stringValue(all[i].rule)}}));
+            for (const auto& id : logic->hiddenPlacements()) hidden.arr.push_back(stringValue(id));
+            result.obj["logic"] = object({{"outcome", stringValue(runtime::gameOutcomeName(logic->outcome()))},
+                {"outcomeText", logic->outcomeText().empty() ? Json{} : stringValue(logic->outcomeText())},
+                {"values", values}, {"timers", timers}, {"hud", hud}, {"notices", notices}, {"hidden", hidden},
+                {"overflowed", boolean(logic->overflowed())}});
+        }
         return result;
     };
     if (tool == "game_state" && args.size() == 0) {
     } else if (tool == "game_play" && args.size() == 0) {
         if (play_.running()) return fail(error, "Already playing; game_stop first");
         if (!play_.start(root_, manifest_, level_, generators_, world(), dungeon(), error)) return false;
+    } else if (tool == "game_restart" && args.size() == 0) {
+        if (!play_.running()) return fail(error, "Not playing");
+        play_.stop();
+        if (!play_.start(root_, manifest_, level_, generators_, world(), dungeon(), error)) return false;
+    } else if (tool == "game_logic_set" && exactFields(args, {"variable", "value"}) && args.at("variable").isString() &&
+               args.at("value").isNumber()) {
+        if (!play_.setLogicValue(args.at("variable").str, args.at("value").number, error)) return false;
     } else if (tool == "game_stop" && args.size() == 0) {
         if (!play_.running()) return fail(error, "Not playing");
         play_.stop();
@@ -1453,6 +1527,11 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
             {"level", stringValue(level_.id)}, {"dirty", boolean(dirty())}, {"assets", assets}, {"world", world},
             {"camera", stringValue(levelCameraName(level_.camera))},
             {"ambience", level_.ambience ? levelAmbienceJson(*level_.ambience) : Json{}}});
+    } else if (tool == "logic_get" && noArgs()) {
+        response = levelLogicJson(level_.logic);
+        auto texts = arrayValue();
+        for (const auto& rule : level_.logic.rules) texts.arr.push_back(stringValue(describeLogicRule(rule)));
+        response.obj["ruleTexts"] = std::move(texts);
     } else if (tool == "joint_list" && noArgs()) {
         auto list = arrayValue();
         for (const auto& joint : level_.joints) list.arr.push_back(levelJointJson(joint));

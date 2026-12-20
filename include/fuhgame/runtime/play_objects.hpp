@@ -4,6 +4,7 @@
 #include <fuhgame/physics/dynamic_bodies.hpp>
 #include <fuhgame/physics/trigger_zones.hpp>
 #include <fuhgame/project/game_components.hpp>
+#include <fuhgame/runtime/game_logic.hpp>
 #include <fuhgl/render/mesh.hpp>
 
 #include <cstdint>
@@ -69,6 +70,11 @@ public:
     bool setJointServo(const std::string& id, const std::optional<project::LevelServo>& servo, std::string& error);
     bool setJointSliderMotor(const std::string& id, const std::optional<project::LevelSliderMotor>& motor, std::string& error);
     bool setJointMotor(const std::string& id, const std::optional<project::LevelMotor>& motor, std::string& error);
+    /// Logic "servo" action: move a hinge (degrees) or slider (metres) to `target`,
+    /// keeping its speed/effort if it already has a servo (else 90 deg/s or 1 m/s, effort 100).
+    bool setJointServoTarget(const std::string& id, double target, std::string& error);
+    /// Enter/exit events of the latest tick as logic events (Stay is left out).
+    std::vector<LogicZoneEvent> logicZoneEvents() const;
     /// Refine the chosen spawn onto the native capsule support if available.
     /// With a lightweight build the already validated spawn stays unchanged.
     bool alignPlayer(physics::CollisionWorld& world, const physics::CharacterController& controller,

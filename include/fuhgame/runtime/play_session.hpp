@@ -5,6 +5,7 @@
 #include <fuhgame/project/level_scene.hpp>
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgame/project/period_prop.hpp>
+#include <fuhgame/runtime/game_logic.hpp>
 #include <fuhgame/runtime/play_audio.hpp>
 #include <fuhgame/runtime/play_objects.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
@@ -171,6 +172,12 @@ public:
     bool setJointServo(const std::string& id, const std::optional<project::LevelServo>& servo, std::string& error);
     bool setJointSliderMotor(const std::string& id, const std::optional<project::LevelSliderMotor>& motor, std::string& error);
     bool setJointMotor(const std::string& id, const std::optional<project::LevelMotor>& motor, std::string& error);
+    /// Rules of the level (variables, timers, outcome); null when stopped.
+    const GameLogic* logic() const noexcept;
+    /// Debug/MCP: set a logic variable of the running game (never the level).
+    bool setLogicValue(const std::string& variable, double value, std::string& error);
+    /// "won" or "lost" stop the player's input; bodies keep moving.
+    GameOutcome outcome() const noexcept;
     /// Kick a dynamic body of the running or paused game (runtime only).
     bool pushBody(const std::string& placement, fuhgl::math::Vec3 delta, std::string& error);
 

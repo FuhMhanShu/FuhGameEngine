@@ -781,6 +781,7 @@ bool validateLevel(const LevelDocument& level, const Manifest& manifest, std::st
             !pairs.insert(std::minmax(joint.a, joint.b)).second)
             return fail(error, "Duplicate joint ID or connection: " + joint.id);
     }
+    if (!level.logic.empty() && !validateLevelLogic(level.logic, ids, jointIds, error)) return false;
     for (const auto& change : level.overrides) {
         if (!validId(change.targetId) || !targets.insert(change.targetId).second || ids.count(change.targetId))
             return fail(error, "Invalid or duplicate generated override target: " + change.targetId);
@@ -830,6 +831,7 @@ bool encodeLevel(const LevelDocument& level, const Manifest& manifest,
         for (const auto& joint : level.joints) joints.arr.push_back(levelJointJson(joint));
         root.obj["joints"] = std::move(joints);
     }
+    if (!level.logic.empty()) root.obj["logic"] = levelLogicJson(level.logic);
     auto candidate = fuhglgraphics::io::writeJson(root) + "\n";
     if (candidate.size() > maxLevelBytes) return fail(error, "Level document exceeds 1 MiB");
     output = std::move(candidate);
@@ -924,6 +926,10 @@ bool decodeLevel(const std::string& json, const Manifest& manifest,
             candidate.joints.push_back(std::move(joint));
         }
         root.obj.erase("joints");
+    }
+    if (!legacy && root.isObject() && root.contains("logic")) {
+        if (!parseLevelLogic(root.at("logic"), candidate.logic, error)) return false;
+        root.obj.erase("logic");
     }
     if (!(legacy ? exactFields(root, {"formatVersion", "id", "mode", "authored", "generator", "overrides"})
                  : exactFields(root, {"formatVersion", "id", "mode", "authored", "generator", "overrides", "world"})) ||

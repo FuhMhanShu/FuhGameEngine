@@ -373,6 +373,26 @@ bool PlayObjects::setJointServo(const std::string& id, const std::optional<proje
     return true;
 }
 
+bool PlayObjects::setJointServoTarget(const std::string& id, double target, std::string& error) {
+    auto connection = std::find_if(connections_.begin(),connections_.end(),[&](const auto& c){return c.spec.id==id;});
+    if (connection==connections_.end()) return fail(error,"Unknown runtime joint: "+id);
+    project::LevelServo servo;
+    if (connection->servo) servo = *connection->servo;
+    else if (connection->spec.servo) servo = *connection->spec.servo;
+    else servo.maxSpeed = connection->spec.kind=="slider" ? 1.0 : 90.0;
+    servo.target = target;
+    return setJointServo(id, servo, error);
+}
+
+std::vector<LogicZoneEvent> PlayObjects::logicZoneEvents() const {
+    std::vector<LogicZoneEvent> events;
+    for (const auto& event : events_) {
+        if (event.phase == physics::TriggerPhase::Stay) continue;
+        events.push_back({objects_[triggerObjects_[event.zone]].placement, event.phase == physics::TriggerPhase::Enter});
+    }
+    return events;
+}
+
 bool PlayObjects::driveServo(Connection& connection) {
     if (!connection.servo) return true;
     const auto state=bodies_.jointState(connection.handle);

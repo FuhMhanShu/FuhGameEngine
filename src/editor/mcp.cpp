@@ -243,7 +243,30 @@ Json toolCatalog() {
         "with placements, joint and a fix hint.", empty);
     add("game_stop", "Stop the play run and release all runtime entities and colliders.", empty);
     add("game_state", "Read play state: running, paused, ticks, player position, collision chunks, entities, "
-        "doors, characterCollider, audio (only when sound is on: sources with placement, sound, bus, position, distance and occlusion 0..1), bodies (backend, total, moving, impacts, the first 64 with placement, center, orientation quaternion XYZW, grounded, ccd requested, ccdActive effective), anchors (stationary placement and center), joints (active, angleDegrees, angularSpeedDegreesPerSecond, authored motor and runtimeMotor; displacementMeters, linearSpeedMetersPerSecond, authored sliderMotor and runtimeSliderMotor; authored servo and runtimeServo with target and actions; ball pivotA/pivotB/pivotErrorMeters; spring SI settings plus measured displacementMeters and linearSpeedMetersPerSecond; breakLimits, broken, load), jointBreakEvents (all fractures this play session, stable IDs, tick, measured N/Nm, exceeded flags), trigger zones (fired, inside), triggerEvents (enter/stay/exit of the latest tick) and the last trigger messages.", empty);
+        "doors, characterCollider, audio (only when sound is on: sources with placement, sound, bus, position, distance and occlusion 0..1), bodies (backend, total, moving, impacts, the first 64 with placement, center, orientation quaternion XYZW, grounded, ccd requested, ccdActive effective), anchors (stationary placement and center), joints (active, angleDegrees, angularSpeedDegreesPerSecond, authored motor and runtimeMotor; displacementMeters, linearSpeedMetersPerSecond, authored sliderMotor and runtimeSliderMotor; authored servo and runtimeServo with target and actions; ball pivotA/pivotB/pivotErrorMeters; spring SI settings plus measured displacementMeters and linearSpeedMetersPerSecond; breakLimits, broken, load), jointBreakEvents (all fractures this play session, stable IDs, tick, measured N/Nm, exceeded flags), trigger zones (fired, inside), triggerEvents (enter/stay/exit of the latest tick), the last trigger messages and, for a level with rules, logic (outcome playing/won/lost, outcomeText, values, timers, hud lines, notices, hidden placements, overflowed).", empty);
+    const auto anyObject = obj({{"type", str("object")}});
+    add("logic_get", "Read the game rules of the level: variables (id, initial, label, hud, min, max), timers (id, seconds, "
+        "repeat, autostart, hud, label), rules (id, when {event, source}, if [conditions], then [actions], once) and a German "
+        "sentence per rule in ruleTexts.", empty);
+    add("logic_set_variable", "Add or replace (same id) a number variable, e.g. {\"id\":\"coins\",\"initial\":0,"
+        "\"label\":\"Münzen\",\"hud\":true,\"min\":0}. hud shows it on screen while playing. Undoable.",
+        schema(obj({{"variable", anyObject}}), arr({str("variable")})));
+    add("logic_set_timer", "Add or replace (same id) a countdown: {\"id\":\"clock\",\"seconds\":60,\"autostart\":true,"
+        "\"hud\":true,\"label\":\"Zeit\",\"repeat\":false}. Running out fires the event timer. Undoable.",
+        schema(obj({{"timer", anyObject}}), arr({str("timer")})));
+    add("logic_set_rule", "Add or replace (same id) a rule. when.event: start, zone_enter, zone_exit (source = trigger "
+        "placement), timer (source = timer), variable (source = variable, runs when it changes). if: up to 8 "
+        "{variable, compare (== != < <= > >=), value}. then: 1..16 actions {do, target, value, text}: set/add (target "
+        "variable, value), message (text), timer_start/timer_stop (target timer), win/lose (optional text), hide/show "
+        "(target placement: look and trigger zones), teleport (target placement), servo (target joint, value = degrees or "
+        "metres). once: run at most one time per play. Example: {\"id\":\"coin1\",\"when\":{\"event\":\"zone_enter\","
+        "\"source\":\"coin1\"},\"then\":[{\"do\":\"add\",\"target\":\"coins\",\"value\":1},{\"do\":\"hide\","
+        "\"target\":\"coin1\"}]}. Undoable.", schema(obj({{"rule", anyObject}}), arr({str("rule")})));
+    add("logic_delete", "Delete a logic variable, timer or rule by id (refused while a rule still uses it). Undoable.",
+        schema(obj({{"kind", enumOf({str("variable"), str("timer"), str("rule")})}, {"id", id}}), arr({str("kind"), str("id")})));
+    add("game_restart", "Restart the running play run from the level as it is now (fresh variables, timers and positions).", empty);
+    add("game_logic_set", "Set a logic variable of the running game (debugging; the level is not changed).",
+        schema(obj({{"variable", id}, {"value", obj({{"type", str("number")}})}}), arr({str("variable"), str("value")})));
     add("project_save", "Explicitly save the manifest (if changed) and the start level.", empty);
     return tools;
 }
