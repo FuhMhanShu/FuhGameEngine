@@ -90,21 +90,53 @@ bool loadSoundAsset(const std::filesystem::path& projectRoot, const project::Man
     return true;
 }
 
+namespace {
+float smoothStep(float a, float b, float x) {
+    const float t = std::clamp((x - a) / (b - a), 0.f, 1.f);
+    return t * t * (3.f - 2.f * t);
+}
+
+/// Deterministic 0..1 value from a seed and a counter (splitmix-style), so a storm replays identically.
+float hash01(std::uint64_t seed, std::uint64_t index) {
+    std::uint64_t z = seed * 0x9E3779B97F4A7C15ull + index * 0xBF58476D1CE4E5B9ull + 0x94D049BB133111EBull;
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+    z ^= z >> 31;
+    return static_cast<float>(z >> 40) / static_cast<float>(1u << 24);
+}
+} // namespace
+
+audio::WeatherAudioInput weatherAudioFromAmbience(const project::LevelAmbience& ambience) {
+    audio::WeatherAudioInput in;
+    if (ambience.weather == "rain") in.rain = 0.55f;
+    else if (ambience.weather == "storm") { in.rain = 0.9f; in.storm = 0.8f; }
+    in.windSpeed = static_cast<float>(std::clamp(ambience.wind, 0.0, 1.0)) * 20.f; // the soundscape scales m/s over 0..20
+    const float hour = static_cast<float>(std::clamp(ambience.timeOfDay, 0.0, 24.0));
+    in.nightFactor = hour >= 12.f ? smoothStep(18.f, 20.f, hour) : 1.f - smoothStep(5.f, 7.f, hour);
+    return in;
+}
+
 PlayAudio::PlayAudio() = default;
 PlayAudio::~PlayAudio() { stop(); }
 
 void PlayAudio::stop() {
+    soundscape_.reset(); // stops its voices on the engine, so before the engine goes
     if (engine_) engine_->stop();
     engine_.reset();
     silent_.reset();
     sources_.clear();
+    ambience_.reset();
+    strikeTimer_ = 0.f;
+    strikeCount_ = 0;
 }
 
 bool PlayAudio::build(const std::filesystem::path& projectRoot, const project::Manifest& manifest,
-                      const std::vector<project::PlacedAudioSource>& sources, audio::Device* device, std::string& error) {
+                      const std::vector<project::PlacedAudioSource>& sources, audio::Device* device, std::string& error,
+                      const WorldAudioSetup& world) {
     stop();
     error.clear();
-    if (sources.empty()) return true;
+    if (world.ambience && !world.ambience->valid()) return fail(error, "Invalid level ambience");
+    if (sources.empty() && !world.ambience) return true;
     if (sources.size() > maxSources) return fail(error, "At most " + std::to_string(maxSources) + " audio sources per level");
     auto engine = std::make_unique<audio::AudioEngine>();
     if (!engine->start(device)) {
@@ -142,8 +174,21 @@ bool PlayAudio::build(const std::filesystem::path& projectRoot, const project::M
         if (!source.handle.valid()) { engine->stop(); return fail(error, "Cannot play sound " + placed.source.sound); }
         built.push_back(std::move(source));
     }
+    std::unique_ptr<audio::WorldSoundscape> soundscape;
+    if (world.ambience) {
+        audio::WorldSoundscapeConfig config;
+        config.seed = world.seed;
+        soundscape = std::make_unique<audio::WorldSoundscape>(*engine, config);
+        if (!soundscape->build()) { soundscape.reset(); engine->stop(); return fail(error, "Cannot build the world sounds"); }
+        soundscape->setWeather(weatherAudioFromAmbience(*world.ambience));
+    }
     engine_ = std::move(engine);
     sources_ = std::move(built);
+    soundscape_ = std::move(soundscape);
+    ambience_ = world.ambience;
+    seed_ = world.seed;
+    strikeCount_ = 0;
+    strikeTimer_ = 4.f + 6.f * hash01(seed_, 0); // first lightning of a storm
     return true;
 }
 
@@ -171,6 +216,18 @@ void PlayAudio::update(const PlayObjects& objects, const physics::CollisionWorld
         const float step = occlusionRate * std::max(0.f, seconds);
         source.occlusion += std::clamp(target - source.occlusion, -step, step);
         engine_->setOcclusion(source.handle, source.occlusion);
+    }
+    if (soundscape_ && ambience_) {
+        soundscape_->setWeather(weatherAudioFromAmbience(*ambience_));
+        if (ambience_->weather == "storm") {
+            strikeTimer_ -= std::max(0.f, seconds);
+            if (strikeTimer_ <= 0.f) {
+                ++strikeCount_;
+                soundscape_->strike(400.f + 3100.f * hash01(seed_, 2 * strikeCount_));        // 0.4..3.5 km
+                strikeTimer_ = 6.f + 16.f * hash01(seed_, 2 * strikeCount_ + 1);               // next one in 6..22 s
+            }
+        }
+        soundscape_->update(seconds);
     }
     engine_->update(seconds);
 }

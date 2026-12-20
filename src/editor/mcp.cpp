@@ -104,6 +104,12 @@ Json toolCatalog() {
     add("level_set_camera", "Set the camera a play run of this level starts with: behind (third person), above "
         "(top-down) or eyes (first person). Players can still switch with C. Undoable.",
         schema(obj({{"camera", obj({{"type", str("string")}, {"enum", arr({str("behind"), str("above"), str("eyes")})}})}}), arr({str("camera")})));
+    add("level_set_ambience", "Set the weather and time of day a play run of this level sounds like: rain, wind, thunder in a "
+        "storm, birds by day and crickets by night. weather is clear, cloudy, rain or storm, or none to remove the block; "
+        "timeOfDay (hours 0-24, default 12) and wind (0-1, default 0.3) are optional and keep their current value. Undoable.",
+        schema(obj({{"weather", obj({{"type", str("string")}, {"enum", arr({str("clear"), str("cloudy"), str("rain"), str("storm"), str("none")})}})},
+                    {"timeOfDay", obj({{"type", str("number")}, {"minimum", numberValue(0)}, {"maximum", numberValue(24)}})},
+                    {"wind", obj({{"type", str("number")}, {"minimum", numberValue(0)}, {"maximum", numberValue(1)}})}}), arr({str("weather")})));
     add("world_clear", "Remove the level world (geo or dungeon); placements stay. Undoable.", empty);
     add("level_snap_to_ground", "Set a placement's height to the level world's ground at its X/Z (undoable).", idSchema);
     add("level_delete", "Delete a placement; generated content gets a removal override.", idSchema);

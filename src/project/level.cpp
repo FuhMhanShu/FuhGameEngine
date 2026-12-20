@@ -758,6 +758,7 @@ bool validateLevel(const LevelDocument& level, const Manifest& manifest, std::st
     }
     const auto assets = assetIds(manifest);
     if (level.world && !validWorld(*level.world, assets, error)) return false;
+    if (level.ambience && !level.ambience->valid()) return fail(error, "Invalid level ambience");
     std::set<std::string> ids, targets;
     for (const auto& placement : level.authored) {
         if (!validPlacement(placement, assets, error)) return false;
@@ -818,6 +819,7 @@ bool encodeLevel(const LevelDocument& level, const Manifest& manifest,
     root.obj["overrides"] = std::move(overrides);
     root.obj["world"] = level.world ? worldJson(*level.world) : Json{};
     if (level.camera != LevelCamera::Behind) root.obj["camera"] = stringValue(levelCameraName(level.camera));
+    if (level.ambience) root.obj["ambience"] = levelAmbienceJson(*level.ambience);
     if (!level.materialPresets.empty()) {
         auto presets = objectValue();
         for (const auto& entry : level.materialPresets) presets.obj[entry.first] = levelContactMaterialJson(entry.second);
@@ -831,6 +833,36 @@ bool encodeLevel(const LevelDocument& level, const Manifest& manifest,
     auto candidate = fuhglgraphics::io::writeJson(root) + "\n";
     if (candidate.size() > maxLevelBytes) return fail(error, "Level document exceeds 1 MiB");
     output = std::move(candidate);
+    return true;
+}
+
+bool validLevelWeather(const std::string& name) noexcept {
+    return name == "clear" || name == "cloudy" || name == "rain" || name == "storm";
+}
+
+bool LevelAmbience::valid() const noexcept {
+    return validLevelWeather(weather) && std::isfinite(timeOfDay) && timeOfDay >= 0 && timeOfDay <= 24 &&
+        std::isfinite(wind) && wind >= 0 && wind <= 1;
+}
+
+Json levelAmbienceJson(const LevelAmbience& ambience) {
+    auto value = objectValue();
+    value.obj["weather"] = stringValue(ambience.weather);
+    value.obj["timeOfDay"] = numberValue(ambience.timeOfDay);
+    value.obj["wind"] = numberValue(ambience.wind);
+    return value;
+}
+
+bool parseLevelAmbience(const Json& value, LevelAmbience& output, std::string& error) {
+    if (!exactFields(value, {"weather", "timeOfDay", "wind"}) || !value.at("weather").isString() ||
+        !value.at("timeOfDay").isNumber() || !value.at("wind").isNumber())
+        return fail(error, "Ambience requires weather, timeOfDay and wind");
+    LevelAmbience candidate;
+    candidate.weather = value.at("weather").str;
+    candidate.timeOfDay = value.at("timeOfDay").number;
+    candidate.wind = value.at("wind").number;
+    if (!candidate.valid()) return fail(error, "Ambience: weather clear, cloudy, rain or storm; timeOfDay 0..24 hours; wind 0..1");
+    output = candidate;
     return true;
 }
 
@@ -864,6 +896,13 @@ bool decodeLevel(const std::string& json, const Manifest& manifest,
         if (!root.at("camera").isString() || !parseLevelCamera(root.at("camera").str, candidate.camera))
             return fail(error, "Invalid level camera (behind, above or eyes)");
         root.obj.erase("camera");
+    }
+    // Optional "ambience" (v2 only): strict, then dropped like "camera".
+    if (!legacy && root.isObject() && root.contains("ambience")) {
+        LevelAmbience ambience;
+        if (!parseLevelAmbience(root.at("ambience"), ambience, error)) return false;
+        candidate.ambience = ambience;
+        root.obj.erase("ambience");
     }
     if (!legacy && root.isObject() && root.contains("materialPresets")) {
         const auto& presets = root.at("materialPresets");

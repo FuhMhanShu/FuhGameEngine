@@ -6,12 +6,15 @@
 /// and a source muffle it automatically (AUD-5, AUD-7, AUD-4). GL-free.
 
 #include <fuhgame/audio/sound.hpp>
+#include <fuhgame/audio/world_soundscape.hpp>
 #include <fuhgame/project/game_components.hpp>
 #include <fuhgame/project/manifest.hpp>
 #include <fuhgame/runtime/play_objects.hpp>
 
+#include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -24,6 +27,17 @@ namespace fuhgame::runtime {
 /// The result is resampled to `sampleRate`. Never reads outside the project.
 bool loadSoundAsset(const std::filesystem::path& projectRoot, const project::Manifest& manifest,
                     const std::string& assetId, unsigned sampleRate, audio::Sound& output, std::string& error);
+
+/// Level weather as the soundscape reads it (AUD-5): rain, wind, storm and night from the
+/// authored weather, wind strength and time of day. `lightningFlash` stays 0: PlayAudio schedules
+/// the strikes of a storm itself. Night fades in over the hour around 19:00 and out around 06:00.
+audio::WeatherAudioInput weatherAudioFromAmbience(const project::LevelAmbience& ambience);
+
+/// What the world around the player sounds like besides the placed audio sources.
+struct WorldAudioSetup {
+    std::optional<project::LevelAmbience> ambience; ///< none = no weather sounds
+    std::uint32_t seed = 1;                         ///< storms and all procedural sounds derive from it
+};
 
 /// The audio of one play run. Owns an engine; with no sources it stays idle
 /// and never touches an audio device.
@@ -58,7 +72,8 @@ public:
     /// output if there is one, else a silent headless device; a given device
     /// must outlive this. Failure leaves nothing playing.
     bool build(const std::filesystem::path& projectRoot, const project::Manifest& manifest,
-               const std::vector<project::PlacedAudioSource>& sources, audio::Device* device, std::string& error);
+               const std::vector<project::PlacedAudioSource>& sources, audio::Device* device, std::string& error,
+               const WorldAudioSetup& world = {});
     void stop();
     bool active() const noexcept { return static_cast<bool>(engine_); }
 
@@ -69,10 +84,17 @@ public:
 
     const std::vector<Source>& sources() const noexcept { return sources_; }
     audio::AudioEngine* engine() noexcept { return engine_.get(); }
+    /// The weather and water sounds of the level; null when the level has none.
+    const audio::WorldSoundscape* soundscape() const noexcept { return soundscape_.get(); }
 
 private:
     std::unique_ptr<audio::NullDevice> silent_; ///< fallback output; declared before the engine that uses it
     std::unique_ptr<audio::AudioEngine> engine_;
+    std::unique_ptr<audio::WorldSoundscape> soundscape_; ///< uses engine_; destroyed first
+    std::optional<project::LevelAmbience> ambience_;
+    float strikeTimer_ = 0.f; ///< seconds until the next lightning of a storm
+    std::uint64_t strikeCount_ = 0;
+    std::uint32_t seed_ = 1;
     std::vector<Source> sources_;
 };
 

@@ -316,6 +316,9 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
     }
     auto state = std::make_unique<State>(std::move(world));
     state->dungeon = std::move(dungeon);
+    WorldAudioSetup worldAudio; // weather sounds of the level (AUD-5)
+    worldAudio.ambience = level.ambience;
+    worldAudio.seed = level.world ? level.world->seed : 1u;
     project::ComponentSchemas schemas;
     project::SceneComponentFactories factories;
     fuhglgraphics::assets::AssetDatabase database;
@@ -349,7 +352,7 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
             !state->doors.build(*state->dungeon, state->collision, error) || !addPropBoxes(state->collision)) return false;
         auto& node = state->graph.createChild("player");
         state->playerNode = &node;
-        if (audioEnabled_ && !state->audio.build(root, manifest, audioSources, audioDevice_, error)) return false;
+        if (audioEnabled_ && !state->audio.build(root, manifest, audioSources, audioDevice_, error, worldAudio)) return false;
         state_ = std::move(state);
         // Every candidate must also stand on native support; blocked ones are skipped.
         const SpawnAccept align = [this](physics::CharacterState& candidate) {
@@ -380,7 +383,7 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
     auto& node = state->graph.createChild("player");
     node.translation = {originX, state->world->heightAt(originX, originZ), originZ};
     state->playerNode = &node;
-    if (audioEnabled_ && !state->audio.build(root, manifest, audioSources, audioDevice_, error)) return false;
+    if (audioEnabled_ && !state->audio.build(root, manifest, audioSources, audioDevice_, error, worldAudio)) return false;
     state_ = std::move(state);
     const SpawnAccept align = [this](physics::CharacterState& candidate) {
         return state_->objects.alignPlayer(state_->collision, controller_, candidate);

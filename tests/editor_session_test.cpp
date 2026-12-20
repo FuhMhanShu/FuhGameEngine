@@ -378,7 +378,26 @@ bool cameraChecks(const fs::path& source) {
                response.at("camera").str == "above", "Redo camera") ||
         !check(session.console("project_save", response, error), "Save camera")) return false;
     ed::Session reopened;
-    return check(reopened.open(temporary.path, error) && reopened.level().camera == LevelCamera::Above, "Camera survives reload");
+    if (!check(reopened.open(temporary.path, error) && reopened.level().camera == LevelCamera::Above, "Camera survives reload")) return false;
+
+    // Weather and time of day of the level (AUD-5): validated, merged, undoable, saved, removable.
+    if (!check(!reopened.level().ambience, "No ambience by default") ||
+        !check(!reopened.console(R"(level_set_ambience {"weather":"hail"})", response, error), "Reject unknown weather") ||
+        !check(!reopened.console(R"(level_set_ambience {"weather":"rain","wind":2})", response, error), "Reject wind out of range") ||
+        !check(!reopened.console(R"(level_set_ambience {"weather":"rain","fog":1})", response, error), "Reject unknown field") ||
+        !check(reopened.console(R"(level_set_ambience {"weather":"storm","timeOfDay":22})", response, error) &&
+               reopened.level().ambience && reopened.level().ambience->weather == "storm" &&
+               reopened.level().ambience->timeOfDay == 22 && reopened.level().ambience->wind == 0.3, "Set ambience") ||
+        !check(reopened.console(R"(level_set_ambience {"weather":"rain"})", response, error) &&
+               reopened.level().ambience->weather == "rain" && reopened.level().ambience->timeOfDay == 22, "Keep unchanged fields") ||
+        !check(reopened.console("command_undo", response, error) && reopened.level().ambience->weather == "storm", "Undo ambience") ||
+        !check(reopened.console("project_info", response, error) && response.at("ambience").at("weather").str == "storm", "Ambience in project_info") ||
+        !check(reopened.console("project_save", response, error), "Save ambience")) return false;
+    ed::Session third;
+    if (!check(third.open(temporary.path, error) && third.level().ambience && third.level().ambience->weather == "storm", "Ambience survives reload") ||
+        !check(third.console(R"(level_set_ambience {"weather":"none"})", response, error) && !third.level().ambience, "Remove ambience") ||
+        !check(third.console("command_undo", response, error) && third.level().ambience, "Undo removing the ambience")) return false;
+    return true;
 }
 
 bool gameObjectChecks(const fs::path& source) {
@@ -1693,7 +1712,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 55, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 56, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);
