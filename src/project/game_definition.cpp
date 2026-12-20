@@ -1,4 +1,5 @@
 #include <fuhgame/project/game_definition.hpp>
+#include <fuhgame/project/effect_definition.hpp>
 #include <fuhgame/project/level.hpp>
 #include "document_files.hpp"
 #include "document_validation.hpp"
@@ -151,6 +152,7 @@ bool saveGameDefinition(const std::filesystem::path& root, const Manifest& manif
 bool loadGameProject(const std::filesystem::path& root, const Manifest& manifest, GameProject& output,
                      std::string& error) {
     GameProject project;
+    if (!validateEffectAssets(root, manifest, error)) return false;
     if (!loadGameDefinition(root, manifest, project.game, error)) return false;
     std::map<std::string, LevelDocument> levels;
     std::set<std::string> levelIds;

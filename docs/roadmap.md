@@ -317,7 +317,7 @@ kein fest verdrahtetes Genre oder eine Pflichtmechanik.
 
 | Inkrement | Lieferung | Abnahme |
 | --- | --- | --- |
-| VFX-A | Asset-Format, Validierung, AssetDatabase, Parameter und Laufzeit-Lebenszyklus (VFX-1/4) | Headless-Roundtrip, fehlende Assets, Start/Stop, Pooling, Cleanup bei Levelwechsel, Export |
+| VFX-A | **A.1 implementiert:** [VFX-Rezept v1](concepts/effect-definition.md), Manifest-Assets, strikte Validierung, Zeitfenster und Headless-Uhr mit Start/Stop/Loop; Export-Prüfung. **A.2 offen:** mehrere Instanzen, Pooling, Levelwechsel-Cleanup, Adapter zur AssetDatabase | Headless-Roundtrip, fehlende Assets, Start/Stop, Pooling, Cleanup bei Levelwechsel, Export |
 | VFX-B | Einfacher visueller Emitter-/Schichten-Baukasten mit Vorschau und Vorlagen (VFX-2, ED-14) | Feuer und Funken ohne Code bearbeiten, GUI/MCP/Undo/Redo, Screenshot und Tutorial |
 | VFX-C | Zeitachsen, Kurven, Trails/Strahlen, Meshes, Lichtpulse und optionale erweiterte Renderer-Effekte (VFX-3) | Spektakulärer mehrphasiger Zauber mit eigener Optik, zusätzlich ein nicht-magisches Beispiel |
 | VFX-D | Ereignis-/Animationsbindungen, Sound, Anker (VFX-4) | Spielregel oder Treffer-Marker startet Effekt; Vorschau und Player verwenden dieselben Daten; Gameplay unverändert ohne VFX |
@@ -326,9 +326,24 @@ kein fest verdrahtetes Genre oder eine Pflichtmechanik.
 Jedes Inkrement separat mit dokumentierten Grenzen, Unit-Tests, ggf. Player-/Editor-Smoke,
 Tutorials und echten Screenshots. Kein Anspruch auf vollständige Grafikparität ohne Messungen.
 
-Nächste sinnvolle Schritte: M7 (Animationsgraph, UI-Layouts, Spielfigur als Mensch und universeller Effekt-Editor), M8
-(Inventar-Bildschirm, Dialoge/Quests, Kampfwerte aus den vorhandenen Bausteinen) und M4-Reste
-(Input-Kontexte, Audio-Bedienung im Editor).
+### Priorisierung der parallelen Entwicklungsstränge (20.12.2026)
+
+1. **Stabilität und Integration:** grüne Main-Branches, bewusst aktualisierte Abhängigkeits-Pins,
+   Pi-5-Prüfung aktueller Engine-Versionen; Core-GPU-Culling-Fehler
+   [#58](https://github.com/FuhMhanShu/FuhGLCore/issues/58) getrennt bearbeiten.
+2. **Effekt-Editor (M7, hoch priorisiert):** VFX-A schließt an vorhandene Spielregeln und
+   Asset-Formate an. Nach A.1 folgen der Instanz-Lebenszyklus (A.2), die erste sichtbare
+   Vorschau (B) und anspruchsvolle mehrphasige Effekte (C–E). Die Grafik-Adapter bleiben
+   FuhGlGraphics-Aufgaben; erweiterte GPU-Effekte blockieren nicht die Basis.
+3. **Editor und Gameplay (M3–M8):** visueller Asset-Browser, Einsteiger-/Expertenansicht,
+   Live-KI-Bedienung und Logikgraph sowie Animationsgraph, UI-Layouts, Spieler-Avatar,
+   Inventar/Quests/Kampfwerte und M4-Reste (Input-Kontexte, Audio-Bedienung).
+4. **Web-Parallelstrang:** WG0/WG2 und erster WASM-Player (W2), anschließend Web-Editor
+   und Export. Gleiche Effekt-Rezepte und Gameplay-Daten nativ und im Browser, unabhängige
+   Grafik-Qualitätsstufen. WebGPU und Pi 4 bleiben nachrangig.
+
+Die Teilstränge dürfen unabhängig in kleinen PRs landen; gemeinsam genutzte Daten und
+öffentliche Schnittstellen werden abgestimmt. VFX-A.1 behauptet noch keine sichtbare Vorschau.
 
 Keine weiteren Genres benötigen Anpassungen des Engine-Kerns. Die
 [Referenzprojekte](reference-projects.md) überprüfen die Schnittstellen aus verschiedenen Blickwinkeln.

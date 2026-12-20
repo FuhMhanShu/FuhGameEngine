@@ -30,6 +30,7 @@ Anwendung und kein Engine-Quellbaum. Der Dateiname lautet `project.json`.
   Speicher auf Version 2 gehoben (ohne Kategorien); gespeichert wird immer
   Version 2. Version 1 darf die neuen Felder nicht enthalten.
 - Ohne `category` gilt die Art der Datei: `ton` (.wav, .ogg, .sound.json),
+  `effekte` (`.vfx.json`, siehe [VFX-Assets](effect-definition.md)),
   `physik` (`prefabs/game/`), `props` (`prefabs/props/`), `bausteine` (andere
   Prefabs), `bild`, `karte` oder `sonstiges`. Neue Dinge (`prop_create`) bekommen
   `moebel`, `tueren`, `werkzeug`, `kisten` oder `lampen` plus die Tags Epoche und Art.

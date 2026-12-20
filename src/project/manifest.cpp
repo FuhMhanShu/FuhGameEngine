@@ -297,6 +297,7 @@ std::string assetCategory(const AssetReference& asset) {
     };
     const auto starts = [&](const char* prefix) { return lower.rfind(prefix, 0) == 0; };
     if (ends(".wav") || ends(".ogg") || ends(".sound.json")) return "ton";
+    if (ends(".vfx.json")) return "effekte";
     if (starts("prefabs/game/")) return "physik";
     if (starts("prefabs/props/")) return "props";
     if (starts("prefabs/")) return "bausteine";

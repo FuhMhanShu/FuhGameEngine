@@ -55,10 +55,10 @@ endif()
 add_library(fuhgameengine STATIC src/version.cpp src/fixed_step_clock.cpp src/random_stream.cpp src/configuration.cpp src/platform/application.cpp
     src/entity/registry.cpp src/entity/scene_binding.cpp src/entity/system_schedule.cpp
     src/physics/collision_world.cpp src/physics/triangle_bvh.cpp src/physics/chunk_collision.cpp src/physics/character_controller.cpp src/physics/dynamic_bodies.cpp src/physics/trigger_zones.cpp src/physics/world.cpp src/physics/static_world_bridge.cpp src/gameplay/third_person_camera.cpp src/gameplay/procedural_avatar.cpp src/gameplay/human_figures.cpp
-    src/project/manifest.cpp src/project/component_schema.cpp src/project/prefab.cpp src/project/scene_prefab.cpp src/project/level.cpp src/project/level_scene.cpp src/project/level_world.cpp src/project/period_prop.cpp src/project/project_template.cpp src/project/game_components.cpp src/project/level_logic.cpp src/project/project_export.cpp src/project/game_definition.cpp
+    src/project/manifest.cpp src/project/component_schema.cpp src/project/prefab.cpp src/project/scene_prefab.cpp src/project/level.cpp src/project/level_scene.cpp src/project/level_world.cpp src/project/period_prop.cpp src/project/project_template.cpp src/project/game_components.cpp src/project/level_logic.cpp src/project/project_export.cpp src/project/game_definition.cpp src/project/effect_definition.cpp
     src/runtime/game_logic.cpp src/runtime/play_hud.cpp src/runtime/play_menu.cpp src/runtime/save_game.cpp
     src/runtime/npc_agents.cpp
-    src/runtime/play_session.cpp src/runtime/play_objects.cpp src/runtime/play_audio.cpp
+    src/runtime/play_session.cpp src/runtime/play_objects.cpp src/runtime/play_audio.cpp src/runtime/effect_playback.cpp
     src/editor/session.cpp src/editor/mcp.cpp src/editor/geo_fetch.cpp src/editor/physics_debug.cpp
     src/audio/device.cpp src/audio/mixer.cpp src/audio/sound.cpp src/audio/sound_generator.cpp src/audio/wav_decoder.cpp
     src/audio/ogg_decoder.cpp src/audio/audio_events.cpp
@@ -198,6 +198,10 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         add_executable(project_manifest_test tests/project_manifest_test.cpp)
         target_link_libraries(project_manifest_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME project_manifest COMMAND project_manifest_test)
+        add_executable(effect_definition_test tests/effect_definition_test.cpp)
+        target_link_libraries(effect_definition_test PRIVATE FuhGameEngine::fuhgameengine)
+        add_test(NAME project_effect_definition COMMAND effect_definition_test)
+        set_tests_properties(project_effect_definition PROPERTIES LABELS unit)
         add_executable(prefab_test tests/prefab_test.cpp)
         target_link_libraries(prefab_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME project_prefab COMMAND prefab_test)
@@ -225,6 +229,9 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         target_link_libraries(project_export_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME project_export COMMAND project_export_test "${CMAKE_CURRENT_SOURCE_DIR}/examples/treasure_hunt"
             "${CMAKE_CURRENT_SOURCE_DIR}/examples/geo_demo")
+        if(UNIX)
+            set_tests_properties(project_export PROPERTIES LABELS unit)
+        endif()
         add_executable(editor_window_test tests/editor_window_test.cpp)
         target_link_libraries(editor_window_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME editor_window COMMAND editor_window_test)

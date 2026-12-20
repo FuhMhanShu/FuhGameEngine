@@ -1,6 +1,7 @@
 // M10 basis: export a saved project into a folder that runs without the editor.
 #include <fuhgame/editor/session.hpp>
 #include <fuhgame/project/level.hpp>
+#include <fuhgame/project/effect_definition.hpp>
 #include <fuhgame/project/project_export.hpp>
 
 #include <algorithm>
@@ -71,6 +72,37 @@ int main(int argc, char** argv) {
     expect(pr::loadManifest(out / "game", copied, error) && pr::loadStartLevel(out / "game", copied, level, error),
            "exported game loads: " + error);
     expect(report.bytes > 0, "byte count");
+
+    // A VFX asset and its manifest reference survive the standalone export.
+    // Malformed recipes are rejected by the same project loader in the copy.
+    const auto effectProject = temp / "effect-project";
+    fs::copy(treasure, effectProject, fs::copy_options::recursive);
+    auto effectManifest = manifest;
+    effectManifest.assets.push_back({"spark", "spark.vfx.json", {}, {}, {}});
+    pr::EffectDefinition spark;
+    spark.name = "Spark";
+    pr::EffectLayer glow;
+    glow.id = "glow";
+    glow.kind = pr::EffectLayerKind::Light;
+    spark.layers.push_back(glow);
+    expect(pr::saveManifest(effectProject, effectManifest, error) &&
+           pr::saveEffectDefinition(effectProject, effectManifest, "spark", spark, error),
+           "save a registered effect: " + error);
+    pr::ExportReport effectsReport;
+    const auto effectOutput = temp / "effects";
+    expect(pr::exportProject(effectProject, effectManifest, effectOutput, settings, effectsReport, error),
+           "export registered VFX: " + error);
+    pr::Manifest effectCopy;
+    pr::EffectDefinition sparkCopy;
+    expect(contains(effectsReport.gameFiles, "spark.vfx.json") &&
+           pr::loadManifest(effectOutput / "game", effectCopy, error) &&
+           pr::loadEffectDefinition(effectOutput / "game", effectCopy, "spark", sparkCopy, error) &&
+           sparkCopy == spark, "exported VFX roundtrip: " + error);
+    write(effectProject / "spark.vfx.json", "{}");
+    const auto brokenEffectOutput = temp / "broken-effect";
+    expect(!pr::exportProject(effectProject, effectManifest, brokenEffectOutput, settings, effectsReport, error) &&
+           error.find("spark.vfx.json") != std::string::npos && !fs::exists(brokenEffectOutput),
+           "malformed VFX refused and cleaned");
 
     // Refusals: relative, not empty, inside the project, missing player or licences.
     pr::ExportReport ignored;
