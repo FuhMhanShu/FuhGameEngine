@@ -412,6 +412,49 @@ void nativeTriggers() {
     CHECK(solver->count() == 2); // queries are not colliders
 }
 
+// A rotated trigger zone is the exact oriented box, not its enclosing AABB:
+// a point inside the hull but beside the long thin zone must not fire.
+void rotatedTriggers() {
+    const Quat yaw = fromAxisAngle(.785398f, {0, 1, 0});
+    const OrientedBox box{{0, 1, 0}, {2, 1, .25f}, yaw};
+    const Vec3 inside = box.center + yaw * Vec3{1.5f, 0, 0}, beside = box.center + yaw * Vec3{0, 0, 1.f};
+    const auto around = [](Vec3 p) { return Aabb{p - Vec3{.1f, .1f, .1f}, p + Vec3{.1f, .1f, .1f}}; };
+    const auto hull = box.enclosing();
+    CHECK(beside.x > hull.minimum.x && beside.x < hull.maximum.x && beside.z > hull.minimum.z && beside.z < hull.maximum.z);
+
+    TriggerZones zones;
+    std::size_t index = 0;
+    CHECK(zones.add({Aabb{}, TriggerFilter::Player, false, box}, index) && index == 0);
+    CHECK(zones.zone(0).bounds.minimum == hull.minimum && zones.zone(0).bounds.maximum == hull.maximum);
+    CHECK(!zones.add({Aabb{}, TriggerFilter::Player, false, OrientedBox{{0, 0, 0}, {0, 1, 1}, yaw}}, index));
+    CHECK(overlaps(box, around(inside)) && !overlaps(box, around(beside)));
+    CHECK(overlaps(OrientedBox{{0, 1, 0}, {1, 1, 1}, Quat{}}, Aabb{{.5f, 0, 0}, {2, 2, 1}}));
+    CHECK(!overlaps(OrientedBox{{0, 1, 0}, {1, 1, 1}, Quat{}}, Aabb{{1, 0, 0}, {2, 2, 1}})); // touching only
+    std::vector<TriggerEvent> events;
+    const Aabb playerBeside = around(beside), playerInside = around(inside);
+    zones.update(&playerBeside, nullptr, events);
+    CHECK(events.empty() && !zones.occupied(0));
+    zones.update(&playerInside, nullptr, events);
+    CHECK(events.size() == 1 && events[0].enter && zones.occupied(0));
+
+    if (!World::backendAvailable()) return;
+    auto solver = World::create({{0, 0, 0}});
+    RigidBodyDescription ball;
+    ball.collider = ColliderType::Sphere;
+    ball.radius = .1f;
+    ball.pose.position = beside;
+    const auto body = solver->add(ball);
+    CHECK(body);
+    TriggerZones native;
+    CHECK(native.add({Aabb{}, TriggerFilter::Bodies, false, box}, index));
+    events.clear();
+    native.updateNative(*solver, events);
+    CHECK(events.empty() && !native.occupied(0));
+    CHECK(solver->setPose(*body, {inside, {}}));
+    native.updateNative(*solver, events);
+    CHECK(events.size() == 1 && events[0].enter && native.occupied(0));
+}
+
 void playObjects() {
     using fuhgame::project::PlacedGameObject;
     auto ground = flat();
@@ -430,6 +473,19 @@ void playObjects() {
     CHECK(play.bodies().settings(0).continuousCollision && play.bodies().settings(1).continuousCollision);
     const auto zone = play.triggers().zone(0).bounds;
     CHECK(zone.minimum.y == 0.f && zone.maximum.y == 2.f && zone.minimum.z == -7.f);
+    CHECK(!play.triggers().zone(0).oriented); // unrotated zones stay axis-aligned
+    {
+        // The same zone on a node turned 45 degrees about Y becomes an oriented box.
+        std::vector<PlacedGameObject> turned(1);
+        turned[0].placement = "gate"; turned[0].origin = {0, 0, -6};
+        turned[0].model = toMat4(fromAxisAngle(.785398f, {0, 1, 0}));
+        turned[0].trigger = fuhgame::project::GameTrigger{{4, 2, 1}, true, "", "player"};
+        CollisionWorld turnedWorld(ground);
+        fuhgame::runtime::PlayObjects turnedPlay;
+        CHECK(turnedPlay.build(turned, turnedWorld, error) && turnedPlay.triggers().count() == 1);
+        const auto& oriented = turnedPlay.triggers().zone(0).oriented;
+        CHECK(oriented && std::fabs(oriented->center.y - 1.f) < 1e-4f && std::fabs(oriented->halfExtents.x - 2.f) < 1e-4f);
+    }
     CharacterController controller;
     CharacterState player;
     CHECK(controller.spawn(world, -4.5f, 0.f, player) && play.alignPlayer(world, controller, player));
@@ -703,6 +759,7 @@ int main() {
     bulletRuntime();
     fastRuntimeBody();
     triggers();
+    rotatedTriggers();
     nativeTriggers();
     playObjects();
     stationaryConnections();

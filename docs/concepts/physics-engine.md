@@ -330,8 +330,9 @@ Bullet-Typen in öffentlichen Headern.
   Eigenkollision ist ausgeschlossen. Dynamische Körper reagieren auf Spieler
   und Schiebeprobe mit ihrer tatsächlichen Form. Editor und Player zeichnen
   die Kapsel statt des bisherigen Hüllkastens.
-- Trigger sind weiterhin nicht-blockierende, achsenparallele Zonen. Sie
-  prüfen nach dem Physik-Tick per Form-Overlap auf Spieler, Dinge oder beide.
+- Trigger sind nicht-blockierende Zonen: achsenparallel, oder als gedrehte Box,
+  wenn die Platzierung gedreht ist (siehe [Gedrehte Auslösezonen](#gedrehte-auslösezonen)).
+  Sie prüfen nach dem Physik-Tick per Form-Overlap auf Spieler, Dinge oder beide.
   Eine Kugel neben einer Zonenecke löst daher nicht bloß wegen ihrer AABB aus.
   `TriggerPhase` meldet `Enter`, `Stay` (optional für die SDK-API) und `Exit`
   beim Wechsel der **aggregierten Zonenbelegung**, nicht pro Einzelakteur.
@@ -451,8 +452,7 @@ gedrehter Startkörper nur nativ, Strahl durch die Ecke der umschließenden Box
 trifft nur den CPU-Rückfall). Lokal 23/23 Unit-Tests mit und ohne Bullet,
 Player-Smokes (Geo, Editor-Demo, Dungeon, Halterungsprojekt) und Editor-EGL-Smoke.
 
-Offen: Sensor-/Rotations-CCD,
-gedrehte Auslösezonen (weiterhin achsenparallel) und die Auswahl per Klick im
+Offen: Sensor-/Rotations-CCD und die Auswahl per Klick im
 Editor, die für Körper noch die ungedrehte Box testet. Die Follower-AABBs
 bleiben für den Leichtbau-Solver und als CPU-Rückfall.
 
@@ -1384,3 +1384,14 @@ und `fuhgame_player` übergeben `PlayObjects::alignPlayer`, sodass der Spieler
 nur dort startet, wo er auch nativ auf tragfähigem Boden steht (z. B. nicht in
 einem Körper, der nur der Solver kennt). Ohne Prüfer verhalten sich beide
 Funktionen wie bisher. Test: `spawn_search_test`.
+
+## Gedrehte Auslösezonen
+
+Ist die Platzierung eines `trigger.zone` gedreht, ist die Zone eine echte
+gedrehte Box (`TriggerZone::oriented`, `OrientedBox`) und dreht sich mit dem
+Knoten um den Mittelpunkt der Unterseite. Der native Weg fragt den Solver mit
+dieser Box ab; der Leichtbau-Weg testet die Box exakt gegen die Körper-AABBs
+(Separating-Axis-Test, `overlaps(OrientedBox, Aabb)`). `bounds` ist dann nur die
+umschließende Hülle (Anzeige, Grobtest). Ungedrehte Zonen bleiben unverändert
+achsenparallel. Der Editor zeichnet die gedrehte Zone im Spiel mit gedrehtem
+Rahmen. Test: `rotatedTriggers` und `playObjects` in `dynamic_bodies_test`.
