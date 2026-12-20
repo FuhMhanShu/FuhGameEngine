@@ -11,6 +11,7 @@
 #include <fuhgame/platform/application.hpp>
 #include <fuhgame/project/level_scene.hpp>
 #include <fuhgame/project/level_world.hpp>
+#include <fuhgame/gameplay/human_figures.hpp>
 #include <fuhgame/project/project_export.hpp>
 #include <fuhgame/runtime/play_hud.hpp>
 #include <fuhgame/runtime/play_menu.hpp>
@@ -227,22 +228,62 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     if (!npcs.build(placedNpcs, collision, error)) { std::cerr << "Cannot place the NPCs: " << error << '\n'; return 1; }
     std::deque<fuhgl::render::Mesh> npcMeshes;
     std::vector<scene::Node*> npcNodes;
+    // Figures are animated humans (the first 16); a disc in the behaviour colour
+    // shows what they do. Should a human fail, the figure keeps its capsule.
+    gameplay::HumanFigures humans;
+    struct NpcLook { int human = -1; fuhgl::render::Mesh* mesh = nullptr; Vec3 feet{}; };
+    std::vector<NpcLook> npcLooks;
+    fuhgl::render::MeshData skinned;
     for (std::size_t i = 0; i < npcs.count(); ++i) {
         const auto& agent = npcs.agent(i);
-        npcMeshes.emplace_back();
-        npcMeshes.back().setMeshData(runtime::NpcAgents::mesh(agent.npc));
         auto& node = graph.root().createChild("npc");
         node.translation = agent.feet;
         node.rotation = fromAxisAngle(agent.yaw, {0.f, 1.f, 0.f});
-        auto& entry = node.attach<scene::MeshComponent>().addMesh(&npcMeshes.back());
-        visuals.push_back({agent.placement, &entry, &npcMeshes.back()});
+        auto& component = node.attach<scene::MeshComponent>();
+        NpcLook look;
+        look.feet = agent.feet;
+        if (humans.add(agent.placement, float(agent.npc.height)) && humans.pose(humans.count() - 1, skinned)) {
+            look.human = int(humans.count() - 1);
+            npcMeshes.emplace_back();
+            npcMeshes.back().setMeshData(runtime::NpcAgents::marker(agent.npc));
+            auto& disc = component.addMesh(&npcMeshes.back());
+            visuals.push_back({agent.placement, &disc, &npcMeshes.back()});
+            npcMeshes.emplace_back();
+            npcMeshes.back().setMeshData(skinned, fuhgl::Buffer::Usage::DynamicDraw);
+            look.mesh = &npcMeshes.back();
+            // The avatar faces +Z, an agent at yaw 0 looks along -Z.
+            auto& body = component.addMesh(look.mesh);
+            body.localOffset = rotateY(3.14159265f) * scale(Vec3{1.f, 1.f, 1.f} * humans.scale(std::size_t(look.human)));
+            visuals.push_back({agent.placement, &body, look.mesh});
+        } else {
+            npcMeshes.emplace_back();
+            npcMeshes.back().setMeshData(runtime::NpcAgents::mesh(agent.npc));
+            auto& entry = component.addMesh(&npcMeshes.back());
+            visuals.push_back({agent.placement, &entry, &npcMeshes.back()});
+        }
+        npcLooks.push_back(look);
         npcNodes.push_back(&node);
     }
-    const auto placeNpcNodes = [&] {
+    // After a tick (seconds > 0) the walk cycle follows the distance moved; a
+    // restored or teleported figure (seconds = 0) stands.
+    const auto placeNpcNodes = [&](float seconds) {
         for (std::size_t i = 0; i < npcNodes.size(); ++i) {
-            npcNodes[i]->translation = npcs.agent(i).feet;
-            npcNodes[i]->rotation = fromAxisAngle(npcs.agent(i).yaw, {0.f, 1.f, 0.f});
+            const auto& agent = npcs.agent(i);
+            auto& look = npcLooks[i];
+            if (look.human >= 0) {
+                const auto moved = agent.feet - look.feet;
+                if (seconds > 0.f && length(moved) < 2.f) humans.advance(std::size_t(look.human), moved, seconds);
+                else humans.settle(std::size_t(look.human));
+            }
+            look.feet = agent.feet;
+            npcNodes[i]->translation = agent.feet;
+            npcNodes[i]->rotation = fromAxisAngle(agent.yaw, {0.f, 1.f, 0.f});
         }
+    };
+    const auto poseHumans = [&] {
+        for (const auto& look : npcLooks)
+            if (look.human >= 0 && look.mesh->vertexCount() > 0 && humans.pose(std::size_t(look.human), skinned))
+                look.mesh->setMeshData(skinned, fuhgl::Buffer::Usage::DynamicDraw);
     };
     if (npcs.count())
         std::cout << "NPCs: " << npcs.count() << ", walkable cells " << npcs.grid().walkableCount() << '\n';
@@ -269,7 +310,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             std::cerr << "Cannot load the save game: " << error << '\n'; return 1;
         }
         refreshHidden();
-        placeNpcNodes();
+        placeNpcNodes(0.f);
         for (std::size_t d = 0; d < doors.count(); ++d)
             if (doors.prop(d) < propNodes.size() && propNodes[doors.prop(d)]) propNodes[doors.prop(d)]->translation = doors.position(d);
         physics::CharacterState character = pending->player;
@@ -410,7 +451,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             auto events = objects.logicZoneEvents();
             npcs.tick(collision, character.feet, settings.radius, settings.height, static_cast<float>(step.seconds),
                       [&](const std::string& placement) { return logic.hidden(placement); }, events);
-            placeNpcNodes();
+            placeNpcNodes(static_cast<float>(step.seconds));
             for (const auto& event : events)
                 if (event.npc) std::cout << "NPC " << event.placement << " touched the player\n";
             logic.tick(ticks, step.seconds, events, requests);
@@ -503,6 +544,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         camera.follow([&](Vec3 start, Vec3 end) {
             return objects.raycast(collision, start, end, physics::allLayers & ~physics::characterLayer);
         }, playerNode.translation + Vec3{0, 1.2f, 0});
+        poseHumans();
         graph.fillFrame(frame, &camera, width, height);
         if (once) probe.bind();
         renderer.render(camera, frame.view.items, width, height);

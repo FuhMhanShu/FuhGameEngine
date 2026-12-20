@@ -116,6 +116,10 @@ public:
     /// Look of an NPC for drawing: a capsule with its feet at the origin and a
     /// visor facing -Z; colour by behaviour (patrol blue, chase red, guard violet).
     static fuhgl::render::MeshData mesh(const project::GameNpc& npc);
+    /// Colour of a behaviour: patrol blue, chase red, guard violet.
+    static fuhgl::math::Vec3 color(const project::GameNpc& npc);
+    /// Flat disc under an animated human in the behaviour colour (feet at y = 0).
+    static fuhgl::render::MeshData marker(const project::GameNpc& npc);
 
     std::vector<NpcState> states() const;
     /// All or nothing: the placements must match the run's NPCs in order.

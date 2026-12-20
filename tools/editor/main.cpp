@@ -3,6 +3,7 @@
 #include <fuhgame/core/version.hpp>
 #include <fuhgame/editor/session.hpp>
 #include <fuhgame/editor/physics_debug.hpp>
+#include <fuhgame/gameplay/human_figures.hpp>
 #include <fuhgame/project/project_export.hpp>
 #include <fuhgame/project/project_template.hpp>
 #include <fuhgame/project/level_logic.hpp>
@@ -3190,6 +3191,35 @@ private:
             ? math::Vec3{0.85f,0.25f,0.2f} : s.mass >= 10.f ? math::Vec3{0.45f,0.42f,0.4f} : math::Vec3{0.72f,0.52f,0.3f}));
         return mesh;
     }
+    /// A figure as an animated human (same avatar as in the player, seeded from
+    /// the placement id), or null when it cannot be made (then the capsule).
+    struct EditorHuman {
+        fuhgame::gameplay::HumanFigures figure;
+        fuhgl::render::Mesh body, disc;
+        math::Vec3 feet{};
+        std::uint64_t tick = 0;
+        bool posed = false;
+    };
+    std::map<std::string, EditorHuman> humans_;
+    EditorHuman* humanFor(const std::string& placement, const fuhgame::project::GameNpc& npc) {
+        std::ostringstream key;
+        key << placement << '/' << npc.height << '/' << npc.radius << '/' << npc.behavior;
+        auto found = humans_.find(key.str());
+        if (found != humans_.end()) return found->second.posed ? &found->second : nullptr;
+        auto& human = humans_[key.str()];
+        fuhgl::render::MeshData data;
+        if (!human.figure.add(placement, float(npc.height)) || !human.figure.pose(0, data)) return nullptr;
+        human.body.setMeshData(data, fuhgl::Buffer::Usage::DynamicDraw);
+        human.disc.setMeshData(fuhgame::runtime::NpcAgents::marker(npc));
+        human.posed = true;
+        return &human;
+    }
+    /// Draws a human figure at `model` (agent frame: feet at the origin, looking along -Z).
+    void drawHuman(EditorHuman& human, const math::Mat4& model, std::vector<fuhgl::render::DrawItem>& draws) {
+        draws.push_back({&human.disc,nullptr,model});
+        draws.push_back({&human.body,nullptr,model*math::rotateY(3.14159265f)*
+            math::scale(math::Vec3{1.f,1.f,1.f}*human.figure.scale(0))});
+    }
     const fuhgl::render::Mesh& npcMeshFor(const fuhgame::project::GameNpc& npc) {
         std::ostringstream key;
         key << "npc/" << npc.behavior << '/' << npc.radius << '/' << npc.height;
@@ -3296,7 +3326,19 @@ private:
             for (std::size_t i = 0; i < npcs->count(); ++i) {
                 const auto& agent = npcs->agent(i);
                 if (logic && logic->hidden(agent.placement)) continue;
-                draws.push_back({&npcMeshFor(agent.npc),nullptr,math::translate(agent.feet)*math::rotateY(agent.yaw)});
+                const auto model = math::translate(agent.feet)*math::rotateY(agent.yaw);
+                if (auto* human = humanFor(agent.placement, agent.npc)) {
+                    // Walk cycle from the distance moved since the last frame.
+                    const auto ticks = play.ticks();
+                    const auto moved = agent.feet - human->feet;
+                    if (ticks > human->tick && ticks - human->tick <= 8 && math::length(moved) < 2.f)
+                        human->figure.advance(0, moved, float(ticks - human->tick) / 60.f);
+                    else if (ticks != human->tick) human->figure.settle(0);
+                    human->feet = agent.feet; human->tick = ticks;
+                    fuhgl::render::MeshData data;
+                    if (human->figure.pose(0, data)) human->body.setMeshData(data, fuhgl::Buffer::Usage::DynamicDraw);
+                    drawHuman(*human, model, draws);
+                } else draws.push_back({&npcMeshFor(agent.npc),nullptr,model});
             }
         }
         for (const auto& npc : session_.npcs()) {
@@ -3304,9 +3346,17 @@ private:
             if (running) continue;
             auto model = math::translate(npc.origin) * math::rotateY(npc.yaw);
             if (auto delta = previewDelta(npc.placement)) model = *delta * model;
-            draws.push_back({&npcMeshFor(npc.npc),nullptr,model});
-            if (npc.placement == session_.selection())
-                draws.push_back({&selected_,nullptr,model*math::translate({0,0.02f,0})*
+            auto* human = humanFor(npc.placement, npc.npc);
+            if (human) {
+                if (human->tick != 0 || human->figure.locomotion(0).walkWeight > 0.f) { // back to the rest pose after playing
+                    human->figure.settle(0); human->tick = 0;
+                    fuhgl::render::MeshData data;
+                    if (human->figure.pose(0, data)) human->body.setMeshData(data, fuhgl::Buffer::Usage::DynamicDraw);
+                }
+                drawHuman(*human, model, draws);
+            } else draws.push_back({&npcMeshFor(npc.npc),nullptr,model});
+            if (npc.placement == session_.selection()) // above the human's disc
+                draws.push_back({&selected_,nullptr,model*math::translate({0,human ? 0.06f : 0.02f,0})*
                     math::scale(math::Vec3{float(npc.npc.radius)/0.5f, 0.02f/0.6f, float(npc.npc.radius)/0.5f})});
             if (npc.npc.behavior == "patrol") { // where it walks to: a small post
                 const auto target = npc.origin + npc.npc.patrol;

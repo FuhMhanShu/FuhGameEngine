@@ -1,3 +1,4 @@
+#include <fuhgame/gameplay/human_figures.hpp>
 #include <fuhgame/gameplay/procedural_avatar.hpp>
 
 #include <cmath>
@@ -54,4 +55,28 @@ void generatedSkinning() {
     CHECK(!avatar.generate(42, 0) && avatar.pose(pose, repeated) && repeated.vertices == walking.vertices);
 }
 }
-int main() { locomotionFromResolvedMovement(); generatedSkinning(); return errors ? 1 : 0; }
+void expect(bool ok, const char* what) { if (!ok) { std::cerr << "FAIL: " << what << '\n'; ++errors; } }
+
+// NPC figures: one avatar per name, walk cycle from the distance moved.
+void humanFigures() {
+    using fuhgame::gameplay::HumanFigures;
+    HumanFigures figures;
+    expect(HumanFigures::seedOf("watch-1") == HumanFigures::seedOf("watch-1") &&
+           HumanFigures::seedOf("watch-1") != HumanFigures::seedOf("watch-2"), "stable, distinct seeds");
+    expect(!figures.add("bad", 0.1f) && !figures.add("bad", std::numeric_limits<float>::quiet_NaN()) && figures.count() == 0,
+           "bad heights refused");
+    expect(figures.add("watch-1", 1.8f) && figures.add("tall", 2.4f) && figures.count() == 2, "two figures");
+    expect(figures.scale(1) > figures.scale(0), "taller figure scales up");
+    fuhgl::render::MeshData rest, walking;
+    expect(figures.pose(0, rest) && rest.vertexCount() > 0, "rest pose");
+    for (int tick = 0; tick < 30; ++tick) expect(figures.advance(0, {0.f, 0.f, -2.f / 60.f}, 1.f / 60.f), "advance");
+    expect(figures.locomotion(0).walkWeight > 0.5f && figures.locomotion(0).phase > 0.f, "walking from motion");
+    expect(figures.locomotion(1).walkWeight == 0.f, "the other figure stands");
+    expect(figures.pose(0, walking) && walking.vertexCount() == rest.vertexCount() && walking.vertices != rest.vertices,
+           "walking pose differs");
+    figures.settle(0);
+    expect(figures.locomotion(0).walkWeight == 0.f, "settle stands");
+    expect(!figures.advance(5, {}, 1.f / 60.f) && !figures.pose(5, walking), "unknown index");
+}
+
+int main() { locomotionFromResolvedMovement(); generatedSkinning(); humanFigures(); return errors ? 1 : 0; }

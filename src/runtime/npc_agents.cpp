@@ -408,9 +408,24 @@ void NpcAgents::tick(const physics::CollisionWorld& collision, Vec3 player, floa
     }
 }
 
+Vec3 NpcAgents::color(const project::GameNpc& npc) {
+    return npc.behavior == "chase" ? Vec3{0.78f, 0.16f, 0.14f}
+         : npc.behavior == "guard" ? Vec3{0.45f, 0.25f, 0.7f} : Vec3{0.22f, 0.36f, 0.66f};
+}
+
+fuhgl::render::MeshData NpcAgents::marker(const project::GameNpc& npc) {
+    physics::BodySettings body;
+    body.shape = physics::BodyShape::Cylinder;
+    const float r = float(npc.radius) * 1.5f, half = 0.015f;
+    body.halfExtents = {r, half, r};
+    auto data = PlayObjects::bodyMesh(body, color(npc));
+    constexpr int stride = fuhgl::render::MeshData::kFloatsPerVertex;
+    for (std::size_t v = 0; v < data.vertices.size(); v += stride) data.vertices[v + 1] += half + 0.01f;
+    return data;
+}
+
 fuhgl::render::MeshData NpcAgents::mesh(const project::GameNpc& npc) {
-    const Vec3 color = npc.behavior == "chase" ? Vec3{0.78f, 0.16f, 0.14f}
-                     : npc.behavior == "guard" ? Vec3{0.45f, 0.25f, 0.7f} : Vec3{0.22f, 0.36f, 0.66f};
+    const Vec3 color = NpcAgents::color(npc);
     physics::BodySettings body;
     body.shape = physics::BodyShape::Capsule;
     const float r = float(npc.radius), h = float(npc.height);

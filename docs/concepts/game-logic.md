@@ -187,8 +187,13 @@ Berührung: horizontaler Abstand ≤ Radius + Spielerradius + 0,1 m bei Höhenü
 
 `game_state` zeigt `npcs` (Platzierung, Verhalten, Modus, Füße, `yawDegrees`, `sees`,
 `touching`, `pathPoints`) und `navigation` (Zellgröße, Breite, Tiefe, begehbare Zellen).
-Darstellung: Kapsel mit Visier (Wache blau, Jäger rot, Wächter violett), im Editor zusätzlich ein
-Pfosten am Patrouillenpunkt.
+Darstellung (Player und Editor, nur Optik): animierter Mensch aus `gameplay::HumanFigures`
+(bekleideter Avatar aus dem Human-Generator von FuhGlGraphics, Seed = FNV-1a der Platzierungs-ID,
+skaliert auf `height`, CPU-Skinning, Gangzyklus aus der tatsächlich zurückgelegten Strecke je
+Tick; ein Sprung > 2 m, z. B. Laden, stellt ihn in Ruhehaltung) und eine Scheibe im
+Verhaltensfarbton (Wache blau, Jäger rot, Wächter violett). Höchstens 16 Menschen je Lauf;
+weitere Figuren (oder ein fehlgeschlagener Avatar) bleiben Kapsel mit Visier. Im Editor
+zusätzlich ein Pfosten am Patrouillenpunkt.
 
 ### Grenzen
 
@@ -198,6 +203,9 @@ Pfosten am Patrouillenpunkt.
 - Kein Steering/Ausweichen untereinander (AI-5), kein Gehör (AI-6), keine Klick-Bewegung
   (GEN-R5), keine Debug-Anzeige des Gitters im Editor (AI-10).
 - Figuren sind kinematisch: Sie schieben den Spieler nicht und blockieren ihn nicht.
+- Animation nur Gehen/Stehen: kein Drehen auf der Stelle, Rennen, Fangen oder Blicken
+  (Animationsgraph, Blend-Spaces und Root-Motion kommen mit M7). Die Spielfigur selbst bleibt
+  im Player eine Kapsel (`--human` gibt es in `fuhgame_walk_world`).
 
 ## Tests und Beispiele
 

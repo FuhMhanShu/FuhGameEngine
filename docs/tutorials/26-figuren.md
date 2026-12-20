@@ -9,7 +9,10 @@ und Wände und reagieren auf dich. Fachwort: *NPC* (Nicht-Spieler-Figur).
 | **Jäger** | rot | Wartet auf seinem Platz, bis er dich sieht, und verfolgt dich dann. |
 | **Wächter** | violett | Bleibt stehen und dreht sich zu dir. |
 
-Der helle Streifen am Kopf zeigt, wohin eine Figur schaut.
+Figuren sind **Menschen**, die beim Laufen die Beine und Arme bewegen. Jede sieht anders aus,
+aber immer gleich, wenn du das Spiel wieder startest (ihr Aussehen hängt an ihrem Namen, z. B.
+`watch-1`). Die **farbige Scheibe** unter den Füßen zeigt, was für eine Figur es ist.
+Eine Figur schaut immer dorthin, wohin sie geht.
 
 ![Nachtwache im Player](../images/tutorial/nachtwache.png)
 

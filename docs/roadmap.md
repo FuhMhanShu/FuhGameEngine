@@ -267,7 +267,15 @@ Tutorials [24](tutorials/24-spielregeln.md), [25](tutorials/25-spielstaende.md),
    *Offen:* Einstellungen (HUD-2: Grafik, Audio, Steuerung, Sprache), gestaltbare Menüs aus dem Editor,
    Gamepad, Lokalisierung (HUD-3).
 
-Nächste sinnvolle Schritte: M7 (Animation der Figuren, UI-Layouts), M8 (Attribute,
+6. **M7 – Figuren als animierte Menschen (geliefert, Grundlage).** `gameplay::HumanFigures`:
+   pro Figur ein bekleideter Avatar aus dem Human-Generator von FuhGlGraphics (Seed aus der
+   Platzierungs-ID), CPU-Skinning, Gangzyklus aus der echten Bewegung; in Player und Editor,
+   Farbscheibe fürs Verhalten, höchstens 16 Menschen je Lauf.
+   *Offen:* Animationsgraph mit Zuständen und Übergängen, Blend-Spaces (Gehen/Rennen),
+   Root-Motion, Drehen auf der Stelle, Gesten (Fangen, Umsehen), Spielfigur als Mensch im Player,
+   GPU-Skinning und LOD für viele Figuren, eigene Aussehen-Einstellungen im Editor.
+
+Nächste sinnvolle Schritte: M7 (Animationsgraph, UI-Layouts), M8 (Attribute,
 Inventar) und M4-Reste (Input-Kontexte, Audio-Bedienung im Editor).
 
 Keine weiteren Genres benötigen Anpassungen des Engine-Kerns. Die
