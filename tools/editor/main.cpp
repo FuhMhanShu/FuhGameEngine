@@ -4,6 +4,7 @@
 #include <fuhgame/editor/session.hpp>
 #include <fuhgame/editor/physics_debug.hpp>
 #include <fuhgame/project/project_template.hpp>
+#include <fuhgame/project/level_logic.hpp>
 #include <fuhgame/runtime/play_hud.hpp>
 #include <fuhgame/runtime/play_objects.hpp>
 #include <fuhglgraphics/scene/node.hpp>
@@ -317,6 +318,7 @@ public:
         buildMaterialTab();
         buildPhysicsDebugTab();
         buildPhysicsCheckTab();
+        buildLogicTab();
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
@@ -338,7 +340,7 @@ public:
         // grow in both directions but cap vertical expansion to stay compact.
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
-        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, help_, consolePanel_})
+        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -446,9 +448,9 @@ public:
             control->fontScale = editor_style::typography(1.f, uiRoot.scale);
             cameraRight -= controlWidth+4.f;
         }
-        for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_})
+        for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_})
             panel->rect = layout.inspector();
-        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -1177,6 +1179,7 @@ private:
         jointGeometryTab_->visible = false;
         servoTab_->visible = false;
         breakTab_->visible = false;
+        if (logicTab_) logicTab_->visible = false;
         for (int i = 0; i < tabCount; ++i) static_cast<editor_style::Button*>(tabButtons_[i])->active = i == index;
         if(help_) updateTools();
     }
@@ -1574,6 +1577,11 @@ private:
         levelCamera_->fontScale = 1.f; levelCamera_->items = {"hinter dir", "von oben", "aus den Augen"};
         levelCamera_->selected = 0;
         levelCamera_->tooltip = "Mit welcher Kamera dieses Level beim Spielen startet (wechseln geht immer mit C)";
+        button(g,{0,464,266,30},"Spielregeln", [this] {
+            gameTab_->visible = false;
+            logicTab_->visible = true;
+            refreshLogic();
+        }).tooltip = "Punkte zählen, Zeit stoppen, gewinnen und verlieren: Wenn ... dann ...";
         // Only offer settings that matter to the selected building block.
         const auto updateBlockControls = [this] {
             const int item = gameList_->selected.get();
@@ -1590,6 +1598,120 @@ private:
             const char* names[] = {"behind", "above", "eyes"};
             command(std::string("level_set_camera {\"camera\":\"") + names[std::clamp(levelCamera_->selected.get(), 0, 2)] + "\"}");
         });
+    }
+    /// Game rules ("Spielregeln"): the level's rules as sentences, ready-made
+    /// templates that add a rule (and the variable or timer it needs) as one undo step.
+    void buildLogicTab() {
+        auto& g = tabPanel("SPIELREGELN");
+        logicTab_ = &g;
+        button(g,{0,0,130,28},"Zurück",[this]{ showTab(4); }).tooltip = "Zurück zu den Spiel-Bausteinen";
+        addLabel(g,{0,36,266,18},"Regeln (Wenn ... dann ...):",1.f);
+        logicRules_ = &g.add<ui::ListBox>(); logicRules_->rect = {0,56,266,120}; logicRules_->itemHeight = 19; logicRules_->fontScale = 1.f;
+        logicRules_->tooltip = "Eine Regel anklicken: unten steht sie ganz.";
+        logicRules_->selected.onChanged().connect([this] { if (!refreshing_) showLogicRule(); });
+        logicRuleText_ = &g.add<ui::TextArea>(); logicRuleText_->rect = {0,180,266,52};
+        logicRuleText_->readOnly = true; logicRuleText_->fontScale = 1.f;
+        button(g,{0,236,266,26},"Regel löschen",[this] {
+            const int row = logicRules_->selected.get();
+            if (row < 0 || row >= int(logicRuleIds_.size())) { say("Wähle zuerst eine Regel aus."); return; }
+            command("logic_delete {\"kind\":\"rule\",\"id\":" + jsonText(logicRuleIds_[std::size_t(row)]) + "}");
+        }).tooltip = "Löscht die ausgewählte Regel (Rückgängig holt sie zurück).";
+        addLabel(g,{0,272,266,18},"Neue Regel aus Vorlage:",1.f);
+        logicTemplate_ = &g.add<editor_style::ComboBox>(); logicTemplate_->rect = {0,292,266,26}; logicTemplate_->itemHeight = 22;
+        logicTemplate_->fontScale = 1.f;
+        logicTemplate_->items = {"Einsammeln: Zone gibt +1 Punkt", "Ziel: Zone = gewonnen", "Falle: Zone = verloren",
+                                 "Punkte-Ziel: ab Zahl gewonnen", "Countdown: Zahl Sekunden", "Begrüßung beim Start"};
+        logicTemplate_->selected = 0;
+        logicTemplate_->tooltip = "Für Zonen-Vorlagen erst eine Auslöser-Zone in der Szene auswählen.";
+        addLabel(g,{0,328,44,18},"Text",1.f);
+        logicText_ = &g.add<ui::LineEdit>(); logicText_->rect = {46,324,220,26}; logicText_->maxLength = 120;
+        logicText_->text = std::string("Geschafft!"); logicText_->selectAllOnFocus = true;
+        logicText_->tooltip = "Meldung oder Text für Gewonnen/Verloren";
+        addLabel(g,{0,360,44,18},"Zahl",1.f);
+        logicNumber_ = &g.add<ui::LineEdit>(); logicNumber_->rect = {46,356,80,26}; logicNumber_->maxLength = 8;
+        logicNumber_->text = std::string("3"); logicNumber_->selectAllOnFocus = true;
+        logicNumber_->tooltip = "Punkte für \"Punkte-Ziel\", Sekunden für \"Countdown\"";
+        button(g,{132,356,134,26},"Hinzufügen",[this] { addLogicTemplate(); })
+            .tooltip = "Fügt die Regel hinzu. Ein Klick auf Rückgängig nimmt alles wieder weg.";
+        logicValues_ = &g.add<ui::TextArea>(); logicValues_->rect = {0,392,266,90};
+        logicValues_->readOnly = true; logicValues_->fontScale = 1.f;
+    }
+    static std::string jsonText(const std::string& text) {
+        Json value; value.type = Json::Type::String; value.str = text;
+        return io::writeJson(value, 0);
+    }
+    void refreshLogic() {
+        if (!logicRules_) return;
+        const auto& logic = session_.level().logic;
+        const int old = logicRules_->selected.get();
+        logicRuleIds_.clear(); logicRules_->items.clear();
+        for (const auto& rule : logic.rules) {
+            logicRuleIds_.push_back(rule.id);
+            logicRules_->items.push_back(fuhgame::project::describeLogicRule(rule));
+        }
+        logicRules_->selected = logicRuleIds_.empty() ? -1 : std::clamp(old, 0, int(logicRuleIds_.size()) - 1);
+        showLogicRule();
+        std::string values;
+        for (const auto& v : logic.variables)
+            values += "Wert \"" + (v.label.empty() ? v.id : v.label) + "\" (" + v.id + "): " + numberText(v.initial) +
+                      (v.hud ? ", angezeigt" : "") + "\n";
+        for (const auto& t : logic.timers)
+            values += "Timer \"" + (t.label.empty() ? t.id : t.label) + "\" (" + t.id + "): " + numberText(t.seconds) + " s" +
+                      (t.autostart ? ", startet sofort" : "") + "\n";
+        if (values.empty()) values = "Noch keine Werte und Zeiten.\nVorlagen legen sie an.";
+        logicValues_->text = wrapText(values, 33);
+    }
+    void showLogicRule() {
+        const int row = logicRules_->selected.get();
+        const auto& rules = session_.level().logic.rules;
+        logicRuleText_->text = row >= 0 && row < int(rules.size())
+            ? wrapText(fuhgame::project::describeLogicRule(rules[std::size_t(row)]), 33)
+            : std::string(rules.empty() ? "Noch keine Regeln. Wähle unten eine Vorlage." : "");
+    }
+    void addLogicTemplate() {
+        const int kind = logicTemplate_->selected.get();
+        const std::string zone = session_.selection();
+        const bool isZone = std::any_of(session_.gameObjects().begin(), session_.gameObjects().end(),
+            [&](const auto& object) { return object.placement == zone && object.trigger; });
+        if (kind <= 2 && !isZone) { say("Wähle zuerst eine Auslöser-Zone in der Szene aus (Reiter \"Spiel\": Auslöser-Zone)."); return; }
+        const std::string text = logicText_->text.get();
+        double number = 0;
+        try { number = std::stod(logicNumber_->text.get()); } catch (...) { number = -1; }
+        if ((kind == 3 || kind == 4) && !(number > 0 && number <= 86400)) { say("Gib bei \"Zahl\" eine Zahl über 0 ein."); return; }
+        const auto& logic = session_.level().logic;
+        std::vector<std::string> steps;
+        const auto ensureScore = [&] {
+            if (!logic.variable("score"))
+                steps.push_back(R"({"tool":"logic_set_variable","arguments":{"variable":{"id":"score","label":"Punkte","hud":true,"min":0}}})");
+        };
+        const auto withText = [&](const char* action, const char* fallback) {
+            return std::string("{\"do\":\"") + action + "\",\"text\":" + jsonText(text.empty() ? fallback : text) + "}";
+        };
+        const auto rule = [&](const std::string& id, const std::string& when, const std::string& conditions, const std::string& actions) {
+            steps.push_back("{\"tool\":\"logic_set_rule\",\"arguments\":{\"rule\":{\"id\":" + jsonText(id) + ",\"when\":" + when +
+                            (conditions.empty() ? "" : ",\"if\":" + conditions) + ",\"then\":" + actions + "}}}");
+        };
+        const std::string enter = "{\"event\":\"zone_enter\",\"source\":" + jsonText(zone) + "}";
+        if (kind == 0) {
+            ensureScore();
+            rule("collect-" + zone, enter, "", "[{\"do\":\"add\",\"target\":\"score\",\"value\":1},{\"do\":\"hide\",\"target\":" + jsonText(zone) + "}]");
+        } else if (kind == 1) rule("goal-" + zone, enter, "", "[" + withText("win", "Geschafft!") + "]");
+        else if (kind == 2) rule("trap-" + zone, enter, "", "[" + withText("lose", "Erwischt!") + "]");
+        else if (kind == 3) {
+            ensureScore();
+            rule("score-goal", R"({"event":"variable","source":"score"})",
+                 "[{\"variable\":\"score\",\"compare\":\">=\",\"value\":" + numberText(number) + "}]", "[" + withText("win", "Geschafft!") + "]");
+        } else if (kind == 4) {
+            steps.push_back("{\"tool\":\"logic_set_timer\",\"arguments\":{\"timer\":{\"id\":\"countdown\",\"seconds\":" + numberText(number) +
+                            ",\"autostart\":true,\"hud\":true,\"label\":\"Zeit\"}}}");
+            rule("countdown-end", R"({"event":"timer","source":"countdown"})", "", "[" + withText("lose", "Die Zeit ist um!") + "]");
+        } else {
+            rule("welcome", R"({"event":"start"})", "", "[" + withText("message", "Los geht's!") + "]");
+        }
+        std::string batch = "command_batch {\"label\":\"Spielregel\",\"commands\":[";
+        for (std::size_t i = 0; i < steps.size(); ++i) batch += (i ? "," : "") + steps[i];
+        batch += "]}";
+        if (command(batch)) say("Neue Regel: " + logicRules_->items.back() + "\nZum Ausprobieren oben auf \"Spielen\" klicken.");
     }
     void buildJointTab() {
         auto& panel = tabPanel("VERBINDUNGEN");
@@ -2962,6 +3084,12 @@ private:
     }
     std::string gamePlacedName_;
     ui::Panel* gameTab_ = nullptr;
+    ui::Panel* logicTab_ = nullptr;
+    ui::ListBox* logicRules_ = nullptr;
+    ui::TextArea *logicRuleText_ = nullptr, *logicValues_ = nullptr;
+    editor_style::ComboBox* logicTemplate_ = nullptr;
+    ui::LineEdit *logicText_ = nullptr, *logicNumber_ = nullptr;
+    std::vector<std::string> logicRuleIds_;
     ui::Panel* jointTab_ = nullptr;
     ui::Panel* jointGeometryTab_ = nullptr;
     ui::ListBox* jointGeometryList_=nullptr;
@@ -3826,6 +3954,7 @@ private:
         refreshServos();
         refreshBreaks();
         refreshPhysics();
+        refreshLogic();
         Json info; std::string error;
         assets_->items.clear(); assetIds_.clear();
         const auto& world = session_.level().world;
