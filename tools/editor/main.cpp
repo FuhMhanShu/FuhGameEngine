@@ -3583,11 +3583,16 @@ private:
                 const auto centre=PlayObjects::bodyCenter(object);
                 if(settings.shape==fuhgame::physics::BodyShape::Ball)
                     consider(object.placement,gizmo::sphereHit(ray,centre,settings.halfExtents.x));
-                else consider(object.placement,gizmo::aabbHit(ray,centre-settings.halfExtents,centre+settings.halfExtents));
+                else consider(object.placement,gizmo::orientedBoxHit(ray,centre,settings.halfExtents,PlayObjects::bodyOrientation(object)));
             }
             if(object.trigger) {
-                const auto bounds=PlayObjects::triggerBounds(object);
-                consider(object.placement,gizmo::aabbHit(ray,bounds.minimum,bounds.maximum));
+                // A turned zone is picked as the turned box the game tests.
+                if(const auto shape=PlayObjects::triggerShape(object))
+                    consider(object.placement,gizmo::orientedBoxHit(ray,shape->center,shape->halfExtents,shape->orientation));
+                else {
+                    const auto bounds=PlayObjects::triggerBounds(object);
+                    consider(object.placement,gizmo::aabbHit(ray,bounds.minimum,bounds.maximum));
+                }
             }
         }
         for(const auto& placement:session_.placements()) {
