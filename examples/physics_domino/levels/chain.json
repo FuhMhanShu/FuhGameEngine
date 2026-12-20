@@ -1,0 +1,386 @@
+{
+  "authored": [
+    {
+      "id": "ramp-1",
+      "prefabAsset": "ramp",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          -15
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          0,
+          1,
+          -6
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "rollball-1",
+      "prefabAsset": "rollball",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          -1.5,
+          2.2,
+          -6
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "domino-1",
+      "prefabAsset": "domino",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          3.2,
+          0,
+          -6
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "domino-2",
+      "prefabAsset": "domino",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          3.7,
+          0,
+          -6
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "domino-3",
+      "prefabAsset": "domino",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          4.2,
+          0,
+          -6
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "domino-4",
+      "prefabAsset": "domino",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          4.7,
+          0,
+          -6
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "domino-5",
+      "prefabAsset": "domino",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          5.2,
+          0,
+          -6
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "domino-6",
+      "prefabAsset": "domino",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          5.7,
+          0,
+          -6
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "domino-7",
+      "prefabAsset": "domino",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          6.2,
+          0,
+          -6
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "domino-8",
+      "prefabAsset": "domino",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          6.7,
+          0,
+          -6
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "domino-9",
+      "prefabAsset": "domino",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          7.2,
+          0,
+          -6
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "domino-10",
+      "prefabAsset": "domino",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          7.7,
+          0,
+          -6
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "domino-11",
+      "prefabAsset": "domino",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          8.2,
+          0,
+          -6
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "domino-12",
+      "prefabAsset": "domino",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          8.7,
+          0,
+          -6
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "domino-13",
+      "prefabAsset": "domino",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          9.2,
+          0,
+          -6
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "domino-14",
+      "prefabAsset": "domino",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          9.7,
+          0,
+          -6
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "goal-1",
+      "prefabAsset": "goal",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          11.2,
+          0,
+          -6
+        ]
+      },
+      "variantAsset": null
+    }
+  ],
+  "formatVersion": 2,
+  "generator": null,
+  "id": "chain",
+  "joints": [],
+  "materialPresets": {},
+  "mode": "authored",
+  "overrides": [],
+  "world": null
+}

@@ -1,0 +1,32 @@
+{
+  "entities": [
+    {
+      "components": [
+        {
+          "fields": {},
+          "type": "scene.transform",
+          "version": 1
+        },
+        {
+          "fields": {
+            "bounce": 0.05,
+            "friction": 0.6,
+            "mass": 0.4,
+            "shape": "box",
+            "size": [
+              0.15,
+              1.0,
+              0.5
+            ]
+          },
+          "type": "physics.body",
+          "version": 1
+        }
+      ],
+      "id": "base",
+      "parent": null
+    }
+  ],
+  "formatVersion": 1,
+  "id": "domino"
+}

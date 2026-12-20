@@ -1384,6 +1384,15 @@ unter GL 3.1. [Tutorial 22](../tutorials/22-physik-parcours.md).
 
 ![Physik-Parcours im Editor nach 100 Ticks mit Kollisionsformen](../images/physics-demo-editor.png)
 
+**Weitere Beispielwelten** (`editor_session`: `physicsHingesChecks`,
+`physicsDominoChecks`; CI-Smoke je `fuhgame_player … --once`;
+[Tutorial 23](../tutorials/23-scharniere-und-dominos.md)):
+
+| Welt | Inhalt | Geprüft |
+| --- | --- | --- |
+| `examples/physics_hinges` | Pendel (Scharnier um Z, Grenze 80°), Wippe (Grenze 20°), Ball von der Rampe | Pendelausschlag 12–81°, Wippe erreicht ihre Grenze, Ball rollt weiter |
+| `examples/physics_domino` | 14 Dominosteine (je 0,4 kg), Rampe mit Ball, Zielzone | alle 14 Steine liegen, genau eine Ziel-Meldung |
+
 ## Spawn-Kandidaten nativ geprüft
 
 `findStreetSpawn` und `findDungeonSpawn` suchen weiter mit der `CollisionWorld`,
