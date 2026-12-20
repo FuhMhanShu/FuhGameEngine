@@ -5,6 +5,7 @@
 #include <fuhgame/project/level_scene.hpp>
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgame/project/period_prop.hpp>
+#include <fuhgame/runtime/play_audio.hpp>
 #include <fuhgame/runtime/play_objects.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
 #include <fuhglgraphics/scene/node.hpp>
@@ -75,9 +76,14 @@ private:
 /// Stand on the nearest walkable street cell near (x, z) (streets are free of
 /// buildings), facing the direction with the longest road ahead. Without roads
 /// any walkable cell counts. Searches up to 80 world units. GL-free.
+/// `accept` (optional) sees each legacy candidate before it is taken and may
+/// refine it (e.g. onto native support); returning false skips the candidate and
+/// the search continues outward. GL-free.
+using SpawnAccept = std::function<bool(physics::CharacterState&)>;
 bool findStreetSpawn(const fuhglgraphics::procedural::GeneratedWorld& world,
                      const physics::CollisionWorld& collision, const physics::CharacterController& controller,
-                     float x, float z, physics::CharacterState& state, fuhgl::math::Vec3& direction);
+                     float x, float z, physics::CharacterState& state, fuhgl::math::Vec3& direction,
+                     const SpawnAccept& accept = {});
 
 /// Dungeon collision on `collision` (built over the play terrain): floors,
 /// walls and trim as one resident triangle chunk, furniture footprints as
@@ -86,9 +92,11 @@ bool buildDungeonCollision(const project::LevelDungeonContent& dungeon, physics:
                            std::string& error);
 /// Free floor at (x, z) when `useOrigin`, else in the entrance room, searched
 /// outward in half-unit rings past furniture; faces the entrance's first portal.
+/// `accept` works as for findStreetSpawn.
 bool findDungeonSpawn(const project::LevelDungeonContent& dungeon, const physics::CollisionWorld& collision,
                       const physics::CharacterController& controller, float x, float z, bool useOrigin,
-                      physics::CharacterState& state, fuhgl::math::Vec3& direction);
+                      physics::CharacterState& state, fuhgl::math::Vec3& direction,
+                      const SpawnAccept& accept = {});
 /// The terrain a level is played on: its geo world; for a dungeon world flat
 /// ground at the floor height under the whole room grid; for a level without a
 /// world flat ground that covers every resolved placement plus a 32-unit margin
@@ -122,6 +130,12 @@ public:
                const project::LevelDocument& level, const project::LevelGenerators& generators,
                std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world,
                std::shared_ptr<const project::LevelDungeonContent> dungeon, std::string& error);
+    /// Sounds of "audio.source" components play only while enabled (default off,
+    /// so tests and tools stay silent). Set before start(). `device` null = the
+    /// real output, else a silent one; a given device must outlive the run.
+    void setAudio(bool enabled, audio::Device* device = nullptr) noexcept { audioEnabled_ = enabled; audioDevice_ = device; }
+    /// Sources and occlusion of the running game; null when stopped or silent.
+    const PlayAudio* audio() const noexcept;
     /// Releases every runtime-owned entity, node and collider.
     void stop();
     bool running() const noexcept { return static_cast<bool>(state_); }
@@ -166,6 +180,8 @@ private:
     physics::CharacterController controller_;
     std::unique_ptr<State> state_;
     bool paused_ = false;
+    bool audioEnabled_ = false;
+    audio::Device* audioDevice_ = nullptr;
 };
 
 } // namespace fuhgame::runtime

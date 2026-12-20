@@ -1,0 +1,45 @@
+{
+  "entities": [
+    {
+      "components": [
+        {
+          "fields": {},
+          "type": "scene.transform",
+          "version": 1
+        },
+        {
+          "fields": {
+            "bounce": 0.2,
+            "friction": 0.5,
+            "mass": 2,
+            "shape": "box",
+            "size": [
+              0.25,
+              1.6,
+              0.6
+            ]
+          },
+          "type": "physics.body",
+          "version": 1
+        },
+        {
+          "fields": {
+            "sound": "hum",
+            "gain": 0.3,
+            "loop": true,
+            "min-distance": 2,
+            "max-distance": 25,
+            "bus": "effects",
+            "occlusion": true
+          },
+          "type": "audio.source",
+          "version": 1
+        }
+      ],
+      "id": "base",
+      "parent": null
+    }
+  ],
+  "formatVersion": 1,
+  "id": "pendulum"
+}

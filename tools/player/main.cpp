@@ -125,13 +125,15 @@ int main(int argc, char** argv) {
     std::vector<project::LevelPlacement> placements;
     std::vector<project::PlacedPeriodProp> periodProps;
     std::vector<project::PlacedGameObject> gameObjects;
+    std::vector<project::PlacedAudioSource> audioSources;
     if (!project::registerSceneTransform(schemas, factories, error) || !project::registerPeriodProp(schemas, error) ||
         !project::registerGameComponents(schemas, error) ||
         !project::resolveLevel(level, manifest, {}, placements, error) ||
         !project::instantiateLevel(level, manifest, {}, schemas, root, database, factories, bindings,
                                    graph.root(), instance, error) ||
         !project::bakeLevelPeriodProps(registry, instance, periodProps, error) ||
-        !project::collectGameObjects(registry, instance, gameObjects, error)) {
+        !project::collectGameObjects(registry, instance, gameObjects, error) ||
+        !project::collectAudioSources(registry, instance, audioSources, error)) {
         std::cerr << "Cannot materialize the level: " << error << '\n'; return 1;
     }
     float originX = 0.f, originZ = 0.f;
@@ -164,6 +166,17 @@ int main(int argc, char** argv) {
     // Bodies fall, bounce and get pushed; trigger zones show their message.
     runtime::PlayObjects objects;
     if (!objects.build(gameObjects, collision, error, level.joints)) { std::cerr << error << '\n'; return 1; }
+    // Sounds of "audio.source" components: the real output, or silent in the smoke test.
+    audio::NullDevice silentDevice;
+    runtime::PlayAudio playAudio;
+    if (!playAudio.build(root, manifest, audioSources, once ? &silentDevice : nullptr, error)) {
+        std::cerr << "Cannot start the sounds: " << error << '\n'; return 1;
+    }
+    if (playAudio.active()) std::cout << "Sounds: " << playAudio.sources().size() << " sources\n";
+    // Each spawn candidate must also stand on native support; blocked ones are skipped.
+    const runtime::SpawnAccept alignSpawn = [&](physics::CharacterState& candidate) {
+        return objects.alignPlayer(collision, controller, candidate);
+    };
     std::deque<fuhgl::render::Mesh> bodyMeshes;
     std::vector<scene::Node*> bodyNodes;
     for (std::size_t i = 0; i < objects.bodies().count(); ++i) {
@@ -203,18 +216,19 @@ int main(int argc, char** argv) {
         for (const auto* part : {&dungeon.level.floors, &dungeon.level.walls, &dungeon.level.trim}) addMesh(*part, {}, 0.f);
         for (const auto& prop : dungeon.props) propNodes.push_back(addMesh(prop.mesh, prop.position, prop.yaw));
         if (!doors.build(dungeon, collision, error)) { std::cerr << error << '\n'; return 1; }
-        if (!runtime::findDungeonSpawn(dungeon, collision, controller, originX, originZ, hasSpawn, spawn.state, spawn.direction)) {
+        if (!runtime::findDungeonSpawn(dungeon, collision, controller, originX, originZ, hasSpawn, spawn.state, spawn.direction,
+                                       alignSpawn)) {
             std::cerr << "No free dungeon floor for the spawn\n"; return 1;
         }
     } else {
         const int chunks = std::clamp(int(std::ceil(std::max(world.sizeX, world.sizeZ) / 128.f)), 2, 16);
         streaming = std::make_unique<physics::StreamedScene>(world, graph.root(), collision, chunks);
         if (!streaming->preload({originX, 0.f, originZ})) { std::cerr << "Chunk preload failed\n"; return 1; }
-        if (!runtime::findStreetSpawn(world, collision, controller, originX, originZ, spawn.state, spawn.direction)) {
+        if (!runtime::findStreetSpawn(world, collision, controller, originX, originZ, spawn.state, spawn.direction,
+                                      alignSpawn)) {
             std::cerr << "No walkable spawn\n"; return 1;
         }
     }
-    if (!objects.alignPlayer(collision, controller, spawn.state)) { std::cerr << "Cannot align native player spawn\n"; return 1; }
     std::cout << "Spawn at " << spawn.state.feet.x << ", " << spawn.state.feet.y << ", " << spawn.state.feet.z
               << "; resident chunks: " << collision.activeChunkCount() << '\n';
 
@@ -269,6 +283,7 @@ int main(int argc, char** argv) {
             const auto fractures=objects.jointBreakEvents().size();
             if (!objects.tickPlayer(collision, controller, character, {direction.x, direction.z}, jumpPressed,
                                     static_cast<float>(step.seconds), ++ticks)) { failed = true; return; }
+            playAudio.update(objects, collision, character.feet, camera.groundForward(), static_cast<float>(step.seconds));
             for (std::size_t i = 0; i < bodyNodes.size(); ++i) {
                 const auto& body = objects.bodies().state(i);
                 bodyNodes[i]->translation = body.center;

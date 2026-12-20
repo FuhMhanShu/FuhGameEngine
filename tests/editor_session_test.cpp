@@ -1,6 +1,8 @@
 #include <fuhgame/editor/session.hpp>
 #include <fuhgame/project/level_world.hpp>
+#include <fuhgame/audio/device.hpp>
 #include <fuhgame/project/project_template.hpp>
+#include <fuhgame/runtime/play_audio.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 #include <algorithm>
 #include <cmath>
@@ -256,6 +258,101 @@ bool propChecks(const fs::path& source) {
     if (!check(reopened.open(temporary.path, error) && reopened.periodProps().size() == 1 &&
                reopened.manifest().assets.size() == 3, "Reopen with props")) return false;
     return true;
+}
+// Shared setup for the small genre-neutral physics examples (P4.7): copy the
+// project, open it, run physics_check and play it headless.
+struct ExampleRun {
+    TempDir temporary;
+    ed::Session session;
+    Json response;
+    std::string error;
+    bool call(const std::string& command) { return session.console(command, response, error); }
+    bool check(bool ok, const char* message) {
+        if (!ok) std::cerr << message << ": " << error << " / " << fuhglgraphics::io::writeJson(response) << '\n';
+        return ok;
+    }
+    bool open(const fs::path& source, const char* tag) {
+        temporary.path = makeTemp(tag);
+        if (temporary.path.empty()) return false;
+        fs::copy(source, temporary.path, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+        return session.open(temporary.path, error) && call("physics_check") && response.at("ok").asBool();
+    }
+    Json center(const std::string& placement) {
+        for (const auto& body : response.at("bodies").at("list").arr)
+            if (body.at("placement").str == placement) return body.at("center");
+        return Json{};
+    }
+};
+
+// Asset browser data: manifest v2 categories and tags, asset_list/asset_info
+// (the same filter the editor shows), asset_set_info with undo, missing files.
+bool assetBrowserChecks(const fs::path& source) {
+    ExampleRun run;
+    const auto call = [&](const std::string& command) { return run.call(command); };
+    if (!run.check(run.open(source, "fuhgame-asset-browser-test-") && run.session.manifest().formatVersion == 2,
+                   "Open the v1 fixture as v2")) return false;
+    std::string furniture;
+    if (!run.check(call(R"(prop_catalog {"era":"medieval"})"), "Catalog")) return false;
+    for (const auto& item : run.response.at("kinds").arr)
+        if (item.at("family").str == "furniture") { furniture = item.at("kind").str; break; }
+    if (!run.check(!furniture.empty() &&
+                   call(R"(prop_create {"era":"medieval","kind":"crate","seed":3,"translation":[0,0,-2]})") &&
+                   call(R"(prop_create {"era":"antique","kind":"amphora","seed":1})") &&
+                   call(R"(prop_create {"era":"medieval","kind":")" + furniture + R"(","seed":5})"), "Create props")) return false;
+    if (!run.check(call(R"(asset_list {"category":"kisten"})") && run.response.at("assets").size() == 2 &&
+                   call(R"(asset_list {"query":"CRATE"})") && run.response.at("assets").size() == 1 &&
+                   run.response.at("assets")[0].at("category").str == "kisten" &&
+                   run.response.at("assets")[0].at("tags")[0].str == "medieval" &&
+                   call(R"(asset_list {"tag":"antique"})") && run.response.at("assets").size() == 1 &&
+                   call(R"(asset_list {"category":"moebel"})") && run.response.at("assets").size() == 1 &&
+                   call(R"(asset_list {"category":"gibt-es-nicht"})") && run.response.at("assets").size() == 0 &&
+                   !call(R"(asset_list {"colour":"red"})") && !call(R"(asset_list {"query":3})"),
+                   "asset_list filters by category, tag and text")) return false;
+    // Counts cover the whole project; files are classified by kind when no category is set.
+    int total = 0;
+    bool physics = false;
+    if (!run.check(call("asset_list {}"), "List all")) return false;
+    for (const auto& entry : run.response.at("categories").arr) {
+        total += int(entry.at("count").number);
+        physics = physics || entry.at("category").str == "physik";
+    }
+    if (!run.check(total == int(run.session.manifest().assets.size()) && physics &&
+                   run.response.at("assets").size() == run.session.manifest().assets.size(), "Category counts")) return false;
+    // asset_info: usage and size.
+    if (!run.check(call(R"(asset_info {"id":"medieval-crate-3"})") && run.response.at("usedBy").size() == 1 &&
+                   run.response.at("usedBy")[0].str == "medieval-crate-3-1" && run.response.at("bytes").number > 50 &&
+                   run.response.at("present").asBool(false) && !call(R"(asset_info {"id":"nope"})") &&
+                   !call("asset_info {}"), "asset_info")) return false;
+    // Edit metadata: undoable, validated, automatic category with an empty string.
+    if (!run.check(call(R"(asset_set_info {"id":"medieval-crate-3","category":"truhen","tags":["holz","alt"]})") &&
+                   call(R"(asset_list {"category":"truhen","tag":"holz"})") && run.response.at("assets").size() == 1, "Set category and tags") ||
+        !run.check(!call(R"(asset_set_info {"id":"medieval-crate-3","category":"Möbel!"})") &&
+                   !call(R"(asset_set_info {"id":"medieval-crate-3","tags":["a","a"]})") &&
+                   !call(R"(asset_set_info {"id":"medieval-crate-3"})") && !call(R"(asset_set_info {"id":"nope","tags":[]})"),
+                   "Invalid metadata is rejected")) return false;
+    if (!run.check(call("command_undo") && call(R"(asset_info {"id":"medieval-crate-3"})") &&
+                   run.response.at("category").str == "kisten" && run.response.at("tags").size() == 2 &&
+                   run.response.at("tags")[0].str == "medieval", "Undo restores the metadata") ||
+        !run.check(call("command_redo") && call(R"(asset_set_info {"id":"medieval-crate-3","category":""})") &&
+                   call(R"(asset_info {"id":"medieval-crate-3"})") && run.response.at("category").str == "props" &&
+                   !run.response.at("categoryExplicit").asBool(true), "Empty category means automatic")) return false;
+    // A missing file is shown, not hidden.
+    fs::remove(run.temporary.path / "prefabs/props/antique-amphora-1.json");
+    if (!run.check(call(R"(asset_list {"query":"amphora"})") && run.response.at("assets").size() == 1 &&
+                   !run.response.at("assets")[0].at("present").asBool(true) &&
+                   run.response.at("assets")[0].at("problem").str.find("antique-amphora-1") != std::string::npos &&
+                   call(R"(asset_info {"id":"antique-amphora-1"})") && !run.response.at("present").asBool(true) &&
+                   run.response.at("bytes").type == Json::Type::Null, "Missing asset is reported")) return false;
+    // Save writes v2 with the metadata; the project reloads unchanged.
+    if (!run.check(call(R"(asset_set_info {"id":"medieval-crate-3","category":"truhen","tags":["holz"]})") && call("project_save"), "Save")) return false;
+    ed::Session reopened;
+    if (!run.check(reopened.open(run.temporary.path, run.error) && reopened.manifest().formatVersion == 2, "Reopen")) return false;
+    const auto& assets = reopened.manifest().assets;
+    const auto crate = std::find_if(assets.begin(), assets.end(), [](const auto& a) { return a.id == "medieval-crate-3"; });
+    return run.check(crate != assets.end() &&
+                     crate->category == "truhen" && crate->tags == std::vector<std::string>{"holz"} &&
+                     fileText(run.temporary.path / "project.json").find("\"formatVersion\": 2") != std::string::npos,
+                     "Reload keeps categories and tags");
 }
 // Runtime building blocks: body_create / trigger_create write prefabs with
 // physics.body / trigger.zone components; play runs let bodies fall and
@@ -1335,6 +1432,25 @@ bool physicsAssistChecks(const fs::path& source) {
         call(R"(body_create {"id":"crowd","shape":"box","size":[0.5,0.5,0.5],"translation":[0.2,0,3]})") &&
         call("physics_check") && !response.at("ok").asBool() && hasIssue("start_overlap","kick-1") &&
         hasIssue("start_overlap","crowd-1") && !call(R"(physics_check {"x":1})"), "Overlap is reported")) return false;
+    // One-click fixes: each is an ordinary undoable edit and clears its hint.
+    if (!check(call(R"(physics_fix {"code":"start_overlap","placement":"kick-1"})") && call("physics_check") &&
+        response.at("ok").asBool() && call("command_undo") && call("physics_check") && !response.at("ok").asBool() &&
+        hasIssue("start_overlap","kick-1") &&
+        !call(R"(physics_fix {"code":"mass_ratio","placement":"kick-1"})") &&
+        !call(R"(physics_fix {"code":"nope","placement":"kick-1"})") &&
+        !call(R"(physics_fix {"code":"start_overlap"})"), "Overlap fix moves apart and undoes")) return false;
+    if (!check(call(R"(body_create {"id":"pea","shape":"ball","size":[0.15,0.15,0.15],"ccd":false,"translation":[10,0,10]})") &&
+        call(R"(body_create {"id":"feather","shape":"box","size":[0.5,0.5,0.5],"mass":0.1,"translation":[12,0,10]})") &&
+        call(R"(body_create {"id":"anvil","shape":"box","size":[0.5,0.5,0.5],"mass":50,"translation":[14,0,10]})") &&
+        call(R"(joint_create {"id":"heavy-link","a":"feather-1","b":"anvil-1","kind":"fixed"})") &&
+        call("physics_check") && hasIssue("tunneling_risk","pea-1") && hasIssue("mass_ratio","feather-1"),
+        "Tunneling and mass ratio are reported")) return false;
+    if (!check(call(R"(physics_fix {"code":"tunneling_risk","placement":"pea-1"})") &&
+        call(R"(physics_fix {"code":"mass_ratio","placement":"feather-1"})") && call("physics_check") &&
+        !hasIssue("tunneling_risk","pea-1") && !hasIssue("mass_ratio","feather-1") &&
+        !call(R"(physics_fix {"code":"tunneling_risk","placement":"pea-1"})"), "Protection and mass fixes clear their hints")) return false;
+    if (!check(call(R"(level_delete {"id":"pea-1"})") && call(R"(level_delete {"id":"feather-1"})") &&
+        call(R"(level_delete {"id":"anvil-1"})"), "Remove the fixture bodies")) return false;
     if (!check(call(R"(level_delete {"id":"crowd-1"})") && call("physics_check") && response.at("ok").asBool() &&
         call("project_save"), "Moving the problem away clears it")) return false;
     const auto bytes = fileText(temporary.path/"levels/workshop.json");
@@ -1399,6 +1515,144 @@ bool physicsDemoChecks(const fs::path& source) {
                  "Playing the demo keeps the level file");
 }
 
+bool physicsHingesChecks(const fs::path& source) {
+    ExampleRun run;
+    if (!run.check(run.open(source, "fuhgame-physics-hinges-test-") && run.session.level().joints.size() == 2,
+                   "Hinge example is set up without hints")) return false;
+    {
+        fuhgame::project::Manifest manifest;
+        fuhgame::audio::Sound hum;
+        if (!run.check(fuhgame::project::decodeManifest(fileText(run.temporary.path/"project.json"), manifest, run.error) &&
+                       fuhgame::runtime::loadSoundAsset(run.temporary.path, manifest, "hum", 44100, hum, run.error) &&
+                       hum.samples.size() == 44100, "The pendulum hum is a valid sound asset")) return false;
+    }
+    if (!fuhgame::physics::World::backendAvailable())
+        return run.check(!run.call("game_play") && run.error.find("Bullet") != std::string::npos, "Hinge example needs Bullet");
+    const auto bytes = fileText(run.temporary.path/"levels/hinges.json");
+    if (!run.check(run.call("game_play"), "Play hinge example")) return false;
+    double pendulumPeak = 0, seesawPeak = 0;
+    for (int step = 0; step < 30; ++step) {
+        if (!run.check(run.call(R"(game_step {"ticks":10})"), "Step hinge example")) return false;
+        for (const auto& joint : run.response.at("joints").arr) {
+            const double angle = std::abs(joint.at("angleDegrees").number);
+            if (joint.at("id").str == "pendulum-hinge") pendulumPeak = std::max(pendulumPeak, angle);
+            if (joint.at("id").str == "seesaw-hinge") seesawPeak = std::max(seesawPeak, angle);
+        }
+    }
+    if (!run.check(run.response.at("bodies").at("total").number == 4 && pendulumPeak > 12 && pendulumPeak <= 81 &&
+                   seesawPeak > 15 && seesawPeak <= 21 && run.center("rollball-1")[0].number > 4.5,
+                   "Pendulum is hit by the ball and the seesaw tips to its limit")) return false;
+    return run.check(run.call("game_stop") && fileText(run.temporary.path/"levels/hinges.json") == bytes,
+                     "Playing the hinge example keeps the level file");
+}
+
+bool physicsDominoChecks(const fs::path& source) {
+    ExampleRun run;
+    if (!run.check(run.open(source, "fuhgame-physics-domino-test-") && run.session.level().joints.empty(),
+                   "Domino example is set up without hints")) return false;
+    if (!fuhgame::physics::World::backendAvailable())
+        return run.check(!run.call("game_play") && run.error.find("Bullet") != std::string::npos, "Domino example needs Bullet");
+    const auto bytes = fileText(run.temporary.path/"levels/chain.json");
+    if (!run.check(run.call("game_play"), "Play domino example")) return false;
+    for (int step = 0; step < 40; ++step)
+        if (!run.check(run.call(R"(game_step {"ticks":10})"), "Step domino example")) return false;
+    int fallen = 0;
+    for (const auto& body : run.response.at("bodies").at("list").arr)
+        if (body.at("placement").str.rfind("domino-", 0) == 0 && body.at("center")[1].number < 0.35) ++fallen;
+    const auto& messages = run.response.at("messages").arr;
+    if (!run.check(run.response.at("bodies").at("total").number == 15 && fallen == 14 && messages.size() == 1 &&
+                   messages[0].at("text").str == "Alle Dominosteine sind gefallen!",
+                   "Ball starts the chain: all 14 dominoes fall and the goal fires")) return false;
+    return run.check(run.call("game_stop") && fileText(run.temporary.path/"levels/chain.json") == bytes,
+                     "Playing the domino example keeps the level file");
+}
+
+// AUD-5/AUD-7: "audio.source" plays from the world, follows its body and is
+// muffled by an obstacle in between; sounds are project assets.
+bool audioSourceChecks(const fs::path& source) {
+    ExampleRun probe;
+    if (!probe.check(probe.open(source, "fuhgame-audio-probe-") && probe.call("game_play") && probe.call(R"(game_step {"ticks":2})"),
+                     "Audio probe plays")) return false;
+    const auto player = probe.response.at("player");
+    const double px = player[0].number, py = player[1].number, pz = player[2].number;
+    probe.call("game_stop");
+    const auto write = [](const fs::path& path, const std::string& text) {
+        fs::create_directories(path.parent_path());
+        std::ofstream(path, std::ios::binary) << text;
+    };
+    const auto placement = [&](const std::string& id, const std::string& prefab, double x, double y, double z) {
+        std::ostringstream text;
+        text << R"({"id":")" << id << R"(","prefabAsset":")" << prefab << R"(","transform":{"rotation-degrees":[0,0,0],"scale":[1,1,1],"translation":[)"
+             << x << ',' << y << ',' << z << R"(]},"variantAsset":null})";
+        return text.str();
+    };
+    ExampleRun run;
+    run.temporary.path = makeTemp("fuhgame-audio-test-");
+    if (run.temporary.path.empty()) return false;
+    fs::copy(source, run.temporary.path, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    const auto root = run.temporary.path;
+    const auto prefab = [](const std::string& id, const std::string& body) {
+        return std::string(R"({"entities":[{"components":[{"fields":{},"type":"scene.transform","version":1},)") + body +
+               R"(],"id":"base","parent":null}],"formatVersion":1,"id":")" + id + R"("})";
+    };
+    const std::string audio = R"({"fields":{"sound":"hum","min-distance":2,"max-distance":60},"type":"audio.source","version":1})";
+    write(root/"sounds/hum.sound.json", R"({"type":"tone","seconds":0.5,"frequency":220})");
+    write(root/"prefabs/game/radio.json", prefab("radio", audio));
+    write(root/"prefabs/game/rollradio.json", prefab("rollradio",
+        R"({"fields":{"shape":"ball","size":[0.5,0.5,0.5]},"type":"physics.body","version":1},)" + audio));
+    Json manifest;
+    if (!parseJson(fileText(root/"project.json"), manifest)) return false;
+    for (const auto& entry : {std::pair<const char*, const char*>{"hum", "sounds/hum.sound.json"},
+                              {"radio", "prefabs/game/radio.json"}, {"rollradio", "prefabs/game/rollradio.json"}}) {
+        Json asset;
+        asset.type = Json::Type::Object;
+        asset.obj["id"].type = Json::Type::String; asset.obj["id"].str = entry.first;
+        asset.obj["path"].type = Json::Type::String; asset.obj["path"].str = entry.second;
+        manifest.obj["assets"].arr.push_back(asset);
+    }
+    write(root/"project.json", fuhglgraphics::io::writeJson(manifest));
+    std::string level = fileText(root/"levels/workshop.json");
+    const auto at = level.find("\"authored\"");
+    const auto open = level.find('[', at);
+    const std::string extra = placement("radio-clear", "radio", px, py, pz - 8) + "," +
+                              placement("radio-wall", "radio", px, py, pz + 8) + "," +
+                              placement("wall-post", "post", px, py, pz + 4) + "," +
+                              placement("radio-ball", "rollradio", px + 2, py + 3, pz - 3) + ",";
+    level.insert(open + 1, extra);
+    write(root/"levels/workshop.json", level);
+    fuhgame::audio::NullDevice device;
+    if (!run.check(run.session.open(root, run.error), "Open the audio project")) return false;
+    run.session.play().setAudio(true, &device);
+    if (!fuhgame::physics::World::backendAvailable()) return true; // bodies need Bullet in this project
+    if (!run.check(run.call("game_play") && run.call(R"(game_step {"ticks":60})"), "Play with sound")) return false;
+    const auto& sources = run.response.at("audio").at("sources").arr;
+    const auto find = [&](const std::string& id) -> const Json* {
+        for (const auto& item : sources) if (item.at("placement").str == id) return &item;
+        return nullptr;
+    };
+    const auto* clear = find("radio-clear");
+    const auto* wall = find("radio-wall");
+    const auto* ball = find("radio-ball");
+    if (!run.check(sources.size() == 3 && clear && wall && ball && clear->at("occlusion").number == 0 &&
+                   wall->at("occlusion").number > 0.7 && ball->at("position")[1].number < py + 2.0 &&
+                   clear->at("distance").number > 7 && clear->at("distance").number < 10 && clear->at("sound").str == "hum",
+                   "Sources report distance, follow bodies and muffle behind a wall")) return false;
+    if (!run.check(run.call("game_stop"), "Stop")) return false;
+    // Sound assets: other files and unknown IDs are rejected, silent by default.
+    fuhgame::audio::Sound sound;
+    std::string error;
+    fuhgame::project::Manifest loaded;
+    if (!run.check(fuhgame::project::decodeManifest(fileText(root/"project.json"), loaded, error) &&
+                   fuhgame::runtime::loadSoundAsset(root, loaded, "hum", 44100, sound, error) && sound.samples.size() > 20000 &&
+                   !fuhgame::runtime::loadSoundAsset(root, loaded, "radio", 44100, sound, error) &&
+                   error.find("not a sound") != std::string::npos &&
+                   !fuhgame::runtime::loadSoundAsset(root, loaded, "nope", 44100, sound, error),
+                   "Sound assets load from the manifest")) return false;
+    run.session.play().setAudio(false);
+    return run.check(run.call("game_play") && run.call(R"(game_step {"ticks":2})") && !run.response.contains("audio"),
+                     "Sound is off by default");
+}
+
 int main(int argc, char** argv) {
     if (argc != 3) return 1;
     struct Temp {
@@ -1418,7 +1672,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
-    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !bodyInspectorChecks(argv[1]) || !materialChecks(argv[1]) || !colliderChecks(argv[1]) || !jointChecks(argv[1]) || !jointGeometryChecks(argv[1]) || !physicsDebugChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !physicsAssistChecks(argv[1]) || !physicsDemoChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
+    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !bodyInspectorChecks(argv[1]) || !materialChecks(argv[1]) || !colliderChecks(argv[1]) || !jointChecks(argv[1]) || !jointGeometryChecks(argv[1]) || !physicsDebugChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !physicsAssistChecks(argv[1]) || !physicsDemoChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !assetBrowserChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !physicsHingesChecks(fs::path(argv[1]).parent_path() / "physics_hinges") || !physicsDominoChecks(fs::path(argv[1]).parent_path() / "physics_domino") || !audioSourceChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;
@@ -1439,7 +1693,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 51, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 55, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);

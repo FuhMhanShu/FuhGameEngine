@@ -1,0 +1,32 @@
+{
+  "entities": [
+    {
+      "components": [
+        {
+          "fields": {},
+          "type": "scene.transform",
+          "version": 1
+        },
+        {
+          "fields": {
+            "bounce": 0.1,
+            "friction": 0.6,
+            "mass": 4,
+            "shape": "box",
+            "size": [
+              3,
+              0.15,
+              0.8
+            ]
+          },
+          "type": "physics.body",
+          "version": 1
+        }
+      ],
+      "id": "base",
+      "parent": null
+    }
+  ],
+  "formatVersion": 1,
+  "id": "seesaw"
+}

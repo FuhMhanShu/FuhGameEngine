@@ -54,6 +54,40 @@ int main() {
     if (!report(encodeManifest(project, json, error) && decodeManifest(json, decoded, error) &&
                 encodeManifest(decoded, roundtrip, error) && json == roundtrip,
                 "Populated project roundtrip", error)) return 1;
+    // v2: categories and tags roundtrip; a v1 file loads and is migrated; bad metadata is rejected.
+    Manifest sorted = project;
+    sorted.assets[0].category = "moebel";
+    sorted.assets[0].tags = {"holz", "alt"};
+    if (!report(Manifest::currentFormatVersion == 2 && encodeManifest(sorted, json, error) && decodeManifest(json, decoded, error) &&
+                decoded.formatVersion == 2 && decoded.assets[0].category == "moebel" &&
+                decoded.assets[0].tags == std::vector<std::string>{"holz", "alt"} && decoded.assets[1].category.empty() &&
+                json.find("category") != std::string::npos && encodeManifest(decoded, roundtrip, error) && json == roundtrip,
+                "Category and tags roundtrip", error)) return 1;
+    Manifest legacy;
+    const std::string v1 = R"({"formatVersion":1,"projectId":"game","name":"Game","engineVersion":"0.1","startLevel":null,"modules":[],"assets":[{"id":"a","path":"assets/a.fasset"}]})";
+    const std::string v1Tags = R"({"formatVersion":1,"projectId":"game","name":"Game","engineVersion":"0.1","startLevel":null,"modules":[],"assets":[{"id":"a","path":"assets/a.fasset","tags":[]}]})";
+    if (!report(decodeManifest(v1, legacy, error) && legacy.formatVersion == 2 && legacy.assets.size() == 1 &&
+                legacy.assets[0].category.empty() && !decodeManifest(v1Tags, legacy, error) &&
+                encodeManifest(legacy, roundtrip, error) && roundtrip.find("\"formatVersion\": 2") != std::string::npos,
+                "v1 loads and migrates, v1 rejects v2 fields", error)) return 1;
+    auto invalidMetadata = [&](auto change) {
+        Manifest copy = sorted;
+        change(copy);
+        std::string text;
+        return !encodeManifest(copy, text, error) && !error.empty();
+    };
+    if (!report(invalidMetadata([](Manifest& m) { m.assets[0].category = "Möbel"; }) &&
+                invalidMetadata([](Manifest& m) { m.assets[0].category = std::string(33, 'a'); }) &&
+                invalidMetadata([](Manifest& m) { m.assets[0].tags = {"x", "x"}; }) &&
+                invalidMetadata([](Manifest& m) { m.assets[0].tags = std::vector<std::string>(13, "t"); }) &&
+                invalidMetadata([](Manifest& m) { m.assets[0].tags = {"Gross"}; }),
+                "Invalid category and tags are rejected", error)) return 1;
+    if (!report(assetCategory({"s", "sounds/a.WAV", "", {}}) == "ton" && assetCategory({"s", "sounds/x.sound.json", "", {}}) == "ton" &&
+                assetCategory({"p", "prefabs/game/a.json", "", {}}) == "physik" && assetCategory({"p", "prefabs/props/a.json", "", {}}) == "props" &&
+                assetCategory({"p", "prefabs/a.json", "", {}}) == "bausteine" && assetCategory({"i", "tex/a.png", "", {}}) == "bild" &&
+                assetCategory({"w", "worlds/x_osm.json", "", {}}) == "karte" && assetCategory({"o", "other/a.bin", "", {}}) == "sonstiges" &&
+                assetCategory({"e", "sounds/a.wav", "lampen", {}}) == "lampen", "Category by file kind", error)) return 1;
+    if (!report(encodeManifest(project, json, error) && decodeManifest(json, decoded, error), "Re-encode the populated project", error)) return 1;
     const auto previous = json;
     auto rejectsJson = [&](const std::string& input) {
         std::string preserved;

@@ -177,6 +177,17 @@ physics::Aabb PlayObjects::triggerBounds(const project::PlacedGameObject& object
     return {object.origin - Vec3{half.x, 0.f, half.z}, object.origin + Vec3{half.x, 2.f * half.y, half.z}};
 }
 
+std::optional<physics::OrientedBox> PlayObjects::triggerShape(const project::PlacedGameObject& object) noexcept {
+    if (!object.trigger) return {};
+    const Quat q = bodyOrientation(object);
+    // Unrotated zones stay plain axis-aligned boxes, exactly as before.
+    if (std::fabs(q.x) <= 1e-6f && std::fabs(q.y) <= 1e-6f && std::fabs(q.z) <= 1e-6f) return {};
+    const Vec3 s = object.scale, size = object.trigger->size;
+    const Vec3 half{0.5f * size.x * s.x, 0.5f * size.y * s.y, 0.5f * size.z * s.z};
+    // The zone turns with its node about the bottom-centre origin.
+    return physics::OrientedBox{object.origin + toMat3(q) * Vec3{0.f, half.y, 0.f}, half, q};
+}
+
 bool PlayObjects::validateJoints(const std::vector<project::PlacedGameObject>& objects,
         const std::vector<project::LevelJoint>& joints, std::string& error) {
     if (joints.size() > project::maxLevelJoints) return fail(error, "Too many level joints");
@@ -259,6 +270,7 @@ bool PlayObjects::build(const std::vector<project::PlacedGameObject>& objects, p
         if (object.trigger) {
             physics::TriggerZone zone;
             zone.bounds = triggerBounds(object);
+            zone.oriented = triggerShape(object);
             zone.once = object.trigger->once;
             zone.filter = object.trigger->who == "things" ? physics::TriggerFilter::Bodies
                         : object.trigger->who == "any" ? physics::TriggerFilter::Any : physics::TriggerFilter::Player;

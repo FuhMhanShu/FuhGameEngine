@@ -330,8 +330,9 @@ Bullet-Typen in öffentlichen Headern.
   Eigenkollision ist ausgeschlossen. Dynamische Körper reagieren auf Spieler
   und Schiebeprobe mit ihrer tatsächlichen Form. Editor und Player zeichnen
   die Kapsel statt des bisherigen Hüllkastens.
-- Trigger sind weiterhin nicht-blockierende, achsenparallele Zonen. Sie
-  prüfen nach dem Physik-Tick per Form-Overlap auf Spieler, Dinge oder beide.
+- Trigger sind nicht-blockierende Zonen: achsenparallel, oder als gedrehte Box,
+  wenn die Platzierung gedreht ist (siehe [Gedrehte Auslösezonen](#gedrehte-auslösezonen)).
+  Sie prüfen nach dem Physik-Tick per Form-Overlap auf Spieler, Dinge oder beide.
   Eine Kugel neben einer Zonenecke löst daher nicht bloß wegen ihrer AABB aus.
   `TriggerPhase` meldet `Enter`, `Stay` (optional für die SDK-API) und `Exit`
   beim Wechsel der **aggregierten Zonenbelegung**, nicht pro Einzelakteur.
@@ -389,7 +390,7 @@ Penetrationskorrektur und Abrutschen an steilen Hängen
 bleiben eigene Entwicklungsschritte. Translatorische dynamische CCD folgt in
 der vierten Lieferung unten. Kamera und Tür-Schließlogik sind inzwischen
 migriert (siehe [Runtime-Migration: Kamera und Türen](#runtime-migration-kamera-und-türen));
-die Kandidatensuche beim Spawn verwendet weiterhin die CollisionWorld. Die Platzierungsrotation
+die Kandidatensuche beim Spawn verwendet weiterhin die CollisionWorld, prüft jeden Kandidaten aber zusätzlich nativ (siehe [Spawn-Kandidaten](#spawn-kandidaten-nativ-geprüft)). Die Platzierungsrotation
 erreicht inzwischen die Collider (siehe [Editor-Drehung](#editor-drehung-erreicht-die-collider)). Plattform-CI und Performance-Tests
 auf Zielhardware bleiben erforderlich.
 
@@ -451,10 +452,8 @@ gedrehter Startkörper nur nativ, Strahl durch die Ecke der umschließenden Box
 trifft nur den CPU-Rückfall). Lokal 23/23 Unit-Tests mit und ohne Bullet,
 Player-Smokes (Geo, Editor-Demo, Dungeon, Halterungsprojekt) und Editor-EGL-Smoke.
 
-Offen: Kandidatensuche beim Spawn (läuft vor dem Aufbau der Körper und sieht
-nur statische Geometrie, die auch der Solver spiegelt), Sensor-/Rotations-CCD,
-gedrehte Auslösezonen (weiterhin achsenparallel) und die Auswahl per Klick im
-Editor, die für Körper noch die ungedrehte Box testet. Die Follower-AABBs
+Offen: Sensor-/Rotations-CCD. Die Klick-Auswahl im Editor trifft gedrehte
+Körper und gedrehte Zonen als gedrehte Box (`orientedBoxHit`). Die Follower-AABBs
 bleiben für den Leichtbau-Solver und als CPU-Rückfall.
 
 ## P2 – schnelle Körper: Continuous Collision Detection (vierte Lieferung)
@@ -1313,6 +1312,16 @@ im Spiel gezielt ausprobieren können, ohne das Level zu verändern.
   Antwort `{"ok": bool, "issues": [...]}`, höchstens 64 Einträge. Die Logik
   liegt GL-frei in `PlayObjects::check` und ist damit auch für SDK und Player
   nutzbar.
+- **`physics_fix`** `{"code","placement"}`: behebt einen Hinweis von
+  `physics_check` mit einem Klick, als ganz normale rückgängig machbare
+  Änderung. `placement` ist ein Placement, das der Hinweis nennt.
+  - `tunneling_risk`: Kollisionsschutz (CCD) des Körpers einschalten.
+  - `mass_ratio`: den schwereren Körper auf das 50-Fache des leichteren setzen.
+  - `start_overlap`: den beweglichen Körper des Paars (bei zwei beweglichen den
+    zweiten) entlang der Achse mit der kleinsten Überlappung herausschieben.
+  Schlägt fehl, wenn der Hinweis nicht (mehr) besteht oder der Körper ein
+  eigenes Kontaktmaterial hat (dann `body_set_properties`). Der Editor-Knopf
+  im Reiter „Physik prüfen“ ruft denselben Befehl auf.
 - **`game_body_push`** (nur laufendes oder pausiertes Spiel): addiert eine
   Geschwindigkeitsänderung (XYZ in m/s, Betrag höchstens 50) zum ersten
   lebenden Körper eines Placements und wirkt im nächsten Tick. Beide Solver;
@@ -1375,3 +1384,62 @@ unter GL 3.1. [Tutorial 22](../tutorials/22-physik-parcours.md).
 
 ![Physik-Parcours im Editor nach 100 Ticks mit Kollisionsformen](../images/physics-demo-editor.png)
 
+**Weitere Beispielwelten** (`editor_session`: `physicsHingesChecks`,
+`physicsDominoChecks`; CI-Smoke je `fuhgame_player … --once`;
+[Tutorial 23](../tutorials/23-scharniere-und-dominos.md)):
+
+| Welt | Inhalt | Geprüft |
+| --- | --- | --- |
+| `examples/physics_hinges` | Pendel (Scharnier um Z, Grenze 80°), Wippe (Grenze 20°), Ball von der Rampe | Pendelausschlag 12–81°, Wippe erreicht ihre Grenze, Ball rollt weiter |
+| `examples/physics_domino` | 14 Dominosteine (je 0,4 kg), Rampe mit Ball, Zielzone | alle 14 Steine liegen, genau eine Ziel-Meldung |
+
+## Klang aus der Welt (`audio.source`)
+
+Eine Komponente `audio.source` v1 lässt ein Objekt Geräusche machen. Felder:
+`sound` (Asset-ID des Projekts), `bus` (effects, music, voice, ambient),
+`gain` 0–2, `loop`, `min-distance`/`max-distance` (Meter) und `occlusion`.
+
+- **Sounds sind Projekt-Assets** (Eintrag in `project.json`): `.wav`, `.ogg`
+  oder `.sound.json`, ein kleines Rezept für den Klang-Generator
+  (`type` impact/tone/noise/melody/ambience, `seconds`, `frequency`, `seed`,
+  `lowpassHz`, `decaySeconds`). `runtime::loadSoundAsset` liest nur unterhalb
+  des Projektordners und rechnet auf die Geräterate um.
+- **`runtime::PlayAudio`** startet für jede Quelle eine 3D-Stimme (höchstens
+  64 pro Level), setzt den Hörer auf Kopfhöhe des Spielers (1,6 m) und lässt die
+  Quelle ihrem Körper folgen (`PlayObjects::placementOffset`).
+- **Automatische Verdeckung:** pro Tick geht ein Physik-Strahl vom Hörer zur
+  Quelle (`PlayObjects::raycast`, Gelände, feste und bewegliche Körper). Ist
+  etwas dazwischen, steigt die Okklusion weich auf 0,8 (6 pro Sekunde), sonst
+  fällt sie auf 0. Eine Quelle, die weniger als 0,75 m hinter dem Hindernis
+  liegt (z. B. im eigenen Körper), gilt als frei.
+- **Standard stumm:** `PlaySession::setAudio(true)` schaltet den Ton ein; der
+  Player und das Editor-Fenster tun das, `--mcp` und Tests nicht. Ohne
+  Audiogerät läuft das Spiel still weiter. `game_state` zeigt unter `audio`
+  Quellen mit Position, Abstand und Okklusion.
+
+Noch offen: Quellen aus Wetter, Feuer und Wasser (AUD-5 vollständig),
+Sound-Assets mit Import-Einstellungen und Hot Reload in der `AssetDatabase`
+(AUD-7), Bedienung im Editor-Reiter „Spiel“. `examples/physics_hinges` hat ein
+leises Summen am Pendel. Test: `editor_session` (`audioSourceChecks`).
+
+## Spawn-Kandidaten nativ geprüft
+
+`findStreetSpawn` und `findDungeonSpawn` suchen weiter mit der `CollisionWorld`,
+nehmen aber einen optionalen Prüfer `SpawnAccept` entgegen. Er sieht jeden
+Kandidaten, darf ihn verfeinern und mit `false` ablehnen; dann geht die Suche
+nach außen weiter, statt den ganzen Start scheitern zu lassen. `PlaySession`
+und `fuhgame_player` übergeben `PlayObjects::alignPlayer`, sodass der Spieler
+nur dort startet, wo er auch nativ auf tragfähigem Boden steht (z. B. nicht in
+einem Körper, der nur der Solver kennt). Ohne Prüfer verhalten sich beide
+Funktionen wie bisher. Test: `spawn_search_test`.
+
+## Gedrehte Auslösezonen
+
+Ist die Platzierung eines `trigger.zone` gedreht, ist die Zone eine echte
+gedrehte Box (`TriggerZone::oriented`, `OrientedBox`) und dreht sich mit dem
+Knoten um den Mittelpunkt der Unterseite. Der native Weg fragt den Solver mit
+dieser Box ab; der Leichtbau-Weg testet die Box exakt gegen die Körper-AABBs
+(Separating-Axis-Test, `overlaps(OrientedBox, Aabb)`). `bounds` ist dann nur die
+umschließende Hülle (Anzeige, Grobtest). Ungedrehte Zonen bleiben unverändert
+achsenparallel. Der Editor zeichnet die gedrehte Zone im Spiel mit gedrehtem
+Rahmen. Test: `rotatedTriggers` und `playObjects` in `dynamic_bodies_test`.

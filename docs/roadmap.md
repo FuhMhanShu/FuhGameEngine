@@ -147,6 +147,9 @@ auch für Kinder verständlich sein; komplexe Optionen bleiben freiwillig.
 5. **Visueller Asset-Browser:** kategorisierte Vorschaubilder, Suche, Drag &
    Drop, verständliche Anzeige fehlender Assets. Nutzt die vorhandene
    AssetDatabase, keine doppelte Asset-Verwaltung.
+   *Geliefert (Daten und KI):* Manifest v2 mit `category`/`tags` (v1 wird migriert),
+   `asset_list`, `asset_info`, `asset_set_info` ([Manifest](concepts/project-manifest.md)). Offen:
+   Vorschaubilder, Kachelraster mit Suchfeld und Warnsymbol im Editor.
 6. **Einsteiger- und Expertenansicht:** dieselben Spiel-Daten und Commands,
    schrittweise Hilfen und einfache Defaults; erweiterte Steuerung optional.
 7. **Live-KI-Bedienung:** die bereits bestehenden MCP-Commands sicher mit der
@@ -165,8 +168,8 @@ auch für Kinder verständlich sein; komplexe Optionen bleiben freiwillig.
 | P4.3 – geliefert | Optionale Kontaktmaterialien und eigene Level-Vorlagen, freie Koeffizienten je Körper einschließlich fester Flächen, GUI/MCP/Undo, Bullet und dokumentierte Lightweight-Approximation |
 | P4.4 – geliefert | Grafische Gelenkgeometrie, XYZ-Pivot-Griffe mit Raster und Vorschau, frei wählbare Weltachsen und numerische Grenzen innerhalb der unterstützten Gelenktypen, atomare GUI/MCP-Änderung ohne Verlust von Antrieben und Bruchgrenzen |
 | P4.5 – geliefert | Optionale Collider-Drahtmodelle mit tatsächlicher Laufzeitpose, gemessene Bullet-Kontakte und Kraftindikatoren, frei definierbare Raycast-Segmente (Layerfilter, Treffer/Normale/Tick), GUI/MCP ohne Dokumentänderung |
-| P4.6 – teilweise geliefert | KI-Steuerung und Bedienungsoptimierung: `physics_check` (Aufbaufehler ohne Spielstart), `game_body_push` (Körper im Spiel anstoßen) und Editor-Seite „Physik prüfen“ mit Ein-Klick-Schutz geliefert; weitere Ein-Klick-Lösungen offen |
-| P4.7 – teilweise geliefert | Integrationstests, genreunabhängige Beispielwelten, Tutorials: Beispiel `examples/physics_demo` (Rampe, Ziel-Zone, Motortür, Gummiball) mit Headless-Integrationstest, Player-Smoke in der CI und Tutorial 22; weitere Beispielwelten offen |
+| P4.6 – teilweise geliefert | KI-Steuerung und Bedienungsoptimierung: `physics_check` (Aufbaufehler ohne Spielstart), `game_body_push` (Körper im Spiel anstoßen) und Editor-Seite „Physik prüfen“ mit Ein-Klick-Lösungen für alle drei Hinweise (`physics_fix`: Schutz einschalten, Massen angleichen, Auseinanderschieben) geliefert; weitere Hinweisarten offen |
+| P4.7 – geliefert | Integrationstests, genreunabhängige Beispielwelten, Tutorials: Beispiel `examples/physics_demo` (Rampe, Ziel-Zone, Motortür, Gummiball) mit Headless-Integrationstest, Player-Smoke in der CI und Tutorial 22; dazu `examples/physics_hinges` (Pendel, Wippe) und `examples/physics_domino` (14 Steine, Zielzone) mit Tests, Smokes und Tutorial 23 |
 
 ## M4: Laufzeitbausteine – Stand
 
@@ -191,13 +194,15 @@ bleiben bis zur Abnahme des neuen Backends aktiv.
    vendored unter `third_party/miniaudio/` – AUD-1), Okklusion pro Stimme via `setOcclusion` (0..1, dämpft Gain – AUD-4),
    Latenz-Messung via `measureLatency()`/`latencyMs()` (AUD-9), `audio::AudioBank`/`AudioEvent` (benannte Events mit
    Varianten, Pitch-/Gain-Streuung, Cooldown – AUD-8), `audio::decodeOggFile`/`decodeOggMemory` (OGG Vorbis via vendored
-   stb_vorbis – AUD-2), Mixer-Effekte (Ducking, Tiefpass, Hall pro Bus – AUD-3),
+   stb_vorbis – AUD-2), Mixer-Effekte (Ducking, Tiefpass, Hall pro Bus – AUD-3). Okklusion automatisch per Physik-Raycast, Komponente `audio.source` (Klang folgt seinem Körper)
+   und Sound-Assets im Projekt (`.wav`, `.ogg`, `.sound.json`) – erste Lieferung von AUD-5/AUD-7, siehe
+   [Physik-Konzept](concepts/physics-engine.md#klang-aus-der-welt-audiosource).
    Welt-gebundene Klangquellen (AUD-5): `audio::WorldSoundscape` (Regen, Wind, Vögel/Grillen nach Tageszeit als Loops, deren Pegel dem
    Wetter folgt; Donner nach `Entfernung / Schallgeschwindigkeit` hinter dem Blitz; 3D-Loops für Feuer und Wasser an den nächsten
    Quellen) mit den Adaptern `weatherAudioFrom`, `fireEmittersFrom`, `riverEmittersFrom` (`world_audio_bridge.hpp`).
    Die Engine spielt Loops jetzt fehlerfrei (vorher Lesezugriff hinter dem Sample-Ende), rampt Pegeländerungen und beachtet die
-   Sample-Rate eines Sounds. Offen: Okklusion über Kollisions-Raycast automatisiert aus der Physik, Anbindung der WorldSoundscape an
-   die Play-Sitzung (braucht dort ein `WeatherSystem`), Wasser aus Seen/Meer, Sound-Assets in AssetDatabase (AUD-7).
+   Sample-Rate eines Sounds. Offen: Anbindung der WorldSoundscape an die Play-Sitzung (braucht dort ein `WeatherSystem`), Wasser aus
+   Seen/Meer, Import-Einstellungen und Hot Reload in der `AssetDatabase`, Bedienung im Editor.
    Offen außerdem: Input-Kontexte, Raycast-Abfragen fürs Gameplay, Debug-Darstellung,
    Drehung der Körper, Schlafzustand und Broadphase für viele Körper (PHY-9: 500 Körper).
 

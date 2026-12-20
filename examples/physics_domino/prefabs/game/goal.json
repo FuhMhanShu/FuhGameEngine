@@ -1,0 +1,31 @@
+{
+  "entities": [
+    {
+      "components": [
+        {
+          "fields": {},
+          "type": "scene.transform",
+          "version": 1
+        },
+        {
+          "fields": {
+            "message": "Alle Dominosteine sind gefallen!",
+            "once": true,
+            "size": [
+              2,
+              2,
+              2.5
+            ],
+            "who": "things"
+          },
+          "type": "trigger.zone",
+          "version": 1
+        }
+      ],
+      "id": "base",
+      "parent": null
+    }
+  ],
+  "formatVersion": 1,
+  "id": "goal"
+}

@@ -44,6 +44,9 @@ project_save
 | `dungeon_spawn_rules` | Alle Regeln „Was erscheint in den Räumen?“ setzen |
 | `prop_catalog` | Alle Dinge einer Epoche (`era`: `medieval`, `antique`, `modern`) |
 | `prop_create` | Ein Ding anlegen und mit `translation` gleich hinstellen ([Tutorial 6](06-dinge.md)) |
+| `asset_list` | Bausteine finden wie im Asset-Browser: optional `category`, `tag`, `query` (Text). Zeigt auch fehlende Dateien (`present: false`, `problem`) |
+| `asset_info` | Ein Baustein im Detail: Kategorie, Tags, Größe, wo er benutzt wird (`usedBy`) |
+| `asset_set_info` | Kategorie (`category`, leer = automatisch) und `tags` eines Bausteins setzen, rückgängig machbar |
 | `body_create` | Ball oder Kiste anlegen (`shape`: `ball` oder `box`, optional `size`, `mass`, `bounce`, `translation`) ([Tutorial 7](07-baelle-und-ausloeser.md)) |
 | `trigger_create` | Auslöser-Zone anlegen (optional `size`, `message`, `once`, `who`, `translation`) |
 | `geo_import` | Echten Ort holen: `bbox` (vier Zahlen), `place` (Ortsname) oder `center` + `radiusMeters` ([Tutorial 8](08-echte-orte.md)) |
@@ -196,5 +199,7 @@ game_stop
 `physics_check` sucht ohne Spielstart nach Körpern, die ineinander
 beginnen, Gelenken mit über 100-fachem Massenunterschied und kleinen
 Körpern ohne Kollisionsschutz, und schlägt jeweils eine Lösung vor.
+`physics_fix {"code":"mass_ratio","placement":"..."}` behebt einen Hinweis mit einem
+Schritt (auch `start_overlap` und `tunneling_risk`) und ist rückgängig machbar.
 `game_body_push` gibt einem Körper im laufenden Spiel einen Stoß
 (Geschwindigkeit in m/s, höchstens 50); das Level bleibt unverändert.

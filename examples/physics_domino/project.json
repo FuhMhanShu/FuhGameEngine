@@ -1,0 +1,34 @@
+{
+  "assets": [
+    {
+      "id": "marker",
+      "path": "prefabs/marker.json"
+    },
+    {
+      "id": "tower",
+      "path": "prefabs/tower.json"
+    },
+    {
+      "id": "ramp",
+      "path": "prefabs/game/ramp.json"
+    },
+    {
+      "id": "rollball",
+      "path": "prefabs/game/rollball.json"
+    },
+    {
+      "id": "goal",
+      "path": "prefabs/game/goal.json"
+    },
+    {
+      "id": "domino",
+      "path": "prefabs/game/domino.json"
+    }
+  ],
+  "engineVersion": "0.1.0",
+  "formatVersion": 1,
+  "modules": [],
+  "name": "Domino-Kette",
+  "projectId": "physics-domino",
+  "startLevel": "levels/chain.json"
+}

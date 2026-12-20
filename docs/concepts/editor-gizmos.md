@@ -47,8 +47,9 @@ Bedienelemente in angepasster Größe.
 ![Transformationswerkzeuge im kleinen Fenster](../images/editor-gizmo-moved-800.png)
 
 **Spiel-Bausteine** – Kisten, Bälle und Auslöser lassen sich auswählen,
-verschieben und skalieren. Physikkörper und Auslöser bleiben achsenparallel;
-der Drehgriff wird dafür bewusst nicht angeboten.
+verschieben und skalieren. Der Drehgriff wird dafür bewusst nicht angeboten;
+eine über die Platzierung gedrehte Zone wirkt im Spiel als gedrehte Box
+(siehe [Gedrehte Auslösezonen](physics-engine.md#gedrehte-auslösezonen)).
 
 ![Skalierung eines Spiel-Bausteins](../images/editor-gizmo-game-scale.png)
 

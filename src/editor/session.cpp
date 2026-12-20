@@ -6,6 +6,7 @@
 #include "../project/document_files.hpp"
 
 #include <algorithm>
+#include <map>
 #include <cmath>
 #include <set>
 
@@ -79,6 +80,14 @@ bool mutating(const std::string& tool) {
 const char* actionName(fuhglgraphics::command::LogEntry::Action action) {
     using Action = fuhglgraphics::command::LogEntry::Action;
     return action == Action::Undo ? "undo" : action == Action::Redo ? "redo" : "execute";
+}
+Json assetJson(const AssetReference& asset, const std::string& missing) {
+    auto tags = arrayValue();
+    for (const auto& tag : asset.tags) tags.arr.push_back(stringValue(tag));
+    auto result = object({{"id", stringValue(asset.id)}, {"path", stringValue(asset.path)}, {"category", stringValue(assetCategory(asset))},
+        {"categoryExplicit", boolean(!asset.category.empty())}, {"tags", std::move(tags)}, {"present", boolean(missing.empty())}});
+    if (!missing.empty()) result.obj["problem"] = stringValue(missing);
+    return result;
 }
 const LevelPlacement* findPlacement(const std::vector<LevelPlacement>& placements, const std::string& id) {
     const auto found = std::find_if(placements.begin(), placements.end(), [&](const auto& item) { return item.id == id; });
@@ -966,7 +975,15 @@ bool Session::propCreate(const Json& args, Json& response, std::string& error) {
         if (!writeProjectDocument(root_, path, text, error)) return fail(error, "prop_create: " + error);
         created = true;
     }
-    if (!registered) next.manifest.assets.push_back({id, path});
+    if (!registered) {
+        // Searchable in the asset browser: category by family, tags era and kind.
+        const auto family = periodPropFamily(prop.era, prop.kind);
+        std::string kindTag = prop.kind;
+        std::replace(kindTag.begin(), kindTag.end(), '_', '-');
+        next.manifest.assets.push_back({id, path, family == "furniture" ? "moebel" : family == "door" ? "tueren" :
+            family == "tool" ? "werkzeug" : family == "container" ? "kisten" : family == "lighting" ? "lampen" : "props",
+            {prop.era, kindTag}});
+    }
     std::string placementId, selectAfter;
     if (translation) {
         std::set<std::string> taken;
@@ -1169,6 +1186,17 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
             {"doors", play_.doors() ? object({{"total", numberValue(static_cast<double>(play_.doors()->count()))},
                                                {"open", numberValue(static_cast<double>(play_.doors()->openCount()))},
                                                {"inReach", boolean(play_.doors()->nearest(feet) >= 0)}}) : Json{}}});
+        if (const auto* audio = play_.audio()) {
+            auto sounds = arrayValue();
+            for (const auto& source : audio->sources())
+                sounds.arr.push_back(object({{"placement", stringValue(source.placement)}, {"sound", stringValue(source.spec.sound)},
+                    {"bus", stringValue(source.spec.bus)},
+                    {"position", vector({std::round(source.position.x * 100.0) / 100.0, std::round(source.position.y * 100.0) / 100.0,
+                                         std::round(source.position.z * 100.0) / 100.0})},
+                    {"distance", numberValue(std::round(source.distance * 100.0) / 100.0)},
+                    {"occlusion", numberValue(std::round(source.occlusion * 100.0) / 100.0)}}));
+            result.obj["audio"] = object({{"sources", sounds}});
+        }
         if (const auto* objects = play_.objects()) {
             const auto& support = objects->playerSupportPlacement();
             result.obj["supportPlacement"] = support.empty() ? Json{} : stringValue(support);
@@ -1343,8 +1371,7 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         auto assets = arrayValue();
         for (const auto& asset : manifest_.assets) {
             std::filesystem::path path; std::string diagnostic;
-            assets.arr.push_back(object({{"id", stringValue(asset.id)}, {"path", stringValue(asset.path)},
-                {"present", boolean(resolveProjectFile(root_, asset.path, path, diagnostic))}}));
+            assets.arr.push_back(assetJson(asset, resolveProjectFile(root_, asset.path, path, diagnostic) ? std::string() : diagnostic));
         }
         Json world;
         if (const auto content = dungeon()) {
@@ -1451,6 +1478,151 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
                 {"joint",issue.joint.empty() ? Json{} : stringValue(issue.joint)},{"message",stringValue(issue.message)}}));
         }
         response = object({{"ok",boolean(found.empty())},{"issues",std::move(issues)}});
+    } else if (tool == "asset_list" && args.isObject() && args.size() <= 3) {
+        // The same filtered asset list the editor's browser shows (category, tag, text search).
+        for (const auto& field : args.obj)
+            if ((field.first != "category" && field.first != "tag" && field.first != "query") || !field.second.isString())
+                return fail(error, "asset_list: optional strings category, tag and query");
+        const auto lowered = [](std::string text) {
+            for (auto& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            return text;
+        };
+        const auto text = args.contains("query") ? lowered(args.at("query").str) : std::string();
+        auto list = arrayValue();
+        std::map<std::string, int> categories;
+        for (const auto& asset : manifest_.assets) {
+            ++categories[assetCategory(asset)];
+            if (args.contains("category") && assetCategory(asset) != args.at("category").str) continue;
+            if (args.contains("tag") && std::find(asset.tags.begin(), asset.tags.end(), args.at("tag").str) == asset.tags.end()) continue;
+            if (!text.empty()) {
+                std::string haystack = lowered(asset.id + " " + asset.path + " " + assetCategory(asset));
+                for (const auto& tag : asset.tags) haystack += " " + lowered(tag);
+                if (haystack.find(text) == std::string::npos) continue;
+            }
+            std::filesystem::path file; std::string diagnostic;
+            list.arr.push_back(assetJson(asset, resolveProjectFile(root_, asset.path, file, diagnostic) ? std::string() : diagnostic));
+        }
+        auto counts = arrayValue();
+        for (const auto& category : categories)
+            counts.arr.push_back(object({{"category", stringValue(category.first)}, {"count", numberValue(category.second)}}));
+        response = object({{"assets", std::move(list)}, {"categories", std::move(counts)}});
+    } else if (tool == "asset_info" && exactFields(args, {"id"}) && args.at("id").isString()) {
+        const auto asset = std::find_if(manifest_.assets.begin(), manifest_.assets.end(), [&](const auto& a) { return a.id == args.at("id").str; });
+        if (asset == manifest_.assets.end()) return fail(error, "asset_info: unknown asset " + args.at("id").str);
+        std::filesystem::path file; std::string diagnostic;
+        const bool present = resolveProjectFile(root_, asset->path, file, diagnostic);
+        response = assetJson(*asset, present ? std::string() : diagnostic);
+        std::error_code ec;
+        if (present) response.obj["bytes"] = numberValue(static_cast<double>(std::filesystem::file_size(file, ec)));
+        auto users = arrayValue();
+        for (const auto& placement : placements_)
+            if (placement.prefabAssetId == asset->id) users.arr.push_back(stringValue(placement.id));
+        response.obj["usedBy"] = std::move(users);
+    } else if (tool == "asset_set_info" && args.isObject() && args.contains("id") && args.at("id").isString() && args.size() >= 2 &&
+               args.size() <= 3) {
+        for (const auto& field : args.obj)
+            if (field.first != "id" && field.first != "category" && field.first != "tags")
+                return fail(error, "asset_set_info: id with category and/or tags");
+        State next{level_, manifest_};
+        const auto asset = std::find_if(next.manifest.assets.begin(), next.manifest.assets.end(), [&](const auto& a) { return a.id == args.at("id").str; });
+        if (asset == next.manifest.assets.end()) return fail(error, "asset_set_info: unknown asset " + args.at("id").str);
+        if (args.contains("category")) {
+            if (!args.at("category").isString()) return fail(error, "asset_set_info: category must be a string (empty = automatic)");
+            asset->category = args.at("category").str;
+        }
+        if (args.contains("tags")) {
+            if (!args.at("tags").isArray()) return fail(error, "asset_set_info: tags must be an array of strings");
+            asset->tags.clear();
+            for (const auto& tag : args.at("tags").arr) {
+                if (!tag.isString()) return fail(error, "asset_set_info: tags must be an array of strings");
+                asset->tags.push_back(tag.str);
+            }
+        }
+        if (std::string invalid; !validateManifest(next.manifest, invalid)) return fail(error, "asset_set_info: " + invalid);
+        const auto id = asset->id;
+        if (!commit(tool, args, std::move(next), "", error)) return false;
+        const auto changed = std::find_if(manifest_.assets.begin(), manifest_.assets.end(), [&](const auto& a) { return a.id == id; });
+        response = assetJson(*changed, "");
+    } else if (tool == "physics_fix" && exactFields(args, {"code", "placement"}) && args.at("code").isString() &&
+               args.at("placement").isString()) {
+        // One-click fix of a physics_check hint, applied as one ordinary undoable command.
+        using runtime::PlayObjects;
+        const auto& code = args.at("code").str;
+        const auto& hinted = args.at("placement").str;
+        const auto found = PlayObjects::check(gameObjects(), level_.joints);
+        const runtime::PhysicsIssue* issue = nullptr;
+        for (const auto& item : found)
+            if (item.code == code && std::find(item.placements.begin(), item.placements.end(), hinted) != item.placements.end()) {
+                issue = &item;
+                break;
+            }
+        if (!issue) return fail(error, "physics_fix: no " + code + " hint for " + hinted + " (run physics_check)");
+        const auto bodyOf = [&](const std::string& id) -> const PlacedGameObject* {
+            for (const auto& object : gameObjects()) if (object.placement == id && object.body) return &object;
+            return nullptr;
+        };
+        // The complete body settings of an object, optionally with new mass / ccd.
+        const auto setBody = [&](const PlacedGameObject& target, std::optional<double> mass, bool ccd, Json& inner) {
+            if (target.body->materialOverride)
+                return fail(error, "physics_fix: " + target.placement + " has its own material; change it with body_set_properties");
+            LevelBodyProperties properties{mass ? *mass : target.body->mass, target.body->bounce, target.body->friction, ccd};
+            return call("body_set_properties", object({{"id", stringValue(target.placement)}, {"entity", stringValue(target.entity)},
+                {"properties", levelBodyPropertiesJson(properties)}}), inner, error);
+        };
+        Json inner;
+        std::string moved, detail;
+        if (code == "tunneling_risk") {
+            const auto* body = bodyOf(hinted);
+            if (!body || body->body->stationary) return fail(error, "physics_fix: " + hinted + " has no dynamic body");
+            if (!setBody(*body, std::nullopt, true, inner)) return false;
+            moved = hinted;
+            detail = "continuous collision switched on";
+        } else if (code == "mass_ratio" && issue->placements.size() == 2) {
+            const auto* a = bodyOf(issue->placements[0]);
+            const auto* b = bodyOf(issue->placements[1]);
+            if (!a || !b) return fail(error, "physics_fix: a joint end has no body");
+            const auto& light = a->body->mass <= b->body->mass ? *a : *b;
+            const auto& heavy = &light == a ? *b : *a;
+            const double target = std::clamp(light.body->mass * 50.0, 0.05, 1000.0);
+            // A command rebuilds the level objects: copy what is needed afterwards first.
+            moved = heavy.placement;
+            if (!setBody(heavy, target, heavy.body->continuousCollision, inner)) return false;
+            detail = "mass of the heavier body set to 50x the lighter one";
+        } else if (code == "start_overlap" && issue->placements.size() == 2) {
+            const auto* a = bodyOf(issue->placements[0]);
+            const auto* b = bodyOf(issue->placements[1]);
+            if (!a || !b) return fail(error, "physics_fix: an overlapping body is gone");
+            // Move the dynamic one (the second if both are), out along the axis of least overlap.
+            const bool moveB = !b->body->stationary;
+            const auto& mover = moveB ? *b : *a;
+            const auto& other = moveB ? *a : *b;
+            const auto hull = [](const PlacedGameObject& object) {
+                const auto settings = PlayObjects::bodySettings(object);
+                const auto center = PlayObjects::bodyCenter(object);
+                return settings.shape == physics::BodyShape::Ball
+                    ? physics::Aabb{center - settings.halfExtents, center + settings.halfExtents}
+                    : physics::OrientedBox{center, settings.halfExtents, PlayObjects::bodyOrientation(object)}.enclosing();
+            };
+            const auto boxMover = hull(mover), boxOther = hull(other);
+            int axis = 0;
+            float depth = 1e30f;
+            for (int i = 0; i < 3; ++i) {
+                const float overlap = std::min(boxMover.maximum[i], boxOther.maximum[i]) - std::max(boxMover.minimum[i], boxOther.minimum[i]);
+                if (overlap < depth) { depth = overlap; axis = i; }
+            }
+            const float sign = boxMover.minimum[axis] + boxMover.maximum[axis] >= boxOther.minimum[axis] + boxOther.maximum[axis] ? 1.f : -1.f;
+            moved = mover.placement; // copy before the command rebuilds the level objects
+            const auto placement = std::find_if(placements_.begin(), placements_.end(), [&](const auto& item) { return item.id == moved; });
+            if (placement == placements_.end()) return fail(error, "physics_fix: unknown placement " + moved);
+            auto transform = placement->transform;
+            transform.translation[std::size_t(axis)] += double(sign) * (double(depth) + 0.05);
+            if (!call("level_set_transform", object({{"id", stringValue(moved)},
+                    {"translation", vector({transform.translation[0], transform.translation[1], transform.translation[2]})},
+                    {"rotation-degrees", vector({transform.rotationDegrees[0], transform.rotationDegrees[1], transform.rotationDegrees[2]})},
+                    {"scale", vector({transform.scale[0], transform.scale[1], transform.scale[2]})}}), inner, error)) return false;
+            detail = std::string("moved apart along ") + "xyz"[axis];
+        } else return fail(error, "physics_fix: code must be start_overlap, mass_ratio or tunneling_risk");
+        response = object({{"fixed", stringValue(code)}, {"placement", stringValue(moved)}, {"detail", stringValue(detail)}});
     } else if (tool == "physics_raycast" && (exactFields(args,{"start","end"}) || exactFields(args,{"start","end","mask"}))) {
         std::array<double,3> start{},end{};
         const auto& maskValue=args.at("mask");

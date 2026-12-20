@@ -2030,7 +2030,19 @@ private:
             checkShow_[i]->visible=has;
             if(has) checkShow_[i]->text="Zeigen: "+issue->placements[i];
         }
-        checkFix_->visible=issue && issue->code=="tunneling_risk";
+        checkFix_->visible=issue!=nullptr;
+        if(issue) {
+            if(issue->code=="start_overlap") {
+                checkFix_->text="Auseinanderschieben";
+                checkFix_->tooltip="Schiebt den beweglichen Körper ein Stück zur Seite, bis nichts mehr ineinander steckt (rückgängig machbar).";
+            } else if(issue->code=="mass_ratio") {
+                checkFix_->text="Gewichte angleichen";
+                checkFix_->tooltip="Macht den schweren Körper höchstens 50-mal so schwer wie den leichten (rückgängig machbar).";
+            } else {
+                checkFix_->text="Schutz einschalten";
+                checkFix_->tooltip="Schaltet den Schutz vor Durchrutschen für diesen Körper ein (rückgängig machbar).";
+            }
+        }
         checkFix_->enabled=!session_.play().running();
     }
     void showCheckPlacement(int index) {
@@ -2042,21 +2054,12 @@ private:
     }
     void fixCheckIssue() {
         const auto* issue=selectedCheckIssue();
-        if(!issue || issue->code!="tunneling_risk") return;
-        const std::string placement=issue->placements.front();
-        Json result; std::string error; auto args=objectJson(); args.obj["id"]=stringJson(placement);
-        if(!session_.call("body_inspect",args,result,error)) {say(error);return;}
-        for(const auto& item:result.at("bodies").arr) {
-            if(item.at("stationary").boolean || item.at("properties").at("ccd").boolean) continue;
-            if(item.at("materialOverridden").boolean) {
-                say("Dieser Körper hat ein eigenes Material. Schalte den Schutz im Reiter Physik ein.");return;
-            }
-            auto edit=objectJson(); edit.obj["id"]=stringJson(placement); edit.obj["entity"]=item.at("entity");
-            auto properties=item.at("properties"); Json on; on.type=Json::Type::Bool; on.boolean=true; properties.obj["ccd"]=on;
-            edit.obj["properties"]=properties;
-            invoke("body_set_properties",edit);
-            break;
-        }
+        if(!issue || issue->placements.empty()) return;
+        // The same command as the MCP tool physics_fix: one undoable edit.
+        Json result; std::string error; auto args=objectJson();
+        args.obj["code"]=stringJson(issue->code);
+        args.obj["placement"]=stringJson(issue->placements.front());
+        if(!session_.call("physics_fix",args,result,error)) {say(error);return;}
         runPhysicsCheck();
     }
     void traceDebugRay() {
@@ -3008,11 +3011,15 @@ private:
         return mesh;
     }
     /// Twelve thin bars along the edges of a trigger zone (bars_ is a unit cube).
-    void addZoneEdges(const fuhgame::physics::Aabb& b, const fuhgl::render::Mesh& mesh, std::vector<fuhgl::render::DrawItem>& draws) const {
-        const math::Vec3 lo = b.minimum, hi = b.maximum, size = hi - lo;
+    void addZoneEdges(const fuhgame::physics::Aabb& b, const fuhgl::render::Mesh& mesh, std::vector<fuhgl::render::DrawItem>& draws,
+                      const fuhgame::physics::OrientedBox* oriented = nullptr) const {
+        // A rotated zone is drawn in its own frame, so the outline matches what the game tests.
+        const math::Mat4 frame = oriented ? math::translate(oriented->center) * math::toMat4(oriented->orientation) : math::Mat4{};
+        const math::Vec3 lo = oriented ? -oriented->halfExtents : b.minimum, hi = oriented ? oriented->halfExtents : b.maximum;
+        const math::Vec3 size = hi - lo;
         const float t = std::clamp(std::min({size.x, size.y, size.z}) * 0.03f, 0.02f, 0.06f);
         auto bar = [&](math::Vec3 center, math::Vec3 extent) {
-            draws.push_back({&mesh,nullptr,math::translate(center) * math::scale(extent)});
+            draws.push_back({&mesh,nullptr,frame * math::translate(center) * math::scale(extent)});
         };
         for (float y : {lo.y, hi.y})
             for (float z : {lo.z, hi.z}) bar({(lo.x+hi.x)*0.5f, y, z}, {size.x + t, t, t});
@@ -3089,7 +3096,7 @@ private:
                 const auto& triggers = running->triggers();
                 // Children can see instantly when a zone detects a pawn/ball.
                 const auto& outline = triggers.occupied(i) ? triggerOccupied_ : triggers.spent(i) ? triggerSpent_ : triggerBar_;
-                addZoneEdges(triggers.zone(i).bounds, outline, draws);
+                addZoneEdges(triggers.zone(i).bounds, outline, draws, triggers.zone(i).oriented ? &*triggers.zone(i).oriented : nullptr);
             }
         }
         std::map<std::string, math::Vec3> restCenters;
@@ -3579,11 +3586,16 @@ private:
                 const auto centre=PlayObjects::bodyCenter(object);
                 if(settings.shape==fuhgame::physics::BodyShape::Ball)
                     consider(object.placement,gizmo::sphereHit(ray,centre,settings.halfExtents.x));
-                else consider(object.placement,gizmo::aabbHit(ray,centre-settings.halfExtents,centre+settings.halfExtents));
+                else consider(object.placement,gizmo::orientedBoxHit(ray,centre,settings.halfExtents,PlayObjects::bodyOrientation(object)));
             }
             if(object.trigger) {
-                const auto bounds=PlayObjects::triggerBounds(object);
-                consider(object.placement,gizmo::aabbHit(ray,bounds.minimum,bounds.maximum));
+                // A turned zone is picked as the turned box the game tests.
+                if(const auto shape=PlayObjects::triggerShape(object))
+                    consider(object.placement,gizmo::orientedBoxHit(ray,shape->center,shape->halfExtents,shape->orientation));
+                else {
+                    const auto bounds=PlayObjects::triggerBounds(object);
+                    consider(object.placement,gizmo::aabbHit(ray,bounds.minimum,bounds.maximum));
+                }
             }
         }
         for(const auto& placement:session_.placements()) {
@@ -4030,6 +4042,7 @@ int main(int argc, char** argv) {
         if (argc != 3 || !session.open(argv[2],error)) { std::cerr << error << '\n'; return 2; }
         ed::serveMcp(session,std::cin,std::cout); return 0;
     }
+    session.play().setAudio(true); // the window plays "audio.source" sounds (MCP stays silent)
     if (argc >= 2 && (std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h")) {
         std::cerr << "Usage: fuhgame_editor [PROJECT_DIR] [--new FOLDER [--name NAME] [--template leer|dungeon]] [--projects DIR]\n"
                      "       [--size WIDTH HEIGHT] [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL]\n"

@@ -1,0 +1,178 @@
+#include <fuhgame/runtime/play_audio.hpp>
+
+#include <fuhgame/audio/ogg_decoder.hpp>
+#include <fuhgame/audio/sound_generator.hpp>
+#include <fuhgame/audio/wav_decoder.hpp>
+#include <fuhglgraphics/io/json.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <map>
+#include <sstream>
+
+namespace fuhgame::runtime {
+namespace {
+using fuhglgraphics::io::Json;
+namespace math = fuhgl::math;
+
+bool fail(std::string& error, const std::string& message) { error = message; return false; }
+
+bool endsWith(const std::string& text, const std::string& suffix) {
+    if (text.size() < suffix.size()) return false;
+    for (std::size_t i = 0; i < suffix.size(); ++i)
+        if (std::tolower(static_cast<unsigned char>(text[text.size() - suffix.size() + i])) != suffix[i]) return false;
+    return true;
+}
+
+double number(const Json& recipe, const char* key, double fallback, double low, double high, bool& ok, std::string& error) {
+    if (!recipe.contains(key)) return fallback;
+    const auto& value = recipe.at(key);
+    if (!value.isNumber() || !(value.number >= low && value.number <= high)) {
+        ok = false;
+        error = std::string("Sound recipe: ") + key + " must be " + std::to_string(low) + " .. " + std::to_string(high);
+        return fallback;
+    }
+    return value.number;
+}
+
+bool generate(const std::string& text, unsigned sampleRate, audio::Sound& output, std::string& error) {
+    Json recipe;
+    if (!fuhglgraphics::io::parseJson(text, recipe) || recipe.type != Json::Type::Object)
+        return fail(error, "Sound recipe is not a JSON object");
+    if (!recipe.contains("type") || !recipe.at("type").isString()) return fail(error, "Sound recipe needs a type");
+    audio::GeneratorParams params;
+    const auto& kind = recipe.at("type").str;
+    if (kind == "impact") params.type = audio::GeneratorType::Impact;
+    else if (kind == "tone") params.type = audio::GeneratorType::Tone;
+    else if (kind == "noise") params.type = audio::GeneratorType::Noise;
+    else if (kind == "melody") params.type = audio::GeneratorType::Melody;
+    else if (kind == "ambience") params.type = audio::GeneratorType::Ambience;
+    else return fail(error, "Sound recipe type must be impact, tone, noise, melody or ambience");
+    bool ok = true;
+    params.sampleRate = sampleRate;
+    params.durationSeconds = float(number(recipe, "seconds", 1.0, 0.1, 30.0, ok, error));
+    params.baseFrequency = float(number(recipe, "frequency", 440.0, 20.0, 8000.0, ok, error));
+    params.seed = static_cast<std::uint64_t>(number(recipe, "seed", 42.0, 0.0, 4294967295.0, ok, error));
+    params.noiseLowpass = float(number(recipe, "lowpassHz", 2000.0, 50.0, 20000.0, ok, error));
+    params.decaySeconds = float(number(recipe, "decaySeconds", 0.3, 0.01, 10.0, ok, error));
+    if (!ok) return false;
+    if (!audio::SoundGenerator::generate(params, output)) return fail(error, "Cannot generate the sound");
+    return true;
+}
+} // namespace
+
+bool loadSoundAsset(const std::filesystem::path& projectRoot, const project::Manifest& manifest,
+                    const std::string& assetId, unsigned sampleRate, audio::Sound& output, std::string& error) {
+    const project::AssetReference* asset = nullptr;
+    for (const auto& candidate : manifest.assets)
+        if (candidate.id == assetId) asset = &candidate;
+    if (!asset) return fail(error, "Unknown sound asset: " + assetId);
+    std::filesystem::path file;
+    if (!project::resolveProjectFile(projectRoot, asset->path, file, error)) return false;
+    audio::Sound sound;
+    if (endsWith(asset->path, ".wav")) {
+        if (!audio::decodeWavFile(file.string(), sampleRate, sound)) return fail(error, "Cannot decode WAV asset " + assetId);
+    } else if (endsWith(asset->path, ".ogg")) {
+        if (!audio::oggDecoderAvailable() || !audio::decodeOggFile(file.string(), sampleRate, sound))
+            return fail(error, "Cannot decode OGG asset " + assetId);
+    } else if (endsWith(asset->path, ".sound.json")) {
+        std::ifstream stream(file, std::ios::binary);
+        std::ostringstream text;
+        text << stream.rdbuf();
+        if (!generate(text.str(), sampleRate, sound, error)) { error = assetId + ": " + error; return false; }
+    } else {
+        return fail(error, "Asset " + assetId + " is not a sound (.wav, .ogg or .sound.json)");
+    }
+    if (sound.samples.empty()) return fail(error, "Sound asset " + assetId + " is empty");
+    output = std::move(sound);
+    error.clear();
+    return true;
+}
+
+PlayAudio::PlayAudio() = default;
+PlayAudio::~PlayAudio() { stop(); }
+
+void PlayAudio::stop() {
+    if (engine_) engine_->stop();
+    engine_.reset();
+    silent_.reset();
+    sources_.clear();
+}
+
+bool PlayAudio::build(const std::filesystem::path& projectRoot, const project::Manifest& manifest,
+                      const std::vector<project::PlacedAudioSource>& sources, audio::Device* device, std::string& error) {
+    stop();
+    error.clear();
+    if (sources.empty()) return true;
+    if (sources.size() > maxSources) return fail(error, "At most " + std::to_string(maxSources) + " audio sources per level");
+    auto engine = std::make_unique<audio::AudioEngine>();
+    if (!engine->start(device)) {
+        // No usable output (e.g. a machine without sound hardware): stay silent but keep playing.
+        if (device) return fail(error, "Cannot start the audio device");
+        engine = std::make_unique<audio::AudioEngine>();
+        silent_ = std::make_unique<audio::NullDevice>();
+        if (!engine->start(silent_.get())) return fail(error, "Cannot start the audio engine");
+    }
+    const unsigned rate = engine->device().sampleRate() ? engine->device().sampleRate() : 44100;
+    std::map<std::string, audio::AudioEngine::SoundId> ids;
+    std::vector<Source> built;
+    for (const auto& placed : sources) {
+        auto found = ids.find(placed.source.sound);
+        if (found == ids.end()) {
+            audio::Sound sound;
+            if (!loadSoundAsset(projectRoot, manifest, placed.source.sound, rate, sound, error)) { engine->stop(); return false; }
+            found = ids.emplace(placed.source.sound, engine->addSound(std::move(sound))).first;
+        }
+        Source source;
+        source.placement = placed.placement;
+        source.entity = placed.entity;
+        source.spec = placed.source;
+        source.origin = source.position = placed.origin;
+        audio::PlaySettings settings;
+        settings.gain = float(placed.source.gain);
+        settings.loop = placed.source.loop;
+        settings.is3D = true;
+        settings.position = {placed.origin.x, placed.origin.y, placed.origin.z};
+        settings.minDistance = float(placed.source.minDistance);
+        settings.maxDistance = float(placed.source.maxDistance);
+        settings.bus = placed.source.bus == "music" ? audio::Bus::Music : placed.source.bus == "voice" ? audio::Bus::Voice
+                     : placed.source.bus == "ambient" ? audio::Bus::Ambient : audio::Bus::Effects;
+        source.handle = engine->play(found->second, settings);
+        if (!source.handle.valid()) { engine->stop(); return fail(error, "Cannot play sound " + placed.source.sound); }
+        built.push_back(std::move(source));
+    }
+    engine_ = std::move(engine);
+    sources_ = std::move(built);
+    return true;
+}
+
+void PlayAudio::update(const PlayObjects& objects, const physics::CollisionWorld& world, math::Vec3 playerFeet,
+                       math::Vec3 forward, float seconds) {
+    if (!engine_) return;
+    const math::Vec3 ear{playerFeet.x, playerFeet.y + earHeight, playerFeet.z};
+    audio::Listener listener;
+    listener.position = {ear.x, ear.y, ear.z};
+    listener.forward = {forward.x, forward.y, forward.z};
+    engine_->setListener(listener);
+    constexpr physics::LayerMask blockers = physics::terrainLayer | physics::staticLayer | physics::dynamicLayer;
+    for (auto& source : sources_) {
+        const auto offset = objects.placementOffset(source.placement);
+        source.position = {source.origin.x + offset.x, source.origin.y + offset.y, source.origin.z + offset.z};
+        engine_->setPosition(source.handle, {source.position.x, source.position.y, source.position.z});
+        const math::Vec3 delta{source.position.x - ear.x, source.position.y - ear.y, source.position.z - ear.z};
+        const float length = std::sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
+        source.distance = length;
+        float target = 0.f;
+        if (source.spec.occlusion && length > selfMargin && length <= source.spec.maxDistance) {
+            const auto hit = objects.raycast(world, ear, source.position, blockers);
+            if (hit && hit->fraction * length < length - selfMargin) target = blockedOcclusion;
+        }
+        const float step = occlusionRate * std::max(0.f, seconds);
+        source.occlusion += std::clamp(target - source.occlusion, -step, step);
+        engine_->setOcclusion(source.handle, source.occlusion);
+    }
+    engine_->update(seconds);
+}
+
+} // namespace fuhgame::runtime

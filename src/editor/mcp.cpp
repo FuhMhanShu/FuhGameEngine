@@ -210,13 +210,28 @@ Json toolCatalog() {
         "to the first live body of the placement. Takes effect on the next tick; the saved level never changes.",
         schema(obj({{"placement",id},{"velocity",obj({{"type",str("array")},{"items",number(-50,50)},
             {"minItems",numberValue(3)},{"maxItems",numberValue(3)}})}}),arr({str("placement"),str("velocity")})));
+    add("asset_list", "List the project's assets like the editor's asset browser: optional category (e.g. moebel, tueren, werkzeug, "
+        "kisten, lampen, props, physik, ton), tag and a case-insensitive text query over id, path, category and tags. Returns assets "
+        "(id, path, category, tags, present, problem when the file is missing) and the count per category of the whole project.",
+        schema(obj({{"category",id},{"tag",id},{"query",id}}),arr({})));
+    add("asset_info", "Details of one asset: category, tags, whether the file is present (else problem), size in bytes and the "
+        "placements that use it (usedBy).", schema(obj({{"id",id}}),arr({str("id")})));
+    add("asset_set_info", "Set an asset's category (a short lowercase ID, empty = automatic by file kind) and/or its tags (up to 12 "
+        "lowercase IDs). Undoable like any edit.", schema(obj({{"id",id},{"category",id},
+        {"tags",obj({{"type",str("array")},{"items",id}})}}),arr({str("id")})));
+    add("physics_fix", "One-click fix of a physics_check hint, undoable like any edit. code tunneling_risk: switch ccd on for the "
+        "body. code mass_ratio: set the heavier joint body to 50x the lighter mass. code start_overlap: move the dynamic body "
+        "of the pair apart along the axis of least overlap. placement is any placement named by the hint. Fails if the hint is "
+        "gone or the body has its own contact material (use body_set_properties). Does not change a running game.",
+        schema(obj({{"code",enumOf({str("start_overlap"),str("mass_ratio"),str("tunneling_risk")})},{"placement",id}}),
+            arr({str("code"),str("placement")})));
     add("physics_check", "Read-only check of the current level's physics setup without playing: start_overlap (bodies "
         "start inside each other; conservative boxes, connected pairs skipped), mass_ratio (a joint between dynamic bodies "
         "over 100x mass ratio) and tunneling_risk (body under 20 cm with ccd off). Returns ok and up to 64 issues "
         "with placements, joint and a fix hint.", empty);
     add("game_stop", "Stop the play run and release all runtime entities and colliders.", empty);
     add("game_state", "Read play state: running, paused, ticks, player position, collision chunks, entities, "
-        "doors, characterCollider, bodies (backend, total, moving, impacts, the first 64 with placement, center, orientation quaternion XYZW, grounded, ccd requested, ccdActive effective), anchors (stationary placement and center), joints (active, angleDegrees, angularSpeedDegreesPerSecond, authored motor and runtimeMotor; displacementMeters, linearSpeedMetersPerSecond, authored sliderMotor and runtimeSliderMotor; authored servo and runtimeServo with target and actions; ball pivotA/pivotB/pivotErrorMeters; spring SI settings plus measured displacementMeters and linearSpeedMetersPerSecond; breakLimits, broken, load), jointBreakEvents (all fractures this play session, stable IDs, tick, measured N/Nm, exceeded flags), trigger zones (fired, inside), triggerEvents (enter/stay/exit of the latest tick) and the last trigger messages.", empty);
+        "doors, characterCollider, audio (only when sound is on: sources with placement, sound, bus, position, distance and occlusion 0..1), bodies (backend, total, moving, impacts, the first 64 with placement, center, orientation quaternion XYZW, grounded, ccd requested, ccdActive effective), anchors (stationary placement and center), joints (active, angleDegrees, angularSpeedDegreesPerSecond, authored motor and runtimeMotor; displacementMeters, linearSpeedMetersPerSecond, authored sliderMotor and runtimeSliderMotor; authored servo and runtimeServo with target and actions; ball pivotA/pivotB/pivotErrorMeters; spring SI settings plus measured displacementMeters and linearSpeedMetersPerSecond; breakLimits, broken, load), jointBreakEvents (all fractures this play session, stable IDs, tick, measured N/Nm, exceeded flags), trigger zones (fired, inside), triggerEvents (enter/stay/exit of the latest tick) and the last trigger messages.", empty);
     add("project_save", "Explicitly save the manifest (if changed) and the start level.", empty);
     return tools;
 }

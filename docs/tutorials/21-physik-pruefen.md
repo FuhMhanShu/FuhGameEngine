@@ -44,7 +44,9 @@ Die Seite passt sich kleinen Fenstern an:
 
 ## Für Profis und KI
 
-Dieselbe Prüfung gibt es als Befehl `physics_check`. Mit `game_body_push`
+Dieselbe Prüfung gibt es als Befehl `physics_check`. Mit `physics_fix` behebst du
+einen Hinweis mit einem Befehl (`code` und `placement` aus dem Hinweis); das lässt
+sich mit `command_undo` zurücknehmen. Mit `game_body_push`
 kannst du im laufenden Spiel einen Körper anstoßen:
 
 ```text
