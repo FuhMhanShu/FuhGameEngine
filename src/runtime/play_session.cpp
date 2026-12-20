@@ -319,6 +319,7 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
     WorldAudioSetup worldAudio; // weather sounds of the level (AUD-5)
     worldAudio.ambience = level.ambience;
     worldAudio.seed = level.world ? level.world->seed : 1u;
+    worldAudio.world = state->world;
     project::ComponentSchemas schemas;
     project::SceneComponentFactories factories;
     fuhglgraphics::assets::AssetDatabase database;

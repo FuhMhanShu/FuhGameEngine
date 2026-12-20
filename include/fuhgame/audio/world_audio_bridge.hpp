@@ -8,6 +8,7 @@
 namespace fuhglgraphics::weather { class WeatherSystem; }
 namespace fuhglgraphics::render { struct FireSource; }
 namespace fuhglgraphics::water { struct Waterfall; struct River; }
+namespace fuhglgraphics::procedural { struct GeneratedWorld; struct GeoLakeSurface; }
 
 namespace fuhgame::audio {
 
@@ -33,5 +34,20 @@ WaterEmitter waterfallEmitterFrom(std::uint32_t id, const fuhglgraphics::water::
 /// rapids and fast water). Ids are `idBase + index`; only the nearest few get a voice.
 std::vector<WaterEmitter> riverEmittersFrom(const fuhglgraphics::water::River& river, std::uint32_t idBase = 0,
                                             float spacingMeters = 25.0f);
+
+/// Where the terrain meets the standing water of a world (its sea or lake level, `waterLevelWorld`): lapping
+/// water along the shore. The shoreline cells are grouped into `clusterMeters` squares, one emitter each, louder
+/// where more shoreline falls into it; they stay below the roar of a waterfall. Empty without water. Ids start at `idBase`.
+std::vector<WaterEmitter> shoreEmittersFrom(const fuhglgraphics::procedural::GeneratedWorld& world,
+                                            std::uint32_t idBase = 0, float clusterMeters = 24.0f,
+                                            std::size_t maxEmitters = 2048);
+
+/// Lapping water along the shoreline ring of a geo-import lake, one emitter every `spacingMeters`.
+std::vector<WaterEmitter> lakeEmittersFrom(const fuhglgraphics::procedural::GeoLakeSurface& lake,
+                                           std::uint32_t idBase = 0, float spacingMeters = 30.0f);
+
+/// Everything that flows or laps in a generated world: the shores of its sea or lakes, its imported lakes and
+/// its imported rivers. Ids are unique within one world; the list is meant to be filtered by distance per frame.
+std::vector<WaterEmitter> worldWaterEmittersFrom(const fuhglgraphics::procedural::GeneratedWorld& world);
 
 } // namespace fuhgame::audio

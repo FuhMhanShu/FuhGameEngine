@@ -10,6 +10,7 @@
 #include <fuhgame/project/game_components.hpp>
 #include <fuhgame/project/manifest.hpp>
 #include <fuhgame/runtime/play_objects.hpp>
+#include <fuhglgraphics/procedural/worldgen.hpp>
 
 #include <cstdint>
 #include <filesystem>
@@ -37,6 +38,8 @@ audio::WeatherAudioInput weatherAudioFromAmbience(const project::LevelAmbience& 
 struct WorldAudioSetup {
     std::optional<project::LevelAmbience> ambience; ///< none = no weather sounds
     std::uint32_t seed = 1;                         ///< storms and all procedural sounds derive from it
+    /// The play terrain: its sea, lakes and rivers lap and rush near the player. Null = no water sounds.
+    std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world;
 };
 
 /// The audio of one play run. Owns an engine; with no sources it stays idle
@@ -86,12 +89,15 @@ public:
     audio::AudioEngine* engine() noexcept { return engine_.get(); }
     /// The weather and water sounds of the level; null when the level has none.
     const audio::WorldSoundscape* soundscape() const noexcept { return soundscape_.get(); }
+    /// All water sources of the level's world (shores, lakes, rivers).
+    const std::vector<audio::WaterEmitter>& waters() const noexcept { return waters_; }
 
 private:
     std::unique_ptr<audio::NullDevice> silent_; ///< fallback output; declared before the engine that uses it
     std::unique_ptr<audio::AudioEngine> engine_;
     std::unique_ptr<audio::WorldSoundscape> soundscape_; ///< uses engine_; destroyed first
     std::optional<project::LevelAmbience> ambience_;
+    std::vector<audio::WaterEmitter> waters_; ///< every water source of the world (static); filtered by distance per tick
     float strikeTimer_ = 0.f; ///< seconds until the next lightning of a storm
     std::uint64_t strikeCount_ = 0;
     std::uint32_t seed_ = 1;

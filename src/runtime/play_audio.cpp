@@ -1,6 +1,7 @@
 #include <fuhgame/runtime/play_audio.hpp>
 
 #include <fuhgame/audio/ogg_decoder.hpp>
+#include <fuhgame/audio/world_audio_bridge.hpp>
 #include <fuhgame/audio/sound_generator.hpp>
 #include <fuhgame/audio/wav_decoder.hpp>
 #include <fuhglgraphics/io/json.hpp>
@@ -116,6 +117,16 @@ audio::WeatherAudioInput weatherAudioFromAmbience(const project::LevelAmbience& 
     return in;
 }
 
+namespace {
+/// Weather of a level without ambience: silent (no birds or crickets either), water still laps.
+audio::WeatherAudioInput weatherAudioFromAmbience(const std::optional<project::LevelAmbience>& ambience) {
+    if (ambience) return runtime::weatherAudioFromAmbience(*ambience);
+    audio::WeatherAudioInput none;
+    none.biomeLife = 0.f;
+    return none;
+}
+} // namespace
+
 PlayAudio::PlayAudio() = default;
 PlayAudio::~PlayAudio() { stop(); }
 
@@ -126,6 +137,7 @@ void PlayAudio::stop() {
     silent_.reset();
     sources_.clear();
     ambience_.reset();
+    waters_.clear();
     strikeTimer_ = 0.f;
     strikeCount_ = 0;
 }
@@ -136,7 +148,9 @@ bool PlayAudio::build(const std::filesystem::path& projectRoot, const project::M
     stop();
     error.clear();
     if (world.ambience && !world.ambience->valid()) return fail(error, "Invalid level ambience");
-    if (sources.empty() && !world.ambience) return true;
+    std::vector<audio::WaterEmitter> waters;
+    if (world.world) waters = audio::worldWaterEmittersFrom(*world.world);
+    if (sources.empty() && !world.ambience && waters.empty()) return true;
     if (sources.size() > maxSources) return fail(error, "At most " + std::to_string(maxSources) + " audio sources per level");
     auto engine = std::make_unique<audio::AudioEngine>();
     if (!engine->start(device)) {
@@ -175,17 +189,18 @@ bool PlayAudio::build(const std::filesystem::path& projectRoot, const project::M
         built.push_back(std::move(source));
     }
     std::unique_ptr<audio::WorldSoundscape> soundscape;
-    if (world.ambience) {
+    if (world.ambience || !waters.empty()) {
         audio::WorldSoundscapeConfig config;
         config.seed = world.seed;
         soundscape = std::make_unique<audio::WorldSoundscape>(*engine, config);
         if (!soundscape->build()) { soundscape.reset(); engine->stop(); return fail(error, "Cannot build the world sounds"); }
-        soundscape->setWeather(weatherAudioFromAmbience(*world.ambience));
+        soundscape->setWeather(weatherAudioFromAmbience(world.ambience));
     }
     engine_ = std::move(engine);
     sources_ = std::move(built);
     soundscape_ = std::move(soundscape);
     ambience_ = world.ambience;
+    waters_ = std::move(waters);
     seed_ = world.seed;
     strikeCount_ = 0;
     strikeTimer_ = 4.f + 6.f * hash01(seed_, 0); // first lightning of a storm
@@ -217,9 +232,16 @@ void PlayAudio::update(const PlayObjects& objects, const physics::CollisionWorld
         source.occlusion += std::clamp(target - source.occlusion, -step, step);
         engine_->setOcclusion(source.handle, source.occlusion);
     }
-    if (soundscape_ && ambience_) {
-        soundscape_->setWeather(weatherAudioFromAmbience(*ambience_));
-        if (ambience_->weather == "storm") {
+    if (soundscape_) {
+        soundscape_->setWeather(weatherAudioFromAmbience(ambience_));
+        // Water: only the sources in hearing range go to the soundscape (it keeps the nearest few).
+        std::vector<audio::WaterEmitter> near;
+        for (const auto& water : waters_) {
+            const float dx = water.position.x - ear.x, dy = water.position.y - ear.y, dz = water.position.z - ear.z;
+            if (dx * dx + dy * dy + dz * dz < water.maxDistance * water.maxDistance) near.push_back(water);
+        }
+        soundscape_->setWaters(near);
+        if (ambience_ && ambience_->weather == "storm") {
             strikeTimer_ -= std::max(0.f, seconds);
             if (strikeTimer_ <= 0.f) {
                 ++strikeCount_;

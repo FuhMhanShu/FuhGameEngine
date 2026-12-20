@@ -8,9 +8,11 @@
 
 #include <cmath>
 #include <cstdio>
+#include <memory>
 #include <string>
 
 using namespace fuhgame;
+namespace math = fuhgl::math;
 
 static int failures = 0;
 #define CHECK(cond)                                                                       \
@@ -201,10 +203,69 @@ static void testPlayAudio() {
     CHECK(c >= 5 && (c != a || distanceC != distanceA)); // another seed, another storm
 }
 
+/// A 640 m world with a square lake (shore at about +-120 m) and a river running through it.
+static std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> lakeWorld() {
+    auto world = std::make_shared<fuhglgraphics::procedural::GeneratedWorld>();
+    world->gridW = world->gridH = 65;
+    world->sizeX = world->sizeZ = 640.0f;
+    world->heightScale = 10.0f;
+    world->waterLevelWorld = 3.0f;
+    world->heightmap.assign(65 * 65, 0.5f);
+    for (int z = 20; z <= 44; ++z)
+        for (int x = 20; x <= 44; ++x) world->heightmap[static_cast<std::size_t>(x + 65 * z)] = 0.1f;
+    return world;
+}
+
+static void testWater() {
+    const auto manifest = makeManifest();
+    const auto world = lakeWorld();
+    runtime::PlayObjects objects;
+    physics::CollisionWorld collision(*world);
+    std::string error;
+    runtime::WorldAudioSetup setup;
+    setup.world = world; // water but no ambience: the lake laps, nothing else sounds
+
+    audio::NullDevice device;
+    runtime::PlayAudio audio;
+    CHECK(audio.build({}, manifest, {}, &device, error, setup) && audio.active() && audio.soundscape());
+    CHECK(!audio.waters().empty());
+
+    auto voices = [&](math::Vec3 feet) {
+        for (int i = 0; i < 20; ++i) audio.update(objects, collision, feet, {0, 0, -1}, 0.1f);
+        return audio.soundscape()->activeWaters();
+    };
+    // Far from the lake (a corner of the map): silence.
+    CHECK(voices({-300, 5, -300}) == 0 && audio.engine()->voiceCount() == 0);
+    // At the lake shore: waves around the player, at most the voice budget.
+    const auto atShore = voices({-125, 5, 0});
+    CHECK(atShore >= 1 && atShore <= 6 && audio.engine()->voiceCount() == atShore);
+    const auto levels = audio.soundscape()->levels();
+    CHECK(levels.birds == 0.0f && levels.crickets == 0.0f && levels.rain == 0.0f); // no ambience: no weather sounds
+    // Walking away again: the waves fade out of range and their voices go.
+    CHECK(voices({-300, 5, 300}) == 0 && audio.engine()->voiceCount() == 0);
+    audio.stop();
+    CHECK(!audio.active() && audio.waters().empty());
+
+    // Water plus ambience together; and a dry world (no water level) stays idle.
+    runtime::WorldAudioSetup both = setup;
+    both.ambience = project::LevelAmbience{"rain", 12, 0.3};
+    CHECK(audio.build({}, manifest, {}, &device, error, both) && audio.soundscape());
+    CHECK(voices({-125, 5, 0}) >= 1);
+    CHECK(audio.soundscape()->levels().rain > 0.2f);
+    audio.stop();
+    auto dryWorld = std::make_shared<fuhglgraphics::procedural::GeneratedWorld>(*world);
+    dryWorld->waterLevelWorld = 0.0f;
+    runtime::WorldAudioSetup dry;
+    dry.world = dryWorld;
+    audio::NullDevice quiet;
+    CHECK(audio.build({}, manifest, {}, &quiet, error, dry) && !audio.active() && quiet.startCount() == 0);
+}
+
 int main() {
     testLevelDocument();
     testWeatherMapping();
     testPlayAudio();
+    testWater();
     if (failures == 0) std::printf("All world ambience tests passed.\n");
     return failures == 0 ? 0 : 1;
 }
