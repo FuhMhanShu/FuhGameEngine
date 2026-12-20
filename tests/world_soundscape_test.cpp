@@ -407,13 +407,22 @@ static void testEmitters() {
     engine.stop();
 }
 
+#define RUN_TEST(fn)                                  \
+    do {                                              \
+        std::printf("[ RUN  ] %s\n", #fn);            \
+        std::fflush(stdout);                          \
+        fn();                                         \
+        std::printf("[  OK  ] %s\n", #fn);            \
+        std::fflush(stdout);                          \
+    } while (0)
+
 int main() {
-    testGeneratorTypes();
-    testThunderDistance();
-    testEngineLoopPlayback();
-    testSoundscapeWeather();
-    testThunder();
-    testEmitters();
+    RUN_TEST(testGeneratorTypes);
+    RUN_TEST(testThunderDistance);
+    RUN_TEST(testEngineLoopPlayback);
+    RUN_TEST(testSoundscapeWeather);
+    RUN_TEST(testThunder);
+    RUN_TEST(testEmitters);
     if (failures == 0) std::printf("All world soundscape tests passed.\n");
     return failures == 0 ? 0 : 1;
 }
