@@ -82,7 +82,7 @@ Die GL-3.3-Oberfläche nutzt die gepinnten FuhGlGraphics-Widgets und den FuhGLCo
 
 Aufbau des Fensters (Referenzgröße 1120 × 720, dynamisch skalierbar): oben Titel, Status (Projekt, Level, gespeichert/Spiel läuft) und die Knöpfe Spielen/Stopp, Pause/Weiter, Rückgängig, Wiederholen, Speichern und Hilfe; links „Szene“ (Platzierungen) und „Bausteine“ (Manifest-Assets); in der Mitte die „3D-Ansicht“; rechts die Reiter „Objekt“ (Inspector), „Welt“ (Dungeon-Generator), „Räume“ (Raum-Overrides und Spawn-Regeln), „Dinge“ (Epochen-Objekte), „Spiel“ (Bälle, Kisten, Auslöser), „Physik“ (Eigenschaften ausgewählter Körper) und „Orte“ (interaktive Karte für den Geo-Import); unten „Meldungen“ mit Befehlszeile. Knöpfe haben Tooltips, Meldungen erscheinen als deutsche Sätze (Konsolenbefehle zeigen `OK >`/`FEHLER >` mit JSON). Tastenkürzel: Strg+Z, Strg+Y, Strg+S, Entf (Objekt löschen), Esc (Hilfe schließen). Der Laufzeitpfad für Spiele bleibt GL 3.1. Details zur [Fensteranpassung, Mausumrechnung und 3D-Projektion](editor-window.md) mit Screenshots und Regressionstests. Die [frei steuerbare Editor-Kamera](editor-camera.md) bietet Drehen, Verschieben, Zoom, Übersicht und Objekt-Fokus getrennt vom Spiel.
 
-Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nutzt newline-delimited JSON-RPC 2.0 mit `initialize`, `ping`, `tools/list` und `tools/call`. Beide verwenden dieselbe Session und dieselben stabilen IDs, Validierungen und Commands. Kein Fernzugriff auf eine bereits geöffnete GUI und keine gleichzeitige Bearbeitung desselben Projektordners: der MCP-Host öffnet eine eigene Session. Der Host akzeptiert keine beliebigen Pfade oder ausführbaren Skripte. `project_save` schreibt das Manifest (nur wenn geändert) und das Startlevel; alle anderen Commands bleiben im Speicher. Einzige Ausnahme sind die von `geo_import` heruntergeladenen Dateien. Undo/Redo laufen über die `CommandStack` aus FuhGlGraphics: jede Dokumentänderung ist ein Command mit vollständigem Vorher-/Nachher-Zustand des Level-Dokuments, begrenzt auf 32 Schritte; ein Log hält die letzten 256 Execute-/Undo-/Redo-Einträge. Ein fehlgeschlagenes Undo oder Redo lässt das Dokument unverändert. Undo/Redo stellen auch die Auswahl wieder her. `command_batch` führt bis zu 64 Edit-Edit-Commands (`level_set_transform`, `level_place`, `level_delete`, `level_duplicate`, `level_snap_to_ground`, `world_set_dungeon`, `world_clear`, `level_set_camera`, `dungeon_room_override`, `dungeon_spawn_rules`, `joint_create`, `joint_set_geometry`, `joint_delete`, `joint_set_motor`, `joint_set_slider_motor`, `joint_set_servo`) als eine Transaktion aus: alle gelingen und bilden einen Undo-Schritt, sonst ändert sich nichts. Änderungen ohne Wirkung erzeugen keinen Eintrag. Die Replay-Datensätze (`{"cmd", "arguments"}`) aus `command_history` bauen das Dokument auf dem ungespeicherten Ausgangsprojekt in derselben Reihenfolge wieder auf. Generierte Platzierungen werden über Hybrid-Overrides geändert; Generatoren müssen nativ registriert sein (die Shell liefert noch keine Fachgeneratoren mit).
+Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nutzt newline-delimited JSON-RPC 2.0 mit `initialize`, `ping`, `tools/list` und `tools/call`. Beide verwenden dieselbe Session und dieselben stabilen IDs, Validierungen und Commands. Kein Fernzugriff auf eine bereits geöffnete GUI und keine gleichzeitige Bearbeitung desselben Projektordners: der MCP-Host öffnet eine eigene Session. Der Host akzeptiert keine beliebigen Pfade oder ausführbaren Skripte. `project_save` schreibt das Manifest (nur wenn geändert) und das Startlevel; alle anderen Commands bleiben im Speicher. Ausnahmen sind die von `geo_import` heruntergeladenen Dateien und `project_export`, das nur außerhalb des Projektordners schreibt. Undo/Redo laufen über die `CommandStack` aus FuhGlGraphics: jede Dokumentänderung ist ein Command mit vollständigem Vorher-/Nachher-Zustand des Level-Dokuments, begrenzt auf 32 Schritte; ein Log hält die letzten 256 Execute-/Undo-/Redo-Einträge. Ein fehlgeschlagenes Undo oder Redo lässt das Dokument unverändert. Undo/Redo stellen auch die Auswahl wieder her. `command_batch` führt bis zu 64 Edit-Edit-Commands (`level_set_transform`, `level_place`, `level_delete`, `level_duplicate`, `level_snap_to_ground`, `world_set_dungeon`, `world_clear`, `level_set_camera`, `dungeon_room_override`, `dungeon_spawn_rules`, `joint_create`, `joint_set_geometry`, `joint_delete`, `joint_set_motor`, `joint_set_slider_motor`, `joint_set_servo`) als eine Transaktion aus: alle gelingen und bilden einen Undo-Schritt, sonst ändert sich nichts. Änderungen ohne Wirkung erzeugen keinen Eintrag. Die Replay-Datensätze (`{"cmd", "arguments"}`) aus `command_history` bauen das Dokument auf dem ungespeicherten Ausgangsprojekt in derselben Reihenfolge wieder auf. Generierte Platzierungen werden über Hybrid-Overrides geändert; Generatoren müssen nativ registriert sein (die Shell liefert noch keine Fachgeneratoren mit).
 
 | Tool | Zweck |
 | --- | --- |
@@ -118,18 +118,32 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `joint_set_servo` | `id`, `servo`: Ziel, Tempo, Kraft und optionale Trigger-Regeln setzen, null deaktiviert; Undo |
 | `joint_delete` | Verbindung anhand ihrer ID lösen, Körper bleiben; Undo möglich |
 | `trigger_create` | Auslöser-Zone (`trigger.zone`) als Prefab `prefabs/game/trigger-<n>.json` anlegen; mit `translation` zugleich platzieren |
+| `npc_create` | Figur (`npc.agent`: `behavior` patrol/chase/guard, `speed`, `sight`, `patrol`, `radius`, `height`) als Prefab `prefabs/game/<behavior>-<n>.json` anlegen; mit `translation` zugleich platzieren ([Spiellogik](game-logic.md#figuren-und-navigation-m6-grundlage)) |
+| `logic_get` | Regeln, Werte und Timer des Levels plus `ruleTexts` (deutsche Sätze) |
+| `logic_set_variable`, `logic_set_timer`, `logic_set_rule` | Wert, Timer oder Regel anlegen bzw. mit gleicher `id` ersetzen; strikt geprüft, Undo ([Format](game-logic.md#regeln-im-level-dokument)) |
+| `logic_delete` | `kind` (variable/timer/rule), `id`; noch benutzte Werte und Timer werden abgelehnt; Undo |
+| `game_get` | `game.json` (spielweite Werte, Timer, Gegenstände, Regeln, `keepLevels`), `ruleTexts`, `file`, alle Level (`path`, `id`, `start`, `open`) ([Spiel über mehrere Level](game-world.md)) |
+| `game_set`, `game_delete` | `kind` (variable/timer/item/rule) mit `value` bzw. `id`; gegen alle Level geprüft und sofort gespeichert (kein Undo); legt `game.json` beim ersten Mal an |
+| `game_options` | `keepLevels` (bool), sofort gespeichert |
+| `level_create` | `id`: leeres `levels/<id>.json` anlegen und in `levels` eintragen; Datei und Manifest sofort gespeichert; nur ohne ungespeicherte Änderungen |
+| `level_open` | `id` (Level-ID oder Pfad): anderes Level des Projekts öffnen; nur ohne ungespeicherte Änderungen; stoppt das Spiel, Undo beginnt leer |
 | `geo_import` | Echtes Gelände und OSM-Daten für einen Ort (bbox, Ortsname oder Mittelpunkt + Radius) laden und als Level-Welt setzen |
 | `command_batch` | Mehrere Edit-Commands als eine Transaktion und ein Undo-Schritt |
 | `command_undo`, `command_redo` | Dokumentzustand und Auswahl rückgängig/wiederherstellen |
 | `command_history` | Undo-Tiefe, Execute-/Undo-/Redo-Log, Replay-Datensätze |
 | `game_play`, `game_stop` | Isolierte Play-Sitzung des aktuellen (auch ungespeicherten) Levels starten/beenden; ohne Welt auf flachem Boden |
 | `game_pause` | `{"paused": bool}`: Spieltakt anhalten/fortsetzen |
-| `game_step` | `ticks` (1–600 feste 1/60-s-Schritte), optional `move` [x, z], `jump` und `interact` (nächste Tür öffnen/schließen); auch pausiert |
+| `game_step` | `ticks` (1–600 feste 1/60-s-Schritte), optional `move` [x, z], `jump`, `interact` (nächste Tür öffnen/schließen und „benutzen“ für `zone_use`) und `item` (Taste 1–9 für `item_use`); auch pausiert. Ein `level_load` öffnet das Ziel-Level im Editor und spielt dort weiter |
 | `game_joint_motor` | `id`, `motor`: Antrieb im laufenden/pausierten Spiel ändern, ohne das Level zu ändern |
 | `game_joint_slider_motor` | `id`, `sliderMotor`: Schiebeantrieb nur im laufenden/pausierten Spiel ändern |
 | `game_joint_servo` | `id`, `servo`: Zielsteuerung nur in der laufenden/pausierten Play-Sitzung ändern |
-| `game_state` | Laufend/pausiert, Ticks, Spielerposition, Kollisions-Chunks, Entities, Türen, Körper (`backend`, `total`, `moving`, `impacts`, `list` mit Position, Quaternion XYZW und `ccd`/`ccdActive`), Zonen (`fired`, `inside`), `characterCollider` (`capsule`/`envelope`), `triggerEvents` (`enter`/`stay`/`exit` des letzten Ticks) Halterungen (`anchors`: Placement-ID, Mittelpunkt) und Verbindungen (`joints`: `active`, `angleDegrees`, `angularSpeedDegreesPerSecond`, `runtimeMotor`, `displacementMeters`, `linearSpeedMetersPerSecond`, `runtimeSliderMotor`; bei Kugelgelenken auch `pivotA`, `pivotB`, `pivotErrorMeters`), und die letzten zehn Meldungen |
-| `project_save` | Explizit speichern: Manifest (falls geändert), dann Startlevel |
+| `game_restart` | Laufendes Spiel stoppen und neu starten |
+| `game_logic_set` | `variable`, `value`: Wert nur im laufenden Spiel setzen (spielweite als `game.<id>`) |
+| `game_item_set` | `item`, `count`: Gegenstand nur im laufenden Spiel setzen |
+| `game_save`, `game_load`, `game_saves` | Spielstand im Slot speichern (mit Spielzustand), laden (Level des Spielstands öffnen, Neustart + Laden) und auflisten ([Spielstände](game-logic.md#spielstände-runtimesavegame)) |
+| `game_state` | Laufend/pausiert, Ticks, Spielerposition, Kollisions-Chunks, Entities, Türen, Körper (`backend`, `total`, `moving`, `impacts`, `list` mit Position, Quaternion XYZW und `ccd`/`ccdActive`), Zonen (`fired`, `inside`), `characterCollider` (`capsule`/`envelope`), `triggerEvents` (`enter`/`stay`/`exit` des letzten Ticks) Halterungen (`anchors`: Placement-ID, Mittelpunkt) und Verbindungen (`joints`: `active`, `angleDegrees`, `angularSpeedDegreesPerSecond`, `runtimeMotor`, `displacementMeters`, `linearSpeedMetersPerSecond`, `runtimeSliderMotor`; bei Kugelgelenken auch `pivotA`, `pivotB`, `pivotErrorMeters`), die letzten zehn Meldungen, Figuren (`npcs`, `navigation`) und bei Regeln `logic` (Ergebnis, Werte, Timer, HUD, Meldungen, Verstecktes), `level` und bei einem Spiel `game` (Werte, Timer, Gegenstände, `useKeys`, Spielzeit, Ergebnis) |
+| `project_save` | Explizit speichern: Manifest (falls geändert), dann das offene Level |
+| `project_export` | Gespeichertes Projekt als Spielordner ausgeben (`folder`: absolut, neu oder leer, außerhalb des Projekts): Player, `game/` (Manifest, alle Level, `game.json`, Manifest-Assets samt Sidecar und Hinweisdateien), `start.sh`/`start.bat`, `LIESMICH.txt`, `licenses/`; abgelehnt bei ungespeicherten Änderungen. Die Kopie wird zur Probe geladen, ein Fehler entfernt den Ordner. GUI: **Weitergeben** |
 
 Der Headless-Test `editor_session` prüft Validierung, Rollback, Undo/Redo, Transaktionen, Log, Replay, History-Grenze, Save/Reload und MCP. Der Ubuntu-Smoke startet echte StdIO-MCP-Requests und rendert den Editor vor und nach einem KI-Command in einen GL-Framebuffer. `tools/editor/smoke.py` prüft Pixel und die unveränderten Projektdateien und erzeugt PNG-Aufnahmen. Der [Player](../entwickler.md#player-mit-geo-welt) startet ein so gespeichertes Projekt. Noch offen: Live-Nachweis der Overpass-Abfrage, Wasserflächen und Materialien in der Geo-Vorschau, vollständige Abnahme großer Welten, vollständiger Szenenbaum, assetbasierte Mesh-/Materialvorschau, Asset-Import, weitere Komponenten, langfristige Performance. Der Dungeon-Stil bleibt unabhängig. Die [direkte Objektbearbeitung](editor-gizmos.md) ergänzt die Shell um Picking und transaktionale Transformationsgriffe.
 
@@ -254,7 +268,9 @@ Noch offen: bewegliche Teile (Türflügel, Deckel) als Gameplay, LOD-Wechsel, fe
 
 ### Spiel-Bausteine
 
-Der Reiter „Spiel“ bietet Ball, Kiste, schwere Kiste (20 kg), Auslöser-Zone und Halterung. Einstellungen: „Größe“
+Der Reiter „Spiel“ bietet Ball, Kiste, schwere Kiste (20 kg), Auslöser-Zone, Halterung und die Figuren
+Wache, Jäger und Wächter (`npc_create`, [Tutorial 26](../tutorials/26-figuren.md)); darunter führen
+Knöpfe zu „Verbindungen“, „Ziele“ und „Spielregeln“ ([Tutorial 24](../tutorials/24-spielregeln.md)). Einstellungen: „Größe“
 (0,2–3 m), „Starthöhe“ (0–8 m über dem Zielpunkt), „Sprungkraft“ (`bounce`) sowie für Zonen „Meldung“,
 „Nur einmal“ und wer auslöst („nur Spieler“, „nur Dinge“, „alle“).
 Die Checkbox „Schutz vor Durchrutschen“ ist für Bälle/Kisten standardmäßig an. Sie setzt den
@@ -271,7 +287,7 @@ in der Play-Sitzung fallen und drehen sich native Körper, belegte Zonen werden 
 Einmal-Zonen grau. Beim Eintritt erscheint die Nachricht unter „Meldungen“. `runtime::PlayObjects`
 verbindet die GL-freie Physik mit den Komponenten: Standard ist Bullet (native Starrkörper, Kapsel-Sweeps,
 exakte diskrete Sensor-Overlaps), der explizite Build ohne Bullet behält die frühere Hüllkasten-Abfrage.
-Der Player verwendet denselben Adapter. Für Skripte zieht `--drag game:ball|box|heavy|trigger|anchor X Y` einen
+Der Player verwendet denselben Adapter. Für Skripte zieht `--drag game:ball|box|heavy|trigger|anchor|patrol|chase|guard X Y` einen
 Baustein. Details und reproduzierbare Screenshots: [Physik-Konzept](physics-engine.md#p2--native-charakterkapsel-und-trigger-dritte-lieferung).
 
 ![Reiter „Spiel“](../images/tutorial/spiel-bausteine.png)
@@ -282,7 +298,7 @@ Baustein. Details und reproduzierbare Screenshots: [Physik-Konzept](physics-engi
 
 ![Kollisionsschutz im Reiter Spiel](../images/physics-ccd-editor.png)
 
-Noch offen: vollständige Rotations-/Sensor-CCD, weitere Gelenktypen, Collider-Gizmos, Aktionen statt Meldungen (M5) und Leistungsabnahme.
+Noch offen: vollständige Rotations-/Sensor-CCD, weitere Gelenktypen, Collider-Gizmos und Leistungsabnahme. Aktionen beim Betreten einer Zone übernehmen die [Spielregeln](game-logic.md).
 
 ### Physik-Inspector (P4.1)
 

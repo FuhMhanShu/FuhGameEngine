@@ -1,0 +1,137 @@
+#pragma once
+
+/// @file npc_agents.hpp
+/// @brief M6 basis: a walkable navigation grid over the collision world and
+/// the NPCs ("npc.agent") that walk on it. GL-free and deterministic: the
+/// same level, input and tick length give the same paths.
+
+#include <fuhgame/physics/collision_world.hpp>
+#include <fuhgame/project/game_components.hpp>
+#include <fuhgame/runtime/game_logic.hpp>
+#include <fuhgl/render/mesh.hpp>
+
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace fuhgame::runtime {
+
+/// Square cells of `cell` metres on the ground, found by a flood fill from
+/// seed points. A cell is walkable when a downward ray finds flat enough
+/// ground (normal.y >= 0.7) with free head room; neighbours are linked when
+/// the height step is at most `maxStep` and no wall (terrain or static layer)
+/// stands between them. Diagonals need both straight neighbours.
+class NavGrid {
+public:
+    static constexpr float cell = 0.5f;
+    static constexpr int maxSide = 192;     ///< at most 96 x 96 m
+    static constexpr float maxStep = 0.45f;
+
+    /// Flood fill inside [minimum, maximum] (X/Z, metres) from `seeds` (feet
+    /// positions) for a body of `radius` and `height`. Replaces the grid.
+    bool build(const physics::CollisionWorld& collision, fuhgl::math::Vec2 minimum, fuhgl::math::Vec2 maximum,
+               const std::vector<fuhgl::math::Vec3>& seeds, float radius, float height, std::string& error);
+    void clear();
+
+    int width() const noexcept { return width_; }
+    int depth() const noexcept { return depth_; }
+    std::size_t walkableCount() const noexcept { return walkable_; }
+    bool walkable(int x, int z) const noexcept;
+    /// Ground height of a walkable cell.
+    float ground(int x, int z) const noexcept;
+    /// Cell under a position (false outside the grid).
+    bool cellAt(fuhgl::math::Vec3 position, int& x, int& z) const noexcept;
+    /// Nearest walkable cell within `rings` cells of a position.
+    bool nearestWalkable(fuhgl::math::Vec3 position, int rings, int& x, int& z) const noexcept;
+    fuhgl::math::Vec3 center(int x, int z) const noexcept;
+    /// Linked to neighbour `direction` (0..7: +X, +X+Z, +Z, -X+Z, -X, -X-Z, -Z, +X-Z).
+    bool linked(int x, int z, int direction) const noexcept;
+
+    /// A* with diagonal steps, then straightened where the grid allows. The
+    /// path runs from the cell of `from` to the cell of `to` (both snapped to
+    /// the nearest walkable cell within 4 cells); false when there is none or
+    /// more than `maxExpanded` cells would be searched.
+    bool findPath(fuhgl::math::Vec3 from, fuhgl::math::Vec3 to, std::vector<fuhgl::math::Vec3>& path,
+                  std::size_t maxExpanded = 12000) const;
+
+private:
+    bool straight(int ax, int az, int bx, int bz) const noexcept;
+    std::size_t index(int x, int z) const noexcept { return std::size_t(z) * std::size_t(width_) + std::size_t(x); }
+    fuhgl::math::Vec2 origin_{};
+    int width_ = 0, depth_ = 0;
+    std::size_t walkable_ = 0;
+    std::vector<float> ground_;
+    std::vector<std::uint8_t> links_; ///< bit d = linked to neighbour d; 0 = not walkable or isolated
+    std::vector<std::uint8_t> open_;  ///< 1 = walkable
+};
+
+/// What an NPC is doing.
+enum class NpcMode : std::uint8_t { Idle, Patrol, Chase, Search, Return };
+const char* npcModeName(NpcMode mode) noexcept;
+
+/// Save games: the part of an NPC that is not rebuilt from the level.
+struct NpcState {
+    std::string placement;
+    fuhgl::math::Vec3 feet{};
+    float yaw = 0.f;
+    NpcMode mode = NpcMode::Idle;
+    int leg = 1;                        ///< patrol: 0 = walking home, 1 = to the patrol point
+    fuhgl::math::Vec3 lastSeen{};
+    bool touching = false;
+};
+
+/// The NPCs of a play run.
+class NpcAgents {
+public:
+    struct Agent {
+        std::string placement;
+        project::GameNpc npc;
+        fuhgl::math::Vec3 home{}, patrolPoint{}, feet{};
+        float yaw = 0.f;
+        NpcMode mode = NpcMode::Idle;
+        int leg = 1;
+        fuhgl::math::Vec3 lastSeen{};
+        bool sees = false, touching = false;
+        std::vector<fuhgl::math::Vec3> path;
+        std::size_t next = 0;               ///< next path point
+        int replan = 0;                     ///< ticks until the path is planned again
+        fuhgl::math::Vec3 plannedGoal{};
+    };
+
+    /// One grid around all NPCs (their place, patrol point and sight, plus a
+    /// margin), sized for the widest of them. Needs the collision of the area.
+    bool build(const std::vector<project::PlacedNpc>& npcs, const physics::CollisionWorld& collision, std::string& error);
+    void clear();
+    /// Move every visible NPC one tick and report "npc_touch" (npc = true) the
+    /// tick an NPC starts touching the player. `hidden` placements stand still.
+    void tick(const physics::CollisionWorld& collision, fuhgl::math::Vec3 playerFeet, float playerRadius,
+              float playerHeight, float seconds, const std::function<bool(const std::string&)>& hidden,
+              std::vector<LogicZoneEvent>& touches);
+
+    std::size_t count() const noexcept { return agents_.size(); }
+    const Agent& agent(std::size_t index) const { return agents_[index]; }
+    const NavGrid& grid() const noexcept { return grid_; }
+
+    /// Look of an NPC for drawing: a capsule with its feet at the origin and a
+    /// visor facing -Z; colour by behaviour (patrol blue, chase red, guard violet).
+    static fuhgl::render::MeshData mesh(const project::GameNpc& npc);
+    /// Colour of a behaviour: patrol blue, chase red, guard violet.
+    static fuhgl::math::Vec3 color(const project::GameNpc& npc);
+    /// Flat disc under an animated human in the behaviour colour (feet at y = 0).
+    static fuhgl::render::MeshData marker(const project::GameNpc& npc);
+
+    std::vector<NpcState> states() const;
+    /// All or nothing: the placements must match the run's NPCs in order.
+    bool canRestore(const std::vector<NpcState>& states, std::string& error) const;
+    bool restore(const std::vector<NpcState>& states, std::string& error);
+
+private:
+    /// False when the goal cannot be reached (no path); true when walking or there.
+    bool walk(Agent& agent, const physics::CollisionWorld& collision, fuhgl::math::Vec3 goal, float stopDistance,
+              float seconds);
+    std::vector<Agent> agents_;
+    NavGrid grid_;
+};
+
+} // namespace fuhgame::runtime

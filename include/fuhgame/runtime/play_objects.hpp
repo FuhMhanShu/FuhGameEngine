@@ -4,6 +4,7 @@
 #include <fuhgame/physics/dynamic_bodies.hpp>
 #include <fuhgame/physics/trigger_zones.hpp>
 #include <fuhgame/project/game_components.hpp>
+#include <fuhgame/runtime/game_logic.hpp>
 #include <fuhgl/render/mesh.hpp>
 
 #include <cstdint>
@@ -69,6 +70,16 @@ public:
     bool setJointServo(const std::string& id, const std::optional<project::LevelServo>& servo, std::string& error);
     bool setJointSliderMotor(const std::string& id, const std::optional<project::LevelSliderMotor>& motor, std::string& error);
     bool setJointMotor(const std::string& id, const std::optional<project::LevelMotor>& motor, std::string& error);
+    /// Logic "servo" action: move a hinge (degrees) or slider (metres) to `target`,
+    /// keeping its speed/effort if it already has a servo (else 90 deg/s or 1 m/s, effort 100).
+    bool setJointServoTarget(const std::string& id, double target, std::string& error);
+    /// Enter/exit events of the latest tick as logic events (Stay is left out).
+    std::vector<LogicZoneEvent> logicZoneEvents() const;
+    /// Placements of the trigger zones the player is in after the latest tick,
+    /// in trigger order and each once (logic "zone_stay", "zone_use"). A player
+    /// zone counts while it is occupied (the test of its enter event); an "any"
+    /// zone only while the player's box (feet, radius, height) is also in it.
+    std::vector<std::string> playerZones(fuhgl::math::Vec3 feet, const physics::CharacterSettings& player) const;
     /// Refine the chosen spawn onto the native capsule support if available.
     /// With a lightweight build the already validated spawn stays unchanged.
     bool alignPlayer(physics::CollisionWorld& world, const physics::CharacterController& controller,
@@ -89,6 +100,13 @@ public:
                     physics::CharacterState& character, fuhgl::math::Vec2 movement, bool jump,
                     float seconds, std::uint64_t tick);
 
+    /// Save games: put body `index` / trigger zone `index` back into a saved state.
+    bool restoreBody(std::size_t index, const physics::BodyState& state, physics::CollisionWorld& world) {
+        return bodies_.restore(index, state, world);
+    }
+    bool restoreTrigger(std::size_t index, bool occupied, unsigned fired) noexcept {
+        return triggers_.restore(index, occupied, fired);
+    }
     /// Add a velocity change (m/s) to the first live dynamic body of a
     /// placement, e.g. an AI or test kicking a ball. Runtime only; the
     /// level document is never changed. |delta| must be finite and <= 50 m/s.

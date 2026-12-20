@@ -170,6 +170,16 @@ Json toolCatalog() {
         "in play and listed by game_state. The node origin is the bottom center. With translation it is also placed. One undo step.",
         schema(obj({{"size", size}, {"once", boolType}, {"message", obj({{"type", str("string")}, {"maxLength", numberValue(200)}})},
             {"who", enumOf({str("player"), str("things"), str("any")})}, {"id", id}, {"translation", triple}}), arrayValue()));
+    add("npc_create", "Create an NPC prefab (npc.agent) as prefabs/game/<behavior>-<n>.json and register it. behavior: patrol "
+        "(walks between its place and place + patrol, chases the player it sees, then goes back), chase (waits until it sees "
+        "the player, then chases) or guard (stays and faces the player). speed m/s, sight m (needs a free line of sight), "
+        "radius/height m. NPCs walk on a 0.5 m navigation grid built at play start around them (sight + 6 m) and do not "
+        "push or block the player; touching the player starts rules with when.event npc_touch (source = placement). "
+        "The node origin is the feet. With translation it is also placed. One undo step.",
+        schema(obj({{"behavior", enumOf({str("patrol"), str("chase"), str("guard")})}, {"speed", number(0.5, 8)},
+            {"sight", number(1, 60)}, {"patrol", obj({{"type", str("array")}, {"items", number(-100, 100)},
+            {"minItems", numberValue(3)}, {"maxItems", numberValue(3)}})}, {"radius", number(0.2, 2)},
+            {"height", number(0.5, 4)}, {"id", id}, {"translation", triple}}), arrayValue()));
     const auto step = obj({{"type", str("object")}, {"properties", obj({{"tool", obj({{"type", str("string")},
         {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground"), str("level_place"), str("world_set_dungeon"), str("world_clear"), str("level_set_camera"), str("dungeon_room_override"), str("dungeon_spawn_rules"), str("joint_create"), str("joint_set_geometry"), str("joint_delete"), str("joint_set_motor"), str("joint_set_slider_motor"),str("joint_set_servo"),str("joint_set_spring"),str("joint_set_break"),str("body_set_properties"),str("body_set_collider"),str("body_set_material"),str("material_set_preset")})}})}, {"arguments", obj({{"type", str("object")}})}})},
         {"required", arr({str("tool")})}, {"additionalProperties", boolean(false)}});
@@ -205,10 +215,13 @@ Json toolCatalog() {
     add("game_pause", "Pause or resume the play run's frame clock.", schema(obj({{"paused", obj({{"type", str("boolean")}})}}), arr({str("paused")})));
     const auto move = obj({{"type", str("array")}, {"items", obj({{"type", str("number")}, {"minimum", numberValue(-1)}, {"maximum", numberValue(1)}})},
         {"minItems", numberValue(2)}, {"maxItems", numberValue(2)}});
-    add("game_step", "Advance the play run by fixed 1/60 s ticks with world X/Z movement, an optional jump and an optional "
-        "interact (opens or closes the nearest dungeon door in reach on the first tick; also while paused).",
+    add("game_step", "Advance the play run by fixed 1/60 s ticks with world X/Z movement, an optional jump, an optional "
+        "interact (E on the first tick: opens or closes the nearest dungeon door in reach and is \"use\" for zone_use rules) "
+        "and an optional item use key 1..9 (the k-th usable item, item_use rules). Works while paused. A level_load rule "
+        "switches levels: another level is opened in the editor from disk (refused with unsaved changes).",
         schema(obj({{"ticks", obj({{"type", str("integer")}, {"minimum", numberValue(1)}, {"maximum", numberValue(600)}})},
-            {"move", move}, {"jump", obj({{"type", str("boolean")}})}, {"interact", obj({{"type", str("boolean")}})}}), arr({str("ticks")})));
+            {"move", move}, {"jump", obj({{"type", str("boolean")}})}, {"interact", obj({{"type", str("boolean")}})},
+            {"item", obj({{"type", str("integer")}, {"minimum", numberValue(1)}, {"maximum", numberValue(9)}})}}), arr({str("ticks")})));
     add("game_joint_servo", "Set position servo and optional trigger rules in the running/paused game only. Replaces live velocity motor; null disables servo. Targets must respect joint limits.", setServo);
     add("game_joint_slider_motor", "Change a running or paused slider motor without altering the level or zero position. null disables; zero speed brakes.", setSliderMotor);
     add("game_joint_motor", "Change a live hinge motor in the running or paused game by ID, without changing the saved level or reference angle. null disables; zero speed brakes.", setMotor);
@@ -243,8 +256,64 @@ Json toolCatalog() {
         "with placements, joint and a fix hint.", empty);
     add("game_stop", "Stop the play run and release all runtime entities and colliders.", empty);
     add("game_state", "Read play state: running, paused, ticks, player position, collision chunks, entities, "
-        "doors, characterCollider, audio (only when sound is on: sources with placement, sound, bus, position, distance and occlusion 0..1), bodies (backend, total, moving, impacts, the first 64 with placement, center, orientation quaternion XYZW, grounded, ccd requested, ccdActive effective), anchors (stationary placement and center), joints (active, angleDegrees, angularSpeedDegreesPerSecond, authored motor and runtimeMotor; displacementMeters, linearSpeedMetersPerSecond, authored sliderMotor and runtimeSliderMotor; authored servo and runtimeServo with target and actions; ball pivotA/pivotB/pivotErrorMeters; spring SI settings plus measured displacementMeters and linearSpeedMetersPerSecond; breakLimits, broken, load), jointBreakEvents (all fractures this play session, stable IDs, tick, measured N/Nm, exceeded flags), trigger zones (fired, inside), triggerEvents (enter/stay/exit of the latest tick) and the last trigger messages.", empty);
-    add("project_save", "Explicitly save the manifest (if changed) and the start level.", empty);
+        "doors, characterCollider, audio (only when sound is on: sources with placement, sound, bus, position, distance and occlusion 0..1), bodies (backend, total, moving, impacts, the first 64 with placement, center, orientation quaternion XYZW, grounded, ccd requested, ccdActive effective), anchors (stationary placement and center), joints (active, angleDegrees, angularSpeedDegreesPerSecond, authored motor and runtimeMotor; displacementMeters, linearSpeedMetersPerSecond, authored sliderMotor and runtimeSliderMotor; authored servo and runtimeServo with target and actions; ball pivotA/pivotB/pivotErrorMeters; spring SI settings plus measured displacementMeters and linearSpeedMetersPerSecond; breakLimits, broken, load), jointBreakEvents (all fractures this play session, stable IDs, tick, measured N/Nm, exceeded flags), trigger zones (fired, inside), triggerEvents (enter/stay/exit of the latest tick), the last trigger messages, npcs (placement, behavior, mode idle/patrol/chase/search/return, feet, yawDegrees, sees, touching, pathPoints) with navigation (cellMeters, width, depth, walkable cells) and, for a level with rules, logic (outcome playing/won/lost, outcomeText, values, timers, hud lines, notices, hidden placements, overflowed).", empty);
+    const auto anyObject = obj({{"type", str("object")}});
+    add("logic_get", "Read the game rules of the level: variables (id, initial, label, hud, min, max), timers (id, seconds, "
+        "repeat, autostart, hud, label), rules (id, when {event, source}, if [conditions], then [actions], once) and a German "
+        "sentence per rule in ruleTexts.", empty);
+    add("logic_set_variable", "Add or replace (same id) a number variable, e.g. {\"id\":\"coins\",\"initial\":0,"
+        "\"label\":\"Münzen\",\"hud\":true,\"min\":0}. hud shows it on screen while playing. Undoable.",
+        schema(obj({{"variable", anyObject}}), arr({str("variable")})));
+    add("logic_set_timer", "Add or replace (same id) a countdown: {\"id\":\"clock\",\"seconds\":60,\"autostart\":true,"
+        "\"hud\":true,\"label\":\"Zeit\",\"repeat\":false}. Running out fires the event timer. Undoable.",
+        schema(obj({{"timer", anyObject}}), arr({str("timer")})));
+    add("logic_set_rule", "Add or replace (same id) a rule. when.event: start, zone_enter, zone_exit, zone_stay (every tick "
+        "inside), zone_use (E inside), npc_touch (source = trigger or NPC placement), timer (source = timer), variable (source = "
+        "variable, runs when it changes), item (source = item, its count changed), item_use (source = usable item, keys 1-9). "
+        "Game-wide variables and timers of game.json are named game.<id>. if: up to 8 {variable, compare (== != < <= > >=), "
+        "value} or {item, compare, value}. then: 1..16 actions {do, target, value, text, at}: set/add (target "
+        "variable, value), message (text), timer_start/timer_stop (target timer), win/lose (optional text, ends the whole game), "
+        "hide/show (target placement: look, trigger zones and NPC), teleport (target placement), servo (target joint, value = "
+        "degrees or metres), item_give/item_take (target item, value = whole count), level_load (target level ID, optional at = "
+        "placement there). once: run at most one time per level visit; cooldown: at most every N seconds. Example: {\"id\":\"coin1\",\"when\":{\"event\":\"zone_enter\","
+        "\"source\":\"coin1\"},\"then\":[{\"do\":\"add\",\"target\":\"coins\",\"value\":1},{\"do\":\"hide\","
+        "\"target\":\"coin1\"}]}. Undoable.", schema(obj({{"rule", anyObject}}), arr({str("rule")})));
+    add("logic_delete", "Delete a logic variable, timer or rule by id (refused while a rule still uses it). Undoable.",
+        schema(obj({{"kind", enumOf({str("variable"), str("timer"), str("rule")})}, {"id", id}}), arr({str("kind"), str("id")})));
+    add("game_save", "Save the running game (level, player, bodies, zones, doors, rule values and timers, items and game variables) under a slot name "
+        "(a-z, 0-9, - _ .) in the user's save folder (FUHGAME_SAVE_DIR overrides it). The level is not changed.",
+        schema(obj({{"slot", id}}), arr({str("slot")})));
+    add("game_load", "Start a fresh play run of the saved game's level (another level is opened in the editor first) and put "
+        "the saved game of a slot into it, with items and game variables. Refused when the level was changed since saving.", schema(obj({{"slot", id}}), arr({str("slot")})));
+    add("game_saves", "List the save slots of this project.", empty);
+    add("game_restart", "Restart the running play run from the level as it is now (fresh variables, timers and positions).", empty);
+    add("game_logic_set", "Set a logic variable of the running game (debugging; the level is not changed).",
+        schema(obj({{"variable", id}, {"value", obj({{"type", str("number")}})}}), arr({str("variable"), str("value")})));
+    add("game_item_set", "Set how many of an item the player carries in the running game (debugging; clamped to 0..max).",
+        schema(obj({{"item", id}, {"count", obj({{"type", str("number")}})}}), arr({str("item"), str("count")})));
+    const auto gameKind = enumOf({str("variable"), str("timer"), str("item"), str("rule")});
+    add("game_get", "Read the game document (game.json: what lasts across the levels of a game): game-wide variables and "
+        "timers (named game.<id> in every rule), items (id, label, initial, max, hud, usable), game rules with a German sentence "
+        "per rule in ruleTexts, keepLevels, the file and every playable level (path, id, start, open).", empty);
+    add("game_set", "Add or replace (same id) something in game.json and save it at once (no undo; game.json is created and "
+        "named in the manifest on first use). kind variable/timer/rule take the same objects as logic_set_variable/timer/rule; "
+        "kind item: {\"id\":\"key\",\"label\":\"Schlüssel\",\"initial\":0,\"max\":1,\"hud\":true,\"usable\":false} "
+        "(usable puts it on a use key 1-9 for item_use rules). Checked against every level of the project.",
+        schema(obj({{"kind", gameKind}, {"value", anyObject}}), arr({str("kind"), str("value")})));
+    add("game_delete", "Delete a game-wide variable, timer, item or rule from game.json and save it at once (refused while a "
+        "game rule still uses it).", schema(obj({{"kind", gameKind}, {"id", id}}), arr({str("kind"), str("id")})));
+    add("game_options", "Game options in game.json, saved at once. keepLevels: a level left by level_load goes on where it was "
+        "on the next visit (rule state: values, timers, rule runs, hidden things); false: every visit starts it fresh.",
+        schema(obj({{"keepLevels", obj({{"type", str("boolean")}})}}), arr({str("keepLevels")})));
+    add("level_create", "Create an empty level levels/<id>.json, add it to the manifest's levels and save both at once "
+        "(refused with unsaved changes). Open it with level_open.", schema(obj({{"id", id}}), arr({str("id")})));
+    add("level_open", "Open another level of the project (start level or one of levels) by level ID or path for editing; "
+        "refused with unsaved changes. Stops a play run; undo starts empty.", schema(obj({{"id", id}}), arr({str("id")})));
+    add("project_save", "Explicitly save the manifest (if changed) and the open level.", empty);
+    add("project_export", "Export the saved project as a game folder that runs without the editor: the player program, "
+        "game/ (project.json, start level, manifest assets), start.sh/start.bat, LIESMICH.txt and the licence texts. "
+        "folder: absolute path, new or empty, not inside the project. Refused while there are unsaved changes.",
+        schema(obj({{"folder", obj({{"type", str("string")}})}}), arr({str("folder")})));
     return tools;
 }
 std::string handleMcpLine(Session& session, const std::string& line) {

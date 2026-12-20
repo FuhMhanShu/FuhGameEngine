@@ -2,6 +2,7 @@
 #include "document_validation.hpp"
 #include "document_files.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <initializer_list>
@@ -135,6 +136,13 @@ bool validateManifest(const Manifest& manifest, std::string& error) {
         if (!validId(module) || !moduleIds.insert(module).second)
             return fail(error, "Invalid or duplicate module ID: " + module);
     }
+    if (!manifest.game.empty() && !validPath(manifest.game)) return fail(error, "Invalid game document path");
+    if (manifest.levels.size() > 256) return fail(error, "At most 256 levels");
+    std::set<std::string> levelPaths{asciiLower(manifest.startLevel)};
+    for (const auto& level : manifest.levels)
+        if (!validPath(level) || !levelPaths.insert(asciiLower(level)).second)
+            return fail(error, "Invalid or duplicate level path (the start level is listed already): " + level);
+    if (!manifest.levels.empty() && manifest.startLevel.empty()) return fail(error, "Levels need a startLevel");
     std::set<std::string> assetIds;
     std::set<std::string> assetPaths;
     for (const auto& asset : manifest.assets) {
@@ -167,9 +175,13 @@ bool decodeManifest(const std::string& json, Manifest& output, std::string& erro
     if (!version.isNumber() || (version.asNumber() != 1 && version.asNumber() != Manifest::currentFormatVersion))
         return fail(error, "Unsupported project format version");
     const bool legacy = version.asNumber() == 1;
-    if (!exactFields(root, {"formatVersion", "projectId", "name", "engineVersion",
-                            "startLevel", "modules", "assets"}))
-        return fail(error, "Missing or unknown project manifest fields");
+    for (const char* name : {"formatVersion", "projectId", "name", "engineVersion", "startLevel", "modules", "assets"})
+        if (!root.contains(name)) return fail(error, "Missing or unknown project manifest fields");
+    for (const auto& field : root.obj)
+        if (field.first != "formatVersion" && field.first != "projectId" && field.first != "name" &&
+            field.first != "engineVersion" && field.first != "startLevel" && field.first != "modules" &&
+            field.first != "assets" && (legacy || (field.first != "game" && field.first != "levels")))
+            return fail(error, "Missing or unknown project manifest fields");
     if (!root.at("projectId").isString() || !root.at("name").isString() ||
         !root.at("engineVersion").isString() || !root.at("modules").isArray() ||
         !root.at("assets").isArray() ||
@@ -180,6 +192,18 @@ bool decodeManifest(const std::string& json, Manifest& output, std::string& erro
     candidate.name = root.at("name").str;
     candidate.engineVersion = root.at("engineVersion").str;
     candidate.startLevel = root.at("startLevel").asString();
+    if (root.contains("game")) {
+        if (!root.at("game").isString() || root.at("game").str.empty())
+            return fail(error, "game must be the path of the game document");
+        candidate.game = root.at("game").str;
+    }
+    if (root.contains("levels")) {
+        if (!root.at("levels").isArray()) return fail(error, "levels must be a list of level paths");
+        for (const auto& level : root.at("levels").arr) {
+            if (!level.isString()) return fail(error, "levels must be a list of level paths");
+            candidate.levels.push_back(level.str);
+        }
+    }
     if (root.at("startLevel").isString() && candidate.startLevel.empty())
         return fail(error, "Use null for an unset startLevel");
     for (const auto& module : root.at("modules").arr) {
@@ -231,6 +255,11 @@ bool encodeManifest(const Manifest& manifest, std::string& output, std::string& 
     root.obj["name"] = stringValue(manifest.name);
     root.obj["engineVersion"] = stringValue(manifest.engineVersion);
     root.obj["startLevel"] = manifest.startLevel.empty() ? Json{} : stringValue(manifest.startLevel);
+    if (!manifest.game.empty()) root.obj["game"] = stringValue(manifest.game);
+    if (!manifest.levels.empty()) {
+        root.obj["levels"] = arrayValue();
+        for (const auto& level : manifest.levels) root.obj["levels"].arr.push_back(stringValue(level));
+    }
     root.obj["modules"] = arrayValue();
     for (const auto& module : manifest.modules)
         root.obj["modules"].arr.push_back(stringValue(module));
@@ -301,7 +330,18 @@ bool validateReferences(const fs::path& projectRoot, const Manifest& manifest, s
         !resolveProjectFile(root, manifest.startLevel, resolved, error)) return false;
     for (const auto& asset : manifest.assets)
         if (!resolveProjectFile(root, asset.path, resolved, error)) return false;
+    for (const auto& level : manifest.levels)
+        if (!resolveProjectFile(root, level, resolved, error)) return false;
+    if (!manifest.game.empty() && !resolveProjectFile(root, manifest.game, resolved, error)) return false;
     return true;
+}
+
+std::vector<std::string> playableLevels(const Manifest& manifest) {
+    std::vector<std::string> out;
+    if (!manifest.startLevel.empty()) out.push_back(manifest.startLevel);
+    for (const auto& level : manifest.levels)
+        if (std::find(out.begin(), out.end(), level) == out.end()) out.push_back(level);
+    return out;
 }
 
 bool loadManifest(const fs::path& projectRoot, Manifest& output, std::string& error) {

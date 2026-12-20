@@ -1,12 +1,14 @@
 #pragma once
 
 #include <fuhgame/editor/geo_fetch.hpp>
+#include <fuhgame/project/project_export.hpp>
 #include <fuhgame/project/level_scene.hpp>
 #include <fuhgame/project/period_prop.hpp>
 #include <fuhgame/runtime/play_session.hpp>
 #include <fuhglgraphics/command/command.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
 
+#include <map>
 #include <memory>
 #include <istream>
 #include <ostream>
@@ -31,7 +33,10 @@ public:
     void setGeoFetcher(GeoFetcher fetcher) { geoFetcher_ = std::move(fetcher); }
     /// Place-name resolution for geo_import's `place` argument; empty disables it.
     void setGeoResolver(GeoResolver resolver) { geoResolver_ = std::move(resolver); }
+    /// Player program and licence folder for project_export; empty paths refuse it.
+    void setExportSettings(project::ExportSettings settings) { exportSettings_ = std::move(settings); }
     const project::Manifest& manifest() const { return manifest_; }
+    const std::filesystem::path& root() const { return root_; }
     const project::LevelDocument& level() const { return level_; }
     const std::vector<project::LevelPlacement>& placements() const { return placements_; }
     const std::string& selection() const { return selection_; }
@@ -54,6 +59,16 @@ public:
     /// session never changes the document. The GUI drives it with update().
     runtime::PlaySession& play() { return play_; }
     const runtime::PlaySession& play() const { return play_; }
+    /// After the GUI's play().update(): carry out a rule's level switch
+    /// (level_load). Another level is opened in the editor from disk (refused
+    /// while the current one has unsaved changes) and the game goes on there
+    /// with the same game state. Stops the run on failure.
+    bool followLevelLoad(std::string& error);
+    /// Project-relative path of the open level (the start level or one of manifest.levels).
+    const std::string& levelPath() const { return levelPath_; }
+    /// Open another level of the project (startLevel or manifest.levels) from
+    /// disk; refused while the open one has unsaved changes. Clears undo.
+    bool openLevel(const std::string& relativePath, std::string& error);
     /// Borrowed node, invalidated by a successful document edit/open.
     const fuhglgraphics::scene::Node* anchor(const std::string& id) const;
     std::vector<std::string> entityIds(const std::string& id) const;
@@ -61,6 +76,8 @@ public:
     const std::vector<project::PlacedPeriodProp>& periodProps() const;
     /// Bodies and trigger zones (physics.body, trigger.zone) of the current document.
     const std::vector<project::PlacedGameObject>& gameObjects() const;
+    /// NPCs ("npc.agent") of the current document at their rest pose.
+    const std::vector<project::PlacedNpc>& npcs() const;
 
     /// The single command dispatcher. IDs, not runtime handles or paths,
     /// are accepted. Every document mutation, including a command_batch
@@ -95,7 +112,12 @@ private:
     bool commit(const std::string& tool, const fuhglgraphics::io::Json& arguments, State state,
                 std::string selectAfter, std::string& error);
     std::string encodeState(const State& state) const;
+    /// game.json and the level list from disk for a play run (none: no game).
+    bool loadPlayGame(std::string& error);
+    bool startPlay(std::string& error);
     std::filesystem::path root_;
+    std::string levelPath_;
+    std::map<std::string, std::string> playLevels_; ///< level ID -> path of the running game
     project::Manifest manifest_;
     project::LevelDocument level_;
     project::LevelGenerators generators_;
@@ -104,6 +126,7 @@ private:
     fuhglgraphics::command::CommandStack history_;
     GeoFetcher geoFetcher_;
     GeoResolver geoResolver_;
+    project::ExportSettings exportSettings_;
     runtime::PlaySession play_;
     // The last generated world, keyed by its spec and files, so undo/redo and
     // placement edits do not regenerate a town on every command.

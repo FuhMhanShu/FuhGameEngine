@@ -27,6 +27,11 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 21. [Physik prüfen, bevor du spielst](tutorials/21-physik-pruefen.md)
 22. [Der Physik-Parcours zum Ausprobieren](tutorials/22-physik-parcours.md)
 23. [Zwei weitere Physik-Beispiele: Scharniere und Dominos](tutorials/23-scharniere-und-dominos.md)
+24. [Spielregeln: Punkte, Zeit, gewinnen und verlieren](tutorials/24-spielregeln.md)
+25. [Spielstände speichern und laden](tutorials/25-spielstaende.md)
+26. [Wachen, Jäger und Wächter (Figuren)](tutorials/26-figuren.md)
+27. [Dein Spiel weitergeben (Export)](tutorials/27-weitergeben.md)
+28. [Mehrere Level, Gegenstände und Leben](tutorials/28-mehrere-level.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
 
@@ -37,6 +42,8 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 - [Editor-Kamera](concepts/editor-camera.md) – Bedienung, Architektur, Tests und Screenshots
 - [Direkte Objektbearbeitung](concepts/editor-gizmos.md) – Auswahl, Griffe, Raster, Undo und Screenshots
 - [3D-Physik-Ausbau](concepts/physics-engine.md) – Architektur, Bedienung und Abnahmestufen
+- [Spiellogik, Spielstände und Figuren](concepts/game-logic.md) – Regelformat, Laufzeitreihenfolge, Speicherformat, Navigationsgitter
+- [Spiel über mehrere Level](concepts/game-world.md) – `game.json`, Gegenstände, Levelwechsel, `keepLevels`
 - [Projektdatei](concepts/project-manifest.md), [Bausteine (Prefabs)](concepts/prefabs.md), [Level](concepts/levels.md)
 - [Roadmap](roadmap.md), [Anforderungen](requirements.md), [Nachweise](traceability.md), [Referenzprojekte](reference-projects.md)
 - Entscheidungen: [ADRs](adr/), Hardware-Prüfungen: [Spikes](spikes/)

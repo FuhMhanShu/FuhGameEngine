@@ -20,6 +20,10 @@ Anwendung und kein Engine-Quellbaum. Der Dateiname lautet `project.json`.
 }
 ```
 
+- **Spiele aus mehreren Leveln** (nur Version 2, optional): `levels` ist die Liste weiterer
+  spielbarer Level neben `startLevel` (höchstens 256, keine Doppelten, nur mit `startLevel`),
+  `game` der Pfad des Spiel-Dokuments (`game.json`: spielweite Werte, Gegenstände, Regeln).
+  Beide werden nur geschrieben, wenn gesetzt. Siehe [Spiel über mehrere Level](game-world.md).
 - **Version 2** ergänzt je Asset die optionalen Felder `category` (kurze ID,
   höchstens 32 Zeichen) und `tags` (höchstens 12 eindeutige IDs). Sie dienen nur
   dem Finden im Asset-Browser. Eine Datei in Version 1 wird weiter geladen und im

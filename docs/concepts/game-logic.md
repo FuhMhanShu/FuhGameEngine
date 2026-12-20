@@ -1,0 +1,234 @@
+# Spiellogik, Spielstände und Figuren
+
+Stand: 20.12.2026. Diese Seite beschreibt drei Grundlagen, die aus einem begehbaren Level ein
+Spiel machen:
+
+| Teil | Etappe | Code |
+| --- | --- | --- |
+| Regel-Baukasten (Werte, Timer, Wenn-dann-Regeln), Spielzustand, HUD | M5-Grundlage | `project/level_logic`, `runtime/game_logic`, `runtime/play_hud` |
+| Spielstände | M9-Grundlage | `runtime/save_game` |
+| Navigationsgitter und Figuren (NPCs) | M6-Grundlage | `project/game_components` (`npc.agent`), `runtime/npc_agents` |
+
+Alles ist GL-frei und deterministisch. Editor-Play-Sitzung (`runtime::PlaySession`), MCP und
+Player (`tools/player`) benutzen dieselben Klassen. Bedienung für Einsteiger:
+[Tutorial 24](../tutorials/24-spielregeln.md), [25](../tutorials/25-spielstaende.md),
+[26](../tutorials/26-figuren.md). Spiele aus mehreren Leveln mit `game.json`, Gegenständen und
+Levelwechsel: [Spiel über mehrere Level](game-world.md), [Tutorial 28](../tutorials/28-mehrere-level.md).
+
+## Regeln im Level-Dokument
+
+Ein Level (v2) hat optional ein Objekt `logic`. Fehlt es, verhält sich das Level wie bisher.
+
+```json
+"logic": {
+  "variables": [{"id": "found", "initial": 0, "label": "Laternen", "hud": true, "min": 0, "max": 3}],
+  "timers":    [{"id": "clock", "seconds": 90, "autostart": true, "hud": true, "label": "Zeit", "repeat": false}],
+  "rules": [
+    {"id": "take-1", "when": {"event": "zone_enter", "source": "lantern-1"},
+     "then": [{"do": "add", "target": "found", "value": 1}, {"do": "hide", "target": "lantern-1"}]},
+    {"id": "treasure", "when": {"event": "zone_enter", "source": "chest"},
+     "if": [{"variable": "found", "compare": ">=", "value": 3}],
+     "then": [{"do": "win", "text": "Schatz gefunden!"}], "once": true}
+  ]
+}
+```
+
+| Teil | Felder | Grenzen |
+| --- | --- | --- |
+| Variable | `id`, `initial`, `label`, `hud`, optional `min`/`max` | 64 je Level; Startwert wird in [min, max] geklemmt |
+| Timer | `id`, `seconds`, `repeat`, `autostart`, `hud`, `label` | 32; 0,05 … 86 400 s |
+| Regel | `id`, `when`, optional `if`, `then`, `once`, `cooldown` (Sekunden) | 128; 8 Bedingungen, 16 Aktionen; Texte ≤ 200 Byte |
+
+**Ereignisse** (`when.event`, `source`):
+
+| Ereignis | `source` |
+| --- | --- |
+| `start` | – (erster Tick) |
+| `zone_enter`, `zone_exit` | Platzierung mit `trigger.zone` |
+| `zone_stay` | Zone; jeden Tick, solange die Spielfigur drin ist |
+| `zone_use` | Zone; Taste E, während die Spielfigur drin ist |
+| `npc_touch` | Platzierung mit `npc.agent`; Flanke: der Tick, in dem die Berührung beginnt |
+| `timer` | Timer-ID (abgelaufen) |
+| `variable` | Variablen-ID (Wert hat sich geändert) |
+| `item` | Gegenstand (Anzahl hat sich geändert) |
+| `item_use` | benutzbarer Gegenstand (Taste 1–9) |
+
+**Bedingungen** `{variable, compare, value}` oder `{item, compare, value}` mit `==`, `!=`, `<`, `<=`,
+`>`, `>=`; alle müssen gelten. Spielweite Werte und Timer aus `game.json` heißen `game.<id>`.
+
+**Aktionen** (`do`):
+
+| Aktion | Felder | Wirkung |
+| --- | --- | --- |
+| `set`, `add` | `target` Variable, `value` | Wert setzen / addieren (geklemmt) |
+| `message` | `text` (Pflicht) | Meldung im HUD (4 s) und im Protokoll |
+| `timer_start`, `timer_stop` | `target` Timer | Timer neu starten / anhalten |
+| `win`, `lose` | optional `text` | Spiel vorbei; danach läuft keine Regel mehr |
+| `hide`, `show` | `target` Platzierung | Aussehen, Kollision von Epochen-Dingen, Trigger-Zonen und Figur aus/an |
+| `teleport` | `target` Platzierung | Spielfigur dorthin (auf freien Boden ausgerichtet) |
+| `servo` | `target` Gelenk, `value` Grad oder Meter | Servoziel eines Gelenks setzen |
+| `item_give`, `item_take` | `target` Gegenstand, `value` ganze Anzahl | Gegenstand geben / nehmen |
+| `level_load` | `target` Level-ID, optional `at` Platzierung | in ein anderes Level des Spiels wechseln |
+
+`once` heißt: höchstens einmal je Levelbesuch. `cooldown` heißt: höchstens alle N Sekunden.
+
+Das Parsen ist strikt (unbekannte Felder, falsche Typen und unbekannte Referenzen werden
+abgelehnt). `validateLevelLogic` prüft alle Referenzen gegen die **authored** Platzierungen und
+Gelenke des Levels. Wird eine Platzierung oder ein Gelenk gelöscht, entfernen
+`forgetLogicPlacement`/`forgetLogicJoint` die Aktionen darauf, die Regeln, die von ihr ausgelöst
+werden, und Regeln ohne Aktion. `describeLogicRule` liefert den deutschen Satz für Editor und
+`logic_get`.
+
+## Laufzeit (`runtime::GameLogic`)
+
+Pro Fixed-Tick (nach Spielerbewegung, Körpern, Triggern und Figuren):
+
+1. Ereignisse sammeln: `start` (einmal), dann Zonen- und Figurenereignisse dieses Ticks
+   (versteckte Platzierungen werden übersprungen), dann abgelaufene Timer.
+2. Die Warteschlange läuft FIFO ab. Jede passende Regel prüft ihre Bedingungen und führt ihre
+   Aktionen der Reihe nach aus. Ändert eine Aktion eine Variable, wird ein `variable`-Ereignis
+   hinten angestellt.
+3. Budget: höchstens 256 Regelausführungen je Tick (`cascadeLimit`). Wird es überschritten,
+   bricht der Tick ab, `overflowed()` meldet es; der nächste Tick läuft normal weiter.
+4. Nach `win`/`lose` laufen keine Regeln mehr. Play-Sitzung und Player ignorieren dann die
+   Eingabe; Körper bewegen sich weiter. R bzw. `game_restart` startet neu.
+
+`LogicRequests` gibt Teleport, Servoziele und „Verstecktes hat sich geändert“ an den Aufrufer
+zurück. `snapshot()`/`restore()` sichern Werte, Timer, Versteckte, `once`-Zustände, Ergebnis
+und Meldungen.
+
+**HUD** (`runtime::PlayHud`, Batch2D mit Umlauten): Werte und Timer mit `hud: true` oben links
+(Timer auf ganze Sekunden aufgerundet), Meldungen unten mittig (max. 4, 4 s), Ergebnisbanner
+mittig (grün gewonnen, rot verloren, mit „R: nochmal“), auf die Fensterbreite verkleinert. Im
+Editor wird es über die 3D-Ansicht gezeichnet, im Player über das Bild.
+
+### Editor und MCP
+
+| Befehl | Art | Inhalt |
+| --- | --- | --- |
+| `logic_get` | lesen | `logic` plus `ruleTexts` |
+| `logic_set_variable`, `logic_set_timer`, `logic_set_rule` | ändern, Undo | ersetzen (gleiche `id`) oder anhängen |
+| `logic_delete` | ändern, Undo | `kind` (`variable`, `timer`, `rule`) und `id`; benutzte Werte/Timer werden abgelehnt |
+| `game_restart` | Spiel | stoppen und neu starten |
+| `game_logic_set` | Spiel | Variable im laufenden Spiel setzen (Level unverändert) |
+| `game_state` → `logic` | lesen | `outcome`, `outcomeText`, `values`, `timers`, `hud`, `notices` (letzte 10), `hidden`, `overflowed` |
+
+Editor-Seite **Spiel → Spielregeln**: Level-Auswahl, Regelliste als Sätze, ganze Regel, Löschen,
+zwölf Vorlagen (Einsammeln, Ziel, Falle, Punkte-Ziel, Countdown, Begrüßung, Gefangen sowie
+spielweit Aufheben, Tür mit Gegenstand, Ausgang, Leben/Schaden, Heiltrank). Eine Vorlage ist
+ein `command_batch` (fehlende Variable/Timer werden mit angelegt) und damit ein Undo-Schritt.
+
+## Spielstände (`runtime::SaveGame`)
+
+Ein Spielstand ist JSON (`"format": "fuhgame-save"`, `formatVersion` 1):
+
+| Feld | Inhalt |
+| --- | --- |
+| `project`, `level`, `levelFingerprint` | Zugehörigkeit; Fingerprint = FNV-1a-64 über das kodierte Level (16 Hex-Zeichen) |
+| `tick` | Fixed-Tick |
+| `player` | Füße, vertikale Geschwindigkeit, Bodenkontakt |
+| `bodies` | je Körper: Platzierung, Mittelpunkt, Orientierung, Geschwindigkeiten, `lost` |
+| `zones` | je Trigger-Zone: belegt, Anzahl Auslösungen |
+| `doors` | offen-Flags der Dungeon-Türen |
+| `logic` | `GameLogic::snapshot()` |
+| `npcs` (optional) | je Figur: Platzierung, Füße, Blickrichtung, Modus, Patrouillen-Abschnitt, zuletzt gesehen, Berührung |
+| `game` (optional) | bei einem Spiel mit `game.json`: `GameState::snapshot()` (Gegenstände, Spielwerte, gemerkte Level) |
+
+Laden geschieht in einen frisch gestarteten Lauf desselben Levels (`level`; Editor und Player
+starten bzw. öffnen es zuerst): Projekt, Level und
+Fingerprint müssen passen (ein geändertes Level wird mit „The level was changed since this game
+was saved“ abgelehnt), Anzahl und Reihenfolge von Körpern, Zonen, Türen und Figuren müssen
+übereinstimmen. Erst wird alles geprüft, dann übernommen. Kollisionschunks am Speicherort werden
+synchron nachgeladen (`StreamedScene::ensure`).
+
+Dateien: `<Ordner>/<slot>.json`, Slot ist eine ID; Schreiben atomar über `.tmp` und Umbenennen;
+Lesen bis 4 MiB. Ordner: `$FUHGAME_SAVE_DIR/<Projekt>`, sonst `$XDG_DATA_HOME` bzw.
+`~/.local/share/FuhGame/<Projekt>` (Linux), `~/Library/Application Support/FuhGame/<Projekt>`
+(macOS), `%APPDATA%\FuhGame\<Projekt>` (Windows).
+
+Bedienung: Player F5 (Slot `quick`) / F9, Pausenmenü (Esc: Speichern, Laden) und „Weiterspielen“ auf dem Startbild; MCP `game_save`, `game_load`, `game_saves`.
+
+**Nicht gespeichert:** Gelenkbrüche, zur Laufzeit gesetzte Motoren, Klänge. Keine Migration,
+Prüfsumme, Sicherungskopie, Autosave oder Vorschaubild (SAV-2/-3/-6 offen). Generierte Welten
+werden über den Fingerprint des Level-Dokuments gebunden, nicht über `worldHash`.
+
+## Figuren und Navigation (M6-Grundlage)
+
+### Komponente `npc.agent` v1
+
+| Feld | Standard | Bereich |
+| --- | --- | --- |
+| `behavior` | `patrol` | `patrol`, `chase`, `guard` |
+| `speed` | 2 | 0,5 … 8 m/s |
+| `sight` | 8 | 1 … 60 m |
+| `patrol` | `[4, 0, 0]` | je Achse −100 … 100 m, im Knoten-Koordinatensystem (dreht und skaliert mit) |
+| `radius` | 0,4 | 0,2 … 2 m |
+| `height` | 1,8 | 0,5 … 4 m, mindestens der Durchmesser |
+
+Der Knotenursprung sind die Füße. `project::collectNpcs` liefert Ort, Blickrichtung (Yaw, 0 = −Z)
+und den in Weltkoordinaten gedrehten Patrouillenpunkt. Je Platzierung ist höchstens eine Figur
+erlaubt. MCP: `npc_create` (legt `prefabs/game/<behavior>-<n>.json` an und platziert optional).
+
+### Navigationsgitter (`runtime::NavGrid`)
+
+- Zellen 0,5 m, höchstens 192 × 192 (96 × 96 m), zentriert um alle Figuren (Platz und
+  Patrouillenpunkt ± Sicht + 6 m). Gebaut einmal beim Spielstart über die vorhandene Kollision.
+- Flutfüllung von den Startpunkten: Boden per Strahl nach unten (Terrain- und Static-Layer,
+  `|normal.y| ≥ 0,7`), Stufe höchstens 0,45 m, freie Kopfhöhe, Radius-Freiraum in vier
+  Richtungen, keine Wand zwischen Nachbarn (Strahlen auf 0,5 m und 1,2 m Höhe). Diagonalen nur,
+  wenn beide geraden Nachbarn verbunden sind (kein Ecken-Schneiden).
+- A\* mit Oktil-Heuristik, Kosten = Weg + Höhenunterschied, deterministische Reihenfolge,
+  höchstens 12 000 untersuchte Zellen; danach wird der Pfad entlang verbundener Zellen begradigt.
+
+### Verhalten (`runtime::NpcAgents`)
+
+Zustandsmaschine je Figur, ein Schritt pro Fixed-Tick:
+
+| Modus | Bedeutung |
+| --- | --- |
+| `patrol` | zwischen Platz und Patrouillenpunkt; unerreichbares Ziel → Richtungswechsel |
+| `chase` | Spieler gesehen: hinlaufen bis kurz vor die Berührung |
+| `search` | Spieler verloren: zur zuletzt gesehenen Stelle |
+| `return` | zurück zum Platz bzw. zur Patrouille |
+| `idle` | Jäger wartet, Wächter dreht sich zum Spieler |
+
+Sehen: Abstand ≤ `sight`, Höhenunterschied < 3 m, freie Sichtlinie von Augenhöhe (85 %) zur
+Spielerbrust (Terrain/Static). Neuplanung alle 30 Ticks oder wenn sich das Ziel um mehr als 1 m
+bewegt; ein gescheiterter Plan wartet 60 Ticks. Höhe folgt dem Boden per kurzem Strahl.
+Berührung: horizontaler Abstand ≤ Radius + Spielerradius + 0,1 m bei Höhenüberlappung →
+`npc_touch`. Versteckte Figuren (`hide`) stehen still und berühren nicht.
+
+`game_state` zeigt `npcs` (Platzierung, Verhalten, Modus, Füße, `yawDegrees`, `sees`,
+`touching`, `pathPoints`) und `navigation` (Zellgröße, Breite, Tiefe, begehbare Zellen).
+Darstellung (Player und Editor, nur Optik): animierter Mensch aus `gameplay::HumanFigures`
+(bekleideter Avatar aus dem Human-Generator von FuhGlGraphics, Seed = FNV-1a der Platzierungs-ID,
+skaliert auf `height`, CPU-Skinning, Gangzyklus aus der tatsächlich zurückgelegten Strecke je
+Tick; ein Sprung > 2 m, z. B. Laden, stellt ihn in Ruhehaltung) und eine Scheibe im
+Verhaltensfarbton (Wache blau, Jäger rot, Wächter violett). Höchstens 16 Menschen je Lauf;
+weitere Figuren (oder ein fehlgeschlagener Avatar) bleiben Kapsel mit Visier. Im Editor
+zusätzlich ein Pfosten am Patrouillenpunkt.
+
+### Grenzen
+
+- Ein Gitter pro Lauf, beim Start gebaut: kein Streaming je Chunk (AI-3), keine dynamischen
+  Hindernisse (AI-4). Geschlossene Dungeon-Türen bleiben für Figuren Wände; Körper werden
+  ignoriert. Bei Geo-/Seed-Welten zählt nur die beim Start geladene Kollision.
+- Kein Steering/Ausweichen untereinander (AI-5), kein Gehör (AI-6), keine Klick-Bewegung
+  (GEN-R5), keine Debug-Anzeige des Gitters im Editor (AI-10).
+- Figuren sind kinematisch: Sie schieben den Spieler nicht und blockieren ihn nicht.
+- Animation nur Gehen/Stehen: kein Drehen auf der Stelle, Rennen, Fangen oder Blicken
+  (Animationsgraph, Blend-Spaces und Root-Motion kommen mit M7). Die Spielfigur selbst bleibt
+  im Player eine Kapsel (`--human` gibt es in `fuhgame_walk_world`).
+
+## Tests und Beispiele
+
+- `gameplay_logic` (`tests/game_logic_test.cpp`): Dokument-Roundtrip und strikte Validierung,
+  Laufzeit (Klemmen, Sieg, Timer, Kaskadenbudget, Determinismus, Snapshot), Editor-Befehle mit
+  Undo/Redo und Speichern, eine Münzjagd im echten Play-Lauf, die Schatzsuche (früh abgewiesen,
+  Speichern/Laden in der Mitte, geändertes Level abgelehnt), Körper im Spielstand, Navigationsgitter
+  um eine Wand, Sichtlinie, Verfolgen bis zur Berührung, Patrouille, Wächter, NPC-Spielstand,
+  `npc_touch` → verloren, Nachtwache.
+- `gameplay_world` (`tests/game_world_test.cpp`): `game.json`, Level-Liste, Gegenstände, benutzen,
+  `zone_stay` mit `cooldown`, Levelwechsel, `keepLevels` und das Burgabenteuer durchgespielt.
+- Beispiele: `examples/treasure_hunt` (Schatzsuche), `examples/night_watch` (Nachtwache),
+  `examples/castle_quest` (Burgabenteuer, zwei Level); alle laufen in der CI mit `fuhgame_player --once`.

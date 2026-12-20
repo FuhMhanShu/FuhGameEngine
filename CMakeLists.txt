@@ -54,8 +54,10 @@ endif()
 
 add_library(fuhgameengine STATIC src/version.cpp src/fixed_step_clock.cpp src/random_stream.cpp src/configuration.cpp src/platform/application.cpp
     src/entity/registry.cpp src/entity/scene_binding.cpp src/entity/system_schedule.cpp
-    src/physics/collision_world.cpp src/physics/triangle_bvh.cpp src/physics/chunk_collision.cpp src/physics/character_controller.cpp src/physics/dynamic_bodies.cpp src/physics/trigger_zones.cpp src/physics/world.cpp src/physics/static_world_bridge.cpp src/gameplay/third_person_camera.cpp src/gameplay/procedural_avatar.cpp
-    src/project/manifest.cpp src/project/component_schema.cpp src/project/prefab.cpp src/project/scene_prefab.cpp src/project/level.cpp src/project/level_scene.cpp src/project/level_world.cpp src/project/period_prop.cpp src/project/project_template.cpp src/project/game_components.cpp
+    src/physics/collision_world.cpp src/physics/triangle_bvh.cpp src/physics/chunk_collision.cpp src/physics/character_controller.cpp src/physics/dynamic_bodies.cpp src/physics/trigger_zones.cpp src/physics/world.cpp src/physics/static_world_bridge.cpp src/gameplay/third_person_camera.cpp src/gameplay/procedural_avatar.cpp src/gameplay/human_figures.cpp
+    src/project/manifest.cpp src/project/component_schema.cpp src/project/prefab.cpp src/project/scene_prefab.cpp src/project/level.cpp src/project/level_scene.cpp src/project/level_world.cpp src/project/period_prop.cpp src/project/project_template.cpp src/project/game_components.cpp src/project/level_logic.cpp src/project/project_export.cpp src/project/game_definition.cpp
+    src/runtime/game_logic.cpp src/runtime/play_hud.cpp src/runtime/play_menu.cpp src/runtime/save_game.cpp
+    src/runtime/npc_agents.cpp
     src/runtime/play_session.cpp src/runtime/play_objects.cpp src/runtime/play_audio.cpp
     src/editor/session.cpp src/editor/mcp.cpp src/editor/geo_fetch.cpp src/editor/physics_debug.cpp
     src/audio/device.cpp src/audio/mixer.cpp src/audio/sound.cpp src/audio/sound_generator.cpp src/audio/wav_decoder.cpp
@@ -140,6 +142,15 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     target_link_libraries(fuhgame_player PRIVATE FuhGameEngine::fuhgameengine)
     add_executable(fuhgame_editor tools/editor/main.cpp)
     target_link_libraries(fuhgame_editor PRIVATE FuhGameEngine::fuhgameengine)
+    # Licence texts next to the editor: "Spiel exportieren" copies them into every exported game.
+    set(fuhgame_license_dir "$<TARGET_FILE_DIR:fuhgame_editor>/licenses")
+    add_custom_command(TARGET fuhgame_editor POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${fuhgame_license_dir}/third_party/miniaudio" "${fuhgame_license_dir}/third_party/stb"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY.md" "${fuhgame_license_dir}"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/licenses" "${fuhgame_license_dir}/licenses"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/third_party/miniaudio/LICENSE.miniaudio.txt" "${fuhgame_license_dir}/third_party/miniaudio"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb/LICENSE.stb_vorbis.txt" "${fuhgame_license_dir}/third_party/stb"
+        VERBATIM)
     include(CTest)
     if(BUILD_TESTING)
         add_executable(fixed_step_test tests/fixed_step_test.cpp)
@@ -202,6 +213,17 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         add_executable(editor_session_test tests/editor_session_test.cpp)
         target_link_libraries(editor_session_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME editor_session COMMAND editor_session_test "${CMAKE_CURRENT_SOURCE_DIR}/examples/editor_demo"
+            "${CMAKE_CURRENT_SOURCE_DIR}/examples/geo_demo")
+        add_executable(game_logic_test tests/game_logic_test.cpp)
+        target_link_libraries(game_logic_test PRIVATE FuhGameEngine::fuhgameengine)
+        add_test(NAME gameplay_logic COMMAND game_logic_test "${CMAKE_CURRENT_SOURCE_DIR}/examples/editor_demo"
+            "${CMAKE_CURRENT_SOURCE_DIR}/examples/treasure_hunt" "${CMAKE_CURRENT_SOURCE_DIR}/examples/night_watch")
+        add_executable(game_world_test tests/game_world_test.cpp)
+        target_link_libraries(game_world_test PRIVATE FuhGameEngine::fuhgameengine)
+        add_test(NAME gameplay_world COMMAND game_world_test "${CMAKE_CURRENT_SOURCE_DIR}/examples/castle_quest")
+        add_executable(project_export_test tests/project_export_test.cpp)
+        target_link_libraries(project_export_test PRIVATE FuhGameEngine::fuhgameengine)
+        add_test(NAME project_export COMMAND project_export_test "${CMAKE_CURRENT_SOURCE_DIR}/examples/treasure_hunt"
             "${CMAKE_CURRENT_SOURCE_DIR}/examples/geo_demo")
         add_executable(editor_window_test tests/editor_window_test.cpp)
         target_link_libraries(editor_window_test PRIVATE FuhGameEngine::fuhgameengine)

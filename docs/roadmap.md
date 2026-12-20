@@ -1,6 +1,6 @@
 # FuhGameEngine – Roadmap M0–M10
 
-Stand: 15.12.2026. **Universelle Spieleentwicklungsumgebung**, nicht ein einzelnes Spiel.
+Stand: 20.12.2026. **Universelle Spieleentwicklungsumgebung**, nicht ein einzelnes Spiel.
 Die Anforderungs-IDs und Prioritäten in [requirements.md](requirements.md) bleiben maßgeblich.
 Eine Etappe kann teilweise umgesetzt sein, ohne sämtliche Ziele erreicht zu haben.
 Die [Nachweisübersicht](traceability.md) trennt vorhandene Tests von geplanten Abnahmen.
@@ -101,7 +101,7 @@ Details zur Zielplattform siehe [Anforderungen](requirements.md#44-web-plattform
 4. FuhGameEditor-Shell: erste Lieferung mit Projektbrowser, Placement-Viewport, Inspector, Asset-Liste und gemeinsamen GUI-/MCP-Commands; vollständiger Szenenbaum und Import bleiben offen; direkte Gizmos siehe Vertiefung Schritt 3.
 5. Transaktionale Commands, Undo/Redo, Drag-and-Drop sowie unabhängige Play-Sitzung. Geliefert: Command-Stack mit Log, Replay und Batch-Transaktionen, Löschen/Duplizieren von Platzierungen, Geo-Import (Gelände + OSM über Overpass) als Level-Welt, `fuhgame_player` startet die Geo-Welt eines Projekts (Vorgriff auf Schritt 7), isolierte Play-Sitzung im Editor (GUI + MCP), Level ohne Welt spielbar auf flachem Boden, Drag-and-Drop von Prefabs aus dem Asset-Browser in den Viewport (`level_place`).
 6. Modularer Raum-/Dungeongenerator (Upstream) und Generator-/Epochen-Asset-Panels (Editor). Geliefert: Dungeon als Level-Welt (`kind: "dungeon"`, Parameter + Seed im Dokument), `world_set_dungeon`/`world_clear`, Generator-Panel mit allen Parametern, Raumliste und Reroll im Editor, Raum-Overrides (Tag, Raum leeren; an den Raumgraphen gebunden), spielbar in Play-Sitzung und `fuhgame_player` mit Kollision; Schiebetüren, Fackellicht, Spawn-Regeln (Prefabs auf Raum-Sockeln nach Tag/Raumtyp); Spawn-Regeln auch im Editor; Raumtyp-Overrides (FuhGlGraphics `roomTypes`); deutsche Oberfläche mit Reitern „Objekt“, „Welt“, „Räume“, Hilfe und Tastenkürzeln; Epochen-Asset-Panel: Reiter „Dinge“ mit allen 90 Epochen-Objekten (Komponente `prop.period`, `prop_create`), im Editor, in der Play-Sitzung und im Player sichtbar und kollidierbar.
-7. Erster projektgetriebener Laufzeitstart, reproduzierbarer Abnahmetest und Tutorial. Geliefert: zehn [Tutorials](README.md) mit Glossar für Einsteiger (auch Kinder); Startseite im Editor mit „Neues Projekt“ aus Vorlagen (leer, Dungeon) und Projektliste; M3-Abnahme (leeres Projekt → Räume aus Seed → Spawn → Play → Stop → Save/Reload) als Test in `editor_session`.
+7. Erster projektgetriebener Laufzeitstart, reproduzierbarer Abnahmetest und Tutorial. Geliefert: zunächst zehn [Tutorials](README.md) (heute 26) mit Glossar für Einsteiger (auch Kinder); Startseite im Editor mit „Neues Projekt“ aus Vorlagen (leer, Dungeon) und Projektliste; M3-Abnahme (leeres Projekt → Räume aus Seed → Spawn → Play → Stop → Save/Reload) als Test in `editor_session`.
 
 ### M3 – Erweiterung: Prozedurale Seed-Welt (Landschaftsgenerator)
 
@@ -156,7 +156,8 @@ auch für Kinder verständlich sein; komplexe Optionen bleiben freiwillig.
    aktiven GUI-Session verbinden, sofort sichtbare Ergebnisse und Undo.
    Keine konkurrierenden Schreibzugriffe; keine beliebige Code-Ausführung.
 8. **M5 visuelle Logik**, dann **M6 Navigation/Verhalten** gemäß den
-   Lieferkriterien oben. M4-Restarbeiten (z. B. Audio-Backend) bleiben davon
+   Lieferkriterien oben. Grundlagen von M5, M6 und M9 sind geliefert (siehe
+   [unten](#m5-m6-und-m9-grundlagen--stand-20122026)). M4-Restarbeiten (z. B. Audio-Backend) bleiben davon
    unabhängige Runtime-Aufgaben.
 
 ## Physik-Editor: P4-Ausbaustufen
@@ -214,6 +215,85 @@ bleiben bis zur Abnahme des neuen Backends aktiv.
    Hot Reload den Zugriff der Audio-Schiene absichert.
    Offen außerdem: Input-Kontexte, Raycast-Abfragen fürs Gameplay, Debug-Darstellung,
    Drehung der Körper, Schlafzustand und Broadphase für viele Körper (PHY-9: 500 Körper).
+
+## M5, M6, M7, M8, M9 und M10: Grundlagen – Stand 20.12.2026
+
+Damit aus einem begehbaren Level ein Spiel wird, sind von sechs späteren Etappen die Grundlagen
+vorgezogen. Technik: [Spiellogik, Spielstände und Figuren](concepts/game-logic.md); Bedienung:
+Tutorials [24](tutorials/24-spielregeln.md), [25](tutorials/25-spielstaende.md),
+[26](tutorials/26-figuren.md), [28](tutorials/28-mehrere-level.md); mehrere Level:
+[Spiel über mehrere Level](concepts/game-world.md).
+
+1. **M5 – Regel-Baukasten (geliefert, Grundlage).** Werte, Timer und Wenn-dann-Regeln im
+   Level-Dokument (`logic`), strikte Validierung, deterministische Laufzeit `runtime::GameLogic`
+   mit FIFO-Ereignissen und Schrittbudget (256 je Tick), Aktionen Wert/Meldung/Timer/Sieg/
+   Niederlage/Verstecken/Beamen/Servo. Spielzustand gewonnen/verloren mit Neustart (R), HUD in
+   Editor und Player, Editor-Seite „Spielregeln“ mit Vorlagen, `logic_*`- und
+   `game_restart`/`game_logic_set`-Befehle, Beispiel `examples/treasure_hunt`.
+   *Offen:* visueller, typisierter Logikgraph mit Untergraphen (GP-11, ED-11), Breakpoints/Watch
+   (GP-13), registrierbare native Knoten (ED-17), Regeln auf generierte Platzierungen.
+   Abnahme „Schalter/Tür/Timer ohne C++“ ist mit Zone + Servo + Timer machbar; gleiche Ereignisse
+   headless und im Editor sind getestet, im Player per Smoke.
+2. **M6 – Navigation und Figuren (geliefert, Grundlage).** Komponente `npc.agent`
+   (Wache, Jäger, Wächter), Navigationsgitter über die Kollision (0,5 m, A\*, begradigt), Sicht
+   mit Sichtlinie, Zustandsmaschine patrol/chase/search/return, Logik-Ereignis `npc_touch`,
+   `npc_create`, Figuren im Reiter „Spiel“, Vorlage „Gefangen“, Darstellung in Editor und
+   Player, Beispiel `examples/night_watch`. Pfad um Wand und deterministischer Verhaltenstest
+   sind belegt.
+   *Offen:* Gitter pro Chunk und Streaming (AI-3), Türen und dynamische Hindernisse (AI-4),
+   Steering/Ausweichen (AI-5), Gehör (AI-6), Bevölkerung aus der Welt (AI-8), KI-LOD (AI-9),
+   Debug-Anzeige (AI-10), Klick-Bewegung (GEN-R5), Navigation in Dungeons durch Türen.
+3. **M9 – Spielstände (geliefert, Grundlage).** Versionierte JSON-Spielstände (Spieler, Körper,
+   Zonen, Türen, Regeln, Figuren) mit Level-Fingerprint, atomares Schreiben, Slots im
+   Benutzerordner, F5/F9 im Player, `game_save`/`game_load`/`game_saves`.
+   *Offen:* Migrationen (SAV-2), Prüfsumme/Backup/Autosave (SAV-3), Simulationsfelder und
+   Seed-Welt-Hash (SAV-1/-4), Vorschaubild (SAV-6), Gelenkbrüche und Laufzeit-Motoren, Netzwerk
+   (NET-1). Gegenstände und Spielwerte über Level hinweg sind seit Punkt 7 im Spielstand.
+
+4. **M10 – Export (geliefert, Grundlage).** `project_export` und der Knopf **Weitergeben**
+   machen aus dem gespeicherten Projekt einen Spielordner: Player, `game/` nur mit den Dateien
+   des Manifests (plus Sidecar und Hinweisdateien der Asset-Ordner), Startskripte, `LIESMICH.txt`
+   mit Steuerung und Nennung „Powered by FuhGameEngine by FuhMhanShu“, `licenses/` mit allen
+   Lizenztexten. Der Player startet ohne Argument den `game/`-Ordner neben sich. Die Kopie wird
+   zur Probe geladen; CI exportiert die Nachtwache und startet den Ordner. Bedienung:
+   [Tutorial 27](tutorials/27-weitergeben.md).
+   *Offen:* Cook (gebackene/komprimierte Assets, Pak-Datei), Export für andere Betriebssysteme
+   (Cross-Export), Web-Export (W4), Icon/Programmname, signierte Pakete und Installer,
+   reproduzierbare Release-Builds mit Prüfsummen. Alle Level und `game.json` kommen mit (Punkt 7).
+
+5. **M7 – Startbild und Pausenmenü (geliefert, Grundlage).** `runtime::PlayMenu` (GL-frei,
+   getestet) und `PlayHud::drawMenu`: Startbild mit Spielname, Spielen/Weiterspielen/Beenden und
+   Engine-Nennung; Pausenmenü (Esc) mit Weiter, Speichern, Laden, Neu anfangen, Beenden; Tastatur
+   und Maus; die Simulation steht hinter einem Menü still.
+   *Offen:* Einstellungen (HUD-2: Grafik, Audio, Steuerung, Sprache), gestaltbare Menüs aus dem Editor,
+   Gamepad, Lokalisierung (HUD-3).
+
+6. **M7 – Figuren als animierte Menschen (geliefert, Grundlage).** `gameplay::HumanFigures`:
+   pro Figur ein bekleideter Avatar aus dem Human-Generator von FuhGlGraphics (Seed aus der
+   Platzierungs-ID), CPU-Skinning, Gangzyklus aus der echten Bewegung; in Player und Editor,
+   Farbscheibe fürs Verhalten, höchstens 16 Menschen je Lauf.
+   *Offen:* Animationsgraph mit Zuständen und Übergängen, Blend-Spaces (Gehen/Rennen),
+   Root-Motion, Drehen auf der Stelle, Gesten (Fangen, Umsehen), Spielfigur als Mensch im Player,
+   GPU-Skinning und LOD für viele Figuren, eigene Aussehen-Einstellungen im Editor.
+
+7. **M8/M10 – Spiel über mehrere Level, Gegenstände, Leben (geliefert, Grundlage).**
+   Generisch, ohne Genre-Annahmen: `game.json` mit spielweiten Werten, Timern (`game.<id>`),
+   Gegenständen und Spielregeln; Manifest-Liste `levels`; neue Ereignisse `zone_stay`,
+   `zone_use` (E), `item`, `item_use` (Tasten 1–9), Bedingung auf Gegenstände, Aktionen
+   `item_give`/`item_take`/`level_load` (mit Ankunftsort), `cooldown` je Regel; `GameState` über
+   Level hinweg, `keepLevels` (Level gehen beim Wiederkommen weiter), Prüfung des ganzen Spiels
+   (`loadGameProject`), Levelwechsel in Player und Editor, Spielstände über Level hinweg, Export
+   aller Level. Editor: `game_get`/`game_set`/`game_delete`/`game_options`, `level_create`/
+   `level_open`, `game_item_set`, fünf spielweite Vorlagen, Level-Auswahl. Beispiel
+   `examples/castle_quest`, durchgespielt im Test `gameplay_world`.
+   *Offen:* Inventar-Bildschirm, Gegenstände mit eigenen Werten (Haltbarkeit, Ausrüstungsplätze,
+   Stapel), Fähigkeiten und Kampfwerte als Bausteine, Dialoge und Quests, Gegenstände als Körper
+   in der Welt, gemerkte Körper und Türen je Level, Bearbeiten von `game.json` mit Undo und
+   eigener Seite im Editor.
+
+Nächste sinnvolle Schritte: M7 (Animationsgraph, UI-Layouts, Spielfigur als Mensch), M8
+(Inventar-Bildschirm, Dialoge/Quests, Kampfwerte aus den vorhandenen Bausteinen) und M4-Reste
+(Input-Kontexte, Audio-Bedienung im Editor).
 
 Keine weiteren Genres benötigen Anpassungen des Engine-Kerns. Die
 [Referenzprojekte](reference-projects.md) überprüfen die Schnittstellen aus verschiedenen Blickwinkeln.

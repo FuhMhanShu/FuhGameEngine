@@ -5,8 +5,11 @@
 #include <fuhgame/project/level_scene.hpp>
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgame/project/period_prop.hpp>
+#include <fuhgame/runtime/game_logic.hpp>
+#include <fuhgame/runtime/npc_agents.hpp>
 #include <fuhgame/runtime/play_audio.hpp>
 #include <fuhgame/runtime/play_objects.hpp>
+#include <fuhgame/runtime/save_game.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 
@@ -23,7 +26,8 @@ namespace fuhgame::runtime {
 struct PlayInput {
     fuhgl::math::Vec2 move{0.f, 0.f};
     bool jump = false;
-    bool interact = false; ///< edge: open/close the nearest door in reach
+    bool interact = false; ///< edge (E): open/close the nearest door in reach, and "use" for the rules (zone_use)
+    int itemKey = 0;       ///< edge: use key 1 .. 9 (the k-th usable item, item_use); 0 = none
 };
 
 /// The doors of a dungeon at play time. Closed doors are static collision
@@ -54,6 +58,8 @@ public:
     fuhgl::math::Vec3 position(std::size_t door) const noexcept;
     /// Nearest door whose leaf is within `reach` of the feet, or -1.
     int nearest(fuhgl::math::Vec3 feet) const noexcept;
+    /// Save games: open (fully slid, not colliding) or close a door at once.
+    bool setOpen(std::size_t door, bool open, physics::CollisionWorld& collision) noexcept;
     /// Toggle the nearest door; false when none is in reach or it would close
     /// on the body (feet, radius, height).
     bool toggleNear(fuhgl::math::Vec3 feet, float radius, float height, physics::CollisionWorld& collision) noexcept;
@@ -133,6 +139,21 @@ public:
     /// Sounds of "audio.source" components play only while enabled (default off,
     /// so tests and tools stay silent). Set before start(). `device` null = the
     /// real output, else a silent one; a given device must outlive the run.
+    /// The game the levels belong to (game.json; null: none). Set before the
+    /// first start(): it starts a fresh game state, which then lasts across every
+    /// later start() (level switches) until setGame() is called again.
+    void setGame(std::shared_ptr<const project::GameDefinition> game);
+    const project::GameDefinition* game() const noexcept { return game_.get(); }
+    /// Items, game variables and outcome of the whole game (all levels).
+    const GameState& gameState() const noexcept { return gameState_; }
+    /// The next start() puts the player on this placement instead of "spawn"
+    /// (a level_load target); used once. Empty: the level's own start.
+    void setStartPlacement(std::string placement) { startPlacement_ = std::move(placement); }
+    /// A rule asked to switch levels (level_load). The run stands still from
+    /// then on; the host loads that level and calls start() again.
+    const std::optional<LevelLoadRequest>& levelLoad() const noexcept { return levelLoad_; }
+    /// ID of the running level (empty when stopped).
+    const std::string& levelId() const noexcept;
     void setAudio(bool enabled, audio::Device* device = nullptr) noexcept { audioEnabled_ = enabled; audioDevice_ = device; }
     /// Sources and occlusion of the running game; null when stopped or silent.
     const PlayAudio* audio() const noexcept;
@@ -171,14 +192,38 @@ public:
     bool setJointServo(const std::string& id, const std::optional<project::LevelServo>& servo, std::string& error);
     bool setJointSliderMotor(const std::string& id, const std::optional<project::LevelSliderMotor>& motor, std::string& error);
     bool setJointMotor(const std::string& id, const std::optional<project::LevelMotor>& motor, std::string& error);
+    /// NPCs ("npc.agent") and their navigation grid; null when stopped.
+    const NpcAgents* npcs() const noexcept;
+    /// Rules of the level (variables, timers, outcome); null when stopped.
+    const GameLogic* logic() const noexcept;
+    /// Debug/MCP: set a logic variable of the running game (never the level).
+    bool setLogicValue(const std::string& variable, double value, std::string& error);
+    /// Debug/MCP: set how many of an item the player carries.
+    bool setItemCount(const std::string& item, double count, std::string& error);
+    /// "won" or "lost" stop the player's input; bodies keep moving.
+    GameOutcome outcome() const noexcept;
+    /// Save games (M9 basis): take the state of the running game, or put a save
+    /// of the same level (same fingerprint) into it, with the game state (items,
+    /// game variables) when there is a game. Never touches the level file. To load
+    /// a save of another level, start that level (save.levelId) first.
+    bool save(SaveGame& output, std::string& error) const;
+    bool load(const SaveGame& save, std::string& error);
     /// Kick a dynamic body of the running or paused game (runtime only).
     bool pushBody(const std::string& placement, fuhgl::math::Vec3 delta, std::string& error);
 
 private:
     struct State;
+    bool launch(const std::filesystem::path& projectRoot, const project::Manifest& manifest,
+                const project::LevelDocument& level, const project::LevelGenerators& generators,
+                std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world,
+                std::shared_ptr<const project::LevelDungeonContent> dungeon, std::string& error);
     bool streamChunks(std::string& error);
     physics::CharacterController controller_;
     std::unique_ptr<State> state_;
+    std::shared_ptr<const project::GameDefinition> game_;
+    GameState gameState_;
+    std::string startPlacement_;
+    std::optional<LevelLoadRequest> levelLoad_;
     bool paused_ = false;
     bool audioEnabled_ = false;
     audio::Device* audioDevice_ = nullptr;

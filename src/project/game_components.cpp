@@ -73,6 +73,20 @@ bool validateGameAudioSource(const GameAudioSource& source, std::string& error) 
     return true;
 }
 
+bool validateGameNpc(const GameNpc& npc, std::string& error) {
+    error.clear();
+    if (npc.behavior != "patrol" && npc.behavior != "chase" && npc.behavior != "guard")
+        return fail(error, "npc.agent: behavior must be patrol, chase or guard");
+    if (!(npc.speed >= 0.5 && npc.speed <= 8.0)) return fail(error, "npc.agent: speed must be 0.5 .. 8 m/s");
+    if (!(npc.sight >= 1.0 && npc.sight <= 60.0)) return fail(error, "npc.agent: sight must be 1 .. 60 m");
+    for (float v : {npc.patrol.x, npc.patrol.y, npc.patrol.z})
+        if (!(v >= -100.f && v <= 100.f)) return fail(error, "npc.agent: patrol must be -100 .. 100 m per axis");
+    if (!(npc.radius >= 0.2 && npc.radius <= 2.0)) return fail(error, "npc.agent: radius must be 0.2 .. 2 m");
+    if (!(npc.height >= 0.5 && npc.height <= 4.0) || npc.height < 2.0 * npc.radius)
+        return fail(error, "npc.agent: height must be 0.5 .. 4 m and at least the diameter");
+    return true;
+}
+
 bool registerGameComponents(ComponentSchemas& schemas, std::string& error) {
     if (!schemas.add({"physics.body", 1, {
             {"shape", FieldKind::String, stringValue("box"), std::nullopt, std::nullopt},
@@ -114,6 +128,25 @@ bool registerGameComponents(ComponentSchemas& schemas, std::string& error) {
             source.occlusion = fields.at("occlusion").boolean;
             if (!validateGameAudioSource(source, error)) return false;
             if (!registry.emplace<GameAudioSource>(entity, std::move(source))) return fail(error, "audio.source: cannot add component");
+            return true;
+        }, error)) return false;
+    if (!schemas.add({"npc.agent", 1, {
+            {"behavior", FieldKind::String, stringValue("patrol"), std::nullopt, std::nullopt},
+            {"speed", FieldKind::Number, numberValue(2), 0.5, 8.0},
+            {"sight", FieldKind::Number, numberValue(8), 1.0, 60.0},
+            {"patrol", FieldKind::Vec3, vec(4, 0, 0), -100.0, 100.0},
+            {"radius", FieldKind::Number, numberValue(0.4), 0.2, 2.0},
+            {"height", FieldKind::Number, numberValue(1.8), 0.5, 4.0}
+        }}, [](entity::Registry& registry, entity::Entity entity, const Json& fields, std::string& error) {
+            GameNpc npc;
+            npc.behavior = fields.at("behavior").str;
+            npc.speed = fields.at("speed").number;
+            npc.sight = fields.at("sight").number;
+            npc.patrol = toVec(fields.at("patrol"));
+            npc.radius = fields.at("radius").number;
+            npc.height = fields.at("height").number;
+            if (!validateGameNpc(npc, error)) return false;
+            if (!registry.emplace<GameNpc>(entity, std::move(npc))) return fail(error, "npc.agent: cannot add component");
             return true;
         }, error)) return false;
     return schemas.add({"trigger.zone", 1, {
@@ -175,6 +208,33 @@ bool collectAudioSources(const entity::Registry& registry, const LevelInstance& 
             if (!node) return fail(error, "Audio source on entity " + member.first + " without scene node");
             const auto model = worldOf(*node);
             found.push_back({placement.first, member.first, {model(3, 0), model(3, 1), model(3, 2)}, *source});
+        }
+    output = std::move(found);
+    error.clear();
+    return true;
+}
+
+bool collectNpcs(const entity::Registry& registry, const LevelInstance& level,
+                 std::vector<PlacedNpc>& output, std::string& error) {
+    std::vector<PlacedNpc> found;
+    for (const auto& placement : level.placements)
+        for (const auto& member : placement.second.entities) {
+            const auto* npc = registry.get<GameNpc>(member.second);
+            if (!npc) continue;
+            const auto* binding = registry.get<entity::SceneBinding>(member.second);
+            const auto* node = binding ? binding->node() : nullptr;
+            if (!node) return fail(error, "NPC on entity " + member.first + " without scene node");
+            const auto model = worldOf(*node);
+            // Heading from the node's -Z column projected on the ground.
+            const float fx = -model(2, 0), fz = -model(2, 2);
+            const float yaw = (fx * fx + fz * fz) > 1e-8f ? std::atan2(-fx, -fz) : 0.f;
+            // The patrol point turns (and scales) with the node: it is in the node's frame.
+            GameNpc placed = *npc;
+            const auto& p = npc->patrol;
+            placed.patrol = {model(0, 0) * p.x + model(1, 0) * p.y + model(2, 0) * p.z,
+                             model(0, 1) * p.x + model(1, 1) * p.y + model(2, 1) * p.z,
+                             model(0, 2) * p.x + model(1, 2) * p.y + model(2, 2) * p.z};
+            found.push_back({placement.first, member.first, {model(3, 0), model(3, 1), model(3, 2)}, yaw, placed});
         }
     output = std::move(found);
     error.clear();

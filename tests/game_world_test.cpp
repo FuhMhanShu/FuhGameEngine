@@ -1,0 +1,381 @@
+// Games across levels (M8/M10 basis): the game document (game.json), the
+// manifest's level list, game-wide names in level rules, items, "use", zone
+// stays with cooldown, level_load requests and the GameState that a host
+// hands from one level to the next.
+#include <fuhgame/project/game_definition.hpp>
+#include <fuhgame/project/level.hpp>
+#include <fuhgame/project/manifest.hpp>
+#include <fuhgame/runtime/game_logic.hpp>
+#include <fuhgame/runtime/play_session.hpp>
+#include <fuhglgraphics/io/json.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <random>
+#include <string>
+
+using namespace fuhgame;
+namespace fs = std::filesystem;
+using fuhglgraphics::io::Json;
+
+static int failures = 0;
+#define CHECK(cond)                                                                       \
+    do {                                                                                  \
+        if (!(cond)) {                                                                    \
+            std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);          \
+            ++failures;                                                                   \
+        }                                                                                 \
+    } while (0)
+
+static Json parse(const std::string& text) {
+    Json value;
+    std::string error;
+    if (!fuhglgraphics::io::parseJson(text, value, &error)) std::fprintf(stderr, "bad test JSON: %s\n", error.c_str());
+    return value;
+}
+static void write(const fs::path& path, const std::string& text) {
+    fs::create_directories(path.parent_path());
+    std::ofstream(path, std::ios::binary) << text;
+}
+
+static const char* gameJson = R"({"formatVersion":1,
+  "variables":[{"id":"health","initial":100,"min":0,"max":100,"hud":true,"label":"Leben"},{"id":"score"}],
+  "timers":[{"id":"day","seconds":2,"repeat":true,"autostart":true}],
+  "items":[{"id":"key","label":"Schlüssel"},{"id":"potion","label":"Trank","initial":1,"max":3,"usable":true},
+           {"id":"coin","max":999,"hud":false}],
+  "rules":[{"id":"welcome","when":{"event":"start"},"then":[{"do":"message","text":"Los!"}]},
+           {"id":"dead","when":{"event":"variable","source":"game.health"},
+            "if":[{"variable":"game.health","compare":"<=","value":0}],"then":[{"do":"lose","text":"Keine Kraft mehr"}]},
+           {"id":"drink","when":{"event":"item_use","source":"potion"},
+            "then":[{"do":"add","target":"game.health","value":30},{"do":"item_take","target":"potion","value":1}]},
+           {"id":"dawn","when":{"event":"timer","source":"game.day"},"then":[{"do":"add","target":"game.score","value":1}]}]})";
+
+static void documentChecks() {
+    std::string error;
+    project::GameDefinition game;
+    CHECK(project::parseGameDefinition(parse(gameJson), game, error) && project::validateGameDefinition(game, nullptr, error));
+    if (!error.empty()) std::fprintf(stderr, "%s\n", error.c_str());
+    CHECK(game.items.size() == 3 && game.item("potion")->usable && game.item("potion")->maximum == 3);
+    project::GameDefinition again;
+    CHECK(project::parseGameDefinition(project::gameDefinitionJson(game), again, error) && again == game);
+    // Game rules name their own values "game.<id>" and know no placements.
+    auto broken = game;
+    broken.logic.rules[1].when.source = "health";
+    CHECK(!project::validateGameDefinition(broken, nullptr, error) && error.find("game.health") != std::string::npos);
+    broken = game;
+    broken.logic.rules[0].actions = {{"hide", "door", 0, "", ""}};
+    CHECK(!project::validateGameDefinition(broken, nullptr, error) && error.find("placements") != std::string::npos);
+    broken = game;
+    broken.items[1].initial = 5;
+    CHECK(!project::validateGameDefinition(broken, nullptr, error));
+    broken = game;
+    broken.logic.rules[2].actions[1].value = 0.5;
+    CHECK(!project::validateGameDefinition(broken, nullptr, error) && error.find("whole number") != std::string::npos);
+    const std::set<std::string> levels{"hall"};
+    broken = game;
+    broken.logic.rules[0].actions = {{"level_load", "cellar", 0, "", ""}};
+    CHECK(!project::validateGameDefinition(broken, &levels, error) && error.find("cellar") != std::string::npos);
+
+    // A level names game values with "game."; alone it checks only their form.
+    project::LevelLogic level;
+    error.clear();
+    CHECK(project::parseLevelLogic(parse(R"({"rules":[
+        {"id":"pick","when":{"event":"zone_enter","source":"key-1"},"then":[{"do":"item_give","target":"key","value":1},{"do":"hide","target":"key-1"}]},
+        {"id":"open","when":{"event":"zone_use","source":"door"},"if":[{"item":"key","compare":">=","value":1}],
+         "then":[{"do":"item_take","target":"key","value":1},{"do":"level_load","target":"cellar","at":"stairs"}]},
+        {"id":"lava","when":{"event":"zone_stay","source":"lava"},"cooldown":1,"then":[{"do":"add","target":"game.health","value":-25}]}]})"),
+        level, error));
+    if (!error.empty()) std::fprintf(stderr, "%s\n", error.c_str());
+    project::LevelLogic copy;
+    CHECK(project::parseLevelLogic(project::levelLogicJson(level), copy, error) && copy == level);
+    const std::set<std::string> placements{"key-1", "door", "lava"}, joints;
+    CHECK(project::validateLevelLogic(level, placements, joints, error));
+    project::LogicScope scope;
+    scope.placements = &placements;
+    scope.joints = &joints;
+    scope.game = &game;
+    const std::set<std::string> both{"hall", "cellar"};
+    scope.levels = &both;
+    CHECK(project::validateLevelLogic(level, scope, error));
+    scope.levels = &levels;
+    CHECK(!project::validateLevelLogic(level, scope, error) && error.find("cellar") != std::string::npos);
+    scope.levels = &both;
+    auto typo = level;
+    typo.rules[2].actions[0].target = "game.helth";
+    CHECK(project::validateLevelLogic(typo, placements, joints, error)); // form only
+    CHECK(!project::validateLevelLogic(typo, scope, error) && error.find("game.helth") != std::string::npos);
+    typo = level;
+    typo.rules[1].conditions[0].item = "keey";
+    CHECK(!project::validateLevelLogic(typo, scope, error) && error.find("keey") != std::string::npos);
+    typo = level;
+    typo.variables.push_back({"game.x", 0, "", false, std::nullopt, std::nullopt});
+    CHECK(!project::validateLevelLogic(typo, placements, joints, error)); // a level cannot declare game names
+    typo = level;
+    typo.rules[2].cooldown = 5000;
+    CHECK(!project::validateLevelLogic(typo, placements, joints, error));
+    CHECK(project::describeLogicRule(level.rules[2]).find("höchstens alle 1 s") != std::string::npos);
+    CHECK(project::describeLogicRule(level.rules[1]).find("Level \"cellar\" laden") != std::string::npos);
+}
+
+static void manifestChecks() {
+    std::string error, text;
+    project::Manifest manifest;
+    CHECK(project::decodeManifest(R"({"formatVersion":2,"projectId":"dungeon","name":"Kerker","engineVersion":"0.1.0",
+        "startLevel":"levels/hall.json","levels":["levels/cellar.json"],"game":"game.json","modules":[],"assets":[]})",
+        manifest, error));
+    CHECK(manifest.game == "game.json" && manifest.levels.size() == 1);
+    CHECK(project::playableLevels(manifest) == std::vector<std::string>({"levels/hall.json", "levels/cellar.json"}));
+    project::Manifest again;
+    CHECK(project::encodeManifest(manifest, text, error) && project::decodeManifest(text, again, error) &&
+          again.levels == manifest.levels && again.game == manifest.game);
+    auto duplicate = manifest;
+    duplicate.levels.push_back("levels/hall.json");
+    CHECK(!project::validateManifest(duplicate, error));
+    CHECK(!project::decodeManifest(R"({"formatVersion":1,"projectId":"d","name":"D","engineVersion":"0.1.0",
+        "startLevel":null,"game":"game.json","modules":[],"assets":[]})", again, error)); // v1 knows no game
+    project::Manifest plain;
+    CHECK(project::decodeManifest(R"({"formatVersion":2,"projectId":"d","name":"D","engineVersion":"0.1.0",
+        "startLevel":null,"modules":[],"assets":[]})", plain, error) && plain.game.empty() && plain.levels.empty());
+    CHECK(project::encodeManifest(plain, text, error) && text.find("levels") == std::string::npos);
+}
+
+static std::string levelJson(const std::string& id, const std::string& placements, const std::string& logic) {
+    return R"({"formatVersion":2,"id":")" + id + R"(","mode":"authored","authored":[)" + placements +
+           R"(],"generator":null,"overrides":[],"world":null,"logic":)" + logic + "}";
+}
+static std::string placement(const std::string& id, double x) {
+    return R"({"id":")" + id + R"(","prefabAsset":"marker","variantAsset":null,"transform":{"translation":[)" +
+           std::to_string(x) + R"(,0,0],"rotation-degrees":[0,0,0],"scale":[1,1,1]}})";
+}
+
+static void projectChecks(const fs::path& temp) {
+    const auto root = temp / "dungeon";
+    write(root / "project.json", R"({"formatVersion":2,"projectId":"dungeon","name":"Kerker","engineVersion":"0.1.0",
+        "startLevel":"levels/hall.json","levels":["levels/cellar.json"],"game":"game.json","modules":[],
+        "assets":[{"id":"marker","path":"prefabs/marker.json"}]})");
+    write(root / "prefabs/marker.json", R"({"formatVersion":1,"id":"marker","entities":[{"id":"base","parent":null,
+        "components":[{"type":"scene.transform","version":1,"fields":{}}]}]})");
+    write(root / "game.json", gameJson);
+    write(root / "levels/hall.json", levelJson("hall", placement("spawn", 0) + "," + placement("door", 4),
+        R"({"rules":[{"id":"down","when":{"event":"zone_use","source":"door"},"then":[{"do":"level_load","target":"cellar","at":"stairs"}]}]})"));
+    write(root / "levels/cellar.json", levelJson("cellar", placement("stairs", 0),
+        R"({"rules":[{"id":"hurt","when":{"event":"start"},"then":[{"do":"add","target":"game.health","value":-10}]}]})"));
+    std::string error;
+    project::Manifest manifest;
+    project::GameProject game;
+    CHECK(project::loadManifest(root, manifest, error) && project::validateReferences(root, manifest, error));
+    CHECK(project::loadGameProject(root, manifest, game, error));
+    if (!error.empty()) std::fprintf(stderr, "%s\n", error.c_str());
+    CHECK(game.startLevelId == "hall" && game.levelPaths.at("cellar") == "levels/cellar.json" && game.game.items.size() == 3);
+    // A wrong "at" placement, an unknown level or game name is found across documents.
+    write(root / "levels/hall.json", levelJson("hall", placement("spawn", 0) + "," + placement("door", 4),
+        R"({"rules":[{"id":"down","when":{"event":"zone_use","source":"door"},"then":[{"do":"level_load","target":"cellar","at":"nowhere"}]}]})"));
+    CHECK(!project::loadGameProject(root, manifest, game, error) && error.find("nowhere") != std::string::npos);
+    write(root / "levels/hall.json", levelJson("hall", placement("spawn", 0),
+        R"({"rules":[{"id":"x","when":{"event":"start"},"then":[{"do":"set","target":"game.mana","value":1}]}]})"));
+    CHECK(!project::loadGameProject(root, manifest, game, error) && error.find("game.mana") != std::string::npos);
+    write(root / "levels/cellar.json", levelJson("hall", placement("stairs", 0), "{}"));
+    CHECK(!project::loadGameProject(root, manifest, game, error) && error.find("share") != std::string::npos);
+    // Saving the game document round-trips.
+    project::GameDefinition definition;
+    CHECK(project::loadGameDefinition(root, manifest, definition, error));
+    definition.items.push_back({"map", "Karte", 0, 1, true, false});
+    CHECK(project::saveGameDefinition(root, manifest, definition, error));
+    project::GameDefinition loaded;
+    CHECK(project::loadGameDefinition(root, manifest, loaded, error) && loaded == definition);
+}
+
+static void runtimeChecks() {
+    std::string error;
+    project::GameDefinition game;
+    CHECK(project::parseGameDefinition(parse(gameJson), game, error));
+    project::LevelLogic hall, cellar;
+    CHECK(project::parseLevelLogic(parse(R"({"variables":[{"id":"steps"}],"rules":[
+        {"id":"pick","when":{"event":"zone_enter","source":"key-1"},"once":true,"then":[{"do":"item_give","target":"key","value":1},{"do":"hide","target":"key-1"}]},
+        {"id":"got","when":{"event":"item","source":"key"},"then":[{"do":"add","target":"steps","value":1}]},
+        {"id":"locked","when":{"event":"zone_use","source":"door"},"if":[{"item":"key","compare":"<","value":1}],"then":[{"do":"message","text":"Zu!"}]},
+        {"id":"open","when":{"event":"zone_use","source":"door"},"if":[{"item":"key","compare":">=","value":1}],
+         "then":[{"do":"item_take","target":"key","value":1},{"do":"level_load","target":"cellar","at":"stairs"}]},
+        {"id":"lava","when":{"event":"zone_stay","source":"lava"},"cooldown":1,"then":[{"do":"add","target":"game.health","value":-25}]}]})"),
+        hall, error));
+    CHECK(project::parseLevelLogic(parse(R"({"rules":[{"id":"arrive","when":{"event":"start"},"then":[{"do":"add","target":"game.score","value":10}]}]})"),
+        cellar, error));
+    const double dt = 1.0 / 60.0;
+    runtime::GameState state;
+    runtime::GameLogic logic;
+    logic.build(hall, &game, &state);
+    CHECK(state.ready && state.values.at("health") == 100 && state.items.at("potion") == 1);
+    runtime::LogicRequests requests;
+    runtime::LogicInput input;
+    logic.step(1, dt, input, requests);
+    CHECK(state.started && logic.recentMessages() == std::vector<std::string>({"Los!"}));
+    // "use" at the locked door, then the key, then the door again.
+    input.inside = {"door"};
+    input.use = true;
+    logic.step(2, dt, input, requests);
+    CHECK(!requests.levelLoad && logic.recentMessages().back() == "Zu!");
+    input = {};
+    input.zones = {{"key-1", true, false}};
+    logic.step(3, dt, input, requests);
+    CHECK(logic.itemCount("key") == 1 && logic.hidden("key-1") && *logic.value("steps") == 1 && requests.hiddenChanged);
+    CHECK(logic.hudLines() == std::vector<std::string>({"Leben: 100", "Schlüssel: 1", "[1] Trank: 1"}));
+    // Lava: once a second while inside, not every tick.
+    input = {};
+    input.inside = {"lava"};
+    for (int i = 0; i < 90; ++i) logic.step(4 + i, dt, input, requests);
+    CHECK(*logic.value("game.health") == 50);
+    // The potion (use key 1) heals and is used up; without one nothing happens.
+    CHECK(logic.usableItems() == std::vector<std::string>({"potion"}));
+    input = {};
+    input.itemUse = {"potion"};
+    logic.step(100, dt, input, requests);
+    CHECK(*logic.value("game.health") == 80 && logic.itemCount("potion") == 0);
+    logic.step(101, dt, input, requests);
+    CHECK(*logic.value("game.health") == 80);
+    // The game timer counts across ticks (2 s repeat).
+    CHECK(state.values.at("score") == 0);
+    for (int i = 0; i < 30; ++i) logic.step(102 + i, dt, {}, requests);
+    CHECK(state.values.at("score") == 1);
+    // Open the door: key used, level change requested.
+    input = {};
+    input.inside = {"door"};
+    input.use = true;
+    logic.step(200, dt, input, requests);
+    CHECK(requests.levelLoad && requests.levelLoad->level == "cellar" && requests.levelLoad->at == "stairs" &&
+          logic.itemCount("key") == 0);
+    // Save the game state, enter the next level with it: game values stay,
+    // the game's "start" does not repeat, the level's "start" runs.
+    const auto saved = state.snapshot();
+    runtime::GameLogic next;
+    next.build(cellar, &game, &state);
+    next.step(1, dt, {}, requests);
+    CHECK(*next.value("game.health") == 80 && *next.value("game.score") == 11 && !next.value("steps"));
+    CHECK(next.recentMessages().empty()); // "Los!" belongs to the game start only
+    runtime::GameState restored;
+    CHECK(restored.restore(saved, game, error) && restored.values.at("health") == 80 && restored.items.at("key") == 0 &&
+          restored.started);
+    CHECK(!restored.restore(parse(R"({"values":{"mana":1}})"), game, error));
+    // Lose through a game rule, in any level.
+    next.setValue("game.health", 5);
+    project::LevelLogic trap;
+    CHECK(project::parseLevelLogic(parse(R"({"rules":[{"id":"spike","when":{"event":"start"},"then":[{"do":"add","target":"game.health","value":-10}]}]})"),
+        trap, error));
+    runtime::GameLogic third;
+    third.build(trap, &game, &state);
+    third.step(1, dt, {}, requests);
+    CHECK(third.outcome() == runtime::GameOutcome::Lost && third.outcomeText() == "Keine Kraft mehr" && *third.value("game.health") == 0);
+    // Level snapshots stay compatible and restore without touching the game state.
+    const auto levelSave = logic.snapshot();
+    runtime::GameLogic reloaded;
+    runtime::GameState fresh;
+    reloaded.build(hall, &game, &fresh);
+    const bool restoredLevel = reloaded.restore(levelSave, error);
+    if (!restoredLevel) std::fprintf(stderr, "restore: %s\n", error.c_str());
+    CHECK(restoredLevel && *reloaded.value("steps") == 2 && reloaded.hidden("key-1")); // key given and taken
+    // Without a game document everything works as before.
+    runtime::GameLogic alone;
+    alone.build(cellar);
+    alone.step(1, dt, {}, requests);
+    CHECK(alone.itemCount("key") == 0 && alone.usableItems().empty());
+}
+
+// The castle_quest example played through a PlaySession like a host does it:
+// walk, use (E), an item key, a level switch there and back (keepLevels),
+// a save game of the second level and the win.
+static void playChecks(const fs::path& example) {
+    std::string error;
+    project::Manifest manifest;
+    project::GameProject game;
+    CHECK(project::loadManifest(example, manifest, error) && project::loadGameProject(example, manifest, game, error));
+    if (!error.empty()) { std::fprintf(stderr, "%s\n", error.c_str()); ++failures; return; }
+    CHECK(game.game.keepLevels && game.levelPaths.size() == 2);
+    runtime::PlaySession play;
+    play.setGame(std::make_shared<project::GameDefinition>(game.game));
+    // The host's part of a level switch: the target level, placed at `at`.
+    const auto startLevel = [&](const std::string& id) {
+        if (play.levelLoad()) play.setStartPlacement(play.levelLoad()->at);
+        project::LevelDocument level;
+        const bool ok = project::loadLevel(example, game.levelPaths.at(id), manifest, level, error) &&
+                        play.start(example, manifest, level, {}, nullptr, error);
+        if (!ok) std::fprintf(stderr, "start %s: %s\n", id.c_str(), error.c_str());
+        return ok;
+    };
+    const auto tick = [&](runtime::PlayInput input = {}) {
+        if (!play.step(runtime::PlaySession::fixedStep, input, error)) { std::fprintf(stderr, "step: %s\n", error.c_str()); return false; }
+        return true;
+    };
+    const auto inside = [&](const std::string& zone) {
+        const auto zones = play.objects()->playerZones(play.playerFeet(), play.characterSettings());
+        return std::find(zones.begin(), zones.end(), zone) != zones.end();
+    };
+    // Walk toward a placement until the player stands in its trigger zone.
+    const auto walkTo = [&](float x, float z, const std::string& zone) {
+        for (int i = 0; i < 900 && !inside(zone); ++i) {
+            const auto feet = play.playerFeet();
+            const float dx = x - feet.x, dz = z - feet.z, d = std::sqrt(dx * dx + dz * dz);
+            runtime::PlayInput input;
+            if (d > 1e-3f) input.move = {dx / d, dz / d};
+            if (!tick(input)) return false;
+        }
+        return inside(zone);
+    };
+    const auto use = [&] { runtime::PlayInput input; input.interact = true; return tick(input); };
+    const auto& state = play.gameState();
+    CHECK(startLevel("courtyard") && tick());
+    CHECK(play.levelId() == "courtyard" && state.values.at("health") == 100 && state.items.at("key") == 0);
+    // Key chest (E), the fire hurts once a second, the potion (key 1) heals.
+    CHECK(walkTo(7, -6, "key-chest") && use() && state.items.at("key") == 1);
+    CHECK(use() && state.items.at("key") == 1); // "once": the chest is empty now
+    CHECK(walkTo(0, -11, "fire"));
+    for (int i = 0; i < 70; ++i) tick();
+    const double burnt = state.values.at("health");
+    CHECK(burnt <= 60 && burnt >= 40);
+    CHECK(walkTo(-7, -6, "potion-1") && tick() && state.items.at("potion") == 1 && play.logic()->hidden("potion-1"));
+    { runtime::PlayInput input; input.itemKey = 1; CHECK(tick(input)); }
+    CHECK(state.items.at("potion") == 0 && state.values.at("health") == std::min(100.0, burnt + 40));
+    // The gate with the key: a level switch request; the run stands still until the host acts.
+    CHECK(walkTo(0, -22, "gate") && use() && play.levelLoad() && play.levelLoad()->level == "cellar" &&
+          play.levelLoad()->at == "stairs" && state.items.at("key") == 0);
+    const auto waiting = play.ticks();
+    CHECK(tick() && play.ticks() == waiting);
+    CHECK(startLevel("cellar") && !play.levelLoad() && play.levelId() == "cellar");
+    const double health = state.values.at("health");
+    CHECK(tick() && state.values.at("health") == health && std::abs(play.playerFeet().z) < 2.f);
+    // Two coin sacks, a save game, the third sack.
+    CHECK(walkTo(-6, -6, "coin-1") && tick() && walkTo(6, -6, "coin-2") && tick() && state.items.at("coin") == 2);
+    runtime::SaveGame save;
+    CHECK(play.save(save, error) && save.levelId == "cellar" && save.game.isObject());
+    runtime::SaveGame reread;
+    CHECK(runtime::parseSaveGame(runtime::saveGameJson(save), reread, error) && reread.game.isObject());
+    CHECK(walkTo(0, -12, "coin-3") && tick() && state.items.at("coin") == 3);
+    // Up the trapdoor and back: both levels go on where they were (keepLevels).
+    CHECK(walkTo(0, 4, "exit") && use() && play.levelLoad() && play.levelLoad()->level == "courtyard");
+    CHECK(startLevel("courtyard") && tick() && play.logic()->hidden("potion-1") && *play.logic()->value("unlocked") == 1);
+    CHECK(std::abs(play.playerFeet().z + 17.f) < 2.f); // at "gate-back"
+    CHECK(walkTo(0, -22, "gate") && use() && play.levelLoad() && play.levelLoad()->level == "cellar");
+    CHECK(startLevel("cellar") && tick() && play.logic()->hidden("coin-3") && state.items.at("coin") == 3);
+    CHECK(walkTo(0, -19, "treasure") && use() && play.outcome() == runtime::GameOutcome::Won);
+    // The save of the cellar: two sacks again, the game goes on.
+    CHECK(startLevel("cellar") && play.load(reread, error) && state.items.at("coin") == 2 &&
+          play.outcome() == runtime::GameOutcome::Playing && !play.logic()->hidden("coin-3"));
+    if (!error.empty()) std::fprintf(stderr, "%s\n", error.c_str());
+}
+
+int main(int argc, char** argv) {
+    const auto temp = fs::temp_directory_path() / ("fuhgame-world-" + std::to_string(std::random_device{}()));
+    documentChecks();
+    manifestChecks();
+    projectChecks(temp);
+    runtimeChecks();
+    if (argc > 1) playChecks(argv[1]);
+    std::error_code ignored;
+    fs::remove_all(temp, ignored);
+    if (failures) std::fprintf(stderr, "%d check(s) failed\n", failures);
+    else std::puts("game world: game document, levels, items, use, cooldowns and level changes passed");
+    return failures ? 1 : 0;
+}

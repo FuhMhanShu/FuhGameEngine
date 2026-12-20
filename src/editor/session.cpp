@@ -75,7 +75,8 @@ bool mutating(const std::string& tool) {
     return tool == "material_set_preset" || tool == "body_set_material" || tool == "body_set_collider" || tool == "body_set_properties" || tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
         tool == "level_snap_to_ground" || tool == "level_place" || tool == "world_set_dungeon" || tool == "world_clear" ||
         tool == "level_set_camera" || tool == "level_set_ambience" || tool == "joint_create" || tool == "joint_set_geometry" || tool == "joint_delete" || tool == "joint_set_motor" || tool == "joint_set_slider_motor" || tool == "joint_set_servo" || tool == "joint_set_spring" || tool == "joint_set_break" ||
-        tool == "dungeon_room_override" || tool == "dungeon_spawn_rules";
+        tool == "dungeon_room_override" || tool == "dungeon_spawn_rules" ||
+        tool == "logic_set_variable" || tool == "logic_set_timer" || tool == "logic_set_rule" || tool == "logic_delete";
 }
 const char* actionName(fuhglgraphics::command::LogEntry::Action action) {
     using Action = fuhglgraphics::command::LogEntry::Action;
@@ -107,6 +108,7 @@ struct Session::Runtime {
     LevelInstance instance;
     std::vector<PlacedPeriodProp> props;
     std::vector<PlacedGameObject> games;
+    std::vector<PlacedNpc> npcs;
 };
 /// One undoable project edit: complete before/after snapshots of the level
 /// document and manifest (no runtime handles), plus the selection at both
@@ -167,6 +169,7 @@ bool Session::prepare(const State& state, const std::filesystem::path& root,
                           candidate->bindings, candidate->graph, candidate->instance, error) ||
         !bakeLevelPeriodProps(candidate->registry, candidate->instance, candidate->props, error) ||
         !collectGameObjects(candidate->registry, candidate->instance, candidate->games, error) ||
+        !collectNpcs(candidate->registry, candidate->instance, candidate->npcs, error) ||
         !fuhgame::runtime::PlayObjects::validateJoints(candidate->games, state.level.joints, error)) return false;
     if (state.level.world && state.level.world->kind == LevelWorldKind::Dungeon) {
         auto encoded = io::writeJson(dungeonDocumentJson(*state.level.world), 0);
@@ -218,11 +221,59 @@ bool Session::open(const std::filesystem::path& root, std::string& error, LevelG
         return false;
     }
     play_.stop();
+    levelPath_ = state.manifest.startLevel;
     root_ = std::move(canonicalRoot); manifest_ = std::move(state.manifest); level_ = std::move(state.level);
     runtime_ = std::move(runtime); placements_ = std::move(placements);
     savedState_ = encodeState({level_, manifest_}); history_.clear(); history_.clearLog();
     selection_ = placements_.empty() ? "" : placements_.front().id;
     return true;
+}
+bool Session::openLevel(const std::string& relativePath, std::string& error) {
+    if (!runtime_) return fail(error, "No project open");
+    const auto levels = playableLevels(manifest_);
+    if (std::find(levels.begin(), levels.end(), relativePath) == levels.end())
+        return fail(error, "Not a level of this project (startLevel or levels): " + relativePath);
+    if (dirty()) return fail(error, "The open level has unsaved changes: project_save first");
+    State state{{}, manifest_};
+    std::vector<LevelPlacement> placements;
+    std::unique_ptr<Runtime> runtime;
+    if (!loadLevel(root_, relativePath, manifest_, state.level, error) || !prepare(state, root_, runtime, placements, error))
+        return false;
+    level_ = std::move(state.level); runtime_ = std::move(runtime); placements_ = std::move(placements);
+    levelPath_ = relativePath;
+    savedState_ = encodeState({level_, manifest_}); history_.clear(); history_.clearLog();
+    selection_ = placements_.empty() ? "" : placements_.front().id;
+    return true;
+}
+bool Session::loadPlayGame(std::string& error) {
+    playLevels_.clear();
+    std::shared_ptr<const GameDefinition> game;
+    if (!manifest_.game.empty() || !manifest_.levels.empty()) {
+        GameProject project;
+        if (!loadGameProject(root_, manifest_, project, error)) return fail(error, "The game cannot start: " + error);
+        playLevels_ = std::move(project.levelPaths);
+        game = std::make_shared<GameDefinition>(std::move(project.game));
+    }
+    play_.setGame(std::move(game));
+    return true;
+}
+bool Session::startPlay(std::string& error) {
+    play_.stop();
+    return loadPlayGame(error) && play_.start(root_, manifest_, level_, generators_, world(), dungeon(), error);
+}
+bool Session::followLevelLoad(std::string& error) {
+    if (!play_.running() || !play_.levelLoad()) return true;
+    const auto request = *play_.levelLoad();
+    if (request.level != level_.id) {
+        const auto found = playLevels_.find(request.level);
+        if (found == playLevels_.end()) { play_.stop(); return fail(error, "Unknown level " + request.level); }
+        if (!openLevel(found->second, error)) {
+            play_.stop();
+            return fail(error, "Level switch to " + request.level + ": " + error);
+        }
+    }
+    play_.setStartPlacement(request.at);
+    return play_.start(root_, manifest_, level_, generators_, world(), dungeon(), error);
 }
 bool Session::dirty() const {
     if (!runtime_) return false;
@@ -269,6 +320,10 @@ const std::vector<PlacedPeriodProp>& Session::periodProps() const {
 const std::vector<PlacedGameObject>& Session::gameObjects() const {
     static const std::vector<PlacedGameObject> none;
     return runtime_ ? runtime_->games : none;
+}
+const std::vector<PlacedNpc>& Session::npcs() const {
+    static const std::vector<PlacedNpc> none;
+    return runtime_ ? runtime_->npcs : none;
 }
 std::vector<std::string> Session::entityIds(const std::string& id) const {
     std::vector<std::string> ids;
@@ -435,6 +490,7 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
             [&](const auto& item) { return item.id == args.at("id").str; });
         if (joint == document.joints.end()) return fail(error, "Unknown joint");
         response = levelJointJson(*joint);
+        forgetLogicJoint(document.logic, joint->id);
         document.joints.erase(joint);
         selectAfter = selection_;
         return true;
@@ -546,6 +602,8 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         if (!existing) return fail(error, "Unknown placement");
         if (authored != document.authored.end()) {
             document.authored.erase(authored);
+            for (const auto& joint : document.joints)
+                if (joint.a == existing->id || joint.b == existing->id) forgetLogicJoint(document.logic, joint.id);
             // The complete before/after document restores connections on undo.
             document.joints.erase(std::remove_if(document.joints.begin(), document.joints.end(),
                 [&](const auto& joint) { return joint.a == existing->id || joint.b == existing->id; }), document.joints.end());
@@ -555,6 +613,7 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
                 auto& rules=joint.servo->actions;
                 rules.erase(std::remove_if(rules.begin(),rules.end(),[&](const auto& rule){return rule.trigger==existing->id;}),rules.end());
             }
+            forgetLogicPlacement(document.logic, existing->id);
         } else overrideGenerated(std::nullopt); // Removal override; the ID stays reserved.
         response = object({{"deleted", stringValue(existing->id)}});
         return true;
@@ -637,6 +696,51 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         if (!next.valid()) return fail(error, "level_set_ambience: weather clear, cloudy, rain or storm (or none); timeOfDay 0..24; wind 0..1");
         document.ambience = next;
         response = object({{"ambience", levelAmbienceJson(next)}});
+        return true;
+    }
+    // Game rules (M5): replace an item with the same ID or append it; validated with the whole level.
+    if (tool == "logic_set_variable" && exactFields(args, {"variable"})) {
+        LogicVariable item;
+        if (!parseLogicVariable(args.at("variable"), item, error)) return false;
+        auto& list = document.logic.variables;
+        auto found = std::find_if(list.begin(), list.end(), [&](const auto& v) { return v.id == item.id; });
+        if (found != list.end()) *found = item; else list.push_back(item);
+        response = object({{"variable", logicVariableJson(item)}});
+        return true;
+    }
+    if (tool == "logic_set_timer" && exactFields(args, {"timer"})) {
+        LogicTimer item;
+        if (!parseLogicTimer(args.at("timer"), item, error)) return false;
+        auto& list = document.logic.timers;
+        auto found = std::find_if(list.begin(), list.end(), [&](const auto& v) { return v.id == item.id; });
+        if (found != list.end()) *found = item; else list.push_back(item);
+        response = object({{"timer", logicTimerJson(item)}});
+        return true;
+    }
+    if (tool == "logic_set_rule" && exactFields(args, {"rule"})) {
+        LogicRule item;
+        if (!parseLogicRule(args.at("rule"), item, error)) return false;
+        auto& list = document.logic.rules;
+        auto found = std::find_if(list.begin(), list.end(), [&](const auto& v) { return v.id == item.id; });
+        if (found != list.end()) *found = item; else list.push_back(item);
+        response = object({{"rule", logicRuleJson(item)}, {"text", stringValue(describeLogicRule(item))}});
+        return true;
+    }
+    if (tool == "logic_delete" && exactFields(args, {"kind", "id"}) && args.at("kind").isString() && args.at("id").isString()) {
+        const auto& kind = args.at("kind").str;
+        const auto& id = args.at("id").str;
+        auto erase = [&](auto& list) {
+            const auto before = list.size();
+            list.erase(std::remove_if(list.begin(), list.end(), [&](const auto& v) { return v.id == id; }), list.end());
+            return list.size() != before;
+        };
+        bool removed = false;
+        if (kind == "variable") removed = erase(document.logic.variables);
+        else if (kind == "timer") removed = erase(document.logic.timers);
+        else if (kind == "rule") removed = erase(document.logic.rules);
+        else return fail(error, "logic_delete: kind must be variable, timer or rule");
+        if (!removed) return fail(error, "logic_delete: no " + kind + " " + id);
+        response = object({{"deleted", object({{"kind", stringValue(kind)}, {"id", stringValue(id)}})}});
         return true;
     }
     if (tool == "world_clear" && args.isObject() && args.size() == 0) {
@@ -1041,9 +1145,11 @@ bool Session::propCreate(const Json& args, Json& response, std::string& error) {
 bool Session::gameCreate(const std::string& tool, const Json& args, Json& response, std::string& error) {
     namespace fs = std::filesystem;
     const bool isBody = tool == "body_create";
+    const bool isNpc = tool == "npc_create";
     if (!args.isObject()) return fail(error, tool + ": arguments must be an object");
     const std::set<std::string> allowed = isBody
         ? std::set<std::string>{"shape", "size", "mass", "bounce", "friction", "ccd", "stationary", "id", "translation"}
+        : isNpc ? std::set<std::string>{"behavior", "speed", "sight", "patrol", "radius", "height", "id", "translation"}
         : std::set<std::string>{"size", "once", "message", "who", "id", "translation"};
     for (const auto& member : args.obj)
         if (!allowed.count(member.first)) return fail(error, tool + ": unknown argument " + member.first);
@@ -1068,7 +1174,23 @@ bool Session::gameCreate(const std::string& tool, const Json& args, Json& respon
     const auto vec = [](const std::array<double, 3>& v) { return vector({v[0], v[1], v[2]}); };
     std::string base;
     Json fields;
-    if (isBody) {
+    if (isNpc) {
+        GameNpc npc;
+        if (args.contains("behavior")) {
+            if (!args.at("behavior").isString()) return fail(error, "npc_create: behavior must be patrol, chase or guard");
+            npc.behavior = args.at("behavior").str;
+        }
+        if (!number("speed", npc.speed) || !number("sight", npc.sight) || !number("radius", npc.radius) ||
+            !number("height", npc.height)) return false;
+        std::array<double, 3> patrol{4.0, 0.0, 0.0};
+        if (args.contains("patrol") && !three("patrol", patrol)) return false;
+        npc.patrol = {float(patrol[0]), float(patrol[1]), float(patrol[2])};
+        if (!validateGameNpc(npc, error)) return fail(error, "npc_create: " + error.substr(error.find(':') + 2));
+        base = npc.behavior;
+        fields = object({{"behavior", stringValue(npc.behavior)}, {"speed", numberValue(npc.speed)},
+                         {"sight", numberValue(npc.sight)}, {"patrol", vec(patrol)}, {"radius", numberValue(npc.radius)},
+                         {"height", numberValue(npc.height)}});
+    } else if (isBody) {
         GameBody body;
         if (!args.contains("shape") || !args.at("shape").isString()) return fail(error, "body_create: shape (box, ball, capsule or cylinder) is required");
         body.shape = args.at("shape").str;
@@ -1115,7 +1237,8 @@ bool Session::gameCreate(const std::string& tool, const Json& args, Json& respon
     }
     auto components = arrayValue();
     components.arr.push_back(object({{"type", stringValue("scene.transform")}, {"version", numberValue(1)}, {"fields", objectValue()}}));
-    components.arr.push_back(object({{"type", stringValue(isBody ? "physics.body" : "trigger.zone")}, {"version", numberValue(1)},
+    components.arr.push_back(object({{"type", stringValue(isBody ? "physics.body" : isNpc ? "npc.agent" : "trigger.zone")},
+                                     {"version", numberValue(1)},
                                      {"fields", fields}}));
     auto entities = arrayValue();
     entities.arr.push_back(object({{"id", stringValue("base")}, {"parent", Json{}}, {"components", components}}));
@@ -1332,12 +1455,96 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
                     {"placement", stringValue(all[i].placement)}, {"text", stringValue(all[i].text)}}));
             result.obj["messages"] = std::move(messages);
         }
+        if (const auto* npcs = play_.npcs(); npcs && npcs->count()) {
+            auto list = arrayValue();
+            const auto round2 = [](float v) { return numberValue(std::round(double(v) * 100.0) / 100.0); };
+            for (std::size_t i = 0; i < npcs->count(); ++i) {
+                const auto& a = npcs->agent(i);
+                auto feet = arrayValue();
+                feet.arr = {round2(a.feet.x), round2(a.feet.y), round2(a.feet.z)};
+                list.arr.push_back(object({{"placement", stringValue(a.placement)}, {"behavior", stringValue(a.npc.behavior)},
+                    {"mode", stringValue(runtime::npcModeName(a.mode))}, {"feet", feet},
+                    {"yawDegrees", numberValue(std::round(double(a.yaw) * 1800.0 / 3.14159265358979) / 10.0)},
+                    {"sees", boolean(a.sees)}, {"touching", boolean(a.touching)},
+                    {"pathPoints", numberValue(double(a.path.size() > a.next ? a.path.size() - a.next : 0))}}));
+            }
+            result.obj["npcs"] = std::move(list);
+            result.obj["navigation"] = object({{"cellMeters", numberValue(runtime::NavGrid::cell)},
+                {"width", numberValue(npcs->grid().width())}, {"depth", numberValue(npcs->grid().depth())},
+                {"walkable", numberValue(double(npcs->grid().walkableCount()))}});
+        }
+        if (const auto* logic = play_.logic(); logic && !logic->empty()) {
+            auto values = objectValue(), timers = objectValue(), hud = arrayValue(), notices = arrayValue(), hidden = arrayValue();
+            for (const auto& v : logic->document().variables) values.obj[v.id] = numberValue(logic->value(v.id).value_or(0));
+            for (const auto& t : logic->document().timers)
+                timers.obj[t.id] = object({{"running", boolean(logic->timerRunning(t.id))},
+                    {"remaining", numberValue(std::round(logic->timerRemaining(t.id) * 1000.0) / 1000.0)}});
+            for (const auto& line : logic->hudLines()) hud.arr.push_back(stringValue(line));
+            const auto& all = logic->notices();
+            for (std::size_t i = all.size() > 10 ? all.size() - 10 : 0; i < all.size(); ++i)
+                notices.arr.push_back(object({{"tick", numberValue(double(all[i].tick))}, {"text", stringValue(all[i].text)},
+                                              {"rule", stringValue(all[i].rule)}}));
+            for (const auto& id : logic->hiddenPlacements()) hidden.arr.push_back(stringValue(id));
+            result.obj["logic"] = object({{"outcome", stringValue(runtime::gameOutcomeName(logic->outcome()))},
+                {"outcomeText", logic->outcomeText().empty() ? Json{} : stringValue(logic->outcomeText())},
+                {"values", values}, {"timers", timers}, {"hud", hud}, {"notices", notices}, {"hidden", hidden},
+                {"overflowed", boolean(logic->overflowed())}});
+        }
+        if (play_.running()) result.obj["level"] = stringValue(play_.levelId());
+        if (const auto* game = play_.running() ? play_.game() : nullptr) {
+            const auto& g = play_.gameState();
+            auto values = objectValue(), items = objectValue(), timers = objectValue(), usable = arrayValue();
+            for (const auto& v : g.values) values.obj[v.first] = numberValue(v.second);
+            for (const auto& item : game->items) items.obj[item.id] = numberValue(g.items.count(item.id) ? g.items.at(item.id) : 0);
+            for (const auto& t : g.timers)
+                timers.obj[t.first] = object({{"running", boolean(t.second.running)},
+                    {"remaining", numberValue(std::round(t.second.remaining * 1000.0) / 1000.0)}});
+            if (const auto* logic = play_.logic())
+                for (const auto& id : logic->usableItems()) usable.arr.push_back(stringValue(id));
+            result.obj["game"] = object({{"values", values}, {"timers", timers}, {"items", items}, {"useKeys", usable},
+                {"elapsed", numberValue(std::round(g.elapsed * 1000.0) / 1000.0)},
+                {"outcome", stringValue(runtime::gameOutcomeName(g.outcome))}});
+        }
         return result;
     };
     if (tool == "game_state" && args.size() == 0) {
     } else if (tool == "game_play" && args.size() == 0) {
         if (play_.running()) return fail(error, "Already playing; game_stop first");
-        if (!play_.start(root_, manifest_, level_, generators_, world(), dungeon(), error)) return false;
+        if (!startPlay(error)) return false;
+    } else if (tool == "game_restart" && args.size() == 0) {
+        if (!play_.running()) return fail(error, "Not playing");
+        if (!startPlay(error)) return false; // a fresh game in the open level
+    } else if (tool == "game_item_set" && exactFields(args, {"item", "count"}) && args.at("item").isString() &&
+               args.at("count").isNumber()) {
+        if (!play_.setItemCount(args.at("item").str, args.at("count").number, error)) return false;
+    } else if (tool == "game_logic_set" && exactFields(args, {"variable", "value"}) && args.at("variable").isString() &&
+               args.at("value").isNumber()) {
+        if (!play_.setLogicValue(args.at("variable").str, args.at("value").number, error)) return false;
+    } else if ((tool == "game_save" || tool == "game_load") && exactFields(args, {"slot"}) && args.at("slot").isString()) {
+        const auto folder = runtime::saveGameDirectory(manifest_.projectId);
+        if (tool == "game_save") {
+            runtime::SaveGame save;
+            if (!play_.save(save, error) || !runtime::writeSaveGame(folder, args.at("slot").str, save, error)) return false;
+        } else {
+            runtime::SaveGame save;
+            if (!runtime::readSaveGame(folder, args.at("slot").str, save, error)) return false;
+            // A save always loads into a fresh run of its level (opened in the editor if it is another one).
+            play_.stop();
+            if (!loadPlayGame(error)) return false;
+            if (save.levelId != level_.id) {
+                const auto found = playLevels_.find(save.levelId);
+                if (found == playLevels_.end()) return fail(error, "The save game belongs to another level: " + save.levelId);
+                if (!openLevel(found->second, error)) return false;
+            }
+            if (!play_.start(root_, manifest_, level_, generators_, world(), dungeon(), error)) return false;
+            if (!play_.load(save, error)) { play_.stop(); return false; }
+        }
+    } else if (tool == "game_saves" && args.size() == 0) {
+        auto slots = arrayValue();
+        for (const auto& slot : runtime::listSaveGames(runtime::saveGameDirectory(manifest_.projectId)))
+            slots.arr.push_back(stringValue(slot));
+        response = object({{"saves", slots}});
+        return true;
     } else if (tool == "game_stop" && args.size() == 0) {
         if (!play_.running()) return fail(error, "Not playing");
         play_.stop();
@@ -1361,7 +1568,8 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
         if (!parseLevelServo(args.at("servo"),servo,error) || !play_.setJointServo(args.at("id").str,servo,error)) return false;
     } else if (tool == "game_step") {
         for (const auto& member : args.obj)
-            if (member.first != "ticks" && member.first != "move" && member.first != "jump" && member.first != "interact")
+            if (member.first != "ticks" && member.first != "move" && member.first != "jump" && member.first != "interact" &&
+                member.first != "item")
                 return fail(error, "game_step: unknown argument " + member.first);
         const auto& ticks = args.at("ticks");
         if (!ticks.isNumber() || std::trunc(ticks.number) != ticks.number || ticks.number < 1 || ticks.number > 600)
@@ -1382,10 +1590,17 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
             if (args.at("interact").type != Json::Type::Bool) return fail(error, "game_step: interact must be a boolean");
             input.interact = args.at("interact").boolean;
         }
+        if (args.contains("item")) {
+            const auto& item = args.at("item");
+            if (!item.isNumber() || std::trunc(item.number) != item.number || item.number < 1 || item.number > 9)
+                return fail(error, "game_step: item must be a use key 1..9");
+            input.itemKey = int(item.number);
+        }
         // Single-stepping is how a paused game is advanced; it works either way.
         for (int i = 0; i < int(ticks.number); ++i) {
-            if (!play_.step(runtime::PlaySession::fixedStep, input, error)) return false;
-            input.jump = false; input.interact = false;
+            if (!play_.running()) return fail(error, "Not playing");
+            if (!play_.step(runtime::PlaySession::fixedStep, input, error) || !followLevelLoad(error)) return false;
+            input.jump = false; input.interact = false; input.itemKey = 0;
         }
     } else return fail(error, "Unknown tool or invalid arguments: " + tool);
     response = state();
@@ -1453,6 +1668,11 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
             {"level", stringValue(level_.id)}, {"dirty", boolean(dirty())}, {"assets", assets}, {"world", world},
             {"camera", stringValue(levelCameraName(level_.camera))},
             {"ambience", level_.ambience ? levelAmbienceJson(*level_.ambience) : Json{}}});
+    } else if (tool == "logic_get" && noArgs()) {
+        response = levelLogicJson(level_.logic);
+        auto texts = arrayValue();
+        for (const auto& rule : level_.logic.rules) texts.arr.push_back(stringValue(describeLogicRule(rule)));
+        response.obj["ruleTexts"] = std::move(texts);
     } else if (tool == "joint_list" && noArgs()) {
         auto list = arrayValue();
         for (const auto& joint : level_.joints) list.arr.push_back(levelJointJson(joint));
@@ -1728,13 +1948,14 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         std::string selectAfter;
         if (!mutate(tool, args, placements_, document, response, selectAfter, error) ||
             !commit(tool, args, {std::move(document), manifest_}, std::move(selectAfter), error)) return false;
-    } else if (tool.rfind("game_", 0) == 0) {
+    } else if (tool.rfind("game_", 0) == 0 && tool != "game_get" && tool != "game_set" && tool != "game_delete" &&
+               tool != "game_options") {
         if (!game(tool, args, response, error)) return false;
     } else if (tool == "geo_import") {
         if (!geoImport(args, response, error)) return false;
     } else if (tool == "prop_create") {
         if (!propCreate(args, response, error)) return false;
-    } else if (tool == "body_create" || tool == "trigger_create") {
+    } else if (tool == "body_create" || tool == "trigger_create" || tool == "npc_create") {
         if (!gameCreate(tool, args, response, error)) return false;
     } else if (tool == "prop_catalog" && exactFields(args, {"era"}) && args.at("era").isString()) {
         const auto kinds = periodPropKinds(args.at("era").str);
@@ -1761,6 +1982,124 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         response = object({{"depth", numberValue(static_cast<double>(history_.depth()))},
             {"limit", numberValue(static_cast<double>(historyLimit))},
             {"canUndo", boolean(canUndo())}, {"canRedo", boolean(canRedo())}, {"log", log}, {"replay", replay}});
+    } else if (tool == "game_get" && noArgs()) {
+        // The game document (game.json) and every playable level of the project.
+        GameDefinition game;
+        if (!loadGameDefinition(root_, manifest_, game, error)) return false;
+        response = gameDefinitionJson(game);
+        auto texts = arrayValue(), levels = arrayValue();
+        for (const auto& rule : game.logic.rules) texts.arr.push_back(stringValue(describeLogicRule(rule)));
+        for (const auto& path : playableLevels(manifest_)) {
+            LevelDocument level;
+            std::string ignored;
+            const bool open = path == levelPath_;
+            const bool read = open || loadLevel(root_, path, manifest_, level, ignored);
+            levels.arr.push_back(object({{"path", stringValue(path)}, {"id", read ? stringValue(open ? level_.id : level.id) : Json{}},
+                {"start", boolean(path == manifest_.startLevel)}, {"open", boolean(open)}}));
+        }
+        response.obj["ruleTexts"] = std::move(texts);
+        response.obj["levels"] = std::move(levels);
+        response.obj["file"] = manifest_.game.empty() ? Json{} : stringValue(manifest_.game);
+    } else if ((tool == "game_set" && exactFields(args, {"kind", "value"}) && args.at("kind").isString()) ||
+               (tool == "game_delete" && exactFields(args, {"kind", "id"}) && args.at("kind").isString() && args.at("id").isString()) ||
+               (tool == "game_options" && exactFields(args, {"keepLevels"}) && args.at("keepLevels").type == Json::Type::Bool)) {
+        // game.json is its own document: every change is checked and saved at once (no undo).
+        GameDefinition game;
+        if (!loadGameDefinition(root_, manifest_, game, error)) return false;
+        const std::string kind = tool == "game_options" ? "" : args.at("kind").str;
+        Json changed;
+        const auto put = [](auto& list, auto item) {
+            auto found = std::find_if(list.begin(), list.end(), [&](const auto& v) { return v.id == item.id; });
+            if (found != list.end()) *found = item; else list.push_back(item);
+        };
+        if (tool == "game_options") {
+            game.keepLevels = args.at("keepLevels").boolean;
+        } else if (tool == "game_set") {
+            const auto& value = args.at("value");
+            if (kind == "variable") { LogicVariable v; if (!parseLogicVariable(value, v, error)) return false; put(game.logic.variables, v); }
+            else if (kind == "timer") { LogicTimer v; if (!parseLogicTimer(value, v, error)) return false; put(game.logic.timers, v); }
+            else if (kind == "rule") {
+                LogicRule v; if (!parseLogicRule(value, v, error)) return false;
+                put(game.logic.rules, v);
+                changed = stringValue(describeLogicRule(v));
+            }
+            else if (kind == "item") { GameItem v; if (!parseGameItem(value, v, error)) return false; put(game.items, v); }
+            else return fail(error, "game_set: kind must be variable, timer, item or rule");
+        } else {
+            const auto& id = args.at("id").str;
+            const auto erase = [&](auto& list) {
+                const auto before = list.size();
+                list.erase(std::remove_if(list.begin(), list.end(), [&](const auto& v) { return v.id == id; }), list.end());
+                return list.size() != before;
+            };
+            bool removed = false;
+            if (kind == "variable") removed = erase(game.logic.variables);
+            else if (kind == "timer") removed = erase(game.logic.timers);
+            else if (kind == "rule") removed = erase(game.logic.rules);
+            else if (kind == "item") removed = erase(game.items);
+            else return fail(error, "game_delete: kind must be variable, timer, item or rule");
+            if (!removed) return fail(error, "game_delete: no " + kind + " " + id);
+        }
+        std::set<std::string> levelIds;
+        for (const auto& path : playableLevels(manifest_)) {
+            LevelDocument level;
+            std::string ignored;
+            if (path == levelPath_) levelIds.insert(level_.id);
+            else if (loadLevel(root_, path, manifest_, level, ignored)) levelIds.insert(level.id);
+        }
+        if (!validateGameDefinition(game, &levelIds, error)) return false;
+        if (manifest_.game.empty()) {
+            // The first game change creates game.json and names it in the saved manifest.
+            Manifest onDisk;
+            if (!loadManifest(root_, onDisk, error)) return false;
+            onDisk.game = "game.json";
+            const bool wasDirty = dirty();
+            if (!saveManifest(root_, onDisk, error)) return false;
+            manifest_.game = onDisk.game;
+            if (!wasDirty) savedState_ = encodeState({level_, manifest_});
+            if (!saveGameDefinition(root_, manifest_, game, error)) return false;
+        } else if (!saveGameDefinition(root_, manifest_, game, error)) return false;
+        response = gameDefinitionJson(game);
+        if (changed.isString()) response.obj["text"] = changed;
+        response.obj["saved"] = stringValue(manifest_.game);
+    } else if (tool == "level_create" && exactFields(args, {"id"}) && args.at("id").isString()) {
+        // A new, empty level beside the others (levels/<id>.json); file and manifest are saved at once.
+        const auto& id = args.at("id").str;
+        if (!validId(id) || id.size() > 64) return fail(error, "level_create: the ID must be a-z, 0-9, - _ . (at most 64)");
+        if (dirty()) return fail(error, "Save the project first (project_save): level_create saves the manifest");
+        const std::string path = "levels/" + id + ".json";
+        std::error_code ignored;
+        if (std::filesystem::exists(root_ / path, ignored)) return fail(error, "level_create: " + path + " already exists");
+        for (const auto& other : playableLevels(manifest_)) {
+            LevelDocument level;
+            std::string skip;
+            if ((other == levelPath_ ? level_.id : (loadLevel(root_, other, manifest_, level, skip) ? level.id : "")) == id)
+                return fail(error, "level_create: a level with ID " + id + " exists");
+        }
+        Manifest next = manifest_;
+        next.levels.push_back(path);
+        LevelDocument level;
+        level.id = id;
+        std::filesystem::create_directories((root_ / path).parent_path(), ignored);
+        if (!saveLevel(root_, path, level, next, error)) return false;
+        if (!saveManifest(root_, next, error)) { std::filesystem::remove(root_ / path, ignored); return false; }
+        manifest_ = std::move(next);
+        savedState_ = encodeState({level_, manifest_});
+        response = object({{"id", stringValue(id)}, {"path", stringValue(path)}});
+    } else if (tool == "level_open" && exactFields(args, {"id"}) && args.at("id").isString()) {
+        // By level ID or project-relative path; the play run stops.
+        const auto& wanted = args.at("id").str;
+        std::string path;
+        for (const auto& other : playableLevels(manifest_)) {
+            LevelDocument level;
+            std::string skip;
+            if (other == wanted || (other == levelPath_ ? level_.id == wanted :
+                                    loadLevel(root_, other, manifest_, level, skip) && level.id == wanted)) { path = other; break; }
+        }
+        if (path.empty()) return fail(error, "level_open: no level " + wanted + " (startLevel or levels)");
+        play_.stop();
+        if (path != levelPath_ && !openLevel(path, error)) return false;
+        response = object({{"id", stringValue(level_.id)}, {"path", stringValue(levelPath_)}});
     } else if (tool == "project_save" && noArgs()) {
         // Manifest first: a saved level may reference newly imported assets.
         Manifest onDisk;
@@ -1768,9 +2107,20 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         if (!encodeManifest(manifest_, current, error)) return false;
         const bool unchanged = loadManifest(root_, onDisk, ignored) && encodeManifest(onDisk, stored, ignored) && stored == current;
         if (!unchanged && !saveManifest(root_, manifest_, error)) return false;
-        if (!saveLevel(root_, manifest_.startLevel, level_, manifest_, error)) return false;
+        if (!saveLevel(root_, levelPath_, level_, manifest_, error)) return false;
         savedState_ = encodeState({level_, manifest_});
         response = object({{"dirty", boolean(false)}});
+    } else if (tool == "project_export" && exactFields(args, {"folder"}) && args.at("folder").isString()) {
+        if (dirty()) return fail(error, "Save the project first (project_save): the export copies the saved files");
+        if (exportSettings_.player.empty() || exportSettings_.licenses.empty())
+            return fail(error, "Export is not available: the player program and licence folder are unknown");
+        project::ExportReport report;
+        if (!project::exportProject(root_, manifest_, std::filesystem::path(args.at("folder").str), exportSettings_,
+                                    report, error)) return false;
+        auto files = arrayValue();
+        for (const auto& file : report.gameFiles) files.arr.push_back(stringValue(file));
+        response = object({{"folder", stringValue(report.folder.string())}, {"gameFiles", files},
+            {"bytes", numberValue(static_cast<double>(report.bytes))}});
     } else return fail(error, "Unknown tool or invalid arguments: " + tool);
     result = std::move(response);
     return true;

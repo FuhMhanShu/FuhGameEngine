@@ -1,0 +1,46 @@
+{
+  "formatVersion": 2,
+  "projectId": "castle-quest",
+  "name": "Burgabenteuer",
+  "engineVersion": "0.1.0",
+  "startLevel": "levels/courtyard.json",
+  "levels": [
+    "levels/cellar.json"
+  ],
+  "game": "game.json",
+  "modules": [],
+  "assets": [
+    {
+      "id": "marker",
+      "path": "prefabs/marker.json"
+    },
+    {
+      "id": "key_chest",
+      "path": "prefabs/key_chest.json"
+    },
+    {
+      "id": "potion",
+      "path": "prefabs/potion.json"
+    },
+    {
+      "id": "fire",
+      "path": "prefabs/fire.json"
+    },
+    {
+      "id": "gate",
+      "path": "prefabs/gate.json"
+    },
+    {
+      "id": "coin_sack",
+      "path": "prefabs/coin_sack.json"
+    },
+    {
+      "id": "trapdoor",
+      "path": "prefabs/trapdoor.json"
+    },
+    {
+      "id": "treasure",
+      "path": "prefabs/treasure.json"
+    }
+  ]
+}

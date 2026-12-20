@@ -1,0 +1,11 @@
+{
+  "formatVersion": 1,
+  "id": "lantern",
+  "entities": [
+    {"id": "base", "parent": null, "components": [
+      {"type": "scene.transform", "version": 1, "fields": {}},
+      {"type": "prop.period", "version": 1, "fields": {"era": "medieval", "kind": "lantern", "seed": 3, "variation": 0.5, "wear": 0.2}},
+      {"type": "trigger.zone", "version": 1, "fields": {"size": [1.8, 2, 1.8], "once": true, "message": "", "who": "player"}}
+    ]}
+  ]
+}

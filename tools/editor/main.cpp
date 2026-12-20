@@ -3,7 +3,11 @@
 #include <fuhgame/core/version.hpp>
 #include <fuhgame/editor/session.hpp>
 #include <fuhgame/editor/physics_debug.hpp>
+#include <fuhgame/gameplay/human_figures.hpp>
+#include <fuhgame/project/project_export.hpp>
 #include <fuhgame/project/project_template.hpp>
+#include <fuhgame/project/level_logic.hpp>
+#include <fuhgame/runtime/play_hud.hpp>
 #include <fuhgame/runtime/play_objects.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 #include <fuhglgraphics/world/streaming.hpp>
@@ -22,6 +26,7 @@
 #include <fuhgl/math/frustum.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -195,7 +200,9 @@ public:
         redo_->tooltip = "Holt den rückgängig gemachten Schritt zurück (Strg+Y)";
         auto& save = button(uiRoot.root, {918,14,104,34}, "Speichern", [this]{ command("project_save"); });
         save.tooltip = "Speichert das Level in den Projektordner (Strg+S)"; save_ = &save;
-        auto& help = button(uiRoot.root, {1028,14,80,34}, "Hilfe", [this]{ setHelp(!help_->visible); });
+        auto& share = button(uiRoot.root, {1028,14,118,34}, "Weitergeben", [this]{ exportGame(); });
+        share.tooltip = "Macht aus deinem Spiel einen Ordner, den andere ohne Editor spielen können"; share_ = &share;
+        auto& help = button(uiRoot.root, {1152,14,80,34}, "Hilfe", [this]{ setHelp(!help_->visible); });
         help.tooltip = "Zeigt eine kurze Anleitung"; helpBtn_ = &help;
 
         // Left: what is in the level, and the building blocks to add.
@@ -316,6 +323,7 @@ public:
         buildMaterialTab();
         buildPhysicsDebugTab();
         buildPhysicsCheckTab();
+        buildLogicTab();
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
@@ -337,7 +345,7 @@ public:
         // grow in both directions but cap vertical expansion to stay compact.
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
-        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, help_, consolePanel_})
+        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -400,6 +408,9 @@ public:
         if (index >= 0) keys_[index] = event.keyDown;
         if (key == ' ' && event.keyDown) jump_ = true;
         if (key == 'e' && event.keyDown) interact_ = true;
+        if (key >= '1' && key <= '9' && event.keyDown && session_.play().running()) itemKey_ = key - '0'; // use an item
+        if (key == 'r' && event.keyDown && session_.play().running() &&
+            session_.play().outcome() != fuhgame::runtime::GameOutcome::Playing) command("game_restart");
         if (key == 'c' && event.keyDown && session_.play().running()) {
             cameraMode_ = (cameraMode_ + 1) % 3;
             const char* names[3] = {"von hinten", "von oben", "aus den Augen"};
@@ -443,9 +454,9 @@ public:
             control->fontScale = editor_style::typography(1.f, uiRoot.scale);
             cameraRight -= controlWidth+4.f;
         }
-        for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_})
+        for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_})
             panel->rect = layout.inspector();
-        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -458,12 +469,12 @@ public:
         // Distribute additional header width to the action buttons, with a
         // cap so very wide screens do not become six enormous buttons.
         const float actionScale = 1.f + std::min(480.f, layout.extraWidth) / 2400.f;
-        const float actionWidth = 642.f * actionScale;
+        const float actionWidth = 766.f * actionScale;
         const float actionX = uiRoot.logicalWidth() - 12.f - actionWidth;
         float x = actionX;
-        const float widths[] = {96, 90, 118, 124, 104, 80};
+        const float widths[] = {96, 90, 118, 124, 104, 118, 80};
         int index = 0;
-        for (auto* button : {play_, pause_, undo_, redo_, save_, helpBtn_}) {
+        for (auto* button : {play_, pause_, undo_, redo_, save_, share_, helpBtn_}) {
             const float buttonWidth = widths[index++] * actionScale;
             button->rect = {x, 14, buttonWidth, 32.f};
             button->fontScale = editor_style::typography(1.25f, uiRoot.scale, actionScale, 1.f);
@@ -497,7 +508,13 @@ public:
             input.jump = jump_; jump_ = false;
             input.interact = interact_; interact_ = false;
             std::string error;
+            input.itemKey = itemKey_; itemKey_ = 0;
             if (!play.update(dt, input, error)) { say("Das Spiel wurde angehalten: " + error); command("game_stop"); }
+            else if (play.levelLoad()) {
+                const auto target = play.levelLoad()->level;
+                if (!session_.followLevelLoad(error)) say("Levelwechsel ging nicht: " + error);
+                else { say("Level " + target + " (Spiel läuft weiter)"); refresh(); }
+            }
         }
         showTriggerMessages();
         if (!play.running()) debugRay_.reset();
@@ -535,9 +552,11 @@ public:
         }
         updatePeriodMeshes();
         std::set<std::string> withProps;
+        const auto* playLogic = play.running() ? play.logic() : nullptr; // rules may hide things while playing
         for (std::size_t i = 0; i < session_.periodProps().size() && i < periodMeshes_.size(); ++i) {
             const auto& prop = session_.periodProps()[i];
             withProps.insert(prop.placement);
+            if (playLogic && playLogic->hidden(prop.placement)) continue;
             const auto first=draws.size();
             draws.push_back({&periodMeshes_[i],nullptr,prop.model});
             if (prop.placement == session_.selection()) { // orange plate under the selected thing
@@ -552,7 +571,7 @@ public:
         addGameObjects(draws, withProps);
         for (const auto& placement : session_.placements()) {
             const auto* anchor = session_.anchor(placement.id);
-            if (!anchor || withProps.count(placement.id)) continue;
+            if (!anchor || withProps.count(placement.id) || (playLogic && playLogic->hidden(placement.id))) continue;
             const auto* mesh = placement.id == session_.selection() ? &selected_ : &proxy_;
             const auto placementModel=gizmoDrag_.active() && gizmoDrag_.placement==placement.id
                 ? gizmo::model(gizmoDrag_.preview) : anchor->localMatrix();
@@ -573,7 +592,11 @@ public:
             draws.push_back({&thingPreview_,nullptr,math::translate(*dragPoint_)});
         } else if (dragPoint_ && gameList_->dragging() && gamePreview_ >= 0) {
             const float size = gameSize_->value.get();
-            if (gamePreview_ == 3) {
+            if (gamePreview_ >= 5) {
+                fuhgame::project::GameNpc npc;
+                npc.behavior = gameKinds_[gamePreview_];
+                draws.push_back({&npcMeshFor(npc),nullptr,math::translate(*dragPoint_)});
+            } else if (gamePreview_ == 3) {
                 const float half = std::max(0.5f, size);
                 addZoneEdges({*dragPoint_ - math::Vec3{half,0,half}, *dragPoint_ + math::Vec3{half,2.f,half}}, triggerBar_, draws);
             } else {
@@ -610,6 +633,9 @@ public:
         lastCamera_ = camera;
         camera.fovY = editor_window::fitVerticalFov(camera.fovY, float(pixelWidth) / pixelHeight);
         renderer_.render(camera,draws,pixelWidth,pixelHeight);
+        if (play.running() && play.logic() && !play.logic()->empty() && playHud_.create())
+            playHud_.draw(fuhgame::runtime::hudContent(play.logic(), {}, "R: nochmal"), pixelWidth, pixelHeight,
+                          std::max(1.f, float(pixelHeight) / 540.f));
         if (screen) screen->framebuffer.bind(); else fuhgl::Framebuffer::unbind();
         gl::viewport(0,0,w,h); gl::clearColor(0.075f,0.09f,0.12f,1);
         gl::clear(gl::ClearBit::Color | gl::ClearBit::Depth);
@@ -619,7 +645,7 @@ public:
     /// Synthetic gesture through the real UI dispatch (used by --drag and smoke tests).
     /// x/y are logical units relative to the current viewport.
     /// ASSET "thing:KIND" drags a period prop from the "Dinge" tab (current era);
-    /// "game:ball|box|heavy|trigger|anchor" a building block from the "Spiel" tab.
+    /// "game:ball|box|heavy|trigger|anchor|patrol|chase|guard" a building block from the "Spiel" tab.
     bool simulateDrag(editor_window::Input& input, const std::string& asset, float x, float y) {
         DragListBox* list = assets_;
         int index = -1;
@@ -629,7 +655,7 @@ public:
             if (found != thingKinds_.end()) index = int(found - thingKinds_.begin());
         } else if (asset.rfind("game:", 0) == 0) {
             showTab(4); list = gameList_;
-            for (int i = 0; i < 5; ++i) if (asset.substr(5) == gameKinds_[i]) index = i;
+            for (int i = 0; i < 8; ++i) if (asset.substr(5) == gameKinds_[i]) index = i;
         } else {
             const auto found = std::find(assetIds_.begin(), assetIds_.end(), asset);
             if (found != assetIds_.end()) index = int(found - assetIds_.begin());
@@ -933,10 +959,27 @@ public:
     /// Presses the visible, enabled button with this caption through the UI dispatch.
     bool click(editor_window::Input& input, const std::string& caption) { return clickCaption(uiRoot, input, caption); }
     void message(const std::string& text) { say(text); }
+    // "Weitergeben": save, then export next to the project folder into the
+    // first free <project>-spiel(-N) folder.
+    void exportGame() {
+        if (session_.play().running()) command("game_stop");
+        if (session_.dirty() && !command("project_save")) return;
+        std::error_code ec;
+        const auto project = std::filesystem::absolute(session_.root(), ec).lexically_normal();
+        auto base = project.filename().empty() ? project.parent_path() : project;
+        std::filesystem::path folder;
+        for (int n = 1; n < 100; ++n) {
+            folder = base.parent_path() / (base.filename().string() + "-spiel" + (n > 1 ? "-" + std::to_string(n) : ""));
+            if (!std::filesystem::exists(folder, ec)) break;
+        }
+        auto args = objectJson(); args.obj["folder"] = stringJson(folder.string());
+        invoke("project_export", args);
+    }
 private:
     ed::Session& session_;
     Target viewport_;
     fuhgl::render::ForwardRenderer renderer_;
+    fuhgame::runtime::PlayHud playHud_; ///< rule HUD over the 3D view while playing
     fuhgl::render::Mesh proxy_, selected_, floor_, grid_, player_, playerCapsule_, spawnMarker_;
     bool keys_[4]{}, jump_ = false;
     ui::Label *title_ = nullptr, *header_ = nullptr, *selectedLabel_ = nullptr, *prefabLabel_ = nullptr;
@@ -944,13 +987,14 @@ private:
     ui::Label* consoleHint_ = nullptr;
     ui::Button* consoleExecute_ = nullptr;
     ui::Button *play_ = nullptr, *pause_ = nullptr, *undo_ = nullptr, *redo_ = nullptr, *duplicate_ = nullptr, *delete_ = nullptr, *snap_ = nullptr;
-    ui::Button *save_ = nullptr, *helpBtn_ = nullptr;
+    ui::Button *save_ = nullptr, *share_ = nullptr, *helpBtn_ = nullptr;
     std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> shownWorld_;
     std::shared_ptr<const fuhgame::project::LevelDungeonContent> shownDungeon_;
     std::deque<fuhgl::render::Mesh> worldMeshes_;
     std::vector<math::Mat4> worldModels_;
     std::vector<int> propMeshes_; ///< dungeon prop index -> worldMeshes_ index (-1 = empty)
     bool interact_ = false;
+    int itemKey_ = 0; ///< use key 1 .. 9 pressed since the last frame
     float clock_ = 0.f;
     std::string headerBase_;
     // World generator panel (shares the inspector's place).
@@ -1168,6 +1212,7 @@ private:
         jointGeometryTab_->visible = false;
         servoTab_->visible = false;
         breakTab_->visible = false;
+        if (logicTab_) logicTab_->visible = false;
         for (int i = 0; i < tabCount; ++i) static_cast<editor_style::Button*>(tabButtons_[i])->active = i == index;
         if(help_) updateTools();
     }
@@ -1486,16 +1531,17 @@ private:
     std::string thingPlacedName_;
 
     // ---- Reiter "Spiel": Bälle, Kisten und Auslöser-Zonen ----
-    static constexpr const char* gameKinds_[5] = {"ball", "box", "heavy", "trigger", "anchor"};
+    static constexpr const char* gameKinds_[8] = {"ball", "box", "heavy", "trigger", "anchor", "patrol", "chase", "guard"};
     void buildGameTab() {
         auto& g = tabPanel("SPIEL-BAUSTEINE");
         gameTab_ = &g;
         addLabel(g,{0,0,266,18},"In die 3D-Ansicht ziehen:",1.f);
         gameList_ = &g.add<DragListBox>(); gameList_->rect = {0,20,266,105}; gameList_->itemHeight = 21; gameList_->fontScale = 1.f;
-        gameList_->items = {"Ball (hüpft und rollt)", "Kiste (lässt sich schieben)", "Schwere Kiste", "Auslöser-Zone (unsichtbar)", "Halterung (bleibt fest)"};
+        gameList_->items = {"Ball (hüpft und rollt)", "Kiste (lässt sich schieben)", "Schwere Kiste", "Auslöser-Zone (unsichtbar)", "Halterung (bleibt fest)",
+                            "Wache (läuft hin und her)", "Jäger (verfolgt dich)", "Wächter (bleibt stehen)"};
         gameList_->selected = 0;
         gameList_->tooltip = "Halte einen Baustein mit der Maus fest und lass ihn in der 3D-Ansicht los.";
-        gameList_->canDrag = [](int item) { return item >= 0 && item < 5; };
+        gameList_->canDrag = [](int item) { return item >= 0 && item < 8; };
         gameList_->dragMoved = [this](int item, float x, float y) {
             dragPoint_ = pick(x, y);
             gamePreview_ = item;
@@ -1541,7 +1587,7 @@ private:
         gameWho_->tooltip = "Wer die Zone auslöst: du, ein Ball oder eine Kiste, oder alle";
         auto& place = button(g,{0,342,266,30},"In die Mitte stellen",[this]{
             const int item = gameList_->selected.get();
-            if (item < 0 || item >= 5) { say("Wähle zuerst einen Baustein in der Liste aus."); return; }
+            if (item < 0 || item >= 8) { say("Wähle zuerst einen Baustein in der Liste aus."); return; }
             math::Vec3 at{0,0,0};
             if (shownDungeon_)
                 for (const auto& room : shownDungeon_->level.rooms)
@@ -1565,13 +1611,20 @@ private:
         levelCamera_->fontScale = 1.f; levelCamera_->items = {"hinter dir", "von oben", "aus den Augen"};
         levelCamera_->selected = 0;
         levelCamera_->tooltip = "Mit welcher Kamera dieses Level beim Spielen startet (wechseln geht immer mit C)";
+        button(g,{0,464,266,30},"Spielregeln", [this] {
+            gameTab_->visible = false;
+            logicTab_->visible = true;
+            refreshLogic();
+        }).tooltip = "Punkte zählen, Zeit stoppen, gewinnen und verlieren: Wenn ... dann ...";
         // Only offer settings that matter to the selected building block.
         const auto updateBlockControls = [this] {
             const int item = gameList_->selected.get();
             const bool moving = item >= 0 && item < 3;
             const bool trigger = item == 3;
+            const bool npc = item >= 5;
             gameBounce_->enabled = gameContinuous_->enabled = moving;
-            gameDrop_->enabled = !trigger;
+            gameDrop_->enabled = !trigger && !npc;
+            gameSize_->enabled = !npc;
             gameMessage_->enabled = gameOnce_->enabled = gameWho_->enabled = trigger;
         };
         gameList_->selected.onChanged().connect(updateBlockControls);
@@ -1581,6 +1634,227 @@ private:
             const char* names[] = {"behind", "above", "eyes"};
             command(std::string("level_set_camera {\"camera\":\"") + names[std::clamp(levelCamera_->selected.get(), 0, 2)] + "\"}");
         });
+    }
+    /// Game rules ("Spielregeln"): the level's rules as sentences, ready-made
+    /// templates that add a rule (and the variable or timer it needs) as one undo step.
+    void buildLogicTab() {
+        auto& g = tabPanel("SPIELREGELN");
+        logicTab_ = &g;
+        button(g,{0,0,96,28},"Zurück",[this]{ showTab(4); }).tooltip = "Zurück zu den Spiel-Bausteinen";
+        logicLevel_ = &g.add<editor_style::ComboBox>(); logicLevel_->rect = {102,0,164,28}; logicLevel_->itemHeight = 22;
+        logicLevel_->fontScale = 1.f;
+        logicLevel_->tooltip = "Level des Spiels: hier ein anderes zum Bearbeiten öffnen (erst speichern).\n"
+                               "Neues Level: Befehl level_create {\"id\":\"keller\"}";
+        logicLevel_->selected.onChanged().connect([this] {
+            if (refreshing_) return;
+            const int row = logicLevel_->selected.get();
+            if (row < 0 || row >= int(logicLevelIds_.size()) || logicLevelIds_[std::size_t(row)] == session_.level().id) return;
+            command("level_open {\"id\":" + jsonText(logicLevelIds_[std::size_t(row)]) + "}");
+        });
+        addLabel(g,{0,36,266,18},"Regeln (Wenn ... dann ...):",1.f);
+        logicRules_ = &g.add<ui::ListBox>(); logicRules_->rect = {0,56,266,120}; logicRules_->itemHeight = 19; logicRules_->fontScale = 1.f;
+        logicRules_->tooltip = "Eine Regel anklicken: unten steht sie ganz.";
+        logicRules_->selected.onChanged().connect([this] { if (!refreshing_) showLogicRule(); });
+        logicRuleText_ = &g.add<ui::TextArea>(); logicRuleText_->rect = {0,180,266,52};
+        logicRuleText_->readOnly = true; logicRuleText_->fontScale = 1.f;
+        button(g,{0,236,266,26},"Regel löschen",[this] {
+            const int row = logicRules_->selected.get();
+            if (row < 0 || row >= int(logicRuleIds_.size())) { say("Wähle zuerst eine Regel aus."); return; }
+            command("logic_delete {\"kind\":\"rule\",\"id\":" + jsonText(logicRuleIds_[std::size_t(row)]) + "}");
+        }).tooltip = "Löscht die ausgewählte Regel (Rückgängig holt sie zurück).";
+        addLabel(g,{0,272,266,18},"Neue Regel aus Vorlage:",1.f);
+        logicTemplate_ = &g.add<editor_style::ComboBox>(); logicTemplate_->rect = {0,292,266,26}; logicTemplate_->itemHeight = 22;
+        logicTemplate_->fontScale = 1.f;
+        logicTemplate_->items = {"Einsammeln: Zone gibt +1 Punkt", "Ziel: Zone = gewonnen", "Falle: Zone = verloren",
+                                 "Punkte-Ziel: ab Zahl gewonnen", "Countdown: Zahl Sekunden", "Begrüßung beim Start",
+                                 "Gefangen: Figur berührt dich = verloren",
+                                 "Aufheben: Zone gibt Gegenstand (Text)", "Tür: E öffnet mit Gegenstand (Text)",
+                                 "Ausgang: E = Level (Text = Level-ID)", "Leben: Zone schadet Zahl je Sekunde",
+                                 "Heiltrank: Taste heilt Zahl Leben"};
+        logicTemplate_->selected = 0;
+        logicTemplate_->tooltip = "Für Zonen-Vorlagen erst eine Auslöser-Zone, für \"Gefangen\" eine Figur in der Szene auswählen.\n"
+                                  "Gegenstände, Leben und Heiltrank gelten im ganzen Spiel (game.json, sofort gespeichert).";
+        addLabel(g,{0,328,44,18},"Text",1.f);
+        logicText_ = &g.add<ui::LineEdit>(); logicText_->rect = {46,324,220,26}; logicText_->maxLength = 120;
+        logicText_->text = std::string("Geschafft!"); logicText_->selectAllOnFocus = true;
+        logicText_->tooltip = "Meldung oder Text für Gewonnen/Verloren";
+        addLabel(g,{0,360,44,18},"Zahl",1.f);
+        logicNumber_ = &g.add<ui::LineEdit>(); logicNumber_->rect = {46,356,80,26}; logicNumber_->maxLength = 8;
+        logicNumber_->text = std::string("3"); logicNumber_->selectAllOnFocus = true;
+        logicNumber_->tooltip = "Punkte für \"Punkte-Ziel\", Sekunden für \"Countdown\"";
+        button(g,{132,356,134,26},"Hinzufügen",[this] { addLogicTemplate(); })
+            .tooltip = "Fügt die Regel hinzu. Ein Klick auf Rückgängig nimmt alles wieder weg.";
+        logicValues_ = &g.add<ui::TextArea>(); logicValues_->rect = {0,392,266,90};
+        logicValues_->readOnly = true; logicValues_->fontScale = 1.f;
+    }
+    static std::string jsonText(const std::string& text) {
+        Json value; value.type = Json::Type::String; value.str = text;
+        return io::writeJson(value, 0);
+    }
+    void refreshLogic() {
+        if (!logicRules_) return;
+        if (logicLevel_) { // the levels of the game, the open one selected
+            Json game; std::string ignored;
+            logicLevelIds_.clear(); logicLevel_->items.clear();
+            int open = 0;
+            if (session_.console("game_get", game, ignored))
+                for (const auto& level : game.at("levels").arr) {
+                    if (!level.at("id").isString()) continue;
+                    if (level.at("open").asBool(false)) open = int(logicLevelIds_.size());
+                    logicLevelIds_.push_back(level.at("id").str);
+                    logicLevel_->items.push_back("Level " + level.at("id").str);
+                }
+            logicLevel_->selected = logicLevelIds_.empty() ? -1 : open;
+        }
+        const auto& logic = session_.level().logic;
+        const int old = logicRules_->selected.get();
+        logicRuleIds_.clear(); logicRules_->items.clear();
+        for (const auto& rule : logic.rules) {
+            logicRuleIds_.push_back(rule.id);
+            logicRules_->items.push_back(fuhgame::project::describeLogicRule(rule));
+        }
+        logicRules_->selected = logicRuleIds_.empty() ? -1 : std::clamp(old, 0, int(logicRuleIds_.size()) - 1);
+        showLogicRule();
+        std::string values;
+        for (const auto& v : logic.variables)
+            values += "Wert \"" + (v.label.empty() ? v.id : v.label) + "\" (" + v.id + "): " + numberText(v.initial) +
+                      (v.hud ? ", angezeigt" : "") + "\n";
+        for (const auto& t : logic.timers)
+            values += "Timer \"" + (t.label.empty() ? t.id : t.label) + "\" (" + t.id + "): " + numberText(t.seconds) + " s" +
+                      (t.autostart ? ", startet sofort" : "") + "\n";
+        if (values.empty()) values = "Noch keine Werte und Zeiten.\nVorlagen legen sie an.";
+        logicValues_->text = wrapText(values, 33);
+    }
+    void showLogicRule() {
+        const int row = logicRules_->selected.get();
+        const auto& rules = session_.level().logic.rules;
+        logicRuleText_->text = row >= 0 && row < int(rules.size())
+            ? wrapText(fuhgame::project::describeLogicRule(rules[std::size_t(row)]), 33)
+            : std::string(rules.empty() ? "Noch keine Regeln. Wähle unten eine Vorlage." : "");
+    }
+    void addLogicTemplate() {
+        const int kind = logicTemplate_->selected.get();
+        const std::string zone = session_.selection();
+        const bool isZone = std::any_of(session_.gameObjects().begin(), session_.gameObjects().end(),
+            [&](const auto& object) { return object.placement == zone && object.trigger; });
+        if ((kind <= 2 || (kind >= 7 && kind <= 10)) && !isZone) { say("Wähle zuerst eine Auslöser-Zone in der Szene aus (Reiter \"Spiel\": Auslöser-Zone)."); return; }
+        const bool isNpc = std::any_of(session_.npcs().begin(), session_.npcs().end(),
+            [&](const auto& npc) { return npc.placement == zone; });
+        if (kind == 6 && !isNpc) { say("Wähle zuerst eine Figur in der Szene aus (Reiter \"Spiel\": Wache, Jäger oder Wächter)."); return; }
+        const std::string text = logicText_->text.get();
+        double number = 0;
+        try { number = std::stod(logicNumber_->text.get()); } catch (...) { number = -1; }
+        if ((kind == 3 || kind == 4 || kind == 10 || kind == 11) && !(number > 0 && number <= 86400)) { say("Gib bei \"Zahl\" eine Zahl über 0 ein."); return; }
+        // Game-wide parts (items, health) go to game.json first: they are saved at once.
+        const auto slug = [](const std::string& label) {
+            std::string id;
+            for (std::size_t i = 0; i < label.size(); ++i) {
+                const unsigned char c = static_cast<unsigned char>(label[i]);
+                if (c == 0xC3 && i + 1 < label.size()) { // ä ö ü ß (UTF-8)
+                    const unsigned char n = static_cast<unsigned char>(label[++i]);
+                    id += n == 0xA4 || n == 0x84 ? "ae" : n == 0xB6 || n == 0x96 ? "oe" : n == 0xBC || n == 0x9C ? "ue" : n == 0x9F ? "ss" : "-";
+                } else if (std::isalnum(c)) id += char(std::tolower(c));
+                else if (!id.empty() && id.back() != '-') id += '-';
+            }
+            while (!id.empty() && id.back() == '-') id.pop_back();
+            return id.substr(0, 48);
+        };
+        const auto gameHas = [&](const char* list, const std::string& id) {
+            Json game; std::string ignored;
+            if (!session_.console("game_get", game, ignored) || !game.contains(list)) return false;
+            for (const auto& entry : game.at(list).arr) if (entry.contains("id") && entry.at("id").str == id) return true;
+            return false;
+        };
+        const auto gameSet = [&](const std::string& kind, const std::string& value) {
+            return command("game_set {\"kind\":\"" + kind + "\",\"value\":" + value + "}");
+        };
+        const auto ensureHealth = [&] {
+            if (!gameHas("variables", "health") &&
+                !gameSet("variable", R"({"id":"health","initial":100,"min":0,"max":100,"hud":true,"label":"Leben"})")) return false;
+            if (!gameHas("rules", "dead") &&
+                !gameSet("rule", R"({"id":"dead","when":{"event":"variable","source":"game.health"},"if":[{"variable":"game.health","compare":"<=","value":0}],"then":[{"do":"lose","text":"Keine Kraft mehr"}]})"))
+                return false;
+            return true;
+        };
+        std::string item;
+        if (kind == 7 || kind == 8) {
+            const std::string label = text.empty() || text == "Geschafft!" ? "Schlüssel" : text;
+            item = slug(label);
+            if (item.empty()) { say("Schreib bei \"Text\" den Namen des Gegenstands, z. B. Schlüssel."); return; }
+            if (!gameHas("items", item) && !gameSet("item", "{\"id\":" + jsonText(item) + ",\"label\":" + jsonText(label) + "}")) return;
+        }
+        if (kind == 9) {
+            Json game; std::string ignored; bool known = false;
+            if (session_.console("game_get", game, ignored))
+                for (const auto& level : game.at("levels").arr) known = known || (level.at("id").isString() && level.at("id").str == text);
+            if (!known) { say("Schreib bei \"Text\" die ID eines Levels des Projekts (Reiter Spiel: Level)."); return; }
+        }
+        if (kind == 10 && !ensureHealth()) return;
+        if (kind == 11) {
+            if (!ensureHealth()) return;
+            if (!gameHas("items", "potion") &&
+                !gameSet("item", R"({"id":"potion","label":"Heiltrank","max":3,"usable":true})")) return;
+            if (!gameSet("rule", "{\"id\":\"drink\",\"when\":{\"event\":\"item_use\",\"source\":\"potion\"},\"then\":["
+                                 "{\"do\":\"add\",\"target\":\"game.health\",\"value\":" + numberText(number) + "},"
+                                 "{\"do\":\"item_take\",\"target\":\"potion\",\"value\":1}]}")) return;
+            say("Heiltrank: Taste 1 heilt " + numberText(number) + " Leben (game.json). Mit \"Aufheben\" und Text Heiltrank "
+                "legst du Tränke in die Welt.");
+            return;
+        }
+        const auto& logic = session_.level().logic;
+        std::vector<std::string> steps;
+        const auto ensureScore = [&] {
+            if (!logic.variable("score"))
+                steps.push_back(R"({"tool":"logic_set_variable","arguments":{"variable":{"id":"score","label":"Punkte","hud":true,"min":0}}})");
+        };
+        const auto withText = [&](const char* action, const char* fallback) {
+            return std::string("{\"do\":\"") + action + "\",\"text\":" + jsonText(text.empty() ? fallback : text) + "}";
+        };
+        const auto rule = [&](const std::string& id, const std::string& when, const std::string& conditions, const std::string& actions) {
+            steps.push_back("{\"tool\":\"logic_set_rule\",\"arguments\":{\"rule\":{\"id\":" + jsonText(id) + ",\"when\":" + when +
+                            (conditions.empty() ? "" : ",\"if\":" + conditions) + ",\"then\":" + actions + "}}}");
+        };
+        const std::string enter = "{\"event\":\"zone_enter\",\"source\":" + jsonText(zone) + "}";
+        if (kind == 0) {
+            ensureScore();
+            rule("collect-" + zone, enter, "", "[{\"do\":\"add\",\"target\":\"score\",\"value\":1},{\"do\":\"hide\",\"target\":" + jsonText(zone) + "}]");
+        } else if (kind == 1) rule("goal-" + zone, enter, "", "[" + withText("win", "Geschafft!") + "]");
+        else if (kind == 2) rule("trap-" + zone, enter, "", "[" + withText("lose", "Erwischt!") + "]");
+        else if (kind == 3) {
+            ensureScore();
+            rule("score-goal", R"({"event":"variable","source":"score"})",
+                 "[{\"variable\":\"score\",\"compare\":\">=\",\"value\":" + numberText(number) + "}]", "[" + withText("win", "Geschafft!") + "]");
+        } else if (kind == 4) {
+            steps.push_back("{\"tool\":\"logic_set_timer\",\"arguments\":{\"timer\":{\"id\":\"countdown\",\"seconds\":" + numberText(number) +
+                            ",\"autostart\":true,\"hud\":true,\"label\":\"Zeit\"}}}");
+            rule("countdown-end", R"({"event":"timer","source":"countdown"})", "", "[" + withText("lose", "Die Zeit ist um!") + "]");
+        } else if (kind == 7) {
+            rule("take-" + zone, enter, "", "[{\"do\":\"item_give\",\"target\":" + jsonText(item) + ",\"value\":1},"
+                 "{\"do\":\"hide\",\"target\":" + jsonText(zone) + "}]");
+        } else if (kind == 8) {
+            const std::string use = "{\"event\":\"zone_use\",\"source\":" + jsonText(zone) + "}";
+            rule("locked-" + zone, use, "[{\"item\":" + jsonText(item) + ",\"compare\":\"<\",\"value\":1}]",
+                 "[{\"do\":\"message\",\"text\":\"Abgeschlossen.\"}]");
+            rule("open-" + zone, use, "[{\"item\":" + jsonText(item) + ",\"compare\":\">=\",\"value\":1}]",
+                 "[{\"do\":\"item_take\",\"target\":" + jsonText(item) + ",\"value\":1},{\"do\":\"hide\",\"target\":" +
+                 jsonText(zone) + "}]");
+        } else if (kind == 9) {
+            rule("exit-" + zone, "{\"event\":\"zone_use\",\"source\":" + jsonText(zone) + "}", "",
+                 "[{\"do\":\"level_load\",\"target\":" + jsonText(text) + "}]");
+        } else if (kind == 10) {
+            steps.push_back("{\"tool\":\"logic_set_rule\",\"arguments\":{\"rule\":{\"id\":" + jsonText("hurt-" + zone) +
+                ",\"when\":{\"event\":\"zone_stay\",\"source\":" + jsonText(zone) + "},\"cooldown\":1,\"then\":["
+                "{\"do\":\"add\",\"target\":\"game.health\",\"value\":" + numberText(-number) + "}]}}}");
+        } else if (kind == 6) {
+            rule("caught-" + zone, "{\"event\":\"npc_touch\",\"source\":" + jsonText(zone) + "}", "",
+                 "[" + withText("lose", "Erwischt!") + "]");
+        } else {
+            rule("welcome", R"({"event":"start"})", "", "[" + withText("message", "Los geht's!") + "]");
+        }
+        std::string batch = "command_batch {\"label\":\"Spielregel\",\"commands\":[";
+        for (std::size_t i = 0; i < steps.size(); ++i) batch += (i ? "," : "") + steps[i];
+        batch += "]}";
+        if (command(batch)) say("Neue Regel: " + logicRules_->items.back() + "\nZum Ausprobieren oben auf \"Spielen\" klicken.");
     }
     void buildJointTab() {
         auto& panel = tabPanel("VERBINDUNGEN");
@@ -2917,11 +3191,21 @@ private:
     }
 
     void placeGame(int item, math::Vec3 at) {
-        if (item < 0 || item >= 5) return;
+        if (item < 0 || item >= 8) return;
         const std::string kind = gameKinds_[item];
         auto args = objectJson();
         Json number; number.type = Json::Type::Number;
         auto round = [](double v) { return std::round(v*100.0)/100.0; };
+        if (item >= 5) { // NPC: behaviour only; tune speed and sight with npc_create on the console
+            args.obj["behavior"] = stringJson(kind);
+            Json translation; translation.type = Json::Type::Array;
+            for (float v : {at.x, at.y, at.z}) { number.number = round(double(v)); translation.arr.push_back(number); }
+            args.obj["translation"] = std::move(translation);
+            gamePlacedName_ = gameList_->items[std::size_t(item)].substr(0, gameList_->items[std::size_t(item)].find(" ("));
+            invoke("npc_create", args);
+            gamePlacedName_.clear();
+            return;
+        }
         const double size = round(gameSize_->value.get());
         Json sizes; sizes.type = Json::Type::Array;
         if (kind == "trigger") {
@@ -2953,6 +3237,14 @@ private:
     }
     std::string gamePlacedName_;
     ui::Panel* gameTab_ = nullptr;
+    ui::Panel* logicTab_ = nullptr;
+    ui::ListBox* logicRules_ = nullptr;
+    ui::TextArea *logicRuleText_ = nullptr, *logicValues_ = nullptr;
+    editor_style::ComboBox* logicTemplate_ = nullptr;
+    editor_style::ComboBox* logicLevel_ = nullptr;
+    std::vector<std::string> logicLevelIds_;
+    ui::LineEdit *logicText_ = nullptr, *logicNumber_ = nullptr;
+    std::vector<std::string> logicRuleIds_;
     ui::Panel* jointTab_ = nullptr;
     ui::Panel* jointGeometryTab_ = nullptr;
     ui::ListBox* jointGeometryList_=nullptr;
@@ -3008,6 +3300,44 @@ private:
         auto& mesh = bodyMeshes_[key.str()];
         mesh.setMeshData(fuhgame::runtime::PlayObjects::bodyMesh(s, stationary ? math::Vec3{0.24f,0.6f,0.72f} : s.shape == fuhgame::physics::BodyShape::Ball
             ? math::Vec3{0.85f,0.25f,0.2f} : s.mass >= 10.f ? math::Vec3{0.45f,0.42f,0.4f} : math::Vec3{0.72f,0.52f,0.3f}));
+        return mesh;
+    }
+    /// A figure as an animated human (same avatar as in the player, seeded from
+    /// the placement id), or null when it cannot be made (then the capsule).
+    struct EditorHuman {
+        fuhgame::gameplay::HumanFigures figure;
+        fuhgl::render::Mesh body, disc;
+        math::Vec3 feet{};
+        std::uint64_t tick = 0;
+        bool posed = false;
+    };
+    std::map<std::string, EditorHuman> humans_;
+    EditorHuman* humanFor(const std::string& placement, const fuhgame::project::GameNpc& npc) {
+        std::ostringstream key;
+        key << placement << '/' << npc.height << '/' << npc.radius << '/' << npc.behavior;
+        auto found = humans_.find(key.str());
+        if (found != humans_.end()) return found->second.posed ? &found->second : nullptr;
+        auto& human = humans_[key.str()];
+        fuhgl::render::MeshData data;
+        if (!human.figure.add(placement, float(npc.height)) || !human.figure.pose(0, data)) return nullptr;
+        human.body.setMeshData(data, fuhgl::Buffer::Usage::DynamicDraw);
+        human.disc.setMeshData(fuhgame::runtime::NpcAgents::marker(npc));
+        human.posed = true;
+        return &human;
+    }
+    /// Draws a human figure at `model` (agent frame: feet at the origin, looking along -Z).
+    void drawHuman(EditorHuman& human, const math::Mat4& model, std::vector<fuhgl::render::DrawItem>& draws) {
+        draws.push_back({&human.disc,nullptr,model});
+        draws.push_back({&human.body,nullptr,model*math::rotateY(3.14159265f)*
+            math::scale(math::Vec3{1.f,1.f,1.f}*human.figure.scale(0))});
+    }
+    const fuhgl::render::Mesh& npcMeshFor(const fuhgame::project::GameNpc& npc) {
+        std::ostringstream key;
+        key << "npc/" << npc.behavior << '/' << npc.radius << '/' << npc.height;
+        auto found = bodyMeshes_.find(key.str());
+        if (found != bodyMeshes_.end()) return found->second;
+        auto& mesh = bodyMeshes_[key.str()];
+        mesh.setMeshData(fuhgame::runtime::NpcAgents::mesh(npc));
         return mesh;
     }
     /// Twelve thin bars along the edges of a trigger zone (bars_ is a unit cube).
@@ -3094,9 +3424,54 @@ private:
             }
             for (std::size_t i = 0; i < running->triggers().count(); ++i) {
                 const auto& triggers = running->triggers();
+                const auto* logic = session_.play().logic();
+                if (logic && logic->hidden(running->objects()[running->triggerObject(i)].placement)) continue;
                 // Children can see instantly when a zone detects a pawn/ball.
                 const auto& outline = triggers.occupied(i) ? triggerOccupied_ : triggers.spent(i) ? triggerSpent_ : triggerBar_;
                 addZoneEdges(triggers.zone(i).bounds, outline, draws, triggers.zone(i).oriented ? &*triggers.zone(i).oriented : nullptr);
+            }
+        }
+        // NPCs: where they walk while playing, else at their place (preview while dragging).
+        if (const auto* npcs = running ? play.npcs() : nullptr) {
+            const auto* logic = play.logic();
+            for (std::size_t i = 0; i < npcs->count(); ++i) {
+                const auto& agent = npcs->agent(i);
+                if (logic && logic->hidden(agent.placement)) continue;
+                const auto model = math::translate(agent.feet)*math::rotateY(agent.yaw);
+                if (auto* human = humanFor(agent.placement, agent.npc)) {
+                    // Walk cycle from the distance moved since the last frame.
+                    const auto ticks = play.ticks();
+                    const auto moved = agent.feet - human->feet;
+                    if (ticks > human->tick && ticks - human->tick <= 8 && math::length(moved) < 2.f)
+                        human->figure.advance(0, moved, float(ticks - human->tick) / 60.f);
+                    else if (ticks != human->tick) human->figure.settle(0);
+                    human->feet = agent.feet; human->tick = ticks;
+                    fuhgl::render::MeshData data;
+                    if (human->figure.pose(0, data)) human->body.setMeshData(data, fuhgl::Buffer::Usage::DynamicDraw);
+                    drawHuman(*human, model, draws);
+                } else draws.push_back({&npcMeshFor(agent.npc),nullptr,model});
+            }
+        }
+        for (const auto& npc : session_.npcs()) {
+            drawn.insert(npc.placement);
+            if (running) continue;
+            auto model = math::translate(npc.origin) * math::rotateY(npc.yaw);
+            if (auto delta = previewDelta(npc.placement)) model = *delta * model;
+            auto* human = humanFor(npc.placement, npc.npc);
+            if (human) {
+                if (human->tick != 0 || human->figure.locomotion(0).walkWeight > 0.f) { // back to the rest pose after playing
+                    human->figure.settle(0); human->tick = 0;
+                    fuhgl::render::MeshData data;
+                    if (human->figure.pose(0, data)) human->body.setMeshData(data, fuhgl::Buffer::Usage::DynamicDraw);
+                }
+                drawHuman(*human, model, draws);
+            } else draws.push_back({&npcMeshFor(npc.npc),nullptr,model});
+            if (npc.placement == session_.selection()) // above the human's disc
+                draws.push_back({&selected_,nullptr,model*math::translate({0,human ? 0.06f : 0.02f,0})*
+                    math::scale(math::Vec3{float(npc.npc.radius)/0.5f, 0.02f/0.6f, float(npc.npc.radius)/0.5f})});
+            if (npc.npc.behavior == "patrol") { // where it walks to: a small post
+                const auto target = npc.origin + npc.npc.patrol;
+                draws.push_back({&spawnMarker_,nullptr,math::translate(target + math::Vec3{0,0.45f,0})});
             }
         }
         std::map<std::string, math::Vec3> restCenters;
@@ -3755,6 +4130,9 @@ private:
         if (name == "joint_set_motor" || name == "joint_set_slider_motor") return "Motor geändert! Drück Spielen und probiere es aus.";
         if (name == "game_joint_motor" || name == "game_joint_slider_motor") return "Motor im Spiel geändert.";
         if (name == "joint_delete") return "Verbindung gelöst. Beide Bausteine bleiben da.";
+        if (name == "npc_create")
+            return gamePlacedName_.empty() ? "Figur angelegt: " + result.at("asset").str + "."
+                : gamePlacedName_ + " hingestellt. Unter \"Spielregeln\" sagst du, was beim Berühren passiert.";
         if (name == "body_create" || name == "trigger_create")
             return gamePlacedName_.empty() ? "Baustein angelegt: " + result.at("asset").str + "."
                 : gamePlacedName_ + " hingestellt. Drück \"Spielen\" und schau, was passiert!";
@@ -3778,6 +4156,9 @@ private:
         if (name == "command_undo") return "Rückgängig gemacht.";
         if (name == "command_redo") return "Wiederholt.";
         if (name == "project_save") return "Gespeichert.";
+        if (name == "project_export")
+            return "Fertig! Dein Spiel liegt in " + result.at("folder").asString() + ". Gib den ganzen Ordner weiter: "
+                   "start.sh (Linux/macOS) oder start.bat (Windows) startet es.";
         if (name == "game_play" || name == "game_step") return "Spiel läuft! Laufen: WASD oder Pfeile, Springen: Leertaste, Tür: E, Kamera: C. Ende mit \"Stopp\".";
         if (name == "game_stop") return "Spiel beendet. Am Level hat sich nichts verändert.";
         if (name == "game_pause") return session_.play().paused() ? "Pause." : "Weiter geht's.";
@@ -3815,6 +4196,7 @@ private:
         refreshServos();
         refreshBreaks();
         refreshPhysics();
+        refreshLogic();
         Json info; std::string error;
         assets_->items.clear(); assetIds_.clear();
         const auto& world = session_.level().world;
@@ -4038,6 +4420,15 @@ int main(int argc, char** argv) {
     ed::Session session; std::string error;
     session.setGeoFetcher(ed::defaultGeoFetcher());
     session.setGeoResolver(ed::defaultGeoResolver());
+    {
+        // The player and the licence texts are built next to the editor.
+        const auto folder = fuhgame::project::executablePath(argv[0]).parent_path();
+#ifdef _WIN32
+        session.setExportSettings({folder / "fuhgame_player.exe", folder / "licenses"});
+#else
+        session.setExportSettings({folder / "fuhgame_player", folder / "licenses"});
+#endif
+    }
     if (argc >= 2 && std::string(argv[1]) == "--mcp") {
         if (argc != 3 || !session.open(argv[2],error)) { std::cerr << error << '\n'; return 2; }
         ed::serveMcp(session,std::cin,std::cout); return 0;

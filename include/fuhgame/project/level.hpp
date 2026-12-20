@@ -1,5 +1,6 @@
 #pragma once
 
+#include <fuhgame/project/level_logic.hpp>
 #include <fuhgame/project/manifest.hpp>
 #include <fuhglgraphics/io/json.hpp>
 
@@ -257,6 +258,7 @@ struct LevelDocument {
     std::optional<LevelAmbience> ambience; ///< optional v2 field; absent = no weather sounds
     std::vector<LevelJoint> joints; ///< optional v2 field; absent = no connections
     std::map<std::string, LevelContactMaterial> materialPresets; ///< optional level-local user templates
+    LevelLogic logic; ///< optional v2 field "logic": variables, timers and rules (M5); absent = none
 };
 
 /// A trusted generator must deterministically produce placements in a stable

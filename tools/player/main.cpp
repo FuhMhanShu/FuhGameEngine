@@ -11,7 +11,12 @@
 #include <fuhgame/platform/application.hpp>
 #include <fuhgame/project/level_scene.hpp>
 #include <fuhgame/project/level_world.hpp>
+#include <fuhgame/gameplay/human_figures.hpp>
+#include <fuhgame/project/project_export.hpp>
+#include <fuhgame/runtime/play_hud.hpp>
+#include <fuhgame/runtime/play_menu.hpp>
 #include <fuhgame/runtime/play_session.hpp>
+#include <fuhgame/runtime/save_game.hpp>
 #include <fuhglgraphics/scene/scene.hpp>
 #include <fuhgl/gl/state.hpp>
 
@@ -21,7 +26,9 @@
 #include <deque>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <memory>
+#include <optional>
 #include <string_view>
 
 namespace {
@@ -66,52 +73,25 @@ private:
     fuhgl::Renderbuffer color_, depth_;
     fuhgl::Framebuffer target_;
 };
-} // namespace
 
-int main(int argc, char** argv) {
-    std::filesystem::path root;
-    bool once = false;
-    std::string screenshot;
-    for (int index = 1; index < argc; ++index) {
-        const std::string_view argument = argv[index];
-        if (argument == "--once") once = true;
-        else if (argument == "--screenshot" && index + 1 < argc) { once = true; screenshot = argv[++index]; }
-        else if (root.empty() && !argument.empty() && argument.front() != '-') root = argv[index];
-        else { root.clear(); break; }
-    }
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player PROJECT_DIR [--once] [--screenshot FILE.ppm]\n"; return 2; }
+/// What lasts across the levels of one game: game.json, its state, where the
+/// next level puts the player and which level a rule asked for.
+struct GameRun {
+    const project::GameDefinition* game = nullptr; ///< null: a project without game.json
+    runtime::GameState* state = nullptr;
+    std::string startAt;                            ///< placement of a level_load ("" = "spawn")
+    std::optional<runtime::LevelLoadRequest> next;  ///< set when a rule switches levels
+};
 
-    // The same validated documents and world builder as the editor.
+/// Builds and plays the level once in the open window. `restart` is set when
+/// the player pressed R: main() then builds the level again from scratch.
+int runLevel(fuhgame::Application& application, const std::filesystem::path& root, const project::Manifest& manifest,
+             const project::LevelDocument& level, const fuhglgraphics::procedural::GeneratedWorld& world,
+             const project::LevelDungeonContent& dungeon, bool isDungeon, bool once, const std::string& screenshot, bool& restart,
+             const runtime::SaveGame* pending, bool& loadRequested, bool showTitle, const std::string& menuShot, GameRun& run) {
     std::string error;
-    project::Manifest manifest;
-    project::LevelDocument level;
-    if (!project::loadManifest(root, manifest, error) || !project::loadStartLevel(root, manifest, level, error)) {
-        std::cerr << "Cannot load project: " << error << '\n'; return 1;
-    }
-    // Geo world, or flat ground for a level without one.
-    std::vector<project::LevelPlacement> resolved;
-    if (!project::resolveLevel(level, manifest, {}, resolved, error)) { std::cerr << "Cannot resolve the level: " << error << '\n'; return 1; }
-    const auto started = std::chrono::steady_clock::now();
-    fuhglgraphics::procedural::GeneratedWorld world;
-    if (!runtime::buildPlayWorld(root, manifest, level, resolved, world, error)) {
-        std::cerr << "Cannot build the level world: " << error << '\n'; return 1;
-    }
-    const bool isDungeon = level.world && level.world->kind == project::LevelWorldKind::Dungeon;
-    project::LevelDungeonContent dungeon;
-    if (isDungeon && !project::generateLevelDungeon(*level.world, dungeon, error)) {
-        std::cerr << "Cannot build the dungeon: " << error << '\n'; return 1;
-    }
-    if (isDungeon && !project::appendDungeonSpawns(level, dungeon, error)) {
-        std::cerr << "Cannot place the dungeon spawns: " << error << '\n'; return 1;
-    }
-    if (isDungeon)
-        std::cout << "Dungeon: " << dungeon.level.rooms.size() << " rooms, " << dungeon.level.portals.size() << " portals, "
-                  << dungeon.props.size() << " props, " << dungeon.spawns.size() << " spawns\n";
-    std::cout << "World " << world.sizeX << " x " << world.sizeZ << " units built in "
-              << std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() << " s\n";
-
-    fuhgame::Application application;
-    if (!application.open(manifest.name, 960, 540, error)) { std::cerr << error << '\n'; return 1; }
+    restart = loadRequested = false;
+    run.next.reset();
 
     // Placements are materialized like in the editor (their prefabs hold no
     // meshes yet). Generated levels need registered generators: none here.
@@ -126,6 +106,7 @@ int main(int argc, char** argv) {
     std::vector<project::PlacedPeriodProp> periodProps;
     std::vector<project::PlacedGameObject> gameObjects;
     std::vector<project::PlacedAudioSource> audioSources;
+    std::vector<project::PlacedNpc> placedNpcs;
     if (!project::registerSceneTransform(schemas, factories, error) || !project::registerPeriodProp(schemas, error) ||
         !project::registerGameComponents(schemas, error) ||
         !project::resolveLevel(level, manifest, {}, placements, error) ||
@@ -133,13 +114,16 @@ int main(int argc, char** argv) {
                                    graph.root(), instance, error) ||
         !project::bakeLevelPeriodProps(registry, instance, periodProps, error) ||
         !project::collectGameObjects(registry, instance, gameObjects, error) ||
-        !project::collectAudioSources(registry, instance, audioSources, error)) {
+        !project::collectAudioSources(registry, instance, audioSources, error) ||
+        !project::collectNpcs(registry, instance, placedNpcs, error)) {
         std::cerr << "Cannot materialize the level: " << error << '\n'; return 1;
     }
     float originX = 0.f, originZ = 0.f;
     bool hasSpawn = false;
+    const bool startFound = !run.startAt.empty() &&
+        std::any_of(placements.begin(), placements.end(), [&](const auto& p) { return p.id == run.startAt; });
     for (const auto& placement : placements)
-        if (placement.id == "spawn") {
+        if (placement.id == (startFound ? run.startAt : std::string("spawn"))) {
             hasSpawn = true;
             originX = float(placement.transform.translation[0]);
             originZ = float(placement.transform.translation[2]);
@@ -155,17 +139,33 @@ int main(int argc, char** argv) {
     std::vector<scene::Node*> propNodes; ///< per dungeon prop (null = empty mesh)
     // Period props of the placements: drawn at their node pose, blocking as boxes.
     std::deque<fuhgl::render::Mesh> periodMeshes;
+    // Every drawn mesh of a placement, so rules can hide and show it ("hide"/"show").
+    struct Visual { std::string placement; scene::MeshEntry* entry; fuhgl::render::Mesh* mesh; };
+    std::vector<Visual> visuals;
+    std::vector<std::pair<std::string, std::size_t>> propBoxes; ///< hidden props stop colliding
     for (const auto& prop : periodProps) {
         if (prop.mesh.vertices.empty()) continue;
         periodMeshes.emplace_back();
         periodMeshes.back().setMeshData(prop.mesh);
-        graph.root().createChild("prop").attach<scene::MeshComponent>().addMesh(&periodMeshes.back()).localOffset = prop.model;
+        auto& entry = graph.root().createChild("prop").attach<scene::MeshComponent>().addMesh(&periodMeshes.back());
+        entry.localOffset = prop.model;
+        visuals.push_back({prop.placement, &entry, &periodMeshes.back()});
         const physics::StaticBox box{{prop.bounds.minimum, prop.bounds.maximum}};
-        if (box.bounds.valid() && !collision.addBox(box)) { std::cerr << "Cannot add a prop collider\n"; return 1; }
+        if (!box.bounds.valid()) continue;
+        propBoxes.emplace_back(prop.placement, collision.boxes().size());
+        if (!collision.addBox(box)) { std::cerr << "Cannot add a prop collider\n"; return 1; }
     }
     // Bodies fall, bounce and get pushed; trigger zones show their message.
     runtime::PlayObjects objects;
     if (!objects.build(gameObjects, collision, error, level.joints)) { std::cerr << error << '\n'; return 1; }
+    // The level's rules (M5): variables, timers, win and lose.
+    runtime::GameLogic logic;
+    logic.build(level.logic, run.game, run.game ? run.state : nullptr);
+    std::map<std::string, Vec3> anchors; ///< teleport targets
+    for (const auto& placement : placements) {
+        const auto& t = placement.transform.translation;
+        anchors[placement.id] = {float(t[0]), float(t[1]), float(t[2])};
+    }
     // Sounds of "audio.source" components: the real output, or silent in the smoke test.
     audio::NullDevice silentDevice;
     runtime::PlayAudio playAudio;
@@ -191,7 +191,8 @@ int main(int argc, char** argv) {
         auto& node = graph.root().createChild("body");
         node.translation = objects.bodies().state(i).center;
         node.rotation = objects.bodies().state(i).orientation;
-        node.attach<scene::MeshComponent>().addMesh(&bodyMeshes.back());
+        auto& entry = node.attach<scene::MeshComponent>().addMesh(&bodyMeshes.back());
+        visuals.push_back({objects.objects()[objects.bodyObject(i)].placement, &entry, &bodyMeshes.back()});
         bodyNodes.push_back(&node);
     }
     for (const auto index : objects.stationaryObjects()) {
@@ -201,7 +202,8 @@ int main(int argc, char** argv) {
         auto& node = graph.root().createChild("anchor");
         node.translation = runtime::PlayObjects::bodyCenter(object);
         node.rotation = runtime::PlayObjects::bodyOrientation(object);
-        node.attach<scene::MeshComponent>().addMesh(&bodyMeshes.back());
+        auto& entry = node.attach<scene::MeshComponent>().addMesh(&bodyMeshes.back());
+        visuals.push_back({object.placement, &entry, &bodyMeshes.back()});
     }
     if (isDungeon) {
         // One resident collider; architecture and props are static scene nodes.
@@ -233,6 +235,70 @@ int main(int argc, char** argv) {
             std::cerr << "No walkable spawn\n"; return 1;
         }
     }
+    // NPCs (M6 basis) walk on a grid built over the collision around them.
+    runtime::NpcAgents npcs;
+    if (!npcs.build(placedNpcs, collision, error)) { std::cerr << "Cannot place the NPCs: " << error << '\n'; return 1; }
+    std::deque<fuhgl::render::Mesh> npcMeshes;
+    std::vector<scene::Node*> npcNodes;
+    // Figures are animated humans (the first 16); a disc in the behaviour colour
+    // shows what they do. Should a human fail, the figure keeps its capsule.
+    gameplay::HumanFigures humans;
+    struct NpcLook { int human = -1; fuhgl::render::Mesh* mesh = nullptr; Vec3 feet{}; };
+    std::vector<NpcLook> npcLooks;
+    fuhgl::render::MeshData skinned;
+    for (std::size_t i = 0; i < npcs.count(); ++i) {
+        const auto& agent = npcs.agent(i);
+        auto& node = graph.root().createChild("npc");
+        node.translation = agent.feet;
+        node.rotation = fromAxisAngle(agent.yaw, {0.f, 1.f, 0.f});
+        auto& component = node.attach<scene::MeshComponent>();
+        NpcLook look;
+        look.feet = agent.feet;
+        if (humans.add(agent.placement, float(agent.npc.height)) && humans.pose(humans.count() - 1, skinned)) {
+            look.human = int(humans.count() - 1);
+            npcMeshes.emplace_back();
+            npcMeshes.back().setMeshData(runtime::NpcAgents::marker(agent.npc));
+            auto& disc = component.addMesh(&npcMeshes.back());
+            visuals.push_back({agent.placement, &disc, &npcMeshes.back()});
+            npcMeshes.emplace_back();
+            npcMeshes.back().setMeshData(skinned, fuhgl::Buffer::Usage::DynamicDraw);
+            look.mesh = &npcMeshes.back();
+            // The avatar faces +Z, an agent at yaw 0 looks along -Z.
+            auto& body = component.addMesh(look.mesh);
+            body.localOffset = rotateY(3.14159265f) * scale(Vec3{1.f, 1.f, 1.f} * humans.scale(std::size_t(look.human)));
+            visuals.push_back({agent.placement, &body, look.mesh});
+        } else {
+            npcMeshes.emplace_back();
+            npcMeshes.back().setMeshData(runtime::NpcAgents::mesh(agent.npc));
+            auto& entry = component.addMesh(&npcMeshes.back());
+            visuals.push_back({agent.placement, &entry, &npcMeshes.back()});
+        }
+        npcLooks.push_back(look);
+        npcNodes.push_back(&node);
+    }
+    // After a tick (seconds > 0) the walk cycle follows the distance moved; a
+    // restored or teleported figure (seconds = 0) stands.
+    const auto placeNpcNodes = [&](float seconds) {
+        for (std::size_t i = 0; i < npcNodes.size(); ++i) {
+            const auto& agent = npcs.agent(i);
+            auto& look = npcLooks[i];
+            if (look.human >= 0) {
+                const auto moved = agent.feet - look.feet;
+                if (seconds > 0.f && length(moved) < 2.f) humans.advance(std::size_t(look.human), moved, seconds);
+                else humans.settle(std::size_t(look.human));
+            }
+            look.feet = agent.feet;
+            npcNodes[i]->translation = agent.feet;
+            npcNodes[i]->rotation = fromAxisAngle(agent.yaw, {0.f, 1.f, 0.f});
+        }
+    };
+    const auto poseHumans = [&] {
+        for (const auto& look : npcLooks)
+            if (look.human >= 0 && look.mesh->vertexCount() > 0 && humans.pose(std::size_t(look.human), skinned))
+                look.mesh->setMeshData(skinned, fuhgl::Buffer::Usage::DynamicDraw);
+    };
+    if (npcs.count())
+        std::cout << "NPCs: " << npcs.count() << ", walkable cells " << npcs.grid().walkableCount() << '\n';
     std::cout << "Spawn at " << spawn.state.feet.x << ", " << spawn.state.feet.y << ", " << spawn.state.feet.z
               << "; resident chunks: " << collision.activeChunkCount() << '\n';
 
@@ -244,6 +310,43 @@ int main(int argc, char** argv) {
     playerNode.attach<scene::MeshComponent>().addMesh(&playerMesh).localOffset = translate({0.f, settings.height * 0.5f, 0.f});
     const auto player = registry.create();
     if (!bindings.bind(player, playerNode) || !registry.emplace<Motion>(player, Motion{})) return 1;
+    std::uint64_t ticks = 0;
+    const auto refreshHidden = [&] {
+        for (auto& visual : visuals) visual.entry->mesh = logic.hidden(visual.placement) ? nullptr : visual.mesh;
+        for (const auto& box : propBoxes) collision.setBoxLayer(box.second, logic.hidden(box.first) ? 0 : physics::staticLayer);
+    };
+    {
+        std::string resumeError; // keepLevels: a kept rule state of this level goes on
+        if (!pending && logic.resumeLevel(level.id, resumeError)) refreshHidden();
+        else if (!resumeError.empty()) { std::cerr << "Cannot resume level " << level.id << ": " << resumeError << '\n'; return 1; }
+    }
+    if (pending) { // F9: the quick save goes into this fresh run
+        if ((!pending->npcs.empty() && !npcs.canRestore(pending->npcs, error)) ||
+            !runtime::applySaveGame(*pending, objects, collision, logic, isDungeon ? &doors : nullptr, error) ||
+            (!pending->npcs.empty() && !npcs.restore(pending->npcs, error))) {
+            std::cerr << "Cannot load the save game: " << error << '\n'; return 1;
+        }
+        // The game part (items, game variables) last: it overrides the level part's old outcome.
+        if (run.game && pending->game.isObject() && !run.state->restore(pending->game, *run.game, error)) {
+            std::cerr << "Cannot load the game state: " << error << '\n'; return 1;
+        }
+        refreshHidden();
+        placeNpcNodes(0.f);
+        for (std::size_t d = 0; d < doors.count(); ++d)
+            if (doors.prop(d) < propNodes.size() && propNodes[doors.prop(d)]) propNodes[doors.prop(d)]->translation = doors.position(d);
+        physics::CharacterState character = pending->player;
+        if (streaming && !streaming->ensure(character.feet)) { std::cerr << "Chunk streaming failed\n"; return 1; }
+        objects.alignPlayer(collision, controller, character);
+        playerNode.translation = character.feet;
+        *registry.get<Motion>(player) = Motion{character.verticalVelocity, character.grounded};
+        for (std::size_t i = 0; i < bodyNodes.size(); ++i) {
+            bodyNodes[i]->translation = objects.bodies().state(i).center;
+            bodyNodes[i]->rotation = objects.bodies().state(i).orientation;
+        }
+        ticks = pending->tick;
+        std::cout << "Loaded save game at tick " << ticks << '\n';
+    }
+    const auto fingerprint = runtime::levelFingerprint(level, manifest);
 
     entity::SystemSchedule systems;
     gameplay::ThirdPersonCamera camera;
@@ -251,31 +354,118 @@ int main(int argc, char** argv) {
     camera.attach(window);
     camera.lookAlong(spawn.direction); // start looking where the spawn faces
     camera.setMode(gameplay::CameraMode(int(level.camera))); // the level's start camera (same order)
-    bool jumpPressed = false, interactPressed = false, failed = false;
-    std::uint64_t ticks = 0;
-    int titleTicks = 0; ///< the window title shows the last trigger message for 4 s
+    bool jumpPressed = false, interactPressed = false, failed = false, savePressed = false;
+    int itemKey = 0; ///< use key 1 .. 9 pressed since the last tick
+    struct ZoneMessage { std::uint64_t tick; std::string text; };
+    std::vector<ZoneMessage> zoneMessages; ///< trigger zone messages, shown on the HUD for 4 s
+    // Start screen and pause menu (Esc). While one is open the game stands still.
+    runtime::PlayMenu menu;
+    const auto saveFolder = runtime::saveGameDirectory(manifest.projectId);
+    const auto canLoad = [&] {
+        const auto slots = runtime::listSaveGames(saveFolder);
+        return std::find(slots.begin(), slots.end(), "quick") != slots.end();
+    };
+    if (showTitle && !once) menu.openTitle(manifest.name, canLoad());
+    const auto menuAction = [&](runtime::MenuAction action) {
+        switch (action) {
+        case runtime::MenuAction::Save: savePressed = true; break; // handled by the next update
+        case runtime::MenuAction::Load: restart = loadRequested = true; window.setShouldClose(true); break;
+        case runtime::MenuAction::NewGame: restart = true; window.setShouldClose(true); break;
+        case runtime::MenuAction::Quit: restart = false; window.setShouldClose(true); break;
+        default: break;
+        }
+    };
+    const auto activateMenu = [&] {
+        const bool fromTitle = menu.screen() == runtime::MenuScreen::Title;
+        const auto action = menu.activate();
+        if (fromTitle && action == runtime::MenuAction::NewGame) return; // "Spielen" starts this fresh run
+        menuAction(action);
+    };
+    double cursorX = 0.0, cursorY = 0.0;
+    const auto menuScale = [&] { return std::max(1.f, float(window.framebufferHeight()) / 540.f); };
+    const auto itemAt = [&](double x, double y) {
+        // Cursor in window coordinates, the menu in framebuffer pixels.
+        const float sx = window.width() > 0 ? float(window.framebufferWidth()) / float(window.width()) : 1.f;
+        const float sy = window.height() > 0 ? float(window.framebufferHeight()) / float(window.height()) : 1.f;
+        const auto rects = runtime::menuItemRects(menu, window.framebufferWidth(), window.framebufferHeight(), menuScale());
+        for (std::size_t i = 0; i < rects.size(); ++i)
+            if (rects[i].contains(float(x) * sx, float(y) * sy)) return int(i);
+        return -1;
+    };
+    window.setCursorPosCallback([&](double x, double y) {
+        const double dx = x - cursorX, dy = y - cursorY;
+        cursorX = x; cursorY = y;
+        if (menu.open()) menu.select(itemAt(x, y));
+        else camera.onMouseMove(dx, dy);
+    });
+    window.setMouseButtonCallback([&](fuhgl::MouseButton button, fuhgl::Action action) {
+        if (!menu.open()) { camera.onMouseButton(button, action); return; }
+        if (button == fuhgl::MouseButton::Left && action == fuhgl::Action::Press && menu.select(itemAt(cursorX, cursorY)))
+            activateMenu();
+    });
+    window.setScrollCallback([&](double dx, double dy) { if (!menu.open()) camera.onScroll(dx, dy); });
     window.setKeyCallback([&](fuhgl::Key key, fuhgl::Action action) {
+        if (menu.open()) {
+            if (action != fuhgl::Action::Press && action != fuhgl::Action::Repeat) return;
+            if (key == fuhgl::Key::Up || key == fuhgl::Key::W) menu.move(-1);
+            else if (key == fuhgl::Key::Down || key == fuhgl::Key::S) menu.move(1);
+            else if (key == fuhgl::Key::Enter || key == fuhgl::Key::Space || key == fuhgl::Key::E) activateMenu();
+            else if (key == fuhgl::Key::Escape && action == fuhgl::Action::Press) menuAction(menu.back());
+            return;
+        }
         camera.onKey(key, action);
-        if (action == fuhgl::Action::Press && key == fuhgl::Key::Escape) window.setShouldClose(true);
+        if (action == fuhgl::Action::Press && key == fuhgl::Key::Escape) {
+            for (auto k : {fuhgl::Key::W, fuhgl::Key::A, fuhgl::Key::S, fuhgl::Key::D}) camera.onKey(k, fuhgl::Action::Release);
+            menu.openPause(canLoad());
+        }
+        if (action == fuhgl::Action::Press && key == fuhgl::Key::R && !once) { restart = true; window.setShouldClose(true); }
+        if (action == fuhgl::Action::Press && key == fuhgl::Key::F5) savePressed = true;
+        if (action == fuhgl::Action::Press && key == fuhgl::Key::F9 && !once) { restart = loadRequested = true; window.setShouldClose(true); }
         if (action == fuhgl::Action::Press && key == fuhgl::Key::C) {
             const auto mode = camera.cycleMode(); // C: behind -> above -> eyes
             std::cout << "Camera: " << (mode == gameplay::CameraMode::Behind ? "behind" : mode == gameplay::CameraMode::Above ? "above" : "eyes") << '\n';
         }
         if (action == fuhgl::Action::Press && key == fuhgl::Key::Space) jumpPressed = true;
         if (action == fuhgl::Action::Press && key == fuhgl::Key::E) interactPressed = true;
+        if (action == fuhgl::Action::Press && int(key) >= int(fuhgl::Key::Digit1) && int(key) <= int(fuhgl::Key::Digit9))
+            itemKey = int(key) - int(fuhgl::Key::Digit1) + 1;
     });
+    const auto quickSave = [&] {
+        savePressed = false;
+        const auto* motion = registry.get<Motion>(player);
+        if (!motion) return;
+        auto save = runtime::captureSaveGame(objects, logic, isDungeon ? &doors : nullptr,
+            {playerNode.translation, motion->verticalVelocity, motion->grounded}, ticks);
+        save.projectId = manifest.projectId; save.levelId = level.id; save.levelFingerprint = fingerprint;
+        save.npcs = npcs.states();
+        if (run.game) save.game = run.state->snapshot();
+        std::string saveError;
+        const bool saved = runtime::writeSaveGame(saveFolder, "quick", save, saveError);
+        std::cout << (saved ? "Saved (F9 loads)" : "Cannot save: " + saveError) << '\n';
+        zoneMessages.push_back({ticks, saved ? "Gespeichert (F9 lädt)" : "Speichern ging nicht"});
+        if (menu.open()) { menu.setNotice(saved ? "Gespeichert" : "Speichern ging nicht"); menu.setCanLoad(canLoad()); }
+    };
     systems.add({"character", entity::Phase::Fixed, 0, {entity::ComponentAccess::write<Motion>(), entity::ComponentAccess::read<entity::SceneBinding>()}},
         [&](entity::Registry& state, const entity::SystemStep& step) {
-            const Vec3 direction = once ? spawn.direction :
+            const bool playing = logic.outcome() == runtime::GameOutcome::Playing; // a finished game ignores input
+            const Vec3 direction = !playing ? Vec3{} : once ? spawn.direction :
                 camera.groundForward() * float(camera.isDown(fuhgl::Key::W) - camera.isDown(fuhgl::Key::S)) +
                 camera.groundRight() * float(camera.isDown(fuhgl::Key::D) - camera.isDown(fuhgl::Key::A));
             auto* motion = state.get<Motion>(player);
             const auto* binding = state.get<entity::SceneBinding>(player);
             auto* node = binding ? binding->node() : nullptr;
             if (!motion || !node) { failed = true; return; }
+            if (run.next) return; // a level switch is pending: this level stands still
             if (interactPressed) doors.toggleNear(node->translation, settings.radius, settings.height, collision,
                 [&](const physics::Aabb& box) { return objects.occupied(collision, box); });
-            interactPressed = false;
+            runtime::LogicInput logicInput;
+            logicInput.use = interactPressed && playing; // E also means "use" for the rules (zone_use)
+            if (playing && itemKey > 0) {
+                const auto usable = logic.usableItems();
+                if (std::size_t(itemKey) <= usable.size()) logicInput.itemUse.push_back(usable[std::size_t(itemKey) - 1]);
+            }
+            interactPressed = false; itemKey = 0;
+            if (savePressed) quickSave(); // F5: quick save between two ticks
             if (doors.advance(static_cast<float>(step.seconds), collision)) {
                 // Doors slide into the wall; the scene nodes follow.
                 for (std::size_t d = 0; d < doors.count(); ++d)
@@ -285,8 +475,40 @@ int main(int argc, char** argv) {
             physics::CharacterState character{node->translation, motion->verticalVelocity, motion->grounded};
             const auto heard = objects.messages().size();
             const auto fractures=objects.jointBreakEvents().size();
-            if (!objects.tickPlayer(collision, controller, character, {direction.x, direction.z}, jumpPressed,
+            if (!objects.tickPlayer(collision, controller, character, {direction.x, direction.z}, jumpPressed && playing,
                                     static_cast<float>(step.seconds), ++ticks)) { failed = true; return; }
+            const auto noticed = logic.notices().size();
+            const auto outcome = logic.outcome();
+            runtime::LogicRequests requests;
+            logicInput.zones = objects.logicZoneEvents();
+            auto& events = logicInput.zones;
+            npcs.tick(collision, character.feet, settings.radius, settings.height, static_cast<float>(step.seconds),
+                      [&](const std::string& placement) { return logic.hidden(placement); }, events);
+            logicInput.inside = objects.playerZones(character.feet, settings);
+            placeNpcNodes(static_cast<float>(step.seconds));
+            for (const auto& event : events)
+                if (event.npc) std::cout << "NPC " << event.placement << " touched the player\n";
+            logic.step(ticks, step.seconds, logicInput, requests);
+            if (requests.levelLoad) {
+                std::cout << "Level switch: " << requests.levelLoad->level
+                          << (requests.levelLoad->at.empty() ? "" : " at " + requests.levelLoad->at) << '\n';
+                run.next = requests.levelLoad;
+                logic.rememberLevel(level.id); // keepLevels: the level goes on from here on the next visit
+                if (!once) { restart = true; window.setShouldClose(true); }
+            }
+            for (const auto& servo : requests.servos) {
+                std::string ignored; // a broken or motor-driven joint does not follow
+                objects.setJointServoTarget(servo.first, servo.second, ignored);
+            }
+            if (requests.teleport) {
+                const auto found = anchors.find(*requests.teleport);
+                physics::CharacterState moved{found == anchors.end() ? character.feet : found->second + Vec3{0.f, 0.05f, 0.f}, 0.f, false};
+                if (found != anchors.end() && objects.alignPlayer(collision, controller, moved)) character = moved;
+            }
+            if (requests.hiddenChanged) refreshHidden();
+            for (std::size_t i = noticed; i < logic.notices().size(); ++i) std::cout << "Message: " << logic.notices()[i].text << '\n';
+            if (outcome != logic.outcome())
+                std::cout << "Game " << runtime::gameOutcomeName(logic.outcome()) << ": " << logic.outcomeText() << '\n';
             playAudio.update(objects, collision, character.feet, camera.groundForward(), static_cast<float>(step.seconds));
             for (std::size_t i = 0; i < bodyNodes.size(); ++i) {
                 const auto& body = objects.bodies().state(i);
@@ -299,7 +521,7 @@ int main(int argc, char** argv) {
             for (std::size_t i = heard; i < objects.messages().size(); ++i) {
                 const auto& text = objects.messages()[i].text;
                 std::cout << "Trigger " << objects.messages()[i].placement << (text.empty() ? "" : ": " + text) << '\n';
-                if (!text.empty()) { window.setTitle(manifest.name + "  -  " + text); titleTicks = 240; }
+                if (!text.empty()) zoneMessages.push_back({ticks, text});
             }
             for (std::size_t i=fractures;i<objects.jointBreakEvents().size();++i) {
                 const auto& fracture=objects.jointBreakEvents()[i];
@@ -307,7 +529,7 @@ int main(int argc, char** argv) {
                     << " force=" << fracture.event.load.forceNewtons << " N torque="
                     << fracture.event.load.torqueNewtonMeters << " Nm" << '\n';
             }
-            if (titleTicks > 0 && --titleTicks == 0) window.setTitle(manifest.name);
+            while (!zoneMessages.empty() && ticks - zoneMessages.front().tick > 240) zoneMessages.erase(zoneMessages.begin());
             motion->verticalVelocity = character.verticalVelocity;
             motion->grounded = character.grounded;
             const entity::LocalPose pose{character.feet, node->rotation, node->scale};
@@ -315,6 +537,7 @@ int main(int argc, char** argv) {
             jumpPressed = false;
         });
     auto update = [&](double seconds) {
+        if (menu.open()) { if (savePressed) quickSave(); return; } // the game stands still behind a menu
         if (!bindings.synchronize() || systems.run(entity::Phase::Fixed, registry, {seconds, 0.0}) != 1) failed = true;
         if (failed) window.setShouldClose(true);
     };
@@ -322,9 +545,15 @@ int main(int argc, char** argv) {
         using namespace std::chrono_literals;
         for (int tick = 0; tick < 60 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
         if (failed || length(playerNode.translation - spawn.state.feet) < 0.5f) { std::cerr << "Player did not move\n"; return 1; }
+        if (menuShot == "title") menu.openTitle(manifest.name, canLoad());
+        else if (menuShot == "pause") menu.openPause(canLoad());
+        if (menu.open())
+            std::cout << "Menu " << (menu.screen() == runtime::MenuScreen::Title ? "title" : "pause") << ": " << menu.items().size()
+                      << " items, credits \"" << runtime::engineCredits().front() << "\"\n";
     }
 
     auto& renderer = application.renderer();
+    renderer.clearLights(); // a restart builds the level again in the same window
     renderer.setClearColor(isDungeon ? Vec3{0.06f, 0.07f, 0.09f} : Vec3{0.55f, 0.68f, 0.82f});
     renderer.setAmbient(isDungeon ? Vec3{0.26f, 0.25f, 0.24f} : Vec3{0.35f, 0.35f, 0.35f});
     renderer.addLight(fuhgl::render::Light::directional({0.4f, -1.f, -0.3f}, {1.f, 0.95f, 0.85f}, isDungeon ? 0.75f : 1.3f));
@@ -344,6 +573,8 @@ int main(int argc, char** argv) {
         for (std::size_t i = 0; i < lights.size() && i < 60; ++i)
             renderer.addLight(fuhgl::render::Light::point(lights[i].position, lights[i].color, lights[i].intensity, lights[i].radius * 1.3f));
     }
+    runtime::PlayHud hud;
+    if (!hud.create()) { std::cerr << "Cannot create the HUD\n"; return 1; }
     DepthProbe probe;
     if (once && !probe.create(960, 540)) return 1;
     scene::FrameData frame;
@@ -354,9 +585,15 @@ int main(int argc, char** argv) {
         camera.follow([&](Vec3 start, Vec3 end) {
             return objects.raycast(collision, start, end, physics::allLayers & ~physics::characterLayer);
         }, playerNode.translation + Vec3{0, 1.2f, 0});
+        poseHumans();
         graph.fillFrame(frame, &camera, width, height);
         if (once) probe.bind();
         renderer.render(camera, frame.view.items, width, height);
+        std::vector<std::string> extra;
+        for (const auto& message : zoneMessages) extra.push_back(message.text);
+        if (!menu.open())
+            hud.draw(runtime::hudContent(&logic, extra, "R: nochmal   Esc: Menü"), width, height, std::max(1.f, float(height) / 540.f));
+        hud.drawMenu(menu, width, height, std::max(1.f, float(height) / 540.f));
         if (once) {
             rendered = probe.hasDepth(960, 540) && frame.view.items.size() > 2 &&
                 (screenshot.empty() || probe.save(screenshot, 960, 540));
@@ -364,7 +601,146 @@ int main(int argc, char** argv) {
         }
     });
     if (failed || (once && !rendered)) { std::cerr << "Player smoke test failed\n"; return 1; }
+    if (once) std::cout << "Rules: " << logic.document().rules.size() << ", outcome " << runtime::gameOutcomeName(logic.outcome()) << '\n';
     if (once) std::cout << "Project level world" << (isDungeon ? " (dungeon)" : "")
                         << ": load, collision, movement and depth readback passed\n";
+    return 0;
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    std::filesystem::path root;
+    bool once = false;
+    std::string screenshot, menuShot, firstLevel; // firstLevel: --level ID (test another level of the game)
+    bool badArguments = false;
+    for (int index = 1; index < argc; ++index) {
+        const std::string_view argument = argv[index];
+        if (argument == "--once") once = true;
+        else if (argument == "--screenshot" && index + 1 < argc) { once = true; screenshot = argv[++index]; }
+        else if (argument == "--menu" && index + 1 < argc && (std::string_view(argv[index + 1]) == "title" ||
+                 std::string_view(argv[index + 1]) == "pause")) menuShot = argv[++index];
+        else if (argument == "--level" && index + 1 < argc) firstLevel = argv[++index];
+        else if (root.empty() && !argument.empty() && argument.front() != '-') root = argv[index];
+        else { root.clear(); badArguments = true; break; }
+    }
+    if (root.empty() && !badArguments) {
+        // An exported game: the game folder lies next to the player program.
+        std::error_code ignored;
+        const auto game = project::executablePath(argv[0]).parent_path() / "game";
+        if (std::filesystem::is_regular_file(game / "project.json", ignored)) root = game;
+    }
+    if (!menuShot.empty() && !once) badArguments = true, root.clear();
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--once] [--screenshot FILE.ppm] [--menu title|pause] [--level ID]\n"
+                                     "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
+
+    // The same validated documents and world builder as the editor.
+    std::string error;
+    project::Manifest manifest;
+    if (!project::loadManifest(root, manifest, error)) { std::cerr << "Cannot load project: " << error << '\n'; return 1; }
+    // A game of several levels (manifest "levels", game.json): every level is
+    // checked up front, so a level switch can never hit a broken document.
+    project::GameProject gameProject;
+    const bool hasGame = !manifest.game.empty() || !manifest.levels.empty();
+    if (hasGame && !project::loadGameProject(root, manifest, gameProject, error)) {
+        std::cerr << "Cannot load the game: " << error << '\n'; return 1;
+    }
+    if (hasGame) std::cout << "Game: " << gameProject.levelPaths.size() << " levels, " << gameProject.game.items.size()
+                           << " items, " << gameProject.game.logic.rules.size() << " game rules\n";
+    runtime::GameState gameState;
+    GameRun run;
+    if (hasGame) { run.game = &gameProject.game; run.state = &gameState; gameState.reset(gameProject.game); }
+
+    // One prepared level: its document, geo world (or flat ground) and dungeon.
+    struct Prepared {
+        project::LevelDocument level;
+        fuhglgraphics::procedural::GeneratedWorld world;
+        project::LevelDungeonContent dungeon;
+        bool isDungeon = false;
+    };
+    const auto prepare = [&](const std::string& levelId, Prepared& out) {
+        out = Prepared{};
+        if (levelId.empty()) {
+            if (!project::loadStartLevel(root, manifest, out.level, error)) { std::cerr << "Cannot load project: " << error << '\n'; return false; }
+        } else {
+            const auto found = gameProject.levelPaths.find(levelId);
+            if (found == gameProject.levelPaths.end()) { std::cerr << "Unknown level: " << levelId << '\n'; return false; }
+            if (!project::loadLevel(root, found->second, manifest, out.level, error)) {
+                std::cerr << "Cannot load level " << levelId << ": " << error << '\n'; return false;
+            }
+        }
+        // Geo world, or flat ground for a level without one.
+        std::vector<project::LevelPlacement> resolved;
+        if (!project::resolveLevel(out.level, manifest, {}, resolved, error)) { std::cerr << "Cannot resolve the level: " << error << '\n'; return false; }
+        const auto started = std::chrono::steady_clock::now();
+        if (!runtime::buildPlayWorld(root, manifest, out.level, resolved, out.world, error)) {
+            std::cerr << "Cannot build the level world: " << error << '\n'; return false;
+        }
+        out.isDungeon = out.level.world && out.level.world->kind == project::LevelWorldKind::Dungeon;
+        if (out.isDungeon && !project::generateLevelDungeon(*out.level.world, out.dungeon, error)) {
+            std::cerr << "Cannot build the dungeon: " << error << '\n'; return false;
+        }
+        if (out.isDungeon && !project::appendDungeonSpawns(out.level, out.dungeon, error)) {
+            std::cerr << "Cannot place the dungeon spawns: " << error << '\n'; return false;
+        }
+        if (out.isDungeon)
+            std::cout << "Dungeon: " << out.dungeon.level.rooms.size() << " rooms, " << out.dungeon.level.portals.size() << " portals, "
+                      << out.dungeon.props.size() << " props, " << out.dungeon.spawns.size() << " spawns\n";
+        std::cout << "Level " << out.level.id << ": world " << out.world.sizeX << " x " << out.world.sizeZ << " units built in "
+                  << std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() << " s\n";
+        return true;
+    };
+    auto current = std::make_unique<Prepared>();
+    if (!prepare(firstLevel, *current)) return 1;
+
+    fuhgame::Application application;
+    if (!application.open(manifest.name, 960, 540, error)) { std::cerr << error << '\n'; return 1; }
+    // R restarts the game: everything but the window is built again, from the start level.
+    // F9 loads the quick save (F5) the same way: a fresh run of its level, then the saved state.
+    // A rule's level_load builds the target level and keeps the game state.
+    std::optional<runtime::SaveGame> pending;
+    bool showTitle = true; // the start screen comes once, not after R, loading or a level switch
+    const auto newGame = [&] {
+        if (hasGame) gameState.reset(gameProject.game);
+        run.startAt.clear();
+        if (hasGame && current->level.id != gameProject.startLevelId) return prepare("", *current);
+        return true;
+    };
+    for (bool restart = true; restart;) {
+        application.window().setShouldClose(false);
+        bool load = false;
+        const int result = runLevel(application, root, manifest, current->level, current->world, current->dungeon,
+                                    current->isDungeon, once, screenshot, restart, pending ? &*pending : nullptr, load,
+                                    showTitle, menuShot, run);
+        showTitle = false;
+        if (result != 0) return result;
+        pending.reset();
+        run.startAt.clear();
+        if (run.next && restart) { // a rule switched levels: same game, next level
+            const auto next = *run.next;
+            if (next.level != current->level.id && !prepare(next.level, *current)) return 1;
+            run.startAt = next.at;
+            std::cout << "Level " << current->level.id << '\n';
+            continue;
+        }
+        if (load) {
+            runtime::SaveGame save;
+            Prepared target;
+            if (!runtime::readSaveGame(runtime::saveGameDirectory(manifest.projectId), "quick", save, error))
+                std::cout << "No quick save: " << error << '\n';
+            else if (save.levelId != current->level.id &&
+                     (!gameProject.levelPaths.count(save.levelId) || !prepare(save.levelId, target)))
+                std::cout << "The quick save belongs to an unknown level: " << save.levelId << '\n';
+            else {
+                if (save.levelId != current->level.id) *current = std::move(target);
+                if (save.levelFingerprint != runtime::levelFingerprint(current->level, manifest))
+                    std::cout << "The quick save belongs to an older version of this level\n";
+                else if (hasGame && !save.game.isObject())
+                    std::cout << "The quick save has no game state (items, game variables)\n";
+                else pending = std::move(save);
+            }
+        }
+        if (restart && !pending && !newGame()) return 1;
+        if (restart) std::cout << (pending ? "Load\n" : "Restart\n");
+    }
     return 0;
 }

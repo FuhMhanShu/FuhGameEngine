@@ -373,6 +373,45 @@ bool PlayObjects::setJointServo(const std::string& id, const std::optional<proje
     return true;
 }
 
+bool PlayObjects::setJointServoTarget(const std::string& id, double target, std::string& error) {
+    auto connection = std::find_if(connections_.begin(),connections_.end(),[&](const auto& c){return c.spec.id==id;});
+    if (connection==connections_.end()) return fail(error,"Unknown runtime joint: "+id);
+    project::LevelServo servo;
+    if (connection->servo) servo = *connection->servo;
+    else if (connection->spec.servo) servo = *connection->spec.servo;
+    else servo.maxSpeed = connection->spec.kind=="slider" ? 1.0 : 90.0;
+    servo.target = target;
+    return setJointServo(id, servo, error);
+}
+
+std::vector<LogicZoneEvent> PlayObjects::logicZoneEvents() const {
+    std::vector<LogicZoneEvent> events;
+    for (const auto& event : events_) {
+        if (event.phase == physics::TriggerPhase::Stay) continue;
+        events.push_back({objects_[triggerObjects_[event.zone]].placement, event.phase == physics::TriggerPhase::Enter});
+    }
+    return events;
+}
+
+std::vector<std::string> PlayObjects::playerZones(fuhgl::math::Vec3 feet, const physics::CharacterSettings& player) const {
+    // The zone's own occupancy (the same test as its enter event); a zone that
+    // bodies may also set off ("any") counts only while the player's box is in it.
+    const physics::Aabb box{{feet.x - player.radius, feet.y, feet.z - player.radius},
+                            {feet.x + player.radius, feet.y + player.height, feet.z + player.radius}};
+    std::vector<std::string> inside;
+    for (std::size_t i = 0; i < triggerObjects_.size(); ++i) {
+        const auto filter = triggers_.zone(i).filter;
+        if (filter == physics::TriggerFilter::Bodies || !triggers_.occupied(i)) continue;
+        const auto& object = objects_[triggerObjects_[i]];
+        if (filter == physics::TriggerFilter::Any) {
+            const auto shape = triggerShape(object);
+            if (!(shape ? physics::overlaps(*shape, box) : physics::overlaps(triggerBounds(object), box))) continue;
+        }
+        if (std::find(inside.begin(), inside.end(), object.placement) == inside.end()) inside.push_back(object.placement);
+    }
+    return inside;
+}
+
 bool PlayObjects::driveServo(Connection& connection) {
     if (!connection.servo) return true;
     const auto state=bodies_.jointState(connection.handle);

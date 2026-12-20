@@ -14,8 +14,9 @@ Hast du etwas gebaut? Dann probier es aus!
 | Leertaste | Springen |
 | E | Tür öffnen oder schließen (im Dungeon) |
 | C | Kamera wechseln: von hinten, von oben, aus den Augen |
+| R | Nach Sieg oder Niederlage neu anfangen ([Tutorial 24](24-spielregeln.md)) |
 
-Mit welcher Kamera dein Level startet, stellst du im Reiter „Spiel“ unten bei **Start-Kamera** ein.
+Mit welcher Kamera dein Level startet, stellst du im Reiter „Spiel“ unten bei **Kamera** ein.
 
 ![Die Spielfigur läuft durch das Level](../images/tutorial/spielen.png)
 
@@ -41,6 +42,21 @@ das später auch andere Leute bekommen. Speichere vorher im Editor!
 ./build/fuhgame_player examples/editor_demo
 ```
 
-Im Player drehst du die Kamera mit der Maus, das Mausrad zoomt. Esc beendet ihn.
+Der Player beginnt mit einem **Startbild**: oben der Name deines Spiels, darunter **Spielen**,
+**Weiterspielen** (lädt den Schnell-Spielstand, wenn es einen gibt) und **Beenden**. Ganz unten
+steht, mit welcher Engine das Spiel gebaut ist. Wähl mit den Pfeiltasten und Enter oder klick
+mit der Maus.
+
+![Startbild der Nachtwache](../images/tutorial/startbild.png)
+
+Im Spiel drehst du die Kamera mit der Maus, das Mausrad zoomt. **R** fängt neu an,
+**F5** speichert, **F9** lädt den Spielstand ([Tutorial 25](25-spielstaende.md)).
+**Esc** hält das Spiel an und öffnet das **Pausenmenü**: Weiter, Speichern, Laden,
+Neu anfangen, Beenden. Esc im Menü spielt weiter.
+
+![Pausenmenü](../images/tutorial/pausenmenue.png)
+
+Fertige kleine Spiele zum Ausprobieren: `examples/treasure_hunt` (Schatzsuche) und
+`examples/night_watch` (Nachtwache).
 
 **Weiter:** [Tutorial 4: Einen Dungeon bauen](04-dungeon-bauen.md)

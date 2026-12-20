@@ -2,30 +2,42 @@
 
 | Wort | Bedeutung |
 | --- | --- |
-| **Auslöser** | Eine unsichtbare Zone. Kommt jemand hinein, erscheint eine Meldung ([Tutorial 7](07-baelle-und-ausloeser.md)). Fachwort: *Trigger*. |
+| **Auslöser** | Eine unsichtbare Zone. Kommt jemand hinein, erscheint eine Meldung oder eine Spielregel läuft ([Tutorial 7](07-baelle-und-ausloeser.md)). Fachwort: *Trigger*. |
 | **Baustein** | Eine Vorlage für ein Ding, z. B. ein Turm. Kann beliebig oft in die Welt gestellt werden. Fachwort: *Prefab*. |
 | **Befehl** | Eine Anweisung an den Editor als Text, z. B. `level_list`. Siehe [Tutorial 10](10-befehle.md). |
 | **Ding** | Ein Möbelstück, eine Tür, ein Werkzeug, ein Behälter oder eine Lampe aus einer Epoche. Der Editor baut es selbst ([Tutorial 6](06-dinge.md)). |
 | **Dungeon** | Ein Labyrinth aus Räumen, Gängen und Türen, das der Editor für dich baut |
 | **Editor** | Das Programm, mit dem du baust (`fuhgame_editor`) |
 | **Epoche** | Die Zeit, aus der ein Dungeon oder ein Ding stammt: Mittelalter, Antike oder Moderne |
-| **Fallhöhe** | Wie hoch ein Ball oder eine Kiste beim Spielstart hängt, bevor sie herunterfällt |
+| **Figur** | Ein Mensch im Level, der selbst läuft: Wache, Jäger oder Wächter ([Tutorial 26](26-figuren.md)). Fachwort: *NPC*. |
+| **Spielordner** | Der Ordner, den **Weitergeben** baut: Player, dein Spiel und Lizenzen. Er läuft ohne Editor ([Tutorial 27](27-weitergeben.md)). Fachwort: *Export*. |
 | **Feld** | Ein Kästchen im Schachbrett, auf dem der Dungeon liegt |
+| **Gegenstand** | Etwas, das die Spielfigur mitträgt, z. B. ein Schlüssel, Münzen oder ein Heiltrank. Gilt im ganzen Spiel ([Tutorial 28](28-mehrere-level.md)). Fachwort: *Item*. |
+| **game.json** | Die Datei mit allem, was im ganzen Spiel gilt: Werte wie Leben, Gegenstände und Spielregeln ([Tutorial 28](28-mehrere-level.md)) |
 | **Geo-Welt** | Ein echter Ort aus der Landkarte ([Tutorial 8](08-echte-orte.md)) |
-| **Level** | Ein Spielabschnitt mit Welt und Objekten |
+| **Level** | Ein Spielabschnitt mit Welt und Objekten. Ein Spiel kann mehrere haben; eine Regel wechselt hinüber ([Tutorial 28](28-mehrere-level.md)) |
 | **MCP** | Eine Sprache, mit der KI-Programme den Editor bedienen |
 | **Objekt** | Ein Ding, das in deinem Level steht. Fachwort: *Platzierung* (placement). |
+| **Gewonnen / verloren** | Das Ende eines Spiels. Eine Spielregel entscheidet es; **R** fängt neu an ([Tutorial 24](24-spielregeln.md)). |
+| **Meldung** | Ein kurzer Text unten im Bild, z. B. von einem Auslöser oder einer Spielregel |
 | **Physik** | Dass Dinge fallen, abprallen und sich schieben lassen wie in echt ([Tutorial 7](07-baelle-und-ausloeser.md)) |
 | **Player** | Das Programm, das ein fertiges Spiel ohne Editor abspielt (`fuhgame_player`) |
 | **Projekt** | Ein Ordner mit allem, was zu deinem Spiel gehört |
-| **Regel** | Sagt, welcher Baustein in welchen Räumen erscheint. Fachwort: *Spawn-Regel*. |
+| **Spawn-Regel** | Sagt, welcher Baustein in welchen Räumen eines Dungeons erscheint ([Tutorial 5](05-raeume-gestalten.md)). |
+| **Spielregel** | Ein Satz „Wenn ... dann ...“, z. B. „Wenn du in die Zone läufst: Punkte + 1“ ([Tutorial 24](24-spielregeln.md)). |
+| **Startbild** | Der erste Bildschirm im Player: Spielname, Spielen, Weiterspielen, Beenden ([Tutorial 3](03-spielen.md#ohne-editor-spielen)). Fachwort: *Title Screen*. |
+| **Spielstand** | Gespeicherter Zwischenstand eines Spiels; F5 speichert, F9 lädt ([Tutorial 25](25-spielstaende.md)). Fachwort: *Save Game*. |
 | **Reiter** | Die Knöpfe rechts oben: „Objekt“, „Welt“, „Räume“, „Dinge“, „Spiel“, „Physik“ und „Orte“. Sie schalten um, was darunter steht. |
 | **Rückgängig** | Macht den letzten Schritt ungeschehen (Strg + Z). Fachwort: *Undo*. |
 | **Rundweg** | Ein Extra-Weg im Dungeon, damit man im Kreis laufen kann |
+| **Starthöhe** | Wie hoch ein Ball oder eine Kiste beim Spielstart hängt, bevor sie herunterfällt |
 | **Sprungkraft** | Wie stark ein Ball oder eine Kiste vom Boden abprallt |
 | **Startseite** | Das erste Bild nach dem Start des Editors: neues Spiel anlegen oder eins öffnen ([Tutorial 9](09-eigenes-projekt.md)) |
+| **Timer** | Eine Uhr, die rückwärts zählt. Läuft sie ab, kann eine Spielregel starten. |
 | **Szene** | Die Liste aller Objekte im Level |
-| **Vorlage** | Womit ein neues Spiel anfängt: „Leer“ oder „Dungeon“ |
+| **Vorlage** | Womit ein neues Spiel anfängt („Leer“ oder „Dungeon“), oder eine fertige Spielregel zum Hinzufügen |
+| **Wegenetz** | Die Felder, auf denen Figuren ihren Weg suchen. Fachwort: *Navigationsgitter*. |
+| **Wert** | Eine Zahl im Spiel, z. B. Punkte oder Leben. Oben links sichtbar, wenn „angezeigt“. Fachwort: *Variable*. |
 | **Zufallszahl** | Bestimmt, wie ein Dungeon aussieht. Gleiche Zahl = gleicher Dungeon. Fachwort: *Seed*. |
 | **3D-Ansicht** | Das große Bild in der Mitte. Fachwort: *Viewport*. |
 
