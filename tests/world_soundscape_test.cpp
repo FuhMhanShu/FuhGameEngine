@@ -19,7 +19,12 @@ static int failures = 0;
     } \
 } while (0)
 
-static NullDevice& nullDevice(AudioEngine& e) { return static_cast<NullDevice&>(e.device()); }
+/// Renders `frames` stereo frames without any audio hardware (the tests never open a real device).
+static void pumpBlock(AudioEngine& e, std::size_t frames) {
+    static std::vector<float> buffer;
+    buffer.assign(frames * 2, 0.0f);
+    e.renderBlock(buffer.data(), frames, 2);
+}
 
 static float rms(const Sound& s) {
     double sum = 0;
@@ -120,8 +125,9 @@ static void testThunderDistance() {
 
 static void testEngineLoopPlayback() {
     // A short looping sound with a fractional pitch must wrap cleanly (this used to read past the end).
+    NullDevice dev_engine;
     AudioEngine engine;
-    CHECK(engine.start(nullptr, 44100, 2));
+    CHECK(engine.start(&dev_engine, 44100, 2));
     Sound saw;
     saw.sampleRate = 44100;
     saw.channels = 1;
@@ -132,7 +138,7 @@ static void testEngineLoopPlayback() {
     ps.pitch = 1.73f;
     const auto h = engine.play(id, ps);
     engine.update(0.01f);
-    for (int i = 0; i < 200; ++i) nullDevice(engine).pump(64);
+    for (int i = 0; i < 200; ++i) pumpBlock(engine, 64);
     CHECK(engine.isPlaying(h));
     CHECK(engine.outputPeak() > 0.1f && std::isfinite(engine.outputPeak()));
     engine.stop(h);
@@ -142,8 +148,9 @@ static void testEngineLoopPlayback() {
     engine.stop();
 
     // Sample-rate aware: a 22.05 kHz sound lasts twice as long at a 44.1 kHz device.
+    NullDevice dev_e2;
     AudioEngine e2;
-    CHECK(e2.start(nullptr, 44100, 2));
+    CHECK(e2.start(&dev_e2, 44100, 2));
     Sound slow;
     slow.sampleRate = 22050;
     slow.channels = 1;
@@ -151,17 +158,18 @@ static void testEngineLoopPlayback() {
     const auto id2 = e2.addSound(std::move(slow));
     e2.play(id2);
     e2.update(0.01f);
-    nullDevice(e2).pump(1500); // 1000 source frames need 2000 device frames
+    pumpBlock(e2, 1500); // 1000 source frames need 2000 device frames
     e2.update(0.01f);
     CHECK(e2.voiceCount() == 1);
-    nullDevice(e2).pump(600);
+    pumpBlock(e2, 600);
     e2.update(0.01f);
     CHECK(e2.voiceCount() == 0);
     e2.stop();
 
     // Gain changes are ramped over the block (no click): the first block after a drop to 0 still carries signal.
+    NullDevice dev_e3;
     AudioEngine e3;
-    CHECK(e3.start(nullptr, 44100, 2));
+    CHECK(e3.start(&dev_e3, 44100, 2));
     Sound dc;
     dc.sampleRate = 44100;
     dc.channels = 1;
@@ -171,14 +179,14 @@ static void testEngineLoopPlayback() {
     loud.loop = true;
     const auto h3 = e3.play(id3, loud);
     e3.update(0.01f);
-    nullDevice(e3).pump(256);
+    pumpBlock(e3, 256);
     const float steady = e3.outputPeak();
     CHECK(steady > 0.1f);
     e3.setGain(h3, 0.0f);
     e3.update(0.01f);
-    nullDevice(e3).pump(256);
+    pumpBlock(e3, 256);
     CHECK(e3.outputPeak() > 0.9f * steady); // starts from the old gain and ramps down
-    nullDevice(e3).pump(256);
+    pumpBlock(e3, 256);
     CHECK(e3.outputPeak() < 0.01f);          // and is silent afterwards
     e3.stop();
 }
@@ -198,8 +206,9 @@ static void settle(AudioEngine& engine, WorldSoundscape& ws, float seconds) {
 }
 
 static void testSoundscapeWeather() {
+    NullDevice dev_engine;
     AudioEngine engine;
-    CHECK(engine.start(nullptr, 44100, 2));
+    CHECK(engine.start(&dev_engine, 44100, 2));
     WorldSoundscape ws(engine);
     CHECK(!ws.built());
     CHECK(ws.build());
@@ -264,8 +273,9 @@ static void testSoundscapeWeather() {
 static void testThunder() {
     // Explicit strike: heard after distance / speed of sound.
     {
+        NullDevice dev_engine;
         AudioEngine engine;
-        CHECK(engine.start(nullptr, 44100, 2));
+        CHECK(engine.start(&dev_engine, 44100, 2));
         WorldSoundscape ws(engine);
         CHECK(ws.build());
         ws.setWeather(silentWeather());
@@ -285,8 +295,9 @@ static void testThunder() {
     }
     // Flash edge detection: one strike per rising edge over 0.5, none while it stays high.
     {
+        NullDevice dev_engine;
         AudioEngine engine;
-        CHECK(engine.start(nullptr, 44100, 2));
+        CHECK(engine.start(&dev_engine, 44100, 2));
         WorldSoundscape ws(engine);
         CHECK(ws.build());
         WeatherAudioInput w;
@@ -301,8 +312,9 @@ static void testThunder() {
         CHECK(ws.lastStrikeDistance() >= 250.0f && ws.lastStrikeDistance() <= 6000.0f);
 
         // Deterministic per seed: the same weather gives the same strike distances.
+        NullDevice dev_e2;
         AudioEngine e2;
-        CHECK(e2.start(nullptr, 44100, 2));
+        CHECK(e2.start(&dev_e2, 44100, 2));
         WorldSoundscape ws2(e2);
         CHECK(ws2.build());
         for (float f : flash) {
@@ -320,8 +332,9 @@ static void testThunder() {
 }
 
 static void testEmitters() {
+    NullDevice dev_engine;
     AudioEngine engine;
-    CHECK(engine.start(nullptr, 44100, 2));
+    CHECK(engine.start(&dev_engine, 44100, 2));
     WorldSoundscapeConfig cfg;
     cfg.maxFires = 2;
     WorldSoundscape ws(engine, cfg);

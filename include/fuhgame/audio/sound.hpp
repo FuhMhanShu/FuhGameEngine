@@ -113,6 +113,12 @@ public:
     /// Stops a playing sound. Returns false if the handle is stale.
     bool stop(SoundHandle handle);
 
+    /// Renders one block exactly like the device callback would (offline rendering, tests with a
+    /// `NullDevice`). Never call it while a real device is running: that one calls the same code.
+    void renderBlock(float* output, std::size_t frameCount, unsigned channels) {
+        audioCallback(output, frameCount, channels);
+    }
+
     /// True while the voice behind `handle` exists (also when its play command is still queued).
     /// False once it ended, was stopped or was stolen by the voice limit (e.g. a looped sound
     /// that a caller must restart).
