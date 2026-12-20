@@ -62,6 +62,7 @@ project_save
 | `game_logic_set` | Einen Wert im laufenden Spiel ändern (`variable`, `value`), z. B. zum Testen; das Level bleibt gleich |
 | `game_save`, `game_load`, `game_saves` | Spielstand speichern, laden, auflisten (`slot`) ([Tutorial 25](25-spielstaende.md)) |
 | `project_save` | Speichern |
+| `project_export` | Spiel als Ordner ausgeben, der ohne Editor läuft: `folder` (vollständiger Pfad, neu oder leer, außerhalb des Projekts); nur gespeichert ([Tutorial 27](27-weitergeben.md)) |
 
 Alle Befehle mit allen Feldern: [Editor-Konzept](../concepts/editor.md#m34-erste-editor-shell-und-ki-bedienung).
 

@@ -66,6 +66,18 @@ jobs:
           timeout 60 ./build/fuhgame_player examples/physics_domino --once
           timeout 60 ./build/fuhgame_player examples/treasure_hunt --once
           timeout 60 ./build/fuhgame_player examples/night_watch --once
+      - name: Export a game with the editor and start the exported folder
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          FUHGL_BACKEND: surfaceless
+          EGL_PLATFORM: surfaceless
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          printf '%s\n' "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"project_export\",\"arguments\":{\"folder\":\"$PWD/build/exported-night-watch\"}}}" \
+            | ./build/fuhgame_editor --mcp examples/night_watch | tee build/export-reply.json
+          grep -q '"isError":false' build/export-reply.json
+          cd /tmp && timeout 60 "$GITHUB_WORKSPACE/build/exported-night-watch/start.sh" --once
+          timeout 60 "$GITHUB_WORKSPACE/build/exported-night-watch/fuhgame_player" --once
       - name: Render FuhGameEditor and verify AI command parity
         if: matrix.os == 'ubuntu-latest'
         env:

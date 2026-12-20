@@ -1,6 +1,6 @@
 # Anforderungen und Nachweise
 
-Stand: 20.12.2026 (Zeilen M5/M6/M9 ergänzt). Referenz des hardwaregeprüften M2-Bestands:
+Stand: 20.12.2026 (Zeilen M5/M6/M9/M10 ergänzt). Referenz des hardwaregeprüften M2-Bestands:
 `774028c323ab2765f4955c88a63b89f3a7160d88` (Main nach PR #17).
 Die folgenden Nachweise sind Teilabnahmen, keine pauschale Behauptung, alle
 Anforderungen der jeweiligen Etappe seien erfüllt.
@@ -49,7 +49,8 @@ Anforderungen der jeweiligen Etappe seien erfüllt.
 | GEN-R1–GEN-R9, ED-15, weitere Genres | M8 geplant | eigene Genre-Module und Dungeon-RPG-Referenz |
 | SAV-1 (Teil), SAV-2 (Teil), SAV-3 (Teil): Spielstände (M9-Grundlage) | [Spielstände](concepts/game-logic.md#spielstände-runtimesavegame), `gameplay_logic` (Laden in der Mitte stellt Werte, Ort und Zeit her, fallender Körper mit Geschwindigkeit, Figuren, geändertes Level abgelehnt, ungültiger Slot abgelehnt, Slotliste), manueller F5/F9-Test im Player | Migrationen, Prüfsumme, Backup, Autosave, Simulationsfelder, SAV-4, SAV-6 |
 | SAV-1–SAV-6 (Rest), NET-1 | M9 geplant (SAV-5 als Datenbasis M3) | Migration, Seed-Welt-Hash, optionaler Netzwerkadapter |
-| BLD-1–BLD-5, ED-18, CON-4, GEN-D | M10 geplant (Projektvorlage M3) | Cook, Standalone-Export, Genre- und Tier-Abnahme |
+| BLD-1 (Teil), LIC-1/LIC-3 (Export-Attribution): Spielordner ohne Editor (M10-Grundlage) | `project_export` und GUI **Weitergeben** ([Tutorial 27](tutorials/27-weitergeben.md)), Test `project_export` (nur Manifest-Dateien, Sidecar/Hinweise, Startskripte, `LIESMICH.txt` mit Nennung, `licenses/`, Ablehnungen und Aufräumen, Ablehnung bei ungespeichertem Projekt), CI exportiert `examples/night_watch` und startet `start.sh` und den Player ohne Argument | Cook, Cross-Export, Web-Export (W4), Installer/Signatur |
+| BLD-1–BLD-5 (Rest), ED-18, CON-4, GEN-D | M10 geplant (Projektvorlage M3, Export-Grundlage) | Cook, Shipping-Konfiguration, Release-Artefakte, Genre- und Tier-Abnahme |
 
 Weitere Anforderungen und Akzeptanzkriterien bleiben in [requirements.md](requirements.md)
 dokumentiert; diese Übersicht wird mit nachgewiesenen Implementierungen ergänzt.

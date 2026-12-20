@@ -30,6 +30,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 24. [Spielregeln: Punkte, Zeit, gewinnen und verlieren](tutorials/24-spielregeln.md)
 25. [Spielstände speichern und laden](tutorials/25-spielstaende.md)
 26. [Wachen, Jäger und Wächter (Figuren)](tutorials/26-figuren.md)
+27. [Dein Spiel weitergeben (Export)](tutorials/27-weitergeben.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
 

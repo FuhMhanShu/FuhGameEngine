@@ -40,6 +40,7 @@ Im Editor hilft dir jederzeit der Knopf **Hilfe** oben rechts.
 | [24](docs/tutorials/24-spielregeln.md) | Spielregeln: Punkte, Zeit, gewinnen und verlieren |
 | [25](docs/tutorials/25-spielstaende.md) | Spielstände speichern und laden |
 | [26](docs/tutorials/26-figuren.md) | Wachen, Jäger und Wächter, die dich suchen |
+| [27](docs/tutorials/27-weitergeben.md) | Dein Spiel als Ordner weitergeben, der ohne Editor läuft |
 | [Glossar](docs/tutorials/glossar.md) | Was bedeutet welches Wort? |
 
 Alle Seiten im Überblick: [Dokumentation](docs/README.md).

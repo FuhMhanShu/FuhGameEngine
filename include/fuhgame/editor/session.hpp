@@ -1,6 +1,7 @@
 #pragma once
 
 #include <fuhgame/editor/geo_fetch.hpp>
+#include <fuhgame/project/project_export.hpp>
 #include <fuhgame/project/level_scene.hpp>
 #include <fuhgame/project/period_prop.hpp>
 #include <fuhgame/runtime/play_session.hpp>
@@ -31,7 +32,10 @@ public:
     void setGeoFetcher(GeoFetcher fetcher) { geoFetcher_ = std::move(fetcher); }
     /// Place-name resolution for geo_import's `place` argument; empty disables it.
     void setGeoResolver(GeoResolver resolver) { geoResolver_ = std::move(resolver); }
+    /// Player program and licence folder for project_export; empty paths refuse it.
+    void setExportSettings(project::ExportSettings settings) { exportSettings_ = std::move(settings); }
     const project::Manifest& manifest() const { return manifest_; }
+    const std::filesystem::path& root() const { return root_; }
     const project::LevelDocument& level() const { return level_; }
     const std::vector<project::LevelPlacement>& placements() const { return placements_; }
     const std::string& selection() const { return selection_; }
@@ -106,6 +110,7 @@ private:
     fuhglgraphics::command::CommandStack history_;
     GeoFetcher geoFetcher_;
     GeoResolver geoResolver_;
+    project::ExportSettings exportSettings_;
     runtime::PlaySession play_;
     // The last generated world, keyed by its spec and files, so undo/redo and
     // placement edits do not regenerate a town on every command.

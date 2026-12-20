@@ -216,9 +216,9 @@ bleiben bis zur Abnahme des neuen Backends aktiv.
    Offen außerdem: Input-Kontexte, Raycast-Abfragen fürs Gameplay, Debug-Darstellung,
    Drehung der Körper, Schlafzustand und Broadphase für viele Körper (PHY-9: 500 Körper).
 
-## M5, M6 und M9: Grundlagen – Stand 20.12.2026
+## M5, M6, M9 und M10: Grundlagen – Stand 20.12.2026
 
-Damit aus einem begehbaren Level ein Spiel wird, sind von drei späteren Etappen die Grundlagen
+Damit aus einem begehbaren Level ein Spiel wird, sind von vier späteren Etappen die Grundlagen
 vorgezogen. Technik: [Spiellogik, Spielstände und Figuren](concepts/game-logic.md); Bedienung:
 Tutorials [24](tutorials/24-spielregeln.md), [25](tutorials/25-spielstaende.md),
 [26](tutorials/26-figuren.md).
@@ -249,8 +249,19 @@ Tutorials [24](tutorials/24-spielregeln.md), [25](tutorials/25-spielstaende.md),
    Seed-Welt-Hash (SAV-1/-4), Vorschaubild (SAV-6), Gelenkbrüche und Laufzeit-Motoren, Inventar
    (kommt mit M8), Netzwerk (NET-1).
 
+4. **M10 – Export (geliefert, Grundlage).** `project_export` und der Knopf **Weitergeben**
+   machen aus dem gespeicherten Projekt einen Spielordner: Player, `game/` nur mit den Dateien
+   des Manifests (plus Sidecar und Hinweisdateien der Asset-Ordner), Startskripte, `LIESMICH.txt`
+   mit Steuerung und Nennung „Powered by FuhGameEngine by FuhMhanShu“, `licenses/` mit allen
+   Lizenztexten. Der Player startet ohne Argument den `game/`-Ordner neben sich. Die Kopie wird
+   zur Probe geladen; CI exportiert die Nachtwache und startet den Ordner. Bedienung:
+   [Tutorial 27](tutorials/27-weitergeben.md).
+   *Offen:* Cook (gebackene/komprimierte Assets, Pak-Datei), Export für andere Betriebssysteme
+   (Cross-Export), Web-Export (W4), Icon/Programmname, signierte Pakete und Installer,
+   reproduzierbare Release-Builds mit Prüfsummen, Mehr-Level-Spiele (heute nur das Startlevel).
+
 Nächste sinnvolle Schritte: M7 (Animation der Figuren, UI-Layouts/Menüs), M8 (Attribute,
-Inventar), M4-Reste (Input-Kontexte, Audio-Bedienung im Editor) und M10 (Export).
+Inventar) und M4-Reste (Input-Kontexte, Audio-Bedienung im Editor).
 
 Keine weiteren Genres benötigen Anpassungen des Engine-Kerns. Die
 [Referenzprojekte](reference-projects.md) überprüfen die Schnittstellen aus verschiedenen Blickwinkeln.

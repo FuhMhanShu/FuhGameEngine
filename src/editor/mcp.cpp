@@ -284,6 +284,10 @@ Json toolCatalog() {
     add("game_logic_set", "Set a logic variable of the running game (debugging; the level is not changed).",
         schema(obj({{"variable", id}, {"value", obj({{"type", str("number")}})}}), arr({str("variable"), str("value")})));
     add("project_save", "Explicitly save the manifest (if changed) and the start level.", empty);
+    add("project_export", "Export the saved project as a game folder that runs without the editor: the player program, "
+        "game/ (project.json, start level, manifest assets), start.sh/start.bat, LIESMICH.txt and the licence texts. "
+        "folder: absolute path, new or empty, not inside the project. Refused while there are unsaved changes.",
+        schema(obj({{"folder", obj({{"type", str("string")}})}}), arr({str("folder")})));
     return tools;
 }
 std::string handleMcpLine(Session& session, const std::string& line) {

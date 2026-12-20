@@ -136,6 +136,20 @@ Format, Laufzeitreihenfolge, Speicherformat und Grenzen: [Spiellogik, Spielstän
 Figuren](concepts/game-logic.md). Spielstände liegen im Benutzerordner (`FUHGAME_SAVE_DIR`
 überschreibt ihn).
 
+### Spiel exportieren
+
+`project_export {"folder": "/abs/pfad"}` (GUI: **Weitergeben**) schreibt einen Spielordner mit
+`fuhgame_player`, `game/`, `start.sh`, `start.bat`, `LIESMICH.txt` und `licenses/`. Der Editor
+nimmt Player und Lizenzen aus seinem eigenen Build-Ordner: Ein Post-Build-Schritt kopiert
+`LICENSE`, `THIRD_PARTY.md`, `licenses/` und die Lizenzen aus `third_party/` nach
+`<build>/licenses`. Ohne Argument startet `fuhgame_player` den Ordner `game/` neben sich.
+Kern: `project::exportProject` in `include/fuhgame/project/project_export.hpp`; Test
+`project_export`. Bedienung: [Tutorial 27](tutorials/27-weitergeben.md).
+
+```sh
+./build/fuhgame_player              # im exportierten Ordner: startet game/
+```
+
 ![Player in einem per geo_import geladenen Ausschnitt von Plauen](images/m3-player-geo.png)
 
 <sub>`fuhgame_player --screenshot` nach `geo_import` für `[12.125, 50.489, 12.145, 50.501]`, Zoom 15,

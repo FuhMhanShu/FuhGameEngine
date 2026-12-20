@@ -1912,6 +1912,17 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         if (!saveLevel(root_, manifest_.startLevel, level_, manifest_, error)) return false;
         savedState_ = encodeState({level_, manifest_});
         response = object({{"dirty", boolean(false)}});
+    } else if (tool == "project_export" && exactFields(args, {"folder"}) && args.at("folder").isString()) {
+        if (dirty()) return fail(error, "Save the project first (project_save): the export copies the saved files");
+        if (exportSettings_.player.empty() || exportSettings_.licenses.empty())
+            return fail(error, "Export is not available: the player program and licence folder are unknown");
+        project::ExportReport report;
+        if (!project::exportProject(root_, manifest_, std::filesystem::path(args.at("folder").str), exportSettings_,
+                                    report, error)) return false;
+        auto files = arrayValue();
+        for (const auto& file : report.gameFiles) files.arr.push_back(stringValue(file));
+        response = object({{"folder", stringValue(report.folder.string())}, {"gameFiles", files},
+            {"bytes", numberValue(static_cast<double>(report.bytes))}});
     } else return fail(error, "Unknown tool or invalid arguments: " + tool);
     result = std::move(response);
     return true;

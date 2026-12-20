@@ -71,4 +71,5 @@ Im laufenden Spiel zeigt `game_state` unter `npcs`, was jede Figur gerade tut
 - Figuren schieben dich nicht und halten dich nicht auf; sie berühren dich nur.
 - Geschlossene Dungeon-Türen sind für Figuren Wände.
 
+**Weiter:** [Tutorial 27: Dein Spiel weitergeben](27-weitergeben.md) ·
 **Zurück:** [Alle Tutorials](../README.md)

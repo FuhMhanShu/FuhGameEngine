@@ -11,6 +11,7 @@
 #include <fuhgame/platform/application.hpp>
 #include <fuhgame/project/level_scene.hpp>
 #include <fuhgame/project/level_world.hpp>
+#include <fuhgame/project/project_export.hpp>
 #include <fuhgame/runtime/play_hud.hpp>
 #include <fuhgame/runtime/play_session.hpp>
 #include <fuhgame/runtime/save_game.hpp>
@@ -458,14 +459,22 @@ int main(int argc, char** argv) {
     std::filesystem::path root;
     bool once = false;
     std::string screenshot;
+    bool badArguments = false;
     for (int index = 1; index < argc; ++index) {
         const std::string_view argument = argv[index];
         if (argument == "--once") once = true;
         else if (argument == "--screenshot" && index + 1 < argc) { once = true; screenshot = argv[++index]; }
         else if (root.empty() && !argument.empty() && argument.front() != '-') root = argv[index];
-        else { root.clear(); break; }
+        else { root.clear(); badArguments = true; break; }
     }
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player PROJECT_DIR [--once] [--screenshot FILE.ppm]\n"; return 2; }
+    if (root.empty() && !badArguments) {
+        // An exported game: the game folder lies next to the player program.
+        std::error_code ignored;
+        const auto game = project::executablePath(argv[0]).parent_path() / "game";
+        if (std::filesystem::is_regular_file(game / "project.json", ignored)) root = game;
+    }
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--once] [--screenshot FILE.ppm]\n"
+                                     "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.
     std::string error;

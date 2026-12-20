@@ -3,6 +3,7 @@
 #include <fuhgame/core/version.hpp>
 #include <fuhgame/editor/session.hpp>
 #include <fuhgame/editor/physics_debug.hpp>
+#include <fuhgame/project/project_export.hpp>
 #include <fuhgame/project/project_template.hpp>
 #include <fuhgame/project/level_logic.hpp>
 #include <fuhgame/runtime/play_hud.hpp>
@@ -197,7 +198,9 @@ public:
         redo_->tooltip = "Holt den rückgängig gemachten Schritt zurück (Strg+Y)";
         auto& save = button(uiRoot.root, {918,14,104,34}, "Speichern", [this]{ command("project_save"); });
         save.tooltip = "Speichert das Level in den Projektordner (Strg+S)"; save_ = &save;
-        auto& help = button(uiRoot.root, {1028,14,80,34}, "Hilfe", [this]{ setHelp(!help_->visible); });
+        auto& share = button(uiRoot.root, {1028,14,118,34}, "Weitergeben", [this]{ exportGame(); });
+        share.tooltip = "Macht aus deinem Spiel einen Ordner, den andere ohne Editor spielen können"; share_ = &share;
+        auto& help = button(uiRoot.root, {1152,14,80,34}, "Hilfe", [this]{ setHelp(!help_->visible); });
         help.tooltip = "Zeigt eine kurze Anleitung"; helpBtn_ = &help;
 
         // Left: what is in the level, and the building blocks to add.
@@ -463,12 +466,12 @@ public:
         // Distribute additional header width to the action buttons, with a
         // cap so very wide screens do not become six enormous buttons.
         const float actionScale = 1.f + std::min(480.f, layout.extraWidth) / 2400.f;
-        const float actionWidth = 642.f * actionScale;
+        const float actionWidth = 766.f * actionScale;
         const float actionX = uiRoot.logicalWidth() - 12.f - actionWidth;
         float x = actionX;
-        const float widths[] = {96, 90, 118, 124, 104, 80};
+        const float widths[] = {96, 90, 118, 124, 104, 118, 80};
         int index = 0;
-        for (auto* button : {play_, pause_, undo_, redo_, save_, helpBtn_}) {
+        for (auto* button : {play_, pause_, undo_, redo_, save_, share_, helpBtn_}) {
             const float buttonWidth = widths[index++] * actionScale;
             button->rect = {x, 14, buttonWidth, 32.f};
             button->fontScale = editor_style::typography(1.25f, uiRoot.scale, actionScale, 1.f);
@@ -947,6 +950,22 @@ public:
     /// Presses the visible, enabled button with this caption through the UI dispatch.
     bool click(editor_window::Input& input, const std::string& caption) { return clickCaption(uiRoot, input, caption); }
     void message(const std::string& text) { say(text); }
+    // "Weitergeben": save, then export next to the project folder into the
+    // first free <project>-spiel(-N) folder.
+    void exportGame() {
+        if (session_.play().running()) command("game_stop");
+        if (session_.dirty() && !command("project_save")) return;
+        std::error_code ec;
+        const auto project = std::filesystem::absolute(session_.root(), ec).lexically_normal();
+        auto base = project.filename().empty() ? project.parent_path() : project;
+        std::filesystem::path folder;
+        for (int n = 1; n < 100; ++n) {
+            folder = base.parent_path() / (base.filename().string() + "-spiel" + (n > 1 ? "-" + std::to_string(n) : ""));
+            if (!std::filesystem::exists(folder, ec)) break;
+        }
+        auto args = objectJson(); args.obj["folder"] = stringJson(folder.string());
+        invoke("project_export", args);
+    }
 private:
     ed::Session& session_;
     Target viewport_;
@@ -959,7 +978,7 @@ private:
     ui::Label* consoleHint_ = nullptr;
     ui::Button* consoleExecute_ = nullptr;
     ui::Button *play_ = nullptr, *pause_ = nullptr, *undo_ = nullptr, *redo_ = nullptr, *duplicate_ = nullptr, *delete_ = nullptr, *snap_ = nullptr;
-    ui::Button *save_ = nullptr, *helpBtn_ = nullptr;
+    ui::Button *save_ = nullptr, *share_ = nullptr, *helpBtn_ = nullptr;
     std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> shownWorld_;
     std::shared_ptr<const fuhgame::project::LevelDungeonContent> shownDungeon_;
     std::deque<fuhgl::render::Mesh> worldMeshes_;
@@ -3976,6 +3995,9 @@ private:
         if (name == "command_undo") return "Rückgängig gemacht.";
         if (name == "command_redo") return "Wiederholt.";
         if (name == "project_save") return "Gespeichert.";
+        if (name == "project_export")
+            return "Fertig! Dein Spiel liegt in " + result.at("folder").asString() + ". Gib den ganzen Ordner weiter: "
+                   "start.sh (Linux/macOS) oder start.bat (Windows) startet es.";
         if (name == "game_play" || name == "game_step") return "Spiel läuft! Laufen: WASD oder Pfeile, Springen: Leertaste, Tür: E, Kamera: C. Ende mit \"Stopp\".";
         if (name == "game_stop") return "Spiel beendet. Am Level hat sich nichts verändert.";
         if (name == "game_pause") return session_.play().paused() ? "Pause." : "Weiter geht's.";
@@ -4237,6 +4259,15 @@ int main(int argc, char** argv) {
     ed::Session session; std::string error;
     session.setGeoFetcher(ed::defaultGeoFetcher());
     session.setGeoResolver(ed::defaultGeoResolver());
+    {
+        // The player and the licence texts are built next to the editor.
+        const auto folder = fuhgame::project::executablePath(argv[0]).parent_path();
+#ifdef _WIN32
+        session.setExportSettings({folder / "fuhgame_player.exe", folder / "licenses"});
+#else
+        session.setExportSettings({folder / "fuhgame_player", folder / "licenses"});
+#endif
+    }
     if (argc >= 2 && std::string(argv[1]) == "--mcp") {
         if (argc != 3 || !session.open(argv[2],error)) { std::cerr << error << '\n'; return 2; }
         ed::serveMcp(session,std::cin,std::cout); return 0;

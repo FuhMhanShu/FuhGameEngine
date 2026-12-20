@@ -10,6 +10,7 @@
 | **Editor** | Das Programm, mit dem du baust (`fuhgame_editor`) |
 | **Epoche** | Die Zeit, aus der ein Dungeon oder ein Ding stammt: Mittelalter, Antike oder Moderne |
 | **Figur** | Ein Bewohner des Levels, der selbst läuft: Wache, Jäger oder Wächter ([Tutorial 26](26-figuren.md)). Fachwort: *NPC*. |
+| **Spielordner** | Der Ordner, den **Weitergeben** baut: Player, dein Spiel und Lizenzen. Er läuft ohne Editor ([Tutorial 27](27-weitergeben.md)). Fachwort: *Export*. |
 | **Feld** | Ein Kästchen im Schachbrett, auf dem der Dungeon liegt |
 | **Geo-Welt** | Ein echter Ort aus der Landkarte ([Tutorial 8](08-echte-orte.md)) |
 | **Level** | Ein Spielabschnitt mit Welt und Objekten |
