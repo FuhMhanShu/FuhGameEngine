@@ -29,7 +29,7 @@ Die UI-Skalierung ist das Minimum der beiden Verhältnisse zur Referenzgröße.
 Dadurch bleiben alle Bedienelemente erreichbar, auch wenn das Fenster kleiner
 wird. Überschüssige Breite und Höhe werden den Arbeitsflächen zugeteilt:
 Die 3D-Ansicht wächst, linke Listen nutzen zusätzliche Höhe, der Inspector
-und seine Reiter bleiben rechts, die Meldungen und Befehle unten. Die
+und seine Reiter (ein Werkzeugkasten wie Qts `QToolBox`) bleiben rechts, die Meldungen und Befehle unten. Die
 Startseite ist innerhalb des verfügbaren Platzes zentriert. Seitliche
 Arbeitsbereiche erhalten einen begrenzten Anteil zusätzlicher Breite; die
 3D-Ansicht erhält den Rest. Die Hilfe belegt weiterhin den mittleren Bereich.
@@ -47,8 +47,17 @@ Widget-Rechtecke, Schriftgrößen und Zeilenhöhen und berechnet sie bei jeder
 Größenänderung erneut. So entsteht kein kumulativer Skalierungsfehler.
 Schriften werden gleichmäßig skaliert und in kleinen Fenstern etwas stärker
 gewichtet. In hohen Fenstern wächst primär die verfügbare Listenfläche;
-Zeilen und Formulare werden nicht unbegrenzt vergrößert. Die Reiter passen
-sich der Inspector-Breite an. Dropdowns können sich nach oben öffnen und
+Zeilen und Formulare werden nicht unbegrenzt vergrößert.
+
+Die Reiter des Inspectors sind ein `editor_style::ToolBox` (analog zu Qts
+`QToolBox`): Jede Seite hat eine eigene Kopfzeile über die volle Breite, die
+Kopfzeilen stehen untereinander, und die offene Seite füllt den Raum zwischen
+ihrer Kopfzeile und der nächsten. So bleiben alle Titel vollständig lesbar,
+auch wenn weitere Reiter dazukommen. Die Kopfzeilen sind echte Knöpfe (Rolle
+`Section`: Tooltip, Tastaturfokus und `--click` funktionieren). Jede Seite ist
+eine `ScrollArea`; ihre Panels sind mindestens `minPageHeight` (460 px) hoch
+und werden in niedrigen Fenstern gescrollt statt zusammengestaucht. Skriptklicks
+(`--click`, Listen, Dropdowns, Felder) scrollen ihr Ziel vorher sichtbar. Dropdowns können sich nach oben öffnen und
 werden an der Fenstergrenze ausgerichtet. Zeichenfläche und Trefferprüfung
 verwenden dieselben Widget-Rechtecke. Die Spiel-/Runtime-UI bleibt unverändert.
 

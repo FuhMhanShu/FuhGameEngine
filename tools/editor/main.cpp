@@ -133,6 +133,13 @@ private:
     float startX_ = 0.f, startY_ = 0.f;
 };
 
+/// Scrolls every scroll area around `widget` (a tool box page) so it is on screen, as a user would.
+void revealWidget(ui::UiRoot& uiRoot, ui::Widget& widget) {
+    uiRoot.layout();
+    for (auto* up = widget.parent; up; up = up->parent)
+        if (auto* area = dynamic_cast<ui::ScrollArea*>(up)) { area->scrollTo(widget); uiRoot.layout(); }
+}
+
 /// Presses the visible, enabled button or checkbox with this caption through the UI dispatch.
 bool clickCaption(ui::UiRoot& uiRoot, editor_window::Input& input, const std::string& caption) {
     uiRoot.layout();
@@ -146,6 +153,7 @@ bool clickCaption(ui::UiRoot& uiRoot, editor_window::Input& input, const std::st
     };
     visit(uiRoot.root, true);
     if (!found) { std::cerr << "--click: no enabled button or checkbox \"" << caption << "\"\n"; return false; }
+    revealWidget(uiRoot, *found);
     input.moveLogical(found->abs.x + found->abs.w*0.5f, found->abs.y + found->abs.h*0.5f);
     input.mouseButton(fuhgl::MouseButton::Left, fuhgl::Action::Press);
     const bool hit = uiRoot.captured() == found;
@@ -295,8 +303,10 @@ public:
         snapTool_->tooltip="Raster: 25 cm beim Schieben, 15 Grad beim Drehen, 10 % bei Größe";
         static_cast<editor_style::Button*>(snapTool_)->role=editor_style::ButtonRole::Tab;
 
-        // Right: focused tabs instead of one crowded panel.
+        // Right: a tool box (like QToolBox) of focused pages instead of one crowded panel;
+        // every page header shows its full title.
         const char* tabNames[tabCount] = {"Objekt", "Welt", "Räume", "Dinge", "Spiel", "Physik", "Orte"};
+        toolBox_ = &uiRoot.root.add<editor_style::ToolBox>();
         const char* tabTips[tabCount] = {"Das ausgewählte Objekt verschieben, drehen, kopieren oder löschen",
                                   "Einen Dungeon erzeugen und einstellen", "Einzelne Räume ändern und festlegen, was darin erscheint",
                                   "Möbel, Türen, Werkzeug, Kisten und Lampen aus Mittelalter, Antike und Moderne",
@@ -304,26 +314,18 @@ public:
                                   "Gewicht, Abprallen und Reibung des gewählten Körpers ändern",
                                   "Echte Orte aus der Landkarte holen: Ort suchen, Bereich auf der Karte wählen, importieren"};
         for (int i = 0; i < tabCount; ++i) {
-            tabButtons_[i] = &button(uiRoot.root, {826.f + i*tabStep, 68, tabWidth, 28}, tabNames[i], [this, i]{ showTab(i); });
-            tabButtons_[i]->tooltip = tabTips[i]; tabButtons_[i]->fontScale = 1.f;
-            static_cast<editor_style::Button*>(tabButtons_[i])->role = editor_style::ButtonRole::Tab;
+            auto& header = button(*toolBox_, {0, 0, 282, 26}, tabNames[i], [this, i]{ showTab(i); });
+            header.tooltip = tabTips[i];
+            toolBox_->addPage(static_cast<editor_style::Button&>(header));
         }
-        buildObjectTab();
-        buildGenerator();
-        buildGeoTab();
-        buildRoomsTab();
-        buildThingsTab();
-        buildGameTab();
-        buildJointTab();
-        buildJointGeometryTab();
-        buildServoTab();
-        buildBreakTab();
-        buildPhysicsTab();
-        buildColliderTab();
-        buildMaterialTab();
-        buildPhysicsDebugTab();
-        buildPhysicsCheckTab();
-        buildLogicTab();
+        buildPage_ = 0; buildObjectTab();
+        buildPage_ = 1; buildGenerator();
+        buildPage_ = 6; buildGeoTab();
+        buildPage_ = 2; buildRoomsTab();
+        buildPage_ = 3; buildThingsTab();
+        buildPage_ = 4; buildGameTab(); buildJointTab(); buildJointGeometryTab(); buildServoTab(); buildBreakTab();
+        buildPage_ = 5; buildPhysicsTab(); buildColliderTab(); buildMaterialTab(); buildPhysicsDebugTab(); buildPhysicsCheckTab();
+        buildPage_ = 4; buildLogicTab();
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
@@ -454,18 +456,18 @@ public:
             control->fontScale = editor_style::typography(1.f, uiRoot.scale);
             cameraRight -= controlWidth+4.f;
         }
-        for (auto* panel : {objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_})
-            panel->rect = layout.inspector();
+        const auto inspector = layout.inspector();
+        toolBox_->rect = {inspector.x, 68.f, inspector.w, inspector.bottom() - 68.f};
+        toolBox_->headerHeight = std::round(26.f * std::min(std::max(1.f, uiRoot.scale), 1.15f));
+        // Pages scroll below their reference height rather than squeezing rows together.
+        toolBox_->minPageHeight = 460.f;
+        uiRoot.layout();
         for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
-        const auto inspector = layout.inspector();
-        const float tabGap = 4.f, tabSize = (inspector.w - (tabCount-1)*tabGap) / tabCount;
-        for (int i = 0; i < tabCount; ++i) {
-            tabButtons_[i]->rect = {inspector.x+i*(tabSize+tabGap), 68, tabSize, 30};
-            tabButtons_[i]->fontScale = editor_style::typography(1.f, uiRoot.scale, tabSize / tabWidth, 1.f);
-        }
+        for (std::size_t i = 0; i < toolBox_->count(); ++i)
+            toolBox_->header(i).fontScale = editor_style::typography(1.15f, uiRoot.scale, inspector.w / 282.f, 1.f);
         // Distribute additional header width to the action buttons, with a
         // cap so very wide screens do not become six enormous buttons.
         const float actionScale = 1.f + std::min(480.f, layout.extraWidth) / 2400.f;
@@ -888,6 +890,7 @@ public:
         if (!shown || index < 0 || index >= int(list.items.size())) {
             std::cerr << option << ": no row " << index << " in the visible tab\n"; return false;
         }
+        revealWidget(uiRoot, list);
         list.ensureVisible(index);
         input.moveLogical(list.abs.x + 30.f, list.abs.y + (index + 0.5f)*list.itemHeight - list.scroll);
         input.mouseButton(fuhgl::MouseButton::Left, fuhgl::Action::Press);
@@ -904,12 +907,11 @@ public:
         uiRoot.layout();
         if(field=="collider" || field=="material" || field=="geometry-axis") {
             auto* activePanel=field=="collider"?colliderTab_:field=="material"?materialTab_:jointGeometryTab_;
-            const auto inspector=editor_window::ShellLayout(uiRoot).inspector();
-            // The input target must use the inspector's real resized bounds,
+            const auto page=toolBox_->page(std::size_t(tab_)).contentArea(toolBox_->page(std::size_t(tab_)).abs);
+            // The input target must use the tool box page's real resized bounds,
             // not its original 1120x720 reference rectangle over the viewport.
-            if(std::abs(activePanel->abs.x-inspector.x)>1.f ||
-               std::abs(activePanel->abs.w-inspector.w)>1.f ||
-               std::abs(activePanel->abs.h-inspector.h)>1.f) return false;
+            if(std::abs(activePanel->abs.x-page.x)>1.f || std::abs(activePanel->abs.w-page.w)>1.f ||
+               activePanel->abs.h+1.f<page.h) return false;
         }
         if ((!jointTab_->visible && !servoTab_->visible && !colliderTab_->visible && !materialTab_->visible && !jointGeometryTab_->visible) || !box || !box->enabled || row < 0 ||
             row >= int(box->items.size()) || row >= box->maxVisibleItems ||
@@ -919,6 +921,7 @@ public:
             input.mouseButton(fuhgl::MouseButton::Left,fuhgl::Action::Press);
             input.mouseButton(fuhgl::MouseButton::Left,fuhgl::Action::Release);
         };
+        if (!box->isOpen()) revealWidget(uiRoot, *box);
         if (!box->isOpen()) click(box->abs.x+box->abs.w*.5f,box->abs.y+box->abs.h*.5f);
         if (!box->isOpen()) return false;
         const auto popup = box->popupRect();
@@ -941,6 +944,7 @@ public:
         if (servoTab_->visible && axis >= 3 && axis < 7) field=servoFields_[std::size_t(axis-3)];
         if (!field) return false;
         if (!field->enabled || value.empty()) return false;
+        revealWidget(uiRoot, *field);
         input.moveLogical(field->abs.x+field->abs.w*.5f,field->abs.y+field->abs.h*.5f);
         input.mouseButton(fuhgl::MouseButton::Left,fuhgl::Action::Press);
         input.mouseButton(fuhgl::MouseButton::Left,fuhgl::Action::Release);
@@ -1000,8 +1004,9 @@ private:
     // World generator panel (shares the inspector's place).
     ui::Panel *objectTab_ = nullptr, *generator_ = nullptr, *roomsTab_ = nullptr, *help_ = nullptr;
     static constexpr int tabCount = 7;
-    static constexpr float tabStep = 40.f, tabWidth = 37.f;
-    ui::Button *tabButtons_[tabCount]{}, *apply_ = nullptr;
+    editor_style::ToolBox* toolBox_ = nullptr;
+    int buildPage_ = 0; ///< tool box page the next tabPanel() goes to
+    ui::Button *apply_ = nullptr;
     int tab_ = 0;
     ui::Panel* geoTab_ = nullptr;
     ui::LineEdit* geoPlace_ = nullptr;
@@ -1193,7 +1198,10 @@ private:
         return "?";
     }
     ui::Panel& tabPanel(const std::string& title) {
-        auto& p = panel({826,102,282,508}, title); return p;
+        // Reference rect 282x508: the panel's ReferenceLayout scales from it to the page size.
+        auto& p = toolBox_->page(std::size_t(buildPage_)).add<editor_style::Panel>();
+        p.rect = {0, 0, 282, 508}; p.title = title; p.titleBarHeight = 25; p.padding = 8; p.clipContent = true;
+        return p;
     }
     void showTab(int index) {
         view_->cancelGesture();
@@ -1213,7 +1221,7 @@ private:
         servoTab_->visible = false;
         breakTab_->visible = false;
         if (logicTab_) logicTab_->visible = false;
-        for (int i = 0; i < tabCount; ++i) static_cast<editor_style::Button*>(tabButtons_[i])->active = i == index;
+        toolBox_->setCurrent(index);
         if(help_) updateTools();
     }
     void buildObjectTab() {
