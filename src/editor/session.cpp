@@ -1492,8 +1492,9 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
             const auto& light = a->body->mass <= b->body->mass ? *a : *b;
             const auto& heavy = &light == a ? *b : *a;
             const double target = std::clamp(light.body->mass * 50.0, 0.05, 1000.0);
-            if (!setBody(heavy, target, heavy.body->continuousCollision, inner)) return false;
+            // A command rebuilds the level objects: copy what is needed afterwards first.
             moved = heavy.placement;
+            if (!setBody(heavy, target, heavy.body->continuousCollision, inner)) return false;
             detail = "mass of the heavier body set to 50x the lighter one";
         } else if (code == "start_overlap" && issue->placements.size() == 2) {
             const auto* a = bodyOf(issue->placements[0]);
@@ -1518,15 +1519,15 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
                 if (overlap < depth) { depth = overlap; axis = i; }
             }
             const float sign = boxMover.minimum[axis] + boxMover.maximum[axis] >= boxOther.minimum[axis] + boxOther.maximum[axis] ? 1.f : -1.f;
-            const auto placement = std::find_if(placements_.begin(), placements_.end(), [&](const auto& item) { return item.id == mover.placement; });
-            if (placement == placements_.end()) return fail(error, "physics_fix: unknown placement " + mover.placement);
+            moved = mover.placement; // copy before the command rebuilds the level objects
+            const auto placement = std::find_if(placements_.begin(), placements_.end(), [&](const auto& item) { return item.id == moved; });
+            if (placement == placements_.end()) return fail(error, "physics_fix: unknown placement " + moved);
             auto transform = placement->transform;
             transform.translation[std::size_t(axis)] += double(sign) * (double(depth) + 0.05);
-            if (!call("level_set_transform", object({{"id", stringValue(mover.placement)},
+            if (!call("level_set_transform", object({{"id", stringValue(moved)},
                     {"translation", vector({transform.translation[0], transform.translation[1], transform.translation[2]})},
                     {"rotation-degrees", vector({transform.rotationDegrees[0], transform.rotationDegrees[1], transform.rotationDegrees[2]})},
                     {"scale", vector({transform.scale[0], transform.scale[1], transform.scale[2]})}}), inner, error)) return false;
-            moved = mover.placement;
             detail = std::string("moved apart along ") + "xyz"[axis];
         } else return fail(error, "physics_fix: code must be start_overlap, mass_ratio or tunneling_risk");
         response = object({{"fixed", stringValue(code)}, {"placement", stringValue(moved)}, {"detail", stringValue(detail)}});
