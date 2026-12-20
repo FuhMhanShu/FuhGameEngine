@@ -1,4 +1,4 @@
-# Projektmanifest v1 (M3)
+# Projektmanifest v2 (M3)
 
 Editor und Player verwenden denselben Headless-Loader aus
 `<fuhgame/project/manifest.hpp>`. Ein Projekt ist ein Verzeichnis, keine
@@ -6,23 +6,34 @@ Anwendung und kein Engine-Quellbaum. Der Dateiname lautet `project.json`.
 
 ```json
 {
-  "formatVersion": 1,
+  "formatVersion": 2,
   "projectId": "my-game",
   "name": "Mein Spiel",
   "engineVersion": "0.1.0",
   "startLevel": "levels/start.json",
   "modules": ["inventory"],
   "assets": [
-    {"id": "stone-wall", "path": "assets/Stone Wall.fasset"}
+    {"id": "stone-wall", "path": "assets/Stone Wall.fasset"},
+    {"id": "medieval-crate-3", "path": "prefabs/props/medieval-crate-3.json",
+     "category": "kisten", "tags": ["medieval", "crate"]}
   ]
 }
 ```
 
-- Alle Felder sind verpflichtend. Ein leeres Projekt nutzt `null` für
+- **Version 2** ergänzt je Asset die optionalen Felder `category` (kurze ID,
+  höchstens 32 Zeichen) und `tags` (höchstens 12 eindeutige IDs). Sie dienen nur
+  dem Finden im Asset-Browser. Eine Datei in Version 1 wird weiter geladen und im
+  Speicher auf Version 2 gehoben (ohne Kategorien); gespeichert wird immer
+  Version 2. Version 1 darf die neuen Felder nicht enthalten.
+- Ohne `category` gilt die Art der Datei: `ton` (.wav, .ogg, .sound.json),
+  `physik` (`prefabs/game/`), `props` (`prefabs/props/`), `bausteine` (andere
+  Prefabs), `bild`, `karte` oder `sonstiges`. Neue Dinge (`prop_create`) bekommen
+  `moebel`, `tueren`, `werkzeug`, `kisten` oder `lampen` plus die Tags Epoche und Art.
+- Alle anderen Felder sind verpflichtend. Ein leeres Projekt nutzt `null` für
   `startLevel` und leere Arrays für `modules` und `assets`.
 - Die explizite Formatversion ist unabhängig von der Engine-Version. Andere
-  Formatversionen, unbekannte Felder und doppelte JSON-Schlüssel werden
-  abgewiesen. Migrationen werden erst für ein neues Schema implementiert.
+  Formatversionen (außer 1 und 2), unbekannte Felder und doppelte JSON-Schlüssel
+  werden abgewiesen.
 - Projekt-, Modul- und Asset-IDs sind stabile, vom Aufrufer vergebene IDs
   (1–128 Zeichen aus `a-z`, `0-9`, `-`, `_`, `.`; nicht `.` oder `..`).
   Modul- und Asset-IDs müssen jeweils eindeutig sein. Modul-IDs sind keine

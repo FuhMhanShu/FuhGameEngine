@@ -147,6 +147,9 @@ auch für Kinder verständlich sein; komplexe Optionen bleiben freiwillig.
 5. **Visueller Asset-Browser:** kategorisierte Vorschaubilder, Suche, Drag &
    Drop, verständliche Anzeige fehlender Assets. Nutzt die vorhandene
    AssetDatabase, keine doppelte Asset-Verwaltung.
+   *Geliefert (Daten und KI):* Manifest v2 mit `category`/`tags` (v1 wird migriert),
+   `asset_list`, `asset_info`, `asset_set_info` ([Manifest](concepts/project-manifest.md)). Offen:
+   Vorschaubilder, Kachelraster mit Suchfeld und Warnsymbol im Editor.
 6. **Einsteiger- und Expertenansicht:** dieselben Spiel-Daten und Commands,
    schrittweise Hilfen und einfache Defaults; erweiterte Steuerung optional.
 7. **Live-KI-Bedienung:** die bereits bestehenden MCP-Commands sicher mit der
