@@ -6,7 +6,12 @@
 #include <fuhgame/project/level.hpp>
 #include <fuhgame/project/manifest.hpp>
 #include <fuhgame/runtime/game_logic.hpp>
+#include <fuhgame/runtime/play_session.hpp>
 #include <fuhglgraphics/io/json.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
 
 #include <cstdio>
 #include <filesystem>
@@ -279,12 +284,95 @@ static void runtimeChecks() {
     CHECK(alone.itemCount("key") == 0 && alone.usableItems().empty());
 }
 
-int main() {
+// The castle_quest example played through a PlaySession like a host does it:
+// walk, use (E), an item key, a level switch there and back (keepLevels),
+// a save game of the second level and the win.
+static void playChecks(const fs::path& example) {
+    std::string error;
+    project::Manifest manifest;
+    project::GameProject game;
+    CHECK(project::loadManifest(example, manifest, error) && project::loadGameProject(example, manifest, game, error));
+    if (!error.empty()) { std::fprintf(stderr, "%s\n", error.c_str()); ++failures; return; }
+    CHECK(game.game.keepLevels && game.levelPaths.size() == 2);
+    runtime::PlaySession play;
+    play.setGame(std::make_shared<project::GameDefinition>(game.game));
+    // The host's part of a level switch: the target level, placed at `at`.
+    const auto startLevel = [&](const std::string& id) {
+        if (play.levelLoad()) play.setStartPlacement(play.levelLoad()->at);
+        project::LevelDocument level;
+        const bool ok = project::loadLevel(example, game.levelPaths.at(id), manifest, level, error) &&
+                        play.start(example, manifest, level, {}, nullptr, error);
+        if (!ok) std::fprintf(stderr, "start %s: %s\n", id.c_str(), error.c_str());
+        return ok;
+    };
+    const auto tick = [&](runtime::PlayInput input = {}) {
+        if (!play.step(runtime::PlaySession::fixedStep, input, error)) { std::fprintf(stderr, "step: %s\n", error.c_str()); return false; }
+        return true;
+    };
+    const auto inside = [&](const std::string& zone) {
+        const auto zones = play.objects()->playerZones(play.playerFeet(), play.characterSettings());
+        return std::find(zones.begin(), zones.end(), zone) != zones.end();
+    };
+    // Walk toward a placement until the player stands in its trigger zone.
+    const auto walkTo = [&](float x, float z, const std::string& zone) {
+        for (int i = 0; i < 900 && !inside(zone); ++i) {
+            const auto feet = play.playerFeet();
+            const float dx = x - feet.x, dz = z - feet.z, d = std::sqrt(dx * dx + dz * dz);
+            runtime::PlayInput input;
+            if (d > 1e-3f) input.move = {dx / d, dz / d};
+            if (!tick(input)) return false;
+        }
+        return inside(zone);
+    };
+    const auto use = [&] { runtime::PlayInput input; input.interact = true; return tick(input); };
+    const auto& state = play.gameState();
+    CHECK(startLevel("courtyard") && tick());
+    CHECK(play.levelId() == "courtyard" && state.values.at("health") == 100 && state.items.at("key") == 0);
+    // Key chest (E), the fire hurts once a second, the potion (key 1) heals.
+    CHECK(walkTo(7, -6, "key-chest") && use() && state.items.at("key") == 1);
+    CHECK(use() && state.items.at("key") == 1); // "once": the chest is empty now
+    CHECK(walkTo(0, -11, "fire"));
+    for (int i = 0; i < 70; ++i) tick();
+    const double burnt = state.values.at("health");
+    CHECK(burnt <= 60 && burnt >= 40);
+    CHECK(walkTo(-7, -6, "potion-1") && tick() && state.items.at("potion") == 1 && play.logic()->hidden("potion-1"));
+    { runtime::PlayInput input; input.itemKey = 1; CHECK(tick(input)); }
+    CHECK(state.items.at("potion") == 0 && state.values.at("health") == std::min(100.0, burnt + 40));
+    // The gate with the key: a level switch request; the run stands still until the host acts.
+    CHECK(walkTo(0, -22, "gate") && use() && play.levelLoad() && play.levelLoad()->level == "cellar" &&
+          play.levelLoad()->at == "stairs" && state.items.at("key") == 0);
+    const auto waiting = play.ticks();
+    CHECK(tick() && play.ticks() == waiting);
+    CHECK(startLevel("cellar") && !play.levelLoad() && play.levelId() == "cellar");
+    const double health = state.values.at("health");
+    CHECK(tick() && state.values.at("health") == health && std::abs(play.playerFeet().z) < 2.f);
+    // Two coin sacks, a save game, the third sack.
+    CHECK(walkTo(-6, -6, "coin-1") && tick() && walkTo(6, -6, "coin-2") && tick() && state.items.at("coin") == 2);
+    runtime::SaveGame save;
+    CHECK(play.save(save, error) && save.levelId == "cellar" && save.game.isObject());
+    runtime::SaveGame reread;
+    CHECK(runtime::parseSaveGame(runtime::saveGameJson(save), reread, error) && reread.game.isObject());
+    CHECK(walkTo(0, -12, "coin-3") && tick() && state.items.at("coin") == 3);
+    // Up the trapdoor and back: both levels go on where they were (keepLevels).
+    CHECK(walkTo(0, 4, "exit") && use() && play.levelLoad() && play.levelLoad()->level == "courtyard");
+    CHECK(startLevel("courtyard") && tick() && play.logic()->hidden("potion-1") && *play.logic()->value("unlocked") == 1);
+    CHECK(std::abs(play.playerFeet().z + 17.f) < 2.f); // at "gate-back"
+    CHECK(walkTo(0, -22, "gate") && use() && play.levelLoad() && play.levelLoad()->level == "cellar");
+    CHECK(startLevel("cellar") && tick() && play.logic()->hidden("coin-3") && state.items.at("coin") == 3);
+    CHECK(walkTo(0, -19, "treasure") && use() && play.outcome() == runtime::GameOutcome::Won);
+    // The save of the cellar: two sacks again, the game goes on.
+    CHECK(startLevel("cellar") && play.load(reread, error) && state.items.at("coin") == 2 &&
+          play.outcome() == runtime::GameOutcome::Playing && !play.logic()->hidden("coin-3"));
+    if (!error.empty()) std::fprintf(stderr, "%s\n", error.c_str());
+}
+
+int main(int argc, char** argv) {
     const auto temp = fs::temp_directory_path() / ("fuhgame-world-" + std::to_string(std::random_device{}()));
     documentChecks();
     manifestChecks();
     projectChecks(temp);
     runtimeChecks();
+    if (argc > 1) playChecks(argv[1]);
     std::error_code ignored;
     fs::remove_all(temp, ignored);
     if (failures) std::fprintf(stderr, "%d check(s) failed\n", failures);

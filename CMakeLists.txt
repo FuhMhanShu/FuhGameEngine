@@ -220,7 +220,7 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
             "${CMAKE_CURRENT_SOURCE_DIR}/examples/treasure_hunt" "${CMAKE_CURRENT_SOURCE_DIR}/examples/night_watch")
         add_executable(game_world_test tests/game_world_test.cpp)
         target_link_libraries(game_world_test PRIVATE FuhGameEngine::fuhgameengine)
-        add_test(NAME gameplay_world COMMAND game_world_test)
+        add_test(NAME gameplay_world COMMAND game_world_test "${CMAKE_CURRENT_SOURCE_DIR}/examples/castle_quest")
         add_executable(project_export_test tests/project_export_test.cpp)
         target_link_libraries(project_export_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME project_export COMMAND project_export_test "${CMAKE_CURRENT_SOURCE_DIR}/examples/treasure_hunt"

@@ -1,0 +1,305 @@
+{
+  "formatVersion": 2,
+  "id": "courtyard",
+  "mode": "authored",
+  "authored": [
+    {
+      "id": "spawn",
+      "prefabAsset": "marker",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          0
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "key-chest",
+      "prefabAsset": "key_chest",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          7,
+          0,
+          -6
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "potion-1",
+      "prefabAsset": "potion",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          -7,
+          0,
+          -6
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "fire",
+      "prefabAsset": "fire",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          -11
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "gate",
+      "prefabAsset": "gate",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          -22
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "gate-back",
+      "prefabAsset": "marker",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          -17
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    }
+  ],
+  "generator": null,
+  "overrides": [],
+  "world": null,
+  "logic": {
+    "variables": [
+      {
+        "id": "unlocked",
+        "initial": 0,
+        "min": 0,
+        "max": 1
+      }
+    ],
+    "timers": [],
+    "rules": [
+      {
+        "id": "hint",
+        "when": {
+          "event": "start"
+        },
+        "then": [
+          {
+            "do": "message",
+            "text": "E: benutzen   1: Heiltrank"
+          }
+        ]
+      },
+      {
+        "id": "take-key",
+        "when": {
+          "event": "zone_use",
+          "source": "key-chest"
+        },
+        "once": true,
+        "then": [
+          {
+            "do": "item_give",
+            "target": "key",
+            "value": 1
+          },
+          {
+            "do": "message",
+            "text": "Ein Schlüssel!"
+          }
+        ]
+      },
+      {
+        "id": "take-potion",
+        "when": {
+          "event": "zone_enter",
+          "source": "potion-1"
+        },
+        "once": true,
+        "then": [
+          {
+            "do": "item_give",
+            "target": "potion",
+            "value": 1
+          },
+          {
+            "do": "hide",
+            "target": "potion-1"
+          },
+          {
+            "do": "message",
+            "text": "Ein Heiltrank (Taste 1)"
+          }
+        ]
+      },
+      {
+        "id": "burn",
+        "when": {
+          "event": "zone_stay",
+          "source": "fire"
+        },
+        "cooldown": 1,
+        "then": [
+          {
+            "do": "add",
+            "target": "game.health",
+            "value": -20
+          },
+          {
+            "do": "message",
+            "text": "Heiß!"
+          }
+        ]
+      },
+      {
+        "id": "locked",
+        "when": {
+          "event": "zone_use",
+          "source": "gate"
+        },
+        "if": [
+          {
+            "item": "key",
+            "compare": "<",
+            "value": 1
+          }
+        ],
+        "then": [
+          {
+            "do": "message",
+            "text": "Abgeschlossen. Irgendwo liegt ein Schlüssel."
+          }
+        ]
+      },
+      {
+        "id": "open-gate",
+        "when": {
+          "event": "zone_use",
+          "source": "gate"
+        },
+        "if": [
+          {
+            "item": "key",
+            "compare": ">=",
+            "value": 1
+          }
+        ],
+        "then": [
+          {
+            "do": "item_take",
+            "target": "key",
+            "value": 1
+          },
+          {
+            "do": "set",
+            "target": "unlocked",
+            "value": 1
+          },
+          {
+            "do": "level_load",
+            "target": "cellar",
+            "at": "stairs"
+          }
+        ]
+      },
+      {
+        "id": "walk-in",
+        "when": {
+          "event": "zone_use",
+          "source": "gate"
+        },
+        "if": [
+          {
+            "variable": "unlocked",
+            "compare": ">=",
+            "value": 1
+          },
+          {
+            "item": "key",
+            "compare": "<",
+            "value": 1
+          }
+        ],
+        "then": [
+          {
+            "do": "level_load",
+            "target": "cellar",
+            "at": "stairs"
+          }
+        ]
+      }
+    ]
+  }
+}

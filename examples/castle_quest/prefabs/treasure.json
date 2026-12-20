@@ -1,0 +1,42 @@
+{
+  "formatVersion": 1,
+  "id": "treasure",
+  "entities": [
+    {
+      "id": "base",
+      "parent": null,
+      "components": [
+        {
+          "type": "scene.transform",
+          "version": 1,
+          "fields": {}
+        },
+        {
+          "type": "prop.period",
+          "version": 1,
+          "fields": {
+            "era": "medieval",
+            "kind": "chest",
+            "seed": 21,
+            "variation": 0.5,
+            "wear": 0.3
+          }
+        },
+        {
+          "type": "trigger.zone",
+          "version": 1,
+          "fields": {
+            "size": [
+              3,
+              2,
+              3
+            ],
+            "once": false,
+            "message": "",
+            "who": "player"
+          }
+        }
+      ]
+    }
+  ]
+}

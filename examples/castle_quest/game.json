@@ -1,0 +1,117 @@
+{
+  "formatVersion": 1,
+  "keepLevels": true,
+  "variables": [
+    {
+      "id": "health",
+      "initial": 100,
+      "min": 0,
+      "max": 100,
+      "hud": true,
+      "label": "Leben"
+    }
+  ],
+  "timers": [],
+  "items": [
+    {
+      "id": "key",
+      "label": "Schlüssel",
+      "max": 1
+    },
+    {
+      "id": "potion",
+      "label": "Heiltrank",
+      "max": 3,
+      "usable": true
+    },
+    {
+      "id": "coin",
+      "label": "Münzsäcke",
+      "max": 3
+    }
+  ],
+  "rules": [
+    {
+      "id": "welcome",
+      "when": {
+        "event": "start"
+      },
+      "then": [
+        {
+          "do": "message",
+          "text": "Hol den Schatz aus dem Burgkeller!"
+        }
+      ]
+    },
+    {
+      "id": "dead",
+      "when": {
+        "event": "variable",
+        "source": "game.health"
+      },
+      "if": [
+        {
+          "variable": "game.health",
+          "compare": "<=",
+          "value": 0
+        }
+      ],
+      "then": [
+        {
+          "do": "lose",
+          "text": "Keine Kraft mehr. R: nochmal"
+        }
+      ]
+    },
+    {
+      "id": "drink",
+      "when": {
+        "event": "item_use",
+        "source": "potion"
+      },
+      "if": [
+        {
+          "variable": "game.health",
+          "compare": "<",
+          "value": 100
+        }
+      ],
+      "then": [
+        {
+          "do": "add",
+          "target": "game.health",
+          "value": 40
+        },
+        {
+          "do": "item_take",
+          "target": "potion",
+          "value": 1
+        },
+        {
+          "do": "message",
+          "text": "Das tut gut."
+        }
+      ]
+    },
+    {
+      "id": "full",
+      "when": {
+        "event": "item_use",
+        "source": "potion"
+      },
+      "if": [
+        {
+          "variable": "game.health",
+          "compare": ">=",
+          "value": 100
+        }
+      ],
+      "then": [
+        {
+          "do": "message",
+          "text": "Du bist schon gesund."
+        }
+      ]
+    }
+  ]
+}

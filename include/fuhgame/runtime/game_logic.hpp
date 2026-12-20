@@ -76,6 +76,8 @@ struct GameState {
     bool ready = false;                            ///< reset() ran (GameLogic::build resets a state that is not ready)
     GameOutcome outcome = GameOutcome::Playing;
     std::string outcomeText;
+    /// keepLevels: GameLogic::snapshot() of each level left so far, by level ID.
+    std::map<std::string, fuhglgraphics::io::Json> levels;
     /// Initial values of `game` (a fresh game).
     void reset(const project::GameDefinition& game);
     fuhglgraphics::io::Json snapshot() const;
@@ -135,6 +137,13 @@ public:
     std::vector<std::string> hudLines() const;
     /// Messages younger than messageSeconds, oldest first (at most 4).
     std::vector<std::string> recentMessages() const;
+
+    /// keepLevels (game.json): note this level's rule state in the game state
+    /// as the player leaves level `levelId`, and put it back when the level is
+    /// built again (resumeLevel: true when there was one). Without keepLevels
+    /// both do nothing. The game's outcome is never taken from a kept level.
+    void rememberLevel(const std::string& levelId);
+    bool resumeLevel(const std::string& levelId, std::string& error);
 
     /// Runtime state of this level for save games; restore() needs the same
     /// document. The game state is saved separately (GameState::snapshot).

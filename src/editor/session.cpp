@@ -221,11 +221,59 @@ bool Session::open(const std::filesystem::path& root, std::string& error, LevelG
         return false;
     }
     play_.stop();
+    levelPath_ = state.manifest.startLevel;
     root_ = std::move(canonicalRoot); manifest_ = std::move(state.manifest); level_ = std::move(state.level);
     runtime_ = std::move(runtime); placements_ = std::move(placements);
     savedState_ = encodeState({level_, manifest_}); history_.clear(); history_.clearLog();
     selection_ = placements_.empty() ? "" : placements_.front().id;
     return true;
+}
+bool Session::openLevel(const std::string& relativePath, std::string& error) {
+    if (!runtime_) return fail(error, "No project open");
+    const auto levels = playableLevels(manifest_);
+    if (std::find(levels.begin(), levels.end(), relativePath) == levels.end())
+        return fail(error, "Not a level of this project (startLevel or levels): " + relativePath);
+    if (dirty()) return fail(error, "The open level has unsaved changes: project_save first");
+    State state{{}, manifest_};
+    std::vector<LevelPlacement> placements;
+    std::unique_ptr<Runtime> runtime;
+    if (!loadLevel(root_, relativePath, manifest_, state.level, error) || !prepare(state, root_, runtime, placements, error))
+        return false;
+    level_ = std::move(state.level); runtime_ = std::move(runtime); placements_ = std::move(placements);
+    levelPath_ = relativePath;
+    savedState_ = encodeState({level_, manifest_}); history_.clear(); history_.clearLog();
+    selection_ = placements_.empty() ? "" : placements_.front().id;
+    return true;
+}
+bool Session::loadPlayGame(std::string& error) {
+    playLevels_.clear();
+    std::shared_ptr<const GameDefinition> game;
+    if (!manifest_.game.empty() || !manifest_.levels.empty()) {
+        GameProject project;
+        if (!loadGameProject(root_, manifest_, project, error)) return fail(error, "The game cannot start: " + error);
+        playLevels_ = std::move(project.levelPaths);
+        game = std::make_shared<GameDefinition>(std::move(project.game));
+    }
+    play_.setGame(std::move(game));
+    return true;
+}
+bool Session::startPlay(std::string& error) {
+    play_.stop();
+    return loadPlayGame(error) && play_.start(root_, manifest_, level_, generators_, world(), dungeon(), error);
+}
+bool Session::followLevelLoad(std::string& error) {
+    if (!play_.running() || !play_.levelLoad()) return true;
+    const auto request = *play_.levelLoad();
+    if (request.level != level_.id) {
+        const auto found = playLevels_.find(request.level);
+        if (found == playLevels_.end()) { play_.stop(); return fail(error, "Unknown level " + request.level); }
+        if (!openLevel(found->second, error)) {
+            play_.stop();
+            return fail(error, "Level switch to " + request.level + ": " + error);
+        }
+    }
+    play_.setStartPlacement(request.at);
+    return play_.start(root_, manifest_, level_, generators_, world(), dungeon(), error);
 }
 bool Session::dirty() const {
     if (!runtime_) return false;
@@ -1442,16 +1490,30 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
                 {"values", values}, {"timers", timers}, {"hud", hud}, {"notices", notices}, {"hidden", hidden},
                 {"overflowed", boolean(logic->overflowed())}});
         }
+        if (play_.running()) result.obj["level"] = stringValue(play_.levelId());
+        if (const auto* game = play_.running() ? play_.game() : nullptr) {
+            const auto& g = play_.gameState();
+            auto values = objectValue(), items = objectValue(), timers = objectValue(), usable = arrayValue();
+            for (const auto& v : g.values) values.obj[v.first] = numberValue(v.second);
+            for (const auto& item : game->items) items.obj[item.id] = numberValue(g.items.count(item.id) ? g.items.at(item.id) : 0);
+            for (const auto& t : g.timers)
+                timers.obj[t.first] = object({{"running", boolean(t.second.running)},
+                    {"remaining", numberValue(std::round(t.second.remaining * 1000.0) / 1000.0)}});
+            if (const auto* logic = play_.logic())
+                for (const auto& id : logic->usableItems()) usable.arr.push_back(stringValue(id));
+            result.obj["game"] = object({{"values", values}, {"timers", timers}, {"items", items}, {"useKeys", usable},
+                {"elapsed", numberValue(std::round(g.elapsed * 1000.0) / 1000.0)},
+                {"outcome", stringValue(runtime::gameOutcomeName(g.outcome))}});
+        }
         return result;
     };
     if (tool == "game_state" && args.size() == 0) {
     } else if (tool == "game_play" && args.size() == 0) {
         if (play_.running()) return fail(error, "Already playing; game_stop first");
-        if (!play_.start(root_, manifest_, level_, generators_, world(), dungeon(), error)) return false;
+        if (!startPlay(error)) return false;
     } else if (tool == "game_restart" && args.size() == 0) {
         if (!play_.running()) return fail(error, "Not playing");
-        play_.stop();
-        if (!play_.start(root_, manifest_, level_, generators_, world(), dungeon(), error)) return false;
+        if (!startPlay(error)) return false; // a fresh game in the open level
     } else if (tool == "game_logic_set" && exactFields(args, {"variable", "value"}) && args.at("variable").isString() &&
                args.at("value").isNumber()) {
         if (!play_.setLogicValue(args.at("variable").str, args.at("value").number, error)) return false;
@@ -1463,8 +1525,14 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
         } else {
             runtime::SaveGame save;
             if (!runtime::readSaveGame(folder, args.at("slot").str, save, error)) return false;
-            // A save always loads into a fresh run of the current level.
+            // A save always loads into a fresh run of its level (opened in the editor if it is another one).
             play_.stop();
+            if (!loadPlayGame(error)) return false;
+            if (save.levelId != level_.id) {
+                const auto found = playLevels_.find(save.levelId);
+                if (found == playLevels_.end()) return fail(error, "The save game belongs to another level: " + save.levelId);
+                if (!openLevel(found->second, error)) return false;
+            }
             if (!play_.start(root_, manifest_, level_, generators_, world(), dungeon(), error)) return false;
             if (!play_.load(save, error)) { play_.stop(); return false; }
         }
@@ -1497,7 +1565,8 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
         if (!parseLevelServo(args.at("servo"),servo,error) || !play_.setJointServo(args.at("id").str,servo,error)) return false;
     } else if (tool == "game_step") {
         for (const auto& member : args.obj)
-            if (member.first != "ticks" && member.first != "move" && member.first != "jump" && member.first != "interact")
+            if (member.first != "ticks" && member.first != "move" && member.first != "jump" && member.first != "interact" &&
+                member.first != "item")
                 return fail(error, "game_step: unknown argument " + member.first);
         const auto& ticks = args.at("ticks");
         if (!ticks.isNumber() || std::trunc(ticks.number) != ticks.number || ticks.number < 1 || ticks.number > 600)
@@ -1518,10 +1587,17 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
             if (args.at("interact").type != Json::Type::Bool) return fail(error, "game_step: interact must be a boolean");
             input.interact = args.at("interact").boolean;
         }
+        if (args.contains("item")) {
+            const auto& item = args.at("item");
+            if (!item.isNumber() || std::trunc(item.number) != item.number || item.number < 1 || item.number > 9)
+                return fail(error, "game_step: item must be a use key 1..9");
+            input.itemKey = int(item.number);
+        }
         // Single-stepping is how a paused game is advanced; it works either way.
         for (int i = 0; i < int(ticks.number); ++i) {
-            if (!play_.step(runtime::PlaySession::fixedStep, input, error)) return false;
-            input.jump = false; input.interact = false;
+            if (!play_.running()) return fail(error, "Not playing");
+            if (!play_.step(runtime::PlaySession::fixedStep, input, error) || !followLevelLoad(error)) return false;
+            input.jump = false; input.interact = false; input.itemKey = 0;
         }
     } else return fail(error, "Unknown tool or invalid arguments: " + tool);
     response = state();
@@ -1909,7 +1985,7 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         if (!encodeManifest(manifest_, current, error)) return false;
         const bool unchanged = loadManifest(root_, onDisk, ignored) && encodeManifest(onDisk, stored, ignored) && stored == current;
         if (!unchanged && !saveManifest(root_, manifest_, error)) return false;
-        if (!saveLevel(root_, manifest_.startLevel, level_, manifest_, error)) return false;
+        if (!saveLevel(root_, levelPath_, level_, manifest_, error)) return false;
         savedState_ = encodeState({level_, manifest_});
         response = object({{"dirty", boolean(false)}});
     } else if (tool == "project_export" && exactFields(args, {"folder"}) && args.at("folder").isString()) {

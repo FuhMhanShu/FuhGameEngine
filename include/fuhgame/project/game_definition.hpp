@@ -50,9 +50,16 @@ struct GameDefinition {
     static constexpr std::size_t maxItems = 64;
     LevelLogic logic;               ///< game-wide variables, timers and rules
     std::vector<GameItem> items;
+    /// "keepLevels": a level left by level_load keeps its rule state (level
+    /// variables, timers, rule runs, hidden things) and goes on from there when
+    /// the player comes back; its "start" event then does not run again.
+    /// false: every visit starts the level fresh. Bodies are always fresh.
+    bool keepLevels = false;
     const GameItem* item(const std::string& id) const noexcept;
     bool empty() const noexcept { return logic.empty() && items.empty(); }
-    bool operator==(const GameDefinition& o) const noexcept { return logic == o.logic && items == o.items; }
+    bool operator==(const GameDefinition& o) const noexcept {
+        return logic == o.logic && items == o.items && keepLevels == o.keepLevels;
+    }
 };
 
 fuhglgraphics::io::Json gameItemJson(const GameItem& item);

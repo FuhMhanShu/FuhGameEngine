@@ -393,6 +393,25 @@ std::vector<LogicZoneEvent> PlayObjects::logicZoneEvents() const {
     return events;
 }
 
+std::vector<std::string> PlayObjects::playerZones(fuhgl::math::Vec3 feet, const physics::CharacterSettings& player) const {
+    // The zone's own occupancy (the same test as its enter event); a zone that
+    // bodies may also set off ("any") counts only while the player's box is in it.
+    const physics::Aabb box{{feet.x - player.radius, feet.y, feet.z - player.radius},
+                            {feet.x + player.radius, feet.y + player.height, feet.z + player.radius}};
+    std::vector<std::string> inside;
+    for (std::size_t i = 0; i < triggerObjects_.size(); ++i) {
+        const auto filter = triggers_.zone(i).filter;
+        if (filter == physics::TriggerFilter::Bodies || !triggers_.occupied(i)) continue;
+        const auto& object = objects_[triggerObjects_[i]];
+        if (filter == physics::TriggerFilter::Any) {
+            const auto shape = triggerShape(object);
+            if (!(shape ? physics::overlaps(*shape, box) : physics::overlaps(triggerBounds(object), box))) continue;
+        }
+        if (std::find(inside.begin(), inside.end(), object.placement) == inside.end()) inside.push_back(object.placement);
+    }
+    return inside;
+}
+
 bool PlayObjects::driveServo(Connection& connection) {
     if (!connection.servo) return true;
     const auto state=bodies_.jointState(connection.handle);

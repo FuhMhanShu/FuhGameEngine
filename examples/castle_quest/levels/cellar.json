@@ -1,0 +1,334 @@
+{
+  "formatVersion": 2,
+  "id": "cellar",
+  "mode": "authored",
+  "authored": [
+    {
+      "id": "spawn",
+      "prefabAsset": "marker",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          0
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "stairs",
+      "prefabAsset": "marker",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          0
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "exit",
+      "prefabAsset": "trapdoor",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          4
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "coin-1",
+      "prefabAsset": "coin_sack",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          -6,
+          0,
+          -6
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "coin-2",
+      "prefabAsset": "coin_sack",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          6,
+          0,
+          -6
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "coin-3",
+      "prefabAsset": "coin_sack",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          -12
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "fire",
+      "prefabAsset": "fire",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          -4,
+          0,
+          -15
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "treasure",
+      "prefabAsset": "treasure",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          -19
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    }
+  ],
+  "generator": null,
+  "overrides": [],
+  "world": null,
+  "logic": {
+    "variables": [],
+    "timers": [],
+    "rules": [
+      {
+        "id": "arrive",
+        "when": {
+          "event": "start"
+        },
+        "then": [
+          {
+            "do": "message",
+            "text": "Der Burgkeller. Drei Münzsäcke öffnen die Schatztruhe."
+          }
+        ]
+      },
+      {
+        "id": "coin-1",
+        "when": {
+          "event": "zone_enter",
+          "source": "coin-1"
+        },
+        "once": true,
+        "then": [
+          {
+            "do": "item_give",
+            "target": "coin",
+            "value": 1
+          },
+          {
+            "do": "hide",
+            "target": "coin-1"
+          }
+        ]
+      },
+      {
+        "id": "coin-2",
+        "when": {
+          "event": "zone_enter",
+          "source": "coin-2"
+        },
+        "once": true,
+        "then": [
+          {
+            "do": "item_give",
+            "target": "coin",
+            "value": 1
+          },
+          {
+            "do": "hide",
+            "target": "coin-2"
+          }
+        ]
+      },
+      {
+        "id": "coin-3",
+        "when": {
+          "event": "zone_enter",
+          "source": "coin-3"
+        },
+        "once": true,
+        "then": [
+          {
+            "do": "item_give",
+            "target": "coin",
+            "value": 1
+          },
+          {
+            "do": "hide",
+            "target": "coin-3"
+          }
+        ]
+      },
+      {
+        "id": "burn",
+        "when": {
+          "event": "zone_stay",
+          "source": "fire"
+        },
+        "cooldown": 1,
+        "then": [
+          {
+            "do": "add",
+            "target": "game.health",
+            "value": -20
+          },
+          {
+            "do": "message",
+            "text": "Heiß!"
+          }
+        ]
+      },
+      {
+        "id": "up",
+        "when": {
+          "event": "zone_use",
+          "source": "exit"
+        },
+        "then": [
+          {
+            "do": "level_load",
+            "target": "courtyard",
+            "at": "gate-back"
+          }
+        ]
+      },
+      {
+        "id": "closed",
+        "when": {
+          "event": "zone_use",
+          "source": "treasure"
+        },
+        "if": [
+          {
+            "item": "coin",
+            "compare": "<",
+            "value": 3
+          }
+        ],
+        "then": [
+          {
+            "do": "message",
+            "text": "Die Truhe will drei Münzsäcke."
+          }
+        ]
+      },
+      {
+        "id": "win",
+        "when": {
+          "event": "zone_use",
+          "source": "treasure"
+        },
+        "if": [
+          {
+            "item": "coin",
+            "compare": ">=",
+            "value": 3
+          }
+        ],
+        "then": [
+          {
+            "do": "win",
+            "text": "Der Schatz gehört dir!"
+          }
+        ]
+      }
+    ]
+  }
+}

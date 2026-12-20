@@ -407,6 +407,7 @@ public:
         if (index >= 0) keys_[index] = event.keyDown;
         if (key == ' ' && event.keyDown) jump_ = true;
         if (key == 'e' && event.keyDown) interact_ = true;
+        if (key >= '1' && key <= '9' && event.keyDown && session_.play().running()) itemKey_ = key - '0'; // use an item
         if (key == 'r' && event.keyDown && session_.play().running() &&
             session_.play().outcome() != fuhgame::runtime::GameOutcome::Playing) command("game_restart");
         if (key == 'c' && event.keyDown && session_.play().running()) {
@@ -506,7 +507,13 @@ public:
             input.jump = jump_; jump_ = false;
             input.interact = interact_; interact_ = false;
             std::string error;
+            input.itemKey = itemKey_; itemKey_ = 0;
             if (!play.update(dt, input, error)) { say("Das Spiel wurde angehalten: " + error); command("game_stop"); }
+            else if (play.levelLoad()) {
+                const auto target = play.levelLoad()->level;
+                if (!session_.followLevelLoad(error)) say("Levelwechsel ging nicht: " + error);
+                else { say("Level " + target + " (Spiel läuft weiter)"); refresh(); }
+            }
         }
         showTriggerMessages();
         if (!play.running()) debugRay_.reset();
@@ -986,6 +993,7 @@ private:
     std::vector<math::Mat4> worldModels_;
     std::vector<int> propMeshes_; ///< dungeon prop index -> worldMeshes_ index (-1 = empty)
     bool interact_ = false;
+    int itemKey_ = 0; ///< use key 1 .. 9 pressed since the last frame
     float clock_ = 0.f;
     std::string headerBase_;
     // World generator panel (shares the inspector's place).

@@ -2,8 +2,9 @@
 
 /// @file save_game.hpp
 /// @brief Save games of a play run (M9 basis): the player, the dynamic bodies,
-/// trigger zones, dungeon doors, NPCs and the rule state (variables, timers, hidden
-/// things, outcome) as a versioned JSON file. A save belongs to one level as it
+/// trigger zones, dungeon doors, NPCs, the rule state (variables, timers, hidden
+/// things, outcome) and the state of the whole game (items, game variables) as a
+/// versioned JSON file. `levelId` names the level the game was in. A save belongs to one level as it
 /// was when saved (`levelFingerprint`); loading it into a changed level is refused.
 /// Not saved: joint fractures and motors set by hand at run time, sounds.
 
@@ -33,6 +34,9 @@ struct SaveGame {
     std::vector<bool> doors;                 ///< open flags of dungeon doors
     fuhglgraphics::io::Json logic;           ///< GameLogic::snapshot()
     std::vector<NpcState> npcs;              ///< NPC places and modes ("npcs", only written when there are any)
+    /// GameState::snapshot() of a game with game.json (items, game variables);
+    /// null when the project has none ("game", only written when set).
+    fuhglgraphics::io::Json game;
 };
 
 /// Short hex hash of the encoded level document; changes with every edit.

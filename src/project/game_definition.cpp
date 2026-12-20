@@ -68,18 +68,24 @@ Json gameDefinitionJson(const GameDefinition& game) {
     for (const auto& item : game.items) items.arr.push_back(gameItemJson(item));
     out.obj["formatVersion"] = numberValue(GameDefinition::currentFormatVersion);
     out.obj["items"] = std::move(items);
+    if (game.keepLevels) out.obj["keepLevels"] = boolValue(true);
     return out;
 }
 
 bool parseGameDefinition(const Json& value, GameDefinition& output, std::string& error) {
-    if (!known(value, {"formatVersion", "variables", "timers", "rules", "items"}, "Game document", error)) return false;
+    if (!known(value, {"formatVersion", "variables", "timers", "rules", "items", "keepLevels"}, "Game document", error)) return false;
     if (!value.at("formatVersion").isNumber() || value.at("formatVersion").number != GameDefinition::currentFormatVersion)
         return fail(error, "Game document: unsupported formatVersion (expected 1)");
     GameDefinition game;
     auto logic = value;
     logic.obj.erase("formatVersion");
     logic.obj.erase("items");
+    logic.obj.erase("keepLevels");
     if (!parseLevelLogic(logic, game.logic, error)) return false;
+    if (value.contains("keepLevels")) {
+        if (!value.at("keepLevels").isBool()) return fail(error, "Game document: keepLevels must be true or false");
+        game.keepLevels = value.at("keepLevels").boolean;
+    }
     if (value.contains("items")) {
         const auto& items = value.at("items");
         if (!items.isArray() || items.arr.size() > GameDefinition::maxItems)

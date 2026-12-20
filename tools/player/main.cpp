@@ -74,14 +74,24 @@ private:
     fuhgl::Framebuffer target_;
 };
 
+/// What lasts across the levels of one game: game.json, its state, where the
+/// next level puts the player and which level a rule asked for.
+struct GameRun {
+    const project::GameDefinition* game = nullptr; ///< null: a project without game.json
+    runtime::GameState* state = nullptr;
+    std::string startAt;                            ///< placement of a level_load ("" = "spawn")
+    std::optional<runtime::LevelLoadRequest> next;  ///< set when a rule switches levels
+};
+
 /// Builds and plays the level once in the open window. `restart` is set when
 /// the player pressed R: main() then builds the level again from scratch.
 int runLevel(fuhgame::Application& application, const std::filesystem::path& root, const project::Manifest& manifest,
              const project::LevelDocument& level, const fuhglgraphics::procedural::GeneratedWorld& world,
              const project::LevelDungeonContent& dungeon, bool isDungeon, bool once, const std::string& screenshot, bool& restart,
-             const runtime::SaveGame* pending, bool& loadRequested, bool showTitle, const std::string& menuShot) {
+             const runtime::SaveGame* pending, bool& loadRequested, bool showTitle, const std::string& menuShot, GameRun& run) {
     std::string error;
     restart = loadRequested = false;
+    run.next.reset();
 
     // Placements are materialized like in the editor (their prefabs hold no
     // meshes yet). Generated levels need registered generators: none here.
@@ -110,8 +120,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     }
     float originX = 0.f, originZ = 0.f;
     bool hasSpawn = false;
+    const bool startFound = !run.startAt.empty() &&
+        std::any_of(placements.begin(), placements.end(), [&](const auto& p) { return p.id == run.startAt; });
     for (const auto& placement : placements)
-        if (placement.id == "spawn") {
+        if (placement.id == (startFound ? run.startAt : std::string("spawn"))) {
             hasSpawn = true;
             originX = float(placement.transform.translation[0]);
             originZ = float(placement.transform.translation[2]);
@@ -148,7 +160,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     if (!objects.build(gameObjects, collision, error, level.joints)) { std::cerr << error << '\n'; return 1; }
     // The level's rules (M5): variables, timers, win and lose.
     runtime::GameLogic logic;
-    logic.build(level.logic);
+    logic.build(level.logic, run.game, run.game ? run.state : nullptr);
     std::map<std::string, Vec3> anchors; ///< teleport targets
     for (const auto& placement : placements) {
         const auto& t = placement.transform.translation;
@@ -303,11 +315,20 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         for (auto& visual : visuals) visual.entry->mesh = logic.hidden(visual.placement) ? nullptr : visual.mesh;
         for (const auto& box : propBoxes) collision.setBoxLayer(box.second, logic.hidden(box.first) ? 0 : physics::staticLayer);
     };
+    {
+        std::string resumeError; // keepLevels: a kept rule state of this level goes on
+        if (!pending && logic.resumeLevel(level.id, resumeError)) refreshHidden();
+        else if (!resumeError.empty()) { std::cerr << "Cannot resume level " << level.id << ": " << resumeError << '\n'; return 1; }
+    }
     if (pending) { // F9: the quick save goes into this fresh run
         if ((!pending->npcs.empty() && !npcs.canRestore(pending->npcs, error)) ||
             !runtime::applySaveGame(*pending, objects, collision, logic, isDungeon ? &doors : nullptr, error) ||
             (!pending->npcs.empty() && !npcs.restore(pending->npcs, error))) {
             std::cerr << "Cannot load the save game: " << error << '\n'; return 1;
+        }
+        // The game part (items, game variables) last: it overrides the level part's old outcome.
+        if (run.game && pending->game.isObject() && !run.state->restore(pending->game, *run.game, error)) {
+            std::cerr << "Cannot load the game state: " << error << '\n'; return 1;
         }
         refreshHidden();
         placeNpcNodes(0.f);
@@ -334,6 +355,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     camera.lookAlong(spawn.direction); // start looking where the spawn faces
     camera.setMode(gameplay::CameraMode(int(level.camera))); // the level's start camera (same order)
     bool jumpPressed = false, interactPressed = false, failed = false, savePressed = false;
+    int itemKey = 0; ///< use key 1 .. 9 pressed since the last tick
     struct ZoneMessage { std::uint64_t tick; std::string text; };
     std::vector<ZoneMessage> zoneMessages; ///< trigger zone messages, shown on the HUD for 4 s
     // Start screen and pause menu (Esc). While one is open the game stands still.
@@ -405,6 +427,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         if (action == fuhgl::Action::Press && key == fuhgl::Key::Space) jumpPressed = true;
         if (action == fuhgl::Action::Press && key == fuhgl::Key::E) interactPressed = true;
+        if (action == fuhgl::Action::Press && int(key) >= int(fuhgl::Key::Digit1) && int(key) <= int(fuhgl::Key::Digit9))
+            itemKey = int(key) - int(fuhgl::Key::Digit1) + 1;
     });
     const auto quickSave = [&] {
         savePressed = false;
@@ -414,6 +438,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             {playerNode.translation, motion->verticalVelocity, motion->grounded}, ticks);
         save.projectId = manifest.projectId; save.levelId = level.id; save.levelFingerprint = fingerprint;
         save.npcs = npcs.states();
+        if (run.game) save.game = run.state->snapshot();
         std::string saveError;
         const bool saved = runtime::writeSaveGame(saveFolder, "quick", save, saveError);
         std::cout << (saved ? "Saved (F9 loads)" : "Cannot save: " + saveError) << '\n';
@@ -430,9 +455,16 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             const auto* binding = state.get<entity::SceneBinding>(player);
             auto* node = binding ? binding->node() : nullptr;
             if (!motion || !node) { failed = true; return; }
+            if (run.next) return; // a level switch is pending: this level stands still
             if (interactPressed) doors.toggleNear(node->translation, settings.radius, settings.height, collision,
                 [&](const physics::Aabb& box) { return objects.occupied(collision, box); });
-            interactPressed = false;
+            runtime::LogicInput logicInput;
+            logicInput.use = interactPressed && playing; // E also means "use" for the rules (zone_use)
+            if (playing && itemKey > 0) {
+                const auto usable = logic.usableItems();
+                if (std::size_t(itemKey) <= usable.size()) logicInput.itemUse.push_back(usable[std::size_t(itemKey) - 1]);
+            }
+            interactPressed = false; itemKey = 0;
             if (savePressed) quickSave(); // F5: quick save between two ticks
             if (doors.advance(static_cast<float>(step.seconds), collision)) {
                 // Doors slide into the wall; the scene nodes follow.
@@ -448,13 +480,22 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             const auto noticed = logic.notices().size();
             const auto outcome = logic.outcome();
             runtime::LogicRequests requests;
-            auto events = objects.logicZoneEvents();
+            logicInput.zones = objects.logicZoneEvents();
+            auto& events = logicInput.zones;
             npcs.tick(collision, character.feet, settings.radius, settings.height, static_cast<float>(step.seconds),
                       [&](const std::string& placement) { return logic.hidden(placement); }, events);
+            logicInput.inside = objects.playerZones(character.feet, settings);
             placeNpcNodes(static_cast<float>(step.seconds));
             for (const auto& event : events)
                 if (event.npc) std::cout << "NPC " << event.placement << " touched the player\n";
-            logic.tick(ticks, step.seconds, events, requests);
+            logic.step(ticks, step.seconds, logicInput, requests);
+            if (requests.levelLoad) {
+                std::cout << "Level switch: " << requests.levelLoad->level
+                          << (requests.levelLoad->at.empty() ? "" : " at " + requests.levelLoad->at) << '\n';
+                run.next = requests.levelLoad;
+                logic.rememberLevel(level.id); // keepLevels: the level goes on from here on the next visit
+                if (!once) { restart = true; window.setShouldClose(true); }
+            }
             for (const auto& servo : requests.servos) {
                 std::string ignored; // a broken or motor-driven joint does not follow
                 objects.setJointServoTarget(servo.first, servo.second, ignored);
@@ -570,7 +611,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
 int main(int argc, char** argv) {
     std::filesystem::path root;
     bool once = false;
-    std::string screenshot, menuShot;
+    std::string screenshot, menuShot, firstLevel; // firstLevel: --level ID (test another level of the game)
     bool badArguments = false;
     for (int index = 1; index < argc; ++index) {
         const std::string_view argument = argv[index];
@@ -578,6 +619,7 @@ int main(int argc, char** argv) {
         else if (argument == "--screenshot" && index + 1 < argc) { once = true; screenshot = argv[++index]; }
         else if (argument == "--menu" && index + 1 < argc && (std::string_view(argv[index + 1]) == "title" ||
                  std::string_view(argv[index + 1]) == "pause")) menuShot = argv[++index];
+        else if (argument == "--level" && index + 1 < argc) firstLevel = argv[++index];
         else if (root.empty() && !argument.empty() && argument.front() != '-') root = argv[index];
         else { root.clear(); badArguments = true; break; }
     }
@@ -588,60 +630,116 @@ int main(int argc, char** argv) {
         if (std::filesystem::is_regular_file(game / "project.json", ignored)) root = game;
     }
     if (!menuShot.empty() && !once) badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--once] [--screenshot FILE.ppm] [--menu title|pause]\n"
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--once] [--screenshot FILE.ppm] [--menu title|pause] [--level ID]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.
     std::string error;
     project::Manifest manifest;
-    project::LevelDocument level;
-    if (!project::loadManifest(root, manifest, error) || !project::loadStartLevel(root, manifest, level, error)) {
-        std::cerr << "Cannot load project: " << error << '\n'; return 1;
+    if (!project::loadManifest(root, manifest, error)) { std::cerr << "Cannot load project: " << error << '\n'; return 1; }
+    // A game of several levels (manifest "levels", game.json): every level is
+    // checked up front, so a level switch can never hit a broken document.
+    project::GameProject gameProject;
+    const bool hasGame = !manifest.game.empty() || !manifest.levels.empty();
+    if (hasGame && !project::loadGameProject(root, manifest, gameProject, error)) {
+        std::cerr << "Cannot load the game: " << error << '\n'; return 1;
     }
-    // Geo world, or flat ground for a level without one.
-    std::vector<project::LevelPlacement> resolved;
-    if (!project::resolveLevel(level, manifest, {}, resolved, error)) { std::cerr << "Cannot resolve the level: " << error << '\n'; return 1; }
-    const auto started = std::chrono::steady_clock::now();
-    fuhglgraphics::procedural::GeneratedWorld world;
-    if (!runtime::buildPlayWorld(root, manifest, level, resolved, world, error)) {
-        std::cerr << "Cannot build the level world: " << error << '\n'; return 1;
-    }
-    const bool isDungeon = level.world && level.world->kind == project::LevelWorldKind::Dungeon;
-    project::LevelDungeonContent dungeon;
-    if (isDungeon && !project::generateLevelDungeon(*level.world, dungeon, error)) {
-        std::cerr << "Cannot build the dungeon: " << error << '\n'; return 1;
-    }
-    if (isDungeon && !project::appendDungeonSpawns(level, dungeon, error)) {
-        std::cerr << "Cannot place the dungeon spawns: " << error << '\n'; return 1;
-    }
-    if (isDungeon)
-        std::cout << "Dungeon: " << dungeon.level.rooms.size() << " rooms, " << dungeon.level.portals.size() << " portals, "
-                  << dungeon.props.size() << " props, " << dungeon.spawns.size() << " spawns\n";
-    std::cout << "World " << world.sizeX << " x " << world.sizeZ << " units built in "
-              << std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() << " s\n";
+    if (hasGame) std::cout << "Game: " << gameProject.levelPaths.size() << " levels, " << gameProject.game.items.size()
+                           << " items, " << gameProject.game.logic.rules.size() << " game rules\n";
+    runtime::GameState gameState;
+    GameRun run;
+    if (hasGame) { run.game = &gameProject.game; run.state = &gameState; gameState.reset(gameProject.game); }
+
+    // One prepared level: its document, geo world (or flat ground) and dungeon.
+    struct Prepared {
+        project::LevelDocument level;
+        fuhglgraphics::procedural::GeneratedWorld world;
+        project::LevelDungeonContent dungeon;
+        bool isDungeon = false;
+    };
+    const auto prepare = [&](const std::string& levelId, Prepared& out) {
+        out = Prepared{};
+        if (levelId.empty()) {
+            if (!project::loadStartLevel(root, manifest, out.level, error)) { std::cerr << "Cannot load project: " << error << '\n'; return false; }
+        } else {
+            const auto found = gameProject.levelPaths.find(levelId);
+            if (found == gameProject.levelPaths.end()) { std::cerr << "Unknown level: " << levelId << '\n'; return false; }
+            if (!project::loadLevel(root, found->second, manifest, out.level, error)) {
+                std::cerr << "Cannot load level " << levelId << ": " << error << '\n'; return false;
+            }
+        }
+        // Geo world, or flat ground for a level without one.
+        std::vector<project::LevelPlacement> resolved;
+        if (!project::resolveLevel(out.level, manifest, {}, resolved, error)) { std::cerr << "Cannot resolve the level: " << error << '\n'; return false; }
+        const auto started = std::chrono::steady_clock::now();
+        if (!runtime::buildPlayWorld(root, manifest, out.level, resolved, out.world, error)) {
+            std::cerr << "Cannot build the level world: " << error << '\n'; return false;
+        }
+        out.isDungeon = out.level.world && out.level.world->kind == project::LevelWorldKind::Dungeon;
+        if (out.isDungeon && !project::generateLevelDungeon(*out.level.world, out.dungeon, error)) {
+            std::cerr << "Cannot build the dungeon: " << error << '\n'; return false;
+        }
+        if (out.isDungeon && !project::appendDungeonSpawns(out.level, out.dungeon, error)) {
+            std::cerr << "Cannot place the dungeon spawns: " << error << '\n'; return false;
+        }
+        if (out.isDungeon)
+            std::cout << "Dungeon: " << out.dungeon.level.rooms.size() << " rooms, " << out.dungeon.level.portals.size() << " portals, "
+                      << out.dungeon.props.size() << " props, " << out.dungeon.spawns.size() << " spawns\n";
+        std::cout << "Level " << out.level.id << ": world " << out.world.sizeX << " x " << out.world.sizeZ << " units built in "
+                  << std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() << " s\n";
+        return true;
+    };
+    auto current = std::make_unique<Prepared>();
+    if (!prepare(firstLevel, *current)) return 1;
 
     fuhgame::Application application;
     if (!application.open(manifest.name, 960, 540, error)) { std::cerr << error << '\n'; return 1; }
-    // R restarts the level: everything but the window and the generated world is built again.
-    // F9 loads the quick save (F5) the same way: a fresh run, then the saved state.
+    // R restarts the game: everything but the window is built again, from the start level.
+    // F9 loads the quick save (F5) the same way: a fresh run of its level, then the saved state.
+    // A rule's level_load builds the target level and keeps the game state.
     std::optional<runtime::SaveGame> pending;
-    bool showTitle = true; // the start screen comes once, not after R or loading
+    bool showTitle = true; // the start screen comes once, not after R, loading or a level switch
+    const auto newGame = [&] {
+        if (hasGame) gameState.reset(gameProject.game);
+        run.startAt.clear();
+        if (hasGame && current->level.id != gameProject.startLevelId) return prepare("", *current);
+        return true;
+    };
     for (bool restart = true; restart;) {
         application.window().setShouldClose(false);
         bool load = false;
-        const int result = runLevel(application, root, manifest, level, world, dungeon, isDungeon, once, screenshot, restart,
-                                    pending ? &*pending : nullptr, load, showTitle, menuShot);
+        const int result = runLevel(application, root, manifest, current->level, current->world, current->dungeon,
+                                    current->isDungeon, once, screenshot, restart, pending ? &*pending : nullptr, load,
+                                    showTitle, menuShot, run);
         showTitle = false;
         if (result != 0) return result;
         pending.reset();
+        run.startAt.clear();
+        if (run.next && restart) { // a rule switched levels: same game, next level
+            const auto next = *run.next;
+            if (next.level != current->level.id && !prepare(next.level, *current)) return 1;
+            run.startAt = next.at;
+            std::cout << "Level " << current->level.id << '\n';
+            continue;
+        }
         if (load) {
             runtime::SaveGame save;
+            Prepared target;
             if (!runtime::readSaveGame(runtime::saveGameDirectory(manifest.projectId), "quick", save, error))
                 std::cout << "No quick save: " << error << '\n';
-            else if (save.levelFingerprint != runtime::levelFingerprint(level, manifest))
-                std::cout << "The quick save belongs to an older version of this level\n";
-            else pending = std::move(save);
+            else if (save.levelId != current->level.id &&
+                     (!gameProject.levelPaths.count(save.levelId) || !prepare(save.levelId, target)))
+                std::cout << "The quick save belongs to an unknown level: " << save.levelId << '\n';
+            else {
+                if (save.levelId != current->level.id) *current = std::move(target);
+                if (save.levelFingerprint != runtime::levelFingerprint(current->level, manifest))
+                    std::cout << "The quick save belongs to an older version of this level\n";
+                else if (hasGame && !save.game.isObject())
+                    std::cout << "The quick save has no game state (items, game variables)\n";
+                else pending = std::move(save);
+            }
         }
+        if (restart && !pending && !newGame()) return 1;
         if (restart) std::cout << (pending ? "Load\n" : "Restart\n");
     }
     return 0;

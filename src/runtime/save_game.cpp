@@ -139,12 +139,13 @@ Json saveGameJson(const SaveGame& save) {
         }
         out.obj["npcs"] = std::move(npcs);
     }
+    if (save.game.isObject()) out.obj["game"] = save.game;
     return out;
 }
 
 bool parseSaveGame(const Json& v, SaveGame& output, std::string& error) {
-    Json base = v; // "npcs" is optional
-    if (base.isObject()) base.obj.erase("npcs");
+    Json base = v; // "npcs" and "game" are optional
+    if (base.isObject()) { base.obj.erase("npcs"); base.obj.erase("game"); }
     if (!exactFields(base, {"format", "formatVersion", "project", "level", "levelFingerprint", "tick", "player", "bodies", "zones",
                          "doors", "logic"}) ||
         v.at("format").str != "fuhgame-save" || !v.at("formatVersion").isNumber() ||
@@ -186,6 +187,10 @@ bool parseSaveGame(const Json& v, SaveGame& output, std::string& error) {
         save.doors.push_back(d.boolean);
     }
     save.logic = v.at("logic");
+    if (v.contains("game")) {
+        if (!v.at("game").isObject()) return fail(error, "Save game: bad game state");
+        save.game = v.at("game");
+    }
     if (v.contains("npcs")) {
         const auto& list = v.at("npcs");
         if (!list.isArray() || list.size() > 4096) return fail(error, "Save game: bad npcs");

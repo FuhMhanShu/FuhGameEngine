@@ -8,6 +8,7 @@
 #include <fuhglgraphics/command/command.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
 
+#include <map>
 #include <memory>
 #include <istream>
 #include <ostream>
@@ -58,6 +59,16 @@ public:
     /// session never changes the document. The GUI drives it with update().
     runtime::PlaySession& play() { return play_; }
     const runtime::PlaySession& play() const { return play_; }
+    /// After the GUI's play().update(): carry out a rule's level switch
+    /// (level_load). Another level is opened in the editor from disk (refused
+    /// while the current one has unsaved changes) and the game goes on there
+    /// with the same game state. Stops the run on failure.
+    bool followLevelLoad(std::string& error);
+    /// Project-relative path of the open level (the start level or one of manifest.levels).
+    const std::string& levelPath() const { return levelPath_; }
+    /// Open another level of the project (startLevel or manifest.levels) from
+    /// disk; refused while the open one has unsaved changes. Clears undo.
+    bool openLevel(const std::string& relativePath, std::string& error);
     /// Borrowed node, invalidated by a successful document edit/open.
     const fuhglgraphics::scene::Node* anchor(const std::string& id) const;
     std::vector<std::string> entityIds(const std::string& id) const;
@@ -101,7 +112,12 @@ private:
     bool commit(const std::string& tool, const fuhglgraphics::io::Json& arguments, State state,
                 std::string selectAfter, std::string& error);
     std::string encodeState(const State& state) const;
+    /// game.json and the level list from disk for a play run (none: no game).
+    bool loadPlayGame(std::string& error);
+    bool startPlay(std::string& error);
     std::filesystem::path root_;
+    std::string levelPath_;
+    std::map<std::string, std::string> playLevels_; ///< level ID -> path of the running game
     project::Manifest manifest_;
     project::LevelDocument level_;
     project::LevelGenerators generators_;

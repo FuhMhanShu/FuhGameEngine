@@ -116,11 +116,18 @@ Json GameState::snapshot() const {
     out.obj["started"] = boolValue(started);
     out.obj["outcome"] = stringValue(gameOutcomeName(outcome));
     out.obj["outcomeText"] = stringValue(outcomeText);
+    if (!levels.empty()) {
+        auto kept = objectValue();
+        for (const auto& entry : levels) kept.obj[entry.first] = entry.second;
+        out.obj["levels"] = std::move(kept);
+    }
     return out;
 }
 
 bool GameState::restore(const Json& s, const project::GameDefinition& game, std::string& error) {
-    if (!exactFields(s, {"values", "timers", "items", "ruleRuns", "lastRun", "elapsed", "started", "outcome", "outcomeText"}) ||
+    Json base = s; // "levels" (keepLevels) is optional
+    if (base.isObject()) base.obj.erase("levels");
+    if (!exactFields(base, {"values", "timers", "items", "ruleRuns", "lastRun", "elapsed", "started", "outcome", "outcomeText"}) ||
         !s.at("elapsed").isNumber() || !s.at("started").isBool() || !s.at("outcomeText").isString())
         return fail(error, "Invalid game state snapshot");
     GameState next;
@@ -148,6 +155,14 @@ bool GameState::restore(const Json& s, const project::GameDefinition& game, std:
     next.elapsed = std::max(0.0, s.at("elapsed").number);
     next.started = s.at("started").boolean;
     next.outcomeText = s.at("outcomeText").str;
+    if (s.contains("levels")) { // checked when the level is entered (GameLogic::restore)
+        const auto& kept = s.at("levels");
+        if (!kept.isObject() || kept.obj.size() > 256) return fail(error, "Invalid game state snapshot: levels");
+        for (const auto& entry : kept.obj) {
+            if (!validId(entry.first) || !entry.second.isObject()) return fail(error, "Invalid game state snapshot: levels");
+            next.levels[entry.first] = entry.second;
+        }
+    }
     *this = std::move(next);
     return true;
 }
@@ -453,6 +468,23 @@ Json GameLogic::snapshot() const {
     out.obj["elapsed"] = numberValue(elapsed_);
     out.obj["started"] = boolValue(started_);
     return out;
+}
+
+void GameLogic::rememberLevel(const std::string& levelId) {
+    if (game_.keepLevels && external_) external_->levels[levelId] = snapshot();
+}
+
+bool GameLogic::resumeLevel(const std::string& levelId, std::string& error) {
+    if (!game_.keepLevels || !external_) return false;
+    const auto found = external_->levels.find(levelId);
+    if (found == external_->levels.end()) return false;
+    const auto outcome = state().outcome;
+    const auto text = state().outcomeText;
+    const Json kept = found->second;
+    if (!restore(kept, error)) return false;
+    state().outcome = outcome;
+    state().outcomeText = text;
+    return true;
 }
 
 bool GameLogic::restore(const Json& s, std::string& error) {

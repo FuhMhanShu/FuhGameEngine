@@ -75,6 +75,11 @@ public:
     bool setJointServoTarget(const std::string& id, double target, std::string& error);
     /// Enter/exit events of the latest tick as logic events (Stay is left out).
     std::vector<LogicZoneEvent> logicZoneEvents() const;
+    /// Placements of the trigger zones the player is in after the latest tick,
+    /// in trigger order and each once (logic "zone_stay", "zone_use"). A player
+    /// zone counts while it is occupied (the test of its enter event); an "any"
+    /// zone only while the player's box (feet, radius, height) is also in it.
+    std::vector<std::string> playerZones(fuhgl::math::Vec3 feet, const physics::CharacterSettings& player) const;
     /// Refine the chosen spawn onto the native capsule support if available.
     /// With a lightweight build the already validated spawn stays unchanged.
     bool alignPlayer(physics::CollisionWorld& world, const physics::CharacterController& controller,

@@ -269,6 +269,17 @@ struct PlaySession::State {
 PlaySession::PlaySession() = default;
 PlaySession::~PlaySession() { stop(); }
 
+void PlaySession::setGame(std::shared_ptr<const project::GameDefinition> game) {
+    game_ = std::move(game);
+    gameState_ = GameState{};
+    if (game_) gameState_.reset(*game_);
+}
+
+const std::string& PlaySession::levelId() const noexcept {
+    static const std::string none;
+    return state_ ? state_->levelId : none;
+}
+
 void PlaySession::stop() {
     if (state_) {
         // Bindings reference nodes and the registry: release in reverse order.
@@ -310,10 +321,24 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
 }
 
 bool PlaySession::start(const std::filesystem::path& root, const project::Manifest& manifest,
-                        const project::LevelDocument& levelSource, const project::LevelGenerators& generators,
+                        const project::LevelDocument& level, const project::LevelGenerators& generators,
                         std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world,
                         std::shared_ptr<const project::LevelDungeonContent> dungeon, std::string& error) {
+    if (!launch(root, manifest, level, generators, std::move(world), std::move(dungeon), error)) return false;
+    std::string resumeError; // keepLevels: a kept rule state of this level goes on
+    if (state_->logic.resumeLevel(state_->levelId, resumeError)) state_->refreshHidden();
+    else if (!resumeError.empty()) { stop(); return fail(error, "Cannot resume level " + level.id + ": " + resumeError); }
+    return true;
+}
+
+bool PlaySession::launch(const std::filesystem::path& root, const project::Manifest& manifest,
+                         const project::LevelDocument& levelSource, const project::LevelGenerators& generators,
+                         std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world,
+                         std::shared_ptr<const project::LevelDungeonContent> dungeon, std::string& error) {
     stop();
+    levelLoad_.reset();
+    const std::string startAt = std::move(startPlacement_);
+    startPlacement_.clear();
     project::LevelDocument withSpawns;
     if (dungeon && !dungeon->spawns.empty()) { // spawn-rule placements become real instances
         withSpawns = levelSource;
@@ -362,7 +387,7 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
         }
         return state->objects.build(gameObjects, collision, error, level.joints);
     };
-    state->logic.build(level.logic);
+    state->logic.build(level.logic, game_.get(), game_ ? &gameState_ : nullptr);
     state->projectId = manifest.projectId;
     state->levelId = levelSource.id;
     state->fingerprint = levelFingerprint(levelSource, manifest);
@@ -372,8 +397,10 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
     }
     float originX = 0.f, originZ = 0.f;
     bool spawnPlacement = false;
+    const bool startFound = !startAt.empty() &&
+        std::any_of(placements.begin(), placements.end(), [&](const auto& p) { return p.id == startAt; });
     for (const auto& placement : placements)
-        if (placement.id == "spawn") {
+        if (placement.id == (startFound ? startAt : std::string("spawn"))) {
             spawnPlacement = true;
             originX = float(placement.transform.translation[0]);
             originZ = float(placement.transform.translation[2]);
@@ -440,6 +467,7 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
 
 bool PlaySession::step(double seconds, const PlayInput& input, std::string& error) {
     if (!state_) return fail(error, "Not playing");
+    if (levelLoad_) return true; // waits for the host to load the next level
     if (!(seconds >= 1.0 / 240.0 && seconds <= 0.1)) return fail(error, "Tick must be 1/240 .. 0.1 s");
     auto& state = *state_;
     auto* motion = state.registry.get<Motion>(state.player);
@@ -463,8 +491,20 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
         state.npcs.tick(state.collision, character.feet, c.radius, c.height, static_cast<float>(seconds),
                         [&logic](const std::string& placement) { return logic.hidden(placement); }, events);
     }
+    LogicInput logicInput;
+    logicInput.zones = std::move(events);
+    logicInput.inside = state.objects.playerZones(character.feet, controller_.settings());
+    logicInput.use = input.interact && playing;
+    if (playing && input.itemKey >= 1 && input.itemKey <= 9) {
+        const auto usable = state.logic.usableItems();
+        if (std::size_t(input.itemKey) <= usable.size()) logicInput.itemUse.push_back(usable[std::size_t(input.itemKey) - 1]);
+    }
     LogicRequests requests;
-    state.logic.tick(state.ticks + 1, seconds, events, requests);
+    state.logic.step(state.ticks + 1, seconds, logicInput, requests);
+    if (requests.levelLoad) {
+        levelLoad_ = requests.levelLoad;
+        state.logic.rememberLevel(state.levelId); // keepLevels: the level goes on from here on the next visit
+    }
     for (const auto& servo : requests.servos) {
         std::string ignored; // a joint that broke or has a motor simply does not follow
         state.objects.setJointServoTarget(servo.first, servo.second, ignored);
@@ -494,10 +534,11 @@ bool PlaySession::update(double seconds, const PlayInput& input, std::string& er
     if (paused_) return true;
     state_->accumulator = std::min(state_->accumulator + std::max(0.0, seconds), 8 * fixedStep);
     bool jump = input.jump, interact = input.interact;
-    while (state_->accumulator >= fixedStep) {
+    int itemKey = input.itemKey;
+    while (state_->accumulator >= fixedStep && !levelLoad_) {
         state_->accumulator -= fixedStep;
-        if (!step(fixedStep, {input.move, jump, interact}, error)) return false;
-        jump = false; interact = false;
+        if (!step(fixedStep, {input.move, jump, interact, itemKey}, error)) return false;
+        jump = false; interact = false; itemKey = 0;
     }
     return true;
 }
@@ -512,6 +553,7 @@ bool PlaySession::save(SaveGame& output, std::string& error) const {
     output.levelId = state_->levelId;
     output.levelFingerprint = state_->fingerprint;
     output.npcs = state_->npcs.states();
+    if (game_) output.game = gameState_.snapshot();
     return true;
 }
 
@@ -525,9 +567,14 @@ bool PlaySession::load(const SaveGame& save, std::string& error) {
     auto* motion = state.registry.get<Motion>(state.player);
     if (!motion) return fail(error, "Player entity is gone");
     if (!save.npcs.empty() && !state.npcs.canRestore(save.npcs, error)) return false;
+    GameState restored = gameState_; // checked before anything changes
+    if (game_ && save.game.isObject() && !restored.restore(save.game, *game_, error)) return false;
+    if (game_ && !save.game.isObject()) return fail(error, "The save game has no game state (items, game variables)");
     if (!applySaveGame(save, state.objects, state.collision, state.logic, state.dungeon ? &state.doors : nullptr, error))
         return false;
     if (!save.npcs.empty() && !state.npcs.restore(save.npcs, error)) return false;
+    if (game_) gameState_ = std::move(restored); // after the level part, whose old outcome it overrides
+    levelLoad_.reset();
     state.refreshHidden();
     if (state.dungeon)
         for (std::size_t d = 0; d < state.doors.count(); ++d) state.doors.setOpen(d, save.doors[d], state.collision);
@@ -551,6 +598,11 @@ GameOutcome PlaySession::outcome() const noexcept { return state_ ? state_->logi
 bool PlaySession::setLogicValue(const std::string& variable, double value, std::string& error) {
     if (!state_) return fail(error, "Not playing");
     if (!state_->logic.setValue(variable, value)) return fail(error, "Unknown logic variable or bad value: " + variable);
+    return true;
+}
+bool PlaySession::setItemCount(const std::string& item, double count, std::string& error) {
+    if (!state_) return fail(error, "Not playing");
+    if (!state_->logic.setItemCount(item, count)) return fail(error, "Unknown item or bad count: " + item);
     return true;
 }
 std::uint64_t PlaySession::ticks() const noexcept { return state_ ? state_->ticks : 0; }
