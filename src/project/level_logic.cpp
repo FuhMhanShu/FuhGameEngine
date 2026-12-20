@@ -308,7 +308,7 @@ bool validateLevelLogic(const LevelLogic& logic, const std::set<std::string>& pl
             return fail(error, what + "unknown event " + e.event + " (start, zone_enter, zone_exit, npc_touch, timer, variable)");
         if (e.event == "start" && !e.source.empty()) return fail(error, what + "start has no source");
         if ((e.event == "zone_enter" || e.event == "zone_exit" || e.event == "npc_touch") && !placements.count(e.source))
-            return fail(error, what + "zone \"" + e.source + "\" is not a placement of this level");
+            return fail(error, what + (e.event == "npc_touch" ? "NPC \"" : "zone \"") + e.source + "\" is not a placement of this level");
         if (e.event == "timer" && !timers.count(e.source) && !logic.timer(e.source))
             return fail(error, what + "unknown timer \"" + e.source + "\"");
         if (e.event == "variable" && !logic.variable(e.source))

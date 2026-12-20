@@ -44,7 +44,7 @@ holst du sie zurück.
 ## Was erscheint in den Räumen?
 
 Hier legst du fest, welche **Bausteine** in welchen Räumen auftauchen, zum Beispiel ein Gegner
-im Boss-Raum oder eine Truhe in jeder Schatzkammer. So eine Anweisung heißt **Regel**.
+im Boss-Raum oder eine Truhe in jeder Schatzkammer. So eine Anweisung heißt **Spawn-Regel** (oder kurz Regel; nicht zu verwechseln mit den Spielregeln aus [Tutorial 24](24-spielregeln.md)).
 
 So legst du eine Regel an:
 

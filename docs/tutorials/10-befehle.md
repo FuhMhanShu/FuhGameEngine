@@ -47,13 +47,20 @@ project_save
 | `asset_list` | Bausteine finden wie im Asset-Browser: optional `category`, `tag`, `query` (Text). Zeigt auch fehlende Dateien (`present: false`, `problem`) |
 | `asset_info` | Ein Baustein im Detail: Kategorie, Tags, Größe, wo er benutzt wird (`usedBy`) |
 | `asset_set_info` | Kategorie (`category`, leer = automatisch) und `tags` eines Bausteins setzen, rückgängig machbar |
-| `body_create` | Ball oder Kiste anlegen (`shape`: `ball` oder `box`, optional `size`, `mass`, `bounce`, `translation`) ([Tutorial 7](07-baelle-und-ausloeser.md)) |
+| `body_create` | Körper anlegen (`shape`: `ball`, `box`, `capsule` oder `cylinder`, optional `size`, `mass`, `bounce`, `friction`, `ccd`, `stationary`, `translation`) ([Tutorial 7](07-baelle-und-ausloeser.md)) |
 | `trigger_create` | Auslöser-Zone anlegen (optional `size`, `message`, `once`, `who`, `translation`) |
+| `npc_create` | Figur anlegen: `behavior` (`patrol`, `chase`, `guard`), optional `speed`, `sight`, `patrol`, `radius`, `height`, `translation` ([Tutorial 26](26-figuren.md)) |
+| `logic_get` | Alle Spielregeln, Werte und Timer des Levels, dazu jede Regel als Satz ([Tutorial 24](24-spielregeln.md)) |
+| `logic_set_variable`, `logic_set_timer`, `logic_set_rule` | Einen Wert, Timer oder eine Regel anlegen oder ersetzen (gleiche `id`), rückgängig machbar |
+| `logic_delete` | Wert, Timer oder Regel löschen (`kind`: `variable`, `timer`, `rule`; `id`) |
 | `geo_import` | Echten Ort holen: `bbox` (vier Zahlen), `place` (Ortsname) oder `center` + `radiusMeters` ([Tutorial 8](08-echte-orte.md)) |
 | `command_undo`, `command_redo` | Rückgängig, wiederholen |
 | `command_batch` | Mehrere Befehle als einen Schritt ausführen |
 | `game_play`, `game_stop`, `game_pause` | Spielen, stoppen, anhalten |
-| `game_step`, `game_state` | Ein paar Schritte spielen, nachschauen was los ist (Figur, Bälle, Meldungen) |
+| `game_step`, `game_state` | Ein paar Schritte spielen, nachschauen was los ist (Figur, Bälle, Meldungen, Figuren, Spielregeln) |
+| `game_restart` | Das laufende Spiel neu starten |
+| `game_logic_set` | Einen Wert im laufenden Spiel ändern (`variable`, `value`), z. B. zum Testen; das Level bleibt gleich |
+| `game_save`, `game_load`, `game_saves` | Spielstand speichern, laden, auflisten (`slot`) ([Tutorial 25](25-spielstaende.md)) |
 | `project_save` | Speichern |
 
 Alle Befehle mit allen Feldern: [Editor-Konzept](../concepts/editor.md#m34-erste-editor-shell-und-ki-bedienung).
@@ -203,3 +210,20 @@ Körpern ohne Kollisionsschutz, und schlägt jeweils eine Lösung vor.
 Schritt (auch `start_overlap` und `tunneling_risk`) und ist rückgängig machbar.
 `game_body_push` gibt einem Körper im laufenden Spiel einen Stoß
 (Geschwindigkeit in m/s, höchstens 50); das Level bleibt unverändert.
+
+### Spielregeln, Spielstände und Figuren (M5, M9, M6)
+
+```text
+logic_set_variable {"variable":{"id":"lives","initial":3,"label":"Leben","hud":true,"min":0}}
+logic_set_rule {"rule":{"id":"hit","when":{"event":"npc_touch","source":"chase-1-1"},"then":[{"do":"add","target":"lives","value":-1},{"do":"teleport","target":"checkpoint"}]}}
+logic_set_rule {"rule":{"id":"dead","when":{"event":"variable","source":"lives"},"if":[{"variable":"lives","compare":"<=","value":0}],"then":[{"do":"lose","text":"Keine Leben mehr"}],"once":true}}
+game_play
+game_step {"ticks":60,"move":[0,-1]}
+game_save {"slot":"test"}
+game_load {"slot":"test"}
+```
+
+Ereignisse (`when.event`): `start`, `zone_enter`, `zone_exit`, `npc_touch`, `timer`, `variable`.
+Aktionen (`do`): `set`, `add`, `message`, `timer_start`, `timer_stop`, `win`, `lose`, `hide`,
+`show`, `teleport`, `servo`. Vergleiche in `if`: `==`, `!=`, `<`, `<=`, `>`, `>=`. Das ganze Format
+steht im [Konzept Spiellogik](../concepts/game-logic.md).

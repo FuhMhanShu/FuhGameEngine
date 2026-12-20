@@ -115,8 +115,26 @@ setzen Prefabs auf die Spawn-Sockel passender Räume.
 Projekte mit eigener Geo-Welt entstehen im Editor mit `geo_import` und `project_save`. Ein Level
 ohne Welt läuft auf einer flachen Grundfläche, die alle Platzierungen plus 32 Einheiten Rand
 abdeckt (`runtime::buildPlayWorld`, z. B. `fuhgame_player examples/editor_demo`). Prefab-Platzierungen
-werden materialisiert, haben aber noch keine sichtbaren Meshes. Im Editor startet „Spielen“
+werden materialisiert; sichtbar sind Epochen-Dinge (`prop.period`), Körper (`physics.body`) und
+Figuren (`npc.agent`), andere Prefabs haben noch keine Meshes. Im Editor startet „Spielen“
 denselben Ablauf isoliert vom Dokument ([Play-Sitzung](concepts/editor.md#play-sitzung)).
+
+### Spiele: Regeln, Spielstände, Figuren
+
+Levels mit `logic` haben Werte, Timer und Wenn-dann-Regeln; der Player zeichnet das HUD
+(Werte oben links, Meldungen unten, Sieg-/Niederlage-Banner) und hält nach Spielende die
+Eingabe an. Tasten: **R** neu, **F5** Schnellspeichern (Slot `quick`), **F9** laden, **E** Tür,
+**C** Kamera. Figuren (`npc.agent`) laufen auf einem Navigationsgitter. Mit `--once` gibt der
+Player Regelzahl, Ergebnis und Figuren aus (CI).
+
+```sh
+./build/fuhgame_player examples/treasure_hunt   # Schatzsuche: Laternen sammeln, 90 s
+./build/fuhgame_player examples/night_watch     # Nachtwache: an zwei Wachen vorbei
+```
+
+Format, Laufzeitreihenfolge, Speicherformat und Grenzen: [Spiellogik, Spielstände und
+Figuren](concepts/game-logic.md). Spielstände liegen im Benutzerordner (`FUHGAME_SAVE_DIR`
+überschreibt ihn).
 
 ![Player in einem per geo_import geladenen Ausschnitt von Plauen](images/m3-player-geo.png)
 
@@ -169,5 +187,5 @@ und weitere Editor-Funktionen folgen.
 ./build/fuhgame_editor --mcp examples/editor_demo
 ```
 
-Deutsche Oberfläche mit Szene, Bausteinen, 3D-Ansicht, Reitern für Objekt, Welt (Dungeon-Generator), Räume und Dinge (Epochen-Objekte) sowie Meldungen und Befehlszeile. UI, Konsole und MCP nutzen dieselben validierten Commands. GL 3.3 für die GUI, kein GL-Kontext für MCP. Bedienung: [Tutorials](README.md); Befehle, Datenfluss und Grenzen: [Editor-Konzept](concepts/editor.md).
+Deutsche Oberfläche mit Szene, Bausteinen, 3D-Ansicht, Reitern für Objekt, Welt (Dungeon-Generator), Räume, Dinge (Epochen-Objekte), Spiel (Körper, Zonen, Figuren, Verbindungen, Ziele, Spielregeln), Physik und Orte (Geo-Import) sowie Meldungen und Befehlszeile. UI, Konsole und MCP nutzen dieselben validierten Commands. GL 3.3 für die GUI, kein GL-Kontext für MCP. Bedienung: [Tutorials](README.md); Befehle, Datenfluss und Grenzen: [Editor-Konzept](concepts/editor.md).
 

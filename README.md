@@ -2,7 +2,9 @@
 
 Mit FuhGameEngine baust du deine eigenen 3D-Spiele. Im **Editor** stellst du Dinge in eine
 Welt, lässt Dungeons (Höhlen mit vielen Räumen) automatisch bauen oder holst echte Orte
-aus der Landkarte. Mit einem Klick auf **Spielen** läufst du sofort selbst durch dein Level.
+aus der Landkarte. Mit einem Klick auf **Spielen** läufst du sofort selbst durch dein Level. Mit **Spielregeln**
+zählst du Punkte, stoppst die Zeit und entscheidest, wann man gewinnt oder verliert; **Figuren**
+bewachen dein Level, und **Spielstände** merken sich, wie weit du bist.
 
 ![Der Editor](docs/images/tutorial/editor-ueberblick.png)
 
@@ -34,6 +36,10 @@ Im Editor hilft dir jederzeit der Knopf **Hilfe** oben rechts.
 | [8](docs/tutorials/08-echte-orte.md) | Echte Orte aus der Landkarte holen |
 | [9](docs/tutorials/09-eigenes-projekt.md) | Ein eigenes Projekt anlegen |
 | [10](docs/tutorials/10-befehle.md) | Befehle für Profis (und für KI-Helfer) |
+| [11](docs/tutorials/11-mechaniken-und-ziele.md)–[23](docs/tutorials/23-scharniere-und-dominos.md) | Physik: Gelenke, Motoren, Plattformen, Federn, Materialien, Prüfen und drei Beispiel-Parcours |
+| [24](docs/tutorials/24-spielregeln.md) | Spielregeln: Punkte, Zeit, gewinnen und verlieren |
+| [25](docs/tutorials/25-spielstaende.md) | Spielstände speichern und laden |
+| [26](docs/tutorials/26-figuren.md) | Wachen, Jäger und Wächter, die dich suchen |
 | [Glossar](docs/tutorials/glossar.md) | Was bedeutet welches Wort? |
 
 Alle Seiten im Überblick: [Dokumentation](docs/README.md).
@@ -54,7 +60,7 @@ werden. Danach liegen die Programme im Ordner `build`:
 | Programm | Wofür |
 | --- | --- |
 | `fuhgame_editor` | Der Editor zum Bauen |
-| `fuhgame_player` | Spielt ein fertiges Projekt ohne Editor |
+| `fuhgame_player` | Spielt ein fertiges Projekt ohne Editor, z. B. `./build/fuhgame_player examples/treasure_hunt` |
 
 Für den Editor braucht dein Computer OpenGL 3.3, für den Player reicht OpenGL 3.1
 (z. B. Raspberry Pi 5).

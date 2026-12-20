@@ -29,7 +29,7 @@ Stell das zuerst ein und zieh den Baustein danach in die Welt.
 | Einstellung | Was sie macht |
 | --- | --- |
 | **Größe** | Wie groß Ball oder Kiste sind (in Metern). Bei einer Zone: wie breit sie ist. |
-| **Fallhöhe** | Wie hoch über dem Boden der Ball oder die Kiste am Anfang hängt. 0 m heißt: steht auf dem Boden. |
+| **Starthöhe** | Wie hoch über dem Boden der Ball oder die Kiste am Anfang hängt. 0 m heißt: steht auf dem Boden. |
 | **Sprungkraft** | Wie stark der Ball oder die Kiste vom Boden abprallt. 0 % prallt gar nicht ab. |
 
 ## Ein Auslöser
@@ -53,11 +53,12 @@ ausgelöst und kommt nur einmal, wird der Rahmen grau.
 - Lauf gegen einen Ball: Er rollt weg. Ein leichter Ball rollt weit, eine schwere Kiste kaum.
 - Lauf in die Zone: Unten bei **Meldungen** steht deine Meldung.
 - **Stopp** setzt alles zurück. Beim nächsten **Spielen** hängen Ball und Kisten wieder oben.
-- Im Player (dem fertigen Spiel) steht die Meldung oben im Fenstertitel.
+- Im Player (dem fertigen Spiel) steht die Meldung unten im Bild.
+- Punkte zählen, gewinnen oder verlieren: Das machen Spielregeln ([Tutorial 24](24-spielregeln.md)).
 
 ## Kleine Ideen
 
-- Stapel drei Kisten übereinander: Stell sie mit verschiedener **Fallhöhe** an dieselbe Stelle.
+- Stapel drei Kisten übereinander: Stell sie mit verschiedener **Starthöhe** an dieselbe Stelle.
 - Bau ein Tor: Eine Zone mit **nur Dinge** und der Meldung „Tor!“. Dann schieß den Ball hinein.
 - Stell eine Zone vor die Schatzkammer deines Dungeons ([Tutorial 5](05-raeume-gestalten.md)).
 
