@@ -66,6 +66,8 @@ jobs:
           timeout 60 ./build/fuhgame_player examples/physics_domino --once
           timeout 60 ./build/fuhgame_player examples/treasure_hunt --once
           timeout 60 ./build/fuhgame_player examples/night_watch --once
+          timeout 60 ./build/fuhgame_player examples/night_watch --menu title --once
+          timeout 60 ./build/fuhgame_player examples/night_watch --menu pause --once
       - name: Export a game with the editor and start the exported folder
         if: matrix.os == 'ubuntu-latest'
         env:

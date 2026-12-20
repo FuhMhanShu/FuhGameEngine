@@ -31,7 +31,9 @@ Projektordner bleiben draußen. Zu Höhenkarten kommen ihre Begleitdatei (`<name
 Hinweisdateien aus demselben Ordner (`README`, `LICENSE`, `CREDITS`, …) mit.
 
 Wer den Ordner bekommt, startet `start.sh` oder `start.bat` – oder einfach `fuhgame_player`
-direkt: Ohne Angabe nimmt der Player den Ordner `game/` neben sich.
+direkt: Ohne Angabe nimmt der Player den Ordner `game/` neben sich. Das Spiel beginnt mit dem
+Startbild ([Tutorial 3](03-spielen.md#ohne-editor-spielen)): dein Spielname, die Knöpfe und
+die Zeile „Powered by FuhGameEngine by FuhMhanShu“.
 
 ## Wichtig
 

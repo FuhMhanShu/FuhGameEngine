@@ -56,7 +56,7 @@ add_library(fuhgameengine STATIC src/version.cpp src/fixed_step_clock.cpp src/ra
     src/entity/registry.cpp src/entity/scene_binding.cpp src/entity/system_schedule.cpp
     src/physics/collision_world.cpp src/physics/triangle_bvh.cpp src/physics/chunk_collision.cpp src/physics/character_controller.cpp src/physics/dynamic_bodies.cpp src/physics/trigger_zones.cpp src/physics/world.cpp src/physics/static_world_bridge.cpp src/gameplay/third_person_camera.cpp src/gameplay/procedural_avatar.cpp
     src/project/manifest.cpp src/project/component_schema.cpp src/project/prefab.cpp src/project/scene_prefab.cpp src/project/level.cpp src/project/level_scene.cpp src/project/level_world.cpp src/project/period_prop.cpp src/project/project_template.cpp src/project/game_components.cpp src/project/level_logic.cpp src/project/project_export.cpp
-    src/runtime/game_logic.cpp src/runtime/play_hud.cpp src/runtime/save_game.cpp
+    src/runtime/game_logic.cpp src/runtime/play_hud.cpp src/runtime/play_menu.cpp src/runtime/save_game.cpp
     src/runtime/npc_agents.cpp
     src/runtime/play_session.cpp src/runtime/play_objects.cpp src/runtime/play_audio.cpp
     src/editor/session.cpp src/editor/mcp.cpp src/editor/geo_fetch.cpp src/editor/physics_debug.cpp

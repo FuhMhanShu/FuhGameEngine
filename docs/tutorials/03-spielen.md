@@ -42,8 +42,19 @@ das später auch andere Leute bekommen. Speichere vorher im Editor!
 ./build/fuhgame_player examples/editor_demo
 ```
 
-Im Player drehst du die Kamera mit der Maus, das Mausrad zoomt. **R** fängt neu an,
-**F5** speichert, **F9** lädt den Spielstand ([Tutorial 25](25-spielstaende.md)). Esc beendet ihn.
+Der Player beginnt mit einem **Startbild**: oben der Name deines Spiels, darunter **Spielen**,
+**Weiterspielen** (lädt den Schnell-Spielstand, wenn es einen gibt) und **Beenden**. Ganz unten
+steht, mit welcher Engine das Spiel gebaut ist. Wähl mit den Pfeiltasten und Enter oder klick
+mit der Maus.
+
+![Startbild der Nachtwache](../images/tutorial/startbild.png)
+
+Im Spiel drehst du die Kamera mit der Maus, das Mausrad zoomt. **R** fängt neu an,
+**F5** speichert, **F9** lädt den Spielstand ([Tutorial 25](25-spielstaende.md)).
+**Esc** hält das Spiel an und öffnet das **Pausenmenü**: Weiter, Speichern, Laden,
+Neu anfangen, Beenden. Esc im Menü spielt weiter.
+
+![Pausenmenü](../images/tutorial/pausenmenue.png)
 
 Fertige kleine Spiele zum Ausprobieren: `examples/treasure_hunt` (Schatzsuche) und
 `examples/night_watch` (Nachtwache).

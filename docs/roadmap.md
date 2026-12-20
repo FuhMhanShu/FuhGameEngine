@@ -216,9 +216,9 @@ bleiben bis zur Abnahme des neuen Backends aktiv.
    Offen außerdem: Input-Kontexte, Raycast-Abfragen fürs Gameplay, Debug-Darstellung,
    Drehung der Körper, Schlafzustand und Broadphase für viele Körper (PHY-9: 500 Körper).
 
-## M5, M6, M9 und M10: Grundlagen – Stand 20.12.2026
+## M5, M6, M7, M9 und M10: Grundlagen – Stand 20.12.2026
 
-Damit aus einem begehbaren Level ein Spiel wird, sind von vier späteren Etappen die Grundlagen
+Damit aus einem begehbaren Level ein Spiel wird, sind von fünf späteren Etappen die Grundlagen
 vorgezogen. Technik: [Spiellogik, Spielstände und Figuren](concepts/game-logic.md); Bedienung:
 Tutorials [24](tutorials/24-spielregeln.md), [25](tutorials/25-spielstaende.md),
 [26](tutorials/26-figuren.md).
@@ -260,7 +260,14 @@ Tutorials [24](tutorials/24-spielregeln.md), [25](tutorials/25-spielstaende.md),
    (Cross-Export), Web-Export (W4), Icon/Programmname, signierte Pakete und Installer,
    reproduzierbare Release-Builds mit Prüfsummen, Mehr-Level-Spiele (heute nur das Startlevel).
 
-Nächste sinnvolle Schritte: M7 (Animation der Figuren, UI-Layouts/Menüs), M8 (Attribute,
+5. **M7 – Startbild und Pausenmenü (geliefert, Grundlage).** `runtime::PlayMenu` (GL-frei,
+   getestet) und `PlayHud::drawMenu`: Startbild mit Spielname, Spielen/Weiterspielen/Beenden und
+   Engine-Nennung; Pausenmenü (Esc) mit Weiter, Speichern, Laden, Neu anfangen, Beenden; Tastatur
+   und Maus; die Simulation steht hinter einem Menü still.
+   *Offen:* Einstellungen (HUD-2: Grafik, Audio, Steuerung, Sprache), gestaltbare Menüs aus dem Editor,
+   Gamepad, Lokalisierung (HUD-3).
+
+Nächste sinnvolle Schritte: M7 (Animation der Figuren, UI-Layouts), M8 (Attribute,
 Inventar) und M4-Reste (Input-Kontexte, Audio-Bedienung im Editor).
 
 Keine weiteren Genres benötigen Anpassungen des Engine-Kerns. Die

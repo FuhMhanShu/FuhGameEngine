@@ -1,0 +1,59 @@
+#pragma once
+
+/// @file play_menu.hpp
+/// @brief Start screen and pause menu of a play run (M7 UI basis). GL-free and
+/// input-free: the player maps keys and clicks onto move/select/activate/back
+/// and draws it with PlayHud::drawMenu. The start screen names the game and
+/// credits the engine ("Powered by FuhGameEngine by FuhMhanShu").
+
+#include <string>
+#include <vector>
+
+namespace fuhgame::runtime {
+
+enum class MenuScreen { None, Title, Pause };
+enum class MenuAction { None, Resume, NewGame, Save, Load, Quit };
+
+struct MenuItem {
+    std::string label;
+    MenuAction action = MenuAction::None;
+    bool enabled = true;
+};
+
+/// Credit lines of the start screen (engine and its graphics library).
+const std::vector<std::string>& engineCredits();
+
+class PlayMenu {
+public:
+    /// Start screen: "Spielen", "Weiterspielen" (the quick save, if any), "Beenden".
+    void openTitle(const std::string& gameName, bool canLoad);
+    /// Pause menu: "Weiter", "Speichern", "Laden", "Neu anfangen", "Beenden".
+    void openPause(bool canLoad);
+    void close() noexcept { screen_ = MenuScreen::None; notice_.clear(); }
+    bool open() const noexcept { return screen_ != MenuScreen::None; }
+    MenuScreen screen() const noexcept { return screen_; }
+    const std::string& title() const noexcept { return title_; }
+    const std::vector<MenuItem>& items() const noexcept { return items_; }
+    int selected() const noexcept { return selected_; }
+    /// Short feedback under the items, e.g. "Gespeichert".
+    const std::string& notice() const noexcept { return notice_; }
+    void setNotice(std::string text) { notice_ = std::move(text); }
+    void setCanLoad(bool canLoad);
+    /// Up (-1) / down (+1), wrapping, skipping disabled items.
+    void move(int delta);
+    /// Hover or click: select an enabled item; false for anything else.
+    bool select(int index);
+    /// The selected item's action. Resume, NewGame and Load close the menu;
+    /// Save and Quit leave it open (the caller saves or quits).
+    MenuAction activate();
+    /// Esc: the pause menu resumes, the start screen quits.
+    MenuAction back();
+
+private:
+    MenuScreen screen_ = MenuScreen::None;
+    std::string title_, notice_;
+    std::vector<MenuItem> items_;
+    int selected_ = 0;
+};
+
+} // namespace fuhgame::runtime

@@ -12,6 +12,10 @@ deiner Spielregeln ([Tutorial 24](24-spielregeln.md)).
 | **F5** | Schnell speichern. Unten erscheint „Gespeichert (F9 lädt)“. |
 | **F9** | Den Schnell-Spielstand laden: das Level startet neu und springt genau dorthin. |
 | **R** | Neu anfangen (der Spielstand bleibt erhalten) |
+| **Esc** | Pausenmenü: **Speichern** und **Laden** machen dasselbe wie F5 und F9 |
+
+Auf dem Startbild lädt **Weiterspielen** den Schnell-Spielstand. Gibt es noch keinen, ist der
+Knopf grau.
 
 Probier es mit der Schatzsuche: Sammel zwei Laternen, drück **F5**, sammel die dritte und drück
 **F9**. Du hast wieder zwei Laternen, und die Zeit steht da, wo sie beim Speichern stand.

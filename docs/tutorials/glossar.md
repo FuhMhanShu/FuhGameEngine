@@ -23,6 +23,7 @@
 | **Projekt** | Ein Ordner mit allem, was zu deinem Spiel gehört |
 | **Spawn-Regel** | Sagt, welcher Baustein in welchen Räumen eines Dungeons erscheint ([Tutorial 5](05-raeume-gestalten.md)). |
 | **Spielregel** | Ein Satz „Wenn ... dann ...“, z. B. „Wenn du in die Zone läufst: Punkte + 1“ ([Tutorial 24](24-spielregeln.md)). |
+| **Startbild** | Der erste Bildschirm im Player: Spielname, Spielen, Weiterspielen, Beenden ([Tutorial 3](03-spielen.md#ohne-editor-spielen)). Fachwort: *Title Screen*. |
 | **Spielstand** | Gespeicherter Zwischenstand eines Spiels; F5 speichert, F9 lädt ([Tutorial 25](25-spielstaende.md)). Fachwort: *Save Game*. |
 | **Reiter** | Die Knöpfe rechts oben: „Objekt“, „Welt“, „Räume“, „Dinge“, „Spiel“, „Physik“ und „Orte“. Sie schalten um, was darunter steht. |
 | **Rückgängig** | Macht den letzten Schritt ungeschehen (Strg + Z). Fachwort: *Undo*. |

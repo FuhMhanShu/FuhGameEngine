@@ -133,7 +133,7 @@ Lesen bis 4 MiB. Ordner: `$FUHGAME_SAVE_DIR/<Projekt>`, sonst `$XDG_DATA_HOME` b
 `~/.local/share/FuhGame/<Projekt>` (Linux), `~/Library/Application Support/FuhGame/<Projekt>`
 (macOS), `%APPDATA%\FuhGame\<Projekt>` (Windows).
 
-Bedienung: Player F5 (Slot `quick`) / F9; MCP `game_save`, `game_load`, `game_saves`.
+Bedienung: Player F5 (Slot `quick`) / F9, Pausenmenü (Esc: Speichern, Laden) und „Weiterspielen“ auf dem Startbild; MCP `game_save`, `game_load`, `game_saves`.
 
 **Nicht gespeichert:** Gelenkbrüche, zur Laufzeit gesetzte Motoren, Klänge. Keine Migration,
 Prüfsumme, Sicherungskopie, Autosave oder Vorschaubild (SAV-2/-3/-6 offen). Generierte Welten

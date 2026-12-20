@@ -66,7 +66,7 @@ std::string readMe(const Manifest& manifest, const std::string& player) {
         "  Maus                   Kamera      C          Kamera wechseln\n"
         "  E                      Tür         R          neu anfangen\n"
         "  F5                     speichern   F9         laden\n"
-        "  Esc                    beenden\n\n"
+        "  Esc                    Menü (weiter, speichern, laden, neu, beenden)\n\n"
         "Spielstände liegen im Benutzerordner (Linux ~/.local/share/FuhGame/" + manifest.projectId + ",\n"
         "macOS ~/Library/Application Support/FuhGame/" + manifest.projectId + ", Windows %APPDATA%\\FuhGame\\" +
         manifest.projectId + ").\n\n"

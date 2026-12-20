@@ -5,6 +5,8 @@
 #include <fuhgame/project/level_logic.hpp>
 #include <fuhgame/runtime/game_logic.hpp>
 #include <fuhgame/runtime/npc_agents.hpp>
+#include <fuhgame/runtime/play_hud.hpp>
+#include <fuhgame/runtime/play_menu.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
 #include <fuhglgraphics/io/json.hpp>
 
@@ -319,6 +321,48 @@ static void bodySaveChecks(const fs::path& source) {
 
 /// M6 basis: the navigation grid finds a way around a wall; NPCs see, chase,
 /// touch once, patrol, and come back from a save.
+static void menuChecks() {
+    using runtime::MenuAction;
+    using runtime::MenuScreen;
+    runtime::PlayMenu menu;
+    CHECK(!menu.open() && menu.activate() == MenuAction::None && menu.back() == MenuAction::None);
+    // Start screen: name, three items, no save -> "Weiterspielen" is skipped.
+    menu.openTitle("Nachtwache", false);
+    CHECK(menu.screen() == MenuScreen::Title && menu.title() == "Nachtwache" && menu.items().size() == 3);
+    CHECK(!menu.items()[1].enabled && !menu.select(1));
+    menu.move(1);
+    CHECK(menu.selected() == 2);
+    menu.move(1);
+    CHECK(menu.selected() == 0); // wraps
+    CHECK(menu.back() == MenuAction::Quit && menu.open());
+    CHECK(menu.activate() == MenuAction::NewGame && !menu.open());
+    CHECK(runtime::engineCredits().front() == "Powered by FuhGameEngine by FuhMhanShu");
+    // Pause menu: Weiter, Speichern, Laden, Neu anfangen, Beenden.
+    menu.openPause(true);
+    CHECK(menu.screen() == MenuScreen::Pause && menu.items().size() == 5 && menu.items()[2].enabled);
+    menu.move(-1);
+    CHECK(menu.selected() == 4 && menu.activate() == MenuAction::Quit && menu.open());
+    CHECK(menu.select(1) && menu.activate() == MenuAction::Save && menu.open());
+    menu.setNotice("Gespeichert");
+    CHECK(menu.notice() == "Gespeichert");
+    menu.setCanLoad(false);
+    CHECK(!menu.items()[2].enabled && !menu.select(2));
+    CHECK(menu.back() == MenuAction::Resume && !menu.open() && menu.notice().empty());
+    menu.openPause(true);
+    CHECK(menu.select(2) && menu.activate() == MenuAction::Load && !menu.open());
+    // Layout: one rectangle per item, inside the view, stacked without overlap.
+    menu.openPause(true);
+    const auto rects = runtime::menuItemRects(menu, 960, 540, 1.f);
+    CHECK(rects.size() == 5);
+    for (std::size_t i = 0; i < rects.size(); ++i) {
+        CHECK(rects[i].x >= 0.f && rects[i].x + rects[i].w <= 960.f && rects[i].y + rects[i].h <= 540.f);
+        if (i) CHECK(rects[i].y >= rects[i - 1].y + rects[i - 1].h);
+        CHECK(rects[i].contains(rects[i].x + rects[i].w * 0.5f, rects[i].y + rects[i].h * 0.5f));
+    }
+    menu.close();
+    CHECK(runtime::menuItemRects(menu, 960, 540, 1.f).empty());
+}
+
 static void npcGridChecks() {
     fuhglgraphics::procedural::GeneratedWorld ground;
     ground.gridW = ground.gridH = 41;
@@ -461,6 +505,7 @@ int main(int argc, char** argv) {
     if (argc > 2) treasureChecks(argv[2]);
     if (argc > 1) bodySaveChecks(argv[1]);
     npcGridChecks();
+    menuChecks();
     if (argc > 1) npcSessionChecks(argv[1]);
     if (argc > 3) nightWatchChecks(argv[3]);
     std::error_code ignored;

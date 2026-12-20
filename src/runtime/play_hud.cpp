@@ -27,6 +27,35 @@ HudContent hudContent(const GameLogic* logic, const std::vector<std::string>& ex
     return content;
 }
 
+namespace {
+struct MenuMetrics {
+    float s, itemW, itemH, gap, top;
+};
+MenuMetrics menuMetrics(const PlayMenu& menu, int width, int height, float scale) {
+    const float s = std::max(1.f, scale);
+    ui::Font font;
+    font.scale = 3.f * s;
+    float wide = 0.f;
+    for (const auto& item : menu.items()) wide = std::max(wide, font.measure(item.label).x);
+    const float itemW = std::min(float(width) - 20.f * s, std::max(280.f * s, wide + 48.f * s));
+    const float itemH = font.lineHeight() + 18.f * s, gap = 10.f * s;
+    const float total = float(menu.items().size()) * (itemH + gap) - gap;
+    // Items in the middle, below the title; the start screen leaves room for the credits.
+    const float top = std::max(float(height) * (menu.screen() == MenuScreen::Title ? 0.36f : 0.32f),
+                               (float(height) - total) * 0.5f - (menu.screen() == MenuScreen::Title ? 30.f * s : 0.f));
+    return {s, itemW, itemH, gap, top};
+}
+} // namespace
+
+std::vector<HudRect> menuItemRects(const PlayMenu& menu, int width, int height, float scale) {
+    std::vector<HudRect> rects;
+    if (!menu.open() || width <= 0 || height <= 0) return rects;
+    const auto m = menuMetrics(menu, width, height, scale);
+    for (std::size_t i = 0; i < menu.items().size(); ++i)
+        rects.push_back({(float(width) - m.itemW) * 0.5f, m.top + float(i) * (m.itemH + m.gap), m.itemW, m.itemH});
+    return rects;
+}
+
 struct PlayHud::Impl {
     ui::Batch2D batch;
 };
@@ -78,6 +107,59 @@ void PlayHud::draw(const HudContent& content, int width, int height, float scale
         if (!content.hint.empty())
             batch.text(font, content.hint, (float(width) - hintSize.x) * 0.5f, top + 4 * pad + size.y, text);
     }
+    batch.end();
+}
+
+void PlayHud::drawMenu(const PlayMenu& menu, int width, int height, float scale) {
+    if (!menu.open() || !impl_->batch.isCreated() || width <= 0 || height <= 0) return;
+    const auto m = menuMetrics(menu, width, height, scale);
+    const float s = m.s;
+    auto& batch = impl_->batch;
+    batch.begin(width, height, 1.f);
+    const bool title = menu.screen() == MenuScreen::Title;
+    batch.fillRect({0.f, 0.f, float(width), float(height)},
+                   title ? Vec4{0.03f, 0.04f, 0.07f, 0.86f} : Vec4{0.03f, 0.04f, 0.07f, 0.62f});
+    const Vec4 text{1.f, 0.97f, 0.86f, 1.f}, dim{0.55f, 0.56f, 0.6f, 1.f}, accent{0.98f, 0.78f, 0.36f, 1.f};
+    // Title: as big as fits.
+    ui::Font big;
+    big.scale = (title ? 7.f : 5.f) * s;
+    const float glyphs = float(ui::Font::toGlyphs(menu.title()).size());
+    if (glyphs > 0.f) big.scale = std::max(2.f * s, std::min(big.scale, (float(width) - 40.f * s) / (glyphs * 8.f)));
+    const auto titleSize = big.measure(menu.title());
+    const float titleY = std::max(12.f * s, m.top - titleSize.y - (title ? 56.f : 36.f) * s);
+    batch.text(big, menu.title(), (float(width) - titleSize.x) * 0.5f, titleY, accent);
+    ui::Font font;
+    font.scale = 3.f * s;
+    const auto rects = menuItemRects(menu, width, height, scale);
+    for (std::size_t i = 0; i < rects.size(); ++i) {
+        const auto& item = menu.items()[i];
+        const auto& r = rects[i];
+        const bool chosen = int(i) == menu.selected();
+        const Vec4 fill = chosen ? Vec4{0.16f, 0.42f, 0.42f, 0.95f} : Vec4{0.1f, 0.12f, 0.17f, 0.92f};
+        batch.fillRect({r.x, r.y, r.w, r.h}, fill, nullptr, {0, 0, 1, 1}, 6.f * s);
+        if (chosen) batch.outlineRect({r.x, r.y, r.w, r.h}, accent, 2.f * s, 6.f * s);
+        const auto size = font.measure(item.label);
+        batch.text(font, item.label, r.x + (r.w - size.x) * 0.5f, r.y + (r.h - size.y) * 0.5f, item.enabled ? text : dim);
+    }
+    ui::Font small;
+    small.scale = 2.f * s;
+    float y = rects.empty() ? m.top : rects.back().y + rects.back().h + 18.f * s;
+    if (!menu.notice().empty()) {
+        const auto size = small.measure(menu.notice());
+        batch.text(small, menu.notice(), (float(width) - size.x) * 0.5f, y, accent);
+    }
+    const std::string hint = title ? "Pfeile + Enter oder Maus   Esc: Beenden" : "Pfeile + Enter oder Maus   Esc: Weiter";
+    const auto& credits = engineCredits();
+    const float line = small.lineHeight() + 6.f * s;
+    y = float(height) - 14.f * s - line * float(title ? credits.size() + 1 : 1);
+    const auto hintSize = small.measure(hint);
+    batch.text(small, hint, (float(width) - hintSize.x) * 0.5f, y, dim);
+    if (title)
+        for (const auto& credit : credits) {
+            y += line;
+            const auto size = small.measure(credit);
+            batch.text(small, credit, (float(width) - size.x) * 0.5f, y, text);
+        }
     batch.end();
 }
 
