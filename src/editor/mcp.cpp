@@ -264,6 +264,12 @@ Json toolCatalog() {
         "\"target\":\"coin1\"}]}. Undoable.", schema(obj({{"rule", anyObject}}), arr({str("rule")})));
     add("logic_delete", "Delete a logic variable, timer or rule by id (refused while a rule still uses it). Undoable.",
         schema(obj({{"kind", enumOf({str("variable"), str("timer"), str("rule")})}, {"id", id}}), arr({str("kind"), str("id")})));
+    add("game_save", "Save the running game (player, bodies, zones, doors, rule values and timers) under a slot name "
+        "(a-z, 0-9, - _ .) in the user's save folder (FUHGAME_SAVE_DIR overrides it). The level is not changed.",
+        schema(obj({{"slot", id}}), arr({str("slot")})));
+    add("game_load", "Start a fresh play run of the current level and put the saved game of a slot into it. Refused when "
+        "the level was changed since saving.", schema(obj({{"slot", id}}), arr({str("slot")})));
+    add("game_saves", "List the save slots of this project.", empty);
     add("game_restart", "Restart the running play run from the level as it is now (fresh variables, timers and positions).", empty);
     add("game_logic_set", "Set a logic variable of the running game (debugging; the level is not changed).",
         schema(obj({{"variable", id}, {"value", obj({{"type", str("number")}})}}), arr({str("variable"), str("value")})));

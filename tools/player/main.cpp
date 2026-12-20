@@ -13,6 +13,7 @@
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgame/runtime/play_hud.hpp>
 #include <fuhgame/runtime/play_session.hpp>
+#include <fuhgame/runtime/save_game.hpp>
 #include <fuhglgraphics/scene/scene.hpp>
 #include <fuhgl/gl/state.hpp>
 
@@ -24,6 +25,7 @@
 #include <iostream>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string_view>
 
 namespace {
@@ -73,9 +75,10 @@ private:
 /// the player pressed R: main() then builds the level again from scratch.
 int runLevel(fuhgame::Application& application, const std::filesystem::path& root, const project::Manifest& manifest,
              const project::LevelDocument& level, const fuhglgraphics::procedural::GeneratedWorld& world,
-             const project::LevelDungeonContent& dungeon, bool isDungeon, bool once, const std::string& screenshot, bool& restart) {
+             const project::LevelDungeonContent& dungeon, bool isDungeon, bool once, const std::string& screenshot, bool& restart,
+             const runtime::SaveGame* pending, bool& loadRequested) {
     std::string error;
-    restart = false;
+    restart = loadRequested = false;
 
     // Placements are materialized like in the editor (their prefabs hold no
     // meshes yet). Generated levels need registered generators: none here.
@@ -226,6 +229,31 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     playerNode.attach<scene::MeshComponent>().addMesh(&playerMesh).localOffset = translate({0.f, settings.height * 0.5f, 0.f});
     const auto player = registry.create();
     if (!bindings.bind(player, playerNode) || !registry.emplace<Motion>(player, Motion{})) return 1;
+    std::uint64_t ticks = 0;
+    const auto refreshHidden = [&] {
+        for (auto& visual : visuals) visual.entry->mesh = logic.hidden(visual.placement) ? nullptr : visual.mesh;
+        for (const auto& box : propBoxes) collision.setBoxLayer(box.second, logic.hidden(box.first) ? 0 : physics::staticLayer);
+    };
+    if (pending) { // F9: the quick save goes into this fresh run
+        if (!runtime::applySaveGame(*pending, objects, collision, logic, isDungeon ? &doors : nullptr, error)) {
+            std::cerr << "Cannot load the save game: " << error << '\n'; return 1;
+        }
+        refreshHidden();
+        for (std::size_t d = 0; d < doors.count(); ++d)
+            if (doors.prop(d) < propNodes.size() && propNodes[doors.prop(d)]) propNodes[doors.prop(d)]->translation = doors.position(d);
+        physics::CharacterState character = pending->player;
+        if (streaming && !streaming->ensure(character.feet)) { std::cerr << "Chunk streaming failed\n"; return 1; }
+        objects.alignPlayer(collision, controller, character);
+        playerNode.translation = character.feet;
+        *registry.get<Motion>(player) = Motion{character.verticalVelocity, character.grounded};
+        for (std::size_t i = 0; i < bodyNodes.size(); ++i) {
+            bodyNodes[i]->translation = objects.bodies().state(i).center;
+            bodyNodes[i]->rotation = objects.bodies().state(i).orientation;
+        }
+        ticks = pending->tick;
+        std::cout << "Loaded save game at tick " << ticks << '\n';
+    }
+    const auto fingerprint = runtime::levelFingerprint(level, manifest);
 
     entity::SystemSchedule systems;
     gameplay::ThirdPersonCamera camera;
@@ -233,14 +261,15 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     camera.attach(window);
     camera.lookAlong(spawn.direction); // start looking where the spawn faces
     camera.setMode(gameplay::CameraMode(int(level.camera))); // the level's start camera (same order)
-    bool jumpPressed = false, interactPressed = false, failed = false;
-    std::uint64_t ticks = 0;
+    bool jumpPressed = false, interactPressed = false, failed = false, savePressed = false;
     struct ZoneMessage { std::uint64_t tick; std::string text; };
     std::vector<ZoneMessage> zoneMessages; ///< trigger zone messages, shown on the HUD for 4 s
     window.setKeyCallback([&](fuhgl::Key key, fuhgl::Action action) {
         camera.onKey(key, action);
         if (action == fuhgl::Action::Press && key == fuhgl::Key::Escape) window.setShouldClose(true);
         if (action == fuhgl::Action::Press && key == fuhgl::Key::R && !once) { restart = true; window.setShouldClose(true); }
+        if (action == fuhgl::Action::Press && key == fuhgl::Key::F5) savePressed = true;
+        if (action == fuhgl::Action::Press && key == fuhgl::Key::F9 && !once) { restart = loadRequested = true; window.setShouldClose(true); }
         if (action == fuhgl::Action::Press && key == fuhgl::Key::C) {
             const auto mode = camera.cycleMode(); // C: behind -> above -> eyes
             std::cout << "Camera: " << (mode == gameplay::CameraMode::Behind ? "behind" : mode == gameplay::CameraMode::Above ? "above" : "eyes") << '\n';
@@ -261,6 +290,16 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (interactPressed) doors.toggleNear(node->translation, settings.radius, settings.height, collision,
                 [&](const physics::Aabb& box) { return objects.occupied(collision, box); });
             interactPressed = false;
+            if (savePressed) { // F5: quick save between two ticks
+                savePressed = false;
+                auto save = runtime::captureSaveGame(objects, logic, isDungeon ? &doors : nullptr,
+                    {node->translation, motion->verticalVelocity, motion->grounded}, ticks);
+                save.projectId = manifest.projectId; save.levelId = level.id; save.levelFingerprint = fingerprint;
+                std::string saveError;
+                const bool saved = runtime::writeSaveGame(runtime::saveGameDirectory(manifest.projectId), "quick", save, saveError);
+                std::cout << (saved ? "Saved (F9 loads)" : "Cannot save: " + saveError) << '\n';
+                zoneMessages.push_back({ticks, saved ? "Gespeichert (F9 lädt)" : "Speichern ging nicht"});
+            }
             if (doors.advance(static_cast<float>(step.seconds), collision)) {
                 // Doors slide into the wall; the scene nodes follow.
                 for (std::size_t d = 0; d < doors.count(); ++d)
@@ -285,12 +324,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 physics::CharacterState moved{found == anchors.end() ? character.feet : found->second + Vec3{0.f, 0.05f, 0.f}, 0.f, false};
                 if (found != anchors.end() && objects.alignPlayer(collision, controller, moved)) character = moved;
             }
-            if (requests.hiddenChanged)
-            {
-                for (auto& visual : visuals) visual.entry->mesh = logic.hidden(visual.placement) ? nullptr : visual.mesh;
-                for (const auto& box : propBoxes)
-                    collision.setBoxLayer(box.second, logic.hidden(box.first) ? 0 : physics::staticLayer);
-            }
+            if (requests.hiddenChanged) refreshHidden();
             for (std::size_t i = noticed; i < logic.notices().size(); ++i) std::cout << "Message: " << logic.notices()[i].text << '\n';
             if (outcome != logic.outcome())
                 std::cout << "Game " << runtime::gameOutcomeName(logic.outcome()) << ": " << logic.outcomeText() << '\n';
@@ -429,11 +463,24 @@ int main(int argc, char** argv) {
     fuhgame::Application application;
     if (!application.open(manifest.name, 960, 540, error)) { std::cerr << error << '\n'; return 1; }
     // R restarts the level: everything but the window and the generated world is built again.
+    // F9 loads the quick save (F5) the same way: a fresh run, then the saved state.
+    std::optional<runtime::SaveGame> pending;
     for (bool restart = true; restart;) {
         application.window().setShouldClose(false);
-        const int result = runLevel(application, root, manifest, level, world, dungeon, isDungeon, once, screenshot, restart);
+        bool load = false;
+        const int result = runLevel(application, root, manifest, level, world, dungeon, isDungeon, once, screenshot, restart,
+                                    pending ? &*pending : nullptr, load);
         if (result != 0) return result;
-        if (restart) std::cout << "Restart\n";
+        pending.reset();
+        if (load) {
+            runtime::SaveGame save;
+            if (!runtime::readSaveGame(runtime::saveGameDirectory(manifest.projectId), "quick", save, error))
+                std::cout << "No quick save: " << error << '\n';
+            else if (save.levelFingerprint != runtime::levelFingerprint(level, manifest))
+                std::cout << "The quick save belongs to an older version of this level\n";
+            else pending = std::move(save);
+        }
+        if (restart) std::cout << (pending ? "Load\n" : "Restart\n");
     }
     return 0;
 }

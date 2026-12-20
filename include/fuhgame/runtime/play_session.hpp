@@ -8,6 +8,7 @@
 #include <fuhgame/runtime/game_logic.hpp>
 #include <fuhgame/runtime/play_audio.hpp>
 #include <fuhgame/runtime/play_objects.hpp>
+#include <fuhgame/runtime/save_game.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 
@@ -55,6 +56,8 @@ public:
     fuhgl::math::Vec3 position(std::size_t door) const noexcept;
     /// Nearest door whose leaf is within `reach` of the feet, or -1.
     int nearest(fuhgl::math::Vec3 feet) const noexcept;
+    /// Save games: open (fully slid, not colliding) or close a door at once.
+    bool setOpen(std::size_t door, bool open, physics::CollisionWorld& collision) noexcept;
     /// Toggle the nearest door; false when none is in reach or it would close
     /// on the body (feet, radius, height).
     bool toggleNear(fuhgl::math::Vec3 feet, float radius, float height, physics::CollisionWorld& collision) noexcept;
@@ -178,6 +181,10 @@ public:
     bool setLogicValue(const std::string& variable, double value, std::string& error);
     /// "won" or "lost" stop the player's input; bodies keep moving.
     GameOutcome outcome() const noexcept;
+    /// Save games (M9 basis): take the state of the running game, or put a save
+    /// of the same level (same fingerprint) into it. Never touches the level file.
+    bool save(SaveGame& output, std::string& error) const;
+    bool load(const SaveGame& save, std::string& error);
     /// Kick a dynamic body of the running or paused game (runtime only).
     bool pushBody(const std::string& placement, fuhgl::math::Vec3 delta, std::string& error);
 

@@ -43,6 +43,12 @@ public:
     /// Enter events so far.
     unsigned fired(std::size_t index) const noexcept { return zones_[index].fired; }
     bool spent(std::size_t index) const noexcept { return zones_[index].zone.once && zones_[index].fired > 0; }
+    /// Save games: put back whether a zone is occupied and how often it fired.
+    bool restore(std::size_t index, bool occupied, unsigned fired) noexcept {
+        if (index >= zones_.size()) return false;
+        zones_[index].occupied = occupied; zones_[index].fired = fired;
+        return true;
+    }
     /// `player` may be null (no player); `bodies` may be null.
     void update(const Aabb* player, const DynamicBodies* bodies, std::vector<TriggerEvent>& events, bool reportStay = false);
     /// Native query using actual convex objects on the character/dynamic

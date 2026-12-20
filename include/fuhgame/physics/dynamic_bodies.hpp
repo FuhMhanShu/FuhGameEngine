@@ -97,6 +97,9 @@ public:
     Aabb bounds(std::size_t index) const noexcept;
     /// Number of bodies moving faster than 5 cm/s.
     std::size_t movingCount() const noexcept;
+    /// Put a body back into a saved state (save games): pose, velocities and
+    /// the lost flag. A body that is lost already cannot come back.
+    bool restore(std::size_t index, const BodyState& state, CollisionWorld& world);
     /// Add to a body's velocity (a kick or a push).
     bool push(std::size_t index, fuhgl::math::Vec3 deltaVelocity) noexcept;
 

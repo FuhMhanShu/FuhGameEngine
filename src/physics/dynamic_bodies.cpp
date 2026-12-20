@@ -236,6 +236,34 @@ std::size_t DynamicBodies::movingCount() const noexcept {
         return !b.state.lost && (length(b.state.velocity) > 0.05f || length(b.state.angularVelocity) > 0.05f); }));
 }
 
+bool DynamicBodies::restore(std::size_t index, const BodyState& saved, CollisionWorld& world) {
+    if (index >= bodies_.size() || !finite(saved.center) || !finite(saved.velocity) || !finite(saved.angularVelocity) ||
+        (bullet_ && &world != &bullet_->source)) return false;
+    auto& body = bodies_[index];
+    if (body.state.lost) return saved.lost;
+    if (saved.lost) {
+        if (bullet_ && body.handle) bullet_->world->remove(body.handle);
+        body.handle = {};
+        body.state = saved;
+        body.state.velocity = body.state.angularVelocity = {};
+        return world.setBoxLayer(body.box, 0);
+    }
+    BodyState next = saved;
+    if (bullet_) {
+        const float norm = next.orientation.x * next.orientation.x + next.orientation.y * next.orientation.y +
+                           next.orientation.z * next.orientation.z + next.orientation.w * next.orientation.w;
+        if (!std::isfinite(norm) || norm < 0.5f) return false;
+        next.orientation = normalize(next.orientation);
+        if (!bullet_->world->setPose(body.handle, {next.center, next.orientation}) ||
+            !bullet_->world->setVelocity(body.handle, next.velocity, next.angularVelocity)) return false;
+    } else {
+        next.orientation = Quat{};
+        next.angularVelocity = {};
+    }
+    body.state = next;
+    return world.setBoxBounds(body.box, bounds(index));
+}
+
 bool DynamicBodies::push(std::size_t index, Vec3 delta) noexcept {
     if (index >= bodies_.size() || !finite(delta) || bodies_[index].state.lost) return false;
     auto& body = bodies_[index];

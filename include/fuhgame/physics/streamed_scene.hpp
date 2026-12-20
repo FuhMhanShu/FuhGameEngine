@@ -40,6 +40,22 @@ public:
         return true;
     }
 
+    /// Synchronously attach every missing chunk around `focus` (e.g. after the
+    /// player was put somewhere else by loading a save game).
+    bool ensure(fuhgl::math::Vec3 focus) {
+        if (pending_.valid()) {
+            auto chunk = pending_.get();
+            if (!chunk) return false;
+            if (!resident_.count(chunk->render.coord) && !attach(std::move(*chunk))) return false;
+        }
+        for (auto coord : fuhglgraphics::world::chunksInRadius(world_, params_.chunksPerSide, focus, params_.loadRadius)) {
+            if (resident_.count(coord)) continue;
+            auto chunk = build(coord);
+            if (!chunk || !attach(std::move(*chunk))) return false;
+        }
+        return true;
+    }
+
     bool update(fuhgl::math::Vec3 focus) {
         for (auto it = resident_.begin(); it != resident_.end();) {
             if (fuhglgraphics::world::chunkDistance(world_, params_.chunksPerSide, it->first, focus) > params_.unloadRadius)

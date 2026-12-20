@@ -212,6 +212,14 @@ bool DungeonDoors::toggleNear(Vec3 feet, float radius, float height, physics::Co
     return true;
 }
 
+bool DungeonDoors::setOpen(std::size_t index, bool open, physics::CollisionWorld& collision) noexcept {
+    if (index >= doors_.size()) return false;
+    auto& door = doors_[index];
+    door.open = open;
+    door.openness = open ? 1.f : 0.f;
+    return collision.setBoxLayer(door.box, open ? 0 : physics::staticLayer);
+}
+
 bool DungeonDoors::advance(float seconds, physics::CollisionWorld& collision) noexcept {
     bool moved = false;
     const float delta = std::max(0.f, seconds) / slideSeconds;
@@ -242,6 +250,10 @@ struct PlaySession::State {
     GameLogic logic;
     std::map<std::string, Vec3> anchors; ///< placement ID -> level position (teleport targets)
     std::vector<std::pair<std::string, std::size_t>> propBoxes; ///< placement, static box (hidden props stop colliding)
+    std::string projectId, levelId, fingerprint; ///< what a save game of this run belongs to
+    void refreshHidden() {
+        for (const auto& box : propBoxes) collision.setBoxLayer(box.second, logic.hidden(box.first) ? 0 : physics::staticLayer);
+    }
     entity::Entity player;
     fuhglgraphics::scene::Node* playerNode = nullptr;
     physics::CharacterState spawn;
@@ -346,6 +358,9 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
         return state->objects.build(gameObjects, collision, error, level.joints);
     };
     state->logic.build(level.logic);
+    state->projectId = manifest.projectId;
+    state->levelId = levelSource.id;
+    state->fingerprint = levelFingerprint(levelSource, manifest);
     for (const auto& placement : placements) {
         const auto& t = placement.transform.translation;
         state->anchors[placement.id] = {float(t[0]), float(t[1]), float(t[2])};
@@ -441,9 +456,7 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
         std::string ignored; // a joint that broke or has a motor simply does not follow
         state.objects.setJointServoTarget(servo.first, servo.second, ignored);
     }
-    if (requests.hiddenChanged)
-        for (const auto& box : state.propBoxes)
-            state.collision.setBoxLayer(box.second, state.logic.hidden(box.first) ? 0 : physics::staticLayer);
+    if (requests.hiddenChanged) state.refreshHidden();
     if (requests.teleport) {
         const auto found = state.anchors.find(*requests.teleport);
         if (found != state.anchors.end()) {
@@ -474,6 +487,46 @@ bool PlaySession::update(double seconds, const PlayInput& input, std::string& er
         jump = false; interact = false;
     }
     return true;
+}
+
+bool PlaySession::save(SaveGame& output, std::string& error) const {
+    if (!state_) return fail(error, "Not playing");
+    const auto* motion = state_->registry.get<Motion>(state_->player);
+    if (!motion) return fail(error, "Player entity is gone");
+    output = captureSaveGame(state_->objects, state_->logic, state_->dungeon ? &state_->doors : nullptr,
+                             {state_->playerNode->translation, motion->verticalVelocity, motion->grounded}, state_->ticks);
+    output.projectId = state_->projectId;
+    output.levelId = state_->levelId;
+    output.levelFingerprint = state_->fingerprint;
+    return true;
+}
+
+bool PlaySession::load(const SaveGame& save, std::string& error) {
+    if (!state_) return fail(error, "Not playing");
+    auto& state = *state_;
+    if (save.projectId != state.projectId || save.levelId != state.levelId)
+        return fail(error, "The save game belongs to another project or level");
+    if (save.levelFingerprint != state.fingerprint)
+        return fail(error, "The level was changed since this game was saved");
+    auto* motion = state.registry.get<Motion>(state.player);
+    if (!motion) return fail(error, "Player entity is gone");
+    if (!applySaveGame(save, state.objects, state.collision, state.logic, state.dungeon ? &state.doors : nullptr, error))
+        return false;
+    state.refreshHidden();
+    if (state.dungeon)
+        for (std::size_t d = 0; d < state.doors.count(); ++d) state.doors.setOpen(d, save.doors[d], state.collision);
+    physics::CharacterState character = save.player;
+    state.playerNode->translation = character.feet; // collision around the saved place first
+    if (!streamChunks(error)) return false;
+    state.objects.alignPlayer(state.collision, controller_, character);
+    motion->verticalVelocity = character.verticalVelocity;
+    motion->grounded = character.grounded;
+    const entity::LocalPose pose{character.feet, state.playerNode->rotation, state.playerNode->scale};
+    if (!state.bindings.applyPose(state.player, pose, pose, 1.f) || !state.bindings.synchronize())
+        return fail(error, "Cannot apply the player pose");
+    state.ticks = save.tick;
+    state.accumulator = 0;
+    return streamChunks(error);
 }
 
 const GameLogic* PlaySession::logic() const noexcept { return state_ ? &state_->logic : nullptr; }

@@ -1412,6 +1412,25 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
     } else if (tool == "game_logic_set" && exactFields(args, {"variable", "value"}) && args.at("variable").isString() &&
                args.at("value").isNumber()) {
         if (!play_.setLogicValue(args.at("variable").str, args.at("value").number, error)) return false;
+    } else if ((tool == "game_save" || tool == "game_load") && exactFields(args, {"slot"}) && args.at("slot").isString()) {
+        const auto folder = runtime::saveGameDirectory(manifest_.projectId);
+        if (tool == "game_save") {
+            runtime::SaveGame save;
+            if (!play_.save(save, error) || !runtime::writeSaveGame(folder, args.at("slot").str, save, error)) return false;
+        } else {
+            runtime::SaveGame save;
+            if (!runtime::readSaveGame(folder, args.at("slot").str, save, error)) return false;
+            // A save always loads into a fresh run of the current level.
+            play_.stop();
+            if (!play_.start(root_, manifest_, level_, generators_, world(), dungeon(), error)) return false;
+            if (!play_.load(save, error)) { play_.stop(); return false; }
+        }
+    } else if (tool == "game_saves" && args.size() == 0) {
+        auto slots = arrayValue();
+        for (const auto& slot : runtime::listSaveGames(runtime::saveGameDirectory(manifest_.projectId)))
+            slots.arr.push_back(stringValue(slot));
+        response = object({{"saves", slots}});
+        return true;
     } else if (tool == "game_stop" && args.size() == 0) {
         if (!play_.running()) return fail(error, "Not playing");
         play_.stop();

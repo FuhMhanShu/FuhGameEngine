@@ -95,6 +95,13 @@ public:
                     physics::CharacterState& character, fuhgl::math::Vec2 movement, bool jump,
                     float seconds, std::uint64_t tick);
 
+    /// Save games: put body `index` / trigger zone `index` back into a saved state.
+    bool restoreBody(std::size_t index, const physics::BodyState& state, physics::CollisionWorld& world) {
+        return bodies_.restore(index, state, world);
+    }
+    bool restoreTrigger(std::size_t index, bool occupied, unsigned fired) noexcept {
+        return triggers_.restore(index, occupied, fired);
+    }
     /// Add a velocity change (m/s) to the first live dynamic body of a
     /// placement, e.g. an AI or test kicking a ball. Runtime only; the
     /// level document is never changed. |delta| must be finite and <= 50 m/s.

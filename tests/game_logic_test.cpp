@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <random>
@@ -262,6 +263,17 @@ static void treasureChecks(const fs::path& project) {
     // The chest refuses to open early.
     CHECK(walkTo(0, -15) && found() == 1 && response.at("logic").at("outcome").str == "playing");
     CHECK(walkTo(0, -5) && walkTo(4, -10) && found() == 2);
+    // Save in the middle, play on, then load: two lanterns, the same place and time.
+    CHECK(call(R"(game_save {"slot":"middle"})"));
+    const auto savedPlayer = response.at("player");
+    const auto savedTime = response.at("logic").at("timers").at("clock").at("remaining").number;
+    CHECK(walkTo(-4, -10) && found() == 3);
+    CHECK(call(R"(game_load {"slot":"middle"})") && found() == 2 && response.at("logic").at("hidden").size() == 2 &&
+          std::abs(response.at("player")[0].number - savedPlayer[0].number) < 0.05 &&
+          std::abs(response.at("player")[2].number - savedPlayer[2].number) < 0.05 &&
+          std::abs(response.at("logic").at("timers").at("clock").at("remaining").number - savedTime) < 0.02);
+    CHECK(call("game_saves") && response.at("saves").size() == 1 && response.at("saves")[0].str == "middle");
+    CHECK(call(R"(game_step {"ticks":1})"));
     CHECK(walkTo(-4, -10) && found() == 3 && response.at("logic").at("hidden").size() == 3);
     CHECK(walkTo(0, -14.5) && response.at("logic").at("outcome").str == "won" &&
           response.at("logic").at("outcomeText").str == "Schatz gefunden!");
@@ -270,13 +282,54 @@ static void treasureChecks(const fs::path& project) {
         early = early || notice.at("rule").str == "too-early";
     CHECK(early);
     CHECK(call("game_stop") && !session.dirty());
+    // A changed level refuses the old save; bad slot names are refused.
+    CHECK(call(R"(level_set_camera {"camera":"above"})"));
+    CHECK(!session.console(R"(game_load {"slot":"middle"})", response, error) && error.find("changed") != std::string::npos);
+    CHECK(!session.console(R"(game_save {"slot":"../x"})", response, error));
+}
+
+/// Bodies come back where they were saved, with their speed.
+static void bodySaveChecks(const fs::path& source) {
+    auto folder = fs::temp_directory_path() / ("fuhgame-save-test-" + std::to_string(std::random_device{}()));
+    fs::copy(source, folder, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    editor::Session session;
+    Json response;
+    std::string error;
+    const auto call = [&](const std::string& line) {
+        const bool ok = session.console(line, response, error);
+        if (!ok) std::fprintf(stderr, "  %s -> %s\n", line.c_str(), error.c_str());
+        return ok;
+    };
+    CHECK(session.open(folder, error) && call(R"(body_create {"id":"ball","shape":"ball","translation":[0,4,-4]})"));
+    CHECK(call("game_play") && call(R"(game_step {"ticks":20})"));
+    const auto saved = response.at("bodies").at("list")[0].at("center");
+    CHECK(call(R"(game_save {"slot":"falling"})") && call(R"(game_step {"ticks":120})"));
+    CHECK(std::abs(response.at("bodies").at("list")[0].at("center")[1].number - saved[1].number) > 0.5);
+    CHECK(call(R"(game_load {"slot":"falling"})"));
+    const auto loaded = response.at("bodies").at("list")[0].at("center");
+    CHECK(std::abs(loaded[1].number - saved[1].number) < 0.02 && std::abs(loaded[2].number - saved[2].number) < 0.02);
+    // The same next ticks as without saving: still falling, not resting.
+    CHECK(call(R"(game_step {"ticks":5})") && response.at("bodies").at("list")[0].at("center")[1].number < loaded[1].number);
+    CHECK(call("game_stop"));
+    std::error_code ignored;
+    fs::remove_all(folder, ignored);
 }
 
 int main(int argc, char** argv) {
+    // Save games of the tests go to a fresh temporary folder.
+    const auto saves = fs::temp_directory_path() / ("fuhgame-saves-" + std::to_string(std::random_device{}()));
+#if defined(_WIN32)
+    _putenv_s("FUHGAME_SAVE_DIR", saves.string().c_str());
+#else
+    setenv("FUHGAME_SAVE_DIR", saves.string().c_str(), 1);
+#endif
     documentChecks();
     runtimeChecks();
     if (argc > 1) sessionChecks(argv[1]);
     if (argc > 2) treasureChecks(argv[2]);
+    if (argc > 1) bodySaveChecks(argv[1]);
+    std::error_code ignored;
+    fs::remove_all(saves, ignored);
     if (failures) std::fprintf(stderr, "%d check(s) failed\n", failures);
     else std::puts("game logic: document, runtime and editor checks passed");
     return failures ? 1 : 0;
