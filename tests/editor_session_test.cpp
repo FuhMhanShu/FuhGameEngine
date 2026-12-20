@@ -1,6 +1,8 @@
 #include <fuhgame/editor/session.hpp>
 #include <fuhgame/project/level_world.hpp>
+#include <fuhgame/audio/device.hpp>
 #include <fuhgame/project/project_template.hpp>
+#include <fuhgame/runtime/play_audio.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 #include <algorithm>
 #include <cmath>
@@ -1447,6 +1449,13 @@ bool physicsHingesChecks(const fs::path& source) {
     ExampleRun run;
     if (!run.check(run.open(source, "fuhgame-physics-hinges-test-") && run.session.level().joints.size() == 2,
                    "Hinge example is set up without hints")) return false;
+    {
+        fuhgame::project::Manifest manifest;
+        fuhgame::audio::Sound hum;
+        if (!run.check(fuhgame::project::decodeManifest(fileText(run.temporary.path/"project.json"), manifest, run.error) &&
+                       fuhgame::runtime::loadSoundAsset(run.temporary.path, manifest, "hum", 44100, hum, run.error) &&
+                       hum.samples.size() == 44100, "The pendulum hum is a valid sound asset")) return false;
+    }
     if (!fuhgame::physics::World::backendAvailable())
         return run.check(!run.call("game_play") && run.error.find("Bullet") != std::string::npos, "Hinge example needs Bullet");
     const auto bytes = fileText(run.temporary.path/"levels/hinges.json");
@@ -1488,6 +1497,92 @@ bool physicsDominoChecks(const fs::path& source) {
                      "Playing the domino example keeps the level file");
 }
 
+// AUD-5/AUD-7: "audio.source" plays from the world, follows its body and is
+// muffled by an obstacle in between; sounds are project assets.
+bool audioSourceChecks(const fs::path& source) {
+    ExampleRun probe;
+    if (!probe.check(probe.open(source, "fuhgame-audio-probe-") && probe.call("game_play") && probe.call(R"(game_step {"ticks":2})"),
+                     "Audio probe plays")) return false;
+    const auto player = probe.response.at("player");
+    const double px = player[0].number, py = player[1].number, pz = player[2].number;
+    probe.call("game_stop");
+    const auto write = [](const fs::path& path, const std::string& text) {
+        fs::create_directories(path.parent_path());
+        std::ofstream(path, std::ios::binary) << text;
+    };
+    const auto placement = [&](const std::string& id, const std::string& prefab, double x, double y, double z) {
+        std::ostringstream text;
+        text << R"({"id":")" << id << R"(","prefabAsset":")" << prefab << R"(","transform":{"rotation-degrees":[0,0,0],"scale":[1,1,1],"translation":[)"
+             << x << ',' << y << ',' << z << R"(]},"variantAsset":null})";
+        return text.str();
+    };
+    ExampleRun run;
+    run.temporary.path = makeTemp("fuhgame-audio-test-");
+    if (run.temporary.path.empty()) return false;
+    fs::copy(source, run.temporary.path, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    const auto root = run.temporary.path;
+    const auto prefab = [](const std::string& id, const std::string& body) {
+        return std::string(R"({"entities":[{"components":[{"fields":{},"type":"scene.transform","version":1},)") + body +
+               R"(],"id":"base","parent":null}],"formatVersion":1,"id":")" + id + R"("})";
+    };
+    const std::string audio = R"({"fields":{"sound":"hum","min-distance":2,"max-distance":60},"type":"audio.source","version":1})";
+    write(root/"sounds/hum.sound.json", R"({"type":"tone","seconds":0.5,"frequency":220})");
+    write(root/"prefabs/game/radio.json", prefab("radio", audio));
+    write(root/"prefabs/game/rollradio.json", prefab("rollradio",
+        R"({"fields":{"shape":"ball","size":[0.5,0.5,0.5]},"type":"physics.body","version":1},)" + audio));
+    Json manifest;
+    if (!parseJson(fileText(root/"project.json"), manifest)) return false;
+    for (const auto& entry : {std::pair<const char*, const char*>{"hum", "sounds/hum.sound.json"},
+                              {"radio", "prefabs/game/radio.json"}, {"rollradio", "prefabs/game/rollradio.json"}}) {
+        Json asset;
+        asset.type = Json::Type::Object;
+        asset.obj["id"].type = Json::Type::String; asset.obj["id"].str = entry.first;
+        asset.obj["path"].type = Json::Type::String; asset.obj["path"].str = entry.second;
+        manifest.obj["assets"].arr.push_back(asset);
+    }
+    write(root/"project.json", fuhglgraphics::io::writeJson(manifest));
+    std::string level = fileText(root/"levels/workshop.json");
+    const auto at = level.find("\"authored\"");
+    const auto open = level.find('[', at);
+    const std::string extra = placement("radio-clear", "radio", px, py, pz - 8) + "," +
+                              placement("radio-wall", "radio", px, py, pz + 8) + "," +
+                              placement("wall-post", "post", px, py, pz + 4) + "," +
+                              placement("radio-ball", "rollradio", px + 2, py + 3, pz - 3) + ",";
+    level.insert(open + 1, extra);
+    write(root/"levels/workshop.json", level);
+    fuhgame::audio::NullDevice device;
+    if (!run.check(run.session.open(root, run.error), "Open the audio project")) return false;
+    run.session.play().setAudio(true, &device);
+    if (!fuhgame::physics::World::backendAvailable()) return true; // bodies need Bullet in this project
+    if (!run.check(run.call("game_play") && run.call(R"(game_step {"ticks":60})"), "Play with sound")) return false;
+    const auto& sources = run.response.at("audio").at("sources").arr;
+    const auto find = [&](const std::string& id) -> const Json* {
+        for (const auto& item : sources) if (item.at("placement").str == id) return &item;
+        return nullptr;
+    };
+    const auto* clear = find("radio-clear");
+    const auto* wall = find("radio-wall");
+    const auto* ball = find("radio-ball");
+    if (!run.check(sources.size() == 3 && clear && wall && ball && clear->at("occlusion").number == 0 &&
+                   wall->at("occlusion").number > 0.7 && ball->at("position")[1].number < py + 2.0 &&
+                   clear->at("distance").number > 7 && clear->at("distance").number < 10 && clear->at("sound").str == "hum",
+                   "Sources report distance, follow bodies and muffle behind a wall")) return false;
+    if (!run.check(run.call("game_stop"), "Stop")) return false;
+    // Sound assets: other files and unknown IDs are rejected, silent by default.
+    fuhgame::audio::Sound sound;
+    std::string error;
+    fuhgame::project::Manifest loaded;
+    if (!run.check(fuhgame::project::decodeManifest(fileText(root/"project.json"), loaded, error) &&
+                   fuhgame::runtime::loadSoundAsset(root, loaded, "hum", 44100, sound, error) && sound.samples.size() > 20000 &&
+                   !fuhgame::runtime::loadSoundAsset(root, loaded, "radio", 44100, sound, error) &&
+                   error.find("not a sound") != std::string::npos &&
+                   !fuhgame::runtime::loadSoundAsset(root, loaded, "nope", 44100, sound, error),
+                   "Sound assets load from the manifest")) return false;
+    run.session.play().setAudio(false);
+    return run.check(run.call("game_play") && run.call(R"(game_step {"ticks":2})") && !run.response.contains("audio"),
+                     "Sound is off by default");
+}
+
 int main(int argc, char** argv) {
     if (argc != 3) return 1;
     struct Temp {
@@ -1507,7 +1602,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
-    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !bodyInspectorChecks(argv[1]) || !materialChecks(argv[1]) || !colliderChecks(argv[1]) || !jointChecks(argv[1]) || !jointGeometryChecks(argv[1]) || !physicsDebugChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !physicsAssistChecks(argv[1]) || !physicsDemoChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !physicsHingesChecks(fs::path(argv[1]).parent_path() / "physics_hinges") || !physicsDominoChecks(fs::path(argv[1]).parent_path() / "physics_domino") || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
+    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !bodyInspectorChecks(argv[1]) || !materialChecks(argv[1]) || !colliderChecks(argv[1]) || !jointChecks(argv[1]) || !jointGeometryChecks(argv[1]) || !physicsDebugChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !physicsAssistChecks(argv[1]) || !physicsDemoChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !physicsHingesChecks(fs::path(argv[1]).parent_path() / "physics_hinges") || !physicsDominoChecks(fs::path(argv[1]).parent_path() / "physics_domino") || !audioSourceChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;

@@ -1169,6 +1169,17 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
             {"doors", play_.doors() ? object({{"total", numberValue(static_cast<double>(play_.doors()->count()))},
                                                {"open", numberValue(static_cast<double>(play_.doors()->openCount()))},
                                                {"inReach", boolean(play_.doors()->nearest(feet) >= 0)}}) : Json{}}});
+        if (const auto* audio = play_.audio()) {
+            auto sounds = arrayValue();
+            for (const auto& source : audio->sources())
+                sounds.arr.push_back(object({{"placement", stringValue(source.placement)}, {"sound", stringValue(source.spec.sound)},
+                    {"bus", stringValue(source.spec.bus)},
+                    {"position", vector({std::round(source.position.x * 100.0) / 100.0, std::round(source.position.y * 100.0) / 100.0,
+                                         std::round(source.position.z * 100.0) / 100.0})},
+                    {"distance", numberValue(std::round(source.distance * 100.0) / 100.0)},
+                    {"occlusion", numberValue(std::round(source.occlusion * 100.0) / 100.0)}}));
+            result.obj["audio"] = object({{"sources", sounds}});
+        }
         if (const auto* objects = play_.objects()) {
             const auto& support = objects->playerSupportPlacement();
             result.obj["supportPlacement"] = support.empty() ? Json{} : stringValue(support);

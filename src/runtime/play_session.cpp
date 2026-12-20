@@ -238,6 +238,7 @@ struct PlaySession::State {
     project::LevelInstance level;
     std::vector<project::PlacedPeriodProp> props;
     PlayObjects objects;
+    PlayAudio audio;
     entity::Entity player;
     fuhglgraphics::scene::Node* playerNode = nullptr;
     physics::CharacterState spawn;
@@ -319,12 +320,14 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
     project::SceneComponentFactories factories;
     fuhglgraphics::assets::AssetDatabase database;
     std::vector<project::PlacedGameObject> gameObjects;
+    std::vector<project::PlacedAudioSource> audioSources;
     if (!project::registerSceneTransform(schemas, factories, error) || !project::registerPeriodProp(schemas, error) ||
         !project::registerGameComponents(schemas, error) ||
         !project::instantiateLevel(level, manifest, generators, schemas, root, database, factories,
                                    state->bindings, state->graph, state->level, error) ||
         !project::bakeLevelPeriodProps(state->registry, state->level, state->props, error) ||
-        !project::collectGameObjects(state->registry, state->level, gameObjects, error)) return false;
+        !project::collectGameObjects(state->registry, state->level, gameObjects, error) ||
+        !project::collectAudioSources(state->registry, state->level, audioSources, error)) return false;
     // Period props block as their world-space bounds (static boxes).
     const auto addPropBoxes = [&](physics::CollisionWorld& collision) {
         for (const auto& prop : state->props) {
@@ -346,6 +349,7 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
             !state->doors.build(*state->dungeon, state->collision, error) || !addPropBoxes(state->collision)) return false;
         auto& node = state->graph.createChild("player");
         state->playerNode = &node;
+        if (audioEnabled_ && !state->audio.build(root, manifest, audioSources, audioDevice_, error)) return false;
         state_ = std::move(state);
         // Every candidate must also stand on native support; blocked ones are skipped.
         const SpawnAccept align = [this](physics::CharacterState& candidate) {
@@ -376,6 +380,7 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
     auto& node = state->graph.createChild("player");
     node.translation = {originX, state->world->heightAt(originX, originZ), originZ};
     state->playerNode = &node;
+    if (audioEnabled_ && !state->audio.build(root, manifest, audioSources, audioDevice_, error)) return false;
     state_ = std::move(state);
     const SpawnAccept align = [this](physics::CharacterState& candidate) {
         return state_->objects.alignPlayer(state_->collision, controller_, candidate);
@@ -419,6 +424,9 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
     const entity::LocalPose pose{character.feet, state.playerNode->rotation, state.playerNode->scale};
     if (!state.bindings.applyPose(state.player, pose, pose, 1.f) || !state.bindings.synchronize())
         return fail(error, "Cannot apply the player pose");
+    if (state.audio.active())
+        state.audio.update(state.objects, state.collision, character.feet, Vec3{0, 0, -1},
+                           static_cast<float>(seconds));
     ++state.ticks;
     return streamChunks(error);
 }
@@ -469,6 +477,7 @@ bool PlaySession::setJointSliderMotor(const std::string& id, const std::optional
     if (!state_) return fail(error, "Not playing");
     return state_->objects.setJointSliderMotor(id, motor, error);
 }
+const PlayAudio* PlaySession::audio() const noexcept { return state_ && state_->audio.active() ? &state_->audio : nullptr; }
 const PlayObjects* PlaySession::objects() const noexcept { return state_ ? &state_->objects : nullptr; }
 const DungeonDoors* PlaySession::doors() const noexcept { return state_ && state_->dungeon ? &state_->doors : nullptr; }
 const physics::CollisionWorld* PlaySession::collision() const noexcept { return state_ ? &state_->collision : nullptr; }

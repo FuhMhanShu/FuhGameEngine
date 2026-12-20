@@ -5,6 +5,7 @@
 #include <fuhgame/project/level_scene.hpp>
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgame/project/period_prop.hpp>
+#include <fuhgame/runtime/play_audio.hpp>
 #include <fuhgame/runtime/play_objects.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
 #include <fuhglgraphics/scene/node.hpp>
@@ -129,6 +130,12 @@ public:
                const project::LevelDocument& level, const project::LevelGenerators& generators,
                std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world,
                std::shared_ptr<const project::LevelDungeonContent> dungeon, std::string& error);
+    /// Sounds of "audio.source" components play only while enabled (default off,
+    /// so tests and tools stay silent). Set before start(). `device` null = the
+    /// real output, else a silent one; a given device must outlive the run.
+    void setAudio(bool enabled, audio::Device* device = nullptr) noexcept { audioEnabled_ = enabled; audioDevice_ = device; }
+    /// Sources and occlusion of the running game; null when stopped or silent.
+    const PlayAudio* audio() const noexcept;
     /// Releases every runtime-owned entity, node and collider.
     void stop();
     bool running() const noexcept { return static_cast<bool>(state_); }
@@ -173,6 +180,8 @@ private:
     physics::CharacterController controller_;
     std::unique_ptr<State> state_;
     bool paused_ = false;
+    bool audioEnabled_ = false;
+    audio::Device* audioDevice_ = nullptr;
 };
 
 } // namespace fuhgame::runtime

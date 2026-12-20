@@ -61,6 +61,18 @@ bool validateGameTrigger(const GameTrigger& trigger, std::string& error) {
     return true;
 }
 
+bool validateGameAudioSource(const GameAudioSource& source, std::string& error) {
+    error.clear();
+    if (!validId(source.sound)) return fail(error, "audio.source: sound must name a project asset ID");
+    if (source.bus != "effects" && source.bus != "music" && source.bus != "voice" && source.bus != "ambient")
+        return fail(error, "audio.source: bus must be effects, music, voice or ambient");
+    if (!(source.gain >= 0.0 && source.gain <= 2.0)) return fail(error, "audio.source: gain must be 0 .. 2");
+    if (!(source.minDistance >= 0.1 && source.minDistance <= 1000.0) ||
+        !(source.maxDistance > source.minDistance && source.maxDistance <= 1000.0))
+        return fail(error, "audio.source: distances must satisfy 0.1 <= min < max <= 1000");
+    return true;
+}
+
 bool registerGameComponents(ComponentSchemas& schemas, std::string& error) {
     if (!schemas.add({"physics.body", 1, {
             {"shape", FieldKind::String, stringValue("box"), std::nullopt, std::nullopt},
@@ -81,6 +93,27 @@ bool registerGameComponents(ComponentSchemas& schemas, std::string& error) {
             body.stationary = fields.at("stationary").boolean;
             if (!validateGameBody(body, error)) return false;
             if (!registry.emplace<GameBody>(entity, std::move(body))) return fail(error, "physics.body: cannot add component");
+            return true;
+        }, error)) return false;
+    if (!schemas.add({"audio.source", 1, {
+            {"sound", FieldKind::String, stringValue(""), std::nullopt, std::nullopt},
+            {"bus", FieldKind::String, stringValue("effects"), std::nullopt, std::nullopt},
+            {"gain", FieldKind::Number, numberValue(1), 0.0, 2.0},
+            {"loop", FieldKind::Boolean, flag(true), std::nullopt, std::nullopt},
+            {"min-distance", FieldKind::Number, numberValue(2), 0.1, 1000.0},
+            {"max-distance", FieldKind::Number, numberValue(30), 0.1, 1000.0},
+            {"occlusion", FieldKind::Boolean, flag(true), std::nullopt, std::nullopt}
+        }}, [](entity::Registry& registry, entity::Entity entity, const Json& fields, std::string& error) {
+            GameAudioSource source;
+            source.sound = fields.at("sound").str;
+            source.bus = fields.at("bus").str;
+            source.gain = fields.at("gain").number;
+            source.loop = fields.at("loop").boolean;
+            source.minDistance = fields.at("min-distance").number;
+            source.maxDistance = fields.at("max-distance").number;
+            source.occlusion = fields.at("occlusion").boolean;
+            if (!validateGameAudioSource(source, error)) return false;
+            if (!registry.emplace<GameAudioSource>(entity, std::move(source))) return fail(error, "audio.source: cannot add component");
             return true;
         }, error)) return false;
     return schemas.add({"trigger.zone", 1, {
@@ -124,6 +157,24 @@ bool collectGameObjects(const entity::Registry& registry, const LevelInstance& l
             if (body) item.body = *body;
             if (trigger) item.trigger = *trigger;
             found.push_back(std::move(item));
+        }
+    output = std::move(found);
+    error.clear();
+    return true;
+}
+
+bool collectAudioSources(const entity::Registry& registry, const LevelInstance& level,
+                         std::vector<PlacedAudioSource>& output, std::string& error) {
+    std::vector<PlacedAudioSource> found;
+    for (const auto& placement : level.placements)
+        for (const auto& member : placement.second.entities) {
+            const auto* source = registry.get<GameAudioSource>(member.second);
+            if (!source) continue;
+            const auto* binding = registry.get<entity::SceneBinding>(member.second);
+            const auto* node = binding ? binding->node() : nullptr;
+            if (!node) return fail(error, "Audio source on entity " + member.first + " without scene node");
+            const auto model = worldOf(*node);
+            found.push_back({placement.first, member.first, {model(3, 0), model(3, 1), model(3, 2)}, *source});
         }
     output = std::move(found);
     error.clear();
