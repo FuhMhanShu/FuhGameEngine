@@ -24,6 +24,7 @@ const char* gameOutcomeName(GameOutcome outcome) noexcept;
 struct LogicZoneEvent {
     std::string placement;
     bool enter = true;
+    bool npc = false; ///< the NPC of `placement` touched the player ("npc_touch")
 };
 
 /// A message of a "message", "win" or "lose" action.

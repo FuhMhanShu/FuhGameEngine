@@ -4,6 +4,8 @@
 #include <fuhgame/project/level.hpp>
 #include <fuhgame/project/level_logic.hpp>
 #include <fuhgame/runtime/game_logic.hpp>
+#include <fuhgame/runtime/npc_agents.hpp>
+#include <fuhglgraphics/procedural/worldgen.hpp>
 #include <fuhglgraphics/io/json.hpp>
 
 #include <cmath>
@@ -315,6 +317,136 @@ static void bodySaveChecks(const fs::path& source) {
     fs::remove_all(folder, ignored);
 }
 
+/// M6 basis: the navigation grid finds a way around a wall; NPCs see, chase,
+/// touch once, patrol, and come back from a save.
+static void npcGridChecks() {
+    fuhglgraphics::procedural::GeneratedWorld ground;
+    ground.gridW = ground.gridH = 41;
+    ground.sizeX = ground.sizeZ = 40.f;
+    ground.heightScale = 1.f;
+    ground.waterLevelWorld = -5.f;
+    ground.heightmap.assign(41 * 41, 0.f);
+    physics::CollisionWorld collision(ground);
+    CHECK(collision.addBox({{{-6.f, 0.f, -0.2f}, {6.f, 3.f, 0.2f}}}));
+    std::string error;
+    runtime::NavGrid grid;
+    CHECK(grid.build(collision, {-15.f, -15.f}, {15.f, 15.f}, {{0.f, 0.f, 5.f}}, 0.4f, 1.8f, error));
+    CHECK(grid.width() == 60 && grid.depth() == 60 && grid.walkableCount() > 2500);
+    int x, z;
+    CHECK(grid.cellAt({0.f, 0.f, 0.f}, x, z) && !grid.walkable(x, z));
+    std::vector<fuhgl::math::Vec3> path;
+    CHECK(grid.findPath({0.f, 0.f, 5.f}, {0.f, 0.f, -5.f}, path) && path.size() >= 3);
+    double length = 0;
+    for (std::size_t i = 1; i < path.size(); ++i)
+        length += std::hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z);
+    CHECK(length > 13.0 && length < 20.0); // around the 12 m wall, not through it
+    for (const auto& p : path) CHECK(!(std::abs(p.x) < 6.3f && std::abs(p.z) < 0.5f));
+
+    const auto run = [&](fuhgl::math::Vec3 player, int ticks, std::vector<runtime::LogicZoneEvent>& touches,
+                         runtime::NpcAgents& agents, const char* behavior) {
+        project::PlacedNpc npc;
+        npc.placement = "enemy";
+        npc.origin = {0.f, 0.f, 5.f};
+        npc.npc.behavior = behavior;
+        npc.npc.sight = 30;
+        npc.npc.speed = 3;
+        CHECK(agents.build({npc}, collision, error));
+        for (int i = 0; i < ticks; ++i) agents.tick(collision, player, 0.35f, 1.8f, 1.f / 60.f, {}, touches);
+    };
+    std::vector<runtime::LogicZoneEvent> touches;
+    runtime::NpcAgents hidden;
+    run({0.f, 0.f, -5.f}, 60, touches, hidden, "chase"); // behind the wall: unseen, waits
+    CHECK(!hidden.agent(0).sees && hidden.agent(0).mode == runtime::NpcMode::Idle && touches.empty());
+    runtime::NpcAgents chaser;
+    run({4.f, 0.f, 9.f}, 240, touches, chaser, "chase");
+    CHECK(chaser.agent(0).sees && chaser.agent(0).touching && touches.size() == 1 && touches[0].npc &&
+          touches[0].placement == "enemy");
+    runtime::NpcAgents again; // deterministic
+    std::vector<runtime::LogicZoneEvent> second;
+    run({4.f, 0.f, 9.f}, 240, second, again, "chase");
+    CHECK(again.agent(0).feet.x == chaser.agent(0).feet.x && again.agent(0).feet.z == chaser.agent(0).feet.z);
+    runtime::NpcAgents patrol;
+    run({0.f, 0.f, -12.f}, 60, touches, patrol, "patrol"); // unseen: walks towards +X
+    CHECK(patrol.agent(0).mode == runtime::NpcMode::Patrol && patrol.agent(0).feet.x > 2.f);
+    const auto saved = patrol.states();
+    run({0.f, 0.f, -12.f}, 0, touches, patrol, "patrol"); // rebuilt at home
+    CHECK(patrol.agent(0).feet.x == 0.f && patrol.restore(saved, error) && patrol.agent(0).feet.x == saved[0].feet.x);
+    auto wrong = saved;
+    wrong[0].placement = "other";
+    CHECK(!patrol.restore(wrong, error));
+    runtime::NpcAgents guard;
+    run({4.f, 0.f, 9.f}, 60, touches, guard, "guard");
+    CHECK(guard.agent(0).feet.x == 0.f && guard.agent(0).feet.z == 5.f && guard.agent(0).sees);
+}
+
+/// npc_create, an NPC that catches the player (npc_touch -> lose), save/load.
+static void npcSessionChecks(const fs::path& source) {
+    auto folder = fs::temp_directory_path() / ("fuhgame-npc-test-" + std::to_string(std::random_device{}()));
+    fs::copy(source, folder, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    editor::Session session;
+    Json response;
+    std::string error;
+    const auto call = [&](const std::string& line) {
+        const bool ok = session.console(line, response, error);
+        if (!ok) std::fprintf(stderr, "  %s -> %s\n", line.c_str(), error.c_str());
+        return ok;
+    };
+    CHECK(session.open(folder, error));
+    CHECK(!session.console(R"(npc_create {"behavior":"dance"})", response, error));
+    CHECK(!session.console(R"(npc_create {"speed":20})", response, error));
+    CHECK(call(R"(npc_create {"behavior":"chase","speed":3,"sight":20,"translation":[0,0,-8]})") &&
+          response.at("asset").str == "chase-1" && response.at("placement").str == "chase-1-1");
+    CHECK(call(R"(logic_set_rule {"rule":{"id":"caught","when":{"event":"npc_touch","source":"chase-1-1"},"then":[{"do":"lose","text":"Erwischt!"}]}})"));
+    CHECK(response.at("text").str == "Wenn \"chase-1-1\" den Spieler berührt: verloren");
+    CHECK(call("game_play") && call(R"(game_step {"ticks":30})"));
+    CHECK(response.at("npcs").size() == 1 && response.at("navigation").at("walkable").number > 100);
+    CHECK(response.at("npcs")[0].at("mode").str == "chase" && response.at("npcs")[0].at("sees").boolean);
+    CHECK(call(R"(game_save {"slot":"npc"})"));
+    const auto saved = response.at("npcs")[0].at("feet");
+    bool lost = false;
+    for (int i = 0; i < 40 && !lost; ++i) {
+        CHECK(call(R"(game_step {"ticks":10})"));
+        lost = response.at("logic").at("outcome").str == "lost";
+    }
+    CHECK(lost && response.at("logic").at("outcomeText").str == "Erwischt!" && response.at("npcs")[0].at("touching").boolean);
+    CHECK(call(R"(game_load {"slot":"npc"})") && response.at("logic").at("outcome").str == "playing");
+    CHECK(std::abs(response.at("npcs")[0].at("feet")[0].number - saved[0].number) < 0.02 &&
+          std::abs(response.at("npcs")[0].at("feet")[2].number - saved[2].number) < 0.02);
+    // Hiding the NPC (e.g. "defeated") stops it.
+    CHECK(call("game_stop"));
+    CHECK(call(R"(logic_set_rule {"rule":{"id":"gone","when":{"event":"start"},"then":[{"do":"hide","target":"chase-1-1"}]}})"));
+    CHECK(call("game_play") && call(R"(game_step {"ticks":120})") && response.at("logic").at("outcome").str == "playing" &&
+          std::abs(response.at("npcs")[0].at("feet")[2].number + 8.0) < 0.05);
+    CHECK(call("game_stop"));
+    // Deleting the NPC removes its rule.
+    CHECK(call(R"(level_delete {"id":"chase-1-1"})"));
+    bool caughtLeft = false;
+    for (const auto& rule : session.level().logic.rules) caughtLeft = caughtLeft || rule.id == "caught";
+    CHECK(!caughtLeft);
+    std::error_code ignored;
+    fs::remove_all(folder, ignored);
+}
+
+/// The example "Nachtwache": two watchmen patrol; the turned one walks the other way.
+static void nightWatchChecks(const fs::path& project) {
+    editor::Session session;
+    Json response;
+    std::string error;
+    const auto call = [&](const std::string& line) {
+        const bool ok = session.console(line, response, error);
+        if (!ok) std::fprintf(stderr, "  %s -> %s\n", line.c_str(), error.c_str());
+        return ok;
+    };
+    CHECK(session.open(project, error) && session.npcs().size() == 2 && call("game_play"));
+    CHECK(call(R"(game_step {"ticks":120})") && response.at("npcs").size() == 2);
+    const auto& npcs = response.at("npcs");
+    CHECK(npcs[0].at("mode").str == "patrol" && npcs[0].at("feet")[0].number > -5.0);  // to +X
+    CHECK(npcs[1].at("mode").str == "patrol" && npcs[1].at("feet")[0].number < 5.0);   // turned: to -X
+    // Standing at the start is safe: they never see that far.
+    CHECK(call(R"(game_step {"ticks":600})") && response.at("logic").at("outcome").str == "playing");
+    CHECK(call("game_stop") && !session.dirty());
+}
+
 int main(int argc, char** argv) {
     // Save games of the tests go to a fresh temporary folder.
     const auto saves = fs::temp_directory_path() / ("fuhgame-saves-" + std::to_string(std::random_device{}()));
@@ -328,6 +460,9 @@ int main(int argc, char** argv) {
     if (argc > 1) sessionChecks(argv[1]);
     if (argc > 2) treasureChecks(argv[2]);
     if (argc > 1) bodySaveChecks(argv[1]);
+    npcGridChecks();
+    if (argc > 1) npcSessionChecks(argv[1]);
+    if (argc > 3) nightWatchChecks(argv[3]);
     std::error_code ignored;
     fs::remove_all(saves, ignored);
     if (failures) std::fprintf(stderr, "%d check(s) failed\n", failures);

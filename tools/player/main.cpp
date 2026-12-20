@@ -93,6 +93,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     std::vector<project::PlacedPeriodProp> periodProps;
     std::vector<project::PlacedGameObject> gameObjects;
     std::vector<project::PlacedAudioSource> audioSources;
+    std::vector<project::PlacedNpc> placedNpcs;
     if (!project::registerSceneTransform(schemas, factories, error) || !project::registerPeriodProp(schemas, error) ||
         !project::registerGameComponents(schemas, error) ||
         !project::resolveLevel(level, manifest, {}, placements, error) ||
@@ -100,7 +101,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                                    graph.root(), instance, error) ||
         !project::bakeLevelPeriodProps(registry, instance, periodProps, error) ||
         !project::collectGameObjects(registry, instance, gameObjects, error) ||
-        !project::collectAudioSources(registry, instance, audioSources, error)) {
+        !project::collectAudioSources(registry, instance, audioSources, error) ||
+        !project::collectNpcs(registry, instance, placedNpcs, error)) {
         std::cerr << "Cannot materialize the level: " << error << '\n'; return 1;
     }
     float originX = 0.f, originZ = 0.f;
@@ -218,6 +220,30 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             std::cerr << "No walkable spawn\n"; return 1;
         }
     }
+    // NPCs (M6 basis) walk on a grid built over the collision around them.
+    runtime::NpcAgents npcs;
+    if (!npcs.build(placedNpcs, collision, error)) { std::cerr << "Cannot place the NPCs: " << error << '\n'; return 1; }
+    std::deque<fuhgl::render::Mesh> npcMeshes;
+    std::vector<scene::Node*> npcNodes;
+    for (std::size_t i = 0; i < npcs.count(); ++i) {
+        const auto& agent = npcs.agent(i);
+        npcMeshes.emplace_back();
+        npcMeshes.back().setMeshData(runtime::NpcAgents::mesh(agent.npc));
+        auto& node = graph.root().createChild("npc");
+        node.translation = agent.feet;
+        node.rotation = fromAxisAngle(agent.yaw, {0.f, 1.f, 0.f});
+        auto& entry = node.attach<scene::MeshComponent>().addMesh(&npcMeshes.back());
+        visuals.push_back({agent.placement, &entry, &npcMeshes.back()});
+        npcNodes.push_back(&node);
+    }
+    const auto placeNpcNodes = [&] {
+        for (std::size_t i = 0; i < npcNodes.size(); ++i) {
+            npcNodes[i]->translation = npcs.agent(i).feet;
+            npcNodes[i]->rotation = fromAxisAngle(npcs.agent(i).yaw, {0.f, 1.f, 0.f});
+        }
+    };
+    if (npcs.count())
+        std::cout << "NPCs: " << npcs.count() << ", walkable cells " << npcs.grid().walkableCount() << '\n';
     std::cout << "Spawn at " << spawn.state.feet.x << ", " << spawn.state.feet.y << ", " << spawn.state.feet.z
               << "; resident chunks: " << collision.activeChunkCount() << '\n';
 
@@ -235,10 +261,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         for (const auto& box : propBoxes) collision.setBoxLayer(box.second, logic.hidden(box.first) ? 0 : physics::staticLayer);
     };
     if (pending) { // F9: the quick save goes into this fresh run
-        if (!runtime::applySaveGame(*pending, objects, collision, logic, isDungeon ? &doors : nullptr, error)) {
+        if ((!pending->npcs.empty() && !npcs.canRestore(pending->npcs, error)) ||
+            !runtime::applySaveGame(*pending, objects, collision, logic, isDungeon ? &doors : nullptr, error) ||
+            (!pending->npcs.empty() && !npcs.restore(pending->npcs, error))) {
             std::cerr << "Cannot load the save game: " << error << '\n'; return 1;
         }
         refreshHidden();
+        placeNpcNodes();
         for (std::size_t d = 0; d < doors.count(); ++d)
             if (doors.prop(d) < propNodes.size() && propNodes[doors.prop(d)]) propNodes[doors.prop(d)]->translation = doors.position(d);
         physics::CharacterState character = pending->player;
@@ -295,6 +324,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 auto save = runtime::captureSaveGame(objects, logic, isDungeon ? &doors : nullptr,
                     {node->translation, motion->verticalVelocity, motion->grounded}, ticks);
                 save.projectId = manifest.projectId; save.levelId = level.id; save.levelFingerprint = fingerprint;
+                save.npcs = npcs.states();
                 std::string saveError;
                 const bool saved = runtime::writeSaveGame(runtime::saveGameDirectory(manifest.projectId), "quick", save, saveError);
                 std::cout << (saved ? "Saved (F9 loads)" : "Cannot save: " + saveError) << '\n';
@@ -314,7 +344,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             const auto noticed = logic.notices().size();
             const auto outcome = logic.outcome();
             runtime::LogicRequests requests;
-            logic.tick(ticks, step.seconds, objects.logicZoneEvents(), requests);
+            auto events = objects.logicZoneEvents();
+            npcs.tick(collision, character.feet, settings.radius, settings.height, static_cast<float>(step.seconds),
+                      [&](const std::string& placement) { return logic.hidden(placement); }, events);
+            placeNpcNodes();
+            for (const auto& event : events)
+                if (event.npc) std::cout << "NPC " << event.placement << " touched the player\n";
+            logic.tick(ticks, step.seconds, events, requests);
             for (const auto& servo : requests.servos) {
                 std::string ignored; // a broken or motor-driven joint does not follow
                 objects.setJointServoTarget(servo.first, servo.second, ignored);

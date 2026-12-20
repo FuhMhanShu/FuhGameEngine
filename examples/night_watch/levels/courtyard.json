@@ -1,0 +1,352 @@
+{
+  "formatVersion": 2,
+  "id": "courtyard",
+  "mode": "authored",
+  "authored": [
+    {
+      "id": "spawn",
+      "prefabAsset": "marker",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          0
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "crate-1",
+      "prefabAsset": "crate",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          -4,
+          0,
+          -7
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          2,
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "id": "crate-2",
+      "prefabAsset": "crate",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          -2.5,
+          0,
+          -7
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          2,
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "id": "crate-3",
+      "prefabAsset": "crate",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          3,
+          0,
+          -7
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          2,
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "id": "crate-4",
+      "prefabAsset": "crate",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          4.5,
+          0,
+          -7
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          2,
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "id": "crate-5",
+      "prefabAsset": "crate",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          -5,
+          0,
+          -14
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          2,
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "id": "crate-6",
+      "prefabAsset": "crate",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          -14
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          2,
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "id": "crate-7",
+      "prefabAsset": "crate",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          1.5,
+          0,
+          -14
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          2,
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "id": "crate-8",
+      "prefabAsset": "crate",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          5,
+          0,
+          -14
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          2,
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "id": "watch-1",
+      "prefabAsset": "watchman",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          -6,
+          0,
+          -10
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "watch-2",
+      "prefabAsset": "watchman",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          6,
+          0,
+          -17
+        ],
+        "rotation-degrees": [
+          0,
+          180,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "gate",
+      "prefabAsset": "gate",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          -22
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    }
+  ],
+  "generator": null,
+  "overrides": [],
+  "world": null,
+  "logic": {
+    "variables": [],
+    "timers": [
+      {
+        "id": "night",
+        "seconds": 120,
+        "autostart": true,
+        "hud": true,
+        "label": "Nacht"
+      }
+    ],
+    "rules": [
+      {
+        "id": "welcome",
+        "when": {
+          "event": "start"
+        },
+        "then": [
+          {
+            "do": "message",
+            "text": "Schleich an den Wachen vorbei zum Feuer!"
+          }
+        ]
+      },
+      {
+        "id": "caught-1",
+        "when": {
+          "event": "npc_touch",
+          "source": "watch-1"
+        },
+        "then": [
+          {
+            "do": "lose",
+            "text": "Erwischt!"
+          }
+        ]
+      },
+      {
+        "id": "caught-2",
+        "when": {
+          "event": "npc_touch",
+          "source": "watch-2"
+        },
+        "then": [
+          {
+            "do": "lose",
+            "text": "Erwischt!"
+          }
+        ]
+      },
+      {
+        "id": "escape",
+        "when": {
+          "event": "zone_enter",
+          "source": "gate"
+        },
+        "then": [
+          {
+            "do": "win",
+            "text": "Entkommen!"
+          }
+        ]
+      },
+      {
+        "id": "time-up",
+        "when": {
+          "event": "timer",
+          "source": "night"
+        },
+        "then": [
+          {
+            "do": "lose",
+            "text": "Der Morgen graut!"
+          }
+        ]
+      }
+    ]
+  }
+}

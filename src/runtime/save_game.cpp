@@ -124,11 +124,28 @@ Json saveGameJson(const SaveGame& save) {
     out.obj["zones"] = std::move(zones);
     out.obj["doors"] = std::move(doors);
     out.obj["logic"] = save.logic;
+    if (!save.npcs.empty()) {
+        auto npcs = arrayValue();
+        for (const auto& npc : save.npcs) {
+            auto n = objectValue();
+            n.obj["placement"] = stringValue(npc.placement);
+            n.obj["feet"] = vec(npc.feet);
+            n.obj["yaw"] = numberValue(npc.yaw);
+            n.obj["mode"] = stringValue(npcModeName(npc.mode));
+            n.obj["leg"] = numberValue(npc.leg);
+            n.obj["lastSeen"] = vec(npc.lastSeen);
+            n.obj["touching"] = boolValue(npc.touching);
+            npcs.arr.push_back(std::move(n));
+        }
+        out.obj["npcs"] = std::move(npcs);
+    }
     return out;
 }
 
 bool parseSaveGame(const Json& v, SaveGame& output, std::string& error) {
-    if (!exactFields(v, {"format", "formatVersion", "project", "level", "levelFingerprint", "tick", "player", "bodies", "zones",
+    Json base = v; // "npcs" is optional
+    if (base.isObject()) base.obj.erase("npcs");
+    if (!exactFields(base, {"format", "formatVersion", "project", "level", "levelFingerprint", "tick", "player", "bodies", "zones",
                          "doors", "logic"}) ||
         v.at("format").str != "fuhgame-save" || !v.at("formatVersion").isNumber() ||
         v.at("formatVersion").number != SaveGame::formatVersion || !v.at("project").isString() || !v.at("level").isString() ||
@@ -169,6 +186,28 @@ bool parseSaveGame(const Json& v, SaveGame& output, std::string& error) {
         save.doors.push_back(d.boolean);
     }
     save.logic = v.at("logic");
+    if (v.contains("npcs")) {
+        const auto& list = v.at("npcs");
+        if (!list.isArray() || list.size() > 4096) return fail(error, "Save game: bad npcs");
+        for (const auto& n : list.arr) {
+            NpcState npc;
+            if (!exactFields(n, {"placement", "feet", "yaw", "mode", "leg", "lastSeen", "touching"}) ||
+                !n.at("placement").isString() || !readVec(n.at("feet"), npc.feet) || !n.at("yaw").isNumber() ||
+                !std::isfinite(n.at("yaw").number) || !n.at("mode").isString() || !n.at("leg").isNumber() ||
+                !readVec(n.at("lastSeen"), npc.lastSeen) || !n.at("touching").isBool())
+                return fail(error, "Save game: bad npc");
+            const std::string& mode = n.at("mode").str;
+            bool known = false;
+            for (auto m : {NpcMode::Idle, NpcMode::Patrol, NpcMode::Chase, NpcMode::Search, NpcMode::Return})
+                if (mode == npcModeName(m)) { npc.mode = m; known = true; }
+            if (!known) return fail(error, "Save game: bad npc mode " + mode);
+            npc.placement = n.at("placement").str;
+            npc.yaw = float(n.at("yaw").number);
+            npc.leg = n.at("leg").number == 0 ? 0 : 1;
+            npc.touching = n.at("touching").boolean;
+            save.npcs.push_back(std::move(npc));
+        }
+    }
     output = std::move(save);
     return true;
 }

@@ -51,12 +51,29 @@ struct GameAudioSource {
     bool occlusion = true;                  ///< walls and bodies in between muffle it
 };
 
-/// Register "physics.body", "trigger.zone" and "audio.source" v1 (no scene
+/// ECS value of "npc.agent" v1 (M6 basis): a walking figure that finds its way
+/// over a navigation grid. The node origin is its feet.
+///  - "patrol": walks between its place and place + `patrol`, chases the
+///    player it sees within `sight` and goes back when it lost them
+///  - "chase": waits at its place until it sees the player, then chases
+///  - "guard": stays at its place and turns to face the player
+/// Touching the player starts rules with the event "npc_touch".
+struct GameNpc {
+    std::string behavior = "patrol";        ///< patrol, chase or guard
+    double speed = 2.0;                     ///< 0.5 .. 8 m/s
+    double sight = 8.0;                     ///< 1 .. 60 m, needs a free line of sight
+    fuhgl::math::Vec3 patrol{4.f, 0.f, 0.f}; ///< second patrol point in the node frame (turns with it; -100 .. 100 m)
+    double radius = 0.4;                    ///< 0.2 .. 2 m
+    double height = 1.8;                    ///< 0.5 .. 4 m
+};
+
+/// Register "physics.body", "trigger.zone", "audio.source" and "npc.agent" v1 (no scene
 /// adapters: the node keeps its transform; the runtime reads the components).
 bool registerGameComponents(ComponentSchemas& schemas, std::string& error);
 bool validateGameBody(const GameBody& body, std::string& error);
 bool validateGameTrigger(const GameTrigger& trigger, std::string& error);
 bool validateGameAudioSource(const GameAudioSource& source, std::string& error);
+bool validateGameNpc(const GameNpc& npc, std::string& error);
 
 /// One body or trigger of a materialized level at its rest pose.
 struct PlacedGameObject {
@@ -86,5 +103,18 @@ struct PlacedAudioSource {
 /// entity order. Kept apart from collectGameObjects: sources are not physics.
 bool collectAudioSources(const entity::Registry& registry, const LevelInstance& level,
                          std::vector<PlacedAudioSource>& output, std::string& error);
+
+/// One "npc.agent" of a materialized level at its rest pose.
+struct PlacedNpc {
+    std::string placement;      ///< owning level placement
+    std::string entity;         ///< prefab entity ID
+    fuhgl::math::Vec3 origin{}; ///< node world position (feet)
+    float yaw = 0.f;            ///< node heading about +Y (radians, 0 = facing -Z)
+    GameNpc npc;                ///< patrol already turned into a world offset
+};
+
+/// Collect every NPC of a materialized level, in placement then entity order.
+bool collectNpcs(const entity::Registry& registry, const LevelInstance& level,
+                 std::vector<PlacedNpc>& output, std::string& error);
 
 } // namespace fuhgame::project

@@ -580,7 +580,11 @@ public:
             draws.push_back({&thingPreview_,nullptr,math::translate(*dragPoint_)});
         } else if (dragPoint_ && gameList_->dragging() && gamePreview_ >= 0) {
             const float size = gameSize_->value.get();
-            if (gamePreview_ == 3) {
+            if (gamePreview_ >= 5) {
+                fuhgame::project::GameNpc npc;
+                npc.behavior = gameKinds_[gamePreview_];
+                draws.push_back({&npcMeshFor(npc),nullptr,math::translate(*dragPoint_)});
+            } else if (gamePreview_ == 3) {
                 const float half = std::max(0.5f, size);
                 addZoneEdges({*dragPoint_ - math::Vec3{half,0,half}, *dragPoint_ + math::Vec3{half,2.f,half}}, triggerBar_, draws);
             } else {
@@ -629,7 +633,7 @@ public:
     /// Synthetic gesture through the real UI dispatch (used by --drag and smoke tests).
     /// x/y are logical units relative to the current viewport.
     /// ASSET "thing:KIND" drags a period prop from the "Dinge" tab (current era);
-    /// "game:ball|box|heavy|trigger|anchor" a building block from the "Spiel" tab.
+    /// "game:ball|box|heavy|trigger|anchor|patrol|chase|guard" a building block from the "Spiel" tab.
     bool simulateDrag(editor_window::Input& input, const std::string& asset, float x, float y) {
         DragListBox* list = assets_;
         int index = -1;
@@ -639,7 +643,7 @@ public:
             if (found != thingKinds_.end()) index = int(found - thingKinds_.begin());
         } else if (asset.rfind("game:", 0) == 0) {
             showTab(4); list = gameList_;
-            for (int i = 0; i < 5; ++i) if (asset.substr(5) == gameKinds_[i]) index = i;
+            for (int i = 0; i < 8; ++i) if (asset.substr(5) == gameKinds_[i]) index = i;
         } else {
             const auto found = std::find(assetIds_.begin(), assetIds_.end(), asset);
             if (found != assetIds_.end()) index = int(found - assetIds_.begin());
@@ -1498,16 +1502,17 @@ private:
     std::string thingPlacedName_;
 
     // ---- Reiter "Spiel": Bälle, Kisten und Auslöser-Zonen ----
-    static constexpr const char* gameKinds_[5] = {"ball", "box", "heavy", "trigger", "anchor"};
+    static constexpr const char* gameKinds_[8] = {"ball", "box", "heavy", "trigger", "anchor", "patrol", "chase", "guard"};
     void buildGameTab() {
         auto& g = tabPanel("SPIEL-BAUSTEINE");
         gameTab_ = &g;
         addLabel(g,{0,0,266,18},"In die 3D-Ansicht ziehen:",1.f);
         gameList_ = &g.add<DragListBox>(); gameList_->rect = {0,20,266,105}; gameList_->itemHeight = 21; gameList_->fontScale = 1.f;
-        gameList_->items = {"Ball (hüpft und rollt)", "Kiste (lässt sich schieben)", "Schwere Kiste", "Auslöser-Zone (unsichtbar)", "Halterung (bleibt fest)"};
+        gameList_->items = {"Ball (hüpft und rollt)", "Kiste (lässt sich schieben)", "Schwere Kiste", "Auslöser-Zone (unsichtbar)", "Halterung (bleibt fest)",
+                            "Wache (läuft hin und her)", "Jäger (verfolgt dich)", "Wächter (bleibt stehen)"};
         gameList_->selected = 0;
         gameList_->tooltip = "Halte einen Baustein mit der Maus fest und lass ihn in der 3D-Ansicht los.";
-        gameList_->canDrag = [](int item) { return item >= 0 && item < 5; };
+        gameList_->canDrag = [](int item) { return item >= 0 && item < 8; };
         gameList_->dragMoved = [this](int item, float x, float y) {
             dragPoint_ = pick(x, y);
             gamePreview_ = item;
@@ -1553,7 +1558,7 @@ private:
         gameWho_->tooltip = "Wer die Zone auslöst: du, ein Ball oder eine Kiste, oder alle";
         auto& place = button(g,{0,342,266,30},"In die Mitte stellen",[this]{
             const int item = gameList_->selected.get();
-            if (item < 0 || item >= 5) { say("Wähle zuerst einen Baustein in der Liste aus."); return; }
+            if (item < 0 || item >= 8) { say("Wähle zuerst einen Baustein in der Liste aus."); return; }
             math::Vec3 at{0,0,0};
             if (shownDungeon_)
                 for (const auto& room : shownDungeon_->level.rooms)
@@ -1587,8 +1592,10 @@ private:
             const int item = gameList_->selected.get();
             const bool moving = item >= 0 && item < 3;
             const bool trigger = item == 3;
+            const bool npc = item >= 5;
             gameBounce_->enabled = gameContinuous_->enabled = moving;
-            gameDrop_->enabled = !trigger;
+            gameDrop_->enabled = !trigger && !npc;
+            gameSize_->enabled = !npc;
             gameMessage_->enabled = gameOnce_->enabled = gameWho_->enabled = trigger;
         };
         gameList_->selected.onChanged().connect(updateBlockControls);
@@ -1620,9 +1627,10 @@ private:
         logicTemplate_ = &g.add<editor_style::ComboBox>(); logicTemplate_->rect = {0,292,266,26}; logicTemplate_->itemHeight = 22;
         logicTemplate_->fontScale = 1.f;
         logicTemplate_->items = {"Einsammeln: Zone gibt +1 Punkt", "Ziel: Zone = gewonnen", "Falle: Zone = verloren",
-                                 "Punkte-Ziel: ab Zahl gewonnen", "Countdown: Zahl Sekunden", "Begrüßung beim Start"};
+                                 "Punkte-Ziel: ab Zahl gewonnen", "Countdown: Zahl Sekunden", "Begrüßung beim Start",
+                                 "Gefangen: Figur berührt dich = verloren"};
         logicTemplate_->selected = 0;
-        logicTemplate_->tooltip = "Für Zonen-Vorlagen erst eine Auslöser-Zone in der Szene auswählen.";
+        logicTemplate_->tooltip = "Für Zonen-Vorlagen erst eine Auslöser-Zone, für \"Gefangen\" eine Figur in der Szene auswählen.";
         addLabel(g,{0,328,44,18},"Text",1.f);
         logicText_ = &g.add<ui::LineEdit>(); logicText_->rect = {46,324,220,26}; logicText_->maxLength = 120;
         logicText_->text = std::string("Geschafft!"); logicText_->selectAllOnFocus = true;
@@ -1674,6 +1682,9 @@ private:
         const bool isZone = std::any_of(session_.gameObjects().begin(), session_.gameObjects().end(),
             [&](const auto& object) { return object.placement == zone && object.trigger; });
         if (kind <= 2 && !isZone) { say("Wähle zuerst eine Auslöser-Zone in der Szene aus (Reiter \"Spiel\": Auslöser-Zone)."); return; }
+        const bool isNpc = std::any_of(session_.npcs().begin(), session_.npcs().end(),
+            [&](const auto& npc) { return npc.placement == zone; });
+        if (kind == 6 && !isNpc) { say("Wähle zuerst eine Figur in der Szene aus (Reiter \"Spiel\": Wache, Jäger oder Wächter)."); return; }
         const std::string text = logicText_->text.get();
         double number = 0;
         try { number = std::stod(logicNumber_->text.get()); } catch (...) { number = -1; }
@@ -1705,6 +1716,9 @@ private:
             steps.push_back("{\"tool\":\"logic_set_timer\",\"arguments\":{\"timer\":{\"id\":\"countdown\",\"seconds\":" + numberText(number) +
                             ",\"autostart\":true,\"hud\":true,\"label\":\"Zeit\"}}}");
             rule("countdown-end", R"({"event":"timer","source":"countdown"})", "", "[" + withText("lose", "Die Zeit ist um!") + "]");
+        } else if (kind == 6) {
+            rule("caught-" + zone, "{\"event\":\"npc_touch\",\"source\":" + jsonText(zone) + "}", "",
+                 "[" + withText("lose", "Erwischt!") + "]");
         } else {
             rule("welcome", R"({"event":"start"})", "", "[" + withText("message", "Los geht's!") + "]");
         }
@@ -3048,11 +3062,21 @@ private:
     }
 
     void placeGame(int item, math::Vec3 at) {
-        if (item < 0 || item >= 5) return;
+        if (item < 0 || item >= 8) return;
         const std::string kind = gameKinds_[item];
         auto args = objectJson();
         Json number; number.type = Json::Type::Number;
         auto round = [](double v) { return std::round(v*100.0)/100.0; };
+        if (item >= 5) { // NPC: behaviour only; tune speed and sight with npc_create on the console
+            args.obj["behavior"] = stringJson(kind);
+            Json translation; translation.type = Json::Type::Array;
+            for (float v : {at.x, at.y, at.z}) { number.number = round(double(v)); translation.arr.push_back(number); }
+            args.obj["translation"] = std::move(translation);
+            gamePlacedName_ = gameList_->items[std::size_t(item)].substr(0, gameList_->items[std::size_t(item)].find(" ("));
+            invoke("npc_create", args);
+            gamePlacedName_.clear();
+            return;
+        }
         const double size = round(gameSize_->value.get());
         Json sizes; sizes.type = Json::Type::Array;
         if (kind == "trigger") {
@@ -3147,6 +3171,15 @@ private:
             ? math::Vec3{0.85f,0.25f,0.2f} : s.mass >= 10.f ? math::Vec3{0.45f,0.42f,0.4f} : math::Vec3{0.72f,0.52f,0.3f}));
         return mesh;
     }
+    const fuhgl::render::Mesh& npcMeshFor(const fuhgame::project::GameNpc& npc) {
+        std::ostringstream key;
+        key << "npc/" << npc.behavior << '/' << npc.radius << '/' << npc.height;
+        auto found = bodyMeshes_.find(key.str());
+        if (found != bodyMeshes_.end()) return found->second;
+        auto& mesh = bodyMeshes_[key.str()];
+        mesh.setMeshData(fuhgame::runtime::NpcAgents::mesh(npc));
+        return mesh;
+    }
     /// Twelve thin bars along the edges of a trigger zone (bars_ is a unit cube).
     void addZoneEdges(const fuhgame::physics::Aabb& b, const fuhgl::render::Mesh& mesh, std::vector<fuhgl::render::DrawItem>& draws,
                       const fuhgame::physics::OrientedBox* oriented = nullptr) const {
@@ -3236,6 +3269,29 @@ private:
                 // Children can see instantly when a zone detects a pawn/ball.
                 const auto& outline = triggers.occupied(i) ? triggerOccupied_ : triggers.spent(i) ? triggerSpent_ : triggerBar_;
                 addZoneEdges(triggers.zone(i).bounds, outline, draws, triggers.zone(i).oriented ? &*triggers.zone(i).oriented : nullptr);
+            }
+        }
+        // NPCs: where they walk while playing, else at their place (preview while dragging).
+        if (const auto* npcs = running ? play.npcs() : nullptr) {
+            const auto* logic = play.logic();
+            for (std::size_t i = 0; i < npcs->count(); ++i) {
+                const auto& agent = npcs->agent(i);
+                if (logic && logic->hidden(agent.placement)) continue;
+                draws.push_back({&npcMeshFor(agent.npc),nullptr,math::translate(agent.feet)*math::rotateY(agent.yaw)});
+            }
+        }
+        for (const auto& npc : session_.npcs()) {
+            drawn.insert(npc.placement);
+            if (running) continue;
+            auto model = math::translate(npc.origin) * math::rotateY(npc.yaw);
+            if (auto delta = previewDelta(npc.placement)) model = *delta * model;
+            draws.push_back({&npcMeshFor(npc.npc),nullptr,model});
+            if (npc.placement == session_.selection())
+                draws.push_back({&selected_,nullptr,model*math::translate({0,0.02f,0})*
+                    math::scale(math::Vec3{float(npc.npc.radius)/0.5f, 0.02f/0.6f, float(npc.npc.radius)/0.5f})});
+            if (npc.npc.behavior == "patrol") { // where it walks to: a small post
+                const auto target = npc.origin + npc.npc.patrol;
+                draws.push_back({&spawnMarker_,nullptr,math::translate(target + math::Vec3{0,0.45f,0})});
             }
         }
         std::map<std::string, math::Vec3> restCenters;
@@ -3894,6 +3950,9 @@ private:
         if (name == "joint_set_motor" || name == "joint_set_slider_motor") return "Motor geändert! Drück Spielen und probiere es aus.";
         if (name == "game_joint_motor" || name == "game_joint_slider_motor") return "Motor im Spiel geändert.";
         if (name == "joint_delete") return "Verbindung gelöst. Beide Bausteine bleiben da.";
+        if (name == "npc_create")
+            return gamePlacedName_.empty() ? "Figur angelegt: " + result.at("asset").str + "."
+                : gamePlacedName_ + " hingestellt. Unter \"Spielregeln\" sagst du, was beim Berühren passiert.";
         if (name == "body_create" || name == "trigger_create")
             return gamePlacedName_.empty() ? "Baustein angelegt: " + result.at("asset").str + "."
                 : gamePlacedName_ + " hingestellt. Drück \"Spielen\" und schau, was passiert!";

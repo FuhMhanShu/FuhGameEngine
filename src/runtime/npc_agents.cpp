@@ -1,0 +1,473 @@
+#include <fuhgame/runtime/npc_agents.hpp>
+#include <fuhgame/runtime/play_objects.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <queue>
+#include <set>
+
+namespace fuhgame::runtime {
+namespace {
+using fuhgl::math::Vec2;
+using fuhgl::math::Vec3;
+
+bool fail(std::string& error, const std::string& message) { error = message; return false; }
+
+constexpr physics::LayerMask solid = physics::terrainLayer | physics::staticLayer;
+constexpr int dx[8] = {1, 1, 0, -1, -1, -1, 0, 1};
+constexpr int dz[8] = {0, 1, 1, 1, 0, -1, -1, -1};
+
+float flatDistance(Vec3 a, Vec3 b) { return std::hypot(a.x - b.x, a.z - b.z); }
+
+/// Ground under (x, z) from `top` down to `bottom`: flat enough and reached.
+bool probeGround(const physics::CollisionWorld& collision, float x, float z, float top, float bottom, float& height) {
+    physics::RayHit hit;
+    if (!collision.raycast({x, top, z}, {x, bottom, z}, hit, solid)) return false;
+    if (hit.fraction <= 0.f || std::abs(hit.normal.y) < 0.7f) return false;
+    height = hit.position.y;
+    return true;
+}
+
+bool blocked(const physics::CollisionWorld& collision, Vec3 a, Vec3 b) {
+    physics::RayHit hit;
+    return collision.raycast(a, b, hit, solid);
+}
+} // namespace
+
+const char* npcModeName(NpcMode mode) noexcept {
+    switch (mode) {
+    case NpcMode::Idle: return "idle";
+    case NpcMode::Patrol: return "patrol";
+    case NpcMode::Chase: return "chase";
+    case NpcMode::Search: return "search";
+    case NpcMode::Return: return "return";
+    }
+    return "idle";
+}
+
+// ---------------------------------------------------------------- NavGrid
+
+void NavGrid::clear() {
+    width_ = depth_ = 0;
+    walkable_ = 0;
+    ground_.clear();
+    links_.clear();
+    open_.clear();
+}
+
+bool NavGrid::build(const physics::CollisionWorld& collision, Vec2 minimum, Vec2 maximum, const std::vector<Vec3>& seeds,
+                    float radius, float height, std::string& error) {
+    clear();
+    if (!(maximum.x > minimum.x && maximum.y > minimum.y)) return fail(error, "Navigation area is empty");
+    width_ = std::min(maxSide, int(std::ceil((maximum.x - minimum.x) / cell)));
+    depth_ = std::min(maxSide, int(std::ceil((maximum.y - minimum.y) / cell)));
+    // Keep the area centred when it had to be cut down to maxSide.
+    const Vec2 middle{(minimum.x + maximum.x) * 0.5f, (minimum.y + maximum.y) * 0.5f};
+    origin_ = {middle.x - float(width_) * cell * 0.5f, middle.y - float(depth_) * cell * 0.5f};
+    const std::size_t total = std::size_t(width_) * std::size_t(depth_);
+    ground_.assign(total, 0.f);
+    links_.assign(total, 0);
+    open_.assign(total, 0);
+    std::vector<std::uint8_t> visited(total, 0);
+    const float head = std::max(0.3f, height - 0.05f);
+    const float wallLow = 0.5f, wallHigh = std::min(1.2f, height - 0.1f);
+
+    auto clearAt = [&](Vec3 c) {
+        if (blocked(collision, c + Vec3{0.f, 0.1f, 0.f}, c + Vec3{0.f, head, 0.f})) return false;
+        for (float y : {wallLow, wallHigh}) {
+            const Vec3 from = c + Vec3{0.f, y, 0.f};
+            for (int d = 0; d < 8; d += 2)
+                if (blocked(collision, from, from + Vec3{float(dx[d]) * radius, 0.f, float(dz[d]) * radius})) return false;
+        }
+        return true;
+    };
+
+    std::queue<std::pair<int, int>> pending;
+    for (const auto& seed : seeds) {
+        int x, z;
+        if (!cellAt(seed, x, z) || visited[index(x, z)]) continue;
+        const Vec3 c = center(x, z);
+        float g;
+        if (!probeGround(collision, c.x, c.z, seed.y + 1.0f, seed.y - 3.0f, g)) continue;
+        visited[index(x, z)] = 1;
+        ground_[index(x, z)] = g;
+        if (!clearAt({c.x, g, c.z})) continue;
+        open_[index(x, z)] = 1;
+        ++walkable_;
+        pending.push({x, z});
+    }
+    // Straight links first (flood fill), diagonals afterwards.
+    while (!pending.empty()) {
+        const auto [x, z] = pending.front();
+        pending.pop();
+        const float g = ground_[index(x, z)];
+        const Vec3 here = center(x, z);
+        for (int d = 0; d < 8; d += 2) {
+            const int nx = x + dx[d], nz = z + dz[d];
+            if (nx < 0 || nz < 0 || nx >= width_ || nz >= depth_) continue;
+            const std::size_t n = index(nx, nz);
+            const Vec3 there = center(nx, nz);
+            float ng;
+            if (visited[n]) {
+                if (!open_[n]) continue;
+                ng = ground_[n];
+            } else {
+                if (!probeGround(collision, there.x, there.z, g + maxStep + 0.15f, g - 1.5f, ng)) continue;
+                if (std::abs(ng - g) > maxStep) continue; // decided from another side later, maybe
+            }
+            if (std::abs(ng - g) > maxStep) continue;
+            bool wall = false;
+            for (float y : {wallLow, wallHigh})
+                if (blocked(collision, {here.x, g + y, here.z}, {there.x, ng + y, there.z})) { wall = true; break; }
+            if (wall) continue;
+            if (!visited[n]) {
+                visited[n] = 1;
+                ground_[n] = ng;
+                if (!clearAt({there.x, ng, there.z})) continue;
+                open_[n] = 1;
+                ++walkable_;
+                pending.push({nx, nz});
+            }
+            links_[index(x, z)] |= std::uint8_t(1u << d);
+            links_[n] |= std::uint8_t(1u << ((d + 4) % 8));
+        }
+    }
+    for (int z = 0; z < depth_; ++z)
+        for (int x = 0; x < width_; ++x)
+            for (int d = 1; d < 8; d += 2) {
+                const int a = (d + 7) % 8, b = (d + 1) % 8; // the two straight neighbours
+                if (!linked(x, z, a) || !linked(x, z, b)) continue;
+                if (!linked(x + dx[a], z + dz[a], b) || !linked(x + dx[b], z + dz[b], a)) continue;
+                links_[index(x, z)] |= std::uint8_t(1u << d);
+            }
+    error.clear();
+    return true;
+}
+
+bool NavGrid::walkable(int x, int z) const noexcept {
+    return x >= 0 && z >= 0 && x < width_ && z < depth_ && open_[index(x, z)];
+}
+float NavGrid::ground(int x, int z) const noexcept { return walkable(x, z) ? ground_[index(x, z)] : 0.f; }
+bool NavGrid::linked(int x, int z, int direction) const noexcept {
+    return x >= 0 && z >= 0 && x < width_ && z < depth_ && direction >= 0 && direction < 8 &&
+           (links_[index(x, z)] >> direction & 1u);
+}
+bool NavGrid::cellAt(Vec3 p, int& x, int& z) const noexcept {
+    if (width_ == 0 || !std::isfinite(p.x) || !std::isfinite(p.z)) return false;
+    x = int(std::floor((p.x - origin_.x) / cell));
+    z = int(std::floor((p.z - origin_.y) / cell));
+    return x >= 0 && z >= 0 && x < width_ && z < depth_;
+}
+Vec3 NavGrid::center(int x, int z) const noexcept {
+    const float y = x >= 0 && z >= 0 && x < width_ && z < depth_ ? ground_[index(x, z)] : 0.f;
+    return {origin_.x + (float(x) + 0.5f) * cell, y, origin_.y + (float(z) + 0.5f) * cell};
+}
+bool NavGrid::nearestWalkable(Vec3 p, int rings, int& x, int& z) const noexcept {
+    if (width_ == 0 || !std::isfinite(p.x) || !std::isfinite(p.z)) return false;
+    const int cx = int(std::floor((p.x - origin_.x) / cell)), cz = int(std::floor((p.z - origin_.y) / cell));
+    float best = 1e30f;
+    bool found = false;
+    for (int ring = 0; ring <= rings && !found; ++ring)
+        for (int oz = -ring; oz <= ring; ++oz)
+            for (int ox = -ring; ox <= ring; ++ox) {
+                if (std::max(std::abs(ox), std::abs(oz)) != ring || !walkable(cx + ox, cz + oz)) continue;
+                const Vec3 c = center(cx + ox, cz + oz);
+                const float d = flatDistance(c, p) + std::abs(c.y - p.y) * 0.5f;
+                if (d < best) { best = d; x = cx + ox; z = cz + oz; found = true; }
+            }
+    return found;
+}
+
+bool NavGrid::straight(int ax, int az, int bx, int bz) const noexcept {
+    // Walk the cells the segment crosses; every step must follow a link.
+    int x = ax, z = az;
+    const int sx = bx > ax ? 1 : -1, sz = bz > az ? 1 : -1;
+    const int ddx = std::abs(bx - ax), ddz = std::abs(bz - az);
+    int err = ddx - ddz;
+    while (x != bx || z != bz) {
+        const int e2 = 2 * err;
+        int stepX = 0, stepZ = 0;
+        if (e2 > -ddz) stepX = sx;
+        if (e2 < ddx) stepZ = sz;
+        int direction = -1;
+        for (int d = 0; d < 8; ++d)
+            if (dx[d] == stepX && dz[d] == stepZ) direction = d;
+        if (direction < 0 || !linked(x, z, direction)) return false;
+        if (stepX) err -= ddz;
+        if (stepZ) err += ddx;
+        x += stepX;
+        z += stepZ;
+    }
+    return true;
+}
+
+bool NavGrid::findPath(Vec3 from, Vec3 to, std::vector<Vec3>& path, std::size_t maxExpanded) const {
+    path.clear();
+    int sx, sz, gx, gz;
+    if (!nearestWalkable(from, 4, sx, sz) || !nearestWalkable(to, 4, gx, gz)) return false;
+    const std::size_t start = index(sx, sz), goal = index(gx, gz);
+    const std::size_t total = open_.size();
+    std::vector<float> cost(total, 1e30f);
+    std::vector<std::uint32_t> parent(total, ~0u);
+    std::vector<std::uint8_t> closed(total, 0);
+    auto heuristic = [&](int x, int z) {
+        const float ax = float(std::abs(x - gx)), az = float(std::abs(z - gz));
+        return (std::max(ax, az) + 0.41421356f * std::min(ax, az)) * cell;
+    };
+    using Item = std::pair<float, std::uint32_t>; // f, index (ties: lower index first)
+    std::priority_queue<Item, std::vector<Item>, std::greater<Item>> frontier;
+    cost[start] = 0.f;
+    frontier.push({heuristic(sx, sz), std::uint32_t(start)});
+    std::size_t expanded = 0;
+    bool reached = false;
+    while (!frontier.empty()) {
+        const auto current = frontier.top().second;
+        frontier.pop();
+        if (closed[current]) continue;
+        closed[current] = 1;
+        if (current == goal) { reached = true; break; }
+        if (++expanded > maxExpanded) return false;
+        const int x = int(current % std::uint32_t(width_)), z = int(current / std::uint32_t(width_));
+        for (int d = 0; d < 8; ++d) {
+            if (!linked(x, z, d)) continue;
+            const int nx = x + dx[d], nz = z + dz[d];
+            const std::size_t n = index(nx, nz);
+            if (closed[n]) continue;
+            const float step = (d % 2 ? 1.41421356f : 1.f) * cell + std::abs(ground_[n] - ground_[current]);
+            if (cost[current] + step < cost[n]) {
+                cost[n] = cost[current] + step;
+                parent[n] = current;
+                frontier.push({cost[n] + heuristic(nx, nz), std::uint32_t(n)});
+            }
+        }
+    }
+    if (!reached) return false;
+    std::vector<std::uint32_t> cells;
+    for (std::uint32_t c = std::uint32_t(goal); c != ~0u; c = parent[c]) {
+        cells.push_back(c);
+        if (c == start) break;
+    }
+    std::reverse(cells.begin(), cells.end());
+    // Straighten: keep a cell only where the straight walk from the last kept one breaks.
+    const auto cx = [&](std::size_t i) { return int(cells[i] % std::uint32_t(width_)); };
+    const auto cz = [&](std::size_t i) { return int(cells[i] / std::uint32_t(width_)); };
+    std::size_t anchor = 0;
+    path.push_back(center(cx(0), cz(0)));
+    for (std::size_t i = 2; i < cells.size(); ++i)
+        if (!straight(cx(anchor), cz(anchor), cx(i), cz(i))) {
+            anchor = i - 1;
+            path.push_back(center(cx(anchor), cz(anchor)));
+        }
+    if (cells.size() > 1) path.push_back(center(cx(cells.size() - 1), cz(cells.size() - 1)));
+    return true;
+}
+
+// ------------------------------------------------------------- NpcAgents
+
+void NpcAgents::clear() {
+    agents_.clear();
+    grid_.clear();
+}
+
+bool NpcAgents::build(const std::vector<project::PlacedNpc>& npcs, const physics::CollisionWorld& collision,
+                      std::string& error) {
+    clear();
+    if (npcs.empty()) { error.clear(); return true; }
+    Vec2 low{1e30f, 1e30f}, high{-1e30f, -1e30f};
+    float radius = 0.2f, height = 0.5f;
+    std::vector<Vec3> seeds;
+    std::set<std::string> placements;
+    for (const auto& placed : npcs) {
+        if (!project::validateGameNpc(placed.npc, error)) return false;
+        if (!placements.insert(placed.placement).second)
+            return fail(error, "Placement " + placed.placement + " has more than one npc.agent");
+        Agent agent;
+        agent.placement = placed.placement;
+        agent.npc = placed.npc;
+        agent.home = agent.feet = placed.origin;
+        agent.patrolPoint = placed.origin + placed.npc.patrol;
+        agent.yaw = placed.yaw;
+        agent.mode = placed.npc.behavior == "patrol" ? NpcMode::Patrol : NpcMode::Idle;
+        const float reach = float(placed.npc.sight) + 6.f;
+        for (const Vec3& p : {agent.home, agent.patrolPoint}) {
+            low = {std::min(low.x, p.x - reach), std::min(low.y, p.z - reach)};
+            high = {std::max(high.x, p.x + reach), std::max(high.y, p.z + reach)};
+        }
+        radius = std::max(radius, float(placed.npc.radius));
+        height = std::max(height, float(placed.npc.height));
+        seeds.push_back(agent.home);
+        agents_.push_back(std::move(agent));
+    }
+    if (!grid_.build(collision, low, high, seeds, radius, height, error)) return false;
+    // Stand every NPC on the grid's ground.
+    for (auto& agent : agents_) {
+        int x, z;
+        if (grid_.nearestWalkable(agent.feet, 4, x, z)) agent.feet.y = grid_.ground(x, z);
+    }
+    error.clear();
+    return true;
+}
+
+bool NpcAgents::walk(Agent& agent, const physics::CollisionWorld& collision, Vec3 goal, float stop, float seconds) {
+    if (flatDistance(agent.feet, goal) <= stop) { agent.path.clear(); return true; }
+    const bool moved = flatDistance(goal, agent.plannedGoal) > 1.f;
+    // A failed plan waits a second before the next try (no A* every tick).
+    if (agent.replan <= 0 || (!agent.path.empty() && moved) || (agent.path.empty() && moved && agent.replan < 45)) {
+        agent.plannedGoal = goal;
+        agent.next = 1;
+        if (grid_.findPath(agent.feet, goal, agent.path)) {
+            agent.replan = 30;
+            agent.path.back() = {goal.x, agent.path.back().y, goal.z};
+        } else {
+            agent.path.clear();
+            agent.replan = 60;
+        }
+    }
+    --agent.replan;
+    if (agent.path.empty()) return false;
+    float budget = float(agent.npc.speed) * seconds;
+    while (budget > 0.f && agent.next < agent.path.size()) {
+        Vec3 target = agent.path[agent.next];
+        // The final point is the goal itself, but never closer than `stop`.
+        const bool last = agent.next + 1 == agent.path.size();
+        const float remaining = flatDistance(agent.feet, target) - (last ? stop : 0.f);
+        if (remaining <= 1e-4f) { ++agent.next; if (last) break; continue; }
+        const float stepLength = std::min(budget, remaining);
+        const float length = flatDistance(agent.feet, target);
+        const Vec3 direction{(target.x - agent.feet.x) / length, 0.f, (target.z - agent.feet.z) / length};
+        agent.feet.x += direction.x * stepLength;
+        agent.feet.z += direction.z * stepLength;
+        agent.yaw = std::atan2(-direction.x, -direction.z);
+        budget -= stepLength;
+        if (stepLength >= remaining) ++agent.next;
+    }
+    // Follow the ground: a short ray first, the grid cell otherwise.
+    float g;
+    if (probeGround(collision, agent.feet.x, agent.feet.z, agent.feet.y + NavGrid::maxStep + 0.15f,
+                    agent.feet.y - 1.0f, g))
+        agent.feet.y = g;
+    else {
+        int x, z;
+        if (grid_.cellAt(agent.feet, x, z) && grid_.walkable(x, z)) agent.feet.y = grid_.ground(x, z);
+    }
+    return true;
+}
+
+void NpcAgents::tick(const physics::CollisionWorld& collision, Vec3 player, float playerRadius, float playerHeight,
+                     float seconds, const std::function<bool(const std::string&)>& hidden,
+                     std::vector<LogicZoneEvent>& touches) {
+    for (auto& agent : agents_) {
+        if (hidden && hidden(agent.placement)) { agent.sees = agent.touching = false; continue; }
+        const float reach = float(agent.npc.radius) + playerRadius;
+        const float distance = flatDistance(agent.feet, player);
+        agent.sees = false;
+        if (distance <= float(agent.npc.sight) && std::abs(player.y - agent.feet.y) < 3.f) {
+            const Vec3 eye = agent.feet + Vec3{0.f, float(agent.npc.height) * 0.85f, 0.f};
+            agent.sees = !blocked(collision, eye, player + Vec3{0.f, std::min(1.2f, playerHeight * 0.7f), 0.f});
+        }
+        if (agent.sees) agent.lastSeen = player;
+        const std::string& behavior = agent.npc.behavior;
+        if (behavior == "guard") {
+            if (agent.sees && distance > 1e-3f)
+                agent.yaw = std::atan2(-(player.x - agent.feet.x), -(player.z - agent.feet.z));
+            agent.mode = NpcMode::Idle;
+        } else {
+            if (agent.sees) agent.mode = NpcMode::Chase;
+            else if (agent.mode == NpcMode::Chase) agent.mode = NpcMode::Search;
+            switch (agent.mode) {
+            case NpcMode::Chase:
+                walk(agent, collision, player, reach * 0.9f, seconds);
+                break;
+            case NpcMode::Search:
+                if (!walk(agent, collision, agent.lastSeen, 0.25f, seconds) ||
+                    flatDistance(agent.feet, agent.lastSeen) <= 0.3f)
+                    agent.mode = NpcMode::Return;
+                break;
+            case NpcMode::Return: {
+                const Vec3 back = behavior == "patrol" && agent.leg == 1 ? agent.patrolPoint : agent.home;
+                if (!walk(agent, collision, back, 0.25f, seconds) || flatDistance(agent.feet, back) <= 0.3f)
+                    agent.mode = behavior == "patrol" ? NpcMode::Patrol : NpcMode::Idle;
+                break;
+            }
+            case NpcMode::Patrol: {
+                const Vec3 target = agent.leg == 1 ? agent.patrolPoint : agent.home;
+                const bool reachable = walk(agent, collision, target, 0.25f, seconds);
+                // Arrived, or the point cannot be reached: walk to the other one.
+                if (flatDistance(agent.feet, target) <= 0.3f) { agent.leg = 1 - agent.leg; agent.replan = 0; }
+                else if (!reachable) agent.leg = 1 - agent.leg;
+                break;
+            }
+            case NpcMode::Idle:
+                break;
+            }
+        }
+        const bool overlap = player.y < agent.feet.y + float(agent.npc.height) && player.y + playerHeight > agent.feet.y;
+        const bool touching = overlap && distance <= reach + 0.1f;
+        if (touching && !agent.touching) touches.push_back({agent.placement, true, true});
+        agent.touching = touching;
+    }
+}
+
+fuhgl::render::MeshData NpcAgents::mesh(const project::GameNpc& npc) {
+    const Vec3 color = npc.behavior == "chase" ? Vec3{0.78f, 0.16f, 0.14f}
+                     : npc.behavior == "guard" ? Vec3{0.45f, 0.25f, 0.7f} : Vec3{0.22f, 0.36f, 0.66f};
+    physics::BodySettings body;
+    body.shape = physics::BodyShape::Capsule;
+    const float r = float(npc.radius), h = float(npc.height);
+    body.halfExtents = {r, h * 0.5f, r};
+    auto data = PlayObjects::bodyMesh(body, color);
+    constexpr int stride = fuhgl::render::MeshData::kFloatsPerVertex;
+    for (std::size_t v = 0; v < data.vertices.size(); v += stride) data.vertices[v + 1] += h * 0.5f;
+    // Visor: a pale band in front of the head shows where it looks.
+    auto visor = fuhgl::render::shapes::boxData({r * 0.6f, std::max(0.05f, h * 0.05f), r * 0.25f}, {0.95f, 0.92f, 0.8f});
+    const auto base = unsigned(data.vertexCount());
+    for (std::size_t v = 0; v < visor.vertices.size(); v += stride) {
+        visor.vertices[v + 1] += h * 0.82f;
+        visor.vertices[v + 2] -= r * 0.85f;
+    }
+    if (visor.indices.empty())
+        for (unsigned i = 0; i < unsigned(visor.vertexCount()); ++i) visor.indices.push_back(i);
+    if (data.indices.empty())
+        for (unsigned i = 0; i < base; ++i) data.indices.push_back(i);
+    data.vertices.insert(data.vertices.end(), visor.vertices.begin(), visor.vertices.end());
+    for (unsigned index : visor.indices) data.indices.push_back(base + index);
+    return data;
+}
+
+std::vector<NpcState> NpcAgents::states() const {
+    std::vector<NpcState> out;
+    for (const auto& a : agents_) out.push_back({a.placement, a.feet, a.yaw, a.mode, a.leg, a.lastSeen, a.touching});
+    return out;
+}
+
+bool NpcAgents::canRestore(const std::vector<NpcState>& states, std::string& error) const {
+    if (states.size() != agents_.size()) return fail(error, "The save game has a different number of NPCs");
+    for (std::size_t i = 0; i < states.size(); ++i) {
+        if (states[i].placement != agents_[i].placement) return fail(error, "The save game names another NPC: " + states[i].placement);
+        const auto& f = states[i].feet;
+        if (!std::isfinite(f.x) || !std::isfinite(f.y) || !std::isfinite(f.z) || !std::isfinite(states[i].yaw))
+            return fail(error, "NPC position is not finite: " + states[i].placement);
+    }
+    error.clear();
+    return true;
+}
+
+bool NpcAgents::restore(const std::vector<NpcState>& states, std::string& error) {
+    if (!canRestore(states, error)) return false;
+    for (std::size_t i = 0; i < states.size(); ++i) {
+        auto& a = agents_[i];
+        a.feet = states[i].feet;
+        a.yaw = states[i].yaw;
+        a.mode = states[i].mode;
+        a.leg = states[i].leg == 0 ? 0 : 1;
+        a.lastSeen = states[i].lastSeen;
+        a.touching = states[i].touching;
+        a.sees = false;
+        a.path.clear();
+        a.next = 0;
+        a.replan = 0;
+    }
+    return true;
+}
+
+} // namespace fuhgame::runtime

@@ -48,6 +48,7 @@ struct LogicTimer {
 /// What starts a rule.
 ///  - "start": once, on the first tick of a play run (source empty)
 ///  - "zone_enter" / "zone_exit": a trigger zone of placement `source`
+///  - "npc_touch": the NPC ("npc.agent") of placement `source` touched the player
 ///  - "timer": timer `source` ran out
 ///  - "variable": variable `source` changed its value
 struct LogicEvent {

@@ -248,6 +248,8 @@ struct PlaySession::State {
     PlayObjects objects;
     PlayAudio audio;
     GameLogic logic;
+    NpcAgents npcs;
+    std::vector<project::PlacedNpc> placedNpcs; ///< built once the collision around them exists
     std::map<std::string, Vec3> anchors; ///< placement ID -> level position (teleport targets)
     std::vector<std::pair<std::string, std::size_t>> propBoxes; ///< placement, static box (hidden props stop colliding)
     std::string projectId, levelId, fingerprint; ///< what a save game of this run belongs to
@@ -340,13 +342,16 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
     fuhglgraphics::assets::AssetDatabase database;
     std::vector<project::PlacedGameObject> gameObjects;
     std::vector<project::PlacedAudioSource> audioSources;
+    std::vector<project::PlacedNpc> npcs;
     if (!project::registerSceneTransform(schemas, factories, error) || !project::registerPeriodProp(schemas, error) ||
         !project::registerGameComponents(schemas, error) ||
         !project::instantiateLevel(level, manifest, generators, schemas, root, database, factories,
                                    state->bindings, state->graph, state->level, error) ||
         !project::bakeLevelPeriodProps(state->registry, state->level, state->props, error) ||
         !project::collectGameObjects(state->registry, state->level, gameObjects, error) ||
-        !project::collectAudioSources(state->registry, state->level, audioSources, error)) return false;
+        !project::collectAudioSources(state->registry, state->level, audioSources, error) ||
+        !project::collectNpcs(state->registry, state->level, npcs, error)) return false;
+    state->placedNpcs = std::move(npcs);
     // Period props block as their world-space bounds (static boxes).
     const auto addPropBoxes = [&](physics::CollisionWorld& collision) {
         for (const auto& prop : state->props) {
@@ -375,7 +380,8 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
         }
     if (state->dungeon) {
         if (!buildDungeonCollision(*state->dungeon, state->collision, error) ||
-            !state->doors.build(*state->dungeon, state->collision, error) || !addPropBoxes(state->collision)) return false;
+            !state->doors.build(*state->dungeon, state->collision, error) || !addPropBoxes(state->collision) ||
+            !state->npcs.build(state->placedNpcs, state->collision, error)) return false;
         auto& node = state->graph.createChild("player");
         state->playerNode = &node;
         if (audioEnabled_ && !state->audio.build(root, manifest, audioSources, audioDevice_, error, worldAudio)) return false;
@@ -424,7 +430,7 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
     state_->player = state_->registry.create();
     node.translation = state_->spawn.feet;
     if (!state_->bindings.bind(state_->player, node) || !state_->registry.emplace<Motion>(state_->player, Motion{}) ||
-        !streamChunks(error)) {
+        !streamChunks(error) || !state_->npcs.build(state_->placedNpcs, state_->collision, error)) {
         if (error.empty()) error = "Cannot create the player entity";
         stop();
         return false;
@@ -450,8 +456,15 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
     if (!state.objects.tickPlayer(state.collision, controller_, character, playing ? input.move : fuhgl::math::Vec2{0.f, 0.f},
                                   playing && input.jump, static_cast<float>(seconds), state.ticks + 1))
         return fail(error, "Character/body step failed (including blocked platform carry)");
+    auto events = state.objects.logicZoneEvents();
+    {
+        const auto& c = controller_.settings();
+        const GameLogic& logic = state.logic;
+        state.npcs.tick(state.collision, character.feet, c.radius, c.height, static_cast<float>(seconds),
+                        [&logic](const std::string& placement) { return logic.hidden(placement); }, events);
+    }
     LogicRequests requests;
-    state.logic.tick(state.ticks + 1, seconds, state.objects.logicZoneEvents(), requests);
+    state.logic.tick(state.ticks + 1, seconds, events, requests);
     for (const auto& servo : requests.servos) {
         std::string ignored; // a joint that broke or has a motor simply does not follow
         state.objects.setJointServoTarget(servo.first, servo.second, ignored);
@@ -498,6 +511,7 @@ bool PlaySession::save(SaveGame& output, std::string& error) const {
     output.projectId = state_->projectId;
     output.levelId = state_->levelId;
     output.levelFingerprint = state_->fingerprint;
+    output.npcs = state_->npcs.states();
     return true;
 }
 
@@ -510,8 +524,10 @@ bool PlaySession::load(const SaveGame& save, std::string& error) {
         return fail(error, "The level was changed since this game was saved");
     auto* motion = state.registry.get<Motion>(state.player);
     if (!motion) return fail(error, "Player entity is gone");
+    if (!save.npcs.empty() && !state.npcs.canRestore(save.npcs, error)) return false;
     if (!applySaveGame(save, state.objects, state.collision, state.logic, state.dungeon ? &state.doors : nullptr, error))
         return false;
+    if (!save.npcs.empty() && !state.npcs.restore(save.npcs, error)) return false;
     state.refreshHidden();
     if (state.dungeon)
         for (std::size_t d = 0; d < state.doors.count(); ++d) state.doors.setOpen(d, save.doors[d], state.collision);
@@ -529,6 +545,7 @@ bool PlaySession::load(const SaveGame& save, std::string& error) {
     return streamChunks(error);
 }
 
+const NpcAgents* PlaySession::npcs() const noexcept { return state_ ? &state_->npcs : nullptr; }
 const GameLogic* PlaySession::logic() const noexcept { return state_ ? &state_->logic : nullptr; }
 GameOutcome PlaySession::outcome() const noexcept { return state_ ? state_->logic.outcome() : GameOutcome::Playing; }
 bool PlaySession::setLogicValue(const std::string& variable, double value, std::string& error) {

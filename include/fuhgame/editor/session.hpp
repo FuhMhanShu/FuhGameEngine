@@ -61,6 +61,8 @@ public:
     const std::vector<project::PlacedPeriodProp>& periodProps() const;
     /// Bodies and trigger zones (physics.body, trigger.zone) of the current document.
     const std::vector<project::PlacedGameObject>& gameObjects() const;
+    /// NPCs ("npc.agent") of the current document at their rest pose.
+    const std::vector<project::PlacedNpc>& npcs() const;
 
     /// The single command dispatcher. IDs, not runtime handles or paths,
     /// are accepted. Every document mutation, including a command_batch

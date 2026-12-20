@@ -65,6 +65,7 @@ jobs:
           timeout 60 ./build/fuhgame_player examples/physics_hinges --once
           timeout 60 ./build/fuhgame_player examples/physics_domino --once
           timeout 60 ./build/fuhgame_player examples/treasure_hunt --once
+          timeout 60 ./build/fuhgame_player examples/night_watch --once
       - name: Render FuhGameEditor and verify AI command parity
         if: matrix.os == 'ubuntu-latest'
         env:

@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "id": "watchman",
+  "entities": [
+    {"id": "base", "parent": null, "components": [
+      {"type": "scene.transform", "version": 1, "fields": {}},
+      {"type": "npc.agent", "version": 1, "fields": {"behavior": "patrol", "speed": 1.6, "sight": 6, "patrol": [12, 0, 0], "radius": 0.4, "height": 1.8}}
+    ]}
+  ]
+}

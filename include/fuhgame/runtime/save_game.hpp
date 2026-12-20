@@ -2,13 +2,14 @@
 
 /// @file save_game.hpp
 /// @brief Save games of a play run (M9 basis): the player, the dynamic bodies,
-/// trigger zones, dungeon doors and the rule state (variables, timers, hidden
+/// trigger zones, dungeon doors, NPCs and the rule state (variables, timers, hidden
 /// things, outcome) as a versioned JSON file. A save belongs to one level as it
 /// was when saved (`levelFingerprint`); loading it into a changed level is refused.
 /// Not saved: joint fractures and motors set by hand at run time, sounds.
 
 #include <fuhgame/project/level.hpp>
 #include <fuhgame/runtime/game_logic.hpp>
+#include <fuhgame/runtime/npc_agents.hpp>
 #include <fuhgame/runtime/play_objects.hpp>
 
 #include <cstdint>
@@ -31,6 +32,7 @@ struct SaveGame {
     std::vector<Zone> zones;                 ///< in PlayObjects trigger order
     std::vector<bool> doors;                 ///< open flags of dungeon doors
     fuhglgraphics::io::Json logic;           ///< GameLogic::snapshot()
+    std::vector<NpcState> npcs;              ///< NPC places and modes ("npcs", only written when there are any)
 };
 
 /// Short hex hash of the encoded level document; changes with every edit.

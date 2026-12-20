@@ -170,6 +170,16 @@ Json toolCatalog() {
         "in play and listed by game_state. The node origin is the bottom center. With translation it is also placed. One undo step.",
         schema(obj({{"size", size}, {"once", boolType}, {"message", obj({{"type", str("string")}, {"maxLength", numberValue(200)}})},
             {"who", enumOf({str("player"), str("things"), str("any")})}, {"id", id}, {"translation", triple}}), arrayValue()));
+    add("npc_create", "Create an NPC prefab (npc.agent) as prefabs/game/<behavior>-<n>.json and register it. behavior: patrol "
+        "(walks between its place and place + patrol, chases the player it sees, then goes back), chase (waits until it sees "
+        "the player, then chases) or guard (stays and faces the player). speed m/s, sight m (needs a free line of sight), "
+        "radius/height m. NPCs walk on a 0.5 m navigation grid built at play start around them (sight + 6 m) and do not "
+        "push or block the player; touching the player starts rules with when.event npc_touch (source = placement). "
+        "The node origin is the feet. With translation it is also placed. One undo step.",
+        schema(obj({{"behavior", enumOf({str("patrol"), str("chase"), str("guard")})}, {"speed", number(0.5, 8)},
+            {"sight", number(1, 60)}, {"patrol", obj({{"type", str("array")}, {"items", number(-100, 100)},
+            {"minItems", numberValue(3)}, {"maxItems", numberValue(3)}})}, {"radius", number(0.2, 2)},
+            {"height", number(0.5, 4)}, {"id", id}, {"translation", triple}}), arrayValue()));
     const auto step = obj({{"type", str("object")}, {"properties", obj({{"tool", obj({{"type", str("string")},
         {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground"), str("level_place"), str("world_set_dungeon"), str("world_clear"), str("level_set_camera"), str("dungeon_room_override"), str("dungeon_spawn_rules"), str("joint_create"), str("joint_set_geometry"), str("joint_delete"), str("joint_set_motor"), str("joint_set_slider_motor"),str("joint_set_servo"),str("joint_set_spring"),str("joint_set_break"),str("body_set_properties"),str("body_set_collider"),str("body_set_material"),str("material_set_preset")})}})}, {"arguments", obj({{"type", str("object")}})}})},
         {"required", arr({str("tool")})}, {"additionalProperties", boolean(false)}});
@@ -243,7 +253,7 @@ Json toolCatalog() {
         "with placements, joint and a fix hint.", empty);
     add("game_stop", "Stop the play run and release all runtime entities and colliders.", empty);
     add("game_state", "Read play state: running, paused, ticks, player position, collision chunks, entities, "
-        "doors, characterCollider, audio (only when sound is on: sources with placement, sound, bus, position, distance and occlusion 0..1), bodies (backend, total, moving, impacts, the first 64 with placement, center, orientation quaternion XYZW, grounded, ccd requested, ccdActive effective), anchors (stationary placement and center), joints (active, angleDegrees, angularSpeedDegreesPerSecond, authored motor and runtimeMotor; displacementMeters, linearSpeedMetersPerSecond, authored sliderMotor and runtimeSliderMotor; authored servo and runtimeServo with target and actions; ball pivotA/pivotB/pivotErrorMeters; spring SI settings plus measured displacementMeters and linearSpeedMetersPerSecond; breakLimits, broken, load), jointBreakEvents (all fractures this play session, stable IDs, tick, measured N/Nm, exceeded flags), trigger zones (fired, inside), triggerEvents (enter/stay/exit of the latest tick), the last trigger messages and, for a level with rules, logic (outcome playing/won/lost, outcomeText, values, timers, hud lines, notices, hidden placements, overflowed).", empty);
+        "doors, characterCollider, audio (only when sound is on: sources with placement, sound, bus, position, distance and occlusion 0..1), bodies (backend, total, moving, impacts, the first 64 with placement, center, orientation quaternion XYZW, grounded, ccd requested, ccdActive effective), anchors (stationary placement and center), joints (active, angleDegrees, angularSpeedDegreesPerSecond, authored motor and runtimeMotor; displacementMeters, linearSpeedMetersPerSecond, authored sliderMotor and runtimeSliderMotor; authored servo and runtimeServo with target and actions; ball pivotA/pivotB/pivotErrorMeters; spring SI settings plus measured displacementMeters and linearSpeedMetersPerSecond; breakLimits, broken, load), jointBreakEvents (all fractures this play session, stable IDs, tick, measured N/Nm, exceeded flags), trigger zones (fired, inside), triggerEvents (enter/stay/exit of the latest tick), the last trigger messages, npcs (placement, behavior, mode idle/patrol/chase/search/return, feet, yawDegrees, sees, touching, pathPoints) with navigation (cellMeters, width, depth, walkable cells) and, for a level with rules, logic (outcome playing/won/lost, outcomeText, values, timers, hud lines, notices, hidden placements, overflowed).", empty);
     const auto anyObject = obj({{"type", str("object")}});
     add("logic_get", "Read the game rules of the level: variables (id, initial, label, hud, min, max), timers (id, seconds, "
         "repeat, autostart, hud, label), rules (id, when {event, source}, if [conditions], then [actions], once) and a German "
@@ -254,11 +264,11 @@ Json toolCatalog() {
     add("logic_set_timer", "Add or replace (same id) a countdown: {\"id\":\"clock\",\"seconds\":60,\"autostart\":true,"
         "\"hud\":true,\"label\":\"Zeit\",\"repeat\":false}. Running out fires the event timer. Undoable.",
         schema(obj({{"timer", anyObject}}), arr({str("timer")})));
-    add("logic_set_rule", "Add or replace (same id) a rule. when.event: start, zone_enter, zone_exit (source = trigger "
+    add("logic_set_rule", "Add or replace (same id) a rule. when.event: start, zone_enter, zone_exit, npc_touch (source = trigger or NPC "
         "placement), timer (source = timer), variable (source = variable, runs when it changes). if: up to 8 "
         "{variable, compare (== != < <= > >=), value}. then: 1..16 actions {do, target, value, text}: set/add (target "
         "variable, value), message (text), timer_start/timer_stop (target timer), win/lose (optional text), hide/show "
-        "(target placement: look and trigger zones), teleport (target placement), servo (target joint, value = degrees or "
+        "(target placement: look, trigger zones and NPC), teleport (target placement), servo (target joint, value = degrees or "
         "metres). once: run at most one time per play. Example: {\"id\":\"coin1\",\"when\":{\"event\":\"zone_enter\","
         "\"source\":\"coin1\"},\"then\":[{\"do\":\"add\",\"target\":\"coins\",\"value\":1},{\"do\":\"hide\","
         "\"target\":\"coin1\"}]}. Undoable.", schema(obj({{"rule", anyObject}}), arr({str("rule")})));

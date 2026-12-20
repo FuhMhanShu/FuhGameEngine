@@ -108,6 +108,7 @@ struct Session::Runtime {
     LevelInstance instance;
     std::vector<PlacedPeriodProp> props;
     std::vector<PlacedGameObject> games;
+    std::vector<PlacedNpc> npcs;
 };
 /// One undoable project edit: complete before/after snapshots of the level
 /// document and manifest (no runtime handles), plus the selection at both
@@ -168,6 +169,7 @@ bool Session::prepare(const State& state, const std::filesystem::path& root,
                           candidate->bindings, candidate->graph, candidate->instance, error) ||
         !bakeLevelPeriodProps(candidate->registry, candidate->instance, candidate->props, error) ||
         !collectGameObjects(candidate->registry, candidate->instance, candidate->games, error) ||
+        !collectNpcs(candidate->registry, candidate->instance, candidate->npcs, error) ||
         !fuhgame::runtime::PlayObjects::validateJoints(candidate->games, state.level.joints, error)) return false;
     if (state.level.world && state.level.world->kind == LevelWorldKind::Dungeon) {
         auto encoded = io::writeJson(dungeonDocumentJson(*state.level.world), 0);
@@ -270,6 +272,10 @@ const std::vector<PlacedPeriodProp>& Session::periodProps() const {
 const std::vector<PlacedGameObject>& Session::gameObjects() const {
     static const std::vector<PlacedGameObject> none;
     return runtime_ ? runtime_->games : none;
+}
+const std::vector<PlacedNpc>& Session::npcs() const {
+    static const std::vector<PlacedNpc> none;
+    return runtime_ ? runtime_->npcs : none;
 }
 std::vector<std::string> Session::entityIds(const std::string& id) const {
     std::vector<std::string> ids;
@@ -1091,9 +1097,11 @@ bool Session::propCreate(const Json& args, Json& response, std::string& error) {
 bool Session::gameCreate(const std::string& tool, const Json& args, Json& response, std::string& error) {
     namespace fs = std::filesystem;
     const bool isBody = tool == "body_create";
+    const bool isNpc = tool == "npc_create";
     if (!args.isObject()) return fail(error, tool + ": arguments must be an object");
     const std::set<std::string> allowed = isBody
         ? std::set<std::string>{"shape", "size", "mass", "bounce", "friction", "ccd", "stationary", "id", "translation"}
+        : isNpc ? std::set<std::string>{"behavior", "speed", "sight", "patrol", "radius", "height", "id", "translation"}
         : std::set<std::string>{"size", "once", "message", "who", "id", "translation"};
     for (const auto& member : args.obj)
         if (!allowed.count(member.first)) return fail(error, tool + ": unknown argument " + member.first);
@@ -1118,7 +1126,23 @@ bool Session::gameCreate(const std::string& tool, const Json& args, Json& respon
     const auto vec = [](const std::array<double, 3>& v) { return vector({v[0], v[1], v[2]}); };
     std::string base;
     Json fields;
-    if (isBody) {
+    if (isNpc) {
+        GameNpc npc;
+        if (args.contains("behavior")) {
+            if (!args.at("behavior").isString()) return fail(error, "npc_create: behavior must be patrol, chase or guard");
+            npc.behavior = args.at("behavior").str;
+        }
+        if (!number("speed", npc.speed) || !number("sight", npc.sight) || !number("radius", npc.radius) ||
+            !number("height", npc.height)) return false;
+        std::array<double, 3> patrol{4.0, 0.0, 0.0};
+        if (args.contains("patrol") && !three("patrol", patrol)) return false;
+        npc.patrol = {float(patrol[0]), float(patrol[1]), float(patrol[2])};
+        if (!validateGameNpc(npc, error)) return fail(error, "npc_create: " + error.substr(error.find(':') + 2));
+        base = npc.behavior;
+        fields = object({{"behavior", stringValue(npc.behavior)}, {"speed", numberValue(npc.speed)},
+                         {"sight", numberValue(npc.sight)}, {"patrol", vec(patrol)}, {"radius", numberValue(npc.radius)},
+                         {"height", numberValue(npc.height)}});
+    } else if (isBody) {
         GameBody body;
         if (!args.contains("shape") || !args.at("shape").isString()) return fail(error, "body_create: shape (box, ball, capsule or cylinder) is required");
         body.shape = args.at("shape").str;
@@ -1165,7 +1189,8 @@ bool Session::gameCreate(const std::string& tool, const Json& args, Json& respon
     }
     auto components = arrayValue();
     components.arr.push_back(object({{"type", stringValue("scene.transform")}, {"version", numberValue(1)}, {"fields", objectValue()}}));
-    components.arr.push_back(object({{"type", stringValue(isBody ? "physics.body" : "trigger.zone")}, {"version", numberValue(1)},
+    components.arr.push_back(object({{"type", stringValue(isBody ? "physics.body" : isNpc ? "npc.agent" : "trigger.zone")},
+                                     {"version", numberValue(1)},
                                      {"fields", fields}}));
     auto entities = arrayValue();
     entities.arr.push_back(object({{"id", stringValue("base")}, {"parent", Json{}}, {"components", components}}));
@@ -1381,6 +1406,24 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
                 messages.arr.push_back(object({{"tick", numberValue(double(all[i].tick))},
                     {"placement", stringValue(all[i].placement)}, {"text", stringValue(all[i].text)}}));
             result.obj["messages"] = std::move(messages);
+        }
+        if (const auto* npcs = play_.npcs(); npcs && npcs->count()) {
+            auto list = arrayValue();
+            const auto round2 = [](float v) { return numberValue(std::round(double(v) * 100.0) / 100.0); };
+            for (std::size_t i = 0; i < npcs->count(); ++i) {
+                const auto& a = npcs->agent(i);
+                auto feet = arrayValue();
+                feet.arr = {round2(a.feet.x), round2(a.feet.y), round2(a.feet.z)};
+                list.arr.push_back(object({{"placement", stringValue(a.placement)}, {"behavior", stringValue(a.npc.behavior)},
+                    {"mode", stringValue(runtime::npcModeName(a.mode))}, {"feet", feet},
+                    {"yawDegrees", numberValue(std::round(double(a.yaw) * 1800.0 / 3.14159265358979) / 10.0)},
+                    {"sees", boolean(a.sees)}, {"touching", boolean(a.touching)},
+                    {"pathPoints", numberValue(double(a.path.size() > a.next ? a.path.size() - a.next : 0))}}));
+            }
+            result.obj["npcs"] = std::move(list);
+            result.obj["navigation"] = object({{"cellMeters", numberValue(runtime::NavGrid::cell)},
+                {"width", numberValue(npcs->grid().width())}, {"depth", numberValue(npcs->grid().depth())},
+                {"walkable", numberValue(double(npcs->grid().walkableCount()))}});
         }
         if (const auto* logic = play_.logic(); logic && !logic->empty()) {
             auto values = objectValue(), timers = objectValue(), hud = arrayValue(), notices = arrayValue(), hidden = arrayValue();
@@ -1832,7 +1875,7 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         if (!geoImport(args, response, error)) return false;
     } else if (tool == "prop_create") {
         if (!propCreate(args, response, error)) return false;
-    } else if (tool == "body_create" || tool == "trigger_create") {
+    } else if (tool == "body_create" || tool == "trigger_create" || tool == "npc_create") {
         if (!gameCreate(tool, args, response, error)) return false;
     } else if (tool == "prop_catalog" && exactFields(args, {"era"}) && args.at("era").isString()) {
         const auto kinds = periodPropKinds(args.at("era").str);

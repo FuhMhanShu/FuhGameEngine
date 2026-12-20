@@ -108,7 +108,7 @@ void GameLogic::tick(std::uint64_t tick, double seconds, const std::vector<Logic
     std::vector<Event> queue;
     if (!started_) { started_ = true; queue.push_back({"start", ""}); }
     for (const auto& zone : zones)
-        if (!hidden_.count(zone.placement)) queue.push_back({zone.enter ? "zone_enter" : "zone_exit", zone.placement});
+        if (!hidden_.count(zone.placement)) queue.push_back({zone.npc ? "npc_touch" : zone.enter ? "zone_enter" : "zone_exit", zone.placement});
     for (const auto& spec : logic_.timers) {
         auto& timer = timers_[spec.id];
         if (!timer.running) continue;

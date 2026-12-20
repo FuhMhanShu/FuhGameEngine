@@ -84,7 +84,7 @@ const LogicRule* LevelLogic::rule(const std::string& id) const noexcept {
 }
 
 bool validLogicEvent(const std::string& name) noexcept {
-    return name == "start" || name == "zone_enter" || name == "zone_exit" || name == "timer" || name == "variable";
+    return name == "start" || name == "zone_enter" || name == "zone_exit" || name == "npc_touch" || name == "timer" || name == "variable";
 }
 bool validLogicCompare(const std::string& name) noexcept {
     return name == "==" || name == "!=" || name == "<" || name == "<=" || name == ">" || name == ">=";
@@ -305,9 +305,9 @@ bool validateLevelLogic(const LevelLogic& logic, const std::set<std::string>& pl
         if (!validId(r.id) || !rules.insert(r.id).second) return fail(error, "Invalid or duplicate logic rule: " + r.id);
         const auto& e = r.when;
         if (!validLogicEvent(e.event))
-            return fail(error, what + "unknown event " + e.event + " (start, zone_enter, zone_exit, timer, variable)");
+            return fail(error, what + "unknown event " + e.event + " (start, zone_enter, zone_exit, npc_touch, timer, variable)");
         if (e.event == "start" && !e.source.empty()) return fail(error, what + "start has no source");
-        if ((e.event == "zone_enter" || e.event == "zone_exit") && !placements.count(e.source))
+        if ((e.event == "zone_enter" || e.event == "zone_exit" || e.event == "npc_touch") && !placements.count(e.source))
             return fail(error, what + "zone \"" + e.source + "\" is not a placement of this level");
         if (e.event == "timer" && !timers.count(e.source) && !logic.timer(e.source))
             return fail(error, what + "unknown timer \"" + e.source + "\"");
@@ -352,7 +352,7 @@ std::size_t forget(LevelLogic& logic, const std::string& id, bool placement) {
     const auto before = logic.rules.size();
     logic.rules.erase(std::remove_if(logic.rules.begin(), logic.rules.end(), [&](const LogicRule& r) {
         return r.actions.empty() ||
-               (placement && (r.when.event == "zone_enter" || r.when.event == "zone_exit") && r.when.source == id);
+               (placement && (r.when.event == "zone_enter" || r.when.event == "zone_exit" || r.when.event == "npc_touch") && r.when.source == id);
     }), logic.rules.end());
     return changed + (before - logic.rules.size());
 }
@@ -367,6 +367,7 @@ std::string describeLogicRule(const LogicRule& rule) {
     if (e.event == "start") out += "das Spiel startet";
     else if (e.event == "zone_enter") out += "jemand \"" + e.source + "\" betritt";
     else if (e.event == "zone_exit") out += "jemand \"" + e.source + "\" verlässt";
+    else if (e.event == "npc_touch") out += "\"" + e.source + "\" den Spieler berührt";
     else if (e.event == "timer") out += "Zeit \"" + e.source + "\" abläuft";
     else if (e.event == "variable") out += "sich \"" + e.source + "\" ändert";
     else out += e.event;

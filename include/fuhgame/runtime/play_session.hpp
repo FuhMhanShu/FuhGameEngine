@@ -6,6 +6,7 @@
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgame/project/period_prop.hpp>
 #include <fuhgame/runtime/game_logic.hpp>
+#include <fuhgame/runtime/npc_agents.hpp>
 #include <fuhgame/runtime/play_audio.hpp>
 #include <fuhgame/runtime/play_objects.hpp>
 #include <fuhgame/runtime/save_game.hpp>
@@ -175,6 +176,8 @@ public:
     bool setJointServo(const std::string& id, const std::optional<project::LevelServo>& servo, std::string& error);
     bool setJointSliderMotor(const std::string& id, const std::optional<project::LevelSliderMotor>& motor, std::string& error);
     bool setJointMotor(const std::string& id, const std::optional<project::LevelMotor>& motor, std::string& error);
+    /// NPCs ("npc.agent") and their navigation grid; null when stopped.
+    const NpcAgents* npcs() const noexcept;
     /// Rules of the level (variables, timers, outcome); null when stopped.
     const GameLogic* logic() const noexcept;
     /// Debug/MCP: set a logic variable of the running game (never the level).
