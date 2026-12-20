@@ -216,12 +216,13 @@ bleiben bis zur Abnahme des neuen Backends aktiv.
    Offen außerdem: Input-Kontexte, Raycast-Abfragen fürs Gameplay, Debug-Darstellung,
    Drehung der Körper, Schlafzustand und Broadphase für viele Körper (PHY-9: 500 Körper).
 
-## M5, M6, M7, M9 und M10: Grundlagen – Stand 20.12.2026
+## M5, M6, M7, M8, M9 und M10: Grundlagen – Stand 20.12.2026
 
-Damit aus einem begehbaren Level ein Spiel wird, sind von fünf späteren Etappen die Grundlagen
+Damit aus einem begehbaren Level ein Spiel wird, sind von sechs späteren Etappen die Grundlagen
 vorgezogen. Technik: [Spiellogik, Spielstände und Figuren](concepts/game-logic.md); Bedienung:
 Tutorials [24](tutorials/24-spielregeln.md), [25](tutorials/25-spielstaende.md),
-[26](tutorials/26-figuren.md).
+[26](tutorials/26-figuren.md), [28](tutorials/28-mehrere-level.md); mehrere Level:
+[Spiel über mehrere Level](concepts/game-world.md).
 
 1. **M5 – Regel-Baukasten (geliefert, Grundlage).** Werte, Timer und Wenn-dann-Regeln im
    Level-Dokument (`logic`), strikte Validierung, deterministische Laufzeit `runtime::GameLogic`
@@ -246,8 +247,8 @@ Tutorials [24](tutorials/24-spielregeln.md), [25](tutorials/25-spielstaende.md),
    Zonen, Türen, Regeln, Figuren) mit Level-Fingerprint, atomares Schreiben, Slots im
    Benutzerordner, F5/F9 im Player, `game_save`/`game_load`/`game_saves`.
    *Offen:* Migrationen (SAV-2), Prüfsumme/Backup/Autosave (SAV-3), Simulationsfelder und
-   Seed-Welt-Hash (SAV-1/-4), Vorschaubild (SAV-6), Gelenkbrüche und Laufzeit-Motoren, Inventar
-   (kommt mit M8), Netzwerk (NET-1).
+   Seed-Welt-Hash (SAV-1/-4), Vorschaubild (SAV-6), Gelenkbrüche und Laufzeit-Motoren, Netzwerk
+   (NET-1). Gegenstände und Spielwerte über Level hinweg sind seit Punkt 7 im Spielstand.
 
 4. **M10 – Export (geliefert, Grundlage).** `project_export` und der Knopf **Weitergeben**
    machen aus dem gespeicherten Projekt einen Spielordner: Player, `game/` nur mit den Dateien
@@ -258,7 +259,7 @@ Tutorials [24](tutorials/24-spielregeln.md), [25](tutorials/25-spielstaende.md),
    [Tutorial 27](tutorials/27-weitergeben.md).
    *Offen:* Cook (gebackene/komprimierte Assets, Pak-Datei), Export für andere Betriebssysteme
    (Cross-Export), Web-Export (W4), Icon/Programmname, signierte Pakete und Installer,
-   reproduzierbare Release-Builds mit Prüfsummen, Mehr-Level-Spiele (heute nur das Startlevel).
+   reproduzierbare Release-Builds mit Prüfsummen. Alle Level und `game.json` kommen mit (Punkt 7).
 
 5. **M7 – Startbild und Pausenmenü (geliefert, Grundlage).** `runtime::PlayMenu` (GL-frei,
    getestet) und `PlayHud::drawMenu`: Startbild mit Spielname, Spielen/Weiterspielen/Beenden und
@@ -275,8 +276,24 @@ Tutorials [24](tutorials/24-spielregeln.md), [25](tutorials/25-spielstaende.md),
    Root-Motion, Drehen auf der Stelle, Gesten (Fangen, Umsehen), Spielfigur als Mensch im Player,
    GPU-Skinning und LOD für viele Figuren, eigene Aussehen-Einstellungen im Editor.
 
-Nächste sinnvolle Schritte: M7 (Animationsgraph, UI-Layouts), M8 (Attribute,
-Inventar) und M4-Reste (Input-Kontexte, Audio-Bedienung im Editor).
+7. **M8/M10 – Spiel über mehrere Level, Gegenstände, Leben (geliefert, Grundlage).**
+   Generisch, ohne Genre-Annahmen: `game.json` mit spielweiten Werten, Timern (`game.<id>`),
+   Gegenständen und Spielregeln; Manifest-Liste `levels`; neue Ereignisse `zone_stay`,
+   `zone_use` (E), `item`, `item_use` (Tasten 1–9), Bedingung auf Gegenstände, Aktionen
+   `item_give`/`item_take`/`level_load` (mit Ankunftsort), `cooldown` je Regel; `GameState` über
+   Level hinweg, `keepLevels` (Level gehen beim Wiederkommen weiter), Prüfung des ganzen Spiels
+   (`loadGameProject`), Levelwechsel in Player und Editor, Spielstände über Level hinweg, Export
+   aller Level. Editor: `game_get`/`game_set`/`game_delete`/`game_options`, `level_create`/
+   `level_open`, `game_item_set`, fünf spielweite Vorlagen, Level-Auswahl. Beispiel
+   `examples/castle_quest`, durchgespielt im Test `gameplay_world`.
+   *Offen:* Inventar-Bildschirm, Gegenstände mit eigenen Werten (Haltbarkeit, Ausrüstungsplätze,
+   Stapel), Fähigkeiten und Kampfwerte als Bausteine, Dialoge und Quests, Gegenstände als Körper
+   in der Welt, gemerkte Körper und Türen je Level, Bearbeiten von `game.json` mit Undo und
+   eigener Seite im Editor.
+
+Nächste sinnvolle Schritte: M7 (Animationsgraph, UI-Layouts, Spielfigur als Mensch), M8
+(Inventar-Bildschirm, Dialoge/Quests, Kampfwerte aus den vorhandenen Bausteinen) und M4-Reste
+(Input-Kontexte, Audio-Bedienung im Editor).
 
 Keine weiteren Genres benötigen Anpassungen des Engine-Kerns. Die
 [Referenzprojekte](reference-projects.md) überprüfen die Schnittstellen aus verschiedenen Blickwinkeln.

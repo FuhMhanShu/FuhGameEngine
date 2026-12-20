@@ -1,6 +1,6 @@
 # Anforderungen und Nachweise
 
-Stand: 20.12.2026 (Zeilen M5/M6/M7/M9/M10 ergänzt). Referenz des hardwaregeprüften M2-Bestands:
+Stand: 20.12.2026 (Zeilen M5/M6/M7/M8/M9/M10 ergänzt). Referenz des hardwaregeprüften M2-Bestands:
 `774028c323ab2765f4955c88a63b89f3a7160d88` (Main nach PR #17).
 Die folgenden Nachweise sind Teilabnahmen, keine pauschale Behauptung, alle
 Anforderungen der jeweiligen Etappe seien erfüllt.
@@ -48,6 +48,7 @@ Anforderungen der jeweiligen Etappe seien erfüllt.
 | ED-12–ED-14, ANI-1–ANI-11, HUD-1–HUD-5 | M7 geplant | Clip-/UI-/Effekt-Roundtrip, Rückfälle und Vorschau |
 | GEN-R1–GEN-R9, ED-15, weitere Genres | M8 geplant | eigene Genre-Module und Dungeon-RPG-Referenz |
 | SAV-1 (Teil), SAV-2 (Teil), SAV-3 (Teil): Spielstände (M9-Grundlage) | [Spielstände](concepts/game-logic.md#spielstände-runtimesavegame), `gameplay_logic` (Laden in der Mitte stellt Werte, Ort und Zeit her, fallender Körper mit Geschwindigkeit, Figuren, geändertes Level abgelehnt, ungültiger Slot abgelehnt, Slotliste), manueller F5/F9-Test im Player | Migrationen, Prüfsumme, Backup, Autosave, Simulationsfelder, SAV-4, SAV-6 |
+| GP-4/GP-12 (Teil), SAV-1 (Teil), BLD-1 (Teil): Spiel über mehrere Level, Gegenstände, Leben (M8/M10-Grundlage) | [Spiel über mehrere Level](concepts/game-world.md), [Tutorial 28](tutorials/28-mehrere-level.md), `gameplay_world` (Dokument- und Manifestprüfung, Querprüfung über Level, Laufzeit mit Gegenständen, `zone_use`, `zone_stay`/`cooldown`, Heiltrank, `level_load`, GameState-Snapshot; Burgabenteuer durch `PlaySession` durchgespielt: Wechsel hin und zurück mit `keepLevels`, Spielstand im zweiten Level, Sieg), `editor_session` (`game_*`- und `level_*`-Befehle, Levelwechsel beim Spielen öffnet das Ziel-Level, ungespeichertes Level abgelehnt, Spielstand öffnet sein Level, 76 Werkzeuge), CI `fuhgame_player examples/castle_quest --once` und `--level cellar --once` | Inventar-Bildschirm, Gegenstandswerte, Dialoge/Quests, Undo für `game.json` |
 | SAV-1–SAV-6 (Rest), NET-1 | M9 geplant (SAV-5 als Datenbasis M3) | Migration, Seed-Welt-Hash, optionaler Netzwerkadapter |
 | BLD-1 (Teil), LIC-1/LIC-3 (Export-Attribution): Spielordner ohne Editor (M10-Grundlage) | `project_export` und GUI **Weitergeben** ([Tutorial 27](tutorials/27-weitergeben.md)), Test `project_export` (nur Manifest-Dateien, Sidecar/Hinweise, Startskripte, `LIESMICH.txt` mit Nennung, `licenses/`, Ablehnungen und Aufräumen, Ablehnung bei ungespeichertem Projekt), CI exportiert `examples/night_watch` und startet `start.sh` und den Player ohne Argument | Cook, Cross-Export, Web-Export (W4), Installer/Signatur |
 | ANI-1 (Teil: Gehen↔Stehen): Figuren als animierte Menschen (M7-Grundlage) | `gameplay::HumanFigures`, `gameplay_procedural_avatar` (stabile Seeds, Skalierung, Gangzyklus aus Bewegung, Ruhehaltung), Player- und Editor-Darstellung, Smoke `examples/night_watch` | ANI-2 Zustandsmaschine, ANI-3 Blend-Spaces, Root-Motion, GPU-Skinning/LOD |

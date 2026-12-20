@@ -54,6 +54,9 @@ z. B. die Tests). Jeder Spielstand ist eine lesbare JSON-Datei `<Name>.json`.
   since this game was saved“.
 - Nicht gespeichert werden: gebrochene Verbindungen, Motoren, die du im laufenden Spiel von
   Hand geändert hast, und Klänge.
+- Bei einem Spiel aus mehreren Leveln merkt sich ein Spielstand auch, in welchem Level du bist und
+  was du dabeihast (Gegenstände, Leben). Beim Laden geht es in diesem Level weiter
+  ([Tutorial 28](28-mehrere-level.md)).
 - Speichern verändert nie dein Level oder dein Projekt.
 
 **Weiter:** [Tutorial 26: Wachen, Jäger und Wächter](26-figuren.md) ·

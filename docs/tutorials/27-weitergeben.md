@@ -22,7 +22,7 @@ Gib den **ganzen Ordner** weiter, zum Beispiel als ZIP-Datei.
 | `start.sh` | Startet das Spiel unter Linux und macOS |
 | `start.bat` | Startet das Spiel unter Windows |
 | `fuhgame_player` | Das Spielprogramm |
-| `game/` | Dein Spiel: `project.json`, das Startlevel und alle Bausteine und Klänge aus dem Projekt |
+| `game/` | Dein Spiel: `project.json`, alle Level, `game.json` und alle Bausteine und Klänge aus dem Projekt |
 | `LIESMICH.txt` | Steuerung, wo Spielstände liegen, und wer mitgewirkt hat |
 | `licenses/` | Die Lizenztexte der Engine und der Bibliotheken |
 
@@ -58,5 +58,5 @@ project_export {"folder":"/home/ich/spiele/nachtwache"}
 - Schlägt etwas fehl (zum Beispiel eine fehlende Datei), entfernt der Editor den halb
   geschriebenen Ordner wieder. Am Ende lädt er die Kopie zur Probe.
 
-**Weiter:** [Glossar](glossar.md) ·
+**Weiter:** [Tutorial 28: Mehrere Level, Gegenstände und Leben](28-mehrere-level.md) ·
 **Zurück:** [Alle Tutorials](../README.md)

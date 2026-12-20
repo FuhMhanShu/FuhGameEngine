@@ -12,7 +12,8 @@ Spiel machen:
 Alles ist GL-frei und deterministisch. Editor-Play-Sitzung (`runtime::PlaySession`), MCP und
 Player (`tools/player`) benutzen dieselben Klassen. Bedienung für Einsteiger:
 [Tutorial 24](../tutorials/24-spielregeln.md), [25](../tutorials/25-spielstaende.md),
-[26](../tutorials/26-figuren.md).
+[26](../tutorials/26-figuren.md). Spiele aus mehreren Leveln mit `game.json`, Gegenständen und
+Levelwechsel: [Spiel über mehrere Level](game-world.md), [Tutorial 28](../tutorials/28-mehrere-level.md).
 
 ## Regeln im Level-Dokument
 
@@ -36,7 +37,7 @@ Ein Level (v2) hat optional ein Objekt `logic`. Fehlt es, verhält sich das Leve
 | --- | --- | --- |
 | Variable | `id`, `initial`, `label`, `hud`, optional `min`/`max` | 64 je Level; Startwert wird in [min, max] geklemmt |
 | Timer | `id`, `seconds`, `repeat`, `autostart`, `hud`, `label` | 32; 0,05 … 86 400 s |
-| Regel | `id`, `when`, optional `if`, `then`, `once` | 128; 8 Bedingungen, 16 Aktionen; Texte ≤ 200 Byte |
+| Regel | `id`, `when`, optional `if`, `then`, `once`, `cooldown` (Sekunden) | 128; 8 Bedingungen, 16 Aktionen; Texte ≤ 200 Byte |
 
 **Ereignisse** (`when.event`, `source`):
 
@@ -44,11 +45,16 @@ Ein Level (v2) hat optional ein Objekt `logic`. Fehlt es, verhält sich das Leve
 | --- | --- |
 | `start` | – (erster Tick) |
 | `zone_enter`, `zone_exit` | Platzierung mit `trigger.zone` |
+| `zone_stay` | Zone; jeden Tick, solange die Spielfigur drin ist |
+| `zone_use` | Zone; Taste E, während die Spielfigur drin ist |
 | `npc_touch` | Platzierung mit `npc.agent`; Flanke: der Tick, in dem die Berührung beginnt |
 | `timer` | Timer-ID (abgelaufen) |
 | `variable` | Variablen-ID (Wert hat sich geändert) |
+| `item` | Gegenstand (Anzahl hat sich geändert) |
+| `item_use` | benutzbarer Gegenstand (Taste 1–9) |
 
-**Bedingungen** `{variable, compare, value}` mit `==`, `!=`, `<`, `<=`, `>`, `>=`; alle müssen gelten.
+**Bedingungen** `{variable, compare, value}` oder `{item, compare, value}` mit `==`, `!=`, `<`, `<=`,
+`>`, `>=`; alle müssen gelten. Spielweite Werte und Timer aus `game.json` heißen `game.<id>`.
 
 **Aktionen** (`do`):
 
@@ -61,6 +67,10 @@ Ein Level (v2) hat optional ein Objekt `logic`. Fehlt es, verhält sich das Leve
 | `hide`, `show` | `target` Platzierung | Aussehen, Kollision von Epochen-Dingen, Trigger-Zonen und Figur aus/an |
 | `teleport` | `target` Platzierung | Spielfigur dorthin (auf freien Boden ausgerichtet) |
 | `servo` | `target` Gelenk, `value` Grad oder Meter | Servoziel eines Gelenks setzen |
+| `item_give`, `item_take` | `target` Gegenstand, `value` ganze Anzahl | Gegenstand geben / nehmen |
+| `level_load` | `target` Level-ID, optional `at` Platzierung | in ein anderes Level des Spiels wechseln |
+
+`once` heißt: höchstens einmal je Levelbesuch. `cooldown` heißt: höchstens alle N Sekunden.
 
 Das Parsen ist strikt (unbekannte Felder, falsche Typen und unbekannte Referenzen werden
 abgelehnt). `validateLevelLogic` prüft alle Referenzen gegen die **authored** Platzierungen und
@@ -103,8 +113,9 @@ Editor wird es über die 3D-Ansicht gezeichnet, im Player über das Bild.
 | `game_logic_set` | Spiel | Variable im laufenden Spiel setzen (Level unverändert) |
 | `game_state` → `logic` | lesen | `outcome`, `outcomeText`, `values`, `timers`, `hud`, `notices` (letzte 10), `hidden`, `overflowed` |
 
-Editor-Seite **Spiel → Spielregeln**: Regelliste als Sätze, ganze Regel, Löschen, sieben
-Vorlagen (Einsammeln, Ziel, Falle, Punkte-Ziel, Countdown, Begrüßung, Gefangen). Eine Vorlage ist
+Editor-Seite **Spiel → Spielregeln**: Level-Auswahl, Regelliste als Sätze, ganze Regel, Löschen,
+zwölf Vorlagen (Einsammeln, Ziel, Falle, Punkte-Ziel, Countdown, Begrüßung, Gefangen sowie
+spielweit Aufheben, Tür mit Gegenstand, Ausgang, Leben/Schaden, Heiltrank). Eine Vorlage ist
 ein `command_batch` (fehlende Variable/Timer werden mit angelegt) und damit ein Undo-Schritt.
 
 ## Spielstände (`runtime::SaveGame`)
@@ -121,8 +132,10 @@ Ein Spielstand ist JSON (`"format": "fuhgame-save"`, `formatVersion` 1):
 | `doors` | offen-Flags der Dungeon-Türen |
 | `logic` | `GameLogic::snapshot()` |
 | `npcs` (optional) | je Figur: Platzierung, Füße, Blickrichtung, Modus, Patrouillen-Abschnitt, zuletzt gesehen, Berührung |
+| `game` (optional) | bei einem Spiel mit `game.json`: `GameState::snapshot()` (Gegenstände, Spielwerte, gemerkte Level) |
 
-Laden geschieht in einen frisch gestarteten Lauf desselben Levels: Projekt, Level und
+Laden geschieht in einen frisch gestarteten Lauf desselben Levels (`level`; Editor und Player
+starten bzw. öffnen es zuerst): Projekt, Level und
 Fingerprint müssen passen (ein geändertes Level wird mit „The level was changed since this game
 was saved“ abgelehnt), Anzahl und Reihenfolge von Körpern, Zonen, Türen und Figuren müssen
 übereinstimmen. Erst wird alles geprüft, dann übernommen. Kollisionschunks am Speicherort werden
@@ -215,5 +228,7 @@ zusätzlich ein Pfosten am Patrouillenpunkt.
   Speichern/Laden in der Mitte, geändertes Level abgelehnt), Körper im Spielstand, Navigationsgitter
   um eine Wand, Sichtlinie, Verfolgen bis zur Berührung, Patrouille, Wächter, NPC-Spielstand,
   `npc_touch` → verloren, Nachtwache.
-- Beispiele: `examples/treasure_hunt` (Schatzsuche), `examples/night_watch` (Nachtwache); beide
-  laufen in der CI mit `fuhgame_player --once`.
+- `gameplay_world` (`tests/game_world_test.cpp`): `game.json`, Level-Liste, Gegenstände, benutzen,
+  `zone_stay` mit `cooldown`, Levelwechsel, `keepLevels` und das Burgabenteuer durchgespielt.
+- Beispiele: `examples/treasure_hunt` (Schatzsuche), `examples/night_watch` (Nachtwache),
+  `examples/castle_quest` (Burgabenteuer, zwei Level); alle laufen in der CI mit `fuhgame_player --once`.

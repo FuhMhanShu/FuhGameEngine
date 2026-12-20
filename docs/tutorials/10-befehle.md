@@ -53,15 +53,20 @@ project_save
 | `logic_get` | Alle Spielregeln, Werte und Timer des Levels, dazu jede Regel als Satz ([Tutorial 24](24-spielregeln.md)) |
 | `logic_set_variable`, `logic_set_timer`, `logic_set_rule` | Einen Wert, Timer oder eine Regel anlegen oder ersetzen (gleiche `id`), rückgängig machbar |
 | `logic_delete` | Wert, Timer oder Regel löschen (`kind`: `variable`, `timer`, `rule`; `id`) |
+| `game_get` | Was im ganzen Spiel gilt (`game.json`): Werte, Gegenstände, Spielregeln und alle Level ([Tutorial 28](28-mehrere-level.md)) |
+| `game_set`, `game_delete` | Spielweiten Wert, Timer, Gegenstand oder Regel anlegen/ersetzen bzw. löschen (`kind`: `variable`, `timer`, `item`, `rule`); sofort gespeichert |
+| `game_options` | `keepLevels`: ob Level beim Wiederkommen weitergehen |
+| `level_create`, `level_open` | Neues Level anlegen (`id`), ein anderes Level zum Bearbeiten öffnen (`id`) |
 | `geo_import` | Echten Ort holen: `bbox` (vier Zahlen), `place` (Ortsname) oder `center` + `radiusMeters` ([Tutorial 8](08-echte-orte.md)) |
 | `command_undo`, `command_redo` | Rückgängig, wiederholen |
 | `command_batch` | Mehrere Befehle als einen Schritt ausführen |
 | `game_play`, `game_stop`, `game_pause` | Spielen, stoppen, anhalten |
-| `game_step`, `game_state` | Ein paar Schritte spielen, nachschauen was los ist (Figur, Bälle, Meldungen, Figuren, Spielregeln) |
+| `game_step`, `game_state` | Ein paar Schritte spielen (optional `interact` = E, `item` = Taste 1–9), nachschauen was los ist (Figur, Bälle, Meldungen, Figuren, Spielregeln, Gegenstände, Level) |
 | `game_restart` | Das laufende Spiel neu starten |
 | `game_logic_set` | Einen Wert im laufenden Spiel ändern (`variable`, `value`), z. B. zum Testen; das Level bleibt gleich |
+| `game_item_set` | Anzahl eines Gegenstands im laufenden Spiel setzen (`item`, `count`) |
 | `game_save`, `game_load`, `game_saves` | Spielstand speichern, laden, auflisten (`slot`) ([Tutorial 25](25-spielstaende.md)) |
-| `project_save` | Speichern |
+| `project_save` | Speichern (das offene Level) |
 | `project_export` | Spiel als Ordner ausgeben, der ohne Editor läuft: `folder` (vollständiger Pfad, neu oder leer, außerhalb des Projekts); nur gespeichert ([Tutorial 27](27-weitergeben.md)) |
 
 Alle Befehle mit allen Feldern: [Editor-Konzept](../concepts/editor.md#m34-erste-editor-shell-und-ki-bedienung).

@@ -12,8 +12,10 @@
 | **Figur** | Ein Mensch im Level, der selbst läuft: Wache, Jäger oder Wächter ([Tutorial 26](26-figuren.md)). Fachwort: *NPC*. |
 | **Spielordner** | Der Ordner, den **Weitergeben** baut: Player, dein Spiel und Lizenzen. Er läuft ohne Editor ([Tutorial 27](27-weitergeben.md)). Fachwort: *Export*. |
 | **Feld** | Ein Kästchen im Schachbrett, auf dem der Dungeon liegt |
+| **Gegenstand** | Etwas, das die Spielfigur mitträgt, z. B. ein Schlüssel, Münzen oder ein Heiltrank. Gilt im ganzen Spiel ([Tutorial 28](28-mehrere-level.md)). Fachwort: *Item*. |
+| **game.json** | Die Datei mit allem, was im ganzen Spiel gilt: Werte wie Leben, Gegenstände und Spielregeln ([Tutorial 28](28-mehrere-level.md)) |
 | **Geo-Welt** | Ein echter Ort aus der Landkarte ([Tutorial 8](08-echte-orte.md)) |
-| **Level** | Ein Spielabschnitt mit Welt und Objekten |
+| **Level** | Ein Spielabschnitt mit Welt und Objekten. Ein Spiel kann mehrere haben; eine Regel wechselt hinüber ([Tutorial 28](28-mehrere-level.md)) |
 | **MCP** | Eine Sprache, mit der KI-Programme den Editor bedienen |
 | **Objekt** | Ein Ding, das in deinem Level steht. Fachwort: *Platzierung* (placement). |
 | **Gewonnen / verloren** | Das Ende eines Spiels. Eine Spielregel entscheidet es; **R** fängt neu an ([Tutorial 24](24-spielregeln.md)). |

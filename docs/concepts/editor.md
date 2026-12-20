@@ -122,22 +122,28 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `logic_get` | Regeln, Werte und Timer des Levels plus `ruleTexts` (deutsche Sätze) |
 | `logic_set_variable`, `logic_set_timer`, `logic_set_rule` | Wert, Timer oder Regel anlegen bzw. mit gleicher `id` ersetzen; strikt geprüft, Undo ([Format](game-logic.md#regeln-im-level-dokument)) |
 | `logic_delete` | `kind` (variable/timer/rule), `id`; noch benutzte Werte und Timer werden abgelehnt; Undo |
+| `game_get` | `game.json` (spielweite Werte, Timer, Gegenstände, Regeln, `keepLevels`), `ruleTexts`, `file`, alle Level (`path`, `id`, `start`, `open`) ([Spiel über mehrere Level](game-world.md)) |
+| `game_set`, `game_delete` | `kind` (variable/timer/item/rule) mit `value` bzw. `id`; gegen alle Level geprüft und sofort gespeichert (kein Undo); legt `game.json` beim ersten Mal an |
+| `game_options` | `keepLevels` (bool), sofort gespeichert |
+| `level_create` | `id`: leeres `levels/<id>.json` anlegen und in `levels` eintragen; Datei und Manifest sofort gespeichert; nur ohne ungespeicherte Änderungen |
+| `level_open` | `id` (Level-ID oder Pfad): anderes Level des Projekts öffnen; nur ohne ungespeicherte Änderungen; stoppt das Spiel, Undo beginnt leer |
 | `geo_import` | Echtes Gelände und OSM-Daten für einen Ort (bbox, Ortsname oder Mittelpunkt + Radius) laden und als Level-Welt setzen |
 | `command_batch` | Mehrere Edit-Commands als eine Transaktion und ein Undo-Schritt |
 | `command_undo`, `command_redo` | Dokumentzustand und Auswahl rückgängig/wiederherstellen |
 | `command_history` | Undo-Tiefe, Execute-/Undo-/Redo-Log, Replay-Datensätze |
 | `game_play`, `game_stop` | Isolierte Play-Sitzung des aktuellen (auch ungespeicherten) Levels starten/beenden; ohne Welt auf flachem Boden |
 | `game_pause` | `{"paused": bool}`: Spieltakt anhalten/fortsetzen |
-| `game_step` | `ticks` (1–600 feste 1/60-s-Schritte), optional `move` [x, z], `jump` und `interact` (nächste Tür öffnen/schließen); auch pausiert |
+| `game_step` | `ticks` (1–600 feste 1/60-s-Schritte), optional `move` [x, z], `jump`, `interact` (nächste Tür öffnen/schließen und „benutzen“ für `zone_use`) und `item` (Taste 1–9 für `item_use`); auch pausiert. Ein `level_load` öffnet das Ziel-Level im Editor und spielt dort weiter |
 | `game_joint_motor` | `id`, `motor`: Antrieb im laufenden/pausierten Spiel ändern, ohne das Level zu ändern |
 | `game_joint_slider_motor` | `id`, `sliderMotor`: Schiebeantrieb nur im laufenden/pausierten Spiel ändern |
 | `game_joint_servo` | `id`, `servo`: Zielsteuerung nur in der laufenden/pausierten Play-Sitzung ändern |
 | `game_restart` | Laufendes Spiel stoppen und neu starten |
-| `game_logic_set` | `variable`, `value`: Wert nur im laufenden Spiel setzen |
-| `game_save`, `game_load`, `game_saves` | Spielstand im Slot speichern, laden (Neustart + Laden) und auflisten ([Spielstände](game-logic.md#spielstände-runtimesavegame)) |
-| `game_state` | Laufend/pausiert, Ticks, Spielerposition, Kollisions-Chunks, Entities, Türen, Körper (`backend`, `total`, `moving`, `impacts`, `list` mit Position, Quaternion XYZW und `ccd`/`ccdActive`), Zonen (`fired`, `inside`), `characterCollider` (`capsule`/`envelope`), `triggerEvents` (`enter`/`stay`/`exit` des letzten Ticks) Halterungen (`anchors`: Placement-ID, Mittelpunkt) und Verbindungen (`joints`: `active`, `angleDegrees`, `angularSpeedDegreesPerSecond`, `runtimeMotor`, `displacementMeters`, `linearSpeedMetersPerSecond`, `runtimeSliderMotor`; bei Kugelgelenken auch `pivotA`, `pivotB`, `pivotErrorMeters`), die letzten zehn Meldungen, Figuren (`npcs`, `navigation`) und bei Regeln `logic` (Ergebnis, Werte, Timer, HUD, Meldungen, Verstecktes) |
-| `project_save` | Explizit speichern: Manifest (falls geändert), dann Startlevel |
-| `project_export` | Gespeichertes Projekt als Spielordner ausgeben (`folder`: absolut, neu oder leer, außerhalb des Projekts): Player, `game/` (Manifest, Startlevel, Manifest-Assets samt Sidecar und Hinweisdateien), `start.sh`/`start.bat`, `LIESMICH.txt`, `licenses/`; abgelehnt bei ungespeicherten Änderungen. Die Kopie wird zur Probe geladen, ein Fehler entfernt den Ordner. GUI: **Weitergeben** |
+| `game_logic_set` | `variable`, `value`: Wert nur im laufenden Spiel setzen (spielweite als `game.<id>`) |
+| `game_item_set` | `item`, `count`: Gegenstand nur im laufenden Spiel setzen |
+| `game_save`, `game_load`, `game_saves` | Spielstand im Slot speichern (mit Spielzustand), laden (Level des Spielstands öffnen, Neustart + Laden) und auflisten ([Spielstände](game-logic.md#spielstände-runtimesavegame)) |
+| `game_state` | Laufend/pausiert, Ticks, Spielerposition, Kollisions-Chunks, Entities, Türen, Körper (`backend`, `total`, `moving`, `impacts`, `list` mit Position, Quaternion XYZW und `ccd`/`ccdActive`), Zonen (`fired`, `inside`), `characterCollider` (`capsule`/`envelope`), `triggerEvents` (`enter`/`stay`/`exit` des letzten Ticks) Halterungen (`anchors`: Placement-ID, Mittelpunkt) und Verbindungen (`joints`: `active`, `angleDegrees`, `angularSpeedDegreesPerSecond`, `runtimeMotor`, `displacementMeters`, `linearSpeedMetersPerSecond`, `runtimeSliderMotor`; bei Kugelgelenken auch `pivotA`, `pivotB`, `pivotErrorMeters`), die letzten zehn Meldungen, Figuren (`npcs`, `navigation`) und bei Regeln `logic` (Ergebnis, Werte, Timer, HUD, Meldungen, Verstecktes), `level` und bei einem Spiel `game` (Werte, Timer, Gegenstände, `useKeys`, Spielzeit, Ergebnis) |
+| `project_save` | Explizit speichern: Manifest (falls geändert), dann das offene Level |
+| `project_export` | Gespeichertes Projekt als Spielordner ausgeben (`folder`: absolut, neu oder leer, außerhalb des Projekts): Player, `game/` (Manifest, alle Level, `game.json`, Manifest-Assets samt Sidecar und Hinweisdateien), `start.sh`/`start.bat`, `LIESMICH.txt`, `licenses/`; abgelehnt bei ungespeicherten Änderungen. Die Kopie wird zur Probe geladen, ein Fehler entfernt den Ordner. GUI: **Weitergeben** |
 
 Der Headless-Test `editor_session` prüft Validierung, Rollback, Undo/Redo, Transaktionen, Log, Replay, History-Grenze, Save/Reload und MCP. Der Ubuntu-Smoke startet echte StdIO-MCP-Requests und rendert den Editor vor und nach einem KI-Command in einen GL-Framebuffer. `tools/editor/smoke.py` prüft Pixel und die unveränderten Projektdateien und erzeugt PNG-Aufnahmen. Der [Player](../entwickler.md#player-mit-geo-welt) startet ein so gespeichertes Projekt. Noch offen: Live-Nachweis der Overpass-Abfrage, Wasserflächen und Materialien in der Geo-Vorschau, vollständige Abnahme großer Welten, vollständiger Szenenbaum, assetbasierte Mesh-/Materialvorschau, Asset-Import, weitere Komponenten, langfristige Performance. Der Dungeon-Stil bleibt unabhängig. Die [direkte Objektbearbeitung](editor-gizmos.md) ergänzt die Shell um Picking und transaktionale Transformationsgriffe.
 
