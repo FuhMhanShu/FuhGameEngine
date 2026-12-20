@@ -1,0 +1,78 @@
+#pragma once
+
+/// @file effect_definition.hpp
+/// @brief Versioned visual/audio effect recipe, independent of graphics and gameplay.
+/// Each layer occupies a half-open time window in seconds [start, end).
+/// References are manifest asset IDs, never paths or executable code.
+
+#include <fuhgame/project/manifest.hpp>
+
+#include <array>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace fuhgame::project {
+
+enum class EffectLayerKind { Particles, Light, Mesh, Trail, Decal, Sound };
+
+/// A single timed layer. Rendering, emitter-specific settings and event binding
+/// are separate increments; these common properties define the authoring basis.
+struct EffectLayer {
+    std::string id;                         ///< Stable unique ID inside the recipe.
+    EffectLayerKind kind = EffectLayerKind::Particles;
+    double start = 0.0;                     ///< Seconds from the start of the effect.
+    double end = 1.0;                       ///< Exclusive end, at most effect duration.
+    std::string assetId;                    ///< Optional/required manifest asset by kind.
+    double intensity = 1.0;                 ///< Non-negative multiplier, at most 100.
+    double size = 1.0;                      ///< Positive visual scale, at most 1000.
+    std::array<double, 4> color{1.0, 1.0, 1.0, 1.0}; ///< Linear RGB and alpha, 0..1.
+
+    bool operator==(const EffectLayer& other) const noexcept {
+        return id == other.id && kind == other.kind && start == other.start &&
+               end == other.end && assetId == other.assetId &&
+               intensity == other.intensity && size == other.size && color == other.color;
+    }
+};
+
+struct EffectDefinition {
+    static constexpr int currentFormatVersion = 1;
+    static constexpr std::size_t maxLayers = 64;
+    static constexpr std::size_t maxDocumentBytes = 1024 * 1024;
+    static constexpr double maxDuration = 600.0;
+
+    std::string name;                       ///< UTF-8 author-facing name.
+    double duration = 1.0;                  ///< Seconds, 0.001..600.
+    bool loop = false;                      ///< Repeat the entire timeline.
+    std::vector<EffectLayer> layers;
+
+    bool operator==(const EffectDefinition& other) const noexcept {
+        return name == other.name && duration == other.duration &&
+               loop == other.loop && layers == other.layers;
+    }
+};
+
+/// Case-insensitive suffix check. A recipe is registered just like other assets.
+bool isEffectPath(const std::string& path);
+/// Stable lowercase name used in the document (empty for invalid enum values).
+const char* effectLayerKindName(EffectLayerKind kind) noexcept;
+
+/// Checks limits, finite values, kind-specific reference rules and unique IDs.
+/// Pure and graphics-free. All successful APIs clear error.
+bool validateEffectDefinition(const EffectDefinition& effect, std::string& error);
+/// Strict JSON: unsupported versions, unknown/duplicate keys and invalid values
+/// are rejected. Failure leaves output unchanged.
+bool decodeEffectDefinition(const std::string& text, EffectDefinition& output, std::string& error);
+bool encodeEffectDefinition(const EffectDefinition& effect, std::string& output, std::string& error);
+
+/// Load/save a registered .vfx.json asset by ID; validate its references against
+/// the manifest and check referenced files remain inside the project directory.
+/// Save is atomic via the shared project document writer; no manifest changes.
+bool loadEffectDefinition(const std::filesystem::path& root, const Manifest& manifest,
+                          const std::string& assetId, EffectDefinition& output, std::string& error);
+bool saveEffectDefinition(const std::filesystem::path& root, const Manifest& manifest,
+                          const std::string& assetId, const EffectDefinition& effect, std::string& error);
+/// Check every registered VFX recipe before a project can be played/exported.
+bool validateEffectAssets(const std::filesystem::path& root, const Manifest& manifest, std::string& error);
+
+} // namespace fuhgame::project

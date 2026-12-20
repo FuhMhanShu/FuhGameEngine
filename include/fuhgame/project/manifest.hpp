@@ -36,7 +36,7 @@ struct AssetReference {
 };
 
 /// The category shown for an asset: the explicit one, else by file kind:
-/// "ton" (.wav, .ogg, .sound.json), "physik" (prefabs/game/), "props"
+/// "ton" (.wav, .ogg, .sound.json), "effekte" (.vfx.json), "physik" (prefabs/game/), "props"
 /// (prefabs/props/), "bausteine" (other prefabs), "bild" (.png/.jpg),
 /// "karte" (.json beside a world) or "sonstiges".
 std::string assetCategory(const AssetReference& asset);
