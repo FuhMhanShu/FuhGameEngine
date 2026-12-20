@@ -1451,6 +1451,85 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
                 {"joint",issue.joint.empty() ? Json{} : stringValue(issue.joint)},{"message",stringValue(issue.message)}}));
         }
         response = object({{"ok",boolean(found.empty())},{"issues",std::move(issues)}});
+    } else if (tool == "physics_fix" && exactFields(args, {"code", "placement"}) && args.at("code").isString() &&
+               args.at("placement").isString()) {
+        // One-click fix of a physics_check hint, applied as one ordinary undoable command.
+        using runtime::PlayObjects;
+        const auto& code = args.at("code").str;
+        const auto& hinted = args.at("placement").str;
+        const auto found = PlayObjects::check(gameObjects(), level_.joints);
+        const runtime::PhysicsIssue* issue = nullptr;
+        for (const auto& item : found)
+            if (item.code == code && std::find(item.placements.begin(), item.placements.end(), hinted) != item.placements.end()) {
+                issue = &item;
+                break;
+            }
+        if (!issue) return fail(error, "physics_fix: no " + code + " hint for " + hinted + " (run physics_check)");
+        const auto bodyOf = [&](const std::string& id) -> const PlacedGameObject* {
+            for (const auto& object : gameObjects()) if (object.placement == id && object.body) return &object;
+            return nullptr;
+        };
+        // The complete body settings of an object, optionally with new mass / ccd.
+        const auto setBody = [&](const PlacedGameObject& target, std::optional<double> mass, bool ccd, Json& inner) {
+            if (target.body->materialOverride)
+                return fail(error, "physics_fix: " + target.placement + " has its own material; change it with body_set_properties");
+            LevelBodyProperties properties{mass ? *mass : target.body->mass, target.body->bounce, target.body->friction, ccd};
+            return call("body_set_properties", object({{"id", stringValue(target.placement)}, {"entity", stringValue(target.entity)},
+                {"properties", levelBodyPropertiesJson(properties)}}), inner, error);
+        };
+        Json inner;
+        std::string moved, detail;
+        if (code == "tunneling_risk") {
+            const auto* body = bodyOf(hinted);
+            if (!body || body->body->stationary) return fail(error, "physics_fix: " + hinted + " has no dynamic body");
+            if (!setBody(*body, std::nullopt, true, inner)) return false;
+            moved = hinted;
+            detail = "continuous collision switched on";
+        } else if (code == "mass_ratio" && issue->placements.size() == 2) {
+            const auto* a = bodyOf(issue->placements[0]);
+            const auto* b = bodyOf(issue->placements[1]);
+            if (!a || !b) return fail(error, "physics_fix: a joint end has no body");
+            const auto& light = a->body->mass <= b->body->mass ? *a : *b;
+            const auto& heavy = &light == a ? *b : *a;
+            const double target = std::clamp(light.body->mass * 50.0, 0.05, 1000.0);
+            if (!setBody(heavy, target, heavy.body->continuousCollision, inner)) return false;
+            moved = heavy.placement;
+            detail = "mass of the heavier body set to 50x the lighter one";
+        } else if (code == "start_overlap" && issue->placements.size() == 2) {
+            const auto* a = bodyOf(issue->placements[0]);
+            const auto* b = bodyOf(issue->placements[1]);
+            if (!a || !b) return fail(error, "physics_fix: an overlapping body is gone");
+            // Move the dynamic one (the second if both are), out along the axis of least overlap.
+            const bool moveB = !b->body->stationary;
+            const auto& mover = moveB ? *b : *a;
+            const auto& other = moveB ? *a : *b;
+            const auto hull = [](const PlacedGameObject& object) {
+                const auto settings = PlayObjects::bodySettings(object);
+                const auto center = PlayObjects::bodyCenter(object);
+                return settings.shape == physics::BodyShape::Ball
+                    ? physics::Aabb{center - settings.halfExtents, center + settings.halfExtents}
+                    : physics::OrientedBox{center, settings.halfExtents, PlayObjects::bodyOrientation(object)}.enclosing();
+            };
+            const auto boxMover = hull(mover), boxOther = hull(other);
+            int axis = 0;
+            float depth = 1e30f;
+            for (int i = 0; i < 3; ++i) {
+                const float overlap = std::min(boxMover.maximum[i], boxOther.maximum[i]) - std::max(boxMover.minimum[i], boxOther.minimum[i]);
+                if (overlap < depth) { depth = overlap; axis = i; }
+            }
+            const float sign = boxMover.minimum[axis] + boxMover.maximum[axis] >= boxOther.minimum[axis] + boxOther.maximum[axis] ? 1.f : -1.f;
+            const auto placement = std::find_if(placements_.begin(), placements_.end(), [&](const auto& item) { return item.id == mover.placement; });
+            if (placement == placements_.end()) return fail(error, "physics_fix: unknown placement " + mover.placement);
+            auto transform = placement->transform;
+            transform.translation[std::size_t(axis)] += double(sign) * (double(depth) + 0.05);
+            if (!call("level_set_transform", object({{"id", stringValue(mover.placement)},
+                    {"translation", vector({transform.translation[0], transform.translation[1], transform.translation[2]})},
+                    {"rotation-degrees", vector({transform.rotationDegrees[0], transform.rotationDegrees[1], transform.rotationDegrees[2]})},
+                    {"scale", vector({transform.scale[0], transform.scale[1], transform.scale[2]})}}), inner, error)) return false;
+            moved = mover.placement;
+            detail = std::string("moved apart along ") + "xyz"[axis];
+        } else return fail(error, "physics_fix: code must be start_overlap, mass_ratio or tunneling_risk");
+        response = object({{"fixed", stringValue(code)}, {"placement", stringValue(moved)}, {"detail", stringValue(detail)}});
     } else if (tool == "physics_raycast" && (exactFields(args,{"start","end"}) || exactFields(args,{"start","end","mask"}))) {
         std::array<double,3> start{},end{};
         const auto& maskValue=args.at("mask");

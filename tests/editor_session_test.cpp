@@ -1335,6 +1335,25 @@ bool physicsAssistChecks(const fs::path& source) {
         call(R"(body_create {"id":"crowd","shape":"box","size":[0.5,0.5,0.5],"translation":[0.2,0,3]})") &&
         call("physics_check") && !response.at("ok").asBool() && hasIssue("start_overlap","kick-1") &&
         hasIssue("start_overlap","crowd-1") && !call(R"(physics_check {"x":1})"), "Overlap is reported")) return false;
+    // One-click fixes: each is an ordinary undoable edit and clears its hint.
+    if (!check(call(R"(physics_fix {"code":"start_overlap","placement":"kick-1"})") && call("physics_check") &&
+        response.at("ok").asBool() && call("command_undo") && call("physics_check") && !response.at("ok").asBool() &&
+        hasIssue("start_overlap","kick-1") &&
+        !call(R"(physics_fix {"code":"mass_ratio","placement":"kick-1"})") &&
+        !call(R"(physics_fix {"code":"nope","placement":"kick-1"})") &&
+        !call(R"(physics_fix {"code":"start_overlap"})"), "Overlap fix moves apart and undoes")) return false;
+    if (!check(call(R"(body_create {"id":"pea","shape":"ball","size":[0.15,0.15,0.15],"ccd":false,"translation":[10,0,10]})") &&
+        call(R"(body_create {"id":"feather","shape":"box","size":[0.5,0.5,0.5],"mass":0.1,"translation":[12,0,10]})") &&
+        call(R"(body_create {"id":"anvil","shape":"box","size":[0.5,0.5,0.5],"mass":50,"translation":[14,0,10]})") &&
+        call(R"(joint_create {"id":"heavy-link","a":"feather-1","b":"anvil-1","kind":"fixed"})") &&
+        call("physics_check") && hasIssue("tunneling_risk","pea-1") && hasIssue("mass_ratio","feather-1"),
+        "Tunneling and mass ratio are reported")) return false;
+    if (!check(call(R"(physics_fix {"code":"tunneling_risk","placement":"pea-1"})") &&
+        call(R"(physics_fix {"code":"mass_ratio","placement":"feather-1"})") && call("physics_check") &&
+        !hasIssue("tunneling_risk","pea-1") && !hasIssue("mass_ratio","feather-1") &&
+        !call(R"(physics_fix {"code":"tunneling_risk","placement":"pea-1"})"), "Protection and mass fixes clear their hints")) return false;
+    if (!check(call(R"(level_delete {"id":"pea-1"})") && call(R"(level_delete {"id":"feather-1"})") &&
+        call(R"(level_delete {"id":"anvil-1"})"), "Remove the fixture bodies")) return false;
     if (!check(call(R"(level_delete {"id":"crowd-1"})") && call("physics_check") && response.at("ok").asBool() &&
         call("project_save"), "Moving the problem away clears it")) return false;
     const auto bytes = fileText(temporary.path/"levels/workshop.json");
@@ -1439,7 +1458,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 51, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 52, "Tool discovery")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);

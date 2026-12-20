@@ -210,6 +210,12 @@ Json toolCatalog() {
         "to the first live body of the placement. Takes effect on the next tick; the saved level never changes.",
         schema(obj({{"placement",id},{"velocity",obj({{"type",str("array")},{"items",number(-50,50)},
             {"minItems",numberValue(3)},{"maxItems",numberValue(3)}})}}),arr({str("placement"),str("velocity")})));
+    add("physics_fix", "One-click fix of a physics_check hint, undoable like any edit. code tunneling_risk: switch ccd on for the "
+        "body. code mass_ratio: set the heavier joint body to 50x the lighter mass. code start_overlap: move the dynamic body "
+        "of the pair apart along the axis of least overlap. placement is any placement named by the hint. Fails if the hint is "
+        "gone or the body has its own contact material (use body_set_properties). Does not change a running game.",
+        schema(obj({{"code",enumOf({str("start_overlap"),str("mass_ratio"),str("tunneling_risk")})},{"placement",id}}),
+            arr({str("code"),str("placement")})));
     add("physics_check", "Read-only check of the current level's physics setup without playing: start_overlap (bodies "
         "start inside each other; conservative boxes, connected pairs skipped), mass_ratio (a joint between dynamic bodies "
         "over 100x mass ratio) and tunneling_risk (body under 20 cm with ccd off). Returns ok and up to 64 issues "

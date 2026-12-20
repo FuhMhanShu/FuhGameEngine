@@ -196,5 +196,7 @@ game_stop
 `physics_check` sucht ohne Spielstart nach Körpern, die ineinander
 beginnen, Gelenken mit über 100-fachem Massenunterschied und kleinen
 Körpern ohne Kollisionsschutz, und schlägt jeweils eine Lösung vor.
+`physics_fix {"code":"mass_ratio","placement":"..."}` behebt einen Hinweis mit einem
+Schritt (auch `start_overlap` und `tunneling_risk`) und ist rückgängig machbar.
 `game_body_push` gibt einem Körper im laufenden Spiel einen Stoß
 (Geschwindigkeit in m/s, höchstens 50); das Level bleibt unverändert.

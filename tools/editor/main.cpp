@@ -2030,7 +2030,19 @@ private:
             checkShow_[i]->visible=has;
             if(has) checkShow_[i]->text="Zeigen: "+issue->placements[i];
         }
-        checkFix_->visible=issue && issue->code=="tunneling_risk";
+        checkFix_->visible=issue!=nullptr;
+        if(issue) {
+            if(issue->code=="start_overlap") {
+                checkFix_->text="Auseinanderschieben";
+                checkFix_->tooltip="Schiebt den beweglichen Körper ein Stück zur Seite, bis nichts mehr ineinander steckt (rückgängig machbar).";
+            } else if(issue->code=="mass_ratio") {
+                checkFix_->text="Gewichte angleichen";
+                checkFix_->tooltip="Macht den schweren Körper höchstens 50-mal so schwer wie den leichten (rückgängig machbar).";
+            } else {
+                checkFix_->text="Schutz einschalten";
+                checkFix_->tooltip="Schaltet den Schutz vor Durchrutschen für diesen Körper ein (rückgängig machbar).";
+            }
+        }
         checkFix_->enabled=!session_.play().running();
     }
     void showCheckPlacement(int index) {
@@ -2042,21 +2054,12 @@ private:
     }
     void fixCheckIssue() {
         const auto* issue=selectedCheckIssue();
-        if(!issue || issue->code!="tunneling_risk") return;
-        const std::string placement=issue->placements.front();
-        Json result; std::string error; auto args=objectJson(); args.obj["id"]=stringJson(placement);
-        if(!session_.call("body_inspect",args,result,error)) {say(error);return;}
-        for(const auto& item:result.at("bodies").arr) {
-            if(item.at("stationary").boolean || item.at("properties").at("ccd").boolean) continue;
-            if(item.at("materialOverridden").boolean) {
-                say("Dieser Körper hat ein eigenes Material. Schalte den Schutz im Reiter Physik ein.");return;
-            }
-            auto edit=objectJson(); edit.obj["id"]=stringJson(placement); edit.obj["entity"]=item.at("entity");
-            auto properties=item.at("properties"); Json on; on.type=Json::Type::Bool; on.boolean=true; properties.obj["ccd"]=on;
-            edit.obj["properties"]=properties;
-            invoke("body_set_properties",edit);
-            break;
-        }
+        if(!issue || issue->placements.empty()) return;
+        // The same command as the MCP tool physics_fix: one undoable edit.
+        Json result; std::string error; auto args=objectJson();
+        args.obj["code"]=stringJson(issue->code);
+        args.obj["placement"]=stringJson(issue->placements.front());
+        if(!session_.call("physics_fix",args,result,error)) {say(error);return;}
         runPhysicsCheck();
     }
     void traceDebugRay() {
