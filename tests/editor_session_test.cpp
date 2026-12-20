@@ -1418,6 +1418,76 @@ bool physicsDemoChecks(const fs::path& source) {
                  "Playing the demo keeps the level file");
 }
 
+// Shared setup for the small genre-neutral physics examples (P4.7): copy the
+// project, open it, run physics_check and play it headless.
+struct ExampleRun {
+    TempDir temporary;
+    ed::Session session;
+    Json response;
+    std::string error;
+    bool call(const std::string& command) { return session.console(command, response, error); }
+    bool check(bool ok, const char* message) {
+        if (!ok) std::cerr << message << ": " << error << " / " << fuhglgraphics::io::writeJson(response) << '\n';
+        return ok;
+    }
+    bool open(const fs::path& source, const char* tag) {
+        temporary.path = makeTemp(tag);
+        if (temporary.path.empty()) return false;
+        fs::copy(source, temporary.path, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+        return session.open(temporary.path, error) && call("physics_check") && response.at("ok").asBool();
+    }
+    Json center(const std::string& placement) {
+        for (const auto& body : response.at("bodies").at("list").arr)
+            if (body.at("placement").str == placement) return body.at("center");
+        return Json{};
+    }
+};
+
+bool physicsHingesChecks(const fs::path& source) {
+    ExampleRun run;
+    if (!run.check(run.open(source, "fuhgame-physics-hinges-test-") && run.session.level().joints.size() == 2,
+                   "Hinge example is set up without hints")) return false;
+    if (!fuhgame::physics::World::backendAvailable())
+        return run.check(!run.call("game_play") && run.error.find("Bullet") != std::string::npos, "Hinge example needs Bullet");
+    const auto bytes = fileText(run.temporary.path/"levels/hinges.json");
+    if (!run.check(run.call("game_play"), "Play hinge example")) return false;
+    double pendulumPeak = 0, seesawPeak = 0;
+    for (int step = 0; step < 30; ++step) {
+        if (!run.check(run.call(R"(game_step {"ticks":10})"), "Step hinge example")) return false;
+        for (const auto& joint : run.response.at("joints").arr) {
+            const double angle = std::abs(joint.at("angleDegrees").number);
+            if (joint.at("id").str == "pendulum-hinge") pendulumPeak = std::max(pendulumPeak, angle);
+            if (joint.at("id").str == "seesaw-hinge") seesawPeak = std::max(seesawPeak, angle);
+        }
+    }
+    if (!run.check(run.response.at("bodies").at("total").number == 4 && pendulumPeak > 12 && pendulumPeak <= 81 &&
+                   seesawPeak > 15 && seesawPeak <= 21 && run.center("rollball-1")[0].number > 4.5,
+                   "Pendulum is hit by the ball and the seesaw tips to its limit")) return false;
+    return run.check(run.call("game_stop") && fileText(run.temporary.path/"levels/hinges.json") == bytes,
+                     "Playing the hinge example keeps the level file");
+}
+
+bool physicsDominoChecks(const fs::path& source) {
+    ExampleRun run;
+    if (!run.check(run.open(source, "fuhgame-physics-domino-test-") && run.session.level().joints.empty(),
+                   "Domino example is set up without hints")) return false;
+    if (!fuhgame::physics::World::backendAvailable())
+        return run.check(!run.call("game_play") && run.error.find("Bullet") != std::string::npos, "Domino example needs Bullet");
+    const auto bytes = fileText(run.temporary.path/"levels/chain.json");
+    if (!run.check(run.call("game_play"), "Play domino example")) return false;
+    for (int step = 0; step < 40; ++step)
+        if (!run.check(run.call(R"(game_step {"ticks":10})"), "Step domino example")) return false;
+    int fallen = 0;
+    for (const auto& body : run.response.at("bodies").at("list").arr)
+        if (body.at("placement").str.rfind("domino-", 0) == 0 && body.at("center")[1].number < 0.35) ++fallen;
+    const auto& messages = run.response.at("messages").arr;
+    if (!run.check(run.response.at("bodies").at("total").number == 15 && fallen == 14 && messages.size() == 1 &&
+                   messages[0].at("text").str == "Alle Dominosteine sind gefallen!",
+                   "Ball starts the chain: all 14 dominoes fall and the goal fires")) return false;
+    return run.check(run.call("game_stop") && fileText(run.temporary.path/"levels/chain.json") == bytes,
+                     "Playing the domino example keeps the level file");
+}
+
 int main(int argc, char** argv) {
     if (argc != 3) return 1;
     struct Temp {
@@ -1437,7 +1507,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
-    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !bodyInspectorChecks(argv[1]) || !materialChecks(argv[1]) || !colliderChecks(argv[1]) || !jointChecks(argv[1]) || !jointGeometryChecks(argv[1]) || !physicsDebugChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !physicsAssistChecks(argv[1]) || !physicsDemoChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
+    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !bodyInspectorChecks(argv[1]) || !materialChecks(argv[1]) || !colliderChecks(argv[1]) || !jointChecks(argv[1]) || !jointGeometryChecks(argv[1]) || !physicsDebugChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !physicsAssistChecks(argv[1]) || !physicsDemoChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !physicsHingesChecks(fs::path(argv[1]).parent_path() / "physics_hinges") || !physicsDominoChecks(fs::path(argv[1]).parent_path() / "physics_domino") || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks()) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;

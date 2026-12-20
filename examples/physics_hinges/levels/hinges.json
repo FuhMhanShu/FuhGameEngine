@@ -1,0 +1,193 @@
+{
+  "authored": [
+    {
+      "id": "ramp-1",
+      "prefabAsset": "ramp",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          -15
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          0,
+          1,
+          -6
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "rollball-1",
+      "prefabAsset": "rollball",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          -1.5,
+          2.2,
+          -6
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "pendulum-post",
+      "prefabAsset": "post",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          4.2,
+          0,
+          -5.3
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "pendulum-1",
+      "prefabAsset": "pendulum",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          4.2,
+          0.4,
+          -6
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "seesaw-post",
+      "prefabAsset": "post",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          -4,
+          0,
+          -2
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "seesaw-1",
+      "prefabAsset": "seesaw",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          -4,
+          2.2,
+          -2
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "rollball-2",
+      "prefabAsset": "rollball",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          -5.1,
+          4,
+          -2
+        ]
+      },
+      "variantAsset": null
+    }
+  ],
+  "formatVersion": 2,
+  "generator": null,
+  "id": "hinges",
+  "joints": [
+    {
+      "id": "pendulum-hinge",
+      "kind": "hinge",
+      "a": "pendulum-post",
+      "b": "pendulum-1",
+      "axis": "z",
+      "limitDegrees": 80,
+      "pivotOffset": [
+        0,
+        1.8,
+        0
+      ]
+    },
+    {
+      "id": "seesaw-hinge",
+      "kind": "hinge",
+      "a": "seesaw-post",
+      "b": "seesaw-1",
+      "axis": "z",
+      "limitDegrees": 20,
+      "pivotOffset": [
+        0,
+        1.1,
+        0
+      ]
+    }
+  ],
+  "materialPresets": {},
+  "mode": "authored",
+  "overrides": [],
+  "world": null
+}

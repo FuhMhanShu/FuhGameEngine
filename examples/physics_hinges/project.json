@@ -1,0 +1,38 @@
+{
+  "assets": [
+    {
+      "id": "marker",
+      "path": "prefabs/marker.json"
+    },
+    {
+      "id": "tower",
+      "path": "prefabs/tower.json"
+    },
+    {
+      "id": "ramp",
+      "path": "prefabs/game/ramp.json"
+    },
+    {
+      "id": "rollball",
+      "path": "prefabs/game/rollball.json"
+    },
+    {
+      "id": "post",
+      "path": "prefabs/game/post.json"
+    },
+    {
+      "id": "pendulum",
+      "path": "prefabs/game/pendulum.json"
+    },
+    {
+      "id": "seesaw",
+      "path": "prefabs/game/seesaw.json"
+    }
+  ],
+  "engineVersion": "0.1.0",
+  "formatVersion": 1,
+  "modules": [],
+  "name": "Scharniere",
+  "projectId": "physics-hinges",
+  "startLevel": "levels/hinges.json"
+}
