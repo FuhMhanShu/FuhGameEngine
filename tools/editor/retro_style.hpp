@@ -112,7 +112,7 @@ public:
     }
 };
 
-enum class ButtonRole { Normal, Primary, Danger, Tab };
+enum class ButtonRole { Normal, Primary, Danger, Tab, Section };
 
 class Button : public ui::Button {
 public:
@@ -122,6 +122,7 @@ public:
         const ui::Rect r{ox + rect.x, oy + rect.y, rect.w, rect.h};
         Vec4 fill = role == ButtonRole::Primary ? primaryFill : role == ButtonRole::Danger ? dangerFill : buttonFill;
         if (role == ButtonRole::Tab) fill = active ? th.selection : th.panelBg;
+        if (role == ButtonRole::Section) fill = active ? th.selection : th.titleBarBg;
         if (!enabled) fill = th.controlDisabled;
         else if (pressed) fill = th.controlPressed;
         else if (hovered) fill = th.controlHover;
@@ -130,6 +131,25 @@ public:
         batch.outlineRect(r, stroke, focused ? 1.4f : th.borderWidth, th.cornerRadius);
         if (role == ButtonRole::Tab && active)
             batch.fillRect({r.x+2.f, r.bottom()-2.5f, r.w-4.f, 2.f}, th.accent);
+        if (role == ButtonRole::Section) {
+            // Tool box page header: a pixel triangle (right = closed, down = open), then the title left-aligned.
+            const float size = std::max(4.f, std::min(r.h * 0.3f, 9.f));
+            const float tx = r.x + 9.f, ty = r.y + (r.h - size) * 0.5f;
+            const Vec4 ink = active ? th.accent : (enabled ? th.text : th.textDisabled);
+            const int rows = std::max(2, int(size));
+            for (int i = 0; i < rows; ++i) {
+                const float t = float(i) / float(rows - 1);
+                if (active) batch.fillRect({tx + size * 0.5f * t, ty + size * 0.6f * t, std::max(1.f, size * (1.f - t)), 1.f}, ink);
+                else batch.fillRect({tx, ty + size * t, std::max(1.f, size * 0.6f * (1.f - std::abs(2.f * t - 1.f))), 1.f}, ink);
+            }
+            const float textX = tx + size + 8.f;
+            const auto f = fitFont(effectiveFontScale(), text.get(), r.right()-textX-6.f, r.h-6.f);
+            const auto caption = ellipsis(text.get(), f, r.right()-textX-6.f);
+            batch.pushScissor(r.inset(2.f));
+            batch.text(f, caption, textX, r.y + (r.h-f.lineHeight())*0.5f, active ? th.accent : (enabled ? th.text : th.textDisabled));
+            batch.popScissor();
+            return;
+        }
         const auto f = fitFont(effectiveFontScale(), text.get(), r.w-8.f, r.h-6.f);
         const auto caption = ellipsis(text.get(), f, r.w-8.f);
         const auto metrics = f.measure(caption);
@@ -255,6 +275,84 @@ private:
     bool stretchLastList_;
     float previousWidth_ = -1.f, previousHeight_ = -1.f, previousScale_ = -1.f;
     std::vector<State> children_;
+};
+
+/// A column of pages like Qt's QToolBox: one header per page, stacked; the open
+/// page fills the space between its header and the next one. Headers are real
+/// buttons (role Section: click, tooltip, keyboard focus and --click work), so
+/// every title is shown in full instead of crowding a row of tabs. Each page is
+/// a ScrollArea: its panels get at least `minPageHeight` and scroll when the
+/// window is too low. The owner reacts to header clicks (Button::clicked) and
+/// calls setCurrent().
+class ToolBox : public ui::Container {
+public:
+    float headerHeight = 26.f, spacing = 3.f, minPageHeight = 460.f;
+    ToolBox() { padding = 0.f; setLayout(std::make_unique<Arrange>(*this)); }
+    /// `header` must be a child of this tool box. Returns the page's container.
+    ui::ScrollArea& addPage(Button& header) {
+        auto& area = add<PageArea>(*this);
+        area.padding = 0.f;
+        area.setLayout(std::make_unique<Fill>(*this));
+        header.role = ButtonRole::Section;
+        pages_.push_back({&header, &area});
+        setCurrent(current_ < 0 ? 0 : current_);
+        return area;
+    }
+    void setCurrent(int index) {
+        if (index < 0 || index >= int(pages_.size())) return;
+        if (index != current_ && current_ >= 0 && current_ < int(pages_.size())) pages_[std::size_t(index)].area->scrollY = 0.f;
+        current_ = index;
+        for (std::size_t i = 0; i < pages_.size(); ++i) {
+            pages_[i].header->active = int(i) == index;
+            pages_[i].area->visible = int(i) == index;
+        }
+    }
+    int current() const noexcept { return current_; }
+    std::size_t count() const noexcept { return pages_.size(); }
+    ui::ScrollArea& page(std::size_t index) { return *pages_[index].area; }
+    Button& header(std::size_t index) { return *pages_[index].header; }
+private:
+    struct Page { Button* header; ui::ScrollArea* area; };
+    /// Gives the scrollbar strip back to the panels while the page needs no scrolling
+    /// (decided by height only, so the width cannot feed back into the layout).
+    struct PageArea : ui::ScrollArea {
+        const ToolBox& box;
+        explicit PageArea(const ToolBox& owner) : box(owner) {}
+        ui::Rect contentArea(const ui::Rect& r) const override {
+            auto area = ui::ScrollArea::contentArea(r);
+            if (area.h >= box.minPageHeight) area.w = r.w - 2.f * padding;
+            return area;
+        }
+    };
+    /// Headers above the open page at the top, the rest at the bottom.
+    struct Arrange : ui::Layout {
+        ToolBox& box;
+        explicit Arrange(ToolBox& owner) : box(owner) {}
+        void arrange(ui::Container&, ui::Rect area) override {
+            const std::size_t n = box.pages_.size();
+            const float headers = float(n) * (box.headerHeight + box.spacing);
+            const float pageHeight = std::max(0.f, area.h - headers);
+            float y = 0.f;
+            for (std::size_t i = 0; i < n; ++i) {
+                box.pages_[i].header->rect = {0.f, y, area.w, box.headerHeight};
+                y += box.headerHeight + box.spacing;
+                if (int(i) == box.current_) {
+                    box.pages_[i].area->rect = {0.f, y, area.w, pageHeight};
+                    y += pageHeight;
+                }
+            }
+        }
+    };
+    /// Every panel of a page covers the page, at least minPageHeight tall.
+    struct Fill : ui::Layout {
+        ToolBox& box;
+        explicit Fill(ToolBox& owner) : box(owner) {}
+        void arrange(ui::Container& page, ui::Rect area) override {
+            for (auto& child : page.children) child->rect = {0.f, 0.f, area.w, std::max(area.h, box.minPageHeight)};
+        }
+    };
+    std::vector<Page> pages_;
+    int current_ = -1;
 };
 
 inline void adaptPanel(ui::Panel& panel, const ui::UiRoot& root, float verticalLimit = 1.4f, bool stretchLastList = false) {
