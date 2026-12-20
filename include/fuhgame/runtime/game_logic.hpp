@@ -6,6 +6,7 @@
 /// give the same variables, timers, messages and outcome, in a headless test,
 /// in the editor's play session and in the player.
 
+#include <fuhgame/project/game_definition.hpp>
 #include <fuhgame/project/level_logic.hpp>
 
 #include <cstdint>
@@ -35,11 +36,50 @@ struct LogicNotice {
     std::string rule;
 };
 
+/// What the host reports for one tick besides zone events.
+struct LogicInput {
+    std::vector<LogicZoneEvent> zones;
+    std::vector<std::string> inside;  ///< trigger zones (placements) the player is in now ("zone_stay", "zone_use")
+    bool use = false;                 ///< the player pressed "use" (E) this tick
+    std::vector<std::string> itemUse; ///< items the player used this tick
+};
+
+/// A level_load action: the host switches to `level` (a level ID) and puts the
+/// player on placement `at` there (empty: the level's own start).
+struct LevelLoadRequest {
+    std::string level;
+    std::string at;
+};
+
 /// Requests of one tick that only the host can carry out.
 struct LogicRequests {
     std::optional<std::string> teleport;                 ///< put the player on this placement
     std::vector<std::pair<std::string, double>> servos;  ///< joint ID, target
     bool hiddenChanged = false;                          ///< hide/show ran: refresh what is drawn
+    std::optional<LevelLoadRequest> levelLoad;           ///< switch levels after this tick
+};
+
+struct LogicTimerState { bool running = false; double remaining = 0; };
+
+/// What lasts across the levels of one game (game.json): game-wide variables
+/// and timers, item counts, how often game rules ran and the outcome. The
+/// host keeps one GameState for the whole game and hands it to the GameLogic
+/// of each level it loads; save games store its snapshot.
+struct GameState {
+    std::map<std::string, double> values;          ///< game variable ID (without "game.") -> value
+    std::map<std::string, LogicTimerState> timers;
+    std::map<std::string, double> items;           ///< item ID -> count
+    std::map<std::string, unsigned> runs;          ///< game rule ID -> runs
+    std::map<std::string, double> lastRun;         ///< game rule ID -> game time of the last run (cooldown)
+    double elapsed = 0;                            ///< play seconds of the whole game
+    bool started = false;                          ///< the game's "start" event ran
+    bool ready = false;                            ///< reset() ran (GameLogic::build resets a state that is not ready)
+    GameOutcome outcome = GameOutcome::Playing;
+    std::string outcomeText;
+    /// Initial values of `game` (a fresh game).
+    void reset(const project::GameDefinition& game);
+    fuhglgraphics::io::Json snapshot() const;
+    bool restore(const fuhglgraphics::io::Json& snapshot, const project::GameDefinition& game, std::string& error);
 };
 
 /// Runtime state of a level's rules. Order inside one tick: the "start" event
@@ -54,52 +94,82 @@ public:
     static constexpr unsigned cascadeLimit = 256;
     static constexpr double messageSeconds = 4.0;
 
-    /// Takes a copy of `logic`, which must already be valid (validateLevelLogic).
-    void build(const project::LevelLogic& logic);
-    bool empty() const noexcept { return logic_.empty(); }
+    /// Takes a copy of `logic` (and of `game`), which must already be valid
+    /// (validateLevelLogic / loadGameProject). `state` is the game's state that
+    /// lasts across levels; null: a state of its own, fresh from `game`.
+    void build(const project::LevelLogic& logic, const project::GameDefinition* game = nullptr, GameState* state = nullptr);
+    bool empty() const noexcept { return logic_.empty() && game_.empty(); }
     const project::LevelLogic& document() const noexcept { return logic_; }
+    const project::GameDefinition& game() const noexcept { return game_; }
 
     void tick(std::uint64_t tick, double seconds, const std::vector<LogicZoneEvent>& zones, LogicRequests& requests);
+    /// The full tick: zone events plus where the player is, "use" and used items.
+    void step(std::uint64_t tick, double seconds, const LogicInput& input, LogicRequests& requests);
 
-    GameOutcome outcome() const noexcept { return outcome_; }
-    const std::string& outcomeText() const noexcept { return outcomeText_; }
+    /// Won or lost ends the whole game, in every level.
+    GameOutcome outcome() const noexcept { return state().outcome; }
+    const std::string& outcomeText() const noexcept { return state().outcomeText; }
     double elapsed() const noexcept { return elapsed_; }
+    /// Level variables by ID, game variables as "game.<id>".
     std::optional<double> value(const std::string& variable) const;
     /// Debug/MCP: set a variable (clamped). Queues no event until the next tick.
     bool setValue(const std::string& variable, double value);
     bool timerRunning(const std::string& timer) const;
     double timerRemaining(const std::string& timer) const;
+    /// How many of an item the player carries (0 for an unknown item).
+    double itemCount(const std::string& item) const;
+    /// Debug/MCP: set an item count (clamped to 0 .. max).
+    bool setItemCount(const std::string& item, double count);
+    /// The usable items in game.json order: use key k (1 .. 9) means entry k-1.
+    std::vector<std::string> usableItems() const;
+    const GameState& gameState() const noexcept { return state(); }
     bool hidden(const std::string& placement) const { return hidden_.count(placement) > 0; }
     const std::set<std::string>& hiddenPlacements() const noexcept { return hidden_; }
     const std::vector<LogicNotice>& notices() const noexcept { return notices_; }
     unsigned ruleRuns(const std::string& rule) const;
     /// True once a tick hit cascadeLimit (rules probably trigger each other).
     bool overflowed() const noexcept { return overflowed_; }
-    /// Lines for the HUD: variables and running timers marked `hud`, in
-    /// document order ("Münzen: 3", "Zeit: 12").
+    /// Lines for the HUD: variables and running timers marked `hud` (level,
+    /// then game), then the carried `hud` items ("Münzen: 3", "Zeit: 12",
+    /// "[1] Trank: 2" for an item on use key 1).
     std::vector<std::string> hudLines() const;
     /// Messages younger than messageSeconds, oldest first (at most 4).
     std::vector<std::string> recentMessages() const;
 
-    /// Complete runtime state for save games; restore() needs the same document.
+    /// Runtime state of this level for save games; restore() needs the same
+    /// document. The game state is saved separately (GameState::snapshot).
     fuhglgraphics::io::Json snapshot() const;
     bool restore(const fuhglgraphics::io::Json& snapshot, std::string& error);
 
 private:
     struct Event { std::string event, source; };
-    struct Timer { bool running = false; double remaining = 0; };
+    using Timer = LogicTimerState;
+    GameState& state() noexcept { return external_ ? *external_ : own_; }
+    const GameState& state() const noexcept { return external_ ? *external_ : own_; }
     void run(const Event& event, std::uint64_t tick, LogicRequests& requests, std::vector<Event>& queue, unsigned& runs);
+    bool runRule(const project::LogicRule& rule, bool gameRule, std::uint64_t tick, LogicRequests& requests,
+                 std::vector<Event>& queue, unsigned& runs);
+    bool listens(const std::string& event, const std::string& source) const;
     bool holds(const project::LogicCondition& condition) const;
+    double* slot(const std::string& variable);
+    const double* slot(const std::string& variable) const;
+    Timer* timerSlot(const std::string& timer);
+    const Timer* timerSlot(const std::string& timer) const;
+    const project::LogicTimer* timerSpec(const std::string& timer) const;
     void assign(const std::string& variable, double value, std::vector<Event>& queue);
+    void changeItem(const std::string& item, double delta, std::vector<Event>& queue);
     double clamp(const std::string& variable, double value) const;
+    void finish(GameOutcome outcome, const std::string& text, const std::string& rule, std::uint64_t tick);
     project::LevelLogic logic_;
+    project::GameDefinition game_;
+    GameState own_;
+    GameState* external_ = nullptr;
     std::map<std::string, double> values_;
     std::map<std::string, Timer> timers_;
     std::map<std::string, unsigned> runs_;
+    std::map<std::string, double> lastRun_;
     std::set<std::string> hidden_;
     std::vector<LogicNotice> notices_;
-    GameOutcome outcome_ = GameOutcome::Playing;
-    std::string outcomeText_;
     double elapsed_ = 0;
     bool started_ = false, overflowed_ = false;
 };

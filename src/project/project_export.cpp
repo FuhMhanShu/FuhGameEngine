@@ -1,4 +1,5 @@
 #include <fuhgame/project/project_export.hpp>
+#include <fuhgame/project/game_definition.hpp>
 #include <fuhgame/project/level.hpp>
 
 #include <algorithm>
@@ -86,6 +87,8 @@ bool collectExportFiles(const fs::path& root, const Manifest& manifest, std::vec
     if (!validateManifest(manifest, error)) return false;
     std::set<std::string> found{"project.json", manifest.startLevel};
     for (const auto& asset : manifest.assets) found.insert(asset.path);
+    for (const auto& level : manifest.levels) found.insert(level);
+    if (!manifest.game.empty()) found.insert(manifest.game);
     std::error_code ec;
     const auto base = fs::weakly_canonical(root, ec);
     // Companions of an asset: its sidecar (<name>.json, e.g. the scale of a
@@ -179,7 +182,9 @@ bool exportProject(const fs::path& root, const Manifest& manifest, const fs::pat
     // The copy must load on its own.
     Manifest copied;
     LevelDocument level;
-    if (!loadManifest(folder / "game", copied, error) || !loadStartLevel(folder / "game", copied, level, error)) {
+    GameProject game;
+    if (!loadManifest(folder / "game", copied, error) || !loadStartLevel(folder / "game", copied, level, error) ||
+        !loadGameProject(folder / "game", copied, game, error)) {
         error = "The exported game does not load: " + error;
         return cleanUp();
     }

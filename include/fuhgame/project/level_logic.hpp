@@ -15,6 +15,16 @@
 
 namespace fuhgame::project {
 
+/// Names that start with "game." mean the game-wide variable or timer of the
+/// game document (game.json), e.g. "game.health": it keeps its value across
+/// levels and is saved with the game. Items and level targets are always
+/// game-wide. A level checks these names only for their form; the project
+/// check (loadGameProject in game_definition.hpp) checks that they exist.
+inline constexpr const char* gameScopePrefix = "game.";
+bool isGameScoped(const std::string& id) noexcept;
+/// "game.health" -> "health" (other names unchanged).
+std::string gameScopedName(const std::string& id);
+
 /// A named number, e.g. "coins" or "lives". `hud` shows it on screen while
 /// playing, as "label: value". Values are clamped to [minimum, maximum].
 struct LogicVariable {
@@ -51,19 +61,26 @@ struct LogicTimer {
 ///  - "npc_touch": the NPC ("npc.agent") of placement `source` touched the player
 ///  - "timer": timer `source` ran out
 ///  - "variable": variable `source` changed its value
+///  - "zone_use": the player pressed "use" (E) inside trigger zone `source`
+///  - "zone_stay": every tick while the player is inside trigger zone `source`
+///    (give the rule a cooldown, e.g. damage once a second)
+///  - "item": the player's count of item `source` changed
+///  - "item_use": the player used item `source` (keys 1..9 in the player)
 struct LogicEvent {
     std::string event = "start";
     std::string source;
     bool operator==(const LogicEvent& o) const noexcept { return event == o.event && source == o.source; }
 };
 
-/// "variable compare value", compare is one of == != < <= > >=.
+/// "variable compare value", compare is one of == != < <= > >=. With `item`
+/// instead of `variable` it compares how many of that item the player has.
 struct LogicCondition {
     std::string variable;
+    std::string item;
     std::string compare = "==";
     double value = 0;
     bool operator==(const LogicCondition& o) const noexcept {
-        return variable == o.variable && compare == o.compare && value == o.value;
+        return variable == o.variable && item == o.item && compare == o.compare && value == o.value;
     }
 };
 
@@ -75,26 +92,34 @@ struct LogicCondition {
 ///  - "hide" / "show": placement `target` (its look and trigger zones)
 ///  - "teleport": puts the player on placement `target`
 ///  - "servo": joint `target` moves to `value` (degrees for hinges, metres for sliders)
+///  - "item_give" / "item_take": `value` pieces of item `target` (game.json)
+///  - "level_load": switch to the level with ID `target` (a playable level of
+///    the project); optional `at`: the placement there to start on
 struct LogicAction {
     std::string kind;
     std::string target;
     double value = 0;
     std::string text;
+    std::string at;
     bool operator==(const LogicAction& o) const noexcept {
-        return kind == o.kind && target == o.target && value == o.value && text == o.text;
+        return kind == o.kind && target == o.target && value == o.value && text == o.text && at == o.at;
     }
 };
 
 /// When `when` happens and every condition holds, run the actions in order.
-/// A `once` rule runs at most one time per play run.
+/// A `once` rule runs at most one time per play run (per game for the rules
+/// of game.json). After running, a rule with `cooldown` waits that many
+/// seconds before it can run again (0 .. 3600).
 struct LogicRule {
     std::string id;
     LogicEvent when;
     std::vector<LogicCondition> conditions;
     std::vector<LogicAction> actions;
     bool once = false;
+    double cooldown = 0;
     bool operator==(const LogicRule& o) const noexcept {
-        return id == o.id && when == o.when && conditions == o.conditions && actions == o.actions && once == o.once;
+        return id == o.id && when == o.when && conditions == o.conditions && actions == o.actions && once == o.once &&
+               cooldown == o.cooldown;
     }
 };
 
@@ -127,10 +152,26 @@ bool parseLogicTimer(const fuhglgraphics::io::Json& value, LogicTimer& output, s
 bool parseLogicRule(const fuhglgraphics::io::Json& value, LogicRule& output, std::string& error);
 bool parseLevelLogic(const fuhglgraphics::io::Json& value, LevelLogic& output, std::string& error);
 
+struct GameDefinition;
+
+/// What a logic may refer to beyond its own variables and timers.
+struct LogicScope {
+    const std::set<std::string>* placements = nullptr; ///< trigger, NPC and target placements
+    const std::set<std::string>* joints = nullptr;
+    /// Set: "game.*" names, items and level targets must exist there and in `levels`
+    /// (level IDs). Unset: they are only checked for their form.
+    const GameDefinition* game = nullptr;
+    const std::set<std::string>* levels = nullptr;
+    /// The rules of game.json itself: no placements, joints or level-local
+    /// names; its own variables and timers are named "game.<id>".
+    bool gameDocument = false;
+};
+
 /// Checks limits, unique IDs and every reference: variables and timers of
 /// this logic, trigger placements in `placements` and joints in `joints`.
 bool validateLevelLogic(const LevelLogic& logic, const std::set<std::string>& placements,
                         const std::set<std::string>& joints, std::string& error);
+bool validateLevelLogic(const LevelLogic& logic, const LogicScope& scope, std::string& error);
 
 /// After a placement or joint was deleted: drop the actions aimed at it, the
 /// rules started by its trigger zones, and rules left without an action.

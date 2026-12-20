@@ -53,7 +53,15 @@ struct Manifest {
     std::string startLevel;
     std::vector<std::string> modules;
     std::vector<AssetReference> assets;
+    /// Optional (v2): the game document (game.json: game-wide values, items and
+    /// rules that last across levels) and further playable levels beside the
+    /// start level, as project-relative paths. Absent fields stay absent.
+    std::string game;
+    std::vector<std::string> levels;
 };
+
+/// startLevel followed by `levels` (each once): every level a game can load.
+std::vector<std::string> playableLevels(const Manifest& manifest);
 
 /// Validate the v2 schema, including portable paths and unique IDs. Does not
 /// touch the filesystem. On success error is empty.

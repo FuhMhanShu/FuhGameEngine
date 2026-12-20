@@ -1,4 +1,5 @@
 #include <fuhgame/project/level_logic.hpp>
+#include <fuhgame/project/game_definition.hpp>
 #include "document_validation.hpp"
 
 #include <algorithm>
@@ -53,15 +54,19 @@ bool idField(const Json& value, const char* name, std::string& output, const std
 
 /// Which action fields are used: target (and what it names), value, text.
 struct ActionShape { char target; bool value; bool text; };
-// target: 'v' variable, 't' timer, 'p' placement, 'j' joint, 0 none.
+// target: 'v' variable, 't' timer, 'p' placement, 'j' joint, 'i' item, 'l' level, 0 none.
 const std::map<std::string, ActionShape>& actionShapes() {
     static const std::map<std::string, ActionShape> shapes{
         {"set", {'v', true, false}}, {"add", {'v', true, false}}, {"message", {0, false, true}},
         {"timer_start", {'t', false, false}}, {"timer_stop", {'t', false, false}},
         {"win", {0, false, true}}, {"lose", {0, false, true}},
         {"hide", {'p', false, false}}, {"show", {'p', false, false}}, {"teleport", {'p', false, false}},
-        {"servo", {'j', true, false}}};
+        {"servo", {'j', true, false}}, {"item_give", {'i', true, false}}, {"item_take", {'i', true, false}},
+        {"level_load", {'l', false, false}}};
     return shapes;
+}
+bool placementEvent(const std::string& e) {
+    return e == "zone_enter" || e == "zone_exit" || e == "npc_touch" || e == "zone_use" || e == "zone_stay";
 }
 std::string number(double value) {
     std::ostringstream out;
@@ -69,6 +74,11 @@ std::string number(double value) {
     return out.str();
 }
 } // namespace
+
+bool isGameScoped(const std::string& id) noexcept { return id.rfind(gameScopePrefix, 0) == 0; }
+std::string gameScopedName(const std::string& id) {
+    return isGameScoped(id) ? id.substr(std::char_traits<char>::length(gameScopePrefix)) : id;
+}
 
 const LogicVariable* LevelLogic::variable(const std::string& id) const noexcept {
     for (const auto& item : variables) if (item.id == id) return &item;
@@ -84,7 +94,8 @@ const LogicRule* LevelLogic::rule(const std::string& id) const noexcept {
 }
 
 bool validLogicEvent(const std::string& name) noexcept {
-    return name == "start" || name == "zone_enter" || name == "zone_exit" || name == "npc_touch" || name == "timer" || name == "variable";
+    return name == "start" || placementEvent(name) || name == "timer" || name == "variable" || name == "item" ||
+           name == "item_use";
 }
 bool validLogicCompare(const std::string& name) noexcept {
     return name == "==" || name == "!=" || name == "<" || name == "<=" || name == ">" || name == ">=";
@@ -117,7 +128,8 @@ Json logicRuleJson(const LogicRule& rule) {
     if (!rule.when.source.empty()) when.obj["source"] = stringValue(rule.when.source);
     for (const auto& condition : rule.conditions) {
         auto c = objectValue();
-        c.obj["variable"] = stringValue(condition.variable);
+        if (!condition.item.empty()) c.obj["item"] = stringValue(condition.item);
+        else c.obj["variable"] = stringValue(condition.variable);
         c.obj["compare"] = stringValue(condition.compare);
         c.obj["value"] = numberValue(condition.value);
         conditions.arr.push_back(std::move(c));
@@ -130,6 +142,7 @@ Json logicRuleJson(const LogicRule& rule) {
             if (shape->second.target) a.obj["target"] = stringValue(action.target);
             if (shape->second.value) a.obj["value"] = numberValue(action.value);
             if (shape->second.text && !action.text.empty()) a.obj["text"] = stringValue(action.text);
+            if (action.kind == "level_load" && !action.at.empty()) a.obj["at"] = stringValue(action.at);
         }
         actions.arr.push_back(std::move(a));
     }
@@ -138,6 +151,7 @@ Json logicRuleJson(const LogicRule& rule) {
     if (!rule.conditions.empty()) out.obj["if"] = std::move(conditions);
     out.obj["then"] = std::move(actions);
     if (rule.once) out.obj["once"] = boolValue(true);
+    if (rule.cooldown > 0) out.obj["cooldown"] = numberValue(rule.cooldown);
     return out;
 }
 Json levelLogicJson(const LevelLogic& logic) {
@@ -186,11 +200,15 @@ bool parseLogicTimer(const Json& value, LogicTimer& output, std::string& error) 
 
 bool parseLogicRule(const Json& value, LogicRule& output, std::string& error) {
     std::string what = "Logic rule";
-    if (!members(value, {"id", "when", "if", "then", "once"}, {"id", "when", "then"}, what, error)) return false;
+    if (!members(value, {"id", "when", "if", "then", "once", "cooldown"}, {"id", "when", "then"}, what, error)) return false;
     LogicRule result;
     if (!idField(value, "id", result.id, what, error)) return false;
     what += " " + result.id;
     if (!optionalBool(value, "once", result.once, what, error)) return false;
+    if (value.contains("cooldown")) {
+        if (!finiteNumber(value.at("cooldown"))) return fail(error, what + ": cooldown must be a number of seconds");
+        result.cooldown = value.at("cooldown").number;
+    }
     const auto& when = value.at("when");
     if (!members(when, {"event", "source"}, {"event"}, what + " when", error)) return false;
     if (!when.at("event").isString()) return fail(error, what + ": when.event must be a text");
@@ -204,10 +222,14 @@ bool parseLogicRule(const Json& value, LogicRule& output, std::string& error) {
         if (!list.isArray() || list.arr.size() > LevelLogic::maxConditions)
             return fail(error, what + ": if must be a list of at most 8 conditions");
         for (const auto& item : list.arr) {
-            if (!members(item, {"variable", "compare", "value"}, {"variable", "compare", "value"}, what + " condition", error))
+            if (!members(item, {"variable", "item", "compare", "value"}, {"compare", "value"}, what + " condition", error))
                 return false;
             LogicCondition condition;
-            if (!idField(item, "variable", condition.variable, what + " condition", error)) return false;
+            if (item.contains("variable") == item.contains("item"))
+                return fail(error, what + ": a condition names either a variable or an item");
+            if (!idField(item, item.contains("item") ? "item" : "variable",
+                         item.contains("item") ? condition.item : condition.variable, what + " condition", error))
+                return false;
             if (!item.at("compare").isString()) return fail(error, what + ": compare must be a text");
             condition.compare = item.at("compare").str;
             if (!finiteNumber(item.at("value"))) return fail(error, what + ": condition value must be a number");
@@ -226,12 +248,14 @@ bool parseLogicRule(const Json& value, LogicRule& output, std::string& error) {
         const auto shape = actionShapes().find(action.kind);
         if (shape == actionShapes().end())
             return fail(error, what + ": unknown action " + action.kind +
-                " (set, add, message, timer_start, timer_stop, win, lose, hide, show, teleport, servo)");
+                " (set, add, message, timer_start, timer_stop, win, lose, hide, show, teleport, servo, item_give, "
+                "item_take, level_load)");
         const auto& s = shape->second;
         std::vector<const char*> allowed{"do"}, required;
         if (s.target) { allowed.push_back("target"); required.push_back("target"); }
         if (s.value) { allowed.push_back("value"); required.push_back("value"); }
         if (s.text) allowed.push_back("text");
+        if (action.kind == "level_load") allowed.push_back("at");
         for (const auto& member : item.obj) {
             bool known = false;
             for (const auto* name : allowed) known = known || member.first == name;
@@ -245,6 +269,7 @@ bool parseLogicRule(const Json& value, LogicRule& output, std::string& error) {
             action.value = item.at("value").number;
         }
         if (s.text && !optionalText(item, "text", action.text, what, error)) return false;
+        if (item.contains("at") && !idField(item, "at", action.at, what + " action level_load", error)) return false;
         if (action.kind == "message" && action.text.empty()) return fail(error, what + ": message needs text");
         result.actions.push_back(std::move(action));
     }
@@ -279,12 +304,26 @@ bool parseLevelLogic(const Json& value, LevelLogic& output, std::string& error) 
 
 bool validateLevelLogic(const LevelLogic& logic, const std::set<std::string>& placements,
                         const std::set<std::string>& joints, std::string& error) {
+    LogicScope scope;
+    scope.placements = &placements;
+    scope.joints = &joints;
+    return validateLevelLogic(logic, scope, error);
+}
+
+bool validateLevelLogic(const LevelLogic& logic, const LogicScope& scope, std::string& error) {
     if (logic.variables.size() > LevelLogic::maxVariables || logic.timers.size() > LevelLogic::maxTimers ||
         logic.rules.size() > LevelLogic::maxRules)
         return fail(error, "Level logic: at most 64 variables, 32 timers and 128 rules");
+    const bool gameDoc = scope.gameDocument;
+    const std::set<std::string> none;
+    const auto& placements = scope.placements ? *scope.placements : none;
+    const auto& joints = scope.joints ? *scope.joints : none;
     std::set<std::string> variables, timers, rules;
+    const auto declared = [&](const std::string& id) {
+        return validId(id) && !isGameScoped(id);
+    };
     for (const auto& v : logic.variables) {
-        if (!validId(v.id) || !variables.insert(v.id).second) return fail(error, "Invalid or duplicate logic variable: " + v.id);
+        if (!declared(v.id) || !variables.insert(v.id).second) return fail(error, "Invalid or duplicate logic variable: " + v.id);
         if (!std::isfinite(v.initial) || std::abs(v.initial) > valueLimit ||
             (v.minimum && (!std::isfinite(*v.minimum) || std::abs(*v.minimum) > valueLimit)) ||
             (v.maximum && (!std::isfinite(*v.maximum) || std::abs(*v.maximum) > valueLimit)))
@@ -296,27 +335,65 @@ bool validateLevelLogic(const LevelLogic& logic, const std::set<std::string>& pl
         if (!v.label.empty() && !validText(v.label, LevelLogic::maxText)) return fail(error, "Logic variable " + v.id + ": bad label");
     }
     for (const auto& t : logic.timers) {
-        if (!validId(t.id) || !timers.insert(t.id).second) return fail(error, "Invalid or duplicate logic timer: " + t.id);
+        if (!declared(t.id) || !timers.insert(t.id).second) return fail(error, "Invalid or duplicate logic timer: " + t.id);
         if (!(t.seconds >= 0.05 && t.seconds <= 86400)) return fail(error, "Logic timer " + t.id + ": seconds 0.05 .. 86400");
         if (!t.label.empty() && !validText(t.label, LevelLogic::maxText)) return fail(error, "Logic timer " + t.id + ": bad label");
     }
+    // Names: level-local ones plain, game-wide ones "game.<id>".
+    const auto variableKnown = [&](const std::string& id, std::string& why) {
+        if (isGameScoped(id)) {
+            const auto name = gameScopedName(id);
+            if (!validId(name)) { why = "bad name \"" + id + "\""; return false; }
+            if (gameDoc) { if (logic.variable(name)) return true; }
+            else if (!scope.game || scope.game->logic.variable(name)) return true;
+            why = "unknown game variable \"" + id + "\""; return false;
+        }
+        if (gameDoc) { why = "game rules name their variables \"game." + id + "\""; return false; }
+        if (logic.variable(id)) return true;
+        why = "unknown variable \"" + id + "\""; return false;
+    };
+    const auto timerKnown = [&](const std::string& id, std::string& why) {
+        if (isGameScoped(id)) {
+            const auto name = gameScopedName(id);
+            if (!validId(name)) { why = "bad name \"" + id + "\""; return false; }
+            if (gameDoc) { if (logic.timer(name)) return true; }
+            else if (!scope.game || scope.game->logic.timer(name)) return true;
+            why = "unknown game timer \"" + id + "\""; return false;
+        }
+        if (gameDoc) { why = "game rules name their timers \"game." + id + "\""; return false; }
+        if (logic.timer(id)) return true;
+        why = "unknown timer \"" + id + "\""; return false;
+    };
+    const auto itemKnown = [&](const std::string& id, std::string& why) {
+        if (!validId(id)) { why = "bad item name \"" + id + "\""; return false; }
+        if (!scope.game || scope.game->item(id)) return true;
+        why = "unknown item \"" + id + "\" (items are defined in the game document)"; return false;
+    };
+    const auto placementKnown = [&](const std::string& id, const char* what, std::string& why) {
+        if (gameDoc) { why = "game rules cannot name placements (\"" + id + "\")"; return false; }
+        if (placements.count(id)) return true;
+        why = std::string(what) + " \"" + id + "\" is not a placement of this level"; return false;
+    };
     for (const auto& r : logic.rules) {
         const std::string what = "Logic rule " + r.id + ": ";
+        std::string why;
         if (!validId(r.id) || !rules.insert(r.id).second) return fail(error, "Invalid or duplicate logic rule: " + r.id);
+        if (!(r.cooldown >= 0 && r.cooldown <= 3600)) return fail(error, what + "cooldown must be 0 .. 3600 seconds");
         const auto& e = r.when;
         if (!validLogicEvent(e.event))
-            return fail(error, what + "unknown event " + e.event + " (start, zone_enter, zone_exit, npc_touch, timer, variable)");
+            return fail(error, what + "unknown event " + e.event +
+                " (start, zone_enter, zone_exit, zone_use, zone_stay, npc_touch, timer, variable, item, item_use)");
         if (e.event == "start" && !e.source.empty()) return fail(error, what + "start has no source");
-        if ((e.event == "zone_enter" || e.event == "zone_exit" || e.event == "npc_touch") && !placements.count(e.source))
-            return fail(error, what + (e.event == "npc_touch" ? "NPC \"" : "zone \"") + e.source + "\" is not a placement of this level");
-        if (e.event == "timer" && !timers.count(e.source) && !logic.timer(e.source))
-            return fail(error, what + "unknown timer \"" + e.source + "\"");
-        if (e.event == "variable" && !logic.variable(e.source))
-            return fail(error, what + "unknown variable \"" + e.source + "\"");
+        if (placementEvent(e.event) &&
+            !placementKnown(e.source, e.event == "npc_touch" ? "NPC" : "zone", why)) return fail(error, what + why);
+        if (e.event == "timer" && !timerKnown(e.source, why)) return fail(error, what + why);
+        if (e.event == "variable" && !variableKnown(e.source, why)) return fail(error, what + why);
+        if ((e.event == "item" || e.event == "item_use") && !itemKnown(e.source, why)) return fail(error, what + why);
         if (r.conditions.size() > LevelLogic::maxConditions || r.actions.empty() || r.actions.size() > LevelLogic::maxActions)
             return fail(error, what + "up to 8 conditions and 1 to 16 actions");
         for (const auto& c : r.conditions) {
-            if (!logic.variable(c.variable)) return fail(error, what + "unknown variable \"" + c.variable + "\"");
+            if (c.item.empty() == c.variable.empty()) return fail(error, what + "a condition names either a variable or an item");
+            if (!c.item.empty() ? !itemKnown(c.item, why) : !variableKnown(c.variable, why)) return fail(error, what + why);
             if (!validLogicCompare(c.compare)) return fail(error, what + "compare must be == != < <= > or >=");
             if (!std::isfinite(c.value) || std::abs(c.value) > valueLimit) return fail(error, what + "bad condition value");
         }
@@ -324,11 +401,24 @@ bool validateLevelLogic(const LevelLogic& logic, const std::set<std::string>& pl
             const auto shape = actionShapes().find(a.kind);
             if (shape == actionShapes().end()) return fail(error, what + "unknown action " + a.kind);
             const auto kind = shape->second.target;
-            if (kind == 'v' && !logic.variable(a.target)) return fail(error, what + "unknown variable \"" + a.target + "\"");
-            if (kind == 't' && !logic.timer(a.target)) return fail(error, what + "unknown timer \"" + a.target + "\"");
-            if (kind == 'p' && !placements.count(a.target))
-                return fail(error, what + "\"" + a.target + "\" is not a placement of this level");
-            if (kind == 'j' && !joints.count(a.target)) return fail(error, what + "unknown joint \"" + a.target + "\"");
+            if (kind == 'v' && !variableKnown(a.target, why)) return fail(error, what + why);
+            if (kind == 't' && !timerKnown(a.target, why)) return fail(error, what + why);
+            if (kind == 'p' && !placementKnown(a.target, "target", why)) return fail(error, what + why);
+            if (kind == 'j') {
+                if (gameDoc) return fail(error, what + "game rules cannot move joints");
+                if (!joints.count(a.target)) return fail(error, what + "unknown joint \"" + a.target + "\"");
+            }
+            if (kind == 'i') {
+                if (!itemKnown(a.target, why)) return fail(error, what + why);
+                if (!(a.value >= 1 && a.value <= 1e6 && a.value == std::floor(a.value)))
+                    return fail(error, what + a.kind + " needs a whole number of pieces (1 .. 1000000)");
+            }
+            if (kind == 'l') {
+                if (!validId(a.target)) return fail(error, what + "level_load needs a level ID");
+                if (scope.levels && !scope.levels->count(a.target))
+                    return fail(error, what + "\"" + a.target + "\" is not a playable level of this project");
+                if (!a.at.empty() && !validId(a.at)) return fail(error, what + "level_load at must be a placement ID");
+            } else if (!a.at.empty()) return fail(error, what + "only level_load has \"at\"");
             if (!std::isfinite(a.value) || std::abs(a.value) > valueLimit) return fail(error, what + "bad action value");
             if (a.kind == "message" && !validText(a.text, LevelLogic::maxText)) return fail(error, what + "message needs text");
             if (!a.text.empty() && !validText(a.text, LevelLogic::maxText)) return fail(error, what + "bad text");
@@ -352,7 +442,7 @@ std::size_t forget(LevelLogic& logic, const std::string& id, bool placement) {
     const auto before = logic.rules.size();
     logic.rules.erase(std::remove_if(logic.rules.begin(), logic.rules.end(), [&](const LogicRule& r) {
         return r.actions.empty() ||
-               (placement && (r.when.event == "zone_enter" || r.when.event == "zone_exit" || r.when.event == "npc_touch") && r.when.source == id);
+               (placement && placementEvent(r.when.event) && r.when.source == id);
     }), logic.rules.end());
     return changed + (before - logic.rules.size());
 }
@@ -370,10 +460,15 @@ std::string describeLogicRule(const LogicRule& rule) {
     else if (e.event == "npc_touch") out += "\"" + e.source + "\" den Spieler berührt";
     else if (e.event == "timer") out += "Zeit \"" + e.source + "\" abläuft";
     else if (e.event == "variable") out += "sich \"" + e.source + "\" ändert";
+    else if (e.event == "zone_use") out += "der Spieler in \"" + e.source + "\" etwas benutzt";
+    else if (e.event == "zone_stay") out += "der Spieler in \"" + e.source + "\" ist";
+    else if (e.event == "item") out += "sich die Zahl \"" + e.source + "\" ändert";
+    else if (e.event == "item_use") out += "der Spieler \"" + e.source + "\" benutzt";
     else out += e.event;
     for (std::size_t i = 0; i < rule.conditions.size(); ++i) {
         const auto& c = rule.conditions[i];
-        out += (i == 0 ? " und " : ", ") + c.variable + " " + c.compare + " " + number(c.value);
+        out += (i == 0 ? " und " : ", ") + (c.item.empty() ? c.variable : "Anzahl " + c.item) + " " + c.compare + " " +
+               number(c.value);
     }
     out += ": ";
     for (std::size_t i = 0; i < rule.actions.size(); ++i) {
@@ -390,9 +485,13 @@ std::string describeLogicRule(const LogicRule& rule) {
         else if (a.kind == "show") out += "\"" + a.target + "\" zeigen";
         else if (a.kind == "teleport") out += "Spieler zu \"" + a.target + "\"";
         else if (a.kind == "servo") out += "Gelenk \"" + a.target + "\" auf " + number(a.value);
+        else if (a.kind == "item_give") out += number(a.value) + " × \"" + a.target + "\" bekommen";
+        else if (a.kind == "item_take") out += number(a.value) + " × \"" + a.target + "\" abgeben";
+        else if (a.kind == "level_load") out += "Level \"" + a.target + "\" laden" + (a.at.empty() ? "" : " (bei \"" + a.at + "\")");
         else out += a.kind;
     }
     if (rule.once) out += " (nur einmal)";
+    if (rule.cooldown > 0) out += " (höchstens alle " + number(rule.cooldown) + " s)";
     return out;
 }
 
