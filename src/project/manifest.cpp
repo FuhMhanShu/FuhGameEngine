@@ -2,6 +2,7 @@
 #include "document_validation.hpp"
 #include "document_files.hpp"
 
+#include <cmath>
 #include <fstream>
 #include <initializer_list>
 #include <set>
@@ -14,6 +15,8 @@ namespace {
 using namespace detail;
 namespace fs = std::filesystem;
 constexpr std::size_t maxManifestBytes = 1024 * 1024;
+
+Json boolValue(bool value) { Json out; out.type = Json::Type::Bool; out.boolean = value; return out; }
 
 std::string asciiLower(std::string value) {
     for (char& c : value) if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
@@ -105,6 +108,19 @@ bool createTemporaryDirectory(const fs::path& root, TemporaryDirectory& temporar
 }
 } // namespace
 
+bool SoundImport::valid() const noexcept {
+    return std::isfinite(gainDb) && gainDb >= minGainDb && gainDb <= maxGainDb;
+}
+
+bool isSoundPath(const std::string& path) {
+    const auto lower = asciiLower(path);
+    const auto ends = [&](const char* suffix) {
+        const std::string tail = suffix;
+        return lower.size() >= tail.size() && lower.compare(lower.size() - tail.size(), tail.size(), tail) == 0;
+    };
+    return ends(".wav") || ends(".ogg") || ends(".sound.json");
+}
+
 bool validateManifest(const Manifest& manifest, std::string& error) {
     error.clear();
     if (manifest.formatVersion != Manifest::currentFormatVersion)
@@ -133,6 +149,10 @@ bool validateManifest(const Manifest& manifest, std::string& error) {
         for (const auto& tag : asset.tags)
             if (!validId(tag) || tag.size() > 32 || !tags.insert(tag).second)
                 return fail(error, "Invalid or duplicate tag of asset " + asset.id + ": " + tag);
+        if (asset.sound) {
+            if (!isSoundPath(asset.path)) return fail(error, "Import settings only fit sound assets (.wav, .ogg, .sound.json): " + asset.id);
+            if (!asset.sound->valid()) return fail(error, "Sound import of " + asset.id + ": gainDb must be -24 .. 12");
+        }
     }
     return true;
 }
@@ -169,19 +189,32 @@ bool decodeManifest(const std::string& json, Manifest& output, std::string& erro
     for (const auto& asset : root.at("assets").arr) {
         if (!asset.isObject()) return fail(error, "Expected asset object with id and path strings");
         for (const auto& field : asset.obj)
-            if (field.first != "id" && field.first != "path" && (legacy || (field.first != "category" && field.first != "tags")))
+            if (field.first != "id" && field.first != "path" &&
+                (legacy || (field.first != "category" && field.first != "tags" && field.first != "sound")))
                 return fail(error, "Expected asset object with id and path strings");
         if (!asset.at("id").isString() || !asset.at("path").isString() ||
             (asset.contains("category") && !asset.at("category").isString()) ||
             (asset.contains("tags") && !asset.at("tags").isArray()))
             return fail(error, "Expected asset object with id and path strings");
-        AssetReference reference{asset.at("id").str, asset.at("path").str, {}, {}};
+        AssetReference reference{asset.at("id").str, asset.at("path").str, {}, {}, {}};
         if (asset.contains("category")) reference.category = asset.at("category").str;
         if (asset.contains("tags"))
             for (const auto& tag : asset.at("tags").arr) {
                 if (!tag.isString()) return fail(error, "Expected tag strings");
                 reference.tags.push_back(tag.str);
             }
+        if (asset.contains("sound")) {
+            const auto& sound = asset.at("sound");
+            if (!sound.isObject()) return fail(error, "Expected sound import settings as an object");
+            SoundImport import;
+            for (const auto& field : sound.obj) {
+                if (field.first == "gainDb" && field.second.isNumber()) import.gainDb = field.second.number;
+                else if (field.first == "normalize" && field.second.isBool()) import.normalize = field.second.asBool(false);
+                else if (field.first == "mono" && field.second.isBool()) import.mono = field.second.asBool(false);
+                else return fail(error, "Sound import takes gainDb (number), normalize and mono (booleans)");
+            }
+            reference.sound = import;
+        }
         candidate.assets.push_back(std::move(reference));
     }
     if (!validateManifest(candidate, error)) return false;
@@ -210,6 +243,13 @@ bool encodeManifest(const Manifest& manifest, std::string& output, std::string& 
         if (!asset.tags.empty()) {
             reference.obj["tags"] = arrayValue();
             for (const auto& tag : asset.tags) reference.obj["tags"].arr.push_back(stringValue(tag));
+        }
+        if (asset.sound) {
+            Json sound = objectValue();
+            sound.obj["gainDb"] = numberValue(asset.sound->gainDb);
+            sound.obj["normalize"] = boolValue(asset.sound->normalize);
+            sound.obj["mono"] = boolValue(asset.sound->mono);
+            reference.obj["sound"] = std::move(sound);
         }
         root.obj["assets"].arr.push_back(std::move(reference));
     }

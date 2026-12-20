@@ -25,9 +25,14 @@ namespace fuhgame::runtime {
 /// kind: ".wav", ".ogg" or ".sound.json", a small generator recipe
 /// {"type":"impact|tone|noise|melody|ambience","seconds":0.1..30,
 /// "frequency":20..8000,"seed":n,"lowpassHz":50..20000,"decaySeconds":0.01..10}.
-/// The result is resampled to `sampleRate`. Never reads outside the project.
+/// The result is resampled to `sampleRate`, then the asset's import settings (manifest `sound`) are applied.
+/// Never reads outside the project.
 bool loadSoundAsset(const std::filesystem::path& projectRoot, const project::Manifest& manifest,
                     const std::string& assetId, unsigned sampleRate, audio::Sound& output, std::string& error);
+
+/// Applies import settings to a decoded sound: mono mix-down, then peak normalisation to 0.9, then the gain in
+/// dB; samples stay within -1..1. A silent sound stays silent.
+void applySoundImport(audio::Sound& sound, const project::SoundImport& settings);
 
 /// Level weather as the soundscape reads it (AUD-5): rain, wind, storm and night from the
 /// authored weather, wind strength and time of day. `lightningFlash` stays 0: PlayAudio schedules
@@ -85,6 +90,16 @@ public:
     void update(const PlayObjects& objects, const physics::CollisionWorld& world, fuhgl::math::Vec3 playerFeet,
                 fuhgl::math::Vec3 forward, float seconds);
 
+    /// Hot reload (AUD-7): re-reads every loaded sound file that changed on disk since it was loaded (or
+    /// since a failed attempt) and swaps it into the running engine; playing voices carry on. A file that
+    /// no longer decodes keeps its old sound and is reported in `lastReloadError()`. Returns how many sounds
+    /// were replaced. `update` calls this twice a second; tests and tools may call it directly.
+    std::size_t reloadChanged();
+    std::size_t reloadCount() const noexcept { return reloadCount_; }
+    const std::string& lastReloadError() const noexcept { return reloadError_; }
+    /// Number of sound files watched for changes.
+    std::size_t watchedFiles() const noexcept { return watched_.size(); }
+
     const std::vector<Source>& sources() const noexcept { return sources_; }
     audio::AudioEngine* engine() noexcept { return engine_.get(); }
     /// The weather and water sounds of the level; null when the level has none.
@@ -102,6 +117,20 @@ private:
     std::uint64_t strikeCount_ = 0;
     std::uint32_t seed_ = 1;
     std::vector<Source> sources_;
+
+    /// A loaded sound file and the state of the file when it was loaded.
+    struct Watched {
+        project::AssetReference asset; ///< with its import settings
+        std::filesystem::path file;
+        std::filesystem::file_time_type time{};
+        std::uintmax_t bytes = 0;
+        audio::AudioEngine::SoundId sound = 0;
+    };
+    std::vector<Watched> watched_;
+    unsigned deviceRate_ = 44100;
+    float reloadTimer_ = 0.f;
+    std::size_t reloadCount_ = 0;
+    std::string reloadError_;
 };
 
 } // namespace fuhgame::runtime

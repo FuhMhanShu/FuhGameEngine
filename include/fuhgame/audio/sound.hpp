@@ -105,6 +105,11 @@ public:
     using SoundId = std::uint32_t;
     SoundId addSound(Sound sound);
     const Sound* sound(SoundId id) const;
+    /// Swaps the samples behind `id` (hot reload of a changed sound file, AUD-7). Voices playing it go on
+    /// from the same position at the new sound's rate and channel count: a loop wraps, a one-shot that is now
+    /// past its end finishes. False for an unknown id or an empty sound. Like `addSound`, call it from the
+    /// game thread between audio blocks (the device callback reads the sound table without a lock).
+    bool replaceSound(SoundId id, Sound sound);
 
     /// Plays a sound. Returns an invalid handle on failure (unknown id,
     /// voice limit reached and nothing to steal).

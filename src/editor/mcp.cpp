@@ -225,6 +225,12 @@ Json toolCatalog() {
     add("asset_set_info", "Set an asset's category (a short lowercase ID, empty = automatic by file kind) and/or its tags (up to 12 "
         "lowercase IDs). Undoable like any edit.", schema(obj({{"id",id},{"category",id},
         {"tags",obj({{"type",str("array")},{"items",id}})}}),arr({str("id")})));
+    add("asset_set_sound", "Set the import settings of a sound asset (.wav, .ogg, .sound.json): gainDb makes it louder or softer "
+        "(-24 to +12 dB), normalize scales its loudest peak to 0.9 first, mono mixes all channels down. Fields you leave out keep "
+        "their value; all defaults (0 dB, both off) remove the settings. They apply whenever the sound loads, and a play run "
+        "reloads a changed sound file by itself. Undoable.",
+        schema(obj({{"id", id}, {"gainDb", obj({{"type", str("number")}, {"minimum", numberValue(-24)}, {"maximum", numberValue(12)}})},
+                    {"normalize", obj({{"type", str("boolean")}})}, {"mono", obj({{"type", str("boolean")}})}}), arr({str("id")})));
     add("physics_fix", "One-click fix of a physics_check hint, undoable like any edit. code tunneling_risk: switch ccd on for the "
         "body. code mass_ratio: set the heavier joint body to 50x the lighter mass. code start_overlap: move the dynamic body "
         "of the pair apart along the axis of least overlap. placement is any placement named by the hint. Fails if the hint is "

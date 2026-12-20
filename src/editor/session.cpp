@@ -87,6 +87,9 @@ Json assetJson(const AssetReference& asset, const std::string& missing) {
     auto result = object({{"id", stringValue(asset.id)}, {"path", stringValue(asset.path)}, {"category", stringValue(assetCategory(asset))},
         {"categoryExplicit", boolean(!asset.category.empty())}, {"tags", std::move(tags)}, {"present", boolean(missing.empty())}});
     if (!missing.empty()) result.obj["problem"] = stringValue(missing);
+    if (asset.sound)
+        result.obj["sound"] = object({{"gainDb", numberValue(asset.sound->gainDb)}, {"normalize", boolean(asset.sound->normalize)},
+                                      {"mono", boolean(asset.sound->mono)}});
     return result;
 }
 const LevelPlacement* findPlacement(const std::vector<LevelPlacement>& placements, const std::string& id) {
@@ -1567,6 +1570,36 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
             }
         }
         if (std::string invalid; !validateManifest(next.manifest, invalid)) return fail(error, "asset_set_info: " + invalid);
+        const auto id = asset->id;
+        if (!commit(tool, args, std::move(next), "", error)) return false;
+        const auto changed = std::find_if(manifest_.assets.begin(), manifest_.assets.end(), [&](const auto& a) { return a.id == id; });
+        response = assetJson(*changed, "");
+    } else if (tool == "asset_set_sound" && args.isObject() && args.contains("id") && args.at("id").isString() && args.size() >= 2 &&
+               args.size() <= 4) {
+        // Import settings of a sound asset: merged into the current ones; all defaults = none stored.
+        for (const auto& field : args.obj)
+            if (field.first != "id" && field.first != "gainDb" && field.first != "normalize" && field.first != "mono")
+                return fail(error, "asset_set_sound: id with gainDb, normalize and/or mono");
+        State next{level_, manifest_};
+        const auto asset = std::find_if(next.manifest.assets.begin(), next.manifest.assets.end(), [&](const auto& a) { return a.id == args.at("id").str; });
+        if (asset == next.manifest.assets.end()) return fail(error, "asset_set_sound: unknown asset " + args.at("id").str);
+        if (!isSoundPath(asset->path)) return fail(error, "asset_set_sound: " + asset->id + " is not a sound (.wav, .ogg, .sound.json)");
+        SoundImport settings = asset->sound ? *asset->sound : SoundImport{};
+        if (args.contains("gainDb")) {
+            if (!args.at("gainDb").isNumber()) return fail(error, "asset_set_sound: gainDb must be a number (-24 .. 12)");
+            settings.gainDb = args.at("gainDb").number;
+        }
+        if (args.contains("normalize")) {
+            if (!args.at("normalize").isBool()) return fail(error, "asset_set_sound: normalize must be true or false");
+            settings.normalize = args.at("normalize").asBool(false);
+        }
+        if (args.contains("mono")) {
+            if (!args.at("mono").isBool()) return fail(error, "asset_set_sound: mono must be true or false");
+            settings.mono = args.at("mono").asBool(false);
+        }
+        if (!settings.valid()) return fail(error, "asset_set_sound: gainDb must be -24 .. 12");
+        if (settings.isDefault()) asset->sound.reset(); else asset->sound = settings;
+        if (std::string invalid; !validateManifest(next.manifest, invalid)) return fail(error, "asset_set_sound: " + invalid);
         const auto id = asset->id;
         if (!commit(tool, args, std::move(next), "", error)) return false;
         const auto changed = std::find_if(manifest_.assets.begin(), manifest_.assets.end(), [&](const auto& a) { return a.id == id; });

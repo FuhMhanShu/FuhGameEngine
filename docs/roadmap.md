@@ -201,8 +201,17 @@ bleiben bis zur Abnahme des neuen Backends aktiv.
    Wetter folgt; Donner nach `Entfernung / Schallgeschwindigkeit` hinter dem Blitz; 3D-Loops für Feuer und Wasser an den nächsten
    Quellen) mit den Adaptern `weatherAudioFrom`, `fireEmittersFrom`, `riverEmittersFrom` (`world_audio_bridge.hpp`).
    Die Engine spielt Loops jetzt fehlerfrei (vorher Lesezugriff hinter dem Sample-Ende), rampt Pegeländerungen und beachtet die
-   Sample-Rate eines Sounds. Offen: Anbindung der WorldSoundscape an die Play-Sitzung (braucht dort ein `WeatherSystem`), Wasser aus
-   Seen/Meer, Import-Einstellungen und Hot Reload in der `AssetDatabase`, Bedienung im Editor.
+   Sample-Rate eines Sounds.
+   In der Spielsitzung: Ein Level bekommt optional ein Ambiente (`ambience` mit Wetter clear/cloudy/rain/storm, Tageszeit, Wind;
+   MCP `level_set_ambience`, mit Undo). `PlayAudio` füttert damit die WorldSoundscape; ein Sturm blitzt deterministisch alle 6–22 s
+   (Donner 0,4–3,5 km entfernt). Wasser kommt aus der Spielwelt: Küste und Seeufer aus dem Wasserstand (`shoreEmittersFrom`),
+   importierte Seen und Flüsse (`worldWaterEmittersFrom`); pro Tick bekommen nur Quellen in Hörweite eine Stimme.
+   Sound-Assets haben Import-Einstellungen im Manifest (`sound`: `gainDb` −24…+12, `normalize`, `mono`; MCP `asset_set_sound`,
+   mit Undo) und werden im laufenden Spiel neu geladen, wenn sich die Datei ändert (`PlayAudio::reloadChanged`,
+   `AudioEngine::replaceSound`; eine kaputte Datei behält den alten Klang und meldet den Fehler).
+   Offen: Feuer in der Spielsitzung (es gibt dort noch keine Feuerquellen), Wetterwechsel im Spiel, Bedienung der Ambiente- und
+   Sound-Einstellungen in der Editor-Oberfläche (heute nur über MCP/Konsole) und ein echtes Audio-Backend, das beim
+   Hot Reload den Zugriff der Audio-Schiene absichert.
    Offen außerdem: Input-Kontexte, Raycast-Abfragen fürs Gameplay, Debug-Darstellung,
    Drehung der Körper, Schlafzustand und Broadphase für viele Körper (PHY-9: 500 Körper).
 

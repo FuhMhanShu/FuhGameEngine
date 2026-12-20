@@ -63,6 +63,56 @@ bool generate(const std::string& text, unsigned sampleRate, audio::Sound& output
 }
 } // namespace
 
+namespace {
+/// Decode one sound file and apply the import settings of its asset.
+bool loadSoundFile(const std::filesystem::path& file, const project::AssetReference& asset, unsigned sampleRate,
+                   audio::Sound& output, std::string& error) {
+    audio::Sound sound;
+    if (endsWith(asset.path, ".wav")) {
+        if (!audio::decodeWavFile(file.string(), sampleRate, sound)) return fail(error, "Cannot decode WAV asset " + asset.id);
+    } else if (endsWith(asset.path, ".ogg")) {
+        if (!audio::oggDecoderAvailable() || !audio::decodeOggFile(file.string(), sampleRate, sound))
+            return fail(error, "Cannot decode OGG asset " + asset.id);
+    } else if (endsWith(asset.path, ".sound.json")) {
+        std::ifstream stream(file, std::ios::binary);
+        std::ostringstream text;
+        text << stream.rdbuf();
+        if (!generate(text.str(), sampleRate, sound, error)) { error = asset.id + ": " + error; return false; }
+    } else {
+        return fail(error, "Asset " + asset.id + " is not a sound (.wav, .ogg or .sound.json)");
+    }
+    if (sound.samples.empty()) return fail(error, "Sound asset " + asset.id + " is empty");
+    if (asset.sound) applySoundImport(sound, *asset.sound);
+    output = std::move(sound);
+    error.clear();
+    return true;
+}
+} // namespace
+
+void applySoundImport(audio::Sound& sound, const project::SoundImport& settings) {
+    if (sound.samples.empty() || sound.channels == 0) return;
+    if (settings.mono && sound.channels > 1) {
+        const std::size_t frames = sound.samples.size() / sound.channels;
+        std::vector<float> mixed(frames);
+        for (std::size_t f = 0; f < frames; ++f) {
+            float sum = 0.f;
+            for (unsigned c = 0; c < sound.channels; ++c) sum += sound.samples[f * sound.channels + c];
+            mixed[f] = sum / static_cast<float>(sound.channels);
+        }
+        sound.samples = std::move(mixed);
+        sound.channels = 1;
+    }
+    float scale = 1.f;
+    if (settings.normalize) {
+        float peak = 0.f;
+        for (float v : sound.samples) peak = std::max(peak, std::fabs(v));
+        if (peak > 1e-6f) scale = 0.9f / peak;
+    }
+    scale *= static_cast<float>(std::pow(10.0, std::clamp(settings.gainDb, project::SoundImport::minGainDb, project::SoundImport::maxGainDb) / 20.0));
+    if (scale != 1.f)
+        for (float& v : sound.samples) v = std::clamp(v * scale, -1.f, 1.f);
+}
+
 bool loadSoundAsset(const std::filesystem::path& projectRoot, const project::Manifest& manifest,
                     const std::string& assetId, unsigned sampleRate, audio::Sound& output, std::string& error) {
     const project::AssetReference* asset = nullptr;
@@ -71,24 +121,7 @@ bool loadSoundAsset(const std::filesystem::path& projectRoot, const project::Man
     if (!asset) return fail(error, "Unknown sound asset: " + assetId);
     std::filesystem::path file;
     if (!project::resolveProjectFile(projectRoot, asset->path, file, error)) return false;
-    audio::Sound sound;
-    if (endsWith(asset->path, ".wav")) {
-        if (!audio::decodeWavFile(file.string(), sampleRate, sound)) return fail(error, "Cannot decode WAV asset " + assetId);
-    } else if (endsWith(asset->path, ".ogg")) {
-        if (!audio::oggDecoderAvailable() || !audio::decodeOggFile(file.string(), sampleRate, sound))
-            return fail(error, "Cannot decode OGG asset " + assetId);
-    } else if (endsWith(asset->path, ".sound.json")) {
-        std::ifstream stream(file, std::ios::binary);
-        std::ostringstream text;
-        text << stream.rdbuf();
-        if (!generate(text.str(), sampleRate, sound, error)) { error = assetId + ": " + error; return false; }
-    } else {
-        return fail(error, "Asset " + assetId + " is not a sound (.wav, .ogg or .sound.json)");
-    }
-    if (sound.samples.empty()) return fail(error, "Sound asset " + assetId + " is empty");
-    output = std::move(sound);
-    error.clear();
-    return true;
+    return loadSoundFile(file, *asset, sampleRate, output, error);
 }
 
 namespace {
@@ -138,6 +171,10 @@ void PlayAudio::stop() {
     sources_.clear();
     ambience_.reset();
     waters_.clear();
+    watched_.clear();
+    reloadTimer_ = 0.f;
+    reloadCount_ = 0;
+    reloadError_.clear();
     strikeTimer_ = 0.f;
     strikeCount_ = 0;
 }
@@ -162,6 +199,7 @@ bool PlayAudio::build(const std::filesystem::path& projectRoot, const project::M
     }
     const unsigned rate = engine->device().sampleRate() ? engine->device().sampleRate() : 44100;
     std::map<std::string, audio::AudioEngine::SoundId> ids;
+    std::vector<Watched> watched;
     std::vector<Source> built;
     for (const auto& placed : sources) {
         auto found = ids.find(placed.source.sound);
@@ -169,6 +207,17 @@ bool PlayAudio::build(const std::filesystem::path& projectRoot, const project::M
             audio::Sound sound;
             if (!loadSoundAsset(projectRoot, manifest, placed.source.sound, rate, sound, error)) { engine->stop(); return false; }
             found = ids.emplace(placed.source.sound, engine->addSound(std::move(sound))).first;
+            Watched watch; // remember the file as loaded, to notice a change later (hot reload)
+            for (const auto& candidate : manifest.assets)
+                if (candidate.id == placed.source.sound) watch.asset = candidate;
+            std::string ignored;
+            if (project::resolveProjectFile(projectRoot, watch.asset.path, watch.file, ignored)) {
+                std::error_code ec;
+                watch.time = std::filesystem::last_write_time(watch.file, ec);
+                watch.bytes = std::filesystem::file_size(watch.file, ec);
+                watch.sound = found->second;
+                watched.push_back(std::move(watch));
+            }
         }
         Source source;
         source.placement = placed.placement;
@@ -201,10 +250,41 @@ bool PlayAudio::build(const std::filesystem::path& projectRoot, const project::M
     soundscape_ = std::move(soundscape);
     ambience_ = world.ambience;
     waters_ = std::move(waters);
+    watched_ = std::move(watched);
+    deviceRate_ = rate;
+    reloadTimer_ = 0.5f;
     seed_ = world.seed;
     strikeCount_ = 0;
     strikeTimer_ = 4.f + 6.f * hash01(seed_, 0); // first lightning of a storm
     return true;
+}
+
+std::size_t PlayAudio::reloadChanged() {
+    if (!engine_) return 0;
+    std::size_t replaced = 0;
+    for (auto& watch : watched_) {
+        std::error_code ec;
+        const auto time = std::filesystem::last_write_time(watch.file, ec);
+        if (ec) continue; // gone for now (an editor saving in two steps): try again next time
+        const auto bytes = std::filesystem::file_size(watch.file, ec);
+        if (ec || (time == watch.time && bytes == watch.bytes)) continue;
+        watch.time = time; // a failed file is reported once, then waits for its next change
+        watch.bytes = bytes;
+        audio::Sound sound;
+        std::string error;
+        if (!loadSoundFile(watch.file, watch.asset, deviceRate_, sound, error)) {
+            reloadError_ = error;
+            continue;
+        }
+        if (!engine_->replaceSound(watch.sound, std::move(sound))) {
+            reloadError_ = "Cannot replace sound " + watch.asset.id;
+            continue;
+        }
+        reloadError_.clear();
+        ++reloadCount_;
+        ++replaced;
+    }
+    return replaced;
 }
 
 void PlayAudio::update(const PlayObjects& objects, const physics::CollisionWorld& world, math::Vec3 playerFeet,
@@ -250,6 +330,11 @@ void PlayAudio::update(const PlayObjects& objects, const physics::CollisionWorld
             }
         }
         soundscape_->update(seconds);
+    }
+    reloadTimer_ -= std::max(0.f, seconds);
+    if (reloadTimer_ <= 0.f) {
+        reloadTimer_ = 0.5f;
+        reloadChanged();
     }
     engine_->update(seconds);
 }
