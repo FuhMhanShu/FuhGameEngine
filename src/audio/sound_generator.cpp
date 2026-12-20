@@ -1,5 +1,7 @@
 #include <fuhgame/audio/sound_generator.hpp>
 
+#include "world_sounds.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -168,13 +170,25 @@ bool SoundGenerator::generate(const GeneratorParams& params, Sound& out) {
             }
             break;
         }
+
+        case GeneratorType::Rain:
+        case GeneratorType::Wind:
+        case GeneratorType::Fire:
+        case GeneratorType::Water:
+        case GeneratorType::Thunder:
+        case GeneratorType::Birds:
+        case GeneratorType::Crickets:
+            if (!detail::synthesizeWorldSound(params, out.samples)) return false;
+            break;
     }
 
-    float peak = 0.0f;
-    for (float s : out.samples) peak = std::max(peak, std::abs(s));
-    if (peak > 0.0f) {
-        const float norm = 0.8f / peak;
-        for (float& s : out.samples) s *= norm;
+    if (params.normalizePeak > 0.0f) {
+        float peak = 0.0f;
+        for (float s : out.samples) peak = std::max(peak, std::abs(s));
+        if (peak > 0.0f) {
+            const float norm = params.normalizePeak / peak;
+            for (float& s : out.samples) s *= norm;
+        }
     }
 
     return true;
@@ -245,5 +259,47 @@ Sound SoundGenerator::ambience(float durationSeconds, uint64_t seed, unsigned sa
     generate(p, s);
     return s;
 }
+
+namespace {
+
+Sound makeWorld(GeneratorType type, float intensity, float seconds, std::uint64_t seed, unsigned sampleRate,
+                unsigned channels, float distanceMeters = 500.0f) {
+    GeneratorParams p;
+    p.type = type;
+    p.intensity = intensity;
+    p.durationSeconds = seconds;
+    p.seed = seed;
+    p.sampleRate = sampleRate;
+    p.channels = channels;
+    p.distanceMeters = distanceMeters;
+    Sound s;
+    SoundGenerator::generate(p, s);
+    return s;
+}
+
+} // namespace
+
+Sound SoundGenerator::rain(float intensity, float durationSeconds, uint64_t seed, unsigned sampleRate) {
+    return makeWorld(GeneratorType::Rain, intensity, durationSeconds, seed, sampleRate, 2);
+}
+Sound SoundGenerator::wind(float intensity, float durationSeconds, uint64_t seed, unsigned sampleRate) {
+    return makeWorld(GeneratorType::Wind, intensity, durationSeconds, seed, sampleRate, 2);
+}
+Sound SoundGenerator::fire(float intensity, float durationSeconds, uint64_t seed, unsigned sampleRate) {
+    return makeWorld(GeneratorType::Fire, intensity, durationSeconds, seed, sampleRate, 1);
+}
+Sound SoundGenerator::water(float intensity, float durationSeconds, uint64_t seed, unsigned sampleRate) {
+    return makeWorld(GeneratorType::Water, intensity, durationSeconds, seed, sampleRate, 1);
+}
+Sound SoundGenerator::thunder(float distanceMeters, float durationSeconds, uint64_t seed, unsigned sampleRate) {
+    return makeWorld(GeneratorType::Thunder, 0.5f, durationSeconds, seed, sampleRate, 1, distanceMeters);
+}
+Sound SoundGenerator::birds(float intensity, float durationSeconds, uint64_t seed, unsigned sampleRate) {
+    return makeWorld(GeneratorType::Birds, intensity, durationSeconds, seed, sampleRate, 1);
+}
+Sound SoundGenerator::crickets(float intensity, float durationSeconds, uint64_t seed, unsigned sampleRate) {
+    return makeWorld(GeneratorType::Crickets, intensity, durationSeconds, seed, sampleRate, 1);
+}
+
 
 } // namespace fuhgame::audio

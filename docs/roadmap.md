@@ -188,16 +188,21 @@ bleiben bis zur Abnahme des neuen Backends aktiv.
 3. Geliefert: Start-Kamera pro Level (`camera` im Level-Dokument, `level_set_camera`, Auswahl im Reiter „Spiel“).
 4. Audio-Grundgerüst. Geliefert: `audio::Device` (abstraktes Backend, `NullDevice` headless, miniaudio-Schnittstelle via ADR 005),
    `audio::Mixer` (Busse Master/Musik/Effekte/Sprache/Umgebung mit Gain+Mute), `audio::AudioEngine` (Wiedergabe, 3D-Distanzdämpfung,
-   Voice-Management mit max. 48 Stimmen, Listener), `audio::SoundGenerator` (prozedurale Sounds: Impact, Tone, Noise, Melody, Ambience;
-   deterministisch pro Seed), `audio::decodeWavFile`/`decodeWavMemory` (WAV PCM 8/16/24/32-bit int + IEEE float, mono/stereo,
+   Voice-Management mit max. 48 Stimmen, Listener), `audio::SoundGenerator` (prozedurale Sounds: Impact, Tone, Noise, Melody, Ambience sowie die Weltklänge Rain, Wind, Fire, Water, Thunder, Birds, Crickets;
+   deterministisch pro Seed, die Loops nahtlos), `audio::decodeWavFile`/`decodeWavMemory` (WAV PCM 8/16/24/32-bit int + IEEE float, mono/stereo,
    Resampling, ohne externe Abhängigkeiten – AUD-2), `MiniaudioDevice` (echtes Backend hinter `FUHGAME_HAS_MINIAUDIO`, Header
    vendored unter `third_party/miniaudio/` – AUD-1), Okklusion pro Stimme via `setOcclusion` (0..1, dämpft Gain – AUD-4),
    Latenz-Messung via `measureLatency()`/`latencyMs()` (AUD-9), `audio::AudioBank`/`AudioEvent` (benannte Events mit
    Varianten, Pitch-/Gain-Streuung, Cooldown – AUD-8), `audio::decodeOggFile`/`decodeOggMemory` (OGG Vorbis via vendored
    stb_vorbis – AUD-2), Mixer-Effekte (Ducking, Tiefpass, Hall pro Bus – AUD-3). Okklusion automatisch per Physik-Raycast, Komponente `audio.source` (Klang folgt seinem Körper)
    und Sound-Assets im Projekt (`.wav`, `.ogg`, `.sound.json`) – erste Lieferung von AUD-5/AUD-7, siehe
-   [Physik-Konzept](concepts/physics-engine.md#klang-aus-der-welt-audiosource). Offen: Quellen aus Wetter/Feuer/Wasser,
-   Import-Einstellungen und Hot Reload in der `AssetDatabase`, Bedienung im Editor.
+   [Physik-Konzept](concepts/physics-engine.md#klang-aus-der-welt-audiosource).
+   Welt-gebundene Klangquellen (AUD-5): `audio::WorldSoundscape` (Regen, Wind, Vögel/Grillen nach Tageszeit als Loops, deren Pegel dem
+   Wetter folgt; Donner nach `Entfernung / Schallgeschwindigkeit` hinter dem Blitz; 3D-Loops für Feuer und Wasser an den nächsten
+   Quellen) mit den Adaptern `weatherAudioFrom`, `fireEmittersFrom`, `riverEmittersFrom` (`world_audio_bridge.hpp`).
+   Die Engine spielt Loops jetzt fehlerfrei (vorher Lesezugriff hinter dem Sample-Ende), rampt Pegeländerungen und beachtet die
+   Sample-Rate eines Sounds. Offen: Anbindung der WorldSoundscape an die Play-Sitzung (braucht dort ein `WeatherSystem`), Wasser aus
+   Seen/Meer, Import-Einstellungen und Hot Reload in der `AssetDatabase`, Bedienung im Editor.
    Offen außerdem: Input-Kontexte, Raycast-Abfragen fürs Gameplay, Debug-Darstellung,
    Drehung der Körper, Schlafzustand und Broadphase für viele Körper (PHY-9: 500 Körper).
 

@@ -59,7 +59,8 @@ add_library(fuhgameengine STATIC src/version.cpp src/fixed_step_clock.cpp src/ra
     src/runtime/play_session.cpp src/runtime/play_objects.cpp src/runtime/play_audio.cpp
     src/editor/session.cpp src/editor/mcp.cpp src/editor/geo_fetch.cpp src/editor/physics_debug.cpp
     src/audio/device.cpp src/audio/mixer.cpp src/audio/sound.cpp src/audio/sound_generator.cpp src/audio/wav_decoder.cpp
-    src/audio/ogg_decoder.cpp src/audio/audio_events.cpp)
+    src/audio/ogg_decoder.cpp src/audio/audio_events.cpp
+    src/audio/world_sounds.cpp src/audio/world_soundscape.cpp src/audio/world_audio_bridge.cpp)
 add_library(FuhGameEngine::fuhgameengine ALIAS fuhgameengine)
 target_compile_features(fuhgameengine PUBLIC cxx_std_17)
 set_target_properties(fuhgameengine PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON
@@ -226,7 +227,13 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         add_executable(audio_test tests/audio_test.cpp)
         target_link_libraries(audio_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME audio_system COMMAND audio_test)
+        add_executable(world_soundscape_test tests/world_soundscape_test.cpp)
+        target_link_libraries(world_soundscape_test PRIVATE FuhGameEngine::fuhgameengine)
+        add_test(NAME audio_world_soundscape COMMAND world_soundscape_test)
+        add_executable(world_audio_bridge_test tests/world_audio_bridge_test.cpp)
+        target_link_libraries(world_audio_bridge_test PRIVATE FuhGameEngine::fuhgameengine)
+        add_test(NAME audio_world_bridge COMMAND world_audio_bridge_test)
         set_tests_properties(editor_gizmo editor_camera editor_style editor_window editor_session headless_application gameplay_fixed_step gameplay_random_stream engine_configuration
-            entity_registry entity_scene_binding entity_system_schedule physics_character_controller physics_chunk_collision physics_dynamic_bodies physics_world physics_joints gameplay_procedural_avatar project_manifest project_prefab project_scene_prefab project_level audio_system PROPERTIES LABELS unit)
+            entity_registry entity_scene_binding entity_system_schedule physics_character_controller physics_chunk_collision physics_dynamic_bodies physics_world physics_joints gameplay_procedural_avatar project_manifest project_prefab project_scene_prefab project_level audio_system audio_world_soundscape audio_world_bridge PROPERTIES LABELS unit)
     endif()
 endif()

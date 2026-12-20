@@ -113,6 +113,17 @@ public:
     /// Stops a playing sound. Returns false if the handle is stale.
     bool stop(SoundHandle handle);
 
+    /// Renders one block exactly like the device callback would (offline rendering, tests with a
+    /// `NullDevice`). Never call it while a real device is running: that one calls the same code.
+    void renderBlock(float* output, std::size_t frameCount, unsigned channels) {
+        audioCallback(output, frameCount, channels);
+    }
+
+    /// True while the voice behind `handle` exists (also when its play command is still queued).
+    /// False once it ended, was stopped or was stolen by the voice limit (e.g. a looped sound
+    /// that a caller must restart).
+    bool isPlaying(SoundHandle handle) const;
+
     /// Sets gain/pitch/position of a playing sound.
     bool setGain(SoundHandle handle, float gain);
     bool setPitch(SoundHandle handle, float pitch);
@@ -155,8 +166,10 @@ private:
         SoundHandle handle;
         SoundId soundId = 0;
         PlaySettings settings;
-        std::size_t cursor = 0; ///< sample position in the sound
+        double position = 0.0;    ///< read position in source frames (advances by pitch * rate ratio)
         float currentGain = 1.0f; ///< after 3D attenuation
+        float renderedGain = 1.0f;///< gain at the end of the last audio block (ramped to currentGain)
+        bool started = false;     ///< false until the first audio block (no fade-in from silence)
         bool active = false;
     };
 

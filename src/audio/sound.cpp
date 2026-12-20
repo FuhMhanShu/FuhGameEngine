@@ -76,6 +76,15 @@ bool AudioEngine::stop(SoundHandle handle) {
     return true;
 }
 
+bool AudioEngine::isPlaying(SoundHandle handle) const {
+    if (!handle.valid()) return false;
+    for (const auto& v : voices_)
+        if (v.active && v.handle == handle) return true;
+    for (const auto& c : pendingCommands_)
+        if (c.type == Command::Type::Play && c.handle == handle) return true;
+    return false;
+}
+
 bool AudioEngine::setGain(SoundHandle handle, float gain) {
     Command cmd;
     cmd.type = Command::Type::SetGain;
@@ -229,40 +238,49 @@ void AudioEngine::audioCallback(float* output, std::size_t frameCount,
         const Sound* snd = sound(v.soundId);
         if (!snd || snd->samples.empty()) continue;
 
-        const std::size_t needed = frameCount * snd->channels;
-        voiceMix.resize(needed);
+        const unsigned ch = snd->channels;
+        const std::size_t totalFrames = snd->samples.size() / ch;
+        voiceMix.resize(frameCount * ch);
 
-        const float pitch = std::clamp(v.settings.pitch, 0.25f, 4.0f);
-        const std::size_t totalFrames = static_cast<std::size_t>(snd->durationSeconds() * snd->sampleRate);
+        // Source frames per output frame: pitch, corrected for a sound that was not made at the device rate.
+        const double step = static_cast<double>(std::clamp(v.settings.pitch, 0.25f, 4.0f)) *
+                            static_cast<double>(snd->sampleRate) / static_cast<double>(sampleRate_);
+        if (!v.started) {
+            v.started = true;
+            v.renderedGain = v.currentGain; // a new voice starts at its gain, not from silence
+        }
+        const float g0 = v.renderedGain, g1 = v.currentGain;
+        const float gStep = frameCount ? (g1 - g0) / static_cast<float>(frameCount) : 0.0f; // ramp: no clicks on gain changes
 
-        for (std::size_t f = 0; f < frameCount; ++f) {
-            const float srcPos = static_cast<float>(v.cursor) * pitch;
-            const std::size_t srcFrame = static_cast<std::size_t>(srcPos);
-            const float frac = srcPos - static_cast<float>(srcFrame);
-
-            if (srcFrame >= totalFrames) {
-                if (v.settings.loop) {
-                    v.cursor = 0;
-                } else {
+        std::size_t produced = 0;
+        for (; produced < frameCount; ++produced) {
+            if (v.position >= static_cast<double>(totalFrames)) {
+                if (!v.settings.loop) {
                     v.active = false;
                     break;
                 }
+                v.position = std::fmod(v.position, static_cast<double>(totalFrames)); // wrap, keep the fraction
             }
-
-            for (unsigned c = 0; c < snd->channels; ++c) {
-                const std::size_t nextFrame = std::min(srcFrame + 1, totalFrames - 1);
-                const float s0 = snd->samples[srcFrame * snd->channels + c];
-                const float s1 = snd->samples[nextFrame * snd->channels + c];
-                voiceMix[f * snd->channels + c] = s0 + (s1 - s0) * frac;
+            const std::size_t i0 = static_cast<std::size_t>(v.position);
+            const float frac = static_cast<float>(v.position - static_cast<double>(i0));
+            std::size_t i1 = i0 + 1;
+            if (i1 >= totalFrames) i1 = v.settings.loop ? 0 : totalFrames - 1; // loops blend into their start
+            const float gain = g0 + gStep * static_cast<float>(produced);
+            for (unsigned c = 0; c < ch; ++c) {
+                const float s0 = snd->samples[i0 * ch + c];
+                const float s1 = snd->samples[i1 * ch + c];
+                voiceMix[produced * ch + c] = (s0 + (s1 - s0) * frac) * gain;
             }
-            ++v.cursor;
+            v.position += step;
         }
+        std::fill(voiceMix.begin() + static_cast<std::ptrdiff_t>(produced * ch), voiceMix.end(), 0.0f);
+        v.renderedGain = g1;
 
         AudioBuffer buf;
         buf.samples = voiceMix.data();
         buf.frames = frameCount;
         buf.channels = snd->channels;
-        buf.gain = v.currentGain;
+        buf.gain = 1.0f; // the voice gain is already applied (and ramped) above
         buf.bus = v.settings.bus;
         buffers.push_back(buf);
     }
