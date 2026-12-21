@@ -37,6 +37,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 31. [Effekt-Assets und der Importcache](tutorials/31-effekt-assets.md)
 32. [Effekte mehrfach starten](tutorials/32-effekt-pool.md)
 33. [Effekte bearbeiten und speichern](tutorials/33-effekt-bearbeiten.md)
+34. [Effekte ohne Befehle bearbeiten](tutorials/34-effekt-inspektor.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
 

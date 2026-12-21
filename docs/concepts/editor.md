@@ -134,6 +134,8 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `game_play`, `game_stop` | Isolierte Play-Sitzung des aktuellen (auch ungespeicherten) Levels starten/beenden; ohne Welt auf flachem Boden |
 | `effect_open`, `effect_inspect`, `effect_patch_layer`, `effect_replace` | Registriertes VFX-Rezept als isolierten Entwurf öffnen, lesen und validiert bearbeiten. |
 | `effect_undo`, `effect_redo`, `effect_save`, `effect_close` | Rezept-Historie, explizit speichern oder bewusst schließen ([Tutorial 33](../tutorials/33-effekt-bearbeiten.md)). |
+
+Der Reiter **Effekte** (B.2.1) verwendet diese Session-Befehle direkt. Asset-/Schichtauswahl erfolgt anhand stabiler IDs, nicht anhand von Anzeigenamen. Eingabefelder übernehmen Zahlen gemeinsam als einen Patch; die Farbvorgaben ändern RGB unter Erhalt der Deckkraft. Rezept-Historie und Speichern sind von der Level-Historie getrennt. Nur Partikel und Licht sind derzeit im Inspektor einstellbar. [Tutorial 34](../tutorials/34-effekt-inspektor.md) erklärt die grafische Bedienung.
 | `game_effect_start` | `{"asset":"embers","position":[-1.6,0.55,-5]}`: registriertes VFX-Rezept im laufenden Spiel auslösen; gibt `effectHandle` (Slot, Generation als Zeichenkette) zurück |
 | `game_effect_move` | `{"slot":0,"generation":"1","position":[0,1,-2]}`: Emissionsursprung und Licht verschieben |
 | `game_effect_stop` | `{"slot":0,"generation":"1"}`: aktive Instanz stoppen; alte Handles werden abgelehnt. Alle drei Befehle ändern keine Projektdatei |

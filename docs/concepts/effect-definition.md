@@ -258,9 +258,15 @@ abgelehnt; dies ist keine Dateisperre gegen gleichzeitig laufende Prozesse.
 ungespeicherte Rezeptentwürfe; speichere oder verwirf zuerst das Rezept.
 Ein laufendes Spiel bleibt isoliert; für B.1 startet man nach dem Speichern
 eine neue Play-Sitzung, die das gespeicherte Rezept mit derselben Runtime lädt.
-Neue Assets, grafische Regler und Vorschau des ungespeicherten Entwurfs folgen.
+B.2.1 stellt vorhandene Rezepte außerdem im Reiter **Effekte** dar und bietet
+Stärke, Größe, Partikelrate und drei Farbvorgaben für Partikel und Licht.
+Zahlen werden erst mit „Werte übernehmen“ zum validierten Patch; Farbvorgaben
+ändern RGB direkt und behalten Alpha. Werte für deklarative Schichttypen sind
+deaktiviert. GUI und MCP haben dieselbe Rezept-Historie; es gibt keine zweite
+Rezeptdatei oder zweite Rendering-Laufzeit. Neue Assets, freie Schichtstruktur
+und Vorschau des ungespeicherten Entwurfs folgen.
 
-Siehe [Tutorial 33](../tutorials/33-effekt-bearbeiten.md).
+Siehe [Tutorial 33](../tutorials/33-effekt-bearbeiten.md) und [Tutorial 34](../tutorials/34-effekt-inspektor.md).
 
 ## Nachweise und Grenzen
 
@@ -285,6 +291,6 @@ Siehe [Tutorial 33](../tutorials/33-effekt-bearbeiten.md).
 - Grenzen: Flammen, Alpha-Rauch und Bewegungsstreifen verwenden vorhandene
   FuhGlGraphics-Billboards. Die Darstellung importierter Sprite-Assets bzw. Texturen,
   Trails, Meshes, Decals und Sound
-  sowie Soft-Particle-Fade, HDR-Bloom und freie visuelle Autorenwerkzeuge
+  sowie Soft-Particle-Fade, HDR-Bloom und freie visuelle Schicht-/Zeitachsenwerkzeuge
   sind in der Engine-Anbindung noch nicht implementiert.
   Es gibt noch keinen Browser- oder Pi-5-Hardwaretest der Engine-Integration.
