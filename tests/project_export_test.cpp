@@ -85,6 +85,13 @@ int main(int argc, char** argv) {
     glow.id = "glow";
     glow.kind = pr::EffectLayerKind::Light;
     spark.layers.push_back(glow);
+    pr::EffectLayer smoke;
+    smoke.id = "smoke";
+    smoke.emitter.emplace();
+    smoke.emitter->blend = pr::EffectBlend::Alpha;
+    smoke.emitter->spawnBox = {.2, .1, .2};
+    smoke.emitter->wind = {.5, 0, 0};
+    spark.layers.push_back(smoke);
     expect(pr::saveManifest(effectProject, effectManifest, error) &&
            pr::saveEffectDefinition(effectProject, effectManifest, "spark", spark, error),
            "save a registered effect: " + error);

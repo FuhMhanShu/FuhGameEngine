@@ -15,6 +15,27 @@ bool effectEmitterConfig(const EffectLayerView& view, fuhglgraphics::particles::
     // to the existing simulation; the renderer still owns its particle cap.
     emitter.rate = float(std::clamp(80.0 * layer.intensity, 0.0, 1000.0));
     emitter.size = float(std::clamp(0.12 * layer.size, 0.001, 5.0));
+    if (layer.emitter) {
+        const auto& authored = *layer.emitter;
+        const auto vector = [](const std::array<double, 3>& values) {
+            return fuhgl::math::Vec3{float(values[0]), float(values[1]), float(values[2])};
+        };
+        emitter.spawnBox = vector(authored.spawnBox);
+        emitter.direction = vector(authored.direction);
+        emitter.rate = float(std::clamp(authored.rate * layer.intensity, 0.0, 1000.0));
+        emitter.speed = float(authored.speed);
+        emitter.spread = float(authored.spread);
+        emitter.lifetime = float(authored.lifetime);
+        emitter.grow = float(authored.grow);
+        emitter.gravity = float(authored.gravity);
+        emitter.wind = vector(authored.wind);
+        emitter.drag = float(authored.drag);
+        emitter.blend = authored.blend == project::EffectBlend::Alpha ?
+            fuhglgraphics::particles::BlendMode::Alpha : fuhglgraphics::particles::BlendMode::Additive;
+        emitter.flame = authored.flame;
+        emitter.temperature = float(authored.temperature);
+        emitter.streak = float(authored.streak);
+    }
     // Independent deterministic streams for concurrently running layers.
     const std::uint64_t seed = view.instance.generation * 2654435761ULL +
         view.instance.slot * 2246822519ULL + view.layerIndex * 3266489917ULL;

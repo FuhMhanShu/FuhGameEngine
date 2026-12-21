@@ -58,5 +58,6 @@ einer eigenen ID registriert. Die Wirkung bleibt unabhängig davon, ob dein
 Spiel ein Abenteuer, ein Plattformspiel oder ein Aufbauspiel ist.
 
 Das ist die erste echte Laufzeitdarstellung, noch kein grafischer
-Effekt-Baukasten. Texturen, spezielle Flammen-/Rauchparameter, Trails,
-Sound und automatische Spielereignisse folgen in weiteren Schritten.
+Effekt-Baukasten. [Tutorial 30](30-feuer-rauch-regen.md) zeigt zusätzliche Flammen-, Rauch- und
+Regenparameter. Texturen, Trails, Sound und automatische Spielereignisse
+folgen in weiteren Schritten.

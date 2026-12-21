@@ -70,6 +70,24 @@ std::size_t EffectParticleRenderer::draw(const fuhgl::Camera& camera, float aspe
     std::vector<const particles::ParticleSystem*> systems;
     for (const auto& resource : resources_)
         if (resource.system) systems.push_back(resource.system.get());
+    // Alpha blending is order-dependent. Sort whole systems back-to-front
+    // when any layer uses alpha; particle-level sorting is not provided by
+    // Graphics. Keep additive-only order unchanged for existing recipes.
+    if (std::any_of(systems.begin(), systems.end(), [](const auto* system) {
+            return system->emitter().blend == particles::BlendMode::Alpha;
+        })) {
+        const auto eye = camera.eye();
+        const auto distance = [&](const auto* system) {
+            const auto position = system->emitter().position;
+            const double x = double(position.x) - eye.x, y = double(position.y) - eye.y,
+                         z = double(position.z) - eye.z;
+            return x*x + y*y + z*z;
+        };
+        if (std::isfinite(eye.x) && std::isfinite(eye.y) && std::isfinite(eye.z))
+            std::stable_sort(systems.begin(), systems.end(), [&](const auto* first, const auto* second) {
+                return distance(first) > distance(second);
+            });
+    }
     return particles::drawForwardParticles(camera, aspect, systems);
 }
 

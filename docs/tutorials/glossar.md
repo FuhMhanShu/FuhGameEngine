@@ -8,6 +8,8 @@
 | **Ding** | Ein Möbelstück, eine Tür, ein Werkzeug, ein Behälter oder eine Lampe aus einer Epoche. Der Editor baut es selbst ([Tutorial 6](06-dinge.md)). |
 | **Dungeon** | Ein Labyrinth aus Räumen, Gängen und Türen, das der Editor für dich baut |
 | **Editor** | Das Programm, mit dem du baust (`fuhgame_editor`) |
+| **Emitter** | Ein Ort, an dem viele kleine sichtbare Teilchen entstehen, z. B. Regen oder Funken ([Tutorial 30](30-feuer-rauch-regen.md)). |
+| **Partikel** | Ein kleines sichtbares Teilchen eines Effekts. Es kann sich bewegen, verblassen oder wachsen; es ist kein Spielobjekt mit Kollisionsphysik. |
 | **Epoche** | Die Zeit, aus der ein Dungeon oder ein Ding stammt: Mittelalter, Antike oder Moderne |
 | **Figur** | Ein Mensch im Level, der selbst läuft: Wache, Jäger oder Wächter ([Tutorial 26](26-figuren.md)). Fachwort: *NPC*. |
 | **Spielordner** | Der Ordner, den **Weitergeben** baut: Player, dein Spiel und Lizenzen. Er läuft ohne Editor ([Tutorial 27](27-weitergeben.md)). Fachwort: *Export*. |

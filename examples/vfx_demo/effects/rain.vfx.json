@@ -1,0 +1,9 @@
+{
+  "formatVersion": 1,
+  "name": "Regenschauer",
+  "duration": 12,
+  "loop": true,
+  "layers": [
+    {"id":"drops","kind":"particles","start":0,"end":12,"size":0.3,"color":[0.4,0.65,0.95,0.55],"emitter":{"spawnBox":[0.7,0.2,0.7],"direction":[0,-1,0],"rate":180,"speed":4,"spread":0.04,"lifetime":0.6,"grow":0,"gravity":-2,"drag":0.1,"wind":[0.4,0,0],"streak":0.055}}
+  ]
+}

@@ -75,6 +75,43 @@ void documentChecks() {
     rejects(R"({"formatVersion":1,"name":"X","duration":1,"layers":[{"id":"a","kind":"light","start":0,"end":1,"extra":1}]})");
     rejects(R"({"formatVersion":1,"name":"X","duration":1,"layers":[{"id":"a","kind":"particles","start":0,"end":1,"color":[1,0,1]}]})");
     rejects(R"({"formatVersion":1,"name":"X","duration":1,"layers":[{"id":"a","kind":"particles","start":0,"end":1,"asset":""}]})");
+    const auto emitterDocument = [](const std::string& kind, const std::string& emitter) {
+        return R"({"formatVersion":1,"name":"X","duration":1,"layers":[{"id":"a","kind":")" +
+            kind + R"(","start":0,"end":1,"emitter":)" + emitter + "}]}";
+    };
+    EffectDefinition specialized;
+    CHECK(decodeEffectDefinition(emitterDocument("particles",
+        R"({"spawnBox":[1,2,3],"direction":[0,-1,0],"rate":120,"speed":5,"spread":0.2,"lifetime":0.5,"grow":0,"gravity":-8,"wind":[1,0,2],"drag":0.1,"blend":"alpha","temperature":2000,"streak":0.02})"),
+        specialized, error));
+    CHECK(specialized.layers.size() == 1 && specialized.layers[0].emitter.has_value());
+    if (specialized.layers.size() == 1 && specialized.layers[0].emitter) {
+        const auto& emitter = *specialized.layers[0].emitter;
+        CHECK(emitter.spawnBox[2] == 3 && emitter.direction[1] == -1 && emitter.rate == 120);
+        CHECK(emitter.speed == 5 && emitter.spread == 0.2 && emitter.lifetime == 0.5 && emitter.grow == 0);
+        CHECK(emitter.gravity == -8 && emitter.wind[2] == 2 && emitter.drag == 0.1);
+        CHECK(emitter.blend == EffectBlend::Alpha && emitter.temperature == 2000 && emitter.streak == 0.02);
+        CHECK(encodeEffectDefinition(specialized, roundtrip, error));
+        EffectDefinition decoded;
+        CHECK(decodeEffectDefinition(roundtrip, decoded, error) && decoded == specialized);
+        auto invalid = specialized;
+        invalid.layers[0].emitter->rate = std::numeric_limits<double>::quiet_NaN();
+        CHECK(!validateEffectDefinition(invalid, error));
+        invalid = specialized;
+        invalid.layers[0].emitter->blend = static_cast<EffectBlend>(99);
+        CHECK(!validateEffectDefinition(invalid, error));
+    }
+    CHECK(!effect.layers[0].emitter);
+    EffectDefinition defaults;
+    CHECK(decodeEffectDefinition(emitterDocument("particles", "{}"), defaults, error));
+    CHECK(defaults.layers.size() == 1 && defaults.layers[0].emitter == EffectEmitterParameters{});
+    for (const char* invalid : {
+        "null", "[]", R"({"unknown":1})", R"({"rate":"80"})", R"({"rate":1001})",
+        R"({"rate":1,"rate":2})", R"({"direction":[0,0,0]})", R"({"direction":[1,0]})",
+        R"({"spawnBox":[-1,0,0]})", R"({"wind":[0,"x",0]})", R"({"lifetime":0})",
+        R"({"temperature":500})", R"({"blend":"multiply"})", R"({"flame":1})",
+        R"({"flame":true,"streak":0.02})", R"({"drag":-1})"})
+        rejects(emitterDocument("particles", invalid));
+    rejects(emitterDocument("light", "{}"));
     const auto rejectsValue = [&](auto change) {
         auto invalid = effect;
         change(invalid);

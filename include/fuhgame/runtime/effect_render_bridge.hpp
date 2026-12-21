@@ -7,8 +7,8 @@
 namespace fuhgame::runtime {
 
 /// Translate a validated particle layer into the existing graphics emitter
-/// configuration. Common v1 properties only: optional sprite assets and
-/// specialized flame/trail parameters need a later renderer/asset adapter.
+/// configuration, including optional v1 emitter parameters. Sprite assets
+/// and trails still need a later renderer/asset adapter.
 /// No GL resources are created; wrong layer types leave output unchanged.
 bool effectEmitterConfig(const EffectLayerView& view, fuhglgraphics::particles::EmitterConfig& output) noexcept;
 

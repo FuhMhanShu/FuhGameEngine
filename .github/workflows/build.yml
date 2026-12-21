@@ -83,6 +83,8 @@ jobs:
           mkdir -p build/editor-screenshots
           timeout 60 ./build/fuhgame_player examples/vfx_demo --effect embers -1.6 0.55 -5 --effect magic 1.6 0.55 -5 --screenshot build/editor-screenshots/vfx-player.ppm | tee build/vfx-player.log
           grep -q '^VFX: 2 particle systems, 2 transient lights, 0 failed systems' build/vfx-player.log
+          timeout 60 ./build/fuhgame_player examples/vfx_demo --effect campfire -1.6 0.55 -5 --effect rain 1.6 2.45 -5 --screenshot build/editor-screenshots/vfx-emitter-player.ppm | tee build/vfx-emitter-player.log
+          grep -q '^VFX: 3 particle systems, 1 transient lights, 0 failed systems' build/vfx-emitter-player.log
       - name: Export a game with the editor and start the exported folder
         if: matrix.os == 'ubuntu-latest'
         env:
