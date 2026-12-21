@@ -45,5 +45,14 @@ die validierten Befehle aus [Tutorial 33](33-effekt-bearbeiten.md).
 Die automatisierte Abnahme in `tools/editor/smoke.py` verwendet echte
 GUI-Maus-/Tastatureingaben auf einer Kopie des Projekts, prüft Ablehnung,
 Verwerfen, Undo/Redo und Speichern/Neuladen und vergleicht den gerenderten
-Player-Framebuffer mit dem unveränderten Rezept. Die Bildnachweise werden
-aus dem tatsächlichen CI-Framebuffer-Artefakt ergänzt, nicht simuliert.
+Player-Framebuffer mit dem unveränderten Rezept. Die folgenden unveränderten Originalbilder stammen aus dem erfolgreichen
+[PR-CI-Lauf 50893276822](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/50893276822)
+am geprüften Head `5af12160a4dfcc7b8b7a657bd150b89a089f3912` (alle vier Plattformen).
+
+![Editor: Rezept embers gespeichert; sparks ausgewählt, Stärke 1.3, Größe 1.75, Rate 150, grüner Farbwert](../images/tutorial/vfx-gui-editor.png)
+
+![Player: grüner Partikel- und Lichteffekt links, unveränderter blauer Effekt rechts](../images/tutorial/vfx-gui-player.png)
+
+Die 3D-Ansicht im ersten Bild ist noch die normale Editor-Ansicht ohne
+laufenden Effekt. Das zweite Bild zeigt das gespeicherte Rezept im Player.
+Die ungespeicherte Live-Vorschau kommt in einem späteren Schritt.
