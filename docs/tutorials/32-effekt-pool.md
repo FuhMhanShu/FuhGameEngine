@@ -23,8 +23,13 @@ Spielsimulation wird nicht doppelt vorgerückt.
 `effect_render_smoke` prüft die tatsächlichen Framebuffer vor und nach Reset,
 identisches Replay an einer Loop-Grenze, das gemeinsame Budget und Freigabe.
 Der CI-Editor-Smoke prüft zusätzlich echte Player- und Editor-Bilder nach
-Stop und Neustart. Die PNG-Nachweise werden nach dem ersten erfolgreichen
-CI-Lauf zu diesem Tutorial hinzugefügt.
+Stop und Neustart. Die folgenden Originalbilder stammen aus dem erfolgreichen
+[CI-Lauf 50864149942](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/50864149942)
+mit realen Framebuffer-Readbacks nach der Wiederverwendung.
+
+![Player: Funken und Magie nach erneuter Verwendung der Partikelsysteme](../images/tutorial/vfx-reuse-player.png)
+
+![Editor: pausierte Play-Vorschau nach Stop und Neustart der Effekte](../images/tutorial/vfx-reuse-editor.png)
 
 Maximal 16 Systeme zu je 4096 Partikelplätzen bleiben pro Renderer
 reserviert. Weitere Schichten warten; sie ändern keine Spielregeln.
