@@ -1,8 +1,8 @@
-# Visuelle Effekt-Assets (VFX-A.1)
+# Visuelle Effekt-Assets (VFX-A.1–A.3)
 
-**Erste Lieferung, noch kein Effekt-Editor und keine gerenderten Effekte.**
-Ein Effekt ist ein genreunabhängiges Rezept, das eine Vorschau und eine
-Spiel-Laufzeit später gemeinsam verwenden. Schaden, Treffer, Heilung und
+**Partikel und Licht werden in der Forward-Laufzeit dargestellt; der grafische Effekt-Baukasten folgt.**
+Ein Effekt ist ein genreunabhängiges Rezept, das die Play-Ansicht und die
+Spiel-Laufzeit gemeinsam verwenden. Schaden, Treffer, Heilung und
 Kollision sind weiterhin ausschließlich Aufgaben der Spielregeln.
 
 Im Projektmanifest wird eine Datei mit der Endung `.vfx.json` unter einer
@@ -14,8 +14,8 @@ stabilen Asset-ID registriert. Sie erscheint beim Kategorisieren als
 ```
 
 Der folgende eigene Entwurf kombiniert eine Aufladung, eine Spur, Licht
-und Funken beim Einschlag. Dies sind **Zeitfenster**, noch keine gerenderte
-Feuer- oder Zauberanimation.
+und Funken beim Einschlag. Die Partikel- und Lichtfenster werden bereits
+gerendert; der Trail bleibt bis zum späteren Adapter deklarativ.
 
 ```json
 {
@@ -102,11 +102,44 @@ sind rein temporär und werden nicht gespeichert.
 Farbe, Intensität und Größe in die vorhandenen Typen von FuhGlGraphics
 und FuhGLCore. Partikelrate und Größe sowie Lichtradius werden begrenzt.
 `appendEffectLights` lässt vorhandenen Szenenlichtern Vorrang und
-beachtet das Core-Lichtbudget. Diese Konvertierung ist noch kein
-Renderer: GPU-/CPU-ParticleSystem-Instanzen, AssetDatabase-Texturen,
-Audio-Stimmen, Flammenparameter und die Frame-Integration folgen. Der
-vorhandene Forward-Player benötigt dafür einen kompatiblen Partikelpfad;
-der bisherige Graphics-Partikelpass ist an den Deferred-Renderer gebunden.
+beachtet das Core-Lichtbudget.
+
+### Tatsächliche Forward-Ausgabe (VFX-A.3)
+
+FuhGameEngine verwendet den geprüften FuhGlGraphics-Commit
+`10d3f706c717239e111937e0a1ab1ec38ce2e91e`. Die neue
+`runtime::EffectParticleRenderer`-Implementierung des Sinks wird ausschließlich
+von GL-Hosts installiert. Nach jedem erfolgreichen Pool-Tick besucht sie die
+aktiven Partikelschichten in stabiler Slot-/Schichtenreihenfolge und nutzt das
+vorhandene `ParticleSystem` (GPU-Compute ab GL 4.3, ansonsten CPU-Simulation
+und instanzierte Billboards). Der Headless-Pool bleibt unabhängig vom Kontext.
+Die Position wird pro Simulationstick übernommen; bereits emittierte Partikel
+bleiben im Weltraum. Ein neuer Zeitabschnitt simuliert erst ab seinem Start;
+bei Stop, Loop-Grenze oder Levelwechsel endet die zugehörige Partikelwolke
+sofort. Es werden keine geliehenen Schichtzeiger aufbewahrt.
+
+Der Adapter besitzt maximal 16 gleichzeitige Systeme zu je 4096 Partikeln.
+Weitere Partikelschichten warten auf einen freien Platz und ihre logische
+Zeit sowie Lichtschichten laufen unabhängig weiter. Fehlende Instancing-
+Funktionen oder fehlgeschlagene Ressourcen werden protokolliert, nicht in
+jedem Tick neu angelegt und blockieren das Spiel nicht. Die Ressourcen werden
+beim Ende der Schicht freigegeben; ein wiederverwendbarer Shader-/Buffer-Cache
+ist noch nicht implementiert. Große Präsentationssprünge werden auf 0,1 s
+begrenzt; normale Runtime-Ticks verwenden 1/60 s.
+
+Der Renderer erhält vor der opaken Szene pro Frame die aktiven Punktlichter
+(keine Akkumulation in der Lichtliste, vorhandene Lichter zuerst, maximal 64).
+Nach dem opaken Pass zeichnet `drawForwardParticles` direkt in dessen
+Farb-/Tiefen-Framebuffer, mit Tiefentest und ohne Tiefenschreiben; danach
+folgt das HUD. Pause friert die Effektzeit ein, der Einzelschritt simuliert
+weiter. Editor und Standalone-Player besitzen eigene Sinks und lösen
+Ressourcen vor der Zerstörung des GL-Kontexts.
+
+Im Editor können Konsole und MCP ein registriertes Rezept in einer laufenden
+oder pausierten Play-Sitzung starten, verschieben und stoppen. Der Player
+kann beim ersten Start optional beliebige Rezepte mit expliziter XYZ-Position
+auslösen. Dies ist noch keine automatische Spielregel-/Animationsbindung und
+schreibt weder Level noch Spielstand. Siehe das [Tutorial](../tutorials/29-effekte-ausprobieren.md).
 
 ## Nachweise und Grenzen
 
@@ -122,10 +155,15 @@ der bisherige Graphics-Partikelpass ist an den Deferred-Renderer gebunden.
   Emitter-/Lichtparameter ohne Grafikkontext.
 - Integrationstest `gameplay_world`: Pause und Einzelschritt, echter
   Castle-Quest-Levelwechsel, alte Handles, Stop und Spielstand-Cleanup.
-- Nächste Schritte: tatsächlicher Emitter-/Licht- und AssetDatabase-Anschluss,
-  dann visuelle Vorschau und Editierbefehle mit Undo/MCP.
-  Trails, Meshes, Decals und Sound sind deklarierbare Schichten, aber noch
-  nicht durch diese Laufzeit gerendert oder abgespielt.
-- Noch keine visuelle Änderung; daher gibt es bewusst keinen vermeintlichen
-  Screenshot eines fertigen Effekt-Editors. Echte Bilder gehören zur
-  ersten tatsächlich gerenderten Vorschau (VFX-B).
+- Unit-Test `runtime_effect_commands`: Start, Move, Stop, ungültige Argumente,
+  Pause/Einzelschritt, alte Handles, unveränderte Leveldatei und Historie.
+- Kontexttest `runtime_effect_render`: echte Farb-/Tiefen-Readbacks für
+  dynamische Beleuchtung und Partikel, unveränderte Tiefe, Loop, Stop,
+  Generation, Systembudget, kein GL-Fehler (GL 4.5 / 3.3 / 3.1).
+- Zwei echte Framebuffer-Aufnahmen von Player und Editor im Tutorial.
+- Grenzen: Rezept v1 verwendet einfache additive runde Billboards und
+  Standard-Emitterparameter. Spezielle Flammen, Alpha-Rauch, Sprite-Assets
+  bzw. Texturen aus der AssetDatabase, Trails, Meshes, Decals und Sound
+  sowie Soft-Particle-Fade, HDR-Bloom und freie visuelle Autorenwerkzeuge
+  sind in der Engine-Anbindung noch nicht implementiert.
+  Es gibt noch keinen Browser- oder Pi-5-Hardwaretest der Engine-Integration.

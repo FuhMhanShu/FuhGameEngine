@@ -1,0 +1,13 @@
+{
+  "formatVersion": 1,
+  "projectId": "vfx-demo",
+  "name": "VFX-Werkstatt",
+  "engineVersion": "0.1.0",
+  "startLevel": "levels/workshop.json",
+  "modules": [],
+  "assets": [
+    {"id":"pedestal","path":"prefabs/pedestal.json"},
+    {"id":"embers","path":"effects/embers.vfx.json"},
+    {"id":"magic","path":"effects/magic.vfx.json"}
+  ]
+}

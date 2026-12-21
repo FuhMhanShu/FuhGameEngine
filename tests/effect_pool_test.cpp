@@ -28,6 +28,14 @@ struct Event {
 struct Recorder final : EffectEventSink {
     std::array<Event, 512> events{};
     std::size_t count = 0;
+    std::size_t advances = 0, activeAtAdvance = 0;
+    double lastDelta = -1;
+    void onEffectAdvance(const EffectPool& pool, double seconds) noexcept override {
+        ++advances;
+        lastDelta = seconds;
+        activeAtAdvance = 0;
+        pool.forEachActiveLayer([&](const EffectLayerView&) { ++activeAtAdvance; });
+    }
     void onEffectLayer(EffectTransition transition, const EffectLayerView& view) noexcept override {
         if (count < events.size()) events[count] = {transition, view.instance, view.layerIndex, view.elapsed};
         ++count;
@@ -67,11 +75,11 @@ void concurrentChecks() {
     CHECK(!pool.setSink(nullptr));
     EffectHandle unchanged = second;
     CHECK(!pool.start("spark", {}, unchanged, error) && unchanged == second && sink.count == 2);
-    CHECK(!pool.advance(-1) && !pool.advance(std::numeric_limits<double>::quiet_NaN()) && sink.count == 2);
+    CHECK(!pool.advance(-1) && !pool.advance(std::numeric_limits<double>::quiet_NaN()) && sink.count == 2 && sink.advances == 0);
     CHECK(!pool.move(first, {std::numeric_limits<float>::infinity(), 0, 0}));
     // Cross both edges of a short layer; stop precedes start at a shared time.
     CHECK(pool.advance(0.5));
-    CHECK(sink.count == 12);
+    CHECK(sink.count == 12 && sink.advances == 1 && sink.lastDelta == 0.5 && sink.activeAtAdvance == 0);
     CHECK(sink.matches(2, EffectTransition::Stop, first, 0, 0.25));
     CHECK(sink.matches(3, EffectTransition::Start, first, 1, 0.25));
     CHECK(sink.matches(4, EffectTransition::Start, first, 2, 0.25));

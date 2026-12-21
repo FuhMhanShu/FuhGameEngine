@@ -34,6 +34,14 @@ Spawn-/Exit-Punkte validieren, reproduzierbare Beute mit separatem RNG-Stream,
 UI-Datenbindung und Dateneditor statt C++-Neubau für jede Fähigkeit. Ein Autor
 soll handgebaute Räume, modulare Generator-Räume und besondere Räume kombinieren.
 
+## C – VFX-Werkstatt
+
+`examples/vfx_demo` ist ein kleines originales Testprojekt mit zwei frei
+platzierbaren Rezepten (warme Glut und kalter magischer Funkenstrom).
+Die [Anleitung](tutorials/29-effekte-ausprobieren.md) zeigt die temporäre
+Auslösung in Player und Editor sowie reale Framebuffer-Bilder.
+Keine Genre- oder Levelpfad-Vorgabe für eigene Effekte.
+
 ## Weitere Genre-Proben
 
 | Probe | Prüfung |

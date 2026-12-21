@@ -70,6 +70,19 @@ jobs:
           timeout 60 ./build/fuhgame_player examples/castle_quest --level cellar --once
           timeout 60 ./build/fuhgame_player examples/night_watch --menu title --once
           timeout 60 ./build/fuhgame_player examples/night_watch --menu pause --once
+      - name: Render transient VFX in the forward runtime and player
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          FUHGL_BACKEND: surfaceless
+          EGL_PLATFORM: surfaceless
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          timeout 90 ./build/effect_render_smoke
+          MESA_GL_VERSION_OVERRIDE=3.3 MESA_GLSL_VERSION_OVERRIDE=330 timeout 90 ./build/effect_render_smoke
+          MESA_GL_VERSION_OVERRIDE=3.1FC MESA_GLSL_VERSION_OVERRIDE=140 timeout 90 ./build/effect_render_smoke
+          mkdir -p build/editor-screenshots
+          timeout 60 ./build/fuhgame_player examples/vfx_demo --effect embers -1.6 0.55 -5 --effect magic 1.6 0.55 -5 --screenshot build/editor-screenshots/vfx-player.ppm | tee build/vfx-player.log
+          grep -q '^VFX: 2 particle systems, 2 transient lights, 0 failed systems' build/vfx-player.log
       - name: Export a game with the editor and start the exported folder
         if: matrix.os == 'ubuntu-latest'
         env:

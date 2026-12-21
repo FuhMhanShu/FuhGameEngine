@@ -211,7 +211,15 @@ Json toolCatalog() {
         {"minItems",numberValue(3)},{"maxItems",numberValue(3)}});
     add("physics_raycast", "Read-only closest segment hit in running/paused game on the existing solver mirror. Start/end world XYZ metres; layer bitmask 1 terrain, 2 static, 4 dynamic, 8 character (default 15); returns hit=null for miss. Lightweight uses approximate CPU boxes/terrain. No history or implicit tick.",
         schema(obj({{"start",rayPoint},{"end",rayPoint},{"mask",obj({{"type",str("integer")},{"minimum",numberValue(1)},{"maximum",numberValue(15)}})}}),arr({str("start"),str("end")})));
-    add("game_play", "Start an isolated play run of the current (unsaved) level; needs a level world. Never changes the document.", empty);
+    add("game_play", "Start an isolated play run of the current (unsaved) level; levels without a world use flat ground. Never changes the document.", empty);
+    add("game_effect_start", "Start a registered .vfx.json recipe in the running or paused game at world XYZ. Returns a transient effectHandle (slot and exact generation string). No level or history changes.",
+        schema(obj({{"asset",id},{"position",rayPoint}}),arr({str("asset"),str("position")})));
+    const auto effectSlot = obj({{"type",str("integer")},{"minimum",numberValue(0)},{"maximum",numberValue(127)}});
+    const auto effectGeneration = obj({{"type",str("string")}});
+    add("game_effect_stop", "Stop a transient effect by its returned slot/generation (stale handles are rejected).",
+        schema(obj({{"slot",effectSlot},{"generation",effectGeneration}}),arr({str("slot"),str("generation")})));
+    add("game_effect_move", "Move a running effect's emitter and lights in world XYZ, without changing its lifetime or the project.",
+        schema(obj({{"slot",effectSlot},{"generation",effectGeneration},{"position",rayPoint}}),arr({str("slot"),str("generation"),str("position")})));
     add("game_pause", "Pause or resume the play run's frame clock.", schema(obj({{"paused", obj({{"type", str("boolean")}})}}), arr({str("paused")})));
     const auto move = obj({{"type", str("array")}, {"items", obj({{"type", str("number")}, {"minimum", numberValue(-1)}, {"maximum", numberValue(1)}})},
         {"minItems", numberValue(2)}, {"maxItems", numberValue(2)}});
@@ -255,7 +263,7 @@ Json toolCatalog() {
         "over 100x mass ratio) and tunneling_risk (body under 20 cm with ccd off). Returns ok and up to 64 issues "
         "with placements, joint and a fix hint.", empty);
     add("game_stop", "Stop the play run and release all runtime entities and colliders.", empty);
-    add("game_state", "Read play state: running, paused, ticks, player position, collision chunks, entities, "
+    add("game_state", "Read play state: running, paused, ticks, player position, active effects (effectsActive), collision chunks, entities, "
         "doors, characterCollider, audio (only when sound is on: sources with placement, sound, bus, position, distance and occlusion 0..1), bodies (backend, total, moving, impacts, the first 64 with placement, center, orientation quaternion XYZW, grounded, ccd requested, ccdActive effective), anchors (stationary placement and center), joints (active, angleDegrees, angularSpeedDegreesPerSecond, authored motor and runtimeMotor; displacementMeters, linearSpeedMetersPerSecond, authored sliderMotor and runtimeSliderMotor; authored servo and runtimeServo with target and actions; ball pivotA/pivotB/pivotErrorMeters; spring SI settings plus measured displacementMeters and linearSpeedMetersPerSecond; breakLimits, broken, load), jointBreakEvents (all fractures this play session, stable IDs, tick, measured N/Nm, exceeded flags), trigger zones (fired, inside), triggerEvents (enter/stay/exit of the latest tick), the last trigger messages, npcs (placement, behavior, mode idle/patrol/chase/search/return, feet, yawDegrees, sees, touching, pathPoints) with navigation (cellMeters, width, depth, walkable cells) and, for a level with rules, logic (outcome playing/won/lost, outcomeText, values, timers, hud lines, notices, hidden placements, overflowed).", empty);
     const auto anyObject = obj({{"type", str("object")}});
     add("logic_get", "Read the game rules of the level: variables (id, initial, label, hud, min, max), timers (id, seconds, "

@@ -1,0 +1,46 @@
+#pragma once
+
+#include <fuhgame/runtime/effect_render_bridge.hpp>
+
+namespace fuhgame::runtime {
+
+/// Forward presentation adapter for a single EffectPool. Construct and use
+/// on the render thread with a current context, and detach/clear before the
+/// context is destroyed. Headless pools do not install this sink.
+/// Active particle windows own at most one Graphics ParticleSystem each;
+/// stop/loop/restart release it immediately (no old particles on slot reuse).
+/// The budget limits both GPU memory and CPU fallback costs. Excess layers
+/// wait for a free slot; the logical effect and its light remain unaffected.
+class EffectParticleRenderer final : public EffectEventSink {
+public:
+    static constexpr std::size_t maxSystems = 16;
+    static constexpr int particlesPerSystem = 4096;
+
+    EffectParticleRenderer() = default;
+    EffectParticleRenderer(const EffectParticleRenderer&) = delete;
+    EffectParticleRenderer& operator=(const EffectParticleRenderer&) = delete;
+
+    void onEffectLayer(EffectTransition transition, const EffectLayerView& view) noexcept override;
+    void onEffectAdvance(const EffectPool& pool, double seconds) noexcept override;
+
+    /// Draw into the caller's existing opaque color/depth target before HUD.
+    std::size_t draw(const fuhgl::Camera& camera, float aspect) const;
+    std::size_t readyCount() const noexcept;
+    /// Number of layers waiting for a slot at the last simulation update.
+    std::size_t pendingCount() const noexcept { return pendingCount_; }
+    std::size_t failedCount() const noexcept;
+    void clear() noexcept;
+
+private:
+    struct Resource {
+        EffectHandle instance;
+        std::size_t layerIndex = 0;
+        std::unique_ptr<fuhglgraphics::particles::ParticleSystem> system;
+        // A failed allocation/shader is not attempted again every tick.
+        bool failed = false;
+    };
+    std::array<Resource, maxSystems> resources_{};
+    std::size_t pendingCount_ = 0;
+};
+
+} // namespace fuhgame::runtime

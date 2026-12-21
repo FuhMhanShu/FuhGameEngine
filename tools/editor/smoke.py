@@ -29,7 +29,8 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 76
+assert len(replies[1]["result"]["tools"]) == 79
+assert {"game_effect_start", "game_effect_move", "game_effect_stop"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
 assert level.read_bytes() == before
@@ -85,6 +86,25 @@ def capture(name, commands, extra=(), expect=None, folder=None, size=(1120, 720)
     for i in range(0, len(encoded), 4000):
         print(f"EDITOR_PNG {name} {i//4000:04d} {encoded[i:i+4000]}")
     return viewport
+
+# The two recipes are spawned by the same console route as MCP, in the
+# real editor's isolated play session. Compare viewport pixels, not UI text.
+vfx_project = project.parent / "vfx_demo"
+vfx_level = vfx_project / "levels/workshop.json"
+vfx_authored = vfx_level.read_bytes()
+vfx_start = ['game_play',
+             'game_effect_start {"asset":"embers","position":[-1.6,0.55,-5]}',
+             'game_effect_start {"asset":"magic","position":[1.6,0.55,-5]}']
+vfx_tick = ['game_step {"ticks":60}', 'game_pause {"paused":true}']
+vfx_baseline = capture("vfx-editor-off", ['game_play', *vfx_tick], folder=vfx_project)
+vfx_visible = capture("vfx-editor-on", [*vfx_start, *vfx_tick], folder=vfx_project,
+                      expect='"effectsActive":2')
+assert sum(a != b for a, b in zip(vfx_baseline, vfx_visible)) > 300, "VFX did not change actual viewport pixels"
+vfx_stopped = capture("vfx-editor-stop", [*vfx_start, *vfx_tick,
+                       'game_effect_stop {"slot":0,"generation":"1"}',
+                       'game_effect_stop {"slot":1,"generation":"1"}'], folder=vfx_project)
+assert vfx_stopped == vfx_baseline and vfx_level.read_bytes() == vfx_authored, "VFX cleanup or document isolation failed"
+print("VFX preview: viewport pixels, stop cleanup and unchanged document passed")
 
 initial = capture("m3-editor-shell", [])
 edited = capture("m3-editor-ai", ['level_select {"id":"platform"}',
