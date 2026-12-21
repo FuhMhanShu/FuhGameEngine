@@ -29,7 +29,9 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 79
+assert len(replies[1]["result"]["tools"]) == 87
+assert {"effect_open", "effect_inspect", "effect_replace", "effect_patch_layer",
+        "effect_undo", "effect_redo", "effect_save", "effect_close"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
 assert {"game_effect_start", "game_effect_move", "game_effect_stop"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
@@ -117,9 +119,9 @@ assert vfx_level.read_bytes() == vfx_authored
 # The Player runs the real preview sink twice before capturing the second run;
 # compare against a no-effect image and validate successful reuse diagnostics.
 player = editor.parent / "fuhgame_player"
-def capture_player(name, extra):
+def capture_player(name, extra, folder=None):
     ppm = destination / (name + ".ppm")
-    result = subprocess.run([str(player), str(vfx_project), "--screenshot", str(ppm), *extra],
+    result = subprocess.run([str(player), str(folder or vfx_project), "--screenshot", str(ppm), *extra],
                             check=True, timeout=60, capture_output=True, text=True)
     print(result.stdout, end="")
     magic, dimensions, maxval, pixels = ppm.read_bytes().split(b"\n", 3)
@@ -141,6 +143,33 @@ assert "VFX: 2 particle systems, 2 transient lights, 0 failed systems" in player
 assert len(player_off) == len(player_reused) and sum(a != b for a, b in zip(player_off, player_reused)) > 300
 assert vfx_level.read_bytes() == vfx_authored
 print("VFX resource reuse: real Player and Editor captures passed")
+
+# Exercise authoring through the actual editor console, then the saved recipe
+# through the same Player renderer. Only a disposable project is modified.
+authoring = destination / "vfx-authoring-demo"
+if authoring.exists():
+    shutil.rmtree(authoring)
+shutil.copytree(vfx_project, authoring)
+recipe_file = authoring / "effects/embers.vfx.json"
+recipe_before = recipe_file.read_bytes()
+manifest_before = (authoring / "project.json").read_bytes()
+edited_preview = capture("vfx-author-editor", [
+    'effect_open {"asset":"embers"}',
+    'effect_patch_layer {"layer":"sparks","changes":{"color":[0.12,1,0.12,0.65],"size":1.75,"emitter":{"rate":150}}}',
+    'effect_undo', 'effect_redo',
+    'effect_patch_layer {"layer":"glow","changes":{"color":[0.1,1,0.2,1]}}',
+    'effect_save', 'effect_close {"discard":false}',
+    *vfx_start, *vfx_tick], folder=authoring, expect='"effectsActive":2')
+assert recipe_file.read_bytes() != recipe_before
+assert (authoring / "project.json").read_bytes() == manifest_before and (authoring / "levels/workshop.json").read_bytes() == vfx_authored
+assert sum(a != b for a, b in zip(vfx_visible, edited_preview)) > 300, "Edited recipe did not change editor pixels"
+edited_player, edited_log = capture_player("vfx-author-player",
+    ["--effect-replay", "--effect", "embers", "-1.6", "0.55", "-5",
+     "--effect", "magic", "1.6", "0.55", "-5"], authoring)
+assert "VFX: 2 particle systems, 2 transient lights, 0 failed systems" in edited_log
+assert len(edited_player) == len(player_reused) and sum(a != b for a, b in zip(edited_player, player_reused)) > 300
+assert (vfx_project / "effects/embers.vfx.json").read_bytes() == recipe_before
+print("VFX authoring: saved edit changed real Editor and Player framebuffers")
 
 vfx_specialized = capture("vfx-emitter-editor",
                           ['game_play',

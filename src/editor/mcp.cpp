@@ -212,6 +212,18 @@ Json toolCatalog() {
     add("physics_raycast", "Read-only closest segment hit in running/paused game on the existing solver mirror. Start/end world XYZ metres; layer bitmask 1 terrain, 2 static, 4 dynamic, 8 character (default 15); returns hit=null for miss. Lightweight uses approximate CPU boxes/terrain. No history or implicit tick.",
         schema(obj({{"start",rayPoint},{"end",rayPoint},{"mask",obj({{"type",str("integer")},{"minimum",numberValue(1)},{"maximum",numberValue(15)}})}}),arr({str("start"),str("end")})));
     add("game_play", "Start an isolated play run of the current (unsaved) level; levels without a world use flat ground. Never changes the document.", empty);
+    add("effect_open", "Open a registered effect asset by ID for editing; refuses to discard unsaved recipe changes.",
+        schema(obj({{"asset",id}}),arr({str("asset")})));
+    add("effect_inspect", "Read the open recipe, asset ID, dirty and undo/redo state; no mutations.", empty);
+    add("effect_replace", "Replace the open draft with a complete v1 recipe object. Strict validation; one recipe undo step, no file write.",
+        schema(obj({{"definition",obj({{"type",str("object")}})}}),arr({str("definition")})));
+    add("effect_patch_layer", "Edit a layer by stable ID (intensity, size, timing, color, asset or emitter parameters). Partial emitter fields merge; null removes asset/emitter. One undo step; no file write.",
+        schema(obj({{"layer",id},{"changes",obj({{"type",str("object")}})}}),arr({str("layer"),str("changes")})));
+    add("effect_undo", "Undo one edit in the open effect recipe (not level history).", empty);
+    add("effect_redo", "Redo one edit in the open effect recipe (not level history).", empty);
+    add("effect_save", "Explicitly save the valid recipe to its registered project file; refuses external changes.", empty);
+    add("effect_close", "Close the open recipe. Only discard=true explicitly discards unsaved edits.",
+        schema(obj({{"discard",boolType}}),arr({str("discard")})));
     add("game_effect_start", "Start a registered .vfx.json recipe in the running or paused game at world XYZ. Returns a transient effectHandle (slot and exact generation string). No level or history changes.",
         schema(obj({{"asset",id},{"position",rayPoint}}),arr({str("asset"),str("position")})));
     const auto effectSlot = obj({{"type",str("integer")},{"minimum",numberValue(0)},{"maximum",numberValue(127)}});

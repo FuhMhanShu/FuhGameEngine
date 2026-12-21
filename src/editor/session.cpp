@@ -207,6 +207,7 @@ std::string Session::encodeState(const State& state) const {
     return manifest + level;
 }
 bool Session::open(const std::filesystem::path& root, std::string& error, LevelGenerators generators) {
+    if (effectDraft_.dirty()) return fail(error, "Save or discard the open effect before switching projects");
     State state;
     std::vector<LevelPlacement> placements;
     std::unique_ptr<Runtime> runtime;
@@ -222,6 +223,7 @@ bool Session::open(const std::filesystem::path& root, std::string& error, LevelG
         return false;
     }
     play_.stop();
+    effectDraft_.reset();
     levelPath_ = state.manifest.startLevel;
     root_ = std::move(canonicalRoot); manifest_ = std::move(state.manifest); level_ = std::move(state.level);
     runtime_ = std::move(runtime); placements_ = std::move(placements);
@@ -279,7 +281,7 @@ bool Session::followLevelLoad(std::string& error) {
 bool Session::dirty() const {
     if (!runtime_) return false;
     const auto encoded = encodeState({level_, manifest_});
-    return encoded.empty() || encoded != savedState_;
+    return effectDraft_.dirty() || encoded.empty() || encoded != savedState_;
 }
 std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> Session::world() const {
     return runtime_ ? runtime_->world : nullptr;
@@ -1647,6 +1649,8 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
     if (!args.isObject()) return fail(error, "Arguments must be an object");
     const auto noArgs = [&] { return args.size() == 0; };
     Json response;
+    if (tool.rfind("effect_", 0) == 0)
+        return effectDraft_.call(root_, manifest_, tool, args, result, error);
     if (tool == "project_info" && noArgs()) {
         auto assets = arrayValue();
         for (const auto& asset : manifest_.assets) {
@@ -2136,6 +2140,7 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         if (path != levelPath_ && !openLevel(path, error)) return false;
         response = object({{"id", stringValue(level_.id)}, {"path", stringValue(levelPath_)}});
     } else if (tool == "project_save" && noArgs()) {
+        if (effectDraft_.dirty()) return fail(error, "Save the unsaved effect first (effect_save)");
         // Manifest first: a saved level may reference newly imported assets.
         Manifest onDisk;
         std::string current, stored, ignored;
