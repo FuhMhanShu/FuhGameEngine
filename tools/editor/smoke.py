@@ -171,6 +171,51 @@ assert len(edited_player) == len(player_reused) and sum(a != b for a, b in zip(e
 assert (vfx_project / "effects/embers.vfx.json").read_bytes() == recipe_before
 print("VFX authoring: saved edit changed real Editor and Player framebuffers")
 
+# VFX-B.2.1: use the actual effect tab with mouse selection, text input and
+# buttons. The same validated recipe dispatcher still owns every mutation.
+gui_project = destination / "vfx-gui-demo"
+if gui_project.exists():
+    shutil.rmtree(gui_project)
+shutil.copytree(vfx_project, gui_project)
+gui_recipe = gui_project / "effects/embers.vfx.json"
+gui_before = gui_recipe.read_bytes()
+gui_manifest = (gui_project / "project.json").read_bytes()
+gui_page = ["--click", "Effekte", "--effect-asset", "embers", "--click", "Effekt öffnen",
+            "--effect-layer", "sparks"]
+capture("vfx-gui-discard", [], gui_page + [
+    "--click", "Grün", "--click", "Effekt zurück", "--click", "Effekt wiederholen",
+    "--effect-asset", "magic", "--click", "Effekt öffnen",
+    "--click", "Entwurf verwerfen"], expect="ERROR effect_open", folder=gui_project)
+assert gui_recipe.read_bytes() == gui_before, "Unsaved GUI draft was written to disk"
+capture("vfx-gui-editor", [], gui_page + [
+    "--effect-value", "size", "0", "--click", "Werte übernehmen",
+    "--effect-value", "size", "1.75", "--effect-value", "rate", "150",
+    "--click", "Werte übernehmen", "--click", "Grün",
+    "--click", "Effekt zurück", "--click", "Effekt wiederholen",
+    "--effect-layer", "glow", "--click", "Grün",
+    "--click", "Effekt speichern", "--effect-layer", "sparks"],
+    expect="ERROR effect_patch_layer", folder=gui_project, size=(1120, 1000))
+saved_gui = json.loads(gui_recipe.read_bytes())
+before_gui = json.loads(gui_before)
+assert [layer["id"] for layer in saved_gui["layers"]] == ["sparks", "glow"]
+sparks, glow = saved_gui["layers"]
+assert sparks["size"] == 1.75 and sparks["emitter"]["rate"] == 150
+assert sparks["color"] == [0.12, 1, 0.12, before_gui["layers"][0]["color"][3]]
+assert glow["color"] == [0.12, 1, 0.12, before_gui["layers"][1]["color"][3]]
+assert sparks["intensity"] == before_gui["layers"][0]["intensity"]
+assert (gui_project / "project.json").read_bytes() == gui_manifest
+assert (gui_project / "levels/workshop.json").read_bytes() == vfx_authored
+# Reopen the saved asset using the GUI, without generating a new edit.
+capture("vfx-gui-reopen", [], gui_page, expect="OK effect_open", folder=gui_project)
+assert json.loads(gui_recipe.read_bytes()) == saved_gui
+gui_player, gui_log = capture_player("vfx-gui-player",
+    ["--effect-replay", "--effect", "embers", "-1.6", "0.55", "-5",
+     "--effect", "magic", "1.6", "0.55", "-5"], gui_project)
+assert "VFX: 2 particle systems, 2 transient lights, 0 failed systems" in gui_log
+assert len(gui_player) == len(player_reused) and sum(a != b for a,b in zip(gui_player,player_reused)) > 300
+assert (vfx_project / "effects/embers.vfx.json").read_bytes() == gui_before
+print("VFX GUI: real controls, validation, discard, undo/redo, save/reopen and rendered Player pixels passed")
+
 vfx_specialized = capture("vfx-emitter-editor",
                           ['game_play',
                            'game_effect_start {"asset":"campfire","position":[-1.6,0.55,-5]}',
