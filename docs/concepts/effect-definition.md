@@ -263,10 +263,18 @@ Stärke, Größe, Partikelrate und drei Farbvorgaben für Partikel und Licht.
 Zahlen werden erst mit „Werte übernehmen“ zum validierten Patch; Farbvorgaben
 ändern RGB direkt und behalten Alpha. Werte für deklarative Schichttypen sind
 deaktiviert. GUI und MCP haben dieselbe Rezept-Historie; es gibt keine zweite
-Rezeptdatei oder zweite Rendering-Laufzeit. Neue Assets, freie Schichtstruktur
-und Vorschau des ungespeicherten Entwurfs folgen.
+Rezeptdatei oder zweite Rendering-Laufzeit. B.2.2 erlaubt eigene neue Rezepte
+mit den Vorlagen Feuer und Funken. `effect_create` verlangt ein gespeichertes,
+gestopptes Projekt, eine eindeutige stabile Kennung und einen Anzeigenamen.
+Die vollständige Datei wird ohne Überschreiben publiziert; Manifest-Registrierung
+ist ein normaler Undo-Schritt. Erst `project_save` speichert die Registrierung.
+Undo entfernt die Registrierung, nie die Rezeptdatei; Redo registriert dieselbe
+Datei wieder. Die GUI führt diese gemeinsamen Befehle nacheinander aus. Ein
+externer Manifest-Konflikt verhindert das Speichern. Das normale Level bleibt
+bei einer reinen Registrierung byteidentisch. Freie Schichtstruktur und
+Vorschau des ungespeicherten Entwurfs folgen.
 
-Siehe [Tutorial 33](../tutorials/33-effekt-bearbeiten.md) und [Tutorial 34](../tutorials/34-effekt-inspektor.md).
+Siehe [Tutorial 33](../tutorials/33-effekt-bearbeiten.md) und [Tutorial 34](../tutorials/34-effekt-inspektor.md) und [Tutorial 35](../tutorials/35-effekt-vorlagen.md).
 
 ## Nachweise und Grenzen
 

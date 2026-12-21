@@ -102,6 +102,7 @@ private:
     bool batch(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
     bool geoImport(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
     bool propCreate(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
+    bool effectCreate(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
     bool gameCreate(const std::string& tool, const fuhglgraphics::io::Json& arguments,
                     fuhglgraphics::io::Json& result, std::string& error);
     bool step(bool undo, std::string& error);
@@ -130,6 +131,7 @@ private:
     project::ExportSettings exportSettings_;
     runtime::PlaySession play_;
     EffectDraft effectDraft_; ///< Separate asset-document history, not level history.
+    std::string pendingEffectManifestBase_, pendingEffectLevel_; ///< External-change guard for a newly staged recipe registration.
     // The last generated world, keyed by its spec and files, so undo/redo and
     // placement edits do not regenerate a town on every command.
     mutable std::string worldKey_;

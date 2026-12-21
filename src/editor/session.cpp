@@ -224,6 +224,7 @@ bool Session::open(const std::filesystem::path& root, std::string& error, LevelG
     }
     play_.stop();
     effectDraft_.reset();
+    pendingEffectManifestBase_.clear(); pendingEffectLevel_.clear();
     levelPath_ = state.manifest.startLevel;
     root_ = std::move(canonicalRoot); manifest_ = std::move(state.manifest); level_ = std::move(state.level);
     runtime_ = std::move(runtime); placements_ = std::move(placements);
@@ -338,11 +339,21 @@ std::vector<std::string> Session::entityIds(const std::string& id) const {
     return ids;
 }
 bool Session::replace(State state, std::string& error) {
+    // Undo of an effect registration may remove the currently open recipe.
+    // Never discard dirty recipe edits and never keep a stale asset mapping.
+    const auto& openedEffect = effectDraft_.assetId();
+    const bool removedEffect = !openedEffect.empty() &&
+        std::none_of(state.manifest.assets.begin(), state.manifest.assets.end(), [&](const auto& asset) {
+            return asset.id == openedEffect && asset.path == effectDraft_.relativePath();
+        });
+    if (removedEffect && effectDraft_.dirty())
+        return fail(error, "Save or discard the effect before undoing its asset registration");
     std::unique_ptr<Runtime> runtime;
     std::vector<LevelPlacement> placements;
     if (!prepare(state, root_, runtime, placements, error)) return false;
     runtime_ = std::move(runtime); placements_ = std::move(placements);
     level_ = std::move(state.level); manifest_ = std::move(state.manifest);
+    if (removedEffect) effectDraft_.reset();
     if (!findPlacement(placements_, selection_)) selection_.clear();
     return true;
 }
@@ -1145,6 +1156,36 @@ bool Session::propCreate(const Json& args, Json& response, std::string& error) {
         {"family", stringValue(periodPropFamily(prop.era, prop.kind))}, {"dirty", boolean(dirty())}});
     return true;
 }
+bool Session::effectCreate(const Json& args, Json& response, std::string& error) {
+    if (!exactFields(args, {"id","name","template"}) || !args.at("id").isString() ||
+        !args.at("name").isString() || !args.at("template").isString())
+        return fail(error, "effect_create requires id, name and template (fire or sparks)");
+    if (play_.running() || dirty() || !pendingEffectManifestBase_.empty())
+        return fail(error, "Stop play and save the current project/effect before creating a recipe");
+    Manifest disk;
+    std::string diskJson, currentJson, levelJson;
+    if (!loadManifest(root_, disk, error) || !encodeManifest(disk, diskJson, error) ||
+        !encodeManifest(manifest_, currentJson, error) || !encodeLevel(level_, manifest_, levelJson, error)) return false;
+    if (diskJson != currentJson)
+        return fail(error, "Project manifest changed on disk; reopen the project before creating a recipe");
+    const auto& id = args.at("id").str;
+    const auto& preset = args.at("template").str;
+    State next{level_, manifest_};
+    if (!createEffectTemplateAsset(root_, manifest_, id, args.at("name").str, preset, next.manifest, error)) return false;
+    const std::string path = next.manifest.assets.back().path;
+    // The existing history owns registration; like other asset creation tools
+    // it does not delete the authored file when the registration is undone.
+    if (!commit("effect_create", args, std::move(next), selection_, error)) {
+        // Do not delete a potentially independently changed file. This is a
+        // valid, unregistered recipe, and failure clearly identifies its path.
+        return fail(error, "Effect file created but registration failed (" + path + "): " + error);
+    }
+    effectDraft_.reset(); // creation required a clean prior draft
+    pendingEffectManifestBase_ = std::move(diskJson);
+    pendingEffectLevel_ = std::move(levelJson);
+    response = object({{"asset", stringValue(id)}, {"path", stringValue(path)}, {"dirty", boolean(true)}});
+    return true;
+}
 bool Session::gameCreate(const std::string& tool, const Json& args, Json& response, std::string& error) {
     namespace fs = std::filesystem;
     const bool isBody = tool == "body_create";
@@ -1649,8 +1690,13 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
     if (!args.isObject()) return fail(error, "Arguments must be an object");
     const auto noArgs = [&] { return args.size() == 0; };
     Json response;
-    if (tool.rfind("effect_", 0) == 0)
+    if (tool == "effect_create")
+        return effectCreate(args, result, error);
+    if (tool.rfind("effect_", 0) == 0) {
+        if (!pendingEffectManifestBase_.empty() && tool == "effect_open")
+            return fail(error, "Save the new effect asset registration first (project_save)");
         return effectDraft_.call(root_, manifest_, tool, args, result, error);
+    }
     if (tool == "project_info" && noArgs()) {
         auto assets = arrayValue();
         for (const auto& asset : manifest_.assets) {
@@ -2145,9 +2191,20 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         Manifest onDisk;
         std::string current, stored, ignored;
         if (!encodeManifest(manifest_, current, error)) return false;
-        const bool unchanged = loadManifest(root_, onDisk, ignored) && encodeManifest(onDisk, stored, ignored) && stored == current;
+        const bool readDisk = loadManifest(root_, onDisk, ignored) && encodeManifest(onDisk, stored, ignored);
+        const bool unchanged = readDisk && stored == current;
+        // A newly staged recipe must not overwrite independently changed
+        // manifest metadata. Also preserve exact untouched level bytes.
+        const bool effectRegistration = !pendingEffectManifestBase_.empty();
+        if (effectRegistration && (!readDisk || stored != pendingEffectManifestBase_))
+            return fail(error, "Project manifest changed on disk; save of effect registration refused");
+        std::string currentLevel;
+        if (effectRegistration && !encodeLevel(level_, manifest_, currentLevel, error)) return false;
+        const bool untouchedLevel = effectRegistration && currentLevel == pendingEffectLevel_;
         if (!unchanged && !saveManifest(root_, manifest_, error)) return false;
-        if (!saveLevel(root_, levelPath_, level_, manifest_, error)) return false;
+        if (effectRegistration) pendingEffectManifestBase_ = current; // allow retry if subsequent level save fails
+        if (!untouchedLevel && !saveLevel(root_, levelPath_, level_, manifest_, error)) return false;
+        pendingEffectManifestBase_.clear(); pendingEffectLevel_.clear();
         savedState_ = encodeState({level_, manifest_});
         response = object({{"dirty", boolean(false)}});
     } else if (tool == "project_export" && exactFields(args, {"folder"}) && args.at("folder").isString()) {

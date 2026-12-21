@@ -212,6 +212,9 @@ Json toolCatalog() {
     add("physics_raycast", "Read-only closest segment hit in running/paused game on the existing solver mirror. Start/end world XYZ metres; layer bitmask 1 terrain, 2 static, 4 dynamic, 8 character (default 15); returns hit=null for miss. Lightweight uses approximate CPU boxes/terrain. No history or implicit tick.",
         schema(obj({{"start",rayPoint},{"end",rayPoint},{"mask",obj({{"type",str("integer")},{"minimum",numberValue(1)},{"maximum",numberValue(15)}})}}),arr({str("start"),str("end")})));
     add("game_play", "Start an isolated play run of the current (unsaved) level; levels without a world use flat ground. Never changes the document.", empty);
+    add("effect_create", "Create a new fire or sparks recipe in a clean stopped project, without overwriting files. Undoable asset registration; call project_save before effect_open. Undo removes registration, not the file.",
+        schema(obj({{"id",id},{"name",id},{"template",enumOf({str("fire"),str("sparks")})}}),
+            arr({str("id"),str("name"),str("template")})));
     add("effect_open", "Open a registered effect asset by ID for editing; refuses to discard unsaved recipe changes.",
         schema(obj({{"asset",id}}),arr({str("asset")})));
     add("effect_inspect", "Read the open recipe, asset ID, dirty and undo/redo state; no mutations.", empty);

@@ -31,7 +31,7 @@ assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
 assert len(replies[1]["result"]["tools"]) == 87
 assert {"effect_open", "effect_inspect", "effect_replace", "effect_patch_layer",
-        "effect_undo", "effect_redo", "effect_save", "effect_close"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
+        "effect_undo", "effect_redo", "effect_save", "effect_close", "effect_create"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
 assert {"game_effect_start", "game_effect_move", "game_effect_stop"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
@@ -215,6 +215,41 @@ assert "VFX: 2 particle systems, 2 transient lights, 0 failed systems" in gui_lo
 assert len(gui_player) == len(player_reused) and sum(a != b for a,b in zip(gui_player,player_reused)) > 300
 assert (vfx_project / "effects/embers.vfx.json").read_bytes() == gui_before
 print("VFX GUI: real controls, validation, discard, undo/redo, save/reopen and rendered Player pixels passed")
+
+# VFX-B.2.2: create two independent templates using the actual GUI, persist
+# their registrations and reopen them. No original project files are edited.
+template_project = destination / "vfx-template-demo"
+if template_project.exists():
+    shutil.rmtree(template_project)
+shutil.copytree(vfx_project, template_project)
+template_level = (template_project / "levels/workshop.json").read_bytes()
+template_original = (template_project / "effects/embers.vfx.json").read_bytes()
+template_page = ["--click", "Effekte", "--click", "Neue Vorlage"]
+capture("vfx-template-editor", [], template_page + ["--click", "Feuer"],
+        folder=template_project, size=(1120, 1000))
+capture("vfx-template-created", [], template_page + [
+    "--click", "Feuer", "--click", "Anlegen und speichern",
+    "--click", "Neue Vorlage", "--click", "Funken", "--click", "Anlegen und speichern"],
+    folder=template_project, size=(1120, 1000), expect="OK effect_create")
+new_manifest = json.loads((template_project / "project.json").read_bytes())
+new_assets = {asset["id"]: asset["path"] for asset in new_manifest["assets"]}
+assert new_assets["feuer-1"] == "effects/feuer-1.vfx.json"
+assert new_assets["funken-1"] == "effects/funken-1.vfx.json"
+fire_recipe = json.loads((template_project / new_assets["feuer-1"]).read_bytes())
+spark_recipe = json.loads((template_project / new_assets["funken-1"]).read_bytes())
+assert fire_recipe["loop"] and fire_recipe["layers"][0]["emitter"]["flame"]
+assert not spark_recipe.get("loop", False) and spark_recipe["layers"][0]["emitter"]["streak"] > 0
+assert [layer["id"] for layer in fire_recipe["layers"]] == ["flame", "glow"]
+assert [layer["id"] for layer in spark_recipe["layers"]] == ["sparks", "glow"]
+assert (template_project / "levels/workshop.json").read_bytes() == template_level
+assert (template_project / "effects/embers.vfx.json").read_bytes() == template_original
+assert not (vfx_project / "effects/feuer-1.vfx.json").exists()
+template_pixels, template_log = capture_player("vfx-template-player",
+    ["--effect-replay", "--effect", "feuer-1", "-1.6", "0.55", "-5",
+     "--effect", "funken-1", "1.6", "0.55", "-5"], template_project)
+assert "VFX: 2 particle systems, 2 transient lights, 0 failed systems" in template_log
+assert len(template_pixels) == len(player_off) and sum(a != b for a,b in zip(template_pixels,player_off)) > 300
+print("VFX templates: actual GUI creation, two independent saved recipes and Player pixels passed")
 
 vfx_specialized = capture("vfx-emitter-editor",
                           ['game_play',

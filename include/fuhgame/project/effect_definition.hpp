@@ -110,6 +110,16 @@ bool loadEffectDefinition(const std::filesystem::path& root, const Manifest& man
                           const std::string& assetId, EffectDefinition& output, std::string& error);
 bool saveEffectDefinition(const std::filesystem::path& root, const Manifest& manifest,
                           const std::string& assetId, const EffectDefinition& effect, std::string& error);
+/// Construct independent, reference-free starter recipes ("fire" or "sparks").
+/// The caller supplies a display name; every preset goes through v1 validation.
+bool makeEffectTemplate(const std::string& preset, const std::string& name,
+                        EffectDefinition& output, std::string& error);
+/// Create a new recipe under effects/<id>.vfx.json without clobbering files.
+/// Returns a staged manifest with the registration; never writes project.json.
+/// Use normal project history and explicit project save to persist registration.
+bool createEffectTemplateAsset(const std::filesystem::path& root, const Manifest& manifest,
+                               const std::string& id, const std::string& name, const std::string& preset,
+                               Manifest& output, std::string& error);
 /// Check every registered VFX recipe before a project can be played/exported.
 bool validateEffectAssets(const std::filesystem::path& root, const Manifest& manifest, std::string& error);
 
