@@ -114,6 +114,35 @@ int main() {
     CHECK(particles.draw(camera, aspect) == 0 && readColor() == baseline);
     CHECK(functions().glGetError() == GL_NO_ERROR);
 
+    // Both specialized forward shader modes must render real pixels on the
+    // compute path and CPU fallback, and must preserve opaque scene depth.
+    auto specialized = definition;
+    specialized.layers.resize(1); // no light: changed pixels are particles
+    auto& emitter = specialized.layers[0].emitter.emplace();
+    emitter.rate = 220; emitter.speed = 0.8; emitter.lifetime = 1.5;
+    emitter.spawnBox = {.15, .05, .15}; emitter.grow = .12;
+    emitter.flame = true; emitter.temperature = 2200;
+    CHECK(effects.registerRecipe("flame", specialized, error));
+    emitter.flame = false; emitter.temperature = 0; emitter.blend = EffectBlend::Alpha;
+    emitter.wind = {.35, 0, 0}; emitter.grow = .3;
+    specialized.layers[0].color = {.55, .6, .65, .65};
+    CHECK(effects.registerRecipe("smoke", specialized, error));
+    CHECK(effects.start("flame", {-.7f,.5f,0}, first, error));
+    CHECK(effects.start("smoke", {.7f,.6f,0}, second, error));
+    for (int tick = 0; tick < 60; ++tick) CHECK(effects.advance(1.0/60));
+    drawOpaque();
+    const auto specializedDepth = readDepth();
+    CHECK(particles.draw(camera, aspect) == 2);
+    const auto combined = readColor();
+    CHECK(changedPixels(baseline, combined) > 100 && readDepth() == specializedDepth);
+    CHECK(effects.stop(second));
+    drawOpaque();
+    CHECK(particles.draw(camera, aspect) == 1);
+    const auto flameOnly = readColor();
+    CHECK(changedPixels(baseline, flameOnly) > 100 && changedPixels(flameOnly, combined) > 100);
+    effects.clear();
+    CHECK(functions().glGetError() == GL_NO_ERROR);
+
     // A logical pool can exceed the visual budget without exceeding allocations.
     std::array<EffectHandle, EffectParticleRenderer::maxSystems + 1> handles;
     for (auto& handle : handles) CHECK(effects.start("embers", {}, handle, error));

@@ -184,6 +184,28 @@ void renderBridgeChecks() {
     pool.clear();
     lights.clear();
     CHECK(appendEffectLights(pool, lights) == 0);
+
+    // Authored parameters reach the actual renderer descriptor; intensity
+    // scales the authored rate but cannot bypass the legacy budget.
+    auto enhanced = recipe();
+    auto& authored = enhanced.layers[0].emitter.emplace();
+    authored.rate = 800; authored.speed = 4; authored.lifetime = 0.6;
+    authored.spawnBox = {1, 0, 2}; authored.direction = {0, -1, 0};
+    authored.spread = .1; authored.grow = .2; authored.gravity = -9;
+    authored.wind = {1, 2, 3}; authored.drag = 2;
+    authored.blend = EffectBlend::Alpha; authored.temperature = 2200;
+    authored.streak = .02;
+    CHECK(pool.registerRecipe("rain", enhanced, error) && pool.start("rain", {}, first, error));
+    pool.forEachActiveLayer([&](const EffectLayerView& view) {
+        fuhglgraphics::particles::EmitterConfig config;
+        CHECK(effectEmitterConfig(view, config));
+        CHECK(config.rate == 1000 && config.speed == 4 && config.lifetime == .6f);
+        CHECK(config.spawnBox.z == 2 && config.direction.y == -1 && config.spread == .1f);
+        CHECK(config.grow == .2f && config.gravity == -9 && config.wind.z == 3 && config.drag == 2);
+        CHECK(config.blend == fuhglgraphics::particles::BlendMode::Alpha &&
+              config.temperature == 2200 && config.streak == .02f && !config.flame);
+    });
+    pool.clear();
 }
 
 void catalogChecks() {

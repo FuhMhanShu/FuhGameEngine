@@ -1,0 +1,11 @@
+{
+  "formatVersion": 1,
+  "name": "Lagerfeuer mit Rauch",
+  "duration": 12,
+  "loop": true,
+  "layers": [
+    {"id":"flames","kind":"particles","start":0,"end":12,"size":1.8,"color":[1,0.65,0.26,0.17],"emitter":{"spawnBox":[0.18,0.04,0.18],"rate":90,"speed":1.1,"spread":0.18,"lifetime":0.8,"grow":0.09,"gravity":0.3,"flame":true,"temperature":1600}},
+    {"id":"smoke","kind":"particles","start":0,"end":12,"size":1.9,"color":[0.45,0.48,0.52,0.22],"emitter":{"spawnBox":[0.12,0.05,0.12],"rate":45,"speed":1.7,"spread":0.15,"lifetime":2.2,"grow":0.25,"gravity":0.15,"wind":[0.45,0,0],"blend":"alpha"}},
+    {"id":"light","kind":"light","start":0,"end":12,"intensity":4,"size":1.8,"color":[1,0.38,0.08,1]}
+  ]
+}

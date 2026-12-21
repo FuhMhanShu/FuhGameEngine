@@ -8,6 +8,8 @@
   "assets": [
     {"id":"pedestal","path":"prefabs/pedestal.json"},
     {"id":"embers","path":"effects/embers.vfx.json"},
-    {"id":"magic","path":"effects/magic.vfx.json"}
+    {"id":"magic","path":"effects/magic.vfx.json"},
+    {"id":"campfire","path":"effects/campfire.vfx.json"},
+    {"id":"rain","path":"effects/rain.vfx.json"}
   ]
 }

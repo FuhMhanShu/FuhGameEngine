@@ -317,7 +317,7 @@ kein fest verdrahtetes Genre oder eine Pflichtmechanik.
 
 | Inkrement | Lieferung | Abnahme |
 | --- | --- | --- |
-| VFX-A | **A.1 implementiert:** [VFX-Rezept v1](concepts/effect-definition.md), Manifest-Assets, strikte Validierung, Zeitfenster und Headless-Uhr mit Start/Stop/Loop; Export-Prüfung. **A.2 Basis implementiert:** parallele logische Instanzen (128), generationengesicherte Handles, Start-/Stop-Übergänge, Manifest-Katalog, PlaySession-Cleanup und Emitter-/Licht-Parameteradapter. **A.3 implementiert:** gepinnter Forward-Partikelpass, begrenzte GPU-/CPU-Systeme, dynamische Punktlichter in Player und Play-Ansicht, temporäre Start/Move/Stop-Befehle und zwei Referenzrezepte. **Offen:** wiederverwendbarer Shader-/Buffer-Cache, AssetDatabase, spezielle Emitterparameter und Audio | Headless-Roundtrip, fehlende Assets, Start/Stop, Pooling, Cleanup bei Levelwechsel, Export |
+| VFX-A | **A.1 implementiert:** [VFX-Rezept v1](concepts/effect-definition.md), Manifest-Assets, strikte Validierung, Zeitfenster und Headless-Uhr mit Start/Stop/Loop; Export-Prüfung. **A.2 Basis implementiert:** parallele logische Instanzen (128), generationengesicherte Handles, Start-/Stop-Übergänge, Manifest-Katalog, PlaySession-Cleanup und Emitter-/Licht-Parameteradapter. **A.3 implementiert:** gepinnter Forward-Partikelpass, begrenzte GPU-/CPU-Systeme, dynamische Punktlichter in Player und Play-Ansicht, temporäre Start/Move/Stop-Befehle und zwei Referenzrezepte. **A.4 implementiert:** optionale, streng geprüfte Emitterparameter (Box, Richtung, Rate, Lebensdauer, Wind, Dämpfung, Flammen, Alpha-Rauch und Bewegungsstreifen) mit zwei weiteren Referenzrezepten. **Offen:** wiederverwendbarer Shader-/Buffer-Cache, AssetDatabase und Audio | Headless-Roundtrip, fehlende Assets, Start/Stop, Pooling, Cleanup bei Levelwechsel, Export |
 | VFX-B | Einfacher visueller Emitter-/Schichten-Baukasten mit Vorschau und Vorlagen (VFX-2, ED-14) | Feuer und Funken ohne Code bearbeiten, GUI/MCP/Undo/Redo, Screenshot und Tutorial |
 | VFX-C | Zeitachsen, Kurven, Trails/Strahlen, Meshes, Lichtpulse und optionale erweiterte Renderer-Effekte (VFX-3) | Spektakulärer mehrphasiger Zauber mit eigener Optik, zusätzlich ein nicht-magisches Beispiel |
 | VFX-D | Ereignis-/Animationsbindungen, Sound, Anker (VFX-4) | Spielregel oder Treffer-Marker startet Effekt; Vorschau und Player verwenden dieselben Daten; Gameplay unverändert ohne VFX |
@@ -343,7 +343,7 @@ Tutorials und echten Screenshots. Kein Anspruch auf vollständige Grafikparität
    Grafik-Qualitätsstufen. WebGPU und Pi 4 bleiben nachrangig.
 
 Die Teilstränge dürfen unabhängig in kleinen PRs landen; gemeinsam genutzte Daten und
-öffentliche Schnittstellen werden abgestimmt. VFX-A.3 liefert eine erste tatsächlich gerenderte Play-Ansicht (Konsole/MCP); der visuelle Baukasten VFX-B folgt.
+öffentliche Schnittstellen werden abgestimmt. VFX-A.3 liefert eine erste tatsächlich gerenderte Play-Ansicht (Konsole/MCP), A.4 erweitert die Emitterparameter. Der visuelle Baukasten VFX-B folgt nach den noch offenen Grundlagen.
 
 Keine weiteren Genres benötigen Anpassungen des Engine-Kerns. Die
 [Referenzprojekte](reference-projects.md) überprüfen die Schnittstellen aus verschiedenen Blickwinkeln.

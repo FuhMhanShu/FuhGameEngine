@@ -1,4 +1,4 @@
-# Visuelle Effekt-Assets (VFX-A.1–A.3)
+# Visuelle Effekt-Assets (VFX-A.1–A.4)
 
 **Partikel und Licht werden in der Forward-Laufzeit dargestellt; der grafische Effekt-Baukasten folgt.**
 Ein Effekt ist ein genreunabhängiges Rezept, das die Play-Ansicht und die
@@ -46,6 +46,37 @@ gerendert; der Trail bleibt bis zum späteren Adapter deklarativ.
 | `asset` | Manifest-ID, für Mesh, Decal und Sound verpflichtend, für Partikel und Trail optional, für Licht nicht erlaubt |
 | `intensity` / `size` | Gemeinsame Parameter, Standard 1, Bereich 0–100 bzw. 0,001–1000 |
 | `color` | Linear RGBA (vier Werte 0–1), Standard Weiß |
+| `emitter` | Optionales Objekt mit Partikelparametern (nur `particles`); siehe unten |
+
+### Partikelspezifische Parameter (VFX-A.4)
+
+Alle Felder in `emitter` sind optional. Ein Rezept ohne dieses Objekt
+behält unverändert die bisherigen Werte und sein Aussehen. Die Physik
+dieser Partikel ist rein visuell; sie ist keine Gameplay-Kollision.
+
+| Feld | Standard | Bedeutung / Bereich |
+| --- | --- | --- |
+| `spawnBox` | [0,0,0] | Halbe XYZ-Ausdehnung, je 0–100; null ergibt einen Punkt |
+| `direction` | [0,1,0] | Emissionsrichtung, je -1–1; nicht null, wird normalisiert |
+| `rate` | 80 | Partikel pro Sekunde, 0–1000; mit `intensity` multipliziert und auf 1000 begrenzt |
+| `speed` | 2 | Starttempo, 0–100 Einheiten/s |
+| `spread` | 0,4 | Zufällige Richtungs-/Tempoabweichung, 0–10 |
+| `lifetime` | 2 | Nominelle Lebensdauer, 0,01–20 s (zufällig 0,5–1,5-fach) |
+| `grow` | 0,25 | Größenwachstum, 0–2 Einheiten/s |
+| `gravity` | -0,5 | Vertikale Beschleunigung, -100–100 |
+| `wind` | [0,0,0] | XYZ-Beschleunigung, je -100–100 |
+| `drag` | 0,5 | Bewegungsdämpfung, 0–20/s |
+| `blend` | additive | `additive` (Leuchten) oder `alpha` (z. B. Rauch) |
+| `flame` | false | Animierte Flammenform |
+| `temperature` | 0 | 0 = Farbe aus Rezept, sonst 1000–12000 Kelvin für thermische Färbung |
+| `streak` | 0 | Bewegungsstreifen, 0–0,25 s; nicht zusammen mit `flame` |
+
+Die Engine überträgt diese Werte direkt auf den vorhandenen Partikelrenderer
+von FuhGlGraphics, sowohl GPU als auch CPU. Die Partikel- und Systembudgets
+bleiben unverändert. Bei Alpha-Mischung sortiert die Engine die Systeme nach
+Abstand zur Kamera (entfernt zuerst). Das ist eine Näherung nach Emitterposition,
+keine Sortierung einzelner Partikel; überlappende Rauchwolken können daher
+Sortierartefakte zeigen. Die Texturanbindung bleibt ein separater Schritt.
 
 Version, unbekannte oder doppelte JSON-Felder, ungültige IDs, nicht endliche
 Zahlen, fehlende Referenzen sowie Sound-/Grafik-Verwechslungen werden abgelehnt.
@@ -161,9 +192,9 @@ schreibt weder Level noch Spielstand. Siehe das [Tutorial](../tutorials/29-effek
   dynamische Beleuchtung und Partikel, unveränderte Tiefe, Loop, Stop,
   Generation, Systembudget, kein GL-Fehler (GL 4.5 / 3.3 / 3.1).
 - Zwei echte Framebuffer-Aufnahmen von Player und Editor im Tutorial.
-- Grenzen: Rezept v1 verwendet einfache additive runde Billboards und
-  Standard-Emitterparameter. Spezielle Flammen, Alpha-Rauch, Sprite-Assets
-  bzw. Texturen aus der AssetDatabase, Trails, Meshes, Decals und Sound
+- Grenzen: Flammen, Alpha-Rauch und Bewegungsstreifen verwenden vorhandene
+  FuhGlGraphics-Billboards. Sprite-Assets bzw. Texturen aus der AssetDatabase,
+  Trails, Meshes, Decals und Sound
   sowie Soft-Particle-Fade, HDR-Bloom und freie visuelle Autorenwerkzeuge
   sind in der Engine-Anbindung noch nicht implementiert.
   Es gibt noch keinen Browser- oder Pi-5-Hardwaretest der Engine-Integration.

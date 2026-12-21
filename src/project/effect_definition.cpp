@@ -41,9 +41,110 @@ bool readNumber(const Json& value, const char* field, double& output, bool requi
     return true;
 }
 
+// Shared table for the parser, writer and validator. Limits bound both GPU
+// and CPU fallback workloads; omitted settings retain the v1 defaults.
+struct EmitterNumber {
+    const char* name;
+    double EffectEmitterParameters::*member;
+    double minimum, maximum;
+};
+constexpr EmitterNumber emitterNumbers[] = {
+    {"rate", &EffectEmitterParameters::rate, 0, 1000},
+    {"speed", &EffectEmitterParameters::speed, 0, 100},
+    {"spread", &EffectEmitterParameters::spread, 0, 10},
+    {"lifetime", &EffectEmitterParameters::lifetime, 0.01, 20},
+    {"grow", &EffectEmitterParameters::grow, 0, 2},
+    {"gravity", &EffectEmitterParameters::gravity, -100, 100},
+    {"drag", &EffectEmitterParameters::drag, 0, 20},
+    {"temperature", &EffectEmitterParameters::temperature, 0, 12000},
+    {"streak", &EffectEmitterParameters::streak, 0, 0.25}
+};
+struct EmitterVector {
+    const char* name;
+    std::array<double, 3> EffectEmitterParameters::*member;
+    double minimum, maximum;
+};
+constexpr EmitterVector emitterVectors[] = {
+    {"spawnBox", &EffectEmitterParameters::spawnBox, 0, 100},
+    {"direction", &EffectEmitterParameters::direction, -1, 1},
+    {"wind", &EffectEmitterParameters::wind, -100, 100}
+};
+
+bool validateEmitter(const EffectEmitterParameters& emitter, const std::string& context, std::string& error) {
+    for (const auto& field : emitterNumbers)
+        if (!inRange(emitter.*field.member, field.minimum, field.maximum))
+            return fail(error, context + ": emitter." + field.name + " outside allowed range");
+    for (const auto& field : emitterVectors)
+        for (const double component : emitter.*field.member)
+            if (!inRange(component, field.minimum, field.maximum))
+                return fail(error, context + ": emitter." + field.name + " outside allowed range");
+    const auto& direction = emitter.direction;
+    const double lengthSquared = direction[0]*direction[0] + direction[1]*direction[1] + direction[2]*direction[2];
+    if (lengthSquared < 1e-8) return fail(error, context + ": emitter.direction must be nonzero");
+    if (emitter.blend != EffectBlend::Additive && emitter.blend != EffectBlend::Alpha)
+        return fail(error, context + ": invalid emitter.blend");
+    if (emitter.temperature != 0 && emitter.temperature < 1000)
+        return fail(error, context + ": emitter.temperature must be zero or 1000..12000 K");
+    if (emitter.flame && emitter.streak > 0)
+        return fail(error, context + ": flame and streak cannot be combined in one layer");
+    return true;
+}
+
+bool readEmitter(const Json& value, EffectEmitterParameters& emitter, const std::string& context, std::string& error) {
+    if (!value.isObject()) return fail(error, context + ": emitter must be an object");
+    for (const auto& member : value.obj) {
+        const auto number = std::find_if(std::begin(emitterNumbers), std::end(emitterNumbers),
+            [&](const EmitterNumber& field) { return member.first == field.name; });
+        if (number != std::end(emitterNumbers)) {
+            if (!readNumber(value, number->name, emitter.*number->member, false, context + ".emitter", error)) return false;
+            continue;
+        }
+        const auto vector = std::find_if(std::begin(emitterVectors), std::end(emitterVectors),
+            [&](const EmitterVector& field) { return member.first == field.name; });
+        if (vector != std::end(emitterVectors)) {
+            if (!member.second.isArray() || member.second.arr.size() != 3)
+                return fail(error, context + ": emitter." + member.first + " must have three numbers");
+            auto& target = emitter.*vector->member;
+            for (std::size_t index = 0; index < target.size(); ++index) {
+                if (!member.second.arr[index].isNumber())
+                    return fail(error, context + ": emitter." + member.first + " must have three numbers");
+                target[index] = member.second.arr[index].number;
+            }
+        } else if (member.first == "blend") {
+            if (!member.second.isString() || (member.second.str != "additive" && member.second.str != "alpha"))
+                return fail(error, context + ": emitter.blend must be additive or alpha");
+            emitter.blend = member.second.str == "alpha" ? EffectBlend::Alpha : EffectBlend::Additive;
+        } else if (member.first == "flame") {
+            if (!member.second.isBool()) return fail(error, context + ": emitter.flame must be a boolean");
+            emitter.flame = member.second.boolean;
+        } else return fail(error, context + ": unknown emitter field " + member.first);
+    }
+    return true;
+}
+
+Json emitterJson(const EffectEmitterParameters& emitter) {
+    const EffectEmitterParameters defaults;
+    auto output = objectValue();
+    for (const auto& field : emitterNumbers)
+        if (emitter.*field.member != defaults.*field.member)
+            output.obj[field.name] = numberValue(emitter.*field.member);
+    for (const auto& field : emitterVectors) {
+        if (emitter.*field.member == defaults.*field.member) continue;
+        auto value = arrayValue();
+        for (const double component : emitter.*field.member) value.arr.push_back(numberValue(component));
+        output.obj[field.name] = std::move(value);
+    }
+    if (emitter.blend == EffectBlend::Alpha) output.obj["blend"] = stringValue("alpha");
+    if (emitter.flame) {
+        Json value; value.type = Json::Type::Bool; value.boolean = true;
+        output.obj["flame"] = value;
+    }
+    return output;
+}
+
 bool readLayer(const Json& value, EffectLayer& layer, std::string& error) {
     const std::string context = "Effect layer";
-    if (!knownFields(value, {"id", "kind", "start", "end", "asset", "intensity", "size", "color"},
+    if (!knownFields(value, {"id", "kind", "start", "end", "asset", "intensity", "size", "color", "emitter"},
                      context, error)) return false;
     if (!value.at("id").isString() || !value.at("kind").isString())
         return fail(error, context + ": id and kind must be strings");
@@ -73,6 +174,10 @@ bool readLayer(const Json& value, EffectLayer& layer, std::string& error) {
             layer.color[index] = color.arr[index].number;
         }
     }
+    if (value.contains("emitter")) {
+        layer.emitter.emplace();
+        if (!readEmitter(value.at("emitter"), *layer.emitter, description, error)) return false;
+    }
     return true;
 }
 
@@ -90,6 +195,7 @@ Json layerJson(const EffectLayer& layer) {
         for (double component : layer.color) color.arr.push_back(numberValue(component));
         output.obj["color"] = std::move(color);
     }
+    if (layer.emitter) output.obj["emitter"] = emitterJson(*layer.emitter);
     return output;
 }
 
@@ -213,6 +319,11 @@ bool validateEffectDefinition(const EffectDefinition& effect, std::string& error
         if (required && layer.assetId.empty()) return fail(error, context + ": asset ID required for this kind");
         if (layer.kind == EffectLayerKind::Light && !layer.assetId.empty())
             return fail(error, context + ": light has no asset reference");
+        if (layer.emitter) {
+            if (layer.kind != EffectLayerKind::Particles)
+                return fail(error, context + ": emitter is only valid for particle layers");
+            if (!validateEmitter(*layer.emitter, context, error)) return false;
+        }
     }
     error.clear();
     return true;

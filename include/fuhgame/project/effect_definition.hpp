@@ -9,12 +9,43 @@
 
 #include <array>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace fuhgame::project {
 
 enum class EffectLayerKind { Particles, Light, Mesh, Trail, Decal, Sound };
+
+enum class EffectBlend { Additive, Alpha };
+
+/// Optional particle-specific controls, in world units and seconds.
+/// Defaults deliberately reproduce the original v1 emitter. Independent of
+/// the graphics library so the same document can be used headless.
+struct EffectEmitterParameters {
+    std::array<double, 3> spawnBox{0, 0, 0};  ///< Half extents (zero means point).
+    std::array<double, 3> direction{0, 1, 0}; ///< Nonzero emission axis.
+    double rate = 80;                       ///< Particles/s before layer intensity.
+    double speed = 2;                       ///< Initial velocity in units/s.
+    double spread = 0.4;                    ///< Random velocity offset factor.
+    double lifetime = 2;                    ///< Nominal lifetime in seconds.
+    double grow = 0.25;                     ///< Billboard growth per second.
+    double gravity = -0.5;                  ///< Vertical acceleration.
+    std::array<double, 3> wind{0, 0, 0};    ///< Additional acceleration.
+    double drag = 0.5;                      ///< Velocity damping (1/s).
+    EffectBlend blend = EffectBlend::Additive;
+    bool flame = false;                     ///< Animated flame rather than round sprite.
+    double temperature = 0;                 ///< Kelvin; zero uses authored color.
+    double streak = 0;                      ///< Velocity streak exposure in seconds.
+
+    bool operator==(const EffectEmitterParameters& other) const noexcept {
+        return spawnBox == other.spawnBox && direction == other.direction &&
+               rate == other.rate && speed == other.speed && spread == other.spread &&
+               lifetime == other.lifetime && grow == other.grow && gravity == other.gravity &&
+               wind == other.wind && drag == other.drag && blend == other.blend &&
+               flame == other.flame && temperature == other.temperature && streak == other.streak;
+    }
+};
 
 /// A single timed layer. Rendering, emitter-specific settings and event binding
 /// are separate increments; these common properties define the authoring basis.
@@ -27,11 +58,13 @@ struct EffectLayer {
     double intensity = 1.0;                 ///< Non-negative multiplier, at most 100.
     double size = 1.0;                      ///< Positive visual scale, at most 1000.
     std::array<double, 4> color{1.0, 1.0, 1.0, 1.0}; ///< Linear RGB and alpha, 0..1.
+    std::optional<EffectEmitterParameters> emitter{}; ///< Only for particle layers.
 
     bool operator==(const EffectLayer& other) const noexcept {
         return id == other.id && kind == other.kind && start == other.start &&
                end == other.end && assetId == other.assetId &&
-               intensity == other.intensity && size == other.size && color == other.color;
+               intensity == other.intensity && size == other.size && color == other.color &&
+               emitter == other.emitter;
     }
 };
 

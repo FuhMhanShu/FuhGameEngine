@@ -106,6 +106,14 @@ vfx_stopped = capture("vfx-editor-stop", [*vfx_start, *vfx_tick,
 assert vfx_stopped == vfx_baseline and vfx_level.read_bytes() == vfx_authored, "VFX cleanup or document isolation failed"
 print("VFX preview: viewport pixels, stop cleanup and unchanged document passed")
 
+vfx_specialized = capture("vfx-emitter-editor",
+                          ['game_play',
+                           'game_effect_start {"asset":"campfire","position":[-1.6,0.55,-5]}',
+                           'game_effect_start {"asset":"rain","position":[1.6,2.45,-5]}',
+                           *vfx_tick], folder=vfx_project, expect='"effectsActive":2')
+assert sum(a != b for a, b in zip(vfx_baseline, vfx_specialized)) > 300, "Specialized emitters did not render"
+assert vfx_level.read_bytes() == vfx_authored
+
 initial = capture("m3-editor-shell", [])
 edited = capture("m3-editor-ai", ['level_select {"id":"platform"}',
                                "level_set_transform " + json.dumps(transform, separators=(",", ":"))])
