@@ -29,7 +29,7 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 87
+assert len(replies[1]["result"]["tools"]) == 88
 assert {"effect_open", "effect_inspect", "effect_replace", "effect_patch_layer",
         "effect_undo", "effect_redo", "effect_save", "effect_close", "effect_create"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
 assert {"game_effect_start", "game_effect_move", "game_effect_stop"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}

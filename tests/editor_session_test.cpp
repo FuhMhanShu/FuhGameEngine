@@ -1767,7 +1767,25 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 87, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 88, "Tool discovery")) return 1;
+    // The creation command must be discoverable with the same strict schema
+    // consumed by GUI/MCP clients, not merely increase the catalogue count.
+    const auto& discoveredTools = response.at("result").at("tools").arr;
+    const auto creationTool = std::find_if(discoveredTools.begin(), discoveredTools.end(),
+        [](const Json& tool) { return tool.at("name").asString() == "effect_create"; });
+    if (!check(creationTool != discoveredTools.end(), "Discover effect_create")) return 1;
+    const auto& creationSchema = creationTool->at("inputSchema");
+    const auto& creationRequired = creationSchema.at("required");
+    const auto& creationTemplates = creationSchema.at("properties").at("template").at("enum");
+    if (!check(creationSchema.at("additionalProperties").isBool() &&
+               !creationSchema.at("additionalProperties").asBool(true) &&
+               creationRequired.size() == 3 &&
+               creationRequired[0].asString() == "id" &&
+               creationRequired[1].asString() == "name" &&
+               creationRequired[2].asString() == "template" &&
+               creationTemplates.size() == 2 &&
+               creationTemplates[0].asString() == "fire" &&
+               creationTemplates[1].asString() == "sparks", "Discover effect_create schema")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);
