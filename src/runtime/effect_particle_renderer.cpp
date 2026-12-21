@@ -11,9 +11,15 @@ namespace particles = fuhglgraphics::particles;
 
 void EffectParticleRenderer::onEffectLayer(EffectTransition transition, const EffectLayerView& view) noexcept {
     if (transition != EffectTransition::Stop) return;
-    for (auto& resource : resources_)
-        if (resource.instance == view.instance && resource.layerIndex == view.layerIndex)
-            resource = {}; // release even when there is no subsequent tick
+    for (auto& resource : resources_) {
+        if (resource.instance != view.instance || resource.layerIndex != view.layerIndex) continue;
+        // Detach immediately even without another tick. Retain only healthy
+        // storage in this renderer's current-context pool; idle is not drawable.
+        if (resource.system && !resource.system->isReady()) resource.system.reset();
+        resource.instance = {};
+        resource.layerIndex = 0;
+        resource.failed = false;
+    }
 }
 
 void EffectParticleRenderer::onEffectAdvance(const EffectPool& pool, double seconds) noexcept {
@@ -26,9 +32,14 @@ void EffectParticleRenderer::onEffectAdvance(const EffectPool& pool, double seco
             return current.instance == view.instance && current.layerIndex == view.layerIndex;
         });
         if (resource == resources_.end()) {
+            // Prefer a previously allocated idle slot before allocating more.
             resource = std::find_if(resources_.begin(), resources_.end(), [](const Resource& current) {
-                return !current.instance;
+                return !current.instance && current.system;
             });
+            if (resource == resources_.end())
+                resource = std::find_if(resources_.begin(), resources_.end(), [](const Resource& current) {
+                    return !current.instance;
+                });
             if (resource == resources_.end()) { ++pendingCount_; return; }
             resource->instance = view.instance;
             resource->layerIndex = view.layerIndex;
@@ -37,10 +48,24 @@ void EffectParticleRenderer::onEffectAdvance(const EffectPool& pool, double seco
                 // entry points or prevent the game from continuing without VFX.
                 auto& api = fuhgl::gl::functions();
                 if (fuhgl::gl::isInitialized() && api.glVertexAttribDivisor && api.glDrawArraysInstanced) {
-                    auto system = std::make_unique<particles::ParticleSystem>();
-                    if (system->create(particlesPerSystem, emitter)) resource->system = std::move(system);
+                    if (resource->system) {
+                        // Same context, capacity and backend: reset simulation
+                        // state, not the programs, buffers or vertex arrays.
+                        if (resource->system->reset(emitter)) ++reusedCount_;
+                        else resource->system.reset();
+                    } else {
+                        auto system = std::make_unique<particles::ParticleSystem>();
+                        if (system->create(particlesPerSystem, emitter)) {
+                            resource->system = std::move(system);
+                            ++createdCount_;
+                        }
+                    }
+                } else {
+                    resource->system.reset();
                 }
             } catch (...) {
+                // A failed reset must never publish an old simulation as active.
+                resource->system.reset();
                 // The logical scheduler must remain noexcept even if resource
                 // allocation fails; keep other effects and gameplay running.
             }
@@ -69,7 +94,8 @@ void EffectParticleRenderer::onEffectAdvance(const EffectPool& pool, double seco
 std::size_t EffectParticleRenderer::draw(const fuhgl::Camera& camera, float aspect) const {
     std::vector<const particles::ParticleSystem*> systems;
     for (const auto& resource : resources_)
-        if (resource.system) systems.push_back(resource.system.get());
+        if (resource.instance && resource.system && resource.system->isReady())
+            systems.push_back(resource.system.get());
     // Alpha blending is order-dependent. Sort whole systems back-to-front
     // when any layer uses alpha; particle-level sorting is not provided by
     // Graphics. Keep additive-only order unchanged for existing recipes.
@@ -93,7 +119,19 @@ std::size_t EffectParticleRenderer::draw(const fuhgl::Camera& camera, float aspe
 
 std::size_t EffectParticleRenderer::readyCount() const noexcept {
     return std::count_if(resources_.begin(), resources_.end(), [](const Resource& resource) {
+        return resource.instance && resource.system && resource.system->isReady();
+    });
+}
+
+std::size_t EffectParticleRenderer::allocatedCount() const noexcept {
+    return std::count_if(resources_.begin(), resources_.end(), [](const Resource& resource) {
         return bool(resource.system);
+    });
+}
+
+std::size_t EffectParticleRenderer::idleCount() const noexcept {
+    return std::count_if(resources_.begin(), resources_.end(), [](const Resource& resource) {
+        return !resource.instance && bool(resource.system);
     });
 }
 
@@ -106,6 +144,8 @@ std::size_t EffectParticleRenderer::failedCount() const noexcept {
 void EffectParticleRenderer::clear() noexcept {
     for (auto& resource : resources_) resource = {};
     pendingCount_ = 0;
+    createdCount_ = 0;
+    reusedCount_ = 0;
 }
 
 } // namespace fuhgame::runtime

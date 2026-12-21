@@ -169,6 +169,7 @@ public:
         // Session outlives the window: detach this context-owned sink first.
         session_.play().stop();
         session_.play().setEffectSink(nullptr);
+        effectParticles_.clear(); // release idle and active storage before context teardown
     }
     ui::UiRoot uiRoot;
     ui::Panel *treePanel_ = nullptr, *assetsPanel_ = nullptr, *viewPanel_ = nullptr, *consolePanel_ = nullptr;

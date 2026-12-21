@@ -8,7 +8,9 @@ namespace fuhgame::runtime {
 /// on the render thread with a current context, and detach/clear before the
 /// context is destroyed. Headless pools do not install this sink.
 /// Active particle windows own at most one Graphics ParticleSystem each;
-/// stop/loop/restart release it immediately (no old particles on slot reuse).
+/// stop/loop/restart detach it immediately; the idle system retains its GL
+/// programs and buffers until reuse or clear(). All active AND idle systems
+/// share the same fixed budget. Reset before reuse clears stale particles.
 /// The budget limits both GPU memory and CPU fallback costs. Excess layers
 /// wait for a free slot; the logical effect and its light remain unaffected.
 class EffectParticleRenderer final : public EffectEventSink {
@@ -25,10 +27,19 @@ public:
 
     /// Draw into the caller's existing opaque color/depth target before HUD.
     std::size_t draw(const fuhgl::Camera& camera, float aspect) const;
+    /// Active, drawable systems only (idle systems never draw or advance).
     std::size_t readyCount() const noexcept;
+    /// Total allocated systems, including idle resources (at most maxSystems).
+    std::size_t allocatedCount() const noexcept;
+    std::size_t idleCount() const noexcept;
+    /// Successful new allocations and resets since construction or clear().
+    std::size_t createdCount() const noexcept { return createdCount_; }
+    std::size_t reusedCount() const noexcept { return reusedCount_; }
     /// Number of layers waiting for a slot at the last simulation update.
     std::size_t pendingCount() const noexcept { return pendingCount_; }
     std::size_t failedCount() const noexcept;
+    /// Release all context-owned resources and reset diagnostics. Call with
+    /// the owning context current, after stopping/detaching the logical pool.
     void clear() noexcept;
 
 private:
@@ -41,6 +52,8 @@ private:
     };
     std::array<Resource, maxSystems> resources_{};
     std::size_t pendingCount_ = 0;
+    std::size_t createdCount_ = 0;
+    std::size_t reusedCount_ = 0;
 };
 
 } // namespace fuhgame::runtime

@@ -35,6 +35,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 29. [Partikeleffekte und Licht ausprobieren](tutorials/29-effekte-ausprobieren.md)
 30. [Feuer, Rauch und Regen](tutorials/30-feuer-rauch-regen.md)
 31. [Effekt-Assets und der Importcache](tutorials/31-effekt-assets.md)
+32. [Effekte mehrfach starten](tutorials/32-effekt-pool.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
 
@@ -47,7 +48,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 - [3D-Physik-Ausbau](concepts/physics-engine.md) – Architektur, Bedienung und Abnahmestufen
 - [Spiellogik, Spielstände und Figuren](concepts/game-logic.md) – Regelformat, Laufzeitreihenfolge, Speicherformat, Navigationsgitter
 - [Spiel über mehrere Level](concepts/game-world.md) – `game.json`, Gegenstände, Levelwechsel, `keepLevels`
-- [Visuelle Effekt-Assets](concepts/effect-definition.md) – versionierte Schichten, Laufzeit und Forward-Ausgabe (VFX-A.1–A.3)
+- [Visuelle Effekt-Assets](concepts/effect-definition.md) – versionierte Schichten, Laufzeit und Forward-Ausgabe (VFX-A.1–A.6)
 - [Projektdatei](concepts/project-manifest.md), [Bausteine (Prefabs)](concepts/prefabs.md), [Level](concepts/levels.md)
 - [Roadmap](roadmap.md), [Anforderungen](requirements.md), [Nachweise](traceability.md), [Referenzprojekte](reference-projects.md)
 - Entscheidungen: [ADRs](adr/), Hardware-Prüfungen: [Spikes](spikes/)

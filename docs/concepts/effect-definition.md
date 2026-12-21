@@ -137,8 +137,10 @@ beachtet das Core-Lichtbudget.
 
 ### Tatsächliche Forward-Ausgabe (VFX-A.3)
 
-FuhGameEngine verwendet den geprüften FuhGlGraphics-Commit
-`10d3f706c717239e111937e0a1ab1ec38ce2e91e`. Die neue
+VFX-A.3 führte die Forward-Ausgabe ein; seit VFX-A.6 verwendet
+FuhGameEngine den geprüften FuhGlGraphics-Commit
+`cd6aefc52ab52ab97ddc94bff0239f5c533b044b` mit Core
+`2e5f0abca8b50aff558afb4ef417cc9a4621ba1b`. Die
 `runtime::EffectParticleRenderer`-Implementierung des Sinks wird ausschließlich
 von GL-Hosts installiert. Nach jedem erfolgreichen Pool-Tick besucht sie die
 aktiven Partikelschichten in stabiler Slot-/Schichtenreihenfolge und nutzt das
@@ -154,8 +156,8 @@ Weitere Partikelschichten warten auf einen freien Platz und ihre logische
 Zeit sowie Lichtschichten laufen unabhängig weiter. Fehlende Instancing-
 Funktionen oder fehlgeschlagene Ressourcen werden protokolliert, nicht in
 jedem Tick neu angelegt und blockieren das Spiel nicht. Die Ressourcen werden
-beim Ende der Schicht freigegeben; ein wiederverwendbarer Shader-/Buffer-Cache
-ist noch nicht implementiert. Große Präsentationssprünge werden auf 0,1 s
+beim Ende der Schicht sofort vom Zeichnen und Simulieren getrennt; seit A.6
+bleibt ihre begrenzte GL-Ressource im Pool. Große Präsentationssprünge werden auf 0,1 s
 begrenzt; normale Runtime-Ticks verwenden 1/60 s.
 
 Der Renderer erhält vor der opaken Szene pro Frame die aktiven Punktlichter
@@ -209,6 +211,31 @@ Die vorhandenen Billboards zeigen weiterhin die Rezeptfarbe: importierte
 Texturbilder, Meshes und Sound werden hier **noch nicht** dargestellt oder
 abgespielt. Ein grafischer Import-/Refresh-Workflow folgt später. Siehe
 [Tutorial 31](../tutorials/31-effekt-assets.md).
+
+### Wiederverwendbare Partikelsysteme (VFX-A.6)
+
+Der Renderer besitzt 16 feste Slots mit je 4096 Partikelplätzen (höchstens
+65536 insgesamt, einschließlich ruhender Systeme). Stop und Loop trennen
+den Handle sofort ab; inaktive Systeme werden weder simuliert noch gezeichnet.
+Beim nächsten Bedarf wird ein vorhandenes ruhendes System bevorzugt.
+`ParticleSystem::reset(cfg)` leert seine GPU-Slots/Counter, CPU-Partikel,
+Upload-Staging, Zufallszustand, Akkumulator und Zeit, behält aber Programme,
+Puffer und VAOs desselben GL-Kontexts. Ein fehlgeschlagener Reset verwirft das
+System; die betreffende Schicht bleibt ohne Ausgabe, bis sie endet.
+Fehlgeschlagene Systeme werden nicht jeden Tick erneut angelegt.
+
+`readyCount` zählt aktive Systeme, `allocatedCount` aktive und ruhende,
+`idleCount` ruhende Systeme; `createdCount` und `reusedCount` zählen
+erfolgreiche Neuerstellungen bzw. Resets seit Einrichtung oder `clear()`.
+Beim Kontextabbau gibt `clear()` alle Ressourcen frei. Im Player endet der
+Pool mit dem Level; der Editor kann ihn innerhalb desselben Fensters über
+mehrere Play-Sitzungen nutzen. Kein globaler GL-Cache, keine gemeinsame
+Ressource zwischen GL-Kontexten, keine Änderung an Rezepten, logischen
+Instanzen oder Gameplay. Gleichzeitige Systeme besitzen weiterhin eigene
+Programme/Buffer; der Cache vermeidet die Neuerstellung bei zeitlicher
+Wiederverwendung, keine Performancezahl ohne Messung.
+
+[Tutorial 32](../tutorials/32-effekt-pool.md) zeigt den Diagnosemodus.
 
 ## Nachweise und Grenzen
 

@@ -88,6 +88,8 @@ int main() {
     CHECK(effects.start("embers", {-.7f,.5f,0}, first, error));
     for (int tick = 0; tick < 60; ++tick) CHECK(effects.advance(1.0/60));
     CHECK(particles.readyCount() == 1 && particles.failedCount() == 0);
+    CHECK(particles.allocatedCount() == 1 && particles.createdCount() == 1 &&
+          particles.idleCount() == 0 && particles.reusedCount() == 0);
     CHECK(appendEffectLights(effects, renderer.lights()) == 1);
     drawOpaque();
     const auto illuminated = readColor();
@@ -105,11 +107,14 @@ int main() {
     CHECK(appendEffectLights(effects, renderer.lights()) == 2 && renderer.lights()[1].position.x == 2);
     CHECK(particles.readyCount() == 2);
     CHECK(effects.stop(first) && particles.readyCount() == 1);
+    CHECK(particles.idleCount() == 1 && particles.allocatedCount() == 2);
     CHECK(!effects.move(first, {}));
     CHECK(effects.advance(2.0) && particles.readyCount() == 1); // loop restarts its resource
+    CHECK(particles.createdCount() == 2 && particles.reusedCount() == 1);
     effects.clear();
     renderer.clearLights();
     CHECK(particles.readyCount() == 0 && appendEffectLights(effects, renderer.lights()) == 0);
+    CHECK(particles.idleCount() == 2 && particles.allocatedCount() == 2);
     drawOpaque();
     CHECK(particles.draw(camera, aspect) == 0 && readColor() == baseline);
     CHECK(functions().glGetError() == GL_NO_ERROR);
@@ -129,6 +134,13 @@ int main() {
     CHECK(effects.registerRecipe("smoke", specialized, error));
     CHECK(effects.start("flame", {-.7f,.5f,0}, first, error));
     CHECK(effects.start("smoke", {.7f,.6f,0}, second, error));
+    // A zero tick borrows both idle slots but cannot emit. Old particles
+    // must not appear even when the new layer uses a different shader mode.
+    CHECK(effects.advance(0.0));
+    CHECK(particles.readyCount() == 2 && particles.createdCount() == 2 &&
+          particles.reusedCount() == 3 && particles.idleCount() == 0);
+    drawOpaque();
+    CHECK(particles.draw(camera, aspect) == 2 && readColor() == baseline);
     for (int tick = 0; tick < 60; ++tick) CHECK(effects.advance(1.0/60));
     drawOpaque();
     const auto specializedDepth = readDepth();
@@ -143,15 +155,45 @@ int main() {
     effects.clear();
     CHECK(functions().glGetError() == GL_NO_ERROR);
 
+    // A loop repeats the same handle/seed and the same tick sequence.
+    // Read back before emission at the exact boundary, then replay.
+    CHECK(effects.start("flame", {-.7f,.5f,0}, first, error));
+    for (int tick = 0; tick < 60; ++tick) CHECK(effects.advance(1.0/60));
+    drawOpaque();
+    CHECK(particles.draw(camera, aspect) == 1);
+    const auto firstCycle = readColor();
+    CHECK(changedPixels(baseline, firstCycle) > 100);
+    double elapsed = 0.0;
+    CHECK(effects.elapsed(first, elapsed) && effects.advance(specialized.duration - elapsed));
+    drawOpaque();
+    CHECK(particles.draw(camera, aspect) == 1 && readColor() == baseline);
+    for (int tick = 0; tick < 60; ++tick) CHECK(effects.advance(1.0/60));
+    drawOpaque();
+    CHECK(particles.draw(camera, aspect) == 1 && readColor() == firstCycle);
+    effects.clear();
+    CHECK(particles.createdCount() == 2 && particles.idleCount() == 2);
+
     // A logical pool can exceed the visual budget without exceeding allocations.
     std::array<EffectHandle, EffectParticleRenderer::maxSystems + 1> handles;
     for (auto& handle : handles) CHECK(effects.start("embers", {}, handle, error));
     CHECK(effects.advance(1.0/60));
     CHECK(particles.readyCount() == EffectParticleRenderer::maxSystems && particles.pendingCount() == 1);
+    CHECK(particles.allocatedCount() == EffectParticleRenderer::maxSystems &&
+          particles.createdCount() == EffectParticleRenderer::maxSystems);
     CHECK(effects.stop(handles.front()) && effects.advance(1.0/60));
     CHECK(particles.readyCount() == EffectParticleRenderer::maxSystems && particles.pendingCount() == 0);
+    CHECK(particles.allocatedCount() == EffectParticleRenderer::maxSystems &&
+          particles.createdCount() == EffectParticleRenderer::maxSystems);
     effects.clear();
-    CHECK(particles.readyCount() == 0 && functions().glGetError() == GL_NO_ERROR);
+    CHECK(particles.readyCount() == 0 && particles.idleCount() == EffectParticleRenderer::maxSystems);
+    drawOpaque();
+    CHECK(particles.draw(camera, aspect) == 0 && readColor() == baseline);
+    CHECK(effects.setSink(nullptr));
+    particles.clear();
+    CHECK(particles.allocatedCount() == 0 && particles.idleCount() == 0 &&
+          particles.createdCount() == 0 && particles.reusedCount() == 0 &&
+          particles.pendingCount() == 0 && particles.failedCount() == 0 &&
+          functions().glGetError() == GL_NO_ERROR);
     std::cout << "Effect renderer smoke: " << (failures ? "failed" : "passed") << ", GL " << version().major << '.' << version().minor << '\n';
     return failures ? 1 : 0;
 }
