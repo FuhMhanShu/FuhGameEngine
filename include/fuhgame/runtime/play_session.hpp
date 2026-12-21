@@ -161,6 +161,9 @@ public:
     /// Transient effects belong to a level and are never saved. A sink is
     /// optional; it must outlive the session and can only change when empty.
     bool setEffectSink(EffectEventSink* sink) noexcept { return effects_.setSink(sink); }
+    /// Opt in to a previously imported project cache on subsequent launches.
+    /// Normal play/export continues to load only authored source documents.
+    void setUseImportedEffectCache(bool enabled) noexcept { useImportedEffectCache_ = enabled; }
     const EffectPool* effects() const noexcept { return state_ ? &effects_ : nullptr; }
     bool startEffect(std::string_view assetId, EffectPosition position, EffectHandle& output, std::string& error);
     bool stopEffect(EffectHandle handle) noexcept { return effects_.stop(handle); }
@@ -229,6 +232,7 @@ private:
     physics::CharacterController controller_;
     std::unique_ptr<State> state_;
     EffectPool effects_; ///< Persistent slot generations across level launches.
+    bool useImportedEffectCache_ = false;
     std::shared_ptr<const project::GameDefinition> game_;
     GameState gameState_;
     std::string startPlacement_;

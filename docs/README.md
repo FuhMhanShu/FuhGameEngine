@@ -34,6 +34,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 28. [Mehrere Level, Gegenstände und Leben](tutorials/28-mehrere-level.md)
 29. [Partikeleffekte und Licht ausprobieren](tutorials/29-effekte-ausprobieren.md)
 30. [Feuer, Rauch und Regen](tutorials/30-feuer-rauch-regen.md)
+31. [Effekt-Assets und der Importcache](tutorials/31-effekt-assets.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
 

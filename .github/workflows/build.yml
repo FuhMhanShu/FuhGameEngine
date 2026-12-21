@@ -85,6 +85,10 @@ jobs:
           grep -q '^VFX: 2 particle systems, 2 transient lights, 0 failed systems' build/vfx-player.log
           timeout 60 ./build/fuhgame_player examples/vfx_demo --effect campfire -1.6 0.55 -5 --effect rain 1.6 2.45 -5 --screenshot build/editor-screenshots/vfx-emitter-player.ppm | tee build/vfx-emitter-player.log
           grep -q '^VFX: 3 particle systems, 1 transient lights, 0 failed systems' build/vfx-emitter-player.log
+          ./build/effect_assets_test --prepare-demo examples/vfx_demo build/vfx-import-demo
+          timeout 60 ./build/fuhgame_player build/vfx-import-demo --effect-cache --effect embers -1.6 0.55 -5 --effect magic 1.6 0.55 -5 --screenshot build/editor-screenshots/vfx-import-player.ppm | tee build/vfx-import-player.log
+          grep -q '^VFX: loaded 4 recipes from existing import cache' build/vfx-import-player.log
+          grep -q '^VFX: 2 particle systems, 2 transient lights, 0 failed systems' build/vfx-import-player.log
       - name: Export a game with the editor and start the exported folder
         if: matrix.os == 'ubuntu-latest'
         env:

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <fuhgame/project/effect_definition.hpp>
+#include <fuhgame/project/effect_assets.hpp>
 
 #include <array>
 #include <bitset>
@@ -35,6 +35,7 @@ struct EffectLayerView {
     const project::EffectLayer* layer = nullptr;
     EffectPosition position;
     double elapsed = 0.0; ///< Time in the current cycle.
+    const project::ImportedEffectAsset* importedAsset = nullptr; ///< Borrowed, only when loaded with the imported catalog.
 };
 
 enum class EffectTransition { Start, Stop };
@@ -78,6 +79,12 @@ public:
     /// Atomically replace the catalog with registered .vfx.json manifest assets.
     /// Requires an empty instance pool. Failure keeps the old catalog.
     bool loadCatalog(const std::filesystem::path& root, const project::Manifest& manifest, std::string& error);
+    /// Opt-in to existing Graphics cache data. Both APIs read only; missing
+    /// or stale imported assets fail atomically. No GPU/audio upload occurs.
+    bool loadImportedCatalog(const std::filesystem::path& root, const project::Manifest& manifest,
+                             std::string& error);
+    bool loadImportedCatalog(const std::filesystem::path& root, const project::Manifest& manifest,
+                             const fuhglgraphics::assets::AssetDatabase& database, std::string& error);
     std::size_t recipeCount() const noexcept { return recipes_.size(); }
     /// Change sinks only while no instance is active. nullptr means headless.
     bool setSink(EffectEventSink* sink) noexcept;
@@ -126,9 +133,11 @@ private:
     struct Recipe {
         project::EffectDefinition effect;
         std::vector<Boundary> boundaries;
+        std::shared_ptr<const project::ImportedEffectAssets> importedAssets;
         explicit Recipe(const project::EffectDefinition& effect);
     };
     using Catalog = std::map<std::string, std::shared_ptr<const Recipe>, std::less<>>;
+    bool installImportedCatalog(project::ImportedEffectCatalog&& catalog, std::string& error);
     struct Slot {
         std::shared_ptr<const Recipe> recipe;
         EffectPosition position;

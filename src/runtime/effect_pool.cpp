@@ -65,6 +65,37 @@ bool EffectPool::loadCatalog(const std::filesystem::path& root, const project::M
     return true;
 }
 
+bool EffectPool::installImportedCatalog(project::ImportedEffectCatalog&& imported, std::string& error) {
+    // All recipes share one immutable snapshot; the original database can
+    // close immediately. A failure before swap leaves the old catalog intact.
+    auto shared = std::make_shared<const project::ImportedEffectAssets>(std::move(imported.assets));
+    Catalog candidate;
+    for (auto& entry : imported.recipes) {
+        auto recipe = std::make_shared<Recipe>(entry.second);
+        recipe->importedAssets = shared;
+        candidate.emplace(entry.first, std::move(recipe));
+    }
+    recipes_.swap(candidate);
+    error.clear();
+    return true;
+}
+
+bool EffectPool::loadImportedCatalog(const std::filesystem::path& root, const project::Manifest& manifest,
+                                     std::string& error) {
+    if (activeCount_ != 0) return fail(error, "Cannot replace effect catalog while instances are running");
+    project::ImportedEffectCatalog candidate;
+    return project::loadImportedEffectCatalog(root, manifest, candidate, error) &&
+           installImportedCatalog(std::move(candidate), error);
+}
+
+bool EffectPool::loadImportedCatalog(const std::filesystem::path& root, const project::Manifest& manifest,
+                                     const fuhglgraphics::assets::AssetDatabase& database, std::string& error) {
+    if (activeCount_ != 0) return fail(error, "Cannot replace effect catalog while instances are running");
+    project::ImportedEffectCatalog candidate;
+    return project::loadImportedEffectCatalog(root, manifest, database, candidate, error) &&
+           installImportedCatalog(std::move(candidate), error);
+}
+
 bool EffectPool::setSink(EffectEventSink* sink) noexcept {
     if (activeCount_ != 0) return false;
     sink_ = sink;
@@ -132,8 +163,13 @@ void EffectPool::clearRecipes() noexcept {
 
 EffectLayerView EffectPool::view(std::size_t slotIndex, std::size_t layerIndex) const noexcept {
     const auto& slot = slots_[slotIndex];
-    return {{slotIndex, slot.generation}, layerIndex, &slot.recipe->effect.layers[layerIndex],
-            slot.position, slot.elapsed};
+    const auto& layer = slot.recipe->effect.layers[layerIndex];
+    const project::ImportedEffectAsset* imported = nullptr;
+    if (!layer.assetId.empty() && slot.recipe->importedAssets) {
+        const auto found = slot.recipe->importedAssets->find(layer.assetId);
+        if (found != slot.recipe->importedAssets->end()) imported = &found->second;
+    }
+    return {{slotIndex, slot.generation}, layerIndex, &layer, slot.position, slot.elapsed, imported};
 }
 
 void EffectPool::transition(std::size_t slotIndex, std::size_t layerIndex, EffectTransition event) noexcept {
