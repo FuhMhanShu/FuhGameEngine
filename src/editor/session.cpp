@@ -6,6 +6,7 @@
 #include "../project/document_files.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <map>
 #include <cmath>
 #include <set>
@@ -1339,6 +1340,7 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
             {"doors", play_.doors() ? object({{"total", numberValue(static_cast<double>(play_.doors()->count()))},
                                                {"open", numberValue(static_cast<double>(play_.doors()->openCount()))},
                                                {"inReach", boolean(play_.doors()->nearest(feet) >= 0)}}) : Json{}}});
+        result.obj["effectsActive"] = numberValue(play_.effects() ? double(play_.effects()->activeCount()) : 0.0);
         if (const auto* audio = play_.audio()) {
             auto sounds = arrayValue();
             for (const auto& source : audio->sources())
@@ -1511,6 +1513,39 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
     } else if (tool == "game_play" && args.size() == 0) {
         if (play_.running()) return fail(error, "Already playing; game_stop first");
         if (!startPlay(error)) return false;
+    } else if (tool == "game_effect_start" && exactFields(args, {"asset", "position"}) && args.at("asset").isString()) {
+        std::array<double,3> position{};
+        if (!readVector(args.at("position"), position) || std::any_of(position.begin(), position.end(),
+                [](double value) { return std::abs(value) > 1000000.0; }))
+            return fail(error, "Effect position must be finite world XYZ in -1000000..1000000");
+        runtime::EffectHandle handle;
+        if (!play_.startEffect(args.at("asset").str, {float(position[0]), float(position[1]), float(position[2])}, handle, error)) return false;
+        response = state();
+        // Keep the 64-bit generation exact across JSON number implementations.
+        response.obj["effectHandle"] = object({{"slot", numberValue(double(handle.slot))}, {"generation", stringValue(std::to_string(handle.generation))}});
+        return true;
+    } else if ((tool == "game_effect_stop" && exactFields(args, {"slot", "generation"})) ||
+               (tool == "game_effect_move" && exactFields(args, {"slot", "generation", "position"}))) {
+        const auto& slot = args.at("slot");
+        const auto& generation = args.at("generation");
+        runtime::EffectHandle handle;
+        if (!slot.isNumber() || slot.number < 0 || slot.number >= double(runtime::EffectPool::maxInstances) ||
+            std::trunc(slot.number) != slot.number || !generation.isString())
+            return fail(error, "Invalid effect handle");
+        const auto parsed = std::from_chars(generation.str.data(), generation.str.data() + generation.str.size(), handle.generation);
+        if (parsed.ec != std::errc{} || parsed.ptr != generation.str.data() + generation.str.size() || !handle)
+            return fail(error, "Invalid effect generation");
+        handle.slot = std::size_t(slot.number);
+        if (tool == "game_effect_stop") {
+            if (!play_.stopEffect(handle)) return fail(error, "Effect handle is no longer active");
+        } else {
+            std::array<double,3> position{};
+            if (!readVector(args.at("position"), position) || std::any_of(position.begin(), position.end(),
+                    [](double value) { return std::abs(value) > 1000000.0; }))
+                return fail(error, "Effect position must be finite world XYZ in -1000000..1000000");
+            if (!play_.moveEffect(handle, {float(position[0]), float(position[1]), float(position[2])}))
+                return fail(error, "Effect handle is no longer active");
+        }
     } else if (tool == "game_restart" && args.size() == 0) {
         if (!play_.running()) return fail(error, "Not playing");
         if (!startPlay(error)) return false; // a fresh game in the open level

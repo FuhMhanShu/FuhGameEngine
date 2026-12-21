@@ -1,0 +1,128 @@
+// Real GPU/CPU forward adapter smoke: opaque illumination, particle pixels,
+// depth preservation, budget and stop/loop/slot-reuse cleanup.
+#include <fuhgame/runtime/effect_particle_renderer.hpp>
+#include <fuhgl/fuhgl.hpp>
+#include <fuhgl/gl/state.hpp>
+#include <fuhgl/render.hpp>
+
+#include <cmath>
+#include <iostream>
+
+using namespace fuhgame::runtime;
+using namespace fuhgame::project;
+using namespace fuhgl;
+using namespace fuhgl::math;
+using namespace fuhgl::gl;
+
+namespace {
+constexpr int width = 320, height = 240;
+constexpr float aspect = float(width) / height;
+int failures = 0;
+#define CHECK(condition) do { if (!(condition)) { std::cerr << "FAIL " << __LINE__ << ": " << #condition << '\n'; ++failures; } } while (0)
+
+std::vector<unsigned char> readColor() {
+    std::vector<unsigned char> color(std::size_t(width) * height * 4);
+    readPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, color.data());
+    return color;
+}
+std::vector<float> readDepth() {
+    std::vector<float> depth(std::size_t(width) * height);
+    readPixels(0, 0, width, height, GL_DEPTH_COMPONENT, GL_FLOAT, depth.data());
+    return depth;
+}
+std::size_t changedPixels(const std::vector<unsigned char>& before, const std::vector<unsigned char>& after) {
+    std::size_t changed = 0;
+    for (std::size_t pixel = 0; pixel < before.size(); pixel += 4)
+        if (before[pixel] != after[pixel] || before[pixel+1] != after[pixel+1] || before[pixel+2] != after[pixel+2])
+            ++changed;
+    return changed;
+}
+}
+
+int main() {
+    Window window;
+    if (!window.create("Effect renderer smoke", 64, 64)) return 1;
+    render::ForwardRenderer renderer;
+    if (!renderer.create()) return 1;
+    Renderbuffer color, depth;
+    Framebuffer target;
+    if (!color.create() || !depth.create() || !target.create()) return 1;
+    color.bind(); color.storage(GL_RGBA8, width, height);
+    depth.bind(); depth.storage(GL_DEPTH_COMPONENT24, width, height);
+    target.bind();
+    target.attachRenderbuffer(Framebuffer::Attachment::Color0, color);
+    target.attachRenderbuffer(Framebuffer::Attachment::Depth, depth);
+    if (!target.isComplete()) return 1;
+
+    FirstPersonCamera camera;
+    camera.position = {0, 2.3f, 6};
+    const auto direction = normalize(Vec3{0, 1, 0} - camera.position);
+    camera.yaw = std::atan2(direction.x, -direction.z);
+    camera.pitch = std::asin(direction.y);
+    render::Mesh ground, base;
+    render::shapes::quad(ground, 8.f, {0.24f, 0.25f, 0.29f});
+    render::shapes::box(base, {0.6f, 0.16f, 0.6f}, {0.3f, 0.25f, 0.25f});
+    std::vector<render::DrawItem> opaque = {
+        {&ground, nullptr, rotateX(-kPi * .5f)}, {&base, nullptr, translate({0,.16f,0})}};
+    renderer.setAmbient({.15f,.15f,.15f});
+    renderer.setClearColor({.02f,.03f,.05f});
+    const auto drawOpaque = [&] {
+        target.bind(); depthMask(true);
+        renderer.render(camera, opaque, width, height);
+    };
+    drawOpaque();
+    const auto baseline = readColor();
+
+    EffectParticleRenderer particles;
+    EffectPool effects;
+    std::string error;
+    EffectDefinition definition;
+    definition.name = "Embers";
+    definition.duration = 2.0;
+    definition.loop = true;
+    definition.layers = {
+        {"sparks", EffectLayerKind::Particles, 0, 2, {}, 2, 1.5, {1,.3,.05,.5}},
+        {"glow", EffectLayerKind::Light, 0, 2, {}, 5, 1.2, {1,.3,.05,1}}};
+    CHECK(effects.setSink(&particles) && effects.registerRecipe("embers", definition, error));
+    EffectHandle first, second;
+    CHECK(effects.start("embers", {-.7f,.5f,0}, first, error));
+    for (int tick = 0; tick < 60; ++tick) CHECK(effects.advance(1.0/60));
+    CHECK(particles.readyCount() == 1 && particles.failedCount() == 0);
+    CHECK(appendEffectLights(effects, renderer.lights()) == 1);
+    drawOpaque();
+    const auto illuminated = readColor();
+    CHECK(changedPixels(baseline, illuminated) > 100);
+    const auto previousDepth = readDepth();
+    CHECK(particles.draw(camera, aspect) == 1);
+    CHECK(changedPixels(illuminated, readColor()) > 100);
+    CHECK(readDepth() == previousDepth);
+    CHECK(functions().glGetError() == GL_NO_ERROR);
+
+    // Independent layers; explicit move updates point light and subsequent emissions.
+    CHECK(effects.start("embers", {1,.5f,0}, second, error));
+    CHECK(effects.move(second, {2,.5f,0}) && effects.advance(1.0/60));
+    renderer.clearLights();
+    CHECK(appendEffectLights(effects, renderer.lights()) == 2 && renderer.lights()[1].position.x == 2);
+    CHECK(particles.readyCount() == 2);
+    CHECK(effects.stop(first) && particles.readyCount() == 1);
+    CHECK(!effects.move(first, {}));
+    CHECK(effects.advance(2.0) && particles.readyCount() == 1); // loop restarts its resource
+    effects.clear();
+    renderer.clearLights();
+    CHECK(particles.readyCount() == 0 && appendEffectLights(effects, renderer.lights()) == 0);
+    drawOpaque();
+    CHECK(particles.draw(camera, aspect) == 0 && readColor() == baseline);
+    CHECK(functions().glGetError() == GL_NO_ERROR);
+
+    // A logical pool can exceed the visual budget without exceeding allocations.
+    std::array<EffectHandle, EffectParticleRenderer::maxSystems + 1> handles;
+    for (auto& handle : handles) CHECK(effects.start("embers", {}, handle, error));
+    CHECK(effects.advance(1.0/60));
+    CHECK(particles.readyCount() == EffectParticleRenderer::maxSystems && particles.pendingCount() == 1);
+    CHECK(effects.stop(handles.front()) && effects.advance(1.0/60));
+    CHECK(particles.readyCount() == EffectParticleRenderer::maxSystems && particles.pendingCount() == 0);
+    effects.clear();
+    CHECK(particles.readyCount() == 0 && functions().glGetError() == GL_NO_ERROR);
+    std::cout << "Effect renderer smoke: " << (failures ? "failed" : "passed") << ", GL " << version().major << '.' << version().minor << '\n';
+    return failures ? 1 : 0;
+}

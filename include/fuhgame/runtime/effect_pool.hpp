@@ -39,6 +39,8 @@ struct EffectLayerView {
 
 enum class EffectTransition { Start, Stop };
 
+class EffectPool;
+
 /// Renderer/audio adapter interface. Event implementations must not throw,
 /// mutate/reenter the pool or retain borrowed layer pointers. The sink must
 /// outlive the pool (or detach when no effects are active).
@@ -46,6 +48,9 @@ class EffectEventSink {
 public:
     virtual ~EffectEventSink() = default;
     virtual void onEffectLayer(EffectTransition transition, const EffectLayerView& view) noexcept = 0;
+    /// Optional fixed-tick presentation update after all transitions. The pool
+    /// is read-only and borrowed; no calls that mutate it are allowed.
+    virtual void onEffectAdvance(const EffectPool&, double) noexcept {}
 };
 
 struct EffectAdvanceStats {

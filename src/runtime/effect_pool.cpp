@@ -228,6 +228,7 @@ bool EffectPool::advance(double seconds, EffectAdvanceStats* stats) noexcept {
         }
     }
     if (stats) *stats = result;
+    if (sink_) sink_->onEffectAdvance(*this, seconds);
     return true;
 }
 } // namespace fuhgame::runtime

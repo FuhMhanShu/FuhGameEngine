@@ -5,7 +5,7 @@ include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
 set(FUHGAME_FUHGLGRAPHICS_DIR "" CACHE PATH "Optional local FuhGlGraphics checkout")
-set(FUHGAME_FUHGLGRAPHICS_GIT_TAG cb51c6b0c922db56d54a50289cc29436b7b666f1 CACHE STRING
+set(FUHGAME_FUHGLGRAPHICS_GIT_TAG 10d3f706c717239e111937e0a1ab1ec38ce2e91e CACHE STRING
     "FuhGlGraphics revision used when fetching sources")
 set(FUHGLGRAPHICS_FUHGLCORE_GIT_TAG 18f162d592cd8e4e7f6e645f5a4a43cb1bfe1902 CACHE STRING
     "FuhGLCore revision used by the FuhGlGraphics fetch fallback")
@@ -58,7 +58,7 @@ add_library(fuhgameengine STATIC src/version.cpp src/fixed_step_clock.cpp src/ra
     src/project/manifest.cpp src/project/component_schema.cpp src/project/prefab.cpp src/project/scene_prefab.cpp src/project/level.cpp src/project/level_scene.cpp src/project/level_world.cpp src/project/period_prop.cpp src/project/project_template.cpp src/project/game_components.cpp src/project/level_logic.cpp src/project/project_export.cpp src/project/game_definition.cpp src/project/effect_definition.cpp
     src/runtime/game_logic.cpp src/runtime/play_hud.cpp src/runtime/play_menu.cpp src/runtime/save_game.cpp
     src/runtime/npc_agents.cpp
-    src/runtime/play_session.cpp src/runtime/play_objects.cpp src/runtime/play_audio.cpp src/runtime/effect_playback.cpp src/runtime/effect_pool.cpp src/runtime/effect_render_bridge.cpp
+    src/runtime/play_session.cpp src/runtime/play_objects.cpp src/runtime/play_audio.cpp src/runtime/effect_playback.cpp src/runtime/effect_pool.cpp src/runtime/effect_render_bridge.cpp src/runtime/effect_particle_renderer.cpp
     src/editor/session.cpp src/editor/mcp.cpp src/editor/geo_fetch.cpp src/editor/physics_debug.cpp
     src/audio/device.cpp src/audio/mixer.cpp src/audio/sound.cpp src/audio/sound_generator.cpp src/audio/wav_decoder.cpp
     src/audio/ogg_decoder.cpp src/audio/audio_events.cpp
@@ -206,6 +206,14 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         target_link_libraries(effect_pool_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME runtime_effect_pool COMMAND effect_pool_test)
         set_tests_properties(runtime_effect_pool PROPERTIES LABELS unit)
+        add_executable(effect_commands_test tests/effect_commands_test.cpp)
+        target_link_libraries(effect_commands_test PRIVATE FuhGameEngine::fuhgameengine)
+        add_test(NAME runtime_effect_commands COMMAND effect_commands_test "${CMAKE_CURRENT_SOURCE_DIR}/examples/vfx_demo")
+        set_tests_properties(runtime_effect_commands PROPERTIES LABELS unit)
+        add_executable(effect_render_smoke tests/effect_render_smoke.cpp)
+        target_link_libraries(effect_render_smoke PRIVATE FuhGameEngine::fuhgameengine)
+        add_test(NAME runtime_effect_render COMMAND effect_render_smoke)
+        set_tests_properties(runtime_effect_render PROPERTIES LABELS gl_context TIMEOUT 90)
         add_executable(prefab_test tests/prefab_test.cpp)
         target_link_libraries(prefab_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME project_prefab COMMAND prefab_test)

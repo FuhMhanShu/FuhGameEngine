@@ -7,6 +7,7 @@
 #include <fuhgame/project/project_export.hpp>
 #include <fuhgame/project/project_template.hpp>
 #include <fuhgame/project/level_logic.hpp>
+#include <fuhgame/runtime/effect_particle_renderer.hpp>
 #include <fuhgame/runtime/play_hud.hpp>
 #include <fuhgame/runtime/play_objects.hpp>
 #include <fuhglgraphics/scene/node.hpp>
@@ -164,10 +165,16 @@ bool clickCaption(ui::UiRoot& uiRoot, editor_window::Input& input, const std::st
 class Shell {
 public:
     explicit Shell(ed::Session& session) : session_(session) {}
+    ~Shell() {
+        // Session outlives the window: detach this context-owned sink first.
+        session_.play().stop();
+        session_.play().setEffectSink(nullptr);
+    }
     ui::UiRoot uiRoot;
     ui::Panel *treePanel_ = nullptr, *assetsPanel_ = nullptr, *viewPanel_ = nullptr, *consolePanel_ = nullptr;
     bool init() {
-        if (!uiRoot.create() || !viewport_.create(viewWidth, viewHeight) || !renderer_.create()) return false;
+        if (!uiRoot.create() || !viewport_.create(viewWidth, viewHeight) || !renderer_.create() ||
+            !session_.play().setEffectSink(&effectParticles_)) return false;
         fuhgl::render::shapes::box(proxy_, {0.6f,0.6f,0.6f}, {0.22f,0.65f,0.79f});
         fuhgl::render::shapes::box(triggerBar_, {0.5f,0.5f,0.5f}, {0.25f,0.95f,0.35f});
         fuhgl::render::shapes::box(fixedJointMesh_, {0.5f,0.5f,0.5f}, {1.f,0.72f,0.16f});
@@ -635,6 +642,7 @@ public:
         lastCamera_ = camera;
         camera.fovY = editor_window::fitVerticalFov(camera.fovY, float(pixelWidth) / pixelHeight);
         renderer_.render(camera,draws,pixelWidth,pixelHeight);
+        if (play.running()) effectParticles_.draw(camera, float(pixelWidth) / pixelHeight);
         if (play.running() && play.logic() && !play.logic()->empty() && playHud_.create())
             playHud_.draw(fuhgame::runtime::hudContent(play.logic(), {}, "R: nochmal"), pixelWidth, pixelHeight,
                           std::max(1.f, float(pixelHeight) / 540.f));
@@ -702,6 +710,8 @@ public:
             const float flicker = light.flicker ? 0.92f + 0.08f*std::sin(clock_*9.f + float(i)*1.7f) : 1.f;
             renderer_.addLight(fuhgl::render::Light::point(light.position, light.color, light.intensity*flicker, light.radius*1.3f));
         }
+        if (const auto* effects = session_.play().effects())
+            fuhgame::runtime::appendEffectLights(*effects, renderer_.lights());
     }
     /// A short click selects the nearest editable placement. The world and
     /// room tabs retain their room-picking workflow, with no tool interference.
@@ -983,6 +993,7 @@ private:
     ed::Session& session_;
     Target viewport_;
     fuhgl::render::ForwardRenderer renderer_;
+    fuhgame::runtime::EffectParticleRenderer effectParticles_;
     fuhgame::runtime::PlayHud playHud_; ///< rule HUD over the 3D view while playing
     fuhgl::render::Mesh proxy_, selected_, floor_, grid_, player_, playerCapsule_, spawnMarker_;
     bool keys_[4]{}, jump_ = false;

@@ -14,6 +14,7 @@
 #include <fuhgame/gameplay/human_figures.hpp>
 #include <fuhgame/project/project_export.hpp>
 #include <fuhgame/runtime/play_hud.hpp>
+#include <fuhgame/runtime/effect_particle_renderer.hpp>
 #include <fuhgame/runtime/play_menu.hpp>
 #include <fuhgame/runtime/play_session.hpp>
 #include <fuhgame/runtime/save_game.hpp>
@@ -23,6 +24,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <deque>
 #include <fstream>
 #include <iostream>
@@ -83,12 +85,15 @@ struct GameRun {
     std::optional<runtime::LevelLoadRequest> next;  ///< set when a rule switches levels
 };
 
+// An explicit preview is a runtime-only spawn, not a saved level component.
+struct EffectPreview { std::string asset; runtime::EffectPosition position; };
+
 /// Builds and plays the level once in the open window. `restart` is set when
 /// the player pressed R: main() then builds the level again from scratch.
 int runLevel(fuhgame::Application& application, const std::filesystem::path& root, const project::Manifest& manifest,
              const project::LevelDocument& level, const fuhglgraphics::procedural::GeneratedWorld& world,
              const project::LevelDungeonContent& dungeon, bool isDungeon, bool once, const std::string& screenshot, bool& restart,
-             const runtime::SaveGame* pending, bool& loadRequested, bool showTitle, const std::string& menuShot, GameRun& run) {
+             const runtime::SaveGame* pending, bool& loadRequested, bool showTitle, const std::string& menuShot, GameRun& run, const std::vector<EffectPreview>& previews) {
     std::string error;
     restart = loadRequested = false;
     run.next.reset();
@@ -346,6 +351,20 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         ticks = pending->tick;
         std::cout << "Loaded save game at tick " << ticks << '\n';
     }
+    runtime::EffectParticleRenderer effectParticles;
+    runtime::EffectPool effects; // destroyed before its context-owned sink
+    effects.setSink(&effectParticles);
+    if (std::any_of(manifest.assets.begin(), manifest.assets.end(), [](const auto& asset) {
+            return project::isEffectPath(asset.path);
+        }) && !effects.loadCatalog(root, manifest, error)) {
+        std::cerr << "Cannot load effects: " << error << '\n'; return 1;
+    }
+    for (const auto& preview : previews) {
+        runtime::EffectHandle handle;
+        if (!effects.start(preview.asset, preview.position, handle, error)) {
+            std::cerr << "Cannot start effect: " << error << '\n'; return 1;
+        }
+    }
     const auto fingerprint = runtime::levelFingerprint(level, manifest);
 
     entity::SystemSchedule systems;
@@ -493,6 +512,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 std::cout << "Level switch: " << requests.levelLoad->level
                           << (requests.levelLoad->at.empty() ? "" : " at " + requests.levelLoad->at) << '\n';
                 run.next = requests.levelLoad;
+                effects.clear();
                 logic.rememberLevel(level.id); // keepLevels: the level goes on from here on the next visit
                 if (!once) { restart = true; window.setShouldClose(true); }
             }
@@ -535,6 +555,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             const entity::LocalPose pose{character.feet, node->rotation, node->scale};
             if (!bindings.applyPose(player, pose, pose, 1.f)) failed = true;
             jumpPressed = false;
+            if (!run.next) effects.advance(step.seconds);
         });
     auto update = [&](double seconds) {
         if (menu.open()) { if (savePressed) quickSave(); return; } // the game stands still behind a menu
@@ -573,6 +594,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         for (std::size_t i = 0; i < lights.size() && i < 60; ++i)
             renderer.addLight(fuhgl::render::Light::point(lights[i].position, lights[i].color, lights[i].intensity, lights[i].radius * 1.3f));
     }
+    const auto sceneLights = renderer.lights(); // stable base; VFX lights never accumulate
     runtime::PlayHud hud;
     if (!hud.create()) { std::cerr << "Cannot create the HUD\n"; return 1; }
     DepthProbe probe;
@@ -588,7 +610,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         poseHumans();
         graph.fillFrame(frame, &camera, width, height);
         if (once) probe.bind();
+        renderer.setLights(sceneLights);
+        runtime::appendEffectLights(effects, renderer.lights());
         renderer.render(camera, frame.view.items, width, height);
+        effectParticles.draw(camera, float(width) / height);
         std::vector<std::string> extra;
         for (const auto& message : zoneMessages) extra.push_back(message.text);
         if (!menu.open())
@@ -601,6 +626,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
     });
     if (failed || (once && !rendered)) { std::cerr << "Player smoke test failed\n"; return 1; }
+    if (once && !previews.empty())
+        std::cout << "VFX: " << effectParticles.readyCount() << " particle systems, "
+                  << renderer.lights().size() - sceneLights.size() << " transient lights, "
+                  << effectParticles.failedCount() << " failed systems\n";
     if (once) std::cout << "Rules: " << logic.document().rules.size() << ", outcome " << runtime::gameOutcomeName(logic.outcome()) << '\n';
     if (once) std::cout << "Project level world" << (isDungeon ? " (dungeon)" : "")
                         << ": load, collision, movement and depth readback passed\n";
@@ -613,6 +642,7 @@ int main(int argc, char** argv) {
     bool once = false;
     std::string screenshot, menuShot, firstLevel; // firstLevel: --level ID (test another level of the game)
     bool badArguments = false;
+    std::vector<EffectPreview> previews;
     for (int index = 1; index < argc; ++index) {
         const std::string_view argument = argv[index];
         if (argument == "--once") once = true;
@@ -620,6 +650,20 @@ int main(int argc, char** argv) {
         else if (argument == "--menu" && index + 1 < argc && (std::string_view(argv[index + 1]) == "title" ||
                  std::string_view(argv[index + 1]) == "pause")) menuShot = argv[++index];
         else if (argument == "--level" && index + 1 < argc) firstLevel = argv[++index];
+        else if (argument == "--effect" && index + 4 < argc && previews.size() < runtime::EffectPool::maxInstances) {
+            EffectPreview preview;
+            preview.asset = argv[++index];
+            const auto coordinate = [&](float& output) {
+                char* end = nullptr;
+                const char* text = argv[++index];
+                output = std::strtof(text, &end);
+                return end != text && *end == '\0' && std::isfinite(output) && std::abs(output) <= 1000000.f;
+            };
+            if (!coordinate(preview.position.x) || !coordinate(preview.position.y) || !coordinate(preview.position.z)) {
+                badArguments = true; break;
+            }
+            previews.push_back(std::move(preview));
+        }
         else if (root.empty() && !argument.empty() && argument.front() != '-') root = argv[index];
         else { root.clear(); badArguments = true; break; }
     }
@@ -629,8 +673,8 @@ int main(int argc, char** argv) {
         const auto game = project::executablePath(argv[0]).parent_path() / "game";
         if (std::filesystem::is_regular_file(game / "project.json", ignored)) root = game;
     }
-    if (!menuShot.empty() && !once) badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--once] [--screenshot FILE.ppm] [--menu title|pause] [--level ID]\n"
+    if (badArguments || (!menuShot.empty() && !once)) badArguments = true, root.clear();
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--once] [--screenshot FILE.ppm] [--menu title|pause] [--level ID] [--effect ASSET X Y Z]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.
@@ -710,7 +754,7 @@ int main(int argc, char** argv) {
         bool load = false;
         const int result = runLevel(application, root, manifest, current->level, current->world, current->dungeon,
                                     current->isDungeon, once, screenshot, restart, pending ? &*pending : nullptr, load,
-                                    showTitle, menuShot, run);
+                                    showTitle, menuShot, run, showTitle ? previews : std::vector<EffectPreview>{});
         showTitle = false;
         if (result != 0) return result;
         pending.reset();

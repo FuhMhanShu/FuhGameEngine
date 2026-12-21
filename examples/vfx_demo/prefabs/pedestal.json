@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "id": "pedestal",
+  "entities": [
+    {"id":"base","parent":null,"components":[
+      {"type":"scene.transform","version":1,"fields":{}},
+      {"type":"physics.body","version":1,"fields":{"shape":"box","size":[1.4,0.5,1.4],"mass":1,"bounce":0.2,"friction":0.6,"stationary":true}}
+    ]}
+  ]
+}
