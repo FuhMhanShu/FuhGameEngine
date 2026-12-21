@@ -6,6 +6,7 @@
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgame/project/period_prop.hpp>
 #include <fuhgame/runtime/game_logic.hpp>
+#include <fuhgame/runtime/effect_pool.hpp>
 #include <fuhgame/runtime/npc_agents.hpp>
 #include <fuhgame/runtime/play_audio.hpp>
 #include <fuhgame/runtime/play_objects.hpp>
@@ -157,7 +158,14 @@ public:
     void setAudio(bool enabled, audio::Device* device = nullptr) noexcept { audioEnabled_ = enabled; audioDevice_ = device; }
     /// Sources and occlusion of the running game; null when stopped or silent.
     const PlayAudio* audio() const noexcept;
-    /// Releases every runtime-owned entity, node and collider.
+    /// Transient effects belong to a level and are never saved. A sink is
+    /// optional; it must outlive the session and can only change when empty.
+    bool setEffectSink(EffectEventSink* sink) noexcept { return effects_.setSink(sink); }
+    const EffectPool* effects() const noexcept { return state_ ? &effects_ : nullptr; }
+    bool startEffect(std::string_view assetId, EffectPosition position, EffectHandle& output, std::string& error);
+    bool stopEffect(EffectHandle handle) noexcept { return effects_.stop(handle); }
+    bool moveEffect(EffectHandle handle, EffectPosition position) noexcept { return effects_.move(handle, position); }
+    /// Releases every runtime-owned entity, node, collider and effect.
     void stop();
     bool running() const noexcept { return static_cast<bool>(state_); }
     bool paused() const noexcept { return paused_; }
@@ -220,6 +228,7 @@ private:
     bool streamChunks(std::string& error);
     physics::CharacterController controller_;
     std::unique_ptr<State> state_;
+    EffectPool effects_; ///< Persistent slot generations across level launches.
     std::shared_ptr<const project::GameDefinition> game_;
     GameState gameState_;
     std::string startPlacement_;

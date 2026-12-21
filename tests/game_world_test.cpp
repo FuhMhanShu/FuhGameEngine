@@ -287,13 +287,28 @@ static void runtimeChecks() {
 // The castle_quest example played through a PlaySession like a host does it:
 // walk, use (E), an item key, a level switch there and back (keepLevels),
 // a save game of the second level and the win.
-static void playChecks(const fs::path& example) {
+static void playChecks(const fs::path& source, const fs::path& temp) {
+    // Work on a private copy: the integration test registers an effect asset
+    // without modifying the shipped Castle Quest example.
+    const auto example = temp / "castle-vfx";
+    std::error_code copyError;
+    fs::create_directories(temp, copyError);
+    fs::copy(source, example, fs::copy_options::recursive, copyError);
+    if (copyError) { CHECK(false); return; }
     std::string error;
     project::Manifest manifest;
     project::GameProject game;
     CHECK(project::loadManifest(example, manifest, error) && project::loadGameProject(example, manifest, game, error));
     if (!error.empty()) { std::fprintf(stderr, "%s\n", error.c_str()); ++failures; return; }
     CHECK(game.game.keepLevels && game.levelPaths.size() == 2);
+    manifest.assets.push_back({"test-spark", "test-spark.vfx.json", {}, {}, {}});
+    project::EffectDefinition spark;
+    spark.name = "Looping test spark";
+    spark.loop = true;
+    spark.layers.push_back({"light", project::EffectLayerKind::Light, 0, 1, {}, 1, 1, {1, 1, 1, 1}});
+    if (!project::saveEffectDefinition(example, manifest, "test-spark", spark, error)) {
+        CHECK(false); return;
+    }
     runtime::PlaySession play;
     play.setGame(std::make_shared<project::GameDefinition>(game.game));
     // The host's part of a level switch: the target level, placed at `at`.
@@ -328,6 +343,14 @@ static void playChecks(const fs::path& example) {
     const auto& state = play.gameState();
     CHECK(startLevel("courtyard") && tick());
     CHECK(play.levelId() == "courtyard" && state.values.at("health") == 100 && state.items.at("key") == 0);
+    runtime::EffectHandle courtyardEffect, cellarEffect;
+    CHECK(play.effects() && play.effects()->recipeCount() == 1);
+    CHECK(play.startEffect("test-spark", {}, courtyardEffect, error));
+    play.setPaused(true);
+    double effectTime = -1;
+    CHECK(play.update(0.1, {}, error) && play.effects()->elapsed(courtyardEffect, effectTime) && effectTime == 0);
+    CHECK(tick() && play.effects()->elapsed(courtyardEffect, effectTime) && effectTime == runtime::PlaySession::fixedStep);
+    play.setPaused(false);
     // Key chest (E), the fire hurts once a second, the potion (key 1) heals.
     CHECK(walkTo(7, -6, "key-chest") && use() && state.items.at("key") == 1);
     CHECK(use() && state.items.at("key") == 1); // "once": the chest is empty now
@@ -343,7 +366,11 @@ static void playChecks(const fs::path& example) {
           play.levelLoad()->at == "stairs" && state.items.at("key") == 0);
     const auto waiting = play.ticks();
     CHECK(tick() && play.ticks() == waiting);
+    CHECK(play.effects()->activeCount() == 0 && !play.stopEffect(courtyardEffect));
+    CHECK(!play.startEffect("test-spark", {}, cellarEffect, error));
     CHECK(startLevel("cellar") && !play.levelLoad() && play.levelId() == "cellar");
+    CHECK(play.effects()->activeCount() == 0 && play.startEffect("test-spark", {}, cellarEffect, error));
+    CHECK(cellarEffect != courtyardEffect && !play.effects()->active(courtyardEffect));
     const double health = state.values.at("health");
     CHECK(tick() && state.values.at("health") == health && std::abs(play.playerFeet().z) < 2.f);
     // Two coin sacks, a save game, the third sack.
@@ -361,8 +388,13 @@ static void playChecks(const fs::path& example) {
     CHECK(startLevel("cellar") && tick() && play.logic()->hidden("coin-3") && state.items.at("coin") == 3);
     CHECK(walkTo(0, -19, "treasure") && use() && play.outcome() == runtime::GameOutcome::Won);
     // The save of the cellar: two sacks again, the game goes on.
-    CHECK(startLevel("cellar") && play.load(reread, error) && state.items.at("coin") == 2 &&
+    CHECK(startLevel("cellar") && play.startEffect("test-spark", {}, cellarEffect, error));
+    CHECK(play.load(reread, error) && state.items.at("coin") == 2 &&
           play.outcome() == runtime::GameOutcome::Playing && !play.logic()->hidden("coin-3"));
+    CHECK(play.effects()->activeCount() == 0 && !play.effects()->active(cellarEffect));
+    CHECK(play.startEffect("test-spark", {}, cellarEffect, error));
+    play.stop();
+    CHECK(!play.effects() && !play.stopEffect(cellarEffect));
     if (!error.empty()) std::fprintf(stderr, "%s\n", error.c_str());
 }
 
@@ -372,7 +404,7 @@ int main(int argc, char** argv) {
     manifestChecks();
     projectChecks(temp);
     runtimeChecks();
-    if (argc > 1) playChecks(argv[1]);
+    if (argc > 1) playChecks(argv[1], temp);
     std::error_code ignored;
     fs::remove_all(temp, ignored);
     if (failures) std::fprintf(stderr, "%d check(s) failed\n", failures);

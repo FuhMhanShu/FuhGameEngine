@@ -70,8 +70,43 @@ automatischem Ende, und `layerActive(index)` zeigt das aktuelle Zeitfenster.
 Ungültige Deltas werden abgelehnt, `stop()` deaktiviert jede Schicht; kein
 Grafikkontext und keine Allokation pro Tick. Die Uhr ist noch kein
 Ereignis-Scheduler: kurze Schichten, die zwischen zwei Updates liegen, lösen
-keine Audio-/Partikel-Ereignisse aus. Diese folgen mit der Instanz-/Emitter-
-Laufzeit einschließlich Pooling und Levelwechsel-Bindung.
+keine Audio-/Partikel-Ereignisse aus. Für parallele Instanzen und Übergangsereignisse ist stattdessen der
+`runtime::EffectPool` vorgesehen (VFX-A.2).
+
+### Instanzen und Übergänge (VFX-A.2)
+
+`EffectPool` kompiliert registrierte Rezepte in sortierte Start-/Stop-Grenzen.
+Bis zu 128 logische Instanzen teilen unveränderliche Rezept-Snapshots; ein
+kleineres Instanzbudget ist konfigurierbar. Slot und Generation bilden das
+Handle: alte Handles können nach Stop und Levelwechsel keine neue Instanz
+verändern. Ein voller Pool lehnt neue Spawns ab, ohne laufende Effekte zu
+verdrängen. Start, Stop, Move und Tick benötigen im Erfolgsfall keine
+temporären Heap-Allokationen im Pool. Der Pool verwaltet keine GPU-Puffer.
+
+Die synchronen `EffectEventSink`-Ereignisse melden jede überquerte Grenze
+(auch sehr kurze Schichten). Bei gleicher Zeit kommt Stop vor Start, danach
+gilt die Schichtenreihenfolge; Instanzen werden in Slot-Reihenfolge bearbeitet.
+Bei Sprüngen von mehr als acht Schleifendauern werden Zwischenzyklen
+zusammengefasst: alte aktive Schichten schließen, nur die am Ziel aktiven
+Schichten neu starten. `EffectAdvanceStats` meldet solche Sprünge.
+Der Sink darf nicht reentrant arbeiten oder geliehene Rezeptzeiger behalten.
+
+`PlaySession` lädt registrierte VFX-Rezepte zu Beginn, bietet
+`startEffect`, `stopEffect`, `moveEffect` und einen lesenden Zugriff
+über `effects()`. Die Effektzeit folgt dem festen Simulationstick
+(Pause friert ein, Einzelschritt läuft weiter). Levelwechsel-Anforderung,
+Stop und erfolgreiches Laden eines Spielstands leeren den Pool; Effekte
+sind rein temporär und werden nicht gespeichert.
+
+`effectEmitterConfig` und `effectPointLight` übertragen Position,
+Farbe, Intensität und Größe in die vorhandenen Typen von FuhGlGraphics
+und FuhGLCore. Partikelrate und Größe sowie Lichtradius werden begrenzt.
+`appendEffectLights` lässt vorhandenen Szenenlichtern Vorrang und
+beachtet das Core-Lichtbudget. Diese Konvertierung ist noch kein
+Renderer: GPU-/CPU-ParticleSystem-Instanzen, AssetDatabase-Texturen,
+Audio-Stimmen, Flammenparameter und die Frame-Integration folgen. Der
+vorhandene Forward-Player benötigt dafür einen kompatiblen Partikelpfad;
+der bisherige Graphics-Partikelpass ist an den Deferred-Renderer gebunden.
 
 ## Nachweise und Grenzen
 
@@ -81,8 +116,14 @@ Laufzeit einschließlich Pooling und Levelwechsel-Bindung.
 - Integrationstest `project_export`: registrierte VFX-Datei wird mit dem
   Projekt kopiert; unverändertes Rezept aus Export laden; kaputte Datei
   ablehnen und unvollständiges Exportverzeichnis aufräumen.
-- Nächste Schritte: mehrere Effektinstanzen, Emitter-/Licht-Adapter zu
-  FuhGlGraphics, dann visuelle Vorschau und Editierbefehle mit Undo/MCP.
+- Unit-Test `runtime_effect_pool`: parallele Läufe, Ereignisreihenfolge,
+  kurze Fenster, erschöpftes Budget, alte Handles, Loop-Grenzen und
+  große Deltas, Rezept-Snapshots, atomarer Katalogwechsel und
+  Emitter-/Lichtparameter ohne Grafikkontext.
+- Integrationstest `gameplay_world`: Pause und Einzelschritt, echter
+  Castle-Quest-Levelwechsel, alte Handles, Stop und Spielstand-Cleanup.
+- Nächste Schritte: tatsächlicher Emitter-/Licht- und AssetDatabase-Anschluss,
+  dann visuelle Vorschau und Editierbefehle mit Undo/MCP.
   Trails, Meshes, Decals und Sound sind deklarierbare Schichten, aber noch
   nicht durch diese Laufzeit gerendert oder abgespielt.
 - Noch keine visuelle Änderung; daher gibt es bewusst keinen vermeintlichen

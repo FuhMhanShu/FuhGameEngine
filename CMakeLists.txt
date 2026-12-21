@@ -58,7 +58,7 @@ add_library(fuhgameengine STATIC src/version.cpp src/fixed_step_clock.cpp src/ra
     src/project/manifest.cpp src/project/component_schema.cpp src/project/prefab.cpp src/project/scene_prefab.cpp src/project/level.cpp src/project/level_scene.cpp src/project/level_world.cpp src/project/period_prop.cpp src/project/project_template.cpp src/project/game_components.cpp src/project/level_logic.cpp src/project/project_export.cpp src/project/game_definition.cpp src/project/effect_definition.cpp
     src/runtime/game_logic.cpp src/runtime/play_hud.cpp src/runtime/play_menu.cpp src/runtime/save_game.cpp
     src/runtime/npc_agents.cpp
-    src/runtime/play_session.cpp src/runtime/play_objects.cpp src/runtime/play_audio.cpp src/runtime/effect_playback.cpp
+    src/runtime/play_session.cpp src/runtime/play_objects.cpp src/runtime/play_audio.cpp src/runtime/effect_playback.cpp src/runtime/effect_pool.cpp src/runtime/effect_render_bridge.cpp
     src/editor/session.cpp src/editor/mcp.cpp src/editor/geo_fetch.cpp src/editor/physics_debug.cpp
     src/audio/device.cpp src/audio/mixer.cpp src/audio/sound.cpp src/audio/sound_generator.cpp src/audio/wav_decoder.cpp
     src/audio/ogg_decoder.cpp src/audio/audio_events.cpp
@@ -202,6 +202,10 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         target_link_libraries(effect_definition_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME project_effect_definition COMMAND effect_definition_test)
         set_tests_properties(project_effect_definition PROPERTIES LABELS unit)
+        add_executable(effect_pool_test tests/effect_pool_test.cpp)
+        target_link_libraries(effect_pool_test PRIVATE FuhGameEngine::fuhgameengine)
+        add_test(NAME runtime_effect_pool COMMAND effect_pool_test)
+        set_tests_properties(runtime_effect_pool PROPERTIES LABELS unit)
         add_executable(prefab_test tests/prefab_test.cpp)
         target_link_libraries(prefab_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME project_prefab COMMAND prefab_test)
@@ -225,6 +229,9 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         add_executable(game_world_test tests/game_world_test.cpp)
         target_link_libraries(game_world_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME gameplay_world COMMAND game_world_test "${CMAKE_CURRENT_SOURCE_DIR}/examples/castle_quest")
+        if(UNIX)
+            set_tests_properties(gameplay_world PROPERTIES LABELS unit)
+        endif()
         add_executable(project_export_test tests/project_export_test.cpp)
         target_link_libraries(project_export_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME project_export COMMAND project_export_test "${CMAKE_CURRENT_SOURCE_DIR}/examples/treasure_hunt"
