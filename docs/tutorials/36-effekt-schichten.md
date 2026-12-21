@@ -37,5 +37,18 @@ Speichern aktualisiert nur das Rezept. Starte die Play-Sitzung neu, um den
 gespeicherten Effekt zu sehen.
 
 Die automatisierte Abnahme bearbeitet eine Projektkopie im Editor und prüft
-den gespeicherten Schichtaufbau sowie echte Player-Pixel. Originalbilder
-werden nach CI-Abnahme ergänzt.
+den gespeicherten Schichtaufbau sowie echte Player-Pixel. Die folgenden Originalbilder stammen aus dem erfolgreichen Ubuntu-Editor- und Player-Smoke.
+
+## So sieht es aus
+
+**Schichten verwalten:** Die neue Partikelschicht `extra-sparks` steht an erster Stelle.
+
+![Neue Schicht in der Schichtliste](../images/tutorial/vfx-structure-editor.png)
+
+**Erneut geöffnet:** Die neue Schicht ist gespeichert und ihre Werte lassen sich bearbeiten.
+
+![Gespeicherte Schicht im Effekt-Inspektor](../images/tutorial/vfx-structure-reopen.png)
+
+**Im Player:** Der zusätzliche Partikelemitter verändert den Effekt auf dem linken Podest.
+
+![Erweiterter Effekt im Player](../images/tutorial/vfx-structure-player.png)
