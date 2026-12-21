@@ -10,6 +10,7 @@
 | **Editor** | Das Programm, mit dem du baust (`fuhgame_editor`) |
 | **Importcache** | Ein entbehrlicher Ordner mit vorbereiteten Daten aus Bildern oder anderen Assets. Die Originaldateien bleiben bestehen; der Cache kann neu erzeugt werden. Siehe [Tutorial 31](31-effekt-assets.md). |
 | **Emitter** | Ein Ort, an dem viele kleine sichtbare Teilchen entstehen, z. B. Regen oder Funken ([Tutorial 30](30-feuer-rauch-regen.md)). |
+| **Effektentwurf** | Ein noch nicht gespeichertes Effektrezept. Du kannst Änderungen rückgängig machen, wiederholen oder ausdrücklich speichern ([Tutorial 33](33-effekt-bearbeiten.md)). |
 | **Ressourcenpool** | Die Engine behält eine begrenzte Anzahl vorbereiteter Partikelsysteme, um sie später erneut zu benutzen. Alte Teilchen bleiben unsichtbar; ein neuer Effekt startet sauber ([Tutorial 32](32-effekt-pool.md)). |
 | **Partikel** | Ein kleines sichtbares Teilchen eines Effekts. Es kann sich bewegen, verblassen oder wachsen; es ist kein Spielobjekt mit Kollisionsphysik. |
 | **Epoche** | Die Zeit, aus der ein Dungeon oder ein Ding stammt: Mittelalter, Antike oder Moderne |

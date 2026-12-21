@@ -36,6 +36,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 30. [Feuer, Rauch und Regen](tutorials/30-feuer-rauch-regen.md)
 31. [Effekt-Assets und der Importcache](tutorials/31-effekt-assets.md)
 32. [Effekte mehrfach starten](tutorials/32-effekt-pool.md)
+33. [Effekte bearbeiten und speichern](tutorials/33-effekt-bearbeiten.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
 

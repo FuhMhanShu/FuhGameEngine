@@ -1,6 +1,7 @@
 #pragma once
 
 #include <fuhgame/editor/geo_fetch.hpp>
+#include <fuhgame/editor/effect_draft.hpp>
 #include <fuhgame/project/project_export.hpp>
 #include <fuhgame/project/level_scene.hpp>
 #include <fuhgame/project/period_prop.hpp>
@@ -17,7 +18,7 @@ namespace fuhgame::editor {
 
 /// Shared authoring session for GUI, console and MCP. All document edits
 /// validate and materialize an isolated scene before replacing the live one.
-/// Only explicit project_save persists changes. Call on the editor thread.
+/// Only explicit project_save / effect_save persist document edits. Call on the editor thread.
 class Session {
 public:
     Session();
@@ -128,6 +129,7 @@ private:
     GeoResolver geoResolver_;
     project::ExportSettings exportSettings_;
     runtime::PlaySession play_;
+    EffectDraft effectDraft_; ///< Separate asset-document history, not level history.
     // The last generated world, keyed by its spec and files, so undo/redo and
     // placement edits do not regenerate a town on every command.
     mutable std::string worldKey_;

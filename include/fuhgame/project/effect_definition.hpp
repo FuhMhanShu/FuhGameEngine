@@ -98,6 +98,11 @@ bool validateEffectDefinition(const EffectDefinition& effect, std::string& error
 bool decodeEffectDefinition(const std::string& text, EffectDefinition& output, std::string& error);
 bool encodeEffectDefinition(const EffectDefinition& effect, std::string& output, std::string& error);
 
+/// Read-only validation of the recipe and its manifest dependencies. Used by
+/// the editor before accepting an in-memory edit; never writes any file.
+bool validateEffectDefinitionReferences(const std::filesystem::path& root, const Manifest& manifest,
+                                        const EffectDefinition& effect, std::string& error);
+
 /// Load/save a registered .vfx.json asset by ID; validate its references against
 /// the manifest and check referenced files remain inside the project directory.
 /// Save is atomic via the shared project document writer; no manifest changes.

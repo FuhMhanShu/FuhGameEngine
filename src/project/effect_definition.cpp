@@ -375,6 +375,12 @@ bool encodeEffectDefinition(const EffectDefinition& effect, std::string& output,
     return true;
 }
 
+bool validateEffectDefinitionReferences(const std::filesystem::path& root, const Manifest& manifest,
+                                        const EffectDefinition& effect, std::string& error) {
+    return validateManifest(manifest, error) && validateEffectDefinition(effect, error) &&
+           checkDependencies(root, manifest, effect, error);
+}
+
 bool loadEffectDefinition(const std::filesystem::path& root, const Manifest& manifest,
                           const std::string& assetId, EffectDefinition& output, std::string& error) {
     return validateManifest(manifest, error) && loadRecipe(root, manifest, assetId, output, error);

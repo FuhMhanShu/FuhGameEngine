@@ -237,6 +237,31 @@ Wiederverwendung, keine Performancezahl ohne Messung.
 
 [Tutorial 32](../tutorials/32-effekt-pool.md) zeigt den Diagnosemodus.
 
+### Rezeptentwurf im Editor (VFX-B.1)
+
+`editor::EffectDraft` ist ein rezeptbezogenes Dokument mit begrenzter
+Snapshot-Historie (je 32 Undo-/Redo-Stände). Konsole, MCP und spätere
+GUI-Regler verwenden `Session::call`, nicht eigene Dateioperationen.
+`effect_open` lädt ein registriertes Asset, `effect_inspect` gibt die
+Definition und Historienzustand zurück. `effect_patch_layer` ändert
+Eigenschaften anhand stabiler Schicht-ID und mischt optionale Emitterfelder;
+`effect_replace` ersetzt das vollständige versionierte Rezept. Beide prüfen
+das vorhandene strikte Format und Referenzen lesend vor dem Commit im RAM.
+
+`effect_undo` und `effect_redo` betreffen nur den Rezeptentwurf, nicht
+Level- oder Manifest-Historie. `effect_save` prüft die Dateibytes seit Öffnen
+bzw. letztem Speichern sowie Manifest-Zuordnung und Abhängigkeiten, bevor der
+vorhandene atomare Dokumentwriter speichert. Externe Änderungen werden
+abgelehnt; dies ist keine Dateisperre gegen gleichzeitig laufende Prozesse.
+`effect_close` benötigt explizites `discard=true` bei ungespeicherten
+Änderungen. Projektwechsel, Export und normales `project_save` verweigern
+ungespeicherte Rezeptentwürfe; speichere oder verwirf zuerst das Rezept.
+Ein laufendes Spiel bleibt isoliert; für B.1 startet man nach dem Speichern
+eine neue Play-Sitzung, die das gespeicherte Rezept mit derselben Runtime lädt.
+Neue Assets, grafische Regler und Vorschau des ungespeicherten Entwurfs folgen.
+
+Siehe [Tutorial 33](../tutorials/33-effekt-bearbeiten.md).
+
 ## Nachweise und Grenzen
 
 - Unit-Test `project_effect_definition`: JSON-Roundtrip, Fehlerfälle,
