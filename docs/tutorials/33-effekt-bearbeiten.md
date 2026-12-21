@@ -23,7 +23,11 @@ gespeicherte Version starten:
 ./build/fuhgame_player PFAD_ZUR_TESTKOPIE --effect embers -1.6 0.55 -5 --effect magic 1.6 0.55 -5
 ```
 
-Die PNG-Nachweise werden nach dem ersten erfolgreichen CI-Lauf ergänzt.
+Die folgenden Originalbilder stammen aus dem erfolgreichen [CI-Lauf 50876500423](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/50876500423). Sie zeigen die neu gespeicherten grünen Funken links und den unveränderten blauen Effekt rechts — im echten Editor und Player.
+
+![Editor: grüne Funken in der pausierten Vorschau nach dem Speichern des bearbeiteten Rezepts](../images/tutorial/vfx-author-editor.png)
+
+![Player: dasselbe gespeicherte Rezept mit grünen Funken und grünem Licht](../images/tutorial/vfx-author-player.png)
 
 **Merke:** Änderungen bleiben bis `effect_save` im Entwurf. Ein ungespeicherter
 Entwurf wird nicht heimlich verworfen. `effect_inspect` zeigt alle Felder und
