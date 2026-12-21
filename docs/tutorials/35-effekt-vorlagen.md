@@ -61,6 +61,19 @@ fuhgame_player examples/vfx_demo --effect feuer-1 -1.6 0.55 -5 --effect funken-1
 
 Die automatisierte GUI-Abnahme erzeugt die beiden Vorlagen auf einer
 Projektkopie, prüft Manifest und unveränderte Level-/Rezeptdateien und
-vergleicht echte Player-Framebuffer mit dem unveränderten Projekt. Die
-Originalbilder werden aus dem erfolgreichen CI-Artefakt ergänzt.
+vergleicht echte Player-Framebuffer mit dem unveränderten Projekt. Die Originalbilder stammen aus der erfolgreichen automatisierten Abnahme.
 Die ungespeicherte Live-Vorschau und freie Schichtstruktur folgen.
+
+## So sieht es aus
+
+**Vorlage auswählen und benennen:**
+
+![Feuervorlage im Editor anlegen](../images/tutorial/vfx-template-editor.png)
+
+**Gespeicherte Funkenvorlage im Effekt-Inspektor:**
+
+![Erstellte Feuer- und Funkenrezepte im Projekt](../images/tutorial/vfx-template-created.png)
+
+**Feuer und Funken im Player:**
+
+![Beide Vorlagen auf den Podesten im Player](../images/tutorial/vfx-template-player.png)
