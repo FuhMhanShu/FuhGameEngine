@@ -222,6 +222,12 @@ Json toolCatalog() {
         schema(obj({{"definition",obj({{"type",str("object")}})}}),arr({str("definition")})));
     add("effect_patch_layer", "Edit a layer by stable ID (intensity, size, timing, color, asset or emitter parameters). Partial emitter fields merge; null removes asset/emitter. One undo step; no file write.",
         schema(obj({{"layer",id},{"changes",obj({{"type",str("object")}})}}),arr({str("layer"),str("changes")})));
+    add("effect_add_layer", "Append a reference-free particle or light layer covering the recipe duration, with a unique stable ID. One undo step; no file write.",
+        schema(obj({{"id",id},{"kind",enumOf({str("particles"),str("light")})}}),arr({str("id"),str("kind")})));
+    add("effect_remove_layer", "Remove a layer by stable ID (including the last layer). One undo step; no file write.",
+        schema(obj({{"layer",id}}),arr({str("layer")})));
+    add("effect_move_layer", "Move a layer by stable ID to its final zero-based index (0..layer count minus 1). One undo step for a change; no file write.",
+        schema(obj({{"layer",id},{"index",integer(0,63)}}),arr({str("layer"),str("index")})));
     add("effect_undo", "Undo one edit in the open effect recipe (not level history).", empty);
     add("effect_redo", "Redo one edit in the open effect recipe (not level history).", empty);
     add("effect_save", "Explicitly save the valid recipe to its registered project file; refuses external changes.", empty);

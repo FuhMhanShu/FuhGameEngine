@@ -40,6 +40,38 @@ int main() {
     int failures = 0;
     #define CHECK(condition) do { if (!(condition)) { std::cerr << "FAIL " << __LINE__ << ": " << #condition << " (" << error << ")\n"; ++failures; } } while (0)
     CHECK(call("effect_open", R"({"asset":"spark"})") && !draft.dirty());
+    // Structural operations share the same validation, atomic edit and history.
+    const auto layerIds = [&]() {
+        std::vector<std::string> ids;
+        for (const auto& layer : reply.at("definition").at("layers").arr) ids.push_back(layer.at("id").str);
+        return ids;
+    };
+    CHECK(!call("effect_add_layer", R"({"id":"particles","kind":"light"})") && !draft.dirty());
+    CHECK(!call("effect_add_layer", R"({"id":"../x","kind":"light"})"));
+    CHECK(!call("effect_add_layer", R"({"id":"mesh","kind":"mesh"})"));
+    CHECK(call("effect_add_layer", R"({"id":"extra","kind":"light"})") && draft.dirty());
+    CHECK(call("effect_move_layer", R"({"layer":"extra","index":0})") &&
+          layerIds() == (std::vector<std::string>{"extra","particles"}));
+    CHECK(!call("effect_move_layer", R"({"layer":"extra","index":1.5})"));
+    CHECK(!call("effect_move_layer", R"({"layer":"extra","index":-1})"));
+    CHECK(!call("effect_move_layer", R"({"layer":"extra","index":2})"));
+    CHECK(!call("effect_remove_layer", R"({"layer":"missing"})"));
+    CHECK(call("effect_undo") && layerIds() == (std::vector<std::string>{"particles","extra"}));
+    CHECK(call("effect_move_layer", R"({"layer":"extra","index":1})") && reply.at("canRedo").asBool());
+    CHECK(call("effect_redo") && layerIds() == (std::vector<std::string>{"extra","particles"}));
+    CHECK(call("effect_remove_layer", R"({"layer":"extra"})") && !draft.dirty());
+    CHECK(call("effect_remove_layer", R"({"layer":"particles"})") && layerIds().empty());
+    CHECK(call("effect_add_layer", R"({"id":"new","kind":"particles"})") && layerIds() == (std::vector<std::string>{"new"}));
+    CHECK(call("effect_undo") && layerIds().empty());
+    CHECK(call("effect_undo") && !draft.dirty());
+    for (std::size_t n = 1; n < project::EffectDefinition::maxLayers; ++n)
+        CHECK(call("effect_add_layer", "{\"id\":\"new-" + std::to_string(n) + "\",\"kind\":\"light\"}"));
+    CHECK(layerIds().size() == project::EffectDefinition::maxLayers);
+    CHECK(!call("effect_add_layer", R"({"id":"overflow","kind":"light"})") &&
+          layerIds().size() == project::EffectDefinition::maxLayers);
+    project::EffectDefinition unchanged;
+    CHECK(project::loadEffectDefinition(root, manifest, "spark", unchanged, error) && unchanged == initial);
+    CHECK(call("effect_close", R"({"discard":true})") && call("effect_open", R"({"asset":"spark"})"));
     CHECK(patch(2) && draft.dirty());
     CHECK(!call("effect_open", R"({"asset":"other"})") && !call("effect_close", R"({"discard":false})"));
     CHECK(!patch(0) && !call("effect_patch_layer", R"({"layer":"particles","changes":{"asset":"missing"}})"));

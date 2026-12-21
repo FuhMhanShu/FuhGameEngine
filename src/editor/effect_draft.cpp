@@ -3,6 +3,7 @@
 #include "../project/document_files.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace fuhgame::editor {
@@ -134,6 +135,48 @@ bool EffectDraft::call(const std::filesystem::path& root, const Manifest& manife
                 } else found->obj[key] = member.second;
             }
             if (!edit(root, manifest, document, error)) return false;
+        } else if (tool == "effect_add_layer" && exactFields(args, {"id", "kind"}) &&
+                   args.at("id").isString() && args.at("kind").isString()) {
+            // Start with a visible, reference-free layer covering the existing timeline.
+            // Other kinds can still be authored via effect_replace with their required assets.
+            auto candidate = definition_;
+            EffectLayer layer;
+            layer.id = args.at("id").str;
+            const auto& kind = args.at("kind").str;
+            if (kind == "particles") layer.kind = EffectLayerKind::Particles;
+            else if (kind == "light") layer.kind = EffectLayerKind::Light;
+            else return fail(error, "New starter layer kind must be particles or light");
+            layer.end = candidate.duration;
+            layer.size = layer.kind == EffectLayerKind::Particles ? 0.25 : 1.0;
+            candidate.layers.push_back(std::move(layer));
+            Json document;
+            if (!documentJson(candidate, document, error) || !edit(root, manifest, document, error)) return false;
+        } else if ((tool == "effect_remove_layer" && exactFields(args, {"layer"})) ||
+                   (tool == "effect_move_layer" && exactFields(args, {"layer", "index"}))) {
+            if (!args.at("layer").isString()) return fail(error, "Layer ID must be a string");
+            auto candidate = definition_;
+            auto& layers = candidate.layers;
+            const auto found = std::find_if(layers.begin(), layers.end(), [&](const EffectLayer& layer) {
+                return layer.id == args.at("layer").str;
+            });
+            if (found == layers.end()) return fail(error, "Unknown effect layer ID");
+            if (tool == "effect_remove_layer") layers.erase(found);
+            else {
+                // Index is the final zero-based position, not an offset. Check
+                // the bounds before converting a JSON number to an integer.
+                const auto& target = args.at("index");
+                if (!target.isNumber() || !std::isfinite(target.number) ||
+                    target.number != std::floor(target.number) || target.number < 0 ||
+                    target.number >= static_cast<double>(layers.size()))
+                    return fail(error, "Layer index must be an integer within the current list");
+                const auto destination = layers.begin() + static_cast<std::size_t>(target.number);
+                if (found < destination) std::rotate(found, found + 1, destination + 1);
+                else if (found > destination) std::rotate(destination, found, found + 1);
+            }
+            // Commit through the same full-recipe validation and bounded history,
+            // including no-op moves. Removing the last layer leaves an empty draft.
+            Json document;
+            if (!documentJson(candidate, document, error) || !edit(root, manifest, document, error)) return false;
         } else if ((tool == "effect_undo" || tool == "effect_redo") && exactFields(args, {})) {
             auto& from = tool == "effect_undo" ? undo_ : redo_;
             auto& to = tool == "effect_undo" ? redo_ : undo_;
