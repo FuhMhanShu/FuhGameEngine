@@ -107,5 +107,44 @@ int main(int argc, char** argv) {
     if (!check(!call("effect_save") && read(recipePath) == saved + "\n" && session.dirty(),
                "Refuse external file change") ||
         !check(call(R"(effect_close {"discard":true})") && !session.dirty(), "Explicit discard")) return 1;
+    // Template creation stages an undoable asset registration, not a level edit.
+    const auto create = R"(effect_create {"id":"my-fire","name":"My fire","template":"fire"})";
+    const auto newFile = copy / "effects/my-fire.vfx.json";
+    const auto preCreateManifest = read(copy / "project.json");
+    if (!check(!call(R"(effect_create {"id":"embers","name":"Collision","template":"fire"})") &&
+               !call(R"(effect_create {"id":"../escape","name":"Bad","template":"sparks"})") &&
+               call(create) && session.dirty() && read(copy/"project.json") == preCreateManifest &&
+               !read(newFile).empty() && !call(R"(effect_open {"asset":"my-fire"})"),
+               "Stage new effect; reject duplicates and unpersisted opening")) return 1;
+    const auto newBytes = read(newFile);
+    if (!check(call("command_undo") && !session.dirty() && read(newFile) == newBytes &&
+               call("command_redo") && session.dirty() && call("project_save") &&
+               !session.dirty() && read(copy/"levels/workshop.json") == authored &&
+               call(R"(effect_open {"asset":"my-fire"})") && reply.at("definition").at("loop").asBool(),
+               "Undo/redo registration, save only manifest, open persisted recipe")) return 1;
+    if (!check(call(R"(effect_patch_layer {"layer":"flame","changes":{"size":2}})") &&
+               !call("command_undo") && session.dirty() &&
+               call(R"(effect_close {"discard":true})") &&
+               call("command_undo") && call("command_redo") && !session.dirty(),
+               "Dirty draft protects registration from undo; retry after discard")) return 1;
+    // The MCP route uses the same validated staging command.
+    if (!check(fuhglgraphics::io::parseJson(editor::handleMcpLine(session,
+        R"({"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"effect_create","arguments":{"id":"my-sparks","name":"My sparks","template":"sparks"}}})"),rpc) &&
+        !rpc.at("result").at("isError").asBool(true), "Create sparks through MCP")) return 1;
+    // Reject an independent valid manifest change rather than overwriting it.
+    auto disk = session.manifest();
+    disk.assets.pop_back(); disk.name = "Changed elsewhere";
+    if (!check(project::saveManifest(copy,disk,error) && !call("project_save") &&
+               read(copy/"project.json").find("Changed elsewhere") != std::string::npos,
+               "Registration save rejects external manifest change")) return 1;
+    // Restore exact previous on-disk manifest to complete the staged save.
+    disk.name = session.manifest().name;
+    if (!check(project::saveManifest(copy,disk,error) && call("project_save") && !session.dirty() &&
+               session.open(copy,error) && call("game_play") &&
+               call(R"(game_effect_start {"asset":"my-fire","position":[0,1,0]})") &&
+               call(R"(game_effect_start {"asset":"my-sparks","position":[2,1,0]})") &&
+               reply.at("effectsActive").number == 2 && call("game_stop") &&
+               read(copy/"levels/workshop.json") == authored,
+               "Reload both registered recipes and play them without level changes")) return 1;
     std::cout << "Effect console/MCP operations and transactional authoring passed\n";
 }

@@ -337,7 +337,7 @@ public:
         buildPage_ = 4; buildGameTab(); buildJointTab(); buildJointGeometryTab(); buildServoTab(); buildBreakTab();
         buildPage_ = 5; buildPhysicsTab(); buildColliderTab(); buildMaterialTab(); buildPhysicsDebugTab(); buildPhysicsCheckTab();
         buildPage_ = 4; buildLogicTab();
-        buildPage_ = 7; buildEffectTab();
+        buildPage_ = 7; buildEffectTab(); buildEffectCreateTab();
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
@@ -359,7 +359,7 @@ public:
         // grow in both directions but cap vertical expansion to stay compact.
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
-        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, help_, consolePanel_})
+        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -474,7 +474,7 @@ public:
         // Pages scroll below their reference height rather than squeezing rows together.
         toolBox_->minPageHeight = 460.f;
         uiRoot.layout();
-        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -1029,7 +1029,10 @@ private:
     // World generator panel (shares the inspector's place).
     ui::Panel *objectTab_ = nullptr, *generator_ = nullptr, *roomsTab_ = nullptr, *help_ = nullptr;
     static constexpr int tabCount = 8;
-    ui::Panel* effectTab_ = nullptr;
+    ui::Panel *effectTab_ = nullptr, *effectCreateTab_ = nullptr;
+    ui::LineEdit *effectNewId_ = nullptr, *effectNewName_ = nullptr;
+    ui::Label* effectPresetLabel_ = nullptr;
+    std::string effectPreset_ = "fire";
     ui::ListBox *effectAssets_ = nullptr, *effectLayers_ = nullptr;
     ui::Label *effectStatus_ = nullptr, *effectColor_ = nullptr;
     std::array<ui::LineEdit*, 3> effectFields_{};
@@ -1245,6 +1248,7 @@ private:
         physicsTab_->visible = index == 5;
         geoTab_->visible = index == 6;
         effectTab_->visible = index == 7;
+        effectCreateTab_->visible = false;
         if (index == 7) refreshEffectTab();
         if (index == 6) refreshGeoTab();
         colliderTab_->visible = false;
@@ -1272,13 +1276,17 @@ private:
         effectAssets_->selected.onChanged().connect([this] {
             if (!refreshing_) effectOpen_->enabled = effectAssets_->selected.get() >= 0;
         });
-        effectOpen_ = &button(pane,{0,90,266,26},"Effekt öffnen",[this] {
+        effectOpen_ = &button(pane,{0,90,130,26},"Effekt öffnen",[this] {
             const int row = effectAssets_->selected.get();
             if (row < 0 || row >= int(effectAssetIds_.size())) return;
             auto args = objectJson(); args.obj["asset"] = stringJson(effectAssetIds_[std::size_t(row)]);
             invoke("effect_open",args);
         });
         effectOpen_->tooltip = "Öffnet das Rezept. Ungespeicherte Änderungen werden nicht verworfen.";
+        button(pane,{136,90,130,26},"Neue Vorlage",[this] {
+            effectTab_->visible = false; effectCreateTab_->visible = true;
+            chooseEffectPreset("fire");
+        }).tooltip = "Einen neuen Effekt aus Feuer oder Funken anlegen und speichern.";
         effectStatus_ = &addLabel(pane,{0,120,266,18},"Kein Effekt geöffnet",1.f);
         effectLayers_ = &pane.add<ui::ListBox>(); effectLayers_->rect = {0,142,266,47};
         effectLayers_->itemHeight = 21; effectLayers_->fontScale = 1.f;
@@ -1299,7 +1307,7 @@ private:
         effectColor_ = &addLabel(pane,{0,314,266,18},"Farbe",1.f);
         effectColors_[0] = &button(pane,{0,336,86,26},"Feuerrot",[this]{ setEffectColor(1.0,0.26,0.035); });
         effectColors_[1] = &button(pane,{90,336,86,26},"Grün",[this]{ setEffectColor(0.12,1.0,0.12); });
-        effectColors_[2] = &button(pane,{180,336,86,26},"Eisblau",[this]{ setEffectColor(0.2,0.55,1.0); });
+        effectColors_[2] = &button(pane,{180,336,86,26},"Blau",[this]{ setEffectColor(0.2,0.55,1.0); });
         for (auto* control : effectColors_) control->tooltip = "Ändert die Schichtfarbe, behält die Deckkraft. Zahlen zuerst übernehmen.";
         effectUndo_ = &button(pane,{0,368,130,26},"Effekt zurück",[this]{ invoke("effect_undo",objectJson()); });
         effectRedo_ = &button(pane,{136,368,130,26},"Effekt wiederholen",[this]{ invoke("effect_redo",objectJson()); });
@@ -1308,6 +1316,62 @@ private:
         effectClose_ = &button(pane,{0,432,130,26},"Effekt schließen",[this]{ command("effect_close {\"discard\":false}"); });
         effectDiscard_ = &button(pane,{136,432,130,26},"Entwurf verwerfen",[this]{ command("effect_close {\"discard\":true}"); });
         effectDiscard_->tooltip = "Verwirft alle noch nicht gespeicherten Rezeptänderungen und schließt den Entwurf.";
+    }
+    // A compact separate page keeps the existing inspector focused. The same
+    // effect_create / project_save / effect_open commands are available to MCP.
+    void buildEffectCreateTab() {
+        auto& pane = tabPanel("NEUER EFFEKT");
+        effectCreateTab_ = &pane;
+        button(pane,{0,0,266,26},"Zurück zu Effekten",[this]{ showTab(7); });
+        addLabel(pane,{0,38,266,18},"1. Vorlage wählen",1.f);
+        button(pane,{0,62,130,30},"Feuer",[this]{ chooseEffectPreset("fire"); })
+            .tooltip = "Ein fortlaufendes Feuer mit Flammen und warmem Licht.";
+        button(pane,{136,62,130,30},"Funken",[this]{ chooseEffectPreset("sparks"); })
+            .tooltip = "Ein kurzer Effekt mit fliegenden Funken und Licht.";
+        effectPresetLabel_ = &addLabel(pane,{0,100,266,18},"",1.f);
+        addLabel(pane,{0,136,266,18},"2. Name",1.f);
+        effectNewName_ = &pane.add<ui::LineEdit>(); effectNewName_->rect = {0,158,266,28};
+        effectNewName_->selectAllOnFocus = true; effectNewName_->maxLength = 128;
+        addLabel(pane,{0,198,266,18},"Kennung (optional ändern)",1.f);
+        effectNewId_ = &pane.add<ui::LineEdit>(); effectNewId_->rect = {0,220,266,28};
+        effectNewId_->maxLength = 64; effectNewId_->selectAllOnFocus = true;
+        effectNewId_->tooltip = "Stabile eindeutige Kennung: Kleinbuchstaben, Zahlen, - _ .";
+        button(pane,{0,262,266,30},"Anlegen und speichern",[this]{ createEffectFromPreset(); })
+            .tooltip = "Erstellt ein neues Rezept, speichert die Registrierung und öffnet es. Vorhandene Dateien bleiben unverändert.";
+        auto& hint = addLabel(pane,{0,306,266,76},"",1.f);
+        hint.text = "Vorher Projekt speichern und Spiel stoppen.\nRückgängig entfernt die Registrierung,\nnicht die Rezeptdatei.";
+        hint.wrap = true;
+    }
+    void chooseEffectPreset(const std::string& preset) {
+        effectPreset_ = preset;
+        const std::string prefix = preset == "fire" ? "feuer" : "funken";
+        const std::string name = preset == "fire" ? "Feuer" : "Funken";
+        effectPresetLabel_->text = preset == "fire" ? "Feuer: fortlaufend" : "Funken: 2,5 Sekunden";
+        // Suggest a free stable ID, without guessing or touching any file.
+        for (int n = 1; n <= 1024; ++n) {
+            const std::string id = prefix + "-" + std::to_string(n);
+            if (std::none_of(session_.manifest().assets.begin(),session_.manifest().assets.end(),
+                    [&](const auto& asset){ return asset.id == id; })) {
+                effectNewId_->text = id; effectNewName_->text = name + " " + std::to_string(n);
+                return;
+            }
+        }
+        effectNewId_->text = std::string{}; effectNewName_->text = name;
+    }
+    void createEffectFromPreset() {
+        const auto id = effectNewId_->text.get();
+        auto args = objectJson(); args.obj["id"] = stringJson(id);
+        args.obj["name"] = stringJson(effectNewName_->text.get());
+        args.obj["template"] = stringJson(effectPreset_);
+        if (!command("effect_create " + io::writeJson(args,0))) return;
+        // Creation is explicit, and the command refused any unrelated unsaved
+        // changes. On save failure keep the staged registration for retry.
+        const bool saved = command("project_save");
+        showTab(7);
+        if (!saved) return;
+        const auto found = std::find(effectAssetIds_.begin(),effectAssetIds_.end(),id);
+        if (found != effectAssetIds_.end()) effectAssets_->selected = int(found-effectAssetIds_.begin());
+        command("effect_open {\"asset\":" + jsonText(id) + "}");
     }
     const Json* selectedEffectLayer() const {
         const int row = effectLayers_->selected.get();
@@ -4350,6 +4414,7 @@ private:
         if (name == "dungeon_spawn_rules") return "Regeln gespeichert. Die lila Pfosten zeigen, wo etwas erscheint.";
         if (name == "command_undo") return "Rückgängig gemacht.";
         if (name == "command_redo") return "Wiederholt.";
+        if (name == "effect_create") return "Vorlage als neues Rezept angelegt. Projekt speichern.";
         if (name == "effect_open") return "Effekt geöffnet: " + result.at("asset").str;
         if (name == "effect_patch_layer") return "Schicht geändert. Effekt speichern, um die Änderung im Spiel zu sehen.";
         if (name == "effect_undo") return "Effektänderung rückgängig gemacht.";

@@ -402,8 +402,9 @@ bool readProjectDocument(const fs::path& root, const std::string& relativePath,
     return true;
 }
 
-bool writeProjectDocument(const fs::path& projectRoot, const std::string& relativePath,
-                          const std::string& text, std::string& error) {
+namespace {
+bool publishProjectDocument(const fs::path& projectRoot, const std::string& relativePath,
+                            const std::string& text, bool replace, std::string& error) {
     if (!validPath(relativePath)) return fail(error, "Invalid project-relative path: " + relativePath);
     fs::path root;
     if (!canonicalRoot(projectRoot, root, error)) return false;
@@ -416,8 +417,9 @@ bool writeProjectDocument(const fs::path& projectRoot, const std::string& relati
     const auto status = fs::symlink_status(target, ec);
     if (ec && ec != std::errc::no_such_file_or_directory)
         return fail(error, "Cannot inspect project document: " + relativePath);
-    if (fs::exists(status) && !fs::is_regular_file(status))
-        return fail(error, "Project document target must be a regular file, not a symbolic link");
+    if (fs::exists(status) && (!replace || !fs::is_regular_file(status)))
+        return fail(error, replace ? "Project document target must be a regular file, not a symbolic link"
+                                   : "Project document already exists: " + relativePath);
     // Prevent an alias through a symlinked parent from targeting project.json
     // or another path. Read APIs allow internal links; writes are stricter.
     if (parent != requested.parent_path())
@@ -433,10 +435,25 @@ bool writeProjectDocument(const fs::path& projectRoot, const std::string& relati
         if (!output) return fail(error, "Cannot write temporary project document");
     }
     ec.clear();
-    fs::rename(pending, target, ec);
-    if (ec) return fail(error, "Cannot replace project document: " + ec.message());
+    // A hard link publishes a fully written file, atomically failing if any
+    // entry was created at the target after our earlier existence check.
+    // Atomic replacement remains the behavior of ordinary document saves.
+    if (replace) fs::rename(pending, target, ec);
+    else fs::create_hard_link(pending, target, ec);
+    if (ec) return fail(error, std::string(replace ? "Cannot replace project document: " :
+                                                      "Cannot create new project document: ") + ec.message());
     error.clear();
     return true;
+}
+} // namespace
+
+bool writeProjectDocument(const fs::path& root, const std::string& relativePath,
+                          const std::string& text, std::string& error) {
+    return publishProjectDocument(root, relativePath, text, true, error);
+}
+bool createProjectDocument(const fs::path& root, const std::string& relativePath,
+                           const std::string& text, std::string& error) {
+    return publishProjectDocument(root, relativePath, text, false, error);
 }
 
 } // namespace detail

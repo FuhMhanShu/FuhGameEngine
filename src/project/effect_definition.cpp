@@ -396,6 +396,91 @@ bool saveEffectDefinition(const std::filesystem::path& root, const Manifest& man
            writeProjectDocument(root, asset->path, text, error);
 }
 
+bool makeEffectTemplate(const std::string& preset, const std::string& name,
+                        EffectDefinition& output, std::string& error) {
+    EffectDefinition candidate;
+    candidate.name = name;
+    EffectLayer particles;
+    particles.emitter.emplace();
+    auto& emitter = *particles.emitter;
+    if (preset == "fire") {
+        candidate.duration = 8.0;
+        candidate.loop = true;
+        particles.id = "flame";
+        particles.end = candidate.duration;
+        particles.intensity = 1.0; particles.size = 0.9;
+        particles.color = {1.0, 0.28, 0.045, 0.32};
+        emitter.spawnBox = {0.25, 0.08, 0.25};
+        emitter.rate = 120; emitter.speed = 1.6; emitter.lifetime = 1.3;
+        emitter.spread = 0.45; emitter.grow = 0.4; emitter.gravity = 0.35;
+        emitter.flame = true;
+    } else if (preset == "sparks") {
+        candidate.duration = 2.5;
+        particles.id = "sparks";
+        particles.end = candidate.duration;
+        particles.size = 0.48;
+        particles.color = {1.0, 0.56, 0.12, 0.75};
+        emitter.rate = 100; emitter.speed = 3.2; emitter.lifetime = 0.8;
+        emitter.spread = 0.8; emitter.grow = 0.0; emitter.gravity = -2.0;
+        emitter.drag = 0.15; emitter.streak = 0.08;
+    } else return fail(error, "Unknown effect template: " + preset);
+    candidate.layers.push_back(particles);
+    EffectLayer light;
+    light.kind = EffectLayerKind::Light;
+    light.id = "glow";
+    light.end = candidate.duration;
+    light.intensity = preset == "fire" ? 4.0 : 2.0;
+    light.size = 1.4;
+    light.color = {1.0, 0.35, 0.07, 1.0};
+    candidate.layers.push_back(light);
+    if (!validateEffectDefinition(candidate, error)) return false;
+    output = std::move(candidate);
+    return true;
+}
+
+bool createEffectTemplateAsset(const std::filesystem::path& root, const Manifest& manifest,
+                               const std::string& id, const std::string& name, const std::string& preset,
+                               Manifest& output, std::string& error) {
+    namespace fs = std::filesystem;
+    if (!validId(id) || id.size() > 64) return fail(error, "Effect asset ID must be stable (max 64 characters)");
+    EffectDefinition effect;
+    if (!makeEffectTemplate(preset, name, effect, error)) return false;
+    const std::string path = "effects/" + id + ".vfx.json";
+    Manifest candidate = manifest;
+    candidate.assets.push_back({id, path, "", {preset}, {}});
+    std::string encodedManifest, document;
+    // Validate ID, portable path, uniqueness and size before creating anything.
+    if (!encodeManifest(candidate, encodedManifest, error) ||
+        !encodeEffectDefinition(effect, document, error) ||
+        !validateEffectDefinitionReferences(root, candidate, effect, error)) return false;
+    std::error_code ec;
+    const auto canonicalRoot = fs::canonical(root, ec);
+    if (ec) return fail(error, "Cannot resolve project root");
+    const auto folder = canonicalRoot / "effects";
+    const auto status = fs::symlink_status(folder, ec);
+    if (ec && ec != std::errc::no_such_file_or_directory)
+        return fail(error, "Cannot inspect effects folder");
+    if (fs::exists(status) && !fs::is_directory(status))
+        return fail(error, "Effects folder must be a real directory, not a link");
+    ec.clear();
+    fs::create_directory(folder, ec);
+    if (ec || fs::canonical(folder, ec) != folder || ec)
+        return fail(error, "Effects folder must be inside the project and not linked");
+    // Also reject an unregistered differently-cased filename on case-sensitive
+    // systems so the project remains portable to case-insensitive filesystems.
+    const std::string filename = id + ".vfx.json";
+    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+        auto existing = it->path().filename().u8string();
+        for (auto& character : existing)
+            if (character >= 'A' && character <= 'Z') character = char(character-'A'+'a');
+        if (existing == filename) return fail(error, "Effect recipe file already exists: " + path);
+    }
+    if (ec) return fail(error, "Cannot inspect contents of effects folder");
+    if (!createProjectDocument(canonicalRoot, path, document, error)) return false;
+    output = std::move(candidate);
+    return true;
+}
+
 bool validateEffectAssets(const std::filesystem::path& root, const Manifest& manifest, std::string& error) {
     if (!validateManifest(manifest, error)) return false;
     for (const auto& asset : manifest.assets) {

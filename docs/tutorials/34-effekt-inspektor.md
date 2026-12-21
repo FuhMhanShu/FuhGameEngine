@@ -37,8 +37,8 @@ fuhgame_player examples/vfx_demo --effect embers -1.6 0.55 -5 --effect magic 1.6
 Der Player und der Editor verwenden dieselbe Rendering-Laufzeit. Die
 Änderungen betreffen ausschließlich das gewählte Effekt-Asset, nicht
 Spielregeln oder Level-Dateien. Der grafische Inspektor bearbeitet in
-diesem Schritt bestehende Partikel- und Lichtschichten. Vorlagen, neue
-Schichten und die sofortige Vorschau des ungespeicherten Entwurfs folgen.
+diesem Schritt bestehende Partikel- und Lichtschichten. Neue Rezepte aus Feuer-/Funkenvorlagen legst du wie in [Tutorial 35](35-effekt-vorlagen.md) an.
+Freie Schichtstruktur und die sofortige Vorschau des ungespeicherten Entwurfs folgen.
 Für weitere Parameter oder frei kombinierte Schichten gibt es bereits
 die validierten Befehle aus [Tutorial 33](33-effekt-bearbeiten.md).
 

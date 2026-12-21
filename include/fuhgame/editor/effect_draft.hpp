@@ -13,6 +13,8 @@ public:
     static constexpr std::size_t historyLimit = 32;
 
     bool dirty() const noexcept { return !assetId_.empty() && !(definition_ == saved_); }
+    const std::string& assetId() const noexcept { return assetId_; }
+    const std::string& relativePath() const noexcept { return relativePath_; }
     void reset();
     /// Shared entry point for Session's console, MCP and future GUI controls.
     bool call(const std::filesystem::path& root, const project::Manifest& manifest,
