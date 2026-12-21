@@ -106,6 +106,42 @@ vfx_stopped = capture("vfx-editor-stop", [*vfx_start, *vfx_tick,
 assert vfx_stopped == vfx_baseline and vfx_level.read_bytes() == vfx_authored, "VFX cleanup or document isolation failed"
 print("VFX preview: viewport pixels, stop cleanup and unchanged document passed")
 
+# Reborrow the same context-owned systems inside one real editor process.
+vfx_reused = capture("vfx-reuse-editor", [*vfx_start, *vfx_tick,
+                       'game_effect_stop {"slot":0,"generation":"1"}',
+                       'game_effect_stop {"slot":1,"generation":"1"}',
+                       *vfx_start[1:], *vfx_tick], folder=vfx_project, expect='"effectsActive":2')
+assert sum(a != b for a, b in zip(vfx_baseline, vfx_reused)) > 300, "Reused effects did not render"
+assert vfx_level.read_bytes() == vfx_authored
+
+# The Player runs the real preview sink twice before capturing the second run;
+# compare against a no-effect image and validate successful reuse diagnostics.
+player = editor.parent / "fuhgame_player"
+def capture_player(name, extra):
+    ppm = destination / (name + ".ppm")
+    result = subprocess.run([str(player), str(vfx_project), "--screenshot", str(ppm), *extra],
+                            check=True, timeout=60, capture_output=True, text=True)
+    print(result.stdout, end="")
+    magic, dimensions, maxval, pixels = ppm.read_bytes().split(b"\n", 3)
+    w, h = map(int, dimensions.split())
+    assert magic == b"P6" and maxval == b"255" and len(pixels) == w * h * 3 and len(set(pixels)) > 40
+    rows = b"".join(b"\0" + pixels[y*w*3:(y+1)*w*3] for y in range(h))
+    png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+           + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+    (destination / (name + ".png")).write_bytes(png)
+    print(f"SCREENSHOT {name} sha256={hashlib.sha256(png).hexdigest()} bytes={len(png)}")
+    return pixels, result.stdout
+
+player_off, _ = capture_player("vfx-reuse-player-off", [])
+player_reused, player_log = capture_player("vfx-reuse-player",
+    ["--effect-replay", "--effect", "embers", "-1.6", "0.55", "-5",
+     "--effect", "magic", "1.6", "0.55", "-5"])
+assert "VFX pool: 2 allocated, 2 created, 2 reused, 0 idle" in player_log
+assert "VFX: 2 particle systems, 2 transient lights, 0 failed systems" in player_log
+assert len(player_off) == len(player_reused) and sum(a != b for a, b in zip(player_off, player_reused)) > 300
+assert vfx_level.read_bytes() == vfx_authored
+print("VFX resource reuse: real Player and Editor captures passed")
+
 vfx_specialized = capture("vfx-emitter-editor",
                           ['game_play',
                            'game_effect_start {"asset":"campfire","position":[-1.6,0.55,-5]}',

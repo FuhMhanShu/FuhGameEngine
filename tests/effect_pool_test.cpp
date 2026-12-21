@@ -1,5 +1,6 @@
 #include <fuhgame/runtime/effect_pool.hpp>
 #include <fuhgame/runtime/effect_render_bridge.hpp>
+#include <fuhgame/runtime/effect_particle_renderer.hpp>
 
 #include <array>
 #include <cmath>
@@ -208,6 +209,29 @@ void renderBridgeChecks() {
     pool.clear();
 }
 
+void unavailableRendererChecks() {
+    // No context is created in the unit executable. Presentation failure
+    // must not change logical lifetime, handles, or the renderer slot cap.
+    EffectParticleRenderer renderer;
+    EffectPool pool;
+    std::string error;
+    CHECK(pool.setSink(&renderer) && pool.registerRecipe("spark", recipe(), error));
+    std::array<EffectHandle, EffectParticleRenderer::maxSystems + 1> handles{};
+    for (auto& handle : handles) CHECK(pool.start("spark", {}, handle, error));
+    CHECK(pool.advance(0.01));
+    CHECK(pool.activeCount() == handles.size() && renderer.readyCount() == 0 &&
+          renderer.failedCount() == EffectParticleRenderer::maxSystems &&
+          renderer.pendingCount() == 1 && renderer.allocatedCount() == 0);
+    CHECK(pool.advance(0.01) && renderer.createdCount() == 0 && renderer.reusedCount() == 0);
+    CHECK(pool.stop(handles.front()) && pool.advance(0.01));
+    CHECK(pool.activeCount() == EffectParticleRenderer::maxSystems &&
+          renderer.failedCount() == EffectParticleRenderer::maxSystems && renderer.pendingCount() == 0);
+    pool.clear();
+    CHECK(renderer.failedCount() == 0 && renderer.idleCount() == 0 &&
+          pool.activeCount() == 0 && pool.setSink(nullptr));
+    renderer.clear();
+}
+
 void catalogChecks() {
     const auto root = fs::temp_directory_path() / ("fuhgame-effect-pool-" + std::to_string(std::random_device{}()));
     std::error_code ec;
@@ -237,6 +261,7 @@ int main() {
     loopAndSnapshotChecks();
     renderBridgeChecks();
     catalogChecks();
+    unavailableRendererChecks();
     if (failures) std::fprintf(stderr, "%d check(s) failed\n", failures);
     else std::puts("effect pool: instances, events, reuse, loop budget, catalog and graphics descriptors passed");
     return failures ? 1 : 0;
