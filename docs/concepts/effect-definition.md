@@ -1,4 +1,4 @@
-# Visuelle Effekt-Assets (VFX-A.1–A.4)
+# Visuelle Effekt-Assets (VFX-A.1–A.5)
 
 **Partikel und Licht werden in der Forward-Laufzeit dargestellt; der grafische Effekt-Baukasten folgt.**
 Ein Effekt ist ein genreunabhängiges Rezept, das die Play-Ansicht und die
@@ -81,9 +81,9 @@ Sortierartefakte zeigen. Die Texturanbindung bleibt ein separater Schritt.
 Version, unbekannte oder doppelte JSON-Felder, ungültige IDs, nicht endliche
 Zahlen, fehlende Referenzen sowie Sound-/Grafik-Verwechslungen werden abgelehnt.
 Verschachtelte VFX-Rezepte sind noch nicht unterstützt. Die Datei ist auf
-1 MiB begrenzt. Der visuelle Dateityp wird erst durch künftige Renderer-Adapter
-spezifischer geprüft; die Dokumentprüfung dekodiert keine Texturen, Meshes
-oder Sounds. Die Speicherfunktion nutzt den vorhandenen Projektpfad- und
+1 MiB begrenzt. Der normale Quellen-Loader prüft noch keine visuellen Dateitypen;
+der optionale AssetDatabase-Adapter prüft die passenden Importtypen (siehe unten).
+Die Dokumentprüfung dekodiert keine Texturen, Meshes oder Sounds. Die Speicherfunktion nutzt den vorhandenen Projektpfad- und
 atomaren Dokument-Schreibmechanismus. Die Manifest-Datei wird nicht verändert.
 
 ## API und Zeitsteuerung
@@ -172,6 +172,44 @@ kann beim ersten Start optional beliebige Rezepte mit expliziter XYZ-Position
 auslösen. Dies ist noch keine automatische Spielregel-/Animationsbindung und
 schreibt weder Level noch Spielstand. Siehe das [Tutorial](../tutorials/29-effekte-ausprobieren.md).
 
+### Importierte Assets (VFX-A.5)
+
+`project::loadImportedEffectCatalog` verwendet die vorhandene Graphics-
+`AssetDatabase`, keine zweite Datenbank. Die stabile Manifest-ID bleibt im
+Rezept; der Adapter löst sie über den Projektpfad zum eindeutigen
+Graphics-AssetRecord und seinen abgeleiteten Bytes auf. Partikel/Trail/Decal
+akzeptieren importierte Texturen (PNG/JPG), Meshes glTF/GLB und Sound die
+registrierten Sounddateien. Ein Licht hat keine Dateireferenz.
+
+Ein vorhandener Cache muss bereits mit `scan()` und `importChanged()`
+aktualisiert worden sein. Katalog-Laden löst **keinen Import** aus. Es prüft
+reguläre Dateien innerhalb des Projekts, stabile IDs, Importfehler, die
+Dateigröße und den Quell-Content-Hash der gepinnten Graphics-Version (auch
+bei unveränderter Dateigröße), die vom Importer gemeldeten Quelldateien
+sowie die abgeleiteten Dateien. Das Rezept selbst muss bytegenau mit seiner
+Quelle übereinstimmen. Maximal 64 MiB pro referenzierter Datei und 128 MiB
+Quell- bzw. abgeleitete Daten insgesamt pro Ladevorgang; Rezepte maximal 1 MiB.
+Der Hash ist ein Aktualitätsindikator, keine kryptografische Integritätsprüfung;
+der lokale Cache muss vertrauenswürdig sein. Eine beliebig manipulierte
+Derived-Datei wird nicht als authentifiziert betrachtet. Textur-/Mesh-/Sound-
+Adapter müssen ihr Format beim späteren Dekodieren zusätzlich validieren.
+Keine gleichzeitigen Änderungen während des Ladevorgangs.
+
+`EffectPool::loadImportedCatalog` veröffentlicht den Katalog erst nach
+vollständigem Erfolg; alle Instanzen teilen einen unveränderlichen Snapshot.
+`EffectLayerView::importedAsset` ist ein geliehener Zeiger auf die importierten
+Daten oder null, nur während des Callbacks gültig. Datenbank und Cache-Dateien
+können nach dem Ladevorgang geschlossen werden. Der bestehende Quellenmodus
+und Export bleiben unverändert. Player und Editor akzeptieren explizit
+`--effect-cache`, der eine bereits bestehende `cache/assetdb.json` und
+`cache/derived` erwartet und bei Fehlern nicht still auf andere Daten ausweicht.
+Keine fehlenden Cache-Verzeichnisse oder Sidecars werden erzeugt.
+
+Die vorhandenen Billboards zeigen weiterhin die Rezeptfarbe: importierte
+Texturbilder, Meshes und Sound werden hier **noch nicht** dargestellt oder
+abgespielt. Ein grafischer Import-/Refresh-Workflow folgt später. Siehe
+[Tutorial 31](../tutorials/31-effekt-assets.md).
+
 ## Nachweise und Grenzen
 
 - Unit-Test `project_effect_definition`: JSON-Roundtrip, Fehlerfälle,
@@ -193,7 +231,7 @@ schreibt weder Level noch Spielstand. Siehe das [Tutorial](../tutorials/29-effek
   Generation, Systembudget, kein GL-Fehler (GL 4.5 / 3.3 / 3.1).
 - Zwei echte Framebuffer-Aufnahmen von Player und Editor im Tutorial.
 - Grenzen: Flammen, Alpha-Rauch und Bewegungsstreifen verwenden vorhandene
-  FuhGlGraphics-Billboards. Sprite-Assets bzw. Texturen aus der AssetDatabase,
+  FuhGlGraphics-Billboards. Die Darstellung importierter Sprite-Assets bzw. Texturen,
   Trails, Meshes, Decals und Sound
   sowie Soft-Particle-Fade, HDR-Bloom und freie visuelle Autorenwerkzeuge
   sind in der Engine-Anbindung noch nicht implementiert.

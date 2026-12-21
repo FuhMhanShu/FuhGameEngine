@@ -114,6 +114,21 @@ vfx_specialized = capture("vfx-emitter-editor",
 assert sum(a != b for a, b in zip(vfx_baseline, vfx_specialized)) > 300, "Specialized emitters did not render"
 assert vfx_level.read_bytes() == vfx_authored
 
+# The explicit cache mode reads a disposable copy prepared by the real
+# Graphics AssetDatabase; neither the index nor any authored file is changed.
+vfx_import = destination / "vfx-import-demo"
+if vfx_import.exists():
+    shutil.rmtree(vfx_import)
+subprocess.run([str(editor.parent / "effect_assets_test"), "--prepare-demo",
+                str(vfx_project), str(vfx_import)], check=True, timeout=60)
+vfx_index = vfx_import / "cache/assetdb.json"
+vfx_index_before = vfx_index.read_bytes()
+vfx_import_visible = capture("vfx-import-editor", [*vfx_start, *vfx_tick],
+                             extra=["--effect-cache"], folder=vfx_import,
+                             expect='"effectsActive":2')
+assert sum(a != b for a, b in zip(vfx_baseline, vfx_import_visible)) > 300, "Imported catalog did not render"
+assert vfx_index.read_bytes() == vfx_index_before and (vfx_import / "levels/workshop.json").read_bytes() == vfx_authored
+
 initial = capture("m3-editor-shell", [])
 edited = capture("m3-editor-ai", ['level_select {"id":"platform"}',
                                "level_set_transform " + json.dumps(transform, separators=(",", ":"))])

@@ -1,0 +1,52 @@
+# Tutorial 31: Effekt-Assets und der Importcache
+
+Für normale Spiele ändert sich nichts. Öffne deine VFX-Werkstatt wie in
+Tutorial 30: `Spielen` lädt die `.vfx.json`-Rezepte aus deinem Projekt. Du
+brauchst keinen Importcache. Der Export enthält weiterhin die Quelldateien.
+
+## Für Entwickler: vorbereitete Assets testen
+
+Die Engine kann jetzt zusätzlich den vorhandenen FuhGlGraphics-Importcache
+lesen. Das ist zunächst ein bewusst gewählter Diagnosemodus. Er zeigt, dass
+Editor und Player dieselben stabilen Asset-Referenzen verwenden, ohne beim
+Spielen den Projektordner zu verändern. Ein grafischer Import-Knopf folgt.
+
+Nach dem Build (vom Repository aus) erzeuge eine **neue Testkopie** der
+Werkstatt. Das Testprogramm legt nur in dieser Kopie einen realen
+AssetDatabase-Index und die abgeleiteten Daten an:
+
+```sh
+./build/effect_assets_test --prepare-demo examples/vfx_demo build/vfx-import-demo
+./build/fuhgame_player build/vfx-import-demo --effect-cache --effect embers -1.6 0.55 -5 --effect magic 1.6 0.55 -5
+```
+
+![Echte Player-Vorschau mit dem vorhandenen Importcache](../images/tutorial/vfx-import-player.png)
+
+Starte den Editor mit demselben Cache:
+
+```sh
+./build/fuhgame_editor build/vfx-import-demo --effect-cache
+```
+
+Klicke **Spielen**, starte die Effekte wie in Tutorial 29 und pausiere.
+
+![Echte Editor-Vorschau mit dem vorhandenen Importcache](../images/tutorial/vfx-import-editor.png)
+
+Die Testkopie enthält ein kleines importiertes Textur-Asset, das beide
+Rezepte referenzieren. Die Anzeige verwendet noch die normalen
+Partikelbillboards; sie demonstriert **nicht** das Rendering dieser Textur.
+Bei einem fehlenden oder veralteten Cache wird der Diagnosemodus mit einem
+verständlichen Fehler abgebrochen, statt heimlich andere Daten zu laden.
+Ändere das Originalrezept und aktualisiere den Cache mit der vorhandenen
+Graphics-Importpipeline, bevor du den Diagnosemodus erneut startest.
+
+## Was passiert im Code?
+
+Die Manifest-IDs bleiben gleich. Ein Aufruf von
+`runtime::EffectPool::loadImportedCatalog` löst sie über die bereits
+importierte `AssetDatabase` auf, prüft die Quellen und macht pro Projekt
+einen begrenzten, unveränderlichen Snapshot. Zwei Effekte können dieselben
+importierten Bytes teilen. Kein GL-Upload, keine Audio-Wiedergabe und kein
+Schreiben an Projektdateien geschieht beim Laden.
+
+[Technisches Rezeptformat und Grenzen](../concepts/effect-definition.md#importierte-assets-vfx-a5)

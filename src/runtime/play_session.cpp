@@ -329,7 +329,8 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
     // Keep existing callers with synthetic, VFX-free manifests compatible.
     if (std::any_of(manifest.assets.begin(), manifest.assets.end(), [](const auto& asset) {
             return project::isEffectPath(asset.path);
-        }) && !effects_.loadCatalog(root, manifest, error)) {
+        }) && !(useImportedEffectCache_ ? effects_.loadImportedCatalog(root, manifest, error) :
+                                         effects_.loadCatalog(root, manifest, error))) {
         stop();
         return false;
     }

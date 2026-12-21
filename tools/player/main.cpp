@@ -83,6 +83,7 @@ struct GameRun {
     runtime::GameState* state = nullptr;
     std::string startAt;                            ///< placement of a level_load ("" = "spawn")
     std::optional<runtime::LevelLoadRequest> next;  ///< set when a rule switches levels
+    bool useImportedEffectCache = false;           ///< Explicit diagnostic mode, not a requirement for exports.
 };
 
 // An explicit preview is a runtime-only spawn, not a saved level component.
@@ -356,9 +357,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     effects.setSink(&effectParticles);
     if (std::any_of(manifest.assets.begin(), manifest.assets.end(), [](const auto& asset) {
             return project::isEffectPath(asset.path);
-        }) && !effects.loadCatalog(root, manifest, error)) {
+        }) && !(run.useImportedEffectCache ? effects.loadImportedCatalog(root, manifest, error) :
+                                            effects.loadCatalog(root, manifest, error))) {
         std::cerr << "Cannot load effects: " << error << '\n'; return 1;
     }
+    if (run.useImportedEffectCache && effects.recipeCount())
+        std::cout << "VFX: loaded " << effects.recipeCount() << " recipes from existing import cache\n";
     for (const auto& preview : previews) {
         runtime::EffectHandle handle;
         if (!effects.start(preview.asset, preview.position, handle, error)) {
@@ -642,10 +646,12 @@ int main(int argc, char** argv) {
     bool once = false;
     std::string screenshot, menuShot, firstLevel; // firstLevel: --level ID (test another level of the game)
     bool badArguments = false;
+    bool useImportedEffectCache = false;
     std::vector<EffectPreview> previews;
     for (int index = 1; index < argc; ++index) {
         const std::string_view argument = argv[index];
         if (argument == "--once") once = true;
+        else if (argument == "--effect-cache") useImportedEffectCache = true;
         else if (argument == "--screenshot" && index + 1 < argc) { once = true; screenshot = argv[++index]; }
         else if (argument == "--menu" && index + 1 < argc && (std::string_view(argv[index + 1]) == "title" ||
                  std::string_view(argv[index + 1]) == "pause")) menuShot = argv[++index];
@@ -674,7 +680,7 @@ int main(int argc, char** argv) {
         if (std::filesystem::is_regular_file(game / "project.json", ignored)) root = game;
     }
     if (badArguments || (!menuShot.empty() && !once)) badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--once] [--screenshot FILE.ppm] [--menu title|pause] [--level ID] [--effect ASSET X Y Z]\n"
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--effect-cache] [--once] [--screenshot FILE.ppm] [--menu title|pause] [--level ID] [--effect ASSET X Y Z]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.
@@ -692,6 +698,7 @@ int main(int argc, char** argv) {
                            << " items, " << gameProject.game.logic.rules.size() << " game rules\n";
     runtime::GameState gameState;
     GameRun run;
+    run.useImportedEffectCache = useImportedEffectCache;
     if (hasGame) { run.game = &gameProject.game; run.state = &gameState; gameState.reset(gameProject.game); }
 
     // One prepared level: its document, geo world (or flat ground) and dungeon.

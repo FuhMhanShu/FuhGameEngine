@@ -4449,16 +4449,18 @@ int main(int argc, char** argv) {
 #endif
     }
     if (argc >= 2 && std::string(argv[1]) == "--mcp") {
-        if (argc != 3 || !session.open(argv[2],error)) { std::cerr << error << '\n'; return 2; }
+        const bool imported = argc == 4 && std::string(argv[3]) == "--effect-cache";
+        if ((argc != 3 && !imported) || !session.open(argv[2],error)) { std::cerr << error << '\n'; return 2; }
+        session.play().setUseImportedEffectCache(imported);
         ed::serveMcp(session,std::cin,std::cout); return 0;
     }
     session.play().setAudio(true); // the window plays "audio.source" sounds (MCP stays silent)
     if (argc >= 2 && (std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h")) {
         std::cerr << "Usage: fuhgame_editor [PROJECT_DIR] [--new FOLDER [--name NAME] [--template leer|dungeon]] [--projects DIR]\n"
-                     "       [--size WIDTH HEIGHT] [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL]\n"
+                     "       [--effect-cache] [--size WIDTH HEIGHT] [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL]\n"
                      "       [--room N] [--rule N] [--view-click X Y] [--view-orbit DX DY] [--view-pan DX DY] [--view-zoom STEPS]\n"
                      "       [--joint-select first|second|kind|axis|pivot|motor|servo-joint|servo-trigger|servo-phase ROW] [--joint-offset X|Y|Z VALUE] [--servo-value target|speed|effort|rule VALUE] [--spring-value stiffness|damping|equilibrium VALUE] [--break-value force|torque VALUE] [--body-value mass|bounce|friction VALUE]\n"
-                     "       [--object-click ID] [--gizmo-drag X|Y|Z|Alle AMOUNT] [--gizmo-cancel X|Y|Z|Alle AMOUNT]  OR  --mcp PROJECT_DIR\n"
+                     "       [--object-click ID] [--gizmo-drag X|Y|Z|Alle AMOUNT] [--gizmo-cancel X|Y|Z|Alle AMOUNT]  OR  --mcp PROJECT_DIR [--effect-cache]\n"
                      "       [--resize-from WINDOW_W WINDOW_H FRAMEBUFFER_W FRAMEBUFFER_H] (repeatable, screenshot only)\n"
                      "Without PROJECT_DIR the start screen creates or opens a project.\n";
         return 0;
@@ -4483,6 +4485,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--screenshot" && i+1 < argc) screenshot = argv[++i];
+        else if (arg == "--effect-cache") session.play().setUseImportedEffectCache(true);
         else if (arg == "--size" && i+2 < argc) {
             if (!parseDimension(argv[i+1], outputWidth) || !parseDimension(argv[i+2], outputHeight)) {
                 std::cerr << "--size requires width and height in 1..8192\n"; return 2;
