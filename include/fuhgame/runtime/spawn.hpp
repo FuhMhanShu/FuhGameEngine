@@ -35,6 +35,11 @@ struct VariableRequest {
     double add = 0.0;
 };
 
+/// A letter key was pressed ("key.n"). Created by the host; the module destroys it.
+struct Command {
+    std::string name;
+};
+
 /// Pay from a rule variable, all or nothing. The host answers with `Spent`.
 struct SpendRequest {
     std::string id;       ///< returned in the answer

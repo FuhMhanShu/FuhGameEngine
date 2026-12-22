@@ -245,7 +245,8 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
 ## Bezahlen (TD-06, erster Teil)
 
 `runtime::SpendRequest` zieht nur ab, wenn genug da ist, und antwortet mit `Spent`.
-`--pick A,B` klickt Ziele nacheinander. Offen: Schaltflächen im Player, Bauvorschau, Touch.
+`--pick A,B` klickt Ziele nacheinander (`wait:N` wartet N Ticks,
+`key:n` drückt eine Taste). Buchstabentasten erreichen das Modul als `runtime::Command`. Offen: Schaltflächen im Player, Bauvorschau, Touch.
 
 ## Strategiekamera und Auswahl (TD-03, erster Teil)
 
