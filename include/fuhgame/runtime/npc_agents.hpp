@@ -96,6 +96,8 @@ public:
         bool removed = false;               ///< free slot, neither moves nor touches
         std::vector<fuhgl::math::Vec3> route; ///< goals in order; ignores the player while set
         std::size_t routeLeg = 0;           ///< next goal; route.size() = arrived
+        float health = 0.f;                 ///< 0 or less: cannot be attacked
+        bool defeated = false;              ///< lies still until removed
         std::vector<fuhgl::math::Vec3> path;
         std::size_t next = 0;               ///< next path point
         int replan = 0;                     ///< ticks until the path is planned again
@@ -113,6 +115,9 @@ public:
     /// with the same settings is reused; `index` is the slot taken.
     bool add(const project::PlacedNpc& placed, std::size_t& index, std::string& error,
              std::vector<fuhgl::math::Vec3> route = {});
+    void setHealth(std::size_t index, float health) { agents_.at(index).health = health; }
+    /// True only for the hit that defeats it.
+    bool damage(const std::string& placement, float amount);
     /// Names of NPCs that reached the end of their route since the last call.
     std::vector<std::string> takeArrivals();
     /// Free the slot of a present NPC; false when there is none with this name.

@@ -23,7 +23,7 @@ node.attach<fuhglgraphics::scene::MeshComponent>().addLodMesh(turm); // statt ad
 - Die Umschaltabstände folgen aus der Größe des Meshes. Eigene setzt `turm.setDistances({40.f, 90.f})`.
 - `turm` muss länger leben als der Knoten.
 - Ohne Grafikkontext, etwa im Test oder Worker: `buildLodChain(daten, 3, 0.35f)`.
-- Passt zu [CSG-Meshes](csg-meshes.md). Der Ritterhelm aus dem Beispiel: 4.424 → 1.548 → 540 Dreiecke
+- Passt zu [CSG-Meshes](csg-meshes.md). Der Ritterhelm aus dem Beispiel: 6.228 → 2.178 → 762 Dreiecke
   (Test `render_csg_mesh`).
 - Einmal beim Laden erzeugen, nie in jedem Bild. Das Vereinfachen kostet Rechenzeit.
 - Nicht für Figuren, deren Mesh sich in jedem Bild verformt (`HumanFigures`).
