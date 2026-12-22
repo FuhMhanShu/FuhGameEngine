@@ -228,6 +228,12 @@ Ein natives Modul legt eine eigene Entity mit `runtime::SpawnRequest` oder `Desp
 an (`<fuhgame/runtime/spawn.hpp>`), der Player führt das nach dem Tick aus. Offen: Editor-Play,
 andere Objekte als NPCs, Rückmeldung an das Modul.
 
+## Laufwege und Spielwerte (TD-04, erster Teil)
+
+`SpawnRequest::route` nennt Ziele in Reihenfolge; am Ende meldet der Player `Arrived`.
+`VariableRequest` ändert eine Regelvariable (z. B. `game.lives`). `--ticks N` simuliert
+N Ticks ohne Fenster. Offen: dynamische Hindernisse, alternative Wege, Editor-Play.
+
 ## Strategiekamera und Auswahl (TD-03, erster Teil)
 
 Ein natives Modul legt `runtime::StrategyView` und je Ziel ein `PickTarget` an

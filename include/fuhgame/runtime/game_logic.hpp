@@ -132,6 +132,8 @@ public:
     std::optional<double> value(const std::string& variable) const;
     /// Debug/MCP: set a variable (clamped). Queues no event until the next tick.
     bool setValue(const std::string& variable, double value);
+    /// Add to a variable in the next step, with its "variable" event; false when unknown.
+    bool addLater(const std::string& variable, double delta);
     bool timerRunning(const std::string& timer) const;
     double timerRemaining(const std::string& timer) const;
     /// How many of an item the player carries (0 for an unknown item).
@@ -176,6 +178,7 @@ private:
                  std::vector<Event>& queue, unsigned& runs, const std::string& eventSource = {});
     bool listens(const std::string& event, const std::string& source) const;
     bool holds(const project::LogicCondition& condition) const;
+    std::vector<std::pair<std::string, double>> added_;
     double* slot(const std::string& variable);
     const double* slot(const std::string& variable) const;
     Timer* timerSlot(const std::string& timer);
