@@ -1,5 +1,6 @@
 // Game rules (M5): level logic document, the deterministic runtime and the
 // editor commands, including a coin hunt that is won in a real play run.
+#include <fuhgame/runtime/spawn.hpp>
 #include <fuhgame/editor/session.hpp>
 #include <fuhgame/project/level.hpp>
 #include <fuhgame/project/level_logic.hpp>
@@ -134,6 +135,25 @@ static void runtimeChecks() {
     CHECK(ticks >= 115 && ticks <= 118); // 2 s minus the 3 ticks before the snapshot
     // A broken snapshot leaves the state alone.
     CHECK(!logic.restore(parse(R"({"values":{}})"), error) && logic.outcome() == runtime::GameOutcome::Lost);
+
+    // Paying is all or nothing (module purchases).
+    {
+        runtime::GameLogic purse;
+        purse.build(coinLogic());
+        entity::Registry registry;
+        CHECK(purse.setValue("coins", 2.0));
+        for (const double cost : {3.0, 2.0, 1.0}) {
+            const auto request = registry.create();
+            registry.emplace<runtime::SpendRequest>(request, runtime::SpendRequest{"buy", "coins", cost});
+            runtime::applySpending(registry, purse);
+            bool paid = false;
+            std::vector<entity::Entity> answers;
+            registry.each<runtime::Spent>([&](entity::Entity e, runtime::Spent& spent) { paid = spent.paid; answers.push_back(e); });
+            for (const auto e : answers) registry.destroy(e);
+            CHECK(answers.size() == 1 && paid == (cost == 2.0));
+        }
+        CHECK(purse.value("coins") == 0.0);
+    }
 
     // Rules that trigger each other in a circle stop at the cascade limit.
     project::LevelLogic loop;

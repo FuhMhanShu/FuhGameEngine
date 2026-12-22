@@ -687,6 +687,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         runtime::takeSpawnRequests(registry, spawns, despawns, variables);
         for (const auto& request : variables)
             if (!logic.addLater(request.variable, request.add)) std::cerr << "Unknown variable " << request.variable << '\n';
+        runtime::applySpending(registry, logic);
         for (const auto& name : npcs.takeArrivals()) {
             const auto event = registry.create();
             registry.emplace<runtime::Arrived>(event, runtime::Arrived{name});
@@ -808,14 +809,22 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     };
     if (once) {
         using namespace std::chrono_literals;
-        for (int tick = 0; tick < onceTicks && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
-        if (!pickTest.empty()) { // --pick ID: the same path as a mouse click on that target
-            float x = 0.f, y = 0.f;
-            for (const auto& sphere : pickSpheres())
-                if (sphere.id == pickTest && hasStrategy && strategy.project(sphere.center, 16.f / 9.f, x, y)) click(x, y, 16.f / 9.f);
-            std::cout << "Picked: " << (selected.empty() ? "nothing" : selected) << '\n';
+        // --pick ID[,ID...]: the same path as mouse clicks, before the simulated ticks.
+        if (!pickTest.empty()) {
             for (int tick = 0; tick < 2 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
+            for (std::size_t start = 0; start <= pickTest.size() && !failed;) {
+                const auto end = std::min(pickTest.find(',', start), pickTest.size());
+                const auto wanted = pickTest.substr(start, end - start);
+                start = end + 1;
+                float x = 0.f, y = 0.f;
+                selected.clear();
+                for (const auto& sphere : pickSpheres())
+                    if (sphere.id == wanted && hasStrategy && strategy.project(sphere.center, 16.f / 9.f, x, y)) click(x, y, 16.f / 9.f);
+                std::cout << "Picked: " << (selected.empty() ? "nothing" : selected) << '\n';
+                for (int tick = 0; tick < 3 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
+            }
         }
+        for (int tick = 0; tick < onceTicks && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
         if (failed || length(playerNode.translation - spawn.state.feet) < 0.5f) { std::cerr << "Player did not move\n"; return 1; }
         if (menuShot == "title") menu.openTitle(manifest.name, canLoad());
         else if (menuShot == "pause") menu.openPause(canLoad(), saveSupported);
