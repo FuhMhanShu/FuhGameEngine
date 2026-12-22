@@ -6,6 +6,11 @@ namespace fuhgame::host {
 using fuhglgraphics::render::Effect;
 
 bool HighQuality::create(int width, int height, std::string& error) {
+    // Below 3.3 the deferred renderer drops every effect, tonemap included: too dark.
+    if (!fuhgl::gl::version().atLeast(3, 3)) {
+        error = "needs OpenGL 3.3";
+        return false;
+    }
     if (!renderer_.create(width, height, 0)) {
         error = renderer_.createError().empty() ? "needs OpenGL 3.3" : renderer_.createError();
         return false;
