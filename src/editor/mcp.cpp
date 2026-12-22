@@ -72,6 +72,12 @@ Json toolCatalog() {
     add("level_list", "List resolved placements and current selection.", empty);
     add("level_select", "Select an existing placement by stable ID.", idSchema);
     add("level_inspect", "Read a placement and its native prefab entity IDs.", idSchema);
+    add("native_inspect", "Read effective authored fields of linked native components on a placement, including kind, bounds and override status. No live ECS mutations.", idSchema);
+    add("native_set_field", "Set an instance-local native module field or null to inherit the prefab/variant again. Schema validated, undoable, no asset changes. Use native_inspect to discover fields.",
+        schema(obj({{"id", id}, {"entity", id}, {"component", id}, {"field", id},
+            {"value", obj({{"type", arr({str("boolean"), str("number"), str("string"), str("array"), str("null")})}})}}),
+            arr({str("id"), str("entity"), str("component"), str("field"), str("value")})));
+
     add("level_set_transform", "Replace a placement's complete local TRS; generated content becomes a hybrid override.", transform);
     add("level_place", "Place a prefab asset as a new authored placement and select it (drag-and-drop uses this). "
         "id is optional (default <prefab>-<n>); TRS defaults to identity.",
@@ -181,7 +187,7 @@ Json toolCatalog() {
             {"minItems", numberValue(3)}, {"maxItems", numberValue(3)}})}, {"radius", number(0.2, 2)},
             {"height", number(0.5, 4)}, {"id", id}, {"translation", triple}}), arrayValue()));
     const auto step = obj({{"type", str("object")}, {"properties", obj({{"tool", obj({{"type", str("string")},
-        {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground"), str("level_place"), str("world_set_dungeon"), str("world_clear"), str("level_set_camera"), str("dungeon_room_override"), str("dungeon_spawn_rules"), str("joint_create"), str("joint_set_geometry"), str("joint_delete"), str("joint_set_motor"), str("joint_set_slider_motor"),str("joint_set_servo"),str("joint_set_spring"),str("joint_set_break"),str("body_set_properties"),str("body_set_collider"),str("body_set_material"),str("material_set_preset")})}})}, {"arguments", obj({{"type", str("object")}})}})},
+        {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground"), str("level_place"), str("world_set_dungeon"), str("world_clear"), str("level_set_camera"), str("dungeon_room_override"), str("dungeon_spawn_rules"), str("joint_create"), str("joint_set_geometry"), str("joint_delete"), str("joint_set_motor"), str("joint_set_slider_motor"),str("joint_set_servo"),str("joint_set_spring"),str("joint_set_break"),str("body_set_properties"),str("body_set_collider"),str("body_set_material"),str("material_set_preset"),str("native_set_field")})}})}, {"arguments", obj({{"type", str("object")}})}})},
         {"required", arr({str("tool")})}, {"additionalProperties", boolean(false)}});
     const auto batch = schema(obj({{"label", obj({{"type", str("string")}, {"maxLength", numberValue(128)}})},
         {"commands", obj({{"type", str("array")}, {"items", step}, {"minItems", numberValue(1)}, {"maxItems", numberValue(64)}})}}),

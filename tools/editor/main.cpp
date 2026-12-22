@@ -373,7 +373,7 @@ public:
             header.tooltip = tabTips[i];
             toolBox_->addPage(static_cast<editor_style::Button&>(header));
         }
-        buildPage_ = 0; buildObjectTab();
+        buildPage_ = 0; buildObjectTab(); buildNativeTab();
         buildPage_ = 1; buildGenerator();
         buildPage_ = 6; buildGeoTab();
         buildPage_ = 2; buildRoomsTab();
@@ -403,6 +403,7 @@ public:
         // grow in both directions but cap vertical expansion to stay compact.
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
+        editor_style::adaptPanel(*nativeTab_, uiRoot);
         for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
@@ -518,7 +519,7 @@ public:
         // Pages scroll below their reference height rather than squeezing rows together.
         toolBox_->minPageHeight = 460.f;
         uiRoot.layout();
-        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, nativeTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -1141,6 +1142,17 @@ private:
     int buildPage_ = 0; ///< tool box page the next tabPanel() goes to
     ui::Button *apply_ = nullptr;
     int tab_ = 0;
+    ui::Panel* nativeTab_ = nullptr;
+    ui::Button *nativeOpen_ = nullptr, *nativeApply_ = nullptr, *nativeReset_ = nullptr;
+    ui::ListBox* nativeList_ = nullptr;
+    ui::Label *nativeDetail_ = nullptr, *nativeStatus_ = nullptr;
+    ui::LineEdit* nativeScalar_ = nullptr;
+    std::array<ui::LineEdit*, 3> nativeVector_{};
+    ui::Checkbox* nativeBoolean_ = nullptr;
+    editor_style::ComboBox* nativeAsset_ = nullptr;
+    Json nativeFields_; ///< Validated authored inspector values, never runtime handles.
+    std::string nativePlacement_;
+    bool loadingNative_ = false;
     ui::Panel* geoTab_ = nullptr;
     ui::LineEdit* geoPlace_ = nullptr;
     ui::Button* geoSearch_ = nullptr;
@@ -1343,6 +1355,7 @@ private:
             session_.call("effect_preview_stop", objectJson(), response, error);
         }
         tab_ = index;
+        nativeTab_->visible = false;
         objectTab_->visible = index == 0; generator_->visible = index == 1; roomsTab_->visible = index == 2;
         thingsTab_->visible = index == 3; gameTab_->visible = index == 4;
         physicsTab_->visible = index == 5;
@@ -1850,8 +1863,131 @@ private:
         snap_->fontScale = 1.f; snap_->tooltip = "Stellt das Objekt genau auf den Boden";
         delete_ = &button(inspector,{182,300,84,28},"Löschen",[this]{ selectionCommand("level_delete"); });
         delete_->fontScale = 1.f; delete_->tooltip = "Entfernt das Objekt (Entf). Rückgängig holt es zurück.";
-        addLabel(inspector,{0,340,266,20},"Teile des Bausteins:",1.f);
+        nativeOpen_ = &button(inspector,{140,334,126,26},"Modulwerte",[this] {
+            objectTab_->visible=false; nativeTab_->visible=true; refreshNative();
+        });
+        nativeOpen_->fontScale=1.f;
+        nativeOpen_->tooltip="Eigene Spielwerte dieses Objekts ändern; der Baustein bleibt unverändert.";
+        addLabel(inspector,{0,340,140,20},"Baustein-Teile:",1.f);
         entities_ = &inspector.add<ui::ListBox>(); entities_->rect = {0,362,266,98}; entities_->fontScale = 1.f; entities_->itemHeight = 20;
+    }
+    /// One schema-driven inspector for every trusted native game module.
+    /// The UI reads native_inspect and writes exclusively via native_set_field.
+    void buildNativeTab() {
+        auto& pane=tabPanel("MODULWERTE");
+        nativeTab_=&pane;
+        button(pane,{0,0,266,28},"Zurück zum Objekt",[this]{
+            nativeTab_->visible=false; objectTab_->visible=true;
+        });
+        addLabel(pane,{0,36,266,20},"Eigenschaft auswählen:",1.f);
+        nativeList_=&pane.add<ui::ListBox>();
+        nativeList_->rect={0,60,266,106}; nativeList_->fontScale=1.f; nativeList_->itemHeight=23;
+        nativeDetail_=&addLabel(pane,{0,174,266,60},"",1.f);
+        nativeDetail_->wrap=true;
+        nativeScalar_=&pane.add<ui::LineEdit>();
+        nativeScalar_->rect={0,240,266,30}; nativeScalar_->maxLength=4096; nativeScalar_->selectAllOnFocus=true;
+        for (int axis=0;axis<3;++axis) {
+            auto& field=pane.add<ui::LineEdit>();
+            field.rect={float(axis*90),240,86,30}; field.maxLength=32; field.selectAllOnFocus=true;
+            field.tooltip=std::string(1,"XYZ"[axis]); nativeVector_[axis]=&field;
+        }
+        nativeBoolean_=&pane.add<ui::Checkbox>();
+        nativeBoolean_->rect={0,240,266,30}; nativeBoolean_->label="Aktiv"; nativeBoolean_->fontScale=1.f;
+        nativeAsset_=&pane.add<editor_style::ComboBox>();
+        nativeAsset_->rect={0,240,266,30}; nativeAsset_->itemHeight=22;
+        nativeApply_=&button(pane,{0,280,266,30},"Wert übernehmen",[this]{ applyNative(false); });
+        nativeReset_=&button(pane,{0,318,266,30},"Bausteinwert verwenden",[this]{ applyNative(true); });
+        nativeReset_->fontScale=1.f;
+        nativeStatus_=&addLabel(pane,{0,360,266,65},"",1.f); nativeStatus_->wrap=true;
+        nativeList_->selected.onChanged().connect([this]{ if(!loadingNative_) loadNativeField(); });
+    }
+    void refreshNative() {
+        const auto placement=session_.selection();
+        int oldRow=placement==nativePlacement_ ? nativeList_->selected.get() : 0;
+        nativePlacement_=placement;
+        Json response; std::string error; auto args=objectJson();
+        args.obj["id"]=stringJson(placement);
+        nativeFields_=Json{};
+        if (!placement.empty() && session_.call("native_inspect",args,response,error))
+            nativeFields_=response.at("fields");
+        loadingNative_=true;
+        nativeList_->items.clear();
+        for (const auto& field:nativeFields_.arr)
+            nativeList_->items.push_back(field.at("field").str + (field.at("overridden").asBool() ? " *" : ""));
+        nativeOpen_->visible=!nativeFields_.arr.empty();
+        nativeList_->selected=nativeFields_.arr.empty() ? -1 : std::max(0,std::min(oldRow,int(nativeFields_.arr.size())-1));
+        loadingNative_=false;
+        loadNativeField();
+    }
+    void loadNativeField() {
+        const auto row=nativeList_->selected.get();
+        const bool present=row>=0 && std::size_t(row)<nativeFields_.arr.size();
+        nativeScalar_->visible=nativeBoolean_->visible=nativeAsset_->visible=false;
+        for(auto* field:nativeVector_) field->visible=false;
+        nativeApply_->enabled=present; nativeReset_->enabled=false;
+        if(!present) {
+            nativeDetail_->text="Keine eigenen Modulwerte am gewählten Objekt.";
+            nativeStatus_->text=""; return;
+        }
+        const auto& field=nativeFields_.arr[std::size_t(row)];
+        const auto& kind=field.at("kind").str;
+        const auto& value=field.at("value");
+        const auto title=field.at("entity").str+" / "+field.at("component").str;
+        nativeDetail_->text=title+"\n"+field.at("field").str;
+        std::string range;
+        if (field.at("minimum").isNumber()) range+="Min: "+numberText(field.at("minimum").number)+"  ";
+        if (field.at("maximum").isNumber()) range+="Max: "+numberText(field.at("maximum").number);
+        const bool overridden=field.at("overridden").asBool();
+        nativeStatus_->text=(overridden ? "Eigener Wert. " : "Vom Baustein geerbt. ")+range;
+        nativeReset_->enabled=overridden;
+        if(kind=="boolean") { nativeBoolean_->visible=true; nativeBoolean_->checked=value.asBool(); }
+        else if(kind=="vec3") {
+            for(int axis=0;axis<3;++axis) {
+                nativeVector_[axis]->visible=true;
+                nativeVector_[axis]->text=io::writeJson(value.arr[std::size_t(axis)],0);
+            }
+        } else if(kind=="asset") {
+            nativeAsset_->visible=true; nativeAsset_->items.clear();
+            int selected=-1;
+            for(const auto& asset:session_.manifest().assets) {
+                if(asset.id==value.str) selected=int(nativeAsset_->items.size());
+                nativeAsset_->items.push_back(asset.id);
+            }
+            nativeAsset_->selected=selected;
+        } else {
+            nativeScalar_->visible=true;
+            nativeScalar_->text=kind=="string" ? value.str : io::writeJson(value,0);
+        }
+    }
+    void applyNative(bool reset) {
+        const auto row=nativeList_->selected.get();
+        if(row<0 || std::size_t(row)>=nativeFields_.arr.size()) return;
+        const auto field=nativeFields_.arr[std::size_t(row)];
+        const auto& kind=field.at("kind").str;
+        Json value;
+        if(!reset) {
+            if(kind=="boolean") { value.type=Json::Type::Bool;value.boolean=nativeBoolean_->checked.get(); }
+            else if(kind=="string") value=stringJson(nativeScalar_->text.get());
+            else if(kind=="asset") {
+                const auto asset=nativeAsset_->selected.get();
+                if(asset<0 || std::size_t(asset)>=nativeAsset_->items.size()) { say("Bitte einen Baustein auswählen.");return; }
+                value=stringJson(nativeAsset_->items[std::size_t(asset)]);
+            } else if(kind=="vec3") {
+                value.type=Json::Type::Array;
+                for(auto* coordinate:nativeVector_) {
+                    Json number;
+                    if(!io::parseJson(coordinate->text.get(),number)||!number.isNumber()) { say("Bitte drei Zahlen eingeben.");return; }
+                    value.arr.push_back(number);
+                }
+            } else if(!io::parseJson(nativeScalar_->text.get(),value)||!value.isNumber()) {
+                say("Bitte eine Zahl eingeben.");return;
+            }
+        }
+        auto args=objectJson();
+        args.obj["id"]=stringJson(nativePlacement_);
+        for(const auto* key:{"entity","component","field"}) args.obj[key]=field.at(key);
+        args.obj["value"]=std::move(value);
+        invoke("native_set_field",args);
     }
     void buildGenerator() {
         auto& g = tabPanel("WELT BAUEN");
@@ -4775,6 +4911,7 @@ private:
     }
     /// Plain-language confirmation of a UI action (the console shows raw JSON).
     std::string friendly(const std::string& name, const Json& result) const {
+        if (name == "native_set_field") return result.at("value").isNull() ? "Bausteinwert wiederhergestellt." : "Modulwert übernommen. Spiele zum Testen.";
         if (name == "body_set_collider") return result.at("collider").isNull() ? "Bausteinform wiederhergestellt." : "Kollisionsform übernommen. Spiele zum Testen.";
         if (name == "body_set_properties") return result.at("properties").isNull() ? "Bausteinwerte wiederhergestellt." : "Physik geändert - nur für diesen Körper. Drück Spielen und probiere es aus.";
         if (name == "joint_create") return "Verbunden! Drück Spielen und probiere es aus.";
@@ -4858,6 +4995,7 @@ private:
         refreshServos();
         refreshBreaks();
         refreshPhysics();
+        refreshNative();
         refreshLogic();
         if (effectTab_->visible || effectStructureTab_->visible || effectTimelineTab_->visible) refreshEffectTab();
         Json info; std::string error;

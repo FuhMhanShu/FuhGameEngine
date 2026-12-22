@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <random>
 #include <stdexcept>
@@ -27,9 +28,20 @@ project::NativeModule counterModule(const std::shared_ptr<std::vector<int>>& obs
     Json initial;
     initial.type = Json::Type::Number;
     initial.number = 5;
+    Json enabled, speed, title, offset, asset;
+    fuhglgraphics::io::parseJson("true", enabled);
+    fuhglgraphics::io::parseJson("1.5", speed);
+    fuhglgraphics::io::parseJson(R"("Counter")", title);
+    fuhglgraphics::io::parseJson("[1,2,3]", offset);
+    fuhglgraphics::io::parseJson(R"("counter")", asset);
     project::NativeModule module;
     module.id = "native.example-counter";
-    module.components.push_back({{"example.counter", 1, {{"initial", project::FieldKind::Integer, initial, 0.0, 100.0}}},
+    module.components.push_back({{"example.counter", 1, {{"initial", project::FieldKind::Integer, initial, 0.0, 100.0},
+        {"enabled", project::FieldKind::Boolean, enabled},
+        {"speed", project::FieldKind::Number, speed, 0.0, 10.0},
+        {"title", project::FieldKind::String, title},
+        {"offset", project::FieldKind::Vec3, offset, -10.0, 10.0},
+        {"asset", project::FieldKind::AssetId, asset}}},
         [](entity::Registry& registry, entity::Entity handle, const Json& fields, std::string&) {
             return registry.emplace<Counter>(handle, Counter{int(fields.at("initial").number)}) != nullptr;
         }});
@@ -75,6 +87,11 @@ int main() {
         prefab << R"({"formatVersion":1,"id":"counter","entities":[{"id":"root","parent":null,"components":[{"type":"example.counter","version":1,"fields":{}}]}]})";
         CHECK(bool(prefab));
     }
+    {
+        std::ofstream variant(root / "prefabs/variant.json");
+        variant << R"({"formatVersion":1,"id":"variant","basePrefabId":"counter","overrides":[{"entityId":"root","componentType":"example.counter","fieldId":"initial","value":11}]})";
+        CHECK(bool(variant));
+    }
     project::Manifest manifest;
     manifest.projectId = "external-counter";
     manifest.name = "External counter";
@@ -84,6 +101,9 @@ int main() {
     project::AssetReference asset;
     asset.id = "counter"; asset.path = "prefabs/counter.json";
     manifest.assets.push_back(asset);
+    project::AssetReference variantAsset;
+    variantAsset.id = "variant"; variantAsset.path = "prefabs/variant.json";
+    manifest.assets.push_back(variantAsset);
     project::LevelDocument level;
     level.id = "start";
     project::LevelPlacement placement;
@@ -130,6 +150,84 @@ int main() {
     game.stop();
     CHECK(game.start(root, manifest, level, {}, nullptr, error) && game.nativeHudLines() == std::vector<std::string>{"Ticks: 5"});
     CHECK(game.step(runtime::PlaySession::fixedStep, {}, error) && observations->back() == 6);
+
+    // The inspector resolves normalized defaults and per-instance overrides
+    // using the same schema and materializer as the actual gameplay host.
+    CHECK(authoring.console(R"(native_inspect {"id":"counter-1"})", response, error));
+    CHECK(response.at("fields").arr.size() == 6 &&
+        response.at("fields").arr[0].at("value").number == 5 &&
+        !response.at("fields").arr[0].at("overridden").asBool());
+    const auto setReply = editor::handleMcpLine(authoring,
+        R"({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"native_set_field","arguments":{"id":"counter-1","entity":"root","component":"example.counter","field":"initial","value":25}}})");
+    CHECK(fuhglgraphics::io::parseJson(setReply,response) && !response.at("result").at("isError").asBool() && authoring.dirty());
+    const auto inspectedValue = [&] {
+        Json info;
+        if (!authoring.console(R"(native_inspect {"id":"counter-1"})", info, error)) return -1.0;
+        return info.at("fields").arr[0].at("value").number;
+    };
+    CHECK(inspectedValue() == 25);
+    for (const auto* invalid : {
+        R"(native_set_field {"id":"counter-1","entity":"root","component":"example.counter","field":"initial","value":101})",
+        R"(native_set_field {"id":"counter-1","entity":"root","component":"example.counter","field":"initial","value":1.5})",
+        R"(native_set_field {"id":"counter-1","entity":"root","component":"example.counter","field":"unknown","value":1})",
+        R"(native_set_field {"id":"counter-1","entity":"missing","component":"example.counter","field":"initial","value":1})",
+        R"(native_set_field {"id":"counter-1","entity":"root","component":"scene.transform","field":"translation","value":[1,2,3]})",
+        R"(native_set_field {"id":"counter-1","entity":"root","component":"example.counter","field":"asset","value":"missing"})",
+        R"(native_set_field {"id":"counter-1","entity":"root","component":"example.counter","field":"offset","value":[1,2]})",
+        R"(native_set_field {"id":"counter-1","entity":"root","component":"example.counter","field":"enabled","value":1})"}) {
+        CHECK(!authoring.console(invalid, response, error));
+        CHECK(inspectedValue() == 25);
+    }
+    CHECK(authoring.console("command_undo", response, error) && inspectedValue() == 5 && !authoring.dirty());
+    CHECK(authoring.console("command_redo", response, error) && inspectedValue() == 25);
+    CHECK(authoring.console("game_play", response, error) &&
+        authoring.play().nativeHudLines() == std::vector<std::string>{"Ticks: 25"});
+    CHECK(authoring.console(R"(native_set_field {"id":"counter-1","entity":"root","component":"example.counter","field":"initial","value":null})", response, error) &&
+        inspectedValue() == 5 && authoring.play().nativeHudLines() == std::vector<std::string>{"Ticks: 25"});
+    CHECK(authoring.console("game_stop", response, error));
+    CHECK(authoring.console("command_undo", response, error) && inspectedValue() == 25);
+    CHECK(authoring.console(R"(level_place {"id":"variant-copy","prefabAsset":"counter","variantAsset":"variant"})", response, error));
+    CHECK(authoring.console(R"(native_inspect {"id":"variant-copy"})", response, error) &&
+        response.at("fields").arr[0].at("value").number == 11);
+    CHECK(authoring.console(R"(native_set_field {"id":"variant-copy","entity":"root","component":"example.counter","field":"initial","value":30})", response, error));
+    CHECK(authoring.console(R"(native_set_field {"id":"variant-copy","entity":"root","component":"example.counter","field":"initial","value":null})", response, error));
+    CHECK(authoring.console(R"(native_inspect {"id":"variant-copy"})", response, error) &&
+        response.at("fields").arr[0].at("value").number == 11 && !response.at("fields").arr[0].at("overridden").asBool());
+    CHECK(inspectedValue() == 25);
+    // All supported field types go through the same command transaction.
+    CHECK(authoring.console(R"(command_batch {"commands":[
+        {"tool":"native_set_field","arguments":{"id":"counter-1","entity":"root","component":"example.counter","field":"enabled","value":false}},
+        {"tool":"native_set_field","arguments":{"id":"counter-1","entity":"root","component":"example.counter","field":"speed","value":2.25}},
+        {"tool":"native_set_field","arguments":{"id":"counter-1","entity":"root","component":"example.counter","field":"title","value":"Tower"}},
+        {"tool":"native_set_field","arguments":{"id":"counter-1","entity":"root","component":"example.counter","field":"offset","value":[4,5,6]}},
+        {"tool":"native_set_field","arguments":{"id":"counter-1","entity":"root","component":"example.counter","field":"asset","value":"variant"}}
+    ]})", response, error));
+    CHECK(authoring.console(R"(native_inspect {"id":"counter-1"})", response, error));
+    CHECK(!response.at("fields").arr[1].at("value").asBool() &&
+        response.at("fields").arr[2].at("value").number == 2.25 &&
+        response.at("fields").arr[3].at("value").str == "Tower" &&
+        response.at("fields").arr[4].at("value").arr[2].number == 6 &&
+        response.at("fields").arr[5].at("value").str == "variant");
+    CHECK(authoring.console("command_undo", response, error));
+    CHECK(authoring.console(R"(native_inspect {"id":"counter-1"})", response, error) &&
+        response.at("fields").arr[1].at("value").asBool() &&
+        response.at("fields").arr[5].at("value").str == "counter");
+    CHECK(authoring.console(R"(level_duplicate {"id":"counter-1","newId":"copy"})", response, error));
+    CHECK(authoring.console(R"(native_inspect {"id":"copy"})", response, error) &&
+        response.at("fields").arr[0].at("value").number == 25);
+    CHECK(authoring.console("command_undo", response, error));
+    CHECK(authoring.console("project_save", response, error) && !authoring.dirty());
+    editor::Session reopened(catalog);
+    CHECK(reopened.open(root, error));
+    CHECK(reopened.console(R"(native_inspect {"id":"counter-1"})", response, error) &&
+        response.at("fields").arr[0].at("value").number == 25);
+    CHECK(reopened.console("game_play", response, error));
+    CHECK(reopened.play().nativeHudLines() == std::vector<std::string>({"Ticks: 25", "Ticks: 11"}));
+    CHECK(reopened.console("game_stop", response, error));
+    // The on-disk prefab itself was never modified.
+    std::ifstream sourcePrefab(root / "prefabs/counter.json");
+    std::string sourceText((std::istreambuf_iterator<char>(sourcePrefab)), {});
+    CHECK(sourceText.find("\"fields\":{}") != std::string::npos);
 
     // A throwing native callback fails closed; no partly advanced run remains.
     auto badModule = counterModule(observations);

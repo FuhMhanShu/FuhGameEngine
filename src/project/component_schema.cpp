@@ -51,7 +51,7 @@ bool validKind(FieldKind kind) {
 }
 } // namespace
 
-bool ComponentSchemas::add(ComponentSchema schema, ComponentFactory factory, std::string& error) {
+bool ComponentSchemas::add(ComponentSchema schema, ComponentFactory factory, std::string& error, bool nativeModule) {
     error.clear();
     if (!validId(schema.id) || schema.version < 1 || schema.fields.size() > 256)
         return fail(error, "Invalid component schema");
@@ -70,13 +70,18 @@ bool ComponentSchemas::add(ComponentSchema schema, ComponentFactory factory, std
             return fail(error, "Invalid field default: " + field.id);
     }
     const auto id = schema.id;
-    entries_.emplace(id, Entry{std::move(schema), std::move(factory)});
+    entries_.emplace(id, Entry{std::move(schema), std::move(factory), nativeModule});
     return true;
 }
 
 const ComponentSchema* ComponentSchemas::find(const std::string& id) const noexcept {
     const auto found = entries_.find(id);
     return found == entries_.end() ? nullptr : &found->second.schema;
+}
+
+bool ComponentSchemas::isNativeModule(const std::string& id) const noexcept {
+    const auto found = entries_.find(id);
+    return found != entries_.end() && found->second.nativeModule;
 }
 
 const ComponentFactory* ComponentSchemas::factory(const std::string& id) const noexcept {

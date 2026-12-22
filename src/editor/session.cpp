@@ -73,7 +73,7 @@ Json dungeonDocumentJson(const LevelWorld& world) {
 }
 
 bool mutating(const std::string& tool) {
-    return tool == "material_set_preset" || tool == "body_set_material" || tool == "body_set_collider" || tool == "body_set_properties" || tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
+    return tool == "native_set_field" || tool == "material_set_preset" || tool == "body_set_material" || tool == "body_set_collider" || tool == "body_set_properties" || tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
         tool == "level_snap_to_ground" || tool == "level_place" || tool == "world_set_dungeon" || tool == "world_clear" ||
         tool == "level_set_camera" || tool == "level_set_ambience" || tool == "joint_create" || tool == "joint_set_geometry" || tool == "joint_delete" || tool == "joint_set_motor" || tool == "joint_set_slider_motor" || tool == "joint_set_servo" || tool == "joint_set_spring" || tool == "joint_set_break" ||
         tool == "dungeon_room_override" || tool == "dungeon_spawn_rules" ||
@@ -527,6 +527,36 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         }
         response = args;
         selectAfter = selection_;
+        return true;
+    }
+    if (tool == "native_set_field" && exactFields(args, {"id", "entity", "component", "field", "value"})) {
+        if (!existing || !args.at("entity").isString() || !validId(args.at("entity").str) ||
+            !args.at("component").isString() || !validId(args.at("component").str) ||
+            !args.at("field").isString() || !validId(args.at("field").str))
+            return fail(error, "native_set_field: expected stable placement, entity, component and field IDs");
+        auto placement = *existing;
+        const auto& entityId = args.at("entity").str;
+        const auto& componentType = args.at("component").str;
+        const auto& fieldId = args.at("field").str;
+        auto& fields = placement.nativeFields;
+        const auto found = std::find_if(fields.begin(), fields.end(), [&](const auto& change) {
+            return change.entityId == entityId && change.componentType == componentType && change.fieldId == fieldId;
+        });
+        if (args.at("value").isNull()) {
+            if (found == fields.end()) return fail(error, "No native field override to reset");
+            fields.erase(found);
+        } else if (found != fields.end()) {
+            found->value = args.at("value");
+        } else {
+            fields.push_back({entityId, componentType, fieldId, args.at("value")});
+        }
+        // The entire candidate is materialized against the registered
+        // schemas before commit. This also supports a preceding level_place
+        // in a batch, and rejects stale IDs, bad values and built-in fields.
+        if (authored != document.authored.end()) *authored = placement;
+        else overrideGenerated(placement);
+        response = args;
+        selectAfter = placement.id;
         return true;
     }
     if (tool == "body_set_material" && hasId && exactFields(args, {"id","entity","material"})) {
@@ -2069,6 +2099,27 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
             {"entity",ray.entity.empty()?Json{}:stringValue(ray.entity)}});
         response=object({{"start",vec(ray.start)},{"end",vec(ray.end)},{"mask",numberValue(ray.mask)},
             {"backend",stringValue(ray.backend)},{"tick",numberValue(double(ray.tick))},{"hit",std::move(hit)}});
+    } else if (tool == "native_inspect" && exactFields(args, {"id"}) && args.at("id").isString()) {
+        const auto found = runtime_->instance.placements.find(args.at("id").str);
+        if (found == runtime_->instance.placements.end()) return fail(error, "Unknown placement");
+        auto fields = arrayValue();
+        for (const auto& field : found->second.nativeFields) {
+            const char* kind = "string";
+            switch (field.schema.kind) {
+            case FieldKind::Boolean: kind = "boolean"; break;
+            case FieldKind::Integer: kind = "integer"; break;
+            case FieldKind::Number: kind = "number"; break;
+            case FieldKind::Vec3: kind = "vec3"; break;
+            case FieldKind::AssetId: kind = "asset"; break;
+            case FieldKind::String: break;
+            }
+            fields.arr.push_back(object({{"entity", stringValue(field.entityId)},
+                {"component", stringValue(field.componentType)}, {"field", stringValue(field.schema.id)},
+                {"kind", stringValue(kind)}, {"value", field.value}, {"overridden", boolean(field.overridden)},
+                {"minimum", field.schema.minimum ? numberValue(*field.schema.minimum) : Json{}},
+                {"maximum", field.schema.maximum ? numberValue(*field.schema.maximum) : Json{}}}));
+        }
+        response = object({{"id", args.at("id")}, {"fields", std::move(fields)}});
     } else if (tool == "body_inspect" && exactFields(args, {"id"}) && args.at("id").isString()) {
         const auto* placement = findPlacement(placements_, args.at("id").str);
         if (!placement) return fail(error, "Unknown placement");

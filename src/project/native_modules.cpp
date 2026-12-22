@@ -22,7 +22,7 @@ bool appendModule(const NativeModule& module, ComponentSchemas& schemas,
     for (const auto& component : module.components) {
         if (!component.factory)
             return detail::fail(error, "Native module " + module.id + " has no factory for " + component.schema.id);
-        if (!schemas.add(component.schema, component.factory, error)) {
+        if (!schemas.add(component.schema, component.factory, error, true)) {
             error = "Native module " + module.id + ": " + error;
             return false;
         }

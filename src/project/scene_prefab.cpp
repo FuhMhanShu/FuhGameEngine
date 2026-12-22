@@ -35,6 +35,10 @@ bool loadAssets(const Prefab& resolved, const ComponentSchemas& schemas,
                 const auto& path = paths.at(id); // validated by resolvePrefab
                 std::filesystem::path file;
                 if (!resolveProjectFile(root, path, file, error)) return failAsset(error);
+                // Native module factories receive logical asset IDs as data,
+                // not graphics import records. The manifest and confined
+                // source file are validated, but the game owns their meaning.
+                if (schemas.isNativeModule(component.type)) continue;
                 ImportedPrefabAsset imported;
                 if (!database.isOpen() || !database.findByPath(path, imported.record) ||
                     imported.record.path != path || !imported.record.id.valid())

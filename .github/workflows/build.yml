@@ -83,6 +83,20 @@ jobs:
           timeout 60 ./build/fuhgame_native_demo examples/native_modules_demo --screenshot build/editor-screenshots/native-linked-player.ppm | tee build/native-player.log
           grep -Fx 'Native HUD: Modul-Zaehler: 65' build/native-player.log
           timeout 60 ./build/fuhgame_native_demo --editor examples/native_modules_demo --console game_play --console 'game_step {"ticks":60}' --console 'game_pause {"paused":true}' --screenshot build/editor-screenshots/native-linked-editor.ppm
+      - name: Native module inspector and persisted Player override
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          FUHGL_BACKEND: surfaceless
+          EGL_PLATFORM: surfaceless
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          cp -R examples/native_modules_demo build/editor-screenshots/native-inspector-project
+          timeout 60 ./build/fuhgame_native_demo --editor build/editor-screenshots/native-inspector-project --console 'native_set_field {"id":"counter","entity":"base","component":"example.counter","field":"initial","value":25}' --console project_save --object-click counter --click Modulwerte --size 1120 900 --screenshot build/editor-screenshots/native-inspector.ppm > build/native-inspector.log
+          grep -q '^OK native_set_field' build/native-inspector.log
+          timeout 60 ./build/fuhgame_native_demo build/editor-screenshots/native-inspector-project --once | tee build/native-override.log
+          grep -Fx 'Native HUD: Modul-Zaehler: 85' build/native-override.log
+          timeout 60 ./build/fuhgame_native_demo --editor build/editor-screenshots/native-inspector-project --object-click counter --click Modulwerte --click 'Bausteinwert verwenden' --size 1120 900 --screenshot build/editor-screenshots/native-inspector-reset.ppm > build/native-reset.log
+          grep -q '^OK native_set_field:.*"value":null' build/native-reset.log
       - name: Render transient VFX in the forward runtime and player
         if: matrix.os == 'ubuntu-latest'
         env:
