@@ -293,7 +293,7 @@ oder wirkungslose Änderungen unterbrechen ihn nicht. Ein abgelaufener
 Einmal-Effekt bleibt auf der Bühne, bis er neu gestartet oder gestoppt wird.
 Schließen, Projekt-/Levelwechsel, Play-Start und Fensterabbau stoppen die
 Vorschau; die GUI beendet sie zusätzlich beim Verlassen des Effekte-Reiters.
-Speichern verändert die Vorschau nicht. Scrubbing, importierte Texturen/Meshes,
+Speichern verändert die Vorschau nicht. Importierte Texturen/Meshes,
 weitere Renderer-Schichten und Sound folgen. [Tutorial 37](../tutorials/37-effekt-vorschau.md).
 
 Siehe [Tutorial 33](../tutorials/33-effekt-bearbeiten.md) und [Tutorial 34](../tutorials/34-effekt-inspektor.md) und [Tutorial 35](../tutorials/35-effekt-vorlagen.md).
@@ -340,5 +340,20 @@ die Endzeiten mit `effect_patch_layer` anpassen. Start und Ende sind Sekunden,
 wie andere Rezeptänderungen in der Historie gespeichert und starten die
 offene Vorschau neu (Pause bleibt erhalten). No-ops erhalten das Redo.
 Die GUI benutzt die gleichen Befehle; kein Dateischreiben bis `effect_save`.
-Kurven, freies Scrubbing und das individuelle Ausklingen von Schichten
+Kurven und das individuelle Ausklingen von Schichten
 sind nicht Gegenstand dieses Inkrements. [Tutorial 38](../tutorials/38-effekt-zeitachse.md).
+
+### C.2 – Zeitposition in der ungespeicherten Vorschau
+
+`effect_preview_seek {"seconds":3}` setzt die isolierte Vorschau aus ihrem
+validierten Snapshot zurück. Die bestehende EffectPool-Runtime und ihr
+kontextgebundener Partikel-Sink spielen mit festen 1/60-s-Ticks ab. Die
+Vorschau bleibt pausiert; pro Renderframe werden höchstens 60 Replay-Ticks
+ausgeführt. Headless-MCP kann mit `effect_preview_step` höchstens 600 Ticks
+je Aufruf bis zum Ziel fortsetzen (kein Überschießen). `effect_preview_state`
+meldet `seeking`, `seekTarget`, `seekRemainingTicks` und die aktuelle Zeit.
+Zeitangaben werden auf den vorherigen Tick gerundet; das exakte One-shot-Ende
+beendet alle Schichten, ein Loop-Ende bleibt vor dem nächsten Zyklus.
+Neue Sprünge, gültige Rezeptänderungen, Neustart und Stopp ersetzen bzw.
+beenden das laufende Replay. Keine Datei-, Gameplay- oder Historiemutation;
+lange Effekte benötigen mehrere Frames. Siehe [Tutorial 39](../tutorials/39-effekt-scrubbing.md).

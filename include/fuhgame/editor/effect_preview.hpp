@@ -12,6 +12,7 @@ public:
     static constexpr double fixedStep = 1.0 / 60.0;
     static constexpr unsigned maxFrameTicks = 8;
     static constexpr unsigned maxManualTicks = 600;
+    static constexpr unsigned maxSeekFrameTicks = 60; // at most one simulated second per rendered frame
     static constexpr runtime::EffectPosition origin{0.f, 0.55f, 0.f};
 
     /// Snapshot a validated draft and restart from zero. A bad recipe does
@@ -33,12 +34,23 @@ public:
     bool update(double seconds) noexcept;
     /// Deterministic manual advancement, only while paused.
     bool step(unsigned ticks) noexcept;
+    /// Scrub an open snapshot by replaying from zero with the same fixed tick
+    /// and presentation sink. The target is quantized down to a tick; the
+    /// exact one-shot end is also reachable. Replay is paused and incremental.
+    /// Invalid targets leave the current preview untouched.
+    bool seek(double seconds, std::string& error);
+    bool seeking() const noexcept { return seekRemaining_ != 0; }
+    unsigned seekRemaining() const noexcept { return seekRemaining_; }
+    double seekTarget() const noexcept { return seekTarget_; }
 
 private:
+    void advanceSeek(unsigned budget) noexcept;
     runtime::EffectPool pool_{1};
     runtime::EffectHandle handle_;
     project::EffectDefinition definition_;
     double accumulator_ = 0.0;
+    unsigned seekRemaining_ = 0;
+    double seekTarget_ = 0.0;
     bool open_ = false, paused_ = false;
 };
 

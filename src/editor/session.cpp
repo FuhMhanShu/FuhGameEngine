@@ -1707,6 +1707,10 @@ bool Session::previewEffect(const std::string& tool, const Json& args, Json& res
             ticks.number < 1 || ticks.number > EffectPreview::maxManualTicks ||
             !effectPreview_.step(unsigned(ticks.number)))
             return fail(error, "Preview step requires a paused active effect and integer ticks 1..600");
+    } else if (tool == "effect_preview_seek" && exactFields(args, {"seconds"})) {
+        const auto& seconds = args.at("seconds");
+        if (!seconds.isNumber()) return fail(error, "Preview seek requires numeric seconds");
+        if (!effectPreview_.seek(seconds.number, error)) return false;
     } else if (tool != "effect_preview_state" || args.size() != 0) {
         return fail(error, "Invalid effect preview command or arguments");
     }
@@ -1717,7 +1721,8 @@ bool Session::previewEffect(const std::string& tool, const Json& args, Json& res
     });
     result = object({{"open", boolean(effectPreview_.open())}, {"active", boolean(effectPreview_.active())},
         {"paused", boolean(effectPreview_.paused())}, {"elapsed", numberValue(effectPreview_.elapsed())},
-        {"layers", std::move(layers)}});
+        {"seeking", boolean(effectPreview_.seeking())}, {"seekTarget", numberValue(effectPreview_.seekTarget())},
+        {"seekRemainingTicks", numberValue(effectPreview_.seekRemaining())}, {"layers", std::move(layers)}});
     return true;
 }
 

@@ -241,7 +241,9 @@ Json toolCatalog() {
         schema(obj({{"paused",boolType}}),arr({str("paused")})));
     add("effect_preview_step", "Advance the paused preview by 1..600 fixed 1/60-second ticks.",
         schema(obj({{"ticks",integer(1,600)}}),arr({str("ticks")})));
-    add("effect_preview_state", "Read preview stage, active/paused state, elapsed time and active layer IDs.", empty);
+    add("effect_preview_seek", "Scrub the open preview from time zero to seconds within its duration; pause and replay in bounded batches. While seeking, effect_preview_step advances at most the remaining ticks.",
+        schema(obj({{"seconds",number(0,600)}}),arr({str("seconds")})));
+    add("effect_preview_state", "Read preview stage, active/paused state, elapsed time, seek progress and active layer IDs.", empty);
     add("game_effect_start", "Start a registered .vfx.json recipe in the running or paused game at world XYZ. Returns a transient effectHandle (slot and exact generation string). No level or history changes.",
         schema(obj({{"asset",id},{"position",rayPoint}}),arr({str("asset"),str("position")})));
     const auto effectSlot = obj({{"type",str("integer")},{"minimum",numberValue(0)},{"maximum",numberValue(127)}});

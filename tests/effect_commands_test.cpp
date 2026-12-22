@@ -102,7 +102,7 @@ int main(int argc, char** argv) {
 
     // Actual session preview exercises exclusive layer windows and a one-shot
     // end using the same clock as Player; no file changes before explicit save.
-    Json timelineRpc;
+    Json timelineRpc, seekRpc;
     if (!check(!call(R"(effect_set_timeline {"duration":4,"loop":false})") && !session.dirty(),
                "Reject shortening outside existing windows") ||
         !check(fuhglgraphics::io::parseJson(editor::handleMcpLine(session,
@@ -119,6 +119,18 @@ int main(int argc, char** argv) {
         !check(call(R"(effect_preview_step {"ticks":600})") && reply.at("open").asBool() &&
                !reply.at("active").asBool() && reply.at("layers").size() == 0,
                "Completed one-shot remains open without active layers") ||
+        !check(call(R"(effect_preview_seek {"seconds":2.5})") && reply.at("seeking").asBool() &&
+               reply.at("paused").asBool() && !call(R"(effect_preview_seek {"seconds":11})") &&
+               !call(R"(effect_preview_seek {"seconds":0,"extra":true})") &&
+               call(R"(effect_preview_step {"ticks":600})") && !reply.at("seeking").asBool() &&
+               reply.at("layers").size() == 1 && reply.at("layers")[0].at("id").str == "sparks",
+               "Seek backwards from expired preview, no overshoot") ||
+        !check(fuhglgraphics::io::parseJson(editor::handleMcpLine(session,
+        R"({"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"effect_preview_seek","arguments":{"seconds":0.5}}})"),seekRpc) &&
+               !seekRpc.at("result").at("isError").asBool(true) &&
+               call(R"(effect_preview_step {"ticks":600})") && !reply.at("seeking").asBool() &&
+               reply.at("layers").size() == 1 && reply.at("layers")[0].at("id").str == "glow",
+               "Seek earlier phase via shared session") ||
         !check(call("effect_preview_stop") && call("effect_undo") && call("effect_undo") && call("effect_undo") &&
                fuhglgraphics::io::writeJson(reply.at("definition"),0) == originalDefinition &&
                !session.dirty() && read(recipePath) == before && read(copy/"project.json") == manifestBefore &&

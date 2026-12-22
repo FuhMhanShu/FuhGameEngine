@@ -1040,6 +1040,7 @@ public:
         if (effectTab_->visible && axis >= 35 && axis < 38) field=effectFields_[std::size_t(axis-35)];
         if (effectStructureTab_->visible && axis == 38) field=effectLayerId_;
         if (effectTimelineTab_->visible && axis >= 39 && axis < 42) field=effectTimelineFields_[std::size_t(axis-39)];
+        if (effectTimelineTab_->visible && axis == 42) field=effectSeekTime_;
         if (!field) return false;
         if (!field->enabled || value.empty()) return false;
         revealWidget(uiRoot, *field);
@@ -1113,6 +1114,8 @@ private:
                *effectTimelineRedo_ = nullptr, *effectTimelineSave_ = nullptr;
     ui::Button *effectTimelinePlay_ = nullptr, *effectTimelinePause_ = nullptr, *effectTimelineStop_ = nullptr;
     EffectTimelineChart* effectTimelineChart_ = nullptr;
+    ui::LineEdit* effectSeekTime_ = nullptr;
+    ui::Button* effectSeek_ = nullptr;
     ui::ListBox* effectStructureLayers_ = nullptr;
     ui::LineEdit* effectLayerId_ = nullptr;
     ui::Label* effectStructureStatus_ = nullptr;
@@ -1517,7 +1520,19 @@ private:
         effectTimelineLoop_->fontScale = 1.f;
         effectTimelineApply_ = &button(pane,{136,77,130,26},"Dauer übernehmen",[this]{ applyEffectTimeline(); });
         effectTimelineApply_->tooltip = "Dauer und Wiederholung gemeinsam übernehmen.";
-        addLabel(pane,{0,108,266,18},"Schichtfenster (0 bis Dauer)",1.f);
+        auto& seek = pane.add<ui::LineEdit>(); effectSeekTime_ = &seek;
+        seek.rect = {0,104,130,24}; seek.maxLength = 24; seek.selectAllOnFocus = true;
+        seek.placeholder = "Zeit in s";
+        seek.tooltip = "Vorschau-Zeit in Sekunden (0 bis Dauer).";
+        effectSeek_ = &button(pane,{136,103,130,26},"Springen (s)",[this] {
+            Json seconds;
+            if (!io::parseJson(effectSeekTime_->text.get(),seconds) || !seconds.isNumber()) {
+                say("Bitte eine gültige Vorschau-Zeit in Sekunden eingeben."); return;
+            }
+            auto args = objectJson(); args.obj["seconds"] = seconds;
+            invoke("effect_preview_seek",args);
+        });
+        effectSeek_->tooltip = "Von vorne bis zur Zeit simulieren und dort pausieren. Nur Vorschau, kein Rezept-Edit.";
         effectTimelineChart_ = &pane.add<EffectTimelineChart>();
         effectTimelineChart_->rect = {0,130,266,80};
         effectTimelineChart_->tooltip = "Balken: aktive Zeit; hell markiert die gewählte Schicht. Weitere Schichten in der Liste auswählen.";
@@ -1703,7 +1718,7 @@ private:
     void refreshPreviewControls() {
         const auto& preview = session_.effectPreview();
         effectPreviewStart_->enabled = !effectSnapshot_.at("asset").str.empty() && !session_.play().running();
-        effectPreviewPause_->enabled = preview.active();
+        effectPreviewPause_->enabled = preview.active() && !preview.seeking();
         effectPreviewPause_->text = preview.paused() ? "Vorschau Weiter" : "Vorschau Pause";
         effectPreviewStop_->enabled = preview.open();
         effectTimelinePlay_->enabled = effectPreviewStart_->enabled;
@@ -1711,6 +1726,13 @@ private:
         effectTimelinePause_->text = preview.paused() ? "Vorschau Weiter" : "Vorschau Pause";
         effectTimelineStop_->enabled = preview.open();
         effectTimelineChart_->playhead = preview.open() ? preview.elapsed() : -1.0;
+        effectSeekTime_->enabled = effectSeek_->enabled = preview.open();
+        if (effectTimelineTab_->visible) {
+            effectTimelineStatus_->text = preview.seeking() ?
+                "Springe: " + numberText(preview.elapsed()) + " / " + numberText(preview.seekTarget()) + " s" :
+                (!effectSnapshot_.at("asset").str.empty() ? effectSnapshot_.at("asset").str +
+                    (effectSnapshot_.at("dirty").asBool() ? " * (Entwurf)" : " (gespeichert)") : "Kein Effekt geöffnet");
+        }
         focusView_->enabled = !preview.open() && !session_.selection().empty();
     }
     void refreshEffectTab() {
@@ -5038,7 +5060,7 @@ int main(int argc, char** argv) {
                      "       [--effect-cache] [--size WIDTH HEIGHT] [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL]\n"
                      "       [--room N] [--rule N] [--view-click X Y] [--view-orbit DX DY] [--view-pan DX DY] [--view-zoom STEPS]\n"
                      "       [--joint-select first|second|kind|axis|pivot|motor|servo-joint|servo-trigger|servo-phase ROW] [--joint-offset X|Y|Z VALUE] [--servo-value target|speed|effort|rule VALUE] [--spring-value stiffness|damping|equilibrium VALUE] [--break-value force|torque VALUE] [--body-value mass|bounce|friction VALUE]\n"
-                     "       [--effect-asset ID] [--effect-layer ID] [--effect-layer-id ID] [--effect-value intensity|size|rate VALUE] [--effect-time duration|start|end VALUE] (screenshot only)\n"
+                     "       [--effect-asset ID] [--effect-layer ID] [--effect-layer-id ID] [--effect-value intensity|size|rate VALUE] [--effect-time duration|start|end|seek VALUE] (screenshot only)\n"
                      "       [--object-click ID] [--gizmo-drag X|Y|Z|Alle AMOUNT] [--gizmo-cancel X|Y|Z|Alle AMOUNT]  OR  --mcp PROJECT_DIR [--effect-cache]\n"
                      "       [--resize-from WINDOW_W WINDOW_H FRAMEBUFFER_W FRAMEBUFFER_H] (repeatable, screenshot only)\n"
                      "Without PROJECT_DIR the start screen creates or opens a project.\n";
@@ -5107,7 +5129,7 @@ int main(int argc, char** argv) {
             clicks.push_back({11,argv[i+2],float(35+int(found-names.begin()))}); i+=2;
         }
         else if (arg == "--effect-time" && i+2 < argc) {
-            const std::array<std::string,3> names{"duration","start","end"};
+            const std::array<std::string,4> names{"duration","start","end","seek"};
             const auto found = std::find(names.begin(),names.end(),argv[i+1]);
             if (found == names.end()) return 2;
             clicks.push_back({11,argv[i+2],float(39+int(found-names.begin()))}); i+=2;
@@ -5299,6 +5321,11 @@ int main(int argc, char** argv) {
                   action.kind == 3 ? shell.clickRule(input, std::atoi(action.text.c_str())) : shell.click(input, action.text))) return 1;
         for (const auto& drag : drags)
             if (!shell.simulateDrag(input, drag.asset, drag.x, drag.y)) { std::cerr << "Drag-and-drop of " << drag.asset << " failed\n"; return 1; }
+        // Scripted screenshots show the requested final seek position, never
+        // a partial replay. The real frame path performs the bounded work.
+        for (unsigned frame = 0; session.effectPreview().seeking() && frame < 601; ++frame)
+            if (!shell.frame(input.geometry(),&target,0.f)) return 1;
+        if (session.effectPreview().seeking()) return 1;
         if (!shell.frame(input.geometry(),&target,1.f/60.f)) return 1;
         if (!capture(target,screenshot)) return 1;
         std::cout << "Captured real editor framebuffer " << outputWidth << "x" << outputHeight << '\n';

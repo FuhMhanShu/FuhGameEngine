@@ -673,3 +673,12 @@ gelöscht, neu gemessen oder das Spiel gestoppt wird. Im Entwurf können
 Startformen sichtbar gemacht werden; Teststrahlen benötigen eine laufende
 oder pausierte Play-Sitzung. Kein Undo-Eintrag, keine Leveldateiänderung.
 [Tutorial 20](../tutorials/20-physik-debug.md).
+
+### Effektvorschau: zu einer Phase springen
+
+Im Zeitachsenbereich die Zielzeit in Sekunden eingeben und **Springen (s)**
+klicken. Der gemeinsame Command `effect_preview_seek` und der bestehende
+Runtime-Takt bilden die Position ohne Dateischreiben nach. Bei langen
+Effekten zeigt der Editor den Fortschritt; Pause/Weiter ist während des
+Replays deaktiviert. **Vorschau Stopp** bricht sofort ab. Details und
+Headless-MCP: [Tutorial 39](../tutorials/39-effekt-scrubbing.md).

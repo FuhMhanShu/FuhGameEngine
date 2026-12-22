@@ -22,7 +22,7 @@ Schicht liegen innerhalb der Dauer, Ende muss größer als Start sein. Wenn du
 die Dauer verkürzen möchtest, kürze erst die betroffenen Endzeiten; der
 Editor schneidet keine Schichten automatisch ab. Eine Schicht ist ab Start
 bis ausschließlich Ende aktiv. Die Reihenfolge der Balken ist nicht die
-Render-Reihenfolge. Die Balken sind eine Übersicht, kein Drag-/Scrub-Regler.
+Render-Reihenfolge. Die Balken sind eine Übersicht, kein Drag-Regler. Zum gezielten Springen siehe [Tutorial 39](39-effekt-scrubbing.md).
 
 ## Für Profis und KI
 
@@ -42,7 +42,7 @@ effect_save
 Diese Kennungen stammen aus der Beispielwerkstatt; nutze in anderen
 Projekten deren eigene stabile Kennungen. Zeitfenster verwenden die gleiche
 feste Runtime wie Player und Vorschau; Werte werden bei deren Simulationstakt
-sichtbar. Freie Kurven, Scrubbing und Ausklingphasen folgen.
+sichtbar. Zeitangabe zum Springen: [Tutorial 39](39-effekt-scrubbing.md). Freie Kurven und Ausklingphasen folgen.
 
 Die automatisierte Abnahme prüft echte GUI-Eingaben, Ablehnung ungültiger
 Verkürzung, Historie, zwei getrennte Vorschauphasen und den gespeicherten
