@@ -47,6 +47,18 @@ Ohne lokale Vorgabe sucht CMake zuerst nach installierten Paketen (bei Bedarf `C
 Für fehlende Pakete lädt es die in der [CMake-Konfiguration](../CMakeLists.txt) festgelegten Git-Commits.
 Bei getrennt installierten Abhängigkeiten müssen deren Installationspräfixe auch für das Beispiel auffindbar sein.
 
+## Eigenständige native Spielprojekte (TD-01A)
+
+Ein separates CMake-Projekt kann eigene ECS-Komponenten und feste Gameplay-Systeme
+über einen explizit registrierten `NativeModuleCatalog` bereitstellen. Die
+Konstruktoren von `editor::Session` und `runtime::PlaySession` akzeptieren denselben
+Katalog; `project.json` wählt registrierte `native.*`-Module aus. Unbekannte
+native Module werden nicht geladen. Der installierte Package-Consumer
+testet diesen echten Host unabhängig vom Engine-Quellbaum. Der allgemeine
+grafische Player, eigene Modul-MCP-Tools, Save/Export folgen in TD-01B.
+
+[Anleitung und ausführbares Beispiel](concepts/native-modules.md).
+
 ## Spieleinstellungen
 
 Ein Spiel definiert seine Einstellungen als JSON-Objekt mit Standardwerten und übergibt es zusammen mit

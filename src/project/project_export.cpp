@@ -1,6 +1,7 @@
 #include <fuhgame/project/project_export.hpp>
 #include <fuhgame/project/game_definition.hpp>
 #include <fuhgame/project/level.hpp>
+#include <fuhgame/project/native_modules.hpp>
 
 #include <algorithm>
 #include <fstream>
@@ -130,6 +131,7 @@ bool collectExportFiles(const fs::path& root, const Manifest& manifest, std::vec
 
 bool exportProject(const fs::path& root, const Manifest& manifest, const fs::path& folder, const ExportSettings& settings,
                    ExportReport& report, std::string& error) {
+    if (hasNativeModules(manifest)) return fail(error, "Native modules require a linked game host; stock export is not supported yet");
     std::error_code ec;
     if (folder.empty() || !folder.is_absolute()) return fail(error, "Export folder must be an absolute path");
     if (inside(folder, root) || inside(root, folder))

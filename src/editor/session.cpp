@@ -149,7 +149,8 @@ private:
     std::string selectionBefore_, selectionAfter_;
 };
 
-Session::Session() {
+Session::Session() : Session(project::NativeModuleCatalog{}) {}
+Session::Session(project::NativeModuleCatalog modules) : modules_(std::move(modules)), play_(modules_) {
     history_.setLimit(historyLimit);
     history_.setLogLimit(logLimit);
 }
@@ -158,6 +159,7 @@ Session::~Session() = default;
 bool Session::prepare(const State& state, const std::filesystem::path& root,
     std::unique_ptr<Runtime>& runtime, std::vector<LevelPlacement>& placements, std::string& error) const {
     ComponentSchemas schemas;
+    std::unique_ptr<entity::SystemSchedule> previewSchedule; // validation only; never tick the authored scene
     SceneComponentFactories factories;
     // The preview has no asset import side effects and registers only the
     // supported native transform adapter. Unsupported components fail cleanly.
@@ -165,6 +167,7 @@ bool Session::prepare(const State& state, const std::filesystem::path& root,
     auto candidate = std::make_unique<Runtime>();
     if (!registerSceneTransform(schemas, factories, error) || !registerPeriodProp(schemas, error) ||
         !registerGameComponents(schemas, error) ||
+        !modules_.activate(state.manifest, schemas, previewSchedule, error) ||
         !resolveLevel(state.level, state.manifest, generators_, placements, error) ||
         !instantiateLevel(state.level, state.manifest, generators_, schemas, root, database, factories,
                           candidate->bindings, candidate->graph, candidate->instance, error) ||

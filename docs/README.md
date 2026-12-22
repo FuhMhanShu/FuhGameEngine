@@ -53,6 +53,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 - [Editor-Kamera](concepts/editor-camera.md) – Bedienung, Architektur, Tests und Screenshots
 - [Direkte Objektbearbeitung](concepts/editor-gizmos.md) – Auswahl, Griffe, Raster, Undo und Screenshots
 - [3D-Physik-Ausbau](concepts/physics-engine.md) – Architektur, Bedienung und Abnahmestufen
+- [Externe native Gameplay-Module](concepts/native-modules.md) – separates SDK-Spiel, eigene Komponenten und Fixed-Systeme (TD-01A)
 - [Spiellogik, Spielstände und Figuren](concepts/game-logic.md) – Regelformat, Laufzeitreihenfolge, Speicherformat, Navigationsgitter
 - [Spiel über mehrere Level](concepts/game-world.md) – `game.json`, Gegenstände, Levelwechsel, `keepLevels`
 - [Visuelle Effekt-Assets](concepts/effect-definition.md) – versionierte Schichten, Laufzeit und Forward-Ausgabe (VFX-A.1–A.6)
