@@ -120,7 +120,7 @@ else()
 endif()
 option(FUHGAME_BUILD_DESKTOP_HOSTS "Build the linkable native desktop Player and Editor" ${_fuhgame_desktop_default})
 if(FUHGAME_BUILD_DESKTOP_HOSTS)
-    add_library(fuhgame_hosts STATIC tools/player/main.cpp tools/editor/main.cpp)
+    add_library(fuhgame_hosts STATIC tools/player/main.cpp tools/player/high_quality.cpp tools/editor/main.cpp)
     add_library(FuhGameEngine::fuhgame_hosts ALIAS fuhgame_hosts)
     target_link_libraries(fuhgame_hosts PUBLIC FuhGameEngine::fuhgameengine)
     set_target_properties(fuhgame_hosts PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON
