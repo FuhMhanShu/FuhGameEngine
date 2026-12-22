@@ -46,4 +46,16 @@ sichtbar. Freie Kurven, Scrubbing und Ausklingphasen folgen.
 
 Die automatisierte Abnahme prüft echte GUI-Eingaben, Ablehnung ungültiger
 Verkürzung, Historie, zwei getrennte Vorschauphasen und den gespeicherten
-Player-Effekt. Originale CI-PNGs werden nach dem erfolgreichen Code-Lauf ergänzt.
+Player-Effekt. Die Originalbilder stammen aus dem erfolgreichen [PR-Workflow 50981721255](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/50981721255) (Editor-/Player-Smoke auf Ubuntu).
+
+**Funkenphase (0.25–2 s):**
+
+![Zeitachse mit Funkenphase](../images/tutorial/vfx-timeline-editor.png)
+
+**Separate Lichtphase (2.5–4 s):**
+
+![Zeitachse mit Lichtphase](../images/tutorial/vfx-timeline-light.png)
+
+**Gespeicherter Effekt im Player:**
+
+![Zwei Effekte im Player](../images/tutorial/vfx-timeline-player.png)
