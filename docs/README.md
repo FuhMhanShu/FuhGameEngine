@@ -39,6 +39,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 33. [Effekte bearbeiten und speichern](tutorials/33-effekt-bearbeiten.md)
 34. [Effekte ohne Befehle bearbeiten](tutorials/34-effekt-inspektor.md)
 35. [Eigene Effekte aus Vorlagen](tutorials/35-effekt-vorlagen.md)
+36. [Eigene Effektschichten bauen](tutorials/36-effekt-schichten.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
 

@@ -29,9 +29,10 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 88
+assert len(replies[1]["result"]["tools"]) == 91
 assert {"effect_open", "effect_inspect", "effect_replace", "effect_patch_layer",
-        "effect_undo", "effect_redo", "effect_save", "effect_close", "effect_create"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
+        "effect_undo", "effect_redo", "effect_save", "effect_close", "effect_create",
+        "effect_add_layer", "effect_remove_layer", "effect_move_layer"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
 assert {"game_effect_start", "game_effect_move", "game_effect_stop"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
@@ -250,6 +251,42 @@ template_pixels, template_log = capture_player("vfx-template-player",
 assert "VFX: 2 particle systems, 2 transient lights, 0 failed systems" in template_log
 assert len(template_pixels) == len(player_off) and sum(a != b for a,b in zip(template_pixels,player_off)) > 300
 print("VFX templates: actual GUI creation, two independent saved recipes and Player pixels passed")
+
+# VFX-B.2.3: author a freely named layer using real GUI input, reorder,
+# remove another layer, undo/redo, save and render the resulting recipe.
+structure_project = destination / "vfx-structure-demo"
+if structure_project.exists():
+    shutil.rmtree(structure_project)
+shutil.copytree(vfx_project, structure_project)
+structure_recipe = structure_project / "effects/embers.vfx.json"
+structure_original = structure_recipe.read_bytes()
+structure_manifest = (structure_project / "project.json").read_bytes()
+structure_page = gui_page + ["--click", "Schichten verwalten"]
+capture("vfx-structure-editor", [], structure_page + [
+    "--effect-layer-id", "sparks", "--click", "+ Partikel",
+    "--effect-layer-id", "extra-sparks", "--click", "+ Partikel",
+    "--effect-layer", "extra-sparks", "--click", "Nach oben", "--click", "Nach oben",
+    "--effect-layer-id", "extra-light", "--click", "+ Licht",
+    "--effect-layer", "extra-light", "--click", "Schicht entfernen",
+    "--click", "Effekt zurück", "--click", "Effekt wiederholen",
+    "--click", "Effekt speichern", "--effect-layer", "extra-sparks"],
+    folder=structure_project, size=(1120, 1000), expect="ERROR effect_add_layer")
+structure_saved = json.loads(structure_recipe.read_bytes())
+assert [layer["id"] for layer in structure_saved["layers"]] == ["extra-sparks", "sparks", "glow"]
+assert structure_saved["layers"][0]["kind"] == "particles"
+assert structure_saved["layers"][1:] == json.loads(structure_original)["layers"]
+assert (structure_project / "project.json").read_bytes() == structure_manifest
+assert (structure_project / "levels/workshop.json").read_bytes() == vfx_authored
+capture("vfx-structure-reopen", [], structure_page + ["--effect-layer", "extra-sparks",
+    "--click", "Zurück zu Effekten"], folder=structure_project, size=(1120, 1000))
+assert json.loads(structure_recipe.read_bytes()) == structure_saved
+structure_pixels, structure_log = capture_player("vfx-structure-player",
+    ["--effect-replay", "--effect", "embers", "-1.6", "0.55", "-5",
+     "--effect", "magic", "1.6", "0.55", "-5"], structure_project)
+assert "VFX: 3 particle systems, 2 transient lights, 0 failed systems" in structure_log
+assert len(structure_pixels) == len(player_reused) and sum(a != b for a,b in zip(structure_pixels,player_reused)) > 300
+assert (vfx_project / "effects/embers.vfx.json").read_bytes() == structure_original
+print("VFX structure: GUI add/move/remove, duplicate rejection, undo/redo, save/reopen and rendered Player pixels passed")
 
 vfx_specialized = capture("vfx-emitter-editor",
                           ['game_play',

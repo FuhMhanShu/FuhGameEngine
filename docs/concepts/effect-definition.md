@@ -271,8 +271,13 @@ ist ein normaler Undo-Schritt. Erst `project_save` speichert die Registrierung.
 Undo entfernt die Registrierung, nie die Rezeptdatei; Redo registriert dieselbe
 Datei wieder. Die GUI führt diese gemeinsamen Befehle nacheinander aus. Ein
 externer Manifest-Konflikt verhindert das Speichern. Das normale Level bleibt
-bei einer reinen Registrierung byteidentisch. Freie Schichtstruktur und
-Vorschau des ungespeicherten Entwurfs folgen.
+bei einer reinen Registrierung byteidentisch. B.2.3 ergänzt `effect_add_layer` (Partikel oder Licht über die gesamte bisherige
+Effektdauer), `effect_remove_layer` und `effect_move_layer` (finaler nullbasierter
+Index). Sie arbeiten auf einer Kopie des Entwurfs und gehen durch dieselbe
+vollständige Rezept-/Referenzvalidierung und begrenzte Historie. Kein Dateischreiben
+bis Save; No-op-Moves lassen Redo unberührt. Die Liste ist Rezeptreihenfolge,
+keine neue GPU-Sortierregel. Weitere Schichtarten mit Asset-Referenzen bleiben
+über `effect_replace` konfigurierbar; ihre Darstellung und Live-Vorschau folgen.
 
 Siehe [Tutorial 33](../tutorials/33-effekt-bearbeiten.md) und [Tutorial 34](../tutorials/34-effekt-inspektor.md) und [Tutorial 35](../tutorials/35-effekt-vorlagen.md).
 

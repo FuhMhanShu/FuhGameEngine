@@ -337,7 +337,7 @@ public:
         buildPage_ = 4; buildGameTab(); buildJointTab(); buildJointGeometryTab(); buildServoTab(); buildBreakTab();
         buildPage_ = 5; buildPhysicsTab(); buildColliderTab(); buildMaterialTab(); buildPhysicsDebugTab(); buildPhysicsCheckTab();
         buildPage_ = 4; buildLogicTab();
-        buildPage_ = 7; buildEffectTab(); buildEffectCreateTab();
+        buildPage_ = 7; buildEffectTab(); buildEffectCreateTab(); buildEffectStructureTab();
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
@@ -359,7 +359,7 @@ public:
         // grow in both directions but cap vertical expansion to stay compact.
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
-        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, help_, consolePanel_})
+        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -474,7 +474,7 @@ public:
         // Pages scroll below their reference height rather than squeezing rows together.
         toolBox_->minPageHeight = 460.f;
         uiRoot.layout();
-        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -915,11 +915,11 @@ public:
     }
     /// Exercise the effect list via native mouse events using stable IDs.
     bool clickEffectRow(editor_window::Input& input, const std::string& id, bool layer) {
-        if (!effectTab_->visible) return false;
+        if (!effectTab_->visible && !(layer && effectStructureTab_->visible)) return false;
         const auto& ids = layer ? effectLayerIds_ : effectAssetIds_;
         const auto found = std::find(ids.begin(),ids.end(),id);
         if (found == ids.end()) return false;
-        return clickRow(input,layer ? *effectLayers_ : *effectAssets_,int(found-ids.begin()),"--effect-row");
+        return clickRow(input,layer ? *(effectStructureTab_->visible ? effectStructureLayers_ : effectLayers_) : *effectAssets_,int(found-ids.begin()),"--effect-row");
     }
     /// Scripted regression entry point: choose an actual popup row via the
     /// same native-position adapter as a child's mouse, not by setting Property.
@@ -966,6 +966,7 @@ public:
         if (physicsDebugTab_->visible && axis>=29 && axis<35)field=debugRayFields_[std::size_t(axis-29)];
         if (servoTab_->visible && axis >= 3 && axis < 7) field=servoFields_[std::size_t(axis-3)];
         if (effectTab_->visible && axis >= 35 && axis < 38) field=effectFields_[std::size_t(axis-35)];
+        if (effectStructureTab_->visible && axis == 38) field=effectLayerId_;
         if (!field) return false;
         if (!field->enabled || value.empty()) return false;
         revealWidget(uiRoot, *field);
@@ -1029,7 +1030,13 @@ private:
     // World generator panel (shares the inspector's place).
     ui::Panel *objectTab_ = nullptr, *generator_ = nullptr, *roomsTab_ = nullptr, *help_ = nullptr;
     static constexpr int tabCount = 8;
-    ui::Panel *effectTab_ = nullptr, *effectCreateTab_ = nullptr;
+    ui::Panel *effectTab_ = nullptr, *effectCreateTab_ = nullptr, *effectStructureTab_ = nullptr;
+    ui::ListBox* effectStructureLayers_ = nullptr;
+    ui::LineEdit* effectLayerId_ = nullptr;
+    ui::Label* effectStructureStatus_ = nullptr;
+    ui::Button *effectStructureOpen_ = nullptr, *effectAddParticles_ = nullptr, *effectAddLight_ = nullptr,
+               *effectMoveUp_ = nullptr, *effectMoveDown_ = nullptr, *effectRemoveLayer_ = nullptr,
+               *effectStructureUndo_ = nullptr, *effectStructureRedo_ = nullptr, *effectStructureSave_ = nullptr;
     ui::LineEdit *effectNewId_ = nullptr, *effectNewName_ = nullptr;
     ui::Label* effectPresetLabel_ = nullptr;
     std::string effectPreset_ = "fire";
@@ -1249,6 +1256,7 @@ private:
         geoTab_->visible = index == 6;
         effectTab_->visible = index == 7;
         effectCreateTab_->visible = false;
+        effectStructureTab_->visible = false;
         if (index == 7) refreshEffectTab();
         if (index == 6) refreshGeoTab();
         colliderTab_->visible = false;
@@ -1271,27 +1279,34 @@ private:
         auto& pane = tabPanel("EFFEKTE BEARBEITEN");
         effectTab_ = &pane;
         addLabel(pane,{0,0,266,18},"Vorhandenen Effekt wählen:",1.f);
-        effectAssets_ = &pane.add<ui::ListBox>(); effectAssets_->rect = {0,20,266,66};
+        effectAssets_ = &pane.add<ui::ListBox>(); effectAssets_->rect = {0,20,266,45};
         effectAssets_->itemHeight = 21; effectAssets_->fontScale = 1.f;
         effectAssets_->selected.onChanged().connect([this] {
             if (!refreshing_) effectOpen_->enabled = effectAssets_->selected.get() >= 0;
         });
-        effectOpen_ = &button(pane,{0,90,130,26},"Effekt öffnen",[this] {
+        effectOpen_ = &button(pane,{0,69,130,26},"Effekt öffnen",[this] {
             const int row = effectAssets_->selected.get();
             if (row < 0 || row >= int(effectAssetIds_.size())) return;
             auto args = objectJson(); args.obj["asset"] = stringJson(effectAssetIds_[std::size_t(row)]);
             invoke("effect_open",args);
         });
         effectOpen_->tooltip = "Öffnet das Rezept. Ungespeicherte Änderungen werden nicht verworfen.";
-        button(pane,{136,90,130,26},"Neue Vorlage",[this] {
+        button(pane,{136,69,130,26},"Neue Vorlage",[this] {
             effectTab_->visible = false; effectCreateTab_->visible = true;
             chooseEffectPreset("fire");
         }).tooltip = "Einen neuen Effekt aus Feuer oder Funken anlegen und speichern.";
-        effectStatus_ = &addLabel(pane,{0,120,266,18},"Kein Effekt geöffnet",1.f);
-        effectLayers_ = &pane.add<ui::ListBox>(); effectLayers_->rect = {0,142,266,47};
+        effectStatus_ = &addLabel(pane,{0,99,266,18},"Kein Effekt geöffnet",1.f);
+        effectLayers_ = &pane.add<ui::ListBox>(); effectLayers_->rect = {0,121,266,47};
         effectLayers_->itemHeight = 21; effectLayers_->fontScale = 1.f;
         effectLayers_->tooltip = "Wähle die Partikel-, Licht- oder andere Schicht aus.";
         effectLayers_->selected.onChanged().connect([this] { if (!refreshing_) refreshEffectFields(); });
+        effectStructureOpen_ = &button(pane,{0,169,266,25},"Schichten verwalten",[this] {
+            effectStructureLayers_->selected = effectLayers_->selected.get();
+            effectTab_->visible = false; effectStructureTab_->visible = true;
+            refreshEffectTab();
+            suggestEffectLayerId();
+        });
+        effectStructureOpen_->tooltip = "Partikel oder Licht hinzufügen, Schichten verschieben oder entfernen.";
         const char* labels[] = {"Stärke", "Größe", "Partikel/s"};
         const char* tips[] = {"Stärke: 0 bis 100", "Größe: 0.001 bis 1000",
                               "Geburten pro Sekunde (0 bis 1000), vor Multiplikation mit Stärke"};
@@ -1341,6 +1356,81 @@ private:
         auto& hint = addLabel(pane,{0,306,266,76},"",1.f);
         hint.text = "Vorher Projekt speichern und Spiel stoppen.\nRückgängig entfernt die Registrierung,\nnicht die Rezeptdatei.";
         hint.wrap = true;
+    }
+    // Separate page: the structure list remains readable while the numeric
+    // inspector stays compact. Both pages read only the shared draft snapshot.
+    void buildEffectStructureTab() {
+        auto& pane = tabPanel("SCHICHTEN");
+        effectStructureTab_ = &pane;
+        button(pane,{0,0,266,26},"Zurück zu Effekten",[this] {
+            effectLayers_->selected = effectStructureLayers_->selected.get();
+            showTab(7);
+        });
+        effectStructureStatus_ = &addLabel(pane,{0,32,266,18},"",1.f);
+        effectStructureLayers_ = &pane.add<ui::ListBox>();
+        effectStructureLayers_->rect = {0,54,266,130};
+        effectStructureLayers_->itemHeight = 21; effectStructureLayers_->fontScale = 1.f;
+        effectStructureLayers_->selected.onChanged().connect([this] {
+            if (!refreshing_) refreshStructureButtons();
+        });
+        effectMoveUp_ = &button(pane,{0,188,130,26},"Nach oben",[this]{ moveEffectLayer(-1); });
+        effectMoveDown_ = &button(pane,{136,188,130,26},"Nach unten",[this]{ moveEffectLayer(1); });
+        effectRemoveLayer_ = &button(pane,{0,218,266,26},"Schicht entfernen",[this] {
+            const int row = effectStructureLayers_->selected.get();
+            if (row < 0 || row >= int(effectLayerIds_.size())) return;
+            auto args = objectJson(); args.obj["layer"] = stringJson(effectLayerIds_[std::size_t(row)]);
+            invoke("effect_remove_layer",args);
+        });
+        effectRemoveLayer_->tooltip = "Entfernt nur die Schicht im Entwurf. Mit Rückgängig wiederherstellen.";
+        addLabel(pane,{0,251,266,18},"Neue Kennung (änderbar)",1.f);
+        effectLayerId_ = &pane.add<ui::LineEdit>(); effectLayerId_->rect = {0,272,266,26};
+        effectLayerId_->maxLength = 128; effectLayerId_->selectAllOnFocus = true;
+        effectAddParticles_ = &button(pane,{0,304,130,26},"+ Partikel",[this]{ addEffectLayer("particles"); });
+        effectAddLight_ = &button(pane,{136,304,130,26},"+ Licht",[this]{ addEffectLayer("light"); });
+        effectStructureUndo_ = &button(pane,{0,337,130,26},"Effekt zurück",[this]{ invoke("effect_undo",objectJson()); });
+        effectStructureRedo_ = &button(pane,{136,337,130,26},"Effekt wiederholen",[this]{ invoke("effect_redo",objectJson()); });
+        effectStructureSave_ = &button(pane,{0,369,266,26},"Effekt speichern",[this]{ invoke("effect_save",objectJson()); });
+        auto& hint = addLabel(pane,{0,403,266,55},"Reihenfolge im Rezept. Werte der Schicht unter Effekte ändern.",1.f);
+        hint.wrap = true;
+    }
+    void suggestEffectLayerId() {
+        for (std::size_t n = 1; n <= 65; ++n) {
+            const auto id = "schicht-" + std::to_string(n);
+            if (std::find(effectLayerIds_.begin(),effectLayerIds_.end(),id) == effectLayerIds_.end()) {
+                effectLayerId_->text = id; return;
+            }
+        }
+        effectLayerId_->text = std::string{};
+    }
+    void refreshStructureButtons() {
+        const bool opened = !effectSnapshot_.at("asset").str.empty();
+        const int row = effectStructureLayers_->selected.get(), count = int(effectLayerIds_.size());
+        const bool selected = opened && row >= 0 && row < count;
+        effectMoveUp_->enabled = selected && row > 0;
+        effectMoveDown_->enabled = selected && row+1 < count;
+        effectRemoveLayer_->enabled = selected;
+        effectLayerId_->enabled = effectAddParticles_->enabled = effectAddLight_->enabled = opened && count < 64;
+        effectStructureUndo_->enabled = opened && effectSnapshot_.at("canUndo").asBool();
+        effectStructureRedo_->enabled = opened && effectSnapshot_.at("canRedo").asBool();
+        effectStructureSave_->enabled = opened && effectSnapshot_.at("dirty").asBool();
+        effectStructureStatus_->text = std::to_string(count) + " / 64 Schichten" +
+            (effectSnapshot_.at("dirty").asBool() ? " *" : "");
+    }
+    void addEffectLayer(const std::string& kind) {
+        const auto id = effectLayerId_->text.get();
+        auto args = objectJson(); args.obj["id"] = stringJson(id); args.obj["kind"] = stringJson(kind);
+        if (!command("effect_add_layer " + io::writeJson(args,0))) return;
+        const auto found = std::find(effectLayerIds_.begin(),effectLayerIds_.end(),id);
+        if (found != effectLayerIds_.end()) effectStructureLayers_->selected = int(found-effectLayerIds_.begin());
+        suggestEffectLayerId();
+        refreshStructureButtons();
+    }
+    void moveEffectLayer(int delta) {
+        const int row = effectStructureLayers_->selected.get(), target = row+delta;
+        if (row < 0 || row >= int(effectLayerIds_.size()) || target < 0 || target >= int(effectLayerIds_.size())) return;
+        auto args = objectJson(); args.obj["layer"] = stringJson(effectLayerIds_[std::size_t(row)]);
+        Json index; index.type = Json::Type::Number; index.number = target; args.obj["index"] = index;
+        invoke("effect_move_layer",args);
     }
     void chooseEffectPreset(const std::string& preset) {
         effectPreset_ = preset;
@@ -1411,7 +1501,7 @@ private:
         const int assetRow = effectAssets_->selected.get();
         const std::string previousAsset = assetRow >= 0 && assetRow < int(effectAssetIds_.size()) ?
             effectAssetIds_[std::size_t(assetRow)] : std::string{};
-        const int layerRow = effectLayers_->selected.get();
+        const int layerRow = (effectStructureTab_->visible ? effectStructureLayers_ : effectLayers_)->selected.get();
         const std::string previousLayer = layerRow >= 0 && layerRow < int(effectLayerIds_.size()) ?
             effectLayerIds_[std::size_t(layerRow)] : std::string{};
         const std::string oldDraft = effectSnapshot_.at("asset").str;
@@ -1440,6 +1530,10 @@ private:
         const auto selectedLayer = std::find(effectLayerIds_.begin(),effectLayerIds_.end(),previousLayer);
         effectLayers_->selected = effectLayerIds_.empty() ? -1 :
             (oldDraft != assetId || selectedLayer == effectLayerIds_.end() ? 0 : int(selectedLayer-effectLayerIds_.begin()));
+        effectStructureLayers_->items = effectLayers_->items;
+        effectStructureLayers_->selected = effectLayers_->selected.get();
+        effectStructureOpen_->enabled = opened;
+        refreshStructureButtons();
         effectUndo_->enabled = opened && effectSnapshot_.at("canUndo").asBool();
         effectRedo_->enabled = opened && effectSnapshot_.at("canRedo").asBool();
         effectSave_->enabled = dirty;
@@ -4416,6 +4510,7 @@ private:
         if (name == "command_redo") return "Wiederholt.";
         if (name == "effect_create") return "Vorlage als neues Rezept angelegt. Projekt speichern.";
         if (name == "effect_open") return "Effekt geöffnet: " + result.at("asset").str;
+        if (name == "effect_add_layer" || name == "effect_remove_layer" || name == "effect_move_layer") return "Schichtliste geändert. Effekt speichern, um die Änderung zu behalten.";
         if (name == "effect_patch_layer") return "Schicht geändert. Effekt speichern, um die Änderung im Spiel zu sehen.";
         if (name == "effect_undo") return "Effektänderung rückgängig gemacht.";
         if (name == "effect_redo") return "Effektänderung wiederholt.";
@@ -4463,7 +4558,7 @@ private:
         refreshBreaks();
         refreshPhysics();
         refreshLogic();
-        if (effectTab_->visible) refreshEffectTab();
+        if (effectTab_->visible || effectStructureTab_->visible) refreshEffectTab();
         Json info; std::string error;
         assets_->items.clear(); assetIds_.clear();
         const auto& world = session_.level().world;
@@ -4708,7 +4803,7 @@ int main(int argc, char** argv) {
                      "       [--effect-cache] [--size WIDTH HEIGHT] [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL]\n"
                      "       [--room N] [--rule N] [--view-click X Y] [--view-orbit DX DY] [--view-pan DX DY] [--view-zoom STEPS]\n"
                      "       [--joint-select first|second|kind|axis|pivot|motor|servo-joint|servo-trigger|servo-phase ROW] [--joint-offset X|Y|Z VALUE] [--servo-value target|speed|effort|rule VALUE] [--spring-value stiffness|damping|equilibrium VALUE] [--break-value force|torque VALUE] [--body-value mass|bounce|friction VALUE]\n"
-                     "       [--effect-asset ID] [--effect-layer ID] [--effect-value intensity|size|rate VALUE] (screenshot only)\n"
+                     "       [--effect-asset ID] [--effect-layer ID] [--effect-layer-id ID] [--effect-value intensity|size|rate VALUE] (screenshot only)\n"
                      "       [--object-click ID] [--gizmo-drag X|Y|Z|Alle AMOUNT] [--gizmo-cancel X|Y|Z|Alle AMOUNT]  OR  --mcp PROJECT_DIR [--effect-cache]\n"
                      "       [--resize-from WINDOW_W WINDOW_H FRAMEBUFFER_W FRAMEBUFFER_H] (repeatable, screenshot only)\n"
                      "Without PROJECT_DIR the start screen creates or opens a project.\n";
@@ -4769,6 +4864,7 @@ int main(int argc, char** argv) {
         }
         else if ((arg == "--effect-asset" || arg == "--effect-layer") && i+1 < argc)
             clicks.push_back({arg == "--effect-asset" ? 12 : 13,argv[++i]});
+        else if (arg == "--effect-layer-id" && i+1 < argc) clicks.push_back({11,argv[++i],38.f});
         else if (arg == "--effect-value" && i+2 < argc) {
             const std::array<std::string,3> names{"intensity","size","rate"};
             const auto found = std::find(names.begin(),names.end(),argv[i+1]);

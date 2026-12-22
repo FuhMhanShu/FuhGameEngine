@@ -62,7 +62,7 @@ fuhgame_player examples/vfx_demo --effect feuer-1 -1.6 0.55 -5 --effect funken-1
 Die automatisierte GUI-Abnahme erzeugt die beiden Vorlagen auf einer
 Projektkopie, prüft Manifest und unveränderte Level-/Rezeptdateien und
 vergleicht echte Player-Framebuffer mit dem unveränderten Projekt. Die Originalbilder stammen aus der erfolgreichen automatisierten Abnahme.
-Die ungespeicherte Live-Vorschau und freie Schichtstruktur folgen.
+Die freie Schichtstruktur findest du in [Tutorial 36](36-effekt-schichten.md). Die ungespeicherte Live-Vorschau folgt.
 
 ## So sieht es aus
 
