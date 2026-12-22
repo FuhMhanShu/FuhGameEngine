@@ -80,7 +80,8 @@ mit der KI-Programme Werkzeuge bedienen:
 ./build/fuhgame_editor --mcp examples/editor_demo
 ```
 
-Eine KI bekommt dann dieselben Befehle wie oben. Öffne dasselbe Projekt nicht gleichzeitig im
+Eine KI bekommt dann dieselben Befehle wie oben. Beim Verbinden erfährt sie außerdem, dass es für
+komplexe Formen die [CSG-Funktion](../concepts/csg-meshes.md) gibt (nur in C++, noch nicht als Befehl). Öffne dasselbe Projekt nicht gleichzeitig im
 Editor-Fenster, sonst überschreibt einer die Arbeit des anderen.
 
 ## Bilder vom Editor machen
