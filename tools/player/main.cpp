@@ -18,6 +18,7 @@
 #include <fuhgame/gameplay/human_figures.hpp>
 #include <fuhgame/project/project_export.hpp>
 #include <fuhgame/runtime/play_hud.hpp>
+#include <fuhgame/runtime/spawn.hpp>
 #include <fuhgame/runtime/effect_particle_renderer.hpp>
 #include <fuhgame/runtime/play_menu.hpp>
 #include <fuhgame/runtime/play_session.hpp>
@@ -155,7 +156,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     // Period props of the placements: drawn at their node pose, blocking as boxes.
     std::deque<fuhgl::render::Mesh> periodMeshes;
     // Every drawn mesh of a placement, so rules can hide and show it ("hide"/"show").
-    struct Visual { std::string placement; scene::MeshEntry* entry; fuhgl::render::Mesh* mesh; };
+    struct Visual { std::string placement; scene::MeshEntry* entry; fuhgl::render::Mesh* mesh; bool removed = false; };
     std::vector<Visual> visuals;
     std::vector<std::pair<std::string, std::size_t>> propBoxes; ///< hidden props stop colliding
     for (const auto& prop : periodProps) {
@@ -252,16 +253,20 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     }
     // NPCs (M6 basis) walk on a grid built over the collision around them.
     runtime::NpcAgents npcs;
-    if (!npcs.build(placedNpcs, collision, error)) { std::cerr << "Cannot place the NPCs: " << error << '\n'; return 1; }
+    std::vector<Vec3> spawnAreas; // where a native module may spawn NPCs later
+    if (nativeModules.active() && !isDungeon)
+        for (const auto& anchor : anchors) spawnAreas.push_back(anchor.second);
+    if (!npcs.build(placedNpcs, collision, error, spawnAreas)) { std::cerr << "Cannot place the NPCs: " << error << '\n'; return 1; }
     std::deque<fuhgl::render::Mesh> npcMeshes;
     std::vector<scene::Node*> npcNodes;
     // Figures are animated humans (the first 16); a disc in the behaviour colour
     // shows what they do. Should a human fail, the figure keeps its capsule.
     gameplay::HumanFigures humans;
-    struct NpcLook { int human = -1; fuhgl::render::Mesh* mesh = nullptr; Vec3 feet{}; };
+    struct NpcLook { int human = -1; fuhgl::render::Mesh* mesh = nullptr; Vec3 feet{};
+                     std::size_t firstVisual = 0, endVisual = 0; };
     std::vector<NpcLook> npcLooks;
     fuhgl::render::MeshData skinned;
-    for (std::size_t i = 0; i < npcs.count(); ++i) {
+    const auto addNpcLook = [&](std::size_t i) {
         const auto& agent = npcs.agent(i);
         auto& node = graph.root().createChild("npc");
         node.translation = agent.feet;
@@ -269,11 +274,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         auto& component = node.attach<scene::MeshComponent>();
         NpcLook look;
         look.feet = agent.feet;
+        look.firstVisual = visuals.size();
         if (humans.add(agent.placement, float(agent.npc.height)) && humans.pose(humans.count() - 1, skinned)) {
             look.human = int(humans.count() - 1);
             npcMeshes.emplace_back();
             npcMeshes.back().setMeshData(runtime::NpcAgents::marker(agent.npc));
-            auto& disc = component.addMesh(&npcMeshes.back());
+            // Own node: a second addMesh on one component would move the first entry.
+            auto& disc = node.createChild("marker").attach<scene::MeshComponent>().addMesh(&npcMeshes.back());
             visuals.push_back({agent.placement, &disc, &npcMeshes.back()});
             npcMeshes.emplace_back();
             npcMeshes.back().setMeshData(skinned, fuhgl::Buffer::Usage::DynamicDraw);
@@ -288,9 +295,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             auto& entry = component.addMesh(&npcMeshes.back());
             visuals.push_back({agent.placement, &entry, &npcMeshes.back()});
         }
+        look.endVisual = visuals.size();
         npcLooks.push_back(look);
         npcNodes.push_back(&node);
-    }
+    };
+    for (std::size_t i = 0; i < npcs.count(); ++i) addNpcLook(i);
     // After a tick (seconds > 0) the walk cycle follows the distance moved; a
     // restored or teleported figure (seconds = 0) stands.
     const auto placeNpcNodes = [&](float seconds) {
@@ -312,7 +321,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (look.human >= 0 && look.mesh->vertexCount() > 0 && humans.pose(std::size_t(look.human), skinned))
                 look.mesh->setMeshData(skinned, fuhgl::Buffer::Usage::DynamicDraw);
     };
-    if (npcs.count())
+    if (npcs.grid().walkableCount())
         std::cout << "NPCs: " << npcs.count() << ", walkable cells " << npcs.grid().walkableCount() << '\n';
     std::cout << "Spawn at " << spawn.state.feet.x << ", " << spawn.state.feet.y << ", " << spawn.state.feet.z
               << "; resident chunks: " << collision.activeChunkCount() << '\n';
@@ -327,7 +336,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     if (!bindings.bind(player, playerNode) || !registry.emplace<Motion>(player, Motion{})) return 1;
     std::uint64_t ticks = 0;
     const auto refreshHidden = [&] {
-        for (auto& visual : visuals) visual.entry->mesh = logic.hidden(visual.placement) ? nullptr : visual.mesh;
+        for (auto& visual : visuals) visual.entry->mesh = visual.removed || logic.hidden(visual.placement) ? nullptr : visual.mesh;
         for (const auto& box : propBoxes) collision.setBoxLayer(box.second, logic.hidden(box.first) ? 0 : physics::staticLayer);
     };
     {
@@ -593,6 +602,68 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             jumpPressed = false;
             if (!run.next) effects.advance(step.seconds);
         });
+    // TD-02: NPCs a native module asked for. The settings of a prefab come from
+    // materializing it once, on its own, outside the running level.
+    std::map<std::string, project::PlacedNpc> blueprints;
+    const auto blueprint = [&](const std::string& asset, project::PlacedNpc& output) {
+        const auto found = blueprints.find(asset);
+        if (found != blueprints.end()) { output = found->second; return true; }
+        project::LevelDocument single = level;
+        single.authored.assign(1, project::LevelPlacement{});
+        single.authored[0].id = "blueprint";
+        single.authored[0].prefabAssetId = asset;
+        single.joints.clear();
+        single.logic = {};
+        entity::Registry scratch;
+        entity::SceneBindings scratchBindings(scratch);
+        scene::Scene scratchGraph;
+        project::LevelInstance scratchInstance;
+        std::vector<project::PlacedNpc> npc;
+        if (!project::instantiateLevel(single, manifest, {}, schemas, root, database, factories, scratchBindings,
+                                       scratchGraph.root(), scratchInstance, error) ||
+            !project::collectNpcs(scratch, scratchInstance, npc, error))
+            return false;
+        if (npc.size() != 1) { error = asset + " needs exactly one npc.agent"; return false; }
+        output = blueprints[asset] = npc[0];
+        return true;
+    };
+    std::size_t spawned = 0, despawned = 0;
+    const auto applySpawns = [&] {
+        std::vector<runtime::SpawnRequest> spawns;
+        std::vector<runtime::DespawnRequest> despawns;
+        runtime::takeSpawnRequests(registry, spawns, despawns);
+        for (const auto& request : despawns) {
+            for (std::size_t i = 0; i < npcs.count(); ++i)
+                if (!npcs.agent(i).removed && npcs.agent(i).placement == request.id)
+                    for (auto v = npcLooks[i].firstVisual; v < npcLooks[i].endVisual; ++v) visuals[v].removed = true;
+            if (npcs.remove(request.id)) ++despawned;
+            else std::cerr << "Cannot remove unknown NPC " << request.id << '\n';
+        }
+        for (const auto& request : spawns) {
+            project::PlacedNpc placed;
+            std::size_t slot = 0;
+            const auto anchor = anchors.find(request.at);
+            if (anchor == anchors.end()) error = "Unknown placement: " + request.at;
+            if (anchor == anchors.end() || !blueprint(request.asset, placed)) {
+                std::cerr << "Cannot spawn " << request.id << ": " << error << '\n';
+                continue;
+            }
+            placed.placement = request.id;
+            placed.origin = anchor->second;
+            if (!npcs.add(placed, slot, error)) { std::cerr << "Cannot spawn " << request.id << ": " << error << '\n'; continue; }
+            ++spawned;
+            if (slot == npcLooks.size()) { addNpcLook(slot); continue; }
+            auto& look = npcLooks[slot]; // a freed slot: same figure, new name
+            look.feet = npcs.agent(slot).feet;
+            if (look.human >= 0) humans.settle(std::size_t(look.human));
+            npcNodes[slot]->translation = look.feet;
+            for (auto v = look.firstVisual; v < look.endVisual; ++v) {
+                visuals[v].placement = request.id;
+                visuals[v].removed = false;
+            }
+        }
+        if (!spawns.empty() || !despawns.empty()) refreshHidden();
+    };
     auto update = [&](double seconds) {
         if (menu.open()) { if (savePressed) quickSave(); return; } // the game stands still behind a menu
         if (failed) return;
@@ -603,7 +674,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (!bindings.synchronize() || !nativeModules.step(registry, seconds, error)) {
                 std::cerr << "Native gameplay failed: " << error << '\n';
                 failed = true;
-            }
+            } else applySpawns();
         }
         if (failed) window.setShouldClose(true);
     };
@@ -714,6 +785,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         std::cout << "VFX pool: " << effectParticles.allocatedCount() << " allocated, "
                   << effectParticles.createdCount() << " created, " << effectParticles.reusedCount()
                   << " reused, " << effectParticles.idleCount() << " idle\n";
+    if (once && nativeModules.active())
+        std::cout << "Spawned " << spawned << ", removed " << despawned << ", NPCs present " << npcs.present() << '\n';
     if (once) for (const auto& line : nativeModules.hudLines()) std::cout << "Native HUD: " << line << '\n';
     if (once) std::cout << "Rules: " << logic.document().rules.size() << ", outcome " << runtime::gameOutcomeName(logic.outcome()) << '\n';
     if (once) std::cout << "Project level world" << (isDungeon ? " (dungeon)" : "")
