@@ -236,6 +236,12 @@ andere Objekte als NPCs, Rückmeldung an das Modul.
 `VariableRequest` ändert eine Regelvariable (z. B. `game.lives`). `--ticks N` simuliert
 N Ticks ohne Fenster. Offen: dynamische Hindernisse, alternative Wege, Editor-Play.
 
+## Angriffe (TD-05, erster Teil)
+
+Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs mit
+`SpawnRequest::health > 0` werden getroffen und als `Defeated` gemeldet
+(`<fuhgame/runtime/combat.hpp>`). Offen: Teams, Geschosse, Flächen- und Statuswirkungen.
+
 ## Strategiekamera und Auswahl (TD-03, erster Teil)
 
 Ein natives Modul legt `runtime::StrategyView` und je Ziel ein `PickTarget` an

@@ -314,6 +314,16 @@ bool NpcAgents::build(const std::vector<project::PlacedNpc>& npcs, const physics
     return true;
 }
 
+bool NpcAgents::damage(const std::string& placement, float amount) {
+    for (auto& agent : agents_)
+        if (!agent.removed && !agent.defeated && agent.placement == placement && agent.health > 0.f) {
+            agent.health -= amount;
+            agent.defeated = agent.health <= 0.f;
+            return agent.defeated;
+        }
+    return false;
+}
+
 std::vector<std::string> NpcAgents::takeArrivals() {
     std::vector<std::string> out;
     out.swap(arrivals_);
@@ -419,7 +429,7 @@ void NpcAgents::tick(const physics::CollisionWorld& collision, Vec3 player, floa
                      float seconds, const std::function<bool(const std::string&)>& hidden,
                      std::vector<LogicZoneEvent>& touches) {
     for (auto& agent : agents_) {
-        if (agent.removed) continue;
+        if (agent.removed || agent.defeated) continue;
         if (hidden && hidden(agent.placement)) { agent.sees = agent.touching = false; continue; }
         const float reach = float(agent.npc.radius) + playerRadius;
         const float distance = flatDistance(agent.feet, player);

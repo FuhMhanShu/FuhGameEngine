@@ -18,6 +18,7 @@
 #include <fuhgame/gameplay/human_figures.hpp>
 #include <fuhgame/project/project_export.hpp>
 #include <fuhgame/runtime/play_hud.hpp>
+#include <fuhgame/runtime/combat.hpp>
 #include <fuhgame/runtime/spawn.hpp>
 #include <fuhgame/runtime/strategy_view.hpp>
 #include <fuhgame/runtime/effect_particle_renderer.hpp>
@@ -717,6 +718,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (route.size() != request.route.size()) continue;
             if (!npcs.add(placed, slot, error, std::move(route))) { std::cerr << "Cannot spawn " << request.id << ": " << error << '\n'; continue; }
             ++spawned;
+            npcs.setHealth(slot, request.health);
             if (slot == npcLooks.size()) { addNpcLook(slot); continue; }
             auto& look = npcLooks[slot]; // a freed slot: same figure, new name
             look.feet = npcs.agent(slot).feet;
@@ -728,6 +730,47 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             }
         }
         if (!spawns.empty() || !despawns.empty()) refreshHidden();
+    };
+    // TD-05: attackers are tall cylinders; a hit flashes at the target for a few ticks.
+    std::map<std::string, fuhgl::render::Mesh> towerMeshes;
+    fuhgl::render::Mesh flashMesh;
+    scene::Node* flashNode = nullptr;
+    scene::MeshEntry* flash = nullptr;
+    int flashTicks = 0;
+    std::vector<runtime::Shot> shots;
+    const auto locate = [&](const std::string& id, Vec3& at) {
+        const auto found = anchors.find(id);
+        if (found == anchors.end()) return false;
+        at = found->second;
+        return true;
+    };
+    const auto updateCombat = [&](float seconds) {
+        registry.each<runtime::Attacker>([&](entity::Entity, runtime::Attacker& attacker) {
+            Vec3 at;
+            if (towerMeshes.count(attacker.at) || !locate(attacker.at, at)) return;
+            physics::BodySettings body;
+            body.shape = physics::BodyShape::Cylinder;
+            body.halfExtents = {1.2f, 3.f, 1.2f};
+            auto& mesh = towerMeshes[attacker.at];
+            mesh.setMeshData(runtime::PlayObjects::bodyMesh(body, {0.55f, 0.55f, 0.6f}));
+            auto& node = graph.root().createChild("tower");
+            node.translation = at + Vec3{0.f, 3.f, 0.f};
+            node.attach<scene::MeshComponent>().addMesh(&mesh);
+        });
+        runtime::runAttacks(registry, npcs, locate, seconds, shots);
+        if (flashTicks > 0 && --flashTicks == 0 && flash) flash->mesh = nullptr;
+        if (shots.empty()) return;
+        if (!flash) {
+            physics::BodySettings body;
+            body.shape = physics::BodyShape::Ball;
+            body.halfExtents = {0.6f, 0.6f, 0.6f};
+            flashMesh.setMeshData(runtime::PlayObjects::bodyMesh(body, {1.f, 0.85f, 0.2f}));
+            flashNode = &graph.root().createChild("flash");
+            flash = &flashNode->attach<scene::MeshComponent>().addMesh(&flashMesh);
+        }
+        flash->mesh = &flashMesh;
+        flashNode->translation = shots.back().to + Vec3{0.f, 1.4f, 0.f};
+        flashTicks = 8;
     };
     const auto updateStrategy = [&](float seconds) {
         registry.each<runtime::StrategyView>([&](entity::Entity, runtime::StrategyView& view) {
@@ -755,7 +798,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (!bindings.synchronize() || !nativeModules.step(registry, seconds, error)) {
                 std::cerr << "Native gameplay failed: " << error << '\n';
                 failed = true;
-            } else applySpawns();
+            } else {
+                applySpawns();
+                updateCombat(float(seconds));
+            }
         }
         updateStrategy(float(seconds));
         if (failed) window.setShouldClose(true);
