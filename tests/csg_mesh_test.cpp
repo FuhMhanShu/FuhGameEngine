@@ -1,5 +1,7 @@
 // The CSG example of docs/concepts/csg-meshes.md: FuhGLCore solids must stay
 // usable through the engine, without a graphics context.
+#include <fuhgl/render/lod.hpp>
+#include <fuhgl/render/simplify.hpp>
 #include <fuhgl/render/solid.hpp>
 
 #include <cmath>
@@ -52,5 +54,13 @@ int main() {
     const std::size_t triangles = (2 * legMesh.indices.size() + torsoMesh.indices.size() + helmetMesh.indices.size()) / 3;
     ok &= check(triangles < 10000, "triangle budget");
     std::cout << "CSG knight: " << triangles << " triangles\n";
+    // Detail levels for distance (docs/concepts/lod.md), also without a graphics context.
+    const auto chain = buildLodChain(helmetMesh, 3, 0.35f);
+    ok &= check(chain.size() == 3, "three detail levels");
+    for (std::size_t i = 0; i < chain.size(); ++i) {
+        ok &= check(valid(chain[i]) && reversedEdges(chain[i]) == 0, "closed detail level without reversed triangles");
+        ok &= check(i == 0 || triangleCount(chain[i]) * 2 < triangleCount(chain[i - 1]), "each level is less than half");
+        std::cout << "Helmet level " << i << ": " << triangleCount(chain[i]) << " triangles\n";
+    }
     return ok ? 0 : 1;
 }

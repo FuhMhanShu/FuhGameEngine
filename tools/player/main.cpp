@@ -104,7 +104,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
              const project::LevelDocument& level, const fuhglgraphics::procedural::GeneratedWorld& world,
              const project::LevelDungeonContent& dungeon, bool isDungeon, bool once, const std::string& screenshot, bool& restart,
              const runtime::SaveGame* pending, bool& loadRequested, bool showTitle, const std::string& menuShot, GameRun& run, const std::vector<EffectPreview>& previews,
-             const project::NativeModuleCatalog& moduleCatalog, fuhgame::host::HighQuality* high, int benchmarkFrames, const std::string& pickTest, int onceTicks) {
+             const project::NativeModuleCatalog& moduleCatalog, fuhgame::host::HighQuality* high, int benchmarkFrames, const std::string& pickTest, int onceTicks, int objectLods) {
     std::string error;
     restart = loadRequested = false;
     run.next.reset();
@@ -246,7 +246,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
     } else {
         const int chunks = std::clamp(int(std::ceil(std::max(world.sizeX, world.sizeZ) / 128.f)), 2, 16);
-        streaming = std::make_unique<physics::StreamedScene>(world, graph.root(), collision, chunks);
+        streaming = std::make_unique<physics::StreamedScene>(world, graph.root(), collision, chunks,
+                                                             physics::LandscapeLod{4, objectLods});
         if (!streaming->preload({originX, 0.f, originZ})) { std::cerr << "Chunk preload failed\n"; return 1; }
         if (!runtime::findStreetSpawn(world, collision, controller, originX, originZ, spawn.state, spawn.direction,
                                       alignSpawn)) {
@@ -930,6 +931,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             std::cout << "Benchmark " << (high ? "high" : "standard") << ": " << width << "x" << height << ", " << n
                       << " frames, median " << frameTimes[1 + n / 2] << " ms, slowest " << frameTimes.back() << " ms\n";
         }
+        if (once && streaming) {
+            const auto count = streaming->triangles(shown.eye());
+            std::cout << "Landscape LOD: terrain " << count.terrainDrawn << " of " << count.terrainFull << " triangles, all "
+                      << count.drawn << " of " << count.full << '\n';
+        }
         if (once) {
             // The high path copies colour only, its depth stays in the G-buffer.
             rendered = (high || probe.hasDepth(960, 540)) && frame.view.items.size() > 2 &&
@@ -965,7 +971,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     int onceTicks = 60; // firstLevel: --level ID (test another level of the game)
     bool badArguments = false;
     bool highQuality = false;
-    int benchmarkFrames = 0;
+    int benchmarkFrames = 0, objectLods = 1;
     bool useImportedEffectCache = false, replayEffectPreview = false;
     std::vector<EffectPreview> previews;
     for (int index = 1; index < argc; ++index) {
@@ -976,6 +982,11 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         else if (argument == "--benchmark" && index + 1 < argc) {
             benchmarkFrames = std::clamp(std::atoi(argv[++index]), 1, 10000);
             once = true;
+        }
+        else if (argument == "--object-lod" && index + 1 < argc) {
+            const std::string_view value = argv[++index]; // detail levels of buildings and plants, 1 = off
+            if (value != "1" && value != "2" && value != "3") { badArguments = true; break; }
+            objectLods = value[0] - '0';
         }
         else if (argument == "--effect-cache") useImportedEffectCache = true;
         else if (argument == "--effect-replay") replayEffectPreview = true;
@@ -1010,7 +1021,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     if (badArguments || (!menuShot.empty() && !once) || (replayEffectPreview && (!once || previews.empty())))
         badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--benchmark FRAMES] [--effect-cache] [--once] [--screenshot FILE.ppm] [--menu title|pause] [--level ID] [--pick ID] [--ticks N] [--effect ASSET X Y Z] [--effect-replay]\n"
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--object-lod 1|2|3] [--benchmark FRAMES] [--effect-cache] [--once] [--screenshot FILE.ppm] [--menu title|pause] [--level ID] [--pick ID] [--ticks N] [--effect ASSET X Y Z] [--effect-replay]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.
@@ -1114,7 +1125,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         const int result = runLevel(application, root, manifest, current->level, current->world, current->dungeon,
                                     current->isDungeon, once, screenshot, restart, pending ? &*pending : nullptr, load,
                                     showTitle, menuShot, run, showTitle ? previews : std::vector<EffectPreview>{}, modules,
-                                    high.get(), benchmarkFrames, pickTest, onceTicks);
+                                    high.get(), benchmarkFrames, pickTest, onceTicks, objectLods);
         showTitle = false;
         if (result != 0) return result;
         pending.reset();

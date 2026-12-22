@@ -1,5 +1,7 @@
 #include <fuhgame/physics/chunk_collision.hpp>
 #include <fuhgame/physics/character_controller.hpp>
+#include <fuhgame/physics/streamed_scene.hpp>
+#include <fuhgl/render/simplify.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
 
 #include <cmath>
@@ -82,6 +84,79 @@ void chunkPreparation() {
     CHECK(prepared.collision.triangleCount()==bridgeTriangles);
 }
 
+// The streamed landscape: terrain gets coarser with distance, objects only on
+// request, and neither changes what the player collides with.
+void landscapeLod() {
+    auto world=flatWorld();
+    for (int i=0;i<21*21;++i) world.heightmap[std::size_t(i)]=0.5f+0.5f*std::sin(float(i)*0.7f);
+    std::vector<CollisionTriangle> deck;
+    for (int z=0;z<8;++z) for (int x=0;x<8;++x) {
+        const float u=-9.f+x,v=-9.f+z;
+        quad(deck,{u,2,v},{u,2,v+1},{u+1,2,v+1},{u+1,2,v});
+    }
+    fuhglgraphics::procedural::PlacedMesh rock;
+    rock.mesh=meshData(deck);
+    world.rocks.push_back(rock);
+    const auto off=StreamedScene::settings(world,2,{1,1});
+    const auto standard=StreamedScene::settings(world,2);
+    const auto objects=StreamedScene::settings(world,2,{4,3});
+    CHECK(standard.terrainLods==4&&standard.objectLods==1&&objects.objectLods==3);
+    CHECK(StreamedScene::settings(world,2,{99,99}).terrainLods==4&&StreamedScene::settings(world,2,{0,0}).objectLods==1);
+    const auto cities=stream::prepareCityChunks(world,off);
+    bool sawRocks=false;
+    for (int z=0;z<2;++z) for (int x=0;x<2;++x) {
+        PreparedChunk plain,coarse,all;
+        CHECK(prepareChunk(world,off,{x,z},plain,&cities)&&prepareChunk(world,standard,{x,z},coarse,&cities)&&
+              prepareChunk(world,objects,{x,z},all,&cities));
+        CHECK(plain.collision.triangleCount()==coarse.collision.triangleCount()&&
+              plain.collision.triangleCount()==all.collision.triangleCount());
+        for (const auto& mesh:coarse.render.meshes) {
+            const bool terrain=mesh.kind==stream::ChunkMeshKind::Terrain;
+            CHECK(mesh.distances.size()+1==mesh.lods.size()&&(terrain?mesh.lods.size()==4:mesh.lods.size()==1));
+            for (std::size_t i=1;i<mesh.lods.size();++i)
+                CHECK(fuhgl::render::triangleCount(mesh.lods[i])<fuhgl::render::triangleCount(mesh.lods[i-1]));
+        }
+        for (const auto& mesh:all.render.meshes) if (mesh.kind==stream::ChunkMeshKind::Rocks) {
+            sawRocks=true; CHECK(mesh.lods.size()>1);
+        }
+    }
+    CHECK(sawRocks);
+}
+
+// A road through a narrow cut: coarse terrain skips the cut and would bury it.
+void roadsOnCoarseTerrain() {
+    auto world=flatWorld();
+    world.heightmap.assign(21*21,1.f);
+    for (int z=0;z<21;++z) for (int x=4;x<=6;++x) world.heightmap[std::size_t(z*21+x)]=0.f;
+    std::vector<CollisionTriangle> road;
+    for (int z=0;z<20;++z) quad(road,{-5.5f,0.05f,-10.f+z},{-5.5f,0.05f,-9.f+z},{-4.5f,0.05f,-9.f+z},{-4.5f,0.05f,-10.f+z});
+    world.roads=meshData(road);
+    const auto params=StreamedScene::settings(world,1);
+    const auto cities=stream::prepareCityChunks(world,params);
+    // Highest terrain straight above/below the road's centre line, by ray.
+    const auto highest=[](const fuhgl::render::MeshData& mesh) {
+        TriangleBvh terrain; RayHit hit; float top=-100.f;
+        if (!buildMeshCollision({&mesh},terrain)) return 100.f;
+        for (float z=-9.4f;z<9.5f;z+=0.5f)
+            if (terrain.raycast({-5.03f,10.f,z},{-5.03f,-10.f,z},hit)) top=std::max(top,hit.position.y);
+        return top;
+    };
+    const auto raw=stream::buildChunk(world,params,{0,0},&cities);
+    PreparedChunk prepared;
+    CHECK(prepareChunk(world,params,{0,0},prepared,&cities));
+    bool buried=false;
+    for (std::size_t m=0;m<raw.meshes.size();++m) {
+        if (raw.meshes[m].kind!=stream::ChunkMeshKind::Terrain) continue;
+        const auto& fixed=prepared.render.meshes[m];
+        CHECK(fixed.lods.size()==4&&fixed.lods[0].vertices==raw.meshes[m].lods[0].vertices); // full detail untouched
+        for (std::size_t level=1;level<fixed.lods.size();++level) {
+            buried|=highest(raw.meshes[m].lods[level])>0.05f;
+            CHECK(highest(fixed.lods[level])<=0.051f);
+        }
+    }
+    CHECK(buried); // the raw levels really have the problem
+}
+
 void streamedCharacter() {
     auto terrain=flatWorld();
     CollisionWorld world(terrain);
@@ -115,4 +190,4 @@ void streamedCharacter() {
 }
 }
 
-int main(){bvhQueries();chunkPreparation();streamedCharacter();return errors?1:0;}
+int main(){bvhQueries();chunkPreparation();landscapeLod();roadsOnCoarseTerrain();streamedCharacter();return errors?1:0;}

@@ -1,0 +1,95 @@
+# LOD: weniger Dreiecke in der Ferne
+
+LOD heißt *Level of Detail* (Detailstufe). Was weit weg ist, wird mit einem gröberen Mesh
+gezeichnet. Stufe 0 ist das volle Detail. Es gibt zwei fertige Systeme; bitte kein drittes bauen.
+
+| Wofür | Was | Woher |
+| --- | --- | --- |
+| Einzelne Meshes (NPC-Teile, Türme, Felsen) | `makeLodMesh`, `buildLodChain`, `LodMesh` | FuhGLCore |
+| Landschaft (Gelände, Gebäude, Pflanzen) | `physics::StreamedScene` mit `LandscapeLod` | FuhGameEngine, baut auf dem Chunk-Bau von FuhGlGraphics auf |
+
+## Meshes
+
+```cpp
+#include <fuhgl/render/simplify.hpp>
+using namespace fuhgl::render;
+
+// 3 Stufen, jede mit etwa 35 % der Dreiecke der vorigen. Braucht einen Grafikkontext.
+LodMesh turm = makeLodMesh(turmDaten, 3, 0.35f);
+node.attach<fuhglgraphics::scene::MeshComponent>().addLodMesh(turm); // statt addMesh
+```
+
+- Der Renderer wählt die Stufe in jedem Bild nach Kameraabstand, in `standard` und `high`.
+- Die Umschaltabstände folgen aus der Größe des Meshes. Eigene setzt `turm.setDistances({40.f, 90.f})`.
+- `turm` muss länger leben als der Knoten.
+- Ohne Grafikkontext, etwa im Test oder Worker: `buildLodChain(daten, 3, 0.35f)`.
+- Passt zu [CSG-Meshes](csg-meshes.md). Der Ritterhelm aus dem Beispiel: 6.228 → 2.178 → 762 Dreiecke
+  (Test `render_csg_mesh`).
+- Einmal beim Laden erzeugen, nie in jedem Bild. Das Vereinfachen kostet Rechenzeit.
+- Nicht für Figuren, deren Mesh sich in jedem Bild verformt (`HumanFigures`).
+
+## Landschaften
+
+`StreamedScene` teilt die Welt in Chunks. Der Player benutzt es für jede Geo-Welt und jedes
+Level ohne Dungeon. **Gelände-LOD ist dort Standard**, es gibt nichts einzuschalten.
+
+```cpp
+#include <fuhgame/physics/streamed_scene.hpp>
+// Gelände bis zu 4 Stufen (Standard), Objekte 1 Stufe = volles Detail (Standard)
+physics::StreamedScene scene(world, graph.root(), collision, chunks, physics::LandscapeLod{4, 1});
+```
+
+| Einstellung | Wirkung | Standard |
+| --- | --- | --- |
+| `LandscapeLod::terrain` 1–4 | Geländeraster mit Schrittweite 1, 2, 4, 8. Umschalten bei 1 / 2 / 3,5 Chunk-Längen | 4 |
+| `LandscapeLod::objects` 1–3, Player: `--object-lod` | Gebäude, Pflanzen, Felsen vereinfacht ab 0,75 / 1,75 Chunk-Längen | 1 (aus) |
+
+- **Kollision, NPC-Wege und Spiellogik** nutzen immer das volle Detail.
+- **Ränder:** Schürzen verdecken Lücken zwischen Chunks mit verschiedener Stufe.
+- **Straßen** bleiben voll. Grobes Gelände würde sie stellenweise verdecken, deshalb senkt
+  `prepareChunk` es genau dort ab.
+- `scene.triangles(auge)` sagt, wie viele Dreiecke gezeichnet werden. Der Player gibt das bei
+  `--once` als `Landscape LOD: …` aus.
+
+### In FuhTowerDefense und anderen Spielen
+
+Wer den Player über `host::runPlayer` startet, bekommt Gelände-LOD ohne eigenen Code, sobald
+`engine.commit` auf einen Stand mit dieser Seite zeigt. Objekt-LOD zum Ausprobieren:
+
+```sh
+build/fuh_tower_defense . --object-lod 3
+```
+
+### Gemessen
+
+Level Adorf aus FuhTowerDefense (800 m, 1.449 Gebäude), Startansicht, 22.12.2026, Desktop-CPU
+ohne Grafikkarte:
+
+| | ohne LOD | Gelände (Standard) | Gelände + `--object-lod 3` |
+| --- | --- | --- | --- |
+| Geländedreiecke | 68.298 | 18.690 | 18.690 |
+| Alle Dreiecke | 3.266.282 | 3.216.674 | 2.026.485 |
+| Chunk-Daten | 199 MB | 200 MB | 454 MB |
+| Chunk-Bau (Rechenzeit) | 0,2 s | 0,2 s | 5,5 s |
+
+Chunk-Daten und Bauzeit gelten für den Chunk-Bau ohne Kollision und Straßenkorrektur.
+
+**Ehrlich eingeordnet:** Gelände ist hier nur rund 2 % aller Dreiecke. Die meisten stecken in
+Gebäudedetails, Büschen und Bäumen. Gelände-LOD allein macht dieses Level daher nicht spürbar
+schneller; es hilft vor allem bei großen, feinen Geländerastern. Auf echter Grafikhardware und
+dem Raspberry Pi wurde noch nicht gemessen.
+
+## Grenzen
+
+- **Objekt-LOD ist experimentell:** Bei vereinfachten Dächern sind Löcher und Risse sichtbar.
+  Auf Geräten mit wenig Speicher aus lassen.
+- **Büsche und Bäume** lassen sich so kaum vereinfachen. Dafür bietet FuhGlGraphics Instanzen
+  (`instancedVegetation`), die `StreamedScene` noch nicht nutzt.
+- LOD vergrößert die **Sichtweite nicht**. Chunks werden nur um die Spielfigur geladen
+  (zwei Chunk-Längen), auch wenn die Strategiekamera woanders ist.
+- Dinge weit weg können auf grobem Gelände leicht schweben oder einsinken.
+- Der **Editor** zeichnet die Welt weiter mit vollem Detail.
+- Kein MCP-Befehl, kein Prefab-Feld, keine LOD für Figuren, Epochen-Objekte und Dungeons.
+
+Wer etwas davon ändert, passt diese Seite, `AGENTS.md` und den Hinweistext in
+`src/editor/mcp.cpp` im selben PR an.

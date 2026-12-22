@@ -36,6 +36,23 @@ Zwei Fallen:
 Wichtig: CSG gibt es bisher **nur in C++**. Der Editor hat dafür noch keinen MCP-Befehl
 und kein Prefab-Feld. Erfinde keine; `tools/list` zeigt, was es wirklich gibt.
 
+## Detailstufen (LOD): schon vorhanden, nicht neu bauen
+
+Entfernte Dinge werden mit weniger Dreiecken gezeichnet. Dafür gibt es zwei fertige Systeme:
+
+- **Einzelne Meshes** (FuhGLCore, `#include <fuhgl/render/simplify.hpp>`):
+  `LodMesh lod = makeLodMesh(meshData, 3, 0.35f);`, dann `component.addLodMesh(lod)` statt
+  `addMesh`. Der Renderer wählt die Stufe nach Abstand. `lod` muss länger leben als der Knoten.
+  Ohne Grafikkontext: `buildLodChain(...)`. Passt auch zu CSG-Meshes.
+- **Landschaften** (`#include <fuhgame/physics/streamed_scene.hpp>`): `physics::StreamedScene`
+  mit `physics::LandscapeLod{gelaende, objekte}`. Der Player nutzt es schon: Gelände-LOD ist
+  Standard. `--object-lod 2|3` schaltet Gebäude und Pflanzen dazu (experimentell).
+  Spiele wie FuhTowerDefense bekommen das über `host::runPlayer` ohne eigenen Code.
+
+**Vor dem Einsatz lesen:** [LOD](docs/concepts/lod.md) mit Messwerten und Grenzen.
+Kollision und Spiellogik nutzen immer das volle Detail, nie eine LOD-Stufe.
+Es gibt keinen MCP-Befehl und kein Prefab-Feld für LOD. Erfinde keine.
+
 ## Kurz zum Projekt
 
 - C++17 und OpenGL. FuhGameEngine baut auf FuhGlGraphics auf, das auf FuhGLCore aufbaut.
