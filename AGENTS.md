@@ -20,14 +20,18 @@ eigene CSG-Lösung zu bauen.
 
 ```cpp
 using namespace fuhgl::render;
-auto kopf = makeSphere(0.25f) - translated(makeCube({0.18f, 0.03f, 0.1f}), {0.f, 0.03f, 0.22f});
-MeshData mesh = kopf->buildMeshData(12, {0.7f, 0.7f, 0.75f});
+auto helm = makeCube({0.16f, 0.18f, 0.16f}) - translated(makeCube({0.11f, 0.03f, 0.1f}), {0.f, 0.03f, -0.16f});
+MeshData mesh = helm->buildMeshData(12, {0.7f, 0.7f, 0.75f});
 ```
 
 **Vor dem Einsatz lesen:** [CSG-Meshes](docs/concepts/csg-meshes.md) mit NPC-Beispiel,
 Grenzen und Hinweisen für alte Hardware.
 
-Auflösung klein halten: für NPC-Teile 8–16. Schon 24 ergibt bei einem Helm über 17.000 Dreiecke.
+Zwei Fallen:
+
+- **Löcher:** Dünne Teile und Ausschnitte in runden Körpern können falsch gedrehte Dreiecke
+  ergeben. Körperteile einzeln erzeugen und jede Form mit Test und Bild prüfen.
+- **Zu viele Dreiecke:** Auflösung klein halten, für NPC-Teile etwa 8–16.
 
 Wichtig: CSG gibt es bisher **nur in C++**. Der Editor hat dafür noch keinen MCP-Befehl
 und kein Prefab-Feld. Erfinde keine; `tools/list` zeigt, was es wirklich gibt.
