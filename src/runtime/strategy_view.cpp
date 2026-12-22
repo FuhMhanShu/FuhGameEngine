@@ -1,0 +1,66 @@
+#include <fuhgame/runtime/strategy_view.hpp>
+
+#include <algorithm>
+#include <cmath>
+
+namespace fuhgame::runtime {
+using namespace fuhgl::math;
+namespace {
+constexpr float fov = 0.7853982f;       // 45 degrees
+constexpr float elevation = 0.9599311f; // 55 degrees above the ground
+}
+
+void StrategyCamera::start(Vec3 focus, float distance) noexcept {
+    focus_ = focus;
+    distance_ = std::clamp(distance, 10.f, 200.f);
+    yaw_ = 0.f;
+}
+void StrategyCamera::pan(float right, float forward) noexcept {
+    const float s = std::sin(yaw_), c = std::cos(yaw_);
+    focus_.x += c * right - s * forward;
+    focus_.z += -s * right - c * forward;
+}
+void StrategyCamera::zoom(float steps) noexcept { distance_ = std::clamp(distance_ * std::pow(0.9f, steps), 10.f, 200.f); }
+void StrategyCamera::rotate(float radians) noexcept { yaw_ += radians; }
+
+Vec3 StrategyCamera::eye() const {
+    const float flat = std::cos(elevation) * distance_;
+    return focus_ + Vec3{std::sin(yaw_) * flat, std::sin(elevation) * distance_, std::cos(yaw_) * flat};
+}
+Mat4 StrategyCamera::view() const { return lookAt(eye(), focus_, {0.f, 1.f, 0.f}); }
+Mat4 StrategyCamera::projection(float aspect) const { return perspective(fov, aspect, zNear(), zFar()); }
+
+Vec3 StrategyCamera::rayDirection(float x, float y, float aspect) const {
+    const Vec3 forward = normalize(focus_ - eye());
+    const Vec3 right = normalize(cross(forward, {0.f, 1.f, 0.f}));
+    const Vec3 up = cross(right, forward);
+    const float t = std::tan(fov * 0.5f);
+    return normalize(forward + right * ((2.f * x - 1.f) * t * aspect) + up * ((1.f - 2.f * y) * t));
+}
+bool StrategyCamera::project(Vec3 point, float aspect, float& x, float& y) const {
+    const Vec3 forward = normalize(focus_ - eye());
+    const Vec3 right = normalize(cross(forward, {0.f, 1.f, 0.f}));
+    const Vec3 up = cross(right, forward);
+    const Vec3 to = point - eye();
+    const float depth = dot(to, forward);
+    if (depth <= zNear()) return false;
+    const float t = std::tan(fov * 0.5f) * depth;
+    x = (dot(to, right) / (t * aspect) + 1.f) * 0.5f;
+    y = (1.f - dot(to, up) / t) * 0.5f;
+    return true;
+}
+
+std::string pick(Vec3 origin, Vec3 direction, const std::vector<PickSphere>& spheres) {
+    std::string best;
+    float nearest = 1e30f;
+    for (const auto& sphere : spheres) {
+        const Vec3 to = sphere.center - origin;
+        const float along = dot(to, direction);
+        const float miss = dot(to, to) - along * along;
+        if (along <= 0.f || miss > sphere.radius * sphere.radius) continue;
+        if (along < nearest) { nearest = along; best = sphere.id; }
+    }
+    return best;
+}
+
+} // namespace fuhgame::runtime

@@ -19,6 +19,7 @@
 #include <fuhgame/project/project_export.hpp>
 #include <fuhgame/runtime/play_hud.hpp>
 #include <fuhgame/runtime/spawn.hpp>
+#include <fuhgame/runtime/strategy_view.hpp>
 #include <fuhgame/runtime/effect_particle_renderer.hpp>
 #include <fuhgame/runtime/play_menu.hpp>
 #include <fuhgame/runtime/play_session.hpp>
@@ -102,7 +103,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
              const project::LevelDocument& level, const fuhglgraphics::procedural::GeneratedWorld& world,
              const project::LevelDungeonContent& dungeon, bool isDungeon, bool once, const std::string& screenshot, bool& restart,
              const runtime::SaveGame* pending, bool& loadRequested, bool showTitle, const std::string& menuShot, GameRun& run, const std::vector<EffectPreview>& previews,
-             const project::NativeModuleCatalog& moduleCatalog, fuhgame::host::HighQuality* high, int benchmarkFrames) {
+             const project::NativeModuleCatalog& moduleCatalog, fuhgame::host::HighQuality* high, int benchmarkFrames, const std::string& pickTest) {
     std::string error;
     restart = loadRequested = false;
     run.next.reset();
@@ -439,6 +440,43 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         menuAction(action);
     };
     double cursorX = 0.0, cursorY = 0.0;
+    // TD-03: a module's StrategyView switches to a free camera; Tab toggles back to the figure.
+    runtime::StrategyCamera strategy;
+    bool hasStrategy = false, figureView = false;
+    const auto strategic = [&] { return hasStrategy && !figureView; };
+    float wheel = 0.f;
+    std::string selected; ///< id of the clicked PickTarget, empty when none
+    const auto pickSpheres = [&] {
+        std::vector<runtime::PickSphere> spheres;
+        registry.each<runtime::PickTarget>([&](entity::Entity, runtime::PickTarget& target) {
+            const auto anchor = anchors.find(target.id);
+            if (anchor != anchors.end()) spheres.push_back({target.id, anchor->second, target.radius});
+        });
+        return spheres;
+    };
+    scene::MeshEntry* selection = nullptr;
+    scene::Node* selectionNode = nullptr;
+    fuhgl::render::Mesh selectionMesh;
+    const auto click = [&](float x, float y, float aspect) {
+        const auto spheres = pickSpheres();
+        selected = runtime::pick(strategy.eye(), strategy.rayDirection(x, y, aspect), spheres);
+        const auto event = registry.create();
+        registry.emplace<runtime::Picked>(event, runtime::Picked{selected});
+        if (selection) selection->mesh = nullptr;
+        for (const auto& sphere : spheres) {
+            if (sphere.id != selected) continue;
+            physics::BodySettings disc;
+            disc.shape = physics::BodyShape::Cylinder;
+            disc.halfExtents = {sphere.radius, 0.05f, sphere.radius};
+            selectionMesh.setMeshData(runtime::PlayObjects::bodyMesh(disc, {0.25f, 0.95f, 0.35f}));
+            if (!selection) {
+                selectionNode = &graph.root().createChild("selection");
+                selection = &selectionNode->attach<scene::MeshComponent>().addMesh(&selectionMesh);
+            }
+            selection->mesh = &selectionMesh;
+            selectionNode->translation = sphere.center + Vec3{0.f, 0.15f, 0.f};
+        }
+    };
     const auto menuScale = [&] { return std::max(1.f, float(window.framebufferHeight()) / 540.f); };
     const auto itemAt = [&](double x, double y) {
         // Cursor in window coordinates, the menu in framebuffer pixels.
@@ -453,14 +491,24 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         const double dx = x - cursorX, dy = y - cursorY;
         cursorX = x; cursorY = y;
         if (menu.open()) menu.select(itemAt(x, y));
-        else camera.onMouseMove(dx, dy);
+        else if (!strategic()) camera.onMouseMove(dx, dy);
     });
     window.setMouseButtonCallback([&](fuhgl::MouseButton button, fuhgl::Action action) {
-        if (!menu.open()) { camera.onMouseButton(button, action); return; }
+        if (!menu.open()) {
+            if (!strategic()) camera.onMouseButton(button, action);
+            else if (button == fuhgl::MouseButton::Left && action == fuhgl::Action::Press && window.width() > 0 && window.height() > 0)
+                click(float(cursorX) / float(window.width()), float(cursorY) / float(window.height()),
+                      float(window.width()) / float(window.height()));
+            return;
+        }
         if (button == fuhgl::MouseButton::Left && action == fuhgl::Action::Press && menu.select(itemAt(cursorX, cursorY)))
             activateMenu();
     });
-    window.setScrollCallback([&](double dx, double dy) { if (!menu.open()) camera.onScroll(dx, dy); });
+    window.setScrollCallback([&](double dx, double dy) {
+        if (menu.open()) return;
+        if (strategic()) wheel += float(dy);
+        else camera.onScroll(dx, dy);
+    });
     window.setKeyCallback([&](fuhgl::Key key, fuhgl::Action action) {
         if (menu.open()) {
             if (action != fuhgl::Action::Press && action != fuhgl::Action::Repeat) return;
@@ -471,6 +519,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             return;
         }
         camera.onKey(key, action);
+        if (action == fuhgl::Action::Press && key == fuhgl::Key::Tab && hasStrategy) figureView = !figureView;
         if (action == fuhgl::Action::Press && key == fuhgl::Key::Escape) {
             for (auto k : {fuhgl::Key::W, fuhgl::Key::A, fuhgl::Key::S, fuhgl::Key::D}) camera.onKey(k, fuhgl::Action::Release);
             menu.openPause(canLoad(), saveSupported);
@@ -512,7 +561,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     systems.add({"character", entity::Phase::Fixed, 0, {entity::ComponentAccess::write<Motion>(), entity::ComponentAccess::read<entity::SceneBinding>()}},
         [&](entity::Registry& state, const entity::SystemStep& step) {
             const bool playing = logic.outcome() == runtime::GameOutcome::Playing; // a finished game ignores input
-            const Vec3 direction = !playing ? Vec3{} : once ? spawn.direction :
+            const Vec3 direction = !playing ? Vec3{} : once ? spawn.direction : strategic() ? Vec3{} :
                 camera.groundForward() * float(camera.isDown(fuhgl::Key::W) - camera.isDown(fuhgl::Key::S)) +
                 camera.groundRight() * float(camera.isDown(fuhgl::Key::D) - camera.isDown(fuhgl::Key::A));
             auto* motion = state.get<Motion>(player);
@@ -664,6 +713,21 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         if (!spawns.empty() || !despawns.empty()) refreshHidden();
     };
+    const auto updateStrategy = [&](float seconds) {
+        registry.each<runtime::StrategyView>([&](entity::Entity, runtime::StrategyView& view) {
+            if (hasStrategy) return;
+            const auto anchor = anchors.find(view.focus);
+            strategy.start(anchor == anchors.end() ? playerNode.translation : anchor->second, view.distance);
+            hasStrategy = true;
+        });
+        if (!strategic()) return;
+        const auto axis = [&](fuhgl::Key plus, fuhgl::Key minus) { return float(camera.isDown(plus)) - float(camera.isDown(minus)); };
+        const float step = strategy.distance() * 0.8f * seconds;
+        strategy.pan(axis(fuhgl::Key::D, fuhgl::Key::A) * step, axis(fuhgl::Key::W, fuhgl::Key::S) * step);
+        strategy.rotate(axis(fuhgl::Key::E, fuhgl::Key::Q) * 1.5f * seconds);
+        strategy.zoom(wheel);
+        wheel = 0.f;
+    };
     auto update = [&](double seconds) {
         if (menu.open()) { if (savePressed) quickSave(); return; } // the game stands still behind a menu
         if (failed) return;
@@ -676,11 +740,19 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 failed = true;
             } else applySpawns();
         }
+        updateStrategy(float(seconds));
         if (failed) window.setShouldClose(true);
     };
     if (once) {
         using namespace std::chrono_literals;
         for (int tick = 0; tick < 60 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
+        if (!pickTest.empty()) { // --pick ID: the same path as a mouse click on that target
+            float x = 0.f, y = 0.f;
+            for (const auto& sphere : pickSpheres())
+                if (sphere.id == pickTest && hasStrategy && strategy.project(sphere.center, 16.f / 9.f, x, y)) click(x, y, 16.f / 9.f);
+            std::cout << "Picked: " << (selected.empty() ? "nothing" : selected) << '\n';
+            for (int tick = 0; tick < 2 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
+        }
         if (failed || length(playerNode.translation - spawn.state.feet) < 0.5f) { std::cerr << "Player did not move\n"; return 1; }
         if (menuShot == "title") menu.openTitle(manifest.name, canLoad());
         else if (menuShot == "pause") menu.openPause(canLoad(), saveSupported);
@@ -729,12 +801,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             return objects.raycast(collision, start, end, physics::allLayers & ~physics::characterLayer);
         }, playerNode.translation + Vec3{0, 1.2f, 0});
         poseHumans();
-        graph.fillFrame(frame, &camera, width, height);
+        fuhgl::Camera& shown = strategic() ? static_cast<fuhgl::Camera&>(strategy) : camera;
+        graph.fillFrame(frame, &shown, width, height);
         if (once) probe.bind();
         renderer.setLights(sceneLights);
         runtime::appendEffectLights(effects, renderer.lights());
         if (high) {
-            frame.view.camera = &camera;
+            frame.view.camera = &shown;
             frame.view.width = width;
             frame.view.height = height;
             frame.view.aspect = float(width) / float(height);
@@ -745,9 +818,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             frame.view.sunColor = isDungeon ? Vec3{} : Vec3{8.f, 7.4f, 6.4f};
             high->render(frame.view, once ? &probe.target() : nullptr);
         } else {
-            renderer.render(camera, frame.view.items, width, height);
+            renderer.render(shown, frame.view.items, width, height);
         }
-        effectParticles.draw(camera, float(width) / height);
+        effectParticles.draw(shown, float(width) / height);
         std::vector<std::string> extra;
         for (const auto& message : zoneMessages) extra.push_back(message.text);
         if (!menu.open()) {
@@ -798,7 +871,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
 int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog modules) {
     std::filesystem::path root;
     bool once = false;
-    std::string screenshot, menuShot, firstLevel; // firstLevel: --level ID (test another level of the game)
+    std::string screenshot, menuShot, pickTest, firstLevel; // firstLevel: --level ID (test another level of the game)
     bool badArguments = false;
     bool highQuality = false;
     int benchmarkFrames = 0;
@@ -819,6 +892,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         else if (argument == "--menu" && index + 1 < argc && (std::string_view(argv[index + 1]) == "title" ||
                  std::string_view(argv[index + 1]) == "pause")) menuShot = argv[++index];
         else if (argument == "--level" && index + 1 < argc) firstLevel = argv[++index];
+        else if (argument == "--pick" && index + 1 < argc) { once = true; pickTest = argv[++index]; }
         else if (argument == "--effect" && index + 4 < argc && previews.size() < runtime::EffectPool::maxInstances) {
             EffectPreview preview;
             preview.asset = argv[++index];
@@ -844,7 +918,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     if (badArguments || (!menuShot.empty() && !once) || (replayEffectPreview && (!once || previews.empty())))
         badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--benchmark FRAMES] [--effect-cache] [--once] [--screenshot FILE.ppm] [--menu title|pause] [--level ID] [--effect ASSET X Y Z] [--effect-replay]\n"
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--benchmark FRAMES] [--effect-cache] [--once] [--screenshot FILE.ppm] [--menu title|pause] [--level ID] [--pick ID] [--effect ASSET X Y Z] [--effect-replay]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.
@@ -948,7 +1022,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         const int result = runLevel(application, root, manifest, current->level, current->world, current->dungeon,
                                     current->isDungeon, once, screenshot, restart, pending ? &*pending : nullptr, load,
                                     showTitle, menuShot, run, showTitle ? previews : std::vector<EffectPreview>{}, modules,
-                                    high.get(), benchmarkFrames);
+                                    high.get(), benchmarkFrames, pickTest);
         showTitle = false;
         if (result != 0) return result;
         pending.reset();

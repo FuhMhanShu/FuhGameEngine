@@ -228,6 +228,13 @@ Ein natives Modul legt eine eigene Entity mit `runtime::SpawnRequest` oder `Desp
 an (`<fuhgame/runtime/spawn.hpp>`), der Player führt das nach dem Tick aus. Offen: Editor-Play,
 andere Objekte als NPCs, Rückmeldung an das Modul.
 
+## Strategiekamera und Auswahl (TD-03, erster Teil)
+
+Ein natives Modul legt `runtime::StrategyView` und je Ziel ein `PickTarget` an
+(`<fuhgame/runtime/strategy_view.hpp>`). Der Player zeigt dann die freie Kamera
+(WASD, Q/E, Mausrad; Tab: Figur) und meldet Linksklicks als `Picked`.
+`--pick ID` prüft den Klickweg ohne Fenster. Offen: Editor-Play, Mehrfachauswahl, Touch.
+
 ## Grafikqualität im Player
 
 `--quality high` nutzt den Deferred-Renderer (Kaskaden- und Kontaktschatten, HBAO, Bloom, TAA,
