@@ -4,9 +4,11 @@
 #include <fuhgame/project/component_schema.hpp>
 #include <fuhgame/project/manifest.hpp>
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace fuhgame::project {
@@ -29,15 +31,42 @@ struct NativeSystem {
     entity::SystemSchedule::Callback callback;
 };
 
+/// Optional, read-only authored gameplay HUD values. Invoked at start and
+/// after fixed simulation ticks, never by the render thread or during authoring.
+/// Return at most eight short, single-line UTF-8 strings across all modules.
+using NativeReadout = std::function<std::vector<std::string>(const entity::Registry&)>;
+
 struct NativeModule {
     std::string id; ///< Stable manifest ID, beginning with "native.".
     std::vector<NativeComponent> components;
     std::vector<NativeSystem> systems;
+    NativeReadout readout;
 };
 
 /// Native modules are an explicit opt-in. Non-native manifest module IDs remain
 /// metadata for compatibility with existing v1/v2 projects.
 bool hasNativeModules(const Manifest& manifest) noexcept;
+
+/// One isolated native module runtime shared by the desktop Player and the
+/// editor PlaySession. Owns copies of the schedule and readout callbacks;
+/// the last successful readout is immutable until the next successful tick.
+class NativeModuleRun {
+public:
+    bool active() const noexcept { return !ids_.empty(); }
+    const std::vector<std::string>& hudLines() const noexcept { return lines_; }
+    /// Read initial component state after materialization, without ticking.
+    bool refresh(const entity::Registry& registry, std::string& error);
+    /// Run fixed systems in deterministic order, then refresh presentation.
+    /// On callback failure the host must stop the run; ticks are not rollbackable.
+    bool step(entity::Registry& registry, double seconds, std::string& error);
+
+private:
+    friend class NativeModuleCatalog;
+    std::unique_ptr<entity::SystemSchedule> schedule_;
+    std::vector<std::string> ids_;
+    std::vector<std::pair<std::string, NativeReadout>> readouts_;
+    std::vector<std::string> lines_;
+};
 
 /// Trusted host-side registry. A game explicitly links and registers C++ code;
 /// a project document can only select registered IDs, never load a library,
@@ -55,6 +84,9 @@ public:
     bool activate(const Manifest& manifest, ComponentSchemas& schemas,
                   std::unique_ptr<entity::SystemSchedule>& schedule,
                   std::string& error) const;
+    /// Full host activation, including the read-only module HUD snapshot.
+    bool activate(const Manifest& manifest, ComponentSchemas& schemas,
+                  NativeModuleRun& run, std::string& error) const;
 
 private:
     std::map<std::string, NativeModule> modules_;

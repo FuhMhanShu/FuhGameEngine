@@ -72,6 +72,17 @@ jobs:
           timeout 60 ./build/fuhgame_player examples/castle_quest --level cellar --once
           timeout 60 ./build/fuhgame_player examples/night_watch --menu title --once
           timeout 60 ./build/fuhgame_player examples/night_watch --menu pause --once
+      - name: Render a separately linked native gameplay module
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          FUHGL_BACKEND: surfaceless
+          EGL_PLATFORM: surfaceless
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          mkdir -p build/editor-screenshots
+          timeout 60 ./build/fuhgame_native_demo examples/native_modules_demo --screenshot build/editor-screenshots/native-linked-player.ppm | tee build/native-player.log
+          grep -Fx 'Native HUD: Modul-Zaehler: 65' build/native-player.log
+          timeout 60 ./build/fuhgame_native_demo --editor examples/native_modules_demo --console game_play --console 'game_step {"ticks":60}' --console 'game_pause {"paused":true}' --screenshot build/editor-screenshots/native-linked-editor.ppm
       - name: Render transient VFX in the forward runtime and player
         if: matrix.os == 'ubuntu-latest'
         env:

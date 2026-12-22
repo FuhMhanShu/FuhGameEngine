@@ -39,6 +39,13 @@ project::NativeModule counterModule(const std::shared_ptr<std::vector<int>>& obs
                 observations->push_back(++counter.ticks);
             });
         }});
+    module.readout = [](const entity::Registry& registry) {
+        std::vector<std::string> lines;
+        registry.each<Counter>([&](entity::Entity, const Counter& counter) {
+            lines.push_back("Ticks: " + std::to_string(counter.ticks));
+        });
+        return lines;
+    };
     return module;
 }
 
@@ -106,22 +113,22 @@ int main() {
     const auto reply = editor::handleMcpLine(authoring,
         R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"game_step","arguments":{"ticks":3}}})");
     CHECK(fuhglgraphics::io::parseJson(reply, response) && response.contains("result") &&
-          !response.contains("error"));
+          !response.contains("error") && reply.find("Ticks: 8") != std::string::npos);
     CHECK(*observations == std::vector<int>({6, 7, 8}));
     CHECK(authoring.console("game_stop", response, error) && !authoring.dirty());
 
     runtime::PlaySession game(catalog);
-    CHECK(game.start(root, manifest, level, {}, nullptr, error));
+    CHECK(game.start(root, manifest, level, {}, nullptr, error) && game.nativeHudLines() == std::vector<std::string>{"Ticks: 5"});
     CHECK(game.step(runtime::PlaySession::fixedStep, {}, error));
-    CHECK(*observations == std::vector<int>({6, 7, 8, 6}));
+    CHECK(*observations == std::vector<int>({6, 7, 8, 6}) && game.nativeHudLines() == std::vector<std::string>{"Ticks: 6"});
     game.setPaused(true);
-    CHECK(game.update(runtime::PlaySession::fixedStep, {}, error) && observations->size() == 4);
+    CHECK(game.update(runtime::PlaySession::fixedStep, {}, error) && observations->size() == 4 && game.nativeHudLines() == std::vector<std::string>{"Ticks: 6"});
     CHECK(game.step(runtime::PlaySession::fixedStep, {}, error) && observations->back() == 7);
     runtime::SaveGame save;
     CHECK(!game.save(save, error) && error.find("Native module") != std::string::npos);
     CHECK(!game.load(save, error) && game.running());
     game.stop();
-    CHECK(game.start(root, manifest, level, {}, nullptr, error));
+    CHECK(game.start(root, manifest, level, {}, nullptr, error) && game.nativeHudLines() == std::vector<std::string>{"Ticks: 5"});
     CHECK(game.step(runtime::PlaySession::fixedStep, {}, error) && observations->back() == 6);
 
     // A throwing native callback fails closed; no partly advanced run remains.

@@ -29,6 +29,13 @@ NativeModule counterModule() {
         [](entity::Registry& registry, const entity::SystemStep&) {
             registry.each<Counter>([](entity::Entity, Counter& counter) { ++counter.value; });
         }});
+    module.readout = [](const entity::Registry& registry) {
+        std::vector<std::string> lines;
+        registry.each<Counter>([&](entity::Entity, const Counter& counter) {
+            lines.push_back(std::to_string(counter.value));
+        });
+        return lines;
+    };
     return module;
 }
 
@@ -123,6 +130,40 @@ int main() {
     CHECK(freshSystems->run(entity::Phase::Fixed, freshRegistry, {1.0 / 60.0, 0.0}) == 2);
     CHECK(freshRegistry.get<Counter>(freshInstance.at("root"))->value == 7); // 3 * 2 + 1
     CHECK(registry.get<Counter>(handle)->value == 8);
+    // A runtime snapshot is refreshed after the ordered native systems,
+    // remains isolated between runs and is not published on invalid output.
+    NativeModuleRun run;
+    ComponentSchemas runSchemas;
+    manifest.modules = {"native.counter", "native.multiply"};
+    CHECK(catalog.activate(manifest, runSchemas, run, error) && run.active());
+    CHECK(run.refresh(registry, error) && run.hudLines() == std::vector<std::string>{"8"});
+    CHECK(run.step(registry, 1.0 / 60.0, error) && run.hudLines() == std::vector<std::string>{"18"});
+    CHECK(!run.step(registry, -1.0, error) && run.hudLines() == std::vector<std::string>{"18"});
+    manifest.modules = {"native.missing"};
+    CHECK(!catalog.activate(manifest, runSchemas, run, error) && run.hudLines() == std::vector<std::string>{"18"});
+
+    bool invalidReadout = false;
+    bool throwReadout = false;
+    NativeModule diagnostic;
+    diagnostic.id = "native.diagnostic";
+    diagnostic.readout = [&](const entity::Registry&) {
+        if (throwReadout) throw std::runtime_error("diagnostic exception");
+        return invalidReadout ? std::vector<std::string>(9, "overflow")
+                              : std::vector<std::string>{"ready"};
+    };
+    CHECK(catalog.add(std::move(diagnostic), error));
+    ComponentSchemas diagnosticSchemas;
+    manifest.modules = {"native.diagnostic"};
+    CHECK(catalog.activate(manifest, diagnosticSchemas, run, error));
+    CHECK(run.refresh(registry, error) && run.hudLines() == std::vector<std::string>{"ready"});
+    invalidReadout = true;
+    CHECK(!run.refresh(registry, error) && error.find("eight HUD lines") != std::string::npos &&
+          run.hudLines() == std::vector<std::string>{"ready"});
+    throwReadout = true;
+    CHECK(!run.refresh(registry, error) && error.find("diagnostic exception") != std::string::npos &&
+          run.hudLines() == std::vector<std::string>{"ready"});
+    manifest.modules.clear();
+    CHECK(catalog.activate(manifest, diagnosticSchemas, run, error) && !run.active() && run.hudLines().empty());
     std::cout << "Native module catalog: selection, validation, rollback, prefab and fixed schedule OK\n";
     return 0;
 }

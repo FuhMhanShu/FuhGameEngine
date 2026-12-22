@@ -242,8 +242,7 @@ struct PlaySession::State {
     stream::StreamParams params;
     std::map<stream::ChunkCoord, stream::CityChunkParts> cities;
     entity::Registry registry;
-    std::unique_ptr<entity::SystemSchedule> moduleSystems;
-    bool nativeModulesActive = false;
+    project::NativeModuleRun nativeModules;
     fuhglgraphics::scene::Node graph{"play-root"};
     entity::SceneBindings bindings{registry};
     project::LevelInstance level;
@@ -341,6 +340,7 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
     std::string resumeError; // keepLevels: a kept rule state of this level goes on
     if (state_->logic.resumeLevel(state_->levelId, resumeError)) state_->refreshHidden();
     else if (!resumeError.empty()) { stop(); return fail(error, "Cannot resume level " + level.id + ": " + resumeError); }
+    if (!state_->nativeModules.refresh(state_->registry, error)) { stop(); return false; }
     return true;
 }
 
@@ -375,7 +375,6 @@ bool PlaySession::launch(const std::filesystem::path& root, const project::Manif
     worldAudio.ambience = level.ambience;
     worldAudio.seed = level.world ? level.world->seed : 1u;
     worldAudio.world = state->world;
-    state->nativeModulesActive = project::hasNativeModules(manifest);
     project::ComponentSchemas schemas;
     project::SceneComponentFactories factories;
     fuhglgraphics::assets::AssetDatabase database;
@@ -384,7 +383,7 @@ bool PlaySession::launch(const std::filesystem::path& root, const project::Manif
     std::vector<project::PlacedNpc> npcs;
     if (!project::registerSceneTransform(schemas, factories, error) || !project::registerPeriodProp(schemas, error) ||
         !project::registerGameComponents(schemas, error) ||
-        !modules_.activate(manifest, schemas, state->moduleSystems, error) ||
+        !modules_.activate(manifest, schemas, state->nativeModules, error) ||
         !project::instantiateLevel(level, manifest, generators, schemas, root, database, factories,
                                    state->bindings, state->graph, state->level, error) ||
         !project::bakeLevelPeriodProps(state->registry, state->level, state->props, error) ||
@@ -543,19 +542,11 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
     const entity::LocalPose pose{character.feet, state.playerNode->rotation, state.playerNode->scale};
     if (!state.bindings.applyPose(state.player, pose, pose, 1.f) || !state.bindings.synchronize())
         return fail(error, "Cannot apply the player pose");
-    // Native gameplay is fixed-tick and session-local. Do not execute it on
-    // a finished game or while the host is switching levels.
-    if (!levelLoad_ && state.logic.outcome() == GameOutcome::Playing && state.moduleSystems) {
-        try {
-            state.moduleSystems->run(entity::Phase::Fixed, state.registry, {seconds, 0.0});
-        } catch (const std::exception& exception) {
-            const std::string message = exception.what();
-            stop(); // a partially advanced native tick cannot be rolled back
-            return fail(error, "Native gameplay system failed: " + message);
-        } catch (...) {
-            stop();
-            return fail(error, "Native gameplay system failed");
-        }
+    // The same native fixed-tick adapter as the linked desktop Player.
+    if (!levelLoad_ && state.logic.outcome() == GameOutcome::Playing &&
+        !state.nativeModules.step(state.registry, seconds, error)) {
+        stop(); // a partially advanced native tick cannot be rolled back
+        return false;
     }
     if (state.audio.active())
         state.audio.update(state.objects, state.collision, character.feet, Vec3{0, 0, -1},
@@ -583,7 +574,7 @@ bool PlaySession::update(double seconds, const PlayInput& input, std::string& er
 
 bool PlaySession::save(SaveGame& output, std::string& error) const {
     if (!state_) return fail(error, "Not playing");
-    if (state_->nativeModulesActive) return fail(error, "Native module save state is not supported yet");
+    if (state_->nativeModules.active()) return fail(error, "Native module save state is not supported yet");
     const auto* motion = state_->registry.get<Motion>(state_->player);
     if (!motion) return fail(error, "Player entity is gone");
     output = captureSaveGame(state_->objects, state_->logic, state_->dungeon ? &state_->doors : nullptr,
@@ -598,7 +589,7 @@ bool PlaySession::save(SaveGame& output, std::string& error) const {
 
 bool PlaySession::load(const SaveGame& save, std::string& error) {
     if (!state_) return fail(error, "Not playing");
-    if (state_->nativeModulesActive) return fail(error, "Native module save state is not supported yet");
+    if (state_->nativeModules.active()) return fail(error, "Native module save state is not supported yet");
     auto& state = *state_;
     if (save.projectId != state.projectId || save.levelId != state.levelId)
         return fail(error, "The save game belongs to another project or level");
@@ -634,6 +625,10 @@ bool PlaySession::load(const SaveGame& save, std::string& error) {
     return true;
 }
 
+const std::vector<std::string>& PlaySession::nativeHudLines() const noexcept {
+    static const std::vector<std::string> empty;
+    return state_ ? state_->nativeModules.hudLines() : empty;
+}
 const NpcAgents* PlaySession::npcs() const noexcept { return state_ ? &state_->npcs : nullptr; }
 const GameLogic* PlaySession::logic() const noexcept { return state_ ? &state_->logic : nullptr; }
 GameOutcome PlaySession::outcome() const noexcept { return state_ ? state_->logic.outcome() : GameOutcome::Playing; }

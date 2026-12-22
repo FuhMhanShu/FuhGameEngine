@@ -28,7 +28,7 @@ public:
     /// Start screen: "Spielen", "Weiterspielen" (the quick save, if any), "Beenden".
     void openTitle(const std::string& gameName, bool canLoad);
     /// Pause menu: "Weiter", "Speichern", "Laden", "Neu anfangen", "Beenden".
-    void openPause(bool canLoad);
+    void openPause(bool canLoad, bool canSave = true);
     void close() noexcept { screen_ = MenuScreen::None; notice_.clear(); }
     bool open() const noexcept { return screen_ != MenuScreen::None; }
     MenuScreen screen() const noexcept { return screen_; }
