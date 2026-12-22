@@ -1391,6 +1391,9 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
                                                {"open", numberValue(static_cast<double>(play_.doors()->openCount()))},
                                                {"inReach", boolean(play_.doors()->nearest(feet) >= 0)}}) : Json{}}});
         result.obj["effectsActive"] = numberValue(play_.effects() ? double(play_.effects()->activeCount()) : 0.0);
+        auto nativeReadout = arrayValue();
+        for (const auto& line : play_.nativeHudLines()) nativeReadout.arr.push_back(stringValue(line));
+        result.obj["nativeReadout"] = std::move(nativeReadout);
         if (const auto* audio = play_.audio()) {
             auto sounds = arrayValue();
             for (const auto& source : audio->sources())

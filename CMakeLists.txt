@@ -110,6 +110,23 @@ endif()
 
 set(engine_package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/FuhGameEngine")
 install(TARGETS fuhgameengine EXPORT FuhGameEngineTargets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+
+# Real desktop hosts can be linked by a separate game instead of copying
+# the executable sources. The headless SDK target remains independently usable.
+if(EMSCRIPTEN)
+    set(_fuhgame_desktop_default OFF)
+else()
+    set(_fuhgame_desktop_default ON)
+endif()
+option(FUHGAME_BUILD_DESKTOP_HOSTS "Build the linkable native desktop Player and Editor" ${_fuhgame_desktop_default})
+if(FUHGAME_BUILD_DESKTOP_HOSTS)
+    add_library(fuhgame_hosts STATIC tools/player/main.cpp tools/editor/main.cpp)
+    add_library(FuhGameEngine::fuhgame_hosts ALIAS fuhgame_hosts)
+    target_link_libraries(fuhgame_hosts PUBLIC FuhGameEngine::fuhgameengine)
+    set_target_properties(fuhgame_hosts PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON
+        CXX_EXTENSIONS OFF POSITION_INDEPENDENT_CODE ON)
+    install(TARGETS fuhgame_hosts EXPORT FuhGameEngineTargets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+endif()
 install(FILES LICENSE THIRD_PARTY.md DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/FuhGameEngine")
 install(DIRECTORY licenses/ DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/FuhGameEngine/licenses")
 install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
@@ -138,21 +155,33 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         add_executable(fuhgame_physics_playground examples/physics_playground/main.cpp)
         target_link_libraries(fuhgame_physics_playground PRIVATE FuhGameEngine::fuhgameengine)
     endif()
-    add_executable(fuhgame_player tools/player/main.cpp)
-    target_link_libraries(fuhgame_player PRIVATE FuhGameEngine::fuhgameengine)
-    add_executable(fuhgame_editor tools/editor/main.cpp)
-    target_link_libraries(fuhgame_editor PRIVATE FuhGameEngine::fuhgameengine)
-    # Licence texts next to the editor: "Spiel exportieren" copies them into every exported game.
-    set(fuhgame_license_dir "$<TARGET_FILE_DIR:fuhgame_editor>/licenses")
-    add_custom_command(TARGET fuhgame_editor POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${fuhgame_license_dir}/third_party/miniaudio" "${fuhgame_license_dir}/third_party/stb"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY.md" "${fuhgame_license_dir}"
-        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/licenses" "${fuhgame_license_dir}/licenses"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/third_party/miniaudio/LICENSE.miniaudio.txt" "${fuhgame_license_dir}/third_party/miniaudio"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb/LICENSE.stb_vorbis.txt" "${fuhgame_license_dir}/third_party/stb"
-        VERBATIM)
+    if(TARGET fuhgame_hosts)
+        add_executable(fuhgame_player tools/player/entry.cpp)
+        target_link_libraries(fuhgame_player PRIVATE FuhGameEngine::fuhgame_hosts)
+        add_executable(fuhgame_editor tools/editor/entry.cpp)
+        target_link_libraries(fuhgame_editor PRIVATE FuhGameEngine::fuhgame_hosts)
+        add_executable(fuhgame_native_demo examples/package_consumer/desktop_module.cpp)
+        target_link_libraries(fuhgame_native_demo PRIVATE FuhGameEngine::fuhgame_hosts)
+        # Licence texts next to the editor: "Spiel exportieren" copies them into every exported game.
+        set(fuhgame_license_dir "$<TARGET_FILE_DIR:fuhgame_editor>/licenses")
+        add_custom_command(TARGET fuhgame_editor POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${fuhgame_license_dir}/third_party/miniaudio" "${fuhgame_license_dir}/third_party/stb"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY.md" "${fuhgame_license_dir}"
+            COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/licenses" "${fuhgame_license_dir}/licenses"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/third_party/miniaudio/LICENSE.miniaudio.txt" "${fuhgame_license_dir}/third_party/miniaudio"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb/LICENSE.stb_vorbis.txt" "${fuhgame_license_dir}/third_party/stb"
+            VERBATIM)
+    endif()
     include(CTest)
     if(BUILD_TESTING)
+        if(TARGET fuhgame_native_demo)
+            add_test(NAME runtime_native_desktop COMMAND ${CMAKE_COMMAND}
+                "-DHOST=$<TARGET_FILE:fuhgame_native_demo>"
+                "-DSTOCK_PLAYER=$<TARGET_FILE:fuhgame_player>"
+                "-DPROJECT=${CMAKE_CURRENT_SOURCE_DIR}/examples/native_modules_demo"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/examples/package_consumer/native_desktop_smoke.cmake")
+            set_tests_properties(runtime_native_desktop PROPERTIES LABELS unit TIMEOUT 120)
+        endif()
         add_executable(fixed_step_test tests/fixed_step_test.cpp)
         target_link_libraries(fixed_step_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME gameplay_fixed_step COMMAND fixed_step_test)
@@ -312,6 +341,6 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         target_link_libraries(sound_import_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME audio_sound_import COMMAND sound_import_test "${CMAKE_CURRENT_SOURCE_DIR}/examples/editor_demo")
         set_tests_properties(editor_gizmo editor_camera editor_style editor_window editor_session headless_application gameplay_fixed_step gameplay_random_stream engine_configuration
-            entity_registry entity_scene_binding entity_system_schedule physics_character_controller physics_chunk_collision physics_dynamic_bodies physics_world physics_joints gameplay_procedural_avatar project_manifest project_prefab project_scene_prefab project_level audio_system audio_world_soundscape audio_world_bridge audio_world_ambience audio_sound_import PROPERTIES LABELS unit)
+            entity_registry entity_scene_binding entity_system_schedule physics_character_controller physics_chunk_collision physics_dynamic_bodies physics_world physics_joints gameplay_procedural_avatar project_manifest project_prefab project_native_modules runtime_native_module_host project_scene_prefab project_level audio_system audio_world_soundscape audio_world_bridge audio_world_ambience audio_sound_import PROPERTIES LABELS unit)
     endif()
 endif()

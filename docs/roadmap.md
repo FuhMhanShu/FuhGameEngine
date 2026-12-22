@@ -361,7 +361,7 @@ mit Undo/Redo; Laufzeitbefehle ändern keine Projektdokumente.
 
 | Paket | Umfang und Abhängigkeit | Abnahme |
 | --- | --- | --- |
-| TD-01 · Externe Gameplay-Module (M3/M5/M8) | **TD-01A implementiert:** statisch verlinkte, explizit registrierte native Module, Komponentenschemata/Prefab-Factories, deterministische Fixed-Tick-Systeme; Custom-Host und Editor-PlaySession verwenden dieselbe API. **TD-01B offen:** gemeinsamer erweiterbarer grafischer Player/Editor-Host, Moduldiagnose, eigene Inspector-Felder und MCP-Commands; eigene typisierte Events/Regeln, Modulzustand in Spielständen und eigener Export folgen schrittweise. | Unabhängig gebauter SDK-Consumer registriert ein eigenes Modul, lädt ein Prefab und führt echte feste Ticks aus; fehlende Module werden sicher abgewiesen. Vollständige Abnahme: externes Spiel im Editor, per MCP und ohne Editor mit identischer Logik starten, bearbeiten, testen und exportieren. |
+| TD-01 · Externe Gameplay-Module (M3/M5/M8) | **TD-01A implementiert:** statisch verlinkte, explizit registrierte native Module, Komponentenschemata/Prefab-Factories, deterministische Fixed-Tick-Systeme; Custom-Host und Editor-PlaySession verwenden dieselbe API. **TD-01B.1 implementiert:** verlinkbarer grafischer Player/Editor-SDK-Host, gemeinsame native Fixed-/HUD-Runtime und lesbare MCP-Diagnose. **TD-01B.2 offen:** eigene Inspector-Felder und registrierbare MCP-Commands; eigene typisierte Events/Regeln, Modulzustand in Spielständen und eigener Export folgen schrittweise. | Unabhängig gebauter SDK-Consumer registriert ein eigenes Modul, lädt ein Prefab und führt echte feste Ticks aus; fehlende Module werden sicher abgewiesen. Vollständige Abnahme: externes Spiel im Editor, per MCP und ohne Editor mit identischer Logik starten, bearbeiten, testen und exportieren. |
 | TD-02 · Laufzeitobjekte (M3/M4/M8) | Prefabs instanziieren, bewegen, zerstören; generationengesicherte Handles, Szenen-/Kollisions-/Audio-Lebenszyklus, transaktionale Fehlerbehandlung; wiederverwendbare Pools bei nachgewiesenem Bedarf. | Laufzeitobjekte erscheinen und verschwinden ohne Änderung an Projektdateien; kein Ressourcenleck nach Stop/Reload, gültige und ungültige Spawns getestet. |
 | TD-03 · Strategie-Kamera und Auswahl (M4/M7) | Freie, perspektivische oder orthografische Kamera unabhängig von der Spielfigur; Pan, Zoom, optionale Rotation, Screen-to-World-Picking, Objekt-/Mehrfachauswahl und Input-Kontexte. | Gleiches Picking bei Resize/HiDPI; UI-Eingabe und Weltklick getrennt, Level ohne steuerbaren Avatar spielbar. |
 | TD-04 · Zielnavigation (M6) | Ziel- und Wegpunkt-Komponenten, frei definierbare Routen, Ankunftsereignis, gemeinsame Pfade für Gruppen auf vorhandener Navigation. Dynamische Hindernisse und alternative Pfade als folgende Ausbaustufe. | Mehrere Gruppen erreichen verschiedene Ziele deterministisch, auch bei ungültigen/unbegehbaren Pfaden; grafische und MCP-Routenbearbeitung ohne vorgeschriebenes Raster. |
@@ -371,7 +371,8 @@ mit Undo/Redo; Laufzeitbefehle ändern keine Projektdokumente.
 | TD-08 · Viele Entities (M6/M10) | Messungen mit großen Gegnergruppen, Zielabfragen, Navigation, Rendering und Effekten; Instancing/LOD/Pools nur nach Profiling; Pi 5 und Desktop, Browser nach W2–W4. | Reproduzierbare Lastszene mit 100 bzw. 500 Entities und dokumentierten Tick-/Framezeiten, Speicherbudgets und Hardwareprofilen; keine FPS-Garantie vor Messung. |
 
 **Reihenfolge:** TD-01A eröffnet das separate Projekt mit einem eigenen nativen
-Headless-Host; die vollständige integrierte GUI-/Player-Abnahme bleibt TD-01B.
+Headless-Host; TD-01B.1 ergänzt den grafischen SDK-Host. Die vollständige
+Authoring- und Export-Abnahme bleibt offen.
 Ein kleiner Spielprototyp kann ab TD-02–TD-05 parallel entwickelt werden. Für den
 ersten Tower-Defense-Prototyp genügen frei gezeichnete feste Routen, wenige
 Bauflächen und eine kleine Gegnergruppe. Volle Web-Portierung, komplexes
@@ -381,7 +382,8 @@ Im Spiel-Repository bleiben Gegnerwellen, konkrete Türme, Kosten/Belohnungen,
 Level, Balancing, Texte und Assets. Die Engine enthält nur wiederverwendbare
 Mechaniken. Jeder abgeschlossene Teil erhält Unit-/Integrationstests,
 SDK-/CI-Abnahmen, Dokumentation und bei sichtbaren Editor-Funktionen echte
-Screenshots. Der TD-01A-Nachweis ist headless; noch keine neue Editor-GUI.
+Screenshots. TD-01B.1 weist native HUD-Ausgaben im grafischen Player und
+Editor sowie über MCP nach.
 
 Details: [Native Gameplay-Module](concepts/native-modules.md),
 [Referenzprojekte](reference-projects.md).

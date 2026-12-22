@@ -4,6 +4,7 @@
 // its modular dungeon with project::generateLevelDungeon, or flat ground for a
 // level without one (runtime::buildPlayWorld).
 #include <fuhgame/entity/scene_binding.hpp>
+#include <fuhgame/host/desktop.hpp>
 #include <fuhgame/entity/system_schedule.hpp>
 #include <fuhgame/project/native_modules.hpp>
 #include <fuhgame/gameplay/third_person_camera.hpp>
@@ -96,7 +97,8 @@ struct EffectPreview { std::string asset; runtime::EffectPosition position; };
 int runLevel(fuhgame::Application& application, const std::filesystem::path& root, const project::Manifest& manifest,
              const project::LevelDocument& level, const fuhglgraphics::procedural::GeneratedWorld& world,
              const project::LevelDungeonContent& dungeon, bool isDungeon, bool once, const std::string& screenshot, bool& restart,
-             const runtime::SaveGame* pending, bool& loadRequested, bool showTitle, const std::string& menuShot, GameRun& run, const std::vector<EffectPreview>& previews) {
+             const runtime::SaveGame* pending, bool& loadRequested, bool showTitle, const std::string& menuShot, GameRun& run, const std::vector<EffectPreview>& previews,
+             const project::NativeModuleCatalog& moduleCatalog) {
     std::string error;
     restart = loadRequested = false;
     run.next.reset();
@@ -107,6 +109,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     entity::SceneBindings bindings(registry);
     scene::Scene graph;
     project::ComponentSchemas schemas;
+    project::NativeModuleRun nativeModules;
     project::SceneComponentFactories factories;
     fuhglgraphics::assets::AssetDatabase database;
     project::LevelInstance instance;
@@ -117,6 +120,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     std::vector<project::PlacedNpc> placedNpcs;
     if (!project::registerSceneTransform(schemas, factories, error) || !project::registerPeriodProp(schemas, error) ||
         !project::registerGameComponents(schemas, error) ||
+        !moduleCatalog.activate(manifest, schemas, nativeModules, error) ||
         !project::resolveLevel(level, manifest, {}, placements, error) ||
         !project::instantiateLevel(level, manifest, {}, schemas, root, database, factories, bindings,
                                    graph.root(), instance, error) ||
@@ -328,6 +332,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (!pending && logic.resumeLevel(level.id, resumeError)) refreshHidden();
         else if (!resumeError.empty()) { std::cerr << "Cannot resume level " << level.id << ": " << resumeError << '\n'; return 1; }
     }
+    const bool saveSupported = !nativeModules.active();
+    if (pending && !saveSupported) { std::cerr << "Native module save state is not supported yet\n"; return 1; }
     if (pending) { // F9: the quick save goes into this fresh run
         if ((!pending->npcs.empty() && !npcs.canRestore(pending->npcs, error)) ||
             !runtime::applySaveGame(*pending, objects, collision, logic, isDungeon ? &doors : nullptr, error) ||
@@ -354,6 +360,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         ticks = pending->tick;
         std::cout << "Loaded save game at tick " << ticks << '\n';
     }
+    if (!nativeModules.refresh(registry, error)) { std::cerr << error << '\n'; return 1; }
     runtime::EffectParticleRenderer effectParticles;
     runtime::EffectPool effects; // destroyed before its context-owned sink
     effects.setSink(&effectParticles);
@@ -399,14 +406,15 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     runtime::PlayMenu menu;
     const auto saveFolder = runtime::saveGameDirectory(manifest.projectId);
     const auto canLoad = [&] {
+        if (!saveSupported) return false;
         const auto slots = runtime::listSaveGames(saveFolder);
         return std::find(slots.begin(), slots.end(), "quick") != slots.end();
     };
     if (showTitle && !once) menu.openTitle(manifest.name, canLoad());
     const auto menuAction = [&](runtime::MenuAction action) {
         switch (action) {
-        case runtime::MenuAction::Save: savePressed = true; break; // handled by the next update
-        case runtime::MenuAction::Load: restart = loadRequested = true; window.setShouldClose(true); break;
+        case runtime::MenuAction::Save: if (saveSupported) savePressed = true; break; // handled by the next update
+        case runtime::MenuAction::Load: if (saveSupported) { restart = loadRequested = true; window.setShouldClose(true); } break;
         case runtime::MenuAction::NewGame: restart = true; window.setShouldClose(true); break;
         case runtime::MenuAction::Quit: restart = false; window.setShouldClose(true); break;
         default: break;
@@ -453,11 +461,17 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         camera.onKey(key, action);
         if (action == fuhgl::Action::Press && key == fuhgl::Key::Escape) {
             for (auto k : {fuhgl::Key::W, fuhgl::Key::A, fuhgl::Key::S, fuhgl::Key::D}) camera.onKey(k, fuhgl::Action::Release);
-            menu.openPause(canLoad());
+            menu.openPause(canLoad(), saveSupported);
         }
         if (action == fuhgl::Action::Press && key == fuhgl::Key::R && !once) { restart = true; window.setShouldClose(true); }
-        if (action == fuhgl::Action::Press && key == fuhgl::Key::F5) savePressed = true;
-        if (action == fuhgl::Action::Press && key == fuhgl::Key::F9 && !once) { restart = loadRequested = true; window.setShouldClose(true); }
+        if (action == fuhgl::Action::Press && key == fuhgl::Key::F5) {
+            if (saveSupported) savePressed = true;
+            else zoneMessages.push_back({ticks, "Modul-Spielstände noch nicht verfügbar"});
+        }
+        if (action == fuhgl::Action::Press && key == fuhgl::Key::F9 && !once) {
+            if (saveSupported) { restart = loadRequested = true; window.setShouldClose(true); }
+            else zoneMessages.push_back({ticks, "Modul-Spielstände noch nicht verfügbar"});
+        }
         if (action == fuhgl::Action::Press && key == fuhgl::Key::C) {
             const auto mode = camera.cycleMode(); // C: behind -> above -> eyes
             std::cout << "Camera: " << (mode == gameplay::CameraMode::Behind ? "behind" : mode == gameplay::CameraMode::Above ? "above" : "eyes") << '\n';
@@ -469,6 +483,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     });
     const auto quickSave = [&] {
         savePressed = false;
+        if (!saveSupported) return;
         const auto* motion = registry.get<Motion>(player);
         if (!motion) return;
         auto save = runtime::captureSaveGame(objects, logic, isDungeon ? &doors : nullptr,
@@ -577,7 +592,16 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         });
     auto update = [&](double seconds) {
         if (menu.open()) { if (savePressed) quickSave(); return; } // the game stands still behind a menu
+        if (failed) return;
         if (!bindings.synchronize() || systems.run(entity::Phase::Fixed, registry, {seconds, 0.0}) != 1) failed = true;
+        // Match PlaySession: native fixed systems follow built-in logic/pose,
+        // never run behind menus, after game end, or during a level switch.
+        if (!failed && !run.next && nativeModules.active() && logic.outcome() == runtime::GameOutcome::Playing) {
+            if (!bindings.synchronize() || !nativeModules.step(registry, seconds, error)) {
+                std::cerr << "Native gameplay failed: " << error << '\n';
+                failed = true;
+            }
+        }
         if (failed) window.setShouldClose(true);
     };
     if (once) {
@@ -585,7 +609,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         for (int tick = 0; tick < 60 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
         if (failed || length(playerNode.translation - spawn.state.feet) < 0.5f) { std::cerr << "Player did not move\n"; return 1; }
         if (menuShot == "title") menu.openTitle(manifest.name, canLoad());
-        else if (menuShot == "pause") menu.openPause(canLoad());
+        else if (menuShot == "pause") menu.openPause(canLoad(), saveSupported);
         if (menu.open())
             std::cout << "Menu " << (menu.screen() == runtime::MenuScreen::Title ? "title" : "pause") << ": " << menu.items().size()
                       << " items, credits \"" << runtime::engineCredits().front() << "\"\n";
@@ -619,7 +643,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     if (once && !probe.create(960, 540)) return 1;
     scene::FrameData frame;
     bool rendered = false;
-    application.run(update, [&](int width, int height, double) {
+    application.run([&](double seconds) { if (!once) update(seconds); }, [&](int width, int height, double) {
         if (streaming && !streaming->update(playerNode.translation)) { failed = true; window.setShouldClose(true); return; }
         // Same native shapes as the solver; the player's own capsule never blocks the boom.
         camera.follow([&](Vec3 start, Vec3 end) {
@@ -634,8 +658,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         effectParticles.draw(camera, float(width) / height);
         std::vector<std::string> extra;
         for (const auto& message : zoneMessages) extra.push_back(message.text);
-        if (!menu.open())
-            hud.draw(runtime::hudContent(&logic, extra, "R: nochmal   Esc: Menü"), width, height, std::max(1.f, float(height) / 540.f));
+        if (!menu.open()) {
+            auto content = runtime::hudContent(&logic, extra, "R: nochmal   Esc: Menü");
+            content.lines.insert(content.lines.end(), nativeModules.hudLines().begin(), nativeModules.hudLines().end());
+            hud.draw(content, width, height, std::max(1.f, float(height) / 540.f));
+        }
         hud.drawMenu(menu, width, height, std::max(1.f, float(height) / 540.f));
         if (once) {
             rendered = probe.hasDepth(960, 540) && frame.view.items.size() > 2 &&
@@ -652,6 +679,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         std::cout << "VFX pool: " << effectParticles.allocatedCount() << " allocated, "
                   << effectParticles.createdCount() << " created, " << effectParticles.reusedCount()
                   << " reused, " << effectParticles.idleCount() << " idle\n";
+    if (once) for (const auto& line : nativeModules.hudLines()) std::cout << "Native HUD: " << line << '\n';
     if (once) std::cout << "Rules: " << logic.document().rules.size() << ", outcome " << runtime::gameOutcomeName(logic.outcome()) << '\n';
     if (once) std::cout << "Project level world" << (isDungeon ? " (dungeon)" : "")
                         << ": load, collision, movement and depth readback passed\n";
@@ -659,7 +687,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
 }
 } // namespace
 
-int main(int argc, char** argv) {
+int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog modules) {
     std::filesystem::path root;
     bool once = false;
     std::string screenshot, menuShot, firstLevel; // firstLevel: --level ID (test another level of the game)
@@ -708,8 +736,17 @@ int main(int argc, char** argv) {
     project::Manifest manifest;
     if (!project::loadManifest(root, manifest, error)) { std::cerr << "Cannot load project: " << error << '\n'; return 1; }
     if (project::hasNativeModules(manifest)) {
-        std::cerr << "This stock player cannot run native modules; use the game's linked host.\n";
-        return 1;
+        // Fail before allocating a window or generating a world when the
+        // linked host lacks a requested module or collides with engine schemas.
+        project::ComponentSchemas schemas;
+        project::SceneComponentFactories factories;
+        project::NativeModuleRun validation;
+        if (!project::registerSceneTransform(schemas, factories, error) ||
+            !project::registerPeriodProp(schemas, error) || !project::registerGameComponents(schemas, error) ||
+            !modules.activate(manifest, schemas, validation, error)) {
+            std::cerr << "Cannot activate native modules: " << error << '\n';
+            return 1;
+        }
     }
     // A game of several levels (manifest "levels", game.json): every level is
     // checked up front, so a level switch can never hit a broken document.
@@ -786,7 +823,7 @@ int main(int argc, char** argv) {
         bool load = false;
         const int result = runLevel(application, root, manifest, current->level, current->world, current->dungeon,
                                     current->isDungeon, once, screenshot, restart, pending ? &*pending : nullptr, load,
-                                    showTitle, menuShot, run, showTitle ? previews : std::vector<EffectPreview>{});
+                                    showTitle, menuShot, run, showTitle ? previews : std::vector<EffectPreview>{}, modules);
         showTitle = false;
         if (result != 0) return result;
         pending.reset();

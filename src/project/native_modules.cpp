@@ -2,6 +2,8 @@
 #include "document_validation.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <exception>
 #include <set>
 #include <utility>
 
@@ -58,9 +60,18 @@ bool NativeModuleCatalog::add(NativeModule module, std::string& error) {
 bool NativeModuleCatalog::activate(const Manifest& manifest, ComponentSchemas& schemas,
                                    std::unique_ptr<entity::SystemSchedule>& schedule,
                                    std::string& error) const {
+    NativeModuleRun candidate;
+    if (!activate(manifest, schemas, candidate, error)) return false;
+    schedule = std::move(candidate.schedule_);
+    return true;
+}
+
+bool NativeModuleCatalog::activate(const Manifest& manifest, ComponentSchemas& schemas,
+                                   NativeModuleRun& run, std::string& error) const {
     error.clear();
     auto candidateSchemas = schemas;
-    auto candidateSchedule = std::make_unique<entity::SystemSchedule>();
+    NativeModuleRun candidate;
+    candidate.schedule_ = std::make_unique<entity::SystemSchedule>();
     std::set<std::string> selected;
     for (const auto& id : manifest.modules) {
         if (!nativeId(id)) continue;
@@ -69,11 +80,51 @@ bool NativeModuleCatalog::activate(const Manifest& manifest, ComponentSchemas& s
         const auto module = modules_.find(id);
         if (module == modules_.end())
             return detail::fail(error, "Native module is not registered by this host: " + id);
-        if (!appendModule(module->second, candidateSchemas, *candidateSchedule, error)) return false;
+        if (!appendModule(module->second, candidateSchemas, *candidate.schedule_, error)) return false;
+        candidate.ids_.push_back(id);
+        if (module->second.readout) candidate.readouts_.emplace_back(id, module->second.readout);
     }
     schemas = std::move(candidateSchemas);
-    schedule = std::move(candidateSchedule);
+    run = std::move(candidate);
     return true;
+}
+
+bool NativeModuleRun::refresh(const entity::Registry& registry, std::string& error) {
+    error.clear();
+    std::vector<std::string> candidate;
+    for (const auto& readout : readouts_) {
+        try {
+            auto values = readout.second(registry);
+            if (values.size() > 8 - candidate.size())
+                return detail::fail(error, "Native readout exceeds eight HUD lines: " + readout.first);
+            for (auto& value : values) {
+                if (!detail::validText(value, 120))
+                    return detail::fail(error, "Invalid native HUD line: " + readout.first);
+                candidate.push_back(std::move(value));
+            }
+        } catch (const std::exception& exception) {
+            return detail::fail(error, "Native readout failed: " + readout.first + ": " + exception.what());
+        } catch (...) {
+            return detail::fail(error, "Native readout failed: " + readout.first);
+        }
+    }
+    lines_ = std::move(candidate);
+    return true;
+}
+
+bool NativeModuleRun::step(entity::Registry& registry, double seconds, std::string& error) {
+    error.clear();
+    if (!active()) return true;
+    if (!schedule_ || !std::isfinite(seconds) || seconds <= 0.0)
+        return detail::fail(error, "Invalid native fixed tick");
+    try {
+        schedule_->run(entity::Phase::Fixed, registry, {seconds, 0.0});
+    } catch (const std::exception& exception) {
+        return detail::fail(error, std::string("Native gameplay system failed: ") + exception.what());
+    } catch (...) {
+        return detail::fail(error, "Native gameplay system failed");
+    }
+    return refresh(registry, error);
 }
 
 } // namespace fuhgame::project

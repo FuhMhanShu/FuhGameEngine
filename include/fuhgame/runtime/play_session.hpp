@@ -208,6 +208,8 @@ public:
     bool setJointMotor(const std::string& id, const std::optional<project::LevelMotor>& motor, std::string& error);
     /// NPCs ("npc.agent") and their navigation grid; null when stopped.
     const NpcAgents* npcs() const noexcept;
+    /// Snapshot of the native module HUD values (also exposed through MCP).
+    const std::vector<std::string>& nativeHudLines() const noexcept;
     /// Rules of the level (variables, timers, outcome); null when stopped.
     const GameLogic* logic() const noexcept;
     /// Debug/MCP: set a logic variable of the running game (never the level).

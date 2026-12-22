@@ -14,3 +14,13 @@ add_test(NAME installed_package COMMAND package_consumer)
 add_executable(native_module_consumer native_module.cpp)
 target_link_libraries(native_module_consumer PRIVATE FuhGameEngine::fuhgameengine)
 add_test(NAME installed_native_module COMMAND native_module_consumer)
+
+# The optional graphical SDK is exported like the core engine library.
+if(TARGET FuhGameEngine::fuhgame_hosts)
+    add_executable(desktop_module_consumer desktop_module.cpp)
+    target_link_libraries(desktop_module_consumer PRIVATE FuhGameEngine::fuhgame_hosts)
+    add_test(NAME installed_native_desktop COMMAND ${CMAKE_COMMAND}
+        "-DHOST=$<TARGET_FILE:desktop_module_consumer>"
+        "-DPROJECT=${CMAKE_CURRENT_LIST_DIR}/../native_modules_demo"
+        -P "${CMAKE_CURRENT_LIST_DIR}/native_desktop_smoke.cmake")
+endif()

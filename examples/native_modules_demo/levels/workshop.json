@@ -1,0 +1,98 @@
+{
+  "formatVersion": 2,
+  "id": "workshop",
+  "mode": "authored",
+  "authored": [
+    {
+      "id": "spawn",
+      "prefabAsset": "marker",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          0
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "counter",
+      "prefabAsset": "counter",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          -12
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "left-lantern",
+      "prefabAsset": "lantern",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          -3,
+          0,
+          -8
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "right-lantern",
+      "prefabAsset": "lantern",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          3,
+          0,
+          -8
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    }
+  ],
+  "generator": null,
+  "overrides": [],
+  "world": null
+}

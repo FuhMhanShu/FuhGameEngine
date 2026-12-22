@@ -1,6 +1,7 @@
 // Qt-free FuhGameEditor shell. The UI never mutates runtime nodes: all
 // authoring operations pass through the same session dispatcher as MCP.
 #include <fuhgame/core/version.hpp>
+#include <fuhgame/host/desktop.hpp>
 #include <fuhgame/editor/session.hpp>
 #include <fuhgame/editor/physics_debug.hpp>
 #include <fuhgame/gameplay/human_figures.hpp>
@@ -705,9 +706,11 @@ public:
         camera.fovY = editor_window::fitVerticalFov(camera.fovY, float(pixelWidth) / pixelHeight);
         renderer_.render(camera,draws,pixelWidth,pixelHeight);
         if (play.running()) effectParticles_.draw(camera, float(pixelWidth) / pixelHeight);
-        if (play.running() && play.logic() && !play.logic()->empty() && playHud_.create())
-            playHud_.draw(fuhgame::runtime::hudContent(play.logic(), {}, "R: nochmal"), pixelWidth, pixelHeight,
-                          std::max(1.f, float(pixelHeight) / 540.f));
+        if (play.running() && play.logic() && (!play.logic()->empty() || !play.nativeHudLines().empty()) && playHud_.create()) {
+            auto content = fuhgame::runtime::hudContent(play.logic(), {}, "R: nochmal");
+            content.lines.insert(content.lines.end(), play.nativeHudLines().begin(), play.nativeHudLines().end());
+            playHud_.draw(content, pixelWidth, pixelHeight, std::max(1.f, float(pixelHeight) / 540.f));
+        }
     }
     /// Synthetic gesture through the real UI dispatch (used by --drag and smoke tests).
     /// x/y are logical units relative to the current viewport.
@@ -5035,8 +5038,8 @@ private:
 };
 } // namespace
 
-int main(int argc, char** argv) {
-    ed::Session session; std::string error;
+int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog modules) {
+    ed::Session session(std::move(modules)); std::string error;
     session.setGeoFetcher(ed::defaultGeoFetcher());
     session.setGeoResolver(ed::defaultGeoResolver());
     {
@@ -5354,4 +5357,5 @@ int main(int argc, char** argv) {
         }
         previous = now;
     }
+    return 0;
 }

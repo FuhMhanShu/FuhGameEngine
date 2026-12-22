@@ -19,11 +19,11 @@ void PlayMenu::openTitle(const std::string& gameName, bool canLoad) {
     selected_ = 0;
 }
 
-void PlayMenu::openPause(bool canLoad) {
+void PlayMenu::openPause(bool canLoad, bool canSave) {
     screen_ = MenuScreen::Pause;
     title_ = "Pause";
     notice_.clear();
-    items_ = {{"Weiter", MenuAction::Resume, true}, {"Speichern", MenuAction::Save, true},
+    items_ = {{"Weiter", MenuAction::Resume, true}, {"Speichern", MenuAction::Save, canSave},
               {"Laden", MenuAction::Load, canLoad}, {"Neu anfangen", MenuAction::NewGame, true},
               {"Beenden", MenuAction::Quit, true}};
     selected_ = 0;

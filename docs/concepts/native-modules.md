@@ -1,4 +1,4 @@
-# Externe native Gameplay-Module (TD-01A)
+# Externe native Gameplay-Module (TD-01A/B.1)
 
 Ein Spiel kann in einem eigenen Repository ein CMake-Projekt sein und
 FuhGameEngine über `find_package(FuhGameEngine CONFIG REQUIRED)` sowie
@@ -68,14 +68,59 @@ hinaus behalten; keine rekursiven Hostaufrufe. Ausnahmen in einem native
 Fixed-System stoppen die angefangene Sitzung mit Diagnose, weil ein teilweise
 ausgeführter Tick nicht atomar zurückgerollt werden kann.
 
+## Grafischer SDK-Host (TD-01B.1)
+
+Ein separates Spiel muss die Player- und Editor-Implementierung nicht kopieren.
+Das zusätzliche installierte Target `FuhGameEngine::fuhgame_hosts` enthält beide
+Desktop-Oberflächen; der reine Headless-SDK bleibt davon unabhängig.
+Mit `-DFUHGAME_BUILD_DESKTOP_HOSTS=OFF` lässt sich die Bibliothek abwählen.
+
+```cmake
+find_package(FuhGameEngine CONFIG REQUIRED)
+add_executable(my_game main.cpp)
+target_link_libraries(my_game PRIVATE FuhGameEngine::fuhgame_hosts)
+```
+
+Der [vollständige Launcher](../../examples/package_consumer/desktop_module.cpp)
+registriert die Counter-Factory und das Fixed-System und ruft anschließend
+`fuhgame::host::runPlayer(argc, argv, std::move(catalog))` oder
+`fuhgame::host::runEditor(...)` aus `<fuhgame/host/desktop.hpp>` auf dem
+UI-Thread auf. Das optionale `NativeModule::readout` liefert vom Spiel
+berechnete, rein lesende HUD-Zeilen aus einer konstanten Registry. Die
+gemeinsame `NativeModuleRun`-Instanz pro Spielsitzung erstellt initial eine
+Momentaufnahme und aktualisiert sie nach jedem Fixed-Tick. Maximal acht
+Zeilen insgesamt, je höchstens 120 UTF-8-Bytes, keine Steuerzeichen.
+Fehler werden mit Moduldiagnose gemeldet; der Host stoppt bei einem
+fehlgeschlagenen Tick. MCP `game_state` liefert die identischen Zeilen
+unter `nativeReadout`. Ohne Play-Modus läuft keine native Spiellogik.
+
+Die [Modulwerkstatt](../../examples/native_modules_demo/project.json) beginnt
+mit dem Prefab-Startwert 5. Nach genau 60 Ticks zeigt sie 65. Ein lokaler Build
+enthält den Launcher als `fuhgame_native_demo`:
+
+```sh
+./build/fuhgame_native_demo examples/native_modules_demo
+./build/fuhgame_native_demo --editor examples/native_modules_demo
+./build/fuhgame_native_demo --editor --mcp examples/native_modules_demo
+```
+
+Echte Framebuffer-Aufnahmen des Beispiels nach 60 Fixed-Ticks
+(Linux/Mesa, keine UI-Mockups):
+
+![Native Modul-HUD im linkbaren Player](../images/tutorial/native-linked-player.png)
+
+![Dasselbe Modul im pausierten Editor-Play-Modus](../images/tutorial/native-linked-editor.png)
+
+Der unveränderte Standard-Player und -Editor bleiben eigenständige
+Programme mit leerem Modul-Katalog. Sie lehnen unbekannte Modul-IDs ab,
+anstatt Code aus Projektdateien zu laden. Native Save-/Load-Befehle und
+diese Menüeinträge sind deaktiviert, solange keine Serialisierung existiert.
+
 ## Noch offen (TD-01B und folgende Pakete)
 
-- Der unveränderte Standard-Player und -Editor können keinen externen Code
-  nachladen. Der Standard-Player lehnt native Modulprojekte ausdrücklich ab.
-  Ein eigener grafischer Host und der gemeinsame vollständige Player-Adapter
-  sind Folgeschritte; der native Headless-Editorhost unterstützt schon die
-  üblichen Play-/Step-Commands, aber noch keinen generischen Modul-Inspector
-  oder eigens registrierte MCP-Tools.
+- Eigene Inspector-Felder und registrierbare MCP-Tools sind noch offen.
+  Der Player und die Editor-PlaySession teilen die native Runtime, aber
+  noch nicht den gesamten eingebauten Spiel-/Render-Loop.
 - Eigene Scene-/Render-/Input-Adapter, Ereignisse und Logikknoten sowie
   dynamische Prefab-/Collider-Instanziierung folgen (TD-01B/TD-02). Keine
   versteckten Änderungen an authored Levels oder neue Skript-Runtime.
@@ -83,8 +128,7 @@ ausgeführter Tick nicht atomar zurückgerollt werden kann.
   lehnt native Modulprojekte ab, statt eine unvollständige Speicherung
   vorzutäuschen. Restart/Levelwechsel erstellen den Modulzustand neu;
   `keepLevels` ist für native Moduldaten noch nicht implementiert.
-  Der bisherige Standard-Export wird deshalb ebenfalls abgewiesen. Eigene
-  grafische Player, Modulversionen/Save-Erweiterungen und Export-Abnahme
+  Der bisherige Standard-Export wird deshalb ebenfalls abgewiesen. Modulversionen/Save-Erweiterungen und Export-Abnahme
   folgen ausdrücklich in TD-01B bzw. M9/M10.
 - Native C++-Code bedeutet Host-Vertrauen, keine Sandbox. Nur der Host darf
   registrieren; ein Projekt kann unbekannte Module weder laden noch ausführen.
@@ -101,15 +145,19 @@ ausgeführter Tick nicht atomar zurückgerollt werden kann.
 - `installed_native_module`: derselbe Host wird vom eigenständig konfigurierten
   CMake-Consumer gegen die installierten SDK-Header und Bibliotheken gebaut.
 
+- `runtime_native_desktop` und `installed_native_desktop`: der verlinkte
+  Launcher lädt die Modulwerkstatt via MCP, führt 60 Ticks aus und prüft
+  die HUD-Werte. Der Engine-Test prüft zusätzlich die Ablehnung im
+  Standard-Player. Linux-CI rendert beide Oberflächen als echte Screenshots.
+
 Nach dem Engine-Build:
 
 ```sh
-ctest --test-dir build -R 'native_module' --output-on-failure
+ctest --test-dir build -R 'native_module|native_desktop' --output-on-failure
 cmake --install build --prefix "$PWD/build/sdk"
 cmake -S examples/package_consumer -B build/consumer -DCMAKE_PREFIX_PATH="$PWD/build/sdk"
 cmake --build build/consumer
 ctest --test-dir build/consumer --output-on-failure
 ```
 
-TD-01A ist eine GL-freie Schnittstelle; es gibt noch keine neue visuelle
-Editor-Funktion. Die Tests sind ihr reproduzierbarer Funktionsnachweis.
+TD-01A und der MCP-Test bleiben GL-frei. TD-01B.1 ergänzt den grafischen Nachweis.
