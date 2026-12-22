@@ -38,6 +38,9 @@ Die [Nachweisübersicht](traceability.md) trennt vorhandene Tests von geplanten 
   Materialien, Vorschau) gehören zu FuhGlGraphics. Spielregeln, Gameplay-Entities,
   Prefabs, Navigation und Editor-Orchestrierung zur Engine. Upstream-Anforderungen
   sind in [Abschnitt 8](requirements.md#8-anforderungen-an-fuhglgraphics-upstream) erfasst.
+- Komplexe Formen wie NPCs entstehen bevorzugt mit der vorhandenen CSG-Funktion von
+  FuhGLCore ([CSG-Meshes](concepts/csg-meshes.md), bisher nur C++). Prefab-Daten,
+  MCP-Befehl und Editor-Oberfläche dafür sind offen und noch nicht terminiert.
 - Jede Etappe besitzt Tests, dokumentierte Grenzen, Akzeptanzkriterien und einen
   reproduzierbaren Demo-Lauf. Die tatsächlich unterstützten Hardware-Features werden
   gemessen; kein FPS-Versprechen ohne Messung.

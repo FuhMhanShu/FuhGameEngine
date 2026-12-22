@@ -24,6 +24,8 @@ visuelles Scripting, Fach-Editoren und Gameplay-Module sind geplant.
 - [Referenzprojekte](reference-projects.md) – Seed-Welt, Dungeon-Action-RPG und Genre-Proben
 - [Test- und Abnahmenachweise](traceability.md) – belegter Stand und offene Anforderungen
 - [ADR 004](adr/004-editor-first.md) – Entscheidung für frühe Werkzeuge und Genre-Neutralität
+- [CSG-Meshes](concepts/csg-meshes.md) – komplexe NPCs und andere Formen aus einfachen Körpern
+- [Anleitung für KI-Helfer](../AGENTS.md) – gilt für alle KI-Modelle
 
 ## Bauen und prüfen
 

@@ -378,7 +378,15 @@ std::string handleMcpLine(Session& session, const std::string& line) {
     Json result;
     if (method == "initialize") {
         result = obj({{"protocolVersion", str("2024-11-05")}, {"capabilities", obj({{"tools", objectValue()}})},
-            {"serverInfo", obj({{"name", str("FuhGameEditor")}, {"version", str("0.1.0")}})}});
+            {"serverInfo", obj({{"name", str("FuhGameEditor")}, {"version", str("0.1.0")}})},
+            // Optional hint most MCP clients pass to the model: what tools/list cannot tell.
+            {"instructions", str("FuhGameEditor builds levels of a FuhGameEngine project; see tools/list. "
+                "For complex NPC and other meshes, FuhGLCore has a ready CSG function (constructive solid geometry) in C++: "
+                "#include <fuhgl/render/solid.hpp>, namespace fuhgl::render. Combine makeCube, makeSphere, makeCylinder, "
+                "makeCone, makeTorus and translated with a | b (union), a - b (difference), a & b (intersection), then call "
+                "buildMeshData(resolution, color). Use it instead of writing triangles by hand. It needs C++ engine or game "
+                "code: there is no MCP tool or prefab field for CSG yet. Guide in the engine sources: AGENTS.md and "
+                "docs/concepts/csg-meshes.md.")}});
     } else if (method == "ping") result = objectValue();
     else if (method == "tools/list") result = obj({{"tools", toolCatalog()}});
     else if (method == "tools/call") {
