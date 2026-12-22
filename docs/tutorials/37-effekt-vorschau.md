@@ -46,4 +46,12 @@ Pause, Zeit im aktuellen Zyklus und aktive Schichten. Die Beispielkennung
 Die automatisierte Abnahme vergleicht tatsächliche 3D-Pixel zweier
 ungespeicherter Entwürfe, betätigt die GUI-Schaltflächen, prüft unveränderte
 Level-/Manifest-/Rezeptdateien und rendert das später gespeicherte Rezept
-im Player. Echte CI-PNGs werden nach dem erfolgreichen Code-Lauf ergänzt.
+im Player. Die folgenden Originalbilder stammen aus dem erfolgreichen Ubuntu-Editor- und
+Player-Smoke ([CI-Lauf 50969472833](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/50969472833)),
+am Code-Stand `fd925bba478a841808c6c1f33394cc55970a4804`.
+
+![Ursprünglicher orangefarbener Effekt auf der neutralen 3D-Bühne](../images/tutorial/vfx-preview-original.png)
+
+![Ungespeicherter grüner Entwurf mit grünem Licht auf derselben 3D-Bühne](../images/tutorial/vfx-preview-draft.png)
+
+![Gespeicherter grüner Effekt im Player links, unveränderter blauer Effekt rechts](../images/tutorial/vfx-preview-player.png)
