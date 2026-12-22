@@ -35,6 +35,22 @@ struct VariableRequest {
     double add = 0.0;
 };
 
+/// Pay from a rule variable, all or nothing. The host answers with `Spent`.
+struct SpendRequest {
+    std::string id;       ///< returned in the answer
+    std::string variable; ///< e.g. "game.gold"
+    double cost = 0.0;    ///< >= 0
+};
+
+struct Spent {
+    std::string id;
+    bool paid = false; ///< false: not enough or unknown variable, nothing changed
+};
+
+class GameLogic;
+/// Takes all SpendRequest entities, pays what is covered and creates `Spent`.
+void applySpending(entity::Registry& registry, GameLogic& logic);
+
 /// Removes all request entities from `registry` and returns their contents.
 void takeSpawnRequests(entity::Registry& registry, std::vector<SpawnRequest>& spawns,
                        std::vector<DespawnRequest>& despawns,

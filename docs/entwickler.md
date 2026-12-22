@@ -242,6 +242,11 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
 `SpawnRequest::health > 0` werden getroffen und als `Defeated` gemeldet
 (`<fuhgame/runtime/combat.hpp>`). Offen: Teams, Geschosse, Flächen- und Statuswirkungen.
 
+## Bezahlen (TD-06, erster Teil)
+
+`runtime::SpendRequest` zieht nur ab, wenn genug da ist, und antwortet mit `Spent`.
+`--pick A,B` klickt Ziele nacheinander. Offen: Schaltflächen im Player, Bauvorschau, Touch.
+
 ## Strategiekamera und Auswahl (TD-03, erster Teil)
 
 Ein natives Modul legt `runtime::StrategyView` und je Ziel ein `PickTarget` an
