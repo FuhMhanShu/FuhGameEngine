@@ -29,10 +29,11 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 91
+assert len(replies[1]["result"]["tools"]) == 96
 assert {"effect_open", "effect_inspect", "effect_replace", "effect_patch_layer",
         "effect_undo", "effect_redo", "effect_save", "effect_close", "effect_create",
-        "effect_add_layer", "effect_remove_layer", "effect_move_layer"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
+        "effect_add_layer", "effect_remove_layer", "effect_move_layer",
+        "effect_preview_start", "effect_preview_stop", "effect_preview_pause", "effect_preview_step", "effect_preview_state"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
 assert {"game_effect_start", "game_effect_move", "game_effect_stop"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
@@ -287,6 +288,45 @@ assert "VFX: 3 particle systems, 2 transient lights, 0 failed systems" in struct
 assert len(structure_pixels) == len(player_reused) and sum(a != b for a,b in zip(structure_pixels,player_reused)) > 300
 assert (vfx_project / "effects/embers.vfx.json").read_bytes() == structure_original
 print("VFX structure: GUI add/move/remove, duplicate rejection, undo/redo, save/reopen and rendered Player pixels passed")
+
+# B.3: preview the *unsaved* recipe on a neutral stage, then save separately.
+preview_project = destination / "vfx-preview-demo"
+if preview_project.exists():
+    shutil.rmtree(preview_project)
+shutil.copytree(vfx_project, preview_project)
+preview_recipe = preview_project / "effects/embers.vfx.json"
+preview_original = preview_recipe.read_bytes()
+preview_manifest = (preview_project / "project.json").read_bytes()
+preview_start = ['effect_open {"asset":"embers"}', 'effect_preview_start',
+                 'effect_preview_pause {"paused":true}']
+preview_step = ['effect_preview_step {"ticks":45}']
+preview_edits = ['effect_patch_layer {"layer":"sparks","changes":{"color":[0.12,1,0.12,0.65]}}',
+                 'effect_patch_layer {"layer":"glow","changes":{"color":[0.1,1,0.2,1]}}']
+preview_page = ["--click", "Effekte"]
+preview_normal = capture("vfx-preview-original", [*preview_start, *preview_step],
+    preview_page, folder=preview_project, size=(1120,1000), expect='"paused":true')
+preview_changed = capture("vfx-preview-draft", [*preview_start, *preview_edits, *preview_step],
+    preview_page, folder=preview_project, size=(1120,1000), expect='"paused":true')
+assert len(preview_normal) == len(preview_changed)
+assert sum(a != b for a,b in zip(preview_normal,preview_changed)) > 300, "Unsaved change did not affect 3D pixels"
+assert preview_recipe.read_bytes() == preview_original
+assert (preview_project / "project.json").read_bytes() == preview_manifest
+assert (preview_project / "levels/workshop.json").read_bytes() == vfx_authored
+capture("vfx-preview-controls", ['effect_open {"asset":"embers"}'],
+    preview_page + ["--click", "Vorschau starten", "--click", "Vorschau Pause",
+                    "--click", "Vorschau Weiter", "--click", "Vorschau Stopp"],
+    folder=preview_project,size=(1120,1000),expect="OK effect_preview_stop")
+capture("vfx-preview-save", [*preview_start,*preview_edits,*preview_step,"effect_save"],
+    preview_page,folder=preview_project,size=(1120,1000))
+preview_saved, preview_log = capture_player("vfx-preview-player",
+    ["--effect-replay","--effect","embers","-1.6","0.55","-5",
+     "--effect","magic","1.6","0.55","-5"],preview_project)
+assert "VFX: 2 particle systems, 2 transient lights, 0 failed systems" in preview_log
+assert len(preview_saved) == len(player_reused) and sum(a != b for a,b in zip(preview_saved,player_reused)) > 300
+assert (preview_project / "project.json").read_bytes() == preview_manifest
+assert (preview_project / "levels/workshop.json").read_bytes() == vfx_authored
+assert (vfx_project / "effects/embers.vfx.json").read_bytes() == preview_original
+print("VFX preview: unsaved stage pixels, GUI controls, isolation and saved Player pixels passed")
 
 vfx_specialized = capture("vfx-emitter-editor",
                           ['game_play',

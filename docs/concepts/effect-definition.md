@@ -277,7 +277,24 @@ Index). Sie arbeiten auf einer Kopie des Entwurfs und gehen durch dieselbe
 vollständige Rezept-/Referenzvalidierung und begrenzte Historie. Kein Dateischreiben
 bis Save; No-op-Moves lassen Redo unberührt. Die Liste ist Rezeptreihenfolge,
 keine neue GPU-Sortierregel. Weitere Schichtarten mit Asset-Referenzen bleiben
-über `effect_replace` konfigurierbar; ihre Darstellung und Live-Vorschau folgen.
+über `effect_replace` konfigurierbar; ihre Darstellung folgt.
+B.3 nutzt `editor::EffectPreview`: ein isolierter `EffectPool` mit einem
+Slot und einem unveränderlichen Snapshot des geöffneten Rezeptentwurfs.
+Das Editor-Fenster leiht der Vorschau exakt denselben kontextgebundenen
+`EffectParticleRenderer` wie seiner Play-Sitzung. Beide Präsentationsläufe
+sind gegenseitig ausgeschlossen. Die neutrale Bühne nutzt den bestehenden
+Forward-Renderer nebst Licht-Bridge, verändert weder Level noch Kamera des
+Levels und führt kein Gameplay aus. Ein eigener Orbit-Blick bleibt erhalten.
+1/60 s feste Ticks entsprechen dem Player; maximal acht pro Echtzeit-Frame
+verhindern unbeschränkte Aufholarbeit. Pausierte Vorschauen bleiben eingefroren;
+manuelle Schritte sind auf 1–600 Ticks begrenzt. Nach einer gültigen Änderung
+oder Undo/Redo startet der neue Snapshot ab null mit erhaltener Pause; ungültige
+oder wirkungslose Änderungen unterbrechen ihn nicht. Ein abgelaufener
+Einmal-Effekt bleibt auf der Bühne, bis er neu gestartet oder gestoppt wird.
+Schließen, Projekt-/Levelwechsel, Play-Start und Fensterabbau stoppen die
+Vorschau; die GUI beendet sie zusätzlich beim Verlassen des Effekte-Reiters.
+Speichern verändert die Vorschau nicht. Scrubbing, importierte Texturen/Meshes,
+weitere Renderer-Schichten und Sound folgen. [Tutorial 37](../tutorials/37-effekt-vorschau.md).
 
 Siehe [Tutorial 33](../tutorials/33-effekt-bearbeiten.md) und [Tutorial 34](../tutorials/34-effekt-inspektor.md) und [Tutorial 35](../tutorials/35-effekt-vorlagen.md).
 
@@ -304,6 +321,6 @@ Siehe [Tutorial 33](../tutorials/33-effekt-bearbeiten.md) und [Tutorial 34](../t
 - Grenzen: Flammen, Alpha-Rauch und Bewegungsstreifen verwenden vorhandene
   FuhGlGraphics-Billboards. Die Darstellung importierter Sprite-Assets bzw. Texturen,
   Trails, Meshes, Decals und Sound
-  sowie Soft-Particle-Fade, HDR-Bloom und freie visuelle Schicht-/Zeitachsenwerkzeuge
+  sowie Soft-Particle-Fade, HDR-Bloom und freie visuelle Zeitachsenwerkzeuge
   sind in der Engine-Anbindung noch nicht implementiert.
   Es gibt noch keinen Browser- oder Pi-5-Hardwaretest der Engine-Integration.

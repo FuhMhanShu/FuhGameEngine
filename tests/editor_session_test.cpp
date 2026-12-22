@@ -1767,7 +1767,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 91, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 96, "Tool discovery")) return 1;
     // The creation command must be discoverable with the same strict schema
     // consumed by GUI/MCP clients, not merely increase the catalogue count.
     const auto& discoveredTools = response.at("result").at("tools").arr;
@@ -1786,6 +1786,17 @@ int main(int argc, char** argv) {
                creationTemplates.size() == 2 &&
                creationTemplates[0].asString() == "fire" &&
                creationTemplates[1].asString() == "sparks", "Discover effect_create schema")) return 1;
+    const auto previewStep = std::find_if(discoveredTools.begin(), discoveredTools.end(),
+        [](const Json& tool) { return tool.at("name").asString() == "effect_preview_step"; });
+    if (!check(previewStep != discoveredTools.end(), "Discover effect_preview_step")) return 1;
+    const auto& previewSchema = previewStep->at("inputSchema");
+    const auto& tickSchema = previewSchema.at("properties").at("ticks");
+    if (!check(!previewSchema.at("additionalProperties").asBool(true) &&
+               previewSchema.at("required").size() == 1 &&
+               previewSchema.at("required")[0].asString() == "ticks" &&
+               tickSchema.at("type").asString() == "integer" &&
+               tickSchema.at("minimum").number == 1 && tickSchema.at("maximum").number == 600,
+               "Discover bounded preview step schema")) return 1;
     std::istringstream input(std::string(65537, 'x') + "\n" + R"({"jsonrpc":"2.0","id":2,"method":"ping"})" + "\n");
     std::ostringstream output;
     ed::serveMcp(session, input, output);

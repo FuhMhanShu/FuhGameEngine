@@ -233,6 +233,13 @@ Json toolCatalog() {
     add("effect_save", "Explicitly save the valid recipe to its registered project file; refuses external changes.", empty);
     add("effect_close", "Close the open recipe. Only discard=true explicitly discards unsaved edits.",
         schema(obj({{"discard",boolType}}),arr({str("discard")})));
+    add("effect_preview_start", "Start or restart the isolated open draft at time zero; works before saving. Refuses a running game.", empty);
+    add("effect_preview_stop", "Close the transient effect preview without changing the draft.", empty);
+    add("effect_preview_pause", "Pause or resume the active preview without advancing gameplay.",
+        schema(obj({{"paused",boolType}}),arr({str("paused")})));
+    add("effect_preview_step", "Advance the paused preview by 1..600 fixed 1/60-second ticks.",
+        schema(obj({{"ticks",integer(1,600)}}),arr({str("ticks")})));
+    add("effect_preview_state", "Read preview stage, active/paused state, elapsed time and active layer IDs.", empty);
     add("game_effect_start", "Start a registered .vfx.json recipe in the running or paused game at world XYZ. Returns a transient effectHandle (slot and exact generation string). No level or history changes.",
         schema(obj({{"asset",id},{"position",rayPoint}}),arr({str("asset"),str("position")})));
     const auto effectSlot = obj({{"type",str("integer")},{"minimum",numberValue(0)},{"maximum",numberValue(127)}});
