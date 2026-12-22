@@ -279,7 +279,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             look.human = int(humans.count() - 1);
             npcMeshes.emplace_back();
             npcMeshes.back().setMeshData(runtime::NpcAgents::marker(agent.npc));
-            auto& disc = component.addMesh(&npcMeshes.back());
+            // Own node: a second addMesh on one component would move the first entry.
+            auto& disc = node.createChild("marker").attach<scene::MeshComponent>().addMesh(&npcMeshes.back());
             visuals.push_back({agent.placement, &disc, &npcMeshes.back()});
             npcMeshes.emplace_back();
             npcMeshes.back().setMeshData(skinned, fuhgl::Buffer::Usage::DynamicDraw);
