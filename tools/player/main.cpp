@@ -522,6 +522,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             return;
         }
         camera.onKey(key, action);
+        if (action == fuhgl::Action::Press && nativeModules.active() && int(key) >= int(fuhgl::Key::A) && int(key) <= int(fuhgl::Key::Z)) {
+            const auto event = registry.create();
+            const std::string name = std::string("key.") + char('a' + int(key) - int(fuhgl::Key::A));
+            registry.emplace<runtime::Command>(event, runtime::Command{name});
+        }
         if (action == fuhgl::Action::Press && key == fuhgl::Key::Tab && hasStrategy) figureView = !figureView;
         if (action == fuhgl::Action::Press && key == fuhgl::Key::Escape) {
             for (auto k : {fuhgl::Key::W, fuhgl::Key::A, fuhgl::Key::S, fuhgl::Key::D}) camera.onKey(k, fuhgl::Action::Release);
@@ -816,6 +821,17 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 const auto end = std::min(pickTest.find(',', start), pickTest.size());
                 const auto wanted = pickTest.substr(start, end - start);
                 start = end + 1;
+                if (wanted.rfind("wait:", 0) == 0) { // let the game run between two clicks
+                    const int ticks = std::clamp(std::atoi(wanted.c_str() + 5), 0, 100000);
+                    for (int tick = 0; tick < ticks && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
+                    continue;
+                }
+                if (wanted.rfind("key:", 0) == 0) { // a letter key press
+                    const auto event = registry.create();
+                    registry.emplace<runtime::Command>(event, runtime::Command{"key." + wanted.substr(4)});
+                    for (int tick = 0; tick < 3 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
+                    continue;
+                }
                 float x = 0.f, y = 0.f;
                 selected.clear();
                 for (const auto& sphere : pickSpheres())
