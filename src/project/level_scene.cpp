@@ -1,5 +1,7 @@
 #include <fuhgame/project/level_scene.hpp>
 #include <fuhgame/project/game_components.hpp>
+#include <fuhgame/project/native_modules.hpp>
+#include <algorithm>
 #include "document_files.hpp"
 #include "document_validation.hpp"
 #include "node_transform.hpp"
@@ -23,6 +25,8 @@ struct PreparedPlacement {
     const LevelPlacement* placement;
     const Prefab* prefab;
     const PrefabVariant* variant;
+    std::optional<Prefab> resolved;
+    std::vector<NativeFieldInfo> nativeFields;
 };
 
 // Cache parsed source documents only within this materialization transaction.
@@ -68,7 +72,38 @@ bool prepare(const std::vector<LevelPlacement>& placements, const Manifest& mani
         }
         entities += 1 + prefab->second.entities.size(); // placement anchor + prefab
         if (entities > maxLevelEntities) return fail(error, "Level exceeds runtime entity limit");
-        output.placements.push_back({&placement, &prefab->second, variant});
+        PreparedPlacement prepared{&placement, &prefab->second, variant, {}, {}};
+        if (hasNativeModules(manifest) || !placement.nativeFields.empty()) {
+            Prefab effective;
+            if (!resolvePrefab(prefab->second, variant, schemas, manifest, effective, error)) return failPlacement();
+            // The same variant resolver validates changes after the original
+            // variant. Built-in components retain their dedicated inspectors.
+            PrefabVariant instance;
+            instance.id = effective.id == "instance-local" ? "instance-override" : "instance-local";
+            instance.basePrefabId = effective.id;
+            instance.overrides = placement.nativeFields;
+            for (const auto& change : instance.overrides)
+                if (!schemas.isNativeModule(change.componentType))
+                    return fail(error, "Placement " + placement.id + ": native override requires a linked module component");
+            if (!instance.overrides.empty()) {
+                Prefab modified;
+                if (!resolvePrefab(effective, &instance, schemas, manifest, modified, error)) return failPlacement();
+                effective = std::move(modified);
+            }
+            for (const auto& member : effective.entities)
+                for (const auto& component : member.components) {
+                    if (!schemas.isNativeModule(component.type)) continue;
+                    for (const auto& field : schemas.find(component.type)->fields) {
+                        const bool overridden = std::any_of(instance.overrides.begin(), instance.overrides.end(),
+                            [&](const auto& change) { return change.entityId == member.id &&
+                                change.componentType == component.type && change.fieldId == field.id; });
+                        prepared.nativeFields.push_back({member.id, component.type, field,
+                            component.fields.at(field.id), overridden});
+                    }
+                }
+            prepared.resolved = std::move(effective);
+        }
+        output.placements.push_back(std::move(prepared));
     }
     return true;
 }
@@ -128,11 +163,13 @@ bool instantiateLevel(const LevelDocument& level, const Manifest& manifest,
                 rollback();
                 return fail(error, "Cannot bind level placement: " + placement.id);
             }
-            if (!instantiateScenePrefab(*item.prefab, item.variant, schemas, manifest,
+            if (!instantiateScenePrefab(item.resolved ? *item.resolved : *item.prefab,
+                item.resolved ? nullptr : item.variant, schemas, manifest,
                 projectRoot, database, sceneFactories, bindings, anchor, target.entities, error)) {
                 rollback();
                 return fail(error, "Placement " + placement.id + ": " + error);
             }
+            target.nativeFields = item.nativeFields;
             // Overrides are applied only to the new instance after all prefab
             // and variant fields resolve. The same transaction builds the
             // editor preview and standalone player; unrelated instances and

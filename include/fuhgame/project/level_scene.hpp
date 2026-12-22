@@ -7,9 +7,18 @@ namespace fuhgame::project {
 
 /// The anchor owns the placement transform; the native prefab retains its
 /// own local transform underneath it. Neither is copied into an ECS TRS.
+/// Effective authored fields of a linked module (never live ECS state).
+struct NativeFieldInfo {
+    std::string entityId, componentType;
+    FieldSchema schema;
+    fuhglgraphics::io::Json value;
+    bool overridden = false;
+};
+
 struct LevelPlacementInstance {
     entity::Entity anchor;
     PrefabInstance entities;
+    std::vector<NativeFieldInfo> nativeFields;
 };
 
 struct LevelInstance {

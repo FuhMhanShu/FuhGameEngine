@@ -2,6 +2,7 @@
 
 #include <fuhgame/project/level_logic.hpp>
 #include <fuhgame/project/manifest.hpp>
+#include <fuhgame/project/prefab.hpp>
 #include <fuhglgraphics/io/json.hpp>
 
 #include <array>
@@ -88,6 +89,8 @@ struct LevelPlacement {
     std::map<std::string, LevelBodyProperties> bodyProperties;
     std::map<std::string, LevelCollider> colliders; ///< independently inherited geometry
     std::map<std::string, LevelContactMaterial> bodyMaterials; ///< copied values per entity, not preset references
+    /// Per-instance values for linked native component fields, after prefab/variant resolution.
+    std::vector<FieldOverride> nativeFields;
 };
 
 /// The generator is a registered native strategy, never executable data.

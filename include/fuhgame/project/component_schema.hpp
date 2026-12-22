@@ -43,8 +43,10 @@ class ComponentSchemas {
 public:
     /// Validate and register exactly one schema per stable component ID.
     /// No replacement: saved versions cannot silently change meaning.
-    bool add(ComponentSchema schema, ComponentFactory factory, std::string& error);
+    bool add(ComponentSchema schema, ComponentFactory factory, std::string& error, bool nativeModule = false);
     const ComponentSchema* find(const std::string& id) const noexcept;
+    /// True only for a component registered by an explicitly linked native module.
+    bool isNativeModule(const std::string& id) const noexcept;
     const ComponentFactory* factory(const std::string& id) const noexcept;
 
     /// Validate component version/fields, fill defaults and check all AssetId
@@ -58,6 +60,7 @@ private:
     struct Entry {
         ComponentSchema schema;
         ComponentFactory factory;
+        bool nativeModule;
     };
     std::map<std::string, Entry> entries_;
 };

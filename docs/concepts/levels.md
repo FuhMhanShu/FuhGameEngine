@@ -539,3 +539,23 @@ oder Typ. Das nächste Play verwendet das geänderte Dokument.
 Die Debug-Ansicht und `physics_debug`/`physics_raycast` sind
 reine Diagnosewerkzeuge. Sie fügen keine Felder zum Level-JSON hinzu,
 ändern keine Körper oder Materialwerte und werden nicht gespeichert.
+
+### Eigene native Modulwerte (TD-01B.2a)
+
+Eine Platzierung kann im v2-Level optional ein `nativeFields`-Array
+(max. 256 eindeutige Entity-/Komponenten-/Feldziele) besitzen:
+
+```json
+"nativeFields": [
+  {"entity":"base","component":"example.counter","field":"initial","value":25}
+]
+```
+
+Die Werte werden erst nach dem Prefab und seiner Variante aufgelöst.
+Die registrierten nativen Komponentenschemata validieren Typen, Grenzen
+und Asset-IDs, bevor Instanzen materialisiert werden. Engine-eigene
+Komponenten werden weiterhin über ihre bestehenden spezialisierten
+Eigenschaften bearbeitet. Ohne diese optionalen Werte bleibt das bisherige
+Levelverhalten unverändert. GUI und MCP verwenden denselben Undo-/Redo-Befehl
+`native_set_field` (`null` erbt wieder); siehe
+[Native Gameplay-Module](native-modules.md#native-modulwerte-bearbeiten-td-01b2a).

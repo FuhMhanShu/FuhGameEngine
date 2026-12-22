@@ -7,6 +7,7 @@
 #include <exception>
 #include <limits>
 #include <utility>
+#include <tuple>
 
 namespace fuhgame::project {
 namespace {
@@ -55,6 +56,18 @@ std::set<std::string> assetIds(const Manifest& manifest) {
     return ids;
 }
 
+// Structural validation is independent of the host. The registered schema
+// subsequently validates the exact type, bounds and asset references.
+bool validNativeValue(const Json& value) {
+    if (value.type == Json::Type::Bool) return true;
+    if (value.isNumber()) return std::isfinite(value.number);
+    if (value.isString()) return value.str.empty() || validText(value.str, 4096);
+    if (!value.isArray() || value.size() != 3) return false;
+    return std::all_of(value.arr.begin(), value.arr.end(), [](const auto& coordinate) {
+        return coordinate.isNumber() && std::isfinite(coordinate.number);
+    });
+}
+
 bool validPlacement(const LevelPlacement& placement, const std::set<std::string>& assets,
                     std::string& error) {
     if (!validId(placement.id)) return fail(error, "Invalid placement ID: " + placement.id);
@@ -76,6 +89,13 @@ bool validPlacement(const LevelPlacement& placement, const std::set<std::string>
     for (const auto& entry : placement.colliders)
         if (!validId(entry.first) || !entry.second.valid())
             return fail(error, "Invalid collider on placement: " + placement.id);
+    if (placement.nativeFields.size() > 256) return fail(error, "Too many native field overrides");
+    std::set<std::tuple<std::string, std::string, std::string>> nativeTargets;
+    for (const auto& field : placement.nativeFields)
+        if (!validId(field.entityId) || !validId(field.componentType) || !validId(field.fieldId) ||
+            !validNativeValue(field.value) ||
+            !nativeTargets.emplace(field.entityId, field.componentType, field.fieldId).second)
+            return fail(error, "Invalid or duplicate native field override on placement: " + placement.id);
     return true;
 }
 
@@ -118,6 +138,7 @@ bool parsePlacement(const Json& value, LevelPlacement& output) {
     required.obj.erase("bodyProperties");
     required.obj.erase("colliders");
     required.obj.erase("bodyMaterials");
+    required.obj.erase("nativeFields");
     if (!exactFields(required, {"id", "prefabAsset", "variantAsset", "transform"}) ||
         !value.at("id").isString() || !value.at("prefabAsset").isString() ||
         (!value.at("variantAsset").isNull() && !value.at("variantAsset").isString())) return false;
@@ -129,6 +150,17 @@ bool parsePlacement(const Json& value, LevelPlacement& output) {
     output.id = value.at("id").str;
     output.prefabAssetId = value.at("prefabAsset").str;
     output.variantAssetId = value.at("variantAsset").asString();
+    if (value.contains("nativeFields")) {
+        const auto& fields = value.at("nativeFields");
+        if (!fields.isArray() || fields.size() > 256) return false;
+        for (const auto& field : fields.arr) {
+            if (!exactFields(field, {"entity", "component", "field", "value"}) ||
+                !field.at("entity").isString() || !field.at("component").isString() ||
+                !field.at("field").isString() || !validNativeValue(field.at("value"))) return false;
+            output.nativeFields.push_back({field.at("entity").str, field.at("component").str,
+                field.at("field").str, field.at("value")});
+        }
+    }
     if (value.contains("bodyProperties")) {
         const auto& properties = value.at("bodyProperties");
         if (!properties.isObject() || properties.size() > 256) return false;
@@ -171,6 +203,18 @@ Json placementJson(const LevelPlacement& placement) {
     transform.obj["rotation-degrees"] = vectorJson(placement.transform.rotationDegrees);
     transform.obj["scale"] = vectorJson(placement.transform.scale);
     result.obj["transform"] = std::move(transform);
+    if (!placement.nativeFields.empty()) {
+        auto fields = arrayValue();
+        for (const auto& field : placement.nativeFields) {
+            auto entry = objectValue();
+            entry.obj["entity"] = stringValue(field.entityId);
+            entry.obj["component"] = stringValue(field.componentType);
+            entry.obj["field"] = stringValue(field.fieldId);
+            entry.obj["value"] = field.value;
+            fields.arr.push_back(std::move(entry));
+        }
+        result.obj["nativeFields"] = std::move(fields);
+    }
     if (!placement.bodyProperties.empty()) {
         auto properties = objectValue();
         for (const auto& entry : placement.bodyProperties)

@@ -1,4 +1,4 @@
-# Externe native Gameplay-Module (TD-01A/B.1)
+# Externe native Gameplay-Module (TD-01A/B.1/B.2a)
 
 Ein Spiel kann in einem eigenen Repository ein CMake-Projekt sein und
 FuhGameEngine über `find_package(FuhGameEngine CONFIG REQUIRED)` sowie
@@ -116,9 +116,45 @@ Programme mit leerem Modul-Katalog. Sie lehnen unbekannte Modul-IDs ab,
 anstatt Code aus Projektdateien zu laden. Native Save-/Load-Befehle und
 diese Menüeinträge sind deaktiviert, solange keine Serialisierung existiert.
 
+## Native Modulwerte bearbeiten (TD-01B.2a)
+
+Wähle ein Objekt mit einer nativen Komponente aus und öffne **Modulwerte**
+im Objekt-Inspector. Die Liste zeigt die Eigenschaften des gewählten Objekts,
+nicht den laufenden ECS-Zustand. Wähle eine Eigenschaft, ändere ihren Wert und
+klicke **Wert übernehmen**. Ein Stern kennzeichnet einen eigenen Wert; mit
+**Bausteinwert verwenden** übernimmt das Objekt wieder seinen Prefab- bzw.
+Variantenwert. Die ursprüngliche Asset-Datei und andere platzierte Kopien
+bleiben unverändert.
+
+![Echte Editor-Aufnahme mit einem eigenen Counter-Startwert von 25](../images/tutorial/native-module-inspector.png)
+
+Die Bedienung verwendet für Boolean eine Checkbox, für Asset-IDs eine
+Projektasset-Auswahl, für Vec3 drei Zahlenfelder und für Zahlen/Text ein
+Eingabefeld. Vorhandene Schemagrenzen werden angezeigt und beim Übernehmen
+verbindlich geprüft. Native Asset-ID-Felder sind logische, gültige Projekt-
+referenzen (die Quelldatei muss existieren); Grafik-Importe werden nicht
+automatisch angefordert.
+
+Die GUI und MCP arbeiten mit demselben transaktionalen Level-Befehl:
+
+```text
+native_inspect {"id":"counter"}
+native_set_field {"id":"counter","entity":"base","component":"example.counter","field":"initial","value":25}
+native_set_field {"id":"counter","entity":"base","component":"example.counter","field":"initial","value":null}
+```
+
+Der zweite Befehl erzeugt einen eigenen Startwert, der dritte entfernt ihn.
+Änderungen sind rückgängig/wiederholbar und in `command_batch` zulässig.
+Ungültige, fremde oder doppelte Felder, falsche Typen und unbekannte Assets
+werden abgewiesen. `project_save` speichert ausschließlich die Level-Änderung;
+beim nächsten Spielstart im Editor oder Player wird der neue Wert verwendet.
+Ein bereits laufendes Spiel bleibt davon unberührt. Es werden nur Felder
+bereits vorhandener, explizit verlinkter Modulkomponenten bearbeitet; neue
+Komponententypen kommen weiterhin über das Prefab.
+
 ## Noch offen (TD-01B und folgende Pakete)
 
-- Eigene Inspector-Felder und registrierbare MCP-Tools sind noch offen.
+- Eigene, vom Modul registrierbare MCP-Tools bleiben TD-01B.2b; die schema-basierten Level-Befehle stehen bereits zur Verfügung.
   Der Player und die Editor-PlaySession teilen die native Runtime, aber
   noch nicht den gesamten eingebauten Spiel-/Render-Loop.
 - Eigene Scene-/Render-/Input-Adapter, Ereignisse und Logikknoten sowie
@@ -141,14 +177,18 @@ diese Menüeinträge sind deaktiviert, solange keine Serialisierung existiert.
 - `runtime_native_module_host`: tatsächliche Level-Materialisierung durch
   einen verlinkten Editor-/Game-Host, Play/Step (MCP)/Pause/Restart, unveränderter
   Editorzustand, Ablehnung von unbekannten Modulen, unvollständigem Save/Load
-  und Standard-Export; Ausnahme beendet den Run.
+  und Standard-Export; Ausnahme beendet den Run. Native Inspector-Tests prüfen
+  alle Feldtypen, Variantenvererbung, ungültige Werte, Undo/Redo, Batch,
+  Duplikate, Play-Isolation, Speichern und Wiederöffnen.
 - `installed_native_module`: derselbe Host wird vom eigenständig konfigurierten
   CMake-Consumer gegen die installierten SDK-Header und Bibliotheken gebaut.
 
 - `runtime_native_desktop` und `installed_native_desktop`: der verlinkte
   Launcher lädt die Modulwerkstatt via MCP, führt 60 Ticks aus und prüft
   die HUD-Werte. Der Engine-Test prüft zusätzlich die Ablehnung im
-  Standard-Player. Linux-CI rendert beide Oberflächen als echte Screenshots.
+  Standard-Player. Linux-CI rendert beide Oberflächen und den nativen
+  Inspector, prüft die gespeicherte Instanzänderung im Player (85 nach
+  60 Ticks bei Startwert 25) und den GUI-Reset.
 
 Nach dem Engine-Build:
 
@@ -160,4 +200,4 @@ cmake --build build/consumer
 ctest --test-dir build/consumer --output-on-failure
 ```
 
-TD-01A und der MCP-Test bleiben GL-frei. TD-01B.1 ergänzt den grafischen Nachweis.
+TD-01A und der MCP-Test bleiben GL-frei. TD-01B.1/B.2a ergänzen den grafischen Nachweis.
