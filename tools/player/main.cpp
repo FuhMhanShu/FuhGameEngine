@@ -894,6 +894,20 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         graph.fillFrame(frame, &shown, width, height);
         if (once) probe.bind();
         renderer.setLights(sceneLights);
+        float day = 1.f; // a module may dim sun and sky (dusk is warm, night blue)
+        if (!isDungeon) registry.each<runtime::Daylight>([&](entity::Entity, runtime::Daylight& light) { day = std::clamp(light.level, 0.f, 1.f); });
+        const Vec3 tint{0.45f + 0.55f * std::sqrt(day), 0.45f + 0.55f * day, 0.75f + 0.25f * day};
+        const float dim = 0.3f + 0.7f * day;
+        const Vec3 sky{clearColor.x * dim * tint.x, clearColor.y * dim * tint.y, clearColor.z * dim * tint.z};
+        const Vec3 fill{ambient.x * (0.5f + 0.5f * day) * tint.x, ambient.y * (0.5f + 0.5f * day) * tint.y,
+                        ambient.z * (0.5f + 0.5f * day) * tint.z};
+        renderer.setClearColor(sky);
+        renderer.setAmbient(fill);
+        if (!isDungeon && !renderer.lights().empty()) {
+            auto& sun = renderer.lights().front();
+            sun.intensity *= dim;
+            sun.color = {sun.color.x * tint.x, sun.color.y * tint.y, sun.color.z * tint.z};
+        }
         runtime::appendEffectLights(effects, renderer.lights());
         if (high) {
             frame.view.camera = &shown;
@@ -901,10 +915,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             frame.view.height = height;
             frame.view.aspect = float(width) / float(height);
             frame.view.lights = renderer.lights();
-            frame.view.clearColor = clearColor;
-            frame.view.ambient = ambient;
+            frame.view.clearColor = sky;
+            frame.view.ambient = fill;
             frame.view.sunDirection = normalize(Vec3{-0.4f, 1.f, 0.3f});
-            frame.view.sunColor = isDungeon ? Vec3{} : Vec3{8.f, 7.4f, 6.4f};
+            frame.view.sunColor = isDungeon ? Vec3{} : Vec3{8.f * dim * tint.x, 7.4f * dim * tint.y, 6.4f * dim * tint.z};
             high->render(frame.view, once ? &probe.target() : nullptr);
         } else {
             renderer.render(shown, frame.view.items, width, height);
