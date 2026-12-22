@@ -2,6 +2,7 @@
 
 #include <fuhgame/editor/geo_fetch.hpp>
 #include <fuhgame/editor/effect_draft.hpp>
+#include <fuhgame/editor/effect_preview.hpp>
 #include <fuhgame/project/project_export.hpp>
 #include <fuhgame/project/level_scene.hpp>
 #include <fuhgame/project/period_prop.hpp>
@@ -60,6 +61,10 @@ public:
     /// session never changes the document. The GUI drives it with update().
     runtime::PlaySession& play() { return play_; }
     const runtime::PlaySession& play() const { return play_; }
+    /// Preview and gameplay are mutually exclusive through the Session commands.
+    /// Host advances the clock and detaches its context-bound sink before teardown.
+    EffectPreview& effectPreview() noexcept { return effectPreview_; }
+    const EffectPreview& effectPreview() const noexcept { return effectPreview_; }
     /// After the GUI's play().update(): carry out a rule's level switch
     /// (level_load). Another level is opened in the editor from disk (refused
     /// while the current one has unsaved changes) and the game goes on there
@@ -102,6 +107,8 @@ private:
     bool batch(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
     bool geoImport(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
     bool propCreate(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
+    bool previewEffect(const std::string& tool, const fuhglgraphics::io::Json& arguments,
+                       fuhglgraphics::io::Json& result, std::string& error);
     bool effectCreate(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
     bool gameCreate(const std::string& tool, const fuhglgraphics::io::Json& arguments,
                     fuhglgraphics::io::Json& result, std::string& error);
@@ -130,6 +137,7 @@ private:
     GeoResolver geoResolver_;
     project::ExportSettings exportSettings_;
     runtime::PlaySession play_;
+    EffectPreview effectPreview_; ///< One transient stage, not document history.
     EffectDraft effectDraft_; ///< Separate asset-document history, not level history.
     std::string pendingEffectManifestBase_, pendingEffectLevel_; ///< External-change guard for a newly staged recipe registration.
     // The last generated world, keyed by its spec and files, so undo/redo and

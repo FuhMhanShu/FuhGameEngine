@@ -169,6 +169,8 @@ public:
     explicit Shell(ed::Session& session) : session_(session) {}
     ~Shell() {
         // Session outlives the window: detach this context-owned sink first.
+        session_.effectPreview().stop();
+        session_.effectPreview().setSink(nullptr);
         session_.play().stop();
         session_.play().setEffectSink(nullptr);
         effectParticles_.clear(); // release idle and active storage before context teardown
@@ -177,7 +179,9 @@ public:
     ui::Panel *treePanel_ = nullptr, *assetsPanel_ = nullptr, *viewPanel_ = nullptr, *consolePanel_ = nullptr;
     bool init() {
         if (!uiRoot.create() || !viewport_.create(viewWidth, viewHeight) || !renderer_.create() ||
-            !session_.play().setEffectSink(&effectParticles_)) return false;
+            !session_.play().setEffectSink(&effectParticles_) ||
+            !session_.effectPreview().setSink(&effectParticles_)) return false;
+        previewCamera_.syncHome({{0.f,1.f,0.f},{3.f,2.4f,4.f},0.05f,100.f});
         fuhgl::render::shapes::box(proxy_, {0.6f,0.6f,0.6f}, {0.22f,0.65f,0.79f});
         fuhgl::render::shapes::box(triggerBar_, {0.5f,0.5f,0.5f}, {0.25f,0.95f,0.35f});
         fuhgl::render::shapes::box(fixedJointMesh_, {0.5f,0.5f,0.5f}, {1.f,0.72f,0.16f});
@@ -273,31 +277,31 @@ public:
         image.clicked = [this](float x, float y) { viewportClicked(x, y); }; image.rect = {0,0,viewWidth,viewHeight};
         image.tex = &viewport_.color; image.uv = {0,1,1,-1};
         image.tooltip = "Klick: wählen. Ziehen: Ansicht drehen. Umschalt+ziehen: Ansicht schieben. Rad: Zoom.";
-        image.orbit = [this](float dx, float dy) { editCamera_.orbit(dx, dy, view_->abs.h); };
+        image.orbit = [this](float dx, float dy) { activeViewCamera().orbit(dx, dy, view_->abs.h); };
         image.pan = [this](float dx, float dy) {
             const auto [pixelWidth, pixelHeight] = viewportPixels();
-            editCamera_.pan(dx, dy, view_->abs.h, float(pixelWidth)/pixelHeight);
+            activeViewCamera().pan(dx, dy, view_->abs.h, float(pixelWidth)/pixelHeight);
         };
-        image.zoom = [this](float steps) { editCamera_.zoom(steps); };
+        image.zoom = [this](float steps) { activeViewCamera().zoom(steps); };
         image.focusable = true; // Escape can cancel a captured transform.
         image.beginTool = [this](float x,float y) { return beginGizmo({x,y}); };
         image.moveTool = [this](float x,float y) { moveGizmo({x,y}); };
         image.endTool = [this] { finishGizmo(); };
         image.cancelTool = [this] { cancelGizmo(); };
         image.overlay = [this](ui::Batch2D& batch) {
-            if (physicsDebugTab_->visible) renderPhysicsDebug(batch);
+            if (!session_.effectPreview().open() && physicsDebugTab_->visible) renderPhysicsDebug(batch);
             if (showGizmos()) gizmo::render(batch,gizmoLayout(),jointPivotDrag_.active()?jointPivotDrag_.activeAxis:gizmoDrag_.active()?gizmoDrag_.activeAxis:-1);
         };
 
         // View-only controls sit in the viewport title bar, not on the 3D
         // image. Therefore they never block scene selection or picking.
-        zoomOut_ = &button(uiRoot.root, {}, "-", [this] { editCamera_.zoom(-1.f); });
+        zoomOut_ = &button(uiRoot.root, {}, "-", [this] { activeViewCamera().zoom(-1.f); });
         zoomOut_->tooltip = "Weiter weg schauen (Mausrad nach unten)";
-        zoomIn_ = &button(uiRoot.root, {}, "+", [this] { editCamera_.zoom(1.f); });
+        zoomIn_ = &button(uiRoot.root, {}, "+", [this] { activeViewCamera().zoom(1.f); });
         zoomIn_->tooltip = "Näher heran schauen (Mausrad nach oben)";
         focusView_ = &button(uiRoot.root, {}, "Objekt zeigen", [this] { focusSelected(); });
         focusView_->tooltip = "Die Kamera zum gewählten Objekt bewegen";
-        resetView_ = &button(uiRoot.root, {}, "Übersicht", [this] { editCamera_.reset(); });
+        resetView_ = &button(uiRoot.root, {}, "Übersicht", [this] { activeViewCamera().reset(); });
         resetView_->tooltip = "Die ganze Welt wieder von der Startposition aus sehen";
         const char* modeNames[] = {"Wählen","Schieben","Drehen","Größe"};
         const char* modeTips[] = {"Klicke ein Objekt an. Ziehen dreht die Ansicht.",
@@ -540,7 +544,21 @@ public:
             const int door = doors ? doors->nearest(play.playerFeet()) : -1;
             header_->text = headerBase_ + (door < 0 ? "" : doors->open(std::size_t(door)) ? "   E: Tür zu" : "   E: Tür auf");
         }
+        auto& preview = session_.effectPreview();
+        preview.update(dt);
+        refreshPreviewControls();
+        viewPanel_->title = preview.open() ? "EFFEKT-VORSCHAU" : "3D-ANSICHT";
         viewport_.framebuffer.bind();
+        if (preview.open()) renderEffectStage(pixelWidth, pixelHeight);
+        else renderLevelView(pixelWidth, pixelHeight, dt);
+        if (screen) screen->framebuffer.bind(); else fuhgl::Framebuffer::unbind();
+        gl::viewport(0,0,w,h); gl::clearColor(0.075f,0.09f,0.12f,1);
+        gl::clear(gl::ClearBit::Color | gl::ClearBit::Depth);
+        uiRoot.update(dt); uiRoot.render();
+        return true;
+    }
+    void renderLevelView(int pixelWidth, int pixelHeight, float dt) {
+        auto& play = session_.play();
         std::vector<fuhgl::render::DrawItem> draws;
         if (shownWorld_ || shownDungeon_) {
             const std::size_t first = draws.size();
@@ -651,11 +669,6 @@ public:
         if (play.running() && play.logic() && !play.logic()->empty() && playHud_.create())
             playHud_.draw(fuhgame::runtime::hudContent(play.logic(), {}, "R: nochmal"), pixelWidth, pixelHeight,
                           std::max(1.f, float(pixelHeight) / 540.f));
-        if (screen) screen->framebuffer.bind(); else fuhgl::Framebuffer::unbind();
-        gl::viewport(0,0,w,h); gl::clearColor(0.075f,0.09f,0.12f,1);
-        gl::clear(gl::ClearBit::Color | gl::ClearBit::Depth);
-        uiRoot.update(dt); uiRoot.render();
-        return true;
     }
     /// Synthetic gesture through the real UI dispatch (used by --drag and smoke tests).
     /// x/y are logical units relative to the current viewport.
@@ -692,6 +705,26 @@ public:
     void openGenerator() { showTab(1); }
     /// Sun and ambient for every view; in a dungeon also its torches and lamps,
     /// the 60 nearest to the focus (renderer limit 64), with a gentle flicker.
+    /// Draw a neutral, independent stage with the same renderer and particle
+    /// bridge as the running game. No level/physics object is part of it.
+    void renderEffectStage(int pixelWidth, int pixelHeight) {
+        std::vector<fuhgl::render::DrawItem> draws;
+        draws.push_back({&floor_,nullptr,math::translate({0,-0.13f,0})});
+        for (int i = -3; i <= 3; ++i) {
+            draws.push_back({&grid_,nullptr,math::translate({0,-0.05f,float(i)})});
+            draws.push_back({&grid_,nullptr,math::translate({float(i),-0.05f,0}) *
+                math::rotateY(math::radians(90.f))});
+        }
+        renderer_.clearLights();
+        renderer_.setAmbient({0.23f,0.23f,0.23f});
+        renderer_.addLight(fuhgl::render::Light::directional({0.4f,-1.f,-0.5f},{1.f,1.f,1.f},0.7f));
+        fuhgame::runtime::appendEffectLights(session_.effectPreview().pool(), renderer_.lights());
+        auto camera = previewCamera_.camera();
+        const float aspect = float(pixelWidth) / pixelHeight;
+        camera.fovY = editor_window::fitVerticalFov(camera.fovY, aspect);
+        renderer_.render(camera, draws, pixelWidth, pixelHeight);
+        effectParticles_.draw(camera, aspect);
+    }
     void updateLights(const math::Vec3& focus, float dt) {
         clock_ += dt;
         renderer_.clearLights();
@@ -721,7 +754,7 @@ public:
     /// A short click selects the nearest editable placement. The world and
     /// room tabs retain their room-picking workflow, with no tool interference.
     void viewportClicked(float x, float y) {
-        if (session_.play().running()) return;
+        if (session_.play().running() || session_.effectPreview().open()) return;
         if(jointGeometryTab_->visible) {
             const auto projection=editProjection();
             if(!projection)return;
@@ -1046,6 +1079,7 @@ private:
     std::array<ui::Button*, 3> effectColors_{};
     ui::Button *effectOpen_ = nullptr, *effectApply_ = nullptr, *effectUndo_ = nullptr,
                *effectRedo_ = nullptr, *effectSave_ = nullptr, *effectClose_ = nullptr, *effectDiscard_ = nullptr;
+    ui::Button *effectPreviewStart_ = nullptr, *effectPreviewPause_ = nullptr, *effectPreviewStop_ = nullptr;
     std::vector<std::string> effectAssetIds_, effectLayerIds_;
     Json effectSnapshot_; ///< Last read-only command response, never a second editable recipe.
     editor_style::ToolBox* toolBox_ = nullptr;
@@ -1249,6 +1283,10 @@ private:
     }
     void showTab(int index) {
         view_->cancelGesture();
+        if (index != 7 && session_.effectPreview().open()) {
+            Json response; std::string error;
+            session_.call("effect_preview_stop", objectJson(), response, error);
+        }
         tab_ = index;
         objectTab_->visible = index == 0; generator_->visible = index == 1; roomsTab_->visible = index == 2;
         thingsTab_->visible = index == 3; gameTab_->visible = index == 4;
@@ -1331,6 +1369,17 @@ private:
         effectClose_ = &button(pane,{0,432,130,26},"Effekt schließen",[this]{ command("effect_close {\"discard\":false}"); });
         effectDiscard_ = &button(pane,{136,432,130,26},"Entwurf verwerfen",[this]{ command("effect_close {\"discard\":true}"); });
         effectDiscard_->tooltip = "Verwirft alle noch nicht gespeicherten Rezeptänderungen und schließt den Entwurf.";
+        effectPreviewStart_ = &button(pane,{0,464,266,26},"Vorschau starten",[this] {
+            invoke("effect_preview_start",objectJson());
+        });
+        effectPreviewStart_->tooltip = "Zeigt den aktuellen Entwurf auf einer neutralen 3D-Bühne ab Zeit null, auch ungespeichert.";
+        effectPreviewPause_ = &button(pane,{0,496,130,26},"Vorschau Pause",[this] {
+            command(session_.effectPreview().paused() ?
+                "effect_preview_pause {\"paused\":false}" : "effect_preview_pause {\"paused\":true}");
+        });
+        effectPreviewStop_ = &button(pane,{136,496,130,26},"Vorschau Stopp",[this] {
+            invoke("effect_preview_stop",objectJson());
+        });
     }
     // A compact separate page keeps the existing inspector focused. The same
     // effect_create / project_save / effect_open commands are available to MCP.
@@ -1494,6 +1543,14 @@ private:
         }
         effectColor_->text = colorText;
     }
+    void refreshPreviewControls() {
+        const auto& preview = session_.effectPreview();
+        effectPreviewStart_->enabled = !effectSnapshot_.at("asset").str.empty() && !session_.play().running();
+        effectPreviewPause_->enabled = preview.active();
+        effectPreviewPause_->text = preview.paused() ? "Vorschau Weiter" : "Vorschau Pause";
+        effectPreviewStop_->enabled = preview.open();
+        focusView_->enabled = !preview.open() && !session_.selection().empty();
+    }
     void refreshEffectTab() {
         // Selecting another row or switching tabs never discards the session draft.
         const bool wasRefreshing = refreshing_;
@@ -1540,6 +1597,7 @@ private:
         effectClose_->enabled = opened;
         effectDiscard_->enabled = dirty;
         refreshEffectFields();
+        refreshPreviewControls();
         refreshing_ = wasRefreshing;
     }
     void patchEffectLayer(Json changes) {
@@ -4144,7 +4202,10 @@ private:
     ui::ListBox *sceneList_ = nullptr, *entities_ = nullptr;
     DragListBox* assets_ = nullptr;
     editor_camera::ViewportImage* view_ = nullptr;
-    editor_camera::OrbitCamera editCamera_;
+    editor_camera::OrbitCamera editCamera_, previewCamera_;
+    editor_camera::OrbitCamera& activeViewCamera() {
+        return session_.effectPreview().open() ? previewCamera_ : editCamera_;
+    }
     ui::Button *zoomOut_ = nullptr, *zoomIn_ = nullptr, *focusView_ = nullptr, *resetView_ = nullptr;
 
     gizmo::Mode gizmoMode_=gizmo::Mode::Select;
@@ -4168,7 +4229,7 @@ private:
         return true;
     }
     bool showGizmos() const {
-        return !session_.play().running() && view_->visible && (tab_==0 || jointGeometryTab_->visible) && editCamera_.ready();
+        return !session_.play().running() && !session_.effectPreview().open() && view_->visible && (tab_==0 || jointGeometryTab_->visible) && editCamera_.ready();
     }
     std::optional<gizmo::Projection> editProjection() const {
         if(!editCamera_.ready() || view_->abs.w<=0.f || view_->abs.h<=0.f) return {};
@@ -4194,7 +4255,7 @@ private:
         return gizmo::layout(*projection,gizmoDrag_.active()?gizmoDrag_.preview:placement->transform,gizmoMode_);
     }
     void updateTools() {
-        const bool shown=!session_.play().running() && !help_->visible && tab_==0;
+        const bool shown=!session_.play().running() && !session_.effectPreview().open() && !help_->visible && tab_==0;
         if((!shown && gizmoDrag_.active()) || ((!jointGeometryTab_->visible || session_.play().running() || help_->visible) && jointPivotDrag_.active())) view_->cancelGesture();
         const bool selected=selectedPlacement()!=nullptr;
         if(!selected || (gizmoMode_==gizmo::Mode::Rotate && !rotationAllowed())) gizmoMode_=gizmo::Mode::Select;
@@ -4385,7 +4446,7 @@ private:
         view_->navigationEnabled = enabled;
         for (auto* control : {resetView_, focusView_, zoomIn_, zoomOut_})
             control->visible = enabled;
-        focusView_->enabled = !session_.selection().empty();
+        focusView_->enabled = !session_.effectPreview().open() && !session_.selection().empty();
     }
     std::vector<std::string> assetIds_; ///< per asset row; empty = not draggable (world data)
     std::optional<fuhgl::FirstPersonCamera> lastCamera_;
@@ -4401,7 +4462,7 @@ private:
     /// Ground point under a UI position in the viewport: the geo heightfield
     /// (ray march plus bisection) or the y = 0 editor floor.
     std::optional<math::Vec3> pick(float x, float y) const {
-        if (!view_ || !view_->effectivelyEnabled() || !view_->abs.contains(x, y) || !lastCamera_) return std::nullopt;
+        if (session_.effectPreview().open() || !view_ || !view_->effectivelyEnabled() || !view_->abs.contains(x, y) || !lastCamera_) return std::nullopt;
         // Resize events can precede a click in the same poll, before the next
         // 3D render. Reproject the last visible camera using the new aspect.
         const auto [pixelWidth, pixelHeight] = viewportPixels();

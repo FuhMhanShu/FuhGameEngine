@@ -72,6 +72,34 @@ int main(int argc, char** argv) {
     if (!check(session.open(copy, error) && !before.empty() &&
                call(R"(effect_open {"asset":"embers"})") && !session.dirty(), "Open recipe without editing")) return 1;
     const auto originalDefinition = fuhglgraphics::io::writeJson(reply.at("definition"), 0);
+    // Preview uses the unsaved draft, not the on-disk catalog or gameplay.
+    Json previewRpc;
+    if (!check(fuhglgraphics::io::parseJson(editor::handleMcpLine(session,
+        R"({"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"effect_preview_start","arguments":{}}})"),previewRpc) &&
+        !previewRpc.at("result").at("isError").asBool(true) && session.effectPreview().open() &&
+        !session.play().running(), "MCP preview starts in isolation") ||
+        !check(!call(R"(effect_preview_pause {"paused":1})") && !call(R"(effect_preview_step {"ticks":1})") &&
+               call(R"(effect_preview_pause {"paused":true})") &&
+               !call(R"(effect_preview_step {"ticks":601})") && call(R"(effect_preview_step {"ticks":15})") &&
+               reply.at("elapsed").number > 0 && reply.at("paused").asBool(), "Validated preview ticks") ||
+        !check(call(R"(effect_patch_layer {"layer":"sparks","changes":{"color":[0.12,1,0.12,0.65]}})") &&
+               session.effectPreview().elapsed() == 0 && session.effectPreview().paused() &&
+               session.dirty() && read(recipePath) == before, "Unsaved change restarts paused preview") ||
+        !check(call(R"(effect_preview_step {"ticks":15})") &&
+               !call(R"(effect_patch_layer {"layer":"sparks","changes":{"size":0}})") &&
+               session.effectPreview().elapsed() > 0 && call("effect_undo") &&
+               session.effectPreview().elapsed() == 0 && !session.dirty(), "Invalid edit keeps preview; undo replays") ||
+        !check(call("effect_redo") && session.dirty() && session.effectPreview().paused() &&
+               call("effect_undo") && !session.dirty() && call("game_play") &&
+               !session.effectPreview().open() && !call("effect_preview_start") && call("game_stop"),
+               "Play and preview cannot share the presentation sink simultaneously") ||
+        !check(call("effect_preview_start") && call("effect_preview_stop") &&
+               !session.effectPreview().open() && call("effect_preview_start") &&
+               call(R"(effect_close {"discard":false})") && !session.effectPreview().open() &&
+               read(recipePath) == before && read(copy/"project.json") == manifestBefore &&
+               read(copy/"levels/workshop.json") == authored && session.replayLog().empty() &&
+               call(R"(effect_open {"asset":"embers"})"), "Preview cleanup and unchanged project")) return 1;
+
     Json structuralRpc;
     if (!check(fuhglgraphics::io::parseJson(editor::handleMcpLine(session,
         R"({"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"effect_add_layer","arguments":{"id":"extra","kind":"particles"}}})"), structuralRpc) &&

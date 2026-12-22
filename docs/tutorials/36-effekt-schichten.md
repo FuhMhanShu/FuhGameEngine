@@ -16,7 +16,7 @@ ohne Schichten beginnen. Kennungen sind innerhalb eines Rezepts eindeutig
 (Kleinbuchstaben, Zahlen, Bindestrich, Unterstrich, Punkt; maximal 128 Zeichen).
 Neue Partikel- und Lichtschichten gelten zunächst über die volle Effektdauer.
 Die Reihenfolge beschreibt das Rezept; sie erzwingt keine neue Render-Sortierung.
-Die Vorschau des ungespeicherten Entwurfs und weitere Renderarten folgen.
+Probiere den ungespeicherten Entwurf direkt in der [Live-Vorschau](37-effekt-vorschau.md) aus. Weitere Renderarten folgen.
 
 ## Für Profis und KI
 

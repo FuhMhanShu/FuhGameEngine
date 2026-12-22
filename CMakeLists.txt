@@ -59,7 +59,7 @@ add_library(fuhgameengine STATIC src/version.cpp src/fixed_step_clock.cpp src/ra
     src/runtime/game_logic.cpp src/runtime/play_hud.cpp src/runtime/play_menu.cpp src/runtime/save_game.cpp
     src/runtime/npc_agents.cpp
     src/runtime/play_session.cpp src/runtime/play_objects.cpp src/runtime/play_audio.cpp src/runtime/effect_playback.cpp src/runtime/effect_pool.cpp src/runtime/effect_render_bridge.cpp src/runtime/effect_particle_renderer.cpp
-    src/editor/session.cpp src/editor/effect_draft.cpp src/editor/mcp.cpp src/editor/geo_fetch.cpp src/editor/physics_debug.cpp
+    src/editor/session.cpp src/editor/effect_draft.cpp src/editor/effect_preview.cpp src/editor/mcp.cpp src/editor/geo_fetch.cpp src/editor/physics_debug.cpp
     src/audio/device.cpp src/audio/mixer.cpp src/audio/sound.cpp src/audio/sound_generator.cpp src/audio/wav_decoder.cpp
     src/audio/ogg_decoder.cpp src/audio/audio_events.cpp
     src/audio/world_sounds.cpp src/audio/world_soundscape.cpp src/audio/world_audio_bridge.cpp)
@@ -210,6 +210,10 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         target_link_libraries(effect_assets_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME project_effect_assets COMMAND effect_assets_test "${CMAKE_CURRENT_SOURCE_DIR}/examples/vfx_demo")
         set_tests_properties(project_effect_assets PROPERTIES LABELS unit)
+        add_executable(effect_preview_test tests/effect_preview_test.cpp)
+        target_link_libraries(effect_preview_test PRIVATE FuhGameEngine::fuhgameengine)
+        add_test(NAME editor_effect_preview COMMAND effect_preview_test)
+        set_tests_properties(editor_effect_preview PROPERTIES LABELS unit)
         add_executable(effect_draft_test tests/effect_draft_test.cpp)
         target_link_libraries(effect_draft_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME editor_effect_draft COMMAND effect_draft_test)

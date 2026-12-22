@@ -222,6 +222,7 @@ bool Session::open(const std::filesystem::path& root, std::string& error, LevelG
         generators_ = std::move(previous);
         return false;
     }
+    effectPreview_.stop();
     play_.stop();
     effectDraft_.reset();
     pendingEffectManifestBase_.clear(); pendingEffectLevel_.clear();
@@ -243,6 +244,7 @@ bool Session::openLevel(const std::string& relativePath, std::string& error) {
     std::unique_ptr<Runtime> runtime;
     if (!loadLevel(root_, relativePath, manifest_, state.level, error) || !prepare(state, root_, runtime, placements, error))
         return false;
+    effectPreview_.stop();
     level_ = std::move(state.level); runtime_ = std::move(runtime); placements_ = std::move(placements);
     levelPath_ = relativePath;
     savedState_ = encodeState({level_, manifest_}); history_.clear(); history_.clearLog();
@@ -262,6 +264,7 @@ bool Session::loadPlayGame(std::string& error) {
     return true;
 }
 bool Session::startPlay(std::string& error) {
+    effectPreview_.stop();
     play_.stop();
     return loadPlayGame(error) && play_.start(root_, manifest_, level_, generators_, world(), dungeon(), error);
 }
@@ -353,7 +356,7 @@ bool Session::replace(State state, std::string& error) {
     if (!prepare(state, root_, runtime, placements, error)) return false;
     runtime_ = std::move(runtime); placements_ = std::move(placements);
     level_ = std::move(state.level); manifest_ = std::move(state.manifest);
-    if (removedEffect) effectDraft_.reset();
+    if (removedEffect) { effectPreview_.stop(); effectDraft_.reset(); }
     if (!findPlacement(placements_, selection_)) selection_.clear();
     return true;
 }
@@ -1180,6 +1183,7 @@ bool Session::effectCreate(const Json& args, Json& response, std::string& error)
         // valid, unregistered recipe, and failure clearly identifies its path.
         return fail(error, "Effect file created but registration failed (" + path + "): " + error);
     }
+    effectPreview_.stop();
     effectDraft_.reset(); // creation required a clean prior draft
     pendingEffectManifestBase_ = std::move(diskJson);
     pendingEffectLevel_ = std::move(levelJson);
@@ -1684,6 +1688,39 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
     response = state();
     return true;
 }
+bool Session::previewEffect(const std::string& tool, const Json& args, Json& result, std::string& error) {
+    static_assert(EffectPreview::fixedStep == runtime::PlaySession::fixedStep, "Same preview/Player tick");
+    if (tool == "effect_preview_start" && args.size() == 0) {
+        if (play_.running()) return fail(error, "Stop the game before effect preview");
+        const auto* definition = effectDraft_.definition();
+        if (!definition) return fail(error, "Open a registered effect first");
+        if (!validateEffectDefinitionReferences(root_, manifest_, *definition, error) ||
+            !effectPreview_.start(*definition, error)) return false;
+    } else if (tool == "effect_preview_stop" && args.size() == 0) {
+        effectPreview_.stop();
+    } else if (tool == "effect_preview_pause" && exactFields(args, {"paused"}) && args.at("paused").isBool()) {
+        if (!effectPreview_.setPaused(args.at("paused").boolean))
+            return fail(error, "Start or restart the effect preview first");
+    } else if (tool == "effect_preview_step" && exactFields(args, {"ticks"})) {
+        const auto& ticks = args.at("ticks");
+        if (!ticks.isNumber() || !std::isfinite(ticks.number) || std::floor(ticks.number) != ticks.number ||
+            ticks.number < 1 || ticks.number > EffectPreview::maxManualTicks ||
+            !effectPreview_.step(unsigned(ticks.number)))
+            return fail(error, "Preview step requires a paused active effect and integer ticks 1..600");
+    } else if (tool != "effect_preview_state" || args.size() != 0) {
+        return fail(error, "Invalid effect preview command or arguments");
+    }
+    auto layers = arrayValue();
+    effectPreview_.pool().forEachActiveLayer([&](const runtime::EffectLayerView& view) {
+        layers.arr.push_back(object({{"id", stringValue(view.layer->id)},
+            {"kind", stringValue(effectLayerKindName(view.layer->kind))}}));
+    });
+    result = object({{"open", boolean(effectPreview_.open())}, {"active", boolean(effectPreview_.active())},
+        {"paused", boolean(effectPreview_.paused())}, {"elapsed", numberValue(effectPreview_.elapsed())},
+        {"layers", std::move(layers)}});
+    return true;
+}
+
 bool Session::call(const std::string& tool, const Json& args, Json& result, std::string& error) {
     error.clear();
     if (!runtime_) return fail(error, "No project open");
@@ -1692,10 +1729,24 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
     Json response;
     if (tool == "effect_create")
         return effectCreate(args, result, error);
+    if (tool.rfind("effect_preview_", 0) == 0)
+        return previewEffect(tool, args, result, error);
     if (tool.rfind("effect_", 0) == 0) {
         if (!pendingEffectManifestBase_.empty() && tool == "effect_open")
             return fail(error, "Save the new effect asset registration first (project_save)");
-        return effectDraft_.call(root_, manifest_, tool, args, result, error);
+        if (!effectDraft_.call(root_, manifest_, tool, args, result, error)) return false;
+        if (tool == "effect_open" || tool == "effect_close") effectPreview_.stop();
+        else if (tool != "effect_inspect" && tool != "effect_save" && effectPreview_.open()) {
+            // The edit is already valid and undoable; presentation failure
+            // must not pretend the document mutation failed.
+            std::string previewError;
+            if (const auto* definition = effectDraft_.definition();
+                !definition || !effectPreview_.refresh(*definition, previewError)) {
+                effectPreview_.stop();
+                result.obj["previewError"] = stringValue(previewError);
+            }
+        }
+        return true;
     }
     if (tool == "project_info" && noArgs()) {
         auto assets = arrayValue();
@@ -2182,6 +2233,7 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
                                     loadLevel(root_, other, manifest_, level, skip) && level.id == wanted)) { path = other; break; }
         }
         if (path.empty()) return fail(error, "level_open: no level " + wanted + " (startLevel or levels)");
+        effectPreview_.stop();
         play_.stop();
         if (path != levelPath_ && !openLevel(path, error)) return false;
         response = object({{"id", stringValue(level_.id)}, {"path", stringValue(levelPath_)}});
