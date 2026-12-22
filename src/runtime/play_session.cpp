@@ -255,6 +255,8 @@ struct PlaySession::State {
     std::map<std::string, Vec3> anchors; ///< placement ID -> level position (teleport targets)
     std::vector<std::pair<std::string, std::size_t>> propBoxes; ///< placement, static box (hidden props stop colliding)
     std::string projectId, levelId, fingerprint; ///< what a save game of this run belongs to
+    std::filesystem::path projectRoot; ///< for loading sound/effect assets at runtime
+    const project::Manifest* manifest = nullptr; ///< borrowed from the host
     void refreshHidden() {
         for (const auto& box : propBoxes) collision.setBoxLayer(box.second, logic.hidden(box.first) ? 0 : physics::staticLayer);
     }
@@ -405,6 +407,8 @@ bool PlaySession::launch(const std::filesystem::path& root, const project::Manif
     state->projectId = manifest.projectId;
     state->levelId = levelSource.id;
     state->fingerprint = levelFingerprint(levelSource, manifest);
+    state->projectRoot = root;
+    state->manifest = &manifest;
     for (const auto& placement : placements) {
         const auto& t = placement.transform.translation;
         state->anchors[placement.id] = {float(t[0]), float(t[1]), float(t[2])};
@@ -530,6 +534,26 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
         state.objects.setJointServoTarget(servo.first, servo.second, ignored);
     }
     if (requests.hiddenChanged) state.refreshHidden();
+    for (const auto& soundReq : requests.sounds) {
+        if (state.audio.active() && state.audio.engine() && state.manifest) {
+            audio::Sound sound;
+            std::string soundError;
+            if (loadSoundAsset(state.projectRoot, *state.manifest, soundReq.assetId,
+                               static_cast<unsigned>(state.audio.engine()->device().sampleRate()), sound, soundError)) {
+                audio::PlaySettings settings;
+                settings.bus = audio::Bus::Effects;
+                if (!soundReq.anchor.empty()) {
+                    const auto found = state.anchors.find(soundReq.anchor);
+                    if (found != state.anchors.end()) {
+                        settings.is3D = true;
+                        settings.position = {static_cast<float>(found->second.x), static_cast<float>(found->second.y),
+                                             static_cast<float>(found->second.z)};
+                    }
+                }
+                state.audio.engine()->play(state.audio.engine()->addSound(std::move(sound)), settings);
+            }
+        }
+    }
     for (const auto& effectReq : requests.effects) {
         if (effectReq.stop) {
             effects_.stopByAsset(effectReq.assetId);

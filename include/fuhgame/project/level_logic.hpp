@@ -98,6 +98,8 @@ struct LogicCondition {
 ///  - "effect": start effect asset `target`; optional `at`: a placement whose
 ///    position the effect appears at (empty: the event's source placement)
 ///  - "effect_stop": stop all running instances of effect asset `target`
+///  - "sound": play sound asset `target` once; optional `at`: a placement for
+///    the 3D position (empty: the event's source placement)
 struct LogicAction {
     std::string kind;
     std::string target;

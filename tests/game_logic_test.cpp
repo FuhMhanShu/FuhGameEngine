@@ -191,6 +191,39 @@ static void runtimeChecks() {
     fx.tick(3, dt, {{"water", true}}, requests);
     CHECK(requests.effects.size() == 1 && requests.effects[0].assetId == "flame" &&
           requests.effects[0].stop);
+    // Sound action: plays a sound asset, anchored to event source or explicit placement.
+    project::LevelLogic soundLogic;
+    CHECK(project::parseLevelLogic(parse(R"({"rules":[
+        {"id":"ding","when":{"event":"zone_enter","source":"bell"},"then":[{"do":"sound","target":"bell-sound"}]},
+        {"id":"boom","when":{"event":"zone_enter","source":"cannon"},"then":[{"do":"sound","target":"boom-sound","at":"cannon"}]}
+    ]})"), soundLogic, parseError));
+    runtime::GameLogic sfx;
+    sfx.build(soundLogic);
+    sfx.tick(1, dt, {{"bell", true}}, requests);
+    CHECK(requests.sounds.size() == 1 && requests.sounds[0].assetId == "bell-sound" &&
+          requests.sounds[0].anchor == "bell");
+    sfx.tick(2, dt, {{"cannon", true}}, requests);
+    CHECK(requests.sounds.size() == 1 && requests.sounds[0].assetId == "boom-sound" &&
+          requests.sounds[0].anchor == "cannon");
+    // Combined effect + sound in one rule.
+    project::LevelLogic comboLogic;
+    CHECK(project::parseLevelLogic(parse(R"({"rules":[
+        {"id":"blast","when":{"event":"zone_enter","source":"tnt"},"then":[
+            {"do":"effect","target":"explosion","at":"tnt"},
+            {"do":"sound","target":"blast-sound","at":"tnt"}
+        ]}
+    ]})"), comboLogic, parseError));
+    runtime::GameLogic combo;
+    combo.build(comboLogic);
+    combo.tick(1, dt, {{"tnt", true}}, requests);
+    CHECK(requests.effects.size() == 1 && requests.effects[0].assetId == "explosion" &&
+          requests.effects[0].anchor == "tnt");
+    CHECK(requests.sounds.size() == 1 && requests.sounds[0].assetId == "blast-sound" &&
+          requests.sounds[0].anchor == "tnt");
+    // Sound round-trip through JSON.
+    project::LevelLogic soundRoundtrip;
+    CHECK(project::parseLevelLogic(project::levelLogicJson(comboLogic), soundRoundtrip, parseError) &&
+          soundRoundtrip == comboLogic);
     // Effect round-trip through JSON preserves all fields.
     project::LevelLogic effectRoundtrip;
     CHECK(project::parseLevelLogic(project::levelLogicJson(effectLogic), effectRoundtrip, parseError) &&

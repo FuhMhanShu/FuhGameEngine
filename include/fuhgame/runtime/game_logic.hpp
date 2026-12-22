@@ -59,6 +59,12 @@ struct EffectRequest {
     bool stop = false;    ///< true: stop all instances of the asset, false: start one
 };
 
+/// A "sound" action: play a sound asset once, optionally at a placement position.
+struct SoundRequest {
+    std::string assetId;  ///< sound asset ID from the project manifest
+    std::string anchor;   ///< placement ID for the 3D position (empty = player)
+};
+
 /// Requests of one tick that only the host can carry out.
 struct LogicRequests {
     std::optional<std::string> teleport;                 ///< put the player on this placement
@@ -66,6 +72,7 @@ struct LogicRequests {
     bool hiddenChanged = false;                          ///< hide/show ran: refresh what is drawn
     std::optional<LevelLoadRequest> levelLoad;           ///< switch levels after this tick
     std::vector<EffectRequest> effects;                  ///< start/stop effects this tick
+    std::vector<SoundRequest> sounds;                    ///< play sounds this tick
 };
 
 struct LogicTimerState { bool running = false; double remaining = 0; };

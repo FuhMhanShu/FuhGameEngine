@@ -293,6 +293,8 @@ bool GameLogic::runRule(const project::LogicRule& rule, bool gameRule, std::uint
             requests.effects.push_back({action.target, action.at.empty() ? eventSource : action.at, false});
         } else if (k == "effect_stop") {
             requests.effects.push_back({action.target, {}, true});
+        } else if (k == "sound") {
+            requests.sounds.push_back({action.target, action.at.empty() ? eventSource : action.at});
         }
     }
     return true;
