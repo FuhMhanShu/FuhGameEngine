@@ -247,7 +247,7 @@ void GameLogic::finish(GameOutcome outcome, const std::string& text, const std::
 }
 
 bool GameLogic::runRule(const project::LogicRule& rule, bool gameRule, std::uint64_t tick, LogicRequests& requests,
-                        std::vector<Event>& queue, unsigned& runs) {
+                        std::vector<Event>& queue, unsigned& runs, const std::string& eventSource) {
     auto& s = state();
     auto& count = gameRule ? s.runs[rule.id] : runs_[rule.id];
     if (rule.once && count > 0) return true;
@@ -289,6 +289,10 @@ bool GameLogic::runRule(const project::LogicRule& rule, bool gameRule, std::uint
             changeItem(action.target, k == "item_give" ? action.value : -action.value, queue);
         } else if (k == "level_load") {
             requests.levelLoad = LevelLoadRequest{action.target, action.at};
+        } else if (k == "effect") {
+            requests.effects.push_back({action.target, action.at.empty() ? eventSource : action.at, false});
+        } else if (k == "effect_stop") {
+            requests.effects.push_back({action.target, {}, true});
         }
     }
     return true;
@@ -304,7 +308,7 @@ void GameLogic::run(const Event& event, std::uint64_t tick, LogicRequests& reque
             // The game's "start" means the start of the whole game (queued with the marker
             // source "game"), a level's "start" the start of that level.
             if (event.event == "start" ? gameRule != (event.source == "game") : rule.when.source != event.source) continue;
-            if (!runRule(rule, gameRule, tick, requests, queue, runs)) return;
+            if (!runRule(rule, gameRule, tick, requests, queue, runs, event.source)) return;
         }
     }
 }

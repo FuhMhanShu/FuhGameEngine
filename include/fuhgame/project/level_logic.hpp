@@ -95,6 +95,9 @@ struct LogicCondition {
 ///  - "item_give" / "item_take": `value` pieces of item `target` (game.json)
 ///  - "level_load": switch to the level with ID `target` (a playable level of
 ///    the project); optional `at`: the placement there to start on
+///  - "effect": start effect asset `target`; optional `at`: a placement whose
+///    position the effect appears at (empty: the event's source placement)
+///  - "effect_stop": stop all running instances of effect asset `target`
 struct LogicAction {
     std::string kind;
     std::string target;

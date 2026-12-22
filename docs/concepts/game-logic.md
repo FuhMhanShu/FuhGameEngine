@@ -69,6 +69,8 @@ Ein Level (v2) hat optional ein Objekt `logic`. Fehlt es, verhält sich das Leve
 | `servo` | `target` Gelenk, `value` Grad oder Meter | Servoziel eines Gelenks setzen |
 | `item_give`, `item_take` | `target` Gegenstand, `value` ganze Anzahl | Gegenstand geben / nehmen |
 | `level_load` | `target` Level-ID, optional `at` Platzierung | in ein anderes Level des Spiels wechseln |
+| `effect` | `target` Effekt-Asset-ID, optional `at` Platzierung | Effekt starten; ohne `at` an der Ereignisquelle, sonst an der Platzierung |
+| `effect_stop` | `target` Effekt-Asset-ID | alle laufenden Instanzen des Effekts stoppen |
 
 `once` heißt: höchstens einmal je Levelbesuch. `cooldown` heißt: höchstens alle N Sekunden.
 

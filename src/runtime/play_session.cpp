@@ -530,6 +530,28 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
         state.objects.setJointServoTarget(servo.first, servo.second, ignored);
     }
     if (requests.hiddenChanged) state.refreshHidden();
+    for (const auto& effectReq : requests.effects) {
+        if (effectReq.stop) {
+            effects_.stopByAsset(effectReq.assetId);
+        } else {
+            EffectPosition pos;
+            if (!effectReq.anchor.empty()) {
+                const auto found = state.anchors.find(effectReq.anchor);
+                if (found != state.anchors.end()) {
+                    pos.x = static_cast<float>(found->second.x);
+                    pos.y = static_cast<float>(found->second.y);
+                    pos.z = static_cast<float>(found->second.z);
+                }
+            } else {
+                pos.x = static_cast<float>(character.feet.x);
+                pos.y = static_cast<float>(character.feet.y);
+                pos.z = static_cast<float>(character.feet.z);
+            }
+            EffectHandle handle;
+            std::string effectError;
+            effects_.start(effectReq.assetId, pos, handle, effectError);
+        }
+    }
     if (requests.teleport) {
         const auto found = state.anchors.find(*requests.teleport);
         if (found != state.anchors.end()) {

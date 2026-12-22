@@ -51,12 +51,21 @@ struct LevelLoadRequest {
     std::string at;
 };
 
+/// An "effect"/"effect_stop" action: start or stop an effect asset, optionally
+/// anchored to a placement (empty anchor: the event's source placement).
+struct EffectRequest {
+    std::string assetId;  ///< effect asset ID from the project manifest
+    std::string anchor;   ///< placement ID for the effect position (empty = event source)
+    bool stop = false;    ///< true: stop all instances of the asset, false: start one
+};
+
 /// Requests of one tick that only the host can carry out.
 struct LogicRequests {
     std::optional<std::string> teleport;                 ///< put the player on this placement
     std::vector<std::pair<std::string, double>> servos;  ///< joint ID, target
     bool hiddenChanged = false;                          ///< hide/show ran: refresh what is drawn
     std::optional<LevelLoadRequest> levelLoad;           ///< switch levels after this tick
+    std::vector<EffectRequest> effects;                  ///< start/stop effects this tick
 };
 
 struct LogicTimerState { bool running = false; double remaining = 0; };
@@ -157,7 +166,7 @@ private:
     const GameState& state() const noexcept { return external_ ? *external_ : own_; }
     void run(const Event& event, std::uint64_t tick, LogicRequests& requests, std::vector<Event>& queue, unsigned& runs);
     bool runRule(const project::LogicRule& rule, bool gameRule, std::uint64_t tick, LogicRequests& requests,
-                 std::vector<Event>& queue, unsigned& runs);
+                 std::vector<Event>& queue, unsigned& runs, const std::string& eventSource = {});
     bool listens(const std::string& event, const std::string& source) const;
     bool holds(const project::LogicCondition& condition) const;
     double* slot(const std::string& variable);
