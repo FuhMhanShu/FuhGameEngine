@@ -16,14 +16,27 @@ struct SpawnRequest {
     std::string id;    ///< unique among the NPCs that are present
     std::string asset; ///< manifest ID of a prefab with "npc.agent"
     std::string at;    ///< placement of the level whose position is used
+    std::vector<std::string> route; ///< placements to walk to in order (TD-04); empty = prefab behaviour
 };
 
 struct DespawnRequest {
     std::string id;
 };
 
+/// Created by the host once an NPC reached the end of its route. The module destroys it.
+struct Arrived {
+    std::string id;
+};
+
+/// Change a rule variable ("game.lives"); rules see it in the next tick.
+struct VariableRequest {
+    std::string variable;
+    double add = 0.0;
+};
+
 /// Removes all request entities from `registry` and returns their contents.
 void takeSpawnRequests(entity::Registry& registry, std::vector<SpawnRequest>& spawns,
-                       std::vector<DespawnRequest>& despawns);
+                       std::vector<DespawnRequest>& despawns,
+                       std::vector<VariableRequest>& variables);
 
 } // namespace fuhgame::runtime

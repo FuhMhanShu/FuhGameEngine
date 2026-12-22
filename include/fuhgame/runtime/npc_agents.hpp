@@ -94,6 +94,8 @@ public:
         fuhgl::math::Vec3 lastSeen{};
         bool sees = false, touching = false;
         bool removed = false;               ///< free slot, neither moves nor touches
+        std::vector<fuhgl::math::Vec3> route; ///< goals in order; ignores the player while set
+        std::size_t routeLeg = 0;           ///< next goal; route.size() = arrived
         std::vector<fuhgl::math::Vec3> path;
         std::size_t next = 0;               ///< next path point
         int replan = 0;                     ///< ticks until the path is planned again
@@ -109,7 +111,10 @@ public:
     static constexpr std::size_t maxAgents = 512;
     /// Add an NPC at run time on walkable ground of the grid. A removed slot
     /// with the same settings is reused; `index` is the slot taken.
-    bool add(const project::PlacedNpc& placed, std::size_t& index, std::string& error);
+    bool add(const project::PlacedNpc& placed, std::size_t& index, std::string& error,
+             std::vector<fuhgl::math::Vec3> route = {});
+    /// Names of NPCs that reached the end of their route since the last call.
+    std::vector<std::string> takeArrivals();
     /// Free the slot of a present NPC; false when there is none with this name.
     bool remove(const std::string& placement);
     std::size_t present() const noexcept;
@@ -141,6 +146,7 @@ private:
     bool walk(Agent& agent, const physics::CollisionWorld& collision, fuhgl::math::Vec3 goal, float stopDistance,
               float seconds);
     std::vector<Agent> agents_;
+    std::vector<std::string> arrivals_;
     NavGrid grid_;
 };
 

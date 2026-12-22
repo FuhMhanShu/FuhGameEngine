@@ -339,6 +339,9 @@ void GameLogic::step(std::uint64_t tick, double seconds, const LogicInput& input
     // Game rules match "start" with an empty source; the marker keeps the two starts apart.
     if (!s.started) { s.started = true; queue.push_back({"start", "game"}); }
     if (!started_) { started_ = true; queue.push_back({"start", ""}); }
+    for (const auto& [variable, delta] : added_)
+        if (const auto* current = slot(variable)) assign(variable, *current + delta, queue);
+    added_.clear();
     for (const auto& zone : input.zones)
         if (!hidden_.count(zone.placement)) queue.push_back({zone.npc ? "npc_touch" : zone.enter ? "zone_enter" : "zone_exit", zone.placement});
     for (const auto& zone : input.inside) {
@@ -378,6 +381,11 @@ bool GameLogic::setValue(const std::string& variable, double value) {
     auto* v = slot(variable);
     if (!v || !std::isfinite(value)) return false;
     *v = clamp(variable, value);
+    return true;
+}
+bool GameLogic::addLater(const std::string& variable, double delta) {
+    if (!slot(variable) || !std::isfinite(delta)) return false;
+    added_.emplace_back(variable, delta);
     return true;
 }
 bool GameLogic::timerRunning(const std::string& timer) const {

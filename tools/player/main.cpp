@@ -103,7 +103,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
              const project::LevelDocument& level, const fuhglgraphics::procedural::GeneratedWorld& world,
              const project::LevelDungeonContent& dungeon, bool isDungeon, bool once, const std::string& screenshot, bool& restart,
              const runtime::SaveGame* pending, bool& loadRequested, bool showTitle, const std::string& menuShot, GameRun& run, const std::vector<EffectPreview>& previews,
-             const project::NativeModuleCatalog& moduleCatalog, fuhgame::host::HighQuality* high, int benchmarkFrames, const std::string& pickTest) {
+             const project::NativeModuleCatalog& moduleCatalog, fuhgame::host::HighQuality* high, int benchmarkFrames, const std::string& pickTest, int onceTicks) {
     std::string error;
     restart = loadRequested = false;
     run.next.reset();
@@ -682,7 +682,14 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     const auto applySpawns = [&] {
         std::vector<runtime::SpawnRequest> spawns;
         std::vector<runtime::DespawnRequest> despawns;
-        runtime::takeSpawnRequests(registry, spawns, despawns);
+        std::vector<runtime::VariableRequest> variables;
+        runtime::takeSpawnRequests(registry, spawns, despawns, variables);
+        for (const auto& request : variables)
+            if (!logic.addLater(request.variable, request.add)) std::cerr << "Unknown variable " << request.variable << '\n';
+        for (const auto& name : npcs.takeArrivals()) {
+            const auto event = registry.create();
+            registry.emplace<runtime::Arrived>(event, runtime::Arrived{name});
+        }
         for (const auto& request : despawns) {
             for (std::size_t i = 0; i < npcs.count(); ++i)
                 if (!npcs.agent(i).removed && npcs.agent(i).placement == request.id)
@@ -701,7 +708,14 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             }
             placed.placement = request.id;
             placed.origin = anchor->second;
-            if (!npcs.add(placed, slot, error)) { std::cerr << "Cannot spawn " << request.id << ": " << error << '\n'; continue; }
+            std::vector<Vec3> route;
+            for (const auto& id : request.route) {
+                const auto goal = anchors.find(id);
+                if (goal == anchors.end()) std::cerr << "Cannot spawn " << request.id << ": unknown route point " << id << '\n';
+                else route.push_back(goal->second);
+            }
+            if (route.size() != request.route.size()) continue;
+            if (!npcs.add(placed, slot, error, std::move(route))) { std::cerr << "Cannot spawn " << request.id << ": " << error << '\n'; continue; }
             ++spawned;
             if (slot == npcLooks.size()) { addNpcLook(slot); continue; }
             auto& look = npcLooks[slot]; // a freed slot: same figure, new name
@@ -748,7 +762,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     };
     if (once) {
         using namespace std::chrono_literals;
-        for (int tick = 0; tick < 60 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
+        for (int tick = 0; tick < onceTicks && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
         if (!pickTest.empty()) { // --pick ID: the same path as a mouse click on that target
             float x = 0.f, y = 0.f;
             for (const auto& sphere : pickSpheres())
@@ -863,6 +877,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                   << " reused, " << effectParticles.idleCount() << " idle\n";
     if (once && nativeModules.active())
         std::cout << "Spawned " << spawned << ", removed " << despawned << ", NPCs present " << npcs.present() << '\n';
+    if (once)
+        if (const auto lives = logic.value("game.lives")) std::cout << "Variable game.lives = " << *lives << '\n';
     if (once) for (const auto& line : nativeModules.hudLines()) std::cout << "Native HUD: " << line << '\n';
     if (once) std::cout << "Rules: " << logic.document().rules.size() << ", outcome " << runtime::gameOutcomeName(logic.outcome()) << '\n';
     if (once) std::cout << "Project level world" << (isDungeon ? " (dungeon)" : "")
@@ -874,7 +890,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
 int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog modules) {
     std::filesystem::path root;
     bool once = false;
-    std::string screenshot, menuShot, pickTest, firstLevel; // firstLevel: --level ID (test another level of the game)
+    std::string screenshot, menuShot, pickTest, firstLevel;
+    int onceTicks = 60; // firstLevel: --level ID (test another level of the game)
     bool badArguments = false;
     bool highQuality = false;
     int benchmarkFrames = 0;
@@ -895,6 +912,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         else if (argument == "--menu" && index + 1 < argc && (std::string_view(argv[index + 1]) == "title" ||
                  std::string_view(argv[index + 1]) == "pause")) menuShot = argv[++index];
         else if (argument == "--level" && index + 1 < argc) firstLevel = argv[++index];
+        else if (argument == "--ticks" && index + 1 < argc) { once = true; onceTicks = std::clamp(std::atoi(argv[++index]), 1, 100000); }
         else if (argument == "--pick" && index + 1 < argc) { once = true; pickTest = argv[++index]; }
         else if (argument == "--effect" && index + 4 < argc && previews.size() < runtime::EffectPool::maxInstances) {
             EffectPreview preview;
@@ -921,7 +939,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     if (badArguments || (!menuShot.empty() && !once) || (replayEffectPreview && (!once || previews.empty())))
         badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--benchmark FRAMES] [--effect-cache] [--once] [--screenshot FILE.ppm] [--menu title|pause] [--level ID] [--pick ID] [--effect ASSET X Y Z] [--effect-replay]\n"
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--benchmark FRAMES] [--effect-cache] [--once] [--screenshot FILE.ppm] [--menu title|pause] [--level ID] [--pick ID] [--ticks N] [--effect ASSET X Y Z] [--effect-replay]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.
@@ -1025,7 +1043,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         const int result = runLevel(application, root, manifest, current->level, current->world, current->dungeon,
                                     current->isDungeon, once, screenshot, restart, pending ? &*pending : nullptr, load,
                                     showTitle, menuShot, run, showTitle ? previews : std::vector<EffectPreview>{}, modules,
-                                    high.get(), benchmarkFrames, pickTest);
+                                    high.get(), benchmarkFrames, pickTest, onceTicks);
         showTitle = false;
         if (result != 0) return result;
         pending.reset();
