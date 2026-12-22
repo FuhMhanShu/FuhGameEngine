@@ -31,7 +31,7 @@ Platzierung zugeordnete Geometrie ab, nicht jedoch beliebig große Objekte.
   Fuß-/Kopf-Raycasts, begrenzte Substeps und keine exakte Capsule-CCD.
 - Kein allgemeiner Rigidbody-Solver, keine dynamischen Kollisionskörper
   und keine garantierte Begehbarkeit aller prozeduralen Innenräume.
-- Der Demo-Adapter zeigt LOD 0 ohne die Materialien, Instanzierung und
+- Der Demo-Adapter zeigt Gelände-LOD ([LOD](../concepts/lod.md)), aber ohne die Materialien, Instanzierung und
   inkrementellen Uploads des vollwertigen FuhGlGraphics WorldStreamer.
   Für die Produktion sollen Lifecycle-Hooks am WorldStreamer die
   vorübergehende Adapterlogik ablösen.

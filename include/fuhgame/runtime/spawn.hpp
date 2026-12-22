@@ -40,6 +40,11 @@ struct Command {
     std::string name;
 };
 
+/// Brightness of the outdoor sky, kept by the module: 1 = day, 0 = night.
+struct Daylight {
+    float level = 1.f;
+};
+
 /// Pay from a rule variable, all or nothing. The host answers with `Spent`.
 struct SpendRequest {
     std::string id;       ///< returned in the answer

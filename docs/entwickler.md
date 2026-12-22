@@ -25,6 +25,7 @@ visuelles Scripting, Fach-Editoren und Gameplay-Module sind geplant.
 - [Test- und Abnahmenachweise](traceability.md) – belegter Stand und offene Anforderungen
 - [ADR 004](adr/004-editor-first.md) – Entscheidung für frühe Werkzeuge und Genre-Neutralität
 - [CSG-Meshes](concepts/csg-meshes.md) – komplexe NPCs und andere Formen aus einfachen Körpern
+- [LOD](concepts/lod.md) – Detailstufen für Meshes und Landschaften
 - [Anleitung für KI-Helfer](../AGENTS.md) – gilt für alle KI-Modelle
 
 ## Bauen und prüfen
@@ -112,7 +113,8 @@ dieselben Dokumente wie der Editor und baut die [Geo-Welt](concepts/levels.md#ge
 des Levels (Gelände, Wasser, Straßen, Gebäude aus OpenStreetMap) mit `project::generateLevelWorld`.
 Die Figur startet auf der nächsten Straße beim Platzierungspunkt mit der ID `spawn` (sonst bei
 der Weltmitte). Steuerung wie in der begehbaren Seed-Welt. Kollision und Darstellung kommen aus
-denselben gestreamten Chunks (`physics::StreamedScene`, etwa 128 m pro Chunk).
+denselben gestreamten Chunks (`physics::StreamedScene`, etwa 128 m pro Chunk). Fernes Gelände wird
+gröber gezeichnet, `--object-lod 2|3` vereinfacht auch Gebäude und Pflanzen ([LOD](concepts/lod.md)).
 
 ```sh
 ./build/fuhgame_player examples/geo_demo            # 195-m-Ausschnitt aus Plauen
@@ -247,6 +249,11 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
 `runtime::SpendRequest` zieht nur ab, wenn genug da ist, und antwortet mit `Spent`.
 `--pick A,B` klickt Ziele nacheinander (`wait:N` wartet N Ticks,
 `key:n` drückt eine Taste). Buchstabentasten erreichen das Modul als `runtime::Command`. Offen: Schaltflächen im Player, Bauvorschau, Touch.
+
+## Tageslicht
+
+Ein Modul hält `runtime::Daylight{level}` (1 = Tag, 0 = Nacht); der Player dimmt und färbt
+Sonne und Himmel.
 
 ## Strategiekamera und Auswahl (TD-03, erster Teil)
 

@@ -10,8 +10,20 @@
 #include <future>
 #include <map>
 #include <optional>
+#include <utility>
+#include <vector>
 
 namespace fuhgame::physics {
+
+/// Level of detail of a streamed landscape (1 = always full detail). Distant chunks
+/// draw coarser meshes; collision always uses full detail. See docs/concepts/lod.md.
+struct LandscapeLod {
+    int terrain = 4; ///< grid step 1, 2, 4, 8; nearly free to build, so on by default
+    int objects = 1; ///< buildings, trees, ...: up to 3; costs loading time and memory
+};
+
+/// Triangles of the resident chunks at full detail and as drawn from one eye point.
+struct LandscapeTriangles { std::size_t full = 0, drawn = 0, terrainFull = 0, terrainDrawn = 0; };
 
 /// Minimal forward-renderer adapter shared by the walk-world example and the
 /// project player: one CPU job in flight, one complete chunk upload per frame.
@@ -20,8 +32,9 @@ namespace fuhgame::physics {
 class StreamedScene {
 public:
     StreamedScene(const fuhglgraphics::procedural::GeneratedWorld& world,
-                  fuhglgraphics::scene::Node& parent, CollisionWorld& collision, int chunksPerSide = 8)
-        : world_(world), parent_(parent), collision_(collision), params_(settings(world, chunksPerSide)),
+                  fuhglgraphics::scene::Node& parent, CollisionWorld& collision, int chunksPerSide = 8,
+                  LandscapeLod lod = {})
+        : world_(world), parent_(parent), collision_(collision), params_(settings(world, chunksPerSide, lod)),
           cityParts_(fuhglgraphics::world::prepareCityChunks(world, params_)) {}
     ~StreamedScene() {
         // Join before releasing references used by the CPU worker.
@@ -77,12 +90,26 @@ public:
         return true;
     }
 
-private:
-    struct Resident {
-        fuhglgraphics::scene::Node* node = nullptr;
-        std::deque<fuhgl::render::Mesh> meshes;
-    };
-    static fuhglgraphics::world::StreamParams settings(const fuhglgraphics::procedural::GeneratedWorld& world, int chunksPerSide) {
+    /// What the renderers pick for this eye point (same rule as their LOD selection).
+    LandscapeTriangles triangles(fuhgl::math::Vec3 eye) const {
+        LandscapeTriangles sum;
+        for (const auto& chunk : resident_)
+            for (const auto& mesh : chunk.second.meshes) {
+                const auto sphere = mesh.lod.boundingSphere();
+                const int level = mesh.lod.selectLevel(length(fuhgl::math::Vec3{sphere.x, sphere.y, sphere.z} - eye));
+                const auto count = [&](int i) {
+                    const auto& m = mesh.lod.level(i);
+                    return std::size_t(m.indexCount() > 0 ? m.indexCount() : m.vertexCount()) / 3;
+                };
+                sum.full += count(0); sum.drawn += count(level);
+                if (mesh.terrain) { sum.terrainFull += count(0); sum.terrainDrawn += count(level); }
+            }
+        return sum;
+    }
+
+    /// Chunk and LOD parameters of a scene, without a graphics context.
+    static fuhglgraphics::world::StreamParams settings(const fuhglgraphics::procedural::GeneratedWorld& world, int chunksPerSide,
+                                                       LandscapeLod lod = {}) {
         fuhglgraphics::world::StreamParams params;
         params.chunksPerSide = std::clamp(chunksPerSide, 1, 32);
         // A two-chunk radius includes the physics safety ring, even when
@@ -90,11 +117,19 @@ private:
         const float side = std::max(world.sizeX, world.sizeZ) / params.chunksPerSide;
         params.loadRadius = 2.f * side;
         params.unloadRadius = 2.5f * side;
-        params.terrainLods = params.objectLods = 1;
+        params.terrainLods = std::clamp(lod.terrain, 1, 4);
+        params.objectLods = std::clamp(lod.objects, 1, 3);
         params.streamCities = true;
         params.includeBuildingInteriors = true;
         return params;
     }
+
+private:
+    struct LandscapeMesh { fuhgl::render::LodMesh lod; bool terrain = false; };
+    struct Resident {
+        fuhglgraphics::scene::Node* node = nullptr;
+        std::deque<LandscapeMesh> meshes; ///< deque: the scene keeps their addresses
+    };
     std::optional<PreparedChunk> build(fuhglgraphics::world::ChunkCoord coord) const {
         PreparedChunk chunk;
         if (!prepareChunk(world_, params_, coord, chunk, &cityParts_)) return std::nullopt;
@@ -105,17 +140,22 @@ private:
         auto [it, inserted] = resident_.try_emplace(coord);
         if (!inserted) return false;
         auto& resident = it->second;
-        // Upload all the LOD0 buffers before publishing scene + physics.
+        // Upload all buffers of every level before publishing scene + physics.
         for (const auto& entry : chunk.render.meshes) {
             if (entry.lods.empty()) { resident_.erase(it); return false; }
+            std::vector<fuhgl::render::Mesh> levels(entry.lods.size());
+            bool uploaded = true;
+            for (std::size_t i = 0; i < levels.size() && uploaded; ++i) {
+                levels[i].setMeshData(entry.lods[i]);
+                uploaded = levels[i].vaoId() && levels[i].vertexCount() > 0;
+            }
             resident.meshes.emplace_back();
-            auto& mesh = resident.meshes.back();
-            mesh.setMeshData(entry.lods.front());
-            if (!mesh.vaoId() || mesh.vertexCount() <= 0) { resident_.erase(it); return false; }
+            resident.meshes.back().terrain = entry.kind == fuhglgraphics::world::ChunkMeshKind::Terrain;
+            if (!uploaded || !resident.meshes.back().lod.create(std::move(levels), entry.distances)) { resident_.erase(it); return false; }
         }
         resident.node = &parent_.createChild("chunk");
         auto& component = resident.node->attach<fuhglgraphics::scene::MeshComponent>();
-        for (auto& mesh : resident.meshes) component.addMesh(&mesh);
+        for (auto& mesh : resident.meshes) component.addLodMesh(mesh.lod);
         if (!collision_.activateChunk(coord, std::move(chunk.collision))) {
             parent_.removeChild(resident.node);
             resident_.erase(it);
