@@ -5,6 +5,7 @@
 // level without one (runtime::buildPlayWorld).
 #include <fuhgame/entity/scene_binding.hpp>
 #include <fuhgame/entity/system_schedule.hpp>
+#include <fuhgame/project/native_modules.hpp>
 #include <fuhgame/gameplay/third_person_camera.hpp>
 #include <fuhgame/physics/character_controller.hpp>
 #include <fuhgame/physics/streamed_scene.hpp>
@@ -706,6 +707,10 @@ int main(int argc, char** argv) {
     std::string error;
     project::Manifest manifest;
     if (!project::loadManifest(root, manifest, error)) { std::cerr << "Cannot load project: " << error << '\n'; return 1; }
+    if (project::hasNativeModules(manifest)) {
+        std::cerr << "This stock player cannot run native modules; use the game's linked host.\n";
+        return 1;
+    }
     // A game of several levels (manifest "levels", game.json): every level is
     // checked up front, so a level switch can never hit a broken document.
     project::GameProject gameProject;

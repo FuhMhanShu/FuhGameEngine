@@ -3,6 +3,7 @@
 #include <fuhgame/entity/scene_binding.hpp>
 #include <fuhgame/physics/character_controller.hpp>
 #include <fuhgame/project/level_scene.hpp>
+#include <fuhgame/project/native_modules.hpp>
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgame/project/period_prop.hpp>
 #include <fuhgame/runtime/game_logic.hpp>
@@ -120,6 +121,8 @@ bool buildPlayWorld(const std::filesystem::path& projectRoot, const project::Man
 class PlaySession {
 public:
     PlaySession();
+    /// A separately linked host supplies its trusted, immutable module catalog.
+    explicit PlaySession(project::NativeModuleCatalog modules);
     ~PlaySession();
     PlaySession(const PlaySession&) = delete;
     PlaySession& operator=(const PlaySession&) = delete;
@@ -229,6 +232,7 @@ private:
                 std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world,
                 std::shared_ptr<const project::LevelDungeonContent> dungeon, std::string& error);
     bool streamChunks(std::string& error);
+    project::NativeModuleCatalog modules_;
     physics::CharacterController controller_;
     std::unique_ptr<State> state_;
     EffectPool effects_; ///< Persistent slot generations across level launches.

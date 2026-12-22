@@ -23,6 +23,8 @@ namespace fuhgame::editor {
 class Session {
 public:
     Session();
+    /// Trusted native modules for document materialization and the PlaySession.
+    explicit Session(project::NativeModuleCatalog modules);
     ~Session();
     Session(const Session&) = delete;
     Session& operator=(const Session&) = delete;
@@ -136,6 +138,7 @@ private:
     GeoFetcher geoFetcher_;
     GeoResolver geoResolver_;
     project::ExportSettings exportSettings_;
+    project::NativeModuleCatalog modules_;
     runtime::PlaySession play_;
     EffectPreview effectPreview_; ///< One transient stage, not document history.
     EffectDraft effectDraft_; ///< Separate asset-document history, not level history.

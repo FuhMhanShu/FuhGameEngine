@@ -55,7 +55,7 @@ endif()
 add_library(fuhgameengine STATIC src/version.cpp src/fixed_step_clock.cpp src/random_stream.cpp src/configuration.cpp src/platform/application.cpp
     src/entity/registry.cpp src/entity/scene_binding.cpp src/entity/system_schedule.cpp
     src/physics/collision_world.cpp src/physics/triangle_bvh.cpp src/physics/chunk_collision.cpp src/physics/character_controller.cpp src/physics/dynamic_bodies.cpp src/physics/trigger_zones.cpp src/physics/world.cpp src/physics/static_world_bridge.cpp src/gameplay/third_person_camera.cpp src/gameplay/procedural_avatar.cpp src/gameplay/human_figures.cpp
-    src/project/manifest.cpp src/project/component_schema.cpp src/project/prefab.cpp src/project/scene_prefab.cpp src/project/level.cpp src/project/level_scene.cpp src/project/level_world.cpp src/project/period_prop.cpp src/project/project_template.cpp src/project/game_components.cpp src/project/level_logic.cpp src/project/project_export.cpp src/project/game_definition.cpp src/project/effect_definition.cpp src/project/effect_assets.cpp
+    src/project/manifest.cpp src/project/component_schema.cpp src/project/native_modules.cpp src/project/prefab.cpp src/project/scene_prefab.cpp src/project/level.cpp src/project/level_scene.cpp src/project/level_world.cpp src/project/period_prop.cpp src/project/project_template.cpp src/project/game_components.cpp src/project/level_logic.cpp src/project/project_export.cpp src/project/game_definition.cpp src/project/effect_definition.cpp src/project/effect_assets.cpp
     src/runtime/game_logic.cpp src/runtime/play_hud.cpp src/runtime/play_menu.cpp src/runtime/save_game.cpp
     src/runtime/npc_agents.cpp
     src/runtime/play_session.cpp src/runtime/play_objects.cpp src/runtime/play_audio.cpp src/runtime/effect_playback.cpp src/runtime/effect_pool.cpp src/runtime/effect_render_bridge.cpp src/runtime/effect_particle_renderer.cpp
@@ -237,6 +237,14 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         add_executable(prefab_test tests/prefab_test.cpp)
         target_link_libraries(prefab_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME project_prefab COMMAND prefab_test)
+        add_executable(native_modules_test tests/native_modules_test.cpp)
+        target_link_libraries(native_modules_test PRIVATE FuhGameEngine::fuhgameengine)
+        add_test(NAME project_native_modules COMMAND native_modules_test)
+        # Also test the external host in normal CI; installed-package CI builds
+        # the same file against the SDK with its own CMake project.
+        add_executable(native_module_host_test examples/package_consumer/native_module.cpp)
+        target_link_libraries(native_module_host_test PRIVATE FuhGameEngine::fuhgameengine)
+        add_test(NAME runtime_native_module_host COMMAND native_module_host_test)
         add_executable(scene_prefab_test tests/scene_prefab_test.cpp)
         target_link_libraries(scene_prefab_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME project_scene_prefab COMMAND scene_prefab_test)

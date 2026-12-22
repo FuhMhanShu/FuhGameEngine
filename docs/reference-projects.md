@@ -44,6 +44,15 @@ Auslösung in Player und Editor sowie reale Framebuffer-Bilder.
 [Tutorial 30](tutorials/30-feuer-rauch-regen.md) zeigt zusätzliche Emitterparameter.
 Keine Genre- oder Levelpfad-Vorgabe für eigene Effekte.
 
+## D – Eigenständiges Tower-Defense-Spiel (TD-01–TD-08)
+
+Ein separates Originalspiel erprobt die externe SDK-Schnittstelle, freie
+strategische Kamera, Wege, Laufzeitobjekte, Angriffssysteme, Bauplatzierung,
+interaktive UI, Effekte und größere Entity-Gruppen. TD-01A liefert dafür einen
+eigenständig verlinkten Headless-Host-Nachweis; das eigentliche Spiel und seine
+konkreten Regeln bleiben bewusst außerhalb dieses Engine-Repositories.
+[Roadmap und Abnahmepakete](roadmap.md).
+
 ## Weitere Genre-Proben
 
 | Probe | Prüfung |

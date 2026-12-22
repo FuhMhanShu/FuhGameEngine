@@ -44,6 +44,7 @@ std::string assetCategory(const AssetReference& asset);
 /// Shared editor/player project metadata. IDs are persistent strings, never ECS
 /// handles. An empty startLevel represents a new project without a level.
 /// Module IDs are data only; loading a manifest never loads executable code.
+/// The native.* namespace opts into explicitly linked modules of a host.
 struct Manifest {
     static constexpr int currentFormatVersion = 2; ///< v1 projects load and migrate; saving writes v2
     int formatVersion = currentFormatVersion;
@@ -82,7 +83,8 @@ bool resolveProjectFile(const std::filesystem::path& projectRoot,
 
 /// Check the referenced start level and assets separately from schema loading.
 /// This lets the editor open a valid project with missing assets and diagnose
-/// them rather than losing the project. Module availability is a later concern.
+/// them rather than losing the project. Native module availability is checked
+/// separately by NativeModuleCatalog, not by this document/asset validator.
 bool validateReferences(const std::filesystem::path& projectRoot,
                         const Manifest& manifest, std::string& error);
 

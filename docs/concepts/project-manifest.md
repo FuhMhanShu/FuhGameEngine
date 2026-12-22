@@ -42,7 +42,9 @@ Anwendung und kein Engine-Quellbaum. Der Dateiname lautet `project.json`.
 - Projekt-, Modul- und Asset-IDs sind stabile, vom Aufrufer vergebene IDs
   (1–128 Zeichen aus `a-z`, `0-9`, `-`, `_`, `.`; nicht `.` oder `..`).
   Modul- und Asset-IDs müssen jeweils eindeutig sein. Modul-IDs sind keine
-  Ladeanweisungen; die spätere Modulregistrierung bestimmt deren Verfügbarkeit.
+  Ladeanweisungen. Seit TD-01A wählen IDs mit dem Präfix `native.` explizit
+  verlinkte, im Host registrierte Module aus; andere IDs bleiben Metadaten.
+  [Native Gameplay-Module](native-modules.md).
 - Name und Engine-Version sind nichtleere UTF-8-Strings. Die Engine-Version
   ist Metadatum, noch keine automatische Kompatibilitätsprüfung.
 - V1 verwendet bewusst portable ASCII-Dateipfade mit `/` als Trennzeichen.

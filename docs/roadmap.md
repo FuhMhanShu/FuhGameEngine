@@ -348,3 +348,40 @@ Die Teilstränge dürfen unabhängig in kleinen PRs landen; gemeinsam genutzte D
 Keine weiteren Genres benötigen Anpassungen des Engine-Kerns. Die
 [Referenzprojekte](reference-projects.md) überprüfen die Schnittstellen aus verschiedenen Blickwinkeln.
 
+
+## TD-01–TD-08 – Genre-neutrale Grundlagen für Strategie und Tower Defense (22.12.2026)
+
+Ziel ist ein eigenständiges, originales Tower-Defense-Spiel in einem **separaten
+Repository**, das FuhGameEngine als SDK verwendet. Es ist ein zusätzlicher
+Abnahmestrang für die vorhandenen Meilensteine, kein festes Genre im Engine-Kern.
+Einsteiger können Vorlagen, Wege, Gegner und Bauplätze visuell kombinieren;
+Profis dürfen eigene Geometrie, Routen, Regeln, Module und UI frei gestalten.
+Alle neuen Authoring-Funktionen nutzen dieselben validierten GUI-/MCP-Commands
+mit Undo/Redo; Laufzeitbefehle ändern keine Projektdokumente.
+
+| Paket | Umfang und Abhängigkeit | Abnahme |
+| --- | --- | --- |
+| TD-01 · Externe Gameplay-Module (M3/M5/M8) | **TD-01A implementiert:** statisch verlinkte, explizit registrierte native Module, Komponentenschemata/Prefab-Factories, deterministische Fixed-Tick-Systeme; Custom-Host und Editor-PlaySession verwenden dieselbe API. **TD-01B offen:** gemeinsamer erweiterbarer grafischer Player/Editor-Host, Moduldiagnose, eigene Inspector-Felder und MCP-Commands; eigene typisierte Events/Regeln, Modulzustand in Spielständen und eigener Export folgen schrittweise. | Unabhängig gebauter SDK-Consumer registriert ein eigenes Modul, lädt ein Prefab und führt echte feste Ticks aus; fehlende Module werden sicher abgewiesen. Vollständige Abnahme: externes Spiel im Editor, per MCP und ohne Editor mit identischer Logik starten, bearbeiten, testen und exportieren. |
+| TD-02 · Laufzeitobjekte (M3/M4/M8) | Prefabs instanziieren, bewegen, zerstören; generationengesicherte Handles, Szenen-/Kollisions-/Audio-Lebenszyklus, transaktionale Fehlerbehandlung; wiederverwendbare Pools bei nachgewiesenem Bedarf. | Laufzeitobjekte erscheinen und verschwinden ohne Änderung an Projektdateien; kein Ressourcenleck nach Stop/Reload, gültige und ungültige Spawns getestet. |
+| TD-03 · Strategie-Kamera und Auswahl (M4/M7) | Freie, perspektivische oder orthografische Kamera unabhängig von der Spielfigur; Pan, Zoom, optionale Rotation, Screen-to-World-Picking, Objekt-/Mehrfachauswahl und Input-Kontexte. | Gleiches Picking bei Resize/HiDPI; UI-Eingabe und Weltklick getrennt, Level ohne steuerbaren Avatar spielbar. |
+| TD-04 · Zielnavigation (M6) | Ziel- und Wegpunkt-Komponenten, frei definierbare Routen, Ankunftsereignis, gemeinsame Pfade für Gruppen auf vorhandener Navigation. Dynamische Hindernisse und alternative Pfade als folgende Ausbaustufe. | Mehrere Gruppen erreichen verschiedene Ziele deterministisch, auch bei ungültigen/unbegehbaren Pfaden; grafische und MCP-Routenbearbeitung ohne vorgeschriebenes Raster. |
+| TD-05 · Universeller Kampf (M8) | Opt-in Attribute (Leben, Schaden, Heilung), Teams, Zielabfragen, Abklingzeiten, Angriffe, Geschosse, Flächen- und Statuswirkungen, Treffer-/Besiegt-Ereignisse. | Nah-/Fernkampf, Flächeneffekt und Teamfilter unabhängig vom Genre und Rendering in Headless-Tests, keine RPG-/Tower-Abhängigkeit im Engine-Kern. |
+| TD-06 · Bauplatzierung und Spiel-UI (M4/M7/M8) | Allgemeine Bauvorschau, Auswahl, Platzierungs-/Belegungsabfragen, frei definierbare Ressourcen, Buttons, Wertebindung, Fortschrittsbalken, responsive Layouts. Regeln für Kosten und zulässige Flächen im Spielmodul. | Maus/Tastatur und später Touch wählbar; gültige/ungültige Platzierung, Kostenabbuchung atomar, interaktive UI im Player. |
+| TD-07 · Gameplay-Effekte (M7, VFX-D) | Bereits geplante Ereignis-/Animationsbindungen an Effekt-Assets, Ziel-/Objektanker und Audio wiederverwenden; Treffer, Flug und Einschlag nur als Beispiele. | Ein Treffer löst einen selbst gestalteten Effekt aus, auch ohne Grafikbudget läuft die Spielmechanik identisch. Keine zweite Effekt-Runtime. |
+| TD-08 · Viele Entities (M6/M10) | Messungen mit großen Gegnergruppen, Zielabfragen, Navigation, Rendering und Effekten; Instancing/LOD/Pools nur nach Profiling; Pi 5 und Desktop, Browser nach W2–W4. | Reproduzierbare Lastszene mit 100 bzw. 500 Entities und dokumentierten Tick-/Framezeiten, Speicherbudgets und Hardwareprofilen; keine FPS-Garantie vor Messung. |
+
+**Reihenfolge:** TD-01A eröffnet das separate Projekt mit einem eigenen nativen
+Headless-Host; die vollständige integrierte GUI-/Player-Abnahme bleibt TD-01B.
+Ein kleiner Spielprototyp kann ab TD-02–TD-05 parallel entwickelt werden. Für den
+ersten Tower-Defense-Prototyp genügen frei gezeichnete feste Routen, wenige
+Bauflächen und eine kleine Gegnergruppe. Volle Web-Portierung, komplexes
+visuelles Scripting und sämtliche VFX-C–E-Funktionen sind keine Startblocker.
+
+Im Spiel-Repository bleiben Gegnerwellen, konkrete Türme, Kosten/Belohnungen,
+Level, Balancing, Texte und Assets. Die Engine enthält nur wiederverwendbare
+Mechaniken. Jeder abgeschlossene Teil erhält Unit-/Integrationstests,
+SDK-/CI-Abnahmen, Dokumentation und bei sichtbaren Editor-Funktionen echte
+Screenshots. Der TD-01A-Nachweis ist headless; noch keine neue Editor-GUI.
+
+Details: [Native Gameplay-Module](concepts/native-modules.md),
+[Referenzprojekte](reference-projects.md).
