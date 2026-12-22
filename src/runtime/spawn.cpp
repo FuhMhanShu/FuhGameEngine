@@ -15,9 +15,11 @@ void take(entity::Registry& registry, std::vector<Request>& output) {
 } // namespace
 
 void takeSpawnRequests(entity::Registry& registry, std::vector<SpawnRequest>& spawns,
-                       std::vector<DespawnRequest>& despawns) {
+                       std::vector<DespawnRequest>& despawns,
+                       std::vector<VariableRequest>& variables) {
     take(registry, spawns);
     take(registry, despawns);
+    take(registry, variables);
 }
 
 } // namespace fuhgame::runtime

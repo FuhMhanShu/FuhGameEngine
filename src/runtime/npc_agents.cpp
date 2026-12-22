@@ -314,7 +314,14 @@ bool NpcAgents::build(const std::vector<project::PlacedNpc>& npcs, const physics
     return true;
 }
 
-bool NpcAgents::add(const project::PlacedNpc& placed, std::size_t& index, std::string& error) {
+std::vector<std::string> NpcAgents::takeArrivals() {
+    std::vector<std::string> out;
+    out.swap(arrivals_);
+    return out;
+}
+
+bool NpcAgents::add(const project::PlacedNpc& placed, std::size_t& index, std::string& error,
+                    std::vector<Vec3> route) {
     if (!project::validateGameNpc(placed.npc, error)) return false;
     if (placed.placement.empty()) return fail(error, "A spawned NPC needs a name");
     for (const auto& agent : agents_)
@@ -341,6 +348,7 @@ bool NpcAgents::add(const project::PlacedNpc& placed, std::size_t& index, std::s
     agent.patrolPoint = placed.origin + placed.npc.patrol;
     agent.yaw = placed.yaw;
     agent.mode = placed.npc.behavior == "patrol" ? NpcMode::Patrol : NpcMode::Idle;
+    agent.route = std::move(route);
     agents_[index] = std::move(agent);
     error.clear();
     return true;
@@ -422,7 +430,21 @@ void NpcAgents::tick(const physics::CollisionWorld& collision, Vec3 player, floa
         }
         if (agent.sees) agent.lastSeen = player;
         const std::string& behavior = agent.npc.behavior;
-        if (behavior == "guard") {
+        if (!agent.route.empty()) {
+            if (agent.routeLeg < agent.route.size()) {
+                const Vec3 goal = agent.route[agent.routeLeg];
+                agent.mode = NpcMode::Patrol;
+                walk(agent, collision, goal, 0.25f, seconds);
+                if (flatDistance(agent.feet, goal) <= 0.75f) {
+                    agent.replan = 0;
+                    agent.path.clear();
+                    if (++agent.routeLeg == agent.route.size()) {
+                        arrivals_.push_back(agent.placement);
+                        agent.mode = NpcMode::Idle;
+                    }
+                }
+            }
+        } else if (behavior == "guard") {
             if (agent.sees && distance > 1e-3f)
                 agent.yaw = std::atan2(-(player.x - agent.feet.x), -(player.z - agent.feet.z));
             agent.mode = NpcMode::Idle;
