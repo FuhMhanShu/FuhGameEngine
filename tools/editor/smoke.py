@@ -29,11 +29,11 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 97
+assert len(replies[1]["result"]["tools"]) == 98
 assert {"effect_open", "effect_inspect", "effect_replace", "effect_patch_layer", "effect_set_timeline",
         "effect_undo", "effect_redo", "effect_save", "effect_close", "effect_create",
         "effect_add_layer", "effect_remove_layer", "effect_move_layer",
-        "effect_preview_start", "effect_preview_stop", "effect_preview_pause", "effect_preview_step", "effect_preview_state"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
+        "effect_preview_start", "effect_preview_stop", "effect_preview_pause", "effect_preview_step", "effect_preview_state", "effect_preview_seek"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
 assert {"game_effect_start", "game_effect_move", "game_effect_stop"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
@@ -372,6 +372,25 @@ assert (timeline_project / "project.json").read_bytes() == timeline_manifest
 assert (timeline_project / "levels/workshop.json").read_bytes() == vfx_authored
 assert (vfx_project / "effects/embers.vfx.json").read_bytes() == timeline_original
 print("VFX timeline: real widgets, rejected shortening, undo/redo, separate phases and Player pixels passed")
+
+# C.2: real text entry and seek button, including a backwards seek. The
+# scripted renderer waits for bounded replay frames before capturing.
+timing_saved = timeline_recipe.read_bytes()
+seek_sparks = capture("vfx-seek-sparks", phase_start,
+    phase_page + ["--effect-time","seek","0.75","--click","Springen (s)"],
+    expect="OK effect_preview_seek", folder=timeline_project, size=(1120,1000))
+seek_light = capture("vfx-seek-light", phase_start,
+    phase_page + ["--effect-time","seek","3","--click","Springen (s)"],
+    expect="OK effect_preview_seek", folder=timeline_project, size=(1120,1000))
+seek_back = capture("vfx-seek-back", phase_start + ['effect_preview_step {"ticks":180}'],
+    phase_page + ["--effect-time","seek","0.75","--click","Springen (s)"],
+    expect="OK effect_preview_seek", folder=timeline_project, size=(1120,1000))
+assert seek_sparks == seek_back, "Backward seek did not reproduce the same framebuffer"
+assert sum(a != b for a,b in zip(seek_sparks,seek_light)) > 300, "Seek phases not rendered"
+assert timeline_recipe.read_bytes() == timing_saved
+assert (timeline_project / "project.json").read_bytes() == timeline_manifest
+assert (timeline_project / "levels/workshop.json").read_bytes() == vfx_authored
+print("VFX seek: actual GUI, backward deterministic replay, separate phases and no file writes passed")
 
 vfx_specialized = capture("vfx-emitter-editor",
                           ['game_play',

@@ -86,6 +86,35 @@ int main() {
     CHECK(preview.step(285) && preview.active() && activeIds() == std::vector<std::string>{"sparks"} &&
           std::abs(preview.elapsed() - .75) < .001);
     preview.stop();
-    if (!failures) std::puts("Effect preview: fixed ticks, pause, edit replay, expiry, bounds, phases/loop and sink cleanup passed");
+    CHECK(!preview.seek(0,error));
+    phased.loop = false;
+    CHECK(preview.setSink(&sink));
+    CHECK(preview.start(phased,error) && preview.seek(2,error) && preview.paused() && preview.seeking());
+    const auto initialAdvances = sink.advances;
+    CHECK(preview.update(100) && preview.seeking() &&
+          sink.advances - initialAdvances == int(editor::EffectPreview::maxSeekFrameTicks));
+    CHECK(!preview.setPaused(false) && !preview.seek(-1,error) && !preview.seek(5,error) &&
+          !preview.seek(std::numeric_limits<double>::quiet_NaN(),error) && preview.seeking());
+    CHECK(preview.step(600) && !preview.seeking() && std::abs(preview.elapsed()-2)<1e-8 &&
+          activeIds() == std::vector<std::string>{"glow"});
+    CHECK(preview.seek(.75,error) && preview.step(600) && !preview.seeking() &&
+          std::abs(preview.elapsed()-.75)<1e-8 && activeIds() == std::vector<std::string>{"sparks"});
+    CHECK(preview.seek(4,error) && preview.step(600) && !preview.active() && !preview.seeking() &&
+          preview.elapsed()==4 && activeIds().empty());
+    CHECK(preview.seek(0,error) && preview.active() && preview.paused() && !preview.seeking() &&
+          preview.elapsed()==0);
+    CHECK(preview.seek(2,error) && preview.seek(.75,error) && preview.step(600) &&
+          activeIds() == std::vector<std::string>{"sparks"});
+    phased.loop = true;
+    CHECK(preview.refresh(phased,error) && preview.seek(4,error) && preview.step(600) &&
+          preview.active() && preview.elapsed()<4 && preview.elapsed()>3.9);
+    phased.duration = 600;
+    CHECK(preview.refresh(phased,error) && preview.seek(590,error) && preview.seekRemaining()==35400);
+    CHECK(preview.update(0) && preview.seekRemaining()==35400-editor::EffectPreview::maxSeekFrameTicks);
+    CHECK(preview.refresh(recipe,error) && !preview.seeking() && preview.elapsed()==0 && preview.paused());
+    CHECK(preview.seek(.5,error));
+    preview.stop();
+    CHECK(!preview.seeking() && !preview.open());
+    if (!failures) std::puts("Effect preview: fixed ticks, pause, edit replay, expiry, bounds, phases/loop, bounded seek and sink cleanup passed");
     return failures ? 1 : 0;
 }

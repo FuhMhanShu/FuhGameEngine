@@ -42,6 +42,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 36. [Eigene Effektschichten bauen](tutorials/36-effekt-schichten.md)
 37. [Effekte live ausprobieren](tutorials/37-effekt-vorschau.md)
 38. [Effekte in Phasen aufteilen](tutorials/38-effekt-zeitachse.md)
+39. [Zu einer Effektphase springen](tutorials/39-effekt-scrubbing.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
 

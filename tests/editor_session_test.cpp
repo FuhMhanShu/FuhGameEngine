@@ -1767,7 +1767,7 @@ int main(int argc, char** argv) {
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.anchor("platform")->translation.x == 3.f, "Reload saved state") ||
         !check(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"command_undo"}})").empty() && !session.dirty(), "Notification does not mutate") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 97, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 98, "Tool discovery")) return 1;
     // The creation command must be discoverable with the same strict schema
     // consumed by GUI/MCP clients, not merely increase the catalogue count.
     const auto& discoveredTools = response.at("result").at("tools").arr;
@@ -1799,6 +1799,15 @@ int main(int argc, char** argv) {
                timelineDuration.at("minimum").number == .001 && timelineDuration.at("maximum").number == 600 &&
                timelineSchema.at("properties").at("loop").at("type").str == "boolean",
                "Discover bounded timeline schema")) return 1;
+    const auto seekTool = std::find_if(discoveredTools.begin(), discoveredTools.end(),
+        [](const Json& tool) { return tool.at("name").asString() == "effect_preview_seek"; });
+    if (!check(seekTool != discoveredTools.end(), "Discover effect_preview_seek")) return 1;
+    const auto& seekSchema = seekTool->at("inputSchema");
+    const auto& seekSeconds = seekSchema.at("properties").at("seconds");
+    if (!check(!seekSchema.at("additionalProperties").asBool(true) &&
+               seekSchema.at("required").size() == 1 && seekSchema.at("required")[0].asString() == "seconds" &&
+               seekSeconds.at("type").str == "number" && seekSeconds.at("minimum").number == 0 &&
+               seekSeconds.at("maximum").number == 600, "Discover bounded seek schema")) return 1;
     const auto previewStep = std::find_if(discoveredTools.begin(), discoveredTools.end(),
         [](const Json& tool) { return tool.at("name").asString() == "effect_preview_step"; });
     if (!check(previewStep != discoveredTools.end(), "Discover effect_preview_step")) return 1;
