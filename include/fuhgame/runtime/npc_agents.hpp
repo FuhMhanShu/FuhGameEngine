@@ -25,7 +25,7 @@ namespace fuhgame::runtime {
 class NavGrid {
 public:
     static constexpr float cell = 0.5f;
-    static constexpr int maxSide = 192;     ///< at most 96 x 96 m
+    static constexpr int maxSide = 384;     ///< at most 192 x 192 m
     static constexpr float maxStep = 0.45f;
 
     /// Flood fill inside [minimum, maximum] (X/Z, metres) from `seeds` (feet
@@ -93,6 +93,7 @@ public:
         int leg = 1;
         fuhgl::math::Vec3 lastSeen{};
         bool sees = false, touching = false;
+        bool removed = false;               ///< free slot, neither moves nor touches
         std::vector<fuhgl::math::Vec3> path;
         std::size_t next = 0;               ///< next path point
         int replan = 0;                     ///< ticks until the path is planned again
@@ -101,8 +102,17 @@ public:
 
     /// One grid around all NPCs (their place, patrol point and sight, plus a
     /// margin), sized for the widest of them. Needs the collision of the area.
-    bool build(const std::vector<project::PlacedNpc>& npcs, const physics::CollisionWorld& collision, std::string& error);
+    /// `reserved` positions join the grid, so NPCs can be added there later.
+    bool build(const std::vector<project::PlacedNpc>& npcs, const physics::CollisionWorld& collision, std::string& error,
+               const std::vector<fuhgl::math::Vec3>& reserved = {});
     void clear();
+    static constexpr std::size_t maxAgents = 512;
+    /// Add an NPC at run time on walkable ground of the grid. A removed slot
+    /// with the same settings is reused; `index` is the slot taken.
+    bool add(const project::PlacedNpc& placed, std::size_t& index, std::string& error);
+    /// Free the slot of a present NPC; false when there is none with this name.
+    bool remove(const std::string& placement);
+    std::size_t present() const noexcept;
     /// Move every visible NPC one tick and report "npc_touch" (npc = true) the
     /// tick an NPC starts touching the player. `hidden` placements stand still.
     void tick(const physics::CollisionWorld& collision, fuhgl::math::Vec3 playerFeet, float playerRadius,

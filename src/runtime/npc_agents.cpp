@@ -270,9 +270,9 @@ void NpcAgents::clear() {
 }
 
 bool NpcAgents::build(const std::vector<project::PlacedNpc>& npcs, const physics::CollisionWorld& collision,
-                      std::string& error) {
+                      std::string& error, const std::vector<Vec3>& reserved) {
     clear();
-    if (npcs.empty()) { error.clear(); return true; }
+    if (npcs.empty() && reserved.empty()) { error.clear(); return true; }
     Vec2 low{1e30f, 1e30f}, high{-1e30f, -1e30f};
     float radius = 0.2f, height = 0.5f;
     std::vector<Vec3> seeds;
@@ -298,6 +298,12 @@ bool NpcAgents::build(const std::vector<project::PlacedNpc>& npcs, const physics
         seeds.push_back(agent.home);
         agents_.push_back(std::move(agent));
     }
+    for (const Vec3& p : reserved) {
+        low = {std::min(low.x, p.x - 8.f), std::min(low.y, p.z - 8.f)};
+        high = {std::max(high.x, p.x + 8.f), std::max(high.y, p.z + 8.f)};
+        seeds.push_back(p);
+    }
+    if (!reserved.empty()) { radius = std::max(radius, 0.4f); height = std::max(height, 1.8f); }
     if (!grid_.build(collision, low, high, seeds, radius, height, error)) return false;
     // Stand every NPC on the grid's ground.
     for (auto& agent : agents_) {
@@ -306,6 +312,54 @@ bool NpcAgents::build(const std::vector<project::PlacedNpc>& npcs, const physics
     }
     error.clear();
     return true;
+}
+
+bool NpcAgents::add(const project::PlacedNpc& placed, std::size_t& index, std::string& error) {
+    if (!project::validateGameNpc(placed.npc, error)) return false;
+    if (placed.placement.empty()) return fail(error, "A spawned NPC needs a name");
+    for (const auto& agent : agents_)
+        if (!agent.removed && agent.placement == placed.placement)
+            return fail(error, "An NPC named " + placed.placement + " is already present");
+    int x, z;
+    if (!grid_.nearestWalkable(placed.origin, 4, x, z))
+        return fail(error, "No walkable ground to spawn " + placed.placement);
+    index = 0;
+    for (; index < agents_.size(); ++index) {
+        const auto& old = agents_[index];
+        if (old.removed && old.npc.behavior == placed.npc.behavior && old.npc.speed == placed.npc.speed &&
+            old.npc.radius == placed.npc.radius && old.npc.height == placed.npc.height) break;
+    }
+    if (index == agents_.size()) {
+        if (agents_.size() >= maxAgents) return fail(error, "Too many NPCs");
+        agents_.emplace_back();
+    }
+    Agent agent;
+    agent.placement = placed.placement;
+    agent.npc = placed.npc;
+    agent.home = agent.feet = placed.origin;
+    agent.feet.y = grid_.ground(x, z);
+    agent.patrolPoint = placed.origin + placed.npc.patrol;
+    agent.yaw = placed.yaw;
+    agent.mode = placed.npc.behavior == "patrol" ? NpcMode::Patrol : NpcMode::Idle;
+    agents_[index] = std::move(agent);
+    error.clear();
+    return true;
+}
+
+bool NpcAgents::remove(const std::string& placement) {
+    for (auto& agent : agents_)
+        if (!agent.removed && agent.placement == placement) {
+            agent.removed = true;
+            agent.path.clear();
+            return true;
+        }
+    return false;
+}
+
+std::size_t NpcAgents::present() const noexcept {
+    std::size_t count = 0;
+    for (const auto& agent : agents_) count += agent.removed ? 0 : 1;
+    return count;
 }
 
 bool NpcAgents::walk(Agent& agent, const physics::CollisionWorld& collision, Vec3 goal, float stop, float seconds) {
@@ -357,6 +411,7 @@ void NpcAgents::tick(const physics::CollisionWorld& collision, Vec3 player, floa
                      float seconds, const std::function<bool(const std::string&)>& hidden,
                      std::vector<LogicZoneEvent>& touches) {
     for (auto& agent : agents_) {
+        if (agent.removed) continue;
         if (hidden && hidden(agent.placement)) { agent.sees = agent.touching = false; continue; }
         const float reach = float(agent.npc.radius) + playerRadius;
         const float distance = flatDistance(agent.feet, player);
