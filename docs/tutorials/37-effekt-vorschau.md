@@ -22,7 +22,7 @@ ist kein Level: Es werden keine Spielfigur, Auslöser, Physik oder Gameplay-Rege
 gestartet und keine Dateien geschrieben. Beim Verlassen des Effekte-Reiters
 oder Start des Spiels wird die Vorschau beendet. Unterstützt sind die
 vorhandenen Partikel- und Lichtschichten; zusätzliche Darstellungsarten,
-Sound, Kurven und freies Scrubbing folgen.
+Sound, Kurven und freies Scrubbing folgen. Die [Zeitachse](38-effekt-zeitachse.md) erlaubt bereits eigene Start- und Endzeiten.
 
 ## Für Profis und KI
 

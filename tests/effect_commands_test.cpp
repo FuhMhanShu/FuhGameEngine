@@ -100,6 +100,30 @@ int main(int argc, char** argv) {
                read(copy/"levels/workshop.json") == authored && session.replayLog().empty() &&
                call(R"(effect_open {"asset":"embers"})"), "Preview cleanup and unchanged project")) return 1;
 
+    // Actual session preview exercises exclusive layer windows and a one-shot
+    // end using the same clock as Player; no file changes before explicit save.
+    Json timelineRpc;
+    if (!check(!call(R"(effect_set_timeline {"duration":4,"loop":false})") && !session.dirty(),
+               "Reject shortening outside existing windows") ||
+        !check(fuhglgraphics::io::parseJson(editor::handleMcpLine(session,
+        R"({"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"effect_set_timeline","arguments":{"duration":10,"loop":false}}})"),timelineRpc) &&
+               !timelineRpc.at("result").at("isError").asBool(true), "MCP changes timing") ||
+        !check(call(R"(effect_patch_layer {"layer":"sparks","changes":{"start":2,"end":4}})") &&
+               call(R"(effect_patch_layer {"layer":"glow","changes":{"start":0,"end":1}})") &&
+               call("effect_preview_start") && call(R"(effect_preview_pause {"paused":true})") &&
+               reply.at("layers").size() == 1 && reply.at("layers")[0].at("id").str == "glow",
+               "Only first phase active at zero") ||
+        !check(call(R"(effect_preview_step {"ticks":90})") && reply.at("layers").size() == 0 &&
+               call(R"(effect_preview_step {"ticks":60})") && reply.at("layers").size() == 1 &&
+               reply.at("layers")[0].at("id").str == "sparks", "Gap then delayed particles") ||
+        !check(call(R"(effect_preview_step {"ticks":600})") && reply.at("open").asBool() &&
+               !reply.at("active").asBool() && reply.at("layers").size() == 0,
+               "Completed one-shot remains open without active layers") ||
+        !check(call("effect_preview_stop") && call("effect_undo") && call("effect_undo") && call("effect_undo") &&
+               fuhglgraphics::io::writeJson(reply.at("definition"),0) == originalDefinition &&
+               !session.dirty() && read(recipePath) == before && read(copy/"project.json") == manifestBefore &&
+               read(copy/"levels/workshop.json") == authored, "Undo timing without project mutations")) return 1;
+
     Json structuralRpc;
     if (!check(fuhglgraphics::io::parseJson(editor::handleMcpLine(session,
         R"({"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"effect_add_layer","arguments":{"id":"extra","kind":"particles"}}})"), structuralRpc) &&

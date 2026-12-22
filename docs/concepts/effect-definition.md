@@ -324,3 +324,21 @@ Siehe [Tutorial 33](../tutorials/33-effekt-bearbeiten.md) und [Tutorial 34](../t
   sowie Soft-Particle-Fade, HDR-Bloom und freie visuelle Zeitachsenwerkzeuge
   sind in der Engine-Anbindung noch nicht implementiert.
   Es gibt noch keinen Browser- oder Pi-5-Hardwaretest der Engine-Integration.
+
+
+### C.1 – Zeitfenster visuell bearbeiten
+
+Die Zeitfenster sind weiterhin v1-Daten und werden von der bestehenden
+EffectPool-Runtime verarbeitet. Der Editor zeigt maximal vier benachbarte
+Schichten als Balken (die komplette Liste lässt sich durchscrollen);
+die helle Linie zeigt die aktuelle Vorschauzeit.
+`effect_set_timeline {"duration":10,"loop":false}` ändert beide globalen
+Eigenschaften atomar. Eine Änderung der Dauer skaliert oder kürzt keine
+Schicht; ein überstehendes Fenster führt zur Ablehnung. Vor einer Verkürzung
+die Endzeiten mit `effect_patch_layer` anpassen. Start und Ende sind Sekunden,
+`0 <= start < end <= duration`, Ende exklusiv. Gültige Änderungen werden
+wie andere Rezeptänderungen in der Historie gespeichert und starten die
+offene Vorschau neu (Pause bleibt erhalten). No-ops erhalten das Redo.
+Die GUI benutzt die gleichen Befehle; kein Dateischreiben bis `effect_save`.
+Kurven, freies Scrubbing und das individuelle Ausklingen von Schichten
+sind nicht Gegenstand dieses Inkrements. [Tutorial 38](../tutorials/38-effekt-zeitachse.md).

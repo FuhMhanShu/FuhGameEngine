@@ -65,6 +65,27 @@ int main() {
     CHECK(!preview.active() && !preview.open() && preview.elapsed() == 0 && preview.pool().recipeCount() == 0);
     preview.stop();
     CHECK(sink.starts == 3 && sink.stops == 3 && preview.setSink(nullptr));
-    if (!failures) std::puts("Effect preview: fixed ticks, pause, edit replay, expiry, bounds and sink cleanup passed");
+    // Two separated phases, including a gap and a trailing idle interval.
+    project::EffectDefinition phased;
+    phased.name = "Phases"; phased.duration = 4;
+    phased.layers = {{"sparks", project::EffectLayerKind::Particles, .25, 1, {}, 1, 1, {1,1,1,1}},
+                     {"glow", project::EffectLayerKind::Light, 1.5, 2.5, {}, 1, 1, {1,1,1,1}}};
+    const auto activeIds = [&]() {
+        std::vector<std::string> ids;
+        preview.pool().forEachActiveLayer([&](const runtime::EffectLayerView& view) { ids.push_back(view.layer->id); });
+        return ids;
+    };
+    CHECK(preview.start(phased,error) && preview.setPaused(true) && activeIds().empty());
+    CHECK(preview.step(45) && activeIds() == std::vector<std::string>{"sparks"});
+    CHECK(preview.step(30) && activeIds().empty());
+    CHECK(preview.step(45) && activeIds() == std::vector<std::string>{"glow"});
+    CHECK(preview.step(60) && activeIds().empty() && preview.active());
+    CHECK(preview.step(120) && !preview.active() && preview.elapsed() == 4);
+    phased.loop = true;
+    CHECK(preview.start(phased,error) && preview.setPaused(true));
+    CHECK(preview.step(285) && preview.active() && activeIds() == std::vector<std::string>{"sparks"} &&
+          std::abs(preview.elapsed() - .75) < .001);
+    preview.stop();
+    if (!failures) std::puts("Effect preview: fixed ticks, pause, edit replay, expiry, bounds, phases/loop and sink cleanup passed");
     return failures ? 1 : 0;
 }

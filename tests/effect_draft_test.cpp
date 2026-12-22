@@ -40,6 +40,30 @@ int main() {
     int failures = 0;
     #define CHECK(condition) do { if (!(condition)) { std::cerr << "FAIL " << __LINE__ << ": " << #condition << " (" << error << ")\n"; ++failures; } } while (0)
     CHECK(call("effect_open", R"({"asset":"spark"})") && !draft.dirty());
+    // Timeline authoring never rescales/clips existing layers. Use a second
+    // asset for the saved roundtrip so the rest of the draft tests are independent.
+    CHECK(call("effect_open", R"({"asset":"other"})"));
+    CHECK(!call("effect_set_timeline", R"({"duration":0.5,"loop":true})") && !draft.dirty());
+    CHECK(!call("effect_set_timeline", R"({"duration":601,"loop":false})"));
+    CHECK(!call("effect_set_timeline", R"({"duration":1,"loop":1})"));
+    CHECK(!call("effect_set_timeline", R"({"duration":1,"loop":true,"extra":0})"));
+    CHECK(call("effect_set_timeline", R"({"duration":2.5,"loop":true})") &&
+          draft.definition()->duration == 2.5 && draft.definition()->loop &&
+          draft.definition()->layers == initial.layers);
+    CHECK(call("effect_patch_layer", R"({"layer":"particles","changes":{"start":0.5,"end":2}})") &&
+          draft.definition()->layers[0].start == 0.5 && draft.definition()->layers[0].end == 2);
+    const auto timed = *draft.definition();
+    CHECK(!call("effect_patch_layer", R"({"layer":"particles","changes":{"start":2}})") && *draft.definition() == timed);
+    CHECK(!call("effect_set_timeline", R"({"duration":1.5,"loop":false})") && *draft.definition() == timed);
+    CHECK(call("effect_undo") && draft.definition()->layers == initial.layers);
+    CHECK(call("effect_set_timeline", R"({"duration":2.5,"loop":true})") && reply.at("canRedo").asBool());
+    CHECK(call("effect_redo") && *draft.definition() == timed);
+    project::EffectDefinition diskTiming;
+    CHECK(project::loadEffectDefinition(root, manifest, "other", diskTiming, error) && diskTiming == initial);
+    CHECK(call("effect_save") && !draft.dirty());
+    CHECK(call("effect_close", R"({"discard":false})") && call("effect_open", R"({"asset":"other"})") &&
+          *draft.definition() == timed);
+    CHECK(call("effect_open", R"({"asset":"spark"})") && *draft.definition() == initial);
     // Structural operations share the same validation, atomic edit and history.
     const auto layerIds = [&]() {
         std::vector<std::string> ids;
