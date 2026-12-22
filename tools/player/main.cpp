@@ -454,28 +454,30 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         });
         return spheres;
     };
-    scene::MeshEntry* selection = nullptr;
-    scene::Node* selectionNode = nullptr;
-    fuhgl::render::Mesh selectionMesh;
+    // Every PickTarget is visible as a flat cylinder; the selected one is green.
+    std::map<std::string, fuhgl::render::Mesh> targetMeshes;
+    const auto paintTargets = [&] {
+        for (const auto& sphere : pickSpheres()) {
+            auto found = targetMeshes.find(sphere.id);
+            const bool fresh = found == targetMeshes.end();
+            if (fresh) found = targetMeshes.try_emplace(sphere.id).first;
+            physics::BodySettings disc;
+            disc.shape = physics::BodyShape::Cylinder;
+            disc.halfExtents = {sphere.radius, 0.4f, sphere.radius}; // thick enough for gentle slopes
+            found->second.setMeshData(runtime::PlayObjects::bodyMesh(
+                disc, sphere.id == selected ? Vec3{0.25f, 0.95f, 0.35f} : Vec3{0.62f, 0.52f, 0.34f}));
+            if (!fresh) continue;
+            auto& node = graph.root().createChild("pick-target");
+            node.translation = sphere.center + Vec3{0.f, 0.4f, 0.f};
+            node.attach<scene::MeshComponent>().addMesh(&found->second);
+        }
+    };
     const auto click = [&](float x, float y, float aspect) {
         const auto spheres = pickSpheres();
         selected = runtime::pick(strategy.eye(), strategy.rayDirection(x, y, aspect), spheres);
         const auto event = registry.create();
         registry.emplace<runtime::Picked>(event, runtime::Picked{selected});
-        if (selection) selection->mesh = nullptr;
-        for (const auto& sphere : spheres) {
-            if (sphere.id != selected) continue;
-            physics::BodySettings disc;
-            disc.shape = physics::BodyShape::Cylinder;
-            disc.halfExtents = {sphere.radius, 0.05f, sphere.radius};
-            selectionMesh.setMeshData(runtime::PlayObjects::bodyMesh(disc, {0.25f, 0.95f, 0.35f}));
-            if (!selection) {
-                selectionNode = &graph.root().createChild("selection");
-                selection = &selectionNode->attach<scene::MeshComponent>().addMesh(&selectionMesh);
-            }
-            selection->mesh = &selectionMesh;
-            selectionNode->translation = sphere.center + Vec3{0.f, 0.15f, 0.f};
-        }
+        paintTargets();
     };
     const auto menuScale = [&] { return std::max(1.f, float(window.framebufferHeight()) / 540.f); };
     const auto itemAt = [&](double x, double y) {
@@ -720,6 +722,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             strategy.start(anchor == anchors.end() ? playerNode.translation : anchor->second, view.distance);
             hasStrategy = true;
         });
+        if (hasStrategy && targetMeshes.empty()) paintTargets();
         if (!strategic()) return;
         const auto axis = [&](fuhgl::Key plus, fuhgl::Key minus) { return float(camera.isDown(plus)) - float(camera.isDown(minus)); };
         const float step = strategy.distance() * 0.8f * seconds;
