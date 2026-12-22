@@ -17,6 +17,7 @@ struct SpawnRequest {
     std::string asset; ///< manifest ID of a prefab with "npc.agent"
     std::string at;    ///< placement of the level whose position is used
     std::vector<std::string> route; ///< placements to walk to in order (TD-04); empty = prefab behaviour
+    float health = 0.f; ///< > 0: attackers can defeat it (TD-05)
 };
 
 struct DespawnRequest {
