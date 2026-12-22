@@ -386,7 +386,12 @@ std::string handleMcpLine(Session& session, const std::string& line) {
                 "makeCone, makeTorus and translated with a | b (union), a - b (difference), a & b (intersection), then call "
                 "buildMeshData(resolution, color). Use it instead of writing triangles by hand. It needs C++ engine or game "
                 "code: there is no MCP tool or prefab field for CSG yet. Guide in the engine sources: AGENTS.md and "
-                "docs/concepts/csg-meshes.md.")}});
+                "docs/concepts/csg-meshes.md. "
+                "Level of detail (LOD) also exists, in C++: for meshes makeLodMesh or buildLodChain "
+                "(#include <fuhgl/render/simplify.hpp>) with MeshComponent::addLodMesh; for landscapes physics::StreamedScene "
+                "(#include <fuhgame/physics/streamed_scene.hpp>), which the player already uses: terrain LOD is on by default, "
+                "player option --object-lod 2|3 adds buildings and plants (experimental). Do not write another LOD system. "
+                "There is no MCP tool or prefab field for LOD. Guide: docs/concepts/lod.md.")}});
     } else if (method == "ping") result = objectValue();
     else if (method == "tools/list") result = obj({{"tools", toolCatalog()}});
     else if (method == "tools/call") {

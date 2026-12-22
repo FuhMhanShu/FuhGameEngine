@@ -41,6 +41,8 @@ Die [Nachweisübersicht](traceability.md) trennt vorhandene Tests von geplanten 
 - Komplexe Formen wie NPCs entstehen bevorzugt mit der vorhandenen CSG-Funktion von
   FuhGLCore ([CSG-Meshes](concepts/csg-meshes.md), bisher nur C++). Prefab-Daten,
   MCP-Befehl und Editor-Oberfläche dafür sind offen und noch nicht terminiert.
+- Detailstufen für Meshes und Landschaften sind vorhanden ([LOD](concepts/lod.md)). Offen und
+  nicht terminiert: saubere Dächer bei Objekt-LOD, Pflanzen als Instanzen, Messung auf dem Pi.
 - Jede Etappe besitzt Tests, dokumentierte Grenzen, Akzeptanzkriterien und einen
   reproduzierbaren Demo-Lauf. Die tatsächlich unterstützten Hardware-Features werden
   gemessen; kein FPS-Versprechen ohne Messung.
