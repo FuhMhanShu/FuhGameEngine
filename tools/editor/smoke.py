@@ -29,8 +29,8 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 96
-assert {"effect_open", "effect_inspect", "effect_replace", "effect_patch_layer",
+assert len(replies[1]["result"]["tools"]) == 97
+assert {"effect_open", "effect_inspect", "effect_replace", "effect_patch_layer", "effect_set_timeline",
         "effect_undo", "effect_redo", "effect_save", "effect_close", "effect_create",
         "effect_add_layer", "effect_remove_layer", "effect_move_layer",
         "effect_preview_start", "effect_preview_stop", "effect_preview_pause", "effect_preview_step", "effect_preview_state"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
@@ -327,6 +327,51 @@ assert (preview_project / "project.json").read_bytes() == preview_manifest
 assert (preview_project / "levels/workshop.json").read_bytes() == vfx_authored
 assert (vfx_project / "effects/embers.vfx.json").read_bytes() == preview_original
 print("VFX preview: unsaved stage pixels, GUI controls, isolation and saved Player pixels passed")
+
+# C.1: time windows, global duration and loop via real GUI widgets. No
+# clipping of other layers, no writes until Save, and two visibly distinct
+# phases through the existing preview/Player renderer.
+timeline_project = destination / "vfx-timeline-demo"
+if timeline_project.exists():
+    shutil.rmtree(timeline_project)
+shutil.copytree(vfx_project, timeline_project)
+timeline_recipe = timeline_project / "effects/embers.vfx.json"
+timeline_original = timeline_recipe.read_bytes()
+timeline_manifest = (timeline_project / "project.json").read_bytes()
+timeline_page = gui_page + ["--click", "Zeitachse"]
+timeline_edits = [
+    "--effect-time", "duration", "4", "--click", "Dauer übernehmen",
+    "--effect-time", "duration", "10", "--click", "Wiederholen", "--click", "Dauer übernehmen",
+    "--effect-time", "start", "0.25", "--effect-time", "end", "2", "--click", "Zeitfenster übernehmen",
+    "--effect-layer", "glow", "--effect-time", "start", "2.5", "--effect-time", "end", "4",
+    "--click", "Zeitfenster übernehmen", "--click", "Effekt zurück", "--click", "Effekt wiederholen"]
+capture("vfx-timeline-draft", [], timeline_page + timeline_edits,
+        expect="ERROR effect_set_timeline", folder=timeline_project, size=(1120,1000))
+assert timeline_recipe.read_bytes() == timeline_original
+capture("vfx-timeline-save", [], timeline_page + timeline_edits + ["--click","Effekt speichern"],
+        expect="OK effect_save", folder=timeline_project, size=(1120,1000))
+timed = json.loads(timeline_recipe.read_bytes())
+expected_timing = json.loads(timeline_original)
+expected_timing["duration"] = 10
+expected_timing.pop("loop", None)
+expected_timing["layers"][0].update(start=.25, end=2)
+expected_timing["layers"][1].update(start=2.5, end=4)
+assert timed == expected_timing, "Timing edit changed unrelated fields"
+phase_start = ['effect_open {"asset":"embers"}', 'effect_preview_start', 'effect_preview_pause {"paused":true}']
+phase_page = ["--click","Effekte","--click","Zeitachse"]
+particles_phase = capture("vfx-timeline-editor", phase_start + ['effect_preview_step {"ticks":45}'],
+        phase_page + ["--effect-layer","sparks"], folder=timeline_project, size=(1120,1000))
+light_phase = capture("vfx-timeline-light", phase_start + ['effect_preview_step {"ticks":180}'],
+        phase_page + ["--effect-layer","glow"], folder=timeline_project, size=(1120,1000))
+assert len(particles_phase) == len(light_phase) and sum(a != b for a,b in zip(particles_phase,light_phase)) > 300
+timing_pixels, timing_log = capture_player("vfx-timeline-player",
+    ["--effect-replay","--effect","embers","-1.6","0.55","-5","--effect","magic","1.6","0.55","-5"],timeline_project)
+assert "VFX: 2 particle systems, 1 transient lights, 0 failed systems" in timing_log
+assert len(timing_pixels) == len(player_reused) and sum(a != b for a,b in zip(timing_pixels,player_reused)) > 300
+assert (timeline_project / "project.json").read_bytes() == timeline_manifest
+assert (timeline_project / "levels/workshop.json").read_bytes() == vfx_authored
+assert (vfx_project / "effects/embers.vfx.json").read_bytes() == timeline_original
+print("VFX timeline: real widgets, rejected shortening, undo/redo, separate phases and Player pixels passed")
 
 vfx_specialized = capture("vfx-emitter-editor",
                           ['game_play',

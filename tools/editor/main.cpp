@@ -77,6 +77,45 @@ std::string numberText(double value) {
     std::ostringstream out; out << std::setprecision(9) << value; return out.str();
 }
 
+/// Read-only, compact time-window diagram. The list below it provides
+/// keyboard/mouse selection of every layer; the diagram follows that selection.
+class EffectTimelineChart : public ui::Label {
+public:
+    double duration = 0.0;
+    double playhead = -1.0; ///< Negative when the preview stage is closed.
+    int selected = -1;
+    struct Row { std::string name; double start, end; };
+    std::vector<Row> rows;
+    void render(ui::Batch2D& batch, const ui::Theme& theme, float ox, float oy) const override {
+        const ui::Rect bounds{ox + rect.x, oy + rect.y, rect.w, rect.h};
+        if (bounds.w <= 0 || bounds.h <= 0 || duration <= 0) return;
+        const auto font = ui::Font{1.f};
+        const float labelWidth = bounds.w * .34f;
+        const float trackWidth = bounds.w - labelWidth;
+        const float rowHeight = bounds.h / 4.f;
+        const int first = std::clamp(selected - 1, 0, std::max(0,int(rows.size()) - 4));
+        batch.pushScissor(bounds);
+        for (int index = first; index < std::min(int(rows.size()),first + 4); ++index) {
+            const auto& row = rows[std::size_t(index)];
+            const float y = bounds.y + float(index - first) * rowHeight;
+            const auto segments = editor_effect::timeWindowFractions(duration,row.start,row.end);
+            batch.text(font,editor_style::ellipsis(row.name,font,labelWidth - 4.f),bounds.x,y + 2.f,
+                       index == selected ? theme.accent : theme.text);
+            const ui::Rect track{bounds.x + labelWidth,y + 2.f,trackWidth,std::max(1.f,rowHeight - 4.f)};
+            batch.fillRect(track,theme.controlBg);
+            if (segments[1] > segments[0])
+                batch.fillRect({track.x + track.w * segments[0],track.y,
+                    track.w * (segments[1] - segments[0]),track.h},index == selected ? theme.accent : theme.selection);
+        }
+        if (playhead >= 0.0 && std::isfinite(playhead)) {
+            const float cursor = float(std::clamp(playhead / duration,0.0,1.0));
+            const float x = bounds.x + labelWidth + cursor*trackWidth;
+            batch.fillRect({std::min(x,bounds.right()-1.f),bounds.y,1.f,bounds.h},theme.text);
+        }
+        batch.popScissor();
+    }
+};
+
 /// Real offscreen framebuffer; texture is composited into the UI viewport.
 struct Target {
     fuhgl::Framebuffer framebuffer;
@@ -341,7 +380,7 @@ public:
         buildPage_ = 4; buildGameTab(); buildJointTab(); buildJointGeometryTab(); buildServoTab(); buildBreakTab();
         buildPage_ = 5; buildPhysicsTab(); buildColliderTab(); buildMaterialTab(); buildPhysicsDebugTab(); buildPhysicsCheckTab();
         buildPage_ = 4; buildLogicTab();
-        buildPage_ = 7; buildEffectTab(); buildEffectCreateTab(); buildEffectStructureTab();
+        buildPage_ = 7; buildEffectTab(); buildEffectCreateTab(); buildEffectStructureTab(); buildEffectTimelineTab();
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
@@ -363,7 +402,7 @@ public:
         // grow in both directions but cap vertical expansion to stay compact.
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
-        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, help_, consolePanel_})
+        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -478,7 +517,7 @@ public:
         // Pages scroll below their reference height rather than squeezing rows together.
         toolBox_->minPageHeight = 460.f;
         uiRoot.layout();
-        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -948,11 +987,11 @@ public:
     }
     /// Exercise the effect list via native mouse events using stable IDs.
     bool clickEffectRow(editor_window::Input& input, const std::string& id, bool layer) {
-        if (!effectTab_->visible && !(layer && effectStructureTab_->visible)) return false;
+        if (!effectTab_->visible && !(layer && (effectStructureTab_->visible || effectTimelineTab_->visible))) return false;
         const auto& ids = layer ? effectLayerIds_ : effectAssetIds_;
         const auto found = std::find(ids.begin(),ids.end(),id);
         if (found == ids.end()) return false;
-        return clickRow(input,layer ? *(effectStructureTab_->visible ? effectStructureLayers_ : effectLayers_) : *effectAssets_,int(found-ids.begin()),"--effect-row");
+        return clickRow(input,layer ? *(effectTimelineTab_->visible ? effectTimelineLayers_ : effectStructureTab_->visible ? effectStructureLayers_ : effectLayers_) : *effectAssets_,int(found-ids.begin()),"--effect-row");
     }
     /// Scripted regression entry point: choose an actual popup row via the
     /// same native-position adapter as a child's mouse, not by setting Property.
@@ -1000,6 +1039,7 @@ public:
         if (servoTab_->visible && axis >= 3 && axis < 7) field=servoFields_[std::size_t(axis-3)];
         if (effectTab_->visible && axis >= 35 && axis < 38) field=effectFields_[std::size_t(axis-35)];
         if (effectStructureTab_->visible && axis == 38) field=effectLayerId_;
+        if (effectTimelineTab_->visible && axis >= 39 && axis < 42) field=effectTimelineFields_[std::size_t(axis-39)];
         if (!field) return false;
         if (!field->enabled || value.empty()) return false;
         revealWidget(uiRoot, *field);
@@ -1063,7 +1103,16 @@ private:
     // World generator panel (shares the inspector's place).
     ui::Panel *objectTab_ = nullptr, *generator_ = nullptr, *roomsTab_ = nullptr, *help_ = nullptr;
     static constexpr int tabCount = 8;
-    ui::Panel *effectTab_ = nullptr, *effectCreateTab_ = nullptr, *effectStructureTab_ = nullptr;
+    ui::Panel *effectTab_ = nullptr, *effectCreateTab_ = nullptr, *effectStructureTab_ = nullptr, *effectTimelineTab_ = nullptr;
+    ui::ListBox* effectTimelineLayers_ = nullptr;
+    ui::Label* effectTimelineStatus_ = nullptr;
+    ui::Checkbox* effectTimelineLoop_ = nullptr;
+    std::array<ui::LineEdit*, 3> effectTimelineFields_{}; ///< duration, selected start/end
+    ui::Button *effectTimelineOpen_ = nullptr, *effectTimelineApply_ = nullptr,
+               *effectWindowApply_ = nullptr, *effectTimelineUndo_ = nullptr,
+               *effectTimelineRedo_ = nullptr, *effectTimelineSave_ = nullptr;
+    ui::Button *effectTimelinePlay_ = nullptr, *effectTimelinePause_ = nullptr, *effectTimelineStop_ = nullptr;
+    EffectTimelineChart* effectTimelineChart_ = nullptr;
     ui::ListBox* effectStructureLayers_ = nullptr;
     ui::LineEdit* effectLayerId_ = nullptr;
     ui::Label* effectStructureStatus_ = nullptr;
@@ -1295,6 +1344,7 @@ private:
         effectTab_->visible = index == 7;
         effectCreateTab_->visible = false;
         effectStructureTab_->visible = false;
+        effectTimelineTab_->visible = false;
         if (index == 7) refreshEffectTab();
         if (index == 6) refreshGeoTab();
         colliderTab_->visible = false;
@@ -1338,13 +1388,19 @@ private:
         effectLayers_->itemHeight = 21; effectLayers_->fontScale = 1.f;
         effectLayers_->tooltip = "Wähle die Partikel-, Licht- oder andere Schicht aus.";
         effectLayers_->selected.onChanged().connect([this] { if (!refreshing_) refreshEffectFields(); });
-        effectStructureOpen_ = &button(pane,{0,169,266,25},"Schichten verwalten",[this] {
+        effectStructureOpen_ = &button(pane,{0,169,130,25},"Schichten verwalten",[this] {
             effectStructureLayers_->selected = effectLayers_->selected.get();
             effectTab_->visible = false; effectStructureTab_->visible = true;
             refreshEffectTab();
             suggestEffectLayerId();
         });
         effectStructureOpen_->tooltip = "Partikel oder Licht hinzufügen, Schichten verschieben oder entfernen.";
+        effectTimelineOpen_ = &button(pane,{136,169,130,25},"Zeitachse",[this] {
+            effectTimelineLayers_->selected = effectLayers_->selected.get();
+            effectTab_->visible = false; effectTimelineTab_->visible = true;
+            refreshEffectTab();
+        });
+        effectTimelineOpen_->tooltip = "Dauer, Wiederholung und Schichtfenster einstellen.";
         const char* labels[] = {"Stärke", "Größe", "Partikel/s"};
         const char* tips[] = {"Stärke: 0 bis 100", "Größe: 0.001 bis 1000",
                               "Geburten pro Sekunde (0 bis 1000), vor Multiplikation mit Stärke"};
@@ -1441,6 +1497,107 @@ private:
         effectStructureSave_ = &button(pane,{0,369,266,26},"Effekt speichern",[this]{ invoke("effect_save",objectJson()); });
         auto& hint = addLabel(pane,{0,403,266,55},"Reihenfolge im Rezept. Werte der Schicht unter Effekte ändern.",1.f);
         hint.wrap = true;
+    }
+    // C.1: time windows already exist in the v1 recipe and the Player.
+    // Present them without duplicating playback, validation or history.
+    void buildEffectTimelineTab() {
+        auto& pane = tabPanel("ZEITACHSE");
+        effectTimelineTab_ = &pane;
+        button(pane,{0,0,266,26},"Zurück zu Effekten",[this] {
+            effectLayers_->selected = effectTimelineLayers_->selected.get();
+            showTab(7);
+        });
+        effectTimelineStatus_ = &addLabel(pane,{0,29,266,18},"",1.f);
+        addLabel(pane,{0,50,130,20},"Dauer (s)",1.f);
+        auto& duration = pane.add<ui::LineEdit>(); effectTimelineFields_[0] = &duration;
+        duration.rect = {138,48,128,26}; duration.maxLength = 24; duration.selectAllOnFocus = true;
+        duration.tooltip = "0.001 bis 600 Sekunden; alle Schichten müssen in die Dauer passen.";
+        effectTimelineLoop_ = &pane.add<ui::Checkbox>();
+        effectTimelineLoop_->rect = {0,78,130,24}; effectTimelineLoop_->label = "Wiederholen";
+        effectTimelineLoop_->fontScale = 1.f;
+        effectTimelineApply_ = &button(pane,{136,77,130,26},"Dauer übernehmen",[this]{ applyEffectTimeline(); });
+        effectTimelineApply_->tooltip = "Dauer und Wiederholung gemeinsam übernehmen.";
+        addLabel(pane,{0,108,266,18},"Schichtfenster (0 bis Dauer)",1.f);
+        effectTimelineChart_ = &pane.add<EffectTimelineChart>();
+        effectTimelineChart_->rect = {0,130,266,80};
+        effectTimelineChart_->tooltip = "Balken: aktive Zeit; hell markiert die gewählte Schicht. Weitere Schichten in der Liste auswählen.";
+        effectTimelineLayers_ = &pane.add<ui::ListBox>();
+        effectTimelineLayers_->rect = {0,214,266,66};
+        effectTimelineLayers_->itemHeight = 21; effectTimelineLayers_->fontScale = 1.f;
+        effectTimelineLayers_->selected.onChanged().connect([this] {
+            if (!refreshing_) refreshTimelineFields(false);
+        });
+        const char* labels[] = {"Start (s)","Ende (s)"};
+        for (std::size_t index = 0; index < 2; ++index) {
+            const float y = 284.f + float(index)*29.f;
+            addLabel(pane,{0,y+3,130,18},labels[index],1.f);
+            auto& field = pane.add<ui::LineEdit>(); effectTimelineFields_[index+1] = &field;
+            field.rect = {138,y,128,26}; field.maxLength = 24; field.selectAllOnFocus = true;
+            field.tooltip = "0 <= Start < Ende <= Dauer; am Ende stoppt die Schicht.";
+        }
+        effectWindowApply_ = &button(pane,{0,344,266,26},"Zeitfenster übernehmen",[this]{ applyEffectWindow(); });
+        effectTimelineUndo_ = &button(pane,{0,374,130,26},"Effekt zurück",[this]{ invoke("effect_undo",objectJson()); });
+        effectTimelineRedo_ = &button(pane,{136,374,130,26},"Effekt wiederholen",[this]{ invoke("effect_redo",objectJson()); });
+        effectTimelineSave_ = &button(pane,{0,404,266,26},"Effekt speichern",[this]{ invoke("effect_save",objectJson()); });
+        effectTimelinePlay_ = &button(pane,{0,434,266,26},"Vorschau starten",[this]{ invoke("effect_preview_start",objectJson()); });
+        effectTimelinePause_ = &button(pane,{0,464,130,26},"Vorschau Pause",[this] {
+            command(session_.effectPreview().paused() ?
+                "effect_preview_pause {\"paused\":false}" : "effect_preview_pause {\"paused\":true}");
+        });
+        effectTimelineStop_ = &button(pane,{136,464,130,26},"Vorschau Stopp",[this]{ invoke("effect_preview_stop",objectJson()); });
+    }
+    const Json* selectedTimelineLayer() const {
+        const auto& layers = effectSnapshot_.at("definition").at("layers").arr;
+        const int row = effectTimelineLayers_->selected.get();
+        return row >= 0 && row < int(layers.size()) ? &layers[std::size_t(row)] : nullptr;
+    }
+    void refreshTimelineFields(bool full) {
+        const auto& definition = effectSnapshot_.at("definition");
+        const bool opened = !effectSnapshot_.at("asset").str.empty();
+        if (full) {
+            effectTimelineStatus_->text = opened ? effectSnapshot_.at("asset").str +
+                (effectSnapshot_.at("dirty").asBool() ? " * (Entwurf)" : " (gespeichert)") : "Kein Effekt geöffnet";
+            effectTimelineFields_[0]->enabled = effectTimelineLoop_->enabled = effectTimelineApply_->enabled = opened;
+            effectTimelineFields_[0]->text = opened ? numberText(definition.at("duration").number) : std::string{};
+            effectTimelineLoop_->checked = definition.at("loop").asBool();
+            effectTimelineUndo_->enabled = opened && effectSnapshot_.at("canUndo").asBool();
+            effectTimelineRedo_->enabled = opened && effectSnapshot_.at("canRedo").asBool();
+            effectTimelineSave_->enabled = opened && effectSnapshot_.at("dirty").asBool();
+        }
+        const auto* layer = selectedTimelineLayer();
+        const char* keys[] = {"start","end"};
+        for (std::size_t index = 0; index < 2; ++index) {
+            effectTimelineFields_[index+1]->enabled = layer != nullptr;
+            effectTimelineFields_[index+1]->text = layer ? numberText(layer->at(keys[index]).number) : std::string{};
+        }
+        effectWindowApply_->enabled = layer != nullptr;
+        effectTimelineChart_->selected = effectTimelineLayers_->selected.get();
+    }
+    void applyEffectTimeline() {
+        if (!effectTimelineApply_->enabled) return;
+        const auto& definition = effectSnapshot_.at("definition");
+        const auto& duration = definition.at("duration");
+        Json number;
+        if (!editor_effect::timingNumber(duration,numberText(duration.number),effectTimelineFields_[0]->text.get(),number)) {
+            say("Bitte eine gültige Dauer in Sekunden eingeben."); return;
+        }
+        auto args = objectJson(); args.obj["duration"] = number;
+        Json loop; loop.type = Json::Type::Bool; loop.boolean = effectTimelineLoop_->checked.get();
+        args.obj["loop"] = loop;
+        invoke("effect_set_timeline",args);
+    }
+    void applyEffectWindow() {
+        const auto* layer = selectedTimelineLayer();
+        if (!layer) return;
+        const std::array<std::string,2> displayed{numberText(layer->at("start").number),numberText(layer->at("end").number)};
+        const std::array<std::string,2> edited{effectTimelineFields_[1]->text.get(),effectTimelineFields_[2]->text.get()};
+        Json changes;
+        if (!editor_effect::timeWindowPatch(*layer,displayed,edited,changes)) {
+            say("Bitte gültige Start- und Endzeiten in Sekunden eingeben."); return;
+        }
+        if (changes.obj.empty()) return;
+        auto args = objectJson(); args.obj["layer"] = layer->at("id"); args.obj["changes"] = std::move(changes);
+        invoke("effect_patch_layer",args);
     }
     void suggestEffectLayerId() {
         for (std::size_t n = 1; n <= 65; ++n) {
@@ -1549,6 +1706,11 @@ private:
         effectPreviewPause_->enabled = preview.active();
         effectPreviewPause_->text = preview.paused() ? "Vorschau Weiter" : "Vorschau Pause";
         effectPreviewStop_->enabled = preview.open();
+        effectTimelinePlay_->enabled = effectPreviewStart_->enabled;
+        effectTimelinePause_->enabled = effectPreviewPause_->enabled;
+        effectTimelinePause_->text = preview.paused() ? "Vorschau Weiter" : "Vorschau Pause";
+        effectTimelineStop_->enabled = preview.open();
+        effectTimelineChart_->playhead = preview.open() ? preview.elapsed() : -1.0;
         focusView_->enabled = !preview.open() && !session_.selection().empty();
     }
     void refreshEffectTab() {
@@ -1558,7 +1720,7 @@ private:
         const int assetRow = effectAssets_->selected.get();
         const std::string previousAsset = assetRow >= 0 && assetRow < int(effectAssetIds_.size()) ?
             effectAssetIds_[std::size_t(assetRow)] : std::string{};
-        const int layerRow = (effectStructureTab_->visible ? effectStructureLayers_ : effectLayers_)->selected.get();
+        const int layerRow = (effectTimelineTab_->visible ? effectTimelineLayers_ : effectStructureTab_->visible ? effectStructureLayers_ : effectLayers_)->selected.get();
         const std::string previousLayer = layerRow >= 0 && layerRow < int(effectLayerIds_.size()) ?
             effectLayerIds_[std::size_t(layerRow)] : std::string{};
         const std::string oldDraft = effectSnapshot_.at("asset").str;
@@ -1590,6 +1752,17 @@ private:
         effectStructureLayers_->items = effectLayers_->items;
         effectStructureLayers_->selected = effectLayers_->selected.get();
         effectStructureOpen_->enabled = opened;
+        effectTimelineOpen_->enabled = opened;
+        effectTimelineLayers_->items.clear();
+        effectTimelineChart_->rows.clear();
+        effectTimelineChart_->duration = effectSnapshot_.at("definition").at("duration").asNumber();
+        for (const auto& layer : effectSnapshot_.at("definition").at("layers").arr) {
+            const double start = layer.at("start").number, end = layer.at("end").number;
+            effectTimelineLayers_->items.push_back(layer.at("id").str + "  " + numberText(start) + "-" + numberText(end) + " s");
+            effectTimelineChart_->rows.push_back({layer.at("id").str,start,end});
+        }
+        effectTimelineLayers_->selected = effectLayers_->selected.get();
+        refreshTimelineFields(true);
         refreshStructureButtons();
         effectUndo_->enabled = opened && effectSnapshot_.at("canUndo").asBool();
         effectRedo_->enabled = opened && effectSnapshot_.at("canRedo").asBool();
@@ -4572,6 +4745,7 @@ private:
         if (name == "effect_create") return "Vorlage als neues Rezept angelegt. Projekt speichern.";
         if (name == "effect_open") return "Effekt geöffnet: " + result.at("asset").str;
         if (name == "effect_add_layer" || name == "effect_remove_layer" || name == "effect_move_layer") return "Schichtliste geändert. Effekt speichern, um die Änderung zu behalten.";
+        if (name == "effect_set_timeline") return "Dauer und Wiederholung geändert. Zeitfenster bleiben unverändert.";
         if (name == "effect_patch_layer") return "Schicht geändert. Effekt speichern, um die Änderung im Spiel zu sehen.";
         if (name == "effect_undo") return "Effektänderung rückgängig gemacht.";
         if (name == "effect_redo") return "Effektänderung wiederholt.";
@@ -4619,7 +4793,7 @@ private:
         refreshBreaks();
         refreshPhysics();
         refreshLogic();
-        if (effectTab_->visible || effectStructureTab_->visible) refreshEffectTab();
+        if (effectTab_->visible || effectStructureTab_->visible || effectTimelineTab_->visible) refreshEffectTab();
         Json info; std::string error;
         assets_->items.clear(); assetIds_.clear();
         const auto& world = session_.level().world;
@@ -4864,7 +5038,7 @@ int main(int argc, char** argv) {
                      "       [--effect-cache] [--size WIDTH HEIGHT] [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL]\n"
                      "       [--room N] [--rule N] [--view-click X Y] [--view-orbit DX DY] [--view-pan DX DY] [--view-zoom STEPS]\n"
                      "       [--joint-select first|second|kind|axis|pivot|motor|servo-joint|servo-trigger|servo-phase ROW] [--joint-offset X|Y|Z VALUE] [--servo-value target|speed|effort|rule VALUE] [--spring-value stiffness|damping|equilibrium VALUE] [--break-value force|torque VALUE] [--body-value mass|bounce|friction VALUE]\n"
-                     "       [--effect-asset ID] [--effect-layer ID] [--effect-layer-id ID] [--effect-value intensity|size|rate VALUE] (screenshot only)\n"
+                     "       [--effect-asset ID] [--effect-layer ID] [--effect-layer-id ID] [--effect-value intensity|size|rate VALUE] [--effect-time duration|start|end VALUE] (screenshot only)\n"
                      "       [--object-click ID] [--gizmo-drag X|Y|Z|Alle AMOUNT] [--gizmo-cancel X|Y|Z|Alle AMOUNT]  OR  --mcp PROJECT_DIR [--effect-cache]\n"
                      "       [--resize-from WINDOW_W WINDOW_H FRAMEBUFFER_W FRAMEBUFFER_H] (repeatable, screenshot only)\n"
                      "Without PROJECT_DIR the start screen creates or opens a project.\n";
@@ -4931,6 +5105,12 @@ int main(int argc, char** argv) {
             const auto found = std::find(names.begin(),names.end(),argv[i+1]);
             if (found == names.end()) return 2;
             clicks.push_back({11,argv[i+2],float(35+int(found-names.begin()))}); i+=2;
+        }
+        else if (arg == "--effect-time" && i+2 < argc) {
+            const std::array<std::string,3> names{"duration","start","end"};
+            const auto found = std::find(names.begin(),names.end(),argv[i+1]);
+            if (found == names.end()) return 2;
+            clicks.push_back({11,argv[i+2],float(39+int(found-names.begin()))}); i+=2;
         }
         else if(arg=="--object-click" && i+1<argc) clicks.push_back({9,argv[++i]});
         else if(arg=="--joint-select" && i+2<argc) {

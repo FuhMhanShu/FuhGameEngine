@@ -132,6 +132,7 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `command_undo`, `command_redo` | Dokumentzustand und Auswahl rückgängig/wiederherstellen |
 | `command_history` | Undo-Tiefe, Execute-/Undo-/Redo-Log, Replay-Datensätze |
 | `game_play`, `game_stop` | Isolierte Play-Sitzung des aktuellen (auch ungespeicherten) Levels starten/beenden; ohne Welt auf flachem Boden |
+| `effect_set_timeline` | `{"duration":10,"loop":false}`: Dauer und Loop gemeinsam ändern, bestehende Schichtfenster bleiben unverändert. Zeitfenster mit `effect_patch_layer` bearbeiten. |
 | `effect_open`, `effect_inspect`, `effect_patch_layer`, `effect_replace` | Registriertes VFX-Rezept als isolierten Entwurf öffnen, lesen und validiert bearbeiten. |
 | `effect_create {id,name,template}` | Erstellt ein neues Rezept aus `fire` oder `sparks` in `effects/`; sichere, getrennte Datei, undo-fähige Registrierung; danach `project_save` vor `effect_open`. |
 | `effect_undo`, `effect_redo`, `effect_save`, `effect_close` | Rezept-Historie, explizit speichern oder bewusst schließen ([Tutorial 33](../tutorials/33-effekt-bearbeiten.md)). |

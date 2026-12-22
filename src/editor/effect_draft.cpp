@@ -112,6 +112,15 @@ bool EffectDraft::call(const std::filesystem::path& root, const Manifest& manife
         if (assetId_.empty()) return fail(error, "Open a registered effect first");
         if (tool == "effect_replace" && exactFields(args, {"definition"}) && args.at("definition").isObject()) {
             if (!edit(root, manifest, args.at("definition"), error)) return false;
+        } else if (tool == "effect_set_timeline" && exactFields(args, {"duration", "loop"}) &&
+                   args.at("duration").isNumber() && args.at("loop").isBool()) {
+            // Keep every authored window exactly as written. In particular,
+            // shortening the duration must not silently trim or delete layers.
+            Json document;
+            if (!documentJson(definition_, document, error)) return false;
+            document.obj["duration"] = args.at("duration");
+            document.obj["loop"] = args.at("loop");
+            if (!edit(root, manifest, document, error)) return false;
         } else if (tool == "effect_patch_layer" && exactFields(args, {"layer", "changes"}) &&
                    args.at("layer").isString() && args.at("changes").isObject()) {
             Json document;

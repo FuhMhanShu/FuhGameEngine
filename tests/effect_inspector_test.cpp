@@ -25,6 +25,19 @@ int main() {
     CHECK(patch.size() == 1 && patch.at("color").arr.size() == 4 &&
           patch.at("color").arr[1].number == 1 && patch.at("color").arr[3].number == 0.22);
     CHECK(colorPatch(Json{},1,0,0).at("color").arr[3].number == 1);
+    Json timedLayer, timing;
+    CHECK(io::parseJson(R"({"start":0.1234567890123,"end":2})",timedLayer));
+    CHECK(timingNumber(timedLayer.at("start"),"0.123456789","0.123456789",timing) &&
+          timing.number == timedLayer.at("start").number);
+    CHECK(timeWindowPatch(timedLayer,{"0.123456789","2"},{"0.123456789","3"},patch) &&
+          patch.size() == 1 && patch.at("end").number == 3 && !patch.contains("start"));
+    const auto previousTimePatch = io::writeJson(patch);
+    CHECK(!timeWindowPatch(timedLayer,{"0.123456789","2"},{"1","bad"},patch) &&
+          io::writeJson(patch) == previousTimePatch);
+    CHECK((timeWindowFractions(8,2,6) == std::array<float,2>{.25f,.75f}));
+    CHECK((timeWindowFractions(8,-1,9) == std::array<float,2>{0.f,1.f}));
+    CHECK((timeWindowFractions(0,0,1) == std::array<float,2>{0.f,0.f}));
+    CHECK((timeWindowFractions(8,4,4) == std::array<float,2>{0.f,0.f}));
     std::cout << "Effect inspector numeric and palette patches: " << (failures ? "failed" : "passed") << '\n';
     return failures ? 1 : 0;
 }
