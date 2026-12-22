@@ -148,6 +148,20 @@ bool EffectPool::stop(EffectHandle handle) noexcept {
     return true;
 }
 
+std::size_t EffectPool::stopByAsset(std::string_view assetId) noexcept {
+    const auto recipe = recipes_.find(assetId);
+    if (recipe == recipes_.end()) return 0;
+    std::size_t stopped = 0;
+    for (std::size_t index = 0; index < capacity_; ++index) {
+        if (slots_[index].recipe == recipe->second) {
+            stopLayers(index);
+            retire(index);
+            ++stopped;
+        }
+    }
+    return stopped;
+}
+
 void EffectPool::clear() noexcept {
     for (std::size_t index = 0; index < capacity_; ++index)
         if (slots_[index].recipe) {

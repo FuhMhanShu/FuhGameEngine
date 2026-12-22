@@ -53,16 +53,17 @@ bool idField(const Json& value, const char* name, std::string& output, const std
 }
 
 /// Which action fields are used: target (and what it names), value, text.
-struct ActionShape { char target; bool value; bool text; };
-// target: 'v' variable, 't' timer, 'p' placement, 'j' joint, 'i' item, 'l' level, 0 none.
+struct ActionShape { char target; bool value; bool text; bool at; };
+// target: 'v' variable, 't' timer, 'p' placement, 'j' joint, 'i' item, 'l' level, 'e' effect, 's' sound, 0 none.
 const std::map<std::string, ActionShape>& actionShapes() {
     static const std::map<std::string, ActionShape> shapes{
-        {"set", {'v', true, false}}, {"add", {'v', true, false}}, {"message", {0, false, true}},
-        {"timer_start", {'t', false, false}}, {"timer_stop", {'t', false, false}},
-        {"win", {0, false, true}}, {"lose", {0, false, true}},
-        {"hide", {'p', false, false}}, {"show", {'p', false, false}}, {"teleport", {'p', false, false}},
-        {"servo", {'j', true, false}}, {"item_give", {'i', true, false}}, {"item_take", {'i', true, false}},
-        {"level_load", {'l', false, false}}};
+        {"set", {'v', true, false, false}}, {"add", {'v', true, false, false}}, {"message", {0, false, true, false}},
+        {"timer_start", {'t', false, false, false}}, {"timer_stop", {'t', false, false, false}},
+        {"win", {0, false, true, false}}, {"lose", {0, false, true, false}},
+        {"hide", {'p', false, false, false}}, {"show", {'p', false, false, false}}, {"teleport", {'p', false, false, false}},
+        {"servo", {'j', true, false, false}}, {"item_give", {'i', true, false, false}}, {"item_take", {'i', true, false, false}},
+        {"level_load", {'l', false, false, true}}, {"effect", {'e', false, false, true}}, {"effect_stop", {'e', false, false, false}},
+        {"sound", {'s', false, false, true}}};
     return shapes;
 }
 bool placementEvent(const std::string& e) {
@@ -142,7 +143,7 @@ Json logicRuleJson(const LogicRule& rule) {
             if (shape->second.target) a.obj["target"] = stringValue(action.target);
             if (shape->second.value) a.obj["value"] = numberValue(action.value);
             if (shape->second.text && !action.text.empty()) a.obj["text"] = stringValue(action.text);
-            if (action.kind == "level_load" && !action.at.empty()) a.obj["at"] = stringValue(action.at);
+            if (shape->second.at && !action.at.empty()) a.obj["at"] = stringValue(action.at);
         }
         actions.arr.push_back(std::move(a));
     }
@@ -249,13 +250,13 @@ bool parseLogicRule(const Json& value, LogicRule& output, std::string& error) {
         if (shape == actionShapes().end())
             return fail(error, what + ": unknown action " + action.kind +
                 " (set, add, message, timer_start, timer_stop, win, lose, hide, show, teleport, servo, item_give, "
-                "item_take, level_load)");
+                "item_take, level_load, effect, effect_stop, sound)");
         const auto& s = shape->second;
         std::vector<const char*> allowed{"do"}, required;
         if (s.target) { allowed.push_back("target"); required.push_back("target"); }
         if (s.value) { allowed.push_back("value"); required.push_back("value"); }
         if (s.text) allowed.push_back("text");
-        if (action.kind == "level_load") allowed.push_back("at");
+        if (s.at) allowed.push_back("at");
         for (const auto& member : item.obj) {
             bool known = false;
             for (const auto* name : allowed) known = known || member.first == name;
@@ -269,7 +270,7 @@ bool parseLogicRule(const Json& value, LogicRule& output, std::string& error) {
             action.value = item.at("value").number;
         }
         if (s.text && !optionalText(item, "text", action.text, what, error)) return false;
-        if (item.contains("at") && !idField(item, "at", action.at, what + " action level_load", error)) return false;
+        if (item.contains("at") && !idField(item, "at", action.at, what + " action " + action.kind, error)) return false;
         if (action.kind == "message" && action.text.empty()) return fail(error, what + ": message needs text");
         result.actions.push_back(std::move(action));
     }
@@ -418,7 +419,13 @@ bool validateLevelLogic(const LevelLogic& logic, const LogicScope& scope, std::s
                 if (scope.levels && !scope.levels->count(a.target))
                     return fail(error, what + "\"" + a.target + "\" is not a playable level of this project");
                 if (!a.at.empty() && !validId(a.at)) return fail(error, what + "level_load at must be a placement ID");
-            } else if (!a.at.empty()) return fail(error, what + "only level_load has \"at\"");
+            } else if (kind == 'e') {
+                if (!validId(a.target)) return fail(error, what + a.kind + " needs an effect asset ID");
+                if (!a.at.empty() && !validId(a.at)) return fail(error, what + a.kind + " at must be a placement ID");
+            } else if (kind == 's') {
+                if (!validId(a.target)) return fail(error, what + "sound needs a sound asset ID");
+                if (!a.at.empty() && !validId(a.at)) return fail(error, what + "sound at must be a placement ID");
+            } else if (!a.at.empty()) return fail(error, what + "only level_load, effect and sound have \"at\"");
             if (!std::isfinite(a.value) || std::abs(a.value) > valueLimit) return fail(error, what + "bad action value");
             if (a.kind == "message" && !validText(a.text, LevelLogic::maxText)) return fail(error, what + "message needs text");
             if (!a.text.empty() && !validText(a.text, LevelLogic::maxText)) return fail(error, what + "bad text");
@@ -488,6 +495,9 @@ std::string describeLogicRule(const LogicRule& rule) {
         else if (a.kind == "item_give") out += number(a.value) + " × \"" + a.target + "\" bekommen";
         else if (a.kind == "item_take") out += number(a.value) + " × \"" + a.target + "\" abgeben";
         else if (a.kind == "level_load") out += "Level \"" + a.target + "\" laden" + (a.at.empty() ? "" : " (bei \"" + a.at + "\")");
+        else if (a.kind == "effect") out += "Effekt \"" + a.target + "\" starten" + (a.at.empty() ? "" : " (bei \"" + a.at + "\")");
+        else if (a.kind == "effect_stop") out += "Effekt \"" + a.target + "\" stoppen";
+        else if (a.kind == "sound") out += "Klang \"" + a.target + "\" abspielen" + (a.at.empty() ? "" : " (bei \"" + a.at + "\")");
         else out += a.kind;
     }
     if (rule.once) out += " (nur einmal)";

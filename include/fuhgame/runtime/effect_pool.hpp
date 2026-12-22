@@ -93,6 +93,8 @@ public:
     /// capacity exhaustion), output is unchanged and no layer event is emitted.
     bool start(std::string_view id, EffectPosition position, EffectHandle& output, std::string& error);
     bool stop(EffectHandle handle) noexcept;
+    /// Stop every active instance of the given asset ID. Returns the number stopped.
+    std::size_t stopByAsset(std::string_view assetId) noexcept;
     bool move(EffectHandle handle, EffectPosition position) noexcept;
     /// Explicit teardown for level change or preview reset. Emits one Stop for
     /// every active layer, keeps recipe cache and handle generations.

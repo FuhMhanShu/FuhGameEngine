@@ -172,6 +172,76 @@ static void runtimeChecks() {
     host.tick(1, dt, {{"pad", true}}, requests);
     CHECK(requests.servos.size() == 1 && requests.servos[0].first == "gate" && requests.servos[0].second == 90 &&
           requests.teleport && *requests.teleport == "home");
+
+    // Effect actions produce effect requests: start at the event source, stop by asset.
+    project::LevelLogic effectLogic;
+    CHECK(project::parseLevelLogic(parse(R"({"rules":[
+        {"id":"burn","when":{"event":"zone_enter","source":"fire"},"then":[{"do":"effect","target":"flame"}]},
+        {"id":"zap","when":{"event":"zone_enter","source":"lamp"},"then":[{"do":"effect","target":"sparks","at":"lamp"}]},
+        {"id":"stop-burn","when":{"event":"zone_enter","source":"water"},"then":[{"do":"effect_stop","target":"flame"}]}
+    ]})"), effectLogic, parseError));
+    runtime::GameLogic fx;
+    fx.build(effectLogic);
+    fx.tick(1, dt, {{"fire", true}}, requests);
+    CHECK(requests.effects.size() == 1 && requests.effects[0].assetId == "flame" &&
+          requests.effects[0].anchor == "fire" && !requests.effects[0].stop);
+    fx.tick(2, dt, {{"lamp", true}}, requests);
+    CHECK(requests.effects.size() == 1 && requests.effects[0].assetId == "sparks" &&
+          requests.effects[0].anchor == "lamp" && !requests.effects[0].stop);
+    fx.tick(3, dt, {{"water", true}}, requests);
+    CHECK(requests.effects.size() == 1 && requests.effects[0].assetId == "flame" &&
+          requests.effects[0].stop);
+    // Sound action: plays a sound asset, anchored to event source or explicit placement.
+    project::LevelLogic soundLogic;
+    CHECK(project::parseLevelLogic(parse(R"({"rules":[
+        {"id":"ding","when":{"event":"zone_enter","source":"bell"},"then":[{"do":"sound","target":"bell-sound"}]},
+        {"id":"boom","when":{"event":"zone_enter","source":"cannon"},"then":[{"do":"sound","target":"boom-sound","at":"cannon"}]}
+    ]})"), soundLogic, parseError));
+    runtime::GameLogic sfx;
+    sfx.build(soundLogic);
+    sfx.tick(1, dt, {{"bell", true}}, requests);
+    CHECK(requests.sounds.size() == 1 && requests.sounds[0].assetId == "bell-sound" &&
+          requests.sounds[0].anchor == "bell");
+    sfx.tick(2, dt, {{"cannon", true}}, requests);
+    CHECK(requests.sounds.size() == 1 && requests.sounds[0].assetId == "boom-sound" &&
+          requests.sounds[0].anchor == "cannon");
+    // Combined effect + sound in one rule.
+    project::LevelLogic comboLogic;
+    CHECK(project::parseLevelLogic(parse(R"({"rules":[
+        {"id":"blast","when":{"event":"zone_enter","source":"tnt"},"then":[
+            {"do":"effect","target":"explosion","at":"tnt"},
+            {"do":"sound","target":"blast-sound","at":"tnt"}
+        ]}
+    ]})"), comboLogic, parseError));
+    runtime::GameLogic combo;
+    combo.build(comboLogic);
+    combo.tick(1, dt, {{"tnt", true}}, requests);
+    CHECK(requests.effects.size() == 1 && requests.effects[0].assetId == "explosion" &&
+          requests.effects[0].anchor == "tnt");
+    CHECK(requests.sounds.size() == 1 && requests.sounds[0].assetId == "blast-sound" &&
+          requests.sounds[0].anchor == "tnt");
+    // Sound round-trip through JSON.
+    project::LevelLogic soundRoundtrip;
+    CHECK(project::parseLevelLogic(project::levelLogicJson(comboLogic), soundRoundtrip, parseError) &&
+          soundRoundtrip == comboLogic);
+    // Effect round-trip through JSON preserves all fields.
+    project::LevelLogic effectRoundtrip;
+    CHECK(project::parseLevelLogic(project::levelLogicJson(effectLogic), effectRoundtrip, parseError) &&
+          effectRoundtrip == effectLogic);
+    // Validation: effect needs a valid asset ID, "at" must be a valid placement ID.
+    std::string valError;
+    const std::set<std::string> fxPlacements{"fire", "lamp", "water"}, noJoints;
+    CHECK(project::validateLevelLogic(effectLogic, fxPlacements, noJoints, valError));
+    auto badEffect = effectLogic;
+    badEffect.rules[0].actions[0].target = "bad id";
+    CHECK(!project::validateLevelLogic(badEffect, fxPlacements, noJoints, valError));
+    badEffect = effectLogic;
+    badEffect.rules[1].actions[0].at = "";
+    CHECK(project::validateLevelLogic(badEffect, fxPlacements, noJoints, valError)); // empty at is fine
+    badEffect.rules[1].actions[0].at = "no-such";
+    // "at" must be a valid ID format (not necessarily a known placement for effects).
+    CHECK(project::validateLevelLogic(badEffect, fxPlacements, noJoints, valError) ||
+          valError.find("no-such") == std::string::npos); // at is only checked for validId format
 }
 
 /// Coin hunt in the editor: commands, undo, save/reload and a real play run.

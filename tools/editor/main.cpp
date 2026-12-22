@@ -2279,10 +2279,12 @@ private:
                                  "Gefangen: Figur berührt dich = verloren",
                                  "Aufheben: Zone gibt Gegenstand (Text)", "Tür: E öffnet mit Gegenstand (Text)",
                                  "Ausgang: E = Level (Text = Level-ID)", "Leben: Zone schadet Zahl je Sekunde",
-                                 "Heiltrank: Taste heilt Zahl Leben"};
+                                 "Heiltrank: Taste heilt Zahl Leben",
+                                 "Effekt: Zone startet Effekt (Asset)", "Sound: Zone spielt Klang (Asset)"};
         logicTemplate_->selected = 0;
         logicTemplate_->tooltip = "Für Zonen-Vorlagen erst eine Auslöser-Zone, für \"Gefangen\" eine Figur in der Szene auswählen.\n"
-                                  "Gegenstände, Leben und Heiltrank gelten im ganzen Spiel (game.json, sofort gespeichert).";
+                                  "Gegenstände, Leben und Heiltrank gelten im ganzen Spiel (game.json, sofort gespeichert).\n"
+                                  "Effekt/Sound: Unten das Asset aus der Liste wählen (Kategorie effekte/ton im Manifest).";
         addLabel(g,{0,328,44,18},"Text",1.f);
         logicText_ = &g.add<ui::LineEdit>(); logicText_->rect = {46,324,220,26}; logicText_->maxLength = 120;
         logicText_->text = std::string("Geschafft!"); logicText_->selectAllOnFocus = true;
@@ -2291,9 +2293,13 @@ private:
         logicNumber_ = &g.add<ui::LineEdit>(); logicNumber_->rect = {46,356,80,26}; logicNumber_->maxLength = 8;
         logicNumber_->text = std::string("3"); logicNumber_->selectAllOnFocus = true;
         logicNumber_->tooltip = "Punkte für \"Punkte-Ziel\", Sekunden für \"Countdown\"";
-        button(g,{132,356,134,26},"Hinzufügen",[this] { addLogicTemplate(); })
+        addLabel(g,{0,392,44,18},"Asset",1.f);
+        logicAsset_ = &g.add<editor_style::ComboBox>(); logicAsset_->rect = {46,388,220,26}; logicAsset_->itemHeight = 20;
+        logicAsset_->fontScale = 1.f;
+        logicAsset_->tooltip = "Effekt- oder Sound-Asset aus dem Projekt (Kategorie effekte/ton).";
+        button(g,{132,416,134,26},"Hinzufügen",[this] { addLogicTemplate(); })
             .tooltip = "Fügt die Regel hinzu. Ein Klick auf Rückgängig nimmt alles wieder weg.";
-        logicValues_ = &g.add<ui::TextArea>(); logicValues_->rect = {0,392,266,90};
+        logicValues_ = &g.add<ui::TextArea>(); logicValues_->rect = {0,448,266,34};
         logicValues_->readOnly = true; logicValues_->fontScale = 1.f;
     }
     static std::string jsonText(const std::string& text) {
@@ -2314,6 +2320,19 @@ private:
                     logicLevel_->items.push_back("Level " + level.at("id").str);
                 }
             logicLevel_->selected = logicLevelIds_.empty() ? -1 : open;
+        }
+        if (logicAsset_) { // effect and sound assets of the project
+            logicAssetIds_.clear(); logicAsset_->items.clear();
+            Json assets; std::string ignored;
+            const int kind = logicTemplate_ ? logicTemplate_->selected.get() : 0;
+            const char* category = (kind == 12) ? "effekte" : (kind == 13) ? "ton" : "effekte";
+            if (session_.console(std::string("asset_list {\"category\":\"") + category + "\"}", assets, ignored))
+                for (const auto& asset : assets.at("assets").arr)
+                    if (asset.contains("id") && asset.at("id").isString()) {
+                        logicAssetIds_.push_back(asset.at("id").str);
+                        logicAsset_->items.push_back(asset.at("id").str);
+                    }
+            logicAsset_->selected = logicAssetIds_.empty() ? -1 : 0;
         }
         const auto& logic = session_.level().logic;
         const int old = logicRules_->selected.get();
@@ -2354,6 +2373,26 @@ private:
         double number = 0;
         try { number = std::stod(logicNumber_->text.get()); } catch (...) { number = -1; }
         if ((kind == 3 || kind == 4 || kind == 10 || kind == 11) && !(number > 0 && number <= 86400)) { say("Gib bei \"Zahl\" eine Zahl über 0 ein."); return; }
+        if ((kind == 12 || kind == 13)) {
+            if (!isZone) { say("Wähle zuerst eine Auslöser-Zone in der Szene aus (Reiter \"Spiel\": Auslöser-Zone)."); return; }
+            const int assetRow = logicAsset_->selected.get();
+            if (assetRow < 0 || assetRow >= int(logicAssetIds_.size())) { say("Lege zuerst ein Asset an (Reiter \"Dinge\" oder Effekt-Editor)."); return; }
+            const std::string assetId = logicAssetIds_[std::size_t(assetRow)];
+            const auto& logic0 = session_.level().logic;
+            std::vector<std::string> steps;
+            const std::string enter = "{\"event\":\"zone_enter\",\"source\":" + jsonText(zone) + "}";
+            if (kind == 12)
+                steps.push_back("{\"tool\":\"logic_set_rule\",\"arguments\":{\"rule\":{\"id\":\"fx-" + zone + "\",\"when\":" + enter +
+                                ",\"then\":[{\"do\":\"effect\",\"target\":" + jsonText(assetId) + ",\"at\":" + jsonText(zone) + "}]}}}");
+            else
+                steps.push_back("{\"tool\":\"logic_set_rule\",\"arguments\":{\"rule\":{\"id\":\"snd-" + zone + "\",\"when\":" + enter +
+                                ",\"then\":[{\"do\":\"sound\",\"target\":" + jsonText(assetId) + ",\"at\":" + jsonText(zone) + "}]}}}");
+            std::string batch = "command_batch {\"label\":\"Spielregel\",\"commands\":[";
+            for (std::size_t i = 0; i < steps.size(); ++i) batch += (i ? "," : "") + steps[i];
+            batch += "]}";
+            if (command(batch)) say("Neue Regel hinzugefügt. Zum Ausprobieren oben auf \"Spielen\" klicken.");
+            return;
+        }
         // Game-wide parts (items, health) go to game.json first: they are saved at once.
         const auto slug = [](const std::string& label) {
             std::string id;
@@ -3851,6 +3890,8 @@ private:
     ui::TextArea *logicRuleText_ = nullptr, *logicValues_ = nullptr;
     editor_style::ComboBox* logicTemplate_ = nullptr;
     editor_style::ComboBox* logicLevel_ = nullptr;
+    editor_style::ComboBox* logicAsset_ = nullptr;
+    std::vector<std::string> logicAssetIds_;
     std::vector<std::string> logicLevelIds_;
     ui::LineEdit *logicText_ = nullptr, *logicNumber_ = nullptr;
     std::vector<std::string> logicRuleIds_;

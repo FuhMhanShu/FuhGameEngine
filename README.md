@@ -41,6 +41,18 @@ Im Editor hilft dir jederzeit der Knopf **Hilfe** oben rechts.
 | [25](docs/tutorials/25-spielstaende.md) | Spielstände speichern und laden |
 | [26](docs/tutorials/26-figuren.md) | Wachen, Jäger und Wächter, die dich suchen |
 | [27](docs/tutorials/27-weitergeben.md) | Dein Spiel als Ordner weitergeben, der ohne Editor läuft |
+| [28](docs/tutorials/28-mehrere-level.md) | Mehrere Level, Gegenstände und Leben |
+| [29](docs/tutorials/29-effekte-ausprobieren.md) | Partikeleffekte und Licht ausprobieren |
+| [30](docs/tutorials/30-feuer-rauch-regen.md) | Feuer, Rauch und Regen |
+| [31](docs/tutorials/31-effekt-assets.md) | Effekt-Assets und der Importcache |
+| [32](docs/tutorials/32-effekt-pool.md) | Effekte mehrfach starten |
+| [33](docs/tutorials/33-effekt-bearbeiten.md) | Effekte bearbeiten und speichern |
+| [34](docs/tutorials/34-effekt-inspektor.md) | Effekte ohne Befehle bearbeiten |
+| [35](docs/tutorials/35-effekt-vorlagen.md) | Eigene Effekte aus Vorlagen |
+| [36](docs/tutorials/36-effekt-schichten.md) | Eigene Effektschichten bauen |
+| [37](docs/tutorials/37-effekt-vorschau.md) | Effekte live ausprobieren |
+| [38](docs/tutorials/38-effekt-zeitachse.md) | Effekte in Phasen aufteilen |
+| [39](docs/tutorials/39-effekt-scrubbing.md) | Zu einer Effektphase springen |
 | [Glossar](docs/tutorials/glossar.md) | Was bedeutet welches Wort? |
 
 Alle Seiten im Überblick: [Dokumentation](docs/README.md).

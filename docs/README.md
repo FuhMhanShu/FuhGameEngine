@@ -50,6 +50,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 
 - [Entwickler-Seite](entwickler.md) – bauen, prüfen, Engine-Bausteine, Player
 - [Editor-Konzept](concepts/editor.md) – alle Befehle, Datenfluss, Play-Sitzung, Geo-Import
+- [Fenster und Oberflächenbasis](concepts/editor-window.md) – Koordinaten, Resize/HiDPI, responsive Retro-Bedienelemente
 - [Editor-Kamera](concepts/editor-camera.md) – Bedienung, Architektur, Tests und Screenshots
 - [Direkte Objektbearbeitung](concepts/editor-gizmos.md) – Auswahl, Griffe, Raster, Undo und Screenshots
 - [3D-Physik-Ausbau](concepts/physics-engine.md) – Architektur, Bedienung und Abnahmestufen
