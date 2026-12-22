@@ -3,6 +3,8 @@
 // world (terrain, water, roads, buildings) with project::generateLevelWorld,
 // its modular dungeon with project::generateLevelDungeon, or flat ground for a
 // level without one (runtime::buildPlayWorld).
+#include "high_quality.hpp"
+
 #include <fuhgame/entity/scene_binding.hpp>
 #include <fuhgame/host/desktop.hpp>
 #include <fuhgame/entity/system_schedule.hpp>
@@ -67,6 +69,7 @@ public:
             for (int x = 0; x < width; ++x) file.write(reinterpret_cast<const char*>(&data[(std::size_t(y) * width + x) * 4]), 3);
         return bool(file);
     }
+    fuhgl::Framebuffer& target() { return target_; }
     bool hasDepth(int width, int height) const {
         bind();
         std::vector<float> depths(static_cast<std::size_t>(width) * height, 1.f);
@@ -98,7 +101,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
              const project::LevelDocument& level, const fuhglgraphics::procedural::GeneratedWorld& world,
              const project::LevelDungeonContent& dungeon, bool isDungeon, bool once, const std::string& screenshot, bool& restart,
              const runtime::SaveGame* pending, bool& loadRequested, bool showTitle, const std::string& menuShot, GameRun& run, const std::vector<EffectPreview>& previews,
-             const project::NativeModuleCatalog& moduleCatalog) {
+             const project::NativeModuleCatalog& moduleCatalog, fuhgame::host::HighQuality* high, int benchmarkFrames) {
     std::string error;
     restart = loadRequested = false;
     run.next.reset();
@@ -617,8 +620,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
 
     auto& renderer = application.renderer();
     renderer.clearLights(); // a restart builds the level again in the same window
-    renderer.setClearColor(isDungeon ? Vec3{0.06f, 0.07f, 0.09f} : Vec3{0.55f, 0.68f, 0.82f});
-    renderer.setAmbient(isDungeon ? Vec3{0.26f, 0.25f, 0.24f} : Vec3{0.35f, 0.35f, 0.35f});
+    const Vec3 clearColor = isDungeon ? Vec3{0.06f, 0.07f, 0.09f} : Vec3{0.55f, 0.68f, 0.82f};
+    const Vec3 ambient = isDungeon ? Vec3{0.26f, 0.25f, 0.24f} : Vec3{0.35f, 0.35f, 0.35f};
+    renderer.setClearColor(clearColor);
+    renderer.setAmbient(ambient);
     renderer.addLight(fuhgl::render::Light::directional({0.4f, -1.f, -0.3f}, {1.f, 0.95f, 0.85f}, isDungeon ? 0.75f : 1.3f));
     {
         // Torches, lamps and lit period props: the 60 nearest to the spawn (renderer limit 64).
@@ -643,6 +648,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     if (once && !probe.create(960, 540)) return 1;
     scene::FrameData frame;
     bool rendered = false;
+    std::vector<double> frameTimes; // --benchmark: milliseconds per finished frame
+    double lastFrameMs = 0.0;
+    auto frameStart = std::chrono::steady_clock::now();
     application.run([&](double seconds) { if (!once) update(seconds); }, [&](int width, int height, double) {
         if (streaming && !streaming->update(playerNode.translation)) { failed = true; window.setShouldClose(true); return; }
         // Same native shapes as the solver; the player's own capsule never blocks the boom.
@@ -654,18 +662,45 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (once) probe.bind();
         renderer.setLights(sceneLights);
         runtime::appendEffectLights(effects, renderer.lights());
-        renderer.render(camera, frame.view.items, width, height);
+        if (high) {
+            frame.view.camera = &camera;
+            frame.view.width = width;
+            frame.view.height = height;
+            frame.view.aspect = float(width) / float(height);
+            frame.view.lights = renderer.lights();
+            frame.view.clearColor = clearColor;
+            frame.view.ambient = ambient;
+            frame.view.sunDirection = normalize(Vec3{-0.4f, 1.f, 0.3f});
+            frame.view.sunColor = isDungeon ? Vec3{} : Vec3{8.f, 7.4f, 6.4f};
+            high->render(frame.view, once ? &probe.target() : nullptr);
+        } else {
+            renderer.render(camera, frame.view.items, width, height);
+        }
         effectParticles.draw(camera, float(width) / height);
         std::vector<std::string> extra;
         for (const auto& message : zoneMessages) extra.push_back(message.text);
         if (!menu.open()) {
             auto content = runtime::hudContent(&logic, extra, "R: nochmal   Esc: Menü");
             content.lines.insert(content.lines.end(), nativeModules.hudLines().begin(), nativeModules.hudLines().end());
+            if (high && !once) content.lines.push_back("Bild: " + std::to_string(int(lastFrameMs + 0.5)) + " ms");
             hud.draw(content, width, height, std::max(1.f, float(height) / 540.f));
         }
         hud.drawMenu(menu, width, height, std::max(1.f, float(height) / 540.f));
+        if (benchmarkFrames > 0) fuhgl::gl::finish(); // count the GPU work of this frame
+        const auto frameEnd = std::chrono::steady_clock::now();
+        lastFrameMs = std::chrono::duration<double, std::milli>(frameEnd - frameStart).count();
+        frameStart = frameEnd;
+        if (benchmarkFrames > 0) {
+            frameTimes.push_back(lastFrameMs);
+            if (int(frameTimes.size()) <= benchmarkFrames) return; // the first frame only warms up
+            std::sort(frameTimes.begin() + 1, frameTimes.end());
+            const auto n = frameTimes.size() - 1;
+            std::cout << "Benchmark " << (high ? "high" : "standard") << ": " << width << "x" << height << ", " << n
+                      << " frames, median " << frameTimes[1 + n / 2] << " ms, slowest " << frameTimes.back() << " ms\n";
+        }
         if (once) {
-            rendered = probe.hasDepth(960, 540) && frame.view.items.size() > 2 &&
+            // The high path copies colour only, its depth stays in the G-buffer.
+            rendered = (high || probe.hasDepth(960, 540)) && frame.view.items.size() > 2 &&
                 (screenshot.empty() || probe.save(screenshot, 960, 540));
             window.setShouldClose(true);
         }
@@ -692,11 +727,19 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     bool once = false;
     std::string screenshot, menuShot, firstLevel; // firstLevel: --level ID (test another level of the game)
     bool badArguments = false;
+    bool highQuality = false;
+    int benchmarkFrames = 0;
     bool useImportedEffectCache = false, replayEffectPreview = false;
     std::vector<EffectPreview> previews;
     for (int index = 1; index < argc; ++index) {
         const std::string_view argument = argv[index];
         if (argument == "--once") once = true;
+        else if (argument == "--quality" && index + 1 < argc && (std::string_view(argv[index + 1]) == "high" ||
+                 std::string_view(argv[index + 1]) == "standard")) highQuality = std::string_view(argv[++index]) == "high";
+        else if (argument == "--benchmark" && index + 1 < argc) {
+            benchmarkFrames = std::clamp(std::atoi(argv[++index]), 1, 10000);
+            once = true;
+        }
         else if (argument == "--effect-cache") useImportedEffectCache = true;
         else if (argument == "--effect-replay") replayEffectPreview = true;
         else if (argument == "--screenshot" && index + 1 < argc) { once = true; screenshot = argv[++index]; }
@@ -728,7 +771,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     if (badArguments || (!menuShot.empty() && !once) || (replayEffectPreview && (!once || previews.empty())))
         badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--effect-cache] [--once] [--screenshot FILE.ppm] [--menu title|pause] [--level ID] [--effect ASSET X Y Z] [--effect-replay]\n"
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--benchmark FRAMES] [--effect-cache] [--once] [--screenshot FILE.ppm] [--menu title|pause] [--level ID] [--effect ASSET X Y Z] [--effect-replay]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.
@@ -810,6 +853,14 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     // R restarts the game: everything but the window is built again, from the start level.
     // F9 loads the quick save (F5) the same way: a fresh run of its level, then the saved state.
     // A rule's level_load builds the target level and keeps the game state.
+    std::unique_ptr<HighQuality> high;
+    if (highQuality) {
+        high = std::make_unique<HighQuality>();
+        if (!high->create(960, 540, error)) {
+            std::cout << "High quality not available (" << error << "), using standard\n";
+            high.reset();
+        }
+    }
     std::optional<runtime::SaveGame> pending;
     bool showTitle = true; // the start screen comes once, not after R, loading or a level switch
     const auto newGame = [&] {
@@ -823,7 +874,8 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         bool load = false;
         const int result = runLevel(application, root, manifest, current->level, current->world, current->dungeon,
                                     current->isDungeon, once, screenshot, restart, pending ? &*pending : nullptr, load,
-                                    showTitle, menuShot, run, showTitle ? previews : std::vector<EffectPreview>{}, modules);
+                                    showTitle, menuShot, run, showTitle ? previews : std::vector<EffectPreview>{}, modules,
+                                    high.get(), benchmarkFrames);
         showTitle = false;
         if (result != 0) return result;
         pending.reset();

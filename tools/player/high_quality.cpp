@@ -1,0 +1,44 @@
+#include "high_quality.hpp"
+
+#include <fuhgl/gl/state.hpp>
+
+namespace fuhgame::host {
+using fuhglgraphics::render::Effect;
+
+bool HighQuality::create(int width, int height, std::string& error) {
+    if (!renderer_.create(width, height, 0)) {
+        error = renderer_.createError().empty() ? "needs OpenGL 3.3" : renderer_.createError();
+        return false;
+    }
+    width_ = width;
+    height_ = height;
+    for (const auto effect : {Effect::Tonemap, Effect::Taa, Effect::CsmShadows, Effect::ContactShadows,
+                              Effect::Hbao, Effect::Bloom, Effect::Atmosphere})
+        renderer_.setEffectEnabled(effect, true);
+    renderer_.enableCsmShadows(4096, 4);
+    renderer_.setShadowZRange(0.5f, 300.f);
+    renderer_.shadowFilter = fuhgl::render::ShadowFilter::PoissonPcf;
+    renderer_.shadowCascadeBlend = 0.1f;
+    renderer_.contactShadowsEnabled = true;
+    renderer_.hbaoDirections = 12;
+    renderer_.hbaoSteps = 6;
+    return true;
+}
+
+void HighQuality::render(fuhgl::render::SceneView& view, fuhgl::Framebuffer* target) {
+    if (view.width != width_ || view.height != height_) {
+        width_ = view.width;
+        height_ = view.height;
+        renderer_.resize(width_, height_);
+    }
+    renderer_.render(view);
+    if (target) {
+        renderer_.output().blitTo(*target, width_, height_, width_, height_, fuhgl::gl::GL_COLOR_BUFFER_BIT);
+        target->bind();
+    } else {
+        fuhgl::Framebuffer::blitToDefault(renderer_.output(), width_, height_);
+        fuhgl::Framebuffer::unbind();
+    }
+}
+
+} // namespace fuhgame::host
