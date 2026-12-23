@@ -30,7 +30,7 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
         if (best == npcs.count()) return;
         attacker.cooldown = attacker.interval;
         const auto& target = npcs.agent(best);
-        shots.push_back({from, target.feet});
+        shots.push_back({from, target.feet, attacker.at});
         if (npcs.damage(target.placement, attacker.damage)) defeated.push_back(target.placement);
     });
     for (const auto& id : defeated) {

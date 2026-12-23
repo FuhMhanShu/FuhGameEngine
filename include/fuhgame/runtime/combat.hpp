@@ -21,6 +21,8 @@ struct Attacker {
     float interval = 1.f; ///< seconds between two hits
     float cooldown = 0.f; ///< seconds until the next hit
     std::string model;    ///< name of a `Model` (spawn.hpp); empty = a plain tower
+    std::string turret;   ///< `Model` on top that turns to its target; its frames play once per hit
+    float turretHeight = 0.f; ///< metres above the placement
 };
 
 /// Created when an NPC lost its last health. The module destroys it.
@@ -30,6 +32,7 @@ struct Defeated {
 
 struct Shot {
     fuhgl::math::Vec3 from, to;
+    std::string at; ///< placement of the attacker
 };
 
 using LocatePlacement = std::function<bool(const std::string&, fuhgl::math::Vec3&)>;
