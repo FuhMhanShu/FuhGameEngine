@@ -29,7 +29,7 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 101
+assert len(replies[1]["result"]["tools"]) == 107
 assert {"effect_open", "effect_inspect", "effect_replace", "effect_patch_layer", "effect_set_timeline",
         "effect_undo", "effect_redo", "effect_save", "effect_close", "effect_create",
         "effect_add_layer", "effect_remove_layer", "effect_move_layer",
@@ -549,6 +549,37 @@ placed = capture("m3-editor-things", [], ["--drag", "thing:chest", "330", "330",
                  expect='"asset":"medieval-anvil-1"', folder=things)
 assert placed != initial, "Period props did not change the viewport"
 assert (things / "prefabs/props/medieval-chest-1.json").is_file()
+# "Meshes" tab: drop a .glb onto the window, change it, place it; undo restores the picture.
+mesh_project = destination / "mesh-project"
+shutil.rmtree(mesh_project, ignore_errors=True)
+shutil.copytree(project, mesh_project)
+points = [(-1, 0, -1), (1, 0, -1), (1, 0, 1), (-1, 0, 1), (0, 2, 0)]
+faces = [(0, 1, 2), (0, 2, 3), (1, 0, 4), (2, 1, 4), (3, 2, 4), (0, 3, 4)]
+normals = [(x*.65, y*.38 or -.38, z*.65) if x else (0, 1, 0) for x, y, z in points] # smooth shading
+binary = b"".join(struct.pack("<3f", *p) for p in points + normals) + b"".join(struct.pack("<3H", *f) for f in faces)
+binary += b"\0" * (-len(binary) % 4)
+document = json.dumps({"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],
+    "materials": [{"pbrMetallicRoughness": {"baseColorFactor": [0.8, 0.3, 0.05, 1]}}],
+    "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "NORMAL": 2}, "indices": 1, "material": 0}]}],
+    "accessors": [{"bufferView": 0, "componentType": 5126, "count": 5, "type": "VEC3", "min": [-1, 0, -1], "max": [1, 2, 1]},
+                  {"bufferView": 1, "componentType": 5123, "count": 18, "type": "SCALAR"},
+                  {"bufferView": 0, "byteOffset": 60, "componentType": 5126, "count": 5, "type": "VEC3"}],
+    "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 120}, {"buffer": 0, "byteOffset": 120, "byteLength": 36}],
+    "buffers": [{"byteLength": len(binary)}]}).encode()
+document += b" " * (-len(document) % 4)
+pyramid = destination / "Rote Pyramide.glb"
+pyramid.write_bytes(struct.pack("<4sII", b"glTF", 2, 28 + len(document) + len(binary)) + struct.pack("<I4s", len(document), b"JSON")
+                    + document + struct.pack("<I4s", len(binary), b"BIN\0") + binary)
+drop = ["--drop", str(pyramid)]
+mesh_shown = capture("editor-mesh-import", [], drop, folder=mesh_project)
+mesh_changed = capture("editor-mesh-change", [], [*drop, "--mesh-value", "green", "200"], expect='"tint":[1,2,1]', folder=mesh_project)
+mesh_undone = capture("editor-mesh-undo", [], [*drop, "--mesh-value", "green", "200", "--click", "Rückgängig"], folder=mesh_project)
+assert mesh_shown != initial and mesh_changed != mesh_shown, "The mesh stage does not follow the changes"
+assert mesh_undone == mesh_shown, "Undo did not restore the mesh"
+assert (mesh_project / "assets/models/rote-pyramide.glb").is_file()
+capture("editor-mesh-place", [], [*drop, "--click", "Hinstellen", "--click", "Objekt", "--click", "Speichern"],
+        expect='"placement":"mesh-rote-pyramide-1"', folder=mesh_project)
+subprocess.run([str(editor.parent / "fuhgame_player"), str(mesh_project), "--once"], check=True, timeout=60)
 # "Polygone" slider: holding it only previews, releasing commits exactly one command.
 detail_project = destination / "detail-project"
 shutil.rmtree(detail_project, ignore_errors=True)

@@ -3,6 +3,7 @@
 #include <fuhgame/entity/system_schedule.hpp>
 #include <fuhgame/project/component_schema.hpp>
 #include <fuhgame/project/manifest.hpp>
+#include <fuhgame/project/model_mesh.hpp>
 
 #include <functional>
 #include <map>
@@ -36,11 +37,18 @@ struct NativeSystem {
 /// Return at most eight short, single-line UTF-8 strings across all modules.
 using NativeReadout = std::function<std::vector<std::string>(const entity::Registry&)>;
 
+/// Optional: builds the module's named meshes. The Player shows them wherever a
+/// component names one; the editor lists them so they can be viewed, changed or
+/// replaced. Called on demand and cached; it must return the same meshes every
+/// time and needs no graphics context.
+using NativeModels = std::function<std::vector<ModelMesh>()>;
+
 struct NativeModule {
     std::string id; ///< Stable manifest ID, beginning with "native.".
     std::vector<NativeComponent> components;
     std::vector<NativeSystem> systems;
     NativeReadout readout;
+    NativeModels models;
 };
 
 /// Native modules are an explicit opt-in. Non-native manifest module IDs remain
@@ -87,6 +95,9 @@ public:
     /// Full host activation, including the read-only module HUD snapshot.
     bool activate(const Manifest& manifest, ComponentSchemas& schemas,
                   NativeModuleRun& run, std::string& error) const;
+    /// Meshes of the modules the manifest selects, in manifest order. Names must be
+    /// stable IDs, unique across modules; every mesh needs at least one frame.
+    bool models(const Manifest& manifest, std::vector<ModelMesh>& output, std::string& error) const;
 
 private:
     std::map<std::string, NativeModule> modules_;

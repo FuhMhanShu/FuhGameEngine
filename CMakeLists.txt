@@ -7,7 +7,7 @@ include(CMakePackageConfigHelpers)
 set(FUHGAME_FUHGLGRAPHICS_DIR "" CACHE PATH "Optional local FuhGlGraphics checkout")
 set(FUHGAME_FUHGLGRAPHICS_GIT_TAG cd6aefc52ab52ab97ddc94bff0239f5c533b044b CACHE STRING
     "FuhGlGraphics revision used when fetching sources")
-set(FUHGLGRAPHICS_FUHGLCORE_GIT_TAG 2dcb59e2f6d5538e32fc0fd74716f538b68cdfff CACHE STRING
+set(FUHGLGRAPHICS_FUHGLCORE_GIT_TAG b2e304b5564a3bb79e49176b59891f5cbd7f7a3e CACHE STRING
     "FuhGLCore revision used by the FuhGlGraphics fetch fallback")
 
 if(NOT FUHGAME_FUHGLGRAPHICS_DIR AND NOT TARGET FuhGlGraphics::fuhglgraphics)
@@ -55,7 +55,7 @@ endif()
 add_library(fuhgameengine STATIC src/version.cpp src/fixed_step_clock.cpp src/random_stream.cpp src/configuration.cpp src/platform/application.cpp
     src/entity/registry.cpp src/entity/scene_binding.cpp src/entity/system_schedule.cpp
     src/physics/collision_world.cpp src/physics/triangle_bvh.cpp src/physics/chunk_collision.cpp src/physics/character_controller.cpp src/physics/dynamic_bodies.cpp src/physics/trigger_zones.cpp src/physics/world.cpp src/physics/static_world_bridge.cpp src/gameplay/third_person_camera.cpp src/gameplay/procedural_avatar.cpp src/gameplay/human_figures.cpp
-    src/project/manifest.cpp src/project/component_schema.cpp src/project/native_modules.cpp src/project/prefab.cpp src/project/scene_prefab.cpp src/project/level.cpp src/project/level_scene.cpp src/project/level_world.cpp src/project/period_prop.cpp src/project/project_template.cpp src/project/game_components.cpp src/project/level_logic.cpp src/project/project_export.cpp src/project/game_definition.cpp src/project/effect_definition.cpp src/project/effect_assets.cpp
+    src/project/manifest.cpp src/project/component_schema.cpp src/project/native_modules.cpp src/project/prefab.cpp src/project/scene_prefab.cpp src/project/level.cpp src/project/level_scene.cpp src/project/level_world.cpp src/project/period_prop.cpp src/project/mesh_library.cpp src/project/project_template.cpp src/project/game_components.cpp src/project/level_logic.cpp src/project/project_export.cpp src/project/game_definition.cpp src/project/effect_definition.cpp src/project/effect_assets.cpp
     src/runtime/game_logic.cpp src/runtime/play_hud.cpp src/runtime/play_menu.cpp src/runtime/save_game.cpp
     src/runtime/npc_agents.cpp src/runtime/spawn.cpp src/runtime/combat.cpp src/runtime/strategy_view.cpp
     src/runtime/play_session.cpp src/runtime/play_objects.cpp src/runtime/play_audio.cpp src/runtime/effect_playback.cpp src/runtime/effect_pool.cpp src/runtime/effect_render_bridge.cpp src/runtime/effect_particle_renderer.cpp
@@ -227,6 +227,9 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         add_executable(csg_mesh_test tests/csg_mesh_test.cpp)
         target_link_libraries(csg_mesh_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME render_csg_mesh COMMAND csg_mesh_test)
+        add_executable(mesh_library_test tests/mesh_library_test.cpp)
+        target_link_libraries(mesh_library_test PRIVATE FuhGameEngine::fuhgameengine)
+        add_test(NAME project_mesh_library COMMAND mesh_library_test "${CMAKE_CURRENT_SOURCE_DIR}/examples/editor_demo")
         add_executable(project_manifest_test tests/project_manifest_test.cpp)
         target_link_libraries(project_manifest_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME project_manifest COMMAND project_manifest_test)
@@ -353,6 +356,6 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         target_link_libraries(sound_import_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME audio_sound_import COMMAND sound_import_test "${CMAKE_CURRENT_SOURCE_DIR}/examples/editor_demo")
         set_tests_properties(editor_gizmo editor_camera editor_style editor_window editor_session headless_application gameplay_fixed_step gameplay_random_stream engine_configuration
-            entity_registry entity_scene_binding entity_system_schedule physics_character_controller physics_chunk_collision physics_dynamic_bodies physics_world physics_joints gameplay_procedural_avatar render_csg_mesh project_manifest project_prefab project_native_modules runtime_native_module_host project_scene_prefab project_level audio_system audio_world_soundscape audio_world_bridge audio_world_ambience audio_sound_import PROPERTIES LABELS unit)
+            entity_registry entity_scene_binding entity_system_schedule physics_character_controller physics_chunk_collision physics_dynamic_bodies physics_world physics_joints gameplay_procedural_avatar render_csg_mesh project_mesh_library project_manifest project_prefab project_native_modules runtime_native_module_host project_scene_prefab project_level audio_system audio_world_soundscape audio_world_bridge audio_world_ambience audio_sound_import PROPERTIES LABELS unit)
     endif()
 endif()

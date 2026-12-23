@@ -1,0 +1,75 @@
+# Meshes eines Spiels: ansehen, ändern, importieren
+
+Der Reiter **Meshes** im Editor zeigt alle 3D-Modelle eines Projekts:
+
+- **aus dem Spiel:** Modelle, die ein natives Spielmodul in C++ baut (etwa Zombie und Turm in FuhTowerDefense)
+- **importiert:** eigene GLB-Dateien
+
+Beide lassen sich ändern. Editor, Spieltest und Player benutzen dieselbe Klasse
+`project::MeshLibrary` (`<fuhgame/project/mesh_library.hpp>`), also sieht das Spiel aus wie die Vorschau.
+
+![Reiter Meshes mit einem importierten Modell](../images/tutorial/meshes.png)
+
+## Spielmodul anmelden
+
+```cpp
+module.id = "native.tower-defense";
+module.models = [] {                       // std::vector<project::ModelMesh>
+    return std::vector<fuhgame::runtime::Model>{{"zombie", zombieBilder(), 1.1f}, {"tower", {turm()}, 0.f}};
+};
+```
+
+- Der Name ist die stabile ID (Kleinbuchstaben, Ziffern, `-`, `_`, `.`) und im ganzen Projekt eindeutig.
+- Die Funktion läuft erst, wenn jemand Meshes braucht, danach liegt das Ergebnis im Speicher. Sie
+  braucht keinen Grafikkontext und muss immer dasselbe liefern.
+- Der Player lädt diese Meshes von selbst. Ein eigenes System, das `runtime::Model` in die Registry
+  legt, ist nur noch für Modelle nötig, die erst im Spiel entstehen. Auch für sie gelten Änderungen mit
+  demselben Namen, der Editor kann sie aber nicht anzeigen.
+- Den Editor startet das Spiel über seinen eigenen Host (`host::runEditor` mit demselben Katalog).
+  Der allgemeine `fuhgame_editor` kennt den C++-Code des Spiels nicht.
+
+## Befehle (Konsole und MCP)
+
+| Befehl | Zweck |
+| --- | --- |
+| `mesh_list` | alle Meshes mit Herkunft (`module`, `import`, `replaced`), Dreiecken, Bildern, Größe und Änderungen |
+| `mesh_import` | `path` einer `.glb`/`.gltf` im Projektordner, optional `id`. Mit der ID eines vorhandenen Meshes ersetzt die Datei dieses |
+| `mesh_set` | `id` und `percent` (1–100), `scale` (0,001–1000), `yaw` (Grad), `tint` (drei Farbfaktoren 0–4) |
+| `mesh_reset` | Änderungen verwerfen; ein ersetztes Spiel-Mesh ist danach wieder das Original |
+| `mesh_remove` | importiertes Mesh aus dem Projekt nehmen (nicht, solange es im offenen Level steht) |
+| `mesh_place` | als Prefab `mesh-<id>` mit der Komponente `mesh.model` ins Level stellen |
+
+Alle Änderungen sind mit Rückgängig umkehrbar und werden mit `project_save` gespeichert. Dateien, die ein
+Import kopiert hat, bleiben wie bei `geo_import` auf der Platte.
+
+Befehle nehmen nur Dateien aus dem Projektordner. Nur die Oberfläche holt Dateien von außen: Pfad
+eintragen oder die Datei ins Fenster ziehen. Sie wird nach `assets/models/` kopiert, nie überschrieben.
+
+## Speicherformat
+
+Optionales Feld `meshes` in `project.json` (Version 2). Nur Abweichungen stehen darin:
+
+```json
+"meshes": [
+  {"id": "zombie", "percent": 40, "tint": [1.2, 1, 1]},
+  {"id": "baum", "file": "assets/models/baum.glb", "scale": 2}
+]
+```
+
+Ohne Änderungen fehlt das Feld. Ältere Engine-Stände lehnen ein Projekt mit diesem Feld ab. Der Export
+nimmt die Dateien mit. Fehlt eine Datei, öffnet das Projekt trotzdem: Der Editor zeigt einen Platzhalter
+und `mesh_list` nennt das Problem.
+
+## Was der Import macht
+
+- Alle Teile der Datei werden ein Mesh, auf dem Boden, mittig, Blick nach −Z.
+- Materialfarben und Farbtexturen werden in Vertexfarben umgerechnet. Feine Texturen verlieren dabei Details.
+- Fehlen Normalen, wird flach schattiert. Höchstens 2 Millionen Dreiecke.
+
+## Grenzen
+
+- **Animationen und Skelette werden nicht importiert.** Ersetzt man damit ein animiertes Spiel-Mesh, steht es still.
+- Zusammengehörige Meshes ändert man einzeln, zum Beispiel `zombie`, `zombie-attack` und `zombie-death`.
+- „Größe“ ändert nur das Aussehen, nicht Reichweiten oder Laufwege. Platzierte Meshes stoßen als Kasten an.
+- Draco-komprimierte Dateien und einzelne Punkte verschieben gehen nicht. Dafür Blender benutzen und neu importieren.
+- Im Editor-Spieltest erscheinen Modelle aus dem Spielmodul weiterhin nicht, nur platzierte Meshes.

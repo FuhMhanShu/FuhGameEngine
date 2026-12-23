@@ -2,6 +2,7 @@
 
 #include <fuhgame/entity/scene_binding.hpp>
 #include <fuhgame/physics/character_controller.hpp>
+#include <fuhgame/project/mesh_library.hpp>
 #include <fuhgame/project/level_scene.hpp>
 #include <fuhgame/project/native_modules.hpp>
 #include <fuhgame/project/level_world.hpp>
@@ -235,6 +236,7 @@ private:
                 std::shared_ptr<const project::LevelDungeonContent> dungeon, std::string& error);
     bool streamChunks(std::string& error);
     project::NativeModuleCatalog modules_;
+    project::MeshLibrary meshes_; ///< for "mesh.model" placements
     physics::CharacterController controller_;
     std::unique_ptr<State> state_;
     EffectPool effects_; ///< Persistent slot generations across level launches.

@@ -44,6 +44,8 @@ project_save
 | `dungeon_spawn_rules` | Alle Regeln „Was erscheint in den Räumen?“ setzen |
 | `prop_catalog` | Alle Dinge einer Epoche (`era`: `medieval`, `antique`, `modern`) |
 | `prop_create` | Ein Ding anlegen und mit `translation` gleich hinstellen ([Tutorial 6](06-dinge.md)) |
+| `mesh_list`, `mesh_set`, `mesh_reset` | Modelle des Spiels zeigen, ändern, zurücksetzen ([Tutorial 40](40-meshes.md)) |
+| `mesh_import`, `mesh_place`, `mesh_remove` | GLB-Datei aus dem Projektordner importieren, hinstellen, entfernen |
 | `prop_set_detail` | Polygone eines hingestellten Dings reduzieren (`id`, `percent` 5–100, 100 = alle) |
 | `asset_list` | Bausteine finden wie im Asset-Browser: optional `category`, `tag`, `query` (Text). Zeigt auch fehlende Dateien (`present: false`, `problem`) |
 | `asset_info` | Ein Baustein im Detail: Kategorie, Tags, Größe, wo er benutzt wird (`usedBy`) |
