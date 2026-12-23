@@ -28,6 +28,36 @@ node.attach<fuhglgraphics::scene::MeshComponent>().addLodMesh(turm); // statt ad
 - Einmal beim Laden erzeugen, nie in jedem Bild. Das Vereinfachen kostet Rechenzeit.
 - Nicht für Figuren, deren Mesh sich in jedem Bild verformt (`HumanFigures`).
 
+## Polygone reduzieren
+
+`reduceMesh` macht ein zu feines Mesh dauerhaft leichter, auch aus der Nähe. Flache Stellen werden
+grob; Rundungen, harte Kanten, Farbgrenzen und UVs bleiben fein.
+
+```cpp
+MeshData leicht = reduceMesh(meshDaten);  // findet die Anzahl selbst
+
+ReduceOptions o;
+o.tolerance = 0.001f;    // erlaubte Abweichung, Anteil der Objektgröße (Standard 0.0005)
+o.maxTriangles = 4000;   // Obergrenze, geht vor Genauigkeit (0 = keine)
+MeshData grob = reduceMesh(meshDaten, o);
+```
+
+Gemessen an einer bemalten Figur mit 140.276 Dreiecken, Bildfehler = mittlere Farbabweichung (0 bis 1):
+
+| | Dreiecke | Bildfehler |
+| --- | --- | --- |
+| `reduceMesh`, Standard | 7.444 | 0,045 |
+| 4.000 Dreiecke, nur Form (`simplifyMesh`) | 4.000 | 0,090 |
+| 4.000 Dreiecke, mit Detailschutz | 4.000 | 0,057 |
+
+- Dauert bei dieser Figur etwa 1 s. Einmal beim Laden oder im Worker, nie in jedem Bild.
+- Die Toleranz ist ein Richtwert, keine garantierte Obergrenze. Neue Modelle im Bild prüfen.
+- Bilder in Texturen sieht die Funktion nicht, nur Vertexfarben und UVs.
+- Nicht für Meshes mit Skelett: Gelenke und Gewichte werden nicht mitgeführt. Fertige
+  Animationsbilder (`frames`) gehen.
+- Für Detailstufen: `makeLodMesh(daten, 3, 0.35f, 60.f, false, 1.f)`; die letzte 1 schaltet den
+  Detailschutz ein. Der Player nutzt das für Modul-Modelle.
+
 ## Landschaften
 
 `StreamedScene` teilt die Welt in Chunks. Der Player benutzt es für jede Geo-Welt und jedes
@@ -94,7 +124,7 @@ dem Raspberry Pi wurde noch nicht gemessen.
 ## Modelle aus Spielmodulen
 
 Der Player lädt jedes `runtime::Model` eines Moduls mit drei Detailstufen (`makeLodMesh`,
-Verhältnis 0,5). Siehe [Entwickler-Doku](../entwickler.md). Nicht im Editor-Play.
+Verhältnis 0,5, mit Detailschutz). Siehe [Entwickler-Doku](../entwickler.md). Nicht im Editor-Play.
 
 Wer etwas davon ändert, passt diese Seite, `AGENTS.md` und den Hinweistext in
 `src/editor/mcp.cpp` im selben PR an.

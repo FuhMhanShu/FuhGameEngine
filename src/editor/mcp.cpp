@@ -387,6 +387,8 @@ std::string handleMcpLine(Session& session, const std::string& line) {
                 "buildMeshData(resolution, color). Use it instead of writing triangles by hand. It needs C++ engine or game "
                 "code: there is no MCP tool or prefab field for CSG yet. Guide in the engine sources: AGENTS.md and "
                 "docs/concepts/csg-meshes.md. "
+                "To reduce the polygons of a detailed mesh, use reduceMesh(meshData) from <fuhgl/render/simplify.hpp> (C++): it keeps "
+                "shape, colours and hard edges and finds the triangle count itself. "
                 "Level of detail (LOD) also exists, in C++: for meshes makeLodMesh or buildLodChain "
                 "(#include <fuhgl/render/simplify.hpp>) with MeshComponent::addLodMesh; for landscapes physics::StreamedScene "
                 "(#include <fuhgame/physics/streamed_scene.hpp>), which the player already uses: terrain LOD is on by default, "

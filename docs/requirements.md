@@ -92,7 +92,7 @@ Historische Bestandsaufnahme (PR #133, 07.12.2026), damit niemand etwas doppelt 
 | **GPU-getriebene Instanzen** | Culling + LOD + Indirect Draw für Vegetation/Props/Häuser (GL ≥ 4.3 Compute; GL 3.3: CPU-Fallback) | `render/instance_batch.hpp` |
 | **Szene** | `scene::Scene`, `Node` (TRS, Hierarchie, Komponenten), Komponenten für Mesh, Licht, Kamera, Partikel, Animation, Probes, Decals, Wasser, Feuer, Glas, Wetter, Terrain; flache `RuntimeView` (Pre-Order) | `scene/` |
 | **CSG-Körper (FuhGLCore)** | `render::Solid`: Grundkörper vereinigen, ausschneiden, schneiden und als Mesh erzeugen; für komplexe NPCs und andere Formen, siehe [CSG-Meshes](concepts/csg-meshes.md) | `fuhgl/render/solid.hpp` |
-| **LOD (FuhGLCore)** | `makeLodMesh`, `buildLodChain`: Detailstufen aus einem Mesh; Landschaften über `physics::StreamedScene`, siehe [LOD](concepts/lod.md) | `fuhgl/render/simplify.hpp`, `fuhgl/render/lod.hpp` |
+| **LOD (FuhGLCore)** | `makeLodMesh`, `buildLodChain`: Detailstufen aus einem Mesh; `reduceMesh`: Polygone reduzieren mit Detailschutz; Landschaften über `physics::StreamedScene`, siehe [LOD](concepts/lod.md) | `fuhgl/render/simplify.hpp`, `fuhgl/render/lod.hpp` |
 | **Abfragen/Picking** | Kamerastrahl-Picking (Möller–Trumbore auf `MeshEntry::meshData`), Szenenabfragen (Name, Komponente, Box, Sphäre, Distanz) | `scene/picking.hpp`, `scene/scene_query.hpp` |
 | **Serialisierung** | Szene ↔ JSON (`.fasset`), GL-Objekte als Referenzen | `scene/serialize.hpp` |
 | **Prozedurale Welt** | `generateWorld()`: Terrain → Hydrologie → Klima → Siedlungen/Straßen/Brücken/Häuser → Vegetation → Leben; Epochen (u. a. Mittelalter); jede Stufe gehasht (`worldHash`); reine CPU-Daten ohne GL | `procedural/worldgen.hpp`, `docs/world/` |
