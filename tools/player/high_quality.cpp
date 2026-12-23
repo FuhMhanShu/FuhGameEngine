@@ -26,11 +26,13 @@ bool HighQuality::create(int width, int height, bool comic, std::string& error) 
         renderer_.setEffectEnabled(effect, true);
     renderer_.setEffectEnabled(Effect::ComicLook, comic);
     // Softer than the renderer defaults: at strategy distance those turn trees and walls black.
-    renderer_.comicLevels = 14.f;
-    renderer_.comicEdgeStrength = 0.7f;
-    renderer_.comicEdgeThreshold = 0.22f;
-    renderer_.comicPlantInk = 0.12f;
-    renderer_.comicSaturation = 1.2f;
+    renderer_.comicLevels = 10.f;
+    renderer_.comicEdgeStrength = 1.f;
+    renderer_.comicEdgeThreshold = 0.16f;
+    renderer_.comicPlantInk = 0.2f;
+    renderer_.comicInkFade = 30.f; // half-timbered walls have more lines than pixels from far away
+    renderer_.comicKeepHue = true;
+    renderer_.comicSaturation = 1.27f;
     renderer_.enableCsmShadows(4096, 4);
     renderer_.setShadowZRange(0.5f, 300.f);
     renderer_.shadowFilter = fuhgl::render::ShadowFilter::PoissonPcf;
@@ -51,9 +53,13 @@ void HighQuality::render(fuhgl::render::SceneView& view, fuhgl::Framebuffer* tar
     auto& air = renderer_.atmosphere;
     air.ambientFromSky = false;
     air.sunIntensity = 3.f * std::max(daylight_, 0.05f);
-    if (daylight_ > 0.f && length(view.sunColor) > 0.f)
-        view.ambient = view.ambient * (1.f - daylight_) +
-                       fuhglgraphics::render::atmSkyAmbient(view.sunDirection, view.camera->eye().y, air);
+    if (daylight_ > 0.f && length(view.sunColor) > 0.f) {
+        fuhgl::math::Vec3 sky = fuhglgraphics::render::atmSkyAmbient(view.sunDirection, view.camera->eye().y, air);
+        // Real sky light turns white walls in the shade deep blue; light bounced off the ground is missing.
+        const float grey = 0.3f * sky.x + 0.59f * sky.y + 0.11f * sky.z;
+        sky = (sky * 0.35f + fuhgl::math::Vec3{1.04f, 1.f, 0.92f} * (0.65f * grey)) * 1.3f;
+        view.ambient = view.ambient * (1.f - daylight_) + sky;
+    }
     renderer_.render(view);
     if (target) {
         renderer_.output().blitTo(*target, width_, height_, width_, height_, fuhgl::gl::GL_COLOR_BUFFER_BIT);
