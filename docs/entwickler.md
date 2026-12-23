@@ -265,6 +265,9 @@ mit `stride > 0` läuft sie einmal je `stride` Meter Weg. Skelett und Skinning l
 (`turretHeight` Meter hoch): Es dreht sich zum Ziel und spielt seine Bilder je Treffer
 einmal (0,6 s). Offen: andere Zeit-Animationen, Editor-Play.
 
+`runtime::Prop{at, model, frame}` zeichnet ein Modell an einer Platzierung; das Modul wählt das
+Bild (z. B. Kiste öffnen, Fahne wehen).
+
 ## Strategiekamera und Auswahl (TD-03, erster Teil)
 
 Ein natives Modul legt `runtime::StrategyView` und je Ziel ein `PickTarget` an
