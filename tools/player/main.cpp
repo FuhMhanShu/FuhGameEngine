@@ -797,7 +797,29 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         at = found->second;
         return true;
     };
+    // Module props: one node per placement, showing the frame the module chose.
+    std::map<std::string, std::pair<scene::MeshEntry*, ModelLook*>> props;
+    const auto updateProps = [&] {
+        registry.each<runtime::Prop>([&](entity::Entity, runtime::Prop& prop) {
+            auto found = props.find(prop.at);
+            if (found == props.end()) {
+                Vec3 at;
+                loadModels();
+                const auto own = models.find(prop.model);
+                if (own == models.end() || !locate(prop.at, at)) return;
+                auto& node = graph.root().createChild("prop");
+                node.translation = at;
+                auto& entry = node.attach<scene::MeshComponent>().addLodMesh(own->second.frames[0]);
+                found = props.emplace(prop.at, std::make_pair(&entry, &own->second)).first;
+            }
+            auto& [entry, model] = found->second;
+            auto& frame = model->frames[std::min(prop.frame, model->frames.size() - 1)];
+            entry->mesh = const_cast<fuhgl::render::Mesh*>(&frame.level(0));
+            entry->lod = &frame;
+        });
+    };
     const auto updateCombat = [&](float seconds) {
+        updateProps();
         registry.each<runtime::Attacker>([&](entity::Entity, runtime::Attacker& attacker) {
             Vec3 at;
             if (towerMeshes.count(attacker.at) || !locate(attacker.at, at)) return;

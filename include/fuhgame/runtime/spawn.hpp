@@ -57,6 +57,14 @@ struct Model {
     float stride = 0.f;
 };
 
+/// A module's own entity: draws a `Model` at a placement. The module picks the
+/// frame, e.g. to open a chest or to wave a flag.
+struct Prop {
+    std::string at;    ///< placement of the level
+    std::string model; ///< name of a `Model`
+    std::size_t frame = 0;
+};
+
 /// Pay from a rule variable, all or nothing. The host answers with `Spent`.
 struct SpendRequest {
     std::string id;       ///< returned in the answer
