@@ -92,6 +92,10 @@ struct LevelPlacement {
     std::map<std::string, LevelContactMaterial> bodyMaterials; ///< copied values per entity, not preset references
     /// Per-instance values for linked native component fields, after prefab/variant resolution.
     std::vector<FieldOverride> nativeFields;
+    /// Share of triangles kept when drawing the period props of this placement
+    /// (minMeshDetail..100 percent, 100 = full mesh). Collision is unaffected.
+    static constexpr int minMeshDetail = 5;
+    int meshDetail = 100;
 };
 
 /// The generator is a registered native strategy, never executable data.

@@ -43,6 +43,19 @@ Stell das zuerst ein und zieh das Ding danach in die Welt.
   Räumen?“ aus ([Tutorial 5](05-raeume-gestalten.md)).
 - **Rückgängig** nimmt das Ding wieder weg.
 
+## Weniger Polygone, schnelleres Spiel
+
+Ein Ding besteht aus vielen kleinen Dreiecken, den Polygonen. Weniger davon sind leichter für den
+Computer.
+
+1. Klick das Ding an und öffne den Reiter **Objekt**.
+2. Zieh den Regler **Polygone** nach links. In der 3D-Ansicht siehst du sofort, wie es aussieht.
+3. Lass los, wenn es dir noch gefällt. **Rückgängig** holt alle Dreiecke zurück.
+
+![Truhe mit 25 % der Polygone](../images/tutorial/polygone.png)
+
+Tipp: Bei Dingen weit hinten kannst du viel wegnehmen, bei Dingen ganz vorne lieber weniger.
+
 Gut zu wissen: Jedes neue Ding wird sofort als kleine Datei im Projektordner gespeichert
 (`prefabs/props/`). Dein Level musst du trotzdem mit **Speichern** sichern.
 

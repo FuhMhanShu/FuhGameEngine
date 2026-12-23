@@ -42,7 +42,8 @@ und kein Prefab-Feld. Erfinde keine; `tools/list` zeigt, was es wirklich gibt.
 `MeshData leicht = reduceMesh(meshData);`. Das entfernt Dreiecke, die man kaum sieht, und schützt
 Form, Farben, harte Kanten und UVs. Eine Zielzahl ist nicht nötig. Einmal beim Laden aufrufen, nie
 in jedem Bild. Einstellungen und Messwerte: [LOD](docs/concepts/lod.md#polygone-reduzieren).
-Kein MCP-Befehl, kein Prefab-Feld.
+Für platzierte Epochen-Objekte gibt es den MCP-Befehl `prop_set_detail` (`id`, `percent` 5–100) und
+im Editor den Regler „Polygone“. Für andere Meshes gibt es keinen Befehl und kein Prefab-Feld.
 
 ## Detailstufen (LOD): schon vorhanden, nicht neu bauen
 

@@ -40,9 +40,19 @@ bool validatePeriodProp(const PeriodProp& prop, std::string& error);
 bool generatePeriodProp(const PeriodProp& prop, fuhglgraphics::procedural::PropAsset& output,
                         std::string& error);
 
+/// Merge LOD 0 of a generated prop into one mesh and keep `detailPercent` of its
+/// triangles (LevelPlacement::minMeshDetail..100; 100 = all). Shape, colours and
+/// hard edges are protected (fuhgl::render::simplifyMesh with preserveDetail).
+bool bakePeriodPropMesh(const fuhglgraphics::procedural::PropAsset& asset, int detailPercent,
+                        fuhgl::render::MeshData& output, std::string& error,
+                        std::size_t* fullTriangles = nullptr);
+
 /// One period prop of a materialized level: LOD 0 baked into one mesh.
 struct PlacedPeriodProp {
     std::string placement;                          ///< owning level placement
+    PeriodProp spec;                                ///< generator parameters
+    int detailPercent = 100;                        ///< share of triangles kept in mesh
+    std::size_t fullTriangles = 0;                  ///< triangles at 100 percent
     fuhgl::render::MeshData mesh;                   ///< prop space
     fuhgl::math::Mat4 model{};                      ///< node world matrix
     fuhglgraphics::procedural::AssetBounds bounds;  ///< world-space AABB (rest pose)

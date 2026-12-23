@@ -55,6 +55,8 @@ Gemessen an einer bemalten Figur mit 140.276 Dreiecken, Bildfehler = mittlere Fa
 - Bilder in Texturen sieht die Funktion nicht, nur Vertexfarben und UVs.
 - Nicht für Meshes mit Skelett: Gelenke und Gewichte werden nicht mitgeführt. Fertige
   Animationsbilder (`frames`) gehen.
+- Im Editor geht es für [Epochen-Objekte](editor.md#polygone-eines-objekts-reduzieren) mit dem Regler
+  „Polygone“ oder dem Befehl `prop_set_detail`.
 - Für Detailstufen: `makeLodMesh(daten, 3, 0.35f, 60.f, false, 1.f)`; die letzte 1 schaltet den
   Detailschutz ein. Der Player nutzt das für Modul-Modelle.
 

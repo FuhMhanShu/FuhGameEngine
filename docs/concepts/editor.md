@@ -101,6 +101,7 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `level_set_camera` | Start-Kamera des Levels (`behind`, `above`, `eyes`); im Level-Dokument als optionales `camera`, fehlt = `behind` |
 | `prop_catalog` | Epochen-Objekte einer Epoche (`era`) mit Generator-Schlüssel und Familie |
 | `prop_create` | Epochen-Objekt als Prefab `prefabs/props/<id>.json` anlegen und registrieren; mit `translation` zugleich platzieren ([Epochen-Objekte](#epochen-objekte)) |
+| `prop_set_detail` | Polygone eines platzierten Epochen-Objekts reduzieren: `id`, `percent` 5–100 (100 = alle); Undo, Batch und MCP ([Polygone](#polygone-eines-objekts-reduzieren)) |
 | `body_create` | Kugel, Kiste, Kapsel, Zylinder oder Halterung (`physics.body`, `stationary:true` für eine feste Box) als Prefab anlegen; mit `translation` zugleich platzieren; `ccd` (Standard `true`) konfiguriert den nativen Kollisionsschutz ([Spiel-Bausteine](#spiel-bausteine)) |
 | `body_inspect` | Wirksame Material- und Collider-Eigenschaften je Entity einer Platzierung, mit Override-Status |
 | `body_set_properties` | Masse, Reibung, Abprallen und CCD einer beweglichen Körperinstanz setzen oder mit null zurücksetzen |
@@ -272,6 +273,22 @@ Play-Sitzung und Player setzen die AABB als statische Kollisionsbox, der Player 
 Für Skripte zieht `--drag thing:KIND X Y` ein Objekt der aktuell gewählten Epoche.
 
 ![Reiter „Dinge“](../images/tutorial/dinge.png)
+
+#### Polygone eines Objekts reduzieren
+
+Ist ein Epochen-Objekt ausgewählt, zeigt der Reiter „Objekt“ den Regler „Polygone“ (5–100 %) und die
+Zahl der Dreiecke. Beim Ziehen ändert sich nur die Vorschau in der 3D-Ansicht. Beim Loslassen ruft der
+Editor einmal `prop_set_detail` auf, das ist ein Undo-Schritt. Pfeiltasten gehen auch.
+
+- Der Wert gilt nur für diese Platzierung und steht als [`meshDetail`](levels.md#polygone-je-platzierung-meshdetail)
+  im Level. Kopien übernehmen ihn, das Prefab bleibt unverändert.
+- Play-Sitzung und Player zeichnen dasselbe reduzierte Mesh. Die Kollisionsbox bleibt gleich.
+- Form, Farben und harte Kanten sind geschützt ([`simplifyMesh` mit `preserveDetail`](lod.md#polygone-reduzieren)).
+- Die Truhe im Bild: 2.956 → 739 Dreiecke (25 %). 50 % ist bei ihr kaum zu sehen, bei 10 % gibt es sichtbare Schäden.
+- `level_inspect` und `prop_set_detail` melden `percent`, `triangles` und `fullTriangles`.
+- Für Skripte: `--detail PROZENT` zieht den Regler, `--detail-hold PROZENT` hält ihn nur (Vorschau).
+
+![Regler „Polygone“ mit einer Truhe bei 25 %](../images/tutorial/polygone.png)
 
 Noch offen: bewegliche Teile (Türflügel, Deckel) als Gameplay, LOD-Wechsel, feinere Kollisionsformen.
 

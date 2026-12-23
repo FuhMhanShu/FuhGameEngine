@@ -1,6 +1,7 @@
 #include <fuhgame/editor/session.hpp>
 #include <fuhgame/editor/physics_debug.hpp>
 #include <fuhgame/project/level_world.hpp>
+#include <fuhgl/render/simplify.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 #include "../project/document_validation.hpp"
 #include "../project/document_files.hpp"
@@ -38,6 +39,19 @@ Json placementJson(const LevelPlacement& placement) {
         {"translation", vector(placement.transform.translation)},
         {"rotation-degrees", vector(placement.transform.rotationDegrees)}, {"scale", vector(placement.transform.scale)}});
 }
+/// Polygon numbers of a placement with period props: kept share, drawn and full triangles.
+void addMeshDetail(const std::string& id, const std::vector<PlacedPeriodProp>& props, Json& response) {
+    std::size_t drawn = 0, full = 0;
+    int percent = 0;
+    for (const auto& prop : props)
+        if (prop.placement == id) {
+            drawn += fuhgl::render::triangleCount(prop.mesh); full += prop.fullTriangles; percent = prop.detailPercent;
+        }
+    if (percent == 0) return;
+    response.obj["percent"] = numberValue(percent);
+    response.obj["triangles"] = numberValue(double(drawn));
+    response.obj["fullTriangles"] = numberValue(double(full));
+}
 bool readVector(const Json& value, std::array<double, 3>& target) {
     if (!value.isArray() || value.size() != 3) return false;
     for (std::size_t i = 0; i < 3; ++i) {
@@ -73,7 +87,7 @@ Json dungeonDocumentJson(const LevelWorld& world) {
 }
 
 bool mutating(const std::string& tool) {
-    return tool == "native_set_field" || tool == "material_set_preset" || tool == "body_set_material" || tool == "body_set_collider" || tool == "body_set_properties" || tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
+    return tool == "prop_set_detail" || tool == "native_set_field" || tool == "material_set_preset" || tool == "body_set_material" || tool == "body_set_collider" || tool == "body_set_properties" || tool == "level_set_transform" || tool == "level_delete" || tool == "level_duplicate" ||
         tool == "level_snap_to_ground" || tool == "level_place" || tool == "world_set_dungeon" || tool == "world_clear" ||
         tool == "level_set_camera" || tool == "level_set_ambience" || tool == "joint_create" || tool == "joint_set_geometry" || tool == "joint_delete" || tool == "joint_set_motor" || tool == "joint_set_slider_motor" || tool == "joint_set_servo" || tool == "joint_set_spring" || tool == "joint_set_break" ||
         tool == "dungeon_room_override" || tool == "dungeon_spawn_rules" ||
@@ -528,6 +542,21 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         }
         response = args;
         selectAfter = selection_;
+        return true;
+    }
+    if (tool == "prop_set_detail" && hasId && exactFields(args, {"id", "percent"})) {
+        if (!existing) return fail(error, "Unknown placement");
+        const auto& value = args.at("percent");
+        if (!value.isNumber() || !std::isfinite(value.number) || std::trunc(value.number) != value.number ||
+            value.number < LevelPlacement::minMeshDetail || value.number > 100)
+            return fail(error, "prop_set_detail: percent must be an integer 5..100 (100 = full mesh)");
+        auto placement = *existing;
+        placement.meshDetail = int(value.number);
+        // Materialization verifies that the placement owns a period prop.
+        if (authored != document.authored.end()) *authored = placement;
+        else overrideGenerated(placement);
+        response = args;
+        selectAfter = placement.id;
         return true;
     }
     if (tool == "native_set_field" && exactFields(args, {"id", "entity", "component", "field", "value"})) {
@@ -1866,6 +1895,7 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         auto ids = arrayValue();
         for (const auto& id : entityIds(item->id)) ids.arr.push_back(stringValue(id));
         response.obj["entities"] = std::move(ids);
+        addMeshDetail(item->id, periodProps(), response);
         if (tool == "level_select") selection_ = item->id;
     } else if (tool == "material_list" && noArgs()) {
         auto builtins = objectValue(), custom = objectValue();
@@ -2147,6 +2177,7 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         std::string selectAfter;
         if (!mutate(tool, args, placements_, document, response, selectAfter, error) ||
             !commit(tool, args, {std::move(document), manifest_}, std::move(selectAfter), error)) return false;
+        if (tool == "prop_set_detail") addMeshDetail(args.at("id").str, periodProps(), response);
     } else if (tool.rfind("game_", 0) == 0 && tool != "game_get" && tool != "game_set" && tool != "game_delete" &&
                tool != "game_options") {
         if (!game(tool, args, response, error)) return false;

@@ -29,7 +29,7 @@ mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(j
 replies = list(map(json.loads, mcp.stdout.splitlines()))
 assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 100
+assert len(replies[1]["result"]["tools"]) == 101
 assert {"effect_open", "effect_inspect", "effect_replace", "effect_patch_layer", "effect_set_timeline",
         "effect_undo", "effect_redo", "effect_save", "effect_close", "effect_create",
         "effect_add_layer", "effect_remove_layer", "effect_move_layer",
@@ -549,6 +549,19 @@ placed = capture("m3-editor-things", [], ["--drag", "thing:chest", "330", "330",
                  expect='"asset":"medieval-anvil-1"', folder=things)
 assert placed != initial, "Period props did not change the viewport"
 assert (things / "prefabs/props/medieval-chest-1.json").is_file()
+# "Polygone" slider: holding it only previews, releasing commits exactly one command.
+detail_project = destination / "detail-project"
+shutil.rmtree(detail_project, ignore_errors=True)
+shutil.copytree(project, detail_project)
+chest = ['prop_create {"era":"medieval","kind":"chest","translation":[3,0,3]}']
+near = ["--click", "Objekt zeigen", "--view-zoom", "4"]
+detail_full = capture("editor-detail-full", chest, near, folder=detail_project)
+detail_preview = capture("editor-detail-preview", chest, [*near, "--detail-hold", "10"], folder=detail_project)
+detail_done = capture("editor-detail", chest, [*near, "--detail", "10"], expect='"percent":10', folder=detail_project)
+detail_undone = capture("editor-detail-undo", chest, [*near, "--detail", "10", "--click", "Rückgängig"], folder=detail_project)
+assert detail_preview != detail_full, "The polygon preview did not change the viewport"
+assert detail_done == detail_preview, "Committed mesh differs from its preview"
+assert detail_undone == detail_full, "Undo did not restore the full mesh"
 # Spiel-Bausteine: drag a ball, a box and a trigger zone from the "Spiel" tab (same project copy).
 blocks = capture("m4-editor-game", [], ["--drag", "game:ball", "300", "200", "--drag", "game:box", "200", "220",
                                          "--drag", "game:trigger", "280", "120"], expect='"asset":"trigger-1"', folder=things)

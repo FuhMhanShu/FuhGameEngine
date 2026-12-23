@@ -1,4 +1,5 @@
 #include <fuhgame/project/period_prop.hpp>
+#include <fuhgl/render/simplify.hpp>
 #include <fuhglgraphics/procedural/medieval_props.hpp>
 #include <fuhglgraphics/procedural/period_props.hpp>
 #include <fuhglgraphics/scene/node.hpp>
@@ -7,6 +8,8 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
+#include <tuple>
 
 namespace fuhgame::project {
 namespace {
@@ -106,6 +109,25 @@ bool generatePeriodProp(const PeriodProp& prop, pg::PropAsset& output, std::stri
     return true;
 }
 
+bool bakePeriodPropMesh(const pg::PropAsset& asset, int detailPercent, fuhgl::render::MeshData& output,
+                        std::string& error, std::size_t* fullTriangles) {
+    if (detailPercent < LevelPlacement::minMeshDetail || detailPercent > 100)
+        return fail(error, "prop.period: mesh detail must be 5..100 percent");
+    fuhgl::render::MeshData mesh;
+    if (!pg::bakeProp(asset, 0, mesh)) return fail(error, "prop.period: cannot bake the mesh");
+    const auto full = fuhgl::render::triangleCount(mesh);
+    if (fullTriangles) *fullTriangles = full;
+    if (detailPercent < 100) {
+        fuhgl::render::SimplifyOptions options;
+        options.targetTriangles = std::max<std::size_t>(1, full * std::size_t(detailPercent) / 100);
+        options.preserveDetail = 1.f;
+        mesh = fuhgl::render::simplifyMesh(mesh, options);
+    }
+    output = std::move(mesh);
+    error.clear();
+    return true;
+}
+
 bool registerPeriodProp(ComponentSchemas& schemas, std::string& error) {
     return schemas.add({componentType, 1, {
         {"era", FieldKind::String, stringValue("medieval"), std::nullopt, std::nullopt},
@@ -124,6 +146,8 @@ bool registerPeriodProp(ComponentSchemas& schemas, std::string& error) {
 bool bakeLevelPeriodProps(const entity::Registry& registry, const LevelInstance& level,
                           std::vector<PlacedPeriodProp>& output, std::string& error) {
     std::vector<PlacedPeriodProp> baked;
+    // Copies of a reduced prop share the reduction, the only costly step.
+    std::map<std::tuple<std::string, std::string, std::uint32_t, double, double, int>, std::size_t> reduced;
     for (const auto& placement : level.placements)
         for (const auto& member : placement.second.entities) {
             const auto* prop = registry.get<PeriodProp>(member.second);
@@ -134,7 +158,17 @@ bool bakeLevelPeriodProps(const entity::Registry& registry, const LevelInstance&
             pg::PropAsset asset;
             PlacedPeriodProp item;
             if (!generatePeriodProp(*prop, asset, error)) return false;
-            if (!pg::bakeProp(asset, 0, item.mesh)) return fail(error, "prop.period: cannot bake " + prop->kind);
+            item.spec = *prop;
+            item.detailPercent = placement.second.meshDetail;
+            const auto key = std::make_tuple(prop->era, prop->kind, prop->seed, prop->variation, prop->wear, item.detailPercent);
+            const auto known = item.detailPercent < 100 ? reduced.find(key) : reduced.end();
+            if (known != reduced.end()) {
+                item.mesh = baked[known->second].mesh;
+                item.fullTriangles = baked[known->second].fullTriangles;
+            } else {
+                if (!bakePeriodPropMesh(asset, item.detailPercent, item.mesh, error, &item.fullTriangles)) return false;
+                if (item.detailPercent < 100) reduced.emplace(key, baked.size());
+            }
             item.placement = placement.first;
             item.model = worldOf(*node);
             // World AABB of the eight transformed corners of the rest-pose bounds.
