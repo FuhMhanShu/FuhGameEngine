@@ -244,7 +244,9 @@ N Ticks ohne Fenster.
 **Hindernisse:** `runtime::Obstacle{at, halfX, halfZ}` sperrt den Weg an einer Platzierung, solange die Entity lebt, gedreht
 wie die Platzierung. NPCs planen sofort neu. Alle NPCs mit demselben Ziel teilen sich ein Wegfeld (`NavGrid::buildField`),
 das nur nach einer Änderung neu entsteht; einzelne Wegsuchen je NPC fallen auf Routen weg. Ohne freien Weg bleiben sie
-stehen. Die Spielfigur hält ein `Obstacle` nicht auf. `runtime::RoutePreview{from, route}` zeigt den Weg als Pfeile am Boden.
+stehen. Mit `Obstacle::health` lässt es sich einschlagen: NPCs mit `SpawnRequest::strength` gehen zum schwächsten Hindernis,
+wenn der freie Weg mehr als etwa `detour` Meter länger ist, verteilen sich davor und spielen `arriveModel`. Bei 0 kommt `Broken`,
+das Modul entfernt dann das Hindernis. Der Schaden steht laufend in `health`. Die Spielfigur hält ein `Obstacle` nicht auf. `runtime::RoutePreview{from, route}` zeigt den Weg als Pfeile am Boden.
 
 ## Angriffe (TD-05, erster Teil)
 

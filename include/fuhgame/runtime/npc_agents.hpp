@@ -58,7 +58,8 @@ public:
 
     /// A turned box on the ground (X/Z half sizes, `turn` in radians around Y as for scene nodes)
     /// that closes its cells, grown by the body radius of build(). Replaces the one with this name.
-    void setObstacle(const std::string& name, fuhgl::math::Vec3 center, float halfX, float halfZ, float turn);
+    /// `toll` > 0: walkers with a field may break through, which counts as that many metres of way.
+    void setObstacle(const std::string& name, fuhgl::math::Vec3 center, float halfX, float halfZ, float turn, float toll = 0.f);
     void removeObstacle(const std::string& name);
     /// Changes with every obstacle: earlier paths and fields are out of date.
     std::size_t revision() const noexcept { return revision_; }
@@ -69,7 +70,15 @@ public:
     static constexpr float unreachable = 1e30f;
     bool buildField(fuhgl::math::Vec3 to, Field& field) const;
     /// Path down the field, straightened like findPath(); false when the goal cannot be reached.
-    bool followField(fuhgl::math::Vec3 from, const Field& field, std::vector<fuhgl::math::Vec3>& path) const;
+    /// With `block` the path ends in front of the first obstacle to break, whose name is returned there.
+    bool followField(fuhgl::math::Vec3 from, const Field& field, std::vector<fuhgl::math::Vec3>& path,
+                     std::string* block = nullptr) const;
+    /// True when a walker gets from one place to the other in a straight line.
+    bool clearLine(fuhgl::math::Vec3 from, fuhgl::math::Vec3 to) const noexcept;
+    /// Direction from `from` straight onto the long side of an obstacle.
+    fuhgl::math::Vec3 facing(const std::string& name, fuhgl::math::Vec3 from) const;
+    /// A place to stand at an obstacle, on the side of `from`; `share` 0..1 spreads a crowd over its length.
+    fuhgl::math::Vec3 besidePoint(const std::string& name, fuhgl::math::Vec3 from, float share) const;
 
 private:
     void straighten(const std::vector<std::uint32_t>& cells, std::vector<fuhgl::math::Vec3>& path) const;
@@ -81,7 +90,17 @@ private:
     std::vector<float> ground_;
     std::vector<std::uint8_t> links_; ///< bit d = linked to neighbour d; 0 = not walkable or isolated
     std::vector<std::uint8_t> open_;  ///< 1 = walkable
-    std::map<std::string, std::vector<std::uint32_t>> obstacles_; ///< closed cells of each
+    struct Obstacle {
+        fuhgl::math::Vec3 center{};
+        float halfX = 0.f, halfZ = 0.f, turn = 0.f, toll = 0.f;
+        std::vector<std::uint32_t> cells; ///< closed by it
+    };
+    void updateOwners();
+    /// Like linked(), but through obstacles that can be broken; adds their toll when entering one.
+    bool passable(int x, int z, int direction, float& toll) const noexcept;
+    std::map<std::string, Obstacle> obstacles_;
+    std::vector<const Obstacle*> owner_; ///< the toughest breakable obstacle of a cell; empty without any
+    std::vector<std::uint8_t> solid_;    ///< 1 = an obstacle without toll
     std::vector<std::uint8_t> closed_; ///< number of obstacles on a cell
     float radius_ = 0.f;
     std::size_t revision_ = 0;
@@ -120,6 +139,9 @@ public:
         float arrive = 0.75f;               ///< distance to the last goal that counts as arrived
         float health = 0.f;                 ///< 0 or less: cannot be attacked
         bool defeated = false;              ///< lies still until removed
+        float strength = 0.f;               ///< damage per second to obstacles
+        std::string block;                  ///< obstacle in the way that has to be broken
+        bool striking = false;              ///< stands at `block` and hits it
         std::vector<fuhgl::math::Vec3> path;
         std::size_t next = 0;               ///< next path point
         int replan = 0;                     ///< ticks until the path is planned again
@@ -138,6 +160,7 @@ public:
     bool add(const project::PlacedNpc& placed, std::size_t& index, std::string& error,
              std::vector<fuhgl::math::Vec3> route = {});
     void setHealth(std::size_t index, float health) { agents_.at(index).health = health; }
+    void setStrength(std::size_t index, float perSecond) { agents_.at(index).strength = perSecond; }
     void setArriveDistance(std::size_t index, float metres) { agents_.at(index).arrive = metres; }
     /// True only for the hit that defeats it.
     bool damage(const std::string& placement, float amount);
@@ -156,7 +179,7 @@ public:
     const Agent& agent(std::size_t index) const { return agents_[index]; }
     const NavGrid& grid() const noexcept { return grid_; }
     /// Obstacles that come and go while the game runs, see NavGrid. Walkers plan again at once.
-    void setObstacle(const std::string& name, fuhgl::math::Vec3 center, float halfX, float halfZ, float turn);
+    void setObstacle(const std::string& name, fuhgl::math::Vec3 center, float halfX, float halfZ, float turn, float toll = 0.f);
     void removeObstacle(const std::string& name);
     /// The way a walker would take along `route` from `from`; false when a goal cannot be reached.
     bool routePath(fuhgl::math::Vec3 from, const std::vector<fuhgl::math::Vec3>& route, std::vector<fuhgl::math::Vec3>& path);

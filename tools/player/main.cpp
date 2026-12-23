@@ -371,7 +371,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     gameplay::HumanFigures humans;
     struct ModelLook { std::vector<fuhgl::render::LodMesh> frames; float stride = 0.f; fuhgl::render::LodMesh surface; int facade = -1; };
     struct NpcLook { int human = -1; fuhgl::render::Mesh* mesh = nullptr; Vec3 feet{};
-                     std::size_t firstVisual = 0, endVisual = 0; ModelLook* model = nullptr; ModelLook* death = nullptr; ModelLook* strike = nullptr; float walked = 0.f; };
+                     std::size_t firstVisual = 0, endVisual = 0; ModelLook* model = nullptr; ModelLook* death = nullptr; ModelLook* strike = nullptr; float walked = 0.f, struck = 0.f; };
     // Module models, every frame uploaded once with three detail levels (docs/concepts/lod.md).
     std::map<std::string, ModelLook> models;
     // Meshes of the modules and models a system created; both with the changes made in the editor.
@@ -521,10 +521,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (look.model && seconds > 0.f) look.walked += std::min(length(agent.feet - look.feet), 1.f);
             look.feet = agent.feet;
             npcNodes[i]->translation = agent.feet;
-            if (look.model && look.model->stride > 0.f) { // walk cycle by distance
-                const auto count = look.model->frames.size();
-                const float phase = look.walked / look.model->stride;
-                auto& frame = look.model->frames[std::size_t((phase - std::floor(phase)) * float(count)) % count];
+            if (look.model && look.model->stride > 0.f) { // walk cycle by distance, blows at a wall by time
+                const bool strikes = agent.striking && look.strike;
+                if (strikes) look.struck += seconds;
+                const auto& shown = strikes ? *look.strike : *look.model;
+                const auto count = shown.frames.size();
+                const float phase = strikes ? look.struck / 1.2f + 0.37f * float(i) : look.walked / look.model->stride;
+                auto& frame = shown.frames[std::size_t((phase - std::floor(phase)) * float(count)) % count];
                 for (auto v = look.firstVisual; v < look.endVisual; ++v) {
                     auto& visual = visuals[v];
                     visual.mesh = const_cast<fuhgl::render::Mesh*>(&frame.level(0));
@@ -966,6 +969,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (!npcs.add(placed, slot, error, std::move(route))) { std::cerr << "Cannot spawn " << request.id << ": " << error << '\n'; continue; }
             ++spawned;
             npcs.setHealth(slot, request.health);
+            npcs.setStrength(slot, request.strength);
             if (request.arriveDistance > 0.f) npcs.setArriveDistance(slot, request.arriveDistance);
             ModelLook *death = modelNamed(request.deathModel), *strike = modelNamed(request.arriveModel);
             if (slot == npcLooks.size()) {
@@ -1035,21 +1039,48 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         });
     };
     // Obstacles of the module close cells of the navigation grid; the route preview follows them.
-    std::map<std::string, std::pair<float, float>> obstacles;
+    struct Barrier { float halfX, halfZ, health, detour; bool broken = false; };
+    std::map<std::string, Barrier> obstacles;
     std::size_t previewRevision = std::size_t(-1);
     fuhgl::render::Mesh previewMesh;
     scene::MeshEntry* preview = nullptr;
-    const auto updateObstacles = [&] {
-        std::map<std::string, std::pair<float, float>> wanted;
+    const auto updateObstacles = [&](float seconds) {
+        // Hits first: every NPC at a wall lowers its health.
+        std::map<std::string, float> hits;
+        for (std::size_t i = 0; i < npcs.count(); ++i)
+            if (npcs.agent(i).striking && !npcs.agent(i).removed) hits[npcs.agent(i).block] += npcs.agent(i).strength * seconds;
+        std::map<std::string, Barrier> wanted;
+        std::vector<std::string> fallen;
         registry.each<runtime::Obstacle>([&](entity::Entity, runtime::Obstacle& obstacle) {
-            wanted[obstacle.at] = {obstacle.halfX, obstacle.halfZ}; });
-        for (const auto& [at, size] : obstacles)
+            const auto hit = hits.find(obstacle.at);
+            const auto known = obstacles.find(obstacle.at);
+            const bool wasBroken = known != obstacles.end() && known->second.broken && obstacle.health <= 0.f;
+            if (hit != hits.end() && obstacle.health > 0.f && (obstacle.health -= hit->second) <= 0.f) {
+                obstacle.health = 0.f;
+                fallen.push_back(obstacle.at);
+            }
+            const bool broken = wasBroken || (!fallen.empty() && fallen.back() == obstacle.at);
+            wanted[obstacle.at] = {obstacle.halfX, obstacle.halfZ, obstacle.health, obstacle.detour, broken};
+        });
+        for (const auto& at : fallen) {
+            const auto event = registry.create();
+            registry.emplace<runtime::Broken>(event, runtime::Broken{at});
+            playAudio.cue(runtime::PlayAudio::Cue::Defeat);
+        }
+        for (const auto& [at, barrier] : obstacles)
             if (!wanted.count(at)) npcs.removeObstacle(at);
-        for (const auto& [at, size] : wanted) {
+        for (auto& [at, barrier] : wanted) {
             const auto known = obstacles.find(at);
             Vec3 center;
-            if ((known == obstacles.end() || known->second != size) && locate(at, center))
-                npcs.setObstacle(at, center, size.first, size.second, anchorTurns[at]);
+            if (barrier.broken) { npcs.removeObstacle(at); continue; }
+            const bool same = known != obstacles.end() && known->second.halfX == barrier.halfX && known->second.halfZ == barrier.halfZ &&
+                              known->second.detour == barrier.detour;
+            // The way is weighed again once nobody strikes any more, not with every blow.
+            if (same && !known->second.broken && (barrier.health == known->second.health || !hits.empty())) {
+                barrier.health = known->second.health;
+                continue;
+            }
+            if (locate(at, center)) npcs.setObstacle(at, center, barrier.halfX, barrier.halfZ, anchorTurns[at], barrier.health > 0.f ? barrier.detour + 0.05f * barrier.health : 0.f);
         }
         obstacles = std::move(wanted);
         std::optional<runtime::RoutePreview> shown;
@@ -1075,7 +1106,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     };
     const auto updateCombat = [&](float seconds) {
         updateProps();
-        updateObstacles();
+        updateObstacles(seconds);
         for (auto& corpse : corpses) {
             if (corpse.time >= corpse.stay) continue;
             corpse.time += seconds;
