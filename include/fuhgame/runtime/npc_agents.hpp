@@ -96,6 +96,7 @@ public:
         bool removed = false;               ///< free slot, neither moves nor touches
         std::vector<fuhgl::math::Vec3> route; ///< goals in order; ignores the player while set
         std::size_t routeLeg = 0;           ///< next goal; route.size() = arrived
+        float arrive = 0.75f;               ///< distance to the last goal that counts as arrived
         float health = 0.f;                 ///< 0 or less: cannot be attacked
         bool defeated = false;              ///< lies still until removed
         std::vector<fuhgl::math::Vec3> path;
@@ -116,6 +117,7 @@ public:
     bool add(const project::PlacedNpc& placed, std::size_t& index, std::string& error,
              std::vector<fuhgl::math::Vec3> route = {});
     void setHealth(std::size_t index, float health) { agents_.at(index).health = health; }
+    void setArriveDistance(std::size_t index, float metres) { agents_.at(index).arrive = metres; }
     /// True only for the hit that defeats it.
     bool damage(const std::string& placement, float amount);
     /// Names of NPCs that reached the end of their route since the last call.

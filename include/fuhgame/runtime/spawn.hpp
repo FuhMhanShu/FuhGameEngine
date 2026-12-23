@@ -21,6 +21,8 @@ struct SpawnRequest {
     float health = 0.f; ///< > 0: attackers can defeat it (TD-05)
     std::string model;  ///< name of a `Model`; empty = the engine's own figure
     std::string deathModel; ///< `Model` played once where it is removed with no health left
+    std::string arriveModel;  ///< `Model` played once where it is removed after reaching its goal
+    float arriveDistance = 0.f; ///< metres from the last route point that count as arrived; 0 = default
 };
 
 struct DespawnRequest {
