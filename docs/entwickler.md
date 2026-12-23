@@ -259,7 +259,9 @@ Sonne und Himmel.
 
 Ein Modul legt `runtime::Model{name, mesh}` an, etwa mit [CSG](concepts/csg-meshes.md) gebaut,
 und nennt den Namen in `SpawnRequest::model` oder `Attacker::model`. Der Player erzeugt dazu
-drei [Detailstufen](concepts/lod.md). Offen: bewegliche Körperteile, Editor-Play.
+drei [Detailstufen](concepts/lod.md) je Bild. Mehrere `frames` sind eine Animationsschleife:
+mit `stride > 0` läuft sie einmal je `stride` Meter Weg. Skelett und Skinning liefert
+`fuhgl::render::sculpt` (FuhGLCore). Offen: Zeit-Animationen (stride 0), Editor-Play.
 
 ## Strategiekamera und Auswahl (TD-03, erster Teil)
 

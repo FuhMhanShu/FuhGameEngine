@@ -266,18 +266,28 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     // Figures are animated humans (the first 16); a disc in the behaviour colour
     // shows what they do. Should a human fail, the figure keeps its capsule.
     gameplay::HumanFigures humans;
+    struct ModelLook { std::vector<fuhgl::render::LodMesh> frames; float stride = 0.f; };
     struct NpcLook { int human = -1; fuhgl::render::Mesh* mesh = nullptr; Vec3 feet{};
-                     std::size_t firstVisual = 0, endVisual = 0; bool model = false; float walked = 0.f; };
-    // Module models, uploaded once with three detail levels (docs/concepts/lod.md).
-    std::map<std::string, fuhgl::render::LodMesh> models;
+                     std::size_t firstVisual = 0, endVisual = 0; ModelLook* model = nullptr; float walked = 0.f; };
+    // Module models, every frame uploaded once with three detail levels (docs/concepts/lod.md).
+    std::map<std::string, ModelLook> models;
     const auto loadModels = [&] {
         registry.each<runtime::Model>([&](entity::Entity, runtime::Model& model) {
             if (models.count(model.name)) return;
-            auto lod = fuhgl::render::makeLodMesh(model.mesh, 3, 0.5f);
-            if (lod.levelCount() == 0) { std::cerr << "Cannot load model " << model.name << '\n'; return; }
-            std::cout << "Model " << model.name << ": " << fuhgl::render::triangleCount(model.mesh) << " triangles, "
-                      << lod.levelCount() << " detail levels\n";
-            models.emplace(model.name, std::move(lod));
+            ModelLook look;
+            look.stride = model.stride;
+            for (const auto& frame : model.frames) {
+                auto lod = fuhgl::render::makeLodMesh(frame, 3, 0.5f);
+                if (lod.levelCount() == 0) break;
+                look.frames.push_back(std::move(lod));
+            }
+            if (look.frames.empty() || look.frames.size() != model.frames.size()) {
+                std::cerr << "Cannot load model " << model.name << '\n';
+                return;
+            }
+            std::cout << "Model " << model.name << ": " << fuhgl::render::triangleCount(model.frames[0]) << " triangles, "
+                      << look.frames.size() << " frames, " << look.frames[0].levelCount() << " detail levels\n";
+            models.emplace(model.name, std::move(look));
         });
     };
     std::vector<NpcLook> npcLooks;
@@ -293,8 +303,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         look.firstVisual = visuals.size();
         const auto own = models.find(model);
         if (own != models.end()) {
-            look.model = true;
-            auto& entry = component.addLodMesh(own->second);
+            look.model = &own->second;
+            auto& entry = component.addLodMesh(own->second.frames[0]);
             visuals.push_back({agent.placement, &entry, entry.mesh});
         } else if (humans.add(agent.placement, float(agent.npc.height)) && humans.pose(humans.count() - 1, skinned)) {
             look.human = int(humans.count() - 1);
@@ -335,7 +345,18 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (look.model && seconds > 0.f) look.walked += std::min(length(agent.feet - look.feet), 1.f);
             look.feet = agent.feet;
             npcNodes[i]->translation = agent.feet;
-            if (look.model) npcNodes[i]->translation.y += 0.08f * std::abs(std::sin(look.walked * 2.6f)); // shuffling gait
+            if (look.model && look.model->stride > 0.f) { // walk cycle by distance
+                const auto count = look.model->frames.size();
+                const float phase = look.walked / look.model->stride;
+                auto& frame = look.model->frames[std::size_t((phase - std::floor(phase)) * float(count)) % count];
+                for (auto v = look.firstVisual; v < look.endVisual; ++v) {
+                    auto& visual = visuals[v];
+                    visual.mesh = const_cast<fuhgl::render::Mesh*>(&frame.level(0));
+                    if (!visual.entry->mesh) continue; // hidden
+                    visual.entry->mesh = visual.mesh;
+                    visual.entry->lod = &frame;
+                }
+            }
             npcNodes[i]->rotation = fromAxisAngle(agent.yaw, {0.f, 1.f, 0.f});
         }
     };
@@ -781,7 +802,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 towerMeshes[attacker.at]; // marks the place as drawn
                 auto& node = graph.root().createChild("tower");
                 node.translation = at;
-                node.attach<scene::MeshComponent>().addLodMesh(own->second);
+                node.attach<scene::MeshComponent>().addLodMesh(own->second.frames[0]);
                 return;
             }
             physics::BodySettings body;

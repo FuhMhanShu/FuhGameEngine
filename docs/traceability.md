@@ -76,4 +76,4 @@ Weitere Anforderungen und Akzeptanzkriterien bleiben in [requirements.md](requir
 dokumentiert; diese Übersicht wird mit nachgewiesenen Implementierungen ergänzt.
 Die [Roadmap](roadmap.md) enthält keine automatischen Abnahmebehauptungen.
 
-Modul-Modelle (CSG/LOD): `tools/player/main.cpp` (`loadModels`), nachgewiesen über FuhTowerDefense `tests/models_test.cpp` und den Player-Lauf in dessen CI.
+Modul-Modelle (CSG/LOD, Animationsbilder): `tools/player/main.cpp` (`loadModels`), nachgewiesen über FuhTowerDefense `tests/models_test.cpp` und den Player-Lauf in dessen CI.

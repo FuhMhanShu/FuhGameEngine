@@ -47,11 +47,14 @@ struct Daylight {
     float level = 1.f;
 };
 
-/// A module's own mesh (e.g. built with CSG), feet at y = 0, facing -Z. The
-/// Player uploads it once with detail levels (LOD).
+/// A module's own model (e.g. built with CSG), feet at y = 0, facing -Z. The
+/// Player uploads every frame once with detail levels (LOD). Several frames are one
+/// looping animation: with `stride` > 0 it runs once per `stride` metres walked,
+/// otherwise once per second.
 struct Model {
     std::string name;
-    fuhgl::render::MeshData mesh;
+    std::vector<fuhgl::render::MeshData> frames;
+    float stride = 0.f;
 };
 
 /// Pay from a rule variable, all or nothing. The host answers with `Spent`.
