@@ -1,4 +1,5 @@
 #include <fuhgame/project/level_scene.hpp>
+#include <fuhgame/project/period_prop.hpp>
 #include <fuhgame/project/game_components.hpp>
 #include <fuhgame/project/native_modules.hpp>
 #include <algorithm>
@@ -170,6 +171,13 @@ bool instantiateLevel(const LevelDocument& level, const Manifest& manifest,
                 return fail(error, "Placement " + placement.id + ": " + error);
             }
             target.nativeFields = item.nativeFields;
+            target.meshDetail = placement.meshDetail;
+            if (placement.meshDetail != 100 &&
+                std::none_of(target.entities.begin(), target.entities.end(),
+                             [&](const auto& member) { return registry.get<PeriodProp>(member.second) != nullptr; })) {
+                rollback();
+                return fail(error, "Placement " + placement.id + ": mesh detail needs a period prop (prop.period)");
+            }
             // Overrides are applied only to the new instance after all prefab
             // and variant fields resolve. The same transaction builds the
             // editor preview and standalone player; unrelated instances and

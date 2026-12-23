@@ -559,3 +559,17 @@ Eigenschaften bearbeitet. Ohne diese optionalen Werte bleibt das bisherige
 Levelverhalten unverändert. GUI und MCP verwenden denselben Undo-/Redo-Befehl
 `native_set_field` (`null` erbt wieder); siehe
 [Native Gameplay-Module](native-modules.md#native-modulwerte-bearbeiten-td-01b2a).
+
+### Polygone je Platzierung (`meshDetail`)
+
+Optionales Feld je Placement bzw. Replacement, ganze Zahl von 5 bis 100:
+
+```json
+"meshDetail": 25
+```
+
+Anteil der Dreiecke in Prozent, mit dem die Epochen-Objekte (`prop.period`) dieser Platzierung
+gezeichnet werden. Fehlt das Feld, gilt 100 (alle Dreiecke); 100 wird nicht gespeichert. Platzierungen
+ohne `prop.period` werden abgewiesen. Die Kollision ändert sich nicht. Ältere Reader können Level mit
+diesem Feld nicht lesen. GUI und MCP nutzen `prop_set_detail`
+([Editor](editor.md#polygone-eines-objekts-reduzieren)).

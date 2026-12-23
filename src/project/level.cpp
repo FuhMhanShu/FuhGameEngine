@@ -89,6 +89,8 @@ bool validPlacement(const LevelPlacement& placement, const std::set<std::string>
     for (const auto& entry : placement.colliders)
         if (!validId(entry.first) || !entry.second.valid())
             return fail(error, "Invalid collider on placement: " + placement.id);
+    if (placement.meshDetail < LevelPlacement::minMeshDetail || placement.meshDetail > 100)
+        return fail(error, "Mesh detail must be 5..100 percent on placement: " + placement.id);
     if (placement.nativeFields.size() > 256) return fail(error, "Too many native field overrides");
     std::set<std::tuple<std::string, std::string, std::string>> nativeTargets;
     for (const auto& field : placement.nativeFields)
@@ -139,6 +141,7 @@ bool parsePlacement(const Json& value, LevelPlacement& output) {
     required.obj.erase("colliders");
     required.obj.erase("bodyMaterials");
     required.obj.erase("nativeFields");
+    required.obj.erase("meshDetail");
     if (!exactFields(required, {"id", "prefabAsset", "variantAsset", "transform"}) ||
         !value.at("id").isString() || !value.at("prefabAsset").isString() ||
         (!value.at("variantAsset").isNull() && !value.at("variantAsset").isString())) return false;
@@ -150,6 +153,12 @@ bool parsePlacement(const Json& value, LevelPlacement& output) {
     output.id = value.at("id").str;
     output.prefabAssetId = value.at("prefabAsset").str;
     output.variantAssetId = value.at("variantAsset").asString();
+    if (value.contains("meshDetail")) {
+        const auto& detail = value.at("meshDetail");
+        if (!detail.isNumber() || std::trunc(detail.number) != detail.number ||
+            detail.number < LevelPlacement::minMeshDetail || detail.number > 100) return false;
+        output.meshDetail = int(detail.number);
+    }
     if (value.contains("nativeFields")) {
         const auto& fields = value.at("nativeFields");
         if (!fields.isArray() || fields.size() > 256) return false;
@@ -203,6 +212,7 @@ Json placementJson(const LevelPlacement& placement) {
     transform.obj["rotation-degrees"] = vectorJson(placement.transform.rotationDegrees);
     transform.obj["scale"] = vectorJson(placement.transform.scale);
     result.obj["transform"] = std::move(transform);
+    if (placement.meshDetail != 100) result.obj["meshDetail"] = numberValue(placement.meshDetail);
     if (!placement.nativeFields.empty()) {
         auto fields = arrayValue();
         for (const auto& field : placement.nativeFields) {

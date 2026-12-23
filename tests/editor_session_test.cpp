@@ -249,14 +249,43 @@ bool propChecks(const fs::path& source) {
         !check(session.console(R"(game_step {"ticks":120,"move":[0,-1]})", response, error) &&
                session.play().playerFeet().z > bounds.maximum.z, "Prop blocks the player") ||
         !check(session.console("game_stop", response, error), "Stop")) return false;
+    // prop_set_detail: fewer polygons for this placement only, undoable, copied, saved and played.
+    const auto triangles = [](const auto& props, const std::string& id) -> std::size_t {
+        for (const auto& prop : props) if (prop.placement == id) return prop.mesh.indices.size()/3;
+        return 0;
+    };
+    const auto full = triangles(session.periodProps(), "medieval-crate-3-1");
+    if (!check(session.console(R"(prop_set_detail {"id":"medieval-crate-3-1","percent":25})", response, error) &&
+               response.at("percent").number == 25 && response.at("fullTriangles").number == double(full) &&
+               response.at("triangles").number <= full*0.25 && response.at("triangles").number > full*0.15, "Reduce polygons") ||
+        !check(triangles(session.periodProps(), "medieval-crate-3-2") == full, "Other placements keep the full mesh") ||
+        !check(session.console(R"(level_inspect {"id":"medieval-crate-3-1"})", response, error) &&
+               response.at("percent").number == 25, "Inspect the detail") ||
+        !check(session.periodProps()[0].bounds.maximum.y == bounds.maximum.y, "Collision box unchanged") ||
+        !check(!session.console(R"(prop_set_detail {"id":"medieval-crate-3-1","percent":4})", response, error) &&
+               !session.console(R"(prop_set_detail {"id":"medieval-crate-3-1","percent":50.5})", response, error) &&
+               !session.console(R"(prop_set_detail {"id":"nobody","percent":50})", response, error), "Reject bad values") ||
+        !check(session.console("game_play", response, error) &&
+               triangles(session.play().props(), "medieval-crate-3-1") == triangles(session.periodProps(), "medieval-crate-3-1") &&
+               session.console("game_stop", response, error), "Play uses the reduced mesh") ||
+        !check(session.console(R"(level_duplicate {"id":"medieval-crate-3-1"})", response, error) &&
+               triangles(session.periodProps(), session.selection()) == triangles(session.periodProps(), "medieval-crate-3-1"), "Copy keeps the detail") ||
+        !check(session.console("command_undo", response, error) && session.console("command_undo", response, error) &&
+               triangles(session.periodProps(), "medieval-crate-3-1") == full, "Undo restores the mesh")) return false;
+    std::string plain; // a placement without period prop
+    for (const auto& placement : session.placements()) if (placement.id.rfind("medieval", 0) != 0) plain = placement.id;
+    if (!check(!plain.empty() && !session.console("prop_set_detail {\"id\":\"" + plain + "\",\"percent\":50}", response, error) &&
+               error.find("period prop") != std::string::npos, "Only for period props")) return false;
     // Undo: the placement, then the manifest entry go; the file stays for redo.
     if (!check(session.console("command_undo", response, error) && session.periodProps().size() == 1, "Undo placement") ||
         !check(session.console("command_undo", response, error) && session.periodProps().empty() &&
                session.manifest().assets.size() == 2 && fs::exists(temporary.path / "prefabs/props/medieval-crate-3.json"), "Undo create keeps the file") ||
         !check(session.console("command_redo", response, error) && session.periodProps().size() == 1, "Redo create") ||
+        !check(session.console(R"(prop_set_detail {"id":"medieval-crate-3-1","percent":40})", response, error), "Reduce before saving") ||
         !check(session.console("project_save", response, error), "Save")) return false;
     ed::Session reopened;
     if (!check(reopened.open(temporary.path, error) && reopened.periodProps().size() == 1 &&
+               reopened.periodProps()[0].detailPercent == 40 &&
                reopened.manifest().assets.size() == 3, "Reopen with props")) return false;
     return true;
 }
@@ -1770,7 +1799,7 @@ int main(int argc, char** argv) {
         !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"initialize"})"), response) &&
                response.at("result").at("instructions").asString().find("fuhgl/render/solid.hpp") != std::string::npos, "MCP instructions name the CSG function") ||
         !check(response.at("result").at("instructions").asString().find("docs/concepts/lod.md") != std::string::npos, "MCP instructions name the LOD systems") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 100, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 101, "Tool discovery")) return 1;
     // The creation command must be discoverable with the same strict schema
     // consumed by GUI/MCP clients, not merely increase the catalogue count.
     const auto& discoveredTools = response.at("result").at("tools").arr;

@@ -144,6 +144,11 @@ Json toolCatalog() {
         "placed and selected. One undo step; the file stays on disk.",
         schema(obj({{"era", eraEnum}, {"kind", id}, {"seed", integer(0, 4294967295.0)}, {"variation", number(0, 1)},
             {"wear", number(0, 1)}, {"id", id}, {"translation", triple}}), arr({str("era"), str("kind")})));
+    add("prop_set_detail", "Reduce the polygons of a placed period prop: percent of triangles to keep, 5..100 (100 = full mesh). "
+        "Shape, colours and hard edges are protected. Per placement, drawing only: collision stays the same. Undoable, saved in the "
+        "level, used by the player. Returns triangles and fullTriangles; level_inspect reports them too. 50 is hardly visible for "
+        "most props; check low values in a picture.",
+        schema(obj({{"id", id}, {"percent", integer(5, 100)}}), arr({str("id"), str("percent")})));
     const auto size = obj({{"type", str("array")}, {"items", obj({{"type", str("number")}, {"minimum", numberValue(0.1)}, {"maximum", numberValue(100)}})},
         {"minItems", numberValue(3)}, {"maxItems", numberValue(3)}});
     add("body_create", "Create a body prefab (physics.body: box, ball, capsule or cylinder that falls, bounces, collides and is pushed by "
@@ -187,7 +192,7 @@ Json toolCatalog() {
             {"minItems", numberValue(3)}, {"maxItems", numberValue(3)}})}, {"radius", number(0.2, 2)},
             {"height", number(0.5, 4)}, {"id", id}, {"translation", triple}}), arrayValue()));
     const auto step = obj({{"type", str("object")}, {"properties", obj({{"tool", obj({{"type", str("string")},
-        {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground"), str("level_place"), str("world_set_dungeon"), str("world_clear"), str("level_set_camera"), str("dungeon_room_override"), str("dungeon_spawn_rules"), str("joint_create"), str("joint_set_geometry"), str("joint_delete"), str("joint_set_motor"), str("joint_set_slider_motor"),str("joint_set_servo"),str("joint_set_spring"),str("joint_set_break"),str("body_set_properties"),str("body_set_collider"),str("body_set_material"),str("material_set_preset"),str("native_set_field")})}})}, {"arguments", obj({{"type", str("object")}})}})},
+        {"enum", arr({str("level_set_transform"), str("level_delete"), str("level_duplicate"), str("level_snap_to_ground"), str("level_place"), str("world_set_dungeon"), str("world_clear"), str("level_set_camera"), str("dungeon_room_override"), str("dungeon_spawn_rules"), str("joint_create"), str("joint_set_geometry"), str("joint_delete"), str("joint_set_motor"), str("joint_set_slider_motor"),str("joint_set_servo"),str("joint_set_spring"),str("joint_set_break"),str("body_set_properties"),str("body_set_collider"),str("body_set_material"),str("material_set_preset"),str("native_set_field"),str("prop_set_detail")})}})}, {"arguments", obj({{"type", str("object")}})}})},
         {"required", arr({str("tool")})}, {"additionalProperties", boolean(false)}});
     const auto batch = schema(obj({{"label", obj({{"type", str("string")}, {"maxLength", numberValue(128)}})},
         {"commands", obj({{"type", str("array")}, {"items", step}, {"minItems", numberValue(1)}, {"maxItems", numberValue(64)}})}}),
@@ -388,7 +393,7 @@ std::string handleMcpLine(Session& session, const std::string& line) {
                 "code: there is no MCP tool or prefab field for CSG yet. Guide in the engine sources: AGENTS.md and "
                 "docs/concepts/csg-meshes.md. "
                 "To reduce the polygons of a detailed mesh, use reduceMesh(meshData) from <fuhgl/render/simplify.hpp> (C++): it keeps "
-                "shape, colours and hard edges and finds the triangle count itself. "
+                "shape, colours and hard edges and finds the triangle count itself. For placed period props use the tool prop_set_detail. "
                 "Level of detail (LOD) also exists, in C++: for meshes makeLodMesh or buildLodChain "
                 "(#include <fuhgl/render/simplify.hpp>) with MeshComponent::addLodMesh; for landscapes physics::StreamedScene "
                 "(#include <fuhgame/physics/streamed_scene.hpp>), which the player already uses: terrain LOD is on by default, "
