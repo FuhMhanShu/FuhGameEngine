@@ -24,6 +24,7 @@ struct SpawnRequest {
     std::string deathModel; ///< `Model` played once where it is removed with no health left
     std::string arriveModel;  ///< `Model` played once where it is removed after reaching its goal
     float arriveDistance = 0.f; ///< metres from the last route point that count as arrived; 0 = default
+    float strength = 0.f; ///< damage per second to an `Obstacle` with health; it plays `arriveModel` meanwhile
 };
 
 struct DespawnRequest {
@@ -84,9 +85,18 @@ struct Prop {
 
 /// Closes the way at a placement while the entity exists: NPCs walk around it (box of the given
 /// half sizes in metres, turned like the placement). Not solid for the player's figure.
+/// With `health` > 0 it can be broken: NPCs do so when the free way is longer by more than about
+/// `detour` metres (20 health count as one more), so the weakest goes first. The host lowers `health`; at 0 it creates `Broken` and the way is free.
 struct Obstacle {
     std::string at;
     float halfX = 1.f, halfZ = 0.5f;
+    float health = 0.f;
+    float detour = 10000.f; ///< default: only when no free way is left
+};
+
+/// Created when an `Obstacle` lost its last health. The module destroys it and its obstacle.
+struct Broken {
+    std::string at;
 };
 
 /// Shows the way NPCs would take as arrows on the ground, also around obstacles.

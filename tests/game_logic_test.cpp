@@ -515,6 +515,22 @@ static void npcGridChecks() {
     CHECK(grid.buildField({0.f, 0.f, -5.f}, field) && grid.followField({0.f, 0.f, 5.f}, field, way));
     CHECK(std::any_of(way.begin(), way.end(), [](const auto& p) { return p.x > 5.5f; }));
     grid.removeObstacle("west");
+    // Walls that can be broken: a free way wins, then the weakest; the walker stops in front of it.
+    {
+        std::string block;
+        grid.setObstacle("weak", {10.5f, 0.f, 0.f}, 4.5f, 0.3f, 0.f, 10100.f);
+        CHECK(grid.buildField({0.f, 0.f, -5.f}, field) && grid.followField({5.f, 0.f, 5.f}, field, way, &block));
+        CHECK(block.empty() && way.back().z < -4.5f);
+        grid.setObstacle("strong", {-10.5f, 0.f, 0.f}, 4.5f, 0.3f, 0.f, 10900.f);
+        CHECK(grid.buildField({0.f, 0.f, -5.f}, field) && grid.followField({-5.f, 0.f, 5.f}, field, way, &block));
+        CHECK(block == "weak" && way.back().z > 0.4f && way.back().x > 5.5f);
+        const auto a = grid.besidePoint("weak", way.back(), 0.1f), b = grid.besidePoint("weak", way.back(), 0.9f);
+        CHECK(b.x - a.x > 4.f && a.z > 0.6f && b.z > 0.6f && grid.facing("weak", a).z < -0.9f);
+        CHECK(grid.followField({-5.f, 0.f, 5.f}, field, way) && way.back().z < -4.5f); // the whole way for a preview
+        CHECK(!grid.findPath({0.f, 0.f, 5.f}, {0.f, 0.f, -5.f}, way)); // without a field it is a wall
+        grid.removeObstacle("weak");
+        grid.removeObstacle("strong");
+    }
     // A walker on a route turns round when the way in front of it closes.
     {
         project::PlacedNpc npc;
@@ -533,6 +549,19 @@ static void npcGridChecks() {
         tick(200);
         CHECK(agents.agent(slot).feet.x < 0.f);
         tick(400);
+        CHECK(agents.takeArrivals().size() == 1);
+        // Shut in: it walks to the wall, faces it and strikes until the wall is gone.
+        npc.placement = "breaker";
+        CHECK(agents.add(npc, slot, error, {{0.f, 0.f, -5.f}}));
+        agents.setStrength(slot, 1.f);
+        agents.setObstacle("gate", {11.f, 0.f, 0.f}, 5.f, 0.3f, 0.f, 10100.f);
+        agents.setObstacle("back", {-11.f, 0.f, 0.f}, 5.f, 0.3f, 0.f, 10500.f);
+        tick(400);
+        CHECK(agents.agent(slot).striking && agents.agent(slot).block == "gate" && agents.agent(slot).feet.z > 0.5f);
+        agents.removeObstacle("gate");
+        tick(1);
+        CHECK(!agents.agent(slot).striking);
+        tick(500);
         CHECK(agents.takeArrivals().size() == 1);
     }
 
