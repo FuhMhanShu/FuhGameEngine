@@ -371,7 +371,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     gameplay::HumanFigures humans;
     struct ModelLook { std::vector<fuhgl::render::LodMesh> frames; float stride = 0.f; fuhgl::render::LodMesh surface; int facade = -1; };
     struct NpcLook { int human = -1; fuhgl::render::Mesh* mesh = nullptr; Vec3 feet{};
-                     std::size_t firstVisual = 0, endVisual = 0; ModelLook* model = nullptr; ModelLook* death = nullptr; ModelLook* strike = nullptr; float walked = 0.f, struck = 0.f; };
+                     std::size_t firstVisual = 0, endVisual = 0; ModelLook* model = nullptr; ModelLook* death = nullptr; ModelLook* strike = nullptr; float walked = 0.f, struck = 0.f; bool cold = false; };
     // Module models, every frame uploaded once with three detail levels (docs/concepts/lod.md).
     std::map<std::string, ModelLook> models;
     // Meshes of the modules and models a system created; both with the changes made in the editor.
@@ -452,7 +452,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         corpse.entry->mesh = corpse.time < corpse.stay ? const_cast<fuhgl::render::Mesh*>(&frame.level(0)) : nullptr;
         corpse.entry->lod = &frame;
     };
-    const auto addCorpse = [&](const scene::Node& fallen, ModelLook& model, float play, float stay) {
+    const auto addCorpse = [&](Vec3 position, fuhgl::math::Quat rotation, ModelLook& model, float play, float stay) {
         auto free = std::find_if(corpses.begin(), corpses.end(), [&](const Corpse& c) { return c.time >= c.stay; });
         if (free == corpses.end()) {
             auto& node = graph.root().createChild("corpse");
@@ -460,8 +460,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             corpses.push_back({&node, &entry, &model, 0.f, play, stay});
             free = corpses.end() - 1;
         }
-        free->node->translation = fallen.translation;
-        free->node->rotation = fallen.rotation;
+        free->node->translation = position;
+        free->node->rotation = rotation;
         free->model = &model;
         free->time = 0.f;
         free->play = play;
@@ -535,6 +535,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     visual.entry->mesh = visual.mesh;
                     visual.entry->lod = &frame;
                 }
+            }
+            if (const bool cold = agent.slowLeft > 0.f; cold != look.cold) { // slowed ones shimmer blue
+                look.cold = cold;
+                for (auto v = look.firstVisual; v < look.endVisual; ++v)
+                    visuals[v].entry->emissive = cold ? Vec3{0.02f, 0.14f, 0.26f} : Vec3{};
             }
             npcNodes[i]->rotation = fromAxisAngle(agent.yaw, {0.f, 1.f, 0.f});
         }
@@ -940,9 +945,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     {
                         const auto& agent = npcs.agent(i);
                         if (agent.health <= 0.f) playAudio.cue(runtime::PlayAudio::Cue::Defeat);
-                        if (npcLooks[i].death && agent.health <= 0.f) addCorpse(*npcNodes[i], *npcLooks[i].death, 0.8f, 3.f);
+                        if (npcLooks[i].death && agent.health <= 0.f) addCorpse(npcNodes[i]->translation, npcNodes[i]->rotation, *npcLooks[i].death, 0.8f, 3.f);
                         else if (npcLooks[i].strike && !agent.route.empty() && agent.routeLeg == agent.route.size())
-                            addCorpse(*npcNodes[i], *npcLooks[i].strike, 1.2f, 1.2f);
+                            addCorpse(npcNodes[i]->translation, npcNodes[i]->rotation, *npcLooks[i].strike, 1.2f, 1.2f);
                         for (auto v = npcLooks[i].firstVisual; v < npcLooks[i].endVisual; ++v) visuals[v].removed = true;
                     }
             if (npcs.remove(request.id)) ++despawned;
@@ -992,7 +997,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (!spawns.empty() || !despawns.empty()) refreshHidden();
     };
     // TD-05: attackers are tall cylinders; a hit flashes at the target for a few ticks.
-    std::map<std::string, fuhgl::render::Mesh> towerMeshes;
+    struct TowerLook { std::string model, turret; scene::Node* node = nullptr; fuhgl::render::Mesh plain; };
+    std::map<std::string, TowerLook> towers;
+    struct Flight { scene::Node* node; scene::MeshEntry* entry; };
+    std::vector<Flight> flights; // projectiles, reused
+    std::vector<runtime::Impact> impacts;
     fuhgl::render::Mesh flashMesh;
     scene::Node* flashNode = nullptr;
     scene::MeshEntry* flash = nullptr;
@@ -1081,10 +1090,25 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         registry.each<runtime::Attacker>([&](entity::Entity, runtime::Attacker& attacker) {
             Vec3 at;
-            if (towerMeshes.count(attacker.at) || !locate(attacker.at, at)) return;
+            auto drawn = towers.find(attacker.at);
+            if (drawn != towers.end() && drawn->second.model == attacker.model && drawn->second.turret == attacker.turret) return;
+            if (!locate(attacker.at, at)) return;
+            auto turned = fromAxisAngle(0.f, {0.f, 1.f, 0.f});
+            if (drawn != towers.end()) { // e.g. an upgraded tower; the turret keeps its direction
+                graph.root().removeChild(drawn->second.node);
+                if (const auto top = turrets.find(attacker.at); top != turrets.end()) {
+                    turned = top->second.node->rotation;
+                    graph.root().removeChild(top->second.node);
+                    turrets.erase(top);
+                }
+                towers.erase(drawn);
+            }
+            auto& look = towers[attacker.at];
+            look.model = attacker.model;
+            look.turret = attacker.turret;
             if (auto* own = modelNamed(attacker.model)) {
-                towerMeshes[attacker.at]; // marks the place as drawn
                 auto& node = graph.root().createChild("tower");
+                look.node = &node;
                 node.translation = at;
                 auto& component = node.attach<scene::MeshComponent>();
                 component.addLodMesh(own->frames[0]);
@@ -1092,6 +1116,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 if (auto* top = modelNamed(attacker.turret)) {
                     auto& turret = graph.root().createChild("turret");
                     turret.translation = at + Vec3{0.f, attacker.turretHeight, 0.f};
+                    turret.rotation = turned;
                     auto& entry = turret.attach<scene::MeshComponent>().addLodMesh(top->frames[0]);
                     turrets[attacker.at] = {&turret, &entry, top, turretCycle};
                 }
@@ -1100,13 +1125,36 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             physics::BodySettings body;
             body.shape = physics::BodyShape::Cylinder;
             body.halfExtents = {1.2f, 3.f, 1.2f};
-            auto& mesh = towerMeshes[attacker.at];
+            auto& mesh = look.plain;
             mesh.setMeshData(runtime::PlayObjects::bodyMesh(body, {0.55f, 0.55f, 0.6f}));
             auto& node = graph.root().createChild("tower");
+            look.node = &node;
             node.translation = at + Vec3{0.f, 3.f, 0.f};
             node.attach<scene::MeshComponent>().addMesh(&mesh);
         });
-        runtime::runAttacks(registry, npcs, locate, seconds, shots);
+        runtime::runAttacks(registry, npcs, locate, seconds, shots, &impacts);
+        std::size_t flying = 0;
+        registry.each<runtime::Projectile>([&](entity::Entity, runtime::Projectile& projectile) {
+            auto* model = modelNamed(projectile.by.projectile);
+            if (!model) return;
+            if (flying == flights.size()) {
+                auto& node = graph.root().createChild("projectile");
+                flights.push_back({&node, &node.attach<scene::MeshComponent>().addLodMesh(model->frames[0])});
+            }
+            auto& flight = flights[flying++];
+            const float phase = projectile.time / 0.8f;
+            auto& frame = model->frames[std::size_t((phase - std::floor(phase)) * float(model->frames.size())) % model->frames.size()];
+            flight.entry->mesh = const_cast<fuhgl::render::Mesh*>(&frame.level(0));
+            flight.entry->lod = &frame;
+            flight.node->translation = projectile.position();
+            flight.node->rotation = fromAxisAngle(projectile.yaw(), {0.f, 1.f, 0.f}) * fromAxisAngle(projectile.pitch(), {1.f, 0.f, 0.f});
+        });
+        for (std::size_t i = flying; i < flights.size(); ++i) flights[i].entry->mesh = nullptr;
+        std::optional<Vec3> flashAt; // hits without an own model
+        for (const auto& impact : impacts) {
+            if (auto* model = modelNamed(impact.model)) addCorpse(impact.at, fromAxisAngle(0.f, {0.f, 1.f, 0.f}), *model, 0.7f, 0.7f);
+            else flashAt = impact.at;
+        }
         for (const auto& shot : shots) {
             const auto found = turrets.find(shot.at);
             if (found == turrets.end()) continue;
@@ -1122,7 +1170,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             turret.entry->lod = &frame;
         }
         if (flashTicks > 0 && --flashTicks == 0 && flash) flash->mesh = nullptr;
-        if (shots.empty()) return;
+        if (!shots.empty()) playAudio.cue(runtime::PlayAudio::Cue::Shot);
+        if (!flashAt) return;
         if (!flash) {
             physics::BodySettings body;
             body.shape = physics::BodyShape::Ball;
@@ -1132,9 +1181,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             flash = &flashNode->attach<scene::MeshComponent>().addMesh(&flashMesh);
         }
         flash->mesh = &flashMesh;
-        flashNode->translation = shots.back().to + Vec3{0.f, 1.4f, 0.f};
+        flashNode->translation = *flashAt + Vec3{0.f, 1.4f, 0.f};
         flashTicks = 8;
-        playAudio.cue(runtime::PlayAudio::Cue::Shot);
     };
     // A module may dim sun and sky (dusk is warm, night blue) and let it rain.
     bool hasDaylight = false;

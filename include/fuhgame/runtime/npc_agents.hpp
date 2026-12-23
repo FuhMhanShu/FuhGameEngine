@@ -145,6 +145,7 @@ public:
         float arrive = 0.75f;               ///< distance to the last goal that counts as arrived
         float health = 0.f;                 ///< 0 or less: cannot be attacked
         bool defeated = false;              ///< lies still until removed
+        float slowed = 0.f, slowLeft = 0.f; ///< share of the speed taken away, for so many seconds
         float strength = 0.f;               ///< damage per second to obstacles
         std::string block;                  ///< obstacle in the way that has to be broken
         bool striking = false;              ///< stands at `block` and hits it
@@ -168,6 +169,10 @@ public:
     void setHealth(std::size_t index, float health) { agents_.at(index).health = health; }
     void setStrength(std::size_t index, float perSecond) { agents_.at(index).strength = perSecond; }
     void setArriveDistance(std::size_t index, float metres) { agents_.at(index).arrive = metres; }
+    /// Takes away `share` (0..1) of the walking speed for some seconds. The stronger one counts, they do not add up.
+    void slow(const std::string& placement, float share, float seconds);
+    /// Where a walker will be in some seconds if it keeps to its path.
+    fuhgl::math::Vec3 ahead(std::size_t index, float seconds) const;
     /// True only for the hit that defeats it.
     bool damage(const std::string& placement, float amount);
     /// Names of NPCs that reached the end of their route since the last call.

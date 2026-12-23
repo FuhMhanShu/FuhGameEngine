@@ -4699,7 +4699,7 @@ private:
         return model;
     }
     static math::Mat4 visualMatrix(const fuhgame::runtime::ModelVisual& visual) {
-        return math::translate(visual.position) * math::rotateY(visual.yaw);
+        return math::translate(visual.position) * math::rotateY(visual.yaw) * math::rotateX(visual.pitch);
     }
     void addModuleModels(std::vector<fuhgl::render::DrawItem>& draws, std::set<std::string>& drawn) {
         moduleFigures_.clear();
