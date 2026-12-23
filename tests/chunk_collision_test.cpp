@@ -123,6 +123,23 @@ void landscapeLod() {
     CHECK(sawRocks);
 }
 
+// A free camera far from the player: both places stay loaded, the player's ground comes first.
+void playerAndViewChunks() {
+    const auto world=flatWorld();
+    const auto params=StreamedScene::settings(world,8);
+    const float corner=world.sizeX*0.5f-world.sizeX/16.f;
+    const fuhgl::math::Vec3 player{-corner,0,-corner},view{corner,0,corner};
+    const auto alone=StreamedScene::wanted(world,params,player,std::nullopt);
+    const auto both=StreamedScene::wanted(world,params,player,view);
+    CHECK(!alone.empty()&&both.size()==2*alone.size());
+    CHECK(both.front()==(stream::ChunkCoord{0,0})&&both[alone.size()]==(stream::ChunkCoord{7,7}));
+    for (std::size_t i=0;i<alone.size();++i) CHECK(both[i]==alone[i]);
+    CHECK(StreamedScene::wanted(world,params,player,player).size()==alone.size()); // nothing twice
+    CHECK(!StreamedScene::inReach(world,params,{7,7},params.unloadRadius,player,std::nullopt));
+    CHECK(StreamedScene::inReach(world,params,{7,7},params.unloadRadius,player,view));
+    CHECK(StreamedScene::inReach(world,params,{0,0},params.unloadRadius,player,view));
+}
+
 // A road through a narrow cut: coarse terrain skips the cut and would bury it.
 void roadsOnCoarseTerrain() {
     auto world=flatWorld();
@@ -190,4 +207,4 @@ void streamedCharacter() {
 }
 }
 
-int main(){bvhQueries();chunkPreparation();landscapeLod();roadsOnCoarseTerrain();streamedCharacter();return errors?1:0;}
+int main(){bvhQueries();chunkPreparation();landscapeLod();playerAndViewChunks();roadsOnCoarseTerrain();streamedCharacter();return errors?1:0;}

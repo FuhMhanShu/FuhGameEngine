@@ -1085,6 +1085,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             const auto anchor = anchors.find(view.focus);
             strategy.start(anchor == anchors.end() ? playerNode.translation : anchor->second, view.distance);
             hasStrategy = true;
+            if (streaming && !streaming->ensure(playerNode.translation, strategy.focus())) failed = true;
         });
         if (hasStrategy && targetMeshes.empty()) paintTargets();
         if (!strategic()) return;
@@ -1148,8 +1149,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                         const float x = float(std::atof(where.c_str())), z = float(std::atof(where.c_str() + slash + 1));
                         focus = Vec3{x, world.heightAt(x, z), z};
                     }
-                    if (hasStrategy && focus)
+                    if (hasStrategy && focus) {
                         strategy.start(*focus, std::clamp(float(std::atof(wanted.c_str() + colon + 1)), 5.f, 500.f));
+                        if (streaming && !streaming->ensure(playerNode.translation, *focus)) failed = true; // no frames in between to load it
+                    }
                     else std::cerr << "Cannot look at " << wanted << '\n';
                     continue;
                 }
@@ -1206,7 +1209,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     double lastFrameMs = 0.0;
     auto frameStart = std::chrono::steady_clock::now();
     application.run([&](double seconds) { if (!once) update(seconds); }, [&](int width, int height, double) {
-        if (streaming && !streaming->update(playerNode.translation)) { failed = true; window.setShouldClose(true); return; }
+        // The strategy camera leaves the player figure behind, so the land around its focus loads as well.
+        if (streaming && !streaming->update(playerNode.translation, strategic() ? std::optional<Vec3>(strategy.focus()) : std::nullopt)) { failed = true; window.setShouldClose(true); return; }
         // Same native shapes as the solver; the player's own capsule never blocks the boom.
         camera.follow([&](Vec3 start, Vec3 end) {
             return objects.raycast(collision, start, end, physics::allLayers & ~physics::characterLayer);
