@@ -58,6 +58,9 @@ Anwendung und kein Engine-Quellbaum. Der Dateiname lautet `project.json`.
   die Prefab-Struktur mit [Prefab v1](prefabs.md) separat validiert.
 - Die Manifestgröße ist auf 1 MiB begrenzt.
 
+- **Meshes** (nur Version 2, optional): `meshes` hält importierte Modelle und Änderungen an Modellen der
+  Spielmodule, siehe [Meshes](meshes.md#speicherformat).
+
 ## Verwendung
 
 ```cpp

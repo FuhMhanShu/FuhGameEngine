@@ -144,6 +144,21 @@ Json toolCatalog() {
         "placed and selected. One undo step; the file stays on disk.",
         schema(obj({{"era", eraEnum}, {"kind", id}, {"seed", integer(0, 4294967295.0)}, {"variation", number(0, 1)},
             {"wear", number(0, 1)}, {"id", id}, {"translation", triple}}), arr({str("era"), str("kind")})));
+    add("mesh_list", "List every mesh of the project: built by the linked game module (origin module), imported (import) or a module mesh "
+        "replaced by a file (replaced). With triangles, fullTriangles, frames, size in metres and the stored changes. The first call builds "
+        "the module meshes and can take seconds.", empty);
+    add("mesh_import", "Import a .glb or .gltf file that is already inside the project folder (path relative to the project, e.g. "
+        "assets/models/tree.glb) as a static mesh: textures become vertex colours, skeletons and animations are ignored (see notes). id "
+        "defaults to the file name. With the id of an existing mesh, also one of the game module, the file replaces it. Undoable.",
+        schema(obj({{"path", obj({{"type", str("string")}})}, {"id", id}}), arr({str("path")})));
+    add("mesh_set", "Change a mesh everywhere it is used, also in the running game: percent of triangles to keep (1..100), scale, yaw in "
+        "degrees, tint as three colour factors (1 = unchanged, 0..4). Only the given fields change. Undoable, saved in project.json.",
+        schema(obj({{"id", id}, {"percent", integer(1, 100)}, {"scale", number(0.001, 1000)}, {"yaw", number(-360, 360)},
+            {"tint", obj({{"type", str("array")}, {"items", number(0, 4)}, {"minItems", numberValue(3)}, {"maxItems", numberValue(3)}})}}), arr({str("id")})));
+    add("mesh_reset", "Undo all stored changes of a mesh; a replaced module mesh gets its original back. Undoable.", idSchema);
+    add("mesh_remove", "Remove an imported mesh from the project. Refused while it is placed in the open level. The file stays on disk. Undoable.", idSchema);
+    add("mesh_place", "Place a mesh of the project in the level as prefab mesh-<id> (component mesh.model). It blocks as a box.",
+        schema(obj({{"id", id}, {"translation", triple}}), arr({str("id")})));
     add("prop_set_detail", "Reduce the polygons of a placed period prop: percent of triangles to keep, 5..100 (100 = full mesh). "
         "Shape, colours and hard edges are protected. Per placement, drawing only: collision stays the same. Undoable, saved in the "
         "level, used by the player. Returns triangles and fullTriangles; level_inspect reports them too. 50 is hardly visible for "
@@ -393,7 +408,7 @@ std::string handleMcpLine(Session& session, const std::string& line) {
                 "code: there is no MCP tool or prefab field for CSG yet. Guide in the engine sources: AGENTS.md and "
                 "docs/concepts/csg-meshes.md. "
                 "To reduce the polygons of a detailed mesh, use reduceMesh(meshData) from <fuhgl/render/simplify.hpp> (C++): it keeps "
-                "shape, colours and hard edges and finds the triangle count itself. For placed period props use the tool prop_set_detail. "
+                "shape, colours and hard edges and finds the triangle count itself. For placed period props use the tool prop_set_detail, for all other meshes of the project mesh_list and mesh_set. "
                 "Level of detail (LOD) also exists, in C++: for meshes makeLodMesh or buildLodChain "
                 "(#include <fuhgl/render/simplify.hpp>) with MeshComponent::addLodMesh; for landscapes physics::StreamedScene "
                 "(#include <fuhgame/physics/streamed_scene.hpp>), which the player already uses: terrain LOD is on by default, "

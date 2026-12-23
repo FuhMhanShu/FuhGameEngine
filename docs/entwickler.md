@@ -25,6 +25,7 @@ visuelles Scripting, Fach-Editoren und Gameplay-Module sind geplant.
 - [Test- und Abnahmenachweise](traceability.md) – belegter Stand und offene Anforderungen
 - [ADR 004](adr/004-editor-first.md) – Entscheidung für frühe Werkzeuge und Genre-Neutralität
 - [CSG-Meshes](concepts/csg-meshes.md) – komplexe NPCs und andere Formen aus einfachen Körpern
+- [Meshes eines Spiels](concepts/meshes.md) – Modelle aus Spielmodulen ansehen und ändern, GLB-Dateien importieren
 - [LOD](concepts/lod.md) – Detailstufen für Meshes und Landschaften
 - [Anleitung für KI-Helfer](../AGENTS.md) – gilt für alle KI-Modelle
 
@@ -257,7 +258,8 @@ Sonne und Himmel.
 
 ## Eigene Modelle aus dem Spielmodul
 
-Ein Modul legt `runtime::Model{name, mesh}` an, etwa mit [CSG](concepts/csg-meshes.md) gebaut,
+Ein Modul liefert seine Modelle über `NativeModule::models` ([Meshes](concepts/meshes.md)), dann zeigt und
+ändert sie auch der Editor. Alternativ legt ein System `runtime::Model{name, mesh}` an, etwa mit [CSG](concepts/csg-meshes.md) gebaut,
 und nennt den Namen in `SpawnRequest::model` oder `Attacker::model`. Der Player erzeugt dazu
 drei [Detailstufen](concepts/lod.md) je Bild. Mehrere `frames` sind eine Animationsschleife:
 mit `stride > 0` läuft sie einmal je `stride` Meter Weg. Skelett und Skinning liefert

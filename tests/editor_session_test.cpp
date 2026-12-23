@@ -1799,7 +1799,7 @@ int main(int argc, char** argv) {
         !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"initialize"})"), response) &&
                response.at("result").at("instructions").asString().find("fuhgl/render/solid.hpp") != std::string::npos, "MCP instructions name the CSG function") ||
         !check(response.at("result").at("instructions").asString().find("docs/concepts/lod.md") != std::string::npos, "MCP instructions name the LOD systems") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 101, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 107, "Tool discovery")) return 1;
     // The creation command must be discoverable with the same strict schema
     // consumed by GUI/MCP clients, not merely increase the catalogue count.
     const auto& discoveredTools = response.at("result").at("tools").arr;

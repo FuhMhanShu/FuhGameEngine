@@ -347,7 +347,7 @@ public:
         image.endTool = [this] { finishGizmo(); };
         image.cancelTool = [this] { cancelGizmo(); };
         image.overlay = [this](ui::Batch2D& batch) {
-            if (!session_.effectPreview().open() && physicsDebugTab_->visible) renderPhysicsDebug(batch);
+            if (!stageOpen() && physicsDebugTab_->visible) renderPhysicsDebug(batch);
             if (showGizmos()) gizmo::render(batch,gizmoLayout(),jointPivotDrag_.active()?jointPivotDrag_.activeAxis:gizmoDrag_.active()?gizmoDrag_.activeAxis:-1);
         };
 
@@ -377,7 +377,7 @@ public:
 
         // Right: a tool box (like QToolBox) of focused pages instead of one crowded panel;
         // every page header shows its full title.
-        const char* tabNames[tabCount] = {"Objekt", "Welt", "Räume", "Dinge", "Spiel", "Physik", "Orte", "Effekte"};
+        const char* tabNames[tabCount] = {"Objekt", "Welt", "Räume", "Dinge", "Spiel", "Physik", "Orte", "Effekte", "Meshes"};
         toolBox_ = &uiRoot.root.add<editor_style::ToolBox>();
         const char* tabTips[tabCount] = {"Das ausgewählte Objekt verschieben, drehen, kopieren oder löschen",
                                   "Einen Dungeon erzeugen und einstellen", "Einzelne Räume ändern und festlegen, was darin erscheint",
@@ -385,7 +385,8 @@ public:
                                   "Bälle und Kisten, die fallen und rollen, und Auslöser, die etwas melden",
                                   "Gewicht, Abprallen und Reibung des gewählten Körpers ändern",
                                   "Echte Orte aus der Landkarte holen: Ort suchen, Bereich auf der Karte wählen, importieren",
-                                   "Vorhandene Effekte öffnen und ihre Partikel oder Lichter bearbeiten"};
+                                   "Vorhandene Effekte öffnen und ihre Partikel oder Lichter bearbeiten",
+                                   "Alle 3D-Modelle des Spiels ansehen, verändern oder eigene importieren"};
         for (int i = 0; i < tabCount; ++i) {
             auto& header = button(*toolBox_, {0, 0, 282, 26}, tabNames[i], [this, i]{ showTab(i); });
             header.tooltip = tabTips[i];
@@ -400,6 +401,7 @@ public:
         buildPage_ = 5; buildPhysicsTab(); buildColliderTab(); buildMaterialTab(); buildPhysicsDebugTab(); buildPhysicsCheckTab();
         buildPage_ = 4; buildLogicTab();
         buildPage_ = 7; buildEffectTab(); buildEffectCreateTab(); buildEffectStructureTab(); buildEffectTimelineTab();
+        buildPage_ = 8; buildMeshTab();
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
@@ -422,7 +424,7 @@ public:
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*nativeTab_, uiRoot);
-        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, help_, consolePanel_})
+        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, meshTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -537,7 +539,7 @@ public:
         // Pages scroll below their reference height rather than squeezing rows together.
         toolBox_->minPageHeight = 460.f;
         uiRoot.layout();
-        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, nativeTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, nativeTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, meshTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -606,9 +608,10 @@ public:
         auto& preview = session_.effectPreview();
         preview.update(dt);
         refreshPreviewControls();
-        viewPanel_->title = preview.open() ? "EFFEKT-VORSCHAU" : "3D-ANSICHT";
+        viewPanel_->title = preview.open() ? "EFFEKT-VORSCHAU" : meshStageOpen() ? "MESH-VORSCHAU" : "3D-ANSICHT";
         viewport_.framebuffer.bind();
         if (preview.open()) renderEffectStage(pixelWidth, pixelHeight);
+        else if (meshStageOpen()) renderMeshStage(pixelWidth, pixelHeight, dt);
         else renderLevelView(pixelWidth, pixelHeight, dt);
         if (screen) screen->framebuffer.bind(); else fuhgl::Framebuffer::unbind();
         gl::viewport(0,0,w,h); gl::clearColor(0.075f,0.09f,0.12f,1);
@@ -763,6 +766,38 @@ public:
         input.mouseButton(fuhgl::MouseButton::Left, fuhgl::Action::Release);
         return session_.placements().size() == before + 1;
     }
+    /// Files dropped onto the window: .glb models go into the mesh library.
+    void filesDropped(const std::vector<std::string>& paths) {
+        if (session_.play().running()) { say("Stoppe zuerst das Spiel, dann kannst du Modelle importieren."); return; }
+        showTab(8);
+        for (const auto& path : paths) importMesh(path, false);
+    }
+    void setMeshFile(const std::string& path) { showTab(8); meshFile_->text = path; }
+    bool selectMesh(const std::string& id) {
+        showTab(8);
+        const auto found = std::find(meshIds_.begin(), meshIds_.end(), id);
+        if (found == meshIds_.end()) { std::cerr << "--mesh: unknown mesh " << id << '\n'; return false; }
+        meshList_->selected = int(found - meshIds_.begin());
+        return true;
+    }
+    /// Scripted drag of a mesh slider (--mesh-value FIELD VALUE); FIELD like in meshFields_.
+    bool simulateMeshSlider(editor_window::Input& input, const std::string& field, float value) {
+        for (std::size_t i = 0; i < meshSliders_.size(); ++i) {
+            if (field != meshFields_[i]) continue;
+            auto& slider = *meshSliders_[i];
+            revealWidget(uiRoot, slider); uiRoot.layout();
+            const auto& r = slider.abs;
+            const auto at = [&](float v) {
+                return r.x + ui::Slider::kHandleW*.5f + (v - slider.min)/(slider.max - slider.min)*(r.w - ui::Slider::kHandleW); };
+            input.moveLogical(at(slider.value.get()), r.y + r.h*.5f);
+            input.mouseButton(fuhgl::MouseButton::Left, fuhgl::Action::Press);
+            input.moveLogical(at(value), r.y + r.h*.5f);
+            input.mouseButton(fuhgl::MouseButton::Left, fuhgl::Action::Release);
+            return std::abs(slider.value.get() - value) < slider.step*.5f;
+        }
+        std::cerr << "--mesh-value: unknown field " << field << '\n';
+        return false;
+    }
     /// Scripted slider gesture through the real UI dispatch (--detail PERCENT).
     bool simulateDetail(editor_window::Input& input, float percent, bool release) {
         showTab(0);
@@ -832,7 +867,7 @@ public:
     /// A short click selects the nearest editable placement. The world and
     /// room tabs retain their room-picking workflow, with no tool interference.
     void viewportClicked(float x, float y) {
-        if (session_.play().running() || session_.effectPreview().open()) return;
+        if (session_.play().running() || stageOpen()) return;
         if(jointGeometryTab_->visible) {
             const auto projection=editProjection();
             if(!projection)return;
@@ -1144,7 +1179,7 @@ private:
     std::string headerBase_;
     // World generator panel (shares the inspector's place).
     ui::Panel *objectTab_ = nullptr, *generator_ = nullptr, *roomsTab_ = nullptr, *help_ = nullptr;
-    static constexpr int tabCount = 8;
+    static constexpr int tabCount = 9;
     ui::Panel *effectTab_ = nullptr, *effectCreateTab_ = nullptr, *effectStructureTab_ = nullptr, *effectTimelineTab_ = nullptr;
     ui::ListBox* effectTimelineLayers_ = nullptr;
     ui::Label* effectTimelineStatus_ = nullptr;
@@ -1398,6 +1433,8 @@ private:
         physicsTab_->visible = index == 5;
         geoTab_->visible = index == 6;
         effectTab_->visible = index == 7;
+        meshTab_->visible = index == 8;
+        if (index == 8) refreshMeshTab();
         effectCreateTab_->visible = false;
         effectStructureTab_->visible = false;
         effectTimelineTab_->visible = false;
@@ -1416,6 +1453,205 @@ private:
         toolBox_->setCurrent(index);
         if(help_) updateTools();
     }
+    // ---- Reiter "Meshes": the models of the game (native module) and imported ones ----
+    static constexpr const char* meshFields_[6] = {"percent", "scale", "yaw", "red", "green", "blue"};
+    bool meshStageOpen() const { return meshTab_ && meshTab_->visible && !session_.play().running(); }
+    /// The 3D view shows an own stage instead of the level.
+    bool stageOpen() const { return session_.effectPreview().open() || meshStageOpen(); }
+    void buildMeshTab() {
+        auto& g = tabPanel("MESHES DES SPIELS");
+        meshTab_ = &g;
+        meshList_ = &g.add<ui::ListBox>(); meshList_->rect = {0,0,266,106}; meshList_->itemHeight = 21; meshList_->fontScale = 1.f;
+        meshList_->tooltip = "Alle Modelle: aus dem Spiel und importierte. Ein * heißt: verändert.";
+        meshList_->selected.onChanged().connect([this] { if (!refreshing_ && !meshRefreshing_) showMesh(); });
+        meshInfo_ = &addLabel(g,{0,110,266,18},"",1.f); meshInfo_->color = {0.62f,0.68f,0.75f,1.f};
+        const char* names[6] = {"Polygone", "Größe", "Drehung", "Rot", "Grün", "Blau"};
+        const char* tips[6] = {"Wie viele Dreiecke bleiben. Weniger ist schneller.", "Wie groß das Modell überall im Spiel ist",
+            "Dreht das Modell, falls es in die falsche Richtung schaut", "Mehr oder weniger Rot", "Mehr oder weniger Grün", "Mehr oder weniger Blau"};
+        const float lows[6] = {5,10,-180,0,0,0}, highs[6] = {100,300,180,200,200,200}, steps[6] = {5,5,15,5,5,5};
+        for (std::size_t i = 0; i < 6; ++i) {
+            const float y = 132.f + float(i)*25.f;
+            addLabel(g,{0,y+3,86,18},names[i],1.f);
+            auto& slider = g.add<CommitSlider>(); meshSliders_[i] = &slider;
+            slider.rect = {88,y,122,20}; slider.min = lows[i]; slider.max = highs[i]; slider.step = steps[i]; slider.tooltip = tips[i];
+            meshValues_[i] = &addLabel(g,{214,y+3,52,18},"",1.f);
+            slider.value.onChanged().connect([this, i] { if (!meshRefreshing_) { meshTexts(i); uploadMesh(true); } });
+            slider.committed = [this, i] { commitMesh(i); };
+        }
+        meshPlace_ = &button(g,{0,286,130,28},"Hinstellen",[this] { meshCall("mesh_place"); });
+        meshPlace_->tooltip = "Stellt das Modell in die Mitte des Levels";
+        meshReset_ = &button(g,{136,286,130,28},"Zurücksetzen",[this] { meshCall("mesh_reset"); });
+        meshReset_->tooltip = "Macht alle Änderungen an diesem Modell weg";
+        addLabel(g,{0,324,266,18},"Eigenes Modell (GLB-Datei):",1.f);
+        meshFile_ = &g.add<ui::LineEdit>(); meshFile_->rect = {0,344,266,26}; meshFile_->maxLength = 1024; meshFile_->fontScale = 1.f;
+        meshFile_->placeholder = "Pfad zur Datei"; meshFile_->tooltip = "Oder zieh die Datei einfach in das Fenster.";
+        button(g,{0,376,130,28},"Importieren",[this] { importMesh(meshFile_->text.get(), false); }).tooltip = "Holt die Datei als neues Modell ins Projekt";
+        meshReplace_ = &button(g,{136,376,130,28},"Ersetzen",[this] { importMesh(meshFile_->text.get(), true); });
+        meshReplace_->tooltip = "Das ausgewählte Modell sieht danach aus wie die Datei";
+        meshRemove_ = &button(g,{0,410,266,26},"Import entfernen",[this] { meshCall("mesh_remove"); });
+        meshRemove_->tooltip = "Nimmt ein importiertes Modell wieder aus dem Projekt";
+        for (auto* control : {meshPlace_, meshReset_, meshReplace_, meshRemove_}) control->fontScale = 1.f;
+    }
+    std::string selectedMesh() const {
+        const int row = meshList_->selected.get();
+        return row >= 0 && row < int(meshIds_.size()) ? meshIds_[std::size_t(row)] : std::string{};
+    }
+    void meshCall(const char* tool) {
+        const auto id = selectedMesh();
+        if (id.empty()) { say("Wähle zuerst ein Modell in der Liste aus."); return; }
+        auto args = objectJson(); args.obj["id"] = stringJson(id);
+        invoke(tool, args);
+    }
+    void importMesh(const std::string& path, bool replace) {
+        if (path.empty()) { say("Trag den Pfad einer GLB-Datei ein oder zieh sie in das Fenster."); return; }
+        const auto target = replace ? selectedMesh() : std::string{};
+        if (replace && target.empty()) { say("Wähle zuerst das Modell aus, das ersetzt werden soll."); return; }
+        Json result; std::string error;
+        const bool ok = session_.importMeshFile(std::filesystem::u8path(path), target, result, error);
+        report("mesh_import", ok, result, error);
+        if (ok) meshWanted_ = result.at("id").str;
+        refresh();
+        if (ok) meshFile_->text = std::string{};
+    }
+    static std::string importText(const Json& result) {
+        std::string text = "Importiert: " + result.at("id").str + ", " + numberText(result.at("triangles").number) + " Dreiecke.";
+        const auto& notes = result.at("notes");
+        if (notes.at("animationsIgnored").number > 0) text += " Animationen kommen noch nicht mit.";
+        if (notes.at("texturesUnreadable").number > 0) text += " Eine Textur war nicht lesbar.";
+        if (result.at("triangles").number > 50000) text += " Tipp: Zieh Polygone nach links, das Modell ist sehr fein.";
+        return text;
+    }
+    void refreshMeshTab() {
+        const auto keep = meshWanted_.empty() ? selectedMesh() : meshWanted_;
+        meshWanted_.clear();
+        std::string error;
+        meshRefreshing_ = true;
+        if (!session_.meshes(meshEntries_, error)) { meshEntries_.clear(); say("Meshes nicht lesbar: " + error); }
+        meshIds_.clear(); meshList_->items.clear();
+        int row = meshEntries_.empty() ? -1 : 0;
+        for (const auto& entry : meshEntries_) {
+            const auto& s = entry.settings;
+            if (s.id == keep) row = int(meshIds_.size());
+            meshIds_.push_back(s.id);
+            const bool changed = !s.unchanged() || (entry.fromModule && !s.file.empty());
+            meshList_->items.push_back(s.id + (changed ? " *" : "") + (!entry.problem.empty() ? "  (fehlt!)" : entry.fromModule ? "" : "  (Import)"));
+        }
+        meshList_->selected = row;
+        meshRefreshing_ = false;
+        showMesh();
+    }
+    fuhgame::project::MeshSettings sliderSettings() const {
+        auto s = session_.meshSettings(selectedMesh());
+        const auto value = [&](std::size_t i) { return double(std::round(meshSliders_[i]->value.get())); };
+        s.percent = int(value(0)); s.scale = value(1)/100.0; s.yaw = value(2);
+        s.tint = {{value(3)/100.0, value(4)/100.0, value(5)/100.0}};
+        return s;
+    }
+    void meshTexts(std::size_t i) {
+        meshValues_[i]->text = std::to_string(int(std::round(meshSliders_[i]->value.get()))) + (i == 2 ? " Grad" : " %");
+    }
+    void showMesh() {
+        const int row = meshList_->selected.get();
+        const auto* entry = row >= 0 && row < int(meshEntries_.size()) ? &meshEntries_[std::size_t(row)] : nullptr;
+        const bool usable = entry && entry->problem.empty();
+        meshRefreshing_ = true;
+        const auto settings = entry ? entry->settings : fuhgame::project::MeshSettings{};
+        const double values[6] = {double(settings.percent), settings.scale*100, settings.yaw, settings.tint[0]*100, settings.tint[1]*100, settings.tint[2]*100};
+        for (std::size_t i = 0; i < 6; ++i) { meshSliders_[i]->enabled = usable; meshSliders_[i]->setValue(float(values[i])); meshTexts(i); }
+        meshRefreshing_ = false;
+        meshPlace_->enabled = usable; meshReset_->enabled = meshReplace_->enabled = entry != nullptr;
+        meshRemove_->enabled = entry && !entry->fromModule;
+        uploadMesh(false);
+        if (!entry) meshInfo_->text = "Noch keine Modelle. Importiere eines!";
+        else if (!usable) meshInfo_->text = "Problem: " + entry->problem;
+        meshInfo_->tooltip = meshInfo_->text.get();
+    }
+    /// Upload the selected mesh with its changes. While a slider moves only the first frame is computed.
+    void uploadMesh(bool dragging) {
+        const int row = meshList_->selected.get();
+        const auto* entry = row >= 0 && row < int(meshEntries_.size()) ? &meshEntries_[std::size_t(row)] : nullptr;
+        if (!entry || !entry->source) { meshFrames_.clear(); return; }
+        fuhgame::project::ModelMesh model;
+        if (dragging) model.frames = {entry->source->frames[0]};
+        else model.frames = entry->source->frames;
+        model.surface = entry->source->surface;
+        model.surfaceMaterial = entry->source->surfaceMaterial;
+        fuhgame::project::applyMeshSettings(dragging ? sliderSettings() : entry->settings, model);
+        for (std::size_t i = 0; i < model.frames.size(); ++i) model.frames[i] = fuhgame::project::wholeFrame(model, i);
+        meshFrames_.clear();
+        math::Vec3 low{1e9f,1e9f,1e9f}, high{-1e9f,-1e9f,-1e9f};
+        for (const auto& frame : model.frames) { meshFrames_.emplace_back(); meshFrames_.back().setMeshData(frame); }
+        const auto& vertices = model.frames[0].vertices;
+        for (std::size_t i = 0; i + fuhgl::render::MeshData::kFloatsPerVertex <= vertices.size(); i += fuhgl::render::MeshData::kFloatsPerVertex) {
+            low = {std::min(low.x,vertices[i]), std::min(low.y,vertices[i+1]), std::min(low.z,vertices[i+2])};
+            high = {std::max(high.x,vertices[i]), std::max(high.y,vertices[i+1]), std::max(high.z,vertices[i+2])};
+        }
+        const auto size = high - low;
+        std::ostringstream text;
+        text << fuhgl::render::triangleCount(model.frames[0]) << " Dreiecke";
+        if (entry->source->frames.size() > 1) text << ", " << entry->source->frames.size() << " Bilder";
+        text << std::fixed << std::setprecision(1) << ", " << size.y << " m hoch";
+        meshInfo_->text = text.str();
+        // Frame the mesh once per selection; dragging "Größe" must visibly change its size.
+        if (meshShown_ == entry->settings.id) return;
+        meshShown_ = entry->settings.id;
+        const float reach = std::max(0.05f, math::length(size));
+        const auto middle = (low + high)*0.5f;
+        meshCamera_.syncHome({middle, middle + math::Vec3{0.55f,0.35f,-0.95f}*(reach*1.45f), reach*0.02f, reach*60.f + 50.f});
+    }
+    void commitMesh(std::size_t field) {
+        const auto id = selectedMesh();
+        if (id.empty()) return;
+        const auto next = sliderSettings();
+        auto args = objectJson(); args.obj["id"] = stringJson(id);
+        Json number; number.type = Json::Type::Number;
+        if (field == 0) { number.number = next.percent; args.obj["percent"] = number; }
+        else if (field == 1) { number.number = next.scale; args.obj["scale"] = number; }
+        else if (field == 2) { number.number = next.yaw; args.obj["yaw"] = number; }
+        else {
+            auto tint = session_.meshSettings(id).tint; // a value outside the slider range survives
+            tint[field - 3] = next.tint[field - 3];
+            Json list; list.type = Json::Type::Array;
+            for (double part : tint) { number.number = part; list.arr.push_back(number); }
+            args.obj["tint"] = std::move(list);
+        }
+        invoke("mesh_set", args);
+    }
+    /// The selected mesh alone on a grid (1 m squares); animations play once per second.
+    void renderMeshStage(int pixelWidth, int pixelHeight, float dt) {
+        meshTime_ += dt;
+        std::vector<fuhgl::render::DrawItem> draws;
+        draws.push_back({&floor_,nullptr,math::translate({0,-0.13f,0})});
+        for (int i = -3; i <= 3; ++i) {
+            draws.push_back({&grid_,nullptr,math::translate({0,-0.05f,float(i)})});
+            draws.push_back({&grid_,nullptr,math::translate({float(i),-0.05f,0}) * math::rotateY(math::radians(90.f))});
+        }
+        if (!meshFrames_.empty()) {
+            const auto index = std::size_t(meshTime_*float(meshFrames_.size())) % meshFrames_.size();
+            draws.push_back({&meshFrames_[index],nullptr,math::Mat4{}});
+        }
+        renderer_.clearLights();
+        renderer_.setAmbient({0.38f,0.38f,0.38f}); // together about 1, so colours look as they are
+        renderer_.addLight(fuhgl::render::Light::directional({-0.4f,-1.f,0.7f},{1.f,0.97f,0.9f},0.75f));
+        if (!meshCamera_.ready()) meshCamera_.syncHome({{0.f,1.f,0.f},{2.f,2.f,-4.f},0.05f,100.f});
+        auto camera = meshCamera_.camera();
+        camera.fovY = editor_window::fitVerticalFov(camera.fovY, float(pixelWidth)/pixelHeight);
+        renderer_.render(camera, draws, pixelWidth, pixelHeight);
+    }
+    ui::Panel* meshTab_ = nullptr;
+    ui::ListBox* meshList_ = nullptr;
+    ui::Label* meshInfo_ = nullptr;
+    std::array<CommitSlider*, 6> meshSliders_{};
+    std::array<ui::Label*, 6> meshValues_{};
+    ui::Button *meshPlace_ = nullptr, *meshReset_ = nullptr, *meshReplace_ = nullptr, *meshRemove_ = nullptr;
+    ui::LineEdit* meshFile_ = nullptr;
+    std::vector<fuhgame::project::MeshLibrary::Entry> meshEntries_;
+    std::vector<std::string> meshIds_;
+    std::deque<fuhgl::render::Mesh> meshFrames_;
+    std::string meshShown_, meshWanted_; ///< framed mesh; mesh to select after an import
+    bool meshRefreshing_ = false;
+    float meshTime_ = 0.f;
+
     // VFX-B.2.1: only registered recipes and stable layer IDs. All changes,
     // undo/redo and disk writes go through the same validated Session commands
     // as MCP; the widget state is a view of the current draft.
@@ -1951,7 +2187,7 @@ private:
     void refreshDetail() {
         std::size_t drawn = 0, full = 0; int percent = 0;
         for (const auto& prop : session_.periodProps())
-            if (prop.placement == session_.selection()) {
+            if (prop.placement == session_.selection() && prop.detailPercent > 0) {
                 percent = prop.detailPercent; full += prop.fullTriangles; drawn += fuhgl::render::triangleCount(prop.mesh);
             }
         const bool shown = percent > 0;
@@ -4668,9 +4904,9 @@ private:
     ui::ListBox *sceneList_ = nullptr, *entities_ = nullptr;
     DragListBox* assets_ = nullptr;
     editor_camera::ViewportImage* view_ = nullptr;
-    editor_camera::OrbitCamera editCamera_, previewCamera_;
+    editor_camera::OrbitCamera editCamera_, previewCamera_, meshCamera_;
     editor_camera::OrbitCamera& activeViewCamera() {
-        return session_.effectPreview().open() ? previewCamera_ : editCamera_;
+        return session_.effectPreview().open() ? previewCamera_ : meshStageOpen() ? meshCamera_ : editCamera_;
     }
     ui::Button *zoomOut_ = nullptr, *zoomIn_ = nullptr, *focusView_ = nullptr, *resetView_ = nullptr;
 
@@ -4695,7 +4931,7 @@ private:
         return true;
     }
     bool showGizmos() const {
-        return !session_.play().running() && !session_.effectPreview().open() && view_->visible && (tab_==0 || jointGeometryTab_->visible) && editCamera_.ready();
+        return !session_.play().running() && !stageOpen() && view_->visible && (tab_==0 || jointGeometryTab_->visible) && editCamera_.ready();
     }
     std::optional<gizmo::Projection> editProjection() const {
         if(!editCamera_.ready() || view_->abs.w<=0.f || view_->abs.h<=0.f) return {};
@@ -4721,7 +4957,7 @@ private:
         return gizmo::layout(*projection,gizmoDrag_.active()?gizmoDrag_.preview:placement->transform,gizmoMode_);
     }
     void updateTools() {
-        const bool shown=!session_.play().running() && !session_.effectPreview().open() && !help_->visible && tab_==0;
+        const bool shown=!session_.play().running() && !stageOpen() && !help_->visible && tab_==0;
         if((!shown && gizmoDrag_.active()) || ((!jointGeometryTab_->visible || session_.play().running() || help_->visible) && jointPivotDrag_.active())) view_->cancelGesture();
         const bool selected=selectedPlacement()!=nullptr;
         if(!selected || (gizmoMode_==gizmo::Mode::Rotate && !rotationAllowed())) gizmoMode_=gizmo::Mode::Select;
@@ -4912,7 +5148,7 @@ private:
         view_->navigationEnabled = enabled;
         for (auto* control : {resetView_, focusView_, zoomIn_, zoomOut_})
             control->visible = enabled;
-        focusView_->enabled = !session_.effectPreview().open() && !session_.selection().empty();
+        focusView_->enabled = !stageOpen() && !session_.selection().empty();
     }
     std::vector<std::string> assetIds_; ///< per asset row; empty = not draggable (world data)
     std::optional<fuhgl::FirstPersonCamera> lastCamera_;
@@ -4928,7 +5164,7 @@ private:
     /// Ground point under a UI position in the viewport: the geo heightfield
     /// (ray march plus bisection) or the y = 0 editor floor.
     std::optional<math::Vec3> pick(float x, float y) const {
-        if (session_.effectPreview().open() || !view_ || !view_->effectivelyEnabled() || !view_->abs.contains(x, y) || !lastCamera_) return std::nullopt;
+        if (stageOpen() || !view_ || !view_->effectivelyEnabled() || !view_->abs.contains(x, y) || !lastCamera_) return std::nullopt;
         // Resize events can precede a click in the same poll, before the next
         // 3D render. Reproject the last visible camera using the new aspect.
         const auto [pixelWidth, pixelHeight] = viewportPixels();
@@ -5002,6 +5238,11 @@ private:
     }
     /// Plain-language confirmation of a UI action (the console shows raw JSON).
     std::string friendly(const std::string& name, const Json& result) const {
+        if (name == "mesh_set") return "Mesh " + result.at("id").str + " geändert. Das gilt überall im Spiel.";
+        if (name == "mesh_reset") return "Mesh " + result.at("id").str + " ist wieder wie am Anfang.";
+        if (name == "mesh_remove") return "Mesh " + result.at("id").str + " entfernt. Die Datei bleibt im Projektordner.";
+        if (name == "mesh_place") return "Mesh hingestellt: " + result.at("placement").str + ". Im Reiter \"Objekt\" kannst du es verschieben.";
+        if (name == "mesh_import") return importText(result);
         if (name == "prop_set_detail") return "Jetzt " + numberText(result.at("triangles").number) + " von " +
             numberText(result.at("fullTriangles").number) + " Dreiecken. Rückgängig holt alle zurück.";
         if (name == "native_set_field") return result.at("value").isNull() ? "Bausteinwert wiederhergestellt." : "Modulwert übernommen. Spiele zum Testen.";
@@ -5090,6 +5331,7 @@ private:
         refreshPhysics();
         refreshNative();
         refreshDetail();
+        if (meshTab_->visible) refreshMeshTab();
         refreshLogic();
         if (effectTab_->visible || effectStructureTab_->visible || effectTimelineTab_->visible) refreshEffectTab();
         Json info; std::string error;
@@ -5392,6 +5634,10 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
             clicks.push_back({arg == "--view-orbit" ? 4 : 5, {}, std::strtof(argv[i+1], nullptr),
                               std::strtof(argv[i+2], nullptr)}); i += 2;
         }
+        else if (arg == "--mesh" && i+1 < argc) clicks.push_back({16, argv[++i]});
+        else if (arg == "--mesh-value" && i+2 < argc) { clicks.push_back({17, argv[i+1], std::strtof(argv[i+2], nullptr), 0}); i += 2; }
+        else if (arg == "--mesh-file" && i+1 < argc) clicks.push_back({18, argv[++i]});
+        else if (arg == "--drop" && i+1 < argc) clicks.push_back({19, argv[++i]});
         else if ((arg == "--detail" || arg == "--detail-hold") && i+1 < argc) {
             clicks.push_back({arg == "--detail" ? 14 : 15, {}, std::strtof(argv[++i], nullptr), 0});
         }
@@ -5566,6 +5812,7 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
     }
     Shell shell(session);
     if (!shell.init()) return 1;
+    window.setDropCallback([&shell](const std::vector<std::string>& paths) { shell.filesDropped(paths); });
     if (createdProject)
         shell.message("Dein neues Projekt \"" + session.manifest().name + "\" ist fertig! Zieh einen Baustein in die 3D-Ansicht "
                       "oder schau unter \"Hilfe\", wie es weitergeht.");
@@ -5587,7 +5834,11 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
         input.synchronize(outputGeometry);
         if ((!drags.empty() || !clicks.empty()) && !shell.frame(input.geometry(), &target, 1.f/60.f)) return 1; // camera + layout
         for (const auto& action : clicks)
-            if (!(action.kind >= 14 ? (shell.frame(input.geometry(), &target, 0.f) &&
+            if (!(action.kind == 16 ? shell.selectMesh(action.text) :
+                  action.kind == 17 ? (shell.frame(input.geometry(), &target, 0.f) && shell.simulateMeshSlider(input, action.text, action.x)) :
+                  action.kind == 18 ? (shell.setMeshFile(action.text), true) :
+                  action.kind == 19 ? (shell.filesDropped({action.text}), true) :
+                  action.kind >= 14 ? (shell.frame(input.geometry(), &target, 0.f) &&
                                      shell.simulateDetail(input, action.x, action.kind == 14)) :
                   action.kind == 12 || action.kind == 13 ? shell.clickEffectRow(input,action.text,action.kind==13) :
                   action.kind == 11 ? shell.typeJointOffset(input,int(action.x),action.text) :

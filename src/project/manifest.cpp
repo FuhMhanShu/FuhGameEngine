@@ -122,6 +122,19 @@ bool isSoundPath(const std::string& path) {
     return ends(".wav") || ends(".ogg") || ends(".sound.json");
 }
 
+bool MeshSettings::valid() const noexcept {
+    const auto in = [](double v, double lo, double hi) { return std::isfinite(v) && v >= lo && v <= hi; };
+    return percent >= minPercent && percent <= 100 && in(scale, minScale, maxScale) && in(yaw, -360.0, 360.0) &&
+           in(tint[0], 0.0, maxTint) && in(tint[1], 0.0, maxTint) && in(tint[2], 0.0, maxTint);
+}
+
+bool isMeshPath(const std::string& path) {
+    const auto lower = asciiLower(path);
+    const auto ends = [&](const std::string& tail) {
+        return lower.size() > tail.size() && lower.compare(lower.size() - tail.size(), tail.size(), tail) == 0; };
+    return ends(".glb") || ends(".gltf");
+}
+
 bool validateManifest(const Manifest& manifest, std::string& error) {
     error.clear();
     if (manifest.formatVersion != Manifest::currentFormatVersion)
@@ -162,6 +175,14 @@ bool validateManifest(const Manifest& manifest, std::string& error) {
             if (!asset.sound->valid()) return fail(error, "Sound import of " + asset.id + ": gainDb must be -24 .. 12");
         }
     }
+    if (manifest.meshes.size() > 512) return fail(error, "At most 512 meshes");
+    std::set<std::string> meshIds;
+    for (const auto& mesh : manifest.meshes) {
+        if (!validId(mesh.id) || !meshIds.insert(mesh.id).second) return fail(error, "Invalid or duplicate mesh ID: " + mesh.id);
+        if (!mesh.file.empty() && (!validPath(mesh.file) || !isMeshPath(mesh.file)))
+            return fail(error, "Mesh " + mesh.id + ": file must be a .glb or .gltf path in the project");
+        if (!mesh.valid()) return fail(error, "Mesh " + mesh.id + ": percent 1..100, scale 0.001..1000, yaw -360..360, tint 0..4");
+    }
     return true;
 }
 
@@ -180,7 +201,7 @@ bool decodeManifest(const std::string& json, Manifest& output, std::string& erro
     for (const auto& field : root.obj)
         if (field.first != "formatVersion" && field.first != "projectId" && field.first != "name" &&
             field.first != "engineVersion" && field.first != "startLevel" && field.first != "modules" &&
-            field.first != "assets" && (legacy || (field.first != "game" && field.first != "levels")))
+            field.first != "assets" && (legacy || (field.first != "game" && field.first != "levels" && field.first != "meshes")))
             return fail(error, "Missing or unknown project manifest fields");
     if (!root.at("projectId").isString() || !root.at("name").isString() ||
         !root.at("engineVersion").isString() || !root.at("modules").isArray() ||
@@ -202,6 +223,26 @@ bool decodeManifest(const std::string& json, Manifest& output, std::string& erro
         for (const auto& level : root.at("levels").arr) {
             if (!level.isString()) return fail(error, "levels must be a list of level paths");
             candidate.levels.push_back(level.str);
+        }
+    }
+    if (root.contains("meshes")) {
+        if (!root.at("meshes").isArray()) return fail(error, "meshes must be a list of mesh settings");
+        for (const auto& value : root.at("meshes").arr) {
+            if (!value.isObject() || !value.at("id").isString()) return fail(error, "Expected mesh settings with an id");
+            MeshSettings mesh;
+            for (const auto& field : value.obj) {
+                const auto& v = field.second;
+                if (field.first == "id") mesh.id = v.str;
+                else if (field.first == "file" && v.isString() && !v.str.empty()) mesh.file = v.str;
+                else if (field.first == "percent" && v.isNumber() && v.number >= 0 && v.number <= 100 && std::trunc(v.number) == v.number)
+                    mesh.percent = int(v.number);
+                else if (field.first == "scale" && v.isNumber()) mesh.scale = v.number;
+                else if (field.first == "yaw" && v.isNumber()) mesh.yaw = v.number;
+                else if (field.first == "tint" && v.isArray() && v.size() == 3 && v[0].isNumber() && v[1].isNumber() && v[2].isNumber())
+                    mesh.tint = {{v[0].number, v[1].number, v[2].number}};
+                else return fail(error, "Mesh settings take id, file, percent, scale, yaw and tint");
+            }
+            candidate.meshes.push_back(std::move(mesh));
         }
     }
     if (root.at("startLevel").isString() && candidate.startLevel.empty())
@@ -281,6 +322,20 @@ bool encodeManifest(const Manifest& manifest, std::string& output, std::string& 
             reference.obj["sound"] = std::move(sound);
         }
         root.obj["assets"].arr.push_back(std::move(reference));
+    }
+    if (!manifest.meshes.empty()) root.obj["meshes"] = arrayValue();
+    for (const auto& mesh : manifest.meshes) {
+        Json value = objectValue();
+        value.obj["id"] = stringValue(mesh.id);
+        if (!mesh.file.empty()) value.obj["file"] = stringValue(mesh.file);
+        if (mesh.percent != 100) value.obj["percent"] = numberValue(mesh.percent);
+        if (mesh.scale != 1.0) value.obj["scale"] = numberValue(mesh.scale);
+        if (mesh.yaw != 0.0) value.obj["yaw"] = numberValue(mesh.yaw);
+        if (mesh.tint != MeshSettings{}.tint) {
+            value.obj["tint"] = arrayValue();
+            for (double part : mesh.tint) value.obj["tint"].arr.push_back(numberValue(part));
+        }
+        root.obj["meshes"].arr.push_back(std::move(value));
     }
     auto encoded = fuhglgraphics::io::writeJson(root) + "\n";
     if (encoded.size() > maxManifestBytes) return fail(error, "Project manifest exceeds 1 MiB");

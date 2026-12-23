@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -35,6 +36,24 @@ struct AssetReference {
     std::optional<SoundImport> sound; ///< import settings of a sound asset; absent = as decoded
 };
 
+/// Changes to one mesh of the project (see mesh_library.hpp). Without `file` it
+/// belongs to a linked game module; with `file` (.glb or .gltf) it is imported,
+/// replacing a module mesh of the same ID.
+struct MeshSettings {
+    static constexpr int minPercent = 1;
+    static constexpr double minScale = 0.001, maxScale = 1000.0, maxTint = 4.0;
+    std::string id;
+    std::string file;
+    int percent = 100;   ///< share of triangles kept
+    double scale = 1.0;
+    double yaw = 0.0;    ///< degrees about +Y, -360..360
+    std::array<double, 3> tint{{1.0, 1.0, 1.0}}; ///< multiplies the colours, 0..maxTint
+    bool unchanged() const { return percent == 100 && scale == 1.0 && yaw == 0.0 && tint == std::array<double, 3>{{1.0, 1.0, 1.0}}; }
+    bool valid() const noexcept;
+};
+/// True for .glb and .gltf (any case).
+bool isMeshPath(const std::string& path);
+
 /// The category shown for an asset: the explicit one, else by file kind:
 /// "ton" (.wav, .ogg, .sound.json), "effekte" (.vfx.json), "physik" (prefabs/game/), "props"
 /// (prefabs/props/), "bausteine" (other prefabs), "bild" (.png/.jpg),
@@ -59,6 +78,8 @@ struct Manifest {
     /// start level, as project-relative paths. Absent fields stay absent.
     std::string game;
     std::vector<std::string> levels;
+    /// Optional (v2): imported meshes and changes to module meshes, unique by ID, at most 512.
+    std::vector<MeshSettings> meshes;
 };
 
 /// startLevel followed by `levels` (each once): every level a game can load.

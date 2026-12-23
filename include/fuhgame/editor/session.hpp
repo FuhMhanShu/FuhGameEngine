@@ -5,6 +5,7 @@
 #include <fuhgame/editor/effect_preview.hpp>
 #include <fuhgame/project/project_export.hpp>
 #include <fuhgame/project/level_scene.hpp>
+#include <fuhgame/project/mesh_library.hpp>
 #include <fuhgame/project/period_prop.hpp>
 #include <fuhgame/runtime/play_session.hpp>
 #include <fuhglgraphics/command/command.hpp>
@@ -82,6 +83,15 @@ public:
     std::vector<std::string> entityIds(const std::string& id) const;
     /// Baked period props (prop.period components) of the current document.
     const std::vector<project::PlacedPeriodProp>& periodProps() const;
+    /// Changes (`meshes`) as stored in the manifest; an entry with only the ID when nothing was changed.
+    project::MeshSettings meshSettings(const std::string& id) const;
+    /// Meshes of the project: built by its native modules or imported. The first call builds them.
+    bool meshes(std::vector<project::MeshLibrary::Entry>& output, std::string& error) const;
+    /// Bring a .glb from anywhere on the computer into the project (copied to assets/models/, never
+    /// overwriting) and run mesh_import. For the GUI (file field, drop onto the window) only: commands
+    /// and MCP accept project files. With `replace` it becomes the file of that existing mesh.
+    bool importMeshFile(const std::filesystem::path& file, const std::string& replace,
+                        fuhglgraphics::io::Json& result, std::string& error);
     /// Bodies and trigger zones (physics.body, trigger.zone) of the current document.
     const std::vector<project::PlacedGameObject>& gameObjects() const;
     /// NPCs ("npc.agent") of the current document at their rest pose.
@@ -109,6 +119,11 @@ private:
     bool batch(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
     bool geoImport(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
     bool propCreate(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
+    /// Register `text` as prefab `folder`/<id>.json (never overwriting) and optionally place it, as one edit.
+    bool placePrefab(const std::string& tool, const fuhglgraphics::io::Json& arguments, const std::string& folder,
+                     const std::string& text, project::AssetReference asset,
+                     const std::optional<std::array<double, 3>>& translation, fuhglgraphics::io::Json& result, std::string& error);
+    bool meshCommand(const std::string& tool, const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
     bool previewEffect(const std::string& tool, const fuhglgraphics::io::Json& arguments,
                        fuhglgraphics::io::Json& result, std::string& error);
     bool effectCreate(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
@@ -151,6 +166,7 @@ private:
                          unsigned* rooms = nullptr, unsigned* exit = nullptr) const;
     mutable std::string dungeonKey_;
     mutable std::shared_ptr<const project::LevelDungeonContent> dungeonCache_;
+    mutable project::MeshLibrary meshLibrary_; ///< caches only
     std::string selection_, savedState_, historyFault_;
 };
 

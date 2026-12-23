@@ -89,6 +89,31 @@ bool NativeModuleCatalog::activate(const Manifest& manifest, ComponentSchemas& s
     return true;
 }
 
+bool NativeModuleCatalog::models(const Manifest& manifest, std::vector<ModelMesh>& output, std::string& error) const {
+    std::vector<ModelMesh> found;
+    std::set<std::string> names;
+    for (const auto& id : manifest.modules) {
+        const auto module = modules_.find(id);
+        if (module == modules_.end() || !module->second.models) continue;
+        try {
+            for (auto& model : module->second.models()) {
+                if (!detail::validId(model.name) || model.frames.empty())
+                    return detail::fail(error, "Native module " + id + ": invalid or empty mesh " + model.name);
+                if (!names.insert(model.name).second)
+                    return detail::fail(error, "Native module " + id + ": duplicate mesh " + model.name);
+                found.push_back(std::move(model));
+            }
+        } catch (const std::exception& exception) {
+            return detail::fail(error, "Native module " + id + " cannot build its meshes: " + exception.what());
+        } catch (...) {
+            return detail::fail(error, "Native module " + id + " cannot build its meshes");
+        }
+    }
+    output = std::move(found);
+    error.clear();
+    return true;
+}
+
 bool NativeModuleRun::refresh(const entity::Registry& registry, std::string& error) {
     error.clear();
     std::vector<std::string> candidate;
