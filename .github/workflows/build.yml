@@ -95,6 +95,10 @@ jobs:
           grep -q '^OK native_set_field' build/native-inspector.log
           timeout 60 ./build/fuhgame_native_demo build/editor-screenshots/native-inspector-project --once | tee build/native-override.log
           grep -Fx 'Native HUD: Modul-Zaehler: 85' build/native-override.log
+          # A native module can use imported meshes by name, so the player has to load them.
+          python3 tests/add_imported_mesh.py build/editor-screenshots/native-inspector-project figure
+          timeout 60 ./build/fuhgame_native_demo build/editor-screenshots/native-inspector-project --once | tee build/native-mesh.log
+          grep -q '^Model figure: 1 triangles, 1 frames' build/native-mesh.log
           timeout 60 ./build/fuhgame_native_demo --editor build/editor-screenshots/native-inspector-project --object-click counter --click Modulwerte --click 'Bausteinwert verwenden' --size 1120 900 --screenshot build/editor-screenshots/native-inspector-reset.ppm > build/native-reset.log
           grep -q '^OK native_set_field:.*"value":null' build/native-reset.log
       - name: Render transient VFX in the forward runtime and player

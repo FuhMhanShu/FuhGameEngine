@@ -87,6 +87,14 @@ bei den Modellen der Spielmodule, deshalb laufen sie im Player ohne Zusatzcode.
 - **Hingestellte Meshes** spielen ihre Animation in Player und Spieltest ab. Beim Bearbeiten stehen sie still.
 - Alle Bilder zusammen dürfen 4 Millionen Punkte haben. Größere Modelle bekommen weniger Bilder.
 
+## Importierte Figuren im Spielmodul
+
+Ein natives Modul nennt importierte Meshes beim Namen, genau wie seine eigenen: in `SpawnRequest`
+(`model`, `deathModel`, `arriveModel`), `Prop` und `Attacker`. Ein neuer Gegner braucht so keinen
+Modellcode, nur Einträge in `meshes` und ein Prefab mit `npc.agent`. Der Player lädt importierte Meshes
+beim Levelstart; steht eines schon im Level, erst wenn das Modul es verlangt. Bei neuen Figuren die Schrittlänge (`stride`) selbst angeben.
+Beispiel: Runner und Tank in FuhTowerDefense.
+
 ## Grenzen
 
 - Formänderungen ohne Knochen (Morph Targets, in Blender „Shape Keys“) und Skelette mit mehr als 256 Knochen
