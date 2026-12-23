@@ -139,7 +139,7 @@ beachtet das Core-Lichtbudget.
 
 VFX-A.3 führte die Forward-Ausgabe ein; seit VFX-A.6 verwendet
 FuhGameEngine den geprüften FuhGlGraphics-Commit
-`9dbe76af03ee81bfe6438677071d97025abf0ab4` mit Core
+`5920129a9fc5b808941a4d6b8a11a42b5ceac351` mit Core
 `2e5f0abca8b50aff558afb4ef417cc9a4621ba1b` (seit 23.12.2026 Core `70badba`, danach `8601ab0` für `render::sculpt`, siehe
 `CMakeLists.txt`). Die
 `runtime::EffectParticleRenderer`-Implementierung des Sinks wird ausschließlich

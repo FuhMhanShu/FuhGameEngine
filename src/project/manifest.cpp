@@ -124,7 +124,8 @@ bool isSoundPath(const std::string& path) {
 
 bool MeshSettings::valid() const noexcept {
     const auto in = [](double v, double lo, double hi) { return std::isfinite(v) && v >= lo && v <= hi; };
-    return percent >= minPercent && percent <= 100 && in(scale, minScale, maxScale) && in(yaw, -360.0, 360.0) &&
+    return percent >= minPercent && percent <= 100 && in(scale, minScale, maxScale) && in(yaw, -360.0, 360.0) && in(stride, 0.0, maxStride) &&
+           animation.size() <= 256 && (animation.empty() || !file.empty()) &&
            in(tint[0], 0.0, maxTint) && in(tint[1], 0.0, maxTint) && in(tint[2], 0.0, maxTint);
 }
 
@@ -181,7 +182,7 @@ bool validateManifest(const Manifest& manifest, std::string& error) {
         if (!validId(mesh.id) || !meshIds.insert(mesh.id).second) return fail(error, "Invalid or duplicate mesh ID: " + mesh.id);
         if (!mesh.file.empty() && (!validPath(mesh.file) || !isMeshPath(mesh.file)))
             return fail(error, "Mesh " + mesh.id + ": file must be a .glb or .gltf path in the project");
-        if (!mesh.valid()) return fail(error, "Mesh " + mesh.id + ": percent 1..100, scale 0.001..1000, yaw -360..360, tint 0..4");
+        if (!mesh.valid()) return fail(error, "Mesh " + mesh.id + ": percent 1..100, scale 0.001..1000, yaw -360..360, stride 0..100, tint 0..4; animation needs a file");
     }
     return true;
 }
@@ -238,9 +239,11 @@ bool decodeManifest(const std::string& json, Manifest& output, std::string& erro
                     mesh.percent = int(v.number);
                 else if (field.first == "scale" && v.isNumber()) mesh.scale = v.number;
                 else if (field.first == "yaw" && v.isNumber()) mesh.yaw = v.number;
+                else if (field.first == "animation" && v.isString() && !v.str.empty()) mesh.animation = v.str;
+                else if (field.first == "stride" && v.isNumber()) mesh.stride = v.number;
                 else if (field.first == "tint" && v.isArray() && v.size() == 3 && v[0].isNumber() && v[1].isNumber() && v[2].isNumber())
                     mesh.tint = {{v[0].number, v[1].number, v[2].number}};
-                else return fail(error, "Mesh settings take id, file, percent, scale, yaw and tint");
+                else return fail(error, "Mesh settings take id, file, animation, percent, scale, yaw, stride and tint");
             }
             candidate.meshes.push_back(std::move(mesh));
         }
@@ -331,6 +334,8 @@ bool encodeManifest(const Manifest& manifest, std::string& output, std::string& 
         if (mesh.percent != 100) value.obj["percent"] = numberValue(mesh.percent);
         if (mesh.scale != 1.0) value.obj["scale"] = numberValue(mesh.scale);
         if (mesh.yaw != 0.0) value.obj["yaw"] = numberValue(mesh.yaw);
+        if (!mesh.animation.empty()) value.obj["animation"] = stringValue(mesh.animation);
+        if (mesh.stride != 0.0) value.obj["stride"] = numberValue(mesh.stride);
         if (mesh.tint != MeshSettings{}.tint) {
             value.obj["tint"] = arrayValue();
             for (double part : mesh.tint) value.obj["tint"].arr.push_back(numberValue(part));
