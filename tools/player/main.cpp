@@ -268,7 +268,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     gameplay::HumanFigures humans;
     struct ModelLook { std::vector<fuhgl::render::LodMesh> frames; float stride = 0.f; };
     struct NpcLook { int human = -1; fuhgl::render::Mesh* mesh = nullptr; Vec3 feet{};
-                     std::size_t firstVisual = 0, endVisual = 0; ModelLook* model = nullptr; ModelLook* death = nullptr; float walked = 0.f; };
+                     std::size_t firstVisual = 0, endVisual = 0; ModelLook* model = nullptr; ModelLook* death = nullptr; ModelLook* strike = nullptr; float walked = 0.f; };
     // Module models, every frame uploaded once with three detail levels (docs/concepts/lod.md).
     std::map<std::string, ModelLook> models;
     const auto loadModels = [&] {
@@ -292,28 +292,29 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     };
     std::vector<NpcLook> npcLooks;
     // Defeated figures: the death frames play once, the body lies a while, then the node is reused.
-    struct Corpse { scene::Node* node; scene::MeshEntry* entry; ModelLook* model; float time; };
+    struct Corpse { scene::Node* node; scene::MeshEntry* entry; ModelLook* model; float time, play, stay; };
     std::vector<Corpse> corpses;
-    constexpr float fallSeconds = 0.8f, corpseSeconds = 3.f;
     const auto showCorpse = [&](Corpse& corpse) {
         const auto count = corpse.model->frames.size();
-        const auto index = std::min(count - 1, std::size_t(corpse.time / fallSeconds * float(count)));
+        const auto index = std::min(count - 1, std::size_t(corpse.time / corpse.play * float(count)));
         auto& frame = corpse.model->frames[index];
-        corpse.entry->mesh = corpse.time < corpseSeconds ? const_cast<fuhgl::render::Mesh*>(&frame.level(0)) : nullptr;
+        corpse.entry->mesh = corpse.time < corpse.stay ? const_cast<fuhgl::render::Mesh*>(&frame.level(0)) : nullptr;
         corpse.entry->lod = &frame;
     };
-    const auto addCorpse = [&](const scene::Node& fallen, ModelLook& model) {
-        auto free = std::find_if(corpses.begin(), corpses.end(), [&](const Corpse& c) { return c.time >= corpseSeconds; });
+    const auto addCorpse = [&](const scene::Node& fallen, ModelLook& model, float play, float stay) {
+        auto free = std::find_if(corpses.begin(), corpses.end(), [&](const Corpse& c) { return c.time >= c.stay; });
         if (free == corpses.end()) {
             auto& node = graph.root().createChild("corpse");
             auto& entry = node.attach<scene::MeshComponent>().addLodMesh(model.frames[0]);
-            corpses.push_back({&node, &entry, &model, 0.f});
+            corpses.push_back({&node, &entry, &model, 0.f, play, stay});
             free = corpses.end() - 1;
         }
         free->node->translation = fallen.translation;
         free->node->rotation = fallen.rotation;
         free->model = &model;
         free->time = 0.f;
+        free->play = play;
+        free->stay = stay;
         showCorpse(*free);
     };
     fuhgl::render::MeshData skinned;
@@ -769,7 +770,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             for (std::size_t i = 0; i < npcs.count(); ++i)
                 if (!npcs.agent(i).removed && npcs.agent(i).placement == request.id)
                     {
-                        if (npcLooks[i].death && npcs.agent(i).health <= 0.f) addCorpse(*npcNodes[i], *npcLooks[i].death);
+                        const auto& agent = npcs.agent(i);
+                        if (npcLooks[i].death && agent.health <= 0.f) addCorpse(*npcNodes[i], *npcLooks[i].death, 0.8f, 3.f);
+                        else if (npcLooks[i].strike && !agent.route.empty() && agent.routeLeg == agent.route.size())
+                            addCorpse(*npcNodes[i], *npcLooks[i].strike, 1.2f, 1.2f);
                         for (auto v = npcLooks[i].firstVisual; v < npcLooks[i].endVisual; ++v) visuals[v].removed = true;
                     }
             if (npcs.remove(request.id)) ++despawned;
@@ -796,10 +800,20 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (!npcs.add(placed, slot, error, std::move(route))) { std::cerr << "Cannot spawn " << request.id << ": " << error << '\n'; continue; }
             ++spawned;
             npcs.setHealth(slot, request.health);
-            const auto dying = models.find(request.deathModel);
-            ModelLook* death = dying == models.end() ? nullptr : &dying->second;
-            if (slot == npcLooks.size()) { addNpcLook(slot, request.model); npcLooks[slot].death = death; continue; }
+            if (request.arriveDistance > 0.f) npcs.setArriveDistance(slot, request.arriveDistance);
+            const auto modelNamed = [&](const std::string& name) -> ModelLook* {
+                const auto found = models.find(name);
+                return found == models.end() ? nullptr : &found->second;
+            };
+            ModelLook *death = modelNamed(request.deathModel), *strike = modelNamed(request.arriveModel);
+            if (slot == npcLooks.size()) {
+                addNpcLook(slot, request.model);
+                npcLooks[slot].death = death;
+                npcLooks[slot].strike = strike;
+                continue;
+            }
             npcLooks[slot].death = death;
+            npcLooks[slot].strike = strike;
             auto& look = npcLooks[slot]; // a freed slot: same figure, new name
             look.feet = npcs.agent(slot).feet;
             if (look.human >= 0) humans.settle(std::size_t(look.human));
@@ -852,7 +866,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     const auto updateCombat = [&](float seconds) {
         updateProps();
         for (auto& corpse : corpses) {
-            if (corpse.time >= corpseSeconds) continue;
+            if (corpse.time >= corpse.stay) continue;
             corpse.time += seconds;
             showCorpse(corpse);
         }

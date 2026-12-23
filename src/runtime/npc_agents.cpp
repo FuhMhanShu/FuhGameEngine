@@ -445,7 +445,7 @@ void NpcAgents::tick(const physics::CollisionWorld& collision, Vec3 player, floa
                 const Vec3 goal = agent.route[agent.routeLeg];
                 agent.mode = NpcMode::Patrol;
                 walk(agent, collision, goal, 0.25f, seconds);
-                if (flatDistance(agent.feet, goal) <= 0.75f) {
+                if (flatDistance(agent.feet, goal) <= (agent.routeLeg + 1 == agent.route.size() ? agent.arrive : 0.75f)) {
                     agent.replan = 0;
                     agent.path.clear();
                     if (++agent.routeLeg == agent.route.size()) {
