@@ -265,6 +265,9 @@ mit `stride > 0` läuft sie einmal je `stride` Meter Weg. Skelett und Skinning l
 (`turretHeight` Meter hoch): Es dreht sich zum Ziel und spielt seine Bilder je Treffer
 einmal (0,6 s). Offen: andere Zeit-Animationen, Editor-Play.
 
+`SpawnRequest::deathModel` nennt ein Modell, dessen Bilder an der Stelle einmal laufen, wenn
+die Figur ohne Leben entfernt wird (liegt 3 s).
+
 `runtime::Prop{at, model, frame}` zeichnet ein Modell an einer Platzierung; das Modul wählt das
 Bild (z. B. Kiste öffnen, Fahne wehen).
 

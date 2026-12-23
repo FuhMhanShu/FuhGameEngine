@@ -20,6 +20,7 @@ struct SpawnRequest {
     std::vector<std::string> route; ///< placements to walk to in order (TD-04); empty = prefab behaviour
     float health = 0.f; ///< > 0: attackers can defeat it (TD-05)
     std::string model;  ///< name of a `Model`; empty = the engine's own figure
+    std::string deathModel; ///< `Model` played once where it is removed with no health left
 };
 
 struct DespawnRequest {
