@@ -327,6 +327,14 @@ Alles kommt aus FuhGlGraphics (`VegetationWind`, `AmbientLifeSystem`, `scatterGr
 - `simplifyPlants` kürzt jede Pflanze beim Laden auf 2.500 (high) oder 600 Dreiecke (standard).
   Der Generator baut bis zu 28.000, fast nur lose Blätter. Die kann `reduceMesh` nicht
   verschmelzen, deshalb bleiben dicke Äste und weniger, dafür größere Blätter.
+- **Straßen, Brücken, Wasser, Licht** gehören dazu (`tools/player/town_look.hpp`):
+  - Straßen bekommen Pflaster (`medieval`), Asphalt (`modern`) oder Platten (`antique`), Feldwege
+    Schotter. Steinbrücken haben eine gepflasterte Fahrbahn und Mauerwerk.
+  - Flüsse und Seen aus OSM sind sichtbar: „high“ mit Strömung und Spiegelung, „standard“ als Fläche.
+    Lange, schmale Wasserflächen vorher in einen Flusslauf umwandeln, sonst liegen sie flach wie ein See
+    (Beispiel: `tools/crop_geo.py` in FuhTowerDefense).
+  - In der Dämmerung sinkt die Sonne und wird orange, nachts scheint ein bläulicher Mond. Knapp ein
+    Drittel der Fenster leuchtet, Fackeln an Straßen brennen.
 - Schatten folgen der Biegung nicht, das fällt erst bei Sturm auf. Bäume haben keine Kollision.
 - Mit `ambience` ändern sich auch die Geräusche: Vögel am Tag, Grillen nachts, Regen.
 

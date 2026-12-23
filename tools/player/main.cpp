@@ -5,6 +5,8 @@
 // level without one (runtime::buildPlayWorld).
 #include "high_quality.hpp"
 #include "living_landscape.hpp"
+#include "town_look.hpp"
+#include <fuhglgraphics/procedural/street_materials.hpp>
 
 #include <fuhgame/entity/scene_binding.hpp>
 #include <fuhgame/host/desktop.hpp>
@@ -160,6 +162,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     host::SurfaceTextures surfaces; // wall and roof textures, before everything that draws them
     std::unique_ptr<physics::StreamedScene> streaming;
     std::unique_ptr<host::LivingLandscape> living; ///< only for levels with a "landscape"
+    std::unique_ptr<host::TownWater> water;        ///< the same
+    std::vector<host::TownLamp> torches;           ///< along the roads
     std::deque<fuhgl::render::Mesh> dungeonMeshes;
     runtime::DungeonDoors doors;
     std::vector<scene::Node*> propNodes; ///< per dungeon prop (null = empty mesh)
@@ -258,7 +262,17 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         physics::LandscapeLook look;
         if (level.world && level.world->landscape) {
             look.instancedPlants = high != nullptr; // the standard renderer draws the baked chunk meshes
-            look.setup = [&](scene::MeshEntry& entry, fuhglgraphics::world::ChunkMeshKind kind, int building) {
+            using fuhglgraphics::procedural::StreetSurface;
+            const auto pavement = world.era == fuhglgraphics::procedural::Era::Modern ? StreetSurface::Asphalt
+                                : world.era == fuhglgraphics::procedural::Era::Antique ? StreetSurface::ConcreteSlabs : StreetSurface::Cobblestone;
+            // Stones twice their real size: from the strategy camera real setts are only noise.
+            const float tile = 2.2f * fuhglgraphics::procedural::streetTileMeters(pavement).x;
+            look.prepare = [tile](fuhglgraphics::world::ChunkData& chunk) { host::prepareTownChunk(chunk, tile, 2.5f); };
+            look.setup = [&, pavement](scene::MeshEntry& entry, fuhglgraphics::world::ChunkMeshKind kind, int building) {
+                if (kind == fuhglgraphics::world::ChunkMeshKind::Roads)
+                    return surfaces.applyStreet(entry, int(building == host::dirtRoad ? StreetSurface::Gravel : pavement));
+                if (kind == fuhglgraphics::world::ChunkMeshKind::Bridges && building == host::bridgeStone)
+                    return surfaces.applyFacade(entry, host::SurfaceTextures::facadeNamed("stone"));
                 if (building < 0 || std::size_t(building) >= world.buildings.size()) return;
                 const auto& house = world.buildings[std::size_t(building)];
                 if (kind == fuhglgraphics::world::ChunkMeshKind::BuildingWalls) surfaces.applyFacade(entry, house.facade);
@@ -270,6 +284,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (level.world && level.world->landscape) {
             std::vector<Vec3> places;
             for (const auto& anchor : anchors) places.push_back(anchor.second);
+            water = std::make_unique<host::TownWater>(world, graph.root(), high != nullptr);
+            for (const auto& at : host::roadTorches(world)) torches.push_back({at, {1.f, 0.55f, 0.22f}, 9.f, 13.f});
             living = std::make_unique<host::LivingLandscape>(world, *level.world->landscape, graph.root(), high != nullptr, places);
         }
         if (!streaming->preload({originX, 0.f, originZ})) { std::cerr << "Chunk preload failed\n"; return 1; }
@@ -1033,6 +1049,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         updateStrategy(float(seconds));
         const auto sky = daylight();
         if (living) living->update(float(seconds), sky.level, sky.rain);
+        if (water) water->update(float(seconds), sky.rain);
         if (hasDaylight) playAudio.setSky(sky.level, sky.rain);
         if (failed) window.setShouldClose(true);
     };
@@ -1056,11 +1073,19 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     for (int tick = 0; tick < 3 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
                     continue;
                 }
-                if (wanted.rfind("look:", 0) == 0) { // look:ID:METRES moves the strategy camera
+                if (wanted.rfind("look:", 0) == 0) { // look:ID:METRES or look:X/Z:METRES moves the strategy camera
                     const auto colon = wanted.rfind(':');
-                    const auto anchor = anchors.find(wanted.substr(5, colon > 5 ? colon - 5 : 0));
-                    if (hasStrategy && anchor != anchors.end())
-                        strategy.start(anchor->second, std::clamp(float(std::atof(wanted.c_str() + colon + 1)), 5.f, 500.f));
+                    const auto where = wanted.substr(5, colon > 5 ? colon - 5 : 0);
+                    const auto anchor = anchors.find(where);
+                    const auto slash = where.find('/');
+                    std::optional<Vec3> focus;
+                    if (anchor != anchors.end()) focus = anchor->second;
+                    else if (slash != std::string::npos) {
+                        const float x = float(std::atof(where.c_str())), z = float(std::atof(where.c_str() + slash + 1));
+                        focus = Vec3{x, world.heightAt(x, z), z};
+                    }
+                    if (hasStrategy && focus)
+                        strategy.start(*focus, std::clamp(float(std::atof(wanted.c_str() + colon + 1)), 5.f, 500.f));
                     else std::cerr << "Cannot look at " << wanted << '\n';
                     continue;
                 }
@@ -1110,6 +1135,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     DepthProbe probe;
     if (once && !probe.create(960, 540)) return 1;
     scene::FrameData frame;
+    float windowGlow = -1.f;
+    std::size_t windowRevision = 0;
     bool rendered = false;
     std::vector<double> frameTimes; // --benchmark: milliseconds per finished frame
     double lastFrameMs = 0.0;
@@ -1124,23 +1151,42 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         fuhgl::Camera& shown = strategic() ? static_cast<fuhgl::Camera&>(strategy) : camera;
         if (living) {
             if (high) living->sync(*streaming);
+            if (water) water->sync(*streaming);
             living->draw(shown.eye());
+        }
+        if (living) {
+            // Windows light up one after the other while it gets dark.
+            const float glow = std::clamp((0.6f - daylight().level) / 0.35f, 0.f, 1.f);
+            if (glow != windowGlow || streaming->revision() != windowRevision) {
+                windowGlow = glow;
+                windowRevision = streaming->revision();
+                streaming->forEachMesh([&](scene::MeshEntry& entry, fuhglgraphics::world::ChunkMeshKind, int building) {
+                    if (building == host::litWindow) entry.emissive = Vec3{2.6f, 1.35f, 0.42f} * glow;
+                });
+            }
         }
         graph.fillFrame(frame, &shown, width, height);
         if (once) probe.bind();
         renderer.setLights(sceneLights);
         const float day = daylight().level, rain = daylight().rain;
-        const Vec3 tint{0.45f + 0.55f * std::sqrt(day), 0.45f + 0.55f * day, 0.75f + 0.25f * day};
-        const float dim = (0.3f + 0.7f * day) * (1.f - 0.35f * rain); // clouds
-        const Vec3 sky{clearColor.x * dim * tint.x, clearColor.y * dim * tint.y, clearColor.z * dim * tint.z};
-        const Vec3 fill{ambient.x * (0.5f + 0.5f * day) * tint.x, ambient.y * (0.5f + 0.5f * day) * tint.y,
-                        ambient.z * (0.5f + 0.5f * day) * tint.z};
+        const auto light = isDungeon ? host::SkyLight{{}, {1.f, 1.f, 1.f}, {1.f, 1.f, 1.f}, {1.f, 1.f, 1.f}, {}, 1.f} : host::skyLight(day, rain);
+        const auto times = [](const Vec3& a, const Vec3& b) { return Vec3{a.x * b.x, a.y * b.y, a.z * b.z}; };
+        const Vec3 sky = times(clearColor, light.sky), fill = times(ambient, light.ambient);
         renderer.setClearColor(sky);
         renderer.setAmbient(fill);
         if (!isDungeon && !renderer.lights().empty()) {
             auto& sun = renderer.lights().front();
-            sun.intensity *= dim;
-            sun.color = {sun.color.x * tint.x, sun.color.y * tint.y, sun.color.z * tint.z};
+            sun.direction = light.toLight * -1.f;
+            sun.color = times(sun.color, light.color);
+            // Lamps of the level and its module, the nearest to what the camera looks at.
+            auto lamps = torches;
+            registry.each<runtime::Lamp>([&](entity::Entity, runtime::Lamp& lamp) {
+                const auto anchor = anchors.find(lamp.at);
+                if (anchor == anchors.end()) return;
+                lamps.push_back({anchor->second + Vec3{0.f, lamp.height, 0.f}, {lamp.color[0], lamp.color[1], lamp.color[2]},
+                                 lamp.intensity, lamp.radius, lamp.nightOnly, lamp.flicker});
+            });
+            host::appendTownLamps(std::move(lamps), strategic() ? strategy.focus() : playerNode.translation, day, double(ticks) / 60.0, renderer.lights());
         }
         runtime::appendEffectLights(effects, renderer.lights());
         if (high) {
@@ -1151,8 +1197,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             frame.view.lights = renderer.lights();
             frame.view.clearColor = sky;
             frame.view.ambient = fill;
-            frame.view.sunDirection = normalize(Vec3{-0.4f, 1.f, 0.3f});
-            frame.view.sunColor = isDungeon ? Vec3{} : Vec3{8.f * dim * tint.x, 7.4f * dim * tint.y, 6.4f * dim * tint.z};
+            frame.view.sunDirection = isDungeon ? normalize(Vec3{-0.4f, 1.f, 0.3f}) : light.toLight;
+            frame.view.sunColor = isDungeon ? Vec3{} : times({8.f, 7.4f, 6.4f}, light.color);
+            high->setWater(frame.flowWater.empty() ? nullptr : &frame.flowWater);
+            high->setDaylight(isDungeon ? 0.f : light.daylight, isDungeon ? Vec3{} : light.rim);
             high->setPlants(living ? &living->batches() : nullptr);
             if (living) high->setWind(living->windSpeed(), living->windDirection());
             high->render(frame.view, once ? &probe.target() : nullptr);
