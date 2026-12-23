@@ -54,6 +54,27 @@ std::string meshIdFrom(const std::string& name) {
     while (!id.empty() && id.back() == '-') id.pop_back();
     return id.empty() ? "mesh" : id;
 }
+bool knownAnimation(const MeshImportNotes& notes, const std::string& name) {
+    return name == noAnimation || std::find(notes.animations.begin(), notes.animations.end(), name) != notes.animations.end();
+}
+/// The clip whose name fits the mesh ID ("zombie-attack" -> "Attack_01"); else the first one.
+std::string matchingAnimation(const std::string& id, bool walks, const std::vector<std::string>& clips) {
+    static const std::vector<std::vector<const char*>> groups{{"death", "die", "dead", "dying", "sterb", "tod"},
+        {"attack", "hit", "punch", "slash", "strike", "shoot", "angriff", "schlag"}, {"walk", "run", "lauf", "geh"}, {"idle", "stand", "steh"}};
+    const auto lower = [](std::string text) {
+        for (char& c : text) if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
+        return text;
+    };
+    const auto pick = [&](const std::vector<const char*>& words) -> std::string {
+        for (const char* word : words) for (const auto& clip : clips) if (lower(clip).find(word) != std::string::npos) return clip;
+        return {};
+    };
+    for (const auto& words : groups)
+        for (const char* word : words)
+            if (id.find(word) != std::string::npos) { const auto clip = pick(words); if (!clip.empty()) return clip; }
+    const auto clip = walks ? pick(groups[2]) : std::string{};
+    return clip.empty() ? clips.front() : clip;
+}
 bool sameFile(const std::filesystem::path& a, const std::filesystem::path& b) {
     std::error_code ec;
     if (!std::filesystem::is_regular_file(b, ec) || std::filesystem::file_size(a, ec) != std::filesystem::file_size(b, ec) || ec) return false;
@@ -1326,6 +1347,14 @@ bool Session::meshCommand(const std::string& tool, const Json& args, Json& respo
         const auto whole = wholeFrame(*shown);
         frameBounds(whole, low, high);
         result.obj["frames"] = numberValue(double(shown->frames.size()));
+        if (shown->frames.size() > 1) result.obj["stride"] = numberValue(shown->stride);
+        if (!entry.notes.animations.empty()) {
+            auto names = arrayValue();
+            for (const auto& name : entry.notes.animations) names.arr.push_back(stringValue(name));
+            result.obj["animations"] = std::move(names);
+            result.obj["animation"] = stringValue(entry.notes.animation.empty() ? noAnimation : entry.notes.animation);
+            result.obj["seconds"] = numberValue(shown->seconds);
+        }
         result.obj["triangles"] = numberValue(double(fuhgl::render::triangleCount(whole)));
         result.obj["fullTriangles"] = numberValue(double(fuhgl::render::triangleCount(wholeFrame(*entry.source))));
         result.obj["size"] = vector({high.x - low.x, high.y - low.y, high.z - low.z});
@@ -1347,8 +1376,9 @@ bool Session::meshCommand(const std::string& tool, const Json& args, Json& respo
     State next{level_, manifest_};
     auto& meshes = next.manifest.meshes;
     if (tool == "mesh_import") {
-        for (const auto& member : args.obj) if (member.first != "path" && member.first != "id") return fail(error, "mesh_import: unknown argument " + member.first);
-        if (!args.at("path").isString() || !isMeshPath(args.at("path").str) || (args.contains("id") && !args.at("id").isString()))
+        for (const auto& member : args.obj) if (member.first != "path" && member.first != "id" && member.first != "animation") return fail(error, "mesh_import: unknown argument " + member.first);
+        if (!args.at("path").isString() || !isMeshPath(args.at("path").str) || (args.contains("id") && !args.at("id").isString()) ||
+            (args.contains("animation") && !args.at("animation").isString()))
             return fail(error, "mesh_import: path must be a .glb or .gltf file of the project, for example assets/models/tree.glb");
         const auto& path = args.at("path").str;
         std::filesystem::path file;
@@ -1363,8 +1393,16 @@ bool Session::meshCommand(const std::string& tool, const Json& args, Json& respo
         auto entry = std::find_if(meshes.begin(), meshes.end(), [&](const auto& m) { return m.id == id; });
         if (entry == meshes.end()) { meshes.emplace_back(); entry = meshes.end() - 1; entry->id = id; }
         entry->file = path;
+        entry->animation.clear();
+        if (args.contains("animation")) {
+            entry->animation = args.at("animation").str;
+            if (!knownAnimation(notes, entry->animation)) return fail(error, "mesh_import: the file has no animation " + entry->animation);
+        } else if (notes.animations.size() > 1) {
+            const bool walks = known != entries.end() && known->fromModule && known->source && known->source->stride > 0.f;
+            entry->animation = matchingAnimation(id, walks, notes.animations);
+        }
         if (!commit(tool, args, std::move(next), selection_, error) || !finish(id)) return false;
-        response.obj["notes"] = object({{"animationsIgnored", numberValue(double(notes.animations))}, {"skeletonsIgnored", numberValue(double(notes.skeletons))},
+        response.obj["notes"] = object({{"tooManyBones", boolean(notes.tooManyBones)}, {"tooLargeToAnimate", boolean(!notes.animations.empty() && response.at("frames").number < 2 && response.at("animation").str == noAnimation && args.at("animation").str != noAnimation)},
             {"texturesBaked", numberValue(double(notes.textures))}, {"texturesUnreadable", numberValue(double(notes.undecodedTextures))}});
         return true;
     }
@@ -1381,11 +1419,14 @@ bool Session::meshCommand(const std::string& tool, const Json& args, Json& respo
             if (member.first == "percent" && v.isNumber() && std::trunc(v.number) == v.number && v.number >= MeshSettings::minPercent && v.number <= 100) settings.percent = int(v.number);
             else if (member.first == "scale" && v.isNumber()) settings.scale = v.number;
             else if (member.first == "yaw" && v.isNumber()) settings.yaw = v.number;
+            else if (member.first == "stride" && v.isNumber()) settings.stride = v.number;
+            else if (member.first == "animation" && v.isString() && knownAnimation(known->notes, v.str)) settings.animation = v.str;
             else if (member.first == "tint" && readVector(v, settings.tint)) continue;
-            else return fail(error, "mesh_set takes percent (whole number 1..100), scale, yaw (degrees) and tint (three numbers)");
+            else return fail(error, "mesh_set takes percent (whole number 1..100), scale, yaw (degrees), stride (metres, 0 = automatic), "
+                                        "tint (three numbers) and animation (a name from mesh_list or none)");
         }
         if (args.size() < 2) return fail(error, "mesh_set: nothing to change");
-        if (!settings.valid()) return fail(error, "mesh_set: percent 1..100, scale 0.001..1000, yaw -360..360, tint 0..4");
+        if (!settings.valid()) return fail(error, "mesh_set: percent 1..100, scale 0.001..1000, yaw -360..360, stride 0..100, tint 0..4");
         const auto entry = stored();
         if (settings.file.empty() && settings.unchanged()) { if (entry != meshes.end()) meshes.erase(entry); }
         else if (entry != meshes.end()) *entry = settings;
@@ -1396,7 +1437,7 @@ bool Session::meshCommand(const std::string& tool, const Json& args, Json& respo
         const auto entry = stored();
         if (entry != meshes.end()) {
             if (known->fromModule) meshes.erase(entry); // back to the module's own mesh
-            else { MeshSettings plain; plain.id = id; plain.file = entry->file; *entry = plain; }
+            else { MeshSettings plain; plain.id = id; plain.file = entry->file; plain.animation = entry->animation; *entry = plain; }
         }
         return commit(tool, args, std::move(next), selection_, error) && finish(id);
     }

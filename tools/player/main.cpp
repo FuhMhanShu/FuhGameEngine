@@ -165,17 +165,31 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     std::vector<scene::Node*> propNodes; ///< per dungeon prop (null = empty mesh)
     // Period props of the placements: drawn at their node pose, blocking as boxes.
     std::deque<fuhgl::render::Mesh> periodMeshes;
+    // Placed meshes with an imported animation: copies share the uploaded frames, all run in step.
+    std::map<const project::ModelMesh*, std::deque<fuhgl::render::Mesh>> animatedMeshes;
+    struct AnimatedProp { std::size_t visual; std::deque<fuhgl::render::Mesh>* frames; float seconds; };
+    std::vector<AnimatedProp> animatedProps;
+    double animationTime = 0.0;
     // Every drawn mesh of a placement, so rules can hide and show it ("hide"/"show").
     struct Visual { std::string placement; scene::MeshEntry* entry; fuhgl::render::Mesh* mesh; bool removed = false; };
     std::vector<Visual> visuals;
     std::vector<std::pair<std::string, std::size_t>> propBoxes; ///< hidden props stop colliding
     for (const auto& prop : periodProps) {
         if (prop.mesh.vertices.empty()) continue;
-        periodMeshes.emplace_back();
-        periodMeshes.back().setMeshData(prop.mesh);
-        auto& entry = graph.root().createChild("prop").attach<scene::MeshComponent>().addMesh(&periodMeshes.back());
+        fuhgl::render::Mesh* mesh = nullptr;
+        if (prop.animated) {
+            auto& frames = animatedMeshes[prop.animated.get()];
+            if (frames.empty()) for (const auto& frame : prop.animated->frames) { frames.emplace_back(); frames.back().setMeshData(frame); }
+            mesh = &frames[0];
+            animatedProps.push_back({visuals.size(), &frames, prop.animated->seconds});
+        } else {
+            periodMeshes.emplace_back();
+            mesh = &periodMeshes.back();
+            mesh->setMeshData(prop.mesh);
+        }
+        auto& entry = graph.root().createChild("prop").attach<scene::MeshComponent>().addMesh(mesh);
         entry.localOffset = prop.model;
-        visuals.push_back({prop.placement, &entry, &periodMeshes.back()});
+        visuals.push_back({prop.placement, &entry, mesh});
         const physics::StaticBox box{{prop.bounds.minimum, prop.bounds.maximum}};
         if (!box.bounds.valid()) continue;
         propBoxes.emplace_back(prop.placement, collision.boxes().size());
@@ -732,6 +746,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                       [&](const std::string& placement) { return logic.hidden(placement); }, events);
             logicInput.inside = objects.playerZones(character.feet, settings);
             placeNpcNodes(static_cast<float>(step.seconds));
+            animationTime += step.seconds;
+            for (const auto& prop : animatedProps) {
+                auto& visual = visuals[prop.visual];
+                visual.mesh = &(*prop.frames)[project::animationFrame(prop.frames->size(), prop.seconds, animationTime)];
+                if (visual.entry->mesh) visual.entry->mesh = visual.mesh; // null = hidden by a rule
+            }
             for (const auto& event : events)
                 if (event.npc) std::cout << "NPC " << event.placement << " touched the player\n";
             logic.step(ticks, step.seconds, logicInput, requests);

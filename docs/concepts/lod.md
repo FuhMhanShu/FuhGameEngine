@@ -138,3 +138,9 @@ Verhältnis 0,5, mit Detailschutz). Siehe [Entwickler-Doku](../entwickler.md). N
 
 Wer etwas davon ändert, passt diese Seite, `AGENTS.md` und den Hinweistext in
 `src/editor/mcp.cpp` im selben PR an.
+
+## Bepflanzte Landschaften im Editor
+
+Ab 2.000 Bäumen und Büschen zeichnet der Editor jede Pflanzensorte vereinfacht (`clusterSimplify`, höchstens
+etwa 200 Dreiecke, wo das Raster es zulässt). Der Adorfer Markt mit 13.000 Pflanzen brauchte vorher über 6 GB
+Arbeitsspeicher, jetzt etwa 580 MB. Player und Spielstand sind davon nicht betroffen.
