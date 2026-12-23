@@ -42,6 +42,8 @@ die Zeile „Powered by FuhGameEngine by FuhMhanShu“.
 - Der Rechner braucht OpenGL 3.1 oder neuer.
 - `licenses/` und der Abschnitt „Mitwirkende und Lizenzen“ in `LIESMICH.txt` müssen dabei
   bleiben. Darin steht „Powered by FuhGameEngine by FuhMhanShu“ mit dem Link zur Engine.
+- Verschenken darfst du dein Spiel. Willst du damit Geld verdienen, brauchst du vorher eine
+  kostenpflichtige Lizenz: [Wer darf was?](../../LICENSING.md)
 
 ## Für Profis
 

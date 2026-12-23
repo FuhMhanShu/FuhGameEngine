@@ -5,9 +5,9 @@ include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
 set(FUHGAME_FUHGLGRAPHICS_DIR "" CACHE PATH "Optional local FuhGlGraphics checkout")
-set(FUHGAME_FUHGLGRAPHICS_GIT_TAG 34407d7d295f0e57c22892c2ca00cee5b17e88b3 CACHE STRING
+set(FUHGAME_FUHGLGRAPHICS_GIT_TAG 3cbaff7e54629b1f664df99c7bfc80dff6685f7b CACHE STRING
     "FuhGlGraphics revision used when fetching sources")
-set(FUHGLGRAPHICS_FUHGLCORE_GIT_TAG b2e304b5564a3bb79e49176b59891f5cbd7f7a3e CACHE STRING
+set(FUHGLGRAPHICS_FUHGLCORE_GIT_TAG b4ed4283d1c7472f58a4df2a9a886123ac4e9d07 CACHE STRING
     "FuhGLCore revision used by the FuhGlGraphics fetch fallback")
 
 if(NOT FUHGAME_FUHGLGRAPHICS_DIR AND NOT TARGET FuhGlGraphics::fuhglgraphics)
@@ -127,7 +127,7 @@ if(FUHGAME_BUILD_DESKTOP_HOSTS)
         CXX_EXTENSIONS OFF POSITION_INDEPENDENT_CODE ON)
     install(TARGETS fuhgame_hosts EXPORT FuhGameEngineTargets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 endif()
-install(FILES LICENSE THIRD_PARTY.md DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/FuhGameEngine")
+install(FILES LICENSE LICENSING.md THIRD_PARTY.md DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/FuhGameEngine")
 install(DIRECTORY licenses/ DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/FuhGameEngine/licenses")
 install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
 install(EXPORT FuhGameEngineTargets NAMESPACE FuhGameEngine:: DESTINATION "${engine_package_dir}")
@@ -166,7 +166,7 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         set(fuhgame_license_dir "$<TARGET_FILE_DIR:fuhgame_editor>/licenses")
         add_custom_command(TARGET fuhgame_editor POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E make_directory "${fuhgame_license_dir}/third_party/miniaudio" "${fuhgame_license_dir}/third_party/stb"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY.md" "${fuhgame_license_dir}"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${CMAKE_CURRENT_SOURCE_DIR}/LICENSING.md" "${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY.md" "${fuhgame_license_dir}"
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/licenses" "${fuhgame_license_dir}/licenses"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/third_party/miniaudio/LICENSE.miniaudio.txt" "${fuhgame_license_dir}/third_party/miniaudio"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb/LICENSE.stb_vorbis.txt" "${fuhgame_license_dir}/third_party/stb"

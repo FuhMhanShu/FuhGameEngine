@@ -166,7 +166,7 @@ Figuren](concepts/game-logic.md). Spielstände liegen im Benutzerordner (`FUHGAM
 `project_export {"folder": "/abs/pfad"}` (GUI: **Weitergeben**) schreibt einen Spielordner mit
 `fuhgame_player`, `game/`, `start.sh`, `start.bat`, `LIESMICH.txt` und `licenses/`. Der Editor
 nimmt Player und Lizenzen aus seinem eigenen Build-Ordner: Ein Post-Build-Schritt kopiert
-`LICENSE`, `THIRD_PARTY.md`, `licenses/` und die Lizenzen aus `third_party/` nach
+`LICENSE`, `LICENSING.md`, `THIRD_PARTY.md`, `licenses/` und die Lizenzen aus `third_party/` nach
 `<build>/licenses`. Ohne Argument startet `fuhgame_player` den Ordner `game/` neben sich.
 Kern: `project::exportProject` in `include/fuhgame/project/project_export.hpp`; Test
 `project_export`. Bedienung: [Tutorial 27](tutorials/27-weitergeben.md).
