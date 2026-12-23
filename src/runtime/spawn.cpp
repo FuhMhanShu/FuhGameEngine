@@ -3,6 +3,8 @@
 #include <fuhgame/runtime/game_logic.hpp>
 
 #include <cmath>
+#include <map>
+#include <string>
 
 namespace fuhgame::runtime {
 namespace {
@@ -30,9 +32,21 @@ void applySpending(entity::Registry& registry, GameLogic& logic) {
     std::vector<SpendRequest> requests;
     take(registry, requests);
     for (const auto& request : requests) {
-        const auto value = logic.value(request.variable);
-        const bool paid = value && std::isfinite(request.cost) && request.cost >= 0.0 && *value >= request.cost &&
-                          logic.setValue(request.variable, *value - request.cost);
+        auto costs = request.more;
+        costs.insert(costs.begin(), {request.variable, request.cost});
+        // First check everything, then pay: a part of the price is never lost. A variable may appear twice.
+        std::map<std::string, double> total;
+        bool paid = true;
+        for (const auto& [variable, cost] : costs) {
+            paid = paid && std::isfinite(cost) && cost >= 0.0;
+            total[variable] += cost;
+        }
+        for (const auto& [variable, cost] : total) {
+            const auto value = logic.value(variable);
+            paid = paid && value && *value >= cost;
+        }
+        if (paid)
+            for (const auto& [variable, cost] : total) paid = logic.setValue(variable, *logic.value(variable) - cost) && paid;
         const auto answer = registry.create();
         registry.emplace<Spent>(answer, Spent{request.id, paid});
     }

@@ -153,6 +153,22 @@ static void runtimeChecks() {
             CHECK(answers.size() == 1 && paid == (cost == 2.0));
         }
         CHECK(purse.value("coins") == 0.0);
+        // Several costs at once: a missing or unknown one keeps everything.
+        const auto pay = [&](std::vector<std::pair<std::string, double>> more) {
+            const auto request = registry.create();
+            registry.emplace<runtime::SpendRequest>(request, runtime::SpendRequest{"wall", "coins", 1.0, std::move(more)});
+            runtime::applySpending(registry, purse);
+            bool paid = false;
+            std::vector<entity::Entity> answers;
+            registry.each<runtime::Spent>([&](entity::Entity e, runtime::Spent& spent) { paid = spent.paid; answers.push_back(e); });
+            for (const auto e : answers) registry.destroy(e);
+            return paid;
+        };
+        CHECK(purse.setValue("coins", 3.0));
+        CHECK(!pay({{"unknown", 1.0}}) && purse.value("coins") == 3.0);
+        CHECK(!pay({{"coins", 2.5}}) && purse.value("coins") == 3.0); // 1 + 2.5 of the same variable
+        CHECK(!pay({{"coins", -1.0}}) && purse.value("coins") == 3.0);
+        CHECK(pay({{"coins", 2.0}}) && purse.value("coins") == 0.0);
     }
 
     // Rules that trigger each other in a circle stop at the cascade limit.

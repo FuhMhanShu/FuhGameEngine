@@ -247,9 +247,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     runtime::GameLogic logic;
     logic.build(level.logic, run.game, run.game ? run.state : nullptr);
     std::map<std::string, Vec3> anchors; ///< teleport targets
+    std::map<std::string, float> anchorTurns; ///< radians around the vertical axis
     for (const auto& placement : placements) {
         const auto& t = placement.transform.translation;
         anchors[placement.id] = {float(t[0]), float(t[1]), float(t[2])};
+        anchorTurns[placement.id] = float(placement.transform.rotationDegrees[1]) * 0.01745329f;
     }
     // Sounds of "audio.source" components: the real output, or silent in the smoke test.
     audio::NullDevice silentDevice;
@@ -674,7 +676,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     };
     // Every PickTarget is visible as a flat cylinder; the selected one is green.
     std::map<std::string, fuhgl::render::Mesh> targetMeshes;
+    std::map<std::string, scene::Node*> targetNodes;
     const auto paintTargets = [&] {
+        std::map<std::string, bool> marked;
+        registry.each<runtime::PickTarget>([&](entity::Entity, runtime::PickTarget& target) { marked[target.id] = target.marked; });
         for (const auto& sphere : pickSpheres()) {
             auto found = targetMeshes.find(sphere.id);
             const bool fresh = found == targetMeshes.end();
@@ -684,9 +689,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             disc.halfExtents = {sphere.radius, 0.15f, sphere.radius}; // below a module's own model
             found->second.setMeshData(runtime::PlayObjects::bodyMesh(
                 disc, sphere.id == selected ? Vec3{0.2f, 0.6f, 0.25f} : Vec3{0.5f, 0.43f, 0.3f}));
-            if (!fresh) continue;
+            const Vec3 shown = marked[sphere.id] || sphere.id == selected ? sphere.center : sphere.center - Vec3{0.f, 50.f, 0.f};
+            if (!fresh) { targetNodes[sphere.id]->translation = shown; continue; }
             auto& node = graph.root().createChild("pick-target");
-            node.translation = sphere.center;
+            targetNodes[sphere.id] = &node;
+            node.translation = shown;
             node.attach<scene::MeshComponent>().addMesh(&found->second);
         }
     };
@@ -998,22 +1005,30 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         return true;
     };
     // Module props: one node per placement, showing the frame the module chose.
-    std::map<std::string, std::pair<scene::MeshEntry*, ModelLook*>> props;
+    struct ShownProp { std::string name; scene::Node* node; scene::MeshEntry* entry; ModelLook* model; };
+    std::map<std::string, ShownProp> props;
     const auto updateProps = [&] {
         registry.each<runtime::Prop>([&](entity::Entity, runtime::Prop& prop) {
             auto found = props.find(prop.at);
+            if (found != props.end() && found->second.name != prop.model) { // e.g. an upgraded wall
+                graph.root().removeChild(found->second.node);
+                props.erase(found);
+                found = props.end();
+            }
             if (found == props.end()) {
                 Vec3 at;
                 auto* own = modelNamed(prop.model);
                 if (!own || !locate(prop.at, at)) return;
                 auto& node = graph.root().createChild("prop");
                 node.translation = at;
+                node.rotation = fromAxisAngle(anchorTurns[prop.at], {0.f, 1.f, 0.f});
                 auto& component = node.attach<scene::MeshComponent>();
                 addSurface(component, *own); // first: `entry` below must stay valid
                 auto& entry = component.addLodMesh(own->frames[0]);
-                found = props.emplace(prop.at, std::make_pair(&entry, own)).first;
+                found = props.emplace(prop.at, ShownProp{prop.model, &node, &entry, own}).first;
             }
-            auto& [entry, model] = found->second;
+            auto* entry = found->second.entry;
+            auto* model = found->second.model;
             auto& frame = model->frames[std::min(prop.frame, model->frames.size() - 1)];
             entry->mesh = const_cast<fuhgl::render::Mesh*>(&frame.level(0));
             entry->lod = &frame;
