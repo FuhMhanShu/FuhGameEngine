@@ -264,6 +264,10 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
 - **Fläche:** `splash` trifft alle im Umkreis und zielt dorthin, wo das Ziel dann sein wird. Ohne `splash` folgt das Geschoss
   seinem Ziel. `minRange` schließt Nahes aus.
 - **Verlangsamen:** `slow` (Anteil) und `slowSeconds`. Die stärkste Wirkung zählt. Der Player färbt Gebremste blau.
+- **Fernkampf von NPCs:** Mit `SpawnRequest::ranged` bleibt ein NPC stehen, sobald ein `Obstacle` mit `target` und Leben in
+  Reichweite ist, und bewirft es, bis es fällt (`Broken`). Dabei spielt `arriveModel`, eine Runde je Wurf, Beginn beim Loslassen.
+- **Bosse:** `reportHurt` meldet nach jedem Treffer das restliche Leben (`Hurt`). `ChangeRequest` ändert Tempo und Stärke,
+  `SpawnRequest::near` stellt Verstärkung neben einen NPC und gibt ihr dessen restlichen Weg.
 - **Ausbau:** Werte, `model` und `turret` dürfen sich im Spiel ändern; Player und Editor zeigen das neue Modell.
 
 ## Bezahlen (TD-06, erster Teil)

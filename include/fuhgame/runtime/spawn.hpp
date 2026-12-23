@@ -15,6 +15,15 @@
 
 namespace fuhgame::runtime {
 
+/// An NPC that throws at obstacles marked with `Obstacle::target` (towers). It stands still while
+/// one is in range and walks on when it is gone.
+struct RangedAttack {
+    float range = 0.f;    ///< metres on the ground; 0 = none
+    float damage = 1.f, interval = 2.f; ///< health taken per throw, seconds between two
+    float speed = 12.f, arc = 0.3f, muzzle = 1.8f; ///< as in `Attacker`; muzzle above its feet
+    std::string projectile, impact; ///< `Model` names, as in `Attacker`
+};
+
 struct SpawnRequest {
     std::string id;    ///< unique among the NPCs that are present
     std::string asset; ///< manifest ID of a prefab with "npc.agent"
@@ -26,6 +35,22 @@ struct SpawnRequest {
     std::string arriveModel;  ///< `Model` played once where it is removed after reaching its goal
     float arriveDistance = 0.f; ///< metres from the last route point that count as arrived; 0 = default
     float strength = 0.f; ///< damage per second to an `Obstacle` with health; it plays `arriveModel` meanwhile
+    RangedAttack ranged;  ///< plays `arriveModel` too, one round per throw, which starts with the release
+    bool reportHurt = false; ///< the host creates `Hurt` whenever it loses health
+    std::string near;     ///< name of a present NPC: appears next to it instead of at `at`, with its remaining route
+};
+
+/// Health an NPC with `reportHurt` has left. The module destroys it.
+struct Hurt {
+    std::string id;
+    float health = 0.f;
+};
+
+/// Changes a present NPC, e.g. a boss in rage.
+struct ChangeRequest {
+    std::string id;
+    float speed = 1.f;     ///< factor on the speed of its prefab
+    float strength = -1.f; ///< new `SpawnRequest::strength`; negative = as before
 };
 
 struct DespawnRequest {
@@ -93,6 +118,7 @@ struct Obstacle {
     float halfX = 1.f, halfZ = 0.5f;
     float health = 0.f;
     float detour = 10000.f; ///< default: only when no free way is left
+    bool target = false;    ///< NPCs with a `RangedAttack` throw at it while it has health
     float gap = 0.f;        ///< half width of a free passage in its middle, e.g. an open gate
 };
 

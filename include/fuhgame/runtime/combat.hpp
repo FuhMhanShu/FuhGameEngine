@@ -6,8 +6,10 @@
 
 #include <fuhgame/entity/registry.hpp>
 #include <fuhgame/runtime/npc_agents.hpp>
+#include <fuhgame/runtime/spawn.hpp>
 
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -43,6 +45,7 @@ struct Defeated {
 struct Projectile {
     Attacker by;          ///< values at the time of the shot
     std::string target;   ///< NPC it follows; empty with `splash`
+    std::string obstacle; ///< placement of the `Obstacle` it hits instead of NPCs
     fuhgl::math::Vec3 from, to;
     float time = 0.f, duration = 1.f;
     fuhgl::math::Vec3 position() const noexcept;
@@ -66,5 +69,21 @@ using LocatePlacement = std::function<bool(const std::string&, fuhgl::math::Vec3
 /// the shots of this tick, `impacts` with the places where one hit.
 void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlacement& locate, float seconds,
                 std::vector<Shot>& shots, std::vector<Impact>* impacts = nullptr);
+
+/// The NPCs with a `RangedAttack`, by name. Kept by the host next to the NpcAgents.
+struct Thrower { RangedAttack attack; float cooldown = 0.f; bool throwing = false; };
+using Throwers = std::map<std::string, Thrower>;
+
+/// The values of a spawn request that the NPC in `slot` needs for fighting, for every host the same.
+void applyFightValues(const SpawnRequest& request, NpcAgents& npcs, std::size_t slot, Throwers& throwers);
+/// `SpawnRequest::near`: a free place next to that NPC and the rest of its route. False when it is gone.
+bool placeNear(const NpcAgents& npcs, const std::string& name, fuhgl::math::Vec3& position, std::vector<fuhgl::math::Vec3>& route);
+/// Takes all ChangeRequest entities.
+void applyChanges(entity::Registry& registry, NpcAgents& npcs);
+
+/// One fixed tick of the throwers, before runAttacks(), which moves what they throw. Each stops at the
+/// nearest target in range. Forgets NPCs that are gone. `thrown` counts the throws of this tick.
+void runThrowers(entity::Registry& registry, NpcAgents& npcs, Throwers& throwers, const LocatePlacement& locate,
+                 float seconds, std::size_t* thrown = nullptr);
 
 } // namespace fuhgame::runtime

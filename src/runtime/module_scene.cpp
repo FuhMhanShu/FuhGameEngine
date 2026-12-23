@@ -102,7 +102,12 @@ void ModuleScene::applySpawns(entity::Registry& registry, NpcAgents& npcs, GameL
         std::string error;
         const auto refuse = [&] { problem("Cannot spawn " + request.asset + ": " + error); };
         const auto anchor = anchors.find(request.at);
-        if (anchor == anchors.end()) { error = "unknown placement " + request.at; refuse(); continue; }
+        Vec3 position;
+        std::vector<Vec3> route;
+        if (!request.near.empty()) {
+            if (!placeNear(npcs, request.near, position, route)) { error = "unknown NPC " + request.near; refuse(); continue; }
+        } else if (anchor == anchors.end()) { error = "unknown placement " + request.at; refuse(); continue; }
+        else position = anchor->second.position;
         auto known = blueprints_.find(request.asset);
         if (known == blueprints_.end()) {
             project::PlacedNpc made;
@@ -111,19 +116,17 @@ void ModuleScene::applySpawns(entity::Registry& registry, NpcAgents& npcs, GameL
         }
         auto placed = known->second;
         placed.placement = request.id;
-        placed.origin = anchor->second.position;
-        std::vector<Vec3> route;
+        placed.origin = position;
+        const std::size_t rest = route.size();
         for (const auto& id : request.route) {
             const auto goal = anchors.find(id);
             if (goal == anchors.end()) error = "unknown route point " + id;
             else route.push_back(goal->second.position);
         }
         std::size_t slot = 0;
-        if (route.size() != request.route.size() || !npcs.add(placed, slot, error, std::move(route))) { refuse(); continue; }
+        if (route.size() != rest + request.route.size() || !npcs.add(placed, slot, error, std::move(route))) { refuse(); continue; }
         ++spawned_;
-        npcs.setHealth(slot, request.health);
-        npcs.setStrength(slot, request.strength);
-        if (request.arriveDistance > 0.f) npcs.setArriveDistance(slot, request.arriveDistance);
+        applyFightValues(request, npcs, slot, throwers_);
         figures_[request.id] = {request.model, request.deathModel, request.arriveModel, npcs.agent(slot).feet, 0.f};
     }
 }
@@ -160,12 +163,15 @@ ModuleScene::Tick ModuleScene::step(entity::Registry& registry, NpcAgents& npcs,
     Tick tick;
     applySpawns(registry, npcs, logic, anchors, blueprint, tick);
     updateObstacles(registry, npcs, anchors, seconds);
-    runAttacks(registry, npcs, [&](const std::string& id, Vec3& at) {
+    applyChanges(registry, npcs);
+    const auto locate = [&](const std::string& id, Vec3& at) {
         const auto found = anchors.find(id);
         if (found == anchors.end()) return false;
         at = found->second.position;
         return true;
-    }, seconds, shots_, &impacts_);
+    };
+    runThrowers(registry, npcs, throwers_, locate, seconds);
+    runAttacks(registry, npcs, locate, seconds, shots_, &impacts_);
     for (const auto& impact : impacts_) {
         if (impact.model.empty()) continue;
         Remains burst;
@@ -228,7 +234,12 @@ ModuleScene::Tick ModuleScene::step(entity::Registry& registry, NpcAgents& npcs,
         visual.yaw = agent.yaw;
         visual.clip = ModelVisual::Clip::Walk;
         visual.progress = figure.walked;
-        if (agent.striking && !figure.strike.empty()) { // blows at a wall go by time
+        const auto thrower = throwers_.find(agent.placement);
+        if (thrower != throwers_.end() && thrower->second.throwing && !figure.strike.empty()) { // one round per throw
+            visual.model = figure.strike;
+            visual.clip = ModelVisual::Clip::Once;
+            visual.progress = 1.f - thrower->second.cooldown / thrower->second.attack.interval;
+        } else if (agent.striking && !figure.strike.empty()) { // blows at a wall go by time
             figure.struck += seconds;
             const float phase = figure.struck / strikePlay + 0.37f * float(i);
             visual.model = figure.strike;

@@ -1,6 +1,7 @@
 // TD-05 (first slice): a tower defeats a zombie, without a window.
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgame/runtime/combat.hpp>
+#include <fuhgame/runtime/obstacles.hpp>
 #include <fuhgame/physics/collision_world.hpp>
 
 #include <algorithm>
@@ -101,5 +102,55 @@ int main() {
     check(std::abs(npcs.agent(first).feet.z - before - 1.f) < 0.05f, "half the speed");
     run(90);
     check(npcs.agent(first).slowLeft == 0.f, "slowing ends");
+
+    // A thrower stops at a tower, brings it down and walks on; helpers appear next to it and take its way.
+    npcs.clear();
+    check(npcs.build({}, collision, error, {{-14.f, 0.f, 0.f}, {14.f, 0.f, 0.f}}), "fourth grid");
+    entity::Registry field;
+    const auto target = field.create();
+    field.emplace<runtime::Obstacle>(target, runtime::Obstacle{"slot", 1.f, 1.f, 3.f});
+    field.get<runtime::Obstacle>(target)->target = true;
+    runtime::SpawnRequest wanted;
+    wanted.id = "thrower"; wanted.health = 10.f; wanted.reportHurt = true;
+    wanted.ranged.range = 8.f; wanted.ranged.interval = 1.f; wanted.ranged.damage = 1.f; wanted.ranged.speed = 10.f;
+    placed.placement = "thrower"; placed.origin = {-12.f, 0.f, 2.f}; placed.npc.speed = 3.0;
+    std::size_t slot = 0;
+    runtime::Throwers throwers;
+    check(npcs.add(placed, slot, error, {{12.f, 0.f, 2.f}}), "spawn thrower");
+    runtime::applyFightValues(wanted, npcs, slot, throwers);
+    runtime::Obstacles walls;
+    int throws = 0;
+    std::vector<std::string> fallen;
+    const auto fight = [&](int ticks) {
+        for (int i = 0; i < ticks; ++i) {
+            npcs.tick(collision, {0.f, 0.f, 30.f}, 0.3f, 1.8f, 1.f / 60.f, {}, touches);
+            for (auto& name : walls.update(field, npcs, [](const std::string&, fuhgl::math::Vec3& at, float&) { at = {}; return true; }, 1.f / 60.f)) fallen.push_back(name);
+            std::size_t now = 0;
+            runtime::runThrowers(field, npcs, throwers, locate, 1.f / 60.f, &now);
+            throws += int(now);
+            runtime::runAttacks(field, npcs, locate, 1.f / 60.f, shots, &impacts);
+        }
+    };
+    fight(180);
+    check(npcs.agent(slot).halted && std::abs(std::hypot(npcs.agent(slot).feet.x, 2.f) - 8.f) < 0.2f && fallen.empty(), "stops in range");
+    fuhgl::math::Vec3 beside;
+    std::vector<fuhgl::math::Vec3> way;
+    check(runtime::placeNear(npcs, "thrower", beside, way) && way.size() == 1 && std::abs(length(beside - npcs.agent(slot).feet) - 1.8f) < 0.01f, "place for a helper");
+    check(!runtime::placeNear(npcs, "nobody", beside, way), "no place next to someone who is gone");
+    fight(200);
+    check(fallen.size() == 1 && fallen[0] == "slot" && throws >= 3 && throws <= 5, "three hits bring it down, reported once");
+    const auto change = field.create();
+    field.emplace<runtime::ChangeRequest>(change, runtime::ChangeRequest{"thrower", 2.f});
+    runtime::applyChanges(field, npcs);
+    field.destroy(target);
+    const float from = npcs.agent(slot).feet.x;
+    fight(60);
+    check(!npcs.agent(slot).halted && npcs.agent(slot).feet.x - from > 5.f, "walks on, at double speed");
+    const auto guard = field.create();
+    field.emplace<runtime::Attacker>(guard, runtime::Attacker{"slot", 50.f, 2.f, 60.f, 0.f});
+    fight(1);
+    float health = -1.f;
+    field.each<runtime::Hurt>([&](entity::Entity, runtime::Hurt& event) { if (event.id == "thrower") health = event.health; });
+    check(health == 8.f, "reports the health left");
     return failures == 0 ? 0 : 1;
 }

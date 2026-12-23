@@ -19,6 +19,10 @@ std::vector<std::string> Obstacles::update(entity::Registry& registry, NpcAgents
             fallen.push_back(obstacle.at);
             broken = true;
         }
+        if (!broken && known != known_.end() && known->second.health > 0.f && obstacle.health <= 0.f) { // by a projectile
+            fallen.push_back(obstacle.at);
+            broken = true;
+        }
         wanted[obstacle.at] = {obstacle.halfX, obstacle.halfZ, obstacle.health, obstacle.detour, obstacle.gap, broken};
     });
     for (const auto& at : fallen) registry.emplace<Broken>(registry.create(), Broken{at});

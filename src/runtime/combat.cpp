@@ -33,10 +33,12 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
     shots.clear();
     if (impacts) impacts->clear();
     std::vector<std::string> defeated; // no structural edits during each()
+    std::vector<Hurt> hurt;
     const auto hit = [&](const NpcAgents::Agent& agent, const Attacker& by) {
         const std::string name = agent.placement;
         if (by.slow > 0.f) npcs.slow(name, by.slow, by.slowSeconds);
         if (npcs.damage(name, by.damage)) defeated.push_back(name);
+        hurt.push_back({name, std::max(0.f, agent.health)});
     };
     const auto land = [&](Vec3 at, const std::string& target, const Attacker& by) {
         for (std::size_t i = 0; i < npcs.count(); ++i) {
@@ -55,7 +57,13 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
                 if (const auto& agent = npcs.agent(i); !agent.removed && agent.placement == flying.target)
                     flying.to = agent.feet + Vec3{0.f, float(agent.npc.height) * 0.6f, 0.f};
         if (flying.time < flying.duration) return;
-        land(flying.to, flying.target, flying.by);
+        if (flying.obstacle.empty()) land(flying.to, flying.target, flying.by);
+        else {
+            registry.each<Obstacle>([&](entity::Entity, Obstacle& obstacle) { // at 0 `Obstacles` reports it as broken
+                if (obstacle.at == flying.obstacle && obstacle.health > 0.f) obstacle.health = std::max(0.f, obstacle.health - flying.by.damage);
+            });
+            if (impacts) impacts->push_back({flying.to, flying.by.impact});
+        }
         landed.push_back(entity);
     });
     for (const auto entity : landed) registry.destroy(entity);
@@ -105,7 +113,101 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
         launched.push_back(std::move(flying));
     });
     for (auto& flying : launched) registry.emplace<Projectile>(registry.create(), std::move(flying));
+    for (auto& event : hurt)
+        for (std::size_t i = 0; i < npcs.count(); ++i)
+            if (const auto& agent = npcs.agent(i); !agent.removed && agent.reportHurt && agent.placement == event.id) {
+                registry.emplace<Hurt>(registry.create(), std::move(event));
+                break;
+            }
     for (const auto& id : defeated) registry.emplace<Defeated>(registry.create(), Defeated{id});
+}
+
+void applyFightValues(const SpawnRequest& request, NpcAgents& npcs, std::size_t slot, Throwers& throwers) {
+    npcs.setHealth(slot, request.health);
+    npcs.setStrength(slot, request.strength);
+    npcs.setReportHurt(slot, request.reportHurt);
+    if (request.arriveDistance > 0.f) npcs.setArriveDistance(slot, request.arriveDistance);
+    if (request.ranged.range > 0.f) throwers[request.id] = {request.ranged};
+}
+
+bool placeNear(const NpcAgents& npcs, const std::string& name, Vec3& position, std::vector<Vec3>& route) {
+    for (std::size_t i = 0; i < npcs.count(); ++i) {
+        const auto& agent = npcs.agent(i);
+        if (agent.removed || agent.placement != name) continue;
+        position = agent.feet;
+        // Eight places around it; the number of NPCs decides where to start, so a group spreads out.
+        for (std::size_t k = 0; k < 8; ++k) {
+            const float turn = 0.7853982f * float((npcs.present() * 3 + k) % 8);
+            const Vec3 place = agent.feet + Vec3{1.8f * std::cos(turn), 0.f, 1.8f * std::sin(turn)};
+            if (npcs.grid().clearLine(agent.feet, place)) { position = place; break; }
+        }
+        route.assign(agent.route.begin() + std::ptrdiff_t(std::min(agent.routeLeg, agent.route.size())), agent.route.end());
+        return true;
+    }
+    return false;
+}
+
+void applyChanges(entity::Registry& registry, NpcAgents& npcs) {
+    std::vector<entity::Entity> done;
+    registry.each<ChangeRequest>([&](entity::Entity entity, ChangeRequest& request) {
+        done.push_back(entity);
+        for (std::size_t i = 0; i < npcs.count(); ++i) {
+            if (npcs.agent(i).removed || npcs.agent(i).placement != request.id) continue;
+            npcs.setPace(i, std::max(0.f, request.speed));
+            if (request.strength >= 0.f) npcs.setStrength(i, request.strength);
+        }
+    });
+    for (const auto entity : done) registry.destroy(entity);
+}
+
+void runThrowers(entity::Registry& registry, NpcAgents& npcs, Throwers& throwers, const LocatePlacement& locate,
+                 float seconds, std::size_t* thrown) {
+    if (thrown) *thrown = 0;
+    if (throwers.empty()) return;
+    std::vector<std::pair<std::string, Vec3>> targets;
+    registry.each<Obstacle>([&](entity::Entity, Obstacle& obstacle) {
+        Vec3 at;
+        if (obstacle.target && obstacle.health > 0.f && locate(obstacle.at, at)) targets.emplace_back(obstacle.at, at);
+    });
+    std::vector<Projectile> launched;
+    Throwers present;
+    for (std::size_t i = 0; i < npcs.count(); ++i) {
+        const auto& agent = npcs.agent(i);
+        const auto found = throwers.find(agent.placement);
+        if (agent.removed || agent.defeated || found == throwers.end()) continue;
+        auto& thrower = present[agent.placement] = found->second;
+        const auto& attack = thrower.attack;
+        thrower.cooldown = std::max(0.f, thrower.cooldown - seconds);
+        const std::pair<std::string, Vec3>* best = nullptr;
+        for (const auto& target : targets)
+            if (flat(agent.feet, target.second) <= attack.range && (!best || flat(agent.feet, target.second) < flat(agent.feet, best->second)))
+                best = &target;
+        if (!best) {
+            thrower.throwing = false;
+            npcs.resume(i);
+            continue;
+        }
+        if (!thrower.throwing) { // picks up a stone first
+            thrower.throwing = true;
+            thrower.cooldown = attack.interval;
+        }
+        npcs.halt(i, best->second);
+        if (thrower.cooldown > 0.f) continue;
+        thrower.cooldown = attack.interval;
+        Projectile stone;
+        stone.obstacle = best->first;
+        stone.by.damage = attack.damage;
+        stone.by.arc = attack.arc;
+        stone.by.projectile = attack.projectile;
+        stone.by.impact = attack.impact;
+        stone.from = agent.feet + Vec3{0.f, attack.muzzle, 0.f};
+        stone.to = best->second + Vec3{0.f, 3.f, 0.f};
+        stone.duration = flat(stone.from, stone.to) / std::max(0.1f, attack.speed);
+        launched.push_back(std::move(stone));
+    }
+    throwers = std::move(present);
+    if (thrown) *thrown = launched.size();
+    for (auto& stone : launched) registry.emplace<Projectile>(registry.create(), std::move(stone));
 }
 
 } // namespace fuhgame::runtime

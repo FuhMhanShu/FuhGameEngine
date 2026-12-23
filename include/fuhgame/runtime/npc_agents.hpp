@@ -146,7 +146,10 @@ public:
         float health = 0.f;                 ///< 0 or less: cannot be attacked
         bool defeated = false;              ///< lies still until removed
         float slowed = 0.f, slowLeft = 0.f; ///< share of the speed taken away, for so many seconds
+        float pace = 1.f;                   ///< factor on the prefab's speed
+        bool halted = false;                ///< stands still, e.g. to throw
         float strength = 0.f;               ///< damage per second to obstacles
+        bool reportHurt = false;            ///< see SpawnRequest
         std::string block;                  ///< obstacle in the way that has to be broken
         bool striking = false;              ///< stands at `block` and hits it
         std::vector<fuhgl::math::Vec3> path;
@@ -168,6 +171,11 @@ public:
              std::vector<fuhgl::math::Vec3> route = {});
     void setHealth(std::size_t index, float health) { agents_.at(index).health = health; }
     void setStrength(std::size_t index, float perSecond) { agents_.at(index).strength = perSecond; }
+    void setReportHurt(std::size_t index, bool report) { agents_.at(index).reportHurt = report; }
+    void setPace(std::size_t index, float factor) { agents_.at(index).pace = factor; }
+    /// Stops a walker where it is, looking at `towards`, or lets it go on.
+    void halt(std::size_t index, fuhgl::math::Vec3 towards);
+    void resume(std::size_t index) { agents_.at(index).halted = false; }
     void setArriveDistance(std::size_t index, float metres) { agents_.at(index).arrive = metres; }
     /// Takes away `share` (0..1) of the walking speed for some seconds. The stronger one counts, they do not add up.
     void slow(const std::string& placement, float share, float seconds);
