@@ -369,6 +369,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     // Figures are animated humans (the first 16); a disc in the behaviour colour
     // shows what they do. Should a human fail, the figure keeps its capsule.
     gameplay::HumanFigures humans;
+    runtime::Throwers throwers; // NPCs that throw, by name
     struct ModelLook { std::vector<fuhgl::render::LodMesh> frames; float stride = 0.f; fuhgl::render::LodMesh surface; int facade = -1; };
     struct NpcLook { int human = -1; fuhgl::render::Mesh* mesh = nullptr; Vec3 feet{};
                      std::size_t firstVisual = 0, endVisual = 0; ModelLook* model = nullptr; ModelLook* death = nullptr; ModelLook* strike = nullptr; float walked = 0.f, struck = 0.f; bool cold = false; };
@@ -522,11 +523,14 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             look.feet = agent.feet;
             npcNodes[i]->translation = agent.feet;
             if (look.model && look.model->stride > 0.f) { // walk cycle by distance, blows at a wall by time
-                const bool strikes = agent.striking && look.strike;
+                const auto thrower = throwers.find(agent.placement);
+                const bool throws = look.strike && thrower != throwers.end() && thrower->second.throwing;
+                const bool strikes = throws || (agent.striking && look.strike);
                 if (strikes) look.struck += seconds;
                 const auto& shown = strikes ? *look.strike : *look.model;
                 const auto count = shown.frames.size();
-                const float phase = strikes ? look.struck / 1.2f + 0.37f * float(i) : look.walked / look.model->stride;
+                const float phase = throws ? std::min(0.999f, 1.f - thrower->second.cooldown / thrower->second.attack.interval) // one round per throw
+                                  : strikes ? look.struck / 1.2f + 0.37f * float(i) : look.walked / look.model->stride;
                 auto& frame = shown.frames[std::size_t((phase - std::floor(phase)) * float(count)) % count];
                 for (auto v = look.firstVisual; v < look.endVisual; ++v) {
                     auto& visual = visuals[v];
@@ -957,25 +961,27 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             project::PlacedNpc placed;
             std::size_t slot = 0;
             const auto anchor = anchors.find(request.at);
-            if (anchor == anchors.end()) error = "Unknown placement: " + request.at;
-            if (anchor == anchors.end() || !blueprint(request.asset, placed)) {
+            std::vector<Vec3> route;
+            Vec3 position;
+            const bool known = request.near.empty() ? anchor != anchors.end() : runtime::placeNear(npcs, request.near, position, route);
+            if (!known) error = "Unknown place: " + (request.near.empty() ? request.at : request.near);
+            else if (request.near.empty()) position = anchor->second;
+            if (!known || !blueprint(request.asset, placed)) {
                 std::cerr << "Cannot spawn " << request.id << ": " << error << '\n';
                 continue;
             }
             placed.placement = request.id;
-            placed.origin = anchor->second;
-            std::vector<Vec3> route;
+            placed.origin = position;
+            const std::size_t rest = route.size();
             for (const auto& id : request.route) {
                 const auto goal = anchors.find(id);
                 if (goal == anchors.end()) std::cerr << "Cannot spawn " << request.id << ": unknown route point " << id << '\n';
                 else route.push_back(goal->second);
             }
-            if (route.size() != request.route.size()) continue;
+            if (route.size() != rest + request.route.size()) continue;
             if (!npcs.add(placed, slot, error, std::move(route))) { std::cerr << "Cannot spawn " << request.id << ": " << error << '\n'; continue; }
             ++spawned;
-            npcs.setHealth(slot, request.health);
-            npcs.setStrength(slot, request.strength);
-            if (request.arriveDistance > 0.f) npcs.setArriveDistance(slot, request.arriveDistance);
+            runtime::applyFightValues(request, npcs, slot, throwers);
             ModelLook *death = modelNamed(request.deathModel), *strike = modelNamed(request.arriveModel);
             if (slot == npcLooks.size()) {
                 addNpcLook(slot, request.model);
@@ -1088,7 +1094,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             corpse.time += seconds;
             showCorpse(corpse);
         }
+        std::set<std::string> standing;
         registry.each<runtime::Attacker>([&](entity::Entity, runtime::Attacker& attacker) {
+            standing.insert(attacker.at);
             Vec3 at;
             auto drawn = towers.find(attacker.at);
             if (drawn != towers.end() && drawn->second.model == attacker.model && drawn->second.turret == attacker.turret) return;
@@ -1132,6 +1140,18 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             node.translation = at + Vec3{0.f, 3.f, 0.f};
             node.attach<scene::MeshComponent>().addMesh(&mesh);
         });
+        for (auto tower = towers.begin(); tower != towers.end();) { // destroyed ones
+            if (standing.count(tower->first)) { ++tower; continue; }
+            graph.root().removeChild(tower->second.node);
+            if (const auto top = turrets.find(tower->first); top != turrets.end()) {
+                graph.root().removeChild(top->second.node);
+                turrets.erase(top);
+            }
+            tower = towers.erase(tower);
+        }
+        std::size_t thrown = 0;
+        runtime::applyChanges(registry, npcs);
+        runtime::runThrowers(registry, npcs, throwers, locate, seconds, &thrown);
         runtime::runAttacks(registry, npcs, locate, seconds, shots, &impacts);
         std::size_t flying = 0;
         registry.each<runtime::Projectile>([&](entity::Entity, runtime::Projectile& projectile) {
@@ -1170,7 +1190,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             turret.entry->lod = &frame;
         }
         if (flashTicks > 0 && --flashTicks == 0 && flash) flash->mesh = nullptr;
-        if (!shots.empty()) playAudio.cue(runtime::PlayAudio::Cue::Shot);
+        if (!shots.empty() || thrown > 0) playAudio.cue(runtime::PlayAudio::Cue::Shot);
         if (!flashAt) return;
         if (!flash) {
             physics::BodySettings body;

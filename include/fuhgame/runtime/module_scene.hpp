@@ -90,6 +90,7 @@ private:
     std::vector<ModelVisual> visuals_;
     std::vector<std::string> problems_;
     std::vector<Shot> shots_;
+    Throwers throwers_;
     std::vector<Impact> impacts_;
     std::size_t spawned_ = 0, removed_ = 0;
 };
