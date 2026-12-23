@@ -59,6 +59,10 @@ struct Model {
     std::string name;
     std::vector<fuhgl::render::MeshData> frames;
     float stride = 0.f;
+    /// Optional still part with a texture, e.g. masonry: relief comes from parallax mapping (picture
+    /// "high") instead of triangles. UVs in metres. For towers and `Prop`s.
+    fuhgl::render::MeshData surface{};
+    std::string surfaceMaterial{}; ///< "brick", "plaster", "stone", "wood", "adobe" or "concrete"
 };
 
 /// A module's own entity: draws a `Model` at a placement. The module picks the

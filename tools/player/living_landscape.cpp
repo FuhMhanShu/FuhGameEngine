@@ -1,0 +1,195 @@
+#include "living_landscape.hpp"
+
+#include <fuhgame/project/level_world.hpp>
+#include <fuhgl/gl/types.hpp>
+#include <fuhglgraphics/procedural/building_materials.hpp>
+#include <fuhglgraphics/procedural/grass.hpp>
+
+#include <algorithm>
+#include <cmath>
+
+namespace fuhgame::host {
+namespace procedural = fuhglgraphics::procedural;
+namespace render = fuhglgraphics::render;
+using fuhgl::math::Mat4;
+using fuhgl::math::Vec3;
+
+namespace {
+constexpr int roofKey = 100;
+
+fuhgl::Texture repeating(int size, const std::vector<unsigned char>& rgba) {
+    fuhgl::Texture t(fuhgl::Texture::Target::Tex2D);
+    t.bind();
+    t.setImage2D(0, fuhgl::gl::GL_RGBA8, size, size, fuhgl::gl::GL_RGBA, fuhgl::gl::GL_UNSIGNED_BYTE, rgba.data());
+    t.generateMipmap();
+    t.setParameteri(fuhgl::gl::GL_TEXTURE_MIN_FILTER, fuhgl::gl::GL_LINEAR_MIPMAP_LINEAR);
+    t.setParameteri(fuhgl::gl::GL_TEXTURE_MAG_FILTER, fuhgl::gl::GL_LINEAR);
+    t.setParameteri(fuhgl::gl::GL_TEXTURE_WRAP_S, fuhgl::gl::GL_REPEAT);
+    t.setParameteri(fuhgl::gl::GL_TEXTURE_WRAP_T, fuhgl::gl::GL_REPEAT);
+    return t;
+}
+} // namespace
+
+SurfaceTextures::Set& SurfaceTextures::load(int key) {
+    const auto found = sets_.find(key);
+    if (found != sets_.end()) return found->second;
+    const auto data = key >= roofKey ? procedural::makeRoofTextures(static_cast<procedural::RoofMaterial>(key - roofKey), 256)
+                                     : procedural::makeFacadeTextures(static_cast<procedural::FacadeMaterial>(key), 256);
+    Set set;
+    set.albedo = repeating(data.size, data.albedo);
+    set.height = repeating(data.size, data.height);
+    set.normal = repeating(data.size, data.normal);
+    set.parallax = data.parallaxScale;
+    set.roughness = data.roughness;
+    return sets_.emplace(key, std::move(set)).first->second;
+}
+
+void SurfaceTextures::apply(fuhglgraphics::scene::MeshEntry& entry, Set& set) const {
+    entry.albedoTexture = &set.albedo;
+    entry.normalMap = &set.normal;
+    entry.heightMap = &set.height;
+    entry.parallaxScale = set.parallax;
+    entry.parallaxLayers = 16;
+    entry.roughness = set.roughness;
+}
+
+void SurfaceTextures::applyFacade(fuhglgraphics::scene::MeshEntry& entry, int facade) { apply(entry, load(std::clamp(facade, 0, 5))); }
+void SurfaceTextures::applyRoof(fuhglgraphics::scene::MeshEntry& entry, int roof) { apply(entry, load(roofKey + std::clamp(roof, 0, 5))); }
+
+int SurfaceTextures::facadeNamed(const std::string& name) {
+    int index = 0;
+    for (const char* known : {"brick", "plaster", "stone", "wood", "adobe", "concrete"}) {
+        if (name == known) return index;
+        ++index;
+    }
+    return -1;
+}
+
+LivingLandscape::LivingLandscape(const procedural::GeneratedWorld& world, const project::LevelLandscape& settings,
+                                 fuhglgraphics::scene::Node& parent, bool high, const std::vector<Vec3>& places)
+    : world_(world), baseWind_(float(settings.wind)), wind_(float(settings.wind)),
+      direction_(float(settings.windDirection) * 0.01745329f) {
+    plants_.builtinShader = true;
+    plants_.roughness = 0.9f;
+    sward_.builtinShader = true;
+    sward_.roughness = 0.9f;
+    sward_.albedo = {1.7f, 1.75f, 1.5f};
+    if (high && settings.grass > 0 && !places.empty()) {
+        procedural::GrassParams params;
+        params.seed = world.seed;
+        params.density = 12.f; // the budget decides
+        params.maxTufts = settings.grass;
+        // One disc around all placements: overlapping discs would thin the grass out.
+        Vec3 low = places.front(), top = low;
+        for (const auto& p : places) {
+            low = {std::min(low.x, p.x), 0.f, std::min(low.z, p.z)};
+            top = {std::max(top.x, p.x), 0.f, std::max(top.z, p.z)};
+        }
+        params.focus.push_back({{(low.x + top.x) * 0.5f, (low.z + top.z) * 0.5f},
+                                std::hypot(top.x - low.x, top.z - low.z) * 0.5f + 25.f});
+        auto field = procedural::scatterGrass(world, params);
+        const float clear = float(settings.clearRadius) * 0.6f; // grass may stand closer than trees
+        for (auto& layer : field.layers) {
+            auto& at = layer.transforms;
+            at.erase(std::remove_if(at.begin(), at.end(), [&](const Mat4& m) {
+                return std::any_of(places.begin(), places.end(), [&](const Vec3& p) {
+                    return std::hypot(m.m[12] - p.x, m.m[14] - p.z) < clear; });
+            }), at.end());
+            if (at.empty()) continue;
+            grass_.emplace_back();
+            if (fill(grass_.back(), layer.tuft, at, 1.5f, true)) grassShown_ += at.size();
+            else grass_.pop_back();
+        }
+        for (auto& layer : grass_) list_.push_back(&layer.batch);
+    }
+    if (!settings.life) return;
+    procedural::AmbientLifeParams day;
+    day.fireflies = false;
+    day.maxDrawDistance = 160.f;
+    procedural::AmbientLifeParams night;
+    night.birds = night.fish = night.insects = night.particles = false;
+    dayLife_ = std::make_unique<procedural::AmbientLifeSystem>(procedural::AmbientLifeSystem::fromWorld(world, day));
+    nightLife_ = std::make_unique<procedural::AmbientLifeSystem>(procedural::AmbientLifeSystem::fromWorld(world, night));
+    auto& component = parent.createChild("life").attach<fuhglgraphics::scene::MeshComponent>();
+    component.meshes.reserve(2); // the entries keep their addresses
+    body_ = &component.addMesh(nullptr);
+    body_->castShadow = false;
+    glow_ = &component.addMesh(nullptr);
+    glow_->castShadow = false;
+    glow_->emissive = {2.2f, 2.6f, 0.7f};
+}
+
+bool LivingLandscape::fill(Batch& batch, const fuhgl::render::MeshData& mesh, const std::vector<Mat4>& at, float bend, bool grass) {
+    if (batch.capacity < int(at.size())) {
+        if (batch.capacity == 0 && grass) {
+            batch.lod = fuhgl::render::makeLodMesh(mesh, 2, 0.4f);
+            batch.lod.setDistances({35.f});
+        } else if (batch.capacity == 0) {
+            // Not makeLodMesh: merging edges makes loose leaves vanish.
+            std::vector<fuhgl::render::Mesh> levels(3);
+            const auto triangles = fuhgl::render::triangleCount(mesh);
+            for (std::size_t i = 0; i < levels.size(); ++i)
+                levels[i].setMeshData(i == 0 ? mesh : project::simplifiedPlant(mesh, std::max<std::size_t>(triangles * 2 / (i == 1 ? 5 : 15), 60)));
+            if (!batch.lod.create(std::move(levels), {55.f, 150.f})) return false;
+        }
+        batch.capacity = int(at.size()) * 3 / 2 + 8;
+        if (batch.lod.levelCount() == 0 || !batch.batch.create(batch.lod, batch.capacity)) { batch.capacity = 0; return false; }
+        batch.batch.material = grass ? &sward_ : &plants_;
+        batch.batch.wind = bend;
+        batch.batch.castShadow = !grass;
+        batch.batch.subsurface = 0.35f; // marks thin leaves, see comicPlantInk
+    }
+    batch.batch.setTransforms(at.data(), int(at.size()));
+    return true;
+}
+
+void LivingLandscape::sync(const physics::StreamedScene& chunks) {
+    if (chunks.revision() == revision_) return;
+    revision_ = chunks.revision();
+    std::map<int, std::vector<Mat4>> standing;
+    std::map<int, bool> bush;
+    chunks.forEachInstances([&](const fuhglgraphics::world::ChunkInstances& set) {
+        auto& all = standing[set.prototype];
+        all.insert(all.end(), set.world.begin(), set.world.end());
+        bush[set.prototype] = set.kind == fuhglgraphics::world::ChunkMeshKind::Bushes;
+    });
+    list_.clear();
+    plantsShown_ = 0;
+    for (auto& layer : grass_) list_.push_back(&layer.batch);
+    for (const auto& [prototype, at] : standing) {
+        if (at.empty() || prototype < 0 || prototype >= int(world_.vegetationPrototypes.size())) continue;
+        auto& batch = prototypes_[prototype];
+        if (!fill(batch, world_.vegetationPrototypes[std::size_t(prototype)], at, bush[prototype] ? 0.3f : 0.05f, false)) continue;
+        plantsShown_ += at.size();
+        list_.push_back(&batch.batch);
+    }
+}
+
+void LivingLandscape::update(float seconds, float day, float rain) {
+    wind_ = baseWind_ * (1.f + 1.2f * rain);
+    night_ = day < 0.4f;
+    if (auto* life = night_ ? nightLife_.get() : dayLife_.get()) life->update(seconds);
+}
+
+void LivingLandscape::draw(Vec3 viewer) {
+    auto* life = night_ ? nightLife_.get() : dayLife_.get();
+    if (!life) return;
+    life->setViewer(viewer);
+    fuhgl::render::MeshData body, glow;
+    life->buildMesh(body, glow, viewer);
+    const auto show = [](fuhglgraphics::scene::MeshEntry& entry, fuhgl::render::Mesh& mesh, const fuhgl::render::MeshData& data) {
+        entry.mesh = data.vertices.empty() ? nullptr : &mesh;
+        if (entry.mesh) mesh.setMeshData(data, fuhgl::Buffer::Usage::StreamDraw);
+    };
+    show(*body_, bodyMesh_, body);
+    show(*glow_, glowMesh_, glow);
+}
+
+std::string LivingLandscape::report() const {
+    return "Landscape: " + std::to_string(plantsShown_) + " instanced plants in " + std::to_string(prototypes_.size()) +
+           " kinds, " + std::to_string(grassShown_) + " grass tufts, wind " + std::to_string(wind_) + " m/s, " +
+           std::to_string(dayLife_ ? dayLife_->entityCount() : 0) + " animals and leaves by day, " +
+           std::to_string(nightLife_ ? nightLife_->entityCount() : 0) + " fireflies by night";
+}
+
+} // namespace fuhgame::host

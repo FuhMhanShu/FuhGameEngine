@@ -58,6 +58,14 @@ Gemessen an einer bemalten Figur mit 140.276 Dreiecken, Bildfehler = mittlere Fa
 - Für Detailstufen: `makeLodMesh(daten, 3, 0.35f, 60.f, false, 1.f)`; die letzte 1 schaltet den
   Detailschutz ein. Der Player nutzt das für Modul-Modelle.
 
+## Relief ohne Dreiecke: Parallax Mapping
+
+Mauerfugen, Ziegel und Bretter gehören in eine Textur, nicht ins Mesh. Fertige Texturen mit
+Relief macht FuhGlGraphics (`makeFacadeTextures`, `makeRoofTextures`). Ein Modul gibt den
+glatten Teil eines Modells als `runtime::Model::surface` mit UVs in Metern und
+`surfaceMaterial` an (`brick`, `plaster`, `stone`, `wood`, `adobe`, `concrete`). Das Relief
+erscheint nur im Bild „high“. Der Turm in FuhTowerDefense fiel so von 13.588 auf 6.292 Dreiecke.
+
 ## Landschaften
 
 `StreamedScene` teilt die Welt in Chunks. Der Player benutzt es für jede Geo-Welt und jedes

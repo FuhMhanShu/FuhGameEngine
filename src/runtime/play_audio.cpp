@@ -312,6 +312,12 @@ std::size_t PlayAudio::reloadChanged() {
     return replaced;
 }
 
+void PlayAudio::setSky(float day, float rain) {
+    if (!ambience_) return;
+    ambience_->timeOfDay = 19.0 - 5.0 * std::clamp(double(day), 0.0, 1.0) + (day < 0.3f ? 4.0 : 0.0); // birds by day, crickets at night
+    if (ambience_->weather != "storm") ambience_->weather = rain > 0.3f ? "rain" : "clear";
+}
+
 void PlayAudio::update(const PlayObjects& objects, const physics::CollisionWorld& world, math::Vec3 playerFeet,
                        math::Vec3 forward, float seconds) {
     if (!engine_) return;

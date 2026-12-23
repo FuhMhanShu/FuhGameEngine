@@ -282,6 +282,7 @@ bool validDungeon(const LevelDungeon& d, const std::set<std::string>& assets, st
 bool validWorld(const LevelWorld& world, const std::set<std::string>& assets, std::string& error) {
     if (world.kind == LevelWorldKind::Dungeon) {
         if (!world.heightmapAssetId.empty() || !world.featuresAssetId.empty()) return fail(error, "A dungeon world references no geo assets");
+        if (world.landscape) return fail(error, "A dungeon world has no landscape");
         return validDungeon(world.dungeon, assets, error);
     }
     if (!assets.count(world.heightmapAssetId)) return fail(error, "Unknown world heightmap asset: " + world.heightmapAssetId);
@@ -291,6 +292,7 @@ bool validWorld(const LevelWorld& world, const std::set<std::string>& assets, st
     if (world.grid < LevelWorld::minGrid || world.grid > LevelWorld::maxGrid ||
         !std::isfinite(world.worldSize) || world.worldSize < 0 || world.worldSize > 100000 ||
         (world.worldSize > 0 && world.worldSize < 1)) return fail(error, "Invalid world grid or size");
+    if (world.landscape && !world.landscape->valid()) return fail(error, "Invalid world landscape");
     return true;
 }
 
@@ -356,7 +358,15 @@ bool parseDungeon(const Json& value, LevelWorld& output) {
 
 bool parseWorld(const Json& value, LevelWorld& output) {
     if (value.isObject() && value.contains("kind") && value.at("kind").asString() == "dungeon") return parseDungeon(value, output);
-    if (!exactFields(value, {"kind", "heightmapAsset", "featuresAsset", "seed", "grid", "worldSize"}) ||
+    if (!value.isObject()) return false;
+    Json required = value; // "landscape" is optional
+    if (required.obj.erase("landscape")) {
+        LevelLandscape landscape;
+        std::string ignored;
+        if (!parseLevelLandscape(value.at("landscape"), landscape, ignored)) return false;
+        output.landscape = landscape;
+    }
+    if (!exactFields(required, {"kind", "heightmapAsset", "featuresAsset", "seed", "grid", "worldSize"}) ||
         value.at("kind").asString() != "geo" || !value.at("heightmapAsset").isString() ||
         (!value.at("featuresAsset").isNull() && !value.at("featuresAsset").isString()) ||
         !integer(value.at("seed"), 0, std::numeric_limits<std::uint32_t>::max()) ||
@@ -423,6 +433,7 @@ Json worldJson(const LevelWorld& world) {
     result.obj["seed"] = numberValue(world.seed);
     result.obj["grid"] = numberValue(world.grid);
     result.obj["worldSize"] = world.worldSize > 0 ? numberValue(world.worldSize) : Json{};
+    if (world.landscape) result.obj["landscape"] = levelLandscapeJson(*world.landscape);
     return result;
 }
 

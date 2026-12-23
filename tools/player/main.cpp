@@ -4,6 +4,7 @@
 // its modular dungeon with project::generateLevelDungeon, or flat ground for a
 // level without one (runtime::buildPlayWorld).
 #include "high_quality.hpp"
+#include "living_landscape.hpp"
 
 #include <fuhgame/entity/scene_binding.hpp>
 #include <fuhgame/host/desktop.hpp>
@@ -152,7 +153,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     physics::CollisionWorld collision(world);
     physics::CharacterController controller;
     struct { physics::CharacterState state; Vec3 direction{0, 0, -1}; } spawn;
+    host::SurfaceTextures surfaces; // wall and roof textures, before everything that draws them
     std::unique_ptr<physics::StreamedScene> streaming;
+    std::unique_ptr<host::LivingLandscape> living; ///< only for levels with a "landscape"
     std::deque<fuhgl::render::Mesh> dungeonMeshes;
     runtime::DungeonDoors doors;
     std::vector<scene::Node*> propNodes; ///< per dungeon prop (null = empty mesh)
@@ -248,8 +251,23 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
     } else {
         const int chunks = std::clamp(int(std::ceil(std::max(world.sizeX, world.sizeZ) / 128.f)), 2, 16);
+        physics::LandscapeLook look;
+        if (level.world && level.world->landscape) {
+            look.instancedPlants = high != nullptr; // the standard renderer draws the baked chunk meshes
+            look.setup = [&](scene::MeshEntry& entry, fuhglgraphics::world::ChunkMeshKind kind, int building) {
+                if (building < 0 || std::size_t(building) >= world.buildings.size()) return;
+                const auto& house = world.buildings[std::size_t(building)];
+                if (kind == fuhglgraphics::world::ChunkMeshKind::BuildingWalls) surfaces.applyFacade(entry, house.facade);
+                else if (kind == fuhglgraphics::world::ChunkMeshKind::BuildingRoof) surfaces.applyRoof(entry, house.roofMaterial);
+            };
+        }
         streaming = std::make_unique<physics::StreamedScene>(world, graph.root(), collision, chunks,
-                                                             physics::LandscapeLod{4, objectLods});
+                                                             physics::LandscapeLod{4, objectLods}, std::move(look));
+        if (level.world && level.world->landscape) {
+            std::vector<Vec3> places;
+            for (const auto& anchor : anchors) places.push_back(anchor.second);
+            living = std::make_unique<host::LivingLandscape>(world, *level.world->landscape, graph.root(), high != nullptr, places);
+        }
         if (!streaming->preload({originX, 0.f, originZ})) { std::cerr << "Chunk preload failed\n"; return 1; }
         if (!runtime::findStreetSpawn(world, collision, controller, originX, originZ, spawn.state, spawn.direction,
                                       alignSpawn)) {
@@ -267,7 +285,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     // Figures are animated humans (the first 16); a disc in the behaviour colour
     // shows what they do. Should a human fail, the figure keeps its capsule.
     gameplay::HumanFigures humans;
-    struct ModelLook { std::vector<fuhgl::render::LodMesh> frames; float stride = 0.f; };
+    struct ModelLook { std::vector<fuhgl::render::LodMesh> frames; float stride = 0.f; fuhgl::render::LodMesh surface; int facade = -1; };
     struct NpcLook { int human = -1; fuhgl::render::Mesh* mesh = nullptr; Vec3 feet{};
                      std::size_t firstVisual = 0, endVisual = 0; ModelLook* model = nullptr; ModelLook* death = nullptr; ModelLook* strike = nullptr; float walked = 0.f; };
     // Module models, every frame uploaded once with three detail levels (docs/concepts/lod.md).
@@ -286,10 +304,23 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 std::cerr << "Cannot load model " << model.name << '\n';
                 return;
             }
+            look.facade = host::SurfaceTextures::facadeNamed(model.surfaceMaterial);
+            if (look.facade >= 0 && !model.surface.vertices.empty()) {
+                auto surface = model.surface; // metres -> texture repeats
+                const auto tile = fuhglgraphics::procedural::facadeTileMeters(static_cast<fuhglgraphics::procedural::FacadeMaterial>(look.facade));
+                for (std::size_t v = 0; v < surface.vertexCount(); ++v) {
+                    float* uv = &surface.vertices[v * fuhgl::render::MeshData::kFloatsPerVertex + 9];
+                    uv[0] /= tile.x; uv[1] /= tile.y;
+                }
+                look.surface = fuhgl::render::makeLodMesh(surface, 2, 0.5f, 60.f, false, 1.f);
+            }
             std::cout << "Model " << model.name << ": " << fuhgl::render::triangleCount(model.frames[0]) << " triangles, "
                       << look.frames.size() << " frames, " << look.frames[0].levelCount() << " detail levels\n";
             models.emplace(model.name, std::move(look));
         });
+    };
+    const auto addSurface = [&](scene::MeshComponent& component, ModelLook& model) {
+        if (model.surface.levelCount() > 0) surfaces.applyFacade(component.addLodMesh(model.surface), model.facade);
     };
     std::vector<NpcLook> npcLooks;
     // Defeated figures: the death frames play once, the body lies a while, then the node is reused.
@@ -533,12 +564,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (fresh) found = targetMeshes.try_emplace(sphere.id).first;
             physics::BodySettings disc;
             disc.shape = physics::BodyShape::Cylinder;
-            disc.halfExtents = {sphere.radius, 0.4f, sphere.radius}; // thick enough for gentle slopes
+            disc.halfExtents = {sphere.radius, 0.15f, sphere.radius}; // below a module's own model
             found->second.setMeshData(runtime::PlayObjects::bodyMesh(
-                disc, sphere.id == selected ? Vec3{0.25f, 0.95f, 0.35f} : Vec3{0.62f, 0.52f, 0.34f}));
+                disc, sphere.id == selected ? Vec3{0.2f, 0.6f, 0.25f} : Vec3{0.5f, 0.43f, 0.3f}));
             if (!fresh) continue;
             auto& node = graph.root().createChild("pick-target");
-            node.translation = sphere.center + Vec3{0.f, 0.4f, 0.f};
+            node.translation = sphere.center;
             node.attach<scene::MeshComponent>().addMesh(&found->second);
         }
     };
@@ -856,7 +887,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 if (own == models.end() || !locate(prop.at, at)) return;
                 auto& node = graph.root().createChild("prop");
                 node.translation = at;
-                auto& entry = node.attach<scene::MeshComponent>().addLodMesh(own->second.frames[0]);
+                auto& component = node.attach<scene::MeshComponent>();
+                addSurface(component, own->second); // first: `entry` below must stay valid
+                auto& entry = component.addLodMesh(own->second.frames[0]);
                 found = props.emplace(prop.at, std::make_pair(&entry, &own->second)).first;
             }
             auto& [entry, model] = found->second;
@@ -880,7 +913,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 towerMeshes[attacker.at]; // marks the place as drawn
                 auto& node = graph.root().createChild("tower");
                 node.translation = at;
-                node.attach<scene::MeshComponent>().addLodMesh(own->second.frames[0]);
+                auto& component = node.attach<scene::MeshComponent>();
+                component.addLodMesh(own->second.frames[0]);
+                addSurface(component, own->second);
                 if (const auto top = models.find(attacker.turret); top != models.end()) {
                     auto& turret = graph.root().createChild("turret");
                     turret.translation = at + Vec3{0.f, attacker.turretHeight, 0.f};
@@ -928,6 +963,17 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         flashTicks = 8;
         playAudio.cue(runtime::PlayAudio::Cue::Shot);
     };
+    // A module may dim sun and sky (dusk is warm, night blue) and let it rain.
+    bool hasDaylight = false;
+    const auto daylight = [&] {
+        runtime::Daylight result;
+        if (!isDungeon) registry.each<runtime::Daylight>([&](entity::Entity, runtime::Daylight& light) {
+            hasDaylight = true;
+            result.level = std::clamp(light.level, 0.f, 1.f);
+            result.rain = std::clamp(light.rain, 0.f, 1.f);
+        });
+        return result;
+    };
     const auto updateStrategy = [&](float seconds) {
         registry.each<runtime::StrategyView>([&](entity::Entity, runtime::StrategyView& view) {
             if (hasStrategy) return;
@@ -960,6 +1006,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             }
         }
         updateStrategy(float(seconds));
+        const auto sky = daylight();
+        if (living) living->update(float(seconds), sky.level, sky.rain);
+        if (hasDaylight) playAudio.setSky(sky.level, sky.rain);
         if (failed) window.setShouldClose(true);
     };
     if (once) {
@@ -980,6 +1029,14 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     const auto event = registry.create();
                     registry.emplace<runtime::Command>(event, runtime::Command{"key." + wanted.substr(4)});
                     for (int tick = 0; tick < 3 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
+                    continue;
+                }
+                if (wanted.rfind("look:", 0) == 0) { // look:ID:METRES moves the strategy camera
+                    const auto colon = wanted.rfind(':');
+                    const auto anchor = anchors.find(wanted.substr(5, colon > 5 ? colon - 5 : 0));
+                    if (hasStrategy && anchor != anchors.end())
+                        strategy.start(anchor->second, std::clamp(float(std::atof(wanted.c_str() + colon + 1)), 5.f, 500.f));
+                    else std::cerr << "Cannot look at " << wanted << '\n';
                     continue;
                 }
                 float x = 0.f, y = 0.f;
@@ -1040,14 +1097,14 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }, playerNode.translation + Vec3{0, 1.2f, 0});
         poseHumans();
         fuhgl::Camera& shown = strategic() ? static_cast<fuhgl::Camera&>(strategy) : camera;
+        if (living) {
+            if (high) living->sync(*streaming);
+            living->draw(shown.eye());
+        }
         graph.fillFrame(frame, &shown, width, height);
         if (once) probe.bind();
         renderer.setLights(sceneLights);
-        float day = 1.f, rain = 0.f; // a module may dim sun and sky (dusk is warm, night blue)
-        if (!isDungeon) registry.each<runtime::Daylight>([&](entity::Entity, runtime::Daylight& light) {
-            day = std::clamp(light.level, 0.f, 1.f);
-            rain = std::clamp(light.rain, 0.f, 1.f);
-        });
+        const float day = daylight().level, rain = daylight().rain;
         const Vec3 tint{0.45f + 0.55f * std::sqrt(day), 0.45f + 0.55f * day, 0.75f + 0.25f * day};
         const float dim = (0.3f + 0.7f * day) * (1.f - 0.35f * rain); // clouds
         const Vec3 sky{clearColor.x * dim * tint.x, clearColor.y * dim * tint.y, clearColor.z * dim * tint.z};
@@ -1071,6 +1128,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             frame.view.ambient = fill;
             frame.view.sunDirection = normalize(Vec3{-0.4f, 1.f, 0.3f});
             frame.view.sunColor = isDungeon ? Vec3{} : Vec3{8.f * dim * tint.x, 7.4f * dim * tint.y, 6.4f * dim * tint.z};
+            high->setPlants(living ? &living->batches() : nullptr);
+            if (living) high->setWind(living->windSpeed(), living->windDirection());
             high->render(frame.view, once ? &probe.target() : nullptr);
         } else {
             renderer.render(shown, frame.view.items, width, height);
@@ -1098,6 +1157,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             std::cout << "Benchmark " << (high ? "high" : "standard") << ": " << width << "x" << height << ", " << n
                       << " frames, median " << frameTimes[1 + n / 2] << " ms, slowest " << frameTimes.back() << " ms\n";
         }
+        if (once && living) std::cout << living->report() << '\n';
         if (once && streaming) {
             const auto count = streaming->triangles(shown.eye());
             std::cout << "Landscape LOD: terrain " << count.terrainDrawn << " of " << count.terrainFull << " triangles, all "
@@ -1290,6 +1350,8 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     };
     for (bool restart = true; restart;) {
         application.window().setShouldClose(false);
+        if (current->level.world && current->level.world->landscape) // thousands of plants: far fewer triangles on old hardware
+            project::simplifyPlants(current->world, high ? 2500 : 600);
         bool load = false;
         const int result = runLevel(application, root, manifest, current->level, current->world, current->dungeon,
                                     current->isDungeon, once, screenshot, restart, pending ? &*pending : nullptr, load,

@@ -193,6 +193,7 @@ bool Session::prepare(const State& state, const std::filesystem::path& root,
                 key.obj[asset.id] = stringValue(asset.path);
         key.obj["spec"] = object({{"h", stringValue(world.heightmapAssetId)}, {"f", stringValue(world.featuresAssetId)},
             {"seed", numberValue(world.seed)}, {"grid", numberValue(world.grid)}, {"size", numberValue(world.worldSize)}});
+        if (world.landscape) key.obj["landscape"] = levelLandscapeJson(*world.landscape);
         auto encoded = io::writeJson(key, 0);
         if (encoded != worldKey_ || !worldCache_) {
             auto generated = std::make_shared<fuhglgraphics::procedural::GeneratedWorld>();

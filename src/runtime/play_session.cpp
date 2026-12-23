@@ -53,7 +53,18 @@ bool buildPlayWorld(const std::filesystem::path& root, const project::Manifest& 
                     const project::LevelDocument& level, const std::vector<project::LevelPlacement>& placements,
                     fuhglgraphics::procedural::GeneratedWorld& output, std::string& error) {
     if (level.world && level.world->kind == project::LevelWorldKind::Geo)
-        return project::generateLevelWorld(root, manifest, *level.world, output, error);
+    {
+        if (!project::generateLevelWorld(root, manifest, *level.world, output, error)) return false;
+        if (level.world->landscape) {
+            std::vector<fuhgl::math::Vec3> places;
+            for (const auto& placement : placements) {
+                const auto& at = placement.transform.translation;
+                places.push_back({float(at[0]), float(at[1]), float(at[2])});
+            }
+            project::clearLandscape(output, places, float(level.world->landscape->clearRadius));
+        }
+        return true;
+    }
     double extent = 0;
     if (level.world) {
         // The dungeon grid spans gridWidth x gridDepth cells around the origin.

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <fuhgame/project/level_landscape.hpp>
 #include <fuhgame/project/level_logic.hpp>
 #include <fuhgame/project/manifest.hpp>
 #include <fuhgame/project/prefab.hpp>
@@ -166,6 +167,7 @@ struct LevelWorld {
     int grid = 257;              ///< Terrain samples per side.
     double worldSize = 0;        ///< World units across the square crop; 0 = real meters.
     LevelDungeon dungeon;        ///< Only for kind Dungeon (geo fields stay empty).
+    std::optional<LevelLandscape> landscape; ///< Only for kind Geo: plants, wind, life, era.
 };
 
 /// Authored velocity drive in child-friendly degrees per second and physical

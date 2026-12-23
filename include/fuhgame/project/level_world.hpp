@@ -19,6 +19,17 @@ bool generateLevelWorld(const std::filesystem::path& projectRoot, const Manifest
                         const LevelWorld& world, fuhglgraphics::procedural::GeneratedWorld& output,
                         std::string& error);
 
+/// Removes trees, bushes, rocks and clutter closer than `radius` to one of `places`, so
+/// buildings and spawn points of a level stay free.
+void clearLandscape(fuhglgraphics::procedural::GeneratedWorld& world, const std::vector<fuhgl::math::Vec3>& places, float radius);
+
+/// A lighter plant with at most `maxTriangles`. The generator's trees
+/// have up to 28,000, mostly loose leaves that fuhgl::render::reduceMesh cannot merge: keep the thick
+/// branches and fewer, larger leaves of 4 triangles. Plants without leaves use reduceMesh.
+fuhgl::render::MeshData simplifiedPlant(const fuhgl::render::MeshData& plant, std::size_t maxTriangles);
+/// simplifiedPlant() for every shared plant mesh of the world.
+void simplifyPlants(fuhglgraphics::procedural::GeneratedWorld& world, std::size_t maxTriangles);
+
 /// Flat, empty ground for levels without a world: a square of `size` world
 /// units at height 0 (no vegetation, buildings or water), built through the
 /// same imported-terrain path, so play and collision behave the same way.

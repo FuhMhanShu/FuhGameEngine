@@ -18,13 +18,15 @@ bool HighQuality::create(int width, int height, bool comic, std::string& error) 
     width_ = width;
     height_ = height;
     for (const auto effect : {Effect::Tonemap, Effect::Taa, Effect::CsmShadows, Effect::ContactShadows,
-                              Effect::Hbao, Effect::Bloom, Effect::Atmosphere})
+                              Effect::Hbao, Effect::Bloom, Effect::Atmosphere,
+                              Effect::VegetationWind, Effect::ShadowCulling})
         renderer_.setEffectEnabled(effect, true);
     renderer_.setEffectEnabled(Effect::ComicLook, comic);
     // Softer than the renderer defaults: at strategy distance those turn trees and walls black.
     renderer_.comicLevels = 14.f;
     renderer_.comicEdgeStrength = 0.7f;
     renderer_.comicEdgeThreshold = 0.22f;
+    renderer_.comicPlantInk = 0.12f;
     renderer_.comicSaturation = 1.2f;
     renderer_.enableCsmShadows(4096, 4);
     renderer_.setShadowZRange(0.5f, 300.f);
