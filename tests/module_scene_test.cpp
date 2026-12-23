@@ -50,7 +50,7 @@ project::NativeModule game() {
                 registry.emplace<Once>(registry.create());
                 registry.emplace<runtime::Prop>(registry.create(), runtime::Prop{"base", "flag", 2});
                 registry.emplace<runtime::Prop>(registry.create(), runtime::Prop{"nowhere", "flag"});
-                registry.emplace<runtime::PickTarget>(registry.create(), runtime::PickTarget{"slot", 2.f});
+                registry.emplace<runtime::PickTarget>(registry.create(), runtime::PickTarget{"slot", 2.f, false});
                 registry.emplace<runtime::StrategyView>(registry.create(), runtime::StrategyView{"base", 30.f});
             }
             std::vector<entity::Entity> done;
@@ -124,7 +124,7 @@ int main() {
     const auto& play = session.play();
     CHECK(play.moduleScene() && play.moduleScene()->visuals().size() == 1);
     fuhgl::math::Vec3 focus;
-    CHECK(play.strategyView(focus) && focus.x == 10.f && play.pickTargets().size() == 1);
+    CHECK(play.strategyView(focus) && focus.x == 10.f && play.pickTargets().size() == 1 && !play.pickTargets()[0].marked);
     CHECK(!run(R"(game_step {"ticks":1,"key":"N"})") && !run(R"(game_step {"ticks":1,"pick":"base"})"));
     CHECK(run(R"(game_step {"ticks":60,"key":"n"})"));
     const auto shown = [&](const std::string& model) -> const runtime::ModelVisual* {

@@ -10,6 +10,7 @@
 #include <fuhgame/project/model_mesh.hpp>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace fuhgame::runtime {
@@ -73,8 +74,9 @@ struct Lamp {
 /// once with detail levels (LOD).
 using Model = project::ModelMesh;
 
-/// A module's own entity: draws a `Model` at a placement. The module picks the
-/// frame, e.g. to open a chest or to wave a flag.
+/// A module's own entity: draws a `Model` at a placement, turned like it. The module picks the
+/// frame, e.g. to open a chest or to wave a flag, and may change `model`, e.g. to upgrade a wall;
+/// an empty name draws nothing.
 struct Prop {
     std::string at;    ///< placement of the level
     std::string model; ///< name of a `Model`
@@ -86,6 +88,7 @@ struct SpendRequest {
     std::string id;       ///< returned in the answer
     std::string variable; ///< e.g. "game.gold"
     double cost = 0.0;    ///< >= 0
+    std::vector<std::pair<std::string, double>> more; ///< further variables and costs of the same payment
 };
 
 struct Spent {

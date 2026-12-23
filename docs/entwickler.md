@@ -288,7 +288,10 @@ Reichweite, Flackern. Mit `nightOnly` geht es in der Dämmerung an. Der Player z
 Jeder Turmschuss und jeder Besiegte gibt einen erzeugten Ton (`PlayAudio::cue`).
 
 `runtime::Prop{at, model, frame}` zeichnet ein Modell an einer Platzierung; das Modul wählt das
-Bild (z. B. Kiste öffnen, Fahne wehen).
+Bild (z. B. Kiste öffnen, Fahne wehen). Das Modell steht gedreht wie die Platzierung und lässt sich
+im Lauf wechseln, etwa vom Zaun zur Mauer; ein leerer Name zeigt nichts.
+
+`runtime::SpendRequest::more` nimmt weitere Kosten auf (z. B. Stein und Eisen). Fehlt eines davon, wird nichts abgezogen.
 
 ## Strategiekamera und Auswahl (TD-03, erster Teil)
 
@@ -299,7 +302,8 @@ Ein natives Modul legt `runtime::StrategyView` und je Ziel ein `PickTarget` an
 Rechte Maustaste oder Bild auf/ab neigt, **C** wechselt zur steilen Übersicht und zurück. Nah am Boden
 stellt sich die Kamera von selbst steiler, damit sie über den Dächern bleibt. In dieser Ansicht steht
 das HUD als Leiste unten. `--pick view:NEIGUNG/DREHUNG/WINKEL` stellt den Blick für Tests ein.
-`--pick ID` prüft den Klickweg ohne Fenster. Im Editor-Spieltest gilt dieselbe Kamera. Offen: Mehrfachauswahl, Touch.
+`PickTarget::marked = false` zeigt die Bodenscheibe nur bei Auswahl. `--pick ID` prüft den Klickweg ohne Fenster.
+Im Editor-Spieltest gilt dieselbe Kamera. Offen: Mehrfachauswahl, Touch.
 
 ## Grafikqualität im Player
 

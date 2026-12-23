@@ -4734,6 +4734,7 @@ private:
         if (!strategic()) return;
         for (const auto& target : play.pickTargets()) { // what can be clicked, like in the Player
             const bool chosen = target.id == clickedTarget_;
+            if (!target.marked && !chosen) continue;
             auto& disc = chosen ? pickedDisc_ : pickDisc_;
             if (disc.vertexCount() == 0) {
                 fuhgame::physics::BodySettings body;

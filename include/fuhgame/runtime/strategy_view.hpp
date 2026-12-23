@@ -24,6 +24,7 @@ struct StrategyView {
 struct PickTarget {
     std::string id;
     float radius = 2.f;
+    bool marked = true; ///< a disc on the ground; false: only while it is selected
 };
 
 /// Result of a left click; `id` is empty when nothing was hit. The module destroys it.
@@ -77,6 +78,7 @@ struct PickSphere {
     std::string id;
     fuhgl::math::Vec3 center;
     float radius;
+    bool marked = true; ///< see PickTarget
 };
 
 /// The nearest sphere the ray enters; an empty string when none.

@@ -750,7 +750,7 @@ std::vector<PickSphere> PlaySession::pickTargets() const {
     std::vector<PickSphere> spheres;
     if (state_) state_->registry.each<PickTarget>([&](entity::Entity, PickTarget& target) {
         const auto found = state_->anchors.find(target.id);
-        if (found != state_->anchors.end()) spheres.push_back({target.id, found->second, target.radius});
+        if (found != state_->anchors.end()) spheres.push_back({target.id, found->second, target.radius, target.marked});
     });
     return spheres;
 }
