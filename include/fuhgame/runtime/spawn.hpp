@@ -3,7 +3,8 @@
 /// @file spawn.hpp
 /// @brief TD-02 (first slice): a native module asks for NPCs at run time by
 /// creating an own entity with one of these components. The host takes the
-/// requests after the tick and destroys their entities. Player only so far.
+/// requests after the tick and destroys their entities: the Player, and the
+/// editor's play run with `ModuleScene`.
 
 #include <fuhgame/entity/registry.hpp>
 #include <fuhgame/project/model_mesh.hpp>

@@ -78,6 +78,7 @@ struct PickSphere {
     std::string id;
     fuhgl::math::Vec3 center;
     float radius;
+    bool marked = true; ///< see PickTarget
 };
 
 /// The nearest sphere the ray enters; an empty string when none.

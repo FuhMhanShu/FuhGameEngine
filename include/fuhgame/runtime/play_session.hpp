@@ -9,10 +9,12 @@
 #include <fuhgame/project/period_prop.hpp>
 #include <fuhgame/runtime/game_logic.hpp>
 #include <fuhgame/runtime/effect_pool.hpp>
+#include <fuhgame/runtime/module_scene.hpp>
 #include <fuhgame/runtime/npc_agents.hpp>
 #include <fuhgame/runtime/play_audio.hpp>
 #include <fuhgame/runtime/play_objects.hpp>
 #include <fuhgame/runtime/save_game.hpp>
+#include <fuhgame/runtime/strategy_view.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 
@@ -209,6 +211,16 @@ public:
     bool setJointMotor(const std::string& id, const std::optional<project::LevelMotor>& motor, std::string& error);
     /// NPCs ("npc.agent") and their navigation grid; null when stopped.
     const NpcAgents* npcs() const noexcept;
+    /// What the native modules show: props, spawned figures, towers. Null when stopped.
+    const ModuleScene* moduleScene() const noexcept;
+    /// The camera a module asked for (StrategyView), with the position of its focus.
+    std::optional<StrategyView> strategyView(fuhgl::math::Vec3& focus) const;
+    /// Places of the modules that can be clicked (PickTarget).
+    std::vector<PickSphere> pickTargets() const;
+    /// Tell the modules about a click on a PickTarget (empty = next to all of them) or a letter key
+    /// ("key.n"), as the Player does. They see it in the next tick.
+    bool pickTarget(const std::string& id, std::string& error);
+    bool moduleCommand(const std::string& name, std::string& error);
     /// Snapshot of the native module HUD values (also exposed through MCP).
     const std::vector<std::string>& nativeHudLines() const noexcept;
     /// Rules of the level (variables, timers, outcome); null when stopped.

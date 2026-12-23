@@ -50,7 +50,8 @@ fuhgame::runtime::PlaySession game(catalog);
 ```
 
 `editor.open(...)` materialisiert auch native Prefab-Komponenten, ohne deren
-Systeme in der Bauansicht zu starten. `game_play` und `game_step` verwenden
+Systeme auf dem bearbeiteten Level zu starten. Nur die 3D-Ansicht lässt sie einen Tick
+auf einer eigenen Kopie laufen, um Modelle zu finden ([Meshes](meshes.md#modulmodelle-in-bauansicht-und-spieltest)). `game_play` und `game_step` verwenden
 die gleich registrierte PlaySession im Editor. Ein eigenständig verlinkter
 Headless-Host kann dagegen direkt `game.start(...)` und `game.step(...)` aufrufen.
 Der Hostkatalog wird beim Bau einer Sitzung kopiert und jede Aktivierung

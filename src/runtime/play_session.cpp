@@ -262,6 +262,10 @@ struct PlaySession::State {
     PlayAudio audio;
     GameLogic logic;
     NpcAgents npcs;
+    ModuleScene moduleScene;
+    ModuleAnchors moduleAnchors;
+    std::vector<Vec3> spawnAreas; ///< outdoors: placements where a native module may spawn NPCs
+    ModuleScene::Blueprint blueprint; ///< NPC settings of a prefab, from a level with only this prefab
     std::vector<project::PlacedNpc> placedNpcs; ///< built once the collision around them exists
     std::map<std::string, Vec3> anchors; ///< placement ID -> level position (teleport targets)
     std::vector<std::pair<std::string, std::size_t>> propBoxes; ///< placement, static box (hidden props stop colliding)
@@ -313,15 +317,24 @@ bool PlaySession::streamChunks(std::string& error) {
     const auto feet = state.playerNode->translation;
     const float side = std::max(state.world->sizeX, state.world->sizeZ) / float(state.params.chunksPerSide);
     // Keep the chunk under the player and its neighbors (the collision safety ring).
+    // Spawned NPCs walk between the placements, wherever the player is.
+    const auto needed = [&](stream::ChunkCoord coord) {
+        return std::any_of(state.spawnAreas.begin(), state.spawnAreas.end(), [&](Vec3 at) {
+            return stream::chunkDistance(*state.world, state.params.chunksPerSide, coord, at) <= 0.5f * side;
+        });
+    };
     std::vector<stream::ChunkCoord> unload;
     for (int x = 0; x < state.params.chunksPerSide; ++x)
         for (int z = 0; z < state.params.chunksPerSide; ++z) {
             const stream::ChunkCoord coord{x, z};
             const float distance = stream::chunkDistance(*state.world, state.params.chunksPerSide, coord, feet);
-            if (distance > 2.5f * side && state.collision.isChunkActive(coord)) unload.push_back(coord);
+            if (distance > 2.5f * side && state.collision.isChunkActive(coord) && !needed(coord)) unload.push_back(coord);
         }
     for (auto coord : unload) state.collision.deactivateChunk(coord);
-    for (auto coord : stream::chunksInRadius(*state.world, state.params.chunksPerSide, feet, 1.5f * side)) {
+    auto load = stream::chunksInRadius(*state.world, state.params.chunksPerSide, feet, 1.5f * side);
+    for (const auto& at : state.spawnAreas)
+        for (auto coord : stream::chunksInRadius(*state.world, state.params.chunksPerSide, at, 0.5f * side)) load.push_back(coord);
+    for (auto coord : load) {
         if (state.collision.isChunkActive(coord)) continue;
         physics::PreparedChunk chunk;
         if (!physics::prepareChunk(*state.world, state.params, coord, chunk, &state.cities) ||
@@ -426,6 +439,36 @@ bool PlaySession::launch(const std::filesystem::path& root, const project::Manif
         const auto& t = placement.transform.translation;
         state->anchors[placement.id] = {float(t[0]), float(t[1]), float(t[2])};
     }
+    if (state->nativeModules.active()) {
+        state->moduleAnchors = moduleAnchors(placements);
+        if (!isDungeon)
+            for (const auto& anchor : state->anchors) state->spawnAreas.push_back(anchor.second);
+        auto single = level;
+        single.authored.clear();
+        single.joints.clear();
+        single.logic = {};
+        state->blueprint = [single, manifest, root, schemas](const std::string& asset, project::PlacedNpc& output, std::string& problem) {
+            auto one = single;
+            one.authored.emplace_back();
+            one.authored[0].id = "blueprint";
+            one.authored[0].prefabAssetId = asset;
+            entity::Registry scratch;
+            entity::SceneBindings scratchBindings(scratch);
+            fuhglgraphics::scene::Node scratchGraph{"blueprint"};
+            fuhglgraphics::assets::AssetDatabase database;
+            project::ComponentSchemas unused;
+            project::SceneComponentFactories factories;
+            project::LevelInstance instance;
+            std::vector<project::PlacedNpc> npc;
+            if (!project::registerSceneTransform(unused, factories, problem) ||
+                !project::instantiateLevel(one, manifest, {}, schemas, root, database, factories, scratchBindings, scratchGraph,
+                                           instance, problem) ||
+                !project::collectNpcs(scratch, instance, npc, problem)) return false;
+            if (npc.size() != 1) return fail(problem, asset + " needs exactly one npc.agent");
+            output = npc[0];
+            return true;
+        };
+    }
     float originX = 0.f, originZ = 0.f;
     bool spawnPlacement = false;
     const bool startFound = !startAt.empty() &&
@@ -488,7 +531,7 @@ bool PlaySession::launch(const std::filesystem::path& root, const project::Manif
     state_->player = state_->registry.create();
     node.translation = state_->spawn.feet;
     if (!state_->bindings.bind(state_->player, node) || !state_->registry.emplace<Motion>(state_->player, Motion{}) ||
-        !streamChunks(error) || !state_->npcs.build(state_->placedNpcs, state_->collision, error)) {
+        !streamChunks(error) || !state_->npcs.build(state_->placedNpcs, state_->collision, error, state_->spawnAreas)) {
         if (error.empty()) error = "Cannot create the player entity";
         stop();
         return false;
@@ -607,6 +650,12 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
         stop(); // a partially advanced native tick cannot be rolled back
         return false;
     }
+    if (!levelLoad_ && state.nativeModules.active() && state.logic.outcome() == GameOutcome::Playing) {
+        const auto tick = state.moduleScene.step(state.registry, state.npcs, state.logic, state.moduleAnchors, state.blueprint,
+                                                 static_cast<float>(seconds));
+        if (tick.shots > 0 && state.audio.active()) state.audio.cue(PlayAudio::Cue::Shot);
+        if (tick.defeats > 0 && state.audio.active()) state.audio.cue(PlayAudio::Cue::Defeat);
+    }
     if (state.audio.active())
         state.audio.update(state.objects, state.collision, character.feet, Vec3{0, 0, -1},
                            static_cast<float>(seconds));
@@ -687,6 +736,37 @@ bool PlaySession::load(const SaveGame& save, std::string& error) {
 const std::vector<std::string>& PlaySession::nativeHudLines() const noexcept {
     static const std::vector<std::string> empty;
     return state_ ? state_->nativeModules.hudLines() : empty;
+}
+const ModuleScene* PlaySession::moduleScene() const noexcept { return state_ ? &state_->moduleScene : nullptr; }
+std::optional<StrategyView> PlaySession::strategyView(Vec3& focus) const {
+    std::optional<StrategyView> result;
+    if (state_) state_->registry.each<StrategyView>([&](entity::Entity, StrategyView& view) { if (!result) result = view; });
+    if (!result) return result;
+    const auto found = state_->anchors.find(result->focus);
+    focus = found == state_->anchors.end() ? state_->playerNode->translation : found->second;
+    return result;
+}
+std::vector<PickSphere> PlaySession::pickTargets() const {
+    std::vector<PickSphere> spheres;
+    if (state_) state_->registry.each<PickTarget>([&](entity::Entity, PickTarget& target) {
+        const auto found = state_->anchors.find(target.id);
+        if (found != state_->anchors.end()) spheres.push_back({target.id, found->second, target.radius, target.marked});
+    });
+    return spheres;
+}
+bool PlaySession::pickTarget(const std::string& id, std::string& error) {
+    if (!state_) return fail(error, "Not playing");
+    const auto targets = pickTargets();
+    if (!id.empty() && std::none_of(targets.begin(), targets.end(), [&](const auto& t) { return t.id == id; }))
+        return fail(error, "Nothing to click at " + id);
+    state_->registry.emplace<Picked>(state_->registry.create(), Picked{id});
+    return true;
+}
+bool PlaySession::moduleCommand(const std::string& name, std::string& error) {
+    if (!state_) return fail(error, "Not playing");
+    if (!state_->nativeModules.active()) return fail(error, "No native module takes keys");
+    state_->registry.emplace<Command>(state_->registry.create(), Command{name});
+    return true;
 }
 const NpcAgents* PlaySession::npcs() const noexcept { return state_ ? &state_->npcs : nullptr; }
 const GameLogic* PlaySession::logic() const noexcept { return state_ ? &state_->logic : nullptr; }

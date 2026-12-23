@@ -24,6 +24,7 @@
 #include "physics_debug_overlay.hpp"
 #include "geo_map.hpp"
 #include "effect_inspector.hpp"
+#include "../player/town_look.hpp"
 #include <fuhgl/render/forward_renderer.hpp>
 #include <fuhgl/render/mesh.hpp>
 #include <fuhgl/render/simplify.hpp>
@@ -335,12 +336,23 @@ public:
         image.clicked = [this](float x, float y) { viewportClicked(x, y); }; image.rect = {0,0,viewWidth,viewHeight};
         image.tex = &viewport_.color; image.uv = {0,1,1,-1};
         image.tooltip = "Klick: wählen. Ziehen: Ansicht drehen. Umschalt+ziehen: Ansicht schieben. Rad: Zoom.";
-        image.orbit = [this](float dx, float dy) { activeViewCamera().orbit(dx, dy, view_->abs.h); };
+        image.orbit = [this](float dx, float dy) {
+            if (strategic()) { strategy_.rotate(-dx * 0.005f); strategy_.tilt(dy * 0.005f); return; }
+            activeViewCamera().orbit(dx, dy, view_->abs.h);
+        };
         image.pan = [this](float dx, float dy) {
+            if (strategic()) {
+                const float metres = strategy_.distance() / std::max(1.f, view_->abs.h);
+                strategy_.pan(-dx * metres, dy * metres);
+                return;
+            }
             const auto [pixelWidth, pixelHeight] = viewportPixels();
             activeViewCamera().pan(dx, dy, view_->abs.h, float(pixelWidth)/pixelHeight);
         };
-        image.zoom = [this](float steps) { activeViewCamera().zoom(steps); };
+        image.zoom = [this](float steps) {
+            if (strategic()) strategy_.zoom(steps);
+            else activeViewCamera().zoom(steps);
+        };
         image.focusable = true; // Escape can cancel a captured transform.
         image.beginTool = [this](float x,float y) { return beginGizmo({x,y}); };
         image.moveTool = [this](float x,float y) { moveGizmo({x,y}); };
@@ -514,12 +526,17 @@ public:
         if (key == 'r' && event.keyDown && session_.play().running() &&
             session_.play().outcome() != fuhgame::runtime::GameOutcome::Playing) command("game_restart");
         if (key == 'c' && event.keyDown && session_.play().running()) {
-            cameraMode_ = (cameraMode_ + 1) % 3;
-            const char* names[3] = {"von hinten", "von oben", "aus den Augen"};
+            cameraMode_ = (cameraMode_ + 1) % (strategyStarted_ ? 4 : 3);
+            updateCameraControls();
+            const char* names[4] = {"von hinten", "von oben", "aus den Augen", "über dem Spielfeld"};
             say(std::string("Kamera: ") + names[cameraMode_] + ". Nochmal C schaltet weiter.");
         }
         if (!event.keyDown) return;
         const bool ctrl = (event.modifiers & ui::ModCtrl) != 0;
+        if (!ctrl && key >= 'a' && key <= 'z' && session_.play().running()) { // like the Player: every letter key
+            std::string ignored; // no native module: nobody takes it
+            session_.play().moduleCommand(std::string("key.") + char(key), ignored);
+        }
         if (ctrl && key == 'z' && session_.canUndo()) command("command_undo");
         else if (ctrl && key == 'y' && session_.canRedo()) command("command_redo");
         else if (ctrl && key == 's') command("project_save");
@@ -607,6 +624,11 @@ public:
             // Camera looks north (-Z): W/S move along Z, A/D along X.
             fuhgame::runtime::PlayInput input;
             input.move = {float(keys_[3]) - float(keys_[2]), float(keys_[1]) - float(keys_[0])};
+            if (strategic()) { // the keys move the view, the figure waits
+                const float step = strategy_.distance() * 0.8f * dt;
+                strategy_.pan(input.move.x * step, -input.move.y * step);
+                input.move = {0.f, 0.f};
+            }
             input.jump = jump_; jump_ = false;
             input.interact = interact_; interact_ = false;
             std::string error;
@@ -618,6 +640,7 @@ public:
                 else { say("Level " + target + " (Spiel läuft weiter)"); refresh(); }
             }
         }
+        updateStrategyView(dt);
         showTriggerMessages();
         if (!play.running()) debugRay_.reset();
         updatePhysicsDebug();
@@ -661,7 +684,7 @@ public:
                     math::rotateY(math::radians(90.f))});
             }
         }
-        if (play.running() && cameraMode_ != 2) { // not from inside the figure
+        if (play.running() && cameraMode_ != 2 && cameraMode_ != 3) { // not from far above, not from inside the figure
             const auto& c = play.characterSettings();
             const bool native = play.objects() && play.objects()->bodies().usingBullet();
             draws.push_back({native ? &playerCapsule_ : &player_,nullptr,
@@ -691,6 +714,7 @@ public:
             if(auto delta=previewDelta(prop.placement))
                 for(std::size_t draw=first;draw<draws.size();++draw) draws[draw].model=*delta*draws[draw].model;
         }
+        addModuleModels(draws, withProps);
         addGameObjects(draws, withProps);
         for (const auto& placement : session_.placements()) {
             const auto* anchor = session_.anchor(placement.id);
@@ -752,11 +776,13 @@ public:
             camera.yaw = std::atan2(direction.x,-direction.z);
             camera.pitch = std::asin(direction.y);
         }
+        if (strategic()) target = strategy_.focus();
         updateLights(target, dt);
         lastCamera_ = camera;
         camera.fovY = editor_window::fitVerticalFov(camera.fovY, float(pixelWidth) / pixelHeight);
-        renderer_.render(camera,draws,pixelWidth,pixelHeight);
-        if (play.running()) effectParticles_.draw(camera, float(pixelWidth) / pixelHeight);
+        const auto& eye = strategic() ? static_cast<const fuhgl::Camera&>(strategy_) : camera;
+        renderer_.render(eye,draws,pixelWidth,pixelHeight);
+        if (play.running()) effectParticles_.draw(eye, float(pixelWidth) / pixelHeight);
         if (play.running() && play.logic() && (!play.logic()->empty() || !play.nativeHudLines().empty()) && playHud_.create()) {
             auto content = fuhgame::runtime::hudContent(play.logic(), {}, "R: nochmal");
             content.lines.insert(content.lines.end(), play.nativeHudLines().begin(), play.nativeHudLines().end());
@@ -896,6 +922,14 @@ public:
     /// A short click selects the nearest editable placement. The world and
     /// room tabs retain their room-picking workflow, with no tool interference.
     void viewportClicked(float x, float y) {
+        if (session_.play().running() && strategic() && !stageOpen()) { // click a place of the game
+            const float w = std::max(1.f, view_->abs.w), h = std::max(1.f, view_->abs.h);
+            clickedTarget_ = fuhgame::runtime::pick(strategy_.eye(),
+                strategy_.rayDirection((x - view_->abs.x) / w, (y - view_->abs.y) / h, w / h), session_.play().pickTargets());
+            std::string error;
+            if (!session_.play().pickTarget(clickedTarget_, error)) say(error);
+            return;
+        }
         if (session_.play().running() || stageOpen()) return;
         if(jointGeometryTab_->visible) {
             const auto projection=editProjection();
@@ -1061,6 +1095,10 @@ public:
             for(const auto& child:node.children())self(self,*child,model);
         };
         for(const auto& child:anchor->children())visit(visit,*child,anchor->localMatrix());
+        for(const auto& visual:session_.moduleProps()) if(visual.placement==id) {
+            const auto& model=moduleModel(visual.model);
+            if(model.source) candidates.push_back(gizmo::point(visualMatrix(visual),(model.low+model.high)*0.5f));
+        }
         for(const auto& world:candidates) if(const auto position=projection->project(world)) {
             const auto picked=pickPlacement(position->x,position->y);
             if(picked && *picked==id && clickViewport(input,position->x-view_->abs.x,position->y-view_->abs.y))
@@ -4593,6 +4631,136 @@ private:
         }
         return true;
     }
+    /// Models of the native modules: on their placements in the build view, all that moves while playing.
+    struct ModuleModel {
+        std::shared_ptr<const fuhgame::project::ModelMesh> source; ///< null: unknown name
+        std::vector<std::unique_ptr<fuhgl::render::Mesh>> frames;  ///< uploaded when first shown
+        fuhgl::render::MeshData still;                             ///< first frame, for picking and framing
+        math::Vec3 low{}, high{};
+    };
+    std::map<std::string, ModuleModel> moduleModels_;
+    std::uint64_t moduleModelStamp_ = 0;
+    std::set<std::string> moduleFigures_; ///< NPCs drawn with a model this frame
+    fuhgl::render::Mesh towerMesh_, pickDisc_, pickedDisc_, routeMesh_;
+    std::size_t routeShown_ = 0; ///< routeVersion() of routeMesh_
+    bool routeVisible_ = false;
+    std::uint64_t routeTicks_ = 0; ///< a lower tick is another run
+    fuhgame::runtime::StrategyCamera strategy_;
+    bool strategyStarted_ = false;
+    std::string clickedTarget_;
+    bool strategic() const { return strategyStarted_ && cameraMode_ == 3 && session_.play().running(); }
+
+    /// The camera a module asks for (StrategyView) starts by itself; C switches to the figure and back.
+    void updateStrategyView(float dt) {
+        const auto& play = session_.play();
+        if (!play.running()) {
+            if (!strategyStarted_) return;
+            strategyStarted_ = false; clickedTarget_.clear();
+            if (cameraMode_ == 3) cameraMode_ = 0;
+            updateCameraControls();
+            return;
+        }
+        if (!strategyStarted_) {
+            math::Vec3 focus;
+            const auto view = play.strategyView(focus);
+            if (!view) return;
+            strategy_ = {};
+            strategy_.start(focus, view->distance);
+            strategy_.setAngles(view->tilt, view->turn, view->fov);
+            strategyStarted_ = true; cameraMode_ = 3;
+            updateCameraControls();
+            say("Klicke im Spielfeld. W A S D schiebt, Ziehen dreht, Rad zoomt. C: zur Figur.");
+        }
+        strategy_.update(dt);
+        if (shownWorld_) {
+            const auto at = strategy_.focus();
+            strategy_.setFocusHeight(shownWorld_->heightAt(at.x, at.z));
+        }
+    }
+    const ModuleModel& moduleModel(const std::string& id) {
+        const auto& log = session_.history().log();
+        const auto stamp = log.empty() ? std::uint64_t(0) : std::uint64_t(log.back().sequence) + 1;
+        if (stamp != moduleModelStamp_) { moduleModels_.clear(); moduleModelStamp_ = stamp; } // e.g. mesh_set
+        const auto found = moduleModels_.find(id);
+        if (found != moduleModels_.end()) return found->second;
+        auto& model = moduleModels_[id];
+        model.source = session_.meshNamed(id);
+        if (!model.source || model.source->frames.empty()) { model.source = nullptr; return model; }
+        model.frames.resize(model.source->frames.size());
+        model.still = fuhgame::project::wholeFrame(*model.source);
+        const auto& vertices = model.still.vertices;
+        constexpr auto stride = fuhgl::render::MeshData::kFloatsPerVertex;
+        for (std::size_t i = 0; i + stride <= vertices.size(); i += stride) {
+            const math::Vec3 p{vertices[i], vertices[i+1], vertices[i+2]};
+            if (i == 0) model.low = model.high = p;
+            model.low = {std::min(model.low.x,p.x), std::min(model.low.y,p.y), std::min(model.low.z,p.z)};
+            model.high = {std::max(model.high.x,p.x), std::max(model.high.y,p.y), std::max(model.high.z,p.z)};
+        }
+        return model;
+    }
+    static math::Mat4 visualMatrix(const fuhgame::runtime::ModelVisual& visual) {
+        return math::translate(visual.position) * math::rotateY(visual.yaw);
+    }
+    void addModuleModels(std::vector<fuhgl::render::DrawItem>& draws, std::set<std::string>& drawn) {
+        moduleFigures_.clear();
+        const auto& play = session_.play();
+        const auto* scene = play.running() ? play.moduleScene() : nullptr;
+        for (const auto& visual : scene ? scene->visuals() : session_.moduleProps()) {
+            auto matrix = visualMatrix(visual);
+            if (const auto delta = previewDelta(visual.placement)) matrix = *delta * matrix;
+            if (visual.model.empty()) { // an attacker without a model
+                if (towerMesh_.vertexCount() == 0) {
+                    fuhgame::physics::BodySettings body;
+                    body.shape = fuhgame::physics::BodyShape::Cylinder; body.halfExtents = {1.2f, 3.f, 1.2f};
+                    towerMesh_.setMeshData(fuhgame::runtime::PlayObjects::bodyMesh(body, {0.55f,0.55f,0.6f}));
+                }
+                draws.push_back({&towerMesh_,nullptr,matrix * math::translate({0,3.f,0})});
+                drawn.insert(visual.placement);
+                continue;
+            }
+            const auto& model = moduleModel(visual.model);
+            if (!model.source) continue; // unknown: the box of the placement or the engine's own figure stays
+            const auto index = fuhgame::runtime::visualFrame(visual, model.frames.size(), model.source->stride);
+            auto& mesh = const_cast<ModuleModel&>(model).frames[index];
+            if (!mesh) {
+                mesh = std::make_unique<fuhgl::render::Mesh>();
+                mesh->setMeshData(fuhgame::project::wholeFrame(*model.source, index));
+            }
+            draws.push_back({mesh.get(),nullptr,matrix});
+            drawn.insert(visual.placement);
+            if (visual.clip == fuhgame::runtime::ModelVisual::Clip::Walk) moduleFigures_.insert(visual.placement);
+            if (!scene && visual.placement == session_.selection()) { // orange plate, as for other things
+                const auto middle = (model.low + model.high) * 0.5f, half = (model.high - model.low) * 0.5f;
+                draws.push_back({&selected_,nullptr,matrix * math::translate({middle.x, 0.02f, middle.z}) *
+                    math::scale(math::Vec3{std::max(0.2f,half.x+0.15f)/0.6f, 0.02f/0.6f, std::max(0.2f,half.z+0.15f)/0.6f})});
+            }
+        }
+        if (!scene) { routeShown_ = 0; routeVisible_ = false; routeTicks_ = 0; }
+        if (scene) { // the way of the NPCs, arrows on the ground as in the Player
+            if (play.ticks() < routeTicks_) { routeShown_ = 0; routeVisible_ = false; }
+            routeTicks_ = play.ticks();
+            if (scene->routeVersion() != routeShown_) {
+                routeShown_ = scene->routeVersion();
+                const auto arrows = fuhgame::host::routeArrows(scene->route(), [this](float x, float z) {
+                    return shownWorld_ ? shownWorld_->heightAt(x, z) : 0.f; });
+                routeVisible_ = !arrows.indices.empty();
+                if (routeVisible_) routeMesh_.setMeshData(arrows);
+            }
+            if (routeVisible_) draws.push_back({&routeMesh_,nullptr,math::Mat4{}});
+        }
+        if (!strategic()) return;
+        for (const auto& target : play.pickTargets()) { // what can be clicked, like in the Player
+            const bool chosen = target.id == clickedTarget_;
+            if (!target.marked && !chosen) continue;
+            auto& disc = chosen ? pickedDisc_ : pickDisc_;
+            if (disc.vertexCount() == 0) {
+                fuhgame::physics::BodySettings body;
+                body.shape = fuhgame::physics::BodyShape::Cylinder; body.halfExtents = {1.f, 0.15f, 1.f};
+                disc.setMeshData(fuhgame::runtime::PlayObjects::bodyMesh(body, chosen ? math::Vec3{0.2f,0.6f,0.25f} : math::Vec3{0.5f,0.43f,0.3f}));
+            }
+            draws.push_back({&disc,nullptr,math::translate(target.center) * math::scale(math::Vec3{target.radius,1.f,target.radius})});
+        }
+    }
     /// Bodies (falling during play) and trigger zone outlines.
     void addGameObjects(std::vector<fuhgl::render::DrawItem>& draws, std::set<std::string>& drawn) {
         using fuhgame::runtime::PlayObjects;
@@ -4621,7 +4789,7 @@ private:
             const auto* logic = play.logic();
             for (std::size_t i = 0; i < npcs->count(); ++i) {
                 const auto& agent = npcs->agent(i);
-                if (logic && logic->hidden(agent.placement)) continue;
+                if (agent.removed || moduleFigures_.count(agent.placement) || (logic && logic->hidden(agent.placement))) continue;
                 const auto model = math::translate(agent.feet)*math::rotateY(agent.yaw);
                 if (auto* human = humanFor(agent.placement, agent.npc)) {
                     // Walk cycle from the distance moved since the last frame.
@@ -5142,6 +5310,12 @@ private:
             auto bounds=gizmo::aabbHit(ray,prop.bounds.minimum,prop.bounds.maximum);
             if(bounds&&*bounds<nearest) consider(prop.placement,gizmo::meshHit(ray,prop.mesh,prop.model,nearest));
         }
+        for(const auto& visual:session_.moduleProps()) {
+            const auto known=moduleModels_.find(visual.model); // only what is drawn can be clicked
+            if(known==moduleModels_.end() || !known->second.source) continue;
+            special.insert(visual.placement);
+            consider(visual.placement,gizmo::meshHit(ray,known->second.still,visualMatrix(visual),nearest));
+        }
         for(const auto& object:session_.gameObjects()) {
             using fuhgame::runtime::PlayObjects;
             special.insert(object.placement);
@@ -5207,8 +5381,11 @@ private:
         for (const auto& placement : session_.placements()) {
             if (placement.id != session_.selection()) continue;
             const auto& transform = placement.transform;
-            const float radius = std::max({std::abs(float(transform.scale[0])),
+            float radius = std::max({std::abs(float(transform.scale[0])),
                 std::abs(float(transform.scale[1])), std::abs(float(transform.scale[2])), 0.25f});
+            for (const auto& visual : session_.moduleProps())
+                if (const auto& model = moduleModel(visual.model); visual.placement == placement.id && model.source)
+                    radius = std::max(radius, math::length(model.high - model.low) * 0.5f);
             editCamera_.focus({float(transform.translation[0]), float(transform.translation[1])+radius*0.5f,
                                float(transform.translation[2])}, radius);
             break;
@@ -5217,8 +5394,9 @@ private:
 
     void updateCameraControls() {
         const bool enabled = !session_.play().running() && !help_->visible;
-        if (!enabled) view_->cancelGesture();
-        view_->navigationEnabled = enabled;
+        const bool navigable = enabled || (strategic() && !help_->visible);
+        if (!navigable) view_->cancelGesture();
+        view_->navigationEnabled = navigable;
         for (auto* control : {resetView_, focusView_, zoomIn_, zoomOut_})
             control->visible = enabled;
         focusView_->enabled = !stageOpen() && !session_.selection().empty();
