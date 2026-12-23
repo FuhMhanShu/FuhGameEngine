@@ -12,7 +12,7 @@ Anforderungen der jeweiligen Etappe seien erfüllt.
 | SYS-1–SYS-3 | `entity_registry`, `entity_scene_binding`, `entity_system_schedule`; [ADR 001](adr/001-entity-registry.md) | Jobs, Inspector und umfassende Reflexion |
 | PHY-1–PHY-6, CAM-1 | `physics_character_controller`, `fuhgame_walk_world --seed 42 --once`; [ADR 002](adr/002-kinematic-character.md) | native Kapsel-Sweeps und dynamische Mitfahrt: `physics_dynamic_bodies`, `tools/editor/smoke.py` (P3.7); weitere Kamera-Rigs, Schwimmen und vollständige Kollisionsabnahme offen |
 | TIER-4, TIER-5, PI-1/PI-6 | [Pi-5-Hardwarebericht](spikes/pi5.md); Desktop-GL 3.1, V3D, Terrain-, Character-, Streaming- und Avatar-Readback | vollständige Feature-Matrix/FPS; [Pi 4](spikes/pi4.md) offen |
-| LIC-1, LIC-3 | [LICENSE](../LICENSE), [THIRD_PARTY](../THIRD_PARTY.md), [ADR 0001](adr/0001-lizenz.md) | Export-Attribution in M10 |
+| LIC-1, LIC-3 | [LICENSE](../LICENSE), [LICENSING](../LICENSING.md), [THIRD_PARTY](../THIRD_PARTY.md), [ADR 007](adr/007-lizenz-polyform.md) | Export-Attribution in M10 |
 | ED-8 (Teil) | [Projektmanifest v1](concepts/project-manifest.md), Unit-Test `project_manifest` und Paket-Consumer | Projektbrowser, Import, Modulregistrierung und vollständige Asset-Validierung |
 | ED-2, SYS-4–SYS-6 (Teil) | [Komponenten und Prefabs v1](concepts/prefabs.md), Unit-Tests `project_prefab`, `project_scene_prefab`, Paket-Consumer | GPU-Fachadapter, Inspector, Migration, verschachtelte Prefabs und Performance-Abnahme |
 | Level-Dokumente (M3.3, Teil) | [Level v1](concepts/levels.md), Unit-Test `project_level`, Paket-Consumer | Fachgeneratoren, Editor-UI, vollständige Projektvalidierung und Performance |

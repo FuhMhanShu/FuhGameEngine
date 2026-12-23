@@ -161,12 +161,13 @@ FuhGameEngine.
 
 ### 4.2 Lizenz
 
-FuhGameEngine übernimmt die Source-Available-Bedingungen von FuhGlGraphics.
-Der aktuelle Wortlaut steht in [LICENSE](../LICENSE), die Entscheidung in [ADR 0001](adr/0001-lizenz.md).
+FuhGameEngine steht wie FuhGlGraphics und FuhGLCore unter PolyForm Noncommercial 1.0.0; kommerzielle Nutzung braucht
+eine kostenpflichtige Lizenz. Wortlaut: [LICENSE](../LICENSE), Kurzfassung: [LICENSING](../LICENSING.md), Entscheidung:
+[ADR 007](adr/007-lizenz-polyform.md).
 
 | ID | Anforderung | Prio | MS |
 | --- | --- | --- | --- |
-| <a id="lic-1"></a>LIC-1 | Entschieden: dieselben Bedingungen wie FuhGlGraphics, auf das Engine-Projekt bezogen. | M | M0 |
+| <a id="lic-1"></a>LIC-1 | Entschieden: PolyForm Noncommercial 1.0.0 wie FuhGlGraphics und FuhGLCore. | M | M0 |
 | LIC-2 | Attribution „Powered by FuhGlGraphics by FuhMhanShu" ist im Player automatisch im Abspann/Info-Bildschirm-Template vorgesehen und abschaltbar nur nach schriftlicher Vereinbarung. | S | M10 |
 | LIC-3 | Jede neue Drittanbieter-Abhängigkeit hat eine eingetragene Lizenz (`THIRD_PARTY.md`), kompatibel mit LIC-1. | M | M0 |
 
@@ -769,7 +770,7 @@ Jede Entscheidung wird als kurzer **ADR** (`docs/adr/NNNN-titel.md`: Kontext, Op
 | E-6 | KI-Entscheidungsmodell | Behavior Tree / Utility AI / Zustandsmaschine | **Behavior Tree** + einfache Zustandsmaschinen für Animation; Utility später. |
 | E-7 | Referenzhardware und Zielgröße | Vorgabe: ca. 6 Jahre alte PCs (Tier M) und Raspberry Pi 5 (Tier L; Pi 4 optional) | **Entschieden in Grundzügen** ([4.3](#43-zielplattformen-und-hardware-tiers)); konkrete Referenzgeräte, größte Welt und max. NPCs je Tier noch festzulegen ([TIER-6](#43-zielplattformen-und-hardware-tiers)). |
 | E-8 | Genre des Vertical Slice | Action-RPG, Shooter, Adventure, Aufbau-Strategie (Vorgabe: alle vier unterstützen) | **Zwei komplementäre Referenzen:** Third-Person-Seed-Welt als Techniktest (M2), eigenständiges isometrisches Dungeon-Action-RPG als Editor-/Gameplay-Abnahme (M8/M10); weitere Genres über Mini-Demos ([GEN-D](#615-genre-bausteine)). |
-| E-9 | Lizenz | siehe [LIC-1](#lic-1) | Entschieden in [ADR 0001](adr/0001-lizenz.md). |
+| E-9 | Lizenz | siehe [LIC-1](#lic-1) | Entschieden in [ADR 007](adr/007-lizenz-polyform.md). |
 | E-10 | Plattform-Reihenfolge | Windows/Linux zuerst, macOS nachziehen? | Alle drei plus Linux-ARM64 in CI von Anfang an (wie FuhGlGraphics), Gamepad zuerst auf einer. |
 | <a id="e-11"></a>E-11 | **Weg zum Raspberry Pi 4** (sehr niedrige Priorität, eventuell gestrichen) | (a) Low-Tier-Vorwärtsrenderer auf GL 3.1/GLES 3.1 in FuhGlGraphics; (b) GLES-3.1-Backend in FuhGLCore plus Low-Tier-Renderer; (c) Vulkan (verletzt Nicht-Ziel); (d) nur Software-Rendering/GL-Versions-Überschreibung als Notlösung | Pi 5 bestätigt Desktop-GL 3.1 und Forward-Rendering und ist die Referenz. Der Pi-4-Spike ist optional. Danach **(a)**, wenn Desktop-GL 3.1 genügt, sonst **(b)**. (d) nur zum Testen, nicht als Zielzustand. |
 | E-12 | Schnitt der Genre-Module | ein „Gameplay-Toolkit" oder je Genre ein Modul | Je Genre ein Modul, gemeinsame Bausteine in `gameplay` ([GEN-1](#615-genre-bausteine), [GEN-2](#615-genre-bausteine)). |

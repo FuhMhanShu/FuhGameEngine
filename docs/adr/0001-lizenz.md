@@ -1,6 +1,6 @@
 # 0001 – Lizenz der Engine
 
-**Status:** Angenommen, 9. Dezember 2026.
+**Status:** Ersetzt durch [ADR 007](007-lizenz-polyform.md) am 23. Dezember 2026 (angenommen am 9. Dezember 2026).
 
 Der Maintainer hat Option (a) aus LIC-1 gewählt. Die Engine verwendet die Bedingungen der FuhGlGraphics Source-Available License v1.0. Der Engine-Lizenztext übernimmt die Vorlage der gepinnten Grafikbibliothek mit angepasstem Projektnamen und Repository-Link. Die Grafikbibliothek behält ihren eigenen Attributionshinweis.
 
