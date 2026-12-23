@@ -108,6 +108,7 @@ Props, die ein Modul erst später anlegt, fehlen. Platzierungen ohne Modell beha
 
 **Spieltest:** `runtime::ModuleScene` führt `SpawnRequest`, `DespawnRequest`, `VariableRequest`, `SpendRequest` und
 `Attacker` aus wie der Player. Figuren laufen mit ihrem Modell, Türme drehen sich und schießen, Besiegte fallen um.
+`Obstacle` sperrt den Weg, `RoutePreview` zeigt ihn als Pfeile.
 Legt das Modul eine `StrategyView` an, startet der Editor in dieser Kamera:
 
 | Eingabe | Wirkung |

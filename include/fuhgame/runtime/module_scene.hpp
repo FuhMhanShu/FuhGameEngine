@@ -12,6 +12,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace fuhgame::runtime {
@@ -46,7 +47,7 @@ std::size_t visualFrame(const ModelVisual& visual, std::size_t frames, float str
 void collectProps(entity::Registry& registry, const ModuleAnchors& anchors, std::vector<ModelVisual>& output);
 
 /// Runs the requests of the modules in a play run: spawns and removes NPCs, pays, lets attackers
-/// shoot, and keeps `visuals()` up to date. Call it once after each tick of the module systems.
+/// shoot, closes the way at obstacles, and keeps `visuals()` up to date. Call it once after each tick of the module systems.
 class ModuleScene {
 public:
     /// The NPC settings of a prefab, by manifest ID.
@@ -58,6 +59,10 @@ public:
               const Blueprint& blueprint, float seconds);
 
     const std::vector<ModelVisual>& visuals() const noexcept { return visuals_; }
+    /// The way of the modules' `RoutePreview`; empty without one or when no way is free.
+    const std::vector<fuhgl::math::Vec3>& route() const noexcept { return route_; }
+    /// Changes whenever route() does.
+    std::size_t routeVersion() const noexcept { return routeVersion_; }
     /// Name of the model an NPC is drawn with; empty = the engine's own figure.
     const std::string& modelOf(const std::string& npc) const noexcept;
     std::size_t spawned() const noexcept { return spawned_; }
@@ -72,6 +77,10 @@ private:
     void problem(std::string text);
     void applySpawns(entity::Registry& registry, NpcAgents& npcs, GameLogic& logic, const ModuleAnchors& anchors,
                      const Blueprint& blueprint, Tick& tick);
+    void updateObstacles(entity::Registry& registry, NpcAgents& npcs, const ModuleAnchors& anchors);
+    std::map<std::string, std::pair<float, float>> obstacles_; ///< half sizes by placement
+    std::vector<fuhgl::math::Vec3> route_;
+    std::size_t routeVersion_ = 0, routeRevision_ = std::size_t(-1); ///< grid revision route_ belongs to
     std::map<std::string, Figure> figures_; ///< by NPC name
     std::vector<Remains> remains_;
     std::map<std::string, Turret> turrets_; ///< by placement

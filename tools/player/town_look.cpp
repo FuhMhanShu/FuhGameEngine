@@ -272,6 +272,30 @@ SkyLight skyLight(float day, float rain) {
     return light;
 }
 
+MeshData routeArrows(const std::vector<Vec3>& path, const std::function<float(float, float)>& ground) {
+    constexpr float spacing = 3.f;
+    MeshData mesh;
+    float ahead = spacing * 0.5f; // metres to the next arrow
+    for (std::size_t i = 1; i < path.size(); ++i) {
+        const Vec3 a{path[i - 1].x, 0.f, path[i - 1].z}, b{path[i].x, 0.f, path[i].z};
+        const float metres = length(b - a);
+        if (metres < 1e-3f) continue;
+        const Vec3 along = (b - a) * (1.f / metres), side{-along.z, 0.f, along.x};
+        for (; ahead <= metres; ahead += spacing) {
+            const Vec3 at = a + along * ahead;
+            // A chevron of two bars; every corner lies on the ground.
+            for (const float s : {-1.f, 1.f}) {
+                const unsigned first = unsigned(mesh.vertexCount());
+                for (const Vec3& p : {at + along * 0.7f, at + side * (0.75f * s), at + side * (0.75f * s) - along * 0.6f, at + along * 0.1f})
+                    for (const float v : {p.x, ground(p.x, p.z) + 0.12f, p.z, 0.f, 1.f, 0.f, 0.85f, 0.12f, 0.08f, 0.f, 0.f}) mesh.vertices.push_back(v);
+                for (const unsigned k : {0u, 1u, 2u, 0u, 2u, 3u}) mesh.indices.push_back(first + (s < 0.f ? k : (k == 0u ? 0u : 4u - k)));
+            }
+        }
+        ahead -= metres;
+    }
+    return mesh;
+}
+
 std::vector<Vec3> roadTorches(const fuhglgraphics::procedural::GeneratedWorld& world) {
     std::vector<Vec3> result;
     for (const auto& prop : world.roadProps)

@@ -83,6 +83,19 @@ struct Prop {
     std::size_t frame = 0;
 };
 
+/// Closes the way at a placement while the entity exists: NPCs walk around it (box of the given
+/// half sizes in metres, turned like the placement). Not solid for the player's figure.
+struct Obstacle {
+    std::string at;
+    float halfX = 1.f, halfZ = 0.5f;
+};
+
+/// Shows the way NPCs would take as arrows on the ground, also around obstacles.
+struct RoutePreview {
+    std::string from;               ///< placement
+    std::vector<std::string> route; ///< as in SpawnRequest
+};
+
 /// Pay from a rule variable, all or nothing. The host answers with `Spent`.
 struct SpendRequest {
     std::string id;       ///< returned in the answer

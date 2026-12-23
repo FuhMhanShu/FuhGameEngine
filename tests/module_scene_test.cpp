@@ -4,6 +4,7 @@
 #include <fuhgame/editor/session.hpp>
 #include <fuhgame/runtime/module_scene.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -51,17 +52,19 @@ project::NativeModule game() {
                 registry.emplace<runtime::Prop>(registry.create(), runtime::Prop{"base", "flag", 2});
                 registry.emplace<runtime::Prop>(registry.create(), runtime::Prop{"nowhere", "flag"});
                 registry.emplace<runtime::PickTarget>(registry.create(), runtime::PickTarget{"slot", 2.f, false});
+                registry.emplace<runtime::RoutePreview>(registry.create(), runtime::RoutePreview{"gate", {"base"}});
                 registry.emplace<runtime::StrategyView>(registry.create(), runtime::StrategyView{"base", 30.f});
             }
             std::vector<entity::Entity> done;
-            bool spawn = false, build = false;
+            bool spawn = false, build = false, block = false;
             std::vector<std::string> gone;
-            registry.each<runtime::Command>([&](entity::Entity e, runtime::Command& c) { spawn = spawn || c.name == "key.n"; done.push_back(e); });
+            registry.each<runtime::Command>([&](entity::Entity e, runtime::Command& c) { spawn = spawn || c.name == "key.n"; block = block || c.name == "key.o"; done.push_back(e); });
             registry.each<runtime::Picked>([&](entity::Entity e, runtime::Picked& p) { build = build || p.id == "slot"; done.push_back(e); });
             registry.each<runtime::Defeated>([&](entity::Entity e, runtime::Defeated& d) { gone.push_back(d.id); done.push_back(e); });
             for (const auto e : done) registry.destroy(e);
             if (spawn) registry.emplace<runtime::SpawnRequest>(registry.create(), runtime::SpawnRequest{"m1", "monster", "gate",
                 {"base"}, 1.f, "monster", "monster-death", "", 0.f});
+            if (block) registry.emplace<runtime::Obstacle>(registry.create(), runtime::Obstacle{"slot", 0.5f, 4.f});
             if (build) registry.emplace<runtime::Attacker>(registry.create(), runtime::Attacker{"slot", 50.f, 1.f, 1.f, 0.5f, "tower", "archer", 4.f});
             for (const auto& id : gone) registry.emplace<runtime::DespawnRequest>(registry.create(), runtime::DespawnRequest{id});
         }});
@@ -125,6 +128,16 @@ int main() {
     CHECK(play.moduleScene() && play.moduleScene()->visuals().size() == 1);
     fuhgl::math::Vec3 focus;
     CHECK(play.strategyView(focus) && focus.x == 10.f && play.pickTargets().size() == 1 && !play.pickTargets()[0].marked);
+    // The way NPCs take, straight at first and then around an obstacle.
+    const auto detour = [&] {
+        float most = 0.f;
+        for (const auto& p : play.moduleScene()->route()) most = std::max(most, std::abs(p.z));
+        return most;
+    };
+    CHECK(play.moduleScene()->route().size() >= 2 && detour() < 1.f);
+    const auto before = play.moduleScene()->routeVersion();
+    CHECK(run(R"(game_step {"ticks":2,"key":"o"})") && play.moduleScene()->routeVersion() == before + 1 && detour() > 3.5f);
+    CHECK(run("game_restart") && run(R"(game_step {"ticks":1})") && detour() < 1.f);
     CHECK(!run(R"(game_step {"ticks":1,"key":"N"})") && !run(R"(game_step {"ticks":1,"pick":"base"})"));
     CHECK(run(R"(game_step {"ticks":60,"key":"n"})"));
     const auto shown = [&](const std::string& model) -> const runtime::ModelVisual* {

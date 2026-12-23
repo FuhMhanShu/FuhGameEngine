@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <utility>
 
 namespace fuhgame::runtime {
@@ -126,10 +127,44 @@ void ModuleScene::applySpawns(entity::Registry& registry, NpcAgents& npcs, GameL
     }
 }
 
+void ModuleScene::updateObstacles(entity::Registry& registry, NpcAgents& npcs, const ModuleAnchors& anchors) {
+    std::map<std::string, std::pair<float, float>> wanted;
+    registry.each<Obstacle>([&](entity::Entity, Obstacle& obstacle) {
+        if (anchors.count(obstacle.at)) wanted[obstacle.at] = {obstacle.halfX, obstacle.halfZ};
+    });
+    for (const auto& [at, size] : obstacles_)
+        if (!wanted.count(at)) npcs.removeObstacle(at);
+    for (const auto& [at, size] : wanted) {
+        const auto known = obstacles_.find(at);
+        if (known != obstacles_.end() && known->second == size) continue;
+        const auto& anchor = anchors.at(at);
+        npcs.setObstacle(at, anchor.position, size.first, size.second, anchor.yaw);
+    }
+    obstacles_ = std::move(wanted);
+
+    std::optional<RoutePreview> shown;
+    registry.each<RoutePreview>([&](entity::Entity, RoutePreview& value) { shown = value; });
+    if (!shown) {
+        if (!route_.empty()) { route_.clear(); ++routeVersion_; }
+        routeRevision_ = std::size_t(-1);
+        return;
+    }
+    if (routeRevision_ == npcs.grid().revision()) return;
+    routeRevision_ = npcs.grid().revision();
+    ++routeVersion_;
+    route_.clear();
+    std::vector<Vec3> goals;
+    for (const auto& id : shown->route)
+        if (const auto goal = anchors.find(id); goal != anchors.end()) goals.push_back(goal->second.position);
+    const auto from = anchors.find(shown->from);
+    if (from == anchors.end() || !npcs.routePath(from->second.position, goals, route_)) route_.clear();
+}
+
 ModuleScene::Tick ModuleScene::step(entity::Registry& registry, NpcAgents& npcs, GameLogic& logic, const ModuleAnchors& anchors,
                                     const Blueprint& blueprint, float seconds) {
     Tick tick;
     applySpawns(registry, npcs, logic, anchors, blueprint, tick);
+    updateObstacles(registry, npcs, anchors);
     runAttacks(registry, npcs, [&](const std::string& id, Vec3& at) {
         const auto found = anchors.find(id);
         if (found == anchors.end()) return false;

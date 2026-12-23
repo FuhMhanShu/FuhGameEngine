@@ -24,6 +24,7 @@
 #include "physics_debug_overlay.hpp"
 #include "geo_map.hpp"
 #include "effect_inspector.hpp"
+#include "../player/town_look.hpp"
 #include <fuhgl/render/forward_renderer.hpp>
 #include <fuhgl/render/mesh.hpp>
 #include <fuhgl/render/simplify.hpp>
@@ -4640,7 +4641,10 @@ private:
     std::map<std::string, ModuleModel> moduleModels_;
     std::uint64_t moduleModelStamp_ = 0;
     std::set<std::string> moduleFigures_; ///< NPCs drawn with a model this frame
-    fuhgl::render::Mesh towerMesh_, pickDisc_, pickedDisc_;
+    fuhgl::render::Mesh towerMesh_, pickDisc_, pickedDisc_, routeMesh_;
+    std::size_t routeShown_ = 0; ///< routeVersion() of routeMesh_
+    bool routeVisible_ = false;
+    std::uint64_t routeTicks_ = 0; ///< a lower tick is another run
     fuhgame::runtime::StrategyCamera strategy_;
     bool strategyStarted_ = false;
     std::string clickedTarget_;
@@ -4730,6 +4734,19 @@ private:
                 draws.push_back({&selected_,nullptr,matrix * math::translate({middle.x, 0.02f, middle.z}) *
                     math::scale(math::Vec3{std::max(0.2f,half.x+0.15f)/0.6f, 0.02f/0.6f, std::max(0.2f,half.z+0.15f)/0.6f})});
             }
+        }
+        if (!scene) { routeShown_ = 0; routeVisible_ = false; routeTicks_ = 0; }
+        if (scene) { // the way of the NPCs, arrows on the ground as in the Player
+            if (play.ticks() < routeTicks_) { routeShown_ = 0; routeVisible_ = false; }
+            routeTicks_ = play.ticks();
+            if (scene->routeVersion() != routeShown_) {
+                routeShown_ = scene->routeVersion();
+                const auto arrows = fuhgame::host::routeArrows(scene->route(), [this](float x, float z) {
+                    return shownWorld_ ? shownWorld_->heightAt(x, z) : 0.f; });
+                routeVisible_ = !arrows.indices.empty();
+                if (routeVisible_) routeMesh_.setMeshData(arrows);
+            }
+            if (routeVisible_) draws.push_back({&routeMesh_,nullptr,math::Mat4{}});
         }
         if (!strategic()) return;
         for (const auto& target : play.pickTargets()) { // what can be clicked, like in the Player

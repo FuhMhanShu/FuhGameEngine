@@ -53,6 +53,9 @@ void NavGrid::clear() {
     ground_.clear();
     links_.clear();
     open_.clear();
+    obstacles_.clear();
+    closed_.clear();
+    ++revision_;
 }
 
 bool NavGrid::build(const physics::CollisionWorld& collision, Vec2 minimum, Vec2 maximum, const std::vector<Vec3>& seeds,
@@ -68,6 +71,8 @@ bool NavGrid::build(const physics::CollisionWorld& collision, Vec2 minimum, Vec2
     ground_.assign(total, 0.f);
     links_.assign(total, 0);
     open_.assign(total, 0);
+    closed_.assign(total, 0);
+    radius_ = radius;
     std::vector<std::uint8_t> visited(total, 0);
     const float head = std::max(0.3f, height - 0.05f);
     const float wallLow = 0.5f, wallHigh = std::min(1.2f, height - 0.1f);
@@ -145,12 +150,17 @@ bool NavGrid::build(const physics::CollisionWorld& collision, Vec2 minimum, Vec2
 }
 
 bool NavGrid::walkable(int x, int z) const noexcept {
-    return x >= 0 && z >= 0 && x < width_ && z < depth_ && open_[index(x, z)];
+    return x >= 0 && z >= 0 && x < width_ && z < depth_ && open_[index(x, z)] && !closed_[index(x, z)];
 }
 float NavGrid::ground(int x, int z) const noexcept { return walkable(x, z) ? ground_[index(x, z)] : 0.f; }
 bool NavGrid::linked(int x, int z, int direction) const noexcept {
-    return x >= 0 && z >= 0 && x < width_ && z < depth_ && direction >= 0 && direction < 8 &&
-           (links_[index(x, z)] >> direction & 1u);
+    if (x < 0 || z < 0 || x >= width_ || z >= depth_ || direction < 0 || direction >= 8 || !(links_[index(x, z)] >> direction & 1u))
+        return false;
+    if (obstacles_.empty()) return true;
+    // Links only lead to cells inside the grid. No diagonal step around the corner of an obstacle.
+    const int nx = x + dx[direction], nz = z + dz[direction];
+    if (closed_[index(x, z)] || closed_[index(nx, nz)]) return false;
+    return direction % 2 == 0 || (!closed_[index(nx, z)] && !closed_[index(x, nz)]);
 }
 bool NavGrid::cellAt(Vec3 p, int& x, int& z) const noexcept {
     if (width_ == 0 || !std::isfinite(p.x) || !std::isfinite(p.z)) return false;
@@ -248,7 +258,12 @@ bool NavGrid::findPath(Vec3 from, Vec3 to, std::vector<Vec3>& path, std::size_t 
         if (c == start) break;
     }
     std::reverse(cells.begin(), cells.end());
-    // Straighten: keep a cell only where the straight walk from the last kept one breaks.
+    straighten(cells, path);
+    return true;
+}
+
+void NavGrid::straighten(const std::vector<std::uint32_t>& cells, std::vector<Vec3>& path) const {
+    // Keep a cell only where the straight walk from the last kept one breaks.
     const auto cx = [&](std::size_t i) { return int(cells[i] % std::uint32_t(width_)); };
     const auto cz = [&](std::size_t i) { return int(cells[i] / std::uint32_t(width_)); };
     std::size_t anchor = 0;
@@ -259,6 +274,92 @@ bool NavGrid::findPath(Vec3 from, Vec3 to, std::vector<Vec3>& path, std::size_t 
             path.push_back(center(cx(anchor), cz(anchor)));
         }
     if (cells.size() > 1) path.push_back(center(cx(cells.size() - 1), cz(cells.size() - 1)));
+}
+
+void NavGrid::setObstacle(const std::string& name, Vec3 middle, float halfX, float halfZ, float turn) {
+    removeObstacle(name);
+    if (width_ == 0) return;
+    auto& cells = obstacles_[name];
+    const float s = std::sin(turn), c = std::cos(turn);
+    const float reach = std::hypot(halfX, halfZ) + radius_;
+    const int x0 = std::max(0, int(std::floor((middle.x - reach - origin_.x) / cell))), x1 = std::min(width_ - 1, int(std::floor((middle.x + reach - origin_.x) / cell)));
+    const int z0 = std::max(0, int(std::floor((middle.z - reach - origin_.y) / cell))), z1 = std::min(depth_ - 1, int(std::floor((middle.z + reach - origin_.y) / cell)));
+    for (int z = z0; z <= z1; ++z)
+        for (int x = x0; x <= x1; ++x) {
+            const float ox = origin_.x + (float(x) + 0.5f) * cell - middle.x, oz = origin_.y + (float(z) + 0.5f) * cell - middle.z;
+            // Into the box: the inverse of the turn that maps local X to (cos, -sin).
+            const float outX = std::max(0.f, std::abs(c * ox - s * oz) - halfX), outZ = std::max(0.f, std::abs(s * ox + c * oz) - halfZ);
+            if (std::hypot(outX, outZ) >= std::max(radius_, 0.5f * cell)) continue;
+            cells.push_back(std::uint32_t(index(x, z)));
+            ++closed_[index(x, z)];
+        }
+    ++revision_;
+}
+
+void NavGrid::removeObstacle(const std::string& name) {
+    const auto found = obstacles_.find(name);
+    if (found == obstacles_.end()) return;
+    for (const auto closed : found->second) --closed_[closed];
+    obstacles_.erase(found);
+    ++revision_;
+}
+
+bool NavGrid::buildField(Vec3 to, Field& field) const {
+    field.revision = revision_;
+    field.cost.assign(open_.size(), unreachable);
+    int gx, gz;
+    if (!nearestWalkable(to, 4, gx, gz)) return false;
+    field.goal = index(gx, gz);
+    field.cost[field.goal] = 0.f;
+    using Item = std::pair<float, std::uint32_t>;
+    std::priority_queue<Item, std::vector<Item>, std::greater<Item>> frontier;
+    frontier.push({0.f, std::uint32_t(field.goal)});
+    while (!frontier.empty()) {
+        const auto [cost, current] = frontier.top();
+        frontier.pop();
+        if (cost > field.cost[current]) continue;
+        const int x = int(current % std::uint32_t(width_)), z = int(current / std::uint32_t(width_));
+        for (int d = 0; d < 8; ++d) {
+            if (!linked(x, z, d)) continue;
+            const std::size_t n = index(x + dx[d], z + dz[d]);
+            const float next = cost + (d % 2 ? 1.41421356f : 1.f) * cell + std::abs(ground_[n] - ground_[current]);
+            if (next >= field.cost[n]) continue;
+            field.cost[n] = next;
+            frontier.push({next, std::uint32_t(n)});
+        }
+    }
+    return true;
+}
+
+bool NavGrid::followField(Vec3 from, const Field& field, std::vector<Vec3>& path) const {
+    path.clear();
+    int x, z;
+    if (field.cost.size() != open_.size() || !nearestWalkable(from, 4, x, z) || field.cost[index(x, z)] >= unreachable) return false;
+    std::vector<std::uint32_t> cells{std::uint32_t(index(x, z))};
+    const int startX = x, startZ = z;
+    const float toX = float(int(field.goal % std::size_t(width_)) - x), toZ = float(int(field.goal / std::size_t(width_)) - z);
+    const float line = std::max(1.f, std::hypot(toX, toZ)), lineX = toX / line, lineZ = toZ / line;
+    while (cells.back() != field.goal) {
+        // On open ground many ways are equally short on a grid: stay close to the line to the goal.
+        const std::size_t here = index(x, z);
+        float best = unreachable;
+        int step = -1;
+        for (int d = 0; d < 8; ++d) {
+            if (!linked(x, z, d)) continue;
+            const std::size_t n = index(x + dx[d], z + dz[d]);
+            const float walk = (d % 2 ? 1.41421356f : 1.f) * cell + std::abs(ground_[n] - ground_[here]);
+            if (field.cost[n] >= field.cost[here]) continue;
+            const float detour = field.cost[n] + walk - field.cost[here]; // 0 on every shortest way
+            const float off = std::abs(float(x + dx[d] - startX) * lineZ - float(z + dz[d] - startZ) * lineX);
+            const float score = (detour > 0.01f ? 1e6f + detour : 0.f) + off;
+            if (score < best) { best = score; step = d; }
+        }
+        if (step < 0) return false; // only with an outdated field
+        x += dx[step];
+        z += dz[step];
+        cells.push_back(std::uint32_t(index(x, z)));
+    }
+    straighten(cells, path);
     return true;
 }
 
@@ -266,7 +367,44 @@ bool NavGrid::findPath(Vec3 from, Vec3 to, std::vector<Vec3>& path, std::size_t 
 
 void NpcAgents::clear() {
     agents_.clear();
+    fields_.clear();
     grid_.clear();
+}
+
+void NpcAgents::setObstacle(const std::string& name, Vec3 center, float halfX, float halfZ, float turn) {
+    grid_.setObstacle(name, center, halfX, halfZ, turn);
+    for (auto& agent : agents_) agent.replan = 0;
+}
+
+void NpcAgents::removeObstacle(const std::string& name) {
+    grid_.removeObstacle(name);
+    for (auto& agent : agents_) agent.replan = 0;
+}
+
+const NavGrid::Field* NpcAgents::fieldTo(Vec3 goal) {
+    int x, z;
+    if (!grid_.nearestWalkable(goal, 4, x, z)) return nullptr;
+    const std::size_t cell = std::size_t(z) * std::size_t(grid_.width()) + std::size_t(x);
+    for (auto& field : fields_)
+        if (field.goal == cell) {
+            if (field.revision != grid_.revision()) grid_.buildField(goal, field);
+            return &field;
+        }
+    if (fields_.size() >= 16) fields_.erase(fields_.begin()); // routes rarely have more goals at a time
+    grid_.buildField(goal, fields_.emplace_back());
+    return &fields_.back();
+}
+
+bool NpcAgents::routePath(Vec3 from, const std::vector<Vec3>& route, std::vector<Vec3>& path) {
+    path.clear();
+    for (const Vec3& goal : route) {
+        const auto* field = fieldTo(goal);
+        std::vector<Vec3> leg;
+        if (!field || !grid_.followField(from, *field, leg)) return false;
+        path.insert(path.end(), leg.begin(), leg.end());
+        from = goal;
+    }
+    return true;
 }
 
 bool NpcAgents::build(const std::vector<project::PlacedNpc>& npcs, const physics::CollisionWorld& collision,
@@ -387,7 +525,9 @@ bool NpcAgents::walk(Agent& agent, const physics::CollisionWorld& collision, Vec
     if (agent.replan <= 0 || (!agent.path.empty() && moved) || (agent.path.empty() && moved && agent.replan < 45)) {
         agent.plannedGoal = goal;
         agent.next = 1;
-        if (grid_.findPath(agent.feet, goal, agent.path)) {
+        // Walkers on a route share one field per goal; it is right for the whole horde.
+        const auto* field = agent.route.empty() ? nullptr : fieldTo(goal);
+        if (field ? grid_.followField(agent.feet, *field, agent.path) : grid_.findPath(agent.feet, goal, agent.path)) {
             agent.replan = 30;
             agent.path.back() = {goal.x, agent.path.back().y, goal.z};
         } else {

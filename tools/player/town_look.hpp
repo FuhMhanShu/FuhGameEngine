@@ -8,6 +8,7 @@
 #include <fuhgl/render/light.hpp>
 
 #include <deque>
+#include <functional>
 #include <vector>
 
 namespace fuhgame::host {
@@ -54,6 +55,9 @@ struct SkyLight {
     float daylight = 1.f;             ///< 1 = noon .. 0 = the moon has taken over
 };
 SkyLight skyLight(float day, float rain);
+
+/// Flat arrows on the ground along a way, one every three metres.
+fuhgl::render::MeshData routeArrows(const std::vector<fuhgl::math::Vec3>& path, const std::function<float(float, float)>& ground);
 
 /// Torches along the roads of a world older than the modern era.
 std::vector<fuhgl::math::Vec3> roadTorches(const fuhglgraphics::procedural::GeneratedWorld& world);
