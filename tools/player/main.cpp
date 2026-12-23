@@ -39,6 +39,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <set>
 #include <memory>
 #include <optional>
 #include <string_view>
@@ -103,6 +104,42 @@ struct EffectPreview { std::string asset; runtime::EffectPosition position; };
 
 /// Builds and plays the level once in the open window. `restart` is set when
 /// the player pressed R: main() then builds the level again from scratch.
+// Three detail levels per frame. An animation is simplified once for all its frames: faster to
+// load and without flicker. Empty when a mesh cannot be uploaded.
+std::vector<fuhgl::render::LodMesh> lodFrames(const std::vector<fuhgl::render::MeshData>& frames) {
+    using namespace fuhgl::render;
+    std::vector<LodMesh> result;
+    if (frames.size() == 1) {
+        result.push_back(makeLodMesh(frames[0], 3, 0.5f, 60.f, false, 1.f));
+        if (result[0].levelCount() == 0) result.clear();
+        return result;
+    }
+    SimplifyOptions options;
+    options.targetRatio = 0.5f;
+    options.preserveDetail = 1.f;
+    const auto half = simplifyFrames(frames, options), quarter = simplifyFrames(half, options);
+    for (std::size_t i = 0; i < frames.size(); ++i) {
+        std::vector<Mesh> levels;
+        std::size_t before = 0;
+        for (const auto* data : {&frames[i], &half[i], &quarter[i]}) {
+            const auto triangles = triangleCount(*data);
+            if (!levels.empty() && (triangles == 0 || triangles * 100 >= before * 95)) break; // no real gain
+            before = triangles;
+            Mesh mesh;
+            if (!mesh.create()) return {};
+            mesh.setMeshData(*data);
+            levels.push_back(std::move(mesh));
+        }
+        std::vector<float> fractions;
+        for (std::size_t level = 1; level < levels.size(); ++level) fractions.push_back(level == 1 ? 0.5f : 0.25f);
+        const float radius = levels[0].boundingSphere().w;
+        LodMesh lod;
+        if (!lod.create(std::move(levels), LodMesh::defaultDistances(fuhgl::math::radians(60.f), radius, fractions))) return {};
+        result.push_back(std::move(lod));
+    }
+    return result;
+}
+
 int runLevel(fuhgame::Application& application, const std::filesystem::path& root, const project::Manifest& manifest,
              const project::LevelDocument& level, const fuhglgraphics::procedural::GeneratedWorld& world,
              const project::LevelDungeonContent& dungeon, bool isDungeon, bool once, const std::string& screenshot, bool& restart,
@@ -313,11 +350,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (models.count(model.name)) return;
         ModelLook look;
         look.stride = model.stride;
-        for (const auto& frame : model.frames) {
-            auto lod = fuhgl::render::makeLodMesh(frame, 3, 0.5f, 60.f, false, 1.f);
-            if (lod.levelCount() == 0) break;
-            look.frames.push_back(std::move(lod));
-        }
+        look.frames = lodFrames(model.frames);
         if (look.frames.empty() || look.frames.size() != model.frames.size()) {
             std::cerr << "Cannot load model " << model.name << '\n';
             return;
@@ -337,17 +370,25 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         models.emplace(model.name, std::move(look));
     };
     bool moduleMeshesLoaded = false;
+    std::set<std::string> laterModels; // imported meshes that stand in the level: a second copy only when a module asks
+    const auto loadModel = [&](const std::string& id) {
+        std::string problem;
+        if (const auto mesh = meshLibrary.find(root, manifest, id, problem)) addModel(*mesh);
+        else std::cerr << "Cannot use the mesh " << id << ": " << problem << '\n';
+    };
     const auto loadModels = [&] {
         std::string problem;
         if (!moduleMeshesLoaded) {
             moduleMeshesLoaded = true;
             std::vector<project::MeshLibrary::Entry> meshes;
             if (!meshLibrary.list(root, manifest, meshes, problem)) std::cerr << problem << '\n';
+            std::set<std::string> placed;
+            registry.each<project::MeshModel>([&](entity::Entity, project::MeshModel& model) { placed.insert(model.mesh); });
             for (const auto& entry : meshes) {
-                if (!entry.fromModule) continue;
-                const auto mesh = meshLibrary.find(root, manifest, entry.settings.id, problem);
-                if (mesh) { addModel(*mesh); continue; }
-                std::cerr << "Cannot use the changed mesh " << entry.settings.id << ": " << problem << '\n';
+                const auto& id = entry.settings.id;
+                if (!entry.fromModule && !nativeModules.active()) continue; // only modules can ask for it by name
+                if (!entry.fromModule && placed.count(id)) laterModels.insert(id);
+                else loadModel(id);
             }
         }
         registry.each<runtime::Model>([&](entity::Entity, runtime::Model& model) {
@@ -357,6 +398,16 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 std::cerr << "Cannot use the changed mesh " << model.name << ": " << problem << '\n';
             addModel(changed);
         });
+    };
+    std::set<std::string> unknownModels; // reported once
+    // The model a module asked for by name; null = unknown, the engine draws its own figure.
+    const auto modelNamed = [&](const std::string& name) -> ModelLook* {
+        loadModels();
+        if (laterModels.erase(name) > 0) loadModel(name);
+        const auto found = models.find(name);
+        if (found != models.end()) return &found->second;
+        if (!name.empty() && unknownModels.insert(name).second) std::cerr << "Unknown model " << name << '\n';
+        return nullptr;
     };
     const auto addSurface = [&](scene::MeshComponent& component, ModelLook& model) {
         if (model.surface.levelCount() > 0) surfaces.applyFacade(component.addLodMesh(model.surface), model.facade);
@@ -398,10 +449,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         NpcLook look;
         look.feet = agent.feet;
         look.firstVisual = visuals.size();
-        const auto own = models.find(model);
-        if (own != models.end()) {
-            look.model = &own->second;
-            auto& entry = component.addLodMesh(own->second.frames[0]);
+        if (auto* own = model.empty() ? nullptr : modelNamed(model)) {
+            look.model = own;
+            auto& entry = component.addLodMesh(own->frames[0]);
             visuals.push_back({agent.placement, &entry, entry.mesh});
         } else if (humans.add(agent.placement, float(agent.npc.height)) && humans.pose(humans.count() - 1, skinned)) {
             look.human = int(humans.count() - 1);
@@ -879,10 +929,6 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             ++spawned;
             npcs.setHealth(slot, request.health);
             if (request.arriveDistance > 0.f) npcs.setArriveDistance(slot, request.arriveDistance);
-            const auto modelNamed = [&](const std::string& name) -> ModelLook* {
-                const auto found = models.find(name);
-                return found == models.end() ? nullptr : &found->second;
-            };
             ModelLook *death = modelNamed(request.deathModel), *strike = modelNamed(request.arriveModel);
             if (slot == npcLooks.size()) {
                 addNpcLook(slot, request.model);
@@ -927,15 +973,14 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             auto found = props.find(prop.at);
             if (found == props.end()) {
                 Vec3 at;
-                loadModels();
-                const auto own = models.find(prop.model);
-                if (own == models.end() || !locate(prop.at, at)) return;
+                auto* own = modelNamed(prop.model);
+                if (!own || !locate(prop.at, at)) return;
                 auto& node = graph.root().createChild("prop");
                 node.translation = at;
                 auto& component = node.attach<scene::MeshComponent>();
-                addSurface(component, own->second); // first: `entry` below must stay valid
-                auto& entry = component.addLodMesh(own->second.frames[0]);
-                found = props.emplace(prop.at, std::make_pair(&entry, &own->second)).first;
+                addSurface(component, *own); // first: `entry` below must stay valid
+                auto& entry = component.addLodMesh(own->frames[0]);
+                found = props.emplace(prop.at, std::make_pair(&entry, own)).first;
             }
             auto& [entry, model] = found->second;
             auto& frame = model->frames[std::min(prop.frame, model->frames.size() - 1)];
@@ -953,19 +998,18 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         registry.each<runtime::Attacker>([&](entity::Entity, runtime::Attacker& attacker) {
             Vec3 at;
             if (towerMeshes.count(attacker.at) || !locate(attacker.at, at)) return;
-            loadModels();
-            if (const auto own = models.find(attacker.model); own != models.end()) {
+            if (auto* own = modelNamed(attacker.model)) {
                 towerMeshes[attacker.at]; // marks the place as drawn
                 auto& node = graph.root().createChild("tower");
                 node.translation = at;
                 auto& component = node.attach<scene::MeshComponent>();
-                component.addLodMesh(own->second.frames[0]);
-                addSurface(component, own->second);
-                if (const auto top = models.find(attacker.turret); top != models.end()) {
+                component.addLodMesh(own->frames[0]);
+                addSurface(component, *own);
+                if (auto* top = modelNamed(attacker.turret)) {
                     auto& turret = graph.root().createChild("turret");
                     turret.translation = at + Vec3{0.f, attacker.turretHeight, 0.f};
-                    auto& entry = turret.attach<scene::MeshComponent>().addLodMesh(top->second.frames[0]);
-                    turrets[attacker.at] = {&turret, &entry, &top->second, turretCycle};
+                    auto& entry = turret.attach<scene::MeshComponent>().addLodMesh(top->frames[0]);
+                    turrets[attacker.at] = {&turret, &entry, top, turretCycle};
                 }
                 return;
             }

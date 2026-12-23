@@ -27,6 +27,7 @@ node.attach<fuhglgraphics::scene::MeshComponent>().addLodMesh(turm); // statt ad
   (Test `render_csg_mesh`).
 - Einmal beim Laden erzeugen, nie in jedem Bild. Das Vereinfachen kostet Rechenzeit.
 - Nicht für Figuren, deren Mesh sich in jedem Bild verformt (`HumanFigures`).
+- Animationsbilder (`ModelMesh::frames`) vereinfacht der Player gemeinsam mit `simplifyFrames`: schneller und ohne Flimmern.
 
 ## Polygone reduzieren
 
