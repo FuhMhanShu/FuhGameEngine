@@ -1130,7 +1130,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     std::string screenshot, menuShot, pickTest, firstLevel;
     int onceTicks = 60; // firstLevel: --level ID (test another level of the game)
     bool badArguments = false;
-    bool highQuality = false;
+    bool highQuality = false, comic = false;
     int benchmarkFrames = 0, objectLods = 1;
     bool useImportedEffectCache = false, replayEffectPreview = false;
     std::vector<EffectPreview> previews;
@@ -1139,6 +1139,8 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         if (argument == "--once") once = true;
         else if (argument == "--quality" && index + 1 < argc && (std::string_view(argv[index + 1]) == "high" ||
                  std::string_view(argv[index + 1]) == "standard")) highQuality = std::string_view(argv[++index]) == "high";
+        else if (argument == "--style" && index + 1 < argc && (std::string_view(argv[index + 1]) == "comic" ||
+                 std::string_view(argv[index + 1]) == "plain")) comic = std::string_view(argv[++index]) == "comic";
         else if (argument == "--benchmark" && index + 1 < argc) {
             benchmarkFrames = std::clamp(std::atoi(argv[++index]), 1, 10000);
             once = true;
@@ -1181,7 +1183,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     if (badArguments || (!menuShot.empty() && !once) || (replayEffectPreview && (!once || previews.empty())))
         badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--object-lod 1|2|3] [--benchmark FRAMES] [--effect-cache] [--once] [--screenshot FILE.ppm] [--menu title|pause] [--level ID] [--pick ID] [--ticks N] [--effect ASSET X Y Z] [--effect-replay]\n"
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--object-lod 1|2|3] [--benchmark FRAMES] [--effect-cache] [--once] [--screenshot FILE.ppm] [--menu title|pause] [--level ID] [--pick ID] [--ticks N] [--effect ASSET X Y Z] [--effect-replay]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.
@@ -1266,7 +1268,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     std::unique_ptr<HighQuality> high;
     if (highQuality) {
         high = std::make_unique<HighQuality>();
-        if (!high->create(960, 540, error)) {
+        if (!high->create(960, 540, comic, error)) {
             std::cout << "High quality not available (" << error << "), using standard\n";
             high.reset();
         }

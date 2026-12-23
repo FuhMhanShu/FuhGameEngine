@@ -5,7 +5,7 @@
 namespace fuhgame::host {
 using fuhglgraphics::render::Effect;
 
-bool HighQuality::create(int width, int height, std::string& error) {
+bool HighQuality::create(int width, int height, bool comic, std::string& error) {
     // Below 3.3 the deferred renderer drops every effect, tonemap included: too dark.
     if (!fuhgl::gl::version().atLeast(3, 3)) {
         error = "needs OpenGL 3.3";
@@ -20,6 +20,12 @@ bool HighQuality::create(int width, int height, std::string& error) {
     for (const auto effect : {Effect::Tonemap, Effect::Taa, Effect::CsmShadows, Effect::ContactShadows,
                               Effect::Hbao, Effect::Bloom, Effect::Atmosphere})
         renderer_.setEffectEnabled(effect, true);
+    renderer_.setEffectEnabled(Effect::ComicLook, comic);
+    // Softer than the renderer defaults: at strategy distance those turn trees and walls black.
+    renderer_.comicLevels = 14.f;
+    renderer_.comicEdgeStrength = 0.7f;
+    renderer_.comicEdgeThreshold = 0.22f;
+    renderer_.comicSaturation = 1.2f;
     renderer_.enableCsmShadows(4096, 4);
     renderer_.setShadowZRange(0.5f, 300.f);
     renderer_.shadowFilter = fuhgl::render::ShadowFilter::PoissonPcf;
