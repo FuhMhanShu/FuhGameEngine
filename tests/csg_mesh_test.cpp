@@ -69,5 +69,11 @@ int main() {
         ok &= check(i == 0 || triangleCount(chain[i]) * 2 < triangleCount(chain[i - 1]), "each level is less than half");
         std::cout << "Helmet level " << i << ": " << triangleCount(chain[i]) << " triangles\n";
     }
+    // Fewer polygons at the same look (docs/concepts/lod.md).
+    SimplifyStats stats;
+    const auto reduced = reduceMesh(helmetMesh, {}, &stats);
+    ok &= check(valid(reduced) && reversedEdges(reduced) == 0, "reduced helmet without reversed triangles");
+    ok &= check(stats.trianglesOut * 2 < stats.trianglesIn, "reduceMesh halves the helmet at least");
+    std::cout << "Reduced helmet: " << stats.trianglesIn << " -> " << stats.trianglesOut << " triangles\n";
     return ok ? 0 : 1;
 }

@@ -36,6 +36,14 @@ Worauf du achten musst:
 Wichtig: CSG gibt es bisher **nur in C++**. Der Editor hat dafür noch keinen MCP-Befehl
 und kein Prefab-Feld. Erfinde keine; `tools/list` zeigt, was es wirklich gibt.
 
+## Zu viele Polygone: `reduceMesh` nutzen
+
+`#include <fuhgl/render/simplify.hpp>`, Namensraum `fuhgl::render`:
+`MeshData leicht = reduceMesh(meshData);`. Das entfernt Dreiecke, die man kaum sieht, und schützt
+Form, Farben, harte Kanten und UVs. Eine Zielzahl ist nicht nötig. Einmal beim Laden aufrufen, nie
+in jedem Bild. Einstellungen und Messwerte: [LOD](docs/concepts/lod.md#polygone-reduzieren).
+Kein MCP-Befehl, kein Prefab-Feld.
+
 ## Detailstufen (LOD): schon vorhanden, nicht neu bauen
 
 Entfernte Dinge werden mit weniger Dreiecken gezeichnet. Dafür gibt es zwei fertige Systeme:

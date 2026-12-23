@@ -277,7 +277,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             ModelLook look;
             look.stride = model.stride;
             for (const auto& frame : model.frames) {
-                auto lod = fuhgl::render::makeLodMesh(frame, 3, 0.5f);
+                auto lod = fuhgl::render::makeLodMesh(frame, 3, 0.5f, 60.f, false, 1.f);
                 if (lod.levelCount() == 0) break;
                 look.frames.push_back(std::move(lod));
             }
