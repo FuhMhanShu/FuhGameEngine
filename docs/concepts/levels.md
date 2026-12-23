@@ -307,7 +307,7 @@ Texturen, kein Wind). Fehlende Felder bekommen den Standardwert.
 
 | Feld | Bedeutung | Standard |
 | --- | --- | --- |
-| `era` | Häuser, Straßen, Brücken: `modern`, `medieval`, `antique` | `modern` |
+| `era` | Häuser, Straßen, Brücken: `modern`, `medieval`, `antique`. `medieval` macht aus den heutigen Umrissen krumme Fachwerkhäuser, Scheunen und mittelalterliche Kirchen | `modern` |
 | `trees`, `bushes` | Höchstzahl, 0–20000. Wo sie stehen, bestimmen Landnutzung und Klima | 1500, 2000 |
 | `treeSpacing` | kleinster Abstand zweier Bäume, 2–50 | 5 |
 | `treeSize` | vergrößert Bäume bis höchstens etwa 20 Einheiten, 1–4. Der Generator baut meist 3–5 hohe | 1 |
@@ -328,7 +328,7 @@ Alles kommt aus FuhGlGraphics (`VegetationWind`, `AmbientLifeSystem`, `scatterGr
   Der Generator baut bis zu 28.000, fast nur lose Blätter. Die kann `reduceMesh` nicht
   verschmelzen, deshalb bleiben dicke Äste und weniger, dafür größere Blätter.
 - **Straßen, Brücken, Wasser, Licht** gehören dazu (`tools/player/town_look.hpp`):
-  - Straßen bekommen Pflaster (`medieval`), Asphalt (`modern`) oder Platten (`antique`), Feldwege
+  - Straßen bekommen helles Natursteinpflaster mit unregelmäßigem Rand (`medieval`), Asphalt (`modern`) oder Platten (`antique`), Feldwege
     Schotter. Steinbrücken haben eine gepflasterte Fahrbahn und Mauerwerk.
   - Flüsse und Seen aus OSM sind sichtbar: „high“ mit Strömung und Spiegelung, „standard“ als Fläche.
     Lange, schmale Wasserflächen vorher in einen Flusslauf umwandeln, sonst liegen sie flach wie ein See

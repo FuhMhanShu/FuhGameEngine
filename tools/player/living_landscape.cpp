@@ -67,7 +67,7 @@ void SurfaceTextures::applyRoof(fuhglgraphics::scene::MeshEntry& entry, int roof
 }
 
 void SurfaceTextures::applyStreet(fuhglgraphics::scene::MeshEntry& entry, int street) {
-    apply(entry, load(streetKey + std::clamp(street, 0, 5)));
+    apply(entry, load(streetKey + std::clamp(street, 0, int(procedural::StreetSurface::Count) - 1)));
     entry.materialId = streetId;
 }
 

@@ -30,11 +30,13 @@ bool HighQuality::create(int width, int height, float comic, std::string& error)
     comic_ = std::clamp(comic, 0.f, 1.f);
     renderer_.setEffectEnabled(Effect::ComicLook, comic_ > 0.f);
     // Softer than the renderer defaults: at strategy distance those turn trees and walls black.
-    renderer_.comicLevels = 14.f + 90.f * (1.f - comic_) * (1.f - comic_);
-    renderer_.comicEdgeStrength = 0.7f * comic_;
-    renderer_.comicEdgeThreshold = 0.22f;
-    renderer_.comicPlantInk = 0.12f * comic_;
-    renderer_.comicSaturation = 1.f + 0.2f * comic_;
+    renderer_.comicLevels = 10.f + 90.f * (1.f - comic_) * (1.f - comic_);
+    renderer_.comicEdgeStrength = comic_;
+    renderer_.comicEdgeThreshold = 0.16f;
+    renderer_.comicPlantInk = 0.2f * comic_;
+    renderer_.comicInkFade = 30.f; // half-timbered walls have more lines than pixels from far away
+    renderer_.comicKeepHue = true;
+    renderer_.comicSaturation = 1.f + 0.27f * comic_;
     // Rain: paving mirrors, plaster soaks, roofs drain; grass and leaves stay matt by their colour.
     using fuhglgraphics::render::WetSurface;
     renderer_.setWetSurface(0, WetSurface::porous());
@@ -70,11 +72,14 @@ void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuf
         const float night = weather_->nightFactor(), cover = weather_->params().cloudCoverage;
         const float grey = std::clamp((cover - 0.45f) / 0.25f, 0.f, 1.f);
         renderer_.exposure = 1.2f * (1.f + 2.f * night) * (1.f + 0.9f * grey * (1.f - night)) / (1.f + 2.5f * weather_->lightningFlash()); // the eye is dazzled, no white screen
-        if (night > 0.01f && view.lights.size() < std::size_t(fuhgl::render::kMaxLights)) {
-            // Cool light from high above, stronger under clouds, which take the moon away.
-            const auto eye = view.camera->eye();
-            auto fill = fuhgl::render::Light::point(eye + fuhgl::math::Vec3{120.f, 400.f, 160.f}, {0.55f, 0.68f, 1.f},
-                                                    night * (0.07f + 0.09f * cover), 4000.f);
+        // Real sky light turns walls in the shade deep blue: take half of it and add a neutral light from
+        // above for what the ground reflects. At night it is cool and stronger under clouds, which hide the moon.
+        renderer_.atmosphere.ambientStrength = 0.55f;
+        if (view.lights.size() < std::size_t(fuhgl::render::kMaxLights)) {
+            const float day = 1.f - night;
+            const fuhgl::math::Vec3 color = fuhgl::math::Vec3{0.55f, 0.68f, 1.f} * (night * (0.07f + 0.09f * cover)) +
+                                            fuhgl::math::Vec3{1.04f, 1.f, 0.92f} * (day * 0.22f);
+            auto fill = fuhgl::render::Light::point(view.camera->eye() + fuhgl::math::Vec3{120.f, 400.f, 160.f}, color, 1.f, 4000.f);
             fill.attenuationLinear = fill.attenuationQuadratic = 0.f;
             view.lights.push_back(fill);
         }
@@ -98,9 +103,13 @@ void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuf
     auto& air = renderer_.atmosphere;
     air.ambientFromSky = false;
     air.sunIntensity = 3.f * std::max(daylight_, 0.05f);
-    if (daylight_ > 0.f && length(view.sunColor) > 0.f)
-        view.ambient = view.ambient * (1.f - daylight_) +
-                       fuhglgraphics::render::atmSkyAmbient(view.sunDirection, view.camera->eye().y, air);
+    if (daylight_ > 0.f && length(view.sunColor) > 0.f) {
+        fuhgl::math::Vec3 sky = fuhglgraphics::render::atmSkyAmbient(view.sunDirection, view.camera->eye().y, air);
+        // Real sky light turns white walls in the shade deep blue; light bounced off the ground is missing.
+        const float grey = 0.3f * sky.x + 0.59f * sky.y + 0.11f * sky.z;
+        sky = (sky * 0.35f + fuhgl::math::Vec3{1.04f, 1.f, 0.92f} * (0.65f * grey)) * 1.3f;
+        view.ambient = view.ambient * (1.f - daylight_) + sky;
+    }
     }
     renderer_.render(view, &frame.materialIds, &frame.castShadow, nullptr, nullptr, nullptr, nullptr, nullptr,
                      &frame.subsurface, weather_);
