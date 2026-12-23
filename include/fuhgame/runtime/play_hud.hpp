@@ -17,6 +17,7 @@ namespace fuhgame::runtime {
 
 /// What the HUD shows, as plain text (testable without GL).
 struct HudContent {
+    bool bar = false; ///< `lines` as a bar along the lower edge instead of a panel at the top left
     std::vector<std::string> lines;     ///< top left ("Münzen: 3")
     std::vector<std::string> messages;  ///< bottom centre, newest last
     std::string banner;                 ///< centre, only when the game is over

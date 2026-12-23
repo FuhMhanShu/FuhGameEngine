@@ -5,6 +5,7 @@
 // level without one (runtime::buildPlayWorld).
 #include "high_quality.hpp"
 #include "living_landscape.hpp"
+#include "play_weather.hpp"
 #include "town_look.hpp"
 #include <fuhglgraphics/procedural/street_materials.hpp>
 
@@ -36,6 +37,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <deque>
 #include <fstream>
@@ -200,6 +202,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     std::unique_ptr<physics::StreamedScene> streaming;
     std::unique_ptr<host::LivingLandscape> living; ///< only for levels with a "landscape"
     std::unique_ptr<host::TownWater> water;        ///< the same
+    std::unique_ptr<host::PlayWeather> weather;    ///< only while a module holds a Daylight
+    fuhgl::render::Mesh horizon;                   ///< hills around the map
     std::vector<host::TownLamp> torches;           ///< along the roads
     std::deque<fuhgl::render::Mesh> dungeonMeshes;
     runtime::DungeonDoors doors;
@@ -336,6 +340,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             std::vector<Vec3> places;
             for (const auto& anchor : anchors) places.push_back(anchor.second);
             water = std::make_unique<host::TownWater>(world, graph.root(), high != nullptr);
+            if (const auto around = host::surroundings(world); !around.indices.empty()) {
+                horizon.setMeshData(around);
+                auto& entry = graph.root().createChild("horizon").attach<scene::MeshComponent>().addMesh(&horizon);
+                entry.castShadow = false;
+                entry.roughness = 0.95f;
+                entry.subsurface = 0.03f; // no ink line along the horizon, see comicPlantInk
+            }
             for (const auto& at : host::roadTorches(world)) torches.push_back({at, {1.f, 0.55f, 0.22f}, 9.f, 13.f});
             living = std::make_unique<host::LivingLandscape>(world, *level.world->landscape, graph.root(), high != nullptr, places);
         }
@@ -651,6 +662,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     bool hasStrategy = false, figureView = false;
     const auto strategic = [&] { return hasStrategy && !figureView; };
     float wheel = 0.f;
+    bool turning = false; ///< right mouse button held: turn and tilt the strategy camera
     std::string selected; ///< id of the clicked PickTarget, empty when none
     const auto pickSpheres = [&] {
         std::vector<runtime::PickSphere> spheres;
@@ -700,9 +712,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         cursorX = x; cursorY = y;
         if (menu.open()) menu.select(itemAt(x, y));
         else if (!strategic()) camera.onMouseMove(dx, dy);
+        else if (turning) { strategy.rotate(float(-dx) * 0.005f); strategy.tilt(float(dy) * 0.004f); }
     });
     window.setMouseButtonCallback([&](fuhgl::MouseButton button, fuhgl::Action action) {
         if (!menu.open()) {
+            if (button == fuhgl::MouseButton::Right) turning = action != fuhgl::Action::Release;
             if (!strategic()) camera.onMouseButton(button, action);
             else if (button == fuhgl::MouseButton::Left && action == fuhgl::Action::Press && window.width() > 0 && window.height() > 0)
                 click(float(cursorX) / float(window.width()), float(cursorY) / float(window.height()),
@@ -733,6 +747,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             registry.emplace<runtime::Command>(event, runtime::Command{name});
         }
         if (action == fuhgl::Action::Press && key == fuhgl::Key::Tab && hasStrategy) figureView = !figureView;
+        if (action == fuhgl::Action::Press && key == fuhgl::Key::C && strategic()) strategy.toggleOverview();
         if (action == fuhgl::Action::Press && key == fuhgl::Key::Escape) {
             for (auto k : {fuhgl::Key::W, fuhgl::Key::A, fuhgl::Key::S, fuhgl::Key::D}) camera.onKey(k, fuhgl::Action::Release);
             menu.openPause(canLoad(), saveSupported);
@@ -1076,6 +1091,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             hasDaylight = true;
             result.level = std::clamp(light.level, 0.f, 1.f);
             result.rain = std::clamp(light.rain, 0.f, 1.f);
+            result.hour = light.hour;
+            result.clouds = std::clamp(light.clouds, 0.f, 1.f);
+            result.storm = std::clamp(light.storm, 0.f, 1.f);
         });
         return result;
     };
@@ -1084,6 +1102,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (hasStrategy) return;
             const auto anchor = anchors.find(view.focus);
             strategy.start(anchor == anchors.end() ? playerNode.translation : anchor->second, view.distance);
+            strategy.setAngles(view.tilt, view.turn, view.fov);
             hasStrategy = true;
             if (streaming && !streaming->ensure(playerNode.translation, strategy.focus())) failed = true;
         });
@@ -1093,8 +1112,14 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         const float step = strategy.distance() * 0.8f * seconds;
         strategy.pan(axis(fuhgl::Key::D, fuhgl::Key::A) * step, axis(fuhgl::Key::W, fuhgl::Key::S) * step);
         strategy.rotate(axis(fuhgl::Key::E, fuhgl::Key::Q) * 1.5f * seconds);
+        strategy.tilt(axis(fuhgl::Key::PageDown, fuhgl::Key::PageUp) * 0.7f * seconds);
         strategy.zoom(wheel);
         wheel = 0.f;
+        strategy.update(seconds);
+        if (!isDungeon) { // over hills the focus glides along the ground
+            const auto at = strategy.focus();
+            strategy.setFocusHeight(at.y + (world.heightAt(at.x, at.z) - at.y) * std::min(1.f, 5.f * seconds));
+        }
     };
     auto update = [&](double seconds) {
         if (menu.open()) { if (savePressed) quickSave(); return; } // the game stands still behind a menu
@@ -1115,7 +1140,16 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         const auto sky = daylight();
         if (living) living->update(float(seconds), sky.level, sky.rain);
         if (water) water->update(float(seconds), sky.rain);
-        if (hasDaylight) playAudio.setSky(sky.level, sky.rain);
+        if (hasDaylight) {
+            playAudio.setSky(sky.level, sky.rain, sky.storm);
+            if (!weather) weather = std::make_unique<host::PlayWeather>(graph.root());
+            const fuhgl::Camera& eye = strategic() ? static_cast<const fuhgl::Camera&>(strategy) : camera;
+            const Vec3 at = strategic() ? strategy.focus() : playerNode.translation;
+            if (weather->update(float(seconds), sky, eye.eye(), at - eye.eye(), at.y)) {
+                playAudio.strike(weather->strikeDistance());
+                if (once) std::cout << "Lightning at " << weather->seconds() << " s\n";
+            }
+        }
         if (failed) window.setShouldClose(true);
     };
     if (once) {
@@ -1154,6 +1188,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                         if (streaming && !streaming->ensure(playerNode.translation, *focus)) failed = true; // no frames in between to load it
                     }
                     else std::cerr << "Cannot look at " << wanted << '\n';
+                    continue;
+                }
+                if (wanted.rfind("view:", 0) == 0) { // view:TILT/TURN/FOV in degrees
+                    float tilt = 55.f, turn = 0.f, fov = 45.f;
+                    std::sscanf(wanted.c_str() + 5, "%f/%f/%f", &tilt, &turn, &fov);
+                    strategy.setAngles(tilt, turn, fov);
                     continue;
                 }
                 float x = 0.f, y = 0.f;
@@ -1229,17 +1269,19 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 windowGlow = glow;
                 windowRevision = streaming->revision();
                 streaming->forEachMesh([&](scene::MeshEntry& entry, fuhglgraphics::world::ChunkMeshKind, int building) {
-                    if (building == host::litWindow) entry.emissive = Vec3{2.6f, 1.35f, 0.42f} * glow;
+                    if (building == host::litWindow) entry.emissive = Vec3{2.6f, 1.35f, 0.42f} * (glow * (high && weather ? 0.4f : 1.f)); // the night exposure lifts them
                 });
             }
         }
         graph.fillFrame(frame, &shown, width, height);
         if (once) probe.bind();
         renderer.setLights(sceneLights);
-        const float day = daylight().level, rain = daylight().rain;
-        const auto light = isDungeon ? host::SkyLight{{}, {1.f, 1.f, 1.f}, {1.f, 1.f, 1.f}, {1.f, 1.f, 1.f}, {}, 1.f} : host::skyLight(day, rain);
+        const auto current = daylight();
+        const float day = current.level, rain = current.rain, clouds = std::max(0.f, current.clouds - 0.4f) / 0.6f;
+        const auto light = isDungeon ? host::SkyLight{{}, {1.f, 1.f, 1.f}, {1.f, 1.f, 1.f}, {1.f, 1.f, 1.f}, {}, 1.f} : host::skyLight(day, std::max(rain, 0.8f * clouds));
         const auto times = [](const Vec3& a, const Vec3& b) { return Vec3{a.x * b.x, a.y * b.y, a.z * b.z}; };
-        const Vec3 sky = times(clearColor, light.sky), fill = times(ambient, light.ambient);
+        const Vec3 flash = Vec3{0.45f, 0.5f, 0.6f} * (weather ? weather->flash() : 0.f);
+        const Vec3 sky = times(clearColor, light.sky) + flash, fill = times(ambient, light.ambient) + flash;
         renderer.setClearColor(sky);
         renderer.setAmbient(fill);
         if (!isDungeon && !renderer.lights().empty()) {
@@ -1270,8 +1312,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             high->setWater(frame.flowWater.empty() ? nullptr : &frame.flowWater);
             high->setDaylight(isDungeon ? 0.f : light.daylight, isDungeon ? Vec3{} : light.rim);
             high->setPlants(living ? &living->batches() : nullptr);
+            high->setWeather(weather ? &weather->system() : nullptr, weather ? weather->seconds() : 0.f);
             if (living) high->setWind(living->windSpeed(), living->windDirection());
-            high->render(frame.view, once ? &probe.target() : nullptr);
+            high->render(frame, once ? &probe.target() : nullptr);
         } else {
             renderer.render(shown, frame.view.items, width, height);
         }
@@ -1283,6 +1326,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             auto content = runtime::hudContent(&logic, extra, "R: nochmal   Esc: Menü");
             content.lines.insert(content.lines.end(), nativeModules.hudLines().begin(), nativeModules.hudLines().end());
             if (high && !once) content.lines.push_back("Bild: " + std::to_string(int(lastFrameMs + 0.5)) + " ms");
+            content.bar = strategic();
             hud.draw(content, width, height, std::max(1.f, float(height) / 540.f));
         }
         hud.drawMenu(menu, width, height, std::max(1.f, float(height) / 540.f));
@@ -1338,7 +1382,8 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     std::string screenshot, menuShot, pickTest, firstLevel;
     int onceTicks = 60; // firstLevel: --level ID (test another level of the game)
     bool badArguments = false;
-    bool highQuality = false, comic = false;
+    bool highQuality = false;
+    float comic = 0.f;
     int benchmarkFrames = 0, objectLods = 1;
     bool useImportedEffectCache = false, replayEffectPreview = false;
     std::vector<EffectPreview> previews;
@@ -1348,7 +1393,8 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         else if (argument == "--quality" && index + 1 < argc && (std::string_view(argv[index + 1]) == "high" ||
                  std::string_view(argv[index + 1]) == "standard")) highQuality = std::string_view(argv[++index]) == "high";
         else if (argument == "--style" && index + 1 < argc && (std::string_view(argv[index + 1]) == "comic" ||
-                 std::string_view(argv[index + 1]) == "plain")) comic = std::string_view(argv[++index]) == "comic";
+                 std::string_view(argv[index + 1]) == "plain")) comic = std::string_view(argv[++index]) == "comic" ? 1.f : 0.f;
+        else if (argument == "--comic" && index + 1 < argc) comic = std::clamp(float(std::atof(argv[++index])) / 100.f, 0.f, 1.f);
         else if (argument == "--benchmark" && index + 1 < argc) {
             benchmarkFrames = std::clamp(std::atoi(argv[++index]), 1, 10000);
             once = true;
@@ -1391,7 +1437,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     if (badArguments || (!menuShot.empty() && !once) || (replayEffectPreview && (!once || previews.empty())))
         badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--object-lod 1|2|3] [--benchmark FRAMES] [--effect-cache] [--once] [--screenshot FILE.ppm] [--menu title|pause] [--level ID] [--pick ID] [--ticks N] [--effect ASSET X Y Z] [--effect-replay]\n"
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--benchmark FRAMES] [--effect-cache] [--once] [--screenshot FILE.ppm] [--menu title|pause] [--level ID] [--pick ID] [--ticks N] [--effect ASSET X Y Z] [--effect-replay]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.

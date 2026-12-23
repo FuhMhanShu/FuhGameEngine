@@ -74,7 +74,22 @@ void PlayHud::draw(const HudContent& content, int width, int height, float scale
     font.scale = 2.f * scale;
     const float pad = 6.f * scale, line = font.lineHeight() + 4.f * scale;
     const Vec4 panel{0.04f, 0.05f, 0.08f, 0.72f}, text{1.f, 0.97f, 0.86f, 1.f};
-    if (!content.lines.empty()) {
+    float bottom = float(height) - pad;
+    if (content.bar && !content.lines.empty()) {
+        // One flowing text along the lower edge: the sky and the map stay free.
+        ui::Font small;
+        small.scale = std::max(1.f, std::floor(1.5f * scale));
+        const float row = small.lineHeight() + 4.f * scale, gap = small.measure("   ").x;
+        std::vector<std::string> rows{std::string()};
+        for (const auto& l : content.lines) {
+            if (!rows.back().empty() && small.measure(rows.back()).x + gap + small.measure(l).x > float(width) - 4.f * pad) rows.emplace_back();
+            rows.back() += (rows.back().empty() ? "" : "   ") + l;
+        }
+        const float top = float(height) - row * float(rows.size()) - pad;
+        batch.fillRect({0.f, top, float(width), float(height) - top}, panel);
+        for (std::size_t i = 0; i < rows.size(); ++i) batch.text(small, rows[i], 2.f * pad, top + pad * 0.5f + row * float(i), text);
+        bottom = top - pad;
+    } else if (!content.lines.empty()) {
         float wide = 0.f;
         for (const auto& l : content.lines) wide = std::max(wide, font.measure(l).x);
         batch.fillRect({pad, pad, wide + 2 * pad, line * float(content.lines.size()) + pad}, panel, nullptr, {0, 0, 1, 1}, 4.f * scale);
@@ -82,7 +97,7 @@ void PlayHud::draw(const HudContent& content, int width, int height, float scale
             batch.text(font, content.lines[i], 2 * pad, pad + pad * 0.5f + line * float(i), text);
     }
     // Messages sit at the bottom centre, newest lowest, clear of the stats panel.
-    float y = float(height) - pad - (line + pad) * float(content.messages.size());
+    float y = bottom - (line + pad) * float(content.messages.size());
     for (const auto& message : content.messages) {
         const auto size = font.measure(message);
         const float x = std::max(pad, (float(width) - size.x) * 0.5f);

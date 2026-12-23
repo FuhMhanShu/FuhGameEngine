@@ -274,9 +274,13 @@ die Figur ohne Leben entfernt wird (liegt 3 s). `arriveModel` läuft ebenso einm
 Erreichen des Ziels entfernt wird; `arriveDistance` setzt den Abstand, ab dem das Ziel gilt.
 
 `--style comic` legt im Bild „high“ Cel-Farbstufen und Konturen darüber (Comic-Pass von
-FuhGlGraphics); „standard“ bleibt unverändert.
+FuhGlGraphics); „standard“ bleibt unverändert. `--comic 40` nimmt nur 40 Prozent davon.
 
-`runtime::Daylight{level, rain}`: `rain` (0 bis 1) dunkelt ab und zeichnet Regenstreifen.
+`runtime::Daylight{level, rain, hour, clouds, storm}`: `rain` (0 bis 1) dunkelt ab und zeichnet
+Regenstreifen. Im Bild „high“ steuert der Player damit das `WeatherSystem` von FuhGlGraphics
+(`tools/player/play_weather.hpp`): Sonne und Mond nach `hour`, Sterne, Wolken und ihre Schatten, nasse
+Straßen, God Rays bei tiefer Sonne, Lens Flare; `storm` bringt Blitze mit passendem Donner. „standard“ zeigt nur
+Helligkeit, Regen und das Aufleuchten.
 
 `runtime::Lamp{at}` ist ein Licht an einer Platzierung, zum Beispiel eine Laterne: Farbe, Stärke, Höhe,
 Reichweite, Flackern. Mit `nightOnly` geht es in der Dämmerung an. Der Player zeigt die 40 nächsten.
@@ -291,6 +295,10 @@ Bild (z. B. Kiste öffnen, Fahne wehen).
 Ein natives Modul legt `runtime::StrategyView` und je Ziel ein `PickTarget` an
 (`<fuhgame/runtime/strategy_view.hpp>`). Der Player zeigt dann die freie Kamera
 (WASD, Q/E, Mausrad; Tab: Figur) und meldet Linksklicks als `Picked`.
+`tilt`, `turn` und `fov` setzen den Blick: 55° sieht nur Boden, bei etwa 18° ist auch der Himmel im Bild.
+Rechte Maustaste oder Bild auf/ab neigt, **C** wechselt zur steilen Übersicht und zurück. Nah am Boden
+stellt sich die Kamera von selbst steiler, damit sie über den Dächern bleibt. In dieser Ansicht steht
+das HUD als Leiste unten. `--pick view:NEIGUNG/DREHUNG/WINKEL` stellt den Blick für Tests ein.
 `--pick ID` prüft den Klickweg ohne Fenster. Offen: Editor-Play, Mehrfachauswahl, Touch.
 
 ## Grafikqualität im Player

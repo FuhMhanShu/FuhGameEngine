@@ -1,14 +1,17 @@
 #include "high_quality.hpp"
+#include "living_landscape.hpp"
 
 #include <fuhgl/gl/state.hpp>
 #include <fuhglgraphics/render/atmosphere.hpp>
+
+#include <fuhglgraphics/scene/effects.hpp>
 
 #include <algorithm>
 
 namespace fuhgame::host {
 using fuhglgraphics::render::Effect;
 
-bool HighQuality::create(int width, int height, bool comic, std::string& error) {
+bool HighQuality::create(int width, int height, float comic, std::string& error) {
     // Below 3.3 the deferred renderer drops every effect, tonemap included: too dark.
     if (!fuhgl::gl::version().atLeast(3, 3)) {
         error = "needs OpenGL 3.3";
@@ -22,17 +25,24 @@ bool HighQuality::create(int width, int height, bool comic, std::string& error) 
     height_ = height;
     for (const auto effect : {Effect::Tonemap, Effect::Taa, Effect::CsmShadows, Effect::ContactShadows,
                               Effect::Hbao, Effect::Bloom, Effect::Atmosphere,
-                              Effect::VegetationWind, Effect::ShadowCulling, Effect::Water})
+                              Effect::VegetationWind, Effect::Impostors, Effect::ShadowCulling, Effect::Water})
         renderer_.setEffectEnabled(effect, true);
-    renderer_.setEffectEnabled(Effect::ComicLook, comic);
+    comic_ = std::clamp(comic, 0.f, 1.f);
+    renderer_.setEffectEnabled(Effect::ComicLook, comic_ > 0.f);
     // Softer than the renderer defaults: at strategy distance those turn trees and walls black.
-    renderer_.comicLevels = 10.f;
-    renderer_.comicEdgeStrength = 1.f;
+    renderer_.comicLevels = 10.f + 90.f * (1.f - comic_) * (1.f - comic_);
+    renderer_.comicEdgeStrength = comic_;
     renderer_.comicEdgeThreshold = 0.16f;
-    renderer_.comicPlantInk = 0.2f;
+    renderer_.comicPlantInk = 0.2f * comic_;
     renderer_.comicInkFade = 30.f; // half-timbered walls have more lines than pixels from far away
     renderer_.comicKeepHue = true;
-    renderer_.comicSaturation = 1.27f;
+    renderer_.comicSaturation = 1.f + 0.27f * comic_;
+    // Rain: paving mirrors, plaster soaks, roofs drain; grass and leaves stay matt by their colour.
+    using fuhglgraphics::render::WetSurface;
+    renderer_.setWetSurface(0, WetSurface::porous());
+    renderer_.setWetSurface(SurfaceTextures::streetId, WetSurface::sealed());
+    renderer_.setWetSurface(SurfaceTextures::facadeId, {0.2f, 0.25f, 0.f});
+    renderer_.setWetSurface(SurfaceTextures::roofId, {0.6f, 0.35f, 0.f});
     renderer_.enableCsmShadows(4096, 4);
     renderer_.setShadowZRange(0.5f, 300.f);
     renderer_.shadowFilter = fuhgl::render::ShadowFilter::PoissonPcf;
@@ -43,12 +53,52 @@ bool HighQuality::create(int width, int height, bool comic, std::string& error) 
     return true;
 }
 
-void HighQuality::render(fuhgl::render::SceneView& view, fuhgl::Framebuffer* target) {
+void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuffer* target) {
+    auto& view = frame.view;
     if (view.width != width_ || view.height != height_) {
         width_ = view.width;
         height_ = view.height;
         renderer_.resize(width_, height_);
     }
+    for (const auto effect : {Effect::Sky, Effect::Lightning, Effect::CloudShadows, Effect::Wetness, Effect::LensFlare, Effect::Anamorphic})
+        renderer_.setEffectEnabled(effect, weather_ != nullptr);
+    if (weather_) {
+        renderer_.wetnessAmount = 0.f; // only what the weather brings
+        renderer_.atmosphere.ambientFromSky = true;
+        renderer_.atmosphere.sunIntensity = 3.f;
+        renderer_.atmosphere.aerialScale = 1.6f; // thin haze: the map must stay clear
+        renderer_.cloudShadows.strength = 0.55f;
+        // A real night would be black; the player has to see the map.
+        const float night = weather_->nightFactor(), cover = weather_->params().cloudCoverage;
+        const float grey = std::clamp((cover - 0.45f) / 0.25f, 0.f, 1.f);
+        renderer_.exposure = 1.2f * (1.f + 2.f * night) * (1.f + 0.9f * grey * (1.f - night)) / (1.f + 2.5f * weather_->lightningFlash()); // the eye is dazzled, no white screen
+        // Real sky light turns walls in the shade deep blue: take half of it and add a neutral light from
+        // above for what the ground reflects. At night it is cool and stronger under clouds, which hide the moon.
+        renderer_.atmosphere.ambientStrength = 0.55f;
+        if (view.lights.size() < std::size_t(fuhgl::render::kMaxLights)) {
+            const float day = 1.f - night;
+            const fuhgl::math::Vec3 color = fuhgl::math::Vec3{0.55f, 0.68f, 1.f} * (night * (0.07f + 0.09f * cover)) +
+                                            fuhgl::math::Vec3{1.04f, 1.f, 0.92f} * (day * 0.22f);
+            auto fill = fuhgl::render::Light::point(view.camera->eye() + fuhgl::math::Vec3{120.f, 400.f, 160.f}, color, 1.f, 4000.f);
+            fill.attenuationLinear = fill.attenuationQuadratic = 0.f;
+            view.lights.push_back(fill);
+        }
+        // Under clouds the air is grey, not blue.
+        renderer_.atmosphere.rayleigh = 1.f - 0.93f * grey;
+        renderer_.atmosphere.haze = 1.f + 7.f * grey;
+        // The weather decides when: rays at a low sun behind broken clouds, flares only with a visible sun.
+        fuhglgraphics::scene::EffectParams optics;
+        optics.godRayStrength = 0.09f; // more hides the map at sunrise
+        optics.lensFlareStrength = 0.2f;
+        optics.anamorphicStrength = 0.15f;
+        weather_->applyTo(optics);
+        renderer_.godRays.enabled = optics.godRayStrength > 0.01f;
+        renderer_.godRays.strength = optics.godRayStrength;
+        renderer_.lensFlareStrength = optics.lensFlareStrength;
+        renderer_.anamorphicStrength = optics.anamorphicStrength;
+        renderer_.wetnessPuddle = optics.wetnessPuddle;
+    } else {
+    renderer_.godRays.enabled = false;
     // The renderer's own sky ambient knows only the direction of the light: a high moon would be noon.
     auto& air = renderer_.atmosphere;
     air.ambientFromSky = false;
@@ -60,7 +110,9 @@ void HighQuality::render(fuhgl::render::SceneView& view, fuhgl::Framebuffer* tar
         sky = (sky * 0.35f + fuhgl::math::Vec3{1.04f, 1.f, 0.92f} * (0.65f * grey)) * 1.3f;
         view.ambient = view.ambient * (1.f - daylight_) + sky;
     }
-    renderer_.render(view);
+    }
+    renderer_.render(view, &frame.materialIds, &frame.castShadow, nullptr, nullptr, nullptr, nullptr, nullptr,
+                     &frame.subsurface, weather_);
     if (target) {
         renderer_.output().blitTo(*target, width_, height_, width_, height_, fuhgl::gl::GL_COLOR_BUFFER_BIT);
         target->bind();

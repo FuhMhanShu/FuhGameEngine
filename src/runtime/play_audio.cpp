@@ -266,6 +266,7 @@ bool PlayAudio::build(const std::filesystem::path& projectRoot, const project::M
     sources_ = std::move(built);
     soundscape_ = std::move(soundscape);
     ambience_ = world.ambience;
+    levelStorm_ = ambience_ && ambience_->weather == "storm";
     waters_ = std::move(waters);
     watched_ = std::move(watched);
     deviceRate_ = rate;
@@ -312,10 +313,15 @@ std::size_t PlayAudio::reloadChanged() {
     return replaced;
 }
 
-void PlayAudio::setSky(float day, float rain) {
+void PlayAudio::setSky(float day, float rain, float storm) {
     if (!ambience_) return;
     ambience_->timeOfDay = 19.0 - 5.0 * std::clamp(double(day), 0.0, 1.0) + (day < 0.3f ? 4.0 : 0.0); // birds by day, crickets at night
-    if (ambience_->weather != "storm") ambience_->weather = rain > 0.3f ? "rain" : "clear";
+    if (!levelStorm_) ambience_->weather = storm > 0.4f ? "storm" : rain > 0.3f ? "rain" : "clear";
+}
+
+void PlayAudio::strike(float metres) {
+    shownStrikes_ = true;
+    if (soundscape_) soundscape_->strike(metres);
 }
 
 void PlayAudio::update(const PlayObjects& objects, const physics::CollisionWorld& world, math::Vec3 playerFeet,
@@ -352,7 +358,7 @@ void PlayAudio::update(const PlayObjects& objects, const physics::CollisionWorld
             if (dx * dx + dy * dy + dz * dz < water.maxDistance * water.maxDistance) near.push_back(water);
         }
         soundscape_->setWaters(near);
-        if (ambience_ && ambience_->weather == "storm") {
+        if (ambience_ && ambience_->weather == "storm" && !shownStrikes_) {
             strikeTimer_ -= std::max(0.f, seconds);
             if (strikeTimer_ <= 0.f) {
                 ++strikeCount_;

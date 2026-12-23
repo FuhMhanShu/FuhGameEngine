@@ -1,6 +1,8 @@
 #pragma once
 
 #include <fuhglgraphics/render/deferred_renderer.hpp>
+#include <fuhglgraphics/scene/scene.hpp>
+#include <fuhglgraphics/weather/weather.hpp>
 #include <fuhgl/render/scene.hpp>
 #include <fuhgl/gl/framebuffer.hpp>
 
@@ -14,24 +16,28 @@ namespace fuhgame::host {
 /// Needs OpenGL 3.3; create() fails below, the caller then stays on "standard".
 class HighQuality {
 public:
-    /// `comic`: cel colour steps and ink outlines as the last pass.
-    bool create(int width, int height, bool comic, std::string& error);
+    /// `comic` 0..1: colour steps and ink outlines as the last pass, 0 = off.
+    bool create(int width, int height, float comic, std::string& error);
+    /// Sun, moon, stars, clouds, wet ground and lightning of the next pictures (null = plain sky);
+    /// `seconds` moves the clouds. Replaces the sun, ambient light and daylight of the view.
+    void setWeather(const fuhglgraphics::weather::WeatherSystem* weather, float seconds) { weather_ = weather; renderer_.skyTime = seconds; }
     /// Instanced plants drawn with the next pictures (null = none); they must outlive render().
     void setPlants(const std::vector<fuhglgraphics::render::InstanceBatch*>* batches) { renderer_.setInstanceBatches(batches); }
     /// Rivers and lakes of the next pictures (null = none); they must outlive render().
     void setWater(const std::vector<fuhglgraphics::water::FlowWaterItem>* items) { renderer_.setFlowWater(items); }
     /// Daylight of the next pictures: 1 = noon .. 0 = night. Dims the sky, which otherwise takes the
     /// moon for the sun, and colours the rim light of the comic look.
-    void setDaylight(float brightness, fuhgl::math::Vec3 rim) { daylight_ = brightness; renderer_.comicRimColor = rim; }
+    void setDaylight(float brightness, fuhgl::math::Vec3 rim) { daylight_ = brightness; renderer_.comicRimColor = rim * comic_; }
     /// Wind that bends the plants: m/s and the direction it blows toward (radians, 0 = +Z).
     void setWind(float speed, float direction) { renderer_.vegetationWind.speed = speed; renderer_.vegetationWind.direction = direction; }
-    /// Renders `view` and copies the picture into `target` (null = the window).
-    void render(fuhgl::render::SceneView& view, fuhgl::Framebuffer* target);
+    /// Renders `frame` and copies the picture into `target` (null = the window).
+    void render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuffer* target);
 
 private:
     fuhglgraphics::render::DeferredRenderer renderer_;
     int width_ = 0, height_ = 0;
-    float daylight_ = 1.f;
+    float daylight_ = 1.f, comic_ = 0.f;
+    const fuhglgraphics::weather::WeatherSystem* weather_ = nullptr;
 };
 
 } // namespace fuhgame::host

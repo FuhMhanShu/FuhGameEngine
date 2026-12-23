@@ -15,6 +15,9 @@ namespace fuhgame::runtime {
 struct StrategyView {
     std::string focus;    ///< placement the camera looks at first
     float distance = 40.f;
+    float tilt = 55.f;    ///< degrees the camera looks down; about 25 or less shows the sky
+    float turn = 0.f;     ///< degrees around the focus; 0 looks towards -Z (north)
+    float fov = 45.f;     ///< vertical, degrees
 };
 
 /// A spot that can be clicked: the position of a placement of the level.
@@ -32,19 +35,27 @@ struct Picked {
 class StrategyCamera final : public fuhgl::Camera {
 public:
     void start(fuhgl::math::Vec3 focus, float distance) noexcept;
+    /// Angles in degrees, see StrategyView. start() keeps them.
+    void setAngles(float tilt, float turn, float fov) noexcept;
     /// Move the focus on the ground; `right` and `forward` in metres as seen on screen.
     void pan(float right, float forward) noexcept;
     void zoom(float steps) noexcept;    ///< positive = closer
     void rotate(float radians) noexcept;
+    void tilt(float radians) noexcept;  ///< positive = steeper
+    /// Glides between the chosen tilt and a steep view of the map.
+    void toggleOverview() noexcept { overview_ = !overview_; }
+    /// The focus follows the ground.
+    void setFocusHeight(float y) noexcept { focus_.y = y; }
+    float elevation() const noexcept;   ///< radians; steeper when close, to stay above the roofs
     fuhgl::math::Vec3 focus() const noexcept { return focus_; }
     float distance() const noexcept { return distance_; }
 
     fuhgl::math::Mat4 view() const override;
     fuhgl::math::Mat4 projection(float aspect) const override;
     fuhgl::math::Vec3 eye() const override;
-    void update(float) override {}
-    float zNear() const override { return 0.5f; }
-    float zFar() const override { return 1000.f; }
+    void update(float seconds) override;
+    float zNear() const override { return 1.f; }
+    float zFar() const override { return 5000.f; } // hills on the horizon
 
     /// Direction of the ray through a point of the view; x and y from 0 to 1,
     /// origin top left. Normalized coordinates make it independent of HiDPI.
@@ -56,6 +67,10 @@ private:
     fuhgl::math::Vec3 focus_{};
     float distance_ = 40.f;
     float yaw_ = 0.f;
+    float tilt_ = 0.9599311f; // 55 degrees
+    float fov_ = 0.7853982f;  // 45 degrees
+    float steep_ = 0.f;       // 0 = tilt_ .. 1 = overview
+    bool overview_ = false;
 };
 
 struct PickSphere {
