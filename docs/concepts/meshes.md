@@ -95,6 +95,31 @@ Modellcode, nur Einträge in `meshes` und ein Prefab mit `npc.agent`. Der Player
 beim Levelstart; steht eines schon im Level, erst wenn das Modul es verlangt. Bei neuen Figuren die Schrittlänge (`stride`) selbst angeben.
 Beispiel: Runner und Tank in FuhTowerDefense.
 
+## Modulmodelle in Bauansicht und Spieltest
+
+![Burg, Kiste und Laternen aus FuhTowerDefense in der Bauansicht](../images/tutorial/module-models-build.png)
+
+**Bauansicht:** Der Editor zeichnet jedes `runtime::Prop`, das ein Modul beim Spielstart anlegt, an seiner Platzierung.
+Du kannst das Modell anklicken, verschieben und drehen. Dafür laufen die Systeme des Moduls nach jeder Änderung
+einen Tick lang auf einer Wegwerf-Kopie des Levels (`Session::moduleProps`); Projekt und Dokument bleiben unberührt.
+Props, die ein Modul erst später anlegt, fehlen. Platzierungen ohne Modell behalten ihren Würfel.
+
+![Zombies im Editor-Spieltest](../images/tutorial/module-models-play.png)
+
+**Spieltest:** `runtime::ModuleScene` führt `SpawnRequest`, `DespawnRequest`, `VariableRequest`, `SpendRequest` und
+`Attacker` aus wie der Player. Figuren laufen mit ihrem Modell, Türme drehen sich und schießen, Besiegte fallen um.
+Legt das Modul eine `StrategyView` an, startet der Editor in dieser Kamera:
+
+| Eingabe | Wirkung |
+| --- | --- |
+| Klick | wählt ein `PickTarget` (`Picked`) |
+| WASD, Ziehen, Mausrad | schieben, drehen und neigen, zoomen |
+| Buchstabentasten | gehen als `Command` an das Modul, in FuhTowerDefense etwa N |
+| C | zur Figur und zurück |
+
+Per Konsole oder MCP: `game_step {"ticks":60,"key":"n"}` und `game_step {"ticks":5,"pick":"tower-slot-1"}`. `game_state` nennt
+unter `moduleModels` die gezeigten Modelle, erschienene und entfernte Figuren und Probleme.
+
 ## Grenzen
 
 - Formänderungen ohne Knochen (Morph Targets, in Blender „Shape Keys“) und Skelette mit mehr als 256 Knochen
@@ -103,4 +128,6 @@ Beispiel: Runner und Tank in FuhTowerDefense.
 - Zusammengehörige Meshes ändert man einzeln, zum Beispiel `zombie`, `zombie-attack` und `zombie-death`.
 - „Größe“ ändert nur das Aussehen, nicht Reichweiten oder Laufwege. Platzierte Meshes stoßen als Kasten an.
 - Draco-komprimierte Dateien und einzelne Punkte verschieben gehen nicht. Dafür Blender benutzen und neu importieren.
-- Im Editor-Spieltest erscheinen Modelle aus dem Spielmodul weiterhin nicht, nur platzierte Meshes.
+- Bauansicht und Editor-Spieltest zeigen Modulmodelle ohne Detailstufen und Relieftextur. `runtime::Model`, `Lamp` und
+  `Daylight` (Tageszeit, Wetter) zeigt nur der Player.
+- Anders als der Player räumt der Editor Pflanzen rund um Platzierungen nicht weg, sie können Modelle verdecken.

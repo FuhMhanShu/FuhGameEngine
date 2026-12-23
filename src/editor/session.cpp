@@ -175,6 +175,7 @@ struct Session::Runtime {
     std::vector<PlacedPeriodProp> props;
     std::vector<PlacedGameObject> games;
     std::vector<PlacedNpc> npcs;
+    std::optional<std::vector<fuhgame::runtime::ModelVisual>> moduleProps; ///< filled by moduleProps()
 };
 /// One undoable project edit: complete before/after snapshots of the level
 /// document and manifest (no runtime handles), plus the selection at both
@@ -394,6 +395,32 @@ const scene::Node* Session::anchor(const std::string& id) const {
 const std::vector<PlacedPeriodProp>& Session::periodProps() const {
     static const std::vector<PlacedPeriodProp> none;
     return runtime_ ? runtime_->props : none;
+}
+std::shared_ptr<const ModelMesh> Session::meshNamed(const std::string& id) const {
+    std::string problem;
+    return runtime_ && !id.empty() ? meshLibrary_.find(root_, manifest_, id, problem) : nullptr;
+}
+const std::vector<fuhgame::runtime::ModelVisual>& Session::moduleProps() const {
+    static const std::vector<fuhgame::runtime::ModelVisual> none;
+    if (!runtime_ || !hasNativeModules(manifest_)) return none;
+    if (runtime_->moduleProps) return *runtime_->moduleProps;
+    auto& found = runtime_->moduleProps.emplace();
+    // A copy of its own: the systems may change and create anything in their registry.
+    ComponentSchemas schemas;
+    SceneComponentFactories factories;
+    fuhglgraphics::assets::AssetDatabase database;
+    NativeModuleRun modules;
+    entity::Registry registry;
+    scene::Node graph{"module-preview"};
+    entity::SceneBindings bindings{registry};
+    LevelInstance instance;
+    std::string problem;
+    if (registerSceneTransform(schemas, factories, problem) && registerPeriodProp(schemas, problem) &&
+        registerGameComponents(schemas, problem) && modules_.activate(manifest_, schemas, modules, problem) &&
+        instantiateLevel(level_, manifest_, generators_, schemas, root_, database, factories, bindings, graph, instance, problem) &&
+        modules.step(registry, fuhgame::runtime::PlaySession::fixedStep, problem))
+        fuhgame::runtime::collectProps(registry, fuhgame::runtime::moduleAnchors(placements_), found);
+    return found;
 }
 const std::vector<PlacedGameObject>& Session::gameObjects() const {
     static const std::vector<PlacedGameObject> none;
@@ -1815,11 +1842,19 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
                     {"placement", stringValue(all[i].placement)}, {"text", stringValue(all[i].text)}}));
             result.obj["messages"] = std::move(messages);
         }
-        if (const auto* npcs = play_.npcs(); npcs && npcs->count()) {
+        if (const auto* scene = play_.moduleScene(); scene && hasNativeModules(manifest_)) {
+            auto problems = arrayValue();
+            for (const auto& text : scene->problems()) problems.arr.push_back(stringValue(text));
+            result.obj["moduleModels"] = object({{"shown", numberValue(double(scene->visuals().size()))},
+                {"spawned", numberValue(double(scene->spawned()))}, {"removed", numberValue(double(scene->removed()))},
+                {"problems", std::move(problems)}});
+        }
+        if (const auto* npcs = play_.npcs(); npcs && npcs->present()) {
             auto list = arrayValue();
             const auto round2 = [](float v) { return numberValue(std::round(double(v) * 100.0) / 100.0); };
             for (std::size_t i = 0; i < npcs->count(); ++i) {
                 const auto& a = npcs->agent(i);
+                if (a.removed) continue;
                 auto feet = arrayValue();
                 feet.arr = {round2(a.feet.x), round2(a.feet.y), round2(a.feet.z)};
                 list.arr.push_back(object({{"placement", stringValue(a.placement)}, {"behavior", stringValue(a.npc.behavior)},
@@ -1962,7 +1997,7 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
     } else if (tool == "game_step") {
         for (const auto& member : args.obj)
             if (member.first != "ticks" && member.first != "move" && member.first != "jump" && member.first != "interact" &&
-                member.first != "item")
+                member.first != "item" && member.first != "key" && member.first != "pick")
                 return fail(error, "game_step: unknown argument " + member.first);
         const auto& ticks = args.at("ticks");
         if (!ticks.isNumber() || std::trunc(ticks.number) != ticks.number || ticks.number < 1 || ticks.number > 600)
@@ -1988,6 +2023,16 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
             if (!item.isNumber() || std::trunc(item.number) != item.number || item.number < 1 || item.number > 9)
                 return fail(error, "game_step: item must be a use key 1..9");
             input.itemKey = int(item.number);
+        }
+        if (args.contains("key")) {
+            const auto& key = args.at("key");
+            if (!key.isString() || key.str.size() != 1 || key.str[0] < 'a' || key.str[0] > 'z')
+                return fail(error, "game_step: key must be one letter a..z");
+            if (!play_.moduleCommand("key." + key.str, error)) return false;
+        }
+        if (args.contains("pick")) {
+            if (!args.at("pick").isString()) return fail(error, "game_step: pick must be a placement ID");
+            if (!play_.pickTarget(args.at("pick").str, error)) return false;
         }
         // Single-stepping is how a paused game is advanced; it works either way.
         for (int i = 0; i < int(ticks.number); ++i) {

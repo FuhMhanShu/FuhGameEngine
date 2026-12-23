@@ -1,0 +1,192 @@
+#include <fuhgame/runtime/module_scene.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace fuhgame::runtime {
+using fuhgl::math::Vec3;
+namespace {
+// Same timing as the Player: a death lies a while, a blow at the goal ends with its clip.
+constexpr float deathPlay = 0.8f, deathStay = 3.f, strikePlay = 1.2f, turretCycle = 0.6f;
+constexpr std::size_t maxProblems = 32;
+}
+
+ModuleAnchors moduleAnchors(const std::vector<project::LevelPlacement>& placements) {
+    ModuleAnchors anchors;
+    for (const auto& placement : placements) {
+        const auto& t = placement.transform;
+        anchors[placement.id] = {{float(t.translation[0]), float(t.translation[1]), float(t.translation[2])},
+                                 fuhgl::math::radians(float(t.rotationDegrees[1]))};
+    }
+    return anchors;
+}
+
+std::size_t visualFrame(const ModelVisual& visual, std::size_t frames, float stride) noexcept {
+    if (frames < 2) return 0;
+    if (visual.clip == ModelVisual::Clip::Frame) return std::min(visual.frame, frames - 1);
+    if (visual.clip == ModelVisual::Clip::Once)
+        return std::min(frames - 1, std::size_t(std::max(0.f, visual.progress) * float(frames)));
+    if (stride <= 0.f) return 0;
+    const float phase = visual.progress / stride;
+    return std::size_t((phase - std::floor(phase)) * float(frames)) % frames;
+}
+
+void collectProps(entity::Registry& registry, const ModuleAnchors& anchors, std::vector<ModelVisual>& output) {
+    registry.each<Prop>([&](entity::Entity, Prop& prop) {
+        const auto anchor = anchors.find(prop.at);
+        if (anchor == anchors.end() || prop.model.empty()) return;
+        ModelVisual visual;
+        visual.placement = prop.at;
+        visual.model = prop.model;
+        visual.position = anchor->second.position;
+        visual.yaw = anchor->second.yaw;
+        visual.frame = prop.frame;
+        output.push_back(std::move(visual));
+    });
+}
+
+void ModuleScene::clear() { *this = ModuleScene{}; }
+
+const std::string& ModuleScene::modelOf(const std::string& npc) const noexcept {
+    static const std::string none;
+    const auto found = figures_.find(npc);
+    return found == figures_.end() ? none : found->second.model;
+}
+
+void ModuleScene::problem(std::string text) {
+    if (problems_.size() < maxProblems && std::find(problems_.begin(), problems_.end(), text) == problems_.end())
+        problems_.push_back(std::move(text));
+}
+
+void ModuleScene::applySpawns(entity::Registry& registry, NpcAgents& npcs, GameLogic& logic, const ModuleAnchors& anchors,
+                              const Blueprint& blueprint, Tick& tick) {
+    std::vector<SpawnRequest> spawns;
+    std::vector<DespawnRequest> despawns;
+    std::vector<VariableRequest> variables;
+    takeSpawnRequests(registry, spawns, despawns, variables);
+    for (const auto& request : variables)
+        if (!logic.addLater(request.variable, request.add)) problem("Unknown variable " + request.variable);
+    applySpending(registry, logic);
+    for (const auto& name : npcs.takeArrivals()) registry.emplace<Arrived>(registry.create(), Arrived{name});
+
+    for (const auto& request : despawns) {
+        for (std::size_t i = 0; i < npcs.count(); ++i) {
+            const auto& agent = npcs.agent(i);
+            if (agent.removed || agent.placement != request.id) continue;
+            const auto found = figures_.find(request.id);
+            if (agent.health <= 0.f) ++tick.defeats;
+            if (found == figures_.end()) break;
+            const bool arrived = !agent.route.empty() && agent.routeLeg == agent.route.size();
+            const bool fell = agent.health <= 0.f && !found->second.death.empty();
+            if (fell || (arrived && !found->second.strike.empty())) {
+                Remains remains;
+                remains.visual.placement = request.id;
+                remains.visual.model = fell ? found->second.death : found->second.strike;
+                remains.visual.position = agent.feet;
+                remains.visual.yaw = agent.yaw;
+                remains.visual.clip = ModelVisual::Clip::Once;
+                remains.play = fell ? deathPlay : strikePlay;
+                remains.stay = fell ? deathStay : strikePlay;
+                remains_.push_back(std::move(remains));
+            }
+            break;
+        }
+        figures_.erase(request.id);
+        if (npcs.remove(request.id)) ++removed_;
+        else problem("Cannot remove unknown NPC " + request.id);
+    }
+
+    for (const auto& request : spawns) {
+        std::string error;
+        const auto refuse = [&] { problem("Cannot spawn " + request.asset + ": " + error); };
+        const auto anchor = anchors.find(request.at);
+        if (anchor == anchors.end()) { error = "unknown placement " + request.at; refuse(); continue; }
+        auto known = blueprints_.find(request.asset);
+        if (known == blueprints_.end()) {
+            project::PlacedNpc made;
+            if (!blueprint || !blueprint(request.asset, made, error)) { refuse(); continue; }
+            known = blueprints_.emplace(request.asset, std::move(made)).first;
+        }
+        auto placed = known->second;
+        placed.placement = request.id;
+        placed.origin = anchor->second.position;
+        std::vector<Vec3> route;
+        for (const auto& id : request.route) {
+            const auto goal = anchors.find(id);
+            if (goal == anchors.end()) error = "unknown route point " + id;
+            else route.push_back(goal->second.position);
+        }
+        std::size_t slot = 0;
+        if (route.size() != request.route.size() || !npcs.add(placed, slot, error, std::move(route))) { refuse(); continue; }
+        ++spawned_;
+        npcs.setHealth(slot, request.health);
+        if (request.arriveDistance > 0.f) npcs.setArriveDistance(slot, request.arriveDistance);
+        figures_[request.id] = {request.model, request.deathModel, request.arriveModel, npcs.agent(slot).feet, 0.f};
+    }
+}
+
+ModuleScene::Tick ModuleScene::step(entity::Registry& registry, NpcAgents& npcs, GameLogic& logic, const ModuleAnchors& anchors,
+                                    const Blueprint& blueprint, float seconds) {
+    Tick tick;
+    applySpawns(registry, npcs, logic, anchors, blueprint, tick);
+    runAttacks(registry, npcs, [&](const std::string& id, Vec3& at) {
+        const auto found = anchors.find(id);
+        if (found == anchors.end()) return false;
+        at = found->second.position;
+        return true;
+    }, seconds, shots_);
+    tick.shots = shots_.size();
+
+    visuals_.clear();
+    collectProps(registry, anchors, visuals_);
+    for (const auto& shot : shots_) {
+        const auto aim = shot.to - shot.from;
+        turrets_[shot.at] = {std::atan2(-aim.x, -aim.z), -seconds}; // starts with its first frame below
+    }
+    registry.each<Attacker>([&](entity::Entity, Attacker& attacker) {
+        const auto anchor = anchors.find(attacker.at);
+        if (anchor == anchors.end()) return;
+        ModelVisual tower;
+        tower.placement = attacker.at;
+        tower.model = attacker.model; // empty: the host draws a plain tower
+        tower.position = anchor->second.position;
+        visuals_.push_back(tower);
+        if (attacker.turret.empty()) return;
+        auto& turret = turrets_.emplace(attacker.at, Turret{0.f, turretCycle}).first->second;
+        turret.time = std::min(turret.time + seconds, turretCycle);
+        ModelVisual top = tower;
+        top.model = attacker.turret;
+        top.position.y += attacker.turretHeight;
+        top.yaw = turret.yaw;
+        top.clip = ModelVisual::Clip::Once;
+        top.progress = turret.time < turretCycle ? turret.time / turretCycle : 0.f; // rests in its first frame
+        visuals_.push_back(std::move(top));
+    });
+    for (std::size_t i = 0; i < npcs.count(); ++i) {
+        const auto& agent = npcs.agent(i);
+        const auto found = agent.removed ? figures_.end() : figures_.find(agent.placement);
+        if (found == figures_.end()) continue;
+        auto& figure = found->second;
+        figure.walked += std::min(fuhgl::math::length(agent.feet - figure.feet), 1.f);
+        figure.feet = agent.feet;
+        if (figure.model.empty()) continue;
+        ModelVisual visual;
+        visual.placement = agent.placement;
+        visual.model = figure.model;
+        visual.position = agent.feet;
+        visual.yaw = agent.yaw;
+        visual.clip = ModelVisual::Clip::Walk;
+        visual.progress = figure.walked;
+        visuals_.push_back(std::move(visual));
+    }
+    for (auto& remains : remains_) {
+        remains.time += seconds;
+        remains.visual.progress = remains.time / remains.play;
+        if (remains.time < remains.stay) visuals_.push_back(remains.visual);
+    }
+    remains_.erase(std::remove_if(remains_.begin(), remains_.end(), [](const Remains& r) { return r.time >= r.stay; }), remains_.end());
+    return tick;
+}
+
+} // namespace fuhgame::runtime

@@ -286,11 +286,13 @@ Json toolCatalog() {
         {"minItems", numberValue(2)}, {"maxItems", numberValue(2)}});
     add("game_step", "Advance the play run by fixed 1/60 s ticks with world X/Z movement, an optional jump, an optional "
         "interact (E on the first tick: opens or closes the nearest dungeon door in reach and is \"use\" for zone_use rules) "
-        "and an optional item use key 1..9 (the k-th usable item, item_use rules). Works while paused. A level_load rule "
+        "and an optional item use key 1..9 (the k-th usable item, item_use rules). For native modules: key presses a letter key, "
+        "pick clicks a place the module made clickable (placement ID). Works while paused. A level_load rule "
         "switches levels: another level is opened in the editor from disk (refused with unsaved changes).",
         schema(obj({{"ticks", obj({{"type", str("integer")}, {"minimum", numberValue(1)}, {"maximum", numberValue(600)}})},
             {"move", move}, {"jump", obj({{"type", str("boolean")}})}, {"interact", obj({{"type", str("boolean")}})},
-            {"item", obj({{"type", str("integer")}, {"minimum", numberValue(1)}, {"maximum", numberValue(9)}})}}), arr({str("ticks")})));
+            {"item", obj({{"type", str("integer")}, {"minimum", numberValue(1)}, {"maximum", numberValue(9)}})},
+            {"key", obj({{"type", str("string")}, {"pattern", str("^[a-z]$")}})}, {"pick", id}}), arr({str("ticks")})));
     add("game_joint_servo", "Set position servo and optional trigger rules in the running/paused game only. Replaces live velocity motor; null disables servo. Targets must respect joint limits.", setServo);
     add("game_joint_slider_motor", "Change a running or paused slider motor without altering the level or zero position. null disables; zero speed brakes.", setSliderMotor);
     add("game_joint_motor", "Change a live hinge motor in the running or paused game by ID, without changing the saved level or reference angle. null disables; zero speed brakes.", setMotor);

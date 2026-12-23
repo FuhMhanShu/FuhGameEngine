@@ -26,7 +26,8 @@ struct NativeComponent {
 /// between queries. It must not modify/destroy engine-managed entities or
 /// components, reenter the host, or retain transient registry references.
 /// Stateful callbacks are copied for each activation: keep per-run state in
-/// ECS components, not shared captures or global variables.
+/// ECS components, not shared captures or global variables. For the build view the
+/// editor runs one tick on a throwaway copy of the level to find the `runtime::Prop`s.
 struct NativeSystem {
     entity::SystemInfo info;
     entity::SystemSchedule::Callback callback;

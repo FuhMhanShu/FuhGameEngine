@@ -232,14 +232,14 @@ Deutsche Oberfläche mit Szene, Bausteinen, 3D-Ansicht, Reitern für Objekt, Wel
 ## NPCs zur Laufzeit (TD-02, erster Teil)
 
 Ein natives Modul legt eine eigene Entity mit `runtime::SpawnRequest` oder `DespawnRequest`
-an (`<fuhgame/runtime/spawn.hpp>`), der Player führt das nach dem Tick aus. Offen: Editor-Play,
+an (`<fuhgame/runtime/spawn.hpp>`), Player und [Editor-Spieltest](concepts/meshes.md#modulmodelle-in-bauansicht-und-spieltest) führen das nach dem Tick aus. Offen:
 andere Objekte als NPCs, Rückmeldung an das Modul.
 
 ## Laufwege und Spielwerte (TD-04, erster Teil)
 
 `SpawnRequest::route` nennt Ziele in Reihenfolge; am Ende meldet der Player `Arrived`.
 `VariableRequest` ändert eine Regelvariable (z. B. `game.lives`). `--ticks N` simuliert
-N Ticks ohne Fenster. Offen: dynamische Hindernisse, alternative Wege, Editor-Play.
+N Ticks ohne Fenster. Offen: dynamische Hindernisse, alternative Wege.
 
 ## Angriffe (TD-05, erster Teil)
 
@@ -267,7 +267,7 @@ drei [Detailstufen](concepts/lod.md) je Bild. Mehrere `frames` sind eine Animati
 mit `stride > 0` läuft sie einmal je `stride` Meter Weg. Skelett und Skinning liefert
 `fuhgl::render::sculpt` (FuhGLCore). `Attacker::turret` nennt ein zweites Modell auf dem Turm
 (`turretHeight` Meter hoch): Es dreht sich zum Ziel und spielt seine Bilder je Treffer
-einmal (0,6 s). Offen: andere Zeit-Animationen, Editor-Play.
+einmal (0,6 s). Offen: andere Zeit-Animationen.
 
 `SpawnRequest::deathModel` nennt ein Modell, dessen Bilder an der Stelle einmal laufen, wenn
 die Figur ohne Leben entfernt wird (liegt 3 s). `arriveModel` läuft ebenso einmal, wenn sie nach
@@ -299,7 +299,7 @@ Ein natives Modul legt `runtime::StrategyView` und je Ziel ein `PickTarget` an
 Rechte Maustaste oder Bild auf/ab neigt, **C** wechselt zur steilen Übersicht und zurück. Nah am Boden
 stellt sich die Kamera von selbst steiler, damit sie über den Dächern bleibt. In dieser Ansicht steht
 das HUD als Leiste unten. `--pick view:NEIGUNG/DREHUNG/WINKEL` stellt den Blick für Tests ein.
-`--pick ID` prüft den Klickweg ohne Fenster. Offen: Editor-Play, Mehrfachauswahl, Touch.
+`--pick ID` prüft den Klickweg ohne Fenster. Im Editor-Spieltest gilt dieselbe Kamera. Offen: Mehrfachauswahl, Touch.
 
 ## Grafikqualität im Player
 

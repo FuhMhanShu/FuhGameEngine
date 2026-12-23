@@ -94,6 +94,12 @@ public:
                         fuhglgraphics::io::Json& result, std::string& error);
     /// Bodies and trigger zones (physics.body, trigger.zone) of the current document.
     const std::vector<project::PlacedGameObject>& gameObjects() const;
+    /// Models the native modules put on placements when the game starts (`runtime::Prop`), for the build
+    /// view. Found by running one tick of their systems on a throwaway copy of the level, at the first
+    /// call after each document change; nothing of it reaches the document. Empty while a module fails.
+    const std::vector<runtime::ModelVisual>& moduleProps() const;
+    /// The mesh a module names, with the project's changes; null when there is none.
+    std::shared_ptr<const project::ModelMesh> meshNamed(const std::string& id) const;
     /// NPCs ("npc.agent") of the current document at their rest pose.
     const std::vector<project::PlacedNpc>& npcs() const;
 
