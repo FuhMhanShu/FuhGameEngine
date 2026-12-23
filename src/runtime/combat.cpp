@@ -31,7 +31,6 @@ float Projectile::pitch() const noexcept {
 void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlacement& locate, float seconds,
                 std::vector<Shot>& shots, std::vector<Impact>* impacts) {
     shots.clear();
-    if (impacts) impacts->clear();
     std::vector<std::string> defeated; // no structural edits during each()
     std::vector<Hurt> hurt;
     const auto hit = [&](const NpcAgents::Agent& agent, const Attacker& by) {
@@ -50,6 +49,23 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
     };
 
     std::vector<entity::Entity> landed;
+    registry.each<Blast>([&](entity::Entity entity, Blast& blast) {
+        landed.push_back(entity);
+        Vec3 at;
+        if (!locate(blast.at, at)) return;
+        Attacker by;
+        by.splash = blast.radius;
+        by.damage = blast.damage;
+        by.impact = blast.impact;
+        land(at, {}, by);
+    });
+    registry.each<Strike>([&](entity::Entity entity, Strike& strike) {
+        landed.push_back(entity);
+        Attacker by;
+        by.damage = strike.damage;
+        for (std::size_t i = 0; i < npcs.count(); ++i)
+            if (const auto& agent = npcs.agent(i); !agent.removed && agent.health > 0.f && agent.placement == strike.id) hit(agent, by);
+    });
     registry.each<Projectile>([&](entity::Entity entity, Projectile& flying) {
         flying.time += seconds;
         if (!flying.target.empty())

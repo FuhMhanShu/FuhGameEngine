@@ -1,6 +1,7 @@
 // TD-05 (first slice): a tower defeats a zombie, without a window.
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgame/runtime/combat.hpp>
+#include <fuhgame/runtime/module_bodies.hpp>
 #include <fuhgame/runtime/obstacles.hpp>
 #include <fuhgame/physics/collision_world.hpp>
 
@@ -67,6 +68,7 @@ int main() {
     const auto run = [&](int ticks) {
         for (int i = 0; i < ticks; ++i) {
             npcs.tick(collision, {0.f, 0.f, 30.f}, 0.3f, 1.8f, 1.f / 60.f, {}, touches);
+            impacts.clear();
             runtime::runAttacks(registry, npcs, locate, 1.f / 60.f, shots, &impacts);
             shot += int(shots.size());
             landed += int(impacts.size());
@@ -152,5 +154,58 @@ int main() {
     float health = -1.f;
     field.each<runtime::Hurt>([&](entity::Entity, runtime::Hurt& event) { if (event.id == "thrower") health = event.health; });
     check(health == 8.f, "reports the health left");
+
+    // A boulder rolls over two walkers, hits each once, sets off a barrel and ends at a wall.
+    npcs.clear();
+    check(npcs.build({}, collision, error, {{-20.f, 0.f, 0.f}, {20.f, 0.f, 0.f}}), "fifth grid");
+    entity::Registry slope;
+    const auto here = [](const std::string& id, fuhgl::math::Vec3& at, float& yaw) {
+        yaw = id == "ramp" ? -1.5707963f : 0.f; // its front (-Z) looks along +X
+        at = {id == "ramp" ? -15.f : id == "barrel" ? 4.f : id == "second" ? 8.f : 14.f, 0.f, 0.f};
+        return id != "nowhere";
+    };
+    const runtime::LocatePlacement flatHere = [&](const std::string& id, fuhgl::math::Vec3& at) { float yaw; return here(id, at, yaw); };
+    npcs.setObstacle("wall", {14.f, 0.f, 0.f}, 0.5f, 5.f, 0.f);
+    const auto stands = [&](const char* name, float x, float z) {
+        std::size_t index = 0;
+        placed.placement = name;
+        placed.origin = {x, 0.f, z};
+        check(npcs.add(placed, index, error), name);
+        npcs.setHealth(index, 10.f);
+        return index;
+    };
+    const auto one = stands("one", -8.f, 0.3f), two = stands("two", -4.f, -0.5f), aside = stands("aside", -4.f, 4.f), far2 = stands("late", 8.5f, 2.f);
+    const auto boulder = slope.create();
+    runtime::Body rolling;
+    rolling.at = "ramp"; rolling.offset = {0.f, 1.f, 0.f}; rolling.velocity = {0.f, 0.f, -10.f}; rolling.damage = 6.f;
+    rolling.settings.shape = physics::BodyShape::Ball; rolling.settings.halfExtents = {1.f, 1.f, 1.f}; rolling.settings.mass = 800.f;
+    slope.emplace<runtime::Body>(boulder, rolling);
+    const auto barrel = slope.create(), second = slope.create();
+    slope.emplace<runtime::Sensor>(barrel, runtime::Sensor{"barrel", 0.5f});
+    slope.emplace<runtime::Sensor>(second, runtime::Sensor{"second", 0.5f});
+    runtime::ModuleBodies moving;
+    impacts.clear();
+    int blasts = 0;
+    for (int i = 0; i < 360 && !slope.get<runtime::Body>(boulder)->done; ++i) {
+        moving.update(slope, npcs, collision, here, 1.f / 60.f, impacts);
+        runtime::runAttacks(slope, npcs, flatHere, 1.f / 60.f, shots, &impacts);
+        if (blasts == 0 && slope.get<runtime::Sensor>(barrel)->hit) {
+            check(!slope.get<runtime::Sensor>(second)->hit, "the second barrel waits for the blast");
+            slope.emplace<runtime::Blast>(slope.create(), runtime::Blast{"barrel", 5.f, 3.f, "fire"});
+            ++blasts;
+            moving.update(slope, npcs, collision, here, 1.f / 60.f, impacts);
+            check(slope.get<runtime::Sensor>(second)->hit, "a blast sets off the next one");
+        }
+    }
+    const auto& end = *slope.get<runtime::Body>(boulder);
+    check(npcs.agent(one).health == 4.f && npcs.agent(two).health == 4.f && npcs.agent(aside).health == 10.f, "runs over who stands in its way, once");
+    check(blasts == 1 && npcs.agent(far2).health == 7.f, "the blast hits around the barrel");
+    check(end.done && end.position.x > 12.f && end.position.x < 14.f && end.roll > 20.f && std::abs(end.position.z) < 0.5f, "rolls straight on and ends at the wall");
+    check(impacts.size() == 2, "one impact each for the blast and the end");
+    slope.emplace<runtime::Strike>(slope.create(), runtime::Strike{"aside", 10.f});
+    runtime::runAttacks(slope, npcs, flatHere, 1.f / 60.f, shots, &impacts);
+    int down = 0;
+    slope.each<runtime::Defeated>([&](entity::Entity, runtime::Defeated& d) { down += d.id == "aside"; });
+    check(down == 1, "a strike can defeat");
     return failures == 0 ? 0 : 1;
 }

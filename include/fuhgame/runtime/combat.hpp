@@ -52,6 +52,19 @@ struct Projectile {
     float yaw() const noexcept, pitch() const noexcept; ///< radians, along the flight
 };
 
+/// One-off damage around a placement. The host takes it and destroys the entity.
+struct Blast {
+    std::string at;
+    float radius = 3.f, damage = 1.f;
+    std::string impact;                  ///< `Model` played once there
+};
+
+/// Damage to one NPC by name, e.g. from a falling body. Taken like a `Blast`.
+struct Strike {
+    std::string id;
+    float damage = 1.f;
+};
+
 struct Impact {
     fuhgl::math::Vec3 at;
     std::string model;    ///< see Attacker::impact
@@ -66,7 +79,7 @@ using LocatePlacement = std::function<bool(const std::string&, fuhgl::math::Vec3
 
 /// One fixed tick. Each ready attacker hits the NPC in range that is farthest
 /// along its route; one that slows takes those first that are not slowed yet. `shots` is replaced with
-/// the shots of this tick, `impacts` with the places where one hit.
+/// the shots of this tick, `impacts` gets the places where one hit added.
 void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlacement& locate, float seconds,
                 std::vector<Shot>& shots, std::vector<Impact>* impacts = nullptr);
 

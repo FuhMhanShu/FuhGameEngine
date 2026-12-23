@@ -1,0 +1,88 @@
+#include <fuhgame/runtime/module_bodies.hpp>
+
+#include <algorithm>
+#include <cmath>
+
+namespace fuhgame::runtime {
+using fuhgl::math::Vec3;
+
+void ModuleBodies::update(entity::Registry& registry, NpcAgents& npcs, physics::CollisionWorld& world, const Locate& locate,
+                          float seconds, std::vector<Impact>& impacts) {
+    const auto retire = [&](std::size_t index) {
+        auto state = bodies_.state(index);
+        state.lost = true;
+        bodies_.restore(index, state, world);
+    };
+    const auto key = [](entity::Entity e) { return std::uint64_t(e.generation) << 32 | e.index; };
+    std::set<std::uint64_t> present;
+    registry.each<Body>([&](entity::Entity entity, Body& body) {
+        present.insert(key(entity));
+        if (body.started) return;
+        body.started = true;
+        Vec3 at;
+        float turn = 0.f;
+        std::size_t index = 0;
+        const auto turned = [&](Vec3 v) {
+            const float s = std::sin(turn), c = std::cos(turn);
+            return Vec3{c * v.x + s * v.z, v.y, c * v.z - s * v.x};
+        };
+        if (!locate(body.at, at, turn) || !bodies_.add(body.settings, at + turned(body.offset), world, index)) {
+            body.done = true;
+            return;
+        }
+        body.position = at + turned(body.offset);
+        body.yaw = turn;
+        bodies_.push(index, turned(body.velocity));
+        live_[key(entity)] = {entity, index, {}};
+    });
+    for (auto live = live_.begin(); live != live_.end();) { // destroyed by the module
+        if (present.count(live->first)) { ++live; continue; }
+        retire(live->second.index);
+        live = live_.erase(live);
+    }
+    std::vector<std::pair<Vec3, float>> reach; // where bodies are and blasts go off now
+    if (!live_.empty()) bodies_.step(world, std::min(seconds, 0.1f));
+    std::vector<Strike> strikes;
+    for (auto live = live_.begin(); live != live_.end();) {
+        auto& body = *registry.get<Body>(live->second.entity);
+        const auto& state = bodies_.state(live->second.index);
+        const Vec3 moved = state.center - body.position;
+        const float metres = std::hypot(moved.x, moved.z), radius = body.settings.halfExtents.x;
+        if (metres > 1e-4f) body.yaw = std::atan2(-moved.x, -moved.z);
+        if (body.settings.shape == physics::BodyShape::Ball) body.roll += metres / std::max(0.05f, radius);
+        body.position = state.center;
+        body.age += seconds;
+        const float speed = metres / std::max(1e-4f, seconds);
+        live->second.still = speed < 0.7f ? live->second.still + seconds : 0.f;
+        reach.emplace_back(state.center, radius);
+        if (body.damage > 0.f && speed > 1.5f)
+            for (std::size_t i = 0; i < npcs.count(); ++i) {
+                const auto& agent = npcs.agent(i);
+                if (agent.removed || agent.health <= 0.f ||
+                    std::hypot(agent.feet.x - state.center.x, agent.feet.z - state.center.z) > radius + float(agent.npc.radius)) continue;
+                const float low = state.center.y - radius;
+                if (agent.feet.y > state.center.y + radius || agent.feet.y + float(agent.npc.height) < low) continue; // flies over
+                if (live->second.struck.insert(agent.placement).second) strikes.push_back({agent.placement, body.damage});
+            }
+        body.done = state.lost || live->second.still > 0.5f || body.age >= body.seconds || npcs.grid().forbidden(state.center);
+        if (!body.done) { ++live; continue; }
+        impacts.push_back({state.center - Vec3{0.f, radius, 0.f}, body.impact});
+        retire(live->second.index);
+        live = live_.erase(live);
+    }
+    for (auto& strike : strikes) registry.emplace<Strike>(registry.create(), std::move(strike));
+    registry.each<Blast>([&](entity::Entity, Blast& blast) {
+        Vec3 at;
+        float turn = 0.f;
+        if (locate(blast.at, at, turn)) reach.emplace_back(at, blast.radius);
+    });
+    registry.each<Sensor>([&](entity::Entity, Sensor& sensor) {
+        Vec3 at;
+        float turn = 0.f;
+        if (sensor.hit || !locate(sensor.at, at, turn)) return;
+        for (const auto& [center, radius] : reach)
+            sensor.hit = sensor.hit || std::hypot(center.x - at.x, center.z - at.z) <= radius + sensor.radius;
+    });
+}
+
+} // namespace fuhgame::runtime
