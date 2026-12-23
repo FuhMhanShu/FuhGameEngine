@@ -269,6 +269,9 @@ einmal (0,6 s). Offen: andere Zeit-Animationen, Editor-Play.
 die Figur ohne Leben entfernt wird (liegt 3 s). `arriveModel` läuft ebenso einmal, wenn sie nach
 Erreichen des Ziels entfernt wird; `arriveDistance` setzt den Abstand, ab dem das Ziel gilt.
 
+`--style comic` legt im Bild „high“ Cel-Farbstufen und Konturen darüber (Comic-Pass von
+FuhGlGraphics); „standard“ bleibt unverändert.
+
 `runtime::Prop{at, model, frame}` zeichnet ein Modell an einer Platzierung; das Modul wählt das
 Bild (z. B. Kiste öffnen, Fahne wehen).
 

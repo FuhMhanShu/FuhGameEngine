@@ -14,7 +14,8 @@ namespace fuhgame::host {
 /// Needs OpenGL 3.3; create() fails below, the caller then stays on "standard".
 class HighQuality {
 public:
-    bool create(int width, int height, std::string& error);
+    /// `comic`: cel colour steps and ink outlines as the last pass.
+    bool create(int width, int height, bool comic, std::string& error);
     /// Renders `view` and copies the picture into `target` (null = the window).
     void render(fuhgl::render::SceneView& view, fuhgl::Framebuffer* target);
 
