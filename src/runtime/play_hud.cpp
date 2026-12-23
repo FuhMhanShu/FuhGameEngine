@@ -110,6 +110,23 @@ void PlayHud::draw(const HudContent& content, int width, int height, float scale
     batch.end();
 }
 
+void PlayHud::drawRain(float amount, double seconds, int width, int height) {
+    if (amount <= 0.f || !impl_->batch.isCreated() || width <= 0 || height <= 0) return;
+    auto& batch = impl_->batch;
+    batch.begin(width, height, 1.f);
+    const float s = float(height) / 540.f;
+    const int drops = int(std::min(amount, 1.f) * 420.f);
+    for (int i = 0; i < drops; ++i) {
+        // Fixed pseudo random column, speed and start of every drop.
+        const auto hash = [i](double k) { const double v = std::sin(double(i) * k) * 43758.5453; return float(v - std::floor(v)); };
+        const float near = hash(12.9898), length = (9.f + 16.f * near) * s;
+        const double fall = double(hash(78.233)) + seconds * double(1.1f + 0.9f * near);
+        const float y = float(fall - std::floor(fall)) * (float(height) + length) - length;
+        batch.fillRect({hash(39.425) * float(width), y, std::max(1.f, s), length}, {0.75f, 0.82f, 0.95f, 0.16f + 0.24f * near});
+    }
+    batch.end();
+}
+
 void PlayHud::drawMenu(const PlayMenu& menu, int width, int height, float scale) {
     if (!menu.open() || !impl_->batch.isCreated() || width <= 0 || height <= 0) return;
     const auto m = menuMetrics(menu, width, height, scale);

@@ -1040,10 +1040,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         graph.fillFrame(frame, &shown, width, height);
         if (once) probe.bind();
         renderer.setLights(sceneLights);
-        float day = 1.f; // a module may dim sun and sky (dusk is warm, night blue)
-        if (!isDungeon) registry.each<runtime::Daylight>([&](entity::Entity, runtime::Daylight& light) { day = std::clamp(light.level, 0.f, 1.f); });
+        float day = 1.f, rain = 0.f; // a module may dim sun and sky (dusk is warm, night blue)
+        if (!isDungeon) registry.each<runtime::Daylight>([&](entity::Entity, runtime::Daylight& light) {
+            day = std::clamp(light.level, 0.f, 1.f);
+            rain = std::clamp(light.rain, 0.f, 1.f);
+        });
         const Vec3 tint{0.45f + 0.55f * std::sqrt(day), 0.45f + 0.55f * day, 0.75f + 0.25f * day};
-        const float dim = 0.3f + 0.7f * day;
+        const float dim = (0.3f + 0.7f * day) * (1.f - 0.35f * rain); // clouds
         const Vec3 sky{clearColor.x * dim * tint.x, clearColor.y * dim * tint.y, clearColor.z * dim * tint.z};
         const Vec3 fill{ambient.x * (0.5f + 0.5f * day) * tint.x, ambient.y * (0.5f + 0.5f * day) * tint.y,
                         ambient.z * (0.5f + 0.5f * day) * tint.z};
@@ -1070,6 +1073,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             renderer.render(shown, frame.view.items, width, height);
         }
         effectParticles.draw(shown, float(width) / height);
+        hud.drawRain(rain, double(ticks) / 60.0, width, height);
         std::vector<std::string> extra;
         for (const auto& message : zoneMessages) extra.push_back(message.text);
         if (!menu.open()) {

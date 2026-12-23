@@ -46,6 +46,8 @@ public:
     /// Draws over the bound framebuffer of `width` x `height` pixels; `scale` is the
     /// UI scale (1 = 8 px glyphs; the player uses about height / 270).
     void draw(const HudContent& content, int width, int height, float scale);
+    /// Rain streaks across the whole picture, `amount` 0..1, moving with `seconds`.
+    void drawRain(float amount, double seconds, int width, int height);
     /// Start screen or pause menu over the dimmed view; nothing when closed.
     void drawMenu(const PlayMenu& menu, int width, int height, float scale);
 private:

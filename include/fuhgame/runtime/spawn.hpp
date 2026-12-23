@@ -48,6 +48,7 @@ struct Command {
 /// Brightness of the outdoor sky, kept by the module: 1 = day, 0 = night.
 struct Daylight {
     float level = 1.f;
+    float rain = 0.f; ///< 0 = dry .. 1 = downpour: grey light and falling streaks
 };
 
 /// A module's own model (e.g. built with CSG), feet at y = 0, facing -Z. The
