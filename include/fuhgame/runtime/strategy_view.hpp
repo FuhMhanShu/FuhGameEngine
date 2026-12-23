@@ -24,6 +24,7 @@ struct StrategyView {
 struct PickTarget {
     std::string id;
     float radius = 2.f;
+    bool marked = true; ///< a disc on the ground; false: only while it is selected
 };
 
 /// Result of a left click; `id` is empty when nothing was hit. The module destroys it.
