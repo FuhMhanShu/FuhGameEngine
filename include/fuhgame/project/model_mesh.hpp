@@ -2,6 +2,8 @@
 
 #include <fuhgl/render/mesh.hpp>
 
+#include <cmath>
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -18,6 +20,14 @@ struct ModelMesh {
     /// "high") instead of triangles. UVs in metres. Drawn for towers and `runtime::Prop`s.
     fuhgl::render::MeshData surface{};
     std::string surfaceMaterial{}; ///< "brick", "plaster", "stone", "wood", "adobe" or "concrete"
+    float seconds = 0.f; ///< (last, so that modules may list the fields above)
+                         ///< length of an imported clip; placed meshes play it in a loop, 0 = they stand still
 };
+
+/// Frame of a looping clip of `seconds` (at least 0.001) at `time`.
+inline std::size_t animationFrame(std::size_t frames, float seconds, double time) {
+    const double phase = time / (seconds > 0.001f ? double(seconds) : 0.001);
+    return frames == 0 ? 0 : std::size_t((phase - std::floor(phase)) * double(frames)) % frames;
+}
 
 } // namespace fuhgame::project

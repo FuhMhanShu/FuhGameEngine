@@ -652,7 +652,13 @@ public:
             withProps.insert(prop.placement);
             if (playLogic && playLogic->hidden(prop.placement)) continue;
             const auto first=draws.size();
-            draws.push_back({&periodMeshes_[i],nullptr,prop.model});
+            const auto* mesh = &periodMeshes_[i];
+            if (prop.animated && play.running()) { // clips run while playing, the editor shows their first frame
+                auto& frames = animatedMeshes_[prop.animated];
+                if (frames.empty()) for (const auto& frame : prop.animated->frames) { frames.emplace_back(); frames.back().setMeshData(frame); }
+                mesh = &frames[fuhgame::project::animationFrame(frames.size(), prop.animated->seconds, double(play.ticks())/60.0)];
+            }
+            draws.push_back({mesh,nullptr,prop.model});
             if (prop.placement == session_.selection()) { // orange plate under the selected thing
                 const auto& b = prop.bounds;
                 draws.push_back({&selected_,nullptr,math::translate({(b.minimum.x+b.maximum.x)*0.5f, b.minimum.y+0.02f,
@@ -1311,6 +1317,7 @@ private:
     std::vector<std::string> thingKinds_;   ///< generator key per list item
     fuhgl::render::Mesh thingPreview_;      ///< the dragged thing, drawn at the drop point
     std::string thingPreviewKey_;
+    std::map<std::shared_ptr<const fuhgame::project::ModelMesh>, std::deque<fuhgl::render::Mesh>> animatedMeshes_; ///< of placed clips
     std::deque<fuhgl::render::Mesh> periodMeshes_; ///< per session period prop
     const void* periodSource_ = nullptr; std::size_t periodCount_ = 0; std::uint64_t periodStamp_ = ~0ull;
     std::vector<std::string> matchTags_, matchTypes_, prefabIds_; ///< per combo item
@@ -1478,19 +1485,48 @@ private:
             slider.value.onChanged().connect([this, i] { if (!meshRefreshing_) { meshTexts(i); uploadMesh(true); } });
             slider.committed = [this, i] { commitMesh(i); };
         }
-        meshPlace_ = &button(g,{0,286,130,28},"Hinstellen",[this] { meshCall("mesh_place"); });
+        meshClip_ = &button(g,{0,284,266,26},"",[this] { nextClip(); });
+        meshClip_->tooltip = "Eine Datei kann mehrere Animationen haben. Klick schaltet zur nächsten, am Ende: steht still.";
+        meshStrideLabel_ = &addLabel(g,{0,318,86,18},"Schritt",1.f);
+        meshStride_ = &g.add<CommitSlider>(); meshStride_->rect = {88,315,112,20};
+        meshStride_->min = 0; meshStride_->max = 400; meshStride_->step = 10;
+        meshStride_->tooltip = "Weg je Schrittfolge. Rutschen die Füße? Dann zieh hier. Ganz links: automatisch.";
+        meshStrideValue_ = &addLabel(g,{204,318,62,18},"",1.f);
+        meshStride_->value.onChanged().connect([this] { if (!meshRefreshing_) strideText(); });
+        meshStride_->committed = [this] {
+            auto args = objectJson(); args.obj["id"] = stringJson(selectedMesh());
+            Json number; number.type = Json::Type::Number; number.number = std::round(meshStride_->value.get())/100.0;
+            args.obj["stride"] = number;
+            invoke("mesh_set", args);
+        };
+        meshPlace_ = &button(g,{0,340,130,28},"Hinstellen",[this] { meshCall("mesh_place"); });
         meshPlace_->tooltip = "Stellt das Modell in die Mitte des Levels";
-        meshReset_ = &button(g,{136,286,130,28},"Zurücksetzen",[this] { meshCall("mesh_reset"); });
+        meshReset_ = &button(g,{136,340,130,28},"Zurücksetzen",[this] { meshCall("mesh_reset"); });
         meshReset_->tooltip = "Macht alle Änderungen an diesem Modell weg";
-        addLabel(g,{0,324,266,18},"Eigenes Modell (GLB-Datei):",1.f);
-        meshFile_ = &g.add<ui::LineEdit>(); meshFile_->rect = {0,344,266,26}; meshFile_->maxLength = 1024; meshFile_->fontScale = 1.f;
+        addLabel(g,{0,378,266,18},"Eigenes Modell (GLB-Datei):",1.f);
+        meshFile_ = &g.add<ui::LineEdit>(); meshFile_->rect = {0,398,266,26}; meshFile_->maxLength = 1024; meshFile_->fontScale = 1.f;
         meshFile_->placeholder = "Pfad zur Datei"; meshFile_->tooltip = "Oder zieh die Datei einfach in das Fenster.";
-        button(g,{0,376,130,28},"Importieren",[this] { importMesh(meshFile_->text.get(), false); }).tooltip = "Holt die Datei als neues Modell ins Projekt";
-        meshReplace_ = &button(g,{136,376,130,28},"Ersetzen",[this] { importMesh(meshFile_->text.get(), true); });
+        button(g,{0,430,130,28},"Importieren",[this] { importMesh(meshFile_->text.get(), false); }).tooltip = "Holt die Datei als neues Modell ins Projekt";
+        meshReplace_ = &button(g,{136,430,130,28},"Ersetzen",[this] { importMesh(meshFile_->text.get(), true); });
         meshReplace_->tooltip = "Das ausgewählte Modell sieht danach aus wie die Datei";
-        meshRemove_ = &button(g,{0,410,266,26},"Import entfernen",[this] { meshCall("mesh_remove"); });
+        meshRemove_ = &button(g,{0,464,266,26},"Import entfernen",[this] { meshCall("mesh_remove"); });
         meshRemove_->tooltip = "Nimmt ein importiertes Modell wieder aus dem Projekt";
         for (auto* control : {meshPlace_, meshReset_, meshReplace_, meshRemove_}) control->fontScale = 1.f;
+    }
+    void strideText() {
+        const int cm = int(std::round(meshStride_->value.get()));
+        meshStrideValue_->text = cm == 0 ? std::string("auto") : std::to_string(cm) + " cm";
+    }
+    void nextClip() {
+        const int row = meshList_->selected.get();
+        if (row < 0 || row >= int(meshEntries_.size())) return;
+        const auto& notes = meshEntries_[std::size_t(row)].notes;
+        if (notes.animations.empty()) return;
+        const auto now = std::find(notes.animations.begin(), notes.animations.end(), notes.animation);
+        const auto next = notes.animation.empty() ? notes.animations.begin() : now + 1;
+        auto args = objectJson(); args.obj["id"] = stringJson(meshEntries_[std::size_t(row)].settings.id);
+        args.obj["animation"] = stringJson(next == notes.animations.end() ? fuhgame::project::noAnimation : *next);
+        invoke("mesh_set", args);
     }
     std::string selectedMesh() const {
         const int row = meshList_->selected.get();
@@ -1516,7 +1552,9 @@ private:
     static std::string importText(const Json& result) {
         std::string text = "Importiert: " + result.at("id").str + ", " + numberText(result.at("triangles").number) + " Dreiecke.";
         const auto& notes = result.at("notes");
-        if (notes.at("animationsIgnored").number > 0) text += " Animationen kommen noch nicht mit.";
+        if (result.at("frames").number > 1) text += " Animation: " + result.at("animation").str + ".";
+        if (notes.at("tooLargeToAnimate").boolean) text += " Zu viele Dreiecke für eine Animation, es steht still.";
+        if (notes.at("tooManyBones").boolean) text += " Mehr als 256 Knochen, das Modell bewegt sich nicht.";
         if (notes.at("texturesUnreadable").number > 0) text += " Eine Textur war nicht lesbar.";
         if (result.at("triangles").number > 50000) text += " Tipp: Zieh Polygone nach links, das Modell ist sehr fein.";
         return text;
@@ -1558,6 +1596,12 @@ private:
         const auto settings = entry ? entry->settings : fuhgame::project::MeshSettings{};
         const double values[6] = {double(settings.percent), settings.scale*100, settings.yaw, settings.tint[0]*100, settings.tint[1]*100, settings.tint[2]*100};
         for (std::size_t i = 0; i < 6; ++i) { meshSliders_[i]->enabled = usable; meshSliders_[i]->setValue(float(values[i])); meshTexts(i); }
+        const bool clips = usable && !entry->notes.animations.empty();
+        meshClip_->visible = clips;
+        if (clips) meshClip_->text = "Animation: " + (entry->notes.animation.empty() ? std::string("steht still") : entry->notes.animation);
+        const bool moves = usable && entry->source->frames.size() > 1;
+        meshStride_->visible = meshStrideLabel_->visible = meshStrideValue_->visible = moves;
+        meshStride_->setValue(float(settings.stride*100)); strideText();
         meshRefreshing_ = false;
         meshPlace_->enabled = usable; meshReset_->enabled = meshReplace_->enabled = entry != nullptr;
         meshRemove_->enabled = entry && !entry->fromModule;
@@ -1627,7 +1671,9 @@ private:
             draws.push_back({&grid_,nullptr,math::translate({float(i),-0.05f,0}) * math::rotateY(math::radians(90.f))});
         }
         if (!meshFrames_.empty()) {
-            const auto index = std::size_t(meshTime_*float(meshFrames_.size())) % meshFrames_.size();
+            const int row = meshList_->selected.get();
+            const auto* source = row >= 0 && row < int(meshEntries_.size()) ? meshEntries_[std::size_t(row)].source.get() : nullptr;
+            const auto index = fuhgame::project::animationFrame(meshFrames_.size(), source && source->seconds > 0.f ? source->seconds : 1.f, meshTime_);
             draws.push_back({&meshFrames_[index],nullptr,math::Mat4{}});
         }
         renderer_.clearLights();
@@ -1643,6 +1689,9 @@ private:
     ui::Label* meshInfo_ = nullptr;
     std::array<CommitSlider*, 6> meshSliders_{};
     std::array<ui::Label*, 6> meshValues_{};
+    ui::Button* meshClip_ = nullptr;
+    CommitSlider* meshStride_ = nullptr;
+    ui::Label *meshStrideLabel_ = nullptr, *meshStrideValue_ = nullptr;
     ui::Button *meshPlace_ = nullptr, *meshReset_ = nullptr, *meshReplace_ = nullptr, *meshRemove_ = nullptr;
     ui::LineEdit* meshFile_ = nullptr;
     std::vector<fuhgame::project::MeshLibrary::Entry> meshEntries_;
@@ -4714,6 +4763,7 @@ private:
         if (props.data() == periodSource_ && props.size() == periodCount_ && stamp == periodStamp_) return;
         periodSource_ = props.data(); periodCount_ = props.size(); periodStamp_ = stamp;
         periodMeshes_.clear();
+        animatedMeshes_.clear();
         for (const auto& prop : props) { periodMeshes_.emplace_back(); periodMeshes_.back().setMeshData(prop.mesh); }
     }
     void buildRoomsTab() {

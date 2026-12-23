@@ -25,6 +25,15 @@ Modelle deines Spiels.
 3. Klick **Hinstellen**. Im Reiter **Objekt** kannst du es verschieben.
 
 Soll dein Modell eines aus dem Spiel ablösen? Wähl das alte in der Liste aus, trag den Pfad ein und
-klick **Ersetzen**. Bewegungen kommen dabei noch nicht mit.
+klick **Ersetzen**.
+
+## Modelle, die sich bewegen
+
+Hat dein Modell in Blender eine Animation, kommt sie mit. Der Knopf **Animation** schaltet zur nächsten,
+wenn die Datei mehrere enthält.
+
+Ein Gegner besteht aus drei Modellen: Laufen, Angreifen und Umfallen, zum Beispiel `zombie`,
+`zombie-attack` und `zombie-death`. Ersetze alle drei mit derselben Datei. Der Editor sucht die passende
+Animation am Namen aus. Rutschen die Füße beim Laufen, zieh am Regler **Schritt**.
 
 Vergiss am Ende **Speichern** nicht. Mehr Technik: [Meshes](../concepts/meshes.md)

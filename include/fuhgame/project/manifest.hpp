@@ -41,14 +41,16 @@ struct AssetReference {
 /// replacing a module mesh of the same ID.
 struct MeshSettings {
     static constexpr int minPercent = 1;
-    static constexpr double minScale = 0.001, maxScale = 1000.0, maxTint = 4.0;
+    static constexpr double minScale = 0.001, maxScale = 1000.0, maxTint = 4.0, maxStride = 100.0;
     std::string id;
     std::string file;
     int percent = 100;   ///< share of triangles kept
     double scale = 1.0;
     double yaw = 0.0;    ///< degrees about +Y, -360..360
     std::array<double, 3> tint{{1.0, 1.0, 1.0}}; ///< multiplies the colours, 0..maxTint
-    bool unchanged() const { return percent == 100 && scale == 1.0 && yaw == 0.0 && tint == std::array<double, 3>{{1.0, 1.0, 1.0}}; }
+    std::string animation;  ///< clip of `file`: empty = the first, "none" = stand still
+    double stride = 0.0;    ///< metres walked per cycle, 0 = automatic
+    bool unchanged() const { return stride == 0.0 && percent == 100 && scale == 1.0 && yaw == 0.0 && tint == std::array<double, 3>{{1.0, 1.0, 1.0}}; }
     bool valid() const noexcept;
 };
 /// True for .glb and .gltf (any case).

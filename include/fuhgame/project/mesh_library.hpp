@@ -20,16 +20,28 @@ namespace fuhgame::project {
 
 /// What the importer could not take over (for a message to the user).
 struct MeshImportNotes {
-    std::size_t animations = 0; ///< not imported: the mesh stands still
-    std::size_t skeletons = 0;  ///< not imported: rest pose
+    std::vector<std::string> animations; ///< names of all clips in the file
+    std::string animation;      ///< the imported clip, empty when the mesh stands still
+    bool tooManyBones = false;  ///< more than 256 joints: that part does not move
+    bool tooLargeToAnimate = false; ///< see maxImportFrameVertices
     std::size_t textures = 0;   ///< baked into vertex colours
     std::size_t undecodedTextures = 0; ///< unsupported picture format, only the base colour is used
 };
 
-/// Read a .glb or .gltf file into one static mesh: node transforms applied,
+/// Read a .glb or .gltf file into one mesh: node transforms applied,
 /// base colours (factor and texture) baked into vertex colours, moved so that
 /// it stands centred on y = 0, and turned to face -Z. At most maxImportTriangles. Pure CPU.
 constexpr std::size_t maxImportTriangles = 2000000;
+///
+/// Skeletal and node animations become 12..24 frames (fewer beyond maxImportFrameVertices).
+/// `animation` names the clip; empty or unknown = the first one, noAnimation = rest pose.
+/// A walk cycle that moves forward is put in place, its way becomes the stride.
+/// Morph targets are not supported.
+constexpr std::size_t maxImportFrameVertices = 4000000; ///< vertices of all frames together
+constexpr const char* noAnimation = "none";
+bool importGltfModel(const std::filesystem::path& file, const std::string& animation, ModelMesh& output, std::string& error,
+                     MeshImportNotes* notes = nullptr);
+/// The rest pose only.
 bool importGltfMesh(const std::filesystem::path& file, fuhgl::render::MeshData& output, std::string& error,
                     MeshImportNotes* notes = nullptr);
 
@@ -50,6 +62,7 @@ public:
         bool fromModule = false;            ///< a native module builds a mesh of this name
         std::shared_ptr<const ModelMesh> source; ///< unchanged mesh; null on a problem
         std::string problem;                ///< e.g. a missing file
+        MeshImportNotes notes;              ///< for meshes with a file: its clips
     };
     /// Module meshes in module order, then imported ones in manifest order.
     bool list(const std::filesystem::path& root, const Manifest& manifest, std::vector<Entry>& output, std::string& error);
@@ -61,14 +74,15 @@ public:
 
 private:
     bool loadModules(const Manifest& manifest, std::string& error);
-    std::shared_ptr<const ModelMesh> import(const std::filesystem::path& root, const MeshSettings& settings, std::string& error);
+    std::shared_ptr<const ModelMesh> import(const std::filesystem::path& root, const MeshSettings& settings, std::string& error,
+                                            MeshImportNotes* notes = nullptr);
 
     NativeModuleCatalog modules_;
     std::vector<std::string> loadedFor_; ///< module selection of `moduleMeshes_`
     bool modulesLoaded_ = false;
     std::vector<std::shared_ptr<const ModelMesh>> moduleMeshes_;
-    struct Imported { std::filesystem::file_time_type time; std::uintmax_t size = 0; std::shared_ptr<const ModelMesh> mesh; };
-    std::map<std::string, Imported> imported_;                              ///< by canonical path
+    struct Imported { std::filesystem::file_time_type time; std::uintmax_t size = 0; MeshImportNotes notes; std::shared_ptr<const ModelMesh> mesh; };
+    std::map<std::string, Imported> imported_;                              ///< by canonical path and clip
     std::map<std::string, std::pair<std::string, std::shared_ptr<const ModelMesh>>> changed_; ///< id -> (key, mesh)
 };
 

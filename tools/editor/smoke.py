@@ -580,6 +580,36 @@ assert (mesh_project / "assets/models/rote-pyramide.glb").is_file()
 capture("editor-mesh-place", [], [*drop, "--click", "Hinstellen", "--click", "Objekt", "--click", "Speichern"],
         expect='"placement":"mesh-rote-pyramide-1"', folder=mesh_project)
 subprocess.run([str(editor.parent / "fuhgame_player"), str(mesh_project), "--once"], check=True, timeout=60)
+# The same pyramid with a clip that lifts it by 3 m: runs in the preview, in the play run and in the Player.
+length = struct.unpack("<I", pyramid.read_bytes()[12:16])[0]
+moving = json.loads(pyramid.read_bytes()[20:20 + length])
+extra = struct.pack("<3f", 0, .5, 1) + struct.pack("<9f", 0, 0, 0, 0, 3, 0, 0, 0, 0)
+moving["bufferViews"].append({"buffer": 0, "byteOffset": len(binary), "byteLength": len(extra)})
+moving["accessors"] += [{"bufferView": 2, "componentType": 5126, "count": 3, "type": "SCALAR", "min": [0], "max": [1]},
+                        {"bufferView": 2, "byteOffset": 12, "componentType": 5126, "count": 3, "type": "VEC3"}]
+moving["animations"] = [{"name": "Hüpfen", "samplers": [{"input": 3, "output": 4}], "channels": [{"sampler": 0, "target": {"node": 0, "path": "translation"}}]}]
+moving["buffers"][0]["byteLength"] = len(binary) + len(extra)
+text = json.dumps(moving).encode()
+text += b" " * (-len(text) % 4)
+jumper = destination / "Springer.glb"
+jumper.write_bytes(struct.pack("<4sII", b"glTF", 2, 28 + len(text) + len(binary) + len(extra)) + struct.pack("<I4s", len(text), b"JSON")
+                   + text + struct.pack("<I4s", len(binary) + len(extra), b"BIN\0") + binary + extra)
+jump_project = destination / "jump-project"
+shutil.rmtree(jump_project, ignore_errors=True)
+shutil.copytree(project, jump_project)
+capture("editor-mesh-animation", [], ["--drop", str(jumper), "--click", "Hinstellen", "--click", "Meshes", "--click", "Speichern"],
+        expect='"animation":"Hüpfen"', folder=jump_project)
+capture("editor-mesh-still", [], ["--drop", str(jumper), "--click", "Animation: Hüpfen"], expect='"animation":"none"', folder=jump_project)
+shots = []
+for name in ("moving", "still"): # the same moment with and without the clip
+    if name == "still":
+        manifest = json.loads((jump_project / "project.json").read_text(encoding="utf-8"))
+        manifest["meshes"][0]["animation"] = "none"
+        (jump_project / "project.json").write_text(json.dumps(manifest), encoding="utf-8")
+    shot = destination / f"player-jump-{name}.ppm"
+    subprocess.run([str(editor.parent / "fuhgame_player"), str(jump_project), "--ticks", "30", "--screenshot", str(shot)], check=True, timeout=60)
+    shots.append(shot.read_bytes())
+assert shots[0] != shots[1], "The placed animation stands still in the Player"
 # "Polygone" slider: holding it only previews, releasing commits exactly one command.
 detail_project = destination / "detail-project"
 shutil.rmtree(detail_project, ignore_errors=True)

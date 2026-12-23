@@ -64,6 +64,53 @@ void write(const fs::path& file, const std::string& text) {
     std::ofstream(file, std::ios::binary) << text;
 }
 
+/// A column of two bones (split at y = 1, the upper half on bone 2), 2 m high, with the clips
+/// "Walk" (the root moves 3 m along +Z while the top nods), "Attack" (nod and back) and
+/// "Death" (falls over and stays), each 1 s with 3 keys. The bind pose is ten times larger, as
+/// in files where only the skeleton carries the scale.
+std::string figure() {
+    std::string data;
+    const auto f = [&](std::initializer_list<float> values) { for (float v : values) data.append(reinterpret_cast<const char*>(&v), 4); };
+    std::string views, accessors;
+    int count = 0;
+    std::size_t start = 0;
+    const auto done = [&](int items, int type, const std::string& shape, const std::string& extra = {}) {
+        views += (count ? "," : "") + std::string("{\"buffer\":0,\"byteOffset\":") + std::to_string(start) + ",\"byteLength\":" + std::to_string(data.size() - start) + "}";
+        accessors += (count ? "," : "") + std::string("{\"bufferView\":") + std::to_string(count) + ",\"componentType\":" + std::to_string(type) +
+                     ",\"count\":" + std::to_string(items) + ",\"type\":\"" + shape + "\"" + extra + "}";
+        while (data.size() % 4) data += '\0';
+        start = data.size();
+        return count++;
+    };
+    f({-10,0,0, 10,0,0, 0,10,0,  -10,10,0, 10,10,0, 0,20,0});
+    done(6, 5126, "VEC3", ",\"min\":[-10,0,0],\"max\":[10,20,0]");                          // 0 positions
+    for (int v = 0; v < 6; ++v) f({0,0,1});
+    done(6, 5126, "VEC3");                                                                    // 1 normals
+    for (int v = 0; v < 6; ++v) data += std::string{char(v / 3), 0, 0, 0};
+    done(6, 5121, "VEC4");                                                                    // 2 joints
+    for (int v = 0; v < 6; ++v) f({1,0,0,0});
+    done(6, 5126, "VEC4");                                                                    // 3 weights
+    f({.1f,0,0,0, 0,.1f,0,0, 0,0,.1f,0, 0,0,0,1,   .1f,0,0,0, 0,.1f,0,0, 0,0,.1f,0, 0,-1,0,1});
+    done(2, 5126, "MAT4");                                                                    // 4 inverse bind
+    f({0, .5f, 1}); done(3, 5126, "SCALAR", ",\"min\":[0],\"max\":[1]");                    // 5 times
+    f({0,0,0, 0,0,1.5f, 0,0,3}); done(3, 5126, "VEC3");                                       // 6 way
+    const float h = std::sqrt(.5f);
+    f({0,0,0,1, h,0,0,h, 0,0,0,1}); done(3, 5126, "VEC4");                                    // 7 nod by 90 degrees
+    f({0,0,0,1, h/2,0,0,std::sqrt(1-h*h/4), h,0,0,h}); done(3, 5126, "VEC4");                 // 8 fall
+    const auto channel = [](int node, const char* path, int values) {
+        return std::string("{\"sampler\":") + (values == 7 && std::string(path) == "rotation" && node == 2 ? "1" : "0") + ",\"target\":{\"node\":" + std::to_string(node) + ",\"path\":\"" + path + "\"}}"; };
+    const auto sampler = [](int out) { return "{\"input\":5,\"output\":" + std::to_string(out) + "}"; };
+    return R"({"asset":{"version":"2.0","generator":"test"},"scene":0,"scenes":[{"nodes":[0,1]}],
+"nodes":[{"mesh":0,"skin":0,"translation":[50,0,0]},{"name":"root","children":[2]},{"name":"top","translation":[0,1,0]}],
+"skins":[{"joints":[1,2],"inverseBindMatrices":4}],
+"meshes":[{"primitives":[{"attributes":{"POSITION":0,"NORMAL":1,"JOINTS_0":2,"WEIGHTS_0":3}}]}],
+"animations":[{"name":"Walk","samplers":[)" + sampler(6) + "," + sampler(7) + "],\"channels\":[" + channel(1, "translation", 6) + "," + channel(2, "rotation", 7) +
+        R"(]},{"name":"Attack_01","samplers":[)" + sampler(7) + "],\"channels\":[" + channel(2, "rotation", 0) +
+        R"(]},{"name":"Death","samplers":[)" + sampler(8) + "],\"channels\":[" + channel(1, "rotation", 8) +
+        "]}],\"accessors\":[" + accessors + "],\"bufferViews\":[" + views + "],\"buffers\":[{\"byteLength\":" + std::to_string(data.size()) +
+        ",\"uri\":\"data:application/octet-stream;base64," + base64(data) + "\"}]}";
+}
+
 float cornerNormalZ(const MeshData& m) {
     const auto at = [&](std::size_t i, int c) { return m.vertices[m.indices[i] * std::size_t(MeshData::kFloatsPerVertex) + std::size_t(c)]; };
     return (at(1, 0) - at(0, 0)) * (at(2, 1) - at(0, 1)) - (at(1, 1) - at(0, 1)) * (at(2, 0) - at(0, 0));
@@ -122,6 +169,30 @@ int main(int argc, char** argv) {
         check(!fg::project::importGltfMesh(root / "cut.glb", untouched, error) && !error.empty(), "truncated file is refused");
     }
 
+    // Skeleton and clips: posed through the bones, every clip at the same place.
+    {
+        write(root / "figure.gltf", figure());
+        fg::project::ModelMesh walk, attack, death, still, first;
+        fg::project::MeshImportNotes notes;
+        const auto file = root / "figure.gltf";
+        check(fg::project::importGltfModel(file, "Walk", walk, error, &notes) && fg::project::importGltfModel(file, "Attack_01", attack, error) &&
+              fg::project::importGltfModel(file, "Death", death, error) && fg::project::importGltfModel(file, "none", still, error) &&
+              fg::project::importGltfModel(file, "", first, error), "import clips", error);
+        check(notes.animations == std::vector<std::string>{"Walk", "Attack_01", "Death"} && notes.animation == "Walk", "clip names");
+        if (walk.frames.size() < 12 || attack.frames.size() < 12 || death.frames.size() < 12 || still.frames.size() != 1) { check(false, "frame count"); return 1; }
+        const auto at = [](const MeshData& m, std::size_t v, int c) { return m.vertices[v * std::size_t(MeshData::kFloatsPerVertex) + std::size_t(c)]; };
+        check(near(at(still.frames[0], 5, 1), 2) && near(at(still.frames[0], 0, 0), 1) && still.seconds == 0.f, "rest pose through the skeleton");
+        check(first.frames.size() == walk.frames.size() && near(walk.seconds, 1), "the first clip is the default");
+        check(near(walk.stride, 3, 0.01) && near(attack.stride, 0), "the way walked is the stride");
+        for (const auto& frame : walk.frames) check(near(at(frame, 0, 2), 0, 0.01) && near(at(frame, 0, 1), 0), "walks in place");
+        // Half time: the top (1 m above the joint) nods 90 degrees to the front, which is -Z here.
+        const auto& half = attack.frames[attack.frames.size() / 2];
+        check(near(at(half, 5, 1), 1, 0.01) && near(at(half, 5, 2), -1, 0.01) && near(at(half, 5, 4), -1, 0.01), "bones move positions and normals");
+        check(near(at(attack.frames.back(), 5, 1), at(attack.frames[1], 5, 1), 0.01), "a cycle does not repeat its first pose");
+        check(near(at(death.frames.back(), 5, 1), 0, 0.01) && near(at(death.frames.back(), 5, 2), -2, 0.01), "a fall ends in its last pose");
+        check(walk.frames[0].indices == walk.frames[5].indices && fg::project::animationFrame(12, 1.f, 1.5) == 6, "one topology");
+    }
+
     // A game module with a still and an animated mesh.
     fg::project::NativeModuleCatalog catalog;
     fg::project::NativeModule module;
@@ -175,6 +246,21 @@ int main(int argc, char** argv) {
           fs::exists(project / "assets/models/mein-baum-2.glb") && near(out.at("size")[1].number, 3), "replace a module mesh", error);
     check(!session.importMeshFile(root / "t.gltf", "", out, error) && error.find(".glb") != std::string::npos, "only .glb from outside");
     check(!session.importMeshFile(root / "nothing.glb", "", out, error), "missing file");
+
+    // One file, several clips: the clip follows the mesh name, can be changed and is kept.
+    write(project / "assets/models/figure.gltf", figure());
+    check(run(R"(mesh_import {"path":"assets/models/figure.gltf","id":"hopper"})") && out.at("animation").str == "Walk" &&
+          out.at("animations").size() == 3 && near(out.at("stride").number, 3, 0.01), "replace the walking mesh", error);
+    check(run(R"(mesh_import {"path":"assets/models/figure.gltf","id":"hero-attack"})") && out.at("animation").str == "Attack_01", "clip by name", error);
+    check(run(R"(mesh_import {"path":"assets/models/figure.gltf","id":"hero-death"})") && out.at("animation").str == "Death", "clip by name", error);
+    check(run(R"(mesh_set {"id":"hero-death","animation":"none"})") && out.at("frames").number == 1 && run("command_undo"), "stand still", error);
+    check(!run(R"(mesh_set {"id":"hero-death","animation":"Jump"})") && !run(R"(mesh_set {"id":"ball","animation":"Walk"})") &&
+          !run(R"(mesh_import {"path":"assets/models/figure.gltf","id":"x","animation":"Jump"})"), "refuse unknown clips");
+    check(run(R"(mesh_set {"id":"hopper","animation":"Attack_01","scale":2})") && near(out.at("stride").number, 4), "in place: stride of the replaced mesh", error);
+    check(run(R"(mesh_set {"id":"hopper","stride":1.5})") && near(out.at("stride").number, 1.5), "own stride", error);
+    check(run(R"(mesh_place {"id":"hero-attack","translation":[4,0,0]})") && session.periodProps().size() == 1 && session.periodProps()[0].animated &&
+          run("command_undo"), "placed clips are animated", error);
+    check(run(R"(mesh_reset {"id":"hopper"})") && run(R"(mesh_remove {"id":"hero-attack"})") && run(R"(mesh_remove {"id":"hero-death"})"), "clean up", error);
 
     // Place, play, save, reopen, export.
     check(run(R"(mesh_place {"id":"mein-baum","translation":[0,0,-3]})") && out.at("placement").str == "mesh-mein-baum-1" &&

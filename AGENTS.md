@@ -50,7 +50,8 @@ im Editor den Regler „Polygone“. Für alle anderen Meshes eines Projekts gil
 Es gibt eine fertige Mesh-Bibliothek ([Meshes](docs/concepts/meshes.md)): `mesh_list`, `mesh_import` (GLB/glTF),
 `mesh_set`, `mesh_reset`, `mesh_remove`, `mesh_place`, dazu der Editor-Reiter „Meshes“. Spielmodule melden ihre
 Modelle über `NativeModule::models` an. Baue keinen zweiten Importer und kein eigenes Format.
-Animationen und Skelette werden nicht importiert.
+Knochenanimationen werden beim Import zu Einzelbildern (`importGltfModel`). Für animierte Gegner dieselbe Datei
+je Mesh importieren (`zombie`, `zombie-attack`, `zombie-death`); Morph Targets gehen nicht.
 
 ## Detailstufen (LOD): schon vorhanden, nicht neu bauen
 
