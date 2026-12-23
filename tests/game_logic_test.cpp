@@ -492,6 +492,50 @@ static void npcGridChecks() {
     CHECK(length > 13.0 && length < 20.0); // around the 12 m wall, not through it
     for (const auto& p : path) CHECK(!(std::abs(p.x) < 6.3f && std::abs(p.z) < 0.5f));
 
+    // A shared field finds ways as short as A*; obstacles close it, open it and need no new grid.
+    const auto metres = [](const std::vector<fuhgl::math::Vec3>& way) {
+        double sum = 0;
+        for (std::size_t i = 1; i < way.size(); ++i) sum += std::hypot(way[i].x - way[i - 1].x, way[i].z - way[i - 1].z);
+        return sum;
+    };
+    runtime::NavGrid::Field field;
+    std::vector<fuhgl::math::Vec3> way;
+    CHECK(grid.buildField({0.f, 0.f, -5.f}, field) && grid.followField({0.f, 0.f, 5.f}, field, way));
+    CHECK(std::abs(metres(way) - length) < 1.0);
+    CHECK(way.back().z < -4.5f);
+    const auto before = grid.revision();
+    grid.setObstacle("east", {10.5f, 0.f, 0.f}, 4.5f, 0.3f, 0.f); // from the wall to the east edge
+    CHECK(grid.revision() != before && grid.walkable(0, 0));
+    CHECK(grid.buildField({0.f, 0.f, -5.f}, field) && grid.followField({5.f, 0.f, 5.f}, field, way));
+    CHECK(std::any_of(way.begin(), way.end(), [](const auto& p) { return p.x < -5.5f; })); // the long way round
+    grid.setObstacle("west", {-10.5f, 0.f, 0.f}, 0.3f, 4.5f, 1.5707963f); // turned by 90 degrees: the same kind of bar
+    CHECK(grid.buildField({0.f, 0.f, -5.f}, field) && !grid.followField({0.f, 0.f, 5.f}, field, way) && way.empty());
+    CHECK(!grid.findPath({0.f, 0.f, 5.f}, {0.f, 0.f, -5.f}, way));
+    grid.removeObstacle("east");
+    CHECK(grid.buildField({0.f, 0.f, -5.f}, field) && grid.followField({0.f, 0.f, 5.f}, field, way));
+    CHECK(std::any_of(way.begin(), way.end(), [](const auto& p) { return p.x > 5.5f; }));
+    grid.removeObstacle("west");
+    // A walker on a route turns round when the way in front of it closes.
+    {
+        project::PlacedNpc npc;
+        npc.placement = "horde";
+        npc.origin = {4.f, 0.f, 5.f};
+        npc.npc.speed = 3;
+        runtime::NpcAgents agents;
+        std::size_t slot = 0;
+        std::vector<runtime::LogicZoneEvent> none;
+        CHECK(agents.build({}, collision, error, {{-7.f, 0.f, -7.f}, {7.f, 0.f, 7.f}}));
+        CHECK(agents.add(npc, slot, error, {{0.f, 0.f, -5.f}}));
+        const auto tick = [&](int count) { for (int i = 0; i < count; ++i) agents.tick(collision, {0.f, 0.f, -14.f}, 0.35f, 1.8f, 1.f / 60.f, {}, none); };
+        tick(40);
+        CHECK(agents.agent(slot).feet.x > 4.5f);
+        agents.setObstacle("gate", {11.f, 0.f, 0.f}, 5.f, 0.3f, 0.f);
+        tick(200);
+        CHECK(agents.agent(slot).feet.x < 0.f);
+        tick(400);
+        CHECK(agents.takeArrivals().size() == 1);
+    }
+
     const auto run = [&](fuhgl::math::Vec3 player, int ticks, std::vector<runtime::LogicZoneEvent>& touches,
                          runtime::NpcAgents& agents, const char* behavior) {
         project::PlacedNpc npc;
