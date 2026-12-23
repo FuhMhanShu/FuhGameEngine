@@ -248,7 +248,7 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
 ## Bezahlen (TD-06, erster Teil)
 
 `runtime::SpendRequest` zieht nur ab, wenn genug da ist, und antwortet mit `Spent`.
-`--pick A,B` klickt Ziele nacheinander (`wait:N` wartet N Ticks, `look:ID:METER` rückt die Kamera an einen Ort,
+`--pick A,B` klickt Ziele nacheinander (`wait:N` wartet N Ticks, `look:ID:METER` oder `look:X/Z:METER` rückt die Kamera an einen Ort,
 `key:n` drückt eine Taste). Buchstabentasten erreichen das Modul als `runtime::Command`. Offen: Schaltflächen im Player, Bauvorschau, Touch.
 
 ## Tageslicht
@@ -275,6 +275,9 @@ Erreichen des Ziels entfernt wird; `arriveDistance` setzt den Abstand, ab dem da
 FuhGlGraphics); „standard“ bleibt unverändert.
 
 `runtime::Daylight{level, rain}`: `rain` (0 bis 1) dunkelt ab und zeichnet Regenstreifen.
+
+`runtime::Lamp{at}` ist ein Licht an einer Platzierung, zum Beispiel eine Laterne: Farbe, Stärke, Höhe,
+Reichweite, Flackern. Mit `nightOnly` geht es in der Dämmerung an. Der Player zeigt die 40 nächsten.
 
 Jeder Turmschuss und jeder Besiegte gibt einen erzeugten Ton (`PlayAudio::cue`).
 

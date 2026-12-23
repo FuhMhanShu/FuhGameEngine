@@ -51,6 +51,17 @@ struct Daylight {
     float rain = 0.f; ///< 0 = dry .. 1 = downpour: grey light and falling streaks
 };
 
+/// A module's light at a placement: lantern, camp fire, burning gate. The Player shows the ones
+/// nearest to the camera, at most about 40 with the torches along the roads.
+struct Lamp {
+    std::string at;                              ///< placement ID
+    float height = 1.8f;                         ///< above the ground
+    float color[3] = {1.f, 0.62f, 0.28f};
+    float intensity = 9.f, radius = 14.f;
+    bool nightOnly = true;                       ///< fades in with the dusk (Daylight)
+    bool flicker = true;
+};
+
 /// A module's own model, see project::ModelMesh. Better return it from
 /// NativeModule::models: then the editor can show and change it too. As a component
 /// it is for models that only exist at run time. The Player uploads every frame

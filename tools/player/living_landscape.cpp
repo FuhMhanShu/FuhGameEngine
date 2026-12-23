@@ -4,6 +4,7 @@
 #include <fuhgl/gl/types.hpp>
 #include <fuhglgraphics/procedural/building_materials.hpp>
 #include <fuhglgraphics/procedural/grass.hpp>
+#include <fuhglgraphics/procedural/street_materials.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -15,7 +16,7 @@ using fuhgl::math::Mat4;
 using fuhgl::math::Vec3;
 
 namespace {
-constexpr int roofKey = 100;
+constexpr int roofKey = 100, streetKey = 200;
 
 fuhgl::Texture repeating(int size, const std::vector<unsigned char>& rgba) {
     fuhgl::Texture t(fuhgl::Texture::Target::Tex2D);
@@ -33,7 +34,8 @@ fuhgl::Texture repeating(int size, const std::vector<unsigned char>& rgba) {
 SurfaceTextures::Set& SurfaceTextures::load(int key) {
     const auto found = sets_.find(key);
     if (found != sets_.end()) return found->second;
-    const auto data = key >= roofKey ? procedural::makeRoofTextures(static_cast<procedural::RoofMaterial>(key - roofKey), 256)
+    const auto data = key >= streetKey ? procedural::makeStreetTextures(static_cast<procedural::StreetSurface>(key - streetKey), 512)
+                    : key >= roofKey ? procedural::makeRoofTextures(static_cast<procedural::RoofMaterial>(key - roofKey), 256)
                                      : procedural::makeFacadeTextures(static_cast<procedural::FacadeMaterial>(key), 256);
     Set set;
     set.albedo = repeating(data.size, data.albedo);
@@ -55,6 +57,10 @@ void SurfaceTextures::apply(fuhglgraphics::scene::MeshEntry& entry, Set& set) co
 
 void SurfaceTextures::applyFacade(fuhglgraphics::scene::MeshEntry& entry, int facade) { apply(entry, load(std::clamp(facade, 0, 5))); }
 void SurfaceTextures::applyRoof(fuhglgraphics::scene::MeshEntry& entry, int roof) { apply(entry, load(roofKey + std::clamp(roof, 0, 5))); }
+
+void SurfaceTextures::applyStreet(fuhglgraphics::scene::MeshEntry& entry, int street) {
+    apply(entry, load(streetKey + std::clamp(street, 0, 5)));
+}
 
 int SurfaceTextures::facadeNamed(const std::string& name) {
     int index = 0;

@@ -32,6 +32,9 @@ struct LandscapeTriangles { std::size_t full = 0, drawn = 0, terrainFull = 0, te
 struct LandscapeLook {
     bool instancedPlants = false;
     std::function<void(fuhglgraphics::scene::MeshEntry& entry, fuhglgraphics::world::ChunkMeshKind kind, int building)> setup;
+    /// Runs on the worker before the upload, e.g. to split a mesh by material. A split part may carry
+    /// its own number in `building`, setup() gets it back. Must be thread safe.
+    std::function<void(fuhglgraphics::world::ChunkData& chunk)> prepare;
 };
 
 /// Minimal forward-renderer adapter shared by the walk-world example and the
@@ -125,6 +128,25 @@ public:
             for (const auto& instances : chunk.second.instances) visit(instances);
     }
 
+    /// Whether the ground at a point is loaded and drawn.
+    bool loadedAt(float x, float z) const {
+        for (const auto& chunk : resident_) {
+            const float width = world_.sizeX / float(params_.chunksPerSide), depth = world_.sizeZ / float(params_.chunksPerSide);
+            const float left = float(chunk.first.x) * width - world_.sizeX * 0.5f, top = float(chunk.first.z) * depth - world_.sizeZ * 0.5f;
+            if (x >= left && x < left + width && z >= top && z < top + depth) return true;
+        }
+        return false;
+    }
+    /// Every loaded chunk mesh with the values setup() got, to change its material later.
+    template <class Visit> void forEachMesh(Visit&& visit) {
+        for (auto& chunk : resident_) {
+            auto* component = chunk.second.node->template find<fuhglgraphics::scene::MeshComponent>();
+            if (!component) continue;
+            for (std::size_t i = 0; i < chunk.second.meshes.size(); ++i)
+                visit(component->meshes[i], chunk.second.meshes[i].kind, chunk.second.meshes[i].building);
+        }
+    }
+
     /// Chunk and LOD parameters of a scene, without a graphics context.
     static fuhglgraphics::world::StreamParams settings(const fuhglgraphics::procedural::GeneratedWorld& world, int chunksPerSide,
                                                        LandscapeLod lod = {}, bool instancedPlants = false) {
@@ -144,7 +166,12 @@ public:
     }
 
 private:
-    struct LandscapeMesh { fuhgl::render::LodMesh lod; bool terrain = false; };
+    struct LandscapeMesh {
+        fuhgl::render::LodMesh lod;
+        bool terrain = false;
+        fuhglgraphics::world::ChunkMeshKind kind{};
+        int building = -1;
+    };
     struct Resident {
         fuhglgraphics::scene::Node* node = nullptr;
         std::deque<LandscapeMesh> meshes; ///< deque: the scene keeps their addresses
@@ -153,6 +180,7 @@ private:
     std::optional<PreparedChunk> build(fuhglgraphics::world::ChunkCoord coord) const {
         PreparedChunk chunk;
         if (!prepareChunk(world_, params_, coord, chunk, &cityParts_)) return std::nullopt;
+        if (look_.prepare) look_.prepare(chunk.render);
         return chunk;
     }
     bool attach(PreparedChunk&& chunk) {
@@ -170,6 +198,8 @@ private:
                 uploaded = levels[i].vaoId() && levels[i].vertexCount() > 0;
             }
             resident.meshes.emplace_back();
+            resident.meshes.back().kind = entry.kind;
+            resident.meshes.back().building = entry.building;
             resident.meshes.back().terrain = entry.kind == fuhglgraphics::world::ChunkMeshKind::Terrain;
             if (!uploaded || !resident.meshes.back().lod.create(std::move(levels), entry.distances)) { resident_.erase(it); return false; }
         }
