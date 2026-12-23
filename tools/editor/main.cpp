@@ -26,6 +26,7 @@
 #include "effect_inspector.hpp"
 #include <fuhgl/render/forward_renderer.hpp>
 #include <fuhgl/render/mesh.hpp>
+#include <fuhgl/render/simplify.hpp>
 #include <fuhgl/gl/state.hpp>
 #include <fuhgl/math/frustum.hpp>
 
@@ -174,6 +175,23 @@ private:
     int item_ = -1;
     bool active_ = false;
     float startX_ = 0.f, startY_ = 0.f;
+};
+
+/// Slider for document edits: `value` follows the mouse for a live preview, `committed`
+/// fires once on release (or per key press). The wheel is left to the scroll area.
+class CommitSlider : public ui::Slider {
+public:
+    std::function<void()> committed;
+    bool onEvent(const ui::Event& e) override {
+        if (e.type == ui::EventType::Wheel) return false;
+        const bool wasPressed = pressed;
+        const float before = value.get();
+        const bool handled = Slider::onEvent(e);
+        const bool released = wasPressed && !pressed;
+        const bool typed = e.type == ui::EventType::Key && value.get() != before;
+        if ((released || typed) && committed) committed();
+        return handled;
+    }
 };
 
 /// Scrolls every scroll area around `widget` (a tool box page) so it is on screen, as a user would.
@@ -745,6 +763,23 @@ public:
         input.mouseButton(fuhgl::MouseButton::Left, fuhgl::Action::Release);
         return session_.placements().size() == before + 1;
     }
+    /// Scripted slider gesture through the real UI dispatch (--detail PERCENT).
+    bool simulateDetail(editor_window::Input& input, float percent, bool release) {
+        showTab(0);
+        revealWidget(uiRoot, *detail_);
+        uiRoot.layout();
+        if (!detail_->visible) { std::cerr << "--detail: no period prop selected\n"; return false; }
+        const auto& r = detail_->abs;
+        const auto at = [&](float v) {
+            return r.x + ui::Slider::kHandleW*.5f + (v - detail_->min)/(detail_->max - detail_->min)*(r.w - ui::Slider::kHandleW); };
+        const float y = r.y + r.h*.5f;
+        input.moveLogical(at(detail_->value.get()), y);
+        input.mouseButton(fuhgl::MouseButton::Left, fuhgl::Action::Press);
+        input.moveLogical(at(percent), y);
+        const bool reached = detailPercent() == int(percent);
+        if (release) input.mouseButton(fuhgl::MouseButton::Left, fuhgl::Action::Release);
+        return reached;
+    }
     void openGenerator() { showTab(1); }
     /// Sun and ambient for every view; in a dungeon also its torches and lamps,
     /// the 60 nearest to the focus (renderer limit 64), with a gentle flicker.
@@ -1094,6 +1129,8 @@ private:
     ui::TextArea* consoleOutput_ = nullptr;
     ui::Label* consoleHint_ = nullptr;
     ui::Button* consoleExecute_ = nullptr;
+    CommitSlider* detail_ = nullptr; ///< "Polygone" of the selected period prop
+    ui::Label *partsLabel_ = nullptr, *detailLabel_ = nullptr, *detailValue_ = nullptr, *detailInfo_ = nullptr;
     ui::Button *play_ = nullptr, *pause_ = nullptr, *undo_ = nullptr, *redo_ = nullptr, *duplicate_ = nullptr, *delete_ = nullptr, *snap_ = nullptr;
     ui::Button *save_ = nullptr, *share_ = nullptr, *helpBtn_ = nullptr;
     std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> shownWorld_;
@@ -1868,8 +1905,62 @@ private:
         });
         nativeOpen_->fontScale=1.f;
         nativeOpen_->tooltip="Eigene Spielwerte dieses Objekts ändern; der Baustein bleibt unverändert.";
-        addLabel(inspector,{0,340,140,20},"Baustein-Teile:",1.f);
+        partsLabel_ = &addLabel(inspector,{0,340,140,20},"Baustein-Teile:",1.f);
         entities_ = &inspector.add<ui::ListBox>(); entities_->rect = {0,362,266,98}; entities_->fontScale = 1.f; entities_->itemHeight = 20;
+        // Period props only: fewer polygons with a live preview (prop_set_detail).
+        detailLabel_ = &addLabel(inspector,{0,338,96,18},"Polygone",1.f);
+        detail_ = &inspector.add<CommitSlider>(); detail_->rect = {98,335,118,20};
+        detail_->min = float(fuhgame::project::LevelPlacement::minMeshDetail); detail_->max = 100.f; detail_->step = 5.f;
+        detail_->tooltip = "Weniger Polygone machen das Spiel schneller. Schau in der 3D-Ansicht, ob es noch gut aussieht.";
+        detailValue_ = &addLabel(inspector,{222,338,44,18},"",1.f);
+        detailInfo_ = &addLabel(inspector,{0,358,266,18},"",1.f); detailInfo_->color = {0.62f,0.68f,0.75f,1.f};
+        detail_->value.onChanged().connect([this] { if (!refreshing_) previewDetail(); });
+        detail_->committed = [this] { applyDetail(); };
+    }
+    int detailPercent() const { return int(std::round(detail_->value.get())); }
+    void showDetailText(std::size_t drawn, std::size_t full) {
+        detailValue_->text = std::to_string(detailPercent()) + " %";
+        detailInfo_->text = std::to_string(drawn) + " von " + std::to_string(full) + " Dreiecken";
+    }
+    /// While the slider moves: only the GPU mesh of the selected prop changes, not the document.
+    void previewDetail() {
+        const auto& props = session_.periodProps();
+        std::size_t drawn = 0, full = 0;
+        for (std::size_t i = 0; i < props.size() && i < periodMeshes_.size(); ++i) {
+            if (props[i].placement != session_.selection()) continue;
+            fuhglgraphics::procedural::PropAsset asset; fuhgl::render::MeshData mesh; std::string error; std::size_t count = 0;
+            if (!fuhgame::project::generatePeriodProp(props[i].spec, asset, error) ||
+                !fuhgame::project::bakePeriodPropMesh(asset, detailPercent(), mesh, error, &count)) { say("Vorschau nicht möglich: " + error); return; }
+            periodMeshes_[i].setMeshData(mesh);
+            drawn += fuhgl::render::triangleCount(mesh); full += count;
+        }
+        showDetailText(drawn, full);
+    }
+    void applyDetail() {
+        for (const auto& prop : session_.periodProps())
+            if (prop.placement == session_.selection()) {
+                if (prop.detailPercent == detailPercent()) return;
+                auto args = objectJson(); args.obj["id"] = stringJson(session_.selection());
+                Json number; number.type = Json::Type::Number; number.number = detailPercent();
+                args.obj["percent"] = number;
+                periodSource_ = nullptr; // also restores the mesh when the command is refused
+                invoke("prop_set_detail", args);
+                return;
+            }
+    }
+    void refreshDetail() {
+        std::size_t drawn = 0, full = 0; int percent = 0;
+        for (const auto& prop : session_.periodProps())
+            if (prop.placement == session_.selection()) {
+                percent = prop.detailPercent; full += prop.fullTriangles; drawn += fuhgl::render::triangleCount(prop.mesh);
+            }
+        const bool shown = percent > 0;
+        detail_->visible = detailLabel_->visible = detailValue_->visible = detailInfo_->visible = shown;
+        const float down = shown ? 44.f : 0.f; // the parts list makes room below the slider
+        partsLabel_->rect.y = 340.f + down; nativeOpen_->rect.y = 334.f + down;
+        entities_->rect.y = 362.f + down; entities_->rect.h = 98.f - down;
+        if (shown) { detail_->setValue(float(percent)); detailValue_->text = std::to_string(percent) + " %"; }
+        if (shown) detailInfo_->text = std::to_string(drawn) + " von " + std::to_string(full) + " Dreiecken";
     }
     /// One schema-driven inspector for every trusted native game module.
     /// The UI reads native_inspect and writes exclusively via native_set_field.
@@ -4911,6 +5002,8 @@ private:
     }
     /// Plain-language confirmation of a UI action (the console shows raw JSON).
     std::string friendly(const std::string& name, const Json& result) const {
+        if (name == "prop_set_detail") return "Jetzt " + numberText(result.at("triangles").number) + " von " +
+            numberText(result.at("fullTriangles").number) + " Dreiecken. Rückgängig holt alle zurück.";
         if (name == "native_set_field") return result.at("value").isNull() ? "Bausteinwert wiederhergestellt." : "Modulwert übernommen. Spiele zum Testen.";
         if (name == "body_set_collider") return result.at("collider").isNull() ? "Bausteinform wiederhergestellt." : "Kollisionsform übernommen. Spiele zum Testen.";
         if (name == "body_set_properties") return result.at("properties").isNull() ? "Bausteinwerte wiederhergestellt." : "Physik geändert - nur für diesen Körper. Drück Spielen und probiere es aus.";
@@ -4996,6 +5089,7 @@ private:
         refreshBreaks();
         refreshPhysics();
         refreshNative();
+        refreshDetail();
         refreshLogic();
         if (effectTab_->visible || effectStructureTab_->visible || effectTimelineTab_->visible) refreshEffectTab();
         Json info; std::string error;
@@ -5298,6 +5392,9 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
             clicks.push_back({arg == "--view-orbit" ? 4 : 5, {}, std::strtof(argv[i+1], nullptr),
                               std::strtof(argv[i+2], nullptr)}); i += 2;
         }
+        else if ((arg == "--detail" || arg == "--detail-hold") && i+1 < argc) {
+            clicks.push_back({arg == "--detail" ? 14 : 15, {}, std::strtof(argv[++i], nullptr), 0});
+        }
         else if (arg == "--view-zoom" && i+1 < argc) {
             clicks.push_back({6, {}, std::strtof(argv[++i], nullptr), 0});
         }
@@ -5490,7 +5587,9 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
         input.synchronize(outputGeometry);
         if ((!drags.empty() || !clicks.empty()) && !shell.frame(input.geometry(), &target, 1.f/60.f)) return 1; // camera + layout
         for (const auto& action : clicks)
-            if (!(action.kind == 12 || action.kind == 13 ? shell.clickEffectRow(input,action.text,action.kind==13) :
+            if (!(action.kind >= 14 ? (shell.frame(input.geometry(), &target, 0.f) &&
+                                     shell.simulateDetail(input, action.x, action.kind == 14)) :
+                  action.kind == 12 || action.kind == 13 ? shell.clickEffectRow(input,action.text,action.kind==13) :
                   action.kind == 11 ? shell.typeJointOffset(input,int(action.x),action.text) :
                   action.kind == 10 ? shell.clickJointCombo(input,action.text,int(action.x)) :
                   action.kind >= 7 ? (shell.frame(input.geometry(),&target,0.f) &&

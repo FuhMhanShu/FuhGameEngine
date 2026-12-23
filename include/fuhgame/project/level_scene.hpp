@@ -19,6 +19,7 @@ struct LevelPlacementInstance {
     entity::Entity anchor;
     PrefabInstance entities;
     std::vector<NativeFieldInfo> nativeFields;
+    int meshDetail = 100; ///< LevelPlacement::meshDetail, used by bakeLevelPeriodProps()
 };
 
 struct LevelInstance {
