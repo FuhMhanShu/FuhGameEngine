@@ -787,6 +787,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     scene::MeshEntry* flash = nullptr;
     int flashTicks = 0;
     std::vector<runtime::Shot> shots;
+    // Turrets turn to their last target and play their frames once per hit.
+    struct Turret { scene::Node* node; scene::MeshEntry* entry; ModelLook* model; float time; };
+    std::map<std::string, Turret> turrets;
+    constexpr float turretCycle = 0.6f; // seconds
     const auto locate = [&](const std::string& id, Vec3& at) {
         const auto found = anchors.find(id);
         if (found == anchors.end()) return false;
@@ -803,6 +807,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 auto& node = graph.root().createChild("tower");
                 node.translation = at;
                 node.attach<scene::MeshComponent>().addLodMesh(own->second.frames[0]);
+                if (const auto top = models.find(attacker.turret); top != models.end()) {
+                    auto& turret = graph.root().createChild("turret");
+                    turret.translation = at + Vec3{0.f, attacker.turretHeight, 0.f};
+                    auto& entry = turret.attach<scene::MeshComponent>().addLodMesh(top->second.frames[0]);
+                    turrets[attacker.at] = {&turret, &entry, &top->second, turretCycle};
+                }
                 return;
             }
             physics::BodySettings body;
@@ -815,6 +825,20 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             node.attach<scene::MeshComponent>().addMesh(&mesh);
         });
         runtime::runAttacks(registry, npcs, locate, seconds, shots);
+        for (const auto& shot : shots) {
+            const auto found = turrets.find(shot.at);
+            if (found == turrets.end()) continue;
+            const auto aim = shot.to - shot.from;
+            found->second.node->rotation = fromAxisAngle(std::atan2(-aim.x, -aim.z), {0.f, 1.f, 0.f});
+            found->second.time = 0.f;
+        }
+        for (auto& [place, turret] : turrets) {
+            turret.time = std::min(turret.time + seconds, turretCycle);
+            const auto count = turret.model->frames.size();
+            auto& frame = turret.model->frames[std::size_t(turret.time / turretCycle * float(count)) % count];
+            turret.entry->mesh = const_cast<fuhgl::render::Mesh*>(&frame.level(0));
+            turret.entry->lod = &frame;
+        }
         if (flashTicks > 0 && --flashTicks == 0 && flash) flash->mesh = nullptr;
         if (shots.empty()) return;
         if (!flash) {
