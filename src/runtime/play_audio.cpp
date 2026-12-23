@@ -187,7 +187,7 @@ bool PlayAudio::build(const std::filesystem::path& projectRoot, const project::M
     if (world.ambience && !world.ambience->valid()) return fail(error, "Invalid level ambience");
     std::vector<audio::WaterEmitter> waters;
     if (world.world) waters = audio::worldWaterEmittersFrom(*world.world);
-    if (sources.empty() && !world.ambience && waters.empty()) return true;
+    if (sources.empty() && !world.ambience && waters.empty() && !world.combat) return true;
     if (sources.size() > maxSources) return fail(error, "At most " + std::to_string(maxSources) + " audio sources per level");
     auto engine = std::make_unique<audio::AudioEngine>();
     if (!engine->start(device)) {
@@ -245,6 +245,23 @@ bool PlayAudio::build(const std::filesystem::path& projectRoot, const project::M
         if (!soundscape->build()) { soundscape.reset(); engine->stop(); return fail(error, "Cannot build the world sounds"); }
         soundscape->setWeather(weatherAudioFromAmbience(world.ambience));
     }
+    hasCues_ = world.combat;
+    if (world.combat) {
+        // Generated, so a game needs no sound files: a short snap and a falling groan.
+        cues_[0] = engine->addSound(audio::SoundGenerator::impact(0.12f, 3500.f, 7, rate));
+        audio::GeneratorParams groan;
+        groan.type = audio::GeneratorType::Tone;
+        groan.sampleRate = rate;
+        groan.durationSeconds = 0.5f;
+        groan.baseFrequency = 170.f;
+        groan.frequencySweep = -110.f;
+        groan.harmonics = 6;
+        groan.harmonicDecay = 0.7f;
+        groan.decaySeconds = 0.35f;
+        audio::Sound sound;
+        if (!audio::SoundGenerator::generate(groan, sound)) { engine->stop(); return fail(error, "Cannot build the combat sounds"); }
+        cues_[1] = engine->addSound(std::move(sound));
+    }
     engine_ = std::move(engine);
     sources_ = std::move(built);
     soundscape_ = std::move(soundscape);
@@ -257,6 +274,14 @@ bool PlayAudio::build(const std::filesystem::path& projectRoot, const project::M
     strikeCount_ = 0;
     strikeTimer_ = 4.f + 6.f * hash01(seed_, 0); // first lightning of a storm
     return true;
+}
+
+bool PlayAudio::cue(Cue which) {
+    if (!engine_ || !hasCues_) return false;
+    audio::PlaySettings settings; // not 3D: the strategy view is far above the fight
+    settings.gain = which == Cue::Shot ? 0.45f : 0.6f;
+    settings.bus = audio::Bus::Effects;
+    return engine_->play(cues_[static_cast<int>(which)], settings).valid();
 }
 
 std::size_t PlayAudio::reloadChanged() {

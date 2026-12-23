@@ -274,6 +274,8 @@ FuhGlGraphics); „standard“ bleibt unverändert.
 
 `runtime::Daylight{level, rain}`: `rain` (0 bis 1) dunkelt ab und zeichnet Regenstreifen.
 
+Jeder Turmschuss und jeder Besiegte gibt einen erzeugten Ton (`PlayAudio::cue`).
+
 `runtime::Prop{at, model, frame}` zeichnet ein Modell an einer Platzierung; das Modul wählt das
 Bild (z. B. Kiste öffnen, Fahne wehen).
 
