@@ -1034,8 +1034,48 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             entry->lod = &frame;
         });
     };
+    // Obstacles of the module close cells of the navigation grid; the route preview follows them.
+    std::map<std::string, std::pair<float, float>> obstacles;
+    std::size_t previewRevision = std::size_t(-1);
+    fuhgl::render::Mesh previewMesh;
+    scene::MeshEntry* preview = nullptr;
+    const auto updateObstacles = [&] {
+        std::map<std::string, std::pair<float, float>> wanted;
+        registry.each<runtime::Obstacle>([&](entity::Entity, runtime::Obstacle& obstacle) {
+            wanted[obstacle.at] = {obstacle.halfX, obstacle.halfZ}; });
+        for (const auto& [at, size] : obstacles)
+            if (!wanted.count(at)) npcs.removeObstacle(at);
+        for (const auto& [at, size] : wanted) {
+            const auto known = obstacles.find(at);
+            Vec3 center;
+            if ((known == obstacles.end() || known->second != size) && locate(at, center))
+                npcs.setObstacle(at, center, size.first, size.second, anchorTurns[at]);
+        }
+        obstacles = std::move(wanted);
+        std::optional<runtime::RoutePreview> shown;
+        registry.each<runtime::RoutePreview>([&](entity::Entity, runtime::RoutePreview& value) { shown = value; });
+        if (!shown) { if (preview) preview->mesh = nullptr; previewRevision = std::size_t(-1); return; }
+        if (previewRevision == npcs.grid().revision()) return;
+        previewRevision = npcs.grid().revision();
+        std::vector<Vec3> goals, path;
+        Vec3 from, goal;
+        for (const auto& id : shown->route) if (locate(id, goal)) goals.push_back(goal);
+        const bool reachable = locate(shown->from, from) && npcs.routePath(from, goals, path);
+        float metres = 0.f;
+        for (std::size_t i = 1; i < path.size(); ++i) metres += length(path[i] - path[i - 1]);
+        if (once) std::cout << "Route preview: " << (reachable ? std::to_string(int(metres + 0.5f)) + " m" : "no way") << '\n';
+        const auto arrows = host::routeArrows(path, [&](float x, float z) { return world.heightAt(x, z); });
+        if (!preview) {
+            preview = &graph.root().createChild("route-preview").attach<scene::MeshComponent>().addMesh(&previewMesh);
+            preview->castShadow = false;
+            preview->emissive = {0.55f, 0.05f, 0.03f};
+        }
+        if (!arrows.indices.empty()) previewMesh.setMeshData(arrows);
+        preview->mesh = arrows.indices.empty() ? nullptr : &previewMesh;
+    };
     const auto updateCombat = [&](float seconds) {
         updateProps();
+        updateObstacles();
         for (auto& corpse : corpses) {
             if (corpse.time >= corpse.stay) continue;
             corpse.time += seconds;

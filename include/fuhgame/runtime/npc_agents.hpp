@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -55,7 +56,23 @@ public:
     bool findPath(fuhgl::math::Vec3 from, fuhgl::math::Vec3 to, std::vector<fuhgl::math::Vec3>& path,
                   std::size_t maxExpanded = 12000) const;
 
+    /// A turned box on the ground (X/Z half sizes, `turn` in radians around Y as for scene nodes)
+    /// that closes its cells, grown by the body radius of build(). Replaces the one with this name.
+    void setObstacle(const std::string& name, fuhgl::math::Vec3 center, float halfX, float halfZ, float turn);
+    void removeObstacle(const std::string& name);
+    /// Changes with every obstacle: earlier paths and fields are out of date.
+    std::size_t revision() const noexcept { return revision_; }
+
+    /// Walking distance of every cell to one goal, for any number of walkers (Dijkstra, once per
+    /// goal and revision). Unreachable cells hold `unreachable`.
+    struct Field { std::size_t goal = 0, revision = 0; std::vector<float> cost; };
+    static constexpr float unreachable = 1e30f;
+    bool buildField(fuhgl::math::Vec3 to, Field& field) const;
+    /// Path down the field, straightened like findPath(); false when the goal cannot be reached.
+    bool followField(fuhgl::math::Vec3 from, const Field& field, std::vector<fuhgl::math::Vec3>& path) const;
+
 private:
+    void straighten(const std::vector<std::uint32_t>& cells, std::vector<fuhgl::math::Vec3>& path) const;
     bool straight(int ax, int az, int bx, int bz) const noexcept;
     std::size_t index(int x, int z) const noexcept { return std::size_t(z) * std::size_t(width_) + std::size_t(x); }
     fuhgl::math::Vec2 origin_{};
@@ -64,6 +81,10 @@ private:
     std::vector<float> ground_;
     std::vector<std::uint8_t> links_; ///< bit d = linked to neighbour d; 0 = not walkable or isolated
     std::vector<std::uint8_t> open_;  ///< 1 = walkable
+    std::map<std::string, std::vector<std::uint32_t>> obstacles_; ///< closed cells of each
+    std::vector<std::uint8_t> closed_; ///< number of obstacles on a cell
+    float radius_ = 0.f;
+    std::size_t revision_ = 0;
 };
 
 /// What an NPC is doing.
@@ -134,6 +155,11 @@ public:
     std::size_t count() const noexcept { return agents_.size(); }
     const Agent& agent(std::size_t index) const { return agents_[index]; }
     const NavGrid& grid() const noexcept { return grid_; }
+    /// Obstacles that come and go while the game runs, see NavGrid. Walkers plan again at once.
+    void setObstacle(const std::string& name, fuhgl::math::Vec3 center, float halfX, float halfZ, float turn);
+    void removeObstacle(const std::string& name);
+    /// The way a walker would take along `route` from `from`; false when a goal cannot be reached.
+    bool routePath(fuhgl::math::Vec3 from, const std::vector<fuhgl::math::Vec3>& route, std::vector<fuhgl::math::Vec3>& path);
 
     /// Look of an NPC for drawing: a capsule with its feet at the origin and a
     /// visor facing -Z; colour by behaviour (patrol blue, chase red, guard violet).
@@ -152,6 +178,8 @@ private:
     /// False when the goal cannot be reached (no path); true when walking or there.
     bool walk(Agent& agent, const physics::CollisionWorld& collision, fuhgl::math::Vec3 goal, float stopDistance,
               float seconds);
+    const NavGrid::Field* fieldTo(fuhgl::math::Vec3 goal);
+    std::vector<NavGrid::Field> fields_; ///< one per route goal in use, shared by all walkers
     std::vector<Agent> agents_;
     std::vector<std::string> arrivals_;
     NavGrid grid_;

@@ -239,7 +239,12 @@ andere Objekte als NPCs, Rückmeldung an das Modul.
 
 `SpawnRequest::route` nennt Ziele in Reihenfolge; am Ende meldet der Player `Arrived`.
 `VariableRequest` ändert eine Regelvariable (z. B. `game.lives`). `--ticks N` simuliert
-N Ticks ohne Fenster. Offen: dynamische Hindernisse, alternative Wege, Editor-Play.
+N Ticks ohne Fenster. Offen: Editor-Play.
+
+**Hindernisse:** `runtime::Obstacle{at, halfX, halfZ}` sperrt den Weg an einer Platzierung, solange die Entity lebt, gedreht
+wie die Platzierung. NPCs planen sofort neu. Alle NPCs mit demselben Ziel teilen sich ein Wegfeld (`NavGrid::buildField`),
+das nur nach einer Änderung neu entsteht; einzelne Wegsuchen je NPC fallen auf Routen weg. Ohne freien Weg bleiben sie
+stehen. Die Spielfigur hält ein `Obstacle` nicht auf. `runtime::RoutePreview{from, route}` zeigt den Weg als Pfeile am Boden.
 
 ## Angriffe (TD-05, erster Teil)
 
