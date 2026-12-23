@@ -466,10 +466,33 @@ public:
         namespace stream = fuhglgraphics::world;
         stream::StreamParams params;
         params.chunksPerSide = 4; params.terrainLods = params.objectLods = 1; params.streamCities = true;
-        const auto cities = stream::prepareCityChunks(*world, params);
+        // Planted landscapes have thousands of trees; at full detail they need gigabytes. For the
+        // overview here every plant type is reduced once; Player and placements are not affected.
+        std::unique_ptr<fuhglgraphics::procedural::GeneratedWorld> sparse;
+        if (world->trees.size() + world->bushes.size() > 2000) {
+            sparse = std::make_unique<fuhglgraphics::procedural::GeneratedWorld>(*world);
+            for (auto& plant : sparse->vegetationPrototypes) {
+                // Loose leaves cannot be collapsed one by one: merge what shares a grid cell, coarser until it is light.
+                math::Vec3 low{1e9f,1e9f,1e9f}, high{-1e9f,-1e9f,-1e9f};
+                for (std::size_t i = 0; i + fuhgl::render::MeshData::kFloatsPerVertex <= plant.vertices.size(); i += fuhgl::render::MeshData::kFloatsPerVertex) {
+                    const float* v = &plant.vertices[i];
+                    low = {std::min(low.x,v[0]), std::min(low.y,v[1]), std::min(low.z,v[2])};
+                    high = {std::max(high.x,v[0]), std::max(high.y,v[1]), std::max(high.z,v[2])};
+                }
+                const float size = std::max({high.x-low.x, high.y-low.y, high.z-low.z});
+                for (float cells = 8.f; cells >= 3.f && size > 0.f && fuhgl::render::triangleCount(plant) > 200; cells -= 1.f) {
+                    auto light = fuhgl::render::clusterSimplify(plant, size/cells);
+                    if (light.indices.empty()) break;
+                    if (cells > 3.f && fuhgl::render::triangleCount(light) > 200) continue;
+                    plant = std::move(light);
+                }
+            }
+        }
+        const auto& shown = sparse ? *sparse : *world;
+        const auto cities = stream::prepareCityChunks(shown, params);
         for (int z = 0; z < params.chunksPerSide; ++z)
             for (int x = 0; x < params.chunksPerSide; ++x)
-                for (const auto& entry : stream::buildChunk(*world, params, {x, z}, &cities).meshes) {
+                for (const auto& entry : stream::buildChunk(shown, params, {x, z}, &cities).meshes) {
                     if (entry.lods.empty() || entry.lods.front().vertices.empty()) continue;
                     worldMeshes_.emplace_back();
                     worldMeshes_.back().setMeshData(entry.lods.front());
