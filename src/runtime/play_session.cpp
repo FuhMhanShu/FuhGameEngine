@@ -271,7 +271,7 @@ struct PlaySession::State {
 };
 
 PlaySession::PlaySession() = default;
-PlaySession::PlaySession(project::NativeModuleCatalog modules) : modules_(std::move(modules)) {}
+PlaySession::PlaySession(project::NativeModuleCatalog modules) : modules_(std::move(modules)), meshes_(modules_) {}
 PlaySession::~PlaySession() { stop(); }
 
 void PlaySession::setGame(std::shared_ptr<const project::GameDefinition> game) {
@@ -383,12 +383,14 @@ bool PlaySession::launch(const std::filesystem::path& root, const project::Manif
     std::vector<project::PlacedGameObject> gameObjects;
     std::vector<project::PlacedAudioSource> audioSources;
     std::vector<project::PlacedNpc> npcs;
+    std::vector<std::string> meshWarnings; // the editor already shows a placeholder for a missing mesh
     if (!project::registerSceneTransform(schemas, factories, error) || !project::registerPeriodProp(schemas, error) ||
         !project::registerGameComponents(schemas, error) ||
         !modules_.activate(manifest, schemas, state->nativeModules, error) ||
         !project::instantiateLevel(level, manifest, generators, schemas, root, database, factories,
                                    state->bindings, state->graph, state->level, error) ||
         !project::bakeLevelPeriodProps(state->registry, state->level, state->props, error) ||
+        !project::bakeLevelMeshes(meshes_, root, manifest, state->registry, state->level, state->props, meshWarnings, error) ||
         !project::collectGameObjects(state->registry, state->level, gameObjects, error) ||
         !project::collectAudioSources(state->registry, state->level, audioSources, error) ||
         !project::collectNpcs(state->registry, state->level, npcs, error)) return false;

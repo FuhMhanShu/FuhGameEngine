@@ -1,4 +1,5 @@
 #include <fuhgame/project/game_components.hpp>
+#include <fuhgame/project/mesh_library.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 #include "document_validation.hpp"
 
@@ -88,6 +89,7 @@ bool validateGameNpc(const GameNpc& npc, std::string& error) {
 }
 
 bool registerGameComponents(ComponentSchemas& schemas, std::string& error) {
+    if (!registerMeshModel(schemas, error)) return false;
     if (!schemas.add({"physics.body", 1, {
             {"shape", FieldKind::String, stringValue("box"), std::nullopt, std::nullopt},
             {"size", FieldKind::Vec3, vec(1, 1, 1), 0.1, 100.0},

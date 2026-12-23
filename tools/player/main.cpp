@@ -8,6 +8,7 @@
 #include <fuhgame/entity/scene_binding.hpp>
 #include <fuhgame/host/desktop.hpp>
 #include <fuhgame/entity/system_schedule.hpp>
+#include <fuhgame/project/mesh_library.hpp>
 #include <fuhgame/project/native_modules.hpp>
 #include <fuhgame/gameplay/third_person_camera.hpp>
 #include <fuhgame/physics/character_controller.hpp>
@@ -105,7 +106,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
              const project::LevelDocument& level, const fuhglgraphics::procedural::GeneratedWorld& world,
              const project::LevelDungeonContent& dungeon, bool isDungeon, bool once, const std::string& screenshot, bool& restart,
              const runtime::SaveGame* pending, bool& loadRequested, bool showTitle, const std::string& menuShot, GameRun& run, const std::vector<EffectPreview>& previews,
-             const project::NativeModuleCatalog& moduleCatalog, fuhgame::host::HighQuality* high, int benchmarkFrames, const std::string& pickTest, int onceTicks, int objectLods) {
+             const project::NativeModuleCatalog& moduleCatalog, project::MeshLibrary& meshLibrary, fuhgame::host::HighQuality* high, int benchmarkFrames, const std::string& pickTest, int onceTicks, int objectLods) {
     std::string error;
     restart = loadRequested = false;
     run.next.reset();
@@ -122,6 +123,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     project::LevelInstance instance;
     std::vector<project::LevelPlacement> placements;
     std::vector<project::PlacedPeriodProp> periodProps;
+    std::vector<std::string> meshWarnings;
     std::vector<project::PlacedGameObject> gameObjects;
     std::vector<project::PlacedAudioSource> audioSources;
     std::vector<project::PlacedNpc> placedNpcs;
@@ -132,11 +134,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         !project::instantiateLevel(level, manifest, {}, schemas, root, database, factories, bindings,
                                    graph.root(), instance, error) ||
         !project::bakeLevelPeriodProps(registry, instance, periodProps, error) ||
+        !project::bakeLevelMeshes(meshLibrary, root, manifest, registry, instance, periodProps, meshWarnings, error) ||
         !project::collectGameObjects(registry, instance, gameObjects, error) ||
         !project::collectAudioSources(registry, instance, audioSources, error) ||
         !project::collectNpcs(registry, instance, placedNpcs, error)) {
         std::cerr << "Cannot materialize the level: " << error << '\n'; return 1;
     }
+    for (const auto& warning : meshWarnings) std::cerr << "Mesh left out: " << warning << '\n';
     float originX = 0.f, originZ = 0.f;
     bool hasSpawn = false;
     const bool startFound = !run.startAt.empty() &&
@@ -272,23 +276,44 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                      std::size_t firstVisual = 0, endVisual = 0; ModelLook* model = nullptr; ModelLook* death = nullptr; ModelLook* strike = nullptr; float walked = 0.f; };
     // Module models, every frame uploaded once with three detail levels (docs/concepts/lod.md).
     std::map<std::string, ModelLook> models;
+    // Meshes of the modules and models a system created; both with the changes made in the editor.
+    const auto addModel = [&](const runtime::Model& model) {
+        if (models.count(model.name)) return;
+        ModelLook look;
+        look.stride = model.stride;
+        for (const auto& frame : model.frames) {
+            auto lod = fuhgl::render::makeLodMesh(frame, 3, 0.5f, 60.f, false, 1.f);
+            if (lod.levelCount() == 0) break;
+            look.frames.push_back(std::move(lod));
+        }
+        if (look.frames.empty() || look.frames.size() != model.frames.size()) {
+            std::cerr << "Cannot load model " << model.name << '\n';
+            return;
+        }
+        std::cout << "Model " << model.name << ": " << fuhgl::render::triangleCount(model.frames[0]) << " triangles, "
+                  << look.frames.size() << " frames, " << look.frames[0].levelCount() << " detail levels\n";
+        models.emplace(model.name, std::move(look));
+    };
+    bool moduleMeshesLoaded = false;
     const auto loadModels = [&] {
+        std::string problem;
+        if (!moduleMeshesLoaded) {
+            moduleMeshesLoaded = true;
+            std::vector<project::MeshLibrary::Entry> meshes;
+            if (!meshLibrary.list(root, manifest, meshes, problem)) std::cerr << problem << '\n';
+            for (const auto& entry : meshes) {
+                if (!entry.fromModule) continue;
+                const auto mesh = meshLibrary.find(root, manifest, entry.settings.id, problem);
+                if (mesh) { addModel(*mesh); continue; }
+                std::cerr << "Cannot use the changed mesh " << entry.settings.id << ": " << problem << '\n';
+            }
+        }
         registry.each<runtime::Model>([&](entity::Entity, runtime::Model& model) {
             if (models.count(model.name)) return;
-            ModelLook look;
-            look.stride = model.stride;
-            for (const auto& frame : model.frames) {
-                auto lod = fuhgl::render::makeLodMesh(frame, 3, 0.5f, 60.f, false, 1.f);
-                if (lod.levelCount() == 0) break;
-                look.frames.push_back(std::move(lod));
-            }
-            if (look.frames.empty() || look.frames.size() != model.frames.size()) {
-                std::cerr << "Cannot load model " << model.name << '\n';
-                return;
-            }
-            std::cout << "Model " << model.name << ": " << fuhgl::render::triangleCount(model.frames[0]) << " triangles, "
-                      << look.frames.size() << " frames, " << look.frames[0].levelCount() << " detail levels\n";
-            models.emplace(model.name, std::move(look));
+            auto changed = model;
+            if (!meshLibrary.apply(root, manifest, changed, problem))
+                std::cerr << "Cannot use the changed mesh " << model.name << ": " << problem << '\n';
+            addModel(changed);
         });
     };
     std::vector<NpcLook> npcLooks;
@@ -1219,6 +1244,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     if (hasGame) std::cout << "Game: " << gameProject.levelPaths.size() << " levels, " << gameProject.game.items.size()
                            << " items, " << gameProject.game.logic.rules.size() << " game rules\n";
+    project::MeshLibrary meshLibrary(modules);
     runtime::GameState gameState;
     GameRun run;
     run.useImportedEffectCache = useImportedEffectCache;
@@ -1293,7 +1319,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         bool load = false;
         const int result = runLevel(application, root, manifest, current->level, current->world, current->dungeon,
                                     current->isDungeon, once, screenshot, restart, pending ? &*pending : nullptr, load,
-                                    showTitle, menuShot, run, showTitle ? previews : std::vector<EffectPreview>{}, modules,
+                                    showTitle, menuShot, run, showTitle ? previews : std::vector<EffectPreview>{}, modules, meshLibrary,
                                     high.get(), benchmarkFrames, pickTest, onceTicks, objectLods);
         showTitle = false;
         if (result != 0) return result;

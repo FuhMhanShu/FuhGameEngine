@@ -156,6 +156,11 @@ ungültige Epochen oder Arten scheitern bei der Instanziierung. Das Prefab speic
 `bakeLevelPeriodProps` erzeugt sie aus den FuhGlGraphics-Generatoren. Editor (`prop_create`), Play-Sitzung
 und Player registrieren die Komponente. Siehe [Editor](editor.md#epochen-objekte).
 
+### Meshes (`mesh.model`)
+
+`mesh.model` v1 hat ein Feld `mesh`: die ID eines [Meshes des Projekts](meshes.md). `registerGameComponents`
+registriert sie, `bakeLevelMeshes` erzeugt das Mesh mit allen Änderungen. Kollision ist der umschließende Kasten.
+
 ### Spiel-Bausteine (`physics.body`, `trigger.zone`)
 
 `registerGameComponents` aus `<fuhgame/project/game_components.hpp>` registriert zwei

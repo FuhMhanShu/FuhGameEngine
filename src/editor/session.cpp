@@ -10,6 +10,8 @@
 #include <charconv>
 #include <map>
 #include <cmath>
+#include <fstream>
+#include <iterator>
 #include <set>
 
 namespace fuhgame::editor {
@@ -17,6 +19,7 @@ using namespace project;
 using namespace project::detail;
 namespace io = fuhglgraphics::io;
 namespace scene = fuhglgraphics::scene;
+namespace math = fuhgl::math;
 
 namespace {
 constexpr std::size_t requestLimit = 65536;
@@ -39,12 +42,39 @@ Json placementJson(const LevelPlacement& placement) {
         {"translation", vector(placement.transform.translation)},
         {"rotation-degrees", vector(placement.transform.rotationDegrees)}, {"scale", vector(placement.transform.scale)}});
 }
+/// "Mein Baum 2" -> "mein-baum-2".
+std::string meshIdFrom(const std::string& name) {
+    std::string id;
+    for (const unsigned char c : name) {
+        const char lower = char(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+        if ((lower >= 'a' && lower <= 'z') || (lower >= '0' && lower <= '9') || lower == '_') id += lower;
+        else if (!id.empty() && id.back() != '-') id += '-';
+    }
+    if (id.size() > 56) id.resize(56);
+    while (!id.empty() && id.back() == '-') id.pop_back();
+    return id.empty() ? "mesh" : id;
+}
+bool sameFile(const std::filesystem::path& a, const std::filesystem::path& b) {
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(b, ec) || std::filesystem::file_size(a, ec) != std::filesystem::file_size(b, ec) || ec) return false;
+    std::ifstream first(a, std::ios::binary), second(b, std::ios::binary);
+    return first && second && std::equal(std::istreambuf_iterator<char>(first), {}, std::istreambuf_iterator<char>(second));
+}
+void frameBounds(const fuhgl::render::MeshData& mesh, math::Vec3& low, math::Vec3& high) {
+    constexpr int step = fuhgl::render::MeshData::kFloatsPerVertex;
+    for (std::size_t i = 0; i + step <= mesh.vertices.size(); i += step) {
+        const math::Vec3 p{mesh.vertices[i], mesh.vertices[i + 1], mesh.vertices[i + 2]};
+        if (i == 0) low = high = p;
+        low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
+        high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
+    }
+}
 /// Polygon numbers of a placement with period props: kept share, drawn and full triangles.
 void addMeshDetail(const std::string& id, const std::vector<PlacedPeriodProp>& props, Json& response) {
     std::size_t drawn = 0, full = 0;
     int percent = 0;
     for (const auto& prop : props)
-        if (prop.placement == id) {
+        if (prop.placement == id && prop.detailPercent > 0) {
             drawn += fuhgl::render::triangleCount(prop.mesh); full += prop.fullTriangles; percent = prop.detailPercent;
         }
     if (percent == 0) return;
@@ -164,7 +194,7 @@ private:
 };
 
 Session::Session() : Session(project::NativeModuleCatalog{}) {}
-Session::Session(project::NativeModuleCatalog modules) : modules_(std::move(modules)), play_(modules_) {
+Session::Session(project::NativeModuleCatalog modules) : modules_(std::move(modules)), play_(modules_), meshLibrary_(modules_) {
     history_.setLimit(historyLimit);
     history_.setLogLimit(logLimit);
 }
@@ -179,6 +209,7 @@ bool Session::prepare(const State& state, const std::filesystem::path& root,
     // supported native transform adapter. Unsupported components fail cleanly.
     fuhglgraphics::assets::AssetDatabase database;
     auto candidate = std::make_unique<Runtime>();
+    std::vector<std::string> meshWarnings; // such placements keep the proxy box; mesh_list names the problem
     if (!registerSceneTransform(schemas, factories, error) || !registerPeriodProp(schemas, error) ||
         !registerGameComponents(schemas, error) ||
         !modules_.activate(state.manifest, schemas, previewSchedule, error) ||
@@ -186,6 +217,7 @@ bool Session::prepare(const State& state, const std::filesystem::path& root,
         !instantiateLevel(state.level, state.manifest, generators_, schemas, root, database, factories,
                           candidate->bindings, candidate->graph, candidate->instance, error) ||
         !bakeLevelPeriodProps(candidate->registry, candidate->instance, candidate->props, error) ||
+        !bakeLevelMeshes(meshLibrary_, root, state.manifest, candidate->registry, candidate->instance, candidate->props, meshWarnings, error) ||
         !collectGameObjects(candidate->registry, candidate->instance, candidate->games, error) ||
         !collectNpcs(candidate->registry, candidate->instance, candidate->npcs, error) ||
         !fuhgame::runtime::PlayObjects::validateJoints(candidate->games, state.level.joints, error)) return false;
@@ -1165,38 +1197,47 @@ bool Session::propCreate(const Json& args, Json& response, std::string& error) {
     entities.arr.push_back(object({{"id", stringValue("base")}, {"parent", Json{}}, {"components", components}}));
     const auto text = io::writeJson(object({{"formatVersion", numberValue(1)}, {"id", stringValue(id)}, {"entities", entities}})) + "\n";
 
+    // Searchable in the asset browser: category by family, tags era and kind.
+    const auto family = periodPropFamily(prop.era, prop.kind);
+    std::string kindTag = prop.kind;
+    std::replace(kindTag.begin(), kindTag.end(), '_', '-');
+    AssetReference asset{id, path, family == "furniture" ? "moebel" : family == "door" ? "tueren" :
+        family == "tool" ? "werkzeug" : family == "container" ? "kisten" : family == "lighting" ? "lampen" : "props",
+        {prop.era, kindTag}, {}};
+    if (!placePrefab("prop_create", args, "props", text, std::move(asset), translation, response, error)) return false;
+    response.obj["family"] = stringValue(family);
+    return true;
+}
+bool Session::placePrefab(const std::string& tool, const Json& args, const std::string& folder, const std::string& text,
+                          AssetReference reference, const std::optional<std::array<double, 3>>& translation,
+                          Json& response, std::string& error) {
+    namespace fs = std::filesystem;
+    const auto id = reference.id, path = reference.path;
     State next{level_, manifest_};
     bool registered = false;
     for (const auto& asset : manifest_.assets)
         if (asset.id == id) {
-            if (asset.path != path) return fail(error, "prop_create: asset ID already used: " + id);
+            if (asset.path != path) return fail(error, tool + ": asset ID already used: " + id);
             registered = true;
         }
-    // Never overwrite: an existing file must hold exactly this prop.
+    // Never overwrite: an existing file must hold exactly this prefab.
     std::error_code ec;
-    const auto file = root_ / "prefabs" / "props" / (id + ".json");
+    const auto directory = root_ / "prefabs" / folder;
+    const auto file = root_ / path;
     bool created = false;
     if (fs::exists(file, ec)) {
         std::string existing;
-        if (!readProjectDocument(root_, path, 1u << 20, existing, error)) return fail(error, "prop_create: " + error);
-        if (existing != text) return fail(error, "prop_create: " + path + " exists with other content, choose another id");
+        if (!readProjectDocument(root_, path, 1u << 20, existing, error)) return fail(error, tool + ": " + error);
+        if (existing != text) return fail(error, tool + ": " + path + " exists with other content, choose another id");
     } else {
-        if (registered) return fail(error, "prop_create: " + path + " is missing");
-        fs::create_directories(root_ / "prefabs" / "props", ec);
-        if (ec || fs::canonical(root_ / "prefabs" / "props", ec) != fs::weakly_canonical(root_ / "prefabs" / "props"))
-            return fail(error, "prop_create: prefabs/props must be a plain folder inside the project");
-        if (!writeProjectDocument(root_, path, text, error)) return fail(error, "prop_create: " + error);
+        if (registered) return fail(error, tool + ": " + path + " is missing");
+        fs::create_directories(directory, ec);
+        if (ec || fs::canonical(directory, ec) != fs::weakly_canonical(directory))
+            return fail(error, tool + ": prefabs/" + folder + " must be a plain folder inside the project");
+        if (!writeProjectDocument(root_, path, text, error)) return fail(error, tool + ": " + error);
         created = true;
     }
-    if (!registered) {
-        // Searchable in the asset browser: category by family, tags era and kind.
-        const auto family = periodPropFamily(prop.era, prop.kind);
-        std::string kindTag = prop.kind;
-        std::replace(kindTag.begin(), kindTag.end(), '_', '-');
-        next.manifest.assets.push_back({id, path, family == "furniture" ? "moebel" : family == "door" ? "tueren" :
-            family == "tool" ? "werkzeug" : family == "container" ? "kisten" : family == "lighting" ? "lampen" : "props",
-            {prop.era, kindTag}});
-    }
+    if (!registered) next.manifest.assets.push_back(std::move(reference));
     std::string placementId, selectAfter;
     if (translation) {
         std::set<std::string> taken;
@@ -1204,7 +1245,7 @@ bool Session::propCreate(const Json& args, Json& response, std::string& error) {
         for (const auto& item : level_.overrides) taken.insert(item.targetId);
         for (int n = 1; n <= 1024 && placementId.empty(); ++n)
             if (!taken.count(id + "-" + std::to_string(n))) placementId = id + "-" + std::to_string(n);
-        if (placementId.empty() || !validId(placementId)) return fail(error, "prop_create: no free placement ID");
+        if (placementId.empty() || !validId(placementId)) return fail(error, tool + ": no free placement ID");
         LevelPlacement placement;
         placement.id = placementId; placement.prefabAssetId = id;
         placement.transform.translation = *translation;
@@ -1212,14 +1253,176 @@ bool Session::propCreate(const Json& args, Json& response, std::string& error) {
         selectAfter = placementId;
     }
     const bool changed = !registered || translation;
-    if (changed && !commit("prop_create", args, std::move(next), selectAfter, error)) {
+    if (changed && !commit(tool, args, std::move(next), selectAfter, error)) {
         if (created) fs::remove(file, ec);
         return false;
     }
     response = object({{"asset", stringValue(id)}, {"path", stringValue(path)}, {"created", boolean(created)},
-        {"placement", placementId.empty() ? Json{} : stringValue(placementId)},
-        {"family", stringValue(periodPropFamily(prop.era, prop.kind))}, {"dirty", boolean(dirty())}});
+        {"placement", placementId.empty() ? Json{} : stringValue(placementId)}, {"dirty", boolean(dirty())}});
     return true;
+}
+MeshSettings Session::meshSettings(const std::string& id) const {
+    for (const auto& mesh : manifest_.meshes) if (mesh.id == id) return mesh;
+    MeshSettings settings;
+    settings.id = id;
+    return settings;
+}
+bool Session::meshes(std::vector<MeshLibrary::Entry>& output, std::string& error) const {
+    if (!runtime_) return fail(error, "No project open");
+    return meshLibrary_.list(root_, manifest_, output, error);
+}
+bool Session::importMeshFile(const std::filesystem::path& source, const std::string& replace, Json& response, std::string& error) {
+    namespace fs = std::filesystem;
+    if (!runtime_) return fail(error, "No project open");
+    std::error_code ec;
+    const auto file = fs::canonical(source, ec);
+    if (ec || !fs::is_regular_file(file, ec)) return fail(error, "File not found: " + source.u8string());
+    std::string relative;
+    const auto inside = file.lexically_relative(root_);
+    if (!inside.empty() && *inside.begin() != "..") relative = inside.generic_u8string(); // already in the project
+    else {
+        auto extension = file.extension().u8string();
+        std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+        if (extension != ".glb")
+            return fail(error, "Only .glb files can be brought in. Save the model as glTF Binary (.glb), for example in Blender.");
+        // Check before anything is written.
+        fuhgl::render::MeshData check;
+        if (!importGltfMesh(file, check, error)) return false;
+        const auto id = meshIdFrom(file.stem().u8string());
+        const auto folder = root_ / "assets" / "models";
+        fs::create_directories(folder, ec);
+        if (ec || fs::canonical(folder, ec) != fs::weakly_canonical(folder))
+            return fail(error, "assets/models must be a plain folder inside the project");
+        for (int n = 1; n <= 999 && relative.empty(); ++n) {
+            const auto name = id + (n > 1 ? "-" + std::to_string(n) : "") + ".glb";
+            if (sameFile(file, folder / name)) relative = "assets/models/" + name; // imported before
+            else if (!fs::exists(folder / name, ec)) {
+                if (!fs::copy_file(file, folder / name, ec) || ec) return fail(error, "Cannot copy the file into the project: " + ec.message());
+                relative = "assets/models/" + name;
+            }
+        }
+        if (relative.empty()) return fail(error, "Too many files named " + id + ".glb");
+    }
+    auto args = object({{"path", stringValue(relative)}});
+    if (!replace.empty()) args.obj["id"] = stringValue(replace);
+    return call("mesh_import", args, response, error);
+}
+bool Session::meshCommand(const std::string& tool, const Json& args, Json& response, std::string& error) {
+    std::vector<MeshLibrary::Entry> entries;
+    if (!meshLibrary_.list(root_, manifest_, entries, error)) return false;
+    const auto entryJson = [&](const MeshLibrary::Entry& entry) {
+        const auto& s = entry.settings;
+        auto tint = arrayValue();
+        for (double part : s.tint) tint.arr.push_back(numberValue(part));
+        auto result = object({{"id", stringValue(s.id)},
+            {"origin", stringValue(!entry.fromModule ? "import" : s.file.empty() ? "module" : "replaced")},
+            {"file", s.file.empty() ? Json{} : stringValue(s.file)}, {"percent", numberValue(s.percent)}, {"scale", numberValue(s.scale)},
+            {"yaw", numberValue(s.yaw)}, {"tint", std::move(tint)}, {"changed", boolean(!s.unchanged() || (entry.fromModule && !s.file.empty()))}});
+        std::string problem = entry.problem;
+        const auto shown = problem.empty() ? meshLibrary_.find(root_, manifest_, s.id, problem) : nullptr;
+        if (!shown) { result.obj["problem"] = stringValue(problem); return result; }
+        math::Vec3 low, high;
+        frameBounds(shown->frames[0], low, high);
+        result.obj["frames"] = numberValue(double(shown->frames.size()));
+        result.obj["triangles"] = numberValue(double(fuhgl::render::triangleCount(shown->frames[0])));
+        result.obj["fullTriangles"] = numberValue(double(fuhgl::render::triangleCount(entry.source->frames[0])));
+        result.obj["size"] = vector({high.x - low.x, high.y - low.y, high.z - low.z});
+        return result;
+    };
+    const auto finish = [&](const std::string& id) {
+        if (!meshLibrary_.list(root_, manifest_, entries, error)) return false;
+        for (const auto& entry : entries) if (entry.settings.id == id) response = entryJson(entry);
+        response.obj["dirty"] = boolean(dirty());
+        return true;
+    };
+    if (tool == "mesh_list") {
+        if (args.size() != 0) return fail(error, "mesh_list takes no arguments");
+        auto list = arrayValue();
+        for (const auto& entry : entries) list.arr.push_back(entryJson(entry));
+        response = object({{"meshes", std::move(list)}});
+        return true;
+    }
+    State next{level_, manifest_};
+    auto& meshes = next.manifest.meshes;
+    if (tool == "mesh_import") {
+        for (const auto& member : args.obj) if (member.first != "path" && member.first != "id") return fail(error, "mesh_import: unknown argument " + member.first);
+        if (!args.at("path").isString() || !isMeshPath(args.at("path").str) || (args.contains("id") && !args.at("id").isString()))
+            return fail(error, "mesh_import: path must be a .glb or .gltf file of the project, for example assets/models/tree.glb");
+        const auto& path = args.at("path").str;
+        std::filesystem::path file;
+        MeshImportNotes notes;
+        fuhgl::render::MeshData check;
+        if (!resolveProjectFile(root_, path, file, error) || !importGltfMesh(file, check, error, &notes)) return fail(error, "mesh_import: " + error);
+        const auto id = args.contains("id") ? args.at("id").str : meshIdFrom(std::filesystem::u8path(path).stem().u8string());
+        if (!validId(id) || id.size() > 64) return fail(error, "mesh_import: id must be a stable ID (max 64 chars)");
+        const auto known = std::find_if(entries.begin(), entries.end(), [&](const auto& e) { return e.settings.id == id; });
+        if (known != entries.end() && !args.contains("id") && known->settings.file != path)
+            return fail(error, "mesh_import: a mesh " + id + " exists already; pass id to replace it or to choose another name");
+        auto entry = std::find_if(meshes.begin(), meshes.end(), [&](const auto& m) { return m.id == id; });
+        if (entry == meshes.end()) { meshes.emplace_back(); entry = meshes.end() - 1; entry->id = id; }
+        entry->file = path;
+        if (!commit(tool, args, std::move(next), selection_, error) || !finish(id)) return false;
+        response.obj["notes"] = object({{"animationsIgnored", numberValue(double(notes.animations))}, {"skeletonsIgnored", numberValue(double(notes.skeletons))},
+            {"texturesBaked", numberValue(double(notes.textures))}, {"texturesUnreadable", numberValue(double(notes.undecodedTextures))}});
+        return true;
+    }
+    if (!args.at("id").isString()) return fail(error, tool + ": id is required (see mesh_list)");
+    const auto& id = args.at("id").str;
+    const auto known = std::find_if(entries.begin(), entries.end(), [&](const auto& e) { return e.settings.id == id; });
+    if (known == entries.end()) return fail(error, tool + ": unknown mesh " + id);
+    const auto stored = [&] { return std::find_if(meshes.begin(), meshes.end(), [&](const auto& m) { return m.id == id; }); };
+    if (tool == "mesh_set") {
+        auto settings = known->settings;
+        for (const auto& member : args.obj) {
+            const auto& v = member.second;
+            if (member.first == "id") continue;
+            if (member.first == "percent" && v.isNumber() && std::trunc(v.number) == v.number && v.number >= MeshSettings::minPercent && v.number <= 100) settings.percent = int(v.number);
+            else if (member.first == "scale" && v.isNumber()) settings.scale = v.number;
+            else if (member.first == "yaw" && v.isNumber()) settings.yaw = v.number;
+            else if (member.first == "tint" && readVector(v, settings.tint)) continue;
+            else return fail(error, "mesh_set takes percent (whole number 1..100), scale, yaw (degrees) and tint (three numbers)");
+        }
+        if (args.size() < 2) return fail(error, "mesh_set: nothing to change");
+        if (!settings.valid()) return fail(error, "mesh_set: percent 1..100, scale 0.001..1000, yaw -360..360, tint 0..4");
+        const auto entry = stored();
+        if (settings.file.empty() && settings.unchanged()) { if (entry != meshes.end()) meshes.erase(entry); }
+        else if (entry != meshes.end()) *entry = settings;
+        else meshes.push_back(settings);
+        return commit(tool, args, std::move(next), selection_, error) && finish(id);
+    }
+    if (tool == "mesh_reset" && exactFields(args, {"id"})) {
+        const auto entry = stored();
+        if (entry != meshes.end()) {
+            if (known->fromModule) meshes.erase(entry); // back to the module's own mesh
+            else { MeshSettings plain; plain.id = id; plain.file = entry->file; *entry = plain; }
+        }
+        return commit(tool, args, std::move(next), selection_, error) && finish(id);
+    }
+    if (tool == "mesh_remove" && exactFields(args, {"id"})) {
+        if (known->fromModule) return fail(error, "mesh_remove: " + id + " belongs to the game module; use mesh_reset");
+        for (const auto& placement : placements_)
+            if (placement.prefabAssetId == "mesh-" + id) return fail(error, "mesh_remove: still placed as " + placement.id);
+        const auto entry = stored();
+        if (entry != meshes.end()) meshes.erase(entry);
+        if (!commit(tool, args, std::move(next), selection_, error)) return false;
+        response = object({{"id", stringValue(id)}, {"dirty", boolean(dirty())}}); // the file stays on disk
+        return true;
+    }
+    if (tool == "mesh_place" && (exactFields(args, {"id"}) || exactFields(args, {"id", "translation"}))) {
+        if (!known->problem.empty()) return fail(error, "mesh_place: " + known->problem);
+        std::array<double, 3> translation{};
+        if (args.contains("translation") && !readVector(args.at("translation"), translation))
+            return fail(error, "mesh_place: translation must be three numbers");
+        const auto asset = "mesh-" + id;
+        auto components = arrayValue();
+        components.arr.push_back(object({{"type", stringValue("scene.transform")}, {"version", numberValue(1)}, {"fields", objectValue()}}));
+        components.arr.push_back(object({{"type", stringValue("mesh.model")}, {"version", numberValue(1)}, {"fields", object({{"mesh", stringValue(id)}})}}));
+        auto prefabEntities = arrayValue();
+        prefabEntities.arr.push_back(object({{"id", stringValue("base")}, {"parent", Json{}}, {"components", components}}));
+        const auto text = io::writeJson(object({{"formatVersion", numberValue(1)}, {"id", stringValue(asset)}, {"entities", prefabEntities}})) + "\n";
+        return placePrefab(tool, args, "meshes", text, {asset, "prefabs/meshes/" + id + ".json", "props", {"mesh"}, {}}, translation, response, error);
+    }
+    return fail(error, "Invalid arguments for " + tool);
 }
 bool Session::effectCreate(const Json& args, Json& response, std::string& error) {
     if (!exactFields(args, {"id","name","template"}) || !args.at("id").isString() ||
@@ -2182,6 +2385,8 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         if (!game(tool, args, response, error)) return false;
     } else if (tool == "geo_import") {
         if (!geoImport(args, response, error)) return false;
+    } else if (tool.rfind("mesh_", 0) == 0 && args.isObject()) {
+        if (!meshCommand(tool, args, response, error)) return false;
     } else if (tool == "prop_create") {
         if (!propCreate(args, response, error)) return false;
     } else if (tool == "body_create" || tool == "trigger_create" || tool == "npc_create") {

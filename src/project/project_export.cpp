@@ -91,6 +91,7 @@ bool collectExportFiles(const fs::path& root, const Manifest& manifest, std::vec
     for (const auto& asset : manifest.assets) found.insert(asset.path);
     for (const auto& level : manifest.levels) found.insert(level);
     if (!manifest.game.empty()) found.insert(manifest.game);
+    for (const auto& mesh : manifest.meshes) if (!mesh.file.empty()) found.insert(mesh.file);
     std::error_code ec;
     const auto base = fs::weakly_canonical(root, ec);
     // Companions of an asset: its sidecar (<name>.json, e.g. the scale of a

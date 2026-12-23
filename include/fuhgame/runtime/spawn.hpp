@@ -6,7 +6,7 @@
 /// requests after the tick and destroys their entities. Player only so far.
 
 #include <fuhgame/entity/registry.hpp>
-#include <fuhgl/render/mesh.hpp>
+#include <fuhgame/project/model_mesh.hpp>
 
 #include <string>
 #include <vector>
@@ -51,15 +51,11 @@ struct Daylight {
     float rain = 0.f; ///< 0 = dry .. 1 = downpour: grey light and falling streaks
 };
 
-/// A module's own model (e.g. built with CSG), feet at y = 0, facing -Z. The
-/// Player uploads every frame once with detail levels (LOD). Several frames are one
-/// looping animation: with `stride` > 0 it runs once per `stride` metres walked,
-/// otherwise once per second.
-struct Model {
-    std::string name;
-    std::vector<fuhgl::render::MeshData> frames;
-    float stride = 0.f;
-};
+/// A module's own model, see project::ModelMesh. Better return it from
+/// NativeModule::models: then the editor can show and change it too. As a component
+/// it is for models that only exist at run time. The Player uploads every frame
+/// once with detail levels (LOD).
+using Model = project::ModelMesh;
 
 /// A module's own entity: draws a `Model` at a placement. The module picks the
 /// frame, e.g. to open a chest or to wave a flag.
