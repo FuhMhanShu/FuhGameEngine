@@ -573,6 +573,27 @@ bool NpcAgents::build(const std::vector<project::PlacedNpc>& npcs, const physics
     return true;
 }
 
+void NpcAgents::slow(const std::string& placement, float share, float seconds) {
+    for (auto& agent : agents_)
+        if (!agent.removed && agent.placement == placement && (agent.slowLeft <= 0.f || share >= agent.slowed)) {
+            agent.slowed = std::clamp(share, 0.f, 1.f);
+            agent.slowLeft = seconds;
+        }
+}
+
+Vec3 NpcAgents::ahead(std::size_t index, float seconds) const {
+    const auto& agent = agents_.at(index);
+    Vec3 at = agent.feet;
+    float budget = agent.striking ? 0.f : float(agent.npc.speed) * (agent.slowLeft > 0.f ? 1.f - agent.slowed : 1.f) * seconds;
+    for (std::size_t i = agent.next; budget > 0.f && i < agent.path.size(); ++i) {
+        const float step = flatDistance(at, agent.path[i]);
+        if (step > budget) return at + (agent.path[i] - at) * (budget / step);
+        at = agent.path[i];
+        budget -= step;
+    }
+    return at;
+}
+
 bool NpcAgents::damage(const std::string& placement, float amount) {
     for (auto& agent : agents_)
         if (!agent.removed && !agent.defeated && agent.placement == placement && agent.health > 0.f) {
@@ -667,7 +688,7 @@ bool NpcAgents::walk(Agent& agent, const physics::CollisionWorld& collision, Vec
     --agent.replan;
     if (agent.path.empty()) return false;
     if (!agent.block.empty()) stop = 0.f; // the last point is the place at the wall, not the goal
-    float budget = float(agent.npc.speed) * seconds;
+    float budget = float(agent.npc.speed) * (agent.slowLeft > 0.f ? 1.f - agent.slowed : 1.f) * seconds;
     const bool inside = grid_.forbidden(agent.feet); // e.g. a gate that closed on it
     while (budget > 0.f && agent.next < agent.path.size()) {
         Vec3 target = agent.path[agent.next];
@@ -703,6 +724,7 @@ void NpcAgents::tick(const physics::CollisionWorld& collision, Vec3 player, floa
     for (auto& agent : agents_) {
         agent.striking = false;
         if (agent.removed || agent.defeated) continue;
+        agent.slowLeft = std::max(0.f, agent.slowLeft - seconds);
         if (hidden && hidden(agent.placement)) { agent.sees = agent.touching = false; continue; }
         const float reach = float(agent.npc.radius) + playerRadius;
         const float distance = flatDistance(agent.feet, player);

@@ -257,7 +257,14 @@ darüber schon. `--ticks` meldet am Ende `NPC steps into water or walls: 0`. Ein
 
 Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs mit
 `SpawnRequest::health > 0` werden getroffen und als `Defeated` gemeldet
-(`<fuhgame/runtime/combat.hpp>`). Offen: Teams, Geschosse, Flächen- und Statuswirkungen.
+(`<fuhgame/runtime/combat.hpp>`). Offen: Teams, Heilung, weitere Statuswirkungen.
+
+- **Geschosse:** Mit `speed` fliegt ein Geschoss (Modell `projectile`, Flughöhe `arc`) und trifft erst bei der Ankunft. Beim
+  Einschlag spielt einmal das Modell `impact`; ohne Modell blitzt es wie bisher.
+- **Fläche:** `splash` trifft alle im Umkreis und zielt dorthin, wo das Ziel dann sein wird. Ohne `splash` folgt das Geschoss
+  seinem Ziel. `minRange` schließt Nahes aus.
+- **Verlangsamen:** `slow` (Anteil) und `slowSeconds`. Die stärkste Wirkung zählt. Der Player färbt Gebremste blau.
+- **Ausbau:** Werte, `model` und `turret` dürfen sich im Spiel ändern; Player und Editor zeigen das neue Modell.
 
 ## Bezahlen (TD-06, erster Teil)
 

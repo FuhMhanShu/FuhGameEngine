@@ -9,7 +9,7 @@ namespace fuhgame::runtime {
 using fuhgl::math::Vec3;
 namespace {
 // Same timing as the Player: a death lies a while, a blow at the goal ends with its clip.
-constexpr float deathPlay = 0.8f, deathStay = 3.f, strikePlay = 1.2f, turretCycle = 0.6f;
+constexpr float deathPlay = 0.8f, deathStay = 3.f, strikePlay = 1.2f, turretCycle = 0.6f, impactPlay = 0.7f, projectileCycle = 0.8f;
 constexpr std::size_t maxProblems = 32;
 }
 
@@ -165,11 +165,31 @@ ModuleScene::Tick ModuleScene::step(entity::Registry& registry, NpcAgents& npcs,
         if (found == anchors.end()) return false;
         at = found->second.position;
         return true;
-    }, seconds, shots_);
+    }, seconds, shots_, &impacts_);
+    for (const auto& impact : impacts_) {
+        if (impact.model.empty()) continue;
+        Remains burst;
+        burst.visual.model = impact.model;
+        burst.visual.position = impact.at;
+        burst.visual.clip = ModelVisual::Clip::Once;
+        burst.play = burst.stay = impactPlay;
+        remains_.push_back(std::move(burst));
+    }
     tick.shots = shots_.size();
 
     visuals_.clear();
     collectProps(registry, anchors, visuals_);
+    registry.each<Projectile>([&](entity::Entity, Projectile& flying) {
+        if (flying.by.projectile.empty()) return;
+        ModelVisual visual;
+        visual.model = flying.by.projectile;
+        visual.position = flying.position();
+        visual.yaw = flying.yaw();
+        visual.pitch = flying.pitch();
+        visual.clip = ModelVisual::Clip::Once;
+        visual.progress = flying.time / projectileCycle - std::floor(flying.time / projectileCycle);
+        visuals_.push_back(std::move(visual));
+    });
     for (const auto& shot : shots_) {
         const auto aim = shot.to - shot.from;
         turrets_[shot.at] = {std::atan2(-aim.x, -aim.z), -seconds}; // starts with its first frame below

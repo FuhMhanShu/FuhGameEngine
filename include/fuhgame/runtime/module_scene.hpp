@@ -37,6 +37,7 @@ struct ModelVisual {
     std::string model;     ///< ID in the mesh library
     fuhgl::math::Vec3 position{};
     float yaw = 0.f;       ///< radians; 0 looks along -Z
+    float pitch = 0.f;     ///< radians upwards, for projectiles
     Clip clip = Clip::Frame;
     std::size_t frame = 0;
     float progress = 0.f;
@@ -89,6 +90,7 @@ private:
     std::vector<ModelVisual> visuals_;
     std::vector<std::string> problems_;
     std::vector<Shot> shots_;
+    std::vector<Impact> impacts_;
     std::size_t spawned_ = 0, removed_ = 0;
 };
 
