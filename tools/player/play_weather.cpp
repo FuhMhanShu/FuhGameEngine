@@ -143,7 +143,7 @@ fuhgl::render::MeshData surroundings(const fuhglgraphics::procedural::GeneratedW
     // One grid over everything: even steps on the map, growing steps outside.
     constexpr int inside = 80, outside = 22;
     constexpr float reach = 3200.f;
-    const auto axis = [](int i, float half) {
+    const auto axis = [&](int i, float half) {
         if (i < outside) return -half - reach * std::pow(float(outside - i) / float(outside), 2.2f);
         if (i > outside + inside) return half + reach * std::pow(float(i - outside - inside) / float(outside), 2.2f);
         return -half + 2.f * half * float(i - outside) / float(inside);
