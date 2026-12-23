@@ -135,6 +135,29 @@ void prepareTownChunk(fuhglgraphics::world::ChunkData& chunk, float pavementTile
                     }
                 result.push_back(std::move(part));
             }
+        } else if (mesh.kind == ChunkMeshKind::Terrain) {
+            // Meadows in one clear green: under a warm sun and cel steps the natural mix is khaki here, neon there.
+            for (auto& lod : mesh.lods)
+                for (std::size_t v = 0; v < lod.vertices.size(); v += stride) {
+                    float* c = &lod.vertices[v + 6];
+                    const float green = std::clamp((c[1] - std::max(c[0], c[2])) * 8.f, 0.f, 1.f);
+                    const Vec3 meadow = Vec3{0.27f, 0.42f, 0.13f} * std::clamp(c[1] / 0.37f, 0.75f, 1.15f);
+                    const Vec3 tone = mix({c[0], c[1], c[2]}, meadow, 0.7f * green);
+                    c[0] = tone.x; c[1] = tone.y; c[2] = tone.z;
+                }
+            result.push_back(std::move(mesh));
+        } else if (mesh.kind == ChunkMeshKind::BuildingDetail && mesh.lods.size() == 1) {
+            // From far away window bars, flower boxes and beam edges are below a pixel: keep the large faces.
+            auto parts = divide(mesh, [&](std::size_t, std::size_t i) {
+                const auto& lod = mesh.lods.front();
+                const auto at = [&](std::size_t k) { const float* p = &lod.vertices[lod.indices[i + k] * stride]; return Vec3{p[0], p[1], p[2]}; };
+                return length(cross(at(1) - at(0), at(2) - at(0))) > 0.2f; // twice the area
+            });
+            if (complete(parts[1]) && parts[1].lods.front().indices.size() * 10 < mesh.lods.front().indices.size() * 9) {
+                mesh.lods.push_back(std::move(parts[1].lods.front()));
+                mesh.distances = {90.f};
+            }
+            result.push_back(std::move(mesh));
         } else if (mesh.kind == ChunkMeshKind::BuildingGlass) {
             std::vector<std::vector<Vec3>> corners;
             for (const auto& lod : mesh.lods) corners.push_back(pieceCorners(lod));

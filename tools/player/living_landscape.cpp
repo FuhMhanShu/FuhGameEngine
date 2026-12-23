@@ -59,7 +59,7 @@ void SurfaceTextures::applyFacade(fuhglgraphics::scene::MeshEntry& entry, int fa
 void SurfaceTextures::applyRoof(fuhglgraphics::scene::MeshEntry& entry, int roof) { apply(entry, load(roofKey + std::clamp(roof, 0, 5))); }
 
 void SurfaceTextures::applyStreet(fuhglgraphics::scene::MeshEntry& entry, int street) {
-    apply(entry, load(streetKey + std::clamp(street, 0, 5)));
+    apply(entry, load(streetKey + std::clamp(street, 0, int(procedural::StreetSurface::Count) - 1)));
 }
 
 int SurfaceTextures::facadeNamed(const std::string& name) {

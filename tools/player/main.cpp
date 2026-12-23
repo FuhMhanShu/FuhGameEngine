@@ -315,9 +315,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             look.instancedPlants = high != nullptr; // the standard renderer draws the baked chunk meshes
             using fuhglgraphics::procedural::StreetSurface;
             const auto pavement = world.era == fuhglgraphics::procedural::Era::Modern ? StreetSurface::Asphalt
-                                : world.era == fuhglgraphics::procedural::Era::Antique ? StreetSurface::ConcreteSlabs : StreetSurface::Cobblestone;
-            // Stones twice their real size: from the strategy camera real setts are only noise.
-            const float tile = 2.2f * fuhglgraphics::procedural::streetTileMeters(pavement).x;
+                                : world.era == fuhglgraphics::procedural::Era::Antique ? StreetSurface::ConcreteSlabs : StreetSurface::Fieldstones;
+            // Stones larger than in reality: from the strategy camera real ones are only noise.
+            const float tile = (pavement == StreetSurface::Fieldstones ? 1.6f : 2.2f) * fuhglgraphics::procedural::streetTileMeters(pavement).x;
             look.prepare = [tile](fuhglgraphics::world::ChunkData& chunk) { host::prepareTownChunk(chunk, tile, 2.5f); };
             look.setup = [&, pavement](scene::MeshEntry& entry, fuhglgraphics::world::ChunkMeshKind kind, int building) {
                 if (kind == fuhglgraphics::world::ChunkMeshKind::Roads)
