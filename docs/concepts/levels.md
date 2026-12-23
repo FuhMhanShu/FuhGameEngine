@@ -335,6 +335,10 @@ Alles kommt aus FuhGlGraphics (`VegetationWind`, `AmbientLifeSystem`, `scatterGr
     (Beispiel: `tools/crop_geo.py` in FuhTowerDefense).
   - In der Dämmerung sinkt die Sonne und wird orange, nachts scheint ein bläulicher Mond. Knapp ein
     Drittel der Fenster leuchtet, Fackeln an Straßen brennen.
+- **Ferne** (`surroundings`, `horizonTrees`): Rund um die Karte liegen erfundene Hügel mit Wald, damit eine flache
+  Kamera einen Horizont sieht. Nur Bild, keine Kollision; der Wald nur in „high“.
+- **Impostors** (nur „high“): Bäume und Büsche ab 130 m sind ein Bild auf einem Viereck statt eines Meshes. Ihre Schatten
+  kommen weiter vom Mesh. Messung auf echter Hardware offen.
 - Schatten folgen der Biegung nicht, das fällt erst bei Sturm auf. Bäume haben keine Kollision.
 - Mit `ambience` ändern sich auch die Geräusche: Vögel am Tag, Grillen nachts, Regen.
 

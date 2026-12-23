@@ -1,4 +1,5 @@
 #include "living_landscape.hpp"
+#include "play_weather.hpp"
 
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgl/gl/types.hpp>
@@ -17,6 +18,7 @@ using fuhgl::math::Vec3;
 
 namespace {
 constexpr int roofKey = 100, streetKey = 200;
+constexpr float impostorDistance = 130.f; // metres; closer the single branches show
 
 fuhgl::Texture repeating(int size, const std::vector<unsigned char>& rgba) {
     fuhgl::Texture t(fuhgl::Texture::Target::Tex2D);
@@ -55,11 +57,18 @@ void SurfaceTextures::apply(fuhglgraphics::scene::MeshEntry& entry, Set& set) co
     entry.roughness = set.roughness;
 }
 
-void SurfaceTextures::applyFacade(fuhglgraphics::scene::MeshEntry& entry, int facade) { apply(entry, load(std::clamp(facade, 0, 5))); }
-void SurfaceTextures::applyRoof(fuhglgraphics::scene::MeshEntry& entry, int roof) { apply(entry, load(roofKey + std::clamp(roof, 0, 5))); }
+void SurfaceTextures::applyFacade(fuhglgraphics::scene::MeshEntry& entry, int facade) {
+    apply(entry, load(std::clamp(facade, 0, 5)));
+    entry.materialId = facadeId;
+}
+void SurfaceTextures::applyRoof(fuhglgraphics::scene::MeshEntry& entry, int roof) {
+    apply(entry, load(roofKey + std::clamp(roof, 0, 5)));
+    entry.materialId = roofId;
+}
 
 void SurfaceTextures::applyStreet(fuhglgraphics::scene::MeshEntry& entry, int street) {
     apply(entry, load(streetKey + std::clamp(street, 0, 5)));
+    entry.materialId = streetId;
 }
 
 int SurfaceTextures::facadeNamed(const std::string& name) {
@@ -108,6 +117,26 @@ LivingLandscape::LivingLandscape(const procedural::GeneratedWorld& world, const 
         }
         for (auto& layer : grass_) list_.push_back(&layer.batch);
     }
+    if (high) {
+        // Woods on the hills around the map: a few of the map's own trees, far away and without shadows.
+        std::map<int, std::vector<Mat4>> woods;
+        std::vector<int> kinds;
+        for (const auto& tree : world.trees)
+            if (tree.prototype >= 0 && std::find(kinds.begin(), kinds.end(), tree.prototype) == kinds.end() && kinds.size() < 6) kinds.push_back(tree.prototype);
+        if (!kinds.empty())
+            for (const auto& spot : horizonTrees(world, 9000)) {
+                const float size = float(settings.treeSize) * (1.6f + 0.9f * spot.variety);
+                woods[kinds[std::size_t(spot.variety * 997.f) % kinds.size()]].push_back(
+                    fuhgl::math::translate(spot.at) * fuhgl::math::rotateY(spot.variety * 6.283f) * fuhgl::math::scale(Vec3{size, size, size}));
+            }
+        for (const auto& [kind, at] : woods) {
+            forest_.emplace_back();
+            if (!fill(forest_.back(), world.vegetationPrototypes[std::size_t(kind)], at, 0.05f, false)) { forest_.pop_back(); continue; }
+            forest_.back().batch.castShadow = false;
+            forestShown_ += at.size();
+        }
+        for (auto& layer : forest_) list_.push_back(&layer.batch);
+    }
     if (!settings.life) return;
     procedural::AmbientLifeParams day;
     day.fireflies = false;
@@ -142,6 +171,12 @@ bool LivingLandscape::fill(Batch& batch, const fuhgl::render::MeshData& mesh, co
         if (batch.lod.levelCount() == 0 || !batch.batch.create(batch.lod, batch.capacity)) { batch.capacity = 0; return false; }
         batch.batch.material = grass ? &sward_ : &plants_;
         batch.batch.wind = bend;
+        if (!grass) {
+            // Far away one quad with a picture of the plant replaces its mesh.
+            fuhglgraphics::render::ImpostorBakeParams bake;
+            bake.material = &plants_;
+            if (batch.picture.bake(batch.lod.level(0), bake)) batch.batch.setImpostor(&batch.picture, impostorDistance);
+        }
         batch.batch.castShadow = !grass;
         batch.batch.subsurface = 0.35f; // marks thin leaves, see comicPlantInk
     }
@@ -162,6 +197,7 @@ void LivingLandscape::sync(const physics::StreamedScene& chunks) {
     list_.clear();
     plantsShown_ = 0;
     for (auto& layer : grass_) list_.push_back(&layer.batch);
+    for (auto& layer : forest_) list_.push_back(&layer.batch);
     for (const auto& [prototype, at] : standing) {
         if (at.empty() || prototype < 0 || prototype >= int(world_.vegetationPrototypes.size())) continue;
         auto& batch = prototypes_[prototype];
@@ -191,9 +227,11 @@ void LivingLandscape::draw(Vec3 viewer) {
     show(*glow_, glowMesh_, glow);
 }
 
-std::string LivingLandscape::report() const {
+std::string LivingLandscape::report() {
+    int pictures = 0;
+    for (auto* batch : list_) pictures += batch->visibleImpostors();
     return "Landscape: " + std::to_string(plantsShown_) + " instanced plants in " + std::to_string(prototypes_.size()) +
-           " kinds, " + std::to_string(grassShown_) + " grass tufts, wind " + std::to_string(wind_) + " m/s, " +
+           " kinds, " + std::to_string(grassShown_) + " grass tufts, " + std::to_string(forestShown_) + " trees on the horizon, " + std::to_string(pictures) + " plants in view as impostors, wind " + std::to_string(wind_) + " m/s, " +
            std::to_string(dayLife_ ? dayLife_->entityCount() : 0) + " animals and leaves by day, " +
            std::to_string(nightLife_ ? nightLife_->entityCount() : 0) + " fireflies by night";
 }

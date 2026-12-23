@@ -49,6 +49,10 @@ struct Command {
 struct Daylight {
     float level = 1.f;
     float rain = 0.f; ///< 0 = dry .. 1 = downpour: grey light and falling streaks
+    // Sky of the picture "high"; "standard" shows only the brightness of the clouds and flashes.
+    float hour = -1.f;   ///< 0..24: place of sun and moon; negative = from `level`
+    float clouds = 0.25f;///< 0 = blue sky .. 1 = closed; rain brings its own
+    float storm = 0.f;   ///< 0..1: lightning and thunder
 };
 
 /// A module's light at a placement: lantern, camp fire, burning gate. The Player shows the ones

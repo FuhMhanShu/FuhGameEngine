@@ -87,8 +87,10 @@ public:
     enum class Cue { Shot, Defeat };
     /// One-shot combat sound; nothing without `WorldAudioSetup::combat`. Returns whether it plays.
     bool cue(Cue which);
+    /// Thunder of a lightning the picture shows, `metres` away. From then on no other thunder.
+    void strike(float metres);
     /// Changes time of day, rain and wind of a level with "ambience"; without one nothing happens.
-    void setSky(float day, float rain);
+    void setSky(float day, float rain, float storm = 0.f);
     bool active() const noexcept { return static_cast<bool>(engine_); }
 
     /// Once per tick after the bodies moved: listener to the player's head,
@@ -135,7 +137,7 @@ private:
     std::vector<Watched> watched_;
     unsigned deviceRate_ = 44100;
     audio::AudioEngine::SoundId cues_[2] = {};
-    bool hasCues_ = false;
+    bool hasCues_ = false, shownStrikes_ = false, levelStorm_ = false;
     float reloadTimer_ = 0.f;
     std::size_t reloadCount_ = 0;
     std::string reloadError_;
