@@ -67,14 +67,14 @@ public:
     }
 
     /// Synchronously attach every missing chunk around `focus` (e.g. after the
-    /// player was put somewhere else by loading a save game).
-    bool ensure(fuhgl::math::Vec3 focus) {
+    /// player was put somewhere else by loading a save game) and around `view`.
+    bool ensure(fuhgl::math::Vec3 focus, std::optional<fuhgl::math::Vec3> view = std::nullopt) {
         if (pending_.valid()) {
             auto chunk = pending_.get();
             if (!chunk) return false;
             if (!resident_.count(chunk->render.coord) && !attach(std::move(*chunk))) return false;
         }
-        for (auto coord : fuhglgraphics::world::chunksInRadius(world_, params_.chunksPerSide, focus, params_.loadRadius)) {
+        for (auto coord : wanted(world_, params_, focus, view)) {
             if (resident_.count(coord)) continue;
             auto chunk = build(coord);
             if (!chunk || !attach(std::move(*chunk))) return false;
@@ -82,9 +82,12 @@ public:
         return true;
     }
 
-    bool update(fuhgl::math::Vec3 focus) {
+    /// Once per frame: drop far chunks, attach a finished one, start the next. `focus` is the player
+    /// figure and comes first because it needs its ground; `view` is what a free camera looks at.
+    /// A second place costs up to twice the chunks in memory.
+    bool update(fuhgl::math::Vec3 focus, std::optional<fuhgl::math::Vec3> view = std::nullopt) {
         for (auto it = resident_.begin(); it != resident_.end();) {
-            if (fuhglgraphics::world::chunkDistance(world_, params_.chunksPerSide, it->first, focus) > params_.unloadRadius)
+            if (!inReach(world_, params_, it->first, params_.unloadRadius, focus, view))
                 unload(it++);
             else ++it;
         }
@@ -92,10 +95,10 @@ public:
             if (pending_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return true;
             auto chunk = pending_.get();
             if (!chunk) return false;
-            if (fuhglgraphics::world::chunkDistance(world_, params_.chunksPerSide, chunk->render.coord, focus) <= params_.loadRadius &&
+            if (inReach(world_, params_, chunk->render.coord, params_.loadRadius, focus, view) &&
                 !attach(std::move(*chunk))) return false;
         }
-        for (auto coord : fuhglgraphics::world::chunksInRadius(world_, params_.chunksPerSide, focus, params_.loadRadius)) {
+        for (auto coord : wanted(world_, params_, focus, view)) {
             if (resident_.count(coord)) continue;
             pending_ = std::async(std::launch::async, [this, coord] { return build(coord); });
             break;
@@ -145,6 +148,25 @@ public:
             for (std::size_t i = 0; i < chunk.second.meshes.size(); ++i)
                 visit(component->meshes[i], chunk.second.meshes[i].kind, chunk.second.meshes[i].building);
         }
+    }
+
+    /// Whether a chunk is within `radius` of the player or of the place a free camera looks at.
+    static bool inReach(const fuhglgraphics::procedural::GeneratedWorld& world, const fuhglgraphics::world::StreamParams& params,
+                     fuhglgraphics::world::ChunkCoord coord, float radius, fuhgl::math::Vec3 focus,
+                     const std::optional<fuhgl::math::Vec3>& view) {
+        return fuhglgraphics::world::chunkDistance(world, params.chunksPerSide, coord, focus) <= radius ||
+               (view && fuhglgraphics::world::chunkDistance(world, params.chunksPerSide, coord, *view) <= radius);
+    }
+    /// Chunks to load in this order: around the player, then around the view, each from near to far.
+    static std::vector<fuhglgraphics::world::ChunkCoord> wanted(const fuhglgraphics::procedural::GeneratedWorld& world,
+                                                                const fuhglgraphics::world::StreamParams& params,
+                                                                fuhgl::math::Vec3 focus,
+                                                                const std::optional<fuhgl::math::Vec3>& view) {
+        auto list = fuhglgraphics::world::chunksInRadius(world, params.chunksPerSide, focus, params.loadRadius);
+        if (view)
+            for (auto coord : fuhglgraphics::world::chunksInRadius(world, params.chunksPerSide, *view, params.loadRadius))
+                if (!inReach(world, params, coord, params.loadRadius, focus, std::nullopt)) list.push_back(coord);
+        return list;
     }
 
     /// Chunk and LOD parameters of a scene, without a graphics context.

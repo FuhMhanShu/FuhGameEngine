@@ -116,6 +116,8 @@ Die Figur startet auf der nächsten Straße beim Platzierungspunkt mit der ID `s
 der Weltmitte). Steuerung wie in der begehbaren Seed-Welt. Kollision und Darstellung kommen aus
 denselben gestreamten Chunks (`physics::StreamedScene`, etwa 128 m pro Chunk). Fernes Gelände wird
 gröber gezeichnet, `--object-lod 2|3` vereinfacht auch Gebäude und Pflanzen ([LOD](concepts/lod.md)).
+Mit Strategiekamera (`runtime::StrategyView`) lädt zusätzlich das Gelände um den Punkt, auf den sie
+schaut. Die Umgebung der Figur bleibt geladen, der Speicherbedarf steigt dadurch bis aufs Doppelte.
 
 ```sh
 ./build/fuhgame_player examples/geo_demo            # 195-m-Ausschnitt aus Plauen
