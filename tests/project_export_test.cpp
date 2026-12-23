@@ -39,7 +39,7 @@ int main(int argc, char** argv) {
     // A stand-in player and licence folder: the export only copies them.
     const auto tools = temp / "tools";
     write(tools / "fuhgame_player", "#!/bin/sh\n");
-    write(tools / "licenses" / "LICENSE", "MIT\n");
+    write(tools / "licenses" / "LICENSE", "PolyForm\n");
     write(tools / "licenses" / "THIRD_PARTY.md", "third party\n");
     write(tools / "licenses" / "licenses" / "Bullet.txt", "zlib\n");
     const pr::ExportSettings settings{tools / "fuhgame_player", tools / "licenses"};
@@ -65,6 +65,7 @@ int main(int argc, char** argv) {
     const auto readMe = read(out / "LIESMICH.txt");
     expect(readMe.find("Powered by FuhGameEngine by FuhMhanShu") != std::string::npos &&
            readMe.find("https://github.com/FuhMhanShu/FuhGameEngine") != std::string::npos &&
+           readMe.find("PolyForm Noncommercial 1.0.0") != std::string::npos &&
            readMe.find(manifest.name) != std::string::npos, "read-me with name and credits");
     expect((fs::status(out / "start.sh").permissions() & fs::perms::owner_exec) != fs::perms::none, "start.sh runs");
     pr::Manifest copied;

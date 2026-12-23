@@ -83,8 +83,9 @@ Für den Editor braucht dein Computer OpenGL 3.3, für den Player reicht OpenGL 
 Wie die Engine innen funktioniert, wie man sie prüft und in eigenen C++-Code einbaut:
 [Entwickler-Seite](docs/entwickler.md).
 
-**Lizenz.** Seit der Lizenzumstellung gilt die [FuhGameEngine Source-Available License v1.0](LICENSE).
-Für die Grafikbibliothek gelten deren eigene Hinweise. [Abhängigkeiten und Attribution](THIRD_PARTY.md)
+**Lizenz.** [PolyForm Noncommercial 1.0.0](LICENSE): kostenlos für Privatleute, Schulen und andere nichtkommerzielle
+Nutzung. Wer damit Geld verdienen will, braucht eine kostenpflichtige Lizenz: [Wer darf was?](LICENSING.md)
+Für FuhGlGraphics und FuhGLCore gilt dasselbe. [Abhängigkeiten und Attribution](THIRD_PARTY.md)
 
 Powered by FuhGameEngine by FuhMhanShu · [FuhGameEngine](https://github.com/FuhMhanShu/FuhGameEngine)
 

@@ -79,7 +79,11 @@ std::string readMe(const Manifest& manifest, const std::string& player) {
         "  https://github.com/FuhMhanShu/FuhGameEngine\n"
         "  Powered by FuhGlGraphics by FuhMhanShu\n"
         "  https://github.com/FuhMhanShu/FuhGlGraphics\n"
-        "  Weitere Bibliotheken (Bullet Physics, miniaudio, stb_vorbis, FuhGLCore) und ihre\n"
+        "  Powered by FuhGLCore by FuhMhanShu\n"
+        "  https://github.com/FuhMhanShu/FuhGLCore\n"
+        "  Lizenz dieser drei: PolyForm Noncommercial 1.0.0, nur nichtkommerzielle Nutzung.\n"
+        "  Verkauf oder andere kommerzielle Nutzung braucht eine eigene Lizenz: licenses/LICENSING.md\n"
+        "  Weitere Bibliotheken (Bullet Physics, miniaudio, stb_vorbis) und ihre\n"
         "  Lizenztexte: Ordner licenses/ (THIRD_PARTY.md).\n";
 }
 } // namespace
