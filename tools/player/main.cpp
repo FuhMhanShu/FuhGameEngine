@@ -191,6 +191,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     runtime::WorldAudioSetup worldAudio;
     worldAudio.ambience = level.ambience;
     worldAudio.seed = level.world ? level.world->seed : 1u;
+    worldAudio.combat = true;
     if (!playAudio.build(root, manifest, audioSources, once ? &silentDevice : nullptr, error, worldAudio)) {
         std::cerr << "Cannot start the sounds: " << error << '\n'; return 1;
     }
@@ -771,6 +772,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 if (!npcs.agent(i).removed && npcs.agent(i).placement == request.id)
                     {
                         const auto& agent = npcs.agent(i);
+                        if (agent.health <= 0.f) playAudio.cue(runtime::PlayAudio::Cue::Defeat);
                         if (npcLooks[i].death && agent.health <= 0.f) addCorpse(*npcNodes[i], *npcLooks[i].death, 0.8f, 3.f);
                         else if (npcLooks[i].strike && !agent.route.empty() && agent.routeLeg == agent.route.size())
                             addCorpse(*npcNodes[i], *npcLooks[i].strike, 1.2f, 1.2f);
@@ -924,6 +926,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         flash->mesh = &flashMesh;
         flashNode->translation = shots.back().to + Vec3{0.f, 1.4f, 0.f};
         flashTicks = 8;
+        playAudio.cue(runtime::PlayAudio::Cue::Shot);
     };
     const auto updateStrategy = [&](float seconds) {
         registry.each<runtime::StrategyView>([&](entity::Entity, runtime::StrategyView& view) {

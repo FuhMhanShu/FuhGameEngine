@@ -43,6 +43,7 @@ audio::WeatherAudioInput weatherAudioFromAmbience(const project::LevelAmbience& 
 struct WorldAudioSetup {
     std::optional<project::LevelAmbience> ambience; ///< none = no weather sounds
     std::uint32_t seed = 1;                         ///< storms and all procedural sounds derive from it
+    bool combat = false;                            ///< prepare the `cue` sounds (starts the engine)
     /// The play terrain: its sea, lakes and rivers lap and rush near the player. Null = no water sounds.
     std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world;
 };
@@ -83,6 +84,9 @@ public:
                const std::vector<project::PlacedAudioSource>& sources, audio::Device* device, std::string& error,
                const WorldAudioSetup& world = {});
     void stop();
+    enum class Cue { Shot, Defeat };
+    /// One-shot combat sound; nothing without `WorldAudioSetup::combat`. Returns whether it plays.
+    bool cue(Cue which);
     bool active() const noexcept { return static_cast<bool>(engine_); }
 
     /// Once per tick after the bodies moved: listener to the player's head,
@@ -128,6 +132,8 @@ private:
     };
     std::vector<Watched> watched_;
     unsigned deviceRate_ = 44100;
+    audio::AudioEngine::SoundId cues_[2] = {};
+    bool hasCues_ = false;
     float reloadTimer_ = 0.f;
     std::size_t reloadCount_ = 0;
     std::string reloadError_;
