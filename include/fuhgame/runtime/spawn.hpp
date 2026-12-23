@@ -93,6 +93,7 @@ struct Obstacle {
     float halfX = 1.f, halfZ = 0.5f;
     float health = 0.f;
     float detour = 10000.f; ///< default: only when no free way is left
+    float gap = 0.f;        ///< half width of a free passage in its middle, e.g. an open gate
 };
 
 /// Created when an `Obstacle` lost its last health. The module destroys it and its obstacle.

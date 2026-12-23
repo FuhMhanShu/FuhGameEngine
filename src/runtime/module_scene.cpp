@@ -122,25 +122,20 @@ void ModuleScene::applySpawns(entity::Registry& registry, NpcAgents& npcs, GameL
         if (route.size() != request.route.size() || !npcs.add(placed, slot, error, std::move(route))) { refuse(); continue; }
         ++spawned_;
         npcs.setHealth(slot, request.health);
+        npcs.setStrength(slot, request.strength);
         if (request.arriveDistance > 0.f) npcs.setArriveDistance(slot, request.arriveDistance);
         figures_[request.id] = {request.model, request.deathModel, request.arriveModel, npcs.agent(slot).feet, 0.f};
     }
 }
 
-void ModuleScene::updateObstacles(entity::Registry& registry, NpcAgents& npcs, const ModuleAnchors& anchors) {
-    std::map<std::string, std::pair<float, float>> wanted;
-    registry.each<Obstacle>([&](entity::Entity, Obstacle& obstacle) {
-        if (anchors.count(obstacle.at)) wanted[obstacle.at] = {obstacle.halfX, obstacle.halfZ};
-    });
-    for (const auto& [at, size] : obstacles_)
-        if (!wanted.count(at)) npcs.removeObstacle(at);
-    for (const auto& [at, size] : wanted) {
-        const auto known = obstacles_.find(at);
-        if (known != obstacles_.end() && known->second == size) continue;
-        const auto& anchor = anchors.at(at);
-        npcs.setObstacle(at, anchor.position, size.first, size.second, anchor.yaw);
-    }
-    obstacles_ = std::move(wanted);
+void ModuleScene::updateObstacles(entity::Registry& registry, NpcAgents& npcs, const ModuleAnchors& anchors, float seconds) {
+    obstacles_.update(registry, npcs, [&](const std::string& id, Vec3& at, float& yaw) {
+        const auto anchor = anchors.find(id);
+        if (anchor == anchors.end()) return false;
+        at = anchor->second.position;
+        yaw = anchor->second.yaw;
+        return true;
+    }, seconds);
 
     std::optional<RoutePreview> shown;
     registry.each<RoutePreview>([&](entity::Entity, RoutePreview& value) { shown = value; });
@@ -164,7 +159,7 @@ ModuleScene::Tick ModuleScene::step(entity::Registry& registry, NpcAgents& npcs,
                                     const Blueprint& blueprint, float seconds) {
     Tick tick;
     applySpawns(registry, npcs, logic, anchors, blueprint, tick);
-    updateObstacles(registry, npcs, anchors);
+    updateObstacles(registry, npcs, anchors, seconds);
     runAttacks(registry, npcs, [&](const std::string& id, Vec3& at) {
         const auto found = anchors.find(id);
         if (found == anchors.end()) return false;
@@ -213,6 +208,13 @@ ModuleScene::Tick ModuleScene::step(entity::Registry& registry, NpcAgents& npcs,
         visual.yaw = agent.yaw;
         visual.clip = ModelVisual::Clip::Walk;
         visual.progress = figure.walked;
+        if (agent.striking && !figure.strike.empty()) { // blows at a wall go by time
+            figure.struck += seconds;
+            const float phase = figure.struck / strikePlay + 0.37f * float(i);
+            visual.model = figure.strike;
+            visual.clip = ModelVisual::Clip::Once;
+            visual.progress = phase - std::floor(phase);
+        }
         visuals_.push_back(std::move(visual));
     }
     for (auto& remains : remains_) {

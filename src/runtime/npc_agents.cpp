@@ -1,6 +1,8 @@
 #include <fuhgame/runtime/npc_agents.hpp>
 #include <fuhgame/runtime/play_objects.hpp>
 
+#include <fuhglgraphics/procedural/worldgen.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <queue>
@@ -57,6 +59,7 @@ void NavGrid::clear() {
     closed_.clear();
     owner_.clear();
     solid_.clear();
+    wet_.clear();
     ++revision_;
 }
 
@@ -74,8 +77,38 @@ bool NavGrid::build(const physics::CollisionWorld& collision, Vec2 minimum, Vec2
     links_.assign(total, 0);
     open_.assign(total, 0);
     closed_.assign(total, 0);
+    wet_.assign(total, 0);
     radius_ = radius;
     std::vector<std::uint8_t> visited(total, 0);
+    // Rivers, lakes and the sea: the ground below their surface is no way, a bridge deck above it is.
+    const float sea = collision.terrain().waterLevelWorld;
+    std::vector<float> water(total, sea > 0.f ? sea : -1e30f);
+    const auto flood = [&](const std::vector<float>& vertices, const std::vector<unsigned>& indices) {
+        for (std::size_t t = 0; t + 2 < indices.size(); t += 3) {
+            Vec3 p[3];
+            for (int i = 0; i < 3; ++i) {
+                const std::size_t v = std::size_t(indices[t + std::size_t(i)]) * fuhgl::render::MeshData::kFloatsPerVertex;
+                p[i] = {vertices[v], vertices[v + 1], vertices[v + 2]};
+            }
+            const float area = (p[1].x - p[0].x) * (p[2].z - p[0].z) - (p[2].x - p[0].x) * (p[1].z - p[0].z);
+            if (std::abs(area) < 1e-9f) continue;
+            const auto cellOf = [&](float v, float origin, int side) { return std::clamp(int(std::floor((v - origin) / cell)), 0, side - 1); };
+            const int x0 = cellOf(std::min({p[0].x, p[1].x, p[2].x}), origin_.x, width_), x1 = cellOf(std::max({p[0].x, p[1].x, p[2].x}), origin_.x, width_);
+            const int z0 = cellOf(std::min({p[0].z, p[1].z, p[2].z}), origin_.y, depth_), z1 = cellOf(std::max({p[0].z, p[1].z, p[2].z}), origin_.y, depth_);
+            for (int z = z0; z <= z1; ++z)
+                for (int x = x0; x <= x1; ++x) {
+                    const float px = origin_.x + (float(x) + 0.5f) * cell, pz = origin_.y + (float(z) + 0.5f) * cell;
+                    const float b = ((px - p[0].x) * (p[2].z - p[0].z) - (p[2].x - p[0].x) * (pz - p[0].z)) / area;
+                    const float c = ((p[1].x - p[0].x) * (pz - p[0].z) - (px - p[0].x) * (p[1].z - p[0].z)) / area;
+                    if (b < -1e-4f || c < -1e-4f || b + c > 1.0001f) continue;
+                    float& level = water[index(x, z)];
+                    level = std::max(level, p[0].y + b * (p[1].y - p[0].y) + c * (p[2].y - p[0].y));
+                }
+        }
+    };
+    for (const auto& river : collision.terrain().geoRivers) flood(river.surface.vertices, river.surface.indices);
+    for (const auto& lake : collision.terrain().geoLakes) flood(lake.surface.vertices, lake.surface.indices);
+    const auto wet = [&](std::size_t at, float ground) { return water[at] - ground > wade; };
     const float head = std::max(0.3f, height - 0.05f);
     const float wallLow = 0.5f, wallHigh = std::min(1.2f, height - 0.1f);
 
@@ -98,7 +131,7 @@ bool NavGrid::build(const physics::CollisionWorld& collision, Vec2 minimum, Vec2
         if (!probeGround(collision, c.x, c.z, seed.y + 1.0f, seed.y - 3.0f, g)) continue;
         visited[index(x, z)] = 1;
         ground_[index(x, z)] = g;
-        if (!clearAt({c.x, g, c.z})) continue;
+        if (wet(index(x, z), g) || !clearAt({c.x, g, c.z})) continue;
         open_[index(x, z)] = 1;
         ++walkable_;
         pending.push({x, z});
@@ -130,7 +163,7 @@ bool NavGrid::build(const physics::CollisionWorld& collision, Vec2 minimum, Vec2
             if (!visited[n]) {
                 visited[n] = 1;
                 ground_[n] = ng;
-                if (!clearAt({there.x, ng, there.z})) continue;
+                if (wet(n, ng) || !clearAt({there.x, ng, there.z})) continue;
                 open_[n] = 1;
                 ++walkable_;
                 pending.push({nx, nz});
@@ -147,6 +180,11 @@ bool NavGrid::build(const physics::CollisionWorld& collision, Vec2 minimum, Vec2
                 if (!linked(x + dx[a], z + dz[a], b) || !linked(x + dx[b], z + dz[b], a)) continue;
                 links_[index(x, z)] |= std::uint8_t(1u << d);
             }
+    for (std::size_t at = 0; at < total; ++at) {
+        if (open_[at] || water[at] < -1e29f) continue; // open below a bridge deck: the deck is the way
+        const Vec3 c = center(int(at % std::size_t(width_)), int(at / std::size_t(width_)));
+        wet_[at] = wet(at, collision.terrain().heightAt(c.x, c.z));
+    }
     error.clear();
     return true;
 }
@@ -278,11 +316,11 @@ void NavGrid::straighten(const std::vector<std::uint32_t>& cells, std::vector<Ve
     if (cells.size() > 1) path.push_back(center(cx(cells.size() - 1), cz(cells.size() - 1)));
 }
 
-void NavGrid::setObstacle(const std::string& name, Vec3 middle, float halfX, float halfZ, float turn, float toll) {
+void NavGrid::setObstacle(const std::string& name, Vec3 middle, float halfX, float halfZ, float turn, float toll, float gap) {
     removeObstacle(name);
     if (width_ == 0) return;
     auto& obstacle = obstacles_[name];
-    obstacle = {middle, halfX, halfZ, turn, toll, {}};
+    obstacle = {middle, halfX, halfZ, turn, toll, gap, {}};
     auto& cells = obstacle.cells;
     const float s = std::sin(turn), c = std::cos(turn);
     const float reach = std::hypot(halfX, halfZ) + radius_;
@@ -294,6 +332,7 @@ void NavGrid::setObstacle(const std::string& name, Vec3 middle, float halfX, flo
             // Into the box: the inverse of the turn that maps local X to (cos, -sin).
             const float outX = std::max(0.f, std::abs(c * ox - s * oz) - halfX), outZ = std::max(0.f, std::abs(s * ox + c * oz) - halfZ);
             if (std::hypot(outX, outZ) >= std::max(radius_, 0.5f * cell)) continue;
+            if (std::abs(c * ox - s * oz) < gap - radius_) continue; // the open passage
             cells.push_back(std::uint32_t(index(x, z)));
             ++closed_[index(x, z)];
         }
@@ -322,6 +361,23 @@ bool NavGrid::passable(int x, int z, int direction, float& toll) const noexcept 
     if (direction % 2 && (closed_[from] || closed_[to] || closed_[index(nx, z)] || closed_[index(x, nz)])) return false;
     if (owner_[to] && owner_[to] != owner_[from]) toll = owner_[to]->toll;
     return true;
+}
+
+bool NavGrid::forbidden(Vec3 p) const noexcept {
+    int x, z;
+    if (!cellAt(p, x, z)) return false;
+    if (wet_[index(x, z)]) {
+        bool shore = false; // a straight walk may cut the corner of a cell
+        for (int oz = -1; oz <= 1; ++oz)
+            for (int ox = -1; ox <= 1; ++ox) shore = shore || walkable(x + ox, z + oz);
+        if (!shore) return true;
+    }
+    for (const auto& [name, o] : obstacles_) {
+        const float s = std::sin(o.turn), c = std::cos(o.turn), dX = p.x - o.center.x, dZ = p.z - o.center.z;
+        const float along = std::abs(c * dX - s * dZ);
+        if (along < o.halfX && along >= o.gap && std::abs(s * dX + c * dZ) < o.halfZ) return true;
+    }
+    return false;
 }
 
 bool NavGrid::clearLine(Vec3 from, Vec3 to) const noexcept {
@@ -433,10 +489,11 @@ void NpcAgents::clear() {
     agents_.clear();
     fields_.clear();
     grid_.clear();
+    trespasses_ = 0;
 }
 
-void NpcAgents::setObstacle(const std::string& name, Vec3 center, float halfX, float halfZ, float turn, float toll) {
-    grid_.setObstacle(name, center, halfX, halfZ, turn, toll);
+void NpcAgents::setObstacle(const std::string& name, Vec3 center, float halfX, float halfZ, float turn, float toll, float gap) {
+    grid_.setObstacle(name, center, halfX, halfZ, turn, toll, gap);
     for (auto& agent : agents_) agent.replan = 0;
 }
 
@@ -611,6 +668,7 @@ bool NpcAgents::walk(Agent& agent, const physics::CollisionWorld& collision, Vec
     if (agent.path.empty()) return false;
     if (!agent.block.empty()) stop = 0.f; // the last point is the place at the wall, not the goal
     float budget = float(agent.npc.speed) * seconds;
+    const bool inside = grid_.forbidden(agent.feet); // e.g. a gate that closed on it
     while (budget > 0.f && agent.next < agent.path.size()) {
         Vec3 target = agent.path[agent.next];
         // The final point is the goal itself, but never closer than `stop`.
@@ -626,6 +684,7 @@ bool NpcAgents::walk(Agent& agent, const physics::CollisionWorld& collision, Vec
         budget -= stepLength;
         if (stepLength >= remaining) ++agent.next;
     }
+    if (!inside && grid_.forbidden(agent.feet)) ++trespasses_;
     // Follow the ground: a short ray first, the grid cell otherwise.
     float g;
     if (probeGround(collision, agent.feet.x, agent.feet.z, agent.feet.y + NavGrid::maxStep + 0.15f,

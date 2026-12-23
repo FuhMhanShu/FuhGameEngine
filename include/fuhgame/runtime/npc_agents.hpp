@@ -22,12 +22,13 @@ namespace fuhgame::runtime {
 /// seed points. A cell is walkable when a downward ray finds flat enough
 /// ground (normal.y >= 0.7) with free head room; neighbours are linked when
 /// the height step is at most `maxStep` and no wall (terrain or static layer)
-/// stands between them. Diagonals need both straight neighbours.
+/// stands between them. Ground under a river or lake is no way, a bridge over it is. Diagonals need both straight neighbours.
 class NavGrid {
 public:
     static constexpr float cell = 0.5f;
     static constexpr int maxSide = 384;     ///< at most 192 x 192 m
     static constexpr float maxStep = 0.45f;
+    static constexpr float wade = 0.1f;     ///< deeper water of rivers and lakes is not walkable
 
     /// Flood fill inside [minimum, maximum] (X/Z, metres) from `seeds` (feet
     /// positions) for a body of `radius` and `height`. Replaces the grid.
@@ -59,7 +60,9 @@ public:
     /// A turned box on the ground (X/Z half sizes, `turn` in radians around Y as for scene nodes)
     /// that closes its cells, grown by the body radius of build(). Replaces the one with this name.
     /// `toll` > 0: walkers with a field may break through, which counts as that many metres of way.
-    void setObstacle(const std::string& name, fuhgl::math::Vec3 center, float halfX, float halfZ, float turn, float toll = 0.f);
+    /// `gap` > 0 leaves a passage of that half width free in the middle: an open gate.
+    void setObstacle(const std::string& name, fuhgl::math::Vec3 center, float halfX, float halfZ, float turn, float toll = 0.f,
+                     float gap = 0.f);
     void removeObstacle(const std::string& name);
     /// Changes with every obstacle: earlier paths and fields are out of date.
     std::size_t revision() const noexcept { return revision_; }
@@ -73,6 +76,8 @@ public:
     /// With `block` the path ends in front of the first obstacle to break, whose name is returned there.
     bool followField(fuhgl::math::Vec3 from, const Field& field, std::vector<fuhgl::math::Vec3>& path,
                      std::string* block = nullptr) const;
+    /// True in the water of a river or lake and inside an obstacle: no walker may ever get there.
+    bool forbidden(fuhgl::math::Vec3 position) const noexcept;
     /// True when a walker gets from one place to the other in a straight line.
     bool clearLine(fuhgl::math::Vec3 from, fuhgl::math::Vec3 to) const noexcept;
     /// Direction from `from` straight onto the long side of an obstacle.
@@ -92,7 +97,7 @@ private:
     std::vector<std::uint8_t> open_;  ///< 1 = walkable
     struct Obstacle {
         fuhgl::math::Vec3 center{};
-        float halfX = 0.f, halfZ = 0.f, turn = 0.f, toll = 0.f;
+        float halfX = 0.f, halfZ = 0.f, turn = 0.f, toll = 0.f, gap = 0.f;
         std::vector<std::uint32_t> cells; ///< closed by it
     };
     void updateOwners();
@@ -101,6 +106,7 @@ private:
     std::map<std::string, Obstacle> obstacles_;
     std::vector<const Obstacle*> owner_; ///< the toughest breakable obstacle of a cell; empty without any
     std::vector<std::uint8_t> solid_;    ///< 1 = an obstacle without toll
+    std::vector<std::uint8_t> wet_;    ///< 1 = ground below the water of a river or lake
     std::vector<std::uint8_t> closed_; ///< number of obstacles on a cell
     float radius_ = 0.f;
     std::size_t revision_ = 0;
@@ -175,11 +181,14 @@ public:
               float playerHeight, float seconds, const std::function<bool(const std::string&)>& hidden,
               std::vector<LogicZoneEvent>& touches);
 
+    /// How often a walker stepped into water or an obstacle (NavGrid::forbidden); stays 0 unless something is wrong.
+    std::size_t trespasses() const noexcept { return trespasses_; }
     std::size_t count() const noexcept { return agents_.size(); }
     const Agent& agent(std::size_t index) const { return agents_[index]; }
     const NavGrid& grid() const noexcept { return grid_; }
     /// Obstacles that come and go while the game runs, see NavGrid. Walkers plan again at once.
-    void setObstacle(const std::string& name, fuhgl::math::Vec3 center, float halfX, float halfZ, float turn, float toll = 0.f);
+    void setObstacle(const std::string& name, fuhgl::math::Vec3 center, float halfX, float halfZ, float turn, float toll = 0.f,
+                     float gap = 0.f);
     void removeObstacle(const std::string& name);
     /// The way a walker would take along `route` from `from`; false when a goal cannot be reached.
     bool routePath(fuhgl::math::Vec3 from, const std::vector<fuhgl::math::Vec3>& route, std::vector<fuhgl::math::Vec3>& path);
@@ -205,6 +214,7 @@ private:
     std::vector<NavGrid::Field> fields_; ///< one per route goal in use, shared by all walkers
     std::vector<Agent> agents_;
     std::vector<std::string> arrivals_;
+    std::size_t trespasses_ = 0;
     NavGrid grid_;
 };
 

@@ -7,6 +7,7 @@
 
 #include <fuhgame/project/game_components.hpp>
 #include <fuhgame/runtime/combat.hpp>
+#include <fuhgame/runtime/obstacles.hpp>
 #include <fuhgame/runtime/spawn.hpp>
 
 #include <functional>
@@ -71,14 +72,14 @@ public:
     const std::vector<std::string>& problems() const noexcept { return problems_; }
 
 private:
-    struct Figure { std::string model, death, strike; fuhgl::math::Vec3 feet{}; float walked = 0.f; };
+    struct Figure { std::string model, death, strike; fuhgl::math::Vec3 feet{}; float walked = 0.f, struck = 0.f; };
     struct Remains { ModelVisual visual; float time = 0.f, play = 1.f, stay = 1.f; };
     struct Turret { float yaw = 0.f, time = 0.f; };
     void problem(std::string text);
     void applySpawns(entity::Registry& registry, NpcAgents& npcs, GameLogic& logic, const ModuleAnchors& anchors,
                      const Blueprint& blueprint, Tick& tick);
-    void updateObstacles(entity::Registry& registry, NpcAgents& npcs, const ModuleAnchors& anchors);
-    std::map<std::string, std::pair<float, float>> obstacles_; ///< half sizes by placement
+    void updateObstacles(entity::Registry& registry, NpcAgents& npcs, const ModuleAnchors& anchors, float seconds);
+    Obstacles obstacles_;
     std::vector<fuhgl::math::Vec3> route_;
     std::size_t routeVersion_ = 0, routeRevision_ = std::size_t(-1); ///< grid revision route_ belongs to
     std::map<std::string, Figure> figures_; ///< by NPC name
