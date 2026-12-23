@@ -50,6 +50,13 @@ int main() {
     const MeshData helmetMesh = helmet->buildMeshData(12, {0.7f, 0.72f, 0.76f});
     for (const MeshData* mesh : {&legMesh, &torsoMesh, &helmetMesh})
         ok &= check(valid(*mesh) && reversedEdges(*mesh) == 0, "closed mesh without reversed triangles");
+    // Thin parts and cuts into round bodies had holes before FuhGLCore PR #68.
+    SolidPtr legs = translated(leg, {-0.13f, 0.f, 0.f}) | translated(leg, {0.13f, 0.f, 0.f});
+    SolidPtr roundHelmet = makeSphere(0.2f) - translated(makeCube({0.14f, 0.03f, 0.1f}), {0.f, 0.02f, -0.18f});
+    for (int resolution : {8, 12, 16, 24}) {
+        ok &= check(reversedEdges((legs | torso)->buildMeshData(resolution)) == 0, "thin legs without holes");
+        ok &= check(reversedEdges(roundHelmet->buildMeshData(resolution)) == 0, "round helmet without holes");
+    }
     // Budget of the guide: old PCs and the Raspberry Pi must be able to draw it.
     const std::size_t triangles = (2 * legMesh.indices.size() + torsoMesh.indices.size() + helmetMesh.indices.size()) / 3;
     ok &= check(triangles < 10000, "triangle budget");

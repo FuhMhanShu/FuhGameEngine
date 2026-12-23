@@ -38,17 +38,15 @@ MeshData helmetMesh = helmet->buildMeshData(12, {0.7f, 0.72f, 0.76f});  // Knote
 Zum Zeichnen lädt `Mesh::setMeshData` die Daten hoch. Der Test `tests/csg_mesh_test.cpp`
 baut dieselbe Figur und sucht nach falsch herum gedrehten Dreiecken.
 
-## Achtung: mögliche Löcher im Mesh
+## Früherer Fehler: Löcher im Mesh (behoben)
 
-FuhGLCore (Stand `2e5f0ab`) dreht bei manchen Formen einzelne Dreiecke falsch herum. Sie
-werden dann nicht gezeichnet und sehen aus wie Löcher. Betroffen sind vor allem:
-
-- Teile oder Schlitze, die dünner als etwa 3 Rasterzellen sind,
-- Ausschnitte in runden Körpern (Kugel oder Zylinder minus Quader), auch bei hoher Auflösung.
-
-So gehst du damit um: Körperteile einzeln erzeugen, Ausschnitte möglichst in Quader schneiden
-und **jede neue Form prüfen**: mit `reversedEdges` aus dem Test und mit einem Bild. Eine
-höhere Auflösung allein behebt es nicht immer. Dauerhaft gehört die Korrektur nach FuhGLCore.
+Bis FuhGLCore `2e5f0ab` wurden bei dünnen Teilen und bei Ausschnitten in runden Körpern
+einzelne Dreiecke falsch herum gedreht und nicht gezeichnet. Seit
+[FuhGLCore PR #68](https://github.com/FuhMhanShu/FuhGLCore/pull/68) ist das behoben; die Engine
+legt in `CMakeLists.txt` eine Version mit der Korrektur fest. Siehst du trotzdem Löcher, baust
+du wahrscheinlich mit einem alten Build-Ordner oder einer älteren installierten FuhGLCore-Version.
+Dann den Build-Ordner neu anlegen oder einmal `cmake -S . -B build -U FUHGLGRAPHICS_FUHGLCORE_GIT_TAG`
+ausführen.
 
 ## Grenzen
 
@@ -70,8 +68,8 @@ höhere Auflösung allein behebt es nicht immer. Dauerhaft gehört die Korrektur
 
   | Auflösung | Bein | Rumpf | Helm |
   | --- | --- | --- | --- |
-  | 8 | 480 | **1.704** | 2.532 (Löcher) |
-  | 10 | **592** | 2.536 | 4.252 (Löcher) |
+  | 8 | 480 | **1.704** | 2.532 |
+  | 10 | **592** | 2.536 | 4.252 |
   | 12 | 920 | 3.808 | **6.228** |
   | 16 | 1.768 | 6.744 | 10.652 |
   | 24 | 3.544 | 15.680 | 24.684 |
@@ -85,11 +83,11 @@ höhere Auflösung allein behebt es nicht immer. Dauerhaft gehört die Korrektur
 
 ## Stand und offene Punkte
 
-Stand 22.12.2026: C++-Funktion nutzbar, Anleitung für KI-Modelle (`AGENTS.md`) und Hinweis im
+Stand 23.12.2026: C++-Funktion nutzbar, Anleitung für KI-Modelle (`AGENTS.md`) und Hinweis im
 MCP-Server (`initialize`, Feld `instructions`) vorhanden. Der Test `render_csg_mesh` prüft
-das Beispiel auf Löcher und Dreiecksbudget, `editor_session` prüft den MCP-Hinweis.
+das Beispiel auf Löcher und Dreiecksbudget sowie die früher fehlerhaften Formen, `editor_session` prüft den MCP-Hinweis.
 
-Noch nicht vorhanden und nicht terminiert: Korrektur der Dreiecksrichtung in FuhGLCore, CSG-Formen als Daten im Prefab, ein MCP-Befehl
+Noch nicht vorhanden und nicht terminiert: CSG-Formen als Daten im Prefab, ein MCP-Befehl
 mit Schema, Validierung und Undo, eine Editor-Oberfläche. Wer etwas davon baut, passt diese
 Seite, `AGENTS.md` und den Hinweistext in `src/editor/mcp.cpp` im selben PR an.
 

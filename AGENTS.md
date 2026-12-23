@@ -27,11 +27,11 @@ MeshData mesh = helm->buildMeshData(12, {0.7f, 0.7f, 0.75f});
 **Vor dem Einsatz lesen:** [CSG-Meshes](docs/concepts/csg-meshes.md) mit NPC-Beispiel,
 Grenzen und Hinweisen für alte Hardware.
 
-Zwei Fallen:
+Worauf du achten musst:
 
-- **Löcher:** Dünne Teile und Ausschnitte in runden Körpern können falsch gedrehte Dreiecke
-  ergeben. Körperteile einzeln erzeugen und jede Form mit Test und Bild prüfen.
 - **Zu viele Dreiecke:** Auflösung klein halten, für NPC-Teile etwa 8–16.
+- **Zu dünne Teile:** Was dünner als eine Rasterzelle ist, kann verschwinden. Körperteile
+  einzeln erzeugen und jede neue Form mit einem Bild prüfen.
 
 Wichtig: CSG gibt es bisher **nur in C++**. Der Editor hat dafür noch keinen MCP-Befehl
 und kein Prefab-Feld. Erfinde keine; `tools/list` zeigt, was es wirklich gibt.
