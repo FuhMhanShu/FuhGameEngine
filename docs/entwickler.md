@@ -272,6 +272,8 @@ Erreichen des Ziels entfernt wird; `arriveDistance` setzt den Abstand, ab dem da
 `--style comic` legt im Bild „high“ Cel-Farbstufen und Konturen darüber (Comic-Pass von
 FuhGlGraphics); „standard“ bleibt unverändert.
 
+`runtime::Daylight{level, rain}`: `rain` (0 bis 1) dunkelt ab und zeichnet Regenstreifen.
+
 `runtime::Prop{at, model, frame}` zeichnet ein Modell an einer Platzierung; das Modul wählt das
 Bild (z. B. Kiste öffnen, Fahne wehen).
 
