@@ -565,6 +565,49 @@ static void npcGridChecks() {
         CHECK(agents.takeArrivals().size() == 1);
     }
 
+    // A gate: its wings stay closed, the passage is free and preferred to breaking a wall.
+    {
+        std::string block;
+        grid.setObstacle("weak", {10.5f, 0.f, 0.f}, 4.5f, 0.3f, 0.f, 60.f);
+        grid.setObstacle("gate", {-10.5f, 0.f, 0.f}, 4.5f, 0.3f, 0.f, 10900.f, 1.5f);
+        CHECK(grid.buildField({0.f, 0.f, -5.f}, field) && grid.followField({-5.f, 0.f, 5.f}, field, way, &block));
+        CHECK(block.empty() && way.back().z < -4.5f);
+        for (std::size_t i = 1; i < way.size(); ++i)
+            for (float t = 0.f; t <= 1.f; t += 0.02f) CHECK(!grid.forbidden(way[i - 1] + (way[i] - way[i - 1]) * t));
+        CHECK(grid.forbidden({-13.f, 0.f, 0.f}) && !grid.forbidden({-10.5f, 0.f, 0.f}));
+        grid.setObstacle("gate", {-10.5f, 0.f, 0.f}, 4.5f, 0.3f, 0.f, 10900.f); // shut again
+        CHECK(grid.forbidden({-10.5f, 0.f, 0.f}));
+        CHECK(grid.buildField({0.f, 0.f, -5.f}, field) && grid.followField({-5.f, 0.f, 5.f}, field, way, &block) && block == "weak");
+        grid.removeObstacle("weak");
+        grid.removeObstacle("gate");
+    }
+    // A river across the whole area: only the bridge leads over it, without one there is no way.
+    {
+        auto valley = ground;
+        fuhglgraphics::water::River river;
+        for (const auto& p : {fuhgl::math::Vec3{-20.f, -0.4f, 6.f}, fuhgl::math::Vec3{20.f, -0.4f, 6.f}, fuhgl::math::Vec3{20.f, -0.4f, 10.f}, fuhgl::math::Vec3{-20.f, -0.4f, 10.f}}) {
+            const float vertex[fuhgl::render::MeshData::kFloatsPerVertex] = {p.x, p.y, p.z, 0, 1, 0};
+            river.surface.vertices.insert(river.surface.vertices.end(), std::begin(vertex), std::end(vertex));
+        }
+        river.surface.indices = {0, 2, 1, 0, 3, 2};
+        valley.geoRivers.push_back(river);
+        for (int i = 0; i < 41; ++i)
+            for (int j = 27; j <= 29; ++j) valley.heightmap[std::size_t(j * 41 + i)] = -0.8f; // z 7..9: shallow, easy to step into
+        for (const bool bridge : {false, true}) {
+            physics::CollisionWorld world(valley);
+            if (bridge) CHECK(world.addBox({{{7.f, -0.2f, 5.f}, {10.f, 0.1f, 11.f}}}));
+            runtime::NavGrid wet;
+            CHECK(wet.build(world, {-15.f, -15.f}, {15.f, 15.f}, {{0.f, 0.f, 4.f}, {0.f, 0.f, 13.f}}, 0.4f, 1.8f, error));
+            CHECK(wet.cellAt({0.f, 0.f, 8.f}, x, z) && !wet.walkable(x, z) && wet.forbidden({0.f, -0.8f, 8.f}));
+            CHECK(wet.findPath({-5.f, 0.f, 4.f}, {-5.f, 0.f, 13.f}, way) == bridge);
+            for (std::size_t i = 1; bridge && i < way.size(); ++i)
+                for (float t = 0.f; t <= 1.f; t += 0.02f) {
+                    const auto p = way[i - 1] + (way[i] - way[i - 1]) * t;
+                    CHECK(!wet.forbidden(p) && (p.z < 6.8f || p.z > 9.2f || (p.x > 6.7f && p.x < 10.3f)));
+                }
+        }
+    }
+
     const auto run = [&](fuhgl::math::Vec3 player, int ticks, std::vector<runtime::LogicZoneEvent>& touches,
                          runtime::NpcAgents& agents, const char* behavior) {
         project::PlacedNpc npc;

@@ -1039,50 +1039,17 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         });
     };
     // Obstacles of the module close cells of the navigation grid; the route preview follows them.
-    struct Barrier { float halfX, halfZ, health, detour; bool broken = false; };
-    std::map<std::string, Barrier> obstacles;
+    runtime::Obstacles obstacles;
     std::size_t previewRevision = std::size_t(-1);
     fuhgl::render::Mesh previewMesh;
     scene::MeshEntry* preview = nullptr;
     const auto updateObstacles = [&](float seconds) {
-        // Hits first: every NPC at a wall lowers its health.
-        std::map<std::string, float> hits;
-        for (std::size_t i = 0; i < npcs.count(); ++i)
-            if (npcs.agent(i).striking && !npcs.agent(i).removed) hits[npcs.agent(i).block] += npcs.agent(i).strength * seconds;
-        std::map<std::string, Barrier> wanted;
-        std::vector<std::string> fallen;
-        registry.each<runtime::Obstacle>([&](entity::Entity, runtime::Obstacle& obstacle) {
-            const auto hit = hits.find(obstacle.at);
-            const auto known = obstacles.find(obstacle.at);
-            const bool wasBroken = known != obstacles.end() && known->second.broken && obstacle.health <= 0.f;
-            if (hit != hits.end() && obstacle.health > 0.f && (obstacle.health -= hit->second) <= 0.f) {
-                obstacle.health = 0.f;
-                fallen.push_back(obstacle.at);
-            }
-            const bool broken = wasBroken || (!fallen.empty() && fallen.back() == obstacle.at);
-            wanted[obstacle.at] = {obstacle.halfX, obstacle.halfZ, obstacle.health, obstacle.detour, broken};
-        });
-        for (const auto& at : fallen) {
-            const auto event = registry.create();
-            registry.emplace<runtime::Broken>(event, runtime::Broken{at});
-            playAudio.cue(runtime::PlayAudio::Cue::Defeat);
-        }
-        for (const auto& [at, barrier] : obstacles)
-            if (!wanted.count(at)) npcs.removeObstacle(at);
-        for (auto& [at, barrier] : wanted) {
-            const auto known = obstacles.find(at);
-            Vec3 center;
-            if (barrier.broken) { npcs.removeObstacle(at); continue; }
-            const bool same = known != obstacles.end() && known->second.halfX == barrier.halfX && known->second.halfZ == barrier.halfZ &&
-                              known->second.detour == barrier.detour;
-            // The way is weighed again once nobody strikes any more, not with every blow.
-            if (same && !known->second.broken && (barrier.health == known->second.health || !hits.empty())) {
-                barrier.health = known->second.health;
-                continue;
-            }
-            if (locate(at, center)) npcs.setObstacle(at, center, barrier.halfX, barrier.halfZ, anchorTurns[at], barrier.health > 0.f ? barrier.detour + 0.05f * barrier.health : 0.f);
-        }
-        obstacles = std::move(wanted);
+        const auto fallen = obstacles.update(registry, npcs, [&](const std::string& id, Vec3& at, float& yaw) {
+            if (!locate(id, at)) return false;
+            yaw = anchorTurns[id];
+            return true;
+        }, seconds);
+        if (!fallen.empty()) playAudio.cue(runtime::PlayAudio::Cue::Defeat);
         std::optional<runtime::RoutePreview> shown;
         registry.each<runtime::RoutePreview>([&](entity::Entity, runtime::RoutePreview& value) { shown = value; });
         if (!shown) { if (preview) preview->mesh = nullptr; previewRevision = std::size_t(-1); return; }
@@ -1451,7 +1418,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                   << effectParticles.createdCount() << " created, " << effectParticles.reusedCount()
                   << " reused, " << effectParticles.idleCount() << " idle\n";
     if (once && nativeModules.active())
-        std::cout << "Spawned " << spawned << ", removed " << despawned << ", NPCs present " << npcs.present() << '\n';
+        std::cout << "Spawned " << spawned << ", removed " << despawned << ", NPCs present " << npcs.present() << '\n'
+                      << "NPC steps into water or walls: " << npcs.trespasses() << '\n';
     if (once)
         if (const auto lives = logic.value("game.lives")) std::cout << "Variable game.lives = " << *lives << '\n';
     if (once) for (const auto& line : nativeModules.hudLines()) std::cout << "Native HUD: " << line << '\n';

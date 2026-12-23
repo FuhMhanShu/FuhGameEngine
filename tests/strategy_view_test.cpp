@@ -24,6 +24,12 @@ int main() {
         }
     }
     check(pick(camera.eye(), camera.rayDirection(0.02f, 0.02f, 1.f), spheres).empty(), "empty ground picks nothing");
+    // One target close behind another: both can be clicked at their centre.
+    const std::vector<PickSphere> row{{"front", {0.f, 0.f, 0.f}, 2.2f}, {"behind", {0.f, 1.f, -6.f}, 2.2f}};
+    for (const auto& s : row) {
+        const auto eye = fuhgl::math::Vec3{0.f, 5.f, 30.f};
+        check(pick(eye, normalize(s.center - eye), row) == s.id, "picks the target aimed at");
+    }
     const auto before = camera.focus();
     camera.pan(0.f, 5.f);
     check(std::abs(length(camera.focus() - before) - 5.f) < 0.01f, "pan distance");

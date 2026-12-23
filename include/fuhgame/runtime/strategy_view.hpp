@@ -81,7 +81,7 @@ struct PickSphere {
     bool marked = true; ///< see PickTarget
 };
 
-/// The nearest sphere the ray enters; an empty string when none.
+/// Of the spheres the ray enters, the one whose centre it passes closest (by radius); empty when none.
 std::string pick(fuhgl::math::Vec3 origin, fuhgl::math::Vec3 direction, const std::vector<PickSphere>& spheres);
 
 } // namespace fuhgame::runtime

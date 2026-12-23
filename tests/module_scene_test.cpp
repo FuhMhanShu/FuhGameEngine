@@ -56,15 +56,20 @@ project::NativeModule game() {
                 registry.emplace<runtime::StrategyView>(registry.create(), runtime::StrategyView{"base", 30.f});
             }
             std::vector<entity::Entity> done;
-            bool spawn = false, build = false, block = false;
+            bool spawn = false, build = false, block = false, bar = false;
             std::vector<std::string> gone;
-            registry.each<runtime::Command>([&](entity::Entity e, runtime::Command& c) { spawn = spawn || c.name == "key.n"; block = block || c.name == "key.o"; done.push_back(e); });
+            std::vector<entity::Entity> broken;
+            registry.each<runtime::Command>([&](entity::Entity e, runtime::Command& c) { spawn = spawn || c.name == "key.n"; block = block || c.name == "key.o"; bar = bar || c.name == "key.b"; done.push_back(e); });
             registry.each<runtime::Picked>([&](entity::Entity e, runtime::Picked& p) { build = build || p.id == "slot"; done.push_back(e); });
             registry.each<runtime::Defeated>([&](entity::Entity e, runtime::Defeated& d) { gone.push_back(d.id); done.push_back(e); });
             for (const auto e : done) registry.destroy(e);
             if (spawn) registry.emplace<runtime::SpawnRequest>(registry.create(), runtime::SpawnRequest{"m1", "monster", "gate",
-                {"base"}, 1.f, "monster", "monster-death", "", 0.f});
+                {"base"}, 1.f, "monster", "monster-death", "archer", 0.f, 1.f});
             if (block) registry.emplace<runtime::Obstacle>(registry.create(), runtime::Obstacle{"slot", 0.5f, 4.f});
+            if (bar) registry.emplace<runtime::Obstacle>(registry.create(), runtime::Obstacle{"slot", 0.5f, 60.f, 2.f, 5.f});
+            registry.each<runtime::Broken>([&](entity::Entity e, runtime::Broken&) { broken.push_back(e); });
+            if (!broken.empty()) registry.each<runtime::Obstacle>([&](entity::Entity e, runtime::Obstacle&) { broken.push_back(e); });
+            for (const auto e : broken) registry.destroy(e);
             if (build) registry.emplace<runtime::Attacker>(registry.create(), runtime::Attacker{"slot", 50.f, 1.f, 1.f, 0.5f, "tower", "archer", 4.f});
             for (const auto& id : gone) registry.emplace<runtime::DespawnRequest>(registry.create(), runtime::DespawnRequest{id});
         }});
@@ -138,6 +143,15 @@ int main() {
     const auto before = play.moduleScene()->routeVersion();
     CHECK(run(R"(game_step {"ticks":2,"key":"o"})") && play.moduleScene()->routeVersion() == before + 1 && detour() > 3.5f);
     CHECK(run("game_restart") && run(R"(game_step {"ticks":1})") && detour() < 1.f);
+    // A wall across the whole ground: the monster walks up to it, strikes it down and goes on.
+    CHECK(run(R"(game_step {"ticks":2,"key":"b"})") && run(R"(game_step {"ticks":330,"key":"n"})"));
+    const auto seen = [&](const char* model) {
+        const auto& all = play.moduleScene()->visuals();
+        return std::any_of(all.begin(), all.end(), [&](const auto& v) { return v.model == model && v.placement == "m1"; });
+    };
+    CHECK(seen("archer") && !seen("monster"));
+    CHECK(run(R"(game_step {"ticks":200})") && seen("monster") && !seen("archer"));
+    CHECK(run("game_restart") && run(R"(game_step {"ticks":1})"));
     CHECK(!run(R"(game_step {"ticks":1,"key":"N"})") && !run(R"(game_step {"ticks":1,"pick":"base"})"));
     CHECK(run(R"(game_step {"ticks":60,"key":"n"})"));
     const auto shown = [&](const std::string& model) -> const runtime::ModelVisual* {

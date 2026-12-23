@@ -69,13 +69,15 @@ bool StrategyCamera::project(Vec3 point, float aspect, float& x, float& y) const
 
 std::string pick(Vec3 origin, Vec3 direction, const std::vector<PickSphere>& spheres) {
     std::string best;
-    float nearest = 1e30f;
+    float closest = 1e30f;
     for (const auto& sphere : spheres) {
         const Vec3 to = sphere.center - origin;
         const float along = dot(to, direction);
         const float miss = dot(to, to) - along * along;
         if (along <= 0.f || miss > sphere.radius * sphere.radius) continue;
-        if (along < nearest) { nearest = along; best = sphere.id; }
+        // Overlapping targets, e.g. a ditch behind a wall: the one aimed at best.
+        const float aim = miss / (sphere.radius * sphere.radius);
+        if (aim < closest) { closest = aim; best = sphere.id; }
     }
     return best;
 }

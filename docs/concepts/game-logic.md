@@ -174,12 +174,14 @@ erlaubt. MCP: `npc_create` (legt `prefabs/game/<behavior>-<n>.json` an und platz
 
 ### Navigationsgitter (`runtime::NavGrid`)
 
-- Zellen 0,5 m, höchstens 192 × 192 (96 × 96 m), zentriert um alle Figuren (Platz und
+- Zellen 0,5 m, höchstens 384 × 384 (192 × 192 m), zentriert um alle Figuren (Platz und
   Patrouillenpunkt ± Sicht + 6 m). Gebaut einmal beim Spielstart über die vorhandene Kollision.
 - Flutfüllung von den Startpunkten: Boden per Strahl nach unten (Terrain- und Static-Layer,
   `|normal.y| ≥ 0,7`), Stufe höchstens 0,45 m, freie Kopfhöhe, Radius-Freiraum in vier
   Richtungen, keine Wand zwischen Nachbarn (Strahlen auf 0,5 m und 1,2 m Höhe). Diagonalen nur,
   wenn beide geraden Nachbarn verbunden sind (kein Ecken-Schneiden).
+- Boden unter der Oberfläche eines Flusses, Sees oder des Meeres (tiefer als 0,1 m) ist nicht begehbar, eine Brücke
+  darüber schon. Das Wasser kommt aus den Oberflächen der erzeugten Welt (`geoRivers`, `geoLakes`, `waterLevelWorld`).
 - A\* mit Oktil-Heuristik, Kosten = Weg + Höhenunterschied, deterministische Reihenfolge,
   höchstens 12 000 untersuchte Zellen; danach wird der Pfad entlang verbundener Zellen begradigt.
 
@@ -213,8 +215,8 @@ zusätzlich ein Pfosten am Patrouillenpunkt.
 
 ### Grenzen
 
-- Ein Gitter pro Lauf, beim Start gebaut: kein Streaming je Chunk (AI-3), keine dynamischen
-  Hindernisse (AI-4). Geschlossene Dungeon-Türen bleiben für Figuren Wände; Körper werden
+- Ein Gitter pro Lauf, beim Start gebaut: kein Streaming je Chunk (AI-3). Dynamische
+  Hindernisse gibt es nur über Spielmodule ([`Obstacle`](../entwickler.md#laufwege-und-spielwerte-td-04-erster-teil)). Geschlossene Dungeon-Türen bleiben für Figuren Wände; Körper werden
   ignoriert. Bei Geo-/Seed-Welten zählt nur die beim Start geladene Kollision.
 - Kein Steering/Ausweichen untereinander (AI-5), kein Gehör (AI-6), keine Klick-Bewegung
   (GEN-R5), keine Debug-Anzeige des Gitters im Editor (AI-10).
