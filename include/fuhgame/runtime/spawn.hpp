@@ -6,6 +6,7 @@
 /// requests after the tick and destroys their entities. Player only so far.
 
 #include <fuhgame/entity/registry.hpp>
+#include <fuhgl/render/mesh.hpp>
 
 #include <string>
 #include <vector>
@@ -18,6 +19,7 @@ struct SpawnRequest {
     std::string at;    ///< placement of the level whose position is used
     std::vector<std::string> route; ///< placements to walk to in order (TD-04); empty = prefab behaviour
     float health = 0.f; ///< > 0: attackers can defeat it (TD-05)
+    std::string model;  ///< name of a `Model`; empty = the engine's own figure
 };
 
 struct DespawnRequest {
@@ -43,6 +45,13 @@ struct Command {
 /// Brightness of the outdoor sky, kept by the module: 1 = day, 0 = night.
 struct Daylight {
     float level = 1.f;
+};
+
+/// A module's own mesh (e.g. built with CSG), feet at y = 0, facing -Z. The
+/// Player uploads it once with detail levels (LOD).
+struct Model {
+    std::string name;
+    fuhgl::render::MeshData mesh;
 };
 
 /// Pay from a rule variable, all or nothing. The host answers with `Spent`.

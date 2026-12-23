@@ -20,6 +20,7 @@ struct Attacker {
     float damage = 1.f;
     float interval = 1.f; ///< seconds between two hits
     float cooldown = 0.f; ///< seconds until the next hit
+    std::string model;    ///< name of a `Model` (spawn.hpp); empty = a plain tower
 };
 
 /// Created when an NPC lost its last health. The module destroys it.

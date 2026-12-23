@@ -255,6 +255,12 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
 Ein Modul hält `runtime::Daylight{level}` (1 = Tag, 0 = Nacht); der Player dimmt und färbt
 Sonne und Himmel.
 
+## Eigene Modelle aus dem Spielmodul
+
+Ein Modul legt `runtime::Model{name, mesh}` an, etwa mit [CSG](concepts/csg-meshes.md) gebaut,
+und nennt den Namen in `SpawnRequest::model` oder `Attacker::model`. Der Player erzeugt dazu
+drei [Detailstufen](concepts/lod.md). Offen: bewegliche Körperteile, Editor-Play.
+
 ## Strategiekamera und Auswahl (TD-03, erster Teil)
 
 Ein natives Modul legt `runtime::StrategyView` und je Ziel ein `PickTarget` an
