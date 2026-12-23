@@ -22,6 +22,8 @@ module.models = [] {                       // std::vector<project::ModelMesh>
 - Der Name ist die stabile ID (Kleinbuchstaben, Ziffern, `-`, `_`, `.`) und im ganzen Projekt eindeutig.
 - Die Funktion läuft erst, wenn jemand Meshes braucht, danach liegt das Ergebnis im Speicher. Sie
   braucht keinen Grafikkontext und muss immer dasselbe liefern.
+- Mauerwerk mit Relief: `ModelMesh::surface` und `surfaceMaterial`, siehe
+  [Parallax Mapping](lod.md#relief-ohne-dreiecke-parallax-mapping). Der Editor zeigt es ohne Textur in der Durchschnittsfarbe.
 - Der Player lädt diese Meshes von selbst. Ein eigenes System, das `runtime::Model` in die Registry
   legt, ist nur noch für Modelle nötig, die erst im Spiel entstehen. Auch für sie gelten Änderungen mit
   demselben Namen, der Editor kann sie aber nicht anzeigen.

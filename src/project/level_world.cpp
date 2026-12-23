@@ -1,6 +1,7 @@
 #include <fuhgame/project/level_world.hpp>
 #include "document_validation.hpp"
 
+#include <fuhglgraphics/procedural/era.hpp>
 #include <fuhglgraphics/procedural/geo_features.hpp>
 #include <fuhglgraphics/procedural/heightmap_import.hpp>
 
@@ -53,6 +54,18 @@ bool generateLevelWorld(const std::filesystem::path& root, const Manifest& manif
     params.worldSize = static_cast<float>(size);
     params.terrainGrid = world.grid;
     params.settlementCount = 0; // Real places get their buildings from OSM only.
+    if (world.landscape) {
+        const auto& landscape = *world.landscape;
+        if (!landscape.valid()) return fail(error, "Invalid world landscape");
+        procedural::eraFromName(landscape.era.c_str(), params.era);
+        params.treeCount = landscape.trees;
+        params.bushCount = landscape.bushes;
+        params.treeMinDist = static_cast<float>(landscape.treeSpacing);
+        params.vegetationVariants = landscape.variants;
+        const float angle = static_cast<float>(landscape.windDirection) * 0.01745329f;
+        params.wind.baseDir = {std::sin(angle), 0.f, std::cos(angle)};
+        params.wind.baseSpeed = static_cast<float>(landscape.wind);
+    }
     if (!featuresPath.empty()) {
         auto features = std::make_shared<procedural::GeoFeatures>();
         if (!procedural::loadGeoFeatures(featuresPath.string(), *features, &error))
@@ -61,10 +74,38 @@ bool generateLevelWorld(const std::filesystem::path& root, const Manifest& manif
     }
     try {
         output = procedural::generateWorld(params);
+        if (world.landscape && world.landscape->treeSize > 1) {
+            constexpr float tallest = 20.f;
+            std::vector<float> heights;
+            for (const auto& mesh : output.vegetationPrototypes) {
+                float top = 0.f;
+                for (std::size_t v = 0; v < mesh.vertexCount(); ++v)
+                    top = std::max(top, mesh.vertices[v * fuhgl::render::MeshData::kFloatsPerVertex + 1]);
+                heights.push_back(top);
+            }
+            for (auto& tree : output.trees) {
+                if (tree.prototype < 0 || std::size_t(tree.prototype) >= heights.size()) continue;
+                const float height = std::max(heights[std::size_t(tree.prototype)] * tree.scale, 0.1f);
+                tree.scale *= std::clamp(tallest / height, 1.f, static_cast<float>(world.landscape->treeSize));
+            }
+        }
     } catch (const std::exception& exception) {
         return fail(error, std::string("World generation failed: ") + exception.what());
     }
     return true;
+}
+
+void clearLandscape(procedural::GeneratedWorld& world, const std::vector<fuhgl::math::Vec3>& places, float radius) {
+    const auto near = [&](const auto& item) {
+        return std::any_of(places.begin(), places.end(), [&](const auto& place) {
+            return std::hypot(item.position.x - place.x, item.position.z - place.z) < radius;
+        });
+    };
+    const auto clear = [&](auto& items) { items.erase(std::remove_if(items.begin(), items.end(), near), items.end()); };
+    clear(world.trees);
+    clear(world.bushes);
+    clear(world.rocks);
+    clear(world.clutter);
 }
 
 bool generateFlatWorld(float size, procedural::GeneratedWorld& output, std::string& error) {

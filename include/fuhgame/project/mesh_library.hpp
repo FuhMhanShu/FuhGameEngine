@@ -33,8 +33,12 @@ constexpr std::size_t maxImportTriangles = 2000000;
 bool importGltfMesh(const std::filesystem::path& file, fuhgl::render::MeshData& output, std::string& error,
                     MeshImportNotes* notes = nullptr);
 
-/// Apply percent, scale, yaw and tint of `settings` to every frame.
+/// Apply percent, scale, yaw and tint of `settings` to every frame and the `surface` part.
 void applyMeshSettings(const MeshSettings& settings, ModelMesh& model);
+
+/// One frame together with the textured `surface` part, whose texture is replaced by its average
+/// colour. For viewers without textures, such as the editor.
+fuhgl::render::MeshData wholeFrame(const ModelMesh& model, std::size_t frame = 0);
 
 /// Loads and caches meshes. One instance per editor session, play run or player.
 class MeshLibrary {

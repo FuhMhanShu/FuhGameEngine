@@ -69,6 +69,13 @@ Entfernte Dinge werden mit weniger Dreiecken gezeichnet. Dafür gibt es zwei fer
 Kollision und Spiellogik nutzen immer das volle Detail, nie eine LOD-Stufe.
 Es gibt keinen MCP-Befehl und kein Prefab-Feld für LOD. Erfinde keine.
 
+## Grafik: zuerst nachsehen, was FuhGlGraphics schon kann
+
+Bevor du Details ins Mesh baust oder einen Effekt schreibst, prüfe `render/`, `procedural/` und
+`weather/` in FuhGlGraphics. Schon angebunden sind Parallax-Relief für Wände, Dächer und Modelle
+([LOD](docs/concepts/lod.md#relief-ohne-dreiecke-parallax-mapping)) sowie Wind, Gras, dichte
+Vegetation und Tiere ([Landschaft](docs/concepts/levels.md#landschaft-pflanzen-wind-tiere-epoche)).
+
 ## Kurz zum Projekt
 
 - C++17 und OpenGL. FuhGameEngine baut auf FuhGlGraphics auf, das auf FuhGLCore aufbaut.

@@ -1574,7 +1574,10 @@ private:
         fuhgame::project::ModelMesh model;
         if (dragging) model.frames = {entry->source->frames[0]};
         else model.frames = entry->source->frames;
+        model.surface = entry->source->surface;
+        model.surfaceMaterial = entry->source->surfaceMaterial;
         fuhgame::project::applyMeshSettings(dragging ? sliderSettings() : entry->settings, model);
+        for (std::size_t i = 0; i < model.frames.size(); ++i) model.frames[i] = fuhgame::project::wholeFrame(model, i);
         meshFrames_.clear();
         math::Vec3 low{1e9f,1e9f,1e9f}, high{-1e9f,-1e9f,-1e9f};
         for (const auto& frame : model.frames) { meshFrames_.emplace_back(); meshFrames_.back().setMeshData(frame); }

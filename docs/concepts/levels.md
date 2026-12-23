@@ -296,6 +296,40 @@ Referenzen und Parameter, keine erzeugten Meshes:
 | `grid` | Geländeauflösung 33–1025 Samples pro Seite |
 | `worldSize` | Welteinheiten über den quadratischen Ausschnitt; `null` = echte Meter (1 Einheit = 1 m) |
 
+### Landschaft: Pflanzen, Wind, Tiere, Epoche
+
+Optional im geo-`world`. Fehlt `landscape`, bleibt alles wie bisher (wenige Pflanzen, keine
+Texturen, kein Wind). Fehlende Felder bekommen den Standardwert.
+
+```json
+"landscape": { "era": "medieval", "trees": 6000, "bushes": 7000, "treeSize": 2, "grass": 150000, "wind": 5 }
+```
+
+| Feld | Bedeutung | Standard |
+| --- | --- | --- |
+| `era` | Häuser, Straßen, Brücken: `modern`, `medieval`, `antique` | `modern` |
+| `trees`, `bushes` | Höchstzahl, 0–20000. Wo sie stehen, bestimmen Landnutzung und Klima | 1500, 2000 |
+| `treeSpacing` | kleinster Abstand zweier Bäume, 2–50 | 5 |
+| `treeSize` | vergrößert Bäume bis höchstens etwa 20 Einheiten, 1–4. Der Generator baut meist 3–5 hohe | 1 |
+| `variants` | verschiedene Pflanzen je Klima, 1–16. Mehr kostet Ladezeit | 3 |
+| `grass` | Grasbüschel rund um die Platzierungen, nur Bild „high“, 0–200000 | 40000 |
+| `clearRadius` | so weit bleiben Platzierungen frei von Pflanzen und Steinen | 6 |
+| `wind`, `windDirection` | m/s und Grad, wohin er weht (0 = +Z). Regen verstärkt ihn | 4, 45 |
+| `life` | Vögel, Insekten, treibende Blätter; nachts Glühwürmchen | `true` |
+
+Alles kommt aus FuhGlGraphics (`VegetationWind`, `AmbientLifeSystem`, `scatterGrass`,
+`makeFacadeTextures`); der Player verbindet es nur (`tools/player/living_landscape.hpp`):
+
+- **high:** Bäume und Büsche sind Instanzen, biegen sich im Wind und werden einzeln aussortiert.
+  Wände und Dächer haben Farbe, Normal-Map und Parallax-Relief.
+- **standard** (auch Raspberry Pi): gleiche Pflanzen, stark vereinfacht und fest in den Chunks;
+  kein Wind, kein Gras, Wände nur mit Farbtextur.
+- `simplifyPlants` kürzt jede Pflanze beim Laden auf 2.500 (high) oder 600 Dreiecke (standard).
+  Der Generator baut bis zu 28.000, fast nur lose Blätter. Die kann `reduceMesh` nicht
+  verschmelzen, deshalb bleiben dicke Äste und weniger, dafür größere Blätter.
+- Schatten folgen der Biegung nicht, das fällt erst bei Sturm auf. Bäume haben keine Kollision.
+- Mit `ambience` ändern sich auch die Geräusche: Vögel am Tag, Grillen nachts, Regen.
+
 `generateLevelWorld()` aus `<fuhgame/project/level_world.hpp>` erzeugt daraus mit dem
 FuhGlGraphics-Geo-Import (`procedural/heightmap_import.hpp`, `procedural/geo_features.hpp`)
 eine `GeneratedWorld`. Editor und `fuhgame_player` nutzen denselben Aufruf. Prozedurale

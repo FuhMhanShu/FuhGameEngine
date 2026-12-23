@@ -1,4 +1,6 @@
 #include <fuhgame/project/mesh_library.hpp>
+#include <fuhgl/render/sculpt.hpp>
+#include <fuhglgraphics/procedural/building_materials.hpp>
 #include <fuhgl/render/simplify.hpp>
 #include <fuhglgraphics/io/gltf.hpp>
 #include <fuhglgraphics/scene/node.hpp>
@@ -175,12 +177,13 @@ void applyMeshSettings(const MeshSettings& settings, ModelMesh& model) {
         options.targetRatio = float(settings.percent) / 100.f;
         options.preserveDetail = 1.f;
         model.frames = fuhgl::render::simplifyFrames(model.frames, options);
+        if (!model.surface.vertices.empty()) model.surface = fuhgl::render::simplifyMesh(model.surface, options);
     }
     const float scale = float(settings.scale), angle = math::radians(float(settings.yaw));
     const float c = std::cos(angle), s = std::sin(angle);
     const bool turned = settings.yaw != 0.0, tinted = settings.tint != MeshSettings{}.tint;
     if (scale == 1.f && !turned && !tinted) return;
-    for (auto& frame : model.frames)
+    const auto change = [&](fuhgl::render::MeshData& frame) {
         for (std::size_t i = 0; i + floats <= frame.vertices.size(); i += floats) {
             float* v = &frame.vertices[i];
             for (int k = 0; k < 3; ++k) v[k] *= scale;
@@ -191,7 +194,32 @@ void applyMeshSettings(const MeshSettings& settings, ModelMesh& model) {
                 }
             if (tinted) for (std::size_t k = 0; k < 3; ++k) v[6 + k] = std::min(1.f, v[6 + k] * float(settings.tint[k]));
         }
+    };
+    for (auto& frame : model.frames) change(frame);
+    change(model.surface);
+    for (std::size_t i = 0; i + floats <= model.surface.vertices.size(); i += floats) { // stones keep their size
+        model.surface.vertices[i + 9] *= scale;
+        model.surface.vertices[i + 10] *= scale;
+    }
     model.stride *= scale;
+}
+
+fuhgl::render::MeshData wholeFrame(const ModelMesh& model, std::size_t frame) {
+    auto whole = model.frames.at(frame);
+    if (model.surface.vertices.empty()) return whole;
+    namespace procedural = fuhglgraphics::procedural;
+    math::Vec3 color{1.f, 1.f, 1.f};
+    int index = 0;
+    for (const char* name : {"brick", "plaster", "stone", "wood", "adobe", "concrete"}) { // order of FacadeMaterial
+        if (model.surfaceMaterial == name) color = procedural::facadeAverageColor(static_cast<procedural::FacadeMaterial>(index));
+        ++index;
+    }
+    const auto first = whole.vertices.size();
+    fuhgl::render::sculpt::append(whole, model.surface);
+    for (std::size_t i = first; i + floats <= whole.vertices.size(); i += floats) {
+        whole.vertices[i + 6] *= color.x; whole.vertices[i + 7] *= color.y; whole.vertices[i + 8] *= color.z;
+    }
+    return whole;
 }
 
 bool MeshLibrary::loadModules(const Manifest& manifest, std::string& error) {
@@ -277,6 +305,8 @@ bool MeshLibrary::apply(const fs::path& root, const Manifest& manifest, ModelMes
         const auto source = import(root, *settings, error);
         if (!source) return false;
         model.frames = source->frames;
+        model.surface = {};
+        model.surfaceMaterial.clear();
     }
     applyMeshSettings(*settings, model);
     return true;
@@ -309,7 +339,7 @@ bool bakeLevelMeshes(MeshLibrary& library, const fs::path& root, const Manifest&
             PlacedPeriodProp item;
             item.placement = placement.first;
             item.detailPercent = 0; // percent is a property of the mesh, not of the placement
-            item.mesh = mesh->frames[0];
+            item.mesh = wholeFrame(*mesh);
             item.model = worldOf(*node);
             const float inf = std::numeric_limits<float>::infinity();
             item.bounds.minimum = {inf, inf, inf}; item.bounds.maximum = {-inf, -inf, -inf};

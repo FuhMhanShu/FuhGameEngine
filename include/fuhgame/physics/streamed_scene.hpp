@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <deque>
+#include <functional>
 #include <future>
 #include <map>
 #include <optional>
@@ -25,6 +26,14 @@ struct LandscapeLod {
 /// Triangles of the resident chunks at full detail and as drawn from one eye point.
 struct LandscapeTriangles { std::size_t full = 0, drawn = 0, terrainFull = 0, terrainDrawn = 0; };
 
+/// How the chunks look: `instancedPlants` leaves trees and bushes with a shared mesh out of the
+/// chunk meshes (see forEachInstances), `setup` sets the material of each new mesh.
+/// `building` is an index into GeneratedWorld::buildings or -1.
+struct LandscapeLook {
+    bool instancedPlants = false;
+    std::function<void(fuhglgraphics::scene::MeshEntry& entry, fuhglgraphics::world::ChunkMeshKind kind, int building)> setup;
+};
+
 /// Minimal forward-renderer adapter shared by the walk-world example and the
 /// project player: one CPU job in flight, one complete chunk upload per frame.
 /// No GL calls on the worker. Render mesh addresses remain stable until their
@@ -33,8 +42,9 @@ class StreamedScene {
 public:
     StreamedScene(const fuhglgraphics::procedural::GeneratedWorld& world,
                   fuhglgraphics::scene::Node& parent, CollisionWorld& collision, int chunksPerSide = 8,
-                  LandscapeLod lod = {})
-        : world_(world), parent_(parent), collision_(collision), params_(settings(world, chunksPerSide, lod)),
+                  LandscapeLod lod = {}, LandscapeLook look = {})
+        : world_(world), parent_(parent), collision_(collision), look_(std::move(look)),
+          params_(settings(world, chunksPerSide, lod, look_.instancedPlants)),
           cityParts_(fuhglgraphics::world::prepareCityChunks(world, params_)) {}
     ~StreamedScene() {
         // Join before releasing references used by the CPU worker.
@@ -107,9 +117,17 @@ public:
         return sum;
     }
 
+    /// Changes whenever a chunk was attached or removed.
+    std::size_t revision() const noexcept { return revision_; }
+    /// Plants of all loaded chunks, only with LandscapeLook::instancedPlants.
+    template <class Visit> void forEachInstances(Visit&& visit) const {
+        for (const auto& chunk : resident_)
+            for (const auto& instances : chunk.second.instances) visit(instances);
+    }
+
     /// Chunk and LOD parameters of a scene, without a graphics context.
     static fuhglgraphics::world::StreamParams settings(const fuhglgraphics::procedural::GeneratedWorld& world, int chunksPerSide,
-                                                       LandscapeLod lod = {}) {
+                                                       LandscapeLod lod = {}, bool instancedPlants = false) {
         fuhglgraphics::world::StreamParams params;
         params.chunksPerSide = std::clamp(chunksPerSide, 1, 32);
         // A two-chunk radius includes the physics safety ring, even when
@@ -119,6 +137,7 @@ public:
         params.unloadRadius = 2.5f * side;
         params.terrainLods = std::clamp(lod.terrain, 1, 4);
         params.objectLods = std::clamp(lod.objects, 1, 3);
+        params.instancedVegetation = instancedPlants;
         params.streamCities = true;
         params.includeBuildingInteriors = true;
         return params;
@@ -129,6 +148,7 @@ private:
     struct Resident {
         fuhglgraphics::scene::Node* node = nullptr;
         std::deque<LandscapeMesh> meshes; ///< deque: the scene keeps their addresses
+        std::vector<fuhglgraphics::world::ChunkInstances> instances;
     };
     std::optional<PreparedChunk> build(fuhglgraphics::world::ChunkCoord coord) const {
         PreparedChunk chunk;
@@ -155,23 +175,31 @@ private:
         }
         resident.node = &parent_.createChild("chunk");
         auto& component = resident.node->attach<fuhglgraphics::scene::MeshComponent>();
-        for (auto& mesh : resident.meshes) component.addLodMesh(mesh.lod);
+        for (std::size_t i = 0; i < resident.meshes.size(); ++i) {
+            auto& entry = component.addLodMesh(resident.meshes[i].lod);
+            if (look_.setup) look_.setup(entry, chunk.render.meshes[i].kind, chunk.render.meshes[i].building);
+        }
+        resident.instances = std::move(chunk.render.instances);
         if (!collision_.activateChunk(coord, std::move(chunk.collision))) {
             parent_.removeChild(resident.node);
             resident_.erase(it);
             return false;
         }
+        ++revision_;
         return true;
     }
     void unload(std::map<fuhglgraphics::world::ChunkCoord, Resident>::iterator it) {
         collision_.deactivateChunk(it->first);
         parent_.removeChild(it->second.node);
         resident_.erase(it);
+        ++revision_;
     }
 
     const fuhglgraphics::procedural::GeneratedWorld& world_;
     fuhglgraphics::scene::Node& parent_;
     CollisionWorld& collision_;
+    const LandscapeLook look_;
+    std::size_t revision_ = 0;
     const fuhglgraphics::world::StreamParams params_;
     const std::map<fuhglgraphics::world::ChunkCoord, fuhglgraphics::world::CityChunkParts> cityParts_;
     std::map<fuhglgraphics::world::ChunkCoord, Resident> resident_;

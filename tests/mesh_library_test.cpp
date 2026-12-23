@@ -79,6 +79,24 @@ int main(int argc, char** argv) {
     fs::copy(source, project, fs::copy_options::recursive);
     std::string error;
 
+    // Textured part of a model: changes apply to it too, viewers without textures get it in one mesh.
+    {
+        fg::project::ModelMesh model;
+        model.name = "wall";
+        MeshData triangle;
+        triangle.vertices = {0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0,  1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0,  0, 1, 0, 0, 0, 1, 1, 1, 1, 0, 1};
+        triangle.indices = {0, 1, 2};
+        model.frames = {triangle};
+        model.surface = triangle;
+        model.surfaceMaterial = "stone";
+        fg::project::MeshSettings settings;
+        settings.scale = 2;
+        fg::project::applyMeshSettings(settings, model);
+        const auto whole = fg::project::wholeFrame(model);
+        check(near(model.surface.vertices[11], 2) && near(model.surface.vertices[11 + 9], 2), "textured part scales, stones keep their size");
+        check(whole.indices.size() == 6 && whole.vertices[33 + 6] < 0.95f && near(whole.vertices[6], 1), "average colour of the material");
+    }
+
     // Import: node transform, linear colour, centred on the ground, front turned to -Z, mirrored nodes stay solid.
     for (const std::string scale : {"[2,2,2]", "[-2,2,2]"}) {
         write(root / "t.gltf", gltf(scale));

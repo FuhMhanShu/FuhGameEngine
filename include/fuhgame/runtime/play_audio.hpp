@@ -87,6 +87,8 @@ public:
     enum class Cue { Shot, Defeat };
     /// One-shot combat sound; nothing without `WorldAudioSetup::combat`. Returns whether it plays.
     bool cue(Cue which);
+    /// Changes time of day, rain and wind of a level with "ambience"; without one nothing happens.
+    void setSky(float day, float rain);
     bool active() const noexcept { return static_cast<bool>(engine_); }
 
     /// Once per tick after the bodies moved: listener to the player's head,

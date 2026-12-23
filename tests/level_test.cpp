@@ -1,4 +1,5 @@
 #include <fuhgame/project/level_scene.hpp>
+#include <fuhgame/project/level_world.hpp>
 #include <fuhgame/project/game_components.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 
@@ -261,6 +262,52 @@ int main() {
     if (!check(encodeLevel(migrated, geoManifest, encoded, error) && decodeLevel(encoded, geoManifest, geoReloaded, error) &&
                geoReloaded.world && geoReloaded.world->featuresAssetId == "osm" && geoReloaded.world->seed == 7 &&
                geoReloaded.world->grid == 129 && geoReloaded.world->worldSize == 0, "World roundtrip", error)) return 1;
+    // Optional "landscape": roundtrip, defaults for missing members, strict otherwise.
+    auto planted = migrated;
+    planted.world->landscape = fuhgame::project::LevelLandscape{};
+    planted.world->landscape->era = "medieval";
+    planted.world->landscape->trees = 6000;
+    planted.world->landscape->wind = 7.5;
+    LevelDocument plantedAgain;
+    if (!check(encodeLevel(planted, geoManifest, encoded, error) && decodeLevel(encoded, geoManifest, plantedAgain, error) &&
+               plantedAgain.world->landscape && *plantedAgain.world->landscape == *planted.world->landscape,
+               "Landscape roundtrip", error)) return 1;
+    const auto geoWorld = [](const std::string& landscape) {
+        return R"({"formatVersion":2,"id":"g","mode":"authored","authored":[],"generator":null,"overrides":[],"world":{"kind":"geo",)"
+               R"("heightmapAsset":"terrain","featuresAsset":null,"seed":1,"grid":65,"worldSize":null,"landscape":)" + landscape + "}}";
+    };
+    if (!check(decodeLevel(geoWorld(R"({"trees":10})"), geoManifest, plantedAgain, error) &&
+               plantedAgain.world->landscape->trees == 10 && plantedAgain.world->landscape->life, "Landscape defaults", error) ||
+        !check(!decodeLevel(geoWorld(R"({"tree":10})"), geoManifest, plantedAgain, error) &&
+               !decodeLevel(geoWorld(R"({"era":"stone age"})"), geoManifest, plantedAgain, error) &&
+               !decodeLevel(geoWorld(R"({"wind":99})"), geoManifest, plantedAgain, error), "Reject invalid landscape", error)) return 1;
+    {
+        fuhglgraphics::procedural::GeneratedWorld garden;
+        garden.trees.resize(2);
+        garden.trees[1].position = {30.f, 0.f, 0.f};
+        fuhgame::project::clearLandscape(garden, {{3.f, 9.f, 0.f}}, 6.f);
+        if (!check(garden.trees.size() == 1 && garden.trees[0].position.x == 30.f, "Keep placements free of plants", error)) return 1;
+        fuhgl::render::MeshData plant; // a wavy 40 x 40 grid
+        for (int z = 0; z <= 40; ++z)
+            for (int x = 0; x <= 40; ++x)
+                plant.vertices.insert(plant.vertices.end(), {float(x), std::sin(0.4f * float(x)), float(z), 0, 1, 0, 1, 1, 1, 0, 0});
+        for (unsigned z = 0; z < 40; ++z)
+            for (unsigned x = 0; x < 40; ++x) {
+                const unsigned a = z * 41 + x;
+                plant.indices.insert(plant.indices.end(), {a, a + 41, a + 1, a + 1, a + 41, a + 42});
+            }
+        fuhgl::render::MeshData crown; // 500 loose green leaves, two triangles each
+        for (unsigned leaf = 0; leaf < 500; ++leaf) {
+            const float x = float(leaf % 25), y = float(leaf / 25);
+            for (int k = 0; k < 4; ++k)
+                crown.vertices.insert(crown.vertices.end(), {x + (k % 2) * .3f, y + float(k / 2) * .5f, 0, 0, 0, 1, .2f, .6f, .1f, 0, 0});
+            crown.indices.insert(crown.indices.end(), {leaf * 4, leaf * 4 + 1, leaf * 4 + 3, leaf * 4, leaf * 4 + 3, leaf * 4 + 2});
+        }
+        garden.vegetationPrototypes = {plant, crown};
+        fuhgame::project::simplifyPlants(garden, 400);
+        if (!check(garden.vegetationPrototypes[0].indices.size() / 3 <= 400 && garden.vegetationPrototypes[1].indices.size() / 3 == 400,
+                   "Plants within their triangle budget", error)) return 1;
+    }
     auto badWorld = migrated;
     badWorld.world->heightmapAssetId = "unknown";
     auto badGrid = migrated;

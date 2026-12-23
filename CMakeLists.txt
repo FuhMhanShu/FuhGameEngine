@@ -5,7 +5,7 @@ include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
 set(FUHGAME_FUHGLGRAPHICS_DIR "" CACHE PATH "Optional local FuhGlGraphics checkout")
-set(FUHGAME_FUHGLGRAPHICS_GIT_TAG cd6aefc52ab52ab97ddc94bff0239f5c533b044b CACHE STRING
+set(FUHGAME_FUHGLGRAPHICS_GIT_TAG b6d1f8e588e55318b340daa946d2f67e2e333633 CACHE STRING
     "FuhGlGraphics revision used when fetching sources")
 set(FUHGLGRAPHICS_FUHGLCORE_GIT_TAG b2e304b5564a3bb79e49176b59891f5cbd7f7a3e CACHE STRING
     "FuhGLCore revision used by the FuhGlGraphics fetch fallback")
@@ -55,7 +55,7 @@ endif()
 add_library(fuhgameengine STATIC src/version.cpp src/fixed_step_clock.cpp src/random_stream.cpp src/configuration.cpp src/platform/application.cpp
     src/entity/registry.cpp src/entity/scene_binding.cpp src/entity/system_schedule.cpp
     src/physics/collision_world.cpp src/physics/triangle_bvh.cpp src/physics/chunk_collision.cpp src/physics/character_controller.cpp src/physics/dynamic_bodies.cpp src/physics/trigger_zones.cpp src/physics/world.cpp src/physics/static_world_bridge.cpp src/gameplay/third_person_camera.cpp src/gameplay/procedural_avatar.cpp src/gameplay/human_figures.cpp
-    src/project/manifest.cpp src/project/component_schema.cpp src/project/native_modules.cpp src/project/prefab.cpp src/project/scene_prefab.cpp src/project/level.cpp src/project/level_scene.cpp src/project/level_world.cpp src/project/period_prop.cpp src/project/mesh_library.cpp src/project/project_template.cpp src/project/game_components.cpp src/project/level_logic.cpp src/project/project_export.cpp src/project/game_definition.cpp src/project/effect_definition.cpp src/project/effect_assets.cpp
+    src/project/manifest.cpp src/project/component_schema.cpp src/project/native_modules.cpp src/project/prefab.cpp src/project/scene_prefab.cpp src/project/level.cpp src/project/level_landscape.cpp src/project/simplify_plants.cpp src/project/level_scene.cpp src/project/level_world.cpp src/project/period_prop.cpp src/project/mesh_library.cpp src/project/project_template.cpp src/project/game_components.cpp src/project/level_logic.cpp src/project/project_export.cpp src/project/game_definition.cpp src/project/effect_definition.cpp src/project/effect_assets.cpp
     src/runtime/game_logic.cpp src/runtime/play_hud.cpp src/runtime/play_menu.cpp src/runtime/save_game.cpp
     src/runtime/npc_agents.cpp src/runtime/spawn.cpp src/runtime/combat.cpp src/runtime/strategy_view.cpp
     src/runtime/play_session.cpp src/runtime/play_objects.cpp src/runtime/play_audio.cpp src/runtime/effect_playback.cpp src/runtime/effect_pool.cpp src/runtime/effect_render_bridge.cpp src/runtime/effect_particle_renderer.cpp
@@ -120,7 +120,7 @@ else()
 endif()
 option(FUHGAME_BUILD_DESKTOP_HOSTS "Build the linkable native desktop Player and Editor" ${_fuhgame_desktop_default})
 if(FUHGAME_BUILD_DESKTOP_HOSTS)
-    add_library(fuhgame_hosts STATIC tools/player/main.cpp tools/player/high_quality.cpp tools/editor/main.cpp)
+    add_library(fuhgame_hosts STATIC tools/player/main.cpp tools/player/high_quality.cpp tools/player/living_landscape.cpp tools/editor/main.cpp)
     add_library(FuhGameEngine::fuhgame_hosts ALIAS fuhgame_hosts)
     target_link_libraries(fuhgame_hosts PUBLIC FuhGameEngine::fuhgameengine)
     set_target_properties(fuhgame_hosts PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON

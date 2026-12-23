@@ -1,0 +1,71 @@
+#pragma once
+
+#include <fuhgame/physics/streamed_scene.hpp>
+#include <fuhgame/project/level_landscape.hpp>
+#include <fuhglgraphics/procedural/ambient_life.hpp>
+#include <fuhglgraphics/render/instance_batch.hpp>
+#include <fuhglgraphics/scene/scene.hpp>
+#include <fuhgl/gl/texture.hpp>
+#include <fuhgl/render/material.hpp>
+#include <fuhgl/render/simplify.hpp>
+
+#include <deque>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace fuhgame::host {
+
+/// Wall and roof textures of FuhGlGraphics (colour, normal and parallax height map). Loaded on
+/// first use, once per material. "standard" shows only the colour.
+class SurfaceTextures {
+public:
+    /// `facade`/`roof`: number of the FacadeMaterial or RoofMaterial.
+    void applyFacade(fuhglgraphics::scene::MeshEntry& entry, int facade);
+    void applyRoof(fuhglgraphics::scene::MeshEntry& entry, int roof);
+    /// "brick", "plaster", "stone", "wood", "adobe" or "concrete"; -1 = unknown.
+    static int facadeNamed(const std::string& name);
+
+private:
+    struct Set { fuhgl::Texture albedo, height, normal; float parallax = 0.f, roughness = 0.85f; };
+    Set& load(int key);
+    void apply(fuhglgraphics::scene::MeshEntry& entry, Set& set) const;
+    std::map<int, Set> sets_; ///< facade materials 0.., roof materials 100..
+};
+
+/// Everything of a level's "landscape" that moves or is drawn in masses: instanced trees, bushes
+/// and grass that bend in the wind (picture "high"), animals, insects and drifting leaves.
+class LivingLandscape {
+public:
+    LivingLandscape(const fuhglgraphics::procedural::GeneratedWorld& world, const project::LevelLandscape& settings,
+                    fuhglgraphics::scene::Node& parent, bool high, const std::vector<fuhgl::math::Vec3>& places);
+    /// Follows the chunks: plants stand only where the ground is loaded.
+    void sync(const physics::StreamedScene& chunks);
+    /// Once per tick. `day` 1 = day .. 0 = night, `rain` 0..1.
+    void update(float seconds, float day, float rain);
+    /// Once per frame: rebuilds the small animal and leaf meshes around the viewer.
+    void draw(fuhgl::math::Vec3 viewer);
+    const std::vector<fuhglgraphics::render::InstanceBatch*>& batches() const { return list_; }
+    float windSpeed() const { return wind_; }         ///< m/s, stronger in rain
+    float windDirection() const { return direction_; } ///< radians, 0 = +Z
+    std::string report() const;
+
+private:
+    struct Batch { fuhgl::render::LodMesh lod; fuhglgraphics::render::InstanceBatch batch; int capacity = 0; };
+    bool fill(Batch& batch, const fuhgl::render::MeshData& mesh, const std::vector<fuhgl::math::Mat4>& at, float bend, bool grass);
+
+    const fuhglgraphics::procedural::GeneratedWorld& world_;
+    fuhgl::render::Material plants_, sward_; ///< sward_: grass, brighter because its blades shade themselves
+    std::map<int, Batch> prototypes_; ///< per shared plant mesh
+    std::deque<Batch> grass_;
+    std::vector<fuhglgraphics::render::InstanceBatch*> list_;
+    std::unique_ptr<fuhglgraphics::procedural::AmbientLifeSystem> dayLife_, nightLife_;
+    fuhgl::render::Mesh bodyMesh_, glowMesh_;
+    fuhglgraphics::scene::MeshEntry *body_ = nullptr, *glow_ = nullptr;
+    std::size_t revision_ = 0, plantsShown_ = 0, grassShown_ = 0;
+    float baseWind_ = 0.f, wind_ = 0.f, direction_ = 0.f;
+    bool night_ = false;
+};
+
+} // namespace fuhgame::host

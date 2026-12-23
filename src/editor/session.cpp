@@ -239,6 +239,7 @@ bool Session::prepare(const State& state, const std::filesystem::path& root,
                 key.obj[asset.id] = stringValue(asset.path);
         key.obj["spec"] = object({{"h", stringValue(world.heightmapAssetId)}, {"f", stringValue(world.featuresAssetId)},
             {"seed", numberValue(world.seed)}, {"grid", numberValue(world.grid)}, {"size", numberValue(world.worldSize)}});
+        if (world.landscape) key.obj["landscape"] = levelLandscapeJson(*world.landscape);
         auto encoded = io::writeJson(key, 0);
         if (encoded != worldKey_ || !worldCache_) {
             auto generated = std::make_shared<fuhglgraphics::procedural::GeneratedWorld>();
@@ -1322,10 +1323,11 @@ bool Session::meshCommand(const std::string& tool, const Json& args, Json& respo
         const auto shown = problem.empty() ? meshLibrary_.find(root_, manifest_, s.id, problem) : nullptr;
         if (!shown) { result.obj["problem"] = stringValue(problem); return result; }
         math::Vec3 low, high;
-        frameBounds(shown->frames[0], low, high);
+        const auto whole = wholeFrame(*shown);
+        frameBounds(whole, low, high);
         result.obj["frames"] = numberValue(double(shown->frames.size()));
-        result.obj["triangles"] = numberValue(double(fuhgl::render::triangleCount(shown->frames[0])));
-        result.obj["fullTriangles"] = numberValue(double(fuhgl::render::triangleCount(entry.source->frames[0])));
+        result.obj["triangles"] = numberValue(double(fuhgl::render::triangleCount(whole)));
+        result.obj["fullTriangles"] = numberValue(double(fuhgl::render::triangleCount(wholeFrame(*entry.source))));
         result.obj["size"] = vector({high.x - low.x, high.y - low.y, high.z - low.z});
         return result;
     };

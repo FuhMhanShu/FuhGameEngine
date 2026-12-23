@@ -14,6 +14,10 @@ struct ModelMesh {
     std::string name;
     std::vector<fuhgl::render::MeshData> frames;
     float stride = 0.f;
+    /// Optional still part with a texture, e.g. masonry: relief comes from parallax mapping (picture
+    /// "high") instead of triangles. UVs in metres. Drawn for towers and `runtime::Prop`s.
+    fuhgl::render::MeshData surface{};
+    std::string surfaceMaterial{}; ///< "brick", "plaster", "stone", "wood", "adobe" or "concrete"
 };
 
 } // namespace fuhgame::project
