@@ -20,6 +20,7 @@
 #include <fuhgame/runtime/play_hud.hpp>
 #include <fuhgame/runtime/combat.hpp>
 #include <fuhgame/runtime/spawn.hpp>
+#include <fuhgl/render/simplify.hpp>
 #include <fuhgame/runtime/strategy_view.hpp>
 #include <fuhgame/runtime/effect_particle_renderer.hpp>
 #include <fuhgame/runtime/play_menu.hpp>
@@ -266,10 +267,22 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     // shows what they do. Should a human fail, the figure keeps its capsule.
     gameplay::HumanFigures humans;
     struct NpcLook { int human = -1; fuhgl::render::Mesh* mesh = nullptr; Vec3 feet{};
-                     std::size_t firstVisual = 0, endVisual = 0; };
+                     std::size_t firstVisual = 0, endVisual = 0; bool model = false; float walked = 0.f; };
+    // Module models, uploaded once with three detail levels (docs/concepts/lod.md).
+    std::map<std::string, fuhgl::render::LodMesh> models;
+    const auto loadModels = [&] {
+        registry.each<runtime::Model>([&](entity::Entity, runtime::Model& model) {
+            if (models.count(model.name)) return;
+            auto lod = fuhgl::render::makeLodMesh(model.mesh, 3, 0.5f);
+            if (lod.levelCount() == 0) { std::cerr << "Cannot load model " << model.name << '\n'; return; }
+            std::cout << "Model " << model.name << ": " << fuhgl::render::triangleCount(model.mesh) << " triangles, "
+                      << lod.levelCount() << " detail levels\n";
+            models.emplace(model.name, std::move(lod));
+        });
+    };
     std::vector<NpcLook> npcLooks;
     fuhgl::render::MeshData skinned;
-    const auto addNpcLook = [&](std::size_t i) {
+    const auto addNpcLook = [&](std::size_t i, const std::string& model) {
         const auto& agent = npcs.agent(i);
         auto& node = graph.root().createChild("npc");
         node.translation = agent.feet;
@@ -278,7 +291,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         NpcLook look;
         look.feet = agent.feet;
         look.firstVisual = visuals.size();
-        if (humans.add(agent.placement, float(agent.npc.height)) && humans.pose(humans.count() - 1, skinned)) {
+        const auto own = models.find(model);
+        if (own != models.end()) {
+            look.model = true;
+            auto& entry = component.addLodMesh(own->second);
+            visuals.push_back({agent.placement, &entry, entry.mesh});
+        } else if (humans.add(agent.placement, float(agent.npc.height)) && humans.pose(humans.count() - 1, skinned)) {
             look.human = int(humans.count() - 1);
             npcMeshes.emplace_back();
             npcMeshes.back().setMeshData(runtime::NpcAgents::marker(agent.npc));
@@ -302,7 +320,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         npcLooks.push_back(look);
         npcNodes.push_back(&node);
     };
-    for (std::size_t i = 0; i < npcs.count(); ++i) addNpcLook(i);
+    for (std::size_t i = 0; i < npcs.count(); ++i) addNpcLook(i, "");
     // After a tick (seconds > 0) the walk cycle follows the distance moved; a
     // restored or teleported figure (seconds = 0) stands.
     const auto placeNpcNodes = [&](float seconds) {
@@ -314,8 +332,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 if (seconds > 0.f && length(moved) < 2.f) humans.advance(std::size_t(look.human), moved, seconds);
                 else humans.settle(std::size_t(look.human));
             }
+            if (look.model && seconds > 0.f) look.walked += std::min(length(agent.feet - look.feet), 1.f);
             look.feet = agent.feet;
             npcNodes[i]->translation = agent.feet;
+            if (look.model) npcNodes[i]->translation.y += 0.08f * std::abs(std::sin(look.walked * 2.6f)); // shuffling gait
             npcNodes[i]->rotation = fromAxisAngle(agent.yaw, {0.f, 1.f, 0.f});
         }
     };
@@ -690,6 +710,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         std::vector<runtime::SpawnRequest> spawns;
         std::vector<runtime::DespawnRequest> despawns;
         std::vector<runtime::VariableRequest> variables;
+        loadModels();
         runtime::takeSpawnRequests(registry, spawns, despawns, variables);
         for (const auto& request : variables)
             if (!logic.addLater(request.variable, request.add)) std::cerr << "Unknown variable " << request.variable << '\n';
@@ -726,7 +747,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (!npcs.add(placed, slot, error, std::move(route))) { std::cerr << "Cannot spawn " << request.id << ": " << error << '\n'; continue; }
             ++spawned;
             npcs.setHealth(slot, request.health);
-            if (slot == npcLooks.size()) { addNpcLook(slot); continue; }
+            if (slot == npcLooks.size()) { addNpcLook(slot, request.model); continue; }
             auto& look = npcLooks[slot]; // a freed slot: same figure, new name
             look.feet = npcs.agent(slot).feet;
             if (look.human >= 0) humans.settle(std::size_t(look.human));
@@ -755,6 +776,14 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         registry.each<runtime::Attacker>([&](entity::Entity, runtime::Attacker& attacker) {
             Vec3 at;
             if (towerMeshes.count(attacker.at) || !locate(attacker.at, at)) return;
+            loadModels();
+            if (const auto own = models.find(attacker.model); own != models.end()) {
+                towerMeshes[attacker.at]; // marks the place as drawn
+                auto& node = graph.root().createChild("tower");
+                node.translation = at;
+                node.attach<scene::MeshComponent>().addLodMesh(own->second);
+                return;
+            }
             physics::BodySettings body;
             body.shape = physics::BodyShape::Cylinder;
             body.halfExtents = {1.2f, 3.f, 1.2f};

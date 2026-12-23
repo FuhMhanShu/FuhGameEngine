@@ -91,5 +91,10 @@ dem Raspberry Pi wurde noch nicht gemessen.
 - Der **Editor** zeichnet die Welt weiter mit vollem Detail.
 - Kein MCP-Befehl, kein Prefab-Feld, keine LOD für Figuren, Epochen-Objekte und Dungeons.
 
+## Modelle aus Spielmodulen
+
+Der Player lädt jedes `runtime::Model` eines Moduls mit drei Detailstufen (`makeLodMesh`,
+Verhältnis 0,5). Siehe [Entwickler-Doku](../entwickler.md). Nicht im Editor-Play.
+
 Wer etwas davon ändert, passt diese Seite, `AGENTS.md` und den Hinweistext in
 `src/editor/mcp.cpp` im selben PR an.
