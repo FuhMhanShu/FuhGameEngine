@@ -30,6 +30,10 @@ struct PickTarget {
 /// Result of a left click; `id` is empty when nothing was hit. The module destroys it.
 struct Picked {
     std::string id;
+    // With a `Hero` in the level (hero.hpp), when no PickTarget was hit:
+    std::string npc;            ///< the NPC under the mouse
+    bool ground = false;        ///< the ground at `at` was hit
+    fuhgl::math::Vec3 at{};
 };
 
 /// Perspective camera above a focus point, independent of the player figure.
@@ -45,6 +49,8 @@ public:
     void tilt(float radians) noexcept;  ///< positive = steeper
     /// Glides between the chosen tilt and a steep view of the map.
     void toggleOverview() noexcept { overview_ = !overview_; }
+    /// Glides to a place on the ground, e.g. to follow a figure. `share` 0..1 of the way.
+    void approach(fuhgl::math::Vec3 place, float share) noexcept { focus_ = focus_ + (place - focus_) * share; }
     /// The focus follows the ground.
     void setFocusHeight(float y) noexcept { focus_.y = y; }
     float elevation() const noexcept;   ///< radians; steeper when close, to stay above the roofs

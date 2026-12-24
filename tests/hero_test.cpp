@@ -1,0 +1,120 @@
+// The hero walks where he is sent, passes his own gate, fights, gets hurt and comes back.
+#include <fuhgame/physics/collision_world.hpp>
+#include <fuhgame/project/level_world.hpp>
+#include <fuhgame/runtime/combat.hpp>
+#include <fuhgame/runtime/hero.hpp>
+#include <fuhgame/runtime/obstacles.hpp>
+
+#include <cmath>
+#include <iostream>
+
+int main() {
+    using namespace fuhgame;
+    using fuhgl::math::Vec3;
+    int failures = 0;
+    const auto check = [&](bool ok, const char* what) {
+        if (!ok) { std::cerr << "FAILED: " << what << '\n'; ++failures; }
+    };
+    std::string error;
+    fuhglgraphics::procedural::GeneratedWorld world;
+    if (!project::generateFlatWorld(64.f, world, error)) { std::cerr << error << '\n'; return 1; }
+    physics::CollisionWorld collision(world);
+    runtime::NpcAgents npcs;
+    check(npcs.build({}, collision, error, {{-14.f, 0.f, 0.f}, {14.f, 0.f, 0.f}}), "grid");
+    entity::Registry registry;
+    const std::map<std::string, Vec3> places{{"home", {-12.f, 0.f, 0.f}}, {"chest", {12.f, 0.f, 3.f}}, {"wall", {0.f, 0.f, 0.f}}};
+    const auto locate = [&](const std::string& id, Vec3& at, float& yaw) {
+        const auto found = places.find(id);
+        if (found == places.end()) return false;
+        at = found->second;
+        yaw = 0.f;
+        return true;
+    };
+    runtime::Obstacles obstacles;
+    std::vector<runtime::Shot> shots;
+    const auto run = [&](int ticks) {
+        for (int i = 0; i < ticks; ++i) {
+            obstacles.update(registry, npcs, locate, 1.f / 60.f);
+            runtime::runHeroes(registry, npcs, collision, locate, 1.f / 60.f);
+            runtime::runAttacks(registry, npcs, [&](const std::string& id, Vec3& to) { float yaw; return locate(id, to, yaw); }, 1.f / 60.f, shots);
+        }
+    };
+    const auto entity = registry.create();
+    registry.emplace<runtime::Hero>(entity, runtime::Hero{"home", "man"});
+    const auto hero = [&]() -> runtime::Hero& { return *registry.get<runtime::Hero>(entity); };
+    const auto away = [&](Vec3 to) { return std::hypot(hero().feet.x - to.x, hero().feet.z - to.z); };
+    hero().damage = 2.f;
+    hero().interval = 0.5f;
+    run(1);
+    check(hero().placed && away({-12.f, 0.f, 0.f}) < 0.8f, "appears at his placement");
+
+    runtime::sendTo(hero(), Vec3{-6.f, 0.f, 4.f});
+    run(20);
+    check(hero().walking && !hero().done, "on his way");
+    run(120);
+    check(hero().done && !hero().failed && !hero().walking && away({-6.f, 0.f, 4.f}) < 0.8f, "walks to a place on the ground");
+
+    // A wall across the whole field; only friends pass its closed gate.
+    const auto wall = registry.create();
+    runtime::Obstacle barrier{"wall", 40.f, 0.5f, 50.f};
+    barrier.friendGap = 1.7f;
+    registry.emplace<runtime::Obstacle>(wall, barrier);
+    run(1);
+    runtime::sendTo(hero(), Vec3{-6.f, 0.f, -4.f});
+    run(400);
+    check(hero().done && !hero().failed && away({-6.f, 0.f, -4.f}) < 0.8f, "passes his own gate");
+    std::vector<Vec3> path;
+    check(!npcs.grid().findPath({-6.f, 0.f, -4.f}, {-6.f, 0.f, 4.f}, path), "others do not");
+    registry.get<runtime::Obstacle>(wall)->friendGap = 0.f;
+    run(1);
+    runtime::sendTo(hero(), Vec3{-6.f, 0.f, 4.f});
+    run(2);
+    check(hero().done && hero().failed, "says so when there is no way");
+    registry.destroy(wall);
+    run(1);
+
+    runtime::sendTo(hero(), "chest", 2.f);
+    run(400);
+    check(hero().done && !hero().failed && away(places.at("chest")) <= 2.f, "stops beside a placement");
+
+    // He is sent against one far away, then strikes whoever comes close, and falls to the third.
+    const auto foe = [&](const char* name, Vec3 at, float health, float strength) {
+        project::PlacedNpc placed;
+        placed.placement = name;
+        placed.origin = at;
+        std::size_t slot = 0;
+        check(npcs.add(placed, slot, error), name);
+        npcs.setHealth(slot, health);
+        npcs.setStrength(slot, strength);
+        return slot;
+    };
+    const auto one = foe("one", {4.f, 0.f, 6.f}, 5.f, 0.f);
+    runtime::sendAgainst(hero(), "one");
+    run(400);
+    check(npcs.agent(one).defeated && hero().done && hero().health == 10.f, "walks up and defeats him");
+    const auto two = foe("two", hero().feet + Vec3{1.f, 0.f, 0.f}, 3.f, 0.f);
+    run(60);
+    check(npcs.agent(two).defeated, "strikes on his own when somebody comes close");
+    const Vec3 post = hero().feet;
+    hero().guard = 6.f;
+    const auto stray = foe("stray", post + Vec3{0.f, 0.f, -5.f}, 3.f, 0.f), other = foe("other", post + Vec3{-9.f, 0.f, 0.f}, 3.f, 0.f);
+    run(200);
+    check(npcs.agent(stray).defeated && !npcs.agent(other).defeated && away(post) < 0.8f && !hero().walking, "guards his post and returns to it");
+    hero().guard = 0.f;
+    const Vec3 eye = hero().feet + Vec3{0.f, 12.f, 9.f};
+    const auto three = foe("three", hero().feet + Vec3{1.f, 0.f, 0.f}, 500.f, 5.f);
+    const Vec3 aim = npcs.agent(three).feet + Vec3{0.f, 1.f, 0.f} - eye;
+    check(runtime::pickNpc(npcs, eye, aim * (1.f / fuhgl::math::length(aim))) == "three", "clicked, the defeated ones are not");
+    run(150);
+    check(hero().health == 0.f && hero().striking.empty(), "falls");
+    const Vec3 lies = hero().feet;
+    runtime::sendTo(hero(), "chest");
+    run(60);
+    check(away(lies) == 0.f, "lies still");
+    hero().health = 10.f;
+    hero().placed = false;
+    run(1);
+    check(away({-12.f, 0.f, 0.f}) < 0.8f && hero().done, "comes back at his placement");
+    if (failures) std::cerr << failures << " checks failed\n";
+    return failures ? 1 : 0;
+}

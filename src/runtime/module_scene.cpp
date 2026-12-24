@@ -1,4 +1,5 @@
 #include <fuhgame/runtime/module_scene.hpp>
+#include <fuhgame/runtime/hero.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -21,6 +22,30 @@ ModuleAnchors moduleAnchors(const std::vector<project::LevelPlacement>& placemen
                                  fuhgl::math::radians(float(t.rotationDegrees[1]))};
     }
     return anchors;
+}
+
+bool heroVisual(const Hero& hero, ModelVisual& visual) {
+    if (!hero.placed) return false;
+    visual = {};
+    visual.position = hero.feet;
+    visual.yaw = hero.yaw;
+    visual.clip = ModelVisual::Clip::Once;
+    const auto loop = [](float share) { return share - std::floor(share); };
+    if (hero.health <= 0.f && !hero.deathModel.empty()) {
+        visual.model = hero.deathModel;
+        visual.progress = std::min(hero.time / 0.8f, 0.999f);
+    } else if (!hero.striking.empty() && !hero.attackModel.empty()) { // a round starts with the blow
+        visual.model = hero.attackModel;
+        visual.progress = loop(1.f - hero.cooldown / std::max(hero.interval, 0.01f));
+    } else if (hero.walking || hero.idleModel.empty()) {
+        visual.model = hero.model;
+        visual.clip = hero.walking ? ModelVisual::Clip::Walk : ModelVisual::Clip::Frame;
+        visual.progress = hero.walked;
+    } else {
+        visual.model = hero.idleModel;
+        visual.progress = loop(hero.time / 2.5f);
+    }
+    return true;
 }
 
 std::size_t visualFrame(const ModelVisual& visual, std::size_t frames, float stride) noexcept {
@@ -178,6 +203,11 @@ ModuleScene::Tick ModuleScene::step(entity::Registry& registry, NpcAgents& npcs,
         yaw = found->second.yaw;
         return true;
     }, seconds, impacts_);
+    runHeroes(registry, npcs, world, [&](const std::string& id, Vec3& at, float& yaw) {
+        if (!locate(id, at)) return false;
+        yaw = anchors.at(id).yaw;
+        return true;
+    }, seconds);
     runThrowers(registry, npcs, throwers_, locate, seconds);
     runAttacks(registry, npcs, locate, seconds, shots_, &impacts_);
     for (const auto& impact : impacts_) {
@@ -193,6 +223,10 @@ ModuleScene::Tick ModuleScene::step(entity::Registry& registry, NpcAgents& npcs,
 
     visuals_.clear();
     collectProps(registry, anchors, visuals_);
+    registry.each<Hero>([&](entity::Entity, Hero& hero) {
+        ModelVisual visual;
+        if (heroVisual(hero, visual)) visuals_.push_back(std::move(visual));
+    });
     registry.each<Body>([&](entity::Entity, Body& body) {
         if (body.model.empty() || !body.started || body.done) return;
         ModelVisual visual;

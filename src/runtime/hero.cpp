@@ -1,0 +1,148 @@
+#include <fuhgame/runtime/hero.hpp>
+
+#include <fuhgame/runtime/combat.hpp>
+#include <fuhgame/runtime/strategy_view.hpp>
+
+#include <algorithm>
+#include <cmath>
+
+namespace fuhgame::runtime {
+namespace {
+using fuhgl::math::Vec3;
+
+float flat(Vec3 a, Vec3 b) { return std::hypot(a.x - b.x, a.z - b.z); }
+bool fightable(const NpcAgents::Agent& agent) { return !agent.removed && !agent.defeated && agent.health > 0.f; }
+
+void order(Hero& hero, Hero::Order kind) {
+    hero.order = kind;
+    hero.done = hero.failed = false;
+    hero.path.clear();
+    hero.next = 0;
+    hero.replan = 0;
+}
+
+void finish(Hero& hero, bool failed) {
+    hero.done = true;
+    hero.post = hero.feet;
+    hero.failed = failed;
+    hero.order = Hero::Order::Stay;
+    hero.path.clear();
+}
+} // namespace
+
+void sendTo(Hero& hero, Vec3 ground) { order(hero, Hero::Order::Ground); hero.point = ground; }
+void sendTo(Hero& hero, const std::string& placement, float stop) {
+    order(hero, Hero::Order::Place);
+    hero.target = placement;
+    hero.stop = stop;
+}
+void sendAgainst(Hero& hero, const std::string& npc) { order(hero, Hero::Order::Fight); hero.target = npc; }
+
+void runHeroes(entity::Registry& registry, const NpcAgents& npcs, const physics::CollisionWorld& collision,
+               const LocateHero& locate, float seconds) {
+    const NavGrid& grid = npcs.grid();
+    std::vector<Strike> blows;
+    registry.each<Hero>([&](entity::Entity, Hero& hero) {
+        if (!hero.placed) {
+            if (!locate(hero.at, hero.feet, hero.yaw)) return;
+            hero.placed = true;
+            hero.time = 0.f;
+            finish(hero, false);
+            int x, z; // off the placement when something stands there
+            if (grid.nearestWalkable(hero.feet, 12, x, z, true)) hero.feet = grid.center(x, z);
+            hero.post = hero.feet;
+        }
+        hero.time += seconds;
+        hero.walking = false;
+        hero.striking.clear();
+        hero.cooldown = std::max(0.f, hero.cooldown - seconds);
+        if (hero.health <= 0.f) { hero.path.clear(); return; }
+
+        const NpcAgents::Agent* foe = nullptr; // the one he was sent against, else the nearest in reach
+        const NpcAgents::Agent* close = nullptr;
+        const NpcAgents::Agent* near = nullptr; // to guard his post against
+        for (std::size_t i = 0; i < npcs.count(); ++i) {
+            const auto& agent = npcs.agent(i);
+            if (!fightable(agent)) continue;
+            const float distance = flat(agent.feet, hero.feet);
+            if (distance <= hero.touch) hero.health -= agent.strength * seconds;
+            if (hero.order == Hero::Order::Fight && agent.placement == hero.target) foe = &agent;
+            if (flat(agent.feet, hero.post) <= hero.guard && (!near || distance < flat(near->feet, hero.feet))) near = &agent;
+            if (distance <= hero.reach && (!close || distance < flat(close->feet, hero.feet))) close = &agent;
+        }
+        if (hero.health <= 0.f) { hero.health = hero.time = 0.f; finish(hero, false); return; }
+
+        Vec3 goal = hero.point;
+        float stop = 0.05f, yaw = 0.f;
+        if (hero.order == Hero::Order::Fight) {
+            if (!foe) finish(hero, false);
+            else { goal = foe->feet; stop = hero.reach * 0.8f; }
+        } else if (hero.order == Hero::Order::Place) {
+            if (!locate(hero.target, goal, yaw)) finish(hero, true);
+            else stop = hero.stop;
+        }
+        const bool idle = hero.order == Hero::Order::Stay;
+        bool there = !idle && flat(hero.feet, goal) <= stop;
+        if (there && hero.order != Hero::Order::Fight) finish(hero, false);
+        if (idle) { // to somebody near his post or back to it
+            goal = near ? near->feet : hero.post;
+            stop = near ? hero.reach * 0.8f : 0.3f;
+            there = (near && close) || flat(hero.feet, goal) <= stop;
+            if (there) hero.path.clear();
+        }
+        const bool follows = idle || hero.order == Hero::Order::Fight;
+        if ((idle || hero.order != Hero::Order::Stay) && !there) {
+            // Again when walls change; a walking foe is followed four times a second.
+            if (hero.path.empty() || hero.revision != grid.revision() || (follows && --hero.replan <= 0)) {
+                hero.revision = grid.revision();
+                hero.replan = 15;
+                hero.next = 1;
+                if (!grid.findPath(hero.feet, goal, hero.path, std::size_t(NavGrid::maxSide) * NavGrid::maxSide, true)) {
+                    if (idle) hero.post = hero.feet, hero.path.clear();
+                    else finish(hero, true);
+                }
+            }
+            float budget = hero.speed * seconds;
+            const Vec3 before = hero.feet;
+            while (budget > 0.f && hero.next < hero.path.size()) {
+                const Vec3 to = hero.path[hero.next];
+                const float length = flat(hero.feet, to);
+                if (length > 1e-4f) {
+                    const float step = std::min(budget, length);
+                    const Vec3 way{(to.x - hero.feet.x) / length, 0.f, (to.z - hero.feet.z) / length};
+                    hero.feet.x += way.x * step;
+                    hero.feet.z += way.z * step;
+                    hero.yaw = std::atan2(-way.x, -way.z);
+                    budget -= step;
+                    if (step < length) break;
+                }
+                ++hero.next;
+            }
+            hero.walking = flat(before, hero.feet) > 1e-5f;
+            hero.walked += flat(before, hero.feet);
+            hero.feet.y = grid.follow(collision, hero.feet);
+            // The end of the path is the nearest free cell: closer he cannot get.
+            if (hero.order != Hero::Order::Stay && hero.next >= hero.path.size() && !follows)
+                finish(hero, hero.order == Hero::Order::Place && flat(hero.feet, goal) > stop + 2.f);
+        }
+        if (hero.order == Hero::Order::Fight) close = foe && flat(foe->feet, hero.feet) <= hero.reach ? foe : nullptr;
+        else if (!idle) close = nullptr; // on his way he does not stop
+        if (!close) return;
+        hero.striking = close->placement;
+        hero.yaw = std::atan2(hero.feet.x - close->feet.x, hero.feet.z - close->feet.z);
+        if (hero.cooldown > 0.f) return;
+        hero.cooldown = hero.interval;
+        blows.push_back({close->placement, hero.damage});
+    });
+    for (auto& blow : blows) registry.emplace<Strike>(registry.create(), std::move(blow));
+}
+
+std::string pickNpc(const NpcAgents& npcs, Vec3 origin, Vec3 direction) {
+    std::vector<PickSphere> bodies;
+    for (std::size_t i = 0; i < npcs.count(); ++i)
+        if (const auto& agent = npcs.agent(i); fightable(agent))
+            bodies.push_back({agent.placement, agent.feet + Vec3{0.f, float(agent.npc.height) * 0.5f, 0.f}, std::max(1.f, float(agent.npc.height) * 0.6f)});
+    return pick(origin, direction, bodies);
+}
+
+} // namespace fuhgame::runtime
