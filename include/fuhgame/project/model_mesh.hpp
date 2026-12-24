@@ -17,6 +17,14 @@ struct ModelLamp {
     float radius = 12.f;
 };
 
+/// Relief for vertex colours: whatever has about this colour gets the bumps of `material` (picture "high").
+/// "planks", "timber", "bark", "thatch", "hay", "rock", "iron", "cloth", "skin", "leaves", "soil", "masonry"
+/// or "plain". Brightness counts little, so shades of one colour belong together.
+struct ModelMaterial {
+    float color[3] = {1.f, 1.f, 1.f};
+    std::string material;
+};
+
 /// A named mesh (e.g. built with CSG by a game module), feet at y = 0, facing -Z.
 /// Several frames are one looping animation: with `stride` > 0 it runs once per
 /// `stride` metres walked, otherwise once per second.
@@ -31,6 +39,7 @@ struct ModelMesh {
     float seconds = 0.f; ///< (last, so that modules may list the fields above)
                          ///< length of an imported clip; placed meshes play it in a loop, 0 = they stand still
     ModelLamp lamp{};    ///< shines wherever the model stands as a `runtime::Prop` or as scenery
+    std::vector<ModelMaterial> materials{}; ///< use this instead of small shapes, see docs/concepts/lod.md
 };
 
 /// Frame of a looping clip of `seconds` (at least 0.001) at `time`.

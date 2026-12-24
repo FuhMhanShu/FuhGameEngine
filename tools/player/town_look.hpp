@@ -23,6 +23,9 @@ constexpr int litWindow = -2;
 
 /// CPU, thread safe: splits the road mesh of a chunk into pavement and dirt with UVs
 /// from the map, one texture per `pavementTile` or `dirtTile` metres, so crossings have no seam, and picks the windows that are lit at night.
+/// Colour of the drawn ground at X/Z, for what grows out of it (`world` must outlive the function).
+std::function<fuhgl::math::Vec3(float, float)> groundColour(const fuhglgraphics::procedural::GeneratedWorld& world);
+fuhgl::math::Vec3 meadowTone(const fuhgl::math::Vec3& ground);
 void prepareTownChunk(fuhglgraphics::world::ChunkData& chunk, float pavementTile, float dirtTile);
 
 /// Rivers and lakes of a geo world. "high" draws them with the flowing-water pass of

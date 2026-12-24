@@ -8,6 +8,7 @@
 #include "play_weather.hpp"
 #include "town_look.hpp"
 #include <fuhgame/project/field_mesh.hpp>
+#include <fuhglgraphics/procedural/detail_materials.hpp>
 #include <fuhglgraphics/procedural/street_materials.hpp>
 #include <fuhglgraphics/procedural/terrain_palette.hpp>
 
@@ -339,10 +340,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     return surfaces.applyStreet(entry, int(building == host::dirtRoad ? StreetSurface::Gravel : pavement));
                 if (kind == fuhglgraphics::world::ChunkMeshKind::Bridges && building == host::bridgeStone)
                     return surfaces.applyFacade(entry, host::SurfaceTextures::facadeNamed("stone"));
+                if (kind == fuhglgraphics::world::ChunkMeshKind::Terrain && high) return surfaces.applyTurf(entry);
                 if (building < 0 || std::size_t(building) >= world.buildings.size()) return;
                 const auto& house = world.buildings[std::size_t(building)];
                 if (kind == fuhglgraphics::world::ChunkMeshKind::BuildingWalls) surfaces.applyFacade(entry, house.facade);
                 else if (kind == fuhglgraphics::world::ChunkMeshKind::BuildingRoof) surfaces.applyRoof(entry, house.roofMaterial);
+                else if (kind == fuhglgraphics::world::ChunkMeshKind::BuildingDetail && high) surfaces.applyBeams(entry);
             };
         }
         streaming = std::make_unique<physics::StreamedScene>(world, graph.root(), collision, chunks,
@@ -360,25 +363,27 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             }
             for (const auto& at : host::roadTorches(world)) torches.push_back({at, {1.f, 0.55f, 0.22f}, 9.f, 13.f});
             const project::GroundHeight ground = [&](float x, float z) { return world.heightAt(x, z); };
-            const project::GroundColour colour = [&](float x, float z) {
-                const float n = float(world.gridW - 1), size = world.sizeX;
-                const auto cell = [&](float v) { return std::clamp(int(std::lround((v / size + .5f) * n)), 0, int(n)); };
-                return fuhglgraphics::procedural::terrainAlbedoAt(world, cell(x), cell(z));
-            };
+            const project::GroundColour colour = host::groundColour(world);
             for (const auto& field : level.world->landscape->fields) { // near: every row, far: a few wide ones
-                std::vector<fuhgl::render::Mesh> levels(3);
-                const float full = high ? 1.f : .45f;
-                for (std::size_t i = 0; i < levels.size(); ++i) levels[i].setMeshData(project::buildFieldMesh(field, ground, full * (i == 0 ? 1.f : i == 1 ? .45f : .2f), colour));
+                // "high": the rows are a texture with relief; "standard" has none and keeps some of them as shapes.
+                std::vector<fuhgl::render::Mesh> levels(2);
+                for (std::size_t i = 0; i < levels.size(); ++i)
+                    levels[i].setMeshData(high ? project::buildReliefField(field, ground, i == 0 ? 1.f : .4f, colour) : project::buildFieldMesh(field, ground, i == 0 ? .45f : .2f, colour));
                 fuhgl::render::LodMesh lod;
-                if (!lod.create(std::move(levels), {70.f, 170.f})) continue;
+                if (!lod.create(std::move(levels), {high ? 120.f : 170.f})) continue;
                 fields.push_back(std::move(lod));
                 auto& entry = graph.root().createChild("field").attach<scene::MeshComponent>().addLodMesh(fields.back());
+                if (high) surfaces.applyRows(entry);
                 entry.roughness = 0.95f;
                 entry.subsurface = 0.03f; // no ink lines between the rows
             }
+            float layer = 0.f; // where tracks meet, one lies on top
             for (const auto& path : level.world->landscape->paths) {
-                fields.push_back(fuhgl::render::makeLodMesh(project::buildPathMesh(path, ground, colour), 1));
+                layer = layer > .03f ? 0.f : layer + .007f;
+                const project::GroundHeight above = [&](float x, float z) { return ground(x, z) + layer; };
+                fields.push_back(fuhgl::render::makeLodMesh(high ? project::buildReliefPath(path, above, colour) : project::buildPathMesh(path, above, colour), 1));
                 auto& entry = graph.root().createChild("path").attach<scene::MeshComponent>().addLodMesh(fields.back());
+                if (high) surfaces.applyTrack(entry);
                 entry.castShadow = false;
                 entry.roughness = 0.95f;
                 entry.subsurface = 0.03f;
@@ -404,7 +409,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     // shows what they do. Should a human fail, the figure keeps its capsule.
     gameplay::HumanFigures humans;
     runtime::Throwers throwers; // NPCs that throw, by name
-    struct ModelLook { std::vector<fuhgl::render::LodMesh> frames; float stride = 0.f; fuhgl::render::LodMesh surface; int facade = -1; project::ModelLamp lamp; };
+    struct ModelLook { std::vector<fuhgl::render::LodMesh> frames; float stride = 0.f; fuhgl::render::LodMesh surface; int facade = -1; project::ModelLamp lamp; bool detail = false; };
+    const auto dress = [&](scene::MeshEntry& entry, const ModelLook& look) -> scene::MeshEntry& {
+        if (look.detail) surfaces.applyDetail(entry);
+        return entry;
+    };
     struct NpcLook { int human = -1; fuhgl::render::Mesh* mesh = nullptr; Vec3 feet{};
                      std::size_t firstVisual = 0, endVisual = 0; ModelLook* model = nullptr; ModelLook* death = nullptr; ModelLook* strike = nullptr; float walked = 0.f, struck = 0.f; bool cold = false; };
     // Module models, every frame uploaded once with three detail levels (docs/concepts/lod.md).
@@ -415,7 +424,17 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         ModelLook look;
         look.stride = model.stride;
         look.lamp = model.lamp;
-        look.frames = lodFrames(model.frames);
+        std::vector<fuhglgraphics::procedural::DetailRule> rules;
+        for (const auto& rule : model.materials)
+            for (int k = 0; k < int(fuhglgraphics::procedural::DetailMaterial::Count); ++k)
+                if (const auto kind = static_cast<fuhglgraphics::procedural::DetailMaterial>(k); rule.material == fuhglgraphics::procedural::detailMaterialName(kind))
+                    rules.push_back({{rule.color[0], rule.color[1], rule.color[2]}, kind});
+        look.detail = high && !rules.empty();
+        if (look.detail) {
+            auto frames = model.frames;
+            fuhglgraphics::procedural::projectDetail(frames, rules);
+            look.frames = lodFrames(frames);
+        } else look.frames = lodFrames(model.frames);
         if (look.frames.empty() || look.frames.size() != model.frames.size()) {
             std::cerr << "Cannot load model " << model.name << '\n';
             return;
@@ -498,7 +517,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         auto free = std::find_if(corpses.begin(), corpses.end(), [&](const Corpse& c) { return c.time >= c.stay; });
         if (free == corpses.end()) {
             auto& node = graph.root().createChild("corpse");
-            auto& entry = node.attach<scene::MeshComponent>().addLodMesh(model.frames[0]);
+            auto& entry = dress(node.attach<scene::MeshComponent>().addLodMesh(model.frames[0]), model);
             corpses.push_back({&node, &entry, &model, 0.f, play, stay});
             free = corpses.end() - 1;
         }
@@ -522,7 +541,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         look.firstVisual = visuals.size();
         if (auto* own = model.empty() ? nullptr : modelNamed(model)) {
             look.model = own;
-            auto& entry = component.addLodMesh(own->frames[0]);
+            auto& entry = dress(component.addLodMesh(own->frames[0]), *own);
             visuals.push_back({agent.placement, &entry, entry.mesh});
         } else if (humans.add(agent.placement, float(agent.npc.height)) && humans.pose(humans.count() - 1, skinned)) {
             look.human = int(humans.count() - 1);
@@ -1081,7 +1100,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 node.rotation = fromAxisAngle(float(item.turn) * 0.01745329f, {0.f, 1.f, 0.f});
                 auto& component = node.attach<scene::MeshComponent>();
                 addSurface(component, *model);
-                auto& entry = component.addLodMesh(model->frames[0]);
+                auto& entry = dress(component.addLodMesh(model->frames[0]), *model);
                 if (model->lamp.intensity > 0.f) torches.push_back(lampOf(*model, node.translation, float(item.turn) * 0.01745329f));
                 if (model->frames.size() > 1) scenery.push_back({&entry, model, float(item.x * 0.37 + item.z * 0.61)});
             }
@@ -1110,7 +1129,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 node.rotation = fromAxisAngle(anchorTurns[prop.at], {0.f, 1.f, 0.f});
                 auto& component = node.attach<scene::MeshComponent>();
                 addSurface(component, *own); // first: `entry` below must stay valid
-                auto& entry = component.addLodMesh(own->frames[0]);
+                auto& entry = dress(component.addLodMesh(own->frames[0]), *own);
                 found = props.emplace(prop.at, ShownProp{prop.model, &node, &entry, own}).first;
             }
             auto* entry = found->second.entry;
@@ -1189,13 +1208,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 look.node = &node;
                 node.translation = at;
                 auto& component = node.attach<scene::MeshComponent>();
-                component.addLodMesh(own->frames[0]);
+                dress(component.addLodMesh(own->frames[0]), *own);
                 addSurface(component, *own);
                 if (auto* top = modelNamed(attacker.turret)) {
                     auto& turret = graph.root().createChild("turret");
                     turret.translation = at + Vec3{0.f, attacker.turretHeight, 0.f};
                     turret.rotation = turned;
-                    auto& entry = turret.attach<scene::MeshComponent>().addLodMesh(top->frames[0]);
+                    auto& entry = dress(turret.attach<scene::MeshComponent>().addLodMesh(top->frames[0]), *top);
                     turrets[attacker.at] = {&turret, &entry, top, turretCycle};
                 }
                 return;
@@ -1234,7 +1253,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (!model) return;
             if (flying == flights.size()) {
                 auto& node = graph.root().createChild("projectile");
-                flights.push_back({&node, &node.attach<scene::MeshComponent>().addLodMesh(model->frames[0])});
+                flights.push_back({&node, &dress(node.attach<scene::MeshComponent>().addLodMesh(model->frames[0]), *model)});
             }
             auto& flight = flights[flying++];
             const float phase = time / 0.8f;
@@ -1518,6 +1537,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             frame.view.sunColor = isDungeon ? Vec3{} : times({8.f, 7.4f, 6.4f}, light.color);
             high->setWater(frame.flowWater.empty() ? nullptr : &frame.flowWater);
             high->setDaylight(isDungeon ? 0.f : light.daylight, isDungeon ? Vec3{} : light.rim);
+            if (level.world && level.world->landscape) high->setMood(float(level.world->landscape->mood), strategic() ? strategy.focus().y : playerNode.translation.y);
             high->setLampFocus(strategic() ? strategy.focus() : playerNode.translation);
             high->setPlants(living ? &living->batches() : nullptr);
             high->setWeather(weather ? &weather->system() : nullptr, weather ? weather->seconds() : 0.f);

@@ -5,7 +5,7 @@ include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
 set(FUHGAME_FUHGLGRAPHICS_DIR "" CACHE PATH "Optional local FuhGlGraphics checkout")
-set(FUHGAME_FUHGLGRAPHICS_GIT_TAG 4e7d77e38f537be74d0004a3c970c363d1891641 CACHE STRING
+set(FUHGAME_FUHGLGRAPHICS_GIT_TAG 48e2dee35c1e88b6f7c53c8b0d4d709953800b1f CACHE STRING
     "FuhGlGraphics revision used when fetching sources")
 set(FUHGLGRAPHICS_FUHGLCORE_GIT_TAG b4ed4283d1c7472f58a4df2a9a886123ac4e9d07 CACHE STRING
     "FuhGLCore revision used by the FuhGlGraphics fetch fallback")
@@ -120,7 +120,7 @@ else()
 endif()
 option(FUHGAME_BUILD_DESKTOP_HOSTS "Build the linkable native desktop Player and Editor" ${_fuhgame_desktop_default})
 if(FUHGAME_BUILD_DESKTOP_HOSTS)
-    add_library(fuhgame_hosts STATIC tools/player/main.cpp tools/player/high_quality.cpp tools/player/living_landscape.cpp tools/player/town_look.cpp tools/player/play_weather.cpp tools/editor/main.cpp)
+    add_library(fuhgame_hosts STATIC tools/player/main.cpp tools/player/high_quality.cpp tools/player/mood_pass.cpp tools/player/living_landscape.cpp tools/player/town_look.cpp tools/player/play_weather.cpp tools/editor/main.cpp)
     add_library(FuhGameEngine::fuhgame_hosts ALIAS fuhgame_hosts)
     target_link_libraries(fuhgame_hosts PUBLIC FuhGameEngine::fuhgameengine)
     set_target_properties(fuhgame_hosts PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON

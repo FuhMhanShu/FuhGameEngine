@@ -1,5 +1,7 @@
 #include <fuhgame/project/field_mesh.hpp>
 
+#include <fuhglgraphics/procedural/detail_materials.hpp>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -81,6 +83,41 @@ private:
     float x_, z_, half_, bend_, s_, c_;
 };
 
+/// What stands out of a crop: sheaves in the stubble, flowers in corn and meadow.
+void dressing(FieldBuilder& to, const std::string& crop, float left, float right, float half, float detail, int seed) {
+    const Look look = lookOf(crop);
+    const float width = right - left;
+    if (crop == "stubble") // sheaves set up to dry, in loose rows
+        for (float v = -half + 5.f; v < half - 4.f; v += 7.f)
+            for (float u = left + 2.5f; u < right - 2.f; u += 6.f) {
+                const int a0 = int(u * 7.f), b0 = int(v * 7.f);
+                if (hash(a0, b0, seed) < .25f) continue;
+                const float x = u + 1.6f * (hash(a0, b0, seed + 1) - .5f), z = v + 2.f * (hash(a0, b0, seed + 2) - .5f), h = 1.15f + .3f * hash(a0, b0, seed + 3);
+                const Vec3 top = to.at(x, z, h), foot{.56f, .43f, .20f}, tip{.86f, .72f, .40f};
+                for (int k = 0; k < 6; ++k) {
+                    const float a = 1.0471976f * float(k), b = a + 1.0471976f;
+                    to.triangle(to.at(x + .55f * std::cos(a), z + .55f * std::sin(a), .05f), to.at(x + .55f * std::cos(b), z + .55f * std::sin(b), .05f), top,
+                                foot, foot, tip, to.turned({std::cos(a + .52f), .5f, std::sin(a + .52f)}));
+                }
+            }
+    if (crop == "flowers" || crop == "wheat" || crop == "rye") { // a meadow in bloom; poppies and cornflowers in the corn
+        const Vec3 petals[]{{.86f, .18f, .12f}, {.93f, .91f, .84f}, {.93f, .77f, .22f}, {.40f, .46f, .82f}};
+        const bool meadow = crop == "flowers";
+        const int count = int(width * 2.f * half * (meadow ? 1.1f : .12f) * std::max(.25f, detail));
+        for (int i = 0; i < count; ++i) {
+            const float u = left + 1.2f + (width - 2.4f) * hash(i, 1, seed), v = (half - 3.f) * (2.f * hash(i, 2, seed) - 1.f);
+            const float grow = patches(u * .3f, v * .22f, seed + 4);
+            if (grow < .42f) continue; // they stand in drifts
+            const float size = (.06f + .05f * hash(i, 3, seed)) / std::sqrt(std::max(.25f, detail));
+            const float h = look.height + .1f + .12f * hash(i, 4, seed);
+            const Vec3 colour = petals[meadow ? int(patches(u * .12f, v * .1f, seed + 6) * 2.6f + 1.4f * hash(i, 5, seed)) % 4 : hash(i, 5, seed) < .7f ? 0 : 3];
+            const Vec3 a = to.at(u - size, v - size, h), b = to.at(u + size, v - size, h), c = to.at(u + size, v + size, h + .04f), d = to.at(u - size, v + size, h + .04f);
+            to.triangle(a, b, c, colour, colour, colour, {0.f, 1.f, 0.f});
+            to.triangle(a, c, d, colour, colour, colour, {0.f, 1.f, 0.f});
+        }
+    }
+}
+
 /// One crop from `left` to `right`: a closed surface that waves with its rows. With less `detail` the rows
 /// get wider and flatter, so from afar only the colour and a soft edge remain.
 void strip(FieldBuilder& to, const std::string& crop, float left, float right, float half, float detail, int seed) {
@@ -130,35 +167,63 @@ void strip(FieldBuilder& to, const std::string& crop, float left, float right, f
             if (up.y >= 0.f) to.mesh.indices.insert(to.mesh.indices.end(), {a, b, c, b, d, c});
             else to.mesh.indices.insert(to.mesh.indices.end(), {a, c, b, b, c, d});
         }
-    if (crop == "stubble") // sheaves set up to dry, in loose rows
-        for (float v = -half + 5.f; v < half - 4.f; v += 7.f)
-            for (float u = left + 2.5f; u < right - 2.f; u += 6.f) {
-                const int a0 = int(u * 7.f), b0 = int(v * 7.f);
-                if (hash(a0, b0, seed) < .25f) continue;
-                const float x = u + 1.6f * (hash(a0, b0, seed + 1) - .5f), z = v + 2.f * (hash(a0, b0, seed + 2) - .5f), h = 1.15f + .3f * hash(a0, b0, seed + 3);
-                const Vec3 top = to.at(x, z, h), foot{.56f, .43f, .20f}, tip{.86f, .72f, .40f};
-                for (int k = 0; k < 6; ++k) {
-                    const float a = 1.0471976f * float(k), b = a + 1.0471976f;
-                    to.triangle(to.at(x + .55f * std::cos(a), z + .55f * std::sin(a), .05f), to.at(x + .55f * std::cos(b), z + .55f * std::sin(b), .05f), top,
-                                foot, foot, tip, to.turned({std::cos(a + .52f), .5f, std::sin(a + .52f)}));
-                }
-            }
-    if (crop == "flowers" || crop == "wheat" || crop == "rye") { // a meadow in bloom; poppies and cornflowers in the corn
-        const Vec3 petals[]{{.86f, .18f, .12f}, {.93f, .91f, .84f}, {.93f, .77f, .22f}, {.40f, .46f, .82f}};
-        const bool meadow = crop == "flowers";
-        const int count = int(width * 2.f * half * (meadow ? 1.1f : .12f) * std::max(.25f, detail));
-        for (int i = 0; i < count; ++i) {
-            const float u = left + 1.2f + (width - 2.4f) * hash(i, 1, seed), v = (half - 3.f) * (2.f * hash(i, 2, seed) - 1.f);
-            const float grow = patches(u * .3f, v * .22f, seed + 4);
-            if (grow < .42f) continue; // they stand in drifts
-            const float size = (.06f + .05f * hash(i, 3, seed)) / std::sqrt(std::max(.25f, detail));
-            const float h = look.height + .1f + .12f * hash(i, 4, seed);
-            const Vec3 colour = petals[meadow ? int(patches(u * .12f, v * .1f, seed + 6) * 2.6f + 1.4f * hash(i, 5, seed)) % 4 : hash(i, 5, seed) < .7f ? 0 : 3];
-            const Vec3 a = to.at(u - size, v - size, h), b = to.at(u + size, v - size, h), c = to.at(u + size, v + size, h + .04f), d = to.at(u - size, v + size, h + .04f);
-            to.triangle(a, b, c, colour, colour, colour, {0.f, 1.f, 0.f});
-            to.triangle(a, c, d, colour, colour, colour, {0.f, 1.f, 0.f});
+    dressing(to, crop, left, right, half, detail, seed);
+}
+
+/// The same crop for a texture with rows: a flat bed that rises at the rim, few triangles.
+void reliefStrip(FieldBuilder& to, const std::string& crop, float left, float right, float half, float detail, int seed) {
+    const Look look = lookOf(crop);
+    const float width = right - left;
+    // Lines across and along: close together at the rim, wide apart inside, near enough to follow the ground.
+    const auto lines = [&](float span, float step, float rim) {
+        std::vector<float> at{0.f, rim * .45f, rim};
+        const int inner = std::max(1, int(std::ceil((span - 2.f * rim) / step)));
+        for (int i = 1; i < inner; ++i) at.push_back(rim + (span - 2.f * rim) * float(i) / float(inner));
+        at.insert(at.end(), {span - rim, span - rim * .45f, span});
+        return at;
+    };
+    const float step = 3.4f / std::max(.2f, detail);
+    const auto across = lines(width, step, std::min(1.2f, width * .2f)), along = lines(2.f * half, step * 1.3f, std::min(1.8f, half * .3f));
+    const int columns = int(across.size()), parts = int(along.size());
+    const Vec3 paint0 = look.low * (.5f * look.gap) + look.top * (1.f - .5f * look.gap);
+    const float height = look.height * (1.f - .35f * look.gap);
+    const auto rimOf = [](int i, int n) { return std::min({float(i), float(n - 1 - i), 2.f}) * .5f; };
+    std::vector<Vec3> points, colours;
+    std::vector<std::array<float, 2>> uvs;
+    for (int i = 0; i < parts; ++i)
+        for (int k = 0; k < columns; ++k) {
+            // Ends and sides are not cut with a ruler.
+            const float cut = 1.6f * patches(across[std::size_t(k)] * .33f, i * 2 < parts ? 3.5f : 8.5f, seed), side = .9f * patches(along[std::size_t(i)] * .25f, k * 2 < columns ? 1.5f : 9.5f, seed + 1);
+            const float shareI = 1.f - 2.f * along[std::size_t(i)] / (2.f * half), shareK = 1.f - 2.f * across[std::size_t(k)] / width;
+            const float v = along[std::size_t(i)] - half + cut * shareI, u = left + across[std::size_t(k)] + side * shareK;
+            const float inside = smooth(std::min(rimOf(i, parts), rimOf(k, columns)));
+            const float thin = patches(u * .16f, v * .11f, seed + 2);
+            const Vec3 p = to.at(u, v, .03f + .05f * inside + height * inside * (.82f + .25f * thin));
+            const Vec3 paint = paint0 * (.84f + .26f * thin + .08f * (hash(i, k, seed + 3) - .5f));
+            points.push_back(p);
+            colours.push_back(to.turf(p, look.low) * (1.f - inside) + paint * inside);
+            uvs.push_back({u / (look.spacing * 4.f), v / 2.4f});
         }
-    }
+    const auto index = [&](int i, int k) { return std::size_t(i) * std::size_t(columns) + std::size_t(k); };
+    const unsigned first = unsigned(to.mesh.vertexCount());
+    for (int i = 0; i < parts; ++i)
+        for (int k = 0; k < columns; ++k) {
+            const Vec3 a = points[index(std::min(i + 1, parts - 1), k)] - points[index(std::max(i - 1, 0), k)];
+            const Vec3 b = points[index(i, std::min(k + 1, columns - 1))] - points[index(i, std::max(k - 1, 0))];
+            Vec3 n = cross(a, b);
+            if (n.y < 0.f) n = n * -1.f;
+            to.vertex(points[index(i, k)], normalize(normalize(n) + Vec3{0.f, .9f, 0.f}), colours[index(i, k)]);
+            to.mesh.vertices[to.mesh.vertices.size() - 2] = uvs[index(i, k)][0];
+            to.mesh.vertices[to.mesh.vertices.size() - 1] = uvs[index(i, k)][1];
+        }
+    for (int i = 0; i + 1 < parts; ++i)
+        for (int k = 0; k + 1 < columns; ++k) {
+            const unsigned a = first + unsigned(index(i, k)), b = a + 1, c = a + unsigned(columns), d = c + 1;
+            const Vec3 up = cross(points[index(i, k + 1)] - points[index(i, k)], points[index(i + 1, k)] - points[index(i, k)]);
+            if (up.y >= 0.f) to.mesh.indices.insert(to.mesh.indices.end(), {a, b, c, b, d, c});
+            else to.mesh.indices.insert(to.mesh.indices.end(), {a, c, b, b, c, d});
+        }
+    dressing(to, crop, left, right, half, detail * .5f, seed);
 }
 } // namespace
 
@@ -166,7 +231,9 @@ bool validCrop(const std::string& crop) {
     return crop == "strips" || std::find(crops.begin(), crops.end(), crop) != crops.end();
 }
 
-MeshData buildFieldMesh(const LevelField& field, const GroundHeight& ground, float detail, const GroundColour& colour) {
+namespace {
+using Strip = void (*)(FieldBuilder&, const std::string&, float, float, float, float, int);
+MeshData layOut(const LevelField& field, const GroundHeight& ground, float detail, const GroundColour& colour, Strip strip) {
     FieldBuilder to(field, ground, colour);
     detail = std::clamp(detail, .1f, 1.f);
     const float width = float(field.width), half = float(field.length) * .5f;
@@ -185,6 +252,14 @@ MeshData buildFieldMesh(const LevelField& field, const GroundHeight& ground, flo
         left = right;
     }
     return std::move(to.mesh);
+}
+} // namespace
+
+MeshData buildFieldMesh(const LevelField& field, const GroundHeight& ground, float detail, const GroundColour& colour) {
+    return layOut(field, ground, detail, colour, strip);
+}
+MeshData buildReliefField(const LevelField& field, const GroundHeight& ground, float detail, const GroundColour& colour) {
+    return layOut(field, ground, detail, colour, reliefStrip);
 }
 
 namespace {
@@ -251,6 +326,39 @@ MeshData buildPathMesh(const LevelPath& path, const GroundHeight& ground, const 
     // Front side up.
     const auto at = [&](unsigned v) { const float* p = &mesh.vertices[std::size_t(v) * MeshData::kFloatsPerVertex]; return Vec3{p[0], p[1], p[2]}; };
     for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3)
+        if (cross(at(mesh.indices[t + 1]) - at(mesh.indices[t]), at(mesh.indices[t + 2]) - at(mesh.indices[t])).y < 0.f) std::swap(mesh.indices[t + 1], mesh.indices[t + 2]);
+    return mesh;
+}
+
+MeshData buildReliefPath(const LevelPath& path, const GroundHeight& ground, const GroundColour& colour) {
+    MeshData mesh;
+    if (path.points.size() < 2) return mesh;
+    const auto line = smoothLine(path, 1.8f);
+    if (line.size() < 2) return mesh;
+    constexpr int columns = 5;
+    const float gain = fuhglgraphics::procedural::kTrackGain, start = hash(int(line[0].x), int(line[0].z), 5);
+    float along = 0.f, total = 0.f;
+    for (std::size_t i = 1; i < line.size(); ++i) total += length(line[i] - line[i - 1]);
+    for (std::size_t i = 0; i < line.size(); ++i) {
+        const Vec3 way = normalize(line[std::min(i + 1, line.size() - 1)] - line[i > 0 ? i - 1 : 0]), side{-way.z, 0.f, way.x};
+        if (i > 0) along += length(line[i] - line[i - 1]);
+        // Both ends run out into the grass: narrower and into the ground.
+        const float ends = std::min(along, total - along), full = smooth(ends / 3.f);
+        const float sway = std::clamp(ends / 8.f, 0.f, 1.f) * .5f * (std::sin(along * .23f + line[0].x) + .6f * std::sin(along * .11f + line[0].z));
+        const float width = float(path.width) * 1.3f * (.45f + .55f * full) * (.94f + .16f * patches(along * .2f, 3.f, 11));
+        for (int k = 0; k < columns; ++k) {
+            const float share = float(k) / float(columns - 1) - .5f;
+            Vec3 p = line[i] + side * (share * width + sway);
+            p.y = ground(p.x, p.z) + (k == 0 || k == columns - 1 ? .015f : .06f) - .05f * (1.f - full);
+            const Vec3 c = (colour ? colour(p.x, p.z) : Vec3{.26f, .36f, .14f}) * gain;
+            mesh.vertices.insert(mesh.vertices.end(), {p.x, p.y, p.z, 0.f, 1.f, 0.f, c.x, c.y, c.z, share + .5f, along / 4.f + start});
+        }
+        if (i == 0) continue;
+        const unsigned b = unsigned(i) * columns, a = b - columns;
+        for (unsigned k = 0; k + 1 < unsigned(columns); ++k) mesh.indices.insert(mesh.indices.end(), {a + k, a + k + 1, b + k, a + k + 1, b + k + 1, b + k});
+    }
+    const auto at = [&](unsigned v) { const float* p = &mesh.vertices[std::size_t(v) * MeshData::kFloatsPerVertex]; return Vec3{p[0], p[1], p[2]}; };
+    for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3) // front side up
         if (cross(at(mesh.indices[t + 1]) - at(mesh.indices[t]), at(mesh.indices[t + 2]) - at(mesh.indices[t])).y < 0.f) std::swap(mesh.indices[t + 1], mesh.indices[t + 2]);
     return mesh;
 }

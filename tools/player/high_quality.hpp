@@ -1,5 +1,7 @@
 #pragma once
 
+#include "mood_pass.hpp"
+
 #include <fuhglgraphics/render/deferred_renderer.hpp>
 #include <fuhglgraphics/scene/scene.hpp>
 #include <fuhglgraphics/weather/weather.hpp>
@@ -32,13 +34,18 @@ public:
     void setWind(float speed, float direction) { renderer_.vegetationWind.speed = speed; renderer_.vegetationWind.direction = direction; }
     /// The lamps nearest to this point throw shadows.
     void setLampFocus(const fuhgl::math::Vec3& at) { renderer_.lampShadowFocus = at; }
+    /// Strength of the mood pass 0..1 (0 = off) and the height its mist lies on.
+    void setMood(float strength, float ground) { moodStrength_ = strength; mood_.mood.ground = ground; }
     /// Strength of all colours of the next pictures, 1 = as set by the comic look.
     void setColour(float strength) { colour_ = strength; }
     /// Renders `frame` and copies the picture into `target` (null = the window).
     void render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuffer* target);
 
 private:
+    MoodPass mood_; ///< before the renderer, which calls it
     fuhglgraphics::render::DeferredRenderer renderer_;
+    float moodStrength_ = 0.f;
+    bool moodReady_ = false;
     int width_ = 0, height_ = 0;
     float daylight_ = 1.f, comic_ = 0.f, colour_ = 1.f;
     const fuhglgraphics::weather::WeatherSystem* weather_ = nullptr;

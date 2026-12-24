@@ -318,6 +318,7 @@ Texturen, kein Wind). Fehlende Felder bekommen den Standardwert.
 | `life` | Vögel, Insekten, treibende Blätter; nachts Glühwürmchen | `true` |
 
 | `colour` | Stärke aller Farben im Bild „high“, 0,5–2 | 1 |
+| `mood` | eigener Nachbearbeitungsschritt im Bild „high“, 0–1: Bodennebel, Farben nach Tageszeit, schärferes Relief, dunklere Ecken | 0 |
 | `fields` | Felder, höchstens 128, siehe unten | leer |
 | `paths` | Feldwege, höchstens 128, siehe unten | leer |
 | `scenery` | Kulisse, höchstens 1024, siehe unten | leer |
@@ -331,6 +332,8 @@ Texturen, kein Wind). Fehlende Felder bekommen den Standardwert.
 - **Felder** (`<fuhgame/project/field_mesh.hpp>`): `crop` ist `wheat`, `rye`, `plough`, `stubble`, `cabbage`, `flax`, `flowers` oder
   `strips` (schmale Streifen mit wechselnder Frucht). Sie folgen dem Gelände, die Furchen schwingen leicht, die Ränder sind
   unregelmäßig und gehen in die Bodenfarbe über. Aus der Ferne werden die Reihen breiter und flacher.
+- **Stimmung (`mood`):** ein eigener Schritt nach dem Tone Mapping (`tools/player/mood_pass.cpp`, FuhGlGraphics `addPostPass`):
+  Nebel in Senken, dichter nachts und am Morgen, warme Lichter und kühle Schatten nach Sonnenstand, etwas Schärfe für das Relief.
 - **Feldwege:** folgen dem Gelände, mit runden Kurven, zwei Radspuren und Gras in der Mitte. Nur Bild, kein Weg für NPCs.
 - **Kulisse:** Modelle eines Spielmoduls oder aus der Mesh-Bibliothek. Sie stehen von selbst auf dem Boden, mehrere Bilder laufen
   in einer Schleife. Anders als Platzierungen haben sie keine Kollision und verändern die Wege der NPCs nicht.

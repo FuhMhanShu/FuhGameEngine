@@ -36,6 +36,13 @@ Worauf du achten musst:
 Wichtig: CSG gibt es bisher **nur in C++**. Der Editor hat dafür noch keinen MCP-Befehl
 und kein Prefab-Feld. Erfinde keine; `tools/list` zeigt, was es wirklich gibt.
 
+## Struktur kommt aus Texturen, nicht aus Dreiecken
+
+Fugen, Maserung, Stroh, Dellen und Spurrillen gehören nicht ins Mesh. Nimm einfache Körper und gib den Farben mit
+`ModelMesh::materials` ein Material: Die Engine legt Parallax und Normal Map darüber
+([Relief ohne Dreiecke](docs/concepts/lod.md#relief-ohne-dreiecke-parallax-mapping)). CSG nur, wenn eine Form
+wirklich Ausschnitte oder weiche Übergänge braucht.
+
 ## Zu viele Polygone: `reduceMesh` nutzen
 
 `#include <fuhgl/render/simplify.hpp>`, Namensraum `fuhgl::render`:

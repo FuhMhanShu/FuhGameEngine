@@ -22,6 +22,11 @@ float smooth(float low, float high, float value) {
     return t * t * (3.f - 2.f * t);
 }
 Vec3 mix(const Vec3& a, const Vec3& b, float t) { return a + (b - a) * t; }
+/// Lush and dry patches of 10 to 40 m, so the repeating relief of the ground does not show.
+float drift(float x, float z) {
+    return 1.f + 0.07f * std::sin(x * 0.131f + 1.7f * std::sin(z * 0.083f)) + 0.06f * std::sin(z * 0.187f + 1.3f * std::sin(x * 0.071f + 2.f)) +
+           0.035f * std::sin(x * 0.61f + z * 0.47f);
+}
 
 /// Divides the triangles of `source` by `part(first index)`; shared vertices stay shared.
 template <class Part> std::array<ChunkMeshData, 2> divide(const ChunkMeshData& source, const Part& part) {
@@ -91,6 +96,23 @@ bool isDirt(const MeshData& mesh, std::size_t first) {
 }
 } // namespace
 
+Vec3 meadowTone(const Vec3& c) {
+    const float green = std::clamp((c.y - std::max(c.x, c.z)) * 8.f, 0.f, 1.f);
+    return mix(c, Vec3{0.27f, 0.42f, 0.13f} * std::clamp(c.y / 0.37f, 0.75f, 1.15f), 0.7f * green);
+}
+
+std::function<Vec3(float, float)> groundColour(const fuhglgraphics::procedural::GeneratedWorld& world) {
+    // As fuhglgraphics::world::chunkTerrainData() paints the ground.
+    const auto range = std::minmax_element(world.heightmap.begin(), world.heightmap.end());
+    const float low = *range.first * world.heightScale, span = std::max((*range.second - *range.first) * world.heightScale, 1e-4f);
+    return [&world, low, span](float x, float z) {
+        const float e = world.sizeX / float(world.gridW - 1), y = world.heightAt(x, z);
+        const Vec3 n = normalize(Vec3{(world.heightAt(x - e, z) - world.heightAt(x + e, z)) / e, 2.f, (world.heightAt(x, z - e) - world.heightAt(x, z + e)) / e});
+        const Vec3 height = mix(Vec3{0.23f, 0.35f, 0.16f}, Vec3{0.48f, 0.44f, 0.38f}, std::clamp((y - low) / span, 0.f, 1.f));
+        return meadowTone(mix(height, Vec3{0.34f, 0.32f, 0.29f}, std::clamp((0.78f - n.y) / 0.28f, 0.f, 1.f))) * drift(x, z);
+    };
+}
+
 void prepareTownChunk(fuhglgraphics::world::ChunkData& chunk, float pavementTile, float dirtTile) {
     std::vector<ChunkMeshData> result;
     for (auto& mesh : chunk.meshes) {
@@ -141,10 +163,10 @@ void prepareTownChunk(fuhglgraphics::world::ChunkData& chunk, float pavementTile
             for (auto& lod : mesh.lods)
                 for (std::size_t v = 0; v < lod.vertices.size(); v += stride) {
                     float* c = &lod.vertices[v + 6];
-                    const float green = std::clamp((c[1] - std::max(c[0], c[2])) * 8.f, 0.f, 1.f);
-                    const Vec3 meadow = Vec3{0.27f, 0.42f, 0.13f} * std::clamp(c[1] / 0.37f, 0.75f, 1.15f);
-                    const Vec3 tone = mix({c[0], c[1], c[2]}, meadow, 0.7f * green);
+                    const Vec3 tone = meadowTone({c[0], c[1], c[2]}) * drift(lod.vertices[v], lod.vertices[v + 2]);
                     c[0] = tone.x; c[1] = tone.y; c[2] = tone.z;
+                    lod.vertices[v + 9] = lod.vertices[v] / 3.f; // makeTurfTextures()
+                    lod.vertices[v + 10] = lod.vertices[v + 2] / 3.f;
                 }
             result.push_back(std::move(mesh));
         } else if (mesh.kind == ChunkMeshKind::BuildingDetail && mesh.lods.size() == 1) {

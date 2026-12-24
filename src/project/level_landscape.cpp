@@ -23,7 +23,7 @@ bool LevelLandscape::valid() const noexcept {
     const auto in = [](double value, double low, double high) { return std::isfinite(value) && value >= low && value <= high; };
     return fuhglgraphics::procedural::eraFromName(era.c_str(), parsed) && in(trees, 0, 20000) && in(bushes, 0, 20000) &&
            in(treeSpacing, 2, 50) && in(treeSize, 1, 4) && in(variants, 1, 16) && in(grass, 0, 200000) && in(clearRadius, 0, 50) &&
-           in(wind, 0, 30) && in(windDirection, -360, 360) && in(colour, 0.5, 2) && fields.size() <= 128 && paths.size() <= 128 && scenery.size() <= 1024 &&
+           in(wind, 0, 30) && in(windDirection, -360, 360) && in(colour, 0.5, 2) && in(mood, 0, 1) && fields.size() <= 128 && paths.size() <= 128 && scenery.size() <= 1024 &&
            std::all_of(fields.begin(), fields.end(), [&](const LevelField& f) {
                return validCrop(f.crop) && in(f.x, -50000, 50000) && in(f.z, -50000, 50000) && in(f.width, 4, 200) && in(f.length, 4, 200) &&
                       in(f.turn, -360, 360) && in(f.seed, 0, 100000); }) &&
@@ -49,6 +49,7 @@ Json levelLandscapeJson(const LevelLandscape& l) {
     Json life; life.type = Json::Type::Bool; life.boolean = l.life;
     value.obj["life"] = life;
     if (l.colour != 1) value.obj["colour"] = numberValue(l.colour);
+    if (l.mood != 0) value.obj["mood"] = numberValue(l.mood);
     Json list; list.type = Json::Type::Array;
     if (!l.fields.empty()) {
         auto fields = list;
@@ -97,7 +98,7 @@ bool parseLevelLandscape(const Json& value, LevelLandscape& output, std::string&
     LevelLandscape l;
     const std::map<std::string, int*> counts{{"trees", &l.trees}, {"bushes", &l.bushes}, {"variants", &l.variants}, {"grass", &l.grass}};
     const std::map<std::string, double*> numbers{{"treeSpacing", &l.treeSpacing}, {"treeSize", &l.treeSize}, {"clearRadius", &l.clearRadius},
-                                                 {"wind", &l.wind}, {"windDirection", &l.windDirection}, {"colour", &l.colour}};
+                                                 {"wind", &l.wind}, {"windDirection", &l.windDirection}, {"colour", &l.colour}, {"mood", &l.mood}};
     // One object of a list: `text` is its string member, all others are numbers.
     const auto read = [](const Json& item, const char* textName, std::string& text, const std::map<std::string, double*>& members) {
         if (!item.isObject()) return false;
