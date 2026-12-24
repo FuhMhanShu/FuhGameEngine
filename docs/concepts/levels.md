@@ -317,6 +317,22 @@ Texturen, kein Wind). Fehlende Felder bekommen den Standardwert.
 | `wind`, `windDirection` | m/s und Grad, wohin er weht (0 = +Z). Regen verstärkt ihn | 4, 45 |
 | `life` | Vögel, Insekten, treibende Blätter; nachts Glühwürmchen | `true` |
 
+| `colour` | Stärke aller Farben im Bild „high“, 0,5–2 | 1 |
+| `fields` | Felder, höchstens 128, siehe unten | leer |
+| `scenery` | Kulisse, höchstens 1024, siehe unten | leer |
+
+```json
+"fields": [{"crop": "strips", "x": -120, "z": 40, "width": 45, "length": 80, "turn": 20, "seed": 7}],
+"scenery": [{"model": "barn", "x": -95, "z": 30, "turn": 90}]
+```
+
+- **Felder** (`<fuhgame/project/field_mesh.hpp>`): `crop` ist `wheat`, `rye`, `plough`, `stubble`, `cabbage`, `flax`, `flowers` oder
+  `strips` (schmale Streifen mit wechselnder Frucht). Sie folgen dem Gelände, die Furchen schwingen leicht, die Ränder sind
+  unregelmäßig und gehen in die Bodenfarbe über. Aus der Ferne werden die Reihen breiter und flacher.
+- **Kulisse:** Modelle eines Spielmoduls oder aus der Mesh-Bibliothek. Sie stehen von selbst auf dem Boden, mehrere Bilder laufen
+  in einer Schleife. Anders als Platzierungen haben sie keine Kollision und verändern die Wege der NPCs nicht.
+- Auf beiden wachsen keine Bäume und kein Gras. Der Player zeigt sie; in der 3D-Ansicht des Editors fehlen sie noch.
+
 Alles kommt aus FuhGlGraphics (`VegetationWind`, `AmbientLifeSystem`, `scatterGrass`,
 `makeFacadeTextures`); der Player verbindet es nur (`tools/player/living_landscape.hpp`):
 

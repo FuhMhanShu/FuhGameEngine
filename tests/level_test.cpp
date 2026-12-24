@@ -1,3 +1,4 @@
+#include <fuhgame/project/field_mesh.hpp>
 #include <fuhgame/project/level_scene.hpp>
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgame/project/game_components.hpp>
@@ -268,6 +269,9 @@ int main() {
     planted.world->landscape->era = "medieval";
     planted.world->landscape->trees = 6000;
     planted.world->landscape->wind = 7.5;
+    planted.world->landscape->colour = 1.2;
+    planted.world->landscape->fields = {{"wheat", 10, -20, 30, 50, 45, 3}, {}};
+    planted.world->landscape->scenery = {{"barn", 5, 6, 90}};
     LevelDocument plantedAgain;
     if (!check(encodeLevel(planted, geoManifest, encoded, error) && decodeLevel(encoded, geoManifest, plantedAgain, error) &&
                plantedAgain.world->landscape && *plantedAgain.world->landscape == *planted.world->landscape,
@@ -280,6 +284,9 @@ int main() {
                plantedAgain.world->landscape->trees == 10 && plantedAgain.world->landscape->life, "Landscape defaults", error) ||
         !check(!decodeLevel(geoWorld(R"({"tree":10})"), geoManifest, plantedAgain, error) &&
                !decodeLevel(geoWorld(R"({"era":"stone age"})"), geoManifest, plantedAgain, error) &&
+               !decodeLevel(geoWorld(R"({"fields":[{"crop":"rice"}]})"), geoManifest, plantedAgain, error) &&
+               !decodeLevel(geoWorld(R"({"fields":[{"width":1}]})"), geoManifest, plantedAgain, error) &&
+               !decodeLevel(geoWorld(R"({"scenery":[{"x":1}]})"), geoManifest, plantedAgain, error) &&
                !decodeLevel(geoWorld(R"({"wind":99})"), geoManifest, plantedAgain, error), "Reject invalid landscape", error)) return 1;
     {
         fuhglgraphics::procedural::GeneratedWorld garden;
@@ -287,6 +294,27 @@ int main() {
         garden.trees[1].position = {30.f, 0.f, 0.f};
         fuhgame::project::clearLandscape(garden, {{3.f, 9.f, 0.f}}, 6.f);
         if (!check(garden.trees.size() == 1 && garden.trees[0].position.x == 30.f, "Keep placements free of plants", error)) return 1;
+        // A field follows the ground, stays in its rectangle, gets lighter with less detail and keeps trees off.
+        const fuhgame::project::GroundHeight slope = [](float x, float z) { return 3.f + 0.1f * x - 0.05f * z; };
+        for (const char* crop : {"strips", "wheat", "rye", "plough", "stubble", "cabbage", "flax", "flowers"}) {
+            const fuhgame::project::LevelField field{crop, 100, 50, 30, 60, 90, 4};
+            const auto fine = fuhgame::project::buildFieldMesh(field, slope), coarse = fuhgame::project::buildFieldMesh(field, slope, .2f);
+            bool inside = fine.vertexCount() > 100;
+            for (std::size_t v = 0; v < fine.vertexCount(); ++v) {
+                const float* p = &fine.vertices[v * fuhgl::render::MeshData::kFloatsPerVertex];
+                const float up = p[1] - slope(p[0], p[2]);
+                inside &= std::abs(p[0] - 100.f) < 31.5f && std::abs(p[2] - 50.f) < 18.5f && up > 0.f && up < 2.2f;
+            }
+            if (!check(inside && coarse.indices.size() * 2 < fine.indices.size() && fine.indices.size() / 3 < 40000, "Field mesh", error)) return 1;
+        }
+        garden.trees.resize(2);
+        garden.trees[0].position = {112.f, 0.f, 55.f};
+        garden.trees[1].position = {100.f, 0.f, 80.f};
+        fuhgame::project::clearLandscape(garden, fuhgame::project::farmedPlaces(*planted.world->landscape), 5.f);
+        fuhgame::project::LevelLandscape farmed;
+        farmed.fields = {{"wheat", 100, 50, 30, 60, 90, 1}};
+        fuhgame::project::clearLandscape(garden, fuhgame::project::farmedPlaces(farmed), 5.f);
+        if (!check(garden.trees.size() == 1 && garden.trees[0].position.z == 80.f, "No trees on fields", error)) return 1;
         fuhgl::render::MeshData plant; // a wavy 40 x 40 grid
         for (int z = 0; z <= 40; ++z)
             for (int x = 0; x <= 40; ++x)

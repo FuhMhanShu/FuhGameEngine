@@ -1,8 +1,10 @@
 #include <fuhgame/project/level_landscape.hpp>
 #include "document_validation.hpp"
 
+#include <fuhgame/project/field_mesh.hpp>
 #include <fuhglgraphics/procedural/era.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 
@@ -21,7 +23,12 @@ bool LevelLandscape::valid() const noexcept {
     const auto in = [](double value, double low, double high) { return std::isfinite(value) && value >= low && value <= high; };
     return fuhglgraphics::procedural::eraFromName(era.c_str(), parsed) && in(trees, 0, 20000) && in(bushes, 0, 20000) &&
            in(treeSpacing, 2, 50) && in(treeSize, 1, 4) && in(variants, 1, 16) && in(grass, 0, 200000) && in(clearRadius, 0, 50) &&
-           in(wind, 0, 30) && in(windDirection, -360, 360);
+           in(wind, 0, 30) && in(windDirection, -360, 360) && in(colour, 0.5, 2) && fields.size() <= 128 && scenery.size() <= 1024 &&
+           std::all_of(fields.begin(), fields.end(), [&](const LevelField& f) {
+               return validCrop(f.crop) && in(f.x, -50000, 50000) && in(f.z, -50000, 50000) && in(f.width, 4, 200) && in(f.length, 4, 200) &&
+                      in(f.turn, -360, 360) && in(f.seed, 0, 100000); }) &&
+           std::all_of(scenery.begin(), scenery.end(), [&](const LevelScenery& s) {
+               return !s.model.empty() && s.model.size() <= 64 && in(s.x, -50000, 50000) && in(s.z, -50000, 50000) && in(s.turn, -360, 360); });
 }
 
 Json levelLandscapeJson(const LevelLandscape& l) {
@@ -38,6 +45,31 @@ Json levelLandscapeJson(const LevelLandscape& l) {
     value.obj["windDirection"] = numberValue(l.windDirection);
     Json life; life.type = Json::Type::Bool; life.boolean = l.life;
     value.obj["life"] = life;
+    if (l.colour != 1) value.obj["colour"] = numberValue(l.colour);
+    Json list; list.type = Json::Type::Array;
+    if (!l.fields.empty()) {
+        auto fields = list;
+        for (const auto& f : l.fields) {
+            Json item = objectValue();
+            item.obj["crop"] = stringValue(f.crop);
+            for (const auto& [name, number] : std::map<std::string, double>{{"x", f.x}, {"z", f.z}, {"width", f.width}, {"length", f.length}, {"turn", f.turn}, {"seed", double(f.seed)}})
+                item.obj[name] = numberValue(number);
+            fields.arr.push_back(std::move(item));
+        }
+        value.obj["fields"] = std::move(fields);
+    }
+    if (!l.scenery.empty()) {
+        auto scenery = list;
+        for (const auto& s : l.scenery) {
+            Json item = objectValue();
+            item.obj["model"] = stringValue(s.model);
+            item.obj["x"] = numberValue(s.x);
+            item.obj["z"] = numberValue(s.z);
+            item.obj["turn"] = numberValue(s.turn);
+            scenery.arr.push_back(std::move(item));
+        }
+        value.obj["scenery"] = std::move(scenery);
+    }
     return value;
 }
 
@@ -46,11 +78,36 @@ bool parseLevelLandscape(const Json& value, LevelLandscape& output, std::string&
     LevelLandscape l;
     const std::map<std::string, int*> counts{{"trees", &l.trees}, {"bushes", &l.bushes}, {"variants", &l.variants}, {"grass", &l.grass}};
     const std::map<std::string, double*> numbers{{"treeSpacing", &l.treeSpacing}, {"treeSize", &l.treeSize}, {"clearRadius", &l.clearRadius},
-                                                 {"wind", &l.wind}, {"windDirection", &l.windDirection}};
+                                                 {"wind", &l.wind}, {"windDirection", &l.windDirection}, {"colour", &l.colour}};
+    // One object of a list: `text` is its string member, all others are numbers.
+    const auto read = [](const Json& item, const char* textName, std::string& text, const std::map<std::string, double*>& members) {
+        if (!item.isObject()) return false;
+        for (const auto& [name, member] : item.obj) {
+            if (name == textName && member.isString()) text = member.str;
+            else if (members.count(name) && member.isNumber()) *members.at(name) = member.number;
+            else return false;
+        }
+        return true;
+    };
     for (const auto& [name, member] : value.obj) {
         if (name == "era" && member.isString()) l.era = member.str;
         else if (name == "life" && member.type == Json::Type::Bool) l.life = member.boolean;
-        else if (counts.count(name) && integer(member, 0, 200000)) *counts.at(name) = static_cast<int>(member.number);
+        else if (name == "fields" && member.isArray() && member.size() <= 128) {
+            for (const auto& item : member.arr) {
+                LevelField f;
+                double seed = f.seed;
+                if (!read(item, "crop", f.crop, {{"x", &f.x}, {"z", &f.z}, {"width", &f.width}, {"length", &f.length}, {"turn", &f.turn}, {"seed", &seed}}) ||
+                    !(seed >= 0 && seed <= 100000) || std::floor(seed) != seed) return fail(error, "Landscape: invalid field");
+                f.seed = int(seed);
+                l.fields.push_back(std::move(f));
+            }
+        } else if (name == "scenery" && member.isArray() && member.size() <= 1024) {
+            for (const auto& item : member.arr) {
+                LevelScenery s;
+                if (!read(item, "model", s.model, {{"x", &s.x}, {"z", &s.z}, {"turn", &s.turn}})) return fail(error, "Landscape: invalid scenery");
+                l.scenery.push_back(std::move(s));
+            }
+        } else if (counts.count(name) && integer(member, 0, 200000)) *counts.at(name) = static_cast<int>(member.number);
         else if (numbers.count(name) && member.isNumber()) *numbers.at(name) = member.number;
         else return fail(error, "Landscape: unknown or invalid member " + name);
     }

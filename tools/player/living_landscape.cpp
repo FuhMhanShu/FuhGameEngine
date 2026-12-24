@@ -1,4 +1,6 @@
 #include "living_landscape.hpp"
+
+#include <fuhgame/project/field_mesh.hpp>
 #include "play_weather.hpp"
 
 #include <fuhgame/project/level_world.hpp>
@@ -103,10 +105,12 @@ LivingLandscape::LivingLandscape(const procedural::GeneratedWorld& world, const 
         params.focus.push_back({{(low.x + top.x) * 0.5f, (low.z + top.z) * 0.5f},
                                 std::hypot(top.x - low.x, top.z - low.z) * 0.5f + 25.f});
         auto field = procedural::scatterGrass(world, params);
+        const auto farmed = project::farmedPlaces(settings);
         const float clear = float(settings.clearRadius) * 0.6f; // grass may stand closer than trees
         for (auto& layer : field.layers) {
             auto& at = layer.transforms;
             at.erase(std::remove_if(at.begin(), at.end(), [&](const Mat4& m) {
+                if (std::any_of(farmed.begin(), farmed.end(), [&](const Vec3& p) { return std::hypot(m.m[12] - p.x, m.m[14] - p.z) < 3.8f; })) return true;
                 return std::any_of(places.begin(), places.end(), [&](const Vec3& p) {
                     return std::hypot(m.m[12] - p.x, m.m[14] - p.z) < clear; });
             }), at.end());
