@@ -276,7 +276,7 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
   den Boden (`ground`, `at`) und den angeklickten NPC (`npc`), und Tab lässt die Kamera ihm folgen. Einen je Level. `notice` meldet in `nearby` die
   `PickTarget`s in seiner Nähe.
 - **Wächter:** Ein NPC mit `SpawnRequest::hunt` und ohne `route` steht an seinem Platz. Kommt der Held so nah (Meter), läuft er ihm nach und
-  schlägt zu, höchstens doppelt so weit von seinem Platz; danach kehrt er um.
+  schlägt zu, höchstens doppelt so weit von seinem Platz; danach kehrt er um. Mehrere verteilen sich rund um den Helden.
 - **Fallen und Körper:** `runtime::Body` lässt eine Kugel oder Kiste zur Laufzeit über Gelände und an Häuser rollen und schadet
   jedem NPC, den sie überrollt, einmal. Sie endet an einem `Obstacle`, im Wasser oder wenn sie liegen bleibt (`done`).
   `runtime::Swing` dreht einen Balken um einen Pfosten, wie ein Scharnier mit Motor: Er trifft jeden in Reichweite einmal je
