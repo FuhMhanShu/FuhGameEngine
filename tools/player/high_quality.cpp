@@ -43,6 +43,9 @@ bool HighQuality::create(int width, int height, float comic, std::string& error)
     renderer_.setWetSurface(SurfaceTextures::streetId, WetSurface::sealed());
     renderer_.setWetSurface(SurfaceTextures::facadeId, {0.2f, 0.25f, 0.f});
     renderer_.detailAtlasMaterialId = SurfaceTextures::detailId;
+    renderer_.detailAtlasMaterialLast = SurfaceTextures::figureDetailId;
+    renderer_.comicFigureFirst = SurfaceTextures::figureDetailId;
+    renderer_.comicFigureLast = SurfaceTextures::figureId;
     renderer_.setWetSurface(SurfaceTextures::roofId, {0.6f, 0.35f, 0.f});
     renderer_.enableCsmShadows(4096, 4);
     renderer_.setShadowZRange(0.5f, 300.f);
@@ -118,6 +121,10 @@ void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuf
         view.ambient = view.ambient * (1.f - daylight_) + sky;
     }
     }
+    // Whoever moves has to be seen: less ink, at night a cool rim and glowing eyes.
+    renderer_.comicFigureRim = fuhgl::math::Vec3{0.30f, 0.42f, 0.62f} * dark + fuhgl::math::Vec3{0.10f, 0.09f, 0.06f} * (1.f - dark);
+    renderer_.comicFigureLift = 0.15f + 0.45f * dark;
+    renderer_.detailGlow = 1.2f + 5.f * dark;
     renderer_.setPostPassEnabled("mood", moodReady_ && moodStrength_ > 0.f);
     if (moodStrength_ > 0.f) {
         const float up = weather_ ? weather_->sunDirection().y : daylight_, cover = weather_ ? weather_->params().cloudCoverage : 0.3f;

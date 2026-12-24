@@ -412,6 +412,15 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     struct ModelLook { std::vector<fuhgl::render::LodMesh> frames; float stride = 0.f; fuhgl::render::LodMesh surface; int facade = -1; project::ModelLamp lamp; bool detail = false; };
     const auto dress = [&](scene::MeshEntry& entry, const ModelLook& look) -> scene::MeshEntry& {
         if (look.detail) surfaces.applyDetail(entry);
+        else { // nodes are reused, the last model may have had textures
+            entry.albedoTexture = entry.normalMap = entry.heightMap = nullptr;
+            entry.albedo = {1.f, 1.f, 1.f};
+            entry.materialId = 0;
+        }
+        return entry;
+    };
+    const auto dressFigure = [&](scene::MeshEntry& entry, const ModelLook& look) -> scene::MeshEntry& {
+        dress(entry, look).materialId = look.detail ? host::SurfaceTextures::figureDetailId : host::SurfaceTextures::figureId;
         return entry;
     };
     struct NpcLook { int human = -1; fuhgl::render::Mesh* mesh = nullptr; Vec3 feet{};
@@ -513,14 +522,16 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         corpse.entry->mesh = corpse.time < corpse.stay ? const_cast<fuhgl::render::Mesh*>(&frame.level(0)) : nullptr;
         corpse.entry->lod = &frame;
     };
-    const auto addCorpse = [&](Vec3 position, fuhgl::math::Quat rotation, ModelLook& model, float play, float stay) {
+    const auto addCorpse = [&](Vec3 position, fuhgl::math::Quat rotation, ModelLook& model, float play, float stay, bool figure = true) {
         auto free = std::find_if(corpses.begin(), corpses.end(), [&](const Corpse& c) { return c.time >= c.stay; });
         if (free == corpses.end()) {
             auto& node = graph.root().createChild("corpse");
-            auto& entry = dress(node.attach<scene::MeshComponent>().addLodMesh(model.frames[0]), model);
+            auto& entry = node.attach<scene::MeshComponent>().addLodMesh(model.frames[0]);
             corpses.push_back({&node, &entry, &model, 0.f, play, stay});
             free = corpses.end() - 1;
         }
+        if (figure) dressFigure(*free->entry, model);
+        else dress(*free->entry, model);
         free->node->translation = position;
         free->node->rotation = rotation;
         free->model = &model;
@@ -541,7 +552,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         look.firstVisual = visuals.size();
         if (auto* own = model.empty() ? nullptr : modelNamed(model)) {
             look.model = own;
-            auto& entry = dress(component.addLodMesh(own->frames[0]), *own);
+            auto& entry = dressFigure(component.addLodMesh(own->frames[0]), *own);
             visuals.push_back({agent.placement, &entry, entry.mesh});
         } else if (humans.add(agent.placement, float(agent.npc.height)) && humans.pose(humans.count() - 1, skinned)) {
             look.human = int(humans.count() - 1);
@@ -1051,7 +1062,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             }
             npcLooks[slot].death = death;
             npcLooks[slot].strike = strike;
-            auto& look = npcLooks[slot]; // a freed slot: same figure, new name
+            auto& look = npcLooks[slot]; // a freed slot: same size and speed, but maybe another model
+            if (auto* own = look.model ? modelNamed(request.model) : nullptr; own && own != look.model) {
+                look.model = own;
+                for (auto v = look.firstVisual; v < look.endVisual; ++v) dressFigure(*visuals[v].entry, *own);
+            }
             look.feet = npcs.agent(slot).feet;
             if (look.human >= 0) humans.settle(std::size_t(look.human));
             npcNodes[slot]->translation = look.feet;
@@ -1256,6 +1271,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 flights.push_back({&node, &dress(node.attach<scene::MeshComponent>().addLodMesh(model->frames[0]), *model)});
             }
             auto& flight = flights[flying++];
+            dress(*flight.entry, *model);
             const float phase = time / 0.8f;
             auto& frame = model->frames[std::size_t((phase - std::floor(phase)) * float(model->frames.size())) % model->frames.size()];
             flight.entry->mesh = const_cast<fuhgl::render::Mesh*>(&frame.level(0));
@@ -1275,7 +1291,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         for (std::size_t i = flying; i < flights.size(); ++i) flights[i].entry->mesh = nullptr;
         std::optional<Vec3> flashAt; // hits without an own model
         for (const auto& impact : impacts) {
-            if (auto* model = modelNamed(impact.model)) addCorpse(impact.at, fromAxisAngle(0.f, {0.f, 1.f, 0.f}), *model, 0.7f, 0.7f);
+            if (auto* model = modelNamed(impact.model)) addCorpse(impact.at, fromAxisAngle(0.f, {0.f, 1.f, 0.f}), *model, 0.7f, 0.7f, false);
             else flashAt = impact.at;
         }
         for (const auto& shot : shots) {

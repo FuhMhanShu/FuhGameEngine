@@ -248,5 +248,28 @@ int main() {
     check(npcs.agent(besidePost).health == fullHealth - 4.f && npcs.agent(wide).health == outside, "strikes once per turn, only in reach");
     check(slowest < 5.f && swung.pace > slowest, "a hit slows it, the motor speeds it up again");
     check(slope.get<runtime::Sensor>(touched)->hit && impacts.size() >= 2, "it sets off sensors and shows its hits");
+    {
+        // A burst hits who stands close, sets off the next one, damages walls and leaves the rest alone.
+        const auto swollen = stands("swollen", -4.f, 8.f), beside = stands("beside", -4.f, 9.5f), away = stands("away", -4.f, -9.f);
+        entity::Registry sick;
+        npcs.setHealth(swollen, 1.f);
+        npcs.setBurst(swollen, 3.f, 2.f, "gas");
+        npcs.setHealth(beside, 2.f);
+        npcs.setBurst(beside, 3.f, 5.f, "gas");
+        npcs.setHealth(away, 9.f);
+        const auto middle = npcs.agent(swollen).feet;
+        const runtime::LocatePlacement atWall = [&](const std::string&, fuhgl::math::Vec3& at) { at = middle; return true; };
+        const auto wall = sick.create();
+        sick.emplace<runtime::Obstacle>(wall, runtime::Obstacle{"wall", 1.f, 1.f, 50.f});
+        sick.emplace<runtime::Strike>(sick.create(), runtime::Strike{"swollen", 1.f});
+        std::vector<runtime::Impact> clouds;
+        runtime::runAttacks(sick, npcs, atWall, 1.f / 60.f, shots, &clouds);
+        int gone = 0, gas = 0;
+        sick.each<runtime::Defeated>([&](entity::Entity, runtime::Defeated&) { ++gone; });
+        for (const auto& cloud : clouds) gas += cloud.model == "gas";
+        check(gone == 2 && gas == 2, "one burst sets off the next");
+        check(npcs.agent(away).health == 9.f, "a burst spares who stands far away");
+        check(sick.get<runtime::Obstacle>(wall)->health == 43.f, "a wall in reach takes damage from both");
+    }
     return failures == 0 ? 0 : 1;
 }
