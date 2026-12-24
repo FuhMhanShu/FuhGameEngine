@@ -1183,6 +1183,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         registry.each<runtime::Body>([&](entity::Entity, runtime::Body& body) {
             if (body.started && !body.done) fly(body.model, body.position, body.yaw, -body.roll, 0.f);
         });
+        registry.each<runtime::Swing>([&](entity::Entity, runtime::Swing& swing) {
+            if (swing.started && !swing.done) fly(swing.model, swing.position, swing.yaw, 0.f, 0.f);
+        });
         for (std::size_t i = flying; i < flights.size(); ++i) flights[i].entry->mesh = nullptr;
         std::optional<Vec3> flashAt; // hits without an own model
         for (const auto& impact : impacts) {

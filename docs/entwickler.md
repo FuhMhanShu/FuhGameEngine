@@ -270,7 +270,9 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
   `SpawnRequest::near` stellt Verstärkung neben einen NPC und gibt ihr dessen restlichen Weg.
 - **Fallen und Körper:** `runtime::Body` lässt eine Kugel oder Kiste zur Laufzeit über Gelände und an Häuser rollen und schadet
   jedem NPC, den sie überrollt, einmal. Sie endet an einem `Obstacle`, im Wasser oder wenn sie liegen bleibt (`done`).
-  `runtime::Blast` schadet einmal im Umkreis. `runtime::Sensor` meldet, wenn ein Körper oder eine Explosion ihn erreicht, so
+  `runtime::Swing` dreht einen Balken um einen Pfosten, wie ein Scharnier mit Motor: Er trifft jeden in Reichweite einmal je
+  Umdrehung, jeder Treffer bremst ihn. Er wird gerechnet statt simuliert, braucht kein Bullet und geht durch Wände.
+  `runtime::Blast` schadet einmal im Umkreis. `runtime::Sensor` meldet, wenn ein Körper, ein Balken oder eine Explosion ihn erreicht, so
   entstehen Kettenreaktionen (`<fuhgame/runtime/module_bodies.hpp>`).
 - **Ausbau:** Werte, `model` und `turret` dürfen sich im Spiel ändern; Player und Editor zeigen das neue Modell.
 

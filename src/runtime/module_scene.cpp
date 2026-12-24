@@ -202,6 +202,14 @@ ModuleScene::Tick ModuleScene::step(entity::Registry& registry, NpcAgents& npcs,
         visual.pitch = -body.roll;
         visuals_.push_back(std::move(visual));
     });
+    registry.each<Swing>([&](entity::Entity, Swing& swing) {
+        if (swing.model.empty() || !swing.started || swing.done) return;
+        ModelVisual visual;
+        visual.model = swing.model;
+        visual.position = swing.position;
+        visual.yaw = swing.yaw;
+        visuals_.push_back(std::move(visual));
+    });
     registry.each<Projectile>([&](entity::Entity, Projectile& flying) {
         if (flying.by.projectile.empty()) return;
         ModelVisual visual;

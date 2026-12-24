@@ -221,5 +221,32 @@ int main() {
     int down = 0;
     slope.each<runtime::Defeated>([&](entity::Entity, runtime::Defeated& d) { down += d.id == "aside"; });
     check(down == 1, "a strike can defeat");
+    // A beam on a post: two turns strike everyone in reach twice, nobody outside, and set off a sensor.
+    const auto besidePost = stands("beside-post", -4.f, 0.f), wide = stands("wide", -4.f, -6.f);
+    const auto post = slope.create(), touched = slope.create();
+    runtime::Swing beam;
+    const auto feet = npcs.agent(besidePost).feet;
+    const runtime::ModuleBodies::Locate atPost = [&](const std::string& id, fuhgl::math::Vec3& at, float& yaw) {
+        at = id == "touch" ? feet + fuhgl::math::Vec3{0.f, 0.f, 2.f} : feet + fuhgl::math::Vec3{2.f, 0.f, 0.f};
+        yaw = 0.f;
+        return id == "post" || id == "touch";
+    };
+    beam.at = "post"; beam.offset = {0.f, 1.f, 0.f}; beam.length = 3.f; beam.damage = 2.f; beam.brake = 0.5f; beam.impact = "bump";
+    slope.emplace<runtime::Swing>(post, beam);
+    slope.emplace<runtime::Sensor>(touched, runtime::Sensor{"touch", 0.5f});
+    const float fullHealth = npcs.agent(besidePost).health, outside = npcs.agent(wide).health;
+    impacts.clear();
+    int ticks = 0;
+    float slowest = 100.f;
+    for (; ticks < 600 && !slope.get<runtime::Swing>(post)->done; ++ticks) {
+        moving.update(slope, npcs, collision, atPost, 1.f / 60.f, impacts);
+        runtime::runAttacks(slope, npcs, flatHere, 1.f / 60.f, shots, &impacts);
+        if (ticks > 40) slowest = std::min(slowest, slope.get<runtime::Swing>(post)->pace);
+    }
+    const auto& swung = *slope.get<runtime::Swing>(post);
+    check(swung.done && std::abs(swung.angle - 12.566371f) < 0.01f && ticks > 125 && ticks < 240, "the beam ends after its turns");
+    check(npcs.agent(besidePost).health == fullHealth - 4.f && npcs.agent(wide).health == outside, "strikes once per turn, only in reach");
+    check(slowest < 5.f && swung.pace > slowest, "a hit slows it, the motor speeds it up again");
+    check(slope.get<runtime::Sensor>(touched)->hit && impacts.size() >= 2, "it sets off sensors and shows its hits");
     return failures == 0 ? 0 : 1;
 }

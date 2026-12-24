@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace fuhgame::runtime {
 using fuhgl::math::Vec3;
@@ -70,6 +71,49 @@ void ModuleBodies::update(entity::Registry& registry, NpcAgents& npcs, physics::
         retire(live->second.index);
         live = live_.erase(live);
     }
+    std::set<std::uint64_t> swinging;
+    registry.each<Swing>([&](entity::Entity entity, Swing& swing) {
+        swinging.insert(key(entity));
+        if (swing.done) return;
+        if (!swing.started) {
+            swing.started = true;
+            Vec3 at;
+            float turn = 0.f;
+            if (!locate(swing.at, at, turn) || swing.speed == 0.f || !(swing.turns > 0.f)) { swing.done = true; return; }
+            const float s = std::sin(turn), c = std::cos(turn);
+            swing.position = at + Vec3{c * swing.offset.x + s * swing.offset.z, swing.offset.y, c * swing.offset.z - s * swing.offset.x};
+            swing.yaw = turn;
+        }
+        constexpr float full = 6.2831853f;
+        const float top = std::abs(swing.speed), side = swing.speed < 0.f ? -1.f : 1.f;
+        swing.pace = std::min(top, swing.pace + top * seconds / std::max(0.01f, swing.spinUp));
+        const float before = swing.yaw, step = std::min(swing.pace * seconds, swing.turns * full - swing.angle);
+        swing.angle += step;
+        swing.yaw += side * step;
+        auto& struck = swung_[key(entity)];
+        for (std::size_t i = 0; i < npcs.count(); ++i) {
+            const auto& agent = npcs.agent(i);
+            if (agent.removed || agent.health <= 0.f) continue;
+            const float x = agent.feet.x - swing.position.x, z = agent.feet.z - swing.position.z, away = std::hypot(x, z);
+            const float body = float(agent.npc.radius);
+            if (away > swing.length + body || agent.feet.y > swing.position.y + swing.radius ||
+                agent.feet.y + float(agent.npc.height) < swing.position.y - swing.radius) continue;
+            // Angle from the beam's place before this tick to the NPC, widened by the thickness of both.
+            const float width = std::asin(std::min(1.f, (swing.radius + body) / std::max(0.01f, away)));
+            const float ahead = std::remainder(side * (std::atan2(-x, -z) - before), full);
+            if (ahead < -width || ahead > step + width) continue;
+            const auto last = struck.find(agent.placement);
+            if (last != struck.end() && swing.angle - last->second < 0.75f * full) continue;
+            struck[agent.placement] = swing.angle;
+            strikes.push_back({agent.placement, swing.damage});
+            swing.pace *= 1.f - std::clamp(swing.brake, 0.f, 1.f);
+            if (!swing.impact.empty()) impacts.push_back({{agent.feet.x, swing.position.y, agent.feet.z}, swing.impact});
+        }
+        const Vec3 front{-std::sin(swing.yaw), 0.f, -std::cos(swing.yaw)};
+        for (float out = swing.radius; out <= swing.length; out += std::max(0.2f, swing.radius)) reach.emplace_back(swing.position + front * out, swing.radius);
+        swing.done = swing.angle >= swing.turns * full - 1e-4f;
+    });
+    for (auto entry = swung_.begin(); entry != swung_.end();) entry = swinging.count(entry->first) ? std::next(entry) : swung_.erase(entry);
     for (auto& strike : strikes) registry.emplace<Strike>(registry.create(), std::move(strike));
     registry.each<Blast>([&](entity::Entity, Blast& blast) {
         Vec3 at;
