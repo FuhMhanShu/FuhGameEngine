@@ -325,6 +325,7 @@ im Lauf wechseln, etwa vom Zaun zur Mauer; ein leerer Name zeigt nichts.
 Ein natives Modul legt `runtime::StrategyView` und je Ziel ein `PickTarget` an
 (`<fuhgame/runtime/strategy_view.hpp>`). Der Player zeigt dann die freie Kamera
 (WASD, Q/E, Mausrad; Tab: Figur) und meldet Linksklicks als `Picked`.
+Die Drehung der Platzierung unter `focus` zählt zu `turn` dazu: So hat jedes Level seine eigene Startansicht.
 `tilt`, `turn` und `fov` setzen den Blick: 55° sieht nur Boden, bei etwa 18° ist auch der Himmel im Bild.
 Rechte Maustaste oder Bild auf/ab neigt, **C** wechselt zur steilen Übersicht und zurück. Nah am Boden
 stellt sich die Kamera von selbst steiler, damit sie über den Dächern bleibt. In dieser Ansicht steht

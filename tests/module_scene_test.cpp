@@ -132,7 +132,8 @@ int main() {
     const auto& play = session.play();
     CHECK(play.moduleScene() && play.moduleScene()->visuals().size() == 1);
     fuhgl::math::Vec3 focus;
-    CHECK(play.strategyView(focus) && focus.x == 10.f && play.pickTargets().size() == 1 && !play.pickTargets()[0].marked);
+    CHECK(play.strategyView(focus) && std::abs(play.strategyView(focus)->turn - 90.f) < 0.01f); // turned like its placement
+    CHECK(focus.x == 10.f && play.pickTargets().size() == 1 && !play.pickTargets()[0].marked);
     // The way NPCs take, straight at first and then around an obstacle.
     const auto detour = [&] {
         float most = 0.f;
