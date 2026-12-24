@@ -23,10 +23,13 @@ bool LevelLandscape::valid() const noexcept {
     const auto in = [](double value, double low, double high) { return std::isfinite(value) && value >= low && value <= high; };
     return fuhglgraphics::procedural::eraFromName(era.c_str(), parsed) && in(trees, 0, 20000) && in(bushes, 0, 20000) &&
            in(treeSpacing, 2, 50) && in(treeSize, 1, 4) && in(variants, 1, 16) && in(grass, 0, 200000) && in(clearRadius, 0, 50) &&
-           in(wind, 0, 30) && in(windDirection, -360, 360) && in(colour, 0.5, 2) && fields.size() <= 128 && scenery.size() <= 1024 &&
+           in(wind, 0, 30) && in(windDirection, -360, 360) && in(colour, 0.5, 2) && fields.size() <= 128 && paths.size() <= 128 && scenery.size() <= 1024 &&
            std::all_of(fields.begin(), fields.end(), [&](const LevelField& f) {
                return validCrop(f.crop) && in(f.x, -50000, 50000) && in(f.z, -50000, 50000) && in(f.width, 4, 200) && in(f.length, 4, 200) &&
                       in(f.turn, -360, 360) && in(f.seed, 0, 100000); }) &&
+           std::all_of(paths.begin(), paths.end(), [&](const LevelPath& p) {
+               return in(p.width, 0.6, 8) && p.points.size() >= 2 && p.points.size() <= 256 && std::all_of(p.points.begin(), p.points.end(), [&](const auto& q) {
+                   return in(q[0], -50000, 50000) && in(q[1], -50000, 50000); }); }) &&
            std::all_of(scenery.begin(), scenery.end(), [&](const LevelScenery& s) {
                return !s.model.empty() && s.model.size() <= 64 && in(s.x, -50000, 50000) && in(s.z, -50000, 50000) && in(s.turn, -360, 360); });
 }
@@ -57,6 +60,22 @@ Json levelLandscapeJson(const LevelLandscape& l) {
             fields.arr.push_back(std::move(item));
         }
         value.obj["fields"] = std::move(fields);
+    }
+    if (!l.paths.empty()) {
+        auto paths = list;
+        for (const auto& p : l.paths) {
+            Json item = objectValue();
+            item.obj["width"] = numberValue(p.width);
+            auto points = list;
+            for (const auto& q : p.points) {
+                auto pair = list;
+                pair.arr = {numberValue(q[0]), numberValue(q[1])};
+                points.arr.push_back(std::move(pair));
+            }
+            item.obj["points"] = std::move(points);
+            paths.arr.push_back(std::move(item));
+        }
+        value.obj["paths"] = std::move(paths);
     }
     if (!l.scenery.empty()) {
         auto scenery = list;
@@ -100,6 +119,21 @@ bool parseLevelLandscape(const Json& value, LevelLandscape& output, std::string&
                     !(seed >= 0 && seed <= 100000) || std::floor(seed) != seed) return fail(error, "Landscape: invalid field");
                 f.seed = int(seed);
                 l.fields.push_back(std::move(f));
+            }
+        } else if (name == "paths" && member.isArray() && member.size() <= 128) {
+            for (const auto& item : member.arr) {
+                LevelPath p;
+                if (!item.isObject()) return fail(error, "Landscape: invalid path");
+                for (const auto& [key, part] : item.obj) {
+                    if (key == "width" && part.isNumber()) p.width = part.number;
+                    else if (key == "points" && part.isArray() && part.size() <= 256) {
+                        for (const auto& q : part.arr) {
+                            if (!q.isArray() || q.size() != 2 || !q.arr[0].isNumber() || !q.arr[1].isNumber()) return fail(error, "Landscape: invalid path");
+                            p.points.push_back({q.arr[0].number, q.arr[1].number});
+                        }
+                    } else return fail(error, "Landscape: invalid path");
+                }
+                l.paths.push_back(std::move(p));
             }
         } else if (name == "scenery" && member.isArray() && member.size() <= 1024) {
             for (const auto& item : member.arr) {

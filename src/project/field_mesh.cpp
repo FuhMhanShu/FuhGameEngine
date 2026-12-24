@@ -187,6 +187,74 @@ MeshData buildFieldMesh(const LevelField& field, const GroundHeight& ground, flo
     return std::move(to.mesh);
 }
 
+namespace {
+/// Rounded line (Chaikin) with points about `step` apart.
+std::vector<Vec3> smoothLine(const LevelPath& path, float step) {
+    std::vector<Vec3> line;
+    for (const auto& p : path.points) line.push_back({float(p[0]), 0.f, float(p[1])});
+    for (int round = 0; round < 3 && line.size() > 2 && line.size() < 2000; ++round) {
+        std::vector<Vec3> next{line.front()};
+        for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+            next.push_back(line[i] * .75f + line[i + 1] * .25f);
+            next.push_back(line[i] * .25f + line[i + 1] * .75f);
+        }
+        next.push_back(line.back());
+        line = std::move(next);
+    }
+    std::vector<Vec3> even{line.front()};
+    float left = step;
+    for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+        const Vec3 way = line[i + 1] - line[i];
+        const float metres = length(way);
+        float at = left;
+        for (; at < metres; at += step) even.push_back(line[i] + way * (at / metres));
+        left = at - metres;
+    }
+    if (length(line.back() - even.back()) > step * .3f) even.push_back(line.back());
+    return even;
+}
+} // namespace
+
+MeshData buildPathMesh(const LevelPath& path, const GroundHeight& ground, const GroundColour& colour) {
+    MeshData mesh;
+    if (path.points.size() < 2) return mesh;
+    const auto line = smoothLine(path, 1.f);
+    if (line.size() < 2) return mesh;
+    // Across the track: verge, rut, crown of grass, rut, verge.
+    constexpr float across[]{-.62f, -.46f, -.32f, -.2f, 0.f, .2f, .32f, .46f, .62f}, cover[]{0.f, .75f, 1.f, .8f, .35f, .8f, 1.f, .75f, 0.f};
+    constexpr float up[]{.02f, .07f, .035f, .08f, .11f, .08f, .035f, .07f, .02f};
+    constexpr int columns = 9;
+    const Vec3 dust{.43f, .36f, .26f}, rut{.31f, .25f, .18f};
+    float along = 0.f, total = 0.f;
+    for (std::size_t i = 1; i < line.size(); ++i) total += length(line[i] - line[i - 1]);
+    for (std::size_t i = 0; i < line.size(); ++i) {
+        const Vec3 way = normalize(line[std::min(i + 1, line.size() - 1)] - line[i > 0 ? i - 1 : 0]), side{-way.z, 0.f, way.x};
+        if (i > 0) along += length(line[i] - line[i - 1]);
+        // Carts never drive dead straight; both ends run out into the grass.
+        const float ends = std::min(along, total - along), sway = std::clamp(ends / 8.f, 0.f, 1.f) * .5f * (std::sin(along * .23f + line[0].x) + .6f * std::sin(along * .11f + line[0].z));
+        const float fade = std::clamp((ends + .3f) / 2.5f, 0.f, 1.f);
+        for (int k = 0; k < columns; ++k) {
+            const float wobble = 1.f + .22f * (patches(along * .3f, float(k < 4 ? 0 : k > 4 ? 7 : 3), 11) - .5f);
+            Vec3 p = line[i] + side * (across[k] * float(path.width) * wobble + sway);
+            p.y = ground(p.x, p.z) + up[k];
+            const float fine = hash(int(i), k, 17), patch = patches(along * .15f, float(k) * .4f, 23);
+            const float share = std::clamp(fade * cover[k] * (.45f + .8f * patch + .25f * (fine - .5f)), 0.f, 1.f);
+            const Vec3 turf = colour ? colour(p.x, p.z) : Vec3{.26f, .36f, .14f};
+            const Vec3 earth = (k == 2 || k == 6 ? rut : dust) * (.78f + .34f * fine);
+            const Vec3 c = turf * (1.f - share) + earth * share;
+            mesh.vertices.insert(mesh.vertices.end(), {p.x, p.y, p.z, 0.f, 1.f, 0.f, c.x, c.y, c.z, 0.f, 0.f});
+        }
+        if (i == 0) continue;
+        const unsigned b = unsigned(i) * columns, a = b - columns;
+        for (unsigned k = 0; k + 1 < unsigned(columns); ++k) mesh.indices.insert(mesh.indices.end(), {a + k, a + k + 1, b + k, a + k + 1, b + k + 1, b + k});
+    }
+    // Front side up.
+    const auto at = [&](unsigned v) { const float* p = &mesh.vertices[std::size_t(v) * MeshData::kFloatsPerVertex]; return Vec3{p[0], p[1], p[2]}; };
+    for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3)
+        if (cross(at(mesh.indices[t + 1]) - at(mesh.indices[t]), at(mesh.indices[t + 2]) - at(mesh.indices[t])).y < 0.f) std::swap(mesh.indices[t + 1], mesh.indices[t + 2]);
+    return mesh;
+}
+
 std::vector<Vec3> fieldPoints(const LevelField& field, float spacing) {
     std::vector<Vec3> points;
     const GroundHeight flat = [](float, float) { return 0.f; };
@@ -203,6 +271,10 @@ std::vector<Vec3> farmedPlaces(const LevelLandscape& landscape) {
     std::vector<Vec3> places;
     for (const auto& field : landscape.fields) {
         const auto points = fieldPoints(field, 6.f);
+        places.insert(places.end(), points.begin(), points.end());
+    }
+    for (const auto& path : landscape.paths) {
+        const auto points = smoothLine(path, 4.f);
         places.insert(places.end(), points.begin(), points.end());
     }
     for (const auto& item : landscape.scenery) // room for a house, not only for its middle

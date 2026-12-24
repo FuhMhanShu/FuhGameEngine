@@ -272,6 +272,7 @@ int main() {
     planted.world->landscape->colour = 1.2;
     planted.world->landscape->fields = {{"wheat", 10, -20, 30, 50, 45, 3}, {}};
     planted.world->landscape->scenery = {{"barn", 5, 6, 90}};
+    planted.world->landscape->paths = {{2.5, {{0, 0}, {10, 4}, {20, -3}}}};
     LevelDocument plantedAgain;
     if (!check(encodeLevel(planted, geoManifest, encoded, error) && decodeLevel(encoded, geoManifest, plantedAgain, error) &&
                plantedAgain.world->landscape && *plantedAgain.world->landscape == *planted.world->landscape,
@@ -287,6 +288,8 @@ int main() {
                !decodeLevel(geoWorld(R"({"fields":[{"crop":"rice"}]})"), geoManifest, plantedAgain, error) &&
                !decodeLevel(geoWorld(R"({"fields":[{"width":1}]})"), geoManifest, plantedAgain, error) &&
                !decodeLevel(geoWorld(R"({"scenery":[{"x":1}]})"), geoManifest, plantedAgain, error) &&
+               !decodeLevel(geoWorld(R"({"paths":[{"points":[[0,0]]}]})"), geoManifest, plantedAgain, error) &&
+               !decodeLevel(geoWorld(R"({"paths":[{"points":[[0,0],[1]]}]})"), geoManifest, plantedAgain, error) &&
                !decodeLevel(geoWorld(R"({"wind":99})"), geoManifest, plantedAgain, error), "Reject invalid landscape", error)) return 1;
     {
         fuhglgraphics::procedural::GeneratedWorld garden;
@@ -306,6 +309,18 @@ int main() {
                 inside &= std::abs(p[0] - 100.f) < 31.5f && std::abs(p[2] - 50.f) < 18.5f && up > 0.f && up < 2.2f;
             }
             if (!check(inside && coarse.indices.size() * 2 < fine.indices.size() && fine.indices.size() / 3 < 40000, "Field mesh", error)) return 1;
+        }
+        {
+            const fuhgame::project::LevelPath way{3, {{0, 0}, {40, 0}, {40, 40}}};
+            const auto track = fuhgame::project::buildPathMesh(way, slope);
+            bool lies = track.vertexCount() > 200, corner = false;
+            for (std::size_t v = 0; v < track.vertexCount(); ++v) {
+                const float* p = &track.vertices[v * fuhgl::render::MeshData::kFloatsPerVertex];
+                const float up = p[1] - slope(p[0], p[2]);
+                lies &= up > 0.f && up < .2f && p[0] > -1.f && p[0] < 43.f && p[2] > -3.f && p[2] < 41.f;
+                corner |= std::hypot(p[0] - 40.f, p[2]) < 1.f; // bends are rounded
+            }
+            if (!check(lies && !corner, "Path mesh", error)) return 1;
         }
         garden.trees.resize(2);
         garden.trees[0].position = {112.f, 0.f, 55.f};

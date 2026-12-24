@@ -313,6 +313,9 @@ Helligkeit, Regen und das Aufleuchten.
 
 `runtime::Lamp{at}` ist ein Licht an einer Platzierung, zum Beispiel eine Laterne: Farbe, Stärke, Höhe,
 Reichweite, Flackern. Mit `nightOnly` geht es in der Dämmerung an. Der Player zeigt die 40 nächsten.
+Einfacher für Laternen und Fackeln: `ModelMesh::lamp` hängt das Licht an das Modell. Es leuchtet nachts überall, wo das
+Modell steht, auch als Kulisse der Landschaft. Im Bild „high“ werfen die sechs Lampen, die der Kamera am nächsten sind,
+Schatten von allem, was in ihrem Licht steht; „standard“ (Raspberry Pi) zeigt nur das Licht.
 
 Jeder Turmschuss und jeder Besiegte gibt einen erzeugten Ton (`PlayAudio::cue`).
 

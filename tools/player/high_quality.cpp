@@ -30,13 +30,11 @@ bool HighQuality::create(int width, int height, float comic, std::string& error)
     comic_ = std::clamp(comic, 0.f, 1.f);
     renderer_.setEffectEnabled(Effect::ComicLook, comic_ > 0.f);
     // Softer than the renderer defaults: at strategy distance those turn trees and walls black.
-    renderer_.comicLevels = 10.f + 90.f * (1.f - comic_) * (1.f - comic_);
     renderer_.comicEdgeStrength = comic_;
     renderer_.comicEdgeThreshold = 0.16f;
     renderer_.comicPlantInk = 0.2f * comic_;
     renderer_.comicInkFade = 30.f; // half-timbered walls have more lines than pixels from far away
     renderer_.comicKeepHue = true;
-    renderer_.comicSaturation = 1.f + 0.27f * comic_;
     // Rain: paving mirrors, plaster soaks, roofs drain; grass and leaves stay matt by their colour.
     using fuhglgraphics::render::WetSurface;
     renderer_.setWetSurface(0, WetSurface::porous());
@@ -48,6 +46,8 @@ bool HighQuality::create(int width, int height, float comic, std::string& error)
     renderer_.shadowFilter = fuhgl::render::ShadowFilter::PoissonPcf;
     renderer_.shadowCascadeBlend = 0.1f;
     renderer_.contactShadowsEnabled = true;
+    renderer_.lampShadowNear = 0.55f; // the basket of a torch must not darken the ground below
+    renderer_.enableLampShadows(6, 256); // two of them are drawn again per picture
     renderer_.hbaoDirections = 12;
     renderer_.hbaoSteps = 6;
     return true;
@@ -55,6 +55,10 @@ bool HighQuality::create(int width, int height, float comic, std::string& error)
 
 void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuffer* target) {
     auto& view = frame.view;
+    // The eye sees little colour in the dark, and steps of light would draw rings around every lamp.
+    const float dark = weather_ ? weather_->nightFactor() : 1.f - daylight_;
+    renderer_.comicLevels = (10.f + 90.f * (1.f - comic_) * (1.f - comic_)) * (1.f + 4.f * dark);
+    renderer_.comicSaturation = (1.f + 0.27f * comic_) * colour_ * (1.f - 0.35f * dark);
     if (view.width != width_ || view.height != height_) {
         width_ = view.width;
         height_ = view.height;
