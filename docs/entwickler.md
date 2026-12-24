@@ -273,7 +273,10 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
 - **Held:** `runtime::Hero` ist eine Figur, die der Spieler aus der Strategiekamera lenkt. Das Modul legt sie an und gibt Befehle mit `sendTo`
   (Boden oder Platzierung) und `sendAgainst` (NPC); der Host läuft, schlägt zu, nimmt Schaden und meldet `done`, `failed` und `health`. `guard`
   lässt ihn seinen Platz bewachen, `Obstacle::friendGap` lässt nur ihn durch ein geschlossenes Tor. Mit einem Helden meldet `Picked` auch
-  den Boden (`ground`, `at`) und den angeklickten NPC (`npc`), und Tab lässt die Kamera ihm folgen. Einen je Level.
+  den Boden (`ground`, `at`) und den angeklickten NPC (`npc`), und Tab lässt die Kamera ihm folgen. Einen je Level. `notice` meldet in `nearby` die
+  `PickTarget`s in seiner Nähe.
+- **Wächter:** Ein NPC mit `SpawnRequest::hunt` und ohne `route` steht an seinem Platz. Kommt der Held so nah (Meter), läuft er ihm nach und
+  schlägt zu, höchstens doppelt so weit von seinem Platz; danach kehrt er um.
 - **Fallen und Körper:** `runtime::Body` lässt eine Kugel oder Kiste zur Laufzeit über Gelände und an Häuser rollen und schadet
   jedem NPC, den sie überrollt, einmal. Sie endet an einem `Obstacle`, im Wasser oder wenn sie liegen bleibt (`done`).
   `runtime::Swing` dreht einen Balken um einen Pfosten, wie ein Scharnier mit Motor: Er trifft jeden in Reichweite einmal je

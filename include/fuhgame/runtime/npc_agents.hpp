@@ -159,6 +159,7 @@ public:
         bool reportHurt = false;            ///< see SpawnRequest
         float burstRadius = 0.f, burstDamage = 0.f; ///< see Burst
         std::string burstImpact;
+        float hunt = 0.f;                   ///< see SpawnRequest
         std::string block;                  ///< obstacle in the way that has to be broken
         bool striking = false;              ///< stands at `block` and hits it
         std::vector<fuhgl::math::Vec3> path;
@@ -185,6 +186,9 @@ public:
         auto& agent = agents_.at(index);
         agent.burstRadius = radius; agent.burstDamage = damage; agent.burstImpact = std::move(impact);
     }
+    void setHunt(std::size_t index, float metres) { agents_.at(index).hunt = metres; }
+    /// Where the hero is, or that there is none to hunt. Kept until the next call.
+    void setPrey(bool present, fuhgl::math::Vec3 feet = {}) { hasPrey_ = present; prey_ = feet; }
     void setPace(std::size_t index, float factor) { agents_.at(index).pace = factor; }
     /// Stops a walker where it is, looking at `towards`, or lets it go on.
     void halt(std::size_t index, fuhgl::math::Vec3 towards);
@@ -241,6 +245,8 @@ private:
     std::vector<Agent> agents_;
     std::vector<std::string> arrivals_;
     std::size_t trespasses_ = 0;
+    bool hasPrey_ = false;
+    fuhgl::math::Vec3 prey_{};
     NavGrid grid_;
 };
 

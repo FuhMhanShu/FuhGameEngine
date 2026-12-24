@@ -164,6 +164,7 @@ void applyFightValues(const SpawnRequest& request, NpcAgents& npcs, std::size_t 
     npcs.setHealth(slot, request.health);
     npcs.setStrength(slot, request.strength);
     npcs.setReportHurt(slot, request.reportHurt);
+    npcs.setHunt(slot, request.hunt);
     npcs.setBurst(slot, request.burst.radius, request.burst.damage, request.burst.impact);
     if (request.arriveDistance > 0.f) npcs.setArriveDistance(slot, request.arriveDistance);
     if (request.ranged.range > 0.f) throwers[request.id] = {request.ranged};

@@ -28,6 +28,8 @@ struct Hero {
 
     float guard = 0.f;    ///< without an order he goes for NPCs this close to where he was left, then returns
 
+    float notice = 0.f;   ///< metres for `nearby`
+
     /// The order. Set `kind` together with its value and `done` to false.
     enum class Order { Stay, Ground, Place, Fight };
     Order order = Order::Stay;
@@ -38,6 +40,7 @@ struct Hero {
     bool failed = false;       ///< with `done`: there is no way
 
     // Written by the host.
+    std::vector<std::string> nearby; ///< PickTargets within `notice`; empty while he lies
     bool placed = false;       ///< false: appears at `at` in the next tick, with no order
     fuhgl::math::Vec3 feet{};
     float yaw = 0.f;
@@ -62,7 +65,7 @@ void sendAgainst(Hero& hero, const std::string& npc);
 /// his blows (`Strike`). When not walking on an order he strikes whoever comes within reach (see `guard`).
 /// He uses the NPCs' grid but passes closed gates (`Obstacle::friendGap`).
 using LocateHero = std::function<bool(const std::string&, fuhgl::math::Vec3& position, float& yaw)>;
-void runHeroes(entity::Registry& registry, const NpcAgents& npcs, const physics::CollisionWorld& collision,
+void runHeroes(entity::Registry& registry, NpcAgents& npcs, const physics::CollisionWorld& collision,
                const LocateHero& locate, float seconds);
 
 /// The present NPC whose body the ray passes closest; empty when none. For clicks.

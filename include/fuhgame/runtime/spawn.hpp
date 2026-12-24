@@ -45,6 +45,7 @@ struct SpawnRequest {
     RangedAttack ranged;  ///< plays `arriveModel` too, one round per throw, which starts with the release
     bool reportHurt = false; ///< the host creates `Hurt` whenever it loses health
     std::string near;     ///< name of a present NPC: appears next to it instead of at `at`, with its remaining route
+    float hunt = 0.f;     ///< metres; without a route: goes for a `Hero` this close, up to twice as far from its place, then returns
     Burst burst;          ///< goes off where it is defeated, and may set off others
 };
 

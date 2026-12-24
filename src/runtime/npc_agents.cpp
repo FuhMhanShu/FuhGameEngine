@@ -505,6 +505,7 @@ void NpcAgents::clear() {
     fields_.clear();
     grid_.clear();
     trespasses_ = 0;
+    hasPrey_ = false;
 }
 
 void NpcAgents::setObstacle(const std::string& name, Vec3 center, float halfX, float halfZ, float turn, float toll, float gap,
@@ -750,6 +751,16 @@ void NpcAgents::tick(const physics::CollisionWorld& collision, Vec3 player, floa
         }
         if (agent.sees) agent.lastSeen = player;
         const std::string& behavior = agent.npc.behavior;
+        if (agent.hunt > 0.f && agent.route.empty()) {
+            const bool after = hasPrey_ && flatDistance(agent.feet, prey_) <= agent.hunt && flatDistance(agent.home, prey_) <= 2.f * agent.hunt;
+            agent.mode = after ? NpcMode::Chase : NpcMode::Return;
+            walk(agent, collision, after ? prey_ : agent.home, after ? 0.9f : 0.3f, seconds);
+            if (after && flatDistance(agent.feet, prey_) <= 1.1f) {
+                agent.striking = true;
+                agent.yaw = std::atan2(agent.feet.x - prey_.x, agent.feet.z - prey_.z);
+            }
+            continue;
+        }
         if (!agent.route.empty()) {
             if (agent.routeLeg < agent.route.size()) {
                 const Vec3 goal = agent.route[agent.routeLeg];
