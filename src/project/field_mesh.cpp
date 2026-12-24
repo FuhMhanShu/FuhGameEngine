@@ -335,7 +335,8 @@ MeshData buildReliefPath(const LevelPath& path, const GroundHeight& ground, cons
     if (path.points.size() < 2) return mesh;
     const auto line = smoothLine(path, 1.8f);
     if (line.size() < 2) return mesh;
-    constexpr int columns = 5;
+    constexpr int columns = 7;
+    constexpr float across[columns] = {-.5f, -.44f, -.2f, 0.f, .2f, .44f, .5f};
     const float gain = fuhglgraphics::procedural::kTrackGain, start = hash(int(line[0].x), int(line[0].z), 5);
     float along = 0.f, total = 0.f;
     for (std::size_t i = 1; i < line.size(); ++i) total += length(line[i] - line[i - 1]);
@@ -347,10 +348,19 @@ MeshData buildReliefPath(const LevelPath& path, const GroundHeight& ground, cons
         const float sway = std::clamp(ends / 8.f, 0.f, 1.f) * .5f * (std::sin(along * .23f + line[0].x) + .6f * std::sin(along * .11f + line[0].z));
         const float width = float(path.width) * 1.3f * (.45f + .55f * full) * (.94f + .16f * patches(along * .2f, 3.f, 11));
         for (int k = 0; k < columns; ++k) {
-            const float share = float(k) / float(columns - 1) - .5f;
+            const float share = across[k];
             Vec3 p = line[i] + side * (share * width + sway);
             p.y = ground(p.x, p.z) + (k == 0 || k == columns - 1 ? .015f : .06f) - .05f * (1.f - full);
-            const Vec3 c = (colour ? colour(p.x, p.z) : Vec3{.26f, .36f, .14f}) * gain;
+            // The texture turns green ground into earth; on grey or brown ground the same factors give pink. There the
+            // middle starts from grass of the same brightness, and only the edges take the colour around.
+            const Vec3 grass{.26f, .36f, .14f};
+            Vec3 c = colour ? colour(p.x, p.z) : grass;
+            if (k > 0 && k < columns - 1) {
+                const auto light = [](const Vec3& v) { return .3f * v.x + .6f * v.y + .1f * v.z; };
+                const float bare = smooth((c.x / std::max(c.y, .001f) - .78f) / .17f);
+                c = c + (grass * (.85f * light(c) / light(grass)) - c) * bare * (k == columns / 2 ? .5f : 1.f); // some green in the crown
+            }
+            c = c * gain;
             mesh.vertices.insert(mesh.vertices.end(), {p.x, p.y, p.z, 0.f, 1.f, 0.f, c.x, c.y, c.z, share + .5f, along / 4.f + start});
         }
         if (i == 0) continue;

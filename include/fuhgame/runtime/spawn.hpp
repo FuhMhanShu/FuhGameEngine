@@ -24,6 +24,13 @@ struct RangedAttack {
     std::string projectile, impact; ///< `Model` names, as in `Attacker`
 };
 
+/// What happens where an NPC loses its last health, e.g. a swollen body.
+struct Burst {
+    float radius = 0.f;  ///< metres, 0 = none
+    float damage = 0.f;  ///< to other NPCs and to each `Obstacle` with health in reach
+    std::string impact;  ///< `Model` played once there
+};
+
 struct SpawnRequest {
     std::string id;    ///< unique among the NPCs that are present
     std::string asset; ///< manifest ID of a prefab with "npc.agent"
@@ -38,6 +45,7 @@ struct SpawnRequest {
     RangedAttack ranged;  ///< plays `arriveModel` too, one round per throw, which starts with the release
     bool reportHurt = false; ///< the host creates `Hurt` whenever it loses health
     std::string near;     ///< name of a present NPC: appears next to it instead of at `at`, with its remaining route
+    Burst burst;          ///< goes off where it is defeated, and may set off others
 };
 
 /// Health an NPC with `reportHurt` has left. The module destroys it.

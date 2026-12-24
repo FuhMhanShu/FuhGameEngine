@@ -334,7 +334,7 @@ Texturen, kein Wind). Fehlende Felder bekommen den Standardwert.
   unregelmäßig und gehen in die Bodenfarbe über. Aus der Ferne werden die Reihen breiter und flacher.
 - **Stimmung (`mood`):** ein eigener Schritt nach dem Tone Mapping (`tools/player/mood_pass.cpp`, FuhGlGraphics `addPostPass`):
   Nebel in Senken, dichter nachts und am Morgen, warme Lichter und kühle Schatten nach Sonnenstand, etwas Schärfe für das Relief.
-- **Feldwege:** folgen dem Gelände, mit runden Kurven, zwei Radspuren und Gras in der Mitte. Nur Bild, kein Weg für NPCs.
+- **Feldwege:** folgen dem Gelände, mit runden Kurven, zwei Radspuren und Gras in der Mitte. Auch auf grauem oder braunem Boden bleiben die Spuren erdfarben. Nur Bild, kein Weg für NPCs.
 - **Kulisse:** Modelle eines Spielmoduls oder aus der Mesh-Bibliothek. Sie stehen von selbst auf dem Boden, mehrere Bilder laufen
   in einer Schleife. Anders als Platzierungen haben sie keine Kollision und verändern die Wege der NPCs nicht.
 - Auf beiden wachsen keine Bäume und kein Gras. Der Player zeigt sie; in der 3D-Ansicht des Editors fehlen sie noch.

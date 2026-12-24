@@ -33,10 +33,20 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
     shots.clear();
     std::vector<std::string> defeated; // no structural edits during each()
     std::vector<Hurt> hurt;
+    std::vector<std::pair<Vec3, Attacker>> bursts;
     const auto hit = [&](const NpcAgents::Agent& agent, const Attacker& by) {
         const std::string name = agent.placement;
         if (by.slow > 0.f) npcs.slow(name, by.slow, by.slowSeconds);
-        if (npcs.damage(name, by.damage)) defeated.push_back(name);
+        if (npcs.damage(name, by.damage)) {
+            defeated.push_back(name);
+            if (agent.burstRadius > 0.f) {
+                Attacker burst;
+                burst.splash = agent.burstRadius;
+                burst.damage = agent.burstDamage;
+                burst.impact = agent.burstImpact;
+                bursts.emplace_back(agent.feet, std::move(burst));
+            }
+        }
         hurt.push_back({name, std::max(0.f, agent.health)});
     };
     const auto land = [&](Vec3 at, const std::string& target, const Attacker& by) {
@@ -132,6 +142,15 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
         launched.push_back(std::move(flying));
     });
     for (auto& flying : launched) registry.emplace<Projectile>(registry.create(), std::move(flying));
+    for (std::size_t i = 0; i < bursts.size(); ++i) { // grows while one sets off the next
+        const auto burst = bursts[i];
+        land(burst.first, {}, burst.second);
+        registry.each<Obstacle>([&](entity::Entity, Obstacle& obstacle) {
+            Vec3 at;
+            if (obstacle.health > 0.f && locate(obstacle.at, at) && flat(at, burst.first) <= burst.second.splash)
+                obstacle.health = std::max(0.f, obstacle.health - burst.second.damage);
+        });
+    }
     for (auto& event : hurt)
         for (std::size_t i = 0; i < npcs.count(); ++i)
             if (const auto& agent = npcs.agent(i); !agent.removed && agent.reportHurt && agent.placement == event.id) {
@@ -145,6 +164,7 @@ void applyFightValues(const SpawnRequest& request, NpcAgents& npcs, std::size_t 
     npcs.setHealth(slot, request.health);
     npcs.setStrength(slot, request.strength);
     npcs.setReportHurt(slot, request.reportHurt);
+    npcs.setBurst(slot, request.burst.radius, request.burst.damage, request.burst.impact);
     if (request.arriveDistance > 0.f) npcs.setArriveDistance(slot, request.arriveDistance);
     if (request.ranged.range > 0.f) throwers[request.id] = {request.ranged};
 }

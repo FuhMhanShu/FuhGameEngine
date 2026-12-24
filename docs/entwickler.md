@@ -268,6 +268,8 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
   Reichweite ist, und bewirft es, bis es fällt (`Broken`). Dabei spielt `arriveModel`, eine Runde je Wurf, Beginn beim Loslassen.
 - **Bosse:** `reportHurt` meldet nach jedem Treffer das restliche Leben (`Hurt`). `ChangeRequest` ändert Tempo und Stärke,
   `SpawnRequest::near` stellt Verstärkung neben einen NPC und gibt ihr dessen restlichen Weg.
+- **Platzen:** Mit `SpawnRequest::burst` (Umkreis, Schaden, Modell) platzt ein NPC, wenn er besiegt wird. Das trifft andere NPCs und
+  jedes `Obstacle` mit Leben in Reichweite und kann weitere Platzer auslösen. Kommt er ans Ziel, platzt er nicht.
 - **Fallen und Körper:** `runtime::Body` lässt eine Kugel oder Kiste zur Laufzeit über Gelände und an Häuser rollen und schadet
   jedem NPC, den sie überrollt, einmal. Sie endet an einem `Obstacle`, im Wasser oder wenn sie liegen bleibt (`done`).
   `runtime::Swing` dreht einen Balken um einen Pfosten, wie ein Scharnier mit Motor: Er trifft jeden in Reichweite einmal je
@@ -280,7 +282,8 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
 
 `runtime::SpendRequest` zieht nur ab, wenn genug da ist, und antwortet mit `Spent`.
 `--pick A,B` klickt Ziele nacheinander (`wait:N` wartet N Ticks, `look:ID:METER` oder `look:X/Z:METER` rückt die Kamera an einen Ort,
-`key:n` drückt eine Taste). Buchstabentasten erreichen das Modul als `runtime::Command`. Offen: Schaltflächen im Player, Bauvorschau, Touch.
+`key:n` drückt eine Taste, `view:NEIGUNG/DREHUNG/BILDWINKEL` richtet die Kamera). Für Bilder in der Doku: `--no-hud` lässt die
+Anzeige weg, ein kleiner Bildwinkel aus 60 m (`view:20/30/3`) zeigt eine einzelne Figur wie mit einem Teleobjektiv. Buchstabentasten erreichen das Modul als `runtime::Command`. Offen: Schaltflächen im Player, Bauvorschau, Touch.
 
 ## Tageslicht
 

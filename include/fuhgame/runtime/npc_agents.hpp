@@ -150,6 +150,8 @@ public:
         bool halted = false;                ///< stands still, e.g. to throw
         float strength = 0.f;               ///< damage per second to obstacles
         bool reportHurt = false;            ///< see SpawnRequest
+        float burstRadius = 0.f, burstDamage = 0.f; ///< see Burst
+        std::string burstImpact;
         std::string block;                  ///< obstacle in the way that has to be broken
         bool striking = false;              ///< stands at `block` and hits it
         std::vector<fuhgl::math::Vec3> path;
@@ -172,6 +174,10 @@ public:
     void setHealth(std::size_t index, float health) { agents_.at(index).health = health; }
     void setStrength(std::size_t index, float perSecond) { agents_.at(index).strength = perSecond; }
     void setReportHurt(std::size_t index, bool report) { agents_.at(index).reportHurt = report; }
+    void setBurst(std::size_t index, float radius, float damage, std::string impact) {
+        auto& agent = agents_.at(index);
+        agent.burstRadius = radius; agent.burstDamage = damage; agent.burstImpact = std::move(impact);
+    }
     void setPace(std::size_t index, float factor) { agents_.at(index).pace = factor; }
     /// Stops a walker where it is, looking at `towards`, or lets it go on.
     void halt(std::size_t index, fuhgl::math::Vec3 towards);

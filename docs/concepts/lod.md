@@ -76,7 +76,7 @@ Relief darüber. UVs sind nicht nötig, ein Modell bleibt ein Zeichenaufruf:
 model.materials = {{{0.33f, 0.21f, 0.11f}, "bark"}, {{0.66f, 0.54f, 0.33f}, "thatch"}, {{0.24f, 0.25f, 0.28f}, "iron"}};
 ```
 
-Es gibt `planks`, `timber`, `bark`, `thatch`, `hay`, `rock`, `iron`, `cloth`, `skin`, `leaves`, `soil`, `masonry` und `plain`.
+Es gibt `planks`, `timber`, `bark`, `thatch`, `hay`, `rock`, `iron`, `cloth`, `skin`, `leaves`, `soil`, `masonry`, `glow` und `plain`. `glow` leuchtet selbst (Augen, Glut, Kristalle), nachts stärker, wirft aber kein Licht: Dafür gibt es `ModelMesh::lamp`.
 Jede Fläche nimmt die ähnlichste Farbe, Helligkeit zählt wenig. Damit reichen einfache Körper (`MeshBuilder`): In
 FuhTowerDefense hat der Turm 604 statt 6.292 Dreiecke, die Truhe 556 statt 7.128. Was sich gegen den Himmel abhebt, braucht
 weiter echte Form. Boden, Feldwege, Ackerreihen und Fachwerkbalken einer Landschaft bekommen ihr Relief von selbst.
@@ -147,7 +147,8 @@ dem Raspberry Pi wurde noch nicht gemessen.
 
 ## Modelle aus Spielmodulen
 
-Einzelbilder und Mauerteile unter 2.000 Dreiecken bleiben ganz: Bei wenigen großen Flächen fehlt sonst sichtbar etwas.
+Einzelbilder und Mauerteile unter 3.000 Dreiecken und Animationen unter 2.000 bleiben ganz: Bei wenigen großen Flächen fehlt
+sonst sichtbar etwas. Unter 20 Grad Bildwinkel (Teleobjektiv, `view:`) zeigt der Player immer die volle Stufe.
 Der Player lädt jedes `runtime::Model` eines Moduls mit drei Detailstufen (`makeLodMesh`,
 Verhältnis 0,5, mit Detailschutz). Siehe [Entwickler-Doku](../entwickler.md). Nicht im Editor-Play.
 

@@ -87,3 +87,7 @@ dokumentiert; diese Übersicht wird mit nachgewiesenen Implementierungen ergänz
 Die [Roadmap](roadmap.md) enthält keine automatischen Abnahmebehauptungen.
 
 Modul-Modelle (CSG/LOD, Animationsbilder): `tools/player/main.cpp` (`loadModels`), nachgewiesen über FuhTowerDefense `tests/models_test.cpp` und den Player-Lauf in dessen CI.
+
+Platzende NPCs (`SpawnRequest::burst`): `src/runtime/combat.cpp`, nachgewiesen in `tests/combat_test.cpp` (Kettenreaktion, Schaden an Hindernissen, Reichweite).
+
+Figuren bei Nacht (weniger Tusche, heller Rand, leuchtende Augen): `tools/player/high_quality.cpp` und `living_landscape.hpp`, nachgewiesen über den Player-Lauf in der CI von FuhTowerDefense.

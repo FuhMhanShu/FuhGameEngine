@@ -39,7 +39,7 @@ public:
     static int facadeNamed(const std::string& name);
 
     /// G-buffer material numbers, so rain looks different on each (HighQuality).
-    static constexpr unsigned streetId = 20, facadeId = 21, roofId = 22, detailId = 23;
+    static constexpr unsigned streetId = 20, facadeId = 21, roofId = 22, detailId = 23, figureDetailId = 24, figureId = 25;
 
 private:
     struct Set { fuhgl::Texture albedo, height, normal; float parallax = 0.f, roughness = 0.85f; };
