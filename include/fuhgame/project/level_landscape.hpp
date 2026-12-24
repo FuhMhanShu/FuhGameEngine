@@ -50,6 +50,7 @@ struct LevelLandscape {
     double wind = 4;            ///< m/s; bends plants and drives leaves, 0..30
     double windDirection = 45;  ///< degrees the wind blows toward, 0 = +Z, -360..360
     bool life = true;           ///< birds, insects, fireflies, drifting leaves
+    double mood = 0;            ///< the engine's post pass in the picture "high": mist, colours of the hour, crisp relief, 0..1
     double colour = 1;          ///< strength of all colours in the picture "high", 0.5..2
     std::vector<LevelField> fields;     ///< at most 128
     std::vector<LevelPath> paths;       ///< at most 128
@@ -58,7 +59,7 @@ struct LevelLandscape {
     bool operator==(const LevelLandscape& o) const noexcept {
         return era == o.era && trees == o.trees && bushes == o.bushes && treeSpacing == o.treeSpacing && treeSize == o.treeSize &&
                variants == o.variants && grass == o.grass && clearRadius == o.clearRadius && wind == o.wind &&
-               windDirection == o.windDirection && life == o.life && colour == o.colour && fields == o.fields && paths == o.paths && scenery == o.scenery;
+               windDirection == o.windDirection && life == o.life && colour == o.colour && mood == o.mood && fields == o.fields && paths == o.paths && scenery == o.scenery;
     }
 };
 

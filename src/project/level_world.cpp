@@ -58,6 +58,7 @@ bool generateLevelWorld(const std::filesystem::path& root, const Manifest& manif
         const auto& landscape = *world.landscape;
         if (!landscape.valid()) return fail(error, "Invalid world landscape");
         procedural::eraFromName(landscape.era.c_str(), params.era);
+        params.flatBeams = true; // about half the triangles, the picture "high" adds the relief
         params.treeCount = landscape.trees;
         params.bushCount = landscape.bushes;
         params.treeMinDist = static_cast<float>(landscape.treeSpacing);

@@ -69,6 +69,19 @@ glatten Teil eines Modells als `runtime::Model::surface` mit UVs in Metern und
 `surfaceMaterial` an (`brick`, `plaster`, `stone`, `wood`, `adobe`, `concrete`). Das Relief
 erscheint nur im Bild „high“. Der Turm in FuhTowerDefense fiel so von 13.588 auf 6.292 Dreiecke.
 
+**Für alles andere: `ModelMesh::materials`.** Das Modul nennt zu seinen Eckpunktfarben ein Material, die Engine legt das
+Relief darüber. UVs sind nicht nötig, ein Modell bleibt ein Zeichenaufruf:
+
+```cpp
+model.materials = {{{0.33f, 0.21f, 0.11f}, "bark"}, {{0.66f, 0.54f, 0.33f}, "thatch"}, {{0.24f, 0.25f, 0.28f}, "iron"}};
+```
+
+Es gibt `planks`, `timber`, `bark`, `thatch`, `hay`, `rock`, `iron`, `cloth`, `skin`, `leaves`, `soil`, `masonry` und `plain`.
+Jede Fläche nimmt die ähnlichste Farbe, Helligkeit zählt wenig. Damit reichen einfache Körper (`MeshBuilder`): In
+FuhTowerDefense hat der Turm 604 statt 6.292 Dreiecke, die Truhe 556 statt 7.128. Was sich gegen den Himmel abhebt, braucht
+weiter echte Form. Boden, Feldwege, Ackerreihen und Fachwerkbalken einer Landschaft bekommen ihr Relief von selbst.
+Technik: [Relief materials](https://github.com/FuhMhanShu/FuhGlGraphics/blob/main/docs/concepts/relief-materials.md).
+
 ## Landschaften
 
 `StreamedScene` teilt die Welt in Chunks. Der Player benutzt es für jede Geo-Welt und jedes

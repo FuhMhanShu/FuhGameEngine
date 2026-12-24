@@ -272,6 +272,7 @@ int main() {
     planted.world->landscape->colour = 1.2;
     planted.world->landscape->fields = {{"wheat", 10, -20, 30, 50, 45, 3}, {}};
     planted.world->landscape->scenery = {{"barn", 5, 6, 90}};
+    planted.world->landscape->mood = 0.5;
     planted.world->landscape->paths = {{2.5, {{0, 0}, {10, 4}, {20, -3}}}};
     LevelDocument plantedAgain;
     if (!check(encodeLevel(planted, geoManifest, encoded, error) && decodeLevel(encoded, geoManifest, plantedAgain, error) &&
@@ -321,6 +322,18 @@ int main() {
                 corner |= std::hypot(p[0] - 40.f, p[2]) < 1.f; // bends are rounded
             }
             if (!check(lies && !corner, "Path mesh", error)) return 1;
+            // "high": the same way with textures instead of shapes, u across the track
+            const auto relief = fuhgame::project::buildReliefPath(way, slope);
+            float left = 1.f, right = 0.f;
+            for (std::size_t v = 0; v < relief.vertexCount(); ++v) {
+                const float* p = &relief.vertices[v * fuhgl::render::MeshData::kFloatsPerVertex];
+                left = std::min(left, p[9]); right = std::max(right, p[9]);
+            }
+            if (!check(left == 0.f && right == 1.f && relief.indices.size() * 2 < track.indices.size(), "Relief path", error)) return 1;
+            fuhgame::project::LevelField corn;
+            corn.crop = "wheat"; corn.width = 45; corn.length = 75;
+            const auto rows = fuhgame::project::buildFieldMesh(corn, slope), flat = fuhgame::project::buildReliefField(corn, slope);
+            if (!check(!flat.indices.empty() && flat.indices.size() * 8 < rows.indices.size(), "Relief field", error)) return 1;
         }
         garden.trees.resize(2);
         garden.trees[0].position = {112.f, 0.f, 55.f};

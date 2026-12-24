@@ -6,6 +6,7 @@
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgl/gl/types.hpp>
 #include <fuhglgraphics/procedural/building_materials.hpp>
+#include <fuhglgraphics/procedural/detail_materials.hpp>
 #include <fuhglgraphics/procedural/grass.hpp>
 #include <fuhglgraphics/procedural/street_materials.hpp>
 
@@ -19,7 +20,7 @@ using fuhgl::math::Mat4;
 using fuhgl::math::Vec3;
 
 namespace {
-constexpr int roofKey = 100, streetKey = 200;
+constexpr int roofKey = 100, streetKey = 200, detailKey = 300, trackKey = 301, rowKey = 302, beamKey = 303, turfKey = 304;
 constexpr float impostorDistance = 130.f; // metres; closer the single branches show
 
 fuhgl::Texture repeating(int size, const std::vector<unsigned char>& rgba) {
@@ -38,13 +39,23 @@ fuhgl::Texture repeating(int size, const std::vector<unsigned char>& rgba) {
 SurfaceTextures::Set& SurfaceTextures::load(int key) {
     const auto found = sets_.find(key);
     if (found != sets_.end()) return found->second;
-    const auto data = key >= streetKey ? procedural::makeStreetTextures(static_cast<procedural::StreetSurface>(key - streetKey), 512)
+    const auto data = key == detailKey ? procedural::makeDetailAtlas(256)
+                    : key == trackKey ? procedural::makeTrackTextures(512)
+                    : key == rowKey ? procedural::makeCropRowTextures(256)
+                    : key == turfKey ? procedural::makeTurfTextures(512)
+                    : key == beamKey ? procedural::makeBeamTextures(256)
+                    : key >= streetKey ? procedural::makeStreetTextures(static_cast<procedural::StreetSurface>(key - streetKey), 512)
                     : key >= roofKey ? procedural::makeRoofTextures(static_cast<procedural::RoofMaterial>(key - roofKey), 256)
                                      : procedural::makeFacadeTextures(static_cast<procedural::FacadeMaterial>(key), 256);
     Set set;
     set.albedo = repeating(data.size, data.albedo);
     set.height = repeating(data.size, data.height);
     set.normal = repeating(data.size, data.normal);
+    if (key == detailKey) // farther levels would mix neighbouring materials
+        for (auto* texture : {&set.albedo, &set.height, &set.normal}) {
+            texture->bind();
+            texture->setParameteri(fuhgl::gl::GL_TEXTURE_MAX_LEVEL, 4);
+        }
     set.parallax = data.parallaxScale;
     set.roughness = data.roughness;
     return sets_.emplace(key, std::move(set)).first->second;
@@ -71,6 +82,33 @@ void SurfaceTextures::applyRoof(fuhglgraphics::scene::MeshEntry& entry, int roof
 void SurfaceTextures::applyStreet(fuhglgraphics::scene::MeshEntry& entry, int street) {
     apply(entry, load(streetKey + std::clamp(street, 0, int(procedural::StreetSurface::Count) - 1)));
     entry.materialId = streetId;
+}
+
+void SurfaceTextures::applyDetail(fuhglgraphics::scene::MeshEntry& entry) {
+    apply(entry, load(detailKey));
+    const float gain = 1.f / procedural::kDetailBrightness;
+    entry.albedo = {gain, gain, gain};
+    entry.materialId = detailId;
+}
+
+void SurfaceTextures::applyTrack(fuhglgraphics::scene::MeshEntry& entry) { apply(entry, load(trackKey)); }
+
+void SurfaceTextures::applyRows(fuhglgraphics::scene::MeshEntry& entry) {
+    apply(entry, load(rowKey));
+    const float gain = 1.f / procedural::kRowBrightness;
+    entry.albedo = {gain, gain, gain};
+}
+
+void SurfaceTextures::applyTurf(fuhglgraphics::scene::MeshEntry& entry) {
+    apply(entry, load(turfKey));
+    const float gain = 1.f / procedural::kDetailBrightness;
+    entry.albedo = {gain, gain, gain};
+}
+
+void SurfaceTextures::applyBeams(fuhglgraphics::scene::MeshEntry& entry) {
+    apply(entry, load(beamKey));
+    const float gain = 1.f / procedural::kDetailBrightness;
+    entry.albedo = {gain, gain, gain};
 }
 
 int SurfaceTextures::facadeNamed(const std::string& name) {

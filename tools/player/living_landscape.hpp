@@ -28,17 +28,24 @@ public:
     void applyRoof(fuhglgraphics::scene::MeshEntry& entry, int roof);
     /// `street`: number of the StreetSurface; UVs in texture repeats.
     void applyStreet(fuhglgraphics::scene::MeshEntry& entry, int street);
+    /// Relief of models with vertex colours: UVs from fuhglgraphics::procedural::projectDetail().
+    void applyDetail(fuhglgraphics::scene::MeshEntry& entry);
+    /// Dirt tracks, rows of a field and the flat beams of half-timbered houses.
+    void applyTrack(fuhglgraphics::scene::MeshEntry& entry);
+    void applyRows(fuhglgraphics::scene::MeshEntry& entry);
+    void applyTurf(fuhglgraphics::scene::MeshEntry& entry);
+    void applyBeams(fuhglgraphics::scene::MeshEntry& entry);
     /// "brick", "plaster", "stone", "wood", "adobe" or "concrete"; -1 = unknown.
     static int facadeNamed(const std::string& name);
 
     /// G-buffer material numbers, so rain looks different on each (HighQuality).
-    static constexpr unsigned streetId = 20, facadeId = 21, roofId = 22;
+    static constexpr unsigned streetId = 20, facadeId = 21, roofId = 22, detailId = 23;
 
 private:
     struct Set { fuhgl::Texture albedo, height, normal; float parallax = 0.f, roughness = 0.85f; };
     Set& load(int key);
     void apply(fuhglgraphics::scene::MeshEntry& entry, Set& set) const;
-    std::map<int, Set> sets_; ///< facade materials 0.., roof materials 100.., streets 200..
+    std::map<int, Set> sets_; ///< facade materials 0.., roof materials 100.., streets 200.., relief 300..
 };
 
 /// Everything of a level's "landscape" that moves or is drawn in masses: instanced trees, bushes
