@@ -50,6 +50,7 @@ public:
     float elevation() const noexcept;   ///< radians; steeper when close, to stay above the roofs
     fuhgl::math::Vec3 focus() const noexcept { return focus_; }
     float distance() const noexcept { return distance_; }
+    float fieldOfView() const noexcept { return fov_; } ///< vertical, radians
 
     fuhgl::math::Mat4 view() const override;
     fuhgl::math::Mat4 projection(float aspect) const override;

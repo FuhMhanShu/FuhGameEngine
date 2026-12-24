@@ -18,7 +18,7 @@ void StrategyCamera::start(Vec3 focus, float distance) noexcept {
 void StrategyCamera::setAngles(float tilt, float turn, float fov) noexcept {
     tilt_ = std::clamp(tilt * degree, lowest, steepest);
     yaw_ = turn * degree;
-    fov_ = std::clamp(fov, 20.f, 90.f) * degree;
+    fov_ = std::clamp(fov, 2.f, 90.f) * degree;
 }
 void StrategyCamera::pan(float right, float forward) noexcept {
     const float s = std::sin(yaw_), c = std::cos(yaw_);

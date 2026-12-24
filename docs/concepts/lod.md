@@ -147,7 +147,8 @@ dem Raspberry Pi wurde noch nicht gemessen.
 
 ## Modelle aus Spielmodulen
 
-Einzelbilder und Mauerteile unter 2.000 Dreiecken bleiben ganz: Bei wenigen großen Flächen fehlt sonst sichtbar etwas.
+Einzelbilder und Mauerteile unter 3.000 Dreiecken und Animationen unter 2.000 bleiben ganz: Bei wenigen großen Flächen fehlt
+sonst sichtbar etwas. Unter 20 Grad Bildwinkel (Teleobjektiv, `view:`) zeigt der Player immer die volle Stufe.
 Der Player lädt jedes `runtime::Model` eines Moduls mit drei Detailstufen (`makeLodMesh`,
 Verhältnis 0,5, mit Detailschutz). Siehe [Entwickler-Doku](../entwickler.md). Nicht im Editor-Play.
 

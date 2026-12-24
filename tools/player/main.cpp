@@ -57,6 +57,9 @@ using namespace fuhgl::math;
 using namespace fuhgame;
 namespace scene = fuhglgraphics::scene;
 
+bool plainPicture = false; // --no-hud: pictures for documentation
+
+
 struct Motion { float verticalVelocity = 0.f; bool grounded = true; };
 
 /// Surfaceless contexts have no window framebuffer: the smoke run renders to
@@ -112,10 +115,11 @@ struct EffectPreview { std::string asset; runtime::EffectPosition position; };
 
 /// Builds and plays the level once in the open window. `restart` is set when
 /// the player pressed R: main() then builds the level again from scratch.
-/// Simple shapes stay whole at any distance: in a mesh of few large faces every face is needed, and
-/// nothing is saved by leaving some out.
+/// Simple shapes stay whole at any distance: in a mesh of few large faces every face is needed (a gate of
+/// thin logs lost half its boards), and nothing is saved by leaving some out.
+constexpr std::size_t wholeStill = 3000, wholeAnimated = 2000; // triangles
 int detailLevels(const fuhgl::render::MeshData& mesh, int levels) {
-    return fuhgl::render::triangleCount(mesh) < 2000 ? 1 : levels;
+    return std::size_t(fuhgl::render::triangleCount(mesh)) < wholeStill ? 1 : levels;
 }
 // Three detail levels per frame. An animation is simplified once for all its frames: faster to
 // load and without flicker. Empty when a mesh cannot be uploaded.
@@ -130,7 +134,8 @@ std::vector<fuhgl::render::LodMesh> lodFrames(const std::vector<fuhgl::render::M
     SimplifyOptions options;
     options.targetRatio = 0.5f;
     options.preserveDetail = 1.f;
-    const auto half = simplifyFrames(frames, options), quarter = simplifyFrames(half, options);
+    const bool whole = std::size_t(triangleCount(frames[0])) < wholeAnimated;
+    const auto half = whole ? frames : simplifyFrames(frames, options), quarter = whole ? frames : simplifyFrames(half, options);
     for (std::size_t i = 0; i < frames.size(); ++i) {
         std::vector<Mesh> levels;
         std::size_t before = 0;
@@ -1543,6 +1548,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         runtime::appendEffectLights(effects, renderer.lights());
         if (high) {
             frame.view.camera = &shown;
+            frame.view.lodEnabled = !(strategic() && strategy.fieldOfView() < 0.35f); // a telephoto view shows far things large
             frame.view.width = width;
             frame.view.height = height;
             frame.view.aspect = float(width) / float(height);
@@ -1566,7 +1572,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         hud.drawRain(rain, double(ticks) / 60.0, width, height);
         std::vector<std::string> extra;
         for (const auto& message : zoneMessages) extra.push_back(message.text);
-        if (!menu.open()) {
+        if (!menu.open() && !plainPicture) {
             auto content = runtime::hudContent(&logic, extra, "R: nochmal   Esc: Menü");
             content.lines.insert(content.lines.end(), nativeModules.hudLines().begin(), nativeModules.hudLines().end());
             if (high && !once) content.lines.push_back("Bild: " + std::to_string(int(lastFrameMs + 0.5)) + " ms");
@@ -1649,6 +1655,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
             if (value != "1" && value != "2" && value != "3") { badArguments = true; break; }
             objectLods = value[0] - '0';
         }
+        else if (argument == "--no-hud") plainPicture = true;
         else if (argument == "--effect-cache") useImportedEffectCache = true;
         else if (argument == "--effect-replay") replayEffectPreview = true;
         else if (argument == "--screenshot" && index + 1 < argc) { once = true; screenshot = argv[++index]; }
@@ -1682,7 +1689,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     if (badArguments || (!menuShot.empty() && !once) || (replayEffectPreview && (!once || previews.empty())))
         badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--benchmark FRAMES] [--effect-cache] [--once] [--screenshot FILE.ppm] [--menu title|pause] [--level ID] [--pick ID] [--ticks N] [--effect ASSET X Y Z] [--effect-replay]\n"
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--benchmark FRAMES] [--effect-cache] [--once] [--screenshot FILE.ppm] [--no-hud] [--menu title|pause] [--level ID] [--pick ID] [--ticks N] [--effect ASSET X Y Z] [--effect-replay]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.

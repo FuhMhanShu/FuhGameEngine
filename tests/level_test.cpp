@@ -330,6 +330,11 @@ int main() {
                 left = std::min(left, p[9]); right = std::max(right, p[9]);
             }
             if (!check(left == 0.f && right == 1.f && relief.indices.size() * 2 < track.indices.size(), "Relief path", error)) return 1;
+            // On grey ground the ruts stay earth: the middle is tinted from green, the edge keeps the colour around.
+            const auto grey = fuhgame::project::buildReliefPath(way, slope, [](float, float) { return fuhgl::math::Vec3{.4f, .4f, .4f}; });
+            const float* edge = &grey.vertices[0];
+            const float* rut = edge + 2 * fuhgl::render::MeshData::kFloatsPerVertex;
+            if (!check(edge[6] == edge[8] && rut[8] < .6f * rut[7], "Track on grey ground", error)) return 1;
             fuhgame::project::LevelField corn;
             corn.crop = "wheat"; corn.width = 45; corn.length = 75;
             const auto rows = fuhgame::project::buildFieldMesh(corn, slope), flat = fuhgame::project::buildReliefField(corn, slope);
