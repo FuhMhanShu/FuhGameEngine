@@ -109,13 +109,18 @@ struct EffectPreview { std::string asset; runtime::EffectPosition position; };
 
 /// Builds and plays the level once in the open window. `restart` is set when
 /// the player pressed R: main() then builds the level again from scratch.
+/// Simple shapes stay whole at any distance: in a mesh of few large faces every face is needed, and
+/// nothing is saved by leaving some out.
+int detailLevels(const fuhgl::render::MeshData& mesh, int levels) {
+    return fuhgl::render::triangleCount(mesh) < 2000 ? 1 : levels;
+}
 // Three detail levels per frame. An animation is simplified once for all its frames: faster to
 // load and without flicker. Empty when a mesh cannot be uploaded.
 std::vector<fuhgl::render::LodMesh> lodFrames(const std::vector<fuhgl::render::MeshData>& frames) {
     using namespace fuhgl::render;
     std::vector<LodMesh> result;
     if (frames.size() == 1) {
-        result.push_back(makeLodMesh(frames[0], 3, 0.5f, 60.f, false, 1.f));
+        result.push_back(makeLodMesh(frames[0], detailLevels(frames[0], 3), 0.5f, 60.f, false, 1.f));
         if (result[0].levelCount() == 0) result.clear();
         return result;
     }
@@ -394,7 +399,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 float* uv = &surface.vertices[v * fuhgl::render::MeshData::kFloatsPerVertex + 9];
                 uv[0] /= tile.x; uv[1] /= tile.y;
             }
-            look.surface = fuhgl::render::makeLodMesh(surface, 2, 0.5f, 60.f, false, 1.f);
+            look.surface = fuhgl::render::makeLodMesh(surface, detailLevels(surface, 2), 0.5f, 60.f, false, 1.f);
         }
         std::cout << "Model " << model.name << ": " << fuhgl::render::triangleCount(model.frames[0]) << " triangles, "
                   << look.frames.size() << " frames, " << look.frames[0].levelCount() << " detail levels\n";
