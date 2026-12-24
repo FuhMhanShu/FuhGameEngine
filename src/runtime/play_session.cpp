@@ -652,7 +652,7 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
     }
     if (!levelLoad_ && state.nativeModules.active() && state.logic.outcome() == GameOutcome::Playing) {
         const auto tick = state.moduleScene.step(state.registry, state.npcs, state.logic, state.moduleAnchors, state.blueprint,
-                                                 static_cast<float>(seconds));
+                                                 static_cast<float>(seconds), state.collision);
         if (tick.shots > 0 && state.audio.active()) state.audio.cue(PlayAudio::Cue::Shot);
         if (tick.defeats > 0 && state.audio.active()) state.audio.cue(PlayAudio::Cue::Defeat);
     }

@@ -159,7 +159,7 @@ void ModuleScene::updateObstacles(entity::Registry& registry, NpcAgents& npcs, c
 }
 
 ModuleScene::Tick ModuleScene::step(entity::Registry& registry, NpcAgents& npcs, GameLogic& logic, const ModuleAnchors& anchors,
-                                    const Blueprint& blueprint, float seconds) {
+                                    const Blueprint& blueprint, float seconds, physics::CollisionWorld& world) {
     Tick tick;
     applySpawns(registry, npcs, logic, anchors, blueprint, tick);
     updateObstacles(registry, npcs, anchors, seconds);
@@ -170,6 +170,14 @@ ModuleScene::Tick ModuleScene::step(entity::Registry& registry, NpcAgents& npcs,
         at = found->second.position;
         return true;
     };
+    impacts_.clear();
+    bodies_.update(registry, npcs, world, [&](const std::string& id, Vec3& at, float& yaw) {
+        const auto found = anchors.find(id);
+        if (found == anchors.end()) return false;
+        at = found->second.position;
+        yaw = found->second.yaw;
+        return true;
+    }, seconds, impacts_);
     runThrowers(registry, npcs, throwers_, locate, seconds);
     runAttacks(registry, npcs, locate, seconds, shots_, &impacts_);
     for (const auto& impact : impacts_) {
@@ -185,6 +193,15 @@ ModuleScene::Tick ModuleScene::step(entity::Registry& registry, NpcAgents& npcs,
 
     visuals_.clear();
     collectProps(registry, anchors, visuals_);
+    registry.each<Body>([&](entity::Entity, Body& body) {
+        if (body.model.empty() || !body.started || body.done) return;
+        ModelVisual visual;
+        visual.model = body.model;
+        visual.position = body.position;
+        visual.yaw = body.yaw;
+        visual.pitch = -body.roll;
+        visuals_.push_back(std::move(visual));
+    });
     registry.each<Projectile>([&](entity::Entity, Projectile& flying) {
         if (flying.by.projectile.empty()) return;
         ModelVisual visual;

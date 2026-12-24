@@ -7,6 +7,7 @@
 
 #include <fuhgame/project/game_components.hpp>
 #include <fuhgame/runtime/combat.hpp>
+#include <fuhgame/runtime/module_bodies.hpp>
 #include <fuhgame/runtime/obstacles.hpp>
 #include <fuhgame/runtime/spawn.hpp>
 
@@ -37,7 +38,7 @@ struct ModelVisual {
     std::string model;     ///< ID in the mesh library
     fuhgl::math::Vec3 position{};
     float yaw = 0.f;       ///< radians; 0 looks along -Z
-    float pitch = 0.f;     ///< radians upwards, for projectiles
+    float pitch = 0.f;     ///< radians upwards, for projectiles and rolling bodies
     Clip clip = Clip::Frame;
     std::size_t frame = 0;
     float progress = 0.f;
@@ -58,7 +59,7 @@ public:
 
     void clear();
     Tick step(entity::Registry& registry, NpcAgents& npcs, GameLogic& logic, const ModuleAnchors& anchors,
-              const Blueprint& blueprint, float seconds);
+              const Blueprint& blueprint, float seconds, physics::CollisionWorld& world);
 
     const std::vector<ModelVisual>& visuals() const noexcept { return visuals_; }
     /// The way of the modules' `RoutePreview`; empty without one or when no way is free.
@@ -91,6 +92,7 @@ private:
     std::vector<std::string> problems_;
     std::vector<Shot> shots_;
     Throwers throwers_;
+    ModuleBodies bodies_;
     std::vector<Impact> impacts_;
     std::size_t spawned_ = 0, removed_ = 0;
 };

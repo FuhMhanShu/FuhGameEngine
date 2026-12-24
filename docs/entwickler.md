@@ -268,6 +268,10 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
   Reichweite ist, und bewirft es, bis es fällt (`Broken`). Dabei spielt `arriveModel`, eine Runde je Wurf, Beginn beim Loslassen.
 - **Bosse:** `reportHurt` meldet nach jedem Treffer das restliche Leben (`Hurt`). `ChangeRequest` ändert Tempo und Stärke,
   `SpawnRequest::near` stellt Verstärkung neben einen NPC und gibt ihr dessen restlichen Weg.
+- **Fallen und Körper:** `runtime::Body` lässt eine Kugel oder Kiste zur Laufzeit über Gelände und an Häuser rollen und schadet
+  jedem NPC, den sie überrollt, einmal. Sie endet an einem `Obstacle`, im Wasser oder wenn sie liegen bleibt (`done`).
+  `runtime::Blast` schadet einmal im Umkreis. `runtime::Sensor` meldet, wenn ein Körper oder eine Explosion ihn erreicht, so
+  entstehen Kettenreaktionen (`<fuhgame/runtime/module_bodies.hpp>`).
 - **Ausbau:** Werte, `model` und `turret` dürfen sich im Spiel ändern; Player und Editor zeigen das neue Modell.
 
 ## Bezahlen (TD-06, erster Teil)

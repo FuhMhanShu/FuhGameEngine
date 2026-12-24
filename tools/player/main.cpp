@@ -24,6 +24,7 @@
 #include <fuhgame/project/project_export.hpp>
 #include <fuhgame/runtime/play_hud.hpp>
 #include <fuhgame/runtime/combat.hpp>
+#include <fuhgame/runtime/module_bodies.hpp>
 #include <fuhgame/runtime/spawn.hpp>
 #include <fuhgl/render/simplify.hpp>
 #include <fuhgame/runtime/strategy_view.hpp>
@@ -1055,15 +1056,17 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     };
     // Obstacles of the module close cells of the navigation grid; the route preview follows them.
     runtime::Obstacles obstacles;
+    runtime::ModuleBodies moduleBodies;
+    const runtime::ModuleBodies::Locate locateTurned = [&](const std::string& id, Vec3& at, float& yaw) {
+        if (!locate(id, at)) return false;
+        yaw = anchorTurns[id];
+        return true;
+    };
     std::size_t previewRevision = std::size_t(-1);
     fuhgl::render::Mesh previewMesh;
     scene::MeshEntry* preview = nullptr;
     const auto updateObstacles = [&](float seconds) {
-        const auto fallen = obstacles.update(registry, npcs, [&](const std::string& id, Vec3& at, float& yaw) {
-            if (!locate(id, at)) return false;
-            yaw = anchorTurns[id];
-            return true;
-        }, seconds);
+        const auto fallen = obstacles.update(registry, npcs, locateTurned, seconds);
         if (!fallen.empty()) playAudio.cue(runtime::PlayAudio::Cue::Defeat);
         std::optional<runtime::RoutePreview> shown;
         registry.each<runtime::RoutePreview>([&](entity::Entity, runtime::RoutePreview& value) { shown = value; });
@@ -1150,24 +1153,35 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             tower = towers.erase(tower);
         }
         std::size_t thrown = 0;
+        bool loud = false; // a blast
+        registry.each<runtime::Blast>([&](entity::Entity, runtime::Blast&) { loud = true; });
         runtime::applyChanges(registry, npcs);
+        impacts.clear();
+        moduleBodies.update(registry, npcs, collision, locateTurned, seconds, impacts);
         runtime::runThrowers(registry, npcs, throwers, locate, seconds, &thrown);
         runtime::runAttacks(registry, npcs, locate, seconds, shots, &impacts);
         std::size_t flying = 0;
-        registry.each<runtime::Projectile>([&](entity::Entity, runtime::Projectile& projectile) {
-            auto* model = modelNamed(projectile.by.projectile);
+        // Projectiles and bodies share the nodes: both come and go quickly.
+        const auto fly = [&](const std::string& name, Vec3 position, float yaw, float pitch, float time) {
+            auto* model = modelNamed(name);
             if (!model) return;
             if (flying == flights.size()) {
                 auto& node = graph.root().createChild("projectile");
                 flights.push_back({&node, &node.attach<scene::MeshComponent>().addLodMesh(model->frames[0])});
             }
             auto& flight = flights[flying++];
-            const float phase = projectile.time / 0.8f;
+            const float phase = time / 0.8f;
             auto& frame = model->frames[std::size_t((phase - std::floor(phase)) * float(model->frames.size())) % model->frames.size()];
             flight.entry->mesh = const_cast<fuhgl::render::Mesh*>(&frame.level(0));
             flight.entry->lod = &frame;
-            flight.node->translation = projectile.position();
-            flight.node->rotation = fromAxisAngle(projectile.yaw(), {0.f, 1.f, 0.f}) * fromAxisAngle(projectile.pitch(), {1.f, 0.f, 0.f});
+            flight.node->translation = position;
+            flight.node->rotation = fromAxisAngle(yaw, {0.f, 1.f, 0.f}) * fromAxisAngle(pitch, {1.f, 0.f, 0.f});
+        };
+        registry.each<runtime::Projectile>([&](entity::Entity, runtime::Projectile& projectile) {
+            fly(projectile.by.projectile, projectile.position(), projectile.yaw(), projectile.pitch(), projectile.time);
+        });
+        registry.each<runtime::Body>([&](entity::Entity, runtime::Body& body) {
+            if (body.started && !body.done) fly(body.model, body.position, body.yaw, -body.roll, 0.f);
         });
         for (std::size_t i = flying; i < flights.size(); ++i) flights[i].entry->mesh = nullptr;
         std::optional<Vec3> flashAt; // hits without an own model
@@ -1190,7 +1204,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             turret.entry->lod = &frame;
         }
         if (flashTicks > 0 && --flashTicks == 0 && flash) flash->mesh = nullptr;
-        if (!shots.empty() || thrown > 0) playAudio.cue(runtime::PlayAudio::Cue::Shot);
+        if (!shots.empty() || thrown > 0 || loud) playAudio.cue(runtime::PlayAudio::Cue::Shot);
         if (!flashAt) return;
         if (!flash) {
             physics::BodySettings body;
