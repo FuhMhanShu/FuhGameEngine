@@ -1716,7 +1716,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         std::cout << "Spawned " << spawned << ", removed " << despawned << ", NPCs present " << npcs.present() << '\n'
                       << "NPC steps into water or walls: " << npcs.trespasses() << '\n';
         if (const auto* hero = heroOf())
-            std::cout << "Hero at " << hero->feet.x << ' ' << hero->feet.z << ", health " << hero->health << ", walked " << hero->walked
+            std::cout << "Hero at " << hero->feet.x << ' ' << hero->feet.z << " height " << hero->feet.y << ", health " << hero->health << ", walked " << hero->walked
                       << (hero->failed ? ", found no way" : "") << '\n';
     if (once)
         if (const auto lives = logic.value("game.lives")) std::cout << "Variable game.lives = " << *lives << '\n';

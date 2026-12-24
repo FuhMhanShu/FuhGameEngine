@@ -4,6 +4,7 @@
 #include <fuhgame/runtime/combat.hpp>
 #include <fuhgame/runtime/hero.hpp>
 #include <fuhgame/runtime/obstacles.hpp>
+#include <fuhgame/runtime/strategy_view.hpp>
 
 #include <cmath>
 #include <iostream>
@@ -115,6 +116,30 @@ int main() {
     hero().placed = false;
     run(1);
     check(away({-12.f, 0.f, 0.f}) < 0.8f && hero().done, "comes back at his placement");
+    // A guard sleeps until he comes close, hunts him, lets go and returns.
+    npcs.clear();
+    check(npcs.build({}, collision, error, {{-14.f, 0.f, 0.f}, {14.f, 0.f, 0.f}}), "fresh grid");
+    const auto lair = foe("lair", {4.f, 0.f, 0.f}, 1000.f, 1.f);
+    npcs.setHunt(lair, 6.f);
+    const auto live = [&](int ticks) {
+        std::vector<runtime::LogicZoneEvent> touches;
+        for (int i = 0; i < ticks; ++i) { npcs.tick(collision, {0.f, 0.f, 30.f}, 0.3f, 1.8f, 1.f / 60.f, {}, touches); run(1); }
+    };
+    const auto from = [&](Vec3 to) { return std::hypot(npcs.agent(lair).feet.x - to.x, npcs.agent(lair).feet.z - to.z); };
+    registry.emplace<runtime::PickTarget>(registry.create(), runtime::PickTarget{"chest", 2.f});
+    hero().notice = 5.f;
+    live(60);
+    check(from({4.f, 0.f, 0.f}) < 0.6f && hero().nearby.empty(), "sleeps while he is far");
+    runtime::sendTo(hero(), Vec3{0.f, 0.f, 0.f});
+    live(400);
+    check(npcs.agent(lair).striking && hero().health < 10.f && from(hero().feet) < 1.3f, "hunts him");
+    hero().health = 1000.f;
+    runtime::sendTo(hero(), Vec3{-12.f, 0.f, 0.f});
+    live(600);
+    check(from({4.f, 0.f, 0.f}) < 0.6f && !npcs.agent(lair).striking, "returns to its place");
+    runtime::sendTo(hero(), Vec3{10.f, 0.f, 3.f});
+    live(500);
+    check(hero().nearby.size() == 1 && hero().nearby[0] == "chest", "notices places nearby");
     if (failures) std::cerr << failures << " checks failed\n";
     return failures ? 1 : 0;
 }

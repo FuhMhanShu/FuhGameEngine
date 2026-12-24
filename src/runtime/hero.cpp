@@ -38,7 +38,7 @@ void sendTo(Hero& hero, const std::string& placement, float stop) {
 }
 void sendAgainst(Hero& hero, const std::string& npc) { order(hero, Hero::Order::Fight); hero.target = npc; }
 
-void runHeroes(entity::Registry& registry, const NpcAgents& npcs, const physics::CollisionWorld& collision,
+void runHeroes(entity::Registry& registry, NpcAgents& npcs, const physics::CollisionWorld& collision,
                const LocateHero& locate, float seconds) {
     const NavGrid& grid = npcs.grid();
     std::vector<Strike> blows;
@@ -134,6 +134,20 @@ void runHeroes(entity::Registry& registry, const NpcAgents& npcs, const physics:
         hero.cooldown = hero.interval;
         blows.push_back({close->placement, hero.damage});
     });
+    bool standing = false;
+    registry.each<Hero>([&](entity::Entity, Hero& hero) {
+        hero.nearby.clear();
+        if (!hero.placed || hero.health <= 0.f) return;
+        standing = true;
+        npcs.setPrey(true, hero.feet);
+        if (hero.notice <= 0.f) return;
+        registry.each<PickTarget>([&](entity::Entity, PickTarget& target) {
+            Vec3 at;
+            float yaw = 0.f;
+            if (locate(target.id, at, yaw) && flat(at, hero.feet) <= hero.notice) hero.nearby.push_back(target.id);
+        });
+    });
+    if (!standing) npcs.setPrey(false);
     for (auto& blow : blows) registry.emplace<Strike>(registry.create(), std::move(blow));
 }
 
