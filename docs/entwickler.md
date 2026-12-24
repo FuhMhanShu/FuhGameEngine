@@ -262,7 +262,7 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
 - **Geschosse:** Mit `speed` fliegt ein Geschoss (Modell `projectile`, Flughöhe `arc`) und trifft erst bei der Ankunft. Beim
   Einschlag spielt einmal das Modell `impact`; ohne Modell blitzt es wie bisher.
 - **Fläche:** `splash` trifft alle im Umkreis und zielt dorthin, wo das Ziel dann sein wird. Ohne `splash` folgt das Geschoss
-  seinem Ziel. `minRange` schließt Nahes aus.
+  seinem Ziel. `minRange` schließt Nahes aus, `strongest` nimmt den Gegner mit dem meisten Leben statt des vordersten.
 - **Verlangsamen:** `slow` (Anteil) und `slowSeconds`. Die stärkste Wirkung zählt. Der Player färbt Gebremste blau.
 - **Fernkampf von NPCs:** Mit `SpawnRequest::ranged` bleibt ein NPC stehen, sobald ein `Obstacle` mit `target` und Leben in
   Reichweite ist, und bewirft es, bis es fällt (`Broken`). Dabei spielt `arriveModel`, eine Runde je Wurf, Beginn beim Loslassen.

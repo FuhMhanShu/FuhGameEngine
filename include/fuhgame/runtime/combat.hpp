@@ -32,6 +32,7 @@ struct Attacker {
     float splash = 0.f;   ///< > 0: hits the ground and everyone within this radius; else follows its target
     float slow = 0.f;     ///< 0..1: share of the walking speed it takes away ...
     float slowSeconds = 0.f; ///< ... for so long; does not add up
+    bool strongest = false; ///< takes the one with the most health left, not the one furthest along
     std::string projectile; ///< `Model` in flight, pointing along -Z; its frames loop
     std::string impact;   ///< `Model` played once where it hits
 };
