@@ -7,7 +7,9 @@
 #include "living_landscape.hpp"
 #include "play_weather.hpp"
 #include "town_look.hpp"
+#include <fuhgame/project/field_mesh.hpp>
 #include <fuhglgraphics/procedural/street_materials.hpp>
+#include <fuhglgraphics/procedural/terrain_palette.hpp>
 
 #include <fuhgame/entity/scene_binding.hpp>
 #include <fuhgame/host/desktop.hpp>
@@ -206,6 +208,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     struct { physics::CharacterState state; Vec3 direction{0, 0, -1}; } spawn;
     host::SurfaceTextures surfaces; // wall and roof textures, before everything that draws them
     std::unique_ptr<physics::StreamedScene> streaming;
+    std::deque<fuhgl::render::LodMesh> fields; ///< before the graph is drawn, the entries point here
     std::unique_ptr<host::LivingLandscape> living; ///< only for levels with a "landscape"
     std::unique_ptr<host::TownWater> water;        ///< the same
     std::unique_ptr<host::PlayWeather> weather;    ///< only while a module holds a Daylight
@@ -356,6 +359,24 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 entry.subsurface = 0.03f; // no ink line along the horizon, see comicPlantInk
             }
             for (const auto& at : host::roadTorches(world)) torches.push_back({at, {1.f, 0.55f, 0.22f}, 9.f, 13.f});
+            for (const auto& field : level.world->landscape->fields) { // near: every row, far: a few wide ones
+                const project::GroundHeight ground = [&](float x, float z) { return world.heightAt(x, z); };
+                const project::GroundColour colour = [&](float x, float z) {
+                    const float n = float(world.gridW - 1), size = world.sizeX;
+                    const auto cell = [&](float v) { return std::clamp(int(std::lround((v / size + .5f) * n)), 0, int(n)); };
+                    return fuhglgraphics::procedural::terrainAlbedoAt(world, cell(x), cell(z));
+                };
+                std::vector<fuhgl::render::Mesh> levels(3);
+                const float full = high ? 1.f : .45f;
+                for (std::size_t i = 0; i < levels.size(); ++i) levels[i].setMeshData(project::buildFieldMesh(field, ground, full * (i == 0 ? 1.f : i == 1 ? .45f : .2f), colour));
+                fuhgl::render::LodMesh lod;
+                if (!lod.create(std::move(levels), {70.f, 170.f})) continue;
+                fields.push_back(std::move(lod));
+                auto& entry = graph.root().createChild("field").attach<scene::MeshComponent>().addLodMesh(fields.back());
+                entry.roughness = 0.95f;
+                entry.subsurface = 0.03f; // no ink lines between the rows
+            }
+            if (high) high->setColour(float(level.world->landscape->colour));
             living = std::make_unique<host::LivingLandscape>(world, *level.world->landscape, graph.root(), high != nullptr, places);
         }
         if (!streaming->preload({originX, 0.f, originZ})) { std::cerr << "Chunk preload failed\n"; return 1; }
@@ -1032,6 +1053,31 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     // Module props: one node per placement, showing the frame the module chose.
     struct ShownProp { std::string name; scene::Node* node; scene::MeshEntry* entry; ModelLook* model; };
     std::map<std::string, ShownProp> props;
+    // Scenery of the landscape: stands on the ground, plays its frames in a loop.
+    struct Scenery { scene::MeshEntry* entry; ModelLook* model; float phase; };
+    std::vector<Scenery> scenery;
+    bool sceneryPlaced = false;
+    const auto updateScenery = [&] {
+        if (!sceneryPlaced && level.world && level.world->landscape)
+            for (const auto& item : level.world->landscape->scenery) {
+                auto* model = modelNamed(item.model);
+                if (!model) continue;
+                auto& node = graph.root().createChild("scenery");
+                node.translation = {float(item.x), world.heightAt(float(item.x), float(item.z)), float(item.z)};
+                node.rotation = fromAxisAngle(float(item.turn) * 0.01745329f, {0.f, 1.f, 0.f});
+                auto& component = node.attach<scene::MeshComponent>();
+                addSurface(component, *model);
+                auto& entry = component.addLodMesh(model->frames[0]);
+                if (model->frames.size() > 1) scenery.push_back({&entry, model, float(item.x * 0.37 + item.z * 0.61)});
+            }
+        sceneryPlaced = true;
+        for (auto& item : scenery) {
+            const float time = float(std::fmod(double(ticks) / 60.0 * 8.0 + std::abs(item.phase) * 8.0, double(item.model->frames.size())));
+            const auto& frame = item.model->frames[std::min(std::size_t(time), item.model->frames.size() - 1)];
+            item.entry->mesh = const_cast<fuhgl::render::Mesh*>(&frame.level(0));
+            item.entry->lod = &frame;
+        }
+    };
     const auto updateProps = [&] {
         registry.each<runtime::Prop>([&](entity::Entity, runtime::Prop& prop) {
             auto found = props.find(prop.at);
@@ -1096,6 +1142,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     };
     const auto updateCombat = [&](float seconds) {
         updateProps();
+        updateScenery();
         updateObstacles(seconds);
         for (auto& corpse : corpses) {
             if (corpse.time >= corpse.stay) continue;

@@ -3,8 +3,30 @@
 #include <fuhglgraphics/io/json.hpp>
 
 #include <string>
+#include <vector>
 
 namespace fuhgame::project {
+
+/// A field on the ground of a geo world: a turned rectangle that follows the terrain.
+struct LevelField {
+    /// "strips" (narrow strips with different crops), "wheat", "rye", "plough", "stubble", "cabbage", "flax" or "flowers"
+    std::string crop = "strips";
+    double x = 0, z = 0;              ///< middle, world units
+    double width = 40, length = 60;   ///< 4..200; furrows run along the length
+    double turn = 0;                  ///< degrees around the vertical axis, 0 = length along Z
+    int seed = 1;                     ///< crops of the strips, 0..100000
+    bool operator==(const LevelField& o) const noexcept {
+        return crop == o.crop && x == o.x && z == o.z && width == o.width && length == o.length && turn == o.turn && seed == o.seed;
+    }
+};
+
+/// A model that only decorates: a farmhouse, a cow. It stands on the ground, has no collision and,
+/// unlike a placement, does not count for the ways of NPCs. Several frames play in a loop.
+struct LevelScenery {
+    std::string model;                ///< `runtime::Model` of a native module or mesh of the project
+    double x = 0, z = 0, turn = 0;    ///< world units, degrees
+    bool operator==(const LevelScenery& o) const noexcept { return model == o.model && x == o.x && z == o.z && turn == o.turn; }
+};
 
 /// How densely a geo world is planted and what lives in it. Optional member "landscape" of a
 /// geo "world"; absent = the sparse defaults of the world generator, no textures, no life.
@@ -20,11 +42,14 @@ struct LevelLandscape {
     double wind = 4;            ///< m/s; bends plants and drives leaves, 0..30
     double windDirection = 45;  ///< degrees the wind blows toward, 0 = +Z, -360..360
     bool life = true;           ///< birds, insects, fireflies, drifting leaves
+    double colour = 1;          ///< strength of all colours in the picture "high", 0.5..2
+    std::vector<LevelField> fields;     ///< at most 128
+    std::vector<LevelScenery> scenery;  ///< at most 1024
     bool valid() const noexcept;
     bool operator==(const LevelLandscape& o) const noexcept {
         return era == o.era && trees == o.trees && bushes == o.bushes && treeSpacing == o.treeSpacing && treeSize == o.treeSize &&
                variants == o.variants && grass == o.grass && clearRadius == o.clearRadius && wind == o.wind &&
-               windDirection == o.windDirection && life == o.life;
+               windDirection == o.windDirection && life == o.life && colour == o.colour && fields == o.fields && scenery == o.scenery;
     }
 };
 

@@ -30,6 +30,8 @@ public:
     void setDaylight(float brightness, fuhgl::math::Vec3 rim) { daylight_ = brightness; renderer_.comicRimColor = rim * comic_; }
     /// Wind that bends the plants: m/s and the direction it blows toward (radians, 0 = +Z).
     void setWind(float speed, float direction) { renderer_.vegetationWind.speed = speed; renderer_.vegetationWind.direction = direction; }
+    /// Strength of all colours of the next pictures, 1 = as set by the comic look.
+    void setColour(float strength) { renderer_.comicSaturation = (1.f + 0.27f * comic_) * strength; }
     /// Renders `frame` and copies the picture into `target` (null = the window).
     void render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuffer* target);
 

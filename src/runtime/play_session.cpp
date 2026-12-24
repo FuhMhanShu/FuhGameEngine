@@ -1,5 +1,6 @@
 #include <fuhgame/runtime/play_session.hpp>
 #include <fuhgame/physics/chunk_collision.hpp>
+#include <fuhgame/project/field_mesh.hpp>
 #include <fuhgame/project/level_world.hpp>
 #include <fuhglgraphics/world/streaming.hpp>
 
@@ -62,6 +63,7 @@ bool buildPlayWorld(const std::filesystem::path& root, const project::Manifest& 
                 places.push_back({float(at[0]), float(at[1]), float(at[2])});
             }
             project::clearLandscape(output, places, float(level.world->landscape->clearRadius));
+            project::clearLandscape(output, project::farmedPlaces(*level.world->landscape), 5.f);
         }
         return true;
     }
