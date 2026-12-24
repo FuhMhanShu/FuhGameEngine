@@ -134,6 +134,7 @@ dem Raspberry Pi wurde noch nicht gemessen.
 
 ## Modelle aus Spielmodulen
 
+Einzelbilder und Mauerteile unter 2.000 Dreiecken bleiben ganz: Bei wenigen großen Flächen fehlt sonst sichtbar etwas.
 Der Player lädt jedes `runtime::Model` eines Moduls mit drei Detailstufen (`makeLodMesh`,
 Verhältnis 0,5, mit Detailschutz). Siehe [Entwickler-Doku](../entwickler.md). Nicht im Editor-Play.
 
