@@ -98,6 +98,20 @@ int main() {
     frost.at = "slot"; frost.range = 16.f; frost.damage = 1.f; frost.interval = 1.f; frost.speed = 30.f; frost.slow = 0.5f; frost.slowSeconds = 3.f;
     run(90);
     check(npcs.agent(first).health == 9.f && npcs.agent(next).health == 9.f, "one hit each");
+    {
+        // Both in range: the one further along by default, the healthier one on request.
+        entity::Registry two;
+        const auto mage = two.create();
+        two.emplace<runtime::Attacker>(mage, runtime::Attacker{"slot", 16.f, 1.f, 60.f, 0.f});
+        const float a1 = npcs.agent(first).health, b1 = npcs.agent(next).health;
+        npcs.setHealth(next, b1 + 5.f);
+        runtime::runAttacks(two, npcs, locate, 1.f / 60.f, shots);
+        check(npcs.agent(first).health == a1 - 1.f && npcs.agent(next).health == b1 + 5.f, "aims at the first by default");
+        two.get<runtime::Attacker>(mage)->strongest = true;
+        two.get<runtime::Attacker>(mage)->cooldown = 0.f;
+        runtime::runAttacks(two, npcs, locate, 1.f / 60.f, shots);
+        check(npcs.agent(first).health == a1 - 1.f && npcs.agent(next).health == b1 + 4.f, "aims at the strongest on request");
+    }
     const float before = npcs.agent(first).feet.z;
     registry.destroy(tower);
     run(60);

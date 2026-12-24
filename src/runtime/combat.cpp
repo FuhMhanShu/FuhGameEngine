@@ -91,6 +91,7 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
         if (attacker.cooldown > 0.f || !locate(attacker.at, from)) return;
         std::size_t best = npcs.count(), leg = 0;
         float left = 0.f;
+        float health = 0.f;
         bool fresh = false; // not slowed yet; only counts for attackers that slow
         for (std::size_t i = 0; i < npcs.count(); ++i) {
             const auto& agent = npcs.agent(i);
@@ -98,11 +99,13 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
             if (agent.removed || agent.health <= 0.f || distance > attacker.range || distance < attacker.minRange) continue;
             const float rest = agent.routeLeg < agent.route.size() ? flat(agent.feet, agent.route[agent.routeLeg]) : 0.f;
             const bool unslowed = attacker.slow > 0.f && agent.slowLeft <= 0.f;
-            const bool ahead = agent.routeLeg > leg || (agent.routeLeg == leg && rest < left);
+            const bool first = agent.routeLeg > leg || (agent.routeLeg == leg && rest < left);
+            const bool ahead = attacker.strongest && agent.health != health ? agent.health > health : first;
             if (best == npcs.count() || (unslowed != fresh ? unslowed : ahead)) {
                 best = i;
                 leg = agent.routeLeg;
                 left = rest;
+                health = agent.health;
                 fresh = unslowed;
             }
         }
