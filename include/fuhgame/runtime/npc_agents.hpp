@@ -39,30 +39,32 @@ public:
     int width() const noexcept { return width_; }
     int depth() const noexcept { return depth_; }
     std::size_t walkableCount() const noexcept { return walkable_; }
-    bool walkable(int x, int z) const noexcept;
+    /// With `friendly` the passages that obstacles keep for friends are open too.
+    bool walkable(int x, int z, bool friendly = false) const noexcept;
     /// Ground height of a walkable cell.
     float ground(int x, int z) const noexcept;
     /// Cell under a position (false outside the grid).
     bool cellAt(fuhgl::math::Vec3 position, int& x, int& z) const noexcept;
     /// Nearest walkable cell within `rings` cells of a position.
-    bool nearestWalkable(fuhgl::math::Vec3 position, int rings, int& x, int& z) const noexcept;
+    bool nearestWalkable(fuhgl::math::Vec3 position, int rings, int& x, int& z, bool friendly = false) const noexcept;
     fuhgl::math::Vec3 center(int x, int z) const noexcept;
     /// Linked to neighbour `direction` (0..7: +X, +X+Z, +Z, -X+Z, -X, -X-Z, -Z, +X-Z).
-    bool linked(int x, int z, int direction) const noexcept;
+    bool linked(int x, int z, int direction, bool friendly = false) const noexcept;
 
     /// A* with diagonal steps, then straightened where the grid allows. The
     /// path runs from the cell of `from` to the cell of `to` (both snapped to
     /// the nearest walkable cell within 4 cells); false when there is none or
     /// more than `maxExpanded` cells would be searched.
     bool findPath(fuhgl::math::Vec3 from, fuhgl::math::Vec3 to, std::vector<fuhgl::math::Vec3>& path,
-                  std::size_t maxExpanded = 12000) const;
+                  std::size_t maxExpanded = 12000, bool friendly = false) const;
 
     /// A turned box on the ground (X/Z half sizes, `turn` in radians around Y as for scene nodes)
     /// that closes its cells, grown by the body radius of build(). Replaces the one with this name.
     /// `toll` > 0: walkers with a field may break through, which counts as that many metres of way.
     /// `gap` > 0 leaves a passage of that half width free in the middle: an open gate.
+    /// `friendGap` is the same for friends only: a closed gate lets the hero through.
     void setObstacle(const std::string& name, fuhgl::math::Vec3 center, float halfX, float halfZ, float turn, float toll = 0.f,
-                     float gap = 0.f);
+                     float gap = 0.f, float friendGap = 0.f);
     void removeObstacle(const std::string& name);
     /// Changes with every obstacle: earlier paths and fields are out of date.
     std::size_t revision() const noexcept { return revision_; }
@@ -77,7 +79,9 @@ public:
     bool followField(fuhgl::math::Vec3 from, const Field& field, std::vector<fuhgl::math::Vec3>& path,
                      std::string* block = nullptr) const;
     /// True in the water of a river or lake and inside an obstacle: no walker may ever get there.
-    bool forbidden(fuhgl::math::Vec3 position) const noexcept;
+    bool forbidden(fuhgl::math::Vec3 position, bool friendly = false) const noexcept;
+    /// Height of the ground a walker at `feet` stands on: a short ray first, the grid cell otherwise.
+    float follow(const physics::CollisionWorld& collision, fuhgl::math::Vec3 feet) const;
     /// True when a walker gets from one place to the other in a straight line.
     bool clearLine(fuhgl::math::Vec3 from, fuhgl::math::Vec3 to) const noexcept;
     /// Direction from `from` straight onto the long side of an obstacle.
@@ -86,8 +90,8 @@ public:
     fuhgl::math::Vec3 besidePoint(const std::string& name, fuhgl::math::Vec3 from, float share) const;
 
 private:
-    void straighten(const std::vector<std::uint32_t>& cells, std::vector<fuhgl::math::Vec3>& path) const;
-    bool straight(int ax, int az, int bx, int bz) const noexcept;
+    void straighten(const std::vector<std::uint32_t>& cells, std::vector<fuhgl::math::Vec3>& path, bool friendly = false) const;
+    bool straight(int ax, int az, int bx, int bz, bool friendly = false) const noexcept;
     std::size_t index(int x, int z) const noexcept { return std::size_t(z) * std::size_t(width_) + std::size_t(x); }
     fuhgl::math::Vec2 origin_{};
     int width_ = 0, depth_ = 0;
@@ -97,8 +101,9 @@ private:
     std::vector<std::uint8_t> open_;  ///< 1 = walkable
     struct Obstacle {
         fuhgl::math::Vec3 center{};
-        float halfX = 0.f, halfZ = 0.f, turn = 0.f, toll = 0.f, gap = 0.f;
+        float halfX = 0.f, halfZ = 0.f, turn = 0.f, toll = 0.f, gap = 0.f, friendGap = 0.f;
         std::vector<std::uint32_t> cells; ///< closed by it
+        std::vector<std::uint32_t> passage; ///< of these, open for friends
     };
     void updateOwners();
     /// Like linked(), but through obstacles that can be broken; adds their toll when entering one.
@@ -108,6 +113,8 @@ private:
     std::vector<std::uint8_t> solid_;    ///< 1 = an obstacle without toll
     std::vector<std::uint8_t> wet_;    ///< 1 = ground below the water of a river or lake
     std::vector<std::uint8_t> closed_; ///< number of obstacles on a cell
+    std::vector<std::uint8_t> friends_; ///< of these, how many let friends through
+    bool shut(std::size_t at, bool friendly) const noexcept { return closed_[at] > (friendly ? friends_[at] : 0); }
     float radius_ = 0.f;
     std::size_t revision_ = 0;
 };
@@ -207,7 +214,7 @@ public:
     const NavGrid& grid() const noexcept { return grid_; }
     /// Obstacles that come and go while the game runs, see NavGrid. Walkers plan again at once.
     void setObstacle(const std::string& name, fuhgl::math::Vec3 center, float halfX, float halfZ, float turn, float toll = 0.f,
-                     float gap = 0.f);
+                     float gap = 0.f, float friendGap = 0.f);
     void removeObstacle(const std::string& name);
     /// The way a walker would take along `route` from `from`; false when a goal cannot be reached.
     bool routePath(fuhgl::math::Vec3 from, const std::vector<fuhgl::math::Vec3>& route, std::vector<fuhgl::math::Vec3>& path);

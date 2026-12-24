@@ -128,6 +128,7 @@ struct Obstacle {
     float detour = 10000.f; ///< default: only when no free way is left
     bool target = false;    ///< NPCs with a `RangedAttack` throw at it while it has health
     float gap = 0.f;        ///< half width of a free passage in its middle, e.g. an open gate
+    float friendGap = 0.f;  ///< the same for a `Hero` only: he slips through a closed gate
 };
 
 /// Created when an `Obstacle` lost its last health. The module destroys it and its obstacle.

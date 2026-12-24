@@ -23,7 +23,7 @@ public:
     std::vector<std::string> update(entity::Registry& registry, NpcAgents& npcs, const Locate& locate, float seconds);
 
 private:
-    struct Barrier { float halfX, halfZ, health, detour, gap; bool broken = false; };
+    struct Barrier { float halfX, halfZ, health, detour, gap, friendGap; bool broken = false; };
     std::map<std::string, Barrier> known_; ///< by placement
 };
 

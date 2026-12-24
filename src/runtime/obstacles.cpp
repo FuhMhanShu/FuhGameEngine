@@ -23,7 +23,7 @@ std::vector<std::string> Obstacles::update(entity::Registry& registry, NpcAgents
             fallen.push_back(obstacle.at);
             broken = true;
         }
-        wanted[obstacle.at] = {obstacle.halfX, obstacle.halfZ, obstacle.health, obstacle.detour, obstacle.gap, broken};
+        wanted[obstacle.at] = {obstacle.halfX, obstacle.halfZ, obstacle.health, obstacle.detour, obstacle.gap, obstacle.friendGap, broken};
     });
     for (const auto& at : fallen) registry.emplace<Broken>(registry.create(), Broken{at});
     for (const auto& [at, barrier] : known_)
@@ -35,7 +35,7 @@ std::vector<std::string> Obstacles::update(entity::Registry& registry, NpcAgents
             continue;
         }
         const bool same = known != known_.end() && known->second.halfX == barrier.halfX && known->second.halfZ == barrier.halfZ &&
-                          known->second.detour == barrier.detour && known->second.gap == barrier.gap;
+                          known->second.detour == barrier.detour && known->second.gap == barrier.gap && known->second.friendGap == barrier.friendGap;
         // The way is weighed again once nobody strikes any more, not with every blow.
         if (same && !known->second.broken && (barrier.health == known->second.health || !hits.empty())) {
             barrier.health = known->second.health;
@@ -45,7 +45,7 @@ std::vector<std::string> Obstacles::update(entity::Registry& registry, NpcAgents
         float yaw = 0.f;
         if (locate(at, center, yaw))
             npcs.setObstacle(at, center, barrier.halfX, barrier.halfZ, yaw,
-                             barrier.health > 0.f ? barrier.detour + 0.05f * barrier.health : 0.f, barrier.gap);
+                             barrier.health > 0.f ? barrier.detour + 0.05f * barrier.health : 0.f, barrier.gap, barrier.friendGap);
     }
     known_ = std::move(wanted);
     return fallen;

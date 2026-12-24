@@ -31,6 +31,8 @@
 #include <fuhgame/runtime/spawn.hpp>
 #include <fuhgl/render/simplify.hpp>
 #include <fuhgame/runtime/strategy_view.hpp>
+#include <fuhgame/runtime/hero.hpp>
+#include <fuhgame/runtime/module_scene.hpp>
 #include <fuhgame/runtime/effect_particle_renderer.hpp>
 #include <fuhgame/runtime/play_menu.hpp>
 #include <fuhgame/runtime/play_session.hpp>
@@ -58,6 +60,7 @@ using namespace fuhgame;
 namespace scene = fuhglgraphics::scene;
 
 bool plainPicture = false; // --no-hud: pictures for documentation
+int pictureWidth = 960, pictureHeight = 540; // --size: of the window and of screenshots
 
 
 struct Motion { float verticalVelocity = 0.f; bool grounded = true; };
@@ -639,7 +642,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     playerMesh.setMeshData(runtime::PlayObjects::characterMesh(settings, objects.bodies().usingBullet()));
     auto& playerNode = graph.root().createChild("player");
     playerNode.translation = spawn.state.feet;
-    playerNode.attach<scene::MeshComponent>().addMesh(&playerMesh).localOffset = translate({0.f, settings.height * 0.5f, 0.f});
+    auto& playerEntry = playerNode.attach<scene::MeshComponent>().addMesh(&playerMesh);
+    playerEntry.localOffset = translate({0.f, settings.height * 0.5f, 0.f});
     const auto player = registry.create();
     if (!bindings.bind(player, playerNode) || !registry.emplace<Motion>(player, Motion{})) return 1;
     std::uint64_t ticks = 0;
@@ -750,6 +754,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     // TD-03: a module's StrategyView switches to a free camera; Tab toggles back to the figure.
     runtime::StrategyCamera strategy;
     bool hasStrategy = false, figureView = false;
+    bool followHero = false; ///< the strategy camera stays with the hero
+    const auto heroOf = [&] {
+        runtime::Hero* found = nullptr;
+        registry.each<runtime::Hero>([&](entity::Entity, runtime::Hero& hero) { found = &hero; });
+        return found;
+    };
     const auto strategic = [&] { return hasStrategy && !figureView; };
     float wheel = 0.f;
     bool turning = false; ///< right mouse button held: turn and tilt the strategy camera
@@ -788,8 +798,17 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     const auto click = [&](float x, float y, float aspect) {
         const auto spheres = pickSpheres();
         selected = runtime::pick(strategy.eye(), strategy.rayDirection(x, y, aspect), spheres);
-        const auto event = registry.create();
-        registry.emplace<runtime::Picked>(event, runtime::Picked{selected});
+        runtime::Picked picked{selected};
+        if (selected.empty() && heroOf()) { // an order for the hero
+            const Vec3 from = strategy.eye(), way = strategy.rayDirection(x, y, aspect);
+            picked.npc = runtime::pickNpc(npcs, from, way);
+            physics::RayHit hit;
+            if (picked.npc.empty() && collision.raycast(from, from + way * 800.f, hit, physics::terrainLayer | physics::staticLayer)) {
+                picked.ground = true;
+                picked.at = hit.position;
+            }
+        }
+        registry.emplace<runtime::Picked>(registry.create(), std::move(picked));
         paintTargets();
     };
     const auto menuScale = [&] { return std::max(1.f, float(window.framebufferHeight()) / 540.f); };
@@ -841,7 +860,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             const std::string name = std::string("key.") + char('a' + int(key) - int(fuhgl::Key::A));
             registry.emplace<runtime::Command>(event, runtime::Command{name});
         }
-        if (action == fuhgl::Action::Press && key == fuhgl::Key::Tab && hasStrategy) figureView = !figureView;
+        if (action == fuhgl::Action::Press && key == fuhgl::Key::Tab && hasStrategy) (heroOf() ? followHero : figureView) ^= true;
         if (action == fuhgl::Action::Press && key == fuhgl::Key::C && strategic()) strategy.toggleOverview();
         if (action == fuhgl::Action::Press && key == fuhgl::Key::Escape) {
             for (auto k : {fuhgl::Key::W, fuhgl::Key::A, fuhgl::Key::S, fuhgl::Key::D}) camera.onKey(k, fuhgl::Action::Release);
@@ -1194,6 +1213,43 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (!arrows.indices.empty()) previewMesh.setMeshData(arrows);
         preview->mesh = arrows.indices.empty() ? nullptr : &previewMesh;
     };
+    // The hero: his figure, a ring under him and a mark where he was sent.
+    struct HeroLook { scene::Node *node = nullptr, *goal = nullptr; scene::MeshEntry *entry = nullptr, *ring = nullptr, *mark = nullptr; std::string model; fuhgl::render::Mesh disc; } heroLook;
+    const auto showHero = [&] {
+        const auto* hero = heroOf();
+        runtime::ModelVisual visual;
+        auto* model = hero && runtime::heroVisual(*hero, visual) ? modelNamed(visual.model) : nullptr;
+        if (!model) { if (heroLook.node) heroLook.entry->mesh = heroLook.ring->mesh = heroLook.mark->mesh = nullptr; return; }
+        if (!heroLook.node) {
+            playerEntry.mesh = nullptr; // the engine's own figure makes room, its physics go on
+            heroLook.node = &graph.root().createChild("hero");
+            heroLook.entry = &heroLook.node->attach<scene::MeshComponent>().addLodMesh(model->frames[0]);
+            physics::BodySettings disc;
+            disc.shape = physics::BodyShape::Cylinder;
+            disc.halfExtents = {0.6f, 0.05f, 0.6f};
+            heroLook.disc.setMeshData(runtime::PlayObjects::bodyMesh(disc, {0.9f, 0.68f, 0.15f}));
+            const auto addDisc = [&](scene::Node& node) {
+                auto& entry = node.attach<scene::MeshComponent>().addMesh(&heroLook.disc);
+                entry.castShadow = false;
+                entry.emissive = {0.3f, 0.2f, 0.03f};
+                return &entry;
+            };
+            heroLook.ring = addDisc(heroLook.node->createChild("ring"));
+            heroLook.goal = &graph.root().createChild("hero-goal");
+            heroLook.goal->scale = {0.5f, 1.f, 0.5f};
+            heroLook.mark = addDisc(*heroLook.goal);
+        }
+        if (heroLook.model != visual.model) { dressFigure(*heroLook.entry, *model); heroLook.model = visual.model; }
+        const auto& frame = model->frames[runtime::visualFrame(visual, model->frames.size(), model->stride)];
+        heroLook.entry->mesh = const_cast<fuhgl::render::Mesh*>(&frame.level(0));
+        heroLook.entry->lod = &frame;
+        heroLook.node->translation = visual.position;
+        heroLook.node->rotation = fromAxisAngle(visual.yaw, {0.f, 1.f, 0.f});
+        heroLook.ring->mesh = hero->health > 0.f ? &heroLook.disc : nullptr;
+        const bool sent = !hero->done && !hero->path.empty();
+        heroLook.mark->mesh = sent ? &heroLook.disc : nullptr;
+        if (sent) heroLook.goal->translation = hero->path.back();
+    };
     const auto updateCombat = [&](float seconds) {
         updateProps();
         updateScenery();
@@ -1264,6 +1320,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         runtime::applyChanges(registry, npcs);
         impacts.clear();
         moduleBodies.update(registry, npcs, collision, locateTurned, seconds, impacts);
+        runtime::runHeroes(registry, npcs, collision, locateTurned, seconds);
+        showHero();
         runtime::runThrowers(registry, npcs, throwers, locate, seconds, &thrown);
         runtime::runAttacks(registry, npcs, locate, seconds, shots, &impacts);
         std::size_t flying = 0;
@@ -1355,7 +1413,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (!strategic()) return;
         const auto axis = [&](fuhgl::Key plus, fuhgl::Key minus) { return float(camera.isDown(plus)) - float(camera.isDown(minus)); };
         const float step = strategy.distance() * 0.8f * seconds;
-        strategy.pan(axis(fuhgl::Key::D, fuhgl::Key::A) * step, axis(fuhgl::Key::W, fuhgl::Key::S) * step);
+        const float right = axis(fuhgl::Key::D, fuhgl::Key::A) * step, forward = axis(fuhgl::Key::W, fuhgl::Key::S) * step;
+        if (right != 0.f || forward != 0.f) followHero = false;
+        strategy.pan(right, forward);
+        if (const auto* hero = followHero ? heroOf() : nullptr; hero && hero->placed) strategy.approach(hero->feet, std::min(1.f, 6.f * seconds));
         strategy.rotate(axis(fuhgl::Key::E, fuhgl::Key::Q) * 1.5f * seconds);
         strategy.tilt(axis(fuhgl::Key::PageDown, fuhgl::Key::PageUp) * 0.7f * seconds);
         strategy.zoom(wheel);
@@ -1411,6 +1472,20 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     for (int tick = 0; tick < ticks && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
                     continue;
                 }
+                if (wanted.rfind("until:", 0) == 0) { // until:TEXT:TICKS lets it run until the module's HUD shows TEXT ("_" = blank)
+                    const auto colon = wanted.rfind(':');
+                    auto text = wanted.substr(6, colon > 6 ? colon - 6 : 0);
+                    std::replace(text.begin(), text.end(), '_', ' ');
+                    const int ticks = std::clamp(std::atoi(wanted.c_str() + colon + 1), 1, 100000);
+                    const auto shown = [&] {
+                        const auto& lines = nativeModules.hudLines();
+                        return std::any_of(lines.begin(), lines.end(), [&](const std::string& line) { return line.find(text) != std::string::npos; });
+                    };
+                    int tick = 0;
+                    while (tick < ticks && !failed && !shown()) { application.advanceGameplay(16'666'667ns, update); ++tick; }
+                    if (!shown()) std::cout << "Never shown: " << text << '\n';
+                    continue;
+                }
                 if (wanted.rfind("key:", 0) == 0) { // a letter key press
                     const auto event = registry.create();
                     registry.emplace<runtime::Command>(event, runtime::Command{"key." + wanted.substr(4)});
@@ -1439,6 +1514,29 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     float tilt = 55.f, turn = 0.f, fov = 45.f;
                     std::sscanf(wanted.c_str() + 5, "%f/%f/%f", &tilt, &turn, &fov);
                     strategy.setAngles(tilt, turn, fov);
+                    continue;
+                }
+                if (wanted.rfind("go:", 0) == 0) { // go:X/Z clicks on the ground there, go:foe on the NPC nearest to the hero
+                    const auto slash = wanted.find('/');
+                    auto* hero = heroOf();
+                    Vec3 at{};
+                    if (slash != std::string::npos) {
+                        at = {float(std::atof(wanted.c_str() + 3)), 0.f, float(std::atof(wanted.c_str() + slash + 1))};
+                        at.y = world.heightAt(at.x, at.z);
+                    }
+                    runtime::Picked picked;
+                    float nearest = 1e30f;
+                    if (hero && slash == std::string::npos)
+                        for (std::size_t i = 0; i < npcs.count(); ++i)
+                            if (const auto& agent = npcs.agent(i); !agent.removed && agent.health > 0.f && length(agent.feet - hero->feet) < nearest) {
+                                nearest = length(agent.feet - hero->feet);
+                                picked.npc = agent.placement;
+                            }
+                    picked.ground = slash != std::string::npos;
+                    picked.at = at;
+                    std::cout << "Sent to: " << (picked.ground ? wanted.substr(3) : picked.npc.empty() ? "nobody" : picked.npc) << '\n';
+                    registry.emplace<runtime::Picked>(registry.create(), std::move(picked));
+                    for (int tick = 0; tick < 3 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
                     continue;
                 }
                 float x = 0.f, y = 0.f;
@@ -1485,7 +1583,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     runtime::PlayHud hud;
     if (!hud.create()) { std::cerr << "Cannot create the HUD\n"; return 1; }
     DepthProbe probe;
-    if (once && !probe.create(960, 540)) return 1;
+    if (once && !probe.create(pictureWidth, pictureHeight)) return 1;
     scene::FrameData frame;
     float windowGlow = -1.f;
     std::size_t windowRevision = 0;
@@ -1600,8 +1698,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         if (once) {
             // The high path copies colour only, its depth stays in the G-buffer.
-            rendered = (high || probe.hasDepth(960, 540)) && frame.view.items.size() > 2 &&
-                (screenshot.empty() || probe.save(screenshot, 960, 540));
+            rendered = (high || probe.hasDepth(pictureWidth, pictureHeight)) && frame.view.items.size() > 2 &&
+                (screenshot.empty() || probe.save(screenshot, pictureWidth, pictureHeight));
             window.setShouldClose(true);
         }
     });
@@ -1617,6 +1715,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     if (once && nativeModules.active())
         std::cout << "Spawned " << spawned << ", removed " << despawned << ", NPCs present " << npcs.present() << '\n'
                       << "NPC steps into water or walls: " << npcs.trespasses() << '\n';
+        if (const auto* hero = heroOf())
+            std::cout << "Hero at " << hero->feet.x << ' ' << hero->feet.z << ", health " << hero->health << ", walked " << hero->walked
+                      << (hero->failed ? ", found no way" : "") << '\n';
     if (once)
         if (const auto lives = logic.value("game.lives")) std::cout << "Variable game.lives = " << *lives << '\n';
     if (once) for (const auto& line : nativeModules.hudLines()) std::cout << "Native HUD: " << line << '\n';
@@ -1656,6 +1757,12 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
             objectLods = value[0] - '0';
         }
         else if (argument == "--no-hud") plainPicture = true;
+        else if (argument == "--size" && index + 1 < argc) {
+            if (std::sscanf(argv[++index], "%dx%d", &pictureWidth, &pictureHeight) != 2 || pictureWidth < 320 || pictureHeight < 180 || pictureWidth > 7680 || pictureHeight > 4320) {
+                std::cerr << "--size needs WIDTHxHEIGHT, e.g. 1600x900\n";
+                return 1;
+            }
+        }
         else if (argument == "--effect-cache") useImportedEffectCache = true;
         else if (argument == "--effect-replay") replayEffectPreview = true;
         else if (argument == "--screenshot" && index + 1 < argc) { once = true; screenshot = argv[++index]; }
@@ -1689,7 +1796,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     if (badArguments || (!menuShot.empty() && !once) || (replayEffectPreview && (!once || previews.empty())))
         badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--benchmark FRAMES] [--effect-cache] [--once] [--screenshot FILE.ppm] [--no-hud] [--menu title|pause] [--level ID] [--pick ID] [--ticks N] [--effect ASSET X Y Z] [--effect-replay]\n"
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--benchmark FRAMES] [--effect-cache] [--once] [--screenshot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause] [--level ID] [--pick ID] [--ticks N] [--effect ASSET X Y Z] [--effect-replay]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.
@@ -1768,14 +1875,14 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     if (!prepare(firstLevel, *current)) return 1;
 
     fuhgame::Application application;
-    if (!application.open(manifest.name, 960, 540, error)) { std::cerr << error << '\n'; return 1; }
+    if (!application.open(manifest.name, pictureWidth, pictureHeight, error)) { std::cerr << error << '\n'; return 1; }
     // R restarts the game: everything but the window is built again, from the start level.
     // F9 loads the quick save (F5) the same way: a fresh run of its level, then the saved state.
     // A rule's level_load builds the target level and keeps the game state.
     std::unique_ptr<HighQuality> high;
     if (highQuality) {
         high = std::make_unique<HighQuality>();
-        if (!high->create(960, 540, comic, error)) {
+        if (!high->create(pictureWidth, pictureHeight, comic, error)) {
             std::cout << "High quality not available (" << error << "), using standard\n";
             high.reset();
         }

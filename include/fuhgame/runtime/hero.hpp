@@ -1,0 +1,71 @@
+#pragma once
+
+/// @file hero.hpp
+/// @brief A figure the player commands from the strategy camera: it walks where it is sent, fights
+/// and gets hurt. The module owns it and gives orders, the host moves and draws it. GL-free.
+
+#include <fuhgame/entity/registry.hpp>
+#include <fuhgame/physics/collision_world.hpp>
+#include <fuhgame/runtime/npc_agents.hpp>
+
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace fuhgame::runtime {
+
+/// A module's own entity. One per level.
+struct Hero {
+    std::string at;       ///< placement where he appears
+    std::string model;    ///< `Model` while walking; its first frame stands when there is no `idleModel`
+    std::string idleModel, attackModel; ///< one round of `attackModel` per blow
+    std::string deathModel; ///< stays at its last frame while he lies on the ground
+    float speed = 5.f;    ///< metres per second
+    float health = 10.f;  ///< the host lowers it; at 0 he lies down until the module sets `placed` to false
+    float damage = 1.f, interval = 1.f; ///< of one blow, seconds between two
+    float reach = 1.6f;   ///< metres to an NPC he can hit
+    float touch = 1.2f;   ///< NPCs this close hurt him with their `strength`
+
+    float guard = 0.f;    ///< without an order he goes for NPCs this close to where he was left, then returns
+
+    /// The order. Set `kind` together with its value and `done` to false.
+    enum class Order { Stay, Ground, Place, Fight };
+    Order order = Order::Stay;
+    fuhgl::math::Vec3 point{}; ///< Ground
+    std::string target;        ///< Place: placement; Fight: NPC
+    float stop = 2.f;          ///< Place: metres from it that count as there
+    bool done = true;          ///< set by the host: arrived, or nobody left to fight
+    bool failed = false;       ///< with `done`: there is no way
+
+    // Written by the host.
+    bool placed = false;       ///< false: appears at `at` in the next tick, with no order
+    fuhgl::math::Vec3 feet{};
+    float yaw = 0.f;
+    fuhgl::math::Vec3 post{};  ///< where his last order ended
+    bool walking = false;
+    std::string striking;      ///< NPC he fights right now
+    float cooldown = 0.f;      ///< seconds until the next blow
+    float walked = 0.f;        ///< metres, for the walk cycle
+    float time = 0.f;          ///< seconds since he appeared or, lying, since he fell
+    std::vector<fuhgl::math::Vec3> path;
+    std::size_t next = 0;
+    std::size_t revision = 0;  ///< of the grid, when the path was planned
+    int replan = 0;
+};
+
+/// Sends him; the earlier order is dropped.
+void sendTo(Hero& hero, fuhgl::math::Vec3 ground);
+void sendTo(Hero& hero, const std::string& placement, float stop = 2.f);
+void sendAgainst(Hero& hero, const std::string& npc);
+
+/// One fixed tick for every Hero: walk, strike, get hurt. Call before runAttacks(), which carries out
+/// his blows (`Strike`). When not walking on an order he strikes whoever comes within reach (see `guard`).
+/// He uses the NPCs' grid but passes closed gates (`Obstacle::friendGap`).
+using LocateHero = std::function<bool(const std::string&, fuhgl::math::Vec3& position, float& yaw)>;
+void runHeroes(entity::Registry& registry, const NpcAgents& npcs, const physics::CollisionWorld& collision,
+               const LocateHero& locate, float seconds);
+
+/// The present NPC whose body the ray passes closest; empty when none. For clicks.
+std::string pickNpc(const NpcAgents& npcs, fuhgl::math::Vec3 origin, fuhgl::math::Vec3 direction);
+
+} // namespace fuhgame::runtime
