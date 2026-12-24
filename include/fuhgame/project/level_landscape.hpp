@@ -2,6 +2,7 @@
 
 #include <fuhglgraphics/io/json.hpp>
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,13 @@ struct LevelField {
     bool operator==(const LevelField& o) const noexcept {
         return crop == o.crop && x == o.x && z == o.z && width == o.width && length == o.length && turn == o.turn && seed == o.seed;
     }
+};
+
+/// A dirt track with wheel ruts over the fields. Only drawn: it does not change the ways of NPCs.
+struct LevelPath {
+    double width = 2.6;                            ///< 0.6..8
+    std::vector<std::array<double, 2>> points;     ///< 2..256 points X/Z, rounded when drawn
+    bool operator==(const LevelPath& o) const noexcept { return width == o.width && points == o.points; }
 };
 
 /// A model that only decorates: a farmhouse, a cow. It stands on the ground, has no collision and,
@@ -44,12 +52,13 @@ struct LevelLandscape {
     bool life = true;           ///< birds, insects, fireflies, drifting leaves
     double colour = 1;          ///< strength of all colours in the picture "high", 0.5..2
     std::vector<LevelField> fields;     ///< at most 128
+    std::vector<LevelPath> paths;       ///< at most 128
     std::vector<LevelScenery> scenery;  ///< at most 1024
     bool valid() const noexcept;
     bool operator==(const LevelLandscape& o) const noexcept {
         return era == o.era && trees == o.trees && bushes == o.bushes && treeSpacing == o.treeSpacing && treeSize == o.treeSize &&
                variants == o.variants && grass == o.grass && clearRadius == o.clearRadius && wind == o.wind &&
-               windDirection == o.windDirection && life == o.life && colour == o.colour && fields == o.fields && scenery == o.scenery;
+               windDirection == o.windDirection && life == o.life && colour == o.colour && fields == o.fields && paths == o.paths && scenery == o.scenery;
     }
 };
 

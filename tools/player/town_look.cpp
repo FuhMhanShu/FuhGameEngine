@@ -1,6 +1,7 @@
 #include "town_look.hpp"
 
 #include <algorithm>
+#include <numeric>
 #include <array>
 #include <cmath>
 #include <map>
@@ -316,11 +317,15 @@ void appendTownLamps(std::vector<TownLamp> lamps, const Vec3& focus, float day, 
     const auto count = std::min(lamps.size(), maxLamps);
     std::partial_sort(lamps.begin(), lamps.begin() + std::ptrdiff_t(count), lamps.end(), [&](const TownLamp& a, const TownLamp& b) {
         return length(a.position - focus) < length(b.position - focus); });
+    // The last places fade out toward the first lamp left out, so none pops up while the camera moves.
+    const float edge = lamps.size() > count ? std::accumulate(lamps.begin() + std::ptrdiff_t(count), lamps.end(), 1e9f, [&](float nearest, const TownLamp& lamp) {
+        return std::min(nearest, length(lamp.position - focus)); }) : 1e9f;
     for (std::size_t i = 0; i < count; ++i) {
         const auto& lamp = lamps[i];
         const float phase = lamp.position.x * 1.7f + lamp.position.z * 2.3f, t = float(std::fmod(seconds, 600.0));
         const float flicker = lamp.flicker ? 0.88f + 0.07f * std::sin(t * 9.f + phase) + 0.05f * std::sin(t * 23.f + phase * 1.3f) : 1.f;
-        lights.push_back(fuhgl::render::Light::point(lamp.position, lamp.color, lamp.intensity * flicker * (lamp.nightOnly ? night : 1.f), lamp.radius));
+        lights.push_back(fuhgl::render::Light::point(lamp.position, lamp.color, lamp.intensity * flicker * (lamp.nightOnly ? night : 1.f) * std::clamp((edge - length(lamp.position - focus)) / 12.f, 0.f, 1.f), lamp.radius));
+        lights.back().attenuationConstant = 3.f; // no glaring spot below the flame, the same light farther away
     }
 }
 

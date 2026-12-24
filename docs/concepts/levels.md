@@ -319,16 +319,19 @@ Texturen, kein Wind). Fehlende Felder bekommen den Standardwert.
 
 | `colour` | Stärke aller Farben im Bild „high“, 0,5–2 | 1 |
 | `fields` | Felder, höchstens 128, siehe unten | leer |
+| `paths` | Feldwege, höchstens 128, siehe unten | leer |
 | `scenery` | Kulisse, höchstens 1024, siehe unten | leer |
 
 ```json
 "fields": [{"crop": "strips", "x": -120, "z": 40, "width": 45, "length": 80, "turn": 20, "seed": 7}],
+"paths": [{"width": 2.6, "points": [[-95, 40], [-80, 52], [-60, 55]]}],
 "scenery": [{"model": "barn", "x": -95, "z": 30, "turn": 90}]
 ```
 
 - **Felder** (`<fuhgame/project/field_mesh.hpp>`): `crop` ist `wheat`, `rye`, `plough`, `stubble`, `cabbage`, `flax`, `flowers` oder
   `strips` (schmale Streifen mit wechselnder Frucht). Sie folgen dem Gelände, die Furchen schwingen leicht, die Ränder sind
   unregelmäßig und gehen in die Bodenfarbe über. Aus der Ferne werden die Reihen breiter und flacher.
+- **Feldwege:** folgen dem Gelände, mit runden Kurven, zwei Radspuren und Gras in der Mitte. Nur Bild, kein Weg für NPCs.
 - **Kulisse:** Modelle eines Spielmoduls oder aus der Mesh-Bibliothek. Sie stehen von selbst auf dem Boden, mehrere Bilder laufen
   in einer Schleife. Anders als Platzierungen haben sie keine Kollision und verändern die Wege der NPCs nicht.
 - Auf beiden wachsen keine Bäume und kein Gras. Der Player zeigt sie; in der 3D-Ansicht des Editors fehlen sie noch.
