@@ -16,7 +16,7 @@ struct StrategyView {
     std::string focus;    ///< placement the camera looks at first
     float distance = 40.f;
     float tilt = 55.f;    ///< degrees the camera looks down; about 25 or less shows the sky
-    float turn = 0.f;     ///< degrees around the focus; 0 looks towards -Z (north)
+    float turn = 0.f;     ///< degrees around the focus, added to the turn of its placement; 0 looks towards -Z (north)
     float fov = 45.f;     ///< vertical, degrees
 };
 

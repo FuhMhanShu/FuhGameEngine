@@ -1237,7 +1237,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (hasStrategy) return;
             const auto anchor = anchors.find(view.focus);
             strategy.start(anchor == anchors.end() ? playerNode.translation : anchor->second, view.distance);
-            strategy.setAngles(view.tilt, view.turn, view.fov);
+            strategy.setAngles(view.tilt, view.turn + anchorTurns[view.focus] * 57.29578f, view.fov); // turned like the placement
             hasStrategy = true;
             if (streaming && !streaming->ensure(playerNode.translation, strategy.focus())) failed = true;
         });

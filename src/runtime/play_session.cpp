@@ -268,6 +268,7 @@ struct PlaySession::State {
     ModuleScene::Blueprint blueprint; ///< NPC settings of a prefab, from a level with only this prefab
     std::vector<project::PlacedNpc> placedNpcs; ///< built once the collision around them exists
     std::map<std::string, Vec3> anchors; ///< placement ID -> level position (teleport targets)
+    std::map<std::string, float> anchorTurns; ///< degrees around the vertical axis
     std::vector<std::pair<std::string, std::size_t>> propBoxes; ///< placement, static box (hidden props stop colliding)
     std::string projectId, levelId, fingerprint; ///< what a save game of this run belongs to
     std::filesystem::path projectRoot; ///< for loading sound/effect assets at runtime
@@ -438,6 +439,7 @@ bool PlaySession::launch(const std::filesystem::path& root, const project::Manif
     for (const auto& placement : placements) {
         const auto& t = placement.transform.translation;
         state->anchors[placement.id] = {float(t[0]), float(t[1]), float(t[2])};
+        state->anchorTurns[placement.id] = float(placement.transform.rotationDegrees[1]);
     }
     if (state->nativeModules.active()) {
         state->moduleAnchors = moduleAnchors(placements);
@@ -744,6 +746,7 @@ std::optional<StrategyView> PlaySession::strategyView(Vec3& focus) const {
     if (!result) return result;
     const auto found = state_->anchors.find(result->focus);
     focus = found == state_->anchors.end() ? state_->playerNode->translation : found->second;
+    if (const auto turn = state_->anchorTurns.find(result->focus); turn != state_->anchorTurns.end()) result->turn += turn->second;
     return result;
 }
 std::vector<PickSphere> PlaySession::pickTargets() const {
