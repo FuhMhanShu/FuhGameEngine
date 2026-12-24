@@ -123,9 +123,9 @@ void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuf
         const float up = weather_ ? weather_->sunDirection().y : daylight_, cover = weather_ ? weather_->params().cloudCoverage : 0.3f;
         auto& m = mood_.mood;
         m.night = dark * moodStrength_;
-        m.golden = std::clamp(1.f - std::abs(up - 0.14f) / 0.24f, 0.f, 1.f) * (1.f - 0.6f * cover) * (1.f - dark) * moodStrength_;
+        m.golden = std::clamp(1.f - std::abs(up - 0.14f) / 0.24f, 0.f, 1.f) * (1.f - 0.3f * cover) * (1.f - 0.6f * dark) * moodStrength_;
         // Mist belongs to the cool hours and to rain; a little is left at noon and gives depth.
-        m.mist = std::clamp(0.14f + 0.5f * dark + 0.4f * std::clamp(1.f - up / 0.3f, 0.f, 1.f) * (1.f - dark) + 0.25f * cover, 0.f, 0.8f) * moodStrength_;
+        m.mist = std::clamp(0.14f + 0.5f * dark + 0.25f * std::clamp(1.f - up / 0.3f, 0.f, 1.f) * (1.f - dark) + 0.25f * cover, 0.f, 0.8f) * moodStrength_;
         const fuhgl::math::Vec3 day{0.72f, 0.78f, 0.84f}, evening{0.86f, 0.70f, 0.58f}, moon{0.17f, 0.22f, 0.33f};
         m.mistColor = (day * (1.f - m.golden) + evening * m.golden) * (1.f - dark) + moon * dark;
         mood_.setView(view.camera->viewProj(float(width_) / float(height_)), view.camera->eye(), width_, height_);
