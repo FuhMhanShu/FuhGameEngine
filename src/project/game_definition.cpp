@@ -70,11 +70,16 @@ Json gameDefinitionJson(const GameDefinition& game) {
     out.obj["formatVersion"] = numberValue(GameDefinition::currentFormatVersion);
     out.obj["items"] = std::move(items);
     if (game.keepLevels) out.obj["keepLevels"] = boolValue(true);
+    if (!game.credits.empty()) {
+        auto credits = arrayValue();
+        for (const auto& line : game.credits) credits.arr.push_back(stringValue(line));
+        out.obj["credits"] = std::move(credits);
+    }
     return out;
 }
 
 bool parseGameDefinition(const Json& value, GameDefinition& output, std::string& error) {
-    if (!known(value, {"formatVersion", "variables", "timers", "rules", "items", "keepLevels"}, "Game document", error)) return false;
+    if (!known(value, {"formatVersion", "variables", "timers", "rules", "items", "keepLevels", "credits"}, "Game document", error)) return false;
     if (!value.at("formatVersion").isNumber() || value.at("formatVersion").number != GameDefinition::currentFormatVersion)
         return fail(error, "Game document: unsupported formatVersion (expected 1)");
     GameDefinition game;
@@ -82,10 +87,20 @@ bool parseGameDefinition(const Json& value, GameDefinition& output, std::string&
     logic.obj.erase("formatVersion");
     logic.obj.erase("items");
     logic.obj.erase("keepLevels");
+    logic.obj.erase("credits");
     if (!parseLevelLogic(logic, game.logic, error)) return false;
     if (value.contains("keepLevels")) {
         if (!value.at("keepLevels").isBool()) return fail(error, "Game document: keepLevels must be true or false");
         game.keepLevels = value.at("keepLevels").boolean;
+    }
+    if (value.contains("credits")) {
+        const auto& credits = value.at("credits");
+        if (!credits.isArray() || credits.arr.size() > GameDefinition::maxCredits)
+            return fail(error, "Game document: credits must be a list of at most 8 lines");
+        for (const auto& line : credits.arr) {
+            if (!line.isString() || !validText(line.str, 120)) return fail(error, "Game document: invalid credits line");
+            game.credits.push_back(line.str);
+        }
     }
     if (value.contains("items")) {
         const auto& items = value.at("items");

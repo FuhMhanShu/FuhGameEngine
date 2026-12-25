@@ -139,6 +139,8 @@ module.hudPictures = [] {
 - Ein Klick auf einen Knopf erzeugt `runtime::Command{"hud.<id>"}`. `engine.follow` ist belegt: Die Kamera folgt dem Helden.
 - Klicks auf die Anzeige erreichen die Welt nicht. Zu teure Karten zeigen den Preis rot und bleiben klickbar, damit das Spiel antworten kann.
 - `HudPainter` malt Bilder im Code: jede Form mit Tusche, Licht und Schatten. Fertige RGBA-Bilder bis 128 Pixel gehen auch.
+- **Schadenszahlen** springen über getroffenen NPCs (gelb), Held, Türmen und Mauern (rot) auf. Der Player erkennt sie daran, dass Leben sinkt
+  (`runtime::DamageNumbers`); Waffen müssen nichts melden. Stetiger Schaden wird zusammengezählt. `GameHud::damageNumbers = false` schaltet sie ab.
 - `readout` bleibt der Klartext für Protokoll, Tests und Editor. Der Editor zeichnet das HUD noch nicht.
 - Alles liegt in einer Textur und wird in einem Zug gezeichnet.
 

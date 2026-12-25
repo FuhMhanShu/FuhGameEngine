@@ -198,15 +198,15 @@ std::vector<ComicGlyph> comicGlyphs(const std::string& text) {
 
 namespace {
 std::string numberText(double value) { return std::to_string(static_cast<long long>(std::llround(value))); }
-constexpr float margin = 10.f, chipHeight = 38.f, cornerHeight = 34.f, bottomHeight = 98.f, infoWidth = 262.f, cardWidth = 102.f, gap = 7.f, tabHeight = 32.f;
+constexpr float margin = 9.f, chipHeight = 27.f, cornerHeight = 25.f, bottomHeight = 72.f, infoWidth = 214.f, cardWidth = 78.f, gap = 6.f, tabHeight = 25.f;
 } // namespace
 
 GameHudLayout layoutGameHud(const GameHud& hud, int width, int height) {
     GameHudLayout out;
-    out.scale = std::max(0.5f, std::min(float(width) / 960.f, float(height) / 540.f));
+    out.scale = std::max(0.5f, std::min(float(width) / 1100.f, float(height) / 620.f));
     const float s = out.scale, wide = float(width) / s, high = float(height) / s;
     const auto put = [&](float x, float y, float w, float h) { return HudRect{x * s, y * s, w * s, h * s}; };
-    const auto chip = [&](const HudStock& stock) { return 46.f + comicTextWidth(numberText(stock.amount) + stock.suffix, 20.f) + 11.f; };
+    const auto chip = [&](const HudStock& stock) { return 34.f + comicTextWidth(numberText(stock.amount) + stock.suffix, 15.f) + 9.f; };
     float x = margin;
     for (const auto& stock : hud.stocks) { out.stocks.push_back(put(x, margin, chip(stock), chipHeight)); x += chip(stock) + gap; }
     x = wide - margin;
@@ -216,24 +216,24 @@ GameHudLayout layoutGameHud(const GameHud& hud, int width, int height) {
         x -= gap;
     }
     if (hud.clock) {
-        const float w = std::max(150.f, 56.f + std::max(comicTextWidth(hud.clock->title, 18.f), comicTextWidth(hud.clock->text, 13.f)) + 12.f);
+        const float w = std::max(118.f, 41.f + std::max(comicTextWidth(hud.clock->title, 14.f), comicTextWidth(hud.clock->text, 11.f)) + 10.f);
         // In the middle, or as close to it as stocks and counters leave room.
         const float from = out.stocks.empty() ? margin : (out.stocks.back().x + out.stocks.back().w) / s + gap;
         const float to = (out.counters.empty() ? wide - margin : out.counters.front().x / s - gap) - w;
-        out.clock = put(std::max(from, std::min((wide - w) * .5f, to)), margin, w, 50.f);
+        out.clock = put(std::max(from, std::min((wide - w) * .5f, to)), margin, w, 37.f);
     }
     x = wide - margin;
     for (auto button = hud.corner.rbegin(); button != hud.corner.rend(); ++button) {
-        const float w = 38.f + comicTextWidth(button->title, 15.f) + (button->key.empty() ? 12.f : 32.f);
+        const float w = 28.f + comicTextWidth(button->title, 12.f) + (button->key.empty() ? 9.f : 25.f);
         x -= w;
-        out.corner.insert(out.corner.begin(), put(x, margin + chipHeight + 9.f, w, cornerHeight));
+        out.corner.insert(out.corner.begin(), put(x, margin + chipHeight + 7.f, w, cornerHeight));
         x -= gap;
     }
     const float top = high - margin - bottomHeight;
     x = margin + 6.f;
     for (const auto& mode : hud.modes) {
-        const float w = 38.f + comicTextWidth(mode.title, 16.f) + (mode.key.empty() ? 12.f : 30.f);
-        out.modes.push_back(put(x, top - tabHeight + 4.f, w, tabHeight));
+        const float w = 28.f + comicTextWidth(mode.title, 12.5f) + (mode.key.empty() ? 9.f : 25.f);
+        out.modes.push_back(put(x, top - tabHeight + 3.f, w, tabHeight));
         x += w + 5.f;
     }
     if (hud.info) out.info = put(margin, top, infoWidth, bottomHeight);

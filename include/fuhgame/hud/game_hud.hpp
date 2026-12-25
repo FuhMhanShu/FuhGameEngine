@@ -92,6 +92,7 @@ struct GameHud {
     std::vector<HudButton> actions;  ///< cards along the bottom, at most 6
     std::string warning;             ///< loud, below the clock
     std::vector<std::string> notes;  ///< speech bubbles; each fades some seconds after it first appears
+    bool damageNumbers = true;       ///< the damage pops up above whom it hit
     fuhgl::math::Vec3 accent{0.98f, 0.62f, 0.16f}; ///< colour of the current mode
 };
 
@@ -100,7 +101,7 @@ void resolveHud(GameHud& hud, const std::function<std::optional<double>(const st
 
 /// Pixel rectangles of everything, for drawing and clicks. GL-free.
 struct GameHudLayout {
-    float scale = 1.f;               ///< pixels per unit; the layout is made for at least 960 x 540 units
+    float scale = 1.f;               ///< pixels per unit; the layout is made for at least 1100 x 620 units
     std::vector<HudRect> stocks, counters, corner, modes, actions;
     HudRect clock, info;
     float notesBottom = 0.f, notesMiddle = 0.f;

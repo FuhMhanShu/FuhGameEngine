@@ -181,7 +181,7 @@ void PlayHud::drawMenu(const PlayMenu& menu, int width, int height, float scale)
         batch.text(small, menu.notice(), (float(width) - size.x) * 0.5f, y, accent);
     }
     const std::string hint = title ? "Pfeile + Enter oder Maus   Esc: Beenden" : "Pfeile + Enter oder Maus   Esc: Weiter";
-    const auto& credits = engineCredits();
+    const auto credits = menu.credits();
     const float line = small.lineHeight() + 6.f * s;
     y = float(height) - 14.f * s - line * float(title ? credits.size() + 1 : 1);
     const auto hintSize = small.measure(hint);

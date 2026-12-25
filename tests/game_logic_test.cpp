@@ -433,7 +433,8 @@ static void menuChecks() {
     runtime::PlayMenu menu;
     CHECK(!menu.open() && menu.activate() == MenuAction::None && menu.back() == MenuAction::None);
     // Start screen: name, three items, no save -> "Weiterspielen" is skipped.
-    menu.openTitle("Nachtwache", false);
+    menu.openTitle("Nachtwache", false, {"Karte: jemand"});
+    CHECK(menu.credits().size() == runtime::engineCredits().size() + 1 && menu.credits().front() == "Karte: jemand");
     CHECK(menu.screen() == MenuScreen::Title && menu.title() == "Nachtwache" && menu.items().size() == 3);
     CHECK(!menu.items()[1].enabled && !menu.select(1));
     menu.move(1);

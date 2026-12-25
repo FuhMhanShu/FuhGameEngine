@@ -17,7 +17,7 @@ ascent, descent = font.getmetrics()
 glyphs, x, y, row = [], PAD, PAD, 0
 sheet = Image.new("L", (WIDTH, 1024))
 draw = ImageDraw.Draw(sheet)
-for code in [*range(32, 127), *map(ord, "äöüÄÖÜß„“–…×·°")]:
+for code in [*range(32, 127), *map(ord, "äöüÄÖÜß„“–…×·°©")]:
     left, top, right, bottom = font.getbbox(chr(code))
     w, h = max(0, right - left), max(0, bottom - top)
     if code == 32:

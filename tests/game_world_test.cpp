@@ -62,6 +62,7 @@ static void documentChecks() {
     if (!error.empty()) std::fprintf(stderr, "%s\n", error.c_str());
     CHECK(game.items.size() == 3 && game.item("potion")->usable && game.item("potion")->maximum == 3);
     project::GameDefinition again;
+    game.credits = {"Karte: jemand (Lizenz)"};
     CHECK(project::parseGameDefinition(project::gameDefinitionJson(game), again, error) && again == game);
     // Game rules name their own values "game.<id>" and know no placements.
     auto broken = game;

@@ -26,6 +26,7 @@
 #include <fuhgame/gameplay/human_figures.hpp>
 #include <fuhgame/project/project_export.hpp>
 #include <fuhgame/runtime/comic_hud.hpp>
+#include <fuhgame/runtime/damage_numbers.hpp>
 #include <fuhgame/runtime/play_hud.hpp>
 #include <fuhgame/runtime/combat.hpp>
 #include <fuhgame/runtime/module_bodies.hpp>
@@ -746,7 +747,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         const auto slots = runtime::listSaveGames(saveFolder);
         return std::find(slots.begin(), slots.end(), "quick") != slots.end();
     };
-    if (showTitle && !once) menu.openTitle(manifest.name, canLoad());
+    if (showTitle && !once) menu.openTitle(manifest.name, canLoad(), run.game ? run.game->credits : std::vector<std::string>{});
     const auto menuAction = [&](runtime::MenuAction action) {
         switch (action) {
         case runtime::MenuAction::Save: if (saveSupported) savePressed = true; break; // handled by the next update
@@ -833,6 +834,21 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         registry.emplace<runtime::Picked>(registry.create(), std::move(picked));
         paintTargets();
+    };
+    // Damage pops up above whom it hit: NPCs, the hero, towers and walls.
+    runtime::DamageNumbers damageNumbers;
+    const auto watchDamage = [&](float seconds) {
+        if (!nativeModules.hud() || !nativeModules.hud()->damageNumbers) return;
+        for (std::size_t i = 0; i < npcs.count(); ++i) {
+            const auto& agent = npcs.agent(i);
+            damageNumbers.watch("npc " + std::to_string(i) + ' ' + agent.placement, agent.health, agent.feet + Vec3{0.f, 2.1f, 0.f}, false);
+        }
+        if (const auto* hero = heroOf(); hero && hero->placed) damageNumbers.watch("hero", hero->health, hero->feet + Vec3{0.f, 2.1f, 0.f}, true);
+        registry.each<runtime::Obstacle>([&](entity::Entity, runtime::Obstacle& obstacle) {
+            const auto anchor = anchors.find(obstacle.at);
+            if (anchor != anchors.end()) damageNumbers.watch("at " + obstacle.at, obstacle.health, anchor->second + Vec3{0.f, obstacle.target ? 7.f : 3.2f, 0.f}, true);
+        });
+        damageNumbers.step(seconds);
     };
     // The module's drawn HUD: buttons answer before the world does.
     const auto pressHud = [&](const std::string& id) {
@@ -1558,6 +1574,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             } else {
                 applySpawns();
                 updateCombat(float(seconds));
+                watchDamage(float(seconds));
             }
         }
         updateStrategy(float(seconds));
@@ -1688,7 +1705,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         for (int tick = 0; tick < onceTicks && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
         if (failed || length(playerNode.translation - spawn.state.feet) < 0.5f) { std::cerr << "Player did not move\n"; return 1; }
-        if (menuShot == "title") menu.openTitle(manifest.name, canLoad());
+        if (menuShot == "title") menu.openTitle(manifest.name, canLoad(), run.game ? run.game->credits : std::vector<std::string>{});
         else if (menuShot == "pause") menu.openPause(canLoad(), saveSupported);
         if (menu.open())
             std::cout << "Menu " << (menu.screen() == runtime::MenuScreen::Title ? "title" : "pause") << ": " << menu.items().size()
@@ -1827,6 +1844,19 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 hud::resolveHud(drawn, [&](const std::string& variable) { return logic.value(variable); });
                 for (auto& button : drawn.actions) if (button.id == "engine.follow") button.chosen = followHero;
                 const float sx = window.width() > 0 ? float(width) / float(window.width()) : 1.f, sy = window.height() > 0 ? float(height) / float(window.height()) : 1.f;
+                std::vector<runtime::HudNumber> numbers;
+                if (strategic())
+                    for (const auto& n : damageNumbers.numbers()) {
+                        runtime::HudNumber shownNumber;
+                        if (!strategy.project(n.at, float(width) / float(height), shownNumber.x, shownNumber.y)) continue;
+                        shownNumber.text = runtime::DamageNumbers::text(n.amount);
+                        shownNumber.age = n.age / runtime::DamageNumbers::life;
+                        shownNumber.size = 0.9f + 0.5f * std::min(1.f, n.amount / 10.f);
+                        shownNumber.shift = n.shift;
+                        shownNumber.own = n.own;
+                        numbers.push_back(std::move(shownNumber));
+                    }
+                comicHud.drawNumbers(numbers, width, height);
                 comicHud.draw(drawn, content, width, height, double(ticks) / 60.0, once ? -1.f : float(cursorX) * sx, once ? -1.f : float(cursorY) * sy);
             } else {
             content.lines.insert(content.lines.end(), nativeModules.hudLines().begin(), nativeModules.hudLines().end());
