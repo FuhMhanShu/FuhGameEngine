@@ -41,6 +41,15 @@ jobs:
       - name: Test real Cocoa drawable after native window resizing
         if: runner.os == 'macOS'
         run: ctest --test-dir build -C Release -L native_window --output-on-failure --no-tests=error
+      - name: Picture "high" on macOS OpenGL (16 textures per shader)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p build/mac
+          for example in geo_demo dungeon_demo; do
+            ./build/fuhgame_player examples/$example --quality high --comic 40 --screenshot build/mac/$example.ppm 2>&1 | tee build/mac/$example.log
+            if grep -Eq "High quality not available|ERROR|failed$" build/mac/$example.log; then exit 1; fi
+            sips -s format png build/mac/$example.ppm --out build/mac/$example.png || true
+          done
       - name: Render seed 42 and verify visible terrain
         if: matrix.os == 'ubuntu-latest'
         env:

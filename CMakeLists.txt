@@ -5,7 +5,7 @@ include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
 set(FUHGAME_FUHGLGRAPHICS_DIR "" CACHE PATH "Optional local FuhGlGraphics checkout")
-set(FUHGAME_FUHGLGRAPHICS_GIT_TAG 720f30f4420816a99b96db401a8bbb7bcad5762d CACHE STRING
+set(FUHGAME_FUHGLGRAPHICS_GIT_TAG 4c99c05cf47d4ea6c36d45a7ad89bf73db6262a2 CACHE STRING
     "FuhGlGraphics revision used when fetching sources")
 set(FUHGLGRAPHICS_FUHGLCORE_GIT_TAG b4ed4283d1c7472f58a4df2a9a886123ac4e9d07 CACHE STRING
     "FuhGLCore revision used by the FuhGlGraphics fetch fallback")
