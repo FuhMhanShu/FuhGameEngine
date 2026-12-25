@@ -1,5 +1,4 @@
-#include <fuhgame/runtime/game_hud.hpp>
-#include "comic_font_data.hpp"
+#include <fuhgame/runtime/comic_hud.hpp>
 
 #include <fuhgl/gl/texture.hpp>
 #include <fuhgl/gl/types.hpp>
@@ -13,7 +12,10 @@ namespace ui = fuhglgraphics::ui;
 using fuhgl::math::Vec3;
 using fuhgl::math::Vec4;
 
-namespace comic { std::vector<unsigned> decode(const std::string& text); } // game_hud.cpp
+using hud::comicTextWidth;
+using hud::comicWrap;
+using hud::HudButton;
+using hud::HudStock;
 
 namespace {
 constexpr int cell = 128, perRow = 8, sheetWidth = cell * perRow; // one texture for letters, pictures and plain areas
@@ -21,25 +23,6 @@ const Vec4 ink{0.11f, 0.08f, 0.09f, 1.f}, paper{0.99f, 0.94f, 0.82f, 1.f}, sun{1
     white{1.f, 1.f, 1.f, 1.f};
 constexpr double noteSeconds = 6.0;
 
-std::vector<unsigned char> fontCoverage() {
-    std::vector<unsigned char> out;
-    unsigned buffer = 0;
-    int bits = 0;
-    const auto value = [](char c) { return c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26 : c >= '0' && c <= '9' ? c - '0' + 52 : c == '+' ? 62 : c == '/' ? 63 : -1; };
-    for (const char* line : comic::coverage)
-        for (; *line; ++line) {
-            const int v = value(*line);
-            if (v < 0) continue;
-            buffer = buffer << 6 | unsigned(v);
-            if ((bits += 6) < 8) continue;
-            bits -= 8;
-            const unsigned byte = buffer >> bits & 255u;
-            out.push_back(static_cast<unsigned char>((byte >> 4) * 17));
-            out.push_back(static_cast<unsigned char>((byte & 15u) * 17));
-        }
-    out.resize(std::size_t(comic::atlasWidth * comic::atlasHeight), 0);
-    return out;
-}
 std::string numberText(double value) { return std::to_string(static_cast<long long>(std::llround(value))); }
 } // namespace
 
@@ -48,7 +31,7 @@ struct ComicHud::Impl {
     fuhgl::Texture sheet{fuhgl::Texture::Target::Tex2D};
     std::map<std::string, int> slots;
     std::map<std::string, double> notes; ///< first seen
-    int sheetHeight = 0, picturesTop = 0;
+    int sheetHeight = 0, picturesTop = 0, em = 40;
     float s = 1.f;
 
     ui::Rect uv(float x, float y, float w, float h) const { return {x / float(sheetWidth), y / float(sheetHeight), w / float(sheetWidth), h / float(sheetHeight)}; }
@@ -62,13 +45,11 @@ struct ComicHud::Impl {
         batch.fillRect({x, y, size, size}, {1.f, 1.f, 1.f, alpha}, &sheet, uv(px, py, float(cell), float(cell)));
     }
     void letters(const std::string& text, float x, float y, float size, const Vec4& colour) {
-        const float k = size / float(comic::em);
-        for (const unsigned code : comic::decode(text)) {
-            const auto* g = std::find_if(std::begin(comic::glyphs), std::end(comic::glyphs), [&](const comic::Glyph& one) { return one.code == code; });
-            if (g->w > 0)
-                batch.fillRect({x + float(g->left - 1) * k, y + float(g->top - 1) * k, float(g->w + 2) * k, float(g->h + 2) * k}, colour, &sheet,
-                               uv(float(g->x - 1), float(g->y - 1), float(g->w + 2), float(g->h + 2)));
-            x += float(g->advance) / 16.f * k;
+        const float k = size / float(em);
+        for (const auto& g : hud::comicGlyphs(text)) {
+            if (g.w > 0.f)
+                batch.fillRect({x + (g.left - 1.f) * k, y + (g.top - 1.f) * k, (g.w + 2.f) * k, (g.h + 2.f) * k}, colour, &sheet, uv(g.x - 1.f, g.y - 1.f, g.w + 2.f, g.h + 2.f));
+            x += g.advance * k;
         }
     }
     /// `y` is the top of the line; `edge` > 0 draws an ink outline of that many pixels.
@@ -151,18 +132,19 @@ struct ComicHud::Impl {
 ComicHud::ComicHud() : impl_(std::make_unique<Impl>()) {}
 ComicHud::~ComicHud() = default;
 
-bool ComicHud::create(const std::vector<HudPicture>& pictures) {
+bool ComicHud::create(const std::vector<hud::HudPicture>& pictures) {
     auto& im = *impl_;
     if (!im.batch.isCreated() && !im.batch.create(6000)) return false;
-    im.picturesTop = (comic::atlasHeight + cell - 1) / cell * cell;
+    const auto font = hud::comicFont();
+    im.em = font.em;
+    im.picturesTop = (font.height + cell - 1) / cell * cell;
     im.sheetHeight = im.picturesTop + int((pictures.size() + perRow - 1) / perRow) * cell;
     std::vector<unsigned char> rgba(std::size_t(sheetWidth * im.sheetHeight) * 4, 0);
     const auto pixel = [&](int x, int y) { return &rgba[std::size_t(y * sheetWidth + x) * 4]; };
     for (int y = 0; y < im.picturesTop; ++y)
         for (int x = 0; x < sheetWidth; ++x) { auto* p = pixel(x, y); p[0] = p[1] = p[2] = 255; }
-    const auto coverage = fontCoverage();
-    for (int y = 0; y < comic::atlasHeight; ++y)
-        for (int x = 0; x < comic::atlasWidth; ++x) pixel(x, y)[3] = coverage[std::size_t(y * comic::atlasWidth + x)];
+    for (int y = 0; y < font.height; ++y)
+        for (int x = 0; x < font.width; ++x) pixel(x, y)[3] = font.coverage[std::size_t(y * font.width + x)];
     for (int y = 0; y < 40; ++y)
         for (int x = sheetWidth - 40; x < sheetWidth; ++x) pixel(x, y)[3] = 255;
     im.slots.clear();
@@ -193,12 +175,12 @@ bool ComicHud::create(const std::vector<HudPicture>& pictures) {
     return true;
 }
 
-void ComicHud::draw(const GameHud& hud, const HudContent& rules, int width, int height, double seconds, float hoverX, float hoverY) {
+void ComicHud::draw(const hud::GameHud& hud, const HudContent& rules, int width, int height, double seconds, float hoverX, float hoverY) {
     auto& im = *impl_;
     if (!im.batch.isCreated() || width <= 0 || height <= 0) return;
-    const auto at = layoutGameHud(hud, width, height);
+    const auto at = hud::layoutGameHud(hud, width, height);
     const float s = im.s = at.scale;
-    const auto* hover = hudButtonAt(hud, at, hoverX, hoverY);
+    const auto* hover = hud::hudButtonAt(hud, at, hoverX, hoverY);
     im.batch.begin(width, height, 1.f);
     for (std::size_t i = 0; i < at.stocks.size(); ++i) im.chip(hud.stocks[i], at.stocks[i]);
     for (std::size_t i = 0; i < at.counters.size(); ++i) im.chip(hud.counters[i], at.counters[i]);

@@ -4,7 +4,7 @@
 #include <fuhgame/project/component_schema.hpp>
 #include <fuhgame/project/manifest.hpp>
 #include <fuhgame/project/model_mesh.hpp>
-#include <fuhgame/runtime/game_hud.hpp>
+#include <fuhgame/hud/game_hud.hpp>
 
 #include <functional>
 #include <map>
@@ -42,9 +42,9 @@ using NativeReadout = std::function<std::vector<std::string>(const entity::Regis
 
 /// Optional: a drawn HUD in comic style in place of the text lines (runtime/game_hud.hpp). Same rules as the
 /// readout; it stays the plain text for logs, tests and the editor. The first module that has one wins.
-using NativeHud = std::function<runtime::GameHud(const entity::Registry&)>;
+using NativeHud = std::function<hud::GameHud(const entity::Registry&)>;
 /// Pictures the HUD names, painted once at the start.
-using NativeHudPictures = std::function<std::vector<runtime::HudPicture>()>;
+using NativeHudPictures = std::function<std::vector<hud::HudPicture>()>;
 
 /// Optional: builds the module's named meshes. The Player shows them wherever a
 /// component names one; the editor lists them so they can be viewed, changed or
@@ -87,8 +87,8 @@ class NativeModuleRun {
 public:
     bool active() const noexcept { return !ids_.empty(); }
     const std::vector<std::string>& hudLines() const noexcept { return lines_; }
-    const std::optional<runtime::GameHud>& hud() const noexcept { return hud_; }
-    std::vector<runtime::HudPicture> hudPictures() const { return hudPictures_ ? hudPictures_() : std::vector<runtime::HudPicture>{}; }
+    const std::optional<hud::GameHud>& hud() const noexcept { return hud_; }
+    std::vector<hud::HudPicture> hudPictures() const { return hudPictures_ ? hudPictures_() : std::vector<hud::HudPicture>{}; }
     /// Read initial component state after materialization, without ticking.
     bool refresh(const entity::Registry& registry, std::string& error);
     /// Every module has a NativeState, so the game can be saved.
@@ -110,7 +110,7 @@ private:
     std::vector<std::string> lines_;
     NativeHud readHud_;
     NativeHudPictures hudPictures_;
-    std::optional<runtime::GameHud> hud_;
+    std::optional<hud::GameHud> hud_;
     std::map<std::string, NativeState> states_;
     bool openDoors_ = false;
 };

@@ -66,7 +66,7 @@ verfügbar.
 ## Comic Relief
 
 Quelle: [loudifier/Comic-Relief](https://github.com/loudifier/Comic-Relief), Schnitt „Bold“. `tools/make_comic_font.py` macht daraus
-`src/runtime/comic_font_data.hpp` für das gezeichnete HUD (`runtime::ComicHud`). Lizenz: SIL Open Font License 1.1, siehe
+`src/hud/comic_font_data.hpp` für das gezeichnete HUD (`runtime::ComicHud`). Lizenz: SIL Open Font License 1.1, siehe
 `third_party/comic-relief/OFL.txt`.
 
 Diese Angaben beziehen sich auf die standardmäßig gepinnten Quellen. Bei eigenen Checkouts sind die dort enthaltenen Lizenztexte maßgeblich.

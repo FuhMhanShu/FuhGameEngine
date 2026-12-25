@@ -120,19 +120,19 @@ jedes Modul seinen Zustand mitnehmen kann (nächster Abschnitt); im Editor bleib
 
 ### Gezeichnetes HUD im Comic-Look
 
-`NativeModule::hud` beschreibt die Anzeige, der Player zeichnet sie (`<fuhgame/runtime/game_hud.hpp>`): Vorräte mit Bildern, Uhr, zwei oder
+`NativeModule::hud` beschreibt die Anzeige, der Player zeichnet sie (`<fuhgame/hud/game_hud.hpp>`): Vorräte mit Bildern, Uhr, zwei oder
 mehr Betriebsarten als Reiter, ein Feld für die Auswahl, bis zu sechs Karten, Warnung und Sprechblasen. Auch Menü und Endmeldung sehen dann so aus.
 
 ```cpp
 module.hud = [](const entity::Registry& registry) {
-    runtime::GameHud hud;
+    hud::GameHud hud;
     hud.stocks = {{"game.wood", 0, {{0, "wood-1"}, {10, "wood-2"}}, ""}}; // Wert aus game.json, das Bild wächst mit
     hud.modes = {{"build", "hammer", "Bauen", "B"}, {"hero", "sword", "Held", "H"}};
     hud.actions = {{"tower", "archer", "Armbrust", "", {{"game.gold", "coin", 100}}}};
     return hud;
 };
 module.hudPictures = [] {
-    return std::vector{runtime::HudPainter().capsule({.2f, .6f}, {.8f, .5f}, .15f, .15f, {.5f, .3f, .2f}).picture("wood-1")};
+    return std::vector{hud::HudPainter().capsule({.2f, .6f}, {.8f, .5f}, .15f, .15f, {.5f, .3f, .2f}).picture("wood-1")};
 };
 ```
 

@@ -2,7 +2,7 @@
 // Comic Relief Bold, Copyright 2013 The Comic Relief Project Authors, SIL Open Font License 1.1 (THIRD_PARTY.md).
 #pragma once
 
-namespace fuhgame::runtime::comic {
+namespace fuhgame::hud::comic {
 constexpr int em = 40, line = 57, atlasWidth = 512, atlasHeight = 320;
 struct Glyph { unsigned code; short x, y, w, h, left, top, advance; }; // advance in 1/16 pixel
 constexpr Glyph glyphs[] = {
@@ -801,4 +801,4 @@ constexpr const char* coverage[] = {
     "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
     "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
 };
-} // namespace fuhgame::runtime::comic
+} // namespace fuhgame::hud::comic

@@ -136,7 +136,7 @@ bool NativeModuleRun::refresh(const entity::Registry& registry, std::string& err
             return detail::fail(error, "Native readout failed: " + readout.first);
         }
     }
-    std::optional<runtime::GameHud> drawn;
+    std::optional<hud::GameHud> drawn;
     if (readHud_) {
         try {
             drawn = readHud_(registry);

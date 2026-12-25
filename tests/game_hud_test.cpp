@@ -1,9 +1,9 @@
-#include <fuhgame/runtime/game_hud.hpp>
+#include <fuhgame/hud/game_hud.hpp>
 
 #include <cmath>
 #include <iostream>
 
-using namespace fuhgame::runtime;
+using namespace fuhgame::hud;
 
 int main() {
     int failures = 0;

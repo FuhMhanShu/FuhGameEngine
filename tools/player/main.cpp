@@ -25,6 +25,7 @@
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgame/gameplay/human_figures.hpp>
 #include <fuhgame/project/project_export.hpp>
+#include <fuhgame/runtime/comic_hud.hpp>
 #include <fuhgame/runtime/play_hud.hpp>
 #include <fuhgame/runtime/combat.hpp>
 #include <fuhgame/runtime/module_bodies.hpp>
@@ -840,11 +841,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     };
     const auto clickHud = [&](double x, double y) { // window coordinates
         if (!nativeModules.hud() || window.width() <= 0 || window.height() <= 0) return false;
-        const auto layout = runtime::layoutGameHud(*nativeModules.hud(), window.framebufferWidth(), window.framebufferHeight());
+        const auto layout = hud::layoutGameHud(*nativeModules.hud(), window.framebufferWidth(), window.framebufferHeight());
         const float px = float(x) * float(window.framebufferWidth()) / float(window.width()), py = float(y) * float(window.framebufferHeight()) / float(window.height());
-        const auto* button = runtime::hudButtonAt(*nativeModules.hud(), layout, px, py);
+        const auto* button = hud::hudButtonAt(*nativeModules.hud(), layout, px, py);
         if (button && button->enabled) pressHud(std::string(button->id));
-        return runtime::hudCovers(*nativeModules.hud(), layout, px, py);
+        return hud::hudCovers(*nativeModules.hud(), layout, px, py);
     };
     const auto menuScale = [&] { return std::max(1.f, float(window.framebufferHeight()) / 540.f); };
     const auto itemAt = [&](double x, double y) {
@@ -1621,7 +1622,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     continue;
                 }
                 if (wanted.rfind("hud:", 0) == 0) { // hud:ID presses a button of the drawn HUD
-                    const auto* button = nativeModules.hud() ? runtime::hudButton(*nativeModules.hud(), wanted.substr(4)) : nullptr;
+                    const auto* button = nativeModules.hud() ? hud::hudButton(*nativeModules.hud(), wanted.substr(4)) : nullptr;
                     std::cout << "HUD button " << wanted.substr(4) << ": " << (!button ? "not there" : button->enabled ? "pressed" : "disabled") << '\n';
                     if (button && button->enabled) pressHud(wanted.substr(4));
                     for (int tick = 0; tick < 3 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
@@ -1823,7 +1824,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             auto content = runtime::hudContent(&logic, extra, "R: nochmal   Esc: Menü");
             if (nativeModules.hud()) {
                 auto drawn = *nativeModules.hud();
-                runtime::resolveHud(drawn, [&](const std::string& variable) { return logic.value(variable); });
+                hud::resolveHud(drawn, [&](const std::string& variable) { return logic.value(variable); });
                 for (auto& button : drawn.actions) if (button.id == "engine.follow") button.chosen = followHero;
                 const float sx = window.width() > 0 ? float(width) / float(window.width()) : 1.f, sy = window.height() > 0 ? float(height) / float(window.height()) : 1.f;
                 comicHud.draw(drawn, content, width, height, double(ticks) / 60.0, once ? -1.f : float(cursorX) * sx, once ? -1.f : float(cursorY) * sy);

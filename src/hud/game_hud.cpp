@@ -1,11 +1,11 @@
-#include <fuhgame/runtime/game_hud.hpp>
+#include <fuhgame/hud/game_hud.hpp>
 #include "comic_font_data.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 
-namespace fuhgame::runtime {
+namespace fuhgame::hud {
 using fuhgl::math::Vec2;
 using fuhgl::math::Vec3;
 
@@ -124,7 +124,7 @@ const comic::Glyph* glyphOf(unsigned code) {
 }
 } // namespace
 
-namespace comic {
+namespace {
 /// UTF-8 to code points; what the font lacks becomes '?'.
 std::vector<unsigned> decode(const std::string& text) {
     std::vector<unsigned> out;
@@ -138,11 +138,11 @@ std::vector<unsigned> decode(const std::string& text) {
     }
     return out;
 }
-} // namespace comic
+} // namespace
 
 float comicTextWidth(const std::string& text, float size) {
     float width = 0.f;
-    for (const unsigned code : comic::decode(text)) width += float(glyphOf(code)->advance) / 16.f;
+    for (const unsigned code : decode(text)) width += float(glyphOf(code)->advance) / 16.f;
     return width * size / float(comic::em);
 }
 
@@ -159,6 +159,39 @@ std::vector<std::string> comicWrap(const std::string& text, float size, float wi
     }
     if (!line.empty()) lines.push_back(line);
     return lines;
+}
+
+namespace {
+std::vector<unsigned char> fontCoverage() {
+    std::vector<unsigned char> out;
+    unsigned buffer = 0;
+    int bits = 0;
+    const auto value = [](char c) { return c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26 : c >= '0' && c <= '9' ? c - '0' + 52 : c == '+' ? 62 : c == '/' ? 63 : -1; };
+    for (const char* line : comic::coverage)
+        for (; *line; ++line) {
+            const int v = value(*line);
+            if (v < 0) continue;
+            buffer = buffer << 6 | unsigned(v);
+            if ((bits += 6) < 8) continue;
+            bits -= 8;
+            const unsigned byte = buffer >> bits & 255u;
+            out.push_back(static_cast<unsigned char>((byte >> 4) * 17));
+            out.push_back(static_cast<unsigned char>((byte & 15u) * 17));
+        }
+    out.resize(std::size_t(comic::atlasWidth * comic::atlasHeight), 0);
+    return out;
+}
+} // namespace
+
+ComicFont comicFont() { return {comic::em, comic::atlasWidth, comic::atlasHeight, fontCoverage()}; }
+
+std::vector<ComicGlyph> comicGlyphs(const std::string& text) {
+    std::vector<ComicGlyph> out;
+    for (const unsigned code : decode(text)) {
+        const auto& g = *glyphOf(code);
+        out.push_back({float(g.x), float(g.y), float(g.w), float(g.h), float(g.left), float(g.top), float(g.advance) / 16.f});
+    }
+    return out;
 }
 
 // ---- Layout -----------------------------------------------------------------------------------------------------------
@@ -238,4 +271,4 @@ const HudButton* hudButton(const GameHud& hud, const std::string& id) {
     return nullptr;
 }
 
-} // namespace fuhgame::runtime
+} // namespace fuhgame::hud

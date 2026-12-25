@@ -5,7 +5,6 @@
 /// with their own buttons, speech bubbles. The module says what to show, the engine lays it out, draws it and
 /// answers clicks with `runtime::Command{"hud.<id>"}`.
 
-#include <fuhgame/runtime/play_hud.hpp>
 #include <fuhgl/math.hpp>
 
 #include <functional>
@@ -16,7 +15,13 @@
 #include <utility>
 #include <vector>
 
-namespace fuhgame::runtime {
+namespace fuhgame::hud {
+
+/// Pixel rectangle, (0,0) top left.
+struct HudRect {
+    float x = 0.f, y = 0.f, w = 0.f, h = 0.f;
+    bool contains(float px, float py) const noexcept { return px >= x && px < x + w && py >= y && py < y + h; }
+};
 
 /// A square picture, RGBA, 8 bits, rows from the top. Usually from `HudPainter`.
 struct HudPicture {
@@ -110,23 +115,11 @@ const HudButton* hudButton(const GameHud& hud, const std::string& id);
 /// Width in pixels of a line in the comic font, `size` = height of its em square.
 float comicTextWidth(const std::string& text, float size);
 std::vector<std::string> comicWrap(const std::string& text, float size, float width);
+/// Glyph picture and metrics for a drawer.
+struct ComicGlyph { float x = 0, y = 0, w = 0, h = 0, left = 0, top = 0, advance = 0; };
+struct ComicFont { int em = 0, width = 0, height = 0; std::vector<unsigned char> coverage; };
+ComicFont comicFont();
+/// One entry per character; what the font lacks becomes '?'.
+std::vector<ComicGlyph> comicGlyphs(const std::string& text);
 
-/// Draws a GameHud. Needs a current GL context.
-class ComicHud {
-public:
-    ComicHud();
-    ~ComicHud();
-    ComicHud(const ComicHud&) = delete;
-    ComicHud& operator=(const ComicHud&) = delete;
-    bool create(const std::vector<HudPicture>& pictures);
-    /// `seconds`: running time, for fading notes. `hover`: pixel of the cursor. `messages` are more notes, `end` the banner.
-    void draw(const GameHud& hud, const HudContent& rules, int width, int height, double seconds, float hoverX, float hoverY);
-    /// Start screen or pause menu in the same style; clicks as with PlayHud: menuItemRects().
-    void drawMenu(const PlayMenu& menu, int width, int height);
-
-private:
-    struct Impl;
-    std::unique_ptr<Impl> impl_;
-};
-
-} // namespace fuhgame::runtime
+} // namespace fuhgame::hud
