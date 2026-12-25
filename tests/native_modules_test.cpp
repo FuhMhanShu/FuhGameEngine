@@ -164,6 +164,45 @@ int main() {
           run.hudLines() == std::vector<std::string>{"ready"});
     manifest.modules.clear();
     CHECK(catalog.activate(manifest, diagnosticSchemas, run, error) && !run.active() && run.hudLines().empty());
+    // GE-01: a module's state goes along to another level or into a save game.
+    using fuhglgraphics::io::Json;
+    bool paying = true, day = false;
+    NativeModule keeper;
+    keeper.id = "native.keeper";
+    keeper.openDoors = true;
+    keeper.state.save = [&](const entity::Registry& from, bool leaving, Json& out, std::string& reason) {
+        if (!leaving && !day) { reason = "only by day"; return false; }
+        if (!leaving && paying) return false;
+        from.each<Counter>([&](entity::Entity, const Counter& counter) {
+            out.obj["count"].type = Json::Type::Number;
+            out.obj["count"].number = counter.value;
+        });
+        return true;
+    };
+    keeper.state.load = [](entity::Registry& to, const Json& state) {
+        if (!state.contains("count")) throw std::runtime_error("no count");
+        to.emplace<Counter>(to.create(), Counter{int(state.at("count").number)});
+    };
+    CHECK(catalog.add(keeper, error));
+    manifest.modules = {"native.keeper"};
+    CHECK(catalog.activate(manifest, diagnosticSchemas, run, error) && run.savable() && run.openDoors());
+    entity::Registry left, entered;
+    left.emplace<Counter>(left.create(), Counter{42});
+    NativeStates states;
+    std::string reason;
+    CHECK(run.load(entered, states, error)); // nothing kept yet
+    CHECK(!run.save(left, false, states, reason) && reason == "only by day" && states.empty());
+    day = true;
+    CHECK(!run.save(left, false, states, reason) && reason.empty() && states.empty()); // asked again next tick
+    CHECK(run.save(left, true, states, reason) && states.size() == 1);
+    CHECK(run.load(entered, states, error));
+    int count = 0;
+    entered.each<Counter>([&](entity::Entity, Counter& counter) { count += counter.value; });
+    CHECK(count == 42);
+    states["native.keeper"].obj.clear();
+    CHECK(!run.load(entered, states, error) && error.find("no count") != std::string::npos);
+    manifest.modules = {"native.keeper", "native.diagnostic"};
+    CHECK(catalog.activate(manifest, diagnosticSchemas, run, error) && !run.savable()); // one module cannot save
     std::cout << "Native module catalog: selection, validation, rollback, prefab and fixed schedule OK\n";
     return 0;
 }

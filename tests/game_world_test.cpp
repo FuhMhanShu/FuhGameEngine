@@ -250,6 +250,8 @@ static void runtimeChecks() {
           logic.itemCount("key") == 0);
     // Save the game state, enter the next level with it: game values stay,
     // the game's "start" does not repeat, the level's "start" runs.
+    state.modules["native.keeper"].type = fuhglgraphics::io::Json::Type::Object; // state of a native module
+    state.modules["native.keeper"].obj["day"].type = fuhglgraphics::io::Json::Type::Bool;
     const auto saved = state.snapshot();
     runtime::GameLogic next;
     next.build(cellar, &game, &state);
@@ -258,7 +260,7 @@ static void runtimeChecks() {
     CHECK(next.recentMessages().empty()); // "Los!" belongs to the game start only
     runtime::GameState restored;
     CHECK(restored.restore(saved, game, error) && restored.values.at("health") == 80 && restored.items.at("key") == 0 &&
-          restored.started);
+          restored.started && restored.modules.count("native.keeper") == 1);
     CHECK(!restored.restore(parse(R"({"values":{"mana":1}})"), game, error));
     // Lose through a game rule, in any level.
     next.setValue("game.health", 5);

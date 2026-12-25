@@ -94,6 +94,8 @@ struct GameState {
     std::string outcomeText;
     /// keepLevels: GameLogic::snapshot() of each level left so far, by level ID.
     std::map<std::string, fuhglgraphics::io::Json> levels;
+    /// NativeState of the modules, by module ID; written when a level is left or saved.
+    std::map<std::string, fuhglgraphics::io::Json> modules;
     /// Initial values of `game` (a fresh game).
     void reset(const project::GameDefinition& game);
     fuhglgraphics::io::Json snapshot() const;

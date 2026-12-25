@@ -121,12 +121,17 @@ Json GameState::snapshot() const {
         for (const auto& entry : levels) kept.obj[entry.first] = entry.second;
         out.obj["levels"] = std::move(kept);
     }
+    if (!modules.empty()) {
+        auto kept = objectValue();
+        for (const auto& entry : modules) kept.obj[entry.first] = entry.second;
+        out.obj["modules"] = std::move(kept);
+    }
     return out;
 }
 
 bool GameState::restore(const Json& s, const project::GameDefinition& game, std::string& error) {
     Json base = s; // "levels" (keepLevels) is optional
-    if (base.isObject()) base.obj.erase("levels");
+    if (base.isObject()) base.obj.erase("levels"), base.obj.erase("modules"); // so are the states of native modules
     if (!exactFields(base, {"values", "timers", "items", "ruleRuns", "lastRun", "elapsed", "started", "outcome", "outcomeText"}) ||
         !s.at("elapsed").isNumber() || !s.at("started").isBool() || !s.at("outcomeText").isString())
         return fail(error, "Invalid game state snapshot");
@@ -161,6 +166,14 @@ bool GameState::restore(const Json& s, const project::GameDefinition& game, std:
         for (const auto& entry : kept.obj) {
             if (!validId(entry.first) || !entry.second.isObject()) return fail(error, "Invalid game state snapshot: levels");
             next.levels[entry.first] = entry.second;
+        }
+    }
+    if (s.contains("modules")) { // checked by the module that reads it
+        const auto& kept = s.at("modules");
+        if (!kept.isObject() || kept.obj.size() > 64) return fail(error, "Invalid game state snapshot: modules");
+        for (const auto& entry : kept.obj) {
+            if (!validId(entry.first) || !entry.second.isObject()) return fail(error, "Invalid game state snapshot: modules");
+            next.modules[entry.first] = entry.second;
         }
     }
     *this = std::move(next);

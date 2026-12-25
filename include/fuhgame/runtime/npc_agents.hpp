@@ -171,8 +171,10 @@ public:
     /// One grid around all NPCs (their place, patrol point and sight, plus a
     /// margin), sized for the widest of them. Needs the collision of the area.
     /// `reserved` positions join the grid, so NPCs can be added there later.
+    /// `centred`: cells lie on multiples of their size. The doorways of dungeons do as well, and the
+    /// narrow ones have room for one cell in the middle only.
     bool build(const std::vector<project::PlacedNpc>& npcs, const physics::CollisionWorld& collision, std::string& error,
-               const std::vector<fuhgl::math::Vec3>& reserved = {});
+               const std::vector<fuhgl::math::Vec3>& reserved = {}, bool centred = false);
     void clear();
     static constexpr std::size_t maxAgents = 512;
     /// Add an NPC at run time on walkable ground of the grid. A removed slot
@@ -231,7 +233,7 @@ public:
     /// Flat disc under an animated human in the behaviour colour (feet at y = 0).
     static fuhgl::render::MeshData marker(const project::GameNpc& npc);
 
-    std::vector<NpcState> states() const;
+    std::vector<NpcState> states() const; // of the placed NPCs; spawned ones belong to their module
     /// All or nothing: the placements must match the run's NPCs in order.
     bool canRestore(const std::vector<NpcState>& states, std::string& error) const;
     bool restore(const std::vector<NpcState>& states, std::string& error);
@@ -245,6 +247,7 @@ private:
     std::vector<Agent> agents_;
     std::vector<std::string> arrivals_;
     std::size_t trespasses_ = 0;
+    std::size_t placed_ = 0; ///< the first agents came with the level
     bool hasPrey_ = false;
     fuhgl::math::Vec3 prey_{};
     NavGrid grid_;

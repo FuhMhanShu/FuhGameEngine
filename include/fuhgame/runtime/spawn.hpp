@@ -9,6 +9,7 @@
 #include <fuhgame/entity/registry.hpp>
 #include <fuhgame/project/model_mesh.hpp>
 
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -132,6 +133,19 @@ struct Obstacle {
     float friendGap = 0.f;  ///< the same for a `Hero` only: he slips through a closed gate
 };
 
+/// Created by the host before the first tick (and before NativeState::load).
+struct CurrentLevel {
+    std::string id;
+    bool dungeon = false;
+    std::string at; ///< placement a level switch leads to; empty at the start of a game or after loading
+};
+
+/// A module switches levels, like the rule action level_load: `level` is a level ID of the game,
+/// `at` a placement there. Carried out on the next tick; the modules' NativeState goes along.
+struct TravelRequest {
+    std::string level, at;
+};
+
 /// Created when an `Obstacle` lost its last health. The module destroys it and its obstacle.
 struct Broken {
     std::string at;
@@ -164,5 +178,8 @@ void applySpending(entity::Registry& registry, GameLogic& logic);
 void takeSpawnRequests(entity::Registry& registry, std::vector<SpawnRequest>& spawns,
                        std::vector<DespawnRequest>& despawns,
                        std::vector<VariableRequest>& variables);
+
+/// The first travel request; removes all.
+std::optional<TravelRequest> takeTravel(entity::Registry& registry);
 
 } // namespace fuhgame::runtime

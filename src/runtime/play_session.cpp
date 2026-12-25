@@ -1,3 +1,4 @@
+#include <fuhgame/runtime/spawn.hpp>
 #include <fuhgame/runtime/play_session.hpp>
 #include <fuhgame/physics/chunk_collision.hpp>
 #include <fuhgame/project/field_mesh.hpp>
@@ -369,6 +370,10 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
     std::string resumeError; // keepLevels: a kept rule state of this level goes on
     if (state_->logic.resumeLevel(state_->levelId, resumeError)) state_->refreshHidden();
     else if (!resumeError.empty()) { stop(); return fail(error, "Cannot resume level " + level.id + ": " + resumeError); }
+    if (state_->nativeModules.active()) {
+        state_->registry.emplace<CurrentLevel>(state_->registry.create(), CurrentLevel{level.id, state_->dungeon != nullptr, arrivedAt_});
+        if (game_ && !state_->nativeModules.load(state_->registry, gameState_.modules, error)) { stop(); return false; }
+    }
     if (!state_->nativeModules.refresh(state_->registry, error)) { stop(); return false; }
     return true;
 }
@@ -381,6 +386,7 @@ bool PlaySession::launch(const std::filesystem::path& root, const project::Manif
     levelLoad_.reset();
     const std::string startAt = std::move(startPlacement_);
     startPlacement_.clear();
+    arrivedAt_ = startAt;
     project::LevelDocument withSpawns;
     if (dungeon && !dungeon->spawns.empty()) { // spawn-rule placements become real instances
         withSpawns = levelSource;
@@ -445,8 +451,7 @@ bool PlaySession::launch(const std::filesystem::path& root, const project::Manif
     }
     if (state->nativeModules.active()) {
         state->moduleAnchors = moduleAnchors(placements);
-        if (!isDungeon)
-            for (const auto& anchor : state->anchors) state->spawnAreas.push_back(anchor.second);
+        for (const auto& anchor : state->anchors) state->spawnAreas.push_back(anchor.second);
         auto single = level;
         single.authored.clear();
         single.joints.clear();
@@ -485,8 +490,10 @@ bool PlaySession::launch(const std::filesystem::path& root, const project::Manif
         }
     if (state->dungeon) {
         if (!buildDungeonCollision(*state->dungeon, state->collision, error) ||
-            !state->doors.build(*state->dungeon, state->collision, error) || !addPropBoxes(state->collision) ||
-            !state->npcs.build(state->placedNpcs, state->collision, error)) return false;
+            !state->doors.build(*state->dungeon, state->collision, error) || !addPropBoxes(state->collision)) return false;
+        if (state->nativeModules.openDoors())
+            for (std::size_t d = 0; d < state->doors.count(); ++d) state->doors.setOpen(d, true, state->collision);
+        if (!state->npcs.build(state->placedNpcs, state->collision, error, state->spawnAreas, true)) return false;
         auto& node = state->graph.createChild("player");
         state->playerNode = &node;
         if (audioEnabled_ && !state->audio.build(root, manifest, audioSources, audioDevice_, error, worldAudio)) return false;
@@ -648,6 +655,14 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
     const entity::LocalPose pose{character.feet, state.playerNode->rotation, state.playerNode->scale};
     if (!state.bindings.applyPose(state.player, pose, pose, 1.f) || !state.bindings.synchronize())
         return fail(error, "Cannot apply the player pose");
+    if (!levelLoad_ && state.nativeModules.active())
+        if (const auto travel = takeTravel(state.registry)) {
+            if (!game_) return fail(error, "A native module cannot travel: the project has no game.json");
+            if (!state.nativeModules.save(state.registry, true, gameState_.modules, error)) return false;
+            levelLoad_ = LevelLoadRequest{travel->level, travel->at};
+            effects_.clear();
+            state.logic.rememberLevel(state.levelId);
+        }
     // The same native fixed-tick adapter as the linked desktop Player.
     if (!levelLoad_ && state.logic.outcome() == GameOutcome::Playing &&
         !state.nativeModules.step(state.registry, seconds, error)) {

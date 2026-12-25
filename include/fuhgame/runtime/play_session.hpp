@@ -255,7 +255,7 @@ private:
     bool useImportedEffectCache_ = false;
     std::shared_ptr<const project::GameDefinition> game_;
     GameState gameState_;
-    std::string startPlacement_;
+    std::string startPlacement_, arrivedAt_;
     std::optional<LevelLoadRequest> levelLoad_;
     bool paused_ = false;
     bool audioEnabled_ = false;

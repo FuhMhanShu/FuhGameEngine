@@ -93,3 +93,5 @@ Platzende NPCs (`SpawnRequest::burst`): `src/runtime/combat.cpp`, nachgewiesen i
 Figuren bei Nacht (weniger Tusche, heller Rand, leuchtende Augen): `tools/player/high_quality.cpp` und `living_landscape.hpp`, nachgewiesen über den Player-Lauf in der CI von FuhTowerDefense.
 
 Held (`runtime::Hero`, `Obstacle::friendGap`, `Picked::npc`/`ground`): `src/runtime/hero.cpp`, `npc_agents.cpp` und `tools/player/main.cpp`, nachgewiesen in `tests/hero_test.cpp` (Laufen, eigenes Tor, kein Weg, Kampf, Wache, Fallen und Rückkehr, Wächter mit `SpawnRequest::hunt`, `nearby`) und in der CI von FuhTowerDefense.
+
+Zustand nativer Module (GE-01: `NativeModule::state`, `TravelRequest`, `CurrentLevel`, `openDoors`): `src/project/native_modules.cpp`, `tools/player/main.cpp`, `play_session.cpp`, nachgewiesen in `tests/native_modules_test.cpp`, `tests/game_world_test.cpp` und in der CI von FuhTowerDefense (Gruft hin und zurück, gleiche Nacht nach dem Laden).

@@ -546,7 +546,7 @@ bool NpcAgents::routePath(Vec3 from, const std::vector<Vec3>& route, std::vector
 }
 
 bool NpcAgents::build(const std::vector<project::PlacedNpc>& npcs, const physics::CollisionWorld& collision,
-                      std::string& error, const std::vector<Vec3>& reserved) {
+                      std::string& error, const std::vector<Vec3>& reserved, bool centred) {
     clear();
     if (npcs.empty() && reserved.empty()) { error.clear(); return true; }
     Vec2 low{1e30f, 1e30f}, high{-1e30f, -1e30f};
@@ -574,12 +574,18 @@ bool NpcAgents::build(const std::vector<project::PlacedNpc>& npcs, const physics
         seeds.push_back(agent.home);
         agents_.push_back(std::move(agent));
     }
+    placed_ = agents_.size();
     for (const Vec3& p : reserved) {
         low = {std::min(low.x, p.x - 8.f), std::min(low.y, p.z - 8.f)};
         high = {std::max(high.x, p.x + 8.f), std::max(high.y, p.z + 8.f)};
         seeds.push_back(p);
     }
     if (!reserved.empty()) { radius = std::max(radius, 0.4f); height = std::max(height, 1.8f); }
+    if (centred)
+        for (float Vec2::*axis : {&Vec2::x, &Vec2::y}) {
+            low.*axis = (std::floor(low.*axis / NavGrid::cell) - 0.5f) * NavGrid::cell;
+            high.*axis = (std::ceil(high.*axis / NavGrid::cell) + 0.5f) * NavGrid::cell;
+        }
     if (!grid_.build(collision, low, high, seeds, radius, height, error)) return false;
     // Stand every NPC on the grid's ground.
     for (auto& agent : agents_) {
@@ -868,7 +874,10 @@ fuhgl::render::MeshData NpcAgents::mesh(const project::GameNpc& npc) {
 
 std::vector<NpcState> NpcAgents::states() const {
     std::vector<NpcState> out;
-    for (const auto& a : agents_) out.push_back({a.placement, a.feet, a.yaw, a.mode, a.leg, a.lastSeen, a.touching});
+    for (std::size_t i = 0; i < std::min(placed_, agents_.size()); ++i) {
+        const auto& a = agents_[i];
+        out.push_back({a.placement, a.feet, a.yaw, a.mode, a.leg, a.lastSeen, a.touching});
+    }
     return out;
 }
 

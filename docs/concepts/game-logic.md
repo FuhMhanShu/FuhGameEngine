@@ -135,7 +135,7 @@ Ein Spielstand ist JSON (`"format": "fuhgame-save"`, `formatVersion` 1):
 | `doors` | offen-Flags der Dungeon-Türen |
 | `logic` | `GameLogic::snapshot()` |
 | `npcs` (optional) | je Figur: Platzierung, Füße, Blickrichtung, Modus, Patrouillen-Abschnitt, zuletzt gesehen, Berührung |
-| `game` (optional) | bei einem Spiel mit `game.json`: `GameState::snapshot()` (Gegenstände, Spielwerte, gemerkte Level) |
+| `game` (optional) | bei einem Spiel mit `game.json`: `GameState::snapshot()` (Gegenstände, Spielwerte, gemerkte Level, Zustand nativer Module) |
 
 Laden geschieht in einen frisch gestarteten Lauf desselben Levels (`level`; Editor und Player
 starten bzw. öffnen es zuerst): Projekt, Level und
