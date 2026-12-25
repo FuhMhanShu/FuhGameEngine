@@ -467,6 +467,16 @@ static void menuChecks() {
         CHECK(rects[i].contains(rects[i].x + rects[i].w * 0.5f, rects[i].y + rects[i].h * 0.5f));
     }
     menu.close();
+    // Start screen with volumes and as many credits as a game may have: the last item stays above them.
+    menu.setVolumes(0.7f, 1.f);
+    for (const std::size_t lines : {0u, 4u, 8u}) {
+        menu.openTitle("Spiel", true, std::vector<std::string>(lines, "Quelle"));
+        const auto items = runtime::menuItemRects(menu, 960, 540, 1.f);
+        CHECK(items.size() == 5 && items.front().y >= 540.f * 0.2f);
+        CHECK(items.back().y + items.back().h <= 540.f - 8.f - 15.5f * float(menu.credits().size() + 1));
+        for (std::size_t i = 1; i < items.size(); ++i) CHECK(items[i].y >= items[i - 1].y + items[i - 1].h);
+        menu.close();
+    }
     CHECK(runtime::menuItemRects(menu, 960, 540, 1.f).empty());
 }
 

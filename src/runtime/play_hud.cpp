@@ -31,6 +31,12 @@ namespace {
 struct MenuMetrics {
     float s, itemW, itemH, gap, top;
 };
+/// Height of a line of the credits; many lines move together.
+float creditLine(const PlayMenu& menu, float s) {
+    ui::Font small;
+    small.scale = 2.f * s;
+    return small.lineHeight() + (menu.credits().size() > 5 ? 2.f : 6.f) * s;
+}
 MenuMetrics menuMetrics(const PlayMenu& menu, int width, int height, float scale) {
     const float s = std::max(1.f, scale);
     ui::Font font;
@@ -40,12 +46,18 @@ MenuMetrics menuMetrics(const PlayMenu& menu, int width, int height, float scale
     const float itemW = std::min(float(width) - 20.f * s, std::max(280.f * s, wide + 48.f * s));
     // Many items move together, so that the last one stays above the hint at the bottom edge.
     const bool many = menu.items().size() > 6;
-    const float itemH = font.lineHeight() + (many ? 11.f : 18.f) * s, gap = (many ? 6.f : 10.f) * s;
-    const float total = float(menu.items().size()) * (itemH + gap) - gap;
-    // Items in the middle, below the title; the start screen leaves room for the credits.
-    const float top = std::max(float(height) * (menu.screen() == MenuScreen::Title ? 0.36f : 0.32f),
-                               (float(height) - total) * 0.5f - (menu.screen() == MenuScreen::Title ? 30.f * s : 0.f));
-    return {s, itemW, itemH, gap, top};
+    float itemH = font.lineHeight() + (many ? 11.f : 18.f) * s, gap = (many ? 6.f : 10.f) * s;
+    const float count = float(menu.items().size());
+    if (menu.screen() == MenuScreen::Title) { // between the game's name and the hint with the credits
+        const float from = float(height) * 0.24f, to = float(height) - 24.f * s - creditLine(menu, s) * float(menu.credits().size() + 1);
+        const float slim = std::min(1.f, (to - from) / std::max(1.f, count * (itemH + gap) - gap));
+        itemH = std::max(font.lineHeight() + 4.f * s, itemH * slim);
+        gap = std::max(3.f * s, gap * slim);
+        const float total = count * (itemH + gap) - gap;
+        return {s, itemW, itemH, gap, std::max(from, std::min((float(height) - total) * 0.5f, to - total))};
+    }
+    const float total = count * (itemH + gap) - gap;
+    return {s, itemW, itemH, gap, std::max(float(height) * 0.32f, (float(height) - total) * 0.5f)};
 }
 } // namespace
 
@@ -184,7 +196,7 @@ void PlayHud::drawMenu(const PlayMenu& menu, int width, int height, float scale)
     }
     const std::string hint = title ? "Pfeile + Enter oder Maus   Esc: Beenden" : "Pfeile + Enter oder Maus   Esc: Weiter";
     const auto credits = menu.credits();
-    const float line = small.lineHeight() + 6.f * s;
+    const float line = creditLine(menu, s);
     y = float(height) - 14.f * s - line * float(title ? credits.size() + 1 : 1);
     const auto hintSize = small.measure(hint);
     batch.text(small, hint, (float(width) - hintSize.x) * 0.5f, y, dim);

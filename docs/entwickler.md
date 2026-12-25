@@ -226,7 +226,7 @@ und weitere Editor-Funktionen folgen.
 ./build/fuhgame_editor --mcp examples/editor_demo
 ```
 
-Deutsche Oberfläche mit Szene, Bausteinen, 3D-Ansicht, Reitern für Objekt, Welt (Dungeon-Generator), Räume, Dinge (Epochen-Objekte), Spiel (Körper, Zonen, Figuren, Verbindungen, Ziele, Spielregeln), Physik und Orte (Geo-Import) sowie Meldungen und Befehlszeile. UI, Konsole und MCP nutzen dieselben validierten Commands. GL 3.3 für die GUI, kein GL-Kontext für MCP. Bedienung: [Tutorials](README.md); Befehle, Datenfluss und Grenzen: [Editor-Konzept](concepts/editor.md).
+Deutsche Oberfläche mit Szene, Bausteinen, 3D-Ansicht, Reitern für Objekt, Welt (Dungeon-Generator), Räume, Dinge (Epochen-Objekte), Spiel (Körper, Zonen, Figuren, Verbindungen, Ziele, Spielregeln), Physik, Orte (Geo-Import), Effekte, Meshes und Klänge sowie Meldungen und Befehlszeile. UI, Konsole und MCP nutzen dieselben validierten Commands. GL 3.3 für die GUI, kein GL-Kontext für MCP. Bedienung: [Tutorials](README.md); Befehle, Datenfluss und Grenzen: [Editor-Konzept](concepts/editor.md).
 
 
 ## NPCs zur Laufzeit (TD-02, erster Teil)
