@@ -38,6 +38,14 @@ public:
     void setMood(float strength, float ground) { moodStrength_ = strength; mood_.mood.ground = ground; }
     /// Strength of all colours of the next pictures, 1 = as set by the comic look.
     void setColour(float strength) { colour_ = strength; }
+    /// Less work per picture: 0 = everything .. 3 = small shadow maps, about a third of the pixels.
+    void setSavings(int level);
+    int savings() const { return savings_; }
+    /// So many lamps of the scene are worth their time at this level.
+    int lamps() const { return savings_ == 0 ? 64 : savings_ == 1 ? 40 : savings_ == 2 ? 24 : 14; }
+    /// Once per picture shown to the player, with the time now in seconds: saves one level more when the
+    /// last 40 pictures took longer than 45 ms on average. Returns true when the level changed.
+    bool keepFluent(double now);
     /// Renders `frame` and copies the picture into `target` (null = the window).
     void render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuffer* target);
 
@@ -47,6 +55,8 @@ private:
     float moodStrength_ = 0.f;
     bool moodReady_ = false;
     int width_ = 0, height_ = 0;
+    int savings_ = 0, pictures_ = 0;
+    double since_ = 0.0, last_ = 0.0;
     float daylight_ = 1.f, comic_ = 0.f, colour_ = 1.f;
     const fuhglgraphics::weather::WeatherSystem* weather_ = nullptr;
 };

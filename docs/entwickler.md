@@ -275,6 +275,11 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
   lässt ihn seinen Platz bewachen, `Obstacle::friendGap` lässt nur ihn durch ein geschlossenes Tor. Mit einem Helden meldet `Picked` auch
   den Boden (`ground`, `at`) und den angeklickten NPC (`npc`), und Tab lässt die Kamera ihm folgen. Einen je Level. `notice` meldet in `nearby` die
   `PickTarget`s in seiner Nähe.
+- **Bild auf schwächeren Geräten:** Die Stufe „high“ läuft ab OpenGL 3.3, auch mit nur 16 Texturen je Shader (macOS). Dauern 40 Bilder im Mittel
+  länger als 45 ms, spart der Player von selbst: kleinere Schatten, weniger Lampen, zuletzt weniger Bildpunkte. `--savings 0…3` setzt die
+  Anfangsstufe. „standard“ zeigt nachts höchstens die zehn nächsten Lampen.
+- **Modelle zwischenspeichern:** `project::cachedModels(datei, schlüssel, bauen)` aus `<fuhgame/project/model_cache.hpp>` legt berechnete Modelle
+  ab. Der Schlüssel muss alles enthalten, wovon sie abhängen, etwa `fileStamp` des Programms und der Spielwerte.
 - **Levelwechsel und Spielstand (GE-01):** Ein Modul mit `NativeModule::state` nimmt seinen Zustand als JSON mit: `save` beim Verlassen und
   bei F5, `load` vor dem ersten Tick des nächsten Levels. `TravelRequest` wechselt das Level, `CurrentLevel` nennt das aktuelle.
   `openDoors` öffnet die Türen eines Dungeons. Einzelheiten: [Native Module](concepts/native-modules.md#zustand-über-level-und-spielstände).

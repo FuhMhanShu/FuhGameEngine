@@ -72,6 +72,6 @@ struct TownLamp {
     bool nightOnly = true, flicker = true;
 };
 void appendTownLamps(std::vector<TownLamp> lamps, const fuhgl::math::Vec3& focus, float day, double seconds,
-                     std::vector<fuhgl::render::Light>& lights);
+                     std::vector<fuhgl::render::Light>& lights, std::size_t most = 64); ///< at most `most` lamps
 
 } // namespace fuhgame::host
