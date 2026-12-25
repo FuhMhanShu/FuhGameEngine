@@ -3,6 +3,8 @@
 #include <fuhgame/editor/geo_fetch.hpp>
 #include <fuhgame/editor/effect_draft.hpp>
 #include <fuhgame/editor/effect_preview.hpp>
+#include <fuhgame/audio/sound.hpp>
+#include <fuhgame/project/audio_definition.hpp>
 #include <fuhgame/project/project_export.hpp>
 #include <fuhgame/project/level_scene.hpp>
 #include <fuhgame/project/mesh_library.hpp>
@@ -87,6 +89,11 @@ public:
     project::MeshSettings meshSettings(const std::string& id) const;
     /// Meshes of the project: built by its native modules or imported. The first call builds them.
     bool meshes(std::vector<project::MeshLibrary::Entry>& output, std::string& error) const;
+    /// The project's audio document from disk; empty when it has none. The audio_* commands change it.
+    bool audioDefinition(project::AudioDefinition& output, std::string& error) const;
+    /// Bring an .ogg or .wav from anywhere on the computer into the project (copied to assets/audio/, never
+    /// overwriting) and add it to the sound `name`, or make it the music track of that name. For the GUI only.
+    bool importSoundFile(const std::filesystem::path& source, const std::string& name, bool music, fuhglgraphics::io::Json& response, std::string& error);
     /// Bring a .glb from anywhere on the computer into the project (copied to assets/models/, never
     /// overwriting) and run mesh_import. For the GUI (file field, drop onto the window) only: commands
     /// and MCP accept project files. With `replace` it becomes the file of that existing mesh.
@@ -130,6 +137,11 @@ private:
                      const std::string& text, project::AssetReference asset,
                      const std::optional<std::array<double, 3>>& translation, fuhglgraphics::io::Json& result, std::string& error);
     bool meshCommand(const std::string& tool, const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
+    bool audioCommand(const std::string& tool, const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
+    bool saveAudio(const project::AudioDefinition& audio, std::string& error);
+    bool audition(const audio::Sound& sound, bool loop, std::string& backend, std::string& error);
+    void stopAudition();
+    void markSaved();
     bool previewEffect(const std::string& tool, const fuhglgraphics::io::Json& arguments,
                        fuhglgraphics::io::Json& result, std::string& error);
     bool effectCreate(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
@@ -161,6 +173,10 @@ private:
     project::ExportSettings exportSettings_;
     project::NativeModuleCatalog modules_;
     runtime::PlaySession play_;
+    std::unique_ptr<audio::AudioEngine> listening_; ///< output of audio_play, started when first used
+    audio::AudioEngine::SoundId heard_ = 0;
+    audio::SoundHandle heardVoice_;
+    std::size_t heardCount_ = 0;
     EffectPreview effectPreview_; ///< One transient stage, not document history.
     EffectDraft effectDraft_; ///< Separate asset-document history, not level history.
     std::string pendingEffectManifestBase_, pendingEffectLevel_; ///< External-change guard for a newly staged recipe registration.

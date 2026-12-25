@@ -33,6 +33,11 @@ namespace fuhgame::runtime {
 bool loadSoundAsset(const std::filesystem::path& projectRoot, const project::Manifest& manifest,
                     const std::string& assetId, unsigned sampleRate, audio::Sound& output, std::string& error);
 
+/// Renders a recipe, see audio/synth.hpp for "synth" and "music"; the older types above work as well.
+bool generateSound(const fuhglgraphics::io::Json& recipe, unsigned sampleRate, audio::Sound& output, std::string& error);
+/// Decodes one .ogg, .wav or .sound.json by its project path; `sampleRate` 0 = keep that of an .ogg.
+bool loadSoundPath(const std::filesystem::path& projectRoot, const std::string& path, unsigned sampleRate, audio::Sound& output, std::string& error);
+
 /// Applies import settings to a decoded sound: mono mix-down, then peak normalisation to 0.9, then the gain in
 /// dB; samples stay within -1..1. A silent sound stays silent.
 void applySoundImport(audio::Sound& sound, const project::SoundImport& settings);
@@ -98,6 +103,7 @@ public:
     void setSky(float day, float rain, float storm = 0.f);
     /// The project's own sounds and music; null without an audio document.
     GameSounds* game() noexcept { return game_.get(); }
+    const GameSounds* game() const noexcept { return game_.get(); }
     /// The player's choice, 0..1, on top of the game's mix: music, and everything else.
     void setVolume(float music, float sounds);
     bool active() const noexcept { return static_cast<bool>(engine_); }

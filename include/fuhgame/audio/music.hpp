@@ -22,4 +22,7 @@ public:
 /// Streams an OGG Vorbis file held in memory; null when it cannot be read (or without stb_vorbis).
 std::unique_ptr<MusicStream> openOggMusic(std::vector<std::uint8_t> file);
 
+/// Loops samples that are already in memory (mono or stereo).
+std::unique_ptr<MusicStream> loopMusic(std::vector<float> samples, unsigned channels, unsigned sampleRate);
+
 } // namespace fuhgame::audio

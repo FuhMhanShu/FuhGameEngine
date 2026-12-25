@@ -3,6 +3,7 @@
 #include <fuhgame/audio/ogg_decoder.hpp>
 #include <fuhgame/audio/world_audio_bridge.hpp>
 #include <fuhgame/audio/sound_generator.hpp>
+#include <fuhgame/audio/synth.hpp>
 #include <fuhgame/audio/wav_decoder.hpp>
 #include <fuhglgraphics/io/json.hpp>
 
@@ -39,17 +40,34 @@ double number(const Json& recipe, const char* key, double fallback, double low, 
 
 bool generate(const std::string& text, unsigned sampleRate, audio::Sound& output, std::string& error) {
     Json recipe;
-    if (!fuhglgraphics::io::parseJson(text, recipe) || recipe.type != Json::Type::Object)
-        return fail(error, "Sound recipe is not a JSON object");
+    if (!fuhglgraphics::io::parseJson(text, recipe)) return fail(error, "Sound recipe is not a JSON object");
+    return generateSound(recipe, sampleRate, output, error);
+}
+} // namespace
+
+bool generateSound(const Json& recipe, unsigned sampleRate, audio::Sound& output, std::string& error) {
+    if (recipe.type != Json::Type::Object) return fail(error, "Sound recipe is not a JSON object");
     if (!recipe.contains("type") || !recipe.at("type").isString()) return fail(error, "Sound recipe needs a type");
-    audio::GeneratorParams params;
     const auto& kind = recipe.at("type").str;
+    if (kind == "synth") {
+        audio::SynthRecipe read;
+        if (!audio::parseSynth(recipe, read, error)) return false;
+        output = audio::renderSynth(read, sampleRate);
+        return true;
+    }
+    if (kind == "music") {
+        audio::MusicRecipe read;
+        if (!audio::parseMusic(recipe, read, error)) return false;
+        output = audio::renderMusic(read, sampleRate);
+        return true;
+    }
+    audio::GeneratorParams params;
     if (kind == "impact") params.type = audio::GeneratorType::Impact;
     else if (kind == "tone") params.type = audio::GeneratorType::Tone;
     else if (kind == "noise") params.type = audio::GeneratorType::Noise;
     else if (kind == "melody") params.type = audio::GeneratorType::Melody;
     else if (kind == "ambience") params.type = audio::GeneratorType::Ambience;
-    else return fail(error, "Sound recipe type must be impact, tone, noise, melody or ambience");
+    else return fail(error, "Sound recipe type must be synth, music, impact, tone, noise, melody or ambience");
     bool ok = true;
     params.sampleRate = sampleRate;
     params.durationSeconds = float(number(recipe, "seconds", 1.0, 0.1, 30.0, ok, error));
@@ -61,7 +79,6 @@ bool generate(const std::string& text, unsigned sampleRate, audio::Sound& output
     if (!audio::SoundGenerator::generate(params, output)) return fail(error, "Cannot generate the sound");
     return true;
 }
-} // namespace
 
 namespace {
 /// Decode one sound file and apply the import settings of its asset.
@@ -88,6 +105,15 @@ bool loadSoundFile(const std::filesystem::path& file, const project::AssetRefere
     return true;
 }
 } // namespace
+
+bool loadSoundPath(const std::filesystem::path& projectRoot, const std::string& path, unsigned sampleRate, audio::Sound& output, std::string& error) {
+    std::filesystem::path file;
+    if (!project::resolveProjectFile(projectRoot, path, file, error)) return false;
+    project::AssetReference asset;
+    asset.id = asset.path = path;
+    const bool ogg = endsWith(path, ".ogg");
+    return loadSoundFile(file, asset, sampleRate || ogg ? sampleRate : 44100, output, error);
+}
 
 void applySoundImport(audio::Sound& sound, const project::SoundImport& settings) {
     if (sound.samples.empty() || sound.channels == 0) return;

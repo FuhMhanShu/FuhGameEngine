@@ -44,7 +44,7 @@ Beim ersten Schritt eines Levels wird nur hingeschaut: Was schon steht, macht ke
 
 | Feld | Bedeutung | Standard |
 | --- | --- | --- |
-| `files` | bis 16 Varianten (`.ogg`, `.wav`), zufällig gewählt | Pflicht |
+| `files` | bis 16 Varianten (`.ogg`, `.wav` oder ein [Rezept](audio-erzeugen.md) `.sound.json`), zufällig gewählt | Pflicht |
 | `gain`, `gainSpread` | Lautstärke; bis zu diesem Anteil leiser | 1, 0.1 |
 | `pitch`, `pitchSpread` | Tonhöhe; bis zu diesem Anteil höher oder tiefer | 1, 0.05 |
 | `cooldown` | Sekunden, bis derselbe Klang wieder spielt | 0.05 |
@@ -66,7 +66,7 @@ Beispiele aus anderen Spielen: ein Rennspiel wechselt `Music` in der letzten Run
 ## Ausgabe
 
 - **Gehört wird** zwischen dem Blickpunkt der Strategiekamera und ihr selbst: Heranzoomen macht lauter. Links und rechts folgen der Blickrichtung. Ohne Strategiekamera hört die Figur.
-- **Musik** wird beim Spielen dekodiert (`audio::MusicStream`), sie belegt nur die Größe ihrer Datei. Kurze Klänge liegen ganz im Speicher.
+- **Musik** als OGG wird beim Spielen dekodiert (`audio::MusicStream`), sie belegt nur die Größe ihrer Datei. Musik als WAV oder Rezept und alle Klänge liegen ganz im Speicher.
 - **In Dungeons** bekommen Geräusche und Stimmen etwas Hall.
 - **Lautstärke:** Das Menü zeigt „Musik“ und „Klänge“ (links/rechts oder Klick). Die Wahl steht in `sound.cfg` neben den Spielständen.
 - **Höchstens 48 Stimmen**, die leisesten weichen. Zu laute Spitzen werden gebogen statt abgeschnitten.
@@ -83,5 +83,5 @@ Tests: `runtime_game_sounds` (Dokument, Namen, Beobachtung, Überblenden, Ausgab
 
 ## Grenzen
 
-Der Editor spielt dieses Dokument noch nicht ab und hat keinen MCP-Befehl dafür. Klangdateien des Dokuments werden erst beim nächsten Start neu
+Ändern lässt sich das Dokument im Editor-Reiter „Klänge“ und mit den `audio_*`-Befehlen ([Klänge und Musik erzeugen](audio-erzeugen.md)). Klangdateien des Dokuments werden erst beim nächsten Start neu
 gelesen. Kein Doppler, kein Surround.

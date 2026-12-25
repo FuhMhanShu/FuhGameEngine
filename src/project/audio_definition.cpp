@@ -41,6 +41,10 @@ bool endsWith(const std::string& text, const std::string& end) {
     return text.size() > end.size() && text.compare(text.size() - end.size(), end.size(), end) == 0;
 }
 
+Json jsonNumber(double value) { Json out; out.type = Json::Type::Number; out.number = value; return out; }
+Json jsonText(const std::string& value) { Json out; out.type = Json::Type::String; out.str = value; return out; }
+Json jsonObject() { Json out; out.type = Json::Type::Object; return out; }
+
 bool isBus(const std::string& name) { return name == "effects" || name == "music" || name == "voice" || name == "ambient"; }
 } // namespace
 
@@ -50,6 +54,10 @@ bool parseAudioDefinition(const Json& value, AudioDefinition& output, std::strin
     if (!value.contains("version") || !value.at("version").isNumber() || value.at("version").number != AudioDefinition::kVersion)
         return fail(error, "audio: version must be 1");
     AudioDefinition audio;
+    if (value.contains("about")) {
+        if (!value.at("about").isString()) return fail(error, "about must be text");
+        audio.about = value.at("about").str;
+    }
     for (const char* part : {"buses", "music", "sounds"})
         if (value.contains(part) && value.at(part).type != Json::Type::Object) return fail(error, std::string(part) + " must be an object");
     if (value.contains("buses"))
@@ -65,8 +73,8 @@ bool parseAudioDefinition(const Json& value, AudioDefinition& output, std::strin
             AudioTrack parsed;
             if (!known(track, {"file", "gain", "fade"}, where, error) || !number(track, "gain", 0.0, 4.0, parsed.gain, where, error) ||
                 !number(track, "fade", 0.0, 30.0, parsed.fade, where, error)) return false;
-            if (!track.contains("file") || !track.at("file").isString() || !endsWith(track.at("file").str, ".ogg"))
-                return fail(error, where + ": file must be an .ogg of the project");
+            if (!track.contains("file") || !track.at("file").isString() || !isAudioPath(track.at("file").str))
+                return fail(error, where + ": file must be an .ogg, .wav or .sound.json of the project");
             parsed.file = track.at("file").str;
             audio.music[name] = parsed;
         }
@@ -94,8 +102,8 @@ bool parseAudioDefinition(const Json& value, AudioDefinition& output, std::strin
             if (!cue.contains("files") || !cue.at("files").isArray() || cue.at("files").arr.size() > AudioDefinition::maxFiles)
                 return fail(error, where + ": files must be a list of at most 16 files");
             for (const auto& file : cue.at("files").arr) {
-                if (!file.isString() || !(endsWith(file.str, ".ogg") || endsWith(file.str, ".wav")))
-                    return fail(error, where + ": files must be .ogg or .wav of the project");
+                if (!file.isString() || !isAudioPath(file.str))
+                    return fail(error, where + ": files must be .ogg, .wav or .sound.json of the project");
                 parsed.files.push_back(file.str);
             }
             audio.cues[name] = std::move(parsed);
@@ -122,6 +130,48 @@ bool loadAudioDefinition(const std::filesystem::path& root, const Manifest& mani
     }
     output = std::move(audio);
     return true;
+}
+
+bool isAudioPath(const std::string& path) { return endsWith(path, ".ogg") || endsWith(path, ".wav") || endsWith(path, ".sound.json"); }
+
+Json audioDefinitionJson(const AudioDefinition& audio) {
+    Json out = jsonObject();
+    out.obj["version"] = jsonNumber(AudioDefinition::kVersion);
+    for (const auto& [name, text] : {std::pair{"about", &audio.about}, {"menuMusic", &audio.menuMusic}, {"wonMusic", &audio.wonMusic}, {"lostMusic", &audio.lostMusic}})
+        if (!text->empty()) out.obj[name] = jsonText(*text);
+    if (!audio.buses.empty()) {
+        out.obj["buses"] = jsonObject();
+        for (const auto& [bus, level] : audio.buses) out.obj["buses"].obj[bus] = jsonNumber(level);
+    }
+    const auto put = [](Json& target, const char* name, double value, double usual) { if (value != usual) target.obj[name] = jsonNumber(value); };
+    if (!audio.music.empty()) out.obj["music"] = jsonObject();
+    for (const auto& [name, track] : audio.music) {
+        const AudioTrack usual;
+        Json one = jsonObject();
+        one.obj["file"] = jsonText(track.file);
+        put(one, "gain", track.gain, usual.gain);
+        put(one, "fade", track.fade, usual.fade);
+        out.obj["music"].obj[name] = std::move(one);
+    }
+    if (!audio.cues.empty()) out.obj["sounds"] = jsonObject();
+    for (const auto& [name, cue] : audio.cues) {
+        const AudioCue usual;
+        Json one = jsonObject(), files;
+        files.type = Json::Type::Array;
+        for (const auto& file : cue.files) files.arr.push_back(jsonText(file));
+        one.obj["files"] = std::move(files);
+        put(one, "gain", cue.gain, usual.gain);
+        put(one, "gainSpread", cue.gainSpread, usual.gainSpread);
+        put(one, "pitch", cue.pitch, usual.pitch);
+        put(one, "pitchSpread", cue.pitchSpread, usual.pitchSpread);
+        put(one, "cooldown", cue.cooldown, usual.cooldown);
+        put(one, "near", cue.nearest, usual.nearest);
+        put(one, "far", cue.farthest, usual.farthest);
+        put(one, "every", cue.every, usual.every);
+        if (cue.bus != usual.bus) one.obj["bus"] = jsonText(cue.bus);
+        out.obj["sounds"].obj[name] = std::move(one);
+    }
+    return out;
 }
 
 std::vector<std::string> audioFiles(const AudioDefinition& audio) {

@@ -16,7 +16,7 @@ namespace fuhgame::project {
 
 /// One named sound. Each time one of `files` is picked, a little different in level and pitch.
 struct AudioCue {
-    std::vector<std::string> files;  ///< project paths, .ogg or .wav
+    std::vector<std::string> files;  ///< project paths, .ogg, .wav or a recipe .sound.json
     double gain = 1.0;               ///< 0..4
     double gainSpread = 0.1;         ///< up to this share quieter, 0..1
     double pitch = 1.0;              ///< 0.25..4
@@ -31,9 +31,9 @@ struct AudioCue {
     }
 };
 
-/// One looping track, .ogg.
+/// One looping track.
 struct AudioTrack {
-    std::string file;
+    std::string file;  ///< .ogg (streamed), .wav or .sound.json (whole in memory)
     double gain = 1.0;
     double fade = 2.5; ///< seconds to fade over to it
     bool operator==(const AudioTrack& o) const noexcept { return file == o.file && gain == o.gain && fade == o.fade; }
@@ -44,6 +44,7 @@ struct AudioDefinition {
     static constexpr std::size_t maxCues = 256, maxFiles = 16, maxTracks = 32;
     std::map<std::string, AudioCue> cues;
     std::map<std::string, AudioTrack> music;
+    std::string about;                    ///< a remark for people
     std::string menuMusic;                ///< track of the start screen; empty = the level's own
     std::string wonMusic, lostMusic;      ///< tracks after the end of the game; empty = no change
     std::map<std::string, double> buses;  ///< level of a bus in this game's mix, 0..2
@@ -52,6 +53,10 @@ struct AudioDefinition {
 
 /// Strict: unknown fields, missing references and values out of range fail.
 bool parseAudioDefinition(const fuhglgraphics::io::Json& value, AudioDefinition& output, std::string& error);
+/// The document as JSON, without the fields that have their default value.
+fuhglgraphics::io::Json audioDefinitionJson(const AudioDefinition& audio);
+/// .ogg, .wav or .sound.json
+bool isAudioPath(const std::string& path);
 /// Without `manifest.audio` an empty definition.
 bool loadAudioDefinition(const std::filesystem::path& root, const Manifest& manifest, AudioDefinition& output, std::string& error);
 /// Every file it names, once.

@@ -389,7 +389,7 @@ public:
 
         // Right: a tool box (like QToolBox) of focused pages instead of one crowded panel;
         // every page header shows its full title.
-        const char* tabNames[tabCount] = {"Objekt", "Welt", "Räume", "Dinge", "Spiel", "Physik", "Orte", "Effekte", "Meshes"};
+        const char* tabNames[tabCount] = {"Objekt", "Welt", "Räume", "Dinge", "Spiel", "Physik", "Orte", "Effekte", "Meshes", "Klänge"};
         toolBox_ = &uiRoot.root.add<editor_style::ToolBox>();
         const char* tabTips[tabCount] = {"Das ausgewählte Objekt verschieben, drehen, kopieren oder löschen",
                                   "Einen Dungeon erzeugen und einstellen", "Einzelne Räume ändern und festlegen, was darin erscheint",
@@ -398,7 +398,8 @@ public:
                                   "Gewicht, Abprallen und Reibung des gewählten Körpers ändern",
                                   "Echte Orte aus der Landkarte holen: Ort suchen, Bereich auf der Karte wählen, importieren",
                                    "Vorhandene Effekte öffnen und ihre Partikel oder Lichter bearbeiten",
-                                   "Alle 3D-Modelle des Spiels ansehen, verändern oder eigene importieren"};
+                                   "Alle 3D-Modelle des Spiels ansehen, verändern oder eigene importieren",
+                                   "Klänge und Musik des Spiels anhören, einstellen, erzeugen oder importieren"};
         for (int i = 0; i < tabCount; ++i) {
             auto& header = button(*toolBox_, {0, 0, 282, 26}, tabNames[i], [this, i]{ showTab(i); });
             header.tooltip = tabTips[i];
@@ -414,6 +415,7 @@ public:
         buildPage_ = 4; buildLogicTab();
         buildPage_ = 7; buildEffectTab(); buildEffectCreateTab(); buildEffectStructureTab(); buildEffectTimelineTab();
         buildPage_ = 8; buildMeshTab();
+        buildPage_ = 9; buildSoundTab();
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
@@ -436,7 +438,7 @@ public:
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*nativeTab_, uiRoot);
-        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, meshTab_, help_, consolePanel_})
+        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, meshTab_, soundTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -823,10 +825,18 @@ public:
     }
     /// Files dropped onto the window: .glb models go into the mesh library.
     void filesDropped(const std::vector<std::string>& paths) {
-        if (session_.play().running()) { say("Stoppe zuerst das Spiel, dann kannst du Modelle importieren."); return; }
-        showTab(8);
-        for (const auto& path : paths) importMesh(path, false);
+        if (session_.play().running()) { say("Stoppe zuerst das Spiel, dann kannst du Dateien importieren."); return; }
+        for (const auto& path : paths) {
+            const auto dot = path.find_last_of('.');
+            auto kind = dot == std::string::npos ? std::string() : path.substr(dot);
+            for (auto& c : kind) c = char(std::tolower(static_cast<unsigned char>(c)));
+            const bool sound = kind == ".ogg" || kind == ".wav";
+            showTab(sound ? 9 : 8);
+            if (sound) importSound(path); else importMesh(path, false);
+        }
     }
+    /// Scripted: fills the name field of the tab "Klänge" and selects that sound if there is one.
+    bool setSoundName(const std::string& name) { soundWanted_ = {name, false}; showTab(9); soundName_->text = name; return true; }
     void setMeshFile(const std::string& path) { showTab(8); meshFile_->text = path; }
     bool selectMesh(const std::string& id) {
         showTab(8);
@@ -1246,7 +1256,7 @@ private:
     std::string headerBase_;
     // World generator panel (shares the inspector's place).
     ui::Panel *objectTab_ = nullptr, *generator_ = nullptr, *roomsTab_ = nullptr, *help_ = nullptr;
-    static constexpr int tabCount = 9;
+    static constexpr int tabCount = 10;
     ui::Panel *effectTab_ = nullptr, *effectCreateTab_ = nullptr, *effectStructureTab_ = nullptr, *effectTimelineTab_ = nullptr;
     ui::ListBox* effectTimelineLayers_ = nullptr;
     ui::Label* effectTimelineStatus_ = nullptr;
@@ -1503,6 +1513,8 @@ private:
         effectTab_->visible = index == 7;
         meshTab_->visible = index == 8;
         if (index == 8) refreshMeshTab();
+        soundTab_->visible = index == 9;
+        if (index == 9) refreshSoundTab();
         effectCreateTab_->visible = false;
         effectStructureTab_->visible = false;
         effectTimelineTab_->visible = false;
@@ -1521,6 +1533,210 @@ private:
         toolBox_->setCurrent(index);
         if(help_) updateTools();
     }
+    // ---- Reiter "Klänge": the audio document of the project (audio.json) ----
+    struct SoundTemplate { const char *name, *recipe; }; ///< SEED is replaced
+    static const std::vector<SoundTemplate>& soundTemplates() {
+        static const std::vector<SoundTemplate> all{
+            {"Knall", R"({"type":"synth","seed":SEED,"seconds":1.6,"reverb":{"wet":0.3,"seconds":1.4,"damp":2500},"layers":[
+                {"wave":"drum","frequency":45,"decay":0.35,"drive":1.5},{"wave":"noise","lowpass":[[0,5000],[0.5,300]],"decay":0.25,"gain":0.8},{"wave":"grains","frequency":400,"at":0.1,"seconds":1,"count":40,"gain":0.3,"vary":0.5}]})"},
+            {"Schlag auf Holz", R"({"type":"synth","seed":SEED,"seconds":0.4,"layers":[{"wave":"wood","frequency":180,"decay":0.06,"vary":0.5},{"wave":"drum","frequency":80,"decay":0.05,"gain":0.5,"vary":0.5}]})"},
+            {"Schlag auf Metall", R"({"type":"synth","seed":SEED,"seconds":1,"layers":[{"wave":"metal","frequency":900,"decay":0.25,"vary":0.5},{"wave":"drum","frequency":90,"decay":0.04,"gain":0.4}]})"},
+            {"Glocke", R"({"type":"synth","seed":SEED,"seconds":3,"reverb":{"wet":0.25,"seconds":2},"layers":[{"wave":"bell","frequency":440,"decay":0.9,"vary":0.4,"release":0.5}]})"},
+            {"Zischen", R"({"type":"synth","seed":SEED,"seconds":0.6,"layers":[{"wave":"noise","highpass":[[0,300],[0.25,1500],[0.6,400]],"lowpass":[[0,900],[0.25,5000],[0.6,1200]],"envelope":[[0,0],[0.25,1],[0.6,0]]}]})"},
+            {"Zauber", R"({"type":"synth","seed":SEED,"seconds":1.2,"reverb":{"wet":0.4,"seconds":1.5,"damp":7000},"layers":[
+                {"wave":"sine","frequency":[[0,300],[0.4,1200]],"harmonics":[1,0.3,0.2],"vibrato":[28,0.03],"decay":0.25,"vary":0.4},{"wave":"bell","frequency":1300,"decay":0.15,"repeat":5,"every":0.06,"vary":0.9,"gain":0.25}]})"},
+            {"Knurren", R"({"type":"synth","seed":SEED,"seconds":1.5,"layers":[{"wave":"voice","frequency":[[0,70],[0.5,95],[1.5,55]],"vowels":"uoau","rough":0.9,"breath":0.4,"attack":0.15,"release":0.4,"drive":1,"vary":0.6}]})"},
+            {"Münzen", R"({"type":"synth","seed":SEED,"seconds":0.8,"layers":[{"wave":"metal","frequency":3200,"decay":0.06,"repeat":7,"every":0.05,"vary":0.9}]})"},
+            {"Fund", R"({"type":"synth","seed":SEED,"seconds":2,"reverb":{"wet":0.35,"seconds":1.5},"layers":[{"wave":"pluck","frequency":440,"decay":0.4},{"wave":"pluck","frequency":587,"decay":0.4,"at":0.08},{"wave":"pluck","frequency":880,"decay":0.5,"at":0.16}]})"},
+            {"Musik: ruhig", R"({"type":"music","seed":SEED,"bpm":80,"beats":32,"tracks":[
+                {"instrument":"lute","notes":"d3:0.5 a3:0.5 d4:0.5 f4:0.5 a4:0.5 f4:0.5 d4:0.5 a3:0.5 c3:0.5 g3:0.5 c4:0.5 e4:0.5 g4:0.5 e4:0.5 c4:0.5 g3:0.5","repeat":4,"gain":0.7,"pan":-0.2},
+                {"instrument":"strings","notes":"d3+a3:4 c3+g3:4 f3+c4:4 c3+g3:4","repeat":2,"gain":0.25},
+                {"instrument":"flute","notes":"a4:2 g4:1 f4:1 e4:3 r:1 f4:2 a4:1 c5:1 g4:3 r:1 a4:2 g4:1 f4:1 e4:2 c4:2 d4:6 r:2","gain":0.35,"pan":0.2,"reverb":0.6}]})"},
+            {"Musik: Kampf", R"({"type":"music","seed":SEED,"bpm":130,"beats":32,"tracks":[
+                {"instrument":"bow","notes":"d2:0.5 d2:0.5 a2:0.5 d2:0.5 bb2:0.5 d2:0.5 a2:0.5 f2:0.5","repeat":8,"gain":0.7,"transpose":12},
+                {"instrument":"drum","notes":"x:1.5 x:1 x:0.5 x:1","repeat":8,"gain":0.9},{"instrument":"snare","notes":"r:1 x:1","repeat":16,"gain":0.25},
+                {"instrument":"horn","notes":"d3:2 f3:1 g3:1 a3:4 bb3:2 a3:2 g3:2 f3:2 d3:2 f3:1 a3:1 d4:4 c#4:8","gain":0.6}]})"}};
+        return all;
+    }
+    void buildSoundTab() {
+        auto& g = tabPanel("KLÄNGE UND MUSIK");
+        soundTab_ = &g;
+        soundList_ = &g.add<ui::ListBox>(); soundList_->rect = {0,0,266,126}; soundList_->itemHeight = 21; soundList_->fontScale = 1.f;
+        soundList_->tooltip = "Der Name sagt, wann es klingt: death.robot spielt, wenn ein Modell robot fällt";
+        soundList_->selected.onChanged().connect([this] { if (!refreshing_ && !soundRefreshing_) showSound(); });
+        soundInfo_ = &addLabel(g,{0,130,266,18},"",1.f); soundInfo_->color = {0.62f,0.68f,0.75f,1.f};
+        soundPlay_ = &button(g,{0,152,130,28},"Anhören",[this] { hearSound(); });
+        soundPlay_->tooltip = "Hat ein Klang mehrere Dateien, kommt bei jedem Klick die nächste";
+        button(g,{136,152,130,28},"Stille",[this] { invoke("audio_stop", objectJson()); }).tooltip = "Beendet, was gerade zu hören ist";
+        const char* names[4] = {"Lautstärke", "Tonhöhe", "Hörweite", "Pause"};
+        const char* tips[4] = {"Wie laut er im Spiel ist", "Höher oder tiefer als die Datei", "So viele Meter weit ist er zu hören", "So lange wartet er, bis er wieder klingen darf"};
+        const float lows[4] = {0,50,10,0}, highs[4] = {200,200,400,100}, steps[4] = {5,5,10,5};
+        for (std::size_t i = 0; i < 4; ++i) {
+            const float y = 186.f + float(i)*25.f;
+            soundNames_[i] = &addLabel(g,{0,y+3,86,18},names[i],1.f);
+            auto& slider = g.add<CommitSlider>(); soundSliders_[i] = &slider;
+            slider.rect = {88,y,122,20}; slider.min = lows[i]; slider.max = highs[i]; slider.step = steps[i]; slider.tooltip = tips[i];
+            soundValues_[i] = &addLabel(g,{214,y+3,52,18},"",1.f);
+            slider.value.onChanged().connect([this, i] { if (!soundRefreshing_) soundTexts(i); });
+            slider.committed = [this, i] { commitSound(i); };
+        }
+        soundRemove_ = &button(g,{0,290,266,26},"Entfernen",[this] {
+            const auto* row = selectedSound(); if (!row) { say("Wähle zuerst einen Klang in der Liste aus."); return; }
+            invoke("audio_delete", soundArgs(*row)); });
+        soundRemove_->tooltip = "Nimmt den Klang aus dem Spiel. Die Datei bleibt im Projektordner.";
+        addLabel(g,{0,324,266,18},"Name (leer: der gewählte Klang):",1.f);
+        soundName_ = &g.add<ui::LineEdit>(); soundName_->rect = {0,344,266,26}; soundName_->maxLength = 80; soundName_->fontScale = 1.f;
+        soundName_->placeholder = "z. B. death.robot"; soundName_->tooltip = "Neuer Name: neuer Klang. Vorhandener Name: noch eine Variante.";
+        soundTemplate_ = &button(g,{0,376,130,28},"",[this] { soundPreset_ = (soundPreset_ + 1) % soundTemplates().size(); templateText(); });
+        soundTemplate_->tooltip = "Was erzeugt wird. Klick schaltet weiter.";
+        button(g,{136,376,130,28},"Erzeugen",[this] { generateSound(); }).tooltip = "Rechnet einen neuen Klang aus. Jeder Klick klingt etwas anders.";
+        soundFile_ = &g.add<ui::LineEdit>(); soundFile_->rect = {0,412,266,26}; soundFile_->maxLength = 1024; soundFile_->fontScale = 1.f;
+        soundFile_->placeholder = "Pfad zu einer OGG- oder WAV-Datei"; soundFile_->tooltip = "Oder zieh die Datei einfach in das Fenster.";
+        button(g,{0,444,130,28},"Importieren",[this] { importSound(soundFile_->text.get()); }).tooltip = "Holt die Datei ins Projekt und gibt sie dem Klang";
+        soundMusic_ = &button(g,{136,444,130,28},"Als: Klang",[this] { soundAsMusic_ = !soundAsMusic_; soundMusic_->text = soundAsMusic_ ? "Als: Musik" : "Als: Klang"; });
+        soundMusic_->tooltip = "Ob die Datei ein Klang oder eine Musikschleife wird";
+        for (auto* control : {soundTemplate_, soundMusic_, soundRemove_}) control->fontScale = 1.f;
+        templateText();
+    }
+    struct SoundRow { std::string name; bool music = false; };
+    void templateText() { soundTemplate_->text = soundTemplates()[soundPreset_].name; }
+    const SoundRow* selectedSound() const {
+        const int row = soundList_->selected.get();
+        return row >= 0 && row < int(soundRows_.size()) ? &soundRows_[std::size_t(row)] : nullptr;
+    }
+    static Json soundArgs(const SoundRow& row) {
+        auto args = objectJson();
+        args.obj["kind"] = stringJson(row.music ? "music" : "sound");
+        args.obj["name"] = stringJson(row.name);
+        return args;
+    }
+    void hearSound() {
+        const auto* row = selectedSound();
+        if (!row) { say("Wähle zuerst einen Klang in der Liste aus."); return; }
+        auto args = objectJson();
+        if (row->music) args.obj["file"] = stringJson(sounds_.music.at(row->name).file); // a sound may have the same name
+        else args.obj["name"] = stringJson(row->name);
+        invoke("audio_play", args);
+    }
+    void refreshSoundTab() {
+        const auto* before = selectedSound();
+        const SoundRow keep = !soundWanted_.name.empty() ? soundWanted_ : before ? *before : SoundRow{};
+        soundWanted_ = {};
+        std::string error;
+        if (!session_.audioDefinition(sounds_, error)) { sounds_ = {}; say("Klänge nicht lesbar: " + error); }
+        soundRefreshing_ = true;
+        soundRows_.clear(); soundList_->items.clear();
+        for (const auto& [name, track] : sounds_.music) { soundRows_.push_back({name, true}); soundList_->items.push_back("Musik: " + name); }
+        for (const auto& [name, cue] : sounds_.cues) {
+            soundRows_.push_back({name, false});
+            soundList_->items.push_back(name + (cue.files.empty() ? "  (stumm)" : cue.files.size() > 1 ? "  (" + std::to_string(cue.files.size()) + ")" : ""));
+        }
+        int row = soundRows_.empty() ? -1 : 0;
+        for (std::size_t i = 0; i < soundRows_.size(); ++i) if (soundRows_[i].name == keep.name && soundRows_[i].music == keep.music) row = int(i);
+        soundList_->selected = row;
+        if (row >= 0) soundList_->ensureVisible(row);
+        soundRefreshing_ = false;
+        showSound();
+    }
+    void soundTexts(std::size_t i) {
+        const auto* row = selectedSound();
+        const int value = int(std::round(soundSliders_[i]->value.get()));
+        soundValues_[i]->text = i < 2 ? std::to_string(value) + " %" : i == 2 ? std::to_string(value) + " m"
+            : numberText(double(value) / (row && row->music ? 10.0 : 20.0)) + " s";
+    }
+    void showSound() {
+        const auto* row = selectedSound();
+        soundRefreshing_ = true;
+        double values[4] = {100, 100, 90, 0};
+        if (!row) soundInfo_->text = "Noch keine Klänge. Erzeuge oder importiere einen!";
+        else if (row->music) {
+            const auto& track = sounds_.music.at(row->name);
+            values[0] = track.gain * 100; values[3] = track.fade * 10;
+            soundInfo_->text = track.file;
+        } else {
+            const auto& cue = sounds_.cues.at(row->name);
+            values[0] = cue.gain * 100; values[1] = cue.pitch * 100; values[2] = cue.farthest; values[3] = cue.cooldown * 20;
+            soundInfo_->text = cue.files.empty() ? std::string("bleibt absichtlich stumm") : std::to_string(cue.files.size()) + (cue.files.size() == 1 ? " Datei: " : " Dateien: ") + cue.files[0];
+        }
+        soundInfo_->tooltip = soundInfo_->text.get();
+        for (std::size_t i = 0; i < 4; ++i) {
+            const bool fits = row && (!row->music || i == 0 || i == 3);
+            soundSliders_[i]->visible = soundNames_[i]->visible = soundValues_[i]->visible = fits || !row;
+            soundSliders_[i]->enabled = fits;
+            soundSliders_[i]->setValue(float(values[i]));
+            soundTexts(i);
+        }
+        soundNames_[3]->text = row && row->music ? "Überblenden" : "Pause";
+        soundPlay_->enabled = soundRemove_->enabled = row != nullptr;
+        soundRefreshing_ = false;
+    }
+    void commitSound(std::size_t i) {
+        const auto* row = selectedSound();
+        if (!row) return;
+        const double value = std::round(soundSliders_[i]->value.get());
+        auto args = soundArgs(*row), change = objectJson();
+        Json number; number.type = Json::Type::Number;
+        number.number = i < 2 ? value / 100.0 : i == 2 ? value : value / (row->music ? 10.0 : 20.0);
+        change.obj[i == 0 ? "gain" : i == 1 ? "pitch" : i == 2 ? "far" : row->music ? "fade" : "cooldown"] = number;
+        if (i == 2 && !row->music && sounds_.cues.at(row->name).nearest >= value) { // full level only near by
+            Json close = number;
+            close.number = value * 0.2;
+            change.obj["near"] = close;
+        }
+        args.obj["value"] = std::move(change);
+        soundWanted_ = *row;
+        invoke("audio_set", args);
+    }
+    /// The name in the field, else the selected one.
+    std::string soundTarget(bool music) const {
+        if (!soundName_->text.get().empty()) return soundName_->text.get();
+        const auto* row = selectedSound();
+        return row && row->music == music ? row->name : std::string{};
+    }
+    void generateSound() {
+        const auto& preset = soundTemplates()[soundPreset_];
+        std::string recipe = preset.recipe;
+        const bool music = recipe.find("\"music\"") != std::string::npos;
+        const auto name = soundTarget(music);
+        if (name.empty()) { say(music ? "Gib der Musik einen Namen, zum Beispiel tag." : "Gib dem Klang einen Namen, zum Beispiel death.robot."); return; }
+        const auto seed = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count() % 1000000);
+        recipe.replace(recipe.find("SEED"), 4, seed);
+        auto args = objectJson();
+        if (!io::parseJson(recipe, args.obj["recipe"])) return;
+        std::string file = name;
+        for (auto& c : file) if (c == '.') c = '-';
+        args.obj["file"] = stringJson("assets/audio/" + file + "-" + seed + ".sound.json");
+        args.obj[music ? "music" : "sound"] = stringJson(name);
+        soundWanted_ = {name, music};
+        invoke("audio_generate", args);
+        if (const auto* row = selectedSound(); row && row->name == name) { // hear the new one, not an older variant
+            auto hear = objectJson(); hear.obj["file"] = args.obj["file"];
+            invoke("audio_play", hear);
+        }
+    }
+    void importSound(const std::string& path) {
+        if (path.empty()) { say("Trag den Pfad einer OGG- oder WAV-Datei ein oder zieh sie in das Fenster."); return; }
+        const auto name = soundTarget(soundAsMusic_);
+        if (name.empty()) { say("Gib zuerst einen Namen ein oder wähle einen Klang aus."); return; }
+        Json result; std::string error;
+        const bool ok = session_.importSoundFile(std::filesystem::u8path(path), name, soundAsMusic_, result, error);
+        report("audio_import", ok, result, error);
+        if (ok) { soundWanted_ = {name, soundAsMusic_}; soundFile_->text = std::string{}; }
+        refresh();
+    }
+    ui::Panel* soundTab_ = nullptr;
+    ui::ListBox* soundList_ = nullptr;
+    ui::Label* soundInfo_ = nullptr;
+    std::array<CommitSlider*, 4> soundSliders_{};
+    std::array<ui::Label*, 4> soundNames_{}, soundValues_{};
+    ui::Button *soundPlay_ = nullptr, *soundRemove_ = nullptr, *soundTemplate_ = nullptr, *soundMusic_ = nullptr;
+    ui::LineEdit *soundName_ = nullptr, *soundFile_ = nullptr;
+    fuhgame::project::AudioDefinition sounds_;
+    std::vector<SoundRow> soundRows_;
+    SoundRow soundWanted_; ///< to select after the next refresh
+    std::size_t soundPreset_ = 0;
+    bool soundRefreshing_ = false, soundAsMusic_ = false;
+
     // ---- Reiter "Meshes": the models of the game (native module) and imported ones ----
     static constexpr const char* meshFields_[6] = {"percent", "scale", "yaw", "red", "green", "blue"};
     bool meshStageOpen() const { return meshTab_ && meshTab_->visible && !session_.play().running(); }
@@ -4656,6 +4872,7 @@ private:
         if (!play.running()) {
             if (!strategyStarted_) return;
             strategyStarted_ = false; clickedTarget_.clear();
+            session_.play().setListener({});
             if (cameraMode_ == 3) cameraMode_ = 0;
             updateCameraControls();
             return;
@@ -4672,6 +4889,9 @@ private:
             say("Klicke im Spielfeld. W A S D schiebt, Ziehen dreht, Rad zoomt. C: zur Figur.");
         }
         strategy_.update(dt);
+        const math::Vec3 way = strategy_.focus() - strategy_.eye(); // sounds as in the Player: between the place and the camera
+        if (strategic()) session_.play().setListener(std::pair{strategy_.focus() - way * 0.3f, normalize(math::Vec3{way.x, 0.f, way.z})});
+        else session_.play().setListener({});
         if (shownWorld_) {
             const auto at = strategy_.focus();
             strategy_.setFocusHeight(shownWorld_->heightAt(at.x, at.z));
@@ -5489,6 +5709,11 @@ private:
     }
     /// Plain-language confirmation of a UI action (the console shows raw JSON).
     std::string friendly(const std::string& name, const Json& result) const {
+        if (name == "audio_set" || name == "audio_import") return "Klang " + result.at("name").str + " gespeichert. Das gilt ab dem nächsten Spielstart.";
+        if (name == "audio_delete") return "Klang " + result.at("name").str + " entfernt. Die Dateien bleiben im Projektordner.";
+        if (name == "audio_generate") return "Neuer Klang: " + numberText(result.at("seconds").number) + " Sekunden, gespeichert.";
+        if (name == "audio_play") return "Du hörst: " + result.at("file").str + (result.at("output").str == "null" ? " (kein Lautsprecher gefunden)" : "");
+        if (name == "audio_stop") return "Stille.";
         if (name == "mesh_set") return "Mesh " + result.at("id").str + " geändert. Das gilt überall im Spiel.";
         if (name == "mesh_reset") return "Mesh " + result.at("id").str + " ist wieder wie am Anfang.";
         if (name == "mesh_remove") return "Mesh " + result.at("id").str + " entfernt. Die Datei bleibt im Projektordner.";
@@ -5583,6 +5808,7 @@ private:
         refreshNative();
         refreshDetail();
         if (meshTab_->visible) refreshMeshTab();
+        if (soundTab_->visible) refreshSoundTab();
         refreshLogic();
         if (effectTab_->visible || effectStructureTab_->visible || effectTimelineTab_->visible) refreshEffectTab();
         Json info; std::string error;
@@ -5887,6 +6113,7 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
         }
         else if (arg == "--mesh" && i+1 < argc) clicks.push_back({16, argv[++i]});
         else if (arg == "--mesh-value" && i+2 < argc) { clicks.push_back({17, argv[i+1], std::strtof(argv[i+2], nullptr), 0}); i += 2; }
+        else if (arg == "--sound-name" && i+1 < argc) clicks.push_back({20, argv[++i]});
         else if (arg == "--mesh-file" && i+1 < argc) clicks.push_back({18, argv[++i]});
         else if (arg == "--drop" && i+1 < argc) clicks.push_back({19, argv[++i]});
         else if ((arg == "--detail" || arg == "--detail-hold") && i+1 < argc) {
@@ -6088,6 +6315,7 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
             if (!(action.kind == 16 ? shell.selectMesh(action.text) :
                   action.kind == 17 ? (shell.frame(input.geometry(), &target, 0.f) && shell.simulateMeshSlider(input, action.text, action.x)) :
                   action.kind == 18 ? (shell.setMeshFile(action.text), true) :
+                  action.kind == 20 ? shell.setSoundName(action.text) :
                   action.kind == 19 ? (shell.filesDropped({action.text}), true) :
                   action.kind >= 14 ? (shell.frame(input.geometry(), &target, 0.f) &&
                                      shell.simulateDetail(input, action.x, action.kind == 14)) :

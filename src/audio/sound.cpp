@@ -7,6 +7,38 @@
 
 namespace fuhgame::audio {
 
+namespace {
+class LoopMusic final : public MusicStream {
+public:
+    LoopMusic(std::vector<float> samples, unsigned channels, unsigned rate) : samples_(std::move(samples)), channels_(channels), rate_(rate) {}
+    void read(float* stereo, std::size_t frames, unsigned sampleRate) override {
+        const std::size_t size = samples_.size() / channels_;
+        const double step = double(rate_) / double(sampleRate ? sampleRate : rate_);
+        for (std::size_t i = 0; i < frames; ++i) {
+            const auto a = std::size_t(at_), b = (a + 1) % size;
+            const float f = float(at_ - double(a));
+            for (unsigned c = 0; c < 2; ++c) {
+                const float x = samples_[a * channels_ + c % channels_], y = samples_[b * channels_ + c % channels_];
+                stereo[2 * i + c] = x + (y - x) * f;
+            }
+            at_ += step;
+            while (at_ >= double(size)) at_ -= double(size);
+        }
+    }
+    void rewind() override { at_ = 0.0; }
+
+private:
+    std::vector<float> samples_;
+    unsigned channels_, rate_;
+    double at_ = 0.0;
+};
+} // namespace
+
+std::unique_ptr<MusicStream> loopMusic(std::vector<float> samples, unsigned channels, unsigned sampleRate) {
+    if (channels == 0 || channels > 2 || sampleRate == 0 || samples.size() < channels) return nullptr;
+    return std::make_unique<LoopMusic>(std::move(samples), channels, sampleRate);
+}
+
 AudioEngine::AudioEngine() = default;
 
 AudioEngine::~AudioEngine() {

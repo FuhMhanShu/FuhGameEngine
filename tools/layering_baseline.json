@@ -1,1 +1,1 @@
-{"platform":["core"],"gameplay":["physics"],"project":["entity","hud"],"runtime":["audio","entity","hud","physics","project"],"editor":["project","runtime"],"host":["project"]}
+{"platform":["core"],"gameplay":["physics"],"project":["entity","hud"],"runtime":["audio","entity","hud","physics","project"],"editor":["audio","project","runtime"],"host":["project"]}

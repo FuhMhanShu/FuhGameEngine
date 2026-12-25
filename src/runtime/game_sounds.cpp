@@ -1,8 +1,7 @@
 #include <fuhgame/runtime/game_sounds.hpp>
 
-#include <fuhgame/audio/ogg_decoder.hpp>
-#include <fuhgame/audio/wav_decoder.hpp>
 #include <fuhgame/runtime/module_bodies.hpp>
+#include <fuhgame/runtime/play_audio.hpp>
 #include <fuhgame/runtime/spawn.hpp>
 
 #include <algorithm>
@@ -42,7 +41,6 @@ std::uint64_t GameSounds::random() { // splitmix64, the same in every run
 bool GameSounds::load(const std::filesystem::path& root, const project::AudioDefinition& audio, audio::AudioEngine& engine, std::string& error) {
     *this = {};
     std::map<std::string, audio::AudioEngine::SoundId> files;
-    const auto resolve = [&](const std::string& file, std::filesystem::path& path) { return project::resolveProjectFile(root, file, path, error); };
     for (const auto& [name, cue] : audio.cues) {
         audio::AudioEvent event;
         event.name = name;
@@ -53,14 +51,8 @@ bool GameSounds::load(const std::filesystem::path& root, const project::AudioDef
         for (const auto& file : cue.files) {
             auto known = files.find(file);
             if (known == files.end()) {
-                std::filesystem::path path;
-                if (!resolve(file, path)) return false;
                 audio::Sound sound;
-                const bool ogg = file.size() > 4 && file.compare(file.size() - 4, 4, ".ogg") == 0;
-                if (!(ogg ? audio::decodeOggFile(path.string(), 0, sound) : audio::decodeWavFile(path.string(), 44100, sound)) || sound.samples.empty()) {
-                    error = "Cannot decode the sound " + file;
-                    return false;
-                }
+                if (!loadSoundPath(root, file, 0, sound, error)) return false;
                 known = files.emplace(file, engine.addSound(std::move(sound))).first;
             }
             audio::EventVariant variant;
@@ -77,11 +69,18 @@ bool GameSounds::load(const std::filesystem::path& root, const project::AudioDef
         bank_.add(std::move(event));
     }
     for (const auto& [name, track] : audio.music) {
-        std::filesystem::path path;
-        if (!resolve(track.file, path)) return false;
-        std::ifstream file(path, std::ios::binary);
-        std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-        const auto id = engine.addMusic(audio::openOggMusic(std::move(bytes)));
+        std::unique_ptr<audio::MusicStream> stream;
+        if (track.file.size() > 4 && track.file.compare(track.file.size() - 4, 4, ".ogg") == 0) {
+            std::filesystem::path path;
+            if (!project::resolveProjectFile(root, track.file, path, error)) return false;
+            std::ifstream file(path, std::ios::binary);
+            stream = audio::openOggMusic({(std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>()});
+        } else {
+            audio::Sound sound;
+            if (!loadSoundPath(root, track.file, 44100, sound, error)) return false;
+            stream = audio::loopMusic(std::move(sound.samples), sound.channels, sound.sampleRate);
+        }
+        const auto id = engine.addMusic(std::move(stream));
         if (id == 0) { error = "Cannot decode the music " + track.file; return false; }
         tracks_[name] = id;
     }

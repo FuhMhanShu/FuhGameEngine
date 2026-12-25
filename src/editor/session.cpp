@@ -1316,6 +1316,8 @@ MeshSettings Session::meshSettings(const std::string& id) const {
     settings.id = id;
     return settings;
 }
+void Session::markSaved() { savedState_ = encodeState({level_, manifest_}); }
+
 bool Session::meshes(std::vector<MeshLibrary::Entry>& output, std::string& error) const {
     if (!runtime_) return fail(error, "No project open");
     return meshLibrary_.list(root_, manifest_, output, error);
@@ -1736,6 +1738,14 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
                     {"distance", numberValue(std::round(source.distance * 100.0) / 100.0)},
                     {"occlusion", numberValue(std::round(source.occlusion * 100.0) / 100.0)}}));
             result.obj["audio"] = object({{"sources", sounds}});
+            if (const auto* game = audio->game()) { // which sounds the run started so far, and the music
+                auto played = objectValue(), missing = arrayValue();
+                for (const auto& [name, count] : game->played()) played.obj[name] = numberValue(double(count));
+                for (const auto& name : game->missing()) missing.arr.push_back(stringValue(name));
+                result.obj["audio"].obj["played"] = std::move(played);
+                result.obj["audio"].obj["music"] = stringValue(game->track());
+                result.obj["audio"].obj["missing"] = std::move(missing);
+            }
         }
         if (const auto* objects = play_.objects()) {
             const auto& support = objects->playerSupportPlacement();
@@ -2475,6 +2485,8 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         if (!geoImport(args, response, error)) return false;
     } else if (tool.rfind("mesh_", 0) == 0 && args.isObject()) {
         if (!meshCommand(tool, args, response, error)) return false;
+    } else if (tool.rfind("audio_", 0) == 0 && args.isObject()) {
+        if (!audioCommand(tool, args, response, error)) return false;
     } else if (tool == "prop_create") {
         if (!propCreate(args, response, error)) return false;
     } else if (tool == "body_create" || tool == "trigger_create" || tool == "npc_create") {
