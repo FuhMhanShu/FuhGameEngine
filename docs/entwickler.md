@@ -361,5 +361,6 @@ Im Editor-Spieltest gilt dieselbe Kamera. Offen: Mehrfachauswahl, Touch.
 
 `--quality high` nutzt den Deferred-Renderer (Kaskaden- und Kontaktschatten, HBAO, Bloom, TAA,
 Atmosphäre), ab OpenGL 3.3; darunter bleibt es bei `standard` (Vorgabe). `--benchmark N`
-misst N Bilder und gibt Median und langsamstes Bild in ms aus. Offen: Partikel werden in
+misst N Bilder und gibt Median und langsamstes Bild in ms aus. `--benchmark-stages all` misst mehrere Grafikstufen mit laufendem Spiel und
+schreibt einen Bericht, auch für den Raspberry Pi 5: [Benchmark](concepts/benchmark.md). Offen: Partikel werden in
 `high` nicht von der Welt verdeckt.

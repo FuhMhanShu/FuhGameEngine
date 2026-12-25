@@ -3,6 +3,7 @@
 // world (terrain, water, roads, buildings) with project::generateLevelWorld,
 // its modular dungeon with project::generateLevelDungeon, or flat ground for a
 // level without one (runtime::buildPlayWorld).
+#include "benchmark.hpp"
 #include "high_quality.hpp"
 #include "living_landscape.hpp"
 #include "play_weather.hpp"
@@ -127,6 +128,7 @@ struct GameRun {
     const project::AudioDefinition* audio = nullptr; ///< audio.json, empty without one
     std::string audioFile;                          ///< --audio: record what is heard
     std::vector<float> recorded;                    ///< stereo, 44100 Hz
+    fuhgame::host::BenchmarkStage* measured = nullptr;       ///< --benchmark-stages: play and turn the camera while measuring
     bool useImportedEffectCache = false;           ///< Explicit diagnostic mode, not a requirement for exports.
     bool replayEffectPreview = false;             ///< Once-only renderer resource reuse diagnostic.
 };
@@ -1823,10 +1825,18 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     float windowGlow = -1.f;
     std::size_t windowRevision = 0;
     bool rendered = false;
+    std::vector<double> simulationTimes; // --benchmark-stages
     std::vector<double> frameTimes; // --benchmark: milliseconds per finished frame
     double lastFrameMs = 0.0;
     auto frameStart = std::chrono::steady_clock::now();
     application.run([&](double seconds) { if (!once) update(seconds); }, [&](int width, int height, double) {
+        if (run.measured) { width = pictureWidth; height = pictureHeight; } // drawn off screen, in the size of the stage
+        if (run.measured) { // the game goes on, one tick per picture, and the camera turns once around
+            const auto before = std::chrono::steady_clock::now();
+            update(1.0 / 60.0);
+            if (strategic()) strategy.rotate(6.2831853f / float(benchmarkFrames));
+            simulationTimes.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - before).count());
+        }
         // The strategy camera leaves the player figure behind, so the land around its focus loads as well.
         if (streaming && !streaming->update(playerNode.translation, strategic() ? std::optional<Vec3>(strategy.focus()) : std::nullopt)) { failed = true; window.setShouldClose(true); return; }
         // Same native shapes as the solver; the player's own capsule never blocks the boom.
@@ -1955,11 +1965,17 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         frameStart = frameEnd;
         if (benchmarkFrames > 0) {
             frameTimes.push_back(lastFrameMs);
-            if (int(frameTimes.size()) <= benchmarkFrames) return; // the first frame only warms up
-            std::sort(frameTimes.begin() + 1, frameTimes.end());
-            const auto n = frameTimes.size() - 1;
-            std::cout << "Benchmark " << (high ? "high" : "standard") << ": " << width << "x" << height << ", " << n
-                      << " frames, median " << frameTimes[1 + n / 2] << " ms, slowest " << frameTimes.back() << " ms\n";
+            const std::size_t warm = run.measured ? 5 : 1; // shaders and buffers are made while the first ones are drawn
+            if (frameTimes.size() < std::size_t(benchmarkFrames) + warm) return;
+            const auto times = host::summarize({frameTimes.begin() + std::ptrdiff_t(warm), frameTimes.end()});
+            std::cout << "Benchmark " << (run.measured ? run.measured->name : high ? "high" : "standard") << ": " << width << "x" << height << ", " << times.count
+                      << " frames, median " << times.median << " ms, slowest " << times.slowest << " ms, 95 % within " << times.p95 << " ms\n";
+            if (run.measured) {
+                run.measured->width = width;
+                run.measured->height = height;
+                run.measured->frame = times;
+                run.measured->simulation = host::summarize({simulationTimes.begin() + std::ptrdiff_t(warm), simulationTimes.end()});
+            }
         }
         if (once && living) std::cout << living->report() << '\n';
         if (once && streaming) {
@@ -2010,6 +2026,8 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     float comic = 0.f;
     int savings = 0; // start level of HighQuality::setSavings
     int benchmarkFrames = 0, objectLods = 1;
+    std::vector<fuhgame::host::BenchmarkStage> stages; ///< --benchmark-stages
+    std::string reportFile;
     bool useImportedEffectCache = false, replayEffectPreview = false;
     std::vector<EffectPreview> previews;
     for (int index = 1; index < argc; ++index) {
@@ -2024,6 +2042,12 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
             benchmarkFrames = std::clamp(std::atoi(argv[++index]), 1, 10000);
             once = true;
         }
+        else if (argument == "--benchmark-stages" && index + 1 < argc) {
+            std::string problem;
+            if (!host::parseBenchmarkStages(argv[++index], stages, problem)) { std::cerr << problem << '\n'; return 2; }
+            once = true;
+        }
+        else if (argument == "--report" && index + 1 < argc) reportFile = argv[++index];
         else if (argument == "--object-lod" && index + 1 < argc) {
             const std::string_view value = argv[++index]; // detail levels of buildings and plants, 1 = off
             if (value != "1" && value != "2" && value != "3") { badArguments = true; break; }
@@ -2071,7 +2095,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     if (badArguments || (!menuShot.empty() && !once) || (replayEffectPreview && (!once || previews.empty())))
         badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3] [--benchmark FRAMES] [--effect-cache] [--once] [--screenshot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause] [--level ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3] [--benchmark FRAMES] [--benchmark-stages all|NAME[,NAME]] [--report FILE.json] [--effect-cache] [--once] [--screenshot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause] [--level ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.
@@ -2177,6 +2201,38 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         return true;
     };
     run.picks = pickTest;
+    if (!stages.empty()) {
+        // The same scene in every stage, each from the start of the game.
+        const int frames = benchmarkFrames > 0 ? benchmarkFrames : 120, fullWidth = pictureWidth, fullHeight = pictureHeight;
+        for (auto& stage : stages) {
+            pictureWidth = int(float(fullWidth) * stage.scale);
+            pictureHeight = int(float(fullHeight) * stage.scale);
+            high.reset();
+            if (stage.high) {
+                high = std::make_unique<HighQuality>();
+                if (!high->create(pictureWidth, pictureHeight, comic, error)) {
+                    std::cout << "Benchmark " << stage.name << ": not available (" << error << ")\n";
+                    stage.problem = error;
+                    high.reset();
+                    continue;
+                }
+                high->setSavings(stage.savings);
+            }
+            if (!newGame()) return 1;
+            application.window().setShouldClose(false);
+            auto world = current->world; // plants are simplified in place
+            if (current->level.world && current->level.world->landscape) project::simplifyPlants(world, high ? 2500 : 600);
+            run.measured = &stage;
+            run.picks = pickTest;
+            run.next.reset();
+            bool ignored = false, load = false;
+            if (runLevel(application, root, manifest, current->level, world, current->dungeon, current->isDungeon, true, "", ignored, nullptr, load,
+                         false, "", run, {}, modules, meshLibrary, high.get(), frames, pickTest, 0, stage.objectLods) != 0) return 1;
+        }
+        std::cout << host::benchmarkTable(stages);
+        if (!reportFile.empty() && !host::writeBenchmarkReport(reportFile, manifest.name, current->level.id, stages, error)) { std::cerr << error << '\n'; return 1; }
+        return 0;
+    }
     for (bool restart = true; restart;) {
         application.window().setShouldClose(false);
         if (current->level.world && current->level.world->landscape) // thousands of plants: far fewer triangles on old hardware
