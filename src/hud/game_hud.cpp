@@ -260,7 +260,16 @@ GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, 
     x = margin + (hud.info ? infoWidth + 10.f : 0.f);
     const float left = x;
     for (std::size_t i = 0; i < std::min<std::size_t>(hud.actions.size(), 6); ++i) { out.actions.push_back(put(x, top, cardWidth, bottomHeight)); x += cardWidth + gap; }
-    out.notesBottom = (top - 12.f) * s;
+    float above = top - 12.f;
+    if (!hud.details.empty()) {
+        float w = 0.f;
+        const auto rows = std::min<std::size_t>(hud.details.size(), 8);
+        for (std::size_t i = 0; i < rows; ++i) w = std::max(w, font.textWidth(hud.details[i], 10.5f));
+        const float h = 13.5f * float(rows) + 9.f;
+        out.details = put(left, top - 8.f - h, std::min(w + 18.f, wide - margin - left), h);
+        above = top - 14.f - h;
+    }
+    out.notesBottom = above * s;
     out.notesMiddle = std::max(wide * .5f, left + 120.f) * s;
     return out;
 }
@@ -277,7 +286,7 @@ const HudButton* hudButtonAt(const GameHud& hud, const GameHudLayout& layout, fl
 }
 
 bool hudCovers(const GameHud& hud, const GameHudLayout& layout, float x, float y) {
-    if (hudButtonAt(hud, layout, x, y) || (hud.info && layout.info.contains(x, y)) || (hud.clock && layout.clock.contains(x, y))) return true;
+    if (hudButtonAt(hud, layout, x, y) || (hud.info && layout.info.contains(x, y)) || (!hud.details.empty() && layout.details.contains(x, y)) || (hud.clock && layout.clock.contains(x, y))) return true;
     for (const auto* list : {&layout.stocks, &layout.counters})
         for (const auto& rect : *list)
             if (rect.contains(x, y)) return true;

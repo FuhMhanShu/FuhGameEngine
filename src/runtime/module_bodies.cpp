@@ -118,7 +118,8 @@ void ModuleBodies::update(entity::Registry& registry, NpcAgents& npcs, physics::
     registry.each<Blast>([&](entity::Entity, Blast& blast) {
         Vec3 at;
         float turn = 0.f;
-        if (locate(blast.at, at, turn)) reach.emplace_back(at, blast.radius);
+        if (blast.point) reach.emplace_back(*blast.point, blast.radius);
+        else if (locate(blast.at, at, turn)) reach.emplace_back(at, blast.radius);
     });
     registry.each<Sensor>([&](entity::Entity, Sensor& sensor) {
         Vec3 at;

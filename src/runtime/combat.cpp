@@ -62,7 +62,8 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
     registry.each<Blast>([&](entity::Entity entity, Blast& blast) {
         landed.push_back(entity);
         Vec3 at;
-        if (!locate(blast.at, at)) return;
+        if (blast.point) at = *blast.point;
+        else if (!locate(blast.at, at)) return;
         Attacker by;
         by.splash = blast.radius;
         by.damage = blast.damage;

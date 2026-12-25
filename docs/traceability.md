@@ -100,6 +100,8 @@ Bild auf schwächeren Geräten und Ladezeit (`HighQuality::setSavings`/`keepFlue
 
 Leben in der Landschaft (umhergehende Kulisse `runtime::Roamer`, Vogelschwärme aus `landscape.flocks`, Schaumstreifen auf Flüssen): `src/runtime/roaming.cpp`, `src/project/level_landscape.cpp`, `tools/player/main.cpp`, `living_landscape.cpp`, `town_look.cpp`, nachgewiesen in `tests/roaming_test.cpp` (Umkreis, Hindernis, Boden, Nacht, Heimweg), `tests/level_test.cpp` (Lesen und Schreiben) und in den Bildern von FuhTowerDefense.
 
+Bausteine für Fähigkeiten (`Hero::armour`, `Blast::point`): `src/runtime/hero.cpp`, `combat.cpp`, `module_bodies.cpp`, nachgewiesen in `tests/hero_test.cpp`.
+
 Gezeichnetes HUD (`hud::GameHud`, `HudPainter`, `HudStyle`, `HudFont`, `runtime::HudRenderer`, `NativeModule::hud`, `PickTarget::active`): `src/hud/game_hud.cpp`, `src/runtime/hud_renderer.cpp`, `src/project/native_modules.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/game_hud_test.cpp` (Bilder, Bezahlbarkeit, Anordnung ohne Überlappung in fünf Fenstergrößen, Klicks, Umbruch) und in der CI von FuhTowerDefense (Bauen, Lernen und Plündern über Knöpfe).
 
 Schadenszahlen (`runtime::DamageNumbers`): `src/runtime/damage_numbers.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/damage_numbers_test.cpp` (Treffer, stetiger Schaden, Heilung, letzter Schlag, Höchstzahl).

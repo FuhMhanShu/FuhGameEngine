@@ -33,6 +33,7 @@ int main() {
     hud.modes = {{"build", "hammer", "Bauen", "B"}, {"hero", "sword", "Held", "H"}};
     hud.info = HudInfo{"hammer", "Platz 1", "Wähle etwas aus", 0.5f, "5/10"};
     for (int i = 0; i < 7; ++i) hud.actions.push_back({"card-" + std::to_string(i), "sword", "Karte"});
+    hud.details = {"Schwert: +10 % Schaden", "Wams: +4 Leben"};
     hud.actions[0].cost = {{"game.wood", "one", 12.0}, {"game.iron", "bar", 1.0}};
     hud.actions[1].enabled = false;
     resolveHud(hud, [](const std::string& id) { return id == "game.wood" ? std::optional<double>(12.0) : std::nullopt; });
@@ -46,6 +47,7 @@ int main() {
         for (const auto* list : {&layout.stocks, &layout.counters, &layout.corner}) all.insert(all.end(), list->begin(), list->end());
         all.push_back(layout.info);
         all.push_back(layout.clock);
+        all.push_back(layout.details);
         for (std::size_t i = 0; i < all.size(); ++i) {
             check(all[i].x >= 0.f && all[i].y >= 0.f && all[i].x + all[i].w <= float(width) + .5f && all[i].y + all[i].h <= float(height) + .5f, "inside the window");
             for (std::size_t k = i + 1; k < all.size(); ++k)

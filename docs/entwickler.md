@@ -272,7 +272,7 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
   jedes `Obstacle` mit Leben in Reichweite und kann weitere Platzer auslösen. Kommt er ans Ziel, platzt er nicht.
 - **Held:** `runtime::Hero` ist eine Figur, die der Spieler aus der Strategiekamera lenkt. Das Modul legt sie an und gibt Befehle mit `sendTo`
   (Boden oder Platzierung) und `sendAgainst` (NPC); der Host läuft, schlägt zu, nimmt Schaden und meldet `done`, `failed` und `health`. `guard`
-  lässt ihn seinen Platz bewachen, `Obstacle::friendGap` lässt nur ihn durch ein geschlossenes Tor. Mit einem Helden meldet `Picked` auch
+  lässt ihn seinen Platz bewachen, `Obstacle::friendGap` lässt nur ihn durch ein geschlossenes Tor, `armour` nimmt einen Anteil des Schadens weg. Alle Werte darf das Modul jederzeit ändern. Mit einem Helden meldet `Picked` auch
   den Boden (`ground`, `at`) und den angeklickten NPC (`npc`), und Tab lässt die Kamera ihm folgen. Einen je Level. `notice` meldet in `nearby` die
   `PickTarget`s in seiner Nähe.
 - **Bild auf schwächeren Geräten:** Die Stufe „high“ läuft ab OpenGL 3.3, auch mit nur 16 Texturen je Shader (macOS). Dauern 40 Bilder im Mittel
@@ -289,7 +289,7 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
   jedem NPC, den sie überrollt, einmal. Sie endet an einem `Obstacle`, im Wasser oder wenn sie liegen bleibt (`done`).
   `runtime::Swing` dreht einen Balken um einen Pfosten, wie ein Scharnier mit Motor: Er trifft jeden in Reichweite einmal je
   Umdrehung, jeder Treffer bremst ihn. Er wird gerechnet statt simuliert, braucht kein Bullet und geht durch Wände.
-  `runtime::Blast` schadet einmal im Umkreis. `runtime::Sensor` meldet, wenn ein Körper, ein Balken oder eine Explosion ihn erreicht, so
+  `runtime::Blast` schadet einmal im Umkreis einer Platzierung oder eines Punkts (`point`, etwa rund um eine Figur). `runtime::Sensor` meldet, wenn ein Körper, ein Balken oder eine Explosion ihn erreicht, so
   entstehen Kettenreaktionen (`<fuhgame/runtime/module_bodies.hpp>`).
 - **Ausbau:** Werte, `model` und `turret` dürfen sich im Spiel ändern; Player und Editor zeigen das neue Modell.
 
