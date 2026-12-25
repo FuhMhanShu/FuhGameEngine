@@ -151,6 +151,8 @@ module.hudFont = mygame::font; // freiwillig, siehe unten
 | `hud::HudFont` | Schrift als ein Bild mit Maßen. `python3 tools/make_hud_font.py SCHRIFT.ttf font.hpp mygame "Lizenzzeile"` macht daraus einen Header für dein Spiel. Die Lizenz der Schrift gehört in dein Projekt |
 | `runtime::Command{"hud.<id>"}` | Ein Knopf wurde gedrückt. `engine.follow` ist belegt: Die Kamera folgt der Figur `runtime::Hero` |
 
+- `HudButton::wait` dunkelt eine Karte ab, solange man warten muss, `tint` färbt sie ein, etwa nach Seltenheit. `GameHud::details` zeigt über den
+  Karten bis zu acht Zeilen Text, `HudInfo::progress` einen zweiten, dünnen Balken.
 - Klicks auf die Anzeige erreichen die Welt nicht. Zu teure Karten zeigen den Preis in `danger` und bleiben klickbar, damit das Spiel antworten kann.
 - **Schadenszahlen** (`GameHud::damageNumbers`): Der Player erkennt Treffer daran, dass Leben sinkt (`runtime::DamageNumbers`); Waffen müssen nichts melden.
   Stetiger Schaden wird zusammengezählt. `Obstacle::top` sagt, wie hoch die Zahl steht.

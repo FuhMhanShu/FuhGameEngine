@@ -65,7 +65,7 @@ void runHeroes(entity::Registry& registry, NpcAgents& npcs, const physics::Colli
             const auto& agent = npcs.agent(i);
             if (!fightable(agent)) continue;
             const float distance = flat(agent.feet, hero.feet);
-            if (distance <= hero.touch) hero.health -= agent.strength * seconds;
+            if (distance <= hero.touch) hero.health -= agent.strength * (1.f - std::clamp(hero.armour, 0.f, 1.f)) * seconds;
             if (hero.order == Hero::Order::Fight && agent.placement == hero.target) foe = &agent;
             if (flat(agent.feet, hero.post) <= hero.guard && (!near || distance < flat(near->feet, hero.feet))) near = &agent;
             if (distance <= hero.reach && (!close || distance < flat(close->feet, hero.feet))) close = &agent;

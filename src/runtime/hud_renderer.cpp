@@ -114,6 +114,11 @@ struct HudRenderer::Impl {
         if (hover && button.enabled) r.y -= 2.f * s;
         panel(r, buttonFill(button, hover, accent), 7.f);
         const float middle = r.x + r.w * .5f;
+        if (button.tint) { // a coloured frame inside the edge, soft ground behind the picture
+            const Vec4 tint{button.tint->x, button.tint->y, button.tint->z, 1.f};
+            area(r.x + 3.f * s, r.y + 3.f * s, r.w - 6.f * s, 36.f * s, faded(tint, .45f), 5.f * s * look.corners);
+            area(r.x + 5.f * s, r.y + r.h - 5.5f * s, r.w - 10.f * s, 2.5f * s, tint, 1.2f * s);
+        }
         picture(button.picture, middle - 20.f * s, r.y + 1.5f * s, 40.f * s, button.enabled ? 1.f : .5f);
         float size = 11.f;
         while (size > 8.f && font.textWidth(button.title, size) > r.w / s - 8.f) size -= .5f;
@@ -125,6 +130,10 @@ struct HudRenderer::Impl {
             picture(cost.picture, x - .5f * s, r.y + 53.5f * s, 14.f * s);
             text(numberText(cost.amount), x + 14.f * s, r.y + 53.f * s, 10.5f * s, cost.enough ? look.text : look.danger);
             x += (16.f + font.textWidth(numberText(cost.amount), 10.5f)) * s;
+        }
+        if (button.wait > 0.f) {
+            const float high = (r.h - 4.f * s) * std::min(1.f, button.wait);
+            area(r.x + 2.f * s, r.y + r.h - 2.f * s - high, r.w - 4.f * s, high, faded(look.outline, .5f), 5.f * s * look.corners);
         }
         if (!button.badge.empty()) text(button.badge, r.x + r.w - 6.f * s - font.textWidth(button.badge, 11.f * s), r.y + 23.f * s, 11.f * s, look.light, 1.1f * s);
         key(button.key, r.x + r.w - 4.f * s, r.y + 4.f * s);
@@ -227,8 +236,14 @@ void HudRenderer::draw(const hud::GameHud& hud, const HudContent& rules, int wid
         for (std::size_t i = 0; i < lines.size(); ++i) im.text(lines[i], x, r.y + (21.f + 11.8f * float(i)) * s, 10.f * s, im.look.text);
         if (info.bar >= 0.f) {
             im.bar(x, r.y + r.h - 21.f * s, room, 13.5f * s, info.bar, info.bar > .5f ? im.look.good : info.bar > .25f ? im.look.highlight : im.look.danger);
+            if (info.progress >= 0.f) im.bar(x, r.y + r.h - 6.8f * s, room, 4.2f * s, info.progress, im.look.highlight);
             im.centred(info.barText, x + room * .5f, r.y + r.h - 21.f * s, 9.5f * s, im.look.light, 1.f * s);
         }
+    }
+    if (!hud.details.empty()) {
+        im.panel(at.details, im.look.panel, 7.f);
+        for (std::size_t i = 0; i < std::min<std::size_t>(hud.details.size(), 8); ++i)
+            im.text(hud.details[i], at.details.x + 9.f * s, at.details.y + (3.f + 13.5f * float(i)) * s, 10.5f * s, im.look.text);
     }
     for (std::size_t i = 0; i < at.actions.size(); ++i) im.card(hud.actions[i], at.actions[i], hover == &hud.actions[i], hud.accent);
 

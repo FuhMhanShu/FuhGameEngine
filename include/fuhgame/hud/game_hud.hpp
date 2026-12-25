@@ -114,11 +114,14 @@ struct HudButton {
     std::vector<HudCost> cost;
     std::string badge;      ///< small number at the picture
     bool enabled = true, chosen = false;
+    float wait = 0.f;       ///< 0..1: still to wait, darkens the card from below; `badge` may name the seconds
+    std::optional<fuhgl::math::Vec3> tint = std::nullopt; ///< frame and title of a card, e.g. how rare a find is
 };
 struct HudInfo {
     std::string picture, title, text; ///< `text` is wrapped
     float bar = -1.f;       ///< 0..1, below 0: none
     std::string barText;
+    float progress = -1.f;  ///< 0..1: a thin second bar, e.g. experience; below 0: none
 };
 struct HudClock {
     std::string picture, title, text;
@@ -132,6 +135,7 @@ struct GameHud {
     std::vector<HudButton> corner;   ///< below the counters
     std::vector<HudButton> modes;    ///< tabs above `info`
     std::optional<HudInfo> info;     ///< bottom left
+    std::vector<std::string> details; ///< lines in a panel above `actions`: a comparison, a description; at most 8
     std::vector<HudButton> actions;  ///< cards along the bottom, at most 6
     std::string warning;             ///< loud, below the clock
     std::vector<std::string> notes;  ///< speech bubbles; each fades some seconds after it first appears
@@ -147,7 +151,7 @@ void resolveHud(GameHud& hud, const std::function<std::optional<double>(const st
 struct GameHudLayout {
     float scale = 1.f;               ///< pixels per unit; the layout is made for at least 1100 x 620 units
     std::vector<HudRect> stocks, counters, corner, modes, actions;
-    HudRect clock, info;
+    HudRect clock, info, details;
     float notesBottom = 0.f, notesMiddle = 0.f;
 };
 GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, int height);

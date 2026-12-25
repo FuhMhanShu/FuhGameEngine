@@ -102,6 +102,26 @@ int main() {
     run(200);
     check(npcs.agent(stray).defeated && !npcs.agent(other).defeated && away(post) < 0.8f && !hero().walking, "guards his post and returns to it");
     hero().guard = 0.f;
+    { // A blow around himself hits everybody close to him and nobody else; armour takes a share of the pain.
+        const auto near = foe("near", hero().feet + Vec3{1.6f, 0.f, 0.f}, 4.f, 0.f), far = foe("far", hero().feet + Vec3{0.f, 0.f, -6.f}, 4.f, 0.f);
+        hero().cooldown = 99.f;
+        runtime::Blast blow;
+        blow.point = hero().feet;
+        blow.radius = 3.f;
+        blow.damage = 5.f;
+        registry.emplace<runtime::Blast>(registry.create(), blow);
+        run(1);
+        check(npcs.agent(near).defeated && !npcs.agent(far).defeated, "a blast at a point");
+        foe("biter", hero().feet + Vec3{0.8f, 0.f, 0.f}, 500.f, 2.f);
+        const float before = hero().health;
+        hero().armour = 0.75f;
+        run(60);
+        check(std::fabs(before - hero().health - 0.5f) < 0.05f, "armour");
+        hero().armour = 0.f;
+        hero().health = before;
+        hero().cooldown = 0.f;
+        npcs.remove("biter");
+    }
     const Vec3 eye = hero().feet + Vec3{0.f, 12.f, 9.f};
     const auto three = foe("three", hero().feet + Vec3{1.f, 0.f, 0.f}, 500.f, 5.f);
     const Vec3 aim = npcs.agent(three).feet + Vec3{0.f, 1.f, 0.f} - eye;

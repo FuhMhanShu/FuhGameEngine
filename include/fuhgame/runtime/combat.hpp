@@ -10,6 +10,7 @@
 
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -53,11 +54,12 @@ struct Projectile {
     float yaw() const noexcept, pitch() const noexcept; ///< radians, along the flight
 };
 
-/// One-off damage around a placement. The host takes it and destroys the entity.
+/// One-off damage around a placement or a point. The host takes it and destroys the entity.
 struct Blast {
     std::string at;
     float radius = 3.f, damage = 1.f;
     std::string impact;                  ///< `Model` played once there
+    std::optional<fuhgl::math::Vec3> point; ///< used instead of `at`, e.g. where a figure stands
 };
 
 /// Damage to one NPC by name, e.g. from a falling body. Taken like a `Blast`.

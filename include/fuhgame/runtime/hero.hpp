@@ -25,6 +25,7 @@ struct Hero {
     float damage = 1.f, interval = 1.f; ///< of one blow, seconds between two
     float reach = 1.6f;   ///< metres to an NPC he can hit
     float touch = 1.2f;   ///< NPCs this close hurt him with their `strength`
+    float armour = 0.f;   ///< share of that damage he does not feel, 0..1
 
     float guard = 0.f;    ///< without an order he goes for NPCs this close to where he was left, then returns
 
