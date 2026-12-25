@@ -12,7 +12,7 @@
 namespace fuhgame::runtime {
 
 enum class MenuScreen { None, Title, Pause };
-enum class MenuAction { None, Resume, NewGame, Save, Load, Quit };
+enum class MenuAction { None, Resume, NewGame, Save, Load, Quit, Music, Sounds };
 
 struct MenuItem {
     std::string label;
@@ -42,6 +42,12 @@ public:
     const std::string& notice() const noexcept { return notice_; }
     void setNotice(std::string text) { notice_ = std::move(text); }
     void setCanLoad(bool canLoad);
+    /// Offers the volumes, 0..10, as two items above "Beenden". Call once before opening a menu.
+    void setVolumes(int music, int sounds);
+    int musicVolume() const noexcept { return volumes_[0]; }
+    int soundVolume() const noexcept { return volumes_[1]; }
+    /// Left (-1) / right (+1) on a volume; `wrap`: a click, louder and from full to silent. False for other items.
+    bool adjust(int delta, bool wrap = false);
     /// Up (-1) / down (+1), wrapping, skipping disabled items.
     void move(int delta);
     /// Hover or click: select an enabled item; false for anything else.
@@ -58,6 +64,9 @@ private:
     std::vector<std::string> credits_;
     std::vector<MenuItem> items_;
     int selected_ = 0;
+    int volumes_[2] = {-1, -1}; ///< music, sounds; -1 = not offered
+    void addVolumes();
+    void labelVolumes();
 };
 
 } // namespace fuhgame::runtime

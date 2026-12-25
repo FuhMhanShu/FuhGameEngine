@@ -20,17 +20,15 @@ namespace fuhgame::audio {
 
 class MiniaudioDevice : public Device {
 public:
-    using MixCallback = void (*)(float* output, std::size_t frameCount,
-                                 unsigned channels, void* userData);
-
     MiniaudioDevice() = default;
     ~MiniaudioDevice() override { stop(); }
 
     MiniaudioDevice(const MiniaudioDevice&) = delete;
     MiniaudioDevice& operator=(const MiniaudioDevice&) = delete;
 
-    void setMixCallback(MixCallback cb, void* userData) {
+    void setMixCallback(MixCallback cb, void* userData) override {
         std::lock_guard<std::mutex> lock(mutex_);
+        if (running_) return; // the audio thread reads both without a lock
         callback_ = cb;
         userData_ = userData;
     }
@@ -104,12 +102,11 @@ public:
             for (ma_uint32 i = 0; i < count; ++i) {
                 DeviceInfo di;
                 di.name = infos[i].name;
-                di.sampleRate = infos[i].sampleRate;
-                di.channels = infos[i].channelCount;
+                di.sampleRate = infos[i].nativeDataFormatCount ? infos[i].nativeDataFormats[0].sampleRate : 0;
+                di.channels = infos[i].nativeDataFormatCount ? infos[i].nativeDataFormats[0].channels : 0;
                 di.backend = "miniaudio";
                 result.push_back(di);
             }
-            ma_free(infos, &context);
         }
         ma_context_uninit(&context);
         if (result.empty()) result.push_back(info());
@@ -130,8 +127,8 @@ public:
 private:
     static void dataCallback(ma_device* dev, void* output, const void* /*input*/,
                              ma_uint32 frameCount) {
+        // No lock: start() and stop() hold it while they wait for this very thread.
         auto* self = static_cast<MiniaudioDevice*>(dev->pUserData);
-        std::lock_guard<std::mutex> lock(self->mutex_);
         if (self->callback_) {
             self->callback_(static_cast<float*>(output), frameCount,
                             self->channels_, self->userData_);

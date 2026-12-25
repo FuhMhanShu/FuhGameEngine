@@ -44,6 +44,7 @@ project_save
 | `dungeon_spawn_rules` | Alle Regeln „Was erscheint in den Räumen?“ setzen |
 | `prop_catalog` | Alle Dinge einer Epoche (`era`: `medieval`, `antique`, `modern`) |
 | `prop_create` | Ein Ding anlegen und mit `translation` gleich hinstellen ([Tutorial 6](06-dinge.md)) |
+| `audio_get`, `audio_generate`, `audio_play`, `audio_set` | Klänge und Musik zeigen, erzeugen, anhören, ändern ([Anleitung](../concepts/audio-erzeugen.md)) |
 | `mesh_list`, `mesh_set`, `mesh_reset` | Modelle des Spiels zeigen, ändern, zurücksetzen ([Tutorial 40](40-meshes.md)) |
 | `mesh_import`, `mesh_place`, `mesh_remove` | GLB-Datei aus dem Projektordner importieren, hinstellen, entfernen |
 | `prop_set_detail` | Polygone eines hingestellten Dings reduzieren (`id`, `percent` 5–100, 100 = alle) |

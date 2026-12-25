@@ -7,13 +7,16 @@
 
 #include <fuhgame/audio/sound.hpp>
 #include <fuhgame/audio/world_soundscape.hpp>
+#include <fuhgame/project/audio_definition.hpp>
 #include <fuhgame/project/game_components.hpp>
 #include <fuhgame/project/manifest.hpp>
+#include <fuhgame/runtime/game_sounds.hpp>
 #include <fuhgame/runtime/play_objects.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
 
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -30,6 +33,11 @@ namespace fuhgame::runtime {
 bool loadSoundAsset(const std::filesystem::path& projectRoot, const project::Manifest& manifest,
                     const std::string& assetId, unsigned sampleRate, audio::Sound& output, std::string& error);
 
+/// Renders a recipe, see audio/synth.hpp for "synth" and "music"; the older types above work as well.
+bool generateSound(const fuhglgraphics::io::Json& recipe, unsigned sampleRate, audio::Sound& output, std::string& error);
+/// Decodes one .ogg, .wav or .sound.json by its project path; `sampleRate` 0 = keep that of an .ogg.
+bool loadSoundPath(const std::filesystem::path& projectRoot, const std::string& path, unsigned sampleRate, audio::Sound& output, std::string& error);
+
 /// Applies import settings to a decoded sound: mono mix-down, then peak normalisation to 0.9, then the gain in
 /// dB; samples stay within -1..1. A silent sound stays silent.
 void applySoundImport(audio::Sound& sound, const project::SoundImport& settings);
@@ -44,6 +52,8 @@ struct WorldAudioSetup {
     std::optional<project::LevelAmbience> ambience; ///< none = no weather sounds
     std::uint32_t seed = 1;                         ///< storms and all procedural sounds derive from it
     bool combat = false;                            ///< prepare the `cue` sounds (starts the engine)
+    const project::AudioDefinition* game = nullptr; ///< the project's own sounds and music; they replace `combat`
+    bool dungeon = false;                            ///< closed rooms: sounds echo
     /// The play terrain: its sea, lakes and rivers lap and rush near the player. Null = no water sounds.
     std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world;
 };
@@ -91,6 +101,11 @@ public:
     void strike(float metres);
     /// Changes time of day, rain and wind of a level with "ambience"; without one nothing happens.
     void setSky(float day, float rain, float storm = 0.f);
+    /// The project's own sounds and music; null without an audio document.
+    GameSounds* game() noexcept { return game_.get(); }
+    const GameSounds* game() const noexcept { return game_.get(); }
+    /// The player's choice, 0..1, on top of the game's mix: music, and everything else.
+    void setVolume(float music, float sounds);
     bool active() const noexcept { return static_cast<bool>(engine_); }
 
     /// Once per tick after the bodies moved: listener to the player's head,
@@ -118,6 +133,8 @@ public:
 private:
     std::unique_ptr<audio::NullDevice> silent_; ///< fallback output; declared before the engine that uses it
     std::unique_ptr<audio::AudioEngine> engine_;
+    std::unique_ptr<GameSounds> game_;                   ///< uses engine_; destroyed first
+    std::map<std::string, double> mix_;                  ///< bus levels of the audio document
     std::unique_ptr<audio::WorldSoundscape> soundscape_; ///< uses engine_; destroyed first
     std::optional<project::LevelAmbience> ambience_;
     std::vector<audio::WaterEmitter> waters_; ///< every water source of the world (static); filtered by distance per tick

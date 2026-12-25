@@ -7,18 +7,12 @@ It is used by FuhGameEngine as the concrete backend behind
 - Upstream: https://github.com/mackron/miniaudio
 - License: Public Domain (Unlicense) or MIT-0, at your choice.
   See `LICENSE.miniaudio.txt` in this directory.
-- Pinned revision: `b52e8b6` (master, 2025-12)
+- Version: 0.11.26, commit `877ea4a7c2601c7b0f2a44e83dfac42e6470fea6`, file `miniaudio.h` unchanged
 
-## How to vendor the header
+CMake finds `miniaudio.h` here and defines `FUHGAME_HAS_MINIAUDIO=1` (option
+`FUHGAME_ENABLE_MINIAUDIO`, default ON). Without the file or with the option off
+there is no sound: the engine falls back to the silent `NullDevice`. The test
+`runtime_game_sounds` therefore fails when the option is on but the output stays silent.
 
-Download the single-header release and place it here:
-
-```sh
-curl -L -o third_party/miniaudio/miniaudio.h \
-  https://raw.githubusercontent.com/mackron/miniaudio/b52e8b6/miniaudio.h
-```
-
-Then define `FUHGAME_HAS_MINIAUDIO=1` at build time (CMake option
-`FUHGAME_ENABLE_MINIAUDIO`, default ON when the header is present).
-When the macro is not defined, the engine falls back to `NullDevice`
-(headless) and uses its own WAV/PCM decoder.
+To update, replace the file with the one of a newer release and note its commit here
+and in `THIRD_PARTY.md`.

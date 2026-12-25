@@ -57,6 +57,11 @@ bool parseSaveGame(const fuhglgraphics::io::Json& value, SaveGame& output, std::
 /// else the user's data folder (Linux $XDG_DATA_HOME or ~/.local/share/FuhGame,
 /// macOS ~/Library/Application Support/FuhGame, Windows %APPDATA%/FuhGame).
 std::filesystem::path saveGameDirectory(const std::string& projectId);
+/// The player's volumes, 0..10, kept beside the save games for the next start.
+struct SoundSettings { int music = 7, sounds = 10; };
+SoundSettings loadSoundSettings(const std::filesystem::path& folder);
+bool saveSoundSettings(const std::filesystem::path& folder, const SoundSettings& settings);
+
 /// Slot names are IDs (a-z, 0-9, - _ .); the file is <slot>.json in the folder.
 bool writeSaveGame(const std::filesystem::path& folder, const std::string& slot, const SaveGame& save, std::string& error);
 bool readSaveGame(const std::filesystem::path& folder, const std::string& slot, SaveGame& save, std::string& error);

@@ -23,7 +23,9 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
+#include <utility>
 
 namespace fuhgame::runtime {
 
@@ -164,6 +166,8 @@ public:
     void setAudio(bool enabled, audio::Device* device = nullptr) noexcept { audioEnabled_ = enabled; audioDevice_ = device; }
     /// Sources and occlusion of the running game; null when stopped or silent.
     const PlayAudio* audio() const noexcept;
+    /// Where the player listens and looks, e.g. from a strategy camera; none = the figure.
+    void setListener(std::optional<std::pair<fuhgl::math::Vec3, fuhgl::math::Vec3>> earAndDirection) { listener_ = earAndDirection; }
     /// Transient effects belong to a level and are never saved. A sink is
     /// optional; it must outlive the session and can only change when empty.
     bool setEffectSink(EffectEventSink* sink) noexcept { return effects_.setSink(sink); }
@@ -258,6 +262,7 @@ private:
     std::string startPlacement_, arrivedAt_;
     std::optional<LevelLoadRequest> levelLoad_;
     bool paused_ = false;
+    std::optional<std::pair<fuhgl::math::Vec3, fuhgl::math::Vec3>> listener_;
     bool audioEnabled_ = false;
     audio::Device* audioDevice_ = nullptr;
 };

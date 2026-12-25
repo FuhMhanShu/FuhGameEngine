@@ -71,6 +71,9 @@ public:
     std::size_t routeVersion() const noexcept { return routeVersion_; }
     /// Name of the model an NPC is drawn with; empty = the engine's own figure.
     const std::string& modelOf(const std::string& npc) const noexcept;
+    /// Shots and hits of the last step.
+    const std::vector<Shot>& shots() const noexcept { return shots_; }
+    const std::vector<Impact>& impacts() const noexcept { return impacts_; }
     std::size_t spawned() const noexcept { return spawned_; }
     std::size_t removed() const noexcept { return removed_; }
     /// Requests that could not be carried out, each text once (unknown prefab, placement, variable).

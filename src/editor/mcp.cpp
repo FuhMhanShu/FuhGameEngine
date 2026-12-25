@@ -162,6 +162,35 @@ Json toolCatalog() {
     add("mesh_remove", "Remove an imported mesh from the project. Refused while it is placed in the open level. The file stays on disk. Undoable.", idSchema);
     add("mesh_place", "Place a mesh of the project in the level as prefab mesh-<id> (component mesh.model). It blocks as a box.",
         schema(obj({{"id", id}, {"translation", triple}}), arr({str("id")})));
+    const auto soundObject = obj({{"type", str("object")}});
+    const auto textType = obj({{"type", str("string")}});
+    add("audio_get", "Read the audio document of the project (audio.json): sounds by name with files and mix, music tracks, bus levels, the instruments for "
+        "audio_generate and sound files under assets/audio nobody uses. The engine plays a sound when its name fits what happens: shot.<model>, hit.<model>, "
+        "built.<model>, struck.<model>, broken.<model>, hurt.<model>, death.<model>, strike.<model>, voice.<model>, roll.<model>, hero.step, hero.strike, "
+        "hero.hurt, hero.death, ui.click, ui.denied, game.won, game.lost. A missing name falls back: death.robot-red, death.robot, death.", empty);
+    add("audio_set", "Add or change a sound, a music track or the mix in audio.json and save it at once (no undo; audio.json is created when the project has "
+        "none). kind sound: value has files (list of project paths), gain 0..4, gainSpread, pitch, pitchSpread, cooldown, near and far in metres, every "
+        "(seconds, for voice.*), bus (effects, music, voice, ambient). kind music: file, gain, fade. kind mix: buses, menuMusic, wonMusic, lostMusic. Only the "
+        "given fields change, null means default.",
+        schema(obj({{"kind", enumOf({str("sound"), str("music"), str("mix")})}, {"name", textType}, {"value", soundObject}}), arr({str("kind"), str("value")})));
+    add("audio_delete", "Remove a sound or music track from audio.json, saved at once. Its files stay on disk.",
+        schema(obj({{"kind", enumOf({str("sound"), str("music")})}, {"name", textType}}), arr({str("kind"), str("name")})));
+    add("audio_generate", "Generate a sound effect or a piece of music from a recipe, without samples or licences. Returns measurements and notes, so it can be "
+        "judged without listening; without file nothing is stored. recipe type synth: seconds, seed, loop, peak, reverb {wet, seconds, damp}, layers (1..32) of "
+        "{wave: sine|triangle|saw|square|noise|pluck|bell|metal|wood|drum|voice|grains, at, seconds, gain, pan, frequency, envelope, lowpass, highpass, attack, "
+        "decay, release, harmonics, vibrato [Hz, depth], tremolo [Hz, depth], voices, detune, drive, repeat, every, vary, vowels, rough, breath, count}; "
+        "frequency, envelope, lowpass and highpass take a number or points [[seconds, value], ...]. Example gong: {\"type\":\"synth\",\"seconds\":3,\"reverb\":"
+        "{\"wet\":0.3},\"layers\":[{\"wave\":\"metal\",\"frequency\":160,\"decay\":1.2},{\"wave\":\"drum\",\"frequency\":55,\"decay\":0.3}]}. recipe type music (always a loop, at "
+        "most 180 s): bpm, beats, reverb, tracks (1..16) of {instrument, notes, at, repeat, transpose, gain, pan, reverb, lowpass}; notes like "
+        "\"d4:1 f4+a4:2 r:1\" (name, octave, beats; + sounds together, r rests, x for drums). file: assets/audio/<name>.sound.json; bake also writes a .wav and uses "
+        "that (faster start, larger). sound or music: name in audio.json that gets the file. Guide: docs/concepts/audio-erzeugen.md.",
+        schema(obj({{"recipe", soundObject}, {"file", textType}, {"bake", boolType}, {"sound", textType}, {"music", textType}}), arr({str("recipe")})));
+    const auto soundOrFile = schema(obj({{"name", textType}, {"file", textType}}), arrayValue());
+    add("audio_analyze", "Measure a sound or music track (name, as the engine would find it) or a project file: seconds, peak, loudness, brightness, bands, "
+        "silence, course over time, and notes on what may be wrong.", soundOrFile);
+    add("audio_play", "Play a sound, music track or project file on the speakers of this computer, for the person in front of it. Repeated calls go through the "
+        "variants of a sound. Also returns the measurements of audio_analyze.", soundOrFile);
+    add("audio_stop", "Stop what audio_play plays.", empty);
     add("prop_set_detail", "Reduce the polygons of a placed period prop: percent of triangles to keep, 5..100 (100 = full mesh). "
         "Shape, colours and hard edges are protected. Per placement, drawing only: collision stays the same. Undoable, saved in the "
         "level, used by the player. Returns triangles and fullTriangles; level_inspect reports them too. 50 is hardly visible for "
@@ -412,6 +441,7 @@ std::string handleMcpLine(Session& session, const std::string& line) {
                 "buildMeshData(resolution, color). Use it instead of writing triangles by hand. It needs C++ engine or game "
                 "code: there is no MCP tool or prefab field for CSG yet. Guide in the engine sources: AGENTS.md and "
                 "docs/concepts/csg-meshes.md. "
+                "Sounds and music: audio_get shows what the game plays, audio_generate makes new ones from a recipe, audio_play lets the person hear them. "
                 "To reduce the polygons of a detailed mesh, use reduceMesh(meshData) from <fuhgl/render/simplify.hpp> (C++): it keeps "
                 "shape, colours and hard edges and finds the triangle count itself. For placed period props use the tool prop_set_detail, for all other meshes of the project mesh_list and mesh_set. "
                 "Level of detail (LOD) also exists, in C++: for meshes makeLodMesh or buildLodChain "

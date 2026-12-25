@@ -90,6 +90,13 @@ Bevor du Details ins Mesh baust oder einen Effekt schreibst, prüfe `render/`, `
 ([LOD](docs/concepts/lod.md#relief-ohne-dreiecke-parallax-mapping)) sowie Wind, Gras, dichte
 Vegetation und Tiere ([Landschaft](docs/concepts/levels.md#landschaft-pflanzen-wind-tiere-epoche)).
 
+## Klänge und Musik: nur Namen und Dateien
+
+Ein Spiel nennt Klänge in `audio.json`, die Engine spielt sie zum Geschehen ab ([Klänge und Musik](docs/concepts/audio.md)). Kein eigener Mixer und
+keine Klänge eines Spiels in der Engine. Prüfen mit `--audio DATEI.wav` und der Ausgabezeile `Cues:`.
+Neue Klänge und Musik erzeugt der MCP-Befehl `audio_generate` aus einem Rezept und misst sie gleich ([Anleitung](docs/concepts/audio-erzeugen.md)). Lass den
+Menschen das Ergebnis mit `audio_play` hören, Messwerte ersetzen kein Ohr.
+
 ## Kurz zum Projekt
 
 - C++17 und OpenGL. FuhGameEngine baut auf FuhGlGraphics auf, das auf FuhGLCore aufbaut.

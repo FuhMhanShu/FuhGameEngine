@@ -262,6 +262,7 @@ struct PlaySession::State {
     project::LevelInstance level;
     std::vector<project::PlacedPeriodProp> props;
     PlayObjects objects;
+    project::AudioDefinition audioDefinition; ///< before `audio`, which refers to it
     PlayAudio audio;
     GameLogic logic;
     NpcAgents npcs;
@@ -410,6 +411,9 @@ bool PlaySession::launch(const std::filesystem::path& root, const project::Manif
     worldAudio.ambience = level.ambience;
     worldAudio.seed = level.world ? level.world->seed : 1u;
     worldAudio.world = state->world;
+    worldAudio.dungeon = isDungeon;
+    if (audioEnabled_ && !project::loadAudioDefinition(root, manifest, state->audioDefinition, error)) return false;
+    worldAudio.game = &state->audioDefinition;
     project::ComponentSchemas schemas;
     project::SceneComponentFactories factories;
     fuhglgraphics::assets::AssetDatabase database;
@@ -675,9 +679,27 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
         if (tick.shots > 0 && state.audio.active()) state.audio.cue(PlayAudio::Cue::Shot);
         if (tick.defeats > 0 && state.audio.active()) state.audio.cue(PlayAudio::Cue::Defeat);
     }
-    if (state.audio.active())
-        state.audio.update(state.objects, state.collision, character.feet, Vec3{0, 0, -1},
-                           static_cast<float>(seconds));
+    if (state.audio.active()) {
+        const Vec3 ears = listener_ ? listener_->first : character.feet, ahead = listener_ ? listener_->second : Vec3{0, 0, -1};
+        if (auto* sounds = state.audio.game()) { // the project's audio document, as in the Player
+            GameSounds::Tick heard;
+            heard.npcs = &state.npcs;
+            heard.locate = [&](const std::string& id, Vec3& at) {
+                const auto found = state.anchors.find(id);
+                if (found != state.anchors.end()) at = found->second;
+                return found != state.anchors.end();
+            };
+            heard.shots = &state.moduleScene.shots();
+            heard.impacts = &state.moduleScene.impacts();
+            heard.ear = ears;
+            for (std::size_t i = 0; i < state.npcs.count(); ++i)
+                if (const auto& name = state.npcs.agent(i).placement; !state.npcs.agent(i).removed && !state.moduleScene.modelOf(name).empty())
+                    sounds->setModel(name, state.moduleScene.modelOf(name));
+            sounds->step(state.registry, heard, static_cast<float>(seconds));
+            if (state.logic.outcome() != GameOutcome::Playing) sounds->outcome(state.logic.outcome() == GameOutcome::Won);
+        }
+        state.audio.update(state.objects, state.collision, ears, ahead, static_cast<float>(seconds));
+    }
     ++state.ticks;
     if (!streamChunks(error)) return false;
     // The host may wait several frames before loading the destination.

@@ -105,6 +105,17 @@ private:
     fuhgl::Framebuffer target_;
 };
 
+/// 16-bit stereo WAV at 44100 Hz, for --audio.
+bool writeWav(const std::string& path, const std::vector<float>& samples) {
+    std::ofstream file(std::filesystem::u8path(path), std::ios::binary);
+    const auto put = [&](std::uint32_t value, int bytes) { for (int i = 0; i < bytes; ++i) file.put(char((value >> (8 * i)) & 0xff)); };
+    const auto bytes = std::uint32_t(samples.size() * 2);
+    file << "RIFF"; put(36 + bytes, 4); file << "WAVEfmt "; put(16, 4); put(1, 2); put(2, 2); put(44100, 4); put(44100 * 4, 4); put(4, 2); put(16, 2);
+    file << "data"; put(bytes, 4);
+    for (const float sample : samples) put(std::uint32_t(std::int32_t(std::clamp(sample, -1.f, 1.f) * 32767.f)), 2);
+    return bool(file);
+}
+
 /// What lasts across the levels of one game: game.json, its state, where the
 /// next level puts the player and which level a rule asked for.
 struct GameRun {
@@ -113,6 +124,9 @@ struct GameRun {
     std::string startAt;                            ///< placement of a level_load ("" = "spawn")
     std::optional<runtime::LevelLoadRequest> next;  ///< set when a rule or a module switches levels
     std::string picks;                              ///< --pick: what is left to do in the next level
+    const project::AudioDefinition* audio = nullptr; ///< audio.json, empty without one
+    std::string audioFile;                          ///< --audio: record what is heard
+    std::vector<float> recorded;                    ///< stereo, 44100 Hz
     bool useImportedEffectCache = false;           ///< Explicit diagnostic mode, not a requirement for exports.
     bool replayEffectPreview = false;             ///< Once-only renderer resource reuse diagnostic.
 };
@@ -278,15 +292,20 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     // Sounds of "audio.source" components: the real output, or silent in the smoke test.
     audio::NullDevice silentDevice;
     runtime::PlayAudio playAudio;
+    Vec3 ear{}; ///< where the player listens
     runtime::WorldAudioSetup worldAudio;
     worldAudio.ambience = level.ambience;
     worldAudio.seed = level.world ? level.world->seed : 1u;
     worldAudio.combat = true;
+    worldAudio.dungeon = level.world && level.world->kind == project::LevelWorldKind::Dungeon;
+    worldAudio.game = run.audio;
     if (!playAudio.build(root, manifest, audioSources, once ? &silentDevice : nullptr, error, worldAudio)) {
         std::cerr << "Cannot start the sounds: " << error << '\n'; return 1;
     }
     if (playAudio.active())
-        std::cout << "Sounds: " << playAudio.sources().size() << " sources" << (playAudio.soundscape() ? ", weather sounds" : "") << "\n";
+        std::cout << "Sounds: " << playAudio.sources().size() << " sources" << (playAudio.soundscape() ? ", weather sounds" : "")
+                  << (playAudio.game() ? ", " + std::to_string(run.audio->cues.size()) + " cues, " + std::to_string(run.audio->music.size()) + " tracks" : "")
+                  << ", output " << playAudio.engine()->device().info().backend << "\n";
     // Each spawn candidate must also stand on native support; blocked ones are skipped.
     const runtime::SpawnAccept alignSpawn = [&](physics::CharacterState& candidate) {
         return objects.alignPlayer(collision, controller, candidate);
@@ -747,6 +766,19 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         const auto slots = runtime::listSaveGames(saveFolder);
         return std::find(slots.begin(), slots.end(), "quick") != slots.end();
     };
+    // Volumes: chosen in the menu, kept for the next start.
+    auto volumes = once ? runtime::SoundSettings{} : runtime::loadSoundSettings(saveFolder);
+    const auto applyVolumes = [&] { playAudio.setVolume(float(volumes.music) / 10.f, float(volumes.sounds) / 10.f); };
+    applyVolumes();
+    const auto adjustVolume = [&](int delta, bool wrap = false) {
+        if (!menu.adjust(delta, wrap)) return false;
+        volumes = {menu.musicVolume(), menu.soundVolume()};
+        applyVolumes();
+        if (!once) runtime::saveSoundSettings(saveFolder, volumes);
+        if (playAudio.game()) playAudio.game()->play("ui.click");
+        return true;
+    };
+    if (playAudio.active()) menu.setVolumes(volumes.music, volumes.sounds);
     if (showTitle && !once) menu.openTitle(manifest.name, canLoad(), run.game ? run.game->credits : std::vector<std::string>{});
     const auto menuAction = [&](runtime::MenuAction action) {
         switch (action) {
@@ -758,6 +790,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
     };
     const auto activateMenu = [&] {
+        if (adjustVolume(1, true)) return;
+        if (playAudio.game()) playAudio.game()->play("ui.click");
         const bool fromTitle = menu.screen() == runtime::MenuScreen::Title;
         const auto action = menu.activate();
         if (fromTitle && action == runtime::MenuAction::NewGame) return; // "Spielen" starts this fresh run
@@ -861,6 +895,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         const auto layout = hud::layoutGameHud(*nativeModules.hud(), hudRenderer.font(), window.framebufferWidth(), window.framebufferHeight());
         const float px = float(x) * float(window.framebufferWidth()) / float(window.width()), py = float(y) * float(window.framebufferHeight()) / float(window.height());
         const auto* button = hud::hudButtonAt(*nativeModules.hud(), layout, px, py);
+        if (button && playAudio.game()) playAudio.game()->play(button->enabled ? "ui.click" : "ui.denied");
         if (button && button->enabled) pressHud(std::string(button->id));
         return hud::hudCovers(*nativeModules.hud(), layout, px, py);
     };
@@ -904,6 +939,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (action != fuhgl::Action::Press && action != fuhgl::Action::Repeat) return;
             if (key == fuhgl::Key::Up || key == fuhgl::Key::W) menu.move(-1);
             else if (key == fuhgl::Key::Down || key == fuhgl::Key::S) menu.move(1);
+            else if (key == fuhgl::Key::Left || key == fuhgl::Key::A) adjustVolume(-1);
+            else if (key == fuhgl::Key::Right || key == fuhgl::Key::D) adjustVolume(1);
             else if (key == fuhgl::Key::Enter || key == fuhgl::Key::Space || key == fuhgl::Key::E) activateMenu();
             else if (key == fuhgl::Key::Escape && action == fuhgl::Action::Press) menuAction(menu.back());
             return;
@@ -962,6 +999,17 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         zoneMessages.push_back({ticks, saved ? "Gespeichert (F9 lädt)" : "Speichern ging nicht"});
         if (menu.open()) { menu.setNotice(saved ? "Gespeichert" : "Speichern ging nicht"); menu.setCanLoad(canLoad()); }
     };
+    struct CueReport { // --once: which sounds the level started, for tests
+        runtime::PlayAudio& audio;
+        bool wanted;
+        ~CueReport() {
+            if (!wanted || !audio.game()) return;
+            std::cout << "Cues:";
+            for (const auto& [name, count] : audio.game()->played()) std::cout << ' ' << name << '=' << count;
+            std::cout << "\nTrack: " << audio.game()->track() << '\n';
+            for (const auto& name : audio.game()->missing()) std::cerr << "No sound " << name << '\n';
+        }
+    } cueReport{playAudio, once};
     systems.add({"character", entity::Phase::Fixed, 0, {entity::ComponentAccess::write<Motion>(), entity::ComponentAccess::read<entity::SceneBinding>()}},
         [&](entity::Registry& state, const entity::SystemStep& step) {
             const bool playing = logic.outcome() == runtime::GameOutcome::Playing; // a finished game ignores input
@@ -1031,9 +1079,23 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             }
             if (requests.hiddenChanged) refreshHidden();
             for (std::size_t i = noticed; i < logic.notices().size(); ++i) std::cout << "Message: " << logic.notices()[i].text << '\n';
+            if (outcome != logic.outcome() && playAudio.game() && logic.outcome() != runtime::GameOutcome::Playing)
+                playAudio.game()->outcome(logic.outcome() == runtime::GameOutcome::Won);
             if (outcome != logic.outcome())
                 std::cout << "Game " << runtime::gameOutcomeName(logic.outcome()) << ": " << logic.outcomeText() << '\n';
-            playAudio.update(objects, collision, character.feet, camera.groundForward(), static_cast<float>(step.seconds));
+            Vec3 ears = character.feet, ahead = camera.groundForward();
+            if (hasStrategy && !figureView) { // between the place it shows and the camera: zooming in brings the sounds closer
+                const Vec3 way = strategy.focus() - strategy.eye();
+                ears = strategy.focus() - way * 0.3f;
+                ahead = normalize(Vec3{way.x, 0.f, way.z});
+            }
+            ear = ears;
+            playAudio.update(objects, collision, ears, ahead, static_cast<float>(step.seconds));
+            if (!run.audioFile.empty()) { // --audio: what the speakers would play, tick by tick
+                const std::size_t frames = std::size_t(44100.0 * step.seconds + 0.5), start = run.recorded.size();
+                run.recorded.resize(start + frames * 2);
+                if (playAudio.active()) playAudio.engine()->renderBlock(run.recorded.data() + start, frames, 2);
+            }
             for (std::size_t i = 0; i < bodyNodes.size(); ++i) {
                 const auto& body = objects.bodies().state(i);
                 bodyNodes[i]->translation = body.center;
@@ -1137,6 +1199,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             }
             if (route.size() != rest + request.route.size()) continue;
             if (!npcs.add(placed, slot, error, std::move(route))) { std::cerr << "Cannot spawn " << request.id << ": " << error << '\n'; continue; }
+            if (playAudio.game()) playAudio.game()->setModel(request.id, request.model);
             ++spawned;
             runtime::applyFightValues(request, npcs, slot, throwers);
             ModelLook *death = modelNamed(request.deathModel), *strike = modelNamed(request.arriveModel);
@@ -1548,7 +1611,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
     };
     auto update = [&](double seconds) {
-        if (menu.open()) { if (savePressed) quickSave(); return; } // the game stands still behind a menu
+        if (playAudio.game()) playAudio.game()->menu(menu.open() && menu.screen() == runtime::MenuScreen::Title);
+        if (menu.open()) {
+            if (playAudio.active()) playAudio.engine()->update(float(seconds)); // clicks and music go on
+            if (savePressed) quickSave();
+            return; // the game stands still behind a menu
+        }
         if (failed) return;
         if (!bindings.synchronize() || systems.run(entity::Phase::Fixed, registry, {seconds, 0.0}) != 1) failed = true;
         if (!failed && !run.next && nativeModules.active()) { // after the rules booked what the module asked for
@@ -1576,6 +1644,15 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 applySpawns();
                 updateCombat(float(seconds));
                 watchDamage(float(seconds));
+                if (auto* sounds = playAudio.game()) {
+                    runtime::GameSounds::Tick tick;
+                    tick.npcs = &npcs;
+                    tick.locate = locate;
+                    tick.shots = &shots;
+                    tick.impacts = &impacts;
+                    tick.ear = ear;
+                    sounds->step(registry, tick, float(seconds));
+                }
             }
         }
         updateStrategy(float(seconds));
@@ -1925,6 +2002,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
 int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog modules) {
     std::filesystem::path root;
     bool once = false;
+    std::string audioFile;
     std::string screenshot, menuShot, pickTest, firstLevel;
     int onceTicks = 60; // firstLevel: --level ID (test another level of the game)
     bool badArguments = false;
@@ -1951,6 +2029,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
             if (value != "1" && value != "2" && value != "3") { badArguments = true; break; }
             objectLods = value[0] - '0';
         }
+        else if (argument == "--audio" && index + 1 < argc) { once = true; audioFile = argv[++index]; }
         else if (argument == "--no-hud") plainPicture = true;
         else if (argument == "--savings" && index + 1 < argc) savings = std::clamp(std::atoi(argv[++index]), 0, 3);
         else if (argument == "--size" && index + 1 < argc) {
@@ -1992,7 +2071,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     if (badArguments || (!menuShot.empty() && !once) || (replayEffectPreview && (!once || previews.empty())))
         badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3] [--benchmark FRAMES] [--effect-cache] [--once] [--screenshot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause] [--level ID] [--pick ID] [--ticks N] [--effect ASSET X Y Z] [--effect-replay]\n"
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3] [--benchmark FRAMES] [--effect-cache] [--once] [--screenshot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause] [--level ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.
@@ -2021,9 +2100,13 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     if (hasGame) std::cout << "Game: " << gameProject.levelPaths.size() << " levels, " << gameProject.game.items.size()
                            << " items, " << gameProject.game.logic.rules.size() << " game rules\n";
+    project::AudioDefinition audioDefinition;
+    if (!project::loadAudioDefinition(root, manifest, audioDefinition, error)) { std::cerr << "Cannot load the sounds: " << error << '\n'; return 1; }
     project::MeshLibrary meshLibrary(modules);
     runtime::GameState gameState;
     GameRun run;
+    run.audio = &audioDefinition;
+    run.audioFile = audioFile;
     run.useImportedEffectCache = useImportedEffectCache;
     run.replayEffectPreview = replayEffectPreview;
     if (hasGame) { run.game = &gameProject.game; run.state = &gameState; gameState.reset(gameProject.game); }
@@ -2137,6 +2220,10 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         }
         if (restart && !pending && !newGame()) return 1;
         if (restart) std::cout << (pending ? "Load\n" : "Restart\n");
+    }
+    if (!run.audioFile.empty()) {
+        if (!writeWav(run.audioFile, run.recorded)) { std::cerr << "Cannot write " << run.audioFile << '\n'; return 1; }
+        std::cout << "Audio: " << double(run.recorded.size() / 2) / 44100.0 << " s in " << run.audioFile << '\n';
     }
     return 0;
 }

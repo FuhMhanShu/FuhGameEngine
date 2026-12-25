@@ -6,15 +6,8 @@ without external dependencies.
 
 - Upstream: https://github.com/nothings/stb
 - License: Public Domain / MIT, see `LICENSE.stb_vorbis.txt`
-- Pinned revision: `v1.22` (stb_vorbis.c from the stb repository)
+- Version: 1.25, commit `21866938dc8288aec83f31bb02e655a0d3847cd7`, file `stb_vorbis.c` unchanged
 
-## How to vendor the header
-
-```sh
-curl -L -o third_party/stb/stb_vorbis.c \
-  https://raw.githubusercontent.com/nothings/stb/8af2c8a0c4d3f9d3e0e0e0e0e0e0e0e0e0e0e0e0/master/stb_vorbis.c
-```
-
-When the file is present, CMake defines `FUHGAME_HAS_STB_VORBIS=1` and the
-engine decodes OGG via `decodeOggFile`/`decodeOggMemory`. Without the header,
-OGG loading returns false and WAV remains the supported format.
+CMake finds `stb_vorbis.c` here and defines `FUHGAME_HAS_STB_VORBIS=1`;
+`src/audio/stb_vorbis_impl.cpp` compiles it. Without it OGG loading returns false
+and WAV remains the supported format; `openOggMusic` returns null.

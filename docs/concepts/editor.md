@@ -101,6 +101,7 @@ Die Konsole akzeptiert `tool {json}`; das getrennte GL-freie `--mcp`-Programm nu
 | `level_set_camera` | Start-Kamera des Levels (`behind`, `above`, `eyes`); im Level-Dokument als optionales `camera`, fehlt = `behind` |
 | `prop_catalog` | Epochen-Objekte einer Epoche (`era`) mit Generator-Schlüssel und Familie |
 | `prop_create` | Epochen-Objekt als Prefab `prefabs/props/<id>.json` anlegen und registrieren; mit `translation` zugleich platzieren ([Epochen-Objekte](#epochen-objekte)) |
+| `audio_get`, `audio_generate`, `audio_analyze`, `audio_play`, `audio_stop`, `audio_set`, `audio_delete` | Klänge und Musik des Projekts ([Erzeugen](audio-erzeugen.md)) |
 | `mesh_list`, `mesh_import`, `mesh_set`, `mesh_reset`, `mesh_remove`, `mesh_place` | Meshes des Projekts ansehen, ändern, importieren und platzieren ([Meshes](meshes.md#befehle-konsole-und-mcp)) |
 | `prop_set_detail` | Polygone eines platzierten Epochen-Objekts reduzieren: `id`, `percent` 5–100 (100 = alle); Undo, Batch und MCP ([Polygone](#polygone-eines-objekts-reduzieren)) |
 | `body_create` | Kugel, Kiste, Kapsel, Zylinder oder Halterung (`physics.body`, `stationary:true` für eine feste Box) als Prefab anlegen; mit `translation` zugleich platzieren; `ccd` (Standard `true`) konfiguriert den nativen Kollisionsschutz ([Spiel-Bausteine](#spiel-bausteine)) |

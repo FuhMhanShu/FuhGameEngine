@@ -80,6 +80,8 @@ struct Manifest {
     /// start level, as project-relative paths. Absent fields stay absent.
     std::string game;
     std::vector<std::string> levels;
+    /// Optional (v2): the audio document (audio.json: sounds and music), see audio_definition.hpp.
+    std::string audio;
     /// Optional (v2): imported meshes and changes to module meshes, unique by ID, at most 512.
     std::vector<MeshSettings> meshes;
 };
