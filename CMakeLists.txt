@@ -5,9 +5,9 @@ include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
 set(FUHGAME_FUHGLGRAPHICS_DIR "" CACHE PATH "Optional local FuhGlGraphics checkout")
-set(FUHGAME_FUHGLGRAPHICS_GIT_TAG 48c5649c50bc1a9d72ddc7cac5fe74e978b4b1aa CACHE STRING
+set(FUHGAME_FUHGLGRAPHICS_GIT_TAG de5fec5db7c3907365356fcbebd1a166cca9a776 CACHE STRING
     "FuhGlGraphics revision used when fetching sources")
-set(FUHGLGRAPHICS_FUHGLCORE_GIT_TAG b4ed4283d1c7472f58a4df2a9a886123ac4e9d07 CACHE STRING
+set(FUHGLGRAPHICS_FUHGLCORE_GIT_TAG cf6d7d290311c82e299ac7b80c3a4687d2820da2 CACHE STRING
     "FuhGLCore revision used by the FuhGlGraphics fetch fallback")
 
 if(NOT FUHGAME_FUHGLGRAPHICS_DIR AND NOT TARGET FuhGlGraphics::fuhglgraphics)
@@ -244,6 +244,9 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
             add_executable(benchmark_test tests/benchmark_test.cpp)
             target_link_libraries(benchmark_test PRIVATE FuhGameEngine::fuhgame_hosts)
             add_test(NAME player_benchmark COMMAND benchmark_test)
+            add_executable(player_picture_test tests/player_picture_test.cpp)
+            target_link_libraries(player_picture_test PRIVATE FuhGameEngine::fuhgame_hosts)
+            add_test(NAME player_picture COMMAND player_picture_test)
         endif()
         add_executable(mesh_library_test tests/mesh_library_test.cpp)
         target_link_libraries(mesh_library_test PRIVATE FuhGameEngine::fuhgameengine)

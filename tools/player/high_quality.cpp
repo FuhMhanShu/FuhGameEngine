@@ -51,6 +51,8 @@ bool HighQuality::create(int width, int height, float comic, std::string& error)
     renderer_.setShadowZRange(0.5f, 300.f);
     renderer_.shadowFilter = fuhgl::render::ShadowFilter::PoissonPcf;
     renderer_.shadowCascadeBlend = 0.1f;
+    renderer_.shadowMinTexels = 2.f; // nobody sees the shadow of a nail
+    renderer_.shadowLodBias = 1;
     renderer_.contactShadowsEnabled = true;
     renderer_.lampShadowNear = 0.55f; // the basket of a torch must not darken the ground below
     renderer_.enableLampShadows(6, 256); // two of them are drawn again per picture
@@ -61,7 +63,6 @@ bool HighQuality::create(int width, int height, float comic, std::string& error)
 
 void HighQuality::setSavings(int level) {
     savings_ = std::clamp(level, 0, 3);
-    pictures_ = 0;
     const struct { int shadowMap, cascades, directions, steps, lamps; float scale; } plans[] = {
         {4096, 4, 12, 6, 6, 1.f}, {2048, 4, 8, 4, 4, 1.f}, {2048, 3, 6, 4, 4, 0.75f}, {1024, 3, 6, 3, 2, 0.58f}};
     const auto& plan = plans[savings_];
@@ -71,23 +72,16 @@ void HighQuality::setSavings(int level) {
     renderer_.hbaoSteps = plan.steps;
     renderer_.contactShadowsEnabled = savings_ < 2;
     renderer_.setEffectEnabled(Effect::ContactShadows, savings_ < 2);
-    renderer_.setRenderScale(plan.scale);
+    planScale_ = plan.scale;
+    applyScale();
 }
 
+void HighQuality::applyScale() { renderer_.setRenderScale(planScale_ * pixelScale(width_, height_, pixelLimit_)); }
+
 bool HighQuality::keepFluent(double now) {
-    const double step = now - last_;
-    last_ = now;
-    if (step > 0.5 || pictures_ < 20) { // loading, a moved window, or fresh targets after a change
-        pictures_ = step > 0.5 ? 0 : pictures_ + 1;
-        since_ = now;
-        return false;
-    }
-    if (++pictures_ < 60) return false;
-    const double average = (now - since_) / 40.0;
-    pictures_ = 20;
-    since_ = now;
-    if (average <= 0.045 || savings_ >= 3) return false;
-    setSavings(savings_ + 1);
+    const int level = fluency_.step(now, savings_, 3);
+    if (level == savings_) return false;
+    setSavings(level);
     return true;
 }
 
@@ -101,6 +95,7 @@ void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuf
         width_ = view.width;
         height_ = view.height;
         renderer_.resize(width_, height_);
+        applyScale();
     }
     for (const auto effect : {Effect::Sky, Effect::Lightning, Effect::CloudShadows, Effect::Wetness, Effect::LensFlare, Effect::Anamorphic})
         renderer_.setEffectEnabled(effect, weather_ != nullptr);

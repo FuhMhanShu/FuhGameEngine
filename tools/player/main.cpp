@@ -368,7 +368,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                                 : world.era == fuhglgraphics::procedural::Era::Antique ? StreetSurface::ConcreteSlabs : StreetSurface::Fieldstones;
             // Stones larger than in reality: from the strategy camera real ones are only noise.
             const float tile = (pavement == StreetSurface::Fieldstones ? 1.6f : 2.2f) * fuhglgraphics::procedural::streetTileMeters(pavement).x;
-            look.prepare = [tile](fuhglgraphics::world::ChunkData& chunk) { host::prepareTownChunk(chunk, tile, 2.5f); };
+            look.prepare = [tile, &world](fuhglgraphics::world::ChunkData& chunk) {
+                host::prepareTownChunk(chunk, tile, 2.5f);
+                host::joinHouses(chunk, world);
+            };
             look.setup = [&, pavement](scene::MeshEntry& entry, fuhglgraphics::world::ChunkMeshKind kind, int building) {
                 if (kind == fuhglgraphics::world::ChunkMeshKind::Roads)
                     return surfaces.applyStreet(entry, int(building == host::dirtRoad ? StreetSurface::Gravel : pavement));
@@ -1940,9 +1943,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             high->setWeather(weather ? &weather->system() : nullptr, weather ? weather->seconds() : 0.f);
             if (living) high->setWind(living->windSpeed(), living->windDirection());
             drawn = batcher.merge(frame, shown.eye());
+            high->setItemPlaces(&batcher.places());
             high->render(frame, once ? &probe.target() : nullptr);
             if (!once && high->keepFluent(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()))
-                std::cout << "Picture took too long, saving level " << high->savings() << " of 3\n";
+                std::cout << "Pictures took too long, saving level now " << high->savings() << " of 3\n";
         } else {
             drawn = batcher.merge(frame, shown.eye());
             renderer.render(shown, frame.view.items, width, height);
@@ -2053,6 +2057,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     bool highQuality = false;
     float comic = 0.f;
     int savings = 0; // start level of HighQuality::setSavings
+    double megapixels = 2.3; // HighQuality::setPixelLimit, a little more than Full HD
     int benchmarkFrames = 0, objectLods = 1;
     std::vector<fuhgame::host::BenchmarkStage> stages; ///< --benchmark-stages
     std::string reportFile;
@@ -2083,6 +2088,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         }
         else if (argument == "--audio" && index + 1 < argc) { once = true; audioFile = argv[++index]; }
         else if (argument == "--no-hud") plainPicture = true;
+        else if (argument == "--megapixels" && index + 1 < argc) megapixels = std::max(0.0, std::atof(argv[++index]));
         else if (argument == "--savings" && index + 1 < argc) savings = std::clamp(std::atoi(argv[++index]), 0, 3);
         else if (argument == "--size" && index + 1 < argc) {
             if (std::sscanf(argv[++index], "%dx%d", &pictureWidth, &pictureHeight) != 2 || pictureWidth < 320 || pictureHeight < 180 || pictureWidth > 7680 || pictureHeight > 4320) {
@@ -2123,7 +2129,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     if (badArguments || (!menuShot.empty() && !once) || (replayEffectPreview && (!once || previews.empty())))
         badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3] [--benchmark FRAMES] [--benchmark-stages all|NAME[,NAME]] [--report FILE.json] [--effect-cache] [--once] [--screenshot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause] [--level ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3] [--megapixels LIMIT] [--benchmark FRAMES] [--benchmark-stages all|NAME[,NAME]] [--report FILE.json] [--effect-cache] [--once] [--screenshot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause] [--level ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.
@@ -2218,6 +2224,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
             std::cout << "High quality not available (" << error << "), using standard\n";
             high.reset();
         }
+        if (high) high->setPixelLimit(megapixels * 1e6);
         if (high && savings > 0) high->setSavings(savings);
     }
     std::optional<runtime::SaveGame> pending;
@@ -2244,6 +2251,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
                     high.reset();
                     continue;
                 }
+                high->setPixelLimit(megapixels * 1e6);
                 high->setSavings(stage.savings);
             }
             if (!newGame() || (!firstLevel.empty() && current->level.id != firstLevel && !prepare(firstLevel, *current))) return 1; // --level counts here as well

@@ -20,6 +20,8 @@ fuhgame_player PROJEKT --benchmark-stages minimal,standard --benchmark 300   # n
 | `high` | high | Sparstufe 1 | Mittelklasse |
 | `ultra` | high | nichts gespart | starke Grafikkarten |
 
+In den Stufen mit dem Renderer `high` gilt die Bildpunktgrenze von 2,3 Millionen wie im Spiel; `--megapixels 0` misst ohne sie.
+
 `high` braucht OpenGL 3.3. Fehlt es, steht die Stufe mit dem Grund im Bericht, und die übrigen laufen trotzdem.
 
 ## Bericht

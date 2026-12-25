@@ -276,8 +276,13 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
   den Boden (`ground`, `at`) und den angeklickten NPC (`npc`), und Tab lässt die Kamera ihm folgen. Einen je Level. `notice` meldet in `nearby` die
   `PickTarget`s in seiner Nähe.
 - **Bild auf schwächeren Geräten:** Die Stufe „high“ läuft ab OpenGL 3.3, auch mit nur 16 Texturen je Shader (macOS). Dauern 40 Bilder im Mittel
-  länger als 45 ms, spart der Player von selbst: kleinere Schatten, weniger Lampen, zuletzt weniger Bildpunkte. `--savings 0…3` setzt die
+  länger als 24 ms (unter etwa 42 Bilder je Sekunde), spart der Player von selbst: kleinere Schatten, weniger Lampen, zuletzt weniger
+  Bildpunkte. Hilft auch die letzte Stufe nicht, bremst der Prozessor; dann kehrt er zum vollen Bild zurück. `--savings 0…3` setzt die
   Anfangsstufe. „standard“ zeigt nachts höchstens die zehn nächsten Lampen.
+- **Hochauflösende Bildschirme (Retina, 4K):** Die 3D-Szene hat höchstens 2,3 Millionen Bildpunkte (etwas mehr als Full HD) und wird auf das
+  Fenster vergrößert, das HUD bleibt scharf. `--megapixels ZAHL` ändert die Grenze, `0` schaltet sie ab. Sie gilt auch im Benchmark.
+- **Weniger Zeichenaufrufe:** Benachbarte Häuser mit gleicher Oberfläche werden je Kachel von 40 m zu einem Mesh (`joinHouses`). Schatten
+  zeichnet jede Stufe nur für das, was sie zeigen kann ([GPU-Culling in FuhGlGraphics](https://github.com/FuhMhanShu/FuhGlGraphics/blob/main/docs/rendering/gpu-culling.md)).
 - **Modelle zwischenspeichern:** `project::cachedModels(datei, schlüssel, bauen)` aus `<fuhgame/project/model_cache.hpp>` legt berechnete Modelle
   ab. Der Schlüssel muss alles enthalten, wovon sie abhängen, etwa `fileStamp` des Programms und der Spielwerte.
 - **Levelwechsel und Spielstand (GE-01):** Ein Modul mit `NativeModule::state` nimmt seinen Zustand als JSON mit: `save` beim Verlassen und

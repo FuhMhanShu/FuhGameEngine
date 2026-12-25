@@ -244,6 +244,9 @@ Grafikkarte (zwei Kerne), 120 Bilder je Zeile:
 | 200 | 1,7 ms | 3,0 ms | 1.242 | 1.359 |
 | 400 | 2,6 ms | 5,1 ms | 1.262 | 1.559 |
 
+Seit die Häuser zusammengefasst sind und Unsichtbares entfällt, sind es je nach Blick 640 bis 850 Aufrufe im Hauptbild (ohne Schwarm). Ein Bild
+mit allen Schatten braucht in Adorf rund 2.400 bis 3.000 statt 8.000 bis 9.900 Aufrufe und 3,5 statt 17 bis 36 Millionen Dreiecke.
+
 Ein Takt darf 16,7 ms dauern. Die Bildrate auf echter Grafik zeigt [`--benchmark-stages`](benchmark.md).
 
 ### Grenzen
