@@ -213,12 +213,37 @@ Verhaltensfarbton (Wache blau, Jäger rot, Wächter violett). Höchstens 16 Mens
 weitere Figuren (oder ein fehlgeschlagener Avatar) bleiben Kapsel mit Visier. Im Editor
 zusätzlich ein Pfosten am Patrouillenpunkt.
 
+### Mengen und Schwärme
+
+Ohne Angabe laufen Figuren durcheinander hindurch, alle auf demselben kürzesten Weg. `SpawnRequest::space` (Meter, etwa 1 für einen Menschen)
+macht aus ihnen eine Menge:
+
+- **Abstand:** Wer sich zu nahe kommt, weicht aus, höchstens mit 80 % des eigenen Tempos und nur dorthin, wo der Weg frei bleibt.
+- **Bahnen:** Im Gedränge hält jede Figur ihre eigene Bahn neben dem kürzesten Weg, bis zu 3 × `space` weit. So füllt die Menge eine breite
+  Straße. Wer allein geht, bleibt auf dem kürzesten Weg.
+- **Stau:** Vor einem Hindernis, das eingeschlagen werden muss, schlagen nur die vorne zu. Die anderen warten in Reihen dahinter.
+- **Start:** Wer dort erscheint, wo schon jemand steht, bekommt einen Platz daneben.
+
+Große Figuren brauchen mehr Platz, etwa 2 bis 3. Figuren ohne `space` bleiben, wie sie waren, und stören die Menge nicht.
+
+Gleichzeitig gehen höchstens 512 Figuren (`NpcAgents::maxAgents`). Gezeichnet werden alle in derselben Haltung mit einem Aufruf
+(`scene::ItemBatcher` in FuhGlGraphics). Gemessen in FuhTowerDefense, Level Adorf, mit Mauern und vier Türmen im Gefecht, auf einem Server ohne
+Grafikkarte (zwei Kerne), 120 Bilder je Zeile:
+
+| Figuren | Spielzeit je Takt, Median | langsamster Takt | Zeichenaufrufe je Durchgang | ohne Bündeln |
+| --- | --- | --- | --- | --- |
+| 16 | 1,0 ms | 1,4 ms | 1.160 | 1.179 |
+| 200 | 1,7 ms | 3,0 ms | 1.242 | 1.359 |
+| 400 | 2,6 ms | 5,1 ms | 1.262 | 1.559 |
+
+Ein Takt darf 16,7 ms dauern. Die Bildrate auf echter Grafik zeigt [`--benchmark-stages`](benchmark.md).
+
 ### Grenzen
 
 - Ein Gitter pro Lauf, beim Start gebaut: kein Streaming je Chunk (AI-3). Dynamische
   Hindernisse gibt es nur über Spielmodule ([`Obstacle`](../entwickler.md#laufwege-und-spielwerte-td-04-erster-teil)). Geschlossene Dungeon-Türen bleiben für Figuren Wände; Körper werden
   ignoriert. Bei Geo-/Seed-Welten zählt nur die beim Start geladene Kollision.
-- Kein Steering/Ausweichen untereinander (AI-5), kein Gehör (AI-6), keine Klick-Bewegung
+- Ausweichen untereinander nur in [Mengen](#mengen-und-schwärme) und nicht um den Spieler herum (AI-5), kein Gehör (AI-6), keine Klick-Bewegung
   (GEN-R5), keine Debug-Anzeige des Gitters im Editor (AI-10).
 - Figuren sind kinematisch: Sie schieben den Spieler nicht und blockieren ihn nicht.
 - Animation nur Gehen/Stehen: kein Drehen auf der Stelle, Rennen, Fangen oder Blicken

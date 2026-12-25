@@ -48,6 +48,7 @@ struct SpawnRequest {
     std::string near;     ///< name of a present NPC: appears next to it instead of at `at`, with its remaining route
     float hunt = 0.f;     ///< metres; without a route: goes for a `Hero` this close, up to twice as far from its place, then returns
     Burst burst;          ///< goes off where it is defeated, and may set off others
+    float space = 0.f;    ///< metres around it that others with `space` keep free: crowds spread out and queue at walls; 0 = walks through others
 };
 
 /// Health an NPC with `reportHurt` has left. The module destroys it.

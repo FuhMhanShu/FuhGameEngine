@@ -4,7 +4,11 @@
 #include <fuhgame/runtime/spawn.hpp>
 #include <fuhgame/physics/collision_world.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <iostream>
+#include <string>
+#include <vector>
 
 namespace {
 int failures = 0;
@@ -51,6 +55,64 @@ int main() {
         for (auto& name : npcs.takeArrivals()) arrived.push_back(name);
     }
     check(arrived.size() == 1 && arrived[0] == "runner", "arrives once at the end of the route");
+
+    // A crowd: keeps its distance, uses the width, queues at a wall and arrives in full.
+    {
+        const auto run = [&](float space, int count, int ticks, bool wall, std::size_t& home, std::size_t& striking) {
+            runtime::NpcAgents crowd;
+            check(crowd.build({}, collision, error, {{-24.f, 0.f, 0.f}, {24.f, 0.f, 0.f}}), "grid for a crowd");
+            if (wall) crowd.setObstacle("wall", {0.f, 0.f, 0.f}, 32.f, 0.4f, 1.5707963f, 1.f);
+            project::PlacedNpc one;
+            one.origin = {-24.f, 0.f, 0.f};
+            one.npc.speed = 2.0;
+            std::size_t slot = 0;
+            for (int i = 0; i < count; ++i) {
+                one.placement = "c" + std::to_string(i);
+                check(crowd.add(one, slot, error, {{24.f, 0.f, 0.f}}), "crowd spawns");
+                crowd.setHealth(slot, 1.f);
+                crowd.setStrength(slot, 1.f);
+                crowd.setSpace(slot, space);
+            }
+            home = 0;
+            for (int tick = 0; tick < ticks; ++tick) {
+                crowd.tick(collision, {-20.f, 50.f, -20.f}, 0.3f, 1.8f, 1.f / 60.f, {}, touches);
+                for (auto& name : crowd.takeArrivals()) { crowd.remove(name); ++home; }
+            }
+            std::vector<fuhgl::math::Vec3> places;
+            striking = 0;
+            for (std::size_t i = 0; i < crowd.count(); ++i)
+                if (const auto& agent = crowd.agent(i); !agent.removed) places.push_back(agent.feet), striking += agent.striking;
+            check(crowd.trespasses() == 0, "nobody walks through the wall");
+            return places;
+        };
+        const auto closest = [](const std::vector<fuhgl::math::Vec3>& places) { // average distance to the nearest other
+            float sum = 0.f;
+            for (std::size_t i = 0; i < places.size(); ++i) {
+                float best = 1e9f;
+                for (std::size_t k = 0; k < places.size(); ++k) if (k != i) best = std::min(best, std::hypot(places[i].x - places[k].x, places[i].z - places[k].z));
+                sum += best;
+            }
+            return sum / float(std::max<std::size_t>(1, places.size()));
+        };
+        const auto width = [](const std::vector<fuhgl::math::Vec3>& places) {
+            float low = 1e9f, high = -1e9f;
+            for (const auto& p : places) low = std::min(low, p.z), high = std::max(high, p.z);
+            return high - low;
+        };
+        std::size_t home = 0, striking = 0;
+        const auto file = run(0.f, 40, 600, false, home, striking);
+        check(width(file) < 0.5f, "without space all walk on one line, as before");
+        const auto wide = run(1.f, 40, 600, false, home, striking);
+        std::cout << "crowd: " << closest(wide) << " m apart, " << width(wide) << " m wide\n";
+        check(closest(wide) > 0.6f && width(wide) > 3.f, "a crowd keeps its distance and spreads");
+        check(width(run(1.f, 1, 300, false, home, striking)) < 0.01f, "who walks alone stays on the way");
+        run(1.f, 40, 60 * 60, false, home, striking);
+        check(home == 40, "all of them arrive");
+        const auto queue = run(1.f, 400, 60 * 30, true, home, striking);
+        std::cout << "at the wall: " << striking << " of " << queue.size() << " strike, " << closest(queue) << " m apart\n";
+        check(home == 0 && striking > 5 && striking < 150, "at a wall the front rows strike, the others wait");
+        check(closest(queue) > 0.35f, "and do not stand in each other");
+    }
 
     entity::Registry registry;
     const auto spawn = registry.create();

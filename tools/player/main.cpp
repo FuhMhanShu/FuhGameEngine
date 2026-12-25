@@ -41,6 +41,7 @@
 #include <fuhgame/runtime/play_menu.hpp>
 #include <fuhgame/runtime/play_session.hpp>
 #include <fuhgame/runtime/save_game.hpp>
+#include <fuhglgraphics/scene/item_batcher.hpp>
 #include <fuhglgraphics/scene/scene.hpp>
 #include <fuhgl/gl/state.hpp>
 
@@ -1835,6 +1836,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     DepthProbe probe;
     if (once && !probe.create(pictureWidth, pictureHeight)) return 1;
     scene::FrameData frame;
+    scene::ItemBatcher::Result drawn;
+    scene::ItemBatcher batcher; // a crowd shares the meshes of its poses: one call for all in the same pose
     float windowGlow = -1.f;
     std::size_t windowRevision = 0;
     bool rendered = false;
@@ -1927,10 +1930,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             high->setPlants(living ? &living->batches() : nullptr);
             high->setWeather(weather ? &weather->system() : nullptr, weather ? weather->seconds() : 0.f);
             if (living) high->setWind(living->windSpeed(), living->windDirection());
+            drawn = batcher.merge(frame, shown.eye());
             high->render(frame, once ? &probe.target() : nullptr);
             if (!once && high->keepFluent(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()))
                 std::cout << "Picture took too long, saving level " << high->savings() << " of 3\n";
         } else {
+            drawn = batcher.merge(frame, shown.eye());
             renderer.render(shown, frame.view.items, width, height);
         }
         effectParticles.draw(shown, float(width) / height);
@@ -1990,6 +1995,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 run.measured->simulation = host::summarize({simulationTimes.begin() + std::ptrdiff_t(warm), simulationTimes.end()});
             }
         }
+        if (once) std::cout << "Draw calls per pass: " << drawn.after << " for " << drawn.before << " objects in view\n";
         if (once && living) std::cout << living->report() << '\n';
         if (once && streaming) {
             const auto count = streaming->triangles(shown.eye());
@@ -2231,7 +2237,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
                 }
                 high->setSavings(stage.savings);
             }
-            if (!newGame()) return 1;
+            if (!newGame() || (!firstLevel.empty() && current->level.id != firstLevel && !prepare(firstLevel, *current))) return 1; // --level counts here as well
             application.window().setShouldClose(false);
             auto world = current->world; // plants are simplified in place
             if (current->level.world && current->level.world->landscape) project::simplifyPlants(world, high ? 2500 : 600);
