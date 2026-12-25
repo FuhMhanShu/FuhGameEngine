@@ -75,12 +75,12 @@ private:
     std::deque<Batch> grass_;
     std::deque<Batch> forest_; ///< trees on the hills around the map, nearly always impostors
     std::vector<fuhglgraphics::render::InstanceBatch*> list_;
-    std::unique_ptr<fuhglgraphics::procedural::AmbientLifeSystem> dayLife_, nightLife_;
+    std::unique_ptr<fuhglgraphics::procedural::AmbientLifeSystem> dayLife_, nightLife_, flocks_; ///< flocks: birds over the places of the game
     fuhgl::render::Mesh bodyMesh_, glowMesh_;
     fuhglgraphics::scene::MeshEntry *body_ = nullptr, *glow_ = nullptr;
     std::size_t revision_ = 0, plantsShown_ = 0, grassShown_ = 0, forestShown_ = 0;
     float baseWind_ = 0.f, wind_ = 0.f, direction_ = 0.f;
-    bool night_ = false;
+    bool night_ = false, birdsOut_ = true;
 };
 
 } // namespace fuhgame::host

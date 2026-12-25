@@ -97,3 +97,5 @@ Held (`runtime::Hero`, `Obstacle::friendGap`, `Picked::npc`/`ground`): `src/runt
 Zustand nativer Module (GE-01: `NativeModule::state`, `TravelRequest`, `CurrentLevel`, `openDoors`): `src/project/native_modules.cpp`, `tools/player/main.cpp`, `play_session.cpp`, nachgewiesen in `tests/native_modules_test.cpp`, `tests/game_world_test.cpp` und in der CI von FuhTowerDefense (Gruft hin und zurück, gleiche Nacht nach dem Laden).
 
 Bild auf schwächeren Geräten und Ladezeit (`HighQuality::setSavings`/`keepFluent`, `--savings`, `project::cachedModels`): `tools/player/high_quality.cpp`, `src/project/model_cache.cpp`, nachgewiesen in `tests/model_cache_test.cpp` (bauen, lesen, anderer Schlüssel, beschädigte Datei) und in Bildvergleichen aller vier Stufen.
+
+Leben in der Landschaft (umhergehende Kulisse `runtime::Roamer`, Vogelschwärme über den Orten, Schaumstreifen auf Flüssen): `src/runtime/roaming.cpp`, `src/project/level_landscape.cpp`, `tools/player/main.cpp`, `living_landscape.cpp`, `town_look.cpp`, nachgewiesen in `tests/roaming_test.cpp` (Umkreis, Hindernis, Boden, Nacht, Heimweg), `tests/level_test.cpp` (Lesen und Schreiben) und in den Bildern von FuhTowerDefense.

@@ -187,6 +187,27 @@ LivingLandscape::LivingLandscape(const procedural::GeneratedWorld& world, const 
     night.birds = night.fish = night.insects = night.particles = false;
     dayLife_ = std::make_unique<procedural::AmbientLifeSystem>(procedural::AmbientLifeSystem::fromWorld(world, day));
     nightLife_ = std::make_unique<procedural::AmbientLifeSystem>(procedural::AmbientLifeSystem::fromWorld(world, night));
+    if (!places.empty()) {
+        // The generator's flocks keep to lakes and woods. Three more circle where the game takes place: larger than life
+        // because the strategy camera looks from far away, and never right in front of it.
+        Vec3 middle{};
+        for (const auto& p : places) middle = middle + p * (1.f / float(places.size()));
+        std::vector<procedural::LifeZone> zones;
+        for (const Vec3& off : {Vec3{-22.f, 22.f, -14.f}, Vec3{30.f, 27.f, 24.f}, Vec3{6.f, 32.f, -52.f}}) {
+            procedural::LifeZone flock;
+            flock.kind = procedural::LifeZone::Kind::BirdFlock;
+            flock.center = {middle.x + off.x, world.heightAt(middle.x + off.x, middle.z + off.z) + off.y, middle.z + off.z};
+            flock.radius = 26.f;
+            flock.count = 13;
+            zones.push_back(flock);
+        }
+        procedural::AmbientLifeParams birds;
+        birds.seed = world.seed ^ 0xB12Du;
+        birds.birdScale = 1.8f;
+        birds.nearCullDistance = 26.f;
+        birds.maxDrawDistance = 260.f;
+        flocks_ = std::make_unique<procedural::AmbientLifeSystem>(zones, world.windParams, [&world](float x, float z) { return world.heightAt(x, z); }, -1e9f, birds);
+    }
     auto& component = parent.createChild("life").attach<fuhglgraphics::scene::MeshComponent>();
     component.meshes.reserve(2); // the entries keep their addresses
     body_ = &component.addMesh(nullptr);
@@ -253,6 +274,8 @@ void LivingLandscape::update(float seconds, float day, float rain) {
     wind_ = baseWind_ * (1.f + 1.2f * rain);
     night_ = day < 0.4f;
     if (auto* life = night_ ? nightLife_.get() : dayLife_.get()) life->update(seconds);
+    birdsOut_ = !night_ && rain < 0.6f; // in heavy rain they sit in the trees
+    if (flocks_ && birdsOut_) flocks_->update(seconds);
 }
 
 void LivingLandscape::draw(Vec3 viewer) {
@@ -261,6 +284,14 @@ void LivingLandscape::draw(Vec3 viewer) {
     life->setViewer(viewer);
     fuhgl::render::MeshData body, glow;
     life->buildMesh(body, glow, viewer);
+    if (flocks_ && birdsOut_) {
+        flocks_->setViewer(viewer);
+        fuhgl::render::MeshData birds, none;
+        flocks_->buildMesh(birds, none, viewer);
+        const unsigned first = unsigned(body.vertexCount());
+        body.vertices.insert(body.vertices.end(), birds.vertices.begin(), birds.vertices.end());
+        for (const unsigned index : birds.indices) body.indices.push_back(first + index);
+    }
     const auto show = [](fuhglgraphics::scene::MeshEntry& entry, fuhgl::render::Mesh& mesh, const fuhgl::render::MeshData& data) {
         entry.mesh = data.vertices.empty() ? nullptr : &mesh;
         if (entry.mesh) mesh.setMeshData(data, fuhgl::Buffer::Usage::StreamDraw);
@@ -274,7 +305,7 @@ std::string LivingLandscape::report() {
     for (auto* batch : list_) pictures += batch->visibleImpostors();
     return "Landscape: " + std::to_string(plantsShown_) + " instanced plants in " + std::to_string(prototypes_.size()) +
            " kinds, " + std::to_string(grassShown_) + " grass tufts, " + std::to_string(forestShown_) + " trees on the horizon, " + std::to_string(pictures) + " plants in view as impostors, wind " + std::to_string(wind_) + " m/s, " +
-           std::to_string(dayLife_ ? dayLife_->entityCount() : 0) + " animals and leaves by day, " +
+           std::to_string((dayLife_ ? dayLife_->entityCount() : 0) + (flocks_ ? flocks_->entityCount() : 0)) + " animals and leaves by day, " +
            std::to_string(nightLife_ ? nightLife_->entityCount() : 0) + " fireflies by night";
 }
 

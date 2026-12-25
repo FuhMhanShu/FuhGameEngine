@@ -199,6 +199,8 @@ void prepareTownChunk(fuhglgraphics::world::ChunkData& chunk, float pavementTile
     chunk.meshes = std::move(result);
 }
 
+constexpr float flowCell = 1.5f; // metres
+
 TownWater::TownWater(const fuhglgraphics::procedural::GeneratedWorld& world, fuhglgraphics::scene::Node& parent, bool high) {
     constexpr float tileSize = 25.f; // divides the usual chunk sizes, so few tiles cross a chunk border
     const auto addTile = [&](MeshData& data, bool curtain, float x, float z) {
@@ -252,6 +254,27 @@ TownWater::TownWater(const fuhglgraphics::procedural::GeneratedWorld& world, fuh
     };
     for (const auto& river : world.geoRivers) { add(river.surface, false); add(river.curtains, true); }
     for (const auto& lake : world.geoLakes) add(lake.surface, false);
+
+    // Current per square, from the velocities the generator wrote into the vertex colours.
+    for (const auto& river : world.geoRivers)
+        for (std::size_t v = 0; v + 10 < river.surface.vertices.size(); v += stride) {
+            const float* p = &river.surface.vertices[v];
+            const Vec3 velocity{p[6], 0.f, p[8]};
+            if (length(velocity) < 0.05f || p[10] < 0.08f) continue; // the shallow edge
+            const std::pair<int, int> key{int(std::floor(p[0] / flowCell)), int(std::floor(p[2] / flowCell))};
+            if (flow_.emplace(key, Flow{velocity, p[1]}).second) springs_.push_back(key);
+        }
+    if (springs_.empty()) return;
+    streaks_.resize(std::min<std::size_t>(springs_.size() * 2, 420));
+    streakEntry_ = &parent.createChild("foam").attach<fuhglgraphics::scene::MeshComponent>().addMesh(nullptr);
+    streakEntry_->castShadow = false;
+    streakEntry_->roughness = 0.6f;
+}
+
+const TownWater::Flow* TownWater::flowAt(float x, float z) const {
+    const int i = int(std::floor(x / flowCell)), k = int(std::floor(z / flowCell));
+    const auto found = flow_.find({i, k});
+    return found == flow_.end() ? nullptr : &found->second;
 }
 
 void TownWater::sync(const physics::StreamedScene& chunks) {
@@ -270,6 +293,42 @@ void TownWater::update(float seconds, float rain) {
         tile.flowing->update(seconds);
         tile.flowing->anim.flowRate = 1.f + 0.6f * rain;
     }
+    if (!streakEntry_) return;
+    const auto next = [&] { random_ = random_ * 1664525u + 1013904223u; return float(random_ >> 8) / 16777216.f; };
+    for (auto& streak : streaks_) {
+        streak.age += seconds;
+        const Flow* flow = streak.age < streak.life ? flowAt(streak.at.x, streak.at.z) : nullptr;
+        if (!flow) { // a new one somewhere on the river, at a random point of its life so that none blink together
+            const auto& key = springs_[std::min(std::size_t(next() * float(springs_.size())), springs_.size() - 1)];
+            const auto& there = flow_.at(key);
+            streak.at = {(float(key.first) + next()) * flowCell, there.height, (float(key.second) + next()) * flowCell};
+            streak.life = 3.f + 4.f * next();
+            streak.age = 0.f;
+            continue;
+        }
+        streak.at.x += flow->velocity.x * seconds * (1.f + 0.6f * rain);
+        streak.at.z += flow->velocity.z * seconds * (1.f + 0.6f * rain);
+        streak.at.y += (flow->height - streak.at.y) * std::min(1.f, 4.f * seconds);
+    }
+}
+
+void TownWater::draw() {
+    if (!streakEntry_) return;
+    MeshData mesh;
+    for (const auto& streak : streaks_) {
+        const Flow* flow = streak.age > 0.f && streak.age < streak.life ? flowAt(streak.at.x, streak.at.z) : nullptr;
+        if (!flow) continue;
+        const float speed = length(flow->velocity);
+        const Vec3 along = flow->velocity * (1.f / speed), side{-along.z, 0.f, along.x};
+        const float size = std::sin(3.1415927f * streak.age / streak.life); // grows and fades
+        const Vec3 middle = streak.at + Vec3{0.f, 0.05f, 0.f}, front = along * (size * (0.5f + 0.5f * std::min(speed, 2.f))), wide = side * (0.10f * size);
+        const unsigned first = unsigned(mesh.vertexCount());
+        for (const Vec3& p : {middle - front, middle + wide, middle + front, middle - wide})
+            for (const float value : {p.x, p.y, p.z, 0.f, 1.f, 0.f, 0.80f, 0.90f, 0.93f, 0.f, 0.f}) mesh.vertices.push_back(value);
+        for (const unsigned k : {0u, 1u, 2u, 0u, 2u, 3u}) mesh.indices.push_back(first + k);
+    }
+    streakEntry_->mesh = mesh.vertices.empty() ? nullptr : &streakMesh_;
+    if (streakEntry_->mesh) streakMesh_.setMeshData(mesh, fuhgl::Buffer::Usage::StreamDraw);
 }
 
 SkyLight skyLight(float day, float rain) {

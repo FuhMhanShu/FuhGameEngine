@@ -31,7 +31,7 @@ bool LevelLandscape::valid() const noexcept {
                return in(p.width, 0.6, 8) && p.points.size() >= 2 && p.points.size() <= 256 && std::all_of(p.points.begin(), p.points.end(), [&](const auto& q) {
                    return in(q[0], -50000, 50000) && in(q[1], -50000, 50000); }); }) &&
            std::all_of(scenery.begin(), scenery.end(), [&](const LevelScenery& s) {
-               return !s.model.empty() && s.model.size() <= 64 && in(s.x, -50000, 50000) && in(s.z, -50000, 50000) && in(s.turn, -360, 360); });
+               return !s.model.empty() && s.model.size() <= 64 && in(s.x, -50000, 50000) && in(s.z, -50000, 50000) && in(s.turn, -360, 360) && in(s.roam, 0, 80) && in(s.speed, 0.1, 8) && s.walk.size() <= 64; });
 }
 
 Json levelLandscapeJson(const LevelLandscape& l) {
@@ -86,6 +86,15 @@ Json levelLandscapeJson(const LevelLandscape& l) {
             item.obj["x"] = numberValue(s.x);
             item.obj["z"] = numberValue(s.z);
             item.obj["turn"] = numberValue(s.turn);
+            if (s.roam > 0) {
+                item.obj["roam"] = numberValue(s.roam);
+                item.obj["speed"] = numberValue(s.speed);
+                if (!s.walk.empty()) item.obj["walk"] = stringValue(s.walk);
+                if (s.dayOnly) {
+                    item.obj["day"].type = Json::Type::Bool;
+                    item.obj["day"].boolean = true;
+                }
+            }
             scenery.arr.push_back(std::move(item));
         }
         value.obj["scenery"] = std::move(scenery);
@@ -139,7 +148,20 @@ bool parseLevelLandscape(const Json& value, LevelLandscape& output, std::string&
         } else if (name == "scenery" && member.isArray() && member.size() <= 1024) {
             for (const auto& item : member.arr) {
                 LevelScenery s;
-                if (!read(item, "model", s.model, {{"x", &s.x}, {"z", &s.z}, {"turn", &s.turn}})) return fail(error, "Landscape: invalid scenery");
+                Json plain = item; // without the members that `read` does not know
+                if (item.isObject()) {
+                    if (item.contains("walk")) {
+                        if (!item.at("walk").isString()) return fail(error, "Landscape: invalid scenery");
+                        s.walk = item.at("walk").str;
+                        plain.obj.erase("walk");
+                    }
+                    if (item.contains("day")) {
+                        if (item.at("day").type != Json::Type::Bool) return fail(error, "Landscape: invalid scenery");
+                        s.dayOnly = item.at("day").boolean;
+                        plain.obj.erase("day");
+                    }
+                }
+                if (!read(plain, "model", s.model, {{"x", &s.x}, {"z", &s.z}, {"turn", &s.turn}, {"roam", &s.roam}, {"speed", &s.speed}})) return fail(error, "Landscape: invalid scenery");
                 l.scenery.push_back(std::move(s));
             }
         } else if (counts.count(name) && integer(member, 0, 200000)) *counts.at(name) = static_cast<int>(member.number);

@@ -32,6 +32,7 @@
 #include <fuhgl/render/simplify.hpp>
 #include <fuhgame/runtime/strategy_view.hpp>
 #include <fuhgame/runtime/hero.hpp>
+#include <fuhgame/runtime/roaming.hpp>
 #include <fuhgame/runtime/module_scene.hpp>
 #include <fuhgame/runtime/effect_particle_renderer.hpp>
 #include <fuhgame/runtime/play_menu.hpp>
@@ -1143,11 +1144,47 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     // Module props: one node per placement, showing the frame the module chose.
     struct ShownProp { std::string name; scene::Node* node; scene::MeshEntry* entry; ModelLook* model; };
     std::map<std::string, ShownProp> props;
+    // A module may dim sun and sky (dusk is warm, night blue) and let it rain.
+    bool hasDaylight = false;
+    const auto daylight = [&] {
+        runtime::Daylight result;
+        if (!isDungeon) registry.each<runtime::Daylight>([&](entity::Entity, runtime::Daylight& light) {
+            hasDaylight = true;
+            result.level = std::clamp(light.level, 0.f, 1.f);
+            result.rain = std::clamp(light.rain, 0.f, 1.f);
+            result.hour = light.hour;
+            result.clouds = std::clamp(light.clouds, 0.f, 1.f);
+            result.storm = std::clamp(light.storm, 0.f, 1.f);
+        });
+        return result;
+    };
     // Scenery of the landscape: stands on the ground, plays its frames in a loop.
-    struct Scenery { scene::MeshEntry* entry; ModelLook* model; float phase; };
+    struct Scenery {
+        scene::MeshEntry* entry; ModelLook* model; float phase;
+        scene::Node* node = nullptr; ModelLook* walk = nullptr; // these two only for what strolls
+        runtime::Roamer way{};
+    };
+    constexpr float roamerSight = 170.f; // metres; farther away a dog is less than a pixel
+    Vec3 viewer{};
+    const runtime::GroundAt groundAt = [&](float x, float z) { return world.heightAt(x, z); };
+    const runtime::WayFree wayFree = [&](const Vec3& from, const Vec3& to) {
+        const float metres = std::hypot(to.x - from.x, to.z - from.z);
+        const int steps = std::max(1, int(std::ceil(metres)));
+        Vec3 last{from.x, groundAt(from.x, from.z) + 0.6f, from.z};
+        for (int i = 1; i <= steps; ++i) {
+            const float t = float(i) / float(steps), x = from.x + (to.x - from.x) * t, z = from.z + (to.z - from.z) * t;
+            physics::TerrainSample ground;
+            physics::RayHit hit;
+            if (!collision.chunksReady(x, z, 0.5f) || !collision.sampleTerrain(x, z, ground) || ground.waterDepth > 0.f) return false;
+            const Vec3 next{x, ground.height + 0.6f, z};
+            if (collision.raycast(last, next, hit)) return false;
+            last = next;
+        }
+        return true;
+    };
     std::vector<Scenery> scenery;
     bool sceneryPlaced = false;
-    const auto updateScenery = [&] {
+    const auto updateScenery = [&](float seconds) {
         if (!sceneryPlaced && level.world && level.world->landscape)
             for (const auto& item : level.world->landscape->scenery) {
                 auto* model = modelNamed(item.model);
@@ -1159,10 +1196,35 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 addSurface(component, *model);
                 auto& entry = dress(component.addLodMesh(model->frames[0]), *model);
                 if (model->lamp.intensity > 0.f) torches.push_back(lampOf(*model, node.translation, float(item.turn) * 0.01745329f));
-                if (model->frames.size() > 1) scenery.push_back({&entry, model, float(item.x * 0.37 + item.z * 0.61)});
+                if (model->frames.size() > 1 || item.roam > 0) scenery.push_back({&entry, model, float(item.x * 0.37 + item.z * 0.61)});
+                if (item.roam > 0) {
+                    auto& one = scenery.back();
+                    one.node = &node;
+                    one.walk = item.walk.empty() ? nullptr : modelNamed(item.walk);
+                    one.way.home = node.translation;
+                    one.way.radius = float(item.roam);
+                    one.way.speed = float(item.speed);
+                    one.way.dayOnly = item.dayOnly;
+                    one.way.seed = std::uint32_t(std::abs(item.x) * 731.0 + std::abs(item.z) * 1913.0) + 17u;
+                    runtime::startRoaming(one.way, float(item.turn) * 0.01745329f, groundAt);
+                }
             }
         sceneryPlaced = true;
+        const bool day = daylight().level > 0.45f;
         for (auto& item : scenery) {
+            if (item.node) {
+                runtime::roam(item.way, seconds, day, wayFree, groundAt);
+                item.node->translation = item.way.at;
+                item.node->rotation = fromAxisAngle(item.way.yaw, {0.f, 1.f, 0.f});
+                if (item.way.away || length(viewer - item.way.at) > roamerSight) { item.entry->mesh = nullptr; item.entry->lod = nullptr; continue; }
+                if (item.way.walking && item.walk && item.walk->stride > 0.f) {
+                    const auto step = std::size_t(std::fmod(item.way.walked / item.walk->stride, 1.f) * float(item.walk->frames.size()));
+                    const auto& frame = item.walk->frames[std::min(step, item.walk->frames.size() - 1)];
+                    item.entry->mesh = const_cast<fuhgl::render::Mesh*>(&frame.level(0));
+                    item.entry->lod = &frame;
+                    continue;
+                }
+            }
             const float time = float(std::fmod(double(ticks) / 60.0 * 8.0 + std::abs(item.phase) * 8.0, double(item.model->frames.size())));
             const auto& frame = item.model->frames[std::min(std::size_t(time), item.model->frames.size() - 1)];
             item.entry->mesh = const_cast<fuhgl::render::Mesh*>(&frame.level(0));
@@ -1270,7 +1332,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     };
     const auto updateCombat = [&](float seconds) {
         updateProps();
-        updateScenery();
+        updateScenery(seconds);
         updateObstacles(seconds);
         for (auto& corpse : corpses) {
             if (corpse.time >= corpse.stay) continue;
@@ -1403,20 +1465,6 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         flash->mesh = &flashMesh;
         flashNode->translation = *flashAt + Vec3{0.f, 1.4f, 0.f};
         flashTicks = 8;
-    };
-    // A module may dim sun and sky (dusk is warm, night blue) and let it rain.
-    bool hasDaylight = false;
-    const auto daylight = [&] {
-        runtime::Daylight result;
-        if (!isDungeon) registry.each<runtime::Daylight>([&](entity::Entity, runtime::Daylight& light) {
-            hasDaylight = true;
-            result.level = std::clamp(light.level, 0.f, 1.f);
-            result.rain = std::clamp(light.rain, 0.f, 1.f);
-            result.hour = light.hour;
-            result.clouds = std::clamp(light.clouds, 0.f, 1.f);
-            result.storm = std::clamp(light.storm, 0.f, 1.f);
-        });
-        return result;
     };
     const auto updateStrategy = [&](float seconds) {
         registry.each<runtime::StrategyView>([&](entity::Entity, runtime::StrategyView& view) {
@@ -1648,6 +1696,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (high) living->sync(*streaming);
             if (water) water->sync(*streaming);
             living->draw(shown.eye());
+            if (water) water->draw();
+            viewer = shown.eye();
         }
         if (living) {
             // Windows light up one after the other while it gets dark.
