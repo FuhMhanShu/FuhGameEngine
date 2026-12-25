@@ -151,6 +151,7 @@ bool validateManifest(const Manifest& manifest, std::string& error) {
             return fail(error, "Invalid or duplicate module ID: " + module);
     }
     if (!manifest.game.empty() && !validPath(manifest.game)) return fail(error, "Invalid game document path");
+    if (!manifest.audio.empty() && !validPath(manifest.audio)) return fail(error, "Invalid audio document path");
     if (manifest.levels.size() > 256) return fail(error, "At most 256 levels");
     std::set<std::string> levelPaths{asciiLower(manifest.startLevel)};
     for (const auto& level : manifest.levels)
@@ -202,7 +203,7 @@ bool decodeManifest(const std::string& json, Manifest& output, std::string& erro
     for (const auto& field : root.obj)
         if (field.first != "formatVersion" && field.first != "projectId" && field.first != "name" &&
             field.first != "engineVersion" && field.first != "startLevel" && field.first != "modules" &&
-            field.first != "assets" && (legacy || (field.first != "game" && field.first != "levels" && field.first != "meshes")))
+            field.first != "assets" && (legacy || (field.first != "game" && field.first != "audio" && field.first != "levels" && field.first != "meshes")))
             return fail(error, "Missing or unknown project manifest fields");
     if (!root.at("projectId").isString() || !root.at("name").isString() ||
         !root.at("engineVersion").isString() || !root.at("modules").isArray() ||
@@ -218,6 +219,11 @@ bool decodeManifest(const std::string& json, Manifest& output, std::string& erro
         if (!root.at("game").isString() || root.at("game").str.empty())
             return fail(error, "game must be the path of the game document");
         candidate.game = root.at("game").str;
+    }
+    if (root.contains("audio")) {
+        if (!root.at("audio").isString() || root.at("audio").str.empty())
+            return fail(error, "audio must be the path of the audio document");
+        candidate.audio = root.at("audio").str;
     }
     if (root.contains("levels")) {
         if (!root.at("levels").isArray()) return fail(error, "levels must be a list of level paths");
@@ -300,6 +306,7 @@ bool encodeManifest(const Manifest& manifest, std::string& output, std::string& 
     root.obj["engineVersion"] = stringValue(manifest.engineVersion);
     root.obj["startLevel"] = manifest.startLevel.empty() ? Json{} : stringValue(manifest.startLevel);
     if (!manifest.game.empty()) root.obj["game"] = stringValue(manifest.game);
+    if (!manifest.audio.empty()) root.obj["audio"] = stringValue(manifest.audio);
     if (!manifest.levels.empty()) {
         root.obj["levels"] = arrayValue();
         for (const auto& level : manifest.levels) root.obj["levels"].arr.push_back(stringValue(level));
@@ -394,6 +401,7 @@ bool validateReferences(const fs::path& projectRoot, const Manifest& manifest, s
     for (const auto& level : manifest.levels)
         if (!resolveProjectFile(root, level, resolved, error)) return false;
     if (!manifest.game.empty() && !resolveProjectFile(root, manifest.game, resolved, error)) return false;
+    if (!manifest.audio.empty() && !resolveProjectFile(root, manifest.audio, resolved, error)) return false;
     return true;
 }
 

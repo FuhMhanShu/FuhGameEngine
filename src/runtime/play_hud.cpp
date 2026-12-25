@@ -38,7 +38,9 @@ MenuMetrics menuMetrics(const PlayMenu& menu, int width, int height, float scale
     float wide = 0.f;
     for (const auto& item : menu.items()) wide = std::max(wide, font.measure(item.label).x);
     const float itemW = std::min(float(width) - 20.f * s, std::max(280.f * s, wide + 48.f * s));
-    const float itemH = font.lineHeight() + 18.f * s, gap = 10.f * s;
+    // Many items move together, so that the last one stays above the hint at the bottom edge.
+    const bool many = menu.items().size() > 6;
+    const float itemH = font.lineHeight() + (many ? 11.f : 18.f) * s, gap = (many ? 6.f : 10.f) * s;
     const float total = float(menu.items().size()) * (itemH + gap) - gap;
     // Items in the middle, below the title; the start screen leaves room for the credits.
     const float top = std::max(float(height) * (menu.screen() == MenuScreen::Title ? 0.36f : 0.32f),

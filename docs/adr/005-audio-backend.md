@@ -40,3 +40,9 @@ und unterstützt WAV, OGG Vorbis und Opus (AUD-2).
   und Generator-Determinismus ohne Audio-Hardware.
 - miniaudio wird als vendored Header unter `third_party/miniaudio/` abgelegt
   und in `THIRD_PARTY.md` mit Lizenz genannt.
+
+## Nachtrag, 25.12.2026
+
+`miniaudio.h` und `stb_vorbis.c` fehlten bis dahin im Repo; der Code dafür war nie übersetzt, und das Gerät war nicht mit dem Mixer verbunden.
+Auf jedem Rechner lief deshalb die stumme `NullDevice`. Beide Dateien liegen jetzt bei, und `runtime_game_sounds` prüft die Ausgabe bis in den
+Audio-Thread (ohne Soundkarte über das stumme Gerät von miniaudio). Welche Klänge wann spielen, steht in [Klänge und Musik](../concepts/audio.md).

@@ -7,13 +7,16 @@
 
 #include <fuhgame/audio/sound.hpp>
 #include <fuhgame/audio/world_soundscape.hpp>
+#include <fuhgame/project/audio_definition.hpp>
 #include <fuhgame/project/game_components.hpp>
 #include <fuhgame/project/manifest.hpp>
+#include <fuhgame/runtime/game_sounds.hpp>
 #include <fuhgame/runtime/play_objects.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
 
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -44,6 +47,8 @@ struct WorldAudioSetup {
     std::optional<project::LevelAmbience> ambience; ///< none = no weather sounds
     std::uint32_t seed = 1;                         ///< storms and all procedural sounds derive from it
     bool combat = false;                            ///< prepare the `cue` sounds (starts the engine)
+    const project::AudioDefinition* game = nullptr; ///< the project's own sounds and music; they replace `combat`
+    bool dungeon = false;                            ///< closed rooms: sounds echo
     /// The play terrain: its sea, lakes and rivers lap and rush near the player. Null = no water sounds.
     std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world;
 };
@@ -91,6 +96,10 @@ public:
     void strike(float metres);
     /// Changes time of day, rain and wind of a level with "ambience"; without one nothing happens.
     void setSky(float day, float rain, float storm = 0.f);
+    /// The project's own sounds and music; null without an audio document.
+    GameSounds* game() noexcept { return game_.get(); }
+    /// The player's choice, 0..1, on top of the game's mix: music, and everything else.
+    void setVolume(float music, float sounds);
     bool active() const noexcept { return static_cast<bool>(engine_); }
 
     /// Once per tick after the bodies moved: listener to the player's head,
@@ -118,6 +127,8 @@ public:
 private:
     std::unique_ptr<audio::NullDevice> silent_; ///< fallback output; declared before the engine that uses it
     std::unique_ptr<audio::AudioEngine> engine_;
+    std::unique_ptr<GameSounds> game_;                   ///< uses engine_; destroyed first
+    std::map<std::string, double> mix_;                  ///< bus levels of the audio document
     std::unique_ptr<audio::WorldSoundscape> soundscape_; ///< uses engine_; destroyed first
     std::optional<project::LevelAmbience> ambience_;
     std::vector<audio::WaterEmitter> waters_; ///< every water source of the world (static); filtered by distance per tick

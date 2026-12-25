@@ -44,11 +44,10 @@ void NullDevice::pump(std::size_t frameCount) {
     callback_(buffer.data(), frameCount, channels_, userData_);
 }
 
+#ifndef FUHGAME_HAS_MINIAUDIO
 std::unique_ptr<Device> createMiniaudioDevice() {
-    // Real miniaudio device would be created here. For now we return nullptr
-    // so AudioEngine falls back to NullDevice. The miniaudio integration
-    // is a separate step (vendoring the header + platform init).
-    return nullptr;
+    return nullptr; // built without miniaudio: AudioEngine falls back to a NullDevice
 }
+#endif
 
 } // namespace fuhgame::audio

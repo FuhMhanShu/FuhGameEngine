@@ -61,6 +61,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 - [Anleitung für KI-Helfer](../AGENTS.md) – gilt für alle KI-Modelle
 - [Externe native Gameplay-Module](concepts/native-modules.md) – separates SDK-Spiel, eigene Komponenten, Fixed-Systeme und verlinkbare Desktop-Hosts (TD-01A/B.1/B.2a)
 - [Spiellogik, Spielstände und Figuren](concepts/game-logic.md) – Regelformat, Laufzeitreihenfolge, Speicherformat, Navigationsgitter
+- [Klänge und Musik](concepts/audio.md) – `audio.json`, Namen der Klänge, Musik, Lautstärke
 - [Schnittstellen für Spiele](concepts/spiel-schnittstellen.md) – was in die Engine gehört, was ins Spiel, und alle Anschlüsse mit Beispielen
 - [Spiel über mehrere Level](concepts/game-world.md) – `game.json`, Gegenstände, Levelwechsel, `keepLevels`
 - [Visuelle Effekt-Assets](concepts/effect-definition.md) – versionierte Schichten, Laufzeit und Forward-Ausgabe (VFX-A.1–A.6)

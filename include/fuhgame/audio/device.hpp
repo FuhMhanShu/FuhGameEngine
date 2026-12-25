@@ -24,7 +24,13 @@ struct DeviceInfo {
 /// audio thread or while the device is stopped; the caller serialises.
 class Device {
 public:
+    /// Fills one interleaved block; runs on the audio thread of a real device.
+    using MixCallback = void (*)(float* output, std::size_t frameCount, unsigned channels, void* userData);
+
     virtual ~Device() = default;
+
+    /// Where the samples come from. Set before start(); a running device keeps its old one.
+    virtual void setMixCallback(MixCallback callback, void* userData) = 0;
 
     /// Opens the default output device with the given format. Returns false
     /// if no audio hardware is available. `bufferFrames` is the desired
@@ -52,11 +58,9 @@ public:
 /// Mixing callbacks are still invoked so the mixer can be tested.
 class NullDevice : public Device {
 public:
-    using MixCallback = void (*)(float* output, std::size_t frameCount,
-                                 unsigned channels, void* userData);
-
     NullDevice() = default;
     explicit NullDevice(MixCallback callback, void* userData = nullptr);
+    void setMixCallback(MixCallback callback, void* userData) override { callback_ = callback; userData_ = userData; }
 
     bool start(unsigned sampleRate, unsigned channels, SampleFormat format,
                unsigned bufferFrames) override;

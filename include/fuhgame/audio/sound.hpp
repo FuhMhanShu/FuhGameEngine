@@ -2,10 +2,12 @@
 
 #include <fuhgame/audio/device.hpp>
 #include <fuhgame/audio/mixer.hpp>
+#include <fuhgame/audio/music.hpp>
 
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -75,9 +77,9 @@ struct VoiceLimits {
 /// `update()` once per frame from the game thread; the device callback runs
 /// on the audio thread and pulls mixed samples.
 ///
-/// Threading model: the game thread calls play/stop/setListener/update.
-/// The audio thread reads the current voice list. Voices are double-buffered
-/// (command queue) so no locks are needed on the audio thread.
+/// Threading model: one game thread calls everything here; the audio thread of a real device mixes.
+/// Both share the voices, sounds, music and mixer behind one short lock. While a real device runs,
+/// change bus levels with `setBus()`, not through `mixer()`.
 class AudioEngine {
 public:
     AudioEngine();
@@ -96,6 +98,16 @@ public:
 
     Device& device() { return *device_; }
     Mixer& mixer() { return mixer_; }
+    /// Level and effects of a bus, safe while playing.
+    void setBus(Bus bus, float gain, bool muted = false);
+    void setBusEffects(Bus bus, const BusEffects& effects);
+
+    /// Music: one track at a time on the music bus, decoded while it plays. IDs start at 1; 0 = none.
+    using MusicId = std::uint32_t;
+    MusicId addMusic(std::unique_ptr<MusicStream> stream);
+    /// Fades over to `id` from its start (0 = to silence). The track that already plays goes on; only its gain changes.
+    void playMusic(MusicId id, float gain = 1.0f, float fadeSeconds = 2.0f);
+    MusicId music() const { return music_; }
 
     /// Loads a WAV file from disk (PCM 16-bit or float32, mono/stereo).
     /// Returns false on failure. The sound is resampled to the device rate.
@@ -108,7 +120,7 @@ public:
     /// Swaps the samples behind `id` (hot reload of a changed sound file, AUD-7). Voices playing it go on
     /// from the same position at the new sound's rate and channel count: a loop wraps, a one-shot that is now
     /// past its end finishes. False for an unknown id or an empty sound. Like `addSound`, call it from the
-    /// game thread between audio blocks (the device callback reads the sound table without a lock).
+    /// game thread.
     bool replaceSound(SoundId id, Sound sound);
 
     /// Plays a sound. Returns an invalid handle on failure (unknown id,
@@ -173,12 +185,20 @@ private:
         PlaySettings settings;
         double position = 0.0;    ///< read position in source frames (advances by pitch * rate ratio)
         float currentGain = 1.0f; ///< after 3D attenuation
+        float left = 1.0f, right = 1.0f;                 ///< side of a 3D sound
+        float renderedLeft = 1.0f, renderedRight = 1.0f; ///< the same at the end of the last block
         float renderedGain = 1.0f;///< gain at the end of the last audio block (ramped to currentGain)
         bool started = false;     ///< false until the first audio block (no fade-in from silence)
         bool active = false;
     };
 
+    struct Track {
+        std::unique_ptr<MusicStream> stream;
+        float level = 0.0f, target = 0.0f, perSecond = 1.0f; ///< fade
+    };
+
     void audioCallback(float* output, std::size_t frameCount, unsigned channels);
+    void updateSpace(Voice& voice) const; ///< gain and side from distance and direction
     float compute3DDistanceGain(const Voice& voice) const;
     void enforceVoiceLimits();
 
@@ -188,8 +208,12 @@ private:
     Listener listener_;
     VoiceLimits voiceLimits_;
 
+    mutable std::mutex mutex_; ///< sounds_, voices_, tracks_, mixer_ against the audio thread
     std::vector<Sound> sounds_;
     std::vector<Voice> voices_;
+    std::vector<Track> tracks_;
+    MusicId music_ = 0;
+    std::vector<std::vector<float>> buffers_; ///< one per voice or track of a block, kept between blocks
     std::uint32_t nextHandleId_ = 1;
     std::uint32_t nextGeneration_ = 1;
 

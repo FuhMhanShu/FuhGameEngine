@@ -164,6 +164,8 @@ PlayAudio::PlayAudio() = default;
 PlayAudio::~PlayAudio() { stop(); }
 
 void PlayAudio::stop() {
+    game_.reset();
+    mix_.clear();
     soundscape_.reset(); // stops its voices on the engine, so before the engine goes
     if (engine_) engine_->stop();
     engine_.reset();
@@ -187,7 +189,7 @@ bool PlayAudio::build(const std::filesystem::path& projectRoot, const project::M
     if (world.ambience && !world.ambience->valid()) return fail(error, "Invalid level ambience");
     std::vector<audio::WaterEmitter> waters;
     if (world.world) waters = audio::worldWaterEmittersFrom(*world.world);
-    if (sources.empty() && !world.ambience && waters.empty() && !world.combat) return true;
+    if (sources.empty() && !world.ambience && waters.empty() && !world.combat && (!world.game || world.game->empty())) return true;
     if (sources.size() > maxSources) return fail(error, "At most " + std::to_string(maxSources) + " audio sources per level");
     auto engine = std::make_unique<audio::AudioEngine>();
     if (!engine->start(device)) {
@@ -245,8 +247,21 @@ bool PlayAudio::build(const std::filesystem::path& projectRoot, const project::M
         if (!soundscape->build()) { soundscape.reset(); engine->stop(); return fail(error, "Cannot build the world sounds"); }
         soundscape->setWeather(weatherAudioFromAmbience(world.ambience));
     }
-    hasCues_ = world.combat;
-    if (world.combat) {
+    std::unique_ptr<GameSounds> game;
+    if (world.game && !world.game->empty()) {
+        game = std::make_unique<GameSounds>();
+        if (!game->load(projectRoot, *world.game, *engine, error)) { engine->stop(); return false; }
+    }
+    if (world.dungeon) {
+        audio::BusEffects echo;
+        echo.hallEnabled = true;
+        echo.hallFeedback = 0.45f;
+        echo.hallMix = 0.28f;
+        engine->setBusEffects(audio::Bus::Effects, echo);
+        engine->setBusEffects(audio::Bus::Voice, echo);
+    }
+    hasCues_ = world.combat && !game;
+    if (hasCues_) {
         // Generated, so a game needs no sound files: a short snap and a falling groan.
         cues_[0] = engine->addSound(audio::SoundGenerator::impact(0.12f, 3500.f, 7, rate));
         audio::GeneratorParams groan;
@@ -265,6 +280,8 @@ bool PlayAudio::build(const std::filesystem::path& projectRoot, const project::M
     engine_ = std::move(engine);
     sources_ = std::move(built);
     soundscape_ = std::move(soundscape);
+    game_ = std::move(game);
+    if (world.game) mix_ = world.game->buses;
     ambience_ = world.ambience;
     levelStorm_ = ambience_ && ambience_->weather == "storm";
     waters_ = std::move(waters);
@@ -283,6 +300,19 @@ bool PlayAudio::cue(Cue which) {
     settings.gain = which == Cue::Shot ? 0.45f : 0.6f;
     settings.bus = audio::Bus::Effects;
     return engine_->play(cues_[static_cast<int>(which)], settings).valid();
+}
+
+void PlayAudio::setVolume(float music, float sounds) {
+    if (!engine_) return;
+    const auto set = [&](audio::Bus bus, const char* name, float volume) {
+        const auto level = mix_.find(name);
+        volume = std::clamp(volume, 0.f, 1.f);
+        engine_->setBus(bus, (level == mix_.end() ? 1.f : float(level->second)) * volume * volume); // squared: even steps for the ear
+    };
+    set(audio::Bus::Music, "music", music);
+    set(audio::Bus::Effects, "effects", sounds);
+    set(audio::Bus::Voice, "voice", sounds);
+    set(audio::Bus::Ambient, "ambient", sounds);
 }
 
 std::size_t PlayAudio::reloadChanged() {

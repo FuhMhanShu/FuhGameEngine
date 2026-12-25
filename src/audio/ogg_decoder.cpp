@@ -1,3 +1,4 @@
+#include <fuhgame/audio/music.hpp>
 #include <fuhgame/audio/ogg_decoder.hpp>
 
 #include <algorithm>
@@ -38,7 +39,7 @@ bool decodeOggMemory(const std::vector<std::uint8_t>& data, unsigned targetSampl
         return false;
     }
 
-    const unsigned totalSamples = stb_vorbis_total_samples(vorbis);
+    const unsigned totalSamples = stb_vorbis_stream_length_in_samples(vorbis);
     if (totalSamples == 0) {
         stb_vorbis_close(vorbis);
         return false;
@@ -86,7 +87,75 @@ bool decodeOggMemory(const std::vector<std::uint8_t>& data, unsigned targetSampl
     return true;
 }
 
+namespace {
+class OggMusic final : public MusicStream {
+public:
+    explicit OggMusic(std::vector<std::uint8_t> file) : file_(std::move(file)) {
+        int error = 0;
+        vorbis_ = stb_vorbis_open_memory(file_.data(), static_cast<int>(file_.size()), &error, nullptr);
+        if (vorbis_) rate_ = stb_vorbis_get_info(vorbis_).sample_rate;
+    }
+    ~OggMusic() override { if (vorbis_) stb_vorbis_close(vorbis_); }
+    OggMusic(const OggMusic&) = delete;
+    OggMusic& operator=(const OggMusic&) = delete;
+    bool usable() { return vorbis_ && rate_ > 0 && fill() && (rewind(), true); }
+
+    void read(float* stereo, std::size_t frames, unsigned sampleRate) override {
+        const double step = static_cast<double>(rate_) / static_cast<double>(sampleRate ? sampleRate : rate_);
+        for (std::size_t i = 0; i < frames; ++i) {
+            while (at_ >= 1.0) { // `from_` .. `to_` are the two source frames around the read position
+                from_[0] = to_[0]; from_[1] = to_[1];
+                next(to_);
+                at_ -= 1.0;
+            }
+            const float f = static_cast<float>(at_);
+            stereo[2 * i] = from_[0] + (to_[0] - from_[0]) * f;
+            stereo[2 * i + 1] = from_[1] + (to_[1] - from_[1]) * f;
+            at_ += step;
+        }
+    }
+    void rewind() override {
+        stb_vorbis_seek_start(vorbis_);
+        count_ = used_ = 0;
+        at_ = 2.0; // reads two fresh frames first
+    }
+
+private:
+    static constexpr int kChunk = 1024;
+    bool fill() {
+        used_ = 0;
+        count_ = stb_vorbis_get_samples_float_interleaved(vorbis_, 2, chunk_, 2 * kChunk);
+        if (count_ <= 0) { // the end: go on with the start, without a gap
+            stb_vorbis_seek_start(vorbis_);
+            count_ = stb_vorbis_get_samples_float_interleaved(vorbis_, 2, chunk_, 2 * kChunk);
+        }
+        return count_ > 0;
+    }
+    void next(float* frame) {
+        if (used_ >= count_ && !fill()) { frame[0] = frame[1] = 0.f; count_ = 0; return; }
+        frame[0] = chunk_[2 * used_];
+        frame[1] = stb_vorbis_get_info(vorbis_).channels > 1 ? chunk_[2 * used_ + 1] : frame[0];
+        ++used_;
+    }
+    std::vector<std::uint8_t> file_; ///< the decoder reads from it
+    stb_vorbis* vorbis_ = nullptr;
+    unsigned rate_ = 0;
+    float chunk_[2 * kChunk] = {}, from_[2] = {}, to_[2] = {};
+    int count_ = 0, used_ = 0;
+    double at_ = 2.0;
+};
+} // namespace
+
+std::unique_ptr<MusicStream> openOggMusic(std::vector<std::uint8_t> file) {
+    if (file.empty()) return nullptr;
+    auto music = std::make_unique<OggMusic>(std::move(file));
+    if (!music->usable()) return nullptr;
+    return music;
+}
+
 #else
+
+std::unique_ptr<MusicStream> openOggMusic(std::vector<std::uint8_t>) { return nullptr; }
 
 bool decodeOggMemory(const std::vector<std::uint8_t>&, unsigned, Sound&) {
     return false;

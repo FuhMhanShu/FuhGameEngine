@@ -234,6 +234,23 @@ std::filesystem::path saveGameDirectory(const std::string& projectId) {
     return base / (validId(projectId) ? projectId : std::string("project"));
 }
 
+SoundSettings loadSoundSettings(const std::filesystem::path& folder) {
+    SoundSettings settings, read;
+    std::ifstream file(folder / "sound.cfg");
+    std::string music, sounds;
+    if (file >> music >> read.music >> sounds >> read.sounds && music == "music" && sounds == "sounds")
+        settings = {std::clamp(read.music, 0, 10), std::clamp(read.sounds, 0, 10)};
+    return settings;
+}
+
+bool saveSoundSettings(const std::filesystem::path& folder, const SoundSettings& settings) {
+    std::error_code code;
+    std::filesystem::create_directories(folder, code);
+    std::ofstream file(folder / "sound.cfg", std::ios::trunc);
+    file << "music " << settings.music << "\nsounds " << settings.sounds << '\n';
+    return bool(file);
+}
+
 bool writeSaveGame(const std::filesystem::path& folder, const std::string& slot, const SaveGame& save, std::string& error) {
     namespace fs = std::filesystem;
     if (!validId(slot)) return fail(error, "Save slot must be an ID (a-z, 0-9, - _ .)");

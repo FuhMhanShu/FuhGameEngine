@@ -1,5 +1,7 @@
 #include <fuhgame/runtime/play_menu.hpp>
 
+#include <algorithm>
+
 namespace fuhgame::runtime {
 
 const std::vector<std::string>& engineCredits() {
@@ -23,6 +25,7 @@ void PlayMenu::openTitle(const std::string& gameName, bool canLoad, std::vector<
     notice_.clear();
     items_ = {{"Spielen", MenuAction::NewGame, true}, {"Weiterspielen", MenuAction::Load, canLoad},
               {"Beenden", MenuAction::Quit, true}};
+    addVolumes();
     selected_ = 0;
 }
 
@@ -33,7 +36,38 @@ void PlayMenu::openPause(bool canLoad, bool canSave) {
     items_ = {{"Weiter", MenuAction::Resume, true}, {"Speichern", MenuAction::Save, canSave},
               {"Laden", MenuAction::Load, canLoad}, {"Neu anfangen", MenuAction::NewGame, true},
               {"Beenden", MenuAction::Quit, true}};
+    addVolumes();
     selected_ = 0;
+}
+
+void PlayMenu::setVolumes(int music, int sounds) {
+    volumes_[0] = std::clamp(music, 0, 10);
+    volumes_[1] = std::clamp(sounds, 0, 10);
+    labelVolumes();
+}
+
+void PlayMenu::addVolumes() {
+    if (volumes_[0] < 0) return;
+    items_.insert(items_.end() - 1, {{"", MenuAction::Music, true}, {"", MenuAction::Sounds, true}});
+    labelVolumes();
+}
+
+void PlayMenu::labelVolumes() {
+    const auto text = [](int volume) { return volume == 0 ? std::string("aus") : std::to_string(volume * 10) + " %"; };
+    for (auto& item : items_) {
+        if (item.action == MenuAction::Music) item.label = "Musik: " + text(volumes_[0]);
+        if (item.action == MenuAction::Sounds) item.label = "Klänge: " + text(volumes_[1]);
+    }
+}
+
+bool PlayMenu::adjust(int delta, bool wrap) {
+    if (!open() || selected_ < 0 || selected_ >= static_cast<int>(items_.size())) return false;
+    const auto action = items_[std::size_t(selected_)].action;
+    if (action != MenuAction::Music && action != MenuAction::Sounds) return false;
+    auto& volume = volumes_[action == MenuAction::Sounds ? 1 : 0];
+    volume = wrap && volume + delta > 10 ? 0 : std::clamp(volume + delta, 0, 10);
+    labelVolumes();
+    return true;
 }
 
 void PlayMenu::setCanLoad(bool canLoad) {

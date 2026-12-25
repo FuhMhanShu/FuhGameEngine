@@ -336,7 +336,7 @@ Einfacher für Laternen und Fackeln: `ModelMesh::lamp` hängt das Licht an das M
 Modell steht, auch als Kulisse der Landschaft. Im Bild „high“ werfen die sechs Lampen, die der Kamera am nächsten sind,
 Schatten von allem, was in ihrem Licht steht; „standard“ (Raspberry Pi) zeigt nur das Licht.
 
-Jeder Turmschuss und jeder Besiegte gibt einen erzeugten Ton (`PlayAudio::cue`).
+Mit einem [Klang-Dokument](concepts/audio.md) hat jedes Ereignis seinen eigenen Klang; ohne eines gibt jeder Turmschuss und jeder Besiegte einen erzeugten Ton (`PlayAudio::cue`).
 
 `runtime::Prop{at, model, frame}` zeichnet ein Modell an einer Platzierung; das Modul wählt das
 Bild (z. B. Kiste öffnen, Fahne wehen). Das Modell steht gedreht wie die Platzierung und lässt sich

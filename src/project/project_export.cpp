@@ -1,3 +1,4 @@
+#include <fuhgame/project/audio_definition.hpp>
 #include <fuhgame/project/project_export.hpp>
 #include <fuhgame/project/game_definition.hpp>
 #include <fuhgame/project/level.hpp>
@@ -95,6 +96,12 @@ bool collectExportFiles(const fs::path& root, const Manifest& manifest, std::vec
     for (const auto& asset : manifest.assets) found.insert(asset.path);
     for (const auto& level : manifest.levels) found.insert(level);
     if (!manifest.game.empty()) found.insert(manifest.game);
+    if (!manifest.audio.empty()) {
+        AudioDefinition audio;
+        if (!loadAudioDefinition(root, manifest, audio, error)) return false;
+        found.insert(manifest.audio);
+        for (const auto& file : audioFiles(audio)) found.insert(file);
+    }
     for (const auto& mesh : manifest.meshes) if (!mesh.file.empty()) found.insert(mesh.file);
     std::error_code ec;
     const auto base = fs::weakly_canonical(root, ec);
