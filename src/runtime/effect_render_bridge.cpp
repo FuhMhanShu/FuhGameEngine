@@ -52,7 +52,10 @@ bool effectPointLight(const EffectLayerView& view, fuhgl::render::Light& output)
     light.type = fuhgl::render::LightType::Point;
     light.position = {view.position.x, view.position.y, view.position.z};
     light.color = {float(layer.color[0]), float(layer.color[1]), float(layer.color[2])};
-    light.intensity = float(layer.intensity * layer.color[3]);
+    // Modulate the authored strength by the current normalized layer time.
+    // Preview and Player both use this bridge; a zero factor emits no light.
+    light.intensity = float(layer.intensity * layer.color[3] *
+                            project::sampleIntensityCurve(layer, view.elapsed));
     light.range = float(std::clamp(4.0 * layer.size, 0.01, 100.0));
     output = light;
     return true;

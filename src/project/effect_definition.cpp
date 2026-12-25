@@ -142,9 +142,29 @@ Json emitterJson(const EffectEmitterParameters& emitter) {
     return output;
 }
 
+// Curves use normalized layer time and a bounded intensity multiplier. Empty
+// is the legacy constant envelope; endpoints make interpolation unambiguous.
+bool validateIntensityCurve(const EffectLayer& layer, const std::string& context, std::string& error) {
+    const auto& keys = layer.intensityCurve;
+    if (keys.empty()) return true;
+    if (layer.kind != EffectLayerKind::Light)
+        return fail(error, context + ": intensityCurve is only valid for light layers");
+    if (keys.size() < 2 || keys.size() > EffectLayer::maxCurveKeys ||
+        keys.front().progress != 0.0 || keys.back().progress != 1.0)
+        return fail(error, context + ": intensityCurve requires 2..16 keys from progress 0 to 1");
+    double previousProgress = -1.0;
+    for (const auto& key : keys) {
+        if (!inRange(key.progress, 0.0, 1.0) || !inRange(key.factor, 0.0, 1.0) ||
+            key.progress <= previousProgress)
+            return fail(error, context + ": intensityCurve needs strictly increasing progress and factors in 0..1");
+        previousProgress = key.progress;
+    }
+    return true;
+}
+
 bool readLayer(const Json& value, EffectLayer& layer, std::string& error) {
     const std::string context = "Effect layer";
-    if (!knownFields(value, {"id", "kind", "start", "end", "asset", "intensity", "size", "color", "emitter"},
+    if (!knownFields(value, {"id", "kind", "start", "end", "asset", "intensity", "size", "color", "emitter", "intensityCurve"},
                      context, error)) return false;
     if (!value.at("id").isString() || !value.at("kind").isString())
         return fail(error, context + ": id and kind must be strings");
@@ -178,6 +198,18 @@ bool readLayer(const Json& value, EffectLayer& layer, std::string& error) {
         layer.emitter.emplace();
         if (!readEmitter(value.at("emitter"), *layer.emitter, description, error)) return false;
     }
+    if (value.contains("intensityCurve")) {
+        const auto& curve = value.at("intensityCurve");
+        if (layer.kind != EffectLayerKind::Light || !curve.isArray() ||
+            curve.arr.size() > EffectLayer::maxCurveKeys)
+            return fail(error, description + ": intensityCurve must be a light-only array of at most 16 keys");
+        for (const auto& key : curve.arr) {
+            if (!key.isArray() || key.arr.size() != 2 ||
+                !key.arr[0].isNumber() || !key.arr[1].isNumber())
+                return fail(error, description + ": intensityCurve keys must be [progress, factor] number pairs");
+            layer.intensityCurve.push_back({key.arr[0].number, key.arr[1].number});
+        }
+    }
     return true;
 }
 
@@ -196,6 +228,16 @@ Json layerJson(const EffectLayer& layer) {
         output.obj["color"] = std::move(color);
     }
     if (layer.emitter) output.obj["emitter"] = emitterJson(*layer.emitter);
+    if (!layer.intensityCurve.empty()) {
+        auto curve = arrayValue();
+        for (const auto& key : layer.intensityCurve) {
+            auto pair = arrayValue();
+            pair.arr.push_back(numberValue(key.progress));
+            pair.arr.push_back(numberValue(key.factor));
+            curve.arr.push_back(std::move(pair));
+        }
+        output.obj["intensityCurve"] = std::move(curve);
+    }
     return output;
 }
 
@@ -293,6 +335,21 @@ const char* effectLayerKindName(EffectLayerKind kind) noexcept {
     return "";
 }
 
+double sampleIntensityCurve(const EffectLayer& layer, double elapsed) noexcept {
+    const auto& keys = layer.intensityCurve;
+    if (keys.empty()) return 1.0;
+    // The recipe is validated before entering the runtime. No accumulated
+    // state, allocation or integration is needed for a replay or a loop.
+    const double progress = std::clamp((elapsed - layer.start) / (layer.end - layer.start), 0.0, 1.0);
+    const auto right = std::upper_bound(keys.begin(), keys.end(), progress,
+        [](double position, const EffectCurveKey& key) { return position < key.progress; });
+    if (right == keys.begin()) return keys.front().factor;
+    if (right == keys.end()) return keys.back().factor;
+    const auto& left = *std::prev(right);
+    const double weight = (progress - left.progress) / (right->progress - left.progress);
+    return left.factor + (right->factor - left.factor) * weight;
+}
+
 bool validateEffectDefinition(const EffectDefinition& effect, std::string& error) {
     if (!validText(effect.name, 256)) return fail(error, "Effect name must be visible UTF-8 (1..256 bytes)");
     if (!inRange(effect.duration, 0.001, EffectDefinition::maxDuration))
@@ -324,6 +381,7 @@ bool validateEffectDefinition(const EffectDefinition& effect, std::string& error
                 return fail(error, context + ": emitter is only valid for particle layers");
             if (!validateEmitter(*layer.emitter, context, error)) return false;
         }
+        if (!validateIntensityCurve(layer, context, error)) return false;
     }
     error.clear();
     return true;

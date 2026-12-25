@@ -74,6 +74,18 @@ int main() {
     CHECK(!call("effect_add_layer", R"({"id":"../x","kind":"light"})"));
     CHECK(!call("effect_add_layer", R"({"id":"mesh","kind":"mesh"})"));
     CHECK(call("effect_add_layer", R"({"id":"extra","kind":"light"})") && draft.dirty());
+    const auto constantLight = *draft.definition();
+    CHECK(call("effect_patch_layer", R"({"layer":"extra","changes":{"intensityCurve":[[0,0],[0.5,1],[1,0]]}})"));
+    const auto curvedLight = *draft.definition();
+    CHECK(curvedLight.layers[1].intensityCurve.size() == 3);
+    CHECK(!call("effect_patch_layer", R"({"layer":"extra","changes":{"intensityCurve":[[0,0],[0,1],[1,0]]}})") &&
+          *draft.definition() == curvedLight);
+    CHECK(!call("effect_patch_layer", R"({"layer":"particles","changes":{"intensityCurve":[[0,1],[1,0]]}})") &&
+          *draft.definition() == curvedLight);
+    CHECK(call("effect_undo") && *draft.definition() == constantLight);
+    CHECK(call("effect_redo") && *draft.definition() == curvedLight);
+    CHECK(call("effect_patch_layer", R"({"layer":"extra","changes":{"intensityCurve":[]}})") &&
+          *draft.definition() == constantLight);
     CHECK(call("effect_move_layer", R"({"layer":"extra","index":0})") &&
           layerIds() == (std::vector<std::string>{"extra","particles"}));
     CHECK(!call("effect_move_layer", R"({"layer":"extra","index":1.5})"));

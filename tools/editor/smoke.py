@@ -392,6 +392,39 @@ assert (timeline_project / "project.json").read_bytes() == timeline_manifest
 assert (timeline_project / "levels/workshop.json").read_bytes() == vfx_authored
 print("VFX seek: actual GUI, backward deterministic replay, separate phases and no file writes passed")
 
+# C.3.1: light-only preview removes particles from the unsaved draft so
+# the viewport difference measures the shared time-dependent light bridge.
+curve_project = destination / "vfx-curve-demo"
+if curve_project.exists():
+    shutil.rmtree(curve_project)
+shutil.copytree(vfx_project, curve_project)
+curve_recipe = curve_project / "effects/embers.vfx.json"
+curve_original = curve_recipe.read_bytes()
+curve_manifest = (curve_project / "project.json").read_bytes()
+curve_patch = 'effect_patch_layer {"layer":"glow","changes":{"intensityCurve":[[0,0],[0.25,0],[0.5,1],[1,0]]}}'
+curve_preview = ['effect_open {"asset":"embers"}', curve_patch,
+                 'effect_remove_layer {"layer":"sparks"}', 'effect_preview_start',
+                 'effect_preview_pause {"paused":true}']
+curve_dark = capture("vfx-curve-dark", curve_preview + ['effect_preview_step {"ticks":60}'],
+    phase_page + ["--effect-layer","glow"], expect="OK effect_patch_layer", folder=curve_project, size=(1120,1000))
+curve_peak = capture("vfx-curve-peak", curve_preview + ['effect_preview_step {"ticks":240}'],
+    phase_page + ["--effect-layer","glow"], expect="OK effect_patch_layer", folder=curve_project, size=(1120,1000))
+assert len(curve_dark) == len(curve_peak) and sum(a != b for a,b in zip(curve_dark,curve_peak)) > 300
+assert curve_recipe.read_bytes() == curve_original
+capture("vfx-curve-save", ['effect_open {"asset":"embers"}', curve_patch, 'effect_save'],
+    phase_page, expect="OK effect_save", folder=curve_project, size=(1120,1000))
+expected_curve = json.loads(curve_original)
+expected_curve["layers"][1]["intensityCurve"] = [[0,0],[0.25,0],[0.5,1],[1,0]]
+assert json.loads(curve_recipe.read_bytes()) == expected_curve
+curve_pixels, curve_log = capture_player("vfx-curve-player",
+    ["--effect-replay","--effect","embers","-1.6","0.55","-5","--effect","magic","1.6","0.55","-5"],curve_project)
+assert "VFX: 2 particle systems, 2 transient lights, 0 failed systems" in curve_log
+assert len(curve_pixels) == len(player_reused) and sum(a != b for a,b in zip(curve_pixels,player_reused)) > 300
+assert (curve_project / "project.json").read_bytes() == curve_manifest
+assert (curve_project / "levels/workshop.json").read_bytes() == vfx_authored
+assert (vfx_project / "effects/embers.vfx.json").read_bytes() == curve_original
+print("VFX light curve: dark/peak viewport, unsaved isolation and saved Player pixels passed")
+
 vfx_specialized = capture("vfx-emitter-editor",
                           ['game_play',
                            'game_effect_start {"asset":"campfire","position":[-1.6,0.55,-5]}',

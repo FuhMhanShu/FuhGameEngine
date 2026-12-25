@@ -209,6 +209,31 @@ void renderBridgeChecks() {
     pool.clear();
 }
 
+void lightCurveChecks() {
+    EffectPool pool;
+    auto curved = recipe(true);
+    curved.layers[1].intensityCurve = {{0, 0}, {0.5, 1}, {1, 0}};
+    std::string error;
+    EffectHandle handle;
+    CHECK(pool.registerRecipe("pulse", curved, error) && pool.start("pulse", {}, handle, error));
+    const auto checkIntensity = [&](float expected) {
+        std::vector<fuhgl::render::Light> lights;
+        CHECK(appendEffectLights(pool, lights) == 1 && lights.size() == 1);
+        if (lights.size() == 1) CHECK(lights[0].intensity == expected && lights[0].range == 8);
+    };
+    CHECK(pool.advance(0.25)); checkIntensity(0);
+    CHECK(pool.advance(0.0625)); checkIntensity(1);
+    CHECK(pool.advance(0.0625)); checkIntensity(2);
+    CHECK(pool.advance(0.0625)); checkIntensity(1);
+    CHECK(pool.advance(0.0625));
+    std::vector<fuhgl::render::Light> lights;
+    CHECK(appendEffectLights(pool, lights) == 0);
+    CHECK(pool.advance(0.875)); checkIntensity(2); // same phase after wrap
+    pool.clear();
+    CHECK(pool.start("pulse", {}, handle, error) && pool.advance(0.375));
+    checkIntensity(2); // same phase after explicit replay
+}
+
 void unavailableRendererChecks() {
     // No context is created in the unit executable. Presentation failure
     // must not change logical lifetime, handles, or the renderer slot cap.
@@ -260,6 +285,7 @@ int main() {
     budgetAndTeardownChecks();
     loopAndSnapshotChecks();
     renderBridgeChecks();
+    lightCurveChecks();
     catalogChecks();
     unavailableRendererChecks();
     if (failures) std::fprintf(stderr, "%d check(s) failed\n", failures);
