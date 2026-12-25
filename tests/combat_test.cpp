@@ -271,5 +271,30 @@ int main() {
         check(npcs.agent(away).health == 9.f, "a burst spares who stands far away");
         check(sick.get<runtime::Obstacle>(wall)->health == 43.f, "a wall in reach takes damage from both");
     }
+    {
+        // A blast throws everyone it hits: near ones farther, big ones less, the dead keep it for their host.
+        const auto near = stands("near", 5.f, 4.f), rim = stands("rim", 5.f, 6.5f), giant = stands("giant", 6.5f, 4.5f), dead = stands("dead", 4.f, 4.f);
+        for (const auto slot : {near, rim, giant}) npcs.setHealth(slot, 50.f);
+        npcs.setHealth(dead, 1.f);
+        npcs.setSpace(giant, 4.f);
+        const auto before = [&](std::size_t slot) { return npcs.agent(slot).feet; };
+        const auto nearAt = before(near), rimAt = before(rim), deadAt = before(dead);
+        entity::Registry field;
+        runtime::Blast blast;
+        blast.point = fuhgl::math::Vec3{5.f, 0.f, 3.f};
+        blast.radius = 5.f;
+        blast.damage = 2.f;
+        blast.push = 4.f;
+        field.emplace<runtime::Blast>(field.create(), std::move(blast));
+        runtime::runAttacks(field, npcs, flatHere, 1.f / 60.f, shots, &impacts);
+        check(std::hypot(npcs.agent(giant).fling.x, npcs.agent(giant).fling.z) < 0.5f, "big ones hardly move");
+        const auto thrown = npcs.landing(deadAt, npcs.agent(dead).fling, collision);
+        check(npcs.agent(dead).defeated && std::hypot(thrown.x - deadAt.x, thrown.z - deadAt.z) > 1.f, "the dead one flies to a free place");
+        std::vector<runtime::LogicZoneEvent> touches;
+        for (int tick = 0; tick < 40; ++tick) npcs.tick(collision, {-20.f, 50.f, -20.f}, 0.3f, 1.8f, 1.f / 60.f, {}, touches);
+        const auto moved = [&](std::size_t slot, fuhgl::math::Vec3 from) { return std::hypot(npcs.agent(slot).feet.x - from.x, npcs.agent(slot).feet.z - from.z); };
+        std::cout << "blast: near " << moved(near, nearAt) << " m, rim " << moved(rim, rimAt) << " m\n";
+        check(moved(near, nearAt) > 2.f && moved(near, nearAt) > moved(rim, rimAt) && moved(rim, rimAt) > 1.f, "near ones fly farther");
+    }
     return failures == 0 ? 0 : 1;
 }

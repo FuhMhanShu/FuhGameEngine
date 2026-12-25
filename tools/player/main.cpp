@@ -556,7 +556,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     };
     std::vector<NpcLook> npcLooks;
     // Defeated figures: the death frames play once, the body lies a while, then the node is reused.
-    struct Corpse { scene::Node* node; scene::MeshEntry* entry; ModelLook* model; float time, play, stay; };
+    struct Corpse { scene::Node* node; scene::MeshEntry* entry; ModelLook* model; float time, play, stay; Vec3 from{}, to{}; };
     std::vector<Corpse> corpses;
     const auto showCorpse = [&](Corpse& corpse) {
         const auto count = corpse.model->frames.size();
@@ -565,7 +565,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         corpse.entry->mesh = corpse.time < corpse.stay ? const_cast<fuhgl::render::Mesh*>(&frame.level(0)) : nullptr;
         corpse.entry->lod = &frame;
     };
-    const auto addCorpse = [&](Vec3 position, fuhgl::math::Quat rotation, ModelLook& model, float play, float stay, bool figure = true) {
+    const auto addCorpse = [&](Vec3 position, fuhgl::math::Quat rotation, ModelLook& model, float play, float stay, bool figure = true, std::optional<Vec3> landing = {}) {
         auto free = std::find_if(corpses.begin(), corpses.end(), [&](const Corpse& c) { return c.time >= c.stay; });
         if (free == corpses.end()) {
             auto& node = graph.root().createChild("corpse");
@@ -581,6 +581,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         free->time = 0.f;
         free->play = play;
         free->stay = stay;
+        free->from = free->to = position;
+        if (landing) free->to = *landing;
         showCorpse(*free);
     };
     fuhgl::render::MeshData skinned;
@@ -1175,7 +1177,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     {
                         const auto& agent = npcs.agent(i);
                         if (agent.health <= 0.f) playAudio.cue(runtime::PlayAudio::Cue::Defeat);
-                        if (npcLooks[i].death && agent.health <= 0.f) addCorpse(npcNodes[i]->translation, npcNodes[i]->rotation, *npcLooks[i].death, 0.8f, 3.f);
+                        if (npcLooks[i].death && agent.health <= 0.f) {
+                            const Vec3 to = npcs.landing(agent.feet, agent.fling, collision);
+                            addCorpse(npcNodes[i]->translation, npcNodes[i]->rotation, *npcLooks[i].death, 0.8f, 3.f, true, to);
+                        }
                         else if (npcLooks[i].strike && !agent.route.empty() && agent.routeLeg == agent.route.size())
                             addCorpse(npcNodes[i]->translation, npcNodes[i]->rotation, *npcLooks[i].strike, 1.2f, 1.2f);
                         for (auto v = npcLooks[i].firstVisual; v < npcLooks[i].endVisual; ++v) visuals[v].removed = true;
@@ -1469,6 +1474,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         for (auto& corpse : corpses) {
             if (corpse.time >= corpse.stay) continue;
             corpse.time += seconds;
+            if (const float far = length(corpse.to - corpse.from); far > 0.1f) { // thrown by a blast: a short flight
+                const float share = std::min(1.f, corpse.time / (0.25f + 0.07f * far));
+                corpse.node->translation = corpse.from + (corpse.to - corpse.from) * share + Vec3{0.f, 1.8f * std::min(1.f, 0.3f * far) * 4.f * share * (1.f - share), 0.f};
+            }
             showCorpse(corpse);
         }
         std::set<std::string> standing;

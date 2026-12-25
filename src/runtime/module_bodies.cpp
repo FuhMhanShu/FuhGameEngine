@@ -63,7 +63,11 @@ void ModuleBodies::update(entity::Registry& registry, NpcAgents& npcs, physics::
                     std::hypot(agent.feet.x - state.center.x, agent.feet.z - state.center.z) > radius + float(agent.npc.radius)) continue;
                 const float low = state.center.y - radius;
                 if (agent.feet.y > state.center.y + radius || agent.feet.y + float(agent.npc.height) < low) continue; // flies over
-                if (live->second.struck.insert(agent.placement).second) strikes.push_back({agent.placement, body.damage});
+                if (live->second.struck.insert(agent.placement).second) {
+                    const Vec3 ahead{-std::sin(body.yaw), 0.f, -std::cos(body.yaw)}, aside{agent.feet.x - state.center.x, 0.f, agent.feet.z - state.center.z};
+                    const Vec3 way = ahead + aside * (1.f / std::max(0.1f, std::hypot(aside.x, aside.z)));
+                    strikes.push_back({agent.placement, body.damage, way * (body.push / std::max(0.1f, std::hypot(way.x, way.z)))});
+                }
             }
         body.done = state.lost || live->second.still > 0.5f || body.age >= body.seconds || npcs.grid().forbidden(state.center);
         if (!body.done) { ++live; continue; }
@@ -105,7 +109,8 @@ void ModuleBodies::update(entity::Registry& registry, NpcAgents& npcs, physics::
             const auto last = struck.find(agent.placement);
             if (last != struck.end() && swing.angle - last->second < 0.75f * full) continue;
             struck[agent.placement] = swing.angle;
-            strikes.push_back({agent.placement, swing.damage});
+            const Vec3 out{x / std::max(0.1f, away), 0.f, z / std::max(0.1f, away)};
+            strikes.push_back({agent.placement, swing.damage, Vec3{0.5f * out.x + 0.87f * side * out.z, 0.f, 0.5f * out.z - 0.87f * side * out.x} * swing.push});
             swing.pace *= 1.f - std::clamp(swing.brake, 0.f, 1.f);
             if (!swing.impact.empty()) impacts.push_back({{agent.feet.x, swing.position.y, agent.feet.z}, swing.impact});
         }

@@ -604,6 +604,24 @@ void NpcAgents::slow(const std::string& placement, float share, float seconds) {
         }
 }
 
+void NpcAgents::shove(const std::string& placement, Vec3 way) {
+    for (auto& agent : agents_)
+        if (!agent.removed && !agent.defeated && agent.placement == placement) {
+            agent.fling = Vec3{way.x, 0.f, way.z} * (1.f / std::pow(std::max(1.f, agent.space), 1.5f));
+            return;
+        }
+}
+
+Vec3 NpcAgents::landing(Vec3 from, Vec3 way, const physics::CollisionWorld& collision) const {
+    for (int attempt = 0; attempt < 5; ++attempt, way = way * 0.6f) {
+        Vec3 to = from + way;
+        if (!grid_.clearLine(from, to) || grid_.forbidden(to)) continue;
+        to.y = grid_.follow(collision, to);
+        return to;
+    }
+    return from;
+}
+
 void NpcAgents::halt(std::size_t index, Vec3 towards) {
     auto& agent = agents_.at(index);
     agent.halted = true;
@@ -861,6 +879,19 @@ void NpcAgents::tick(const physics::CollisionWorld& collision, Vec3 player, floa
         agent.striking = false;
         if (agent.removed || agent.defeated) continue;
         agent.slowLeft = std::max(0.f, agent.slowLeft - seconds);
+        if (const float left = std::hypot(agent.fling.x, agent.fling.z); left > 0.f) {
+            const float part = std::min(1.f, 11.f * seconds / left);
+            const Vec3 to = agent.feet + agent.fling * part;
+            const bool stopped = grid_.forbidden(to) || !grid_.clearLine(agent.feet, to);
+            if (!stopped) {
+                agent.feet = to;
+                agent.feet.y = grid_.follow(collision, agent.feet);
+            }
+            agent.fling = stopped || part >= 1.f ? Vec3{} : agent.fling * (1.f - part);
+            agent.replan = 0;
+            agent.path.clear();
+            continue;
+        }
         if (agent.halted) continue;
         if (hidden && hidden(agent.placement)) { agent.sees = agent.touching = false; continue; }
         const float reach = float(agent.npc.radius) + playerRadius;

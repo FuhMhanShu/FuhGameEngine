@@ -226,6 +226,14 @@ macht aus ihnen eine Menge:
 
 Große Figuren brauchen mehr Platz, etwa 2 bis 3. Figuren ohne `space` bleiben, wie sie waren, und stören die Menge nicht.
 
+### Druckwelle
+
+`push` (Meter, Standard 0) schleudert Getroffene weg: bei `Attacker` und `Blast` von der Mitte fort, am Rand halb so weit, bei `Body` nach vorn und zur
+Seite, bei `Swing` in Drehrichtung nach außen. Wer überlebt, rutscht mit 11 m/s bis zur nächsten Wand und läuft dann weiter. Wer fällt, fliegt im Player
+im Bogen zu einem freien Platz (`NpcAgents::landing`). Große Figuren (`space` über 1) fliegen weniger weit. Der Spieltest im Editor zeigt den Bogen nicht.
+
+### Obergrenze und Messwerte
+
 Gleichzeitig gehen höchstens 512 Figuren (`NpcAgents::maxAgents`). Gezeichnet werden alle in derselben Haltung mit einem Aufruf
 (`scene::ItemBatcher` in FuhGlGraphics). Gemessen in FuhTowerDefense, Level Adorf, mit Mauern und vier Türmen im Gefecht, auf einem Server ohne
 Grafikkarte (zwei Kerne), 120 Bilder je Zeile:
