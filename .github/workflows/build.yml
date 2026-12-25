@@ -92,6 +92,8 @@ jobs:
           mkdir -p build/editor-screenshots
           timeout 60 ./build/fuhgame_native_demo examples/native_modules_demo --screenshot build/editor-screenshots/native-linked-player.ppm | tee build/native-player.log
           grep -Fx 'Native HUD: Modul-Zaehler: 65' build/native-player.log
+          timeout 60 ./build/fuhgame_native_demo examples/native_modules_demo --pick hud:pause,wait:30 | tee build/native-hud.log
+          grep -q '^HUD button pause: pressed' build/native-hud.log
           timeout 60 ./build/fuhgame_native_demo --editor examples/native_modules_demo --console game_play --console 'game_step {"ticks":60}' --console 'game_pause {"paused":true}' --screenshot build/editor-screenshots/native-linked-editor.ppm
       - name: Native module inspector and persisted Player override
         if: matrix.os == 'ubuntu-latest'

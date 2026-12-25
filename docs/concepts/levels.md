@@ -315,13 +315,14 @@ Texturen, kein Wind). Fehlende Felder bekommen den Standardwert.
 | `grass` | Grasbüschel rund um die Platzierungen, nur Bild „high“, 0–200000 | 40000 |
 | `clearRadius` | so weit bleiben Platzierungen frei von Pflanzen und Steinen | 6 |
 | `wind`, `windDirection` | m/s und Grad, wohin er weht (0 = +Z). Regen verstärkt ihn | 4, 45 |
-| `life` | Vögel (auch drei Schwärme über den Platzierungen), Insekten, treibende Blätter; nachts Glühwürmchen | `true` |
+| `life` | Vögel über Seen und Wäldern, Insekten, treibende Blätter; nachts Glühwürmchen | `true` |
 
 | `colour` | Stärke aller Farben im Bild „high“, 0,5–2 | 1 |
 | `mood` | eigener Nachbearbeitungsschritt im Bild „high“, 0–1: Bodennebel, Farben nach Tageszeit, schärferes Relief, dunklere Ecken | 0 |
 | `fields` | Felder, höchstens 128, siehe unten | leer |
 | `paths` | Feldwege, höchstens 128, siehe unten | leer |
 | `scenery` | Kulisse, höchstens 1024, siehe unten | leer |
+| `flocks` | eigene Vogelschwärme, höchstens 16, siehe unten | leer |
 
 ```json
 "fields": [{"crop": "strips", "x": -120, "z": 40, "width": 45, "length": 80, "turn": 20, "seed": 7}],
@@ -337,6 +338,8 @@ Texturen, kein Wind). Fehlende Felder bekommen den Standardwert.
 - **Feldwege:** folgen dem Gelände, mit runden Kurven, zwei Radspuren und Gras in der Mitte. Auch auf grauem oder braunem Boden bleiben die Spuren erdfarben. Nur Bild, kein Weg für NPCs.
 - **Kulisse:** Modelle eines Spielmoduls oder aus der Mesh-Bibliothek. Sie stehen von selbst auf dem Boden, mehrere Bilder laufen
   in einer Schleife. Anders als Platzierungen haben sie keine Kollision und verändern die Wege der NPCs nicht.
+- **Vogelschwärme** (nur mit `life`): `{"x": 0, "z": 0, "height": 25, "radius": 25, "count": 12, "size": 1}` kreist über einem Ort. `size` über 1 macht
+  die Vögel für eine weit entfernte Kamera sichtbar. Nachts und bei starkem Regen fliegen sie nicht, direkt vor der Kamera auch nicht.
 - **Kulisse, die umhergeht** (`runtime::Roamer`, `<fuhgame/runtime/roaming.hpp>`): für Vieh, Hunde, Dorfbewohner.
   `{"model": "cow", "x": 10, "z": 5, "turn": 0, "roam": 6, "speed": 0.6, "walk": "cow-walk", "day": true}`
 

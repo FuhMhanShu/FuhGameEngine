@@ -55,10 +55,13 @@ struct GameDefinition {
     /// the player comes back; its "start" event then does not run again.
     /// false: every visit starts the level fresh. Bodies are always fresh.
     bool keepLevels = false;
+    /// "credits": sources and licences for the start screen, at most 8 lines of 120 bytes.
+    static constexpr std::size_t maxCredits = 8;
+    std::vector<std::string> credits;
     const GameItem* item(const std::string& id) const noexcept;
     bool empty() const noexcept { return logic.empty() && items.empty(); }
     bool operator==(const GameDefinition& o) const noexcept {
-        return logic == o.logic && items == o.items && keepLevels == o.keepLevels;
+        return logic == o.logic && items == o.items && keepLevels == o.keepLevels && credits == o.credits;
     }
 };
 

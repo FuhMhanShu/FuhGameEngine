@@ -1,6 +1,7 @@
 // Example launcher: game-owned code links the installed graphical SDK.
 // The same module runs in the standalone player and the editor's play mode.
 #include <fuhgame/host/desktop.hpp>
+#include <fuhgame/runtime/spawn.hpp>
 
 #include <iostream>
 #include <string>
@@ -9,7 +10,7 @@
 
 namespace {
 using namespace fuhgame;
-struct Counter { int ticks; };
+struct Counter { int ticks; bool paused = false; };
 
 project::NativeModule counterModule() {
     fuhglgraphics::io::Json initial;
@@ -28,9 +29,39 @@ project::NativeModule counterModule() {
         [](entity::Registry& registry, const entity::SystemStep&) {
             registry.each<Counter>([](entity::Entity, Counter& counter) {
                 // Saturate even in extremely long-running sessions.
-                if (counter.ticks < 1000000000) ++counter.ticks;
+                if (!counter.paused && counter.ticks < 1000000000) ++counter.ticks;
             });
+            // Buttons of the drawn HUD arrive as commands; the module destroys them.
+            std::vector<std::pair<entity::Entity, std::string>> commands;
+            registry.each<runtime::Command>([&](entity::Entity entity, runtime::Command& command) { commands.emplace_back(entity, command.name); });
+            for (const auto& [entity, name] : commands) {
+                registry.each<Counter>([&, &pressed = name](entity::Entity, Counter& counter) {
+                    if (pressed == "hud.count") counter.paused = false;
+                    if (pressed == "hud.pause") counter.paused = true;
+                    if (pressed == "hud.reset") counter.ticks = 0;
+                });
+                registry.destroy(entity);
+            }
         }});
+    // The drawn HUD: the module says what to show; default style and font of the engine.
+    module.hud = [](const entity::Registry& registry) {
+        Counter shown{0};
+        registry.each<Counter>([&](entity::Entity, const Counter& counter) { shown = counter; });
+        hud::GameHud hud;
+        hud.stocks = {{"", double(shown.ticks), {{0, "bulb-off"}, {30, "bulb"}}, ""}};
+        hud.modes = {{"count", "bulb", "Zählen"}, {"pause", "bulb-off", "Pause"}};
+        hud.modes[shown.paused ? 1 : 0].chosen = true;
+        hud.info = hud::HudInfo{shown.paused ? "bulb-off" : "bulb", "Werkstatt", "Das Modul zählt jeden Tick.", float(shown.ticks % 60) / 60.f, std::to_string(shown.ticks % 60) + "/60"};
+        hud.actions = {{"reset", "bulb-off", "Auf null"}};
+        hud.accent = {0.36f, 0.62f, 0.90f};
+        return hud;
+    };
+    module.hudPictures = [] {
+        const auto bulb = [](const char* name, fuhgl::math::Vec3 glass) {
+            return hud::HudPainter().ellipse({.5f, .40f}, {.28f, .28f}, glass).polygon({{.38f, .66f}, {.62f, .66f}, {.58f, .88f}, {.42f, .88f}}, {.6f, .62f, .66f}).picture(name);
+        };
+        return std::vector<hud::HudPicture>{bulb("bulb", {1.f, .85f, .3f}), bulb("bulb-off", {.55f, .58f, .64f})};
+    };
     module.readout = [](const entity::Registry& registry) {
         std::vector<std::string> lines;
         registry.each<Counter>([&](entity::Entity, const Counter& counter) {

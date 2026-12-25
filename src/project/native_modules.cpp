@@ -84,6 +84,7 @@ bool NativeModuleCatalog::activate(const Manifest& manifest, ComponentSchemas& s
         candidate.ids_.push_back(id);
         if (module->second.state.save && module->second.state.load) candidate.states_[id] = module->second.state;
         candidate.openDoors_ = candidate.openDoors_ || module->second.openDoors;
+        if (module->second.hud && !candidate.readHud_) { candidate.readHud_ = module->second.hud; candidate.hudPictures_ = module->second.hudPictures; candidate.hudFont_ = module->second.hudFont; }
         if (module->second.readout) candidate.readouts_.emplace_back(id, module->second.readout);
     }
     schemas = std::move(candidateSchemas);
@@ -135,6 +136,17 @@ bool NativeModuleRun::refresh(const entity::Registry& registry, std::string& err
             return detail::fail(error, "Native readout failed: " + readout.first);
         }
     }
+    std::optional<hud::GameHud> drawn;
+    if (readHud_) {
+        try {
+            drawn = readHud_(registry);
+        } catch (const std::exception& exception) {
+            return detail::fail(error, std::string("Native HUD failed: ") + exception.what());
+        } catch (...) {
+            return detail::fail(error, "Native HUD failed");
+        }
+    }
+    hud_ = std::move(drawn);
     lines_ = std::move(candidate);
     return true;
 }

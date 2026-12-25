@@ -6,6 +6,7 @@
 /// ("Gewonnen!" / "Verloren!"). Shared by the player and the editor's play
 /// view. Needs a current GL context; the text layout itself is GL-free.
 
+#include <fuhgame/hud/game_hud.hpp>
 #include <fuhgame/runtime/game_logic.hpp>
 #include <fuhgame/runtime/play_menu.hpp>
 
@@ -29,11 +30,7 @@ struct HudContent {
 HudContent hudContent(const GameLogic* logic, const std::vector<std::string>& extraMessages = {},
                       const std::string& restartHint = "R: nochmal");
 
-/// Pixel rectangle, (0,0) top left.
-struct HudRect {
-    float x = 0.f, y = 0.f, w = 0.f, h = 0.f;
-    bool contains(float px, float py) const noexcept { return px >= x && px < x + w && py >= y && py < y + h; }
-};
+using hud::HudRect;
 /// Where drawMenu puts the menu items (for mouse hover and clicks). GL-free.
 std::vector<HudRect> menuItemRects(const PlayMenu& menu, int width, int height, float scale);
 

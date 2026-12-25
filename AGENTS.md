@@ -4,6 +4,12 @@ Diese Datei gilt für jede KI, die an FuhGameEngine arbeitet: Claude, Codex/GPT,
 Copilot, Mistral, Cursor und andere. `CLAUDE.md`, `GEMINI.md` und
 `.github/copilot-instructions.md` verweisen nur hierher. Regeln bitte nur hier ändern.
 
+## Die Engine bleibt allgemein
+
+FuhGameEngine kennt kein einzelnes Spiel. **Bilder, Modelle, Schriften, Texte, Namen und Zahlen eines Spiels gehören in dessen Repo**, nie als
+fester Code hierher. Braucht ein Spiel etwas Neues, baue eine abstrakte Schnittstelle mit neutralem Standardwert, die auch andere Spiele und
+Anwendungen nutzen können, und dokumentiere sie in [Schnittstellen für Spiele](docs/concepts/spiel-schnittstellen.md).
+
 ## Komplexe Meshes: zuerst an CSG denken
 
 **FuhGLCore hat eine fertige CSG-Funktion** (Constructive Solid Geometry: Körper

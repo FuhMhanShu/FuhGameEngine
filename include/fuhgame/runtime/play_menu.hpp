@@ -26,7 +26,10 @@ const std::vector<std::string>& engineCredits();
 class PlayMenu {
 public:
     /// Start screen: "Spielen", "Weiterspielen" (the quick save, if any), "Beenden".
-    void openTitle(const std::string& gameName, bool canLoad);
+    /// `credits`: the game's own sources and licences, shown above those of the engine.
+    void openTitle(const std::string& gameName, bool canLoad, std::vector<std::string> credits = {});
+    /// All credit lines of the start screen, the engine's last.
+    std::vector<std::string> credits() const;
     /// Pause menu: "Weiter", "Speichern", "Laden", "Neu anfangen", "Beenden".
     void openPause(bool canLoad, bool canSave = true);
     void close() noexcept { screen_ = MenuScreen::None; notice_.clear(); }
@@ -52,6 +55,7 @@ public:
 private:
     MenuScreen screen_ = MenuScreen::None;
     std::string title_, notice_;
+    std::vector<std::string> credits_;
     std::vector<MenuItem> items_;
     int selected_ = 0;
 };

@@ -10,7 +10,14 @@ const std::vector<std::string>& engineCredits() {
     return lines;
 }
 
-void PlayMenu::openTitle(const std::string& gameName, bool canLoad) {
+std::vector<std::string> PlayMenu::credits() const {
+    auto all = credits_;
+    all.insert(all.end(), engineCredits().begin(), engineCredits().end());
+    return all;
+}
+
+void PlayMenu::openTitle(const std::string& gameName, bool canLoad, std::vector<std::string> credits) {
+    credits_ = std::move(credits);
     screen_ = MenuScreen::Title;
     title_ = gameName;
     notice_.clear();

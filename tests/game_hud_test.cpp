@@ -1,0 +1,75 @@
+#include <fuhgame/hud/game_hud.hpp>
+
+#include <cmath>
+#include <iostream>
+
+using namespace fuhgame::hud;
+
+int main() {
+    int failures = 0;
+    const auto check = [&](bool ok, const char* what) { if (!ok) { std::cerr << "FAIL " << what << '\n'; ++failures; } };
+    // Pictures: ink outside, colour inside, nothing around.
+    HudPainter painter(64);
+    painter.ellipse({.5f, .5f}, {.3f, .3f}, {1.f, 0.f, 0.f});
+    const auto picture = painter.picture("ball");
+    const auto at = [&](float x, float y) { return &picture.rgba[std::size_t(int(y * 64.f) * 64 + int(x * 64.f)) * 4]; };
+    check(picture.name == "ball" && picture.size == 64 && picture.rgba.size() == 64u * 64u * 4u, "picture size");
+    check(at(.5f, .5f)[0] > 200 && at(.5f, .5f)[3] == 255, "filled");
+    check(at(.815f, .5f)[0] < 60 && at(.815f, .5f)[3] > 200, "ink outline");
+    check(at(.05f, .05f)[3] == 0, "transparent around");
+    HudPainter roof(64);
+    roof.polygon({{.2f, .8f}, {.5f, .2f}, {.8f, .8f}}, {0.f, 1.f, 0.f});
+    const auto triangle = roof.picture("roof");
+    check(triangle.rgba[std::size_t(38 * 64 + 32) * 4 + 1] > 200 && triangle.rgba[std::size_t(14 * 64 + 12) * 4 + 3] == 0, "polygon");
+
+    const HudFont font = pixelHudFont();
+    check(font.valid() && !HudFont{}.valid(), "built-in font");
+    const char* const packed[] = {"//", "Dw=="};
+    check(unpackHudCoverage(packed, 2) == std::vector<unsigned char>{255, 255, 255, 0, 255, 0}, "unpack a font");
+    GameHud hud;
+    hud.stocks = {{"game.wood", 0, {{0, "one"}, {10, "few"}, {30, "pile"}}, ""}, {"", 4, {{0, "gold"}}, "/5"}};
+    hud.clock = HudClock{"sun", "Tag 1", "7 Uhr", 0.5f};
+    hud.corner = {{"night", "moon", "Nacht"}};
+    hud.modes = {{"build", "hammer", "Bauen", "B"}, {"hero", "sword", "Held", "H"}};
+    hud.info = HudInfo{"hammer", "Platz 1", "Wähle etwas aus", 0.5f, "5/10"};
+    for (int i = 0; i < 7; ++i) hud.actions.push_back({"card-" + std::to_string(i), "sword", "Karte"});
+    hud.actions[0].cost = {{"game.wood", "one", 12.0}, {"game.iron", "bar", 1.0}};
+    hud.actions[1].enabled = false;
+    resolveHud(hud, [](const std::string& id) { return id == "game.wood" ? std::optional<double>(12.0) : std::nullopt; });
+    check(hud.stocks[0].amount == 12.0 && hud.stocks[0].picture() == "few" && hud.stocks[1].amount == 4.0, "amounts choose the picture");
+    check(hud.actions[0].cost[0].enough && !hud.actions[0].cost[1].enough, "what one can afford");
+
+    for (const auto& [width, height] : {std::pair{960, 540}, {1920, 1080}, {1280, 1024}, {640, 480}, {2560, 1080}}) {
+        const auto layout = layoutGameHud(hud, font, width, height);
+        check(layout.actions.size() == 6, "at most six cards");
+        std::vector<HudRect> all = layout.actions;
+        for (const auto* list : {&layout.stocks, &layout.counters, &layout.corner}) all.insert(all.end(), list->begin(), list->end());
+        all.push_back(layout.info);
+        all.push_back(layout.clock);
+        for (std::size_t i = 0; i < all.size(); ++i) {
+            check(all[i].x >= 0.f && all[i].y >= 0.f && all[i].x + all[i].w <= float(width) + .5f && all[i].y + all[i].h <= float(height) + .5f, "inside the window");
+            for (std::size_t k = i + 1; k < all.size(); ++k)
+                check(all[i].x + all[i].w <= all[k].x || all[k].x + all[k].w <= all[i].x || all[i].y + all[i].h <= all[k].y || all[k].y + all[k].h <= all[i].y, "nothing overlaps");
+        }
+        const auto middle = [](const HudRect& r) { return std::pair{r.x + r.w * .5f, r.y + r.h * .5f}; };
+        const auto [x, y] = middle(layout.actions[2]);
+        const auto* hit = hudButtonAt(hud, layout, x, y);
+        check(hit && hit->id == "card-2" && hudCovers(hud, layout, x, y), "click on a card");
+        const auto [tx, ty] = middle(layout.modes[1]);
+        check(hudButtonAt(hud, layout, tx, ty) == &hud.modes[1], "click on a tab");
+        const auto [ix, iy] = middle(layout.info);
+        check(!hudButtonAt(hud, layout, ix, iy) && hudCovers(hud, layout, ix, iy), "panels keep clicks from the world");
+        check(!hudCovers(hud, layout, float(width) * .5f, float(height) * .5f), "the middle belongs to the world");
+    }
+    const auto normal = layoutGameHud(hud, font, 1920, 1080);
+    hud.style.size = 1.5f;
+    check(layoutGameHud(hud, font, 1920, 1080).info.w > normal.info.w * 1.4f, "style scales the layout");
+    check(hudButton(hud, "hero") == &hud.modes[1] && !hudButton(hud, "nobody"), "find by id");
+    check(font.textWidth("Holz", 20.f) > 20.f && std::fabs(font.textWidth("Holz", 40.f) - 2.f * font.textWidth("Holz", 20.f)) < 1e-3f, "text width scales");
+    check(font.textWidth("ä", 20.f) == font.textWidth("ä", 20.f) && font.textWidth("ä", 20.f) < font.textWidth("ää", 20.f) && font.textWidth("\xF0\x9F\x90\x84", 20.f) == font.textWidth("?", 20.f), "UTF-8");
+    const auto lines = font.wrap("Wähle etwas aus, es wird sofort gebaut.", 12.f, 100.f);
+    check(lines.size() >= 3, "wraps");
+    for (const auto& line : lines) check(font.textWidth(line, 12.f) <= 100.f, "lines fit");
+    std::cout << "game hud: " << (failures ? "failed" : "passed") << '\n';
+    return failures;
+}

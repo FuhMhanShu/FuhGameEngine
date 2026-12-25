@@ -117,6 +117,46 @@ Programme mit leerem Modul-Katalog. Sie lehnen unbekannte Modul-IDs ab,
 anstatt Code aus Projektdateien zu laden. Speichern und Laden gibt es im Player, sobald
 jedes Modul seinen Zustand mitnehmen kann (nächster Abschnitt); im Editor bleiben sie für native Module aus.
 
+
+### Gezeichnetes HUD
+
+`NativeModule::hud` beschreibt die Anzeige, der Player zeichnet sie (`<fuhgame/hud/game_hud.hpp>`): Vorräte mit Bildern, Uhr,
+Betriebsarten als Reiter, ein Feld für die Auswahl, bis zu sechs Karten, Warnung und Sprechblasen. Menü und Endmeldung sehen dann
+genauso aus. Alle Teile sind freiwillig. **Bilder, Schrift, Farben und Texte gehören dem Spiel**, die Engine bringt nur einen neutralen
+Stil und eine Pixelschrift mit.
+
+![Beispielmodul mit neutralem Stil](../images/tutorial/native-linked-player.png)
+
+```cpp
+module.hud = [](const entity::Registry& registry) {
+    hud::GameHud hud;
+    hud.stocks = {{"game.wood", 0, {{0, "wood-1"}, {10, "wood-2"}}, ""}}; // Wert aus game.json, das Bild wächst mit
+    hud.modes = {{"build", "hammer", "Bauen", "B"}, {"walk", "boot", "Laufen", "L"}};
+    hud.actions = {{"shed", "shed", "Schuppen", "", {{"game.wood", "wood-1", 12}}}};
+    hud.style.panel = {.99f, .94f, .82f, 1.f}; // eigener Stil
+    hud.damageNumbers = true;
+    return hud;
+};
+module.hudPictures = [] {
+    return std::vector{hud::HudPainter().capsule({.2f, .6f}, {.8f, .5f}, .15f, .15f, {.5f, .3f, .2f}).picture("wood-1")};
+};
+module.hudFont = mygame::font; // freiwillig, siehe unten
+```
+
+| Schnittstelle | Aufgabe |
+| --- | --- |
+| `hud::GameHud` | Inhalt, jeden Tick neu beschrieben |
+| `hud::HudStyle` | Farben, Kantenbreite, Ecken, Deckkraft, Schatten, Druckpunkte, Größe |
+| `hud::HudPicture`, `HudPainter` | Bilder: fertiges RGBA bis 128 Pixel oder im Code gemalt |
+| `hud::HudFont` | Schrift als ein Bild mit Maßen. `python3 tools/make_hud_font.py SCHRIFT.ttf font.hpp mygame "Lizenzzeile"` macht daraus einen Header für dein Spiel. Die Lizenz der Schrift gehört in dein Projekt |
+| `runtime::Command{"hud.<id>"}` | Ein Knopf wurde gedrückt. `engine.follow` ist belegt: Die Kamera folgt der Figur `runtime::Hero` |
+
+- Klicks auf die Anzeige erreichen die Welt nicht. Zu teure Karten zeigen den Preis in `danger` und bleiben klickbar, damit das Spiel antworten kann.
+- **Schadenszahlen** (`GameHud::damageNumbers`): Der Player erkennt Treffer daran, dass Leben sinkt (`runtime::DamageNumbers`); Waffen müssen nichts melden.
+  Stetiger Schaden wird zusammengezählt. `Obstacle::top` sagt, wie hoch die Zahl steht.
+- `readout` bleibt der Klartext für Protokoll, Tests und Editor. Der Editor zeichnet das HUD noch nicht.
+- Alles liegt in einer Textur und wird in einem Zug gezeichnet. Ein lauffähiges Beispiel ist `examples/package_consumer/desktop_module.cpp`.
+
 ## Zustand über Level und Spielstände
 
 ```cpp

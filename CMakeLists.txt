@@ -56,7 +56,7 @@ add_library(fuhgameengine STATIC src/version.cpp src/fixed_step_clock.cpp src/ra
     src/entity/registry.cpp src/entity/scene_binding.cpp src/entity/system_schedule.cpp
     src/physics/collision_world.cpp src/physics/triangle_bvh.cpp src/physics/chunk_collision.cpp src/physics/character_controller.cpp src/physics/dynamic_bodies.cpp src/physics/trigger_zones.cpp src/physics/world.cpp src/physics/static_world_bridge.cpp src/gameplay/third_person_camera.cpp src/gameplay/procedural_avatar.cpp src/gameplay/human_figures.cpp
     src/project/manifest.cpp src/project/component_schema.cpp src/project/native_modules.cpp src/project/prefab.cpp src/project/scene_prefab.cpp src/project/level.cpp src/project/level_landscape.cpp src/project/field_mesh.cpp src/project/simplify_plants.cpp src/project/level_scene.cpp src/project/level_world.cpp src/project/period_prop.cpp src/project/mesh_library.cpp src/project/model_cache.cpp src/project/project_template.cpp src/project/game_components.cpp src/project/level_logic.cpp src/project/project_export.cpp src/project/game_definition.cpp src/project/effect_definition.cpp src/project/effect_assets.cpp
-    src/runtime/game_logic.cpp src/runtime/play_hud.cpp src/runtime/play_menu.cpp src/runtime/save_game.cpp
+    src/runtime/game_logic.cpp src/runtime/play_hud.cpp src/hud/game_hud.cpp src/runtime/hud_renderer.cpp src/runtime/damage_numbers.cpp src/runtime/play_menu.cpp src/runtime/save_game.cpp
     src/runtime/npc_agents.cpp src/runtime/spawn.cpp src/runtime/combat.cpp src/runtime/hero.cpp src/runtime/roaming.cpp src/runtime/strategy_view.cpp src/runtime/module_scene.cpp src/runtime/obstacles.cpp src/runtime/module_bodies.cpp
     src/runtime/play_session.cpp src/runtime/play_objects.cpp src/runtime/play_audio.cpp src/runtime/effect_playback.cpp src/runtime/effect_pool.cpp src/runtime/effect_render_bridge.cpp src/runtime/effect_particle_renderer.cpp
     src/editor/session.cpp src/editor/effect_draft.cpp src/editor/effect_preview.cpp src/editor/mcp.cpp src/editor/geo_fetch.cpp src/editor/physics_debug.cpp
@@ -227,6 +227,12 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         add_executable(csg_mesh_test tests/csg_mesh_test.cpp)
         target_link_libraries(csg_mesh_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME render_csg_mesh COMMAND csg_mesh_test)
+        add_executable(game_hud_test tests/game_hud_test.cpp)
+        target_link_libraries(game_hud_test PRIVATE FuhGameEngine::fuhgameengine)
+        add_test(NAME runtime_game_hud COMMAND game_hud_test)
+        add_executable(damage_numbers_test tests/damage_numbers_test.cpp)
+        target_link_libraries(damage_numbers_test PRIVATE FuhGameEngine::fuhgameengine)
+        add_test(NAME runtime_damage_numbers COMMAND damage_numbers_test)
         add_executable(roaming_test tests/roaming_test.cpp)
         target_link_libraries(roaming_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME gameplay_roaming COMMAND roaming_test)
@@ -368,6 +374,6 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         target_link_libraries(sound_import_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME audio_sound_import COMMAND sound_import_test "${CMAKE_CURRENT_SOURCE_DIR}/examples/editor_demo")
         set_tests_properties(editor_module_scene editor_gizmo editor_camera editor_style editor_window editor_session headless_application gameplay_fixed_step gameplay_random_stream engine_configuration
-            entity_registry entity_scene_binding entity_system_schedule physics_character_controller physics_chunk_collision physics_dynamic_bodies physics_world physics_joints gameplay_procedural_avatar render_csg_mesh project_mesh_library project_model_cache gameplay_roaming project_manifest project_prefab project_native_modules runtime_native_module_host project_scene_prefab project_level audio_system audio_world_soundscape audio_world_bridge audio_world_ambience audio_sound_import PROPERTIES LABELS unit)
+            entity_registry entity_scene_binding entity_system_schedule physics_character_controller physics_chunk_collision physics_dynamic_bodies physics_world physics_joints gameplay_procedural_avatar render_csg_mesh project_mesh_library project_model_cache gameplay_roaming runtime_game_hud runtime_damage_numbers project_manifest project_prefab project_native_modules runtime_native_module_host project_scene_prefab project_level audio_system audio_world_soundscape audio_world_bridge audio_world_ambience audio_sound_import PROPERTIES LABELS unit)
     endif()
 endif()

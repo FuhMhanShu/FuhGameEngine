@@ -47,6 +47,7 @@ Ab Manifest v2 gibt es zwei optionale Felder:
 | `variables`, `timers` | spielweite Werte und Timer; Felder wie im Level |
 | `items` | Gegenstände: `id`, `label`, `initial` (Startanzahl), `max` (1 … 1 000 000, Standard 99), `hud` (anzeigen, sobald man einen hat, Standard true), `usable` (bekommt eine Taste 1–9) |
 | `rules` | spielweite Regeln, Format wie im Level; sie laufen in jedem Level |
+| `credits` | Quellen und Lizenzen für den Startbildschirm, höchstens 8 Zeilen mit je 120 Byte. Sie stehen dort über denen der Engine |
 | `keepLevels` | `true`: ein verlassenes Level geht beim nächsten Besuch weiter, wo es war (Werte, Timer, gelaufene Regeln, Verstecktes). `false` (Standard): jeder Besuch beginnt das Level frisch |
 
 **Namen.** Spielweite Werte und Timer heißen in **jeder** Regel `game.<id>`, also auch in
