@@ -726,11 +726,11 @@ bool NpcAgents::walk(Agent& agent, const physics::CollisionWorld& collision, Vec
         // The final point is the goal itself, but never closer than `stop`.
         const bool last = agent.next + 1 == agent.path.size();
         if (agent.space > 0.f && agent.next > 0 && agent.block.empty() && (!last || agent.routeLeg + 1 < agent.route.size())) {
-            // Each of a crowd keeps to its own lane beside the shortest way, as far as there is room.
-            const float share = 0.61803399f * float(&agent - agents_.data()), lane = 3.f * agent.space * (2.f * (share - std::floor(share)) - 1.f);
+            // Each of a crowd keeps to its own lane beside the shortest way, as far as there is room. Who walks alone stays on the way.
+            const float share = 0.61803399f * float(&agent - agents_.data()), lane = agent.crowded * 3.f * agent.space * (2.f * (share - std::floor(share)) - 1.f);
             const Vec3 along = target - agent.path[agent.next - 1];
             const float far = std::hypot(along.x, along.z);
-            if (far > 1.f)
+            if (far > 1.f && std::abs(lane) > 0.1f)
                 for (const float part : {1.f, 0.5f}) {
                     const Vec3 beside = target + Vec3{-along.z, 0.f, along.x} * (part * lane / far);
                     if (!grid_.clearLine(target, beside) || !grid_.clearLine(agent.feet, beside)) continue;
@@ -795,12 +795,13 @@ void NpcAgents::crowd() {
             const float far = std::hypot(ahead.x, ahead.z);
             ahead = far > 1e-4f ? ahead * (1.f / far) : Vec3{};
         }
-        int row = 0;
+        int row = 0, company = 0;
         for (int side = -1; side <= 1; ++side) {
             // The three squares of a column lie next to each other in the sorted list.
             const auto first = square(agent.feet.x + float(side) * widest, agent.feet.z - widest), last = square(agent.feet.x + float(side) * widest, agent.feet.z + widest);
             for (auto it = std::lower_bound(cells_.begin(), cells_.end(), std::make_pair(first, std::uint32_t(0))); it != cells_.end() && it->first <= last; ++it) {
                 if (it->second == at) continue;
+                ++company;
                 const auto& other = agents_[it->second];
                 const float room = 0.5f * (agent.space + other.space);
                 Vec3 away{agent.feet.x - other.feet.x, 0.f, agent.feet.z - other.feet.z};
@@ -820,6 +821,7 @@ void NpcAgents::crowd() {
             }
         }
         rows[at] = row > 40 ? 0 : row;
+        agent.crowded += 0.03f * (std::min(1.f, float(company) / 3.f) - agent.crowded);
     }
     for (std::size_t i = 0; i < agents_.size(); ++i) agents_[i].queued = rows[i];
 }

@@ -105,6 +105,7 @@ int main() {
         const auto wide = run(1.f, 40, 600, false, home, striking);
         std::cout << "crowd: " << closest(wide) << " m apart, " << width(wide) << " m wide\n";
         check(closest(wide) > 0.6f && width(wide) > 3.f, "a crowd keeps its distance and spreads");
+        check(width(run(1.f, 1, 300, false, home, striking)) < 0.01f, "who walks alone stays on the way");
         run(1.f, 40, 60 * 60, false, home, striking);
         check(home == 40, "all of them arrive");
         const auto queue = run(1.f, 400, 60 * 30, true, home, striking);

@@ -219,7 +219,8 @@ Ohne Angabe laufen Figuren durcheinander hindurch, alle auf demselben kürzesten
 macht aus ihnen eine Menge:
 
 - **Abstand:** Wer sich zu nahe kommt, weicht aus, höchstens mit 80 % des eigenen Tempos und nur dorthin, wo der Weg frei bleibt.
-- **Bahnen:** Jede Figur hält ihre eigene Bahn neben dem kürzesten Weg, bis zu 3 × `space` weit. So füllt die Menge eine breite Straße.
+- **Bahnen:** Im Gedränge hält jede Figur ihre eigene Bahn neben dem kürzesten Weg, bis zu 3 × `space` weit. So füllt die Menge eine breite
+  Straße. Wer allein geht, bleibt auf dem kürzesten Weg.
 - **Stau:** Vor einem Hindernis, das eingeschlagen werden muss, schlagen nur die vorne zu. Die anderen warten in Reihen dahinter.
 - **Start:** Wer am selben Punkt erscheint, bekommt einen eigenen Platz daneben.
 

@@ -162,6 +162,7 @@ public:
         float hunt = 0.f;                   ///< see SpawnRequest
         float space = 0.f;                  ///< see SpawnRequest
         fuhgl::math::Vec3 push{};           ///< crowd: metres to give way this tick
+        float crowded = 0.f;                ///< crowd: 0 = alone, 1 = in the thick of it; changes slowly
         int queued = 0;                     ///< crowd: waits this many rows behind one that strikes the same obstacle
         std::string block;                  ///< obstacle in the way that has to be broken
         bool striking = false;              ///< stands at `block` and hits it
