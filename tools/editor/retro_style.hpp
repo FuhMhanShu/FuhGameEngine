@@ -330,12 +330,14 @@ private:
         explicit Arrange(ToolBox& owner) : box(owner) {}
         void arrange(ui::Container&, ui::Rect area) override {
             const std::size_t n = box.pages_.size();
-            const float headers = float(n) * (box.headerHeight + box.spacing);
+            // In a low window the headers get slimmer, so that the open page keeps room for its lists.
+            const float slim = std::clamp(area.h * .4f / float(std::max<std::size_t>(n, 1)) - box.spacing, 18.f, box.headerHeight);
+            const float headers = float(n) * (slim + box.spacing);
             const float pageHeight = std::max(0.f, area.h - headers);
             float y = 0.f;
             for (std::size_t i = 0; i < n; ++i) {
-                box.pages_[i].header->rect = {0.f, y, area.w, box.headerHeight};
-                y += box.headerHeight + box.spacing;
+                box.pages_[i].header->rect = {0.f, y, area.w, slim};
+                y += slim + box.spacing;
                 if (int(i) == box.current_) {
                     box.pages_[i].area->rect = {0.f, y, area.w, pageHeight};
                     y += pageHeight;
