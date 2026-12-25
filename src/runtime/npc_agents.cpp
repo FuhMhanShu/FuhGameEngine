@@ -754,8 +754,12 @@ void NpcAgents::tick(const physics::CollisionWorld& collision, Vec3 player, floa
         if (agent.hunt > 0.f && agent.route.empty()) {
             const bool after = hasPrey_ && flatDistance(agent.feet, prey_) <= agent.hunt && flatDistance(agent.home, prey_) <= 2.f * agent.hunt;
             agent.mode = after ? NpcMode::Chase : NpcMode::Return;
-            walk(agent, collision, after ? prey_ : agent.home, after ? 0.9f : 0.3f, seconds);
-            if (after && flatDistance(agent.feet, prey_) <= 1.1f) {
+            // Each has its own place around him, so that a group surrounds him instead of standing on one spot.
+            const float side = 2.4f * float(&agent - agents_.data());
+            const fuhgl::math::Vec3 beside{prey_.x + 0.9f * std::sin(side), prey_.y, prey_.z + 0.9f * std::cos(side)};
+            const bool close = after && flatDistance(agent.feet, prey_) <= 1.15f;
+            walk(agent, collision, after ? beside : agent.home, after ? 0.15f : 0.3f, seconds);
+            if (close) {
                 agent.striking = true;
                 agent.yaw = std::atan2(agent.feet.x - prey_.x, agent.feet.z - prey_.z);
             }

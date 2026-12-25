@@ -134,6 +134,10 @@ int main() {
     live(400);
     check(npcs.agent(lair).striking && hero().health < 10.f && from(hero().feet) < 1.3f, "hunts him");
     hero().health = 1000.f;
+    const auto second = foe("lair-b", {5.f, 0.f, 0.f}, 1000.f, 1.f);
+    npcs.setHunt(second, 6.f);
+    live(400);
+    check(npcs.agent(second).striking && from(npcs.agent(second).feet) > 0.8f, "a second one stands beside, not on the same spot");
     runtime::sendTo(hero(), Vec3{-12.f, 0.f, 0.f});
     live(600);
     check(from({4.f, 0.f, 0.f}) < 0.6f && !npcs.agent(lair).striking, "returns to its place");
