@@ -33,7 +33,13 @@ struct LevelPath {
 struct LevelScenery {
     std::string model;                ///< `runtime::Model` of a native module or mesh of the project
     double x = 0, z = 0, turn = 0;    ///< world units, degrees
-    bool operator==(const LevelScenery& o) const noexcept { return model == o.model && x == o.x && z == o.z && turn == o.turn; }
+    double roam = 0;                  ///< strolls this many metres around its place, 0..80 (runtime::Roamer)
+    double speed = 1;                 ///< m/s, 0.1..8
+    std::string walk;                 ///< model while it walks; empty = the same
+    bool dayOnly = false;             ///< "day": goes home at dusk
+    bool operator==(const LevelScenery& o) const noexcept {
+        return model == o.model && x == o.x && z == o.z && turn == o.turn && roam == o.roam && speed == o.speed && walk == o.walk && dayOnly == o.dayOnly;
+    }
 };
 
 /// How densely a geo world is planted and what lives in it. Optional member "landscape" of a

@@ -315,7 +315,7 @@ Texturen, kein Wind). Fehlende Felder bekommen den Standardwert.
 | `grass` | Grasbüschel rund um die Platzierungen, nur Bild „high“, 0–200000 | 40000 |
 | `clearRadius` | so weit bleiben Platzierungen frei von Pflanzen und Steinen | 6 |
 | `wind`, `windDirection` | m/s und Grad, wohin er weht (0 = +Z). Regen verstärkt ihn | 4, 45 |
-| `life` | Vögel, Insekten, treibende Blätter; nachts Glühwürmchen | `true` |
+| `life` | Vögel (auch drei Schwärme über den Platzierungen), Insekten, treibende Blätter; nachts Glühwürmchen | `true` |
 
 | `colour` | Stärke aller Farben im Bild „high“, 0,5–2 | 1 |
 | `mood` | eigener Nachbearbeitungsschritt im Bild „high“, 0–1: Bodennebel, Farben nach Tageszeit, schärferes Relief, dunklere Ecken | 0 |
@@ -337,6 +337,18 @@ Texturen, kein Wind). Fehlende Felder bekommen den Standardwert.
 - **Feldwege:** folgen dem Gelände, mit runden Kurven, zwei Radspuren und Gras in der Mitte. Auch auf grauem oder braunem Boden bleiben die Spuren erdfarben. Nur Bild, kein Weg für NPCs.
 - **Kulisse:** Modelle eines Spielmoduls oder aus der Mesh-Bibliothek. Sie stehen von selbst auf dem Boden, mehrere Bilder laufen
   in einer Schleife. Anders als Platzierungen haben sie keine Kollision und verändern die Wege der NPCs nicht.
+- **Kulisse, die umhergeht** (`runtime::Roamer`, `<fuhgame/runtime/roaming.hpp>`): für Vieh, Hunde, Dorfbewohner.
+  `{"model": "cow", "x": 10, "z": 5, "turn": 0, "roam": 6, "speed": 0.6, "walk": "cow-walk", "day": true}`
+
+  | Feld | Bedeutung | Standard |
+  | --- | --- | --- |
+  | `roam` | Umkreis in Metern, 0–80; 0 = steht still | 0 |
+  | `speed` | m/s, 0,1–8 | 1 |
+  | `walk` | Modell beim Gehen; seine Schrittlänge (`Model::stride`) bestimmt das Tempo der Bilder | wie `model` |
+  | `day` | geht in der Dämmerung heim und kommt morgens wieder; ohne `day` bleibt es nachts stehen | `false` |
+
+  Modelle blicken nach +Z. Häuser und Wasser meidet sie, andere Kulisse (Zäune!) nicht: Dort den Umkreis klein halten.
+  Spielregeln, Gegner und Spielstand sehen sie nicht. Weiter als 170 m von der Kamera wird sie nicht gezeichnet.
 - Auf beiden wachsen keine Bäume und kein Gras. Der Player zeigt sie; in der 3D-Ansicht des Editors fehlen sie noch.
 
 Alles kommt aus FuhGlGraphics (`VegetationWind`, `AmbientLifeSystem`, `scatterGrass`,
@@ -352,7 +364,8 @@ Alles kommt aus FuhGlGraphics (`VegetationWind`, `AmbientLifeSystem`, `scatterGr
 - **Straßen, Brücken, Wasser, Licht** gehören dazu (`tools/player/town_look.hpp`):
   - Straßen bekommen helles Natursteinpflaster mit unregelmäßigem Rand (`medieval`), Asphalt (`modern`) oder Platten (`antique`), Feldwege
     Schotter. Steinbrücken haben eine gepflasterte Fahrbahn und Mauerwerk.
-  - Flüsse und Seen aus OSM sind sichtbar: „high“ mit Strömung und Spiegelung, „standard“ als Fläche.
+  - Flüsse und Seen aus OSM sind sichtbar: „high“ mit Strömung und Spiegelung, „standard“ als Fläche. In beiden treiben
+    Schaumstreifen flussabwärts.
     Lange, schmale Wasserflächen vorher in einen Flusslauf umwandeln, sonst liegen sie flach wie ein See
     (Beispiel: `tools/crop_geo.py` in FuhTowerDefense).
   - In der Dämmerung sinkt die Sonne und wird orange, nachts scheint ein bläulicher Mond. Knapp ein

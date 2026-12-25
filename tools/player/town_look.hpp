@@ -8,6 +8,8 @@
 #include <fuhgl/render/light.hpp>
 
 #include <deque>
+#include <map>
+#include <utility>
 #include <functional>
 #include <vector>
 
@@ -34,6 +36,8 @@ class TownWater {
 public:
     TownWater(const fuhglgraphics::procedural::GeneratedWorld& world, fuhglgraphics::scene::Node& parent, bool high);
     void update(float seconds, float rain);
+    /// Once per frame: rebuilds the small mesh of the drifting foam.
+    void draw();
     /// Shows the water where the ground is loaded; elsewhere it would hang in the air.
     void sync(const physics::StreamedScene& chunks);
 
@@ -45,6 +49,16 @@ private:
         fuhglgraphics::scene::FlowWaterComponent* flowing = nullptr;
         fuhglgraphics::scene::MeshEntry* plain = nullptr;
     };
+    /// Streaks of foam drifting downstream: they show the current from far above, and in "standard" as well.
+    struct Streak { fuhgl::math::Vec3 at; float age = 0.f, life = 1.f; };
+    struct Flow { fuhgl::math::Vec3 velocity; float height = 0.f; };
+    const Flow* flowAt(float x, float z) const;
+    std::map<std::pair<int, int>, Flow> flow_; ///< per square of `flowCell` metres of a river
+    std::vector<std::pair<int, int>> springs_;
+    std::vector<Streak> streaks_;
+    fuhgl::render::Mesh streakMesh_;
+    fuhglgraphics::scene::MeshEntry* streakEntry_ = nullptr;
+    unsigned random_ = 1;
     std::deque<Tile> tiles_; ///< deque: the scene keeps the mesh addresses
     std::size_t revision_ = 0;
 };
