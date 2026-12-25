@@ -42,6 +42,17 @@ struct LevelScenery {
     }
 };
 
+/// Birds circling over a place, by day and not in heavy rain. The world generator adds its own over lakes and woods.
+struct LevelFlock {
+    double x = 0, z = 0, height = 25;  ///< centre, metres above the ground 3..200
+    double radius = 25;                ///< 5..200
+    int count = 12;                    ///< 1..60
+    double size = 1;                   ///< larger than life for a camera far away, 0.3..5
+    bool operator==(const LevelFlock& o) const noexcept {
+        return x == o.x && z == o.z && height == o.height && radius == o.radius && count == o.count && size == o.size;
+    }
+};
+
 /// How densely a geo world is planted and what lives in it. Optional member "landscape" of a
 /// geo "world"; absent = the sparse defaults of the world generator, no textures, no life.
 struct LevelLandscape {
@@ -61,11 +72,12 @@ struct LevelLandscape {
     std::vector<LevelField> fields;     ///< at most 128
     std::vector<LevelPath> paths;       ///< at most 128
     std::vector<LevelScenery> scenery;  ///< at most 1024
+    std::vector<LevelFlock> flocks;     ///< at most 16
     bool valid() const noexcept;
     bool operator==(const LevelLandscape& o) const noexcept {
         return era == o.era && trees == o.trees && bushes == o.bushes && treeSpacing == o.treeSpacing && treeSize == o.treeSize &&
                variants == o.variants && grass == o.grass && clearRadius == o.clearRadius && wind == o.wind &&
-               windDirection == o.windDirection && life == o.life && colour == o.colour && mood == o.mood && fields == o.fields && paths == o.paths && scenery == o.scenery;
+               windDirection == o.windDirection && life == o.life && colour == o.colour && mood == o.mood && fields == o.fields && paths == o.paths && scenery == o.scenery && flocks == o.flocks;
     }
 };
 

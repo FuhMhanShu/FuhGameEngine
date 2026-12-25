@@ -16,7 +16,7 @@
 
 namespace fuhgame::runtime {
 
-/// An NPC that throws at obstacles marked with `Obstacle::target` (towers). It stands still while
+/// An NPC that throws at obstacles marked with `Obstacle::target` (e.g. towers). It stands still while
 /// one is in range and walks on when it is gone.
 struct RangedAttack {
     float range = 0.f;    ///< metres on the ground; 0 = none
@@ -131,6 +131,7 @@ struct Obstacle {
     bool target = false;    ///< NPCs with a `RangedAttack` throw at it while it has health
     float gap = 0.f;        ///< half width of a free passage in its middle, e.g. an open gate
     float friendGap = 0.f;  ///< the same for a `Hero` only: he slips through a closed gate
+    float top = 2.5f;       ///< metres above the placement where its damage is shown
 };
 
 /// Created by the host before the first tick (and before NativeState::load).

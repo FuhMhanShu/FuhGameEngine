@@ -84,7 +84,7 @@ bool NativeModuleCatalog::activate(const Manifest& manifest, ComponentSchemas& s
         candidate.ids_.push_back(id);
         if (module->second.state.save && module->second.state.load) candidate.states_[id] = module->second.state;
         candidate.openDoors_ = candidate.openDoors_ || module->second.openDoors;
-        if (module->second.hud && !candidate.readHud_) { candidate.readHud_ = module->second.hud; candidate.hudPictures_ = module->second.hudPictures; }
+        if (module->second.hud && !candidate.readHud_) { candidate.readHud_ = module->second.hud; candidate.hudPictures_ = module->second.hudPictures; candidate.hudFont_ = module->second.hudFont; }
         if (module->second.readout) candidate.readouts_.emplace_back(id, module->second.readout);
     }
     schemas = std::move(candidateSchemas);

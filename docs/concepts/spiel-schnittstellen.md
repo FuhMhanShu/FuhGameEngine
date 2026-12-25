@@ -1,0 +1,45 @@
+# Schnittstellen für Spiele
+
+FuhGameEngine bleibt allgemein. Ein Spiel liefert Regeln, Bilder, Modelle, Texte und Zahlen; die Engine kennt nur die Form.
+Diese Seite sagt, was wohin gehört, und zeigt, was es schon gibt.
+
+## Was gehört wohin?
+
+| In die Engine | Ins Spiel |
+| --- | --- |
+| „Eine Figur läuft auf Klick, kämpft und wird verletzt“ | Name, Modell, Werte, Skills des Helden |
+| „Ein Knopf mit Bild und Preis“ | Bild, Text, Farbe, Schrift, was der Knopf tut |
+| „Ein Hindernis hat Leben und kann brechen“ | Zaun, Palisade, Preis, Ausbaustufen |
+| „Kulisse geht umher, Vögel kreisen“ | Kuh, Dorfbewohner, wo und wie viele |
+| Rechnen, Zeichnen, Laden, Prüfen | Balancing, Story, Orte, Lizenzhinweise |
+
+Drei Fragen vor jeder Änderung an der Engine:
+
+1. Könnte ein ganz anderes Spiel, etwa ein Aufbauspiel oder ein Rennspiel, das brauchen? Sonst gehört es ins Spiel.
+2. Steht dort ein Name, ein Bild, ein Text, eine Schrift oder eine Zahl, die nur für ein Spiel passt? Dann wird daraus ein Feld mit neutralem Standardwert.
+3. Funktioniert es auch, wenn das Spiel nichts angibt?
+
+## Was gibt es?
+
+Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile und Einzelheiten stehen in der verlinkten Seite.
+
+| Schnittstelle | Wofür | Beispiele aus verschiedenen Spielen |
+| --- | --- | --- |
+| `NativeModule::models`, `runtime::Prop` | eigene Modelle an Platzierungen, Bild für Bild | Kiste öffnen, Ampel schalten |
+| `NativeModule::hud`, `hudPictures`, `hudFont` | [gezeichnete Anzeige](native-modules.md#gezeichnetes-hud) mit eigenem Stil | Rohstoffe, Rundenzeit, Werkzeugleiste |
+| `runtime::DamageNumbers` | Zahlen über Getroffenen | Kampf, Punkte beim Flipper |
+| `runtime::StrategyView`, `PickTarget`, `Picked` | freie Kamera und Klicks in die Welt; `active` schaltet Ziele zu und ab | Bauplätze, Haltestellen |
+| `runtime::Hero` | Figur auf Klick steuern | Held, Kurier, Roboter |
+| `runtime::SpawnRequest`, `Arrived`, `ChangeRequest` | NPCs zur Laufzeit schicken | Gegner, Kunden, Verkehr |
+| `runtime::Attacker`, `Obstacle`, `Body`, `Swing`, `Blast`, `Sensor` | Schießen, Sperren, rollende Körper, Kettenreaktionen | Turm, Tor, Bowlingkugel |
+| `runtime::SpendRequest`, `VariableRequest` | mit Regelwerten bezahlen und belohnen | Laden, Bauen |
+| `runtime::Daylight`, `Lamp` | Tageszeit, Wetter, Lichter | Nachtphase, Leuchtturm |
+| `landscape.scenery` mit `roam` (`runtime::Roamer`) | [Kulisse, die umhergeht](levels.md#landschaft-pflanzen-wind-tiere-epoche) | Vieh, Passanten, Wachroboter |
+| `landscape.flocks` | [Vogelschwärme](levels.md#landschaft-pflanzen-wind-tiere-epoche) mit Ort, Höhe, Größe | Möwen am Hafen |
+| `credits` in `game.json` | [Quellen und Lizenzen](game-world.md) auf dem Startbildschirm | Karten, Musik, Schriften |
+| `NativeModule::state`, `TravelRequest` | [Zustand über Level und Spielstände](native-modules.md#zustand-über-level-und-spielstände) | Reise, Hub-Level |
+
+## Herkunft
+
+Viele dieser Teile sind mit [FuhTowerDefense](https://github.com/FuhMhanShu/FuhTowerDefense) entstanden. Dessen Bilder, Schrift, Farben und Figuren liegen
+im Spiel, nicht hier. Ein Beispiel ohne Bezug dazu ist `examples/package_consumer/desktop_module.cpp`.

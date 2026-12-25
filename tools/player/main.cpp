@@ -25,7 +25,7 @@
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgame/gameplay/human_figures.hpp>
 #include <fuhgame/project/project_export.hpp>
-#include <fuhgame/runtime/comic_hud.hpp>
+#include <fuhgame/runtime/hud_renderer.hpp>
 #include <fuhgame/runtime/damage_numbers.hpp>
 #include <fuhgame/runtime/play_hud.hpp>
 #include <fuhgame/runtime/combat.hpp>
@@ -835,7 +835,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         registry.emplace<runtime::Picked>(registry.create(), std::move(picked));
         paintTargets();
     };
-    // Damage pops up above whom it hit: NPCs, the hero, towers and walls.
+    // Damage pops up above whom it hit: NPCs, the hero, obstacles with health.
     runtime::DamageNumbers damageNumbers;
     const auto watchDamage = [&](float seconds) {
         if (!nativeModules.hud() || !nativeModules.hud()->damageNumbers) return;
@@ -846,10 +846,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (const auto* hero = heroOf(); hero && hero->placed) damageNumbers.watch("hero", hero->health, hero->feet + Vec3{0.f, 2.1f, 0.f}, true);
         registry.each<runtime::Obstacle>([&](entity::Entity, runtime::Obstacle& obstacle) {
             const auto anchor = anchors.find(obstacle.at);
-            if (anchor != anchors.end()) damageNumbers.watch("at " + obstacle.at, obstacle.health, anchor->second + Vec3{0.f, obstacle.target ? 7.f : 3.2f, 0.f}, true);
+            if (anchor != anchors.end()) damageNumbers.watch("at " + obstacle.at, obstacle.health, anchor->second + Vec3{0.f, obstacle.top, 0.f}, true);
         });
         damageNumbers.step(seconds);
     };
+    runtime::HudRenderer hudRenderer; ///< created with the renderer
     // The module's drawn HUD: buttons answer before the world does.
     const auto pressHud = [&](const std::string& id) {
         if (id == "engine.follow") followHero = !followHero;
@@ -857,7 +858,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     };
     const auto clickHud = [&](double x, double y) { // window coordinates
         if (!nativeModules.hud() || window.width() <= 0 || window.height() <= 0) return false;
-        const auto layout = hud::layoutGameHud(*nativeModules.hud(), window.framebufferWidth(), window.framebufferHeight());
+        const auto layout = hud::layoutGameHud(*nativeModules.hud(), hudRenderer.font(), window.framebufferWidth(), window.framebufferHeight());
         const float px = float(x) * float(window.framebufferWidth()) / float(window.width()), py = float(y) * float(window.framebufferHeight()) / float(window.height());
         const auto* button = hud::hudButtonAt(*nativeModules.hud(), layout, px, py);
         if (button && button->enabled) pressHud(std::string(button->id));
@@ -883,7 +884,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     window.setMouseButtonCallback([&](fuhgl::MouseButton button, fuhgl::Action action) {
         if (!menu.open()) {
             if (button == fuhgl::MouseButton::Right) turning = action != fuhgl::Action::Release;
-            if (strategic() && button == fuhgl::MouseButton::Left && action == fuhgl::Action::Press && clickHud(cursorX, cursorY)) return;
+            if (button == fuhgl::MouseButton::Left && action == fuhgl::Action::Press && clickHud(cursorX, cursorY)) return;
             if (!strategic()) camera.onMouseButton(button, action);
             else if (button == fuhgl::MouseButton::Left && action == fuhgl::Action::Press && window.width() > 0 && window.height() > 0)
                 click(float(cursorX) / float(window.width()), float(cursorY) / float(window.height()),
@@ -1163,8 +1164,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (!spawns.empty() || !despawns.empty()) refreshHidden();
     };
     // TD-05: attackers are tall cylinders; a hit flashes at the target for a few ticks.
-    struct TowerLook { std::string model, turret; scene::Node* node = nullptr; fuhgl::render::Mesh plain; };
-    std::map<std::string, TowerLook> towers;
+    struct AttackerLook { std::string model, turret; scene::Node* node = nullptr; fuhgl::render::Mesh plain; };
+    std::map<std::string, AttackerLook> attackerLooks;
     struct Flight { scene::Node* node; scene::MeshEntry* entry; };
     std::vector<Flight> flights; // projectiles, reused
     std::vector<runtime::Impact> impacts;
@@ -1211,7 +1212,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     const runtime::GroundAt groundAt = [&](float x, float z) { return world.heightAt(x, z); };
     const runtime::WayFree wayFree = [&](const Vec3& from, const Vec3& to) {
         const float metres = std::hypot(to.x - from.x, to.z - from.z);
-        bool blocked = false; // towers and walls the game built
+        bool blocked = false; // what the game built
         registry.each<runtime::Obstacle>([&](entity::Entity, runtime::Obstacle& obstacle) {
             const auto anchor = anchors.find(obstacle.at);
             if (blocked || anchor == anchors.end() || metres < 1e-3f) return;
@@ -1396,24 +1397,24 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         registry.each<runtime::Attacker>([&](entity::Entity, runtime::Attacker& attacker) {
             standing.insert(attacker.at);
             Vec3 at;
-            auto drawn = towers.find(attacker.at);
-            if (drawn != towers.end() && drawn->second.model == attacker.model && drawn->second.turret == attacker.turret) return;
+            auto drawn = attackerLooks.find(attacker.at);
+            if (drawn != attackerLooks.end() && drawn->second.model == attacker.model && drawn->second.turret == attacker.turret) return;
             if (!locate(attacker.at, at)) return;
             auto turned = fromAxisAngle(0.f, {0.f, 1.f, 0.f});
-            if (drawn != towers.end()) { // e.g. an upgraded tower; the turret keeps its direction
+            if (drawn != attackerLooks.end()) { // e.g. an upgraded tower; the turret keeps its direction
                 graph.root().removeChild(drawn->second.node);
                 if (const auto top = turrets.find(attacker.at); top != turrets.end()) {
                     turned = top->second.node->rotation;
                     graph.root().removeChild(top->second.node);
                     turrets.erase(top);
                 }
-                towers.erase(drawn);
+                attackerLooks.erase(drawn);
             }
-            auto& look = towers[attacker.at];
+            auto& look = attackerLooks[attacker.at];
             look.model = attacker.model;
             look.turret = attacker.turret;
             if (auto* own = modelNamed(attacker.model)) {
-                auto& node = graph.root().createChild("tower");
+                auto& node = graph.root().createChild("attacker");
                 look.node = &node;
                 node.translation = at;
                 auto& component = node.attach<scene::MeshComponent>();
@@ -1433,19 +1434,19 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             body.halfExtents = {1.2f, 3.f, 1.2f};
             auto& mesh = look.plain;
             mesh.setMeshData(runtime::PlayObjects::bodyMesh(body, {0.55f, 0.55f, 0.6f}));
-            auto& node = graph.root().createChild("tower");
+            auto& node = graph.root().createChild("attacker");
             look.node = &node;
             node.translation = at + Vec3{0.f, 3.f, 0.f};
             node.attach<scene::MeshComponent>().addMesh(&mesh);
         });
-        for (auto tower = towers.begin(); tower != towers.end();) { // destroyed ones
+        for (auto tower = attackerLooks.begin(); tower != attackerLooks.end();) { // destroyed ones
             if (standing.count(tower->first)) { ++tower; continue; }
             graph.root().removeChild(tower->second.node);
             if (const auto top = turrets.find(tower->first); top != turrets.end()) {
                 graph.root().removeChild(top->second.node);
                 turrets.erase(top);
             }
-            tower = towers.erase(tower);
+            tower = attackerLooks.erase(tower);
         }
         std::size_t thrown = 0;
         bool loud = false; // a blast
@@ -1737,8 +1738,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     }
     const auto sceneLights = renderer.lights(); // stable base; VFX lights never accumulate
     runtime::PlayHud hud;
-    runtime::ComicHud comicHud;
-    if (nativeModules.hud() && !comicHud.create(nativeModules.hudPictures())) { std::cerr << "Cannot create the drawn HUD\n"; return 1; }
+    if (nativeModules.hud() && !hudRenderer.create(nativeModules.hudPictures(), nativeModules.hudFont())) { std::cerr << "Cannot create the drawn HUD\n"; return 1; }
     if (!hud.create()) { std::cerr << "Cannot create the HUD\n"; return 1; }
     DepthProbe probe;
     if (once && !probe.create(pictureWidth, pictureHeight)) return 1;
@@ -1845,10 +1845,14 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 for (auto& button : drawn.actions) if (button.id == "engine.follow") button.chosen = followHero;
                 const float sx = window.width() > 0 ? float(width) / float(window.width()) : 1.f, sy = window.height() > 0 ? float(height) / float(window.height()) : 1.f;
                 std::vector<runtime::HudNumber> numbers;
-                if (strategic())
+                {
+                    const auto toScreen = shown.projection(float(width) / float(height)) * shown.view();
                     for (const auto& n : damageNumbers.numbers()) {
+                        const auto on = toScreen * fuhgl::math::Vec4{n.at.x, n.at.y, n.at.z, 1.f};
+                        if (on.w <= 0.1f) continue; // behind the camera
                         runtime::HudNumber shownNumber;
-                        if (!strategy.project(n.at, float(width) / float(height), shownNumber.x, shownNumber.y)) continue;
+                        shownNumber.x = 0.5f + 0.5f * on.x / on.w;
+                        shownNumber.y = 0.5f - 0.5f * on.y / on.w;
                         shownNumber.text = runtime::DamageNumbers::text(n.amount);
                         shownNumber.age = n.age / runtime::DamageNumbers::life;
                         shownNumber.size = 0.9f + 0.5f * std::min(1.f, n.amount / 10.f);
@@ -1856,8 +1860,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                         shownNumber.own = n.own;
                         numbers.push_back(std::move(shownNumber));
                     }
-                comicHud.drawNumbers(numbers, width, height);
-                comicHud.draw(drawn, content, width, height, double(ticks) / 60.0, once ? -1.f : float(cursorX) * sx, once ? -1.f : float(cursorY) * sy);
+                }
+                hudRenderer.drawNumbers(numbers, drawn.style, width, height);
+                hudRenderer.draw(drawn, content, width, height, double(ticks) / 60.0, once ? -1.f : float(cursorX) * sx, once ? -1.f : float(cursorY) * sy);
             } else {
             content.lines.insert(content.lines.end(), nativeModules.hudLines().begin(), nativeModules.hudLines().end());
             if (high && !once) content.lines.push_back("Bild: " + std::to_string(int(lastFrameMs + 0.5)) + " ms");
@@ -1865,7 +1870,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             hud.draw(content, width, height, std::max(1.f, float(height) / 540.f));
             }
         }
-        if (nativeModules.hud()) comicHud.drawMenu(menu, width, height);
+        if (nativeModules.hud()) hudRenderer.drawMenu(menu, nativeModules.hud()->style, width, height);
         else hud.drawMenu(menu, width, height, std::max(1.f, float(height) / 540.f));
         if (benchmarkFrames > 0) fuhgl::gl::finish(); // count the GPU work of this frame
         const auto frameEnd = std::chrono::steady_clock::now();

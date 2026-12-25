@@ -40,11 +40,13 @@ struct NativeSystem {
 /// Return at most eight short, single-line UTF-8 strings across all modules.
 using NativeReadout = std::function<std::vector<std::string>(const entity::Registry&)>;
 
-/// Optional: a drawn HUD in comic style in place of the text lines (runtime/game_hud.hpp). Same rules as the
+/// Optional: a drawn HUD in place of the text lines (runtime/game_hud.hpp). Same rules as the
 /// readout; it stays the plain text for logs, tests and the editor. The first module that has one wins.
 using NativeHud = std::function<hud::GameHud(const entity::Registry&)>;
 /// Pictures the HUD names, painted once at the start.
 using NativeHudPictures = std::function<std::vector<hud::HudPicture>()>;
+/// The font of the HUD, the menus and the damage numbers; without one the engine's pixel font.
+using NativeHudFont = std::function<hud::HudFont()>;
 
 /// Optional: builds the module's named meshes. The Player shows them wherever a
 /// component names one; the editor lists them so they can be viewed, changed or
@@ -71,6 +73,7 @@ struct NativeModule {
     NativeReadout readout;
     NativeHud hud;
     NativeHudPictures hudPictures;
+    NativeHudFont hudFont;
     NativeModels models;
     NativeState state;
     bool openDoors = false; ///< dungeon doors stand open from the start: a `runtime::Hero` opens none
@@ -89,6 +92,7 @@ public:
     const std::vector<std::string>& hudLines() const noexcept { return lines_; }
     const std::optional<hud::GameHud>& hud() const noexcept { return hud_; }
     std::vector<hud::HudPicture> hudPictures() const { return hudPictures_ ? hudPictures_() : std::vector<hud::HudPicture>{}; }
+    hud::HudFont hudFont() const { return hudFont_ ? hudFont_() : hud::HudFont{}; }
     /// Read initial component state after materialization, without ticking.
     bool refresh(const entity::Registry& registry, std::string& error);
     /// Every module has a NativeState, so the game can be saved.
@@ -110,6 +114,7 @@ private:
     std::vector<std::string> lines_;
     NativeHud readHud_;
     NativeHudPictures hudPictures_;
+    NativeHudFont hudFont_;
     std::optional<hud::GameHud> hud_;
     std::map<std::string, NativeState> states_;
     bool openDoors_ = false;

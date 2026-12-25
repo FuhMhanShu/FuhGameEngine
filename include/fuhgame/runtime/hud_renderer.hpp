@@ -1,7 +1,7 @@
 #pragma once
 
-/// @file comic_hud.hpp
-/// @brief Draws hud::GameHud, the menus and the end banner in comic style.
+/// @file hud_renderer.hpp
+/// @brief Draws hud::GameHud, the menus and the end banner with the font and style the game chose.
 
 #include <fuhgame/hud/game_hud.hpp>
 #include <fuhgame/runtime/play_hud.hpp>
@@ -18,22 +18,24 @@ struct HudNumber {
     std::string text;
     float age = 0.f;        ///< 0..1 of its life
     float size = 1.f, shift = 0.f;
-    bool own = false;       ///< red: the player's side was hit
+    bool own = false;       ///< the player's side was hit
 };
 
-class ComicHud {
+class HudRenderer {
 public:
-    ComicHud();
-    ~ComicHud();
-    ComicHud(const ComicHud&) = delete;
-    ComicHud& operator=(const ComicHud&) = delete;
-    bool create(const std::vector<hud::HudPicture>& pictures);
+    HudRenderer();
+    ~HudRenderer();
+    HudRenderer(const HudRenderer&) = delete;
+    HudRenderer& operator=(const HudRenderer&) = delete;
+    /// An invalid or empty `font` is replaced by hud::pixelHudFont().
+    bool create(const std::vector<hud::HudPicture>& pictures, hud::HudFont font = {});
+    const hud::HudFont& font() const;
     /// `seconds`: running time, for fading notes. `hover`: pixel of the cursor. `messages` are more notes, `end` the banner.
     void draw(const hud::GameHud& hud, const HudContent& rules, int width, int height, double seconds, float hoverX, float hoverY);
     /// Under the HUD, above the world.
-    void drawNumbers(const std::vector<HudNumber>& numbers, int width, int height);
+    void drawNumbers(const std::vector<HudNumber>& numbers, const hud::HudStyle& style, int width, int height);
     /// Start screen or pause menu in the same style; clicks as with PlayHud: menuItemRects().
-    void drawMenu(const PlayMenu& menu, int width, int height);
+    void drawMenu(const PlayMenu& menu, const hud::HudStyle& style, int width, int height);
 
 private:
     struct Impl;

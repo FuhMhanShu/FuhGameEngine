@@ -56,7 +56,7 @@ add_library(fuhgameengine STATIC src/version.cpp src/fixed_step_clock.cpp src/ra
     src/entity/registry.cpp src/entity/scene_binding.cpp src/entity/system_schedule.cpp
     src/physics/collision_world.cpp src/physics/triangle_bvh.cpp src/physics/chunk_collision.cpp src/physics/character_controller.cpp src/physics/dynamic_bodies.cpp src/physics/trigger_zones.cpp src/physics/world.cpp src/physics/static_world_bridge.cpp src/gameplay/third_person_camera.cpp src/gameplay/procedural_avatar.cpp src/gameplay/human_figures.cpp
     src/project/manifest.cpp src/project/component_schema.cpp src/project/native_modules.cpp src/project/prefab.cpp src/project/scene_prefab.cpp src/project/level.cpp src/project/level_landscape.cpp src/project/field_mesh.cpp src/project/simplify_plants.cpp src/project/level_scene.cpp src/project/level_world.cpp src/project/period_prop.cpp src/project/mesh_library.cpp src/project/model_cache.cpp src/project/project_template.cpp src/project/game_components.cpp src/project/level_logic.cpp src/project/project_export.cpp src/project/game_definition.cpp src/project/effect_definition.cpp src/project/effect_assets.cpp
-    src/runtime/game_logic.cpp src/runtime/play_hud.cpp src/hud/game_hud.cpp src/runtime/comic_hud.cpp src/runtime/damage_numbers.cpp src/runtime/play_menu.cpp src/runtime/save_game.cpp
+    src/runtime/game_logic.cpp src/runtime/play_hud.cpp src/hud/game_hud.cpp src/runtime/hud_renderer.cpp src/runtime/damage_numbers.cpp src/runtime/play_menu.cpp src/runtime/save_game.cpp
     src/runtime/npc_agents.cpp src/runtime/spawn.cpp src/runtime/combat.cpp src/runtime/hero.cpp src/runtime/roaming.cpp src/runtime/strategy_view.cpp src/runtime/module_scene.cpp src/runtime/obstacles.cpp src/runtime/module_bodies.cpp
     src/runtime/play_session.cpp src/runtime/play_objects.cpp src/runtime/play_audio.cpp src/runtime/effect_playback.cpp src/runtime/effect_pool.cpp src/runtime/effect_render_bridge.cpp src/runtime/effect_particle_renderer.cpp
     src/editor/session.cpp src/editor/effect_draft.cpp src/editor/effect_preview.cpp src/editor/mcp.cpp src/editor/geo_fetch.cpp src/editor/physics_debug.cpp
@@ -127,7 +127,6 @@ if(FUHGAME_BUILD_DESKTOP_HOSTS)
         CXX_EXTENSIONS OFF POSITION_INDEPENDENT_CODE ON)
     install(TARGETS fuhgame_hosts EXPORT FuhGameEngineTargets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 endif()
-install(FILES third_party/comic-relief/OFL.txt DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/FuhGameEngine/third_party/comic-relief")
 install(FILES LICENSE LICENSING.md THIRD_PARTY.md DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/FuhGameEngine")
 install(DIRECTORY licenses/ DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/FuhGameEngine/licenses")
 install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
@@ -166,11 +165,10 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         # Licence texts next to the editor: "Spiel exportieren" copies them into every exported game.
         set(fuhgame_license_dir "$<TARGET_FILE_DIR:fuhgame_editor>/licenses")
         add_custom_command(TARGET fuhgame_editor POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E make_directory "${fuhgame_license_dir}/third_party/miniaudio" "${fuhgame_license_dir}/third_party/stb" "${fuhgame_license_dir}/third_party/comic-relief"
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${fuhgame_license_dir}/third_party/miniaudio" "${fuhgame_license_dir}/third_party/stb"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${CMAKE_CURRENT_SOURCE_DIR}/LICENSING.md" "${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY.md" "${fuhgame_license_dir}"
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/licenses" "${fuhgame_license_dir}/licenses"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/third_party/miniaudio/LICENSE.miniaudio.txt" "${fuhgame_license_dir}/third_party/miniaudio"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/third_party/comic-relief/OFL.txt" "${fuhgame_license_dir}/third_party/comic-relief"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb/LICENSE.stb_vorbis.txt" "${fuhgame_license_dir}/third_party/stb"
             VERBATIM)
     endif()

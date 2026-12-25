@@ -1,5 +1,5 @@
 #include <fuhgame/hud/game_hud.hpp>
-#include "comic_font_data.hpp"
+#include <fuhgl/render/text.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -116,37 +116,43 @@ void resolveHud(GameHud& hud, const std::function<std::optional<double>(const st
 
 // ---- Text -------------------------------------------------------------------------------------------------------------
 
-namespace {
-const comic::Glyph* glyphOf(unsigned code) {
-    const auto end = std::end(comic::glyphs);
-    const auto found = std::find_if(std::begin(comic::glyphs), end, [&](const comic::Glyph& g) { return g.code == code; });
-    return found == end ? nullptr : found;
+bool HudFont::valid() const {
+    if (em <= 0 || width <= 0 || height <= 0 || width > 1024 || height > 1024 || coverage.size() != std::size_t(width * height)) return false;
+    bool fallback = false;
+    for (const auto& g : glyphs) {
+        fallback = fallback || g.code == '?';
+        if (g.x < 0.f || g.y < 0.f || g.w < 0.f || g.h < 0.f || g.x + g.w > float(width) || g.y + g.h > float(height)) return false;
+    }
+    return fallback;
 }
-} // namespace
 
-namespace {
-/// UTF-8 to code points; what the font lacks becomes '?'.
-std::vector<unsigned> decode(const std::string& text) {
-    std::vector<unsigned> out;
+std::vector<const HudGlyph*> HudFont::layout(const std::string& text) const {
+    const auto find = [&](unsigned code) -> const HudGlyph* {
+        const auto found = std::find_if(glyphs.begin(), glyphs.end(), [&](const HudGlyph& g) { return g.code == code; });
+        return found == glyphs.end() ? nullptr : &*found;
+    };
+    std::vector<const HudGlyph*> out;
     for (std::size_t i = 0; i < text.size();) {
         const unsigned c = static_cast<unsigned char>(text[i]);
         const int more = c < 0x80 ? 0 : c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : 1;
         unsigned code = more == 0 ? c : c & (0x3Fu >> more);
         for (int k = 1; k <= more && i + std::size_t(k) < text.size(); ++k) code = code << 6 | (static_cast<unsigned char>(text[i + std::size_t(k)]) & 0x3Fu);
         i += std::size_t(more) + 1;
-        out.push_back(glyphOf(code) ? code : '?');
+        const auto* glyph = find(code);
+        if (!glyph && code == 0x2026) { if (const auto* point = find('.')) out.insert(out.end(), 3, point); continue; } // three dots
+        if (glyph == nullptr) glyph = find('?');
+        if (glyph) out.push_back(glyph);
     }
     return out;
 }
-} // namespace
 
-float comicTextWidth(const std::string& text, float size) {
-    float width = 0.f;
-    for (const unsigned code : decode(text)) width += float(glyphOf(code)->advance) / 16.f;
-    return width * size / float(comic::em);
+float HudFont::textWidth(const std::string& text, float size) const {
+    float all = 0.f;
+    for (const auto* glyph : layout(text)) all += glyph->advance;
+    return em > 0 ? all * size / float(em) : 0.f;
 }
 
-std::vector<std::string> comicWrap(const std::string& text, float size, float width) {
+std::vector<std::string> HudFont::wrap(const std::string& text, float size, float room) const {
     std::vector<std::string> lines;
     std::string line;
     for (std::size_t start = 0; start < text.size();) {
@@ -154,22 +160,49 @@ std::vector<std::string> comicWrap(const std::string& text, float size, float wi
         const auto word = text.substr(start, end - start);
         start = end + 1;
         if (word.empty()) continue;
-        if (!line.empty() && comicTextWidth(line + ' ' + word, size) > width) { lines.push_back(line); line.clear(); }
+        if (!line.empty() && textWidth(line + ' ' + word, size) > room) { lines.push_back(line); line.clear(); }
         line += (line.empty() ? "" : " ") + word;
     }
     if (!line.empty()) lines.push_back(line);
     return lines;
 }
 
-namespace {
-std::vector<unsigned char> fontCoverage() {
+HudFont pixelHudFont() {
+    constexpr int perRow = 16, slot = 10; // one empty pixel around each cell of 8
+    std::vector<unsigned> codes;
+    for (unsigned code = 32; code < 127; ++code) codes.push_back(code);
+    for (const unsigned code : {0xE4u, 0xF6u, 0xFCu, 0xC4u, 0xD6u, 0xDCu, 0xDFu}) codes.push_back(code);
+    HudFont font;
+    font.em = 8;
+    font.smooth = false;
+    font.width = perRow * slot;
+    font.height = int((codes.size() + perRow - 1) / perRow) * slot;
+    font.coverage.assign(std::size_t(font.width * font.height), 0);
+    for (std::size_t i = 0; i < codes.size(); ++i) {
+        const unsigned code = codes[i];
+        const char base = code == 0xE4 ? 'a' : code == 0xF6 ? 'o' : code == 0xFC ? 'u' : code == 0xC4 ? 'A' : code == 0xD6 ? 'O' : code == 0xDC ? 'U' : code == 0xDF ? 'B' : char(code);
+        const auto* rows = fuhgl::render::font8x8Glyph(static_cast<unsigned char>(base));
+        const bool umlaut = code > 127 && code != 0xDF, capital = umlaut && code < 0xDF;
+        const int x = int(i) % perRow * slot + 1, y = int(i) / perRow * slot + 1;
+        static const unsigned char sharpS[8] = {0x1C, 0x36, 0x33, 0x1B, 0x33, 0x33, 0x1B, 0x00};
+        for (int row = 0; row < 8; ++row) {
+            unsigned bits = code == 0xDF ? sharpS[row] : capital ? (row ? rows[row - 1] : 0x12) : umlaut && row < 2 ? (row ? 0 : 0x12) : rows[row];
+            for (int k = 0; k < 8; ++k, bits >>= 1)
+                if (bits & 1u) font.coverage[std::size_t((y + row) * font.width + x + k)] = 255;
+        }
+        font.glyphs.push_back({code, float(x), float(y), 8.f, 8.f, 0.f, 2.f, 8.f}); // two pixels down: centred like other fonts
+    }
+    return font;
+}
+
+std::vector<unsigned char> unpackHudCoverage(const char* const* pieces, std::size_t count) {
     std::vector<unsigned char> out;
     unsigned buffer = 0;
     int bits = 0;
     const auto value = [](char c) { return c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26 : c >= '0' && c <= '9' ? c - '0' + 52 : c == '+' ? 62 : c == '/' ? 63 : -1; };
-    for (const char* line : comic::coverage)
-        for (; *line; ++line) {
-            const int v = value(*line);
+    for (std::size_t i = 0; i < count; ++i)
+        for (const char* at = pieces[i]; *at; ++at) {
+            const int v = value(*at);
             if (v < 0) continue;
             buffer = buffer << 6 | unsigned(v);
             if ((bits += 6) < 8) continue;
@@ -178,19 +211,6 @@ std::vector<unsigned char> fontCoverage() {
             out.push_back(static_cast<unsigned char>((byte >> 4) * 17));
             out.push_back(static_cast<unsigned char>((byte & 15u) * 17));
         }
-    out.resize(std::size_t(comic::atlasWidth * comic::atlasHeight), 0);
-    return out;
-}
-} // namespace
-
-ComicFont comicFont() { return {comic::em, comic::atlasWidth, comic::atlasHeight, fontCoverage()}; }
-
-std::vector<ComicGlyph> comicGlyphs(const std::string& text) {
-    std::vector<ComicGlyph> out;
-    for (const unsigned code : decode(text)) {
-        const auto& g = *glyphOf(code);
-        out.push_back({float(g.x), float(g.y), float(g.w), float(g.h), float(g.left), float(g.top), float(g.advance) / 16.f});
-    }
     return out;
 }
 
@@ -201,12 +221,12 @@ std::string numberText(double value) { return std::to_string(static_cast<long lo
 constexpr float margin = 9.f, chipHeight = 27.f, cornerHeight = 25.f, bottomHeight = 72.f, infoWidth = 214.f, cardWidth = 78.f, gap = 6.f, tabHeight = 25.f;
 } // namespace
 
-GameHudLayout layoutGameHud(const GameHud& hud, int width, int height) {
+GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, int height) {
     GameHudLayout out;
-    out.scale = std::max(0.5f, std::min(float(width) / 1100.f, float(height) / 620.f));
+    out.scale = std::max(0.5f, std::min(float(width) / 1100.f, float(height) / 620.f) * std::clamp(hud.style.size, 0.5f, 2.f));
     const float s = out.scale, wide = float(width) / s, high = float(height) / s;
     const auto put = [&](float x, float y, float w, float h) { return HudRect{x * s, y * s, w * s, h * s}; };
-    const auto chip = [&](const HudStock& stock) { return 34.f + comicTextWidth(numberText(stock.amount) + stock.suffix, 15.f) + 9.f; };
+    const auto chip = [&](const HudStock& stock) { return 34.f + font.textWidth(numberText(stock.amount) + stock.suffix, 15.f) + 9.f; };
     float x = margin;
     for (const auto& stock : hud.stocks) { out.stocks.push_back(put(x, margin, chip(stock), chipHeight)); x += chip(stock) + gap; }
     x = wide - margin;
@@ -216,7 +236,7 @@ GameHudLayout layoutGameHud(const GameHud& hud, int width, int height) {
         x -= gap;
     }
     if (hud.clock) {
-        const float w = std::max(118.f, 41.f + std::max(comicTextWidth(hud.clock->title, 14.f), comicTextWidth(hud.clock->text, 11.f)) + 10.f);
+        const float w = std::max(118.f, 41.f + std::max(font.textWidth(hud.clock->title, 14.f), font.textWidth(hud.clock->text, 11.f)) + 10.f);
         // In the middle, or as close to it as stocks and counters leave room.
         const float from = out.stocks.empty() ? margin : (out.stocks.back().x + out.stocks.back().w) / s + gap;
         const float to = (out.counters.empty() ? wide - margin : out.counters.front().x / s - gap) - w;
@@ -224,7 +244,7 @@ GameHudLayout layoutGameHud(const GameHud& hud, int width, int height) {
     }
     x = wide - margin;
     for (auto button = hud.corner.rbegin(); button != hud.corner.rend(); ++button) {
-        const float w = 28.f + comicTextWidth(button->title, 12.f) + (button->key.empty() ? 9.f : 25.f);
+        const float w = 28.f + font.textWidth(button->title, 12.f) + (button->key.empty() ? 9.f : 25.f);
         x -= w;
         out.corner.insert(out.corner.begin(), put(x, margin + chipHeight + 7.f, w, cornerHeight));
         x -= gap;
@@ -232,7 +252,7 @@ GameHudLayout layoutGameHud(const GameHud& hud, int width, int height) {
     const float top = high - margin - bottomHeight;
     x = margin + 6.f;
     for (const auto& mode : hud.modes) {
-        const float w = 28.f + comicTextWidth(mode.title, 12.5f) + (mode.key.empty() ? 9.f : 25.f);
+        const float w = 28.f + font.textWidth(mode.title, 12.5f) + (mode.key.empty() ? 9.f : 25.f);
         out.modes.push_back(put(x, top - tabHeight + 3.f, w, tabHeight));
         x += w + 5.f;
     }

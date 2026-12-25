@@ -63,10 +63,4 @@ siehe `third_party/stb/LICENSE.stb_vorbis.txt`. stb_vorbis dekodiert OGG
 Vorbis ohne externe Abhängigkeiten (AUD-2); ohne Header ist nur WAV
 verfügbar.
 
-## Comic Relief
-
-Quelle: [loudifier/Comic-Relief](https://github.com/loudifier/Comic-Relief), Schnitt „Bold“. `tools/make_comic_font.py` macht daraus
-`src/hud/comic_font_data.hpp` für das gezeichnete HUD (`runtime::ComicHud`). Lizenz: SIL Open Font License 1.1, siehe
-`third_party/comic-relief/OFL.txt`.
-
 Diese Angaben beziehen sich auf die standardmäßig gepinnten Quellen. Bei eigenen Checkouts sind die dort enthaltenen Lizenztexte maßgeblich.

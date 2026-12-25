@@ -22,12 +22,16 @@ int main() {
     const auto triangle = roof.picture("roof");
     check(triangle.rgba[std::size_t(38 * 64 + 32) * 4 + 1] > 200 && triangle.rgba[std::size_t(14 * 64 + 12) * 4 + 3] == 0, "polygon");
 
+    const HudFont font = pixelHudFont();
+    check(font.valid() && !HudFont{}.valid(), "built-in font");
+    const char* const packed[] = {"//", "Dw=="};
+    check(unpackHudCoverage(packed, 2) == std::vector<unsigned char>{255, 255, 255, 0, 255, 0}, "unpack a font");
     GameHud hud;
     hud.stocks = {{"game.wood", 0, {{0, "one"}, {10, "few"}, {30, "pile"}}, ""}, {"", 4, {{0, "gold"}}, "/5"}};
     hud.clock = HudClock{"sun", "Tag 1", "7 Uhr", 0.5f};
     hud.corner = {{"night", "moon", "Nacht"}};
     hud.modes = {{"build", "hammer", "Bauen", "B"}, {"hero", "sword", "Held", "H"}};
-    hud.info = HudInfo{"hammer", "Bauplatz 1", "Wähle einen Turm", 0.5f, "5/10"};
+    hud.info = HudInfo{"hammer", "Platz 1", "Wähle etwas aus", 0.5f, "5/10"};
     for (int i = 0; i < 7; ++i) hud.actions.push_back({"card-" + std::to_string(i), "sword", "Karte"});
     hud.actions[0].cost = {{"game.wood", "one", 12.0}, {"game.iron", "bar", 1.0}};
     hud.actions[1].enabled = false;
@@ -36,7 +40,7 @@ int main() {
     check(hud.actions[0].cost[0].enough && !hud.actions[0].cost[1].enough, "what one can afford");
 
     for (const auto& [width, height] : {std::pair{960, 540}, {1920, 1080}, {1280, 1024}, {640, 480}, {2560, 1080}}) {
-        const auto layout = layoutGameHud(hud, width, height);
+        const auto layout = layoutGameHud(hud, font, width, height);
         check(layout.actions.size() == 6, "at most six cards");
         std::vector<HudRect> all = layout.actions;
         for (const auto* list : {&layout.stocks, &layout.counters, &layout.corner}) all.insert(all.end(), list->begin(), list->end());
@@ -57,12 +61,15 @@ int main() {
         check(!hudButtonAt(hud, layout, ix, iy) && hudCovers(hud, layout, ix, iy), "panels keep clicks from the world");
         check(!hudCovers(hud, layout, float(width) * .5f, float(height) * .5f), "the middle belongs to the world");
     }
+    const auto normal = layoutGameHud(hud, font, 1920, 1080);
+    hud.style.size = 1.5f;
+    check(layoutGameHud(hud, font, 1920, 1080).info.w > normal.info.w * 1.4f, "style scales the layout");
     check(hudButton(hud, "hero") == &hud.modes[1] && !hudButton(hud, "nobody"), "find by id");
-    check(comicTextWidth("Holz", 20.f) > 20.f && std::fabs(comicTextWidth("Holz", 40.f) - 2.f * comicTextWidth("Holz", 20.f)) < 1e-3f, "text width scales");
-    check(comicTextWidth("ä", 20.f) == comicTextWidth("ä", 20.f) && comicTextWidth("ä", 20.f) < comicTextWidth("ää", 20.f) && comicTextWidth("\xF0\x9F\x90\x84", 20.f) == comicTextWidth("?", 20.f), "UTF-8");
-    const auto lines = comicWrap("Wähle einen Turm, er wird sofort gebaut.", 12.f, 100.f);
+    check(font.textWidth("Holz", 20.f) > 20.f && std::fabs(font.textWidth("Holz", 40.f) - 2.f * font.textWidth("Holz", 20.f)) < 1e-3f, "text width scales");
+    check(font.textWidth("ä", 20.f) == font.textWidth("ä", 20.f) && font.textWidth("ä", 20.f) < font.textWidth("ää", 20.f) && font.textWidth("\xF0\x9F\x90\x84", 20.f) == font.textWidth("?", 20.f), "UTF-8");
+    const auto lines = font.wrap("Wähle etwas aus, es wird sofort gebaut.", 12.f, 100.f);
     check(lines.size() >= 3, "wraps");
-    for (const auto& line : lines) check(comicTextWidth(line, 12.f) <= 100.f, "lines fit");
+    for (const auto& line : lines) check(font.textWidth(line, 12.f) <= 100.f, "lines fit");
     std::cout << "game hud: " << (failures ? "failed" : "passed") << '\n';
     return failures;
 }

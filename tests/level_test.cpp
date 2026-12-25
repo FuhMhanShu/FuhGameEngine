@@ -272,6 +272,7 @@ int main() {
     planted.world->landscape->colour = 1.2;
     planted.world->landscape->fields = {{"wheat", 10, -20, 30, 50, 45, 3}, {}};
     planted.world->landscape->scenery = {{"barn", 5, 6, 90}, {"cow", 7, 8, 0, 5, 0.6, "cow-walk", true}};
+    planted.world->landscape->flocks = {{3, 4, 30, 20, 9, 1.5}};
     planted.world->landscape->mood = 0.5;
     planted.world->landscape->paths = {{2.5, {{0, 0}, {10, 4}, {20, -3}}}};
     LevelDocument plantedAgain;
@@ -289,6 +290,8 @@ int main() {
                !decodeLevel(geoWorld(R"({"fields":[{"crop":"rice"}]})"), geoManifest, plantedAgain, error) &&
                !decodeLevel(geoWorld(R"({"fields":[{"width":1}]})"), geoManifest, plantedAgain, error) &&
                !decodeLevel(geoWorld(R"({"scenery":[{"x":1}]})"), geoManifest, plantedAgain, error) &&
+               !decodeLevel(geoWorld(R"({"flocks":[{"count":2.5}]})"), geoManifest, plantedAgain, error) &&
+               !decodeLevel(geoWorld(R"({"flocks":[{"size":9}]})"), geoManifest, plantedAgain, error) &&
                !decodeLevel(geoWorld(R"({"scenery":[{"model":"cow","roam":99}]})"), geoManifest, plantedAgain, error) &&
                !decodeLevel(geoWorld(R"({"scenery":[{"model":"cow","day":1}]})"), geoManifest, plantedAgain, error) &&
                !decodeLevel(geoWorld(R"({"paths":[{"points":[[0,0]]}]})"), geoManifest, plantedAgain, error) &&

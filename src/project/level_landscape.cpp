@@ -31,7 +31,9 @@ bool LevelLandscape::valid() const noexcept {
                return in(p.width, 0.6, 8) && p.points.size() >= 2 && p.points.size() <= 256 && std::all_of(p.points.begin(), p.points.end(), [&](const auto& q) {
                    return in(q[0], -50000, 50000) && in(q[1], -50000, 50000); }); }) &&
            std::all_of(scenery.begin(), scenery.end(), [&](const LevelScenery& s) {
-               return !s.model.empty() && s.model.size() <= 64 && in(s.x, -50000, 50000) && in(s.z, -50000, 50000) && in(s.turn, -360, 360) && in(s.roam, 0, 80) && in(s.speed, 0.1, 8) && s.walk.size() <= 64; });
+               return !s.model.empty() && s.model.size() <= 64 && in(s.x, -50000, 50000) && in(s.z, -50000, 50000) && in(s.turn, -360, 360) && in(s.roam, 0, 80) && in(s.speed, 0.1, 8) && s.walk.size() <= 64; }) &&
+           flocks.size() <= 16 && std::all_of(flocks.begin(), flocks.end(), [&](const LevelFlock& f) {
+               return in(f.x, -50000, 50000) && in(f.z, -50000, 50000) && in(f.height, 3, 200) && in(f.radius, 5, 200) && in(f.count, 1, 60) && in(f.size, 0.3, 5); });
 }
 
 Json levelLandscapeJson(const LevelLandscape& l) {
@@ -99,6 +101,16 @@ Json levelLandscapeJson(const LevelLandscape& l) {
         }
         value.obj["scenery"] = std::move(scenery);
     }
+    if (!l.flocks.empty()) {
+        auto flocks = list;
+        for (const auto& f : l.flocks) {
+            Json item = objectValue();
+            for (const auto& [name, number] : {std::pair{"x", f.x}, {"z", f.z}, {"height", f.height}, {"radius", f.radius}, {"count", double(f.count)}, {"size", f.size}})
+                item.obj[name] = numberValue(number);
+            flocks.arr.push_back(std::move(item));
+        }
+        value.obj["flocks"] = std::move(flocks);
+    }
     return value;
 }
 
@@ -163,6 +175,16 @@ bool parseLevelLandscape(const Json& value, LevelLandscape& output, std::string&
                 }
                 if (!read(plain, "model", s.model, {{"x", &s.x}, {"z", &s.z}, {"turn", &s.turn}, {"roam", &s.roam}, {"speed", &s.speed}})) return fail(error, "Landscape: invalid scenery");
                 l.scenery.push_back(std::move(s));
+            }
+        } else if (name == "flocks" && member.isArray() && member.size() <= 16) {
+            for (const auto& item : member.arr) {
+                LevelFlock f;
+                double count = f.count;
+                std::string none;
+                if (!read(item, "", none, {{"x", &f.x}, {"z", &f.z}, {"height", &f.height}, {"radius", &f.radius}, {"count", &count}, {"size", &f.size}}) ||
+                    !(count >= 1 && count <= 60) || std::floor(count) != count) return fail(error, "Landscape: invalid flock");
+                f.count = int(count);
+                l.flocks.push_back(f);
             }
         } else if (counts.count(name) && integer(member, 0, 200000)) *counts.at(name) = static_cast<int>(member.number);
         else if (numbers.count(name) && member.isNumber()) *numbers.at(name) = member.number;
