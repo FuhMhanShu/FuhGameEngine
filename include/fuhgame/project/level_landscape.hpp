@@ -37,9 +37,17 @@ struct LevelScenery {
     double speed = 1;                 ///< m/s, 0.1..8
     std::string walk;                 ///< model while it walks; empty = the same
     bool dayOnly = false;             ///< "day": goes home at dusk
+    double size = 1;                  ///< scale, 0.2..5: e.g. trees of different height
     bool operator==(const LevelScenery& o) const noexcept {
-        return model == o.model && x == o.x && z == o.z && turn == o.turn && roam == o.roam && speed == o.speed && walk == o.walk && dayOnly == o.dayOnly;
+        return model == o.model && x == o.x && z == o.z && turn == o.turn && roam == o.roam && speed == o.speed && size == o.size && walk == o.walk && dayOnly == o.dayOnly;
     }
+};
+
+/// One tree at a chosen place, taken from the generated wood of the level: same mesh, wind, distant picture and batches.
+struct LevelPlant {
+    double x = 0, z = 0;
+    double height = 8;                ///< metres, 1..30
+    bool operator==(const LevelPlant& o) const noexcept { return x == o.x && z == o.z && height == o.height; }
 };
 
 /// Birds circling over a place, by day and not in heavy rain. The world generator adds its own over lakes and woods.
@@ -57,6 +65,7 @@ struct LevelFlock {
 /// geo "world"; absent = the sparse defaults of the world generator, no textures, no life.
 struct LevelLandscape {
     std::string era = "modern"; ///< houses, roads, bridges: "modern", "medieval" or "antique"
+    std::string climate = "zones"; ///< plants: "zones" (warm in the middle, cold at the north and south edge) or "temperate" (central Europe everywhere)
     int trees = 1500;           ///< at most; placed where land use and climate allow, 0..20000
     int bushes = 2000;          ///< at most, 0..20000
     double treeSpacing = 5;     ///< smallest distance between two trees in units, 2..50
@@ -72,12 +81,13 @@ struct LevelLandscape {
     std::vector<LevelField> fields;     ///< at most 128
     std::vector<LevelPath> paths;       ///< at most 128
     std::vector<LevelScenery> scenery;  ///< at most 1024
+    std::vector<LevelPlant> plants;     ///< at most 2048; needs `trees` above 0
     std::vector<LevelFlock> flocks;     ///< at most 16
     bool valid() const noexcept;
     bool operator==(const LevelLandscape& o) const noexcept {
-        return era == o.era && trees == o.trees && bushes == o.bushes && treeSpacing == o.treeSpacing && treeSize == o.treeSize &&
+        return era == o.era && climate == o.climate && trees == o.trees && bushes == o.bushes && treeSpacing == o.treeSpacing && treeSize == o.treeSize &&
                variants == o.variants && grass == o.grass && clearRadius == o.clearRadius && wind == o.wind &&
-               windDirection == o.windDirection && life == o.life && colour == o.colour && mood == o.mood && fields == o.fields && paths == o.paths && scenery == o.scenery && flocks == o.flocks;
+               windDirection == o.windDirection && life == o.life && colour == o.colour && mood == o.mood && fields == o.fields && paths == o.paths && scenery == o.scenery && plants == o.plants && flocks == o.flocks;
     }
 };
 

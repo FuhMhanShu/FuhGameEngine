@@ -111,6 +111,15 @@ void SurfaceTextures::applyBeams(fuhglgraphics::scene::MeshEntry& entry) {
     entry.albedo = {gain, gain, gain};
 }
 
+int SurfaceTextures::roofNamed(const std::string& name) {
+    int index = 0;
+    for (const char* known : {"clay-tiles", "slate", "shingles", "roof-thatch", "metal", "membrane"}) { // order of procedural::RoofMaterial
+        if (name == known) return index;
+        ++index;
+    }
+    return -1;
+}
+
 int SurfaceTextures::facadeNamed(const std::string& name) {
     int index = 0;
     for (const char* known : {"brick", "plaster", "stone", "wood", "adobe", "concrete"}) {

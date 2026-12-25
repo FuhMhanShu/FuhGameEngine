@@ -447,7 +447,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     // shows what they do. Should a human fail, the figure keeps its capsule.
     gameplay::HumanFigures humans;
     runtime::Throwers throwers; // NPCs that throw, by name
-    struct ModelLook { std::vector<fuhgl::render::LodMesh> frames; float stride = 0.f; fuhgl::render::LodMesh surface; int facade = -1; project::ModelLamp lamp; bool detail = false; };
+    struct ModelLook { std::vector<fuhgl::render::LodMesh> frames; float stride = 0.f; fuhgl::render::LodMesh surface; int facade = -1, roof = -1; project::ModelLamp lamp; bool detail = false; };
     const auto dress = [&](scene::MeshEntry& entry, const ModelLook& look) -> scene::MeshEntry& {
         if (look.detail) surfaces.applyDetail(entry);
         else { // nodes are reused, the last model may have had textures
@@ -487,9 +487,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             return;
         }
         look.facade = host::SurfaceTextures::facadeNamed(model.surfaceMaterial);
-        if (look.facade >= 0 && !model.surface.vertices.empty()) {
+        look.roof = host::SurfaceTextures::roofNamed(model.surfaceMaterial);
+        if ((look.facade >= 0 || look.roof >= 0) && !model.surface.vertices.empty()) {
             auto surface = model.surface; // metres -> texture repeats
-            const auto tile = fuhglgraphics::procedural::facadeTileMeters(static_cast<fuhglgraphics::procedural::FacadeMaterial>(look.facade));
+            const auto tile = look.roof >= 0 ? fuhglgraphics::procedural::roofTileMeters(static_cast<fuhglgraphics::procedural::RoofMaterial>(look.roof))
+                                             : fuhglgraphics::procedural::facadeTileMeters(static_cast<fuhglgraphics::procedural::FacadeMaterial>(look.facade));
             for (std::size_t v = 0; v < surface.vertexCount(); ++v) {
                 float* uv = &surface.vertices[v * fuhgl::render::MeshData::kFloatsPerVertex + 9];
                 uv[0] /= tile.x; uv[1] /= tile.y;
@@ -547,7 +549,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         return host::TownLamp{at + Vec3{c * l.at[0] + s * l.at[2], l.at[1], c * l.at[2] - s * l.at[0]}, {l.color[0], l.color[1], l.color[2]}, l.intensity, l.radius};
     };
     const auto addSurface = [&](scene::MeshComponent& component, ModelLook& model) {
-        if (model.surface.levelCount() > 0) surfaces.applyFacade(component.addLodMesh(model.surface), model.facade);
+        if (model.surface.levelCount() == 0) return;
+        auto& entry = component.addLodMesh(model.surface);
+        if (model.roof >= 0) surfaces.applyRoof(entry, model.roof); else surfaces.applyFacade(entry, model.facade);
     };
     std::vector<NpcLook> npcLooks;
     // Defeated figures: the death frames play once, the body lies a while, then the node is reused.
@@ -1311,6 +1315,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 auto& node = graph.root().createChild("scenery");
                 node.translation = {float(item.x), world.heightAt(float(item.x), float(item.z)), float(item.z)};
                 node.rotation = fromAxisAngle(float(item.turn) * 0.01745329f, {0.f, 1.f, 0.f});
+                node.scale = Vec3{1.f, 1.f, 1.f} * float(item.size);
                 auto& component = node.attach<scene::MeshComponent>();
                 addSurface(component, *model);
                 auto& entry = dress(component.addLodMesh(model->frames[0]), *model);
@@ -1351,6 +1356,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
     };
     const auto updateProps = [&] {
+        std::set<std::string> wanted;
+        registry.each<runtime::Prop>([&](entity::Entity, runtime::Prop& prop) { if (!prop.model.empty()) wanted.insert(prop.at); });
+        for (auto shown = props.begin(); shown != props.end();) { // its entity is gone
+            if (wanted.count(shown->first)) { ++shown; continue; }
+            graph.root().removeChild(shown->second.node);
+            shown = props.erase(shown);
+        }
         registry.each<runtime::Prop>([&](entity::Entity, runtime::Prop& prop) {
             auto found = props.find(prop.at);
             if (found != props.end() && found->second.name != prop.model) { // e.g. an upgraded wall
@@ -1632,6 +1644,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     run.next = runtime::LevelLoadRequest{travel->level, travel->at};
                     effects.clear();
                     logic.rememberLevel(level.id);
+                    if (travel->fresh) run.state->refresh(*run.game);
                     if (!once) { restart = true; window.setShouldClose(true); }
                 }
             }

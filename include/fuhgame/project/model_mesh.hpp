@@ -35,7 +35,8 @@ struct ModelMesh {
     /// Optional still part with a texture, e.g. masonry: relief comes from parallax mapping (picture
     /// "high") instead of triangles. UVs in metres. Drawn for towers and `runtime::Prop`s.
     fuhgl::render::MeshData surface{};
-    std::string surfaceMaterial{}; ///< "brick", "plaster", "stone", "wood", "adobe" or "concrete"
+    std::string surfaceMaterial{}; ///< walls: "brick", "plaster", "stone", "wood", "adobe", "concrete"; roofs (V up the slope):
+                                   ///< "clay-tiles", "slate", "shingles", "roof-thatch", "metal", "membrane"; vertex colours tint it
     float seconds = 0.f; ///< (last, so that modules may list the fields above)
                          ///< length of an imported clip; placed meshes play it in a loop, 0 = they stand still
     ModelLamp lamp{};    ///< shines wherever the model stands as a `runtime::Prop` or as scenery

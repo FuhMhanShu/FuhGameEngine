@@ -98,6 +98,8 @@ struct GameState {
     std::map<std::string, fuhglgraphics::io::Json> modules;
     /// Initial values of `game` (a fresh game).
     void reset(const project::GameDefinition& game);
+    /// Initial variables, timers and items again; played time, levels and modules stay (TravelRequest::fresh).
+    void refresh(const project::GameDefinition& game);
     fuhglgraphics::io::Json snapshot() const;
     bool restore(const fuhglgraphics::io::Json& snapshot, const project::GameDefinition& game, std::string& error);
 };

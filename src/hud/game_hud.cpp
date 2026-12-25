@@ -249,6 +249,10 @@ GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, 
         out.corner.insert(out.corner.begin(), put(x, margin + chipHeight + 7.f, w, cornerHeight));
         x -= gap;
     }
+    if (hud.guide) {
+        const float w = 360.f, rows = float(std::min<std::size_t>(font.wrap(hud.guide->text, 12.f, w - 62.f).size(), 4));
+        out.guide = put((wide - w) * .5f, 58.f, w, 27.f + 15.5f * rows + (hud.guide->steps > 0 ? 11.f : 3.f));
+    }
     const float top = high - margin - bottomHeight;
     x = margin + 6.f;
     for (const auto& mode : hud.modes) {
@@ -286,7 +290,7 @@ const HudButton* hudButtonAt(const GameHud& hud, const GameHudLayout& layout, fl
 }
 
 bool hudCovers(const GameHud& hud, const GameHudLayout& layout, float x, float y) {
-    if (hudButtonAt(hud, layout, x, y) || (hud.info && layout.info.contains(x, y)) || (!hud.details.empty() && layout.details.contains(x, y)) || (hud.clock && layout.clock.contains(x, y))) return true;
+    if (hudButtonAt(hud, layout, x, y) || (hud.info && layout.info.contains(x, y)) || (!hud.details.empty() && layout.details.contains(x, y)) || (hud.clock && layout.clock.contains(x, y)) || (hud.guide && layout.guide.contains(x, y))) return true;
     for (const auto* list : {&layout.stocks, &layout.counters})
         for (const auto& rect : *list)
             if (rect.contains(x, y)) return true;

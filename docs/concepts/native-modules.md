@@ -154,6 +154,8 @@ module.hudFont = mygame::font; // freiwillig, siehe unten
 - `HudButton::wait` dunkelt eine Karte ab, solange man warten muss, `tint` färbt sie ein, etwa nach Seltenheit. `GameHud::details` zeigt über den
   Karten bis zu acht Zeilen Text, `HudInfo::progress` einen zweiten, dünnen Balken.
 - Klicks auf die Anzeige erreichen die Welt nicht. Zu teure Karten zeigen den Preis in `danger` und bleiben klickbar, damit das Spiel antworten kann.
+- **Anleitung** (`GameHud::guide`, `HudGuide`): ein Feld unter der Uhr mit Bild, Titel, bis zu vier Zeilen und einer Reihe Striche für den
+  Fortschritt. Für Tutorials und Aufträge; was ein Schritt ist und wann er erledigt ist, weiß nur das Spiel.
 - **Schadenszahlen** (`GameHud::damageNumbers`): Der Player erkennt Treffer daran, dass Leben sinkt (`runtime::DamageNumbers`); Waffen müssen nichts melden.
   Stetiger Schaden wird zusammengezählt. `Obstacle::top` sagt, wie hoch die Zahl steht.
 - `readout` bleibt der Klartext für Protokoll, Tests und Editor. Der Editor zeichnet das HUD noch nicht.
@@ -173,7 +175,8 @@ module.state.load = [](entity::Registry& registry, const Json& state) { ... };
 - `save` läuft bei einem Levelwechsel (`leaving`, nicht ablehnbar) und bei F5. Mit `false` und `reason` sieht der Spieler den Grund, ohne
   `reason` fragt der Host im nächsten Tick noch einmal, zum Beispiel während eine Zahlung läuft.
 - `load` läuft vor dem ersten Tick des neuen Levels. `runtime::CurrentLevel` nennt Level, Dungeon ja oder nein und den Ankunftsort.
-- `runtime::TravelRequest{level, at}` wechselt das Level im nächsten Tick, nachdem Gutschriften und Zahlungen verbucht sind.
+- `runtime::TravelRequest{level, at}` wechselt das Level im nächsten Tick, nachdem Gutschriften und Zahlungen verbucht sind. Mit `fresh`
+  beginnen Spielvariablen, Timer und Gegenstände neu, etwa nach einem Tutorial; `save` entscheidet, was vom Modul mitkommt.
 - Der Zustand liegt in `GameState::modules` und steht im Spielstand unter `game.modules`. Das Projekt braucht dafür eine `game.json`.
 - Erzeugte NPCs, Geschosse und Fallen speichert der Host nicht. Das Modul legt sie neu an oder speichert nur in ruhigen Momenten.
 - `NativeModule::openDoors` öffnet in Dungeons alle Türen von Anfang an, denn ein `runtime::Hero` öffnet keine.

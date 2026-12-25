@@ -112,7 +112,7 @@ using Model = project::ModelMesh;
 
 /// A module's own entity: draws a `Model` at a placement, turned like it. The module picks the
 /// frame, e.g. to open a chest or to wave a flag, and may change `model`, e.g. to upgrade a wall;
-/// an empty name draws nothing.
+/// an empty name draws nothing, and so does destroying the entity. One prop per placement.
 struct Prop {
     std::string at;    ///< placement of the level
     std::string model; ///< name of a `Model`
@@ -145,6 +145,7 @@ struct CurrentLevel {
 /// `at` a placement there. Carried out on the next tick; the modules' NativeState goes along.
 struct TravelRequest {
     std::string level, at;
+    bool fresh = false; ///< game variables, timers and items start again, e.g. after a tutorial; NativeState still goes along
 };
 
 /// Created when an `Obstacle` lost its last health. The module destroys it and its obstacle.

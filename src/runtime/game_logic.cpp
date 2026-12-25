@@ -101,6 +101,16 @@ void GameState::reset(const project::GameDefinition& game) {
     ready = true;
 }
 
+void GameState::refresh(const project::GameDefinition& game) {
+    GameState next;
+    next.reset(game);
+    next.elapsed = elapsed;
+    next.started = started;
+    next.levels = std::move(levels);
+    next.modules = std::move(modules);
+    *this = std::move(next);
+}
+
 Json GameState::snapshot() const {
     auto out = objectValue(), v = objectValue(), i = objectValue(), r = objectValue(), l = objectValue();
     for (const auto& entry : values) v.obj[entry.first] = numberValue(entry.second);

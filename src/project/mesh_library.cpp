@@ -454,6 +454,11 @@ fuhgl::render::MeshData wholeFrame(const ModelMesh& model, std::size_t frame) {
         if (model.surfaceMaterial == name) color = procedural::facadeAverageColor(static_cast<procedural::FacadeMaterial>(index));
         ++index;
     }
+    index = 0;
+    for (const char* name : {"clay-tiles", "slate", "shingles", "roof-thatch", "metal", "membrane"}) { // order of RoofMaterial
+        if (model.surfaceMaterial == name) color = procedural::roofAverageColor(static_cast<procedural::RoofMaterial>(index));
+        ++index;
+    }
     const auto first = whole.vertices.size();
     fuhgl::render::sculpt::append(whole, model.surface);
     for (std::size_t i = first; i + floats <= whole.vertices.size(); i += floats) {

@@ -272,6 +272,11 @@ static void runtimeChecks() {
     third.build(trap, &game, &state);
     third.step(1, dt, {}, requests);
     CHECK(third.outcome() == runtime::GameOutcome::Lost && third.outcomeText() == "Keine Kraft mehr" && *third.value("game.health") == 0);
+    // A fresh start (TravelRequest::fresh): values begin again, played time and what modules keep stay.
+    state.modules["m"] = parse(R"({"kept":1})");
+    const double played = state.elapsed;
+    state.refresh(game);
+    CHECK(state.outcome == runtime::GameOutcome::Playing && state.values["health"] > 0 && state.elapsed == played && state.started && state.modules.count("m"));
     // Level snapshots stay compatible and restore without touching the game state.
     const auto levelSave = logic.snapshot();
     runtime::GameLogic reloaded;

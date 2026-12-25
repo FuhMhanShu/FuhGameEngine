@@ -21,7 +21,7 @@ bool integer(const Json& value, double low, double high) {
 bool LevelLandscape::valid() const noexcept {
     fuhglgraphics::procedural::Era parsed;
     const auto in = [](double value, double low, double high) { return std::isfinite(value) && value >= low && value <= high; };
-    return fuhglgraphics::procedural::eraFromName(era.c_str(), parsed) && in(trees, 0, 20000) && in(bushes, 0, 20000) &&
+    return fuhglgraphics::procedural::eraFromName(era.c_str(), parsed) && (climate == "zones" || climate == "temperate") && in(trees, 0, 20000) && in(bushes, 0, 20000) &&
            in(treeSpacing, 2, 50) && in(treeSize, 1, 4) && in(variants, 1, 16) && in(grass, 0, 200000) && in(clearRadius, 0, 50) &&
            in(wind, 0, 30) && in(windDirection, -360, 360) && in(colour, 0.5, 2) && in(mood, 0, 1) && fields.size() <= 128 && paths.size() <= 128 && scenery.size() <= 1024 &&
            std::all_of(fields.begin(), fields.end(), [&](const LevelField& f) {
@@ -31,7 +31,9 @@ bool LevelLandscape::valid() const noexcept {
                return in(p.width, 0.6, 8) && p.points.size() >= 2 && p.points.size() <= 256 && std::all_of(p.points.begin(), p.points.end(), [&](const auto& q) {
                    return in(q[0], -50000, 50000) && in(q[1], -50000, 50000); }); }) &&
            std::all_of(scenery.begin(), scenery.end(), [&](const LevelScenery& s) {
-               return !s.model.empty() && s.model.size() <= 64 && in(s.x, -50000, 50000) && in(s.z, -50000, 50000) && in(s.turn, -360, 360) && in(s.roam, 0, 80) && in(s.speed, 0.1, 8) && s.walk.size() <= 64; }) &&
+               return !s.model.empty() && s.model.size() <= 64 && in(s.x, -50000, 50000) && in(s.z, -50000, 50000) && in(s.turn, -360, 360) && in(s.size, 0.2, 5) && in(s.roam, 0, 80) && in(s.speed, 0.1, 8) && s.walk.size() <= 64; }) &&
+           plants.size() <= 2048 && std::all_of(plants.begin(), plants.end(), [&](const LevelPlant& p) {
+               return in(p.x, -50000, 50000) && in(p.z, -50000, 50000) && in(p.height, 1, 30); }) &&
            flocks.size() <= 16 && std::all_of(flocks.begin(), flocks.end(), [&](const LevelFlock& f) {
                return in(f.x, -50000, 50000) && in(f.z, -50000, 50000) && in(f.height, 3, 200) && in(f.radius, 5, 200) && in(f.count, 1, 60) && in(f.size, 0.3, 5); });
 }
@@ -39,6 +41,7 @@ bool LevelLandscape::valid() const noexcept {
 Json levelLandscapeJson(const LevelLandscape& l) {
     Json value = objectValue();
     value.obj["era"] = stringValue(l.era);
+    if (l.climate != "zones") value.obj["climate"] = stringValue(l.climate);
     value.obj["trees"] = numberValue(l.trees);
     value.obj["bushes"] = numberValue(l.bushes);
     value.obj["treeSpacing"] = numberValue(l.treeSpacing);
@@ -88,6 +91,7 @@ Json levelLandscapeJson(const LevelLandscape& l) {
             item.obj["x"] = numberValue(s.x);
             item.obj["z"] = numberValue(s.z);
             item.obj["turn"] = numberValue(s.turn);
+            if (s.size != 1) item.obj["size"] = numberValue(s.size);
             if (s.roam > 0) {
                 item.obj["roam"] = numberValue(s.roam);
                 item.obj["speed"] = numberValue(s.speed);
@@ -100,6 +104,15 @@ Json levelLandscapeJson(const LevelLandscape& l) {
             scenery.arr.push_back(std::move(item));
         }
         value.obj["scenery"] = std::move(scenery);
+    }
+    if (!l.plants.empty()) {
+        auto plants = list;
+        for (const auto& p : l.plants) {
+            Json item = objectValue();
+            for (const auto& [name, number] : {std::pair{"x", p.x}, {"z", p.z}, {"height", p.height}}) item.obj[name] = numberValue(number);
+            plants.arr.push_back(std::move(item));
+        }
+        value.obj["plants"] = std::move(plants);
     }
     if (!l.flocks.empty()) {
         auto flocks = list;
@@ -132,6 +145,7 @@ bool parseLevelLandscape(const Json& value, LevelLandscape& output, std::string&
     };
     for (const auto& [name, member] : value.obj) {
         if (name == "era" && member.isString()) l.era = member.str;
+        else if (name == "climate" && member.isString()) l.climate = member.str;
         else if (name == "life" && member.type == Json::Type::Bool) l.life = member.boolean;
         else if (name == "fields" && member.isArray() && member.size() <= 128) {
             for (const auto& item : member.arr) {
@@ -173,8 +187,15 @@ bool parseLevelLandscape(const Json& value, LevelLandscape& output, std::string&
                         plain.obj.erase("day");
                     }
                 }
-                if (!read(plain, "model", s.model, {{"x", &s.x}, {"z", &s.z}, {"turn", &s.turn}, {"roam", &s.roam}, {"speed", &s.speed}})) return fail(error, "Landscape: invalid scenery");
+                if (!read(plain, "model", s.model, {{"x", &s.x}, {"z", &s.z}, {"turn", &s.turn}, {"size", &s.size}, {"roam", &s.roam}, {"speed", &s.speed}})) return fail(error, "Landscape: invalid scenery");
                 l.scenery.push_back(std::move(s));
+            }
+        } else if (name == "plants" && member.isArray() && member.size() <= 2048) {
+            for (const auto& item : member.arr) {
+                LevelPlant p;
+                std::string none;
+                if (!read(item, "", none, {{"x", &p.x}, {"z", &p.z}, {"height", &p.height}})) return fail(error, "Landscape: invalid plant");
+                l.plants.push_back(p);
             }
         } else if (name == "flocks" && member.isArray() && member.size() <= 16) {
             for (const auto& item : member.arr) {

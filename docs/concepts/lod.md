@@ -66,7 +66,8 @@ Gemessen an einer bemalten Figur mit 140.276 Dreiecken, Bildfehler = mittlere Fa
 Mauerfugen, Ziegel und Bretter gehören in eine Textur, nicht ins Mesh. Fertige Texturen mit
 Relief macht FuhGlGraphics (`makeFacadeTextures`, `makeRoofTextures`). Ein Modul gibt den
 glatten Teil eines Modells als `runtime::Model::surface` mit UVs in Metern und
-`surfaceMaterial` an (`brick`, `plaster`, `stone`, `wood`, `adobe`, `concrete`). Das Relief
+`surfaceMaterial` an: für Wände `brick`, `plaster`, `stone`, `wood`, `adobe`, `concrete`, für Dächer
+`clay-tiles`, `slate`, `shingles`, `roof-thatch`, `metal`, `membrane` (V läuft den Hang hinauf). Das Relief
 erscheint nur im Bild „high“. Der Turm in FuhTowerDefense fiel so von 13.588 auf 6.292 Dreiecke.
 
 **Für alles andere: `ModelMesh::materials`.** Das Modul nennt zu seinen Eckpunktfarben ein Material, die Engine legt das

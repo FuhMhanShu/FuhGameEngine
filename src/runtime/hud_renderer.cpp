@@ -207,9 +207,20 @@ void HudRenderer::draw(const hud::GameHud& hud, const HudContent& rules, int wid
         im.text(hud.clock->text, r.x + 41.f * s, r.y + 16.f * s, 11.f * s, im.look.text);
         if (hud.clock->progress >= 0.f) im.bar(r.x + 10.f * s, r.y + r.h - 3.5f * s, r.w - 20.f * s, 6.5f * s, hud.clock->progress, im.look.highlight);
     }
+    if (hud.guide) {
+        const auto& r = at.guide;
+        const auto& guide = *hud.guide;
+        im.panel(r, im.look.panel, 9.f);
+        im.picture(guide.picture, r.x + 5.f * s, r.y + 5.f * s, 44.f * s);
+        im.text(guide.title, r.x + 53.f * s, r.y + 3.f * s, 15.f * s, im.look.text);
+        const auto lines = im.font.wrap(guide.text, 12.f * s, r.w - 62.f * s);
+        for (std::size_t i = 0; i < std::min<std::size_t>(lines.size(), 4); ++i) im.text(lines[i], r.x + 53.f * s, r.y + (22.f + 15.5f * float(i)) * s, 12.f * s, im.look.text);
+        for (int i = 0; i < std::min(guide.steps, 12); ++i) // one little bar per step
+            im.bar(r.x + (53.f + float(i) * 24.f) * s, r.y + r.h - 10.f * s, 20.f * s, 5.f * s, i < guide.step ? 1.f : 0.f, im.look.good);
+    }
     if (!hud.warning.empty()) { // swells and shrinks a little
         const float size = (16.f + .8f * float(std::sin(seconds * 6.0))) * s, w = im.font.textWidth(hud.warning, size) + 24.f * s;
-        const HudRect r{(float(width) - w) * .5f, 56.f * s, w, size * 1.42f + 6.f * s};
+        const HudRect r{(float(width) - w) * .5f, hud.guide ? at.guide.y + at.guide.h + 6.f * s : 56.f * s, w, size * 1.42f + 6.f * s};
         im.panel(r, im.look.danger, 6.f);
         im.centred(hud.warning, float(width) * .5f, r.y + 2.5f * s, size, im.look.title, 1.3f * s);
     }
