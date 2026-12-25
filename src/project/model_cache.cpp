@@ -65,7 +65,7 @@ std::string fileStamp(const std::filesystem::path& file) {
     if (code) return {};
     const auto time = std::filesystem::last_write_time(file, code);
     if (code) return {};
-    return std::to_string(size) + '-' + std::to_string(time.time_since_epoch().count());
+    return std::to_string(size) + '-' + std::to_string(static_cast<long long>(time.time_since_epoch().count()));
 }
 
 std::vector<ModelMesh> cachedModels(const std::filesystem::path& file, const std::string& key,
