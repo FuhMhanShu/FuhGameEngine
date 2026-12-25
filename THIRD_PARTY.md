@@ -3,7 +3,7 @@
 | Bibliothek | Gepinnte Revision | Lizenz |
 | --- | --- | --- |
 | FuhGlGraphics | 53767d43f551b386bd180c281eddafd135ac4053 | [PolyForm Noncommercial 1.0.0](licenses/FuhGlGraphics.txt) |
-| FuhGLCore | b4ed4283d1c7472f58a4df2a9a886123ac4e9d07 | [PolyForm Noncommercial 1.0.0](licenses/FuhGLCore.txt) |
+| FuhGLCore | cf6d7d290311c82e299ac7b80c3a4687d2820da2 | [PolyForm Noncommercial 1.0.0](licenses/FuhGLCore.txt) |
 | [Bullet Physics (3.25, native CPU-Module, Maintainer-Fork)](https://github.com/FuhMhanShu/bullet3) | 2c204c49e56ed15ec5fcfa71d199ab6d6570b3f5 | [zlib](licenses/Bullet.txt), zusätzliche Dateihinweise unten |
 | [miniaudio](https://github.com/mackron/miniaudio) (Audio-Backend, vendored single-header) | 0.11.26, `877ea4a7c2601c7b0f2a44e83dfac42e6470fea6` | Public Domain / MIT-0, siehe [third_party/miniaudio/LICENSE.miniaudio.txt](third_party/miniaudio/LICENSE.miniaudio.txt) |
 | [stb_vorbis](https://github.com/nothings/stb) (OGG-Vorbis-Dekoder, vendored single-header) | 1.25, `21866938dc8288aec83f31bb02e655a0d3847cd7` | Public Domain / MIT, siehe [third_party/stb/LICENSE.stb_vorbis.txt](third_party/stb/LICENSE.stb_vorbis.txt) |
