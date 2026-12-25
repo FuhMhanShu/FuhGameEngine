@@ -34,8 +34,9 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
     std::vector<std::string> defeated; // no structural edits during each()
     std::vector<Hurt> hurt;
     std::vector<std::pair<Vec3, Attacker>> bursts;
-    const auto hit = [&](const NpcAgents::Agent& agent, const Attacker& by) {
+    const auto hit = [&](const NpcAgents::Agent& agent, const Attacker& by, Vec3 push = {}) {
         const std::string name = agent.placement;
+        if (push.x != 0.f || push.z != 0.f) npcs.shove(name, push);
         if (by.slow > 0.f) npcs.slow(name, by.slow, by.slowSeconds);
         if (npcs.damage(name, by.damage)) {
             defeated.push_back(name);
@@ -53,7 +54,12 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
         for (std::size_t i = 0; i < npcs.count(); ++i) {
             const auto& agent = npcs.agent(i);
             if (agent.removed || agent.health <= 0.f) continue;
-            if (by.splash > 0.f ? flat(agent.feet, at) <= by.splash : agent.placement == target) hit(agent, by);
+            const float away = flat(agent.feet, at);
+            if (by.splash <= 0.f) { if (agent.placement == target) hit(agent, by); }
+            else if (away <= by.splash) { // in the middle each its own direction
+                const float turn = 2.4f * float(i), far = by.push * (1.f - 0.5f * away / by.splash);
+                hit(agent, by, (away > 0.1f ? Vec3{(agent.feet.x - at.x) / away, 0.f, (agent.feet.z - at.z) / away} : Vec3{std::sin(turn), 0.f, std::cos(turn)}) * far);
+            }
         }
         if (impacts) impacts->push_back({at, by.impact});
     };
@@ -67,6 +73,7 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
         Attacker by;
         by.splash = blast.radius;
         by.damage = blast.damage;
+        by.push = blast.push;
         by.impact = blast.impact;
         land(at, {}, by);
     });
@@ -75,7 +82,7 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
         Attacker by;
         by.damage = strike.damage;
         for (std::size_t i = 0; i < npcs.count(); ++i)
-            if (const auto& agent = npcs.agent(i); !agent.removed && agent.health > 0.f && agent.placement == strike.id) hit(agent, by);
+            if (const auto& agent = npcs.agent(i); !agent.removed && agent.health > 0.f && agent.placement == strike.id) hit(agent, by, strike.push);
     });
     registry.each<Projectile>([&](entity::Entity entity, Projectile& flying) {
         flying.time += seconds;

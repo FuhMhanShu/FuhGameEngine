@@ -33,6 +33,7 @@ struct Attacker {
     float splash = 0.f;   ///< > 0: hits the ground and everyone within this radius; else follows its target
     float slow = 0.f;     ///< 0..1: share of the walking speed it takes away ...
     float slowSeconds = 0.f; ///< ... for so long; does not add up
+    float push = 0.f;     ///< with `splash`: metres everyone hit is thrown away from the middle, less towards the rim
     bool strongest = false; ///< takes the one with the most health left, not the one furthest along
     std::string projectile; ///< `Model` in flight, pointing along -Z; its frames loop
     std::string impact;   ///< `Model` played once where it hits
@@ -60,12 +61,14 @@ struct Blast {
     float radius = 3.f, damage = 1.f;
     std::string impact;                  ///< `Model` played once there
     std::optional<fuhgl::math::Vec3> point; ///< used instead of `at`, e.g. where a figure stands
+    float push = 0.f;                    ///< see Attacker
 };
 
 /// Damage to one NPC by name, e.g. from a falling body. Taken like a `Blast`.
 struct Strike {
     std::string id;
     float damage = 1.f;
+    fuhgl::math::Vec3 push{};            ///< metres it is thrown
 };
 
 struct Impact {

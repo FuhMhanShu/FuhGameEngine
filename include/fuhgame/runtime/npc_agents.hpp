@@ -161,6 +161,7 @@ public:
         std::string burstImpact;
         float hunt = 0.f;                   ///< see SpawnRequest
         float space = 0.f;                  ///< see SpawnRequest
+        fuhgl::math::Vec3 fling{};          ///< still to be thrown, metres; a defeated one keeps it for its host
         fuhgl::math::Vec3 push{};           ///< crowd: metres to give way this tick
         float crowded = 0.f;                ///< crowd: 0 = alone, 1 = in the thick of it; changes slowly
         int queued = 0;                     ///< crowd: waits this many rows behind one that strikes the same obstacle
@@ -204,6 +205,10 @@ public:
     void setArriveDistance(std::size_t index, float metres) { agents_.at(index).arrive = metres; }
     /// Takes away `share` (0..1) of the walking speed for some seconds. The stronger one counts, they do not add up.
     void slow(const std::string& placement, float share, float seconds);
+    /// Throws it that far, e.g. by an explosion. Big ones (`space` above 1) fly less. It slides until it stops at the first wall and walks on.
+    void shove(const std::string& placement, fuhgl::math::Vec3 way);
+    /// Where a thrown one comes down: `way` cut short before walls, water and the edge of the grid.
+    fuhgl::math::Vec3 landing(fuhgl::math::Vec3 from, fuhgl::math::Vec3 way, const physics::CollisionWorld& collision) const;
     /// Where a walker will be in some seconds if it keeps to its path.
     fuhgl::math::Vec3 ahead(std::size_t index, float seconds) const;
     /// True only for the hit that defeats it.

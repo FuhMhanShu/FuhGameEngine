@@ -25,6 +25,7 @@ struct Body {
     fuhgl::math::Vec3 velocity{};        ///< first velocity, turned the same way
     physics::BodySettings settings;
     float damage = 0.f;                  ///< to every NPC it runs over, once each
+    float push = 0.f;                    ///< metres it throws them forwards and aside
     float seconds = 15.f;                ///< longest life
     std::string model;                   ///< `Model` around its centre; a ball rolls along -Z
     std::string impact;                  ///< `Model` played once where it ends
@@ -47,6 +48,7 @@ struct Swing {
     float turns = 2.f;                   ///< full turns until it is `done`
     float brake = 0.f;                   ///< share of its pace lost with every NPC struck; the motor speeds up again
     float damage = 1.f;
+    float push = 0.f;                    ///< metres it throws everyone it strikes, along its turn and outwards
     std::string model;                   ///< `Model` around the hub, beam to the front
     std::string impact;                  ///< `Model` played once on everyone it strikes
     // Written by the host:
