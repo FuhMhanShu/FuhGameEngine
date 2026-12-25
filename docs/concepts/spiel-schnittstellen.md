@@ -32,6 +32,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `runtime::StrategyView`, `PickTarget`, `Picked` | freie Kamera und Klicks in die Welt; `active` schaltet Ziele zu und ab | Bauplätze, Haltestellen |
 | `runtime::Hero` | Figur auf Klick steuern | Held, Kurier, Roboter |
 | `runtime::SpawnRequest`, `Arrived`, `ChangeRequest` | NPCs zur Laufzeit schicken | Gegner, Kunden, Verkehr |
+| `SpawnRequest::space` | [Menschenmengen](game-logic.md#mengen-und-schwärme): Figuren halten Abstand und stauen sich | Horden, Festumzug, Fußgängerzone |
 | `runtime::Attacker`, `Obstacle`, `Body`, `Swing`, `Blast`, `Sensor` | Schießen, Sperren, rollende Körper, Kettenreaktionen | Turm, Tor, Bowlingkugel |
 | `runtime::SpendRequest`, `VariableRequest` | mit Regelwerten bezahlen und belohnen | Laden, Bauen |
 | `runtime::Daylight`, `Lamp` | Tageszeit, Wetter, Lichter | Nachtphase, Leuchtturm |

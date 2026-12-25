@@ -9,7 +9,7 @@ fuhgame_player PROJEKT --benchmark-stages all --size 1280x720 --report bericht.j
 fuhgame_player PROJEKT --benchmark-stages minimal,standard --benchmark 300   # nur zwei Stufen, 300 Bilder je Stufe (sonst 120)
 ```
 
-`--level` und `--pick` stellen die Szene ein, etwa mit laufender Welle. Ein Spiel mit eigenem Host (`host::runPlayer`) kann das ohne weiteren Code.
+`--level` und `--pick` stellen die Szene ein, etwa mit laufender Welle, in jeder Stufe gleich. Ein Spiel mit eigenem Host (`host::runPlayer`) kann das ohne weiteren Code.
 
 | Stufe | Renderer | Einstellung | Gedacht für |
 | --- | --- | --- | --- |

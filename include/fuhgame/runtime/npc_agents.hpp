@@ -160,6 +160,9 @@ public:
         float burstRadius = 0.f, burstDamage = 0.f; ///< see Burst
         std::string burstImpact;
         float hunt = 0.f;                   ///< see SpawnRequest
+        float space = 0.f;                  ///< see SpawnRequest
+        fuhgl::math::Vec3 push{};           ///< crowd: metres to give way this tick
+        int queued = 0;                     ///< crowd: waits this many rows behind one that strikes the same obstacle
         std::string block;                  ///< obstacle in the way that has to be broken
         bool striking = false;              ///< stands at `block` and hits it
         std::vector<fuhgl::math::Vec3> path;
@@ -189,6 +192,8 @@ public:
         agent.burstRadius = radius; agent.burstDamage = damage; agent.burstImpact = std::move(impact);
     }
     void setHunt(std::size_t index, float metres) { agents_.at(index).hunt = metres; }
+    /// Keeps others with a space at a distance. A new one starts a little beside its place, or a crowd would begin on one spot.
+    void setSpace(std::size_t index, float metres);
     /// Where the hero is, or that there is none to hunt. Kept until the next call.
     void setPrey(bool present, fuhgl::math::Vec3 feet = {}) { hasPrey_ = present; prey_ = feet; }
     void setPace(std::size_t index, float factor) { agents_.at(index).pace = factor; }
@@ -243,6 +248,10 @@ private:
     bool walk(Agent& agent, const physics::CollisionWorld& collision, fuhgl::math::Vec3 goal, float stopDistance,
               float seconds);
     const NavGrid::Field* fieldTo(fuhgl::math::Vec3 goal);
+    void crowd();                                                                  ///< who gives way to whom, who waits
+    void giveWay(Agent& agent, const physics::CollisionWorld& collision, float seconds);
+    std::vector<std::pair<std::uint64_t, std::uint32_t>> cells_; ///< crowd: (square of the ground, agent), sorted
+    std::size_t started_ = 0;                                    ///< crowd: places given out by setSpace
     std::vector<NavGrid::Field> fields_; ///< one per route goal in use, shared by all walkers
     std::vector<Agent> agents_;
     std::vector<std::string> arrivals_;

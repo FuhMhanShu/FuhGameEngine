@@ -505,6 +505,7 @@ void NpcAgents::clear() {
     fields_.clear();
     grid_.clear();
     trespasses_ = 0;
+    started_ = 0;
     hasPrey_ = false;
 }
 
@@ -716,6 +717,7 @@ bool NpcAgents::walk(Agent& agent, const physics::CollisionWorld& collision, Vec
     }
     --agent.replan;
     if (agent.path.empty()) return false;
+    if (agent.queued > 0) return true;
     if (!agent.block.empty()) stop = 0.f; // the last point is the place at the wall, not the goal
     float budget = float(agent.npc.speed) * agent.pace * (agent.slowLeft > 0.f ? 1.f - agent.slowed : 1.f) * seconds;
     const bool inside = grid_.forbidden(agent.feet); // e.g. a gate that closed on it
@@ -723,8 +725,23 @@ bool NpcAgents::walk(Agent& agent, const physics::CollisionWorld& collision, Vec
         Vec3 target = agent.path[agent.next];
         // The final point is the goal itself, but never closer than `stop`.
         const bool last = agent.next + 1 == agent.path.size();
+        if (agent.space > 0.f && agent.next > 0 && agent.block.empty() && (!last || agent.routeLeg + 1 < agent.route.size())) {
+            // Each of a crowd keeps to its own lane beside the shortest way, as far as there is room.
+            const float share = 0.61803399f * float(&agent - agents_.data()), lane = 3.f * agent.space * (2.f * (share - std::floor(share)) - 1.f);
+            const Vec3 along = target - agent.path[agent.next - 1];
+            const float far = std::hypot(along.x, along.z);
+            if (far > 1.f)
+                for (const float part : {1.f, 0.5f}) {
+                    const Vec3 beside = target + Vec3{-along.z, 0.f, along.x} * (part * lane / far);
+                    if (!grid_.clearLine(target, beside) || !grid_.clearLine(agent.feet, beside)) continue;
+                    target = beside;
+                    break;
+                }
+        }
         const float remaining = flatDistance(agent.feet, target) - (last ? stop : 0.f);
         if (remaining <= 1e-4f) { ++agent.next; if (last) break; continue; }
+        // A crowd passes a corner side by side, not one after the other over the same point.
+        if (agent.space > 0.f && !last && remaining < 1.5f && grid_.clearLine(agent.feet, agent.path[agent.next + 1])) { ++agent.next; continue; }
         const float stepLength = std::min(budget, remaining);
         const float length = flatDistance(agent.feet, target);
         const Vec3 direction{(target.x - agent.feet.x) / length, 0.f, (target.z - agent.feet.z) / length};
@@ -739,9 +756,94 @@ bool NpcAgents::walk(Agent& agent, const physics::CollisionWorld& collision, Vec
     return true;
 }
 
+void NpcAgents::setSpace(std::size_t index, float metres) {
+    auto& agent = agents_.at(index);
+    agent.space = std::clamp(metres, 0.f, 5.f);
+    if (agent.space <= 0.f) return;
+    // Sunflower pattern: every place of the next 60 is a different one, the first in the middle.
+    const float turn = 2.39996323f * float(started_), out = 0.6f * agent.space * std::sqrt(float(started_ % 60));
+    ++started_;
+    const Vec3 place = agent.feet + Vec3{out * std::sin(turn), 0.f, out * std::cos(turn)};
+    if (!grid_.clearLine(agent.feet, place) || grid_.forbidden(place)) return;
+    int x, z;
+    if (grid_.nearestWalkable(place, 1, x, z)) agent.feet = {place.x, grid_.ground(x, z), place.z};
+}
+
+void NpcAgents::crowd() {
+    // Squares as wide as the largest space: neighbours are in the same or an adjoining one.
+    float widest = 0.f;
+    for (auto& agent : agents_) {
+        agent.push = {};
+        if (!agent.removed && !agent.defeated) widest = std::max(widest, agent.space);
+    }
+    if (widest <= 0.f) return;
+    const auto square = [&](float x, float z) {
+        return std::uint64_t(std::uint32_t(std::int32_t(std::floor(x / widest)) + 0x40000000)) << 32 | std::uint32_t(std::int32_t(std::floor(z / widest)) + 0x40000000);
+    };
+    cells_.clear();
+    for (std::size_t i = 0; i < agents_.size(); ++i)
+        if (const auto& agent = agents_[i]; !agent.removed && !agent.defeated && agent.space > 0.f)
+            cells_.emplace_back(square(agent.feet.x, agent.feet.z), std::uint32_t(i));
+    std::sort(cells_.begin(), cells_.end());
+    std::vector<int> rows(agents_.size(), 0); // all look at the rows of the last tick, so the order does not matter
+    for (const auto& [unused, at] : cells_) {
+        auto& agent = agents_[at];
+        if (agent.striking || agent.halted) continue; // stands its ground
+        Vec3 ahead{};
+        if (agent.next < agent.path.size()) {
+            ahead = {agent.path[agent.next].x - agent.feet.x, 0.f, agent.path[agent.next].z - agent.feet.z};
+            const float far = std::hypot(ahead.x, ahead.z);
+            ahead = far > 1e-4f ? ahead * (1.f / far) : Vec3{};
+        }
+        int row = 0;
+        for (int side = -1; side <= 1; ++side) {
+            // The three squares of a column lie next to each other in the sorted list.
+            const auto first = square(agent.feet.x + float(side) * widest, agent.feet.z - widest), last = square(agent.feet.x + float(side) * widest, agent.feet.z + widest);
+            for (auto it = std::lower_bound(cells_.begin(), cells_.end(), std::make_pair(first, std::uint32_t(0))); it != cells_.end() && it->first <= last; ++it) {
+                if (it->second == at) continue;
+                const auto& other = agents_[it->second];
+                const float room = 0.5f * (agent.space + other.space);
+                Vec3 away{agent.feet.x - other.feet.x, 0.f, agent.feet.z - other.feet.z};
+                float distance = std::hypot(away.x, away.z);
+                if (distance >= room) continue;
+                if (distance < 1e-3f) { // on one spot: each its own direction
+                    const float turn = 2.39996323f * float(at);
+                    away = {std::sin(turn), 0.f, std::cos(turn)};
+                    distance = 1.f;
+                }
+                away = away * (1.f / distance);
+                const bool firm = other.striking || other.halted || other.queued > 0;
+                if (const float close = 0.9f * room - std::min(distance, room); close > 0.f) agent.push = agent.push + away * (close * (firm ? 1.f : 0.5f));
+                // Those at a wall leave no room: wait behind them. Rows are counted from the wall, so nobody waits in a circle.
+                if (!agent.block.empty() && agent.block == other.block && (other.striking || other.queued > 0) && -(away.x * ahead.x + away.z * ahead.z) > 0.4f)
+                    row = row == 0 ? other.queued + 1 : std::min(row, other.queued + 1);
+            }
+        }
+        rows[at] = row > 40 ? 0 : row;
+    }
+    for (std::size_t i = 0; i < agents_.size(); ++i) agents_[i].queued = rows[i];
+}
+
+void NpcAgents::giveWay(Agent& agent, const physics::CollisionWorld& collision, float seconds) {
+    if (agent.striking || agent.halted || agent.removed || agent.defeated) return;
+    const float most = 0.8f * float(agent.npc.speed) * agent.pace * seconds, wanted = std::hypot(agent.push.x, agent.push.z);
+    if (wanted < 0.02f) return; // small steps would only tremble
+    const Vec3 step = agent.push * std::min(1.f, most / wanted);
+    // Never where it could not walk on from: the next point of its path stays in a straight line.
+    for (const Vec3& by : {step, Vec3{step.x, 0.f, 0.f}, Vec3{0.f, 0.f, step.z}}) {
+        const Vec3 to = agent.feet + by;
+        if (grid_.forbidden(to) || !grid_.clearLine(agent.feet, to)) continue;
+        if (agent.next < agent.path.size() && !grid_.clearLine(to, agent.path[agent.next])) continue;
+        agent.feet = to;
+        agent.feet.y = grid_.follow(collision, agent.feet);
+        return;
+    }
+}
+
 void NpcAgents::tick(const physics::CollisionWorld& collision, Vec3 player, float playerRadius, float playerHeight,
                      float seconds, const std::function<bool(const std::string&)>& hidden,
                      std::vector<LogicZoneEvent>& touches) {
+    crowd();
     for (auto& agent : agents_) {
         agent.striking = false;
         if (agent.removed || agent.defeated) continue;
@@ -781,7 +883,7 @@ void NpcAgents::tick(const physics::CollisionWorld& collision, Vec3 player, floa
                     const Vec3 wall = grid_.facing(agent.block, agent.feet);
                     agent.yaw = std::atan2(-wall.x, -wall.z);
                 }
-                if (flatDistance(agent.feet, goal) <= (agent.routeLeg + 1 == agent.route.size() ? agent.arrive : 0.75f)) {
+                if (flatDistance(agent.feet, goal) <= (agent.routeLeg + 1 == agent.route.size() ? agent.arrive : agent.space > 0.f ? 2.5f : 0.75f)) {
                     agent.replan = 0;
                     agent.path.clear();
                     if (++agent.routeLeg == agent.route.size()) {
@@ -829,6 +931,8 @@ void NpcAgents::tick(const physics::CollisionWorld& collision, Vec3 player, floa
         if (touching && !agent.touching) touches.push_back({agent.placement, true, true});
         agent.touching = touching;
     }
+    for (auto& agent : agents_)
+        if (agent.push.x != 0.f || agent.push.z != 0.f) giveWay(agent, collision, seconds);
 }
 
 Vec3 NpcAgents::color(const project::GameNpc& npc) {
