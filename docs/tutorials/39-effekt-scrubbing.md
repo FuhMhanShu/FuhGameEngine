@@ -36,6 +36,15 @@ wahr ist. Die Schritte bleiben auf das Ziel begrenzt und überschießen nicht.
 Der Player nutzt dasselbe Rezept und denselben Takt. Ein Sprung speichert
 keine Daten und verändert weder das Spiel noch die Undo-Historie.
 
+## Echte Vorschauaufnahmen
+
+Die folgenden Originalaufnahmen stammen aus dem erfolgreichen [PR-CI-Lauf
+51002826221](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/51002826221).
 Die automatisierte Abnahme vergleicht echte Vorschaupixel zwischen Phasen
-und nach einem Rücksprung. Originale CI-PNGs werden nach dem erfolgreichen
-Code-Lauf ergänzt.
+und nach einem Rücksprung; das erste und dritte PNG sind byteidentisch.
+
+![Funkenphase bei 0,75 Sekunden](../images/tutorial/vfx-seek-sparks.png)
+
+![Lichtphase bei 3 Sekunden](../images/tutorial/vfx-seek-light.png)
+
+![Rücksprung zu 0,75 Sekunden](../images/tutorial/vfx-seek-back.png)
