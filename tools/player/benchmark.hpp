@@ -1,0 +1,36 @@
+#pragma once
+
+/// @file benchmark.hpp
+/// @brief Measures a level in several graphics stages, one after the other, and reports which one runs fluently.
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+namespace fuhgame::host {
+
+struct BenchmarkTimes { std::size_t count = 0; double median = 0.0, p95 = 0.0, slowest = 0.0; }; ///< milliseconds
+BenchmarkTimes summarize(std::vector<double> times);
+
+struct BenchmarkStage {
+    std::string name;
+    bool high = false;     ///< deferred renderer, needs OpenGL 3.3
+    int savings = 0;       ///< of the deferred renderer, 0 = full picture .. 3
+    int objectLods = 1;    ///< detail levels of buildings and plants
+    float scale = 1.f;     ///< of the picture size
+    // Measured:
+    int width = 0, height = 0;
+    BenchmarkTimes frame, simulation; ///< simulation is part of the frame
+    std::string problem;   ///< why it could not run
+    bool fluent() const { return frame.count > 0 && frame.p95 <= 1000.0 / 30.0; } ///< 95 % of the pictures at 30 a second or better
+};
+
+/// From light to heavy: minimal, standard, low, medium, high, ultra.
+const std::vector<BenchmarkStage>& benchmarkStages();
+/// "all" or names separated by commas; keeps the order from light to heavy.
+bool parseBenchmarkStages(const std::string& text, std::vector<BenchmarkStage>& output, std::string& error);
+std::string benchmarkTable(const std::vector<BenchmarkStage>& stages);
+/// JSON with the machine, every stage and the heaviest fluent one. Needs a current graphics context.
+bool writeBenchmarkReport(const std::string& file, const std::string& project, const std::string& level, const std::vector<BenchmarkStage>& stages, std::string& error);
+
+} // namespace fuhgame::host
