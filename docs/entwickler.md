@@ -275,6 +275,9 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
   lässt ihn seinen Platz bewachen, `Obstacle::friendGap` lässt nur ihn durch ein geschlossenes Tor. Mit einem Helden meldet `Picked` auch
   den Boden (`ground`, `at`) und den angeklickten NPC (`npc`), und Tab lässt die Kamera ihm folgen. Einen je Level. `notice` meldet in `nearby` die
   `PickTarget`s in seiner Nähe.
+- **Levelwechsel und Spielstand (GE-01):** Ein Modul mit `NativeModule::state` nimmt seinen Zustand als JSON mit: `save` beim Verlassen und
+  bei F5, `load` vor dem ersten Tick des nächsten Levels. `TravelRequest` wechselt das Level, `CurrentLevel` nennt das aktuelle.
+  `openDoors` öffnet die Türen eines Dungeons. Einzelheiten: [Native Module](concepts/native-modules.md#zustand-über-level-und-spielstände).
 - **Wächter:** Ein NPC mit `SpawnRequest::hunt` und ohne `route` steht an seinem Platz. Kommt der Held so nah (Meter), läuft er ihm nach und
   schlägt zu, höchstens doppelt so weit von seinem Platz; danach kehrt er um. Mehrere verteilen sich rund um den Helden.
 - **Fallen und Körper:** `runtime::Body` lässt eine Kugel oder Kiste zur Laufzeit über Gelände und an Häuser rollen und schadet
@@ -289,7 +292,7 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
 
 `runtime::SpendRequest` zieht nur ab, wenn genug da ist, und antwortet mit `Spent`.
 `--pick A,B` klickt Ziele nacheinander (`wait:N` wartet N Ticks, `look:ID:METER` oder `look:X/Z:METER` rückt die Kamera an einen Ort,
-`key:n` drückt eine Taste, `go:X/Z` und `go:foe` schicken den Helden, `until:TEXT:TICKS` wartet auf eine HUD-Zeile, `view:NEIGUNG/DREHUNG/BILDWINKEL` richtet die Kamera). Für Bilder in der Doku: `--no-hud` lässt die
+`key:n` drückt eine Taste, `go:X/Z` und `go:foe` schicken den Helden, `until:TEXT:TICKS` wartet auf eine HUD-Zeile, `view:NEIGUNG/DREHUNG/BILDWINKEL` richtet die Kamera, `save` und `load` speichern und laden; nach einem Levelwechsel geht der Rest dort weiter). Für Bilder in der Doku: `--no-hud` lässt die
 Anzeige weg, `--size 1600x900` macht es größer,
 ein kleiner Bildwinkel aus 60 m (`view:20/30/3`) zeigt eine einzelne Figur wie mit einem Teleobjektiv. Buchstabentasten erreichen das Modul als `runtime::Command`. Offen: Schaltflächen im Player, Bauvorschau, Touch.
 

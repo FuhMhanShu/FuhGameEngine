@@ -44,12 +44,26 @@ using NativeReadout = std::function<std::vector<std::string>(const entity::Regis
 /// time and needs no graphics context.
 using NativeModels = std::function<std::vector<ModelMesh>()>;
 
+/// Optional: what of a module lasts across level switches and save games (GE-01).
+/// `save` fills one JSON object; `leaving` is true for a level switch, which cannot be
+/// refused. Otherwise it may return false: with a `reason` for the player ("only by day"),
+/// or without one to be asked again on the next tick (e.g. a payment is under way).
+/// `load` runs in the fresh registry of the next level, before the first tick, and gets
+/// that object back; `runtime::CurrentLevel` tells it where it is.
+struct NativeState {
+    std::function<bool(const entity::Registry&, bool leaving, fuhglgraphics::io::Json& state, std::string& reason)> save;
+    std::function<void(entity::Registry&, const fuhglgraphics::io::Json& state)> load;
+};
+using NativeStates = std::map<std::string, fuhglgraphics::io::Json>; ///< by module ID
+
 struct NativeModule {
     std::string id; ///< Stable manifest ID, beginning with "native.".
     std::vector<NativeComponent> components;
     std::vector<NativeSystem> systems;
     NativeReadout readout;
     NativeModels models;
+    NativeState state;
+    bool openDoors = false; ///< dungeon doors stand open from the start: a `runtime::Hero` opens none
 };
 
 /// Native modules are an explicit opt-in. Non-native manifest module IDs remain
@@ -65,6 +79,13 @@ public:
     const std::vector<std::string>& hudLines() const noexcept { return lines_; }
     /// Read initial component state after materialization, without ticking.
     bool refresh(const entity::Registry& registry, std::string& error);
+    /// Every module has a NativeState, so the game can be saved.
+    bool savable() const noexcept { return active() && states_.size() == ids_.size(); }
+    bool openDoors() const noexcept { return openDoors_; }
+    /// False with an empty `reason`: try again on the next tick. `output` changes only on success.
+    bool save(const entity::Registry& registry, bool leaving, NativeStates& output, std::string& reason) const;
+    /// Before the first tick; modules without an entry start fresh.
+    bool load(entity::Registry& registry, const NativeStates& states, std::string& error) const;
     /// Run fixed systems in deterministic order, then refresh presentation.
     /// On callback failure the host must stop the run; ticks are not rollbackable.
     bool step(entity::Registry& registry, double seconds, std::string& error);
@@ -75,6 +96,8 @@ private:
     std::vector<std::string> ids_;
     std::vector<std::pair<std::string, NativeReadout>> readouts_;
     std::vector<std::string> lines_;
+    std::map<std::string, NativeState> states_;
+    bool openDoors_ = false;
 };
 
 /// Trusted host-side registry. A game explicitly links and registers C++ code;

@@ -114,8 +114,28 @@ Echte Framebuffer-Aufnahmen des Beispiels nach 60 Fixed-Ticks
 
 Der unveränderte Standard-Player und -Editor bleiben eigenständige
 Programme mit leerem Modul-Katalog. Sie lehnen unbekannte Modul-IDs ab,
-anstatt Code aus Projektdateien zu laden. Native Save-/Load-Befehle und
-diese Menüeinträge sind deaktiviert, solange keine Serialisierung existiert.
+anstatt Code aus Projektdateien zu laden. Speichern und Laden gibt es im Player, sobald
+jedes Modul seinen Zustand mitnehmen kann (nächster Abschnitt); im Editor bleiben sie für native Module aus.
+
+## Zustand über Level und Spielstände
+
+```cpp
+module.state.save = [](const entity::Registry& registry, bool leaving, Json& state, std::string& reason) {
+    if (!leaving && night(registry)) { reason = "Speichern geht nur am Tag"; return false; }
+    state.obj["day"] = ...;   // ein JSON-Objekt, Aufbau bestimmt das Modul
+    return true;
+};
+module.state.load = [](entity::Registry& registry, const Json& state) { ... };
+```
+
+- `save` läuft bei einem Levelwechsel (`leaving`, nicht ablehnbar) und bei F5. Mit `false` und `reason` sieht der Spieler den Grund, ohne
+  `reason` fragt der Host im nächsten Tick noch einmal, zum Beispiel während eine Zahlung läuft.
+- `load` läuft vor dem ersten Tick des neuen Levels. `runtime::CurrentLevel` nennt Level, Dungeon ja oder nein und den Ankunftsort.
+- `runtime::TravelRequest{level, at}` wechselt das Level im nächsten Tick, nachdem Gutschriften und Zahlungen verbucht sind.
+- Der Zustand liegt in `GameState::modules` und steht im Spielstand unter `game.modules`. Das Projekt braucht dafür eine `game.json`.
+- Erzeugte NPCs, Geschosse und Fallen speichert der Host nicht. Das Modul legt sie neu an oder speichert nur in ruhigen Momenten.
+- `NativeModule::openDoors` öffnet in Dungeons alle Türen von Anfang an, denn ein `runtime::Hero` öffnet keine.
+- Das zuletzt verlassene Level bleibt im Speicher, der Rückweg baut es nicht neu.
 
 ## Native Modulwerte bearbeiten (TD-01B.2a)
 
@@ -161,10 +181,7 @@ Komponententypen kommen weiterhin über das Prefab.
 - Eigene Scene-/Render-/Input-Adapter, Ereignisse und Logikknoten sowie
   dynamische Prefab-/Collider-Instanziierung folgen (TD-01B/TD-02). Keine
   versteckten Änderungen an authored Levels oder neue Skript-Runtime.
-- Custom-Moduldaten werden noch nicht serialisiert. `PlaySession::save/load`
-  lehnt native Modulprojekte ab, statt eine unvollständige Speicherung
-  vorzutäuschen. Restart/Levelwechsel erstellen den Modulzustand neu;
-  `keepLevels` ist für native Moduldaten noch nicht implementiert.
+- `PlaySession::save/load` (Editor) lehnt native Modulprojekte weiter ab. Levelwechsel mit Modulzustand gehen auch dort.
   Der bisherige Standard-Export wird deshalb ebenfalls abgewiesen. Modulversionen/Save-Erweiterungen und Export-Abnahme
   folgen ausdrücklich in TD-01B bzw. M9/M10.
 - Native C++-Code bedeutet Host-Vertrauen, keine Sandbox. Nur der Host darf
@@ -175,6 +192,7 @@ Komponententypen kommen weiterhin über das Prefab.
 - `project_native_modules`: Opt-in, Legacy-IDs, ungültige Module,
   unbekannte/mehrfach angeforderte IDs, Kollisionen und atomare Aktivierung,
   Prefab-Defaults, getrennte Registries und reproduzierbare Systemreihenfolge.
+- Ebenda: `NativeState` speichern, ablehnen, vertagen, laden und fehlerhafter Zustand; `gameplay_world` prüft `GameState::modules`.
 - `runtime_native_module_host`: tatsächliche Level-Materialisierung durch
   einen verlinkten Editor-/Game-Host, Play/Step (MCP)/Pause/Restart, unveränderter
   Editorzustand, Ablehnung von unbekannten Modulen, unvollständigem Save/Load

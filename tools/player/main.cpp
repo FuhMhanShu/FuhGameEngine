@@ -108,7 +108,8 @@ struct GameRun {
     const project::GameDefinition* game = nullptr; ///< null: a project without game.json
     runtime::GameState* state = nullptr;
     std::string startAt;                            ///< placement of a level_load ("" = "spawn")
-    std::optional<runtime::LevelLoadRequest> next;  ///< set when a rule switches levels
+    std::optional<runtime::LevelLoadRequest> next;  ///< set when a rule or a module switches levels
+    std::string picks;                              ///< --pick: what is left to do in the next level
     bool useImportedEffectCache = false;           ///< Explicit diagnostic mode, not a requirement for exports.
     bool replayEffectPreview = false;             ///< Once-only renderer resource reuse diagnostic.
 };
@@ -165,7 +166,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
              const project::LevelDocument& level, const fuhglgraphics::procedural::GeneratedWorld& world,
              const project::LevelDungeonContent& dungeon, bool isDungeon, bool once, const std::string& screenshot, bool& restart,
              const runtime::SaveGame* pending, bool& loadRequested, bool showTitle, const std::string& menuShot, GameRun& run, const std::vector<EffectPreview>& previews,
-             const project::NativeModuleCatalog& moduleCatalog, project::MeshLibrary& meshLibrary, fuhgame::host::HighQuality* high, int benchmarkFrames, const std::string& pickTest, int onceTicks, int objectLods) {
+             const project::NativeModuleCatalog& moduleCatalog, project::MeshLibrary& meshLibrary, fuhgame::host::HighQuality* high, int benchmarkFrames, const std::string pickTest, int onceTicks, int objectLods) {
     std::string error;
     restart = loadRequested = false;
     run.next.reset();
@@ -408,9 +409,14 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     // NPCs (M6 basis) walk on a grid built over the collision around them.
     runtime::NpcAgents npcs;
     std::vector<Vec3> spawnAreas; // where a native module may spawn NPCs later
-    if (nativeModules.active() && !isDungeon)
+    if (isDungeon && nativeModules.openDoors())
+        for (std::size_t d = 0; d < doors.count(); ++d) {
+            doors.setOpen(d, true, collision);
+            if (doors.prop(d) < propNodes.size() && propNodes[doors.prop(d)]) propNodes[doors.prop(d)]->translation = doors.position(d);
+        }
+    if (nativeModules.active())
         for (const auto& anchor : anchors) spawnAreas.push_back(anchor.second);
-    if (!npcs.build(placedNpcs, collision, error, spawnAreas)) { std::cerr << "Cannot place the NPCs: " << error << '\n'; return 1; }
+    if (!npcs.build(placedNpcs, collision, error, spawnAreas, isDungeon)) { std::cerr << "Cannot place the NPCs: " << error << '\n'; return 1; }
     std::deque<fuhgl::render::Mesh> npcMeshes;
     std::vector<scene::Node*> npcNodes;
     // Figures are animated humans (the first 16); a disc in the behaviour colour
@@ -656,7 +662,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (!pending && logic.resumeLevel(level.id, resumeError)) refreshHidden();
         else if (!resumeError.empty()) { std::cerr << "Cannot resume level " << level.id << ": " << resumeError << '\n'; return 1; }
     }
-    const bool saveSupported = !nativeModules.active();
+    const bool saveSupported = !nativeModules.active() || (run.game && nativeModules.savable());
     if (pending && !saveSupported) { std::cerr << "Native module save state is not supported yet\n"; return 1; }
     if (pending) { // F9: the quick save goes into this fresh run
         if ((!pending->npcs.empty() && !npcs.canRestore(pending->npcs, error)) ||
@@ -683,6 +689,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         ticks = pending->tick;
         std::cout << "Loaded save game at tick " << ticks << '\n';
+    }
+    if (nativeModules.active()) {
+        registry.emplace<runtime::CurrentLevel>(registry.create(), runtime::CurrentLevel{level.id, isDungeon, run.startAt});
+        if (run.state && !nativeModules.load(registry, run.state->modules, error)) { std::cerr << error << '\n'; return 1; }
     }
     if (!nativeModules.refresh(registry, error)) { std::cerr << error << '\n'; return 1; }
     runtime::EffectParticleRenderer effectParticles;
@@ -787,7 +797,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             disc.halfExtents = {sphere.radius, 0.15f, sphere.radius}; // below a module's own model
             found->second.setMeshData(runtime::PlayObjects::bodyMesh(
                 disc, sphere.id == selected ? Vec3{0.2f, 0.6f, 0.25f} : Vec3{0.5f, 0.43f, 0.3f}));
-            const Vec3 shown = marked[sphere.id] || sphere.id == selected ? sphere.center : sphere.center - Vec3{0.f, 50.f, 0.f};
+            const Vec3 shown = marked[sphere.id] || sphere.id == selected ? sphere.center : sphere.center - Vec3{0.f, 5000.f, 0.f}; // far below, a dungeon has no ground
             if (!fresh) { targetNodes[sphere.id]->translation = shown; continue; }
             auto& node = graph.root().createChild("pick-target");
             targetNodes[sphere.id] = &node;
@@ -893,6 +903,14 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             {playerNode.translation, motion->verticalVelocity, motion->grounded}, ticks);
         save.projectId = manifest.projectId; save.levelId = level.id; save.levelFingerprint = fingerprint;
         save.npcs = npcs.states();
+        if (std::string reason; nativeModules.active() && !nativeModules.save(registry, false, run.state->modules, reason)) {
+            if (reason.empty() && !menu.open()) { savePressed = true; return; } // on the next tick
+            if (reason.empty()) reason = "Gleich noch einmal versuchen";
+            std::cout << "Not saved: " << reason << '\n';
+            zoneMessages.push_back({ticks, reason});
+            if (menu.open()) menu.setNotice(reason);
+            return;
+        }
         if (run.game) save.game = run.state->snapshot();
         std::string saveError;
         const bool saved = runtime::writeSaveGame(saveFolder, "quick", save, saveError);
@@ -920,7 +938,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 if (std::size_t(itemKey) <= usable.size()) logicInput.itemUse.push_back(usable[std::size_t(itemKey) - 1]);
             }
             interactPressed = false; itemKey = 0;
-            if (savePressed) quickSave(); // F5: quick save between two ticks
+            if (savePressed && !nativeModules.active()) quickSave(); // F5: quick save between two ticks
             if (doors.advance(static_cast<float>(step.seconds), collision)) {
                 // Doors slide into the wall; the scene nodes follow.
                 for (std::size_t d = 0; d < doors.count(); ++d)
@@ -1431,6 +1449,21 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (menu.open()) { if (savePressed) quickSave(); return; } // the game stands still behind a menu
         if (failed) return;
         if (!bindings.synchronize() || systems.run(entity::Phase::Fixed, registry, {seconds, 0.0}) != 1) failed = true;
+        if (!failed && !run.next && nativeModules.active()) { // after the rules booked what the module asked for
+            if (savePressed) quickSave();
+            if (const auto travel = runtime::takeTravel(registry)) {
+                std::string reason;
+                if (!run.game || !run.state) std::cerr << "Cannot travel: the project has no game.json\n";
+                else if (!nativeModules.save(registry, true, run.state->modules, reason)) std::cerr << "Cannot travel: " << reason << '\n';
+                else {
+                    std::cout << "Travel: " << travel->level << (travel->at.empty() ? "" : " at " + travel->at) << '\n';
+                    run.next = runtime::LevelLoadRequest{travel->level, travel->at};
+                    effects.clear();
+                    logic.rememberLevel(level.id);
+                    if (!once) { restart = true; window.setShouldClose(true); }
+                }
+            }
+        }
         // Match PlaySession: native fixed systems follow built-in logic/pose,
         // never run behind menus, after game end, or during a level switch.
         if (!failed && !run.next && nativeModules.active() && logic.outcome() == runtime::GameOutcome::Playing) {
@@ -1463,13 +1496,24 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         // --pick ID[,ID...]: the same path as mouse clicks, before the simulated ticks.
         if (!pickTest.empty()) {
             for (int tick = 0; tick < 2 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
-            for (std::size_t start = 0; start <= pickTest.size() && !failed;) {
+            for (std::size_t start = 0; (start <= pickTest.size() || run.next || loadRequested) && !failed;) {
                 const auto end = std::min(pickTest.find(',', start), pickTest.size());
+                if (run.next || loadRequested) { // the rest goes on in the other level
+                    run.picks = start < pickTest.size() ? pickTest.substr(start) : "wait:1";
+                    restart = true;
+                    return 0;
+                }
                 const auto wanted = pickTest.substr(start, end - start);
                 start = end + 1;
+                if (wanted == "save") { // F5
+                    savePressed = true;
+                    for (int tick = 0; tick < 30 && savePressed && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
+                    continue;
+                }
+                if (wanted == "load") { loadRequested = true; start = std::min(start, pickTest.size()); continue; } // F9
                 if (wanted.rfind("wait:", 0) == 0) { // let the game run between two clicks
                     const int ticks = std::clamp(std::atoi(wanted.c_str() + 5), 0, 100000);
-                    for (int tick = 0; tick < ticks && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
+                    for (int tick = 0; tick < ticks && !failed && !run.next; ++tick) application.advanceGameplay(16'666'667ns, update);
                     continue;
                 }
                 if (wanted.rfind("until:", 0) == 0) { // until:TEXT:TICKS lets it run until the module's HUD shows TEXT ("_" = blank)
@@ -1482,8 +1526,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                         return std::any_of(lines.begin(), lines.end(), [&](const std::string& line) { return line.find(text) != std::string::npos; });
                     };
                     int tick = 0;
-                    while (tick < ticks && !failed && !shown()) { application.advanceGameplay(16'666'667ns, update); ++tick; }
-                    if (!shown()) std::cout << "Never shown: " << text << '\n';
+                    while (tick < ticks && !failed && !run.next && !shown()) { application.advanceGameplay(16'666'667ns, update); ++tick; }
+                    if (!shown() && !run.next) std::cout << "Never shown: " << text << '\n';
                     continue;
                 }
                 if (wanted.rfind("key:", 0) == 0) { // a letter key press
@@ -1872,6 +1916,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         return true;
     };
     auto current = std::make_unique<Prepared>();
+    std::unique_ptr<Prepared> before; // the level just left: the way back needs no building
     if (!prepare(firstLevel, *current)) return 1;
 
     fuhgame::Application application;
@@ -1895,6 +1940,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         if (hasGame && current->level.id != gameProject.startLevelId) return prepare("", *current);
         return true;
     };
+    run.picks = pickTest;
     for (bool restart = true; restart;) {
         application.window().setShouldClose(false);
         if (current->level.world && current->level.world->landscape) // thousands of plants: far fewer triangles on old hardware
@@ -1903,14 +1949,18 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         const int result = runLevel(application, root, manifest, current->level, current->world, current->dungeon,
                                     current->isDungeon, once, screenshot, restart, pending ? &*pending : nullptr, load,
                                     showTitle, menuShot, run, showTitle ? previews : std::vector<EffectPreview>{}, modules, meshLibrary,
-                                    high.get(), benchmarkFrames, pickTest, onceTicks, objectLods);
+                                    high.get(), benchmarkFrames, run.picks, onceTicks, objectLods);
         showTitle = false;
         if (result != 0) return result;
         pending.reset();
         run.startAt.clear();
         if (run.next && restart) { // a rule switched levels: same game, next level
             const auto next = *run.next;
-            if (next.level != current->level.id && !prepare(next.level, *current)) return 1;
+            if (next.level != current->level.id) {
+                std::swap(before, current);
+                if (!current) current = std::make_unique<Prepared>();
+                if (current->level.id != next.level && !prepare(next.level, *current)) return 1;
+            }
             run.startAt = next.at;
             std::cout << "Level " << current->level.id << '\n';
             continue;

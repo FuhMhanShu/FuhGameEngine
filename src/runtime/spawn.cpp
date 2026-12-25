@@ -52,4 +52,11 @@ void applySpending(entity::Registry& registry, GameLogic& logic) {
     }
 }
 
+std::optional<TravelRequest> takeTravel(entity::Registry& registry) {
+    std::vector<TravelRequest> requests;
+    take(registry, requests);
+    if (requests.empty()) return std::nullopt;
+    return requests.front();
+}
+
 } // namespace fuhgame::runtime

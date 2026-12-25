@@ -82,6 +82,8 @@ bool NativeModuleCatalog::activate(const Manifest& manifest, ComponentSchemas& s
             return detail::fail(error, "Native module is not registered by this host: " + id);
         if (!appendModule(module->second, candidateSchemas, *candidate.schedule_, error)) return false;
         candidate.ids_.push_back(id);
+        if (module->second.state.save && module->second.state.load) candidate.states_[id] = module->second.state;
+        candidate.openDoors_ = candidate.openDoors_ || module->second.openDoors;
         if (module->second.readout) candidate.readouts_.emplace_back(id, module->second.readout);
     }
     schemas = std::move(candidateSchemas);
@@ -134,6 +136,38 @@ bool NativeModuleRun::refresh(const entity::Registry& registry, std::string& err
         }
     }
     lines_ = std::move(candidate);
+    return true;
+}
+
+bool NativeModuleRun::save(const entity::Registry& registry, bool leaving, NativeStates& output, std::string& reason) const {
+    reason.clear();
+    NativeStates candidate = output;
+    for (const auto& [id, state] : states_) {
+        fuhglgraphics::io::Json value;
+        value.type = fuhglgraphics::io::Json::Type::Object;
+        try {
+            if (!state.save(registry, leaving, value, reason)) return false;
+        } catch (const std::exception& exception) {
+            return detail::fail(reason, "Native module " + id + " cannot save: " + exception.what());
+        }
+        if (!value.isObject()) return detail::fail(reason, "Native module " + id + ": its state must be an object");
+        candidate[id] = std::move(value);
+    }
+    output = std::move(candidate);
+    return true;
+}
+
+bool NativeModuleRun::load(entity::Registry& registry, const NativeStates& states, std::string& error) const {
+    error.clear();
+    for (const auto& [id, state] : states_) {
+        const auto found = states.find(id);
+        if (found == states.end()) continue;
+        try {
+            state.load(registry, found->second);
+        } catch (const std::exception& exception) {
+            return detail::fail(error, "Native module " + id + " cannot load its state: " + exception.what());
+        }
+    }
     return true;
 }
 
