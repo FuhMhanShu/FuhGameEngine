@@ -1675,6 +1675,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             auto& sun = renderer.lights().front();
             sun.direction = light.toLight * -1.f;
             sun.color = times(sun.color, light.color);
+            if (!high) { // no eye that gets used to the dark: the night would be black
+                sun.color = sun.color * (1.f + 1.8f * (1.f - day));
+                renderer.setAmbient(fill * (1.f + 1.6f * (1.f - day)));
+            }
             // Lamps of the level and its module, the nearest to what the camera looks at.
             auto lamps = torches;
             registry.each<runtime::Lamp>([&](entity::Entity, runtime::Lamp& lamp) {
@@ -1685,7 +1689,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             });
             for (const auto& [at, prop] : props)
                 if (prop.model->lamp.intensity > 0.f) lamps.push_back(lampOf(*prop.model, prop.node->translation, anchorTurns[at]));
-            host::appendTownLamps(std::move(lamps), strategic() ? strategy.focus() : playerNode.translation, day, double(ticks) / 60.0, renderer.lights());
+            host::appendTownLamps(std::move(lamps), strategic() ? strategy.focus() : playerNode.translation, day, double(ticks) / 60.0, renderer.lights(),
+                                   high ? std::size_t(high->lamps()) : 10); // the standard renderer runs through all of them for every pixel
         }
         runtime::appendEffectLights(effects, renderer.lights());
         if (high) {
@@ -1707,6 +1712,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             high->setWeather(weather ? &weather->system() : nullptr, weather ? weather->seconds() : 0.f);
             if (living) high->setWind(living->windSpeed(), living->windDirection());
             high->render(frame, once ? &probe.target() : nullptr);
+            if (!once && high->keepFluent(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()))
+                std::cout << "Picture took too long, saving level " << high->savings() << " of 3\n";
         } else {
             renderer.render(shown, frame.view.items, width, height);
         }
@@ -1780,6 +1787,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     bool badArguments = false;
     bool highQuality = false;
     float comic = 0.f;
+    int savings = 0; // start level of HighQuality::setSavings
     int benchmarkFrames = 0, objectLods = 1;
     bool useImportedEffectCache = false, replayEffectPreview = false;
     std::vector<EffectPreview> previews;
@@ -1801,6 +1809,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
             objectLods = value[0] - '0';
         }
         else if (argument == "--no-hud") plainPicture = true;
+        else if (argument == "--savings" && index + 1 < argc) savings = std::clamp(std::atoi(argv[++index]), 0, 3);
         else if (argument == "--size" && index + 1 < argc) {
             if (std::sscanf(argv[++index], "%dx%d", &pictureWidth, &pictureHeight) != 2 || pictureWidth < 320 || pictureHeight < 180 || pictureWidth > 7680 || pictureHeight > 4320) {
                 std::cerr << "--size needs WIDTHxHEIGHT, e.g. 1600x900\n";
@@ -1840,7 +1849,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     if (badArguments || (!menuShot.empty() && !once) || (replayEffectPreview && (!once || previews.empty())))
         badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--benchmark FRAMES] [--effect-cache] [--once] [--screenshot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause] [--level ID] [--pick ID] [--ticks N] [--effect ASSET X Y Z] [--effect-replay]\n"
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3] [--benchmark FRAMES] [--effect-cache] [--once] [--screenshot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause] [--level ID] [--pick ID] [--ticks N] [--effect ASSET X Y Z] [--effect-replay]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.
@@ -1931,6 +1940,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
             std::cout << "High quality not available (" << error << "), using standard\n";
             high.reset();
         }
+        if (high && savings > 0) high->setSavings(savings);
     }
     std::optional<runtime::SaveGame> pending;
     bool showTitle = true; // the start screen comes once, not after R, loading or a level switch

@@ -332,11 +332,11 @@ std::vector<Vec3> roadTorches(const fuhglgraphics::procedural::GeneratedWorld& w
 }
 
 void appendTownLamps(std::vector<TownLamp> lamps, const Vec3& focus, float day, double seconds,
-                     std::vector<fuhgl::render::Light>& lights) {
+                     std::vector<fuhgl::render::Light>& lights, std::size_t most) {
     const float night = 1.f - smooth(0.25f, 0.6f, day);
     lamps.erase(std::remove_if(lamps.begin(), lamps.end(), [&](const TownLamp& lamp) {
         return lamp.nightOnly && night < 0.02f; }), lamps.end());
-    const auto count = std::min(lamps.size(), maxLamps);
+    const auto count = std::min({lamps.size(), maxLamps, most});
     std::partial_sort(lamps.begin(), lamps.begin() + std::ptrdiff_t(count), lamps.end(), [&](const TownLamp& a, const TownLamp& b) {
         return length(a.position - focus) < length(b.position - focus); });
     // The last places fade out toward the first lamp left out, so none pops up while the camera moves.
