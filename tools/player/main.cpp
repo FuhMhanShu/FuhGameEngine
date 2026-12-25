@@ -779,17 +779,28 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         std::vector<runtime::PickSphere> spheres;
         registry.each<runtime::PickTarget>([&](entity::Entity, runtime::PickTarget& target) {
             const auto anchor = anchors.find(target.id);
-            if (anchor != anchors.end()) spheres.push_back({target.id, anchor->second, target.radius});
+            if (target.active && anchor != anchors.end()) spheres.push_back({target.id, anchor->second, target.radius});
         });
         return spheres;
     };
     // Every PickTarget is visible as a flat cylinder; the selected one is green.
     std::map<std::string, fuhgl::render::Mesh> targetMeshes;
     std::map<std::string, scene::Node*> targetNodes;
+    std::string activeTargets; ///< which were clickable when last painted
+    const auto listTargets = [&] {
+        std::string all;
+        registry.each<runtime::PickTarget>([&](entity::Entity, runtime::PickTarget& target) { if (target.active) all += target.id + ' '; });
+        return all;
+    };
     const auto paintTargets = [&] {
+        activeTargets = listTargets();
+        const auto spheres = pickSpheres();
+        if (std::none_of(spheres.begin(), spheres.end(), [&](const auto& sphere) { return sphere.id == selected; })) selected.clear();
+        for (auto& [id, node] : targetNodes)
+            if (std::none_of(spheres.begin(), spheres.end(), [&](const auto& sphere) { return sphere.id == id; })) node->translation.y = -5000.f;
         std::map<std::string, bool> marked;
         registry.each<runtime::PickTarget>([&](entity::Entity, runtime::PickTarget& target) { marked[target.id] = target.marked; });
-        for (const auto& sphere : pickSpheres()) {
+        for (const auto& sphere : spheres) {
             auto found = targetMeshes.find(sphere.id);
             const bool fresh = found == targetMeshes.end();
             if (fresh) found = targetMeshes.try_emplace(sphere.id).first;
@@ -822,6 +833,19 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         registry.emplace<runtime::Picked>(registry.create(), std::move(picked));
         paintTargets();
     };
+    // The module's drawn HUD: buttons answer before the world does.
+    const auto pressHud = [&](const std::string& id) {
+        if (id == "engine.follow") followHero = !followHero;
+        else registry.emplace<runtime::Command>(registry.create(), runtime::Command{"hud." + id});
+    };
+    const auto clickHud = [&](double x, double y) { // window coordinates
+        if (!nativeModules.hud() || window.width() <= 0 || window.height() <= 0) return false;
+        const auto layout = runtime::layoutGameHud(*nativeModules.hud(), window.framebufferWidth(), window.framebufferHeight());
+        const float px = float(x) * float(window.framebufferWidth()) / float(window.width()), py = float(y) * float(window.framebufferHeight()) / float(window.height());
+        const auto* button = runtime::hudButtonAt(*nativeModules.hud(), layout, px, py);
+        if (button && button->enabled) pressHud(std::string(button->id));
+        return runtime::hudCovers(*nativeModules.hud(), layout, px, py);
+    };
     const auto menuScale = [&] { return std::max(1.f, float(window.framebufferHeight()) / 540.f); };
     const auto itemAt = [&](double x, double y) {
         // Cursor in window coordinates, the menu in framebuffer pixels.
@@ -842,6 +866,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     window.setMouseButtonCallback([&](fuhgl::MouseButton button, fuhgl::Action action) {
         if (!menu.open()) {
             if (button == fuhgl::MouseButton::Right) turning = action != fuhgl::Action::Release;
+            if (strategic() && button == fuhgl::MouseButton::Left && action == fuhgl::Action::Press && clickHud(cursorX, cursorY)) return;
             if (!strategic()) camera.onMouseButton(button, action);
             else if (button == fuhgl::MouseButton::Left && action == fuhgl::Action::Press && window.width() > 0 && window.height() > 0)
                 click(float(cursorX) / float(window.width()), float(cursorY) / float(window.height()),
@@ -1169,6 +1194,17 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     const runtime::GroundAt groundAt = [&](float x, float z) { return world.heightAt(x, z); };
     const runtime::WayFree wayFree = [&](const Vec3& from, const Vec3& to) {
         const float metres = std::hypot(to.x - from.x, to.z - from.z);
+        bool blocked = false; // towers and walls the game built
+        registry.each<runtime::Obstacle>([&](entity::Entity, runtime::Obstacle& obstacle) {
+            const auto anchor = anchors.find(obstacle.at);
+            if (blocked || anchor == anchors.end() || metres < 1e-3f) return;
+            const Vec3 at = anchor->second;
+            const float along = std::clamp(((at.x - from.x) * (to.x - from.x) + (at.z - from.z) * (to.z - from.z)) / (metres * metres), 0.f, 1.f);
+            const float near = std::hypot(from.x + (to.x - from.x) * along - at.x, from.z + (to.z - from.z) * along - at.z);
+            // Who already stands inside may still walk out.
+            blocked = near < std::max(obstacle.halfX, obstacle.halfZ) + 0.4f && near < std::hypot(from.x - at.x, from.z - at.z) - 0.05f;
+        });
+        if (blocked) return false;
         const int steps = std::max(1, int(std::ceil(metres)));
         Vec3 last{from.x, groundAt(from.x, from.z) + 0.6f, from.z};
         for (int i = 1; i <= steps; ++i) {
@@ -1584,6 +1620,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     for (int tick = 0; tick < 3 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
                     continue;
                 }
+                if (wanted.rfind("hud:", 0) == 0) { // hud:ID presses a button of the drawn HUD
+                    const auto* button = nativeModules.hud() ? runtime::hudButton(*nativeModules.hud(), wanted.substr(4)) : nullptr;
+                    std::cout << "HUD button " << wanted.substr(4) << ": " << (!button ? "not there" : button->enabled ? "pressed" : "disabled") << '\n';
+                    if (button && button->enabled) pressHud(wanted.substr(4));
+                    for (int tick = 0; tick < 3 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
+                    continue;
+                }
                 if (wanted.rfind("look:", 0) == 0) { // look:ID:METRES or look:X/Z:METRES moves the strategy camera
                     const auto colon = wanted.rfind(':');
                     const auto where = wanted.substr(5, colon > 5 ? colon - 5 : 0);
@@ -1635,6 +1678,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 selected.clear();
                 for (const auto& sphere : pickSpheres())
                     if (sphere.id == wanted && hasStrategy && strategy.project(sphere.center, 16.f / 9.f, x, y)) click(x, y, 16.f / 9.f);
+                bool resting = false; // not clickable right now: the module gets the ID anyway and decides
+                registry.each<runtime::PickTarget>([&](entity::Entity, runtime::PickTarget& target) { resting = resting || (target.id == wanted && !target.active); });
+                if (resting) { selected = wanted; registry.emplace<runtime::Picked>(registry.create(), runtime::Picked{wanted}); }
                 std::cout << "Picked: " << (selected.empty() ? "nothing" : selected) << '\n';
                 for (int tick = 0; tick < 3 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
             }
@@ -1673,6 +1719,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     }
     const auto sceneLights = renderer.lights(); // stable base; VFX lights never accumulate
     runtime::PlayHud hud;
+    runtime::ComicHud comicHud;
+    if (nativeModules.hud() && !comicHud.create(nativeModules.hudPictures())) { std::cerr << "Cannot create the drawn HUD\n"; return 1; }
     if (!hud.create()) { std::cerr << "Cannot create the HUD\n"; return 1; }
     DepthProbe probe;
     if (once && !probe.create(pictureWidth, pictureHeight)) return 1;
@@ -1773,12 +1821,21 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         for (const auto& message : zoneMessages) extra.push_back(message.text);
         if (!menu.open() && !plainPicture) {
             auto content = runtime::hudContent(&logic, extra, "R: nochmal   Esc: Menü");
+            if (nativeModules.hud()) {
+                auto drawn = *nativeModules.hud();
+                runtime::resolveHud(drawn, [&](const std::string& variable) { return logic.value(variable); });
+                for (auto& button : drawn.actions) if (button.id == "engine.follow") button.chosen = followHero;
+                const float sx = window.width() > 0 ? float(width) / float(window.width()) : 1.f, sy = window.height() > 0 ? float(height) / float(window.height()) : 1.f;
+                comicHud.draw(drawn, content, width, height, double(ticks) / 60.0, once ? -1.f : float(cursorX) * sx, once ? -1.f : float(cursorY) * sy);
+            } else {
             content.lines.insert(content.lines.end(), nativeModules.hudLines().begin(), nativeModules.hudLines().end());
             if (high && !once) content.lines.push_back("Bild: " + std::to_string(int(lastFrameMs + 0.5)) + " ms");
             content.bar = strategic();
             hud.draw(content, width, height, std::max(1.f, float(height) / 540.f));
+            }
         }
-        hud.drawMenu(menu, width, height, std::max(1.f, float(height) / 540.f));
+        if (nativeModules.hud()) comicHud.drawMenu(menu, width, height);
+        else hud.drawMenu(menu, width, height, std::max(1.f, float(height) / 540.f));
         if (benchmarkFrames > 0) fuhgl::gl::finish(); // count the GPU work of this frame
         const auto frameEnd = std::chrono::steady_clock::now();
         lastFrameMs = std::chrono::duration<double, std::milli>(frameEnd - frameStart).count();

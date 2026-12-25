@@ -297,7 +297,7 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
 
 `runtime::SpendRequest` zieht nur ab, wenn genug da ist, und antwortet mit `Spent`.
 `--pick A,B` klickt Ziele nacheinander (`wait:N` wartet N Ticks, `look:ID:METER` oder `look:X/Z:METER` rückt die Kamera an einen Ort,
-`key:n` drückt eine Taste, `go:X/Z` und `go:foe` schicken den Helden, `until:TEXT:TICKS` wartet auf eine HUD-Zeile, `view:NEIGUNG/DREHUNG/BILDWINKEL` richtet die Kamera, `save` und `load` speichern und laden; nach einem Levelwechsel geht der Rest dort weiter). Für Bilder in der Doku: `--no-hud` lässt die
+`key:n` drückt eine Taste, `hud:ID` einen Knopf des gezeichneten HUDs, `go:X/Z` und `go:foe` schicken den Helden, `until:TEXT:TICKS` wartet auf eine HUD-Zeile, `view:NEIGUNG/DREHUNG/BILDWINKEL` richtet die Kamera, `save` und `load` speichern und laden; nach einem Levelwechsel geht der Rest dort weiter). Für Bilder in der Doku: `--no-hud` lässt die
 Anzeige weg, `--size 1600x900` macht es größer,
 ein kleiner Bildwinkel aus 60 m (`view:20/30/3`) zeigt eine einzelne Figur wie mit einem Teleobjektiv. Buchstabentasten erreichen das Modul als `runtime::Command`. Offen: Schaltflächen im Player, Bauvorschau, Touch.
 
@@ -354,7 +354,7 @@ Die Drehung der Platzierung unter `focus` zählt zu `turn` dazu: So hat jedes Le
 Rechte Maustaste oder Bild auf/ab neigt, **C** wechselt zur steilen Übersicht und zurück. Nah am Boden
 stellt sich die Kamera von selbst steiler, damit sie über den Dächern bleibt. In dieser Ansicht steht
 das HUD als Leiste unten. `--pick view:NEIGUNG/DREHUNG/WINKEL` stellt den Blick für Tests ein.
-`PickTarget::marked = false` zeigt die Bodenscheibe nur bei Auswahl. `--pick ID` prüft den Klickweg ohne Fenster.
+`PickTarget::marked = false` zeigt die Bodenscheibe nur bei Auswahl, `active = false` lässt Klicks daran vorbeigehen (etwa Bauplätze, während der Held gesteuert wird). `--pick ID` prüft den Klickweg ohne Fenster.
 Im Editor-Spieltest gilt dieselbe Kamera. Offen: Mehrfachauswahl, Touch.
 
 ## Grafikqualität im Player

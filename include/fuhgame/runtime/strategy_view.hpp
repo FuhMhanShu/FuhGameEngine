@@ -25,6 +25,7 @@ struct PickTarget {
     std::string id;
     float radius = 2.f;
     bool marked = true; ///< a disc on the ground; false: only while it is selected
+    bool active = true; ///< false: clicks go past it to the ground, no disc
 };
 
 /// Result of a left click; `id` is empty when nothing was hit. The module destroys it.

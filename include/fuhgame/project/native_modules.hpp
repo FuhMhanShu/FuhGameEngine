@@ -4,10 +4,12 @@
 #include <fuhgame/project/component_schema.hpp>
 #include <fuhgame/project/manifest.hpp>
 #include <fuhgame/project/model_mesh.hpp>
+#include <fuhgame/runtime/game_hud.hpp>
 
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -38,6 +40,12 @@ struct NativeSystem {
 /// Return at most eight short, single-line UTF-8 strings across all modules.
 using NativeReadout = std::function<std::vector<std::string>(const entity::Registry&)>;
 
+/// Optional: a drawn HUD in comic style in place of the text lines (runtime/game_hud.hpp). Same rules as the
+/// readout; it stays the plain text for logs, tests and the editor. The first module that has one wins.
+using NativeHud = std::function<runtime::GameHud(const entity::Registry&)>;
+/// Pictures the HUD names, painted once at the start.
+using NativeHudPictures = std::function<std::vector<runtime::HudPicture>()>;
+
 /// Optional: builds the module's named meshes. The Player shows them wherever a
 /// component names one; the editor lists them so they can be viewed, changed or
 /// replaced. Called on demand and cached; it must return the same meshes every
@@ -61,6 +69,8 @@ struct NativeModule {
     std::vector<NativeComponent> components;
     std::vector<NativeSystem> systems;
     NativeReadout readout;
+    NativeHud hud;
+    NativeHudPictures hudPictures;
     NativeModels models;
     NativeState state;
     bool openDoors = false; ///< dungeon doors stand open from the start: a `runtime::Hero` opens none
@@ -77,6 +87,8 @@ class NativeModuleRun {
 public:
     bool active() const noexcept { return !ids_.empty(); }
     const std::vector<std::string>& hudLines() const noexcept { return lines_; }
+    const std::optional<runtime::GameHud>& hud() const noexcept { return hud_; }
+    std::vector<runtime::HudPicture> hudPictures() const { return hudPictures_ ? hudPictures_() : std::vector<runtime::HudPicture>{}; }
     /// Read initial component state after materialization, without ticking.
     bool refresh(const entity::Registry& registry, std::string& error);
     /// Every module has a NativeState, so the game can be saved.
@@ -96,6 +108,9 @@ private:
     std::vector<std::string> ids_;
     std::vector<std::pair<std::string, NativeReadout>> readouts_;
     std::vector<std::string> lines_;
+    NativeHud readHud_;
+    NativeHudPictures hudPictures_;
+    std::optional<runtime::GameHud> hud_;
     std::map<std::string, NativeState> states_;
     bool openDoors_ = false;
 };
