@@ -222,7 +222,7 @@ macht aus ihnen eine Menge:
 - **Bahnen:** Im Gedränge hält jede Figur ihre eigene Bahn neben dem kürzesten Weg, bis zu 3 × `space` weit. So füllt die Menge eine breite
   Straße. Wer allein geht, bleibt auf dem kürzesten Weg.
 - **Stau:** Vor einem Hindernis, das eingeschlagen werden muss, schlagen nur die vorne zu. Die anderen warten in Reihen dahinter.
-- **Start:** Wer am selben Punkt erscheint, bekommt einen eigenen Platz daneben.
+- **Start:** Wer dort erscheint, wo schon jemand steht, bekommt einen Platz daneben.
 
 Große Figuren brauchen mehr Platz, etwa 2 bis 3. Figuren ohne `space` bleiben, wie sie waren, und stören die Menge nicht.
 

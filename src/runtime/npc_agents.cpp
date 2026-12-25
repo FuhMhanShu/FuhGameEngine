@@ -505,7 +505,6 @@ void NpcAgents::clear() {
     fields_.clear();
     grid_.clear();
     trespasses_ = 0;
-    started_ = 0;
     hasPrey_ = false;
 }
 
@@ -741,7 +740,7 @@ bool NpcAgents::walk(Agent& agent, const physics::CollisionWorld& collision, Vec
         const float remaining = flatDistance(agent.feet, target) - (last ? stop : 0.f);
         if (remaining <= 1e-4f) { ++agent.next; if (last) break; continue; }
         // A crowd passes a corner side by side, not one after the other over the same point.
-        if (agent.space > 0.f && !last && remaining < 1.5f && grid_.clearLine(agent.feet, agent.path[agent.next + 1])) { ++agent.next; continue; }
+        if (!last && remaining < 1.5f * agent.crowded && grid_.clearLine(agent.feet, agent.path[agent.next + 1])) { ++agent.next; continue; }
         const float stepLength = std::min(budget, remaining);
         const float length = flatDistance(agent.feet, target);
         const Vec3 direction{(target.x - agent.feet.x) / length, 0.f, (target.z - agent.feet.z) / length};
@@ -760,13 +759,25 @@ void NpcAgents::setSpace(std::size_t index, float metres) {
     auto& agent = agents_.at(index);
     agent.space = std::clamp(metres, 0.f, 5.f);
     if (agent.space <= 0.f) return;
-    // Sunflower pattern: every place of the next 60 is a different one, the first in the middle.
-    const float turn = 2.39996323f * float(started_), out = 0.6f * agent.space * std::sqrt(float(started_ % 60));
-    ++started_;
-    const Vec3 place = agent.feet + Vec3{out * std::sin(turn), 0.f, out * std::cos(turn)};
-    if (!grid_.clearLine(agent.feet, place) || grid_.forbidden(place)) return;
-    int x, z;
-    if (grid_.nearestWalkable(place, 1, x, z)) agent.feet = {place.x, grid_.ground(x, z), place.z};
+    std::size_t company = 0;
+    bool taken = false;
+    for (const auto& other : agents_) {
+        if (&other == &agent || other.removed || other.defeated || other.space <= 0.f) continue;
+        const float distance = flatDistance(other.feet, agent.feet);
+        company += distance < 14.f * agent.space; // wider than 400 places, so that none is given out twice
+        taken = taken || distance < 0.5f * (agent.space + other.space);
+    }
+    if (!taken) return;
+    // Sunflower pattern: the more are here already, the farther out.
+    float out = 0.6f * agent.space * std::sqrt(float(company));
+    for (int attempt = 0; attempt < 6; ++attempt, out *= 0.75f) { // houses or water beside it: nearer, on another side
+        const float turn = 2.39996323f * float(company + std::size_t(attempt));
+        const Vec3 place = agent.feet + Vec3{out * std::sin(turn), 0.f, out * std::cos(turn)};
+        int x, z;
+        if (!grid_.clearLine(agent.feet, place) || grid_.forbidden(place) || !grid_.nearestWalkable(place, 1, x, z)) continue;
+        agent.feet = {place.x, grid_.ground(x, z), place.z};
+        return;
+    }
 }
 
 void NpcAgents::crowd() {
@@ -885,7 +896,7 @@ void NpcAgents::tick(const physics::CollisionWorld& collision, Vec3 player, floa
                     const Vec3 wall = grid_.facing(agent.block, agent.feet);
                     agent.yaw = std::atan2(-wall.x, -wall.z);
                 }
-                if (flatDistance(agent.feet, goal) <= (agent.routeLeg + 1 == agent.route.size() ? agent.arrive : agent.space > 0.f ? 2.5f : 0.75f)) {
+                if (flatDistance(agent.feet, goal) <= (agent.routeLeg + 1 == agent.route.size() ? agent.arrive : 0.75f + 1.75f * agent.crowded)) {
                     agent.replan = 0;
                     agent.path.clear();
                     if (++agent.routeLeg == agent.route.size()) {
