@@ -34,6 +34,7 @@ int main() {
     hud.info = HudInfo{"hammer", "Platz 1", "Wähle etwas aus", 0.5f, "5/10"};
     for (int i = 0; i < 7; ++i) hud.actions.push_back({"card-" + std::to_string(i), "sword", "Karte"});
     hud.details = {"Schwert: +10 % Schaden", "Wams: +4 Leben"};
+    hud.guide = HudGuide{"star", "Los geht es", "Klicke auf den Platz und baue etwas, das länger ist als eine einzige Zeile in diesem Feld.", 1, 5};
     hud.actions[0].cost = {{"game.wood", "one", 12.0}, {"game.iron", "bar", 1.0}};
     hud.actions[1].enabled = false;
     resolveHud(hud, [](const std::string& id) { return id == "game.wood" ? std::optional<double>(12.0) : std::nullopt; });
@@ -48,6 +49,7 @@ int main() {
         all.push_back(layout.info);
         all.push_back(layout.clock);
         all.push_back(layout.details);
+        all.push_back(layout.guide);
         for (std::size_t i = 0; i < all.size(); ++i) {
             check(all[i].x >= 0.f && all[i].y >= 0.f && all[i].x + all[i].w <= float(width) + .5f && all[i].y + all[i].h <= float(height) + .5f, "inside the window");
             for (std::size_t k = i + 1; k < all.size(); ++k)
@@ -61,6 +63,8 @@ int main() {
         check(hudButtonAt(hud, layout, tx, ty) == &hud.modes[1], "click on a tab");
         const auto [ix, iy] = middle(layout.info);
         check(!hudButtonAt(hud, layout, ix, iy) && hudCovers(hud, layout, ix, iy), "panels keep clicks from the world");
+        const auto [gx, gy] = middle(layout.guide);
+        check(hudCovers(hud, layout, gx, gy), "the guide keeps clicks too");
         check(!hudCovers(hud, layout, float(width) * .5f, float(height) * .5f), "the middle belongs to the world");
     }
     const auto normal = layoutGameHud(hud, font, 1920, 1080);

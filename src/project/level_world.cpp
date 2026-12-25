@@ -29,6 +29,27 @@ bool assetFile(const std::filesystem::path& root, const Manifest& manifest, cons
     if (ec || size == 0 || size > maxGeoFileBytes) return fail(error, "World asset missing or larger than 256 MiB: " + id);
     return true;
 }
+/// Trees at chosen places: copies of generated ones, so they share meshes, distant pictures and batches.
+void plantTrees(procedural::GeneratedWorld& world, const std::vector<LevelPlant>& plants, const std::vector<float>& heights) {
+    std::vector<procedural::PlacedMesh> kinds;
+    std::vector<int> seen;
+    for (const auto& tree : world.trees)
+        if (tree.prototype >= 0 && std::size_t(tree.prototype) < heights.size() && heights[std::size_t(tree.prototype)] > 1.f &&
+            std::find(seen.begin(), seen.end(), tree.prototype) == seen.end()) {
+            seen.push_back(tree.prototype);
+            kinds.push_back(tree);
+        }
+    if (kinds.empty()) return;
+    unsigned number = 0;
+    for (const auto& plant : plants) {
+        auto tree = kinds[(number * 2654435761u >> 16) % kinds.size()];
+        const float x = float(plant.x), z = float(plant.z);
+        tree.position = {x, world.heightAt(x, z), z};
+        tree.rotY = float(number++) * 2.4f;
+        tree.scale = float(plant.height) / heights[std::size_t(tree.prototype)];
+        world.trees.push_back(std::move(tree));
+    }
+}
 } // namespace
 
 bool generateLevelWorld(const std::filesystem::path& root, const Manifest& manifest, const LevelWorld& world,
@@ -58,6 +79,7 @@ bool generateLevelWorld(const std::filesystem::path& root, const Manifest& manif
         const auto& landscape = *world.landscape;
         if (!landscape.valid()) return fail(error, "Invalid world landscape");
         procedural::eraFromName(landscape.era.c_str(), params.era);
+        params.climateMaps = landscape.climate != "temperate";
         params.flatBeams = true; // about half the triangles, the picture "high" adds the relief
         params.treeCount = landscape.trees;
         params.bushCount = landscape.bushes;
@@ -75,7 +97,7 @@ bool generateLevelWorld(const std::filesystem::path& root, const Manifest& manif
     }
     try {
         output = procedural::generateWorld(params);
-        if (world.landscape && world.landscape->treeSize > 1) {
+        if (world.landscape && (world.landscape->treeSize > 1 || !world.landscape->plants.empty())) {
             constexpr float tallest = 20.f;
             std::vector<float> heights;
             for (const auto& mesh : output.vegetationPrototypes) {
@@ -89,6 +111,7 @@ bool generateLevelWorld(const std::filesystem::path& root, const Manifest& manif
                 const float height = std::max(heights[std::size_t(tree.prototype)] * tree.scale, 0.1f);
                 tree.scale *= std::clamp(tallest / height, 1.f, static_cast<float>(world.landscape->treeSize));
             }
+            plantTrees(output, world.landscape->plants, heights);
         }
     } catch (const std::exception& exception) {
         return fail(error, std::string("World generation failed: ") + exception.what());

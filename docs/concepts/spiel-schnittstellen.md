@@ -27,6 +27,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | --- | --- | --- |
 | `NativeModule::models`, `runtime::Prop` | eigene Modelle an Platzierungen, Bild für Bild | Kiste öffnen, Ampel schalten |
 | `NativeModule::hud`, `hudPictures`, `hudFont` | [gezeichnete Anzeige](native-modules.md#gezeichnetes-hud) mit eigenem Stil | Rohstoffe, Rundenzeit, Werkzeugleiste |
+| `GameHud::guide` | [Anleitungsfeld](native-modules.md#gezeichnetes-hud) mit Fortschritt | Tutorial, Auftrag, Checkliste |
 | `runtime::DamageNumbers` | Zahlen über Getroffenen | Kampf, Punkte beim Flipper |
 | `runtime::StrategyView`, `PickTarget`, `Picked` | freie Kamera und Klicks in die Welt; `active` schaltet Ziele zu und ab | Bauplätze, Haltestellen |
 | `runtime::Hero` | Figur auf Klick steuern | Held, Kurier, Roboter |
@@ -35,10 +36,13 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `runtime::SpendRequest`, `VariableRequest` | mit Regelwerten bezahlen und belohnen | Laden, Bauen |
 | `runtime::Daylight`, `Lamp` | Tageszeit, Wetter, Lichter | Nachtphase, Leuchtturm |
 | `landscape.scenery` mit `roam` (`runtime::Roamer`) | [Kulisse, die umhergeht](levels.md#landschaft-pflanzen-wind-tiere-epoche) | Vieh, Passanten, Wachroboter |
+| `landscape.plants`, `scenery` mit `size` | [einzelne Bäume und Kulisse in jeder Größe](levels.md#landschaft-pflanzen-wind-tiere-epoche) | Garten, Allee, Vermessung |
+| `landscape.climate` | mitteleuropäische Pflanzen überall statt Klimazonen | echte Orte |
+| `ModelMesh::surfaceMaterial` | [Wand- und Dachtexturen mit Relief](lod.md#relief-ohne-dreiecke-parallax-mapping) | eigene Häuser |
 | `landscape.flocks` | [Vogelschwärme](levels.md#landschaft-pflanzen-wind-tiere-epoche) mit Ort, Höhe, Größe | Möwen am Hafen |
 | `audio.json`, `runtime::PlaySound`, `runtime::Music` | [Klänge und Musik](audio.md); Schüsse, Treffer und Schritte erkennt die Engine selbst | Kampf, Motoren, Lager voll |
 | `credits` in `game.json` | [Quellen und Lizenzen](game-world.md) auf dem Startbildschirm | Karten, Musik, Schriften |
-| `NativeModule::state`, `TravelRequest` | [Zustand über Level und Spielstände](native-modules.md#zustand-über-level-und-spielstände) | Reise, Hub-Level |
+| `NativeModule::state`, `TravelRequest` | [Zustand über Level und Spielstände](native-modules.md#zustand-über-level-und-spielstände) | Reise, Hub-Level, mit `fresh` Neubeginn nach einem Tutorial |
 
 ## Herkunft
 

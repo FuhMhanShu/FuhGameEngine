@@ -666,6 +666,7 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
             levelLoad_ = LevelLoadRequest{travel->level, travel->at};
             effects_.clear();
             state.logic.rememberLevel(state.levelId);
+            if (travel->fresh) gameState_.refresh(*game_);
         }
     // The same native fixed-tick adapter as the linked desktop Player.
     if (!levelLoad_ && state.logic.outcome() == GameOutcome::Playing &&

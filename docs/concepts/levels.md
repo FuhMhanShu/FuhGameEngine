@@ -308,6 +308,7 @@ Texturen, kein Wind). Fehlende Felder bekommen den Standardwert.
 | Feld | Bedeutung | Standard |
 | --- | --- | --- |
 | `era` | Häuser, Straßen, Brücken: `modern`, `medieval`, `antique`. `medieval` macht aus den heutigen Umrissen krumme Fachwerkhäuser, Scheunen und mittelalterliche Kirchen | `modern` |
+| `climate` | Pflanzen und Bodenfarbe: `zones` (warm in der Mitte der Karte, kalt am Nord- und Südrand, für erfundene Welten) oder `temperate` (überall Mitteleuropa, für echte Orte) | `zones` |
 | `trees`, `bushes` | Höchstzahl, 0–20000. Wo sie stehen, bestimmen Landnutzung und Klima | 1500, 2000 |
 | `treeSpacing` | kleinster Abstand zweier Bäume, 2–50 | 5 |
 | `treeSize` | vergrößert Bäume bis höchstens etwa 20 Einheiten, 1–4. Der Generator baut meist 3–5 hohe | 1 |
@@ -322,6 +323,7 @@ Texturen, kein Wind). Fehlende Felder bekommen den Standardwert.
 | `fields` | Felder, höchstens 128, siehe unten | leer |
 | `paths` | Feldwege, höchstens 128, siehe unten | leer |
 | `scenery` | Kulisse, höchstens 1024, siehe unten | leer |
+| `plants` | einzelne Bäume an festen Orten, höchstens 2048, siehe unten | leer |
 | `flocks` | eigene Vogelschwärme, höchstens 16, siehe unten | leer |
 
 ```json
@@ -338,6 +340,9 @@ Texturen, kein Wind). Fehlende Felder bekommen den Standardwert.
 - **Feldwege:** folgen dem Gelände, mit runden Kurven, zwei Radspuren und Gras in der Mitte. Auch auf grauem oder braunem Boden bleiben die Spuren erdfarben. Nur Bild, kein Weg für NPCs.
 - **Kulisse:** Modelle eines Spielmoduls oder aus der Mesh-Bibliothek. Sie stehen von selbst auf dem Boden, mehrere Bilder laufen
   in einer Schleife. Anders als Platzierungen haben sie keine Kollision und verändern die Wege der NPCs nicht.
+  `size` (0,2–5) vergrößert oder verkleinert ein Modell, etwa für Bäume verschiedener Höhe.
+- **Einzelne Bäume** (`LevelPlant`): `{"x": 12, "z": -4, "height": 9}` setzt einen Baum aus dem erzeugten Wald an einen festen Ort, etwa
+  in einen Garten oder nach einer Vermessung. Er teilt Mesh, Wind, Fernbild und Sammelzeichnung mit dem Wald; darum muss `trees` über 0 liegen.
 - **Vogelschwärme** (nur mit `life`): `{"x": 0, "z": 0, "height": 25, "radius": 25, "count": 12, "size": 1}` kreist über einem Ort. `size` über 1 macht
   die Vögel für eine weit entfernte Kamera sichtbar. Nachts und bei starkem Regen fliegen sie nicht, direkt vor der Kamera auch nicht.
 - **Kulisse, die umhergeht** (`runtime::Roamer`, `<fuhgame/runtime/roaming.hpp>`): für Vieh, Hunde, Dorfbewohner.

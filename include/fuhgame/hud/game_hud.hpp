@@ -128,6 +128,12 @@ struct HudClock {
     float progress = -1.f;  ///< 0..1, below 0: none
 };
 
+/// What to do next, for a tutorial or a quest.
+struct HudGuide {
+    std::string picture, title, text; ///< `text` is wrapped
+    int step = 0, steps = 0;          ///< a row of dots, `step` of them filled; 0 steps: none
+};
+
 struct GameHud {
     std::vector<HudStock> stocks;    ///< top left
     std::vector<HudStock> counters;  ///< top right
@@ -137,7 +143,8 @@ struct GameHud {
     std::optional<HudInfo> info;     ///< bottom left
     std::vector<std::string> details; ///< lines in a panel above `actions`: a comparison, a description; at most 8
     std::vector<HudButton> actions;  ///< cards along the bottom, at most 6
-    std::string warning;             ///< loud, below the clock
+    std::optional<HudGuide> guide;   ///< below the clock
+    std::string warning;             ///< loud, below the clock and the guide
     std::vector<std::string> notes;  ///< speech bubbles; each fades some seconds after it first appears
     fuhgl::math::Vec3 accent{0.98f, 0.62f, 0.16f}; ///< colour of the current mode
     bool damageNumbers = false;      ///< the damage pops up above whom it hit (runtime::DamageNumbers)
@@ -151,7 +158,7 @@ void resolveHud(GameHud& hud, const std::function<std::optional<double>(const st
 struct GameHudLayout {
     float scale = 1.f;               ///< pixels per unit; the layout is made for at least 1100 x 620 units
     std::vector<HudRect> stocks, counters, corner, modes, actions;
-    HudRect clock, info, details;
+    HudRect clock, info, details, guide;
     float notesBottom = 0.f, notesMiddle = 0.f;
 };
 GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, int height);

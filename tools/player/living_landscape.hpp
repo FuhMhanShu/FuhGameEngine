@@ -37,6 +37,7 @@ public:
     void applyBeams(fuhglgraphics::scene::MeshEntry& entry);
     /// "brick", "plaster", "stone", "wood", "adobe" or "concrete"; -1 = unknown.
     static int facadeNamed(const std::string& name);
+    static int roofNamed(const std::string& name); ///< "clay-tiles", "slate", "shingles", "roof-thatch", "metal", "membrane"
 
     /// G-buffer material numbers, so rain looks different on each (HighQuality).
     static constexpr unsigned streetId = 20, facadeId = 21, roofId = 22, detailId = 23, figureDetailId = 24, figureId = 25;
