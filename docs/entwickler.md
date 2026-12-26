@@ -314,7 +314,7 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
 
 `runtime::SpendRequest` zieht nur ab, wenn genug da ist, und antwortet mit `Spent`.
 `--pick A,B` klickt Ziele nacheinander (`wait:N` wartet N Ticks, `look:ID:METER` oder `look:X/Z:METER` rückt die Kamera an einen Ort,
-`key:n` drückt eine Taste, `hud:ID` einen Knopf des gezeichneten HUDs, `go:X/Z` und `go:foe` schicken den Helden, `until:TEXT:TICKS` wartet auf eine HUD-Zeile, `view:NEIGUNG/DREHUNG/BILDWINKEL` richtet die Kamera, `save` und `load` speichern und laden; nach einem Levelwechsel geht der Rest dort weiter). Für Bilder in der Doku: `--no-hud` lässt die
+`key:n` drückt eine Taste, `hud:ID` einen Knopf des gezeichneten HUDs, `go:X/Z` und `go:foe` schicken den Helden, `site:X/Z` und `hover:X/Z` [bauen frei](#frei-bauen), `until:TEXT:TICKS` wartet auf eine HUD-Zeile, `view:NEIGUNG/DREHUNG/BILDWINKEL` richtet die Kamera, `save` und `load` speichern und laden; nach einem Levelwechsel geht der Rest dort weiter). Für Bilder in der Doku: `--no-hud` lässt die
 Anzeige weg, `--size 1600x900` macht es größer,
 ein kleiner Bildwinkel aus 60 m (`view:20/30/3`) zeigt eine einzelne Figur wie mit einem Teleobjektiv. Buchstabentasten erreichen das Modul als `runtime::Command`. Offen: Schaltflächen im Player, Bauvorschau, Touch.
 
@@ -373,6 +373,22 @@ stellt sich die Kamera von selbst steiler, damit sie über den Dächern bleibt. 
 das HUD als Leiste unten. `--pick view:NEIGUNG/DREHUNG/WINKEL` stellt den Blick für Tests ein.
 `PickTarget::marked = false` zeigt die Bodenscheibe nur bei Auswahl, `active = false` lässt Klicks daran vorbeigehen (etwa Bauplätze, während der Held gesteuert wird). `--pick ID` prüft den Klickweg ohne Fenster.
 Im Editor-Spieltest gilt dieselbe Kamera. Offen: Mehrfachauswahl, Touch.
+
+#### Frei bauen
+
+Ein Modul, das etwas an eine beliebige Stelle setzen lässt, braucht zwei Bausteine aus `fuhgame/runtime/siting.hpp`:
+
+- **`Siting`** (eine Entität, solange gesucht wird): Der Player zeigt `model` durchscheinend gefärbt an der Maus, grün oder rot, und mit `range` einen
+  Ring am Boden. Geprüft werden die gedrehte Grundfläche (`halfX`, `halfZ`, `turn`) auf begehbaren Boden, der Höhenunterschied (`steep`), der Abstand
+  zu allen `PickTarget`s (`apart`) und zu genannten Platzierungen (`away`). `over`, `fits` und `at` setzt der Host.
+- **`Picked`** meldet den Klick mit `ground`, `at` und `fits`. Ein Klick auf ein `PickTarget` meldet wie immer dieses. Solange ein `Siting` da ist, geht
+  kein Klick an den Helden. Preis, Höchstzahl und Regeln entscheidet das Modul.
+- **`Site`** macht aus dem Ort eine Platzierung. `Prop`, `Obstacle`, `Attacker`, `Fire`, `PickTarget`, `Lamp` und alle anderen finden sie ab demselben
+  Schritt unter ihrer `id`. Entität löschen nimmt sie weg. Platzierungen des Levels gehen vor. Speichern muss das Modul die Orte selbst.
+
+`at.y` ist die höchste Stelle der Grundfläche: Nichts versinkt, am Hang braucht das Modell ein Fundament nach unten. Gebaut werden kann nur, wo das
+Wegegitter reicht (höchstens 192 × 192 m). Der Spieltest im Editor kennt `Site`, aber keine Vorschau.
+Tests: `--pick site:X/Z` klickt dort auf den Boden, `hover:X/Z` hält nur die Vorschau dorthin.
 
 #### Kamera, die folgt
 

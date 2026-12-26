@@ -1,3 +1,4 @@
+#include <fuhgame/runtime/siting.hpp>
 #include <fuhgame/runtime/scenery_ground.hpp>
 #include <fuhgame/runtime/spawn.hpp>
 #include <fuhgame/runtime/play_session.hpp>
@@ -269,6 +270,7 @@ struct PlaySession::State {
     NpcAgents npcs;
     ModuleScene moduleScene;
     ModuleAnchors moduleAnchors;
+    std::map<std::string, bool> moduleSites; // which of them came from `Site`s
     std::vector<Vec3> spawnAreas; ///< outdoors: placements where a native module may spawn NPCs
     ModuleScene::Blueprint blueprint; ///< NPC settings of a prefab, from a level with only this prefab
     std::vector<project::PlacedNpc> placedNpcs; ///< built once the collision around them exists
@@ -688,6 +690,7 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
         return false;
     }
     if (!levelLoad_ && state.nativeModules.active() && state.logic.outcome() == GameOutcome::Playing) {
+        syncSites(state.registry, state.moduleAnchors, state.moduleSites);
         const auto tick = state.moduleScene.step(state.registry, state.npcs, state.logic, state.moduleAnchors, state.blueprint,
                                                  static_cast<float>(seconds), state.collision);
         if (tick.shots > 0 && state.audio.active()) state.audio.cue(PlayAudio::Cue::Shot);

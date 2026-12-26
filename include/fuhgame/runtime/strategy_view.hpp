@@ -33,10 +33,11 @@ struct PickTarget {
 /// Result of a left click; `id` is empty when nothing was hit. The module destroys it.
 struct Picked {
     std::string id;
-    // With a `Hero` in the level (hero.hpp), when no PickTarget was hit:
+    // With a `Hero` (hero.hpp) or a `Siting` in the level, when no PickTarget was hit:
     std::string npc;            ///< the NPC under the mouse
     bool ground = false;        ///< the ground at `at` was hit
     fuhgl::math::Vec3 at{};
+    bool fits = false;          ///< with a `Siting` (siting.hpp): what it looks for can stand at `at`
 };
 
 /// Perspective camera above a focus point, independent of the player figure.

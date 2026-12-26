@@ -28,6 +28,7 @@
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgame/gameplay/human_figures.hpp>
 #include <fuhgame/project/project_export.hpp>
+#include <fuhgame/runtime/siting.hpp>
 #include <fuhgame/runtime/hud_renderer.hpp>
 #include <fuhgame/runtime/damage_numbers.hpp>
 #include <fuhgame/runtime/play_hud.hpp>
@@ -916,10 +917,40 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             node.attach<scene::MeshComponent>().addMesh(&found->second);
         }
     };
+    // Free building: where the ghost of a `Siting` stands and whether it fits there.
+    const auto sitingOf = [&] {
+        runtime::Siting* found = nullptr;
+        registry.each<runtime::Siting>([&](entity::Entity, runtime::Siting& siting) { found = &siting; });
+        return found;
+    };
+    const auto tryPlace = [&](const runtime::Siting& siting, Vec3& at) {
+        if (!runtime::siteFits(npcs.grid(), at, siting)) return false;
+        const float own = std::max(siting.halfX, siting.halfZ);
+        bool free = true;
+        registry.each<runtime::PickTarget>([&](entity::Entity, runtime::PickTarget& target) {
+            const auto anchor = anchors.find(target.id);
+            if (anchor != anchors.end()) free = free && std::hypot(anchor->second.x - at.x, anchor->second.z - at.z) >= own + target.radius + siting.apart;
+        });
+        for (const auto& [id, metres] : siting.away)
+            if (const auto anchor = anchors.find(id); anchor != anchors.end()) free = free && std::hypot(anchor->second.x - at.x, anchor->second.z - at.z) >= metres;
+        return free;
+    };
     const auto click = [&](float x, float y, float aspect) {
         const auto spheres = pickSpheres();
         selected = runtime::pick(strategy.eye(), strategy.rayDirection(x, y, aspect), spheres);
         runtime::Picked picked{selected};
+        if (const auto* siting = selected.empty() ? sitingOf() : nullptr) { // a place for something new
+            const Vec3 from = strategy.eye(), way = strategy.rayDirection(x, y, aspect);
+            physics::RayHit hit;
+            if (collision.raycast(from, from + way * 800.f, hit, physics::terrainLayer | physics::staticLayer)) {
+                picked.ground = true;
+                picked.at = hit.position;
+                picked.fits = tryPlace(*siting, picked.at);
+            }
+            registry.emplace<runtime::Picked>(registry.create(), std::move(picked));
+            paintTargets();
+            return;
+        }
         if (selected.empty() && heroOf()) { // an order for the hero
             const Vec3 from = strategy.eye(), way = strategy.rayDirection(x, y, aspect);
             picked.npc = runtime::pickNpc(npcs, from, way);
@@ -1481,6 +1512,59 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             entry->lod = &frame;
         });
     };
+    // The ghost of what is being placed, green or red, and the ring of its reach.
+    struct Ghost { std::string name; float ringAt[3] = {}; scene::Node* node = nullptr; scene::MeshEntry* entry = nullptr; fuhgl::render::Mesh ring; scene::MeshEntry* ringEntry = nullptr; } ghost;
+    std::optional<Vec3> hovered; // tests have no mouse
+    const auto showSiting = [&] {
+        auto* siting = sitingOf();
+        std::optional<Vec3> at = hovered;
+        if (siting && !once && strategic() && window.width() > 0 && window.height() > 0) {
+            const Vec3 from = strategy.eye(), way = strategy.rayDirection(float(cursorX) / float(window.width()), float(cursorY) / float(window.height()), float(window.width()) / float(window.height()));
+            physics::RayHit hit;
+            at.reset();
+            if (collision.raycast(from, from + way * 800.f, hit, physics::terrainLayer | physics::staticLayer)) at = hit.position;
+        }
+        if (siting) siting->over = at.has_value();
+        if (!siting || !at) {
+            if (ghost.node) graph.root().removeChild(ghost.node), ghost.node = nullptr, ghost.entry = nullptr, ghost.name.clear();
+            if (ghost.ringEntry) ghost.ringEntry->mesh = nullptr;
+            return;
+        }
+        siting->at = *at;
+        siting->fits = tryPlace(*siting, siting->at);
+        if (ghost.name != siting->model) {
+            if (ghost.node) graph.root().removeChild(ghost.node), ghost.node = nullptr;
+            ghost.name = siting->model;
+            if (auto* look = modelNamed(siting->model)) {
+                ghost.node = &graph.root().createChild("ghost");
+                auto& component = ghost.node->attach<scene::MeshComponent>();
+                addSurface(component, *look);
+                ghost.entry = &dress(component.addLodMesh(look->frames[0]), *look);
+                ghost.entry->castShadow = false;
+            }
+        }
+        const Vec3 light = siting->fits ? Vec3{0.02f, 0.30f, 0.06f} : Vec3{0.42f, 0.02f, 0.01f};
+        if (ghost.node) {
+            ghost.node->translation = siting->at;
+            ghost.node->rotation = fromAxisAngle(siting->turn * 0.01745329f, {0.f, 1.f, 0.f});
+            for (auto& entry : ghost.node->find<scene::MeshComponent>()->meshes) entry.emissive = light;
+        }
+        const bool moved = std::abs(ghost.ringAt[0] - siting->at.x) + std::abs(ghost.ringAt[1] - siting->at.z) + std::abs(ghost.ringAt[2] - siting->range) > 0.05f;
+        if (siting->range > 0.f && (moved || !ghost.ringEntry || !ghost.ringEntry->mesh)) {
+            ghost.ringAt[0] = siting->at.x, ghost.ringAt[1] = siting->at.z, ghost.ringAt[2] = siting->range;
+            ghost.ring.setMeshData(host::groundRing(siting->at, siting->range, [&](float x, float z) { return world.heightAt(x, z); }));
+            if (!ghost.ringEntry) {
+                ghost.ringEntry = &graph.root().createChild("ghost-ring").attach<scene::MeshComponent>().addMesh(&ghost.ring);
+                ghost.ringEntry->castShadow = false;
+            }
+            ghost.ringEntry->mesh = &ghost.ring;
+        } else if (siting->range <= 0.f && ghost.ringEntry) ghost.ringEntry->mesh = nullptr;
+        if (ghost.ringEntry) ghost.ringEntry->emissive = light;
+    };
+    std::map<std::string, bool> sites; // which placements came from the module
+    const runtime::SiteStore siteStore{[&](const std::string& id) { return anchors.count(id) > 0; },
+                                       [&](const std::string& id, Vec3 at, float turn) { anchors[id] = at; anchorTurns[id] = turn; },
+                                       [&](const std::string& id) { anchors.erase(id); anchorTurns.erase(id); }};
     // Obstacles of the module close cells of the navigation grid; the route preview follows them.
     runtime::Obstacles obstacles;
     runtime::ModuleBodies moduleBodies;
@@ -1834,7 +1918,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 std::cerr << "Native gameplay failed: " << error << '\n';
                 failed = true;
             } else {
+                runtime::syncSites(registry, siteStore, sites);
                 applySpawns();
+                showSiting();
                 updateCombat(float(seconds));
                 watchDamage(float(seconds));
                 if (auto* sounds = playAudio.game()) {
@@ -1951,6 +2037,24 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     if (const auto* hero = heroOf())
                         std::cout << "Hero at " << hero->feet.x << '/' << hero->feet.z << (hero->walking ? " walking" : " standing") << ", camera "
                                   << strategy.distance() << " m, " << strategy.elevation() * 57.29578f << " degrees, step " << chase.step() << '\n';
+                    continue;
+                }
+                if (wanted.rfind("site:", 0) == 0 || wanted.rfind("hover:", 0) == 0) { // free building: site:X/Z clicks there, hover:X/Z only holds the ghost there
+                    const auto colon = wanted.find(':'), slash = wanted.find('/');
+                    const auto* siting = sitingOf();
+                    if (!siting || slash == std::string::npos) { std::cerr << "Nothing to place: " << wanted << '\n'; continue; }
+                    Vec3 at{float(std::atof(wanted.c_str() + colon + 1)), 0.f, float(std::atof(wanted.c_str() + slash + 1))};
+                    at.y = world.heightAt(at.x, at.z);
+                    hovered = at;
+                    if (wanted[0] == 's') {
+                        runtime::Picked picked;
+                        picked.ground = true;
+                        picked.at = at;
+                        picked.fits = tryPlace(*siting, picked.at);
+                        std::cout << "Placed at: " << at.x << '/' << at.z << (picked.fits ? "" : ", does not fit") << '\n';
+                        registry.emplace<runtime::Picked>(registry.create(), std::move(picked));
+                    }
+                    for (int tick = 0; tick < 3 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
                     continue;
                 }
                 if (wanted.rfind("go:", 0) == 0) { // go:X/Z clicks on the ground there, go:foe on the NPC nearest to the hero
