@@ -169,6 +169,51 @@ int main() {
     field.each<runtime::Hurt>([&](entity::Entity, runtime::Hurt& event) { if (event.id == "thrower") health = event.health; });
     check(health == 8.f, "reports the health left");
 
+    // A siege engine shoots at walls as well and throws every second load over them.
+    for (const bool open : {true, false}) {
+        npcs.clear();
+        check(npcs.build({}, collision, error, {{-14.f, 0.f, 0.f}, {14.f, 0.f, 0.f}}), "siege grid");
+        if (!open) for (const float x : {2.f, 9.f}) npcs.setObstacle("yard" + std::to_string(int(x)), {x, 0.f, 0.f}, 1.5f, 60.f, 0.f);
+        entity::Registry siege;
+        const auto rampart = siege.create();
+        siege.emplace<runtime::Obstacle>(rampart, runtime::Obstacle{"wall", 0.5f, 4.f, 100.f});
+        runtime::SpawnRequest engine;
+        engine.id = "engine"; engine.health = 10.f;
+        engine.ranged.range = 8.f; engine.ranged.interval = 1.f; engine.ranged.damage = 5.f; engine.ranged.speed = 10.f;
+        engine.ranged.cargoEvery = 2; engine.ranged.cargoPast = 5.f; engine.ranged.cargo = "load";
+        runtime::Throwers crew;
+        placed.placement = "engine"; placed.origin = {open ? -12.f : -7.f, 0.f, 2.f}; // without a way it stays where it is
+        check(npcs.add(placed, slot, error, {{12.f, 0.f, 2.f}}), "spawn siege engine");
+        runtime::applyFightValues(engine, npcs, slot, crew);
+        const auto pass = [&](int ticks) {
+            for (int i = 0; i < ticks; ++i) {
+                npcs.tick(collision, {0.f, 0.f, 30.f}, 0.3f, 1.8f, 1.f / 60.f, {}, touches);
+                runtime::runThrowers(siege, npcs, crew, locate, 1.f / 60.f);
+                runtime::runAttacks(siege, npcs, locate, 1.f / 60.f, shots, &impacts);
+            }
+        };
+        if (open) {
+            pass(60);
+            check(!npcs.agent(slot).halted, "leaves walls alone unless told");
+            npcs.clear();
+            crew.clear();
+            check(npcs.build({}, collision, error, {{-14.f, 0.f, 0.f}, {14.f, 0.f, 0.f}}) && npcs.add(placed, slot, error, {{12.f, 0.f, 2.f}}), "again");
+        }
+        engine.ranged.walls = true;
+        runtime::applyFightValues(engine, npcs, slot, crew);
+        pass(420); // five throws, the last still in the air
+        std::vector<runtime::Landed> loads;
+        siege.each<runtime::Landed>([&](entity::Entity, runtime::Landed& load) { loads.push_back(load); });
+        const float left = siege.get<runtime::Obstacle>(rampart)->health;
+        if (open) check(loads.size() == 2 && loads[0].by == "engine" && loads[0].at.x > 3.f && left == 90.f, "two loads behind the wall, two stones at it");
+        if (open) {
+            crew.begin()->second.attack.rounds = 6;
+            pass(200);
+            check(crew.begin()->second.throws == 6 && !npcs.agent(slot).halted && npcs.agent(slot).feet.x > -7.f, "out of ammunition: walks on");
+        }
+        else check(loads.empty() && left == 70.f, "no way on behind the wall: only stones");
+    }
+
     // A boulder rolls over two walkers, hits each once, sets off a barrel and ends at a wall.
     npcs.clear();
     check(npcs.build({}, collision, error, {{-20.f, 0.f, 0.f}, {20.f, 0.f, 0.f}}), "fifth grid");
