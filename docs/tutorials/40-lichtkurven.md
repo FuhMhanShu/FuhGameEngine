@@ -88,7 +88,7 @@ und Editor verwenden danach dieselbe Lichtberechnung.
 2 bis 16 Stützpunkte, streng aufsteigende Positionen mit Endpunkten 0 und 1.
 Beide Koordinaten liegen zwischen 0 und 1. Eine Kurve verstärkt das Licht
 nicht über die eingestellte Stärke hinaus und ändert kein Gameplay.
-Kurven für Partikel folgen separat.
+[Tutorial 41](41-emissionskurven.md) zeigt die erste Partikelkurve: die Geburtenrate.
 
 ## Echte Aufnahme der Lichtphasen
 

@@ -87,6 +87,18 @@ int main() {
     CHECK(call("effect_redo") && *draft.definition() == curvedLight);
     CHECK(call("effect_patch_layer", R"({"layer":"extra","changes":{"intensityCurve":[]}})") &&
           *draft.definition() == constantLight);
+    CHECK(call("effect_patch_layer", R"({"layer":"particles","changes":{"emissionCurve":[[0,0],[0.5,1],[1,0]]}})"));
+    const auto curvedParticle = *draft.definition();
+    CHECK(curvedParticle.layers[0].emissionCurve.size() == 3 && !curvedParticle.layers[0].emitter);
+    CHECK(!call("effect_patch_layer", R"({"layer":"particles","changes":{"emissionCurve":[[0,0],[0,1],[1,0]]}})") &&
+          *draft.definition() == curvedParticle);
+    CHECK(!call("effect_patch_layer", R"({"layer":"extra","changes":{"emissionCurve":[]}})") &&
+          *draft.definition() == curvedParticle);
+    CHECK(call("effect_undo") && *draft.definition() == constantLight);
+    CHECK(call("effect_patch_layer", R"({"layer":"particles","changes":{"emissionCurve":[]}})") && reply.at("canRedo").asBool());
+    CHECK(call("effect_redo") && *draft.definition() == curvedParticle);
+    CHECK(call("effect_patch_layer", R"({"layer":"particles","changes":{"emissionCurve":[]}})") &&
+          *draft.definition() == constantLight);
     // Actual GUI adapter output goes through the same authoritative draft
     // transaction; no independent recipe or validation path exists in the UI.
     const auto patchCurve = [&](const Json& changes) {

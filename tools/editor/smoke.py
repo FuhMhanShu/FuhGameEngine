@@ -426,6 +426,39 @@ assert (curve_project / "levels/workshop.json").read_bytes() == vfx_authored
 assert (vfx_project / "effects/embers.vfx.json").read_bytes() == curve_original
 print("VFX light curve: dark/peak viewport, unsaved isolation and saved Player pixels passed")
 
+# C.3.3: isolate particle births on the neutral preview stage. A zero
+# factor changes the birth rate, not the layer lifetime or the light system.
+emission_project = destination / "vfx-emission-demo"
+if emission_project.exists():
+    shutil.rmtree(emission_project)
+shutil.copytree(vfx_project, emission_project)
+emission_recipe = emission_project / "effects/embers.vfx.json"
+emission_original = emission_recipe.read_bytes()
+emission_manifest = (emission_project / "project.json").read_bytes()
+emission_patch = 'effect_patch_layer {"layer":"sparks","changes":{"emissionCurve":[[0,0],[0.25,0],[0.5,1],[1,1]]}}'
+emission_preview = ['effect_open {"asset":"embers"}', emission_patch,
+                    'effect_remove_layer {"layer":"glow"}', 'effect_preview_start',
+                    'effect_preview_pause {"paused":true}']
+emission_quiet = capture("vfx-emission-quiet", emission_preview + ['effect_preview_step {"ticks":60}'],
+    phase_page + ["--effect-layer","sparks"], expect="OK effect_patch_layer", folder=emission_project, size=(1120,1000), minimum_shades=8)
+emission_peak = capture("vfx-emission-peak", emission_preview + ['effect_preview_step {"ticks":240}'],
+    phase_page + ["--effect-layer","sparks"], expect="OK effect_patch_layer", folder=emission_project, size=(1120,1000))
+assert len(emission_quiet) == len(emission_peak) and sum(a != b for a,b in zip(emission_quiet,emission_peak)) > 300
+assert emission_recipe.read_bytes() == emission_original
+capture("vfx-emission-save", ['effect_open {"asset":"embers"}', emission_patch, 'effect_undo', 'effect_redo', 'effect_save'],
+    phase_page, expect="OK effect_save", folder=emission_project, size=(1120,1000))
+expected_emission = json.loads(emission_original)
+expected_emission["layers"][0]["emissionCurve"] = [[0,0],[0.25,0],[0.5,1],[1,1]]
+assert json.loads(emission_recipe.read_bytes()) == expected_emission
+emission_pixels, emission_log = capture_player("vfx-emission-player",
+    ["--effect-replay","--effect","embers","-1.6","0.55","-5","--effect","magic","1.6","0.55","-5"],emission_project)
+assert "VFX: 2 particle systems, 2 transient lights, 0 failed systems" in emission_log
+assert len(emission_pixels) == len(player_reused) and sum(a != b for a,b in zip(emission_pixels,player_reused)) > 300
+assert (emission_project / "project.json").read_bytes() == emission_manifest
+assert (emission_project / "levels/workshop.json").read_bytes() == vfx_authored
+assert (vfx_project / "effects/embers.vfx.json").read_bytes() == emission_original
+print("VFX emission curve: quiet/active viewport, draft isolation, Undo/Redo and stored Player pixels passed")
+
 # C.3.2: operate the actual curve page, including its preset, interior keys,
 # rejected order, Undo/Redo, and preview seek. The console only isolates the
 # light for the first two captures; the curve edits all use native UI events.

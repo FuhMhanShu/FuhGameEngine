@@ -234,6 +234,48 @@ void lightCurveChecks() {
     checkIntensity(2); // same phase after explicit replay
 }
 
+void emissionCurveChecks() {
+    EffectPool pool;
+    auto curved = recipe(true);
+    auto& particle = curved.layers[0];
+    particle.start = 0.125; particle.end = 0.625;
+    particle.emissionCurve = {{0, 0}, {0.5, 1}, {1, 0}};
+    // The factor acts on the already capped birth rate of 1000/s.
+    particle.emitter.emplace().rate = 800;
+    std::string error;
+    EffectHandle handle;
+    CHECK(pool.registerRecipe("envelope", curved, error) && pool.start("envelope", {}, handle, error));
+    const auto checkRate = [&](float expected) {
+        std::size_t count = 0;
+        pool.forEachActiveLayer([&](const EffectLayerView& view) {
+            if (view.layerIndex != 0) return;
+            fuhglgraphics::particles::EmitterConfig config;
+            CHECK(effectEmitterConfig(view, config));
+            CHECK(config.rate == expected && config.alpha == 0.5f && config.color.y == 0.25f);
+            ++count;
+        });
+        CHECK(count == 1);
+    };
+    CHECK(pool.advance(0.125)); checkRate(0);
+    CHECK(pool.advance(0.125)); checkRate(500);
+    CHECK(pool.advance(0.125)); checkRate(1000);
+    CHECK(pool.advance(0.125)); checkRate(500);
+    CHECK(pool.advance(0.125));
+    std::size_t count = 0;
+    pool.forEachActiveLayer([&](const EffectLayerView& view) { if (view.layerIndex == 0) ++count; });
+    CHECK(count == 0);
+    CHECK(pool.advance(0.75)); checkRate(1000);
+    pool.clear();
+    CHECK(pool.start("envelope", {}, handle, error) && pool.advance(0.375));
+    checkRate(1000);
+    // The same envelope works with the legacy emitter (no authored emitter).
+    pool.clear();
+    particle.emitter.reset();
+    CHECK(pool.registerRecipe("default", curved, error) && pool.start("default", {}, handle, error));
+    CHECK(pool.advance(0.25)); checkRate(80);
+    CHECK(pool.advance(0.125)); checkRate(160);
+}
+
 void unavailableRendererChecks() {
     // No context is created in the unit executable. Presentation failure
     // must not change logical lifetime, handles, or the renderer slot cap.
@@ -286,6 +328,7 @@ int main() {
     loopAndSnapshotChecks();
     renderBridgeChecks();
     lightCurveChecks();
+    emissionCurveChecks();
     catalogChecks();
     unavailableRendererChecks();
     if (failures) std::fprintf(stderr, "%d check(s) failed\n", failures);

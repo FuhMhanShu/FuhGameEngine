@@ -47,7 +47,7 @@ struct EffectEmitterParameters {
     }
 };
 
-/// One normalized intensity key. Both coordinates are in [0,1].
+/// One normalized envelope key. Both coordinates are in [0,1].
 struct EffectCurveKey {
     double progress = 0.0;
     double factor = 1.0;
@@ -71,18 +71,23 @@ struct EffectLayer {
 
     /// Optional light intensity envelope; empty means constant strength.
     std::vector<EffectCurveKey> intensityCurve{};
+    /// Optional particle birth-rate envelope; existing particles are unaffected.
+    std::vector<EffectCurveKey> emissionCurve{};
 
     bool operator==(const EffectLayer& other) const noexcept {
         return id == other.id && kind == other.kind && start == other.start &&
                end == other.end && assetId == other.assetId &&
                intensity == other.intensity && size == other.size && color == other.color &&
-               emitter == other.emitter && intensityCurve == other.intensityCurve;
+               emitter == other.emitter && intensityCurve == other.intensityCurve &&
+               emissionCurve == other.emissionCurve;
     }
 };
 
 /// Evaluate a validated envelope at the effect's cycle time, independent of
 /// update history. The caller still enforces the half-open layer window.
 double sampleIntensityCurve(const EffectLayer& layer, double elapsed) noexcept;
+/// Evaluate the relative birth-rate multiplier at the same cycle time.
+double sampleEmissionCurve(const EffectLayer& layer, double elapsed) noexcept;
 
 struct EffectDefinition {
     static constexpr int currentFormatVersion = 1;

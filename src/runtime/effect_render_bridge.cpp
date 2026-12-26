@@ -36,6 +36,10 @@ bool effectEmitterConfig(const EffectLayerView& view, fuhglgraphics::particles::
         emitter.temperature = float(authored.temperature);
         emitter.streak = float(authored.streak);
     }
+    // Scale the already bounded birth rate. setEmitter updates this value
+    // without resetting the live system (including its existing particles).
+    // Both preview and Player advance through this same render bridge.
+    emitter.rate = float(double(emitter.rate) * project::sampleEmissionCurve(layer, view.elapsed));
     // Independent deterministic streams for concurrently running layers.
     const std::uint64_t seed = view.instance.generation * 2654435761ULL +
         view.instance.slot * 2246822519ULL + view.layerIndex * 3266489917ULL;

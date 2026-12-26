@@ -48,6 +48,7 @@ gerendert; der Trail bleibt bis zum späteren Adapter deklarativ.
 | `color` | Linear RGBA (vier Werte 0–1), Standard Weiß |
 | `emitter` | Optionales Objekt mit Partikelparametern (nur `particles`); siehe unten |
 | `intensityCurve` | Optionale normierte Intensitätskurve (nur `light`); siehe C.3.1 |
+| `emissionCurve` | Optionale normierte Geburtenratenkurve (nur `particles`); siehe C.3.3 |
 
 ### Partikelspezifische Parameter (VFX-A.4)
 
@@ -381,5 +382,29 @@ zwischen benachbarten Punkten, Entfernen ist nur für innere Punkte erlaubt.
 Puls und Konstant setzen eine Vorlage bzw. entfernen die Kurve. Jeder
 erfolgreiche Patch nutzt dieselbe Rezept-Historie und aktualisiert wie andere
 Entwurfsänderungen die Vorschau. Die Darstellung der Kurve im UI ist keine
-zweite Abspiel-Runtime. Partikelkurven folgen.
+zweite Abspiel-Runtime.
 Siehe [Tutorial 40](../tutorials/40-lichtkurven.md).
+
+### Partikel-Emissionskurven (C.3.3)
+
+`"emissionCurve":[[0,0],[0.25,0],[0.5,1],[1,1]]` ist ein optionaler
+Parameter einer Partikelschicht. Die Schlüssel haben dieselbe Validierung
+und lineare Interpolation wie Lichtkurven. Ein fehlendes Feld bzw. `[]`
+bedeutet Faktor 1, und wird nicht gespeichert. Die beiden Kurvenfelder sind
+nicht austauschbar; selbst eine leere Kurve auf der falschen Schicht wird
+abgewiesen.
+
+Der gemeinsame Renderadapter multipliziert die bereits auf 0..1000
+Partikel/s gekappte Standard- oder konfigurierte Geburtenrate mit dem
+Kurvenfaktor. Die vorhandene Graphics-Schnittstelle `setEmitter` aktualisiert
+die Rate im bestehenden Partikelsystem bei jedem aktiven Simulationsschritt.
+Sie setzt weder den Seed noch die vorhandenen Partikel zurück. Somit stoppt
+Faktor null nur neue Geburten, nicht die Bewegung oder die Lebensdauer bereits
+lebender Partikel. Das Schichtende und Systembudgets bleiben unverändert.
+Loop und Scrubbing verwenden die bestehende Runtime; weder ein neuer
+Renderer noch ein neuer Graphics-Pin ist erforderlich.
+
+Die Kurve ist über `effect_patch_layer`, Undo/Redo und explizites Save
+bearbeitbar. Die grafische Emissionskurvenseite, Bursts und weitere
+Partikeleigenschaften folgen separat.
+Siehe [Tutorial 41](../tutorials/41-emissionskurven.md).
