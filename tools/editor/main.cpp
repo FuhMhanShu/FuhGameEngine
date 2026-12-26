@@ -2955,28 +2955,27 @@ private:
         geoPlace_->committed.connect([this]{ geoSearch(); });
         geoSearch_ = &button(g,{0,30,84,26},"Suchen",[this]{ geoSearch(); });
         geoSearch_->fontScale = 1.f; geoSearch_->tooltip = "Sucht den Ort und zentriert die Karte darauf";
-        rowLabel(30,"Karte");
         geoMapZoom_ = &g.add<editor_style::ComboBox>(); geoMapZoom_->rect = {122,30,62,26}; geoMapZoom_->itemHeight = 20;
         geoMapZoom_->items = {"10","11","12","13","14","15"};
         geoMapZoom_->selected = 3;
         geoMapZoom_->tooltip = "Detailgrad der Vorschaubarte (10 = Land, 15 = Stadt)";
         geoLoadMap_ = &button(g,{190,30,76,26},"Laden",[this]{ loadMapPreview(); });
         geoLoadMap_->fontScale = 1.f; geoLoadMap_->tooltip = "Lädt die Karte um die aktuelle Mitte";
-        geoMap_ = &g.add<editor_geo::GeoMapView>(); geoMap_->rect = {0,62,266,200};
+        geoMap_ = &g.add<editor_geo::GeoMapView>(); geoMap_->rect = {0,62,266,266};
         geoMap_->tooltip = "Ziehe mit der Maus ein Rechteck: das wird importiert";
-        geoStatus_ = &addLabel(g,{0,266,266,18},"",1.f);
-        rowLabel(288,"Name");
-        geoId_ = &g.add<ui::LineEdit>(); geoId_->rect = {122,288,144,26}; geoId_->text = "ort";
+        geoStatus_ = &addLabel(g,{0,332,266,18},"",1.f);
+        rowLabel(354,"Name");
+        geoId_ = &g.add<ui::LineEdit>(); geoId_->rect = {122,354,144,26}; geoId_->text = "ort";
         geoId_->maxLength = 48; geoId_->tooltip = "Name für den Ort (kleine Buchstaben, Zahlen, Minus)";
-        rowLabel(318,"Genauigkeit");
-        geoImportZoom_ = &g.add<editor_style::ComboBox>(); geoImportZoom_->rect = {122,318,62,26}; geoImportZoom_->itemHeight = 20;
+        rowLabel(384,"Genauigkeit");
+        geoImportZoom_ = &g.add<editor_style::ComboBox>(); geoImportZoom_->rect = {122,384,62,26}; geoImportZoom_->itemHeight = 20;
         geoImportZoom_->items = {"13","14","15"}; geoImportZoom_->selected = 2;
         geoImportZoom_->tooltip = "Genauigkeit der Höhendaten (15 ist am genauesten)";
-        geoImport_ = &button(g,{0,348,140,30},"Importieren",[this]{ geoImportFromMap(); });
+        geoImport_ = &button(g,{0,414,140,30},"Importieren",[this]{ geoImportFromMap(); });
         geoImport_->tooltip = "Holt Gelände und Straßen für das gewählte Rechteck";
         const char* tips[] = {"So geht's:", "1. Ort oben eingeben und \"Suchen\".", "2. Auf der Karte ein Rechteck", "   aufziehen (oder ganze Karte).",
                               "3. \"Importieren\" drücken.", "4. Speichern nicht vergessen!"};
-        for (int i = 0; i < 5; ++i) addLabel(g,{0,388.f+i*20.f,266,18},tips[i],1.f).color = {0.62f,0.68f,0.75f,1.f};
+        for (int i = 0; i < 6; ++i) addLabel(g,{0,454.f+i*20.f,266,18},tips[i],1.f).color = {0.62f,0.68f,0.75f,1.f};
     }
     void refreshGeoTab() {
         if (!geoTab_) return;

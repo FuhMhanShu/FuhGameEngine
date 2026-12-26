@@ -97,21 +97,30 @@ public:
         hasSelection_ = sel_[2] > sel_[0] && sel_[3] > sel_[1];
     }
 
+    /// Where the picture lies in the widget: as large as fits, never stretched.
+    ui::Rect pictureRect() const {
+        if (!textureLoaded_ || width_ <= 0 || height_ <= 0) return {abs.x, abs.y, abs.w, abs.h};
+        const float scale = std::min(abs.w / float(width_), abs.h / float(height_)), w = scale * float(width_), h = scale * float(height_);
+        return {abs.x + 0.5f * (abs.w - w), abs.y + 0.5f * (abs.h - h), w, h};
+    }
+
     bool onEvent(const ui::Event& e) override {
         if (!textureLoaded_) return false;
-        const float lx = e.x - abs.x, ly = e.y - abs.y;
+        // The selection is kept in pixels of the picture, whatever size the map has on screen.
+        const ui::Rect r = pictureRect();
+        const float px = std::clamp((e.x - r.x) / r.w, 0.f, 1.f) * float(width_), py = std::clamp((e.y - r.y) / r.h, 0.f, 1.f) * float(height_);
         if (e.type == ui::EventType::MouseButton && e.button == ui::MouseButton::Left) {
             if (e.down && abs.contains(e.x, e.y)) {
                 dragging_ = true;
-                dragStart_[0] = dragNow_[0] = std::clamp(lx, 0.f, abs.w);
-                dragStart_[1] = dragNow_[1] = std::clamp(ly, 0.f, abs.h);
+                dragStart_[0] = dragNow_[0] = px;
+                dragStart_[1] = dragNow_[1] = py;
                 hasSelection_ = false;
                 return true;
             }
             if (!e.down && dragging_) { dragging_ = false; return true; }
         } else if (e.type == ui::EventType::MouseMove && dragging_) {
-            dragNow_[0] = std::clamp(lx, 0.f, abs.w);
-            dragNow_[1] = std::clamp(ly, 0.f, abs.h);
+            dragNow_[0] = px;
+            dragNow_[1] = py;
             sel_[0] = std::min(dragStart_[0], dragNow_[0]);
             sel_[1] = std::min(dragStart_[1], dragNow_[1]);
             sel_[2] = std::max(dragStart_[0], dragNow_[0]);
@@ -122,16 +131,18 @@ public:
         return false;
     }
 
-    ui::CursorKind cursorKind() const override { return ui::CursorKind::ResizeAll; }
+    ui::CursorKind cursorKind() const override { return ui::CursorKind::Hand; }
 
     void render(ui::Batch2D& b, const ui::Theme& th, float ox, float oy) const override {
         const ui::Rect r{abs.x, abs.y, abs.w, abs.h};
         const fuhgl::math::Vec4 background{0.13f, 0.14f, 0.16f, 1.f};
         b.fillRect(r, background);
         if (textureLoaded_) {
-            b.fillRect(r, {1.f, 1.f, 1.f, 1.f}, &texture_);
+            const ui::Rect p = pictureRect();
+            b.fillRect(p, {1.f, 1.f, 1.f, 1.f}, &texture_);
             if (hasSelection_) {
-                const ui::Rect s{abs.x + sel_[0], abs.y + sel_[1], sel_[2] - sel_[0], sel_[3] - sel_[1]};
+                const float sx = p.w / float(width_), sy = p.h / float(height_);
+                const ui::Rect s{p.x + sel_[0] * sx, p.y + sel_[1] * sy, (sel_[2] - sel_[0]) * sx, (sel_[3] - sel_[1]) * sy};
                 b.fillRect(s, {0.35f, 0.65f, 1.f, 0.25f});
                 b.outlineRect(s, {0.35f, 0.65f, 1.f, 1.f}, 1.5f);
             }
