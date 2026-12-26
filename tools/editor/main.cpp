@@ -1307,12 +1307,12 @@ private:
     ui::Panel *effectTab_ = nullptr, *effectCreateTab_ = nullptr, *effectStructureTab_ = nullptr, *effectTimelineTab_ = nullptr;
     ui::Panel* effectCurveTab_ = nullptr;
     EffectCurveChart* effectCurveChart_ = nullptr;
-    ui::Label *effectCurveStatus_ = nullptr, *effectCurveSelection_ = nullptr;
+    ui::Label *effectCurveStatus_ = nullptr, *effectCurveSelection_ = nullptr, *effectCurveFactorLabel_ = nullptr;
     std::array<ui::LineEdit*,2> effectCurveFields_{}; ///< normalized progress/factor
     ui::LineEdit* effectCurveSeekTime_ = nullptr;
     ui::Button *effectCurveOpen_ = nullptr, *effectCurvePrevious_ = nullptr, *effectCurveNext_ = nullptr,
                *effectCurveApply_ = nullptr, *effectCurveInsert_ = nullptr, *effectCurveRemove_ = nullptr,
-               *effectCurvePulse_ = nullptr, *effectCurveConstant_ = nullptr, *effectCurveUndo_ = nullptr,
+               *effectCurvePreset_ = nullptr, *effectCurveConstant_ = nullptr, *effectCurveUndo_ = nullptr,
                *effectCurveRedo_ = nullptr, *effectCurveSave_ = nullptr, *effectCurvePlay_ = nullptr,
                *effectCurvePause_ = nullptr, *effectCurveStop_ = nullptr, *effectCurveSeek_ = nullptr;
     std::string effectCurveAsset_, effectCurveLayer_; ///< selection identity, never an editable recipe
@@ -2083,7 +2083,7 @@ private:
             effectTab_->visible = false; effectCurveTab_->visible = true;
             refreshEffectTab();
         });
-        effectCurveOpen_->tooltip = "Lichtschicht auswählen und ihre Stärke über die Zeit einstellen.";
+        effectCurveOpen_->tooltip = "Partikel- oder Lichtschicht auswählen und ihre Kurve bearbeiten.";
         const char* labels[] = {"Stärke", "Größe", "Partikel/s"};
         const char* tips[] = {"Stärke: 0 bis 100", "Größe: 0.001 bis 1000",
                               "Geburten pro Sekunde (0 bis 1000), vor Multiplikation mit Stärke"};
@@ -2244,7 +2244,7 @@ private:
     // A separate curve page keeps beginner controls simple. Every button that
     // edits an envelope uses effect_patch_layer, just like the MCP interface.
     void buildEffectCurveTab() {
-        auto& pane=tabPanel("LICHTKURVE");
+        auto& pane=tabPanel("KURVE");
         effectCurveTab_=&pane;
         button(pane,{0,0,266,26},"Zurück zu Effekten",[this]{ showTab(7); });
         effectCurveStatus_=&addLabel(pane,{0,30,266,18},"",1.f);
@@ -2262,7 +2262,8 @@ private:
         const char* labels[]={"Zeit (0 bis 1)","Stärke (0 bis 1)"};
         for (std::size_t index=0;index<2;++index) {
             const float x=float(index)*136.f;
-            addLabel(pane,{x,213,130,18},labels[index],1.f);
+            auto& label=addLabel(pane,{x,213,130,18},labels[index],1.f);
+            if (index==1) effectCurveFactorLabel_=&label;
             auto& field=pane.add<ui::LineEdit>(); effectCurveFields_[index]=&field;
             field.rect={x,233,130,26}; field.maxLength=24; field.selectAllOnFocus=true;
         }
@@ -2271,24 +2272,28 @@ private:
         effectCurveApply_=&button(pane,{0,263,266,26},"Punkt übernehmen",[this] { applyCurvePoint(); });
         effectCurveInsert_=&button(pane,{0,293,130,26},"Punkt hinzufügen",[this] {
             const auto* layer=selectedEffectLayer(); Json changes; std::size_t inserted=0;
-            if (!layer || !editor_effect::insertLightCurvePoint(*layer,effectCurvePoint_,changes,inserted)) {
+            if (!layer || !editor_effect::insertCurvePoint(*layer,effectCurvePoint_,changes,inserted)) {
                 say("Kein weiterer Punkt in diesem Intervall möglich."); return;
             }
             effectCurvePoint_=inserted; patchEffectLayer(std::move(changes));
         });
         effectCurveRemove_=&button(pane,{136,293,130,26},"Punkt entfernen",[this] {
             const auto* layer=selectedEffectLayer(); Json changes;
-            if (layer && editor_effect::removeLightCurvePoint(*layer,effectCurvePoint_,changes)) {
+            if (layer && editor_effect::removeCurvePoint(*layer,effectCurvePoint_,changes)) {
                 --effectCurvePoint_; patchEffectLayer(std::move(changes));
             }
         });
-        effectCurvePulse_=&button(pane,{0,323,130,26},"Lichtpuls",[this] {
-            effectCurvePoint_=1; patchEffectLayer(editor_effect::pulseCurvePatch());
+        effectCurvePreset_=&button(pane,{0,323,130,26},"Lichtpuls",[this] {
+            const auto* layer=selectedEffectLayer();
+            if (!layer || !editor_effect::curveField(*layer)) return;
+            effectCurvePoint_=1; patchEffectLayer(editor_effect::presetCurvePatch(*layer));
         });
         effectCurveConstant_=&button(pane,{136,323,130,26},"Konstant",[this] {
-            effectCurvePoint_=0; patchEffectLayer(editor_effect::constantCurvePatch());
+            const auto* layer=selectedEffectLayer();
+            if (!layer || !editor_effect::curveField(*layer)) return;
+            effectCurvePoint_=0; patchEffectLayer(editor_effect::constantCurvePatch(*layer));
         });
-        effectCurvePulse_->tooltip="Von dunkel über volle Stärke zur Mitte zurück zu dunkel. Ersetzt die Kurve.";
+        effectCurvePreset_->tooltip="Von dunkel über volle Stärke zur Mitte zurück zu dunkel. Ersetzt die Kurve.";
         effectCurveConstant_->tooltip="Entfernt die Kurve; das Licht bleibt gleich stark.";
         effectCurveUndo_=&button(pane,{0,353,130,26},"Effekt zurück",[this]{ invoke("effect_undo",objectJson()); });
         effectCurveRedo_=&button(pane,{136,353,130,26},"Effekt wiederholen",[this]{ invoke("effect_redo",objectJson()); });
@@ -2317,13 +2322,28 @@ private:
         if (asset!=effectCurveAsset_ || layerId!=effectCurveLayer_) {
             effectCurvePoint_=0; effectCurveAsset_=asset; effectCurveLayer_=layerId;
         }
-        auto points=editor_effect::lightCurvePoints(layer ? *layer : Json{});
+        auto points=editor_effect::curvePoints(layer ? *layer : Json{});
         const bool available=!points.arr.empty();
+        const bool particles=layer && layer->at("kind").str=="particles";
+        // Same page, chart, history and patch path for both supported envelopes.
+        // Match the labels to the selected kind rather than implying that a
+        // change to particle births changes the brightness of live particles.
+        effectCurveFactorLabel_->text=particles ? "Rate (0 bis 1)" : "Stärke (0 bis 1)";
+        effectCurveChart_->tooltip=particles ?
+            "Zeit im Schichtfenster (waagerecht) und relative Geburtenrate (senkrecht)." :
+            "Zeit im Schichtfenster (waagerecht) und relative Lichtstärke (senkrecht).";
+        effectCurveFields_[1]->tooltip=particles ? "0 = keine neuen Partikel, 1 = volle Geburtenrate." :
+            "0 = aus, 1 = volle eingestellte Lichtstärke.";
+        effectCurvePreset_->text=particles ? "Ansteigen" : "Lichtpuls";
+        effectCurvePreset_->tooltip=particles ? "Kurze Pause, dann volle Geburtenrate. Ersetzt die Kurve." :
+            "Von dunkel über volle Stärke zur Mitte zurück zu dunkel. Ersetzt die Kurve.";
+        effectCurveConstant_->tooltip=particles ? "Entfernt die Kurve; die Geburtenrate bleibt konstant." :
+            "Entfernt die Kurve; das Licht bleibt gleich stark.";
         if (available) effectCurvePoint_=std::min(effectCurvePoint_,points.arr.size()-1);
         else effectCurvePoint_=0;
         const bool interior=available && effectCurvePoint_>0 && effectCurvePoint_+1<points.arr.size();
         effectCurveStatus_->text=available ? layerId+
-            (effectSnapshot_.at("dirty").asBool() ? " * (Entwurf)" : " (gespeichert)") : "Wähle eine Lichtschicht";
+            (effectSnapshot_.at("dirty").asBool() ? " * (Entwurf)" : " (gespeichert)") : "Wähle Partikel oder Licht";
         effectCurveSelection_->text=available ? "Punkt "+std::to_string(effectCurvePoint_+1)+
             " / "+std::to_string(points.arr.size()) : "Keine Kurve";
         effectCurveFields_[0]->enabled=interior;
@@ -2332,7 +2352,7 @@ private:
             effectCurveFields_[index]->text=available ? numberText(points.arr[effectCurvePoint_][index].number) : std::string{};
         effectCurvePrevious_->enabled=available && effectCurvePoint_>0;
         effectCurveNext_->enabled=available && effectCurvePoint_+1<points.arr.size();
-        effectCurveApply_->enabled=effectCurvePulse_->enabled=effectCurveConstant_->enabled=available;
+        effectCurveApply_->enabled=effectCurvePreset_->enabled=effectCurveConstant_->enabled=available;
         effectCurveInsert_->enabled=available && points.arr.size()<fuhgame::project::EffectLayer::maxCurveKeys;
         effectCurveRemove_->enabled=interior;
         effectCurveUndo_->enabled=effectSnapshot_.at("canUndo").asBool();
@@ -2344,12 +2364,13 @@ private:
     void applyCurvePoint() {
         const auto* layer=selectedEffectLayer();
         if (!layer || !effectCurveApply_->enabled) return;
-        const auto points=editor_effect::lightCurvePoints(*layer);
+        const auto points=editor_effect::curvePoints(*layer);
+        if (effectCurvePoint_ >= points.arr.size()) return;
         const auto& point=points.arr[effectCurvePoint_];
         const std::array<std::string,2> displayed{numberText(point[0].number),numberText(point[1].number)};
         const std::array<std::string,2> edited{effectCurveFields_[0]->text.get(),effectCurveFields_[1]->text.get()};
         Json changes;
-        if (!editor_effect::lightCurvePointPatch(*layer,effectCurvePoint_,displayed,edited,changes)) {
+        if (!editor_effect::curvePointPatch(*layer,effectCurvePoint_,displayed,edited,changes)) {
             say("Bitte gültige Zahlen für den Punkt eingeben."); return;
         }
         if (!changes.obj.empty()) patchEffectLayer(std::move(changes));
@@ -2496,7 +2517,8 @@ private:
             effectFields_[i]->text = effectFields_[i]->enabled ? numberText(values[i]) : std::string{};
         }
         effectApply_->enabled = editable;
-        effectCurveOpen_->enabled = layer && layer->at("kind").str == "light";
+        effectCurveOpen_->enabled = layer && editor_effect::curveField(*layer);
+        effectCurveOpen_->text = particles ? "Emissionskurve" : "Lichtkurve";
         refreshCurveFields();
         for (auto* control : effectColors_) control->enabled = editable;
         std::string colorText = "Farbe: -";

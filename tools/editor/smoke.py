@@ -508,6 +508,55 @@ assert (curve_ui_project / "levels/workshop.json").read_bytes() == vfx_authored
 assert (vfx_project / "effects/embers.vfx.json").read_bytes() == curve_ui_original
 print("VFX curve page: real point controls, rejection, undo/redo, seek pixels and stored Player passed")
 
+# C.3.4: operate the same native curve controls on a particle layer.
+# Only the preview isolation uses the console; all curve edits, invalid
+# ordering, history, scrubbing and save are exercised through the GUI.
+emission_ui_project = destination / "vfx-emission-ui-demo"
+if emission_ui_project.exists():
+    shutil.rmtree(emission_ui_project)
+shutil.copytree(vfx_project, emission_ui_project)
+emission_ui_recipe = emission_ui_project / "effects/embers.vfx.json"
+emission_ui_original = emission_ui_recipe.read_bytes()
+emission_ui_manifest = (emission_ui_project / "project.json").read_bytes()
+emission_ui_page = ["--click", "Effekte", "--effect-layer", "sparks", "--click", "Emissionskurve"]
+emission_ui_edits = [
+    "--click", "Ansteigen", "--click", "Konstant", "--click", "Effekt zurück",
+    "--click", "Nächster Punkt", "--click", "Punkt hinzufügen",
+    "--effect-curve", "progress", "0.125", "--click", "Punkt übernehmen",
+    "--effect-curve", "progress", "0.375", "--effect-curve", "factor", "0.25",
+    "--click", "Punkt übernehmen", "--click", "Punkt entfernen",
+    "--click", "Effekt zurück", "--click", "Effekt wiederholen", "--click", "Effekt zurück",
+    "--click", "Nächster Punkt"]
+emission_ui_particle_only = ['effect_open {"asset":"embers"}', 'effect_remove_layer {"layer":"glow"}']
+emission_ui_preview = ["--click", "Vorschau starten", "--click", "Vorschau Pause",
+                       "--effect-curve", "seek"]
+emission_ui_quiet = capture("vfx-emission-ui-quiet", emission_ui_particle_only,
+    emission_ui_page + emission_ui_edits + emission_ui_preview + ["1", "--click", "Springen (s)"],
+    expect="ERROR effect_patch_layer", folder=emission_ui_project, size=(1120,1000), minimum_shades=8)
+assert emission_ui_recipe.read_bytes() == emission_ui_original
+emission_ui_peak = capture("vfx-emission-ui-peak", emission_ui_particle_only,
+    emission_ui_page + emission_ui_edits + emission_ui_preview + ["4", "--click", "Springen (s)"],
+    expect="OK effect_preview_seek", folder=emission_ui_project, size=(1120,1000))
+assert len(emission_ui_quiet) == len(emission_ui_peak) and sum(a != b for a,b in zip(emission_ui_quiet,emission_ui_peak)) > 300
+assert emission_ui_recipe.read_bytes() == emission_ui_original
+capture("vfx-emission-ui-save", ['effect_open {"asset":"embers"}'],
+    emission_ui_page + emission_ui_edits + ["--click", "Effekt speichern"],
+    expect="OK effect_save", folder=emission_ui_project, size=(1120,1000))
+expected_emission_ui = json.loads(emission_ui_original)
+expected_emission_ui["layers"][0]["emissionCurve"] = [[0,0],[0.25,0],[0.375,0.25],[0.5,1],[1,1]]
+assert json.loads(emission_ui_recipe.read_bytes()) == expected_emission_ui, "Emission page modified unrelated recipe fields"
+capture("vfx-emission-ui-reopen", ['effect_open {"asset":"embers"}'], emission_ui_page,
+    folder=emission_ui_project, size=(1120,1000))
+assert json.loads(emission_ui_recipe.read_bytes()) == expected_emission_ui
+emission_ui_pixels, emission_ui_log = capture_player("vfx-emission-ui-player",
+    ["--effect-replay","--effect","embers","-1.6","0.55","-5","--effect","magic","1.6","0.55","-5"],emission_ui_project)
+assert "VFX: 2 particle systems, 2 transient lights, 0 failed systems" in emission_ui_log
+assert len(emission_ui_pixels) == len(player_reused) and sum(a != b for a,b in zip(emission_ui_pixels,player_reused)) > 300
+assert (emission_ui_project / "project.json").read_bytes() == emission_ui_manifest
+assert (emission_ui_project / "levels/workshop.json").read_bytes() == vfx_authored
+assert (vfx_project / "effects/embers.vfx.json").read_bytes() == emission_ui_original
+print("VFX emission curve page: native edits, rejection, undo/redo, seek pixels and stored Player passed")
+
 vfx_specialized = capture("vfx-emitter-editor",
                           ['game_play',
                            'game_effect_start {"asset":"campfire","position":[-1.6,0.55,-5]}',

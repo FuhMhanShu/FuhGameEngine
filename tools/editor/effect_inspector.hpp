@@ -90,39 +90,53 @@ inline Json curveKey(double progress, double factor) {
     return key;
 }
 
-inline Json lightCurvePoints(const Json& layer) {
+/// Resolve the only supported envelope for the selected layer. The kind,
+/// not a caller-provided field name, determines the resulting patch.
+inline const char* curveField(const Json& layer) {
+    const auto& kind = layer.at("kind").str;
+    if (kind == "light") return "intensityCurve";
+    if (kind == "particles") return "emissionCurve";
+    return nullptr;
+}
+
+inline Json curvePoints(const Json& layer) {
     Json points; points.type = Json::Type::Array;
-    if (layer.at("kind").str != "light") return points;
-    const auto& authored = layer.at("intensityCurve");
+    const auto* field = curveField(layer);
+    if (!field) return points;
+    const auto& authored = layer.at(field);
     if (authored.isArray() && !authored.arr.empty()) return authored;
     points.arr = {curveKey(0,1),curveKey(1,1)};
     return points;
 }
 
-inline Json lightCurvePatch(Json points) {
+inline Json curvePatch(const Json& layer, Json points) {
     Json changes; changes.type = Json::Type::Object;
-    changes.obj["intensityCurve"] = std::move(points);
+    if (const auto* field = curveField(layer)) changes.obj[field] = std::move(points);
     return changes;
 }
 
-/// The pulse preset uses the same normalized envelope as hand-edited keys.
-inline Json pulseCurvePatch() {
+/// A beginner preset per layer type: a light pulse or a delayed rise in
+/// particle births. Both use the same normalized envelope as hand edits.
+inline Json presetCurvePatch(const Json& layer) {
     Json points; points.type = Json::Type::Array;
-    points.arr = {curveKey(0,0),curveKey(.5,1),curveKey(1,0)};
-    return lightCurvePatch(std::move(points));
+    if (layer.at("kind").str == "particles")
+        points.arr = {curveKey(0,0),curveKey(.25,0),curveKey(.5,1),curveKey(1,1)};
+    else if (layer.at("kind").str == "light")
+        points.arr = {curveKey(0,0),curveKey(.5,1),curveKey(1,0)};
+    return curvePatch(layer,std::move(points));
 }
 
-inline Json constantCurvePatch() {
+inline Json constantCurvePatch(const Json& layer) {
     Json points; points.type = Json::Type::Array;
-    return lightCurvePatch(std::move(points));
+    return curvePatch(layer,std::move(points));
 }
 
 /// Convert one key atomically. Keep exact, unchanged JSON coordinates and
 /// fixed endpoint times; the shared EffectDraft validates bounds and order.
-inline bool lightCurvePointPatch(const Json& layer, std::size_t selected,
+inline bool curvePointPatch(const Json& layer, std::size_t selected,
                                  const std::array<std::string,2>& displayed,
                                  const std::array<std::string,2>& edited, Json& output) {
-    auto points = lightCurvePoints(layer);
+    auto points = curvePoints(layer);
     if (selected >= points.arr.size()) return false;
     auto& point = points.arr[selected];
     if (point.arr.size() != 2) return false;
@@ -137,7 +151,7 @@ inline bool lightCurvePointPatch(const Json& layer, std::size_t selected,
         point.arr[coordinate] = std::move(number);
         changed = true;
     }
-    if (changed) output = lightCurvePatch(std::move(points));
+    if (changed) output = curvePatch(layer,std::move(points));
     else { output = {}; output.type = Json::Type::Object; }
     return true;
 }
@@ -145,9 +159,9 @@ inline bool lightCurvePointPatch(const Json& layer, std::size_t selected,
 /// Insert within the selected interval (before the end key when the end is
 /// selected). Midpoint interpolation preserves the existing curve exactly
 /// in real arithmetic; reject adjacent doubles without an interior value.
-inline bool insertLightCurvePoint(const Json& layer, std::size_t selected,
+inline bool insertCurvePoint(const Json& layer, std::size_t selected,
                                   Json& output, std::size_t& inserted) {
-    auto points = lightCurvePoints(layer);
+    auto points = curvePoints(layer);
     if (points.arr.size() < 2 || selected >= points.arr.size() ||
         points.arr.size() >= fuhgame::project::EffectLayer::maxCurveKeys) return false;
     const std::size_t left = std::min(selected,points.arr.size()-2);
@@ -159,18 +173,18 @@ inline bool insertLightCurvePoint(const Json& layer, std::size_t selected,
     const double fraction = (progress-first[0].number)/(second[0].number-first[0].number);
     const double factor = std::clamp(first[1].number+fraction*(second[1].number-first[1].number),0.0,1.0);
     points.arr.insert(points.arr.begin()+left+1,curveKey(progress,factor));
-    output = lightCurvePatch(std::move(points));
+    output = curvePatch(layer,std::move(points));
     inserted = left+1;
     return true;
 }
 
 /// The two endpoint keys are mandatory. Removing an interior key reconnects
 /// its neighbors linearly, with all remaining coordinates unchanged.
-inline bool removeLightCurvePoint(const Json& layer, std::size_t selected, Json& output) {
-    auto points = lightCurvePoints(layer);
+inline bool removeCurvePoint(const Json& layer, std::size_t selected, Json& output) {
+    auto points = curvePoints(layer);
     if (selected == 0 || selected >= points.arr.size() || selected+1 == points.arr.size()) return false;
     points.arr.erase(points.arr.begin()+selected);
-    output = lightCurvePatch(std::move(points));
+    output = curvePatch(layer,std::move(points));
     return true;
 }
 

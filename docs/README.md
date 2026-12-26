@@ -45,7 +45,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 39. [Zu einer Effektphase springen](tutorials/39-effekt-scrubbing.md)
 40. [Licht sanft pulsieren lassen (Kurveneditor)](tutorials/40-lichtkurven.md)
 40. [Modelle ansehen, ändern und importieren](tutorials/40-meshes.md)
-41. [Funken langsam ansteigen lassen (Emissionskurven)](tutorials/41-emissionskurven.md)
+41. [Funken langsam ansteigen lassen (grafische Emissionskurven)](tutorials/41-emissionskurven.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
 
