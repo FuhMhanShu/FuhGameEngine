@@ -15,7 +15,7 @@ namespace fuhgame::runtime {
 /// wait for a free slot; the logical effect and its light remain unaffected.
 class EffectParticleRenderer final : public EffectEventSink {
 public:
-    static constexpr std::size_t maxSystems = 16;
+    static constexpr std::size_t maxSystems = 32;
     static constexpr int particlesPerSystem = 4096;
 
     EffectParticleRenderer() = default;

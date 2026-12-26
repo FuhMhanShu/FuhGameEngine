@@ -120,17 +120,20 @@ void ModuleBodies::update(entity::Registry& registry, NpcAgents& npcs, physics::
     });
     for (auto entry = swung_.begin(); entry != swung_.end();) entry = swinging.count(entry->first) ? std::next(entry) : swung_.erase(entry);
     for (auto& strike : strikes) registry.emplace<Strike>(registry.create(), std::move(strike));
+    std::vector<std::pair<Vec3, float>> hot; // blasts that burn; everything else that does: runAttacks()
     registry.each<Blast>([&](entity::Entity, Blast& blast) {
         Vec3 at;
         float turn = 0.f;
         if (blast.point) reach.emplace_back(*blast.point, blast.radius);
         else if (locate(blast.at, at, turn)) reach.emplace_back(at, blast.radius);
+        else return;
+        if (blast.flames.seconds > 0.f) hot.push_back(reach.back());
     });
     registry.each<Sensor>([&](entity::Entity, Sensor& sensor) {
         Vec3 at;
         float turn = 0.f;
         if (sensor.hit || !locate(sensor.at, at, turn)) return;
-        for (const auto& [center, radius] : reach)
+        for (const auto& [center, radius] : sensor.fire ? hot : reach)
             sensor.hit = sensor.hit || std::hypot(center.x - at.x, center.z - at.z) <= radius + sensor.radius;
     });
 }

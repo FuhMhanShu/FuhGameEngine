@@ -58,10 +58,12 @@ struct Swing {
 };
 
 /// `hit` is set once a `Body`, a `Swing` or a `Blast` reaches the placement within `radius` metres.
+/// With `fire` only what burns counts: a `Fire`, someone burning, a `Blast` with `flames`.
 struct Sensor {
     std::string at;
     float radius = 1.f;
     bool hit = false;
+    bool fire = false;
 };
 
 class ModuleBodies {

@@ -379,13 +379,12 @@ int main() {
         oil.halfX = .5f;
         oil.halfZ = 1.5f;
         oil.seconds = 1.f;
-        oil.damage = 4.f;
-        oil.burn = 3.f;
-        oil.spread = 1.3f;
-        oil.chain = 2;
-        oil.model = "flames";
-        const auto place = field.create();
-        field.emplace<runtime::Fire>(place, std::move(oil));
+        oil.flames = {3.f, 4.f, 1.3f, 2, "flames"};
+        const auto place = field.create(), close = field.create(), distant = field.create(), stony = field.create();
+        field.emplace<runtime::Fire>(place, oil);
+        field.emplace<runtime::Sensor>(close, runtime::Sensor{"barrel", 1.f, false, true}); // at 4/0: 3.5 m from the gutter
+        field.emplace<runtime::Sensor>(distant, runtime::Sensor{"barrel", 4.f, false, true});
+        field.emplace<runtime::Sensor>(stony, runtime::Sensor{"barrel", 4.f});
         std::vector<runtime::Impact> flames;
         runtime::runAttacks(field, npcs, flatHere, 1.f / 60.f, shots, &flames);
         check(runtime::burningCount(npcs) == 1, "only who stands in the gutter burns at once");
@@ -394,6 +393,16 @@ int main() {
         for (const auto slot : row) std::cout << ' ' << npcs.agent(slot).health;
         std::cout << ", " << flames.size() << " flames\n";
         check(!field.get<runtime::Fire>(place), "the place burns out");
+        check(field.get<runtime::Sensor>(distant)->hit && !field.get<runtime::Sensor>(close)->hit && !field.get<runtime::Sensor>(stony)->hit, "a sensor for fire notices it in reach, others do not");
+        // A burning blast sets everyone on fire who survives it.
+        runtime::Blast blast;
+        blast.point = npcs.agent(row[4]).feet;
+        blast.radius = 1.f;
+        blast.flames = {2.f, 3.f, 0.f, 0, "flames"};
+        field.emplace<runtime::Blast>(field.create(), blast);
+        runtime::runAttacks(field, npcs, flatHere, 1.f / 60.f, shots, &flames);
+        check(npcs.agent(row[4]).burnLeft > 1.5f && npcs.agent(row[3]).burnLeft == 0.f, "a blast with flames");
+        for (int tick = 0; tick < 150; ++tick) runtime::runAttacks(field, npcs, flatHere, 1.f / 60.f, shots, &flames);
         check(npcs.agent(row[0]).health < 90.f && npcs.agent(row[2]).health < 95.f, "the flames pass on");
         check(npcs.agent(row[3]).health == 100.f && npcs.agent(beside).health == 100.f, "and stop after two jumps");
         check(runtime::burningCount(npcs) == 0 && flames.size() > 10 && flames.front().model == "flames", "everyone goes out");

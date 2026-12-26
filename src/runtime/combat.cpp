@@ -1,4 +1,5 @@
 #include <fuhgame/runtime/combat.hpp>
+#include <fuhgame/runtime/module_bodies.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -6,7 +7,7 @@
 namespace fuhgame::runtime {
 using fuhgl::math::Vec3;
 namespace {
-constexpr float kCatch = 0.45f, kFlames = 0.5f, kBurnBeat = 0.5f; // seconds: until a neighbour catches fire, between two bursts of flames, between two hits
+constexpr float kCatch = 0.45f, kFlames = 0.5f, kPlace = 0.16f, kBurnBeat = 0.5f; // seconds: until a neighbour catches fire, between two bursts of flames on someone and on a place, between two hits
 float flat(Vec3 a, Vec3 b) { return std::hypot(a.x - b.x, a.z - b.z); }
 
 /// Free ground `past` metres behind `target` as seen from the thrower, with a way to its goal: not a closed yard.
@@ -63,13 +64,18 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
         }
         hurt.push_back({name, std::max(0.f, agent.health)});
     };
+    const auto ignite = [&](std::size_t i, const Flames& flames) {
+        if (flames.seconds > 0.f) npcs.ignite(i, flames.seconds, flames.damage, flames.spread, flames.chain, flames.model);
+    };
     const auto land = [&](Vec3 at, const std::string& target, const Attacker& by) {
         for (std::size_t i = 0; i < npcs.count(); ++i) {
             const auto& agent = npcs.agent(i);
             if (agent.removed || agent.health <= 0.f) continue;
             const float away = flat(agent.feet, at);
-            if (by.splash <= 0.f) { if (agent.placement == target) hit(agent, by); }
-            else if (away <= by.splash) { // in the middle each its own direction
+            const bool caught = by.splash <= 0.f ? agent.placement == target : away <= by.splash;
+            if (caught) ignite(i, by.flames);
+            if (by.splash <= 0.f) { if (caught) hit(agent, by); }
+            else if (caught) { // in the middle each its own direction
                 const float turn = 2.4f * float(i), far = by.push * (1.f - 0.5f * away / by.splash);
                 hit(agent, by, (away > 0.1f ? Vec3{(agent.feet.x - at.x) / away, 0.f, (agent.feet.z - at.z) / away} : Vec3{std::sin(turn), 0.f, std::cos(turn)}) * far);
             }
@@ -88,6 +94,7 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
         by.damage = blast.damage;
         by.push = blast.push;
         by.impact = blast.impact;
+        by.flames = blast.flames;
         land(at, {}, by);
     });
     registry.each<Strike>([&](entity::Entity entity, Strike& strike) {
@@ -98,20 +105,33 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
             if (const auto& agent = npcs.agent(i); !agent.removed && agent.health > 0.f && agent.placement == strike.id) hit(agent, by, strike.push);
     });
     // Fire: whoever touches it burns, whoever burns takes damage and passes the flames on.
+    struct Burning { Vec3 at; float radius, halfX, halfZ, c, s;
+        /// Metres from its rim, 0 inside.
+        float away(Vec3 to) const {
+            const float x = to.x - at.x, z = to.z - at.z;
+            if (halfX <= 0.f) return std::max(0.f, std::hypot(x, z) - radius);
+            return std::hypot(std::max(0.f, std::fabs(c * x - s * z) - halfX), std::max(0.f, std::fabs(s * x + c * z) - halfZ));
+        }
+    };
+    std::vector<Burning> places;
     registry.each<Fire>([&](entity::Entity entity, Fire& fire) {
+        const float before = fire.age;
         fire.age += seconds;
         if (fire.age >= fire.seconds) { landed.push_back(entity); return; }
         Vec3 at;
         if (fire.point) at = *fire.point;
         else if (!locate(fire.at, at)) return;
         const bool box = fire.halfX > 0.f && fire.halfZ > 0.f;
-        const float yaw = box && turn && !fire.point ? turn(fire.at) : 0.f, c = std::cos(yaw), s = std::sin(yaw);
+        const float yaw = box && turn && !fire.point ? turn(fire.at) : 0.f;
+        const Burning place{at, fire.radius, box ? fire.halfX : 0.f, box ? fire.halfZ : 0.f, std::cos(yaw), std::sin(yaw)};
+        places.push_back(place);
         for (std::size_t i = 0; i < npcs.count(); ++i) {
             const auto& agent = npcs.agent(i);
-            if (agent.removed || agent.defeated || agent.health <= 0.f || std::fabs(agent.feet.y - at.y) > 2.5f) continue;
-            const float x = agent.feet.x - at.x, z = agent.feet.z - at.z;
-            const bool inside = box ? std::fabs(c * x - s * z) <= fire.halfX && std::fabs(s * x + c * z) <= fire.halfZ : std::hypot(x, z) <= fire.radius;
-            if (inside) npcs.ignite(i, fire.burn, fire.damage, fire.spread, fire.chain, fire.model);
+            if (!agent.removed && !agent.defeated && std::fabs(agent.feet.y - at.y) < 2.5f && place.away(agent.feet) <= 0.f) ignite(i, fire.flames);
+        }
+        if (impacts && !fire.shown && !fire.model.empty() && fire.age < fire.seconds - kPlace && std::floor(before / kPlace) != std::floor(fire.age / kPlace)) {
+            const auto spots = fireSpots(fire, at, yaw);
+            impacts->push_back({spots[std::size_t(fire.age / kPlace) % spots.size()], fire.model});
         }
     });
     std::vector<std::size_t> caught;
@@ -138,6 +158,12 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
             if (i == from || npcs.agent(i).burnLeft > 0.f || flat(npcs.agent(i).feet, source.feet) > source.burnSpread) continue;
             npcs.ignite(i, source.burnLeft + kCatch, source.burnDamage, source.burnSpread, source.burnFuel - 1, source.burnModel);
         }
+    registry.each<Sensor>([&](entity::Entity, Sensor& sensor) {
+        Vec3 at;
+        if (!sensor.fire || sensor.hit || !locate(sensor.at, at)) return;
+        for (const auto& place : places) sensor.hit = sensor.hit || place.away(at) <= sensor.radius;
+        for (std::size_t i = 0; i < npcs.count() && !sensor.hit; ++i) sensor.hit = !npcs.agent(i).removed && npcs.agent(i).burnLeft > 0.f && flat(npcs.agent(i).feet, at) <= sensor.radius;
+    });
     std::vector<Landed> arrived;
     registry.each<Projectile>([&](entity::Entity entity, Projectile& flying) {
         flying.time += seconds;
@@ -225,6 +251,17 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
                 break;
             }
     for (const auto& id : defeated) registry.emplace<Defeated>(registry.create(), Defeated{id});
+}
+
+std::vector<Vec3> fireSpots(const Fire& fire, Vec3 at, float turn) {
+    if (fire.halfX <= 0.f || fire.halfZ <= 0.f) return {at};
+    const int count = std::max(1, int(std::round(2.f * fire.halfX / 3.f)));
+    std::vector<Vec3> spots;
+    for (int i = 0; i < count; ++i) {
+        const float along = fire.halfX * (2.f * (float(i) + 0.5f) / float(count) - 1.f);
+        spots.push_back(at + Vec3{std::cos(turn) * along, 0.f, -std::sin(turn) * along});
+    }
+    return spots;
 }
 
 std::size_t burningCount(const NpcAgents& npcs) {
