@@ -373,5 +373,13 @@ Schichtfenster, nicht die Gesamtdauer; das Ende bleibt exklusiv.
 Es entstehen weder neue Instanzen noch zusätzliche Lichter, und der Wert
 hängt nur von der aktuellen Zykluszeit ab (Loop und Replay).
 Bearbeitung über `effect_patch_layer`, Undo/Redo und explizites Save;
-keine neue Runtime. Grafische Kurvenbearbeitung und Partikelkurven folgen.
+keine neue Runtime. Die grafische Lichtkurvenseite zeigt denselben
+validierten Entwurf, inklusive impliziter konstanter Stärke ohne zusätzliches
+JSON-Feld. Die Auswahl im Diagramm wird über Punkt-Navigation gesteuert;
+die normierten Punktwerte werden explizit übernommen. Einfügen interpoliert
+zwischen benachbarten Punkten, Entfernen ist nur für innere Punkte erlaubt.
+Puls und Konstant setzen eine Vorlage bzw. entfernen die Kurve. Jeder
+erfolgreiche Patch nutzt dieselbe Rezept-Historie und aktualisiert wie andere
+Entwurfsänderungen die Vorschau. Die Darstellung der Kurve im UI ist keine
+zweite Abspiel-Runtime. Partikelkurven folgen.
 Siehe [Tutorial 40](../tutorials/40-lichtkurven.md).

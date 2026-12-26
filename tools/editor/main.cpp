@@ -119,6 +119,51 @@ public:
     }
 };
 
+/// Read-only plot of the selected light envelope. The point controls below
+/// edit the validated recipe; the cursor follows the same preview clock.
+class EffectCurveChart : public ui::Label {
+public:
+    Json points;
+    int selected = -1;
+    double playhead = -1.0; ///< Normalized layer progress, negative outside the window.
+    void render(ui::Batch2D& batch, const ui::Theme& theme, float ox, float oy) const override {
+        const ui::Rect bounds{ox+rect.x,oy+rect.y,rect.w,rect.h};
+        const ui::Rect plot{bounds.x+22.f,bounds.y+7.f,bounds.w-30.f,bounds.h-26.f};
+        if (plot.w < 2.f || plot.h < 2.f || points.arr.empty()) return;
+        const auto font = ui::Font{1.f};
+        batch.pushScissor(bounds);
+        batch.fillRect(plot,theme.controlBg);
+        for (int step=0; step<=4; ++step) {
+            const float fraction = float(step)*.25f;
+            batch.fillRect({plot.x+fraction*(plot.w-1.f),plot.y,1.f,plot.h},theme.selection);
+            batch.fillRect({plot.x,plot.y+fraction*(plot.h-1.f),plot.w,1.f},theme.selection);
+        }
+        batch.text(font,"1",bounds.x+4.f,plot.y,theme.text);
+        batch.text(font,"0",bounds.x+4.f,plot.bottom()-8.f,theme.text);
+        batch.text(font,"0",plot.x,plot.bottom()+3.f,theme.text);
+        batch.text(font,"Zeit",plot.x+plot.w*.5f-12.f,plot.bottom()+3.f,theme.text);
+        batch.text(font,"1",plot.right()-8.f,plot.bottom()+3.f,theme.text);
+        const auto position = [&](const Json& key) {
+            return std::array<float,2>{plot.x+float(key[0].number)*plot.w,
+                plot.bottom()-float(key[1].number)*plot.h};
+        };
+        // One existing UI-batch line per pair of neighboring keys.
+        for (std::size_t index=1; index<points.arr.size(); ++index) {
+            const auto first=position(points.arr[index-1]), second=position(points.arr[index]);
+            batch.line(first[0],first[1],second[0],second[1],theme.accent,2.f);
+        }
+        if (playhead >= 0.0 && playhead <= 1.0)
+            batch.fillRect({plot.x+float(playhead)*plot.w,plot.y,1.f,plot.h},theme.text);
+        for (std::size_t index=0; index<points.arr.size(); ++index) {
+            const auto point=position(points.arr[index]);
+            const bool active=int(index)==selected;
+            const float radius=active ? 4.f : 3.f;
+            batch.fillCircle(point[0],point[1],radius,active ? theme.text : theme.accent);
+        }
+        batch.popScissor();
+    }
+};
+
 /// Real offscreen framebuffer; texture is composited into the UI viewport.
 struct Target {
     fuhgl::Framebuffer framebuffer;
@@ -413,7 +458,7 @@ public:
         buildPage_ = 4; buildGameTab(); buildJointTab(); buildJointGeometryTab(); buildServoTab(); buildBreakTab();
         buildPage_ = 5; buildPhysicsTab(); buildColliderTab(); buildMaterialTab(); buildPhysicsDebugTab(); buildPhysicsCheckTab();
         buildPage_ = 4; buildLogicTab();
-        buildPage_ = 7; buildEffectTab(); buildEffectCreateTab(); buildEffectStructureTab(); buildEffectTimelineTab();
+        buildPage_ = 7; buildEffectTab(); buildEffectCreateTab(); buildEffectStructureTab(); buildEffectTimelineTab(); buildEffectCurveTab();
         buildPage_ = 8; buildMeshTab();
         buildPage_ = 9; buildSoundTab();
         showTab(0);
@@ -438,7 +483,7 @@ public:
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*nativeTab_, uiRoot);
-        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, meshTab_, soundTab_, help_, consolePanel_})
+        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, meshTab_, soundTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -581,7 +626,7 @@ public:
         // Pages scroll below their reference height rather than squeezing rows together.
         toolBox_->minPageHeight = 460.f;
         uiRoot.layout();
-        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, nativeTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, meshTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, nativeTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, meshTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -1192,6 +1237,8 @@ public:
         if (effectStructureTab_->visible && axis == 38) field=effectLayerId_;
         if (effectTimelineTab_->visible && axis >= 39 && axis < 42) field=effectTimelineFields_[std::size_t(axis-39)];
         if (effectTimelineTab_->visible && axis == 42) field=effectSeekTime_;
+        if (effectCurveTab_->visible && axis >= 43 && axis < 45) field=effectCurveFields_[std::size_t(axis-43)];
+        if (effectCurveTab_->visible && axis == 45) field=effectCurveSeekTime_;
         if (!field) return false;
         if (!field->enabled || value.empty()) return false;
         revealWidget(uiRoot, *field);
@@ -1258,6 +1305,18 @@ private:
     ui::Panel *objectTab_ = nullptr, *generator_ = nullptr, *roomsTab_ = nullptr, *help_ = nullptr;
     static constexpr int tabCount = 10;
     ui::Panel *effectTab_ = nullptr, *effectCreateTab_ = nullptr, *effectStructureTab_ = nullptr, *effectTimelineTab_ = nullptr;
+    ui::Panel* effectCurveTab_ = nullptr;
+    EffectCurveChart* effectCurveChart_ = nullptr;
+    ui::Label *effectCurveStatus_ = nullptr, *effectCurveSelection_ = nullptr;
+    std::array<ui::LineEdit*,2> effectCurveFields_{}; ///< normalized progress/factor
+    ui::LineEdit* effectCurveSeekTime_ = nullptr;
+    ui::Button *effectCurveOpen_ = nullptr, *effectCurvePrevious_ = nullptr, *effectCurveNext_ = nullptr,
+               *effectCurveApply_ = nullptr, *effectCurveInsert_ = nullptr, *effectCurveRemove_ = nullptr,
+               *effectCurvePulse_ = nullptr, *effectCurveConstant_ = nullptr, *effectCurveUndo_ = nullptr,
+               *effectCurveRedo_ = nullptr, *effectCurveSave_ = nullptr, *effectCurvePlay_ = nullptr,
+               *effectCurvePause_ = nullptr, *effectCurveStop_ = nullptr, *effectCurveSeek_ = nullptr;
+    std::string effectCurveAsset_, effectCurveLayer_; ///< selection identity, never an editable recipe
+    std::size_t effectCurvePoint_ = 0;
     ui::ListBox* effectTimelineLayers_ = nullptr;
     ui::Label* effectTimelineStatus_ = nullptr;
     ui::Checkbox* effectTimelineLoop_ = nullptr;
@@ -1518,6 +1577,7 @@ private:
         effectCreateTab_->visible = false;
         effectStructureTab_->visible = false;
         effectTimelineTab_->visible = false;
+        effectCurveTab_->visible = false;
         if (index == 7) refreshEffectTab();
         if (index == 6) refreshGeoTab();
         colliderTab_->visible = false;
@@ -2019,39 +2079,44 @@ private:
             refreshEffectTab();
         });
         effectTimelineOpen_->tooltip = "Dauer, Wiederholung und Schichtfenster einstellen.";
+        effectCurveOpen_ = &button(pane,{0,196,266,26},"Lichtkurve",[this] {
+            effectTab_->visible = false; effectCurveTab_->visible = true;
+            refreshEffectTab();
+        });
+        effectCurveOpen_->tooltip = "Lichtschicht auswählen und ihre Stärke über die Zeit einstellen.";
         const char* labels[] = {"Stärke", "Größe", "Partikel/s"};
         const char* tips[] = {"Stärke: 0 bis 100", "Größe: 0.001 bis 1000",
                               "Geburten pro Sekunde (0 bis 1000), vor Multiplikation mit Stärke"};
         for (std::size_t i = 0; i < effectFields_.size(); ++i) {
-            const float y = 196.f + float(i)*29.f;
+            const float y = 226.f + float(i)*29.f;
             addLabel(pane,{0,y+4,130,18},labels[i],1.f);
             auto& field = pane.add<ui::LineEdit>(); effectFields_[i] = &field;
             field.rect = {138,y,128,26}; field.maxLength = 24;
             field.selectAllOnFocus = true; field.tooltip = tips[i];
         }
-        effectApply_ = &button(pane,{0,284,266,26},"Werte übernehmen",[this]{ applyEffectFields(); });
+        effectApply_ = &button(pane,{0,314,266,26},"Werte übernehmen",[this]{ applyEffectFields(); });
         effectApply_->tooltip = "Übernimmt die eingegebenen Zahlen als einen rückgängig machbaren Schritt.";
-        effectColor_ = &addLabel(pane,{0,314,266,18},"Farbe",1.f);
-        effectColors_[0] = &button(pane,{0,336,86,26},"Feuerrot",[this]{ setEffectColor(1.0,0.26,0.035); });
-        effectColors_[1] = &button(pane,{90,336,86,26},"Grün",[this]{ setEffectColor(0.12,1.0,0.12); });
-        effectColors_[2] = &button(pane,{180,336,86,26},"Blau",[this]{ setEffectColor(0.2,0.55,1.0); });
+        effectColor_ = &addLabel(pane,{0,344,266,18},"Farbe",1.f);
+        effectColors_[0] = &button(pane,{0,366,86,26},"Feuerrot",[this]{ setEffectColor(1.0,0.26,0.035); });
+        effectColors_[1] = &button(pane,{90,366,86,26},"Grün",[this]{ setEffectColor(0.12,1.0,0.12); });
+        effectColors_[2] = &button(pane,{180,366,86,26},"Blau",[this]{ setEffectColor(0.2,0.55,1.0); });
         for (auto* control : effectColors_) control->tooltip = "Ändert die Schichtfarbe, behält die Deckkraft. Zahlen zuerst übernehmen.";
-        effectUndo_ = &button(pane,{0,368,130,26},"Effekt zurück",[this]{ invoke("effect_undo",objectJson()); });
-        effectRedo_ = &button(pane,{136,368,130,26},"Effekt wiederholen",[this]{ invoke("effect_redo",objectJson()); });
-        effectSave_ = &button(pane,{0,400,266,26},"Effekt speichern",[this]{ invoke("effect_save",objectJson()); });
+        effectUndo_ = &button(pane,{0,398,130,26},"Effekt zurück",[this]{ invoke("effect_undo",objectJson()); });
+        effectRedo_ = &button(pane,{136,398,130,26},"Effekt wiederholen",[this]{ invoke("effect_redo",objectJson()); });
+        effectSave_ = &button(pane,{0,430,266,26},"Effekt speichern",[this]{ invoke("effect_save",objectJson()); });
         effectSave_->tooltip = "Speichert nur das Rezept; ein laufendes Spiel behält seine bisherige Fassung.";
-        effectClose_ = &button(pane,{0,432,130,26},"Effekt schließen",[this]{ command("effect_close {\"discard\":false}"); });
-        effectDiscard_ = &button(pane,{136,432,130,26},"Entwurf verwerfen",[this]{ command("effect_close {\"discard\":true}"); });
+        effectClose_ = &button(pane,{0,462,130,26},"Effekt schließen",[this]{ command("effect_close {\"discard\":false}"); });
+        effectDiscard_ = &button(pane,{136,462,130,26},"Entwurf verwerfen",[this]{ command("effect_close {\"discard\":true}"); });
         effectDiscard_->tooltip = "Verwirft alle noch nicht gespeicherten Rezeptänderungen und schließt den Entwurf.";
-        effectPreviewStart_ = &button(pane,{0,464,266,26},"Vorschau starten",[this] {
+        effectPreviewStart_ = &button(pane,{0,494,266,26},"Vorschau starten",[this] {
             invoke("effect_preview_start",objectJson());
         });
         effectPreviewStart_->tooltip = "Zeigt den aktuellen Entwurf auf einer neutralen 3D-Bühne ab Zeit null, auch ungespeichert.";
-        effectPreviewPause_ = &button(pane,{0,496,130,26},"Vorschau Pause",[this] {
+        effectPreviewPause_ = &button(pane,{0,526,130,26},"Vorschau Pause",[this] {
             command(session_.effectPreview().paused() ?
                 "effect_preview_pause {\"paused\":false}" : "effect_preview_pause {\"paused\":true}");
         });
-        effectPreviewStop_ = &button(pane,{136,496,130,26},"Vorschau Stopp",[this] {
+        effectPreviewStop_ = &button(pane,{136,526,130,26},"Vorschau Stopp",[this] {
             invoke("effect_preview_stop",objectJson());
         });
     }
@@ -2175,6 +2240,119 @@ private:
                 "effect_preview_pause {\"paused\":false}" : "effect_preview_pause {\"paused\":true}");
         });
         effectTimelineStop_ = &button(pane,{136,464,130,26},"Vorschau Stopp",[this]{ invoke("effect_preview_stop",objectJson()); });
+    }
+    // A separate curve page keeps beginner controls simple. Every button that
+    // edits an envelope uses effect_patch_layer, just like the MCP interface.
+    void buildEffectCurveTab() {
+        auto& pane=tabPanel("LICHTKURVE");
+        effectCurveTab_=&pane;
+        button(pane,{0,0,266,26},"Zurück zu Effekten",[this]{ showTab(7); });
+        effectCurveStatus_=&addLabel(pane,{0,30,266,18},"",1.f);
+        effectCurveChart_=&pane.add<EffectCurveChart>();
+        effectCurveChart_->rect={0,53,266,104};
+        effectCurveChart_->tooltip="Zeit im Schichtfenster (waagerecht) und relative Lichtstärke (senkrecht).";
+        effectCurveSelection_=&addLabel(pane,{0,161,266,18},"",1.f);
+        effectCurvePrevious_=&button(pane,{0,183,130,26},"Voriger Punkt",[this] {
+            if (effectCurvePoint_>0) --effectCurvePoint_;
+            refreshCurveFields();
+        });
+        effectCurveNext_=&button(pane,{136,183,130,26},"Nächster Punkt",[this] {
+            ++effectCurvePoint_; refreshCurveFields();
+        });
+        const char* labels[]={"Zeit (0 bis 1)","Stärke (0 bis 1)"};
+        for (std::size_t index=0;index<2;++index) {
+            const float x=float(index)*136.f;
+            addLabel(pane,{x,213,130,18},labels[index],1.f);
+            auto& field=pane.add<ui::LineEdit>(); effectCurveFields_[index]=&field;
+            field.rect={x,233,130,26}; field.maxLength=24; field.selectAllOnFocus=true;
+        }
+        effectCurveFields_[0]->tooltip="Fortschritt im Schichtfenster; erster und letzter Zeitpunkt bleiben fest.";
+        effectCurveFields_[1]->tooltip="0 = aus, 1 = volle eingestellte Lichtstärke.";
+        effectCurveApply_=&button(pane,{0,263,266,26},"Punkt übernehmen",[this] { applyCurvePoint(); });
+        effectCurveInsert_=&button(pane,{0,293,130,26},"Punkt hinzufügen",[this] {
+            const auto* layer=selectedEffectLayer(); Json changes; std::size_t inserted=0;
+            if (!layer || !editor_effect::insertLightCurvePoint(*layer,effectCurvePoint_,changes,inserted)) {
+                say("Kein weiterer Punkt in diesem Intervall möglich."); return;
+            }
+            effectCurvePoint_=inserted; patchEffectLayer(std::move(changes));
+        });
+        effectCurveRemove_=&button(pane,{136,293,130,26},"Punkt entfernen",[this] {
+            const auto* layer=selectedEffectLayer(); Json changes;
+            if (layer && editor_effect::removeLightCurvePoint(*layer,effectCurvePoint_,changes)) {
+                --effectCurvePoint_; patchEffectLayer(std::move(changes));
+            }
+        });
+        effectCurvePulse_=&button(pane,{0,323,130,26},"Lichtpuls",[this] {
+            effectCurvePoint_=1; patchEffectLayer(editor_effect::pulseCurvePatch());
+        });
+        effectCurveConstant_=&button(pane,{136,323,130,26},"Konstant",[this] {
+            effectCurvePoint_=0; patchEffectLayer(editor_effect::constantCurvePatch());
+        });
+        effectCurvePulse_->tooltip="Von dunkel über volle Stärke zur Mitte zurück zu dunkel. Ersetzt die Kurve.";
+        effectCurveConstant_->tooltip="Entfernt die Kurve; das Licht bleibt gleich stark.";
+        effectCurveUndo_=&button(pane,{0,353,130,26},"Effekt zurück",[this]{ invoke("effect_undo",objectJson()); });
+        effectCurveRedo_=&button(pane,{136,353,130,26},"Effekt wiederholen",[this]{ invoke("effect_redo",objectJson()); });
+        effectCurveSave_=&button(pane,{0,383,266,26},"Effekt speichern",[this]{ invoke("effect_save",objectJson()); });
+        effectCurvePlay_=&button(pane,{0,413,266,26},"Vorschau starten",[this]{ invoke("effect_preview_start",objectJson()); });
+        effectCurvePause_=&button(pane,{0,443,130,26},"Vorschau Pause",[this] {
+            command(session_.effectPreview().paused() ?
+                "effect_preview_pause {\"paused\":false}" : "effect_preview_pause {\"paused\":true}");
+        });
+        effectCurveStop_=&button(pane,{136,443,130,26},"Vorschau Stopp",[this]{ invoke("effect_preview_stop",objectJson()); });
+        auto& seek=pane.add<ui::LineEdit>(); effectCurveSeekTime_=&seek;
+        seek.rect={0,473,130,26}; seek.maxLength=24; seek.selectAllOnFocus=true;
+        seek.placeholder="Zeit in s";
+        effectCurveSeek_=&button(pane,{136,473,130,26},"Springen (s)",[this] {
+            Json seconds;
+            if (!io::parseJson(effectCurveSeekTime_->text.get(),seconds) || !seconds.isNumber()) {
+                say("Bitte eine gültige Vorschau-Zeit in Sekunden eingeben."); return;
+            }
+            auto args=objectJson(); args.obj["seconds"]=seconds; invoke("effect_preview_seek",args);
+        });
+    }
+    void refreshCurveFields() {
+        const auto* layer=selectedEffectLayer();
+        const auto asset=effectSnapshot_.at("asset").str;
+        const auto layerId=layer ? layer->at("id").str : std::string{};
+        if (asset!=effectCurveAsset_ || layerId!=effectCurveLayer_) {
+            effectCurvePoint_=0; effectCurveAsset_=asset; effectCurveLayer_=layerId;
+        }
+        auto points=editor_effect::lightCurvePoints(layer ? *layer : Json{});
+        const bool available=!points.arr.empty();
+        if (available) effectCurvePoint_=std::min(effectCurvePoint_,points.arr.size()-1);
+        else effectCurvePoint_=0;
+        const bool interior=available && effectCurvePoint_>0 && effectCurvePoint_+1<points.arr.size();
+        effectCurveStatus_->text=available ? layerId+
+            (effectSnapshot_.at("dirty").asBool() ? " * (Entwurf)" : " (gespeichert)") : "Wähle eine Lichtschicht";
+        effectCurveSelection_->text=available ? "Punkt "+std::to_string(effectCurvePoint_+1)+
+            " / "+std::to_string(points.arr.size()) : "Keine Kurve";
+        effectCurveFields_[0]->enabled=interior;
+        effectCurveFields_[1]->enabled=available;
+        for (std::size_t index=0;index<2;++index)
+            effectCurveFields_[index]->text=available ? numberText(points.arr[effectCurvePoint_][index].number) : std::string{};
+        effectCurvePrevious_->enabled=available && effectCurvePoint_>0;
+        effectCurveNext_->enabled=available && effectCurvePoint_+1<points.arr.size();
+        effectCurveApply_->enabled=effectCurvePulse_->enabled=effectCurveConstant_->enabled=available;
+        effectCurveInsert_->enabled=available && points.arr.size()<fuhgame::project::EffectLayer::maxCurveKeys;
+        effectCurveRemove_->enabled=interior;
+        effectCurveUndo_->enabled=effectSnapshot_.at("canUndo").asBool();
+        effectCurveRedo_->enabled=effectSnapshot_.at("canRedo").asBool();
+        effectCurveSave_->enabled=effectSnapshot_.at("dirty").asBool();
+        effectCurveChart_->points=std::move(points);
+        effectCurveChart_->selected=available ? int(effectCurvePoint_) : -1;
+    }
+    void applyCurvePoint() {
+        const auto* layer=selectedEffectLayer();
+        if (!layer || !effectCurveApply_->enabled) return;
+        const auto points=editor_effect::lightCurvePoints(*layer);
+        const auto& point=points.arr[effectCurvePoint_];
+        const std::array<std::string,2> displayed{numberText(point[0].number),numberText(point[1].number)};
+        const std::array<std::string,2> edited{effectCurveFields_[0]->text.get(),effectCurveFields_[1]->text.get()};
+        Json changes;
+        if (!editor_effect::lightCurvePointPatch(*layer,effectCurvePoint_,displayed,edited,changes)) {
+            say("Bitte gültige Zahlen für den Punkt eingeben."); return;
+        }
+        if (!changes.obj.empty()) patchEffectLayer(std::move(changes));
     }
     const Json* selectedTimelineLayer() const {
         const auto& layers = effectSnapshot_.at("definition").at("layers").arr;
@@ -2318,6 +2496,8 @@ private:
             effectFields_[i]->text = effectFields_[i]->enabled ? numberText(values[i]) : std::string{};
         }
         effectApply_->enabled = editable;
+        effectCurveOpen_->enabled = layer && layer->at("kind").str == "light";
+        refreshCurveFields();
         for (auto* control : effectColors_) control->enabled = editable;
         std::string colorText = "Farbe: -";
         if (editable) {
@@ -2341,6 +2521,17 @@ private:
         effectTimelinePause_->text = preview.paused() ? "Vorschau Weiter" : "Vorschau Pause";
         effectTimelineStop_->enabled = preview.open();
         effectTimelineChart_->playhead = preview.open() ? preview.elapsed() : -1.0;
+        effectCurvePlay_->enabled=effectPreviewStart_->enabled;
+        effectCurvePause_->enabled=effectPreviewPause_->enabled;
+        effectCurvePause_->text=effectPreviewPause_->text.get();
+        effectCurveStop_->enabled=preview.open();
+        effectCurveSeekTime_->enabled=effectCurveSeek_->enabled=preview.open();
+        effectCurveChart_->playhead=-1.0;
+        if (const auto* layer=selectedEffectLayer(); preview.open() && layer && layer->at("kind").str=="light") {
+            const double start=layer->at("start").number, end=layer->at("end").number;
+            if (end>start && preview.elapsed()>=start && preview.elapsed()<end)
+                effectCurveChart_->playhead=(preview.elapsed()-start)/(end-start);
+        }
         effectSeekTime_->enabled = effectSeek_->enabled = preview.open();
         if (effectTimelineTab_->visible) {
             effectTimelineStatus_->text = preview.seeking() ?
@@ -5810,7 +6001,7 @@ private:
         if (meshTab_->visible) refreshMeshTab();
         if (soundTab_->visible) refreshSoundTab();
         refreshLogic();
-        if (effectTab_->visible || effectStructureTab_->visible || effectTimelineTab_->visible) refreshEffectTab();
+        if (effectTab_->visible || effectStructureTab_->visible || effectTimelineTab_->visible || effectCurveTab_->visible) refreshEffectTab();
         Json info; std::string error;
         assets_->items.clear(); assetIds_.clear();
         const auto& world = session_.level().world;
@@ -6055,7 +6246,7 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
                      "       [--effect-cache] [--size WIDTH HEIGHT] [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL]\n"
                      "       [--room N] [--rule N] [--view-click X Y] [--view-orbit DX DY] [--view-pan DX DY] [--view-zoom STEPS]\n"
                      "       [--joint-select first|second|kind|axis|pivot|motor|servo-joint|servo-trigger|servo-phase ROW] [--joint-offset X|Y|Z VALUE] [--servo-value target|speed|effort|rule VALUE] [--spring-value stiffness|damping|equilibrium VALUE] [--break-value force|torque VALUE] [--body-value mass|bounce|friction VALUE]\n"
-                     "       [--effect-asset ID] [--effect-layer ID] [--effect-layer-id ID] [--effect-value intensity|size|rate VALUE] [--effect-time duration|start|end|seek VALUE] (screenshot only)\n"
+                     "       [--effect-asset ID] [--effect-layer ID] [--effect-layer-id ID] [--effect-value intensity|size|rate VALUE] [--effect-time duration|start|end|seek VALUE] [--effect-curve progress|factor|seek VALUE] (screenshot only)\n"
                      "       [--object-click ID] [--gizmo-drag X|Y|Z|Alle AMOUNT] [--gizmo-cancel X|Y|Z|Alle AMOUNT]  OR  --mcp PROJECT_DIR [--effect-cache]\n"
                      "       [--resize-from WINDOW_W WINDOW_H FRAMEBUFFER_W FRAMEBUFFER_H] (repeatable, screenshot only)\n"
                      "Without PROJECT_DIR the start screen creates or opens a project.\n";
@@ -6136,6 +6327,12 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
             const auto found = std::find(names.begin(),names.end(),argv[i+1]);
             if (found == names.end()) return 2;
             clicks.push_back({11,argv[i+2],float(39+int(found-names.begin()))}); i+=2;
+        }
+        else if (arg == "--effect-curve" && i+2 < argc) {
+            const std::array<std::string,3> names{"progress","factor","seek"};
+            const auto found=std::find(names.begin(),names.end(),argv[i+1]);
+            if (found==names.end()) return 2;
+            clicks.push_back({11,argv[i+2],float(43+int(found-names.begin()))}); i+=2;
         }
         else if(arg=="--object-click" && i+1<argc) clicks.push_back({9,argv[++i]});
         else if(arg=="--joint-select" && i+2<argc) {

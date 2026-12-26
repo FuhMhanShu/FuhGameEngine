@@ -426,6 +426,55 @@ assert (curve_project / "levels/workshop.json").read_bytes() == vfx_authored
 assert (vfx_project / "effects/embers.vfx.json").read_bytes() == curve_original
 print("VFX light curve: dark/peak viewport, unsaved isolation and saved Player pixels passed")
 
+# C.3.2: operate the actual curve page, including its preset, interior keys,
+# rejected order, Undo/Redo, and preview seek. The console only isolates the
+# light for the first two captures; the curve edits all use native UI events.
+curve_ui_project = destination / "vfx-curve-ui-demo"
+if curve_ui_project.exists():
+    shutil.rmtree(curve_ui_project)
+shutil.copytree(vfx_project, curve_ui_project)
+curve_ui_recipe = curve_ui_project / "effects/embers.vfx.json"
+curve_ui_original = curve_ui_recipe.read_bytes()
+curve_ui_manifest = (curve_ui_project / "project.json").read_bytes()
+curve_ui_page = ["--click", "Effekte", "--effect-layer", "glow", "--click", "Lichtkurve"]
+curve_ui_edits = [
+    "--click", "Lichtpuls", "--click", "Konstant", "--click", "Effekt zurück",
+    "--click", "Nächster Punkt", "--click", "Punkt hinzufügen",
+    "--effect-curve", "progress", "0.25", "--click", "Punkt übernehmen",
+    "--effect-curve", "progress", "0.75", "--effect-curve", "factor", "0.25",
+    "--click", "Punkt übernehmen", "--click", "Punkt entfernen",
+    "--click", "Effekt zurück", "--click", "Effekt wiederholen", "--click", "Effekt zurück",
+    "--click", "Nächster Punkt"]
+curve_ui_preview = ["--click", "Vorschau starten", "--click", "Vorschau Pause",
+                    "--effect-curve", "seek"]
+curve_ui_light_only = ['effect_open {"asset":"embers"}', 'effect_remove_layer {"layer":"sparks"}']
+curve_ui_dark = capture("vfx-curve-ui-dark", curve_ui_light_only,
+    curve_ui_page + curve_ui_edits + curve_ui_preview + ["0", "--click", "Springen (s)"],
+    expect="ERROR effect_patch_layer", folder=curve_ui_project, size=(1120,1000), minimum_shades=8)
+assert curve_ui_recipe.read_bytes() == curve_ui_original
+curve_ui_peak = capture("vfx-curve-ui-peak", curve_ui_light_only,
+    curve_ui_page + curve_ui_edits + curve_ui_preview + ["4", "--click", "Springen (s)"],
+    expect="OK effect_preview_seek", folder=curve_ui_project, size=(1120,1000))
+assert len(curve_ui_dark) == len(curve_ui_peak) and sum(a != b for a,b in zip(curve_ui_dark,curve_ui_peak)) > 300
+assert curve_ui_recipe.read_bytes() == curve_ui_original
+capture("vfx-curve-ui-save", ['effect_open {"asset":"embers"}'],
+    curve_ui_page + curve_ui_edits + ["--click", "Effekt speichern"],
+    expect="OK effect_save", folder=curve_ui_project, size=(1120,1000))
+expected_curve_ui = json.loads(curve_ui_original)
+expected_curve_ui["layers"][1]["intensityCurve"] = [[0,0],[0.5,1],[0.75,0.25],[1,0]]
+assert json.loads(curve_ui_recipe.read_bytes()) == expected_curve_ui, "Curve page changed unrelated fields or point order"
+capture("vfx-curve-ui-reopen", ['effect_open {"asset":"embers"}'], curve_ui_page,
+    folder=curve_ui_project, size=(1120,1000))
+assert json.loads(curve_ui_recipe.read_bytes()) == expected_curve_ui
+curve_ui_pixels, curve_ui_log = capture_player("vfx-curve-ui-player",
+    ["--effect-replay","--effect","embers","-1.6","0.55","-5","--effect","magic","1.6","0.55","-5"],curve_ui_project)
+assert "VFX: 2 particle systems, 2 transient lights, 0 failed systems" in curve_ui_log
+assert len(curve_ui_pixels) == len(player_reused) and sum(a != b for a,b in zip(curve_ui_pixels,player_reused)) > 300
+assert (curve_ui_project / "project.json").read_bytes() == curve_ui_manifest
+assert (curve_ui_project / "levels/workshop.json").read_bytes() == vfx_authored
+assert (vfx_project / "effects/embers.vfx.json").read_bytes() == curve_ui_original
+print("VFX curve page: real point controls, rejection, undo/redo, seek pixels and stored Player passed")
+
 vfx_specialized = capture("vfx-emitter-editor",
                           ['game_play',
                            'game_effect_start {"asset":"campfire","position":[-1.6,0.55,-5]}',
