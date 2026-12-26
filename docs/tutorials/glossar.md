@@ -51,5 +51,6 @@
 | **3D-Ansicht** | Das große Bild in der Mitte. Fachwort: *Viewport*. |
 | **Effektschicht** | Ein Teil eines Effekts (z. B. Funken oder Licht). Du kannst eigene Schichten hinzufügen, entfernen und in der Liste verschieben ([Tutorial 36](36-effekt-schichten.md)). |
 | **Scrubbing** | Zu einer bestimmten Zeit in der Effekt-Vorschau springen, vorwärts oder rückwärts ([Tutorial 39](39-effekt-scrubbing.md)). |
+| **Lichtkurve** | Eine Folge von Zeit-/Stärke-Stützpunkten innerhalb einer Lichtschicht. Zwischen den Punkten ändert sich die Stärke linear ([Tutorial 40](40-lichtkurven.md)). |
 
 **Zurück zur Übersicht:** [Alle Tutorials](../README.md)
