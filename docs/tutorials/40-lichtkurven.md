@@ -37,6 +37,24 @@ Beide Koordinaten liegen zwischen 0 und 1. Eine Kurve verstärkt das Licht
 nicht über die eingestellte Stärke hinaus und ändert kein Gameplay.
 Die grafische Kurvenbearbeitung und Kurven für Partikel folgen separat.
 
-Die CI-Abnahme vergleicht echte Vorschau-Viewportpixel der dunklen und
-hellen Phase sowie die gespeicherte Player-Darstellung. Originale
-Screenshots werden nach dem erfolgreichen Code-Lauf ergänzt.
+## Echte Aufnahme der Lichtphasen
+
+Die Bilder stammen aus dem erfolgreichen [PR-Workflow 51872508161](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/51872508161).
+Für die ersten beiden Aufnahmen wurde die Partikelschicht nur im Entwurf
+entfernt, damit man das Punktlicht allein auf der Vorschau-Bühne sieht.
+
+**Nach 1 Sekunde – das Licht ist aus:**
+
+![Dunkle Lichtphase auf der neutralen Vorschau-Bühne](../images/tutorial/vfx-curve-dark.png)
+
+**Nach 4 Sekunden – das Licht erreicht seine volle Stärke:**
+
+![Orangefarbene Beleuchtung der neutralen Vorschau-Bühne](../images/tutorial/vfx-curve-peak.png)
+
+**Player – das gespeicherte Rezept mit beiden Effekten:**
+
+![Gespeicherte Lichtkurve mit beiden Effekten im Player](../images/tutorial/vfx-curve-player.png)
+
+Der Smoke-Test prüft die tatsächlichen Viewportpixel der zwei Phasen,
+das unveränderte Rezept vor dem Speichern und den Pixelvergleich im
+Player nach dem Speichern. Level und Manifest bleiben unverändert.
