@@ -30,6 +30,11 @@ std::function<fuhgl::math::Vec3(float, float)> groundColour(const fuhglgraphics:
 fuhgl::math::Vec3 meadowTone(const fuhgl::math::Vec3& ground);
 void prepareTownChunk(fuhglgraphics::world::ChunkData& chunk, float pavementTile, float dirtTile);
 
+/// Joins the walls, roofs, details and panes of neighbouring houses that look alike to one mesh each:
+/// a town then takes a few hundred draw calls instead of thousands, in every pass. `cell` in metres keeps
+/// the joined meshes small enough to be left out when they are not in view. Call it after prepareTownChunk().
+void joinHouses(fuhglgraphics::world::ChunkData& chunk, const fuhglgraphics::procedural::GeneratedWorld& world, float cell = 40.f);
+
 /// Rivers and lakes of a geo world. "high" draws them with the flowing-water pass of
 /// FuhGlGraphics, "standard" as a plain tinted surface.
 class TownWater {

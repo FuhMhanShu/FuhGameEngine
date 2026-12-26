@@ -1,5 +1,6 @@
 #pragma once
 
+#include "fluency.hpp"
 #include "mood_pass.hpp"
 
 #include <fuhglgraphics/render/deferred_renderer.hpp>
@@ -25,6 +26,8 @@ public:
     void setWeather(const fuhglgraphics::weather::WeatherSystem* weather, float seconds) { weather_ = weather; renderer_.skyTime = seconds; }
     /// Instanced plants drawn with the next pictures (null = none); they must outlive render().
     void setPlants(const std::vector<fuhglgraphics::render::InstanceBatch*>* batches) { renderer_.setInstanceBatches(batches); }
+    /// Where the figures stand that scene::ItemBatcher merged, see DeferredRenderer::setItemPlaces().
+    void setItemPlaces(const fuhglgraphics::render::DeferredRenderer::ItemPlaces* places) { renderer_.setItemPlaces(places); }
     /// Rivers and lakes of the next pictures (null = none); they must outlive render().
     void setWater(const std::vector<fuhglgraphics::water::FlowWaterItem>* items) { renderer_.setFlowWater(items); }
     /// Daylight of the next pictures: 1 = noon .. 0 = night. Dims the sky, which otherwise takes the
@@ -43,8 +46,11 @@ public:
     int savings() const { return savings_; }
     /// So many lamps of the scene are worth their time at this level.
     int lamps() const { return savings_ == 0 ? 64 : savings_ == 1 ? 40 : savings_ == 2 ? 24 : 14; }
-    /// Once per picture shown to the player, with the time now in seconds: saves one level more when the
-    /// last 40 pictures took longer than 45 ms on average. Returns true when the level changed.
+    /// At most so many pixels are drawn (0 = no limit); a larger window gets the picture enlarged, the
+    /// HUD stays sharp. Screens with a high density have four times the pixels, which nobody tells apart.
+    void setPixelLimit(double pixels) { pixelLimit_ = pixels; applyScale(); }
+    /// Once per picture shown to the player, with the time now in seconds, see Fluency. Returns true
+    /// when the level changed.
     bool keepFluent(double now);
     /// Renders `frame` and copies the picture into `target` (null = the window).
     void render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuffer* target);
@@ -55,8 +61,12 @@ private:
     float moodStrength_ = 0.f;
     bool moodReady_ = false;
     int width_ = 0, height_ = 0;
-    int savings_ = 0, pictures_ = 0;
-    double since_ = 0.0, last_ = 0.0;
+    void applyScale();
+
+    int savings_ = 0;
+    float planScale_ = 1.f;
+    double pixelLimit_ = 0.0;
+    Fluency fluency_;
     float daylight_ = 1.f, comic_ = 0.f, colour_ = 1.f;
     const fuhglgraphics::weather::WeatherSystem* weather_ = nullptr;
 };

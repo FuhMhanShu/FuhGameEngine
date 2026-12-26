@@ -5,7 +5,7 @@
 #include <array>
 #include <cmath>
 #include <map>
-#include <numeric>
+#include <tuple>
 
 namespace fuhgame::host {
 using fuhgl::math::Vec3;
@@ -201,6 +201,45 @@ void prepareTownChunk(fuhglgraphics::world::ChunkData& chunk, float pavementTile
         }
     }
     chunk.meshes = std::move(result);
+}
+
+void joinHouses(fuhglgraphics::world::ChunkData& chunk, const fuhglgraphics::procedural::GeneratedWorld& world, float cell) {
+    using Key = std::tuple<int, int, bool, int, int>; // kind, look, lit, square
+    std::map<Key, std::vector<std::size_t>> groups;
+    std::vector<bool> joined(chunk.meshes.size(), false);
+    for (std::size_t i = 0; i < chunk.meshes.size(); ++i) {
+        const auto& mesh = chunk.meshes[i];
+        const bool house = mesh.building >= 0 && std::size_t(mesh.building) < world.buildings.size(), lit = mesh.building == litWindow;
+        if ((!house && !lit) || !complete(mesh) || mesh.distances.size() + 1 != mesh.lods.size()) continue;
+        int look = 0; // whatever makes the host choose another surface
+        if (mesh.kind == ChunkMeshKind::BuildingWalls) look = int(world.buildings[std::size_t(mesh.building)].facade);
+        else if (mesh.kind == ChunkMeshKind::BuildingRoof) look = int(world.buildings[std::size_t(mesh.building)].roofMaterial);
+        else if (mesh.kind != ChunkMeshKind::BuildingDetail && mesh.kind != ChunkMeshKind::BuildingGlass) continue;
+        const auto ball = fuhgl::render::computeBoundingSphere(mesh.lods.front());
+        groups[{int(mesh.kind), look, lit, int(std::floor(ball.x / cell)), int(std::floor(ball.z / cell))}].push_back(i);
+    }
+    for (const auto& [key, members] : groups) {
+        if (members.size() < 2) continue;
+        auto& all = chunk.meshes[members.front()];
+        std::size_t levels = 1;
+        for (const auto i : members)
+            if (chunk.meshes[i].lods.size() > levels) { levels = chunk.meshes[i].lods.size(); all.distances = chunk.meshes[i].distances; }
+        std::vector<MeshData> lods(levels);
+        for (std::size_t level = 0; level < levels; ++level)
+            for (const auto i : members) {
+                const auto& from = chunk.meshes[i].lods[std::min(level, chunk.meshes[i].lods.size() - 1)];
+                const auto first = unsigned(lods[level].vertexCount());
+                lods[level].vertices.insert(lods[level].vertices.end(), from.vertices.begin(), from.vertices.end());
+                for (const unsigned index : from.indices) lods[level].indices.push_back(first + index);
+            }
+        all.lods = std::move(lods);
+        all.spheres.clear();
+        for (std::size_t k = 1; k < members.size(); ++k) joined[members[k]] = true;
+    }
+    std::vector<ChunkMeshData> kept;
+    for (std::size_t i = 0; i < chunk.meshes.size(); ++i)
+        if (!joined[i]) kept.push_back(std::move(chunk.meshes[i]));
+    chunk.meshes = std::move(kept);
 }
 
 constexpr float flowCell = 1.5f; // metres

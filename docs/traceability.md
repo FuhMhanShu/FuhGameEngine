@@ -103,6 +103,8 @@ Zustand nativer Module (GE-01: `NativeModule::state`, `TravelRequest`, `CurrentL
 
 Bild auf schwächeren Geräten und Ladezeit (`HighQuality::setSavings`/`keepFluent`, `--savings`, `project::cachedModels`): `tools/player/high_quality.cpp`, `src/project/model_cache.cpp`, nachgewiesen in `tests/model_cache_test.cpp` (bauen, lesen, anderer Schlüssel, beschädigte Datei) und in Bildvergleichen aller vier Stufen.
 
+Flüssiges Bild (`Fluency`, `HighQuality::setPixelLimit`, `--megapixels`, `joinHouses`, Schatten je Kaskade): `tools/player/fluency.hpp`, `high_quality.cpp`, `town_look.cpp`, nachgewiesen in `tests/player_picture_test.cpp` (Sparstufen vor und zurück, Bildpunktgrenze, zusammengefasste Häuser), in `gl_smoke_culling` von FuhGlGraphics und in Bildvergleichen dreier Level mit dem Stand davor.
+
 Leben in der Landschaft (umhergehende Kulisse `runtime::Roamer`, Vogelschwärme aus `landscape.flocks`, Schaumstreifen auf Flüssen): `src/runtime/roaming.cpp`, `src/project/level_landscape.cpp`, `tools/player/main.cpp`, `living_landscape.cpp`, `town_look.cpp`, nachgewiesen in `tests/roaming_test.cpp` (Umkreis, Hindernis, Boden, Nacht, Heimweg), `tests/level_test.cpp` (Lesen und Schreiben) und in den Bildern von FuhTowerDefense.
 
 Bausteine für Fähigkeiten (`Hero::armour`, `Blast::point`): `src/runtime/hero.cpp`, `combat.cpp`, `module_bodies.cpp`, nachgewiesen in `tests/hero_test.cpp`.
