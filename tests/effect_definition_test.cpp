@@ -238,6 +238,54 @@ void emissionCurveChecks() {
     CHECK(encodeEffectDefinition(decoded, encoded, error) && encoded.find("emissionCurve") == std::string::npos);
 }
 
+void sizeOverLifeChecks() {
+    EffectDefinition original, curved, decoded;
+    std::string error, encoded;
+    CHECK(decodeEffectDefinition(recipe, original, error));
+    curved = original;
+    auto& particle = curved.layers[0];
+    particle.sizeOverLife = {{0, 1}, {0.5, 0.25}, {1, 0}};
+    CHECK(validateEffectDefinition(curved, error) && !(curved == original));
+    CHECK(encodeEffectDefinition(curved, encoded, error));
+    CHECK(decodeEffectDefinition(encoded, decoded, error) && decoded == curved);
+    CHECK(decoded.layers[0].emissionCurve.empty());
+    const auto document = [](const std::string& kind, const std::string& curve) {
+        return R"({"formatVersion":1,"name":"Size","duration":1,"layers":[{"id":"a","kind":")" +
+               kind + R"(","start":0,"end":1,"sizeOverLife":)" + curve + "}]}";
+    };
+    for (const char* invalid : {
+        "null", "{}", "[0,1]", "[[0,1]]", "[[0,1],[0,0],[1,1]]",
+        "[[0,1],[0.8,1],[0.5,1],[1,1]]", "[[0.1,1],[1,1]]",
+        "[[0,1],[0.9,1]]", "[[0,-0.1],[1,1]]", "[[0,1],[1,1.1]]",
+        "[[0,true],[1,0]]", "[[0,1,1],[1,0]]", "[[0,1],[1,1],[1,0]]",
+        "[[0,1],[0.5000000000000001,1],[0.5000000000000002,0],[1,0]]",
+        "[[0,1],[1e-40,1],[1,0]]", "[[0,1],[0.9999999999999999,1],[1,0]]"})
+        CHECK(!decodeEffectDefinition(document("particles", invalid), decoded, error) && decoded == curved);
+    CHECK(!decodeEffectDefinition(document("light", "[]"), decoded, error) && decoded == curved);
+    CHECK(!decodeEffectDefinition(document("light", "[[0,1],[1,0]]"), decoded, error) && decoded == curved);
+    const auto rejectsValue = [&](const EffectDefinition& invalid) {
+        std::string preserved = encoded;
+        CHECK(!encodeEffectDefinition(invalid, preserved, error) && preserved == encoded);
+    };
+    auto invalid = curved;
+    invalid.layers[0].sizeOverLife[1].factor = std::numeric_limits<double>::quiet_NaN();
+    rejectsValue(invalid);
+    invalid = curved;
+    invalid.layers[1].sizeOverLife = particle.sizeOverLife;
+    rejectsValue(invalid);
+    invalid = curved;
+    auto& keys = invalid.layers[0].sizeOverLife;
+    keys.clear();
+    for (std::size_t index = 0; index < EffectLayer::maxCurveKeys; ++index)
+        keys.push_back({double(index) / double(EffectLayer::maxCurveKeys - 1), 0.5});
+    CHECK(validateEffectDefinition(invalid, error));
+    keys.insert(keys.begin() + 1, {0.001, 0.5});
+    rejectsValue(invalid);
+    CHECK(decodeEffectDefinition(document("particles", "[]"), decoded, error));
+    CHECK(decoded.layers[0].sizeOverLife.empty());
+    CHECK(encodeEffectDefinition(decoded, encoded, error) && encoded.find("sizeOverLife") == std::string::npos);
+}
+
 void projectChecks() {
     TestDirectory directory;
     CHECK(makeDirectory(directory));
@@ -258,6 +306,7 @@ void projectChecks() {
     CHECK(decodeEffectDefinition(recipe, effect, error));
     effect.layers[1].intensityCurve = {{0, 0.25}, {0.5, 1}, {1, 0}};
     effect.layers[0].emissionCurve = {{0, 0}, {0.5, 1}, {1, 0.5}};
+    effect.layers[0].sizeOverLife = {{0, 1}, {0.5, 0.25}, {1, 0}};
     CHECK(saveEffectDefinition(root, manifest, "fire", effect, error));
     CHECK(loadEffectDefinition(root, manifest, "fire", loaded, error) && loaded == effect);
     CHECK(validateEffectAssets(root, manifest, error));
@@ -324,6 +373,7 @@ int main() {
     documentChecks();
     intensityCurveChecks();
     emissionCurveChecks();
+    sizeOverLifeChecks();
     projectChecks();
     playbackChecks();
     if (failures) std::fprintf(stderr, "%d checks failed\n", failures);

@@ -102,4 +102,6 @@ unabhängigen blauen Effekt rechts.
 
 ![Player mit grafisch bearbeiteter Emissionskurve](../images/tutorial/vfx-emission-ui-player.png)
 
+**Weiter:** [Partikel über ihre Lebenszeit schrumpfen lassen](42-partikelgroesse.md)
+
 **Zurück:** [Alle Tutorials](../README.md)

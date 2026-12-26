@@ -73,13 +73,16 @@ struct EffectLayer {
     std::vector<EffectCurveKey> intensityCurve{};
     /// Optional particle birth-rate envelope; existing particles are unaffected.
     std::vector<EffectCurveKey> emissionCurve{};
+    /// Optional billboard-size multiplier over each particle's normalized age.
+    /// Empty means factor one; a zero factor hides a particle without killing it.
+    std::vector<EffectCurveKey> sizeOverLife{};
 
     bool operator==(const EffectLayer& other) const noexcept {
         return id == other.id && kind == other.kind && start == other.start &&
                end == other.end && assetId == other.assetId &&
                intensity == other.intensity && size == other.size && color == other.color &&
                emitter == other.emitter && intensityCurve == other.intensityCurve &&
-               emissionCurve == other.emissionCurve;
+               emissionCurve == other.emissionCurve && sizeOverLife == other.sizeOverLife;
     }
 };
 
@@ -88,6 +91,10 @@ struct EffectLayer {
 double sampleIntensityCurve(const EffectLayer& layer, double elapsed) noexcept;
 /// Evaluate the relative birth-rate multiplier at the same cycle time.
 double sampleEmissionCurve(const EffectLayer& layer, double elapsed) noexcept;
+/// Check the bounded particle-age envelope, including strictly increasing
+/// representable float times and normal interval widths for shader interpolation.
+/// This remains graphics-free so invalid documents fail in headless mode too.
+bool validParticleAgeCurve(const std::vector<EffectCurveKey>& keys) noexcept;
 
 struct EffectDefinition {
     static constexpr int currentFormatVersion = 1;

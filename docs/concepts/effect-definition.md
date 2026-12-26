@@ -49,6 +49,7 @@ gerendert; der Trail bleibt bis zum späteren Adapter deklarativ.
 | `emitter` | Optionales Objekt mit Partikelparametern (nur `particles`); siehe unten |
 | `intensityCurve` | Optionale normierte Intensitätskurve (nur `light`); siehe C.3.1 |
 | `emissionCurve` | Optionale normierte Geburtenratenkurve (nur `particles`); siehe C.3.3 |
+| `sizeOverLife` | Optionale normierte Größenkurve über das individuelle Partikelalter (nur `particles`); siehe C.3.5 |
 
 ### Partikelspezifische Parameter (VFX-A.4)
 
@@ -416,3 +417,32 @@ genauso wie für Licht. Öffnen und unveränderte Eingaben erzeugen keinen
 neuen Rezeptzustand. Bursts und weitere Partikeleigenschaften folgen
 separat.
 Siehe [Tutorial 41](../tutorials/41-emissionskurven.md).
+
+### Partikelgröße über individuelles Alter (C.3.5)
+
+`"sizeOverLife":[[0,1],[0.5,0.5],[1,0]]` ist eine optionale Partikelschicht-
+Kurve. Sie verwendet denselben begrenzten, normierten Stützpunktaufbau wie
+Licht und Emission. Beide Koordinaten liegen in 0..1; Zeitpunkte sind
+streng steigend mit festen Endpunkten 0/1 und höchstens 16 Punkten.
+Ein fehlendes Feld bzw. `[]` ergibt Faktor 1, und wird nicht gespeichert.
+Auf anderen Schichttypen wird auch ein leeres Feld abgewiesen.
+Da die tatsächlichen Shader mit Float-Werten interpolieren, müssen die
+Zeitpunkte auch nach Umwandlung zu Float streng aufsteigen; Intervallbreiten
+unterhalb der kleinsten normalen Float-Zahl sind nicht erlaubt.
+
+Im Unterschied zum Licht-/Emissionsverlauf zählt hier nicht die Zeit im
+Schichtfenster, sondern das Alter **jedes** Partikels relativ zu seiner
+eigenen Lebensdauer. Die gemeinsame Renderbridge überträgt maximal 16
+Punkte in die bestehende Graphics-Schnittstelle `ParticleLifetimeCurve`.
+GPU-/CPU-Partikelsysteme nutzen dieselbe Billboard-Kurve für Forward und
+Deferred; der Faktor skaliert die aktuelle Größe inklusive Wachstum.
+Null macht einen Partikel unsichtbar, löscht ihn jedoch nicht. Bei
+Geschwindigkeitsstreifen ändert sich die Breite, nicht die Belichtungslänge.
+Geburtenrate und Simulation bleiben unverändert.
+
+Der grafische Einstieg **Größenkurve** verwendet dieselben Punktregler wie
+die Emissionsseite, jedoch mit Alter/Größe, Vorlage **Schrumpfen** und
+eigenem Konstant-Patch. Es gibt keinen globalen Zeitzeiger im Altersgraphen.
+Vorschau, Player, Undo/Redo und explizites Speichern bleiben auf demselben
+validierten Rezeptpfad. Weitere Farb-/Deckkraftkurven und Bursts folgen separat.
+Siehe [Tutorial 42](../tutorials/42-partikelgroesse.md).

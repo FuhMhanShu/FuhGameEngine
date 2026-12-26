@@ -40,6 +40,19 @@ bool effectEmitterConfig(const EffectLayerView& view, fuhglgraphics::particles::
     // without resetting the live system (including its existing particles).
     // Both preview and Player advance through this same render bridge.
     emitter.rate = float(double(emitter.rate) * project::sampleEmissionCurve(layer, view.elapsed));
+    // Unlike the birth-rate envelope, this curve is sampled in the existing
+    // Graphics billboard shader using each particle's age. A bounded stack
+    // conversion needs no allocation; an invalid descriptor never replaces output.
+    static_assert(project::EffectLayer::maxCurveKeys ==
+                  fuhglgraphics::particles::ParticleLifetimeCurve::maxKeys);
+    if (!project::validParticleAgeCurve(layer.sizeOverLife)) return false;
+    std::array<fuhglgraphics::particles::ParticleCurveKey,
+               project::EffectLayer::maxCurveKeys> sizeKeys{};
+    for (std::size_t index = 0; index < layer.sizeOverLife.size(); ++index) {
+        const auto& key = layer.sizeOverLife[index];
+        sizeKeys[index] = {static_cast<float>(key.progress), static_cast<float>(key.factor)};
+    }
+    if (!emitter.sizeOverLife.setKeys(sizeKeys.data(), layer.sizeOverLife.size())) return false;
     // Independent deterministic streams for concurrently running layers.
     const std::uint64_t seed = view.instance.generation * 2654435761ULL +
         view.instance.slot * 2246822519ULL + view.layerIndex * 3266489917ULL;
