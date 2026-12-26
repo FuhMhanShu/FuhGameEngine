@@ -49,6 +49,7 @@ struct Projectile {
     Attacker by;          ///< values at the time of the shot
     std::string target;   ///< NPC it follows; empty with `splash`
     std::string obstacle; ///< placement of the `Obstacle` it hits instead of NPCs
+    std::string carrier;  ///< carries cargo thrown by this NPC: hits nobody, becomes `Landed`
     fuhgl::math::Vec3 from, to;
     float time = 0.f, duration = 1.f;
     fuhgl::math::Vec3 position() const noexcept;
@@ -90,7 +91,7 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
                 std::vector<Shot>& shots, std::vector<Impact>* impacts = nullptr);
 
 /// The NPCs with a `RangedAttack`, by name. Kept by the host next to the NpcAgents.
-struct Thrower { RangedAttack attack; float cooldown = 0.f; bool throwing = false; };
+struct Thrower { RangedAttack attack; float cooldown = 0.f; bool throwing = false; int throws = 0; };
 using Throwers = std::map<std::string, Thrower>;
 
 /// The values of a spawn request that the NPC in `slot` needs for fighting, for every host the same.
@@ -101,7 +102,7 @@ bool placeNear(const NpcAgents& npcs, const std::string& name, fuhgl::math::Vec3
 void applyChanges(entity::Registry& registry, NpcAgents& npcs);
 
 /// One fixed tick of the throwers, before runAttacks(), which moves what they throw. Each stops at the
-/// nearest target in range. Forgets NPCs that are gone. `thrown` counts the throws of this tick.
+/// nearest target in range; see RangedAttack for what it aims at and carries. Forgets NPCs that are gone. `thrown` counts the throws of this tick.
 void runThrowers(entity::Registry& registry, NpcAgents& npcs, Throwers& throwers, const LocatePlacement& locate,
                  float seconds, std::size_t* thrown = nullptr);
 

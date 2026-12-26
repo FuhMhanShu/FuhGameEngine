@@ -267,6 +267,10 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
 - **Verlangsamen:** `slow` (Anteil) und `slowSeconds`. Die stärkste Wirkung zählt. Der Player färbt Gebremste blau.
 - **Fernkampf von NPCs:** Mit `SpawnRequest::ranged` bleibt ein NPC stehen, sobald ein `Obstacle` mit `target` und Leben in
   Reichweite ist, und bewirft es, bis es fällt (`Broken`). Dabei spielt `arriveModel`, eine Runde je Wurf, Beginn beim Loslassen.
+- **Belagerung:** `RangedAttack::walls` zielt auch auf jedes andere `Obstacle` mit Leben. Mit `cargoEvery` trägt jeder n-te Wurf das Modell
+  `cargo` um `cargoPast` Meter über das Ziel hinweg. Er schadet niemandem und meldet beim Aufkommen `Landed` (Werfer, Ort). Das Modul kann
+  dort mit `SpawnRequest::point` einen NPC erscheinen lassen. Ist dahinter kein freier Boden mit Weg zum Ziel, fliegt ein gewöhnlicher Stein.
+  Nach `rounds` Würfen (0 = nie) ist die Munition verschossen, und er läuft weiter zum Ziel.
 - **Bosse:** `reportHurt` meldet nach jedem Treffer das restliche Leben (`Hurt`). `ChangeRequest` ändert Tempo und Stärke,
   `SpawnRequest::near` stellt Verstärkung neben einen NPC und gibt ihr dessen restlichen Weg.
 - **Platzen:** Mit `SpawnRequest::burst` (Umkreis, Schaden, Modell) platzt ein NPC, wenn er besiegt wird. Das trifft andere NPCs und

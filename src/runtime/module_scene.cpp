@@ -129,7 +129,8 @@ void ModuleScene::applySpawns(entity::Registry& registry, NpcAgents& npcs, GameL
         const auto anchor = anchors.find(request.at);
         Vec3 position;
         std::vector<Vec3> route;
-        if (!request.near.empty()) {
+        if (request.point) position = *request.point;
+        else if (!request.near.empty()) {
             if (!placeNear(npcs, request.near, position, route)) { error = "unknown NPC " + request.near; refuse(); continue; }
         } else if (anchor == anchors.end()) { error = "unknown placement " + request.at; refuse(); continue; }
         else position = anchor->second.position;

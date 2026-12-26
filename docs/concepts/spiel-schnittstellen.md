@@ -32,6 +32,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `runtime::StrategyView`, `PickTarget`, `Picked` | freie Kamera und Klicks in die Welt; `active` schaltet Ziele zu und ab | Bauplätze, Haltestellen |
 | `runtime::Hero` | Figur auf Klick steuern | Held, Kurier, Roboter |
 | `runtime::SpawnRequest`, `Arrived`, `ChangeRequest` | NPCs zur Laufzeit schicken | Gegner, Kunden, Verkehr |
+| `RangedAttack::cargo…`, `runtime::Landed`, `SpawnRequest::point` | [Fracht werfen](../entwickler.md#angriffe-td-05-erster-teil) und am Landeplatz etwas entstehen lassen | Belagerung, Fallschirmkisten, Netze |
 | `SpawnRequest::space` | [Menschenmengen](game-logic.md#mengen-und-schwärme): Figuren halten Abstand und stauen sich | Horden, Festumzug, Fußgängerzone |
 | `push` in `Attacker`, `Blast`, `Body`, `Swing` | [Druckwelle](game-logic.md#druckwelle): Getroffene fliegen weg | Explosion, Bowling, Windstoß |
 | `runtime::Attacker`, `Obstacle`, `Body`, `Swing`, `Blast`, `Sensor` | Schießen, Sperren, rollende Körper, Kettenreaktionen | Turm, Tor, Bowlingkugel |

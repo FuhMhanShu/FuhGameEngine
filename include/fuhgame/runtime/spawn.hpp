@@ -23,6 +23,19 @@ struct RangedAttack {
     float damage = 1.f, interval = 2.f; ///< health taken per throw, seconds between two
     float speed = 12.f, arc = 0.3f, muzzle = 1.8f; ///< as in `Attacker`; muzzle above its feet
     std::string projectile, impact; ///< `Model` names, as in `Attacker`
+    bool walls = false;       ///< also at every other `Obstacle` with health, always the nearest
+    int rounds = 0;           ///< throws until it gives up and walks on for good, 0 = no end
+    // Siege engines: some throws carry something over the target instead of hitting it.
+    int cargoEvery = 0;       ///< every n-th throw is one, 0 = none; needs free ground behind the target
+    float cargoPast = 5.f;    ///< metres it flies beyond the middle of the target
+    std::string cargo;        ///< `Model` in flight; where it comes down the host creates `Landed`
+};
+
+/// Cargo of a `RangedAttack` came down on walkable ground, e.g. to let an NPC appear there with
+/// `SpawnRequest::point`. The module destroys it.
+struct Landed {
+    std::string by; ///< NPC that threw it; may be gone by now
+    fuhgl::math::Vec3 at;
 };
 
 /// What happens where an NPC loses its last health, e.g. a swollen body.
@@ -46,6 +59,7 @@ struct SpawnRequest {
     RangedAttack ranged;  ///< plays `arriveModel` too, one round per throw, which starts with the release
     bool reportHurt = false; ///< the host creates `Hurt` whenever it loses health
     std::string near;     ///< name of a present NPC: appears next to it instead of at `at`, with its remaining route
+    std::optional<fuhgl::math::Vec3> point; ///< appears there instead of at `at`, e.g. where something `Landed`
     float hunt = 0.f;     ///< metres; without a route: goes for a `Hero` this close, up to twice as far from its place, then returns
     Burst burst;          ///< goes off where it is defeated, and may set off others
     float space = 0.f;    ///< metres around it that others with `space` keep free: crowds spread out and queue at walls; 0 = walks through others

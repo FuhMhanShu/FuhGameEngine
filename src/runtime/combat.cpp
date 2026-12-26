@@ -8,6 +8,17 @@ using fuhgl::math::Vec3;
 namespace {
 float flat(Vec3 a, Vec3 b) { return std::hypot(a.x - b.x, a.z - b.z); }
 
+/// Free ground `past` metres behind `target` as seen from the thrower, with a way to its goal: not a closed yard.
+bool behind(NpcAgents& npcs, const NpcAgents::Agent& agent, Vec3 target, float past, Vec3& at) {
+    const float far = flat(agent.feet, target);
+    if (far < 0.1f) return false;
+    int x = 0, z = 0;
+    if (!npcs.grid().nearestWalkable(agent.feet + (target - agent.feet) * ((far + past) / far), 4, x, z)) return false;
+    at = npcs.grid().center(x, z);
+    std::vector<Vec3> way;
+    return flat(agent.feet, at) > far && (agent.route.empty() || npcs.routePath(at, {agent.route.back()}, way));
+}
+
 /// Speed over the ground and upwards: the direction a projectile points in.
 Vec3 heading(const Projectile& p) {
     const Vec3 way = p.to - p.from;
@@ -84,6 +95,7 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
         for (std::size_t i = 0; i < npcs.count(); ++i)
             if (const auto& agent = npcs.agent(i); !agent.removed && agent.health > 0.f && agent.placement == strike.id) hit(agent, by, strike.push);
     });
+    std::vector<Landed> arrived;
     registry.each<Projectile>([&](entity::Entity entity, Projectile& flying) {
         flying.time += seconds;
         if (!flying.target.empty())
@@ -91,7 +103,10 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
                 if (const auto& agent = npcs.agent(i); !agent.removed && agent.placement == flying.target)
                     flying.to = agent.feet + Vec3{0.f, float(agent.npc.height) * 0.6f, 0.f};
         if (flying.time < flying.duration) return;
-        if (flying.obstacle.empty()) land(flying.to, flying.target, flying.by);
+        if (!flying.carrier.empty()) {
+            arrived.push_back({flying.carrier, flying.to});
+            if (impacts) impacts->push_back({flying.to, flying.by.impact});
+        } else if (flying.obstacle.empty()) land(flying.to, flying.target, flying.by);
         else {
             registry.each<Obstacle>([&](entity::Entity, Obstacle& obstacle) { // at 0 `Obstacles` reports it as broken
                 if (obstacle.at == flying.obstacle && obstacle.health > 0.f) obstacle.health = std::max(0.f, obstacle.health - flying.by.damage);
@@ -101,6 +116,7 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
         landed.push_back(entity);
     });
     for (const auto entity : landed) registry.destroy(entity);
+    for (auto& cargo : arrived) registry.emplace<Landed>(registry.create(), std::move(cargo));
 
     std::vector<Projectile> launched;
     registry.each<Attacker>([&](entity::Entity, Attacker& attacker) {
@@ -213,10 +229,12 @@ void runThrowers(entity::Registry& registry, NpcAgents& npcs, Throwers& throwers
                  float seconds, std::size_t* thrown) {
     if (thrown) *thrown = 0;
     if (throwers.empty()) return;
-    std::vector<std::pair<std::string, Vec3>> targets;
+    struct Target { std::string first; Vec3 second; float high; bool wall; };
+    std::vector<Target> targets;
     registry.each<Obstacle>([&](entity::Entity, Obstacle& obstacle) {
         Vec3 at;
-        if (obstacle.target && obstacle.health > 0.f && locate(obstacle.at, at)) targets.emplace_back(obstacle.at, at);
+        if (obstacle.health > 0.f && locate(obstacle.at, at))
+            targets.push_back({obstacle.at, at, obstacle.target ? 3.f : 0.5f * obstacle.top, !obstacle.target});
     });
     std::vector<Projectile> launched;
     Throwers present;
@@ -227,9 +245,10 @@ void runThrowers(entity::Registry& registry, NpcAgents& npcs, Throwers& throwers
         auto& thrower = present[agent.placement] = found->second;
         const auto& attack = thrower.attack;
         thrower.cooldown = std::max(0.f, thrower.cooldown - seconds);
-        const std::pair<std::string, Vec3>* best = nullptr;
-        for (const auto& target : targets)
-            if (flat(agent.feet, target.second) <= attack.range && (!best || flat(agent.feet, target.second) < flat(agent.feet, best->second)))
+        const Target* best = nullptr;
+        const bool empty = attack.rounds > 0 && thrower.throws >= attack.rounds;
+        if (!empty) for (const auto& target : targets)
+            if ((attack.walls || !target.wall) && flat(agent.feet, target.second) <= attack.range && (!best || flat(agent.feet, target.second) < flat(agent.feet, best->second)))
                 best = &target;
         if (!best) {
             thrower.throwing = false;
@@ -250,7 +269,14 @@ void runThrowers(entity::Registry& registry, NpcAgents& npcs, Throwers& throwers
         stone.by.projectile = attack.projectile;
         stone.by.impact = attack.impact;
         stone.from = agent.feet + Vec3{0.f, attack.muzzle, 0.f};
-        stone.to = best->second + Vec3{0.f, 3.f, 0.f};
+        stone.to = best->second + Vec3{0.f, best->high, 0.f};
+        if (++thrower.throws; attack.cargoEvery > 0 && thrower.throws % attack.cargoEvery == 0)
+            if (Vec3 at; behind(npcs, agent, best->second, attack.cargoPast, at)) {
+                stone.obstacle.clear();
+                stone.carrier = agent.placement;
+                stone.by.projectile = attack.cargo;
+                stone.to = at;
+            }
         stone.duration = flat(stone.from, stone.to) / std::max(0.1f, attack.speed);
         launched.push_back(std::move(stone));
     }

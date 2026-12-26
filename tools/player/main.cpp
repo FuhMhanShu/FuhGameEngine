@@ -1198,8 +1198,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             const auto anchor = anchors.find(request.at);
             std::vector<Vec3> route;
             Vec3 position;
-            const bool known = request.near.empty() ? anchor != anchors.end() : runtime::placeNear(npcs, request.near, position, route);
+            const bool known = request.point ? true : request.near.empty() ? anchor != anchors.end() : runtime::placeNear(npcs, request.near, position, route);
             if (!known) error = "Unknown place: " + (request.near.empty() ? request.at : request.near);
+            else if (request.point) position = *request.point;
             else if (request.near.empty()) position = anchor->second;
             if (!known || !blueprint(request.asset, placed)) {
                 std::cerr << "Cannot spawn " << request.id << ": " << error << '\n';
