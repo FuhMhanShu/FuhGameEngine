@@ -83,7 +83,23 @@ Für eine zusätzliche Gestaltung füge zwischen den Punkten bei 0,25 und
 0,5 einen Punkt ein und setze seine Rate bei 0,375 auf 0,25. Die Vorschau
 zeigt weiterhin die Pause bei 1 s und Funken bei 4 s. Der GUI-Smoke prüft
 auch falsche Punktreihenfolge, Undo/Redo, Speichern, Wiederöffnen und
-Vorschau-/Player-Pixel. Die neuen Originalaufnahmen werden nach der
-erfolgreichen CI-Abnahme ergänzt.
+Vorschau-/Player-Pixel.
+
+Originalaufnahmen aus dem erfolgreichen [PR-Workflow 51918728686](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/51918728686):
+
+**Bei 1 s:** Die Kurvenseite zeigt den eingefügten Punkt (0,375 / 0,25).
+Auf der isolierten Bühne sind noch keine Funken zu sehen.
+
+![Grafische Emissionskurve in der ruhigen Phase](../images/tutorial/vfx-emission-ui-quiet.png)
+
+**Bei 4 s:** Dieselbe Kurve erzeugt nun orangefarbene Partikel.
+
+![Grafische Emissionskurve mit sichtbaren Partikeln](../images/tutorial/vfx-emission-ui-peak.png)
+
+**Player:** Das gespeicherte Rezept mit fünf Kurvenpunkten wird neu geladen.
+Die Aufnahme zeigt erneut die frühe Phase mit Licht links und dem
+unabhängigen blauen Effekt rechts.
+
+![Player mit grafisch bearbeiteter Emissionskurve](../images/tutorial/vfx-emission-ui-player.png)
 
 **Zurück:** [Alle Tutorials](../README.md)
