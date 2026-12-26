@@ -137,9 +137,19 @@ void runHeroes(entity::Registry& registry, NpcAgents& npcs, const physics::Colli
     bool standing = false;
     registry.each<Hero>([&](entity::Entity, Hero& hero) {
         hero.nearby.clear();
+        hero.seen.clear();
         if (!hero.placed || hero.health <= 0.f) return;
         standing = true;
         npcs.setPrey(true, hero.feet);
+        if (hero.sight > 0.f) {
+            for (std::size_t i = 0; i < npcs.count(); ++i)
+                if (const auto& agent = npcs.agent(i); fightable(agent) && flat(agent.feet, hero.feet) <= hero.sight)
+                    hero.seen.push_back({agent.placement, agent.feet, flat(agent.feet, hero.feet), agent.health});
+            const auto nearer = [](const Hero::Seen& a, const Hero::Seen& b) { return a.distance != b.distance ? a.distance < b.distance : a.id < b.id; };
+            const auto most = std::min<std::size_t>(hero.seen.size(), 64);
+            std::partial_sort(hero.seen.begin(), hero.seen.begin() + std::ptrdiff_t(most), hero.seen.end(), nearer);
+            hero.seen.resize(most);
+        }
         if (hero.notice <= 0.f) return;
         registry.each<PickTarget>([&](entity::Entity, PickTarget& target) {
             Vec3 at;

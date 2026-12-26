@@ -8,7 +8,7 @@
 
 namespace fuhgame::project {
 namespace {
-constexpr char magic[] = "FUHMODELS2";
+constexpr char magic[] = "FUHMODELS3";
 constexpr std::uint64_t largest = std::uint64_t(1) << 31; // bytes in one block
 
 // One description for both directions: Out appends, In checks every length against what is left.
@@ -55,7 +55,7 @@ template <class Stream, class Mesh> bool mesh(Stream& s, Mesh& m) { return s.blo
 template <class Stream, class Model> bool model(Stream& s, Model& m) {
     return s.block(m.name) && s.list(m.frames, [&](auto& frame) { return mesh(s, frame); }) && s.value(m.stride) && mesh(s, m.surface) &&
            s.block(m.surfaceMaterial) && s.value(m.seconds) && s.value(m.lamp) &&
-           s.list(m.materials, [&](auto& material) { return s.value(material.color) && s.block(material.material); }) && s.value(m.solid) && s.value(m.stand);
+           s.list(m.materials, [&](auto& material) { return s.value(material.color) && s.block(material.material); }) && s.value(m.solid) && s.value(m.stand) && s.value(m.shine) && s.value(m.besideEffect);
 }
 } // namespace
 

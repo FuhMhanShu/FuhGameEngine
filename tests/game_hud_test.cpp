@@ -5,7 +5,7 @@
 
 using namespace fuhgame::hud;
 
-int main() {
+int main(int argc, char** argv) {
     int failures = 0;
     const auto check = [&](bool ok, const char* what) { if (!ok) { std::cerr << "FAIL " << what << '\n'; ++failures; } };
     // Pictures: ink outside, colour inside, nothing around.
@@ -32,7 +32,7 @@ int main() {
     hud.corner = {{"night", "moon", "Nacht"}};
     hud.modes = {{"build", "hammer", "Bauen", "B"}, {"hero", "sword", "Held", "H"}};
     hud.info = HudInfo{"hammer", "Platz 1", "Wähle etwas aus", 0.5f, "5/10"};
-    for (int i = 0; i < 7; ++i) hud.actions.push_back({"card-" + std::to_string(i), "sword", "Karte"});
+    for (int i = 0; i < 11; ++i) hud.actions.push_back({"card-" + std::to_string(i), "sword", "Karte"});
     hud.details = {"Schwert: +10 % Schaden", "Wams: +4 Leben"};
     hud.guide = HudGuide{"star", "Los geht es", "Klicke auf den Platz und baue etwas, das länger ist als eine einzige Zeile in diesem Feld.", 1, 5};
     hud.actions[0].cost = {{"game.wood", "one", 12.0}, {"game.iron", "bar", 1.0}};
@@ -43,7 +43,7 @@ int main() {
 
     for (const auto& [width, height] : {std::pair{960, 540}, {1920, 1080}, {1280, 1024}, {640, 480}, {2560, 1080}}) {
         const auto layout = layoutGameHud(hud, font, width, height);
-        check(layout.actions.size() == 6, "at most six cards");
+        check(layout.actions.size() == HudStyle::mostCards, "as many cards as fit");
         std::vector<HudRect> all = layout.actions;
         for (const auto* list : {&layout.stocks, &layout.counters, &layout.corner}) all.insert(all.end(), list->begin(), list->end());
         all.push_back(layout.info);
@@ -76,6 +76,40 @@ int main() {
     const auto lines = font.wrap("Wähle etwas aus, es wird sofort gebaut.", 12.f, 100.f);
     check(lines.size() >= 3, "wraps");
     for (const auto& line : lines) check(font.textWidth(line, 12.f) <= 100.f, "lines fit");
+
+    // A board covers everything: only its own marks and buttons answer.
+    HudBoard board;
+    board.title = "Karte";
+    board.aspect = 1.5f;
+    for (int i = 0; i < 3; ++i) board.marks.push_back({{"mark-" + std::to_string(i), "star", "Ort"}, .2f + .3f * float(i), .1f + .4f * float(i), "Dorf", i == 2});
+    board.links = {{"mark-0", "mark-1", true}, {"mark-1", "nobody"}};
+    board.info = HudInfo{"star", "Ort", "Ein Dorf am Fluss."};
+    for (int i = 0; i < 5; ++i) board.buttons.push_back({"row-" + std::to_string(i), "star", "Los"});
+    board.buttons[0].cost = {{"game.wood", "one", 12.0}};
+    hud.board = board;
+    hud.style.size = 1.f;
+    resolveHud(hud, [](const std::string&) { return std::optional<double>(3.0); });
+    check(!hud.board->buttons[0].cost[0].enough, "costs on a board");
+    for (const auto& [width, height] : {std::pair{960, 540}, {1920, 1080}, {1280, 1024}, {640, 480}, {2560, 1080}}) {
+        const auto layout = layoutGameHud(hud, font, width, height);
+        check(layout.boardMarks.size() == 3 && layout.boardButtons.size() == 4, "three marks, at most four rows");
+        const auto& r = layout.board;
+        check(r.x >= 0.f && r.y >= 0.f && r.x + r.w <= float(width) && r.y + r.h <= float(height), "the board fits the window");
+        check(std::fabs(layout.boardPicture.w / layout.boardPicture.h - 1.5f) < .01f, "the picture keeps its shape");
+        check(layout.boardPicture.x + layout.boardPicture.w < layout.boardSide.x && layout.boardSide.x + layout.boardSide.w < r.x + r.w, "text beside the picture");
+        const auto& mark = layout.boardMarks[1];
+        check(hudButtonAt(hud, layout, mark.x + mark.w * .5f, mark.y + mark.h * .5f) == &hud.board->marks[1].button, "click on a mark");
+        const auto& row = layout.boardButtons[3];
+        check(hudButtonAt(hud, layout, row.x + 5.f, row.y + 5.f) == &hud.board->buttons[3], "click on a row");
+        check(hudCovers(hud, layout, 1.f, 1.f) && !hudButtonAt(hud, layout, 1.f, 1.f), "no click gets past a board");
+        const auto& card = layout.actions[0];
+        const auto* below = hudButtonAt(hud, layout, card.x + 4.f, card.y + 4.f);
+        check(!below || below->id.rfind("card-", 0) != 0, "cards under a board are dead");
+    }
+    check(hudButton(hud, "mark-2") && hudButton(hud, "row-4") && !hudButton(hud, "hero"), "find by id on a board");
+    check(!loadHudPicture("missing.png", "map"), "missing picture");
+    const auto photo = loadHudPicture(argc > 1 ? argv[1] : "docs/images/tutorial/native-linked-player.png", "photo");
+    check(photo && photo->height > 0 && photo->rgba.size() == std::size_t(photo->size) * std::size_t(photo->height) * 4, "large picture from a file");
     std::cout << "game hud: " << (failures ? "failed" : "passed") << '\n';
     return failures;
 }

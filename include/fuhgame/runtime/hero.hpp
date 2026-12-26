@@ -30,6 +30,7 @@ struct Hero {
     float guard = 0.f;    ///< without an order he goes for NPCs this close to where he was left, then returns
 
     float notice = 0.f;   ///< metres for `nearby`
+    float sight = 0.f;    ///< metres for `seen`, e.g. for abilities that choose their targets
 
     /// The order. Set `kind` together with its value and `done` to false.
     enum class Order { Stay, Ground, Place, Fight };
@@ -42,6 +43,8 @@ struct Hero {
 
     // Written by the host.
     std::vector<std::string> nearby; ///< PickTargets within `notice`; empty while he lies
+    struct Seen { std::string id; fuhgl::math::Vec3 feet{}; float distance = 0.f, health = 0.f; };
+    std::vector<Seen> seen;    ///< NPCs he can fight within `sight`, nearest first, at most 64; empty while he lies
     bool placed = false;       ///< false: appears at `at` in the next tick, with no order
     fuhgl::math::Vec3 feet{};
     float yaw = 0.f;

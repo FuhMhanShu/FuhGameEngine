@@ -86,6 +86,7 @@ public:
     bool loadImportedCatalog(const std::filesystem::path& root, const project::Manifest& manifest,
                              const fuhglgraphics::assets::AssetDatabase& database, std::string& error);
     std::size_t recipeCount() const noexcept { return recipes_.size(); }
+    bool has(std::string_view id) const { return recipes_.find(id) != recipes_.end(); }
     /// Change sinks only while no instance is active. nullptr means headless.
     bool setSink(EffectEventSink* sink) noexcept;
 

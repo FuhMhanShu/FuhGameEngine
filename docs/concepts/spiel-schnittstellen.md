@@ -28,10 +28,12 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `NativeModule::models`, `runtime::Prop` | eigene Modelle an Platzierungen, Bild für Bild | Kiste öffnen, Ampel schalten |
 | `NativeModule::hud`, `hudPictures`, `hudFont` | [gezeichnete Anzeige](native-modules.md#gezeichnetes-hud) mit eigenem Stil | Rohstoffe, Rundenzeit, Werkzeugleiste |
 | `GameHud::guide` | [Anleitungsfeld](native-modules.md#gezeichnetes-hud) mit Fortschritt | Tutorial, Auftrag, Checkliste |
+| `GameHud::board` | [Tafel](native-modules.md#gezeichnetes-hud) über dem ganzen Bild mit Marken, Wegen und Knöpfen | Reisekarte, Levelauswahl, Fähigkeitenbaum |
 | `runtime::DamageNumbers` | Zahlen über Getroffenen | Kampf, Punkte beim Flipper |
 | `runtime::StrategyView`, `PickTarget`, `Picked` | freie Kamera und Klicks in die Welt; `active` schaltet Ziele zu und ab | Bauplätze, Haltestellen |
 | `StrategyView::follow` | [Kamera, die bei der Figur bleibt](../entwickler.md#kamera-die-folgt) und Häusern ausweicht | Action-Rollenspiel, Rennen |
 | `runtime::Hero` | Figur auf Klick steuern | Held, Kurier, Roboter |
+| `Hero::sight`, `Hero::seen` | [wen die Figur sieht](../entwickler.md#angriffe-td-05-erster-teil), nächste zuerst | Blitz auf die Nächsten, Radar, automatisches Zielen |
 | `runtime::SpawnRequest`, `Arrived`, `ChangeRequest` | NPCs zur Laufzeit schicken | Gegner, Kunden, Verkehr |
 | `RangedAttack::cargo…`, `runtime::Landed`, `SpawnRequest::point` | [Fracht werfen](../entwickler.md#angriffe-td-05-erster-teil) und am Landeplatz etwas entstehen lassen | Belagerung, Fallschirmkisten, Netze |
 | `SpawnRequest::space` | [Menschenmengen](game-logic.md#mengen-und-schwärme): Figuren halten Abstand und stauen sich | Horden, Festumzug, Fußgängerzone |
@@ -46,6 +48,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `landscape.climate` | mitteleuropäische Pflanzen überall statt Klimazonen | echte Orte |
 | `ModelMesh::surfaceMaterial` | [Wand- und Dachtexturen mit Relief](lod.md#relief-ohne-dreiecke-parallax-mapping) | eigene Häuser |
 | `landscape.flocks` | [Vogelschwärme](levels.md#landschaft-pflanzen-wind-tiere-epoche) mit Ort, Höhe, Größe | Möwen am Hafen |
+| Effekt mit dem Namen eines `impact`, `ModelMesh::shine`, `besideEffect` | [Partikel für Einschläge](effect-definition.md#effekte-für-einschläge), auch als kleine Wolken | Explosion, Staub, Zauber, Feuerwerk |
 | `audio.json`, `runtime::PlaySound`, `runtime::Music` | [Klänge und Musik](audio.md); Schüsse, Treffer und Schritte erkennt die Engine selbst, umhergehende Kulisse redet und grüßt je nach Nähe | Kampf, Motoren, Lager voll |
 | Menüseite „Grafik“ | [Schalter für Teile des Bildes](grafik.md), ohne Zutun des Spiels | alle |
 | `credits` in `game.json` | [Quellen und Lizenzen](game-world.md) auf dem Startbildschirm | Karten, Musik, Schriften |

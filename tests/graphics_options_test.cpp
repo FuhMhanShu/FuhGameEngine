@@ -15,7 +15,7 @@ int main() {
         const auto options = graphicsOptions(high);
         std::set<std::string> ids;
         for (const auto& option : options) { ids.insert(option.id); check(option.on && !option.label.empty(), "everything on at first"); }
-        check(ids.size() == options.size() && ids.count("shadows") && ids.count("automatic"), "each id once");
+        check(ids.size() == options.size() && ids.count("shadows") && ids.count("particles") && ids.count("automatic"), "each id once");
     }
     auto options = graphicsOptions(false);
     std::string error;

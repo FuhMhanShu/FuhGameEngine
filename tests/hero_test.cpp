@@ -105,6 +105,21 @@ int main() {
     run(200);
     check(npcs.agent(stray).defeated && !npcs.agent(other).defeated && away(post) < 0.8f && !hero().walking, "guards his post and returns to it");
     hero().guard = 0.f;
+    { // What he can see: nearest first, only as far as his sight, nobody who fell.
+        const auto close = foe("close", hero().feet + Vec3{3.f, 0.f, 0.f}, 4.f, 0.f);
+        hero().sight = 10.f;
+        run(1);
+        const auto& seen = hero().seen;
+        check(seen.size() == 2 && seen[0].id == "close" && seen[1].id == "other" && seen[0].distance < 3.2f && seen[0].health == 4.f, "sees who is near");
+        npcs.setHealth(close, 0.f);
+        hero().sight = 5.f;
+        run(1);
+        check(hero().seen.empty() || hero().seen[0].id == "close", "no further than his sight");
+        npcs.remove("close");
+        hero().sight = 0.f;
+        run(1);
+        check(hero().seen.empty(), "without sight he sees nobody");
+    }
     { // A blow around himself hits everybody close to him and nobody else; armour takes a share of the pain.
         const auto near = foe("near", hero().feet + Vec3{1.6f, 0.f, 0.f}, 4.f, 0.f), far = foe("far", hero().feet + Vec3{0.f, 0.f, -6.f}, 4.f, 0.f);
         hero().cooldown = 99.f;

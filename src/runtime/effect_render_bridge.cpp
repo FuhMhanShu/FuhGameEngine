@@ -35,6 +35,8 @@ bool effectEmitterConfig(const EffectLayerView& view, fuhglgraphics::particles::
         emitter.flame = authored.flame;
         emitter.temperature = float(authored.temperature);
         emitter.streak = float(authored.streak);
+        emitter.volume = float(authored.volume);
+        emitter.heat = float(authored.heat);
     }
     // Scale the already bounded birth rate. setEmitter updates this value
     // without resetting the live system (including its existing particles).

@@ -182,7 +182,7 @@ void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuf
         m.mistColor = (day * (1.f - m.golden) + evening * m.golden) * (1.f - dark) + moon * dark;
         mood_.setView(view.camera->viewProj(float(width_) / float(height_)), view.camera->eye(), width_, height_);
     }
-    renderer_.render(view, &frame.materialIds, &frame.castShadow, nullptr, nullptr, nullptr, nullptr, nullptr,
+    renderer_.render(view, &frame.materialIds, &frame.castShadow, &frame.particleSystems, nullptr, nullptr, nullptr, nullptr,
                      &frame.subsurface, weather_);
     if (target) {
         renderer_.output().blitTo(*target, width_, height_, width_, height_, fuhgl::gl::GL_COLOR_BUFFER_BIT);

@@ -91,7 +91,7 @@ void EffectParticleRenderer::onEffectAdvance(const EffectPool& pool, double seco
     });
 }
 
-std::size_t EffectParticleRenderer::draw(const fuhgl::Camera& camera, float aspect) const {
+std::vector<const particles::ParticleSystem*> EffectParticleRenderer::systems(const fuhgl::Camera& camera) const {
     std::vector<const particles::ParticleSystem*> systems;
     for (const auto& resource : resources_)
         if (resource.instance && resource.system && resource.system->isReady())
@@ -114,7 +114,11 @@ std::size_t EffectParticleRenderer::draw(const fuhgl::Camera& camera, float aspe
                 return distance(first) > distance(second);
             });
     }
-    return particles::drawForwardParticles(camera, aspect, systems);
+    return systems;
+}
+
+std::size_t EffectParticleRenderer::draw(const fuhgl::Camera& camera, float aspect) const {
+    return particles::drawForwardParticles(camera, aspect, systems(camera));
 }
 
 std::size_t EffectParticleRenderer::readyCount() const noexcept {

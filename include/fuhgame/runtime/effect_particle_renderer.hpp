@@ -25,6 +25,14 @@ public:
     void onEffectLayer(EffectTransition transition, const EffectLayerView& view) noexcept override;
     void onEffectAdvance(const EffectPool& pool, double seconds) noexcept override;
 
+    /// Light on the small clouds (emitter `volume`) of the next pictures: direction toward it, its colour, light from all sides.
+    /// `glow` scales their fire (emitter `heat`).
+    void setLight(const fuhgl::math::Vec3& toLight, const fuhgl::math::Vec3& color, const fuhgl::math::Vec3& ambient, float glow = 1.f) {
+        for (auto& resource : resources_) if (resource.system) resource.system->setCloudLight(toLight, color, ambient, glow);
+    }
+    /// What to draw now, far systems first when any blends with alpha. For a renderer with its own particle
+    /// pass (FrameData::particleSystems of the deferred renderer); valid until the pool changes.
+    std::vector<const fuhglgraphics::particles::ParticleSystem*> systems(const fuhgl::Camera& camera) const;
     /// Draw into the caller's existing opaque color/depth target before HUD.
     std::size_t draw(const fuhgl::Camera& camera, float aspect) const;
     /// Active, drawable systems only (idle systems never draw or advance).

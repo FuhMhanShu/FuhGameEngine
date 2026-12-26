@@ -37,13 +37,16 @@ struct EffectEmitterParameters {
     bool flame = false;                     ///< Animated flame rather than round sprite.
     double temperature = 0;                 ///< Kelvin; zero uses authored color.
     double streak = 0;                      ///< Velocity streak exposure in seconds.
+    double volume = 0;                      ///< > 0: small lit clouds of this density instead of flat sprites.
+    double heat = 0;                        ///< With volume: glows like fire at birth and cools to smoke.
 
     bool operator==(const EffectEmitterParameters& other) const noexcept {
         return spawnBox == other.spawnBox && direction == other.direction &&
                rate == other.rate && speed == other.speed && spread == other.spread &&
                lifetime == other.lifetime && grow == other.grow && gravity == other.gravity &&
                wind == other.wind && drag == other.drag && blend == other.blend &&
-               flame == other.flame && temperature == other.temperature && streak == other.streak;
+               flame == other.flame && temperature == other.temperature && streak == other.streak &&
+               volume == other.volume && heat == other.heat;
     }
 };
 

@@ -10,6 +10,7 @@ dem Menü zu sehen. Die Wahl steht in `graphics.cfg` neben den Spielständen, ge
 | Himmel mit Verlauf, Sonne und Wolken | `sky` |
 | Dunst in der Ferne und in Senken | `haze` |
 | Licht und Farbe: Himmelslicht von oben, warmes Licht vom Boden, Kontrast, Sättigung | `light` |
+| Partikel statt einfacher Modelle bei [Einschlägen](effect-definition.md#effekte-für-einschläge) | `particles` |
 | Automatisch anpassen | `automatic` |
 
 | Bild „high“ (`--quality high`, ab OpenGL 3.3) | Name |
@@ -23,6 +24,7 @@ dem Menü zu sehen. Die Wahl steht in `graphics.cfg` neben den Spielständen, ge
 | Konturen des Comic-Looks | `outlines` |
 | Kantenglättung | `smoothing` |
 | Grasbüschel | `grass` |
+| Partikel statt einfacher Modelle bei [Einschlägen](effect-definition.md#effekte-für-einschläge) | `particles` |
 | Automatisch anpassen | `automatic` |
 
 **Automatisch anpassen** spart, wenn Bilder zu lange brauchen (`tools/player/fluency.hpp`). „high“ geht über seine [Sparstufen](../entwickler.md). „standard“
