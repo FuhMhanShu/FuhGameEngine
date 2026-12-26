@@ -121,7 +121,7 @@ jedes Modul seinen Zustand mitnehmen kann (nächster Abschnitt); im Editor bleib
 ### Gezeichnetes HUD
 
 `NativeModule::hud` beschreibt die Anzeige, der Player zeichnet sie (`<fuhgame/hud/game_hud.hpp>`): Vorräte mit Bildern, Uhr,
-Betriebsarten als Reiter, ein Feld für die Auswahl, bis zu sechs Karten, Warnung und Sprechblasen. Menü und Endmeldung sehen dann
+Betriebsarten als Reiter, ein Feld für die Auswahl, bis zu neun Karten, Warnung und Sprechblasen. Menü und Endmeldung sehen dann
 genauso aus. Alle Teile sind freiwillig. **Bilder, Schrift, Farben und Texte gehören dem Spiel**, die Engine bringt nur einen neutralen
 Stil und eine Pixelschrift mit.
 
@@ -156,6 +156,10 @@ module.hudFont = mygame::font; // freiwillig, siehe unten
 - Klicks auf die Anzeige erreichen die Welt nicht. Zu teure Karten zeigen den Preis in `danger` und bleiben klickbar, damit das Spiel antworten kann.
 - **Anleitung** (`GameHud::guide`, `HudGuide`): ein Feld unter der Uhr mit Bild, Titel, bis zu vier Zeilen und einer Reihe Striche für den
   Fortschritt. Für Tutorials und Aufträge; was ein Schritt ist und wann er erledigt ist, weiß nur das Spiel.
+- **Tafel** (`GameHud::board`, `HudBoard`): verdeckt die ganze Anzeige mit einem Bild, Marken darauf, gepunkteten Wegen, Überschriften und rechts einem
+  Feld mit Text und bis zu vier Knöpfen. Für Reisekarte, Levelauswahl, Fähigkeitenbaum oder eine Seite Geschichte. Das Spiel sagt, wann sie offen ist
+  und was ein Klick bedeutet; solange sie da ist, erreicht kein Klick die Welt. Große Bilder (bis 2048 Pixel je Seite) lädt `hud::loadHudPicture(datei, name)`
+  in `hudPictures`. Die Welt läuft weiter; wer die Zeit anhalten will, tut das im Modul.
 - **Schadenszahlen** (`GameHud::damageNumbers`): Der Player erkennt Treffer daran, dass Leben sinkt (`runtime::DamageNumbers`); Waffen müssen nichts melden.
   Stetiger Schaden wird zusammengezählt. `Obstacle::top` sagt, wie hoch die Zahl steht.
 - `readout` bleibt der Klartext für Protokoll, Tests und Editor. Der Editor zeichnet das HUD noch nicht.

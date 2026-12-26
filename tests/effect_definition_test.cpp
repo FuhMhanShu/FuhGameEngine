@@ -109,7 +109,8 @@ void documentChecks() {
         R"({"rate":1,"rate":2})", R"({"direction":[0,0,0]})", R"({"direction":[1,0]})",
         R"({"spawnBox":[-1,0,0]})", R"({"wind":[0,"x",0]})", R"({"lifetime":0})",
         R"({"temperature":500})", R"({"blend":"multiply"})", R"({"flame":1})",
-        R"({"flame":true,"streak":0.02})", R"({"drag":-1})"})
+        R"({"flame":true,"streak":0.02})", R"({"drag":-1})",
+        R"({"heat":1})", R"({"volume":21})", R"({"volume":6,"flame":true})", R"({"volume":6,"streak":0.02})"})
         rejects(emitterDocument("particles", invalid));
     rejects(emitterDocument("light", "{}"));
     const auto rejectsValue = [&](auto change) {

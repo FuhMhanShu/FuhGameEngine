@@ -24,11 +24,16 @@ struct HudRect {
 };
 
 /// A square picture, RGBA, 8 bits, rows from the top. Usually from `HudPainter`.
+/// With a `height` it is a large picture `size` pixels wide for a HudBoard, e.g. from loadHudPicture().
 struct HudPicture {
     std::string name;
     int size = 0;
     std::vector<unsigned char> rgba;
+    int height = 0; ///< 0: square, at most 128 pixels
+    static constexpr int largest = 2048; ///< pixels per side of a large picture
 };
+/// A PNG or JPEG file as a large picture; nothing when it is missing, broken or too large.
+std::optional<HudPicture> loadHudPicture(const std::string& file, std::string name);
 
 struct HudGlyph { unsigned code = 0; float x = 0, y = 0, w = 0, h = 0, left = 0, top = 0, advance = 0; };
 /// A font as one coverage picture (8 bits per pixel, rows from the top) with metrics in its pixels. The engine brings
@@ -71,6 +76,7 @@ struct HudStyle {
     float shadow = 0.2f;     ///< darkness of the hard shadow, 0 = none
     bool dots = false;       ///< printed dots in the corner of a panel
     float size = 1.f;        ///< factor on everything, 0.5..2
+    static constexpr std::size_t mostCards = 9; ///< as many fit beside `info` on every window
 };
 
 /// Paints small comic pictures in code: every shape gets an ink outline, a lit and a shaded side.
@@ -134,7 +140,32 @@ struct HudGuide {
     int step = 0, steps = 0;          ///< a row of dots, `step` of them filled; 0 steps: none
 };
 
+/// Covers the whole HUD: a travel map, a level list, a page of a story. The game decides when it is open and what a
+/// click means; as long as it is there, no click reaches the world or another button.
+struct HudBoard {
+    struct Mark {
+        HudButton button;             ///< `tint` colours the disc, `badge` sits at its edge; a click sends `Command{"hud.<id>"}`
+        float x = 0.5f, y = 0.5f;     ///< on the picture, 0..1 from the top left
+        std::string text;             ///< small second line of the label
+        bool left = false;            ///< the label stands left of the disc
+    };
+    struct Link {
+        std::string from, to;         ///< button IDs of two marks
+        bool strong = false;          ///< in `highlight` instead of pale
+    };
+    struct Label { std::string text; float x = 0.5f, y = 0.5f, size = 18.f; }; ///< its middle on the picture, 0..1
+    std::string title, picture;       ///< `picture`: a large one, or empty for plain ground
+    float aspect = 1.5f;              ///< width : height of the picture
+    std::vector<Mark> marks;
+    std::vector<Link> links;          ///< dotted ways
+    std::vector<Label> labels;        ///< headings on the picture
+    std::optional<HudInfo> info;      ///< on the right; `text` is wrapped
+    std::vector<std::string> details; ///< below it, one line each, at most 8
+    std::vector<HudButton> buttons;   ///< at the bottom right, one per row, at most 4
+};
+
 struct GameHud {
+    std::optional<HudBoard> board;   ///< covers everything else
     std::vector<HudStock> stocks;    ///< top left
     std::vector<HudStock> counters;  ///< top right
     std::optional<HudClock> clock;   ///< top middle
@@ -142,7 +173,7 @@ struct GameHud {
     std::vector<HudButton> modes;    ///< tabs above `info`
     std::optional<HudInfo> info;     ///< bottom left
     std::vector<std::string> details; ///< lines in a panel above `actions`: a comparison, a description; at most 8
-    std::vector<HudButton> actions;  ///< cards along the bottom, at most 6
+    std::vector<HudButton> actions;  ///< cards along the bottom, at most HudStyle::mostCards
     std::optional<HudGuide> guide;   ///< below the clock
     std::string warning;             ///< loud, below the clock and the guide
     std::vector<std::string> notes;  ///< speech bubbles; each fades some seconds after it first appears
@@ -159,6 +190,8 @@ struct GameHudLayout {
     float scale = 1.f;               ///< pixels per unit; the layout is made for at least 1100 x 620 units
     std::vector<HudRect> stocks, counters, corner, modes, actions;
     HudRect clock, info, details, guide;
+    HudRect board, boardPicture, boardSide;  ///< with GameHud::board only these and the next two count
+    std::vector<HudRect> boardMarks, boardButtons;
     float notesBottom = 0.f, notesMiddle = 0.f;
 };
 GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, int height);

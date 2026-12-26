@@ -72,6 +72,25 @@ dieser Partikel ist rein visuell; sie ist keine Gameplay-Kollision.
 | `flame` | false | Animierte Flammenform |
 | `temperature` | 0 | 0 = Farbe aus Rezept, sonst 1000–12000 Kelvin für thermische Färbung |
 | `streak` | 0 | Bewegungsstreifen, 0–0,25 s; nicht zusammen mit `flame` |
+| `volume` | 0 | Größer 0: kleine, beleuchtete Wolken dieser Dichte (3 dünn … 9 dick) statt flacher Scheiben; mit `alpha` mischen, nicht mit `flame`, `streak`, `temperature` |
+| `heat` | 0 | Nur mit `volume`: glüht zu Beginn (1 = fast weiß) und kühlt zu Rauch ab |
+
+### Effekte für Einschläge
+
+Heißt ein Effekt wie der `impact` eines Angriffs, einer Druckwelle oder eines Körpers, spielt der Player ihn dort ab, ohne Code im Spiel:
+
+```json
+{"id": "barrel-blast", "path": "effects/barrel-blast.vfx.json"}
+```
+
+- Der Effekt **ersetzt** das gleichnamige Modell. Mit `ModelMesh::besideEffect` erscheinen beide, etwa ein Blitz aus Dreiecken mit Funken.
+  Ohne Effekt, bei ausgeschaltetem Schalter „Partikel“ ([Grafik](grafik.md)) oder zu vielen auf einmal erscheint nur das Modell.
+- `ModelMesh::shine` lässt ein solches Modell auch nachts leuchten.
+- **Ein Stoß statt eines Stroms:** hohe `rate` und eine `emissionCurve`, die nach etwa 0,1 s auf 0 fällt. Das Zeitfenster der Schicht muss die
+  Lebensdauer der Partikel mit umfassen, denn an seinem Ende verschwinden sie.
+- **Explosion:** eine Schicht mit `volume` 7 und `heat` 1,15 wird vom Feuerball zu Rauch, dazu Funken mit `streak` und ein kurzes Licht. Licht und
+  Belichtung der Wolken kommen aus Tageszeit und Bild.
+- Im Bild „high“ laufen Partikel durch den eigenen Durchgang des Deferred-Renderers, also mit Lichtschein und Kantenglättung.
 
 Die Engine überträgt diese Werte direkt auf den vorhandenen Partikelrenderer
 von FuhGlGraphics, sowohl GPU als auch CPU. Die Partikel- und Systembudgets

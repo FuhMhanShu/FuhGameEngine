@@ -1,8 +1,11 @@
 #include <fuhgame/hud/game_hud.hpp>
 #include <fuhgl/render/text.hpp>
+#include <fuhglgraphics/io/image.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
+#include <iterator>
 #include <limits>
 
 namespace fuhgame::hud {
@@ -78,7 +81,7 @@ HudPainter& HudPainter::dot(Point m, Point r, Colour colour) {
     return *this;
 }
 HudPicture HudPainter::picture(std::string name) const {
-    HudPicture out{std::move(name), size_, std::vector<unsigned char>(std::size_t(size_ * size_) * 4)};
+    HudPicture out{std::move(name), size_, std::vector<unsigned char>(std::size_t(size_ * size_) * 4), 0};
     for (int y = 0; y < size_; ++y)
         for (int x = 0; x < size_; ++x) {
             float sum[4]{};
@@ -96,6 +99,15 @@ HudPicture HudPainter::picture(std::string name) const {
     return out;
 }
 
+std::optional<HudPicture> loadHudPicture(const std::string& file, std::string name) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return std::nullopt;
+    const std::vector<unsigned char> bytes{std::istreambuf_iterator<char>(in), {}};
+    fuhglgraphics::io::ImageData image;
+    if (!fuhglgraphics::io::decodeImage(bytes, image) || !image.valid() || image.width > HudPicture::largest || image.height > HudPicture::largest) return std::nullopt;
+    return HudPicture{std::move(name), image.width, std::move(image.rgba), image.height};
+}
+
 // ---- Content ----------------------------------------------------------------------------------------------------------
 
 std::string HudStock::picture() const {
@@ -111,6 +123,9 @@ void resolveHud(GameHud& hud, const std::function<std::optional<double>(const st
             if (!stock.variable.empty()) stock.amount = value(stock.variable).value_or(stock.amount);
     for (auto* list : {&hud.corner, &hud.modes, &hud.actions})
         for (auto& button : *list)
+            for (auto& cost : button.cost) cost.enough = value(cost.variable).value_or(0.0) >= cost.amount;
+    if (hud.board)
+        for (auto& button : hud.board->buttons)
             for (auto& cost : button.cost) cost.enough = value(cost.variable).value_or(0.0) >= cost.amount;
 }
 
@@ -242,6 +257,19 @@ GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, 
         const float to = (out.counters.empty() ? wide - margin : out.counters.front().x / s - gap) - w;
         out.clock = put(std::max(from, std::min((wide - w) * .5f, to)), margin, w, 37.f);
     }
+    if (hud.board) {
+        const auto& board = *hud.board;
+        const float edge = 16.f, side = 286.f, head = 40.f, room = wide - 2.f * edge - side - 30.f, tall = high - 2.f * edge - head - 10.f;
+        const float ratio = std::clamp(board.aspect, 0.5f, 3.f), w = std::min(room, tall * ratio), h = w / ratio;
+        const float all = w + side + 30.f, left = (wide - all) * .5f, top = (high - h - head - 10.f) * .5f; // centred, the picture keeps its shape
+        out.board = put(left, top, all, h + head + 10.f);
+        out.boardPicture = put(left + 10.f, top + head, w, h);
+        out.boardSide = put(left + w + 20.f, top + head, side, h);
+        constexpr float disc = 42.f, row = 34.f;
+        for (const auto& mark : board.marks) out.boardMarks.push_back(put(left + 10.f + mark.x * w - disc * .5f, top + head + mark.y * h - disc * .5f, disc, disc));
+        const std::size_t rows = std::min<std::size_t>(board.buttons.size(), 4);
+        for (std::size_t i = 0; i < rows; ++i) out.boardButtons.push_back(put(left + w + 20.f, top + head + h - float(rows - i) * (row + 6.f) + 6.f, side, row));
+    }
     x = wide - margin;
     for (auto button = hud.corner.rbegin(); button != hud.corner.rend(); ++button) {
         const float w = 28.f + font.textWidth(button->title, 12.f) + (button->key.empty() ? 9.f : 25.f);
@@ -263,7 +291,7 @@ GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, 
     if (hud.info) out.info = put(margin, top, infoWidth, bottomHeight);
     x = margin + (hud.info ? infoWidth + 10.f : 0.f);
     const float left = x;
-    for (std::size_t i = 0; i < std::min<std::size_t>(hud.actions.size(), 6); ++i) { out.actions.push_back(put(x, top, cardWidth, bottomHeight)); x += cardWidth + gap; }
+    for (std::size_t i = 0; i < std::min<std::size_t>(hud.actions.size(), HudStyle::mostCards); ++i) { out.actions.push_back(put(x, top, cardWidth, bottomHeight)); x += cardWidth + gap; }
     float above = top - 12.f;
     if (!hud.details.empty()) {
         float w = 0.f;
@@ -284,12 +312,18 @@ const HudButton* hudButtonAt(const GameHud& hud, const GameHudLayout& layout, fl
             if (rects[i].contains(x, y)) return &buttons[i];
         return nullptr;
     };
+    if (hud.board) {
+        for (std::size_t i = hud.board->marks.size(); i-- > 0;) // the last one is drawn on top
+            if (i < layout.boardMarks.size() && layout.boardMarks[i].contains(x, y)) return &hud.board->marks[i].button;
+        return find(hud.board->buttons, layout.boardButtons);
+    }
     if (const auto* found = find(hud.modes, layout.modes)) return found;
     if (const auto* found = find(hud.actions, layout.actions)) return found;
     return find(hud.corner, layout.corner);
 }
 
 bool hudCovers(const GameHud& hud, const GameHudLayout& layout, float x, float y) {
+    if (hud.board) return true;
     if (hudButtonAt(hud, layout, x, y) || (hud.info && layout.info.contains(x, y)) || (!hud.details.empty() && layout.details.contains(x, y)) || (hud.clock && layout.clock.contains(x, y)) || (hud.guide && layout.guide.contains(x, y))) return true;
     for (const auto* list : {&layout.stocks, &layout.counters})
         for (const auto& rect : *list)
@@ -298,6 +332,11 @@ bool hudCovers(const GameHud& hud, const GameHudLayout& layout, float x, float y
 }
 
 const HudButton* hudButton(const GameHud& hud, const std::string& id) {
+    if (hud.board) {
+        for (const auto& mark : hud.board->marks) if (mark.button.id == id) return &mark.button;
+        for (const auto& button : hud.board->buttons) if (button.id == id) return &button;
+        return nullptr;
+    }
     for (const auto* list : {&hud.modes, &hud.actions, &hud.corner})
         for (const auto& button : *list)
             if (button.id == id) return &button;

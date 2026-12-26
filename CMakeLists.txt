@@ -5,7 +5,7 @@ include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
 set(FUHGAME_FUHGLGRAPHICS_DIR "" CACHE PATH "Optional local FuhGlGraphics checkout")
-set(FUHGAME_FUHGLGRAPHICS_GIT_TAG bccb951deb27da4b4d1f86dc5f27e07ddb195a95 CACHE STRING
+set(FUHGAME_FUHGLGRAPHICS_GIT_TAG 670c3491f981473db6b33d5b4c7b2c5b9e31edd7 CACHE STRING
     "FuhGlGraphics revision used when fetching sources")
 set(FUHGLGRAPHICS_FUHGLCORE_GIT_TAG d8009c1c23e84944b422d3751d814907e1b723dc CACHE STRING
     "FuhGLCore revision used by the FuhGlGraphics fetch fallback")
@@ -230,7 +230,7 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         add_test(NAME render_csg_mesh COMMAND csg_mesh_test)
         add_executable(game_hud_test tests/game_hud_test.cpp)
         target_link_libraries(game_hud_test PRIVATE FuhGameEngine::fuhgameengine)
-        add_test(NAME runtime_game_hud COMMAND game_hud_test)
+        add_test(NAME runtime_game_hud COMMAND game_hud_test ${CMAKE_CURRENT_SOURCE_DIR}/docs/images/tutorial/native-linked-player.png)
         add_executable(damage_numbers_test tests/damage_numbers_test.cpp)
         target_link_libraries(damage_numbers_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME runtime_damage_numbers COMMAND damage_numbers_test)

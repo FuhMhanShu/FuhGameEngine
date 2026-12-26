@@ -57,7 +57,9 @@ constexpr EmitterNumber emitterNumbers[] = {
     {"gravity", &EffectEmitterParameters::gravity, -100, 100},
     {"drag", &EffectEmitterParameters::drag, 0, 20},
     {"temperature", &EffectEmitterParameters::temperature, 0, 12000},
-    {"streak", &EffectEmitterParameters::streak, 0, 0.25}
+    {"streak", &EffectEmitterParameters::streak, 0, 0.25},
+    {"volume", &EffectEmitterParameters::volume, 0, 20},
+    {"heat", &EffectEmitterParameters::heat, 0, 2}
 };
 struct EmitterVector {
     const char* name;
@@ -87,6 +89,10 @@ bool validateEmitter(const EffectEmitterParameters& emitter, const std::string& 
         return fail(error, context + ": emitter.temperature must be zero or 1000..12000 K");
     if (emitter.flame && emitter.streak > 0)
         return fail(error, context + ": flame and streak cannot be combined in one layer");
+    if (emitter.volume > 0 && (emitter.flame || emitter.streak > 0 || emitter.temperature > 0))
+        return fail(error, context + ": volume cannot be combined with flame, streak or temperature in one layer");
+    if (emitter.heat > 0 && emitter.volume <= 0)
+        return fail(error, context + ": heat needs volume");
     return true;
 }
 
