@@ -1,0 +1,76 @@
+// The switches of the picture: list, text, file and the page "Grafik" of the menu.
+#include <fuhgame/runtime/graphics_options.hpp>
+#include <fuhgame/runtime/play_hud.hpp>
+#include <fuhgame/runtime/play_menu.hpp>
+
+#include <fstream>
+#include <iostream>
+#include <set>
+
+int main() {
+    using namespace fuhgame::runtime;
+    int failures = 0;
+    const auto check = [&](bool ok, const char* what) { if (!ok) { std::cerr << "FAILED: " << what << '\n'; ++failures; } };
+    for (const bool high : {false, true}) {
+        const auto options = graphicsOptions(high);
+        std::set<std::string> ids;
+        for (const auto& option : options) { ids.insert(option.id); check(option.on && !option.label.empty(), "everything on at first"); }
+        check(ids.size() == options.size() && ids.count("shadows") && ids.count("automatic"), "each id once");
+    }
+    auto options = graphicsOptions(false);
+    std::string error;
+    check(changeGraphics(options, "all=off,sky=on", error) && isOn(options, "sky") && !isOn(options, "shadows") && !isOn(options, "nothing"), "from a text");
+    const auto before = options;
+    check(!changeGraphics(options, "shadows=on,moon=on", error) && options == before && error.find("haze") != std::string::npos, "unknown names change nothing");
+    check(!changeGraphics(options, "shadows=maybe", error) && !changeGraphics(options, "shadows", error), "only on or off");
+
+    const auto folder = std::filesystem::temp_directory_path() / "fuhgame-graphics-test";
+    std::filesystem::remove_all(folder);
+    auto read = graphicsOptions(false);
+    loadGraphics(folder, false, read);
+    check(read == graphicsOptions(false), "no file yet");
+    check(saveGraphics(folder, false, options), "saved");
+    std::ofstream(folder / "graphics.cfg", std::ios::app) << "standard.later off\nstandard.haze broken\n";
+    auto high = graphicsOptions(true);
+    changeGraphics(high, "grass=off", error);
+    check(saveGraphics(folder, true, high), "saved for the other renderer");
+    loadGraphics(folder, false, read);
+    check(isOn(read, "sky") && !isOn(read, "shadows") && isOn(read, "haze"), "read again, a broken line counts as nothing");
+    auto again = graphicsOptions(true);
+    loadGraphics(folder, true, again);
+    check(!isOn(again, "grass") && isOn(again, "shadows"), "each renderer keeps its own");
+    std::ifstream file(folder / "graphics.cfg");
+    const std::string all{std::istreambuf_iterator<char>(file), {}};
+    check(all.find("standard.later off") != std::string::npos, "lines of other versions stay");
+    std::filesystem::remove_all(folder);
+
+    PlayMenu menu;
+    menu.openPause(false);
+    const auto plain = menu.items().size();
+    menu.setGraphics(graphicsOptions(false));
+    menu.openPause(false);
+    check(menu.items().size() == plain + 1 && menu.items()[plain - 1].action == MenuAction::Graphics, "offered above the last item");
+    check(menu.select(int(plain) - 1) && menu.activate() == MenuAction::None && menu.onGraphicsPage() && menu.title() == "Grafik", "opens the page");
+    check(menu.items().size() == graphicsOptions(false).size() + 1 && menu.items()[0].label == "Schatten: an" && menu.onSwitch(), "one switch each");
+    check(menu.activate() == MenuAction::Toggle && !isOn(menu.graphics(), "shadows") && menu.items()[0].label == "Schatten: aus", "switches");
+    menu.setCanLoad(true);
+    check(menu.back() == MenuAction::None && menu.open() && !menu.onGraphicsPage() && menu.title() == "Pause" && menu.selected() == int(plain) - 1, "Esc leads back");
+    check(menu.items()[2].enabled, "what changed meanwhile counts");
+    menu.openGraphicsPage();
+    menu.move(-1);
+    check(menu.activate() == MenuAction::None && !menu.onGraphicsPage(), "so does the last item");
+    menu.setGraphics(graphicsOptions(true));
+    menu.openTitle("Spiel", false, {"Karte: jemand"});
+    menu.openGraphicsPage();
+    check(menu.credits().empty(), "no credits on the page");
+    for (const auto [w, h] : {std::pair{960, 540}, {1280, 720}, {640, 360}}) {
+        const auto rects = menuItemRects(menu, w, h, std::max(1.f, float(h) / 540.f));
+        bool fits = rects.size() == menu.items().size() && rects.back().y + rects.back().h < float(h);
+        for (std::size_t i = 1; i < rects.size(); ++i) fits = fits && rects[i].y >= rects[i - 1].y + rects[i - 1].h;
+        check(fits || h < 540, "all switches fit");
+    }
+    menu.close();
+    check(!menu.onGraphicsPage() && !menu.open(), "closed");
+    if (failures) std::cerr << failures << " checks failed\n";
+    return failures ? 1 : 0;
+}

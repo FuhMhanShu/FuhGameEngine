@@ -263,7 +263,7 @@ void LivingLandscape::sync(const physics::StreamedScene& chunks) {
     });
     list_.clear();
     plantsShown_ = 0;
-    for (auto& layer : grass_) list_.push_back(&layer.batch);
+    if (grassOn_) for (auto& layer : grass_) list_.push_back(&layer.batch);
     for (auto& layer : forest_) list_.push_back(&layer.batch);
     for (const auto& [prototype, at] : standing) {
         if (at.empty() || prototype < 0 || prototype >= int(world_.vegetationPrototypes.size())) continue;
@@ -272,6 +272,12 @@ void LivingLandscape::sync(const physics::StreamedScene& chunks) {
         plantsShown_ += at.size();
         list_.push_back(&batch.batch);
     }
+}
+
+void LivingLandscape::setGrass(bool on) {
+    if (on == grassOn_) return;
+    grassOn_ = on;
+    revision_ = 0; // the next sync() lists what is drawn
 }
 
 void LivingLandscape::update(float seconds, float day, float rain) {

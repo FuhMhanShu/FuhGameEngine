@@ -63,6 +63,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 - [Anleitung für KI-Helfer](../AGENTS.md) – gilt für alle KI-Modelle
 - [Externe native Gameplay-Module](concepts/native-modules.md) – separates SDK-Spiel, eigene Komponenten, Fixed-Systeme und verlinkbare Desktop-Hosts (TD-01A/B.1/B.2a)
 - [Spiellogik, Spielstände und Figuren](concepts/game-logic.md) – Regelformat, Laufzeitreihenfolge, Speicherformat, Navigationsgitter
+- [Grafik ein- und ausschalten](concepts/grafik.md) – Schalter im Menü für beide Varianten des Bildes
 - [Benchmark](concepts/benchmark.md) – mehrere Grafikstufen messen, Raspberry Pi 5
 - [Klänge und Musik](concepts/audio.md) – `audio.json`, Namen der Klänge, Musik, Lautstärke
 - [Klänge und Musik erzeugen](concepts/audio-erzeugen.md) – Rezepte, `audio_*`-Befehle für KI-Helfer, Editor-Reiter „Klänge“

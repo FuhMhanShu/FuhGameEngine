@@ -13,7 +13,7 @@ fuhgame_player PROJEKT --benchmark-stages minimal,standard --benchmark 300   # n
 
 | Stufe | Renderer | Einstellung | Gedacht für |
 | --- | --- | --- | --- |
-| `minimal` | standard | drei Detailstufen für Gebäude und Pflanzen, Bild mit 75 % Kantenlänge | Raspberry Pi 5, sehr alte PCs |
+| `minimal` | standard | drei Detailstufen für Gebäude und Pflanzen, Bild mit 75 % Kantenlänge, alle [Grafikschalter](grafik.md) aus | Raspberry Pi 5, sehr alte PCs |
 | `standard` | standard | volle Größe; unter OpenGL 3.3 drei Detailstufen | Raspberry Pi 5, WebGL 2 |
 | `low` | high | Sparstufe 3 | alte Laptops |
 | `medium` | high | Sparstufe 2 | Laptops mit eingebauter Grafik |

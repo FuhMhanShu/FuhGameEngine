@@ -62,6 +62,7 @@ public:
     /// Once per frame: rebuilds the small animal and leaf meshes around the viewer.
     void draw(fuhgl::math::Vec3 viewer);
     const std::vector<fuhglgraphics::render::InstanceBatch*>& batches() const { return list_; }
+    void setGrass(bool on);                            ///< tufts of grass, picture "high"
     float windSpeed() const { return wind_; }         ///< m/s, stronger in rain
     float windDirection() const { return direction_; } ///< radians, 0 = +Z
     std::string report();
@@ -82,6 +83,7 @@ private:
     fuhglgraphics::scene::MeshEntry *body_ = nullptr, *glow_ = nullptr;
     std::size_t revision_ = 0, plantsShown_ = 0, grassShown_ = 0, forestShown_ = 0;
     float baseWind_ = 0.f, wind_ = 0.f, direction_ = 0.f;
+    bool grassOn_ = true;
     bool night_ = false, birdsOut_ = true;
 };
 

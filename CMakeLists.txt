@@ -7,7 +7,7 @@ include(CMakePackageConfigHelpers)
 set(FUHGAME_FUHGLGRAPHICS_DIR "" CACHE PATH "Optional local FuhGlGraphics checkout")
 set(FUHGAME_FUHGLGRAPHICS_GIT_TAG bccb951deb27da4b4d1f86dc5f27e07ddb195a95 CACHE STRING
     "FuhGlGraphics revision used when fetching sources")
-set(FUHGLGRAPHICS_FUHGLCORE_GIT_TAG 0f73f0e45d29ed11d52a77a88d03b0bbe46f2661 CACHE STRING
+set(FUHGLGRAPHICS_FUHGLCORE_GIT_TAG d8009c1c23e84944b422d3751d814907e1b723dc CACHE STRING
     "FuhGLCore revision used by the FuhGlGraphics fetch fallback")
 
 if(NOT FUHGAME_FUHGLGRAPHICS_DIR AND NOT TARGET FuhGlGraphics::fuhglgraphics)
@@ -57,7 +57,7 @@ add_library(fuhgameengine STATIC src/version.cpp src/fixed_step_clock.cpp src/ra
     src/physics/collision_world.cpp src/physics/triangle_bvh.cpp src/physics/chunk_collision.cpp src/physics/character_controller.cpp src/physics/dynamic_bodies.cpp src/physics/trigger_zones.cpp src/physics/world.cpp src/physics/static_world_bridge.cpp src/gameplay/third_person_camera.cpp src/gameplay/procedural_avatar.cpp src/gameplay/human_figures.cpp
     src/project/manifest.cpp src/project/audio_definition.cpp src/project/component_schema.cpp src/project/native_modules.cpp src/project/prefab.cpp src/project/scene_prefab.cpp src/project/level.cpp src/project/level_landscape.cpp src/project/field_mesh.cpp src/project/simplify_plants.cpp src/project/level_scene.cpp src/project/level_world.cpp src/project/period_prop.cpp src/project/mesh_library.cpp src/project/model_cache.cpp src/project/project_template.cpp src/project/game_components.cpp src/project/level_logic.cpp src/project/project_export.cpp src/project/game_definition.cpp src/project/effect_definition.cpp src/project/effect_assets.cpp
     src/runtime/game_logic.cpp src/runtime/play_hud.cpp src/hud/game_hud.cpp src/runtime/hud_renderer.cpp src/runtime/damage_numbers.cpp src/runtime/play_menu.cpp src/runtime/save_game.cpp
-    src/runtime/npc_agents.cpp src/runtime/spawn.cpp src/runtime/combat.cpp src/runtime/hero.cpp src/runtime/roaming.cpp src/runtime/scenery_ground.cpp src/runtime/strategy_view.cpp src/runtime/follow_camera.cpp src/runtime/module_scene.cpp src/runtime/obstacles.cpp src/runtime/module_bodies.cpp
+    src/runtime/npc_agents.cpp src/runtime/spawn.cpp src/runtime/combat.cpp src/runtime/hero.cpp src/runtime/roaming.cpp src/runtime/scenery_ground.cpp src/runtime/graphics_options.cpp src/runtime/strategy_view.cpp src/runtime/follow_camera.cpp src/runtime/module_scene.cpp src/runtime/obstacles.cpp src/runtime/module_bodies.cpp
     src/runtime/play_session.cpp src/runtime/play_objects.cpp src/runtime/play_audio.cpp src/runtime/game_sounds.cpp src/runtime/effect_playback.cpp src/runtime/effect_pool.cpp src/runtime/effect_render_bridge.cpp src/runtime/effect_particle_renderer.cpp
     src/editor/session.cpp src/editor/audio_commands.cpp src/editor/effect_draft.cpp src/editor/effect_preview.cpp src/editor/mcp.cpp src/editor/geo_fetch.cpp src/editor/physics_debug.cpp
     src/audio/device.cpp src/audio/mixer.cpp src/audio/sound.cpp src/audio/sound_generator.cpp src/audio/synth.cpp src/audio/wav_decoder.cpp
@@ -121,7 +121,7 @@ else()
 endif()
 option(FUHGAME_BUILD_DESKTOP_HOSTS "Build the linkable native desktop Player and Editor" ${_fuhgame_desktop_default})
 if(FUHGAME_BUILD_DESKTOP_HOSTS)
-    add_library(fuhgame_hosts STATIC tools/player/main.cpp tools/player/benchmark.cpp tools/player/high_quality.cpp tools/player/mood_pass.cpp tools/player/living_landscape.cpp tools/player/town_look.cpp tools/player/play_weather.cpp tools/editor/main.cpp)
+    add_library(fuhgame_hosts STATIC tools/player/main.cpp tools/player/benchmark.cpp tools/player/high_quality.cpp tools/player/standard_look.cpp tools/player/mood_pass.cpp tools/player/living_landscape.cpp tools/player/town_look.cpp tools/player/play_weather.cpp tools/editor/main.cpp)
     add_library(FuhGameEngine::fuhgame_hosts ALIAS fuhgame_hosts)
     target_link_libraries(fuhgame_hosts PUBLIC FuhGameEngine::fuhgameengine)
     set_target_properties(fuhgame_hosts PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON
@@ -316,6 +316,9 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         add_executable(scenery_ground_test tests/scenery_ground_test.cpp)
         target_link_libraries(scenery_ground_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME runtime_scenery_ground COMMAND scenery_ground_test)
+        add_executable(graphics_options_test tests/graphics_options_test.cpp)
+        target_link_libraries(graphics_options_test PRIVATE FuhGameEngine::fuhgameengine)
+        add_test(NAME runtime_graphics_options COMMAND graphics_options_test)
         add_executable(strategy_view_test tests/strategy_view_test.cpp)
         target_link_libraries(strategy_view_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME runtime_strategy_view COMMAND strategy_view_test)

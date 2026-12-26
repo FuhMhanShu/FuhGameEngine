@@ -13,6 +13,7 @@ const std::vector<std::string>& engineCredits() {
 }
 
 std::vector<std::string> PlayMenu::credits() const {
+    if (page_) return {};
     auto all = credits_;
     all.insert(all.end(), engineCredits().begin(), engineCredits().end());
     return all;
@@ -20,6 +21,7 @@ std::vector<std::string> PlayMenu::credits() const {
 
 void PlayMenu::openTitle(const std::string& gameName, bool canLoad, std::vector<std::string> credits) {
     credits_ = std::move(credits);
+    page_ = false;
     screen_ = MenuScreen::Title;
     title_ = gameName;
     notice_.clear();
@@ -31,6 +33,7 @@ void PlayMenu::openTitle(const std::string& gameName, bool canLoad, std::vector<
 
 void PlayMenu::openPause(bool canLoad, bool canSave) {
     screen_ = MenuScreen::Pause;
+    page_ = false;
     title_ = "Pause";
     notice_.clear();
     items_ = {{"Weiter", MenuAction::Resume, true}, {"Speichern", MenuAction::Save, canSave},
@@ -46,7 +49,39 @@ void PlayMenu::setVolumes(int music, int sounds) {
     labelVolumes();
 }
 
+void PlayMenu::setGraphics(GraphicsOptions options) {
+    graphics_ = std::move(options);
+    if (page_) labelGraphics();
+}
+
+void PlayMenu::openGraphicsPage() {
+    if (!open() || page_ || graphics_.empty()) return;
+    before_ = std::move(items_);
+    beforeTitle_ = std::move(title_);
+    beforeSelected_ = selected_;
+    page_ = true;
+    title_ = "Grafik";
+    notice_.clear();
+    items_.assign(graphics_.size(), {"", MenuAction::Toggle, true});
+    items_.push_back({"Zurück", MenuAction::Back, true});
+    labelGraphics();
+    selected_ = 0;
+}
+
+void PlayMenu::labelGraphics() {
+    for (std::size_t i = 0; i < graphics_.size() && i < items_.size(); ++i) items_[i].label = graphics_[i].label + (graphics_[i].on ? ": an" : ": aus");
+}
+
+void PlayMenu::leavePage() {
+    page_ = false;
+    items_ = std::move(before_);
+    title_ = std::move(beforeTitle_);
+    selected_ = beforeSelected_;
+    notice_.clear();
+}
+
 void PlayMenu::addVolumes() {
+    if (!graphics_.empty()) items_.insert(items_.end() - 1, {"Grafik ...", MenuAction::Graphics, true});
     if (volumes_[0] < 0) return;
     items_.insert(items_.end() - 1, {{"", MenuAction::Music, true}, {"", MenuAction::Sounds, true}});
     labelVolumes();
@@ -71,8 +106,9 @@ bool PlayMenu::adjust(int delta, bool wrap) {
 }
 
 void PlayMenu::setCanLoad(bool canLoad) {
-    for (auto& item : items_)
-        if (item.action == MenuAction::Load) item.enabled = canLoad;
+    for (auto* items : {&items_, &before_})
+        for (auto& item : *items)
+            if (item.action == MenuAction::Load) item.enabled = canLoad;
 }
 
 void PlayMenu::move(int delta) {
@@ -96,11 +132,19 @@ MenuAction PlayMenu::activate() {
     const auto& item = items_[std::size_t(selected_)];
     if (!item.enabled) return MenuAction::None;
     const auto action = item.action;
+    if (action == MenuAction::Graphics) { openGraphicsPage(); return MenuAction::None; }
+    if (action == MenuAction::Back) { leavePage(); return MenuAction::None; }
+    if (action == MenuAction::Toggle) {
+        graphics_[std::size_t(selected_)].on ^= true;
+        labelGraphics();
+        return action;
+    }
     if (action == MenuAction::Resume || action == MenuAction::NewGame || action == MenuAction::Load) close();
     return action;
 }
 
 MenuAction PlayMenu::back() {
+    if (page_) { leavePage(); return MenuAction::None; }
     if (screen_ == MenuScreen::Pause) { close(); return MenuAction::Resume; }
     if (screen_ == MenuScreen::Title) return MenuAction::Quit;
     return MenuAction::None;
