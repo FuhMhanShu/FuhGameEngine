@@ -939,17 +939,61 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (const auto anchor = anchors.find(id); anchor != anchors.end()) free = free && std::hypot(anchor->second.x - at.x, anchor->second.z - at.z) >= metres;
         return free;
     };
+    // Lines, e.g. walls: the pieces from the start to `to`, or a single one there as long as none is chosen.
+    const auto snapped = [&](Vec3 at, const runtime::Siting& siting) {
+        float nearest = siting.snap;
+        Vec3 end = at;
+        registry.each<runtime::Obstacle>([&](entity::Entity, runtime::Obstacle& obstacle) {
+            const auto anchor = anchors.find(obstacle.at);
+            if (anchor == anchors.end() || obstacle.halfX < 2.f * obstacle.halfZ) return;
+            const float turn = anchorTurns[obstacle.at];
+            for (const float side : {-1.f, 1.f}) {
+                const Vec3 tip = anchor->second + Vec3{std::cos(turn), 0.f, -std::sin(turn)} * (side * obstacle.halfX);
+                if (const float far = std::hypot(tip.x - at.x, tip.z - at.z); far < nearest) nearest = far, end = tip;
+            }
+        });
+        return end;
+    };
+    const auto tryLine = [&](const runtime::Siting& siting, Vec3& at) {
+        at = snapped(at, siting);
+        std::vector<runtime::SitePiece> pieces;
+        if (siting.started) pieces = runtime::linePieces(siting.from, at, siting);
+        else { // only shows what will be built; the start may touch a wall or a house
+            int x = 0, z = 0;
+            pieces.push_back({{at.x, world.heightAt(at.x, at.z), at.z}, siting.turn, npcs.grid().nearestWalkable(at, 3, x, z)});
+            return pieces;
+        }
+        std::set<std::string> known; // things with a PickTarget are left to `away`; what stands closes the grid anyway
+        registry.each<runtime::PickTarget>([&](entity::Entity, runtime::PickTarget& target) { known.insert(target.id); });
+        for (auto& piece : pieces) {
+            if (!runtime::pieceFits(npcs.grid(), collision, piece, siting)) { piece.at.y = world.heightAt(piece.at.x, piece.at.z); continue; }
+            const auto keep = [&](const std::string& id, float metres) {
+                if (const auto anchor = anchors.find(id); anchor != anchors.end()) piece.fits = piece.fits && runtime::pieceDistance(piece, siting, anchor->second) >= metres;
+            };
+            for (const auto& [id, metres] : siting.away) keep(id, metres);
+            registry.each<runtime::Prop>([&](entity::Entity, runtime::Prop& prop) { if (!prop.model.empty() && !known.count(prop.at)) keep(prop.at, siting.halfZ + 0.6f); });
+        }
+        return pieces;
+    };
+    const auto siteAt = [&](const runtime::Siting& siting, Vec3 at, runtime::Picked& picked) {
+        picked.ground = true;
+        picked.at = at;
+        if (siting.piece <= 0.f) { picked.fits = tryPlace(siting, picked.at); return; }
+        picked.pieces = tryLine(siting, picked.at);
+        picked.fits = std::any_of(picked.pieces.begin(), picked.pieces.end(), [](const auto& piece) { return piece.fits; });
+    };
+    bool dragging = false; ///< the button went down where a line starts
     const auto click = [&](float x, float y, float aspect) {
         const auto spheres = pickSpheres();
         selected = runtime::pick(strategy.eye(), strategy.rayDirection(x, y, aspect), spheres);
+        if (const auto* siting = sitingOf(); siting && siting->started) selected.clear(); // a line ends where the mouse is, whatever stands there
         runtime::Picked picked{selected};
         if (const auto* siting = selected.empty() ? sitingOf() : nullptr) { // a place for something new
             const Vec3 from = strategy.eye(), way = strategy.rayDirection(x, y, aspect);
             physics::RayHit hit;
             if (collision.raycast(from, from + way * 800.f, hit, physics::terrainLayer | physics::staticLayer)) {
-                picked.ground = true;
-                picked.at = hit.position;
-                picked.fits = tryPlace(*siting, picked.at);
+                dragging = siting->piece > 0.f && !siting->started;
+                siteAt(*siting, hit.position, picked);
             }
             registry.emplace<runtime::Picked>(registry.create(), std::move(picked));
             paintTargets();
@@ -1037,7 +1081,15 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     window.setMouseButtonCallback([&](fuhgl::MouseButton button, fuhgl::Action action) {
         if (!menu.open()) {
             if (button == fuhgl::MouseButton::Right) turning = action != fuhgl::Action::Release;
-            if (button == fuhgl::MouseButton::Left && action == fuhgl::Action::Release) heldFor = -1.0;
+            if (button == fuhgl::MouseButton::Left && action == fuhgl::Action::Release) {
+                heldFor = -1.0;
+                // Dragged a line: letting go is its second click.
+                const auto* siting = dragging ? sitingOf() : nullptr;
+                dragging = false;
+                if (siting && siting->started && strategic() && window.width() > 0 && window.height() > 0 &&
+                    std::hypot(siting->at.x - siting->from.x, siting->at.z - siting->from.z) > 0.5f * siting->piece && cursorX >= 0.0)
+                    click(float(cursorX) / float(window.width()), float(cursorY) / float(window.height()), float(window.width()) / float(window.height()));
+            }
             if (button == fuhgl::MouseButton::Left && action == fuhgl::Action::Press && clickHud(cursorX, cursorY)) return;
             if (!strategic()) camera.onMouseButton(button, action);
             else if (button == fuhgl::MouseButton::Left && action == fuhgl::Action::Press && window.width() > 0 && window.height() > 0)
@@ -1519,6 +1571,37 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     // The ghost of what is being placed, green or red, and the ring of its reach.
     struct Ghost { std::string name; float ringAt[3] = {}; scene::Node* node = nullptr; scene::MeshEntry* entry = nullptr; fuhgl::render::Mesh ring; scene::MeshEntry* ringEntry = nullptr; } ghost;
     std::optional<Vec3> hovered; // tests have no mouse
+    struct GhostPiece { scene::Node* node; std::string name; };
+    std::vector<GhostPiece> ghostPieces;
+    struct LineSeen { std::string model; Vec3 mouse{}, from{}; float turn = 0.f; bool started = false; Vec3 end{}; std::vector<runtime::SitePiece> pieces; } lineSeen;
+    const auto showLine = [&](const runtime::Siting* siting) {
+        const std::size_t wanted = siting ? siting->pieces.size() : 0;
+        while (ghostPieces.size() > wanted || (!ghostPieces.empty() && siting && ghostPieces.back().name != siting->model)) {
+            graph.root().removeChild(ghostPieces.back().node);
+            ghostPieces.pop_back();
+        }
+        auto* look = siting ? modelNamed(siting->model) : nullptr;
+        if (!look) return;
+        while (ghostPieces.size() < wanted) {
+            auto& node = graph.root().createChild("ghost-piece");
+            auto& component = node.attach<scene::MeshComponent>();
+            addSurface(component, *look);
+            dress(component.addLodMesh(look->frames[0]), *look).castShadow = false;
+            ghostPieces.push_back({&node, siting->model});
+        }
+        for (std::size_t i = 0; i < wanted; ++i) {
+            const auto& piece = siting->pieces[i];
+            auto& node = *ghostPieces[i].node;
+            node.translation = piece.at;
+            node.rotation = fromAxisAngle(piece.turn * 0.01745329f, {0.f, 1.f, 0.f});
+            if (!look->foot.empty()) {
+                const auto pose = runtime::standOn(piece.at.x, piece.at.z, piece.turn * 0.01745329f, 1.f, look->foot, groundAt);
+                node.translation = pose.at;
+                node.rotation = pose.turn;
+            }
+            for (auto& entry : node.find<scene::MeshComponent>()->meshes) entry.emissive = piece.fits ? Vec3{0.02f, 0.30f, 0.06f} : Vec3{0.42f, 0.02f, 0.01f};
+        }
+    };
     const auto showSiting = [&] {
         auto* siting = sitingOf();
         std::optional<Vec3> at = hovered;
@@ -1530,11 +1613,30 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         if (siting) siting->over = at.has_value();
         if (!siting || !at) {
+            showLine(nullptr);
             if (ghost.node) graph.root().removeChild(ghost.node), ghost.node = nullptr, ghost.entry = nullptr, ghost.name.clear();
             if (ghost.ringEntry) ghost.ringEntry->mesh = nullptr;
             return;
         }
         siting->at = *at;
+        if (siting->piece > 0.f) {
+            // Testing every piece takes a moment on small machines: only when something moved, else four times a second.
+            const auto& was = lineSeen;
+            const auto apart = [](Vec3 a, Vec3 b) { return std::abs(a.x - b.x) + std::abs(a.z - b.z) > 0.05f; };
+            if (ticks % 15 == 0 || was.model != siting->model || was.turn != siting->turn || was.started != siting->started || apart(was.mouse, *at) || apart(was.from, siting->from)) {
+                lineSeen = {siting->model, *at, siting->from, siting->turn, siting->started, siting->at, {}};
+                lineSeen.pieces = tryLine(*siting, lineSeen.end);
+            }
+            siting->at = lineSeen.end;
+            siting->pieces = lineSeen.pieces;
+            siting->fits = std::any_of(siting->pieces.begin(), siting->pieces.end(), [](const auto& piece) { return piece.fits; });
+            if (ghost.node) graph.root().removeChild(ghost.node), ghost.node = nullptr;
+            if (ghost.ringEntry) ghost.ringEntry->mesh = nullptr;
+            ghost.name.clear();
+            showLine(siting);
+            return;
+        }
+        showLine(nullptr);
         siting->fits = tryPlace(*siting, siting->at);
         if (ghost.name != siting->model) {
             if (ghost.node) graph.root().removeChild(ghost.node), ghost.node = nullptr;
@@ -2052,9 +2154,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     hovered = at;
                     if (wanted[0] == 's') {
                         runtime::Picked picked;
-                        picked.ground = true;
-                        picked.at = at;
-                        picked.fits = tryPlace(*siting, picked.at);
+                        siteAt(*siting, at, picked);
                         std::cout << "Placed at: " << at.x << '/' << at.z << (picked.fits ? "" : ", does not fit") << '\n';
                         registry.emplace<runtime::Picked>(registry.create(), std::move(picked));
                     }

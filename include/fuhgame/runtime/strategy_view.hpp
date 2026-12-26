@@ -30,6 +30,13 @@ struct PickTarget {
     bool active = true; ///< false: clicks go past it to the ground, no disc
 };
 
+/// One piece of a line, see Siting::piece in siting.hpp.
+struct SitePiece {
+    fuhgl::math::Vec3 at;
+    float turn = 0.f; ///< degrees
+    bool fits = false;
+};
+
 /// Result of a left click; `id` is empty when nothing was hit. The module destroys it.
 struct Picked {
     std::string id;
@@ -38,6 +45,7 @@ struct Picked {
     bool ground = false;        ///< the ground at `at` was hit
     fuhgl::math::Vec3 at{};
     bool fits = false;          ///< with a `Siting` (siting.hpp): what it looks for can stand at `at`
+    std::vector<SitePiece> pieces; ///< of a line
 };
 
 /// Perspective camera above a focus point, independent of the player figure.

@@ -32,6 +32,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `runtime::DamageNumbers` | Zahlen über Getroffenen | Kampf, Punkte beim Flipper |
 | `runtime::StrategyView`, `PickTarget`, `Picked` | freie Kamera und Klicks in die Welt; `active` schaltet Ziele zu und ab | Bauplätze, Haltestellen |
 | `runtime::Siting`, `Site` | [Frei bauen](../entwickler.md#frei-bauen): Vorschau an der Maus, geprüfter Boden, neue Platzierungen zur Laufzeit | Türme, Möbel, Haltestellen, Pflanzen |
+| `Siting::piece`, `Picked::pieces` | [Linien ziehen](../entwickler.md#frei-bauen): Stücke bis zur Maus, jedes geprüft | Mauern, Zäune, Straßen, Gleise |
 | `StrategyView::follow` | [Kamera, die bei der Figur bleibt](../entwickler.md#kamera-die-folgt) und Häusern ausweicht | Action-Rollenspiel, Rennen |
 | `runtime::Hero` | Figur auf Klick steuern | Held, Kurier, Roboter |
 | `Hero::sight`, `Hero::seen` | [wen die Figur sieht](../entwickler.md#angriffe-td-05-erster-teil), nächste zuerst | Blitz auf die Nächsten, Radar, automatisches Zielen |

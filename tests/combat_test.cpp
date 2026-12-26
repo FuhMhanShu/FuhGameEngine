@@ -307,6 +307,9 @@ int main() {
         const runtime::LocatePlacement atWall = [&](const std::string&, fuhgl::math::Vec3& at) { at = middle; return true; };
         const auto wall = sick.create();
         sick.emplace<runtime::Obstacle>(wall, runtime::Obstacle{"wall", 1.f, 1.f, 50.f});
+        const auto moat = sick.create();
+        sick.emplace<runtime::Obstacle>(moat, runtime::Obstacle{"moat", 1.f, 1.f, 50.f});
+        sick.get<runtime::Obstacle>(moat)->shielded = true;
         sick.emplace<runtime::Strike>(sick.create(), runtime::Strike{"swollen", 1.f});
         std::vector<runtime::Impact> clouds;
         runtime::runAttacks(sick, npcs, atWall, 1.f / 60.f, shots, &clouds);
@@ -316,6 +319,7 @@ int main() {
         check(gone == 2 && gas == 2, "one burst sets off the next");
         check(npcs.agent(away).health == 9.f, "a burst spares who stands far away");
         check(sick.get<runtime::Obstacle>(wall)->health == 43.f, "a wall in reach takes damage from both");
+        check(sick.get<runtime::Obstacle>(moat)->health == 50.f, "a shielded one takes none");
     }
     {
         // A blast throws everyone it hits: near ones farther, big ones less, the dead keep it for their host.

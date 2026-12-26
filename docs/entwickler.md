@@ -387,6 +387,13 @@ Ein Modul, das etwas an eine beliebige Stelle setzen lässt, braucht zwei Bauste
 - **`Site`** macht aus dem Ort eine Platzierung. `Prop`, `Obstacle`, `Attacker`, `Fire`, `PickTarget`, `Lamp` und alle anderen finden sie ab demselben
   Schritt unter ihrer `id`. Entität löschen nimmt sie weg. Platzierungen des Levels gehen vor. Speichern muss das Modul die Orte selbst.
 
+**Linien ziehen** (Mauern, Zäune, Gräben, Gleise): `Siting::piece` ist die Länge eines Stücks entlang seiner X-Achse. Nach dem ersten Klick setzt das Modul
+`started` und `from`. Dann reiht der Host Stücke bis zur Maus auf, jedes für sich grün oder rot; der nächste Klick meldet alle in `Picked::pieces`.
+Taste halten und ziehen geht auch. Die Stücke überlappen etwas, damit das letzte genau am Ende aufhört. `slack` Meter an beiden Enden dürfen anstoßen
+(Ecken, Hauswände), `snap` rastet an den Enden langer `Obstacle`s ein, `most` begrenzt die Länge. Geprüft wird gegen `away`; Klickflächen
+zählen bei Linien nicht. Die Stücke lehnen sich am Hang an (`ModelStand::Lean`). `Obstacle::shielded` macht ein Hindernis unempfindlich gegen
+Geschosse und Explosionen: Nur wer keinen anderen Weg hat, räumt es weg.
+
 `at.y` ist die höchste Stelle der Grundfläche: Nichts versinkt, am Hang braucht das Modell ein Fundament nach unten. Gebaut werden kann nur, wo das
 Wegegitter reicht (höchstens 192 × 192 m). Der Spieltest im Editor kennt `Site`, aber keine Vorschau.
 Tests: `--pick site:X/Z` klickt dort auf den Boden, `hover:X/Z` hält nur die Vorschau dorthin.

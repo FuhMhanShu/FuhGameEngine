@@ -154,6 +154,7 @@ struct Obstacle {
     float health = 0.f;
     float detour = 10000.f; ///< default: only when no free way is left
     bool target = false;    ///< NPCs with a `RangedAttack` throw at it while it has health
+    bool shielded = false;  ///< projectiles and blasts do nothing to it, only walkers without another way break it, e.g. a ditch they fill up
     float gap = 0.f;        ///< half width of a free passage in its middle, e.g. an open gate
     float friendGap = 0.f;  ///< the same for a `Hero` only: he slips through a closed gate
     float top = 2.5f;       ///< metres above the placement where its damage is shown

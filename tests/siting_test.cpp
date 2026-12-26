@@ -90,6 +90,26 @@ int main() {
     check(!runtime::siteClear(world, {0.f, 0.f, -9.5f}, siting), "not inside a house");
     check(!runtime::siteClear(world, {3.5f, 0.f, -9.5f}, siting), "not through its wall");
     check(runtime::siteClear(world, {5.f, 0.f, -9.5f}, siting), "beside it");
+    // Lines: pieces without gaps that end at the mouse.
+    siting = {};
+    siting.piece = 7.f;
+    siting.halfX = 3.5f;
+    siting.halfZ = 0.5f;
+    fuhgl::math::Vec3 end{-14.f, 0.f, 0.f};
+    auto line = runtime::linePieces({4.f, 0.f, 0.f}, end, siting);
+    check(line.size() == 3 && std::abs(line.front().at.x - 0.5f) < 1e-3f && std::abs(line.back().at.x + 10.5f) < 1e-3f && std::abs(end.x + 14.f) < 1e-3f, "18 m are three pieces that overlap");
+    check(std::abs(std::abs(line[0].turn) - 180.f) < 1e-3f, "turned along the line");
+    end = {4.f, 0.f, -2.f};
+    line = runtime::linePieces({4.f, 0.f, 0.f}, end, siting);
+    check(line.size() == 1 && std::abs(end.z + 7.f) < 1e-3f && std::abs(line[0].turn - 90.f) < 1e-3f, "at least one whole piece");
+    siting.most = 2;
+    end = {104.f, 0.f, 0.f};
+    check(runtime::linePieces({4.f, 0.f, 0.f}, end, siting).size() == 2 && std::abs(end.x - 18.f) < 1e-3f, "no longer than allowed");
+    runtime::SitePiece piece{{5.4f, 0.f, -5.f}, 0.f, false}; // from 1.9 to 8.9, the wall begins at 9
+    check(runtime::pieceFits(grid, world, piece, siting), "a wall may touch a house");
+    piece.at.x = 7.5f;
+    check(!runtime::pieceFits(grid, world, piece, siting), "but not run through it");
+    check(std::abs(runtime::pieceDistance({{0.f, 0.f, 0.f}, 90.f, true}, siting, {2.f, 0.f, 3.f}) - 2.f) < 1e-3f, "distance to its line");
     if (failures == 0) std::cout << "siting: ok\n";
     return failures == 0 ? 0 : 1;
 }
