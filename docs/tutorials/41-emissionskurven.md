@@ -44,7 +44,24 @@ steigen und bei 0 bzw. 1 beginnen bzw. enden.
 
 ## Bildnachweis
 
-Die Originalaufnahmen werden nach dem ersten erfolgreichen CI-Lauf ergänzt.
+Originalaufnahmen aus dem erfolgreichen [PR-Workflow 51906189071](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/51906189071):
+Für die beiden Vorschau-Aufnahmen wurde die Lichtschicht nur im Entwurf
+entfernt, um die Partikelemission getrennt zu sehen.
+
+**Nach 1 Sekunde – noch keine neuen Funken:**
+
+![Neutrale Vorschau-Bühne ohne Partikel](../images/tutorial/vfx-emission-quiet.png)
+
+**Nach 4 Sekunden – volle Geburtenrate:**
+
+![Orangefarbene Partikel auf der Vorschau-Bühne](../images/tutorial/vfx-emission-peak.png)
+
+**Player – gespeichertes Rezept:** Die orangefarbenen Partikel links
+sind in der frühen Phase noch nicht sichtbar, das Licht und der unabhängige
+blaue Effekt rechts bleiben erhalten.
+
+![Gespeicherte Emissionskurve im Player](../images/tutorial/vfx-emission-player.png)
+
 Der Smoke-Test prüft die isolierten Partikelphasen, Undo/Redo, unveränderte
 Dateien vor Save und die gespeicherte Kurve im Player.
 
