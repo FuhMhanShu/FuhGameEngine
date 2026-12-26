@@ -12,7 +12,18 @@ Du kannst genauso eine beliebige eigene Partikelschicht bearbeiten.
 
 ## 2. Die Geburtenrate ändern
 
-Über die Editor-Konsole oder denselben MCP-Befehl:
+**Einfach:** Wähle die Partikelschicht `sparks` und klicke
+**Emissionskurve**. Drücke **Ansteigen**. Die Kurve zeigt zunächst eine
+Pause, steigt dann an und bleibt oben. **Konstant** entfernt die Kurve.
+
+**Genauer einstellen:** Wähle mit **Voriger Punkt** bzw. **Nächster Punkt**
+einen Punkt, ändere Zeit oder Rate, und klicke **Punkt übernehmen**.
+**Punkt hinzufügen** setzt einen interpolierten Zwischenpunkt;
+**Punkt entfernen** löscht einen inneren Punkt. Die Zeitwerte der beiden
+Endpunkte sind fest. Die Rate ist ein Anteil von 0 bis 1; vorhandene
+Partikel werden dadurch nicht plötzlich unsichtbar.
+
+Die Vorlage entspricht dem folgenden Editor-Konsolen- oder MCP-Befehl:
 
 ```text
 effect_open {"asset":"embers"}
@@ -36,9 +47,10 @@ arbeiten mit derselben Rezept-Historie wie die Regler. Erst **Effekt speichern**
 schreibt das Rezept; ein neu gestarteter Player liest die gespeicherte Fassung.
 
 Für eine konstante Geburtenrate setze im Patch `"emissionCurve":[]`.
-Die Kurve ist in diesem Inkrement über die gemeinsamen Expertenbefehle
-bearbeitbar; die grafische Partikelkurvenseite folgt separat. Die bestehende
-Lichtkurvenseite bleibt unverändert ([Tutorial 40](40-lichtkurven.md)).
+Die grafische Emissionskurvenseite und die bestehende Lichtkurvenseite
+([Tutorial 40](40-lichtkurven.md)) verwenden dieselben Punktwerkzeuge und
+dieselbe validierte Rezept-Historie. Die Lichtkurve bleibt beim Bearbeiten
+der Partikelschicht unverändert.
 2 bis 16 Punkte mit Zahlen in 0..1 sind erlaubt; die Zeitwerte müssen streng
 steigen und bei 0 bzw. 1 beginnen bzw. enden.
 
@@ -64,5 +76,30 @@ blaue Effekt rechts bleiben erhalten.
 
 Der Smoke-Test prüft die isolierten Partikelphasen, Undo/Redo, unveränderte
 Dateien vor Save und die gespeicherte Kurve im Player.
+
+### Grafische Bearbeitung
+
+Für eine zusätzliche Gestaltung füge zwischen den Punkten bei 0,25 und
+0,5 einen Punkt ein und setze seine Rate bei 0,375 auf 0,25. Die Vorschau
+zeigt weiterhin die Pause bei 1 s und Funken bei 4 s. Der GUI-Smoke prüft
+auch falsche Punktreihenfolge, Undo/Redo, Speichern, Wiederöffnen und
+Vorschau-/Player-Pixel.
+
+Originalaufnahmen aus dem erfolgreichen [PR-Workflow 51918728686](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/51918728686):
+
+**Bei 1 s:** Die Kurvenseite zeigt den eingefügten Punkt (0,375 / 0,25).
+Auf der isolierten Bühne sind noch keine Funken zu sehen.
+
+![Grafische Emissionskurve in der ruhigen Phase](../images/tutorial/vfx-emission-ui-quiet.png)
+
+**Bei 4 s:** Dieselbe Kurve erzeugt nun orangefarbene Partikel.
+
+![Grafische Emissionskurve mit sichtbaren Partikeln](../images/tutorial/vfx-emission-ui-peak.png)
+
+**Player:** Das gespeicherte Rezept mit fünf Kurvenpunkten wird neu geladen.
+Die Aufnahme zeigt erneut die frühe Phase mit Licht links und dem
+unabhängigen blauen Effekt rechts.
+
+![Player mit grafisch bearbeiteter Emissionskurve](../images/tutorial/vfx-emission-ui-player.png)
 
 **Zurück:** [Alle Tutorials](../README.md)

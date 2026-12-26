@@ -53,6 +53,6 @@
 | **Scrubbing** | Zu einer bestimmten Zeit in der Effekt-Vorschau springen, vorwärts oder rückwärts ([Tutorial 39](39-effekt-scrubbing.md)). |
 | **Lichtkurve** | Eine Folge von Zeit-/Stärke-Stützpunkten innerhalb einer Lichtschicht. Zwischen den Punkten ändert sich die Stärke linear; auf der Lichtkurvenseite lassen sich Punkte auswählen, einfügen, entfernen und bearbeiten ([Tutorial 40](40-lichtkurven.md)). |
 
-| **Emissionskurve** | Eine Kurve, die regelt, wie viele neue Partikel zu einer Zeit hinzukommen. Bereits lebende Funken bleiben bis zum Ende ihrer Lebensdauer erhalten ([Tutorial 41](41-emissionskurven.md)). |
+| **Emissionskurve** | Eine Kurve, die regelt, wie viele neue Partikel zu einer Zeit hinzukommen. Im Effekte-Reiter per Emissionskurvenseite und Vorlage **Ansteigen** oder mit eigenen Zeit-/Ratenpunkten bearbeitbar. Bereits lebende Funken bleiben bis zum Ende ihrer Lebensdauer erhalten ([Tutorial 41](41-emissionskurven.md)). |
 
 **Zurück zur Übersicht:** [Alle Tutorials](../README.md)

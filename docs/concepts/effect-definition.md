@@ -405,6 +405,14 @@ Loop und Scrubbing verwenden die bestehende Runtime; weder ein neuer
 Renderer noch ein neuer Graphics-Pin ist erforderlich.
 
 Die Kurve ist über `effect_patch_layer`, Undo/Redo und explizites Save
-bearbeitbar. Die grafische Emissionskurvenseite, Bursts und weitere
-Partikeleigenschaften folgen separat.
+bearbeitbar. C.3.4 nutzt dieselbe grafische Kurvenseite wie für Licht.
+Der gemeinsame Adapter bestimmt das erlaubte JSON-Feld aus dem
+Schichttyp; er erzeugt ausschließlich einen Patch für diese Kurve.
+Partikelschichten zeigen den Ratenfaktor sowie die Vorlage **Ansteigen**
+(anfangs null, ab der Mitte volle Rate) statt **Lichtpuls**. **Konstant**
+entfernt die Kurve. Punktwahl und präzise Punktwerte, interpolierte
+Einfügung, Entfernen innerer Punkte, Historie und Scrubbing funktionieren
+genauso wie für Licht. Öffnen und unveränderte Eingaben erzeugen keinen
+neuen Rezeptzustand. Bursts und weitere Partikeleigenschaften folgen
+separat.
 Siehe [Tutorial 41](../tutorials/41-emissionskurven.md).

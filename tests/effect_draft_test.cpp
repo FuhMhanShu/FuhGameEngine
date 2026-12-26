@@ -108,21 +108,44 @@ int main() {
     const auto lightSnapshot = [&]() { return reply.at("definition").at("layers")[1]; };
     Json curveChanges;
     std::size_t selectedPoint=0;
-    CHECK(patchCurve(editor_effect::pulseCurvePatch()) && *draft.definition() == curvedLight);
-    CHECK(editor_effect::insertLightCurvePoint(lightSnapshot(),1,curveChanges,selectedPoint) &&
+    CHECK(patchCurve(editor_effect::presetCurvePatch(lightSnapshot())) && *draft.definition() == curvedLight);
+    CHECK(editor_effect::insertCurvePoint(lightSnapshot(),1,curveChanges,selectedPoint) &&
           selectedPoint == 2 && patchCurve(curveChanges));
     const auto insertedCurve = *draft.definition();
-    CHECK(editor_effect::lightCurvePointPatch(lightSnapshot(),selectedPoint,{"0.75","0.5"},{"0.25","0.5"},curveChanges) &&
+    CHECK(editor_effect::curvePointPatch(lightSnapshot(),selectedPoint,{"0.75","0.5"},{"0.25","0.5"},curveChanges) &&
           !patchCurve(curveChanges) && *draft.definition() == insertedCurve);
     CHECK(call("effect_inspect"));
-    CHECK(editor_effect::lightCurvePointPatch(lightSnapshot(),selectedPoint,{"0.75","0.5"},{"0.75","0.25"},curveChanges) &&
+    CHECK(editor_effect::curvePointPatch(lightSnapshot(),selectedPoint,{"0.75","0.5"},{"0.75","0.25"},curveChanges) &&
           patchCurve(curveChanges) && draft.definition()->layers[1].intensityCurve[2].factor == .25);
     const auto editedCurve = *draft.definition();
-    CHECK(editor_effect::removeLightCurvePoint(lightSnapshot(),selectedPoint,curveChanges) &&
+    CHECK(editor_effect::removeCurvePoint(lightSnapshot(),selectedPoint,curveChanges) &&
           patchCurve(curveChanges) && *draft.definition() == curvedLight);
     CHECK(call("effect_undo") && *draft.definition() == editedCurve);
     CHECK(call("effect_redo") && *draft.definition() == curvedLight);
-    CHECK(patchCurve(editor_effect::constantCurvePatch()) && *draft.definition() == constantLight);
+    CHECK(patchCurve(editor_effect::constantCurvePatch(lightSnapshot())) && *draft.definition() == constantLight);
+    const auto particleSnapshot = [&]() { return reply.at("definition").at("layers")[0]; };
+    const auto patchEmission = [&](const Json& changes) {
+        return call("effect_patch_layer", "{\"layer\":\"particles\",\"changes\":" +
+                    fuhglgraphics::io::writeJson(changes,0) + "}");
+    };
+    CHECK(patchEmission(editor_effect::presetCurvePatch(particleSnapshot())));
+    const auto rising = *draft.definition();
+    CHECK(rising.layers[0].emissionCurve.size()==4 && rising.layers[1]==constantLight.layers[1] &&
+          !rising.layers[0].emitter);
+    CHECK(editor_effect::insertCurvePoint(particleSnapshot(),1,curveChanges,selectedPoint) &&
+          selectedPoint==2 && patchEmission(curveChanges));
+    const auto insertedEmission = *draft.definition();
+    CHECK(editor_effect::curvePointPatch(particleSnapshot(),2,{"0.375","0.5"},{"0.125","0.5"},curveChanges) &&
+          !patchEmission(curveChanges) && *draft.definition()==insertedEmission);
+    CHECK(call("effect_inspect"));
+    CHECK(editor_effect::curvePointPatch(particleSnapshot(),2,{"0.375","0.5"},{"0.375","0.25"},curveChanges) &&
+          patchEmission(curveChanges) && draft.definition()->layers[0].emissionCurve[2].factor==.25);
+    const auto editedEmission = *draft.definition();
+    CHECK(editor_effect::removeCurvePoint(particleSnapshot(),2,curveChanges) &&
+          patchEmission(curveChanges) && *draft.definition()==rising);
+    CHECK(call("effect_undo") && *draft.definition()==editedEmission);
+    CHECK(call("effect_redo") && *draft.definition()==rising);
+    CHECK(patchEmission(editor_effect::constantCurvePatch(particleSnapshot())) && *draft.definition()==constantLight);
     CHECK(call("effect_move_layer", R"({"layer":"extra","index":0})") &&
           layerIds() == (std::vector<std::string>{"extra","particles"}));
     CHECK(!call("effect_move_layer", R"({"layer":"extra","index":1.5})"));
