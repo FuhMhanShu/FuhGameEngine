@@ -3,6 +3,7 @@
 // The effect inspector translates displayed values into a partial recipe patch.
 // It does not own recipes or duplicate validation: EffectDraft is the authority.
 #include <fuhglgraphics/io/json.hpp>
+#include <fuhgame/project/effect_definition.hpp>
 
 #include <algorithm>
 #include <array>
@@ -75,6 +76,102 @@ inline std::array<float,2> timeWindowFractions(double duration, double start, do
         !std::isfinite(end) || start >= end) return {0.f,0.f};
     return {float(std::clamp(start / duration,0.0,1.0)),
             float(std::clamp(end / duration,0.0,1.0))};
+}
+
+/// Curve controls are a view of the validated recipe, not a second draft.
+/// An absent curve displays the implicit constant envelope. Only an explicit
+/// edit materializes it; opening the page never modifies the recipe.
+inline Json curveKey(double progress, double factor) {
+    Json key; key.type = Json::Type::Array;
+    for (double coordinate : {progress,factor}) {
+        Json value; value.type = Json::Type::Number; value.number = coordinate;
+        key.arr.push_back(value);
+    }
+    return key;
+}
+
+inline Json lightCurvePoints(const Json& layer) {
+    Json points; points.type = Json::Type::Array;
+    if (layer.at("kind").str != "light") return points;
+    const auto& authored = layer.at("intensityCurve");
+    if (authored.isArray() && !authored.arr.empty()) return authored;
+    points.arr = {curveKey(0,1),curveKey(1,1)};
+    return points;
+}
+
+inline Json lightCurvePatch(Json points) {
+    Json changes; changes.type = Json::Type::Object;
+    changes.obj["intensityCurve"] = std::move(points);
+    return changes;
+}
+
+/// The pulse preset uses the same normalized envelope as hand-edited keys.
+inline Json pulseCurvePatch() {
+    Json points; points.type = Json::Type::Array;
+    points.arr = {curveKey(0,0),curveKey(.5,1),curveKey(1,0)};
+    return lightCurvePatch(std::move(points));
+}
+
+inline Json constantCurvePatch() {
+    Json points; points.type = Json::Type::Array;
+    return lightCurvePatch(std::move(points));
+}
+
+/// Convert one key atomically. Keep exact, unchanged JSON coordinates and
+/// fixed endpoint times; the shared EffectDraft validates bounds and order.
+inline bool lightCurvePointPatch(const Json& layer, std::size_t selected,
+                                 const std::array<std::string,2>& displayed,
+                                 const std::array<std::string,2>& edited, Json& output) {
+    auto points = lightCurvePoints(layer);
+    if (selected >= points.arr.size()) return false;
+    auto& point = points.arr[selected];
+    if (point.arr.size() != 2) return false;
+    bool changed = false;
+    for (std::size_t coordinate = 0; coordinate < 2; ++coordinate) {
+        if (coordinate == 0 && (selected == 0 || selected+1 == points.arr.size())) continue;
+        if (displayed[coordinate] == edited[coordinate]) continue;
+        Json number;
+        if (!timingNumber(point[coordinate],displayed[coordinate],edited[coordinate],number))
+            return false;
+        if (number.number == point[coordinate].number) continue;
+        point.arr[coordinate] = std::move(number);
+        changed = true;
+    }
+    if (changed) output = lightCurvePatch(std::move(points));
+    else { output = {}; output.type = Json::Type::Object; }
+    return true;
+}
+
+/// Insert within the selected interval (before the end key when the end is
+/// selected). Midpoint interpolation preserves the existing curve exactly
+/// in real arithmetic; reject adjacent doubles without an interior value.
+inline bool insertLightCurvePoint(const Json& layer, std::size_t selected,
+                                  Json& output, std::size_t& inserted) {
+    auto points = lightCurvePoints(layer);
+    if (points.arr.size() < 2 || selected >= points.arr.size() ||
+        points.arr.size() >= fuhgame::project::EffectLayer::maxCurveKeys) return false;
+    const std::size_t left = std::min(selected,points.arr.size()-2);
+    const auto& first = points.arr[left];
+    const auto& second = points.arr[left+1];
+    const double progress = first[0].number + (second[0].number-first[0].number)*.5;
+    if (!(first[0].number < progress && progress < second[0].number)) return false;
+    // Use the rounded representable position, not an assumed exact half.
+    const double fraction = (progress-first[0].number)/(second[0].number-first[0].number);
+    const double factor = std::clamp(first[1].number+fraction*(second[1].number-first[1].number),0.0,1.0);
+    points.arr.insert(points.arr.begin()+left+1,curveKey(progress,factor));
+    output = lightCurvePatch(std::move(points));
+    inserted = left+1;
+    return true;
+}
+
+/// The two endpoint keys are mandatory. Removing an interior key reconnects
+/// its neighbors linearly, with all remaining coordinates unchanged.
+inline bool removeLightCurvePoint(const Json& layer, std::size_t selected, Json& output) {
+    auto points = lightCurvePoints(layer);
+    if (selected == 0 || selected >= points.arr.size() || selected+1 == points.arr.size()) return false;
+    points.arr.erase(points.arr.begin()+selected);
+    output = lightCurvePatch(std::move(points));
+    return true;
 }
 
 /// A palette changes only RGB; transparency and all other fields survive.

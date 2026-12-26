@@ -3,9 +3,42 @@
 Eine Lichtschicht kann langsam aufleuchten und wieder ausklingen, etwa für
 ein Lagerfeuer, eine Warnlampe oder eine magische Aufladung. Öffne ein
 registriertes Effektrezept im Effekte-Reiter und wähle seine Lichtschicht.
-Die Kurve wird in diesem Inkrement über die Konsole oder MCP bearbeitet.
+Klicke **Lichtkurve**. Die Kurvenseite zeigt die relative Lichtstärke
+(senkrecht) über das Zeitfenster der gewählten Lichtschicht (waagerecht).
 
-## Eine Lichtkurve setzen
+## Ohne Befehle: Lichtpuls und eigene Punkte
+
+1. Klicke **Lichtpuls**. Die Kurve beginnt dunkel, erreicht zur Mitte die
+   volle Stärke und wird am Ende wieder dunkel. **Konstant** entfernt die
+   Kurve und stellt die gleichbleibende Stärke wieder her.
+2. Wähle mit **Voriger Punkt** oder **Nächster Punkt** einen Stützpunkt.
+   Der helle Punkt in der Grafik zeigt die Auswahl. Ändere die Werte
+   **Zeit** und **Stärke** (0 bis 1) und klicke **Punkt übernehmen**.
+   Der Anfang bleibt bei Zeit 0 und das Ende bei Zeit 1; ihre Stärke
+   kannst du ändern.
+3. **Punkt hinzufügen** setzt einen neuen Punkt in die Mitte des nächsten
+   Intervalls (am Ende in das vorherige). Die Kurve ändert dabei zunächst
+   nicht ihre Form. **Punkt entfernen** verbindet die Nachbarpunkte;
+   die beiden Endpunkte bleiben erhalten. Bei 16 Punkten ist Schluss.
+   Zeitpunkte dürfen sich nicht überschneiden oder vertauschen.
+4. **Vorschau starten** öffnet die Bühne. **Vorschau Pause/Weiter**,
+   **Springen (s)** und **Vorschau Stopp** funktionieren wie in
+   [Tutorial 39](39-effekt-scrubbing.md). Gib zum Springen Sekunden der
+   gesamten Effektzeit ein, nicht die normierte Punktzeit. Die senkrechte
+   Markierung im Diagramm zeigt die Vorschauposition innerhalb der Schicht.
+5. Mit **Effekt zurück** und **Effekt wiederholen** änderst du jeweils
+   einen Schritt. Erst **Effekt speichern** schreibt das Rezept.
+   **Zurück zu Effekten** lässt den Entwurf geöffnet.
+
+Das Diagramm ist eine Anzeige; die Punkte werden mit den Eingabefeldern
+und Schaltflächen bearbeitet (kein Ziehen mit der Maus). Nicht übernommene
+Feldeingaben werden beim Punktwechsel verworfen. Ungültige Änderungen
+verändern weder die Kurve noch die Rezept-Historie.
+
+Die Aufnahmen der neuen grafischen Kurvenseite werden nach erfolgreichem
+CI-Framebuffer-Test ergänzt.
+
+## Dieselbe Lichtkurve über Konsole oder MCP
 
 In der VFX-Werkstatt heißt das Rezept `embers`, die Lichtschicht `glow`.
 Die folgenden Befehle ändern den offenen Entwurf ohne Dateischreibvorgang:
@@ -35,7 +68,7 @@ und Editor verwenden danach dieselbe Lichtberechnung.
 2 bis 16 Stützpunkte, streng aufsteigende Positionen mit Endpunkten 0 und 1.
 Beide Koordinaten liegen zwischen 0 und 1. Eine Kurve verstärkt das Licht
 nicht über die eingestellte Stärke hinaus und ändert kein Gameplay.
-Die grafische Kurvenbearbeitung und Kurven für Partikel folgen separat.
+Kurven für Partikel folgen separat.
 
 ## Echte Aufnahme der Lichtphasen
 

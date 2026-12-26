@@ -1,4 +1,5 @@
 #include <fuhgame/editor/effect_draft.hpp>
+#include "../tools/editor/effect_inspector.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -86,6 +87,30 @@ int main() {
     CHECK(call("effect_redo") && *draft.definition() == curvedLight);
     CHECK(call("effect_patch_layer", R"({"layer":"extra","changes":{"intensityCurve":[]}})") &&
           *draft.definition() == constantLight);
+    // Actual GUI adapter output goes through the same authoritative draft
+    // transaction; no independent recipe or validation path exists in the UI.
+    const auto patchCurve = [&](const Json& changes) {
+        return call("effect_patch_layer", "{\"layer\":\"extra\",\"changes\":" +
+                    fuhglgraphics::io::writeJson(changes,0) + "}");
+    };
+    const auto lightSnapshot = [&]() { return reply.at("definition").at("layers")[1]; };
+    Json curveChanges;
+    std::size_t selectedPoint=0;
+    CHECK(patchCurve(editor_effect::pulseCurvePatch()) && *draft.definition() == curvedLight);
+    CHECK(editor_effect::insertLightCurvePoint(lightSnapshot(),1,curveChanges,selectedPoint) &&
+          selectedPoint == 2 && patchCurve(curveChanges));
+    const auto insertedCurve = *draft.definition();
+    CHECK(editor_effect::lightCurvePointPatch(lightSnapshot(),selectedPoint,{"0.75","0.5"},{"0.25","0.5"},curveChanges) &&
+          !patchCurve(curveChanges) && *draft.definition() == insertedCurve);
+    CHECK(call("effect_inspect"));
+    CHECK(editor_effect::lightCurvePointPatch(lightSnapshot(),selectedPoint,{"0.75","0.5"},{"0.75","0.25"},curveChanges) &&
+          patchCurve(curveChanges) && draft.definition()->layers[1].intensityCurve[2].factor == .25);
+    const auto editedCurve = *draft.definition();
+    CHECK(editor_effect::removeLightCurvePoint(lightSnapshot(),selectedPoint,curveChanges) &&
+          patchCurve(curveChanges) && *draft.definition() == curvedLight);
+    CHECK(call("effect_undo") && *draft.definition() == editedCurve);
+    CHECK(call("effect_redo") && *draft.definition() == curvedLight);
+    CHECK(patchCurve(editor_effect::constantCurvePatch()) && *draft.definition() == constantLight);
     CHECK(call("effect_move_layer", R"({"layer":"extra","index":0})") &&
           layerIds() == (std::vector<std::string>{"extra","particles"}));
     CHECK(!call("effect_move_layer", R"({"layer":"extra","index":1.5})"));

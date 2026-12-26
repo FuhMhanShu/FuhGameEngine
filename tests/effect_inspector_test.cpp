@@ -38,6 +38,50 @@ int main() {
     CHECK((timeWindowFractions(8,-1,9) == std::array<float,2>{0.f,1.f}));
     CHECK((timeWindowFractions(0,0,1) == std::array<float,2>{0.f,0.f}));
     CHECK((timeWindowFractions(8,4,4) == std::array<float,2>{0.f,0.f}));
-    std::cout << "Effect inspector numeric and palette patches: " << (failures ? "failed" : "passed") << '\n';
+    Json light, curve;
+    CHECK(io::parseJson(R"({"kind":"light"})",light));
+    CHECK(lightCurvePoints(layer).arr.empty()); // only a light is editable
+    CHECK(io::writeJson(lightCurvePoints(light),0) == "[[0,1],[1,1]]");
+    CHECK(lightCurvePointPatch(light,0,{"0","1"},{"0","1"},patch) && patch.obj.empty());
+    CHECK(lightCurvePointPatch(light,0,{"0","1"},{"0","1.0"},patch) && patch.obj.empty());
+    CHECK(lightCurvePointPatch(light,0,{"0","1"},{"0.5","0.25"},patch) &&
+          patch.at("intensityCurve")[0][0].number == 0 &&
+          patch.at("intensityCurve")[0][1].number == .25); // endpoint time is fixed
+    const auto pulse = pulseCurvePatch().at("intensityCurve");
+    CHECK(pulse.arr.size() == 3 && pulse[1][0].number == .5 && pulse[1][1].number == 1);
+    CHECK(constantCurvePatch().at("intensityCurve").isArray() &&
+          constantCurvePatch().at("intensityCurve").arr.empty());
+    light.obj["intensityCurve"] = pulse;
+    std::size_t inserted=99;
+    CHECK(insertLightCurvePoint(light,1,patch,inserted) && inserted == 2 &&
+          patch.at("intensityCurve").arr.size() == 4 &&
+          patch.at("intensityCurve")[2][0].number == .75 &&
+          patch.at("intensityCurve")[2][1].number == .5);
+    light.obj["intensityCurve"] = patch.at("intensityCurve");
+    CHECK(removeLightCurvePoint(light,2,patch) &&
+          io::writeJson(patch.at("intensityCurve"),0) == io::writeJson(pulse,0));
+    CHECK(!removeLightCurvePoint(light,0,patch) && !removeLightCurvePoint(light,3,patch));
+    CHECK(insertLightCurvePoint(light,3,patch,inserted) && inserted == 3);
+    CHECK(io::parseJson(R"({"kind":"light","intensityCurve":[[0,0],[0.1234567890123,0.9876543210123],[1,0]]})",light));
+    CHECK(lightCurvePointPatch(light,1,{"0.123456789","0.987654321"},{"0.123456789","0.5"},patch));
+    CHECK(patch.at("intensityCurve")[1][0].number == light.at("intensityCurve")[1][0].number &&
+          patch.at("intensityCurve")[1][1].number == .5);
+    const auto previousCurvePatch=io::writeJson(patch);
+    CHECK(!lightCurvePointPatch(light,1,{"0.12","0.98"},{"0.2","nan"},patch) &&
+          io::writeJson(patch) == previousCurvePatch);
+    CHECK(!lightCurvePointPatch(layer,0,{"0","1"},{"0","0"},patch));
+    // Valid numeric syntax is passed to the authoritative recipe validator.
+    CHECK(lightCurvePointPatch(light,1,{"0.12","0.98"},{"1","2"},patch) &&
+          patch.at("intensityCurve")[1][0].number == 1 &&
+          patch.at("intensityCurve")[1][1].number == 2);
+    curve.type=Json::Type::Array;
+    for (std::size_t index=0;index<fuhgame::project::EffectLayer::maxCurveKeys;++index)
+        curve.arr.push_back(curveKey(double(index)/15.0,1));
+    light.obj["intensityCurve"]=curve;
+    CHECK(!insertLightCurvePoint(light,2,patch,inserted));
+    curve.arr={curveKey(0,0),curveKey(std::nextafter(1.0,0.0),.5),curveKey(1,1)};
+    light.obj["intensityCurve"]=curve;
+    CHECK(!insertLightCurvePoint(light,1,patch,inserted)); // no representable midpoint
+    std::cout << "Effect inspector numeric, palette, time and curve patches: " << (failures ? "failed" : "passed") << '\n';
     return failures ? 1 : 0;
 }

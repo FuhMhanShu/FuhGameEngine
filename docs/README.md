@@ -43,7 +43,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 37. [Effekte live ausprobieren](tutorials/37-effekt-vorschau.md)
 38. [Effekte in Phasen aufteilen](tutorials/38-effekt-zeitachse.md)
 39. [Zu einer Effektphase springen](tutorials/39-effekt-scrubbing.md)
-40. [Licht sanft pulsieren lassen](tutorials/40-lichtkurven.md)
+40. [Licht sanft pulsieren lassen (Kurveneditor)](tutorials/40-lichtkurven.md)
 40. [Modelle ansehen, ändern und importieren](tutorials/40-meshes.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
