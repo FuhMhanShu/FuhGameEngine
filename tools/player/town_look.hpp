@@ -79,6 +79,8 @@ struct SkyLight {
 SkyLight skyLight(float day, float rain);
 
 /// Flat arrows on the ground along a way, one every three metres.
+/// A flat ring on the ground, e.g. how far something reaches.
+fuhgl::render::MeshData groundRing(fuhgl::math::Vec3 middle, float radius, const std::function<float(float, float)>& ground);
 fuhgl::render::MeshData routeArrows(const std::vector<fuhgl::math::Vec3>& path, const std::function<float(float, float)>& ground);
 
 /// Torches along the roads of a world older than the modern era.

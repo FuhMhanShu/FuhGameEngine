@@ -138,3 +138,5 @@ Tafel über der Anzeige (`hud::HudBoard`, `hud::loadHudPicture`): `src/hud/game_
 Was die Figur sieht (`Hero::sight`, `seen`): `src/runtime/hero.cpp`, nachgewiesen in `tests/hero_test.cpp`.
 
 Partikel für Einschläge (`EffectPool::has`, `ModelMesh::besideEffect`, `shine`, Schalter `particles`) und kleine Wolken (`volume`, `heat`, `EffectParticleRenderer::setLight`, `systems`): `tools/player/main.cpp`, `tools/player/high_quality.cpp`, `src/project/effect_definition.cpp`, nachgewiesen in `tests/effect_definition_test.cpp`, `tests/model_cache_test.cpp`, `tests/graphics_options_test.cpp`; das Bild prüft FuhGlGraphics in `gl_smoke_forward_particles`.
+
+Frei bauen (`runtime::Siting`, `runtime::Site`): `src/runtime/siting.cpp`, Vorschau in `tools/player/main.cpp`, nachgewiesen in `tests/siting_test.cpp` (Platzierung anlegen, verschieben, entfernen, Level geht vor; Wand, Hang, Rand, Hindernis, Drehung; Hauswand, Hausinneres, Dachüberstand) und im CI-Lauf „Freies Bauen“ von FuhTowerDefense.

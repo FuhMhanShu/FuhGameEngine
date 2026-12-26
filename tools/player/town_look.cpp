@@ -397,6 +397,22 @@ SkyLight skyLight(float day, float rain) {
     return light;
 }
 
+MeshData groundRing(Vec3 middle, float radius, const std::function<float(float, float)>& ground) {
+    MeshData mesh;
+    const int parts = std::max(24, int(radius * 6.2831853f / 1.2f));
+    for (int i = 0; i <= parts; ++i) {
+        const float a = 6.2831853f * float(i) / float(parts), c = std::cos(a), s = std::sin(a);
+        for (const float r : {radius - 0.22f, radius}) {
+            const float x = middle.x + r * c, z = middle.z + r * s;
+            for (const float v : {x, ground(x, z) + 0.14f, z, 0.f, 1.f, 0.f, 0.9f, 0.9f, 0.8f, 0.f, 0.f}) mesh.vertices.push_back(v);
+        }
+        if (i == parts) break;
+        const unsigned first = unsigned(2 * i);
+        for (const unsigned k : {0u, 2u, 1u, 1u, 2u, 3u}) mesh.indices.push_back(first + k);
+    }
+    return mesh;
+}
+
 MeshData routeArrows(const std::vector<Vec3>& path, const std::function<float(float, float)>& ground) {
     constexpr float spacing = 3.f;
     MeshData mesh;
