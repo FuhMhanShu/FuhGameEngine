@@ -18,6 +18,8 @@ struct StrategyView {
     float tilt = 55.f;    ///< degrees the camera looks down; about 25 or less shows the sky
     float turn = 0.f;     ///< degrees around the focus, added to the turn of its placement; 0 looks towards -Z (north)
     float fov = 45.f;     ///< vertical, degrees
+    bool follow = false;  ///< the module may change it any time: true = always look at the `Hero` (follow_camera.hpp), false = back to the free view
+    float followDistance = 26.f, followTilt = 50.f, followFov = 45.f; ///< metres and degrees while following
 };
 
 /// A spot that can be clicked: the position of a placement of the level.
@@ -54,6 +56,11 @@ public:
     void approach(fuhgl::math::Vec3 place, float share) noexcept { focus_ = focus_ + (place - focus_) * share; }
     /// The focus follows the ground.
     void setFocusHeight(float y) noexcept { focus_.y = y; }
+    /// Everything at once, in radians and without a smallest height, for a camera that finds its own way.
+    void place(fuhgl::math::Vec3 focus, float distance, float tilt, float fov) noexcept;
+    void keepAboveRoofs() noexcept;     ///< the smallest height counts again
+    /// Direction from the focus to an eye at this elevation, turned by `swing` more (radians).
+    fuhgl::math::Vec3 away(float elevation, float swing = 0.f) const noexcept;
     float elevation() const noexcept;   ///< radians; steeper when close, to stay above the roofs
     fuhgl::math::Vec3 focus() const noexcept { return focus_; }
     float distance() const noexcept { return distance_; }
@@ -80,6 +87,8 @@ private:
     float fov_ = 0.7853982f;  // 45 degrees
     float steep_ = 0.f;       // 0 = tilt_ .. 1 = overview
     bool overview_ = false;
+    float roof_ = roofHeight;
+    static constexpr float roofHeight = 14.f; ///< the eye stays this far above the focus
 };
 
 struct PickSphere {

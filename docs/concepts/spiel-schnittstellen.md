@@ -30,6 +30,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `GameHud::guide` | [Anleitungsfeld](native-modules.md#gezeichnetes-hud) mit Fortschritt | Tutorial, Auftrag, Checkliste |
 | `runtime::DamageNumbers` | Zahlen über Getroffenen | Kampf, Punkte beim Flipper |
 | `runtime::StrategyView`, `PickTarget`, `Picked` | freie Kamera und Klicks in die Welt; `active` schaltet Ziele zu und ab | Bauplätze, Haltestellen |
+| `StrategyView::follow` | [Kamera, die bei der Figur bleibt](../entwickler.md#kamera-die-folgt) und Häusern ausweicht | Action-Rollenspiel, Rennen |
 | `runtime::Hero` | Figur auf Klick steuern | Held, Kurier, Roboter |
 | `runtime::SpawnRequest`, `Arrived`, `ChangeRequest` | NPCs zur Laufzeit schicken | Gegner, Kunden, Verkehr |
 | `RangedAttack::cargo…`, `runtime::Landed`, `SpawnRequest::point` | [Fracht werfen](../entwickler.md#angriffe-td-05-erster-teil) und am Landeplatz etwas entstehen lassen | Belagerung, Fallschirmkisten, Netze |
@@ -40,10 +41,12 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `runtime::Daylight`, `Lamp` | Tageszeit, Wetter, Lichter | Nachtphase, Leuchtturm |
 | `landscape.scenery` mit `roam` (`runtime::Roamer`) | [Kulisse, die umhergeht](levels.md#landschaft-pflanzen-wind-tiere-epoche) | Vieh, Passanten, Wachroboter |
 | `landscape.plants`, `scenery` mit `size` | [einzelne Bäume und Kulisse in jeder Größe](levels.md#landschaft-pflanzen-wind-tiere-epoche) | Garten, Allee, Vermessung |
+| `ModelMesh::solid`, `ModelMesh::stand` | [feste Kulisse](levels.md#boden-und-feste-kulisse): Niemand läuft durch Häuser, Zäune legen sich an den Hang | Stadt, Hindernisparcours |
+| `landscape.pads`, `settle` | [ebene Standplätze](levels.md#boden-und-feste-kulisse) im Gelände | Bauplätze, Parkplätze, Zeltlager |
 | `landscape.climate` | mitteleuropäische Pflanzen überall statt Klimazonen | echte Orte |
 | `ModelMesh::surfaceMaterial` | [Wand- und Dachtexturen mit Relief](lod.md#relief-ohne-dreiecke-parallax-mapping) | eigene Häuser |
 | `landscape.flocks` | [Vogelschwärme](levels.md#landschaft-pflanzen-wind-tiere-epoche) mit Ort, Höhe, Größe | Möwen am Hafen |
-| `audio.json`, `runtime::PlaySound`, `runtime::Music` | [Klänge und Musik](audio.md); Schüsse, Treffer und Schritte erkennt die Engine selbst | Kampf, Motoren, Lager voll |
+| `audio.json`, `runtime::PlaySound`, `runtime::Music` | [Klänge und Musik](audio.md); Schüsse, Treffer und Schritte erkennt die Engine selbst, umhergehende Kulisse redet und grüßt je nach Nähe | Kampf, Motoren, Lager voll |
 | `credits` in `game.json` | [Quellen und Lizenzen](game-world.md) auf dem Startbildschirm | Karten, Musik, Schriften |
 | `NativeModule::state`, `TravelRequest` | [Zustand über Level und Spielstände](native-modules.md#zustand-über-level-und-spielstände) | Reise, Hub-Level, mit `fresh` Neubeginn nach einem Tutorial |
 

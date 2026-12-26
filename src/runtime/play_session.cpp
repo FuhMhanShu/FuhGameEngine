@@ -1,3 +1,4 @@
+#include <fuhgame/runtime/scenery_ground.hpp>
 #include <fuhgame/runtime/spawn.hpp>
 #include <fuhgame/runtime/play_session.hpp>
 #include <fuhgame/physics/chunk_collision.hpp>
@@ -393,7 +394,12 @@ bool PlaySession::launch(const std::filesystem::path& root, const project::Manif
         withSpawns = levelSource;
         if (!project::appendDungeonSpawns(withSpawns, *dungeon, error)) return false;
     }
-    const project::LevelDocument& level = dungeon && !dungeon->spawns.empty() ? withSpawns : levelSource;
+    const bool settles = levelSource.world && levelSource.world->landscape && levelSource.world->landscape->settle > 0 && world;
+    if (settles) {
+        withSpawns = levelSource;
+        project::settlePlacements(withSpawns, *world);
+    }
+    const project::LevelDocument& level = settles || (dungeon && !dungeon->spawns.empty()) ? withSpawns : levelSource;
     std::vector<project::LevelPlacement> placements;
     if (!project::resolveLevel(level, manifest, generators, placements, error)) return false;
     const bool isDungeon = level.world && level.world->kind == project::LevelWorldKind::Dungeon;
@@ -526,6 +532,13 @@ bool PlaySession::launch(const std::filesystem::path& root, const project::Manif
     state->params.streamCities = true;
     if (!state->collision.configureChunks(state->params.chunksPerSide)) return fail(error, "Cannot configure collision chunks");
     if (!addPropBoxes(state->collision)) return false;
+    if (level.world && level.world->landscape) {
+        std::size_t solid = 0;
+        std::string unused;
+        const auto& ground = *state->world;
+        if (!addSolidScenery(*level.world->landscape, [&](float x, float z) { return ground.heightAt(x, z); },
+                             [&](const std::string& name) { return meshes_.find(root, manifest, name, unused); }, state->collision, solid, error)) return false;
+    }
     state->cities = stream::prepareCityChunks(*state->world, state->params);
     // The player node lives in the session graph and goes away with the session.
     auto& node = state->graph.createChild("player");

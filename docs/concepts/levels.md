@@ -324,6 +324,8 @@ Texturen, kein Wind). Fehlende Felder bekommen den Standardwert.
 | `paths` | Feldwege, höchstens 128, siehe unten | leer |
 | `scenery` | Kulisse, höchstens 1024, siehe unten | leer |
 | `plants` | einzelne Bäume an festen Orten, höchstens 2048, siehe unten | leer |
+| `pads` | ebene Standplätze, höchstens 1024, siehe [Boden und feste Kulisse](#boden-und-feste-kulisse) | leer |
+| `settle` | Platzierungen, die höchstens so viele Meter über oder unter dem Boden liegen, stehen genau darauf, 0–10; 0 = aus | 0 |
 | `flocks` | eigene Vogelschwärme, höchstens 16, siehe unten | leer |
 
 ```json
@@ -339,7 +341,7 @@ Texturen, kein Wind). Fehlende Felder bekommen den Standardwert.
   Nebel in Senken, dichter nachts und am Morgen, warme Lichter und kühle Schatten nach Sonnenstand, etwas Schärfe für das Relief.
 - **Feldwege:** folgen dem Gelände, mit runden Kurven, zwei Radspuren und Gras in der Mitte. Auch auf grauem oder braunem Boden bleiben die Spuren erdfarben. Nur Bild, kein Weg für NPCs.
 - **Kulisse:** Modelle eines Spielmoduls oder aus der Mesh-Bibliothek. Sie stehen von selbst auf dem Boden, mehrere Bilder laufen
-  in einer Schleife. Anders als Platzierungen haben sie keine Kollision und verändern die Wege der NPCs nicht.
+  in einer Schleife. Ob man hindurchlaufen kann, sagt das Modell, siehe [Boden und feste Kulisse](#boden-und-feste-kulisse).
   `size` (0,2–5) vergrößert oder verkleinert ein Modell, etwa für Bäume verschiedener Höhe.
 - **Einzelne Bäume** (`LevelPlant`): `{"x": 12, "z": -4, "height": 9}` setzt einen Baum aus dem erzeugten Wald an einen festen Ort, etwa
   in einen Garten oder nach einer Vermessung. Er teilt Mesh, Wind, Fernbild und Sammelzeichnung mit dem Wald; darum muss `trees` über 0 liegen.
@@ -355,9 +357,29 @@ Texturen, kein Wind). Fehlende Felder bekommen den Standardwert.
   | `walk` | Modell beim Gehen; seine Schrittlänge (`Model::stride`) bestimmt das Tempo der Bilder | wie `model` |
   | `day` | geht in der Dämmerung heim und kommt morgens wieder; ohne `day` bleibt es nachts stehen | `false` |
 
-  Modelle blicken nach +Z. Häuser und Wasser meidet sie, andere Kulisse (Zäune!) nicht: Dort den Umkreis klein halten.
+  Modelle blicken nach +Z. Häuser, Wasser und [feste Kulisse](#boden-und-feste-kulisse) meidet sie. Mit einem Klang `voice.<Modell>` [redet sie](audio.md), solange sie unterwegs ist.
   Spielregeln, Gegner und Spielstand sehen sie nicht. Weiter als 170 m von der Kamera wird sie nicht gezeichnet.
 - Auf beiden wachsen keine Bäume und kein Gras. Der Player zeigt sie; in der 3D-Ansicht des Editors fehlen sie noch.
+
+### Boden und feste Kulisse
+
+```json
+"settle": 2,
+"pads": [{"x": 12, "z": -4, "radius": 3.4}]
+```
+
+- **Standplätze (`pads`):** Auf schrägem Boden versinkt Breites auf einer Seite und schwebt auf der anderen. Ein Standplatz macht den Boden im
+  Umkreis `radius` (1–40 m) eben, auf der mittleren Höhe, und läuft am Rand weich aus. Neben einer Straße nimmt er deren Höhe. Nah beieinander
+  liegende Plätze werden zu Terrassen. Das geschieht einmal beim Laden, also ohne Kosten im Spiel, und gilt für Bild, Wege und Physik zugleich.
+- **Höhe (`settle`):** Die Höhe einer Platzierung im Level muss dann nur ungefähr stimmen. Was absichtlich schwebt, liegt höher als dieser Wert.
+- **`ModelMesh::stand`** für Kulisse und `runtime::Prop`: `Upright` steht senkrecht, `Lean` legt sich an den Hang (Zaun, Hecke, Auto, höchstens
+  25 Grad), `Follow` steht senkrecht auf der Höhe unter seinem Fuß (Laterne neben ihrem Punkt).
+- **`ModelMesh::solid`** für Kulisse: `Mesh` nimmt die Wände (die Fläche mit Textur, sonst das erste Bild), `Box` den Kasten darum, gut für Zäune und
+  Autos mit Lücken, `No` lässt alle durch. Feste Kulisse gilt für NPCs, Helden, rollende Körper, Klicks und die Kamera. Der Player meldet beim
+  Laden `Solid scenery: N triangles`. Umhergehende Kulisse ist nie fest.
+
+Warum nicht alles als Körper der Physik? Türme und Zäune würden auf Schrägen kippen, rutschen und in jedem Bild rechnen. Fest stehende Dinge
+gehören in die Kollisionswelt; die Physik benutzt sie von dort, etwa wenn ein Fass gegen eine Hauswand rollt.
 
 Alles kommt aus FuhGlGraphics (`VegetationWind`, `AmbientLifeSystem`, `scatterGrass`,
 `makeFacadeTextures`); der Player verbindet es nur (`tools/player/living_landscape.hpp`):

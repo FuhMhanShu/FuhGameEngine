@@ -23,7 +23,8 @@ bool LevelLandscape::valid() const noexcept {
     const auto in = [](double value, double low, double high) { return std::isfinite(value) && value >= low && value <= high; };
     return fuhglgraphics::procedural::eraFromName(era.c_str(), parsed) && (climate == "zones" || climate == "temperate") && in(trees, 0, 20000) && in(bushes, 0, 20000) &&
            in(treeSpacing, 2, 50) && in(treeSize, 1, 4) && in(variants, 1, 16) && in(grass, 0, 200000) && in(clearRadius, 0, 50) &&
-           in(wind, 0, 30) && in(windDirection, -360, 360) && in(colour, 0.5, 2) && in(mood, 0, 1) && fields.size() <= 128 && paths.size() <= 128 && scenery.size() <= 1024 &&
+           in(wind, 0, 30) && in(windDirection, -360, 360) && in(colour, 0.5, 2) && in(mood, 0, 1) && in(settle, 0, 10) && pads.size() <= 1024 &&
+           std::all_of(pads.begin(), pads.end(), [&](const LevelPad& p) { return in(p.x, -50000, 50000) && in(p.z, -50000, 50000) && in(p.radius, 1, 40); }) && fields.size() <= 128 && paths.size() <= 128 && scenery.size() <= 1024 &&
            std::all_of(fields.begin(), fields.end(), [&](const LevelField& f) {
                return validCrop(f.crop) && in(f.x, -50000, 50000) && in(f.z, -50000, 50000) && in(f.width, 4, 200) && in(f.length, 4, 200) &&
                       in(f.turn, -360, 360) && in(f.seed, 0, 100000); }) &&
@@ -55,7 +56,17 @@ Json levelLandscapeJson(const LevelLandscape& l) {
     value.obj["life"] = life;
     if (l.colour != 1) value.obj["colour"] = numberValue(l.colour);
     if (l.mood != 0) value.obj["mood"] = numberValue(l.mood);
+    if (l.settle != 0) value.obj["settle"] = numberValue(l.settle);
     Json list; list.type = Json::Type::Array;
+    if (!l.pads.empty()) {
+        auto pads = list;
+        for (const auto& p : l.pads) {
+            Json item = objectValue();
+            for (const auto& [name, number] : {std::pair{"x", p.x}, {"z", p.z}, {"radius", p.radius}}) item.obj[name] = numberValue(number);
+            pads.arr.push_back(std::move(item));
+        }
+        value.obj["pads"] = std::move(pads);
+    }
     if (!l.fields.empty()) {
         auto fields = list;
         for (const auto& f : l.fields) {
@@ -132,7 +143,7 @@ bool parseLevelLandscape(const Json& value, LevelLandscape& output, std::string&
     LevelLandscape l;
     const std::map<std::string, int*> counts{{"trees", &l.trees}, {"bushes", &l.bushes}, {"variants", &l.variants}, {"grass", &l.grass}};
     const std::map<std::string, double*> numbers{{"treeSpacing", &l.treeSpacing}, {"treeSize", &l.treeSize}, {"clearRadius", &l.clearRadius},
-                                                 {"wind", &l.wind}, {"windDirection", &l.windDirection}, {"colour", &l.colour}, {"mood", &l.mood}};
+                                                 {"wind", &l.wind}, {"windDirection", &l.windDirection}, {"colour", &l.colour}, {"mood", &l.mood}, {"settle", &l.settle}};
     // One object of a list: `text` is its string member, all others are numbers.
     const auto read = [](const Json& item, const char* textName, std::string& text, const std::map<std::string, double*>& members) {
         if (!item.isObject()) return false;
@@ -189,6 +200,13 @@ bool parseLevelLandscape(const Json& value, LevelLandscape& output, std::string&
                 }
                 if (!read(plain, "model", s.model, {{"x", &s.x}, {"z", &s.z}, {"turn", &s.turn}, {"size", &s.size}, {"roam", &s.roam}, {"speed", &s.speed}})) return fail(error, "Landscape: invalid scenery");
                 l.scenery.push_back(std::move(s));
+            }
+        } else if (name == "pads" && member.isArray() && member.size() <= 1024) {
+            for (const auto& item : member.arr) {
+                LevelPad p;
+                std::string none;
+                if (!read(item, "", none, {{"x", &p.x}, {"z", &p.z}, {"radius", &p.radius}})) return fail(error, "Landscape: invalid pad");
+                l.pads.push_back(p);
             }
         } else if (name == "plants" && member.isArray() && member.size() <= 2048) {
             for (const auto& item : member.arr) {

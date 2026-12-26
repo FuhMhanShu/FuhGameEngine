@@ -367,6 +367,19 @@ das HUD als Leiste unten. `--pick view:NEIGUNG/DREHUNG/WINKEL` stellt den Blick 
 `PickTarget::marked = false` zeigt die Bodenscheibe nur bei Auswahl, `active = false` lässt Klicks daran vorbeigehen (etwa Bauplätze, während der Held gesteuert wird). `--pick ID` prüft den Klickweg ohne Fenster.
 Im Editor-Spieltest gilt dieselbe Kamera. Offen: Mehrfachauswahl, Touch.
 
+#### Kamera, die folgt
+
+`StrategyView::follow = true` hält die Kamera immer auf den `runtime::Hero` gerichtet, wie in einem Action-Rollenspiel
+(`runtime::FollowCamera`, `<fuhgame/runtime/follow_camera.hpp>`). Das Modul darf das Feld jederzeit umschalten: Bei `false` gleitet die Kamera zur
+freien Ansicht von vorher zurück.
+
+- **Abstand, Neigung, Bildwinkel:** `followDistance`, `followTilt`, `followFov` (26 m, 50°, 45°). Mausrad, rechte Maustaste, Q und E ändern sie für die Dauer.
+- **Hindernisse:** Verdeckt etwas die Figur, geht die Kamera weiter hinaus und steiler, dann zur Seite, etwa hinter einem Haus. Hilft nichts, kommt sie
+  nah heran. Zurück geht es erst, wenn die bessere Sicht 0,6 s hält. Baumkronen und hohe `Obstacle` zählen mit, für sie schwenkt sie aber nicht.
+- **Linke Maustaste halten:** Die Figur läuft dem Mauszeiger nach.
+- **Klick auf ein Haus:** Sie geht bis davor (`NavGrid::findPath` mit `closest`).
+- `--pick hero` nennt Ort der Figur, Abstand, Neigung und Stufe der Kamera. `look:` und `view:` halten die Kamera für Bilder fest.
+
 ## Grafikqualität im Player
 
 `--quality high` nutzt den Deferred-Renderer (Kaskaden- und Kontaktschatten, HBAO, Bloom, TAA,

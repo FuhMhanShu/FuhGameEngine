@@ -54,9 +54,10 @@ public:
     /// A* with diagonal steps, then straightened where the grid allows. The
     /// path runs from the cell of `from` to the cell of `to` (both snapped to
     /// the nearest walkable cell within 4 cells); false when there is none or
-    /// more than `maxExpanded` cells would be searched.
+    /// more than `maxExpanded` cells would be searched. With `closest` it ends at the cell nearest to
+    /// `to` that can be reached, e.g. in front of a house somebody clicked on.
     bool findPath(fuhgl::math::Vec3 from, fuhgl::math::Vec3 to, std::vector<fuhgl::math::Vec3>& path,
-                  std::size_t maxExpanded = 12000, bool friendly = false) const;
+                  std::size_t maxExpanded = 12000, bool friendly = false, bool closest = false) const;
 
     /// A turned box on the ground (X/Z half sizes, `turn` in radians around Y as for scene nodes)
     /// that closes its cells, grown by the body radius of build(). Replaces the one with this name.

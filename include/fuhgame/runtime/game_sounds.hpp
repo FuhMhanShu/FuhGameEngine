@@ -40,8 +40,11 @@ public:
     /// Decodes every file into `engine`, which must outlive this and be started.
     bool load(const std::filesystem::path& root, const project::AudioDefinition& audio, audio::AudioEngine& engine, std::string& error);
 
+    /// Somebody who is no NPC but may talk, e.g. scenery that strolls about. Heard only with a cue of his own.
+    struct Speaker { std::string model; fuhgl::math::Vec3 at{}; };
     struct Tick {
         const NpcAgents* npcs = nullptr;
+        const std::vector<Speaker>* speakers = nullptr; ///< in the same order every tick
         LocatePlacement locate;                    ///< position of a placement
         const std::vector<Shot>* shots = nullptr;  ///< of this tick
         const std::vector<Impact>* impacts = nullptr;
@@ -49,6 +52,8 @@ public:
     };
     /// The model of a spawned NPC, by its name: part of the names of its cues.
     void setModel(const std::string& npc, std::string model) { models_[npc] = std::move(model); }
+    /// Whether the document has a cue "voice.<model>" or "greet.<model>" of exactly this name.
+    bool talks(const std::string& model) const;
     /// Once per tick after the fight was carried out. The first call only looks around.
     void step(entity::Registry& registry, const Tick& tick, float seconds);
     /// The start screen's track, or back to the one of the module (`open` false).
@@ -86,6 +91,7 @@ private:
     std::map<std::uint64_t, Loop> rolling_;
     std::set<std::uint64_t> flying_;
     std::map<std::string, float> voices_;                       ///< seconds until the next one, by cue
+    std::vector<float> greeted_;                                ///< by speaker: seconds until he greets again
     std::map<std::string, std::size_t> played_;
     std::set<std::string> missing_;
     std::string track_, wanted_;

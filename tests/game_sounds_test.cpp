@@ -48,6 +48,33 @@ static void testDefinition() {
     CHECK(audio.cues.size() == 3); // unchanged by failures
 }
 
+static void testVoices(const fs::path& root) {
+    project::AudioDefinition audio;
+    std::string error;
+    CHECK(parse(R"({"version":1,"sounds":{"voice":{"files":["a.wav"],"every":1},"voice.folk":{"files":["a.wav","b.wav"],"every":1,"near":4,"far":30},"greet.folk":{"files":["b.wav"]}}})", audio, error));
+    const auto heard = [&](std::vector<runtime::GameSounds::Speaker> speakers, const char* cue, float seconds) {
+        audio::NullDevice device;
+        audio::AudioEngine engine;
+        CHECK(engine.start(&device));
+        runtime::GameSounds sounds;
+        CHECK(sounds.load(root, audio, engine, error) && sounds.talks("folk") && !sounds.talks("barn"));
+        entity::Registry registry;
+        runtime::Hero hero;
+        hero.placed = true;
+        registry.emplace<runtime::Hero>(registry.create(), hero);
+        runtime::GameSounds::Tick tick;
+        tick.speakers = &speakers;
+        for (int i = 0; i < int(seconds * 60.f); ++i) { sounds.step(registry, tick, 1.f / 60.f); engine.update(1.f / 60.f); }
+        const auto found = sounds.played().find(cue);
+        return found == sounds.played().end() ? std::size_t(0) : found->second;
+    };
+    const runtime::GameSounds::Speaker close{"folk", {6.f, 0.f, 0.f}}, distant{"folk", {60.f, 0.f, 0.f}}, barn{"barn", {1.f, 0.f, 0.f}};
+    const auto one = heard({close, distant, barn}, "voice.folk", 20.f), crowd = heard(std::vector<runtime::GameSounds::Speaker>(9, close), "voice.folk", 20.f);
+    CHECK(one > 10 && one < 35 && crowd > one * 2);
+    CHECK(heard({distant}, "voice.folk", 20.f) == 0 && heard({barn}, "voice", 20.f) == 0); // too far; scenery needs a voice of its own
+    CHECK(heard({close}, "greet.folk", 20.f) == 0 && heard({{"folk", {3.f, 0.f, 0.f}}}, "greet.folk", 20.f) == 1);
+}
+
 static void testLevel(const fs::path& root) {
     project::AudioDefinition audio;
     std::string error;
@@ -229,6 +256,7 @@ int main() {
     writeWav(root / "b.wav", 660.f);
     testDefinition();
     testLevel(root);
+    testVoices(root);
     testProject(root);
     testMixing();
     testRealDevice();

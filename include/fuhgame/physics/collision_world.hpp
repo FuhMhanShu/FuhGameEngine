@@ -44,6 +44,9 @@ public:
     /// A one-chunk safety ring covers meshes assigned by placement/centroid
     /// which extend over a chunk boundary. Missing data blocks horizontal motion.
     bool chunksReady(float x, float z, float radius) const noexcept;
+    /// A mesh that is always there whatever chunks are loaded, e.g. scenery. Listed among the
+    /// resident chunks at the coordinate {-1, -1 - n}, so queries and rigid bodies see it. After configureChunks().
+    bool addMesh(TriangleBvh&& collider);
     /// Closest triangle hit, independent of terrain and static boxes.
     bool raycastMeshes(fuhgl::math::Vec3 start, fuhgl::math::Vec3 end, RayHit& hit,
                        LayerMask mask, float minAbsNormalY = 0.f) const noexcept;

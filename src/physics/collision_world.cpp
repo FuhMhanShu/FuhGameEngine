@@ -135,6 +135,14 @@ bool CollisionWorld::activateChunk(fuhglgraphics::world::ChunkCoord coord, Trian
     return true;
 }
 
+bool CollisionWorld::addMesh(TriangleBvh&& collider) {
+    if (nextChunkRevision_ == std::numeric_limits<std::uint64_t>::max()) return false;
+    fuhglgraphics::world::ChunkCoord coord{-1, -1};
+    while (chunks_.find(coord) != chunks_.end()) --coord.z;
+    chunks_.emplace(coord, ResidentChunk{std::move(collider), nextChunkRevision_++});
+    return true;
+}
+
 bool CollisionWorld::deactivateChunk(fuhglgraphics::world::ChunkCoord coord) noexcept {
     return chunks_.erase(coord) != 0;
 }

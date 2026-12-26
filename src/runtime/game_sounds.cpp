@@ -15,6 +15,8 @@ using fuhgl::math::Vec3;
 
 constexpr float kStep = 1.3f;       // metres a hero walks between two steps
 constexpr float kBlowPause = 1.1f;  // seconds between two blows of an NPC against an obstacle
+constexpr float kGreetNear = 4.f, kGreetPause = 25.f; // metres from the hero, seconds until the same one greets again
+constexpr std::size_t kClosest = 4; // so many of the nearest take turns
 
 audio::Bus busOf(const std::string& name) {
     return name == "music" ? audio::Bus::Music : name == "voice" ? audio::Bus::Voice
@@ -89,6 +91,10 @@ bool GameSounds::load(const std::filesystem::path& root, const project::AudioDef
     engine_ = &engine;
     error.clear();
     return true;
+}
+
+bool GameSounds::talks(const std::string& model) const {
+    return audio_.cues.count(named("voice", model)) || audio_.cues.count(named("greet", model));
 }
 
 bool GameSounds::play(const std::string& name, const std::optional<Vec3>& at) {
@@ -268,13 +274,38 @@ void GameSounds::step(entity::Registry& registry, const Tick& tick, float second
         if (wait > 0.f) continue;
         const float every = float(audio_.cues.at(cue).every);
         wait = every * (0.6f + 0.8f * float(random() % 1000) / 1000.f);
-        std::vector<Vec3> speakers;
+        std::vector<std::pair<float, Vec3>> near; // who can be heard, the nearest first
+        const auto add = [&](const Vec3& at) {
+            if (const float away = distance(at, ear_); away < float(audio_.cues.at(cue).farthest)) near.emplace_back(away, at);
+        };
         for (const auto i : living) {
             std::string found;
             const auto& agent = tick.npcs->agent(i);
-            if (project::findCue(audio_, named("voice", modelOf(agent.placement)), &found) && found == cue) speakers.push_back(agent.feet);
+            if (project::findCue(audio_, named("voice", modelOf(agent.placement)), &found) && found == cue) add(agent.feet);
         }
-        if (!speakers.empty()) play(cue, speakers[random() % speakers.size()]);
+        if (tick.speakers)
+            for (const auto& speaker : *tick.speakers)
+                if (named("voice", speaker.model) == cue) add(speaker.at);
+        if (near.empty()) continue;
+        const std::size_t few = std::min(kClosest, near.size());
+        std::partial_sort(near.begin(), near.begin() + std::ptrdiff_t(few), near.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        play(cue, near[random() % few].second);
+        wait /= std::min(4.f, std::sqrt(float(near.size()))); // a crowd is never quiet
+    }
+
+    // Who strolls about says hello to the hero.
+    if (tick.speakers) {
+        greeted_.resize(tick.speakers->size(), 0.f);
+        for (auto& wait : greeted_) wait -= seconds;
+        registry.each<Hero>([&](entity::Entity, Hero& hero) {
+            if (!hero.placed || hero.health <= 0.f) return;
+            for (std::size_t i = 0; i < greeted_.size(); ++i) {
+                const auto& speaker = (*tick.speakers)[i];
+                if (greeted_[i] > 0.f || distance(speaker.at, hero.feet) > kGreetNear || !audio_.cues.count(named("greet", speaker.model))) continue;
+                play(named("greet", speaker.model), speaker.at);
+                greeted_[i] = kGreetPause;
+            }
+        });
     }
 
     if (!over_) registry.each<Music>([&](entity::Entity, Music& chosen) { wanted_ = chosen.track; });
