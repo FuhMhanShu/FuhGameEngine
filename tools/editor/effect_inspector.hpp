@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <string>
 #include <utility>
 
@@ -90,18 +91,23 @@ inline Json curveKey(double progress, double factor) {
     return key;
 }
 
-/// Resolve the only supported envelope for the selected layer. The kind,
-/// not a caller-provided field name, determines the resulting patch.
-inline const char* curveField(const Json& layer) {
+/// Typed selection: layer time drives intensity/emission, while the
+/// particle-age size curve changes each individual billboard.
+enum class CurveTarget { LayerTime, ParticleSize };
+
+/// Resolve the supported envelope by layer kind and typed selection, never
+/// by an arbitrary caller-provided JSON field name.
+inline const char* curveField(const Json& layer, CurveTarget target = CurveTarget::LayerTime) {
     const auto& kind = layer.at("kind").str;
+    if (target == CurveTarget::ParticleSize) return kind == "particles" ? "sizeOverLife" : nullptr;
     if (kind == "light") return "intensityCurve";
     if (kind == "particles") return "emissionCurve";
     return nullptr;
 }
 
-inline Json curvePoints(const Json& layer) {
+inline Json curvePoints(const Json& layer, CurveTarget target = CurveTarget::LayerTime) {
     Json points; points.type = Json::Type::Array;
-    const auto* field = curveField(layer);
+    const auto* field = curveField(layer,target);
     if (!field) return points;
     const auto& authored = layer.at(field);
     if (authored.isArray() && !authored.arr.empty()) return authored;
@@ -109,34 +115,37 @@ inline Json curvePoints(const Json& layer) {
     return points;
 }
 
-inline Json curvePatch(const Json& layer, Json points) {
+inline Json curvePatch(const Json& layer, Json points, CurveTarget target = CurveTarget::LayerTime) {
     Json changes; changes.type = Json::Type::Object;
-    if (const auto* field = curveField(layer)) changes.obj[field] = std::move(points);
+    if (const auto* field = curveField(layer,target)) changes.obj[field] = std::move(points);
     return changes;
 }
 
-/// A beginner preset per layer type: a light pulse or a delayed rise in
-/// particle births. Both use the same normalized envelope as hand edits.
-inline Json presetCurvePatch(const Json& layer) {
+/// Beginner presets: light pulse, delayed particle births, or shrinking
+/// particles. All share the normalized envelope and validated patch path.
+inline Json presetCurvePatch(const Json& layer, CurveTarget target = CurveTarget::LayerTime) {
     Json points; points.type = Json::Type::Array;
-    if (layer.at("kind").str == "particles")
+    if (target == CurveTarget::ParticleSize)
+        points.arr = {curveKey(0,1),curveKey(.5,.5),curveKey(1,0)};
+    else if (layer.at("kind").str == "particles")
         points.arr = {curveKey(0,0),curveKey(.25,0),curveKey(.5,1),curveKey(1,1)};
     else if (layer.at("kind").str == "light")
         points.arr = {curveKey(0,0),curveKey(.5,1),curveKey(1,0)};
-    return curvePatch(layer,std::move(points));
+    return curvePatch(layer,std::move(points),target);
 }
 
-inline Json constantCurvePatch(const Json& layer) {
+inline Json constantCurvePatch(const Json& layer, CurveTarget target = CurveTarget::LayerTime) {
     Json points; points.type = Json::Type::Array;
-    return curvePatch(layer,std::move(points));
+    return curvePatch(layer,std::move(points),target);
 }
 
 /// Convert one key atomically. Keep exact, unchanged JSON coordinates and
 /// fixed endpoint times; the shared EffectDraft validates bounds and order.
 inline bool curvePointPatch(const Json& layer, std::size_t selected,
                                  const std::array<std::string,2>& displayed,
-                                 const std::array<std::string,2>& edited, Json& output) {
-    auto points = curvePoints(layer);
+                                 const std::array<std::string,2>& edited, Json& output,
+                                 CurveTarget target = CurveTarget::LayerTime) {
+    auto points = curvePoints(layer,target);
     if (selected >= points.arr.size()) return false;
     auto& point = points.arr[selected];
     if (point.arr.size() != 2) return false;
@@ -151,7 +160,7 @@ inline bool curvePointPatch(const Json& layer, std::size_t selected,
         point.arr[coordinate] = std::move(number);
         changed = true;
     }
-    if (changed) output = curvePatch(layer,std::move(points));
+    if (changed) output = curvePatch(layer,std::move(points),target);
     else { output = {}; output.type = Json::Type::Object; }
     return true;
 }
@@ -160,8 +169,9 @@ inline bool curvePointPatch(const Json& layer, std::size_t selected,
 /// selected). Midpoint interpolation preserves the existing curve exactly
 /// in real arithmetic; reject adjacent doubles without an interior value.
 inline bool insertCurvePoint(const Json& layer, std::size_t selected,
-                                  Json& output, std::size_t& inserted) {
-    auto points = curvePoints(layer);
+                                  Json& output, std::size_t& inserted,
+                                  CurveTarget target = CurveTarget::LayerTime) {
+    auto points = curvePoints(layer,target);
     if (points.arr.size() < 2 || selected >= points.arr.size() ||
         points.arr.size() >= fuhgame::project::EffectLayer::maxCurveKeys) return false;
     const std::size_t left = std::min(selected,points.arr.size()-2);
@@ -169,22 +179,32 @@ inline bool insertCurvePoint(const Json& layer, std::size_t selected,
     const auto& second = points.arr[left+1];
     const double progress = first[0].number + (second[0].number-first[0].number)*.5;
     if (!(first[0].number < progress && progress < second[0].number)) return false;
+    if (target == CurveTarget::ParticleSize) {
+        // If the midpoint cannot be represented between the two shader
+        // float times, do not move the selection to a nonexistent key.
+        const float leftTime=static_cast<float>(first[0].number);
+        const float middleTime=static_cast<float>(progress);
+        const float rightTime=static_cast<float>(second[0].number);
+        if (middleTime-leftTime < std::numeric_limits<float>::min() ||
+            rightTime-middleTime < std::numeric_limits<float>::min()) return false;
+    }
     // Use the rounded representable position, not an assumed exact half.
     const double fraction = (progress-first[0].number)/(second[0].number-first[0].number);
     const double factor = std::clamp(first[1].number+fraction*(second[1].number-first[1].number),0.0,1.0);
     points.arr.insert(points.arr.begin()+left+1,curveKey(progress,factor));
-    output = curvePatch(layer,std::move(points));
+    output = curvePatch(layer,std::move(points),target);
     inserted = left+1;
     return true;
 }
 
 /// The two endpoint keys are mandatory. Removing an interior key reconnects
 /// its neighbors linearly, with all remaining coordinates unchanged.
-inline bool removeCurvePoint(const Json& layer, std::size_t selected, Json& output) {
-    auto points = curvePoints(layer);
+inline bool removeCurvePoint(const Json& layer, std::size_t selected, Json& output,
+                             CurveTarget target = CurveTarget::LayerTime) {
+    auto points = curvePoints(layer,target);
     if (selected == 0 || selected >= points.arr.size() || selected+1 == points.arr.size()) return false;
     points.arr.erase(points.arr.begin()+selected);
-    output = curvePatch(layer,std::move(points));
+    output = curvePatch(layer,std::move(points),target);
     return true;
 }
 

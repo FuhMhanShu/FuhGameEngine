@@ -103,6 +103,29 @@ int main() {
     CHECK(constantCurvePatch(layer).size()==1 && constantCurvePatch(layer).at("emissionCurve").isArray() &&
           constantCurvePatch(layer).at("emissionCurve").arr.empty());
     CHECK(!insertCurvePoint(mesh,0,patch,inserted) && !removeCurvePoint(mesh,1,patch));
+    const auto sizeTarget=CurveTarget::ParticleSize;
+    CHECK(std::string(curveField(layer,sizeTarget))=="sizeOverLife");
+    CHECK(!curveField(light,sizeTarget) && curvePoints(light,sizeTarget).arr.empty());
+    CHECK(presetCurvePatch(light,sizeTarget).obj.empty() && constantCurvePatch(light,sizeTarget).obj.empty());
+    CHECK(io::writeJson(curvePoints(layer,sizeTarget),0)=="[[0,1],[1,1]]");
+    CHECK(curvePointPatch(layer,0,{"0","1"},{"0","1"},patch,sizeTarget) && patch.obj.empty());
+    const auto shrinking=presetCurvePatch(layer,sizeTarget);
+    CHECK(shrinking.size()==1 && io::writeJson(shrinking.at("sizeOverLife"),0)=="[[0,1],[0.5,0.5],[1,0]]");
+    layer.obj["sizeOverLife"]=shrinking.at("sizeOverLife");
+    CHECK(insertCurvePoint(layer,1,patch,inserted,sizeTarget) && inserted==2 &&
+          patch.size()==1 && patch.at("sizeOverLife")[2][0].number==.75 &&
+          patch.at("sizeOverLife")[2][1].number==.25);
+    layer.obj["sizeOverLife"]=patch.at("sizeOverLife");
+    CHECK(curvePointPatch(layer,2,{"0.75","0.25"},{"0.75","0.125"},patch,sizeTarget) &&
+          patch.size()==1 && patch.at("sizeOverLife")[2][1].number==.125);
+    layer.obj["sizeOverLife"]=patch.at("sizeOverLife");
+    CHECK(removeCurvePoint(layer,2,patch,sizeTarget) && io::writeJson(patch,0)==io::writeJson(shrinking,0));
+    CHECK(constantCurvePatch(layer,sizeTarget).size()==1 &&
+          constantCurvePatch(layer,sizeTarget).at("sizeOverLife").isArray() &&
+          constantCurvePatch(layer,sizeTarget).at("sizeOverLife").arr.empty());
+    Json adjacent;
+    CHECK(io::parseJson(R"({"kind":"particles","sizeOverLife":[[0,1],[0.5,1],[0.5000000596046448,0],[1,0]]})",adjacent));
+    CHECK(!insertCurvePoint(adjacent,1,patch,inserted,sizeTarget));
     std::cout << "Effect inspector numeric, palette, time and curve patches: " << (failures ? "failed" : "passed") << '\n';
     return failures ? 1 : 0;
 }

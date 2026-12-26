@@ -99,6 +99,19 @@ int main() {
     CHECK(call("effect_redo") && *draft.definition() == curvedParticle);
     CHECK(call("effect_patch_layer", R"({"layer":"particles","changes":{"emissionCurve":[]}})") &&
           *draft.definition() == constantLight);
+    CHECK(call("effect_patch_layer", R"({"layer":"particles","changes":{"sizeOverLife":[[0,1],[0.5,0.25],[1,0]]}})"));
+    const auto sizedParticle = *draft.definition();
+    CHECK(sizedParticle.layers[0].sizeOverLife.size() == 3 && !sizedParticle.layers[0].emitter &&
+          sizedParticle.layers[0].emissionCurve.empty());
+    CHECK(!call("effect_patch_layer", R"({"layer":"extra","changes":{"sizeOverLife":[]}})") &&
+          *draft.definition() == sizedParticle);
+    CHECK(!call("effect_patch_layer", R"({"layer":"particles","changes":{"sizeOverLife":[[0,1],[0.5,1],[0.5000000000000001,0],[1,0]]}})") &&
+          *draft.definition() == sizedParticle);
+    CHECK(call("effect_undo") && *draft.definition() == constantLight);
+    CHECK(call("effect_patch_layer", R"({"layer":"particles","changes":{"sizeOverLife":[]}})") && reply.at("canRedo").asBool());
+    CHECK(call("effect_redo") && *draft.definition() == sizedParticle);
+    CHECK(call("effect_patch_layer", R"({"layer":"particles","changes":{"sizeOverLife":[]}})") &&
+          *draft.definition() == constantLight);
     // Actual GUI adapter output goes through the same authoritative draft
     // transaction; no independent recipe or validation path exists in the UI.
     const auto patchCurve = [&](const Json& changes) {
@@ -145,6 +158,23 @@ int main() {
           patchEmission(curveChanges) && *draft.definition()==rising);
     CHECK(call("effect_undo") && *draft.definition()==editedEmission);
     CHECK(call("effect_redo") && *draft.definition()==rising);
+    const auto sizeTarget=editor_effect::CurveTarget::ParticleSize;
+    CHECK(patchEmission(editor_effect::presetCurvePatch(particleSnapshot(),sizeTarget)));
+    const auto shrinking=*draft.definition();
+    CHECK(shrinking.layers[0].sizeOverLife.size()==3 &&
+          shrinking.layers[0].emissionCurve==rising.layers[0].emissionCurve &&
+          shrinking.layers[1]==rising.layers[1]);
+    CHECK(editor_effect::insertCurvePoint(particleSnapshot(),1,curveChanges,selectedPoint,sizeTarget) &&
+          selectedPoint==2 && patchEmission(curveChanges));
+    CHECK(editor_effect::curvePointPatch(particleSnapshot(),2,{"0.75","0.25"},{"0.75","0.125"},
+          curveChanges,sizeTarget) && patchEmission(curveChanges));
+    const auto sizedDraft=*draft.definition();
+    CHECK(sizedDraft.layers[0].sizeOverLife[2].factor==.125 &&
+          sizedDraft.layers[0].emissionCurve==rising.layers[0].emissionCurve);
+    CHECK(call("effect_undo") && draft.definition()->layers[0].sizeOverLife[2].factor==.25);
+    CHECK(call("effect_redo") && *draft.definition()==sizedDraft);
+    CHECK(patchEmission(editor_effect::constantCurvePatch(particleSnapshot(),sizeTarget)) &&
+          *draft.definition()==rising);
     CHECK(patchEmission(editor_effect::constantCurvePatch(particleSnapshot())) && *draft.definition()==constantLight);
     CHECK(call("effect_move_layer", R"({"layer":"extra","index":0})") &&
           layerIds() == (std::vector<std::string>{"extra","particles"}));

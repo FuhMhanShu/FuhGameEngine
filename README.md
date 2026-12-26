@@ -53,6 +53,9 @@ Im Editor hilft dir jederzeit der Knopf **Hilfe** oben rechts.
 | [37](docs/tutorials/37-effekt-vorschau.md) | Effekte live ausprobieren |
 | [38](docs/tutorials/38-effekt-zeitachse.md) | Effekte in Phasen aufteilen |
 | [39](docs/tutorials/39-effekt-scrubbing.md) | Zu einer Effektphase springen |
+| [40](docs/tutorials/40-lichtkurven.md) | Licht sanft pulsieren lassen |
+| [41](docs/tutorials/41-emissionskurven.md) | Funken langsam ansteigen lassen |
+| [42](docs/tutorials/42-partikelgroesse.md) | Funken über ihre Lebenszeit schrumpfen lassen |
 | [Glossar](docs/tutorials/glossar.md) | Was bedeutet welches Wort? |
 
 Alle Seiten im Überblick: [Dokumentation](docs/README.md).

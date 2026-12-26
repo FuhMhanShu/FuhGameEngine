@@ -276,6 +276,52 @@ void emissionCurveChecks() {
     CHECK(pool.advance(0.125)); checkRate(160);
 }
 
+void sizeOverLifeChecks() {
+    EffectPool pool;
+    auto curved = recipe(true);
+    auto& particle = curved.layers[0];
+    particle.start = 0.125; particle.end = 0.625;
+    particle.sizeOverLife = {{0, 1}, {0.5, 0.25}, {1, 0}};
+    particle.emissionCurve = {{0, 0}, {0.5, 1}, {1, 0}};
+    std::string error;
+    EffectHandle handle;
+    CHECK(pool.registerRecipe("size-curve", curved, error) && pool.start("size-curve", {}, handle, error));
+    const auto checkCurve = [&](float expectedRate) {
+        std::size_t count = 0;
+        pool.forEachActiveLayer([&](const EffectLayerView& view) {
+            if (view.layerIndex != 0) return;
+            fuhglgraphics::particles::EmitterConfig config;
+            CHECK(effectEmitterConfig(view, config));
+            CHECK(config.sizeOverLife.size() == 3 && config.sizeOverLife.sample(0.f) == 1.f &&
+                  config.sizeOverLife.sample(.25f) == .625f && config.sizeOverLife.sample(.5f) == .25f &&
+                  config.sizeOverLife.sample(1.f) == 0.f);
+            CHECK(config.rate == expectedRate && config.alpha == 0.5f && config.color.y == 0.25f);
+            // Deleting the size envelope must preserve all existing emitter controls.
+            auto uncurvedLayer = *view.layer;
+            uncurvedLayer.sizeOverLife.clear();
+            auto uncurvedView = view;
+            uncurvedView.layer = &uncurvedLayer;
+            fuhglgraphics::particles::EmitterConfig uncurved;
+            CHECK(effectEmitterConfig(uncurvedView, uncurved) && uncurved.sizeOverLife.size() == 0 &&
+                  uncurved.sizeOverLife.sample(.25f) == 1.f && uncurved.rate == config.rate &&
+                  uncurved.size == config.size && uncurved.grow == config.grow && uncurved.seed == config.seed);
+            // Invalid direct descriptors cannot silently clear the output.
+            uncurvedLayer.sizeOverLife = {{0,1},{0.5,1},{0.5000000000000001,0},{1,0}};
+            CHECK(!effectEmitterConfig(uncurvedView, config) && config.sizeOverLife.size() == 3 &&
+                  config.sizeOverLife.sample(.5f) == .25f && config.rate == expectedRate);
+            ++count;
+        });
+        CHECK(count == 1);
+    };
+    CHECK(pool.advance(0.125)); checkCurve(0);
+    CHECK(pool.advance(0.125)); checkCurve(80);
+    CHECK(pool.advance(0.125)); checkCurve(160);
+    CHECK(pool.advance(0.125)); checkCurve(80);
+    CHECK(pool.advance(0.875)); checkCurve(160);
+    pool.clear();
+    CHECK(pool.start("size-curve", {}, handle, error) && pool.advance(0.375)); checkCurve(160);
+}
+
 void unavailableRendererChecks() {
     // No context is created in the unit executable. Presentation failure
     // must not change logical lifetime, handles, or the renderer slot cap.
@@ -329,6 +375,7 @@ int main() {
     renderBridgeChecks();
     lightCurveChecks();
     emissionCurveChecks();
+    sizeOverLifeChecks();
     catalogChecks();
     unavailableRendererChecks();
     if (failures) std::fprintf(stderr, "%d check(s) failed\n", failures);

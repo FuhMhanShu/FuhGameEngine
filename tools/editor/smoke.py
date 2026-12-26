@@ -52,7 +52,8 @@ def capture(name, commands, extra=(), expect=None, folder=None, size=(1120, 720)
         args += ["--console", command]
     result = subprocess.run(args, check=True, timeout=60, capture_output=True, text=True)
     print(result.stdout, end="")
-    assert expect is None or expect in result.stdout, f"{name}: missing {expect!r}"
+    for requirement in (() if expect is None else (expect,) if isinstance(expect, str) else expect):
+        assert requirement in result.stdout, f"{name}: missing {requirement!r}"
     edits = [json.loads(line.split(": ", 1)[1]) for line in result.stdout.splitlines()
              if line.startswith("OK level_set_transform: ")]
     if collider_edits is not None:
@@ -556,6 +557,55 @@ assert (emission_ui_project / "project.json").read_bytes() == emission_ui_manife
 assert (emission_ui_project / "levels/workshop.json").read_bytes() == vfx_authored
 assert (vfx_project / "effects/embers.vfx.json").read_bytes() == emission_ui_original
 print("VFX emission curve page: native edits, rejection, undo/redo, seek pixels and stored Player passed")
+
+# C.3.5: size over individual particle age uses the same native curve
+# page, but the same seek time must now render different billboard sizes.
+# Both previews isolate particles and use the same emission and simulation.
+size_ui_project = destination / "vfx-size-ui-demo"
+if size_ui_project.exists():
+    shutil.rmtree(size_ui_project)
+shutil.copytree(vfx_project, size_ui_project)
+size_ui_recipe = size_ui_project / "effects/embers.vfx.json"
+size_ui_original = size_ui_recipe.read_bytes()
+size_ui_manifest = (size_ui_project / "project.json").read_bytes()
+size_ui_page = ["--click", "Effekte", "--effect-layer", "sparks", "--click", "Größenkurve"]
+size_ui_edits = [
+    "--click", "Schrumpfen", "--click", "Konstant", "--click", "Effekt zurück",
+    "--click", "Nächster Punkt", "--click", "Punkt hinzufügen",
+    "--effect-curve", "progress", "0.5", "--click", "Punkt übernehmen",
+    "--effect-curve", "progress", "0.75", "--effect-curve", "factor", "0.125",
+    "--click", "Punkt übernehmen", "--click", "Punkt entfernen",
+    "--click", "Effekt zurück", "--click", "Effekt wiederholen", "--click", "Effekt zurück",
+    "--click", "Nächster Punkt"]
+size_ui_particle_only = ['effect_open {"asset":"embers"}', 'effect_remove_layer {"layer":"glow"}']
+size_ui_preview = ["--click", "Vorschau starten", "--click", "Vorschau Pause",
+                   "--effect-curve", "seek", "1", "--click", "Springen (s)"]
+size_ui_full = capture("vfx-size-ui-full", size_ui_particle_only,
+    size_ui_page + size_ui_preview, expect="OK effect_preview_seek",
+    folder=size_ui_project, size=(1120,1000))
+assert size_ui_recipe.read_bytes() == size_ui_original
+size_ui_shrink = capture("vfx-size-ui-shrink", size_ui_particle_only,
+    size_ui_page + size_ui_edits + size_ui_preview, expect=("ERROR effect_patch_layer", "OK effect_preview_seek"),
+    folder=size_ui_project, size=(1120,1000))
+assert len(size_ui_full) == len(size_ui_shrink) and sum(a != b for a,b in zip(size_ui_full,size_ui_shrink)) > 300
+assert size_ui_recipe.read_bytes() == size_ui_original
+capture("vfx-size-ui-save", ['effect_open {"asset":"embers"}'],
+    size_ui_page + size_ui_edits + ["--click", "Effekt speichern"],
+    expect="OK effect_save", folder=size_ui_project, size=(1120,1000))
+expected_size_ui = json.loads(size_ui_original)
+expected_size_ui["layers"][0]["sizeOverLife"] = [[0,1],[0.5,0.5],[0.75,0.125],[1,0]]
+assert json.loads(size_ui_recipe.read_bytes()) == expected_size_ui, "Size page changed unrelated recipe fields"
+capture("vfx-size-ui-reopen", ['effect_open {"asset":"embers"}'], size_ui_page,
+    folder=size_ui_project, size=(1120,1000))
+assert json.loads(size_ui_recipe.read_bytes()) == expected_size_ui
+size_ui_pixels, size_ui_log = capture_player("vfx-size-ui-player",
+    ["--effect-replay","--effect","embers","-1.6","0.55","-5","--effect","magic","1.6","0.55","-5"],size_ui_project)
+assert "VFX: 2 particle systems, 2 transient lights, 0 failed systems" in size_ui_log
+assert len(size_ui_pixels) == len(player_reused) and sum(a != b for a,b in zip(size_ui_pixels,player_reused)) > 300
+assert (size_ui_project / "project.json").read_bytes() == size_ui_manifest
+assert (size_ui_project / "levels/workshop.json").read_bytes() == vfx_authored
+assert (vfx_project / "effects/embers.vfx.json").read_bytes() == size_ui_original
+print("VFX size over life: native edits, equal-time preview, history and stored Player pixels passed")
 
 vfx_specialized = capture("vfx-emitter-editor",
                           ['game_play',
