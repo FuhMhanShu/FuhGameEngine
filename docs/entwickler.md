@@ -115,7 +115,8 @@ des Levels (Gelände, Wasser, Straßen, Gebäude aus OpenStreetMap) mit `project
 Die Figur startet auf der nächsten Straße beim Platzierungspunkt mit der ID `spawn` (sonst bei
 der Weltmitte). Steuerung wie in der begehbaren Seed-Welt. Kollision und Darstellung kommen aus
 denselben gestreamten Chunks (`physics::StreamedScene`, etwa 128 m pro Chunk). Fernes Gelände wird
-gröber gezeichnet, `--object-lod 2|3` vereinfacht auch Gebäude und Pflanzen ([LOD](concepts/lod.md)).
+gröber gezeichnet, `--object-lod 2|3` vereinfacht auch Gebäude und Pflanzen ([LOD](concepts/lod.md)). Unter OpenGL 3.3, etwa auf dem
+Raspberry Pi 5, ist `3` der Standard; `--object-lod 1` schaltet es ab.
 Mit Strategiekamera (`runtime::StrategyView`) lädt zusätzlich das Gelände um den Punkt, auf den sie
 schaut. Die Umgebung der Figur bleibt geladen, der Speicherbedarf steigt dadurch bis aufs Doppelte.
 
@@ -278,7 +279,7 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
 - **Bild auf schwächeren Geräten:** Die Stufe „high“ läuft ab OpenGL 3.3, auch mit nur 16 Texturen je Shader (macOS). Dauern 40 Bilder im Mittel
   länger als 24 ms (unter etwa 42 Bilder je Sekunde), spart der Player von selbst: kleinere Schatten, weniger Lampen, zuletzt weniger
   Bildpunkte. Hilft auch die letzte Stufe nicht, bremst der Prozessor; dann kehrt er zum vollen Bild zurück. `--savings 0…3` setzt die
-  Anfangsstufe. „standard“ zeigt nachts höchstens die zehn nächsten Lampen.
+  Anfangsstufe. „standard“ zeigt nachts höchstens die zehn nächsten Lampen, unter OpenGL 3.3 die drei nächsten, und zeichnet von vorn nach hinten, weil es jeden Bildpunkt sofort beleuchtet.
 - **Hochauflösende Bildschirme (Retina, 4K):** Die 3D-Szene hat höchstens 2,3 Millionen Bildpunkte (etwas mehr als Full HD) und wird auf das
   Fenster vergrößert, das HUD bleibt scharf. `--megapixels ZAHL` ändert die Grenze, `0` schaltet sie ab. Sie gilt auch im Benchmark.
 - **Weniger Zeichenaufrufe:** Benachbarte Häuser mit gleicher Oberfläche werden je Kachel von 40 m zu einem Mesh (`joinHouses`). Schatten
