@@ -618,6 +618,51 @@ void NpcAgents::slow(const std::string& placement, float share, float seconds) {
         }
 }
 
+void NpcAgents::setAura(std::size_t index, float radius, float speed, float strength, float armour) {
+    auto& agent = agents_.at(index);
+    agent.auraRadius = std::max(0.f, radius);
+    agent.auraSpeed = std::max(1.f, speed);
+    agent.auraStrength = std::max(1.f, strength);
+    agent.auraArmour = std::clamp(armour, 0.f, 0.9f);
+}
+
+void NpcAgents::spreadAuras() {
+    bool any = false;
+    for (auto& agent : agents_) {
+        agent.hurried = agent.spurred = 1.f;
+        agent.guarded = 0.f;
+        any = any || (agent.auraRadius > 0.f && !agent.removed && !agent.defeated);
+    }
+    if (!any) return;
+    for (const auto& giver : agents_) {
+        if (giver.auraRadius <= 0.f || giver.removed || giver.defeated) continue;
+        for (auto& agent : agents_) {
+            if (&agent == &giver || agent.removed || agent.defeated || flatDistance(agent.feet, giver.feet) > giver.auraRadius) continue;
+            agent.hurried = std::max(agent.hurried, giver.auraSpeed);
+            agent.spurred = std::max(agent.spurred, giver.auraStrength);
+            agent.guarded = std::max(agent.guarded, giver.auraArmour);
+        }
+    }
+}
+
+bool NpcAgents::ignite(std::size_t index, float seconds, float damage, float spread, int fuel, const std::string& model) {
+    auto& agent = agents_.at(index);
+    if (agent.removed || agent.defeated || agent.health <= 0.f || seconds <= 0.f) return false;
+    if (agent.burnLeft <= 0.f) agent.burnAge = 0.f;
+    agent.burnLeft = std::max(agent.burnLeft, seconds);
+    agent.burnDamage = std::max(agent.burnAge > 0.f ? agent.burnDamage : 0.f, damage);
+    agent.burnSpread = spread;
+    agent.burnFuel = std::max(agent.burnAge > 0.f ? agent.burnFuel : 0, fuel);
+    agent.burnModel = model;
+    return true;
+}
+
+void NpcAgents::cool(std::size_t index, float seconds) {
+    auto& agent = agents_.at(index);
+    agent.burnLeft = std::max(0.f, agent.burnLeft - seconds);
+    agent.burnAge += seconds;
+}
+
 void NpcAgents::shove(const std::string& placement, Vec3 way) {
     for (auto& agent : agents_)
         if (!agent.removed && !agent.defeated && agent.placement == placement) {
@@ -645,7 +690,7 @@ void NpcAgents::halt(std::size_t index, Vec3 towards) {
 Vec3 NpcAgents::ahead(std::size_t index, float seconds) const {
     const auto& agent = agents_.at(index);
     Vec3 at = agent.feet;
-    float budget = agent.striking || agent.halted ? 0.f : float(agent.npc.speed) * agent.pace * (agent.slowLeft > 0.f ? 1.f - agent.slowed : 1.f) * seconds;
+    float budget = agent.striking || agent.halted ? 0.f : float(agent.npc.speed) * agent.pace * agent.hurried * (agent.slowLeft > 0.f ? 1.f - agent.slowed : 1.f) * seconds;
     for (std::size_t i = agent.next; budget > 0.f && i < agent.path.size(); ++i) {
         const float step = flatDistance(at, agent.path[i]);
         if (step > budget) return at + (agent.path[i] - at) * (budget / step);
@@ -658,7 +703,7 @@ Vec3 NpcAgents::ahead(std::size_t index, float seconds) const {
 bool NpcAgents::damage(const std::string& placement, float amount) {
     for (auto& agent : agents_)
         if (!agent.removed && !agent.defeated && agent.placement == placement && agent.health > 0.f) {
-            agent.health -= amount;
+            agent.health -= amount * (1.f - agent.guarded);
             agent.defeated = agent.health <= 0.f;
             return agent.defeated;
         }
@@ -750,7 +795,7 @@ bool NpcAgents::walk(Agent& agent, const physics::CollisionWorld& collision, Vec
     if (agent.path.empty()) return false;
     if (agent.queued > 0) return true;
     if (!agent.block.empty()) stop = 0.f; // the last point is the place at the wall, not the goal
-    float budget = float(agent.npc.speed) * agent.pace * (agent.slowLeft > 0.f ? 1.f - agent.slowed : 1.f) * seconds;
+    float budget = float(agent.npc.speed) * agent.pace * agent.hurried * (agent.slowLeft > 0.f ? 1.f - agent.slowed : 1.f) * seconds;
     const bool inside = grid_.forbidden(agent.feet); // e.g. a gate that closed on it
     while (budget > 0.f && agent.next < agent.path.size()) {
         Vec3 target = agent.path[agent.next];
@@ -871,7 +916,7 @@ void NpcAgents::crowd() {
 
 void NpcAgents::giveWay(Agent& agent, const physics::CollisionWorld& collision, float seconds) {
     if (agent.striking || agent.halted || agent.removed || agent.defeated) return;
-    const float most = 0.8f * float(agent.npc.speed) * agent.pace * seconds, wanted = std::hypot(agent.push.x, agent.push.z);
+    const float most = 0.8f * float(agent.npc.speed) * agent.pace * agent.hurried * seconds, wanted = std::hypot(agent.push.x, agent.push.z);
     if (wanted < 0.02f) return; // small steps would only tremble
     const Vec3 step = agent.push * std::min(1.f, most / wanted);
     // Never where it could not walk on from: the next point of its path stays in a straight line.

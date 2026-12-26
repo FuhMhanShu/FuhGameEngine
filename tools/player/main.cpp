@@ -1484,6 +1484,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     // Obstacles of the module close cells of the navigation grid; the route preview follows them.
     runtime::Obstacles obstacles;
     runtime::ModuleBodies moduleBodies;
+    std::vector<std::pair<entity::Entity, std::vector<runtime::EffectHandle>>> fires; // runtime::Fire and its effect
     const runtime::ModuleBodies::Locate locateTurned = [&](const std::string& id, Vec3& at, float& yaw) {
         if (!locate(id, at)) return false;
         yaw = anchorTurns[id];
@@ -1626,11 +1627,36 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         registry.each<runtime::Blast>([&](entity::Entity, runtime::Blast&) { loud = true; });
         runtime::applyChanges(registry, npcs);
         impacts.clear();
+        // Burning places keep their effect for as long as they burn; when all places for particles are taken, models stand in.
+        registry.each<runtime::Fire>([&](entity::Entity entity, runtime::Fire& fire) {
+            if (fire.shown || !effects.has(fire.model) || !runtime::isOn(graphics, "particles")) return;
+            Vec3 at;
+            float yaw = 0.f;
+            if (fire.point) at = *fire.point;
+            else if (!locateTurned(fire.at, at, yaw)) return;
+            const auto spots = runtime::fireSpots(fire, at, yaw);
+            if (2 * (effects.activeCount() + spots.size()) + 8 > effectParticles.maxSystems) return; // two layers each, and room for explosions
+            std::vector<runtime::EffectHandle> started;
+            for (const auto& spot : spots) {
+                runtime::EffectHandle handle;
+                if (effects.start(fire.model, {spot.x, spot.y + 0.3f, spot.z}, handle, error)) started.push_back(handle);
+            }
+            fire.shown = !started.empty();
+            if (fire.shown) fires.emplace_back(entity, std::move(started));
+        });
+        for (auto fire = fires.begin(); fire != fires.end();) {
+            if (registry.get<runtime::Fire>(fire->first)) { ++fire; continue; }
+            for (const auto handle : fire->second) effects.stop(handle);
+            fire = fires.erase(fire);
+        }
         moduleBodies.update(registry, npcs, collision, locateTurned, seconds, impacts);
         runtime::runHeroes(registry, npcs, collision, locateTurned, seconds);
         showHero();
         runtime::runThrowers(registry, npcs, throwers, locate, seconds, &thrown);
-        runtime::runAttacks(registry, npcs, locate, seconds, shots, &impacts);
+        runtime::runAttacks(registry, npcs, locate, seconds, shots, &impacts, [&](const std::string& id) {
+            const auto turned = anchorTurns.find(id);
+            return turned == anchorTurns.end() ? 0.f : turned->second;
+        });
         std::size_t flying = 0;
         // Projectiles and bodies share the nodes: both come and go quickly.
         const auto fly = [&](const std::string& name, Vec3 position, float yaw, float pitch, float time) {

@@ -275,6 +275,12 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
   `SpawnRequest::near` stellt Verstärkung neben einen NPC und gibt ihr dessen restlichen Weg.
 - **Platzen:** Mit `SpawnRequest::burst` (Umkreis, Schaden, Modell) platzt ein NPC, wenn er besiegt wird. Das trifft andere NPCs und
   jedes `Obstacle` mit Leben in Reichweite und kann weitere Platzer auslösen. Kommt er ans Ziel, platzt er nicht.
+- **Aura:** Mit `SpawnRequest::aura` (Umkreis, `speed`, `strength`, `armour`) reißt ein NPC die anderen um sich herum mit, zum Beispiel ein Trommler:
+  Sie gehen schneller, schlagen härter zu oder nehmen weniger Schaden. Er selbst hat nichts davon. Von mehreren zählt je Wert der beste.
+- **Feuer:** `runtime::Fire` ist eine brennende Stelle, rund (`radius`) oder als Rinne (`halfX`, `halfZ`, gedreht wie die Platzierung). Wer hineintritt,
+  brennt nach den Werten in `flames` weiter: `seconds` lang, `damage` je Sekunde. Mit `spread` springen die Flammen nach knapp einer halben Sekunde
+  auf Nachbarn über, höchstens `chain` Mal hintereinander. `Fire::model` ist der Effekt auf der Stelle, `Flames::model` der auf den Brennenden. Licht
+  setzt das Modul mit `Lamp`. Auch `Blast` und `Attacker` haben `flames`, für brennende Explosionen und Brandpfeile. Ein `Sensor` mit `fire` meldet nur, was brennt. Nach `seconds` räumt der Host sie weg, bei Regen darf das Modul es früher tun.
 - **Held:** `runtime::Hero` ist eine Figur, die der Spieler aus der Strategiekamera lenkt. Das Modul legt sie an und gibt Befehle mit `sendTo`
   (Boden oder Platzierung) und `sendAgainst` (NPC); der Host läuft, schlägt zu, nimmt Schaden und meldet `done`, `failed` und `health`. `guard`
   lässt ihn seinen Platz bewachen, `Obstacle::friendGap` lässt nur ihn durch ein geschlossenes Tor, `armour` nimmt einen Anteil des Schadens weg. Alle Werte darf das Modul jederzeit ändern. Mit einem Helden meldet `Picked` auch

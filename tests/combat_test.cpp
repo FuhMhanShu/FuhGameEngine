@@ -229,7 +229,8 @@ int main() {
         std::size_t index = 0;
         placed.placement = name;
         placed.origin = {x, 0.f, z};
-        check(npcs.add(placed, index, error), name);
+        const bool added = npcs.add(placed, index, error);
+        check(added, (std::string(name) + ": " + error).c_str());
         npcs.setHealth(index, 10.f);
         return index;
     };
@@ -340,6 +341,73 @@ int main() {
         const auto moved = [&](std::size_t slot, fuhgl::math::Vec3 from) { return std::hypot(npcs.agent(slot).feet.x - from.x, npcs.agent(slot).feet.z - from.z); };
         std::cout << "blast: near " << moved(near, nearAt) << " m, rim " << moved(rim, rimAt) << " m\n";
         check(moved(near, nearAt) > 2.f && moved(near, nearAt) > moved(rim, rimAt) && moved(rim, rimAt) > 1.f, "near ones fly farther");
+    }
+    {
+        // A drummer lifts who stands close, not itself and not those far away; it ends when he falls.
+        entity::Registry field;
+        runtime::Throwers none;
+        const auto drummer = stands("drummer", 5.f, 5.f), friendly = stands("friendly", 6.5f, 5.f), stranger = stands("stranger", 15.f, 5.f);
+        runtime::SpawnRequest request;
+        request.health = 10.f;
+        request.strength = 2.f;
+        request.aura = {4.f, 1.5f, 2.f, 0.5f};
+        runtime::applyFightValues(request, npcs, drummer, none);
+        for (const auto slot : {friendly, stranger}) npcs.setHealth(slot, 10.f);
+        runtime::runAttacks(field, npcs, flatHere, 1.f / 60.f, shots);
+        check(npcs.agent(friendly).hurried == 1.5f && npcs.agent(friendly).spurred == 2.f, "an aura lifts the neighbour");
+        check(npcs.agent(drummer).hurried == 1.f && npcs.agent(stranger).hurried == 1.f, "not itself, not those far away");
+        field.emplace<runtime::Strike>(field.create(), runtime::Strike{"friendly", 4.f});
+        runtime::runAttacks(field, npcs, flatHere, 1.f / 60.f, shots);
+        check(npcs.agent(friendly).health == 8.f, "it takes half the damage");
+        field.emplace<runtime::Strike>(field.create(), runtime::Strike{"drummer", 50.f});
+        runtime::runAttacks(field, npcs, flatHere, 1.f / 60.f, shots);
+        runtime::runAttacks(field, npcs, flatHere, 1.f / 60.f, shots);
+        check(npcs.agent(friendly).hurried == 1.f && npcs.agent(friendly).guarded == 0.f, "it ends with him");
+        for (const char* name : {"drummer", "friendly", "stranger"}) npcs.remove(name);
+    }
+    {
+        // Fire: a gutter burns along its box only, the flames run through a row and stop after `chain` jumps.
+        entity::Registry field;
+        std::vector<std::size_t> row;
+        const char* names[] = {"b0", "b1", "b2", "b3", "b4"};
+        for (int i = 0; i < 5; ++i) row.push_back(stands(names[i], 5.f + 1.2f * float(i), 5.f));
+        const auto beside = stands("spared", 4.f, 4.f);
+        for (const auto slot : row) npcs.setHealth(slot, 100.f);
+        npcs.setHealth(beside, 100.f);
+        runtime::Fire oil;
+        oil.point = fuhgl::math::Vec3{5.f, npcs.agent(row[0]).feet.y, 5.f};
+        oil.halfX = .5f;
+        oil.halfZ = 1.5f;
+        oil.seconds = 1.f;
+        oil.flames = {3.f, 4.f, 1.3f, 2, "flames"};
+        const auto place = field.create(), close = field.create(), distant = field.create(), stony = field.create();
+        field.emplace<runtime::Fire>(place, oil);
+        field.emplace<runtime::Sensor>(close, runtime::Sensor{"barrel", 1.f, false, true}); // at 4/0: 3.5 m from the gutter
+        field.emplace<runtime::Sensor>(distant, runtime::Sensor{"barrel", 4.f, false, true});
+        field.emplace<runtime::Sensor>(stony, runtime::Sensor{"barrel", 4.f});
+        std::vector<runtime::Impact> flames;
+        runtime::runAttacks(field, npcs, flatHere, 1.f / 60.f, shots, &flames);
+        check(runtime::burningCount(npcs) == 1, "only who stands in the gutter burns at once");
+        for (int tick = 1; tick < 60 * 7; ++tick) runtime::runAttacks(field, npcs, flatHere, 1.f / 60.f, shots, &flames);
+        std::cout << "fire: health";
+        for (const auto slot : row) std::cout << ' ' << npcs.agent(slot).health;
+        std::cout << ", " << flames.size() << " flames\n";
+        check(!field.get<runtime::Fire>(place), "the place burns out");
+        check(field.get<runtime::Sensor>(distant)->hit && !field.get<runtime::Sensor>(close)->hit && !field.get<runtime::Sensor>(stony)->hit, "a sensor for fire notices it in reach, others do not");
+        // A burning blast sets everyone on fire who survives it.
+        runtime::Blast blast;
+        blast.point = npcs.agent(row[4]).feet;
+        blast.radius = 1.f;
+        blast.flames = {2.f, 3.f, 0.f, 0, "flames"};
+        field.emplace<runtime::Blast>(field.create(), blast);
+        runtime::runAttacks(field, npcs, flatHere, 1.f / 60.f, shots, &flames);
+        check(npcs.agent(row[4]).burnLeft > 1.5f && npcs.agent(row[3]).burnLeft == 0.f, "a blast with flames");
+        for (int tick = 0; tick < 150; ++tick) runtime::runAttacks(field, npcs, flatHere, 1.f / 60.f, shots, &flames);
+        check(npcs.agent(row[0]).health < 90.f && npcs.agent(row[2]).health < 95.f, "the flames pass on");
+        check(npcs.agent(row[3]).health == 100.f && npcs.agent(beside).health == 100.f, "and stop after two jumps");
+        check(runtime::burningCount(npcs) == 0 && flames.size() > 10 && flames.front().model == "flames", "everyone goes out");
+        for (const char* name : names) npcs.remove(name);
+        npcs.remove("spared");
     }
     return failures == 0 ? 0 : 1;
 }

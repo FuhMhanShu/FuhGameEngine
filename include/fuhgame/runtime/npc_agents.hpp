@@ -160,6 +160,11 @@ public:
         bool reportHurt = false;            ///< see SpawnRequest
         float burstRadius = 0.f, burstDamage = 0.f; ///< see Burst
         std::string burstImpact;
+        float auraRadius = 0.f, auraSpeed = 1.f, auraStrength = 1.f, auraArmour = 0.f; ///< see Aura: what it gives
+        float hurried = 1.f, spurred = 1.f, guarded = 0.f; ///< what it gets from others in this tick
+        float burnLeft = 0.f, burnDamage = 0.f, burnSpread = 0.f, burnAge = 0.f; ///< see Fire: seconds left, damage per second, reach, seconds so far
+        int burnFuel = 0;                   ///< to how many more in a row the flames pass on
+        std::string burnModel;
         float hunt = 0.f;                   ///< see SpawnRequest
         float space = 0.f;                  ///< see SpawnRequest
         fuhgl::math::Vec3 fling{};          ///< still to be thrown, metres; a defeated one keeps it for its host
@@ -194,6 +199,13 @@ public:
         auto& agent = agents_.at(index);
         agent.burstRadius = radius; agent.burstDamage = damage; agent.burstImpact = std::move(impact);
     }
+    void setAura(std::size_t index, float radius, float speed, float strength, float armour);
+    /// Hands out what the auras give, once per tick. Without any aura it costs nothing.
+    void spreadAuras();
+    /// Sets it on fire, or keeps it burning. False if it is gone or cannot be hurt.
+    bool ignite(std::size_t index, float seconds, float damage, float spread, int fuel, const std::string& model);
+    /// The flames of one tick go out by `seconds`; damage is up to the caller.
+    void cool(std::size_t index, float seconds);
     void setHunt(std::size_t index, float metres) { agents_.at(index).hunt = metres; }
     /// Keeps others with a space at a distance. A new one starts beside its place if somebody stands there.
     void setSpace(std::size_t index, float metres);
