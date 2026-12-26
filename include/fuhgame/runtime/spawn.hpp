@@ -6,6 +6,7 @@
 /// requests after the tick and destroys their entities: the Player, and the
 /// editor's play run with `ModuleScene`.
 
+#include <fuhgame/runtime/leaving.hpp>
 #include <fuhgame/entity/registry.hpp>
 #include <fuhgame/project/model_mesh.hpp>
 
@@ -73,6 +74,7 @@ struct SpawnRequest {
     Burst burst;          ///< goes off where it is defeated, and may set off others
     Aura aura;            ///< lifts the others around it
     float space = 0.f;    ///< metres around it that others with `space` keep free: crowds spread out and queue at walls; 0 = walks through others
+    Leave leave;          ///< how the body vanishes after `deathModel`
 };
 
 /// Health an NPC with `reportHurt` has left. The module destroys it.
@@ -137,12 +139,16 @@ using Model = project::ModelMesh;
 
 /// A module's own entity: draws a `Model` at a placement, turned like it. The module picks the
 /// frame, e.g. to open a chest or to wave a flag, and may change `model`, e.g. to upgrade a wall;
-/// an empty name draws nothing, and so does destroying the entity. One prop per placement.
+/// an empty name draws nothing, and so does destroying the entity. One prop per `at`; for several models
+/// at one placement add a suffix: "gate", "gate#light".
 struct Prop {
     std::string at;    ///< placement of the level
     std::string model; ///< name of a `Model`
     std::size_t frame = 0;
 };
+
+/// The placement a `Prop::at` stands for, without its suffix.
+inline std::string propPlace(const std::string& at) { return at.substr(0, at.find('#')); }
 
 /// Closes the way at a placement while the entity exists: NPCs walk around it (box of the given
 /// half sizes in metres, turned like the placement). Not solid for the player's figure.

@@ -493,7 +493,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         return entry;
     };
     struct NpcLook { int human = -1; fuhgl::render::Mesh* mesh = nullptr; Vec3 feet{};
-                     std::size_t firstVisual = 0, endVisual = 0; ModelLook* model = nullptr; ModelLook* death = nullptr; ModelLook* strike = nullptr; float walked = 0.f, struck = 0.f; bool cold = false; };
+                     std::size_t firstVisual = 0, endVisual = 0; ModelLook* model = nullptr; ModelLook* death = nullptr; ModelLook* strike = nullptr; float walked = 0.f, struck = 0.f; bool cold = false; runtime::Leave leave; };
     // Module models, every frame uploaded once with three detail levels (docs/concepts/lod.md).
     std::map<std::string, ModelLook> models;
     // Meshes of the modules and models a system created; both with the changes made in the editor.
@@ -589,7 +589,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     };
     std::vector<NpcLook> npcLooks;
     // Defeated figures: the death frames play once, the body lies a while, then the node is reused.
-    struct Corpse { scene::Node* node; scene::MeshEntry* entry; ModelLook* model; float time, play, stay; Vec3 from{}, to{}; };
+    struct Corpse { scene::Node* node; scene::MeshEntry* entry; ModelLook* model; float time, play, stay; Vec3 from{}, to{}; fuhgl::math::Quat turn{}; runtime::Leave leave; };
     std::vector<Corpse> corpses;
     const auto showCorpse = [&](Corpse& corpse) {
         const auto count = corpse.model->frames.size();
@@ -616,8 +616,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         free->play = play;
         free->stay = stay;
         free->from = free->to = position;
+        free->turn = rotation;
+        free->leave = {};
+        free->node->scale = {1.f, 1.f, 1.f};
         if (landing) free->to = *landing;
         showCorpse(*free);
+        return std::size_t(free - corpses.begin());
     };
     fuhgl::render::MeshData skinned;
     const auto addNpcLook = [&](std::size_t i, const std::string& model) {
@@ -1342,7 +1346,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                         if (agent.health <= 0.f) playAudio.cue(runtime::PlayAudio::Cue::Defeat);
                         if (npcLooks[i].death && agent.health <= 0.f) {
                             const Vec3 to = npcs.landing(agent.feet, agent.fling, collision);
-                            addCorpse(npcNodes[i]->translation, npcNodes[i]->rotation, *npcLooks[i].death, 0.8f, 3.f, true, to);
+                            const auto lying = addCorpse(npcNodes[i]->translation, npcNodes[i]->rotation, *npcLooks[i].death, 0.8f, npcLooks[i].leave.way == runtime::Leave::Way::Vanish ? 3.f : 0.8f + npcLooks[i].leave.rest + npcLooks[i].leave.seconds, true, to);
+                            corpses[lying].leave = npcLooks[i].leave;
                         }
                         else if (npcLooks[i].strike && !agent.route.empty() && agent.routeLeg == agent.route.size())
                             addCorpse(npcNodes[i]->translation, npcNodes[i]->rotation, *npcLooks[i].strike, 1.2f, 1.2f);
@@ -1382,10 +1387,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (slot == npcLooks.size()) {
                 addNpcLook(slot, request.model);
                 npcLooks[slot].death = death;
+                npcLooks[slot].leave = request.leave;
                 npcLooks[slot].strike = strike;
                 continue;
             }
             npcLooks[slot].death = death;
+                npcLooks[slot].leave = request.leave;
             npcLooks[slot].strike = strike;
             auto& look = npcLooks[slot]; // a freed slot: same size and speed, but maybe another model
             if (auto* own = look.model ? modelNamed(request.model) : nullptr; own && own != look.model) {
@@ -1547,18 +1554,19 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (found == props.end()) {
                 Vec3 at;
                 auto* own = modelNamed(prop.model);
-                if (!own || !locate(prop.at, at)) return;
+                if (!own || !locate(runtime::propPlace(prop.at), at)) return;
                 auto& node = graph.root().createChild("prop");
                 node.translation = at;
-                node.rotation = fromAxisAngle(anchorTurns[prop.at], {0.f, 1.f, 0.f});
+                node.rotation = fromAxisAngle(anchorTurns[runtime::propPlace(prop.at)], {0.f, 1.f, 0.f});
                 if (const float up = at.y - groundAt(at.x, at.z); !isDungeon && !own->foot.empty() && std::abs(up) < 0.5f) {
-                    const auto pose = runtime::standOn(at.x, at.z, anchorTurns[prop.at], 1.f, own->foot, groundAt);
+                    const auto pose = runtime::standOn(at.x, at.z, anchorTurns[runtime::propPlace(prop.at)], 1.f, own->foot, groundAt);
                     node.translation = pose.at + Vec3{0.f, up, 0.f};
                     node.rotation = pose.turn;
                 }
                 auto& component = node.attach<scene::MeshComponent>();
                 addSurface(component, *own); // first: `entry` below must stay valid
                 auto& entry = dress(component.addLodMesh(own->frames[0]), *own);
+                entry.emissive = own->shine;
                 found = props.emplace(prop.at, ShownProp{prop.model, &node, &entry, own}).first;
             }
             auto* entry = found->second.entry;
@@ -1744,6 +1752,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         heroLook.mark->mesh = sent ? &heroLook.disc : nullptr;
         if (sent) heroLook.goal->translation = hero->path.back();
     };
+    std::vector<runtime::Impact> left; ///< where bodies vanished
+    std::vector<std::pair<entity::Entity, runtime::EffectHandle>> lasting; // runtime::LastingEffect
     const auto updateCombat = [&](float seconds) {
         updateProps();
         updateScenery(seconds);
@@ -1754,6 +1764,16 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (const float far = length(corpse.to - corpse.from); far > 0.1f) { // thrown by a blast: a short flight
                 const float share = std::min(1.f, corpse.time / (0.25f + 0.07f * far));
                 corpse.node->translation = corpse.from + (corpse.to - corpse.from) * share + Vec3{0.f, 1.8f * std::min(1.f, 0.3f * far) * 4.f * share * (1.f - share), 0.f};
+            }
+            if (corpse.leave.way != runtime::Leave::Way::Vanish) {
+                const float share = (corpse.time - corpse.stay) / corpse.leave.seconds + 1.f;
+                if (share > 0.f) {
+                    const auto pose = runtime::leavePose(corpse.leave.way, share);
+                    corpse.node->translation = corpse.to + pose.move;
+                    corpse.node->scale = pose.scale;
+                    corpse.node->rotation = corpse.turn * fromAxisAngle(pose.turn, {0.f, 1.f, 0.f}) * fromAxisAngle(pose.tilt, {1.f, 0.f, 0.f});
+                }
+                if (corpse.time >= corpse.stay && !corpse.leave.impact.empty()) left.push_back({corpse.node->translation, corpse.leave.impact});
             }
             showCorpse(corpse);
         }
@@ -1817,6 +1837,32 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         registry.each<runtime::Blast>([&](entity::Entity, runtime::Blast&) { loud = true; });
         runtime::applyChanges(registry, npcs);
         impacts.clear();
+        impacts.swap(left);
+        const auto offsetAt = [](Vec3 at, float yaw, Vec3 o) {
+            const float c = std::cos(yaw), s = std::sin(yaw);
+            return at + Vec3{c * o.x + s * o.z, o.y, c * o.z - s * o.x};
+        };
+        // Effects that last: chimneys, portals. They keep their place while the renderer has one, and follow their entity.
+        for (auto shown = lasting.begin(); shown != lasting.end();) {
+            const auto* wish = registry.get<runtime::LastingEffect>(shown->first);
+            Vec3 at;
+            float yaw = 0.f;
+            const bool keep = wish && runtime::isOn(graphics, "particles") && locateTurned(wish->at, at, yaw);
+            const Vec3 place = keep ? offsetAt(at, yaw, wish->offset) : at;
+            if (keep && effects.move(shown->second, {place.x, place.y, place.z})) { ++shown; continue; }
+            if (!keep) effects.stop(shown->second);
+            else if (wish->once) { ++shown; continue; } // played, stays listed so that it does not start again
+            shown = lasting.erase(shown);
+        }
+        registry.each<runtime::LastingEffect>([&](entity::Entity entity, runtime::LastingEffect& wish) {
+            if (std::any_of(lasting.begin(), lasting.end(), [&](const auto& shown) { return shown.first == entity; })) return;
+            Vec3 at;
+            float yaw = 0.f;
+            if (!effects.has(wish.effect) || !runtime::isOn(graphics, "particles") || effects.activeCount() + 8 > effectParticles.maxSystems || !locateTurned(wish.at, at, yaw)) return;
+            const Vec3 place = offsetAt(at, yaw, wish.offset);
+            runtime::EffectHandle handle;
+            if (effects.start(wish.effect, {place.x, place.y, place.z}, handle, error)) lasting.emplace_back(entity, handle);
+        });
         // Burning places keep their effect for as long as they burn; when all places for particles are taken, models stand in.
         registry.each<runtime::Fire>([&](entity::Entity entity, runtime::Fire& fire) {
             if (fire.shown || !effects.has(fire.model) || !runtime::isOn(graphics, "particles")) return;

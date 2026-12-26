@@ -281,6 +281,12 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
   brennt nach den Werten in `flames` weiter: `seconds` lang, `damage` je Sekunde. Mit `spread` springen die Flammen nach knapp einer halben Sekunde
   auf Nachbarn über, höchstens `chain` Mal hintereinander. `Fire::model` ist der Effekt auf der Stelle, `Flames::model` der auf den Brennenden. Licht
   setzt das Modul mit `Lamp`. Auch `Blast` und `Attacker` haben `flames`, für brennende Explosionen und Brandpfeile. Ein `Sensor` mit `fire` meldet nur, was brennt. Nach `seconds` räumt der Host sie weg, bei Regen darf das Modul es früher tun.
+- **Abgang:** Mit `SpawnRequest::leave` liegt ein Besiegter erst `rest` Sekunden und verschwindet dann in `seconds`: `Sink` wühlt sich in den Boden,
+  `Shrink` dreht sich klein, `Balloon` bläht sich auf und schwebt davon, `Rocket` duckt sich und schießt in den Himmel, `Pancake` wird platt und
+  überschlägt sich. `impact` spielt dort Effekt oder Modell und den Klang `hit.<impact>`. Ohne Angabe verschwindet er wie bisher nach drei Sekunden.
+- **Dauereffekt:** `runtime::LastingEffect` hält einen Partikeleffekt an einer Platzierung, solange die Entität lebt: Portal, Schornstein, Brunnen.
+  `offset` darf sich ändern; ein bewegter Effekt zieht eine Spur. `once` spielt ihn nur einmal. Bei ausgeschalteten Partikeln erscheint nichts.
+- **Mehrere Modelle an einem Ort:** `Prop::at` darf einen Zusatz tragen (`tor`, `tor#licht`). `ModelMesh::shine` lässt einen solchen Teil leuchten.
 - **Held:** `runtime::Hero` ist eine Figur, die der Spieler aus der Strategiekamera lenkt. Das Modul legt sie an und gibt Befehle mit `sendTo`
   (Boden oder Platzierung) und `sendAgainst` (NPC); der Host läuft, schlägt zu, nimmt Schaden und meldet `done`, `failed` und `health`. `guard`
   lässt ihn seinen Platz bewachen, `Obstacle::friendGap` lässt nur ihn durch ein geschlossenes Tor, `armour` nimmt einen Anteil des Schadens weg. Alle Werte darf das Modul jederzeit ändern. Mit einem Helden meldet `Picked` auch

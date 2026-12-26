@@ -60,7 +60,7 @@ std::size_t visualFrame(const ModelVisual& visual, std::size_t frames, float str
 
 void collectProps(entity::Registry& registry, const ModuleAnchors& anchors, std::vector<ModelVisual>& output) {
     registry.each<Prop>([&](entity::Entity, Prop& prop) {
-        const auto anchor = anchors.find(prop.at);
+        const auto anchor = anchors.find(propPlace(prop.at));
         if (anchor == anchors.end() || prop.model.empty()) return;
         ModelVisual visual;
         visual.placement = prop.at;
@@ -113,7 +113,8 @@ void ModuleScene::applySpawns(entity::Registry& registry, NpcAgents& npcs, GameL
                 remains.visual.yaw = agent.yaw;
                 remains.visual.clip = ModelVisual::Clip::Once;
                 remains.play = fell ? deathPlay : strikePlay;
-                remains.stay = fell ? deathStay : strikePlay;
+                remains.stay = !fell ? strikePlay : found->second.leave.way == Leave::Way::Vanish ? deathStay : deathPlay + found->second.leave.rest + found->second.leave.seconds;
+                if (fell) remains.leave = found->second.leave;
                 remains_.push_back(std::move(remains));
             }
             break;
@@ -153,7 +154,7 @@ void ModuleScene::applySpawns(entity::Registry& registry, NpcAgents& npcs, GameL
         if (route.size() != rest + request.route.size() || !npcs.add(placed, slot, error, std::move(route))) { refuse(); continue; }
         ++spawned_;
         applyFightValues(request, npcs, slot, throwers_);
-        figures_[request.id] = {request.model, request.deathModel, request.arriveModel, npcs.agent(slot).feet, 0.f};
+        figures_[request.id] = {request.model, request.deathModel, request.arriveModel, npcs.agent(slot).feet, 0.f, 0.f, request.leave};
     }
 }
 
@@ -314,7 +315,15 @@ ModuleScene::Tick ModuleScene::step(entity::Registry& registry, NpcAgents& npcs,
     for (auto& remains : remains_) {
         remains.time += seconds;
         remains.visual.progress = remains.time / remains.play;
-        if (remains.time < remains.stay) visuals_.push_back(remains.visual);
+        if (remains.time >= remains.stay) continue;
+        visuals_.push_back(remains.visual);
+        if (remains.leave.way == Leave::Way::Vanish) continue;
+        const auto pose = leavePose(remains.leave.way, (remains.time - remains.stay) / remains.leave.seconds + 1.f);
+        auto& shown = visuals_.back();
+        shown.position = shown.position + pose.move;
+        shown.scale = pose.scale;
+        shown.yaw += pose.turn;
+        shown.pitch += pose.tilt;
     }
     remains_.erase(std::remove_if(remains_.begin(), remains_.end(), [](const Remains& r) { return r.time >= r.stay; }), remains_.end());
     return tick;
