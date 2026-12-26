@@ -924,12 +924,16 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         return found;
     };
     const auto tryPlace = [&](const runtime::Siting& siting, Vec3& at) {
-        if (!runtime::siteFits(npcs.grid(), at, siting)) return false;
+        if (!runtime::siteFits(npcs.grid(), at, siting) || !runtime::siteClear(collision, at, siting)) return false;
         const float own = std::max(siting.halfX, siting.halfZ);
         bool free = true;
         registry.each<runtime::PickTarget>([&](entity::Entity, runtime::PickTarget& target) {
             const auto anchor = anchors.find(target.id);
             if (anchor != anchors.end()) free = free && std::hypot(anchor->second.x - at.x, anchor->second.z - at.z) >= own + target.radius + siting.apart;
+        });
+        registry.each<runtime::Prop>([&](entity::Entity, runtime::Prop& prop) { // lanterns and the like have no collision
+            const auto anchor = anchors.find(prop.at);
+            if (anchor != anchors.end() && !prop.model.empty()) free = free && std::hypot(anchor->second.x - at.x, anchor->second.z - at.z) >= own + 0.6f;
         });
         for (const auto& [id, metres] : siting.away)
             if (const auto anchor = anchors.find(id); anchor != anchors.end()) free = free && std::hypot(anchor->second.x - at.x, anchor->second.z - at.z) >= metres;

@@ -29,6 +29,7 @@ struct Site {
 struct Siting {
     std::string model;                ///< `Model` shown as a ghost
     float halfX = 1.5f, halfZ = 1.5f; ///< footprint in metres, turned by `turn`; must be walkable everywhere
+    float height = 2.f;               ///< metres; no wall, eave or roof may be inside or above the footprint
     float turn = 0.f;                 ///< degrees; the module may change it any time
     float steep = 1.4f;               ///< largest difference in height within the footprint
     float range = 0.f;                ///< > 0: a ring of this radius on the ground, e.g. how far a tower shoots
@@ -52,5 +53,8 @@ void syncSites(entity::Registry& registry, const SiteStore& store, std::map<std:
 
 /// Whether the footprint stands on walkable, fairly even ground. `at.y` becomes its highest point, so that nothing sinks in.
 bool siteFits(const NavGrid& grid, fuhgl::math::Vec3& at, const Siting& siting);
+
+/// Collision of the whole body, call it after siteFits(): nothing solid between the ground and `height`, and open sky above.
+bool siteClear(const physics::CollisionWorld& collision, fuhgl::math::Vec3 at, const Siting& siting);
 
 } // namespace fuhgame::runtime

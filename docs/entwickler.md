@@ -379,7 +379,8 @@ Im Editor-Spieltest gilt dieselbe Kamera. Offen: Mehrfachauswahl, Touch.
 Ein Modul, das etwas an eine beliebige Stelle setzen lässt, braucht zwei Bausteine aus `fuhgame/runtime/siting.hpp`:
 
 - **`Siting`** (eine Entität, solange gesucht wird): Der Player zeigt `model` durchscheinend gefärbt an der Maus, grün oder rot, und mit `range` einen
-  Ring am Boden. Geprüft werden die gedrehte Grundfläche (`halfX`, `halfZ`, `turn`) auf begehbaren Boden, der Höhenunterschied (`steep`), der Abstand
+  Ring am Boden. Geprüft werden die gedrehte Grundfläche (`halfX`, `halfZ`, `turn`) auf begehbaren Boden, die Kollision des ganzen Körpers bis `height` (Wände,
+  Dachüberstände, Felsen) samt freiem Himmel darüber, der Höhenunterschied (`steep`), der Abstand zu jedem `Prop`,
   zu allen `PickTarget`s (`apart`) und zu genannten Platzierungen (`away`). `over`, `fits` und `at` setzt der Host.
 - **`Picked`** meldet den Klick mit `ground`, `at` und `fits`. Ein Klick auf ein `PickTarget` meldet wie immer dieses. Solange ein `Siting` da ist, geht
   kein Klick an den Helden. Preis, Höchstzahl und Regeln entscheidet das Modul.

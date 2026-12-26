@@ -62,6 +62,34 @@ int main() {
     check(runtime::siteFits(grid, at, siting), "a narrow one fits beside it");
     siting.turn = 90.f;
     check(!runtime::siteFits(grid, at, siting), "turned it does not");
+    // Collision of the whole body: walls, eaves and roofs, not only the ground.
+    siting = {};
+    siting.height = 7.f;
+    check(runtime::siteClear(world, {0.f, 0.f, 0.f}, siting), "clear in the open");
+    check(!runtime::siteClear(world, {8.f, 0.f, 0.f}, siting), "a wall within the footprint");
+    check(world.addBox({{{-12.f, 4.f, -3.f}, {-6.f, 4.3f, 3.f}}}), "roof on posts");
+    at = {-9.f, 0.f, 0.f};
+    check(runtime::siteFits(grid, at, siting) && !runtime::siteClear(world, at, siting), "the ground is free, but there is an eave in the way");
+    siting.height = 1.f;
+    check(!runtime::siteClear(world, at, siting), "nothing is built under a roof, however low");
+    std::vector<physics::CollisionTriangle> house; // hollow, of triangles like the houses of a world
+    const auto wall = [&](fuhgl::math::Vec3 a, fuhgl::math::Vec3 b) {
+        const fuhgl::math::Vec3 up{0.f, 5.f, 0.f};
+        house.push_back({a, b, b + up, physics::staticLayer});
+        house.push_back({a, b + up, a + up, physics::staticLayer});
+    };
+    wall({-3.f, 0.f, -12.f}, {3.f, 0.f, -12.f});
+    wall({3.f, 0.f, -12.f}, {3.f, 0.f, -7.f});
+    wall({3.f, 0.f, -7.f}, {-3.f, 0.f, -7.f});
+    wall({-3.f, 0.f, -7.f}, {-3.f, 0.f, -12.f});
+    house.push_back({{-3.f, 5.f, -12.f}, {3.f, 5.f, -12.f}, {3.f, 5.f, -7.f}, physics::staticLayer});
+    house.push_back({{-3.f, 5.f, -12.f}, {3.f, 5.f, -7.f}, {-3.f, 5.f, -7.f}, physics::staticLayer});
+    physics::TriangleBvh solid;
+    check(solid.build(house) && world.addMesh(std::move(solid)), "house");
+    siting.height = 7.f;
+    check(!runtime::siteClear(world, {0.f, 0.f, -9.5f}, siting), "not inside a house");
+    check(!runtime::siteClear(world, {3.5f, 0.f, -9.5f}, siting), "not through its wall");
+    check(runtime::siteClear(world, {5.f, 0.f, -9.5f}, siting), "beside it");
     if (failures == 0) std::cout << "siting: ok\n";
     return failures == 0 ? 0 : 1;
 }
