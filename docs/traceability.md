@@ -121,3 +121,9 @@ Bausteine für nachgebaute Orte und Tutorials: `landscape.plants`, `landscape.cl
 Mengen und Schwärme (`SpawnRequest::space`, `NpcAgents::setSpace`): `src/runtime/npc_agents.cpp`, `src/runtime/combat.cpp`, gebündeltes Zeichnen in `tools/player/main.cpp`, nachgewiesen in `tests/npc_spawn_test.cpp` (Abstand, Breite, Stau an einer Mauer, alle kommen an, 400 Figuren).
 
 Druckwelle (`push` in `Attacker`, `Blast`, `Body`, `Swing`; `NpcAgents::shove`, `landing`): `src/runtime/combat.cpp`, `npc_agents.cpp`, `module_bodies.cpp`, Flugbahn in `tools/player/main.cpp`, nachgewiesen in `tests/combat_test.cpp`.
+
+Boden und feste Kulisse (`landscape.pads`, `settle`, `ModelMesh::solid`, `stand`): `src/project/level_world.cpp`, `src/runtime/scenery_ground.cpp`, `CollisionWorld::addMesh`, nachgewiesen in `tests/scenery_ground_test.cpp` (Zaun am Hang, Umweg um ein Haus, Klick auf ein Haus, Höhe der Platzierungen) und `tests/level_test.cpp` (ebener Platz am Hang).
+
+Kamera, die folgt (`StrategyView::follow`, `runtime::FollowCamera`): `src/runtime/follow_camera.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/follow_camera_test.cpp` (Ausweichen, Schwenken, Heranzoomen, Rückkehr).
+
+Stimmen nach Nähe (`GameSounds::Speaker`, `voice.<Modell>`, `greet.<Modell>`): `src/runtime/game_sounds.cpp`, nachgewiesen in `tests/game_sounds_test.cpp`.

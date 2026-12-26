@@ -50,7 +50,70 @@ void plantTrees(procedural::GeneratedWorld& world, const std::vector<LevelPlant>
         world.trees.push_back(std::move(tree));
     }
 }
+/// A height raster of `width` samples a row; sample (x, y) lies at world ((x - left) * pixel - size / 2, ...).
+struct Raster { std::vector<float>& heights; int width, height; double left, top, pixel, size; };
+
+/// Levels the ground below every pad to its mean height. Where pads overlap, their heights blend, so
+/// neighbours on a slope become terraces without cliffs. Cells of `road` stay, and a pad beside a road takes its height.
+void levelPads(Raster map, const std::vector<LevelPad>& pads, double cell, const std::vector<float>* road = nullptr) {
+    const auto onRoad = [&](std::size_t at) { return road && (*road)[at] > 0.6f; };
+    const auto before = map.heights;
+    std::vector<float> most(before.size(), 0.f), sum(before.size(), 0.f), height(before.size(), 0.f);
+    for (const auto& pad : pads) {
+        const double flat = pad.radius + cell, whole = flat + std::max(2.0, pad.radius * 0.75); // the world grid is coarser: one cell more
+        const double cx = (pad.x + map.size * 0.5) / map.pixel + map.left, cz = (pad.z + map.size * 0.5) / map.pixel + map.top;
+        const auto each = [&](double radius, const auto& visit) {
+            const int reach = int(std::ceil(radius / map.pixel));
+            for (int y = std::max(0, int(cz) - reach); y <= std::min(map.height - 1, int(cz) + reach + 1); ++y)
+                for (int x = std::max(0, int(cx) - reach); x <= std::min(map.width - 1, int(cx) + reach + 1); ++x)
+                    if (const double away = std::hypot(x - cx, y - cz) * map.pixel; away <= radius)
+                        visit(std::size_t(x) + std::size_t(map.width) * std::size_t(y), away);
+        };
+        double total[2] = {0.0, 0.0};
+        int count[2] = {0, 0};
+        each(std::max(pad.radius, map.pixel), [&](std::size_t at, double) { const bool r = onRoad(at); total[r] += before[at]; ++count[r]; });
+        const bool beside = count[1] * 5 > count[0];
+        if (count[beside] == 0) continue;
+        const float mean = float(total[beside] / count[beside]);
+        each(whole, [&](std::size_t at, double away) {
+            const float t = float(std::clamp((whole - away) / (whole - flat), 0.0, 1.0)), weight = t * t * (3.f - 2.f * t);
+            most[at] = std::max(most[at], weight);
+            sum[at] += weight;
+            height[at] += weight * mean;
+        });
+    }
+    for (std::size_t i = 0; i < before.size(); ++i)
+        if (sum[i] > 0.f && !onRoad(i)) map.heights[i] = before[i] + (height[i] / sum[i] - before[i]) * most[i];
+}
+bool onRoad(const procedural::GeneratedWorld& world, float x, float z) {
+    if (world.roadMask.empty() || world.roadMask.size() != world.heightmap.size() || world.gridW < 2 || world.gridH < 2) return false;
+    const int i = std::clamp(int(std::lround((x / world.sizeX + 0.5f) * float(world.gridW - 1))), 0, world.gridW - 1);
+    const int k = std::clamp(int(std::lround((z / world.sizeZ + 0.5f) * float(world.gridH - 1))), 0, world.gridH - 1);
+    return world.roadMask[std::size_t(i) + std::size_t(world.gridW) * std::size_t(k)] > 0.3f;
+}
 } // namespace
+
+void settlePlacements(LevelDocument& level, const procedural::GeneratedWorld& ground) {
+    if (!level.world || !level.world->landscape || level.world->landscape->settle <= 0) return;
+    for (auto& placement : level.authored) {
+        auto& at = placement.transform.translation;
+        const double height = ground.heightAt(float(at[0]), float(at[2]));
+        if (std::abs(at[1] - height) > level.world->landscape->settle) continue;
+        at[1] = height;
+        // On a pad beside or on a road: a little higher, so that the paving does not show through.
+        for (const auto& pad : level.world->landscape->pads) {
+            if (std::hypot(pad.x - at[0], pad.z - at[2]) > 0.5) continue;
+            double top = height;
+            for (int i = 0; i < 16; ++i) {
+                const float reach = float(pad.radius) * (i % 2 ? 0.8f : 0.4f), a = float(i) * 0.3926991f;
+                const float x = float(at[0]) + reach * std::cos(a), z = float(at[2]) + reach * std::sin(a);
+                top = std::max(top, double(ground.heightAt(x, z)) + (onRoad(ground, x, z) ? 0.1 : 0.0));
+            }
+            at[1] = std::min(top, height + 0.2);
+            break;
+        }
+    }
+}
 
 bool generateLevelWorld(const std::filesystem::path& root, const Manifest& manifest, const LevelWorld& world,
                         procedural::GeneratedWorld& output, std::string& error) {
@@ -73,6 +136,10 @@ bool generateLevelWorld(const std::filesystem::path& root, const Manifest& manif
     }
     if (!(size >= 1 && size <= maxWorldUnits)) return fail(error, "World size out of range (1..100000 units)");
     params.worldSize = static_cast<float>(size);
+    const double cell = size / std::max(1, world.grid - 1);
+    if (world.landscape && !world.landscape->pads.empty()) // before anything is built; the middle square, as fitImportedTerrain
+        levelPads({heightmap->meters, heightmap->width, heightmap->height, (heightmap->width - side) * 0.5, (heightmap->height - side) * 0.5, size / (side - 1), size},
+                  world.landscape->pads, cell);
     params.terrainGrid = world.grid;
     params.settlementCount = 0; // Real places get their buildings from OSM only.
     if (world.landscape) {
@@ -97,6 +164,8 @@ bool generateLevelWorld(const std::filesystem::path& root, const Manifest& manif
     }
     try {
         output = procedural::generateWorld(params);
+        if (world.landscape && !world.landscape->pads.empty() && output.roadMask.size() == output.heightmap.size() && output.gridW > 1) // roads cut into slopes: once more beside them
+            levelPads({output.heightmap, output.gridW, output.gridH, 0, 0, size / (output.gridW - 1), size}, world.landscape->pads, 0, &output.roadMask);
         if (world.landscape && (world.landscape->treeSize > 1 || !world.landscape->plants.empty())) {
             constexpr float tallest = 20.f;
             std::vector<float> heights;

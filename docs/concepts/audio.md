@@ -32,11 +32,16 @@ allgemeiner Klang, und einzelne Figuren bekommen eigene. Ein Klang mit leerer Li
 | `built.<Modell>` | `Attacker` entsteht oder wird ausgebaut | Platzierung |
 | `struck.<Modell>`, `broken.<Modell>` | `Obstacle` verliert Leben, fällt; Modell des `Attacker` oder `Prop` dort | Platzierung |
 | `hurt.<Modell>`, `death.<Modell>`, `strike.<Modell>` | NPC verletzt, besiegt, schlägt auf ein Hindernis ein | NPC |
-| `voice.<Modell>` | ab und zu ein anwesender NPC, alle `every` Sekunden | NPC |
+| `voice.<Modell>` | ab und zu ein anwesender NPC, alle `every` Sekunden; auch umhergehende [Kulisse](levels.md#landschaft-pflanzen-wind-tiere-epoche), die genau diesen Klang hat | wer spricht |
+| `greet.<Modell>` | umhergehende Kulisse grüßt den Helden, der ihr bis auf 4 m nahe kommt, höchstens alle 25 Sekunden | wer grüßt |
 | `roll.<Modell>` | Schleife, solange ein `Body` rollt oder ein `Swing` kreist | folgt ihm |
 | `hero.step`, `hero.strike`, `hero.hurt`, `hero.death` | `runtime::Hero` | Held |
 | `ui.click`, `ui.denied` | Menü und Knöpfe der Anzeige | überall |
 | `game.won`, `game.lost` | Ende des Spiels, dazu `wonMusic` / `lostMusic` | überall |
+
+**Stimmen hängen von der Nähe ab:** Es sprechen nur Figuren innerhalb von `far`, reihum eine der vier nächsten. Sind mehrere in Hörweite, folgen die
+Rufe dichter aufeinander, bis viermal so oft: Neben einer Horde ist es nie still, aus der Ferne hört man nur ab und zu jemanden.
+Kulisse mit `day` geht abends heim und schweigt dann.
 
 Beim ersten Schritt eines Levels wird nur hingeschaut: Was schon steht, macht kein Geräusch.
 
@@ -49,7 +54,7 @@ Beim ersten Schritt eines Levels wird nur hingeschaut: Was schon steht, macht ke
 | `pitch`, `pitchSpread` | Tonhöhe; bis zu diesem Anteil höher oder tiefer | 1, 0.05 |
 | `cooldown` | Sekunden, bis derselbe Klang wieder spielt | 0.05 |
 | `near`, `far` | Meter: volle Lautstärke bis `near`, stumm ab `far` | 14, 90 |
-| `every` | nur `voice`: Sekunden zwischen zwei Rufen aller NPCs | aus |
+| `every` | nur `voice`: Sekunden zwischen zwei Rufen, wenn einer in Hörweite ist | aus |
 | `bus` | `effects`, `voice`, `ambient`, `music` | `effects` |
 
 ## Aus einem Spielmodul

@@ -97,10 +97,10 @@ void runHeroes(entity::Registry& registry, NpcAgents& npcs, const physics::Colli
                 hero.revision = grid.revision();
                 hero.replan = 15;
                 hero.next = 1;
-                if (!grid.findPath(hero.feet, goal, hero.path, std::size_t(NavGrid::maxSide) * NavGrid::maxSide, true)) {
+                if (!grid.findPath(hero.feet, goal, hero.path, std::size_t(NavGrid::maxSide) * NavGrid::maxSide, true, hero.order == Hero::Order::Ground)) {
                     if (idle) hero.post = hero.feet, hero.path.clear();
                     else finish(hero, true);
-                }
+                } else if (hero.order == Hero::Order::Ground && hero.path.size() < 2 && flat(hero.feet, goal) > 2.f) finish(hero, true); // already as close as he can get
             }
             float budget = hero.speed * seconds;
             const Vec3 before = hero.feet;

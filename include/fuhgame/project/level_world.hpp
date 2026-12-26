@@ -19,6 +19,9 @@ bool generateLevelWorld(const std::filesystem::path& projectRoot, const Manifest
                         const LevelWorld& world, fuhglgraphics::procedural::GeneratedWorld& output,
                         std::string& error);
 
+/// Sets the authored placements on the ground as LevelLandscape::settle says. Call it on a copy, before the level is used.
+void settlePlacements(LevelDocument& level, const fuhglgraphics::procedural::GeneratedWorld& ground);
+
 /// Removes trees, bushes, rocks and clutter closer than `radius` to one of `places`, so
 /// buildings and spawn points of a level stay free.
 void clearLandscape(fuhglgraphics::procedural::GeneratedWorld& world, const std::vector<fuhgl::math::Vec3>& places, float radius);

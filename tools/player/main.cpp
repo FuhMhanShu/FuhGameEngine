@@ -34,9 +34,11 @@
 #include <fuhgame/runtime/module_bodies.hpp>
 #include <fuhgame/runtime/spawn.hpp>
 #include <fuhgl/render/simplify.hpp>
+#include <fuhgame/runtime/follow_camera.hpp>
 #include <fuhgame/runtime/strategy_view.hpp>
 #include <fuhgame/runtime/hero.hpp>
 #include <fuhgame/runtime/roaming.hpp>
+#include <fuhgame/runtime/scenery_ground.hpp>
 #include <fuhgame/runtime/module_scene.hpp>
 #include <fuhgame/runtime/effect_particle_renderer.hpp>
 #include <fuhgame/runtime/play_menu.hpp>
@@ -445,6 +447,15 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
     if (nativeModules.active())
         for (const auto& anchor : anchors) spawnAreas.push_back(anchor.second);
+    if (!isDungeon && level.world && level.world->landscape) { // before the NPCs look for ways
+        std::size_t solid = 0;
+        std::string unused; // a missing model is reported when it is drawn
+        if (!runtime::addSolidScenery(*level.world->landscape, [&](float x, float z) { return world.heightAt(x, z); },
+                [&](const std::string& name) { return meshLibrary.find(root, manifest, name, unused); }, collision, solid, error)) {
+            std::cerr << error << '\n'; return 1;
+        }
+        if (solid > 0) std::cout << "Solid scenery: " << solid << " triangles\n";
+    }
     if (!npcs.build(placedNpcs, collision, error, spawnAreas, isDungeon)) { std::cerr << "Cannot place the NPCs: " << error << '\n'; return 1; }
     std::deque<fuhgl::render::Mesh> npcMeshes;
     std::vector<scene::Node*> npcNodes;
@@ -452,7 +463,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     // shows what they do. Should a human fail, the figure keeps its capsule.
     gameplay::HumanFigures humans;
     runtime::Throwers throwers; // NPCs that throw, by name
-    struct ModelLook { std::vector<fuhgl::render::LodMesh> frames; float stride = 0.f; fuhgl::render::LodMesh surface; int facade = -1, roof = -1; project::ModelLamp lamp; bool detail = false; };
+    struct ModelLook { std::vector<fuhgl::render::LodMesh> frames; float stride = 0.f; fuhgl::render::LodMesh surface; int facade = -1, roof = -1; project::ModelLamp lamp; bool detail = false; runtime::Footprint foot{}; };
     const auto dress = [&](scene::MeshEntry& entry, const ModelLook& look) -> scene::MeshEntry& {
         if (look.detail) surfaces.applyDetail(entry);
         else { // nodes are reused, the last model may have had textures
@@ -476,6 +487,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         ModelLook look;
         look.stride = model.stride;
         look.lamp = model.lamp;
+        look.foot = runtime::footprint(model);
         std::vector<fuhglgraphics::procedural::DetailRule> rules;
         for (const auto& rule : model.materials)
             for (int k = 0; k < int(fuhglgraphics::procedural::DetailMaterial::Count); ++k)
@@ -815,6 +827,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     runtime::StrategyCamera strategy;
     bool hasStrategy = false, figureView = false;
     bool followHero = false; ///< the strategy camera stays with the hero
+    runtime::FollowCamera chase; ///< StrategyView::follow: always at the hero, gives way to walls
+    bool cameraByHand = false;   ///< look: and view: of --pick win
+    double heldFor = -1.0;       ///< seconds the left button is down after a click on the ground, < 0 = not
+    std::vector<Vec3> crowns;    ///< x, z and height of trees, what may hide the hero
     const auto heroOf = [&] {
         runtime::Hero* found = nullptr;
         registry.each<runtime::Hero>([&](entity::Entity, runtime::Hero& hero) { found = &hero; });
@@ -879,8 +895,25 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 picked.at = hit.position;
             }
         }
+        heldFor = picked.ground ? 0.0 : -1.0;
         registry.emplace<runtime::Picked>(registry.create(), std::move(picked));
         paintTargets();
+    };
+    // While the button stays down the hero keeps walking towards the mouse.
+    const auto steer = [&](double seconds) {
+        const auto* hero = heroOf();
+        if (heldFor < 0.0 || !chase.active() || !hero || window.width() <= 0 || window.height() <= 0) return;
+        const double before = heldFor;
+        heldFor += seconds;
+        if (before < 0.25 || int(before * 6.0) == int(heldFor * 6.0)) return; // first a click, then six times a second
+        const Vec3 from = strategy.eye(), way = strategy.rayDirection(float(cursorX) / float(window.width()), float(cursorY) / float(window.height()),
+                                                                      float(window.width()) / float(window.height()));
+        physics::RayHit hit;
+        if (!collision.raycast(from, from + way * 200.f, hit, physics::terrainLayer | physics::staticLayer) || length(hit.position - hero->feet) < 1.f) return;
+        runtime::Picked picked;
+        picked.ground = true;
+        picked.at = hit.position;
+        registry.emplace<runtime::Picked>(registry.create(), std::move(picked));
     };
     // Damage pops up above whom it hit: NPCs, the hero, obstacles with health.
     runtime::DamageNumbers damageNumbers;
@@ -927,11 +960,15 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         cursorX = x; cursorY = y;
         if (menu.open()) menu.select(itemAt(x, y));
         else if (!strategic()) camera.onMouseMove(dx, dy);
-        else if (turning) { strategy.rotate(float(-dx) * 0.005f); strategy.tilt(float(dy) * 0.004f); }
+        else if (turning) {
+            strategy.rotate(float(-dx) * 0.005f);
+            if (chase.active()) chase.tilt(float(dy) * 0.004f); else strategy.tilt(float(dy) * 0.004f);
+        }
     });
     window.setMouseButtonCallback([&](fuhgl::MouseButton button, fuhgl::Action action) {
         if (!menu.open()) {
             if (button == fuhgl::MouseButton::Right) turning = action != fuhgl::Action::Release;
+            if (button == fuhgl::MouseButton::Left && action == fuhgl::Action::Release) heldFor = -1.0;
             if (button == fuhgl::MouseButton::Left && action == fuhgl::Action::Press && clickHud(cursorX, cursorY)) return;
             if (!strategic()) camera.onMouseButton(button, action);
             else if (button == fuhgl::MouseButton::Left && action == fuhgl::Action::Press && window.width() > 0 && window.height() > 0)
@@ -964,8 +1001,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             const std::string name = std::string("key.") + char('a' + int(key) - int(fuhgl::Key::A));
             registry.emplace<runtime::Command>(event, runtime::Command{name});
         }
-        if (action == fuhgl::Action::Press && key == fuhgl::Key::Tab && hasStrategy) (heroOf() ? followHero : figureView) ^= true;
-        if (action == fuhgl::Action::Press && key == fuhgl::Key::C && strategic()) strategy.toggleOverview();
+        if (action == fuhgl::Action::Press && key == fuhgl::Key::Tab && hasStrategy && !chase.active()) (heroOf() ? followHero : figureView) ^= true;
+        if (action == fuhgl::Action::Press && key == fuhgl::Key::C && strategic() && !chase.active()) strategy.toggleOverview();
         if (action == fuhgl::Action::Press && key == fuhgl::Key::Escape) {
             for (auto k : {fuhgl::Key::W, fuhgl::Key::A, fuhgl::Key::S, fuhgl::Key::D}) camera.onKey(k, fuhgl::Action::Release);
             menu.openPause(canLoad(), saveSupported);
@@ -1099,7 +1136,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             Vec3 ears = character.feet, ahead = camera.groundForward();
             if (hasStrategy && !figureView) { // between the place it shows and the camera: zooming in brings the sounds closer
                 const Vec3 way = strategy.focus() - strategy.eye();
-                ears = strategy.focus() - way * 0.3f;
+                ears = strategy.focus() - way * (chase.active() ? 0.12f : 0.3f); // beside the hero one hears what he hears
                 ahead = normalize(Vec3{way.x, 0.f, way.z});
             }
             ear = ears;
@@ -1286,6 +1323,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         scene::MeshEntry* entry; ModelLook* model; float phase;
         scene::Node* node = nullptr; ModelLook* walk = nullptr; // these two only for what strolls
         runtime::Roamer way{};
+        std::string talks{}; ///< its model when the game has a voice for it
     };
     constexpr float roamerSight = 170.f; // metres; farther away a dog is less than a pixel
     Vec3 viewer{};
@@ -1324,8 +1362,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 auto* model = modelNamed(item.model);
                 if (!model) continue;
                 auto& node = graph.root().createChild("scenery");
-                node.translation = {float(item.x), world.heightAt(float(item.x), float(item.z)), float(item.z)};
-                node.rotation = fromAxisAngle(float(item.turn) * 0.01745329f, {0.f, 1.f, 0.f});
+                const auto pose = runtime::sceneryPose(item, item.roam > 0 ? runtime::Footprint{} : model->foot, groundAt);
+                node.translation = pose.at;
+                node.rotation = pose.turn;
                 node.scale = Vec3{1.f, 1.f, 1.f} * float(item.size);
                 auto& component = node.attach<scene::MeshComponent>();
                 addSurface(component, *model);
@@ -1335,6 +1374,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 if (item.roam > 0) {
                     auto& one = scenery.back();
                     one.node = &node;
+                    if (playAudio.game() && playAudio.game()->talks(item.model)) one.talks = item.model;
                     one.walk = item.walk.empty() ? nullptr : modelNamed(item.walk);
                     one.way.home = node.translation;
                     one.way.radius = float(item.roam);
@@ -1388,6 +1428,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 auto& node = graph.root().createChild("prop");
                 node.translation = at;
                 node.rotation = fromAxisAngle(anchorTurns[prop.at], {0.f, 1.f, 0.f});
+                if (const float up = at.y - groundAt(at.x, at.z); !isDungeon && !own->foot.empty() && std::abs(up) < 0.5f) {
+                    const auto pose = runtime::standOn(at.x, at.z, anchorTurns[prop.at], 1.f, own->foot, groundAt);
+                    node.translation = pose.at + Vec3{0.f, up, 0.f};
+                    node.rotation = pose.turn;
+                }
                 auto& component = node.attach<scene::MeshComponent>();
                 addSurface(component, *own); // first: `entry` below must stay valid
                 auto& entry = dress(component.addLodMesh(own->frames[0]), *own);
@@ -1612,6 +1657,40 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         flashNode->translation = *flashAt + Vec3{0.f, 1.4f, 0.f};
         flashTicks = 8;
     };
+    std::map<const void*, float> tops;  // height of each shared tree mesh
+    for (const auto& tree : world.trees) {
+        if (tree.prototype < 0 || std::size_t(tree.prototype) >= world.vegetationPrototypes.size()) continue;
+        
+        const auto& mesh = world.vegetationPrototypes[std::size_t(tree.prototype)];
+        const auto [top, fresh] = tops.try_emplace(&mesh, 0.f);
+        if (fresh)
+            for (std::size_t v = 0; v < mesh.vertexCount(); ++v) top->second = std::max(top->second, mesh.vertices[v * fuhgl::render::MeshData::kFloatsPerVertex + 1]);
+        if (const float height = top->second * tree.scale; height > 3.f) crowns.push_back({tree.position.x, height, tree.position.z});
+    }
+    // How much of the way from a figure to the eye is free: walls and hills, with `soft` also crowns and what the game built.
+    const runtime::FollowCamera::Sight sight = [&](const Vec3& from, const Vec3& to, bool soft) {
+        physics::RayHit hit;
+        float open = collision.raycast(from, to, hit, physics::terrainLayer | physics::staticLayer) ? hit.fraction : 1.f;
+        if (!soft || open < 1.f) return open;
+        const float reach = std::hypot(to.x - from.x, to.z - from.z);
+        const auto pillar = [&](const Vec3& at, float radius, float low, float high) { // does the ray cross this upright cylinder?
+            const float dx = to.x - from.x, dz = to.z - from.z, square = dx * dx + dz * dz;
+            if (square < 1e-4f) return;
+            const float t = std::clamp(((at.x - from.x) * dx + (at.z - from.z) * dz) / square, 0.f, 1.f), y = from.y + (to.y - from.y) * t;
+            if (std::hypot(from.x + dx * t - at.x, from.z + dz * t - at.z) < radius && y > low && y < high) open = std::min(open, t);
+        };
+        for (const auto& crown : crowns) {
+            if (std::abs(crown.x - from.x) > reach + 8.f || std::abs(crown.z - from.z) > reach + 8.f) continue;
+            const float ground = world.heightAt(crown.x, crown.z);
+            pillar(crown, crown.y * 0.22f, ground + crown.y * 0.3f, ground + crown.y);
+        }
+        registry.each<runtime::Obstacle>([&](entity::Entity, runtime::Obstacle& obstacle) {
+            const auto anchor = anchors.find(obstacle.at);
+            if (anchor == anchors.end() || obstacle.top < 4.f) return;
+            pillar(anchor->second, std::max(obstacle.halfX, obstacle.halfZ) + 0.6f, anchor->second.y, anchor->second.y + obstacle.top);
+        });
+        return open;
+    };
     const auto updateStrategy = [&](float seconds) {
         registry.each<runtime::StrategyView>([&](entity::Entity, runtime::StrategyView& view) {
             if (hasStrategy) return;
@@ -1624,6 +1703,19 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (hasStrategy && targetMeshes.empty()) paintTargets();
         if (!strategic()) return;
         const auto axis = [&](fuhgl::Key plus, fuhgl::Key minus) { return float(camera.isDown(plus)) - float(camera.isDown(minus)); };
+        const runtime::StrategyView* wish = nullptr;
+        registry.each<runtime::StrategyView>([&](entity::Entity, runtime::StrategyView& view) { if (!wish) wish = &view; });
+        if (const auto* hero = heroOf(); wish && wish->follow && hero && hero->placed && !cameraByHand) {
+            strategy.rotate(axis(fuhgl::Key::E, fuhgl::Key::Q) * 1.5f * seconds);
+            chase.tilt(axis(fuhgl::Key::PageDown, fuhgl::Key::PageUp) * 0.7f * seconds);
+            chase.zoom(wheel);
+            wheel = 0.f;
+            chase.update(strategy, *wish, hero->feet, sight, seconds);
+            steer(seconds);
+            return;
+        }
+        heldFor = -1.0;
+        if (chase.active() && !cameraByHand && chase.release(strategy, seconds)) return;
         const float step = strategy.distance() * 0.8f * seconds;
         const float right = axis(fuhgl::Key::D, fuhgl::Key::A) * step, forward = axis(fuhgl::Key::W, fuhgl::Key::S) * step;
         if (right != 0.f || forward != 0.f) followHero = false;
@@ -1681,6 +1773,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     tick.shots = &shots;
                     tick.impacts = &impacts;
                     tick.ear = ear;
+                    std::vector<runtime::GameSounds::Speaker> speakers;
+                    for (const auto& item : scenery)
+                        if (!item.talks.empty()) speakers.push_back({item.talks, item.way.away ? Vec3{1e6f, 0.f, 0.f} : item.way.at + Vec3{0.f, 1.5f, 0.f}});
+                    tick.speakers = &speakers;
                     sounds->step(registry, tick, float(seconds));
                 }
             }
@@ -1765,6 +1861,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                         focus = Vec3{x, world.heightAt(x, z), z};
                     }
                     if (hasStrategy && focus) {
+                        cameraByHand = true;
+                        strategy.keepAboveRoofs();
                         strategy.start(*focus, std::clamp(float(std::atof(wanted.c_str() + colon + 1)), 5.f, 500.f));
                         if (streaming && !streaming->ensure(playerNode.translation, *focus)) failed = true; // no frames in between to load it
                     }
@@ -1775,6 +1873,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     float tilt = 55.f, turn = 0.f, fov = 45.f;
                     std::sscanf(wanted.c_str() + 5, "%f/%f/%f", &tilt, &turn, &fov);
                     strategy.setAngles(tilt, turn, fov);
+                    cameraByHand = true;
+                    continue;
+                }
+                if (wanted == "hero") { // where the hero stands and how the camera sees him
+                    if (const auto* hero = heroOf())
+                        std::cout << "Hero at " << hero->feet.x << '/' << hero->feet.z << (hero->walking ? " walking" : " standing") << ", camera "
+                                  << strategy.distance() << " m, " << strategy.elevation() * 57.29578f << " degrees, step " << chase.step() << '\n';
                     continue;
                 }
                 if (wanted.rfind("go:", 0) == 0) { // go:X/Z clicks on the ground there, go:foe on the NPC nearest to the hero
@@ -1806,6 +1911,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     if (sphere.id == wanted && hasStrategy && strategy.project(sphere.center, 16.f / 9.f, x, y)) click(x, y, 16.f / 9.f);
                 bool resting = false; // not clickable right now: the module gets the ID anyway and decides
                 registry.each<runtime::PickTarget>([&](entity::Entity, runtime::PickTarget& target) { resting = resting || (target.id == wanted && !target.active); });
+                if (selected.empty() && chase.active()) // the camera is with the hero: as if somebody had scrolled there
+                    for (const auto& sphere : pickSpheres()) resting = resting || sphere.id == wanted;
                 if (resting) { selected = wanted; registry.emplace<runtime::Picked>(registry.create(), runtime::Picked{wanted}); }
                 std::cout << "Picked: " << (selected.empty() ? "nothing" : selected) << '\n';
                 for (int tick = 0; tick < 3 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
@@ -2198,6 +2305,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         if (!runtime::buildPlayWorld(root, manifest, out.level, resolved, out.world, error)) {
             std::cerr << "Cannot build the level world: " << error << '\n'; return false;
         }
+        project::settlePlacements(out.level, out.world);
         out.isDungeon = out.level.world && out.level.world->kind == project::LevelWorldKind::Dungeon;
         if (out.isDungeon && !project::generateLevelDungeon(*out.level.world, out.dungeon, error)) {
             std::cerr << "Cannot build the dungeon: " << error << '\n'; return false;

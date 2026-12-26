@@ -276,6 +276,8 @@ int main() {
     planted.world->landscape->climate = "temperate";
     planted.world->landscape->flocks = {{3, 4, 30, 20, 9, 1.5}};
     planted.world->landscape->mood = 0.5;
+    planted.world->landscape->settle = 1.5;
+    planted.world->landscape->pads = {{4, -8, 3.5}, {}};
     planted.world->landscape->paths = {{2.5, {{0, 0}, {10, 4}, {20, -3}}}};
     LevelDocument plantedAgain;
     if (!check(encodeLevel(planted, geoManifest, encoded, error) && decodeLevel(encoded, geoManifest, plantedAgain, error) &&
@@ -291,6 +293,8 @@ int main() {
                !decodeLevel(geoWorld(R"({"era":"stone age"})"), geoManifest, plantedAgain, error) &&
                !decodeLevel(geoWorld(R"({"plants":[{"x":1,"height":90}]})"), geoManifest, plantedAgain, error) &&
                !decodeLevel(geoWorld(R"({"climate":"moon"})"), geoManifest, plantedAgain, error) &&
+               !decodeLevel(geoWorld(R"({"pads":[{"x":1,"radius":99}]})"), geoManifest, plantedAgain, error) &&
+               !decodeLevel(geoWorld(R"({"settle":-1})"), geoManifest, plantedAgain, error) &&
                !decodeLevel(geoWorld(R"({"fields":[{"crop":"rice"}]})"), geoManifest, plantedAgain, error) &&
                !decodeLevel(geoWorld(R"({"fields":[{"width":1}]})"), geoManifest, plantedAgain, error) &&
                !decodeLevel(geoWorld(R"({"scenery":[{"x":1}]})"), geoManifest, plantedAgain, error) &&
@@ -302,6 +306,33 @@ int main() {
                !decodeLevel(geoWorld(R"({"paths":[{"points":[[0,0]]}]})"), geoManifest, plantedAgain, error) &&
                !decodeLevel(geoWorld(R"({"paths":[{"points":[[0,0],[1]]}]})"), geoManifest, plantedAgain, error) &&
                !decodeLevel(geoWorld(R"({"wind":99})"), geoManifest, plantedAgain, error), "Reject invalid landscape", error)) return 1;
+    { // A pad on a slope is level, the land outside keeps its height.
+        const auto folder = std::filesystem::temp_directory_path() / "fuhgame-pads-test";
+        std::filesystem::create_directories(folder / "assets");
+        {
+            std::ofstream raw(folder / "assets/hill.r32", std::ios::binary);
+            for (int z = 0; z < 101; ++z)
+                for (int x = 0; x < 101; ++x) { const float height = 20.f + 0.3f * float(x); raw.write(reinterpret_cast<const char*>(&height), 4); }
+            std::ofstream(folder / "assets/hill.json") << R"({"width":101,"height":101,"metersPerPixel":1})";
+        }
+        Manifest hills = geoManifest;
+        for (auto& asset : hills.assets) if (asset.id == "terrain") asset.path = "assets/hill.r32";
+        LevelWorld land;
+        land.kind = LevelWorldKind::Geo;
+        land.heightmapAssetId = "terrain";
+        land.grid = 101;
+        land.landscape.emplace();
+        land.landscape->trees = land.landscape->bushes = 0;
+        fuhglgraphics::procedural::GeneratedWorld bare, level;
+        const bool built = generateLevelWorld(folder, hills, land, bare, error);
+        land.landscape->pads = {{10, 0, 4}};
+        const bool padded = built && generateLevelWorld(folder, hills, land, level, error);
+        if (!check(padded, "Build a world with a pad", error)) return 1;
+        const float rise = bare.heightAt(13.f, 0.f) - bare.heightAt(7.f, 0.f), left = level.heightAt(13.f, 0.f) - level.heightAt(7.f, 0.f);
+        if (!check(rise > 1.f && std::abs(left) < 0.05f && std::abs(level.heightAt(10.f, 0.f) - bare.heightAt(10.f, 0.f)) < 0.1f &&
+                   std::abs(level.heightAt(30.f, 0.f) - bare.heightAt(30.f, 0.f)) < 0.05f, "A pad is level", error)) return 1;
+        std::filesystem::remove_all(folder);
+    }
     {
         fuhglgraphics::procedural::GeneratedWorld garden;
         garden.trees.resize(2);

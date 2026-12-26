@@ -69,8 +69,11 @@ int main() {
     registry.get<runtime::Obstacle>(wall)->friendGap = 0.f;
     run(1);
     runtime::sendTo(hero(), Vec3{-6.f, 0.f, 4.f});
+    run(400);
+    check(hero().done && !hero().failed && hero().feet.z < -0.5f && hero().feet.z > -2.f, "walks up to what is in the way");
+    runtime::sendTo(hero(), Vec3{-6.f, 0.f, 4.f});
     run(2);
-    check(hero().done && hero().failed, "says so when there is no way");
+    check(hero().done && hero().failed, "says so when he cannot get closer");
     registry.destroy(wall);
     run(1);
 

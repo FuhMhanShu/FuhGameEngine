@@ -22,6 +22,8 @@ int main() {
         one.surface.vertices = {4.f};
         one.surfaceMaterial = "stone";
         one.lamp.intensity = 9.f;
+        one.solid = ModelSolid::Box;
+        one.stand = ModelStand::Lean;
         one.materials = {{{.1f, .2f, .3f}, "iron"}};
         return std::vector<ModelMesh>{one, {}};
     };
@@ -29,7 +31,7 @@ int main() {
         return m.size() == 2 && m[0].name == "zombie" && m[0].frames.size() == 2 && m[0].frames[1].vertices == std::vector<float>{1.f, 2.f, 3.f} &&
                m[0].frames[1].indices.size() == 2 && m[0].frames[1].indices[1] == 7u && m[0].stride == 1.5f && m[0].surface.vertices.size() == 1 &&
                m[0].surfaceMaterial == "stone" && m[0].lamp.intensity == 9.f && m[0].materials.size() == 1 && m[0].materials[0].material == "iron" &&
-               m[0].materials[0].color[2] == .3f && m[1].name.empty();
+               m[0].materials[0].color[2] == .3f && m[0].solid == ModelSolid::Box && m[0].stand == ModelStand::Lean && m[1].name.empty();
     };
     check(same(cachedModels(file, "a", build)) && built == 1, "first start builds");
     check(same(cachedModels(file, "a", build)) && built == 1, "second start reads");

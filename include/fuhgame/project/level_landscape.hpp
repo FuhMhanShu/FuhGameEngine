@@ -28,8 +28,8 @@ struct LevelPath {
     bool operator==(const LevelPath& o) const noexcept { return width == o.width && points == o.points; }
 };
 
-/// A model that only decorates: a farmhouse, a cow. It stands on the ground, has no collision and,
-/// unlike a placement, does not count for the ways of NPCs. Several frames play in a loop.
+/// A model that only decorates: a farmhouse, a cow. It stands on the ground. Nobody walks through
+/// models with ModelMesh::solid; all others have no collision. Several frames play in a loop.
 struct LevelScenery {
     std::string model;                ///< `runtime::Model` of a native module or mesh of the project
     double x = 0, z = 0, turn = 0;    ///< world units, degrees
@@ -61,6 +61,12 @@ struct LevelFlock {
     }
 };
 
+/// Level ground for something wide, e.g. a tower or a house on a slope. Around it the ground runs out softly.
+struct LevelPad {
+    double x = 0, z = 0, radius = 4;  ///< the flat part, 1..40
+    bool operator==(const LevelPad& o) const noexcept { return x == o.x && z == o.z && radius == o.radius; }
+};
+
 /// How densely a geo world is planted and what lives in it. Optional member "landscape" of a
 /// geo "world"; absent = the sparse defaults of the world generator, no textures, no life.
 struct LevelLandscape {
@@ -78,6 +84,8 @@ struct LevelLandscape {
     bool life = true;           ///< birds, insects, fireflies, drifting leaves
     double mood = 0;            ///< the engine's post pass in the picture "high": mist, colours of the hour, crisp relief, 0..1
     double colour = 1;          ///< strength of all colours in the picture "high", 0.5..2
+    double settle = 0;          ///< placements at most this far above or below the ground are set on it, 0..10; 0 = they keep their height
+    std::vector<LevelPad> pads;         ///< at most 1024
     std::vector<LevelField> fields;     ///< at most 128
     std::vector<LevelPath> paths;       ///< at most 128
     std::vector<LevelScenery> scenery;  ///< at most 1024
@@ -87,7 +95,7 @@ struct LevelLandscape {
     bool operator==(const LevelLandscape& o) const noexcept {
         return era == o.era && climate == o.climate && trees == o.trees && bushes == o.bushes && treeSpacing == o.treeSpacing && treeSize == o.treeSize &&
                variants == o.variants && grass == o.grass && clearRadius == o.clearRadius && wind == o.wind &&
-               windDirection == o.windDirection && life == o.life && colour == o.colour && mood == o.mood && fields == o.fields && paths == o.paths && scenery == o.scenery && plants == o.plants && flocks == o.flocks;
+               windDirection == o.windDirection && life == o.life && colour == o.colour && mood == o.mood && fields == o.fields && paths == o.paths && scenery == o.scenery && plants == o.plants && flocks == o.flocks && settle == o.settle && pads == o.pads;
     }
 };
 

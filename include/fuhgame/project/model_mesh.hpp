@@ -25,6 +25,20 @@ struct ModelMaterial {
     std::string material;
 };
 
+/// How scenery blocks the way of figures and bodies.
+enum class ModelSolid : unsigned char {
+    No,   ///< decoration, everybody walks through
+    Mesh, ///< its walls: the textured `surface`, the first frame as well unless that one stands on the ground; for houses
+    Box   ///< the box around the first frame; for small or gappy things such as fences, hedges, cars
+};
+
+/// How a model stands on uneven ground.
+enum class ModelStand : unsigned char {
+    Upright, ///< at the height of the ground below its origin
+    Follow,  ///< upright, at the height below what touches the ground, e.g. a lantern beside its origin
+    Lean     ///< tilts with the ground, at most 25 degrees, e.g. a fence, a hedge, a car
+};
+
 /// A named mesh (e.g. built with CSG by a game module), feet at y = 0, facing -Z.
 /// Several frames are one looping animation: with `stride` > 0 it runs once per
 /// `stride` metres walked, otherwise once per second.
@@ -41,6 +55,8 @@ struct ModelMesh {
                          ///< length of an imported clip; placed meshes play it in a loop, 0 = they stand still
     ModelLamp lamp{};    ///< shines wherever the model stands as a `runtime::Prop` or as scenery
     std::vector<ModelMaterial> materials{}; ///< use this instead of small shapes, see docs/concepts/lod.md
+    ModelSolid solid = ModelSolid::No;      ///< as scenery: what nobody can walk through
+    ModelStand stand = ModelStand::Upright; ///< as scenery or `runtime::Prop` on uneven ground
 };
 
 /// Frame of a looping clip of `seconds` (at least 0.001) at `time`.

@@ -8,12 +8,25 @@ using namespace fuhgl::math;
 namespace {
 constexpr float degree = 0.01745329f;
 constexpr float lowest = 12.f * degree, steepest = 80.f * degree, overview = 58.f * degree;
-constexpr float roofHeight = 14.f; // the eye stays this far above the focus
 }
 
 void StrategyCamera::start(Vec3 focus, float distance) noexcept {
     focus_ = focus;
     distance_ = std::clamp(distance, 10.f, 200.f);
+}
+void StrategyCamera::place(Vec3 focus, float distance, float tilt, float fov) noexcept {
+    focus_ = focus;
+    distance_ = std::clamp(distance, 3.f, 500.f);
+    tilt_ = std::clamp(tilt, lowest, steepest);
+    fov_ = fov;
+    roof_ = 0.f;
+    steep_ = 0.f;
+    overview_ = false;
+}
+void StrategyCamera::keepAboveRoofs() noexcept { roof_ = roofHeight; }
+Vec3 StrategyCamera::away(float elevation, float swing) const noexcept {
+    const float flat = std::cos(elevation);
+    return {std::sin(yaw_ + swing) * flat, std::sin(elevation), std::cos(yaw_ + swing) * flat};
 }
 void StrategyCamera::setAngles(float tilt, float turn, float fov) noexcept {
     tilt_ = std::clamp(tilt * degree, lowest, steepest);
@@ -37,7 +50,7 @@ void StrategyCamera::update(float seconds) { steep_ += std::clamp((overview_ ? 1
 float StrategyCamera::elevation() const noexcept {
     const float t = steep_ * steep_ * (3.f - 2.f * steep_);
     const float chosen = tilt_ + (std::max(tilt_, overview) - tilt_) * t;
-    return std::clamp(std::max(chosen, std::asin(std::min(roofHeight / distance_, 1.f))), lowest, steepest);
+    return std::clamp(std::max(chosen, std::asin(std::min(roof_ / distance_, 1.f))), lowest, steepest);
 }
 
 Vec3 StrategyCamera::eye() const {

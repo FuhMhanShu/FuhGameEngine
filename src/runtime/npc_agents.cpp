@@ -253,11 +253,17 @@ bool NavGrid::straight(int ax, int az, int bx, int bz, bool friendly) const noex
     return true;
 }
 
-bool NavGrid::findPath(Vec3 from, Vec3 to, std::vector<Vec3>& path, std::size_t maxExpanded, bool friendly) const {
+bool NavGrid::findPath(Vec3 from, Vec3 to, std::vector<Vec3>& path, std::size_t maxExpanded, bool friendly, bool closest) const {
     path.clear();
     int sx, sz, gx, gz;
-    if (!nearestWalkable(from, 4, sx, sz, friendly) || !nearestWalkable(to, 4, gx, gz, friendly)) return false;
-    const std::size_t start = index(sx, sz), goal = index(gx, gz);
+    if (!nearestWalkable(from, 4, sx, sz, friendly)) return false;
+    if (!nearestWalkable(to, 4, gx, gz, friendly)) {
+        if (!closest || !std::isfinite(to.x) || !std::isfinite(to.z)) return false;
+        gx = int(std::clamp((to.x - origin_.x) / cell, 0.f, float(width_ - 1)));
+        gz = int(std::clamp((to.z - origin_.y) / cell, 0.f, float(depth_ - 1)));
+    }
+    const std::size_t start = index(sx, sz);
+    std::size_t goal = index(gx, gz);
     const std::size_t total = open_.size();
     std::vector<float> cost(total, 1e30f);
     std::vector<std::uint32_t> parent(total, ~0u);
@@ -278,7 +284,7 @@ bool NavGrid::findPath(Vec3 from, Vec3 to, std::vector<Vec3>& path, std::size_t 
         if (closed[current]) continue;
         closed[current] = 1;
         if (current == goal) { reached = true; break; }
-        if (++expanded > maxExpanded) return false;
+        if (++expanded > maxExpanded) { if (closest) break; return false; }
         const int x = int(current % std::uint32_t(width_)), z = int(current / std::uint32_t(width_));
         for (int d = 0; d < 8; ++d) {
             if (!linked(x, z, d, friendly)) continue;
@@ -293,7 +299,15 @@ bool NavGrid::findPath(Vec3 from, Vec3 to, std::vector<Vec3>& path, std::size_t 
             }
         }
     }
-    if (!reached) return false;
+    if (!reached) {
+        if (!closest) return false;
+        float best = 1e30f;
+        for (std::size_t i = 0; i < total; ++i)
+            if (closed[i]) {
+                const Vec3 c = center(int(i % std::size_t(width_)), int(i / std::size_t(width_)));
+                if (const float away = flatDistance(c, to); away < best) { best = away; goal = i; }
+            }
+    }
     std::vector<std::uint32_t> cells;
     for (std::uint32_t c = std::uint32_t(goal); c != ~0u; c = parent[c]) {
         cells.push_back(c);
