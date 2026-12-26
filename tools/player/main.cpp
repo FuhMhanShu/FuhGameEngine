@@ -4,6 +4,7 @@
 // its modular dungeon with project::generateLevelDungeon, or flat ground for a
 // level without one (runtime::buildPlayWorld).
 #include "benchmark.hpp"
+#include "draw_order.hpp"
 #include "high_quality.hpp"
 #include "living_landscape.hpp"
 #include "play_weather.hpp"
@@ -1846,6 +1847,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     if (once && !probe.create(pictureWidth, pictureHeight)) return 1;
     scene::FrameData frame;
     scene::ItemBatcher::Result drawn;
+    const bool oldGraphics = !fuhgl::gl::version().atLeast(3, 3);
     scene::ItemBatcher batcher; // a crowd shares the meshes of its poses: one call for all in the same pose
     float windowGlow = -1.f;
     std::size_t windowRevision = 0;
@@ -1918,7 +1920,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             for (const auto& [at, prop] : props)
                 if (prop.model->lamp.intensity > 0.f) lamps.push_back(lampOf(*prop.model, prop.node->translation, anchorTurns[at]));
             host::appendTownLamps(std::move(lamps), strategic() ? strategy.focus() : playerNode.translation, day, double(ticks) / 60.0, renderer.lights(),
-                                   high ? std::size_t(high->lamps()) : 10); // the standard renderer runs through all of them for every pixel
+                                   high ? std::size_t(high->lamps()) : host::standardLamps(oldGraphics)); // the standard renderer runs through all of them for every pixel
         }
         runtime::appendEffectLights(effects, renderer.lights());
         if (high) {
@@ -1945,6 +1947,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 std::cout << "Picture took too long, saving level " << high->savings() << " of 3\n";
         } else {
             drawn = batcher.merge(frame, shown.eye());
+            host::sortFrontToBack(frame.view.items, shown.eye());
             renderer.render(shown, frame.view.items, width, height);
         }
         effectParticles.draw(shown, float(width) / height);
@@ -2053,7 +2056,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     bool highQuality = false;
     float comic = 0.f;
     int savings = 0; // start level of HighQuality::setSavings
-    int benchmarkFrames = 0, objectLods = 1;
+    int benchmarkFrames = 0, objectLods = 0; // 0 = chosen for the graphics card below
     std::vector<fuhgame::host::BenchmarkStage> stages; ///< --benchmark-stages
     std::string reportFile;
     bool useImportedEffectCache = false, replayEffectPreview = false;
@@ -2220,6 +2223,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         }
         if (high && savings > 0) high->setSavings(savings);
     }
+    if (objectLods == 0) objectLods = high ? 1 : host::standardObjectLods(!fuhgl::gl::version().atLeast(3, 3));
     std::optional<runtime::SaveGame> pending;
     bool showTitle = true; // the start screen comes once, not after R, loading or a level switch
     const auto newGame = [&] {
@@ -2250,6 +2254,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
             application.window().setShouldClose(false);
             auto world = current->world; // plants are simplified in place
             if (current->level.world && current->level.world->landscape) project::simplifyPlants(world, high ? 2500 : 600);
+            if (stage.objectLods == 0) stage.objectLods = host::standardObjectLods(!fuhgl::gl::version().atLeast(3, 3)); // as in the game
             run.measured = &stage;
             run.picks = pickTest;
             run.next.reset();

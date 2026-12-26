@@ -115,7 +115,8 @@ des Levels (Gelände, Wasser, Straßen, Gebäude aus OpenStreetMap) mit `project
 Die Figur startet auf der nächsten Straße beim Platzierungspunkt mit der ID `spawn` (sonst bei
 der Weltmitte). Steuerung wie in der begehbaren Seed-Welt. Kollision und Darstellung kommen aus
 denselben gestreamten Chunks (`physics::StreamedScene`, etwa 128 m pro Chunk). Fernes Gelände wird
-gröber gezeichnet, `--object-lod 2|3` vereinfacht auch Gebäude und Pflanzen ([LOD](concepts/lod.md)).
+gröber gezeichnet, `--object-lod 2|3` vereinfacht auch Gebäude und Pflanzen ([LOD](concepts/lod.md)). Unter OpenGL 3.3, etwa auf dem
+Raspberry Pi 5, ist `3` der Standard; `--object-lod 1` schaltet es ab.
 Mit Strategiekamera (`runtime::StrategyView`) lädt zusätzlich das Gelände um den Punkt, auf den sie
 schaut. Die Umgebung der Figur bleibt geladen, der Speicherbedarf steigt dadurch bis aufs Doppelte.
 
@@ -277,7 +278,7 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
   `PickTarget`s in seiner Nähe.
 - **Bild auf schwächeren Geräten:** Die Stufe „high“ läuft ab OpenGL 3.3, auch mit nur 16 Texturen je Shader (macOS). Dauern 40 Bilder im Mittel
   länger als 45 ms, spart der Player von selbst: kleinere Schatten, weniger Lampen, zuletzt weniger Bildpunkte. `--savings 0…3` setzt die
-  Anfangsstufe. „standard“ zeigt nachts höchstens die zehn nächsten Lampen.
+  Anfangsstufe. „standard“ zeigt nachts höchstens die zehn nächsten Lampen, unter OpenGL 3.3 die drei nächsten, und zeichnet von vorn nach hinten, weil es jeden Bildpunkt sofort beleuchtet.
 - **Modelle zwischenspeichern:** `project::cachedModels(datei, schlüssel, bauen)` aus `<fuhgame/project/model_cache.hpp>` legt berechnete Modelle
   ab. Der Schlüssel muss alles enthalten, wovon sie abhängen, etwa `fileStamp` des Programms und der Spielwerte.
 - **Levelwechsel und Spielstand (GE-01):** Ein Modul mit `NativeModule::state` nimmt seinen Zustand als JSON mit: `save` beim Verlassen und

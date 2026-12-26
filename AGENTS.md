@@ -76,7 +76,7 @@ Entfernte Dinge werden mit weniger Dreiecken gezeichnet. Dafür gibt es zwei fer
   Ohne Grafikkontext: `buildLodChain(...)`. Passt auch zu CSG-Meshes.
 - **Landschaften** (`#include <fuhgame/physics/streamed_scene.hpp>`): `physics::StreamedScene`
   mit `physics::LandscapeLod{gelaende, objekte}`. Der Player nutzt es schon: Gelände-LOD ist
-  Standard. `--object-lod 2|3` schaltet Gebäude und Pflanzen dazu (experimentell).
+  Standard. `--object-lod 2|3` schaltet Gebäude und Pflanzen dazu (experimentell, unter OpenGL 3.3 schon an).
   Spiele wie FuhTowerDefense bekommen das über `host::runPlayer` ohne eigenen Code.
 
 **Vor dem Einsatz lesen:** [LOD](docs/concepts/lod.md) mit Messwerten und Grenzen.

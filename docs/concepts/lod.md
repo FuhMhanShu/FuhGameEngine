@@ -97,7 +97,7 @@ physics::StreamedScene scene(world, graph.root(), collision, chunks, physics::La
 | Einstellung | Wirkung | Standard |
 | --- | --- | --- |
 | `LandscapeLod::terrain` 1–4 | Geländeraster mit Schrittweite 1, 2, 4, 8. Umschalten bei 1 / 2 / 3,5 Chunk-Längen | 4 |
-| `LandscapeLod::objects` 1–3, Player: `--object-lod` | Gebäude, Pflanzen, Felsen vereinfacht ab 0,75 / 1,75 Chunk-Längen | 1 (aus) |
+| `LandscapeLod::objects` 1–3, Player: `--object-lod` | Gebäude, Pflanzen, Felsen vereinfacht ab 0,75 / 1,75 Chunk-Längen | 1 (aus); im Player 3 unter OpenGL 3.3 |
 
 - **Kollision, NPC-Wege und Spiellogik** nutzen immer das volle Detail.
 - **Ränder:** Schürzen verdecken Lücken zwischen Chunks mit verschiedener Stufe.
@@ -138,6 +138,7 @@ dem Raspberry Pi wurde noch nicht gemessen.
 
 - **Objekt-LOD ist experimentell:** Bei vereinfachten Dächern sind Löcher und Risse sichtbar.
   Auf Geräten mit wenig Speicher aus lassen.
+- **Fensterscheiben** behalten immer volles Detail, sonst leuchtet nachts kein Fenster.
 - **Büsche und Bäume** lassen sich so kaum vereinfachen. Dafür bietet FuhGlGraphics Instanzen
   (`instancedVegetation`), die `StreamedScene` noch nicht nutzt.
 - LOD vergrößert die **Sichtweite nicht**. Chunks werden nur um die Spielfigur geladen
