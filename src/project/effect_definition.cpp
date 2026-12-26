@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <limits>
 #include <string_view>
 #include <utility>
 
@@ -142,7 +143,7 @@ Json emitterJson(const EffectEmitterParameters& emitter) {
     return output;
 }
 
-// Both envelope types share the same bounded normalized key format. Empty
+// The envelope types share the same bounded normalized key format. Empty
 // is the legacy constant envelope; endpoints make interpolation unambiguous.
 bool validateCurve(const std::vector<EffectCurveKey>& keys, bool correctKind,
                    const std::string& context, const char* field, std::string& error) {
@@ -193,7 +194,7 @@ void writeCurve(Json& output, const char* field, const std::vector<EffectCurveKe
 
 bool readLayer(const Json& value, EffectLayer& layer, std::string& error) {
     const std::string context = "Effect layer";
-    if (!knownFields(value, {"id", "kind", "start", "end", "asset", "intensity", "size", "color", "emitter", "intensityCurve", "emissionCurve"},
+    if (!knownFields(value, {"id", "kind", "start", "end", "asset", "intensity", "size", "color", "emitter", "intensityCurve", "emissionCurve", "sizeOverLife"},
                      context, error)) return false;
     if (!value.at("id").isString() || !value.at("kind").isString())
         return fail(error, context + ": id and kind must be strings");
@@ -230,7 +231,9 @@ bool readLayer(const Json& value, EffectLayer& layer, std::string& error) {
     return readCurve(value, "intensityCurve", layer.kind == EffectLayerKind::Light,
                      layer.intensityCurve, description, error) &&
            readCurve(value, "emissionCurve", layer.kind == EffectLayerKind::Particles,
-                     layer.emissionCurve, description, error);
+                     layer.emissionCurve, description, error) &&
+           readCurve(value, "sizeOverLife", layer.kind == EffectLayerKind::Particles,
+                     layer.sizeOverLife, description, error);
 }
 
 Json layerJson(const EffectLayer& layer) {
@@ -250,6 +253,7 @@ Json layerJson(const EffectLayer& layer) {
     if (layer.emitter) output.obj["emitter"] = emitterJson(*layer.emitter);
     writeCurve(output, "intensityCurve", layer.intensityCurve);
     writeCurve(output, "emissionCurve", layer.emissionCurve);
+    writeCurve(output, "sizeOverLife", layer.sizeOverLife);
     return output;
 }
 
@@ -369,6 +373,26 @@ double sampleEmissionCurve(const EffectLayer& layer, double elapsed) noexcept {
     return sampleCurve(layer.emissionCurve, layer, elapsed);
 }
 
+bool validParticleAgeCurve(const std::vector<EffectCurveKey>& keys) noexcept {
+    if (keys.empty()) return true;
+    if (keys.size() < 2 || keys.size() > EffectLayer::maxCurveKeys ||
+        keys.front().progress != 0.0 || keys.back().progress != 1.0) return false;
+    float previousProgress = 0.f;
+    for (std::size_t index = 0; index < keys.size(); ++index) {
+        const auto& key = keys[index];
+        // Check the double domain before narrowing. Strictly ordered double
+        // keys can coincide as floats, and subnormal gaps can flush to zero
+        // on shader hardware, making interpolation undefined.
+        if (!inRange(key.progress, 0.0, 1.0) || !inRange(key.factor, 0.0, 1.0))
+            return false;
+        const float progress = static_cast<float>(key.progress);
+        if (index > 0 && (progress <= previousProgress ||
+            progress - previousProgress < std::numeric_limits<float>::min())) return false;
+        previousProgress = progress;
+    }
+    return true;
+}
+
 bool validateEffectDefinition(const EffectDefinition& effect, std::string& error) {
     if (!validText(effect.name, 256)) return fail(error, "Effect name must be visible UTF-8 (1..256 bytes)");
     if (!inRange(effect.duration, 0.001, EffectDefinition::maxDuration))
@@ -403,7 +427,11 @@ bool validateEffectDefinition(const EffectDefinition& effect, std::string& error
         if (!validateCurve(layer.intensityCurve, layer.kind == EffectLayerKind::Light,
                            context, "intensityCurve", error) ||
             !validateCurve(layer.emissionCurve, layer.kind == EffectLayerKind::Particles,
-                           context, "emissionCurve", error)) return false;
+                           context, "emissionCurve", error) ||
+            !validateCurve(layer.sizeOverLife, layer.kind == EffectLayerKind::Particles,
+                           context, "sizeOverLife", error)) return false;
+        if (!validParticleAgeCurve(layer.sizeOverLife))
+            return fail(error, context + ": sizeOverLife progress must remain strictly increasing with normal float intervals");
     }
     error.clear();
     return true;
