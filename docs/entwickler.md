@@ -143,7 +143,7 @@ denselben Ablauf isoliert vom Dokument ([Play-Sitzung](concepts/editor.md#play-s
 
 Levels mit `logic` haben Werte, Timer und Wenn-dann-Regeln; der Player zeichnet das HUD
 (Werte oben links, Meldungen unten, Sieg-/Niederlage-Banner) und hält nach Spielende die
-Eingabe an. Tasten: **R** neu, **F5** Schnellspeichern (Slot `quick`), **F9** laden, **E** Tür und benutzen, **1–9** Gegenstände,
+Eingabe an. Tasten: **R** neu (nicht mit einem Spielmodul, dem gehören alle Buchstaben), **F5** Schnellspeichern (Slot `quick`), **F9** laden, **E** Tür und benutzen, **1–9** Gegenstände,
 **C** Kamera, **Esc** Pausenmenü. Beim Start zeigt der Player ein Startbild mit Spielname und
 Engine-Nennung (`runtime::PlayMenu`, gezeichnet von `PlayHud::drawMenu`); hinter einem Menü steht
 die Simulation still. `--menu title|pause|graphics` zusammen mit `--once`/`--screenshot` öffnet das Menü

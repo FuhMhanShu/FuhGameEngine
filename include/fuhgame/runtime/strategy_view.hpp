@@ -56,7 +56,9 @@ public:
     void setAngles(float tilt, float turn, float fov) noexcept;
     /// Move the focus on the ground; `right` and `forward` in metres as seen on screen.
     void pan(float right, float forward) noexcept;
-    void zoom(float steps) noexcept;    ///< positive = closer
+    void zoom(float steps) noexcept;    ///< positive = closer; update() glides there
+    /// Steering by keys, -1..1 each: starts and stops softly, a second at any frame rate is the same way. Call it once per picture.
+    void drive(float right, float forward, float turn, float seconds) noexcept;
     void rotate(float radians) noexcept;
     void tilt(float radians) noexcept;  ///< positive = steeper
     /// Glides between the chosen tilt and a steep view of the map.
@@ -90,7 +92,8 @@ public:
 
 private:
     fuhgl::math::Vec3 focus_{};
-    float distance_ = 40.f;
+    float distance_ = 40.f, wanted_ = 40.f; // shown, chosen
+    float driving_[3] = {};                 // right, forward, turn: how fast, -1..1
     float yaw_ = 0.f;
     float tilt_ = 0.9599311f; // 55 degrees
     float fov_ = 0.7853982f;  // 45 degrees

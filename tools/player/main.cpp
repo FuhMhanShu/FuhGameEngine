@@ -1133,7 +1133,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             for (auto k : {fuhgl::Key::W, fuhgl::Key::A, fuhgl::Key::S, fuhgl::Key::D}) camera.onKey(k, fuhgl::Action::Release);
             menu.openPause(canLoad(), saveSupported);
         }
-        if (action == fuhgl::Action::Press && key == fuhgl::Key::R && !once) { restart = true; window.setShouldClose(true); }
+        // With a game module all letters are its own: R turns a trap there and must not throw anybody back to the first level.
+        if (action == fuhgl::Action::Press && key == fuhgl::Key::R && !once && !nativeModules.active()) { restart = true; window.setShouldClose(true); }
         if (action == fuhgl::Action::Press && key == fuhgl::Key::F5) {
             if (saveSupported) savePressed = true;
             else zoneMessages.push_back({ticks, "Modul-Spielstände noch nicht verfügbar"});
@@ -1998,6 +1999,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         });
         return open;
     };
+    std::function<void(float)> moveFreely;
     const auto updateStrategy = [&](float seconds) {
         registry.each<runtime::StrategyView>([&](entity::Entity, runtime::StrategyView& view) {
             if (hasStrategy) return;
@@ -2023,19 +2025,24 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         heldFor = -1.0;
         if (chase.active() && !cameraByHand && chase.release(strategy, seconds)) return;
-        const float step = strategy.distance() * 0.8f * seconds;
-        const float right = axis(fuhgl::Key::D, fuhgl::Key::A) * step, forward = axis(fuhgl::Key::W, fuhgl::Key::S) * step;
+        if (once) moveFreely(seconds); // in a window with every picture, see the render loop
+    };
+    // The free camera moves with the pictures, not with the steps of the game: those come zero, one or two at a time, which looks like trembling.
+    moveFreely = [&](float seconds) {
+        const auto axis = [&](fuhgl::Key plus, fuhgl::Key minus) { return float(camera.isDown(plus)) - float(camera.isDown(minus)); };
+        const float right = axis(fuhgl::Key::D, fuhgl::Key::A), forward = axis(fuhgl::Key::W, fuhgl::Key::S);
         if (right != 0.f || forward != 0.f) followHero = false;
-        strategy.pan(right, forward);
+        strategy.drive(right, forward, axis(fuhgl::Key::E, fuhgl::Key::Q), seconds);
         if (const auto* hero = followHero ? heroOf() : nullptr; hero && hero->placed) strategy.approach(hero->feet, std::min(1.f, 6.f * seconds));
-        strategy.rotate(axis(fuhgl::Key::E, fuhgl::Key::Q) * 1.5f * seconds);
         strategy.tilt(axis(fuhgl::Key::PageDown, fuhgl::Key::PageUp) * 0.7f * seconds);
         strategy.zoom(wheel);
         wheel = 0.f;
         strategy.update(seconds);
         if (!isDungeon) { // over hills the focus glides along the ground
             const auto at = strategy.focus();
-            strategy.setFocusHeight(at.y + (world.heightAt(at.x, at.z) - at.y) * std::min(1.f, 5.f * seconds));
+            float ground = world.heightAt(at.x, at.z); // the lie of the land around it, not every kerb and ditch
+            for (int i = 0; i < 8; ++i) ground += world.heightAt(at.x + 9.f * std::cos(0.7853982f * float(i)), at.z + 9.f * std::sin(0.7853982f * float(i)));
+            strategy.setFocusHeight(at.y + (ground / 9.f - at.y) * (1.f - std::exp(-3.f * seconds)));
         }
     };
     auto update = [&](double seconds) {
@@ -2293,7 +2300,19 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     std::vector<double> frameTimes; // --benchmark: milliseconds per finished frame
     double lastFrameMs = 0.0;
     auto frameStart = std::chrono::steady_clock::now();
+    auto lastPicture = std::chrono::steady_clock::now();
+    float pictureSeconds = 1.f / 60.f; // evened out: single late pictures do not jerk the camera
     application.run([&](double seconds) { if (!once) update(seconds); }, [&](int width, int height, double) {
+        if (!once) {
+            const auto now = std::chrono::steady_clock::now();
+            const float passed = std::min(0.1f, std::chrono::duration<float>(now - lastPicture).count());
+            lastPicture = now;
+            pictureSeconds += (passed - pictureSeconds) * 0.2f;
+            const runtime::StrategyView* view = nullptr;
+            registry.each<runtime::StrategyView>([&](entity::Entity, runtime::StrategyView& one) { if (!view) view = &one; });
+            const auto* hero = heroOf();
+            if (strategic() && !menu.open() && !failed && !chase.active() && !(view && view->follow && hero && hero->placed)) moveFreely(pictureSeconds);
+        }
         if (run.measured) { width = pictureWidth; height = pictureHeight; } // drawn off screen, in the size of the stage
         if (run.measured) { // the game goes on, one tick per picture, and the camera turns once around
             const auto before = std::chrono::steady_clock::now();
