@@ -35,8 +35,28 @@ und Schaltflächen bearbeitet (kein Ziehen mit der Maus). Nicht übernommene
 Feldeingaben werden beim Punktwechsel verworfen. Ungültige Änderungen
 verändern weder die Kurve noch die Rezept-Historie.
 
-Die Aufnahmen der neuen grafischen Kurvenseite werden nach erfolgreichem
-CI-Framebuffer-Test ergänzt.
+Die folgenden Originalaufnahmen stammen aus dem erfolgreichen
+[PR-Workflow 51894002725](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/51894002725).
+Die grafisch bearbeitete Kurve besitzt vier Stützpunkte, einschließlich
+des ausgewählten Punkts bei Zeit 0,75 und Stärke 0,25. Für die ersten
+beiden Aufnahmen wurde die Partikelschicht im Entwurf ausgeblendet
+(durch Entfernen); im gespeicherten Rezept bleibt sie erhalten.
+
+**Vorschau bei 0 Sekunden – dunkel:**
+
+![Grafische Lichtkurve mit dunkler Vorschau](../images/tutorial/vfx-curve-ui-dark.png)
+
+**Vorschau bei 4 Sekunden – volle Lichtstärke:**
+
+![Grafische Lichtkurve mit Zeitmarkierung und beleuchteter Bühne](../images/tutorial/vfx-curve-ui-peak.png)
+
+**Player nach dem Speichern des grafisch bearbeiteten Rezepts:**
+
+![Das gespeicherte Rezept mit beiden Effekten im Player](../images/tutorial/vfx-curve-ui-player.png)
+
+Der GUI-Smoke prüft echte Punktbearbeitung, Ablehnung einer ungültigen
+Punktreihenfolge, Undo/Redo, Springen in der Vorschau, die unveränderten
+Dateien vor dem Speichern sowie die gesicherte Kurve und die Player-Pixel.
 
 ## Dieselbe Lichtkurve über Konsole oder MCP
 
