@@ -135,6 +135,57 @@ void documentChecks() {
     rejectsValue([](auto& e) { e.layers.resize(EffectDefinition::maxLayers + 1); });
 }
 
+void intensityCurveChecks() {
+    EffectDefinition original, curved, decoded;
+    std::string error, encoded;
+    CHECK(decodeEffectDefinition(recipe, original, error));
+    curved = original;
+    auto& light = curved.layers[1];
+    CHECK(sampleIntensityCurve(light, 1.25) == 1.0);
+    light.intensityCurve = {{0, 0}, {0.5, 1}, {1, 0}};
+    CHECK(validateEffectDefinition(curved, error) && !(curved == original));
+    CHECK(encodeEffectDefinition(curved, encoded, error));
+    CHECK(decodeEffectDefinition(encoded, decoded, error) && decoded == curved);
+    CHECK(sampleIntensityCurve(light, 0) == 0 && sampleIntensityCurve(light, 0.5) == 0);
+    CHECK(sampleIntensityCurve(light, 0.875) == 0.5);
+    CHECK(sampleIntensityCurve(light, 1.25) == 1);
+    CHECK(sampleIntensityCurve(light, 1.625) == 0.5);
+    CHECK(sampleIntensityCurve(light, 2) == 0 && sampleIntensityCurve(light, 3) == 0);
+    const auto document = [](const std::string& kind, const std::string& curve) {
+        return R"({"formatVersion":1,"name":"Pulse","duration":1,"layers":[{"id":"a","kind":")" +
+               kind + R"(","start":0,"end":1,"intensityCurve":)" + curve + "}]}";
+    };
+    for (const char* invalid : {
+        "null", "{}", "[0,1]", "[[0,1]]", "[[0,1],[0,0],[1,1]]",
+        "[[0,1],[0.8,1],[0.5,1],[1,1]]", "[[0.1,1],[1,1]]",
+        "[[0,1],[0.9,1]]", "[[0,-0.1],[1,1]]", "[[0,1],[1,1.1]]",
+        "[[0,true],[1,0]]", "[[0,1,1],[1,0]]", "[[0,1],[1,1],[1,0]]"})
+        CHECK(!decodeEffectDefinition(document("light", invalid), decoded, error) && decoded == curved);
+    CHECK(!decodeEffectDefinition(document("particles", "[[0,1],[1,0]]"), decoded, error) && decoded == curved);
+    CHECK(!decodeEffectDefinition(document("particles", "[]"), decoded, error) && decoded == curved);
+    const auto rejectsValue = [&](const EffectDefinition& invalid) {
+        std::string preserved = encoded;
+        CHECK(!encodeEffectDefinition(invalid, preserved, error) && preserved == encoded);
+    };
+    auto invalid = curved;
+    invalid.layers[1].intensityCurve[1].factor = std::numeric_limits<double>::quiet_NaN();
+    rejectsValue(invalid);
+    invalid = curved;
+    invalid.layers[0].intensityCurve = light.intensityCurve;
+    rejectsValue(invalid);
+    invalid = curved;
+    auto& keys = invalid.layers[1].intensityCurve;
+    keys.clear();
+    for (std::size_t index = 0; index < EffectLayer::maxCurveKeys; ++index)
+        keys.push_back({double(index) / double(EffectLayer::maxCurveKeys - 1), 0.5});
+    CHECK(validateEffectDefinition(invalid, error));
+    keys.insert(keys.begin() + 1, {0.001, 0.5});
+    rejectsValue(invalid);
+    CHECK(decodeEffectDefinition(document("light", "[]"), decoded, error));
+    CHECK(decoded.layers[0].intensityCurve.empty());
+    CHECK(encodeEffectDefinition(decoded, encoded, error) && encoded.find("intensityCurve") == std::string::npos);
+}
+
 void projectChecks() {
     TestDirectory directory;
     CHECK(makeDirectory(directory));
@@ -153,6 +204,7 @@ void projectChecks() {
     CHECK(isEffectPath("FIRE.VFX.JSON") && !isEffectPath("vfx.json") && !isEffectPath("fire.vfx.json.bak"));
     EffectDefinition effect, loaded;
     CHECK(decodeEffectDefinition(recipe, effect, error));
+    effect.layers[1].intensityCurve = {{0, 0.25}, {0.5, 1}, {1, 0}};
     CHECK(saveEffectDefinition(root, manifest, "fire", effect, error));
     CHECK(loadEffectDefinition(root, manifest, "fire", loaded, error) && loaded == effect);
     CHECK(validateEffectAssets(root, manifest, error));
@@ -217,6 +269,7 @@ void playbackChecks() {
 
 int main() {
     documentChecks();
+    intensityCurveChecks();
     projectChecks();
     playbackChecks();
     if (failures) std::fprintf(stderr, "%d checks failed\n", failures);

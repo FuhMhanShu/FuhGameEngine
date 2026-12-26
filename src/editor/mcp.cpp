@@ -280,7 +280,7 @@ Json toolCatalog() {
         schema(obj({{"definition",obj({{"type",str("object")}})}}),arr({str("definition")})));
     add("effect_set_timeline", "Set total duration in seconds (0.001..600) and looping atomically. Existing layer windows are unchanged; shortening past a layer end is rejected. One undo step; no file write.",
         schema(obj({{"duration",number(0.001,600)},{"loop",boolType}}),arr({str("duration"),str("loop")})));
-    add("effect_patch_layer", "Edit a layer by stable ID (intensity, size, timing, color, asset or emitter parameters). Partial emitter fields merge; null removes asset/emitter. One undo step; no file write.",
+    add("effect_patch_layer", "Edit a layer by stable ID (intensity, size, timing, color, asset, emitter parameters or light intensityCurve [progress,factor] keys). Partial emitter fields merge; null removes asset/emitter; [] clears a light curve. One undo step; no file write.",
         schema(obj({{"layer",id},{"changes",obj({{"type",str("object")}})}}),arr({str("layer"),str("changes")})));
     add("effect_add_layer", "Append a reference-free particle or light layer covering the recipe duration, with a unique stable ID. One undo step; no file write.",
         schema(obj({{"id",id},{"kind",enumOf({str("particles"),str("light")})}}),arr({str("id"),str("kind")})));

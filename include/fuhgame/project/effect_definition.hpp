@@ -47,9 +47,18 @@ struct EffectEmitterParameters {
     }
 };
 
-/// A single timed layer. Rendering, emitter-specific settings and event binding
-/// are separate increments; these common properties define the authoring basis.
+/// One normalized intensity key. Both coordinates are in [0,1].
+struct EffectCurveKey {
+    double progress = 0.0;
+    double factor = 1.0;
+    bool operator==(const EffectCurveKey& other) const noexcept {
+        return progress == other.progress && factor == other.factor;
+    }
+};
+
+/// A single timed layer with common and kind-specific authoring properties.
 struct EffectLayer {
+    static constexpr std::size_t maxCurveKeys = 16;
     std::string id;                         ///< Stable unique ID inside the recipe.
     EffectLayerKind kind = EffectLayerKind::Particles;
     double start = 0.0;                     ///< Seconds from the start of the effect.
@@ -60,13 +69,20 @@ struct EffectLayer {
     std::array<double, 4> color{1.0, 1.0, 1.0, 1.0}; ///< Linear RGB and alpha, 0..1.
     std::optional<EffectEmitterParameters> emitter{}; ///< Only for particle layers.
 
+    /// Optional light intensity envelope; empty means constant strength.
+    std::vector<EffectCurveKey> intensityCurve{};
+
     bool operator==(const EffectLayer& other) const noexcept {
         return id == other.id && kind == other.kind && start == other.start &&
                end == other.end && assetId == other.assetId &&
                intensity == other.intensity && size == other.size && color == other.color &&
-               emitter == other.emitter;
+               emitter == other.emitter && intensityCurve == other.intensityCurve;
     }
 };
+
+/// Evaluate a validated envelope at the effect's cycle time, independent of
+/// update history. The caller still enforces the half-open layer window.
+double sampleIntensityCurve(const EffectLayer& layer, double elapsed) noexcept;
 
 struct EffectDefinition {
     static constexpr int currentFormatVersion = 1;

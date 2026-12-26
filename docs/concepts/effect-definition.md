@@ -1,6 +1,6 @@
-# Visuelle Effekt-Assets (VFX-A.1–A.5)
+# Visuelle Effekt-Assets (VFX-A bis C.3.1)
 
-**Partikel und Licht werden in der Forward-Laufzeit dargestellt; der grafische Effekt-Baukasten folgt.**
+**Partikel und Licht werden in der gemeinsamen Forward-Laufzeit dargestellt; der grafische Baukasten und die Live-Vorschau sind verfügbar.**
 Ein Effekt ist ein genreunabhängiges Rezept, das die Play-Ansicht und die
 Spiel-Laufzeit gemeinsam verwenden. Schaden, Treffer, Heilung und
 Kollision sind weiterhin ausschließlich Aufgaben der Spielregeln.
@@ -47,6 +47,7 @@ gerendert; der Trail bleibt bis zum späteren Adapter deklarativ.
 | `intensity` / `size` | Gemeinsame Parameter, Standard 1, Bereich 0–100 bzw. 0,001–1000 |
 | `color` | Linear RGBA (vier Werte 0–1), Standard Weiß |
 | `emitter` | Optionales Objekt mit Partikelparametern (nur `particles`); siehe unten |
+| `intensityCurve` | Optionale normierte Intensitätskurve (nur `light`); siehe C.3.1 |
 
 ### Partikelspezifische Parameter (VFX-A.4)
 
@@ -358,3 +359,19 @@ beendet alle Schichten, ein Loop-Ende bleibt vor dem nächsten Zyklus.
 Neue Sprünge, gültige Rezeptänderungen, Neustart und Stopp ersetzen bzw.
 beenden das laufende Replay. Keine Datei-, Gameplay- oder Historiemutation;
 lange Effekte benötigen mehrere Frames. Siehe [Tutorial 39](../tutorials/39-effekt-scrubbing.md).
+
+
+### Lichtintensitätskurven (C.3.1)
+
+Eine Lichtschicht darf optional `"intensityCurve":[[0,0],[0.5,1],[1,0]]`
+enthalten. 2 bis 16 Paare aus normiertem Fortschritt und Faktor (beide 0..1),
+streng steigender Fortschritt mit Endpunkten 0 und 1. Das fehlende Feld oder
+`[]` bedeutet konstante Stärke und wird beim Speichern weggelassen.
+Zwischen den Stützpunkten interpoliert der gemeinsame Lichtadapter linear:
+`intensity * color[3] * factor`. Der Fortschritt bezieht sich auf das
+Schichtfenster, nicht die Gesamtdauer; das Ende bleibt exklusiv.
+Es entstehen weder neue Instanzen noch zusätzliche Lichter, und der Wert
+hängt nur von der aktuellen Zykluszeit ab (Loop und Replay).
+Bearbeitung über `effect_patch_layer`, Undo/Redo und explizites Save;
+keine neue Runtime. Grafische Kurvenbearbeitung und Partikelkurven folgen.
+Siehe [Tutorial 40](../tutorials/40-lichtkurven.md).
