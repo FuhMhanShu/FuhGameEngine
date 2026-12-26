@@ -44,7 +44,7 @@ def chunk(kind, data):
     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
 def capture(name, commands, extra=(), expect=None, folder=None, size=(1120, 720),
-            transform_calls=None, expected_transform=None, minimum_slider_travel=None, collider_edits=None, geometry_edits=None):
+            transform_calls=None, expected_transform=None, minimum_slider_travel=None, collider_edits=None, geometry_edits=None, minimum_shades=30):
     ppm = destination / (name + ".ppm")
     args = [str(editor), str(folder or project), "--screenshot", str(ppm),
             "--size", str(size[0]), str(size[1]), *extra]
@@ -80,7 +80,7 @@ def capture(name, commands, extra=(), expect=None, folder=None, size=(1120, 720)
     left, top = round((278 + left_growth) * scale), round(137 * scale)
     right, bottom = round(w - (310 + right_growth) * scale), round(h - 118 * scale)
     viewport = b"".join(pixels[(y*w+left)*3:(y*w+right)*3] for y in range(top, bottom))
-    assert len(set(viewport)) > 30, "Viewport is not rendered"
+    assert len(set(viewport)) > minimum_shades, "Viewport is not rendered"
     rows = b"".join(b"\0" + pixels[y*w*3:(y+1)*w*3] for y in range(h))
     png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
            + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
@@ -405,8 +405,9 @@ curve_patch = 'effect_patch_layer {"layer":"glow","changes":{"intensityCurve":[[
 curve_preview = ['effect_open {"asset":"embers"}', curve_patch,
                  'effect_remove_layer {"layer":"sparks"}', 'effect_preview_start',
                  'effect_preview_pause {"paused":true}']
+# The light is off here on purpose: only the grey floor grid is left, with fewer shades than a lit scene.
 curve_dark = capture("vfx-curve-dark", curve_preview + ['effect_preview_step {"ticks":60}'],
-    phase_page + ["--effect-layer","glow"], expect="OK effect_patch_layer", folder=curve_project, size=(1120,1000))
+    phase_page + ["--effect-layer","glow"], expect="OK effect_patch_layer", folder=curve_project, size=(1120,1000), minimum_shades=8)
 curve_peak = capture("vfx-curve-peak", curve_preview + ['effect_preview_step {"ticks":240}'],
     phase_page + ["--effect-layer","glow"], expect="OK effect_patch_layer", folder=curve_project, size=(1120,1000))
 assert len(curve_dark) == len(curve_peak) and sum(a != b for a,b in zip(curve_dark,curve_peak)) > 300
