@@ -6,6 +6,7 @@
 namespace fuhgame::runtime {
 using fuhgl::math::Vec3;
 namespace {
+constexpr float kCatch = 0.45f, kFlames = 0.5f, kBurnBeat = 0.5f; // seconds: until a neighbour catches fire, between two bursts of flames, between two hits
 float flat(Vec3 a, Vec3 b) { return std::hypot(a.x - b.x, a.z - b.z); }
 
 /// Free ground `past` metres behind `target` as seen from the thrower, with a way to its goal: not a closed yard.
@@ -40,8 +41,9 @@ float Projectile::pitch() const noexcept {
 }
 
 void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlacement& locate, float seconds,
-                std::vector<Shot>& shots, std::vector<Impact>* impacts) {
+                std::vector<Shot>& shots, std::vector<Impact>* impacts, const TurnOfPlacement& turn) {
     shots.clear();
+    npcs.spreadAuras();
     std::vector<std::string> defeated; // no structural edits during each()
     std::vector<Hurt> hurt;
     std::vector<std::pair<Vec3, Attacker>> bursts;
@@ -95,6 +97,47 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
         for (std::size_t i = 0; i < npcs.count(); ++i)
             if (const auto& agent = npcs.agent(i); !agent.removed && agent.health > 0.f && agent.placement == strike.id) hit(agent, by, strike.push);
     });
+    // Fire: whoever touches it burns, whoever burns takes damage and passes the flames on.
+    registry.each<Fire>([&](entity::Entity entity, Fire& fire) {
+        fire.age += seconds;
+        if (fire.age >= fire.seconds) { landed.push_back(entity); return; }
+        Vec3 at;
+        if (fire.point) at = *fire.point;
+        else if (!locate(fire.at, at)) return;
+        const bool box = fire.halfX > 0.f && fire.halfZ > 0.f;
+        const float yaw = box && turn && !fire.point ? turn(fire.at) : 0.f, c = std::cos(yaw), s = std::sin(yaw);
+        for (std::size_t i = 0; i < npcs.count(); ++i) {
+            const auto& agent = npcs.agent(i);
+            if (agent.removed || agent.defeated || agent.health <= 0.f || std::fabs(agent.feet.y - at.y) > 2.5f) continue;
+            const float x = agent.feet.x - at.x, z = agent.feet.z - at.z;
+            const bool inside = box ? std::fabs(c * x - s * z) <= fire.halfX && std::fabs(s * x + c * z) <= fire.halfZ : std::hypot(x, z) <= fire.radius;
+            if (inside) npcs.ignite(i, fire.burn, fire.damage, fire.spread, fire.chain, fire.model);
+        }
+    });
+    std::vector<std::size_t> caught;
+    const std::size_t sparse = 1 + burningCount(npcs) / 16; // in a burning crowd every second or third shows flames, that is enough
+    for (std::size_t i = 0; i < npcs.count(); ++i) {
+        const auto& agent = npcs.agent(i);
+        if (agent.removed || agent.defeated || agent.burnLeft <= 0.f) continue;
+        const float before = agent.burnAge;
+        npcs.cool(i, seconds);
+        // Flames take a moment to reach the neighbour, so a fire runs through a crowd instead of being everywhere at once.
+        if (agent.burnFuel > 0 && agent.burnSpread > 0.f && before < kCatch && agent.burnAge >= kCatch) caught.push_back(i);
+        // Each at its own moment: damage twice a second, so that the numbers shown stay readable.
+        const auto beat = [&](float every) { const float shift = every * float(i % 8) / 8.f; return std::floor((before + shift) / every) != std::floor((agent.burnAge + shift) / every); };
+        if (impacts && !agent.burnModel.empty() && i % sparse == 0 && beat(kFlames)) impacts->push_back({agent.feet, agent.burnModel});
+        if (beat(kBurnBeat)) {
+            Attacker by;
+            by.damage = agent.burnDamage * kBurnBeat;
+            hit(agent, by);
+        }
+    }
+    for (const auto from : caught)
+        for (std::size_t i = 0; i < npcs.count(); ++i) {
+            const auto& source = npcs.agent(from);
+            if (i == from || npcs.agent(i).burnLeft > 0.f || flat(npcs.agent(i).feet, source.feet) > source.burnSpread) continue;
+            npcs.ignite(i, source.burnLeft + kCatch, source.burnDamage, source.burnSpread, source.burnFuel - 1, source.burnModel);
+        }
     std::vector<Landed> arrived;
     registry.each<Projectile>([&](entity::Entity entity, Projectile& flying) {
         flying.time += seconds;
@@ -184,6 +227,12 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
     for (const auto& id : defeated) registry.emplace<Defeated>(registry.create(), Defeated{id});
 }
 
+std::size_t burningCount(const NpcAgents& npcs) {
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < npcs.count(); ++i) count += !npcs.agent(i).removed && !npcs.agent(i).defeated && npcs.agent(i).burnLeft > 0.f;
+    return count;
+}
+
 void applyFightValues(const SpawnRequest& request, NpcAgents& npcs, std::size_t slot, Throwers& throwers) {
     npcs.setHealth(slot, request.health);
     npcs.setStrength(slot, request.strength);
@@ -191,6 +240,7 @@ void applyFightValues(const SpawnRequest& request, NpcAgents& npcs, std::size_t 
     npcs.setHunt(slot, request.hunt);
     npcs.setSpace(slot, request.space);
     npcs.setBurst(slot, request.burst.radius, request.burst.damage, request.burst.impact);
+    npcs.setAura(slot, request.aura.radius, request.aura.speed, request.aura.strength, request.aura.armour);
     if (request.arriveDistance > 0.f) npcs.setArriveDistance(slot, request.arriveDistance);
     if (request.ranged.range > 0.f) throwers[request.id] = {request.ranged};
 }

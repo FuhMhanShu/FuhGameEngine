@@ -35,6 +35,8 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `runtime::Hero` | Figur auf Klick steuern | Held, Kurier, Roboter |
 | `Hero::sight`, `Hero::seen` | [wen die Figur sieht](../entwickler.md#angriffe-td-05-erster-teil), nächste zuerst | Blitz auf die Nächsten, Radar, automatisches Zielen |
 | `runtime::SpawnRequest`, `Arrived`, `ChangeRequest` | NPCs zur Laufzeit schicken | Gegner, Kunden, Verkehr |
+| `SpawnRequest::aura` | [Aura](../entwickler.md#angriffe-td-05-erster-teil): Figuren reißen andere um sich herum mit | Trommler, Priester, Hirte, Antreiber |
+| `runtime::Fire` | [Feuer](../entwickler.md#angriffe-td-05-erster-teil): brennende Stelle, die auf Figuren übergreift | Ölrinne, Lava, Waldbrand |
 | `RangedAttack::cargo…`, `runtime::Landed`, `SpawnRequest::point` | [Fracht werfen](../entwickler.md#angriffe-td-05-erster-teil) und am Landeplatz etwas entstehen lassen | Belagerung, Fallschirmkisten, Netze |
 | `SpawnRequest::space` | [Menschenmengen](game-logic.md#mengen-und-schwärme): Figuren halten Abstand und stauen sich | Horden, Festumzug, Fußgängerzone |
 | `push` in `Attacker`, `Blast`, `Body`, `Swing` | [Druckwelle](game-logic.md#druckwelle): Getroffene fliegen weg | Explosion, Bowling, Windstoß |

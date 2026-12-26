@@ -45,6 +45,15 @@ struct Burst {
     std::string impact;  ///< `Model` played once there
 };
 
+/// Lifts other NPCs around it while it stands, e.g. a drummer or a priest. Never itself; of several the best
+/// value counts, they do not add up. Works from the next tick on and ends as soon as they part.
+struct Aura {
+    float radius = 0.f;   ///< metres, 0 = none
+    float speed = 1.f;    ///< factor on their walking speed, at least 1
+    float strength = 1.f; ///< factor on the damage they deal by hand, at least 1
+    float armour = 0.f;   ///< 0..0.9: share of the damage they do not take
+};
+
 struct SpawnRequest {
     std::string id;    ///< unique among the NPCs that are present
     std::string asset; ///< manifest ID of a prefab with "npc.agent"
@@ -62,6 +71,7 @@ struct SpawnRequest {
     std::optional<fuhgl::math::Vec3> point; ///< appears there instead of at `at`, e.g. where something `Landed`
     float hunt = 0.f;     ///< metres; without a route: goes for a `Hero` this close, up to twice as far from its place, then returns
     Burst burst;          ///< goes off where it is defeated, and may set off others
+    Aura aura;            ///< lifts the others around it
     float space = 0.f;    ///< metres around it that others with `space` keep free: crowds spread out and queue at walls; 0 = walks through others
 };
 

@@ -210,7 +210,10 @@ ModuleScene::Tick ModuleScene::step(entity::Registry& registry, NpcAgents& npcs,
         return true;
     }, seconds);
     runThrowers(registry, npcs, throwers_, locate, seconds);
-    runAttacks(registry, npcs, locate, seconds, shots_, &impacts_);
+    runAttacks(registry, npcs, locate, seconds, shots_, &impacts_, [&](const std::string& id) {
+        const auto found = anchors.find(id);
+        return found == anchors.end() ? 0.f : found->second.yaw;
+    });
     for (const auto& impact : impacts_) {
         if (impact.model.empty()) continue;
         Remains burst;
