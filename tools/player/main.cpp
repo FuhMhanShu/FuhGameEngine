@@ -1321,6 +1321,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     struct Flight { scene::Node* node; scene::MeshEntry* entry; };
     std::vector<Flight> flights; // projectiles, reused
     std::vector<runtime::Impact> impacts;
+    std::size_t impactEffects = 0; ///< played as particles so far
     fuhgl::render::Mesh flashMesh;
     scene::Node* flashNode = nullptr;
     scene::MeshEntry* flash = nullptr;
@@ -1666,6 +1667,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (effects.has(impact.model) && runtime::isOn(graphics, "particles") && effects.activeCount() + 4 <= effectParticles.maxSystems) {
                 runtime::EffectHandle handle;
                 played = effects.start(impact.model, {impact.at.x, impact.at.y + 0.4f, impact.at.z}, handle, error);
+                impactEffects += played;
             }
             if (played && (models.count(impact.model) == 0 || !models.at(impact.model).besideEffect)) continue;
             if (auto* model = modelNamed(impact.model)) addCorpse(impact.at, fromAxisAngle(0.f, {0.f, 1.f, 0.f}), *model, 0.7f, 0.7f, false);
@@ -2201,6 +2203,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         std::cout << "VFX: " << effectParticles.readyCount() << " particle systems, "
                   << renderer.lights().size() - sceneLights.size() << " transient lights, "
                   << effectParticles.failedCount() << " failed systems\n";
+    if (once && effects.recipeCount() > 0 && nativeModules.active()) std::cout << "Impact effects: " << impactEffects << ", failed systems: " << effectParticles.failedCount() << '\n';
     if (run.replayEffectPreview)
         std::cout << "VFX pool: " << effectParticles.allocatedCount() << " allocated, "
                   << effectParticles.createdCount() << " created, " << effectParticles.reusedCount()
