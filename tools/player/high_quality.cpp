@@ -77,7 +77,7 @@ void HighQuality::setSavings(int level) {
 
 void HighQuality::setOptions(const runtime::GraphicsOptions& options) {
     options_ = options;
-    if (!on("automatic")) fluency_ = {}; // starts anew when it is switched on again
+    if (!on("automatic")) fluency_ = Fluency(); // starts anew when it is switched on again
     applyOptions();
 }
 
