@@ -127,3 +127,5 @@ Boden und feste Kulisse (`landscape.pads`, `settle`, `ModelMesh::solid`, `stand`
 Kamera, die folgt (`StrategyView::follow`, `runtime::FollowCamera`): `src/runtime/follow_camera.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/follow_camera_test.cpp` (Ausweichen, Schwenken, Heranzoomen, Rückkehr).
 
 Stimmen nach Nähe (`GameSounds::Speaker`, `voice.<Modell>`, `greet.<Modell>`): `src/runtime/game_sounds.cpp`, nachgewiesen in `tests/game_sounds_test.cpp`.
+
+Grafikschalter (`runtime::GraphicsOptions`, Menüseite „Grafik“, `graphics.cfg`, `--graphics`): `src/runtime/graphics_options.cpp`, `play_menu.cpp`, `tools/player/standard_look.cpp`, `high_quality.cpp`, nachgewiesen in `tests/graphics_options_test.cpp`; Bild „standard“ mit Himmel, Dunst und Schatten über `fuhgl::render::ForwardLook` (FuhGLCore, Test `gl_smoke_forward_look`).

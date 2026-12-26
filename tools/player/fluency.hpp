@@ -11,7 +11,9 @@ namespace fuhgame::host {
 
 class Fluency {
 public:
-    static constexpr double tooLong = 0.024; ///< seconds: below about 42 pictures a second movement looks jerky
+    static constexpr double jerky = 0.024; ///< seconds: below about 42 pictures a second movement looks jerky
+    /// `tooLong`: seconds a picture may take.
+    explicit Fluency(double tooLong = jerky) : tooLong_(tooLong) {}
     static constexpr int settle = 20, measured = 40; ///< pictures skipped after a change, pictures averaged
 
     /// Once per picture with the time now in seconds. Returns the level to use now: one more than `level`
@@ -30,7 +32,7 @@ public:
         const double average = (now - since_) / measured;
         pictures_ = settle;
         since_ = now;
-        if (average <= tooLong) { first_ = 0.0; return level; }
+        if (average <= tooLong_) { first_ = 0.0; return level; }
         if (given_) return level;
         if (level >= most) {
             if (first_ <= 0.0 || average < first_ * 0.93) return level;
@@ -44,6 +46,7 @@ public:
     }
 
 private:
+    double tooLong_ = jerky;
     int pictures_ = 0, start_ = 0;
     bool given_ = false;
     double since_ = 0.0, last_ = 0.0, first_ = 0.0; ///< first_: average before the first of the steps in a row

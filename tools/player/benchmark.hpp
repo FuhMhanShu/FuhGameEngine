@@ -18,6 +18,7 @@ struct BenchmarkStage {
     int savings = 0;       ///< of the deferred renderer, 0 = full picture .. 3
     int objectLods = 1;    ///< detail levels of buildings and plants, 0 = as the game chooses for this graphics card
     float scale = 1.f;     ///< of the picture size
+    std::string graphics;  ///< options of the picture, see runtime::changeGraphics(); empty = as given
     // Measured:
     int width = 0, height = 0;
     BenchmarkTimes frame, simulation; ///< simulation is part of the frame

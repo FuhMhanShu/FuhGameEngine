@@ -48,7 +48,7 @@ MenuMetrics menuMetrics(const PlayMenu& menu, int width, int height, float scale
     const bool many = menu.items().size() > 6;
     float itemH = font.lineHeight() + (many ? 11.f : 18.f) * s, gap = (many ? 6.f : 10.f) * s;
     const float count = float(menu.items().size());
-    if (menu.screen() == MenuScreen::Title) { // between the game's name and the hint with the credits
+    if (menu.screen() == MenuScreen::Title || menu.onGraphicsPage()) { // between the game's name and the hint with the credits
         const float from = float(height) * 0.24f, to = float(height) - 24.f * s - creditLine(menu, s) * float(menu.credits().size() + 1);
         const float slim = std::min(1.f, (to - from) / std::max(1.f, count * (itemH + gap) - gap));
         itemH = std::max(font.lineHeight() + 4.f * s, itemH * slim);
@@ -194,7 +194,7 @@ void PlayHud::drawMenu(const PlayMenu& menu, int width, int height, float scale)
         const auto size = small.measure(menu.notice());
         batch.text(small, menu.notice(), (float(width) - size.x) * 0.5f, y, accent);
     }
-    const std::string hint = title ? "Pfeile + Enter oder Maus   Esc: Beenden" : "Pfeile + Enter oder Maus   Esc: Weiter";
+    const std::string hint = menu.onGraphicsPage() ? "Enter oder Klick: an/aus   Esc: Zurück" : title ? "Pfeile + Enter oder Maus   Esc: Beenden" : "Pfeile + Enter oder Maus   Esc: Weiter";
     const auto credits = menu.credits();
     const float line = creditLine(menu, s);
     y = float(height) - 14.f * s - line * float(title ? credits.size() + 1 : 1);

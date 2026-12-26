@@ -146,7 +146,7 @@ Levels mit `logic` haben Werte, Timer und Wenn-dann-Regeln; der Player zeichnet 
 Eingabe an. Tasten: **R** neu, **F5** Schnellspeichern (Slot `quick`), **F9** laden, **E** Tür und benutzen, **1–9** Gegenstände,
 **C** Kamera, **Esc** Pausenmenü. Beim Start zeigt der Player ein Startbild mit Spielname und
 Engine-Nennung (`runtime::PlayMenu`, gezeichnet von `PlayHud::drawMenu`); hinter einem Menü steht
-die Simulation still. `--menu title|pause` zusammen mit `--once`/`--screenshot` öffnet das Menü
+die Simulation still. `--menu title|pause|graphics` zusammen mit `--once`/`--screenshot` öffnet das Menü
 nach dem Smoke-Lauf (CI, Bilder für die Doku). Figuren (`npc.agent`) laufen auf einem Navigationsgitter. Mit `--once` gibt der
 Player Regelzahl, Ergebnis und Figuren aus (CI). Ein Spiel aus mehreren Leveln (`levels`,
 `game.json`) prüft der Player beim Start ganz und wechselt Level im selben Fenster; `--level ID`
@@ -337,8 +337,8 @@ FuhGlGraphics); „standard“ bleibt unverändert. `--comic 40` nimmt nur 40 Pr
 `runtime::Daylight{level, rain, hour, clouds, storm}`: `rain` (0 bis 1) dunkelt ab und zeichnet
 Regenstreifen. Im Bild „high“ steuert der Player damit das `WeatherSystem` von FuhGlGraphics
 (`tools/player/play_weather.hpp`): Sonne und Mond nach `hour`, Sterne, Wolken und ihre Schatten, nasse
-Straßen, God Rays bei tiefer Sonne, Lens Flare; `storm` bringt Blitze mit passendem Donner. „standard“ zeigt nur
-Helligkeit, Regen und das Aufleuchten.
+Straßen, God Rays bei tiefer Sonne, Lens Flare; `storm` bringt Blitze mit passendem Donner. „standard“ zeigt
+Himmel, Dunst, Schatten, Helligkeit, Regen und das Aufleuchten. Was der Spieler abschalten kann: [Grafik](concepts/grafik.md).
 
 `runtime::Lamp{at}` ist ein Licht an einer Platzierung, zum Beispiel eine Laterne: Farbe, Stärke, Höhe,
 Reichweite, Flackern. Mit `nightOnly` geht es in der Dämmerung an. Der Player zeigt die 40 nächsten.

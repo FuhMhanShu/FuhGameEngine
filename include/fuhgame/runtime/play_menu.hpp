@@ -6,13 +6,15 @@
 /// and draws it with PlayHud::drawMenu. The start screen names the game and
 /// credits the engine ("Powered by FuhGameEngine by FuhMhanShu").
 
+#include <fuhgame/runtime/graphics_options.hpp>
+
 #include <string>
 #include <vector>
 
 namespace fuhgame::runtime {
 
 enum class MenuScreen { None, Title, Pause };
-enum class MenuAction { None, Resume, NewGame, Save, Load, Quit, Music, Sounds };
+enum class MenuAction { None, Resume, NewGame, Save, Load, Quit, Music, Sounds, Graphics, Toggle, Back };
 
 struct MenuItem {
     std::string label;
@@ -32,7 +34,7 @@ public:
     std::vector<std::string> credits() const;
     /// Pause menu: "Weiter", "Speichern", "Laden", "Neu anfangen", "Beenden".
     void openPause(bool canLoad, bool canSave = true);
-    void close() noexcept { screen_ = MenuScreen::None; notice_.clear(); }
+    void close() noexcept { screen_ = MenuScreen::None; page_ = false; notice_.clear(); }
     bool open() const noexcept { return screen_ != MenuScreen::None; }
     MenuScreen screen() const noexcept { return screen_; }
     const std::string& title() const noexcept { return title_; }
@@ -44,8 +46,16 @@ public:
     void setCanLoad(bool canLoad);
     /// Offers the volumes, 0..10, as two items above "Beenden". Call once before opening a menu.
     void setVolumes(int music, int sounds);
+    /// Offers "Grafik" above "Beenden": a page with one switch per option. Call once before opening a menu.
+    void setGraphics(GraphicsOptions options);
+    /// As the switches stand now; read it when activate() returned Toggle.
+    const GraphicsOptions& graphics() const noexcept { return graphics_; }
+    bool onGraphicsPage() const noexcept { return page_; }
+    void openGraphicsPage();
     int musicVolume() const noexcept { return volumes_[0]; }
     int soundVolume() const noexcept { return volumes_[1]; }
+    /// The selected item is a switch: left and right change it like a click.
+    bool onSwitch() const noexcept { return open() && selected_ >= 0 && selected_ < int(items_.size()) && items_[std::size_t(selected_)].action == MenuAction::Toggle; }
     /// Left (-1) / right (+1) on a volume; `wrap`: a click, louder and from full to silent. False for other items.
     bool adjust(int delta, bool wrap = false);
     /// Up (-1) / down (+1), wrapping, skipping disabled items.
@@ -53,9 +63,10 @@ public:
     /// Hover or click: select an enabled item; false for anything else.
     bool select(int index);
     /// The selected item's action. Resume, NewGame and Load close the menu;
-    /// Save and Quit leave it open (the caller saves or quits).
+    /// Save and Quit leave it open (the caller saves or quits). Going to the page "Grafik" and back returns None,
+    /// a switch on it Toggle.
     MenuAction activate();
-    /// Esc: the pause menu resumes, the start screen quits.
+    /// Esc: the page "Grafik" goes back, the pause menu resumes, the start screen quits.
     MenuAction back();
 
 private:
@@ -65,6 +76,13 @@ private:
     std::vector<MenuItem> items_;
     int selected_ = 0;
     int volumes_[2] = {-1, -1}; ///< music, sounds; -1 = not offered
+    GraphicsOptions graphics_;
+    bool page_ = false;
+    std::vector<MenuItem> before_; ///< items of the menu behind the page
+    std::string beforeTitle_;
+    int beforeSelected_ = 0;
+    void labelGraphics();
+    void leavePage();
     void addVolumes();
     void labelVolumes();
 };

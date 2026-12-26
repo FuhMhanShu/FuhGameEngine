@@ -309,7 +309,7 @@ void HudRenderer::drawMenu(const PlayMenu& menu, const hud::HudStyle& style, int
     im.batch.begin(width, height, 1.f);
     im.area(0.f, 0.f, float(width), float(height), {.05f, .05f, .10f, title ? .55f : .45f}, 0.f);
     const auto rects = menuItemRects(menu, width, height, std::max(1.f, float(height) / 540.f));
-    float size = (title ? 64.f : 46.f) * s;
+    float size = (title && !menu.onGraphicsPage() ? 64.f : 46.f) * s;
     while (size > 16.f * s && im.font.textWidth(menu.title(), size) > float(width) - 60.f * s) size *= .95f;
     const float top = rects.empty() ? float(height) * .4f : rects.front().y;
     im.centred(menu.title(), middle, std::max(8.f * s, top - size * 1.42f - 22.f * s), size, im.look.title, 4.f * s);
@@ -321,7 +321,7 @@ void HudRenderer::drawMenu(const PlayMenu& menu, const hud::HudStyle& style, int
     }
     float y = rects.empty() ? top : rects.back().y + rects.back().h + 14.f * s;
     if (!menu.notice().empty()) im.centred(menu.notice(), middle, y, 16.f * s, im.look.light, 1.6f * s);
-    std::vector<std::string> lines{title ? "Pfeile + Enter oder Maus   Esc: Beenden" : "Pfeile + Enter oder Maus   Esc: Weiter"};
+    std::vector<std::string> lines{menu.onGraphicsPage() ? "Enter oder Klick: an/aus   Esc: Zurück" : title ? "Pfeile + Enter oder Maus   Esc: Beenden" : "Pfeile + Enter oder Maus   Esc: Weiter"};
     if (title) for (auto& credit : menu.credits()) lines.push_back(std::move(credit));
     y = float(height) - 8.f * s - 15.5f * s * float(lines.size());
     for (const auto& line : lines) { im.centred(line, middle, y, 10.5f * s, im.look.light, 1.f * s); y += 15.5f * s; }

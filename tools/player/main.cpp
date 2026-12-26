@@ -8,6 +8,7 @@
 #include "high_quality.hpp"
 #include "living_landscape.hpp"
 #include "play_weather.hpp"
+#include "standard_look.hpp"
 #include "town_look.hpp"
 #include <fuhgame/project/field_mesh.hpp>
 #include <fuhglgraphics/procedural/detail_materials.hpp>
@@ -133,6 +134,7 @@ struct GameRun {
     std::string audioFile;                          ///< --audio: record what is heard
     std::vector<float> recorded;                    ///< stereo, 44100 Hz
     fuhgame::host::BenchmarkStage* measured = nullptr;       ///< --benchmark-stages: play and turn the camera while measuring
+    std::string graphics;                          ///< --graphics: options of the picture, on top of the kept ones
     bool useImportedEffectCache = false;           ///< Explicit diagnostic mode, not a requirement for exports.
     bool replayEffectPreview = false;             ///< Once-only renderer resource reuse diagnostic.
 };
@@ -240,6 +242,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     physics::CharacterController controller;
     struct { physics::CharacterState state; Vec3 direction{0, 0, -1}; } spawn;
     host::SurfaceTextures surfaces; // wall and roof textures, before everything that draws them
+    host::StandardLook standardLook(!fuhgl::gl::version().atLeast(3, 3)); ///< of the standard renderer
+    const auto graphicsFolder = runtime::saveGameDirectory(manifest.projectId);
+    auto graphics = runtime::graphicsOptions(high != nullptr); // what the player switched on or off
+    if (!once) runtime::loadGraphics(graphicsFolder, high != nullptr, graphics);
+    if (!run.graphics.empty() && !runtime::changeGraphics(graphics, run.graphics, error)) { std::cerr << error << '\n'; return 1; }
+    standardLook.setOptions(graphics);
+    if (high) high->setOptions(graphics);
     std::unique_ptr<physics::StreamedScene> streaming;
     std::deque<fuhgl::render::LodMesh> fields; ///< before the graph is drawn, the entries point here
     std::unique_ptr<host::LivingLandscape> living; ///< only for levels with a "landscape"
@@ -380,7 +389,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     return surfaces.applyStreet(entry, int(building == host::dirtRoad ? StreetSurface::Gravel : pavement));
                 if (kind == fuhglgraphics::world::ChunkMeshKind::Bridges && building == host::bridgeStone)
                     return surfaces.applyFacade(entry, host::SurfaceTextures::facadeNamed("stone"));
-                if (kind == fuhglgraphics::world::ChunkMeshKind::Terrain && high) return surfaces.applyTurf(entry);
+                if (kind == fuhglgraphics::world::ChunkMeshKind::Terrain) {
+                    if (!high) entry.castShadow = false; // flat land shades nobody, and it is the largest mesh
+                    if (high || standardLook.ground()) surfaces.applyTurf(entry);
+                    return;
+                }
                 if (building < 0 || std::size_t(building) >= world.buildings.size()) return;
                 const auto& house = world.buildings[std::size_t(building)];
                 if (kind == fuhglgraphics::world::ChunkMeshKind::BuildingWalls) surfaces.applyFacade(entry, house.facade);
@@ -430,6 +443,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             }
             if (high) high->setColour(float(level.world->landscape->colour));
             living = std::make_unique<host::LivingLandscape>(world, *level.world->landscape, graph.root(), high != nullptr, places);
+            if (high) living->setGrass(runtime::isOn(graphics, "grass"));
         }
         if (!streaming->preload({originX, 0.f, originZ})) { std::cerr << "Chunk preload failed\n"; return 1; }
         if (!runtime::findStreetSpawn(world, collision, controller, originX, originZ, spawn.state, spawn.direction,
@@ -804,6 +818,22 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         return true;
     };
     if (playAudio.active()) menu.setVolumes(volumes.music, volumes.sounds);
+    menu.setGraphics(graphics);
+    const auto applyGraphics = [&] { // at once, the picture behind the menu shows it
+        graphics = menu.graphics();
+        if (!once && !runtime::saveGraphics(graphicsFolder, high != nullptr, graphics)) menu.setNotice("Einstellungen lassen sich nicht speichern");
+        const bool ground = standardLook.ground();
+        standardLook.setOptions(graphics);
+        if (high) high->setOptions(graphics);
+        if (high && living) living->setGrass(runtime::isOn(graphics, "grass"));
+        if (!high && streaming && level.world && level.world->landscape && ground != standardLook.ground())
+            streaming->forEachMesh([&](scene::MeshEntry& entry, fuhglgraphics::world::ChunkMeshKind kind, int) {
+                if (kind != fuhglgraphics::world::ChunkMeshKind::Terrain) return;
+                if (standardLook.ground()) { surfaces.applyTurf(entry); return; }
+                entry.albedoTexture = entry.normalMap = entry.heightMap = nullptr;
+                entry.albedo = {1.f, 1.f, 1.f};
+            });
+    };
     if (showTitle && !once) menu.openTitle(manifest.name, canLoad(), run.game ? run.game->credits : std::vector<std::string>{});
     const auto menuAction = [&](runtime::MenuAction action) {
         switch (action) {
@@ -819,6 +849,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (playAudio.game()) playAudio.game()->play("ui.click");
         const bool fromTitle = menu.screen() == runtime::MenuScreen::Title;
         const auto action = menu.activate();
+        if (action == runtime::MenuAction::Toggle) return applyGraphics();
         if (fromTitle && action == runtime::MenuAction::NewGame) return; // "Spielen" starts this fresh run
         menuAction(action);
     };
@@ -989,6 +1020,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (action != fuhgl::Action::Press && action != fuhgl::Action::Repeat) return;
             if (key == fuhgl::Key::Up || key == fuhgl::Key::W) menu.move(-1);
             else if (key == fuhgl::Key::Down || key == fuhgl::Key::S) menu.move(1);
+            else if (menu.onSwitch() && (key == fuhgl::Key::Left || key == fuhgl::Key::A || key == fuhgl::Key::Right || key == fuhgl::Key::D)) activateMenu();
             else if (key == fuhgl::Key::Left || key == fuhgl::Key::A) adjustVolume(-1);
             else if (key == fuhgl::Key::Right || key == fuhgl::Key::D) adjustVolume(1);
             else if (key == fuhgl::Key::Enter || key == fuhgl::Key::Space || key == fuhgl::Key::E) activateMenu();
@@ -1921,7 +1953,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         for (int tick = 0; tick < onceTicks && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
         if (failed || length(playerNode.translation - spawn.state.feet) < 0.5f) { std::cerr << "Player did not move\n"; return 1; }
         if (menuShot == "title") menu.openTitle(manifest.name, canLoad(), run.game ? run.game->credits : std::vector<std::string>{});
-        else if (menuShot == "pause") menu.openPause(canLoad(), saveSupported);
+        else if (!menuShot.empty()) menu.openPause(canLoad(), saveSupported);
+        if (menuShot == "graphics") menu.openGraphicsPage();
         if (menu.open())
             std::cout << "Menu " << (menu.screen() == runtime::MenuScreen::Title ? "title" : "pause") << ": " << menu.items().size()
                       << " items, credits \"" << runtime::engineCredits().front() << "\"\n";
@@ -2058,6 +2091,20 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (!once && high->keepFluent(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()))
                 std::cout << "Pictures took too long, saving level now " << high->savings() << " of 3\n";
         } else {
+            host::StandardLook::Scene now;
+            now.focus = strategic() ? strategy.focus() : playerNode.translation;
+            now.distance = strategic() ? strategy.distance() : 14.f;
+            now.ground = isDungeon ? 0.f : world.heightAt(now.focus.x, now.focus.z);
+            now.sky = sky;
+            now.light = light;
+            now.clouds = clouds;
+            now.rain = rain;
+            now.seconds = float(double(ticks) / 60.0);
+            now.outside = !isDungeon;
+            standardLook.prepare(renderer, graph, shown, now);
+            if (once) probe.bind(); // the shadow map had its own target
+            if (!once && standardLook.keepFluent(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()))
+                std::cout << "Pictures took too long, saving level now " << standardLook.savings() << " of 3\n";
             drawn = batcher.merge(frame, shown.eye());
             host::sortFrontToBack(frame.view.items, shown.eye());
             renderer.render(shown, frame.view.items, width, height);
@@ -2172,6 +2219,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     int benchmarkFrames = 0, objectLods = 0; // 0 = chosen for the graphics card below
     std::vector<fuhgame::host::BenchmarkStage> stages; ///< --benchmark-stages
     std::string reportFile;
+    std::string graphicsText;
     bool useImportedEffectCache = false, replayEffectPreview = false;
     std::vector<EffectPreview> previews;
     for (int index = 1; index < argc; ++index) {
@@ -2199,6 +2247,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         }
         else if (argument == "--audio" && index + 1 < argc) { once = true; audioFile = argv[++index]; }
         else if (argument == "--no-hud") plainPicture = true;
+        else if (argument == "--graphics" && index + 1 < argc) graphicsText = argv[++index];
         else if (argument == "--megapixels" && index + 1 < argc) megapixels = std::max(0.0, std::atof(argv[++index]));
         else if (argument == "--savings" && index + 1 < argc) savings = std::clamp(std::atoi(argv[++index]), 0, 3);
         else if (argument == "--size" && index + 1 < argc) {
@@ -2211,7 +2260,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         else if (argument == "--effect-replay") replayEffectPreview = true;
         else if (argument == "--screenshot" && index + 1 < argc) { once = true; screenshot = argv[++index]; }
         else if (argument == "--menu" && index + 1 < argc && (std::string_view(argv[index + 1]) == "title" ||
-                 std::string_view(argv[index + 1]) == "pause")) menuShot = argv[++index];
+                 std::string_view(argv[index + 1]) == "pause" || std::string_view(argv[index + 1]) == "graphics")) menuShot = argv[++index];
         else if (argument == "--level" && index + 1 < argc) firstLevel = argv[++index];
         else if (argument == "--ticks" && index + 1 < argc) { once = true; onceTicks = std::clamp(std::atoi(argv[++index]), 1, 100000); }
         else if (argument == "--pick" && index + 1 < argc) { once = true; pickTest = argv[++index]; }
@@ -2240,7 +2289,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     if (badArguments || (!menuShot.empty() && !once) || (replayEffectPreview && (!once || previews.empty())))
         badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3] [--megapixels LIMIT] [--benchmark FRAMES] [--benchmark-stages all|NAME[,NAME]] [--report FILE.json] [--effect-cache] [--once] [--screenshot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause] [--level ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3] [--megapixels LIMIT] [--benchmark FRAMES] [--benchmark-stages all|NAME[,NAME]] [--report FILE.json] [--effect-cache] [--once] [--screenshot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause|graphics] [--graphics NAME=on|off[,NAME=...]] [--level ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.
@@ -2349,10 +2398,12 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         return true;
     };
     run.picks = pickTest;
+    run.graphics = graphicsText;
     if (!stages.empty()) {
         // The same scene in every stage, each from the start of the game.
         const int frames = benchmarkFrames > 0 ? benchmarkFrames : 120, fullWidth = pictureWidth, fullHeight = pictureHeight;
         for (auto& stage : stages) {
+            run.graphics = stage.graphics.empty() ? graphicsText : stage.graphics;
             pictureWidth = int(float(fullWidth) * stage.scale);
             pictureHeight = int(float(fullHeight) * stage.scale);
             high.reset();

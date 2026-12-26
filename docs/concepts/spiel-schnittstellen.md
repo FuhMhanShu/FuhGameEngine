@@ -47,6 +47,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `ModelMesh::surfaceMaterial` | [Wand- und Dachtexturen mit Relief](lod.md#relief-ohne-dreiecke-parallax-mapping) | eigene Häuser |
 | `landscape.flocks` | [Vogelschwärme](levels.md#landschaft-pflanzen-wind-tiere-epoche) mit Ort, Höhe, Größe | Möwen am Hafen |
 | `audio.json`, `runtime::PlaySound`, `runtime::Music` | [Klänge und Musik](audio.md); Schüsse, Treffer und Schritte erkennt die Engine selbst, umhergehende Kulisse redet und grüßt je nach Nähe | Kampf, Motoren, Lager voll |
+| Menüseite „Grafik“ | [Schalter für Teile des Bildes](grafik.md), ohne Zutun des Spiels | alle |
 | `credits` in `game.json` | [Quellen und Lizenzen](game-world.md) auf dem Startbildschirm | Karten, Musik, Schriften |
 | `NativeModule::state`, `TravelRequest` | [Zustand über Level und Spielstände](native-modules.md#zustand-über-level-und-spielstände) | Reise, Hub-Level, mit `fresh` Neubeginn nach einem Tutorial |
 

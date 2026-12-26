@@ -1,6 +1,8 @@
 #pragma once
 
 #include "fluency.hpp"
+
+#include <fuhgame/runtime/graphics_options.hpp>
 #include "mood_pass.hpp"
 
 #include <fuhglgraphics/render/deferred_renderer.hpp>
@@ -41,6 +43,8 @@ public:
     void setMood(float strength, float ground) { moodStrength_ = strength; mood_.mood.ground = ground; }
     /// Strength of all colours of the next pictures, 1 = as set by the comic look.
     void setColour(float strength) { colour_ = strength; }
+    /// What the player switched on or off in the menu (runtime::graphicsOptions(true)).
+    void setOptions(const runtime::GraphicsOptions& options);
     /// Less work per picture: 0 = everything .. 3 = small shadow maps, about a third of the pixels.
     void setSavings(int level);
     int savings() const { return savings_; }
@@ -63,8 +67,13 @@ private:
     int width_ = 0, height_ = 0;
     void applyScale();
 
+    void applyOptions();
+    runtime::GraphicsOptions options_ = runtime::graphicsOptions(true);
+    bool on(const char* id) const { return runtime::isOn(options_, id); }
+
     int savings_ = 0;
     float planScale_ = 1.f;
+    int lampShadows_ = 6;
     double pixelLimit_ = 0.0;
     Fluency fluency_;
     float daylight_ = 1.f, comic_ = 0.f, colour_ = 1.f;
