@@ -182,6 +182,10 @@ void prepareTownChunk(fuhglgraphics::world::ChunkData& chunk, float pavementTile
             }
             result.push_back(std::move(mesh));
         } else if (mesh.kind == ChunkMeshKind::BuildingGlass) {
+            // Panes are few triangles, but simplified they vanish and no window would be lit: always full detail.
+            mesh.lods.resize(std::min<std::size_t>(mesh.lods.size(), 1));
+            mesh.distances.clear();
+            mesh.spheres.clear();
             std::vector<std::vector<Vec3>> corners;
             for (const auto& lod : mesh.lods) corners.push_back(pieceCorners(lod));
             auto parts = divide(mesh, [&](std::size_t level, std::size_t i) {

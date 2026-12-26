@@ -16,7 +16,7 @@ struct BenchmarkStage {
     std::string name;
     bool high = false;     ///< deferred renderer, needs OpenGL 3.3
     int savings = 0;       ///< of the deferred renderer, 0 = full picture .. 3
-    int objectLods = 1;    ///< detail levels of buildings and plants
+    int objectLods = 1;    ///< detail levels of buildings and plants, 0 = as the game chooses for this graphics card
     float scale = 1.f;     ///< of the picture size
     // Measured:
     int width = 0, height = 0;

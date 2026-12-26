@@ -84,7 +84,7 @@ const std::vector<BenchmarkStage>& benchmarkStages() {
             all.push_back(std::move(stage));
         };
         add("minimal", false, 0, 3, 0.75f);
-        add("standard", false, 0, 1, 1.f);
+        add("standard", false, 0, 0, 1.f);
         add("low", true, 3, 2, 1.f);
         add("medium", true, 2, 1, 1.f);
         add("high", true, 1, 1, 1.f);
