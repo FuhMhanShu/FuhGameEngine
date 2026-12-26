@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 
 namespace fuhgame::runtime {
 namespace ui = fuhglgraphics::ui;
@@ -27,6 +28,7 @@ struct HudRenderer::Impl {
     ui::Batch2D batch;
     fuhgl::Texture sheet{fuhgl::Texture::Target::Tex2D};
     std::map<std::string, int> slots;
+    std::map<std::string, std::unique_ptr<fuhgl::Texture>> large; ///< boards: one texture each
     std::map<std::string, double> notes; ///< first seen
     hud::HudFont font;
     hud::HudStyle look;
@@ -110,6 +112,85 @@ struct HudRenderer::Impl {
         text(button.title, r.x + 28.f * s, r.y + (r.h - size * 1.42f * s) * .5f - .5f * s, size * s, look.text);
         key(button.key, r.x + r.w - 5.f * s, r.y + (r.h - 13.f * s) * .5f - .5f * s);
     }
+    void board(const hud::HudBoard& board, const hud::GameHudLayout& at, const Vec3& accent, const HudButton* hover, int width, int height) {
+        area(0.f, 0.f, float(width), float(height), faded(look.outline, .55f), 0.f);
+        const float solid = look.opacity;
+        look.opacity = 1.f; // nothing of the world shines through
+        panel(at.board, look.panel, 14.f);
+        text(board.title, at.board.x + 16.f * s, at.board.y + 5.f * s, 21.f * s, look.text);
+        const auto& map = at.boardPicture;
+        const float edge = std::max(1.f, look.edgeWidth * s);
+        area(map.x - edge, map.y - edge, map.w + 2.f * edge, map.h + 2.f * edge, look.edge, 0.f);
+        if (const auto found = large.find(board.picture); found != large.end()) batch.fillRect({map.x, map.y, map.w, map.h}, {1.f, 1.f, 1.f, 1.f}, found->second.get(), {0.f, 0.f, 1.f, 1.f});
+        else area(map.x, map.y, map.w, map.h, look.bubble, 0.f);
+        const auto middle = [&](const std::string& id) -> const HudRect* {
+            for (std::size_t i = 0; i < std::min(board.marks.size(), at.boardMarks.size()); ++i)
+                if (board.marks[i].button.id == id) return &at.boardMarks[i];
+            return nullptr;
+        };
+        for (const auto& link : board.links) {
+            const auto *a = middle(link.from), *b = middle(link.to);
+            if (!a || !b) continue;
+            const float ax = a->x + a->w * .5f, ay = a->y + a->h * .5f, dx = b->x + b->w * .5f - ax, dy = b->y + b->h * .5f - ay, way = std::hypot(dx, dy);
+            const float bend = .10f * way, dot = (link.strong ? 5.6f : 4.2f) * s;
+            const int count = std::clamp(int(way / (9.f * s)), 1, 120);
+            for (int i = 1; i < count; ++i) { // slightly curved, like drawn by hand
+                const float t = float(i) / float(count), off = bend * 4.f * t * (1.f - t), x = ax + dx * t - dy / std::max(1.f, way) * off, y = ay + dy * t + dx / std::max(1.f, way) * off;
+                area(x - dot * .5f - s, y - dot * .5f - s, dot + 2.f * s, dot + 2.f * s, faded(look.outline, link.strong ? .9f : .45f), dot);
+                area(x - dot * .5f, y - dot * .5f, dot, dot, link.strong ? look.highlight : faded(look.bubble, .75f), dot * .5f);
+            }
+        }
+        for (std::size_t i = 0; i < std::min(board.marks.size(), at.boardMarks.size()); ++i) {
+            const auto& mark = board.marks[i];
+            auto r = at.boardMarks[i];
+            const bool on = hover == &mark.button;
+            if (mark.button.chosen || on) { const float more = (mark.button.chosen ? 5.f : 3.f) * s; area(r.x - more, r.y - more, r.w + 2.f * more, r.h + 2.f * more, mark.button.chosen ? look.title : look.light, r.w); }
+            Vec4 ground = !mark.button.enabled ? look.disabled : mark.button.tint ? Vec4{mark.button.tint->x, mark.button.tint->y, mark.button.tint->z, 1.f} : look.panel;
+            area(r.x, r.y, r.w, r.h, look.edge, r.w * .5f);
+            area(r.x + 2.f * s, r.y + 2.f * s, r.w - 4.f * s, r.h - 4.f * s, ground, r.w * .5f);
+            picture(mark.button.picture, r.x + 4.f * s, r.y + 4.f * s, r.w - 8.f * s, mark.button.enabled ? 1.f : .6f);
+            const float big = 14.f * s, small = 10.f * s, gap = 6.f * s;
+            const auto label = [&](const std::string& value, float size, float y) {
+                const float w = font.textWidth(value, size), x = mark.left ? r.x - gap - w : r.x + r.w + gap;
+                this->text(value, x, y, size, look.light, 1.5f * s);
+            };
+            label(mark.button.title, big, r.y + (mark.text.empty() ? 11.f : 4.f) * s);
+            if (!mark.text.empty()) label(mark.text, small, r.y + 22.f * s);
+            if (!mark.button.badge.empty()) { // a small red seal at the edge
+                const float w = std::max(19.f, font.textWidth(mark.button.badge, 13.f) + 9.f) * s, bx = r.x + r.w - 10.f * s, by = r.y - 7.f * s;
+                area(bx, by, w, 19.f * s, look.edge, 9.5f * s);
+                area(bx + 1.5f * s, by + 1.5f * s, w - 3.f * s, 16.f * s, look.danger, 8.f * s);
+                centred(mark.button.badge, bx + w * .5f, by + .2f * s, 13.f * s, look.light);
+            }
+        }
+        for (const auto& label : board.labels) centred(label.text, map.x + label.x * map.w, map.y + label.y * map.h - label.size * .7f * s, label.size * s, look.light, 1.7f * s);
+        const auto& side = at.boardSide;
+        float y = side.y;
+        if (board.info) {
+            const auto& info = *board.info;
+            area(side.x, y, 57.f * s, 57.f * s, look.edge, 8.f * s);
+            area(side.x + 1.2f * s, y + 1.2f * s, 54.6f * s, 54.6f * s, {accent.x, accent.y, accent.z, 1.f}, 7.f * s);
+            picture(info.picture, side.x + 1.5f * s, y + 1.5f * s, 54.f * s);
+            float size = 19.f;
+            while (size > 10.f && font.textWidth(info.title, size * s) > side.w - 68.f * s) size -= .5f;
+            text(info.title, side.x + 66.f * s, y + (info.bar >= 0.f ? 2.f : 14.f) * s, size * s, look.text);
+            if (info.bar >= 0.f) {
+                bar(side.x + 66.f * s, y + 34.f * s, side.w - 68.f * s, 15.f * s, info.bar, look.good);
+                centred(info.barText, side.x + 66.f * s + (side.w - 68.f * s) * .5f, y + 34.f * s, 10.f * s, look.light, 1.f * s);
+            }
+            y += 66.f * s;
+            const float end = (at.boardButtons.empty() ? side.y + side.h : at.boardButtons.front().y) - 6.f * s - float(std::min<std::size_t>(board.details.size(), 8)) * 16.f * s;
+            for (const auto& line : font.wrap(info.text, 12.5f * s, side.w)) {
+                if (y + 16.5f * s > end) break;
+                text(line, side.x, y, 12.5f * s, look.text);
+                y += 16.5f * s;
+            }
+            y += 6.f * s;
+        }
+        for (std::size_t i = 0; i < std::min<std::size_t>(board.details.size(), 8); ++i, y += 16.f * s) text(board.details[i], side.x, y, 11.5f * s, look.text);
+        for (std::size_t i = 0; i < at.boardButtons.size(); ++i) wide(board.buttons[i], at.boardButtons[i], hover == &board.buttons[i] && board.buttons[i].enabled, accent, 14.f);
+        look.opacity = solid;
+    }
     void card(const HudButton& button, HudRect r, bool hover, const Vec3& accent) {
         if (hover && button.enabled) r.y -= 2.f * s;
         panel(r, buttonFill(button, hover, accent), 7.f);
@@ -151,7 +232,8 @@ bool HudRenderer::create(const std::vector<hud::HudPicture>& pictures, hud::HudF
     im.font = wanted.valid() ? std::move(wanted) : hud::pixelHudFont();
     const auto& font = im.font;
     im.picturesTop = (font.height + cell - 1) / cell * cell;
-    im.sheetHeight = im.picturesTop + int((pictures.size() + perRow - 1) / perRow) * cell;
+    const auto small = std::size_t(std::count_if(pictures.begin(), pictures.end(), [](const auto& picture) { return picture.height == 0; }));
+    im.sheetHeight = im.picturesTop + int((small + perRow - 1) / perRow) * cell;
     std::vector<unsigned char> rgba(std::size_t(sheetWidth * im.sheetHeight) * 4, 0);
     const auto pixel = [&](int x, int y) { return &rgba[std::size_t(y * sheetWidth + x) * 4]; };
     for (int y = 0; y < im.picturesTop; ++y)
@@ -161,7 +243,22 @@ bool HudRenderer::create(const std::vector<hud::HudPicture>& pictures, hud::HudF
     for (int y = 0; y < 40; ++y)
         for (int x = sheetWidth - 40; x < sheetWidth; ++x) pixel(x, y)[3] = 255;
     im.slots.clear();
+    im.large.clear();
     for (const auto& picture : pictures) {
+        if (picture.height != 0) {
+            if (picture.size <= 0 || picture.height < 0 || picture.size > hud::HudPicture::largest || picture.height > hud::HudPicture::largest ||
+                picture.rgba.size() != std::size_t(picture.size) * std::size_t(picture.height) * 4) return false;
+            auto texture = std::make_unique<fuhgl::Texture>(fuhgl::Texture::Target::Tex2D);
+            texture->bind();
+            texture->setImage2D(0, fuhgl::gl::GL_RGBA8, picture.size, picture.height, fuhgl::gl::GL_RGBA, fuhgl::gl::GL_UNSIGNED_BYTE, picture.rgba.data());
+            texture->generateMipmap();
+            texture->setParameteri(fuhgl::gl::GL_TEXTURE_MIN_FILTER, fuhgl::gl::GL_LINEAR_MIPMAP_LINEAR);
+            texture->setParameteri(fuhgl::gl::GL_TEXTURE_MAG_FILTER, fuhgl::gl::GL_LINEAR);
+            texture->setParameteri(fuhgl::gl::GL_TEXTURE_WRAP_S, fuhgl::gl::GL_CLAMP_TO_EDGE);
+            texture->setParameteri(fuhgl::gl::GL_TEXTURE_WRAP_T, fuhgl::gl::GL_CLAMP_TO_EDGE);
+            if (!im.large.emplace(picture.name, std::move(texture)).second) return false;
+            continue;
+        }
         if (picture.size <= 0 || picture.size > cell || picture.rgba.size() != std::size_t(picture.size * picture.size) * 4) return false;
         const int slot = int(im.slots.size());
         if (!im.slots.emplace(picture.name, slot).second) return false;
@@ -196,6 +293,11 @@ void HudRenderer::draw(const hud::GameHud& hud, const HudContent& rules, int wid
     const float s = im.s = at.scale;
     const auto* hover = hud::hudButtonAt(hud, at, hoverX, hoverY);
     im.batch.begin(width, height, 1.f);
+    if (hud.board && rules.banner.empty()) {
+        im.board(*hud.board, at, hud.accent, hover, width, height);
+        im.batch.end();
+        return;
+    }
     for (std::size_t i = 0; i < at.stocks.size(); ++i) im.chip(hud.stocks[i], at.stocks[i]);
     for (std::size_t i = 0; i < at.counters.size(); ++i) im.chip(hud.counters[i], at.counters[i]);
     for (std::size_t i = 0; i < at.corner.size(); ++i) im.wide(hud.corner[i], at.corner[i], hover == &hud.corner[i], hud.accent, 12.f);

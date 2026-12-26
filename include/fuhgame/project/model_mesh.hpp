@@ -57,6 +57,8 @@ struct ModelMesh {
     std::vector<ModelMaterial> materials{}; ///< use this instead of small shapes, see docs/concepts/lod.md
     ModelSolid solid = ModelSolid::No;      ///< as scenery: what nobody can walk through
     ModelStand stand = ModelStand::Upright; ///< as scenery or `runtime::Prop` on uneven ground
+    float shine[3] = {0.f, 0.f, 0.f};       ///< as an effect played once (`impact`): light added to its colours, seen at night too
+    bool besideEffect = false;              ///< drawn although a particle effect with the same name plays; otherwise the effect replaces it
 };
 
 /// Frame of a looping clip of `seconds` (at least 0.001) at `time`.

@@ -477,7 +477,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     // shows what they do. Should a human fail, the figure keeps its capsule.
     gameplay::HumanFigures humans;
     runtime::Throwers throwers; // NPCs that throw, by name
-    struct ModelLook { std::vector<fuhgl::render::LodMesh> frames; float stride = 0.f; fuhgl::render::LodMesh surface; int facade = -1, roof = -1; project::ModelLamp lamp; bool detail = false; runtime::Footprint foot{}; };
+    struct ModelLook { std::vector<fuhgl::render::LodMesh> frames; float stride = 0.f; fuhgl::render::LodMesh surface; int facade = -1, roof = -1; project::ModelLamp lamp; bool detail = false; Vec3 shine{}; bool besideEffect = false; runtime::Footprint foot{}; };
     const auto dress = [&](scene::MeshEntry& entry, const ModelLook& look) -> scene::MeshEntry& {
         if (look.detail) surfaces.applyDetail(entry);
         else { // nodes are reused, the last model may have had textures
@@ -507,6 +507,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             for (int k = 0; k < int(fuhglgraphics::procedural::DetailMaterial::Count); ++k)
                 if (const auto kind = static_cast<fuhglgraphics::procedural::DetailMaterial>(k); rule.material == fuhglgraphics::procedural::detailMaterialName(kind))
                     rules.push_back({{rule.color[0], rule.color[1], rule.color[2]}, kind});
+        look.besideEffect = model.besideEffect;
+        look.shine = {model.shine[0], model.shine[1], model.shine[2]};
         look.detail = high && !rules.empty();
         if (look.detail) {
             auto frames = model.frames;
@@ -605,6 +607,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         if (figure) dressFigure(*free->entry, model);
         else dress(*free->entry, model);
+        free->entry->emissive = model.shine;
         free->node->translation = position;
         free->node->rotation = rotation;
         free->model = &model;
@@ -1657,6 +1660,14 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         for (std::size_t i = flying; i < flights.size(); ++i) flights[i].entry->mesh = nullptr;
         std::optional<Vec3> flashAt; // hits without an own model
         for (const auto& impact : impacts) {
+            // An effect asset (.vfx.json) of that name plays particles instead of the model, or beside it. Few at a time:
+            // the renderer has effectParticles.maxSystems places, one more would come too late.
+            bool played = false;
+            if (effects.has(impact.model) && runtime::isOn(graphics, "particles") && effects.activeCount() + 4 <= effectParticles.maxSystems) {
+                runtime::EffectHandle handle;
+                played = effects.start(impact.model, {impact.at.x, impact.at.y + 0.4f, impact.at.z}, handle, error);
+            }
+            if (played && (models.count(impact.model) == 0 || !models.at(impact.model).besideEffect)) continue;
             if (auto* model = modelNamed(impact.model)) addCorpse(impact.at, fromAxisAngle(0.f, {0.f, 1.f, 0.f}), *model, 0.7f, 0.7f, false);
             else flashAt = impact.at;
         }
@@ -2067,6 +2078,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                                    high ? std::size_t(high->lamps()) : host::standardLamps(oldGraphics)); // the standard renderer runs through all of them for every pixel
         }
         runtime::appendEffectLights(effects, renderer.lights());
+        const Vec3 cloudLight = isDungeon ? Vec3{0.30f, 0.26f, 0.22f} : Vec3{0.10f, 0.12f, 0.18f} + Vec3{0.95f, 0.88f, 0.76f} * light.daylight;
+        const Vec3 cloudAmbient = isDungeon ? Vec3{0.16f, 0.15f, 0.15f} : Vec3{0.19f, 0.21f, 0.28f} + Vec3{0.20f, 0.23f, 0.27f} * light.daylight;
+        const float exposed = high ? 0.10f + 0.70f * light.daylight : 1.f; // "high" is exposed for the night
+        effectParticles.setLight(isDungeon ? Vec3{0.2f, 1.f, 0.3f} : light.toLight, cloudLight * exposed, cloudAmbient * exposed, high ? 0.16f + 0.50f * light.daylight : 1.f);
         if (high) {
             frame.view.camera = &shown;
             frame.view.lodEnabled = !(strategic() && strategy.fieldOfView() < 0.35f); // a telephoto view shows far things large
@@ -2087,6 +2102,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (living) high->setWind(living->windSpeed(), living->windDirection());
             drawn = batcher.merge(frame, shown.eye());
             high->setItemPlaces(&batcher.places());
+            frame.particleSystems = effectParticles.systems(shown);
             high->render(frame, once ? &probe.target() : nullptr);
             if (!once && high->keepFluent(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()))
                 std::cout << "Pictures took too long, saving level now " << high->savings() << " of 3\n";
@@ -2109,7 +2125,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             host::sortFrontToBack(frame.view.items, shown.eye());
             renderer.render(shown, frame.view.items, width, height);
         }
-        effectParticles.draw(shown, float(width) / height);
+        if (!high) effectParticles.draw(shown, float(width) / height); // "high" has its own pass for them, before glow and smoothing
         hud.drawRain(rain, double(ticks) / 60.0, width, height);
         std::vector<std::string> extra;
         for (const auto& message : zoneMessages) extra.push_back(message.text);

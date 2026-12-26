@@ -21,9 +21,9 @@ std::string prefix(bool high) { return high ? "high." : "standard."; }
 GraphicsOptions graphicsOptions(bool high) {
     if (high) return {{"shadows", "Schatten"}, {"lampshadows", "Lampenschatten"}, {"occlusion", "Umgebungsschatten"}, {"glow", "Lichtschein"},
                       {"rays", "Sonnenstrahlen"}, {"mood", "Dunst und Stimmung"}, {"outlines", "Konturen"}, {"smoothing", "Kantenglättung"},
-                      {"grass", "Gras"}, {"automatic", "Automatisch anpassen"}};
+                      {"grass", "Gras"}, {"particles", "Partikel"}, {"automatic", "Automatisch anpassen"}};
     return {{"shadows", "Schatten"}, {"ground", "Bodenstruktur"}, {"sky", "Himmel"}, {"haze", "Dunst"}, {"light", "Licht und Farbe"},
-            {"automatic", "Automatisch anpassen"}};
+            {"particles", "Partikel"},            {"automatic", "Automatisch anpassen"}};
 }
 
 bool isOn(const GraphicsOptions& options, const std::string& id) {

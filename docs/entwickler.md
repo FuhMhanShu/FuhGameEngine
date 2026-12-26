@@ -280,6 +280,7 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
   lässt ihn seinen Platz bewachen, `Obstacle::friendGap` lässt nur ihn durch ein geschlossenes Tor, `armour` nimmt einen Anteil des Schadens weg. Alle Werte darf das Modul jederzeit ändern. Mit einem Helden meldet `Picked` auch
   den Boden (`ground`, `at`) und den angeklickten NPC (`npc`), und Tab lässt die Kamera ihm folgen. Einen je Level. `notice` meldet in `nearby` die
   `PickTarget`s in seiner Nähe.
+  Mit `Hero::sight` füllt der Host `Hero::seen`: bis zu 64 kampffähige NPCs im Umkreis mit Name, Ort und Leben, der nächste zuerst.
 - **Bild auf schwächeren Geräten:** Die Stufe „high“ läuft ab OpenGL 3.3, auch mit nur 16 Texturen je Shader (macOS). Dauern 40 Bilder im Mittel
   länger als 24 ms (unter etwa 42 Bilder je Sekunde), spart der Player von selbst: kleinere Schatten, weniger Lampen, zuletzt weniger
   Bildpunkte. Hilft auch die letzte Stufe nicht, bremst der Prozessor; dann kehrt er zum vollen Bild zurück. `--savings 0…3` setzt die
