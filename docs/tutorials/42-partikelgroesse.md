@@ -48,9 +48,25 @@ skaliert. `emissionCurve` wirkt dagegen auf neue Geburten entlang der
 Schichtzeit ([Tutorial 41](41-emissionskurven.md)). Beide Kurven können
 unabhängig in demselben Rezept stehen.
 
-Die Originalbilder werden nach erfolgreichem CI-Lauf ergänzt. Der Smoke
-vergleicht echte Vorschaupixel zum selben Zeitpunkt und ein gespeichertes
-Rezept im Player; die lokale Teilprüfung ersetzt keine vollständige
-GL- oder Hardware-Abnahme.
+## 4. Ergebnis der echten Vorschau und im Player
+
+Die beiden Vorschauen zeigen denselben Zeitpunkt (1 s), dieselbe
+Partikelrate und dieselbe Simulation, einmal ohne und einmal mit
+Größenkurve. Im zweiten Bild sind die älteren Funken kleiner.
+
+![Konstante Partikelgröße bei 1 s](../images/tutorial/vfx-size-ui-full.png)
+
+![Schrumpfende Partikel bei 1 s](../images/tutorial/vfx-size-ui-shrink.png)
+
+![Gespeichertes Rezept im Player](../images/tutorial/vfx-size-ui-player.png)
+
+Die unveränderten Original-PNGs stammen aus dem erfolgreichen
+[CI-Lauf](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/51978710336)
+am Code-Commit `435d0ba`. Der Smoke prüft u. a. den nativen GUI-Editor,
+ungültige Punktreihenfolge, Undo/Redo, Speichern und Wiederöffnen, den
+identischen Vorschauzeitpunkt, unveränderte Projekt-/Leveldateien und
+tatsächliche Player-Pixel. Die drei Bilder stimmen pixelgenau mit ihren
+PPM-Framebuffern überein. Das ist keine neue Raspberry-Pi- oder
+Performance-Messung.
 
 **Zurück:** [Alle Tutorials](../README.md)
