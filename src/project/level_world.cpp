@@ -85,6 +85,12 @@ void levelPads(Raster map, const std::vector<LevelPad>& pads, double cell, const
     for (std::size_t i = 0; i < before.size(); ++i)
         if (sum[i] > 0.f && !onRoad(i)) map.heights[i] = before[i] + (height[i] / sum[i] - before[i]) * most[i];
 }
+bool onRoad(const procedural::GeneratedWorld& world, float x, float z) {
+    if (world.roadMask.empty() || world.roadMask.size() != world.heightmap.size() || world.gridW < 2 || world.gridH < 2) return false;
+    const int i = std::clamp(int(std::lround((x / world.sizeX + 0.5f) * float(world.gridW - 1))), 0, world.gridW - 1);
+    const int k = std::clamp(int(std::lround((z / world.sizeZ + 0.5f) * float(world.gridH - 1))), 0, world.gridH - 1);
+    return world.roadMask[std::size_t(i) + std::size_t(world.gridW) * std::size_t(k)] > 0.3f;
+}
 } // namespace
 
 void settlePlacements(LevelDocument& level, const procedural::GeneratedWorld& ground) {
@@ -92,7 +98,20 @@ void settlePlacements(LevelDocument& level, const procedural::GeneratedWorld& gr
     for (auto& placement : level.authored) {
         auto& at = placement.transform.translation;
         const double height = ground.heightAt(float(at[0]), float(at[2]));
-        if (std::abs(at[1] - height) <= level.world->landscape->settle) at[1] = height;
+        if (std::abs(at[1] - height) > level.world->landscape->settle) continue;
+        at[1] = height;
+        // On a pad beside or on a road: a little higher, so that the paving does not show through.
+        for (const auto& pad : level.world->landscape->pads) {
+            if (std::hypot(pad.x - at[0], pad.z - at[2]) > 0.5) continue;
+            double top = height;
+            for (int i = 0; i < 16; ++i) {
+                const float reach = float(pad.radius) * (i % 2 ? 0.8f : 0.4f), a = float(i) * 0.3926991f;
+                const float x = float(at[0]) + reach * std::cos(a), z = float(at[2]) + reach * std::sin(a);
+                top = std::max(top, double(ground.heightAt(x, z)) + (onRoad(ground, x, z) ? 0.1 : 0.0));
+            }
+            at[1] = std::min(top, height + 0.2);
+            break;
+        }
     }
 }
 

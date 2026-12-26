@@ -372,6 +372,7 @@ Texturen, kein Wind). Fehlende Felder bekommen den Standardwert.
   Umkreis `radius` (1–40 m) eben, auf der mittleren Höhe, und läuft am Rand weich aus. Neben einer Straße nimmt er deren Höhe. Nah beieinander
   liegende Plätze werden zu Terrassen. Das geschieht einmal beim Laden, also ohne Kosten im Spiel, und gilt für Bild, Wege und Physik zugleich.
 - **Höhe (`settle`):** Die Höhe einer Platzierung im Level muss dann nur ungefähr stimmen. Was absichtlich schwebt, liegt höher als dieser Wert.
+  Auf einem Standplatz halb auf der Straße steht es bis zu 20 cm höher, damit kein Pflaster hindurchscheint.
 - **`ModelMesh::stand`** für Kulisse und `runtime::Prop`: `Upright` steht senkrecht, `Lean` legt sich an den Hang (Zaun, Hecke, Auto, höchstens
   25 Grad), `Follow` steht senkrecht auf der Höhe unter seinem Fuß (Laterne neben ihrem Punkt).
 - **`ModelMesh::solid`** für Kulisse: `Mesh` nimmt die Wände (die Fläche mit Textur, sonst das erste Bild), `Box` den Kasten darum, gut für Zäune und
