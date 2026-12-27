@@ -53,6 +53,7 @@ struct DungeonPropMesh {
 /// the baked props. Floors are at y = 0 and the layout is centered near the
 /// origin.
 struct LevelDungeonContent {
+    fuhgl::render::MeshData water, glow; ///< caves: water surfaces, shining crystals and mushrooms; nothing collides with them
     fuhglgraphics::procedural::DungeonLevel level; ///< room overrides applied (props/lights filtered)
     std::vector<DungeonPropMesh> props;
     std::vector<std::string> roomTags;             ///< per room id; "" = no tag

@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 
 namespace fuhgame::host {
 namespace procedural = fuhglgraphics::procedural;
@@ -89,6 +90,41 @@ void SurfaceTextures::applyDetail(fuhglgraphics::scene::MeshEntry& entry) {
     const float gain = 1.f / procedural::kDetailBrightness;
     entry.albedo = {gain, gain, gain};
     entry.materialId = detailId;
+}
+
+fuhgl::render::MeshData SurfaceTextures::rocky(const fuhgl::render::MeshData& mesh, float size) {
+    constexpr std::size_t floats = fuhgl::render::MeshData::kFloatsPerVertex;
+    const auto rock = procedural::DetailMaterial::Rock;
+    const auto tile = procedural::detailTileMeters(rock);
+    fuhgl::render::MeshData out;
+    out.indices.reserve(mesh.indices.size());
+    std::map<std::tuple<std::uint32_t, int, int, int>, std::uint32_t> made;
+    for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
+        Vec3 normal{}, middle{};
+        for (int k = 0; k < 3; ++k) {
+            const float* v = &mesh.vertices[mesh.indices[t + std::size_t(k)] * floats];
+            normal = normal + Vec3{v[3], v[4], v[5]};
+            middle = middle + Vec3{v[0], v[1], v[2]} * (1.f / 3.f);
+        }
+        const float x = std::abs(normal.x), y = std::abs(normal.y), z = std::abs(normal.z);
+        const int axis = y >= x && y >= z ? 1 : x >= z ? 0 : 2;
+        const auto across = [&](const Vec3& p) { return (axis == 0 ? p.z : p.x) / (tile.x * size); };
+        const auto along = [&](const Vec3& p) { return (axis == 1 ? p.z : p.y) / (tile.y * size); };
+        const int shiftU = int(std::floor(across(middle) / 8.f)) * 8, shiftV = int(std::floor(along(middle) / 8.f)) * 8; // whole tiles, stays inside the cell
+        for (int k = 0; k < 3; ++k) {
+            const auto index = mesh.indices[t + std::size_t(k)];
+            const auto [at, fresh] = made.try_emplace({index, axis, shiftU, shiftV}, std::uint32_t(out.vertexCount()));
+            if (fresh) {
+                const float* v = &mesh.vertices[index * floats];
+                out.vertices.insert(out.vertices.end(), v, v + floats);
+                const Vec3 p{v[0], v[1], v[2]};
+                out.vertices[out.vertices.size() - 2] = across(p) - float(shiftU) + procedural::kDetailStride * float(int(rock));
+                out.vertices[out.vertices.size() - 1] = along(p) - float(shiftV);
+            }
+            out.indices.push_back(at->second);
+        }
+    }
+    return out;
 }
 
 void SurfaceTextures::applyTrack(fuhglgraphics::scene::MeshEntry& entry) { apply(entry, load(trackKey)); }

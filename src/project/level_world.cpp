@@ -1,6 +1,7 @@
 #include <fuhgame/project/level_world.hpp>
 #include "document_validation.hpp"
 
+#include <fuhglgraphics/procedural/cave_level.hpp>
 #include <fuhglgraphics/procedural/era.hpp>
 #include <fuhglgraphics/procedural/geo_features.hpp>
 #include <fuhglgraphics/procedural/heightmap_import.hpp>
@@ -222,6 +223,92 @@ bool generateFlatWorld(float size, procedural::GeneratedWorld& output, std::stri
     return true;
 }
 
+namespace {
+void append(fuhgl::render::MeshData& to, const fuhgl::render::MeshData& from) {
+    const auto base = std::uint32_t(to.vertexCount());
+    to.vertices.insert(to.vertices.end(), from.vertices.begin(), from.vertices.end());
+    for (const auto index : from.indices) to.indices.push_back(base + index);
+}
+
+/// A natural cave told as rooms and portals, so that spawns, lamps, props and collision treat it like any other dungeon.
+bool growCave(const LevelWorld& world, fuhglgraphics::procedural::Era era, LevelDungeonContent& content, std::string& error) {
+    namespace pg = fuhglgraphics::procedural;
+    const auto& d = world.dungeon;
+    pg::CaveLevelParams params;
+    params.seed = world.seed; params.era = era;
+    params.chamberCount = std::clamp(d.roomCount, 2, 32);
+    params.loops = std::min(d.loops, 16);
+    params.spacing = std::clamp(float(d.cellSize) * 2.f, 14.f, 40.f);
+    params.minRadius = 4.5f;
+    params.maxRadius = 6.5f + 5.f * float(d.largeRoomChance);
+    params.heightVariation = 3.f * float(d.relief);
+    params.terraceChance = 0.6f * float(d.relief);
+    params.wetness = std::max(0.25f, float(d.water));
+    params.river = d.water >= 0.5;
+    params.lakes = float(d.water);
+    params.bridges = float(d.water);
+    params.crystals = float(d.crystals); params.mushrooms = float(d.fungi);
+    params.greatHalls = std::min({d.grandRooms, 4, params.chamberCount - 1});
+    params.greatRadius = 15.f + 6.f * float(d.largeRoomChance);
+    params.lakeSize = 0.8f + 0.6f * float(d.water);
+    params.rugged = float(d.rugged);
+    params.mineShare = float(d.mines);
+    params.detail = float(d.decay);
+    params.furnish = d.furnish;
+    params.cutawayHeight = 3.2f; // seen from above
+    pg::CaveLevel cave;
+    // Fine rock while it fits, coarser rock for wide halls.
+    while (!pg::generateCaveLevel(params, cave, &error)) {
+        if (error.find("voxel") == std::string::npos || params.voxelSize > 0.55f) return false;
+        params.voxelSize += 0.06f;
+    }
+    error.clear();
+    auto& level = content.level;
+    level.entrance = cave.entrance; level.exit = cave.exit;
+    for (const auto& chamber : cave.chambers) {
+        pg::DungeonLevelRoom room;
+        room.id = chamber.id;
+        room.type = chamber.type == pg::CaveChamberType::Entrance ? pg::DungeonRoomType::Entrance
+                  : chamber.type == pg::CaveChamberType::Exit ? pg::DungeonRoomType::Exit
+                  : chamber.type == pg::CaveChamberType::Hall ? pg::DungeonRoomType::Hall : pg::DungeonRoomType::Chamber;
+        room.generatedType = room.type;
+        room.center = chamber.center;
+        room.halfInterior = {chamber.radius, params.cutawayHeight, chamber.radius};
+        room.depth = chamber.depth;
+        room.portals = chamber.tunnels;
+        level.rooms.push_back(std::move(room));
+    }
+    for (const auto& tunnel : cave.tunnels) {
+        pg::DungeonLevelPortal portal;
+        portal.id = tunnel.id; portal.roomA = tunnel.chamberA; portal.roomB = tunnel.chamberB;
+        portal.position = tunnel.path.empty() ? fuhgl::math::Vec3{} : tunnel.path[tunnel.path.size() / 2];
+        const auto way = cave.chambers[tunnel.chamberB].center - cave.chambers[tunnel.chamberA].center;
+        portal.direction = fuhgl::math::normalize(way);
+        portal.width = tunnel.width; portal.height = params.cutawayHeight; portal.length = fuhgl::math::length(way);
+        level.portals.push_back(portal);
+    }
+    level.props = std::move(cave.props);
+    level.lights = std::move(cave.lights);
+    level.floors = std::move(cave.floor);
+    level.walls = std::move(cave.rock);
+    level.trim = std::move(cave.stones);
+    append(level.trim, cave.formations);
+    append(level.trim, cave.timber);
+    level.decor = std::move(cave.iron);
+    content.water = std::move(cave.water);
+    append(content.water, cave.flow);
+    content.glow = std::move(cave.crystals);
+    append(content.glow, cave.fungi);
+    for (auto socket : cave.sockets) {
+        if (socket.name.rfind("chamber/", 0) == 0) socket.name = "room/" + socket.name.substr(8);
+        level.sockets.push_back(std::move(socket));
+    }
+    level.bounds = cave.bounds;
+    level.topologyHash = cave.topologyHash; level.contentHash = cave.contentHash;
+    return true;
+}
+} // namespace
+
 bool generateLevelDungeon(const LevelWorld& world, LevelDungeonContent& output, std::string& error) {
     namespace pg = fuhglgraphics::procedural;
     if (world.kind != LevelWorldKind::Dungeon) { error = "Not a dungeon world"; return false; }
@@ -248,7 +335,11 @@ bool generateLevelDungeon(const LevelWorld& world, LevelDungeonContent& output, 
         params.roomTypes.push_back({change.room, static_cast<pg::DungeonRoomType>(type)});
     }
     std::string detail;
-    if (!pg::generateDungeonLevel(params, content.level, &detail)) {
+    if (d.cave > 0) {
+        for (const auto& change : d.roomOverrides)
+            if (!change.type.empty()) { error = "The chambers of a cave have no room type"; return false; }
+        if (!growCave(world, params.era, content, detail)) { error = "Cave generation failed: " + detail; return false; }
+    } else if (!pg::generateDungeonLevel(params, content.level, &detail)) {
         // A type override can fail on a foreign layout first: report the mismatch then.
         auto plain = params; plain.roomTypes.clear();
         pg::DungeonLevel probe;

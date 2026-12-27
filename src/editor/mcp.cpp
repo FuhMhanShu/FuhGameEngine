@@ -91,7 +91,8 @@ Json toolCatalog() {
             {"loops", integer(0, 64)}, {"largeRoomChance", number(0, 1)}, {"cellSize", number(6, 20)},
             {"doorChance", number(0, 1)}, {"grandRooms", integer(0, 8)}, {"gloom", number(0, 1)}, {"decay", number(0, 1)},
             {"crooked", number(0, 1)}, {"chapels", number(0, 1)}, {"prisons", number(0, 1)}, {"kitchens", number(0, 1)},
-            {"armories", number(0, 1)}, {"libraries", number(0, 1)}, {"crypts", number(0, 1)}, {"furnish", boolType}, {"ornate", boolType}}), arrayValue()));
+            {"armories", number(0, 1)}, {"libraries", number(0, 1)}, {"crypts", number(0, 1)}, {"cave", number(0, 1)}, {"rugged", number(0, 1)}, {"relief", number(0, 1)}, {"water", number(0, 1)}, {"crystals", number(0, 1)},
+            {"fungi", number(0, 1)}, {"mines", number(0, 1)}, {"furnish", boolType}, {"ornate", boolType}}), arrayValue()));
     add("dungeon_room_override", "Override one generated dungeon room: tag (game label such as boss, null removes) and/or "
         "clearProps (remove its furniture and lights for handcrafted content; doors stay) and/or type (new role: hall, "
         "chamber, storage, vault, workshop, chapel, prison, kitchen, refectory, armory, library, crypt, null keeps the generated one; not on the entrance or exit). Bound to the current layout: "

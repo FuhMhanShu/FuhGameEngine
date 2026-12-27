@@ -158,6 +158,15 @@ struct LevelDungeon {
     double crooked = 0;               ///< 0..1: walls lean and nothing is quite straight; passages stay open
     /// Shares 0..1 of the ordinary rooms with a special role, at most two rooms each (FuhGlGraphics: roomMix).
     double chapels = 0, prisons = 0, kitchens = 0, armories = 0, libraries = 0, crypts = 0;
+    /// Above 0 the seed grows a natural cave instead of built rooms (FuhGlGraphics: generateCaveLevel): up to 32 chambers
+    /// joined by winding tunnels. `grandRooms` gives up to four vast halls, with
+    /// `water` every other one holds a lake. Room roles and doors do not apply, room ids are chamber ids.
+    double cave = 0;
+    double rugged = 0;                ///< cave, 0..1: walls broken into blocks, ledges and clefts
+    double relief = 0;                ///< cave, 0..1: height steps between chambers, up to 3 m on ramps
+    double water = 0;                 ///< cave, 0..1: puddles, lakes and from 0.5 on a stream with a waterfall
+    double crystals = 0, fungi = 0;   ///< cave, 0..1: chambers with glowing crystals or mushrooms
+    double mines = 0;                 ///< cave, 0..1: tunnels that are mine galleries with timber and rails
     /// Room overrides apply only to the layout they were made for: the
     /// generator's topology hash (decimal) must match, else generation fails.
     std::string overridesTopology;
@@ -170,7 +179,9 @@ struct DungeonShare { const char* name; double LevelDungeon::*value; };
 inline constexpr DungeonShare dungeonShares[] = {
     {"gloom", &LevelDungeon::gloom}, {"decay", &LevelDungeon::decay}, {"crooked", &LevelDungeon::crooked},
     {"chapels", &LevelDungeon::chapels}, {"prisons", &LevelDungeon::prisons}, {"kitchens", &LevelDungeon::kitchens},
-    {"armories", &LevelDungeon::armories}, {"libraries", &LevelDungeon::libraries}, {"crypts", &LevelDungeon::crypts}};
+    {"armories", &LevelDungeon::armories}, {"libraries", &LevelDungeon::libraries}, {"crypts", &LevelDungeon::crypts},
+    {"cave", &LevelDungeon::cave}, {"rugged", &LevelDungeon::rugged}, {"relief", &LevelDungeon::relief}, {"water", &LevelDungeon::water},
+    {"crystals", &LevelDungeon::crystals}, {"fungi", &LevelDungeon::fungi}, {"mines", &LevelDungeon::mines}};
 
 /// The world under the placements (format v2): imported real-world terrain
 /// ("geo") or a generated modular dungeon ("dungeon"). For geo worlds the
