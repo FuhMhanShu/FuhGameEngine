@@ -19,6 +19,20 @@ bool convertParticleAgeCurve(const std::vector<project::EffectCurveKey>& authore
     }
     return output.setKeys(keys.data(), authored.size());
 }
+// Preserve the complete RGB descriptor atomically with the scalar curves.
+bool convertParticleColorCurve(const std::vector<project::EffectColorCurveKey>& authored,
+                               fuhglgraphics::particles::ParticleColorCurve& output) noexcept {
+    static_assert(project::EffectLayer::maxCurveKeys ==
+                  fuhglgraphics::particles::ParticleColorCurve::maxKeys);
+    if (!project::validParticleColorCurve(authored)) return false;
+    std::array<fuhglgraphics::particles::ParticleColorCurveKey,
+               project::EffectLayer::maxCurveKeys> keys{};
+    for (std::size_t index = 0; index < authored.size(); ++index) {
+        const auto& key = authored[index];
+        keys[index] = {float(key.progress), {float(key.factor[0]), float(key.factor[1]), float(key.factor[2])}};
+    }
+    return output.setKeys(keys.data(), authored.size());
+}
 } // namespace
 
 bool effectEmitterConfig(const EffectLayerView& view, fuhglgraphics::particles::EmitterConfig& output) noexcept {
@@ -60,9 +74,10 @@ bool effectEmitterConfig(const EffectLayerView& view, fuhglgraphics::particles::
     // Both preview and Player advance through this same render bridge.
     emitter.rate = float(double(emitter.rate) * project::sampleEmissionCurve(layer, view.elapsed));
     // Independent envelopes, sampled from each particle's age in the same
-    // Graphics billboard shader. Commit both together with the descriptor.
+    // Graphics billboard shader. Commit all together with the descriptor.
     if (!convertParticleAgeCurve(layer.sizeOverLife, emitter.sizeOverLife) ||
-        !convertParticleAgeCurve(layer.alphaOverLife, emitter.alphaOverLife)) return false;
+        !convertParticleAgeCurve(layer.alphaOverLife, emitter.alphaOverLife) ||
+        !convertParticleColorCurve(layer.colorOverLife, emitter.colorOverLife)) return false;
     // Independent deterministic streams for concurrently running layers.
     const std::uint64_t seed = view.instance.generation * 2654435761ULL +
         view.instance.slot * 2246822519ULL + view.layerIndex * 3266489917ULL;

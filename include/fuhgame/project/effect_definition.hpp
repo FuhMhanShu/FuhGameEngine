@@ -59,6 +59,15 @@ struct EffectCurveKey {
     }
 };
 
+/// RGB multipliers over one particle's age. White is neutral.
+struct EffectColorCurveKey {
+    double progress = 0.0;
+    std::array<double, 3> factor{1.0, 1.0, 1.0};
+    bool operator==(const EffectColorCurveKey& other) const noexcept {
+        return progress == other.progress && factor == other.factor;
+    }
+};
+
 /// A single timed layer with common and kind-specific authoring properties.
 struct EffectLayer {
     static constexpr std::size_t maxCurveKeys = 16;
@@ -82,6 +91,9 @@ struct EffectLayer {
     /// Optional multiplier on birth alpha over each particle's normalized age.
     /// Empty is neutral; zero hides the billboard without changing simulation.
     std::vector<EffectCurveKey> alphaOverLife{};
+    /// RGB multipliers after particle shading; empty means white (neutral).
+    /// Does not alter alpha, size or simulation.
+    std::vector<EffectColorCurveKey> colorOverLife{};
 
     bool operator==(const EffectLayer& other) const noexcept {
         return id == other.id && kind == other.kind && start == other.start &&
@@ -89,7 +101,7 @@ struct EffectLayer {
                intensity == other.intensity && size == other.size && color == other.color &&
                emitter == other.emitter && intensityCurve == other.intensityCurve &&
                emissionCurve == other.emissionCurve && sizeOverLife == other.sizeOverLife &&
-               alphaOverLife == other.alphaOverLife;
+               alphaOverLife == other.alphaOverLife && colorOverLife == other.colorOverLife;
     }
 };
 
@@ -102,6 +114,8 @@ double sampleEmissionCurve(const EffectLayer& layer, double elapsed) noexcept;
 /// representable float times and normal interval widths for shader interpolation.
 /// This remains graphics-free so invalid documents fail in headless mode too.
 bool validParticleAgeCurve(const std::vector<EffectCurveKey>& keys) noexcept;
+/// The same float-safe age domain, with three independent normalized factors.
+bool validParticleColorCurve(const std::vector<EffectColorCurveKey>& keys) noexcept;
 
 struct EffectDefinition {
     static constexpr int currentFormatVersion = 1;
