@@ -54,10 +54,23 @@ Für echtes Ausblenden dient die [Deckkraftkurve](43-partikeldeckkraft.md).
 
 Die gemeinsame Runtime von Editor und Player nutzt die vorhandene
 Graphics-Farbkurve aus [FuhGlGraphics #228](https://github.com/FuhMhanShu/FuhGlGraphics/pull/228)
-(CPU/GPU, Forward/Deferred). Der Engine-Smoke vergleicht dieselbe
-Partikelphase vor und nach Kanaländerung im tatsächlichen Viewport;
-er prüft außerdem die gespeicherte Kurve, Undo/Redo, erneutes Öffnen
-und den Player. Die Original-Framebuffer-PNGs werden nach erfolgreicher
-CI ergänzt. Keine neue Raspberry-Pi- oder Performance-Messung.
+(CPU/GPU, Forward/Deferred). Der [Code-CI-Lauf](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/52072285441)
+war auf allen vier Plattformen erfolgreich. Beim Vergleich derselben
+Partikelphase bei 1 s im tatsächlichen Editor-Viewport sank Rot in
+38.323 Pixeln; kein Rotwert stieg, Grün und Blau blieben unverändert.
+Der Smoke prüfte auch Undo/Redo, Speichern, erneutes Öffnen, den Player
+und unveränderte Level-, Manifest- und Originalrezeptdateien.
+Die gespeicherte Kurve entspricht exakt dem obigen Befehl.
+
+Originalaufnahmen aus dem erfolgreichen CI-Artefakt, pixelgleich mit
+den jeweiligen PPM-Framebuffern:
+
+![Editor: unveränderte Farbkurve bei 1 s](../images/tutorial/vfx-color-ui-full.png)
+
+![Editor: Rot reduziert bei 1 s](../images/tutorial/vfx-color-ui-tinted.png)
+
+![Player: gespeicherte Farbkurve, unabhängiger blauer Effekt rechts](../images/tutorial/vfx-color-ui-player.png)
+
+Keine neue Raspberry-Pi- oder Performance-Messung.
 
 **Zurück:** [Alle Tutorials](../README.md)
