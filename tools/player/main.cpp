@@ -2128,7 +2128,18 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         updateStrategy(float(seconds));
         const auto sky = daylight();
-        if (living) living->update(float(seconds), sky.level, sky.rain);
+        if (living) {
+            const Vec3 focus = strategic() ? strategy.focus() : playerNode.translation;
+            living->update(float(seconds), {sky.level, sky.clouds, sky.rain, sky.storm}, focus);
+            std::vector<host::Breeze::Figure> walkers; // everyone who bends grass and bushes aside
+            for (std::size_t i = 0; i < npcs.count(); ++i)
+                if (!npcs.agent(i).removed && !npcs.agent(i).defeated) walkers.push_back({i + 1, npcs.agent(i).feet, 1.4f});
+            registry.each<runtime::Hero>([&](entity::Entity, runtime::Hero& hero) { if (hero.health > 0.f) walkers.push_back({1ull << 40, hero.feet, 1.7f}); });
+            if (!strategic()) walkers.push_back({1ull << 41, playerNode.translation, 1.2f});
+            for (std::size_t i = 0; i < scenery.size(); ++i)
+                if (!scenery[i].way.away && !scenery[i].talks.empty()) walkers.push_back({(1ull << 42) + i, scenery[i].way.at, 1.3f});
+            living->breeze().walk(float(seconds), walkers, focus);
+        }
         if (water) water->update(float(seconds), sky.rain);
         if (hasDaylight) {
             playAudio.setSky(sky.level, sky.rain, sky.storm);
@@ -2446,7 +2457,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             high->setLampFocus(strategic() ? strategy.focus() : playerNode.translation);
             high->setPlants(living ? &living->batches() : nullptr);
             high->setWeather(weather ? &weather->system() : nullptr, weather ? weather->seconds() : 0.f);
-            if (living) high->setWind(living->windSpeed(), living->windDirection());
+            if (living) high->setWind(living->breeze().speed(), living->breeze().direction(), float(double(ticks) / 60.0), living->breeze().pressed());
             drawn = batcher.merge(frame, shown.eye());
             high->setItemPlaces(&batcher.places());
             frame.particleSystems = effectParticles.systems(shown);
@@ -2464,6 +2475,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             now.rain = rain;
             now.seconds = float(double(ticks) / 60.0);
             now.outside = !isDungeon;
+            if (living) { now.wind = living->breeze().speed(); now.windDirection = living->breeze().direction(); now.pressed = &living->breeze().pressed(); }
             standardLook.prepare(renderer, graph, shown, now);
             if (once) probe.bind(); // the shadow map had its own target
             else if (!scaleStandard(width, height, small, smallWidth, smallHeight, run.megapixels)) fuhgl::Framebuffer::unbind();
@@ -2795,7 +2807,10 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
             if (!newGame() || (!firstLevel.empty() && current->level.id != firstLevel && !prepare(firstLevel, *current))) return 1; // --level counts here as well
             application.window().setShouldClose(false);
             auto world = current->world; // plants are simplified in place
-            if (current->level.world && current->level.world->landscape) project::simplifyPlants(world, high ? 2500 : plainPlants);
+            if (current->level.world && current->level.world->landscape) {
+                project::simplifyPlants(world, high ? 2500 : plainPlants);
+                if (!high) host::markSwayingPlants(world);
+            }
             if (stage.objectLods == 0) stage.objectLods = host::standardObjectLods(!fuhgl::gl::version().atLeast(3, 3)); // as in the game
             run.measured = &stage;
             run.picks = pickTest;
@@ -2813,8 +2828,10 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         // The choice of the menu, read again for every level: both renderers stay ready.
         auto* const fine = high && (once || !runtime::wantsSimpleGraphics(runtime::saveGameDirectory(manifest.projectId))) ? high.get() : nullptr;
         if (!chosenLods) objectLods = fine ? 1 : host::standardObjectLods(!fuhgl::gl::version().atLeast(3, 3));
-        if (current->level.world && current->level.world->landscape) // thousands of plants: far fewer triangles on old hardware
+        if (current->level.world && current->level.world->landscape) { // thousands of plants: far fewer triangles on old hardware
             project::simplifyPlants(current->world, fine ? 2500 : plainPlants);
+            if (!fine) host::markSwayingPlants(current->world);
+        }
         bool load = false;
         const int result = runLevel(application, root, manifest, current->level, current->world, current->dungeon,
                                     current->isDungeon, once, screenshot, restart, pending ? &*pending : nullptr, load,

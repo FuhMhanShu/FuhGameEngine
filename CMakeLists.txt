@@ -5,9 +5,9 @@ include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
 set(FUHGAME_FUHGLGRAPHICS_DIR "" CACHE PATH "Optional local FuhGlGraphics checkout")
-set(FUHGAME_FUHGLGRAPHICS_GIT_TAG 2920e0ad97597aeb04b22ff967812bc3920fa3a2 CACHE STRING
+set(FUHGAME_FUHGLGRAPHICS_GIT_TAG 71a9155fc99d3d5bcb0f1cdb0007ebff641e05e4 CACHE STRING
     "FuhGlGraphics revision used when fetching sources")
-set(FUHGLGRAPHICS_FUHGLCORE_GIT_TAG 9301e2cc97fd0db8b6b2d84b26828ed946b17dc8 CACHE STRING
+set(FUHGLGRAPHICS_FUHGLCORE_GIT_TAG d9d9a657a9ec080aa04b566b46738d1db38f1482 CACHE STRING
     "FuhGLCore revision used by the FuhGlGraphics fetch fallback")
 
 if(NOT FUHGAME_FUHGLGRAPHICS_DIR AND NOT TARGET FuhGlGraphics::fuhglgraphics)
@@ -121,7 +121,7 @@ else()
 endif()
 option(FUHGAME_BUILD_DESKTOP_HOSTS "Build the linkable native desktop Player and Editor" ${_fuhgame_desktop_default})
 if(FUHGAME_BUILD_DESKTOP_HOSTS)
-    add_library(fuhgame_hosts STATIC tools/player/main.cpp tools/player/benchmark.cpp tools/player/high_quality.cpp tools/player/standard_look.cpp tools/player/mood_pass.cpp tools/player/living_landscape.cpp tools/player/town_look.cpp tools/player/play_weather.cpp tools/editor/main.cpp)
+    add_library(fuhgame_hosts STATIC tools/player/main.cpp tools/player/benchmark.cpp tools/player/high_quality.cpp tools/player/standard_look.cpp tools/player/mood_pass.cpp tools/player/breeze.cpp tools/player/living_landscape.cpp tools/player/town_look.cpp tools/player/play_weather.cpp tools/editor/main.cpp)
     add_library(FuhGameEngine::fuhgame_hosts ALIAS fuhgame_hosts)
     target_link_libraries(fuhgame_hosts PUBLIC FuhGameEngine::fuhgameengine)
     set_target_properties(fuhgame_hosts PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON
@@ -322,6 +322,11 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         add_executable(leaving_test tests/leaving_test.cpp)
         target_link_libraries(leaving_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME runtime_leaving COMMAND leaving_test)
+        if(TARGET fuhgame_hosts)
+            add_executable(breeze_test tests/breeze_test.cpp)
+            target_link_libraries(breeze_test PRIVATE FuhGameEngine::fuhgame_hosts)
+            add_test(NAME player_breeze COMMAND breeze_test)
+        endif()
 
         add_executable(pickup_test tests/pickup_test.cpp)
         target_link_libraries(pickup_test PRIVATE FuhGameEngine::fuhgameengine)

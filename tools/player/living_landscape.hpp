@@ -1,5 +1,7 @@
 #pragma once
 
+#include "breeze.hpp"
+
 #include <fuhglgraphics/render/impostor.hpp>
 
 #include <fuhgame/physics/streamed_scene.hpp>
@@ -57,14 +59,13 @@ public:
                     fuhglgraphics::scene::Node& parent, bool high, const std::vector<fuhgl::math::Vec3>& places);
     /// Follows the chunks: plants stand only where the ground is loaded.
     void sync(const physics::StreamedScene& chunks);
-    /// Once per tick. `day` 1 = day .. 0 = night, `rain` 0..1.
-    void update(float seconds, float day, float rain);
+    /// Once per tick. `focus`: what the player looks at.
+    void update(float seconds, const Breeze::Sky& sky, fuhgl::math::Vec3 focus);
     /// Once per frame: rebuilds the small animal and leaf meshes around the viewer.
     void draw(fuhgl::math::Vec3 viewer);
     const std::vector<fuhglgraphics::render::InstanceBatch*>& batches() const { return list_; }
     void setGrass(bool on);                            ///< tufts of grass, picture "high"
-    float windSpeed() const { return wind_; }         ///< m/s, stronger in rain
-    float windDirection() const { return direction_; } ///< radians, 0 = +Z
+    Breeze& breeze() { return breeze_; }              ///< wind after the weather, whirled leaves, trodden plants
     std::string report();
 
 private:
@@ -82,7 +83,7 @@ private:
     fuhgl::render::Mesh bodyMesh_, glowMesh_;
     fuhglgraphics::scene::MeshEntry *body_ = nullptr, *glow_ = nullptr;
     std::size_t revision_ = 0, plantsShown_ = 0, grassShown_ = 0, forestShown_ = 0;
-    float baseWind_ = 0.f, wind_ = 0.f, direction_ = 0.f;
+    Breeze breeze_;
     bool grassOn_ = true;
     bool night_ = false, birdsOut_ = true;
 };

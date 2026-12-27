@@ -131,8 +131,7 @@ int SurfaceTextures::facadeNamed(const std::string& name) {
 
 LivingLandscape::LivingLandscape(const procedural::GeneratedWorld& world, const project::LevelLandscape& settings,
                                  fuhglgraphics::scene::Node& parent, bool high, const std::vector<Vec3>& places)
-    : world_(world), baseWind_(float(settings.wind)), wind_(float(settings.wind)),
-      direction_(float(settings.windDirection) * 0.01745329f) {
+    : world_(world), breeze_(world, float(settings.wind), float(settings.windDirection) * 0.01745329f, settings.life) {
     plants_.builtinShader = true;
     plants_.roughness = 0.9f;
     sward_.builtinShader = true;
@@ -268,7 +267,7 @@ void LivingLandscape::sync(const physics::StreamedScene& chunks) {
     for (const auto& [prototype, at] : standing) {
         if (at.empty() || prototype < 0 || prototype >= int(world_.vegetationPrototypes.size())) continue;
         auto& batch = prototypes_[prototype];
-        if (!fill(batch, world_.vegetationPrototypes[std::size_t(prototype)], at, bush[prototype] ? 0.3f : 0.05f, false)) continue;
+        if (!fill(batch, world_.vegetationPrototypes[std::size_t(prototype)], at, bush[prototype] ? 0.5f : 0.10f, false)) continue;
         plantsShown_ += at.size();
         list_.push_back(&batch.batch);
     }
@@ -280,11 +279,11 @@ void LivingLandscape::setGrass(bool on) {
     revision_ = 0; // the next sync() lists what is drawn
 }
 
-void LivingLandscape::update(float seconds, float day, float rain) {
-    wind_ = baseWind_ * (1.f + 1.2f * rain);
-    night_ = day < 0.4f;
+void LivingLandscape::update(float seconds, const Breeze::Sky& sky, Vec3 focus) {
+    breeze_.update(seconds, sky, focus);
+    night_ = sky.day < 0.4f;
     if (auto* life = night_ ? nightLife_.get() : dayLife_.get()) life->update(seconds);
-    birdsOut_ = !night_ && rain < 0.6f; // in heavy rain they sit in the trees
+    birdsOut_ = !night_ && sky.rain < 0.6f; // in heavy rain they sit in the trees
     if (birdsOut_) for (auto& flock : flocks_) flock->update(seconds);
 }
 
@@ -303,6 +302,7 @@ void LivingLandscape::draw(Vec3 viewer) {
         body.vertices.insert(body.vertices.end(), birds.vertices.begin(), birds.vertices.end());
         for (const unsigned index : birds.indices) body.indices.push_back(first + index);
     }
+    breeze_.addLeaves(body);
     const auto show = [](fuhglgraphics::scene::MeshEntry& entry, fuhgl::render::Mesh& mesh, const fuhgl::render::MeshData& data) {
         entry.mesh = data.vertices.empty() ? nullptr : &mesh;
         if (entry.mesh) mesh.setMeshData(data, fuhgl::Buffer::Usage::StreamDraw);
@@ -317,7 +317,7 @@ std::string LivingLandscape::report() {
     for (const auto& flock : flocks_) animals += flock->entityCount();
     for (auto* batch : list_) pictures += batch->visibleImpostors();
     return "Landscape: " + std::to_string(plantsShown_) + " instanced plants in " + std::to_string(prototypes_.size()) +
-           " kinds, " + std::to_string(grassShown_) + " grass tufts, " + std::to_string(forestShown_) + " trees on the horizon, " + std::to_string(pictures) + " plants in view as impostors, wind " + std::to_string(wind_) + " m/s, " +
+           " kinds, " + std::to_string(grassShown_) + " grass tufts, " + std::to_string(forestShown_) + " trees on the horizon, " + std::to_string(pictures) + " plants in view as impostors, wind " + std::to_string(breeze_.speed()) + " m/s, " + std::to_string(breeze_.whirlsSoFar()) + " leaf whirls, " + std::to_string(breeze_.pressed().size()) + " figures in the grass, " +
            std::to_string(animals) + " animals and leaves by day, " +
            std::to_string(nightLife_ ? nightLife_->entityCount() : 0) + " fireflies by night";
 }
