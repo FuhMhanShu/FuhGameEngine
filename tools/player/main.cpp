@@ -401,7 +401,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             entry.roughness = roughness;
             entry.emissive = glow;
         };
-        shining(dungeon.water, 0.12f, {0.01f, 0.05f, 0.06f});
+        shining(dungeon.water, 0.06f, {0.f, 0.012f, 0.016f});
         shining(dungeon.glow, 0.4f, {0.25f, 0.55f, 0.65f});
         for (const auto& prop : dungeon.props) propNodes.push_back(addMesh(prop.mesh, prop.position, prop.yaw));
         if (!doors.build(dungeon, collision, error)) { std::cerr << error << '\n'; return 1; }
@@ -2424,8 +2424,19 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         const Vec3 sky = times(clearColor, light.sky) + flash, fill = times(ambient, light.ambient) + flash;
         renderer.setClearColor(sky);
         renderer.setAmbient(fill);
+        const auto addModuleLamps = [&](auto& lamps) { // of the module and of its models, above and below ground
+            registry.each<runtime::Lamp>([&](entity::Entity, runtime::Lamp& lamp) {
+                const auto anchor = anchors.find(lamp.at);
+                if (anchor == anchors.end()) return;
+                lamps.push_back({anchor->second + Vec3{0.f, lamp.height, 0.f}, {lamp.color[0], lamp.color[1], lamp.color[2]},
+                                 lamp.intensity, lamp.radius, lamp.nightOnly, lamp.flicker});
+            });
+            for (const auto& [at, prop] : props)
+                if (prop.model->lamp.intensity > 0.f) lamps.push_back(lampOf(*prop.model, prop.node->translation, anchorTurns[at]));
+        };
         if (isDungeon) {
             auto lamps = dungeonLamps;
+            addModuleLamps(lamps);
             if (const auto* carrier = heroOf(); carrier && carrier->lantern > 0.f && carrier->placed)
                 lamps.push_back({carrier->feet + Vec3{0.f, 2.4f, 0.f}, {1.f, 0.72f, 0.42f}, carrier->lantern * (high ? 0.45f : 1.f), carrier->lanternReach, false, true});
             host::appendTownLamps(std::move(lamps), strategic() ? strategy.focus() : playerNode.translation, 0.f, double(ticks) / 60.0, renderer.lights(),
@@ -2441,14 +2452,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             }
             // Lamps of the level and its module, the nearest to what the camera looks at.
             auto lamps = torches;
-            registry.each<runtime::Lamp>([&](entity::Entity, runtime::Lamp& lamp) {
-                const auto anchor = anchors.find(lamp.at);
-                if (anchor == anchors.end()) return;
-                lamps.push_back({anchor->second + Vec3{0.f, lamp.height, 0.f}, {lamp.color[0], lamp.color[1], lamp.color[2]},
-                                 lamp.intensity, lamp.radius, lamp.nightOnly, lamp.flicker});
-            });
-            for (const auto& [at, prop] : props)
-                if (prop.model->lamp.intensity > 0.f) lamps.push_back(lampOf(*prop.model, prop.node->translation, anchorTurns[at]));
+            addModuleLamps(lamps);
             host::appendTownLamps(std::move(lamps), strategic() ? strategy.focus() : playerNode.translation, day, double(ticks) / 60.0, renderer.lights(),
                                    high ? std::size_t(high->lamps()) : host::standardLamps(oldGraphics)); // the standard renderer runs through all of them for every pixel
         }

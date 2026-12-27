@@ -160,3 +160,5 @@ Verfallene, krumme Dungeons mit großen Hallen und eigenen Raumarten (`LevelDung
 Wind nach dem Wetter, Laubwirbel, Gras und Büsche weichen Figuren aus: `tools/player/breeze.cpp`, nachgewiesen in `tests/breeze_test.cpp` und in Bildern beider Renderer.
 
 Naturhöhlen (`LevelDungeon::cave`, `relief`, `water`, `crystals`, `fungi`, `mines`): `src/project/level_world.cpp`, nachgewiesen in `tests/level_test.cpp` (Kammern, Wasser, gleiche Höhle aus gleichem Seed) und in Bildern.
+
+Lampen eines Moduls (`runtime::Lamp`, `ModelMesh::lamp`) leuchten auch im Dungeon: `tools/player/main.cpp`, nachgewiesen in Bildern.
