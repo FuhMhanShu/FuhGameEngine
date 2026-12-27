@@ -385,7 +385,24 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             node.attach<scene::MeshComponent>().addMesh(&dungeonMeshes.back());
             return &node;
         };
-        for (const auto* part : {&dungeon.level.floors, &dungeon.level.walls, &dungeon.level.trim, &dungeon.level.decor}) addMesh(*part, {}, 0.f);
+        const bool cave = level.world && level.world->dungeon.cave > 0;
+        for (const auto* part : {&dungeon.level.floors, &dungeon.level.walls, &dungeon.level.trim, &dungeon.level.decor}) {
+            if (!cave || !high || part == &dungeon.level.decor || part->vertices.empty()) { addMesh(*part, {}, 0.f); continue; }
+            dungeonMeshes.emplace_back(); // natural rock gets the relief of rough stone
+            dungeonMeshes.back().setMeshData(host::SurfaceTextures::rocky(*part, 1.6f));
+            surfaces.applyDetail(parent.createChild("part").attach<scene::MeshComponent>().addMesh(&dungeonMeshes.back()));
+        }
+        const auto shining = [&](const fuhgl::render::MeshData& data, float roughness, Vec3 glow) {
+            if (data.vertices.empty()) return;
+            dungeonMeshes.emplace_back();
+            dungeonMeshes.back().setMeshData(data);
+            auto& entry = parent.createChild("part").attach<scene::MeshComponent>().addMesh(&dungeonMeshes.back());
+            entry.castShadow = false;
+            entry.roughness = roughness;
+            entry.emissive = glow;
+        };
+        shining(dungeon.water, 0.12f, {0.01f, 0.05f, 0.06f});
+        shining(dungeon.glow, 0.4f, {0.25f, 0.55f, 0.65f});
         for (const auto& prop : dungeon.props) propNodes.push_back(addMesh(prop.mesh, prop.position, prop.yaw));
         if (!doors.build(dungeon, collision, error)) { std::cerr << error << '\n'; return 1; }
         if (!runtime::findDungeonSpawn(dungeon, collision, controller, originX, originZ, hasSpawn, spawn.state, spawn.direction,

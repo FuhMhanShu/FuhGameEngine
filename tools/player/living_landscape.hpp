@@ -32,6 +32,8 @@ public:
     void applyStreet(fuhglgraphics::scene::MeshEntry& entry, int street);
     /// Relief of models with vertex colours: UVs from fuhglgraphics::procedural::projectDetail().
     void applyDetail(fuhglgraphics::scene::MeshEntry& entry);
+    /// Rough stone on any mesh with vertex colours, seen along the axis each triangle faces: writes the UVs.
+    static fuhgl::render::MeshData rocky(const fuhgl::render::MeshData& mesh, float size);
     /// Dirt tracks, rows of a field and the flat beams of half-timbered houses.
     void applyTrack(fuhglgraphics::scene::MeshEntry& entry);
     void applyRows(fuhglgraphics::scene::MeshEntry& entry);

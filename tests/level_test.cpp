@@ -445,6 +445,21 @@ int main() {
                dungeonReloaded.world->dungeon.roomCount == 12 && !dungeonReloaded.world->dungeon.furnish && dungeonReloaded.world->dungeon.gloom == 0.75 &&
                dungeonReloaded.world->dungeon.grandRooms == 1 && dungeonReloaded.world->dungeon.armories == 0.25 && dungeonReloaded.world->dungeon.decay == 0 &&
                dungeonReloaded.world->heightmapAssetId.empty(), "Dungeon world roundtrip", error)) return 1;
+    { // a natural cave from the same document: chambers as rooms, water, the same cave from the same seed
+        auto cave = dungeon;
+        cave.world->dungeon.cave = 1; cave.world->dungeon.water = 0.8; cave.world->dungeon.crystals = 0.5; cave.world->dungeon.rugged = 1;
+        cave.world->dungeon.roomCount = 5; cave.world->dungeon.armories = 0;
+        LevelDocument caveReloaded;
+        fuhgame::project::LevelDungeonContent first, second;
+        if (!check(encodeLevel(cave, geoManifest, encoded, error) && decodeLevel(encoded, geoManifest, caveReloaded, error) &&
+                   caveReloaded.world->dungeon.water == 0.8 && fuhgame::project::generateLevelDungeon(*cave.world, first, error) &&
+                   fuhgame::project::generateLevelDungeon(*caveReloaded.world, second, error) && first.level.rooms.size() == 5 &&
+                   !first.water.vertices.empty() && !first.glow.vertices.empty() && !first.level.floors.vertices.empty() &&
+                   first.level.contentHash == second.level.contentHash, "Natural cave", error)) return 1;
+        cave.world->dungeon.roomOverrides = {{1, "", false, "vault"}};
+        if (!check(!fuhgame::project::generateLevelDungeon(*cave.world, second, error), "A chamber has no room type", error)) return 1;
+        error.clear();
+    }
     auto overridden = dungeon;
     overridden.world->dungeon.overridesTopology = "123";
     overridden.world->dungeon.roomOverrides = {{1, "boss", true, {}}, {4, "", true, {}}, {5, "", false, "vault"}};

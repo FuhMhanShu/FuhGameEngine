@@ -458,6 +458,25 @@ dieselben Werte ergeben immer denselben Raumgraphen (`topologyHash`).
 | `chapels`, `prisons`, `kitchens`, `armories`, `libraries`, `crypts` | 0–1, wahlfrei: Anteil der gewöhnlichen Räume mit dieser Rolle, höchstens zwei je Rolle |
 | `gloom` | 0–1, wahlfrei: so viel des Lichts ohne Quelle fehlt. 0 = gleichmäßig hell, 1 = nur Fackeln, Lampen und die Laterne des Helden (`Hero::lantern`) |
 
+#### Naturhöhlen
+
+`"cave": 1` lässt aus dem Seed statt gemauerter Räume eine gewachsene Höhle entstehen: Kammern, verbunden durch gewundene Gänge. Kamera,
+Platzierungen, Spawn-Regeln, Licht und Wege funktionieren wie im Dungeon, die Raumnummern sind Kammernummern. Raumarten und Türen gibt es nicht.
+
+| Feld | Wirkung in der Höhle |
+| --- | --- |
+| `roomCount`, `loops`, `cellSize` | Zahl der Kammern (höchstens 32), zusätzliche Gänge, Abstand (doppelter Wert in Metern) |
+| `grandRooms` | bis zu vier riesige Hallen mit 14 bis 23 m Radius und Felssäulen; mit `water` liegt in jeder zweiten ein See |
+| `largeRoomChance` | Größe der Kammern und Hallen |
+| `water` | 0–1: Pfützen und Seen, ab 0,5 dazu ein Bach mit Wasserfall, Stege und Brücken |
+| `crystals`, `fungi` | 0–1: Kammern mit leuchtenden Kristallen oder Pilzen |
+| `mines` | 0–1: Anteil der Gänge als Stollen mit Balken und Gleisen |
+| `rugged` | 0–1: Wände aus Blöcken, Simsen und Spalten statt glattem Fels |
+| `relief` | 0–1: Höhenstufen zwischen den Kammern, Rampen in den Gängen |
+| `decay` | 0–1: mehr Tropfsteine und Geröll |
+
+Weite Hallen rechnet die Engine mit gröberem Fels, damit der Speicher reicht.
+
 `generateLevelDungeon()` aus `<fuhgame/project/level_world.hpp>` liefert Räume, Portale, Sockel,
 Architektur-Meshes und die gebackenen Requisiten (`LevelDungeonContent`). Böden liegen auf y = 0,
 das Raster liegt um den Ursprung; Decken werden nicht erzeugt. Editor, Play-Sitzung und
