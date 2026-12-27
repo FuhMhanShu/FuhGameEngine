@@ -113,11 +113,14 @@ bool readVector(const Json& value, std::array<double, 3>& target) {
 }
 Json dungeonJson(const LevelWorld& world) {
     const auto& d = world.dungeon;
-    return object({{"kind", stringValue("dungeon")}, {"seed", numberValue(world.seed)}, {"era", stringValue(d.era)},
+    auto result = object({{"kind", stringValue("dungeon")}, {"seed", numberValue(world.seed)}, {"era", stringValue(d.era)},
         {"gridWidth", numberValue(d.gridWidth)}, {"gridDepth", numberValue(d.gridDepth)},
         {"roomCount", numberValue(d.roomCount)}, {"loops", numberValue(d.loops)},
         {"largeRoomChance", numberValue(d.largeRoomChance)}, {"cellSize", numberValue(d.cellSize)},
-        {"doorChance", numberValue(d.doorChance)}, {"gloom", numberValue(d.gloom)}, {"furnish", boolean(d.furnish)}, {"ornate", boolean(d.ornate)}});
+        {"doorChance", numberValue(d.doorChance)}, {"furnish", boolean(d.furnish)}, {"ornate", boolean(d.ornate)}});
+    result.obj["grandRooms"] = numberValue(d.grandRooms);
+    for (const auto& share : fuhgame::project::dungeonShares) result.obj[share.name] = numberValue(d.*share.value);
+    return result;
 }
 /// Parameters plus room overrides: the dungeon cache key and the API view.
 Json dungeonDocumentJson(const LevelWorld& world) {
@@ -934,7 +937,9 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
             else if (key == "largeRoomChance") { ok = v.isNumber(); d.largeRoomChance = v.number; }
             else if (key == "cellSize") { ok = v.isNumber(); d.cellSize = v.number; }
             else if (key == "doorChance") { ok = v.isNumber(); d.doorChance = v.number; }
-            else if (key == "gloom") { ok = v.isNumber(); d.gloom = v.number; }
+            else if (key == "grandRooms") { ok = integerArg(v, number); d.grandRooms = number; }
+            else if (const auto* share = std::find_if(std::begin(fuhgame::project::dungeonShares), std::end(fuhgame::project::dungeonShares),
+                         [&](const auto& s) { return key == s.name; }); share != std::end(fuhgame::project::dungeonShares)) { ok = v.isNumber(); d.*share->value = v.number; }
             else if (key == "furnish") { ok = v.isBool(); d.furnish = v.boolean; }
             else if (key == "ornate") { ok = v.isBool(); d.ornate = v.boolean; }
             else return fail(error, "world_set_dungeon: unknown argument " + key);
@@ -985,7 +990,7 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
         if (args.contains("type")) {
             const auto& type = args.at("type");
             if (!type.isNull() && !type.isString())
-                return fail(error, "dungeon_room_override: type must be hall, chamber, storage, vault, workshop or null");
+                return fail(error, "dungeon_room_override: type must be hall, chamber, storage, vault, workshop, chapel, prison, kitchen, refectory, armory, library, crypt or null");
             change.type = type.isString() ? type.str : std::string{};
             if (!change.type.empty() && (room == 0 || room == exitRoom))
                 return fail(error, "dungeon_room_override: the entrance and the exit keep their type");

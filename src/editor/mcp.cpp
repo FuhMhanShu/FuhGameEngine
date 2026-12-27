@@ -89,21 +89,23 @@ Json toolCatalog() {
         schema(obj({{"seed", integer(0, 4294967295.0)}, {"era", enumOf({str("medieval"), str("antique"), str("modern")})},
             {"gridWidth", integer(2, 24)}, {"gridDepth", integer(2, 24)}, {"roomCount", integer(2, 64)},
             {"loops", integer(0, 64)}, {"largeRoomChance", number(0, 1)}, {"cellSize", number(6, 20)},
-            {"doorChance", number(0, 1)}, {"gloom", number(0, 1)}, {"furnish", boolType}, {"ornate", boolType}}), arrayValue()));
+            {"doorChance", number(0, 1)}, {"grandRooms", integer(0, 8)}, {"gloom", number(0, 1)}, {"decay", number(0, 1)},
+            {"crooked", number(0, 1)}, {"chapels", number(0, 1)}, {"prisons", number(0, 1)}, {"kitchens", number(0, 1)},
+            {"armories", number(0, 1)}, {"libraries", number(0, 1)}, {"crypts", number(0, 1)}, {"furnish", boolType}, {"ornate", boolType}}), arrayValue()));
     add("dungeon_room_override", "Override one generated dungeon room: tag (game label such as boss, null removes) and/or "
         "clearProps (remove its furniture and lights for handcrafted content; doors stay) and/or type (new role: hall, "
-        "chamber, storage, vault or workshop, null keeps the generated one; not on the entrance or exit). Bound to the current layout: "
+        "chamber, storage, vault, workshop, chapel, prison, kitchen, refectory, armory, library, crypt, null keeps the generated one; not on the entrance or exit). Bound to the current layout: "
         "a later world_set_dungeon that changes the room graph drops all overrides. Undoable.",
         schema(obj({{"room", integer(0, 63)}, {"tag", obj({{"type", arr({str("string"), str("null")})}})},
             {"clearProps", boolType}, {"type", obj({{"type", arr({str("string"), str("null")})},
-                {"enum", arr({str("hall"), str("chamber"), str("storage"), str("vault"), str("workshop"), Json{}})}})}}),
+                {"enum", arr({str("hall"), str("chamber"), str("storage"), str("vault"), str("workshop"), str("chapel"), str("prison"), str("kitchen"), str("refectory"), str("armory"), str("library"), str("crypt"), Json{}})}})}}),
             arr({str("room")})));
     const auto nullableId = obj({{"type", arr({str("string"), str("null")})}});
     const auto rule = obj({{"type", str("object")}, {"properties", obj({{"tag", nullableId}, {"roomType", nullableId},
         {"prefabAsset", id}, {"count", integer(1, 4)}})}, {"required", arr({str("prefabAsset")})},
         {"additionalProperties", boolean(false)}});
     add("dungeon_spawn_rules", "Replace the dungeon's spawn rules. A rule matches rooms by tag (room override) or roomType "
-        "(entrance, exit, hall, chamber, storage, vault, workshop; both = both must match; neither = every room but the entrance) and puts "
+        "(entrance, exit, hall, chamber, storage, vault, workshop, chapel, prison, kitchen, refectory, armory, library, crypt; both = both must match; neither = every room but the entrance) and puts "
         "count (1-4) instances of prefabAsset on the rooms' spawn sockets, facing the room center. Rules follow tags and "
         "types, so they survive a reroll; play runs instantiate the spawns. Undoable.",
         schema(obj({{"rules", obj({{"type", str("array")}, {"items", rule}, {"maxItems", numberValue(32)}})}}), arr({str("rules")})));

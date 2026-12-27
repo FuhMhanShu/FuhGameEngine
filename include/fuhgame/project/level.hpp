@@ -124,7 +124,8 @@ struct DungeonRoomOverride {
     unsigned room = 0;
     std::string tag;        ///< Game label, e.g. "boss" ("" = none; same rules as IDs)
     bool clearProps = false; ///< Remove generated furniture and lights (doors stay)
-    /// New room role ("" = keep): hall, chamber, storage, vault or workshop;
+    /// New room role ("" = keep): hall, chamber, storage, vault, workshop,
+    /// chapel, prison, kitchen, refectory, armory, library, crypt;
     /// never on the entrance or exit. Furniture, lights and doors follow it.
     std::string type;
 };
@@ -135,7 +136,8 @@ struct DungeonRoomOverride {
 /// never share a socket.
 struct DungeonSpawnRule {
     std::string tag;            ///< "" = any tag
-    std::string roomType;       ///< "" = any type; entrance, exit, hall, chamber, storage, vault, workshop
+    std::string roomType;       ///< "" = any type; entrance, exit, hall, chamber, storage, vault, workshop,
+                                ///< chapel, prison, kitchen, refectory, armory, library, crypt
     std::string prefabAssetId;  ///< manifest prefab
     int count = 1;              ///< 1..4 per room (fewer when the room has fewer sockets)
 };
@@ -150,13 +152,25 @@ struct LevelDungeon {
     double doorChance = 0.5;          ///< 0..1
     bool furnish = true;              ///< furniture, containers, lights
     bool ornate = true;               ///< tiles, masonry, trim
+    int grandRooms = 0;               ///< 0..8 great halls of 6 to 9 cells, by turns a sanctuary and a refectory
     double gloom = 0;                 ///< 0..1: how much of the light that comes from nowhere is missing; 1 = torches and lamps only
+    double decay = 0;                 ///< 0..1: cobwebs, rubble, bones, timber props
+    double crooked = 0;               ///< 0..1: walls lean and nothing is quite straight; passages stay open
+    /// Shares 0..1 of the ordinary rooms with a special role, at most two rooms each (FuhGlGraphics: roomMix).
+    double chapels = 0, prisons = 0, kitchens = 0, armories = 0, libraries = 0, crypts = 0;
     /// Room overrides apply only to the layout they were made for: the
     /// generator's topology hash (decimal) must match, else generation fails.
     std::string overridesTopology;
     std::vector<DungeonRoomOverride> roomOverrides; ///< sorted by room, unique, at most 64
     std::vector<DungeonSpawnRule> spawnRules;       ///< at most 32
 };
+
+/// The optional numbers 0..1 of a dungeon world by their names in documents and commands; 0 is left out when saving.
+struct DungeonShare { const char* name; double LevelDungeon::*value; };
+inline constexpr DungeonShare dungeonShares[] = {
+    {"gloom", &LevelDungeon::gloom}, {"decay", &LevelDungeon::decay}, {"crooked", &LevelDungeon::crooked},
+    {"chapels", &LevelDungeon::chapels}, {"prisons", &LevelDungeon::prisons}, {"kitchens", &LevelDungeon::kitchens},
+    {"armories", &LevelDungeon::armories}, {"libraries", &LevelDungeon::libraries}, {"crypts", &LevelDungeon::crypts}};
 
 /// The world under the placements (format v2): imported real-world terrain
 /// ("geo") or a generated modular dungeon ("dungeon"). For geo worlds the

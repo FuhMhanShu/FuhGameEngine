@@ -509,7 +509,7 @@ public:
         shownWorld_ = world; shownDungeon_ = dungeon; worldMeshes_.clear(); worldModels_.clear(); propMeshes_.clear(); worldExtent_ = 0.f;
         if (dungeon) {
             // Architecture in world space, then every baked prop at its pose.
-            for (const auto* part : {&dungeon->level.floors, &dungeon->level.walls, &dungeon->level.trim}) {
+            for (const auto* part : {&dungeon->level.floors, &dungeon->level.walls, &dungeon->level.trim, &dungeon->level.decor}) {
                 if (part->vertices.empty()) continue;
                 worldMeshes_.emplace_back(); worldMeshes_.back().setMeshData(*part); worldModels_.push_back(math::Mat4{});
             }
@@ -1434,7 +1434,7 @@ private:
     ui::LineEdit* roomTag_ = nullptr;
     ui::Checkbox* roomEmpty_ = nullptr;
     ui::ComboBox* roomType_ = nullptr; ///< "type" (keep the generated role) or a new role
-    static constexpr const char* roomTypes_[6] = {"", "hall", "chamber", "storage", "vault", "workshop"};
+    static constexpr const char* roomTypes_[13] = {"", "hall", "chamber", "storage", "vault", "workshop", "chapel", "prison", "kitchen", "refectory", "armory", "library", "crypt"};
     ui::Button* roomSet_ = nullptr;
     int selectedRoom_ = -1;
     // Spawn rules ("Was erscheint in den Räumen?") on the rooms tab.
@@ -1533,7 +1533,7 @@ private:
             for (const auto& o : world->dungeon.roomOverrides)
                 if (int(o.room) == selectedRoom_) { tag = o.tag; empty = o.clearProps; type = o.type; }
         roomTag_->text = tag; roomEmpty_->checked = empty;
-        roomType_->selected = int(std::find(std::begin(roomTypes_), std::end(roomTypes_), type) - std::begin(roomTypes_)) % 6;
+        roomType_->selected = int(std::find(std::begin(roomTypes_), std::end(roomTypes_), type) - std::begin(roomTypes_)) % 13;
     }
     void applyRoomOverride() {
         if (selectedRoom_ < 0) return;
@@ -1553,7 +1553,9 @@ private:
     /// German names of the generator's room types (same order as DungeonRoomType).
     static const char* roomTypeGerman(const std::string& type) {
         static const std::pair<const char*, const char*> names[] = {{"entrance","Eingang"}, {"exit","Ausgang"}, {"hall","Halle"},
-            {"chamber","Kammer"}, {"storage","Lager"}, {"vault","Schatzkammer"}, {"workshop","Werkstatt"}};
+            {"chamber","Kammer"}, {"storage","Lager"}, {"vault","Schatzkammer"}, {"workshop","Werkstatt"},
+            {"chapel","Kapelle"}, {"prison","Kerker"}, {"kitchen","Küche"}, {"refectory","Speisesaal"}, {"armory","Waffenkammer"},
+            {"library","Bibliothek"}, {"crypt","Grabkammer"}};
         for (const auto& n : names) if (type == n.first) return n.second;
         return "?";
     }
@@ -5488,7 +5490,8 @@ private:
         roomTag_->placeholder = "Name"; roomTag_->selectAllOnFocus = true; roomTag_->fontScale = 1.f;
         roomTag_->tooltip = "Ein eigener Name für den Raum, z. B. boss oder schatz (kleine Buchstaben, ohne Leerzeichen)";
         roomType_ = &g.add<editor_style::ComboBox>(); roomType_->rect = {90,166,112,26}; roomType_->itemHeight = 20; roomType_->fontScale = 1.f;
-        roomType_->items = {"wie erzeugt", "Halle", "Kammer", "Lager", "Schatzkammer", "Werkstatt"};
+        roomType_->items = {"wie erzeugt", "Halle", "Kammer", "Lager", "Schatzkammer", "Werkstatt",
+                              "Kapelle", "Kerker", "Küche", "Speisesaal", "Waffenkammer", "Bibliothek", "Grabkammer"};
         roomType_->tooltip = "Was für ein Raum es ist. Möbel und Türen passen sich an. Eingang und Ausgang bleiben.";
         roomEmpty_ = &g.add<ui::Checkbox>(); roomEmpty_->rect = {206,167,60,24}; roomEmpty_->label = "Leer"; roomEmpty_->fontScale = 1.f;
         roomEmpty_->tooltip = "Räumt alle Möbel aus dem Raum (Türen bleiben)";
@@ -5640,7 +5643,8 @@ private:
                 if (!rule.tag.empty() && std::find(matchTags_.begin(), matchTags_.end(), rule.tag) == matchTags_.end()) {
                     matchTags_.push_back(rule.tag); matchTypes_.push_back(rule.roomType); ruleMatch_->items.push_back("<" + rule.tag + ">");
                 }
-        for (const char* type : {"entrance", "exit", "hall", "chamber", "storage", "vault", "workshop"}) {
+        for (const char* type : {"entrance", "exit", "hall", "chamber", "storage", "vault", "workshop",
+                                "chapel", "prison", "kitchen", "refectory", "armory", "library", "crypt"}) {
             matchTags_.push_back(""); matchTypes_.push_back(type); ruleMatch_->items.push_back(roomTypeGerman(type));
         }
         prefabIds_.clear(); rulePrefab_->items.clear();

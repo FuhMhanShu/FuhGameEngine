@@ -443,6 +443,10 @@ dieselben Werte ergeben immer denselben Raumgraphen (`topologyHash`).
 | `cellSize` | 6–20 Einheiten Rasterabstand |
 | `doorChance` | 0–1, Portale mit Tür (Schatzkammern und Ausgang immer) |
 | `furnish`, `ornate` | Möbel und Lichter; Fliesen, Mauerwerk und Zierleisten |
+| `grandRooms` | 0–8, wahlfrei: große Hallen aus 6 bis 9 Zellen, abwechselnd Kapelle und Speisesaal |
+| `decay` | 0–1, wahlfrei: Spinnweben, Schutt, Knochen, Moos, Stützbalken (nur fürs Auge) |
+| `crooked` | 0–1, wahlfrei: schiefe Wände, keine rechten Winkel; Durchgänge bleiben offen |
+| `chapels`, `prisons`, `kitchens`, `armories`, `libraries`, `crypts` | 0–1, wahlfrei: Anteil der gewöhnlichen Räume mit dieser Rolle, höchstens zwei je Rolle |
 | `gloom` | 0–1, wahlfrei: so viel des Lichts ohne Quelle fehlt. 0 = gleichmäßig hell, 1 = nur Fackeln, Lampen und die Laterne des Helden (`Hero::lantern`) |
 
 `generateLevelDungeon()` aus `<fuhgame/project/level_world.hpp>` liefert Räume, Portale, Sockel,
