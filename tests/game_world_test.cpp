@@ -64,6 +64,17 @@ static void documentChecks() {
     project::GameDefinition again;
     game.credits = {"Karte: jemand (Lizenz)"};
     CHECK(project::parseGameDefinition(project::gameDefinitionJson(game), again, error) && again == game);
+    // Further modes: known levels, one ID each, at least one start.
+    game.modes = {{"endless", "Endless", {{"harbour", "Harbour"}, {"market", "Market"}}}};
+    CHECK(project::parseGameDefinition(project::gameDefinitionJson(game), again, error) && again == game && project::validateGameDefinition(game, nullptr, error));
+    const std::set<std::string> known{"harbour"};
+    CHECK(!project::validateGameDefinition(game, &known, error) && error.find("market") != std::string::npos);
+    auto twice = game;
+    twice.modes.push_back(game.modes[0]);
+    CHECK(!project::validateGameDefinition(twice, nullptr, error));
+    twice.modes = {{"empty", "Empty", {}}};
+    CHECK(!project::validateGameDefinition(twice, nullptr, error));
+    game.modes.clear();
     // Game rules name their own values "game.<id>" and know no placements.
     auto broken = game;
     broken.logic.rules[1].when.source = "health";

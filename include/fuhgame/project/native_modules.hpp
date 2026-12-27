@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -55,6 +56,11 @@ struct LoadingLevel {
 };
 using NativeLoading = std::function<hud::HudLoading(const LoadingLevel&)>;
 
+/// Optional: which starts of a GameMode the player has earned, by level ID, and what to read while there is none.
+/// Asked whenever the start screen opens; without it all are open.
+struct OpenStarts { std::set<std::string> levels; std::string hint; };
+using NativeOpenStarts = std::function<OpenStarts(const std::string& mode)>;
+
 /// Optional: builds the module's named meshes. The Player shows them wherever a
 /// component names one; the editor lists them so they can be viewed, changed or
 /// replaced. Called on demand and cached; it must return the same meshes every
@@ -81,6 +87,7 @@ struct NativeModule {
     NativeHud hud;
     NativeHudPictures hudPictures;
     NativeHudFont hudFont;
+    NativeOpenStarts openStarts;
     NativeLoading loading; ///< without one: the name of the project and the bar
     NativeModels models;
     NativeState state;
@@ -150,6 +157,8 @@ public:
     /// Meshes of the modules the manifest selects, in manifest order. Names must be
     /// stable IDs, unique across modules; every mesh needs at least one frame.
     bool models(const Manifest& manifest, std::vector<ModelMesh>& output, std::string& error) const;
+    /// From the first selected module that limits them; nothing: all starts are open.
+    std::optional<OpenStarts> openStarts(const Manifest& manifest, const std::string& mode) const;
     /// Loading screen and font of the first selected module that has one.
     std::pair<hud::HudLoading, hud::HudFont> loading(const Manifest& manifest, const LoadingLevel& level) const;
 

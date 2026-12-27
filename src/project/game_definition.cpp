@@ -75,11 +75,29 @@ Json gameDefinitionJson(const GameDefinition& game) {
         for (const auto& line : game.credits) credits.arr.push_back(stringValue(line));
         out.obj["credits"] = std::move(credits);
     }
+    if (!game.modes.empty()) {
+        auto modes = arrayValue();
+        for (const auto& mode : game.modes) {
+            auto starts = arrayValue();
+            for (const auto& start : mode.starts) {
+                auto entry = objectValue();
+                entry.obj["level"] = stringValue(start.level);
+                entry.obj["title"] = stringValue(start.title);
+                starts.arr.push_back(std::move(entry));
+            }
+            auto entry = objectValue();
+            entry.obj["id"] = stringValue(mode.id);
+            entry.obj["title"] = stringValue(mode.title);
+            entry.obj["starts"] = std::move(starts);
+            modes.arr.push_back(std::move(entry));
+        }
+        out.obj["modes"] = std::move(modes);
+    }
     return out;
 }
 
 bool parseGameDefinition(const Json& value, GameDefinition& output, std::string& error) {
-    if (!known(value, {"formatVersion", "variables", "timers", "rules", "items", "keepLevels", "credits"}, "Game document", error)) return false;
+    if (!known(value, {"formatVersion", "variables", "timers", "rules", "items", "keepLevels", "credits", "modes"}, "Game document", error)) return false;
     if (!value.at("formatVersion").isNumber() || value.at("formatVersion").number != GameDefinition::currentFormatVersion)
         return fail(error, "Game document: unsupported formatVersion (expected 1)");
     GameDefinition game;
@@ -88,6 +106,7 @@ bool parseGameDefinition(const Json& value, GameDefinition& output, std::string&
     logic.obj.erase("items");
     logic.obj.erase("keepLevels");
     logic.obj.erase("credits");
+    logic.obj.erase("modes");
     if (!parseLevelLogic(logic, game.logic, error)) return false;
     if (value.contains("keepLevels")) {
         if (!value.at("keepLevels").isBool()) return fail(error, "Game document: keepLevels must be true or false");
@@ -100,6 +119,24 @@ bool parseGameDefinition(const Json& value, GameDefinition& output, std::string&
         for (const auto& line : credits.arr) {
             if (!line.isString() || !validText(line.str, 120)) return fail(error, "Game document: invalid credits line");
             game.credits.push_back(line.str);
+        }
+    }
+    if (value.contains("modes")) {
+        const auto& modes = value.at("modes");
+        const auto text = [](const Json& from, const char* key, std::string& out) { return from.contains(key) && from.at(key).isString() && (out = from.at(key).str, true); };
+        if (!modes.isArray() || modes.arr.size() > GameDefinition::maxModes) return fail(error, "Game document: modes must be a list of at most 4");
+        for (const auto& entry : modes.arr) {
+            GameMode mode;
+            if (!known(entry, {"id", "title", "starts"}, "Game mode", error)) return false;
+            if (!text(entry, "id", mode.id) || !text(entry, "title", mode.title) || !entry.contains("starts") || !entry.at("starts").isArray())
+                return fail(error, "Game mode: id, title and starts are needed");
+            for (const auto& from : entry.at("starts").arr) {
+                GameMode::Start start;
+                if (!known(from, {"level", "title"}, "Start of game mode " + mode.id, error)) return false;
+                if (!text(from, "level", start.level) || !text(from, "title", start.title)) return fail(error, "Game mode " + mode.id + ": a start needs level and title");
+                mode.starts.push_back(std::move(start));
+            }
+            game.modes.push_back(std::move(mode));
         }
     }
     if (value.contains("items")) {
@@ -128,6 +165,16 @@ bool validateGameDefinition(const GameDefinition& game, const std::set<std::stri
             return fail(error, "Game item " + item.id + ": max must be a whole number 1 .. 1000000");
         if (!(item.initial >= 0 && item.initial <= item.maximum && item.initial == std::floor(item.initial)))
             return fail(error, "Game item " + item.id + ": initial must be a whole number 0 .. max");
+    }
+    std::set<std::string> modes;
+    for (const auto& mode : game.modes) {
+        if (!validId(mode.id) || !modes.insert(mode.id).second) return fail(error, "Invalid or duplicate game mode: " + mode.id);
+        if (!validText(mode.title, 40)) return fail(error, "Game mode " + mode.id + ": bad title");
+        if (mode.starts.empty() || mode.starts.size() > GameDefinition::maxStarts) return fail(error, "Game mode " + mode.id + ": 1 to 12 starts are needed");
+        for (const auto& start : mode.starts) {
+            if (!validText(start.title, 40)) return fail(error, "Game mode " + mode.id + ": bad title of a start");
+            if (!validId(start.level) || (levels && !levels->count(start.level))) return fail(error, "Game mode " + mode.id + ": unknown level " + start.level);
+        }
     }
     LogicScope scope;
     scope.game = &game;

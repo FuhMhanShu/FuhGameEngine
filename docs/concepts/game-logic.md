@@ -316,3 +316,18 @@ Ein Takt darf 16,7 ms dauern. Die Bildrate auf echter Grafik zeigt [`--benchmark
   `zone_stay` mit `cooldown`, Levelwechsel, `keepLevels` und das Burgabenteuer durchgespielt.
 - Beispiele: `examples/treasure_hunt` (Schatzsuche), `examples/night_watch` (Nachtwache),
   `examples/castle_quest` (Burgabenteuer, zwei Level); alle laufen in der CI mit `fuhgame_player --once`.
+
+## Spielmodi
+
+Ein Spiel kann seine Level auf mehrere Arten anbieten, etwa als Kampagne und als Zeitrennen. Jeder Modus steht im Startmenü mit einer eigenen Seite und hat
+einen **eigenen Spielstand** (`quick-<id>`). Er steht in `game.json`:
+
+```json
+"modes": [{"id": "zeitrennen", "title": "Zeitrennen", "starts": [{"level": "hafen", "title": "Hafen"}]}]
+```
+
+- **Grenzen:** höchstens 4 Modi mit je 1 bis 12 Startorten. Ein unbekanntes Level lehnt der Player beim Start ab.
+- **Im Modul:** `CurrentLevel::mode` nennt den Modus, leer ist das eigentliche Spiel.
+- **Freischalten:** `NativeModule::openStarts` nennt die schon verdienten Startorte und einen Hinweis, solange es keinen gibt. Ohne diese Funktion sind alle offen.
+- **Beenden:** `runtime::EndRunRequest` beginnt denselben Modus von vorn oder führt mit `toTitle` zum Startmenü. Im Pausenmenü steht dann auch „Hauptmenü“.
+- **Prüfen:** `--mode ID` startet direkt, `--menu mode` zeigt die Seite des ersten Modus.

@@ -171,6 +171,10 @@ struct GameRun {
     double megapixels = 0.0;                       ///< --megapixels: limit of the picture, 0 = none
     bool offersSimple = false;                     ///< the menu may switch between "high" and "standard"
     fuhgame::host::LoadingScreen* loading = nullptr; ///< shows how far building the level is; null while measuring
+    std::string mode, modeLevel;                    ///< GameMode that is played and where it began; empty: the game itself
+    bool again = false;                             ///< the module ended the run (EndRunRequest)
+    bool toTitle = false;                           ///< the next run opens the start screen
+    std::string slot() const { return mode.empty() ? "quick" : "quick-" + mode; }
     std::string graphics;                          ///< --graphics: options of the picture, on top of the kept ones
     bool useImportedEffectCache = false;           ///< Explicit diagnostic mode, not a requirement for exports.
     bool replayEffectPreview = false;             ///< Once-only renderer resource reuse diagnostic.
@@ -230,7 +234,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
              const runtime::SaveGame* pending, bool& loadRequested, bool showTitle, const std::string& menuShot, GameRun& run, const std::vector<EffectPreview>& previews,
              const project::NativeModuleCatalog& moduleCatalog, project::MeshLibrary& meshLibrary, fuhgame::host::HighQuality* high, int benchmarkFrames, const std::string pickTest, int onceTicks, int objectLods) {
     std::string error;
-    restart = loadRequested = false;
+    restart = loadRequested = run.again = false;
     run.next.reset();
 
     if (run.loading) run.loading->step(host::LoadingScreen::Things);
@@ -872,7 +876,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     }
     if (run.loading) run.loading->step(host::LoadingScreen::Models);
     if (nativeModules.active()) {
-        registry.emplace<runtime::CurrentLevel>(registry.create(), runtime::CurrentLevel{level.id, isDungeon, run.startAt});
+        registry.emplace<runtime::CurrentLevel>(registry.create(), runtime::CurrentLevel{level.id, isDungeon, run.startAt, run.mode});
         if (run.state && !nativeModules.load(registry, run.state->modules, error)) { std::cerr << error << '\n'; return 1; }
     }
     if (!nativeModules.refresh(registry, error)) { std::cerr << error << '\n'; return 1; }
@@ -921,11 +925,28 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     // Start screen and pause menu (Esc). While one is open the game stands still.
     runtime::PlayMenu menu;
     const auto saveFolder = runtime::saveGameDirectory(manifest.projectId);
-    const auto canLoad = [&] {
+    const auto hasSave = [&](const std::string& slot) {
         if (!saveSupported) return false;
         const auto slots = runtime::listSaveGames(saveFolder);
-        return std::find(slots.begin(), slots.end(), "quick") != slots.end();
+        return std::find(slots.begin(), slots.end(), slot) != slots.end();
     };
+    const auto canLoad = [&] { return hasSave(run.slot()); };
+    std::vector<std::vector<std::string>> startLevels; ///< by mode, as the menu shows them
+    if (run.game && saveSupported) {
+        std::vector<runtime::MenuMode> modes;
+        for (const auto& mode : run.game->modes) {
+            modes.push_back({mode.title, {}, hasSave("quick-" + mode.id)});
+            const auto open = moduleCatalog.openStarts(manifest, mode.id);
+            startLevels.emplace_back();
+            for (const auto& start : mode.starts) {
+                if (open && !open->levels.count(start.level)) continue;
+                modes.back().starts.push_back(start.title);
+                startLevels.back().push_back(start.level);
+            }
+            if (open) modes.back().hint = open->hint;
+        }
+        menu.setModes(std::move(modes));
+    }
     // Volumes: chosen in the menu, kept for the next start.
     auto volumes = once ? runtime::SoundSettings{} : runtime::loadSoundSettings(saveFolder);
     const auto applyVolumes = [&] { playAudio.setVolume(float(volumes.music) / 10.f, float(volumes.sounds) / 10.f); };
@@ -967,8 +988,18 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             });
     };
     if (showTitle && !once) menu.openTitle(manifest.name, canLoad(), run.game ? run.game->credits : std::vector<std::string>{});
+    // The start screen can lead to another mode: this run was only its background then.
+    const auto chooseMode = [&] {
+        if (menu.chosenMode() < 0 || !run.game) return;
+        const auto& mode = run.game->modes[std::size_t(menu.chosenMode())];
+        run.mode = mode.id;
+        const auto& levels = startLevels[std::size_t(menu.chosenMode())];
+        const auto start = std::size_t(std::max(0, menu.chosenStart()));
+        run.modeLevel = start < levels.size() ? levels[start] : mode.starts.front().level; // loading: the save game knows its level
+    };
     const auto menuAction = [&](runtime::MenuAction action) {
         switch (action) {
+        case runtime::MenuAction::Title: run.toTitle = restart = true; window.setShouldClose(true); break;
         case runtime::MenuAction::Save: if (saveSupported) savePressed = true; break; // handled by the next update
         case runtime::MenuAction::Load: if (saveSupported) { restart = loadRequested = true; window.setShouldClose(true); } break;
         case runtime::MenuAction::NewGame: restart = true; window.setShouldClose(true); break;
@@ -981,8 +1012,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (playAudio.game()) playAudio.game()->play("ui.click");
         const bool fromTitle = menu.screen() == runtime::MenuScreen::Title;
         const auto action = menu.activate();
+        if (fromTitle && (action == runtime::MenuAction::NewGame || action == runtime::MenuAction::Load)) chooseMode();
         if (action == runtime::MenuAction::Toggle) return applyGraphics();
-        if (fromTitle && action == runtime::MenuAction::NewGame) return; // "Spielen" starts this fresh run
+        if (fromTitle && action == runtime::MenuAction::NewGame && run.mode.empty()) return; // "Spielen" starts this fresh run
         menuAction(action);
     };
     double cursorX = 0.0, cursorY = 0.0;
@@ -1299,7 +1331,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         if (run.game) save.game = run.state->snapshot();
         std::string saveError;
-        const bool saved = runtime::writeSaveGame(saveFolder, "quick", save, saveError);
+        const bool saved = runtime::writeSaveGame(saveFolder, run.slot(), save, saveError);
         std::cout << (saved ? "Saved (F9 loads)" : "Cannot save: " + saveError) << '\n';
         zoneMessages.push_back({ticks, saved ? "Gespeichert (F9 lädt)" : "Speichern ging nicht"});
         if (menu.open()) { menu.setNotice(saved ? "Gespeichert" : "Speichern ging nicht"); menu.setCanLoad(canLoad()); }
@@ -2244,6 +2276,16 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 }
             }
         }
+        {
+            std::vector<entity::Entity> ends;
+            registry.each<runtime::EndRunRequest>([&](entity::Entity entity, runtime::EndRunRequest& request) { ends.push_back(entity); run.toTitle = request.toTitle; });
+            for (const auto entity : ends) registry.destroy(entity);
+            if (!ends.empty()) {
+                run.again = true;
+                std::cout << (run.toTitle ? "Back to the start screen\n" : "Once more\n");
+                if (!once) { restart = true; window.setShouldClose(true); }
+            }
+        }
         // Match PlaySession: native fixed systems follow built-in logic/pose,
         // never run behind menus, after game end, or during a level switch.
         if (!failed && !run.next && nativeModules.active() && logic.outcome() == runtime::GameOutcome::Playing) {
@@ -2303,9 +2345,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         // --pick ID[,ID...]: the same path as mouse clicks, before the simulated ticks.
         if (!pickTest.empty()) {
             for (int tick = 0; tick < 2 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
-            for (std::size_t start = 0; (start <= pickTest.size() || run.next || loadRequested) && !failed;) {
+            for (std::size_t start = 0; (start <= pickTest.size() || run.next || run.again || loadRequested) && !failed;) {
                 const auto end = std::min(pickTest.find(',', start), pickTest.size());
-                if (run.next || loadRequested) { // the rest goes on in the other level
+                if (run.next || run.again || loadRequested) { // the rest goes on in the other level
                     run.picks = start < pickTest.size() ? pickTest.substr(start) : "wait:1";
                     restart = true;
                     return 0;
@@ -2320,7 +2362,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 if (wanted == "load") { loadRequested = true; start = std::min(start, pickTest.size()); continue; } // F9
                 if (wanted.rfind("wait:", 0) == 0) { // let the game run between two clicks
                     const int ticks = std::clamp(std::atoi(wanted.c_str() + 5), 0, 100000);
-                    for (int tick = 0; tick < ticks && !failed && !run.next; ++tick) application.advanceGameplay(16'666'667ns, update);
+                    for (int tick = 0; tick < ticks && !failed && !run.next && !run.again; ++tick) application.advanceGameplay(16'666'667ns, update);
                     continue;
                 }
                 if (wanted.rfind("until:", 0) == 0) { // until:TEXT:TICKS lets it run until the module's HUD shows TEXT ("_" = blank)
@@ -2443,6 +2485,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (menuShot == "title") menu.openTitle(manifest.name, canLoad(), run.game ? run.game->credits : std::vector<std::string>{});
         else if (!menuShot.empty()) menu.openPause(canLoad(), saveSupported);
         if (menuShot == "graphics") menu.openGraphicsPage();
+        if (menuShot == "mode") { menu.openTitle(manifest.name, canLoad(), {}); menu.openModePage(0); }
         if (menu.open())
             std::cout << "Menu " << (menu.screen() == runtime::MenuScreen::Title ? "title" : "pause") << ": " << menu.items().size()
                       << " items, credits \"" << runtime::engineCredits().front() << "\"\n";
@@ -2785,7 +2828,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     std::filesystem::path root;
     bool once = false;
     std::string audioFile;
-    std::string screenshot, menuShot, loadingShot, pickTest, firstLevel;
+    std::string screenshot, menuShot, loadingShot, pickTest, firstLevel, wantedMode;
     int onceTicks = 60; // firstLevel: --level ID (test another level of the game)
     bool badArguments = false;
     bool highQuality = false;
@@ -2834,10 +2877,11 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         }
         else if (argument == "--effect-cache") useImportedEffectCache = true;
         else if (argument == "--effect-replay") replayEffectPreview = true;
+        else if (argument == "--mode" && index + 1 < argc) wantedMode = argv[++index];
         else if (argument == "--loading-shot" && index + 1 < argc) { once = true; loadingShot = argv[++index]; }
         else if (argument == "--screenshot" && index + 1 < argc) { once = true; screenshot = argv[++index]; }
         else if (argument == "--menu" && index + 1 < argc && (std::string_view(argv[index + 1]) == "title" ||
-                 std::string_view(argv[index + 1]) == "pause" || std::string_view(argv[index + 1]) == "graphics")) menuShot = argv[++index];
+                 std::string_view(argv[index + 1]) == "pause" || std::string_view(argv[index + 1]) == "graphics" || std::string_view(argv[index + 1]) == "mode")) menuShot = argv[++index];
         else if (argument == "--level" && index + 1 < argc) firstLevel = argv[++index];
         else if (argument == "--ticks" && index + 1 < argc) { once = true; onceTicks = std::clamp(std::atoi(argv[++index]), 1, 100000); }
         else if (argument == "--pick" && index + 1 < argc) { once = true; pickTest = argv[++index]; }
@@ -2866,7 +2910,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     if (badArguments || (!menuShot.empty() && !once) || (replayEffectPreview && (!once || previews.empty())))
         badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3|4] [--megapixels LIMIT] [--benchmark FRAMES] [--benchmark-stages all|NAME[,NAME]] [--report FILE.json] [--effect-cache] [--once] [--screenshot FILE.ppm] [--loading-shot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause|graphics] [--graphics NAME=on|off[,NAME=...]] [--level ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3|4] [--megapixels LIMIT] [--benchmark FRAMES] [--benchmark-stages all|NAME[,NAME]] [--report FILE.json] [--effect-cache] [--once] [--screenshot FILE.ppm] [--loading-shot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause|graphics|mode] [--graphics NAME=on|off[,NAME=...]] [--level ID] [--mode ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.
@@ -2905,6 +2949,14 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     run.useImportedEffectCache = useImportedEffectCache;
     run.replayEffectPreview = replayEffectPreview;
     if (hasGame) { run.game = &gameProject.game; run.state = &gameState; gameState.reset(gameProject.game); }
+
+    if (!wantedMode.empty()) { // begins where --level says, else at its first start
+        const auto mode = std::find_if(gameProject.game.modes.begin(), gameProject.game.modes.end(), [&](const auto& one) { return one.id == wantedMode; });
+        if (mode == gameProject.game.modes.end()) { std::cerr << "Unknown mode: " << wantedMode << '\n'; return 1; }
+        if (firstLevel.empty()) firstLevel = mode->starts.front().level;
+        run.mode = wantedMode;
+        run.modeLevel = firstLevel;
+    }
 
     // One prepared level: its document, geo world (or flat ground) and dungeon.
     struct Prepared {
@@ -2983,6 +3035,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     const auto newGame = [&] {
         if (hasGame) gameState.reset(gameProject.game);
         run.startAt.clear();
+        if (!run.mode.empty()) return current->level.id == run.modeLevel || prepare(run.modeLevel, *current);
         if (hasGame && current->level.id != gameProject.startLevelId) return prepare("", *current);
         return true;
     };
@@ -3041,7 +3094,9 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
                                     current->isDungeon, once, screenshot, restart, pending ? &*pending : nullptr, load,
                                     showTitle, menuShot, run, showTitle ? previews : std::vector<EffectPreview>{}, modules, meshLibrary,
                                     fine, benchmarkFrames, run.picks, onceTicks, objectLods);
-        showTitle = false;
+        showTitle = run.toTitle;
+        if (run.toTitle) run.mode.clear(), run.modeLevel.clear();
+        run.toTitle = false;
         if (result != 0) return result;
         pending.reset();
         run.startAt.clear();
@@ -3060,7 +3115,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         if (load) {
             runtime::SaveGame save;
             Prepared target;
-            const bool readable = runtime::readSaveGame(runtime::saveGameDirectory(manifest.projectId), "quick", save, error);
+            const bool readable = runtime::readSaveGame(runtime::saveGameDirectory(manifest.projectId), run.slot(), save, error);
             if (readable) announce(save.levelId, save.levelId == current->level.id, true);
             if (!readable)
                 std::cout << "No quick save: " << error << '\n';
@@ -3076,7 +3131,10 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
                 else pending = std::move(save);
             }
         }
-        if (restart && !pending) announce(hasGame ? gameProject.startLevelId : current->level.id, !hasGame || current->level.id == gameProject.startLevelId);
+        if (restart && !pending) {
+            const std::string first = !run.mode.empty() ? run.modeLevel : hasGame ? gameProject.startLevelId : current->level.id;
+            announce(first, current->level.id == first);
+        }
         if (restart && !pending && !newGame()) return 1;
         if (restart) std::cout << (pending ? "Load\n" : "Restart\n");
     }

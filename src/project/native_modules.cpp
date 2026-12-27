@@ -92,6 +92,12 @@ bool NativeModuleCatalog::activate(const Manifest& manifest, ComponentSchemas& s
     return true;
 }
 
+std::optional<OpenStarts> NativeModuleCatalog::openStarts(const Manifest& manifest, const std::string& mode) const {
+    for (const auto& id : manifest.modules)
+        if (const auto module = modules_.find(id); module != modules_.end() && module->second.openStarts) return module->second.openStarts(mode);
+    return std::nullopt;
+}
+
 std::pair<hud::HudLoading, hud::HudFont> NativeModuleCatalog::loading(const Manifest& manifest, const LoadingLevel& level) const {
     for (const auto& id : manifest.modules) {
         const auto module = modules_.find(id);

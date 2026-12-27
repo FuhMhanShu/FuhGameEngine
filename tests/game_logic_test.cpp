@@ -433,6 +433,26 @@ static void menuChecks() {
     runtime::PlayMenu menu;
     CHECK(!menu.open() && menu.activate() == MenuAction::None && menu.back() == MenuAction::None);
     // Start screen: name, three items, no save -> "Weiterspielen" is skipped.
+    { // further modes: a page each, with a save game and starts of their own
+        runtime::PlayMenu modes;
+        modes.setModes({{"Endless", {"Harbour", "Market"}, true}, {"Race", {"Harbour"}, false}});
+        modes.openTitle("Spiel", false);
+        CHECK(modes.items().size() == 5 && modes.items()[2].action == runtime::MenuAction::Mode && !modes.select(1));
+        CHECK(modes.select(3) && modes.activate() == runtime::MenuAction::None && modes.title() == "Race" && !modes.items()[0].enabled && !modes.onGraphicsPage());
+        CHECK(modes.back() == runtime::MenuAction::None && modes.title() == "Spiel" && modes.selected() == 3);
+        CHECK(modes.select(2) && modes.activate() == runtime::MenuAction::None && modes.items().size() == 4);
+        modes.setCanLoad(false); // that is about the game itself
+        CHECK(modes.items()[0].enabled && modes.select(2) && modes.activate() == runtime::MenuAction::NewGame && !modes.open());
+        CHECK(modes.chosenMode() == 0 && modes.chosenStart() == 1);
+        modes.openTitle("Spiel", false);
+        CHECK(modes.activate() == runtime::MenuAction::NewGame && modes.chosenMode() == -1);
+        modes.setModes({{"Endless", {}, false, "Free a place first"}});
+        modes.openTitle("Spiel", false);
+        modes.openModePage(0);
+        CHECK(modes.items().size() == 3 && !modes.items()[1].enabled && modes.selected() == 2);
+        modes.openPause(false);
+        CHECK(modes.items()[modes.items().size() - 2].action == runtime::MenuAction::Title);
+    }
     menu.openTitle("Nachtwache", false, {"Karte: jemand"});
     CHECK(menu.credits().size() == runtime::engineCredits().size() + 1 && menu.credits().front() == "Karte: jemand");
     CHECK(menu.screen() == MenuScreen::Title && menu.title() == "Nachtwache" && menu.items().size() == 3);
