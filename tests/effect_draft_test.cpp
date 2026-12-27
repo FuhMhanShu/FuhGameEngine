@@ -197,6 +197,33 @@ int main() {
           alphaDraft.layers[0].sizeOverLife==sizedDraft.layers[0].sizeOverLife);
     CHECK(call("effect_undo") && draft.definition()->layers[0].alphaOverLife[2].factor==.5);
     CHECK(call("effect_redo") && *draft.definition()==alphaDraft);
+    const auto colorTarget=editor_effect::CurveTarget::ParticleColor;
+    CHECK(patchEmission(editor_effect::presetCurvePatch(particleSnapshot(),colorTarget)));
+    const auto tinted=*draft.definition();
+    CHECK(tinted.layers[0].colorOverLife.size()==3 &&
+          tinted.layers[0].alphaOverLife==alphaDraft.layers[0].alphaOverLife &&
+          tinted.layers[0].sizeOverLife==alphaDraft.layers[0].sizeOverLife &&
+          tinted.layers[0].emissionCurve==alphaDraft.layers[0].emissionCurve &&
+          tinted.layers[1]==alphaDraft.layers[1]);
+    CHECK(!call("effect_patch_layer", R"({"layer":"extra","changes":{"colorOverLife":[]}})") &&
+          *draft.definition()==tinted);
+    CHECK(!call("effect_patch_layer", R"({"layer":"particles","changes":{"colorOverLife":[[0,1,1,1],[1,1,2,1]]}})") &&
+          *draft.definition()==tinted);
+    CHECK(call("effect_undo") && *draft.definition()==alphaDraft);
+    CHECK(patchEmission(editor_effect::constantCurvePatch(particleSnapshot(),colorTarget)) &&
+          reply.at("canRedo").asBool() && *draft.definition()==alphaDraft);
+    CHECK(call("effect_redo") && *draft.definition()==tinted);
+    CHECK(editor_effect::insertCurvePoint(particleSnapshot(),1,curveChanges,selectedPoint,colorTarget) &&
+          selectedPoint==2 && patchEmission(curveChanges));
+    CHECK(editor_effect::curvePointPatch(particleSnapshot(),2,{"0.75","1"},{"0.75","0.625"},
+          curveChanges,colorTarget,2) && patchEmission(curveChanges));
+    const auto tintedDraft=*draft.definition();
+    CHECK((tintedDraft.layers[0].colorOverLife[2].factor==std::array<double,3>{0,.625,1}) &&
+          tintedDraft.layers[0].alphaOverLife==alphaDraft.layers[0].alphaOverLife);
+    CHECK(call("effect_undo") && draft.definition()->layers[0].colorOverLife[2].factor[1]==1);
+    CHECK(call("effect_redo") && *draft.definition()==tintedDraft);
+    CHECK(patchEmission(editor_effect::constantCurvePatch(particleSnapshot(),colorTarget)) &&
+          *draft.definition()==alphaDraft);
     CHECK(patchEmission(editor_effect::constantCurvePatch(particleSnapshot(),alphaTarget)) &&
           *draft.definition()==sizedDraft);
     CHECK(patchEmission(editor_effect::constantCurvePatch(particleSnapshot(),sizeTarget)) &&

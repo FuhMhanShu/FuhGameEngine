@@ -151,6 +151,29 @@ int main() {
           constantCurvePatch(layer,alphaTarget).at("alphaOverLife").arr.empty());
     adjacent.obj["alphaOverLife"]=adjacent.at("sizeOverLife");
     CHECK(!insertCurvePoint(adjacent,1,patch,inserted,alphaTarget));
+    const auto colorTarget=CurveTarget::ParticleColor;
+    CHECK(isParticleAgeCurve(colorTarget) && !curveField(light,colorTarget) && !curveField(mesh,colorTarget));
+    CHECK(std::string(curveField(layer,colorTarget))=="colorOverLife" &&
+          io::writeJson(curvePoints(layer,colorTarget),0)=="[[0,1,1,1],[1,1,1,1]]");
+    CHECK(curvePointPatch(layer,0,{"0","1"},{"0","1.0"},patch,colorTarget,3) && patch.obj.empty());
+    const auto tint=presetCurvePatch(layer,colorTarget);
+    CHECK(tint.size()==1 && io::writeJson(tint.at("colorOverLife"),0)=="[[0,1,1,1],[0.5,0,1,1],[1,0,1,1]]");
+    CHECK(io::parseJson(R"({"kind":"particles","colorOverLife":[[0,1,1,1],[0.5,0.2,0.123456789012345,0.4],[1,0,1,0]]})",layer));
+    CHECK(insertCurvePoint(layer,1,patch,inserted,colorTarget) && inserted==2 &&
+          patch.at("colorOverLife")[2][0].number==.75 && patch.at("colorOverLife")[2][1].number==.1 &&
+          patch.at("colorOverLife")[2][3].number==.2);
+    layer.obj["colorOverLife"]=patch.at("colorOverLife");
+    const auto beforeColor=layer.at("colorOverLife")[2];
+    CHECK(curvePointPatch(layer,2,{"0.75","0.2"},{"0.75","0.25"},patch,colorTarget,3) &&
+          patch.at("colorOverLife")[2][1].number==beforeColor[1].number &&
+          patch.at("colorOverLife")[2][2].number==beforeColor[2].number &&
+          patch.at("colorOverLife")[2][3].number==.25);
+    const auto beforeInvalid=io::writeJson(patch);
+    CHECK(!curvePointPatch(layer,2,{"0.75","0.2"},{"0.75","bad"},patch,colorTarget,3) &&
+          io::writeJson(patch)==beforeInvalid);
+    CHECK(!curvePointPatch(layer,2,{"0.75","0.2"},{"0.75","0.1"},patch,colorTarget,4));
+    CHECK(removeCurvePoint(layer,2,patch,colorTarget) && patch.at("colorOverLife").arr.size()==3);
+    CHECK(constantCurvePatch(layer,colorTarget).at("colorOverLife").arr.empty());
     std::cout << "Effect inspector numeric, palette, time and curve patches: " << (failures ? "failed" : "passed") << '\n';
     return failures ? 1 : 0;
 }

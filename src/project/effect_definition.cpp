@@ -198,9 +198,38 @@ void writeCurve(Json& output, const char* field, const std::vector<EffectCurveKe
     output.obj[field] = std::move(curve);
 }
 
+// All three RGB channels share one key time. Reject even an empty field on
+// other layer kinds, just like the existing scalar envelopes.
+bool readColorCurve(const Json& value, EffectLayer& layer, const std::string& context, std::string& error) {
+    if (!value.contains("colorOverLife")) return true;
+    const auto& curve = value.at("colorOverLife");
+    if (layer.kind != EffectLayerKind::Particles || !curve.isArray() ||
+        curve.arr.size() > EffectLayer::maxCurveKeys)
+        return fail(error, context + ": colorOverLife must be an array of at most 16 keys on particles");
+    for (const auto& key : curve.arr) {
+        if (!key.isArray() || key.arr.size() != 4 ||
+            !std::all_of(key.arr.begin(), key.arr.end(), [](const Json& component) { return component.isNumber(); }))
+            return fail(error, context + ": colorOverLife keys must be [progress, r, g, b] numbers");
+        layer.colorOverLife.push_back({key[0].number, {key[1].number, key[2].number, key[3].number}});
+    }
+    return true;
+}
+
+void writeColorCurve(Json& output, const std::vector<EffectColorCurveKey>& keys) {
+    if (keys.empty()) return;
+    auto curve = arrayValue();
+    for (const auto& key : keys) {
+        auto row = arrayValue();
+        row.arr.push_back(numberValue(key.progress));
+        for (double component : key.factor) row.arr.push_back(numberValue(component));
+        curve.arr.push_back(std::move(row));
+    }
+    output.obj["colorOverLife"] = std::move(curve);
+}
+
 bool readLayer(const Json& value, EffectLayer& layer, std::string& error) {
     const std::string context = "Effect layer";
-    if (!knownFields(value, {"id", "kind", "start", "end", "asset", "intensity", "size", "color", "emitter", "intensityCurve", "emissionCurve", "sizeOverLife", "alphaOverLife"},
+    if (!knownFields(value, {"id", "kind", "start", "end", "asset", "intensity", "size", "color", "emitter", "intensityCurve", "emissionCurve", "sizeOverLife", "alphaOverLife", "colorOverLife"},
                      context, error)) return false;
     if (!value.at("id").isString() || !value.at("kind").isString())
         return fail(error, context + ": id and kind must be strings");
@@ -241,7 +270,8 @@ bool readLayer(const Json& value, EffectLayer& layer, std::string& error) {
            readCurve(value, "sizeOverLife", layer.kind == EffectLayerKind::Particles,
                      layer.sizeOverLife, description, error) &&
            readCurve(value, "alphaOverLife", layer.kind == EffectLayerKind::Particles,
-                     layer.alphaOverLife, description, error);
+                     layer.alphaOverLife, description, error) &&
+           readColorCurve(value, layer, description, error);
 }
 
 Json layerJson(const EffectLayer& layer) {
@@ -263,6 +293,7 @@ Json layerJson(const EffectLayer& layer) {
     writeCurve(output, "emissionCurve", layer.emissionCurve);
     writeCurve(output, "sizeOverLife", layer.sizeOverLife);
     writeCurve(output, "alphaOverLife", layer.alphaOverLife);
+    writeColorCurve(output, layer.colorOverLife);
     return output;
 }
 
@@ -382,7 +413,9 @@ double sampleEmissionCurve(const EffectLayer& layer, double elapsed) noexcept {
     return sampleCurve(layer.emissionCurve, layer, elapsed);
 }
 
-bool validParticleAgeCurve(const std::vector<EffectCurveKey>& keys) noexcept {
+namespace {
+template<class Key, class FactorsValid>
+bool validAgeKeys(const std::vector<Key>& keys, FactorsValid factorsValid) noexcept {
     if (keys.empty()) return true;
     if (keys.size() < 2 || keys.size() > EffectLayer::maxCurveKeys ||
         keys.front().progress != 0.0 || keys.back().progress != 1.0) return false;
@@ -392,7 +425,7 @@ bool validParticleAgeCurve(const std::vector<EffectCurveKey>& keys) noexcept {
         // Check the double domain before narrowing. Strictly ordered double
         // keys can coincide as floats, and subnormal gaps can flush to zero
         // on shader hardware, making interpolation undefined.
-        if (!inRange(key.progress, 0.0, 1.0) || !inRange(key.factor, 0.0, 1.0))
+        if (!inRange(key.progress, 0.0, 1.0) || !factorsValid(key))
             return false;
         const float progress = static_cast<float>(key.progress);
         if (index > 0 && (progress <= previousProgress ||
@@ -400,6 +433,19 @@ bool validParticleAgeCurve(const std::vector<EffectCurveKey>& keys) noexcept {
         previousProgress = progress;
     }
     return true;
+}
+
+} // namespace
+
+bool validParticleAgeCurve(const std::vector<EffectCurveKey>& keys) noexcept {
+    return validAgeKeys(keys, [](const EffectCurveKey& key) { return inRange(key.factor, 0.0, 1.0); });
+}
+
+bool validParticleColorCurve(const std::vector<EffectColorCurveKey>& keys) noexcept {
+    return validAgeKeys(keys, [](const EffectColorCurveKey& key) {
+        return std::all_of(key.factor.begin(), key.factor.end(),
+                           [](double component) { return inRange(component, 0.0, 1.0); });
+    });
 }
 
 bool validateEffectDefinition(const EffectDefinition& effect, std::string& error) {
@@ -445,6 +491,10 @@ bool validateEffectDefinition(const EffectDefinition& effect, std::string& error
             return fail(error, context + ": sizeOverLife progress must remain strictly increasing with normal float intervals");
         if (!validParticleAgeCurve(layer.alphaOverLife))
             return fail(error, context + ": alphaOverLife progress must remain strictly increasing with normal float intervals");
+        if (!layer.colorOverLife.empty() && layer.kind != EffectLayerKind::Particles)
+            return fail(error, context + ": colorOverLife is only valid for particle layers");
+        if (!validParticleColorCurve(layer.colorOverLife))
+            return fail(error, context + ": colorOverLife needs 2..16 float-safe progress keys and RGB factors in 0..1");
     }
     error.clear();
     return true;

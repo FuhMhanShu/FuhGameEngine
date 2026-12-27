@@ -70,4 +70,4 @@ zeigt daneben weiterhin den unabhängigen blauen Effekt.
 
 Keine neue Raspberry-Pi- oder Performance-Messung.
 
-**Zurück:** [Alle Tutorials](../README.md)
+**Weiter:** [Partikelfarbe über die Lebenszeit](44-partikelfarbe.md) · **Zurück:** [Alle Tutorials](../README.md)

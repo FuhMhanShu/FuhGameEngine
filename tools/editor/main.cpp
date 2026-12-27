@@ -127,6 +127,7 @@ public:
     int selected = -1;
     double playhead = -1.0; ///< Normalized layer progress, negative outside the window.
     bool particleAge = false; ///< Age, rather than elapsed layer time, on the horizontal axis.
+    std::size_t channel = 1; ///< Selected RGB component, or the scalar factor.
     void render(ui::Batch2D& batch, const ui::Theme& theme, float ox, float oy) const override {
         const ui::Rect bounds{ox+rect.x,oy+rect.y,rect.w,rect.h};
         const ui::Rect plot{bounds.x+22.f,bounds.y+7.f,bounds.w-30.f,bounds.h-26.f};
@@ -146,7 +147,7 @@ public:
         batch.text(font,"1",plot.right()-8.f,plot.bottom()+3.f,theme.text);
         const auto position = [&](const Json& key) {
             return std::array<float,2>{plot.x+float(key[0].number)*plot.w,
-                plot.bottom()-float(key[1].number)*plot.h};
+                plot.bottom()-float(key[channel].number)*plot.h};
         };
         // One existing UI-batch line per pair of neighboring keys.
         for (std::size_t index=1; index<points.arr.size(); ++index) {
@@ -1311,6 +1312,8 @@ private:
     ui::Label *effectCurveStatus_ = nullptr, *effectCurveSelection_ = nullptr, *effectCurveFactorLabel_ = nullptr, *effectCurveProgressLabel_ = nullptr;
     std::array<ui::LineEdit*,2> effectCurveFields_{}; ///< normalized progress/factor
     ui::LineEdit* effectCurveSeekTime_ = nullptr;
+    std::array<ui::Button*,3> effectColorChannels_{};
+    ui::Button *effectColorCurveOpen_ = nullptr;
     ui::Button *effectCurveOpen_ = nullptr, *effectSizeCurveOpen_ = nullptr, *effectAlphaCurveOpen_ = nullptr, *effectCurvePrevious_ = nullptr, *effectCurveNext_ = nullptr,
                *effectCurveApply_ = nullptr, *effectCurveInsert_ = nullptr, *effectCurveRemove_ = nullptr,
                *effectCurvePreset_ = nullptr, *effectCurveConstant_ = nullptr, *effectCurveUndo_ = nullptr,
@@ -1318,6 +1321,7 @@ private:
                *effectCurvePause_ = nullptr, *effectCurveStop_ = nullptr, *effectCurveSeek_ = nullptr;
     std::string effectCurveAsset_, effectCurveLayer_; ///< selection identity, never an editable recipe
     std::size_t effectCurvePoint_ = 0;
+    std::size_t effectCurveChannel_ = 1; ///< View selection (R/G/B), not recipe history.
     editor_effect::CurveTarget effectCurveTarget_ = editor_effect::CurveTarget::LayerTime;
     ui::ListBox* effectTimelineLayers_ = nullptr;
     ui::Label* effectTimelineStatus_ = nullptr;
@@ -2085,6 +2089,10 @@ private:
             openEffectCurve(editor_effect::CurveTarget::LayerTime);
         });
         effectCurveOpen_->tooltip = "Lichtstärke oder Geburtenrate im Schichtfenster bearbeiten.";
+        effectColorCurveOpen_ = &button(pane,{136,196,130,26},"Farbkurve",[this] {
+            openEffectCurve(editor_effect::CurveTarget::ParticleColor);
+        });
+        effectColorCurveOpen_->tooltip = "RGB-Faktoren über das individuelle Partikelalter bearbeiten.";
         effectSizeCurveOpen_ = &button(pane,{0,224,130,26},"Größenkurve",[this] {
             openEffectCurve(editor_effect::CurveTarget::ParticleSize);
         });
@@ -2253,7 +2261,10 @@ private:
     void openEffectCurve(editor_effect::CurveTarget target) {
         const auto* layer=selectedEffectLayer();
         if (!layer || !editor_effect::curveField(*layer,target)) return;
-        if (effectCurveTarget_!=target) effectCurvePoint_=0;
+        if (effectCurveTarget_!=target) {
+            effectCurvePoint_=0;
+            effectCurveChannel_=1;
+        }
         effectCurveTarget_=target;
         effectTab_->visible=false; effectCurveTab_->visible=true;
         refreshEffectTab();
@@ -2332,6 +2343,16 @@ private:
             }
             auto args=objectJson(); args.obj["seconds"]=seconds; invoke("effect_preview_seek",args);
         });
+        // Selecting a channel only changes the chart and input view. The key
+        // time is shared by all three components, never independently edited.
+        const char* channelNames[]={"Rot (R)","Grün (G)","Blau (B)"};
+        for (std::size_t index=0;index<effectColorChannels_.size();++index) {
+            effectColorChannels_[index]=&button(pane,{float(index)*90.f,503,86,26},channelNames[index],[this,index] {
+                effectCurveChannel_=index+1;
+                refreshCurveFields();
+            });
+            effectColorChannels_[index]->tooltip="Diesen RGB-Kanal anzeigen und bearbeiten.";
+        }
     }
     void refreshCurveFields() {
         const auto* layer=selectedEffectLayer();
@@ -2347,33 +2368,49 @@ private:
         // A particle-age curve has no single playhead: each particle has its own age.
         const bool particleSize=effectCurveTarget_==editor_effect::CurveTarget::ParticleSize;
         const bool particleAlpha=effectCurveTarget_==editor_effect::CurveTarget::ParticleAlpha;
+        const bool particleColor=effectCurveTarget_==editor_effect::CurveTarget::ParticleColor;
         const bool particleAge=editor_effect::isParticleAgeCurve(effectCurveTarget_);
+        const std::size_t channel=particleColor ? effectCurveChannel_ : 1;
+        const char* channelLabels[]={"Rot (0-1)","Grün (0-1)","Blau (0-1)"};
+        effectCurveChart_->channel=channel;
+        for (std::size_t index=0;index<effectColorChannels_.size();++index) {
+            effectColorChannels_[index]->visible=particleColor;
+            effectColorChannels_[index]->enabled=available && channel!=index+1;
+        }
         effectCurveChart_->particleAge=particleAge;
         effectCurveProgressLabel_->text=particleAge ? "Alter (0-1)" : "Zeit (0-1)";
         effectCurveFields_[0]->tooltip=particleAge ?
             "Individuelles Partikelalter; Geburt=0, Lebensende=1. Endpunkte bleiben fest." :
             "Fortschritt im Schichtfenster; erster und letzter Zeitpunkt bleiben fest.";
-        effectCurveFactorLabel_->text=particleAlpha ? "Deckkraft" : particleSize ? "Größe (0-1)" :
+        effectCurveFactorLabel_->text=particleColor ? channelLabels[channel-1] : particleAlpha ? "Deckkraft" : particleSize ? "Größe (0-1)" :
             particles ? "Rate (0-1)" : "Stärke (0-1)";
-        effectCurveChart_->tooltip=particleAlpha ?
+        effectCurveChart_->tooltip=particleColor ?
+            "Individuelles Partikelalter (waagerecht) und ausgewählter RGB-Faktor (senkrecht)." :
+            particleAlpha ?
             "Individuelles Partikelalter (waagerecht) und relativer Deckkraftfaktor (senkrecht)." :
             particleSize ?
             "Individuelles Partikelalter (waagerecht) und relativer Größenfaktor (senkrecht)." :
             particles ?
             "Zeit im Schichtfenster (waagerecht) und relative Geburtenrate (senkrecht)." :
             "Zeit im Schichtfenster (waagerecht) und relative Lichtstärke (senkrecht).";
-        effectCurveFields_[1]->tooltip=particleAlpha ?
+        effectCurveFields_[1]->tooltip=particleColor ?
+            "0 = kein Anteil dieses Farbkanals, 1 = unverändert. Keine Deckkraftänderung." :
+            particleAlpha ?
             "0 = unsichtbar, 1 = volle Deckkraft der Schichtfarbe. Die Simulation läuft weiter." :
             particleSize ?
             "0 = unsichtbar, 1 = volle Größe inklusive Wachstum." : particles ? "0 = keine neuen Partikel, 1 = volle Geburtenrate." :
             "0 = aus, 1 = volle eingestellte Lichtstärke.";
-        effectCurvePreset_->text=particleAlpha ? "Ein/Ausblenden" : particleSize ? "Schrumpfen" : particles ? "Ansteigen" : "Lichtpuls";
-        effectCurvePreset_->tooltip=particleAlpha ?
+        effectCurvePreset_->text=particleColor ? "Rot ausblenden" : particleAlpha ? "Ein/Ausblenden" : particleSize ? "Schrumpfen" : particles ? "Ansteigen" : "Lichtpuls";
+        effectCurvePreset_->tooltip=particleColor ?
+            "Rot von voller Stärke bis zur Mitte ausblenden; Grün und Blau unverändert. Ersetzt die RGB-Kurve." :
+            particleAlpha ?
             "Von unsichtbar über volle Deckkraft zur Mitte zurück zu unsichtbar. Ersetzt die Kurve." :
             particleSize ?
             "Volle Größe bei Geburt, dann bis zum Lebensende schrumpfen. Ersetzt die Kurve." : particles ? "Kurze Pause, dann volle Geburtenrate. Ersetzt die Kurve." :
             "Von dunkel über volle Stärke zur Mitte zurück zu dunkel. Ersetzt die Kurve.";
-        effectCurveConstant_->tooltip=particleAlpha ?
+        effectCurveConstant_->tooltip=particleColor ?
+            "Entfernt nur die RGB-Kurve; Grundfarbe und Deckkraft bleiben." :
+            particleAlpha ?
             "Entfernt nur die Deckkraftkurve; Schichtfarbe und übrige Alterseffekte bleiben." :
             particleSize ?
             "Entfernt nur die Größenkurve; Grundgröße und Wachstum bleiben." : particles ? "Entfernt die Kurve; die Geburtenrate bleibt konstant." :
@@ -2384,11 +2421,11 @@ private:
         effectCurveStatus_->text=available ? layerId+
             (effectSnapshot_.at("dirty").asBool() ? " * (Entwurf)" : " (gespeichert)") : "Wähle Partikel oder Licht";
         effectCurveSelection_->text=available ? "Punkt "+std::to_string(effectCurvePoint_+1)+
-            " / "+std::to_string(points.arr.size()) : "Keine Kurve";
+            " / "+std::to_string(points.arr.size())+(particleColor ? " | "+std::string(channelLabels[channel-1]) : "") : "Keine Kurve";
         effectCurveFields_[0]->enabled=interior;
         effectCurveFields_[1]->enabled=available;
         for (std::size_t index=0;index<2;++index)
-            effectCurveFields_[index]->text=available ? numberText(points.arr[effectCurvePoint_][index].number) : std::string{};
+            effectCurveFields_[index]->text=available ? numberText(points.arr[effectCurvePoint_][index==0 ? 0 : channel].number) : std::string{};
         effectCurvePrevious_->enabled=available && effectCurvePoint_>0;
         effectCurveNext_->enabled=available && effectCurvePoint_+1<points.arr.size();
         effectCurveApply_->enabled=effectCurvePreset_->enabled=effectCurveConstant_->enabled=available;
@@ -2406,10 +2443,11 @@ private:
         const auto points=editor_effect::curvePoints(*layer,effectCurveTarget_);
         if (effectCurvePoint_ >= points.arr.size()) return;
         const auto& point=points.arr[effectCurvePoint_];
-        const std::array<std::string,2> displayed{numberText(point[0].number),numberText(point[1].number)};
+        const std::size_t channel=effectCurveTarget_==editor_effect::CurveTarget::ParticleColor ? effectCurveChannel_ : 1;
+        const std::array<std::string,2> displayed{numberText(point[0].number),numberText(point[channel].number)};
         const std::array<std::string,2> edited{effectCurveFields_[0]->text.get(),effectCurveFields_[1]->text.get()};
         Json changes;
-        if (!editor_effect::curvePointPatch(*layer,effectCurvePoint_,displayed,edited,changes,effectCurveTarget_)) {
+        if (!editor_effect::curvePointPatch(*layer,effectCurvePoint_,displayed,edited,changes,effectCurveTarget_,channel)) {
             say("Bitte gültige Zahlen für den Punkt eingeben."); return;
         }
         if (!changes.obj.empty()) patchEffectLayer(std::move(changes));
@@ -2558,6 +2596,9 @@ private:
         effectApply_->enabled = editable;
         effectCurveOpen_->enabled = layer && editor_effect::curveField(*layer);
         effectCurveOpen_->text = particles ? "Emissionskurve" : "Lichtkurve";
+        effectCurveOpen_->rect.w=particles ? 130.f : 266.f;
+        effectColorCurveOpen_->visible=particles;
+        effectColorCurveOpen_->enabled=particles;
         effectSizeCurveOpen_->enabled=particles;
         effectSizeCurveOpen_->visible=particles;
         effectAlphaCurveOpen_->enabled=particles;

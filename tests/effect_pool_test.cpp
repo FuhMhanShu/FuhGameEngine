@@ -283,6 +283,7 @@ void sizeOverLifeChecks() {
     particle.start = 0.125; particle.end = 0.625;
     particle.sizeOverLife = {{0, 1}, {0.5, 0.25}, {1, 0}};
     particle.alphaOverLife = {{0, 0}, {0.5, 1}, {1, 0}};
+    particle.colorOverLife = {{0,{1,1,1}},{.5,{0,.5,.25}},{1,{0,1,0}}};
     particle.emissionCurve = {{0, 0}, {0.5, 1}, {1, 0}};
     std::string error;
     EffectHandle handle;
@@ -300,6 +301,8 @@ void sizeOverLifeChecks() {
                   config.alphaOverLife.sample(.25f) == .5f && config.alphaOverLife.sample(.5f) == 1.f &&
                   config.alphaOverLife.sample(1.f) == 0.f);
             CHECK(config.rate == expectedRate && config.alpha == 0.5f && config.color.y == 0.25f);
+            const auto rgb=config.colorOverLife.sample(.25f);
+            CHECK(config.colorOverLife.size()==3 && rgb.x==.5f && rgb.y==.75f && rgb.z==.625f);
             // Deleting the size envelope must preserve all existing emitter controls.
             auto uncurvedLayer = *view.layer;
             uncurvedLayer.sizeOverLife.clear();
@@ -319,6 +322,16 @@ void sizeOverLifeChecks() {
             CHECK(!effectEmitterConfig(uncurvedView, config) && config.alphaOverLife.size() == 3 &&
                   config.alphaOverLife.sample(.5f) == 1.f && config.sizeOverLife.sample(.5f) == .25f &&
                   config.rate == expectedRate);
+            uncurvedLayer = *view.layer;
+            uncurvedLayer.colorOverLife.clear();
+            CHECK(effectEmitterConfig(uncurvedView,uncurved) && uncurved.colorOverLife.size()==0 &&
+                  uncurved.colorOverLife.sample(.25f).x==1.f && uncurved.colorOverLife.sample(.25f).y==1.f &&
+                  uncurved.colorOverLife.sample(.25f).z==1.f && uncurved.rate==expectedRate &&
+                  uncurved.sizeOverLife.sample(.5f)==.25f && uncurved.alphaOverLife.sample(.5f)==1.f &&
+                  uncurved.seed==config.seed && uncurved.alpha==config.alpha);
+            uncurvedLayer.colorOverLife={{0,{1,1,1}},{1,{0,2,1}}};
+            CHECK(!effectEmitterConfig(uncurvedView,config) && config.colorOverLife.size()==3 &&
+                  config.colorOverLife.sample(.25f).y==.75f && config.rate==expectedRate);
             uncurvedLayer = *view.layer;
             // Invalid direct descriptors cannot silently clear the output.
             uncurvedLayer.sizeOverLife = {{0,1},{0.5,1},{0.5000000000000001,0},{1,0}};
