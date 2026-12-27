@@ -2157,7 +2157,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             hasStrategy = true;
             if (streaming && !streaming->ensure(playerNode.translation, strategy.focus())) failed = true;
         });
-        if (hasStrategy && targetMeshes.empty()) paintTargets();
+        if (hasStrategy && (targetMeshes.empty() || activeTargets != listTargets())) paintTargets(); // a module switched some on or off
         if (!strategic()) return;
         const auto axis = [&](fuhgl::Key plus, fuhgl::Key minus) { return float(camera.isDown(plus)) - float(camera.isDown(minus)); };
         const runtime::StrategyView* wish = nullptr;
