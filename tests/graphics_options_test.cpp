@@ -42,6 +42,10 @@ int main() {
     std::ifstream file(folder / "graphics.cfg");
     const std::string all{std::istreambuf_iterator<char>(file), {}};
     check(all.find("standard.later off") != std::string::npos, "lines of other versions stay");
+    check(!wantsSimpleGraphics(folder), "the game chooses the renderer until the player does");
+    high.push_back(simpleGraphics(true));
+    check(changeGraphics(high, "all=off", error) && isOn(high, "simple"), "all= leaves the renderer alone");
+    check(saveGraphics(folder, true, high) && wantsSimpleGraphics(folder), "one choice for both renderers");
     std::filesystem::remove_all(folder);
 
     PlayMenu menu;

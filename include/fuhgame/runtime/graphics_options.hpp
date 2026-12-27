@@ -29,4 +29,9 @@ bool changeGraphics(GraphicsOptions& options, const std::string& text, std::stri
 void loadGraphics(const std::filesystem::path& folder, bool high, GraphicsOptions& options);
 bool saveGraphics(const std::filesystem::path& folder, bool high, const GraphicsOptions& options);
 
+/// The switch between the two renderers, for a game that starts with "high": on = draw with "standard". One choice for
+/// both, kept in the same file; changeGraphics("all=...") leaves it alone.
+GraphicsOption simpleGraphics(bool on);
+bool wantsSimpleGraphics(const std::filesystem::path& folder);
+
 } // namespace fuhgame::runtime

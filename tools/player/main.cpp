@@ -113,6 +113,23 @@ private:
     fuhgl::Framebuffer target_;
 };
 
+/// Binds a smaller target for the standard picture when the window has more than `megapixels` (screens with a high
+/// density have four times the pixels). False: the window is small enough, or there is no such target.
+bool scaleStandard(int width, int height, DepthProbe& small, int& smallWidth, int& smallHeight, double megapixels) {
+    const float scale = fuhgame::host::pixelScale(width, height, megapixels * 1e6);
+    if (scale > 0.95f) return false;
+    const int w = std::max(1, int(float(width) * scale)), h = std::max(1, int(float(height) * scale));
+    if (w != smallWidth || h != smallHeight) {
+        small = DepthProbe();
+        smallWidth = smallHeight = 0;
+        if (!small.create(w, h)) return false;
+        small.target().setSize(w, h);
+        smallWidth = w; smallHeight = h;
+    }
+    small.bind();
+    return true;
+}
+
 /// 16-bit stereo WAV at 44100 Hz, for --audio.
 bool writeWav(const std::string& path, const std::vector<float>& samples) {
     std::ofstream file(std::filesystem::u8path(path), std::ios::binary);
@@ -136,6 +153,8 @@ struct GameRun {
     std::string audioFile;                          ///< --audio: record what is heard
     std::vector<float> recorded;                    ///< stereo, 44100 Hz
     fuhgame::host::BenchmarkStage* measured = nullptr;       ///< --benchmark-stages: play and turn the camera while measuring
+    double megapixels = 0.0;                       ///< --megapixels: limit of the picture, 0 = none
+    bool offersSimple = false;                     ///< the menu may switch between "high" and "standard"
     std::string graphics;                          ///< --graphics: options of the picture, on top of the kept ones
     bool useImportedEffectCache = false;           ///< Explicit diagnostic mode, not a requirement for exports.
     bool replayEffectPreview = false;             ///< Once-only renderer resource reuse diagnostic.
@@ -248,9 +267,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     const auto graphicsFolder = runtime::saveGameDirectory(manifest.projectId);
     auto graphics = runtime::graphicsOptions(high != nullptr); // what the player switched on or off
     if (!once) runtime::loadGraphics(graphicsFolder, high != nullptr, graphics);
+    if (run.offersSimple) graphics.push_back(runtime::simpleGraphics(high == nullptr));
     if (!run.graphics.empty() && !runtime::changeGraphics(graphics, run.graphics, error)) { std::cerr << error << '\n'; return 1; }
     standardLook.setOptions(graphics);
-    if (high) high->setOptions(graphics);
+    if (high) { high->setOptions(graphics); high->newScene(); }
     std::unique_ptr<physics::StreamedScene> streaming;
     std::deque<fuhgl::render::LodMesh> fields; ///< before the graph is drawn, the entries point here
     std::unique_ptr<host::LivingLandscape> living; ///< only for levels with a "landscape"
@@ -829,7 +849,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     if (playAudio.active()) menu.setVolumes(volumes.music, volumes.sounds);
     menu.setGraphics(graphics);
     const auto applyGraphics = [&] { // at once, the picture behind the menu shows it
+        const bool simpleBefore = runtime::isOn(graphics, "simple");
         graphics = menu.graphics();
+        if (runtime::isOn(graphics, "simple") != simpleBefore) menu.setNotice("Gilt ab dem nächsten Ort, Laden oder Start");
         if (!once && !runtime::saveGraphics(graphicsFolder, high != nullptr, graphics)) menu.setNotice("Einstellungen lassen sich nicht speichern");
         const bool ground = standardLook.ground();
         standardLook.setOptions(graphics);
@@ -2294,7 +2316,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     runtime::PlayHud hud;
     if (nativeModules.hud() && !hudRenderer.create(nativeModules.hudPictures(), nativeModules.hudFont())) { std::cerr << "Cannot create the drawn HUD\n"; return 1; }
     if (!hud.create()) { std::cerr << "Cannot create the HUD\n"; return 1; }
-    DepthProbe probe;
+    DepthProbe probe, small; ///< small: the standard picture when the window has more pixels than it may draw
+    int smallWidth = 0, smallHeight = 0;
     if (once && !probe.create(pictureWidth, pictureHeight)) return 1;
     scene::FrameData frame;
     scene::ItemBatcher::Result drawn;
@@ -2354,6 +2377,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             }
         }
         graph.fillFrame(frame, &shown, width, height);
+        int drawnWidth = width, drawnHeight = height; // of the standard picture
         if (once) probe.bind();
         renderer.setLights(sceneLights);
         const auto current = daylight();
@@ -2413,7 +2437,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             frame.particleSystems = effectParticles.systems(shown);
             high->render(frame, once ? &probe.target() : nullptr);
             if (!once && high->keepFluent(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()))
-                std::cout << "Pictures took too long, saving level now " << high->savings() << " of 3\n";
+                std::cout << "Pictures took too long, saving level now " << high->savings() << " of " << fuhgame::host::HighQuality::mostSavings << "\n";
         } else {
             host::StandardLook::Scene now;
             now.focus = strategic() ? strategy.focus() : playerNode.translation;
@@ -2427,13 +2451,20 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             now.outside = !isDungeon;
             standardLook.prepare(renderer, graph, shown, now);
             if (once) probe.bind(); // the shadow map had its own target
+            else if (!scaleStandard(width, height, small, smallWidth, smallHeight, run.megapixels)) fuhgl::Framebuffer::unbind();
+            else { drawnWidth = smallWidth; drawnHeight = smallHeight; }
             if (!once && standardLook.keepFluent(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()))
                 std::cout << "Pictures took too long, saving level now " << standardLook.savings() << " of 3\n";
             drawn = batcher.merge(frame, shown.eye());
             host::sortFrontToBack(frame.view.items, shown.eye());
-            renderer.render(shown, frame.view.items, width, height);
+            renderer.render(shown, frame.view.items, drawnWidth, drawnHeight);
         }
-        if (!high) effectParticles.draw(shown, float(width) / height); // "high" has its own pass for them, before glow and smoothing
+        if (!high) effectParticles.draw(shown, float(width) / float(height)); // "high" has its own pass for them, before glow and smoothing
+        if (drawnWidth != width) { // enlarge the picture; the HUD stays sharp
+            fuhgl::Framebuffer::blitToDefault(small.target(), width, height, fuhgl::gl::GL_COLOR_BUFFER_BIT, true);
+            fuhgl::Framebuffer::unbind();
+            fuhgl::gl::viewport(0, 0, width, height);
+        }
         hud.drawRain(rain, double(ticks) / 60.0, width, height);
         std::vector<std::string> extra;
         for (const auto& message : zoneMessages) extra.push_back(message.text);
@@ -2574,7 +2605,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         else if (argument == "--no-hud") plainPicture = true;
         else if (argument == "--graphics" && index + 1 < argc) graphicsText = argv[++index];
         else if (argument == "--megapixels" && index + 1 < argc) megapixels = std::max(0.0, std::atof(argv[++index]));
-        else if (argument == "--savings" && index + 1 < argc) savings = std::clamp(std::atoi(argv[++index]), 0, 3);
+        else if (argument == "--savings" && index + 1 < argc) savings = std::clamp(std::atoi(argv[++index]), 0, fuhgame::host::HighQuality::mostSavings);
         else if (argument == "--size" && index + 1 < argc) {
             if (std::sscanf(argv[++index], "%dx%d", &pictureWidth, &pictureHeight) != 2 || pictureWidth < 320 || pictureHeight < 180 || pictureWidth > 7680 || pictureHeight > 4320) {
                 std::cerr << "--size needs WIDTHxHEIGHT, e.g. 1600x900\n";
@@ -2614,7 +2645,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     if (badArguments || (!menuShot.empty() && !once) || (replayEffectPreview && (!once || previews.empty())))
         badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3] [--megapixels LIMIT] [--benchmark FRAMES] [--benchmark-stages all|NAME[,NAME]] [--report FILE.json] [--effect-cache] [--once] [--screenshot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause|graphics] [--graphics NAME=on|off[,NAME=...]] [--level ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3|4] [--megapixels LIMIT] [--benchmark FRAMES] [--benchmark-stages all|NAME[,NAME]] [--report FILE.json] [--effect-cache] [--once] [--screenshot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause|graphics] [--graphics NAME=on|off[,NAME=...]] [--level ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.
@@ -2713,7 +2744,10 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         if (high) high->setPixelLimit(megapixels * 1e6);
         if (high && savings > 0) high->setSavings(savings);
     }
-    if (objectLods == 0) objectLods = high ? 1 : host::standardObjectLods(!fuhgl::gl::version().atLeast(3, 3));
+    run.offersSimple = high != nullptr;
+    run.megapixels = megapixels;
+    const bool chosenLods = objectLods != 0;
+    const std::size_t plainPlants = fuhgl::gl::version().atLeast(3, 3) ? 900 : 600; // triangles; less on old hardware
     std::optional<runtime::SaveGame> pending;
     bool showTitle = true; // the start screen comes once, not after R, loading or a level switch
     const auto newGame = [&] {
@@ -2746,7 +2780,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
             if (!newGame() || (!firstLevel.empty() && current->level.id != firstLevel && !prepare(firstLevel, *current))) return 1; // --level counts here as well
             application.window().setShouldClose(false);
             auto world = current->world; // plants are simplified in place
-            if (current->level.world && current->level.world->landscape) project::simplifyPlants(world, high ? 2500 : 600);
+            if (current->level.world && current->level.world->landscape) project::simplifyPlants(world, high ? 2500 : plainPlants);
             if (stage.objectLods == 0) stage.objectLods = host::standardObjectLods(!fuhgl::gl::version().atLeast(3, 3)); // as in the game
             run.measured = &stage;
             run.picks = pickTest;
@@ -2761,13 +2795,16 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     for (bool restart = true; restart;) {
         application.window().setShouldClose(false);
+        // The choice of the menu, read again for every level: both renderers stay ready.
+        auto* const fine = high && (once || !runtime::wantsSimpleGraphics(runtime::saveGameDirectory(manifest.projectId))) ? high.get() : nullptr;
+        if (!chosenLods) objectLods = fine ? 1 : host::standardObjectLods(!fuhgl::gl::version().atLeast(3, 3));
         if (current->level.world && current->level.world->landscape) // thousands of plants: far fewer triangles on old hardware
-            project::simplifyPlants(current->world, high ? 2500 : 600);
+            project::simplifyPlants(current->world, fine ? 2500 : plainPlants);
         bool load = false;
         const int result = runLevel(application, root, manifest, current->level, current->world, current->dungeon,
                                     current->isDungeon, once, screenshot, restart, pending ? &*pending : nullptr, load,
                                     showTitle, menuShot, run, showTitle ? previews : std::vector<EffectPreview>{}, modules, meshLibrary,
-                                    high.get(), benchmarkFrames, run.picks, onceTicks, objectLods);
+                                    fine, benchmarkFrames, run.picks, onceTicks, objectLods);
         showTitle = false;
         if (result != 0) return result;
         pending.reset();

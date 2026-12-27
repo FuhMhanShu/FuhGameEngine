@@ -31,6 +31,9 @@ dem Menü zu sehen. Die Wahl steht in `graphics.cfg` neben den Spielständen, ge
 zeichnet die Schatten erst seltener und gröber, lässt sie dann weg, zuletzt die Wolken; die Grenze liegt bei etwa 28 Bildern je Sekunde. Wer es ausschaltet,
 bekommt genau, was er gewählt hat.
 
+**Einfache Grafik (schneller)** steht auf der Seite „Grafik“, wenn das Spiel mit „high“ startet: an = „standard“, dieselbe Darstellung wie auf dem Raspberry Pi,
+in Adorf rund ein Fünftel der Rechenzeit. Gilt ab dem nächsten Ort, dem nächsten Laden oder Start (`simple` in `graphics.cfg`, `runtime::simpleGraphics`).
+
 ## Für Entwickler
 
 - **Befehlszeile:** `--graphics shadows=off,haze=off` oder `--graphics all=off` gilt für diesen Start. Bei `--screenshot`, `--benchmark` und `--pick` zählt

@@ -409,6 +409,16 @@ int main() {
         fuhgame::project::simplifyPlants(garden, 400);
         if (!check(garden.vegetationPrototypes[0].indices.size() / 3 <= 400 && garden.vegetationPrototypes[1].indices.size() / 3 == 400,
                    "Plants within their triangle budget", error)) return 1;
+        // A crown above a trunk gets closed bodies inside, so nobody looks through it: triangles without a back side.
+        auto tree = crown;
+        for (std::size_t v = 0; v < tree.vertexCount(); ++v) tree.vertices[v * fuhgl::render::MeshData::kFloatsPerVertex + 1] += 8.f;
+        const auto closed = fuhgame::project::simplifiedPlant(tree, 400);
+        std::size_t inside = 0; // the corners of leaves carry UVs, those of the bodies do not
+        for (std::size_t v = 0; v + 2 < closed.vertexCount(); v += 1) {
+            const auto* f = &closed.vertices[v * fuhgl::render::MeshData::kFloatsPerVertex];
+            if (f[5] * f[5] < 0.9f && f[9] == 0.f && f[10] == 0.f) ++inside;
+        }
+        if (!check(closed.indices.size() / 3 <= 400 && inside > 200, "Tree crowns are closed", error)) return 1;
     }
     auto badWorld = migrated;
     badWorld.world->heightmapAssetId = "unknown";

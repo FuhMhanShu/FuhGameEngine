@@ -56,15 +56,16 @@ bool HighQuality::create(int width, int height, float comic, std::string& error)
     renderer_.contactShadowsEnabled = true;
     renderer_.lampShadowNear = 0.55f; // the basket of a torch must not darken the ground below
     renderer_.enableLampShadows(6, 256); // two of them are drawn again per picture
+    renderer_.lighting.clusteredLights = true; // every pixel reckons with the lamps in its reach only
     renderer_.hbaoDirections = 12;
     renderer_.hbaoSteps = 6;
     return true;
 }
 
 void HighQuality::setSavings(int level) {
-    savings_ = std::clamp(level, 0, 3);
+    savings_ = std::clamp(level, 0, mostSavings);
     const struct { int shadowMap, cascades, directions, steps, lamps; float scale; } plans[] = {
-        {4096, 4, 12, 6, 6, 1.f}, {2048, 4, 8, 4, 4, 1.f}, {2048, 3, 6, 4, 4, 0.75f}, {1024, 3, 6, 3, 2, 0.58f}};
+        {4096, 4, 12, 6, 6, 1.f}, {2048, 4, 8, 4, 4, 1.f}, {2048, 3, 6, 4, 4, 0.75f}, {1024, 3, 6, 3, 2, 0.58f}, {1024, 2, 4, 2, 1, 0.5f}};
     const auto& plan = plans[savings_];
     renderer_.enableCsmShadows(plan.shadowMap, plan.cascades);
     lampShadows_ = plan.lamps;
@@ -83,8 +84,8 @@ void HighQuality::setOptions(const runtime::GraphicsOptions& options) {
 
 void HighQuality::applyOptions() {
     renderer_.setEffectEnabled(Effect::CsmShadows, on("shadows"));
-    if (on("lampshadows")) renderer_.enableLampShadows(lampShadows_, 256); else renderer_.disableLampShadows();
-    renderer_.setEffectEnabled(Effect::Hbao, on("occlusion"));
+    if (on("lampshadows") && savings_ < 4) renderer_.enableLampShadows(lampShadows_, 256); else renderer_.disableLampShadows();
+    renderer_.setEffectEnabled(Effect::Hbao, on("occlusion") && savings_ < 4);
     renderer_.contactShadowsEnabled = on("shadows") && savings_ < 2;
     renderer_.setEffectEnabled(Effect::ContactShadows, renderer_.contactShadowsEnabled);
     renderer_.setEffectEnabled(Effect::Bloom, on("glow"));
@@ -97,7 +98,7 @@ void HighQuality::applyScale() { renderer_.setRenderScale(planScale_ * pixelScal
 
 bool HighQuality::keepFluent(double now) {
     if (!on("automatic")) return false;
-    const int level = fluency_.step(now, savings_, 3);
+    const int level = fluency_.step(now, savings_, mostSavings);
     if (level == savings_) return false;
     setSavings(level);
     return true;
@@ -147,10 +148,10 @@ void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuf
         optics.lensFlareStrength = 0.2f;
         optics.anamorphicStrength = 0.15f;
         weather_->applyTo(optics);
-        renderer_.godRays.enabled = on("rays") && optics.godRayStrength > 0.01f;
+        renderer_.godRays.enabled = on("rays") && savings_ < 4 && optics.godRayStrength > 0.01f;
         renderer_.godRays.strength = optics.godRayStrength;
-        renderer_.lensFlareStrength = on("rays") ? optics.lensFlareStrength : 0.f;
-        renderer_.anamorphicStrength = on("rays") ? optics.anamorphicStrength : 0.f;
+        renderer_.lensFlareStrength = on("rays") && savings_ < 4 ? optics.lensFlareStrength : 0.f;
+        renderer_.anamorphicStrength = on("rays") && savings_ < 4 ? optics.anamorphicStrength : 0.f;
         renderer_.wetnessPuddle = optics.wetnessPuddle;
     } else {
     renderer_.godRays.enabled = false;
@@ -170,8 +171,8 @@ void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuf
     renderer_.comicFigureRim = fuhgl::math::Vec3{0.30f, 0.42f, 0.62f} * dark + fuhgl::math::Vec3{0.10f, 0.09f, 0.06f} * (1.f - dark);
     renderer_.comicFigureLift = 0.15f + 0.45f * dark;
     renderer_.detailGlow = 1.2f + 5.f * dark;
-    renderer_.setPostPassEnabled("mood", moodReady_ && moodStrength_ > 0.f && on("mood"));
-    if (moodStrength_ > 0.f && on("mood")) {
+    renderer_.setPostPassEnabled("mood", moodReady_ && moodStrength_ > 0.f && on("mood") && savings_ < 4);
+    if (moodStrength_ > 0.f && on("mood") && savings_ < 4) {
         const float up = weather_ ? weather_->sunDirection().y : daylight_, cover = weather_ ? weather_->params().cloudCoverage : 0.3f;
         auto& m = mood_.mood;
         m.night = dark * moodStrength_;

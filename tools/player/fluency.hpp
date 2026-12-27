@@ -2,7 +2,7 @@
 
 /// @file fluency.hpp
 /// @brief Decides when the player saves work per picture: reacts to pictures that take too long and takes a
-/// step back that did not help.
+/// step back that did not help. A heavier scene later on (night, a crypt, a crowd) makes it try again.
 
 #include <algorithm>
 #include <cmath>
@@ -17,8 +17,8 @@ public:
     static constexpr int settle = 20, measured = 40; ///< pictures skipped after a change, pictures averaged
 
     /// Once per picture with the time now in seconds. Returns the level to use now: one more than `level`
-    /// after `measured` slow pictures, up to `most`. When even the last level gained nothing, the graphics
-    /// are not the limit: then it goes back to where it started and stays there. (A single step without a
+    /// after `measured` slow pictures (two more when they took twice as long as they may), up to `most`. When even the last level gained nothing, the graphics
+    /// are not the limit: then it goes back to where it started and stays there until pictures take clearly longer than then. (A single step without a
     /// gain says little: with vertical sync times jump from one screen refresh to the next.)
     int step(double now, int level, int most) {
         const double passed = now - last_;
@@ -33,23 +33,28 @@ public:
         pictures_ = settle;
         since_ = now;
         if (average <= tooLong_) { first_ = 0.0; return level; }
-        if (given_) return level;
+        if (given_ && average < gaveUpAt_ * 1.2) return level;
+        if (given_) { given_ = false; first_ = 0.0; }
         if (level >= most) {
             if (first_ <= 0.0 || average < first_ * 0.93) return level;
             given_ = true;
+            gaveUpAt_ = average;
             pictures_ = 0;
             return start_;
         }
         if (first_ <= 0.0) { first_ = average; start_ = level; }
         pictures_ = 0;
-        return level + 1;
+        return std::min(most, level + (average > 2.0 * tooLong_ ? 2 : 1));
     }
+
+    /// Another scene: what did not help in the last one may help here.
+    void renew() { given_ = false; first_ = 0.0; pictures_ = 0; }
 
 private:
     double tooLong_ = jerky;
     int pictures_ = 0, start_ = 0;
     bool given_ = false;
-    double since_ = 0.0, last_ = 0.0, first_ = 0.0; ///< first_: average before the first of the steps in a row
+    double since_ = 0.0, last_ = 0.0, first_ = 0.0, gaveUpAt_ = 0.0; ///< first_: average before the first of the steps in a row
 };
 
 /// Scale of the picture's sides so that it has at most `most` pixels (0 = no limit).

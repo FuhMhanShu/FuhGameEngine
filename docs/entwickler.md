@@ -294,11 +294,12 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
   `PickTarget`s in seiner Nähe.
   Mit `Hero::sight` füllt der Host `Hero::seen`: bis zu 64 kampffähige NPCs im Umkreis mit Name, Ort und Leben, der nächste zuerst.
 - **Bild auf schwächeren Geräten:** Die Stufe „high“ läuft ab OpenGL 3.3, auch mit nur 16 Texturen je Shader (macOS). Dauern 40 Bilder im Mittel
-  länger als 24 ms (unter etwa 42 Bilder je Sekunde), spart der Player von selbst: kleinere Schatten, weniger Lampen, zuletzt weniger
-  Bildpunkte. Hilft auch die letzte Stufe nicht, bremst der Prozessor; dann kehrt er zum vollen Bild zurück. `--savings 0…3` setzt die
-  Anfangsstufe. „standard“ zeigt nachts höchstens die zehn nächsten Lampen, unter OpenGL 3.3 die drei nächsten, und zeichnet von vorn nach hinten, weil es jeden Bildpunkt sofort beleuchtet.
+  länger als 24 ms (unter etwa 42 Bilder je Sekunde), spart der Player von selbst, bei mehr als 48 ms zwei Stufen auf einmal: kleinere Schatten, weniger
+  Lampen, weniger Bildpunkte, zuletzt (Stufe 4) ohne Lampen- und Umgebungsschatten, Sonnenstrahlen und Dunst. Hilft auch die letzte Stufe nicht, bremst der
+  Prozessor; dann kehrt er zum vollen Bild zurück und versucht es wieder, sobald Bilder 20 % länger brauchen oder ein neuer Ort beginnt. `--savings 0…4` setzt die
+  Anfangsstufe. Lampen rechnet „high“ nur für die Bildpunkte in ihrer Reichweite (`lighting.clusteredLights`). „standard“ zeigt nachts höchstens die zehn nächsten Lampen, unter OpenGL 3.3 die drei nächsten, und zeichnet von vorn nach hinten, weil es jeden Bildpunkt sofort beleuchtet.
 - **Hochauflösende Bildschirme (Retina, 4K):** Die 3D-Szene hat höchstens 2,3 Millionen Bildpunkte (etwas mehr als Full HD) und wird auf das
-  Fenster vergrößert, das HUD bleibt scharf. `--megapixels ZAHL` ändert die Grenze, `0` schaltet sie ab. Sie gilt auch im Benchmark.
+  Fenster vergrößert, das HUD bleibt scharf. Das gilt für „high“ und „standard“. `--megapixels ZAHL` ändert die Grenze, `0` schaltet sie ab. Sie gilt auch im Benchmark.
 - **Weniger Zeichenaufrufe:** Benachbarte Häuser mit gleicher Oberfläche werden je Kachel von 40 m zu einem Mesh (`joinHouses`). Schatten
   zeichnet jede Stufe nur für das, was sie zeigen kann ([GPU-Culling in FuhGlGraphics](https://github.com/FuhMhanShu/FuhGlGraphics/blob/main/docs/rendering/gpu-culling.md)).
 - **Modelle zwischenspeichern:** `project::cachedModels(datei, schlüssel, bauen)` aus `<fuhgame/project/model_cache.hpp>` legt berechnete Modelle

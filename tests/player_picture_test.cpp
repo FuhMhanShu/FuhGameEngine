@@ -40,6 +40,27 @@ int main() {
     int highest = 0;
     CHECK(levelAfter(5000, 0, [](int) { return 0.040; }, &highest) == 0 && highest == 3);  // the processor is too slow: full picture again
     CHECK(levelAfter(5000, 1, [](int) { return 0.040; }) == 1);                            // back to where it started
+    { // The processor was the limit by day; at night, or in a crypt, the graphics are: it tries again and stays.
+        Fluency fluency;
+        double now = 10.0;
+        int level = 0;
+        for (int i = 0; i < 3000; ++i) level = fluency.step(now += 0.033, level, 3);
+        CHECK(level == 0);
+        for (int i = 0; i < 600; ++i) level = fluency.step(now += 0.066 - 0.015 * level, level, 3);
+        CHECK(level == 3);
+        // The same after another place was entered, without a heavier picture.
+        Fluency other;
+        level = 0;
+        for (int i = 0; i < 3000; ++i) level = other.step(now += 0.033, level, 3);
+        other.renew();
+        for (int i = 0; i < 600; ++i) level = other.step(now += 0.033 - 0.005 * level, level, 3);
+        CHECK(level == 2);
+        // Far too slow: two levels at once.
+        Fluency slow;
+        level = 0;
+        for (int i = 0; i < Fluency::settle + Fluency::measured + 2; ++i) level = slow.step(now += 0.1, level, 4);
+        CHECK(level == 2);
+    }
     CHECK(levelAfter(200, 0, [](int) { return 0.8; }) == 0);                               // loading does not count
 
     CHECK(pixelScale(1920, 1080, 2.3e6) == 1.f && pixelScale(5120, 2880, 0.0) == 1.f);
