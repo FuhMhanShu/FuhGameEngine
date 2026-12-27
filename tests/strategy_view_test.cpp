@@ -75,5 +75,8 @@ int main() {
     check(wheel.distance() == 50.f, "zoom glides");
     for (int i = 0; i < 120; ++i) wheel.update(1.f / 60.f);
     check(std::abs(wheel.distance() - 40.5f) < 0.02f, "and arrives");
+    StrategyCamera later = wheel;
+    later.start({4.f, 0.f, 0.f}, 50.f);
+    check(std::abs(StrategyCamera::between(wheel, later, 0.25f).focus().x - (wheel.focus().x + 0.25f * (later.focus().x - wheel.focus().x))) < 1e-4f, "drawn between two steps");
     return failures == 0 ? 0 : 1;
 }

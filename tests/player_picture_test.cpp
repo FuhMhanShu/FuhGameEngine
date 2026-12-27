@@ -86,6 +86,11 @@ int main() {
         if (mesh.kind == Kind::BuildingGlass && mesh.building == litWindow) CHECK(mesh.lods.front().indices.size() == 6);
     }
     CHECK(walls == 3 && triangles == 10); // nothing lost
+    // Resolution: what the player chose counts, the automatic keeps figures recognisable on a large window.
+    CHECK(drawScale(2880, 1800, 2.1e6, 0.5f, 0.75f) == 0.75f);
+    CHECK(drawScale(2880, 1800, 2.1e6, 0.5f, 0.f) * drawScale(2880, 1800, 2.1e6, 0.5f, 0.f) * 2880.f * 1800.f > 0.91e6f);
+    CHECK(drawScale(2880, 1800, 2.1e6, 1.f, 0.f) < 1.f);
+    CHECK(drawScale(960, 540, 2.1e6, 1.f, 0.f) == 1.f);
     if (!failures) std::puts("player_picture_test: all checks passed");
     return failures ? 1 : 0;
 }

@@ -56,7 +56,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `runtime::Daylight`, `Lamp` | Tageszeit, Wetter, Lichter | Nachtphase, Leuchtturm |
 | `landscape.scenery` mit `roam` (`runtime::Roamer`) | [Kulisse, die umhergeht](levels.md#landschaft-pflanzen-wind-tiere-epoche) | Vieh, Passanten, Wachroboter |
 | `landscape.plants`, `scenery` mit `size` | [einzelne Bäume und Kulisse in jeder Größe](levels.md#landschaft-pflanzen-wind-tiere-epoche) | Garten, Allee, Vermessung |
-| `ModelMesh::solid`, `ModelMesh::stand` | [feste Kulisse](levels.md#boden-und-feste-kulisse): Niemand läuft durch Häuser, Zäune legen sich an den Hang | Stadt, Hindernisparcours |
+| `ModelMesh::solid`, `ModelMesh::stand` | [feste Kulisse und feste Props](levels.md#boden-und-feste-kulisse): Niemand läuft durch Häuser oder Türme, Zäune legen sich an den Hang | Stadt, Hindernisparcours |
 | `landscape.pads`, `settle` | [ebene Standplätze](levels.md#boden-und-feste-kulisse) im Gelände | Bauplätze, Parkplätze, Zeltlager |
 | `landscape.climate` | mitteleuropäische Pflanzen überall statt Klimazonen | echte Orte |
 | `ModelMesh::surfaceMaterial` | [Wand- und Dachtexturen mit Relief](lod.md#relief-ohne-dreiecke-parallax-mapping) | eigene Häuser |

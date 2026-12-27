@@ -43,6 +43,7 @@
 #include <fuhgame/runtime/pickup.hpp>
 #include <fuhgame/runtime/roaming.hpp>
 #include <fuhgame/runtime/scenery_ground.hpp>
+#include <fuhgame/runtime/mesh_tiles.hpp>
 #include <fuhgame/runtime/module_scene.hpp>
 #include <fuhgame/runtime/effect_particle_renderer.hpp>
 #include <fuhgame/runtime/play_menu.hpp>
@@ -116,8 +117,8 @@ private:
 
 /// Binds a smaller target for the standard picture when the window has more than `megapixels` (screens with a high
 /// density have four times the pixels). False: the window is small enough, or there is no such target.
-bool scaleStandard(int width, int height, DepthProbe& small, int& smallWidth, int& smallHeight, double megapixels) {
-    const float scale = fuhgame::host::pixelScale(width, height, megapixels * 1e6);
+bool scaleStandard(int width, int height, DepthProbe& small, int& smallWidth, int& smallHeight, double megapixels, float share) {
+    const float scale = fuhgame::host::drawScale(width, height, megapixels * 1e6, 1.f, share);
     if (scale > 0.95f) return false;
     const int w = std::max(1, int(float(width) * scale)), h = std::max(1, int(float(height) * scale));
     if (w != smallWidth || h != smallHeight) {
@@ -387,11 +388,17 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             return &node;
         };
         const bool cave = level.world && level.world->dungeon.cave > 0;
+        // In tiles: a lamp draws what stands around it into its shadow map, not the whole dungeon six times.
         for (const auto* part : {&dungeon.level.floors, &dungeon.level.walls, &dungeon.level.trim, &dungeon.level.decor}) {
-            if (!cave || !high || part == &dungeon.level.decor || part->vertices.empty()) { addMesh(*part, {}, 0.f); continue; }
-            dungeonMeshes.emplace_back(); // natural rock gets the relief of rough stone
-            dungeonMeshes.back().setMeshData(host::SurfaceTextures::rocky(*part, 1.6f));
-            surfaces.applyDetail(parent.createChild("part").attach<scene::MeshComponent>().addMesh(&dungeonMeshes.back()));
+            const bool rock = cave && high && part != &dungeon.level.decor; // natural rock gets the relief of rough stone
+            for (const auto& tile : runtime::tiledMesh(rock ? host::SurfaceTextures::rocky(*part, 1.6f) : *part, 8.f)) {
+                dungeonMeshes.emplace_back();
+                dungeonMeshes.back().setMeshData(tile);
+                auto& entry = parent.createChild("part").attach<scene::MeshComponent>().addMesh(&dungeonMeshes.back());
+                if (rock) surfaces.applyDetail(entry);
+                // Nothing lies below a floor that could be in its shadow, and rubble is too flat for one.
+                entry.castShadow = part != &dungeon.level.decor && part != &dungeon.level.floors;
+            }
         }
         const auto shining = [&](const fuhgl::render::MeshData& data, float roughness, Vec3 glow) {
             if (data.vertices.empty()) return;
@@ -529,6 +536,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         return entry;
     };
     const auto dressFigure = [&](scene::MeshEntry& entry, const ModelLook& look) -> scene::MeshEntry& {
+        entry.moves = true; // stays sharp while it walks
         dress(entry, look).materialId = look.detail ? host::SurfaceTextures::figureDetailId : host::SurfaceTextures::figureId;
         return entry;
     };
@@ -906,7 +914,15 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         return true;
     };
     if (playAudio.active()) menu.setVolumes(volumes.music, volumes.sounds);
-    menu.setGraphics(graphics);
+    const auto nameResolution = [&] { // what the choice means on this screen
+        for (auto& option : graphics)
+            if (option.id == "resolution") {
+                const float share = runtime::resolutionShare(graphics);
+                option.detail = share > 0.f ? std::to_string(int(float(window.framebufferWidth()) * share)) + " x " + std::to_string(int(float(window.framebufferHeight()) * share)) : "";
+            }
+        menu.setGraphics(graphics);
+    };
+    nameResolution();
     const auto applyGraphics = [&] { // at once, the picture behind the menu shows it
         const bool simpleBefore = runtime::isOn(graphics, "simple");
         graphics = menu.graphics();
@@ -915,6 +931,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         const bool ground = standardLook.ground();
         standardLook.setOptions(graphics);
         if (high) high->setOptions(graphics);
+        nameResolution();
         if (high && living) living->setGrass(runtime::isOn(graphics, "grass"));
         if (!high && streaming && level.world && level.world->landscape && ground != standardLook.ground())
             streaming->forEachMesh([&](scene::MeshEntry& entry, fuhglgraphics::world::ChunkMeshKind kind, int) {
@@ -1771,6 +1788,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                                        [&](const std::string& id) { anchors.erase(id); anchorTurns.erase(id); }};
     // Obstacles of the module close cells of the navigation grid; the route preview follows them.
     runtime::Obstacles obstacles;
+    runtime::SolidProps solidProps;
     runtime::ModuleBodies moduleBodies;
     std::vector<std::pair<entity::Entity, std::vector<runtime::EffectHandle>>> fires; // runtime::Fire and its effect
     const runtime::ModuleBodies::Locate locateTurned = [&](const std::string& id, Vec3& at, float& yaw) {
@@ -1783,6 +1801,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     scene::MeshEntry* preview = nullptr;
     const auto updateObstacles = [&](float seconds) {
         const auto fallen = obstacles.update(registry, npcs, locateTurned, seconds);
+        solidProps.update(registry, npcs, locateTurned, [&](const std::string& name) { std::string unused; return meshLibrary.find(root, manifest, name, unused); });
         if (!fallen.empty()) playAudio.cue(runtime::PlayAudio::Cue::Defeat);
         std::optional<runtime::RoutePreview> shown;
         registry.each<runtime::RoutePreview>([&](entity::Entity, runtime::RoutePreview& value) { shown = value; });
@@ -1829,7 +1848,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 entry.emissive = {0.3f, 0.2f, 0.03f};
                 return &entry;
             };
-            heroLook.ring = addDisc(heroLook.node->createChild("ring"));
+            auto& ring = heroLook.node->createChild("ring");
+            ring.translation = {0.f, 0.1f, 0.f}; // kerbs and cobbles must not cut it
+            heroLook.ring = addDisc(ring);
+            heroLook.ring->moves = true;
             heroLook.goal = &graph.root().createChild("hero-goal");
             heroLook.goal->scale = {0.5f, 1.f, 0.5f};
             heroLook.mark = addDisc(*heroLook.goal);
@@ -1838,14 +1860,15 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         const auto shownFrame = runtime::visualFrame(visual, model->frames.size(), model->stride);
         const auto& frame = model->frames[shownFrame];
         dressWorn(*heroLook.node, heroLook.worn, visual.wears, model, shownFrame);
+        for (std::size_t i = 0; i < heroLook.worn.pieces.size(); ++i) heroLook.worn.parts[i].entry->lod = nullptr;
         heroLook.entry->mesh = const_cast<fuhgl::render::Mesh*>(&frame.level(0));
-        heroLook.entry->lod = &frame;
+        heroLook.entry->lod = nullptr; // always in full detail: the camera follows him, and coarse levels blur face and clothes
         heroLook.node->translation = visual.position;
         heroLook.node->rotation = fromAxisAngle(visual.yaw, {0.f, 1.f, 0.f});
         heroLook.ring->mesh = hero->health > 0.f ? &heroLook.disc : nullptr;
         const bool sent = !hero->done && !hero->path.empty();
         heroLook.mark->mesh = sent ? &heroLook.disc : nullptr;
-        if (sent) heroLook.goal->translation = hero->path.back();
+        if (sent) heroLook.goal->translation = hero->path.back() + Vec3{0.f, 0.12f, 0.f};
     };
     std::vector<runtime::Impact> left; ///< where bodies vanished
     std::vector<std::pair<entity::Entity, runtime::EffectHandle>> lasting; // runtime::LastingEffect
@@ -2098,6 +2121,31 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             pillar(anchor->second, std::max(obstacle.halfX, obstacle.halfZ) + 0.6f, anchor->second.y, anchor->second.y + obstacle.top);
         });
         return open;
+    };
+    // Pictures come at another pace than the steps of the game. Camera and figures are drawn between the last two steps,
+    // otherwise everything trembles: zero, one or two steps per picture.
+    runtime::StrategyCamera strategyBefore = strategy;
+    struct Glide { Vec3 from{}, to{}; fuhgl::math::Quat turnFrom{}, turnTo{}; };
+    std::vector<Glide> npcGlides;
+    Glide heroGlide;
+    const auto rememberPlaces = [&](bool after) { // around every step
+        const auto keep = [&](Glide& glide, const scene::Node& node) {
+            if (after) glide.to = node.translation, glide.turnTo = node.rotation;
+            else glide.from = glide.to, glide.turnFrom = glide.turnTo;
+            if (length(glide.to - glide.from) > 1.5f) glide.from = glide.to, glide.turnFrom = glide.turnTo; // appeared or was moved
+        };
+        if (!after) strategyBefore = strategy;
+        npcGlides.resize(npcNodes.size());
+        for (std::size_t i = 0; i < npcNodes.size(); ++i) keep(npcGlides[i], *npcNodes[i]);
+        if (heroLook.node) keep(heroGlide, *heroLook.node);
+    };
+    const auto glideTo = [&](float share) {
+        const auto place = [share](const Glide& glide, scene::Node& node) {
+            node.translation = glide.from + (glide.to - glide.from) * share;
+            node.rotation = fuhgl::math::slerp(glide.turnFrom, glide.turnTo, share);
+        };
+        for (std::size_t i = 0; i < std::min(npcGlides.size(), npcNodes.size()); ++i) place(npcGlides[i], *npcNodes[i]);
+        if (heroLook.node) place(heroGlide, *heroLook.node);
     };
     std::function<void(float)> moveFreely;
     const auto updateStrategy = [&](float seconds) {
@@ -2446,7 +2494,14 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     auto frameStart = std::chrono::steady_clock::now();
     auto lastPicture = std::chrono::steady_clock::now();
     float pictureSeconds = 1.f / 60.f; // evened out: single late pictures do not jerk the camera
-    application.run([&](double seconds) { if (!once) update(seconds); }, [&](int width, int height, double) {
+    application.run([&](double seconds) {
+        if (once) return;
+        glideTo(1.f); // the game goes on from where things are, not from where they were drawn
+        rememberPlaces(false);
+        update(seconds);
+        rememberPlaces(true);
+    }, [&](int width, int height, double betweenSteps) {
+        if (!once && !run.measured) glideTo(float(std::clamp(betweenSteps, 0.0, 1.0)));
         if (!once) {
             const auto now = std::chrono::steady_clock::now();
             const float passed = std::min(0.1f, std::chrono::duration<float>(now - lastPicture).count());
@@ -2471,7 +2526,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             return objects.raycast(collision, start, end, physics::allLayers & ~physics::characterLayer);
         }, playerNode.translation + Vec3{0, 1.2f, 0});
         poseHumans();
-        fuhgl::Camera& shown = strategic() ? static_cast<fuhgl::Camera&>(strategy) : camera;
+        auto gliding = strategy;
+        if (!once && !run.measured && chase.active()) gliding = runtime::StrategyCamera::between(strategyBefore, strategy, float(std::clamp(betweenSteps, 0.0, 1.0)));
+        fuhgl::Camera& shown = strategic() ? static_cast<fuhgl::Camera&>(gliding) : camera;
         if (living) {
             if (high) living->sync(*streaming);
             if (water) water->sync(*streaming);
@@ -2490,13 +2547,18 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 });
             }
         }
-        graph.fillFrame(frame, &shown, width, height);
-        int drawnWidth = width, drawnHeight = height; // of the standard picture
-        if (once) probe.bind();
-        renderer.setLights(sceneLights);
         const auto current = daylight();
         const float day = current.level, rain = current.rain, clouds = std::max(0.f, current.clouds - 0.4f) / 0.6f;
         const auto light = isDungeon ? host::SkyLight{{}, {1.f, 1.f, 1.f}, {1.f, 1.f, 1.f}, {1.f, 1.f, 1.f}, {}, 1.f} : host::skyLight(day, std::max(rain, 0.8f * clouds));
+        // A house beside the picture throws its shadow into it: drawn into the shadow maps, not into the picture.
+        // (the standard look collects its casters itself)
+        scene::ShadowReach reach;
+        reach.around = 8.f; // lamps
+        if (!isDungeon) reach.direction = light.toLight * -1.f, reach.length = std::min(120.f, 30.f / std::max(light.toLight.y, 0.1f));
+        graph.fillFrame(frame, &shown, width, height, true, high && runtime::isOn(graphics, "shadows") ? &reach : nullptr);
+        int drawnWidth = width, drawnHeight = height; // of the standard picture
+        if (once) probe.bind();
+        renderer.setLights(sceneLights);
         const auto times = [](const Vec3& a, const Vec3& b) { return Vec3{a.x * b.x, a.y * b.y, a.z * b.z}; };
         const Vec3 flash = Vec3{0.45f, 0.5f, 0.6f} * (weather ? weather->flash() : 0.f);
         const Vec3 sky = times(clearColor, light.sky) + flash, fill = times(ambient, light.ambient) + flash;
@@ -2551,6 +2613,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             frame.view.sunDirection = isDungeon ? normalize(Vec3{-0.4f, 1.f, 0.3f}) : light.toLight;
             frame.view.sunColor = isDungeon ? Vec3{} : times({8.f, 7.4f, 6.4f}, light.color);
             high->setWater(frame.flowWater.empty() ? nullptr : &frame.flowWater);
+            high->setUnderground(isDungeon);
             high->setDaylight(isDungeon ? 0.f : light.daylight, isDungeon ? Vec3{} : light.rim);
             if (level.world && level.world->landscape) high->setMood(float(level.world->landscape->mood), strategic() ? strategy.focus().y : playerNode.translation.y);
             high->setLampFocus(strategic() ? strategy.focus() : playerNode.translation);
@@ -2577,7 +2640,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (living) { now.wind = living->breeze().speed(); now.windDirection = living->breeze().direction(); now.pressed = &living->breeze().pressed(); }
             standardLook.prepare(renderer, graph, shown, now);
             if (once) probe.bind(); // the shadow map had its own target
-            else if (!scaleStandard(width, height, small, smallWidth, smallHeight, run.megapixels)) fuhgl::Framebuffer::unbind();
+            else if (!scaleStandard(width, height, small, smallWidth, smallHeight, run.megapixels, runtime::resolutionShare(graphics))) fuhgl::Framebuffer::unbind();
             else { drawnWidth = smallWidth; drawnHeight = smallHeight; }
             if (!once && standardLook.keepFluent(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()))
                 std::cout << "Pictures took too long, saving level now " << standardLook.savings() << " of 3\n";

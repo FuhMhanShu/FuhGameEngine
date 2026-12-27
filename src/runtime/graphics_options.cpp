@@ -1,6 +1,7 @@
 #include <fuhgame/runtime/graphics_options.hpp>
 
 #include <algorithm>
+#include <cstdlib>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -19,12 +20,28 @@ constexpr const char* simple = "simple";
 std::string prefix(bool high) { return high ? "high." : "standard."; }
 } // namespace
 
+namespace {
+GraphicsOption resolution() { return {"resolution", "Auflösung", true, {"auto", "100", "85", "75", "65", "50"}}; }
+bool choose(GraphicsOption& option, const std::string& value) {
+    const auto found = std::find(option.choices.begin(), option.choices.end(), value);
+    if (found == option.choices.end()) return false;
+    option.chosen = int(found - option.choices.begin());
+    return true;
+}
+} // namespace
+
+float resolutionShare(const GraphicsOptions& options) {
+    for (const auto& option : options)
+        if (option.id == "resolution" && option.chosen > 0 && option.chosen < int(option.choices.size())) return float(std::atoi(option.choices[std::size_t(option.chosen)].c_str())) / 100.f;
+    return 0.f;
+}
+
 GraphicsOptions graphicsOptions(bool high) {
     if (high) return {{"shadows", "Schatten"}, {"lampshadows", "Lampenschatten"}, {"occlusion", "Umgebungsschatten"}, {"glow", "Lichtschein"},
                       {"rays", "Sonnenstrahlen"}, {"mood", "Dunst und Stimmung"}, {"outlines", "Konturen"}, {"smoothing", "Kantenglättung"},
-                      {"grass", "Gras"}, {"particles", "Partikel"}, {"automatic", "Automatisch anpassen"}};
+                      {"grass", "Gras"}, {"particles", "Partikel"}, {"automatic", "Automatisch anpassen"}, resolution()};
     return {{"shadows", "Schatten"}, {"ground", "Bodenstruktur"}, {"sky", "Himmel"}, {"haze", "Dunst"}, {"light", "Licht und Farbe"},
-            {"particles", "Partikel"},            {"automatic", "Automatisch anpassen"}};
+            {"particles", "Partikel"}, {"automatic", "Automatisch anpassen"}, resolution()};
 }
 
 bool isOn(const GraphicsOptions& options, const std::string& id) {
@@ -40,11 +57,12 @@ bool changeGraphics(GraphicsOptions& options, const std::string& text, std::stri
         const auto name = part.substr(0, equals), value = equals == std::string::npos ? std::string() : part.substr(equals + 1);
         bool found = false;
         for (auto& option : changed)
-            if ((name == "all" && option.id != simple) || option.id == name) { option.on = value == "on"; found = true; }
-        if (found && (value == "on" || value == "off")) continue;
+            if (!option.choices.empty()) { if (option.id == name) found = choose(option, value); }
+            else if ((name == "all" && option.id != simple) || option.id == name) found = value == "on" || value == "off", option.on = value == "on";
+        if (found) continue;
         error = "Unknown graphics option \"" + part + "\", known are all";
         for (const auto& option : options) error += ", " + option.id;
-        error += " with =on or =off";
+        error += " with =on or =off, resolution also with =auto, 100, 85, 75, 65, 50";
         return false;
     }
     options = std::move(changed);
@@ -54,7 +72,8 @@ bool changeGraphics(GraphicsOptions& options, const std::string& text, std::stri
 void loadGraphics(const std::filesystem::path& folder, bool high, GraphicsOptions& options) {
     const auto kept = read(folder / "graphics.cfg");
     for (auto& option : options)
-        if (const auto found = kept.find(prefix(high) + option.id); found != kept.end() && (found->second == "on" || found->second == "off"))
+        if (const auto found = kept.find(prefix(high) + option.id); !option.choices.empty()) { if (found != kept.end()) choose(option, found->second); }
+        else if (found != kept.end() && (found->second == "on" || found->second == "off"))
             option.on = found->second == "on";
 }
 
@@ -62,7 +81,7 @@ bool saveGraphics(const std::filesystem::path& folder, bool high, const Graphics
     std::error_code code;
     std::filesystem::create_directories(folder, code);
     auto kept = read(folder / "graphics.cfg");
-    for (const auto& option : options) kept[option.id == simple ? option.id : prefix(high) + option.id] = option.on ? "on" : "off";
+    for (const auto& option : options) kept[option.id == simple ? option.id : prefix(high) + option.id] = !option.choices.empty() ? option.choices[std::size_t(option.chosen)] : option.on ? "on" : "off";
     std::ofstream file(folder / "graphics.cfg", std::ios::trunc);
     for (const auto& [name, value] : kept) file << name << ' ' << value << '\n';
     return bool(file);

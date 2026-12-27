@@ -31,6 +31,21 @@ dem Menü zu sehen. Die Wahl steht in `graphics.cfg` neben den Spielständen, ge
 zeichnet die Schatten erst seltener und gröber, lässt sie dann weg, zuletzt die Wolken; die Grenze liegt bei etwa 28 Bildern je Sekunde. Wer es ausschaltet,
 bekommt genau, was er gewählt hat.
 
+**Auflösung** (`resolution`, beide Bilder): `auto`, `100`, `85`, `75`, `65` oder `50` Prozent des Fensters; das Menü nennt dazu die Pixel. Menü und
+Anzeigen bleiben immer scharf. Mit einem festen Wert zeichnet auch die Sparautomatik nicht gröber. Auf `auto` begrenzt der Player die Pixel selbst,
+geht aber nie unter 0,92 Millionen (etwa 1280 x 720), damit Figuren auf einem Retina-Bildschirm erkennbar bleiben.
+
+**Ruhiges Bild:** Das Spiel rechnet 60 Schritte je Sekunde, Bilder kommen in einem anderen Takt. Kamera und Figuren werden deshalb zwischen den
+letzten beiden Schritten gezeichnet (`StrategyCamera::between`), sonst zittert alles. Die Kantenglättung von „high“ kennt den Weg jeder Figur
+(`MeshEntry::moves` in FuhGlGraphics); ohne ihn verwischt sie Laufende und lässt den Boden hindurchscheinen. Der Held zeigt immer sein volles Detail.
+
+**Dungeons:** Boden, Wände und Schutt liegen in Kacheln von 8 m (`runtime::tiledMesh`). So zeichnet jede Lampe nur ihre Umgebung in ihre
+Schattenkarte statt sechsmal den ganzen Dungeon. Böden und Schutt werfen keinen Schatten, die Schattenkarten der Sonne entfallen unter Tage.
+Gemessen: Gruft 0,64 statt 3,7 Millionen Dreiecke je Bild für Lampenschatten, Drachenhöhle 0,45 statt 4,5 Millionen, bei gleichem Bild.
+
+**Schatten von außerhalb:** Ein Haus neben dem Bild kommt in die Schattenkarte, sobald sein Schatten ins Bild reicht (`scene::ShadowReach`).
+Seine Reichweite folgt dem Sonnenstand, höchstens 120 m.
+
 **Einfache Grafik (schneller)** steht auf der Seite „Grafik“, wenn das Spiel mit „high“ startet: an = „standard“, dieselbe Darstellung wie auf dem Raspberry Pi,
 in Adorf rund ein Fünftel der Rechenzeit. Gilt ab dem nächsten Ort, dem nächsten Laden oder Start (`simple` in `graphics.cfg`, `runtime::simpleGraphics`).
 

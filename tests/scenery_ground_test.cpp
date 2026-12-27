@@ -2,6 +2,7 @@
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgame/runtime/npc_agents.hpp>
 #include <fuhgame/runtime/scenery_ground.hpp>
+#include <fuhgame/runtime/spawn.hpp>
 
 #include <cmath>
 #include <iostream>
@@ -65,6 +66,32 @@ int main() {
         check(!collision.raycast(path[i - 1] + Vec3{0.f, 1.f, 0.f}, path[i] + Vec3{0.f, 1.f, 0.f}, hit), "no step through the wall");
     check(!npcs.grid().findPath({-6.f, 0.f, 0.f}, {0.f, 0.f, 0.f}, path) && npcs.grid().findPath({-6.f, 0.f, 0.f}, {0.f, 0.f, 0.f}, path, 200000, false, true) &&
               std::hypot(path.back().x, path.back().z) > 3.f && std::hypot(path.back().x, path.back().z) < 5.f, "clicked on the house: up to its wall");
+
+    // A tower that a module puts up while the game runs, and takes away again.
+    check(npcs.build({}, collision, error, {{-24.f, 0.f, 0.f}, {10.f, 0.f, 0.f}}), "a longer grid");
+    entity::Registry registry;
+    const auto tower = registry.create();
+    registry.emplace<runtime::Prop>(tower, runtime::Prop{"hill", "house"});
+    registry.emplace<runtime::Prop>(registry.create(), runtime::Prop{"hill#light", "bush"});
+    runtime::SolidProps props;
+    const runtime::SolidProps::Locate locate = [](const std::string& id, Vec3& at, float& yaw) { at = {-15.f, 0.f, 0.f}; yaw = 0.785f; return id == "hill"; };
+    const auto across = [&] { // straight or around it
+        if (!npcs.grid().findPath({-22.f, 0.f, 0.f}, {-9.f, 0.f, 0.f}, path)) return false;
+        float way = 0.f;
+        for (std::size_t i = 1; i < path.size(); ++i) way += std::hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z);
+        return way < 13.6f;
+    };
+    int x = 0, z = 0;
+    check(across(), "free at first");
+    props.update(registry, npcs, locate, find);
+    check(props.count() == 1 && !across() && npcs.grid().forbidden({-15.f + 3.f * 0.7071f, 0.f, -3.f * 0.7071f}, true) == npcs.grid().forbidden({-15.f - 3.f * 0.7071f, 0.f, 3.f * 0.7071f}, true), "its walls close the way");
+    check(npcs.grid().cellAt({-15.f + 2.1f, 0.f, 2.1f}, x, z) && !npcs.grid().walkable(x, z, true) && npcs.grid().cellAt({-15.f + 3.3f, 0.f, 3.3f}, x, z) && npcs.grid().walkable(x, z), "turned like the placement");
+    const auto revision = npcs.grid().revision();
+    props.update(registry, npcs, locate, find);
+    check(npcs.grid().revision() == revision, "nothing to do while nothing changes");
+    registry.destroy(tower);
+    props.update(registry, npcs, locate, find);
+    check(across(), "gone, the way is free");
 
     // Placements go onto the ground when they are near it, others keep their height.
     project::LevelDocument level;

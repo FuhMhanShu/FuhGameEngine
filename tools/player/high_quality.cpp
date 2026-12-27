@@ -80,10 +80,11 @@ void HighQuality::setOptions(const runtime::GraphicsOptions& options) {
     options_ = options;
     if (!on("automatic")) fluency_ = Fluency(); // starts anew when it is switched on again
     applyOptions();
+    applyScale();
 }
 
 void HighQuality::applyOptions() {
-    renderer_.setEffectEnabled(Effect::CsmShadows, on("shadows"));
+    renderer_.setEffectEnabled(Effect::CsmShadows, on("shadows") && !underground_);
     if (on("lampshadows") && savings_ < 4) renderer_.enableLampShadows(lampShadows_, 256); else renderer_.disableLampShadows();
     renderer_.setEffectEnabled(Effect::Hbao, on("occlusion") && savings_ < 4);
     renderer_.contactShadowsEnabled = on("shadows") && savings_ < 2;
@@ -94,7 +95,7 @@ void HighQuality::applyOptions() {
     renderer_.comicPlantInk = on("outlines") ? 0.2f * comic_ : 0.f;
 }
 
-void HighQuality::applyScale() { renderer_.setRenderScale(planScale_ * pixelScale(width_, height_, pixelLimit_)); }
+void HighQuality::applyScale() { if (width_ > 0 && height_ > 0) renderer_.setRenderScale(drawScale(width_, height_, pixelLimit_, planScale_, runtime::resolutionShare(options_))); }
 
 bool HighQuality::keepFluent(double now) {
     if (!on("automatic")) return false;
@@ -186,6 +187,7 @@ void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuf
         m.mistColor = (day * (1.f - m.golden) + evening * m.golden) * (1.f - dark) + moon * dark;
         mood_.setView(view.camera->viewProj(float(width_) / float(height_)), view.camera->eye(), width_, height_);
     }
+    renderer_.setMovers(&frame.movers);
     renderer_.render(view, &frame.materialIds, &frame.castShadow, &frame.particleSystems, nullptr, nullptr, nullptr, nullptr,
                      &frame.subsurface, weather_);
     if (target) {

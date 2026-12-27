@@ -14,7 +14,10 @@ struct GraphicsOption {
     std::string id;    ///< for files and the command line, e.g. "shadows"
     std::string label; ///< in the menu
     bool on = true;
-    bool operator==(const GraphicsOption& o) const noexcept { return id == o.id && on == o.on; }
+    std::vector<std::string> choices = {}; ///< more than on and off, as kept in files ("auto", "75"); empty = a switch
+    int chosen = 0;
+    std::string detail = {};               ///< shown behind the choice, e.g. "2160 x 1350"
+    bool operator==(const GraphicsOption& o) const noexcept { return id == o.id && on == o.on && chosen == o.chosen; }
 };
 using GraphicsOptions = std::vector<GraphicsOption>;
 
@@ -22,7 +25,10 @@ using GraphicsOptions = std::vector<GraphicsOption>;
 GraphicsOptions graphicsOptions(bool high);
 bool isOn(const GraphicsOptions& options, const std::string& id); ///< false for an unknown id
 
-/// Changes options by a text such as "shadows=off,haze=on" or "all=off". Unknown names fail and change nothing.
+/// Sides of the picture as a share of the window: 1 = every pixel, 0 = "auto", the player decides.
+float resolutionShare(const GraphicsOptions& options);
+
+/// Changes options by a text such as "shadows=off,haze=on,resolution=75" or "all=off". Unknown names fail and change nothing.
 bool changeGraphics(GraphicsOptions& options, const std::string& text, std::string& error);
 
 /// graphics.cfg beside the save games. Each renderer keeps its own choice; unknown lines of other versions stay.
