@@ -1093,13 +1093,15 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (id == "engine.follow") followHero = !followHero;
         else registry.emplace<runtime::Command>(registry.create(), runtime::Command{"hud." + id});
     };
-    const auto clickHud = [&](double x, double y) { // window coordinates
+    std::string shownItem; ///< --pick tip:ID: the mouse of a test rests on this
+    const auto clickHud = [&](double x, double y, bool second = false) { // window coordinates; `second`: the right button, only for items of an inventory
         if (!nativeModules.hud() || window.width() <= 0 || window.height() <= 0) return false;
         const auto layout = hud::layoutGameHud(*nativeModules.hud(), hudRenderer.font(), window.framebufferWidth(), window.framebufferHeight());
         const float px = float(x) * float(window.framebufferWidth()) / float(window.width()), py = float(y) * float(window.framebufferHeight()) / float(window.height());
+        if (second && !hud::hudItemAt(*nativeModules.hud(), layout, px, py)) return bool(nativeModules.hud()->inventory);
         const auto* button = hud::hudButtonAt(*nativeModules.hud(), layout, px, py);
         if (button && playAudio.game()) playAudio.game()->play(button->enabled ? "ui.click" : "ui.denied");
-        if (button && button->enabled) pressHud(std::string(button->id));
+        if (button && button->enabled) pressHud(std::string(button->id) + (second ? ".alt" : ""));
         return hud::hudCovers(*nativeModules.hud(), layout, px, py);
     };
     const auto menuScale = [&] { return std::max(1.f, float(window.framebufferHeight()) / 540.f); };
@@ -1124,6 +1126,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     });
     window.setMouseButtonCallback([&](fuhgl::MouseButton button, fuhgl::Action action) {
         if (!menu.open()) {
+            if (button == fuhgl::MouseButton::Right && action == fuhgl::Action::Press && clickHud(cursorX, cursorY, true)) return;
             if (button == fuhgl::MouseButton::Right) turning = action != fuhgl::Action::Release;
             if (button == fuhgl::MouseButton::Left && action == fuhgl::Action::Release) {
                 heldFor = -1.0;
@@ -2216,12 +2219,15 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     continue;
                 }
                 if (wanted.rfind("hud:", 0) == 0) { // hud:ID presses a button of the drawn HUD
-                    const auto* button = nativeModules.hud() ? hud::hudButton(*nativeModules.hud(), wanted.substr(4)) : nullptr;
+                    auto id = wanted.substr(4);
+                    if (id.size() > 4 && id.compare(id.size() - 4, 4, ".alt") == 0) id.resize(id.size() - 4); // the right button on an item
+                    const auto* button = nativeModules.hud() ? hud::hudButton(*nativeModules.hud(), id) : nullptr;
                     std::cout << "HUD button " << wanted.substr(4) << ": " << (!button ? "not there" : button->enabled ? "pressed" : "disabled") << '\n';
                     if (button && button->enabled) pressHud(wanted.substr(4));
                     for (int tick = 0; tick < 3 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
                     continue;
                 }
+                if (wanted.rfind("tip:", 0) == 0) { shownItem = wanted.substr(4); continue; } // tip:ID rests the mouse on an item, for its card
                 if (wanted.rfind("look:", 0) == 0) { // look:ID:METRES or look:X/Z:METRES moves the strategy camera
                     const auto colon = wanted.rfind(':');
                     const auto where = wanted.substr(5, colon > 5 ? colon - 5 : 0);
@@ -2541,7 +2547,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     }
                 }
                 hudRenderer.drawNumbers(numbers, drawn.style, width, height);
-                hudRenderer.draw(drawn, content, width, height, double(ticks) / 60.0, once ? -1.f : float(cursorX) * sx, once ? -1.f : float(cursorY) * sy);
+                float overX = once ? -1.f : float(cursorX) * sx, overY = once ? -1.f : float(cursorY) * sy;
+                if (!shownItem.empty()) hud::hudPlaceOf(drawn, hud::layoutGameHud(drawn, hudRenderer.font(), width, height), shownItem, overX, overY);
+                hudRenderer.draw(drawn, content, width, height, double(ticks) / 60.0, overX, overY);
             } else {
             content.lines.insert(content.lines.end(), nativeModules.hudLines().begin(), nativeModules.hudLines().end());
             if (high && !once) content.lines.push_back("Bild: " + std::to_string(int(lastFrameMs + 0.5)) + " ms");

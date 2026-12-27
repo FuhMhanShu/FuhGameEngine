@@ -172,8 +172,58 @@ struct HudBoard {
     std::vector<HudButton> buttons;   ///< at the bottom right, one per row, at most 4
 };
 
+/// The card beside something the mouse rests on: what it is, what it would replace and what changes.
+struct HudTip {
+    struct Line {
+        std::string label, value;     ///< "Schaden", "+12 %"
+        int verdict = 0;              ///< 1 = good (green, arrow up), -1 = bad (red, arrow down), 0 = neutral
+    };
+    struct Change {
+        std::string label, before, after, by; ///< "Leben", "60", "74", "+14"
+        int verdict = 0;                      ///< as above
+        float from = 0.f, to = 0.f;           ///< 0..1: two lengths of the same bar, the part between them in green or red
+    };
+    struct Card {
+        std::string head, picture, title, kind; ///< "Angelegt", picture, name, "Seltene Waffe"
+        std::optional<fuhgl::math::Vec3> tint = std::nullopt;
+        std::vector<Line> lines;      ///< at most 9
+        std::string text;             ///< wrapped, small, e.g. a story or an effect
+    };
+    Card card;
+    std::optional<Card> other;        ///< drawn left of `card`, e.g. what is worn now
+    std::string heading;              ///< above the changes
+    std::vector<Change> changes;      ///< at most 12
+    std::string summary, hint;        ///< a coloured strip and a small last line
+    int verdict = 0;                  ///< colour of the strip
+};
+
+/// A bag in cells beside a figure with places for what it wears. The game decides what a click means:
+/// `Command{"hud.<id>"}` for the left button, `Command{"hud.<id>.alt"}` for the right one.
+struct HudInventory {
+    struct Item {
+        HudButton button;             ///< `tint`: how rare it is, `badge`: small number, `chosen`: a frame, e.g. just found
+        int x = 0, y = 0, w = 1, h = 1; ///< cells; ignored in a slot
+        int verdict = 0;              ///< an arrow in the corner: better or worse than what is worn
+        HudTip tip;
+    };
+    struct Slot {
+        std::string picture, title;   ///< faint picture and name while it is empty
+        float x = 0.f, y = 0.f, w = 0.2f, h = 0.2f; ///< on the figure's ground, 0..1 from the top left
+        std::optional<Item> item;
+    };
+    struct Total { std::string picture, label, value; };
+    std::string title, slotsTitle, bagTitle, text; ///< `text`: one line below the bag, e.g. how to use it
+    std::string figure;               ///< large picture behind the slots, may be empty
+    std::vector<Slot> slots;
+    int columns = 10, rows = 6;       ///< at most 14 x 10
+    std::vector<Item> items;
+    std::vector<Total> totals;        ///< at most 12, in two columns below the bag
+    std::vector<HudButton> buttons;   ///< at the bottom right, at most 4 in one row
+};
+
 struct GameHud {
     std::optional<HudBoard> board;   ///< covers everything else
+    std::optional<HudInventory> inventory; ///< covers everything but `board`
     std::vector<HudStock> stocks;    ///< top left
     std::vector<HudStock> counters;  ///< top right
     std::optional<HudClock> clock;   ///< top middle
@@ -202,11 +252,23 @@ struct GameHudLayout {
     HudRect clock, info, details, guide;
     HudRect board, boardPicture, boardSide;  ///< with GameHud::board only these and the next two count
     std::vector<HudRect> boardMarks, boardButtons;
+    HudRect inventory, inventoryFigure, inventoryBag, inventoryTotals; ///< with GameHud::inventory only these and the next three count
+    std::vector<HudRect> inventorySlots, inventoryItems, inventoryButtons;
     float notesBottom = 0.f, notesMiddle = 0.f;
 };
 GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, int height);
 /// The button under a pixel, nullptr when there is none.
 const HudButton* hudButtonAt(const GameHud& hud, const GameHudLayout& layout, float x, float y);
+/// The item of the inventory under a pixel with its rectangle, nullptr when there is none.
+const HudInventory::Item* hudItemAt(const GameHud& hud, const GameHudLayout& layout, float x, float y, HudRect* where = nullptr);
+/// Where the card of an item goes: beside it, always inside the window. The rest is laid out from the top.
+struct HudTipLayout {
+    HudRect all, card, other, changes, summary;
+    float scale = 1.f;
+};
+HudTipLayout layoutHudTip(const HudTip& tip, const HudFont& font, const HudRect& beside, float scale, int width, int height);
+/// The middle of a button or item, for tests and keyboards; false when it is not shown.
+bool hudPlaceOf(const GameHud& hud, const GameHudLayout& layout, const std::string& id, float& x, float& y);
 /// Any part of the HUD: a click there does not reach the world.
 bool hudCovers(const GameHud& hud, const GameHudLayout& layout, float x, float y);
 const HudButton* hudButton(const GameHud& hud, const std::string& id);

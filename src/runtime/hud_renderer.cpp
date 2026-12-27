@@ -43,7 +43,7 @@ struct HudRenderer::Impl {
         const auto found = slots.find(name);
         if (found == slots.end()) return;
         const float px = float(found->second % perRow * cell), py = float(picturesTop + found->second / perRow * cell);
-        batch.fillRect({x, y, size, size}, {1.f, 1.f, 1.f, alpha}, &sheet, uv(px, py, float(cell), float(cell)));
+        batch.fillRect({x, y, size, size}, {1.f, 1.f, 1.f, alpha}, &sheet, uv(px + 2.f, py + 2.f, float(cell) - 4.f, float(cell) - 4.f)); // nothing of the neighbours
     }
     void letters(const std::string& text, float x, float y, float size, const Vec4& colour) {
         const float k = size / float(font.em);
@@ -191,6 +191,145 @@ struct HudRenderer::Impl {
         for (std::size_t i = 0; i < at.boardButtons.size(); ++i) wide(board.buttons[i], at.boardButtons[i], hover == &board.buttons[i] && board.buttons[i].enabled, accent, 14.f);
         look.opacity = solid;
     }
+    Vec4 judged(int verdict) const { return verdict > 0 ? look.good : verdict < 0 ? look.danger : faded(look.text, .6f); }
+    void arrow(int verdict, float x, float y, float size) { picture(verdict > 0 ? "engine.better" : verdict < 0 ? "engine.worse" : "engine.same", x, y, size); }
+    /// Paper of one item: name in the colour of its rarity, its lines, a word about it.
+    void paper(const hud::HudTip::Card& card, const HudRect& r) {
+        const float k = s;
+        panel(r, look.panel, 9.f);
+        const Vec4 tint = card.tint ? Vec4{card.tint->x, card.tint->y, card.tint->z, 1.f} : look.edge;
+        area(r.x + 5.f * k, r.y + 5.f * k, r.w - 10.f * k, 48.f * k, faded(tint, .30f), 6.f * k * look.corners);
+        area(r.x + 5.f * k, r.y + 52.f * k, r.w - 10.f * k, 2.2f * k, tint, 1.f * k);
+        picture(card.picture, r.x + 7.f * k, r.y + 7.f * k, 44.f * k);
+        const float x = r.x + 55.f * k, room = r.w - 62.f * k;
+        text(card.head, x, r.y + 5.5f * k, 9.f * k, faded(look.text, .75f));
+        float size = 14.f;
+        while (size > 8.5f && font.textWidth(card.title, size * k) > room) size -= .5f;
+        text(card.title, x, r.y + 16.f * k, size * k, look.text);
+        size = 9.5f;
+        while (size > 6.5f && font.textWidth(card.kind, size * k) > room) size -= .5f;
+        text(card.kind, x, r.y + 35.f * k, size * k, faded(look.text, .85f));
+        float y = r.y + 57.f * k;
+        for (std::size_t i = 0; i < std::min<std::size_t>(card.lines.size(), 9); ++i, y += 15.f * k) {
+            const auto& line = card.lines[i];
+            text(line.label, r.x + 10.f * k, y, 11.f * k, look.text);
+            text(line.value, r.x + r.w - 10.f * k - font.textWidth(line.value, 11.5f * k), y - .3f * k, 11.5f * k, line.verdict == 0 ? look.text : judged(line.verdict));
+        }
+        if (card.text.empty()) return;
+        y += 4.f * k;
+        const auto lines = font.wrap(card.text, 10.f * k, r.w - 18.f * k);
+        for (std::size_t i = 0; i < std::min<std::size_t>(lines.size(), 6); ++i, y += 13.f * k) text(lines[i], r.x + 10.f * k, y, 10.f * k, faded(look.text, .8f));
+    }
+    void tip(const hud::HudTip& tip, const HudRect& beside, int width, int height) {
+        const auto at = hud::layoutHudTip(tip, font, beside, s, width, height);
+        const float before = s, solid = look.opacity;
+        s = at.scale;
+        look.opacity = 1.f;
+        const float k = s;
+        const bool sheet = !tip.changes.empty() || !tip.summary.empty();
+        if (tip.other) paper(*tip.other, {at.other.x, at.other.y, at.other.w, at.other.h - (sheet ? 6.f * k : 0.f)});
+        paper(tip.card, {at.card.x, at.card.y, at.card.w, at.card.h - (sheet ? 6.f * k : 0.f)});
+        if (sheet) {
+            const HudRect below{at.changes.x, at.changes.y, at.all.w, at.all.y + at.all.h - at.changes.y};
+            panel(below, look.panel, 9.f);
+            float y = below.y + 4.f * k;
+            if (!tip.changes.empty()) {
+                text(tip.heading, below.x + 10.f * k, y, 11.5f * k, faded(look.text, .85f));
+                y += 19.f * k;
+            }
+            for (std::size_t i = 0; i < std::min<std::size_t>(tip.changes.size(), 12); ++i, y += 21.f * k) {
+                const auto& c = tip.changes[i];
+                const Vec4 colour = judged(c.verdict);
+                if (c.verdict != 0) area(below.x + 5.f * k, y - .5f * k, below.w - 10.f * k, 19.5f * k, faded(colour, .16f), 5.f * k * look.corners);
+                arrow(c.verdict, below.x + 8.f * k, y + 1.f * k, 17.f * k);
+                float label = 12.f;
+                while (label > 8.f && font.textWidth(c.label, label * k) > 118.f * k) label -= .5f;
+                text(c.label, below.x + 29.f * k, y + (1.f + (12.f - label) * .6f) * k, label * k, look.text);
+                const float right = below.x + below.w - 10.f * k;
+                text(c.by, right - font.textWidth(c.by, 13.f * k), y + .2f * k, 13.f * k, colour);
+                if (c.before.empty() && c.after.empty()) continue; // gained or lost as a whole
+                // The same scale before and after: the coloured part is what one wins or loses.
+                const float bx = below.x + 154.f * k, bw = 116.f * k, by = y + 6.f * k, bh = 8.f * k, less = std::clamp(std::min(c.from, c.to), 0.f, 1.f), more = std::clamp(std::max(c.from, c.to), 0.f, 1.f);
+                area(bx - k, by - k, bw + 2.f * k, bh + 2.f * k, look.edge, 3.f * k);
+                area(bx, by, bw, bh, faded(look.outline, .55f), 2.f * k);
+                if (less > .01f) area(bx, by, bw * less, bh, {.62f, .62f, .62f, 1.f}, 2.f * k);
+                if (more - less > .004f) area(bx + bw * less, by, std::max(2.f * k, bw * (more - less)), bh, colour, 1.f * k);
+                const std::string both = c.before + "  >  " + c.after;
+                text(both, right - 62.f * k - font.textWidth(both, 10.5f * k), y + 2.f * k, 10.5f * k, look.text);
+            }
+            if (!tip.summary.empty()) {
+                const auto& r = at.summary;
+                area(r.x + 5.f * k, r.y + 1.f * k, r.w - 10.f * k, 22.f * k, tip.verdict == 0 ? faded(look.edge, .8f) : judged(tip.verdict), 6.f * k * look.corners);
+                centred(tip.summary, r.x + r.w * .5f, r.y + 2.f * k, 13.f * k, look.light, 1.1f * k);
+            }
+            if (!tip.hint.empty()) centred(tip.hint, below.x + below.w * .5f, below.y + below.h - 17.f * k, 9.5f * k, faded(look.text, .75f));
+        } else if (!tip.hint.empty()) centred(tip.hint, at.all.x + at.all.w * .5f, at.all.y + at.all.h - 16.f * k, 9.5f * k, faded(look.text, .75f));
+        look.opacity = solid;
+        s = before;
+    }
+    void item(const hud::HudInventory::Item& item, const HudRect& r, bool hover, const Vec3& accent) {
+        const Vec4 tint = item.button.tint ? Vec4{item.button.tint->x, item.button.tint->y, item.button.tint->z, 1.f} : look.edge;
+        const float in = 1.5f * s, round = 5.f * s * look.corners;
+        area(r.x + in, r.y + in, r.w - 2.f * in, r.h - 2.f * in, hover ? look.light : item.button.chosen ? Vec4{accent.x, accent.y, accent.z, 1.f} : tint, round);
+        area(r.x + in + 2.f * s, r.y + in + 2.f * s, r.w - 2.f * in - 4.f * s, r.h - 2.f * in - 4.f * s, look.panel, std::max(0.f, round - 2.f * s));
+        area(r.x + in + 2.f * s, r.y + in + 2.f * s, r.w - 2.f * in - 4.f * s, r.h - 2.f * in - 4.f * s, faded(tint, hover ? .62f : .42f), std::max(0.f, round - 2.f * s));
+        const float shown = std::min(std::min(r.w, r.h) - 7.f * s, 76.f * s);
+        picture(item.button.picture, r.x + (r.w - shown) * .5f, r.y + (r.h - shown) * .5f, shown, item.button.enabled ? 1.f : .5f);
+        if (item.verdict != 0) arrow(item.verdict, r.x + r.w - 18.f * s, r.y + r.h - 18.f * s, 15.f * s);
+        if (!item.button.badge.empty()) text(item.button.badge, r.x + 5.f * s, r.y + 2.f * s, 10.f * s, look.light, 1.f * s);
+    }
+    void inventory(const hud::HudInventory& bag, const hud::GameHudLayout& at, const Vec3& accent, const HudButton* hover, float hoverX, float hoverY, const hud::GameHud& hud, int width, int height) {
+        area(0.f, 0.f, float(width), float(height), faded(look.outline, .45f), 0.f);
+        const float solid = look.opacity;
+        look.opacity = 1.f;
+        panel(at.inventory, look.panel, 14.f);
+        text(bag.title, at.inventory.x + 16.f * s, at.inventory.y + 5.f * s, 20.f * s, look.text);
+        const auto& doll = at.inventoryFigure;
+        text(bag.slotsTitle, doll.x + 2.f * s, doll.y - 19.f * s, 12.f * s, faded(look.text, .8f));
+        area(doll.x, doll.y, doll.w, doll.h, look.edge, 9.f * s * look.corners);
+        area(doll.x + 1.5f * s, doll.y + 1.5f * s, doll.w - 3.f * s, doll.h - 3.f * s, look.bubble, 8.f * s * look.corners);
+        if (const auto found = large.find(bag.figure); found != large.end()) {
+            const float w = float(found->second->width()), h = float(found->second->height()), edge = 3.f * s, room = doll.w - 2.f * edge, tall = doll.h - 2.f * edge;
+            const float fill = std::max(room / w, tall / h), u = room / (w * fill), v = tall / (h * fill); // covers the ground, cut evenly
+            batch.fillRect({doll.x + edge, doll.y + edge, room, tall}, {1.f, 1.f, 1.f, 1.f}, found->second.get(), {(1.f - u) * .5f, (1.f - v) * .5f, u, v}, 6.f * s * look.corners);
+        } else if (slots.count(bag.figure)) picture(bag.figure, doll.x + (doll.w - 210.f * s) * .5f, doll.y + (doll.h - 210.f * s) * .5f, 210.f * s, .28f);
+        for (std::size_t i = 0; i < std::min(bag.slots.size(), at.inventorySlots.size()); ++i) {
+            const auto& slot = bag.slots[i];
+            const auto& r = at.inventorySlots[i];
+            area(r.x - s, r.y - s, r.w + 2.f * s, r.h + 2.f * s, look.edge, 6.f * s * look.corners);
+            area(r.x, r.y, r.w, r.h, look.panel, 5.f * s * look.corners);
+            area(r.x, r.y, r.w, r.h, faded(look.outline, .16f), 5.f * s * look.corners);
+            if (slot.item) { item(*slot.item, r, hover == &slot.item->button, accent); continue; }
+            const float size = std::min(r.w, r.h) - 14.f * s;
+            picture(slot.picture, r.x + (r.w - size) * .5f, r.y + (r.h - size) * .5f - 4.f * s, size, .22f);
+            centred(slot.title, r.x + r.w * .5f, r.y + r.h - 14.f * s, 9.f * s, faded(look.text, .7f));
+        }
+        const auto& grid = at.inventoryBag;
+        text(bag.bagTitle, grid.x + 2.f * s, grid.y - 19.f * s, 12.f * s, faded(look.text, .8f));
+        const int columns = std::clamp(bag.columns, 1, 14), rows = std::clamp(bag.rows, 1, 10);
+        const float cellSize = grid.w / float(columns);
+        area(grid.x - 1.5f * s, grid.y - 1.5f * s, grid.w + 3.f * s, grid.h + 3.f * s, look.edge, 4.f * s * look.corners);
+        for (int row = 0; row < rows; ++row)
+            for (int column = 0; column < columns; ++column) {
+                const float x = grid.x + cellSize * float(column) + .6f * s, y = grid.y + cellSize * float(row) + .6f * s, side = cellSize - 1.2f * s;
+                area(x, y, side, side, look.panel, 2.f * s);
+                area(x, y, side, side, faded(look.outline, (row + column) % 2 ? .20f : .15f), 2.f * s);
+            }
+        for (std::size_t i = 0; i < std::min(bag.items.size(), at.inventoryItems.size()); ++i) item(bag.items[i], at.inventoryItems[i], hover == &bag.items[i].button, accent);
+        if (!bag.text.empty()) text(bag.text, grid.x + 2.f * s, grid.y + grid.h + 4.f * s, 10.5f * s, faded(look.text, .85f));
+        const auto& sums = at.inventoryTotals;
+        for (std::size_t i = 0; i < std::min<std::size_t>(bag.totals.size(), 12); ++i) {
+            const auto& total = bag.totals[i];
+            const float half = sums.w * .5f, x = sums.x + (i % 2 ? half + 6.f * s : 0.f), y = sums.y + 2.f * s + 17.f * s * float(i / 2), end = x + half - 10.f * s;
+            picture(total.picture, x, y, 16.f * s);
+            text(total.label, x + 19.f * s, y + .5f * s, 11.f * s, look.text);
+            text(total.value, end - font.textWidth(total.value, 12.f * s), y, 12.f * s, look.text);
+        }
+        for (std::size_t i = 0; i < at.inventoryButtons.size(); ++i) wide(bag.buttons[i], at.inventoryButtons[i], hover == &bag.buttons[i] && bag.buttons[i].enabled, accent, 12.5f);
+        HudRect beside;
+        if (const auto* over = hud::hudItemAt(hud, at, hoverX, hoverY, &beside); over && !over->tip.card.title.empty()) tip(over->tip, beside, width, height);
+        look.opacity = solid;
+    }
     void card(const HudButton& button, HudRect r, bool hover, const Vec3& accent) {
         if (hover && button.enabled) r.y -= 2.f * s;
         panel(r, buttonFill(button, hover, accent), 7.f);
@@ -226,8 +365,15 @@ HudRenderer::~HudRenderer() = default;
 
 const hud::HudFont& HudRenderer::font() const { return impl_->font; }
 
-bool HudRenderer::create(const std::vector<hud::HudPicture>& pictures, hud::HudFont wanted) {
+bool HudRenderer::create(const std::vector<hud::HudPicture>& wantedPictures, hud::HudFont wanted) {
     auto& im = *impl_;
+    auto pictures = wantedPictures; // and the engine's own signs for better, worse and the same
+    const auto sign = [&](const char* name, const std::vector<hud::HudPainter::Point>& points, hud::HudPainter::Colour colour) {
+        if (std::none_of(pictures.begin(), pictures.end(), [&](const auto& picture) { return picture.name == name; })) pictures.push_back(hud::HudPainter(64, .06f).polygon(points, colour, .02f).picture(name));
+    };
+    sign("engine.better", {{.5f, .08f}, {.92f, .52f}, {.68f, .52f}, {.68f, .92f}, {.32f, .92f}, {.32f, .52f}, {.08f, .52f}}, {.30f, .78f, .26f});
+    sign("engine.worse", {{.5f, .92f}, {.92f, .48f}, {.68f, .48f}, {.68f, .08f}, {.32f, .08f}, {.32f, .48f}, {.08f, .48f}}, {.90f, .24f, .18f});
+    sign("engine.same", {{.14f, .40f}, {.86f, .40f}, {.86f, .60f}, {.14f, .60f}}, {.62f, .62f, .62f});
     if (!im.batch.isCreated() && !im.batch.create(6000)) return false;
     im.font = wanted.valid() ? std::move(wanted) : hud::pixelHudFont();
     const auto& font = im.font;
@@ -295,6 +441,11 @@ void HudRenderer::draw(const hud::GameHud& hud, const HudContent& rules, int wid
     im.batch.begin(width, height, 1.f);
     if (hud.board && rules.banner.empty()) {
         im.board(*hud.board, at, hud.accent, hover, width, height);
+        im.batch.end();
+        return;
+    }
+    if (hud.inventory && rules.banner.empty()) {
+        im.inventory(*hud.inventory, at, hud.accent, hover, hoverX, hoverY, hud, width, height);
         im.batch.end();
         return;
     }
