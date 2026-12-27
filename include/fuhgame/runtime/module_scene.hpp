@@ -39,6 +39,7 @@ struct ModelVisual {
     fuhgl::math::Vec3 position{};
     float yaw = 0.f;       ///< radians; 0 looks along -Z
     float pitch = 0.f;     ///< radians upwards, for projectiles and rolling bodies
+    fuhgl::math::Vec3 scale{1.f, 1.f, 1.f};
     Clip clip = Clip::Frame;
     std::size_t frame = 0;
     float progress = 0.f;
@@ -80,8 +81,8 @@ public:
     const std::vector<std::string>& problems() const noexcept { return problems_; }
 
 private:
-    struct Figure { std::string model, death, strike; fuhgl::math::Vec3 feet{}; float walked = 0.f, struck = 0.f; };
-    struct Remains { ModelVisual visual; float time = 0.f, play = 1.f, stay = 1.f; };
+    struct Figure { std::string model, death, strike; fuhgl::math::Vec3 feet{}; float walked = 0.f, struck = 0.f; Leave leave; };
+    struct Remains { ModelVisual visual; float time = 0.f, play = 1.f, stay = 1.f; Leave leave; };
     struct Turret { float yaw = 0.f, time = 0.f; };
     void problem(std::string text);
     void applySpawns(entity::Registry& registry, NpcAgents& npcs, GameLogic& logic, const ModuleAnchors& anchors,

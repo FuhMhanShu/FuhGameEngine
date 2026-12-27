@@ -30,6 +30,13 @@ struct PickTarget {
     bool active = true; ///< false: clicks go past it to the ground, no disc
 };
 
+/// One piece of a line, see Siting::piece in siting.hpp.
+struct SitePiece {
+    fuhgl::math::Vec3 at;
+    float turn = 0.f; ///< degrees
+    bool fits = false;
+};
+
 /// Result of a left click; `id` is empty when nothing was hit. The module destroys it.
 struct Picked {
     std::string id;
@@ -38,6 +45,7 @@ struct Picked {
     bool ground = false;        ///< the ground at `at` was hit
     fuhgl::math::Vec3 at{};
     bool fits = false;          ///< with a `Siting` (siting.hpp): what it looks for can stand at `at`
+    std::vector<SitePiece> pieces; ///< of a line
 };
 
 /// Perspective camera above a focus point, independent of the player figure.
@@ -48,7 +56,9 @@ public:
     void setAngles(float tilt, float turn, float fov) noexcept;
     /// Move the focus on the ground; `right` and `forward` in metres as seen on screen.
     void pan(float right, float forward) noexcept;
-    void zoom(float steps) noexcept;    ///< positive = closer
+    void zoom(float steps) noexcept;    ///< positive = closer; update() glides there
+    /// Steering by keys, -1..1 each: starts and stops softly, a second at any frame rate is the same way. Call it once per picture.
+    void drive(float right, float forward, float turn, float seconds) noexcept;
     void rotate(float radians) noexcept;
     void tilt(float radians) noexcept;  ///< positive = steeper
     /// Glides between the chosen tilt and a steep view of the map.
@@ -82,7 +92,8 @@ public:
 
 private:
     fuhgl::math::Vec3 focus_{};
-    float distance_ = 40.f;
+    float distance_ = 40.f, wanted_ = 40.f; // shown, chosen
+    float driving_[3] = {};                 // right, forward, turn: how fast, -1..1
     float yaw_ = 0.f;
     float tilt_ = 0.9599311f; // 55 degrees
     float fov_ = 0.7853982f;  // 45 degrees

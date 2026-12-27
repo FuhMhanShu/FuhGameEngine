@@ -6,6 +6,7 @@
 #include <fuhgame/entity/registry.hpp>
 #include <fuhgame/runtime/module_scene.hpp>
 #include <fuhgame/runtime/npc_agents.hpp>
+#include <fuhgame/runtime/strategy_view.hpp>
 
 #include <functional>
 #include <map>
@@ -35,7 +36,16 @@ struct Siting {
     float range = 0.f;                ///< > 0: a ring of this radius on the ground, e.g. how far a tower shoots
     float apart = 1.f;                ///< metres kept free to the discs of all `PickTarget`s
     std::vector<std::pair<std::string, float>> away; ///< not this close (metres) to these placements, e.g. where enemies appear
+    /// Lines, e.g. walls: > 0 is the length of one piece along its X axis. The module sets `started` and `from` after the
+    /// first click, then the pieces run from there to the mouse and the next click reports them all. Holding the button and dragging does the same.
+    float piece = 0.f;
+    int most = 12;                    ///< longest line in pieces
+    float slack = 1.1f;               ///< metres at both ends of a piece that may touch other things: corners, house walls
+    float snap = 2.f;                 ///< ends stick to the ends of long `Obstacle`s this close
+    bool started = false;
+    fuhgl::math::Vec3 from;
     // Set by the host:
+    std::vector<SitePiece> pieces;    ///< of the line; `at` is its end
     bool over = false;                ///< the mouse is on the ground
     bool fits = false;
     fuhgl::math::Vec3 at;
@@ -56,5 +66,15 @@ bool siteFits(const NavGrid& grid, fuhgl::math::Vec3& at, const Siting& siting);
 
 /// Collision of the whole body, call it after siteFits(): nothing solid between the ground and `height`, and open sky above.
 bool siteClear(const physics::CollisionWorld& collision, fuhgl::math::Vec3 at, const Siting& siting);
+
+/// Pieces from `from` towards `to`: the last one ends at `to` (they overlap a little), at least one whole piece, at most `siting.most`.
+/// `to` becomes the real end. Heights and `fits` stay for the host.
+std::vector<SitePiece> linePieces(fuhgl::math::Vec3 from, fuhgl::math::Vec3& to, const Siting& siting);
+
+/// siteFits() and siteClear() for a piece: without its `slack` ends, at the height of the ground in its middle, so that it can lean on a slope.
+bool pieceFits(const NavGrid& grid, const physics::CollisionWorld& collision, SitePiece& piece, const Siting& siting);
+
+/// Metres on the ground from a point to the middle line of a piece.
+float pieceDistance(const SitePiece& piece, const Siting& siting, fuhgl::math::Vec3 point);
 
 } // namespace fuhgame::runtime

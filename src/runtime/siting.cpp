@@ -66,4 +66,43 @@ bool siteClear(const physics::CollisionWorld& collision, fuhgl::math::Vec3 at, c
     return true;
 }
 
+std::vector<SitePiece> linePieces(fuhgl::math::Vec3 from, fuhgl::math::Vec3& to, const Siting& siting) {
+    const float dx = to.x - from.x, dz = to.z - from.z, length = std::hypot(dx, dz);
+    std::vector<SitePiece> pieces;
+    if (siting.piece <= 0.f) return pieces;
+    const float yaw = fuhgl::math::radians(siting.turn);
+    const fuhgl::math::Vec3 way = length > 0.3f ? fuhgl::math::Vec3{dx / length, 0.f, dz / length} : fuhgl::math::Vec3{std::cos(yaw), 0.f, -std::sin(yaw)};
+    const int count = std::clamp(int(std::ceil(length / siting.piece - 0.02f)), 1, std::max(1, siting.most));
+    const float whole = std::clamp(length, siting.piece, float(count) * siting.piece);
+    // Turned around on request: `turn` counts as a flip of 180 degrees once a line has a direction.
+    const float flip = length > 0.3f && std::fmod(siting.turn, 360.f) >= 180.f ? 180.f : 0.f;
+    const float turn = std::atan2(-way.z, way.x) * 57.2957795f + flip;
+    for (int i = 0; i < count; ++i) {
+        const float along = siting.piece * 0.5f + (count > 1 ? (whole - siting.piece) * float(i) / float(count - 1) : 0.f);
+        pieces.push_back({from + way * along, turn, false});
+    }
+    to = from + way * whole;
+    return pieces;
+}
+
+bool pieceFits(const NavGrid& grid, const physics::CollisionWorld& collision, SitePiece& piece, const Siting& siting) {
+    Siting body = siting;
+    body.halfX = std::max(0.5f, siting.halfX - siting.slack);
+    body.turn = piece.turn;
+    int x = 0, z = 0;
+    if (!grid.cellAt(piece.at, x, z) || !grid.walkable(x, z)) return piece.fits = false;
+    const float ground = grid.ground(x, z);
+    fuhgl::math::Vec3 at = piece.at;
+    piece.fits = siteFits(grid, at, body) && siteClear(collision, at, body);
+    piece.at.y = ground;
+    return piece.fits;
+}
+
+float pieceDistance(const SitePiece& piece, const Siting& siting, fuhgl::math::Vec3 point) {
+    const float yaw = fuhgl::math::radians(piece.turn);
+    const float dx = point.x - piece.at.x, dz = point.z - piece.at.z;
+    const float along = dx * std::cos(yaw) - dz * std::sin(yaw), across = dx * std::sin(yaw) + dz * std::cos(yaw);
+    return std::hypot(std::max(0.f, std::abs(along) - siting.halfX), across);
+}
+
 } // namespace fuhgame::runtime

@@ -178,7 +178,7 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
         } else if (flying.obstacle.empty()) land(flying.to, flying.target, flying.by);
         else {
             registry.each<Obstacle>([&](entity::Entity, Obstacle& obstacle) { // at 0 `Obstacles` reports it as broken
-                if (obstacle.at == flying.obstacle && obstacle.health > 0.f) obstacle.health = std::max(0.f, obstacle.health - flying.by.damage);
+                if (obstacle.at == flying.obstacle && obstacle.health > 0.f && !obstacle.shielded) obstacle.health = std::max(0.f, obstacle.health - flying.by.damage);
             });
             if (impacts) impacts->push_back({flying.to, flying.by.impact});
         }
@@ -240,7 +240,7 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
         land(burst.first, {}, burst.second);
         registry.each<Obstacle>([&](entity::Entity, Obstacle& obstacle) {
             Vec3 at;
-            if (obstacle.health > 0.f && locate(obstacle.at, at) && flat(at, burst.first) <= burst.second.splash)
+            if (obstacle.health > 0.f && !obstacle.shielded && locate(obstacle.at, at) && flat(at, burst.first) <= burst.second.splash)
                 obstacle.health = std::max(0.f, obstacle.health - burst.second.damage);
         });
     }
@@ -320,7 +320,7 @@ void runThrowers(entity::Registry& registry, NpcAgents& npcs, Throwers& throwers
     std::vector<Target> targets;
     registry.each<Obstacle>([&](entity::Entity, Obstacle& obstacle) {
         Vec3 at;
-        if (obstacle.health > 0.f && locate(obstacle.at, at))
+        if (obstacle.health > 0.f && !obstacle.shielded && locate(obstacle.at, at))
             targets.push_back({obstacle.at, at, obstacle.target ? 3.f : 0.5f * obstacle.top, !obstacle.target});
     });
     std::vector<Projectile> launched;
