@@ -51,8 +51,23 @@ Alter. Alle drei lassen sich unabhängig kombinieren.
 
 ## 4. Bildnachweis
 
-Die Originalaufnahmen aus dem erfolgreichen CI-Lauf werden hier nachgereicht:
-gleicher Vorschauzeitpunkt ohne und mit Deckkraftkurve sowie der Player
-mit gespeichertem Rezept. Keine neue Raspberry-Pi- oder Performance-Messung.
+Die Originalaufnahmen stammen aus dem erfolgreichen
+[PR-CI-Lauf 52034664864](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/52034664864).
+Die beiden Vorschauen zeigen dieselbe Zeit (1 s), dieselbe Partikelphase und
+dieselbe Bühne, einmal mit konstantem Faktor 1 und einmal mit der bearbeiteten
+Deckkraftkurve. Die Kurve macht Partikel im Verlauf dunkler, ohne Licht,
+Größe oder Geburtenrate zu ändern. Der Smoke prüft die tatsächlichen
+Viewport-Pixel sowie Undo/Redo, Dateischutz, Speichern und Wiederöffnen.
+
+![Konstante Deckkraft bei 1 s](../images/tutorial/vfx-alpha-ui-full.png)
+
+![Ein- und Ausblenden bei 1 s mit frei bearbeitetem Verlauf](../images/tutorial/vfx-alpha-ui-fade.png)
+
+Der Player nutzt das gespeicherte Rezept mit derselben Kurve und
+zeigt daneben weiterhin den unabhängigen blauen Effekt.
+
+![Player mit gespeicherter Deckkraftkurve](../images/tutorial/vfx-alpha-ui-player.png)
+
+Keine neue Raspberry-Pi- oder Performance-Messung.
 
 **Zurück:** [Alle Tutorials](../README.md)
