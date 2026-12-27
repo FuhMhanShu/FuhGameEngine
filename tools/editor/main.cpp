@@ -119,13 +119,14 @@ public:
     }
 };
 
-/// Read-only plot of the selected light envelope. The point controls below
-/// edit the validated recipe; the cursor follows the same preview clock.
+/// Read-only plot of the selected envelope. Layer-time curves have a
+/// preview clock cursor; particle-age curves have independent particle clocks.
 class EffectCurveChart : public ui::Label {
 public:
     Json points;
     int selected = -1;
     double playhead = -1.0; ///< Normalized layer progress, negative outside the window.
+    bool particleAge = false; ///< Age, rather than elapsed layer time, on the horizontal axis.
     void render(ui::Batch2D& batch, const ui::Theme& theme, float ox, float oy) const override {
         const ui::Rect bounds{ox+rect.x,oy+rect.y,rect.w,rect.h};
         const ui::Rect plot{bounds.x+22.f,bounds.y+7.f,bounds.w-30.f,bounds.h-26.f};
@@ -141,7 +142,7 @@ public:
         batch.text(font,"1",bounds.x+4.f,plot.y,theme.text);
         batch.text(font,"0",bounds.x+4.f,plot.bottom()-8.f,theme.text);
         batch.text(font,"0",plot.x,plot.bottom()+3.f,theme.text);
-        batch.text(font,"Zeit",plot.x+plot.w*.5f-12.f,plot.bottom()+3.f,theme.text);
+        batch.text(font,particleAge ? "Alter" : "Zeit",plot.x+plot.w*.5f-16.f,plot.bottom()+3.f,theme.text);
         batch.text(font,"1",plot.right()-8.f,plot.bottom()+3.f,theme.text);
         const auto position = [&](const Json& key) {
             return std::array<float,2>{plot.x+float(key[0].number)*plot.w,
@@ -1310,7 +1311,7 @@ private:
     ui::Label *effectCurveStatus_ = nullptr, *effectCurveSelection_ = nullptr, *effectCurveFactorLabel_ = nullptr, *effectCurveProgressLabel_ = nullptr;
     std::array<ui::LineEdit*,2> effectCurveFields_{}; ///< normalized progress/factor
     ui::LineEdit* effectCurveSeekTime_ = nullptr;
-    ui::Button *effectCurveOpen_ = nullptr, *effectSizeCurveOpen_ = nullptr, *effectCurvePrevious_ = nullptr, *effectCurveNext_ = nullptr,
+    ui::Button *effectCurveOpen_ = nullptr, *effectSizeCurveOpen_ = nullptr, *effectAlphaCurveOpen_ = nullptr, *effectCurvePrevious_ = nullptr, *effectCurveNext_ = nullptr,
                *effectCurveApply_ = nullptr, *effectCurveInsert_ = nullptr, *effectCurveRemove_ = nullptr,
                *effectCurvePreset_ = nullptr, *effectCurveConstant_ = nullptr, *effectCurveUndo_ = nullptr,
                *effectCurveRedo_ = nullptr, *effectCurveSave_ = nullptr, *effectCurvePlay_ = nullptr,
@@ -2080,47 +2081,51 @@ private:
             refreshEffectTab();
         });
         effectTimelineOpen_->tooltip = "Dauer, Wiederholung und Schichtfenster einstellen.";
-        effectCurveOpen_ = &button(pane,{0,196,130,26},"Lichtkurve",[this] {
+        effectCurveOpen_ = &button(pane,{0,196,266,26},"Lichtkurve",[this] {
             openEffectCurve(editor_effect::CurveTarget::LayerTime);
         });
         effectCurveOpen_->tooltip = "Lichtstärke oder Geburtenrate im Schichtfenster bearbeiten.";
-        effectSizeCurveOpen_ = &button(pane,{136,196,130,26},"Größenkurve",[this] {
+        effectSizeCurveOpen_ = &button(pane,{0,224,130,26},"Größenkurve",[this] {
             openEffectCurve(editor_effect::CurveTarget::ParticleSize);
         });
         effectSizeCurveOpen_->tooltip = "Größe der einzelnen Partikel über ihre Lebenszeit bearbeiten.";
+        effectAlphaCurveOpen_ = &button(pane,{136,224,130,26},"Deckkraftkurve",[this] {
+            openEffectCurve(editor_effect::CurveTarget::ParticleAlpha);
+        });
+        effectAlphaCurveOpen_->tooltip = "Deckkraft der einzelnen Partikel über ihre Lebenszeit bearbeiten.";
         const char* labels[] = {"Stärke", "Größe", "Partikel/s"};
         const char* tips[] = {"Stärke: 0 bis 100", "Größe: 0.001 bis 1000",
                               "Geburten pro Sekunde (0 bis 1000), vor Multiplikation mit Stärke"};
         for (std::size_t i = 0; i < effectFields_.size(); ++i) {
-            const float y = 226.f + float(i)*29.f;
+            const float y = 254.f + float(i)*29.f;
             addLabel(pane,{0,y+4,130,18},labels[i],1.f);
             auto& field = pane.add<ui::LineEdit>(); effectFields_[i] = &field;
             field.rect = {138,y,128,26}; field.maxLength = 24;
             field.selectAllOnFocus = true; field.tooltip = tips[i];
         }
-        effectApply_ = &button(pane,{0,314,266,26},"Werte übernehmen",[this]{ applyEffectFields(); });
+        effectApply_ = &button(pane,{0,342,266,26},"Werte übernehmen",[this]{ applyEffectFields(); });
         effectApply_->tooltip = "Übernimmt die eingegebenen Zahlen als einen rückgängig machbaren Schritt.";
-        effectColor_ = &addLabel(pane,{0,344,266,18},"Farbe",1.f);
-        effectColors_[0] = &button(pane,{0,366,86,26},"Feuerrot",[this]{ setEffectColor(1.0,0.26,0.035); });
-        effectColors_[1] = &button(pane,{90,366,86,26},"Grün",[this]{ setEffectColor(0.12,1.0,0.12); });
-        effectColors_[2] = &button(pane,{180,366,86,26},"Blau",[this]{ setEffectColor(0.2,0.55,1.0); });
+        effectColor_ = &addLabel(pane,{0,372,266,18},"Farbe",1.f);
+        effectColors_[0] = &button(pane,{0,394,86,26},"Feuerrot",[this]{ setEffectColor(1.0,0.26,0.035); });
+        effectColors_[1] = &button(pane,{90,394,86,26},"Grün",[this]{ setEffectColor(0.12,1.0,0.12); });
+        effectColors_[2] = &button(pane,{180,394,86,26},"Blau",[this]{ setEffectColor(0.2,0.55,1.0); });
         for (auto* control : effectColors_) control->tooltip = "Ändert die Schichtfarbe, behält die Deckkraft. Zahlen zuerst übernehmen.";
-        effectUndo_ = &button(pane,{0,398,130,26},"Effekt zurück",[this]{ invoke("effect_undo",objectJson()); });
-        effectRedo_ = &button(pane,{136,398,130,26},"Effekt wiederholen",[this]{ invoke("effect_redo",objectJson()); });
-        effectSave_ = &button(pane,{0,430,266,26},"Effekt speichern",[this]{ invoke("effect_save",objectJson()); });
+        effectUndo_ = &button(pane,{0,426,130,26},"Effekt zurück",[this]{ invoke("effect_undo",objectJson()); });
+        effectRedo_ = &button(pane,{136,426,130,26},"Effekt wiederholen",[this]{ invoke("effect_redo",objectJson()); });
+        effectSave_ = &button(pane,{0,458,266,26},"Effekt speichern",[this]{ invoke("effect_save",objectJson()); });
         effectSave_->tooltip = "Speichert nur das Rezept; ein laufendes Spiel behält seine bisherige Fassung.";
-        effectClose_ = &button(pane,{0,462,130,26},"Effekt schließen",[this]{ command("effect_close {\"discard\":false}"); });
-        effectDiscard_ = &button(pane,{136,462,130,26},"Entwurf verwerfen",[this]{ command("effect_close {\"discard\":true}"); });
+        effectClose_ = &button(pane,{0,490,130,26},"Effekt schließen",[this]{ command("effect_close {\"discard\":false}"); });
+        effectDiscard_ = &button(pane,{136,490,130,26},"Entwurf verwerfen",[this]{ command("effect_close {\"discard\":true}"); });
         effectDiscard_->tooltip = "Verwirft alle noch nicht gespeicherten Rezeptänderungen und schließt den Entwurf.";
-        effectPreviewStart_ = &button(pane,{0,494,266,26},"Vorschau starten",[this] {
+        effectPreviewStart_ = &button(pane,{0,522,266,26},"Vorschau starten",[this] {
             invoke("effect_preview_start",objectJson());
         });
         effectPreviewStart_->tooltip = "Zeigt den aktuellen Entwurf auf einer neutralen 3D-Bühne ab Zeit null, auch ungespeichert.";
-        effectPreviewPause_ = &button(pane,{0,526,130,26},"Vorschau Pause",[this] {
+        effectPreviewPause_ = &button(pane,{0,554,130,26},"Vorschau Pause",[this] {
             command(session_.effectPreview().paused() ?
                 "effect_preview_pause {\"paused\":false}" : "effect_preview_pause {\"paused\":true}");
         });
-        effectPreviewStop_ = &button(pane,{136,526,130,26},"Vorschau Stopp",[this] {
+        effectPreviewStop_ = &button(pane,{136,554,130,26},"Vorschau Stopp",[this] {
             invoke("effect_preview_stop",objectJson());
         });
     }
@@ -2341,25 +2346,36 @@ private:
         // Same page, chart, history and patch path for all supported envelopes.
         // A particle-age curve has no single playhead: each particle has its own age.
         const bool particleSize=effectCurveTarget_==editor_effect::CurveTarget::ParticleSize;
-        effectCurveProgressLabel_->text=particleSize ? "Alter (0 bis 1)" : "Zeit (0 bis 1)";
-        effectCurveFields_[0]->tooltip=particleSize ?
+        const bool particleAlpha=effectCurveTarget_==editor_effect::CurveTarget::ParticleAlpha;
+        const bool particleAge=editor_effect::isParticleAgeCurve(effectCurveTarget_);
+        effectCurveChart_->particleAge=particleAge;
+        effectCurveProgressLabel_->text=particleAge ? "Alter (0-1)" : "Zeit (0-1)";
+        effectCurveFields_[0]->tooltip=particleAge ?
             "Individuelles Partikelalter; Geburt=0, Lebensende=1. Endpunkte bleiben fest." :
             "Fortschritt im Schichtfenster; erster und letzter Zeitpunkt bleiben fest.";
-        effectCurveFactorLabel_->text=particleSize ? "Größe (0 bis 1)" :
-            particles ? "Rate (0 bis 1)" : "Stärke (0 bis 1)";
-        effectCurveChart_->tooltip=particleSize ?
+        effectCurveFactorLabel_->text=particleAlpha ? "Deckkraft" : particleSize ? "Größe (0-1)" :
+            particles ? "Rate (0-1)" : "Stärke (0-1)";
+        effectCurveChart_->tooltip=particleAlpha ?
+            "Individuelles Partikelalter (waagerecht) und relativer Deckkraftfaktor (senkrecht)." :
+            particleSize ?
             "Individuelles Partikelalter (waagerecht) und relativer Größenfaktor (senkrecht)." :
             particles ?
             "Zeit im Schichtfenster (waagerecht) und relative Geburtenrate (senkrecht)." :
             "Zeit im Schichtfenster (waagerecht) und relative Lichtstärke (senkrecht).";
-        effectCurveFields_[1]->tooltip=particleSize ?
+        effectCurveFields_[1]->tooltip=particleAlpha ?
+            "0 = unsichtbar, 1 = volle Deckkraft der Schichtfarbe. Die Simulation läuft weiter." :
+            particleSize ?
             "0 = unsichtbar, 1 = volle Größe inklusive Wachstum." : particles ? "0 = keine neuen Partikel, 1 = volle Geburtenrate." :
             "0 = aus, 1 = volle eingestellte Lichtstärke.";
-        effectCurvePreset_->text=particleSize ? "Schrumpfen" : particles ? "Ansteigen" : "Lichtpuls";
-        effectCurvePreset_->tooltip=particleSize ?
+        effectCurvePreset_->text=particleAlpha ? "Ein/Ausblenden" : particleSize ? "Schrumpfen" : particles ? "Ansteigen" : "Lichtpuls";
+        effectCurvePreset_->tooltip=particleAlpha ?
+            "Von unsichtbar über volle Deckkraft zur Mitte zurück zu unsichtbar. Ersetzt die Kurve." :
+            particleSize ?
             "Volle Größe bei Geburt, dann bis zum Lebensende schrumpfen. Ersetzt die Kurve." : particles ? "Kurze Pause, dann volle Geburtenrate. Ersetzt die Kurve." :
             "Von dunkel über volle Stärke zur Mitte zurück zu dunkel. Ersetzt die Kurve.";
-        effectCurveConstant_->tooltip=particleSize ?
+        effectCurveConstant_->tooltip=particleAlpha ?
+            "Entfernt nur die Deckkraftkurve; Schichtfarbe und übrige Alterseffekte bleiben." :
+            particleSize ?
             "Entfernt nur die Größenkurve; Grundgröße und Wachstum bleiben." : particles ? "Entfernt die Kurve; die Geburtenrate bleibt konstant." :
             "Entfernt die Kurve; das Licht bleibt gleich stark.";
         if (available) effectCurvePoint_=std::min(effectCurvePoint_,points.arr.size()-1);
@@ -2544,6 +2560,8 @@ private:
         effectCurveOpen_->text = particles ? "Emissionskurve" : "Lichtkurve";
         effectSizeCurveOpen_->enabled=particles;
         effectSizeCurveOpen_->visible=particles;
+        effectAlphaCurveOpen_->enabled=particles;
+        effectAlphaCurveOpen_->visible=particles;
         refreshCurveFields();
         for (auto* control : effectColors_) control->enabled = editable;
         std::string colorText = "Farbe: -";

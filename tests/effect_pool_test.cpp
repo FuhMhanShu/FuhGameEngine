@@ -282,6 +282,7 @@ void sizeOverLifeChecks() {
     auto& particle = curved.layers[0];
     particle.start = 0.125; particle.end = 0.625;
     particle.sizeOverLife = {{0, 1}, {0.5, 0.25}, {1, 0}};
+    particle.alphaOverLife = {{0, 0}, {0.5, 1}, {1, 0}};
     particle.emissionCurve = {{0, 0}, {0.5, 1}, {1, 0}};
     std::string error;
     EffectHandle handle;
@@ -295,6 +296,9 @@ void sizeOverLifeChecks() {
             CHECK(config.sizeOverLife.size() == 3 && config.sizeOverLife.sample(0.f) == 1.f &&
                   config.sizeOverLife.sample(.25f) == .625f && config.sizeOverLife.sample(.5f) == .25f &&
                   config.sizeOverLife.sample(1.f) == 0.f);
+            CHECK(config.alphaOverLife.size() == 3 && config.alphaOverLife.sample(0.f) == 0.f &&
+                  config.alphaOverLife.sample(.25f) == .5f && config.alphaOverLife.sample(.5f) == 1.f &&
+                  config.alphaOverLife.sample(1.f) == 0.f);
             CHECK(config.rate == expectedRate && config.alpha == 0.5f && config.color.y == 0.25f);
             // Deleting the size envelope must preserve all existing emitter controls.
             auto uncurvedLayer = *view.layer;
@@ -304,7 +308,18 @@ void sizeOverLifeChecks() {
             fuhglgraphics::particles::EmitterConfig uncurved;
             CHECK(effectEmitterConfig(uncurvedView, uncurved) && uncurved.sizeOverLife.size() == 0 &&
                   uncurved.sizeOverLife.sample(.25f) == 1.f && uncurved.rate == config.rate &&
-                  uncurved.size == config.size && uncurved.grow == config.grow && uncurved.seed == config.seed);
+                  uncurved.size == config.size && uncurved.grow == config.grow && uncurved.seed == config.seed &&
+                  uncurved.alphaOverLife.size() == 3 && uncurved.alphaOverLife.sample(.25f) == .5f);
+            uncurvedLayer = *view.layer;
+            uncurvedLayer.alphaOverLife.clear();
+            CHECK(effectEmitterConfig(uncurvedView, uncurved) && uncurved.alphaOverLife.size() == 0 &&
+                  uncurved.alphaOverLife.sample(.25f) == 1.f && uncurved.sizeOverLife.sample(.5f) == .25f &&
+                  uncurved.alpha == config.alpha && uncurved.rate == config.rate && uncurved.seed == config.seed);
+            uncurvedLayer.alphaOverLife = {{0,0},{.5,1},{.5000000000000001,0},{1,0}};
+            CHECK(!effectEmitterConfig(uncurvedView, config) && config.alphaOverLife.size() == 3 &&
+                  config.alphaOverLife.sample(.5f) == 1.f && config.sizeOverLife.sample(.5f) == .25f &&
+                  config.rate == expectedRate);
+            uncurvedLayer = *view.layer;
             // Invalid direct descriptors cannot silently clear the output.
             uncurvedLayer.sizeOverLife = {{0,1},{0.5,1},{0.5000000000000001,0},{1,0}};
             CHECK(!effectEmitterConfig(uncurvedView, config) && config.sizeOverLife.size() == 3 &&

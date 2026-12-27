@@ -126,6 +126,31 @@ int main() {
     Json adjacent;
     CHECK(io::parseJson(R"({"kind":"particles","sizeOverLife":[[0,1],[0.5,1],[0.5000000596046448,0],[1,0]]})",adjacent));
     CHECK(!insertCurvePoint(adjacent,1,patch,inserted,sizeTarget));
+    const auto alphaTarget=CurveTarget::ParticleAlpha;
+    CHECK(isParticleAgeCurve(alphaTarget) && isParticleAgeCurve(sizeTarget) &&
+          !isParticleAgeCurve(CurveTarget::LayerTime));
+    CHECK(std::string(curveField(layer,alphaTarget))=="alphaOverLife" &&
+          !curveField(light,alphaTarget) && curvePoints(mesh,alphaTarget).arr.empty());
+    CHECK(presetCurvePatch(light,alphaTarget).obj.empty() &&
+          constantCurvePatch(light,alphaTarget).obj.empty());
+    CHECK(io::writeJson(curvePoints(layer,alphaTarget),0)=="[[0,1],[1,1]]");
+    CHECK(curvePointPatch(layer,0,{"0","1"},{"0","1.0"},patch,alphaTarget) && patch.obj.empty());
+    const auto fading=presetCurvePatch(layer,alphaTarget);
+    CHECK(fading.size()==1 && io::writeJson(fading.at("alphaOverLife"),0)=="[[0,0],[0.5,1],[1,0]]");
+    layer.obj["alphaOverLife"]=fading.at("alphaOverLife");
+    CHECK(insertCurvePoint(layer,1,patch,inserted,alphaTarget) && inserted==2 &&
+          patch.size()==1 && patch.at("alphaOverLife")[2][0].number==.75 &&
+          patch.at("alphaOverLife")[2][1].number==.5);
+    layer.obj["alphaOverLife"]=patch.at("alphaOverLife");
+    CHECK(curvePointPatch(layer,2,{"0.75","0.5"},{"0.75","0.125"},patch,alphaTarget) &&
+          patch.size()==1 && patch.at("alphaOverLife")[2][1].number==.125);
+    layer.obj["alphaOverLife"]=patch.at("alphaOverLife");
+    CHECK(removeCurvePoint(layer,2,patch,alphaTarget) && io::writeJson(patch,0)==io::writeJson(fading,0));
+    CHECK(constantCurvePatch(layer,alphaTarget).size()==1 &&
+          constantCurvePatch(layer,alphaTarget).at("alphaOverLife").isArray() &&
+          constantCurvePatch(layer,alphaTarget).at("alphaOverLife").arr.empty());
+    adjacent.obj["alphaOverLife"]=adjacent.at("sizeOverLife");
+    CHECK(!insertCurvePoint(adjacent,1,patch,inserted,alphaTarget));
     std::cout << "Effect inspector numeric, palette, time and curve patches: " << (failures ? "failed" : "passed") << '\n';
     return failures ? 1 : 0;
 }

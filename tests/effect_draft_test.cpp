@@ -173,6 +173,32 @@ int main() {
           sizedDraft.layers[0].emissionCurve==rising.layers[0].emissionCurve);
     CHECK(call("effect_undo") && draft.definition()->layers[0].sizeOverLife[2].factor==.25);
     CHECK(call("effect_redo") && *draft.definition()==sizedDraft);
+    const auto alphaTarget=editor_effect::CurveTarget::ParticleAlpha;
+    CHECK(patchEmission(editor_effect::presetCurvePatch(particleSnapshot(),alphaTarget)));
+    const auto fading=*draft.definition();
+    CHECK(fading.layers[0].alphaOverLife.size()==3 &&
+          fading.layers[0].sizeOverLife==sizedDraft.layers[0].sizeOverLife &&
+          fading.layers[0].emissionCurve==sizedDraft.layers[0].emissionCurve &&
+          fading.layers[1]==sizedDraft.layers[1]);
+    CHECK(!call("effect_patch_layer", R"({"layer":"extra","changes":{"alphaOverLife":[]}})") &&
+          *draft.definition()==fading);
+    CHECK(!call("effect_patch_layer", R"({"layer":"particles","changes":{"alphaOverLife":[[0,1],[0.5,1],[0.5000000000000001,0],[1,0]]}})") &&
+          *draft.definition()==fading);
+    CHECK(call("effect_undo") && *draft.definition()==sizedDraft);
+    CHECK(patchEmission(editor_effect::constantCurvePatch(particleSnapshot(),alphaTarget)) &&
+          reply.at("canRedo").asBool() && *draft.definition()==sizedDraft);
+    CHECK(call("effect_redo") && *draft.definition()==fading);
+    CHECK(editor_effect::insertCurvePoint(particleSnapshot(),1,curveChanges,selectedPoint,alphaTarget) &&
+          selectedPoint==2 && patchEmission(curveChanges));
+    CHECK(editor_effect::curvePointPatch(particleSnapshot(),2,{"0.75","0.5"},{"0.75","0.25"},
+          curveChanges,alphaTarget) && patchEmission(curveChanges));
+    const auto alphaDraft=*draft.definition();
+    CHECK(alphaDraft.layers[0].alphaOverLife[2].factor==.25 &&
+          alphaDraft.layers[0].sizeOverLife==sizedDraft.layers[0].sizeOverLife);
+    CHECK(call("effect_undo") && draft.definition()->layers[0].alphaOverLife[2].factor==.5);
+    CHECK(call("effect_redo") && *draft.definition()==alphaDraft);
+    CHECK(patchEmission(editor_effect::constantCurvePatch(particleSnapshot(),alphaTarget)) &&
+          *draft.definition()==sizedDraft);
     CHECK(patchEmission(editor_effect::constantCurvePatch(particleSnapshot(),sizeTarget)) &&
           *draft.definition()==rising);
     CHECK(patchEmission(editor_effect::constantCurvePatch(particleSnapshot())) && *draft.definition()==constantLight);

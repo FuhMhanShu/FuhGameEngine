@@ -47,6 +47,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 40. [Modelle ansehen, ändern und importieren](tutorials/40-meshes.md)
 41. [Funken langsam ansteigen lassen (grafische Emissionskurven)](tutorials/41-emissionskurven.md)
 42. [Funken über ihre Lebenszeit schrumpfen lassen](tutorials/42-partikelgroesse.md)
+43. [Partikel sanft ein- und ausblenden](tutorials/43-partikeldeckkraft.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
 

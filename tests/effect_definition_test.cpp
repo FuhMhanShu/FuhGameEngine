@@ -239,20 +239,20 @@ void emissionCurveChecks() {
     CHECK(encodeEffectDefinition(decoded, encoded, error) && encoded.find("emissionCurve") == std::string::npos);
 }
 
-void sizeOverLifeChecks() {
+void particleAgeCurveChecks(std::vector<EffectCurveKey> EffectLayer::* member, const char* field) {
     EffectDefinition original, curved, decoded;
     std::string error, encoded;
     CHECK(decodeEffectDefinition(recipe, original, error));
     curved = original;
     auto& particle = curved.layers[0];
-    particle.sizeOverLife = {{0, 1}, {0.5, 0.25}, {1, 0}};
+    (particle.*member) = {{0, 1}, {0.5, 0.25}, {1, 0}};
     CHECK(validateEffectDefinition(curved, error) && !(curved == original));
     CHECK(encodeEffectDefinition(curved, encoded, error));
     CHECK(decodeEffectDefinition(encoded, decoded, error) && decoded == curved);
     CHECK(decoded.layers[0].emissionCurve.empty());
-    const auto document = [](const std::string& kind, const std::string& curve) {
-        return R"({"formatVersion":1,"name":"Size","duration":1,"layers":[{"id":"a","kind":")" +
-               kind + R"(","start":0,"end":1,"sizeOverLife":)" + curve + "}]}";
+    const auto document = [field](const std::string& kind, const std::string& curve) {
+        return R"({"formatVersion":1,"name":"Age","duration":1,"layers":[{"id":"a","kind":")" +
+               kind + R"(","start":0,"end":1,")" + field + R"(":)" + curve + "}]}";
     };
     for (const char* invalid : {
         "null", "{}", "[0,1]", "[[0,1]]", "[[0,1],[0,0],[1,1]]",
@@ -269,13 +269,13 @@ void sizeOverLifeChecks() {
         CHECK(!encodeEffectDefinition(invalid, preserved, error) && preserved == encoded);
     };
     auto invalid = curved;
-    invalid.layers[0].sizeOverLife[1].factor = std::numeric_limits<double>::quiet_NaN();
+    (invalid.layers[0].*member)[1].factor = std::numeric_limits<double>::quiet_NaN();
     rejectsValue(invalid);
     invalid = curved;
-    invalid.layers[1].sizeOverLife = particle.sizeOverLife;
+    (invalid.layers[1].*member) = (particle.*member);
     rejectsValue(invalid);
     invalid = curved;
-    auto& keys = invalid.layers[0].sizeOverLife;
+    auto& keys = (invalid.layers[0].*member);
     keys.clear();
     for (std::size_t index = 0; index < EffectLayer::maxCurveKeys; ++index)
         keys.push_back({double(index) / double(EffectLayer::maxCurveKeys - 1), 0.5});
@@ -283,8 +283,8 @@ void sizeOverLifeChecks() {
     keys.insert(keys.begin() + 1, {0.001, 0.5});
     rejectsValue(invalid);
     CHECK(decodeEffectDefinition(document("particles", "[]"), decoded, error));
-    CHECK(decoded.layers[0].sizeOverLife.empty());
-    CHECK(encodeEffectDefinition(decoded, encoded, error) && encoded.find("sizeOverLife") == std::string::npos);
+    CHECK((decoded.layers[0].*member).empty());
+    CHECK(encodeEffectDefinition(decoded, encoded, error) && encoded.find(field) == std::string::npos);
 }
 
 void projectChecks() {
@@ -308,6 +308,7 @@ void projectChecks() {
     effect.layers[1].intensityCurve = {{0, 0.25}, {0.5, 1}, {1, 0}};
     effect.layers[0].emissionCurve = {{0, 0}, {0.5, 1}, {1, 0.5}};
     effect.layers[0].sizeOverLife = {{0, 1}, {0.5, 0.25}, {1, 0}};
+    effect.layers[0].alphaOverLife = {{0, 0}, {0.5, 1}, {1, 0}};
     CHECK(saveEffectDefinition(root, manifest, "fire", effect, error));
     CHECK(loadEffectDefinition(root, manifest, "fire", loaded, error) && loaded == effect);
     CHECK(validateEffectAssets(root, manifest, error));
@@ -374,7 +375,8 @@ int main() {
     documentChecks();
     intensityCurveChecks();
     emissionCurveChecks();
-    sizeOverLifeChecks();
+    particleAgeCurveChecks(&EffectLayer::sizeOverLife, "sizeOverLife");
+    particleAgeCurveChecks(&EffectLayer::alphaOverLife, "alphaOverLife");
     projectChecks();
     playbackChecks();
     if (failures) std::fprintf(stderr, "%d checks failed\n", failures);
