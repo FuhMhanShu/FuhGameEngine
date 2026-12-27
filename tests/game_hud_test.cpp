@@ -114,6 +114,48 @@ int main(int argc, char** argv) {
         check(!below || below->id.rfind("card-", 0) != 0, "cards under a board are dead");
     }
     check(hudButton(hud, "mark-2") && hudButton(hud, "row-4") && !hudButton(hud, "hero"), "find by id on a board");
+
+    // An inventory: a figure with slots, a bag in cells, a card beside what the mouse rests on.
+    hud.board.reset();
+    HudInventory bag;
+    bag.title = "Ausrüstung";
+    bag.slots = {{"sword", "Waffe", .05f, .3f, .22f, .3f}, {"star", "Kopf", .4f, .02f, .22f, .16f}};
+    bag.slots[0].item = HudInventory::Item{{"worn-0", "sword", "Schwert"}};
+    bag.items = {{{"bag-0", "sword", "Axt"}, 0, 0, 1, 3}, {{"bag-1", "star", "Ring"}, 9, 5, 1, 1}};
+    bag.totals.assign(9, {"star", "Leben", "60"});
+    bag.text = "Klick: anlegen";
+    bag.buttons = {{"sort", "star", "Ordnen"}, {"close", "star", "Zu"}};
+    auto& tip = bag.items[0].tip;
+    tip.card = {"Im Beutel", "sword", "Axt", "Seltene Waffe", std::nullopt, {{"Schaden", "+20 %", 1}, {"Tempo", "-5 %", -1}}, "Schwer, aber gründlich, und schon viele Winter alt."};
+    tip.other = tip.card;
+    tip.changes.assign(9, {"Schaden", "4,0", "5,1", "+1,1", 1, .4f, .5f});
+    tip.summary = "Besser";
+    tip.hint = "Linksklick: anlegen";
+    hud.inventory = bag;
+    for (const auto& [width, height] : {std::pair{960, 540}, {1920, 1080}, {1280, 1024}, {640, 480}, {2560, 1080}}) {
+        const auto layout = layoutGameHud(hud, font, width, height);
+        const auto within = [](const HudRect& a, const HudRect& b) { return a.x >= b.x - .5f && a.y >= b.y - .5f && a.x + a.w <= b.x + b.w + .5f && a.y + a.h <= b.y + b.h + .5f; };
+        const HudRect window{0.f, 0.f, float(width), float(height)};
+        check(within(layout.inventory, window) && within(layout.inventoryFigure, layout.inventory) && within(layout.inventoryBag, layout.inventory), "the inventory fits the window");
+        check(layout.inventoryFigure.x + layout.inventoryFigure.w < layout.inventoryBag.x && layout.inventoryBag.y + layout.inventoryBag.h < layout.inventoryTotals.y &&
+              layout.inventoryTotals.y + layout.inventoryTotals.h <= layout.inventoryButtons[0].y + .5f, "figure, bag, totals and buttons do not overlap");
+        for (const auto& r : layout.inventoryItems) check(within(r, layout.inventoryBag), "items inside the bag");
+        check(std::fabs(layout.inventoryItems[0].h - 3.f * layout.inventoryItems[0].w) < .5f, "a long item takes three cells");
+        for (const char* id : {"worn-0", "bag-0", "bag-1", "sort"}) {
+            float x = 0.f, y = 0.f;
+            check(hudPlaceOf(hud, layout, id, x, y) && hudButtonAt(hud, layout, x, y) == hudButton(hud, id) && hudCovers(hud, layout, x, y), "click on an item, a slot and a button");
+            HudRect beside;
+            const auto* item = hudItemAt(hud, layout, x, y, &beside);
+            check((item != nullptr) == (std::string(id) != "sort"), "items are told from buttons");
+            if (!item) continue;
+            const auto at = layoutHudTip(tip, font, beside, layout.scale, width, height);
+            check(within(at.all, window), "the card stays inside the window");
+            check(at.other.x + at.other.w <= at.card.x && at.card.y + at.card.h <= at.changes.y + .5f && at.changes.y + at.changes.h <= at.summary.y + .5f, "both cards, then the changes, then the verdict");
+        }
+        const auto& empty = layout.inventorySlots[1];
+        check(!hudButtonAt(hud, layout, empty.x + 3.f, empty.y + 3.f) && hudCovers(hud, layout, 1.f, 1.f), "an empty slot is no button, the world stays out of reach");
+    }
+    hud.inventory.reset();
     check(!loadHudPicture("missing.png", "map"), "missing picture");
     const auto photo = loadHudPicture(argc > 1 ? argv[1] : "docs/images/tutorial/native-linked-player.png", "photo");
     check(photo && photo->height > 0 && photo->rgba.size() == std::size_t(photo->size) * std::size_t(photo->height) * 4, "large picture from a file");

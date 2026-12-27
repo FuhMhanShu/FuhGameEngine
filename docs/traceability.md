@@ -141,6 +141,10 @@ Grafikschalter (`runtime::GraphicsOptions`, Menüseite „Grafik“, `graphics.c
 
 Tafel über der Anzeige (`hud::HudBoard`, `hud::loadHudPicture`): `src/hud/game_hud.cpp`, `src/runtime/hud_renderer.cpp`, nachgewiesen in `tests/game_hud_test.cpp` (fünf Fenstergrößen, Klicks auf Marken und Knöpfe, nichts darunter erreichbar, Bild aus einer Datei). In der CI von FuhTowerDefense läuft damit eine Reise über drei Level.
 
+Inventar mit Vergleichskarte (`hud::HudInventory`, `hud::HudTip`): `src/hud/game_hud.cpp`, `src/runtime/hud_renderer.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/game_hud_test.cpp` (fünf Fenstergrößen, Klicks auf Stücke, Plätze und Knöpfe, Karte immer im Fenster) und in der CI von FuhTowerDefense.
+
+Tragen (`runtime::Wear`, `project::ModelSocket`, `ModelMesh::fit`, `runtime::FigureView`): `src/runtime/wear.cpp`, `src/project/model_sockets.cpp`, `src/runtime/figure_view.cpp`, `tools/player/main.cpp`, `tools/editor/main.cpp`, nachgewiesen in `tests/wear_test.cpp` (Lage wie die Haut, Skalierung, Namen), `tests/model_cache_test.cpp` und in Bildern von FuhTowerDefense.
+
 Was die Figur sieht (`Hero::sight`, `seen`): `src/runtime/hero.cpp`, nachgewiesen in `tests/hero_test.cpp`.
 
 Partikel für Einschläge (`EffectPool::has`, `ModelMesh::besideEffect`, `shine`, Schalter `particles`) und kleine Wolken (`volume`, `heat`, `EffectParticleRenderer::setLight`, `systems`): `tools/player/main.cpp`, `tools/player/high_quality.cpp`, `src/project/effect_definition.cpp`, nachgewiesen in `tests/effect_definition_test.cpp`, `tests/model_cache_test.cpp`, `tests/graphics_options_test.cpp`; das Bild prüft FuhGlGraphics in `gl_smoke_forward_particles`.

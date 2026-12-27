@@ -273,6 +273,27 @@ GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, 
         const std::size_t rows = std::min<std::size_t>(board.buttons.size(), 4);
         for (std::size_t i = 0; i < rows; ++i) out.boardButtons.push_back(put(left + w + 20.f, top + head + h - float(rows - i) * (row + 6.f) + 6.f, side, row));
     }
+    if (hud.inventory) {
+        const auto& bag = *hud.inventory;
+        const int columns = std::clamp(bag.columns, 1, 14), rows = std::clamp(bag.rows, 1, 10);
+        constexpr float head = 38.f, edge = 14.f, space = 16.f, label = 20.f;
+        const float totals = bag.totals.empty() ? 0.f : 8.f + 17.f * float((std::min<std::size_t>(bag.totals.size(), 12) + 1) / 2), line = bag.text.empty() ? 0.f : 18.f, foot = bag.buttons.empty() ? 0.f : 40.f;
+        const float tall = std::min(high - 16.f, 590.f), cell = std::floor(std::min({46.f, (tall - head - label - line - totals - foot - edge) / float(rows), (wide - 3.f * edge - space - 330.f) / float(columns)}));
+        const float right = std::max(cell * float(columns), 330.f), figure = std::min(350.f, wide - right - 2.f * edge - space - 16.f), body = std::max(cell * float(rows) + label + line + totals + foot, 380.f);
+        const float all = figure + right + 2.f * edge + space, left = (wide - all) * .5f, top = (high - body - head - edge) * .5f;
+        out.inventory = put(left, top, all, body + head + edge);
+        out.inventoryFigure = put(left + edge, top + head + label, figure, body - label);
+        const float bx = left + edge + figure + space, by = top + head + label;
+        out.inventoryBag = put(bx, by, cell * float(columns), cell * float(rows));
+        out.inventoryTotals = put(bx, by + cell * float(rows) + line + 6.f, right, totals);
+        for (const auto& slot : bag.slots) out.inventorySlots.push_back(put(left + edge + slot.x * figure, top + head + label + slot.y * (body - label), slot.w * figure, slot.h * (body - label)));
+        for (const auto& item : bag.items) out.inventoryItems.push_back(put(bx + cell * float(item.x), by + cell * float(item.y), cell * float(std::max(1, item.w)), cell * float(std::max(1, item.h))));
+        const auto count = std::min<std::size_t>(bag.buttons.size(), 4);
+        for (std::size_t i = 0; i < count; ++i) {
+            const float w = (right - 6.f * float(count - 1)) / float(count);
+            out.inventoryButtons.push_back(put(bx + float(i) * (w + 6.f), top + head + body - 32.f, w, 32.f));
+        }
+    }
     x = wide - margin;
     for (auto button = hud.corner.rbegin(); button != hud.corner.rend(); ++button) {
         const float w = 28.f + font.textWidth(button->title, 12.f) + (button->key.empty() ? 9.f : 25.f);
@@ -318,6 +339,51 @@ GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, 
     return out;
 }
 
+const HudInventory::Item* hudItemAt(const GameHud& hud, const GameHudLayout& layout, float x, float y, HudRect* where) {
+    if (!hud.inventory || hud.board) return nullptr;
+    const auto& bag = *hud.inventory;
+    for (std::size_t i = 0; i < std::min(bag.slots.size(), layout.inventorySlots.size()); ++i)
+        if (bag.slots[i].item && layout.inventorySlots[i].contains(x, y)) { if (where) *where = layout.inventorySlots[i]; return &*bag.slots[i].item; }
+    for (std::size_t i = 0; i < std::min(bag.items.size(), layout.inventoryItems.size()); ++i)
+        if (layout.inventoryItems[i].contains(x, y)) { if (where) *where = layout.inventoryItems[i]; return &bag.items[i]; }
+    return nullptr;
+}
+
+HudTipLayout layoutHudTip(const HudTip& tip, const HudFont& font, const HudRect& beside, float scale, int width, int height) {
+    HudTipLayout out;
+    constexpr float one = 214.f, between = 8.f;
+    const auto cardHeight = [&](const HudTip::Card& card) {
+        return 62.f + 15.f * float(std::min<std::size_t>(card.lines.size(), 9)) + (card.text.empty() ? 0.f : 5.f + 13.f * float(std::min<std::size_t>(font.wrap(card.text, 10.f, one - 18.f).size(), 6)));
+    };
+    const float cards = std::max(cardHeight(tip.card), tip.other ? cardHeight(*tip.other) : 0.f) + 8.f;
+    const float changes = tip.changes.empty() ? 0.f : 24.f + 21.f * float(std::min<std::size_t>(tip.changes.size(), 12)), summary = tip.summary.empty() ? 0.f : 27.f, hint = tip.hint.empty() ? 0.f : 17.f;
+    const float w = tip.other || !tip.changes.empty() ? 2.f * one + between : one, h = cards + changes + summary + hint;
+    const float s = out.scale = std::min(scale, std::min(float(width) / (w + 8.f), float(height) / (h + 8.f))); // a small window shrinks it
+    float x = beside.x + beside.w + 10.f * s;
+    if (beside.x + beside.w * .5f > float(width) * .5f || x + w * s > float(width)) x = beside.x - 10.f * s - w * s;
+    x = std::clamp(x, 4.f * s, std::max(4.f * s, float(width) - w * s - 4.f * s));
+    const float y = std::clamp(beside.y + beside.h * .5f - h * s * .4f, 4.f * s, std::max(4.f * s, float(height) - h * s - 4.f * s));
+    out.all = {x, y, w * s, h * s};
+    if (tip.other) out.other = {x, y, one * s, cards * s};
+    out.card = {tip.other ? x + (one + between) * s : x, y, (tip.other ? one : w) * s, cards * s};
+    out.changes = {x, y + cards * s, w * s, changes * s};
+    out.summary = {x, y + (cards + changes) * s, w * s, summary * s};
+    return out;
+}
+
+bool hudPlaceOf(const GameHud& hud, const GameHudLayout& layout, const std::string& id, float& x, float& y) {
+    const auto* wanted = hudButton(hud, id);
+    if (!wanted) return false;
+    const auto look = [&](const std::vector<HudRect>& rects) {
+        for (const auto& r : rects)
+            if (const float px = r.x + r.w * .5f, py = r.y + r.h * .5f; hudButtonAt(hud, layout, px, py) == wanted) { x = px; y = py; return true; }
+        return false;
+    };
+    for (const auto* rects : {&layout.inventorySlots, &layout.inventoryItems, &layout.inventoryButtons, &layout.boardMarks, &layout.boardButtons, &layout.modes, &layout.actions, &layout.corner})
+        if (look(*rects)) return true;
+    return false;
+}
+
 const HudButton* hudButtonAt(const GameHud& hud, const GameHudLayout& layout, float x, float y) {
     const auto find = [&](const std::vector<HudButton>& buttons, const std::vector<HudRect>& rects) -> const HudButton* {
         for (std::size_t i = 0; i < std::min(buttons.size(), rects.size()); ++i)
@@ -329,6 +395,10 @@ const HudButton* hudButtonAt(const GameHud& hud, const GameHudLayout& layout, fl
             if (i < layout.boardMarks.size() && layout.boardMarks[i].contains(x, y)) return &hud.board->marks[i].button;
         return find(hud.board->buttons, layout.boardButtons);
     }
+    if (hud.inventory) {
+        if (const auto* item = hudItemAt(hud, layout, x, y)) return &item->button;
+        return find(hud.inventory->buttons, layout.inventoryButtons);
+    }
     if (const auto* found = find(hud.modes, layout.modes)) return found;
     if (const auto* found = find(hud.actions, layout.actions)) return found;
     for (std::size_t i = 0; i < std::min(hud.meters.size(), layout.meterButtons.size()); ++i)
@@ -337,7 +407,7 @@ const HudButton* hudButtonAt(const GameHud& hud, const GameHudLayout& layout, fl
 }
 
 bool hudCovers(const GameHud& hud, const GameHudLayout& layout, float x, float y) {
-    if (hud.board) return true;
+    if (hud.board || hud.inventory) return true;
     if (hudButtonAt(hud, layout, x, y) || (hud.info && layout.info.contains(x, y)) || (!hud.details.empty() && layout.details.contains(x, y)) || (hud.clock && layout.clock.contains(x, y)) || (hud.guide && layout.guide.contains(x, y))) return true;
     for (const auto* list : {&layout.stocks, &layout.counters, &layout.meters})
         for (const auto& rect : *list)
@@ -349,6 +419,12 @@ const HudButton* hudButton(const GameHud& hud, const std::string& id) {
     if (hud.board) {
         for (const auto& mark : hud.board->marks) if (mark.button.id == id) return &mark.button;
         for (const auto& button : hud.board->buttons) if (button.id == id) return &button;
+        return nullptr;
+    }
+    if (hud.inventory) {
+        for (const auto& slot : hud.inventory->slots) if (slot.item && slot.item->button.id == id) return &slot.item->button;
+        for (const auto& item : hud.inventory->items) if (item.button.id == id) return &item.button;
+        for (const auto& button : hud.inventory->buttons) if (button.id == id) return &button;
         return nullptr;
     }
     for (const auto* list : {&hud.modes, &hud.actions, &hud.corner})

@@ -162,6 +162,13 @@ module.hudFont = mygame::font; // freiwillig, siehe unten
   Feld mit Text und bis zu vier Knöpfen. Für Reisekarte, Levelauswahl, Fähigkeitenbaum oder eine Seite Geschichte. Das Spiel sagt, wann sie offen ist
   und was ein Klick bedeutet; solange sie da ist, erreicht kein Klick die Welt. Große Bilder (bis 2048 Pixel je Seite) lädt `hud::loadHudPicture(datei, name)`
   in `hudPictures`. Die Welt läuft weiter; wer die Zeit anhalten will, tut das im Modul.
+- **Inventar** (`GameHud::inventory`, `HudInventory`): links eine Figur oder ein Gegenstand mit Plätzen (`slots`, Lage in 0..1), rechts eine Tasche aus
+  Fächern, darin Stücke mit `x`, `y`, `w`, `h`, darunter Summen und Knöpfe. `verdict` setzt einen Pfeil an das Stück: besser oder schlechter.
+  Mit `hero` steht die Heldin selbst in 3D zwischen den Plätzen, [mit allem, was sie trägt](tragen.md).
+  Ein Klick sendet `hud.<id>`, ein Rechtsklick `hud.<id>.alt`. Was angelegt, gestapelt oder verkauft wird, entscheidet das Spiel.
+- **Vergleichskarte** (`HudInventory::Item::tip`, `HudTip`): erscheint neben dem Stück unter der Maus und bleibt immer im Fenster. `card` ist das Stück,
+  `other` das getragene, `changes` je Zeile vorher, nachher, Unterschied und zwei Längen auf demselben Balken; `verdict` färbt grün oder rot.
+  Leere `before` und `after` bedeuten: kommt ganz dazu oder fällt ganz weg.
 - **Schadenszahlen** (`GameHud::damageNumbers`): Der Player erkennt Treffer daran, dass Leben sinkt (`runtime::DamageNumbers`); Waffen müssen nichts melden.
   Stetiger Schaden wird zusammengezählt. `Obstacle::top` sagt, wie hoch die Zahl steht.
 - `readout` bleibt der Klartext für Protokoll, Tests und Editor. Der Editor zeichnet das HUD noch nicht.

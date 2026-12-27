@@ -30,6 +30,7 @@ bool heroVisual(const Hero& hero, ModelVisual& visual) {
     visual = {};
     visual.position = hero.feet;
     visual.yaw = hero.yaw;
+    visual.wears = hero.wears;
     visual.clip = ModelVisual::Clip::Once;
     const auto loop = [](float share) { return share - std::floor(share); };
     if (hero.health <= 0.f && !hero.deathModel.empty()) {
@@ -112,6 +113,7 @@ void ModuleScene::applySpawns(entity::Registry& registry, NpcAgents& npcs, GameL
                 remains.visual.model = fell ? found->second.death : found->second.strike;
                 remains.visual.position = agent.feet;
                 remains.visual.yaw = agent.yaw;
+                remains.visual.wears = found->second.wears;
                 remains.visual.clip = ModelVisual::Clip::Once;
                 remains.play = fell ? deathPlay : strikePlay;
                 remains.stay = !fell ? strikePlay : found->second.leave.way == Leave::Way::Vanish ? deathStay : deathPlay + found->second.leave.rest + found->second.leave.seconds;
@@ -155,7 +157,7 @@ void ModuleScene::applySpawns(entity::Registry& registry, NpcAgents& npcs, GameL
         if (route.size() != rest + request.route.size() || !npcs.add(placed, slot, error, std::move(route))) { refuse(); continue; }
         ++spawned_;
         applyFightValues(request, npcs, slot, throwers_);
-        figures_[request.id] = {request.model, request.deathModel, request.arriveModel, npcs.agent(slot).feet, 0.f, 0.f, request.leave};
+        figures_[request.id] = {request.model, request.deathModel, request.arriveModel, npcs.agent(slot).feet, 0.f, 0.f, request.leave, request.wears};
     }
 }
 
@@ -309,6 +311,7 @@ ModuleScene::Tick ModuleScene::step(entity::Registry& registry, NpcAgents& npcs,
         ModelVisual visual;
         visual.placement = agent.placement;
         visual.model = figure.model;
+        visual.wears = figure.wears;
         visual.position = agent.feet;
         visual.yaw = agent.yaw;
         visual.clip = ModelVisual::Clip::Walk;

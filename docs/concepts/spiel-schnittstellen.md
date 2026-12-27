@@ -30,6 +30,8 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `GameHud::guide` | [Anleitungsfeld](native-modules.md#gezeichnetes-hud) mit Fortschritt | Tutorial, Auftrag, Checkliste |
 | `GameHud::meters` | [Messbalken](native-modules.md#gezeichnetes-hud) mit Bild und Knöpfen darunter | Wut, Schutzschild, Nachladen, Vorrat im Tank |
 | `GameHud::board` | [Tafel](native-modules.md#gezeichnetes-hud) über dem ganzen Bild mit Marken, Wegen und Knöpfen | Reisekarte, Levelauswahl, Fähigkeitenbaum |
+| `GameHud::inventory` | [Inventar](native-modules.md#gezeichnetes-hud): Figur mit Plätzen, Tasche in Fächern, Vergleichskarte an der Maus | Ausrüstung, Werkstatt, Laderaum, Teile eines Fahrzeugs |
+| `Hero::wears`, `SpawnRequest::wears`, `ModelSocket` | [Tragen](tragen.md): Gegenstände als 3D-Modelle an jeder Figur, auf ihr Maß gestreckt | Ausrüstung, Hüte für Dorfbewohner, Werkzeug, Rucksack |
 | `runtime::DamageNumbers` | Zahlen über Getroffenen | Kampf, Punkte beim Flipper |
 | `runtime::StrategyView`, `PickTarget`, `Picked` | freie Kamera und Klicks in die Welt; `active` schaltet Ziele zu und ab | Bauplätze, Haltestellen |
 | `runtime::Siting`, `Site` | [Frei bauen](../entwickler.md#frei-bauen): Vorschau an der Maus, geprüfter Boden, neue Platzierungen zur Laufzeit | Türme, Möbel, Haltestellen, Pflanzen |

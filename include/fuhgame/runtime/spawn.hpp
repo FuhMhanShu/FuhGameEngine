@@ -6,6 +6,7 @@
 /// requests after the tick and destroys their entities: the Player, and the
 /// editor's play run with `ModuleScene`.
 
+#include <fuhgame/runtime/wear.hpp>
 #include <fuhgame/runtime/leaving.hpp>
 #include <fuhgame/entity/registry.hpp>
 #include <fuhgame/project/model_mesh.hpp>
@@ -75,6 +76,7 @@ struct SpawnRequest {
     Aura aura;            ///< lifts the others around it
     float space = 0.f;    ///< metres around it that others with `space` keep free: crowds spread out and queue at walls; 0 = walks through others
     Leave leave;          ///< how the body vanishes after `deathModel`
+    std::vector<Wear> wears; ///< on `model`, `arriveModel` and `deathModel`; each piece is drawn by itself, so give crowds little
 };
 
 /// Health an NPC with `reportHurt` has left. The module destroys it.
