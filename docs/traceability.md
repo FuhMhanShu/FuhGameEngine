@@ -156,3 +156,5 @@ Besondere Geschütze (`Attacker::crew`, `pierce`, `pieces`, `fireSeconds`): `src
 Dunkle Dungeons (`LevelDungeon::gloom`, `Hero::lantern`, nächste Lampen je Bild): `src/project/level.cpp`, `tools/player/main.cpp`, `high_quality.cpp`, nachgewiesen in `tests/level_test.cpp` (Speichern und Laden) und in Bildern beider Renderer.
 
 Verfallene, krumme Dungeons mit großen Hallen und eigenen Raumarten (`LevelDungeon::grandRooms`, `decay`, `crooked`, `dungeonShares`): `src/project/level.cpp`, `src/project/level_world.cpp`, Editor und `world_set_dungeon`, nachgewiesen in `tests/level_test.cpp` (Speichern, Laden, Bereichsprüfung) und in Bildern.
+
+Wind nach dem Wetter, Laubwirbel, Gras und Büsche weichen Figuren aus: `tools/player/breeze.cpp`, nachgewiesen in `tests/breeze_test.cpp` und in Bildern beider Renderer.

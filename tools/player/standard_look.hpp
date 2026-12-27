@@ -31,6 +31,8 @@ public:
         SkyLight light;
         float clouds = 0.f, rain = 0.f, seconds = 0.f;
         bool outside = true;        ///< false: no sky, haze and sun
+        float wind = 0.f, windDirection = 0.f; ///< m/s, radians it blows toward (0 = +Z); moves plants marked by markSwayingPlants()
+        const std::vector<fuhgl::math::Vec4>* pressed = nullptr; ///< figures in the bushes: feet and radius
     };
     /// Before anything else is drawn: the shadow map (from `graph`, whatever the camera sees) and the look of the
     /// next picture. Uses the lights of the renderer; the sun is the first of them.

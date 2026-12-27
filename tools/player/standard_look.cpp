@@ -51,6 +51,13 @@ void StandardLook::prepare(fuhgl::render::ForwardRenderer& renderer, fuhglgraphi
     const float low = std::clamp(1.f - scene.light.toLight.y / 0.45f, 0.f, 1.f) * day; // morning and evening
     fuhgl::render::ForwardLook look;
     if (scene.outside) {
+        look.wind = scene.wind / 8.f;
+        look.windX = std::sin(scene.windDirection);
+        look.windZ = std::cos(scene.windDirection);
+        look.seconds = scene.seconds;
+        if (scene.pressed)
+            for (const auto& figure : *scene.pressed)
+                if (look.pushCount < fuhgl::render::ForwardLook::maxPushes) look.pushes[look.pushCount++] = figure;
         look.sky = sky_;
         look.zenith = mixed(times(scene.sky, {0.46f, 0.68f, 0.98f}), scene.sky, grey);
         look.horizon = mixed(times(scene.sky, {1.22f, 1.12f, 1.02f}), times(scene.light.color, {0.95f, 0.72f, 0.50f}), 0.45f * low * (1.f - grey));

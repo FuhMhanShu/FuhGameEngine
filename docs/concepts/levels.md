@@ -315,7 +315,7 @@ Texturen, kein Wind). Fehlende Felder bekommen den Standardwert.
 | `variants` | verschiedene Pflanzen je Klima, 1–16. Mehr kostet Ladezeit | 3 |
 | `grass` | Grasbüschel rund um die Platzierungen, nur Bild „high“, 0–200000 | 40000 |
 | `clearRadius` | so weit bleiben Platzierungen frei von Pflanzen und Steinen | 6 |
-| `wind`, `windDirection` | m/s und Grad, wohin er weht (0 = +Z). Regen verstärkt ihn | 4, 45 |
+| `wind`, `windDirection` | m/s und Grad, wohin er weht (0 = +Z). Wolken, Regen und Sturm verstärken ihn ([Wind](#wind-laub-und-schritte-im-gras)) | 4, 45 |
 | `life` | Vögel über Seen und Wäldern, Insekten, treibende Blätter; nachts Glühwürmchen | `true` |
 
 | `colour` | Stärke aller Farben im Bild „high“, 0,5–2 | 1 |
@@ -361,6 +361,15 @@ Texturen, kein Wind). Fehlende Felder bekommen den Standardwert.
   Spielregeln, Gegner und Spielstand sehen sie nicht. Weiter als 170 m von der Kamera wird sie nicht gezeichnet.
 - Auf beiden wachsen keine Bäume und kein Gras. Der Player zeigt sie; in der 3D-Ansicht des Editors fehlen sie noch.
 
+#### Wind, Laub und Schritte im Gras
+
+`tools/player/breeze.cpp` rechnet das für beide Bildarten, ohne Einstellung im Spiel:
+
+- **Wetter:** Aus `wind` und dem `runtime::Daylight` des Spiels (`clouds`, `rain`, `storm`) wird die Windstärke. Sie schwillt langsam an und ab.
+- **Pflanzen:** Bäume, Büsche und Gras biegen sich, Böen laufen als Wellen hindurch. In „high“ macht das `VegetationWind`, in „standard“ `ForwardLook::wind`.
+- **Laubwirbel:** Alle 10 bis 60 Sekunden hebt sich unter einem Baum in der Nähe trockenes Laub, bei Wind öfter, bei Regen nicht. Braucht `life`.
+- **Schritte:** Die acht nächsten Figuren drücken Gras und Büsche zur Seite, sie richten sich danach wieder auf.
+
 ### Boden und feste Kulisse
 
 ```json
@@ -388,7 +397,7 @@ Alles kommt aus FuhGlGraphics (`VegetationWind`, `AmbientLifeSystem`, `scatterGr
 - **high:** Bäume und Büsche sind Instanzen, biegen sich im Wind und werden einzeln aussortiert.
   Wände und Dächer haben Farbe, Normal-Map und Parallax-Relief.
 - **standard** (auch Raspberry Pi): gleiche Pflanzen, stark vereinfacht und fest in den Chunks;
-  kein Wind, kein Gras, Wände nur mit Farbtextur.
+  kein Gras, Wände nur mit Farbtextur. Im Wind bewegen sie sich auch hier.
 - `simplifyPlants` kürzt jede Pflanze beim Laden auf 2.500 (high) oder 600 Dreiecke (standard).
   Der Generator baut bis zu 28.000, fast nur lose Blätter. Die kann `reduceMesh` nicht
   verschmelzen, deshalb bleiben dicke Äste und weniger, dafür größere Blätter.

@@ -35,8 +35,16 @@ public:
     /// Daylight of the next pictures: 1 = noon .. 0 = night. Dims the sky, which otherwise takes the
     /// moon for the sun, and colours the rim light of the comic look.
     void setDaylight(float brightness, fuhgl::math::Vec3 rim) { daylight_ = brightness; renderer_.comicRimColor = rim * comic_; }
-    /// Wind that bends the plants: m/s and the direction it blows toward (radians, 0 = +Z).
-    void setWind(float speed, float direction) { renderer_.vegetationWind.speed = speed; renderer_.vegetationWind.direction = direction; }
+    /// Wind that bends the plants: m/s and the direction it blows toward (radians, 0 = +Z); the level knows the weather.
+    /// `pressed`: feet and radius of figures that bend grass and bushes aside.
+    void setWind(float speed, float direction, float seconds, const std::vector<fuhgl::math::Vec4>& pressed) {
+        auto& wind = renderer_.vegetationWind;
+        renderer_.windTime = seconds; // the clock of the game: the same picture for the same tick
+        wind.followWeather = false;
+        wind.speed = speed;
+        wind.direction = direction;
+        wind.pushes = pressed;
+    }
     /// The lamps nearest to this point throw shadows.
     void setLampFocus(const fuhgl::math::Vec3& at) { renderer_.lampShadowFocus = at; }
     /// Strength of the mood pass 0..1 (0 = off) and the height its mist lies on.
