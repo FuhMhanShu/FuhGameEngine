@@ -43,6 +43,7 @@
 #include <fuhgame/runtime/pickup.hpp>
 #include <fuhgame/runtime/roaming.hpp>
 #include <fuhgame/runtime/scenery_ground.hpp>
+#include <fuhgame/runtime/mesh_tiles.hpp>
 #include <fuhgame/runtime/module_scene.hpp>
 #include <fuhgame/runtime/effect_particle_renderer.hpp>
 #include <fuhgame/runtime/play_menu.hpp>
@@ -387,11 +388,17 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             return &node;
         };
         const bool cave = level.world && level.world->dungeon.cave > 0;
+        // In tiles: a lamp draws what stands around it into its shadow map, not the whole dungeon six times.
         for (const auto* part : {&dungeon.level.floors, &dungeon.level.walls, &dungeon.level.trim, &dungeon.level.decor}) {
-            if (!cave || !high || part == &dungeon.level.decor || part->vertices.empty()) { addMesh(*part, {}, 0.f); continue; }
-            dungeonMeshes.emplace_back(); // natural rock gets the relief of rough stone
-            dungeonMeshes.back().setMeshData(host::SurfaceTextures::rocky(*part, 1.6f));
-            surfaces.applyDetail(parent.createChild("part").attach<scene::MeshComponent>().addMesh(&dungeonMeshes.back()));
+            const bool rock = cave && high && part != &dungeon.level.decor; // natural rock gets the relief of rough stone
+            for (const auto& tile : runtime::tiledMesh(rock ? host::SurfaceTextures::rocky(*part, 1.6f) : *part, 8.f)) {
+                dungeonMeshes.emplace_back();
+                dungeonMeshes.back().setMeshData(tile);
+                auto& entry = parent.createChild("part").attach<scene::MeshComponent>().addMesh(&dungeonMeshes.back());
+                if (rock) surfaces.applyDetail(entry);
+                // Nothing lies below a floor that could be in its shadow, and rubble is too flat for one.
+                entry.castShadow = part != &dungeon.level.decor && part != &dungeon.level.floors;
+            }
         }
         const auto shining = [&](const fuhgl::render::MeshData& data, float roughness, Vec3 glow) {
             if (data.vertices.empty()) return;
@@ -2606,6 +2613,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             frame.view.sunDirection = isDungeon ? normalize(Vec3{-0.4f, 1.f, 0.3f}) : light.toLight;
             frame.view.sunColor = isDungeon ? Vec3{} : times({8.f, 7.4f, 6.4f}, light.color);
             high->setWater(frame.flowWater.empty() ? nullptr : &frame.flowWater);
+            high->setUnderground(isDungeon);
             high->setDaylight(isDungeon ? 0.f : light.daylight, isDungeon ? Vec3{} : light.rim);
             if (level.world && level.world->landscape) high->setMood(float(level.world->landscape->mood), strategic() ? strategy.focus().y : playerNode.translation.y);
             high->setLampFocus(strategic() ? strategy.focus() : playerNode.translation);

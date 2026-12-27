@@ -170,3 +170,5 @@ Lampen eines Moduls (`runtime::Lamp`, `ModelMesh::lamp`) leuchten auch im Dungeo
 Feste Props (`runtime::SolidProps`, `NavGrid::setShape`): `src/runtime/scenery_ground.cpp`, `src/runtime/npc_agents.cpp`, nachgewiesen in `tests/scenery_ground_test.cpp`.
 
 Auflösung, ruhige Kamera, scharfe Figuren, Schatten von außerhalb: `src/runtime/graphics_options.cpp`, `tools/player/fluency.hpp`, `StrategyCamera::between`, `tools/player/main.cpp`, nachgewiesen in `tests/graphics_options_test.cpp`, `tests/player_picture_test.cpp`, `tests/strategy_view_test.cpp` und in FuhGlGraphics (`gl_smoke_temporal`, `test_scene`).
+
+Dungeon in Kacheln (`runtime::tiledMesh`): `src/runtime/mesh_tiles.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/mesh_tiles_test.cpp`.

@@ -84,7 +84,7 @@ void HighQuality::setOptions(const runtime::GraphicsOptions& options) {
 }
 
 void HighQuality::applyOptions() {
-    renderer_.setEffectEnabled(Effect::CsmShadows, on("shadows"));
+    renderer_.setEffectEnabled(Effect::CsmShadows, on("shadows") && !underground_);
     if (on("lampshadows") && savings_ < 4) renderer_.enableLampShadows(lampShadows_, 256); else renderer_.disableLampShadows();
     renderer_.setEffectEnabled(Effect::Hbao, on("occlusion") && savings_ < 4);
     renderer_.contactShadowsEnabled = on("shadows") && savings_ < 2;

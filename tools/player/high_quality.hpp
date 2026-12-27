@@ -59,6 +59,8 @@ public:
     void setSavings(int level);
     int savings() const { return savings_; }
     /// So many lamps of the scene are worth their time at this level.
+    /// No sun below the ground: its large shadow maps are saved, lamps keep theirs.
+    void setUnderground(bool below) { if (below != underground_) { underground_ = below; applyOptions(); } }
     int lamps() const { return savings_ == 0 ? 64 : savings_ == 1 ? 40 : savings_ == 2 ? 24 : savings_ == 3 ? 14 : 8; }
     /// At most so many pixels are drawn (0 = no limit); a larger window gets the picture enlarged, the
     /// HUD stays sharp. Screens with a high density have four times the pixels, which nobody tells apart.
@@ -83,6 +85,7 @@ private:
     runtime::GraphicsOptions options_ = runtime::graphicsOptions(true);
     bool on(const char* id) const { return runtime::isOn(options_, id); }
 
+    bool underground_ = false;
     int savings_ = 0;
     float planScale_ = 1.f;
     int lampShadows_ = 6;

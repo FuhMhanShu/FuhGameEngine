@@ -39,6 +39,10 @@ geht aber nie unter 0,92 Millionen (etwa 1280 x 720), damit Figuren auf einem Re
 letzten beiden Schritten gezeichnet (`StrategyCamera::between`), sonst zittert alles. Die Kantenglättung von „high“ kennt den Weg jeder Figur
 (`MeshEntry::moves` in FuhGlGraphics); ohne ihn verwischt sie Laufende und lässt den Boden hindurchscheinen. Der Held zeigt immer sein volles Detail.
 
+**Dungeons:** Boden, Wände und Schutt liegen in Kacheln von 8 m (`runtime::tiledMesh`). So zeichnet jede Lampe nur ihre Umgebung in ihre
+Schattenkarte statt sechsmal den ganzen Dungeon. Böden und Schutt werfen keinen Schatten, die Schattenkarten der Sonne entfallen unter Tage.
+Gemessen: Gruft 0,64 statt 3,7 Millionen Dreiecke je Bild für Lampenschatten, Drachenhöhle 0,45 statt 4,5 Millionen, bei gleichem Bild.
+
 **Schatten von außerhalb:** Ein Haus neben dem Bild kommt in die Schattenkarte, sobald sein Schatten ins Bild reicht (`scene::ShadowReach`).
 Seine Reichweite folgt dem Sonnenstand, höchstens 120 m.
 
