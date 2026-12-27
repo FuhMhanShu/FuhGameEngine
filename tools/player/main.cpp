@@ -385,7 +385,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             node.attach<scene::MeshComponent>().addMesh(&dungeonMeshes.back());
             return &node;
         };
-        for (const auto* part : {&dungeon.level.floors, &dungeon.level.walls, &dungeon.level.trim}) addMesh(*part, {}, 0.f);
+        for (const auto* part : {&dungeon.level.floors, &dungeon.level.walls, &dungeon.level.trim, &dungeon.level.decor}) addMesh(*part, {}, 0.f);
         for (const auto& prop : dungeon.props) propNodes.push_back(addMesh(prop.mesh, prop.position, prop.yaw));
         if (!doors.build(dungeon, collision, error)) { std::cerr << error << '\n'; return 1; }
         if (!runtime::findDungeonSpawn(dungeon, collision, controller, originX, originZ, hasSpawn, spawn.state, spawn.direction,

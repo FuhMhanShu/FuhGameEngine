@@ -154,3 +154,5 @@ Aufheben (`runtime::Pickup`, `Taken`): `src/runtime/pickup.cpp`, nachgewiesen in
 Besondere Geschütze (`Attacker::crew`, `pierce`, `pieces`, `fireSeconds`): `src/runtime/combat.cpp`, gezeichnet in `tools/player/main.cpp` und `src/runtime/module_scene.cpp`, nachgewiesen in `tests/combat_test.cpp` (drei Schützen, drei Ziele, nacheinander; Durchschlag trifft genau die erlaubte Zahl; Brocken treffen rundum, ein Feuer bleibt).
 
 Dunkle Dungeons (`LevelDungeon::gloom`, `Hero::lantern`, nächste Lampen je Bild): `src/project/level.cpp`, `tools/player/main.cpp`, `high_quality.cpp`, nachgewiesen in `tests/level_test.cpp` (Speichern und Laden) und in Bildern beider Renderer.
+
+Verfallene, krumme Dungeons mit großen Hallen und eigenen Raumarten (`LevelDungeon::grandRooms`, `decay`, `crooked`, `dungeonShares`): `src/project/level.cpp`, `src/project/level_world.cpp`, Editor und `world_set_dungeon`, nachgewiesen in `tests/level_test.cpp` (Speichern, Laden, Bereichsprüfung) und in Bildern.

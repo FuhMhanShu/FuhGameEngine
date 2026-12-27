@@ -235,6 +235,10 @@ bool generateLevelDungeon(const LevelWorld& world, LevelDungeonContent& output, 
     params.doorChance = float(d.doorChance);
     params.furnish = d.furnish; params.ornate = d.ornate;
     params.ceilings = false;
+    params.grandRooms = d.grandRooms;
+    params.decay = float(d.decay); params.crooked = float(d.crooked);
+    params.roomMix.chapel = float(d.chapels); params.roomMix.prison = float(d.prisons); params.roomMix.kitchen = float(d.kitchens);
+    params.roomMix.armory = float(d.armories); params.roomMix.library = float(d.libraries); params.roomMix.crypt = float(d.crypts);
     LevelDungeonContent content;
     for (const auto& change : d.roomOverrides) {
         if (change.type.empty()) continue;

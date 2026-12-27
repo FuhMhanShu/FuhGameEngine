@@ -251,13 +251,13 @@ bool inRange(double value, double minimum, double maximum) {
 }
 
 bool overridableRoomType(const std::string& type) {
-    for (const char* name : {"hall", "chamber", "storage", "vault", "workshop"})
+    for (const char* name : {"hall", "chamber", "storage", "vault", "workshop", "chapel", "prison", "kitchen", "refectory", "armory", "library", "crypt"})
         if (type == name) return true;
     return false;
 }
 
 bool knownRoomType(const std::string& type) {
-    for (const char* name : {"entrance", "exit", "hall", "chamber", "storage", "vault", "workshop"})
+    for (const char* name : {"entrance", "exit", "hall", "chamber", "storage", "vault", "workshop", "chapel", "prison", "kitchen", "refectory", "armory", "library", "crypt"})
         if (type == name) return true;
     return false;
 }
@@ -266,7 +266,8 @@ bool validDungeon(const LevelDungeon& d, const std::set<std::string>& assets, st
     if (d.era != "medieval" && d.era != "antique" && d.era != "modern") return fail(error, "Unknown dungeon era: " + d.era);
     if (d.gridWidth < 2 || d.gridWidth > 24 || d.gridDepth < 2 || d.gridDepth > 24 || d.roomCount < 2 || d.roomCount > 64 ||
         d.roomCount > d.gridWidth * d.gridDepth || d.loops < 0 || d.loops > 64 || !inRange(d.largeRoomChance, 0, 1) ||
-        !inRange(d.cellSize, 6, 20) || !inRange(d.doorChance, 0, 1) || !inRange(d.gloom, 0, 1))
+        !inRange(d.cellSize, 6, 20) || !inRange(d.doorChance, 0, 1) || d.grandRooms < 0 || d.grandRooms > 8 ||
+        std::any_of(std::begin(dungeonShares), std::end(dungeonShares), [&](const DungeonShare& share) { return !inRange(d.*share.value, 0, 1); }))
         return fail(error, "Invalid dungeon parameters (grid 2..24, rooms 2..64 within the grid, loops 0..64, cellSize 6..20, chances 0..1)");
     if (d.roomOverrides.size() > 64) return fail(error, "Too many dungeon room overrides");
     if (d.roomOverrides.empty() != d.overridesTopology.empty() || d.overridesTopology.size() > 20 ||
@@ -307,13 +308,20 @@ bool validWorld(const LevelWorld& world, const std::set<std::string>& assets, st
 }
 
 bool parseDungeon(const Json& value, LevelWorld& output) {
-    // Optional members: "gloom", "roomOverrides" and "spawnRules".
+    // Optional members: "grandRooms", dungeonShares, "roomOverrides" and "spawnRules".
     if (!value.isObject()) return false;
     const bool hasOverrides = value.contains("roomOverrides"), hasRules = value.contains("spawnRules");
     std::vector<std::string> fields{"kind", "seed", "era", "gridWidth", "gridDepth", "roomCount", "loops", "largeRoomChance",
                                     "cellSize", "doorChance", "furnish", "ornate"};
-    const bool hasGloom = value.contains("gloom");
-    if (hasGloom) fields.push_back("gloom");
+    if (value.contains("grandRooms")) {
+        fields.push_back("grandRooms");
+        if (!integer(value.at("grandRooms"), 0, 8)) return false;
+    }
+    for (const auto& share : dungeonShares)
+        if (value.contains(share.name)) {
+            fields.push_back(share.name);
+            if (!value.at(share.name).isNumber()) return false;
+        }
     if (hasOverrides) fields.push_back("roomOverrides");
     if (hasRules) fields.push_back("spawnRules");
     if (value.size() != fields.size()) return false;
@@ -323,7 +331,7 @@ bool parseDungeon(const Json& value, LevelWorld& output) {
         !integer(value.at("gridWidth"), 2, 24) || !integer(value.at("gridDepth"), 2, 24) ||
         !integer(value.at("roomCount"), 2, 64) || !integer(value.at("loops"), 0, 64) ||
         !value.at("largeRoomChance").isNumber() || !value.at("cellSize").isNumber() || !value.at("doorChance").isNumber() ||
-        (hasGloom && !value.at("gloom").isNumber()) || !value.at("furnish").isBool() || !value.at("ornate").isBool()) return false;
+        !value.at("furnish").isBool() || !value.at("ornate").isBool()) return false;
     output = LevelWorld{};
     output.kind = LevelWorldKind::Dungeon;
     output.seed = static_cast<std::uint32_t>(value.at("seed").number);
@@ -338,7 +346,8 @@ bool parseDungeon(const Json& value, LevelWorld& output) {
     d.doorChance = value.at("doorChance").number;
     d.furnish = value.at("furnish").boolean;
     d.ornate = value.at("ornate").boolean;
-    if (hasGloom) d.gloom = value.at("gloom").number;
+    if (value.contains("grandRooms")) d.grandRooms = static_cast<int>(value.at("grandRooms").number);
+    for (const auto& share : dungeonShares) if (value.contains(share.name)) d.*share.value = value.at(share.name).number;
     if (hasOverrides) {
         const auto& o = value.at("roomOverrides");
         if (!exactFields(o, {"topologyHash", "rooms"}) || !o.at("topologyHash").isString() || !o.at("rooms").isArray() ||
@@ -411,7 +420,8 @@ Json worldJson(const LevelWorld& world) {
         result.obj["doorChance"] = numberValue(d.doorChance);
         result.obj["furnish"] = boolValue(d.furnish);
         result.obj["ornate"] = boolValue(d.ornate);
-        if (d.gloom > 0) result.obj["gloom"] = numberValue(d.gloom); // left out = as before
+        if (d.grandRooms > 0) result.obj["grandRooms"] = numberValue(d.grandRooms); // left out = as before
+        for (const auto& share : dungeonShares) if (d.*share.value > 0) result.obj[share.name] = numberValue(d.*share.value);
         if (!d.roomOverrides.empty()) {
             Json rooms; rooms.type = Json::Type::Array;
             for (const auto& o : d.roomOverrides) {
