@@ -33,7 +33,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `GameHud::inventory` | [Inventar](native-modules.md#gezeichnetes-hud): Figur mit Plätzen, Tasche in Fächern, Vergleichskarte an der Maus | Ausrüstung, Werkstatt, Laderaum, Teile eines Fahrzeugs |
 | `Hero::wears`, `SpawnRequest::wears`, `ModelSocket` | [Tragen](tragen.md): Gegenstände als 3D-Modelle an jeder Figur, auf ihr Maß gestreckt | Ausrüstung, Hüte für Dorfbewohner, Werkzeug, Rucksack |
 | `runtime::DamageNumbers` | Zahlen über Getroffenen | Kampf, Punkte beim Flipper |
-| `runtime::StrategyView`, `PickTarget`, `Picked` | freie Kamera und Klicks in die Welt; `active` schaltet Ziele zu und ab | Bauplätze, Haltestellen |
+| `runtime::StrategyView`, `PickTarget`, `Picked` | freie Kamera und Klicks in die Welt; `active` schaltet Ziele zu und ab, die Scheibe am Boden folgt sofort | Bauplätze, Haltestellen |
 | `runtime::Siting`, `Site` | [Frei bauen](../entwickler.md#frei-bauen): Vorschau an der Maus, geprüfter Boden, neue Platzierungen zur Laufzeit | Türme, Möbel, Haltestellen, Pflanzen |
 | `Siting::piece`, `Picked::pieces` | [Linien ziehen](../entwickler.md#frei-bauen): Stücke bis zur Maus, jedes geprüft | Mauern, Zäune, Straßen, Gleise |
 | `StrategyView::follow` | [Kamera, die bei der Figur bleibt](../entwickler.md#kamera-die-folgt) und Häusern ausweicht | Action-Rollenspiel, Rennen |
