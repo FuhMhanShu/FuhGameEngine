@@ -657,6 +657,59 @@ assert (alpha_ui_project / "levels/workshop.json").read_bytes() == vfx_authored
 assert (vfx_project / "effects/embers.vfx.json").read_bytes() == alpha_ui_original
 print("VFX opacity over life: native edits, equal-time preview, history and stored Player pixels passed")
 
+# C.3.7: RGB modulation uses the same particles at the same age. Edit one
+# selected channel at a time; all other components retain their exact values.
+color_ui_project = destination / "vfx-color-ui-demo"
+if color_ui_project.exists():
+    shutil.rmtree(color_ui_project)
+shutil.copytree(vfx_project, color_ui_project)
+color_ui_recipe = color_ui_project / "effects/embers.vfx.json"
+color_ui_original = color_ui_recipe.read_bytes()
+color_ui_manifest = (color_ui_project / "project.json").read_bytes()
+color_ui_page = ["--click", "Effekte", "--effect-layer", "sparks", "--click", "Farbkurve"]
+color_ui_edits = [
+    "--click", "Rot ausblenden", "--click", "Konstant", "--click", "Effekt zurück",
+    "--click", "Nächster Punkt", "--click", "Punkt hinzufügen",
+    "--effect-curve", "progress", "0.5", "--click", "Punkt übernehmen",
+    "--effect-curve", "progress", "0.75", "--effect-curve", "factor", "0.125",
+    "--click", "Punkt übernehmen",
+    "--click", "Grün (G)", "--effect-curve", "factor", "0.625", "--click", "Punkt übernehmen",
+    "--click", "Effekt zurück", "--click", "Effekt wiederholen", "--click", "Effekt zurück",
+    "--click", "Blau (B)", "--effect-curve", "factor", "0.5", "--click", "Punkt übernehmen",
+    "--click", "Effekt zurück", "--click", "Rot (R)"]
+color_ui_particle_only = ['effect_open {"asset":"embers"}', 'effect_remove_layer {"layer":"glow"}']
+color_ui_preview = ["--click", "Vorschau starten", "--click", "Vorschau Pause",
+                    "--effect-curve", "seek", "1", "--click", "Springen (s)"]
+color_ui_full = capture("vfx-color-ui-full", color_ui_particle_only,
+    color_ui_page + color_ui_preview, expect="OK effect_preview_seek",
+    folder=color_ui_project, size=(1120,1000))
+assert color_ui_recipe.read_bytes() == color_ui_original
+color_ui_tinted = capture("vfx-color-ui-tinted", color_ui_particle_only,
+    color_ui_page + color_ui_edits + color_ui_preview, expect=("ERROR effect_patch_layer", "OK effect_preview_seek"),
+    folder=color_ui_project, size=(1120,1000))
+assert len(color_ui_full) == len(color_ui_tinted)
+assert sum(a > b for a,b in zip(color_ui_full[::3],color_ui_tinted[::3])) > 300, "RGB curve did not reduce red particle pixels"
+assert color_ui_full[1::3] == color_ui_tinted[1::3], "RGB curve unexpectedly changed green pixels"
+assert color_ui_full[2::3] == color_ui_tinted[2::3], "RGB curve unexpectedly changed blue pixels"
+assert color_ui_recipe.read_bytes() == color_ui_original
+capture("vfx-color-ui-save", ['effect_open {"asset":"embers"}'],
+    color_ui_page + color_ui_edits + ["--click", "Effekt speichern"],
+    expect="OK effect_save", folder=color_ui_project, size=(1120,1000))
+expected_color_ui = json.loads(color_ui_original)
+expected_color_ui["layers"][0]["colorOverLife"] = [[0,1,1,1],[0.5,0,1,1],[0.75,0.125,1,1],[1,0,1,1]]
+assert json.loads(color_ui_recipe.read_bytes()) == expected_color_ui, "RGB page changed unrelated recipe fields"
+capture("vfx-color-ui-reopen", ['effect_open {"asset":"embers"}'], color_ui_page,
+    folder=color_ui_project, size=(1120,1000))
+assert json.loads(color_ui_recipe.read_bytes()) == expected_color_ui
+color_ui_pixels, color_ui_log = capture_player("vfx-color-ui-player",
+    ["--effect-replay","--effect","embers","-1.6","0.55","-5","--effect","magic","1.6","0.55","-5"],color_ui_project)
+assert "VFX: 2 particle systems, 2 transient lights, 0 failed systems" in color_ui_log
+assert len(color_ui_pixels) == len(player_reused) and sum(a != b for a,b in zip(color_ui_pixels,player_reused)) > 300
+assert (color_ui_project / "project.json").read_bytes() == color_ui_manifest
+assert (color_ui_project / "levels/workshop.json").read_bytes() == vfx_authored
+assert (vfx_project / "effects/embers.vfx.json").read_bytes() == color_ui_original
+print("VFX RGB over life: native channel edits, equal-time preview, history and stored Player pixels passed")
+
 vfx_specialized = capture("vfx-emitter-editor",
                           ['game_play',
                            'game_effect_start {"asset":"campfire","position":[-1.6,0.55,-5]}',

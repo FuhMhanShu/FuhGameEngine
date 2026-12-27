@@ -51,6 +51,7 @@ gerendert; der Trail bleibt bis zum späteren Adapter deklarativ.
 | `emissionCurve` | Optionale normierte Geburtenratenkurve (nur `particles`); siehe C.3.3 |
 | `sizeOverLife` | Optionale normierte Größenkurve über das individuelle Partikelalter (nur `particles`); siehe C.3.5 |
 | `alphaOverLife` | Optionale normierte Deckkraftkurve über das individuelle Partikelalter (nur `particles`); siehe C.3.6 |
+| `colorOverLife` | Optionale normierte RGB-Faktoren über das individuelle Partikelalter (nur `particles`); siehe C.3.7 |
 
 ### Partikelspezifische Parameter (VFX-A.4)
 
@@ -488,3 +489,25 @@ sowie **Konstant** und die präzisen Punktregler, Undo/Redo und explizites
 Speichern wie bisher. Die Altersachse ist für beide Alterskurven korrekt
 beschriftet; eine globale Zeitpositionslinie wäre irreführend.
 Siehe [Tutorial 43](../tutorials/43-partikeldeckkraft.md).
+
+### Partikelfarbe über individuelles Alter (C.3.7)
+
+`"colorOverLife":[[0,1,1,1],[0.5,0,1,1],[1,0,1,1]]` enthält
+zwei bis 16 gemeinsame Zeitpunkte mit drei linearen RGB-Faktoren.
+Alle Werte sind endlich und normiert (0 bis 1); Zeitpunkte beginnen bei
+0, enden bei 1 und steigen auch nach Float-Konvertierung strikt mit
+normalen Intervallbreiten. Fehlend bzw. `[]` bedeutet Weiß (neutral);
+das Feld ist ausschließlich für Partikelschichten gültig.
+
+Die Renderbridge übergibt die begrenzte Graphics-`ParticleColorCurve`
+zusammen mit Größen-/Deckkraftkurve atomar. Der vorhandene Billboardshader
+multipliziert RGB nach dem bisherigen Shading und vor dem Blending. Die
+Geburtsfarbe, Alpha, Partikelbewegung, Rate und Größe bleiben unverändert.
+Schwarz ist im Alpha-Mischmodus nicht zwingend unsichtbar und kann den
+Hintergrund abdunkeln. Eine Deckkraftkurve steuert das Ausblenden.
+
+Die gemeinsame grafische Kurvenseite zeigt jeweils den gewählten Kanal
+Rot/Grün/Blau mit Textbeschriftung. Die Zeit eines Punktes gilt für alle
+Kanäle; Einfügen interpoliert alle drei. Kanalwechsel schreibt keinen
+Entwurf; Übernehmen, Historie, Vorschau und Save verwenden dieselben
+validierten Befehle. Siehe [Tutorial 44](../tutorials/44-partikelfarbe.md).

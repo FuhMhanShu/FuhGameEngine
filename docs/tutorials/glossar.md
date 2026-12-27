@@ -54,6 +54,7 @@
 | **Lichtkurve** | Eine Folge von Zeit-/Stärke-Stützpunkten innerhalb einer Lichtschicht. Zwischen den Punkten ändert sich die Stärke linear; auf der Lichtkurvenseite lassen sich Punkte auswählen, einfügen, entfernen und bearbeiten ([Tutorial 40](40-lichtkurven.md)). |
 
 | **Deckkraftkurve** | Ein Faktor auf die Geburts-Deckkraft jedes einzelnen Partikels über sein individuelles Alter (0 bis 1). Null blendet aus, ohne das Teilchen zu löschen ([Tutorial 43](43-partikeldeckkraft.md)). |
+| **Partikelfarbkurve** | Drei unabhängige RGB-Multiplikatoren mit gemeinsamen Alterszeitpunkten. Weiß (1,1,1) ist neutral; Schwarz ändert nicht automatisch die Deckkraft ([Tutorial 44](44-partikelfarbe.md)). |
 | **Größenkurve** | Ein Faktor auf die aktuelle Größe jedes einzelnen Partikels, abhängig von seinem eigenen Alter zwischen Geburt (0) und Lebensende (1). Sie ändert weder Geburtenrate noch Lebensdauer ([Tutorial 42](42-partikelgroesse.md)). |
 | **Emissionskurve** | Eine Kurve, die regelt, wie viele neue Partikel zu einer Zeit hinzukommen. Im Effekte-Reiter per Emissionskurvenseite und Vorlage **Ansteigen** oder mit eigenen Zeit-/Ratenpunkten bearbeitbar. Bereits lebende Funken bleiben bis zum Ende ihrer Lebensdauer erhalten ([Tutorial 41](41-emissionskurven.md)). |
 

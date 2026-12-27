@@ -93,10 +93,11 @@ inline Json curveKey(double progress, double factor) {
 
 /// Typed selection: layer time drives intensity/emission, while the
 /// particle-age curves change each individual billboard independently.
-enum class CurveTarget { LayerTime, ParticleSize, ParticleAlpha };
+enum class CurveTarget { LayerTime, ParticleSize, ParticleAlpha, ParticleColor };
 
 inline bool isParticleAgeCurve(CurveTarget target) noexcept {
-    return target == CurveTarget::ParticleSize || target == CurveTarget::ParticleAlpha;
+    return target == CurveTarget::ParticleSize || target == CurveTarget::ParticleAlpha ||
+           target == CurveTarget::ParticleColor;
 }
 
 /// Resolve the supported envelope by layer kind and typed selection, never
@@ -105,9 +106,19 @@ inline const char* curveField(const Json& layer, CurveTarget target = CurveTarge
     const auto& kind = layer.at("kind").str;
     if (target == CurveTarget::ParticleSize) return kind == "particles" ? "sizeOverLife" : nullptr;
     if (target == CurveTarget::ParticleAlpha) return kind == "particles" ? "alphaOverLife" : nullptr;
+    if (target == CurveTarget::ParticleColor) return kind == "particles" ? "colorOverLife" : nullptr;
     if (kind == "light") return "intensityCurve";
     if (kind == "particles") return "emissionCurve";
     return nullptr;
+}
+
+inline Json colorCurveKey(double progress, double red, double green, double blue) {
+    auto key = curveKey(progress,red);
+    for (double component : {green,blue}) {
+        Json value; value.type = Json::Type::Number; value.number = component;
+        key.arr.push_back(value);
+    }
+    return key;
 }
 
 inline Json curvePoints(const Json& layer, CurveTarget target = CurveTarget::LayerTime) {
@@ -116,7 +127,9 @@ inline Json curvePoints(const Json& layer, CurveTarget target = CurveTarget::Lay
     if (!field) return points;
     const auto& authored = layer.at(field);
     if (authored.isArray() && !authored.arr.empty()) return authored;
-    points.arr = {curveKey(0,1),curveKey(1,1)};
+    if (target == CurveTarget::ParticleColor)
+        points.arr = {colorCurveKey(0,1,1,1),colorCurveKey(1,1,1,1)};
+    else points.arr = {curveKey(0,1),curveKey(1,1)};
     return points;
 }
 
@@ -134,6 +147,8 @@ inline Json presetCurvePatch(const Json& layer, CurveTarget target = CurveTarget
         points.arr = {curveKey(0,1),curveKey(.5,.5),curveKey(1,0)};
     else if (target == CurveTarget::ParticleAlpha)
         points.arr = {curveKey(0,0),curveKey(.5,1),curveKey(1,0)};
+    else if (target == CurveTarget::ParticleColor)
+        points.arr = {colorCurveKey(0,1,1,1),colorCurveKey(.5,0,1,1),colorCurveKey(1,0,1,1)};
     else if (layer.at("kind").str == "particles")
         points.arr = {curveKey(0,0),curveKey(.25,0),curveKey(.5,1),curveKey(1,1)};
     else if (layer.at("kind").str == "light")
@@ -151,17 +166,20 @@ inline Json constantCurvePatch(const Json& layer, CurveTarget target = CurveTarg
 inline bool curvePointPatch(const Json& layer, std::size_t selected,
                                  const std::array<std::string,2>& displayed,
                                  const std::array<std::string,2>& edited, Json& output,
-                                 CurveTarget target = CurveTarget::LayerTime) {
+                                 CurveTarget target = CurveTarget::LayerTime,
+                                 std::size_t channel = 1) {
     auto points = curvePoints(layer,target);
     if (selected >= points.arr.size()) return false;
     auto& point = points.arr[selected];
-    if (point.arr.size() != 2) return false;
+    const std::size_t expectedSize = target == CurveTarget::ParticleColor ? 4 : 2;
+    if (point.arr.size() != expectedSize || channel == 0 || channel >= expectedSize) return false;
     bool changed = false;
-    for (std::size_t coordinate = 0; coordinate < 2; ++coordinate) {
+    for (std::size_t field = 0; field < 2; ++field) {
+        const std::size_t coordinate = field == 0 ? 0 : channel;
         if (coordinate == 0 && (selected == 0 || selected+1 == points.arr.size())) continue;
-        if (displayed[coordinate] == edited[coordinate]) continue;
+        if (displayed[field] == edited[field]) continue;
         Json number;
-        if (!timingNumber(point[coordinate],displayed[coordinate],edited[coordinate],number))
+        if (!timingNumber(point[coordinate],displayed[field],edited[field],number))
             return false;
         if (number.number == point[coordinate].number) continue;
         point.arr[coordinate] = std::move(number);
@@ -197,8 +215,13 @@ inline bool insertCurvePoint(const Json& layer, std::size_t selected,
     }
     // Use the rounded representable position, not an assumed exact half.
     const double fraction = (progress-first[0].number)/(second[0].number-first[0].number);
-    const double factor = std::clamp(first[1].number+fraction*(second[1].number-first[1].number),0.0,1.0);
-    points.arr.insert(points.arr.begin()+left+1,curveKey(progress,factor));
+    const auto interpolate = [&](std::size_t channel) {
+        return std::clamp(first[channel].number+fraction*(second[channel].number-first[channel].number),0.0,1.0);
+    };
+    auto key = target == CurveTarget::ParticleColor ?
+        colorCurveKey(progress,interpolate(1),interpolate(2),interpolate(3)) :
+        curveKey(progress,interpolate(1));
+    points.arr.insert(points.arr.begin()+left+1,std::move(key));
     output = curvePatch(layer,std::move(points),target);
     inserted = left+1;
     return true;

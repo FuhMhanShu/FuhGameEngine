@@ -239,6 +239,52 @@ void emissionCurveChecks() {
     CHECK(encodeEffectDefinition(decoded, encoded, error) && encoded.find("emissionCurve") == std::string::npos);
 }
 
+void particleColorCurveChecks() {
+    EffectDefinition original, curved, decoded;
+    std::string error, encoded;
+    CHECK(decodeEffectDefinition(recipe, original, error));
+    curved=original;
+    auto& keys=curved.layers[0].colorOverLife;
+    keys={{0,{1,1,1}},{.5,{.25,.5,.75}},{1,{0,1,.5}}};
+    CHECK(validateEffectDefinition(curved,error) && !(curved==original));
+    CHECK(encodeEffectDefinition(curved,encoded,error) &&
+          decodeEffectDefinition(encoded,decoded,error) && decoded==curved);
+    const auto document=[](const std::string& kind,const std::string& curve) {
+        return R"({"formatVersion":1,"name":"RGB","duration":1,"layers":[{"id":"a","kind":")" +
+               kind + R"(","start":0,"end":1,"colorOverLife":)" + curve + "}]}";
+    };
+    for (const char* invalid : {
+        "null", "{}", "[0,1]", "[[0,1,1,1]]", "[[0,1,1],[1,1,1,1]]",
+        "[[0,1,1,1],[1,1,1,1,1]]", "[[0,1,true,1],[1,1,1,1]]",
+        "[[0,1,-1,1],[1,1,1,1]]", "[[0,1,1,1],[1,1,1,1.1]]",
+        "[[0.1,1,1,1],[1,1,1,1]]", "[[0,1,1,1],[0.9,1,1,1]]",
+        "[[0,1,1,1],[0.5,1,1,1],[0.5,0,1,1],[1,0,1,1]]",
+        "[[0,1,1,1],[0.8,1,1,1],[0.5,0,1,1],[1,0,1,1]]",
+        "[[0,1,1,1],[0.5,1,1,1],[0.5000000000000001,0,1,1],[1,0,1,1]]",
+        "[[0,1,1,1],[1e-40,1,1,1],[1,0,1,1]]"})
+        CHECK(!decodeEffectDefinition(document("particles",invalid),decoded,error) && decoded==curved);
+    CHECK(!decodeEffectDefinition(document("light","[]"),decoded,error) && decoded==curved);
+    CHECK(!decodeEffectDefinition(document("light","[[0,1,1,1],[1,1,1,1]]"),decoded,error) && decoded==curved);
+    auto invalid=curved;
+    invalid.layers[0].colorOverLife[1].factor[2]=std::numeric_limits<double>::quiet_NaN();
+    std::string preserved=encoded;
+    CHECK(!encodeEffectDefinition(invalid,preserved,error) && preserved==encoded);
+    invalid=curved;
+    invalid.layers[1].colorOverLife=keys;
+    CHECK(!encodeEffectDefinition(invalid,preserved,error) && preserved==encoded);
+    invalid=curved;
+    auto& many=invalid.layers[0].colorOverLife;
+    many.clear();
+    for (std::size_t index=0;index<EffectLayer::maxCurveKeys;++index)
+        many.push_back({double(index)/double(EffectLayer::maxCurveKeys-1),{1,.5,0}});
+    CHECK(validateEffectDefinition(invalid,error));
+    many.insert(many.begin()+1,{.001,{1,1,1}});
+    CHECK(!encodeEffectDefinition(invalid,preserved,error) && preserved==encoded);
+    CHECK(decodeEffectDefinition(document("particles","[]"),decoded,error) &&
+          decoded.layers[0].colorOverLife.empty());
+    CHECK(encodeEffectDefinition(decoded,encoded,error) && encoded.find("colorOverLife")==std::string::npos);
+}
+
 void particleAgeCurveChecks(std::vector<EffectCurveKey> EffectLayer::* member, const char* field) {
     EffectDefinition original, curved, decoded;
     std::string error, encoded;
@@ -309,6 +355,7 @@ void projectChecks() {
     effect.layers[0].emissionCurve = {{0, 0}, {0.5, 1}, {1, 0.5}};
     effect.layers[0].sizeOverLife = {{0, 1}, {0.5, 0.25}, {1, 0}};
     effect.layers[0].alphaOverLife = {{0, 0}, {0.5, 1}, {1, 0}};
+    effect.layers[0].colorOverLife = {{0,{1,1,1}},{.5,{.25,.5,.75}},{1,{0,1,0}}};
     CHECK(saveEffectDefinition(root, manifest, "fire", effect, error));
     CHECK(loadEffectDefinition(root, manifest, "fire", loaded, error) && loaded == effect);
     CHECK(validateEffectAssets(root, manifest, error));
@@ -377,6 +424,7 @@ int main() {
     emissionCurveChecks();
     particleAgeCurveChecks(&EffectLayer::sizeOverLife, "sizeOverLife");
     particleAgeCurveChecks(&EffectLayer::alphaOverLife, "alphaOverLife");
+    particleColorCurveChecks();
     projectChecks();
     playbackChecks();
     if (failures) std::fprintf(stderr, "%d checks failed\n", failures);
