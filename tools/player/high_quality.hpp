@@ -45,17 +45,21 @@ public:
     void setColour(float strength) { colour_ = strength; }
     /// What the player switched on or off in the menu (runtime::graphicsOptions(true)).
     void setOptions(const runtime::GraphicsOptions& options);
-    /// Less work per picture: 0 = everything .. 3 = small shadow maps, about a third of the pixels.
+    static constexpr int mostSavings = 4;
+    /// Less work per picture: 0 = everything .. 3 = small shadow maps, about a third of the pixels ..
+    /// 4 = a quarter of the pixels, without lamp shadows, shade in corners, sun rays and mist.
     void setSavings(int level);
     int savings() const { return savings_; }
     /// So many lamps of the scene are worth their time at this level.
-    int lamps() const { return savings_ == 0 ? 64 : savings_ == 1 ? 40 : savings_ == 2 ? 24 : 14; }
+    int lamps() const { return savings_ == 0 ? 64 : savings_ == 1 ? 40 : savings_ == 2 ? 24 : savings_ == 3 ? 14 : 8; }
     /// At most so many pixels are drawn (0 = no limit); a larger window gets the picture enlarged, the
     /// HUD stays sharp. Screens with a high density have four times the pixels, which nobody tells apart.
     void setPixelLimit(double pixels) { pixelLimit_ = pixels; applyScale(); }
     /// Once per picture shown to the player, with the time now in seconds, see Fluency. Returns true
     /// when the level changed.
     bool keepFluent(double now);
+    /// Another scene begins: the savings stay, the automatic may try again.
+    void newScene() { fluency_.renew(); }
     /// Renders `frame` and copies the picture into `target` (null = the window).
     void render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuffer* target);
 

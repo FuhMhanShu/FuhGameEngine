@@ -15,6 +15,7 @@ Kept read(const std::filesystem::path& file) {
     while (in >> name >> value) kept[name] = value;
     return kept;
 }
+constexpr const char* simple = "simple";
 std::string prefix(bool high) { return high ? "high." : "standard."; }
 } // namespace
 
@@ -39,7 +40,7 @@ bool changeGraphics(GraphicsOptions& options, const std::string& text, std::stri
         const auto name = part.substr(0, equals), value = equals == std::string::npos ? std::string() : part.substr(equals + 1);
         bool found = false;
         for (auto& option : changed)
-            if (name == "all" || option.id == name) { option.on = value == "on"; found = true; }
+            if ((name == "all" && option.id != simple) || option.id == name) { option.on = value == "on"; found = true; }
         if (found && (value == "on" || value == "off")) continue;
         error = "Unknown graphics option \"" + part + "\", known are all";
         for (const auto& option : options) error += ", " + option.id;
@@ -61,10 +62,18 @@ bool saveGraphics(const std::filesystem::path& folder, bool high, const Graphics
     std::error_code code;
     std::filesystem::create_directories(folder, code);
     auto kept = read(folder / "graphics.cfg");
-    for (const auto& option : options) kept[prefix(high) + option.id] = option.on ? "on" : "off";
+    for (const auto& option : options) kept[option.id == simple ? option.id : prefix(high) + option.id] = option.on ? "on" : "off";
     std::ofstream file(folder / "graphics.cfg", std::ios::trunc);
     for (const auto& [name, value] : kept) file << name << ' ' << value << '\n';
     return bool(file);
+}
+
+GraphicsOption simpleGraphics(bool on) { return {simple, "Einfache Grafik (schneller)", on}; }
+
+bool wantsSimpleGraphics(const std::filesystem::path& folder) {
+    const auto kept = read(folder / "graphics.cfg");
+    const auto found = kept.find(simple);
+    return found != kept.end() && found->second == "on";
 }
 
 } // namespace fuhgame::runtime

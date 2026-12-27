@@ -139,6 +139,8 @@ dem Raspberry Pi wurde noch nicht gemessen.
 - **Objekt-LOD ist experimentell:** Bei vereinfachten Dächern sind Löcher und Risse sichtbar.
   Auf Geräten mit wenig Speicher aus lassen.
 - **Fensterscheiben** behalten immer volles Detail, sonst leuchtet nachts kein Fenster.
+- **Bäume** vereinfacht `project::simplifiedPlant`: Stamm und dicke Äste zuerst, wenige größere Blätter und neun grobe Körper in der Krone, damit niemand hindurchsieht.
+- **Gebäude** behalten in der Ferne ihre Form: `StreamParams::objectLodError` begrenzt, wie weit eine Stufe Flächen verschiebt.
 - **Büsche und Bäume** lassen sich so kaum vereinfachen. Dafür bietet FuhGlGraphics Instanzen
   (`instancedVegetation`), die `StreamedScene` noch nicht nutzt.
 - LOD vergrößert die **Sichtweite nicht**. Chunks werden nur um die Spielfigur geladen
