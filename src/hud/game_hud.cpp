@@ -124,6 +124,9 @@ void resolveHud(GameHud& hud, const std::function<std::optional<double>(const st
     for (auto* list : {&hud.corner, &hud.modes, &hud.actions})
         for (auto& button : *list)
             for (auto& cost : button.cost) cost.enough = value(cost.variable).value_or(0.0) >= cost.amount;
+    for (auto& meter : hud.meters)
+        for (auto& button : meter.buttons)
+            for (auto& cost : button.cost) cost.enough = value(cost.variable).value_or(0.0) >= cost.amount;
     if (hud.board)
         for (auto& button : hud.board->buttons)
             for (auto& cost : button.cost) cost.enough = value(cost.variable).value_or(0.0) >= cost.amount;
@@ -277,6 +280,15 @@ GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, 
         out.corner.insert(out.corner.begin(), put(x, margin + chipHeight + 7.f, w, cornerHeight));
         x -= gap;
     }
+    float y = margin + chipHeight + 8.f;
+    for (const auto& meter : hud.meters) {
+        constexpr float w = 200.f, h = 34.f, row = 28.f;
+        out.meters.push_back(put(margin, y, w, h));
+        y += h + 4.f;
+        auto& rows = out.meterButtons.emplace_back();
+        for (std::size_t i = 0; i < meter.buttons.size(); ++i, y += row + 4.f) rows.push_back(put(margin + 8.f, y, w - 8.f, row));
+        y += 4.f;
+    }
     if (hud.guide) {
         const float w = 360.f, rows = float(std::min<std::size_t>(font.wrap(hud.guide->text, 12.f, w - 62.f).size(), 4));
         out.guide = put((wide - w) * .5f, 58.f, w, 27.f + 15.5f * rows + (hud.guide->steps > 0 ? 11.f : 3.f));
@@ -319,13 +331,15 @@ const HudButton* hudButtonAt(const GameHud& hud, const GameHudLayout& layout, fl
     }
     if (const auto* found = find(hud.modes, layout.modes)) return found;
     if (const auto* found = find(hud.actions, layout.actions)) return found;
+    for (std::size_t i = 0; i < std::min(hud.meters.size(), layout.meterButtons.size()); ++i)
+        if (const auto* found = find(hud.meters[i].buttons, layout.meterButtons[i])) return found;
     return find(hud.corner, layout.corner);
 }
 
 bool hudCovers(const GameHud& hud, const GameHudLayout& layout, float x, float y) {
     if (hud.board) return true;
     if (hudButtonAt(hud, layout, x, y) || (hud.info && layout.info.contains(x, y)) || (!hud.details.empty() && layout.details.contains(x, y)) || (hud.clock && layout.clock.contains(x, y)) || (hud.guide && layout.guide.contains(x, y))) return true;
-    for (const auto* list : {&layout.stocks, &layout.counters})
+    for (const auto* list : {&layout.stocks, &layout.counters, &layout.meters})
         for (const auto& rect : *list)
             if (rect.contains(x, y)) return true;
     return false;
@@ -339,6 +353,9 @@ const HudButton* hudButton(const GameHud& hud, const std::string& id) {
     }
     for (const auto* list : {&hud.modes, &hud.actions, &hud.corner})
         for (const auto& button : *list)
+            if (button.id == id) return &button;
+    for (const auto& meter : hud.meters)
+        for (const auto& button : meter.buttons)
             if (button.id == id) return &button;
     return nullptr;
 }

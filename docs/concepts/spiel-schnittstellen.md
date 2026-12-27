@@ -28,6 +28,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `NativeModule::models`, `runtime::Prop` | eigene Modelle an Platzierungen, Bild für Bild | Kiste öffnen, Ampel schalten |
 | `NativeModule::hud`, `hudPictures`, `hudFont` | [gezeichnete Anzeige](native-modules.md#gezeichnetes-hud) mit eigenem Stil | Rohstoffe, Rundenzeit, Werkzeugleiste |
 | `GameHud::guide` | [Anleitungsfeld](native-modules.md#gezeichnetes-hud) mit Fortschritt | Tutorial, Auftrag, Checkliste |
+| `GameHud::meters` | [Messbalken](native-modules.md#gezeichnetes-hud) mit Bild und Knöpfen darunter | Wut, Schutzschild, Nachladen, Vorrat im Tank |
 | `GameHud::board` | [Tafel](native-modules.md#gezeichnetes-hud) über dem ganzen Bild mit Marken, Wegen und Knöpfen | Reisekarte, Levelauswahl, Fähigkeitenbaum |
 | `runtime::DamageNumbers` | Zahlen über Getroffenen | Kampf, Punkte beim Flipper |
 | `runtime::StrategyView`, `PickTarget`, `Picked` | freie Kamera und Klicks in die Welt; `active` schaltet Ziele zu und ab | Bauplätze, Haltestellen |
@@ -39,12 +40,15 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `runtime::SpawnRequest`, `Arrived`, `ChangeRequest` | NPCs zur Laufzeit schicken | Gegner, Kunden, Verkehr |
 | `SpawnRequest::aura` | [Aura](../entwickler.md#angriffe-td-05-erster-teil): Figuren reißen andere um sich herum mit | Trommler, Priester, Hirte, Antreiber |
 | `SpawnRequest::leave` | [Abgang](../entwickler.md#angriffe-td-05-erster-teil): Besiegte sinken, schrumpfen, schweben oder fliegen davon | Comic-Kämpfe, Geister, Luftballons |
+| `runtime::Pickup`, `Taken` | [Aufheben](game-logic.md#aufheben): Dinge liegen am Boden, bis die Figur darüberläuft oder ihre Zeit um ist | Bonus, Schlüssel, Münzen, Werkzeug |
+| `runtime::Lookout`, `Defeated::at` | [Überblick](game-logic.md#überblick-über-alle-gegner): wer gerade wo steht und wo jemand fiel | Radar, Flächenzauber, Zielhilfe, Beute |
 | `runtime::LastingEffect` | [Dauereffekt](../entwickler.md#angriffe-td-05-erster-teil): Partikel, solange die Entität lebt | Portal, Schornstein, Brunnen, Spuren |
 | `runtime::Fire` | [Feuer](../entwickler.md#angriffe-td-05-erster-teil): brennende Stelle, die auf Figuren übergreift | Ölrinne, Lava, Waldbrand |
 | `RangedAttack::cargo…`, `runtime::Landed`, `SpawnRequest::point` | [Fracht werfen](../entwickler.md#angriffe-td-05-erster-teil) und am Landeplatz etwas entstehen lassen | Belagerung, Fallschirmkisten, Netze |
 | `SpawnRequest::space` | [Menschenmengen](game-logic.md#mengen-und-schwärme): Figuren halten Abstand und stauen sich | Horden, Festumzug, Fußgängerzone |
 | `push` in `Attacker`, `Blast`, `Body`, `Swing` | [Druckwelle](game-logic.md#druckwelle): Getroffene fliegen weg | Explosion, Bowling, Windstoß |
 | `runtime::Attacker`, `Obstacle`, `Body`, `Swing`, `Blast`, `Sensor` | Schießen, Sperren, rollende Körper, Kettenreaktionen | Turm, Tor, Bowlingkugel |
+| `slow` in `Attacker`, `Blast` | [Bremsen](game-logic.md#druckwelle), auch ohne Schaden | Kälte, Schlamm, Netz |
 | `runtime::SpendRequest`, `VariableRequest` | mit Regelwerten bezahlen und belohnen | Laden, Bauen |
 | `runtime::Daylight`, `Lamp` | Tageszeit, Wetter, Lichter | Nachtphase, Leuchtturm |
 | `landscape.scenery` mit `roam` (`runtime::Roamer`) | [Kulisse, die umhergeht](levels.md#landschaft-pflanzen-wind-tiere-epoche) | Vieh, Passanten, Wachroboter |

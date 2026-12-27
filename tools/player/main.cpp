@@ -39,6 +39,7 @@
 #include <fuhgame/runtime/follow_camera.hpp>
 #include <fuhgame/runtime/strategy_view.hpp>
 #include <fuhgame/runtime/hero.hpp>
+#include <fuhgame/runtime/pickup.hpp>
 #include <fuhgame/runtime/roaming.hpp>
 #include <fuhgame/runtime/scenery_ground.hpp>
 #include <fuhgame/runtime/module_scene.hpp>
@@ -1889,6 +1890,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         moduleBodies.update(registry, npcs, collision, locateTurned, seconds, impacts);
         runtime::runHeroes(registry, npcs, collision, locateTurned, seconds);
         showHero();
+        runtime::runPickups(registry, seconds, &impacts);
         runtime::runThrowers(registry, npcs, throwers, locate, seconds, &thrown);
         runtime::runAttacks(registry, npcs, locate, seconds, shots, &impacts, [&](const std::string& id) {
             const auto turned = anchorTurns.find(id);
@@ -1905,6 +1907,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             }
             auto& flight = flights[flying++];
             dress(*flight.entry, *model);
+            flight.entry->emissive = model->shine;
             const float phase = time / 0.8f;
             auto& frame = model->frames[std::size_t((phase - std::floor(phase)) * float(model->frames.size())) % model->frames.size()];
             flight.entry->mesh = const_cast<fuhgl::render::Mesh*>(&frame.level(0));
@@ -1920,6 +1923,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         });
         registry.each<runtime::Swing>([&](entity::Entity, runtime::Swing& swing) {
             if (swing.started && !swing.done) fly(swing.model, swing.position, swing.yaw, 0.f, 0.f);
+        });
+        registry.each<runtime::Pickup>([&](entity::Entity, runtime::Pickup& pickup) {
+            if (pickup.visible()) fly(pickup.model, pickup.position(), pickup.yaw(), 0.f, pickup.age);
         });
         for (std::size_t i = flying; i < flights.size(); ++i) flights[i].entry->mesh = nullptr;
         std::optional<Vec3> flashAt; // hits without an own model

@@ -52,6 +52,16 @@ struct Attacker {
 /// Created when an NPC lost its last health. The module destroys it.
 struct Defeated {
     std::string id;
+    fuhgl::math::Vec3 at{}; ///< where it stood
+};
+
+/// A module's own entity: the host keeps the list of NPCs that can be fought, e.g. to aim something at a crowd.
+struct Lookout {
+    std::optional<fuhgl::math::Vec3> point; ///< with `radius`: only around it
+    float radius = 0.f;                  ///< metres, 0 = everywhere
+    std::string at;                      ///< placement: the host writes its position to `point`
+    struct Seen { std::string id; fuhgl::math::Vec3 feet{}; float health = 0.f; };
+    std::vector<Seen> seen;              ///< written by the host in every tick
 };
 
 /// A projectile on its way, created and removed by runAttacks(). Hosts draw it.
@@ -74,6 +84,7 @@ struct Blast {
     std::optional<fuhgl::math::Vec3> point; ///< used instead of `at`, e.g. where a figure stands
     float push = 0.f;                    ///< see Attacker
     Flames flames;                       ///< everyone hit burns on
+    float slow = 0.f, slowSeconds = 0.f; ///< see Attacker, e.g. a cold snap without damage
 };
 
 /// Damage to one NPC by name, e.g. from a falling body. Taken like a `Blast`.

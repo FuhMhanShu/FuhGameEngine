@@ -156,6 +156,8 @@ module.hudFont = mygame::font; // freiwillig, siehe unten
 - Klicks auf die Anzeige erreichen die Welt nicht. Zu teure Karten zeigen den Preis in `danger` und bleiben klickbar, damit das Spiel antworten kann.
 - **Anleitung** (`GameHud::guide`, `HudGuide`): ein Feld unter der Uhr mit Bild, Titel, bis zu vier Zeilen und einer Reihe Striche für den
   Fortschritt. Für Tutorials und Aufträge; was ein Schritt ist und wann er erledigt ist, weiß nur das Spiel.
+- **Messbalken** (`GameHud::meters`, `HudMeter`): links unter den Vorräten, je mit Bild, Titel, Balken und Text darin. Ist `value` 1, leuchtet der
+  Rand. `buttons` stehen darunter, einer je Zeile, etwa eine Auswahl, sobald der Balken voll ist.
 - **Tafel** (`GameHud::board`, `HudBoard`): verdeckt die ganze Anzeige mit einem Bild, Marken darauf, gepunkteten Wegen, Überschriften und rechts einem
   Feld mit Text und bis zu vier Knöpfen. Für Reisekarte, Levelauswahl, Fähigkeitenbaum oder eine Seite Geschichte. Das Spiel sagt, wann sie offen ist
   und was ein Klick bedeutet; solange sie da ist, erreicht kein Klick die Welt. Große Bilder (bis 2048 Pixel je Seite) lädt `hud::loadHudPicture(datei, name)`

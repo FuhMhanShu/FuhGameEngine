@@ -39,7 +39,7 @@ int main() {
     }
     check(hits == 3 && npcs.agent(near).defeated, "defeated after three hits, then left alone");
     int events = 0;
-    registry.each<runtime::Defeated>([&](entity::Entity, runtime::Defeated& d) { events += d.id == "near"; });
+    registry.each<runtime::Defeated>([&](entity::Entity, runtime::Defeated& d) { events += d.id == "near" && fuhgl::math::length(d.at - npcs.agent(near).feet) < 0.01f; });
     check(events == 1, "one Defeated event");
 
     placed.placement = "far";
@@ -48,6 +48,24 @@ int main() {
     npcs.setHealth(far, 1.f);
     for (int tick = 0; tick < 60; ++tick) runtime::runAttacks(registry, npcs, locate, 1.f / 60.f, shots);
     check(!npcs.agent(far).defeated, "out of range is safe");
+    {
+        // A lookout lists who can still be fought; a blast may slow without any damage.
+        const auto all = registry.create(), close = registry.create(), storm = registry.create();
+        registry.emplace<runtime::Lookout>(all, runtime::Lookout{});
+        registry.emplace<runtime::Lookout>(close, runtime::Lookout{std::nullopt, 3.f, "slot", {}});
+        runtime::Blast cold;
+        cold.point = npcs.agent(far).feet;
+        cold.damage = 0.f;
+        cold.slow = 0.6f;
+        cold.slowSeconds = 5.f;
+        registry.emplace<runtime::Blast>(storm, cold);
+        runtime::runAttacks(registry, npcs, locate, 1.f / 60.f, shots);
+        const auto& seen = registry.get<runtime::Lookout>(all)->seen;
+        check(seen.size() == 1 && seen[0].id == "far" && seen[0].health == 1.f && registry.get<runtime::Lookout>(close)->seen.empty(), "a lookout sees who stands, near a point or everywhere");
+        check(npcs.agent(far).slowed == 0.6f && npcs.agent(far).slowLeft > 4.f && npcs.agent(far).health == 1.f, "a blast slows without damage");
+        registry.destroy(all);
+        registry.destroy(close);
+    }
 
     // A stone flies in an arc, leads a walking target and hits everyone around, but not too close.
     npcs.clear();
