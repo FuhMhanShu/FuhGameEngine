@@ -203,7 +203,13 @@ int main(int argc, char** argv) {
         const auto ball = fuhgl::render::makeSphere(0.5f)->buildMeshData(16, {0.5f, 0.5f, 0.5f});
         auto moved = ball;
         for (std::size_t i = 1; i < moved.vertices.size(); i += MeshData::kFloatsPerVertex) moved.vertices[i] += 1.f;
-        return std::vector<fg::project::ModelMesh>{{"ball", {ball}, 0.f}, {"hopper", {ball, moved}, 2.f}};
+        std::vector<fg::project::ModelMesh> made(2); // named one by one: MSVC 18 crashes on a nested list here
+        made[0].name = "ball";
+        made[0].frames = {ball};
+        made[1].name = "hopper";
+        made[1].frames = {ball, moved};
+        made[1].stride = 2.f;
+        return made;
     };
     check(catalog.add(module, error), "module", error);
     fg::project::Manifest manifest;
