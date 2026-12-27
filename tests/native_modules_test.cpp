@@ -203,6 +203,19 @@ int main() {
     CHECK(!run.load(entered, states, error) && error.find("no count") != std::string::npos);
     manifest.modules = {"native.keeper", "native.diagnostic"};
     CHECK(catalog.activate(manifest, diagnosticSchemas, run, error) && !run.savable()); // one module cannot save
+    // Loading screen: the first selected module that has one, else the name of the project.
+    CHECK(catalog.loading(manifest, {"harbour"}).first.title == manifest.name);
+    NativeModule greeter;
+    greeter.id = "native.greeter";
+    greeter.loading = [](const LoadingLevel& level) { hud::HudLoading view; view.title = level.id; return view; };
+    CHECK(catalog.add(greeter, error));
+    greeter.id = "native.thrower";
+    greeter.loading = [](const LoadingLevel&) -> hud::HudLoading { throw 1; };
+    CHECK(catalog.add(greeter, error));
+    manifest.modules = {"native.keeper", "native.greeter"};
+    CHECK(catalog.loading(manifest, {"harbour"}).first.title == "harbour");
+    manifest.modules = {"native.thrower"};
+    CHECK(catalog.loading(manifest, {"harbour"}).first.title == manifest.name); // a broken one does not stop the game
     std::cout << "Native module catalog: selection, validation, rollback, prefab and fixed schedule OK\n";
     return 0;
 }

@@ -278,3 +278,25 @@ ctest --test-dir build/consumer --output-on-failure
 ```
 
 TD-01A und der MCP-Test bleiben GL-frei. TD-01B.1/B.2a ergänzen den grafischen Nachweis.
+
+## Ladebildschirm
+
+Während ein Level entsteht, zeigt der Player ein Bild mit Fortschrittsbalken: beim Start, beim Levelwechsel, beim Laden eines Spielstands und bei einem neuen Spiel.
+Ohne eigene Angaben stehen dort der Projektname und der Balken. Ein Spiel liefert mehr:
+
+```cpp
+module.loading = [folder](const project::LoadingLevel& level) {
+    hud::HudLoading view;
+    view.title = "Hafen";
+    view.subtitle = "Zweiter Tag";
+    view.hint = "Tipp: Nachts ist der Kran unbewacht.";
+    view.image = hud::loadHudPicture((folder / "laden" / (level.id + ".jpg")).string(), "laden");
+    return view;
+};
+```
+
+- **Aufruf:** bevor das Level gebaut wird. Bekannt sind nur seine Kennung und ob es aus einem Spielstand kommt (`restored`).
+- **Bild:** füllt das Fenster, was übersteht, wird an beiden Seiten abgeschnitten. Fehlt es, bleibt der Grund dunkel. `HudLoading::style` bestimmt die Farben, die Schrift kommt aus `hudFont`.
+- **Balken:** sechs Schritte, gewichtet nach gemessener Dauer (`runtime::LoadingProgress`). Er läuft nie zurück.
+- **Schneller wechseln:** Modelle des Projekts und die Bilder des HUD bleiben zwischen den Leveln auf der Grafikkarte. Nur Modelle, die ein System in einem Level selbst anlegt, entstehen neu.
+- **Prüfen:** `--once` schreibt die Dauer jedes Schritts (`Loading adorf: world 910 ms …`), `--loading-shot BILD.ppm` nimmt den Ladebildschirm auf.

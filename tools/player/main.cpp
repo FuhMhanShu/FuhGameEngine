@@ -7,6 +7,7 @@
 #include "draw_order.hpp"
 #include "high_quality.hpp"
 #include "living_landscape.hpp"
+#include "loading_screen.hpp"
 #include "play_weather.hpp"
 #include "standard_look.hpp"
 #include "town_look.hpp"
@@ -145,7 +146,19 @@ bool writeWav(const std::string& path, const std::vector<float>& samples) {
 
 /// What lasts across the levels of one game: game.json, its state, where the
 /// next level puts the player and which level a rule asked for.
+struct ModelLook { std::vector<fuhgl::render::LodMesh> frames; float stride = 0.f; fuhgl::render::LodMesh surface; int facade = -1, roof = -1; project::ModelLamp lamp; bool detail = false; Vec3 shine{}; bool besideEffect = false; runtime::Footprint foot{};
+                   std::vector<project::ModelSocket> sockets; float fit[3] = {0.f, 0.f, 0.f}; };
+/// What every level of a run needs and none changes, so a level switch does not build it again.
+struct KeptBetweenLevels {
+    std::map<std::string, ModelLook> models;          ///< meshes of the project and its modules, on the graphics card
+    std::set<std::string> ofLevel;                    ///< models that belong to the level alone: gone with it
+    std::unique_ptr<runtime::HudRenderer> hud;        ///< its pictures are painted once
+    bool hudPainted = false;
+    bool high = false;                                ///< the detail materials of "high" are part of the models
+};
+
 struct GameRun {
+    KeptBetweenLevels* kept = nullptr; ///< dies before the window
     const project::GameDefinition* game = nullptr; ///< null: a project without game.json
     runtime::GameState* state = nullptr;
     std::string startAt;                            ///< placement of a level_load ("" = "spawn")
@@ -157,6 +170,7 @@ struct GameRun {
     fuhgame::host::BenchmarkStage* measured = nullptr;       ///< --benchmark-stages: play and turn the camera while measuring
     double megapixels = 0.0;                       ///< --megapixels: limit of the picture, 0 = none
     bool offersSimple = false;                     ///< the menu may switch between "high" and "standard"
+    fuhgame::host::LoadingScreen* loading = nullptr; ///< shows how far building the level is; null while measuring
     std::string graphics;                          ///< --graphics: options of the picture, on top of the kept ones
     bool useImportedEffectCache = false;           ///< Explicit diagnostic mode, not a requirement for exports.
     bool replayEffectPreview = false;             ///< Once-only renderer resource reuse diagnostic.
@@ -219,6 +233,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     restart = loadRequested = false;
     run.next.reset();
 
+    if (run.loading) run.loading->step(host::LoadingScreen::Things);
     // Placements are materialized like in the editor (their prefabs hold no
     // meshes yet). Generated levels need registered generators: none here.
     entity::Registry registry;
@@ -373,6 +388,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         auto& entry = node.attach<scene::MeshComponent>().addMesh(&bodyMeshes.back());
         visuals.push_back({object.placement, &entry, &bodyMeshes.back()});
     }
+    if (run.loading) run.loading->step(host::LoadingScreen::Town);
     if (isDungeon) {
         // One resident collider; architecture and props are static scene nodes.
         if (!runtime::buildDungeonCollision(dungeon, collision, error)) { std::cerr << error << '\n'; return 1; }
@@ -498,6 +514,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             std::cerr << "No walkable spawn\n"; return 1;
         }
     }
+    if (run.loading) run.loading->step(host::LoadingScreen::People);
     // NPCs (M6 basis) walk on a grid built over the collision around them.
     runtime::NpcAgents npcs;
     std::vector<Vec3> spawnAreas; // where a native module may spawn NPCs later
@@ -524,8 +541,6 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     // shows what they do. Should a human fail, the figure keeps its capsule.
     gameplay::HumanFigures humans;
     runtime::Throwers throwers; // NPCs that throw, by name
-    struct ModelLook { std::vector<fuhgl::render::LodMesh> frames; float stride = 0.f; fuhgl::render::LodMesh surface; int facade = -1, roof = -1; project::ModelLamp lamp; bool detail = false; Vec3 shine{}; bool besideEffect = false; runtime::Footprint foot{};
-                       std::vector<project::ModelSocket> sockets; float fit[3] = {0.f, 0.f, 0.f}; };
     const auto dress = [&](scene::MeshEntry& entry, const ModelLook& look) -> scene::MeshEntry& {
         if (look.detail) surfaces.applyDetail(entry);
         else { // nodes are reused, the last model may have had textures
@@ -551,7 +566,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                      std::size_t firstVisual = 0, endVisual = 0; ModelLook* model = nullptr; ModelLook* death = nullptr; ModelLook* strike = nullptr; float walked = 0.f, struck = 0.f; bool cold = false; runtime::Leave leave;
                      std::vector<runtime::Wear> wears; WornLook worn; };
     // Module models, every frame uploaded once with three detail levels (docs/concepts/lod.md).
-    std::map<std::string, ModelLook> models;
+    auto& models = run.kept->models;
+    if (run.kept->high != (high != nullptr)) models.clear();
+    run.kept->high = high != nullptr;
+    for (const auto& name : run.kept->ofLevel) models.erase(name);
+    run.kept->ofLevel.clear();
     // Meshes of the modules and models a system created; both with the changes made in the editor.
     const auto addModel = [&](const runtime::Model& model) {
         if (models.count(model.name)) return;
@@ -598,6 +617,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     std::set<std::string> laterModels; // imported meshes that stand in the level: a second copy only when a module asks
     const auto loadModel = [&](const std::string& id) {
         std::string problem;
+        if (models.count(id)) return; // from the level before
         if (const auto mesh = meshLibrary.find(root, manifest, id, problem)) addModel(*mesh);
         else std::cerr << "Cannot use the mesh " << id << ": " << problem << '\n';
     };
@@ -609,8 +629,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (!meshLibrary.list(root, manifest, meshes, problem)) std::cerr << problem << '\n';
             std::set<std::string> placed;
             registry.each<project::MeshModel>([&](entity::Entity, project::MeshModel& model) { placed.insert(model.mesh); });
+            std::size_t done = 0;
             for (const auto& entry : meshes) {
                 const auto& id = entry.settings.id;
+                if (run.loading) run.loading->part(done++, meshes.size());
                 if (!entry.fromModule && !nativeModules.active()) continue; // only modules can ask for it by name
                 if (!entry.fromModule && placed.count(id)) laterModels.insert(id);
                 else loadModel(id);
@@ -622,6 +644,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (!meshLibrary.apply(root, manifest, changed, problem))
                 std::cerr << "Cannot use the changed mesh " << model.name << ": " << problem << '\n';
             addModel(changed);
+            run.kept->ofLevel.insert(model.name);
         });
     };
     std::set<std::string> unknownModels; // reported once
@@ -847,11 +870,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         ticks = pending->tick;
         std::cout << "Loaded save game at tick " << ticks << '\n';
     }
+    if (run.loading) run.loading->step(host::LoadingScreen::Models);
     if (nativeModules.active()) {
         registry.emplace<runtime::CurrentLevel>(registry.create(), runtime::CurrentLevel{level.id, isDungeon, run.startAt});
         if (run.state && !nativeModules.load(registry, run.state->modules, error)) { std::cerr << error << '\n'; return 1; }
     }
     if (!nativeModules.refresh(registry, error)) { std::cerr << error << '\n'; return 1; }
+    if (nativeModules.active()) loadModels(); // now, not while the first picture is drawn
     runtime::EffectParticleRenderer effectParticles;
     runtime::EffectPool effects; // destroyed before its context-owned sink
     effects.setSink(&effectParticles);
@@ -1146,7 +1171,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         });
         damageNumbers.step(seconds);
     };
-    runtime::HudRenderer hudRenderer; ///< created with the renderer
+    if (!run.kept->hud) run.kept->hud = std::make_unique<runtime::HudRenderer>();
+    auto& hudRenderer = *run.kept->hud; ///< filled with the renderer
     // The module's drawn HUD: buttons answer before the world does.
     const auto pressHud = [&](const std::string& id) {
         if (id == "engine.follow") followHero = !followHero;
@@ -2454,8 +2480,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             renderer.addLight(fuhgl::render::Light::point(lights[i].position, lights[i].color, lights[i].intensity, lights[i].radius * 1.3f));
     }
     const auto sceneLights = renderer.lights(); // stable base; VFX lights never accumulate
+    if (run.loading) run.loading->step(host::LoadingScreen::Start);
     runtime::PlayHud hud;
-    if (nativeModules.hud() && !hudRenderer.create(nativeModules.hudPictures(), nativeModules.hudFont())) { std::cerr << "Cannot create the drawn HUD\n"; return 1; }
+    hudRenderer.newLevel();
+    if (nativeModules.hud() && !run.kept->hudPainted && !(run.kept->hudPainted = hudRenderer.create(nativeModules.hudPictures(), nativeModules.hudFont()))) { std::cerr << "Cannot create the drawn HUD\n"; return 1; }
     runtime::FigureView stage;
     hudRenderer.setFigure([&](const hud::HudRect& place, int height, double seconds) { // the hero at rest, whatever he does right now
         const auto* hero = heroOf();
@@ -2491,6 +2519,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     std::vector<double> simulationTimes; // --benchmark-stages
     std::vector<double> frameTimes; // --benchmark: milliseconds per finished frame
     double lastFrameMs = 0.0;
+    if (run.loading) run.loading->finish(level.id);
     auto frameStart = std::chrono::steady_clock::now();
     auto lastPicture = std::chrono::steady_clock::now();
     float pictureSeconds = 1.f / 60.f; // evened out: single late pictures do not jerk the camera
@@ -2756,7 +2785,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     std::filesystem::path root;
     bool once = false;
     std::string audioFile;
-    std::string screenshot, menuShot, pickTest, firstLevel;
+    std::string screenshot, menuShot, loadingShot, pickTest, firstLevel;
     int onceTicks = 60; // firstLevel: --level ID (test another level of the game)
     bool badArguments = false;
     bool highQuality = false;
@@ -2805,6 +2834,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         }
         else if (argument == "--effect-cache") useImportedEffectCache = true;
         else if (argument == "--effect-replay") replayEffectPreview = true;
+        else if (argument == "--loading-shot" && index + 1 < argc) { once = true; loadingShot = argv[++index]; }
         else if (argument == "--screenshot" && index + 1 < argc) { once = true; screenshot = argv[++index]; }
         else if (argument == "--menu" && index + 1 < argc && (std::string_view(argv[index + 1]) == "title" ||
                  std::string_view(argv[index + 1]) == "pause" || std::string_view(argv[index + 1]) == "graphics")) menuShot = argv[++index];
@@ -2836,7 +2866,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     if (badArguments || (!menuShot.empty() && !once) || (replayEffectPreview && (!once || previews.empty())))
         badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3|4] [--megapixels LIMIT] [--benchmark FRAMES] [--benchmark-stages all|NAME[,NAME]] [--report FILE.json] [--effect-cache] [--once] [--screenshot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause|graphics] [--graphics NAME=on|off[,NAME=...]] [--level ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3|4] [--megapixels LIMIT] [--benchmark FRAMES] [--benchmark-stages all|NAME[,NAME]] [--report FILE.json] [--effect-cache] [--once] [--screenshot FILE.ppm] [--loading-shot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause|graphics] [--graphics NAME=on|off[,NAME=...]] [--level ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.
@@ -2918,10 +2948,19 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     };
     auto current = std::make_unique<Prepared>();
     std::unique_ptr<Prepared> before; // the level just left: the way back needs no building
-    if (!prepare(firstLevel, *current)) return 1;
-
+    // The window comes first: building a level takes seconds, and somebody is waiting.
     fuhgame::Application application;
     if (!application.open(manifest.name, pictureWidth, pictureHeight, error)) { std::cerr << error << '\n'; return 1; }
+    KeptBetweenLevels kept;
+    run.kept = &kept;
+    host::LoadingScreen loading(application.window(), once, loadingShot, pictureWidth, pictureHeight);
+    const auto announce = [&](const std::string& levelId, bool built, bool restored = false) {
+        const auto view = modules.loading(manifest, {levelId.empty() ? gameProject.startLevelId : levelId, restored});
+        loading.begin(view.first, view.second, built);
+    };
+    announce(firstLevel, false);
+    run.loading = &loading;
+    if (!prepare(firstLevel, *current)) return 1;
     // R restarts the game: everything but the window is built again, from the start level.
     // F9 loads the quick save (F5) the same way: a fresh run of its level, then the saved state.
     // A rule's level_load builds the target level and keeps the game state.
@@ -2950,6 +2989,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     run.picks = pickTest;
     run.graphics = graphicsText;
     if (!stages.empty()) {
+        run.loading = nullptr;
         // The same scene in every stage, each from the start of the game.
         const int frames = benchmarkFrames > 0 ? benchmarkFrames : 120, fullWidth = pictureWidth, fullHeight = pictureHeight;
         for (auto& stage : stages) {
@@ -3010,8 +3050,9 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
             if (next.level != current->level.id) {
                 std::swap(before, current);
                 if (!current) current = std::make_unique<Prepared>();
+                announce(next.level, current->level.id == next.level);
                 if (current->level.id != next.level && !prepare(next.level, *current)) return 1;
-            }
+            } else announce(next.level, true);
             run.startAt = next.at;
             std::cout << "Level " << current->level.id << '\n';
             continue;
@@ -3019,7 +3060,9 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         if (load) {
             runtime::SaveGame save;
             Prepared target;
-            if (!runtime::readSaveGame(runtime::saveGameDirectory(manifest.projectId), "quick", save, error))
+            const bool readable = runtime::readSaveGame(runtime::saveGameDirectory(manifest.projectId), "quick", save, error);
+            if (readable) announce(save.levelId, save.levelId == current->level.id, true);
+            if (!readable)
                 std::cout << "No quick save: " << error << '\n';
             else if (save.levelId != current->level.id &&
                      (!gameProject.levelPaths.count(save.levelId) || !prepare(save.levelId, target)))
@@ -3033,6 +3076,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
                 else pending = std::move(save);
             }
         }
+        if (restart && !pending) announce(hasGame ? gameProject.startLevelId : current->level.id, !hasGame || current->level.id == gameProject.startLevelId);
         if (restart && !pending && !newGame()) return 1;
         if (restart) std::cout << (pending ? "Load\n" : "Restart\n");
     }

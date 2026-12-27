@@ -48,6 +48,13 @@ using NativeHudPictures = std::function<std::vector<hud::HudPicture>()>;
 /// The font of the HUD, the menus and the damage numbers; without one the engine's pixel font.
 using NativeHudFont = std::function<hud::HudFont()>;
 
+/// Optional: the loading screen of a level. Called before that level exists, so it knows only what stands here.
+struct LoadingLevel {
+    std::string id;       ///< of the level that loads
+    bool restored = false; ///< from a save game
+};
+using NativeLoading = std::function<hud::HudLoading(const LoadingLevel&)>;
+
 /// Optional: builds the module's named meshes. The Player shows them wherever a
 /// component names one; the editor lists them so they can be viewed, changed or
 /// replaced. Called on demand and cached; it must return the same meshes every
@@ -74,6 +81,7 @@ struct NativeModule {
     NativeHud hud;
     NativeHudPictures hudPictures;
     NativeHudFont hudFont;
+    NativeLoading loading; ///< without one: the name of the project and the bar
     NativeModels models;
     NativeState state;
     bool openDoors = false; ///< dungeon doors stand open from the start: a `runtime::Hero` opens none
@@ -142,6 +150,8 @@ public:
     /// Meshes of the modules the manifest selects, in manifest order. Names must be
     /// stable IDs, unique across modules; every mesh needs at least one frame.
     bool models(const Manifest& manifest, std::vector<ModelMesh>& output, std::string& error) const;
+    /// Loading screen and font of the first selected module that has one.
+    std::pair<hud::HudLoading, hud::HudFont> loading(const Manifest& manifest, const LoadingLevel& level) const;
 
 private:
     std::map<std::string, NativeModule> modules_;

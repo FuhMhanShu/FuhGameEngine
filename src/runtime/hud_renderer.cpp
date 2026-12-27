@@ -29,6 +29,7 @@ struct HudRenderer::Impl {
     fuhgl::Texture sheet{fuhgl::Texture::Target::Tex2D};
     std::map<std::string, int> slots;
     std::map<std::string, std::unique_ptr<fuhgl::Texture>> large; ///< boards: one texture each
+    std::map<std::string, std::pair<int, int>> sizes;             ///< of the large pictures, pixels
     std::map<std::string, double> notes; ///< first seen
     hud::HudFont font;
     hud::HudStyle look;
@@ -50,7 +51,7 @@ struct HudRenderer::Impl {
         const float k = size / float(font.em);
         for (const auto* glyph : font.layout(text)) {
             const auto& g = *glyph;
-            if (g.w > 0.f)
+            if (g.w > 0.f && g.code != ' ')
                 batch.fillRect({x + (g.left - 1.f) * k, y + (g.top - 1.f) * k, (g.w + 2.f) * k, (g.h + 2.f) * k}, colour, &sheet, uv(g.x - 1.f, g.y - 1.f, g.w + 2.f, g.h + 2.f));
             x += g.advance * k;
         }
@@ -410,6 +411,7 @@ bool HudRenderer::create(const std::vector<hud::HudPicture>& wantedPictures, hud
             texture->setParameteri(fuhgl::gl::GL_TEXTURE_WRAP_S, fuhgl::gl::GL_CLAMP_TO_EDGE);
             texture->setParameteri(fuhgl::gl::GL_TEXTURE_WRAP_T, fuhgl::gl::GL_CLAMP_TO_EDGE);
             if (!im.large.emplace(picture.name, std::move(texture)).second) return false;
+            im.sizes[picture.name] = {picture.size, picture.height};
             continue;
         }
         if (picture.size <= 0 || picture.size > cell || picture.rgba.size() != std::size_t(picture.size * picture.size) * 4) return false;
@@ -600,6 +602,40 @@ void HudRenderer::drawMenu(const PlayMenu& menu, const hud::HudStyle& style, int
     if (title) for (auto& credit : menu.credits()) lines.push_back(std::move(credit));
     y = float(height) - 8.f * s - 15.5f * s * float(lines.size());
     for (const auto& line : lines) { im.centred(line, middle, y, 10.5f * s, im.look.light, 1.f * s); y += 15.5f * s; }
+    im.batch.end();
+}
+
+void HudRenderer::newLevel() { impl_->notes.clear(); }
+
+void HudRenderer::drawLoading(const hud::HudLoading& view, float share, const std::string& step, int width, int height) {
+    auto& im = *impl_;
+    if (!im.batch.isCreated() || width <= 0 || height <= 0) return;
+    const float s = im.s = std::max(.5f, std::min(float(width) / 960.f, float(height) / 540.f)), w = float(width), h = float(height), middle = w * .5f;
+    im.look = view.style;
+    im.look.opacity = 1.f;
+    im.batch.begin(width, height, 1.f);
+    im.area(0.f, 0.f, w, h, im.look.outline, 0.f);
+    if (!im.large.empty()) { // fills the window; what is too long is cut on both sides
+        const auto& picture = *im.large.begin();
+        const auto size = im.sizes.at(picture.first);
+        const float screen = w / h, own = float(size.first) / float(size.second);
+        const float u = own > screen ? screen / own : 1.f, v = own > screen ? 1.f : own / screen;
+        im.batch.fillRect({0.f, 0.f, w, h}, {1.f, 1.f, 1.f, 1.f}, picture.second.get(), {(1.f - u) * .5f, (1.f - v) * .5f, u, v});
+    }
+    const float long_ = std::min(w - 60.f * s, 560.f * s), barHeight = 20.f * s;
+    const auto hint = im.font.wrap(view.hint, 14.f * s, long_);
+    const float top = h - 74.f * s - 20.f * s * float(std::min<std::size_t>(hint.size(), 3));
+    for (int i = 0; i < 12; ++i) im.area(0.f, top - 120.f * s + 10.f * s * float(i), w, h, faded(im.look.outline, .075f), 0.f); // darker towards the bottom, under the writing
+    float size = 46.f * s;
+    while (size > 16.f * s && im.font.textWidth(view.title, size) > w - 60.f * s) size *= .95f;
+    im.centred(view.title, middle, top - 22.f * s - (view.subtitle.empty() ? 0.f : 24.f * s) - size * 1.2f, size, im.look.title, 3.f * s);
+    if (!view.subtitle.empty()) im.centred(view.subtitle, middle, top - 36.f * s, 17.f * s, im.look.light, 1.5f * s);
+    im.area(middle - long_ * .5f - 1.5f * s, top - 1.5f * s, long_ + 3.f * s, barHeight + 3.f * s, faded(im.look.light, .7f), barHeight * .5f + 1.5f * s); // to be seen on any picture
+    im.bar(middle - long_ * .5f, top, long_, barHeight, share, im.look.highlight);
+    im.centred(std::to_string(int(std::clamp(share, 0.f, 1.f) * 100.f)) + " %", middle, top + 2.f * s, 12.f * s, im.look.light, 1.2f * s);
+    if (!step.empty()) im.centred(step + " …", middle, top + barHeight + 5.f * s, 12.f * s, faded(im.look.light, .85f), 1.f * s);
+    float y = top + barHeight + 28.f * s;
+    for (std::size_t i = 0; i < std::min<std::size_t>(hint.size(), 3); ++i, y += 20.f * s) im.centred(hint[i], middle, y, 14.f * s, im.look.light, 1.2f * s);
     im.batch.end();
 }
 

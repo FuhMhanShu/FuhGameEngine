@@ -27,6 +27,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | --- | --- | --- |
 | `NativeModule::models`, `runtime::Prop` | eigene Modelle an Platzierungen, Bild für Bild | Kiste öffnen, Ampel schalten |
 | `NativeModule::hud`, `hudPictures`, `hudFont` | [gezeichnete Anzeige](native-modules.md#gezeichnetes-hud) mit eigenem Stil | Rohstoffe, Rundenzeit, Werkzeugleiste |
+| `NativeModule::loading` | [Ladebildschirm](native-modules.md#ladebildschirm) mit Bild, Titel und Tipp je Level; Balken und Schritte kommen von der Engine | jedes Spiel mit mehreren Leveln |
 | `GameHud::guide` | [Anleitungsfeld](native-modules.md#gezeichnetes-hud) mit Fortschritt | Tutorial, Auftrag, Checkliste |
 | `GameHud::meters` | [Messbalken](native-modules.md#gezeichnetes-hud) mit Bild und Knöpfen darunter | Wut, Schutzschild, Nachladen, Vorrat im Tank |
 | `GameHud::board` | [Tafel](native-modules.md#gezeichnetes-hud) über dem ganzen Bild mit Marken, Wegen und Knöpfen | Reisekarte, Levelauswahl, Fähigkeitenbaum |
