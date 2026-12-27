@@ -174,3 +174,5 @@ Auflösung, ruhige Kamera, scharfe Figuren, Schatten von außerhalb: `src/runtim
 Dungeon in Kacheln (`runtime::tiledMesh`): `src/runtime/mesh_tiles.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/mesh_tiles_test.cpp`.
 
 Ladebildschirm (`NativeModule::loading`, `HudLoading`, `HudRenderer::drawLoading`, `runtime::LoadingProgress`): `tools/player/loading_screen.cpp`, `src/runtime/hud_renderer.cpp`, `src/project/native_modules.cpp`, `tools/player/main.cpp` (Modelle und HUD zwischen den Leveln behalten), nachgewiesen in `tests/game_hud_test.cpp`, `tests/native_modules_test.cpp` und mit `--loading-shot`.
+
+Spielmodi (`GameDefinition::modes`, `PlayMenu::setModes`, `CurrentLevel::mode`, `NativeModule::openStarts`, `runtime::EndRunRequest`): `src/project/game_definition.cpp`, `src/runtime/play_menu.cpp`, `src/project/native_modules.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/game_world_test.cpp`, `tests/game_logic_test.cpp` und mit `--mode`, `--menu mode`.

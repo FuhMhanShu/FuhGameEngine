@@ -173,6 +173,12 @@ struct CurrentLevel {
     std::string id;
     bool dungeon = false;
     std::string at; ///< placement a level switch leads to; empty at the start of a game or after loading
+    std::string mode; ///< of game.json "modes"; empty: the game itself
+};
+
+/// A module ends this run: again from the start of the same mode, or back to the start screen.
+struct EndRunRequest {
+    bool toTitle = false;
 };
 
 /// A module switches levels, like the rule action level_load: `level` is a level ID of the game,

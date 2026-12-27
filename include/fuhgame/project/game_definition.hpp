@@ -45,6 +45,14 @@ struct GameItem {
     }
 };
 
+/// Another way to play the same levels, chosen on the start screen, with a save game of its own.
+struct GameMode {
+    struct Start { std::string level, title; bool operator==(const Start& o) const noexcept { return level == o.level && title == o.title; } };
+    std::string id, title;
+    std::vector<Start> starts; ///< where it can begin, 1 to 12
+    bool operator==(const GameMode& o) const noexcept { return id == o.id && title == o.title && starts == o.starts; }
+};
+
 struct GameDefinition {
     static constexpr int currentFormatVersion = 1;
     static constexpr std::size_t maxItems = 64;
@@ -58,10 +66,13 @@ struct GameDefinition {
     /// "credits": sources and licences for the start screen, at most 8 lines of 120 bytes.
     static constexpr std::size_t maxCredits = 8;
     std::vector<std::string> credits;
+    /// "modes": besides the game itself, at most 4.
+    static constexpr std::size_t maxModes = 4, maxStarts = 12;
+    std::vector<GameMode> modes;
     const GameItem* item(const std::string& id) const noexcept;
     bool empty() const noexcept { return logic.empty() && items.empty(); }
     bool operator==(const GameDefinition& o) const noexcept {
-        return logic == o.logic && items == o.items && keepLevels == o.keepLevels && credits == o.credits;
+        return logic == o.logic && items == o.items && keepLevels == o.keepLevels && credits == o.credits && modes == o.modes;
     }
 };
 

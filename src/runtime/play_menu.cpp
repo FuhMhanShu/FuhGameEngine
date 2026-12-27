@@ -27,8 +27,28 @@ void PlayMenu::openTitle(const std::string& gameName, bool canLoad, std::vector<
     notice_.clear();
     items_ = {{"Spielen", MenuAction::NewGame, true}, {"Weiterspielen", MenuAction::Load, canLoad},
               {"Beenden", MenuAction::Quit, true}};
+    for (const auto& mode : modes_) items_.insert(items_.end() - 1, {mode.title + " ...", MenuAction::Mode, true});
+    mode_ = chosenMode_ = chosenStart_ = -1;
     addVolumes();
     selected_ = 0;
+}
+
+void PlayMenu::openModePage(int mode) {
+    if (!open() || page_ || mode < 0 || mode >= int(modes_.size())) return;
+    const auto& wanted = modes_[std::size_t(mode)];
+    before_ = std::move(items_);
+    beforeTitle_ = std::move(title_);
+    beforeSelected_ = selected_;
+    page_ = true;
+    mode_ = mode;
+    title_ = wanted.title;
+    notice_.clear();
+    items_ = {{"Weiterspielen", MenuAction::Load, wanted.canLoad}};
+    for (const auto& start : wanted.starts) items_.push_back({start, MenuAction::NewGame, true});
+    if (wanted.starts.empty() && !wanted.hint.empty()) items_.push_back({wanted.hint, MenuAction::None, false});
+    items_.push_back({"Zurück", MenuAction::Back, true});
+    selected_ = 0;
+    if (!wanted.canLoad) move(1);
 }
 
 void PlayMenu::openPause(bool canLoad, bool canSave) {
@@ -39,6 +59,8 @@ void PlayMenu::openPause(bool canLoad, bool canSave) {
     items_ = {{"Weiter", MenuAction::Resume, true}, {"Speichern", MenuAction::Save, canSave},
               {"Laden", MenuAction::Load, canLoad}, {"Neu anfangen", MenuAction::NewGame, true},
               {"Beenden", MenuAction::Quit, true}};
+    if (!modes_.empty()) items_.insert(items_.end() - 1, {"Hauptmenü", MenuAction::Title, true});
+    mode_ = -1;
     addVolumes();
     selected_ = 0;
 }
@@ -51,7 +73,7 @@ void PlayMenu::setVolumes(int music, int sounds) {
 
 void PlayMenu::setGraphics(GraphicsOptions options) {
     graphics_ = std::move(options);
-    if (page_) labelGraphics();
+    if (onGraphicsPage()) labelGraphics();
 }
 
 void PlayMenu::openGraphicsPage() {
@@ -83,6 +105,7 @@ void PlayMenu::labelGraphics() {
 
 void PlayMenu::leavePage() {
     page_ = false;
+    mode_ = -1;
     items_ = std::move(before_);
     title_ = std::move(beforeTitle_);
     selected_ = beforeSelected_;
@@ -115,7 +138,7 @@ bool PlayMenu::adjust(int delta, bool wrap) {
 }
 
 void PlayMenu::setCanLoad(bool canLoad) {
-    for (auto* items : {&items_, &before_})
+    for (auto* items : {mode_ >= 0 ? &before_ : &items_, &before_}) // a mode has its own save game
         for (auto& item : *items)
             if (item.action == MenuAction::Load) item.enabled = canLoad;
 }
@@ -143,6 +166,16 @@ MenuAction PlayMenu::activate() {
     const auto action = item.action;
     if (action == MenuAction::Graphics) { openGraphicsPage(); return MenuAction::None; }
     if (action == MenuAction::Back) { leavePage(); return MenuAction::None; }
+    if (action == MenuAction::Mode) {
+        int mode = 0;
+        for (int i = 0; i < selected_; ++i) mode += items_[std::size_t(i)].action == MenuAction::Mode;
+        openModePage(mode);
+        return MenuAction::None;
+    }
+    if (action == MenuAction::NewGame || action == MenuAction::Load) {
+        chosenMode_ = mode_;
+        chosenStart_ = mode_ >= 0 && action == MenuAction::NewGame ? selected_ - 1 : -1;
+    }
     if (action == MenuAction::Toggle) {
         auto& option = graphics_[std::size_t(selected_)];
         if (option.choices.empty()) option.on ^= true;

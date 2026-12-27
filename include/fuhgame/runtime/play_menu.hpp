@@ -14,12 +14,20 @@
 namespace fuhgame::runtime {
 
 enum class MenuScreen { None, Title, Pause };
-enum class MenuAction { None, Resume, NewGame, Save, Load, Quit, Music, Sounds, Graphics, Toggle, Back };
+enum class MenuAction { None, Resume, NewGame, Save, Load, Quit, Music, Sounds, Graphics, Toggle, Back, Mode, Title };
 
 struct MenuItem {
     std::string label;
     MenuAction action = MenuAction::None;
     bool enabled = true;
+};
+
+/// A further way to play (project::GameMode): a page with its save game and its starts.
+struct MenuMode {
+    std::string title;
+    std::vector<std::string> starts;
+    bool canLoad = false;
+    std::string hint; ///< shown in place of the starts when there are none
 };
 
 /// Credit lines of the start screen (engine and its graphics library).
@@ -48,9 +56,15 @@ public:
     void setVolumes(int music, int sounds);
     /// Offers "Grafik" above "Beenden": a page with one switch per option. Call once before opening a menu.
     void setGraphics(GraphicsOptions options);
+    /// Offers the modes on the start screen, each as a page, and "Hauptmenü" in the pause menu. Call before opening a menu.
+    void setModes(std::vector<MenuMode> modes) { modes_ = std::move(modes); }
+    /// What NewGame or Load meant: a mode and one of its starts, or -1 for the game itself.
+    int chosenMode() const noexcept { return chosenMode_; }
+    int chosenStart() const noexcept { return chosenStart_; }
+    void openModePage(int mode);
     /// As the switches stand now; read it when activate() returned Toggle.
     const GraphicsOptions& graphics() const noexcept { return graphics_; }
-    bool onGraphicsPage() const noexcept { return page_; }
+    bool onGraphicsPage() const noexcept { return page_ && mode_ < 0; }
     void openGraphicsPage();
     int musicVolume() const noexcept { return volumes_[0]; }
     int soundVolume() const noexcept { return volumes_[1]; }
@@ -78,6 +92,8 @@ private:
     int volumes_[2] = {-1, -1}; ///< music, sounds; -1 = not offered
     GraphicsOptions graphics_;
     bool page_ = false;
+    std::vector<MenuMode> modes_;
+    int mode_ = -1, chosenMode_ = -1, chosenStart_ = -1; ///< mode_: the page that is open
     std::vector<MenuItem> before_; ///< items of the menu behind the page
     std::string beforeTitle_;
     int beforeSelected_ = 0;
