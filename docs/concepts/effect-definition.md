@@ -50,6 +50,7 @@ gerendert; der Trail bleibt bis zum späteren Adapter deklarativ.
 | `intensityCurve` | Optionale normierte Intensitätskurve (nur `light`); siehe C.3.1 |
 | `emissionCurve` | Optionale normierte Geburtenratenkurve (nur `particles`); siehe C.3.3 |
 | `sizeOverLife` | Optionale normierte Größenkurve über das individuelle Partikelalter (nur `particles`); siehe C.3.5 |
+| `alphaOverLife` | Optionale normierte Deckkraftkurve über das individuelle Partikelalter (nur `particles`); siehe C.3.6 |
 
 ### Partikelspezifische Parameter (VFX-A.4)
 
@@ -463,5 +464,27 @@ Der grafische Einstieg **Größenkurve** verwendet dieselben Punktregler wie
 die Emissionsseite, jedoch mit Alter/Größe, Vorlage **Schrumpfen** und
 eigenem Konstant-Patch. Es gibt keinen globalen Zeitzeiger im Altersgraphen.
 Vorschau, Player, Undo/Redo und explizites Speichern bleiben auf demselben
-validierten Rezeptpfad. Weitere Farb-/Deckkraftkurven und Bursts folgen separat.
+validierten Rezeptpfad. Deckkraft über das Alter folgt in C.3.6; RGB-Farbe und Bursts folgen separat.
 Siehe [Tutorial 42](../tutorials/42-partikelgroesse.md).
+
+### Partikeldeckkraft über individuelles Alter (C.3.6)
+
+`"alphaOverLife":[[0,0],[0.5,1],[1,0]]` nutzt dieselben normierten
+Stützpunkte und dieselbe Float-Prüfung wie `sizeOverLife`. Fehlend oder
+`[]` bedeutet den neutralen Faktor 1; nur Partikelschichten erlauben das
+Feld. Die gemeinsame Renderbridge überträgt beide Alterskurven getrennt
+und ersetzt den Graphics-Emitter-Deskriptor nur, wenn beide gültig sind.
+
+Die vorhandene Graphics-Schnittstelle `EmitterConfig::alphaOverLife`
+multipliziert die gespeicherte Geburts-Deckkraft im gemeinsamen
+Billboard-Vertex-Shader für CPU/GPU, Forward/Deferred. Der Faktor 0
+blendet das Billboard aus, löscht aber kein Partikel. Farbe, aktuelle
+Größe, Emissionsrate, Lebensdauer, Bewegung und die vorhandenen
+schattierungsabhängigen Ausblendungen ändern sich nicht. Es werden
+keine neuen Partikelpuffer angelegt.
+
+Die grafische **Deckkraftkurve** bietet die Vorlage **Ein/Ausblenden**
+sowie **Konstant** und die präzisen Punktregler, Undo/Redo und explizites
+Speichern wie bisher. Die Altersachse ist für beide Alterskurven korrekt
+beschriftet; eine globale Zeitpositionslinie wäre irreführend.
+Siehe [Tutorial 43](../tutorials/43-partikeldeckkraft.md).

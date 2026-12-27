@@ -69,4 +69,6 @@ tatsächliche Player-Pixel. Die drei Bilder stimmen pixelgenau mit ihren
 PPM-Framebuffern überein. Das ist keine neue Raspberry-Pi- oder
 Performance-Messung.
 
+**Weiter:** [43 – Partikel sanft ein- und ausblenden](43-partikeldeckkraft.md)
+
 **Zurück:** [Alle Tutorials](../README.md)

@@ -92,14 +92,19 @@ inline Json curveKey(double progress, double factor) {
 }
 
 /// Typed selection: layer time drives intensity/emission, while the
-/// particle-age size curve changes each individual billboard.
-enum class CurveTarget { LayerTime, ParticleSize };
+/// particle-age curves change each individual billboard independently.
+enum class CurveTarget { LayerTime, ParticleSize, ParticleAlpha };
+
+inline bool isParticleAgeCurve(CurveTarget target) noexcept {
+    return target == CurveTarget::ParticleSize || target == CurveTarget::ParticleAlpha;
+}
 
 /// Resolve the supported envelope by layer kind and typed selection, never
 /// by an arbitrary caller-provided JSON field name.
 inline const char* curveField(const Json& layer, CurveTarget target = CurveTarget::LayerTime) {
     const auto& kind = layer.at("kind").str;
     if (target == CurveTarget::ParticleSize) return kind == "particles" ? "sizeOverLife" : nullptr;
+    if (target == CurveTarget::ParticleAlpha) return kind == "particles" ? "alphaOverLife" : nullptr;
     if (kind == "light") return "intensityCurve";
     if (kind == "particles") return "emissionCurve";
     return nullptr;
@@ -121,12 +126,14 @@ inline Json curvePatch(const Json& layer, Json points, CurveTarget target = Curv
     return changes;
 }
 
-/// Beginner presets: light pulse, delayed particle births, or shrinking
-/// particles. All share the normalized envelope and validated patch path.
+/// Beginner presets: light pulse, delayed particle births, shrinking or
+/// fading particles. All share the normalized envelope and validated patch path.
 inline Json presetCurvePatch(const Json& layer, CurveTarget target = CurveTarget::LayerTime) {
     Json points; points.type = Json::Type::Array;
     if (target == CurveTarget::ParticleSize)
         points.arr = {curveKey(0,1),curveKey(.5,.5),curveKey(1,0)};
+    else if (target == CurveTarget::ParticleAlpha)
+        points.arr = {curveKey(0,0),curveKey(.5,1),curveKey(1,0)};
     else if (layer.at("kind").str == "particles")
         points.arr = {curveKey(0,0),curveKey(.25,0),curveKey(.5,1),curveKey(1,1)};
     else if (layer.at("kind").str == "light")
@@ -179,7 +186,7 @@ inline bool insertCurvePoint(const Json& layer, std::size_t selected,
     const auto& second = points.arr[left+1];
     const double progress = first[0].number + (second[0].number-first[0].number)*.5;
     if (!(first[0].number < progress && progress < second[0].number)) return false;
-    if (target == CurveTarget::ParticleSize) {
+    if (isParticleAgeCurve(target)) {
         // If the midpoint cannot be represented between the two shader
         // float times, do not move the selection to a nonexistent key.
         const float leftTime=static_cast<float>(first[0].number);

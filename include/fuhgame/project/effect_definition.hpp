@@ -79,13 +79,17 @@ struct EffectLayer {
     /// Optional billboard-size multiplier over each particle's normalized age.
     /// Empty means factor one; a zero factor hides a particle without killing it.
     std::vector<EffectCurveKey> sizeOverLife{};
+    /// Optional multiplier on birth alpha over each particle's normalized age.
+    /// Empty is neutral; zero hides the billboard without changing simulation.
+    std::vector<EffectCurveKey> alphaOverLife{};
 
     bool operator==(const EffectLayer& other) const noexcept {
         return id == other.id && kind == other.kind && start == other.start &&
                end == other.end && assetId == other.assetId &&
                intensity == other.intensity && size == other.size && color == other.color &&
                emitter == other.emitter && intensityCurve == other.intensityCurve &&
-               emissionCurve == other.emissionCurve && sizeOverLife == other.sizeOverLife;
+               emissionCurve == other.emissionCurve && sizeOverLife == other.sizeOverLife &&
+               alphaOverLife == other.alphaOverLife;
     }
 };
 

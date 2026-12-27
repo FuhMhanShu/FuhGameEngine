@@ -56,6 +56,7 @@ Im Editor hilft dir jederzeit der Knopf **Hilfe** oben rechts.
 | [40](docs/tutorials/40-lichtkurven.md) | Licht sanft pulsieren lassen |
 | [41](docs/tutorials/41-emissionskurven.md) | Funken langsam ansteigen lassen |
 | [42](docs/tutorials/42-partikelgroesse.md) | Funken über ihre Lebenszeit schrumpfen lassen |
+| [43](docs/tutorials/43-partikeldeckkraft.md) | Partikel sanft ein- und ausblenden |
 | [Glossar](docs/tutorials/glossar.md) | Was bedeutet welches Wort? |
 
 Alle Seiten im Überblick: [Dokumentation](docs/README.md).

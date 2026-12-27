@@ -607,6 +607,56 @@ assert (size_ui_project / "levels/workshop.json").read_bytes() == vfx_authored
 assert (vfx_project / "effects/embers.vfx.json").read_bytes() == size_ui_original
 print("VFX size over life: native edits, equal-time preview, history and stored Player pixels passed")
 
+
+# C.3.6: the shared native curve page now modulates opacity over each
+# particle's age. Same seed, time, size and emission, only opacity differs.
+alpha_ui_project = destination / "vfx-alpha-ui-demo"
+if alpha_ui_project.exists():
+    shutil.rmtree(alpha_ui_project)
+shutil.copytree(vfx_project, alpha_ui_project)
+alpha_ui_recipe = alpha_ui_project / "effects/embers.vfx.json"
+alpha_ui_original = alpha_ui_recipe.read_bytes()
+alpha_ui_manifest = (alpha_ui_project / "project.json").read_bytes()
+alpha_ui_page = ["--click", "Effekte", "--effect-layer", "sparks", "--click", "Deckkraftkurve"]
+alpha_ui_edits = [
+    "--click", "Ein/Ausblenden", "--click", "Konstant", "--click", "Effekt zurück",
+    "--click", "Nächster Punkt", "--click", "Punkt hinzufügen",
+    "--effect-curve", "progress", "0.5", "--click", "Punkt übernehmen",
+    "--effect-curve", "progress", "0.75", "--effect-curve", "factor", "0.125",
+    "--click", "Punkt übernehmen", "--click", "Punkt entfernen",
+    "--click", "Effekt zurück", "--click", "Effekt wiederholen", "--click", "Effekt zurück",
+    "--click", "Nächster Punkt"]
+alpha_ui_particle_only = ['effect_open {"asset":"embers"}', 'effect_remove_layer {"layer":"glow"}']
+alpha_ui_preview = ["--click", "Vorschau starten", "--click", "Vorschau Pause",
+                    "--effect-curve", "seek", "1", "--click", "Springen (s)"]
+alpha_ui_full = capture("vfx-alpha-ui-full", alpha_ui_particle_only,
+    alpha_ui_page + alpha_ui_preview, expect="OK effect_preview_seek",
+    folder=alpha_ui_project, size=(1120,1000))
+assert alpha_ui_recipe.read_bytes() == alpha_ui_original
+alpha_ui_fade = capture("vfx-alpha-ui-fade", alpha_ui_particle_only,
+    alpha_ui_page + alpha_ui_edits + alpha_ui_preview, expect=("ERROR effect_patch_layer", "OK effect_preview_seek"),
+    folder=alpha_ui_project, size=(1120,1000))
+assert len(alpha_ui_full) == len(alpha_ui_fade)
+assert sum(a > b for a,b in zip(alpha_ui_full,alpha_ui_fade)) > 300, "Opacity curve did not darken particle pixels"
+assert alpha_ui_recipe.read_bytes() == alpha_ui_original
+capture("vfx-alpha-ui-save", ['effect_open {"asset":"embers"}'],
+    alpha_ui_page + alpha_ui_edits + ["--click", "Effekt speichern"],
+    expect="OK effect_save", folder=alpha_ui_project, size=(1120,1000))
+expected_alpha_ui = json.loads(alpha_ui_original)
+expected_alpha_ui["layers"][0]["alphaOverLife"] = [[0,0],[0.5,1],[0.75,0.125],[1,0]]
+assert json.loads(alpha_ui_recipe.read_bytes()) == expected_alpha_ui, "Opacity page changed unrelated recipe fields"
+capture("vfx-alpha-ui-reopen", ['effect_open {"asset":"embers"}'], alpha_ui_page,
+    folder=alpha_ui_project, size=(1120,1000))
+assert json.loads(alpha_ui_recipe.read_bytes()) == expected_alpha_ui
+alpha_ui_pixels, alpha_ui_log = capture_player("vfx-alpha-ui-player",
+    ["--effect-replay","--effect","embers","-1.6","0.55","-5","--effect","magic","1.6","0.55","-5"],alpha_ui_project)
+assert "VFX: 2 particle systems, 2 transient lights, 0 failed systems" in alpha_ui_log
+assert len(alpha_ui_pixels) == len(player_reused) and sum(a != b for a,b in zip(alpha_ui_pixels,player_reused)) > 300
+assert (alpha_ui_project / "project.json").read_bytes() == alpha_ui_manifest
+assert (alpha_ui_project / "levels/workshop.json").read_bytes() == vfx_authored
+assert (vfx_project / "effects/embers.vfx.json").read_bytes() == alpha_ui_original
+print("VFX opacity over life: native edits, equal-time preview, history and stored Player pixels passed")
+
 vfx_specialized = capture("vfx-emitter-editor",
                           ['game_play',
                            'game_effect_start {"asset":"campfire","position":[-1.6,0.55,-5]}',

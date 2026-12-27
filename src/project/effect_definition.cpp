@@ -200,7 +200,7 @@ void writeCurve(Json& output, const char* field, const std::vector<EffectCurveKe
 
 bool readLayer(const Json& value, EffectLayer& layer, std::string& error) {
     const std::string context = "Effect layer";
-    if (!knownFields(value, {"id", "kind", "start", "end", "asset", "intensity", "size", "color", "emitter", "intensityCurve", "emissionCurve", "sizeOverLife"},
+    if (!knownFields(value, {"id", "kind", "start", "end", "asset", "intensity", "size", "color", "emitter", "intensityCurve", "emissionCurve", "sizeOverLife", "alphaOverLife"},
                      context, error)) return false;
     if (!value.at("id").isString() || !value.at("kind").isString())
         return fail(error, context + ": id and kind must be strings");
@@ -239,7 +239,9 @@ bool readLayer(const Json& value, EffectLayer& layer, std::string& error) {
            readCurve(value, "emissionCurve", layer.kind == EffectLayerKind::Particles,
                      layer.emissionCurve, description, error) &&
            readCurve(value, "sizeOverLife", layer.kind == EffectLayerKind::Particles,
-                     layer.sizeOverLife, description, error);
+                     layer.sizeOverLife, description, error) &&
+           readCurve(value, "alphaOverLife", layer.kind == EffectLayerKind::Particles,
+                     layer.alphaOverLife, description, error);
 }
 
 Json layerJson(const EffectLayer& layer) {
@@ -260,6 +262,7 @@ Json layerJson(const EffectLayer& layer) {
     writeCurve(output, "intensityCurve", layer.intensityCurve);
     writeCurve(output, "emissionCurve", layer.emissionCurve);
     writeCurve(output, "sizeOverLife", layer.sizeOverLife);
+    writeCurve(output, "alphaOverLife", layer.alphaOverLife);
     return output;
 }
 
@@ -435,9 +438,13 @@ bool validateEffectDefinition(const EffectDefinition& effect, std::string& error
             !validateCurve(layer.emissionCurve, layer.kind == EffectLayerKind::Particles,
                            context, "emissionCurve", error) ||
             !validateCurve(layer.sizeOverLife, layer.kind == EffectLayerKind::Particles,
-                           context, "sizeOverLife", error)) return false;
+                           context, "sizeOverLife", error) ||
+            !validateCurve(layer.alphaOverLife, layer.kind == EffectLayerKind::Particles,
+                           context, "alphaOverLife", error)) return false;
         if (!validParticleAgeCurve(layer.sizeOverLife))
             return fail(error, context + ": sizeOverLife progress must remain strictly increasing with normal float intervals");
+        if (!validParticleAgeCurve(layer.alphaOverLife))
+            return fail(error, context + ": alphaOverLife progress must remain strictly increasing with normal float intervals");
     }
     error.clear();
     return true;
