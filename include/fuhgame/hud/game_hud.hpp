@@ -79,6 +79,14 @@ struct HudStyle {
     static constexpr std::size_t mostCards = 9; ///< as many fit beside `info` on every window
 };
 
+/// What stands on the screen while a level loads. The Player adds the bar and the name of the running step.
+struct HudLoading {
+    std::string title, subtitle;     ///< "Adorf", "Halte den Markt"
+    std::string hint;                ///< wrapped below the bar, e.g. a tip
+    std::optional<HudPicture> image; ///< a large picture that fills the window, cut at its longer side
+    HudStyle style;
+};
+
 /// Paints small comic pictures in code: every shape gets an ink outline, a lit and a shaded side.
 /// Coordinates 0..1, (0,0) top left.
 class HudPainter {

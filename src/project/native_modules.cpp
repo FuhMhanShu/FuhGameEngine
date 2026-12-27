@@ -92,6 +92,19 @@ bool NativeModuleCatalog::activate(const Manifest& manifest, ComponentSchemas& s
     return true;
 }
 
+std::pair<hud::HudLoading, hud::HudFont> NativeModuleCatalog::loading(const Manifest& manifest, const LoadingLevel& level) const {
+    for (const auto& id : manifest.modules) {
+        const auto module = modules_.find(id);
+        if (module == modules_.end() || !module->second.loading) continue;
+        try {
+            return {module->second.loading(level), module->second.hudFont ? module->second.hudFont() : hud::HudFont{}};
+        } catch (...) { break; } // a missing picture must not stop the game
+    }
+    hud::HudLoading plain;
+    plain.title = manifest.name;
+    return {plain, {}};
+}
+
 bool NativeModuleCatalog::models(const Manifest& manifest, std::vector<ModelMesh>& output, std::string& error) const {
     std::vector<ModelMesh> found;
     std::set<std::string> names;

@@ -1,4 +1,5 @@
 #include <fuhgame/hud/game_hud.hpp>
+#include <fuhgame/runtime/loading_progress.hpp>
 
 #include <cmath>
 #include <iostream>
@@ -159,6 +160,21 @@ int main(int argc, char** argv) {
     check(!loadHudPicture("missing.png", "map"), "missing picture");
     const auto photo = loadHudPicture(argc > 1 ? argv[1] : "docs/images/tutorial/native-linked-player.png", "photo");
     check(photo && photo->height > 0 && photo->rgba.size() == std::size_t(photo->size) * std::size_t(photo->height) * 4, "large picture from a file");
+    // Loading: steps by the time they take, never backwards.
+    fuhgame::runtime::LoadingProgress loading;
+    loading.start({{"world", 3.f}, {"town", 1.f}, {"nothing", 0.f}, {"people", 4.f}});
+    check(loading.share() == 0.f && loading.text() == "world", "loading starts empty");
+    loading.part(1, 2);
+    check(std::fabs(loading.share() - 1.5f / 8.f) < 1e-4f, "half of the first step");
+    loading.step(3);
+    check(std::fabs(loading.share() - .5f) < 1e-4f && loading.text() == "people", "steps before are done");
+    loading.step(1);
+    check(std::fabs(loading.share() - .5f) < 1e-4f && loading.text() == "town", "the bar never goes back");
+    loading.part(9, 0);
+    loading.step(9);
+    check(loading.share() == 1.f && loading.text().empty(), "full at the end");
+    loading.start({});
+    check(loading.share() == 0.f, "no steps, no share");
     std::cout << "game hud: " << (failures ? "failed" : "passed") << '\n';
     return failures;
 }

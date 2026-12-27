@@ -31,6 +31,8 @@ public:
     /// An invalid or empty `font` is replaced by hud::pixelHudFont().
     bool create(const std::vector<hud::HudPicture>& pictures, hud::HudFont font = {});
     const hud::HudFont& font() const;
+    /// Forget which notes were shown; pictures and font stay.
+    void newLevel();
     /// `seconds`: running time, for fading notes. `hover`: pixel of the cursor. `messages` are more notes, `end` the banner.
     void draw(const hud::GameHud& hud, const HudContent& rules, int width, int height, double seconds, float hoverX, float hoverY);
     /// Called with the ground of HudInventory::hero, between the panel and the slots; the host draws the figure there (FigureView).
@@ -39,6 +41,8 @@ public:
     void drawNumbers(const std::vector<HudNumber>& numbers, const hud::HudStyle& style, int width, int height);
     /// Start screen or pause menu in the same style; clicks as with PlayHud: menuItemRects().
     void drawMenu(const PlayMenu& menu, const hud::HudStyle& style, int width, int height);
+    /// The loading screen: picture, title, a bar filled to `share` (0..1) and what is being done.
+    void drawLoading(const hud::HudLoading& view, float share, const std::string& step, int width, int height);
 
 private:
     struct Impl;
