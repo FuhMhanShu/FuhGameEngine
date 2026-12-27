@@ -47,6 +47,17 @@ struct Attacker {
     std::string projectile; ///< `Model` in flight, pointing along -Z; its frames loop
     std::string impact;   ///< `Model` played once where it hits
     Flames flames;        ///< everyone hit burns on
+    /// Several shooters on one tower: where each `turret` stands, relative to the middle of the platform. Everyone turns, aims
+    /// and reloads alone, and they pick different targets as long as there are enough. Empty = one in the middle.
+    std::vector<fuhgl::math::Vec3> crew;
+    std::vector<float> crewWait; ///< their cooldowns, kept by the host
+    int pierce = 0;       ///< without `splash`: flies on through so many more ...
+    float pierceReach = 7.f; ///< ... within so many metres behind the target
+    int pieces = 0;       ///< with `splash`: bursts into so many smaller ones around the middle
+    float pieceReach = 3.f, pieceSplash = 1.2f, pieceShare = 0.4f; ///< metres they fly, their radius, share of the damage
+    std::string piece, pieceImpact; ///< `Model` of one in flight and where it hits
+    float fireSeconds = 0.f; ///< with `splash`: the ground burns on for so long and sets fire to everyone (`flames`)
+    std::string fireModel;   ///< see Fire::model
 };
 
 /// Created when an NPC lost its last health. The module destroys it.
@@ -72,6 +83,8 @@ struct Projectile {
     std::string carrier;  ///< carries cargo thrown by this NPC: hits nobody, becomes `Landed`
     fuhgl::math::Vec3 from, to;
     float time = 0.f, duration = 1.f;
+    bool through = false; ///< it has hit its target and flies on, see Attacker::pierce
+    std::vector<std::string> struck; ///< whom it has already hit then
     fuhgl::math::Vec3 position() const noexcept;
     float yaw() const noexcept, pitch() const noexcept; ///< radians, along the flight
 };
@@ -118,6 +131,7 @@ struct Impact {
 struct Shot {
     fuhgl::math::Vec3 from, to;
     std::string at; ///< placement of the attacker
+    std::size_t who = 0; ///< which one of Attacker::crew
 };
 
 using LocatePlacement = std::function<bool(const std::string&, fuhgl::math::Vec3&)>;

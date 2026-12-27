@@ -431,5 +431,62 @@ int main() {
         for (const char* name : names) npcs.remove(name);
         npcs.remove("spared");
     }
+    {
+        // Three on one tower aim at three different ones; a bolt flies on through a row; a stone bursts and leaves a fire.
+        npcs.clear();
+        check(npcs.build({}, collision, error, {{-20.f, 0.f, 0.f}, {20.f, 0.f, 0.f}}), "grid for a crew");
+        const char* names[] = {"one", "two", "three", "four"};
+        std::size_t row[4]{};
+        for (int i = 0; i < 4; ++i) {
+            placed.placement = names[i];
+            placed.origin = {6.f + 1.5f * float(i), 0.f, 0.f};
+            check(npcs.add(placed, row[i], error), "row");
+            npcs.setHealth(row[i], 100.f);
+        }
+        const runtime::LocatePlacement here = [](const std::string&, fuhgl::math::Vec3& at) { at = {}; return true; };
+        const auto run = [&](runtime::Attacker attacker, float seconds, std::vector<runtime::Shot>* all, std::size_t* fires = nullptr) {
+            entity::Registry field;
+            field.emplace<runtime::Attacker>(field.create(), std::move(attacker));
+            for (int tick = 0; tick < int(seconds * 60.f); ++tick) {
+                runtime::runAttacks(field, npcs, here, 1.f / 60.f, shots);
+                if (all) all->insert(all->end(), shots.begin(), shots.end());
+                std::size_t now = 0;
+                field.each<runtime::Fire>([&](entity::Entity, runtime::Fire&) { ++now; });
+                if (fires) *fires = std::max(*fires, now);
+            }
+        };
+        runtime::Attacker tower{"slot", 30.f, 1.f, 3.f, 0.f};
+        tower.crew = {{1.f, 0.f, 0.f}, {-1.f, 0.f, 0.f}, {0.f, 0.f, 1.f}};
+        std::vector<runtime::Shot> all;
+        run(tower, 2.9f, &all);
+        int touched = 0;
+        for (const auto slot : row) touched += npcs.agent(slot).health < 100.f;
+        check(all.size() == 3 && touched == 3 && all[0].who == 0 && all[2].who == 2 && all[1].from.x == -1.f, "a crew shoots one after the other at different targets");
+
+        for (const auto slot : row) npcs.setHealth(slot, 100.f);
+        runtime::Attacker sniper{"slot", 7.f, 10.f, 9.f, 0.f};
+        sniper.speed = 30.f;
+        sniper.turretHeight = 6.f;
+        sniper.pierce = 2;
+        run(sniper, 1.5f, nullptr);
+        check(npcs.agent(row[0]).health == 90.f && npcs.agent(row[1]).health == 90.f && npcs.agent(row[2]).health == 90.f && npcs.agent(row[3]).health == 100.f, "a bolt goes through two more, no further");
+
+        for (const auto slot : row) npcs.setHealth(slot, 100.f);
+        runtime::Attacker stone{"slot", 7.f, 10.f, 9.f, 0.f};
+        stone.speed = 20.f;
+        stone.splash = 1.f;
+        stone.pieces = 6;
+        stone.pieceReach = 3.f;
+        stone.pieceSplash = 1.6f;
+        stone.fireSeconds = 2.f;
+        stone.flames = {1.f, 2.f, 0.f, 0, "flames"};
+        std::size_t fires = 0;
+        run(stone, 2.f, nullptr, &fires);
+        float pieces = 0.f;
+        for (int i = 1; i < 4; ++i) pieces += 100.f - npcs.agent(row[i]).health;
+        check(npcs.agent(row[0]).health < 89.f && fires == 1, "it hits, and the ground burns");
+        check(pieces > 3.f, "its pieces hit around it");
+        for (const char* name : names) npcs.remove(name);
+    }
     return failures == 0 ? 0 : 1;
 }

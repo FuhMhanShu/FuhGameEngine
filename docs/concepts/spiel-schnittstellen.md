@@ -49,6 +49,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `push` in `Attacker`, `Blast`, `Body`, `Swing` | [Druckwelle](game-logic.md#druckwelle): Getroffene fliegen weg | Explosion, Bowling, Windstoß |
 | `runtime::Attacker`, `Obstacle`, `Body`, `Swing`, `Blast`, `Sensor` | Schießen, Sperren, rollende Körper, Kettenreaktionen | Turm, Tor, Bowlingkugel |
 | `slow` in `Attacker`, `Blast` | [Bremsen](game-logic.md#druckwelle), auch ohne Schaden | Kälte, Schlamm, Netz |
+| `Attacker::crew`, `pierce`, `pieces`, `fireSeconds` | [Besondere Geschütze](game-logic.md#besondere-geschütze): mehrere Schützen, Durchschlag, Splitter, brennender Boden | Wachturm, Schiff mit vielen Kanonen, Harpune, Feuerwerk |
 | `runtime::SpendRequest`, `VariableRequest` | mit Regelwerten bezahlen und belohnen | Laden, Bauen |
 | `runtime::Daylight`, `Lamp` | Tageszeit, Wetter, Lichter | Nachtphase, Leuchtturm |
 | `landscape.scenery` mit `roam` (`runtime::Roamer`) | [Kulisse, die umhergeht](levels.md#landschaft-pflanzen-wind-tiere-epoche) | Vieh, Passanten, Wachroboter |

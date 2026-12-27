@@ -1412,7 +1412,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (!spawns.empty() || !despawns.empty()) refreshHidden();
     };
     // TD-05: attackers are tall cylinders; a hit flashes at the target for a few ticks.
-    struct AttackerLook { std::string model, turret; scene::Node* node = nullptr; fuhgl::render::Mesh plain; };
+    struct AttackerLook { std::string model, turret; std::size_t crew = 0; scene::Node* node = nullptr; fuhgl::render::Mesh plain; };
     std::map<std::string, AttackerLook> attackerLooks;
     struct Flight { scene::Node* node; scene::MeshEntry* entry; };
     std::vector<Flight> flights; // projectiles, reused
@@ -1779,26 +1779,28 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             }
             showCorpse(corpse);
         }
+        const auto removeTurrets = [&](const std::string& place) {
+            for (auto top = turrets.lower_bound(place + '/'); top != turrets.end() && top->first.rfind(place + '/', 0) == 0; top = turrets.erase(top))
+                graph.root().removeChild(top->second.node);
+        };
         std::set<std::string> standing;
         registry.each<runtime::Attacker>([&](entity::Entity, runtime::Attacker& attacker) {
             standing.insert(attacker.at);
             Vec3 at;
             auto drawn = attackerLooks.find(attacker.at);
-            if (drawn != attackerLooks.end() && drawn->second.model == attacker.model && drawn->second.turret == attacker.turret) return;
+            if (drawn != attackerLooks.end() && drawn->second.model == attacker.model && drawn->second.turret == attacker.turret && drawn->second.crew == attacker.crew.size()) return;
             if (!locate(attacker.at, at)) return;
             auto turned = fromAxisAngle(0.f, {0.f, 1.f, 0.f});
             if (drawn != attackerLooks.end()) { // e.g. an upgraded tower; the turret keeps its direction
                 graph.root().removeChild(drawn->second.node);
-                if (const auto top = turrets.find(attacker.at); top != turrets.end()) {
-                    turned = top->second.node->rotation;
-                    graph.root().removeChild(top->second.node);
-                    turrets.erase(top);
-                }
+                if (const auto top = turrets.find(attacker.at + "/0"); top != turrets.end()) turned = top->second.node->rotation;
+                removeTurrets(attacker.at);
                 attackerLooks.erase(drawn);
             }
             auto& look = attackerLooks[attacker.at];
             look.model = attacker.model;
             look.turret = attacker.turret;
+            look.crew = attacker.crew.size();
             if (auto* own = modelNamed(attacker.model)) {
                 auto& node = graph.root().createChild("attacker");
                 look.node = &node;
@@ -1807,11 +1809,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 dress(component.addLodMesh(own->frames[0]), *own);
                 addSurface(component, *own);
                 if (auto* top = modelNamed(attacker.turret)) {
-                    auto& turret = graph.root().createChild("turret");
-                    turret.translation = at + Vec3{0.f, attacker.turretHeight, 0.f};
-                    turret.rotation = turned;
-                    auto& entry = dress(turret.attach<scene::MeshComponent>().addLodMesh(top->frames[0]), *top);
-                    turrets[attacker.at] = {&turret, &entry, top, turretCycle};
+                    for (std::size_t who = 0; who < std::max<std::size_t>(1, attacker.crew.size()); ++who) {
+                        auto& turret = graph.root().createChild("turret");
+                        turret.translation = at + Vec3{0.f, attacker.turretHeight, 0.f} + (attacker.crew.empty() ? Vec3{} : attacker.crew[who]);
+                        turret.rotation = turned;
+                        auto& entry = dress(turret.attach<scene::MeshComponent>().addLodMesh(top->frames[0]), *top);
+                        turrets[attacker.at + '/' + std::to_string(who)] = {&turret, &entry, top, turretCycle};
+                    }
                 }
                 return;
             }
@@ -1828,10 +1832,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         for (auto tower = attackerLooks.begin(); tower != attackerLooks.end();) { // destroyed ones
             if (standing.count(tower->first)) { ++tower; continue; }
             graph.root().removeChild(tower->second.node);
-            if (const auto top = turrets.find(tower->first); top != turrets.end()) {
-                graph.root().removeChild(top->second.node);
-                turrets.erase(top);
-            }
+            removeTurrets(tower->first);
             tower = attackerLooks.erase(tower);
         }
         std::size_t thrown = 0;
@@ -1943,7 +1944,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             else flashAt = impact.at;
         }
         for (const auto& shot : shots) {
-            const auto found = turrets.find(shot.at);
+            const auto found = turrets.find(shot.at + '/' + std::to_string(shot.who));
             if (found == turrets.end()) continue;
             const auto aim = shot.to - shot.from;
             found->second.node->rotation = fromAxisAngle(std::atan2(-aim.x, -aim.z), {0.f, 1.f, 0.f});
