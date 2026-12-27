@@ -232,6 +232,38 @@ Große Figuren brauchen mehr Platz, etwa 2 bis 3. Figuren ohne `space` bleiben, 
 Seite, bei `Swing` in Drehrichtung nach außen. Wer überlebt, rutscht mit 11 m/s bis zur nächsten Wand und läuft dann weiter. Wer fällt, fliegt im Player
 im Bogen zu einem freien Platz (`NpcAgents::landing`). Große Figuren (`space` über 1) fliegen weniger weit. Der Spieltest im Editor zeigt den Bogen nicht.
 
+`Blast::slow` (Anteil des Tempos, 0 bis 1) und `slowSeconds` bremsen alle Getroffenen, wie bei `Attacker`. Mit `damage` 0 ist es ein Kälteeinbruch
+ohne Schaden.
+
+### Überblick über alle Gegner
+
+`runtime::Lookout` ist eine Entität des Moduls. Nach jedem Takt schreibt die Engine hinein, wer noch bekämpft werden kann: Name, Standort, Leben.
+
+| Feld | Wirkung |
+| --- | --- |
+| `radius` | nur im Umkreis um `point`, 0 = überall |
+| `at` | Platzierung statt `point`; ihre Position steht danach in `point` |
+| `seen` | das Ergebnis |
+
+`Hero::seen` bleibt das Richtige für alles, was die Figur selbst sieht. Wo jemand gefallen ist, sagt `Defeated::at`.
+
+### Aufheben
+
+`runtime::Pickup` legt etwas auf den Boden. Es schwebt, dreht sich und blinkt in den letzten drei Sekunden. Läuft der `runtime::Hero` darüber,
+verschwindet es, und das Modul bekommt `runtime::Taken` mit dem Namen aus `id`.
+
+```cpp
+runtime::Pickup key;
+key.id = "key";
+key.model = "golden-key";
+key.point = defeated.at;
+key.seconds = 20.f;      // 0 = bleibt liegen
+key.effect = "sparkle";  // Modell oder Partikeleffekt beim Aufheben
+registry.emplace<runtime::Pickup>(registry.create(), key);
+```
+
+Was es bedeutet, entscheidet das Spiel. Ein gefallener Held hebt nichts auf. `ModelMesh::shine` lässt das Modell auch nachts leuchten.
+
 ### Obergrenze und Messwerte
 
 Gleichzeitig gehen höchstens 512 Figuren (`NpcAgents::maxAgents`). Gezeichnet werden alle in derselben Haltung mit einem Aufruf

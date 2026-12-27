@@ -35,6 +35,7 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 11; ++i) hud.actions.push_back({"card-" + std::to_string(i), "sword", "Karte"});
     hud.details = {"Schwert: +10 % Schaden", "Wams: +4 Leben"};
     hud.guide = HudGuide{"star", "Los geht es", "Klicke auf den Platz und baue etwas, das länger ist als eine einzige Zeile in diesem Feld.", 1, 5};
+    hud.meters = {{"star", "Schwung", "7/10", 0.7f}, {"star", "Voll", "", 1.f, std::nullopt, {{"power-0", "star", "Eins"}, {"power-1", "star", "Zwei"}, {"power-2", "star", "Drei"}}}};
     hud.actions[0].cost = {{"game.wood", "one", 12.0}, {"game.iron", "bar", 1.0}};
     hud.actions[1].enabled = false;
     resolveHud(hud, [](const std::string& id) { return id == "game.wood" ? std::optional<double>(12.0) : std::nullopt; });
@@ -46,6 +47,9 @@ int main(int argc, char** argv) {
         check(layout.actions.size() == HudStyle::mostCards, "as many cards as fit");
         std::vector<HudRect> all = layout.actions;
         for (const auto* list : {&layout.stocks, &layout.counters, &layout.corner}) all.insert(all.end(), list->begin(), list->end());
+        all.insert(all.end(), layout.meters.begin(), layout.meters.end());
+        for (const auto& rows : layout.meterButtons) all.insert(all.end(), rows.begin(), rows.end());
+        check(layout.meterButtons[1].size() == 3, "a row per button of a meter");
         all.push_back(layout.info);
         all.push_back(layout.clock);
         all.push_back(layout.details);
@@ -56,6 +60,9 @@ int main(int argc, char** argv) {
                 check(all[i].x + all[i].w <= all[k].x || all[k].x + all[k].w <= all[i].x || all[i].y + all[i].h <= all[k].y || all[k].y + all[k].h <= all[i].y, "nothing overlaps");
         }
         const auto middle = [](const HudRect& r) { return std::pair{r.x + r.w * .5f, r.y + r.h * .5f}; };
+        const auto [mx, my] = middle(layout.meterButtons[1][2]);
+        const auto [px, py] = middle(layout.meters[0]);
+        check(hudButtonAt(hud, layout, mx, my) == hudButton(hud, "power-2") && hudButton(hud, "power-2") && hudCovers(hud, layout, px, py), "click on the button of a meter");
         const auto [x, y] = middle(layout.actions[2]);
         const auto* hit = hudButtonAt(hud, layout, x, y);
         check(hit && hit->id == "card-2" && hudCovers(hud, layout, x, y), "click on a card");

@@ -140,6 +140,14 @@ struct HudGuide {
     int step = 0, steps = 0;          ///< a row of dots, `step` of them filled; 0 steps: none
 };
 
+/// Something that fills up, e.g. anger, a ship's shield, the way to the next wave; `buttons` appear below it, e.g. once it is full.
+struct HudMeter {
+    std::string picture, title, text; ///< `text` stands in the bar
+    float value = 0.f;                ///< 0..1; full it glows
+    std::optional<fuhgl::math::Vec3> tint = std::nullopt; ///< of the bar; default `highlight`
+    std::vector<HudButton> buttons;   ///< one per row
+};
+
 /// Covers the whole HUD: a travel map, a level list, a page of a story. The game decides when it is open and what a
 /// click means; as long as it is there, no click reaches the world or another button.
 struct HudBoard {
@@ -170,6 +178,7 @@ struct GameHud {
     std::vector<HudStock> counters;  ///< top right
     std::optional<HudClock> clock;   ///< top middle
     std::vector<HudButton> corner;   ///< below the counters
+    std::vector<HudMeter> meters;    ///< below the stocks
     std::vector<HudButton> modes;    ///< tabs above `info`
     std::optional<HudInfo> info;     ///< bottom left
     std::vector<std::string> details; ///< lines in a panel above `actions`: a comparison, a description; at most 8
@@ -188,7 +197,8 @@ void resolveHud(GameHud& hud, const std::function<std::optional<double>(const st
 /// Pixel rectangles of everything, for drawing and clicks. GL-free.
 struct GameHudLayout {
     float scale = 1.f;               ///< pixels per unit; the layout is made for at least 1100 x 620 units
-    std::vector<HudRect> stocks, counters, corner, modes, actions;
+    std::vector<HudRect> stocks, counters, corner, modes, actions, meters;
+    std::vector<std::vector<HudRect>> meterButtons; ///< per meter
     HudRect clock, info, details, guide;
     HudRect board, boardPicture, boardSide;  ///< with GameHud::board only these and the next two count
     std::vector<HudRect> boardMarks, boardButtons;

@@ -1,5 +1,6 @@
 #include <fuhgame/runtime/module_scene.hpp>
 #include <fuhgame/runtime/hero.hpp>
+#include <fuhgame/runtime/pickup.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -210,6 +211,7 @@ ModuleScene::Tick ModuleScene::step(entity::Registry& registry, NpcAgents& npcs,
         yaw = anchors.at(id).yaw;
         return true;
     }, seconds);
+    runPickups(registry, seconds, &impacts_);
     runThrowers(registry, npcs, throwers_, locate, seconds);
     runAttacks(registry, npcs, locate, seconds, shots_, &impacts_, [&](const std::string& id) {
         const auto found = anchors.find(id);
@@ -247,6 +249,16 @@ ModuleScene::Tick ModuleScene::step(entity::Registry& registry, NpcAgents& npcs,
         visual.model = swing.model;
         visual.position = swing.position;
         visual.yaw = swing.yaw;
+        visuals_.push_back(std::move(visual));
+    });
+    registry.each<Pickup>([&](entity::Entity, Pickup& pickup) {
+        if (pickup.model.empty() || !pickup.visible()) return;
+        ModelVisual visual;
+        visual.model = pickup.model;
+        visual.position = pickup.position();
+        visual.yaw = pickup.yaw();
+        visual.clip = ModelVisual::Clip::Once;
+        visual.progress = pickup.age / projectileCycle - std::floor(pickup.age / projectileCycle);
         visuals_.push_back(std::move(visual));
     });
     registry.each<Projectile>([&](entity::Entity, Projectile& flying) {

@@ -301,6 +301,21 @@ void HudRenderer::draw(const hud::GameHud& hud, const HudContent& rules, int wid
     for (std::size_t i = 0; i < at.stocks.size(); ++i) im.chip(hud.stocks[i], at.stocks[i]);
     for (std::size_t i = 0; i < at.counters.size(); ++i) im.chip(hud.counters[i], at.counters[i]);
     for (std::size_t i = 0; i < at.corner.size(); ++i) im.wide(hud.corner[i], at.corner[i], hover == &hud.corner[i], hud.accent, 12.f);
+    for (std::size_t i = 0; i < std::min(hud.meters.size(), at.meters.size()); ++i) {
+        const auto& meter = hud.meters[i];
+        const auto& r = at.meters[i];
+        const bool full = meter.value >= 1.f;
+        const float glow = full ? .5f + .5f * float(std::sin(seconds * 7.0)) : 0.f, more = (2.f + 2.f * glow) * s;
+        if (full) im.area(r.x - more, r.y - more, r.w + 2.f * more, r.h + 2.f * more, faded(im.look.title, .55f + .4f * glow), 11.f * s);
+        im.panel(r, im.look.panel, 9.f);
+        im.picture(meter.picture, r.x + 1.f * s, r.y - 1.f * s, 35.f * s);
+        im.text(meter.title, r.x + 38.f * s, r.y + .5f * s, 11.f * s, im.look.text);
+        const Vec4 colour = meter.tint ? Vec4{meter.tint->x, meter.tint->y, meter.tint->z, 1.f} : im.look.highlight;
+        im.bar(r.x + 38.f * s, r.y + 17.f * s, r.w - 46.f * s, 12.f * s, std::clamp(meter.value, 0.f, 1.f), colour);
+        im.centred(meter.text, r.x + 38.f * s + (r.w - 46.f * s) * .5f, r.y + 16.6f * s, 8.5f * s, im.look.light, 1.f * s);
+        for (std::size_t k = 0; k < std::min(meter.buttons.size(), at.meterButtons[i].size()); ++k)
+            im.wide(meter.buttons[k], at.meterButtons[i][k], hover == &meter.buttons[k] && meter.buttons[k].enabled, hud.accent, 12.5f);
+    }
     if (hud.clock) {
         const auto& r = at.clock;
         im.panel(r, im.look.panel, 9.f);

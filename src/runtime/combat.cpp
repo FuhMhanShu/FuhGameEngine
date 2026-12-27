@@ -45,7 +45,7 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
                 std::vector<Shot>& shots, std::vector<Impact>* impacts, const TurnOfPlacement& turn) {
     shots.clear();
     npcs.spreadAuras();
-    std::vector<std::string> defeated; // no structural edits during each()
+    std::vector<Defeated> defeated; // no structural edits during each()
     std::vector<Hurt> hurt;
     std::vector<std::pair<Vec3, Attacker>> bursts;
     const auto hit = [&](const NpcAgents::Agent& agent, const Attacker& by, Vec3 push = {}) {
@@ -53,7 +53,7 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
         if (push.x != 0.f || push.z != 0.f) npcs.shove(name, push);
         if (by.slow > 0.f) npcs.slow(name, by.slow, by.slowSeconds);
         if (npcs.damage(name, by.damage)) {
-            defeated.push_back(name);
+            defeated.push_back({name, agent.feet});
             if (agent.burstRadius > 0.f) {
                 Attacker burst;
                 burst.splash = agent.burstRadius;
@@ -95,6 +95,8 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
         by.push = blast.push;
         by.impact = blast.impact;
         by.flames = blast.flames;
+        by.slow = blast.slow;
+        by.slowSeconds = blast.slowSeconds;
         land(at, {}, by);
     });
     registry.each<Strike>([&](entity::Entity entity, Strike& strike) {
@@ -250,7 +252,15 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
                 registry.emplace<Hurt>(registry.create(), std::move(event));
                 break;
             }
-    for (const auto& id : defeated) registry.emplace<Defeated>(registry.create(), Defeated{id});
+    for (auto& event : defeated) registry.emplace<Defeated>(registry.create(), std::move(event));
+    registry.each<Lookout>([&](entity::Entity, Lookout& lookout) {
+        lookout.seen.clear();
+        if (Vec3 at; !lookout.at.empty() && locate(lookout.at, at)) lookout.point = at;
+        for (std::size_t i = 0; i < npcs.count(); ++i)
+            if (const auto& agent = npcs.agent(i); !agent.removed && !agent.defeated && agent.health > 0.f &&
+                (!lookout.point || lookout.radius <= 0.f || flat(agent.feet, *lookout.point) <= lookout.radius))
+                lookout.seen.push_back({agent.placement, agent.feet, agent.health});
+    });
 }
 
 std::vector<Vec3> fireSpots(const Fire& fire, Vec3 at, float turn) {
