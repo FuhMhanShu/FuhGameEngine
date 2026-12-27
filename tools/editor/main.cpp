@@ -5247,6 +5247,15 @@ private:
             }
             draws.push_back({mesh.get(),nullptr,matrix});
             drawn.insert(visual.placement);
+            const auto& sockets = model.source->sockets;
+            for (const auto& piece : fuhgame::runtime::wornPieces(visual.wears, sockets, [this](const std::string& name) { return moduleModel(name).source != nullptr; })) {
+                auto& worn = const_cast<ModuleModel&>(moduleModel(piece.model));
+                if (!worn.frames[0]) {
+                    worn.frames[0] = std::make_unique<fuhgl::render::Mesh>();
+                    worn.frames[0]->setMeshData(fuhgame::project::wholeFrame(*worn.source));
+                }
+                draws.push_back({worn.frames[0].get(),nullptr,matrix * fuhgame::runtime::wornPlace(sockets[piece.socket], index, worn.source->fit)});
+            }
             if (visual.clip == fuhgame::runtime::ModelVisual::Clip::Walk) moduleFigures_.insert(visual.placement);
             if (!scene && visual.placement == session_.selection()) { // orange plate, as for other things
                 const auto middle = (model.low + model.high) * 0.5f, half = (model.high - model.low) * 0.5f;

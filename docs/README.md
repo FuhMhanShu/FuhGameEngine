@@ -71,6 +71,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 - [Klänge und Musik](concepts/audio.md) – `audio.json`, Namen der Klänge, Musik, Lautstärke
 - [Klänge und Musik erzeugen](concepts/audio-erzeugen.md) – Rezepte, `audio_*`-Befehle für KI-Helfer, Editor-Reiter „Klänge“
 - [Schnittstellen für Spiele](concepts/spiel-schnittstellen.md) – was in die Engine gehört, was ins Spiel, und alle Anschlüsse mit Beispielen
+- [Tragen](concepts/tragen.md) – Ausrüstung als 3D-Modelle an Helden und NPCs, auf ihr Maß gestreckt
 - [Spiel über mehrere Level](concepts/game-world.md) – `game.json`, Gegenstände, Levelwechsel, `keepLevels`
 - [Visuelle Effekt-Assets](concepts/effect-definition.md) – versionierte Schichten, Laufzeit und Forward-Ausgabe (VFX-A.1–A.6)
 - [Projektdatei](concepts/project-manifest.md), [Bausteine (Prefabs)](concepts/prefabs.md), [Level](concepts/levels.md)

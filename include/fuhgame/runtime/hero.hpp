@@ -4,6 +4,7 @@
 /// @brief A figure the player commands from the strategy camera: it walks where it is sent, fights
 /// and gets hurt. The module owns it and gives orders, the host moves and draws it. GL-free.
 
+#include <fuhgame/runtime/wear.hpp>
 #include <fuhgame/entity/registry.hpp>
 #include <fuhgame/physics/collision_world.hpp>
 #include <fuhgame/runtime/npc_agents.hpp>
@@ -34,6 +35,8 @@ struct Hero {
 
     float notice = 0.f;   ///< metres for `nearby`
     float sight = 0.f;    ///< metres for `seen`, e.g. for abilities that choose their targets
+
+    std::vector<Wear> wears; ///< what he wears and holds; change it at any time
 
     /// The order. Set `kind` together with its value and `done` to false.
     enum class Order { Stay, Ground, Place, Fight };

@@ -214,6 +214,7 @@ struct HudInventory {
     struct Total { std::string picture, label, value; };
     std::string title, slotsTitle, bagTitle, text; ///< `text`: one line below the bag, e.g. how to use it
     std::string figure;               ///< large picture behind the slots, may be empty
+    bool hero = false;                ///< the runtime::Hero stands in front of it, lit, turning a little, with all he wears
     std::vector<Slot> slots;
     int columns = 10, rows = 6;       ///< at most 14 x 10
     std::vector<Item> items;

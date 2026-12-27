@@ -6,6 +6,7 @@
 #include <fuhgame/hud/game_hud.hpp>
 #include <fuhgame/runtime/play_hud.hpp>
 
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -32,6 +33,8 @@ public:
     const hud::HudFont& font() const;
     /// `seconds`: running time, for fading notes. `hover`: pixel of the cursor. `messages` are more notes, `end` the banner.
     void draw(const hud::GameHud& hud, const HudContent& rules, int width, int height, double seconds, float hoverX, float hoverY);
+    /// Called with the ground of HudInventory::hero, between the panel and the slots; the host draws the figure there (FigureView).
+    void setFigure(std::function<void(const hud::HudRect& place, int height, double seconds)> draw);
     /// Under the HUD, above the world.
     void drawNumbers(const std::vector<HudNumber>& numbers, const hud::HudStyle& style, int width, int height);
     /// Start screen or pause menu in the same style; clicks as with PlayHud: menuItemRects().

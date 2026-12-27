@@ -34,6 +34,7 @@ struct HudRenderer::Impl {
     hud::HudStyle look;
     int sheetHeight = 0, picturesTop = 0;
     float s = 1.f;
+    std::function<void(const HudRect&, int, double)> figure;
 
     ui::Rect uv(float x, float y, float w, float h) const { return {x / float(sheetWidth), y / float(sheetHeight), w / float(sheetWidth), h / float(sheetHeight)}; }
     void area(float x, float y, float w, float h, const Vec4& colour, float round) {
@@ -278,7 +279,7 @@ struct HudRenderer::Impl {
         if (item.verdict != 0) arrow(item.verdict, r.x + r.w - 18.f * s, r.y + r.h - 18.f * s, 15.f * s);
         if (!item.button.badge.empty()) text(item.button.badge, r.x + 5.f * s, r.y + 2.f * s, 10.f * s, look.light, 1.f * s);
     }
-    void inventory(const hud::HudInventory& bag, const hud::GameHudLayout& at, const Vec3& accent, const HudButton* hover, float hoverX, float hoverY, const hud::GameHud& hud, int width, int height) {
+    void inventory(const hud::HudInventory& bag, const hud::GameHudLayout& at, const Vec3& accent, const HudButton* hover, float hoverX, float hoverY, const hud::GameHud& hud, int width, int height, double seconds) {
         area(0.f, 0.f, float(width), float(height), faded(look.outline, .45f), 0.f);
         const float solid = look.opacity;
         look.opacity = 1.f;
@@ -293,6 +294,11 @@ struct HudRenderer::Impl {
             const float fill = std::max(room / w, tall / h), u = room / (w * fill), v = tall / (h * fill); // covers the ground, cut evenly
             batch.fillRect({doll.x + edge, doll.y + edge, room, tall}, {1.f, 1.f, 1.f, 1.f}, found->second.get(), {(1.f - u) * .5f, (1.f - v) * .5f, u, v}, 6.f * s * look.corners);
         } else if (slots.count(bag.figure)) picture(bag.figure, doll.x + (doll.w - 210.f * s) * .5f, doll.y + (doll.h - 210.f * s) * .5f, 210.f * s, .28f);
+        if (bag.hero && figure) { // the batch pauses for a moment
+            batch.end();
+            figure({doll.x + 3.f * s, doll.y + 3.f * s, doll.w - 6.f * s, doll.h - 6.f * s}, height, seconds);
+            batch.begin(width, height, 1.f);
+        }
         for (std::size_t i = 0; i < std::min(bag.slots.size(), at.inventorySlots.size()); ++i) {
             const auto& slot = bag.slots[i];
             const auto& r = at.inventorySlots[i];
@@ -363,6 +369,7 @@ struct HudRenderer::Impl {
 HudRenderer::HudRenderer() : impl_(std::make_unique<Impl>()) {}
 HudRenderer::~HudRenderer() = default;
 
+void HudRenderer::setFigure(std::function<void(const hud::HudRect&, int, double)> draw) { impl_->figure = std::move(draw); }
 const hud::HudFont& HudRenderer::font() const { return impl_->font; }
 
 bool HudRenderer::create(const std::vector<hud::HudPicture>& wantedPictures, hud::HudFont wanted) {
@@ -445,7 +452,7 @@ void HudRenderer::draw(const hud::GameHud& hud, const HudContent& rules, int wid
         return;
     }
     if (hud.inventory && rules.banner.empty()) {
-        im.inventory(*hud.inventory, at, hud.accent, hover, hoverX, hoverY, hud, width, height);
+        im.inventory(*hud.inventory, at, hud.accent, hover, hoverX, hoverY, hud, width, height, seconds);
         im.batch.end();
         return;
     }

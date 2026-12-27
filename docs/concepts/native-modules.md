@@ -164,6 +164,7 @@ module.hudFont = mygame::font; // freiwillig, siehe unten
   in `hudPictures`. Die Welt läuft weiter; wer die Zeit anhalten will, tut das im Modul.
 - **Inventar** (`GameHud::inventory`, `HudInventory`): links eine Figur oder ein Gegenstand mit Plätzen (`slots`, Lage in 0..1), rechts eine Tasche aus
   Fächern, darin Stücke mit `x`, `y`, `w`, `h`, darunter Summen und Knöpfe. `verdict` setzt einen Pfeil an das Stück: besser oder schlechter.
+  Mit `hero` steht die Heldin selbst in 3D zwischen den Plätzen, [mit allem, was sie trägt](tragen.md).
   Ein Klick sendet `hud.<id>`, ein Rechtsklick `hud.<id>.alt`. Was angelegt, gestapelt oder verkauft wird, entscheidet das Spiel.
 - **Vergleichskarte** (`HudInventory::Item::tip`, `HudTip`): erscheint neben dem Stück unter der Maus und bleibt immer im Fenster. `card` ist das Stück,
   `other` das getragene, `changes` je Zeile vorher, nachher, Unterschied und zwei Längen auf demselben Balken; `verdict` färbt grün oder rot.

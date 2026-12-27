@@ -442,6 +442,18 @@ void applyMeshSettings(const MeshSettings& settings, ModelMesh& model) {
         model.surface.vertices[i + 10] *= scale;
     }
     model.stride *= scale;
+    for (float& size : model.fit) size *= scale; // still made for the same part, only drawn larger
+    for (auto& socket : model.sockets) {
+        for (float& size : socket.size) size *= scale;
+        for (auto& place : socket.frames) {
+            for (float& at : place.at) at *= scale;
+            if (!turned) continue;
+            const float x = place.at[0], z = place.at[2];
+            place.at[0] = c * x + s * z; place.at[2] = c * z - s * x;
+            const auto q = math::fromAxisAngle(std::atan2(s, c), {0.f, 1.f, 0.f}) * math::Quat{place.turn[0], place.turn[1], place.turn[2], place.turn[3]};
+            place.turn[0] = q.x; place.turn[1] = q.y; place.turn[2] = q.z; place.turn[3] = q.w;
+        }
+    }
 }
 
 fuhgl::render::MeshData wholeFrame(const ModelMesh& model, std::size_t frame) {

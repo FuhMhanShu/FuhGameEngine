@@ -29,6 +29,7 @@
 #include <fuhgame/gameplay/human_figures.hpp>
 #include <fuhgame/project/project_export.hpp>
 #include <fuhgame/runtime/siting.hpp>
+#include <fuhgame/runtime/figure_view.hpp>
 #include <fuhgame/runtime/hud_renderer.hpp>
 #include <fuhgame/runtime/damage_numbers.hpp>
 #include <fuhgame/runtime/play_hud.hpp>
@@ -516,7 +517,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     // shows what they do. Should a human fail, the figure keeps its capsule.
     gameplay::HumanFigures humans;
     runtime::Throwers throwers; // NPCs that throw, by name
-    struct ModelLook { std::vector<fuhgl::render::LodMesh> frames; float stride = 0.f; fuhgl::render::LodMesh surface; int facade = -1, roof = -1; project::ModelLamp lamp; bool detail = false; Vec3 shine{}; bool besideEffect = false; runtime::Footprint foot{}; };
+    struct ModelLook { std::vector<fuhgl::render::LodMesh> frames; float stride = 0.f; fuhgl::render::LodMesh surface; int facade = -1, roof = -1; project::ModelLamp lamp; bool detail = false; Vec3 shine{}; bool besideEffect = false; runtime::Footprint foot{};
+                       std::vector<project::ModelSocket> sockets; float fit[3] = {0.f, 0.f, 0.f}; };
     const auto dress = [&](scene::MeshEntry& entry, const ModelLook& look) -> scene::MeshEntry& {
         if (look.detail) surfaces.applyDetail(entry);
         else { // nodes are reused, the last model may have had textures
@@ -530,8 +532,16 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         dress(entry, look).materialId = look.detail ? host::SurfaceTextures::figureDetailId : host::SurfaceTextures::figureId;
         return entry;
     };
+    // Worn pieces, a node each below the figure (runtime::Wear). Nodes are reused.
+    struct WornLook {
+        struct Part { scene::MeshEntry* entry; ModelLook* look; };
+        std::vector<Part> parts;
+        std::vector<runtime::WornPiece> pieces;
+        std::vector<runtime::Wear> wears; const ModelLook* figure = nullptr; ///< what `pieces` belong to
+    };
     struct NpcLook { int human = -1; fuhgl::render::Mesh* mesh = nullptr; Vec3 feet{};
-                     std::size_t firstVisual = 0, endVisual = 0; ModelLook* model = nullptr; ModelLook* death = nullptr; ModelLook* strike = nullptr; float walked = 0.f, struck = 0.f; bool cold = false; runtime::Leave leave; };
+                     std::size_t firstVisual = 0, endVisual = 0; ModelLook* model = nullptr; ModelLook* death = nullptr; ModelLook* strike = nullptr; float walked = 0.f, struck = 0.f; bool cold = false; runtime::Leave leave;
+                     std::vector<runtime::Wear> wears; WornLook worn; };
     // Module models, every frame uploaded once with three detail levels (docs/concepts/lod.md).
     std::map<std::string, ModelLook> models;
     // Meshes of the modules and models a system created; both with the changes made in the editor.
@@ -540,6 +550,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         ModelLook look;
         look.stride = model.stride;
         look.lamp = model.lamp;
+        look.sockets = model.sockets;
+        std::copy(std::begin(model.fit), std::end(model.fit), look.fit);
         look.foot = runtime::footprint(model);
         std::vector<fuhglgraphics::procedural::DetailRule> rules;
         for (const auto& rule : model.materials)
@@ -614,6 +626,28 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (!name.empty() && unknownModels.insert(name).second) std::cerr << "Unknown model " << name << '\n';
         return nullptr;
     };
+    // Dress a figure that shows `frame` of `figure`; no figure or no wears: undress it.
+    const auto dressWorn = [&](scene::Node& node, WornLook& worn, const std::vector<runtime::Wear>& wears, const ModelLook* figure, std::size_t frame) {
+        const auto same = [](const runtime::Wear& a, const runtime::Wear& b) { return a.model == b.model && a.socket == b.socket && a.shine.x == b.shine.x && a.shine.y == b.shine.y && a.shine.z == b.shine.z; };
+        if (worn.figure != figure || worn.wears.size() != wears.size() || !std::equal(wears.begin(), wears.end(), worn.wears.begin(), same)) {
+            worn.figure = figure;
+            worn.wears = wears;
+            worn.pieces.clear();
+            if (figure) worn.pieces = runtime::wornPieces(wears, figure->sockets, [&](const std::string& name) { return models.count(name) > 0; });
+            for (std::size_t i = worn.pieces.size(); i < worn.parts.size(); ++i) worn.parts[i].entry->mesh = nullptr, worn.parts[i].entry->lod = nullptr;
+            for (std::size_t i = 0; i < worn.pieces.size(); ++i) {
+                auto& look = models.at(worn.pieces[i].model);
+                if (i == worn.parts.size()) worn.parts.push_back({&node.createChild("worn").attach<scene::MeshComponent>().addLodMesh(look.frames[0]), &look});
+                auto& part = worn.parts[i];
+                part.look = &look;
+                dressFigure(*part.entry, look).emissive = look.shine + worn.pieces[i].shine;
+                part.entry->mesh = const_cast<fuhgl::render::Mesh*>(&look.frames[0].level(0));
+                part.entry->lod = &look.frames[0];
+            }
+        }
+        for (std::size_t i = 0; i < worn.pieces.size(); ++i)
+            worn.parts[i].entry->localOffset = runtime::wornPlace(figure->sockets[worn.pieces[i].socket], frame, worn.parts[i].look->fit);
+    };
     // The light of a model that stands at `at`, turned by `yaw`.
     const auto lampOf = [](const ModelLook& model, const Vec3& at, float yaw) {
         const auto& l = model.lamp;
@@ -627,7 +661,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     };
     std::vector<NpcLook> npcLooks;
     // Defeated figures: the death frames play once, the body lies a while, then the node is reused.
-    struct Corpse { scene::Node* node; scene::MeshEntry* entry; ModelLook* model; float time, play, stay; Vec3 from{}, to{}; fuhgl::math::Quat turn{}; runtime::Leave leave; };
+    struct Corpse { scene::Node* node; scene::MeshEntry* entry; ModelLook* model; float time, play, stay; Vec3 from{}, to{}; fuhgl::math::Quat turn{}; runtime::Leave leave; std::vector<runtime::Wear> wears{}; WornLook worn{}; };
     std::vector<Corpse> corpses;
     const auto showCorpse = [&](Corpse& corpse) {
         const auto count = corpse.model->frames.size();
@@ -635,6 +669,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         auto& frame = corpse.model->frames[index];
         corpse.entry->mesh = corpse.time < corpse.stay ? const_cast<fuhgl::render::Mesh*>(&frame.level(0)) : nullptr;
         corpse.entry->lod = &frame;
+        if (!corpse.wears.empty() || !corpse.worn.pieces.empty()) dressWorn(*corpse.node, corpse.worn, corpse.wears, corpse.time < corpse.stay ? corpse.model : nullptr, index);
     };
     const auto addCorpse = [&](Vec3 position, fuhgl::math::Quat rotation, ModelLook& model, float play, float stay, bool figure = true, std::optional<Vec3> landing = {}) {
         auto free = std::find_if(corpses.begin(), corpses.end(), [&](const Corpse& c) { return c.time >= c.stay; });
@@ -656,6 +691,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         free->from = free->to = position;
         free->turn = rotation;
         free->leave = {};
+        free->wears.clear();
         free->node->scale = {1.f, 1.f, 1.f};
         if (landing) free->to = *landing;
         showCorpse(*free);
@@ -700,6 +736,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         npcNodes.push_back(&node);
     };
     for (std::size_t i = 0; i < npcs.count(); ++i) addNpcLook(i, "");
+    const std::vector<runtime::Wear> nothing;
     // After a tick (seconds > 0) the walk cycle follows the distance moved; a
     // restored or teleported figure (seconds = 0) stands.
     const auto placeNpcNodes = [&](float seconds) {
@@ -723,7 +760,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 const auto count = shown.frames.size();
                 const float phase = throws ? std::min(0.999f, 1.f - thrower->second.cooldown / thrower->second.attack.interval) // one round per throw
                                   : strikes ? look.struck / 1.2f + 0.37f * float(i) : look.walked / look.model->stride;
-                auto& frame = shown.frames[std::size_t((phase - std::floor(phase)) * float(count)) % count];
+                const auto index = std::size_t((phase - std::floor(phase)) * float(count)) % count;
+                auto& frame = shown.frames[index];
+                if (!look.wears.empty() || !look.worn.pieces.empty()) {
+                    const bool there = !agent.removed && look.firstVisual < look.endVisual && !visuals[look.firstVisual].removed;
+                    dressWorn(*npcNodes[i], look.worn, there ? look.wears : nothing, there ? &shown : nullptr, index);
+                }
                 for (auto v = look.firstVisual; v < look.endVisual; ++v) {
                     auto& visual = visuals[v];
                     visual.mesh = const_cast<fuhgl::render::Mesh*>(&frame.level(0));
@@ -1392,6 +1434,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                             const Vec3 to = npcs.landing(agent.feet, agent.fling, collision);
                             const auto lying = addCorpse(npcNodes[i]->translation, npcNodes[i]->rotation, *npcLooks[i].death, 0.8f, npcLooks[i].leave.way == runtime::Leave::Way::Vanish ? 3.f : 0.8f + npcLooks[i].leave.rest + npcLooks[i].leave.seconds, true, to);
                             corpses[lying].leave = npcLooks[i].leave;
+                            corpses[lying].wears = npcLooks[i].wears;
+                            showCorpse(corpses[lying]);
                         }
                         else if (npcLooks[i].strike && !agent.route.empty() && agent.routeLeg == agent.route.size())
                             addCorpse(npcNodes[i]->translation, npcNodes[i]->rotation, *npcLooks[i].strike, 1.2f, 1.2f);
@@ -1433,11 +1477,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 npcLooks[slot].death = death;
                 npcLooks[slot].leave = request.leave;
                 npcLooks[slot].strike = strike;
+                npcLooks[slot].wears = request.wears;
                 continue;
             }
             npcLooks[slot].death = death;
                 npcLooks[slot].leave = request.leave;
             npcLooks[slot].strike = strike;
+            npcLooks[slot].wears = request.wears;
             auto& look = npcLooks[slot]; // a freed slot: same size and speed, but maybe another model
             if (auto* own = look.model ? modelNamed(request.model) : nullptr; own && own != look.model) {
                 look.model = own;
@@ -1760,12 +1806,15 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         preview->mesh = arrows.indices.empty() ? nullptr : &previewMesh;
     };
     // The hero: his figure, a ring under him and a mark where he was sent.
-    struct HeroLook { scene::Node *node = nullptr, *goal = nullptr; scene::MeshEntry *entry = nullptr, *ring = nullptr, *mark = nullptr; std::string model; fuhgl::render::Mesh disc; } heroLook;
+    struct HeroLook { scene::Node *node = nullptr, *goal = nullptr; scene::MeshEntry *entry = nullptr, *ring = nullptr, *mark = nullptr; std::string model; fuhgl::render::Mesh disc; WornLook worn; } heroLook;
     const auto showHero = [&] {
         const auto* hero = heroOf();
         runtime::ModelVisual visual;
         auto* model = hero && runtime::heroVisual(*hero, visual) ? modelNamed(visual.model) : nullptr;
-        if (!model) { if (heroLook.node) heroLook.entry->mesh = heroLook.ring->mesh = heroLook.mark->mesh = nullptr; return; }
+        if (!model) {
+            if (heroLook.node) heroLook.entry->mesh = heroLook.ring->mesh = heroLook.mark->mesh = nullptr, dressWorn(*heroLook.node, heroLook.worn, {}, nullptr, 0);
+            return;
+        }
         if (!heroLook.node) {
             playerEntry.mesh = nullptr; // the engine's own figure makes room, its physics go on
             heroLook.node = &graph.root().createChild("hero");
@@ -1786,7 +1835,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             heroLook.mark = addDisc(*heroLook.goal);
         }
         if (heroLook.model != visual.model) { dressFigure(*heroLook.entry, *model); heroLook.model = visual.model; }
-        const auto& frame = model->frames[runtime::visualFrame(visual, model->frames.size(), model->stride)];
+        const auto shownFrame = runtime::visualFrame(visual, model->frames.size(), model->stride);
+        const auto& frame = model->frames[shownFrame];
+        dressWorn(*heroLook.node, heroLook.worn, visual.wears, model, shownFrame);
         heroLook.entry->mesh = const_cast<fuhgl::render::Mesh*>(&frame.level(0));
         heroLook.entry->lod = &frame;
         heroLook.node->translation = visual.position;
@@ -2357,6 +2408,27 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     const auto sceneLights = renderer.lights(); // stable base; VFX lights never accumulate
     runtime::PlayHud hud;
     if (nativeModules.hud() && !hudRenderer.create(nativeModules.hudPictures(), nativeModules.hudFont())) { std::cerr << "Cannot create the drawn HUD\n"; return 1; }
+    runtime::FigureView stage;
+    hudRenderer.setFigure([&](const hud::HudRect& place, int height, double seconds) { // the hero at rest, whatever he does right now
+        const auto* hero = heroOf();
+        if (!hero) return;
+        auto resting = *hero;
+        resting.placed = true;
+        resting.walking = false;
+        resting.striking.clear();
+        resting.health = std::max(1.f, hero->health);
+        resting.time = float(seconds);
+        runtime::ModelVisual visual;
+        auto* model = runtime::heroVisual(resting, visual) ? modelNamed(visual.model) : nullptr;
+        if (!model) return;
+        const auto frame = runtime::visualFrame(visual, model->frames.size(), model->stride);
+        std::vector<runtime::FigurePart> parts{{&model->frames[frame].level(0), {}, {}}};
+        for (const auto& piece : runtime::wornPieces(resting.wears, model->sockets, [&](const std::string& name) { return models.count(name) > 0; })) {
+            const auto& look = models.at(piece.model);
+            parts.push_back({&look.frames[0].level(0), piece.shine, runtime::wornPlace(model->sockets[piece.socket], frame, look.fit)});
+        }
+        stage.draw(parts, place, height, -.45f * float(std::sin(seconds * .7)));
+    });
     if (!hud.create()) { std::cerr << "Cannot create the HUD\n"; return 1; }
     DepthProbe probe, small; ///< small: the standard picture when the window has more pixels than it may draw
     int smallWidth = 0, smallHeight = 0;

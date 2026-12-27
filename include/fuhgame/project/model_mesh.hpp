@@ -39,6 +39,15 @@ enum class ModelStand : unsigned char {
     Lean     ///< tilts with the ground, at most 25 degrees, e.g. a fence, a hedge, a car
 };
 
+/// A place of a figure where something can be worn or held: "head", "chest", "hand.r" ... Any names; the ones games share
+/// are listed in docs/concepts/tragen.md. `size` is the body part, so whatever is put there can be scaled to fit.
+struct ModelSocket {
+    struct Place { float at[3] = {0.f, 0.f, 0.f}; float turn[4] = {0.f, 0.f, 0.f, 1.f}; }; ///< metres and a quaternion (x, y, z, w) in the model
+    std::string name;
+    float size[3] = {0.f, 0.f, 0.f}; ///< width, height, depth in metres; 0 = things keep their own size
+    std::vector<Place> frames;       ///< one per frame of the model
+};
+
 /// A named mesh (e.g. built with CSG by a game module), feet at y = 0, facing -Z.
 /// Several frames are one looping animation: with `stride` > 0 it runs once per
 /// `stride` metres walked, otherwise once per second.
@@ -59,6 +68,8 @@ struct ModelMesh {
     ModelStand stand = ModelStand::Upright; ///< as scenery or `runtime::Prop` on uneven ground
     float shine[3] = {0.f, 0.f, 0.f};       ///< as an effect played once (`impact`), in flight, as a `runtime::Pickup` or `runtime::Prop`: light added to its colours, seen at night too
     bool besideEffect = false;              ///< drawn although a particle effect with the same name plays; otherwise the effect replaces it
+    std::vector<ModelSocket> sockets{};     ///< of a figure, see `runtime::Wear`
+    float fit[3] = {0.f, 0.f, 0.f};         ///< of something worn: size of the body part it was made for, metres; its origin is the middle of that part
 };
 
 /// Frame of a looping clip of `seconds` (at least 0.001) at `time`.
