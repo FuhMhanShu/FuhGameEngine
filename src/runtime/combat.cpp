@@ -7,7 +7,7 @@
 namespace fuhgame::runtime {
 using fuhgl::math::Vec3;
 namespace {
-constexpr float kCatch = 0.45f, kFlames = 0.5f, kPlace = 0.16f, kBurnBeat = 0.5f; // seconds: until a neighbour catches fire, between two bursts of flames on someone and on a place, between two hits
+constexpr float kCatch = 0.45f, kFlames = 0.5f, kPlace = 0.16f, kBurnBeat = 0.5f, kPierce = 0.75f; // metres beside a bolt that flies on; seconds before: until a neighbour catches fire, between two bursts of flames on someone and on a place, between two hits
 float flat(Vec3 a, Vec3 b) { return std::hypot(a.x - b.x, a.z - b.z); }
 
 /// Free ground `past` metres behind `target` as seen from the thrower, with a way to its goal: not a closed yard.
@@ -167,8 +167,27 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
         for (std::size_t i = 0; i < npcs.count() && !sensor.hit; ++i) sensor.hit = !npcs.agent(i).removed && npcs.agent(i).burnLeft > 0.f && flat(npcs.agent(i).feet, at) <= sensor.radius;
     });
     std::vector<Landed> arrived;
+    std::vector<Projectile> launched;
+    std::vector<Fire> lit;
     registry.each<Projectile>([&](entity::Entity entity, Projectile& flying) {
+        const Vec3 before = flying.position();
         flying.time += seconds;
+        if (flying.through) { // everyone it passes, each once
+            const Vec3 now = flying.position(), way = now - before;
+            const float length = way.x * way.x + way.z * way.z;
+            for (std::size_t i = 0; i < npcs.count(); ++i) {
+                const auto& agent = npcs.agent(i);
+                if (agent.removed || agent.health <= 0.f || int(flying.struck.size()) > flying.by.pierce || std::fabs(agent.feet.y - now.y) > 3.f) continue;
+                const float share = length > 0.f ? std::clamp(((agent.feet.x - before.x) * way.x + (agent.feet.z - before.z) * way.z) / length, 0.f, 1.f) : 0.f;
+                if (flat(before + way * share, agent.feet) > kPierce || std::find(flying.struck.begin(), flying.struck.end(), agent.placement) != flying.struck.end()) continue;
+                flying.struck.push_back(agent.placement);
+                if (impacts) impacts->push_back({agent.feet, flying.by.impact});
+                hit(agent, flying.by);
+                ignite(i, flying.by.flames);
+            }
+            if (flying.time >= flying.duration || int(flying.struck.size()) > flying.by.pierce) landed.push_back(entity);
+            return;
+        }
         if (!flying.target.empty())
             for (std::size_t i = 0; i < npcs.count(); ++i)
                 if (const auto& agent = npcs.agent(i); !agent.removed && agent.placement == flying.target)
@@ -177,7 +196,46 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
         if (!flying.carrier.empty()) {
             arrived.push_back({flying.carrier, flying.to});
             if (impacts) impacts->push_back({flying.to, flying.by.impact});
-        } else if (flying.obstacle.empty()) land(flying.to, flying.target, flying.by);
+        } else if (flying.obstacle.empty()) {
+            land(flying.to, flying.target, flying.by);
+            const auto& by = flying.by;
+            const float far = flat(flying.from, flying.to);
+            if (by.splash <= 0.f && by.pierce > 0 && far > 0.1f) { // on behind the target, level with the ground
+                Projectile on = flying;
+                on.through = true;
+                on.struck = {flying.target};
+                on.target.clear();
+                on.by.arc = 0.f;
+                on.from = flying.to;
+                on.to = flying.to + Vec3{flying.to.x - flying.from.x, 0.f, flying.to.z - flying.from.z} * (by.pierceReach / far);
+                on.time = 0.f;
+                on.duration = by.pierceReach / std::max(1.f, by.speed);
+                launched.push_back(std::move(on));
+            }
+            for (int i = 0; by.splash > 0.f && i < by.pieces; ++i) {
+                const float a = 6.2831853f * (float(i) + 0.5f) / float(by.pieces);
+                Projectile bit;
+                bit.by.damage = by.damage * by.pieceShare;
+                bit.by.splash = by.pieceSplash;
+                bit.by.push = by.push * by.pieceShare;
+                bit.by.arc = 0.35f;
+                bit.by.projectile = by.piece;
+                bit.by.impact = by.pieceImpact;
+                bit.from = flying.to + Vec3{0.f, 0.3f, 0.f};
+                bit.to = flying.to + Vec3{std::cos(a), 0.f, std::sin(a)} * by.pieceReach;
+                bit.duration = 0.45f;
+                launched.push_back(std::move(bit));
+            }
+            if (by.splash > 0.f && by.fireSeconds > 0.f) {
+                Fire place;
+                place.point = flying.to;
+                place.radius = by.splash;
+                place.seconds = by.fireSeconds;
+                place.flames = by.flames;
+                place.model = by.fireModel;
+                lit.push_back(std::move(place));
+            }
+        }
         else {
             registry.each<Obstacle>([&](entity::Entity, Obstacle& obstacle) { // at 0 `Obstacles` reports it as broken
                 if (obstacle.at == flying.obstacle && obstacle.health > 0.f && !obstacle.shielded) obstacle.health = std::max(0.f, obstacle.health - flying.by.damage);
@@ -189,52 +247,72 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
     for (const auto entity : landed) registry.destroy(entity);
     for (auto& cargo : arrived) registry.emplace<Landed>(registry.create(), std::move(cargo));
 
-    std::vector<Projectile> launched;
+    for (auto& place : lit) registry.emplace<Fire>(registry.create(), std::move(place));
+
     registry.each<Attacker>([&](entity::Entity, Attacker& attacker) {
         attacker.cooldown = std::max(0.f, attacker.cooldown - seconds);
+        const std::size_t crew = std::max<std::size_t>(1, attacker.crew.size());
+        if (!attacker.crew.empty() && attacker.crewWait.size() != crew) { // not all at once
+            attacker.crewWait.resize(crew);
+            for (std::size_t who = 0; who < crew; ++who) attacker.crewWait[who] = attacker.interval * float(who) / float(crew);
+        }
+        for (auto& wait : attacker.crewWait) wait = std::max(0.f, wait - seconds);
         Vec3 from;
-        if (attacker.cooldown > 0.f || !locate(attacker.at, from)) return;
-        std::size_t best = npcs.count(), leg = 0;
-        float left = 0.f;
-        float health = 0.f;
-        bool fresh = false; // not slowed yet; only counts for attackers that slow
-        for (std::size_t i = 0; i < npcs.count(); ++i) {
-            const auto& agent = npcs.agent(i);
-            const float distance = flat(agent.feet, from);
-            if (agent.removed || agent.health <= 0.f || distance > attacker.range || distance < attacker.minRange) continue;
-            const float rest = agent.routeLeg < agent.route.size() ? flat(agent.feet, agent.route[agent.routeLeg]) : 0.f;
-            const bool unslowed = attacker.slow > 0.f && agent.slowLeft <= 0.f;
-            const bool first = agent.routeLeg > leg || (agent.routeLeg == leg && rest < left);
-            const bool ahead = attacker.strongest && agent.health != health ? agent.health > health : first;
-            if (best == npcs.count() || (unslowed != fresh ? unslowed : ahead)) {
-                best = i;
-                leg = agent.routeLeg;
-                left = rest;
-                health = agent.health;
-                fresh = unslowed;
+        if (!locate(attacker.at, from)) return;
+        for (std::size_t who = 0; who < crew; ++who) {
+            float& wait = attacker.crew.empty() ? attacker.cooldown : attacker.crewWait[who];
+            if (wait > 0.f) continue;
+            std::vector<std::size_t> taken; // the first aims at the best target, the second at the next one, ...
+            for (std::size_t rank = 0; rank <= who; ++rank) {
+                std::size_t best = npcs.count(), leg = 0;
+                float left = 0.f, health = 0.f;
+                bool fresh = false; // not slowed yet; only counts for attackers that slow
+                for (std::size_t i = 0; i < npcs.count(); ++i) {
+                    const auto& agent = npcs.agent(i);
+                    const float distance = flat(agent.feet, from);
+                    if (agent.removed || agent.health <= 0.f || distance > attacker.range || distance < attacker.minRange) continue;
+                    if (std::find(taken.begin(), taken.end(), i) != taken.end()) continue;
+                    const float rest = agent.routeLeg < agent.route.size() ? flat(agent.feet, agent.route[agent.routeLeg]) : 0.f;
+                    const bool unslowed = attacker.slow > 0.f && agent.slowLeft <= 0.f;
+                    const bool first = agent.routeLeg > leg || (agent.routeLeg == leg && rest < left);
+                    const bool ahead = attacker.strongest && agent.health != health ? agent.health > health : first;
+                    if (best == npcs.count() || (unslowed != fresh ? unslowed : ahead)) {
+                        best = i;
+                        leg = agent.routeLeg;
+                        left = rest;
+                        health = agent.health;
+                        fresh = unslowed;
+                    }
+                }
+                if (best == npcs.count()) break;
+                taken.push_back(best);
             }
-        }
-        if (best == npcs.count()) return;
-        attacker.cooldown = attacker.interval;
-        const auto& target = npcs.agent(best);
-        if (attacker.speed <= 0.f) {
-            shots.push_back({from, target.feet, attacker.at});
-            land(target.feet, target.placement, attacker);
-            return;
-        }
-        Projectile flying;
-        flying.by = attacker;
-        flying.from = from + Vec3{0.f, attacker.turretHeight + attacker.muzzle, 0.f};
-        flying.to = target.feet;
-        flying.duration = flat(from, flying.to) / attacker.speed;
-        if (attacker.splash > 0.f) { // where the target will be
-            for (int i = 0; i < 2; ++i) {
-                flying.to = npcs.ahead(best, flying.duration);
-                flying.duration = flat(from, flying.to) / attacker.speed;
+            if (taken.empty()) return;
+            const std::size_t best = taken.back();
+            wait = attacker.interval;
+            const Vec3 stand = attacker.crew.empty() ? from : from + attacker.crew[who];
+            const auto& target = npcs.agent(best);
+            if (attacker.speed <= 0.f) {
+                shots.push_back({stand, target.feet, attacker.at, who});
+                land(target.feet, target.placement, attacker);
+                continue;
             }
-        } else flying.target = target.placement;
-        shots.push_back({from, flying.to, attacker.at});
-        launched.push_back(std::move(flying));
+            Projectile flying;
+            flying.by = attacker;
+            flying.by.crew.clear();
+            flying.by.crewWait.clear();
+            flying.from = stand + Vec3{0.f, attacker.turretHeight + attacker.muzzle, 0.f};
+            flying.to = target.feet;
+            flying.duration = flat(stand, flying.to) / attacker.speed;
+            if (attacker.splash > 0.f) { // where the target will be
+                for (int i = 0; i < 2; ++i) {
+                    flying.to = npcs.ahead(best, flying.duration);
+                    flying.duration = flat(stand, flying.to) / attacker.speed;
+                }
+            } else flying.target = target.placement;
+            shots.push_back({stand, flying.to, attacker.at, who});
+            launched.push_back(std::move(flying));
+        }
     });
     for (auto& flying : launched) registry.emplace<Projectile>(registry.create(), std::move(flying));
     for (std::size_t i = 0; i < bursts.size(); ++i) { // grows while one sets off the next

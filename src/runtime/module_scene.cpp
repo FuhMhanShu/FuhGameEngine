@@ -274,7 +274,7 @@ ModuleScene::Tick ModuleScene::step(entity::Registry& registry, NpcAgents& npcs,
     });
     for (const auto& shot : shots_) {
         const auto aim = shot.to - shot.from;
-        turrets_[shot.at] = {std::atan2(-aim.x, -aim.z), -seconds}; // starts with its first frame below
+        turrets_[shot.at + '/' + std::to_string(shot.who)] = {std::atan2(-aim.x, -aim.z), -seconds}; // starts with its first frame below
     }
     registry.each<Attacker>([&](entity::Entity, Attacker& attacker) {
         const auto anchor = anchors.find(attacker.at);
@@ -285,15 +285,18 @@ ModuleScene::Tick ModuleScene::step(entity::Registry& registry, NpcAgents& npcs,
         tower.position = anchor->second.position;
         visuals_.push_back(tower);
         if (attacker.turret.empty()) return;
-        auto& turret = turrets_.emplace(attacker.at, Turret{0.f, turretCycle}).first->second;
-        turret.time = std::min(turret.time + seconds, turretCycle);
-        ModelVisual top = tower;
-        top.model = attacker.turret;
-        top.position.y += attacker.turretHeight;
-        top.yaw = turret.yaw;
-        top.clip = ModelVisual::Clip::Once;
-        top.progress = turret.time < turretCycle ? turret.time / turretCycle : 0.f; // rests in its first frame
-        visuals_.push_back(std::move(top));
+        for (std::size_t who = 0; who < std::max<std::size_t>(1, attacker.crew.size()); ++who) {
+            auto& turret = turrets_.emplace(attacker.at + '/' + std::to_string(who), Turret{0.f, turretCycle}).first->second;
+            turret.time = std::min(turret.time + seconds, turretCycle);
+            ModelVisual top = tower;
+            top.model = attacker.turret;
+            if (!attacker.crew.empty()) top.position += attacker.crew[who];
+            top.position.y += attacker.turretHeight;
+            top.yaw = turret.yaw;
+            top.clip = ModelVisual::Clip::Once;
+            top.progress = turret.time < turretCycle ? turret.time / turretCycle : 0.f; // rests in its first frame
+            visuals_.push_back(std::move(top));
+        }
     });
     for (std::size_t i = 0; i < npcs.count(); ++i) {
         const auto& agent = npcs.agent(i);

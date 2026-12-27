@@ -235,6 +235,17 @@ im Bogen zu einem freien Platz (`NpcAgents::landing`). Große Figuren (`space` �
 `Blast::slow` (Anteil des Tempos, 0 bis 1) und `slowSeconds` bremsen alle Getroffenen, wie bei `Attacker`. Mit `damage` 0 ist es ein Kälteeinbruch
 ohne Schaden.
 
+### Besondere Geschütze
+
+Alle Felder gehören zu `runtime::Attacker` und stehen ohne Angabe auf „aus“.
+
+| Feld | Wirkung |
+| --- | --- |
+| `crew` | Plätze mehrerer Schützen auf der Plattform. Jeder dreht sich, zielt und lädt für sich, `damage` und `interval` gelten je Schütze. Der erste nimmt das beste Ziel, der zweite das nächste; gibt es weniger Ziele, schießen mehrere auf dasselbe |
+| `pierce`, `pierceReach` | Ohne `splash`: Das Geschoss fliegt hinter dem Ziel waagerecht weiter und trifft bis zu `pierce` weitere, jeden einmal |
+| `pieces`, `pieceReach`, `pieceSplash`, `pieceShare`, `piece`, `pieceImpact` | Mit `splash`: Der Einschlag schleudert Brocken im Kreis, die selbst noch einmal treffen |
+| `fireSeconds`, `fireModel` | Mit `splash`: Der Boden brennt weiter (`runtime::Fire`) und steckt mit `flames` an |
+
 ### Überblick über alle Gegner
 
 `runtime::Lookout` ist eine Entität des Moduls. Nach jedem Takt schreibt die Engine hinein, wer noch bekämpft werden kann: Name, Standort, Leben.
