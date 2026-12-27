@@ -436,11 +436,12 @@ int main() {
     dungeon.world->dungeon.era = "antique";
     dungeon.world->dungeon.roomCount = 12;
     dungeon.world->dungeon.furnish = false;
+    dungeon.world->dungeon.gloom = 0.75;
     LevelDocument dungeonReloaded;
     if (!check(encodeLevel(dungeon, geoManifest, encoded, error) && decodeLevel(encoded, geoManifest, dungeonReloaded, error) &&
                dungeonReloaded.world && dungeonReloaded.world->kind == fuhgame::project::LevelWorldKind::Dungeon &&
                dungeonReloaded.world->seed == 11 && dungeonReloaded.world->dungeon.era == "antique" &&
-               dungeonReloaded.world->dungeon.roomCount == 12 && !dungeonReloaded.world->dungeon.furnish &&
+               dungeonReloaded.world->dungeon.roomCount == 12 && !dungeonReloaded.world->dungeon.furnish && dungeonReloaded.world->dungeon.gloom == 0.75 &&
                dungeonReloaded.world->heightmapAssetId.empty(), "Dungeon world roundtrip", error)) return 1;
     auto overridden = dungeon;
     overridden.world->dungeon.overridesTopology = "123";

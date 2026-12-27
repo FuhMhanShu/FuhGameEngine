@@ -2291,11 +2291,14 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
 
     auto& renderer = application.renderer();
     renderer.clearLights(); // a restart builds the level again in the same window
-    const Vec3 clearColor = isDungeon ? Vec3{0.06f, 0.07f, 0.09f} : Vec3{0.55f, 0.68f, 0.82f};
-    const Vec3 ambient = isDungeon ? Vec3{0.26f, 0.25f, 0.24f} : Vec3{0.35f, 0.35f, 0.35f};
+    const float gloom = isDungeon && level.world ? float(level.world->dungeon.gloom) : 0.f;
+    const Vec3 clearColor = isDungeon ? Vec3{0.06f, 0.07f, 0.09f} * (1.f - (high ? 0.99f : 0.85f) * gloom) : Vec3{0.55f, 0.68f, 0.82f};
+    const Vec3 ambient = isDungeon ? Vec3{0.26f, 0.25f, 0.24f} * (1.f - gloom) + Vec3{0.05f, 0.055f, 0.08f} * ((high ? 0.16f : 1.f) * gloom) : // "high" works in linear light, where dark values show more
+                                     Vec3{0.35f, 0.35f, 0.35f};
     renderer.setClearColor(clearColor);
     renderer.setAmbient(ambient);
-    renderer.addLight(fuhgl::render::Light::directional({0.4f, -1.f, -0.3f}, {1.f, 0.95f, 0.85f}, isDungeon ? 0.75f : 1.3f));
+    renderer.addLight(fuhgl::render::Light::directional({0.4f, -1.f, -0.3f}, {1.f, 0.95f, 0.85f}, isDungeon ? 0.75f * (1.f - gloom) : 1.3f));
+    std::vector<host::TownLamp> dungeonLamps; ///< all of them; every picture takes the nearest
     {
         // Torches, lamps and lit period props: the 60 nearest to the spawn (renderer limit 64).
         auto lights = dungeon.level.lights;
@@ -2305,6 +2308,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 lights.back().position = hint.position; lights.back().color = hint.color;
                 lights.back().intensity = hint.intensity; lights.back().radius = hint.radius;
             }
+        if (isDungeon) {
+            for (const auto& light : lights)
+                dungeonLamps.push_back({light.position, light.color, light.intensity * (1.f + (high ? 0.5f : 2.2f) * gloom), light.radius * (1.3f + 0.3f * gloom), false, light.flicker});
+            lights.clear();
+        }
         const Vec3 at = spawn.state.feet;
         std::sort(lights.begin(), lights.end(), [&](const auto& a, const auto& b) {
             return length(a.position - at) < length(b.position - at);
@@ -2388,6 +2396,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         const Vec3 sky = times(clearColor, light.sky) + flash, fill = times(ambient, light.ambient) + flash;
         renderer.setClearColor(sky);
         renderer.setAmbient(fill);
+        if (isDungeon) {
+            auto lamps = dungeonLamps;
+            if (const auto* carrier = heroOf(); carrier && carrier->lantern > 0.f && carrier->placed)
+                lamps.push_back({carrier->feet + Vec3{0.f, 2.4f, 0.f}, {1.f, 0.72f, 0.42f}, carrier->lantern * (high ? 0.45f : 1.f), carrier->lanternReach, false, true});
+            host::appendTownLamps(std::move(lamps), strategic() ? strategy.focus() : playerNode.translation, 0.f, double(ticks) / 60.0, renderer.lights(),
+                                  high ? std::size_t(high->lamps()) : host::standardLamps(oldGraphics));
+        }
         if (!isDungeon && !renderer.lights().empty()) {
             auto& sun = renderer.lights().front();
             sun.direction = light.toLight * -1.f;

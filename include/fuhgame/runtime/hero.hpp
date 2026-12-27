@@ -29,6 +29,9 @@ struct Hero {
 
     float guard = 0.f;    ///< without an order he goes for NPCs this close to where he was left, then returns
 
+    float lantern = 0.f;  ///< strength of the light he carries, 0 = none; shown where there is no daylight
+    float lanternReach = 12.f; ///< metres
+
     float notice = 0.f;   ///< metres for `nearby`
     float sight = 0.f;    ///< metres for `seen`, e.g. for abilities that choose their targets
 

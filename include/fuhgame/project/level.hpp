@@ -150,6 +150,7 @@ struct LevelDungeon {
     double doorChance = 0.5;          ///< 0..1
     bool furnish = true;              ///< furniture, containers, lights
     bool ornate = true;               ///< tiles, masonry, trim
+    double gloom = 0;                 ///< 0..1: how much of the light that comes from nowhere is missing; 1 = torches and lamps only
     /// Room overrides apply only to the layout they were made for: the
     /// generator's topology hash (decimal) must match, else generation fails.
     std::string overridesTopology;

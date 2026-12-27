@@ -109,7 +109,7 @@ void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuf
     // The eye sees little colour in the dark, and steps of light would draw rings around every lamp.
     const float dark = weather_ ? weather_->nightFactor() : 1.f - daylight_;
     renderer_.comicLevels = (10.f + 90.f * (1.f - comic_) * (1.f - comic_)) * (1.f + 4.f * dark);
-    renderer_.comicSaturation = (1.f + 0.27f * comic_) * colour_ * (1.f - 0.35f * dark);
+    renderer_.comicSaturation = (1.f + 0.27f * comic_) * colour_ * (1.f - 0.35f * (weather_ ? dark : 0.f)); // fire light under the ground stays warm
     if (view.width != width_ || view.height != height_) {
         width_ = view.width;
         height_ = view.height;
@@ -118,6 +118,7 @@ void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuf
     }
     for (const auto effect : {Effect::Sky, Effect::Lightning, Effect::CloudShadows, Effect::Wetness, Effect::LensFlare, Effect::Anamorphic})
         renderer_.setEffectEnabled(effect, weather_ != nullptr);
+    renderer_.setEffectEnabled(Effect::Atmosphere, weather_ != nullptr || daylight_ > 0.f); // no air and haze of the open land underground
     if (weather_) {
         renderer_.wetnessAmount = 0.f; // only what the weather brings
         renderer_.atmosphere.ambientFromSky = true;
@@ -155,6 +156,8 @@ void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuf
         renderer_.wetnessPuddle = optics.wetnessPuddle;
     } else {
     renderer_.godRays.enabled = false;
+    renderer_.exposure = 1.f; // not that of the night above
+    if (daylight_ <= 0.f) renderer_.skyTop = renderer_.skyBottom = view.clearColor; // nothing but dark beyond the walls
     // The renderer's own sky ambient knows only the direction of the light: a high moon would be noon.
     auto& air = renderer_.atmosphere;
     air.ambientFromSky = false;

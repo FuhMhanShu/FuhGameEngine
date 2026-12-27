@@ -89,7 +89,7 @@ Json toolCatalog() {
         schema(obj({{"seed", integer(0, 4294967295.0)}, {"era", enumOf({str("medieval"), str("antique"), str("modern")})},
             {"gridWidth", integer(2, 24)}, {"gridDepth", integer(2, 24)}, {"roomCount", integer(2, 64)},
             {"loops", integer(0, 64)}, {"largeRoomChance", number(0, 1)}, {"cellSize", number(6, 20)},
-            {"doorChance", number(0, 1)}, {"furnish", boolType}, {"ornate", boolType}}), arrayValue()));
+            {"doorChance", number(0, 1)}, {"gloom", number(0, 1)}, {"furnish", boolType}, {"ornate", boolType}}), arrayValue()));
     add("dungeon_room_override", "Override one generated dungeon room: tag (game label such as boss, null removes) and/or "
         "clearProps (remove its furniture and lights for handcrafted content; doors stay) and/or type (new role: hall, "
         "chamber, storage, vault or workshop, null keeps the generated one; not on the entrance or exit). Bound to the current layout: "

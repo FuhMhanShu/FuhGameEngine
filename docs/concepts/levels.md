@@ -443,6 +443,7 @@ dieselben Werte ergeben immer denselben Raumgraphen (`topologyHash`).
 | `cellSize` | 6–20 Einheiten Rasterabstand |
 | `doorChance` | 0–1, Portale mit Tür (Schatzkammern und Ausgang immer) |
 | `furnish`, `ornate` | Möbel und Lichter; Fliesen, Mauerwerk und Zierleisten |
+| `gloom` | 0–1, wahlfrei: so viel des Lichts ohne Quelle fehlt. 0 = gleichmäßig hell, 1 = nur Fackeln, Lampen und die Laterne des Helden (`Hero::lantern`) |
 
 `generateLevelDungeon()` aus `<fuhgame/project/level_world.hpp>` liefert Räume, Portale, Sockel,
 Architektur-Meshes und die gebackenen Requisiten (`LevelDungeonContent`). Böden liegen auf y = 0,

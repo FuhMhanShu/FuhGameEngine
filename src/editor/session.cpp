@@ -117,7 +117,7 @@ Json dungeonJson(const LevelWorld& world) {
         {"gridWidth", numberValue(d.gridWidth)}, {"gridDepth", numberValue(d.gridDepth)},
         {"roomCount", numberValue(d.roomCount)}, {"loops", numberValue(d.loops)},
         {"largeRoomChance", numberValue(d.largeRoomChance)}, {"cellSize", numberValue(d.cellSize)},
-        {"doorChance", numberValue(d.doorChance)}, {"furnish", boolean(d.furnish)}, {"ornate", boolean(d.ornate)}});
+        {"doorChance", numberValue(d.doorChance)}, {"gloom", numberValue(d.gloom)}, {"furnish", boolean(d.furnish)}, {"ornate", boolean(d.ornate)}});
 }
 /// Parameters plus room overrides: the dungeon cache key and the API view.
 Json dungeonDocumentJson(const LevelWorld& world) {
@@ -934,6 +934,7 @@ bool Session::mutate(const std::string& tool, const Json& args, const std::vecto
             else if (key == "largeRoomChance") { ok = v.isNumber(); d.largeRoomChance = v.number; }
             else if (key == "cellSize") { ok = v.isNumber(); d.cellSize = v.number; }
             else if (key == "doorChance") { ok = v.isNumber(); d.doorChance = v.number; }
+            else if (key == "gloom") { ok = v.isNumber(); d.gloom = v.number; }
             else if (key == "furnish") { ok = v.isBool(); d.furnish = v.boolean; }
             else if (key == "ornate") { ok = v.isBool(); d.ornate = v.boolean; }
             else return fail(error, "world_set_dungeon: unknown argument " + key);
