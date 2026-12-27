@@ -66,6 +66,9 @@ public:
     /// `friendGap` is the same for friends only: a closed gate lets the hero through.
     void setObstacle(const std::string& name, fuhgl::math::Vec3 center, float halfX, float halfZ, float turn, float toll = 0.f,
                      float gap = 0.f, float friendGap = 0.f);
+    /// The same for any outline: convex pieces in world X/Z (a wall seen from above may be a mere line).
+    /// Nobody gets through, friend or foe, e.g. the walls of a tower.
+    void setShape(const std::string& name, std::vector<std::vector<fuhgl::math::Vec2>> pieces);
     void removeObstacle(const std::string& name);
     /// Changes with every obstacle: earlier paths and fields are out of date.
     std::size_t revision() const noexcept { return revision_; }
@@ -105,6 +108,7 @@ private:
         float halfX = 0.f, halfZ = 0.f, turn = 0.f, toll = 0.f, gap = 0.f, friendGap = 0.f;
         std::vector<std::uint32_t> cells; ///< closed by it
         std::vector<std::uint32_t> passage; ///< of these, open for friends
+        std::vector<std::vector<fuhgl::math::Vec2>> pieces; ///< of setShape(), else empty
     };
     void updateOwners();
     /// Like linked(), but through obstacles that can be broken; adds their toll when entering one.
@@ -245,6 +249,8 @@ public:
     /// Obstacles that come and go while the game runs, see NavGrid. Walkers plan again at once.
     void setObstacle(const std::string& name, fuhgl::math::Vec3 center, float halfX, float halfZ, float turn, float toll = 0.f,
                      float gap = 0.f, float friendGap = 0.f);
+    /// See NavGrid::setShape().
+    void setShape(const std::string& name, std::vector<std::vector<fuhgl::math::Vec2>> pieces);
     void removeObstacle(const std::string& name);
     /// The way a walker would take along `route` from `from`; false when a goal cannot be reached.
     bool routePath(fuhgl::math::Vec3 from, const std::vector<fuhgl::math::Vec3>& route, std::vector<fuhgl::math::Vec3>& path);

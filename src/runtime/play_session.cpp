@@ -269,6 +269,7 @@ struct PlaySession::State {
     GameLogic logic;
     NpcAgents npcs;
     ModuleScene moduleScene;
+    SolidProps solidProps;
     ModuleAnchors moduleAnchors;
     std::map<std::string, bool> moduleSites; // which of them came from `Site`s
     std::vector<Vec3> spawnAreas; ///< outdoors: placements where a native module may spawn NPCs
@@ -691,6 +692,13 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
     }
     if (!levelLoad_ && state.nativeModules.active() && state.logic.outcome() == GameOutcome::Playing) {
         syncSites(state.registry, state.moduleAnchors, state.moduleSites);
+        state.solidProps.update(state.registry, state.npcs, [&](const std::string& id, Vec3& at, float& yaw) {
+            const auto anchor = state.moduleAnchors.find(id);
+            if (anchor == state.moduleAnchors.end()) return false;
+            at = anchor->second.position;
+            yaw = anchor->second.yaw;
+            return true;
+        }, [&](const std::string& name) { std::string unused; return state.manifest ? meshes_.find(state.projectRoot, *state.manifest, name, unused) : nullptr; });
         const auto tick = state.moduleScene.step(state.registry, state.npcs, state.logic, state.moduleAnchors, state.blueprint,
                                                  static_cast<float>(seconds), state.collision);
         if (tick.shots > 0 && state.audio.active()) state.audio.cue(PlayAudio::Cue::Shot);

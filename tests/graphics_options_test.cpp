@@ -3,6 +3,7 @@
 #include <fuhgame/runtime/play_hud.hpp>
 #include <fuhgame/runtime/play_menu.hpp>
 
+#include <cmath>
 #include <fstream>
 #include <iostream>
 #include <set>
@@ -75,6 +76,15 @@ int main() {
     }
     menu.close();
     check(!menu.onGraphicsPage() && !menu.open(), "closed");
+    // The resolution is a choice, not a switch.
+    auto sharp = graphicsOptions(true);
+    check(resolutionShare(sharp) == 0.f, "automatic at first");
+    check(changeGraphics(sharp, "resolution=75", error) && std::abs(resolutionShare(sharp) - 0.75f) < 1e-5f, "a share of the window");
+    check(!changeGraphics(sharp, "resolution=33", error) && std::abs(resolutionShare(sharp) - 0.75f) < 1e-5f, "only what is offered");
+    check(saveGraphics(folder, true, sharp), "saved");
+    auto later = graphicsOptions(true);
+    loadGraphics(folder, true, later);
+    check(std::abs(resolutionShare(later) - 0.75f) < 1e-5f, "kept for the next start");
     if (failures) std::cerr << failures << " checks failed\n";
     return failures ? 1 : 0;
 }

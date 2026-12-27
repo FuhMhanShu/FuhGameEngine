@@ -424,11 +424,16 @@ MeshData routeArrows(const std::vector<Vec3>& path, const std::function<float(fl
         const Vec3 along = (b - a) * (1.f / metres), side{-along.z, 0.f, along.x};
         for (; ahead <= metres; ahead += spacing) {
             const Vec3 at = a + along * ahead;
-            // A chevron of two bars; every corner lies on the ground.
+            // A chevron of two bars; every corner lies on the ground, above kerbs, pavements and cobbles beside it.
+            const auto over = [&](float x, float z) {
+                float top = ground(x, z);
+                for (const float r : {-0.35f, 0.35f}) top = std::max({top, ground(x + r, z), ground(x, z + r)});
+                return top + 0.26f;
+            };
             for (const float s : {-1.f, 1.f}) {
                 const unsigned first = unsigned(mesh.vertexCount());
                 for (const Vec3& p : {at + along * 0.7f, at + side * (0.75f * s), at + side * (0.75f * s) - along * 0.6f, at + along * 0.1f})
-                    for (const float v : {p.x, ground(p.x, p.z) + 0.12f, p.z, 0.f, 1.f, 0.f, 0.85f, 0.12f, 0.08f, 0.f, 0.f}) mesh.vertices.push_back(v);
+                    for (const float v : {p.x, over(p.x, p.z), p.z, 0.f, 1.f, 0.f, 0.85f, 0.12f, 0.08f, 0.f, 0.f}) mesh.vertices.push_back(v);
                 for (const unsigned k : {0u, 1u, 2u, 0u, 2u, 3u}) mesh.indices.push_back(first + (s < 0.f ? k : (k == 0u ? 0u : 4u - k)));
             }
         }

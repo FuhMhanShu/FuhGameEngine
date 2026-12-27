@@ -69,6 +69,8 @@ public:
     void setFocusHeight(float y) noexcept { focus_.y = y; }
     /// Everything at once, in radians and without a smallest height, for a camera that finds its own way.
     void place(fuhgl::math::Vec3 focus, float distance, float tilt, float fov) noexcept;
+    /// The view between two steps of the game, `share` 0..1: pictures come at another pace than steps.
+    static StrategyCamera between(const StrategyCamera& before, const StrategyCamera& now, float share) noexcept;
     void keepAboveRoofs() noexcept;     ///< the smallest height counts again
     /// Direction from the focus to an eye at this elevation, turned by `swing` more (radians).
     fuhgl::math::Vec3 away(float elevation, float swing = 0.f) const noexcept;

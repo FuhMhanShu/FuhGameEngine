@@ -387,6 +387,9 @@ Texturen, kein Wind). Fehlende Felder bekommen den Standardwert.
 - **`ModelMesh::solid`** für Kulisse: `Mesh` nimmt die Wände (die Fläche mit Textur, sonst das erste Bild), `Box` den Kasten darum, gut für Zäune und
   Autos mit Lücken, `No` lässt alle durch. Feste Kulisse gilt für NPCs, Helden, rollende Körper, Klicks und die Kamera. Der Player meldet beim
   Laden `Solid scenery: N triangles`. Umhergehende Kulisse ist nie fest.
+- **`ModelMesh::solid`** für `runtime::Prop`: Türme, Burgmauern oder ein Wohnmobil, die ein Modul aufstellt, sperren die Laufwege unter sich
+  (`runtime::SolidProps`), mit ihren Wänden zwischen Knie- und Kopfhöhe oder ihrem Kasten. Verschwindet das Prop, ist der Weg wieder frei. Das gilt für
+  NPCs und Helden, nicht für rollende Körper, und es braucht kein eigenes `Obstacle`.
 
 Warum nicht alles als Körper der Physik? Türme und Zäune würden auf Schrägen kippen, rutschen und in jedem Bild rechnen. Fest stehende Dinge
 gehören in die Kollisionswelt; die Physik benutzt sie von dort, etwa wenn ein Fass gegen eine Hauswand rollt.

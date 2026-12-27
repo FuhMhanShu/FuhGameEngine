@@ -63,4 +63,14 @@ inline float pixelScale(int width, int height, double most) {
     return most <= 0.0 || pixels <= most ? 1.f : float(std::sqrt(most / pixels));
 }
 
+/// The automatic never goes below this many pixels: with fewer, figures get blurred on a large window.
+constexpr double fewestPixels = 0.92e6;
+/// Scale to draw with. `share` > 0: chosen by the player, nothing else counts. Otherwise the limit and what the savings level wants.
+inline float drawScale(int width, int height, double most, float savings, float share) {
+    if (share > 0.f) return std::min(1.f, share);
+    const double pixels = double(width) * height;
+    const float least = pixels <= fewestPixels ? std::min(1.f, std::max(savings, 0.75f)) : float(std::sqrt(fewestPixels / pixels));
+    return std::max(least, savings * pixelScale(width, height, most));
+}
+
 } // namespace fuhgame::host

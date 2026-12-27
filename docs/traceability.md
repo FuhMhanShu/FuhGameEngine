@@ -166,3 +166,7 @@ Wind nach dem Wetter, Laubwirbel, Gras und Büsche weichen Figuren aus: `tools/p
 Naturhöhlen (`LevelDungeon::cave`, `relief`, `water`, `crystals`, `fungi`, `mines`): `src/project/level_world.cpp`, nachgewiesen in `tests/level_test.cpp` (Kammern, Wasser, gleiche Höhle aus gleichem Seed) und in Bildern.
 
 Lampen eines Moduls (`runtime::Lamp`, `ModelMesh::lamp`) leuchten auch im Dungeon: `tools/player/main.cpp`, nachgewiesen in Bildern.
+
+Feste Props (`runtime::SolidProps`, `NavGrid::setShape`): `src/runtime/scenery_ground.cpp`, `src/runtime/npc_agents.cpp`, nachgewiesen in `tests/scenery_ground_test.cpp`.
+
+Auflösung, ruhige Kamera, scharfe Figuren, Schatten von außerhalb: `src/runtime/graphics_options.cpp`, `tools/player/fluency.hpp`, `StrategyCamera::between`, `tools/player/main.cpp`, nachgewiesen in `tests/graphics_options_test.cpp`, `tests/player_picture_test.cpp`, `tests/strategy_view_test.cpp` und in FuhGlGraphics (`gl_smoke_temporal`, `test_scene`).

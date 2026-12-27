@@ -51,6 +51,18 @@ void StrategyCamera::drive(float right, float forward, float turn, float seconds
     if (way[0] != 0.f || way[1] != 0.f) pan(way[0] * 0.8f * distance_, way[1] * 0.8f * distance_);
     rotate(way[2] * 1.5f);
 }
+StrategyCamera StrategyCamera::between(const StrategyCamera& before, const StrategyCamera& now, float share) noexcept {
+    StrategyCamera shown = now;
+    const auto mix = [share](float a, float b) { return a + (b - a) * share; };
+    shown.focus_ = before.focus_ + (now.focus_ - before.focus_) * share;
+    shown.distance_ = mix(before.distance_, now.distance_);
+    shown.yaw_ = mix(before.yaw_, now.yaw_);
+    shown.tilt_ = mix(before.tilt_, now.tilt_);
+    shown.fov_ = mix(before.fov_, now.fov_);
+    shown.steep_ = mix(before.steep_, now.steep_);
+    shown.roof_ = mix(before.roof_, now.roof_);
+    return shown;
+}
 void StrategyCamera::rotate(float radians) noexcept { yaw_ += radians; }
 void StrategyCamera::tilt(float radians) noexcept {
     if (radians == 0.f) return;

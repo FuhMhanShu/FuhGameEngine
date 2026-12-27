@@ -11,7 +11,11 @@
 
 #include <fuhgl/math/quat.hpp>
 
+#include <fuhgame/entity/registry.hpp>
+#include <fuhgame/runtime/npc_agents.hpp>
+
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 
@@ -44,5 +48,24 @@ using FindModel = std::function<std::shared_ptr<const project::ModelMesh>(const 
 /// `triangles` returns how many were added.
 bool addSolidScenery(const project::LevelLandscape& landscape, const GroundAt& ground, const FindModel& find,
                      physics::CollisionWorld& collision, std::size_t& triangles, std::string& error);
+
+/// What of a model with ModelMesh::solid stands in the way of a walker, seen from above in its own X/Z:
+/// for Mesh its walls between knee and head, for Box one rectangle. Empty for ModelSolid::No.
+std::vector<std::vector<fuhgl::math::Vec2>> solidPlan(const project::ModelMesh& model);
+
+/// Closes the ground below the `Prop`s of a module whose model is solid: towers, castle walls, a camper.
+/// They appear and vanish while the game runs, so they are obstacles of the navigation, not part of the collision world.
+class SolidProps {
+public:
+    /// Position and turn (radians) of a placement; false when the level has none with this name.
+    using Locate = std::function<bool(const std::string&, fuhgl::math::Vec3& position, float& yaw)>;
+    /// Once per tick; only new, changed and gone props cost anything.
+    void update(entity::Registry& registry, NpcAgents& npcs, const Locate& locate, const FindModel& find);
+    std::size_t count() const noexcept { return closed_; }
+
+private:
+    std::map<std::string, std::string> known_; ///< model by `Prop::at`
+    std::size_t closed_ = 0;
+};
 
 } // namespace fuhgame::runtime

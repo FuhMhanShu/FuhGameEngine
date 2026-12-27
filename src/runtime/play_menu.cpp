@@ -69,7 +69,16 @@ void PlayMenu::openGraphicsPage() {
 }
 
 void PlayMenu::labelGraphics() {
-    for (std::size_t i = 0; i < graphics_.size() && i < items_.size(); ++i) items_[i].label = graphics_[i].label + (graphics_[i].on ? ": an" : ": aus");
+    for (std::size_t i = 0; i < graphics_.size() && i < items_.size(); ++i) {
+        const auto& option = graphics_[i];
+        std::string value = option.on ? "an" : "aus";
+        if (!option.choices.empty()) {
+            value = option.choices[std::size_t(option.chosen)];
+            value = value == "auto" ? "automatisch" : value + " %";
+            if (!option.detail.empty()) value += " (" + option.detail + ")";
+        }
+        items_[i].label = option.label + ": " + value;
+    }
 }
 
 void PlayMenu::leavePage() {
@@ -135,7 +144,9 @@ MenuAction PlayMenu::activate() {
     if (action == MenuAction::Graphics) { openGraphicsPage(); return MenuAction::None; }
     if (action == MenuAction::Back) { leavePage(); return MenuAction::None; }
     if (action == MenuAction::Toggle) {
-        graphics_[std::size_t(selected_)].on ^= true;
+        auto& option = graphics_[std::size_t(selected_)];
+        if (option.choices.empty()) option.on ^= true;
+        else option.chosen = (option.chosen + 1) % int(option.choices.size());
         labelGraphics();
         return action;
     }

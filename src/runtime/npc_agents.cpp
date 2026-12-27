@@ -19,6 +19,22 @@ constexpr physics::LayerMask solid = physics::terrainLayer | physics::staticLaye
 constexpr int dx[8] = {1, 1, 0, -1, -1, -1, 0, 1};
 constexpr int dz[8] = {0, 1, 1, 1, 0, -1, -1, -1};
 
+/// Distance of a point to a convex piece in X/Z, 0 inside. Flat pieces are lines.
+float distanceTo(const std::vector<Vec2>& piece, float x, float z) {
+    float nearest = 1e30f;
+    bool left = false, right = false;
+    for (std::size_t i = 0; i < piece.size(); ++i) {
+        const Vec2 a = piece[i], b = piece[(i + 1) % piece.size()];
+        const float ex = b.x - a.x, ez = b.y - a.y, px = x - a.x, pz = z - a.y, square = ex * ex + ez * ez;
+        const float t = square > 1e-12f ? std::clamp((px * ex + pz * ez) / square, 0.f, 1.f) : 0.f;
+        nearest = std::min(nearest, std::hypot(px - t * ex, pz - t * ez));
+        const float side = ex * pz - ez * px;
+        left = left || side >= 0.f;
+        right = right || side <= 0.f;
+    }
+    return left && right ? nearest : 0.f;
+}
+
 float flatDistance(Vec3 a, Vec3 b) { return std::hypot(a.x - b.x, a.z - b.z); }
 
 /// Ground under (x, z) from `top` down to `bottom`: flat enough and reached.
@@ -337,7 +353,7 @@ void NavGrid::setObstacle(const std::string& name, Vec3 middle, float halfX, flo
     removeObstacle(name);
     if (width_ == 0) return;
     auto& obstacle = obstacles_[name];
-    obstacle = {middle, halfX, halfZ, turn, toll, gap, friendGap, {}, {}};
+    obstacle = {middle, halfX, halfZ, turn, toll, gap, friendGap, {}, {}, {}};
     auto& cells = obstacle.cells;
     const float s = std::sin(turn), c = std::cos(turn);
     const float reach = std::hypot(halfX, halfZ) + radius_;
@@ -357,6 +373,35 @@ void NavGrid::setObstacle(const std::string& name, Vec3 middle, float halfX, flo
                 ++friends_[index(x, z)];
             }
         }
+    updateOwners();
+    ++revision_;
+}
+
+void NavGrid::setShape(const std::string& name, std::vector<std::vector<Vec2>> pieces) {
+    removeObstacle(name);
+    if (width_ == 0 || pieces.empty()) return;
+    auto& obstacle = obstacles_[name];
+    Vec2 low{1e30f, 1e30f}, high{-1e30f, -1e30f};
+    const float reach = std::max(radius_, 0.5f * cell);
+    std::vector<std::uint32_t> cells;
+    for (const auto& piece : pieces) {
+        Vec2 a{1e30f, 1e30f}, b{-1e30f, -1e30f};
+        for (const auto& p : piece) a = {std::min(a.x, p.x), std::min(a.y, p.y)}, b = {std::max(b.x, p.x), std::max(b.y, p.y)};
+        low = {std::min(low.x, a.x), std::min(low.y, a.y)};
+        high = {std::max(high.x, b.x), std::max(high.y, b.y)};
+        const auto at = [&](float v, float origin) { return int(std::floor((v - origin) / cell)); };
+        for (int z = std::max(0, at(a.y - reach, origin_.y)); z <= std::min(depth_ - 1, at(b.y + reach, origin_.y)); ++z)
+            for (int x = std::max(0, at(a.x - reach, origin_.x)); x <= std::min(width_ - 1, at(b.x + reach, origin_.x)); ++x)
+                if (distanceTo(piece, origin_.x + (float(x) + 0.5f) * cell, origin_.y + (float(z) + 0.5f) * cell) < reach) cells.push_back(std::uint32_t(index(x, z)));
+    }
+    std::sort(cells.begin(), cells.end());
+    cells.erase(std::unique(cells.begin(), cells.end()), cells.end());
+    for (const auto at : cells) ++closed_[at];
+    obstacle.center = {(low.x + high.x) * 0.5f, 0.f, (low.y + high.y) * 0.5f};
+    obstacle.halfX = (high.x - low.x) * 0.5f;
+    obstacle.halfZ = (high.y - low.y) * 0.5f;
+    obstacle.cells = std::move(cells);
+    obstacle.pieces = std::move(pieces);
     updateOwners();
     ++revision_;
 }
@@ -395,6 +440,11 @@ bool NavGrid::forbidden(Vec3 p, bool friendly) const noexcept {
     }
     for (const auto& [name, o] : obstacles_) {
         const float s = std::sin(o.turn), c = std::cos(o.turn), dX = p.x - o.center.x, dZ = p.z - o.center.z;
+        if (!o.pieces.empty()) {
+            if (std::abs(dX) < o.halfX && std::abs(dZ) < o.halfZ &&
+                std::any_of(o.pieces.begin(), o.pieces.end(), [&](const auto& piece) { return distanceTo(piece, p.x, p.z) <= 0.f; })) return true;
+            continue;
+        }
         const float along = std::abs(c * dX - s * dZ);
         if (along < o.halfX && along >= (friendly ? std::max(o.gap, o.friendGap) : o.gap) && std::abs(s * dX + c * dZ) < o.halfZ) return true;
     }
@@ -525,6 +575,11 @@ void NpcAgents::clear() {
 void NpcAgents::setObstacle(const std::string& name, Vec3 center, float halfX, float halfZ, float turn, float toll, float gap,
                             float friendGap) {
     grid_.setObstacle(name, center, halfX, halfZ, turn, toll, gap, friendGap);
+    for (auto& agent : agents_) agent.replan = 0;
+}
+
+void NpcAgents::setShape(const std::string& name, std::vector<std::vector<Vec2>> pieces) {
+    grid_.setShape(name, std::move(pieces));
     for (auto& agent : agents_) agent.replan = 0;
 }
 
