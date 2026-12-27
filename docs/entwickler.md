@@ -143,7 +143,7 @@ denselben Ablauf isoliert vom Dokument ([Play-Sitzung](concepts/editor.md#play-s
 
 Levels mit `logic` haben Werte, Timer und Wenn-dann-Regeln; der Player zeichnet das HUD
 (Werte oben links, Meldungen unten, Sieg-/Niederlage-Banner) und hält nach Spielende die
-Eingabe an. Tasten: **R** neu, **F5** Schnellspeichern (Slot `quick`), **F9** laden, **E** Tür und benutzen, **1–9** Gegenstände,
+Eingabe an. Tasten: **R** neu (nicht mit einem Spielmodul, dem gehören alle Buchstaben), **F5** Schnellspeichern (Slot `quick`), **F9** laden, **E** Tür und benutzen, **1–9** Gegenstände,
 **C** Kamera, **Esc** Pausenmenü. Beim Start zeigt der Player ein Startbild mit Spielname und
 Engine-Nennung (`runtime::PlayMenu`, gezeichnet von `PlayHud::drawMenu`); hinter einem Menü steht
 die Simulation still. `--menu title|pause|graphics` zusammen mit `--once`/`--screenshot` öffnet das Menü
@@ -281,6 +281,12 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
   brennt nach den Werten in `flames` weiter: `seconds` lang, `damage` je Sekunde. Mit `spread` springen die Flammen nach knapp einer halben Sekunde
   auf Nachbarn über, höchstens `chain` Mal hintereinander. `Fire::model` ist der Effekt auf der Stelle, `Flames::model` der auf den Brennenden. Licht
   setzt das Modul mit `Lamp`. Auch `Blast` und `Attacker` haben `flames`, für brennende Explosionen und Brandpfeile. Ein `Sensor` mit `fire` meldet nur, was brennt. Nach `seconds` räumt der Host sie weg, bei Regen darf das Modul es früher tun.
+- **Abgang:** Mit `SpawnRequest::leave` liegt ein Besiegter erst `rest` Sekunden und verschwindet dann in `seconds`: `Sink` wühlt sich in den Boden,
+  `Shrink` dreht sich klein, `Balloon` bläht sich auf und schwebt davon, `Rocket` duckt sich und schießt in den Himmel, `Pancake` wird platt und
+  überschlägt sich. `impact` spielt dort Effekt oder Modell und den Klang `hit.<impact>`. Ohne Angabe verschwindet er wie bisher nach drei Sekunden.
+- **Dauereffekt:** `runtime::LastingEffect` hält einen Partikeleffekt an einer Platzierung, solange die Entität lebt: Portal, Schornstein, Brunnen.
+  `offset` darf sich ändern; ein bewegter Effekt zieht eine Spur. `once` spielt ihn nur einmal. Bei ausgeschalteten Partikeln erscheint nichts.
+- **Mehrere Modelle an einem Ort:** `Prop::at` darf einen Zusatz tragen (`tor`, `tor#licht`). `ModelMesh::shine` lässt einen solchen Teil leuchten.
 - **Held:** `runtime::Hero` ist eine Figur, die der Spieler aus der Strategiekamera lenkt. Das Modul legt sie an und gibt Befehle mit `sendTo`
   (Boden oder Platzierung) und `sendAgainst` (NPC); der Host läuft, schlägt zu, nimmt Schaden und meldet `done`, `failed` und `health`. `guard`
   lässt ihn seinen Platz bewachen, `Obstacle::friendGap` lässt nur ihn durch ein geschlossenes Tor, `armour` nimmt einen Anteil des Schadens weg. Alle Werte darf das Modul jederzeit ändern. Mit einem Helden meldet `Picked` auch
@@ -386,6 +392,13 @@ Ein Modul, das etwas an eine beliebige Stelle setzen lässt, braucht zwei Bauste
   kein Klick an den Helden. Preis, Höchstzahl und Regeln entscheidet das Modul.
 - **`Site`** macht aus dem Ort eine Platzierung. `Prop`, `Obstacle`, `Attacker`, `Fire`, `PickTarget`, `Lamp` und alle anderen finden sie ab demselben
   Schritt unter ihrer `id`. Entität löschen nimmt sie weg. Platzierungen des Levels gehen vor. Speichern muss das Modul die Orte selbst.
+
+**Linien ziehen** (Mauern, Zäune, Gräben, Gleise): `Siting::piece` ist die Länge eines Stücks entlang seiner X-Achse. Nach dem ersten Klick setzt das Modul
+`started` und `from`. Dann reiht der Host Stücke bis zur Maus auf, jedes für sich grün oder rot; der nächste Klick meldet alle in `Picked::pieces`.
+Taste halten und ziehen geht auch. Die Stücke überlappen etwas, damit das letzte genau am Ende aufhört. `slack` Meter an beiden Enden dürfen anstoßen
+(Ecken, Hauswände), `snap` rastet an den Enden langer `Obstacle`s ein, `most` begrenzt die Länge. Geprüft wird gegen `away`; Klickflächen
+zählen bei Linien nicht. Die Stücke lehnen sich am Hang an (`ModelStand::Lean`). `Obstacle::shielded` macht ein Hindernis unempfindlich gegen
+Geschosse und Explosionen: Nur wer keinen anderen Weg hat, räumt es weg.
 
 `at.y` ist die höchste Stelle der Grundfläche: Nichts versinkt, am Hang braucht das Modell ein Fundament nach unten. Gebaut werden kann nur, wo das
 Wegegitter reicht (höchstens 192 × 192 m). Der Spieltest im Editor kennt `Site`, aber keine Vorschau.

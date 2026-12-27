@@ -607,6 +607,7 @@ die Daten nennen: © OpenStreetMap contributors, ODbL; Terrain Tiles (AWS Open D
 Im Reiter „Orte“ geht derselbe Import interaktiv: Ortsname über `geocode.py` (Nominatim) auflösen,
 Vorschaubarte um die Mitte über `map_preview.py` (OSM-Rasterkacheln, Web-Mercator-Georeferenz im
 Sidecar) laden, per Maus-Rechteck einen Ausschnitt wählen und als `bbox` an `geo_import` schicken.
+Die Auswahl wird in Bildpunkten der Karte gehalten, unabhängig davon, wie groß die Karte im Reiter erscheint.
 Die Karte liegt als temporäres PNG unter dem Temp-Verzeichnis und wird beim `FUHGAME_EDITOR_NO_AUTO_MAP=1`
 nicht automatisch nachgeladen (Smoke-Test). Der Welt-Typ „Landschaft“ im Reiter „Welt“ öffnet
 zum Geo-Import direkt den Reiter „Orte“.

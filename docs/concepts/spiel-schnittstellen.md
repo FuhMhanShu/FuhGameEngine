@@ -32,11 +32,14 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `runtime::DamageNumbers` | Zahlen über Getroffenen | Kampf, Punkte beim Flipper |
 | `runtime::StrategyView`, `PickTarget`, `Picked` | freie Kamera und Klicks in die Welt; `active` schaltet Ziele zu und ab | Bauplätze, Haltestellen |
 | `runtime::Siting`, `Site` | [Frei bauen](../entwickler.md#frei-bauen): Vorschau an der Maus, geprüfter Boden, neue Platzierungen zur Laufzeit | Türme, Möbel, Haltestellen, Pflanzen |
+| `Siting::piece`, `Picked::pieces` | [Linien ziehen](../entwickler.md#frei-bauen): Stücke bis zur Maus, jedes geprüft | Mauern, Zäune, Straßen, Gleise |
 | `StrategyView::follow` | [Kamera, die bei der Figur bleibt](../entwickler.md#kamera-die-folgt) und Häusern ausweicht | Action-Rollenspiel, Rennen |
 | `runtime::Hero` | Figur auf Klick steuern | Held, Kurier, Roboter |
 | `Hero::sight`, `Hero::seen` | [wen die Figur sieht](../entwickler.md#angriffe-td-05-erster-teil), nächste zuerst | Blitz auf die Nächsten, Radar, automatisches Zielen |
 | `runtime::SpawnRequest`, `Arrived`, `ChangeRequest` | NPCs zur Laufzeit schicken | Gegner, Kunden, Verkehr |
 | `SpawnRequest::aura` | [Aura](../entwickler.md#angriffe-td-05-erster-teil): Figuren reißen andere um sich herum mit | Trommler, Priester, Hirte, Antreiber |
+| `SpawnRequest::leave` | [Abgang](../entwickler.md#angriffe-td-05-erster-teil): Besiegte sinken, schrumpfen, schweben oder fliegen davon | Comic-Kämpfe, Geister, Luftballons |
+| `runtime::LastingEffect` | [Dauereffekt](../entwickler.md#angriffe-td-05-erster-teil): Partikel, solange die Entität lebt | Portal, Schornstein, Brunnen, Spuren |
 | `runtime::Fire` | [Feuer](../entwickler.md#angriffe-td-05-erster-teil): brennende Stelle, die auf Figuren übergreift | Ölrinne, Lava, Waldbrand |
 | `RangedAttack::cargo…`, `runtime::Landed`, `SpawnRequest::point` | [Fracht werfen](../entwickler.md#angriffe-td-05-erster-teil) und am Landeplatz etwas entstehen lassen | Belagerung, Fallschirmkisten, Netze |
 | `SpawnRequest::space` | [Menschenmengen](game-logic.md#mengen-und-schwärme): Figuren halten Abstand und stauen sich | Horden, Festumzug, Fußgängerzone |

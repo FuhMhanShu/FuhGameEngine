@@ -12,11 +12,11 @@ constexpr float lowest = 12.f * degree, steepest = 80.f * degree, overview = 58.
 
 void StrategyCamera::start(Vec3 focus, float distance) noexcept {
     focus_ = focus;
-    distance_ = std::clamp(distance, 10.f, 200.f);
+    distance_ = wanted_ = std::clamp(distance, 10.f, 200.f);
 }
 void StrategyCamera::place(Vec3 focus, float distance, float tilt, float fov) noexcept {
     focus_ = focus;
-    distance_ = std::clamp(distance, 3.f, 500.f);
+    distance_ = wanted_ = std::clamp(distance, 3.f, 500.f);
     tilt_ = std::clamp(tilt, lowest, steepest);
     fov_ = fov;
     roof_ = 0.f;
@@ -38,7 +38,19 @@ void StrategyCamera::pan(float right, float forward) noexcept {
     focus_.x += c * right - s * forward;
     focus_.z += -s * right - c * forward;
 }
-void StrategyCamera::zoom(float steps) noexcept { distance_ = std::clamp(distance_ * std::pow(0.9f, steps), 10.f, 200.f); }
+void StrategyCamera::zoom(float steps) noexcept { if (steps != 0.f) wanted_ = std::clamp(wanted_ * std::pow(0.9f, steps), 10.f, 200.f); }
+void StrategyCamera::drive(float right, float forward, float turn, float seconds) noexcept {
+    const float wishes[3] = {right, forward, turn}, keep = std::exp(-12.f * seconds);
+    float way[3];
+    for (int i = 0; i < 3; ++i) {
+        const float from = driving_[i] - wishes[i];
+        driving_[i] = wishes[i] + from * keep;
+        way[i] = wishes[i] * seconds + from * (1.f - keep) / 12.f; // the exact way, whatever the frame rate
+        if (wishes[i] == 0.f && std::abs(driving_[i]) < 1e-3f) driving_[i] = 0.f;
+    }
+    if (way[0] != 0.f || way[1] != 0.f) pan(way[0] * 0.8f * distance_, way[1] * 0.8f * distance_);
+    rotate(way[2] * 1.5f);
+}
 void StrategyCamera::rotate(float radians) noexcept { yaw_ += radians; }
 void StrategyCamera::tilt(float radians) noexcept {
     if (radians == 0.f) return;
@@ -46,7 +58,11 @@ void StrategyCamera::tilt(float radians) noexcept {
     overview_ = false;
     steep_ = 0.f;
 }
-void StrategyCamera::update(float seconds) { steep_ += std::clamp((overview_ ? 1.f : 0.f) - steep_, -2.f * seconds, 2.f * seconds); }
+void StrategyCamera::update(float seconds) {
+    distance_ += (wanted_ - distance_) * (1.f - std::exp(-12.f * seconds));
+    if (std::abs(wanted_ - distance_) < 0.01f) distance_ = wanted_;
+    steep_ += std::clamp((overview_ ? 1.f : 0.f) - steep_, -2.f * seconds, 2.f * seconds);
+}
 float StrategyCamera::elevation() const noexcept {
     const float t = steep_ * steep_ * (3.f - 2.f * steep_);
     const float chosen = tilt_ + (std::max(tilt_, overview) - tilt_) * t;

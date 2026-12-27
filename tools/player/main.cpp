@@ -493,7 +493,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         return entry;
     };
     struct NpcLook { int human = -1; fuhgl::render::Mesh* mesh = nullptr; Vec3 feet{};
-                     std::size_t firstVisual = 0, endVisual = 0; ModelLook* model = nullptr; ModelLook* death = nullptr; ModelLook* strike = nullptr; float walked = 0.f, struck = 0.f; bool cold = false; };
+                     std::size_t firstVisual = 0, endVisual = 0; ModelLook* model = nullptr; ModelLook* death = nullptr; ModelLook* strike = nullptr; float walked = 0.f, struck = 0.f; bool cold = false; runtime::Leave leave; };
     // Module models, every frame uploaded once with three detail levels (docs/concepts/lod.md).
     std::map<std::string, ModelLook> models;
     // Meshes of the modules and models a system created; both with the changes made in the editor.
@@ -589,7 +589,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     };
     std::vector<NpcLook> npcLooks;
     // Defeated figures: the death frames play once, the body lies a while, then the node is reused.
-    struct Corpse { scene::Node* node; scene::MeshEntry* entry; ModelLook* model; float time, play, stay; Vec3 from{}, to{}; };
+    struct Corpse { scene::Node* node; scene::MeshEntry* entry; ModelLook* model; float time, play, stay; Vec3 from{}, to{}; fuhgl::math::Quat turn{}; runtime::Leave leave; };
     std::vector<Corpse> corpses;
     const auto showCorpse = [&](Corpse& corpse) {
         const auto count = corpse.model->frames.size();
@@ -616,8 +616,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         free->play = play;
         free->stay = stay;
         free->from = free->to = position;
+        free->turn = rotation;
+        free->leave = {};
+        free->node->scale = {1.f, 1.f, 1.f};
         if (landing) free->to = *landing;
         showCorpse(*free);
+        return std::size_t(free - corpses.begin());
     };
     fuhgl::render::MeshData skinned;
     const auto addNpcLook = [&](std::size_t i, const std::string& model) {
@@ -939,17 +943,61 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (const auto anchor = anchors.find(id); anchor != anchors.end()) free = free && std::hypot(anchor->second.x - at.x, anchor->second.z - at.z) >= metres;
         return free;
     };
+    // Lines, e.g. walls: the pieces from the start to `to`, or a single one there as long as none is chosen.
+    const auto snapped = [&](Vec3 at, const runtime::Siting& siting) {
+        float nearest = siting.snap;
+        Vec3 end = at;
+        registry.each<runtime::Obstacle>([&](entity::Entity, runtime::Obstacle& obstacle) {
+            const auto anchor = anchors.find(obstacle.at);
+            if (anchor == anchors.end() || obstacle.halfX < 2.f * obstacle.halfZ) return;
+            const float turn = anchorTurns[obstacle.at];
+            for (const float side : {-1.f, 1.f}) {
+                const Vec3 tip = anchor->second + Vec3{std::cos(turn), 0.f, -std::sin(turn)} * (side * obstacle.halfX);
+                if (const float far = std::hypot(tip.x - at.x, tip.z - at.z); far < nearest) nearest = far, end = tip;
+            }
+        });
+        return end;
+    };
+    const auto tryLine = [&](const runtime::Siting& siting, Vec3& at) {
+        at = snapped(at, siting);
+        std::vector<runtime::SitePiece> pieces;
+        if (siting.started) pieces = runtime::linePieces(siting.from, at, siting);
+        else { // only shows what will be built; the start may touch a wall or a house
+            int x = 0, z = 0;
+            pieces.push_back({{at.x, world.heightAt(at.x, at.z), at.z}, siting.turn, npcs.grid().nearestWalkable(at, 3, x, z)});
+            return pieces;
+        }
+        std::set<std::string> known; // things with a PickTarget are left to `away`; what stands closes the grid anyway
+        registry.each<runtime::PickTarget>([&](entity::Entity, runtime::PickTarget& target) { known.insert(target.id); });
+        for (auto& piece : pieces) {
+            if (!runtime::pieceFits(npcs.grid(), collision, piece, siting)) { piece.at.y = world.heightAt(piece.at.x, piece.at.z); continue; }
+            const auto keep = [&](const std::string& id, float metres) {
+                if (const auto anchor = anchors.find(id); anchor != anchors.end()) piece.fits = piece.fits && runtime::pieceDistance(piece, siting, anchor->second) >= metres;
+            };
+            for (const auto& [id, metres] : siting.away) keep(id, metres);
+            registry.each<runtime::Prop>([&](entity::Entity, runtime::Prop& prop) { if (!prop.model.empty() && !known.count(prop.at)) keep(prop.at, siting.halfZ + 0.6f); });
+        }
+        return pieces;
+    };
+    const auto siteAt = [&](const runtime::Siting& siting, Vec3 at, runtime::Picked& picked) {
+        picked.ground = true;
+        picked.at = at;
+        if (siting.piece <= 0.f) { picked.fits = tryPlace(siting, picked.at); return; }
+        picked.pieces = tryLine(siting, picked.at);
+        picked.fits = std::any_of(picked.pieces.begin(), picked.pieces.end(), [](const auto& piece) { return piece.fits; });
+    };
+    bool dragging = false; ///< the button went down where a line starts
     const auto click = [&](float x, float y, float aspect) {
         const auto spheres = pickSpheres();
         selected = runtime::pick(strategy.eye(), strategy.rayDirection(x, y, aspect), spheres);
+        if (const auto* siting = sitingOf(); siting && siting->started) selected.clear(); // a line ends where the mouse is, whatever stands there
         runtime::Picked picked{selected};
         if (const auto* siting = selected.empty() ? sitingOf() : nullptr) { // a place for something new
             const Vec3 from = strategy.eye(), way = strategy.rayDirection(x, y, aspect);
             physics::RayHit hit;
             if (collision.raycast(from, from + way * 800.f, hit, physics::terrainLayer | physics::staticLayer)) {
-                picked.ground = true;
-                picked.at = hit.position;
-                picked.fits = tryPlace(*siting, picked.at);
+                dragging = siting->piece > 0.f && !siting->started;
+                siteAt(*siting, hit.position, picked);
             }
             registry.emplace<runtime::Picked>(registry.create(), std::move(picked));
             paintTargets();
@@ -1037,7 +1085,15 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     window.setMouseButtonCallback([&](fuhgl::MouseButton button, fuhgl::Action action) {
         if (!menu.open()) {
             if (button == fuhgl::MouseButton::Right) turning = action != fuhgl::Action::Release;
-            if (button == fuhgl::MouseButton::Left && action == fuhgl::Action::Release) heldFor = -1.0;
+            if (button == fuhgl::MouseButton::Left && action == fuhgl::Action::Release) {
+                heldFor = -1.0;
+                // Dragged a line: letting go is its second click.
+                const auto* siting = dragging ? sitingOf() : nullptr;
+                dragging = false;
+                if (siting && siting->started && strategic() && window.width() > 0 && window.height() > 0 &&
+                    std::hypot(siting->at.x - siting->from.x, siting->at.z - siting->from.z) > 0.5f * siting->piece && cursorX >= 0.0)
+                    click(float(cursorX) / float(window.width()), float(cursorY) / float(window.height()), float(window.width()) / float(window.height()));
+            }
             if (button == fuhgl::MouseButton::Left && action == fuhgl::Action::Press && clickHud(cursorX, cursorY)) return;
             if (!strategic()) camera.onMouseButton(button, action);
             else if (button == fuhgl::MouseButton::Left && action == fuhgl::Action::Press && window.width() > 0 && window.height() > 0)
@@ -1077,7 +1133,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             for (auto k : {fuhgl::Key::W, fuhgl::Key::A, fuhgl::Key::S, fuhgl::Key::D}) camera.onKey(k, fuhgl::Action::Release);
             menu.openPause(canLoad(), saveSupported);
         }
-        if (action == fuhgl::Action::Press && key == fuhgl::Key::R && !once) { restart = true; window.setShouldClose(true); }
+        // With a game module all letters are its own: R turns a trap there and must not throw anybody back to the first level.
+        if (action == fuhgl::Action::Press && key == fuhgl::Key::R && !once && !nativeModules.active()) { restart = true; window.setShouldClose(true); }
         if (action == fuhgl::Action::Press && key == fuhgl::Key::F5) {
             if (saveSupported) savePressed = true;
             else zoneMessages.push_back({ticks, "Modul-Spielstände noch nicht verfügbar"});
@@ -1290,7 +1347,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                         if (agent.health <= 0.f) playAudio.cue(runtime::PlayAudio::Cue::Defeat);
                         if (npcLooks[i].death && agent.health <= 0.f) {
                             const Vec3 to = npcs.landing(agent.feet, agent.fling, collision);
-                            addCorpse(npcNodes[i]->translation, npcNodes[i]->rotation, *npcLooks[i].death, 0.8f, 3.f, true, to);
+                            const auto lying = addCorpse(npcNodes[i]->translation, npcNodes[i]->rotation, *npcLooks[i].death, 0.8f, npcLooks[i].leave.way == runtime::Leave::Way::Vanish ? 3.f : 0.8f + npcLooks[i].leave.rest + npcLooks[i].leave.seconds, true, to);
+                            corpses[lying].leave = npcLooks[i].leave;
                         }
                         else if (npcLooks[i].strike && !agent.route.empty() && agent.routeLeg == agent.route.size())
                             addCorpse(npcNodes[i]->translation, npcNodes[i]->rotation, *npcLooks[i].strike, 1.2f, 1.2f);
@@ -1330,10 +1388,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (slot == npcLooks.size()) {
                 addNpcLook(slot, request.model);
                 npcLooks[slot].death = death;
+                npcLooks[slot].leave = request.leave;
                 npcLooks[slot].strike = strike;
                 continue;
             }
             npcLooks[slot].death = death;
+                npcLooks[slot].leave = request.leave;
             npcLooks[slot].strike = strike;
             auto& look = npcLooks[slot]; // a freed slot: same size and speed, but maybe another model
             if (auto* own = look.model ? modelNamed(request.model) : nullptr; own && own != look.model) {
@@ -1495,18 +1555,19 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (found == props.end()) {
                 Vec3 at;
                 auto* own = modelNamed(prop.model);
-                if (!own || !locate(prop.at, at)) return;
+                if (!own || !locate(runtime::propPlace(prop.at), at)) return;
                 auto& node = graph.root().createChild("prop");
                 node.translation = at;
-                node.rotation = fromAxisAngle(anchorTurns[prop.at], {0.f, 1.f, 0.f});
+                node.rotation = fromAxisAngle(anchorTurns[runtime::propPlace(prop.at)], {0.f, 1.f, 0.f});
                 if (const float up = at.y - groundAt(at.x, at.z); !isDungeon && !own->foot.empty() && std::abs(up) < 0.5f) {
-                    const auto pose = runtime::standOn(at.x, at.z, anchorTurns[prop.at], 1.f, own->foot, groundAt);
+                    const auto pose = runtime::standOn(at.x, at.z, anchorTurns[runtime::propPlace(prop.at)], 1.f, own->foot, groundAt);
                     node.translation = pose.at + Vec3{0.f, up, 0.f};
                     node.rotation = pose.turn;
                 }
                 auto& component = node.attach<scene::MeshComponent>();
                 addSurface(component, *own); // first: `entry` below must stay valid
                 auto& entry = dress(component.addLodMesh(own->frames[0]), *own);
+                entry.emissive = own->shine;
                 found = props.emplace(prop.at, ShownProp{prop.model, &node, &entry, own}).first;
             }
             auto* entry = found->second.entry;
@@ -1519,6 +1580,37 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     // The ghost of what is being placed, green or red, and the ring of its reach.
     struct Ghost { std::string name; float ringAt[3] = {}; scene::Node* node = nullptr; scene::MeshEntry* entry = nullptr; fuhgl::render::Mesh ring; scene::MeshEntry* ringEntry = nullptr; } ghost;
     std::optional<Vec3> hovered; // tests have no mouse
+    struct GhostPiece { scene::Node* node; std::string name; };
+    std::vector<GhostPiece> ghostPieces;
+    struct LineSeen { std::string model; Vec3 mouse{}, from{}; float turn = 0.f; bool started = false; Vec3 end{}; std::vector<runtime::SitePiece> pieces; } lineSeen;
+    const auto showLine = [&](const runtime::Siting* siting) {
+        const std::size_t wanted = siting ? siting->pieces.size() : 0;
+        while (ghostPieces.size() > wanted || (!ghostPieces.empty() && siting && ghostPieces.back().name != siting->model)) {
+            graph.root().removeChild(ghostPieces.back().node);
+            ghostPieces.pop_back();
+        }
+        auto* look = siting ? modelNamed(siting->model) : nullptr;
+        if (!look) return;
+        while (ghostPieces.size() < wanted) {
+            auto& node = graph.root().createChild("ghost-piece");
+            auto& component = node.attach<scene::MeshComponent>();
+            addSurface(component, *look);
+            dress(component.addLodMesh(look->frames[0]), *look).castShadow = false;
+            ghostPieces.push_back({&node, siting->model});
+        }
+        for (std::size_t i = 0; i < wanted; ++i) {
+            const auto& piece = siting->pieces[i];
+            auto& node = *ghostPieces[i].node;
+            node.translation = piece.at;
+            node.rotation = fromAxisAngle(piece.turn * 0.01745329f, {0.f, 1.f, 0.f});
+            if (!look->foot.empty()) {
+                const auto pose = runtime::standOn(piece.at.x, piece.at.z, piece.turn * 0.01745329f, 1.f, look->foot, groundAt);
+                node.translation = pose.at;
+                node.rotation = pose.turn;
+            }
+            for (auto& entry : node.find<scene::MeshComponent>()->meshes) entry.emissive = piece.fits ? Vec3{0.02f, 0.30f, 0.06f} : Vec3{0.42f, 0.02f, 0.01f};
+        }
+    };
     const auto showSiting = [&] {
         auto* siting = sitingOf();
         std::optional<Vec3> at = hovered;
@@ -1530,11 +1622,30 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         if (siting) siting->over = at.has_value();
         if (!siting || !at) {
+            showLine(nullptr);
             if (ghost.node) graph.root().removeChild(ghost.node), ghost.node = nullptr, ghost.entry = nullptr, ghost.name.clear();
             if (ghost.ringEntry) ghost.ringEntry->mesh = nullptr;
             return;
         }
         siting->at = *at;
+        if (siting->piece > 0.f) {
+            // Testing every piece takes a moment on small machines: only when something moved, else four times a second.
+            const auto& was = lineSeen;
+            const auto apart = [](Vec3 a, Vec3 b) { return std::abs(a.x - b.x) + std::abs(a.z - b.z) > 0.05f; };
+            if (ticks % 15 == 0 || was.model != siting->model || was.turn != siting->turn || was.started != siting->started || apart(was.mouse, *at) || apart(was.from, siting->from)) {
+                lineSeen = {siting->model, *at, siting->from, siting->turn, siting->started, siting->at, {}};
+                lineSeen.pieces = tryLine(*siting, lineSeen.end);
+            }
+            siting->at = lineSeen.end;
+            siting->pieces = lineSeen.pieces;
+            siting->fits = std::any_of(siting->pieces.begin(), siting->pieces.end(), [](const auto& piece) { return piece.fits; });
+            if (ghost.node) graph.root().removeChild(ghost.node), ghost.node = nullptr;
+            if (ghost.ringEntry) ghost.ringEntry->mesh = nullptr;
+            ghost.name.clear();
+            showLine(siting);
+            return;
+        }
+        showLine(nullptr);
         siting->fits = tryPlace(*siting, siting->at);
         if (ghost.name != siting->model) {
             if (ghost.node) graph.root().removeChild(ghost.node), ghost.node = nullptr;
@@ -1642,6 +1753,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         heroLook.mark->mesh = sent ? &heroLook.disc : nullptr;
         if (sent) heroLook.goal->translation = hero->path.back();
     };
+    std::vector<runtime::Impact> left; ///< where bodies vanished
+    std::vector<std::pair<entity::Entity, runtime::EffectHandle>> lasting; // runtime::LastingEffect
     const auto updateCombat = [&](float seconds) {
         updateProps();
         updateScenery(seconds);
@@ -1652,6 +1765,16 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (const float far = length(corpse.to - corpse.from); far > 0.1f) { // thrown by a blast: a short flight
                 const float share = std::min(1.f, corpse.time / (0.25f + 0.07f * far));
                 corpse.node->translation = corpse.from + (corpse.to - corpse.from) * share + Vec3{0.f, 1.8f * std::min(1.f, 0.3f * far) * 4.f * share * (1.f - share), 0.f};
+            }
+            if (corpse.leave.way != runtime::Leave::Way::Vanish) {
+                const float share = (corpse.time - corpse.stay) / corpse.leave.seconds + 1.f;
+                if (share > 0.f) {
+                    const auto pose = runtime::leavePose(corpse.leave.way, share);
+                    corpse.node->translation = corpse.to + pose.move;
+                    corpse.node->scale = pose.scale;
+                    corpse.node->rotation = corpse.turn * fromAxisAngle(pose.turn, {0.f, 1.f, 0.f}) * fromAxisAngle(pose.tilt, {1.f, 0.f, 0.f});
+                }
+                if (corpse.time >= corpse.stay && !corpse.leave.impact.empty()) left.push_back({corpse.node->translation, corpse.leave.impact});
             }
             showCorpse(corpse);
         }
@@ -1715,6 +1838,32 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         registry.each<runtime::Blast>([&](entity::Entity, runtime::Blast&) { loud = true; });
         runtime::applyChanges(registry, npcs);
         impacts.clear();
+        impacts.swap(left);
+        const auto offsetAt = [](Vec3 at, float yaw, Vec3 o) {
+            const float c = std::cos(yaw), s = std::sin(yaw);
+            return at + Vec3{c * o.x + s * o.z, o.y, c * o.z - s * o.x};
+        };
+        // Effects that last: chimneys, portals. They keep their place while the renderer has one, and follow their entity.
+        for (auto shown = lasting.begin(); shown != lasting.end();) {
+            const auto* wish = registry.get<runtime::LastingEffect>(shown->first);
+            Vec3 at;
+            float yaw = 0.f;
+            const bool keep = wish && runtime::isOn(graphics, "particles") && locateTurned(wish->at, at, yaw);
+            const Vec3 place = keep ? offsetAt(at, yaw, wish->offset) : at;
+            if (keep && effects.move(shown->second, {place.x, place.y, place.z})) { ++shown; continue; }
+            if (!keep) effects.stop(shown->second);
+            else if (wish->once) { ++shown; continue; } // played, stays listed so that it does not start again
+            shown = lasting.erase(shown);
+        }
+        registry.each<runtime::LastingEffect>([&](entity::Entity entity, runtime::LastingEffect& wish) {
+            if (std::any_of(lasting.begin(), lasting.end(), [&](const auto& shown) { return shown.first == entity; })) return;
+            Vec3 at;
+            float yaw = 0.f;
+            if (!effects.has(wish.effect) || !runtime::isOn(graphics, "particles") || effects.activeCount() + 8 > effectParticles.maxSystems || !locateTurned(wish.at, at, yaw)) return;
+            const Vec3 place = offsetAt(at, yaw, wish.offset);
+            runtime::EffectHandle handle;
+            if (effects.start(wish.effect, {place.x, place.y, place.z}, handle, error)) lasting.emplace_back(entity, handle);
+        });
         // Burning places keep their effect for as long as they burn; when all places for particles are taken, models stand in.
         registry.each<runtime::Fire>([&](entity::Entity entity, runtime::Fire& fire) {
             if (fire.shown || !effects.has(fire.model) || !runtime::isOn(graphics, "particles")) return;
@@ -1850,6 +1999,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         });
         return open;
     };
+    std::function<void(float)> moveFreely;
     const auto updateStrategy = [&](float seconds) {
         registry.each<runtime::StrategyView>([&](entity::Entity, runtime::StrategyView& view) {
             if (hasStrategy) return;
@@ -1875,19 +2025,24 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         heldFor = -1.0;
         if (chase.active() && !cameraByHand && chase.release(strategy, seconds)) return;
-        const float step = strategy.distance() * 0.8f * seconds;
-        const float right = axis(fuhgl::Key::D, fuhgl::Key::A) * step, forward = axis(fuhgl::Key::W, fuhgl::Key::S) * step;
+        if (once) moveFreely(seconds); // in a window with every picture, see the render loop
+    };
+    // The free camera moves with the pictures, not with the steps of the game: those come zero, one or two at a time, which looks like trembling.
+    moveFreely = [&](float seconds) {
+        const auto axis = [&](fuhgl::Key plus, fuhgl::Key minus) { return float(camera.isDown(plus)) - float(camera.isDown(minus)); };
+        const float right = axis(fuhgl::Key::D, fuhgl::Key::A), forward = axis(fuhgl::Key::W, fuhgl::Key::S);
         if (right != 0.f || forward != 0.f) followHero = false;
-        strategy.pan(right, forward);
+        strategy.drive(right, forward, axis(fuhgl::Key::E, fuhgl::Key::Q), seconds);
         if (const auto* hero = followHero ? heroOf() : nullptr; hero && hero->placed) strategy.approach(hero->feet, std::min(1.f, 6.f * seconds));
-        strategy.rotate(axis(fuhgl::Key::E, fuhgl::Key::Q) * 1.5f * seconds);
         strategy.tilt(axis(fuhgl::Key::PageDown, fuhgl::Key::PageUp) * 0.7f * seconds);
         strategy.zoom(wheel);
         wheel = 0.f;
         strategy.update(seconds);
         if (!isDungeon) { // over hills the focus glides along the ground
             const auto at = strategy.focus();
-            strategy.setFocusHeight(at.y + (world.heightAt(at.x, at.z) - at.y) * std::min(1.f, 5.f * seconds));
+            float ground = world.heightAt(at.x, at.z); // the lie of the land around it, not every kerb and ditch
+            for (int i = 0; i < 8; ++i) ground += world.heightAt(at.x + 9.f * std::cos(0.7853982f * float(i)), at.z + 9.f * std::sin(0.7853982f * float(i)));
+            strategy.setFocusHeight(at.y + (ground / 9.f - at.y) * (1.f - std::exp(-3.f * seconds)));
         }
     };
     auto update = [&](double seconds) {
@@ -2052,9 +2207,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     hovered = at;
                     if (wanted[0] == 's') {
                         runtime::Picked picked;
-                        picked.ground = true;
-                        picked.at = at;
-                        picked.fits = tryPlace(*siting, picked.at);
+                        siteAt(*siting, at, picked);
                         std::cout << "Placed at: " << at.x << '/' << at.z << (picked.fits ? "" : ", does not fit") << '\n';
                         registry.emplace<runtime::Picked>(registry.create(), std::move(picked));
                     }
@@ -2147,7 +2300,19 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     std::vector<double> frameTimes; // --benchmark: milliseconds per finished frame
     double lastFrameMs = 0.0;
     auto frameStart = std::chrono::steady_clock::now();
+    auto lastPicture = std::chrono::steady_clock::now();
+    float pictureSeconds = 1.f / 60.f; // evened out: single late pictures do not jerk the camera
     application.run([&](double seconds) { if (!once) update(seconds); }, [&](int width, int height, double) {
+        if (!once) {
+            const auto now = std::chrono::steady_clock::now();
+            const float passed = std::min(0.1f, std::chrono::duration<float>(now - lastPicture).count());
+            lastPicture = now;
+            pictureSeconds += (passed - pictureSeconds) * 0.2f;
+            const runtime::StrategyView* view = nullptr;
+            registry.each<runtime::StrategyView>([&](entity::Entity, runtime::StrategyView& one) { if (!view) view = &one; });
+            const auto* hero = heroOf();
+            if (strategic() && !menu.open() && !failed && !chase.active() && !(view && view->follow && hero && hero->placed)) moveFreely(pictureSeconds);
+        }
         if (run.measured) { width = pictureWidth; height = pictureHeight; } // drawn off screen, in the size of the stage
         if (run.measured) { // the game goes on, one tick per picture, and the camera turns once around
             const auto before = std::chrono::steady_clock::now();
