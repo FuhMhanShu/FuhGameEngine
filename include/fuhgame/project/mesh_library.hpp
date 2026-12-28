@@ -11,6 +11,7 @@
 
 #include <filesystem>
 #include <map>
+#include <mutex>
 #include <memory>
 #include <string>
 #include <utility>
@@ -73,6 +74,8 @@ public:
     bool apply(const std::filesystem::path& root, const Manifest& manifest, ModelMesh& model, std::string& error);
 
 private:
+    /// find() and apply() may be called from two threads.
+    struct Guard { std::recursive_mutex mutex; Guard() = default; Guard(const Guard&) {} Guard& operator=(const Guard&) { return *this; } } guard_;
     bool loadModules(const Manifest& manifest, std::string& error);
     std::shared_ptr<const ModelMesh> import(const std::filesystem::path& root, const MeshSettings& settings, std::string& error,
                                             MeshImportNotes* notes = nullptr);

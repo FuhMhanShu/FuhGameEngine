@@ -80,14 +80,21 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 
 Eine Welt, die zu groß für ein Level ist, besteht aus mehreren Leveln mit überlappendem Rand:
 
-1. **Vorbereiten:** Kommt die Figur dem Rand nahe, legt das Spiel eine Entität mit `runtime::PrepareLevel{level}` an. Die Engine baut Gelände, Straßen und
-   Pflanzen dieses Levels in einem eigenen Thread, das Spiel läuft weiter.
-2. **Wechseln:** `runtime::TravelRequest` mit `near` = Position im neuen Level. Die Figur steht dort auf dem Boden, Kamera und Blickrichtung bleiben.
-3. **Kein Ladebild:** Meldet `NativeModule::loading` `quiet = true`, bleibt das letzte Bild stehen, bis das neue fertig ist.
+1. **Vorbereiten:** Kommt die Figur dem Rand nahe, legt das Spiel eine Entität mit `runtime::PrepareLevel{level, near}` an. `near` ist die Stelle, an der sie
+   vermutlich ankommt. Ein eigener Thread rechnet Gelände, Straßen, Pflanzen, Kollision und Wegnetz, das Spiel läuft weiter.
+2. **Hochladen:** Danach wandert alles Stück für Stück auf die Grafikkarte, höchstens 3 ms je Bild (ein einzelner Schritt darf länger dauern).
+3. **Wechseln:** `runtime::TravelRequest` mit `near` = Position im neuen Level. Die Figur steht dort auf dem Boden, Kamera und Blickrichtung bleiben,
+   Ton und Musik laufen durch.
+4. **Kein Ladebild:** Meldet `NativeModule::loading` `quiet = true`, bleibt das letzte Bild stehen, bis das neue fertig ist.
 
-Der eben verlassene Abschnitt bleibt im Speicher, zurück geht es ohne neuen Bau. **Grenze:** Modelle, Häuser und Figuren lädt die Engine noch im
-Hauptthread, das Bild steht dafür kurz (rund 2 s auf zwei langsamen Kernen). Nachweis: `tests/land_grid_test.cpp` (Wegsuche),
-im Bild mit FuhTowerDefense.
+Ohne `near` entsteht nur die Welt vorab. Auch der Weg zurück in den eben verlassenen Abschnitt wird so vorbereitet, seine Welt ist noch da.
+
+**Gemessen** (28.12.2026, zwei langsame Kerne, Grafik in Software): Der Wechsel dauert 55 bis 100 ms statt rund 2 s. **Preis:** Zwei Abschnitte liegen
+zugleich im Speicher, das sind rund 500 MB mehr. Kommt die Figur schneller an, als der Thread rechnet, wartet das Spiel auf den Rest.
+
+**Für Änderungen an der Engine:** `tools/player/groundwork.hpp` sammelt die Vorarbeit. Im Thread darf kein Objekt der Grafikkarte entstehen, schon ein leeres
+`fuhgl::render::Mesh` braucht den Grafikkontext. Messen: Der Player meldet `Groundwork: …` und `Switched in … ms`; `--pick live:SEKUNDEN` spielt in Echtzeit,
+damit der Thread seine Zeit bekommt. Tests: `land_grid_test`, `chunk_collision_test`, `game_sounds_test`, `npc_spawn_test`.
 
 ## Herkunft
 

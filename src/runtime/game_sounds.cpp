@@ -93,6 +93,22 @@ bool GameSounds::load(const std::filesystem::path& root, const project::AudioDef
     return true;
 }
 
+void GameSounds::nextLevel() {
+    if (engine_) for (auto& entry : rolling_) if (entry.second.handle.valid()) engine_->stop(entry.second.handle);
+    models_.clear();
+    watched_.clear();
+    fighters_.clear();
+    rolling_.clear();
+    flying_.clear();
+    greeted_.clear();
+    played_.clear();
+    missing_.clear();
+    wanted_.clear();
+    walked_ = heroCooldown_ = 0.f;
+    count_ = 0;
+    started_ = menu_ = over_ = false;
+}
+
 bool GameSounds::talks(const std::string& model) const {
     return audio_.cues.count(named("voice", model)) || audio_.cues.count(named("greet", model));
 }

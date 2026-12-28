@@ -535,6 +535,7 @@ bool MeshLibrary::list(const fs::path& root, const Manifest& manifest, std::vect
 
 std::shared_ptr<const ModelMesh> MeshLibrary::find(const fs::path& root, const Manifest& manifest, const std::string& id,
                                                    std::string& error) {
+    const std::lock_guard<std::recursive_mutex> lock(guard_.mutex);
     const auto* settings = settingsOf(manifest, id);
     std::shared_ptr<const ModelMesh> source;
     float stride = 0.f;
@@ -563,6 +564,7 @@ std::shared_ptr<const ModelMesh> MeshLibrary::find(const fs::path& root, const M
 }
 
 bool MeshLibrary::apply(const fs::path& root, const Manifest& manifest, ModelMesh& model, std::string& error) {
+    const std::lock_guard<std::recursive_mutex> lock(guard_.mutex);
     error.clear();
     const auto* settings = settingsOf(manifest, model.name);
     if (!settings) return true;

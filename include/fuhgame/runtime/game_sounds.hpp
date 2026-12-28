@@ -66,6 +66,9 @@ public:
     /// One cue at a place or, without one, everywhere. False when nothing plays: unknown, too far, too soon.
     bool play(const std::string& name, const std::optional<fuhgl::math::Vec3>& at = {});
 
+    /// Another level begins with the same sounds: forgets who was there, the music plays on until step() wants another track.
+    void nextLevel();
+
     /// How often each cue was started, e.g. for tests.
     const std::map<std::string, std::size_t>& played() const noexcept { return played_; }
     const std::string& track() const noexcept { return track_; }

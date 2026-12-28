@@ -325,7 +325,7 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
 ## Bezahlen (TD-06, erster Teil)
 
 `runtime::SpendRequest` zieht nur ab, wenn genug da ist, und antwortet mit `Spent`.
-`--pick A,B` klickt Ziele nacheinander (`wait:N` wartet N Ticks, `look:ID:METER` oder `look:X/Z:METER` rückt die Kamera an einen Ort,
+`--pick A,B` klickt Ziele nacheinander (`wait:N` wartet N Ticks, `live:N` spielt N Sekunden in Echtzeit, `look:ID:METER` oder `look:X/Z:METER` rückt die Kamera an einen Ort,
 `key:n` drückt eine Taste, `hud:ID` einen Knopf des gezeichneten HUDs (`hud:ID.alt` die rechte Maustaste auf einem Stück des Inventars), `tip:ID` legt die Maus auf ein Stück und zeigt seine Karte, `go:X/Z` und `go:foe` schicken den Helden, `site:X/Z` und `hover:X/Z` [bauen frei](#frei-bauen), `until:TEXT:TICKS` wartet auf eine HUD-Zeile, `view:NEIGUNG/DREHUNG/BILDWINKEL` richtet die Kamera, `save` und `load` speichern und laden; nach einem Levelwechsel geht der Rest dort weiter). Für Bilder in der Doku: `--no-hud` lässt die
 Anzeige weg, `--size 1600x900` macht es größer,
 ein kleiner Bildwinkel aus 60 m (`view:20/30/3`) zeigt eine einzelne Figur wie mit einem Teleobjektiv. Buchstabentasten erreichen das Modul als `runtime::Command`. Offen: Schaltflächen im Player, Bauvorschau, Touch.

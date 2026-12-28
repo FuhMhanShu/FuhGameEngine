@@ -59,10 +59,11 @@ std::optional<TravelRequest> takeTravel(entity::Registry& registry) {
     return requests.front();
 }
 
-std::string takePrepare(entity::Registry& registry) {
+std::optional<PrepareLevel> takePrepare(entity::Registry& registry) {
     std::vector<PrepareLevel> wishes;
     take(registry, wishes);
-    return wishes.empty() ? std::string() : std::move(wishes.back().level);
+    if (wishes.empty()) return std::nullopt;
+    return wishes.back();
 }
 
 } // namespace fuhgame::runtime

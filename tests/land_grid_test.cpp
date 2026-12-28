@@ -74,6 +74,13 @@ int main() {
     std::cout << "300 m to the bridge and back: " << std::chrono::duration<double>(std::chrono::steady_clock::now() - searched).count() << " s\n";
     check(!grid.findPath({-20, 0, 0}, {-280, 0, 280}, path, 300), "the search gives up at its limit");
     check(grid.findPath({-20, 0, 0}, {0, 0, 0}, path, 200000, false, true) && std::hypot(path.back().x, path.back().z) < 5.f, "closest place beside the house");
+    // A grid made ahead is taken when it fits the bodies, otherwise a new one is built.
+    runtime::NpcAgents own, given, other;
+    check(own.build({}, collision, error, {}, false, true), "own grid");
+    runtime::NavGrid ready, small;
+    check(ready.buildLand(collision, 0.4f, 1.8f, error) && small.buildLand(collision, 0.2f, 1.8f, error), "grids made ahead");
+    check(given.build({}, collision, error, {}, false, true, &ready) && given.grid().walkableCount() == own.grid().walkableCount(), "the ready grid is the same");
+    check(other.build({}, collision, error, {}, false, true, &small) && other.grid().walkableCount() == own.grid().walkableCount(), "a grid for thinner bodies is not used");
     std::cout << "600 x 600 m: " << seconds << " s, " << grid.walkableCount() << " cells\n";
     return failures ? 1 : 0;
 }

@@ -86,6 +86,26 @@ void chunkPreparation() {
 
 // The streamed landscape: terrain gets coarser with distance, objects only on
 // request, and neither changes what the player collides with.
+// Chunks made before a level is entered: the same ones the scene would build, none twice, nothing on the graphics card.
+void chunksAhead() {
+    const auto world=flatWorld();
+    ReadyChunks ready;
+    CHECK(StreamedScene::buildAhead(world,8,{},{},{0,0,0},0.f,ready)&&!ready.empty());
+    const auto params=StreamedScene::settings(world,8);
+    const auto wanted=stream::chunksInRadius(world,8,{0,0,0},params.loadRadius);
+    CHECK(ready.size()==wanted.size());
+    const auto cities=stream::prepareCityChunks(world,params);
+    for (const auto coord:wanted) {
+        PreparedChunk own;
+        CHECK(ready.count(coord)&&prepareChunk(world,params,coord,own,&cities));
+        const auto& made=ready[coord];
+        CHECK(!made.uploaded&&made.meshes.empty()&&made.data.render.meshes.size()==own.render.meshes.size()&&
+              made.data.collision.triangleCount()==own.collision.triangleCount());
+    }
+    const auto before=ready.size();
+    CHECK(StreamedScene::buildAhead(world,8,{},{},{0,0,0},world.sizeX,ready)&&ready.size()==64&&before<64);
+}
+
 void landscapeLod() {
     auto world=flatWorld();
     for (int i=0;i<21*21;++i) world.heightmap[std::size_t(i)]=0.5f+0.5f*std::sin(float(i)*0.7f);
@@ -207,4 +227,4 @@ void streamedCharacter() {
 }
 }
 
-int main(){bvhQueries();chunkPreparation();landscapeLod();playerAndViewChunks();roadsOnCoarseTerrain();streamedCharacter();return errors?1:0;}
+int main(){bvhQueries();chunkPreparation();chunksAhead();landscapeLod();playerAndViewChunks();roadsOnCoarseTerrain();streamedCharacter();return errors?1:0;}

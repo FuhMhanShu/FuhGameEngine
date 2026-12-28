@@ -233,6 +233,35 @@ static void testProject(const fs::path& root) {
     CHECK(!project::loadAudioDefinition(root, read, audio, error) && error.find("audio.json") == 0 && audio.cues.size() == 1);
 }
 
+// Another level of the same game: decoded sounds and the running music stay, the rest begins anew.
+static void testNextLevel(const fs::path& root) {
+    project::AudioDefinition audio, other;
+    std::string error;
+    CHECK(parse(R"({"version":1,"sounds":{"hit":{"files":["a.wav"]}},"music":{"calm":{"file":"b.wav"}}})", audio, error));
+    audio::NullDevice device;
+    project::Manifest manifest;
+    runtime::PlayAudio play;
+    runtime::WorldAudioSetup setup;
+    setup.game = &audio;
+    CHECK(!play.nextLevel({}, setup)); // nothing to go on with
+    CHECK(play.build(root, manifest, {}, &device, error, setup));
+    const auto* engine = play.engine();
+    entity::Registry registry;
+    registry.emplace<runtime::Music>(registry.create(), runtime::Music{"calm"});
+    play.game()->step(registry, {}, 0.1f);
+    CHECK(play.game()->play("hit") && play.game()->track() == "calm" && play.game()->played().count("hit"));
+    setup.dungeon = true;
+    setup.ambience.emplace();
+    CHECK(play.nextLevel({}, setup) && play.engine() == engine && play.soundscape());
+    CHECK(play.game()->track() == "calm" && play.game()->played().empty());
+    entity::Registry quiet; // a level without music
+    play.game()->step(quiet, {}, 1.f);
+    CHECK(play.game()->play("hit"));
+    CHECK(play.game()->track().empty());
+    setup.game = &other;
+    CHECK(!play.nextLevel({}, setup) && play.engine() == engine);
+}
+
 static void testMenu(const fs::path& root) {
     runtime::PlayMenu menu;
     menu.openPause(false);
@@ -260,6 +289,7 @@ int main() {
     testProject(root);
     testMixing();
     testRealDevice();
+    testNextLevel(root);
     testMenu(root);
     fs::remove_all(root);
     if (!failures) std::puts("game sounds ok");

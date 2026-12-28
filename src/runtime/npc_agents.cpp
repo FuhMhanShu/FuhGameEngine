@@ -141,6 +141,7 @@ bool NavGrid::build(const physics::CollisionWorld& collision, Vec2 minimum, Vec2
     friends_.assign(total, 0);
     wet_.assign(total, 0);
     radius_ = radius;
+    height_ = height;
     std::vector<std::uint8_t> visited(total, 0);
     const auto water = waterLevels(collision);
     const auto wet = [&](std::size_t at, float ground) { return water[at] - ground > wade; };
@@ -226,6 +227,7 @@ bool NavGrid::buildLand(const physics::CollisionWorld& collision, float radius, 
     depth_ = std::min(maxLandSide, int((world.sizeZ - 2.f * rim) / cell));
     origin_ = {-float(width_) * cell * 0.5f, -float(depth_) * cell * 0.5f};
     radius_ = radius;
+    height_ = height;
     const std::size_t total = std::size_t(width_) * std::size_t(depth_);
     ground_.resize(total);
     links_.assign(total, 0);
@@ -761,7 +763,7 @@ bool NpcAgents::routePath(Vec3 from, const std::vector<Vec3>& route, std::vector
 }
 
 bool NpcAgents::build(const std::vector<project::PlacedNpc>& npcs, const physics::CollisionWorld& collision,
-                      std::string& error, const std::vector<Vec3>& reserved, bool centred, bool land) {
+                      std::string& error, const std::vector<Vec3>& reserved, bool centred, bool land, NavGrid* ready) {
     clear();
     if (npcs.empty() && reserved.empty() && !land) { error.clear(); return true; }
     Vec2 low{1e30f, 1e30f}, high{-1e30f, -1e30f};
@@ -801,7 +803,8 @@ bool NpcAgents::build(const std::vector<project::PlacedNpc>& npcs, const physics
             low.*axis = (std::floor(low.*axis / NavGrid::cell) - 0.5f) * NavGrid::cell;
             high.*axis = (std::ceil(high.*axis / NavGrid::cell) + 0.5f) * NavGrid::cell;
         }
-    if (!(land ? grid_.buildLand(collision, radius, height, error) : grid_.build(collision, low, high, seeds, radius, height, error))) return false;
+    if (land && ready && ready->width() > 0 && ready->radius() == radius && ready->height() == height) grid_ = std::move(*ready);
+    else if (!(land ? grid_.buildLand(collision, radius, height, error) : grid_.build(collision, low, high, seeds, radius, height, error))) return false;
     // Stand every NPC on the grid's ground.
     for (auto& agent : agents_) {
         int x, z;

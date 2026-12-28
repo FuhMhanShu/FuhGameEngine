@@ -187,6 +187,6 @@ Spuren hinter Geschossen: `tools/player/main.cpp`, Plätze in `EffectParticleRen
 
 Schläge gegen die Hauptfigur (`NpcAgents::attack`, `Hero::hurtImpact`, `flinch`): `src/runtime/npc_agents.cpp`, `src/runtime/hero.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/hero_test.cpp`. Materialien `rags`, `decay`: FuhGlGraphics (`test_detail_materials`).
 
-Welt aus Abschnitten (`TravelRequest::near`, `PrepareLevel`, `HudLoading::quiet`, `landscape.walkAll`): `src/runtime/npc_agents.cpp`, `src/runtime/hero.cpp`, `src/runtime/spawn.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/land_grid_test.cpp` und im Spieltest von FuhTowerDefense.
+Welt aus Abschnitten (`TravelRequest::near`, `PrepareLevel`, `HudLoading::quiet`, `landscape.walkAll`): `src/runtime/npc_agents.cpp`, `src/runtime/hero.cpp`, `src/runtime/spawn.cpp`, `src/runtime/play_audio.cpp` (`nextLevel`), `include/fuhgame/physics/streamed_scene.hpp` (`ReadyChunks`), `tools/player/groundwork.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/land_grid_test.cpp`, `tests/chunk_collision_test.cpp`, `tests/game_sounds_test.cpp`, `tests/npc_spawn_test.cpp` und im Spieltest von FuhTowerDefense.
 
 Alte Wege, Brücken, Wildblumen (`landscape.roadWear`, `landscape.flowers`): `src/project/level_world.cpp`, `tools/player/town_look.cpp`, `tools/player/living_landscape.cpp`, nachgewiesen in Bildern; Erzeugung in FuhGlGraphics (`test_procedural_roadgen`).

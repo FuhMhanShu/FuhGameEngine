@@ -307,6 +307,7 @@ bool PlayAudio::build(const std::filesystem::path& projectRoot, const project::M
     sources_ = std::move(built);
     soundscape_ = std::move(soundscape);
     game_ = std::move(game);
+    document_ = world.game;
     if (world.game) mix_ = world.game->buses;
     ambience_ = world.ambience;
     levelStorm_ = ambience_ && ambience_->weather == "storm";
@@ -317,6 +318,31 @@ bool PlayAudio::build(const std::filesystem::path& projectRoot, const project::M
     seed_ = world.seed;
     strikeCount_ = 0;
     strikeTimer_ = 4.f + 6.f * hash01(seed_, 0); // first lightning of a storm
+    return true;
+}
+
+bool PlayAudio::nextLevel(const std::vector<project::PlacedAudioSource>& sources, const WorldAudioSetup& world) {
+    if (!engine_ || !game_ || !sources.empty() || !sources_.empty() || world.game != document_ || world.world || !waters_.empty() ||
+        (world.ambience && !world.ambience->valid())) return false;
+    if (world.ambience && !soundscape_) {
+        audio::WorldSoundscapeConfig config;
+        config.seed = world.seed;
+        auto soundscape = std::make_unique<audio::WorldSoundscape>(*engine_, config);
+        if (!soundscape->build()) return false;
+        soundscape_ = std::move(soundscape);
+    }
+    game_->nextLevel();
+    ambience_ = world.ambience;
+    if (soundscape_) soundscape_->setWeather(weatherAudioFromAmbience(world.ambience));
+    levelStorm_ = ambience_ && ambience_->weather == "storm";
+    shownStrikes_ = false;
+    audio::BusEffects echo;
+    if (world.dungeon) echo.hallEnabled = true, echo.hallFeedback = 0.45f, echo.hallMix = 0.28f;
+    engine_->setBusEffects(audio::Bus::Effects, echo);
+    engine_->setBusEffects(audio::Bus::Voice, echo);
+    seed_ = world.seed;
+    strikeCount_ = 0;
+    strikeTimer_ = 4.f + 6.f * hash01(seed_, 0);
     return true;
 }
 

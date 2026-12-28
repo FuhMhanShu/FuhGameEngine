@@ -126,5 +126,10 @@ int main() {
     check(spawns.size() == 1 && despawns.size() == 1 && spawns[0].at == "gate", "requests taken");
     runtime::takeSpawnRequests(registry, spawns, despawns, variables);
     check(spawns.empty() && despawns.empty(), "request entities destroyed");
+    registry.emplace<runtime::PrepareLevel>(registry.create(), runtime::PrepareLevel{"north", std::nullopt});
+    registry.emplace<runtime::PrepareLevel>(registry.create(), runtime::PrepareLevel{"east", fuhgl::math::Vec3{1, 2, 3}});
+    const auto soon = runtime::takePrepare(registry);
+    check(soon && soon->level == "east" && soon->near && soon->near->z == 3.f, "the last wish counts");
+    check(!runtime::takePrepare(registry), "wishes are gone");
     return failures == 0 ? 0 : 1;
 }

@@ -41,6 +41,9 @@ public:
     bool buildLand(const physics::CollisionWorld& collision, float radius, float height, std::string& error);
     void clear();
 
+    /// Body the grid was built for.
+    float radius() const noexcept { return radius_; }
+    float height() const noexcept { return height_; }
     int width() const noexcept { return width_; }
     int depth() const noexcept { return depth_; }
     std::size_t walkableCount() const noexcept { return walkable_; }
@@ -128,7 +131,7 @@ private:
     std::vector<std::uint8_t> closed_; ///< number of obstacles on a cell
     std::vector<std::uint8_t> friends_; ///< of these, how many let friends through
     bool shut(std::size_t at, bool friendly) const noexcept { return closed_[at] > (friendly ? friends_[at] : 0); }
-    float radius_ = 0.f;
+    float radius_ = 0.f, height_ = 0.f;
     std::size_t revision_ = 0;
 };
 
@@ -200,9 +203,10 @@ public:
     /// `reserved` positions join the grid, so NPCs can be added there later.
     /// `centred`: cells lie on multiples of their size. The doorways of dungeons do as well, and the
     /// narrow ones have room for one cell in the middle only.
-    /// `land`: the grid covers the whole landscape (NavGrid::buildLand).
+    /// `land`: the grid covers the whole landscape (NavGrid::buildLand). `ready`: one built before on a worker
+    /// for the same landscape, moved from when it fits the bodies.
     bool build(const std::vector<project::PlacedNpc>& npcs, const physics::CollisionWorld& collision, std::string& error,
-               const std::vector<fuhgl::math::Vec3>& reserved = {}, bool centred = false, bool land = false);
+               const std::vector<fuhgl::math::Vec3>& reserved = {}, bool centred = false, bool land = false, NavGrid* ready = nullptr);
     void clear();
     static constexpr std::size_t maxAgents = 512;
     /// Add an NPC at run time on walkable ground of the grid. A removed slot

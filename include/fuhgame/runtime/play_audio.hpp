@@ -93,6 +93,9 @@ public:
     bool build(const std::filesystem::path& projectRoot, const project::Manifest& manifest,
                const std::vector<project::PlacedAudioSource>& sources, audio::Device* device, std::string& error,
                const WorldAudioSetup& world = {});
+    /// Goes on in another level of the same game: engine, decoded sounds and music stay, only weather and echo
+    /// change. False, with nothing changed, when that is not possible (placed sources, other sounds): build() then.
+    bool nextLevel(const std::vector<project::PlacedAudioSource>& sources, const WorldAudioSetup& world);
     void stop();
     enum class Cue { Shot, Defeat };
     /// One-shot combat sound; nothing without `WorldAudioSetup::combat`. Returns whether it plays.
@@ -134,6 +137,7 @@ private:
     std::unique_ptr<audio::NullDevice> silent_; ///< fallback output; declared before the engine that uses it
     std::unique_ptr<audio::AudioEngine> engine_;
     std::unique_ptr<GameSounds> game_;                   ///< uses engine_; destroyed first
+    const project::AudioDefinition* document_ = nullptr; ///< what game_ was loaded from
     std::map<std::string, double> mix_;                  ///< bus levels of the audio document
     std::unique_ptr<audio::WorldSoundscape> soundscape_; ///< uses engine_; destroyed first
     std::optional<project::LevelAmbience> ambience_;

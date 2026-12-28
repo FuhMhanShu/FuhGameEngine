@@ -37,6 +37,44 @@ struct LandscapeLook {
     std::function<void(fuhglgraphics::world::ChunkData& chunk)> prepare;
 };
 
+/// Chunks of a landscape made before it is entered: built on a worker, uploaded one by one while another level
+/// is still played, then handed to the StreamedScene of the same world and parameters.
+struct ReadyChunk {
+    struct LandscapeMesh {
+        fuhgl::render::LodMesh lod;
+        bool terrain = false;
+        fuhglgraphics::world::ChunkMeshKind kind{};
+        int building = -1;
+    };
+    PreparedChunk data;
+    std::deque<LandscapeMesh> meshes; ///< deque: the scene keeps their addresses
+    bool uploaded = false;
+    /// GL thread: the next mesh, or `uploaded` when there is none. False when a buffer cannot be made.
+    bool uploadNext() {
+        if (meshes.size() == data.render.meshes.size()) return uploaded = true;
+        auto& entry = data.render.meshes[meshes.size()];
+        if (entry.lods.empty()) return false;
+        std::vector<fuhgl::render::Mesh> levels(entry.lods.size());
+        for (std::size_t i = 0; i < levels.size(); ++i) {
+            levels[i].setMeshData(entry.lods[i]);
+            if (!levels[i].vaoId() || levels[i].vertexCount() <= 0) return false;
+        }
+        LandscapeMesh mesh;
+        mesh.kind = entry.kind;
+        mesh.building = entry.building;
+        mesh.terrain = entry.kind == fuhglgraphics::world::ChunkMeshKind::Terrain;
+        if (!mesh.lod.create(std::move(levels), entry.distances)) return false;
+        meshes.push_back(std::move(mesh));
+        entry.lods.clear(); // on the graphics card now
+        return true;
+    }
+    bool upload() {
+        while (!uploaded) if (!uploadNext()) return false;
+        return true;
+    }
+};
+using ReadyChunks = std::map<fuhglgraphics::world::ChunkCoord, ReadyChunk>;
+
 /// Minimal forward-renderer adapter shared by the walk-world example and the
 /// project player: one CPU job in flight, one complete chunk upload per frame.
 /// No GL calls on the worker. Render mesh addresses remain stable until their
@@ -45,8 +83,8 @@ class StreamedScene {
 public:
     StreamedScene(const fuhglgraphics::procedural::GeneratedWorld& world,
                   fuhglgraphics::scene::Node& parent, CollisionWorld& collision, int chunksPerSide = 8,
-                  LandscapeLod lod = {}, LandscapeLook look = {})
-        : world_(world), parent_(parent), collision_(collision), look_(std::move(look)),
+                  LandscapeLod lod = {}, LandscapeLook look = {}, ReadyChunks ready = {})
+        : world_(world), parent_(parent), collision_(collision), look_(std::move(look)), ready_(std::move(ready)),
           params_(settings(world, chunksPerSide, lod, look_.instancedPlants)),
           cityParts_(fuhglgraphics::world::prepareCityChunks(world, params_)) {}
     ~StreamedScene() {
@@ -57,9 +95,12 @@ public:
     StreamedScene(const StreamedScene&) = delete;
     StreamedScene& operator=(const StreamedScene&) = delete;
 
+    /// All chunks around `focus`. With ready ones only the nearest are built here if they are missing, update() adds the rest.
     bool preload(fuhgl::math::Vec3 focus) {
         if (!collision_.configureChunks(params_.chunksPerSide)) return false;
+        const float needed = ready_.empty() ? params_.loadRadius : params_.loadRadius * 0.5f;
         for (auto coord : fuhglgraphics::world::chunksInRadius(world_, params_.chunksPerSide, focus, params_.loadRadius)) {
+            if (!ready_.count(coord) && fuhglgraphics::world::chunkDistance(world_, params_.chunksPerSide, coord, focus) > needed) continue;
             auto chunk = build(coord);
             if (!chunk || !attach(std::move(*chunk))) return false;
         }
@@ -72,7 +113,7 @@ public:
         if (pending_.valid()) {
             auto chunk = pending_.get();
             if (!chunk) return false;
-            if (!resident_.count(chunk->render.coord) && !attach(std::move(*chunk))) return false;
+            if (!resident_.count(chunk->data.render.coord) && !attach(std::move(*chunk))) return false;
         }
         for (auto coord : wanted(world_, params_, focus, view)) {
             if (resident_.count(coord)) continue;
@@ -95,14 +136,16 @@ public:
             if (pending_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return true;
             auto chunk = pending_.get();
             if (!chunk) return false;
-            if (inReach(world_, params_, chunk->render.coord, params_.loadRadius, focus, view) &&
+            if (inReach(world_, params_, chunk->data.render.coord, params_.loadRadius, focus, view) &&
                 !attach(std::move(*chunk))) return false;
         }
         for (auto coord : wanted(world_, params_, focus, view)) {
             if (resident_.count(coord)) continue;
-            pending_ = std::async(std::launch::async, [this, coord] { return build(coord); });
-            break;
+            if (ready_.count(coord)) return attach(std::move(*build(coord)));
+            pending_ = std::async(std::launch::async, [this, coord] { return make(world_, params_, look_, cityParts_, coord); });
+            return true;
         }
+        if (!ready_.empty()) ready_.erase(ready_.begin()); // arrived: nobody needs the others, one per frame
         return true;
     }
 
@@ -169,6 +212,20 @@ public:
         return list;
     }
 
+    /// Adds the missing chunks around `focus` to `ready`, for a scene made later with the same arguments. Any thread.
+    static bool buildAhead(const fuhglgraphics::procedural::GeneratedWorld& world, int chunksPerSide, LandscapeLod lod,
+                           const LandscapeLook& look, fuhgl::math::Vec3 focus, float extra, ReadyChunks& ready) {
+        const auto params = settings(world, chunksPerSide, lod, look.instancedPlants);
+        const auto city = fuhglgraphics::world::prepareCityChunks(world, params);
+        for (auto coord : fuhglgraphics::world::chunksInRadius(world, params.chunksPerSide, focus, params.loadRadius + extra)) {
+            if (ready.count(coord)) continue;
+            auto chunk = make(world, params, look, city, coord);
+            if (!chunk) return false;
+            ready.emplace(coord, std::move(*chunk));
+        }
+        return true;
+    }
+
     /// Chunk and LOD parameters of a scene, without a graphics context.
     static fuhglgraphics::world::StreamParams settings(const fuhglgraphics::procedural::GeneratedWorld& world, int chunksPerSide,
                                                        LandscapeLod lod = {}, bool instancedPlants = false) {
@@ -188,43 +245,38 @@ public:
     }
 
 private:
-    struct LandscapeMesh {
-        fuhgl::render::LodMesh lod;
-        bool terrain = false;
-        fuhglgraphics::world::ChunkMeshKind kind{};
-        int building = -1;
-    };
+    using LandscapeMesh = ReadyChunk::LandscapeMesh;
     struct Resident {
         fuhglgraphics::scene::Node* node = nullptr;
         std::deque<LandscapeMesh> meshes; ///< deque: the scene keeps their addresses
         std::vector<fuhglgraphics::world::ChunkInstances> instances;
     };
-    std::optional<PreparedChunk> build(fuhglgraphics::world::ChunkCoord coord) const {
-        PreparedChunk chunk;
-        if (!prepareChunk(world_, params_, coord, chunk, &cityParts_)) return std::nullopt;
-        if (look_.prepare) look_.prepare(chunk.render);
+    static std::optional<ReadyChunk> make(const fuhglgraphics::procedural::GeneratedWorld& world, const fuhglgraphics::world::StreamParams& params,
+                                          const LandscapeLook& look, const std::map<fuhglgraphics::world::ChunkCoord, fuhglgraphics::world::CityChunkParts>& city,
+                                          fuhglgraphics::world::ChunkCoord coord) {
+        std::optional<ReadyChunk> chunk(std::in_place);
+        if (!prepareChunk(world, params, coord, chunk->data, &city)) return std::nullopt;
+        if (look.prepare) look.prepare(chunk->data.render);
         return chunk;
     }
-    bool attach(PreparedChunk&& chunk) {
-        const auto coord = chunk.render.coord;
-        auto [it, inserted] = resident_.try_emplace(coord);
-        if (!inserted) return false;
-        auto& resident = it->second;
-        // Upload all buffers of every level before publishing scene + physics.
-        for (const auto& entry : chunk.render.meshes) {
-            if (entry.lods.empty()) { resident_.erase(it); return false; }
-            std::vector<fuhgl::render::Mesh> levels(entry.lods.size());
-            bool uploaded = true;
-            for (std::size_t i = 0; i < levels.size() && uploaded; ++i) {
-                levels[i].setMeshData(entry.lods[i]);
-                uploaded = levels[i].vaoId() && levels[i].vertexCount() > 0;
-            }
-            resident.meshes.emplace_back();
-            resident.meshes.back().kind = entry.kind;
-            resident.meshes.back().building = entry.building;
-            resident.meshes.back().terrain = entry.kind == fuhglgraphics::world::ChunkMeshKind::Terrain;
-            if (!uploaded || !resident.meshes.back().lod.create(std::move(levels), entry.distances)) { resident_.erase(it); return false; }
+    /// The ready one or a new one.
+    std::optional<ReadyChunk> build(fuhglgraphics::world::ChunkCoord coord) {
+        if (const auto found = ready_.find(coord); found != ready_.end()) {
+            std::optional<ReadyChunk> chunk(std::move(found->second));
+            ready_.erase(found);
+            return chunk;
         }
+        return make(world_, params_, look_, cityParts_, coord);
+    }
+    bool attach(ReadyChunk&& ready) {
+        auto& chunk = ready.data;
+        const auto coord = chunk.render.coord;
+        if (resident_.count(coord)) return false;
+        // Upload all buffers of every level before publishing scene + physics.
+        if (!ready.upload()) return false;
+        const auto it = resident_.try_emplace(coord).first;
+        auto& resident = it->second;
+        resident.meshes = std::move(ready.meshes);
         resident.node = &parent_.createChild("chunk");
         auto& component = resident.node->attach<fuhglgraphics::scene::MeshComponent>();
         for (std::size_t i = 0; i < resident.meshes.size(); ++i) {
@@ -251,10 +303,11 @@ private:
     fuhglgraphics::scene::Node& parent_;
     CollisionWorld& collision_;
     const LandscapeLook look_;
+    ReadyChunks ready_; ///< not entered yet
     std::size_t revision_ = 0;
     const fuhglgraphics::world::StreamParams params_;
     const std::map<fuhglgraphics::world::ChunkCoord, fuhglgraphics::world::CityChunkParts> cityParts_;
     std::map<fuhglgraphics::world::ChunkCoord, Resident> resident_;
-    std::future<std::optional<PreparedChunk>> pending_;
+    std::future<std::optional<ReadyChunk>> pending_;
 };
 } // namespace fuhgame::physics
