@@ -57,6 +57,6 @@
 | **Partikelfarbkurve** | Drei unabhängige RGB-Multiplikatoren mit gemeinsamen Alterszeitpunkten. Weiß (1,1,1) ist neutral; Schwarz ändert nicht automatisch die Deckkraft ([Tutorial 44](44-partikelfarbe.md)). |
 | **Größenkurve** | Ein Faktor auf die aktuelle Größe jedes einzelnen Partikels, abhängig von seinem eigenen Alter zwischen Geburt (0) und Lebensende (1). Sie ändert weder Geburtenrate noch Lebensdauer ([Tutorial 42](42-partikelgroesse.md)). |
 | **Emissionskurve** | Eine Kurve, die regelt, wie viele neue Partikel zu einer Zeit hinzukommen. Im Effekte-Reiter per Emissionskurvenseite und Vorlage **Ansteigen** oder mit eigenen Zeit-/Ratenpunkten bearbeitbar. Bereits lebende Funken bleiben bis zum Ende ihrer Lebensdauer erhalten ([Tutorial 41](41-emissionskurven.md)). |
-| **Spawn-Burst** | Einmalig viele neue Partikel zu einem Zeitpunkt, auch bei einer kontinuierlichen Rate von null ([Tutorial 45](45-spawn-bursts.md)). |
+| **Spawn-Burst** | Einmalig viele neue Partikel zu einem Zeitpunkt, auch bei einer kontinuierlichen Rate von null; als Zeit und Anzahl in der Burst-Liste bearbeitbar ([Tutorial 45](45-spawn-bursts.md)). |
 
 **Zurück zur Übersicht:** [Alle Tutorials](../README.md)

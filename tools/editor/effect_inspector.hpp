@@ -79,6 +79,66 @@ inline std::array<float,2> timeWindowFractions(double duration, double start, do
             float(std::clamp(end / duration,0.0,1.0))};
 }
 
+/// A burst list is an exact view of the recipe: missing means no events.
+inline bool hasBurstControls(const Json& layer) {
+    return layer.at("kind").str == "particles";
+}
+inline Json burstPoints(const Json& layer) {
+    Json points; points.type = Json::Type::Array;
+    if (hasBurstControls(layer) && layer.at("bursts").isArray()) return layer.at("bursts");
+    return points;
+}
+inline Json burstPatch(Json points) {
+    Json changes; changes.type = Json::Type::Object;
+    changes.obj["bursts"] = std::move(points);
+    return changes;
+}
+
+/// Convert both fields atomically, retaining exact unchanged coordinates.
+/// Add inserts by time, editing retains the current ordering (the shared
+/// EffectDraft rejects duplicates, out-of-window time and invalid counts).
+/// No-op edits return an empty patch, so redo history is not disturbed.
+inline bool burstPointPatch(const Json& layer, int selected, bool add,
+                            const std::array<std::string,2>& displayed,
+                            const std::array<std::string,2>& edited, Json& output,
+                            int& resultRow) {
+    if (!hasBurstControls(layer)) return false;
+    auto points = burstPoints(layer);
+    const bool hasSelection = selected >= 0 && std::size_t(selected) < points.arr.size();
+    if ((!add && !hasSelection) ||
+        (add && points.arr.size() >= fuhgame::project::EffectLayer::maxBursts)) return false;
+    Json key; key.type = Json::Type::Array;
+    for (std::size_t index = 0; index < displayed.size(); ++index) {
+        const auto original = hasSelection ? points.arr[std::size_t(selected)][index] : Json{};
+        Json value;
+        if (!timingNumber(original,displayed[index],edited[index],value)) return false;
+        key.arr.push_back(std::move(value));
+    }
+    if (add) {
+        const auto position = std::lower_bound(points.arr.begin(),points.arr.end(),key[0].number,
+            [](const Json& existing,double time) { return existing[0].number < time; });
+        resultRow = int(position-points.arr.begin());
+        points.arr.insert(position,std::move(key));
+    } else {
+        const auto& original = points.arr[std::size_t(selected)];
+        resultRow = selected;
+        if (key[0].number == original[0].number && key[1].number == original[1].number) {
+            output = {}; output.type = Json::Type::Object; return true;
+        }
+        points.arr[std::size_t(selected)] = std::move(key);
+    }
+    output = burstPatch(std::move(points));
+    return true;
+}
+
+inline bool removeBurstPoint(const Json& layer, int selected, Json& output) {
+    auto points = burstPoints(layer);
+    if (selected < 0 || std::size_t(selected) >= points.arr.size()) return false;
+    points.arr.erase(points.arr.begin()+selected);
+    output = burstPatch(std::move(points)); // [] explicitly clears the last burst
+    return true;
+}
+
 /// Curve controls are a view of the validated recipe, not a second draft.
 /// An absent curve displays the implicit constant envelope. Only an explicit
 /// edit materializes it; opening the page never modifies the recipe.

@@ -245,6 +245,29 @@ int main() {
     CHECK(call("effect_redo") && *draft.definition()==burstDraft);
     CHECK(call("effect_patch_layer", R"({"layer":"particles","changes":{"bursts":[]}})") &&
           *draft.definition()==constantLight);
+    // The GUI adapter submits the same patch as MCP; including invalid
+    // values, no-op redo preservation, and removing the final event.
+    int burstRow=-1;
+    Json burstEdit;
+    CHECK(editor_effect::burstPointPatch(particleSnapshot(),-1,true,{"0","160"},{"0.5","160"},burstEdit,burstRow) &&
+          patchEmission(burstEdit) && burstRow==0);
+    CHECK(editor_effect::burstPointPatch(particleSnapshot(),0,true,{"0.5","160"},{"0.25","48"},burstEdit,burstRow) &&
+          patchEmission(burstEdit) && burstRow==0);
+    const auto authoredBursts=*draft.definition();
+    CHECK(authoredBursts.layers[0].bursts[0].seconds==.25 && authoredBursts.layers[0].bursts[1].seconds==.5);
+    CHECK(editor_effect::burstPointPatch(particleSnapshot(),0,false,{"0.25","48"},{"0.5","48"},burstEdit,burstRow) &&
+          !patchEmission(burstEdit) && *draft.definition()==authoredBursts);
+    CHECK(editor_effect::burstPointPatch(particleSnapshot(),0,false,{"0.25","48"},{"0.25","1.5"},burstEdit,burstRow) &&
+          !patchEmission(burstEdit) && *draft.definition()==authoredBursts);
+    CHECK(editor_effect::burstPointPatch(particleSnapshot(),0,false,{"0.25","48"},{"0.25","64"},burstEdit,burstRow) &&
+          patchEmission(burstEdit) && draft.definition()->layers[0].bursts[0].count==64);
+    CHECK(call("effect_undo") && *draft.definition()==authoredBursts);
+    CHECK(editor_effect::burstPointPatch(particleSnapshot(),0,false,{"0.25","48"},{"0.25","48.0"},burstEdit,burstRow) &&
+          burstEdit.obj.empty());
+    CHECK(call("effect_redo") && draft.definition()->layers[0].bursts[0].count==64);
+    CHECK(editor_effect::removeBurstPoint(particleSnapshot(),0,burstEdit) && patchEmission(burstEdit));
+    CHECK(editor_effect::removeBurstPoint(particleSnapshot(),0,burstEdit) && patchEmission(burstEdit) &&
+          *draft.definition()==constantLight);
     CHECK(call("effect_move_layer", R"({"layer":"extra","index":0})") &&
           layerIds() == (std::vector<std::string>{"extra","particles"}));
     CHECK(!call("effect_move_layer", R"({"layer":"extra","index":1.5})"));

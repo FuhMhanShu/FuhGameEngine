@@ -174,6 +174,35 @@ int main() {
     CHECK(!curvePointPatch(layer,2,{"0.75","0.2"},{"0.75","0.1"},patch,colorTarget,4));
     CHECK(removeCurvePoint(layer,2,patch,colorTarget) && patch.at("colorOverLife").arr.size()==3);
     CHECK(constantCurvePatch(layer,colorTarget).at("colorOverLife").arr.empty());
-    std::cout << "Effect inspector numeric, palette, time and curve patches: " << (failures ? "failed" : "passed") << '\n';
+    Json burstLayer;
+    CHECK(io::parseJson(R"({"kind":"particles","bursts":[[0.1234567890123,160],[2,32]]})",burstLayer));
+    int row=-1;
+    CHECK(burstPoints(light).arr.empty() && burstPoints(mesh).arr.empty());
+    CHECK(!burstPointPatch(light,-1,true,{"0","160"},{"0","160"},patch,row));
+    CHECK(burstPointPatch(burstLayer,0,false,{"0.123456789","160"},{"0.123456789","160.0"},patch,row) &&
+          patch.obj.empty() && row==0);
+    CHECK(burstPointPatch(burstLayer,0,false,{"0.123456789","160"},{"0.123456789","128"},patch,row) &&
+          patch.size()==1 && patch.at("bursts")[0][0].number==burstLayer.at("bursts")[0][0].number &&
+          patch.at("bursts")[0][1].number==128 && patch.at("bursts")[1][1].number==32);
+    CHECK(burstPointPatch(burstLayer,0,true,{"0.123456789","160"},{"1","24"},patch,row) &&
+          row==1 && patch.at("bursts").arr.size()==3 && patch.at("bursts")[1][0].number==1);
+    CHECK(burstPointPatch(burstLayer,0,true,{"0.123456789","160"},{"0","16"},patch,row) && row==0);
+    const auto oldBurstPatch=io::writeJson(patch);
+    CHECK(!burstPointPatch(burstLayer,0,false,{"0.123456789","160"},{"1","foo"},patch,row) &&
+          io::writeJson(patch)==oldBurstPatch);
+    CHECK(!burstPointPatch(burstLayer,8,false,{"0","160"},{"1","16"},patch,row));
+    CHECK(removeBurstPoint(burstLayer,0,patch) && patch.at("bursts").arr.size()==1);
+    burstLayer.obj["bursts"]=patch.at("bursts");
+    CHECK(removeBurstPoint(burstLayer,0,patch) && patch.at("bursts").arr.empty());
+    CHECK(!removeBurstPoint(light,0,patch));
+    CHECK(io::parseJson(R"({"kind":"particles"})",burstLayer));
+    CHECK(burstPointPatch(burstLayer,-1,true,{"0","160"},{"0","160"},patch,row) &&
+          row==0 && patch.at("bursts")[0][0].number==0 && patch.at("bursts")[0][1].number==160);
+    Json maxBursts; maxBursts.type=Json::Type::Array;
+    for (std::size_t index=0;index<fuhgame::project::EffectLayer::maxBursts;++index)
+        maxBursts.arr.push_back(curveKey(double(index),16));
+    burstLayer.obj["bursts"]=maxBursts;
+    CHECK(!burstPointPatch(burstLayer,0,true,{"0","16"},{"0.5","16"},patch,row));
+    std::cout << "Effect inspector numeric, palette, time, curve and burst patches: " << (failures ? "failed" : "passed") << '\n';
     return failures ? 1 : 0;
 }
