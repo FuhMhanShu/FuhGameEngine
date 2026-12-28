@@ -27,7 +27,7 @@ std::string prefix(bool high) { return high ? "high." : "standard."; }
 } // namespace
 
 namespace {
-GraphicsOption resolution() { return {"resolution", "Auflösung", true, {"auto", "150", "125", "100", "85", "75", "65", "50"}}; }
+GraphicsOption resolution() { return {"resolution", "engine.graphics.resolution", true, {"auto", "150", "125", "100", "85", "75", "65", "50"}}; }
 bool choose(GraphicsOption& option, const std::string& value) {
     const auto found = std::find(option.choices.begin(), option.choices.end(), value);
     if (found == option.choices.end()) return false;
@@ -43,11 +43,11 @@ float resolutionShare(const GraphicsOptions& options) {
 }
 
 GraphicsOptions graphicsOptions(bool high) {
-    if (high) return {{"shadows", "Schatten"}, {"lampshadows", "Lampenschatten"}, {"occlusion", "Umgebungsschatten"}, {"bounce", "Indirektes Licht"}, {"glow", "Lichtschein"},
-                      {"rays", "Sonnenstrahlen"}, {"mood", "Dunst und Stimmung"}, {"outlines", "Konturen"}, {"smoothing", "Kantenglättung"},
-                      {"grass", "Gras"}, {"particles", "Partikel"}, {"automatic", "Automatisch anpassen"}, resolution()};
-    return {{"shadows", "Schatten"}, {"ground", "Bodenstruktur"}, {"sky", "Himmel"}, {"haze", "Dunst"}, {"light", "Licht und Farbe"},
-            {"smoothing", "Kantenglättung (4x)", false}, {"particles", "Partikel"}, {"automatic", "Automatisch anpassen"}, resolution()};
+    if (high) return {{"shadows", "engine.graphics.shadows"}, {"lampshadows", "engine.graphics.lampshadows"}, {"occlusion", "engine.graphics.occlusion"}, {"bounce", "engine.graphics.bounce"}, {"glow", "engine.graphics.glow"},
+                      {"rays", "engine.graphics.rays"}, {"mood", "engine.graphics.mood"}, {"outlines", "engine.graphics.outlines"}, {"smoothing", "engine.graphics.smoothing"},
+                      {"grass", "engine.graphics.grass"}, {"particles", "engine.graphics.particles"}, {"automatic", "engine.graphics.automatic"}, resolution()};
+    return {{"shadows", "engine.graphics.shadows"}, {"ground", "engine.graphics.ground"}, {"sky", "engine.graphics.sky"}, {"haze", "engine.graphics.haze"}, {"light", "engine.graphics.light"},
+            {"smoothing", "engine.graphics.smoothing4", false}, {"particles", "engine.graphics.particles"}, {"automatic", "engine.graphics.automatic"}, resolution()};
 }
 
 bool isOn(const GraphicsOptions& options, const std::string& id) {
@@ -93,9 +93,9 @@ bool saveGraphics(const std::filesystem::path& folder, bool high, const Graphics
     return bool(file);
 }
 
-GraphicsOption simpleGraphics(bool on) { return {simple, "Einfache Grafik (schneller)", on}; }
+GraphicsOption simpleGraphics(bool on) { return {simple, "engine.graphics.simple", on}; }
 
-GraphicsOption fullscreenOption(bool on) { return {fullscreen, "Vollbild", on}; }
+GraphicsOption fullscreenOption(bool on) { return {fullscreen, "engine.graphics.fullscreen", on}; }
 
 bool wantsSimpleGraphics(const std::filesystem::path& folder) { return keptOn(folder, simple); }
 bool wantsFullscreen(const std::filesystem::path& folder) { return keptOn(folder, fullscreen); }

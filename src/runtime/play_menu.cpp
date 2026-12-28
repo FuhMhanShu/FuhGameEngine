@@ -1,4 +1,5 @@
 #include <fuhgame/runtime/play_menu.hpp>
+#include <fuhgame/runtime/texts.hpp>
 
 #include <algorithm>
 
@@ -14,7 +15,8 @@ const std::vector<std::string>& engineCredits() {
 
 std::vector<std::string> PlayMenu::credits() const {
     if (page_) return {};
-    auto all = credits_;
+    std::vector<std::string> all;
+    for (const auto& line : credits_) all.push_back(text(line));
     all.insert(all.end(), engineCredits().begin(), engineCredits().end());
     return all;
 }
@@ -23,11 +25,12 @@ void PlayMenu::openTitle(const std::string& gameName, bool canLoad, std::vector<
     credits_ = std::move(credits);
     page_ = false;
     screen_ = MenuScreen::Title;
-    title_ = gameName;
+    name_ = gameName;
+    title_ = text(gameName);
     notice_.clear();
-    items_ = {{"Spielen", MenuAction::NewGame, true}, {"Weiterspielen", MenuAction::Load, canLoad},
-              {"Beenden", MenuAction::Quit, true}};
-    for (const auto& mode : modes_) items_.insert(items_.end() - 1, {mode.title + " ...", MenuAction::Mode, true});
+    items_ = {{text("engine.menu.play"), MenuAction::NewGame, true}, {text("engine.menu.continue"), MenuAction::Load, canLoad},
+              {text("engine.menu.quit"), MenuAction::Quit, true}};
+    for (const auto& mode : modes_) items_.insert(items_.end() - 1, {text(mode.title) + " ...", MenuAction::Mode, true});
     mode_ = chosenMode_ = chosenStart_ = -1;
     addVolumes();
     selected_ = 0;
@@ -41,12 +44,12 @@ void PlayMenu::openModePage(int mode) {
     beforeSelected_ = selected_;
     page_ = true;
     mode_ = mode;
-    title_ = wanted.title;
+    title_ = text(wanted.title);
     notice_.clear();
-    items_ = {{"Weiterspielen", MenuAction::Load, wanted.canLoad}};
-    for (const auto& start : wanted.starts) items_.push_back({start, MenuAction::NewGame, true});
-    if (wanted.starts.empty() && !wanted.hint.empty()) items_.push_back({wanted.hint, MenuAction::None, false});
-    items_.push_back({"Zurück", MenuAction::Back, true});
+    items_ = {{text("engine.menu.continue"), MenuAction::Load, wanted.canLoad}};
+    for (const auto& start : wanted.starts) items_.push_back({text(start), MenuAction::NewGame, true});
+    if (wanted.starts.empty() && !wanted.hint.empty()) items_.push_back({text(wanted.hint), MenuAction::None, false});
+    items_.push_back({text("engine.menu.back"), MenuAction::Back, true});
     selected_ = 0;
     if (!wanted.canLoad) move(1);
 }
@@ -54,12 +57,12 @@ void PlayMenu::openModePage(int mode) {
 void PlayMenu::openPause(bool canLoad, bool canSave) {
     screen_ = MenuScreen::Pause;
     page_ = false;
-    title_ = "Pause";
+    title_ = text("engine.menu.pause");
     notice_.clear();
-    items_ = {{"Weiter", MenuAction::Resume, true}, {"Speichern", MenuAction::Save, canSave},
-              {"Laden", MenuAction::Load, canLoad}, {"Neu anfangen", MenuAction::NewGame, true},
-              {"Beenden", MenuAction::Quit, true}};
-    if (!modes_.empty()) items_.insert(items_.end() - 1, {"Hauptmenü", MenuAction::Title, true});
+    items_ = {{text("engine.menu.resume"), MenuAction::Resume, true}, {text("engine.menu.save"), MenuAction::Save, canSave},
+              {text("engine.menu.load"), MenuAction::Load, canLoad}, {text("engine.menu.restart"), MenuAction::NewGame, true},
+              {text("engine.menu.quit"), MenuAction::Quit, true}};
+    if (!modes_.empty()) items_.insert(items_.end() - 1, {text("engine.menu.title"), MenuAction::Title, true});
     mode_ = -1;
     addVolumes();
     selected_ = 0;
@@ -82,10 +85,10 @@ void PlayMenu::openGraphicsPage() {
     beforeTitle_ = std::move(title_);
     beforeSelected_ = selected_;
     page_ = true;
-    title_ = "Grafik";
+    title_ = text("engine.menu.graphics");
     notice_.clear();
     items_.assign(graphics_.size(), {"", MenuAction::Toggle, true});
-    items_.push_back({"Zurück", MenuAction::Back, true});
+    items_.push_back({text("engine.menu.back"), MenuAction::Back, true});
     labelGraphics();
     selected_ = 0;
 }
@@ -93,13 +96,13 @@ void PlayMenu::openGraphicsPage() {
 void PlayMenu::labelGraphics() {
     for (std::size_t i = 0; i < graphics_.size() && i < items_.size(); ++i) {
         const auto& option = graphics_[i];
-        std::string value = option.on ? "an" : "aus";
+        std::string value = text(option.on ? "engine.on" : "engine.off");
         if (!option.choices.empty()) {
             value = option.choices[std::size_t(option.chosen)];
-            value = value == "auto" ? "automatisch" : value + " %";
+            value = value == "auto" ? text("engine.automatic") : value + " %";
             if (!option.detail.empty()) value += " (" + option.detail + ")";
         }
-        items_[i].label = option.label + ": " + value;
+        items_[i].label = text(option.label) + ": " + value;
     }
 }
 
@@ -112,18 +115,34 @@ void PlayMenu::leavePage() {
     notice_.clear();
 }
 
+void PlayMenu::setLanguage(std::string name) { language_ = std::move(name); }
+
+void PlayMenu::relabel() {
+    if (!open() || page_) return;
+    const int kept = selected_;
+    bool canLoad = false, canSave = true;
+    for (const auto& item : items_) {
+        if (item.action == MenuAction::Load) canLoad = item.enabled;
+        if (item.action == MenuAction::Save) canSave = item.enabled;
+    }
+    if (screen_ == MenuScreen::Title) openTitle(std::string(name_), canLoad, std::vector<std::string>(credits_));
+    else openPause(canLoad, canSave);
+    selected_ = kept;
+}
+
 void PlayMenu::addVolumes() {
-    if (!graphics_.empty()) items_.insert(items_.end() - 1, {"Grafik ...", MenuAction::Graphics, true});
+    if (!language_.empty()) items_.insert(items_.end() - 1, {text("engine.menu.language") + ": " + language_, MenuAction::Language, true});
+    if (!graphics_.empty()) items_.insert(items_.end() - 1, {text("engine.menu.graphics") + " ...", MenuAction::Graphics, true});
     if (volumes_[0] < 0) return;
     items_.insert(items_.end() - 1, {{"", MenuAction::Music, true}, {"", MenuAction::Sounds, true}});
     labelVolumes();
 }
 
 void PlayMenu::labelVolumes() {
-    const auto text = [](int volume) { return volume == 0 ? std::string("aus") : std::to_string(volume * 10) + " %"; };
+    const auto level = [](int volume) { return volume == 0 ? text("engine.off") : std::to_string(volume * 10) + " %"; };
     for (auto& item : items_) {
-        if (item.action == MenuAction::Music) item.label = "Musik: " + text(volumes_[0]);
-        if (item.action == MenuAction::Sounds) item.label = "Klänge: " + text(volumes_[1]);
+        if (item.action == MenuAction::Music) item.label = text("engine.menu.music") + ": " + level(volumes_[0]);
+        if (item.action == MenuAction::Sounds) item.label = text("engine.menu.sounds") + ": " + level(volumes_[1]);
     }
 }
 

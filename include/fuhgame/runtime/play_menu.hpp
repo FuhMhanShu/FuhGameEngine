@@ -14,7 +14,7 @@
 namespace fuhgame::runtime {
 
 enum class MenuScreen { None, Title, Pause };
-enum class MenuAction { None, Resume, NewGame, Save, Load, Quit, Music, Sounds, Graphics, Toggle, Back, Mode, Title };
+enum class MenuAction { None, Resume, NewGame, Save, Load, Quit, Music, Sounds, Graphics, Toggle, Back, Mode, Title, Language };
 
 struct MenuItem {
     std::string label;
@@ -56,6 +56,10 @@ public:
     void setVolumes(int music, int sounds);
     /// Offers "Grafik" above "Beenden": a page with one switch per option. Call once before opening a menu.
     void setGraphics(GraphicsOptions options);
+    /// Offers the language above "Beenden", under this name; activating it returns Language. "" = no choice.
+    void setLanguage(std::string name);
+    /// Writes the open menu anew, after the language changed.
+    void relabel();
     /// Offers the modes on the start screen, each as a page, and "Hauptmenü" in the pause menu. Call before opening a menu.
     void setModes(std::vector<MenuMode> modes) { modes_ = std::move(modes); }
     /// What NewGame or Load meant: a mode and one of its starts, or -1 for the game itself.
@@ -92,6 +96,8 @@ private:
     int volumes_[2] = {-1, -1}; ///< music, sounds; -1 = not offered
     GraphicsOptions graphics_;
     bool page_ = false;
+    std::string name_;     ///< of the game, as given to openTitle
+    std::string language_; ///< name of the one in use, empty = nothing to choose
     std::vector<MenuMode> modes_;
     int mode_ = -1, chosenMode_ = -1, chosenStart_ = -1; ///< mode_: the page that is open
     std::vector<MenuItem> before_; ///< items of the menu behind the page

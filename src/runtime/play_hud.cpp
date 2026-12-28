@@ -1,4 +1,5 @@
 #include <fuhgame/runtime/play_hud.hpp>
+#include <fuhgame/runtime/texts.hpp>
 #include <fuhglgraphics/ui/batch2d.hpp>
 #include <fuhglgraphics/ui/font.hpp>
 
@@ -13,8 +14,9 @@ HudContent hudContent(const GameLogic* logic, const std::vector<std::string>& ex
     if (logic) {
         content.lines = logic->hudLines();
         content.messages = logic->recentMessages();
+        for (auto& message : content.messages) message = runtime::text(message);
         if (logic->outcome() != GameOutcome::Playing) {
-            content.banner = logic->outcomeText();
+            content.banner = runtime::text(logic->outcomeText());
             content.won = logic->outcome() == GameOutcome::Won;
             content.hint = restartHint;
             // The banner already says it; do not repeat it as a message.
@@ -54,8 +56,9 @@ MenuMetrics menuMetrics(const PlayMenu& menu, int width, int height, float scale
     const bool many = menuRows(menu) > 6;
     float itemH = font.lineHeight() + (many ? 11.f : 18.f) * s, gap = (many ? 6.f : 10.f) * s;
     const float count = float(menuRows(menu));
-    if (menu.screen() == MenuScreen::Title || menu.onGraphicsPage()) { // between the game's name and the hint with the credits
-        const float from = float(height) * (count > 12.f ? 0.19f : 0.24f), to = float(height) - 24.f * s - creditLine(menu, s) * float(menu.credits().size() + 1);
+    const bool tight = float(height) * 0.32f + count * (itemH + gap) > float(height) - 24.f * s - creditLine(menu, s);
+    if (menu.screen() == MenuScreen::Title || menu.onGraphicsPage() || tight) { // between the game's name and the hint with the credits
+        const float from = float(height) * (count > 12.f ? 0.19f : 0.24f), to = float(height) - 24.f * s - creditLine(menu, s) * float(menu.screen() == MenuScreen::Title ? menu.credits().size() + 1 : 1);
         const float slim = std::min(1.f, (to - from) / std::max(1.f, count * (itemH + gap) - gap));
         itemH = std::max(font.lineHeight() + 1.f * s, itemH * slim);
         gap = std::max(1.f * s, gap * slim);
@@ -210,7 +213,7 @@ void PlayHud::drawMenu(const PlayMenu& menu, int width, int height, float scale)
         const auto size = small.measure(menu.notice());
         batch.text(small, menu.notice(), (float(width) - size.x) * 0.5f, y, accent);
     }
-    const std::string hint = menu.onGraphicsPage() ? "Enter oder Klick: an/aus   Esc: Zurück" : title ? "Pfeile + Enter oder Maus   Esc: Beenden" : "Pfeile + Enter oder Maus   Esc: Weiter";
+    const std::string hint = menu.onGraphicsPage() ? runtime::text("engine.hint.switches") : title ? runtime::text("engine.hint.title") : runtime::text("engine.hint.pause");
     const auto credits = menu.credits();
     const float line = creditLine(menu, s);
     y = float(height) - 14.f * s - line * float(title ? credits.size() + 1 : 1);

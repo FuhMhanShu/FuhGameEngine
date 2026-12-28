@@ -1,5 +1,7 @@
 #include "loading_screen.hpp"
 
+#include <fuhgame/runtime/texts.hpp>
+
 #include <fuhgl/gl/framebuffer.hpp>
 #include <fuhgl/gl/renderbuffer.hpp>
 #include <fuhgl/gl/state.hpp>
@@ -21,7 +23,7 @@ void LoadingScreen::begin(const hud::HudLoading& view, const hud::HudFont& font,
     window_.setCursorPosCallback([](double, double) {});
     window_.setScrollCallback([](double, double) {});
     // Measured, in seconds: the first level also builds and uploads what all levels share.
-    progress_.start({{"Landschaft", built ? 0.f : 3.f}, {"Häuser", .5f}, {"Wege und Räume", 2.7f}, {"Bewohner", 1.f}, {"Figuren", first_ ? 5.f : .6f}, {"Licht und Anzeige", first_ ? 3.5f : .1f}});
+    progress_.start({{runtime::text("engine.loading.land"), built ? 0.f : 3.f}, {runtime::text("engine.loading.houses"), .5f}, {runtime::text("engine.loading.ways"), 2.7f}, {runtime::text("engine.loading.people"), 1.f}, {runtime::text("engine.loading.figures"), first_ ? 5.f : .6f}, {runtime::text("engine.loading.light"), first_ ? 3.5f : .1f}});
     first_ = false;
     for (double& seconds : seconds_) seconds = 0.0;
     current_ = 0;

@@ -51,6 +51,7 @@
 #include <fuhgame/runtime/play_menu.hpp>
 #include <fuhgame/runtime/play_session.hpp>
 #include <fuhgame/runtime/save_game.hpp>
+#include <fuhgame/runtime/texts.hpp>
 #include <fuhglgraphics/scene/item_batcher.hpp>
 #include <fuhglgraphics/scene/scene.hpp>
 #include <fuhgl/gl/state.hpp>
@@ -910,8 +911,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         const bool changed = pending->levelFingerprint != fingerprint;
         const auto fitted = runtime::fitSaveGame(*pending, objects, logic, isDungeon ? &doors : nullptr, npcs.states(), run.game ? &*run.game : nullptr);
         if (changed || fitted) std::cout << "The save game is from an older version, " << fitted << " things were fitted\n";
-        if (pending->fromBackup) loadNotice = "Der letzte Spielstand war beschädigt, das ist der davor", std::cout << "Loaded the backup of the save game\n";
-        else if (changed) loadNotice = "Spielstand aus einer älteren Version übernommen";
+        if (pending->fromBackup) loadNotice = runtime::text("engine.save.backup"), std::cout << "Loaded the backup of the save game\n";
+        else if (changed) loadNotice = runtime::text("engine.save.older");
         if ((!pending->npcs.empty() && !npcs.canRestore(pending->npcs, error)) ||
             !runtime::applySaveGame(*pending, objects, collision, logic, isDungeon ? &doors : nullptr, error) ||
             (!pending->npcs.empty() && !npcs.restore(pending->npcs, error))) {
@@ -1041,10 +1042,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         graphics = menu.graphics();
         if (const bool full = runtime::isOn(graphics, "fullscreen"); !once && full != window.fullscreen() && !window.setFullscreen(full)) {
             for (auto& option : graphics) if (option.id == "fullscreen") option.on = window.fullscreen();
-            menu.setNotice("Vollbild geht auf diesem System nicht");
+            menu.setNotice(runtime::text("engine.graphics.nofullscreen"));
         }
-        if (runtime::isOn(graphics, "simple") != simpleBefore) menu.setNotice("Gilt ab dem nächsten Ort, Laden oder Start");
-        if (!once && !runtime::saveGraphics(graphicsFolder, high != nullptr, graphics)) menu.setNotice("Einstellungen lassen sich nicht speichern");
+        if (runtime::isOn(graphics, "simple") != simpleBefore) menu.setNotice(runtime::text("engine.graphics.later"));
+        if (!once && !runtime::saveGraphics(graphicsFolder, high != nullptr, graphics)) menu.setNotice(runtime::text("engine.settings.failed"));
         const bool ground = standardLook.ground();
         standardLook.setOptions(graphics);
         if (high) high->setOptions(graphics);
@@ -1058,6 +1059,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 entry.albedo = {1.f, 1.f, 1.f};
             });
     };
+    const auto nameLanguage = [&] {
+        for (const auto& one : runtime::languages()) if (runtime::languages().size() > 1 && one.id == runtime::language()) menu.setLanguage(one.name);
+    };
+    nameLanguage();
     if (showTitle && !once) menu.openTitle(manifest.name, canLoad(), run.game ? run.game->credits : std::vector<std::string>{});
     // The start screen can lead to another mode: this run was only its background then.
     const auto chooseMode = [&] {
@@ -1085,6 +1090,15 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         const auto action = menu.activate();
         if (fromTitle && (action == runtime::MenuAction::NewGame || action == runtime::MenuAction::Load)) chooseMode();
         if (action == runtime::MenuAction::Toggle) return applyGraphics();
+        if (action == runtime::MenuAction::Language) { // the next one, at once
+            const auto& all = runtime::languages();
+            const auto now = std::find_if(all.begin(), all.end(), [](const auto& one) { return one.id == runtime::language(); });
+            runtime::setLanguage(now == all.end() || now + 1 == all.end() ? all.front().id : (now + 1)->id);
+            nameLanguage();
+            menu.relabel();
+            if (!once && !runtime::saveLanguage(saveFolder, runtime::language())) menu.setNotice(runtime::text("engine.settings.failed"));
+            return;
+        }
         if (fromTitle && action == runtime::MenuAction::NewGame && run.mode.empty()) return; // "Spielen" starts this fresh run
         menuAction(action);
     };
@@ -1375,11 +1389,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (action == fuhgl::Action::Press && key == fuhgl::Key::R && !once && !nativeModules.active()) { restart = true; window.setShouldClose(true); }
         if (action == fuhgl::Action::Press && key == fuhgl::Key::F5) {
             if (saveSupported) savePressed = true;
-            else zoneMessages.push_back({ticks, "Modul-Spielstände noch nicht verfügbar"});
+            else zoneMessages.push_back({ticks, runtime::text("engine.save.missing")});
         }
         if (action == fuhgl::Action::Press && key == fuhgl::Key::F9 && !once) {
             if (saveSupported) { restart = loadRequested = true; window.setShouldClose(true); }
-            else zoneMessages.push_back({ticks, "Modul-Spielstände noch nicht verfügbar"});
+            else zoneMessages.push_back({ticks, runtime::text("engine.save.missing")});
         }
         if (action == fuhgl::Action::Press && key == fuhgl::Key::C) {
             const auto mode = camera.cycleMode(); // C: behind -> above -> eyes
@@ -1401,7 +1415,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         save.npcs = npcs.states();
         if (std::string reason; nativeModules.active() && !nativeModules.save(registry, false, run.state->modules, reason)) {
             if (reason.empty() && !menu.open()) { savePressed = true; return; } // on the next tick
-            if (reason.empty()) reason = "Gleich noch einmal versuchen";
+            if (reason.empty()) reason = runtime::text("engine.save.again");
             std::cout << "Not saved: " << reason << '\n';
             zoneMessages.push_back({ticks, reason});
             if (menu.open()) menu.setNotice(reason);
@@ -1411,8 +1425,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         std::string saveError;
         const bool saved = runtime::writeSaveGame(saveFolder, run.slot(), save, saveError);
         std::cout << (saved ? "Saved (F9 loads)" : "Cannot save: " + saveError) << '\n';
-        zoneMessages.push_back({ticks, saved ? "Gespeichert (F9 lädt)" : "Speichern ging nicht"});
-        if (menu.open()) { menu.setNotice(saved ? "Gespeichert" : "Speichern ging nicht"); menu.setCanLoad(canLoad()); }
+        zoneMessages.push_back({ticks, saved ? runtime::text("engine.save.donekey") : runtime::text("engine.save.failed")});
+        if (menu.open()) { menu.setNotice(saved ? runtime::text("engine.save.done") : runtime::text("engine.save.failed")); menu.setCanLoad(canLoad()); }
     };
     struct CueReport { // --once: which sounds the level started, for tests
         runtime::PlayAudio& audio;
@@ -1493,11 +1507,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 if (found != anchors.end() && objects.alignPlayer(collision, controller, moved)) character = moved;
             }
             if (requests.hiddenChanged) refreshHidden();
-            for (std::size_t i = noticed; i < logic.notices().size(); ++i) std::cout << "Message: " << logic.notices()[i].text << '\n';
+            for (std::size_t i = noticed; i < logic.notices().size(); ++i) std::cout << "Message: " << runtime::text(logic.notices()[i].text) << '\n';
             if (outcome != logic.outcome() && playAudio.game() && logic.outcome() != runtime::GameOutcome::Playing)
                 playAudio.game()->outcome(logic.outcome() == runtime::GameOutcome::Won);
             if (outcome != logic.outcome())
-                std::cout << "Game " << runtime::gameOutcomeName(logic.outcome()) << ": " << logic.outcomeText() << '\n';
+                std::cout << "Game " << runtime::gameOutcomeName(logic.outcome()) << ": " << runtime::text(logic.outcomeText()) << '\n';
             Vec3 ears = character.feet, ahead = camera.groundForward();
             if (hasStrategy && !figureView) { // between the place it shows and the camera: zooming in brings the sounds closer
                 const Vec3 way = strategy.focus() - strategy.eye();
@@ -2885,7 +2899,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         std::vector<std::string> extra;
         for (const auto& message : zoneMessages) extra.push_back(message.text);
         if (!menu.open() && !plainPicture) {
-            auto content = runtime::hudContent(&logic, extra, "R: nochmal   Esc: Menü");
+            auto content = runtime::hudContent(&logic, extra, runtime::text("engine.hint.over"));
             if (nativeModules.hud()) {
                 auto drawn = *nativeModules.hud();
                 hud::resolveHud(drawn, [&](const std::string& variable) { return logic.value(variable); });
@@ -2997,7 +3011,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     int benchmarkFrames = 0, objectLods = 0; // 0 = chosen for the graphics card below
     std::vector<fuhgame::host::BenchmarkStage> stages; ///< --benchmark-stages
     std::string reportFile;
-    std::string graphicsText;
+    std::string graphicsText, languageText; ///< --language ID: for this start
     bool useImportedEffectCache = false, replayEffectPreview = false;
     std::vector<EffectPreview> previews;
     for (int index = 1; index < argc; ++index) {
@@ -3037,6 +3051,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         else if (argument == "--effect-cache") useImportedEffectCache = true;
         else if (argument == "--effect-replay") replayEffectPreview = true;
         else if (argument == "--mode" && index + 1 < argc) wantedMode = argv[++index];
+        else if (argument == "--language" && index + 1 < argc) languageText = argv[++index];
         else if (argument == "--loading-shot" && index + 1 < argc) { once = true; loadingShot = argv[++index]; }
         else if (argument == "--screenshot" && index + 1 < argc) { once = true; screenshot = argv[++index]; }
         else if (argument == "--menu" && index + 1 < argc && (std::string_view(argv[index + 1]) == "title" ||
@@ -3069,13 +3084,16 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     if (badArguments || (!menuShot.empty() && !once) || (replayEffectPreview && (!once || previews.empty())))
         badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3|4] [--megapixels LIMIT] [--benchmark FRAMES] [--benchmark-stages all|NAME[,NAME]] [--report FILE.json] [--effect-cache] [--once] [--screenshot FILE.ppm] [--loading-shot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause|graphics|mode] [--graphics NAME=on|off[,NAME=...]] [--level ID] [--mode ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3|4] [--megapixels LIMIT] [--benchmark FRAMES] [--benchmark-stages all|NAME[,NAME]] [--report FILE.json] [--effect-cache] [--once] [--screenshot FILE.ppm] [--loading-shot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause|graphics|mode] [--graphics NAME=on|off[,NAME=...]] [--level ID] [--language ID] [--mode ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.
     std::string error;
     project::Manifest manifest;
     if (!project::loadManifest(root, manifest, error)) { std::cerr << "Cannot load project: " << error << '\n'; return 1; }
+    if (!runtime::loadTexts(root, error)) { std::cerr << "Texts: " << error << '\n'; return 1; }
+    if (!languageText.empty() && !runtime::setLanguage(languageText)) { std::cerr << "Unknown language " << languageText << '\n'; return 1; }
+    if (languageText.empty() && !once) runtime::setLanguage(runtime::wantedLanguage(runtime::saveGameDirectory(manifest.projectId)));
     if (project::hasNativeModules(manifest)) {
         // Fail before allocating a window or generating a world when the
         // linked host lacks a requested module or collides with engine schemas.

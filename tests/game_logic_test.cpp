@@ -487,6 +487,22 @@ static void menuChecks() {
         if (i) CHECK(rects[i].y >= rects[i - 1].y + rects[i - 1].h);
         CHECK(rects[i].contains(rects[i].x + rects[i].w * 0.5f, rects[i].y + rects[i].h * 0.5f));
     }
+    {
+        // The longest pause menu: modes, language, graphics and volumes; "Beenden" stays above the hint.
+        runtime::PlayMenu full;
+        full.setModes({{"Endlos", {"Adorf"}, true, ""}});
+        full.setLanguage("Deutsch");
+        full.setGraphics(runtime::graphicsOptions(true));
+        full.setVolumes(7, 10);
+        full.openPause(true);
+        CHECK(full.items().size() == 10);
+        for (const auto [w, h] : {std::pair{960, 540}, {1280, 720}, {1920, 1080}}) {
+            const float s = float(h) / 540.f;
+            const auto items = runtime::menuItemRects(full, w, h, s);
+            CHECK(items.back().y + items.back().h <= float(h) - 40.f * s && items.front().y >= float(h) * 0.2f);
+            for (std::size_t i = 1; i < items.size(); ++i) CHECK(items[i].y >= items[i - 1].y + items[i - 1].h);
+        }
+    }
     menu.close();
     // Start screen with volumes and as many credits as a game may have: the last item stays above them.
     menu.setVolumes(0.7f, 1.f);
