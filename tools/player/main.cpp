@@ -1507,11 +1507,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 if (found != anchors.end() && objects.alignPlayer(collision, controller, moved)) character = moved;
             }
             if (requests.hiddenChanged) refreshHidden();
-            for (std::size_t i = noticed; i < logic.notices().size(); ++i) std::cout << "Message: " << logic.notices()[i].text << '\n';
+            for (std::size_t i = noticed; i < logic.notices().size(); ++i) std::cout << "Message: " << runtime::text(logic.notices()[i].text) << '\n';
             if (outcome != logic.outcome() && playAudio.game() && logic.outcome() != runtime::GameOutcome::Playing)
                 playAudio.game()->outcome(logic.outcome() == runtime::GameOutcome::Won);
             if (outcome != logic.outcome())
-                std::cout << "Game " << runtime::gameOutcomeName(logic.outcome()) << ": " << logic.outcomeText() << '\n';
+                std::cout << "Game " << runtime::gameOutcomeName(logic.outcome()) << ": " << runtime::text(logic.outcomeText()) << '\n';
             Vec3 ears = character.feet, ahead = camera.groundForward();
             if (hasStrategy && !figureView) { // between the place it shows and the camera: zooming in brings the sounds closer
                 const Vec3 way = strategy.focus() - strategy.eye();

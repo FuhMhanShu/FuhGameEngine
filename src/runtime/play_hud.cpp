@@ -14,8 +14,9 @@ HudContent hudContent(const GameLogic* logic, const std::vector<std::string>& ex
     if (logic) {
         content.lines = logic->hudLines();
         content.messages = logic->recentMessages();
+        for (auto& message : content.messages) message = runtime::text(message);
         if (logic->outcome() != GameOutcome::Playing) {
-            content.banner = logic->outcomeText();
+            content.banner = runtime::text(logic->outcomeText());
             content.won = logic->outcome() == GameOutcome::Won;
             content.hint = restartHint;
             // The banner already says it; do not repeat it as a message.

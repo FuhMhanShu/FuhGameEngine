@@ -33,7 +33,8 @@ std::string title = towers[0].name;
 ## Regeln
 
 - **Fehlt ein Schlüssel** in einer Sprache, gilt der Text der Hauptsprache (`default`). Fehlt er überall, steht der Schlüssel selbst da.
-  Deshalb dürfen Namen in `game.json` (Spielname, Modi, Quellen) Schlüssel oder fertige Texte sein.
+  Deshalb dürfen Namen in `game.json` (Spielname, Modi, Quellen) und Meldungen in Leveldaten Schlüssel oder fertige Texte sein.
+  Auch ein ganzer deutscher Satz kann der Schlüssel sein: `"Halte die Basis!": "Hold the base!"` in `en.json` genügt dann.
 - **Reihenfolge der Wörter** ist je Sprache anders: Setze Sätze nie aus Stücken zusammen, nimm Platzhalter wie `{gold}`.
 - **Texte der Engine** beginnen mit `engine.` und stehen in `src/runtime/texts.cpp`. Ein Spiel kann jeden in seinen Dateien ersetzen,
   zum Beispiel `"engine.menu.play": "Abenteuer beginnen"`. Eine dritte Sprache übersetzt diese Schlüssel mit, sonst sind sie englisch.
