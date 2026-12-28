@@ -73,4 +73,6 @@ den jeweiligen PPM-Framebuffern:
 
 Keine neue Raspberry-Pi- oder Performance-Messung.
 
+**Weiter:** [Funken auf einen Schlag (Tutorial 45)](45-spawn-bursts.md)
+
 **Zurück:** [Alle Tutorials](../README.md)

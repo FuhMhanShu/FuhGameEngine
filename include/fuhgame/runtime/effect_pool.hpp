@@ -36,6 +36,9 @@ struct EffectLayerView {
     EffectPosition position;
     double elapsed = 0.0; ///< Time in the current cycle.
     const project::ImportedEffectAsset* importedAsset = nullptr; ///< Borrowed, only when loaded with the imported catalog.
+    /// Previous time in this cycle for the current onEffectAdvance callback.
+    /// At wrap/reset it is zero; outside the callback no interval is pending.
+    double previousElapsed = 0.0;
 };
 
 enum class EffectTransition { Start, Stop };
@@ -147,6 +150,7 @@ private:
         std::bitset<project::EffectDefinition::maxLayers> activeLayers;
         std::uint64_t generation = 0;
         double elapsed = 0.0;
+        double previousElapsed = 0.0;
     };
 
     EffectLayerView view(std::size_t slotIndex, std::size_t layerIndex) const noexcept;

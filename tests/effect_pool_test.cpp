@@ -350,6 +350,78 @@ void sizeOverLifeChecks() {
     CHECK(pool.start("size-curve", {}, handle, error) && pool.advance(0.375)); checkCurve(160);
 }
 
+void spawnBurstChecks() {
+    // Collect during the real presentation callback, not after it has consumed
+    // the interval. Non-particle layers and zero ticks must never emit.
+    struct BurstRecorder final : EffectEventSink {
+        int count=0;
+        void onEffectLayer(EffectTransition, const EffectLayerView&) noexcept override {}
+        void onEffectAdvance(const EffectPool& pool, double) noexcept override {
+            count=0;
+            pool.forEachActiveLayer([&](const EffectLayerView& view) {
+                count+=effectBurstCount(view);
+            });
+        }
+    } sink;
+    EffectPool pool;
+    auto definition=recipe(true);
+    definition.layers.resize(2);
+    auto& particle=definition.layers[0];
+    particle.start=.125; particle.end=.875;
+    particle.emissionCurve={{0,0},{1,0}};
+    particle.bursts={{0,16},{.0625,32},{.125,64},{.1875,4096},{.21875,4096},{.5,128}};
+    std::string error;
+    EffectHandle handle;
+    CHECK(pool.setSink(&sink) && pool.registerRecipe("burst",definition,error) &&
+          pool.start("burst",{},handle,error));
+    const auto tick=[&](double dt,int expected) {
+        CHECK(pool.advance(dt) && sink.count==expected);
+        // No stale interval after delivery, including a zero tick.
+        pool.forEachActiveLayer([&](const EffectLayerView& view) {
+            CHECK(effectBurstCount(view)==0);
+            if (view.layerIndex==0) {
+                fuhglgraphics::particles::EmitterConfig emitter;
+                CHECK(effectEmitterConfig(view,emitter) && emitter.rate==0);
+            }
+        });
+    };
+    tick(.125,0); // exact start, no positive active duration
+    tick(0,0);
+    tick(.03125,16);
+    tick(.03125,32); // exact nonzero key
+    tick(0,0);
+    tick(.0625,64);
+    tick(.09375,4096); // two simultaneous-in-tick requests saturate
+    tick(.03125,0);
+    tick(.25,128); // within final .1 seconds
+    tick(.375,0); // wrap exactly, no previous cycle replay
+    tick(.1875,48); // first positive active tick in new cycle
+    tick(0,0);
+    pool.clear();
+    CHECK(pool.start("burst",{},handle,error));
+    tick(.5,0); // all early requests beyond catch-up, no backlog
+    tick(.125,128);
+    tick(.25,0); // exclusive end
+    pool.clear();
+    CHECK(pool.start("burst",{},handle,error));
+    EffectAdvanceStats stats;
+    CHECK(pool.advance(9.1875,&stats) && stats.coalescedInstances==1 && sink.count==48);
+    tick(.03125,0);
+    CHECK(pool.stop(handle));
+    tick(.125,0);
+
+    // A fully skipped short layer still receives the logical transitions but
+    // no drawable burst. A later generation starts with its own interval.
+    definition.layers[0].end=.1875;
+    definition.layers[0].bursts={{0,128}};
+    CHECK(pool.registerRecipe("short-burst",definition,error) &&
+          pool.start("short-burst",{},handle,error));
+    tick(.25,0);
+    pool.clear();
+    CHECK(pool.start("short-burst",{},handle,error));
+    tick(.15625,128);
+}
+
 void unavailableRendererChecks() {
     // No context is created in the unit executable. Presentation failure
     // must not change logical lifetime, handles, or the renderer slot cap.
@@ -404,6 +476,7 @@ int main() {
     lightCurveChecks();
     emissionCurveChecks();
     sizeOverLifeChecks();
+    spawnBurstChecks();
     catalogChecks();
     unavailableRendererChecks();
     if (failures) std::fprintf(stderr, "%d check(s) failed\n", failures);

@@ -12,6 +12,14 @@ namespace fuhgame::runtime {
 /// No GL resources are created; wrong layer types leave output unchanged.
 bool effectEmitterConfig(const EffectLayerView& view, fuhglgraphics::particles::EmitterConfig& output) noexcept;
 
+/// Maximum presentation catch-up in seconds (continuous and discrete births).
+inline constexpr double effectPresentationCatchup = 0.1;
+
+/// Discrete births in the final active interval of an advance. A zero-time
+/// burst is consumed on the first positive tick; missed intervals are dropped.
+/// Returns at most the fixed per-system particle budget, independent of rate.
+int effectBurstCount(const EffectLayerView& view) noexcept;
+
 /// Translate a light layer into a Core point light, without a GL context.
 bool effectPointLight(const EffectLayerView& view, fuhgl::render::Light& output) noexcept;
 

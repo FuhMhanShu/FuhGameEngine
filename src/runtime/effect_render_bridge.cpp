@@ -87,6 +87,30 @@ bool effectEmitterConfig(const EffectLayerView& view, fuhglgraphics::particles::
     return true;
 }
 
+int effectBurstCount(const EffectLayerView& view) noexcept {
+    if (!view.layer || view.layer->kind != project::EffectLayerKind::Particles) return 0;
+    const auto& layer = *view.layer;
+    if (view.elapsed <= view.previousElapsed || view.elapsed <= layer.start ||
+        view.elapsed >= layer.end) return 0;
+    // The logical scheduler reports the previous cycle position, including
+    // wraps. Never infer it by subtracting the full advance (which may span
+    // multiple cycles). Drop births older than the bounded presentation window.
+    const double from = std::max(view.previousElapsed, view.elapsed - effectPresentationCatchup);
+    const double fromRelative = from - layer.start;
+    const double toRelative = view.elapsed - layer.start;
+    int total = 0;
+    for (const auto& burst : layer.bursts) {
+        if (burst.seconds > toRelative) break;
+        // The ordinary interval is open on the left. At the layer start,
+        // zero is special: start itself emits nothing until time advances.
+        if (burst.seconds > fromRelative || (burst.seconds == 0.0 && fromRelative == 0.0)) {
+            total += std::min(burst.count, project::EffectLayer::maxBurstCount - total);
+            if (total == project::EffectLayer::maxBurstCount) break;
+        }
+    }
+    return total;
+}
+
 bool effectPointLight(const EffectLayerView& view, fuhgl::render::Light& output) noexcept {
     if (!view.layer || view.layer->kind != project::EffectLayerKind::Light) return false;
     const auto& layer = *view.layer;

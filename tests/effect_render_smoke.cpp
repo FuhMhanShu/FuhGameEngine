@@ -173,6 +173,38 @@ int main() {
     effects.clear();
     CHECK(particles.createdCount() == 2 && particles.idleCount() == 2);
 
+    // A pure one-shot burst creates real framebuffer pixels at zero rate.
+    // Reuse and a loop must not leave the previous generation's particles.
+    auto burst=definition;
+    burst.layers.resize(1);
+    burst.layers[0].emissionCurve={{0,0},{1,0}};
+    burst.layers[0].bursts={{.25,160}};
+    CHECK(effects.registerRecipe("burst",burst,error) &&
+          effects.start("burst",{-.7f,.5f,0},first,error));
+    CHECK(effects.advance(.125));
+    drawOpaque();
+    CHECK(particles.draw(camera,aspect)==1 && readColor()==baseline);
+    CHECK(effects.advance(.0625) && effects.advance(.0625));
+    for (int tick = 0; tick < 4; ++tick) CHECK(effects.advance(.0625));
+    drawOpaque();
+    const auto burstDepth=readDepth();
+    CHECK(particles.draw(camera,aspect)==1);
+    const auto burstFrame=readColor();
+    CHECK(changedPixels(baseline,burstFrame)>100 && readDepth()==burstDepth);
+    CHECK(effects.advance(0));
+    drawOpaque();
+    CHECK(particles.draw(camera,aspect)==1 && readColor()==burstFrame);
+    CHECK(effects.advance(1.5));
+    drawOpaque();
+    CHECK(particles.draw(camera,aspect)==1 && readColor()==baseline);
+    CHECK(effects.advance(.125) && effects.advance(.0625) && effects.advance(.0625));
+    for (int tick = 0; tick < 4; ++tick) CHECK(effects.advance(.0625));
+    drawOpaque();
+    CHECK(particles.draw(camera,aspect)==1 && readColor()==burstFrame);
+    effects.clear();
+    CHECK(particles.createdCount()==2 && particles.idleCount()==2 &&
+          functions().glGetError()==GL_NO_ERROR);
+
     // A logical pool can exceed the visual budget without exceeding allocations.
     std::array<EffectHandle, EffectParticleRenderer::maxSystems + 1> handles;
     for (auto& handle : handles) CHECK(effects.start("embers", {}, handle, error));
