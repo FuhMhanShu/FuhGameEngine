@@ -1369,6 +1369,7 @@ private:
     ui::LineEdit* effectLayerId_ = nullptr;
     ui::Label* effectStructureStatus_ = nullptr;
     ui::Button *effectStructureOpen_ = nullptr, *effectAddParticles_ = nullptr, *effectAddLight_ = nullptr,
+               *effectAddTrail_ = nullptr,
                *effectMoveUp_ = nullptr, *effectMoveDown_ = nullptr, *effectRemoveLayer_ = nullptr,
                *effectStructureUndo_ = nullptr, *effectStructureRedo_ = nullptr, *effectStructureSave_ = nullptr;
     ui::LineEdit *effectNewId_ = nullptr, *effectNewName_ = nullptr;
@@ -2235,8 +2236,10 @@ private:
         addLabel(pane,{0,251,266,18},"Neue Kennung (änderbar)",1.f);
         effectLayerId_ = &pane.add<ui::LineEdit>(); effectLayerId_->rect = {0,272,266,26};
         effectLayerId_->maxLength = 128; effectLayerId_->selectAllOnFocus = true;
-        effectAddParticles_ = &button(pane,{0,304,130,26},"+ Partikel",[this]{ addEffectLayer("particles"); });
-        effectAddLight_ = &button(pane,{136,304,130,26},"+ Licht",[this]{ addEffectLayer("light"); });
+        effectAddParticles_ = &button(pane,{0,304,86,26},"+ Partikel",[this]{ addEffectLayer("particles"); });
+        effectAddLight_ = &button(pane,{90,304,86,26},"+ Licht",[this]{ addEffectLayer("light"); });
+        effectAddTrail_ = &button(pane,{180,304,86,26},"+ Strahl",[this]{ addEffectLayer("trail"); });
+        effectAddTrail_->tooltip = "Sichtbaren Strahl mit zwei Pfadpunkten im Entwurf anlegen.";
         effectStructureUndo_ = &button(pane,{0,337,130,26},"Effekt zurück",[this]{ invoke("effect_undo",objectJson()); });
         effectStructureRedo_ = &button(pane,{136,337,130,26},"Effekt wiederholen",[this]{ invoke("effect_redo",objectJson()); });
         effectStructureSave_ = &button(pane,{0,369,266,26},"Effekt speichern",[this]{ invoke("effect_save",objectJson()); });
@@ -2826,7 +2829,8 @@ private:
         effectMoveUp_->enabled = selected && row > 0;
         effectMoveDown_->enabled = selected && row+1 < count;
         effectRemoveLayer_->enabled = selected;
-        effectLayerId_->enabled = effectAddParticles_->enabled = effectAddLight_->enabled = opened && count < 64;
+        effectLayerId_->enabled = effectAddParticles_->enabled = effectAddLight_->enabled =
+            effectAddTrail_->enabled = opened && count < 64;
         effectStructureUndo_->enabled = opened && effectSnapshot_.at("canUndo").asBool();
         effectStructureRedo_->enabled = opened && effectSnapshot_.at("canRedo").asBool();
         effectStructureSave_->enabled = opened && effectSnapshot_.at("dirty").asBool();

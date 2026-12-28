@@ -49,7 +49,12 @@ zeigen das gespeicherte Rezept.
 
 ## Pfadpunkte grafisch bearbeiten (C.5.4)
 
-Wähle die vorhandene Trail-Schicht im Effekte-Reiter und öffne **Pfadpunkte**.
+Öffne ein Rezept im Effekte-Reiter, wähle **Schichten verwalten**, gib eine
+freie Kennung ein und drücke **+ Strahl**. Eine sichtbare Trail-Schicht mit
+zwei lokalen Punkten und einer Breite von 0,2 entsteht im Entwurf über die
+gesamte Rezeptzeit. Alternativ: `effect_add_layer {"id":"beam","kind":"trail"}`.
+Die Anlage ist ein Undo-Schritt und schreibt keine Datei. Wähle die Schicht
+im Effekte-Reiter und öffne **Pfadpunkte**.
 Eine Trail-Schicht ohne Ribbon kannst du mit „Strahl anlegen“ initialisieren.
 Die Liste zeigt die Punkte in ihrer tatsächlichen Reihenfolge; X und Z sind
 lokale Abstände, Y ist die Höhe relativ zum Effektursprung.

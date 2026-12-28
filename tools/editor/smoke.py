@@ -34,6 +34,8 @@ assert {"effect_open", "effect_inspect", "effect_replace", "effect_patch_layer",
         "effect_undo", "effect_redo", "effect_save", "effect_close", "effect_create",
         "effect_add_layer", "effect_remove_layer", "effect_move_layer",
         "effect_preview_start", "effect_preview_stop", "effect_preview_pause", "effect_preview_step", "effect_preview_state", "effect_preview_seek"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
+add_layer_tool = next(tool for tool in replies[1]["result"]["tools"] if tool["name"] == "effect_add_layer")
+assert set(add_layer_tool["inputSchema"]["properties"]["kind"]["enum"]) == {"particles", "light", "trail"}
 assert {"game_effect_start", "game_effect_move", "game_effect_stop"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
@@ -894,6 +896,46 @@ assert (ribbon_ui_project / "project.json").read_bytes() == ribbon_ui_manifest
 assert (ribbon_ui_project / "levels/workshop.json").read_bytes() == vfx_authored
 assert (vfx_project / "effects/embers.vfx.json").read_bytes() == ribbon_ui_original
 print("VFX native ribbon list: initialize, XYZ insert/edit/remove, invalid bounds, width/blend, history, save/reopen and matching Player pixels passed")
+
+# C.5.4b: create a visible starter directly, without supplying recipe JSON.
+ribbon_create_project = destination / "vfx-ribbon-create-demo"
+if ribbon_create_project.exists():
+    shutil.rmtree(ribbon_create_project)
+shutil.copytree(vfx_project, ribbon_create_project)
+ribbon_create_file = ribbon_create_project / "effects/embers.vfx.json"
+ribbon_create_original = ribbon_create_file.read_bytes()
+ribbon_create_manifest = (ribbon_create_project / "project.json").read_bytes()
+ribbon_create_page = gui_page + ["--click", "Schichten verwalten", "--effect-layer-id", "beam"]
+ribbon_create_edit = ribbon_create_page + [
+    "--click", "+ Strahl", "--click", "Effekt zurück", "--click", "Effekt wiederholen",
+    "--effect-layer", "beam", "--click", "Zurück zu Effekten", "--click", "Pfadpunkte"]
+capture("vfx-ribbon-create-editor", [], ribbon_create_edit + [
+    "--click", "Vorschau starten", "--click", "Vorschau Pause",
+    "--effect-ribbon", "seek", "1", "--click", "Springen (s)"],
+    expect=("OK effect_add_layer", "OK effect_undo", "OK effect_redo", "OK effect_preview_seek"),
+    folder=ribbon_create_project, size=(1120,1000))
+assert ribbon_create_file.read_bytes() == ribbon_create_original
+capture("vfx-ribbon-create-save", [], ribbon_create_edit + ["--click", "Effekt speichern"],
+    expect="OK effect_save", folder=ribbon_create_project, size=(1120,1000))
+created = json.loads(ribbon_create_file.read_bytes())
+original = json.loads(ribbon_create_original)
+assert created["layers"][:-1] == original["layers"]
+beam = created["layers"][-1]
+assert beam["id"] == "beam" and beam["kind"] == "trail" and beam["start"] == 0
+assert beam["end"] == created["duration"] and beam["ribbon"] == {
+    "points": [[-1,0.5,0],[1,0.5,0]], "width": 0.2, "blend": "alpha"}
+capture("vfx-ribbon-create-reopen", [], gui_page + ["--effect-layer","beam","--click","Pfadpunkte"],
+    folder=ribbon_create_project,size=(1120,1000))
+for quality in ("standard","high"):
+    settings = ["--quality",quality,"--ticks","60","--effect","embers","-1.6","0.55","-5"]
+    baseline, _ = capture_player("vfx-ribbon-create-"+quality+"-off", settings, vfx_project)
+    pixels, log = capture_player("vfx-ribbon-create-"+quality, settings, ribbon_create_project)
+    assert "High quality not available" not in log
+    assert len(pixels) == len(baseline) and sum(a != b for a,b in zip(pixels,baseline)) > 300
+assert (ribbon_create_project / "project.json").read_bytes() == ribbon_create_manifest
+assert (ribbon_create_project / "levels/workshop.json").read_bytes() == vfx_authored
+assert (vfx_project / "effects/embers.vfx.json").read_bytes() == ribbon_create_original
+print("VFX starter trail: GUI creation, history, save/reopen and Standard/High pixels passed")
 
 vfx_specialized = capture("vfx-emitter-editor",
                           ['game_play',

@@ -1,4 +1,6 @@
+#include <fuhgame/hud/game_hud.hpp>
 #include <fuhgame/runtime/key_map.hpp>
+#include <fuhgame/runtime/pad_pilot.hpp>
 #include <fuhgame/runtime/texts.hpp>
 
 #include <algorithm>
@@ -42,10 +44,10 @@ std::string keyName(Key key) {
     return id;
 }
 
-void KeyMap::add(const std::string& key, std::string title) {
+void KeyMap::add(const std::string& key, std::string title, std::string pad) {
     const auto first = keyFromId(key);
     if (!first || std::any_of(controls_.begin(), controls_.end(), [&](const Control& one) { return one.first == *first; })) return;
-    controls_.push_back({std::move(title), *first, *first});
+    controls_.push_back({std::move(title), *first, *first, std::move(pad)});
 }
 
 Key KeyMap::meaning(Key pressed) const noexcept {
@@ -63,8 +65,12 @@ bool KeyMap::choose(std::size_t control, Key key) {
 
 void KeyMap::reset() { for (auto& one : controls_) one.chosen = one.first; }
 
-void KeyMap::announce() const {
-    for (const auto& one : controls_) setTextConstant("key:" + keyId(one.first), keyName(one.chosen));
+void KeyMap::announce(bool pad) const {
+    for (const auto& one : controls_) {
+        const auto shown = pad && !one.pad.empty() ? padName(one.pad) : keyName(one.chosen);
+        setTextConstant("key:" + keyId(one.first), shown);
+        hud::setShownKey(keyName(one.first), shown);
+    }
 }
 
 void KeyMap::load(const std::filesystem::path& folder) {

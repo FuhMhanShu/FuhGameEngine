@@ -3,6 +3,7 @@
 #include <fuhglgraphics/io/image.hpp>
 
 #include <algorithm>
+#include <map>
 #include <cmath>
 #include <fstream>
 #include <iterator>
@@ -239,6 +240,13 @@ std::string numberText(double value) { return std::to_string(static_cast<long lo
 constexpr float margin = 9.f, chipHeight = 27.f, cornerHeight = 25.f, bottomHeight = 72.f, infoWidth = 214.f, cardWidth = 78.f, gap = 6.f, tabHeight = 25.f;
 } // namespace
 
+namespace {
+/// Behind a title: the picture of its key, as wide as the renderer draws it.
+float keyRoom(const HudFont& font, const std::string& key) {
+    return key.empty() ? 9.f : 12.f + std::max(13.f, font.textWidth(shownKey(key), 9.f) + 7.f);
+}
+}
+
 GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, int height) {
     GameHudLayout out;
     out.scale = std::max(0.5f, std::min(float(width) / 1100.f, float(height) / 620.f) * std::clamp(hud.style.size, 0.5f, 2.f));
@@ -296,7 +304,7 @@ GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, 
     }
     x = wide - margin;
     for (auto button = hud.corner.rbegin(); button != hud.corner.rend(); ++button) {
-        const float w = 28.f + font.textWidth(button->title, 12.f) + (button->key.empty() ? 9.f : 25.f);
+        const float w = 28.f + font.textWidth(button->title, 12.f) + keyRoom(font, button->key);
         x -= w;
         out.corner.insert(out.corner.begin(), put(x, margin + chipHeight + 7.f, w, cornerHeight));
         x -= gap;
@@ -317,7 +325,7 @@ GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, 
     const float top = high - margin - bottomHeight;
     x = margin + 6.f;
     for (const auto& mode : hud.modes) {
-        const float w = 28.f + font.textWidth(mode.title, 12.5f) + (mode.key.empty() ? 9.f : 25.f);
+        const float w = 28.f + font.textWidth(mode.title, 12.5f) + keyRoom(font, mode.key);
         out.modes.push_back(put(x, top - tabHeight + 3.f, w, tabHeight));
         x += w + 5.f;
     }
@@ -434,6 +442,15 @@ const HudButton* hudButton(const GameHud& hud, const std::string& id) {
         for (const auto& button : meter.buttons)
             if (button.id == id) return &button;
     return nullptr;
+}
+
+namespace {
+std::map<std::string, std::string>& shownKeys() { static std::map<std::string, std::string> all; return all; }
+}
+void setShownKey(const std::string& key, const std::string& shown) { shownKeys()[key] = shown; }
+const std::string& shownKey(const std::string& key) {
+    const auto found = shownKeys().find(key);
+    return found == shownKeys().end() ? key : found->second;
 }
 
 } // namespace fuhgame::hud

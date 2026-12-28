@@ -88,6 +88,11 @@ struct EffectRibbon {
     }
 };
 
+/// Reference-free, visible starting path for explicit authoring actions.
+inline EffectRibbon starterEffectRibbon() {
+    return {{{-1.0, 0.5, 0.0}, {1.0, 0.5, 0.0}}, 0.2, EffectBlend::Alpha};
+}
+
 /// A single timed layer with common and kind-specific authoring properties.
 struct EffectLayer {
     static constexpr std::size_t maxCurveKeys = 16;

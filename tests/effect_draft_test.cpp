@@ -289,6 +289,16 @@ int main() {
     CHECK(call("effect_redo") && layerIds() == (std::vector<std::string>{"extra","particles"}));
     CHECK(call("effect_remove_layer", R"({"layer":"extra"})") && !draft.dirty());
     CHECK(call("effect_remove_layer", R"({"layer":"particles"})") && layerIds().empty());
+    CHECK(call("effect_add_layer", R"({"id":"beam","kind":"trail"})") && layerIds() == (std::vector<std::string>{"beam"}));
+    const auto beam = *draft.definition();
+    CHECK(beam.layers[0].kind == project::EffectLayerKind::Trail && beam.layers[0].ribbon &&
+          *beam.layers[0].ribbon == project::starterEffectRibbon() &&
+          beam.layers[0].start == 0 && beam.layers[0].end == beam.duration &&
+          beam.layers[0].size == 1 && beam.layers[0].assetId.empty());
+    CHECK(!call("effect_add_layer", R"({"id":"beam","kind":"trail"})") && *draft.definition() == beam);
+    CHECK(call("effect_undo") && layerIds().empty());
+    CHECK(call("effect_redo") && *draft.definition() == beam);
+    CHECK(call("effect_undo") && layerIds().empty());
     CHECK(call("effect_add_layer", R"({"id":"new","kind":"particles"})") && layerIds() == (std::vector<std::string>{"new"}));
     CHECK(call("effect_undo") && layerIds().empty());
     CHECK(call("effect_undo") && !draft.dirty());

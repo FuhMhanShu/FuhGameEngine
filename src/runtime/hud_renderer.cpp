@@ -93,9 +93,7 @@ struct HudRenderer::Impl {
     }
     void key(const std::string& first, float right, float y) { // the game names the key it asks for, the player sees the one chosen
         if (first.empty()) return;
-        std::string id = first;
-        for (char& c : id) if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
-        const std::string letter = textConstant("key:" + id, first);
+        const std::string& letter = hud::shownKey(first);
         const float w = std::max(13.f, font.textWidth(letter, 9.f) + 7.f) * s, x = right - w;
         area(x, y, w, 13.f * s, look.edge, 3.5f * s);
         area(x + s, y + s, w - 2.f * s, 11.f * s, look.key, 2.5f * s);
@@ -578,6 +576,18 @@ void HudRenderer::drawNumbers(const std::vector<HudNumber>& numbers, const hud::
         const Vec4 colour = faded(n.own ? style.hitOwn : style.hitOthers, alpha);
         im.centred(n.text, n.x * float(width) + n.shift * 9.f * s, n.y * float(height) - size * 1.2f - 18.f * s * std::sqrt(n.age), size, colour, 1.2f * s * std::min(1.4f, n.size));
     }
+    im.batch.end();
+}
+
+void HudRenderer::drawPointer(float x, float y, int width, int height) {
+    auto& im = *impl_;
+    if (!im.batch.isCreated() || width <= 0 || height <= 0) return;
+    const float s = std::max(.5f, std::min(float(width) / 960.f, float(height) / 540.f));
+    im.batch.begin(width, height, 1.f);
+    const auto ring = [&](float r, const Vec4& colour) { im.area(x - r * s, y - r * s, 2.f * r * s, 2.f * r * s, colour, r * s); };
+    ring(8.f, {.08f, .07f, .10f, .85f});
+    ring(6.f, {1.f, .93f, .62f, .95f});
+    ring(2.f, {.08f, .07f, .10f, .9f});
     im.batch.end();
 }
 

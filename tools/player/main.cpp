@@ -51,6 +51,7 @@
 #include <fuhgame/runtime/play_menu.hpp>
 #include <fuhgame/runtime/play_session.hpp>
 #include <fuhgame/runtime/key_map.hpp>
+#include <fuhgame/runtime/pad_pilot.hpp>
 #include <fuhgame/runtime/save_game.hpp>
 #include <fuhgame/runtime/texts.hpp>
 #include <fuhglgraphics/scene/item_batcher.hpp>
@@ -172,6 +173,8 @@ struct KeptBetweenLevels {
     std::set<std::string> ofLevel;                    ///< models that belong to the level alone: gone with it
     std::unique_ptr<runtime::HudRenderer> hud;        ///< its pictures are painted once
     bool hudPainted = false;
+    fuhgl::Gamepads gamepads;
+    bool padInUse = false;                            ///< from level to level
     bool high = false;                                ///< the detail materials of "high" are part of the models
     host::SurfaceTextures surfaces;                   ///< wall, roof, street and ground textures
     audio::NullDevice silent;                         ///< of the smoke test
@@ -1061,12 +1064,15 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             });
     };
     runtime::KeyMap keys; // chosen in the menu; everything below asks for the key a control had at first
-    if (run.game) for (const auto& control : run.game->controls) keys.add(control.key, control.title);
+    if (run.game) for (const auto& control : run.game->controls) keys.add(control.key, control.title, control.pad);
+    runtime::PadPilot pilot;
+    for (const auto& control : keys.controls()) if (!control.pad.empty()) pilot.bind(control.pad, control.first);
+    bool padInUse = run.kept->padInUse; ///< the last thing used was a controller: texts name its buttons, the pointer is drawn
     if (!once) keys.load(saveFolder);
-    keys.announce();
+    keys.announce(padInUse);
     menu.setControls(keys.controls());
     const auto keepKeys = [&] {
-        keys.announce();
+        keys.announce(padInUse);
         menu.setControls(keys.controls());
         if (!once && !keys.save(saveFolder)) menu.setNotice(runtime::text("engine.settings.failed"));
     };
@@ -1108,7 +1114,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             const auto now = std::find_if(all.begin(), all.end(), [](const auto& one) { return one.id == runtime::language(); });
             runtime::setLanguage(now == all.end() || now + 1 == all.end() ? all.front().id : (now + 1)->id);
             nameLanguage();
-            keys.announce();
+            keys.announce(padInUse);
             menu.relabel();
             if (!once && !runtime::saveLanguage(saveFolder, runtime::language())) menu.setNotice(runtime::text("engine.settings.failed"));
             return;
@@ -1330,7 +1336,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (rects[i].contains(float(x) * sx, float(y) * sy)) return int(i);
         return -1;
     };
-    window.setCursorPosCallback([&](double x, double y) {
+    const auto usePad = [&](bool pad) {
+        if (pad == padInUse) return;
+        run.kept->padInUse = padInUse = pad;
+        keys.announce(pad);
+    };
+    const auto movePointer = [&](double x, double y) {
         const double dx = x - cursorX, dy = y - cursorY;
         cursorX = x; cursorY = y;
         if (menu.open()) menu.select(itemAt(x, y));
@@ -1339,8 +1350,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             strategy.rotate(float(-dx) * 0.005f);
             if (chase.active()) chase.tilt(float(dy) * 0.004f); else strategy.tilt(float(dy) * 0.004f);
         }
-    });
-    window.setMouseButtonCallback([&](fuhgl::MouseButton button, fuhgl::Action action) {
+    };
+    const auto pressButton = [&](fuhgl::MouseButton button, fuhgl::Action action) {
         if (!menu.open()) {
             if (button == fuhgl::MouseButton::Right && action == fuhgl::Action::Press && clickHud(cursorX, cursorY, true)) return;
             if (button == fuhgl::MouseButton::Right) turning = action != fuhgl::Action::Release;
@@ -1362,13 +1373,15 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         if (button == fuhgl::MouseButton::Left && action == fuhgl::Action::Press && menu.select(itemAt(cursorX, cursorY)))
             activateMenu();
-    });
+    };
+    window.setCursorPosCallback([&](double x, double y) { usePad(false); movePointer(x, y); });
+    window.setMouseButtonCallback([&](fuhgl::MouseButton button, fuhgl::Action action) { usePad(false); pressButton(button, action); });
     window.setScrollCallback([&](double dx, double dy) {
         if (menu.open()) return;
         if (strategic()) wheel += float(dy);
         else camera.onScroll(dx, dy);
     });
-    window.setKeyCallback([&](fuhgl::Key key, fuhgl::Action action) {
+    const auto pressKey = [&](fuhgl::Key key, fuhgl::Action action, bool meant) { // `meant`: already what the game asks for
         if (key == fuhgl::Key::F11 && action == fuhgl::Action::Press && !once) { // the same as the switch in the menu
             auto wanted = graphics;
             for (auto& option : wanted) if (option.id == "fullscreen") option.on = !window.fullscreen();
@@ -1395,7 +1408,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             else if (key == fuhgl::Key::Escape && action == fuhgl::Action::Press) menuAction(menu.back());
             return;
         }
-        key = keys.meaning(key);
+        if (!meant) key = keys.meaning(key);
         if (key == fuhgl::Key::Unknown) return;
         camera.onKey(key, action);
         if (action == fuhgl::Action::Press && nativeModules.active() && int(key) >= int(fuhgl::Key::A) && int(key) <= int(fuhgl::Key::Z)) {
@@ -1427,7 +1440,56 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (action == fuhgl::Action::Press && key == fuhgl::Key::E) interactPressed = true;
         if (action == fuhgl::Action::Press && int(key) >= int(fuhgl::Key::Digit1) && int(key) <= int(fuhgl::Key::Digit9))
             itemKey = int(key) - int(fuhgl::Key::Digit1) + 1;
-    });
+    };
+    window.setKeyCallback([&](fuhgl::Key key, fuhgl::Action action) { usePad(false); pressKey(key, action, false); });
+    fuhgl::PadStick driving; ///< of the controller, for the camera
+    double walkFor = 0.0;
+    const auto usePadState = [&](const fuhgl::PadState* pad, float seconds) {
+        const auto* hero = heroOf();
+        const bool covered = nativeModules.hud() && (nativeModules.hud()->board || nativeModules.hud()->inventory);
+        const bool walks = chase.active() && hero && hero->placed && !covered;
+        const auto act = pilot.step(pad, seconds, {menu.open(), walks});
+        if (act.used) {
+            if (!padInUse && cursorX == 0.0 && cursorY == 0.0) movePointer(window.width() * 0.5, window.height() * 0.5); // no mouse so far
+            usePad(true);
+        }
+        for (const auto key : act.keys) {
+            pressKey(key, fuhgl::Action::Press, true);
+            pressKey(key, fuhgl::Action::Release, true);
+        }
+        if (act.pointerX != 0.f || act.pointerY != 0.f) {
+            const double height = window.height();
+            movePointer(std::clamp(cursorX + act.pointerX * height, 0.0, double(window.width())), std::clamp(cursorY + act.pointerY * height, 0.0, height));
+        }
+        if (act.press) pressButton(fuhgl::MouseButton::Left, fuhgl::Action::Press);
+        if (act.release) pressButton(fuhgl::MouseButton::Left, fuhgl::Action::Release);
+        driving = walks || covered ? fuhgl::PadStick{} : act.walk;
+        if (strategic()) strategy.rotate(act.turn * 1.8f * seconds), wheel += act.zoom * 8.f * seconds;
+        const auto order = [&](const Vec3& at) {
+            runtime::Picked picked;
+            picked.ground = true;
+            picked.at = {at.x, world.heightAt(at.x, at.z), at.z};
+            registry.emplace<runtime::Picked>(registry.create(), std::move(picked));
+        };
+        if (walks && (act.walk.x != 0.f || act.walk.y != 0.f)) { // like steer(): six orders a second, the first at once
+            walkFor -= seconds;
+            if (walkFor > 0.0) return;
+            walkFor = 1.0 / 6.0;
+            Vec3 ahead = strategy.focus() - strategy.eye();
+            ahead.y = 0.f;
+            if (length(ahead) < 1e-3f) return;
+            ahead = normalize(ahead);
+            const Vec3 aside{-ahead.z, 0.f, ahead.x};
+            order(hero->feet + (ahead * act.walk.y + aside * act.walk.x) * 4.f);
+        } else {
+            walkFor = 0.0;
+            if (act.halt && hero && !covered) order(hero->feet);
+        }
+    };
+    const auto pollPad = [&](float seconds) { // once per picture
+        const auto& pads = run.kept->gamepads.poll();
+        usePadState(pads.empty() ? nullptr : &pads.front(), seconds);
+    };
     const auto quickSave = [&] {
         savePressed = false;
         if (!saveSupported) return;
@@ -2384,7 +2446,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     // The free camera moves with the pictures, not with the steps of the game: those come zero, one or two at a time, which looks like trembling.
     moveFreely = [&](float seconds) {
         const auto axis = [&](fuhgl::Key plus, fuhgl::Key minus) { return float(camera.isDown(plus)) - float(camera.isDown(minus)); };
-        const float right = axis(fuhgl::Key::D, fuhgl::Key::A), forward = axis(fuhgl::Key::W, fuhgl::Key::S);
+        const float right = axis(fuhgl::Key::D, fuhgl::Key::A) + driving.x, forward = axis(fuhgl::Key::W, fuhgl::Key::S) + driving.y;
         if (right != 0.f || forward != 0.f) followHero = false;
         strategy.drive(right, forward, axis(fuhgl::Key::E, fuhgl::Key::Q), seconds);
         if (const auto* hero = followHero ? heroOf() : nullptr; hero && hero->placed) strategy.approach(hero->feet, std::min(1.f, 6.f * seconds));
@@ -2520,6 +2582,18 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 if (wanted.rfind("wait:", 0) == 0) { // let the game run between two clicks
                     const int ticks = std::clamp(std::atoi(wanted.c_str() + 5), 0, 100000);
                     for (int tick = 0; tick < ticks && !failed && !run.next && !run.again; ++tick) application.advanceGameplay(16'666'667ns, update);
+                    continue;
+                }
+                if (wanted.rfind("pad:", 0) == 0) { // pad:LX/LY/RX/RY/BUTTONS:TICKS holds a controller like this, BUTTONS as the bits of PadState
+                    fuhgl::PadState pad;
+                    int ticks = 0;
+                    if (std::sscanf(wanted.c_str(), "pad:%f/%f/%f/%f/%u:%d", &pad.leftX, &pad.leftY, &pad.rightX, &pad.rightY, &pad.buttons, &ticks) != 6) { std::cerr << "Bad step " << wanted << '\n'; return 1; }
+                    for (int tick = 0; tick < std::clamp(ticks, 0, 100000) && !failed && !run.next && !run.again; ++tick) {
+                        usePadState(&pad, 1.f / 60.f);
+                        application.advanceGameplay(16'666'667ns, update);
+                    }
+                    const fuhgl::PadState rest;
+                    usePadState(&rest, 1.f / 60.f);
                     continue;
                 }
                 if (wanted.rfind("live:", 0) == 0) { // live:SECONDS plays on at real speed, so work in the background gets its time
@@ -2749,6 +2823,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             const float passed = std::min(0.1f, std::chrono::duration<float>(now - lastPicture).count());
             lastPicture = now;
             pictureSeconds += (passed - pictureSeconds) * 0.2f;
+            pollPad(passed);
             const runtime::StrategyView* view = nullptr;
             registry.each<runtime::StrategyView>([&](entity::Entity, runtime::StrategyView& one) { if (!view) view = &one; });
             const auto* hero = heroOf();
@@ -2960,6 +3035,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         if (nativeModules.hud()) hudRenderer.drawMenu(menu, nativeModules.hud()->style, width, height);
         else hud.drawMenu(menu, width, height, std::max(1.f, float(height) / 540.f));
+        if (padInUse && !menu.open() && nativeModules.hud() && window.width() > 0 && window.height() > 0)
+            hudRenderer.drawPointer(float(cursorX) * float(width) / float(window.width()), float(cursorY) * float(height) / float(window.height()), width, height);
         if (benchmarkFrames > 0) fuhgl::gl::finish(); // count the GPU work of this frame
         const auto frameEnd = std::chrono::steady_clock::now();
         lastFrameMs = std::chrono::duration<double, std::milli>(frameEnd - frameStart).count();

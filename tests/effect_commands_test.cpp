@@ -147,6 +147,13 @@ int main(int argc, char** argv) {
             read(recipePath) == before && !session.dirty(), "Remove layer without changing disk") ||
         !check(call("effect_undo") && session.dirty() && call("effect_redo") && !session.dirty(),
             "Structure undo/redo uses the same draft")) return 1;
+    if (!check(fuhglgraphics::io::parseJson(editor::handleMcpLine(session,
+        R"({"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"effect_add_layer","arguments":{"id":"beam","kind":"trail"}}})"), structuralRpc) &&
+        !structuralRpc.at("result").at("isError").asBool(true), "MCP appends visible trail") ||
+        !check(call("effect_undo") && !session.dirty() && call("effect_redo") &&
+            reply.at("definition").at("layers")[2].at("ribbon").at("points").size() == 2 &&
+            call("effect_undo") && !session.dirty() && read(recipePath) == before,
+            "Trail creation is one reversible draft edit")) return 1;
     if (!check(call(R"(effect_patch_layer {"layer":"sparks","changes":{"color":[0.12,1,0.12,0.65],"size":1.75,"emitter":{"rate":150}}})") &&
                session.dirty() && read(recipePath) == before && reply.at("canUndo").asBool(false),
                "Patch is validated and transient") ||
