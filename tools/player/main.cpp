@@ -308,6 +308,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     auto graphics = runtime::graphicsOptions(high != nullptr); // what the player switched on or off
     if (!once) runtime::loadGraphics(graphicsFolder, high != nullptr, graphics);
     if (run.offersSimple) graphics.push_back(runtime::simpleGraphics(high == nullptr));
+    if (!once) graphics.push_back(runtime::fullscreenOption(application.window().fullscreen()));
     if (!run.graphics.empty() && !runtime::changeGraphics(graphics, run.graphics, error)) { std::cerr << error << '\n'; return 1; }
     standardLook.setOptions(graphics);
     if (high) { high->setOptions(graphics); high->newScene(); }
@@ -1020,6 +1021,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     const auto applyGraphics = [&] { // at once, the picture behind the menu shows it
         const bool simpleBefore = runtime::isOn(graphics, "simple");
         graphics = menu.graphics();
+        if (const bool full = runtime::isOn(graphics, "fullscreen"); !once && full != window.fullscreen() && !window.setFullscreen(full)) {
+            for (auto& option : graphics) if (option.id == "fullscreen") option.on = window.fullscreen();
+            menu.setNotice("Vollbild geht auf diesem System nicht");
+        }
         if (runtime::isOn(graphics, "simple") != simpleBefore) menu.setNotice("Gilt ab dem nächsten Ort, Laden oder Start");
         if (!once && !runtime::saveGraphics(graphicsFolder, high != nullptr, graphics)) menu.setNotice("Einstellungen lassen sich nicht speichern");
         const bool ground = standardLook.ground();
@@ -1318,6 +1323,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         else camera.onScroll(dx, dy);
     });
     window.setKeyCallback([&](fuhgl::Key key, fuhgl::Action action) {
+        if (key == fuhgl::Key::F11 && action == fuhgl::Action::Press && !once) { // the same as the switch in the menu
+            auto wanted = graphics;
+            for (auto& option : wanted) if (option.id == "fullscreen") option.on = !window.fullscreen();
+            menu.setGraphics(std::move(wanted));
+            applyGraphics();
+            return;
+        }
         if (menu.open()) {
             if (action != fuhgl::Action::Press && action != fuhgl::Action::Repeat) return;
             if (key == fuhgl::Key::Up || key == fuhgl::Key::W) menu.move(-1);
@@ -3136,6 +3148,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         void drop() { if (work.joinable()) work.join(); ground.reset(); made.reset(); level.clear(); good = false; steps = 0; longest = 0.0; }
         ~Ahead() { drop(); }
     } ahead;
+    if (!once && runtime::wantsFullscreen(runtime::saveGameDirectory(manifest.projectId))) application.window().setFullscreen(true);
     host::LoadingScreen loading(application.window(), once, loadingShot, pictureWidth, pictureHeight);
     const auto announce = [&](const std::string& levelId, bool built, bool restored = false) {
         const auto view = modules.loading(manifest, {levelId.empty() ? gameProject.startLevelId : levelId, restored});

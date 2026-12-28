@@ -62,3 +62,9 @@ in Adorf rund ein Fünftel der Rechenzeit. Gilt ab dem nächsten Ort, dem nächs
 
 Gemessen im Container (Software-Grafik als OpenGL 3.1, 960x540, Median): schlicht 55 ms, alles ohne Schatten 60 ms, alles 84 ms. Das sind nur
 Verhältnisse; Werte vom Raspberry Pi 5 fehlen noch.
+
+## Vollbild
+
+**Vollbild** steht im Player auf der Seite „Grafik“, **F11** schaltet überall um. Der Player merkt sich die Wahl (`fullscreen` in `graphics.cfg`, für beide Varianten
+des Bildes) und startet beim nächsten Mal so. Die Bildschirmauflösung ändert sich nie, die Bildgröße regelt weiter „Auflösung“. Geht es auf einem System nicht, etwa unter X11 ohne
+Fenstermanager, sagt das Menü es. Grundlage: `fuhgl::Window::setFullscreen` (FuhGLCore). Ausprobiert unter X11, Windows und macOS sind nur übersetzt.

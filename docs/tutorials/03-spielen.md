@@ -50,7 +50,7 @@ mit der Maus.
 ![Startbild der Nachtwache](../images/tutorial/startbild.png)
 
 Im Spiel drehst du die Kamera mit der Maus, das Mausrad zoomt. **R** fängt neu an,
-**F5** speichert, **F9** lädt den Spielstand ([Tutorial 25](25-spielstaende.md)).
+**F5** speichert, **F9** lädt den Spielstand ([Tutorial 25](25-spielstaende.md)). **F11** schaltet zwischen Fenster und Vollbild um.
 **Esc** hält das Spiel an und öffnet das **Pausenmenü**: Weiter, Speichern, Laden,
 Neu anfangen, Beenden. Esc im Menü spielt weiter.
 
