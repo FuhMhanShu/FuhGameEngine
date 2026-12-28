@@ -23,7 +23,8 @@ std::vector<std::string> PlayMenu::credits() const {
 
 void PlayMenu::openTitle(const std::string& gameName, bool canLoad, std::vector<std::string> credits) {
     credits_ = std::move(credits);
-    page_ = false;
+    page_ = controlsPage_ = false;
+    assigning_ = -1;
     screen_ = MenuScreen::Title;
     name_ = gameName;
     title_ = text(gameName);
@@ -56,7 +57,8 @@ void PlayMenu::openModePage(int mode) {
 
 void PlayMenu::openPause(bool canLoad, bool canSave) {
     screen_ = MenuScreen::Pause;
-    page_ = false;
+    page_ = controlsPage_ = false;
+    assigning_ = -1;
     title_ = text("engine.menu.pause");
     notice_.clear();
     items_ = {{text("engine.menu.resume"), MenuAction::Resume, true}, {text("engine.menu.save"), MenuAction::Save, canSave},
@@ -106,8 +108,39 @@ void PlayMenu::labelGraphics() {
     }
 }
 
+void PlayMenu::setControls(std::vector<Control> controls) {
+    controls_ = std::move(controls);
+    if (onControlsPage()) labelControls();
+}
+
+void PlayMenu::openControlsPage() {
+    if (!open() || page_ || controls_.empty()) return;
+    before_ = std::move(items_);
+    beforeTitle_ = std::move(title_);
+    beforeSelected_ = selected_;
+    page_ = controlsPage_ = true;
+    title_ = text("engine.menu.controls");
+    notice_.clear();
+    items_.assign(controls_.size(), {"", MenuAction::Assign, true});
+    items_.push_back({text("engine.menu.defaults"), MenuAction::Defaults, true});
+    items_.push_back({text("engine.menu.back"), MenuAction::Back, true});
+    selected_ = 0;
+    labelControls();
+}
+
+void PlayMenu::labelControls() {
+    for (std::size_t i = 0; i < controls_.size() && i < items_.size(); ++i)
+        items_[i].label = text(controls_[i].title) + ": " + (int(i) == assigning_ ? "..." : keyName(controls_[i].chosen));
+}
+
+void PlayMenu::stopAssigning() {
+    assigning_ = -1;
+    if (onControlsPage()) labelControls();
+}
+
 void PlayMenu::leavePage() {
-    page_ = false;
+    page_ = controlsPage_ = false;
+    assigning_ = -1;
     mode_ = -1;
     items_ = std::move(before_);
     title_ = std::move(beforeTitle_);
@@ -132,6 +165,7 @@ void PlayMenu::relabel() {
 
 void PlayMenu::addVolumes() {
     if (!language_.empty()) items_.insert(items_.end() - 1, {text("engine.menu.language") + ": " + language_, MenuAction::Language, true});
+    if (!controls_.empty()) items_.insert(items_.end() - 1, {text("engine.menu.controls") + " ...", MenuAction::Controls, true});
     if (!graphics_.empty()) items_.insert(items_.end() - 1, {text("engine.menu.graphics") + " ...", MenuAction::Graphics, true});
     if (volumes_[0] < 0) return;
     items_.insert(items_.end() - 1, {{"", MenuAction::Music, true}, {"", MenuAction::Sounds, true}});
@@ -174,6 +208,7 @@ void PlayMenu::move(int delta) {
 
 bool PlayMenu::select(int index) {
     if (index < 0 || index >= static_cast<int>(items_.size()) || !items_[std::size_t(index)].enabled) return false;
+    if (index != selected_ && assigning_ >= 0) stopAssigning();
     selected_ = index;
     return true;
 }
@@ -184,6 +219,13 @@ MenuAction PlayMenu::activate() {
     if (!item.enabled) return MenuAction::None;
     const auto action = item.action;
     if (action == MenuAction::Graphics) { openGraphicsPage(); return MenuAction::None; }
+    if (action == MenuAction::Controls) { openControlsPage(); return MenuAction::None; }
+    if (action == MenuAction::Assign) {
+        assigning_ = selected_;
+        notice_.clear();
+        labelControls();
+        return action;
+    }
     if (action == MenuAction::Back) { leavePage(); return MenuAction::None; }
     if (action == MenuAction::Mode) {
         int mode = 0;
@@ -207,6 +249,7 @@ MenuAction PlayMenu::activate() {
 }
 
 MenuAction PlayMenu::back() {
+    if (assigning_ >= 0) { stopAssigning(); return MenuAction::None; }
     if (page_) { leavePage(); return MenuAction::None; }
     if (screen_ == MenuScreen::Pause) { close(); return MenuAction::Resume; }
     if (screen_ == MenuScreen::Title) return MenuAction::Quit;

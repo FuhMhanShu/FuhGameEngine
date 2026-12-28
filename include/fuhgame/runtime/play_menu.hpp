@@ -7,6 +7,7 @@
 /// credits the engine ("Powered by FuhGameEngine by FuhMhanShu").
 
 #include <fuhgame/runtime/graphics_options.hpp>
+#include <fuhgame/runtime/key_map.hpp>
 
 #include <string>
 #include <vector>
@@ -14,7 +15,7 @@
 namespace fuhgame::runtime {
 
 enum class MenuScreen { None, Title, Pause };
-enum class MenuAction { None, Resume, NewGame, Save, Load, Quit, Music, Sounds, Graphics, Toggle, Back, Mode, Title, Language };
+enum class MenuAction { None, Resume, NewGame, Save, Load, Quit, Music, Sounds, Graphics, Toggle, Back, Mode, Title, Language, Controls, Assign, Defaults };
 
 struct MenuItem {
     std::string label;
@@ -42,7 +43,7 @@ public:
     std::vector<std::string> credits() const;
     /// Pause menu: "Weiter", "Speichern", "Laden", "Neu anfangen", "Beenden".
     void openPause(bool canLoad, bool canSave = true);
-    void close() noexcept { screen_ = MenuScreen::None; page_ = false; notice_.clear(); }
+    void close() noexcept { screen_ = MenuScreen::None; page_ = controlsPage_ = false; assigning_ = -1; notice_.clear(); }
     bool open() const noexcept { return screen_ != MenuScreen::None; }
     MenuScreen screen() const noexcept { return screen_; }
     const std::string& title() const noexcept { return title_; }
@@ -68,7 +69,15 @@ public:
     void openModePage(int mode);
     /// As the switches stand now; read it when activate() returned Toggle.
     const GraphicsOptions& graphics() const noexcept { return graphics_; }
-    bool onGraphicsPage() const noexcept { return page_ && mode_ < 0; }
+    bool onGraphicsPage() const noexcept { return page_ && mode_ < 0 && !controlsPage_; }
+    /// Offers "Steuerung" above "Beenden": a page with one item per control. Also shows what changed on the open page.
+    /// activate() then returns Assign for the control assigning(), Defaults, or None.
+    void setControls(std::vector<Control> controls);
+    bool onControlsPage() const noexcept { return page_ && controlsPage_; }
+    void openControlsPage();
+    /// The control that waits for a key, -1 when none does; choosing another item ends it, stopAssigning() too.
+    int assigning() const noexcept { return assigning_; }
+    void stopAssigning();
     void openGraphicsPage();
     int musicVolume() const noexcept { return volumes_[0]; }
     int soundVolume() const noexcept { return volumes_[1]; }
@@ -95,7 +104,10 @@ private:
     int selected_ = 0;
     int volumes_[2] = {-1, -1}; ///< music, sounds; -1 = not offered
     GraphicsOptions graphics_;
-    bool page_ = false;
+    bool page_ = false, controlsPage_ = false;
+    std::vector<Control> controls_;
+    int assigning_ = -1;
+    void labelControls();
     std::string name_;     ///< of the game, as given to openTitle
     std::string language_; ///< name of the one in use, empty = nothing to choose
     std::vector<MenuMode> modes_;

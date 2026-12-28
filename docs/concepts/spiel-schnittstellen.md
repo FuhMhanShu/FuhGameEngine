@@ -27,6 +27,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | --- | --- | --- |
 | `NativeModule::models`, `runtime::Prop` | eigene Modelle an Platzierungen, Bild für Bild | Kiste öffnen, Ampel schalten |
 | `NativeModule::hud`, `hudPictures`, `hudFont` | [gezeichnete Anzeige](native-modules.md#gezeichnetes-hud) mit eigenem Stil | Rohstoffe, Rundenzeit, Werkzeugleiste |
+| `controls` in `game.json` | [Freie Tasten](tasten.md): Menüseite, gespeicherte Wahl, Hinweise und Knöpfe ziehen mit | jedes Spiel mit Tastatur |
 | `texts/`, `runtime::text()` | [Texte in mehreren Sprachen](texte.md), Wahl im Menü ohne Neustart | jedes Spiel, das nicht nur eine Sprache spricht |
 | `NativeModule::loading` | [Ladebildschirm](native-modules.md#ladebildschirm) mit Bild, Titel und Tipp je Level; Balken und Schritte kommen von der Engine | jedes Spiel mit mehreren Leveln |
 | `modes` in `game.json`, `CurrentLevel::mode`, `NativeModule::openStarts`, `runtime::EndRunRequest` | [Spielmodi](game-logic.md#spielmodi) im Startmenü mit eigenem Spielstand, Startorte zum Freischalten | Endlosmodus, Zeitrennen, Übungsplatz |

@@ -39,11 +39,16 @@ float creditLine(const PlayMenu& menu, float s) {
     small.scale = 2.f * s;
     return small.lineHeight() + (menu.credits().size() > 5 ? 2.f : 6.f) * s;
 }
+bool onList(const PlayMenu& menu) { return menu.onGraphicsPage() || menu.onControlsPage(); }
 /// A long page: the starts of a mode stand in two columns between the first and the last item, the switches of the
-/// graphics page above the last one.
-bool twoColumns(const PlayMenu& menu) { return (menu.screen() == MenuScreen::Title || menu.onGraphicsPage()) && menu.items().size() > 12; }
-std::size_t menuLead(const PlayMenu& menu) { return menu.onGraphicsPage() ? 0 : 1; } ///< items above the columns
-std::size_t columnRows(const PlayMenu& menu) { return (menu.items().size() - menuLead(menu)) / 2; }
+/// graphics page and the controls above the last one, more than 24 in three columns.
+bool twoColumns(const PlayMenu& menu) { return (menu.screen() == MenuScreen::Title || onList(menu)) && menu.items().size() > 12; }
+std::size_t menuLead(const PlayMenu& menu) { return onList(menu) ? 0 : 1; } ///< items above the columns
+std::size_t columnCount(const PlayMenu& menu) { return onList(menu) && menu.items().size() > 24 ? 3 : 2; }
+std::size_t columnRows(const PlayMenu& menu) { // all but the lead and the last item
+    const std::size_t columns = columnCount(menu);
+    return (menu.items().size() - menuLead(menu) - 1 + columns - 1) / columns;
+}
 std::size_t menuRows(const PlayMenu& menu) { return twoColumns(menu) ? menuLead(menu) + columnRows(menu) + 1 : menu.items().size(); }
 MenuMetrics menuMetrics(const PlayMenu& menu, int width, int height, float scale) {
     const float s = std::max(1.f, scale);
@@ -57,8 +62,8 @@ MenuMetrics menuMetrics(const PlayMenu& menu, int width, int height, float scale
     float itemH = font.lineHeight() + (many ? 11.f : 18.f) * s, gap = (many ? 6.f : 10.f) * s;
     const float count = float(menuRows(menu));
     const bool tight = float(height) * 0.32f + count * (itemH + gap) > float(height) - 24.f * s - creditLine(menu, s);
-    if (menu.screen() == MenuScreen::Title || menu.onGraphicsPage() || tight) { // between the game's name and the hint with the credits
-        const float from = float(height) * (count > 12.f ? 0.19f : 0.24f), to = float(height) - 24.f * s - creditLine(menu, s) * float(menu.screen() == MenuScreen::Title ? menu.credits().size() + 1 : 1);
+    if (menu.screen() == MenuScreen::Title || onList(menu) || tight) { // between the game's name and the hint with the credits
+        const float from = float(height) * (count > 12.f ? 0.19f : count > 8.f ? 0.22f : 0.24f), to = float(height) - 24.f * s - creditLine(menu, s) * float(menu.screen() == MenuScreen::Title ? menu.credits().size() + 1 : 1);
         const float slim = std::min(1.f, (to - from) / std::max(1.f, count * (itemH + gap) - gap));
         itemH = std::max(font.lineHeight() + 1.f * s, itemH * slim);
         gap = std::max(1.f * s, gap * slim);
@@ -77,11 +82,12 @@ std::vector<HudRect> menuItemRects(const PlayMenu& menu, int width, int height, 
     const std::size_t count = menu.items().size(), rows = menuRows(menu);
     const auto rowAt = [&](std::size_t row) { return m.top + float(row) * (m.itemH + m.gap); };
     if (twoColumns(menu)) { // down the left column, then down the right one: the order of the arrow keys
-        const float side = 8.f * m.s, wide = std::min(m.itemW, (float(width) - 3.f * side) * 0.5f), middle = float(width) * 0.5f;
+        const float side = 8.f * m.s, middle = float(width) * 0.5f, columns = float(columnCount(menu));
+        const float wide = std::min(m.itemW, (float(width) - (columns + 1.f) * side) / columns), left = middle - (columns * wide + (columns - 1.f) * side) * 0.5f;
         const std::size_t lead = menuLead(menu), column = columnRows(menu);
         for (std::size_t i = 0; i < count; ++i) {
             if (i < lead || i + 1 == count) rects.push_back({middle - m.itemW * 0.5f, rowAt(i + 1 == count ? rows - 1 : 0), m.itemW, m.itemH});
-            else rects.push_back({i - lead < column ? middle - side * 0.5f - wide : middle + side * 0.5f, rowAt(lead + (i - lead) % column), wide, m.itemH});
+            else rects.push_back({left + float((i - lead) / column) * (wide + side), rowAt(lead + (i - lead) % column), wide, m.itemH});
         }
         return rects;
     }
@@ -203,6 +209,8 @@ void PlayHud::drawMenu(const PlayMenu& menu, int width, int height, float scale)
         const Vec4 fill = chosen ? Vec4{0.16f, 0.42f, 0.42f, 0.95f} : Vec4{0.1f, 0.12f, 0.17f, 0.92f};
         batch.fillRect({r.x, r.y, r.w, r.h}, fill, nullptr, {0, 0, 1, 1}, 6.f * s);
         if (chosen) batch.outlineRect({r.x, r.y, r.w, r.h}, accent, 2.f * s, 6.f * s);
+        auto font = big; // shrinks until it fits its item
+        for (font.scale = 3.f * s; font.scale > s && font.measure(item.label).x > r.w - 8.f * s;) font.scale *= 0.95f;
         const auto size = font.measure(item.label);
         batch.text(font, item.label, r.x + (r.w - size.x) * 0.5f, r.y + (r.h - size.y) * 0.5f, item.enabled ? text : dim);
     }
@@ -213,7 +221,7 @@ void PlayHud::drawMenu(const PlayMenu& menu, int width, int height, float scale)
         const auto size = small.measure(menu.notice());
         batch.text(small, menu.notice(), (float(width) - size.x) * 0.5f, y, accent);
     }
-    const std::string hint = menu.onGraphicsPage() ? runtime::text("engine.hint.switches") : title ? runtime::text("engine.hint.title") : runtime::text("engine.hint.pause");
+    const std::string hint = menu.assigning() >= 0 ? runtime::text("engine.hint.waiting") : menu.onControlsPage() ? runtime::text("engine.hint.controls") : menu.onGraphicsPage() ? runtime::text("engine.hint.switches") : title ? runtime::text("engine.hint.title") : runtime::text("engine.hint.pause");
     const auto credits = menu.credits();
     const float line = creditLine(menu, s);
     y = float(height) - 14.f * s - line * float(title ? credits.size() + 1 : 1);

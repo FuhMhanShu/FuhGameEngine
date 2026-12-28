@@ -28,7 +28,13 @@ const std::map<std::string, Table>& engineTexts() {
             {"engine.menu.back", "Zurück"}, {"engine.menu.pause", "Pause"}, {"engine.menu.resume", "Weiter"},
             {"engine.menu.save", "Speichern"}, {"engine.menu.load", "Laden"}, {"engine.menu.restart", "Neu anfangen"},
             {"engine.menu.title", "Hauptmenü"}, {"engine.menu.graphics", "Grafik"}, {"engine.menu.music", "Musik"},
-            {"engine.menu.sounds", "Klänge"}, {"engine.menu.language", "Sprache"}, {"engine.on", "an"}, {"engine.off", "aus"},
+            {"engine.menu.sounds", "Klänge"}, {"engine.menu.language", "Sprache"}, {"engine.menu.controls", "Steuerung"}, {"engine.menu.defaults", "Alles zurücksetzen"},
+            {"engine.hint.controls", "Enter oder Klick: Taste ändern   Esc: Zurück"}, {"engine.hint.waiting", "Neue Taste drücken   Esc: Abbrechen"},
+            {"engine.controls.taken", "Diese Taste geht hier nicht"},
+            {"engine.key.space", "Leertaste"}, {"engine.key.left", "Links"}, {"engine.key.right", "Rechts"}, {"engine.key.up", "Hoch"}, {"engine.key.down", "Runter"},
+            {"engine.key.leftshift", "Umschalt links"}, {"engine.key.rightshift", "Umschalt rechts"}, {"engine.key.leftcontrol", "Strg links"}, {"engine.key.rightcontrol", "Strg rechts"},
+            {"engine.key.backspace", "Rücktaste"}, {"engine.key.delete", "Entf"}, {"engine.key.insert", "Einfg"}, {"engine.key.home", "Pos1"}, {"engine.key.end", "Ende"},
+            {"engine.key.pageup", "Bild auf"}, {"engine.key.pagedown", "Bild ab"}, {"engine.on", "an"}, {"engine.off", "aus"},
             {"engine.automatic", "automatisch"},
             {"engine.hint.switches", "Enter oder Klick: an/aus   Esc: Zurück"}, {"engine.hint.title", "Pfeile + Enter oder Maus   Esc: Beenden"},
             {"engine.hint.pause", "Pfeile + Enter oder Maus   Esc: Weiter"}, {"engine.hint.over", "R: nochmal   Esc: Menü"},
@@ -57,7 +63,13 @@ const std::map<std::string, Table>& engineTexts() {
             {"engine.menu.back", "Back"}, {"engine.menu.pause", "Paused"}, {"engine.menu.resume", "Resume"},
             {"engine.menu.save", "Save"}, {"engine.menu.load", "Load"}, {"engine.menu.restart", "Start over"},
             {"engine.menu.title", "Main menu"}, {"engine.menu.graphics", "Graphics"}, {"engine.menu.music", "Music"},
-            {"engine.menu.sounds", "Sounds"}, {"engine.menu.language", "Language"}, {"engine.on", "on"}, {"engine.off", "off"},
+            {"engine.menu.sounds", "Sounds"}, {"engine.menu.language", "Language"}, {"engine.menu.controls", "Controls"}, {"engine.menu.defaults", "Reset all"},
+            {"engine.hint.controls", "Enter or click: change the key   Esc: Back"}, {"engine.hint.waiting", "Press the new key   Esc: Cancel"},
+            {"engine.controls.taken", "This key cannot be used here"},
+            {"engine.key.space", "Space"}, {"engine.key.left", "Left"}, {"engine.key.right", "Right"}, {"engine.key.up", "Up"}, {"engine.key.down", "Down"},
+            {"engine.key.leftshift", "Left Shift"}, {"engine.key.rightshift", "Right Shift"}, {"engine.key.leftcontrol", "Left Ctrl"}, {"engine.key.rightcontrol", "Right Ctrl"},
+            {"engine.key.backspace", "Backspace"}, {"engine.key.delete", "Delete"}, {"engine.key.insert", "Insert"}, {"engine.key.home", "Home"}, {"engine.key.end", "End"},
+            {"engine.key.pageup", "Page Up"}, {"engine.key.pagedown", "Page Down"}, {"engine.on", "on"}, {"engine.off", "off"},
             {"engine.automatic", "automatic"},
             {"engine.hint.switches", "Enter or click: on/off   Esc: Back"}, {"engine.hint.title", "Arrows + Enter or mouse   Esc: Quit"},
             {"engine.hint.pause", "Arrows + Enter or mouse   Esc: Resume"}, {"engine.hint.over", "R: again   Esc: Menu"},
@@ -91,6 +103,7 @@ struct Store {
     std::shared_ptr<const Chosen> chosen = std::make_shared<Chosen>();
     std::vector<Language> offered;
     std::map<std::string, Table> games; ///< by language
+    Table constants;
 };
 Store& store() { static Store all; return all; }
 std::shared_ptr<const Chosen> chosen() {
@@ -110,6 +123,11 @@ bool readJson(const std::filesystem::path& file, fuhglgraphics::io::Json& value,
     return true;
 }
 
+std::string upper(std::string words) {
+    for (char& c : words) if (c >= 'a' && c <= 'z') c = char(c - 'a' + 'A');
+    return words;
+}
+
 std::string filled(std::string pattern, TextValues values) {
     std::string out;
     for (std::size_t at = 0; at < pattern.size();) { // once through: a value may contain braces
@@ -118,7 +136,8 @@ std::string filled(std::string pattern, TextValues values) {
         out += pattern.substr(at, open - at);
         const auto name = pattern.substr(open + 1, close - open - 1);
         const auto value = std::find_if(values.begin(), values.end(), [&](const auto& one) { return name == one.first; });
-        out += value == values.end() ? pattern.substr(open, close - open + 1) : value->second.words;
+        const auto shown = pattern.substr(open, close - open + 1);
+        out += value != values.end() ? value->second.words : name.rfind("key:", 0) == 0 ? textConstant(name, upper(name.substr(4))) : textConstant(name, shown);
         at = close + 1;
     }
     return out;
@@ -189,15 +208,33 @@ bool hasText(const std::string& key) { return chosen()->texts.count(key) != 0; }
 std::string text(const std::string& key) {
     const auto now = chosen();
     const auto found = now->texts.find(key);
-    return found == now->texts.end() ? key : found->second;
+    const auto& words = found == now->texts.end() ? key : found->second;
+    return words.find('{') == std::string::npos ? words : filled(words, {});
 }
 
 std::string TextKey::str() const { return *key ? text(std::string(key)) : std::string(); }
 
-std::string text(const std::string& key, TextValues values) { return filled(text(key), values); }
+std::string text(const std::string& key, TextValues values) {
+    const auto now = chosen();
+    const auto found = now->texts.find(key);
+    return filled(found == now->texts.end() ? key : found->second, values); // once: a value is not read again
+}
+
+void setTextConstant(const std::string& name, const std::string& words) {
+    auto& all = store();
+    const std::lock_guard<std::mutex> lock(all.mutex);
+    all.constants[name] = words;
+}
+std::string textConstant(const std::string& name, const std::string& otherwise) {
+    auto& all = store();
+    const std::lock_guard<std::mutex> lock(all.mutex);
+    const auto found = all.constants.find(name);
+    return found == all.constants.end() ? otherwise : found->second;
+}
 
 std::string textOf(const std::string& key, long count, TextValues values) {
-    return filled(filled(text(key + (count == 1 ? ".one" : ".other")), values), {{"count", count}});
+    auto words = text(key + (count == 1 ? ".one" : ".other"), {{"count", count}});
+    return values.size() == 0 ? words : filled(std::move(words), values);
 }
 
 std::string wantedLanguage(const std::filesystem::path& folder) {

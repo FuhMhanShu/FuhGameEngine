@@ -50,6 +50,7 @@
 #include <fuhgame/runtime/effect_particle_renderer.hpp>
 #include <fuhgame/runtime/play_menu.hpp>
 #include <fuhgame/runtime/play_session.hpp>
+#include <fuhgame/runtime/key_map.hpp>
 #include <fuhgame/runtime/save_game.hpp>
 #include <fuhgame/runtime/texts.hpp>
 #include <fuhglgraphics/scene/item_batcher.hpp>
@@ -1059,6 +1060,16 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 entry.albedo = {1.f, 1.f, 1.f};
             });
     };
+    runtime::KeyMap keys; // chosen in the menu; everything below asks for the key a control had at first
+    if (run.game) for (const auto& control : run.game->controls) keys.add(control.key, control.title);
+    if (!once) keys.load(saveFolder);
+    keys.announce();
+    menu.setControls(keys.controls());
+    const auto keepKeys = [&] {
+        keys.announce();
+        menu.setControls(keys.controls());
+        if (!once && !keys.save(saveFolder)) menu.setNotice(runtime::text("engine.settings.failed"));
+    };
     const auto nameLanguage = [&] {
         for (const auto& one : runtime::languages()) if (runtime::languages().size() > 1 && one.id == runtime::language()) menu.setLanguage(one.name);
     };
@@ -1090,11 +1101,14 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         const auto action = menu.activate();
         if (fromTitle && (action == runtime::MenuAction::NewGame || action == runtime::MenuAction::Load)) chooseMode();
         if (action == runtime::MenuAction::Toggle) return applyGraphics();
+        if (action == runtime::MenuAction::Assign) return;
+        if (action == runtime::MenuAction::Defaults) { keys.reset(); return keepKeys(); }
         if (action == runtime::MenuAction::Language) { // the next one, at once
             const auto& all = runtime::languages();
             const auto now = std::find_if(all.begin(), all.end(), [](const auto& one) { return one.id == runtime::language(); });
             runtime::setLanguage(now == all.end() || now + 1 == all.end() ? all.front().id : (now + 1)->id);
             nameLanguage();
+            keys.announce();
             menu.relabel();
             if (!once && !runtime::saveLanguage(saveFolder, runtime::language())) menu.setNotice(runtime::text("engine.settings.failed"));
             return;
@@ -1363,6 +1377,14 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             return;
         }
         if (menu.open()) {
+            if (menu.assigning() >= 0) {
+                if (action != fuhgl::Action::Press) return;
+                const bool taken = key == fuhgl::Key::Escape || keys.choose(std::size_t(menu.assigning()), key);
+                if (!taken) return menu.setNotice(runtime::text("engine.controls.taken"));
+                menu.stopAssigning();
+                if (key != fuhgl::Key::Escape) keepKeys();
+                return;
+            }
             if (action != fuhgl::Action::Press && action != fuhgl::Action::Repeat) return;
             if (key == fuhgl::Key::Up || key == fuhgl::Key::W) menu.move(-1);
             else if (key == fuhgl::Key::Down || key == fuhgl::Key::S) menu.move(1);
@@ -1373,6 +1395,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             else if (key == fuhgl::Key::Escape && action == fuhgl::Action::Press) menuAction(menu.back());
             return;
         }
+        key = keys.meaning(key);
+        if (key == fuhgl::Key::Unknown) return;
         camera.onKey(key, action);
         if (action == fuhgl::Action::Press && nativeModules.active() && int(key) >= int(fuhgl::Key::A) && int(key) <= int(fuhgl::Key::Z)) {
             const auto event = registry.create();
@@ -2627,6 +2651,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (menuShot == "title") menu.openTitle(manifest.name, canLoad(), run.game ? run.game->credits : std::vector<std::string>{});
         else if (!menuShot.empty()) menu.openPause(canLoad(), saveSupported);
         if (menuShot == "graphics") menu.openGraphicsPage();
+        if (menuShot == "controls") menu.openControlsPage();
         if (menuShot == "mode") { menu.openTitle(manifest.name, canLoad(), {}); menu.openModePage(0); }
         if (menu.open())
             std::cout << "Menu " << (menu.screen() == runtime::MenuScreen::Title ? "title" : "pause") << ": " << menu.items().size()
@@ -3055,7 +3080,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         else if (argument == "--loading-shot" && index + 1 < argc) { once = true; loadingShot = argv[++index]; }
         else if (argument == "--screenshot" && index + 1 < argc) { once = true; screenshot = argv[++index]; }
         else if (argument == "--menu" && index + 1 < argc && (std::string_view(argv[index + 1]) == "title" ||
-                 std::string_view(argv[index + 1]) == "pause" || std::string_view(argv[index + 1]) == "graphics" || std::string_view(argv[index + 1]) == "mode")) menuShot = argv[++index];
+                 std::string_view(argv[index + 1]) == "pause" || std::string_view(argv[index + 1]) == "graphics" || std::string_view(argv[index + 1]) == "controls" || std::string_view(argv[index + 1]) == "mode")) menuShot = argv[++index];
         else if (argument == "--level" && index + 1 < argc) firstLevel = argv[++index];
         else if (argument == "--ticks" && index + 1 < argc) { once = true; onceTicks = std::clamp(std::atoi(argv[++index]), 1, 100000); }
         else if (argument == "--pick" && index + 1 < argc) { once = true; pickTest = argv[++index]; }
