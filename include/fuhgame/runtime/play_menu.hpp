@@ -15,7 +15,7 @@
 namespace fuhgame::runtime {
 
 enum class MenuScreen { None, Title, Pause };
-enum class MenuAction { None, Resume, NewGame, Save, Load, Quit, Music, Sounds, Graphics, Toggle, Back, Mode, Title, Language, Controls, Assign, Defaults };
+enum class MenuAction { None, Resume, NewGame, Save, Load, Quit, Music, Sounds, Graphics, Toggle, Back, Mode, Title, Language, Controls, Assign, Defaults, Settings, Comfort };
 
 struct MenuItem {
     std::string label;
@@ -43,7 +43,7 @@ public:
     std::vector<std::string> credits() const;
     /// Pause menu: "Weiter", "Speichern", "Laden", "Neu anfangen", "Beenden".
     void openPause(bool canLoad, bool canSave = true);
-    void close() noexcept { screen_ = MenuScreen::None; page_ = controlsPage_ = false; assigning_ = -1; notice_.clear(); }
+    void close() noexcept { screen_ = MenuScreen::None; pages_.clear(); assigning_ = -1; notice_.clear(); }
     bool open() const noexcept { return screen_ != MenuScreen::None; }
     MenuScreen screen() const noexcept { return screen_; }
     const std::string& title() const noexcept { return title_; }
@@ -69,11 +69,23 @@ public:
     void openModePage(int mode);
     /// As the switches stand now; read it when activate() returned Toggle.
     const GraphicsOptions& graphics() const noexcept { return graphics_; }
-    bool onGraphicsPage() const noexcept { return page_ && mode_ < 0 && !controlsPage_; }
+    bool onGraphicsPage() const noexcept { return page() == Page::Graphics; }
+    /// Offers "Lesen und Sehen", a page like that of the graphics; Toggle then means comfort().
+    void setComfort(GraphicsOptions options);
+    const GraphicsOptions& comfort() const noexcept { return comfort_; }
+    bool onComfortPage() const noexcept { return page() == Page::Comfort; }
+    void openComfortPage();
+    /// With more than three of language, controls, comfort, graphics and volumes they stand together on the page "Einstellungen".
+    void openSettingsPage();
+    bool onSettingsPage() const noexcept { return page() == Page::Settings; }
+    /// Any page of settings, not that of a mode.
+    bool onOptions() const noexcept { return !pages_.empty() && page() != Page::Mode; }
+    /// A sentence about the selected item, "" when there is none.
+    std::string help() const;
     /// Offers "Steuerung" above "Beenden": a page with one item per control. Also shows what changed on the open page.
     /// activate() then returns Assign for the control assigning(), Defaults, or None.
     void setControls(std::vector<Control> controls);
-    bool onControlsPage() const noexcept { return page_ && controlsPage_; }
+    bool onControlsPage() const noexcept { return page() == Page::Controls; }
     void openControlsPage();
     /// The control that waits for a key, -1 when none does; choosing another item ends it, stopAssigning() too.
     int assigning() const noexcept { return assigning_; }
@@ -104,7 +116,6 @@ private:
     int selected_ = 0;
     int volumes_[2] = {-1, -1}; ///< music, sounds; -1 = not offered
     GraphicsOptions graphics_;
-    bool page_ = false, controlsPage_ = false;
     std::vector<Control> controls_;
     int assigning_ = -1;
     void labelControls();
@@ -112,12 +123,16 @@ private:
     std::string language_; ///< name of the one in use, empty = nothing to choose
     std::vector<MenuMode> modes_;
     int mode_ = -1, chosenMode_ = -1, chosenStart_ = -1; ///< mode_: the page that is open
-    std::vector<MenuItem> before_; ///< items of the menu behind the page
-    std::string beforeTitle_;
-    int beforeSelected_ = 0;
+    enum class Page { None, Mode, Settings, Graphics, Controls, Comfort };
+    struct Behind { Page page; std::vector<MenuItem> items; std::string title; int selected; }; ///< `page` covers a menu with these items
+    std::vector<Behind> pages_; ///< the open one last
+    GraphicsOptions comfort_;
+    Page page() const noexcept { return pages_.empty() ? Page::None : pages_.back().page; }
+    void enter(Page page, std::string title);
+    void addSettings(std::vector<MenuItem>& items, std::size_t at) const;
+    std::size_t settings() const noexcept;
     void labelGraphics();
     void leavePage();
-    void addVolumes();
     void labelVolumes();
 };
 

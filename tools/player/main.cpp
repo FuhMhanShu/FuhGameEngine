@@ -50,6 +50,7 @@
 #include <fuhgame/runtime/effect_particle_renderer.hpp>
 #include <fuhgame/runtime/play_menu.hpp>
 #include <fuhgame/runtime/play_session.hpp>
+#include <fuhgame/hud/comfort.hpp>
 #include <fuhgame/runtime/key_map.hpp>
 #include <fuhgame/runtime/pad_pilot.hpp>
 #include <fuhgame/runtime/save_game.hpp>
@@ -207,6 +208,7 @@ struct GameRun {
     bool again = false;                             ///< the module ended the run (EndRunRequest)
     bool toTitle = false;                           ///< the next run opens the start screen
     std::string slot() const { return mode.empty() ? "quick" : "quick-" + mode; }
+    std::string comfort;                           ///< --comfort: the same for reading and seeing
     std::string graphics;                          ///< --graphics: options of the picture, on top of the kept ones
     bool useImportedEffectCache = false;           ///< Explicit diagnostic mode, not a requirement for exports.
     bool replayEffectPreview = false;             ///< Once-only renderer resource reuse diagnostic.
@@ -1076,6 +1078,19 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         menu.setControls(keys.controls());
         if (!once && !keys.save(saveFolder)) menu.setNotice(runtime::text("engine.settings.failed"));
     };
+    auto comfort = runtime::comfortOptions();
+    if (!once) runtime::loadComfort(saveFolder, comfort);
+    if (!run.comfort.empty() && !runtime::changeGraphics(comfort, run.comfort, error)) { std::cerr << error << '\n'; return 1; }
+    const auto showComfort = [&] {
+        hud::setComfort({runtime::shareOf(comfort, "textsize"), runtime::isOn(comfort, "clearcolours"), runtime::isOn(comfort, "flashes")});
+    };
+    showComfort();
+    menu.setComfort(comfort);
+    const auto applyComfort = [&] {
+        comfort = menu.comfort();
+        showComfort();
+        if (!once && !runtime::saveComfort(saveFolder, comfort)) menu.setNotice(runtime::text("engine.settings.failed"));
+    };
     const auto nameLanguage = [&] {
         for (const auto& one : runtime::languages()) if (runtime::languages().size() > 1 && one.id == runtime::language()) menu.setLanguage(one.name);
     };
@@ -1106,7 +1121,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         const bool fromTitle = menu.screen() == runtime::MenuScreen::Title;
         const auto action = menu.activate();
         if (fromTitle && (action == runtime::MenuAction::NewGame || action == runtime::MenuAction::Load)) chooseMode();
-        if (action == runtime::MenuAction::Toggle) return applyGraphics();
+        if (action == runtime::MenuAction::Toggle) return menu.onComfortPage() ? applyComfort() : applyGraphics();
         if (action == runtime::MenuAction::Assign) return;
         if (action == runtime::MenuAction::Defaults) { keys.reset(); return keepKeys(); }
         if (action == runtime::MenuAction::Language) { // the next one, at once
@@ -1952,7 +1967,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 node.translation = pose.at;
                 node.rotation = pose.turn;
             }
-            for (auto& entry : node.find<scene::MeshComponent>()->meshes) entry.emissive = piece.fits ? Vec3{0.02f, 0.30f, 0.06f} : Vec3{0.42f, 0.02f, 0.01f};
+            for (auto& entry : node.find<scene::MeshComponent>()->meshes) entry.emissive = hud::fitLight(piece.fits);
         }
     };
     const auto showSiting = [&] {
@@ -2002,7 +2017,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 ghost.entry->castShadow = false;
             }
         }
-        const Vec3 light = siting->fits ? Vec3{0.02f, 0.30f, 0.06f} : Vec3{0.42f, 0.02f, 0.01f};
+        const Vec3 light = hud::fitLight(siting->fits);
         if (ghost.node) {
             ghost.node->translation = siting->at;
             ghost.node->rotation = fromAxisAngle(siting->turn * 0.01745329f, {0.f, 1.f, 0.f});
@@ -2035,6 +2050,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         return true;
     };
     std::size_t previewRevision = std::size_t(-1);
+    bool previewClear = false;
     fuhgl::render::Mesh previewMesh;
     scene::MeshEntry* preview = nullptr;
     const auto updateObstacles = [&](float seconds) {
@@ -2044,8 +2060,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         std::optional<runtime::RoutePreview> shown;
         registry.each<runtime::RoutePreview>([&](entity::Entity, runtime::RoutePreview& value) { shown = value; });
         if (!shown) { if (preview) preview->mesh = nullptr; previewRevision = std::size_t(-1); return; }
-        if (previewRevision == npcs.grid().revision()) return;
+        const bool clear = hud::comfort().clearColours;
+        if (previewRevision == npcs.grid().revision() && previewClear == clear) return;
         previewRevision = npcs.grid().revision();
+        previewClear = clear;
         std::vector<Vec3> goals, path;
         Vec3 from, goal;
         for (const auto& id : shown->route) if (locate(id, goal)) goals.push_back(goal);
@@ -2053,12 +2071,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         float metres = 0.f;
         for (std::size_t i = 1; i < path.size(); ++i) metres += length(path[i] - path[i - 1]);
         if (once) std::cout << "Route preview: " << (reachable ? std::to_string(int(metres + 0.5f)) + " m" : "no way") << '\n';
-        const auto arrows = host::routeArrows(path, [&](float x, float z) { return world.heightAt(x, z); });
+        auto arrows = host::routeArrows(path, [&](float x, float z) { return world.heightAt(x, z); });
+        if (clear) for (std::size_t v = 0; v + 10 < arrows.vertices.size(); v += 11) arrows.vertices[v + 6] = 1.f, arrows.vertices[v + 7] = .8f, arrows.vertices[v + 8] = .2f; // red on grass is hard to see for many
         if (!preview) {
             preview = &graph.root().createChild("route-preview").attach<scene::MeshComponent>().addMesh(&previewMesh);
             preview->castShadow = false;
-            preview->emissive = {0.55f, 0.05f, 0.03f};
         }
+        preview->emissive = clear ? Vec3{.6f, .42f, .05f} : Vec3{.55f, .05f, .03f};
         if (!arrows.indices.empty()) previewMesh.setMeshData(arrows);
         preview->mesh = arrows.indices.empty() ? nullptr : &previewMesh;
     };
@@ -2726,6 +2745,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         else if (!menuShot.empty()) menu.openPause(canLoad(), saveSupported);
         if (menuShot == "graphics") menu.openGraphicsPage();
         if (menuShot == "controls") menu.openControlsPage();
+        if (menuShot == "settings") menu.openSettingsPage();
+        if (menuShot == "comfort") menu.openComfortPage();
         if (menuShot == "mode") { menu.openTitle(manifest.name, canLoad(), {}); menu.openModePage(0); }
         if (menu.open())
             std::cout << "Menu " << (menu.screen() == runtime::MenuScreen::Title ? "title" : "pause") << ": " << menu.items().size()
@@ -3113,7 +3134,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     int benchmarkFrames = 0, objectLods = 0; // 0 = chosen for the graphics card below
     std::vector<fuhgame::host::BenchmarkStage> stages; ///< --benchmark-stages
     std::string reportFile;
-    std::string graphicsText, languageText; ///< --language ID: for this start
+    std::string graphicsText, comfortText, languageText; ///< --language ID: for this start
     bool useImportedEffectCache = false, replayEffectPreview = false;
     std::vector<EffectPreview> previews;
     for (int index = 1; index < argc; ++index) {
@@ -3142,6 +3163,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         else if (argument == "--audio" && index + 1 < argc) { once = true; audioFile = argv[++index]; }
         else if (argument == "--no-hud") plainPicture = true;
         else if (argument == "--graphics" && index + 1 < argc) graphicsText = argv[++index];
+        else if (argument == "--comfort" && index + 1 < argc) comfortText = argv[++index];
         else if (argument == "--megapixels" && index + 1 < argc) megapixels = std::max(0.0, std::atof(argv[++index]));
         else if (argument == "--savings" && index + 1 < argc) savings = std::clamp(std::atoi(argv[++index]), 0, fuhgame::host::HighQuality::mostSavings);
         else if (argument == "--size" && index + 1 < argc) {
@@ -3157,7 +3179,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         else if (argument == "--loading-shot" && index + 1 < argc) { once = true; loadingShot = argv[++index]; }
         else if (argument == "--screenshot" && index + 1 < argc) { once = true; screenshot = argv[++index]; }
         else if (argument == "--menu" && index + 1 < argc && (std::string_view(argv[index + 1]) == "title" ||
-                 std::string_view(argv[index + 1]) == "pause" || std::string_view(argv[index + 1]) == "graphics" || std::string_view(argv[index + 1]) == "controls" || std::string_view(argv[index + 1]) == "mode")) menuShot = argv[++index];
+                 std::string_view(argv[index + 1]) == "pause" || std::string_view(argv[index + 1]) == "graphics" || std::string_view(argv[index + 1]) == "controls" || std::string_view(argv[index + 1]) == "settings" || std::string_view(argv[index + 1]) == "comfort" || std::string_view(argv[index + 1]) == "mode")) menuShot = argv[++index];
         else if (argument == "--level" && index + 1 < argc) firstLevel = argv[++index];
         else if (argument == "--ticks" && index + 1 < argc) { once = true; onceTicks = std::clamp(std::atoi(argv[++index]), 1, 100000); }
         else if (argument == "--pick" && index + 1 < argc) { once = true; pickTest = argv[++index]; }
@@ -3186,7 +3208,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     if (badArguments || (!menuShot.empty() && !once) || (replayEffectPreview && (!once || previews.empty())))
         badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3|4] [--megapixels LIMIT] [--benchmark FRAMES] [--benchmark-stages all|NAME[,NAME]] [--report FILE.json] [--effect-cache] [--once] [--screenshot FILE.ppm] [--loading-shot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause|graphics|mode] [--graphics NAME=on|off[,NAME=...]] [--level ID] [--language ID] [--mode ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3|4] [--megapixels LIMIT] [--benchmark FRAMES] [--benchmark-stages all|NAME[,NAME]] [--report FILE.json] [--effect-cache] [--once] [--screenshot FILE.ppm] [--loading-shot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause|graphics|mode] [--comfort textsize=115,clearcolours=on,flashes=off] [--graphics NAME=on|off[,NAME=...]] [--level ID] [--language ID] [--mode ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.
@@ -3346,6 +3368,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     };
     run.picks = pickTest;
     run.graphics = graphicsText;
+    run.comfort = comfortText;
     if (!stages.empty()) {
         run.loading = nullptr;
         // The same scene in every stage, each from the start of the game.

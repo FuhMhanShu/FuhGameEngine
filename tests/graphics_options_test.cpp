@@ -1,6 +1,7 @@
 // The switches of the picture: list, text, file and the page "Grafik" of the menu.
 #include <fuhgame/runtime/graphics_options.hpp>
 #include <fuhgame/runtime/play_hud.hpp>
+#include <fuhgame/hud/comfort.hpp>
 #include <fuhgame/runtime/play_menu.hpp>
 
 #include <cmath>
@@ -84,6 +85,40 @@ int main() {
     }
     menu.close();
     check(!menu.onGraphicsPage() && !menu.open(), "closed");
+    // Reading and seeing: a page of its own, explained, and all settings together once there are many.
+    auto comfort = comfortOptions();
+    check(shareOf(comfort, "textsize") == 1.f && isOn(comfort, "flashes") && !isOn(comfort, "clearcolours"), "as before at first");
+    check(changeGraphics(comfort, "textsize=130,clearcolours=on,flashes=off", error) && std::abs(shareOf(comfort, "textsize") - 1.3f) < 1e-5f, "by text");
+    check(saveComfort(folder, comfort), "kept");
+    auto kept = comfortOptions();
+    loadComfort(folder, kept);
+    check(kept == comfort, "for the next start");
+    std::filesystem::remove_all(folder);
+    PlayMenu grouped;
+    grouped.setComfort(comfortOptions());
+    grouped.setGraphics(graphicsOptions(false));
+    grouped.setVolumes(7, 10);
+    grouped.openPause(true);
+    const auto settings = grouped.items().size() - 2;
+    check(grouped.items().size() == 6 && grouped.items()[settings].action == MenuAction::Settings, "one item for all settings");
+    check(grouped.select(int(settings)) && grouped.activate() == MenuAction::None && grouped.onSettingsPage() && grouped.items().size() == 5, "opens them");
+    check(grouped.select(2) && grouped.adjust(-1) && grouped.musicVolume() == 6 && grouped.items()[2].label == "Musik: 60 %", "volumes work there");
+    check(grouped.select(0) && grouped.activate() == MenuAction::None && grouped.onComfortPage() && !grouped.help().empty() && grouped.items()[0].label == "Größe der Anzeige: 100 %", "a page behind the page, with a sentence");
+    check(grouped.activate() == MenuAction::Toggle && shareOf(grouped.comfort(), "textsize") > 1.1f && isOn(grouped.graphics(), "shadows"), "changes that and not the graphics");
+    grouped.setCanLoad(false);
+    grouped.relabel();
+    check(grouped.onComfortPage() && grouped.selected() == 0, "written anew in the same place");
+    check(grouped.back() == MenuAction::None && grouped.onSettingsPage() && grouped.back() == MenuAction::None && !grouped.onSettingsPage() && !grouped.items()[2].enabled && grouped.selected() == int(settings), "back in two steps");
+    {
+        using namespace fuhgame::hud;
+        setComfort({1.3f, true, true});
+        const auto style = comfortable({});
+        check(std::abs(style.size - 1.3f) < 1e-5f && style.good.z > style.good.y && style.danger.x > style.danger.z, "bigger, blue and orange");
+        check(fitLight(true).z > fitLight(true).y && fitLight(false).x > .3f, "in the world too");
+        setComfort({});
+        check(fitLight(true).y > fitLight(true).z && comfortable({}).size == 1.f, "and as before");
+    }
+
     // The resolution is a choice, not a switch.
     auto sharp = graphicsOptions(true);
     check(resolutionShare(sharp) == 0.f, "automatic at first");

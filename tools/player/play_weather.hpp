@@ -31,7 +31,7 @@ private:
     fuhgl::render::Mesh bolt_;
     fuhglgraphics::scene::Node& node_;
     fuhglgraphics::scene::MeshEntry* entry_ = nullptr;
-    float seconds_ = 0.f, distance_ = 0.f;
+    float seconds_ = 0.f, distance_ = 0.f, rumble_ = 5.f;
     unsigned strikes_ = 0;
     bool flashing_ = false;
 };

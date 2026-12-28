@@ -66,9 +66,12 @@ bool changeGraphics(GraphicsOptions& options, const std::string& text, std::stri
             if (!option.choices.empty()) { if (option.id == name) found = choose(option, value); }
             else if ((name == "all" && !forBoth(option.id)) || option.id == name) found = value == "on" || value == "off", option.on = value == "on";
         if (found) continue;
-        error = "Unknown graphics option \"" + part + "\", known are all";
-        for (const auto& option : options) error += ", " + option.id;
-        error += " with =on or =off, resolution also with =auto, 150, 125, 100, 85, 75, 65, 50";
+        error = "Unknown option \"" + part + "\", known are all";
+        for (const auto& option : options) {
+            error += ", " + option.id;
+            for (std::size_t i = 0; i < option.choices.size(); ++i) error += (i ? "|" : "=") + option.choices[i];
+        }
+        error += "; the others with =on or =off";
         return false;
     }
     options = std::move(changed);
@@ -99,5 +102,33 @@ GraphicsOption fullscreenOption(bool on) { return {fullscreen, "engine.graphics.
 
 bool wantsSimpleGraphics(const std::filesystem::path& folder) { return keptOn(folder, simple); }
 bool wantsFullscreen(const std::filesystem::path& folder) { return keptOn(folder, fullscreen); }
+
+GraphicsOptions comfortOptions() {
+    return {{"textsize", "engine.comfort.textsize", true, {"100", "115", "130"}, 0, "", "engine.comfort.textsize.help"},
+            {"clearcolours", "engine.comfort.colours", false, {}, 0, "", "engine.comfort.colours.help"},
+            {"flashes", "engine.comfort.flashes", true, {}, 0, "", "engine.comfort.flashes.help"}};
+}
+
+void loadComfort(const std::filesystem::path& folder, GraphicsOptions& options) {
+    const auto kept = read(folder / "comfort.cfg");
+    for (auto& option : options)
+        if (const auto found = kept.find(option.id); found == kept.end()) continue;
+        else if (!option.choices.empty()) choose(option, found->second);
+        else if (found->second == "on" || found->second == "off") option.on = found->second == "on";
+}
+
+bool saveComfort(const std::filesystem::path& folder, const GraphicsOptions& options) {
+    std::error_code code;
+    std::filesystem::create_directories(folder, code);
+    std::ofstream file(folder / "comfort.cfg", std::ios::trunc);
+    for (const auto& option : options) file << option.id << ' ' << (!option.choices.empty() ? option.choices[std::size_t(option.chosen)] : option.on ? "on" : "off") << '\n';
+    return bool(file);
+}
+
+float shareOf(const GraphicsOptions& options, const std::string& id) {
+    for (const auto& option : options)
+        if (option.id == id && option.chosen < int(option.choices.size())) return float(std::atoi(option.choices[std::size_t(option.chosen)].c_str())) / 100.f;
+    return 1.f;
+}
 
 } // namespace fuhgame::runtime

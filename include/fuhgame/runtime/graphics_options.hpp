@@ -17,6 +17,7 @@ struct GraphicsOption {
     std::vector<std::string> choices = {}; ///< more than on and off, as kept in files ("auto", "75"); empty = a switch
     int chosen = 0;
     std::string detail = {};               ///< shown behind the choice, e.g. "2160 x 1350"
+    std::string help = {};                 ///< key of a sentence shown while the item is selected
     bool operator==(const GraphicsOption& o) const noexcept { return id == o.id && on == o.on && chosen == o.chosen; }
 };
 using GraphicsOptions = std::vector<GraphicsOption>;
@@ -42,5 +43,13 @@ bool wantsSimpleGraphics(const std::filesystem::path& folder);
 /// The whole screen instead of a window, kept in the same way.
 GraphicsOption fullscreenOption(bool on);
 bool wantsFullscreen(const std::filesystem::path& folder);
+
+/// What helps to read and see, the same with every renderer: "textsize" (100, 115, 130), "clearcolours", "flashes".
+/// Kept in comfort.cfg beside the save games. The command line changes them with --comfort, like --graphics.
+GraphicsOptions comfortOptions();
+void loadComfort(const std::filesystem::path& folder, GraphicsOptions& options);
+bool saveComfort(const std::filesystem::path& folder, const GraphicsOptions& options);
+/// "115" -> 1.15; 1 for an unknown id.
+float shareOf(const GraphicsOptions& options, const std::string& id);
 
 } // namespace fuhgame::runtime

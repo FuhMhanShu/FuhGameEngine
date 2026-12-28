@@ -76,6 +76,17 @@ int main(int argc, char** argv) {
         check(!hudCovers(hud, layout, float(width) * .5f, float(height) * .5f), "the middle belongs to the world");
     }
     const auto normal = layoutGameHud(hud, font, 1920, 1080);
+    hud.style.size = 1.3f; // read more easily: still nothing on top of each other
+    for (const auto& [width, height] : {std::pair{1280, 720}, {1280, 800}, {1920, 1080}, {3840, 2160}}) {
+        auto busy = hud;
+        busy.corner = {{"a", "moon", "Ein Knopf"}, {"b", "moon", "Noch ein Knopf"}, {"c", "moon", "Ein langer Knopf"}, {"d", "moon", "Nacht"}};
+        const auto layout = layoutGameHud(busy, font, width, height);
+        std::vector<HudRect> top = layout.corner;
+        for (const auto& r : layout.corner) check(r.x >= layout.clock.x + layout.clock.w || r.y >= layout.clock.y + layout.clock.h, "the corner makes way for the clock");
+        top.insert(top.end(), layout.meters.begin(), layout.meters.end());
+        for (const auto& r : top) check(r.x + r.w <= layout.guide.x || layout.guide.x + layout.guide.w <= r.x || r.y + r.h <= layout.guide.y || layout.guide.y + layout.guide.h <= r.y, "the guide makes way");
+        check(layout.guide.x >= 0.f && layout.guide.x + layout.guide.w <= float(width), "and stays inside");
+    }
     hud.style.size = 1.5f;
     check(layoutGameHud(hud, font, 1920, 1080).info.w > normal.info.w * 1.4f, "style scales the layout");
     check(hudButton(hud, "hero") == &hud.modes[1] && !hudButton(hud, "nobody"), "find by id");

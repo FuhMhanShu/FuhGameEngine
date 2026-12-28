@@ -495,7 +495,7 @@ static void menuChecks() {
         full.setGraphics(runtime::graphicsOptions(true));
         full.setVolumes(7, 10);
         full.openPause(true);
-        CHECK(full.items().size() == 10);
+        CHECK(full.items().size() == 7); // the settings stand on a page of their own
         for (const auto [w, h] : {std::pair{960, 540}, {1280, 720}, {1920, 1080}}) {
             const float s = float(h) / 540.f;
             const auto items = runtime::menuItemRects(full, w, h, s);

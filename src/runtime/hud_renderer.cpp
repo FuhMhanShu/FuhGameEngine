@@ -154,7 +154,16 @@ struct HudRenderer::Impl {
             area(r.x + 2.f * s, r.y + 2.f * s, r.w - 4.f * s, r.h - 4.f * s, ground, r.w * .5f);
             picture(mark.button.picture, r.x + 4.f * s, r.y + 4.f * s, r.w - 8.f * s, mark.button.enabled ? 1.f : .6f);
             const float big = 14.f * s, small = 10.f * s, gap = 6.f * s;
+            // As far as the next mark beside it or the edge of the picture; a longer name is written smaller.
+            float room = mark.left ? r.x - gap - map.x : map.x + map.w - r.x - r.w - gap;
+            for (const auto& other : at.boardMarks) {
+                if (std::fabs(other.y - r.y) > r.h * .6f) continue;
+                const float way = mark.left ? r.x - gap - other.x - other.w : other.x - r.x - r.w - gap;
+                if (way > 0.f) room = std::min(room, way);
+            }
             const auto label = [&](const std::string& value, float size, float y) {
+                const float least = size * .7f, full = font.textWidth(value, size);
+                if (full > room) size = std::max(least, size * room / full);
                 const float w = font.textWidth(value, size), x = mark.left ? r.x - gap - w : r.x + r.w + gap;
                 this->text(value, x, y, size, look.light, 1.5f * s);
             };
@@ -600,7 +609,7 @@ void HudRenderer::drawMenu(const PlayMenu& menu, const hud::HudStyle& style, int
     im.batch.begin(width, height, 1.f);
     im.area(0.f, 0.f, float(width), float(height), {.05f, .05f, .10f, title ? .55f : .45f}, 0.f);
     const auto rects = menuItemRects(menu, width, height, std::max(1.f, float(height) / 540.f));
-    float size = (title && !menu.onGraphicsPage() && !menu.onControlsPage() ? 64.f : 46.f) * s;
+    float size = (title && !menu.onOptions() ? 64.f : 46.f) * s;
     while (size > 16.f * s && im.font.textWidth(menu.title(), size) > float(width) - 60.f * s) size *= .95f;
     const float top = rects.empty() ? float(height) * .4f : rects.front().y;
     im.centred(menu.title(), middle, std::max(8.f * s, top - size * 1.42f - 22.f * s), size, im.look.title, 4.f * s);
@@ -613,8 +622,8 @@ void HudRenderer::drawMenu(const PlayMenu& menu, const hud::HudStyle& style, int
         im.centred(item.label, rects[i].x + rects[i].w * .5f, rects[i].y + (rects[i].h - letters * 1.42f) * .5f - 1.f * s, letters, item.enabled ? im.look.text : im.look.disabledText);
     }
     float y = rects.empty() ? top : rects.back().y + rects.back().h + 14.f * s;
-    if (!menu.notice().empty()) im.centred(menu.notice(), middle, y, 16.f * s, im.look.light, 1.6f * s);
-    std::vector<std::string> lines{menu.assigning() >= 0 ? text("engine.hint.waiting") : menu.onControlsPage() ? text("engine.hint.controls") : menu.onGraphicsPage() ? text("engine.hint.switches") : title ? text("engine.hint.title") : text("engine.hint.pause")};
+    if (const auto notice = menu.notice().empty() ? menu.help() : menu.notice(); !notice.empty()) im.centred(notice, middle, y, 16.f * s, im.look.light, 1.6f * s);
+    std::vector<std::string> lines{menu.assigning() >= 0 ? text("engine.hint.waiting") : menu.onControlsPage() ? text("engine.hint.controls") : menu.onGraphicsPage() || menu.onComfortPage() ? text("engine.hint.switches") : menu.onOptions() ? text("engine.hint.page") : title ? text("engine.hint.title") : text("engine.hint.pause")};
     if (title) for (auto& credit : menu.credits()) lines.push_back(std::move(credit));
     y = float(height) - 8.f * s - 15.5f * s * float(lines.size());
     for (const auto& line : lines) { im.centred(line, middle, y, 10.5f * s, im.look.light, 1.f * s); y += 15.5f * s; }
