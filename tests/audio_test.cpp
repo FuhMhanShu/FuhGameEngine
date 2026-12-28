@@ -164,6 +164,45 @@ static void testSoundGeneratorTypes() {
     CHECK(!SoundGenerator::generate(bad, dummy));
 }
 
+// The engine keeps 16 bits per sample: half the memory, nothing audible lost, no peak cut off.
+static void testStoredSound() {
+    for (const float level : {0.001f, 0.5f, 1.4f}) { // very quiet, usual, above full scale as decoded OGG files are
+        Sound tone = SoundGenerator::tone(440.0f, 0.25f, 2);
+        float peak = 0.0f, wrong = 0.0f;
+        for (float& v : tone.samples) v *= level, peak = std::max(peak, std::fabs(v));
+        const StoredSound stored(tone);
+        CHECK(stored.samples.size() == tone.samples.size() && stored.channels == tone.channels && stored.sampleRate == tone.sampleRate);
+        CHECK(std::fabs(stored.durationSeconds() - tone.durationSeconds()) < 1e-6f);
+        for (std::size_t i = 0; i < tone.samples.size(); ++i)
+            wrong = std::max(wrong, std::fabs(float(stored.samples[i]) * stored.scale / 32767.0f - tone.samples[i]));
+        CHECK(peak > 0.0f && wrong < peak * 2e-5f); // -94 dB below the sound itself
+    }
+    Sound odd;
+    odd.samples = {0.0f, std::nanf(""), 0.5f, -1.0f, INFINITY};
+    const StoredSound cleaned(odd);
+    CHECK(cleaned.samples[1] == 0 && cleaned.samples[3] == -32767 && cleaned.samples[4] == 0);
+    CHECK(StoredSound(Sound{}).durationSeconds() == 0.0f);
+    Sound silent;
+    silent.samples.assign(16, 0.0f);
+    CHECK(StoredSound(silent).samples == std::vector<std::int16_t>(16, 0));
+
+    // What comes out is what went in, also through the mixer.
+    NullDevice device;
+    AudioEngine engine;
+    CHECK(engine.start(&device, 44100, 1));
+    Sound ramp;
+    for (int i = 0; i < 256; ++i) ramp.samples.push_back(float(i - 128) / 256.0f);
+    const auto id = engine.addSound(ramp);
+    CHECK(engine.soundBytes() == 512);
+    engine.play(id);
+    engine.update(0.016f);
+    std::vector<float> out(256, 0.0f);
+    engine.renderBlock(out.data(), out.size(), 1);
+    float wrong = 0.0f;
+    for (std::size_t i = 0; i < out.size(); ++i) wrong = std::max(wrong, std::fabs(out[i] - ramp.samples[i]));
+    CHECK(wrong < 1e-4f);
+}
+
 static void testAudioEngine() {
     AudioEngine engine;
 
@@ -561,6 +600,7 @@ int main() {
     testMixer();
     testSoundGeneratorDeterminism();
     testSoundGeneratorTypes();
+    testStoredSound();
     testAudioEngine();
     testMixerBusGains();
     testWavDecoder();

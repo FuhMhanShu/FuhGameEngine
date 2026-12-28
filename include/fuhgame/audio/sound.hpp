@@ -27,6 +27,23 @@ struct Sound {
     }
 };
 
+/// How the engine keeps a sound: 16 bits per sample instead of 32, so a game's sounds need half the memory.
+/// `scale` is the loudest sample: quiet sounds use the full resolution and peaks above 1 survive.
+struct StoredSound {
+    std::vector<std::int16_t> samples; ///< interleaved, -32767..32767 stands for -scale..scale
+    float scale = 1.0f;
+    unsigned sampleRate = 44100;
+    unsigned channels = 1;
+
+    StoredSound() = default;
+    explicit StoredSound(const Sound& sound); ///< samples that are not finite become silence
+    float durationSeconds() const {
+        return samples.empty() || channels == 0 || sampleRate == 0
+                   ? 0.0f
+                   : static_cast<float>(samples.size()) / static_cast<float>(channels) / static_cast<float>(sampleRate);
+    }
+};
+
 /// 3D position for a sound emitter (AUD-4). Uses the same coordinate system
 /// as the world (metres, Y up).
 struct Vec3 {
@@ -113,10 +130,12 @@ public:
     /// Returns false on failure. The sound is resampled to the device rate.
     bool loadWav(const std::string& path, Sound& out);
 
-    /// Adds a pre-decoded sound to the engine's sound table and returns its ID.
+    /// Adds a pre-decoded sound to the engine's sound table and returns its ID. Kept as `StoredSound`.
     using SoundId = std::uint32_t;
     SoundId addSound(Sound sound);
-    const Sound* sound(SoundId id) const;
+    const StoredSound* sound(SoundId id) const;
+    /// Bytes the samples of all added sounds need; streamed music is not part of it.
+    std::size_t soundBytes() const;
     /// Swaps the samples behind `id` (hot reload of a changed sound file, AUD-7). Voices playing it go on
     /// from the same position at the new sound's rate and channel count: a loop wraps, a one-shot that is now
     /// past its end finishes. False for an unknown id or an empty sound. Like `addSound`, call it from the
@@ -209,7 +228,7 @@ private:
     VoiceLimits voiceLimits_;
 
     mutable std::mutex mutex_; ///< sounds_, voices_, tracks_, mixer_ against the audio thread
-    std::vector<Sound> sounds_;
+    std::vector<StoredSound> sounds_;
     std::vector<Voice> voices_;
     std::vector<Track> tracks_;
     MusicId music_ = 0;

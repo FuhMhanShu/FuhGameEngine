@@ -39,6 +39,16 @@ std::unique_ptr<MusicStream> loopMusic(std::vector<float> samples, unsigned chan
     return std::make_unique<LoopMusic>(std::move(samples), channels, sampleRate);
 }
 
+StoredSound::StoredSound(const Sound& sound) : sampleRate(sound.sampleRate), channels(sound.channels) {
+    float peak = 0.0f;
+    for (const float v : sound.samples)
+        if (std::isfinite(v)) peak = std::max(peak, std::fabs(v));
+    samples.reserve(sound.samples.size());
+    if (peak > 0.0f) scale = peak;
+    for (const float v : sound.samples)
+        samples.push_back(static_cast<std::int16_t>(std::isfinite(v) ? std::lround(v / scale * 32767.0f) : 0));
+}
+
 AudioEngine::AudioEngine() = default;
 
 AudioEngine::~AudioEngine() {
@@ -110,19 +120,28 @@ void AudioEngine::playMusic(MusicId id, float gain, float fadeSeconds) {
 }
 
 AudioEngine::SoundId AudioEngine::addSound(Sound sound) {
+    StoredSound stored(sound); // before the lock: the audio thread must not wait for it
     std::lock_guard<std::mutex> lock(mutex_);
-    sounds_.push_back(std::move(sound));
+    sounds_.push_back(std::move(stored));
     return static_cast<SoundId>(sounds_.size()); // 1-based
 }
 
 bool AudioEngine::replaceSound(SoundId id, Sound replacement) {
     if (id == 0 || id > sounds_.size() || replacement.samples.empty() || replacement.channels == 0) return false;
+    StoredSound stored(replacement);
     std::lock_guard<std::mutex> lock(mutex_);
-    sounds_[id - 1] = std::move(replacement);
+    sounds_[id - 1] = std::move(stored);
     return true;
 }
 
-const Sound* AudioEngine::sound(SoundId id) const {
+std::size_t AudioEngine::soundBytes() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::size_t bytes = 0;
+    for (const auto& sound : sounds_) bytes += sound.samples.size() * sizeof(std::int16_t);
+    return bytes;
+}
+
+const StoredSound* AudioEngine::sound(SoundId id) const {
     if (id == 0 || id > sounds_.size()) return nullptr;
     return &sounds_[id - 1];
 }
@@ -317,7 +336,7 @@ void AudioEngine::audioCallback(float* output, std::size_t frameCount,
 
     for (auto& v : voices_) {
         if (!v.active) continue;
-        const Sound* snd = sound(v.soundId);
+        const StoredSound* snd = sound(v.soundId);
         if (!snd || snd->samples.empty() || snd->channels == 0) continue;
 
         const unsigned ch = snd->channels;
@@ -335,6 +354,7 @@ void AudioEngine::audioCallback(float* output, std::size_t frameCount,
             v.renderedLeft = v.left;
             v.renderedRight = v.right;
         }
+        const float unit = snd->scale / 32767.0f; // 16-bit steps back to the original level
         const float g0 = v.renderedGain, g1 = v.currentGain;
         const float perFrame = frameCount ? 1.0f / static_cast<float>(frameCount) : 0.0f; // ramp: no clicks on gain changes
 
@@ -352,10 +372,10 @@ void AudioEngine::audioCallback(float* output, std::size_t frameCount,
             std::size_t i1 = i0 + 1;
             if (i1 >= totalFrames) i1 = v.settings.loop ? 0 : totalFrames - 1; // loops blend into their start
             const float along = perFrame * static_cast<float>(produced);
-            const float gain = g0 + (g1 - g0) * along;
+            const float gain = (g0 + (g1 - g0) * along) * unit;
             const auto sample = [&](unsigned c) {
-                const float s0 = snd->samples[i0 * ch + c];
-                const float s1 = snd->samples[i1 * ch + c];
+                const auto s0 = static_cast<float>(snd->samples[i0 * ch + c]);
+                const auto s1 = static_cast<float>(snd->samples[i1 * ch + c]);
                 return (s0 + (s1 - s0) * frac) * gain;
             };
             if (sided) {
