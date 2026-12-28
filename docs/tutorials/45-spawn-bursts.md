@@ -25,7 +25,20 @@ nichts; wähle Hinzufügen oder Übernehmen. Jede Änderung ist ein
 Historieneintrag, keine neue Runtime. Die Vorschauzeit ist die absolute
 Rezeptzeit, die Stoßzeit dagegen relativ zum Schichtstart.
 
-Die GUI-Aufnahmen werden nach erfolgreicher Code-CI ergänzt.
+Die Originalaufnahmen stammen aus dem erfolgreichen
+[PR-CI-Lauf 52206621903](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/52206621903)
+(Artifact `editor-screenshots`). Die PNGs sind pixelgleich mit den
+jeweiligen echten PPM-Framebuffern. Die grafisch bearbeitete Liste enthält
+beide Stöße; bei 0,25 Sekunden ist noch kein Partikel entstanden, bei
+0,75 Sekunden ist der erste Stoß sichtbar (15.050 abweichende Farbkanalbytes
+im Viewport). Der Viewport nach dem Stoß und das gespeicherte Player-Bild
+sind pixelgleich mit dem Konsolen-/MCP-Pfad desselben CI-Laufs.
+
+![Grafische Stoßliste vor der ersten Geburtenanforderung](../images/tutorial/vfx-burst-ui-quiet.png)
+
+![Grafische Stoßliste mit sichtbarem Funkenstoß](../images/tutorial/vfx-burst-ui-peak.png)
+
+![Player mit dem grafisch bearbeiteten und gespeicherten Rezept](../images/tutorial/vfx-burst-ui-player.png)
 
 ## Ausprobieren über Konsole/MCP
 
