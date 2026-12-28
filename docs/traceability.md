@@ -203,3 +203,5 @@ Weitergehen abseits der Straßen (`runtime::findOpenSpawn`, `TravelRequest::near
 Indirektes Licht (`bounce`, `HighQuality::bouncePossible`, `drawnBySoftware`): `tools/player/high_quality.cpp`, `src/runtime/graphics_options.cpp`, nachgewiesen in Bildern und in FuhGlGraphics (`test_voxel_gi`, `gl_smoke_voxel_gi`). Schutzrechtsprüfung für die Auslieferung: offen.
 
 Texte in mehreren Sprachen (HUD-3): `runtime::text`, `runtime::loadTexts` in `src/runtime/texts.cpp`, Menüpunkt „Sprache“ in `src/runtime/play_menu.cpp`, `--language` im Player, nachgewiesen in `tests/texts_test.cpp`. Offen: weitere Schriften, Editor. Schutzrechte: nicht prüfpflichtig, Nachschlagen von Texten in einer Tabelle ist ein Grundverfahren; keine fremden Bestandteile.
+
+Freie Tasten (HUD-2, Teil): `runtime::KeyMap` in `src/runtime/key_map.cpp`, `controls` in `src/project/game_definition.cpp`, Seite „Steuerung“ in `src/runtime/play_menu.cpp`, nachgewiesen in `tests/key_map_test.cpp`. Offen: Gamepad. Schutzrechte: nicht prüfpflichtig, Zuordnungstabelle ohne eigenes Verfahren; keine fremden Bestandteile.

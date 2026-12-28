@@ -53,7 +53,15 @@ struct GameMode {
     bool operator==(const GameMode& o) const noexcept { return id == o.id && title == o.title && starts == o.starts; }
 };
 
+/// A key the player may change (runtime/key_map.hpp): the one it has at first and what it does.
+struct GameControl {
+    std::string key, title;
+    bool operator==(const GameControl& o) const noexcept { return key == o.key && title == o.title; }
+};
+
 struct GameDefinition {
+    static constexpr std::size_t maxControls = 32;
+    std::vector<GameControl> controls; ///< in the order of the menu; empty: the menu has no such page
     static constexpr int currentFormatVersion = 1;
     static constexpr std::size_t maxItems = 64;
     LevelLogic logic;               ///< game-wide variables, timers and rules
@@ -72,7 +80,7 @@ struct GameDefinition {
     const GameItem* item(const std::string& id) const noexcept;
     bool empty() const noexcept { return logic.empty() && items.empty(); }
     bool operator==(const GameDefinition& o) const noexcept {
-        return logic == o.logic && items == o.items && keepLevels == o.keepLevels && credits == o.credits && modes == o.modes;
+        return controls == o.controls && logic == o.logic && items == o.items && keepLevels == o.keepLevels && credits == o.credits && modes == o.modes;
     }
 };
 

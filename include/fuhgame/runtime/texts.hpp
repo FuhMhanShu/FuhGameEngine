@@ -59,6 +59,11 @@ std::string text(const std::string& key, TextValues values);
 std::string textOf(const std::string& key, long count, TextValues values = {});
 bool hasText(const std::string& key);
 
+/// Words that hold in every text until they change, such as the key a player chose: {key:n}. A value given to text() wins;
+/// without either, {key:n} shows N.
+void setTextConstant(const std::string& name, const std::string& words);
+std::string textConstant(const std::string& name, const std::string& otherwise);
+
 /// What the player chose (language.cfg beside the save games), else the language of the system, else "".
 std::string wantedLanguage(const std::filesystem::path& folder);
 bool saveLanguage(const std::filesystem::path& folder, const std::string& id);

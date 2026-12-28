@@ -93,11 +93,22 @@ Json gameDefinitionJson(const GameDefinition& game) {
         }
         out.obj["modes"] = std::move(modes);
     }
+    if (!game.controls.empty()) {
+        Json controls;
+        controls.type = Json::Type::Array;
+        for (const auto& control : game.controls) {
+            auto entry = objectValue();
+            entry.obj["key"] = stringValue(control.key);
+            entry.obj["title"] = stringValue(control.title);
+            controls.arr.push_back(std::move(entry));
+        }
+        out.obj["controls"] = std::move(controls);
+    }
     return out;
 }
 
 bool parseGameDefinition(const Json& value, GameDefinition& output, std::string& error) {
-    if (!known(value, {"formatVersion", "variables", "timers", "rules", "items", "keepLevels", "credits", "modes"}, "Game document", error)) return false;
+    if (!known(value, {"formatVersion", "variables", "timers", "rules", "items", "keepLevels", "credits", "modes", "controls"}, "Game document", error)) return false;
     if (!value.at("formatVersion").isNumber() || value.at("formatVersion").number != GameDefinition::currentFormatVersion)
         return fail(error, "Game document: unsupported formatVersion (expected 1)");
     GameDefinition game;
@@ -107,6 +118,7 @@ bool parseGameDefinition(const Json& value, GameDefinition& output, std::string&
     logic.obj.erase("keepLevels");
     logic.obj.erase("credits");
     logic.obj.erase("modes");
+    logic.obj.erase("controls");
     if (!parseLevelLogic(logic, game.logic, error)) return false;
     if (value.contains("keepLevels")) {
         if (!value.at("keepLevels").isBool()) return fail(error, "Game document: keepLevels must be true or false");
@@ -137,6 +149,17 @@ bool parseGameDefinition(const Json& value, GameDefinition& output, std::string&
                 mode.starts.push_back(std::move(start));
             }
             game.modes.push_back(std::move(mode));
+        }
+    }
+    if (value.contains("controls")) {
+        const auto& controls = value.at("controls");
+        if (!controls.isArray() || controls.arr.size() > GameDefinition::maxControls) return fail(error, "Game document: controls must be a list of at most 32");
+        for (const auto& entry : controls.arr) {
+            if (!known(entry, {"key", "title"}, "Control", error)) return false;
+            if (!entry.contains("key") || !entry.at("key").isString() || !entry.contains("title") || !entry.at("title").isString() || !validText(entry.at("title").str, 60))
+                return fail(error, "Control: key and title are needed");
+            for (const auto& other : game.controls) if (other.key == entry.at("key").str) return fail(error, "Control: key " + other.key + " is there twice");
+            game.controls.push_back({entry.at("key").str, entry.at("title").str});
         }
     }
     if (value.contains("items")) {

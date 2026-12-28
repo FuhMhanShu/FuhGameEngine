@@ -91,8 +91,11 @@ struct HudRenderer::Impl {
             area(x + edge + 3.f * s, y + edge + 1.5f * s, std::max(0.f, full - 6.f * s), std::max(1.f, (h - 2.f * edge) * .25f), {1.f, 1.f, 1.f, .45f}, 1.5f * s);
         }
     }
-    void key(const std::string& letter, float right, float y) {
-        if (letter.empty()) return;
+    void key(const std::string& first, float right, float y) { // the game names the key it asks for, the player sees the one chosen
+        if (first.empty()) return;
+        std::string id = first;
+        for (char& c : id) if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
+        const std::string letter = textConstant("key:" + id, first);
         const float w = std::max(13.f, font.textWidth(letter, 9.f) + 7.f) * s, x = right - w;
         area(x, y, w, 13.f * s, look.edge, 3.5f * s);
         area(x + s, y + s, w - 2.f * s, 11.f * s, look.key, 2.5f * s);
@@ -587,7 +590,7 @@ void HudRenderer::drawMenu(const PlayMenu& menu, const hud::HudStyle& style, int
     im.batch.begin(width, height, 1.f);
     im.area(0.f, 0.f, float(width), float(height), {.05f, .05f, .10f, title ? .55f : .45f}, 0.f);
     const auto rects = menuItemRects(menu, width, height, std::max(1.f, float(height) / 540.f));
-    float size = (title && !menu.onGraphicsPage() ? 64.f : 46.f) * s;
+    float size = (title && !menu.onGraphicsPage() && !menu.onControlsPage() ? 64.f : 46.f) * s;
     while (size > 16.f * s && im.font.textWidth(menu.title(), size) > float(width) - 60.f * s) size *= .95f;
     const float top = rects.empty() ? float(height) * .4f : rects.front().y;
     im.centred(menu.title(), middle, std::max(8.f * s, top - size * 1.42f - 22.f * s), size, im.look.title, 4.f * s);
@@ -595,11 +598,13 @@ void HudRenderer::drawMenu(const PlayMenu& menu, const hud::HudStyle& style, int
         const auto& item = menu.items()[i];
         const bool chosen = int(i) == menu.selected();
         im.panel(rects[i], !item.enabled ? im.look.disabled : chosen ? im.look.highlight : im.look.panel, 11.f);
-        im.centred(item.label, rects[i].x + rects[i].w * .5f, rects[i].y + (rects[i].h - 24.f * 1.42f * s) * .5f - 1.f * s, 24.f * s, item.enabled ? im.look.text : im.look.disabledText);
+        float letters = 24.f * s; // shrinks until it fits its item
+        while (letters > 10.f * s && im.font.textWidth(item.label, letters) > rects[i].w - 14.f * s) letters *= .95f;
+        im.centred(item.label, rects[i].x + rects[i].w * .5f, rects[i].y + (rects[i].h - letters * 1.42f) * .5f - 1.f * s, letters, item.enabled ? im.look.text : im.look.disabledText);
     }
     float y = rects.empty() ? top : rects.back().y + rects.back().h + 14.f * s;
     if (!menu.notice().empty()) im.centred(menu.notice(), middle, y, 16.f * s, im.look.light, 1.6f * s);
-    std::vector<std::string> lines{menu.onGraphicsPage() ? text("engine.hint.switches") : title ? text("engine.hint.title") : text("engine.hint.pause")};
+    std::vector<std::string> lines{menu.assigning() >= 0 ? text("engine.hint.waiting") : menu.onControlsPage() ? text("engine.hint.controls") : menu.onGraphicsPage() ? text("engine.hint.switches") : title ? text("engine.hint.title") : text("engine.hint.pause")};
     if (title) for (auto& credit : menu.credits()) lines.push_back(std::move(credit));
     y = float(height) - 8.f * s - 15.5f * s * float(lines.size());
     for (const auto& line : lines) { im.centred(line, middle, y, 10.5f * s, im.look.light, 1.f * s); y += 15.5f * s; }
