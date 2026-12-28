@@ -205,6 +205,30 @@ int main() {
     CHECK(particles.createdCount()==2 && particles.idleCount()==2 &&
           functions().glGetError()==GL_NO_ERROR);
 
+    // A static path uses the current pool position, preserves depth and vanishes
+    // immediately on stop. No particle allocation is needed.
+    EffectDefinition ribbonRecipe;
+    ribbonRecipe.name = "Beam";
+    ribbonRecipe.duration = 2;
+    EffectLayer ribbonLayer;
+    ribbonLayer.id = "beam"; ribbonLayer.kind = EffectLayerKind::Trail;
+    ribbonLayer.end = 2; ribbonLayer.color = {0.1,1,1,1};
+    ribbonLayer.ribbon = EffectRibbon{{{-1,0,0},{0,.8,0},{1,0,0}}, .35, EffectBlend::Alpha};
+    ribbonRecipe.layers = {ribbonLayer};
+    CHECK(effects.registerRecipe("beam", ribbonRecipe, error) &&
+          effects.start("beam", {0,1,0}, first, error));
+    drawOpaque();
+    const auto ribbonDepth=readDepth();
+    CHECK(particles.draw(camera,aspect,&effects)==1);
+    const auto ribbonFrame=readColor();
+    CHECK(changedPixels(baseline,ribbonFrame)>100 && readDepth()==ribbonDepth);
+    CHECK(effects.move(first,{0,1.5f,0}));
+    drawOpaque();
+    CHECK(particles.draw(camera,aspect,&effects)==1 && changedPixels(ribbonFrame,readColor())>100);
+    CHECK(effects.stop(first));
+    drawOpaque();
+    CHECK(particles.draw(camera,aspect,&effects)==0 && readColor()==baseline);
+
     // A logical pool can exceed the visual budget without exceeding allocations.
     std::array<EffectHandle, EffectParticleRenderer::maxSystems + 1> handles;
     for (auto& handle : handles) CHECK(effects.start("embers", {}, handle, error));

@@ -1,4 +1,4 @@
-# Visuelle Effekt-Assets (VFX-A bis C.3.1)
+# Visuelle Effekt-Assets (VFX-A bis C.5.3)
 
 **Partikel und Licht werden in der gemeinsamen Forward-Laufzeit dargestellt; der grafische Baukasten und die Live-Vorschau sind verfügbar.**
 Ein Effekt ist ein genreunabhängiges Rezept, das die Play-Ansicht und die
@@ -15,7 +15,7 @@ stabilen Asset-ID registriert. Sie erscheint beim Kategorisieren als
 
 Der folgende eigene Entwurf kombiniert eine Aufladung, eine Spur, Licht
 und Funken beim Einschlag. Die Partikel- und Lichtfenster werden bereits
-gerendert; der Trail bleibt bis zum späteren Adapter deklarativ.
+gerendert; ein Trail ohne optionale Ribbon-Daten bleibt deklarativ. Mit `ribbon` wird ein statischer lokaler Pfad sichtbar.
 
 ```json
 {
@@ -25,7 +25,8 @@ gerendert; der Trail bleibt bis zum späteren Adapter deklarativ.
   "layers": [
     {"id":"charge","kind":"particles","start":0,"end":0.8,
      "color":[0.4,0.2,1,1],"intensity":2},
-    {"id":"trail","kind":"trail","start":0.8,"end":1.5},
+    {"id":"trail","kind":"trail","start":0.8,"end":1.5,
+     "ribbon":{"points":[[0,0,0],[0,1,1],[0,1,2]],"width":0.15,"blend":"additive"}},
     {"id":"flash","kind":"light","start":1.5,"end":1.75,"intensity":5},
     {"id":"sparks","kind":"particles","start":1.5,"end":3,"size":2}
   ]
@@ -550,3 +551,18 @@ Die GUI sendet ausschließlich den bestehenden validierten Rezept-Patch,
 bewahrt unveränderte genaue Zahlen und nutzt Historie, Vorschau und Save.
 Die normale Rate bleibt unabhängig.
 Siehe [Tutorial 45](../tutorials/45-spawn-bursts.md).
+
+
+### Statische Ribbon-Pfade (VFX-C.5.3)
+
+Optionales `ribbon` nur auf `trail`: 2–128 lokale XYZ-Punkte, Komponenten
+−1000..1000, mindestens zwei unterschiedliche Float-Positionen, volle Breite
+0,001..10 (Standard 0,1), Blend `alpha` (Standard) oder `additive`.
+Die gemeinsame Schichtgröße multipliziert die Breite, nicht die Koordinaten;
+RGBA und auf 0..1 begrenztes Alpha × Intensität bestimmen Farbe/Deckkraft.
+Jeder Frame liest die aktuelle Position des aktiven Effekts aus dem Pool.
+Bis zu 64 Pfade werden in Slot-/Schichtreihenfolge gezeichnet; außerhalb der
+Graphics-Weltgrenze (±1e6) liegende Pfade werden ausgelassen. Kein
+Verlaufsspeicher, keine Texturen oder automatische Transparenzsortierung.
+Ein Trail ohne Ribbon bleibt für alte Dokumente gültig und unsichtbar.
+Siehe [Tutorial 46](../tutorials/46-ribbon-pfade.md).

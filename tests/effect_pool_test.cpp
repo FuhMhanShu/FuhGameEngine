@@ -445,6 +445,47 @@ void unavailableRendererChecks() {
     renderer.clear();
 }
 
+void ribbonChecks() {
+    EffectPool pool;
+    EffectDefinition definition;
+    definition.name = "Ribbon";
+    definition.duration = 2;
+    definition.loop = true;
+    EffectLayer layer;
+    layer.id = "beam"; layer.kind = EffectLayerKind::Trail;
+    layer.start = .5; layer.end = 1.5;
+    layer.intensity = .5; layer.size = 2; layer.color = {0,1,1,.5};
+    layer.ribbon = EffectRibbon{{{0,0,0},{1,1,0}}, .25, EffectBlend::Alpha};
+    definition.layers = {layer};
+    std::string error;
+    EffectHandle first;
+    CHECK(pool.registerRecipe("beam", definition, error) && pool.start("beam", {2,3,4}, first,error));
+    CHECK(gatherEffectRibbons(pool).empty());
+    CHECK(pool.advance(.5));
+    const auto paths = gatherEffectRibbons(pool);
+    CHECK(paths.size()==1);
+    if (paths.size()==1) {
+        const auto description=paths[0].draw();
+        CHECK(description.count==2 && description.points==paths[0].points.data());
+        CHECK(description.points[1].position.x==3 && description.points[1].position.y==4 &&
+              description.points[1].position.z==4 && description.points[0].width==.5f &&
+              description.points[0].color.w==.25f);
+        CHECK(pool.move(first, {5,6,7}));
+        const auto moved=gatherEffectRibbons(pool);
+        CHECK(moved.size()==1 && moved[0].points[0].position.x==5 && paths[0].points[0].position.x==2);
+    }
+    CHECK(pool.advance(1) && gatherEffectRibbons(pool).empty());
+    CHECK(pool.advance(1) && gatherEffectRibbons(pool).size()==1);
+    CHECK(pool.stop(first) && gatherEffectRibbons(pool).empty());
+    for (std::size_t n=0; n<65; ++n) {
+        EffectHandle handle;
+        CHECK(pool.start("beam", {}, handle, error));
+    }
+    CHECK(pool.advance(.5) && gatherEffectRibbons(pool).size()==64);
+    pool.clear();
+    CHECK(gatherEffectRibbons(pool).empty());
+}
+
 void catalogChecks() {
     const auto root = fs::temp_directory_path() / ("fuhgame-effect-pool-" + std::to_string(std::random_device{}()));
     std::error_code ec;
@@ -478,6 +519,7 @@ int main() {
     sizeOverLifeChecks();
     spawnBurstChecks();
     catalogChecks();
+    ribbonChecks();
     unavailableRendererChecks();
     if (failures) std::fprintf(stderr, "%d check(s) failed\n", failures);
     else std::puts("effect pool: instances, events, reuse, loop budget, catalog and graphics descriptors passed");

@@ -273,9 +273,71 @@ void writeBursts(Json& output, const std::vector<EffectSpawnBurst>& bursts) {
     output.obj["bursts"] = std::move(keys);
 }
 
+bool readRibbon(const Json& value, EffectLayer& layer, const std::string& context, std::string& error) {
+    if (!value.contains("ribbon")) return true;
+    const auto& ribbon = value.at("ribbon");
+    if (layer.kind != EffectLayerKind::Trail || !knownFields(ribbon, {"points", "width", "blend"}, context + ".ribbon", error))
+        return fail(error, context + ": ribbon is only valid on trail layers");
+    const auto& points = ribbon.at("points");
+    if (!points.isArray() || points.arr.size() < 2 || points.arr.size() > EffectRibbon::maxPoints)
+        return fail(error, context + ": ribbon needs 2..128 points");
+    EffectRibbon result;
+    for (const auto& point : points.arr) {
+        if (!point.isArray() || point.arr.size() != 3 ||
+            !point[0].isNumber() || !point[1].isNumber() || !point[2].isNumber())
+            return fail(error, context + ": ribbon point must be [x,y,z]");
+        result.points.push_back({point[0].number, point[1].number, point[2].number});
+    }
+    if (!readNumber(ribbon, "width", result.width, false, context + ".ribbon", error)) return false;
+    if (ribbon.contains("blend")) {
+        const auto& blend = ribbon.at("blend");
+        if (!blend.isString() || (blend.str != "alpha" && blend.str != "additive"))
+            return fail(error, context + ": ribbon blend must be alpha or additive");
+        result.blend = blend.str == "alpha" ? EffectBlend::Alpha : EffectBlend::Additive;
+    }
+    layer.ribbon = std::move(result);
+    return true;
+}
+
+bool validateRibbon(const EffectLayer& layer, const std::string& context, std::string& error) {
+    if (!layer.ribbon) return true;
+    const auto& ribbon = *layer.ribbon;
+    if (layer.kind != EffectLayerKind::Trail || ribbon.points.size() < 2 ||
+        ribbon.points.size() > EffectRibbon::maxPoints || !inRange(ribbon.width, .001, 10) ||
+        (ribbon.blend != EffectBlend::Alpha && ribbon.blend != EffectBlend::Additive))
+        return fail(error, context + ": invalid ribbon kind, point count, width or blend");
+    // Reject a local path without two distinct float-representable positions.
+    bool distinct = false;
+    for (const auto& point : ribbon.points) {
+        double squared = 0;
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            if (!inRange(point[axis], -1000, 1000))
+                return fail(error, context + ": ribbon coordinates must be -1000..1000");
+            const double delta = double(float(point[axis])) - float(ribbon.points.front()[axis]);
+            squared += delta * delta;
+        }
+        distinct |= squared >= 1e-10;
+    }
+    if (!distinct) return fail(error, context + ": ribbon needs distinct points");
+    return true;
+}
+
+void writeRibbon(Json& output, const EffectRibbon& ribbon) {
+    auto value = objectValue(), points = arrayValue();
+    for (const auto& point : ribbon.points) {
+        auto coordinates = arrayValue();
+        for (double component : point) coordinates.arr.push_back(numberValue(component));
+        points.arr.push_back(std::move(coordinates));
+    }
+    value.obj["points"] = std::move(points);
+    value.obj["width"] = numberValue(ribbon.width);
+    value.obj["blend"] = stringValue(ribbon.blend == EffectBlend::Alpha ? "alpha" : "additive");
+    output.obj["ribbon"] = std::move(value);
+}
+
 bool readLayer(const Json& value, EffectLayer& layer, std::string& error) {
     const std::string context = "Effect layer";
-    if (!knownFields(value, {"id", "kind", "start", "end", "asset", "intensity", "size", "color", "emitter", "intensityCurve", "emissionCurve", "sizeOverLife", "alphaOverLife", "colorOverLife", "bursts"},
+    if (!knownFields(value, {"id", "kind", "start", "end", "asset", "intensity", "size", "color", "emitter", "intensityCurve", "emissionCurve", "sizeOverLife", "alphaOverLife", "colorOverLife", "bursts", "ribbon"},
                      context, error)) return false;
     if (!value.at("id").isString() || !value.at("kind").isString())
         return fail(error, context + ": id and kind must be strings");
@@ -318,7 +380,7 @@ bool readLayer(const Json& value, EffectLayer& layer, std::string& error) {
            readCurve(value, "alphaOverLife", layer.kind == EffectLayerKind::Particles,
                      layer.alphaOverLife, description, error) &&
            readColorCurve(value, layer, description, error) &&
-           readBursts(value, layer, description, error);
+           readBursts(value, layer, description, error) && readRibbon(value, layer, description, error);
 }
 
 Json layerJson(const EffectLayer& layer) {
@@ -342,6 +404,7 @@ Json layerJson(const EffectLayer& layer) {
     writeCurve(output, "alphaOverLife", layer.alphaOverLife);
     writeColorCurve(output, layer.colorOverLife);
     writeBursts(output, layer.bursts);
+    if (layer.ribbon) writeRibbon(output, *layer.ribbon);
     return output;
 }
 
@@ -543,7 +606,7 @@ bool validateEffectDefinition(const EffectDefinition& effect, std::string& error
             return fail(error, context + ": colorOverLife is only valid for particle layers");
         if (!validParticleColorCurve(layer.colorOverLife))
             return fail(error, context + ": colorOverLife needs 2..16 float-safe progress keys and RGB factors in 0..1");
-        if (!validateBursts(layer, context, error)) return false;
+        if (!validateBursts(layer, context, error) || !validateRibbon(layer, context, error)) return false;
     }
     error.clear();
     return true;

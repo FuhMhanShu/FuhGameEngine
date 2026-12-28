@@ -77,6 +77,17 @@ struct EffectSpawnBurst {
     }
 };
 
+/// Static, untextured camera-facing path in local world units; two points form a beam.
+struct EffectRibbon {
+    static constexpr std::size_t maxPoints = 128;
+    std::vector<std::array<double, 3>> points;
+    double width = 0.1; ///< Full width before the common size multiplier.
+    EffectBlend blend = EffectBlend::Alpha;
+    bool operator==(const EffectRibbon& other) const noexcept {
+        return points == other.points && width == other.width && blend == other.blend;
+    }
+};
+
 /// A single timed layer with common and kind-specific authoring properties.
 struct EffectLayer {
     static constexpr std::size_t maxCurveKeys = 16;
@@ -107,6 +118,7 @@ struct EffectLayer {
     std::vector<EffectColorCurveKey> colorOverLife{};
     /// One-shot births per cycle; independent of continuous emission and intensity.
     std::vector<EffectSpawnBurst> bursts{};
+    std::optional<EffectRibbon> ribbon{}; ///< Static trail/beam; absent preserves legacy metadata-only trail.
 
     bool operator==(const EffectLayer& other) const noexcept {
         return id == other.id && kind == other.kind && start == other.start &&
@@ -115,7 +127,7 @@ struct EffectLayer {
                emitter == other.emitter && intensityCurve == other.intensityCurve &&
                emissionCurve == other.emissionCurve && sizeOverLife == other.sizeOverLife &&
                alphaOverLife == other.alphaOverLife && colorOverLife == other.colorOverLife &&
-               bursts == other.bursts;
+               bursts == other.bursts && ribbon == other.ribbon;
     }
 };
 

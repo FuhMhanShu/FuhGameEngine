@@ -1,0 +1,36 @@
+# 46 – Statische Pfade und Strahlen
+
+Ein Strahl braucht zwei Punkte; drei oder mehr beschreiben einen gebogenen
+Pfad. Alle Punkte liegen relativ zum Effektursprung. Dieselbe Rezeptdatei
+funktioniert im Editor, in der Live-Vorschau und im Standard-/High-Player.
+
+1. Registriertes Rezept mit `effect_open` auswählen.
+2. Mit `effect_replace` einen Entwurf mit einer Trail-Schicht anlegen, z. B.:
+
+```json
+{"definition":{"formatVersion":1,"name":"Energiespur","duration":3,
+ "layers":[{"id":"beam","kind":"trail","start":0.5,"end":2,
+ "color":[0.1,1,1,1],"ribbon":{"points":[[-1,0.6,0],[0,1.6,0],[1,0.6,0]],
+ "width":0.35,"blend":"alpha"}}]}}
+```
+
+3. Mit `effect_preview_start`, Pause und Zeitachse bei 0,25 s und 1 s
+   vergleichen. Nur im halboffenen Schichtfenster ist der Pfad aktiv.
+4. Über `effect_patch_layer` mit `changes.ribbon` die vollständige
+   Pfadbeschreibung ersetzen, mit `null` entfernen. Undo/Redo und explizites
+   Speichern funktionieren wie bei anderen Schichten.
+
+Maximal 128 Punkte je Pfad, 64 Pfade je Frame. Breite und Farbe sind
+Weltmaß bzw. RGBA; `size` skaliert die Breite, `intensity` die Deckkraft.
+`additive` eignet sich für einen leuchtenden Strahl, `alpha` für eine
+durchscheinende Spur. Der Renderer verdeckt den Pfad hinter opaker Geometrie;
+High verwendet den bestehenden HDR-Transparentpass vor Bloom.
+
+Der Pfad bewegt sich mit dem Effektursprung, speichert aber keine zurückgelegte
+Strecke. Automatische Trail-Historie, grafische Punktliste, Texturen und
+Transparenzsortierung folgen separat. Die Beispielwerte sind frei änderbar.
+Legacy-Trail-Schichten ohne `ribbon` bleiben gültig und unsichtbar.
+
+Die CI-Smokes prüfen Vorschau, deterministischen Zeitsprung, History,
+gespeicherten Standard-/High-Player und unveränderte Level-/Manifestdateien.
+Originalaufnahmen werden nach erfolgreicher CI ergänzt.

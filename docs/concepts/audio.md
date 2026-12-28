@@ -72,6 +72,7 @@ Beispiele aus anderen Spielen: ein Rennspiel wechselt `Music` in der letzten Run
 
 - **Gehört wird** zwischen dem Blickpunkt der Strategiekamera und ihr selbst: Heranzoomen macht lauter. Links und rechts folgen der Blickrichtung. Ohne Strategiekamera hört die Figur.
 - **Musik** als OGG wird beim Spielen dekodiert (`audio::MusicStream`), sie belegt nur die Größe ihrer Datei. Musik als WAV oder Rezept und alle Klänge liegen ganz im Speicher.
+- **Klänge** hält die Engine mit 16 Bit je Abtastwert (`audio::StoredSound`): Eine Minute Mono mit 44,1 kHz braucht 5,3 MB, Stereo das Doppelte. Bezogen wird auf den lautesten Wert des Klangs, darum bleiben auch leise Klänge sauber. `AudioEngine::soundBytes()` nennt die Summe.
 - **In Dungeons** bekommen Geräusche und Stimmen etwas Hall.
 - **Lautstärke:** Das Menü zeigt „Musik“ und „Klänge“ (links/rechts oder Klick). Die Wahl steht in `sound.cfg` neben den Spielständen.
 - **Höchstens 48 Stimmen**, die leisesten weichen. Zu laute Spitzen werden gebogen statt abgeschnitten.

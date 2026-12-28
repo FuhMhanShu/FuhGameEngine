@@ -118,8 +118,22 @@ std::vector<const particles::ParticleSystem*> EffectParticleRenderer::systems(co
     return systems;
 }
 
-std::size_t EffectParticleRenderer::draw(const fuhgl::Camera& camera, float aspect) const {
-    return particles::drawForwardParticles(camera, aspect, systems(camera));
+std::size_t EffectParticleRenderer::draw(const fuhgl::Camera& camera, float aspect, const EffectPool* pool) const {
+    auto drawn = particles::drawForwardParticles(camera, aspect, systems(camera));
+    if (!pool || ribbonCreateFailed_) return drawn;
+    const auto paths = gatherEffectRibbons(*pool);
+    if (paths.empty()) return drawn;
+    if (!ribbons_) {
+        auto renderer = std::make_unique<fuhglgraphics::render::RibbonRenderer>();
+        if (!renderer->create()) {
+            ribbonCreateFailed_ = true;
+            return drawn;
+        }
+        ribbons_ = std::move(renderer);
+    }
+    for (const auto& path : paths)
+        if (ribbons_->draw(camera, aspect, path.points.data(), path.count, path.blend)) ++drawn;
+    return drawn;
 }
 
 std::size_t EffectParticleRenderer::readyCount() const noexcept {
@@ -147,6 +161,8 @@ std::size_t EffectParticleRenderer::failedCount() const noexcept {
 }
 
 void EffectParticleRenderer::clear() noexcept {
+    ribbons_.reset();
+    ribbonCreateFailed_ = false;
     for (auto& resource : resources_) resource = {};
     pendingCount_ = 0;
     createdCount_ = 0;

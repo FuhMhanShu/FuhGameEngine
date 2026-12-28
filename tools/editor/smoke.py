@@ -804,6 +804,46 @@ assert (burst_ui_project / "levels/workshop.json").read_bytes() == vfx_authored
 assert (vfx_project / "effects/embers.vfx.json").read_bytes() == burst_ui_original
 print("VFX native burst list: insertion, edit, invalid count, removal, history, save/reopen and matching Player pixels passed")
 
+# C.5.3: author a static trail/beam through the common draft, with no
+# particle/light layers to mask the ribbon's contribution to the framebuffer.
+ribbon_project = destination / "vfx-ribbon-demo"
+if ribbon_project.exists():
+    shutil.rmtree(ribbon_project)
+shutil.copytree(vfx_project, ribbon_project)
+ribbon_file = ribbon_project / "effects/embers.vfx.json"
+ribbon_original = ribbon_file.read_bytes()
+ribbon_manifest = (ribbon_project / "project.json").read_bytes()
+ribbon_definition = {"formatVersion":1,"name":"Ribbon","duration":3,"layers":[
+    {"id":"beam","kind":"trail","start":0.5,"end":2,"color":[0.1,1,1,1],
+     "ribbon":{"points":[[-1,0.6,0],[0,1.6,0],[1,0.6,0]],"width":0.35,"blend":"alpha"}}]}
+ribbon_setup = ['effect_open {"asset":"embers"}',
+                "effect_replace " + json.dumps({"definition":ribbon_definition})]
+ribbon_preview = ribbon_setup + ['effect_preview_start','effect_preview_pause {"paused":true}']
+ribbon_quiet = capture("vfx-ribbon-quiet", ribbon_preview + ['effect_preview_step {"ticks":15}'],
+    phase_page, expect="OK effect_replace", folder=ribbon_project, size=(1120,1000), minimum_shades=8)
+ribbon_peak = capture("vfx-ribbon-peak", ribbon_preview + ['effect_preview_step {"ticks":60}'],
+    phase_page, expect="OK effect_replace", folder=ribbon_project, size=(1120,1000))
+assert sum(a != b for a,b in zip(ribbon_quiet,ribbon_peak)) > 300, "Ribbon did not change preview pixels"
+ribbon_replay = capture("vfx-ribbon-replay", ribbon_preview + ['effect_preview_step {"ticks":150}'],
+    phase_page + ["--effect-time","seek","1","--click","Springen (s)"],
+    expect="OK effect_preview_seek", folder=ribbon_project, size=(1120,1000))
+assert ribbon_replay == ribbon_peak, "Ribbon seek did not reproduce the same picture"
+assert ribbon_file.read_bytes() == ribbon_original
+capture("vfx-ribbon-save", ribbon_setup + ['effect_undo','effect_redo','effect_save'],
+    phase_page, expect=("OK effect_undo","OK effect_redo","OK effect_save"), folder=ribbon_project, size=(1120,1000))
+assert json.loads(ribbon_file.read_bytes()) == ribbon_definition
+for quality in ("standard","high"):
+    settings = ["--quality",quality,"--ticks","60"]
+    ribbon_off, off_log = capture_player("vfx-ribbon-"+quality+"-off", settings, ribbon_project)
+    ribbon_on, on_log = capture_player("vfx-ribbon-"+quality, settings +
+        ["--effect","embers","-1.6","0.55","-5"], ribbon_project)
+    assert "High quality not available" not in on_log and "High quality not available" not in off_log
+    assert len(ribbon_on)==len(ribbon_off) and sum(a != b for a,b in zip(ribbon_on,ribbon_off))>300, quality
+assert (ribbon_project / "project.json").read_bytes() == ribbon_manifest
+assert (ribbon_project / "levels/workshop.json").read_bytes() == vfx_authored
+assert (vfx_project / "effects/embers.vfx.json").read_bytes() == ribbon_original
+print("VFX ribbon: timed preview, replay, history, saved standard/high Player pixels and isolation passed")
+
 vfx_specialized = capture("vfx-emitter-editor",
                           ['game_play',
                            'game_effect_start {"asset":"campfire","position":[-1.6,0.55,-5]}',

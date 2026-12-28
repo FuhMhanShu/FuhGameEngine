@@ -59,4 +59,6 @@
 | **Emissionskurve** | Eine Kurve, die regelt, wie viele neue Partikel zu einer Zeit hinzukommen. Im Effekte-Reiter per Emissionskurvenseite und Vorlage **Ansteigen** oder mit eigenen Zeit-/Ratenpunkten bearbeitbar. Bereits lebende Funken bleiben bis zum Ende ihrer Lebensdauer erhalten ([Tutorial 41](41-emissionskurven.md)). |
 | **Spawn-Burst** | Einmalig viele neue Partikel zu einem Zeitpunkt, auch bei einer kontinuierlichen Rate von null; als Zeit und Anzahl in der Burst-Liste bearbeitbar ([Tutorial 45](45-spawn-bursts.md)). |
 
+| **Ribbon / Strahl** | Kamerazugewandter Streifen entlang einer Punktliste. Zwei Punkte bilden einen Strahl, mehrere einen gebogenen Pfad ([Tutorial 46](46-ribbon-pfade.md)). |
+
 **Zurück zur Übersicht:** [Alle Tutorials](../README.md)
