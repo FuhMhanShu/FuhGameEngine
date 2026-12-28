@@ -100,4 +100,32 @@ GraphicsOption fullscreenOption(bool on) { return {fullscreen, "engine.graphics.
 bool wantsSimpleGraphics(const std::filesystem::path& folder) { return keptOn(folder, simple); }
 bool wantsFullscreen(const std::filesystem::path& folder) { return keptOn(folder, fullscreen); }
 
+GraphicsOptions comfortOptions() {
+    return {{"textsize", "engine.comfort.textsize", true, {"100", "115", "130"}, 0, "", "engine.comfort.textsize.help"},
+            {"clearcolours", "engine.comfort.colours", false, {}, 0, "", "engine.comfort.colours.help"},
+            {"flashes", "engine.comfort.flashes", true, {}, 0, "", "engine.comfort.flashes.help"}};
+}
+
+void loadComfort(const std::filesystem::path& folder, GraphicsOptions& options) {
+    const auto kept = read(folder / "comfort.cfg");
+    for (auto& option : options)
+        if (const auto found = kept.find(option.id); found == kept.end()) continue;
+        else if (!option.choices.empty()) choose(option, found->second);
+        else if (found->second == "on" || found->second == "off") option.on = found->second == "on";
+}
+
+bool saveComfort(const std::filesystem::path& folder, const GraphicsOptions& options) {
+    std::error_code code;
+    std::filesystem::create_directories(folder, code);
+    std::ofstream file(folder / "comfort.cfg", std::ios::trunc);
+    for (const auto& option : options) file << option.id << ' ' << (!option.choices.empty() ? option.choices[std::size_t(option.chosen)] : option.on ? "on" : "off") << '\n';
+    return bool(file);
+}
+
+float shareOf(const GraphicsOptions& options, const std::string& id) {
+    for (const auto& option : options)
+        if (option.id == id && option.chosen < int(option.choices.size())) return float(std::atoi(option.choices[std::size_t(option.chosen)].c_str())) / 100.f;
+    return 1.f;
+}
+
 } // namespace fuhgame::runtime

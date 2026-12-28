@@ -1,4 +1,5 @@
 #include <fuhgame/project/native_modules.hpp>
+#include <fuhgame/hud/comfort.hpp>
 #include "document_validation.hpp"
 
 #include <algorithm>
@@ -165,6 +166,7 @@ bool NativeModuleRun::refresh(const entity::Registry& registry, std::string& err
             return detail::fail(error, "Native HUD failed");
         }
     }
+    if (drawn) drawn->style = hud::comfortable(std::move(drawn->style));
     hud_ = std::move(drawn);
     lines_ = std::move(candidate);
     return true;

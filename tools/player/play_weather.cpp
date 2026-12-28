@@ -1,5 +1,7 @@
 #include "play_weather.hpp"
 
+#include <fuhgame/hud/comfort.hpp>
+
 #include <fuhglgraphics/procedural/terrain_palette.hpp>
 
 #include <algorithm>
@@ -60,9 +62,20 @@ bool PlayWeather::update(float seconds, const runtime::Daylight& light, Vec3 vie
     seconds_ += seconds;
     auto p = params(light);
     p.wetness = system_.params().wetness; // dries slowly, update() moves it
+    const bool dark = !hud::comfort().flashes; // then nothing strikes for the eyes, only for the ears
+    if (dark) p.stormIntensity = 0.f;
     system_.setParams(p);
     system_.setTimeOfDay(hour(light));
     system_.update(seconds);
+    if (dark) {
+        if (entry_) entry_->mesh = nullptr;
+        flashing_ = false;
+        if (light.storm <= 0.f || seconds_ < rumble_) return false;
+        ++strikes_;
+        distance_ = 700.f + 700.f * hash(int(strikes_), 9);
+        rumble_ = seconds_ + 7.f + 6.f * hash(int(strikes_), 3);
+        return true;
+    }
     const bool now = flash() > 0.05f, strike = now && !flashing_;
     flashing_ = now;
     if (strike) {

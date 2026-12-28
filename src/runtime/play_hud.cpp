@@ -39,7 +39,7 @@ float creditLine(const PlayMenu& menu, float s) {
     small.scale = 2.f * s;
     return small.lineHeight() + (menu.credits().size() > 5 ? 2.f : 6.f) * s;
 }
-bool onList(const PlayMenu& menu) { return menu.onGraphicsPage() || menu.onControlsPage(); }
+bool onList(const PlayMenu& menu) { return menu.onOptions(); }
 /// A long page: the starts of a mode stand in two columns between the first and the last item, the switches of the
 /// graphics page and the controls above the last one, more than 24 in three columns.
 bool twoColumns(const PlayMenu& menu) { return (menu.screen() == MenuScreen::Title || onList(menu)) && menu.items().size() > 12; }
@@ -217,11 +217,11 @@ void PlayHud::drawMenu(const PlayMenu& menu, int width, int height, float scale)
     ui::Font small;
     small.scale = 2.f * s;
     float y = rects.empty() ? m.top : rects.back().y + rects.back().h + 18.f * s;
-    if (!menu.notice().empty()) {
-        const auto size = small.measure(menu.notice());
-        batch.text(small, menu.notice(), (float(width) - size.x) * 0.5f, y, accent);
+    if (const auto notice = menu.notice().empty() ? menu.help() : menu.notice(); !notice.empty()) {
+        const auto size = small.measure(notice);
+        batch.text(small, notice, (float(width) - size.x) * 0.5f, y, accent);
     }
-    const std::string hint = menu.assigning() >= 0 ? runtime::text("engine.hint.waiting") : menu.onControlsPage() ? runtime::text("engine.hint.controls") : menu.onGraphicsPage() ? runtime::text("engine.hint.switches") : title ? runtime::text("engine.hint.title") : runtime::text("engine.hint.pause");
+    const std::string hint = menu.assigning() >= 0 ? runtime::text("engine.hint.waiting") : menu.onControlsPage() ? runtime::text("engine.hint.controls") : menu.onGraphicsPage() || menu.onComfortPage() ? runtime::text("engine.hint.switches") : menu.onOptions() ? runtime::text("engine.hint.page") : title ? runtime::text("engine.hint.title") : runtime::text("engine.hint.pause");
     const auto credits = menu.credits();
     const float line = creditLine(menu, s);
     y = float(height) - 14.f * s - line * float(title ? credits.size() + 1 : 1);

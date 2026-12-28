@@ -249,7 +249,7 @@ float keyRoom(const HudFont& font, const std::string& key) {
 
 GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, int height) {
     GameHudLayout out;
-    out.scale = std::max(0.5f, std::min(float(width) / 1100.f, float(height) / 620.f) * std::clamp(hud.style.size, 0.5f, 2.f));
+    out.scale = std::max(0.5f, std::min(float(width) / 1100.f, float(height) / 620.f) * std::clamp(hud.style.size, 0.5f, hud.board ? 1.15f : 2.f)); // a board fills the window already: larger still, and its marks would cover each other
     const float s = out.scale, wide = float(width) / s, high = float(height) / s;
     const auto put = [&](float x, float y, float w, float h) { return HudRect{x * s, y * s, w * s, h * s}; };
     const auto chip = [&](const HudStock& stock) { return 34.f + font.textWidth(numberText(stock.amount) + stock.suffix, 15.f) + 9.f; };
@@ -309,6 +309,11 @@ GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, 
         out.corner.insert(out.corner.begin(), put(x, margin + chipHeight + 7.f, w, cornerHeight));
         x -= gap;
     }
+    float cornerRow = margin + chipHeight + 7.f;
+    if (hud.clock && !out.corner.empty() && out.corner.front().x < out.clock.x + out.clock.w + gap * s) { // the clock is taller than the counters
+        cornerRow = margin + 37.f + gap;
+        for (auto& r : out.corner) r.y = cornerRow * s;
+    }
     float y = margin + chipHeight + 8.f;
     for (const auto& meter : hud.meters) {
         constexpr float w = 200.f, h = 34.f, row = 28.f;
@@ -320,7 +325,11 @@ GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, 
     }
     if (hud.guide) {
         const float w = 360.f, rows = float(std::min<std::size_t>(font.wrap(hud.guide->text, 12.f, w - 62.f).size(), 4));
-        out.guide = put((wide - w) * .5f, 58.f, w, 27.f + 15.5f * rows + (hud.guide->steps > 0 ? 11.f : 3.f));
+        // In the middle, or beside the meters where the window is narrow, and below the corner if that reaches in.
+        const float from = out.meters.empty() ? margin : margin + 200.f + gap;
+        const float left = std::max(from, std::min((wide - w) * .5f, wide - margin - w));
+        const bool under = !out.corner.empty() && out.corner.front().x / s < left + w + gap;
+        out.guide = put(left, under ? cornerRow + cornerHeight + gap : 58.f, w, 27.f + 15.5f * rows + (hud.guide->steps > 0 ? 11.f : 3.f));
     }
     const float top = high - margin - bottomHeight;
     x = margin + 6.f;
