@@ -9,6 +9,7 @@
 #include <fuhglgraphics/procedural/detail_materials.hpp>
 #include <fuhglgraphics/procedural/grass.hpp>
 #include <fuhglgraphics/procedural/street_materials.hpp>
+#include <fuhglgraphics/procedural/wildflowers.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -247,8 +248,9 @@ LivingLandscape::LivingLandscape(const procedural::GeneratedWorld& world, const 
             if (fill(grass_.back(), layer.tuft, at, 1.5f, true)) grassShown_ += at.size();
             else grass_.pop_back();
         }
-        for (auto& layer : grass_) list_.push_back(&layer.batch);
     }
+    if (settings.flowers > 0) plantFlowers(settings, parent, high, places);
+    for (auto& layer : grass_) list_.push_back(&layer.batch);
     if (high) {
         // Woods on the hills around the map: a few of the map's own trees, far away and without shadows.
         std::map<int, std::vector<Mat4>> woods;
@@ -302,9 +304,59 @@ LivingLandscape::LivingLandscape(const procedural::GeneratedWorld& world, const 
     glow_->emissive = {2.2f, 2.6f, 0.7f};
 }
 
-bool LivingLandscape::fill(Batch& batch, const fuhgl::render::MeshData& mesh, const std::vector<Mat4>& at, float bend, bool grass) {
+/// Wild flowers: instanced in the wind with "high", otherwise fewer of them, joined to tiles.
+void LivingLandscape::plantFlowers(const project::LevelLandscape& settings, fuhglgraphics::scene::Node& parent, bool high, const std::vector<Vec3>& places) {
+    procedural::WildflowerParams params;
+    params.seed = world_.seed + 7u;
+    params.maxClumps = high ? settings.flowers : settings.flowers / 3;
+    const auto farmed = project::farmedPlaces(settings);
+    const float clear = std::max(1.5f, float(settings.clearRadius) * 0.35f);
+    std::map<std::pair<int, int>, fuhgl::render::MeshData> tiles;
+    for (auto& layer : procedural::scatterWildflowers(world_, params)) {
+        auto& at = layer.transforms;
+        at.erase(std::remove_if(at.begin(), at.end(), [&](const Mat4& m) {
+            const auto close = [&](float radius) { return [&m, radius](const Vec3& p) { return std::hypot(m.m[12] - p.x, m.m[14] - p.z) < radius; }; };
+            return std::any_of(farmed.begin(), farmed.end(), close(3.8f)) || std::any_of(places.begin(), places.end(), close(clear));
+        }), at.end());
+        if (at.empty()) continue;
+        flowersShown_ += at.size();
+        const auto far = procedural::makeWildflowers(layer.kind, world_.seed, false);
+        if (high) {
+            const auto near = procedural::makeWildflowers(layer.kind, world_.seed);
+            grass_.emplace_back();
+            if (!fill(grass_.back(), near, at, 1.2f, true, &far)) grass_.pop_back();
+            continue;
+        }
+        constexpr std::size_t step = fuhgl::render::MeshData::kFloatsPerVertex;
+        for (const auto& m : at) {
+            auto& tile = tiles[{int(std::floor(m.m[12] / 48.f)), int(std::floor(m.m[14] / 48.f))}];
+            const auto first = unsigned(tile.vertexCount());
+            for (std::size_t v = 0; v + step <= far.vertices.size(); v += step) {
+                const float* f = &far.vertices[v];
+                for (const float value : {m.m[0] * f[0] + m.m[4] * f[1] + m.m[8] * f[2] + m.m[12], m.m[1] * f[0] + m.m[5] * f[1] + m.m[9] * f[2] + m.m[13], m.m[2] * f[0] + m.m[6] * f[1] + m.m[10] * f[2] + m.m[14],
+                                          0.f, 1.f, 0.f, f[6], f[7], f[8], 0.f, 0.f}) tile.vertices.push_back(value);
+            }
+            for (const auto i : far.indices) tile.indices.push_back(first + i);
+        }
+    }
+    for (const auto& [key, data] : tiles) {
+        flowerTiles_.emplace_back();
+        flowerTiles_.back().setMeshData(data);
+        auto& entry = parent.createChild("wildflowers").attach<fuhglgraphics::scene::MeshComponent>().addMesh(&flowerTiles_.back());
+        entry.castShadow = false;
+        entry.roughness = 0.9f;
+        entry.subsurface = 0.03f; // no ink around single petals
+    }
+}
+
+bool LivingLandscape::fill(Batch& batch, const fuhgl::render::MeshData& mesh, const std::vector<Mat4>& at, float bend, bool grass, const fuhgl::render::MeshData* far) {
     if (batch.capacity < int(at.size())) {
-        if (batch.capacity == 0 && grass) {
+        if (batch.capacity == 0 && far != nullptr) {
+            std::vector<fuhgl::render::Mesh> levels(2);
+            levels[0].setMeshData(mesh);
+            levels[1].setMeshData(*far);
+            if (!batch.lod.create(std::move(levels), {30.f})) return false;
+        } else if (batch.capacity == 0 && grass) {
             batch.lod = fuhgl::render::makeLodMesh(mesh, 2, 0.4f);
             batch.lod.setDistances({35.f});
         } else if (batch.capacity == 0) {
@@ -398,7 +450,7 @@ std::string LivingLandscape::report() {
     for (const auto& flock : flocks_) animals += flock->entityCount();
     for (auto* batch : list_) pictures += batch->visibleImpostors();
     return "Landscape: " + std::to_string(plantsShown_) + " instanced plants in " + std::to_string(prototypes_.size()) +
-           " kinds, " + std::to_string(grassShown_) + " grass tufts, " + std::to_string(forestShown_) + " trees on the horizon, " + std::to_string(pictures) + " plants in view as impostors, wind " + std::to_string(breeze_.speed()) + " m/s, " + std::to_string(breeze_.whirlsSoFar()) + " leaf whirls, " + std::to_string(breeze_.pressed().size()) + " figures in the grass, " +
+           " kinds, " + std::to_string(grassShown_) + " grass tufts, " + std::to_string(flowersShown_) + " clumps of wild flowers, " + std::to_string(forestShown_) + " trees on the horizon, " + std::to_string(pictures) + " plants in view as impostors, wind " + std::to_string(breeze_.speed()) + " m/s, " + std::to_string(breeze_.whirlsSoFar()) + " leaf whirls, " + std::to_string(breeze_.pressed().size()) + " figures in the grass, " +
            std::to_string(animals) + " animals and leaves by day, " +
            std::to_string(nightLife_ ? nightLife_->entityCount() : 0) + " fireflies by night";
 }

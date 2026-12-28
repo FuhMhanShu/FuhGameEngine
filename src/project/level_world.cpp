@@ -158,6 +158,11 @@ bool generateLevelWorld(const std::filesystem::path& root, const Manifest& manif
         const float angle = static_cast<float>(landscape.windDirection) * 0.01745329f;
         params.wind.baseDir = {std::sin(angle), 0.f, std::cos(angle)};
         params.wind.baseSpeed = static_cast<float>(landscape.wind);
+        if (landscape.roadWear > 0 && params.era != procedural::Era::Modern) {
+            params.roads.wornEdge = 1.f;
+            params.roads.potholes = static_cast<float>(landscape.roadWear);
+            params.roads.bridges.rustic = true;
+        }
     }
     if (!featuresPath.empty()) {
         auto features = std::make_shared<procedural::GeoFeatures>();

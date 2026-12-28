@@ -19,6 +19,8 @@ namespace fuhgame::host {
 constexpr int pavedRoad = 0, dirtRoad = 1;
 /// Masonry of a stone bridge (its deck becomes pavedRoad); UVs in metres / `masonryTile`.
 constexpr int bridgeStone = 2;
+/// Wood of a bridge on a worn road; UVs in metres along the grain.
+constexpr int bridgeWood = 3;
 constexpr float masonryTile = 2.4f;
 /// The same for the panes of a lit window.
 constexpr int litWindow = -2;
@@ -28,7 +30,20 @@ constexpr int litWindow = -2;
 /// Colour of the drawn ground at X/Z, for what grows out of it (`world` must outlive the function).
 std::function<fuhgl::math::Vec3(float, float)> groundColour(const fuhglgraphics::procedural::GeneratedWorld& world);
 fuhgl::math::Vec3 meadowTone(const fuhgl::math::Vec3& ground);
-void prepareTownChunk(fuhglgraphics::world::ChunkData& chunk, float pavementTile, float dirtTile);
+/// `worn` (LevelLandscape::roadWear): the roads become a "worn surface" of the renderers, which needs roadTint() as the
+/// colour of the entry, the ground beside them turns to earth, and masonry is made of boulders.
+void prepareTownChunk(fuhglgraphics::world::ChunkData& chunk, float pavementTile, float dirtTile,
+                      const fuhglgraphics::procedural::GeneratedWorld* worn = nullptr);
+fuhgl::math::Vec3 roadTint(bool dirt);
+
+/// What gathers along worn roads: tufts of grass, flowers and loose stones at the edges, puddles in the holes.
+class Wayside {
+public:
+    Wayside(const fuhglgraphics::procedural::GeneratedWorld& world, fuhglgraphics::scene::Node& parent, bool high);
+
+private:
+    std::deque<fuhgl::render::Mesh> meshes_;
+};
 
 /// Joins the walls, roofs, details and panes of neighbouring houses that look alike to one mesh each:
 /// a town then takes a few hundred draw calls instead of thousands, in every pass. `cell` in metres keeps

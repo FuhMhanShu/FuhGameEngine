@@ -304,6 +304,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     std::deque<fuhgl::render::LodMesh> fields; ///< before the graph is drawn, the entries point here
     std::unique_ptr<host::LivingLandscape> living; ///< only for levels with a "landscape"
     std::unique_ptr<host::TownWater> water;        ///< the same
+    std::unique_ptr<host::Wayside> wayside;        ///< weeds, stones and puddles along old roads
     std::unique_ptr<host::PlayWeather> weather;    ///< only while a module holds a Daylight
     fuhgl::render::Mesh horizon;                   ///< hills around the map
     std::vector<host::TownLamp> torches;           ///< along the roads
@@ -455,13 +456,28 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                                 : world.era == fuhglgraphics::procedural::Era::Antique ? StreetSurface::ConcreteSlabs : StreetSurface::Fieldstones;
             // Stones larger than in reality: from the strategy camera real ones are only noise.
             const float tile = (pavement == StreetSurface::Fieldstones ? 1.6f : 2.2f) * fuhglgraphics::procedural::streetTileMeters(pavement).x;
-            look.prepare = [tile, &world](fuhglgraphics::world::ChunkData& chunk) {
-                host::prepareTownChunk(chunk, tile, 2.5f);
+            const bool worn = level.world->landscape->roadWear > 0 && pavement != StreetSurface::Asphalt;
+            look.prepare = [tile, &world, worn](fuhglgraphics::world::ChunkData& chunk) {
+                host::prepareTownChunk(chunk, tile, 2.5f, worn ? &world : nullptr);
                 host::joinHouses(chunk, world);
             };
-            look.setup = [&, pavement](scene::MeshEntry& entry, fuhglgraphics::world::ChunkMeshKind kind, int building) {
-                if (kind == fuhglgraphics::world::ChunkMeshKind::Roads)
-                    return surfaces.applyStreet(entry, int(building == host::dirtRoad ? StreetSurface::Gravel : pavement));
+            look.setup = [&, pavement, worn](scene::MeshEntry& entry, fuhglgraphics::world::ChunkMeshKind kind, int building) {
+                if (kind == fuhglgraphics::world::ChunkMeshKind::Roads) {
+                    if (!worn) return surfaces.applyStreet(entry, int(building == host::dirtRoad ? StreetSurface::Gravel : pavement));
+                    surfaces.applyStreet(entry, int(building == host::dirtRoad ? StreetSurface::TroddenEarth : pavement == StreetSurface::Fieldstones ? StreetSurface::OldFieldstones : pavement));
+                    entry.albedo = building == host::dirtRoad ? fuhgl::math::Vec3{.74f, .73f, .70f} : host::roadTint(false);
+                    entry.parallaxLayers = 28; // the relief is deep
+                    return;
+                }
+                if (kind == fuhglgraphics::world::ChunkMeshKind::Bridges && worn && building >= host::bridgeStone) {
+                    if (building == host::bridgeStone) surfaces.applyStreet(entry, int(StreetSurface::OldFieldstones));
+                    else {
+                        surfaces.applyBeams(entry);
+                        entry.albedo = {entry.albedo.x * .50f, entry.albedo.y * .36f, entry.albedo.z * .23f};
+                    }
+                    entry.parallaxLayers = 28;
+                    return;
+                }
                 if (kind == fuhglgraphics::world::ChunkMeshKind::Bridges && building == host::bridgeStone)
                     return surfaces.applyFacade(entry, host::SurfaceTextures::facadeNamed("stone"));
                 if (kind == fuhglgraphics::world::ChunkMeshKind::Terrain) {
@@ -482,6 +498,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             std::vector<Vec3> places;
             for (const auto& anchor : anchors) places.push_back(anchor.second);
             water = std::make_unique<host::TownWater>(world, graph.root(), high != nullptr);
+            if (level.world->landscape->roadWear > 0) wayside = std::make_unique<host::Wayside>(world, graph.root(), high != nullptr);
             if (const auto around = host::surroundings(world); !around.indices.empty()) {
                 horizon.setMeshData(around);
                 auto& entry = graph.root().createChild("horizon").attach<scene::MeshComponent>().addMesh(&horizon);

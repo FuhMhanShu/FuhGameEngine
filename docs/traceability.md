@@ -186,3 +186,7 @@ Bodennebel (`Daylight::fog`): `tools/player/mood_pass.cpp`, `tools/player/high_q
 Spuren hinter Geschossen: `tools/player/main.cpp`, Plätze in `EffectParticleRenderer::maxSystems` (`tests/effect_render_smoke.cpp`), nachgewiesen in Bildern.
 
 Schläge gegen die Hauptfigur (`NpcAgents::attack`, `Hero::hurtImpact`, `flinch`): `src/runtime/npc_agents.cpp`, `src/runtime/hero.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/hero_test.cpp`. Materialien `rags`, `decay`: FuhGlGraphics (`test_detail_materials`).
+
+Welt aus Abschnitten (`TravelRequest::near`, `PrepareLevel`, `HudLoading::quiet`, `landscape.walkAll`): `src/runtime/npc_agents.cpp`, `src/runtime/hero.cpp`, `src/runtime/spawn.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/land_grid_test.cpp` und im Spieltest von FuhTowerDefense.
+
+Alte Wege, Brücken, Wildblumen (`landscape.roadWear`, `landscape.flowers`): `src/project/level_world.cpp`, `tools/player/town_look.cpp`, `tools/player/living_landscape.cpp`, nachgewiesen in Bildern; Erzeugung in FuhGlGraphics (`test_procedural_roadgen`).

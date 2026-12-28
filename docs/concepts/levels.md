@@ -315,6 +315,9 @@ Texturen, kein Wind). Fehlende Felder bekommen den Standardwert.
 | `treeSize` | vergrößert Bäume bis höchstens etwa 20 Einheiten, 1–4. Der Generator baut meist 3–5 hohe | 1 |
 | `variants` | verschiedene Pflanzen je Klima, 1–16. Mehr kostet Ladezeit | 3 |
 | `grass` | Grasbüschel rund um die Platzierungen, nur Bild „high“, 0–200000 | 40000 |
+| `flowers` | [Wildblumen](#wildblumen), Höchstzahl der Büschel, 0–40000; „standard“ zeigt ein Drittel | 0 |
+| `roadWear` | [alte Wege und Brücken](#alte-wege-und-brücken), 0–1; nicht mit `era` „modern“ | 0 |
+| `walkAll` | Figuren finden ihren Weg über das ganze Level statt nur rund um die Platzierungen | `false` |
 | `clearRadius` | so weit bleiben Platzierungen frei von Pflanzen und Steinen | 6 |
 | `wind`, `windDirection` | m/s und Grad, wohin er weht (0 = +Z). Wolken, Regen und Sturm verstärken ihn ([Wind](#wind-laub-und-schritte-im-gras)) | 4, 45 |
 | `life` | Vögel über Seen und Wäldern, Insekten, treibende Blätter; nachts Glühwürmchen | `true` |
@@ -361,6 +364,19 @@ Texturen, kein Wind). Fehlende Felder bekommen den Standardwert.
   Modelle blicken nach +Z. Häuser, Wasser und [feste Kulisse](#boden-und-feste-kulisse) meidet sie. Mit einem Klang `voice.<Modell>` [redet sie](audio.md), solange sie unterwegs ist.
   Spielregeln, Gegner und Spielstand sehen sie nicht. Weiter als 170 m von der Kamera wird sie nicht gezeichnet.
 - Auf beiden wachsen keine Bäume und kein Gras. Der Player zeigt sie; in der 3D-Ansicht des Editors fehlen sie noch.
+
+#### Alte Wege und Brücken
+
+`"roadWear": 1` lässt Straßen in die Landschaft wachsen: Der Rand franst Stein für Stein aus, Erde liegt in den Fugen, es gibt Schlaglöcher,
+auf ebenem Boden mit Pfützen, dazu Grasbüschel, Blumen und Steine am Rand. Pflaster geht am Ende in Erde über. Über Wasser
+führt eine gepflasterte Straße auf einer Steinbrücke mit Buckel, ein Feldweg auf einer Holzbrücke aus einzelnen Bohlen.
+Alles ist Relief aus Texturen: im Bild „high“ Parallax und Normal Map, in „standard“ Bump Mapping aus der Helligkeit.
+Technik: [FuhGLCore „Worn surfaces“](https://github.com/FuhMhanShu/FuhGLCore/blob/main/docs/USER_GUIDE.md), `tools/player/town_look.cpp` (`Wayside`).
+
+#### Wildblumen
+
+`"flowers": 15000` streut Margeriten, Mohn, Kornblumen, Hahnenfuß, Glockenblumen und Klee in Flecken auf offenes Gras, nie auf Wege, Felder oder
+Bauplätze. Im Bild „high“ wiegen sie sich im Wind und gehören zum Schalter „Gras“, in „standard“ stehen weniger und einfachere.
 
 #### Wind, Laub und Schritte im Gras
 

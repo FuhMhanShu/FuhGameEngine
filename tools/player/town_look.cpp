@@ -4,7 +4,9 @@
 #include <numeric>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <map>
+#include <set>
 #include <tuple>
 
 namespace fuhgame::host {
@@ -94,6 +96,16 @@ bool isDirt(const MeshData& mesh, std::size_t first) {
     }
     return red > blue * 1.32f;
 }
+/// Bare earth beside and below an old road, 0..1.
+float trodden(const fuhglgraphics::procedural::GeneratedWorld& world, float x, float z) {
+    if (world.roadMask.size() != world.heightmap.size() || world.gridW < 2 || world.gridH < 2) return 0.f;
+    const float u = std::clamp((x / world.sizeX + 0.5f) * float(world.gridW - 1), 0.f, float(world.gridW - 1)), v = std::clamp((z / world.sizeZ + 0.5f) * float(world.gridH - 1), 0.f, float(world.gridH - 1));
+    const int i = std::min(int(u), world.gridW - 2), k = std::min(int(v), world.gridH - 2);
+    const auto at = [&](int a, int b) { return world.roadMask[std::size_t(a) + std::size_t(world.gridW) * std::size_t(b)]; };
+    const float s = u - float(i), t = v - float(k);
+    const float mask = (at(i, k) * (1.f - s) + at(i + 1, k) * s) * (1.f - t) + (at(i, k + 1) * (1.f - s) + at(i + 1, k + 1) * s) * t;
+    return std::clamp((mask - 0.04f) / 0.7f, 0.f, 1.f);
+}
 } // namespace
 
 Vec3 meadowTone(const Vec3& c) {
@@ -113,7 +125,10 @@ std::function<Vec3(float, float)> groundColour(const fuhglgraphics::procedural::
     };
 }
 
-void prepareTownChunk(fuhglgraphics::world::ChunkData& chunk, float pavementTile, float dirtTile) {
+Vec3 roadTint(bool dirt) { return dirt ? Vec3{0.95f, 0.76f, 0.55f} : Vec3{1.f, 0.97f, 0.92f}; }
+
+void prepareTownChunk(fuhglgraphics::world::ChunkData& chunk, float pavementTile, float dirtTile,
+                      const fuhglgraphics::procedural::GeneratedWorld* worn) {
     std::vector<ChunkMeshData> result;
     for (auto& mesh : chunk.meshes) {
         if (mesh.kind == ChunkMeshKind::Roads) {
@@ -127,8 +142,10 @@ void prepareTownChunk(fuhglgraphics::world::ChunkData& chunk, float pavementTile
                         const float brightness = (lod.vertices[v + 6] + lod.vertices[v + 7] + lod.vertices[v + 8]) / 3.f;
                         // Keep only the wear: the texture brings the colour.
                         const float wear = std::clamp(brightness / (side == 1 ? 0.34f : 0.37f), 0.6f, 1.25f);
-                        const Vec3 tint = side == 1 ? Vec3{0.95f, 0.76f, 0.55f} : Vec3{1.f, 0.97f, 0.92f};
-                        lod.vertices[v + 6] = wear * tint.x; lod.vertices[v + 7] = wear * tint.y; lod.vertices[v + 8] = wear * tint.z;
+                        const Vec3 tint = roadTint(side == 1);
+                        if (worn) { // "worn surface" of the renderers: brightness, cover, mark; the tint comes with the entry
+                            lod.vertices[v + 6] = side == 1 ? 0.62f + 0.38f * wear : wear; lod.vertices[v + 7] = lod.vertices[v + 9]; lod.vertices[v + 8] = -1.f;
+                        } else { lod.vertices[v + 6] = wear * tint.x; lod.vertices[v + 7] = wear * tint.y; lod.vertices[v + 8] = wear * tint.z; }
                         const float tile = side == 1 ? dirtTile : pavementTile;
                         lod.vertices[v + 9] = lod.vertices[v] / tile; lod.vertices[v + 10] = lod.vertices[v + 2] / tile;
                     }
@@ -137,7 +154,17 @@ void prepareTownChunk(fuhglgraphics::world::ChunkData& chunk, float pavementTile
         } else if (mesh.kind == ChunkMeshKind::Bridges) {
             // Wooden bridges stay as they are (brown); stone ones get a paved deck and masonry.
             auto parts = divide(mesh, [&](std::size_t level, std::size_t i) { return isDirt(mesh.lods[level], i); });
-            if (complete(parts[1])) result.push_back(std::move(parts[1]));
+            if (complete(parts[1])) {
+                if (worn) { // planks and posts: brightness for the renderer, the tint comes with the entry (woodTint)
+                    parts[1].building = bridgeWood;
+                    for (auto& lod : parts[1].lods)
+                        for (std::size_t v = 0; v < lod.vertices.size(); v += stride) {
+                            float* p = &lod.vertices[v];
+                            p[6] = std::clamp((p[6] + p[7] + p[8]) / 1.01f, 0.3f, 1.6f), p[7] = 1.f, p[8] = -1.f;
+                        }
+                }
+                result.push_back(std::move(parts[1]));
+            }
             if (!complete(parts[0])) continue;
             auto stone = divide(parts[0], [&](std::size_t level, std::size_t i) {
                 const auto& lod = parts[0].lods[level];
@@ -150,11 +177,17 @@ void prepareTownChunk(fuhglgraphics::world::ChunkData& chunk, float pavementTile
                 for (auto& lod : part.lods)
                     for (std::size_t v = 0; v < lod.vertices.size(); v += stride) {
                         float* p = &lod.vertices[v];
-                        const float tile = deck == 1 ? pavementTile : masonryTile;
+                        const float tile = deck == 1 ? pavementTile : worn ? pavementTile * 0.62f : masonryTile; // boulders instead of blocks
                         const bool alongZ = std::abs(p[3]) > std::abs(p[5]);
                         p[9] = (deck == 1 ? p[0] : alongZ ? p[2] : p[0]) / tile;
+                        if (worn && deck == 0) { // along the wall, whichever way the bridge runs
+                            const float flat = std::max(std::hypot(p[3], p[5]), 0.01f);
+                            p[9] = (p[0] * p[5] - p[2] * p[3]) / flat / tile;
+                        }
                         p[10] = (deck == 1 ? p[2] : p[1]) / tile;
+                        const float tone = (p[6] + p[7] + p[8]) / 3.f / 0.5f;
                         for (int k = 6; k < 9; ++k) p[k] = 0.9f;
+                        if (worn) p[6] = std::clamp(0.35f + 0.55f * tone, 0.6f, 1.1f), p[7] = 1.f, p[8] = -1.f; // whole, but with the relief of a worn surface
                     }
                 result.push_back(std::move(part));
             }
@@ -163,7 +196,8 @@ void prepareTownChunk(fuhglgraphics::world::ChunkData& chunk, float pavementTile
             for (auto& lod : mesh.lods)
                 for (std::size_t v = 0; v < lod.vertices.size(); v += stride) {
                     float* c = &lod.vertices[v + 6];
-                    const Vec3 tone = meadowTone({c[0], c[1], c[2]}) * drift(lod.vertices[v], lod.vertices[v + 2]);
+                    Vec3 tone = meadowTone({c[0], c[1], c[2]}) * drift(lod.vertices[v], lod.vertices[v + 2]);
+                    if (worn) tone = mix(tone, Vec3{0.30f, 0.23f, 0.14f} * drift(lod.vertices[v] * 3.f, lod.vertices[v + 2] * 3.f), 0.92f * trodden(*worn, lod.vertices[v], lod.vertices[v + 2]));
                     c[0] = tone.x; c[1] = tone.y; c[2] = tone.z;
                     lod.vertices[v + 9] = lod.vertices[v] / 3.f; // makeTurfTextures()
                     lod.vertices[v + 10] = lod.vertices[v + 2] / 3.f;
@@ -474,4 +508,104 @@ void appendTownLamps(std::vector<TownLamp> lamps, const Vec3& focus, float day, 
     }
 }
 
+} // namespace fuhgame::host
+
+namespace fuhgame::host {
+Wayside::Wayside(const fuhglgraphics::procedural::GeneratedWorld& world, fuhglgraphics::scene::Node& parent, bool high) {
+    constexpr float tileSize = 32.f;
+    const auto random = [](std::uint32_t n) { n ^= n >> 15; n *= 0x2C1B3C6Du; n ^= n >> 12; n *= 0x297A2D39u; n ^= n >> 15; return float(n & 0xffffu) / 65536.f; };
+    struct Tile { MeshData plants, water; };
+    std::map<std::pair<int, int>, Tile> tiles;
+    std::set<std::pair<int, int>> taken; // one thing per half metre
+    std::vector<Vec3> pools;
+    const auto vertex = [](MeshData& to, const Vec3& p, const Vec3& n, const Vec3& c) {
+        for (const float f : {p.x, p.y, p.z, n.x, n.y, n.z, c.x, c.y, c.z, 0.f, 0.f}) to.vertices.push_back(f);
+        return unsigned(to.vertexCount() - 1);
+    };
+    const auto tuft = [&](MeshData& to, const Vec3& at, std::uint32_t id) {
+        const Vec3 green = mix(Vec3{0.22f, 0.36f, 0.10f}, Vec3{0.42f, 0.46f, 0.18f}, random(id * 3u)) * (0.85f + 0.3f * random(id * 5u));
+        const float tall = 0.20f + 0.36f * random(id * 7u);
+        const int blades = high ? 6 : 4;
+        for (int i = 0; i < blades; ++i) {
+            const float a = 6.2831853f * (float(i) + 0.6f * random(id * 11u + unsigned(i))) / float(blades), out = tall * (0.35f + 0.5f * random(id * 13u + unsigned(i)));
+            const Vec3 way{std::cos(a), 0.f, std::sin(a)}, side{-way.z * 0.04f, 0.f, way.x * 0.04f}, foot = at + way * 0.03f, tip = at + way * out + Vec3{0.f, tall * (0.7f + 0.4f * random(id * 17u + unsigned(i))), 0.f};
+            const Vec3 up{way.x * 0.3f, 0.95f, way.z * 0.3f};
+            const unsigned l = vertex(to, foot - side, up, green * 0.6f), r = vertex(to, foot + side, up, green * 0.6f), t = vertex(to, tip, up, green * 1.15f);
+            for (const unsigned k : {l, r, t, r, l, t}) to.indices.push_back(k);
+        }
+        if (random(id * 19u) < 0.12f) { // a dandelion or a daisy
+            const Vec3 colour = random(id * 23u) < 0.6f ? Vec3{0.95f, 0.76f, 0.12f} : Vec3{0.94f, 0.92f, 0.86f}, head = at + Vec3{0.02f, tall * 1.1f, 0.03f};
+            const unsigned m = vertex(to, head + Vec3{0.f, 0.02f, 0.f}, {0, 1, 0}, colour);
+            unsigned ring[5];
+            for (int i = 0; i < 5; ++i) ring[i] = vertex(to, head + Vec3{0.045f * std::cos(1.2566f * float(i)), 0.f, 0.045f * std::sin(1.2566f * float(i))}, {0, 1, 0}, colour * 0.9f);
+            for (int i = 0; i < 5; ++i) for (const unsigned k : {m, ring[(i + 1) % 5], ring[i]}) to.indices.push_back(k);
+        }
+    };
+    const auto stone = [&](MeshData& to, const Vec3& at, std::uint32_t id, float size) {
+        const Vec3 grey = mix(Vec3{0.46f, 0.44f, 0.40f}, Vec3{0.40f, 0.33f, 0.25f}, random(id * 3u)) * (0.75f + 0.45f * random(id * 5u));
+        const Vec3 top = at + Vec3{0.1f * size * random(id), size * (0.45f + 0.3f * random(id * 7u)), 0.f};
+        Vec3 ring[6];
+        for (int i = 0; i < 6; ++i) {
+            const float a = 1.0471976f * (float(i) + 0.5f * random(id * 11u + unsigned(i))), r = size * (0.75f + 0.45f * random(id * 13u + unsigned(i)));
+            ring[i] = at + Vec3{r * std::cos(a), -0.03f, 0.8f * r * std::sin(a)};
+        }
+        for (int i = 0; i < 6; ++i) { // flat shaded: a steep side and a sloping top
+            const Vec3 a = ring[i], b = ring[(i + 1) % 6], c = a * 0.35f + top * 0.65f + Vec3{0.f, (at.y - top.y) * 0.08f, 0.f}, d = b * 0.35f + top * 0.65f + Vec3{0.f, (at.y - top.y) * 0.08f, 0.f};
+            for (const auto& t : {std::array<Vec3, 3>{a, d, b}, std::array<Vec3, 3>{a, c, d}, std::array<Vec3, 3>{c, top, d}}) {
+                Vec3 n = normalize(cross(t[1] - t[0], t[2] - t[0]));
+                if (n.y < 0.f) n = n * -1.f;
+                for (const auto& p : t) to.indices.push_back(vertex(to, p, n, grey));
+            }
+        }
+    };
+    std::set<std::pair<int, int>> decks; // cells of 3 m with a bridge: no puddle hangs off its end
+    for (std::size_t v = 0; v + 10 < world.bridges.vertices.size(); v += stride)
+        for (int x = -1; x <= 1; ++x)
+            for (int z = -1; z <= 1; ++z)
+                decks.insert({int(std::floor(world.bridges.vertices[v] / 3.f)) + x, int(std::floor(world.bridges.vertices[v + 2] / 3.f)) + z});
+    const auto& road = world.roads.vertices;
+    for (std::size_t v = 0; v + 10 < road.size(); v += stride) {
+        const Vec3 p{road[v], road[v + 1], road[v + 2]};
+        const float cover = road[v + 9];
+        const bool paved = road[v + 10] > 0.5f, hole = std::abs(road[v + 10] - (paved ? 1.f : 0.f)) > 0.24f;
+        if (cover > 0.55f || !taken.insert({int(std::floor(p.x * 2.f)), int(std::floor(p.z * 2.f))}).second) continue;
+        const std::uint32_t id = std::uint32_t(int(p.x * 37.f)) * 73856093u ^ std::uint32_t(int(p.z * 37.f)) * 19349663u;
+        const float dice = random(id);
+        const float shift = 0.5f * (random(id * 29u) - 0.5f), shiftZ = 0.5f * (random(id * 31u) - 0.5f);
+        const Vec3 at{p.x + shift, world.heightAt(p.x + shift, p.z + shiftZ), p.z + shiftZ};
+        auto& tile = tiles[{int(std::floor(p.x / tileSize)), int(std::floor(p.z / tileSize))}];
+        if (hole) { // a hole in the road: water, unless it runs off
+            const float slope = std::max(std::abs(world.heightAt(p.x + 1.f, p.z) - world.heightAt(p.x - 1.f, p.z)), std::abs(world.heightAt(p.x, p.z + 1.f) - world.heightAt(p.x, p.z - 1.f))) * 0.5f;
+            const bool apart = std::all_of(pools.begin(), pools.end(), [&](const Vec3& q) { return std::hypot(q.x - p.x, q.z - p.z) > (paved ? 9.f : 13.f); });
+            if (apart && slope < 0.06f && dice < 0.6f && decks.count({int(std::floor(p.x / 3.f)), int(std::floor(p.z / 3.f))}) == 0) {
+                pools.push_back(p);
+                const float turn = 6.2831853f * random(id * 41u), wide = 0.55f + 0.7f * random(id * 43u), deep = wide * (0.45f + 0.3f * random(id * 47u));
+                float level = world.heightAt(p.x, p.z);
+                const Vec3 colour = high ? Vec3{0.26f, 0.30f, 0.31f} : Vec3{0.34f, 0.42f, 0.46f};
+                const unsigned m = vertex(tile.water, {p.x, level + 0.045f, p.z}, {0, 1, 0}, colour);
+                unsigned ring[14];
+                for (int i = 0; i < 14; ++i) {
+                    const float a = 6.2831853f * float(i) / 14.f, r = 0.78f + 0.4f * random(id * 53u + unsigned(i)), x = wide * r * std::cos(a), z = deep * r * std::sin(a);
+                    ring[i] = vertex(tile.water, {p.x + x * std::cos(turn) - z * std::sin(turn), level + 0.045f, p.z + x * std::sin(turn) + z * std::cos(turn)}, {0, 1, 0}, colour);
+                }
+                for (int i = 0; i < 14; ++i) for (const unsigned k : {m, ring[(i + 1) % 14], ring[i]}) tile.water.indices.push_back(k);
+            } else if (dice > 0.8f) stone(tile.plants, at, id, 0.05f + 0.07f * random(id * 37u));
+            continue;
+        }
+        const float share = high ? 1.f : 0.55f;
+        if (dice < 0.55f * share) tuft(tile.plants, at, id);
+        else if (dice > 1.f - (paved ? 0.13f : 0.08f)) stone(tile.plants, at, id, 0.07f + 0.2f * random(id * 37u) * random(id * 59u));
+    }
+    for (auto& [key, tile] : tiles)
+        for (const bool wet : {false, true}) {
+            auto& data = wet ? tile.water : tile.plants;
+            if (data.indices.empty()) continue;
+            meshes_.emplace_back();
+            meshes_.back().setMeshData(data);
+            auto& entry = parent.createChild(wet ? "puddles" : "wayside").attach<fuhglgraphics::scene::MeshComponent>().addMesh(&meshes_.back());
+            entry.castShadow = false;
+            entry.roughness = wet ? 0.04f : 0.95f;
+            entry.subsurface = 0.03f; // no ink around single blades
+        }
+}
 } // namespace fuhgame::host

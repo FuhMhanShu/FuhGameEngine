@@ -5,9 +5,9 @@ include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
 set(FUHGAME_FUHGLGRAPHICS_DIR "" CACHE PATH "Optional local FuhGlGraphics checkout")
-set(FUHGAME_FUHGLGRAPHICS_GIT_TAG bf68e79256b996dd696c80b1824399074dbb8419 CACHE STRING
+set(FUHGAME_FUHGLGRAPHICS_GIT_TAG 2874843446e9904a2e2065587ce51ff22953665b CACHE STRING
     "FuhGlGraphics revision used when fetching sources")
-set(FUHGLGRAPHICS_FUHGLCORE_GIT_TAG d9d9a657a9ec080aa04b566b46738d1db38f1482 CACHE STRING
+set(FUHGLGRAPHICS_FUHGLCORE_GIT_TAG 0be35d7ce4ba49ec2721c57cbc0c0f776b93ccad CACHE STRING
     "FuhGLCore revision used by the FuhGlGraphics fetch fallback")
 
 if(NOT FUHGAME_FUHGLGRAPHICS_DIR AND NOT TARGET FuhGlGraphics::fuhglgraphics)
@@ -313,6 +313,9 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         add_executable(hero_test tests/hero_test.cpp)
         target_link_libraries(hero_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME runtime_hero COMMAND hero_test)
+        add_executable(land_grid_test tests/land_grid_test.cpp)
+        target_link_libraries(land_grid_test PRIVATE FuhGameEngine::fuhgameengine)
+        add_test(NAME runtime_land_grid COMMAND land_grid_test)
         add_executable(follow_camera_test tests/follow_camera_test.cpp)
         target_link_libraries(follow_camera_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME runtime_follow_camera COMMAND follow_camera_test)
