@@ -55,6 +55,7 @@ Json levelLandscapeJson(const LevelLandscape& l) {
     value.obj["windDirection"] = numberValue(l.windDirection);
     Json life; life.type = Json::Type::Bool; life.boolean = l.life;
     value.obj["life"] = life;
+    if (l.walkAll) { life.boolean = true; value.obj["walkAll"] = life; }
     if (l.colour != 1) value.obj["colour"] = numberValue(l.colour);
     if (l.mood != 0) value.obj["mood"] = numberValue(l.mood);
     if (l.settle != 0) value.obj["settle"] = numberValue(l.settle);
@@ -158,6 +159,7 @@ bool parseLevelLandscape(const Json& value, LevelLandscape& output, std::string&
     for (const auto& [name, member] : value.obj) {
         if (name == "era" && member.isString()) l.era = member.str;
         else if (name == "climate" && member.isString()) l.climate = member.str;
+        else if (name == "walkAll" && member.type == Json::Type::Bool) l.walkAll = member.boolean;
         else if (name == "life" && member.type == Json::Type::Bool) l.life = member.boolean;
         else if (name == "fields" && member.isArray() && member.size() <= 128) {
             for (const auto& item : member.arr) {

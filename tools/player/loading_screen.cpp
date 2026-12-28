@@ -29,7 +29,7 @@ void LoadingScreen::begin(const hud::HudLoading& view, const hud::HudFont& font,
     running_ = true;
     view_ = view;
     renderer_.reset();
-    if (silent_ && shot_.empty()) return;
+    if (view_.quiet || (silent_ && shot_.empty())) return;
     auto renderer = std::make_unique<runtime::HudRenderer>();
     std::vector<hud::HudPicture> pictures;
     if (view_.image) pictures.push_back(*view_.image);
@@ -66,7 +66,10 @@ void LoadingScreen::finish(const std::string& level) {
 }
 
 void LoadingScreen::draw(bool now) {
-    if (!renderer_) return;
+    if (!renderer_) {
+        if (view_.quiet && !silent_) window_.pollEvents();
+        return;
+    }
     const auto time = Clock::now();
     if (!now && time - drawn_ < std::chrono::milliseconds(33)) return;
     drawn_ = time;

@@ -86,6 +86,7 @@ struct LevelLandscape {
     double mood = 0;            ///< the engine's post pass in the picture "high": mist, colours of the hour, crisp relief, 0..1
     double colour = 1;          ///< strength of all colours in the picture "high", 0.5..2
     double settle = 0;          ///< placements at most this far above or below the ground are set on it, 0..10; 0 = they keep their height
+    bool walkAll = false;       ///< heroes and NPCs find their way across the whole level, not only around the placements
     std::vector<LevelPad> pads;         ///< at most 1024
     std::vector<LevelField> fields;     ///< at most 128
     std::vector<LevelPath> paths;       ///< at most 128

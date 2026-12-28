@@ -80,24 +80,8 @@ void NavGrid::clear() {
     ++revision_;
 }
 
-bool NavGrid::build(const physics::CollisionWorld& collision, Vec2 minimum, Vec2 maximum, const std::vector<Vec3>& seeds,
-                    float radius, float height, std::string& error) {
-    clear();
-    if (!(maximum.x > minimum.x && maximum.y > minimum.y)) return fail(error, "Navigation area is empty");
-    width_ = std::min(maxSide, int(std::ceil((maximum.x - minimum.x) / cell)));
-    depth_ = std::min(maxSide, int(std::ceil((maximum.y - minimum.y) / cell)));
-    // Keep the area centred when it had to be cut down to maxSide.
-    const Vec2 middle{(minimum.x + maximum.x) * 0.5f, (minimum.y + maximum.y) * 0.5f};
-    origin_ = {middle.x - float(width_) * cell * 0.5f, middle.y - float(depth_) * cell * 0.5f};
+std::vector<float> NavGrid::waterLevels(const physics::CollisionWorld& collision) const {
     const std::size_t total = std::size_t(width_) * std::size_t(depth_);
-    ground_.assign(total, 0.f);
-    links_.assign(total, 0);
-    open_.assign(total, 0);
-    closed_.assign(total, 0);
-    friends_.assign(total, 0);
-    wet_.assign(total, 0);
-    radius_ = radius;
-    std::vector<std::uint8_t> visited(total, 0);
     // Rivers, lakes and the sea: the ground below their surface is no way, a bridge deck above it is.
     const float sea = collision.terrain().waterLevelWorld;
     std::vector<float> water(total, sea > 0.f ? sea : -1e30f);
@@ -126,6 +110,39 @@ bool NavGrid::build(const physics::CollisionWorld& collision, Vec2 minimum, Vec2
     };
     for (const auto& river : collision.terrain().geoRivers) flood(river.surface.vertices, river.surface.indices);
     for (const auto& lake : collision.terrain().geoLakes) flood(lake.surface.vertices, lake.surface.indices);
+    return water;
+}
+
+void NavGrid::linkDiagonals() {
+    for (int z = 0; z < depth_; ++z)
+        for (int x = 0; x < width_; ++x)
+            for (int d = 1; d < 8; d += 2) {
+                const int a = (d + 7) % 8, b = (d + 1) % 8; // the two straight neighbours
+                if (!linked(x, z, a) || !linked(x, z, b)) continue;
+                if (!linked(x + dx[a], z + dz[a], b) || !linked(x + dx[b], z + dz[b], a)) continue;
+                links_[index(x, z)] |= std::uint8_t(1u << d);
+            }
+}
+
+bool NavGrid::build(const physics::CollisionWorld& collision, Vec2 minimum, Vec2 maximum, const std::vector<Vec3>& seeds,
+                    float radius, float height, std::string& error) {
+    clear();
+    if (!(maximum.x > minimum.x && maximum.y > minimum.y)) return fail(error, "Navigation area is empty");
+    width_ = std::min(maxSide, int(std::ceil((maximum.x - minimum.x) / cell)));
+    depth_ = std::min(maxSide, int(std::ceil((maximum.y - minimum.y) / cell)));
+    // Keep the area centred when it had to be cut down to maxSide.
+    const Vec2 middle{(minimum.x + maximum.x) * 0.5f, (minimum.y + maximum.y) * 0.5f};
+    origin_ = {middle.x - float(width_) * cell * 0.5f, middle.y - float(depth_) * cell * 0.5f};
+    const std::size_t total = std::size_t(width_) * std::size_t(depth_);
+    ground_.assign(total, 0.f);
+    links_.assign(total, 0);
+    open_.assign(total, 0);
+    closed_.assign(total, 0);
+    friends_.assign(total, 0);
+    wet_.assign(total, 0);
+    radius_ = radius;
+    std::vector<std::uint8_t> visited(total, 0);
+    const auto water = waterLevels(collision);
     const auto wet = [&](std::size_t at, float ground) { return water[at] - ground > wade; };
     const float head = std::max(0.3f, height - 0.05f);
     const float wallLow = 0.5f, wallHigh = std::min(1.2f, height - 0.1f);
@@ -190,19 +207,137 @@ bool NavGrid::build(const physics::CollisionWorld& collision, Vec2 minimum, Vec2
             links_[n] |= std::uint8_t(1u << ((d + 4) % 8));
         }
     }
-    for (int z = 0; z < depth_; ++z)
-        for (int x = 0; x < width_; ++x)
-            for (int d = 1; d < 8; d += 2) {
-                const int a = (d + 7) % 8, b = (d + 1) % 8; // the two straight neighbours
-                if (!linked(x, z, a) || !linked(x, z, b)) continue;
-                if (!linked(x + dx[a], z + dz[a], b) || !linked(x + dx[b], z + dz[b], a)) continue;
-                links_[index(x, z)] |= std::uint8_t(1u << d);
-            }
+    linkDiagonals();
     for (std::size_t at = 0; at < total; ++at) {
         if (open_[at] || water[at] < -1e29f) continue; // open below a bridge deck: the deck is the way
         const Vec3 c = center(int(at % std::size_t(width_)), int(at / std::size_t(width_)));
         wet_[at] = wet(at, collision.terrain().heightAt(c.x, c.z));
     }
+    error.clear();
+    return true;
+}
+
+bool NavGrid::buildLand(const physics::CollisionWorld& collision, float radius, float height, std::string& error) {
+    clear();
+    const auto& world = collision.terrain();
+    constexpr float rim = 4.f; // the edge of the world is no place to stand
+    if (!(world.sizeX > 4.f * rim && world.sizeZ > 4.f * rim)) return fail(error, "Navigation area is empty");
+    width_ = std::min(maxLandSide, int((world.sizeX - 2.f * rim) / cell));
+    depth_ = std::min(maxLandSide, int((world.sizeZ - 2.f * rim) / cell));
+    origin_ = {-float(width_) * cell * 0.5f, -float(depth_) * cell * 0.5f};
+    radius_ = radius;
+    const std::size_t total = std::size_t(width_) * std::size_t(depth_);
+    ground_.resize(total);
+    links_.assign(total, 0);
+    open_.assign(total, 1);
+    closed_.assign(total, 0);
+    friends_.assign(total, 0);
+    wet_.assign(total, 0);
+    for (int z = 0; z < depth_; ++z)
+        for (int x = 0; x < width_; ++x)
+            ground_[index(x, z)] = world.heightAt(origin_.x + (float(x) + 0.5f) * cell, origin_.y + (float(z) + 0.5f) * cell);
+
+    constexpr std::size_t stride = fuhgl::render::MeshData::kFloatsPerVertex;
+    // Every cell whose middle lies within `grow` of the convex outline (a triangle or a box) of `points`.
+    const auto cover = [&](const Vec2* points, int count, float grow, const auto& visit) {
+        Vec2 low{1e30f, 1e30f}, high{-1e30f, -1e30f};
+        for (int i = 0; i < count; ++i) {
+            low = {std::min(low.x, points[i].x), std::min(low.y, points[i].y)};
+            high = {std::max(high.x, points[i].x), std::max(high.y, points[i].y)};
+        }
+        const int x0 = std::max(0, int(std::floor((low.x - grow - origin_.x) / cell))), x1 = std::min(width_ - 1, int(std::floor((high.x + grow - origin_.x) / cell)));
+        const int z0 = std::max(0, int(std::floor((low.y - grow - origin_.y) / cell))), z1 = std::min(depth_ - 1, int(std::floor((high.y + grow - origin_.y) / cell)));
+        for (int z = z0; z <= z1; ++z)
+            for (int x = x0; x <= x1; ++x) {
+                const Vec2 at{origin_.x + (float(x) + 0.5f) * cell, origin_.y + (float(z) + 0.5f) * cell};
+                bool left = true, right = true;
+                float away = 1e30f;
+                for (int i = 0; i < count; ++i) {
+                    const Vec2 a = points[i], b = points[(i + 1) % count];
+                    const float ex = b.x - a.x, ez = b.y - a.y, px = at.x - a.x, pz = at.y - a.y;
+                    const float side = ex * pz - ez * px;
+                    left = left && side >= 0.f;
+                    right = right && side <= 0.f;
+                    const float t = std::clamp((px * ex + pz * ez) / std::max(ex * ex + ez * ez, 1e-12f), 0.f, 1.f);
+                    away = std::min(away, std::hypot(px - t * ex, pz - t * ez));
+                }
+                if (left || right || away <= grow) visit(index(x, z), at);
+            }
+    };
+    // The deck of a bridge is the way, not the bed below it.
+    std::vector<std::uint8_t> deck(total, 0);
+    const auto& bridges = world.bridges;
+    for (std::size_t t = 0; t + 2 < bridges.indices.size(); t += 3) {
+        Vec3 p[3];
+        for (std::size_t i = 0; i < 3; ++i) {
+            const float* v = &bridges.vertices[std::size_t(bridges.indices[t + i]) * stride];
+            p[i] = {v[0], v[1], v[2]};
+        }
+        const Vec3 normal = cross(p[1] - p[0], p[2] - p[0]);
+        if (std::abs(normal.y) < 0.7f * length(normal) || normal.y == 0.f) continue;
+        const Vec2 flat[3]{{p[0].x, p[0].z}, {p[1].x, p[1].z}, {p[2].x, p[2].z}};
+        cover(flat, 3, 0.f, [&](std::size_t at, Vec2 c) {
+            const float y = p[0].y - ((c.x - p[0].x) * normal.x + (c.y - p[0].z) * normal.z) / normal.y;
+            if (y > ground_[at]) ground_[at] = y, deck[at] = 1;
+        });
+    }
+    const auto water = waterLevels(collision);
+    for (std::size_t at = 0; at < total; ++at)
+        if (!deck[at] && water[at] - ground_[at] > wade) open_[at] = 0, wet_[at] = 1;
+
+    const auto close = [&](std::size_t at, Vec2) { open_[at] = 0; };
+    const auto closeMesh = [&](const fuhglgraphics::procedural::PlacedMesh& placed, const fuhgl::render::MeshData& mesh, float lowest) {
+        if (mesh.vertices.empty()) return;
+        Vec3 low{1e30f, 1e30f, 1e30f}, high{-1e30f, -1e30f, -1e30f};
+        for (std::size_t v = 0; v + 2 < mesh.vertices.size(); v += stride) {
+            low = {std::min(low.x, mesh.vertices[v]), std::min(low.y, mesh.vertices[v + 1]), std::min(low.z, mesh.vertices[v + 2])};
+            high = {std::max(high.x, mesh.vertices[v]), std::max(high.y, mesh.vertices[v + 1]), std::max(high.z, mesh.vertices[v + 2])};
+        }
+        if (high.y * placed.scale < lowest) return;
+        const float c = std::cos(placed.rotY), s = std::sin(placed.rotY);
+        Vec2 corners[4];
+        const float xs[4]{low.x, high.x, high.x, low.x}, zs[4]{low.z, low.z, high.z, high.z};
+        for (int i = 0; i < 4; ++i)
+            corners[i] = {placed.position.x + placed.scale * (c * xs[i] + s * zs[i]), placed.position.z + placed.scale * (c * zs[i] - s * xs[i])};
+        cover(corners, 4, radius, close);
+    };
+    for (const auto& house : world.buildings) closeMesh(house, world.houseOf(house).mesh, 0.f);
+    for (const auto& landmark : world.landmarks) closeMesh(landmark, landmark.mesh, 0.f);
+    for (const auto& rock : world.rocks) closeMesh(rock, world.meshOf(rock), maxStep);
+    const auto closeBody = [&](const Vec2* points, int count, float bottom, float top) {
+        cover(points, count, radius, [&](std::size_t at, Vec2) {
+            if (top > ground_[at] + maxStep && bottom < ground_[at] + height) open_[at] = 0;
+        });
+    };
+    for (const auto& box : collision.boxes()) {
+        if (!(box.layer & solid)) continue;
+        const auto& a = box.bounds.minimum;
+        const auto& b = box.bounds.maximum;
+        const Vec2 corners[4]{{a.x, a.z}, {b.x, a.z}, {b.x, b.z}, {a.x, b.z}};
+        closeBody(corners, 4, a.y, b.y);
+    }
+    for (const auto& [coord, chunk] : collision.residentChunks()) {
+        if (coord.x >= 0) continue; // chunks hold the houses and rocks from above, below zero lie the meshes that are always there
+        for (const auto& t : chunk.collider.triangles()) {
+            const Vec2 flat[3]{{t.a.x, t.a.z}, {t.b.x, t.b.z}, {t.c.x, t.c.z}};
+            closeBody(flat, 3, std::min({t.a.y, t.b.y, t.c.y}), std::max({t.a.y, t.b.y, t.c.y}));
+        }
+    }
+    for (int z = 0; z < depth_; ++z)
+        for (int x = 0; x < width_; ++x) {
+            const std::size_t at = index(x, z);
+            if (!open_[at]) continue;
+            ++walkable_;
+            for (int d = 0; d < 4; d += 2) { // +X and +Z, the way back comes along
+                const int nx = x + dx[d], nz = z + dz[d];
+                if (nx >= width_ || nz >= depth_) continue;
+                const std::size_t n = index(nx, nz);
+                if (!open_[n] || std::abs(ground_[n] - ground_[at]) > maxStep) continue;
+                links_[at] |= std::uint8_t(1u << d);
+                links_[n] |= std::uint8_t(1u << (d + 4));
+            }
+        }
+    linkDiagonals();
     error.clear();
     return true;
 }
@@ -281,24 +416,34 @@ bool NavGrid::findPath(Vec3 from, Vec3 to, std::vector<Vec3>& path, std::size_t 
     const std::size_t start = index(sx, sz);
     std::size_t goal = index(gx, gz);
     const std::size_t total = open_.size();
-    std::vector<float> cost(total, 1e30f);
-    std::vector<std::uint32_t> parent(total, ~0u);
-    std::vector<std::uint8_t> closed(total, 0);
+    // Kept between searches: clearing millions of cells would cost more than a short way does.
+    struct Cell { float cost; std::uint32_t parent, search; bool closed; };
+    thread_local std::vector<Cell> cells;
+    thread_local std::uint32_t search = 0;
+    if (cells.size() < total || ++search == 0) cells.assign(std::max(cells.size(), total), {1e30f, ~0u, 0u, false}), search = 1;
+    const auto touch = [&](std::size_t at) -> Cell& {
+        auto& found = cells[at];
+        if (found.search != search) found = {1e30f, ~0u, search, false};
+        return found;
+    };
+    std::vector<std::uint32_t> visited;
     auto heuristic = [&](int x, int z) {
         const float ax = float(std::abs(x - gx)), az = float(std::abs(z - gz));
         return (std::max(ax, az) + 0.41421356f * std::min(ax, az)) * cell;
     };
     using Item = std::pair<float, std::uint32_t>; // f, index (ties: lower index first)
     std::priority_queue<Item, std::vector<Item>, std::greater<Item>> frontier;
-    cost[start] = 0.f;
+    touch(start).cost = 0.f;
     frontier.push({heuristic(sx, sz), std::uint32_t(start)});
     std::size_t expanded = 0;
     bool reached = false;
     while (!frontier.empty()) {
         const auto current = frontier.top().second;
         frontier.pop();
-        if (closed[current]) continue;
-        closed[current] = 1;
+        auto& here = touch(current);
+        if (here.closed) continue;
+        here.closed = true;
+        if (closest) visited.push_back(current);
         if (current == goal) { reached = true; break; }
         if (++expanded > maxExpanded) { if (closest) break; return false; }
         const int x = int(current % std::uint32_t(width_)), z = int(current / std::uint32_t(width_));
@@ -306,31 +451,32 @@ bool NavGrid::findPath(Vec3 from, Vec3 to, std::vector<Vec3>& path, std::size_t 
             if (!linked(x, z, d, friendly)) continue;
             const int nx = x + dx[d], nz = z + dz[d];
             const std::size_t n = index(nx, nz);
-            if (closed[n]) continue;
+            auto& there = touch(n);
+            if (there.closed) continue;
             const float step = (d % 2 ? 1.41421356f : 1.f) * cell + std::abs(ground_[n] - ground_[current]);
-            if (cost[current] + step < cost[n]) {
-                cost[n] = cost[current] + step;
-                parent[n] = current;
-                frontier.push({cost[n] + heuristic(nx, nz), std::uint32_t(n)});
+            if (here.cost + step < there.cost) {
+                there.cost = here.cost + step;
+                there.parent = current;
+                frontier.push({there.cost + heuristic(nx, nz), std::uint32_t(n)});
             }
         }
     }
     if (!reached) {
         if (!closest) return false;
         float best = 1e30f;
-        for (std::size_t i = 0; i < total; ++i)
-            if (closed[i]) {
-                const Vec3 c = center(int(i % std::size_t(width_)), int(i / std::size_t(width_)));
-                if (const float away = flatDistance(c, to); away < best) { best = away; goal = i; }
-            }
+        std::sort(visited.begin(), visited.end()); // of equally near ones the first in the grid
+        for (const std::size_t i : visited) {
+            const Vec3 c = center(int(i % std::size_t(width_)), int(i / std::size_t(width_)));
+            if (const float away = flatDistance(c, to); away < best) { best = away; goal = i; }
+        }
     }
-    std::vector<std::uint32_t> cells;
-    for (std::uint32_t c = std::uint32_t(goal); c != ~0u; c = parent[c]) {
-        cells.push_back(c);
+    std::vector<std::uint32_t> way;
+    for (std::uint32_t c = std::uint32_t(goal); c != ~0u; c = cells[c].parent) {
+        way.push_back(c);
         if (c == start) break;
     }
-    std::reverse(cells.begin(), cells.end());
-    straighten(cells, path, friendly);
+    std::reverse(way.begin(), way.end());
+    straighten(way, path, friendly);
     return true;
 }
 
@@ -615,9 +761,9 @@ bool NpcAgents::routePath(Vec3 from, const std::vector<Vec3>& route, std::vector
 }
 
 bool NpcAgents::build(const std::vector<project::PlacedNpc>& npcs, const physics::CollisionWorld& collision,
-                      std::string& error, const std::vector<Vec3>& reserved, bool centred) {
+                      std::string& error, const std::vector<Vec3>& reserved, bool centred, bool land) {
     clear();
-    if (npcs.empty() && reserved.empty()) { error.clear(); return true; }
+    if (npcs.empty() && reserved.empty() && !land) { error.clear(); return true; }
     Vec2 low{1e30f, 1e30f}, high{-1e30f, -1e30f};
     float radius = 0.2f, height = 0.5f;
     std::vector<Vec3> seeds;
@@ -649,13 +795,13 @@ bool NpcAgents::build(const std::vector<project::PlacedNpc>& npcs, const physics
         high = {std::max(high.x, p.x + 8.f), std::max(high.y, p.z + 8.f)};
         seeds.push_back(p);
     }
-    if (!reserved.empty()) { radius = std::max(radius, 0.4f); height = std::max(height, 1.8f); }
+    if (land || !reserved.empty()) { radius = std::max(radius, 0.4f); height = std::max(height, 1.8f); }
     if (centred)
         for (float Vec2::*axis : {&Vec2::x, &Vec2::y}) {
             low.*axis = (std::floor(low.*axis / NavGrid::cell) - 0.5f) * NavGrid::cell;
             high.*axis = (std::ceil(high.*axis / NavGrid::cell) + 0.5f) * NavGrid::cell;
         }
-    if (!grid_.build(collision, low, high, seeds, radius, height, error)) return false;
+    if (!(land ? grid_.buildLand(collision, radius, height, error) : grid_.build(collision, low, high, seeds, radius, height, error))) return false;
     // Stand every NPC on the grid's ground.
     for (auto& agent : agents_) {
         int x, z;
