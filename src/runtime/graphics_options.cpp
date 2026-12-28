@@ -43,7 +43,7 @@ float resolutionShare(const GraphicsOptions& options) {
 }
 
 GraphicsOptions graphicsOptions(bool high) {
-    if (high) return {{"shadows", "Schatten"}, {"lampshadows", "Lampenschatten"}, {"occlusion", "Umgebungsschatten"}, {"glow", "Lichtschein"},
+    if (high) return {{"shadows", "Schatten"}, {"lampshadows", "Lampenschatten"}, {"occlusion", "Umgebungsschatten"}, {"bounce", "Indirektes Licht"}, {"glow", "Lichtschein"},
                       {"rays", "Sonnenstrahlen"}, {"mood", "Dunst und Stimmung"}, {"outlines", "Konturen"}, {"smoothing", "Kantenglättung"},
                       {"grass", "Gras"}, {"particles", "Partikel"}, {"automatic", "Automatisch anpassen"}, resolution()};
     return {{"shadows", "Schatten"}, {"ground", "Bodenstruktur"}, {"sky", "Himmel"}, {"haze", "Dunst"}, {"light", "Licht und Farbe"},
