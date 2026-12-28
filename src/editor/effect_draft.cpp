@@ -154,7 +154,10 @@ bool EffectDraft::call(const std::filesystem::path& root, const Manifest& manife
             const auto& kind = args.at("kind").str;
             if (kind == "particles") layer.kind = EffectLayerKind::Particles;
             else if (kind == "light") layer.kind = EffectLayerKind::Light;
-            else return fail(error, "New starter layer kind must be particles or light");
+            else if (kind == "trail") {
+                layer.kind = EffectLayerKind::Trail;
+                layer.ribbon = starterEffectRibbon();
+            } else return fail(error, "New starter layer kind must be particles, light or trail");
             layer.end = candidate.duration;
             layer.size = layer.kind == EffectLayerKind::Particles ? 0.25 : 1.0;
             candidate.layers.push_back(std::move(layer));
