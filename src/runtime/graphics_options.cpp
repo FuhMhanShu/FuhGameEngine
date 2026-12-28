@@ -16,12 +16,18 @@ Kept read(const std::filesystem::path& file) {
     while (in >> name >> value) kept[name] = value;
     return kept;
 }
-constexpr const char* simple = "simple";
+constexpr const char *simple = "simple", *fullscreen = "fullscreen";
+bool forBoth(const std::string& id) { return id == simple || id == fullscreen; } ///< not per renderer, untouched by "all"
+bool keptOn(const std::filesystem::path& folder, const char* id) {
+    const auto kept = read(folder / "graphics.cfg");
+    const auto found = kept.find(id);
+    return found != kept.end() && found->second == "on";
+}
 std::string prefix(bool high) { return high ? "high." : "standard."; }
 } // namespace
 
 namespace {
-GraphicsOption resolution() { return {"resolution", "Auflösung", true, {"auto", "100", "85", "75", "65", "50"}}; }
+GraphicsOption resolution() { return {"resolution", "Auflösung", true, {"auto", "150", "125", "100", "85", "75", "65", "50"}}; }
 bool choose(GraphicsOption& option, const std::string& value) {
     const auto found = std::find(option.choices.begin(), option.choices.end(), value);
     if (found == option.choices.end()) return false;
@@ -41,7 +47,7 @@ GraphicsOptions graphicsOptions(bool high) {
                       {"rays", "Sonnenstrahlen"}, {"mood", "Dunst und Stimmung"}, {"outlines", "Konturen"}, {"smoothing", "Kantenglättung"},
                       {"grass", "Gras"}, {"particles", "Partikel"}, {"automatic", "Automatisch anpassen"}, resolution()};
     return {{"shadows", "Schatten"}, {"ground", "Bodenstruktur"}, {"sky", "Himmel"}, {"haze", "Dunst"}, {"light", "Licht und Farbe"},
-            {"particles", "Partikel"}, {"automatic", "Automatisch anpassen"}, resolution()};
+            {"smoothing", "Kantenglättung (4x)", false}, {"particles", "Partikel"}, {"automatic", "Automatisch anpassen"}, resolution()};
 }
 
 bool isOn(const GraphicsOptions& options, const std::string& id) {
@@ -58,11 +64,11 @@ bool changeGraphics(GraphicsOptions& options, const std::string& text, std::stri
         bool found = false;
         for (auto& option : changed)
             if (!option.choices.empty()) { if (option.id == name) found = choose(option, value); }
-            else if ((name == "all" && option.id != simple) || option.id == name) found = value == "on" || value == "off", option.on = value == "on";
+            else if ((name == "all" && !forBoth(option.id)) || option.id == name) found = value == "on" || value == "off", option.on = value == "on";
         if (found) continue;
         error = "Unknown graphics option \"" + part + "\", known are all";
         for (const auto& option : options) error += ", " + option.id;
-        error += " with =on or =off, resolution also with =auto, 100, 85, 75, 65, 50";
+        error += " with =on or =off, resolution also with =auto, 150, 125, 100, 85, 75, 65, 50";
         return false;
     }
     options = std::move(changed);
@@ -81,7 +87,7 @@ bool saveGraphics(const std::filesystem::path& folder, bool high, const Graphics
     std::error_code code;
     std::filesystem::create_directories(folder, code);
     auto kept = read(folder / "graphics.cfg");
-    for (const auto& option : options) kept[option.id == simple ? option.id : prefix(high) + option.id] = !option.choices.empty() ? option.choices[std::size_t(option.chosen)] : option.on ? "on" : "off";
+    for (const auto& option : options) kept[forBoth(option.id) ? option.id : prefix(high) + option.id] = !option.choices.empty() ? option.choices[std::size_t(option.chosen)] : option.on ? "on" : "off";
     std::ofstream file(folder / "graphics.cfg", std::ios::trunc);
     for (const auto& [name, value] : kept) file << name << ' ' << value << '\n';
     return bool(file);
@@ -89,10 +95,9 @@ bool saveGraphics(const std::filesystem::path& folder, bool high, const Graphics
 
 GraphicsOption simpleGraphics(bool on) { return {simple, "Einfache Grafik (schneller)", on}; }
 
-bool wantsSimpleGraphics(const std::filesystem::path& folder) {
-    const auto kept = read(folder / "graphics.cfg");
-    const auto found = kept.find(simple);
-    return found != kept.end() && found->second == "on";
-}
+GraphicsOption fullscreenOption(bool on) { return {fullscreen, "Vollbild", on}; }
+
+bool wantsSimpleGraphics(const std::filesystem::path& folder) { return keptOn(folder, simple); }
+bool wantsFullscreen(const std::filesystem::path& folder) { return keptOn(folder, fullscreen); }
 
 } // namespace fuhgame::runtime
