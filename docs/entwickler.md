@@ -294,7 +294,7 @@ Ein Modul legt `runtime::Attacker` an (Ort, Reichweite, Schaden, Abstand). NPCs 
   `PickTarget`s in seiner Nähe.
   **Schläge gegen ihn sind sichtbar:** Wer ihm näher als `touch` kommt, bleibt stehen, dreht sich zu ihm und holt aus (`arriveModel`, knapp eine
   Sekunde). Der Schaden fällt, wenn der Schlag trifft; wer dann weiter als `touch + dodge` weg ist, wurde verfehlt. Im Mittel bleibt es bei
-  `strength` je Sekunde. Wer unterwegs ist, geht zwischen zwei Schlägen weiter, Wächter (`hunt`) schlagen durchgehend. `hurtImpact` spielt Effekt,
+  `strength` je Sekunde. Wer unterwegs ist, geht zwischen zwei Schlägen weiter, Wächter (`hunt`) schnaufen nur kurz durch. `hurtImpact` spielt Effekt,
   Modell und Klang `hit.<hurtImpact>`, `flinch` lässt ihn zurückzucken und rot aufleuchten, `blows` zählt die Treffer.
   Wer ihn jagt (Wächter), schnauft zwischen zwei Schlägen kurz durch (`blowBreath`) und richtet so rund zwei Drittel von `strength` je Sekunde an.
   Mit `Hero::sight` füllt der Host `Hero::seen`: bis zu 64 kampffähige NPCs im Umkreis mit Name, Ort und Leben, der nächste zuerst.
