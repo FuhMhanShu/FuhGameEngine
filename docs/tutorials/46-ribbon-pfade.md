@@ -33,4 +33,15 @@ Legacy-Trail-Schichten ohne `ribbon` bleiben gültig und unsichtbar.
 
 Die CI-Smokes prüfen Vorschau, deterministischen Zeitsprung, History,
 gespeicherten Standard-/High-Player und unveränderte Level-/Manifestdateien.
-Originalaufnahmen werden nach erfolgreicher CI ergänzt.
+Die folgenden Originalaufnahmen stammen aus dem erfolgreichen
+[CI-Lauf zu PR #208](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/52320982527).
+Die PNGs stimmen pixelgenau mit den zugehörigen PPM-Framebuffern überein.
+Bei 1 s erscheint der Pfad in der Vorschau; ein erneuter Zeitsprung auf
+denselben Zeitpunkt liefert denselben Viewport. Beide Player-Qualitäten
+zeigen das gespeicherte Rezept.
+
+![Türkisfarbener Pfad in der Editor-Vorschau](../images/tutorial/vfx-ribbon-peak.png)
+
+![Gespeicherter Pfad im Standard-Player](../images/tutorial/vfx-ribbon-standard.png)
+
+![Gespeicherter Pfad im High-Player](../images/tutorial/vfx-ribbon-high.png)
