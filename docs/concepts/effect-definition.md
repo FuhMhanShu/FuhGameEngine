@@ -565,4 +565,12 @@ Bis zu 64 Pfade werden in Slot-/Schichtreihenfolge gezeichnet; außerhalb der
 Graphics-Weltgrenze (±1e6) liegende Pfade werden ausgelassen. Kein
 Verlaufsspeicher, keine Texturen oder automatische Transparenzsortierung.
 Ein Trail ohne Ribbon bleibt für alte Dokumente gültig und unsichtbar.
+Der Editor bietet dieselbe Beschreibung als Seite **Pfadpunkte** an (C.5.4).
+Die Liste folgt der Rezeptreihenfolge; Einfügen bedeutet nach dem aktuell
+gewählten Punkt, nicht räumliches Sortieren. XYZ, Breite und Mischung sind
+gewöhnliche Rezept-Patches mit gemeinsamer Validierung und Historie. Mindestens
+zwei Punkte bleiben beim Entfernen erhalten; „Pfad leeren“ entfernt explizit
+das optionale Feld. „Strahl anlegen“ initialisiert eine leere Trail-Schicht.
+Eine unveränderte Anzeige materialisiert keine Felder und rundet keine Werte.
+Keine neue GPU-Methode oder externe Abhängigkeit.
 Siehe [Tutorial 46](../tutorials/46-ribbon-pfade.md).

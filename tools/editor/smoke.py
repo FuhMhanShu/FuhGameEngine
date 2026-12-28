@@ -844,6 +844,57 @@ assert (ribbon_project / "levels/workshop.json").read_bytes() == vfx_authored
 assert (vfx_project / "effects/embers.vfx.json").read_bytes() == ribbon_original
 print("VFX ribbon: timed preview, replay, history, saved standard/high Player pixels and isolation passed")
 
+# C.5.4: native point-list edits use the same validated trail recipe.
+ribbon_ui_project = destination / "vfx-ribbon-ui-demo"
+if ribbon_ui_project.exists():
+    shutil.rmtree(ribbon_ui_project)
+shutil.copytree(vfx_project, ribbon_ui_project)
+ribbon_ui_file = ribbon_ui_project / "effects/embers.vfx.json"
+ribbon_ui_original = ribbon_ui_file.read_bytes()
+ribbon_ui_manifest = (ribbon_ui_project / "project.json").read_bytes()
+ribbon_ui_definition = json.loads(json.dumps(ribbon_definition))
+del ribbon_ui_definition["layers"][0]["ribbon"]
+ribbon_ui_setup = ['effect_open {"asset":"embers"}',
+                   "effect_replace " + json.dumps({"definition":ribbon_ui_definition})]
+ribbon_ui_page = ["--click","Effekte","--effect-layer","beam","--click","Pfadpunkte"]
+ribbon_ui_edits = [
+    "--click","Strahl anlegen",
+    "--effect-ribbon","y","0.6","--click","Punkt übernehmen",
+    "--effect-ribbon","x","0","--effect-ribbon","y","1.6","--click","Punkt einfügen",
+    "--effect-ribbon","x","1001","--click","Punkt übernehmen",  # common validation rejects
+    "--click","Nächster Punkt","--effect-ribbon","y","0.6","--click","Punkt übernehmen",
+    "--effect-ribbon","width","0.35","--click","Breite übernehmen",
+    "--click","Leuchtend","--click","Effekt zurück","--click","Effekt wiederholen","--click","Effekt zurück",
+    "--click","Voriger Punkt","--click","Punkt entfernen","--click","Effekt zurück",
+    "--click","Pfad leeren","--click","Effekt zurück"]
+ribbon_ui_preview = ribbon_ui_page + ribbon_ui_edits + [
+    "--click","Vorschau starten","--click","Vorschau Pause"]
+for name, seconds, expected in (("quiet","0.25",ribbon_quiet),("peak","1",ribbon_peak)):
+    pixels = capture("vfx-ribbon-ui-"+name, ribbon_ui_setup,
+        ribbon_ui_preview + ["--effect-ribbon","seek",seconds,"--click","Springen (s)"],
+        expect=("ERROR effect_patch_layer","OK effect_preview_seek"),
+        folder=ribbon_ui_project,size=(1120,1000),minimum_shades=8 if name=="quiet" else 30)
+    assert pixels == expected, "GUI ribbon preview differs from MCP recipe: "+name
+assert ribbon_ui_file.read_bytes() == ribbon_ui_original
+capture("vfx-ribbon-ui-save",ribbon_ui_setup,ribbon_ui_page+ribbon_ui_edits+["--click","Effekt speichern"],
+    expect=("ERROR effect_patch_layer","OK effect_save"),folder=ribbon_ui_project,size=(1120,1000))
+assert json.loads(ribbon_ui_file.read_bytes()) == ribbon_definition
+capture("vfx-ribbon-ui-reopen",['effect_open {"asset":"embers"}'],ribbon_ui_page,
+    folder=ribbon_ui_project,size=(1120,1000))
+assert json.loads(ribbon_ui_file.read_bytes()) == ribbon_definition
+for quality in ("standard","high"):
+    pixels, log = capture_player("vfx-ribbon-ui-"+quality,
+        ["--quality",quality,"--ticks","60","--effect","embers","-1.6","0.55","-5"],ribbon_ui_project)
+    assert "High quality not available" not in log
+    # Compare against the actual earlier MCP output for the same quality.
+    expected = (destination / ("vfx-ribbon-"+quality+".ppm")).read_bytes()
+    actual = (destination / ("vfx-ribbon-ui-"+quality+".ppm")).read_bytes()
+    assert actual == expected, "GUI ribbon player differs from MCP recipe: "+quality
+assert (ribbon_ui_project / "project.json").read_bytes() == ribbon_ui_manifest
+assert (ribbon_ui_project / "levels/workshop.json").read_bytes() == vfx_authored
+assert (vfx_project / "effects/embers.vfx.json").read_bytes() == ribbon_ui_original
+print("VFX native ribbon list: initialize, XYZ insert/edit/remove, invalid bounds, width/blend, history, save/reopen and matching Player pixels passed")
+
 vfx_specialized = capture("vfx-emitter-editor",
                           ['game_play',
                            'game_effect_start {"asset":"campfire","position":[-1.6,0.55,-5]}',

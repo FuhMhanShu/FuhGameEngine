@@ -139,6 +139,90 @@ inline bool removeBurstPoint(const Json& layer, int selected, Json& output) {
     return true;
 }
 
+/// The ribbon inspector edits the existing recipe only. The shared decoder
+/// remains responsible for coordinate bounds, distinct positions and width.
+inline bool hasRibbonControls(const Json& layer) {
+    return layer.at("kind").str == "trail";
+}
+inline Json ribbonPoints(const Json& layer) {
+    Json points; points.type = Json::Type::Array;
+    if (hasRibbonControls(layer) && layer.at("ribbon").at("points").isArray())
+        return layer.at("ribbon").at("points");
+    return points;
+}
+inline Json ribbonPatch(Json ribbon) {
+    Json changes; changes.type = Json::Type::Object;
+    changes.obj["ribbon"] = std::move(ribbon);
+    return changes;
+}
+/// Explicit initialization only; merely opening a legacy trail is read-only.
+inline Json defaultRibbonPatch() {
+    Json ribbon;
+    io::parseJson(R"({"points":[[-1,0.5,0],[1,0.5,0]],"width":0.2,"blend":"alpha"})",ribbon);
+    return ribbonPatch(std::move(ribbon));
+}
+/// XYZ values are inserted after the selected point, never spatially sorted.
+/// Unchanged display strings retain full precision and no-op edits keep redo.
+inline bool ribbonPointPatch(const Json& layer, int selected, bool insert,
+                             const std::array<std::string,3>& displayed,
+                             const std::array<std::string,3>& edited, Json& output,
+                             int& resultRow) {
+    auto points = ribbonPoints(layer);
+    if (selected < 0 || std::size_t(selected) >= points.arr.size() ||
+        (insert && points.arr.size() >= fuhgame::project::EffectRibbon::maxPoints)) return false;
+    const auto& original = points.arr[std::size_t(selected)];
+    Json point; point.type = Json::Type::Array;
+    bool changed = false;
+    for (std::size_t axis = 0; axis < displayed.size(); ++axis) {
+        Json value;
+        if (!timingNumber(original[axis],displayed[axis],edited[axis],value)) return false;
+        changed = changed || value.number != original[axis].number;
+        point.arr.push_back(std::move(value));
+    }
+    resultRow = selected;
+    if (!insert && !changed) { output = {}; output.type = Json::Type::Object; return true; }
+    if (insert) {
+        ++resultRow;
+        points.arr.insert(points.arr.begin()+resultRow,std::move(point));
+    } else points.arr[std::size_t(selected)] = std::move(point);
+    auto ribbon = layer.at("ribbon");
+    ribbon.obj["points"] = std::move(points);
+    output = ribbonPatch(std::move(ribbon));
+    return true;
+}
+inline bool removeRibbonPoint(const Json& layer, int selected, Json& output) {
+    auto points = ribbonPoints(layer);
+    if (points.arr.size() <= 2 || selected < 0 || std::size_t(selected) >= points.arr.size()) return false;
+    points.arr.erase(points.arr.begin()+selected);
+    auto ribbon = layer.at("ribbon");
+    ribbon.obj["points"] = std::move(points);
+    output = ribbonPatch(std::move(ribbon));
+    return true;
+}
+/// Width and blend are independent edits to the complete validated ribbon.
+inline bool ribbonWidthPatch(const Json& layer, const std::string& displayed,
+                             const std::string& edited, Json& output) {
+    if (ribbonPoints(layer).arr.empty()) return false;
+    auto ribbon = layer.at("ribbon");
+    Json width;
+    if (!timingNumber(ribbon.at("width"),displayed,edited,width)) return false;
+    if (width.number == ribbon.at("width").number) {
+        output = {}; output.type = Json::Type::Object; return true;
+    }
+    ribbon.obj["width"] = std::move(width);
+    output = ribbonPatch(std::move(ribbon));
+    return true;
+}
+inline bool ribbonBlendPatch(const Json& layer, const std::string& blend, Json& output) {
+    if (ribbonPoints(layer).arr.empty() || (blend != "alpha" && blend != "additive")) return false;
+    auto ribbon = layer.at("ribbon");
+    if (ribbon.at("blend").str == blend) { output = {}; output.type = Json::Type::Object; return true; }
+    Json value; value.type = Json::Type::String; value.str = blend;
+    ribbon.obj["blend"] = std::move(value);
+    output = ribbonPatch(std::move(ribbon));
+    return true;
+}
+
 /// Curve controls are a view of the validated recipe, not a second draft.
 /// An absent curve displays the implicit constant envelope. Only an explicit
 /// edit materializes it; opening the page never modifies the recipe.
