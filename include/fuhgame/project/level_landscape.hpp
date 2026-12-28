@@ -76,6 +76,7 @@ struct LevelLandscape {
     int bushes = 2000;          ///< at most, 0..20000
     double treeSpacing = 5;     ///< smallest distance between two trees in units, 2..50
     double treeSize = 1;        ///< enlarges trees, at most to about 20 units, 1..4 (generator: mostly 3 to 5)
+    double conifers = 0;        ///< share of spruces and firs among the trees of a "temperate" climate, in groups, 0..1
     int variants = 3;           ///< shared plant meshes per climate and habit, 1..16
     int grass = 40000;          ///< grass tufts around the placements (picture "high"), 0..200000
     double clearRadius = 6;     ///< no plants this close to a placement, 0..50
@@ -93,7 +94,7 @@ struct LevelLandscape {
     std::vector<LevelFlock> flocks;     ///< at most 16
     bool valid() const noexcept;
     bool operator==(const LevelLandscape& o) const noexcept {
-        return era == o.era && climate == o.climate && trees == o.trees && bushes == o.bushes && treeSpacing == o.treeSpacing && treeSize == o.treeSize &&
+        return era == o.era && climate == o.climate && trees == o.trees && bushes == o.bushes && treeSpacing == o.treeSpacing && treeSize == o.treeSize && conifers == o.conifers &&
                variants == o.variants && grass == o.grass && clearRadius == o.clearRadius && wind == o.wind &&
                windDirection == o.windDirection && life == o.life && colour == o.colour && mood == o.mood && fields == o.fields && paths == o.paths && scenery == o.scenery && plants == o.plants && flocks == o.flocks && settle == o.settle && pads == o.pads;
     }

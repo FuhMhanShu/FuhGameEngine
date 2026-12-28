@@ -165,6 +165,36 @@ int SurfaceTextures::facadeNamed(const std::string& name) {
     return -1;
 }
 
+/// Meadows end gradually: towards every edge (paths, clearings, the end of the planted disc) the tufts
+/// become fewer and lower instead of stopping at a line.
+static void softenEdges(procedural::GrassField& field) {
+    static constexpr float cell = 1.5f;
+    std::map<std::pair<int, int>, int> count;
+    const auto key = [](const Mat4& m) { return std::pair<int, int>{int(std::floor(m.m[12] / cell)), int(std::floor(m.m[14] / cell))}; };
+    std::size_t total = 0;
+    for (const auto& layer : field.layers) for (const auto& m : layer.transforms) { ++count[key(m)]; ++total; }
+    if (count.empty()) return;
+    const float usual = float(total) / float(count.size());
+    for (auto& layer : field.layers) {
+        std::vector<Mat4> kept;
+        kept.reserve(layer.transforms.size());
+        for (auto m : layer.transforms) {
+            const auto [x, z] = key(m);
+            float around = 0.f;
+            for (int dz = -2; dz <= 2; ++dz)
+                for (int dx = -2; dx <= 2; ++dx)
+                    if (const auto found = count.find({x + dx, z + dz}); found != count.end()) around += std::min(float(found->second), usual);
+            const float full = std::clamp((around / (25.f * usual) - 0.35f) / 0.5f, 0.f, 1.f); // about 0.5 at a straight edge
+            const float dice = std::sin(m.m[12] * 127.1f + m.m[14] * 311.7f) * 43758.547f;
+            if (dice - std::floor(dice) > 0.15f + 0.85f * full) continue;
+            const float height = 0.45f + 0.55f * full;
+            for (int i = 0; i < 12; ++i) if (i % 4 != 3) m.m[i] *= height;
+            kept.push_back(m);
+        }
+        layer.transforms = std::move(kept);
+    }
+}
+
 LivingLandscape::LivingLandscape(const procedural::GeneratedWorld& world, const project::LevelLandscape& settings,
                                  fuhglgraphics::scene::Node& parent, bool high, const std::vector<Vec3>& places)
     : world_(world), breeze_(world, float(settings.wind), float(settings.windDirection) * 0.01745329f, settings.life) {
@@ -172,7 +202,7 @@ LivingLandscape::LivingLandscape(const procedural::GeneratedWorld& world, const 
     plants_.roughness = 0.9f;
     sward_.builtinShader = true;
     sward_.roughness = 0.9f;
-    sward_.albedo = {1.7f, 1.75f, 1.5f};
+    sward_.albedo = {1.3f, 1.28f, 1.15f};
     if (high && settings.grass > 0 && !places.empty()) {
         procedural::GrassParams params;
         params.seed = world.seed;
@@ -196,7 +226,23 @@ LivingLandscape::LivingLandscape(const procedural::GeneratedWorld& world, const 
                 return std::any_of(places.begin(), places.end(), [&](const Vec3& p) {
                     return std::hypot(m.m[12] - p.x, m.m[14] - p.z) < clear; });
             }), at.end());
+        }
+        softenEdges(field);
+        for (auto& layer : field.layers) {
+            auto& at = layer.transforms;
             if (at.empty()) continue;
+            // A meadow is lit like the ground it covers: normals mostly upwards, less contrast from root to tip.
+            constexpr std::size_t step = fuhgl::render::MeshData::kFloatsPerVertex;
+            Vec3 mean{};
+            const auto corners = layer.tuft.vertexCount();
+            for (std::size_t v = 0; v < corners; ++v)
+                mean = mean + Vec3{layer.tuft.vertices[v * step + 6], layer.tuft.vertices[v * step + 7], layer.tuft.vertices[v * step + 8]} * (1.f / float(corners));
+            for (std::size_t v = 0; v < corners; ++v) {
+                float* f = &layer.tuft.vertices[v * step];
+                const Vec3 n = fuhgl::math::normalize(Vec3{f[3], f[4], f[5]} * 0.35f + Vec3{0.f, 1.f, 0.f});
+                const Vec3 c = Vec3{f[6], f[7], f[8]} * 0.35f + mean * 0.8f;
+                f[3] = n.x, f[4] = n.y, f[5] = n.z, f[6] = c.x, f[7] = c.y, f[8] = c.z;
+            }
             grass_.emplace_back();
             if (fill(grass_.back(), layer.tuft, at, 1.5f, true)) grassShown_ += at.size();
             else grass_.pop_back();
@@ -264,9 +310,8 @@ bool LivingLandscape::fill(Batch& batch, const fuhgl::render::MeshData& mesh, co
         } else if (batch.capacity == 0) {
             // Not makeLodMesh: merging edges makes loose leaves vanish.
             std::vector<fuhgl::render::Mesh> levels(3);
-            const auto triangles = fuhgl::render::triangleCount(mesh);
             for (std::size_t i = 0; i < levels.size(); ++i)
-                levels[i].setMeshData(i == 0 ? mesh : project::simplifiedPlant(mesh, std::max<std::size_t>(triangles * 2 / (i == 1 ? 5 : 15), 60)));
+                levels[i].setMeshData(i == 0 ? mesh : project::distantPlant(mesh, i == 1 ? 0.45f : 0.16f));
             if (!batch.lod.create(std::move(levels), {55.f, 150.f})) return false;
         }
         batch.capacity = int(at.size()) * 3 / 2 + 8;

@@ -2,6 +2,7 @@
 #include <fuhgame/project/level_scene.hpp>
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgame/project/game_components.hpp>
+#include <fuhglgraphics/procedural/foliage.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 
 #include <cmath>
@@ -419,6 +420,14 @@ int main() {
             if (f[5] * f[5] < 0.9f && f[9] == 0.f && f[10] == 0.f) ++inside;
         }
         if (!check(closed.indices.size() / 3 <= 400 && inside > 200, "Tree crowns are closed", error)) return 1;
+        // The picture "high": leaf cards instead of large leaves, fewer of them in the distance.
+        for (const bool needles : {false, true}) {
+            const auto leafy = fuhgame::project::leafyPlant(tree, 2300, needles);
+            const auto far = fuhgame::project::distantPlant(leafy, 0.16f);
+            const auto cards = fuhglgraphics::procedural::leafCardCount(leafy), left = fuhglgraphics::procedural::leafCardCount(far);
+            if (!check(leafy.indices.size() / 3 <= 2300 + 180 && cards > 60 && left > 0 && left * 5 < cards && far.indices.size() * 3 < leafy.indices.size(),
+                       "Leaf cards fill the crown and thin out", error)) return 1;
+        }
     }
     auto badWorld = migrated;
     badWorld.world->heightmapAssetId = "unknown";

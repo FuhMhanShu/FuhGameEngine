@@ -95,6 +95,12 @@ Heißt ein Effekt wie der `impact` eines Angriffs, einer Druckwelle oder eines K
   Belichtung der Wolken kommen aus Tageszeit und Bild.
 - Im Bild „high“ laufen Partikel durch den eigenen Durchgang des Deferred-Renderers, also mit Lichtschein und Kantenglättung.
 
+### Spuren hinter Geschossen
+
+Heißt ein Effekt wie das `projectile` eines Angriffs, folgt er jedem dieser Geschosse. Seine Teilchen bleiben in der Luft zurück und bilden
+die Spur; nach dem Einschlag glimmt er 0,3 s nach. Das Fenster der Schichten sollte länger sein als der Flug, etwa 20 s. Wird es eng, fallen
+Spuren zuerst weg: Jede Partikelschicht braucht einen von 64 Plätzen (Bild „standard“: 32), Einschläge haben Vorrang.
+
 Die Engine überträgt diese Werte direkt auf den vorhandenen Partikelrenderer
 von FuhGlGraphics, sowohl GPU als auch CPU. Die Partikel- und Systembudgets
 bleiben unverändert. Bei Alpha-Mischung sortiert die Engine die Systeme nach

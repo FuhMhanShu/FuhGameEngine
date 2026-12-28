@@ -22,7 +22,7 @@ bool LevelLandscape::valid() const noexcept {
     fuhglgraphics::procedural::Era parsed;
     const auto in = [](double value, double low, double high) { return std::isfinite(value) && value >= low && value <= high; };
     return fuhglgraphics::procedural::eraFromName(era.c_str(), parsed) && (climate == "zones" || climate == "temperate") && in(trees, 0, 20000) && in(bushes, 0, 20000) &&
-           in(treeSpacing, 2, 50) && in(treeSize, 1, 4) && in(variants, 1, 16) && in(grass, 0, 200000) && in(clearRadius, 0, 50) &&
+           in(treeSpacing, 2, 50) && in(treeSize, 1, 4) && in(conifers, 0, 1) && in(variants, 1, 16) && in(grass, 0, 200000) && in(clearRadius, 0, 50) &&
            in(wind, 0, 30) && in(windDirection, -360, 360) && in(colour, 0.5, 2) && in(mood, 0, 1) && in(settle, 0, 10) && pads.size() <= 1024 &&
            std::all_of(pads.begin(), pads.end(), [&](const LevelPad& p) { return in(p.x, -50000, 50000) && in(p.z, -50000, 50000) && in(p.radius, 1, 40); }) && fields.size() <= 128 && paths.size() <= 128 && scenery.size() <= 1024 &&
            std::all_of(fields.begin(), fields.end(), [&](const LevelField& f) {
@@ -47,6 +47,7 @@ Json levelLandscapeJson(const LevelLandscape& l) {
     value.obj["bushes"] = numberValue(l.bushes);
     value.obj["treeSpacing"] = numberValue(l.treeSpacing);
     value.obj["treeSize"] = numberValue(l.treeSize);
+    if (l.conifers != 0) value.obj["conifers"] = numberValue(l.conifers);
     value.obj["variants"] = numberValue(l.variants);
     value.obj["grass"] = numberValue(l.grass);
     value.obj["clearRadius"] = numberValue(l.clearRadius);
@@ -142,7 +143,7 @@ bool parseLevelLandscape(const Json& value, LevelLandscape& output, std::string&
     if (!value.isObject()) return fail(error, "Landscape must be an object");
     LevelLandscape l;
     const std::map<std::string, int*> counts{{"trees", &l.trees}, {"bushes", &l.bushes}, {"variants", &l.variants}, {"grass", &l.grass}};
-    const std::map<std::string, double*> numbers{{"treeSpacing", &l.treeSpacing}, {"treeSize", &l.treeSize}, {"clearRadius", &l.clearRadius},
+    const std::map<std::string, double*> numbers{{"treeSpacing", &l.treeSpacing}, {"treeSize", &l.treeSize}, {"conifers", &l.conifers}, {"clearRadius", &l.clearRadius},
                                                  {"wind", &l.wind}, {"windDirection", &l.windDirection}, {"colour", &l.colour}, {"mood", &l.mood}, {"settle", &l.settle}};
     // One object of a list: `text` is its string member, all others are numbers.
     const auto read = [](const Json& item, const char* textName, std::string& text, const std::map<std::string, double*>& members) {

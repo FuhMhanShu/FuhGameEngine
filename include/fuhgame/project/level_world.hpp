@@ -31,7 +31,13 @@ void clearLandscape(fuhglgraphics::procedural::GeneratedWorld& world, const std:
 /// branches and fewer, larger leaves of 4 triangles. Plants without leaves use reduceMesh.
 fuhgl::render::MeshData simplifiedPlant(const fuhgl::render::MeshData& plant, std::size_t maxTriangles);
 /// simplifiedPlant() for every shared plant mesh of the world.
-void simplifyPlants(fuhglgraphics::procedural::GeneratedWorld& world, std::size_t maxTriangles);
+/// `leafCards`: see leafyPlant(); only for the picture "high".
+void simplifyPlants(fuhglgraphics::procedural::GeneratedWorld& world, std::size_t maxTriangles, bool leafCards = false);
+/// The same plant with a full crown of leaf cards (fuhglgraphics/procedural/foliage.hpp) instead of few large leaves.
+/// Only the deferred renderer cuts leaves out of the cards. Plants without loose leaves use simplifiedPlant().
+fuhgl::render::MeshData leafyPlant(const fuhgl::render::MeshData& plant, std::size_t maxTriangles, bool needles = false);
+/// A detail level of a leafyPlant(): `share` of its cards and wood; other plants use simplifiedPlant().
+fuhgl::render::MeshData distantPlant(const fuhgl::render::MeshData& plant, float share);
 
 /// Flat, empty ground for levels without a world: a square of `size` world
 /// units at height 0 (no vegetation, buildings or water), built through the

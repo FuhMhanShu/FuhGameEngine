@@ -30,6 +30,7 @@ public:
         fuhgl::math::Vec3 sky{};    ///< plain sky colour of this moment
         SkyLight light;
         float clouds = 0.f, rain = 0.f, seconds = 0.f;
+        float fog = 0.f;            ///< runtime::Daylight::fog
         bool outside = true;        ///< false: no sky, haze and sun
         float wind = 0.f, windDirection = 0.f; ///< m/s, radians it blows toward (0 = +Z); moves plants marked by markSwayingPlants()
         const std::vector<fuhgl::math::Vec4>* pressed = nullptr; ///< figures in the bushes: feet and radius

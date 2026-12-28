@@ -153,6 +153,8 @@ bool generateLevelWorld(const std::filesystem::path& root, const Manifest& manif
         params.bushCount = landscape.bushes;
         params.treeMinDist = static_cast<float>(landscape.treeSpacing);
         params.vegetationVariants = landscape.variants;
+        params.smoothLimbs = true;
+        params.coniferShare = static_cast<float>(landscape.conifers);
         const float angle = static_cast<float>(landscape.windDirection) * 0.01745329f;
         params.wind.baseDir = {std::sin(angle), 0.f, std::cos(angle)};
         params.wind.baseSpeed = static_cast<float>(landscape.wind);

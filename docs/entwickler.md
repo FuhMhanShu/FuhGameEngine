@@ -348,7 +348,7 @@ Erreichen des Ziels entfernt wird; `arriveDistance` setzt den Abstand, ab dem da
 `--style comic` legt im Bild „high“ Cel-Farbstufen und Konturen darüber (Comic-Pass von
 FuhGlGraphics); „standard“ bleibt unverändert. `--comic 40` nimmt nur 40 Prozent davon.
 
-`runtime::Daylight{level, rain, hour, clouds, storm}`: `rain` (0 bis 1) dunkelt ab und zeichnet
+`runtime::Daylight{level, rain, hour, clouds, storm, fog}` ([Bodennebel](concepts/levels.md#bodennebel)): `rain` (0 bis 1) dunkelt ab und zeichnet
 Regenstreifen. Im Bild „high“ steuert der Player damit das `WeatherSystem` von FuhGlGraphics
 (`tools/player/play_weather.hpp`): Sonne und Mond nach `hour`, Sterne, Wolken und ihre Schatten, nasse
 Straßen, God Rays bei tiefer Sonne, Lens Flare; `storm` bringt Blitze mit passendem Donner. „standard“ zeigt

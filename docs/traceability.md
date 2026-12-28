@@ -177,3 +177,9 @@ Dungeon in Kacheln (`runtime::tiledMesh`): `src/runtime/mesh_tiles.cpp`, `tools/
 Ladebildschirm (`NativeModule::loading`, `HudLoading`, `HudRenderer::drawLoading`, `runtime::LoadingProgress`): `tools/player/loading_screen.cpp`, `src/runtime/hud_renderer.cpp`, `src/project/native_modules.cpp`, `tools/player/main.cpp` (Modelle und HUD zwischen den Leveln behalten), nachgewiesen in `tests/game_hud_test.cpp`, `tests/native_modules_test.cpp` und mit `--loading-shot`.
 
 Spielmodi (`GameDefinition::modes`, `PlayMenu::setModes`, `CurrentLevel::mode`, `NativeModule::openStarts`, `runtime::EndRunRequest`): `src/project/game_definition.cpp`, `src/runtime/play_menu.cpp`, `src/project/native_modules.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/game_world_test.cpp`, `tests/game_logic_test.cpp` und mit `--mode`, `--menu mode`.
+
+Blattkarten, glatte Äste, Nadelbäume (`project::leafyPlant`, `distantPlant`, `landscape.conifers`): `src/project/simplify_plants.cpp`, `src/project/level_landscape.cpp`, `src/project/level_world.cpp`, `tools/player/living_landscape.cpp`, nachgewiesen in `tests/level_test.cpp` und in FuhGlGraphics (`test_procedural_vegetation`).
+
+Bodennebel (`Daylight::fog`): `tools/player/mood_pass.cpp`, `tools/player/high_quality.cpp`, `tools/player/standard_look.cpp`, nachgewiesen in Bildern.
+
+Spuren hinter Geschossen: `tools/player/main.cpp`, Plätze in `EffectParticleRenderer::maxSystems` (`tests/effect_render_smoke.cpp`), nachgewiesen in Bildern.
