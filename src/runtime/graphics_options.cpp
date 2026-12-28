@@ -27,7 +27,7 @@ std::string prefix(bool high) { return high ? "high." : "standard."; }
 } // namespace
 
 namespace {
-GraphicsOption resolution() { return {"resolution", "Auflösung", true, {"auto", "100", "85", "75", "65", "50"}}; }
+GraphicsOption resolution() { return {"resolution", "Auflösung", true, {"auto", "150", "125", "100", "85", "75", "65", "50"}}; }
 bool choose(GraphicsOption& option, const std::string& value) {
     const auto found = std::find(option.choices.begin(), option.choices.end(), value);
     if (found == option.choices.end()) return false;
@@ -47,7 +47,7 @@ GraphicsOptions graphicsOptions(bool high) {
                       {"rays", "Sonnenstrahlen"}, {"mood", "Dunst und Stimmung"}, {"outlines", "Konturen"}, {"smoothing", "Kantenglättung"},
                       {"grass", "Gras"}, {"particles", "Partikel"}, {"automatic", "Automatisch anpassen"}, resolution()};
     return {{"shadows", "Schatten"}, {"ground", "Bodenstruktur"}, {"sky", "Himmel"}, {"haze", "Dunst"}, {"light", "Licht und Farbe"},
-            {"particles", "Partikel"}, {"automatic", "Automatisch anpassen"}, resolution()};
+            {"smoothing", "Kantenglättung (4x)", false}, {"particles", "Partikel"}, {"automatic", "Automatisch anpassen"}, resolution()};
 }
 
 bool isOn(const GraphicsOptions& options, const std::string& id) {
@@ -68,7 +68,7 @@ bool changeGraphics(GraphicsOptions& options, const std::string& text, std::stri
         if (found) continue;
         error = "Unknown graphics option \"" + part + "\", known are all";
         for (const auto& option : options) error += ", " + option.id;
-        error += " with =on or =off, resolution also with =auto, 100, 85, 75, 65, 50";
+        error += " with =on or =off, resolution also with =auto, 150, 125, 100, 85, 75, 65, 50";
         return false;
     }
     options = std::move(changed);

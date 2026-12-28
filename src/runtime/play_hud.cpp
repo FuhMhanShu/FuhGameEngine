@@ -37,9 +37,12 @@ float creditLine(const PlayMenu& menu, float s) {
     small.scale = 2.f * s;
     return small.lineHeight() + (menu.credits().size() > 5 ? 2.f : 6.f) * s;
 }
-/// A long page of a mode: its starts stand in two columns between the first and the last item.
-bool twoColumns(const PlayMenu& menu) { return menu.screen() == MenuScreen::Title && !menu.onGraphicsPage() && menu.items().size() > 12; }
-std::size_t menuRows(const PlayMenu& menu) { return twoColumns(menu) ? 2 + (menu.items().size() - 1) / 2 : menu.items().size(); }
+/// A long page: the starts of a mode stand in two columns between the first and the last item, the switches of the
+/// graphics page above the last one.
+bool twoColumns(const PlayMenu& menu) { return (menu.screen() == MenuScreen::Title || menu.onGraphicsPage()) && menu.items().size() > 12; }
+std::size_t menuLead(const PlayMenu& menu) { return menu.onGraphicsPage() ? 0 : 1; } ///< items above the columns
+std::size_t columnRows(const PlayMenu& menu) { return (menu.items().size() - menuLead(menu)) / 2; }
+std::size_t menuRows(const PlayMenu& menu) { return twoColumns(menu) ? menuLead(menu) + columnRows(menu) + 1 : menu.items().size(); }
 MenuMetrics menuMetrics(const PlayMenu& menu, int width, int height, float scale) {
     const float s = std::max(1.f, scale);
     ui::Font font;
@@ -72,9 +75,10 @@ std::vector<HudRect> menuItemRects(const PlayMenu& menu, int width, int height, 
     const auto rowAt = [&](std::size_t row) { return m.top + float(row) * (m.itemH + m.gap); };
     if (twoColumns(menu)) { // down the left column, then down the right one: the order of the arrow keys
         const float side = 8.f * m.s, wide = std::min(m.itemW, (float(width) - 3.f * side) * 0.5f), middle = float(width) * 0.5f;
+        const std::size_t lead = menuLead(menu), column = columnRows(menu);
         for (std::size_t i = 0; i < count; ++i) {
-            if (i == 0 || i + 1 == count) rects.push_back({middle - m.itemW * 0.5f, rowAt(i ? rows - 1 : 0), m.itemW, m.itemH});
-            else rects.push_back({(i - 1) < rows - 2 ? middle - side * 0.5f - wide : middle + side * 0.5f, rowAt(1 + (i - 1) % (rows - 2)), wide, m.itemH});
+            if (i < lead || i + 1 == count) rects.push_back({middle - m.itemW * 0.5f, rowAt(i + 1 == count ? rows - 1 : 0), m.itemW, m.itemH});
+            else rects.push_back({i - lead < column ? middle - side * 0.5f - wide : middle + side * 0.5f, rowAt(lead + (i - lead) % column), wide, m.itemH});
         }
         return rects;
     }
