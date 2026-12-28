@@ -1,6 +1,7 @@
 #include <fuhgame/runtime/effect_render_bridge.hpp>
 
 #include <algorithm>
+#include <cmath>
 
 namespace fuhgame::runtime {
 namespace {
@@ -125,6 +126,36 @@ bool effectPointLight(const EffectLayerView& view, fuhgl::render::Light& output)
     light.range = float(std::clamp(4.0 * layer.size, 0.01, 100.0));
     output = light;
     return true;
+}
+
+std::vector<EffectRibbonPath> gatherEffectRibbons(const EffectPool& pool) {
+    using namespace fuhglgraphics::render;
+    static_assert(project::EffectRibbon::maxPoints == maxRibbonPoints);
+    std::vector<EffectRibbonPath> paths;
+    pool.forEachActiveLayer([&](const EffectLayerView& view) {
+        if (paths.size() >= maxFrameRibbons || !view.layer ||
+            view.layer->kind != project::EffectLayerKind::Trail || !view.layer->ribbon) return;
+        const auto& layer = *view.layer;
+        const auto& ribbon = *layer.ribbon;
+        const float alpha = float(std::clamp(layer.color[3] * layer.intensity, 0.0, 1.0));
+        if (alpha <= 0) return;
+        EffectRibbonPath path;
+        path.count = ribbon.points.size();
+        path.blend = ribbon.blend == project::EffectBlend::Additive ? RibbonBlend::Additive : RibbonBlend::Alpha;
+        for (std::size_t index = 0; index < path.count; ++index) {
+            const auto& offset = ribbon.points[index];
+            const std::array<double, 3> position{view.position.x + offset[0],
+                                                 view.position.y + offset[1],
+                                                 view.position.z + offset[2]};
+            for (double component : position)
+                if (!std::isfinite(component) || std::abs(component) > 1e6) return;
+            path.points[index] = {{float(position[0]), float(position[1]), float(position[2])},
+                                  float(ribbon.width * layer.size),
+                                  {float(layer.color[0]), float(layer.color[1]), float(layer.color[2]), alpha}};
+        }
+        paths.push_back(std::move(path));
+    });
+    return paths;
 }
 
 std::size_t appendEffectLights(const EffectPool& pool, std::vector<fuhgl::render::Light>& lights, std::size_t budget) {

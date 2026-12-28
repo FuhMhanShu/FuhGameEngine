@@ -105,7 +105,8 @@ bool HighQuality::keepFluent(double now) {
     return true;
 }
 
-void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuffer* target) {
+void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuffer* target,
+                         const std::vector<fuhglgraphics::render::RibbonDraw>* ribbons) {
     auto& view = frame.view;
     // The eye sees little colour in the dark, and steps of light would draw rings around every lamp.
     const float dark = weather_ ? weather_->nightFactor() : 1.f - daylight_;
@@ -191,7 +192,7 @@ void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuf
     }
     renderer_.setMovers(&frame.movers);
     renderer_.render(view, &frame.materialIds, &frame.castShadow, &frame.particleSystems, nullptr, nullptr, nullptr, nullptr,
-                     &frame.subsurface, weather_);
+                     &frame.subsurface, weather_, nullptr, ribbons);
     if (target) {
         renderer_.output().blitTo(*target, width_, height_, width_, height_, fuhgl::gl::GL_COLOR_BUFFER_BIT);
         target->bind();

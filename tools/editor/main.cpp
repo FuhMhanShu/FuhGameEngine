@@ -831,7 +831,7 @@ public:
         camera.fovY = editor_window::fitVerticalFov(camera.fovY, float(pixelWidth) / pixelHeight);
         const auto& eye = strategic() ? static_cast<const fuhgl::Camera&>(strategy_) : camera;
         renderer_.render(eye,draws,pixelWidth,pixelHeight);
-        if (play.running()) effectParticles_.draw(eye, float(pixelWidth) / pixelHeight);
+        if (play.running()) effectParticles_.draw(eye, float(pixelWidth) / pixelHeight, play.effects());
         if (play.running() && play.logic() && (!play.logic()->empty() || !play.nativeHudLines().empty()) && playHud_.create()) {
             auto content = fuhgame::runtime::hudContent(play.logic(), {}, "R: nochmal");
             content.lines.insert(content.lines.end(), play.nativeHudLines().begin(), play.nativeHudLines().end());
@@ -948,7 +948,7 @@ public:
         const float aspect = float(pixelWidth) / pixelHeight;
         camera.fovY = editor_window::fitVerticalFov(camera.fovY, aspect);
         renderer_.render(camera, draws, pixelWidth, pixelHeight);
-        effectParticles_.draw(camera, aspect);
+        effectParticles_.draw(camera, aspect, &session_.effectPreview().pool());
     }
     void updateLights(const math::Vec3& focus, float dt) {
         clock_ += dt;

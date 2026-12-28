@@ -65,6 +65,16 @@ int main() {
     CHECK(call("effect_close", R"({"discard":false})") && call("effect_open", R"({"asset":"other"})") &&
           *draft.definition() == timed);
     CHECK(call("effect_open", R"({"asset":"spark"})") && *draft.definition() == initial);
+    // Static trail authoring uses the same validated replacement and patch history.
+    CHECK(call("effect_replace", R"({"definition":{"formatVersion":1,"name":"Beam","duration":1,"layers":[{"id":"beam","kind":"trail","start":0,"end":1}]}})"));
+    CHECK(call("effect_patch_layer", R"({"layer":"beam","changes":{"ribbon":{"points":[[0,0,0],[1,1,0]],"width":0.2,"blend":"alpha"}}})"));
+    const auto ribbonDraft = *draft.definition();
+    CHECK(ribbonDraft.layers[0].ribbon && ribbonDraft.layers[0].ribbon->width==.2);
+    CHECK(!call("effect_patch_layer", R"({"layer":"beam","changes":{"ribbon":{"points":[[0,0,0]]}}})") && *draft.definition()==ribbonDraft);
+    CHECK(call("effect_undo") && !draft.definition()->layers[0].ribbon);
+    CHECK(call("effect_redo") && *draft.definition()==ribbonDraft);
+    CHECK(call("effect_patch_layer", R"({"layer":"beam","changes":{"ribbon":null}})") && !draft.definition()->layers[0].ribbon);
+    CHECK(call("effect_close", R"({"discard":true})") && call("effect_open", R"({"asset":"spark"})") && *draft.definition()==initial);
     // Structural operations share the same validation, atomic edit and history.
     const auto layerIds = [&]() {
         std::vector<std::string> ids;

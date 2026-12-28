@@ -2,7 +2,7 @@
 
 | Bibliothek | Gepinnte Revision | Lizenz |
 | --- | --- | --- |
-| FuhGlGraphics | 2874843446e9904a2e2065587ce51ff22953665b | [PolyForm Noncommercial 1.0.0](licenses/FuhGlGraphics.txt) |
+| FuhGlGraphics | c9045f53c4ee466ff6e32e5e88fa5a6e84570dbc | [PolyForm Noncommercial 1.0.0](licenses/FuhGlGraphics.txt) |
 | FuhGLCore | 0be35d7ce4ba49ec2721c57cbc0c0f776b93ccad | [PolyForm Noncommercial 1.0.0](licenses/FuhGLCore.txt) |
 | [Bullet Physics (3.25, native CPU-Module, Maintainer-Fork)](https://github.com/FuhMhanShu/bullet3) | 2c204c49e56ed15ec5fcfa71d199ab6d6570b3f5 | [zlib](licenses/Bullet.txt), zusätzliche Dateihinweise unten |
 | [miniaudio](https://github.com/mackron/miniaudio) (Audio-Backend, vendored single-header) | 0.11.26, `877ea4a7c2601c7b0f2a44e83dfac42e6470fea6` | Public Domain / MIT-0, siehe [third_party/miniaudio/LICENSE.miniaudio.txt](third_party/miniaudio/LICENSE.miniaudio.txt) |

@@ -34,7 +34,7 @@ public:
     /// pass (FrameData::particleSystems of the deferred renderer); valid until the pool changes.
     std::vector<const fuhglgraphics::particles::ParticleSystem*> systems(const fuhgl::Camera& camera) const;
     /// Draw into the caller's existing opaque color/depth target before HUD.
-    std::size_t draw(const fuhgl::Camera& camera, float aspect) const;
+    std::size_t draw(const fuhgl::Camera& camera, float aspect, const EffectPool* pool = nullptr) const;
     /// Active, drawable systems only (idle systems never draw or advance).
     std::size_t readyCount() const noexcept;
     /// Total allocated systems, including idle resources (at most maxSystems).
@@ -59,6 +59,9 @@ private:
         bool failed = false;
     };
     std::array<Resource, maxSystems> resources_{};
+    // Lazy, context-owned static ribbon resource; never retained after clear().
+    mutable std::unique_ptr<fuhglgraphics::render::RibbonRenderer> ribbons_;
+    mutable bool ribbonCreateFailed_ = false;
     std::size_t pendingCount_ = 0;
     std::size_t createdCount_ = 0;
     std::size_t reusedCount_ = 0;
