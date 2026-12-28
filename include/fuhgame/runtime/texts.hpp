@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <initializer_list>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -30,7 +31,15 @@ const std::vector<Language>& languages();
 bool setLanguage(const std::string& id);
 std::string language();
 
-using TextValues = std::initializer_list<std::pair<const char*, std::string>>;
+/// What stands in for {name}: words or a whole number.
+struct TextValue {
+    std::string words;
+    TextValue(std::string value) : words(std::move(value)) {}
+    TextValue(const char* value) : words(value) {}
+    template <class Number, std::enable_if_t<std::is_integral_v<Number>, int> = 0>
+    TextValue(Number value) : words(std::to_string(value)) {}
+};
+using TextValues = std::initializer_list<std::pair<const char*, TextValue>>;
 std::string text(const std::string& key);
 /// Puts the values where {name} stands.
 std::string text(const std::string& key, TextValues values);

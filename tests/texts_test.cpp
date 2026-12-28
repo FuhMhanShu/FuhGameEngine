@@ -37,7 +37,7 @@ int main() {
     check(loadTexts(game, error) && languages().size() == 3 && languages()[0].id == "de" && language() == "de", "the default language first");
     check(text("engine.menu.play") == "Los", "a game may replace what the engine says");
     check(text("price", {{"gold", "{count}"}}) == "Kostet {count} Gold, {count}!", "a value is not read again");
-    check(text("price", {{"iron", "3"}}) == "Kostet {gold} Gold, {gold}!", "what nobody gives stays visible");
+    check(text("price", {{"iron", 3}}) == "Kostet {gold} Gold, {gold}!", "what nobody gives stays visible");
     check(textOf("wolves", 1) == "Ein Wolf" && textOf("wolves", 3, {{"place", "Adorf"}}) == "3 Wölfe in Adorf", "one and many");
     check(setLanguage("en") && text("game.name") == "Night Watch" && text("engine.menu.quit") == "Quit", "English, game and engine");
     check(text("only") == "nur hier" && hasText("only") && !hasText("nowhere"), "missing: from the default language");

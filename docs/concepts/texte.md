@@ -19,7 +19,7 @@ Im nativen Modul:
 #include <fuhgame/runtime/texts.hpp>
 using namespace fuhgame;
 
-hud.lines.push_back(runtime::text("shop.price", {{"gold", std::to_string(price)}}));
+hud.lines.push_back(runtime::text("shop.price", {{"gold", price}}));
 hud.lines.push_back(runtime::textOf("wolves", count)); // wolves.one oder wolves.other
 ```
 

@@ -118,7 +118,7 @@ std::string filled(std::string pattern, TextValues values) {
         out += pattern.substr(at, open - at);
         const auto name = pattern.substr(open + 1, close - open - 1);
         const auto value = std::find_if(values.begin(), values.end(), [&](const auto& one) { return name == one.first; });
-        out += value == values.end() ? pattern.substr(open, close - open + 1) : value->second;
+        out += value == values.end() ? pattern.substr(open, close - open + 1) : value->second.words;
         at = close + 1;
     }
     return out;
@@ -187,7 +187,7 @@ std::string text(const std::string& key) {
 std::string text(const std::string& key, TextValues values) { return filled(text(key), values); }
 
 std::string textOf(const std::string& key, long count, TextValues values) {
-    return filled(filled(text(key + (count == 1 ? ".one" : ".other")), values), {{"count", std::to_string(count)}});
+    return filled(filled(text(key + (count == 1 ? ".one" : ".other")), values), {{"count", count}});
 }
 
 std::string wantedLanguage(const std::filesystem::path& folder) {
