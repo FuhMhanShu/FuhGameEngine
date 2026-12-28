@@ -188,8 +188,8 @@ struct EndRunRequest {
 struct TravelRequest {
     std::string level, at;
     bool fresh = false; ///< game variables, timers and items start again, e.g. after a tutorial; NativeState still goes along
-    /// Where the player will stand, if the module puts the hero there itself: this part of the level is
-    /// ready first. `at` stays empty then.
+    /// Where the hero will stand, if the module puts him there itself: this part of the level is ready
+    /// first, and the camera looks at him just as before. `at` stays empty then.
     std::optional<fuhgl::math::Vec3> near;
 };
 

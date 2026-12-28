@@ -69,6 +69,9 @@ int main() {
             bridge = bridge || (std::abs(p.x - 100) < 2.f && std::abs(p.z - 100) < 2.f);
         }
     check(bridge, "only over the bridge");
+    const auto searched = std::chrono::steady_clock::now();
+    check(grid.findPath({-200, 0, 80}, {-200, 0, 120}, path, 1500000), "a long way round to the bridge");
+    std::cout << "300 m to the bridge and back: " << std::chrono::duration<double>(std::chrono::steady_clock::now() - searched).count() << " s\n";
     check(!grid.findPath({-20, 0, 0}, {-280, 0, 280}, path, 300), "the search gives up at its limit");
     check(grid.findPath({-20, 0, 0}, {0, 0, 0}, path, 200000, false, true) && std::hypot(path.back().x, path.back().z) < 5.f, "closest place beside the house");
     std::cout << "600 x 600 m: " << seconds << " s, " << grid.walkableCount() << " cells\n";

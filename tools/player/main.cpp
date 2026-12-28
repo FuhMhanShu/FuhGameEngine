@@ -166,6 +166,8 @@ struct GameRun {
     runtime::GameState* state = nullptr;
     std::string startAt;                            ///< placement of a level_load ("" = "spawn")
     std::optional<fuhgl::math::Vec3> startNear;     ///< of a TravelRequest: where the hero will stand
+    struct View { runtime::StrategyCamera strategy; runtime::FollowCamera chase; fuhgl::math::Vec3 hero; };
+    std::optional<View> view;                       ///< with it: how the camera stood
     std::function<void(const std::string&)> prepare; ///< builds the world of a level in the background
     std::optional<runtime::LevelLoadRequest> next;  ///< set when a rule or a module switches levels
     std::string picks;                              ///< --pick: what is left to do in the next level
@@ -2247,6 +2249,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             const auto anchor = anchors.find(view.focus);
             strategy.start(anchor == anchors.end() ? playerNode.translation : anchor->second, view.distance);
             strategy.setAngles(view.tilt, view.turn + anchorTurns[view.focus] * 57.29578f, view.fov); // turned like the placement
+            if (run.startNear) {
+                if (run.view) strategy = run.view->strategy, chase = run.view->chase, strategy.move(*run.startNear - run.view->hero);
+                else strategy.start(*run.startNear, view.distance);
+                strategyBefore = strategy;
+            }
             hasStrategy = true;
             if (streaming && !streaming->ensure(playerNode.translation, strategy.focus())) failed = true;
         });
@@ -2305,6 +2312,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 else {
                     std::cout << "Travel: " << travel->level << (travel->at.empty() ? "" : " at " + travel->at) << '\n';
                     run.next = runtime::LevelLoadRequest{travel->level, travel->at, travel->near};
+                    run.view.reset();
+                    if (const auto* hero = heroOf(); hero && travel->near && strategic()) run.view = GameRun::View{strategy, chase, hero->feet};
                     effects.clear();
                     logic.rememberLevel(level.id);
                     if (travel->fresh) run.state->refresh(*run.game);
