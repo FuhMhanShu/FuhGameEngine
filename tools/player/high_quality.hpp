@@ -78,7 +78,8 @@ public:
     /// Another scene begins: the savings stay, the automatic may try again.
     void newScene() { fluency_.renew(); mood_.forgetLand(); }
     /// Renders `frame` and copies the picture into `target` (null = the window).
-    void render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuffer* target);
+    void render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuffer* target,
+                const std::vector<fuhglgraphics::render::RibbonDraw>* ribbons = nullptr);
 
 private:
     MoodPass mood_; ///< before the renderer, which calls it

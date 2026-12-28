@@ -434,6 +434,32 @@ void projectChecks() {
     CHECK(loaded == effect);
 }
 
+void ribbonChecks() {
+    std::string error, encoded;
+    EffectDefinition definition, roundtrip;
+    CHECK(decodeEffectDefinition(recipe, definition, error));
+    CHECK(!definition.layers[2].ribbon);
+    definition.layers[2].ribbon = EffectRibbon{{{-1,0,0},{0,1,0},{1,0,0}}, .25, EffectBlend::Additive};
+    CHECK(encodeEffectDefinition(definition, encoded, error));
+    CHECK(decodeEffectDefinition(encoded, roundtrip, error) && roundtrip == definition);
+    auto invalid = definition;
+    invalid.layers[2].ribbon->points.resize(1);
+    CHECK(!validateEffectDefinition(invalid, error));
+    invalid = definition; invalid.layers[2].ribbon->points.resize(129);
+    CHECK(!validateEffectDefinition(invalid, error));
+    invalid = definition; invalid.layers[2].ribbon->points.assign(2, {0,0,0});
+    CHECK(!validateEffectDefinition(invalid, error));
+    invalid = definition; invalid.layers[2].ribbon->points[0][0] = 1001;
+    CHECK(!validateEffectDefinition(invalid, error));
+    invalid = definition; invalid.layers[2].ribbon->width = 0;
+    CHECK(!validateEffectDefinition(invalid, error));
+    invalid = definition; invalid.layers[2].ribbon->width = std::numeric_limits<double>::quiet_NaN();
+    CHECK(!validateEffectDefinition(invalid, error));
+    invalid = definition; invalid.layers[0].ribbon = invalid.layers[2].ribbon;
+    CHECK(!validateEffectDefinition(invalid, error));
+    CHECK(!decodeEffectDefinition(R"({"formatVersion":1,"name":"X","duration":1,"layers":[{"id":"r","kind":"trail","start":0,"end":1,"ribbon":{"points":[[0,0,0],[1,0,0]],"blend":"bad"}}]})", roundtrip, error) && roundtrip == definition);
+}
+
 void playbackChecks() {
     EffectDefinition effect;
     std::string error;
@@ -472,6 +498,7 @@ int main() {
     particleAgeCurveChecks(&EffectLayer::alphaOverLife, "alphaOverLife");
     particleColorCurveChecks();
     spawnBurstChecks();
+    ribbonChecks();
     projectChecks();
     playbackChecks();
     if (failures) std::fprintf(stderr, "%d checks failed\n", failures);

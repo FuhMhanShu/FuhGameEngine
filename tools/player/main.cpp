@@ -2796,7 +2796,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             drawn = batcher.merge(frame, shown.eye());
             high->setItemPlaces(&batcher.places());
             frame.particleSystems = effectParticles.systems(shown);
-            high->render(frame, once ? &probe.target() : nullptr);
+            const auto ribbonPaths = runtime::isOn(graphics, "particles") ?
+                runtime::gatherEffectRibbons(effects) : std::vector<runtime::EffectRibbonPath>{};
+            std::vector<fuhglgraphics::render::RibbonDraw> ribbonDraws;
+            for (const auto& path : ribbonPaths) ribbonDraws.push_back(path.draw());
+            high->render(frame, once ? &probe.target() : nullptr, &ribbonDraws);
             if (!once && high->keepFluent(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()))
                 std::cout << "Pictures took too long, saving level now " << high->savings() << " of " << fuhgame::host::HighQuality::mostSavings << "\n";
         } else {
@@ -2822,7 +2826,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             host::sortFrontToBack(frame.view.items, shown.eye());
             renderer.render(shown, frame.view.items, drawnWidth, drawnHeight);
         }
-        if (!high) effectParticles.draw(shown, float(width) / float(height)); // "high" has its own pass for them, before glow and smoothing
+        if (!high) effectParticles.draw(shown, float(width) / float(height), runtime::isOn(graphics, "particles") ? &effects : nullptr); // "high" has its own pass for them, before glow and smoothing
         if (drawnWidth != width) { // enlarge the picture; the HUD stays sharp
             fuhgl::Framebuffer::blitToDefault(small.target(), width, height, fuhgl::gl::GL_COLOR_BUFFER_BIT, true);
             fuhgl::Framebuffer::unbind();

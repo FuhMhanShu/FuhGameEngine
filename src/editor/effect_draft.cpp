@@ -135,7 +135,7 @@ bool EffectDraft::call(const std::filesystem::path& root, const Manifest& manife
             for (const auto& member : args.at("changes").obj) {
                 const auto& key = member.first;
                 if (key == "id" || key == "kind") return fail(error, "Layer identity and kind cannot be patched");
-                if ((key == "asset" || key == "emitter") && member.second.isNull()) {
+                if ((key == "asset" || key == "emitter" || key == "ribbon") && member.second.isNull()) {
                     found->obj.erase(key);
                 } else if (key == "emitter" && member.second.isObject()) {
                     if (!found->contains("emitter")) found->obj[key] = objectValue();

@@ -3,12 +3,13 @@
 #include <fuhgame/runtime/effect_pool.hpp>
 #include <fuhgl/render/light.hpp>
 #include <fuhglgraphics/particles/particle_system.hpp>
+#include <fuhglgraphics/render/ribbon.hpp>
 
 namespace fuhgame::runtime {
 
 /// Translate a validated particle layer into the existing graphics emitter
 /// configuration, including optional v1 emitter parameters. Sprite assets
-/// and trails still need a later renderer/asset adapter.
+/// still need a later asset adapter.
 /// No GL resources are created; wrong layer types leave output unchanged.
 bool effectEmitterConfig(const EffectLayerView& view, fuhglgraphics::particles::EmitterConfig& output) noexcept;
 
@@ -22,6 +23,17 @@ int effectBurstCount(const EffectLayerView& view) noexcept;
 
 /// Translate a light layer into a Core point light, without a GL context.
 bool effectPointLight(const EffectLayerView& view, fuhgl::render::Light& output) noexcept;
+
+/// Owned frame-local path storage; create borrowed draws only after collection.
+struct EffectRibbonPath {
+    std::array<fuhglgraphics::render::RibbonPoint, fuhglgraphics::render::maxRibbonPoints> points{};
+    std::size_t count = 0;
+    fuhglgraphics::render::RibbonBlend blend = fuhglgraphics::render::RibbonBlend::Alpha;
+    fuhglgraphics::render::RibbonDraw draw() const noexcept { return {points.data(), count, blend}; }
+};
+
+/// Current active static paths in slot/layer order, respecting the Graphics frame cap.
+std::vector<EffectRibbonPath> gatherEffectRibbons(const EffectPool& pool);
 
 /// Append transient lights in slot/layer order, respecting the shared Core
 /// light budget. Existing scene lights retain priority. Returns added count.
