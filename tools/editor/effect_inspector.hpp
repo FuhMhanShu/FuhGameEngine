@@ -157,8 +157,20 @@ inline Json ribbonPatch(Json ribbon) {
 }
 /// Explicit initialization only; merely opening a legacy trail is read-only.
 inline Json defaultRibbonPatch() {
-    Json ribbon;
-    io::parseJson(R"({"points":[[-1,0.5,0],[1,0.5,0]],"width":0.2,"blend":"alpha"})",ribbon);
+    const auto starter = fuhgame::project::starterEffectRibbon();
+    Json ribbon; ribbon.type = Json::Type::Object;
+    auto& points = ribbon.obj["points"]; points.type = Json::Type::Array;
+    for (const auto& position : starter.points) {
+        Json point; point.type = Json::Type::Array;
+        for (const double coordinate : position) {
+            Json component; component.type = Json::Type::Number; component.number = coordinate;
+            point.arr.push_back(component);
+        }
+        points.arr.push_back(std::move(point));
+    }
+    auto& width = ribbon.obj["width"]; width.type = Json::Type::Number; width.number = starter.width;
+    auto& blend = ribbon.obj["blend"]; blend.type = Json::Type::String;
+    blend.str = starter.blend == fuhgame::project::EffectBlend::Alpha ? "alpha" : "additive";
     return ribbonPatch(std::move(ribbon));
 }
 /// XYZ values are inserted after the selected point, never spatially sorted.

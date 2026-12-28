@@ -571,6 +571,9 @@ gewählten Punkt, nicht räumliches Sortieren. XYZ, Breite und Mischung sind
 gewöhnliche Rezept-Patches mit gemeinsamer Validierung und Historie. Mindestens
 zwei Punkte bleiben beim Entfernen erhalten; „Pfad leeren“ entfernt explizit
 das optionale Feld. „Strahl anlegen“ initialisiert eine leere Trail-Schicht.
+C.5.4b ergänzt eine Referenz-freie Trail-Vorlage mit demselben Zweipunkt-Pfad
+über `effect_add_layer` und „+ Strahl“; die Anlage nutzt unverändert die
+Rezeptvalidierung und ist ein einzelner Undo-Schritt ohne Dateischreibvorgang.
 Eine unveränderte Anzeige materialisiert keine Felder und rundet keine Werte.
 Keine neue GPU-Methode oder externe Abhängigkeit.
 Siehe [Tutorial 46](../tutorials/46-ribbon-pfade.md).
