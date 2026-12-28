@@ -82,3 +82,20 @@ pixelgenau mit den entsprechenden MCP-Aufnahmen überein.
 Technischer Nachweis: reine GUI-/Test-/Dokumentationsänderung an der bestehenden
 Ribbon-Methode, keine neue technische Methode, keine externen Assets oder
 Abhängigkeiten. Keine rechtliche Freigabe.
+
+## Strahl-Schicht direkt anlegen (C.5.4b)
+
+Der weiße Starter-Strahl lässt sich ohne Rezept-JSON neben vorhandenen
+Partikel- und Lichtschichten anlegen. Der
+[CI-Lauf zu PR #222](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/52394714562)
+prüft Anlage, Undo/Redo, Speichern und Wiederöffnen. Die neue Schicht
+enthält zwei lokale Punkte, Breite 0,2 und Alpha-Mischung; die vorhandenen
+Partikel-/Lichtschichten und Level-/Manifestdateien bleiben unverändert.
+Die folgenden unveränderten PNGs sind pixelgleich mit den PPM-Framebuffern.
+Der Strahl ist in der Vorschau sowie in beiden Player-Qualitäten sichtbar.
+
+![Neu angelegter Strahl mit zwei Pfadpunkten in der Vorschau](../images/tutorial/vfx-ribbon-create-editor.png)
+
+![Neu angelegter Strahl im Standard-Player](../images/tutorial/vfx-ribbon-create-standard.png)
+
+![Neu angelegter Strahl im High-Player](../images/tutorial/vfx-ribbon-create-high.png)
