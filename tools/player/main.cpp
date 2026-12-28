@@ -2050,6 +2050,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         return true;
     };
     std::size_t previewRevision = std::size_t(-1);
+    bool previewClear = false;
     fuhgl::render::Mesh previewMesh;
     scene::MeshEntry* preview = nullptr;
     const auto updateObstacles = [&](float seconds) {
@@ -2059,8 +2060,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         std::optional<runtime::RoutePreview> shown;
         registry.each<runtime::RoutePreview>([&](entity::Entity, runtime::RoutePreview& value) { shown = value; });
         if (!shown) { if (preview) preview->mesh = nullptr; previewRevision = std::size_t(-1); return; }
-        if (previewRevision == npcs.grid().revision()) return;
+        const bool clear = hud::comfort().clearColours;
+        if (previewRevision == npcs.grid().revision() && previewClear == clear) return;
         previewRevision = npcs.grid().revision();
+        previewClear = clear;
         std::vector<Vec3> goals, path;
         Vec3 from, goal;
         for (const auto& id : shown->route) if (locate(id, goal)) goals.push_back(goal);
@@ -2068,12 +2071,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         float metres = 0.f;
         for (std::size_t i = 1; i < path.size(); ++i) metres += length(path[i] - path[i - 1]);
         if (once) std::cout << "Route preview: " << (reachable ? std::to_string(int(metres + 0.5f)) + " m" : "no way") << '\n';
-        const auto arrows = host::routeArrows(path, [&](float x, float z) { return world.heightAt(x, z); });
+        auto arrows = host::routeArrows(path, [&](float x, float z) { return world.heightAt(x, z); });
+        if (clear) for (std::size_t v = 0; v + 10 < arrows.vertices.size(); v += 11) arrows.vertices[v + 6] = 1.f, arrows.vertices[v + 7] = .8f, arrows.vertices[v + 8] = .2f; // red on grass is hard to see for many
         if (!preview) {
             preview = &graph.root().createChild("route-preview").attach<scene::MeshComponent>().addMesh(&previewMesh);
             preview->castShadow = false;
-            preview->emissive = {0.55f, 0.05f, 0.03f};
         }
+        preview->emissive = clear ? Vec3{.6f, .42f, .05f} : Vec3{.55f, .05f, .03f};
         if (!arrows.indices.empty()) previewMesh.setMeshData(arrows);
         preview->mesh = arrows.indices.empty() ? nullptr : &previewMesh;
     };

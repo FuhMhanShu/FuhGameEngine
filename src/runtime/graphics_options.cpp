@@ -66,9 +66,12 @@ bool changeGraphics(GraphicsOptions& options, const std::string& text, std::stri
             if (!option.choices.empty()) { if (option.id == name) found = choose(option, value); }
             else if ((name == "all" && !forBoth(option.id)) || option.id == name) found = value == "on" || value == "off", option.on = value == "on";
         if (found) continue;
-        error = "Unknown graphics option \"" + part + "\", known are all";
-        for (const auto& option : options) error += ", " + option.id;
-        error += " with =on or =off, resolution also with =auto, 150, 125, 100, 85, 75, 65, 50";
+        error = "Unknown option \"" + part + "\", known are all";
+        for (const auto& option : options) {
+            error += ", " + option.id;
+            for (std::size_t i = 0; i < option.choices.size(); ++i) error += (i ? "|" : "=") + option.choices[i];
+        }
+        error += "; the others with =on or =off";
         return false;
     }
     options = std::move(changed);
