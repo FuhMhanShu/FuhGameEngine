@@ -81,8 +81,9 @@ void EffectParticleRenderer::onEffectAdvance(const EffectPool& pool, double seco
             // At a crossed start boundary simulate only its active portion.
             // Limit presentation catch-up after an unusually large time jump.
             const double activeSeconds = std::max(0.0, view.elapsed - view.layer->start);
-            const float delta = float(std::min({seconds, activeSeconds, 0.1}));
-            if (delta > 0.f) resource->system->update(delta);
+            const float delta = float(std::min({seconds, activeSeconds, effectPresentationCatchup}));
+            static_assert(particlesPerSystem == project::EffectLayer::maxBurstCount);
+            if (delta > 0.f) resource->system->update(delta, effectBurstCount(view));
         } catch (...) {
             resource->system.reset();
             resource->failed = true;

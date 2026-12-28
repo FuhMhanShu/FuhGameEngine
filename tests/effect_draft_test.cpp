@@ -229,6 +229,22 @@ int main() {
     CHECK(patchEmission(editor_effect::constantCurvePatch(particleSnapshot(),sizeTarget)) &&
           *draft.definition()==rising);
     CHECK(patchEmission(editor_effect::constantCurvePatch(particleSnapshot())) && *draft.definition()==constantLight);
+    CHECK(call("effect_patch_layer", R"({"layer":"particles","changes":{"bursts":[[0,16],[0.5,160]]}})"));
+    const auto burstDraft=*draft.definition();
+    CHECK(burstDraft.layers[0].bursts.size()==2 && burstDraft.layers[0].bursts[1].count==160 &&
+          burstDraft.layers[1]==constantLight.layers[1]);
+    CHECK(!call("effect_patch_layer", R"({"layer":"extra","changes":{"bursts":[]}})") &&
+          *draft.definition()==burstDraft);
+    CHECK(!call("effect_patch_layer", R"({"layer":"particles","changes":{"bursts":[[0,2.5]]}})") &&
+          *draft.definition()==burstDraft);
+    CHECK(!call("effect_patch_layer", R"({"layer":"particles","changes":{"end":0.5}})") &&
+          *draft.definition()==burstDraft);
+    CHECK(call("effect_undo") && *draft.definition()==constantLight);
+    CHECK(call("effect_patch_layer", R"({"layer":"particles","changes":{"bursts":[]}})") &&
+          reply.at("canRedo").asBool() && *draft.definition()==constantLight);
+    CHECK(call("effect_redo") && *draft.definition()==burstDraft);
+    CHECK(call("effect_patch_layer", R"({"layer":"particles","changes":{"bursts":[]}})") &&
+          *draft.definition()==constantLight);
     CHECK(call("effect_move_layer", R"({"layer":"extra","index":0})") &&
           layerIds() == (std::vector<std::string>{"extra","particles"}));
     CHECK(!call("effect_move_layer", R"({"layer":"extra","index":1.5})"));

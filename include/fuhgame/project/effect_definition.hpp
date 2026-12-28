@@ -68,9 +68,20 @@ struct EffectColorCurveKey {
     }
 };
 
+/// One discrete birth request at a time relative to the particle layer start.
+struct EffectSpawnBurst {
+    double seconds = 0.0;
+    int count = 1;
+    bool operator==(const EffectSpawnBurst& other) const noexcept {
+        return seconds == other.seconds && count == other.count;
+    }
+};
+
 /// A single timed layer with common and kind-specific authoring properties.
 struct EffectLayer {
     static constexpr std::size_t maxCurveKeys = 16;
+    static constexpr std::size_t maxBursts = 16;
+    static constexpr int maxBurstCount = 4096;
     std::string id;                         ///< Stable unique ID inside the recipe.
     EffectLayerKind kind = EffectLayerKind::Particles;
     double start = 0.0;                     ///< Seconds from the start of the effect.
@@ -94,6 +105,8 @@ struct EffectLayer {
     /// RGB multipliers after particle shading; empty means white (neutral).
     /// Does not alter alpha, size or simulation.
     std::vector<EffectColorCurveKey> colorOverLife{};
+    /// One-shot births per cycle; independent of continuous emission and intensity.
+    std::vector<EffectSpawnBurst> bursts{};
 
     bool operator==(const EffectLayer& other) const noexcept {
         return id == other.id && kind == other.kind && start == other.start &&
@@ -101,7 +114,8 @@ struct EffectLayer {
                intensity == other.intensity && size == other.size && color == other.color &&
                emitter == other.emitter && intensityCurve == other.intensityCurve &&
                emissionCurve == other.emissionCurve && sizeOverLife == other.sizeOverLife &&
-               alphaOverLife == other.alphaOverLife && colorOverLife == other.colorOverLife;
+               alphaOverLife == other.alphaOverLife && colorOverLife == other.colorOverLife &&
+               bursts == other.bursts;
     }
 };
 

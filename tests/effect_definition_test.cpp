@@ -239,6 +239,51 @@ void emissionCurveChecks() {
     CHECK(encodeEffectDefinition(decoded, encoded, error) && encoded.find("emissionCurve") == std::string::npos);
 }
 
+void spawnBurstChecks() {
+    EffectDefinition original, authored, decoded;
+    std::string error, encoded;
+    CHECK(decodeEffectDefinition(recipe, original, error));
+    authored=original;
+    authored.layers[0].bursts={{0,1},{.5,160},{.999,4096}};
+    CHECK(validateEffectDefinition(authored,error) && !(authored==original));
+    CHECK(encodeEffectDefinition(authored,encoded,error) &&
+          decodeEffectDefinition(encoded,decoded,error) && decoded==authored);
+    const auto document=[](const std::string& kind,const std::string& bursts) {
+        return R"({"formatVersion":1,"name":"Burst","duration":2,"layers":[{"id":"a","kind":")" +
+               kind + R"(","start":0.5,"end":1.5,"bursts":)" + bursts + "}]}";
+    };
+    for (const char* invalid : {
+        "null", "{}", "[0,1]", "[[0]]", "[[0,1,2]]", "[[0,true]]", "[[false,1]]",
+        "[[-0.1,1]]", "[[1,1]]", "[[0,0]]", "[[0,4097]]", "[[0,-1]]", "[[0,1.5]]",
+        "[[0,1e100]]", "[[0.5,1],[0.5,2]]", "[[0.5,1],[0.25,2]]"})
+        CHECK(!decodeEffectDefinition(document("particles",invalid),decoded,error) && decoded==authored);
+    CHECK(!decodeEffectDefinition(document("light","[]"),decoded,error) && decoded==authored);
+    CHECK(!decodeEffectDefinition(document("light","[[0,1]]"),decoded,error) && decoded==authored);
+    auto invalid=authored;
+    invalid.layers[0].bursts[0].seconds=std::numeric_limits<double>::quiet_NaN();
+    std::string preserved=encoded;
+    CHECK(!encodeEffectDefinition(invalid,preserved,error) && preserved==encoded);
+    invalid=authored;
+    invalid.layers[0].bursts[0].seconds=std::numeric_limits<double>::infinity();
+    CHECK(!validateEffectDefinition(invalid,error));
+    invalid=authored;
+    invalid.layers[0].end=.5;
+    CHECK(!validateEffectDefinition(invalid,error));
+    invalid=authored;
+    invalid.layers[1].bursts=authored.layers[0].bursts;
+    CHECK(!validateEffectDefinition(invalid,error));
+    invalid=authored;
+    auto& many=invalid.layers[0].bursts;
+    many.clear();
+    for (std::size_t index=0;index<EffectLayer::maxBursts;++index)
+        many.push_back({double(index)/32,1});
+    CHECK(validateEffectDefinition(invalid,error));
+    many.push_back({.75,1});
+    CHECK(!encodeEffectDefinition(invalid,preserved,error) && preserved==encoded);
+    CHECK(decodeEffectDefinition(document("particles","[]"),decoded,error) && decoded.layers[0].bursts.empty());
+    CHECK(encodeEffectDefinition(decoded,encoded,error) && encoded.find("bursts")==std::string::npos);
+}
+
 void particleColorCurveChecks() {
     EffectDefinition original, curved, decoded;
     std::string error, encoded;
@@ -356,6 +401,7 @@ void projectChecks() {
     effect.layers[0].sizeOverLife = {{0, 1}, {0.5, 0.25}, {1, 0}};
     effect.layers[0].alphaOverLife = {{0, 0}, {0.5, 1}, {1, 0}};
     effect.layers[0].colorOverLife = {{0,{1,1,1}},{.5,{.25,.5,.75}},{1,{0,1,0}}};
+    effect.layers[0].bursts = {{0,16},{.5,160}};
     CHECK(saveEffectDefinition(root, manifest, "fire", effect, error));
     CHECK(loadEffectDefinition(root, manifest, "fire", loaded, error) && loaded == effect);
     CHECK(validateEffectAssets(root, manifest, error));
@@ -425,6 +471,7 @@ int main() {
     particleAgeCurveChecks(&EffectLayer::sizeOverLife, "sizeOverLife");
     particleAgeCurveChecks(&EffectLayer::alphaOverLife, "alphaOverLife");
     particleColorCurveChecks();
+    spawnBurstChecks();
     projectChecks();
     playbackChecks();
     if (failures) std::fprintf(stderr, "%d checks failed\n", failures);

@@ -58,6 +58,7 @@ Im Editor hilft dir jederzeit der Knopf **Hilfe** oben rechts.
 | [42](docs/tutorials/42-partikelgroesse.md) | Funken über ihre Lebenszeit schrumpfen lassen |
 | [43](docs/tutorials/43-partikeldeckkraft.md) | Partikel sanft ein- und ausblenden |
 | [44](docs/tutorials/44-partikelfarbe.md) | Partikelfarbe über die Lebenszeit |
+| [45](docs/tutorials/45-spawn-bursts.md) | Funken auf einen Schlag |
 | [Glossar](docs/tutorials/glossar.md) | Was bedeutet welches Wort? |
 
 Alle Seiten im Überblick: [Dokumentation](docs/README.md).

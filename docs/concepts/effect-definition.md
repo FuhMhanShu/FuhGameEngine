@@ -511,3 +511,33 @@ Rot/Grün/Blau mit Textbeschriftung. Die Zeit eines Punktes gilt für alle
 Kanäle; Einfügen interpoliert alle drei. Kanalwechsel schreibt keinen
 Entwurf; Übernehmen, Historie, Vorschau und Save verwenden dieselben
 validierten Befehle. Siehe [Tutorial 44](../tutorials/44-partikelfarbe.md).
+
+### Einmalige Partikelgeburten (C.4.1)
+
+Ein optionales Feld `"bursts":[[0.5,160],[2,160]]` einer Partikelschicht
+enthält maximal 16 Paare aus relativen Sekunden ab Schichtstart und
+ganzzahliger Anzahl 1..4096. Die Zeiten sind endlich, strikt steigend und
+liegen im halboffenen Schichtfenster `[0,end-start)`. Fehlend/leer bedeutet
+keine Bursts; selbst eine leere Liste ist auf anderen Schichttypen ungültig.
+Eine Fensterverkürzung, die Bursts außerhalb ließe, wird abgewiesen.
+Burst-Anzahlen werden nicht mit Intensität oder Emissionskurve skaliert.
+
+Der logische Pool übermittelt bei der einmaligen Präsentationsaktualisierung
+das tatsächliche vorherige und aktuelle Zeitintervall des letzten Zyklus.
+Die Bridge wählt die darin überschrittenen Bursts (linke Grenze exklusiv,
+rechte inklusiv). Ein Burst bei Zeit null wird erst beim ersten positiven
+aktiven Tick ausgelöst. Start/Stop, Loop, Pause und Replay nutzen die
+vorhandenen Übergänge; ein Nulltick löst keine Geburt aus. Nach jeder
+Präsentationsaktualisierung ist das Intervall verbraucht.
+
+Die bestehende Begrenzung auf 0,1 s Präsentations-Catch-up gilt auch für
+Bursts: übersprungene Zyklen, bereits beendete Schichten und ältere
+Geburten werden nicht nachgeholt. Wenn kein Render-Slot verfügbar ist,
+geht die Geburtenanforderung verloren. Die Summe pro System und Tick
+ist auf 4096 begrenzt; Graphics kombiniert sie über
+`ParticleSystem::update(dt,burstCount)` mit der bisherigen kontinuierlichen
+Rate und verwirft/recycelt bei vollem Puffer nach der bestehenden Policy.
+Keine zusätzlichen Puffer, keine neue Runtime, keine Gameplay-Auswirkung.
+Die grafische Burst-Bearbeitung folgt; derzeit über denselben validierten
+Rezept-Patch mit Historie, Vorschau und explizitem Speichern.
+Siehe [Tutorial 45](../tutorials/45-spawn-bursts.md).

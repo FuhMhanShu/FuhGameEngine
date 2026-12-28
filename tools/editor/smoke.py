@@ -710,6 +710,46 @@ assert (color_ui_project / "levels/workshop.json").read_bytes() == vfx_authored
 assert (vfx_project / "effects/embers.vfx.json").read_bytes() == color_ui_original
 print("VFX RGB over life: native channel edits, equal-time preview, history and stored Player pixels passed")
 
+# C.4.1: discrete births at zero continuous rate. Isolate the particle
+# layer in the unsaved draft, then replay the same time and save the full
+# recipe (including light). The real Player uses that same recipe and sink.
+burst_project = destination / "vfx-burst-demo"
+if burst_project.exists():
+    shutil.rmtree(burst_project)
+shutil.copytree(vfx_project, burst_project)
+burst_recipe = burst_project / "effects/embers.vfx.json"
+burst_original = burst_recipe.read_bytes()
+burst_manifest = (burst_project / "project.json").read_bytes()
+burst_patch = 'effect_patch_layer {"layer":"sparks","changes":{"emissionCurve":[[0,0],[1,0]],"bursts":[[0.5,160],[2,160]]}}'
+burst_preview = ['effect_open {"asset":"embers"}', burst_patch,
+                 'effect_remove_layer {"layer":"glow"}', 'effect_preview_start',
+                 'effect_preview_pause {"paused":true}']
+burst_quiet = capture("vfx-burst-quiet", burst_preview + ['effect_preview_step {"ticks":15}'],
+    phase_page + ["--effect-layer","sparks"], expect="OK effect_patch_layer", folder=burst_project,
+    size=(1120,1000), minimum_shades=8)
+burst_seek = phase_page + ["--effect-layer","sparks","--effect-time","seek","0.75","--click","Springen (s)"]
+burst_peak = capture("vfx-burst-peak", burst_preview, burst_seek, expect="OK effect_preview_seek",
+    folder=burst_project, size=(1120,1000))
+burst_replay = capture("vfx-burst-replay", burst_preview + ['effect_preview_step {"ticks":90}'],
+    burst_seek, expect="OK effect_preview_seek", folder=burst_project, size=(1120,1000))
+assert burst_peak == burst_replay, "Burst backward seek did not reproduce the same framebuffer"
+assert len(burst_quiet) == len(burst_peak) and sum(a != b for a,b in zip(burst_quiet,burst_peak)) > 300
+assert burst_recipe.read_bytes() == burst_original
+capture("vfx-burst-save", ['effect_open {"asset":"embers"}', burst_patch, 'effect_undo', 'effect_redo', 'effect_save'],
+    phase_page, expect=("OK effect_undo","OK effect_redo","OK effect_save"), folder=burst_project, size=(1120,1000))
+expected_burst = json.loads(burst_original)
+expected_burst["layers"][0].update(emissionCurve=[[0,0],[1,0]],bursts=[[0.5,160],[2,160]])
+assert json.loads(burst_recipe.read_bytes()) == expected_burst
+burst_pixels, burst_log = capture_player("vfx-burst-player",
+    ["--ticks","60","--effect-replay","--effect","embers","-1.6","0.55","-5","--effect","magic","1.6","0.55","-5"],
+    burst_project)
+assert "VFX: 2 particle systems, 2 transient lights, 0 failed systems" in burst_log
+assert len(burst_pixels) == len(player_reused) and sum(a != b for a,b in zip(burst_pixels,player_reused)) > 300
+assert (burst_project / "project.json").read_bytes() == burst_manifest
+assert (burst_project / "levels/workshop.json").read_bytes() == vfx_authored
+assert (vfx_project / "effects/embers.vfx.json").read_bytes() == burst_original
+print("VFX spawn bursts: zero rate, quiet/burst/replay viewport, history and stored Player pixels passed")
+
 vfx_specialized = capture("vfx-emitter-editor",
                           ['game_play',
                            'game_effect_start {"asset":"campfire","position":[-1.6,0.55,-5]}',

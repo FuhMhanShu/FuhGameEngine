@@ -227,9 +227,55 @@ void writeColorCurve(Json& output, const std::vector<EffectColorCurveKey>& keys)
     output.obj["colorOverLife"] = std::move(curve);
 }
 
+// Reject wrong kinds even for an explicitly empty array. Bounds are checked
+// before narrowing count to int, while time ordering uses the double timeline.
+bool readBursts(const Json& value, EffectLayer& layer, const std::string& context, std::string& error) {
+    if (!value.contains("bursts")) return true;
+    const auto& bursts = value.at("bursts");
+    if (layer.kind != EffectLayerKind::Particles || !bursts.isArray() ||
+        bursts.arr.size() > EffectLayer::maxBursts)
+        return fail(error, context + ": bursts must be an array of at most 16 keys on particles");
+    for (const auto& key : bursts.arr) {
+        if (!key.isArray() || key.arr.size() != 2 || !key[0].isNumber() || !key[1].isNumber())
+            return fail(error, context + ": bursts keys must be [seconds, count] numbers");
+        const double count = key[1].number;
+        if (!inRange(count, 1, EffectLayer::maxBurstCount) || std::floor(count) != count)
+            return fail(error, context + ": burst count must be an integer in 1..4096");
+        layer.bursts.push_back({key[0].number, static_cast<int>(count)});
+    }
+    return true;
+}
+
+bool validateBursts(const EffectLayer& layer, const std::string& context, std::string& error) {
+    if (layer.bursts.empty()) return true;
+    if (layer.kind != EffectLayerKind::Particles || layer.bursts.size() > EffectLayer::maxBursts)
+        return fail(error, context + ": bursts are only valid on particles (at most 16)");
+    double previous = -1.0;
+    for (const auto& burst : layer.bursts) {
+        if (!std::isfinite(burst.seconds) || burst.seconds < 0 ||
+            burst.seconds >= layer.end - layer.start || burst.seconds <= previous ||
+            burst.count < 1 || burst.count > EffectLayer::maxBurstCount)
+            return fail(error, context + ": burst times must strictly increase in [0, end-start), count 1..4096");
+        previous = burst.seconds;
+    }
+    return true;
+}
+
+void writeBursts(Json& output, const std::vector<EffectSpawnBurst>& bursts) {
+    if (bursts.empty()) return;
+    auto keys = arrayValue();
+    for (const auto& burst : bursts) {
+        auto key = arrayValue();
+        key.arr.push_back(numberValue(burst.seconds));
+        key.arr.push_back(numberValue(burst.count));
+        keys.arr.push_back(std::move(key));
+    }
+    output.obj["bursts"] = std::move(keys);
+}
+
 bool readLayer(const Json& value, EffectLayer& layer, std::string& error) {
     const std::string context = "Effect layer";
-    if (!knownFields(value, {"id", "kind", "start", "end", "asset", "intensity", "size", "color", "emitter", "intensityCurve", "emissionCurve", "sizeOverLife", "alphaOverLife", "colorOverLife"},
+    if (!knownFields(value, {"id", "kind", "start", "end", "asset", "intensity", "size", "color", "emitter", "intensityCurve", "emissionCurve", "sizeOverLife", "alphaOverLife", "colorOverLife", "bursts"},
                      context, error)) return false;
     if (!value.at("id").isString() || !value.at("kind").isString())
         return fail(error, context + ": id and kind must be strings");
@@ -271,7 +317,8 @@ bool readLayer(const Json& value, EffectLayer& layer, std::string& error) {
                      layer.sizeOverLife, description, error) &&
            readCurve(value, "alphaOverLife", layer.kind == EffectLayerKind::Particles,
                      layer.alphaOverLife, description, error) &&
-           readColorCurve(value, layer, description, error);
+           readColorCurve(value, layer, description, error) &&
+           readBursts(value, layer, description, error);
 }
 
 Json layerJson(const EffectLayer& layer) {
@@ -294,6 +341,7 @@ Json layerJson(const EffectLayer& layer) {
     writeCurve(output, "sizeOverLife", layer.sizeOverLife);
     writeCurve(output, "alphaOverLife", layer.alphaOverLife);
     writeColorCurve(output, layer.colorOverLife);
+    writeBursts(output, layer.bursts);
     return output;
 }
 
@@ -495,6 +543,7 @@ bool validateEffectDefinition(const EffectDefinition& effect, std::string& error
             return fail(error, context + ": colorOverLife is only valid for particle layers");
         if (!validParticleColorCurve(layer.colorOverLife))
             return fail(error, context + ": colorOverLife needs 2..16 float-safe progress keys and RGB factors in 0..1");
+        if (!validateBursts(layer, context, error)) return false;
     }
     error.clear();
     return true;

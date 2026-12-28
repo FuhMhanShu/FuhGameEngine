@@ -183,7 +183,7 @@ EffectLayerView EffectPool::view(std::size_t slotIndex, std::size_t layerIndex) 
         const auto found = slot.recipe->importedAssets->find(layer.assetId);
         if (found != slot.recipe->importedAssets->end()) imported = &found->second;
     }
-    return {{slotIndex, slot.generation}, layerIndex, &layer, slot.position, slot.elapsed, imported};
+    return {{slotIndex, slot.generation}, layerIndex, &layer, slot.position, slot.elapsed, imported, slot.previousElapsed};
 }
 
 void EffectPool::transition(std::size_t slotIndex, std::size_t layerIndex, EffectTransition event) noexcept {
@@ -197,6 +197,7 @@ void EffectPool::transition(std::size_t slotIndex, std::size_t layerIndex, Effec
 void EffectPool::applyAtZero(std::size_t slotIndex) noexcept {
     auto& slot = slots_[slotIndex];
     slot.elapsed = 0.0;
+    slot.previousElapsed = 0.0;
     for (const auto& boundary : slot.recipe->boundaries) {
         if (boundary.seconds != 0.0) break;
         transition(slotIndex, boundary.layerIndex, boundary.transition);
@@ -228,6 +229,7 @@ void EffectPool::retire(std::size_t slotIndex) noexcept {
     slot.activeLayers.reset();
     slot.recipe.reset();
     slot.elapsed = 0.0;
+    slot.previousElapsed = 0.0;
     --activeCount_;
 }
 
@@ -237,6 +239,7 @@ bool EffectPool::advance(double seconds, EffectAdvanceStats* stats) noexcept {
     for (std::size_t index = 0; index < capacity_; ++index) {
         auto& slot = slots_[index];
         if (!slot.recipe) continue;
+        slot.previousElapsed = slot.elapsed;
         const auto& effect = slot.recipe->effect;
         if (!effect.loop) {
             const double remaining = effect.duration - slot.elapsed;
@@ -256,6 +259,7 @@ bool EffectPool::advance(double seconds, EffectAdvanceStats* stats) noexcept {
             // adding to avoid overflow with huge finite deltas.
             stopLayers(index);
             slot.elapsed = std::fmod(slot.elapsed + std::fmod(seconds, effect.duration), effect.duration);
+            slot.previousElapsed = 0.0;
             for (std::size_t layerIndex = 0; layerIndex < effect.layers.size(); ++layerIndex) {
                 const auto& layer = effect.layers[layerIndex];
                 if (slot.elapsed >= layer.start && slot.elapsed < layer.end)
@@ -279,6 +283,8 @@ bool EffectPool::advance(double seconds, EffectAdvanceStats* stats) noexcept {
     }
     if (stats) *stats = result;
     if (sink_) sink_->onEffectAdvance(*this, seconds);
+    // Views outside the one presentation callback must not replay old births.
+    for (auto& slot : slots_) if (slot.recipe) slot.previousElapsed = slot.elapsed;
     return true;
 }
 } // namespace fuhgame::runtime
