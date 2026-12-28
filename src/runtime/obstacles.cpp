@@ -7,7 +7,7 @@ std::vector<std::string> Obstacles::update(entity::Registry& registry, NpcAgents
     // Hits first: every NPC at a wall lowers its health.
     std::map<std::string, float> hits;
     for (std::size_t i = 0; i < npcs.count(); ++i)
-        if (npcs.agent(i).striking && !npcs.agent(i).removed) hits[npcs.agent(i).block] += npcs.agent(i).strength * npcs.agent(i).spurred * seconds;
+        if (npcs.agent(i).striking && npcs.agent(i).blow < 0.f && !npcs.agent(i).removed) hits[npcs.agent(i).block] += npcs.agent(i).strength * npcs.agent(i).spurred * seconds;
     std::map<std::string, Barrier> wanted;
     std::vector<std::string> fallen;
     registry.each<Obstacle>([&](entity::Entity, Obstacle& obstacle) {

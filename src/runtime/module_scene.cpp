@@ -323,7 +323,7 @@ ModuleScene::Tick ModuleScene::step(entity::Registry& registry, NpcAgents& npcs,
             visual.progress = 1.f - thrower->second.cooldown / thrower->second.attack.interval;
         } else if (agent.striking && !figure.strike.empty()) { // blows at a wall go by time
             figure.struck += seconds;
-            const float phase = figure.struck / strikePlay + 0.37f * float(i);
+            const float phase = agent.blow >= 0.f ? std::min(agent.blow / NpcAgents::blowSeconds, 0.999f) : figure.struck / strikePlay + 0.37f * float(i);
             visual.model = figure.strike;
             visual.clip = ModelVisual::Clip::Once;
             visual.progress = phase - std::floor(phase);

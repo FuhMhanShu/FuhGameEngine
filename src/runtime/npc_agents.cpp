@@ -985,6 +985,37 @@ void NpcAgents::giveWay(Agent& agent, const physics::CollisionWorld& collision, 
     }
 }
 
+bool NpcAgents::attack(std::size_t index, Vec3 at, bool close, float reach, float seconds, float& damage) {
+    auto& agent = agents_.at(index);
+    agent.attended = true;
+    if (agent.blow < 0.f) {
+        agent.blowRest = std::max(0.f, agent.blowRest - seconds);
+        if (!close || agent.blowRest > 0.f || agent.halted || agent.strength <= 0.f) return false;
+        agent.blow = 0.f;
+    }
+    // Those who hunt take a short breath, which gives a chance to strike back; those on their way go on for a moment,
+    // so nobody holds them for good. That longer pause is made up for by the blow.
+    const bool hunts = agent.hunt > 0.f && agent.route.empty();
+    const float rest = hunts ? blowBreath : blowPause;
+    const float before = agent.blow;
+    agent.blow += seconds;
+    agent.blowAt = at;
+    const bool lands = before < blowLands && agent.blow >= blowLands && flatDistance(agent.feet, at) <= reach;
+    if (lands) damage = agent.strength * agent.spurred * (blowSeconds + (hunts ? 0.f : rest));
+    if (agent.blow >= blowSeconds) {
+        agent.blow = -1.f;
+        agent.blowRest = rest;
+    }
+    return lands;
+}
+
+void NpcAgents::endBlows() {
+    for (auto& agent : agents_) {
+        if (!agent.attended) agent.blow = -1.f;
+        agent.attended = false;
+    }
+}
+
 void NpcAgents::tick(const physics::CollisionWorld& collision, Vec3 player, float playerRadius, float playerHeight,
                      float seconds, const std::function<bool(const std::string&)>& hidden,
                      std::vector<LogicZoneEvent>& touches) {
@@ -1007,6 +1038,13 @@ void NpcAgents::tick(const physics::CollisionWorld& collision, Vec3 player, floa
             continue;
         }
         if (agent.halted) continue;
+        if (agent.blow >= 0.f) { // strikes at a figure
+            agent.striking = true;
+            agent.replan = 0;
+            const float dx = agent.feet.x - agent.blowAt.x, dz = agent.feet.z - agent.blowAt.z;
+            if (std::hypot(dx, dz) > 1e-3f) agent.yaw = std::atan2(dx, dz);
+            continue;
+        }
         if (hidden && hidden(agent.placement)) { agent.sees = agent.touching = false; continue; }
         const float reach = float(agent.npc.radius) + playerRadius;
         const float distance = flatDistance(agent.feet, player);

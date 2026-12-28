@@ -794,6 +794,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 const auto& shown = strikes ? *look.strike : *look.model;
                 const auto count = shown.frames.size();
                 const float phase = throws ? std::min(0.999f, 1.f - thrower->second.cooldown / thrower->second.attack.interval) // one round per throw
+                                  : agent.blow >= 0.f ? std::min(0.999f, agent.blow / runtime::NpcAgents::blowSeconds) // lands when the arms come down
                                   : strikes ? look.struck / 1.2f + 0.37f * float(i) : look.walked / look.model->stride;
                 const auto index = std::size_t((phase - std::floor(phase)) * float(count)) % count;
                 auto& frame = shown.frames[index];
@@ -1924,7 +1925,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         heroLook.entry->mesh = const_cast<fuhgl::render::Mesh*>(&frame.level(0));
         heroLook.entry->lod = nullptr; // always in full detail: the camera follows him, and coarse levels blur face and clothes
         heroLook.node->translation = visual.position;
-        heroLook.node->rotation = fromAxisAngle(visual.yaw, {0.f, 1.f, 0.f});
+        // A blow throws him back a little and flashes red.
+        heroLook.node->rotation = fromAxisAngle(visual.yaw, {0.f, 1.f, 0.f}) * fromAxisAngle(0.22f * hero->flinch, {1.f, 0.f, 0.f});
+        heroLook.entry->emissive = Vec3{0.55f, 0.04f, 0.02f} * hero->flinch;
         heroLook.ring->mesh = hero->health > 0.f ? &heroLook.disc : nullptr;
         const bool sent = !hero->done && !hero->path.empty();
         heroLook.mark->mesh = sent ? &heroLook.disc : nullptr;

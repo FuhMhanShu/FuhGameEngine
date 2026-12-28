@@ -133,8 +133,24 @@ int main() {
         foe("biter", hero().feet + Vec3{0.8f, 0.f, 0.f}, 500.f, 2.f);
         const float before = hero().health;
         hero().armour = 0.75f;
-        run(60);
-        check(std::fabs(before - hero().health - 0.5f) < 0.05f, "armour");
+        run(45);
+        check(std::fabs(before - hero().health - 0.5f * (runtime::NpcAgents::blowSeconds + runtime::NpcAgents::blowPause)) < 0.05f && hero().blows == 1 && hero().flinch > 0.f, "one blow has landed, armour takes its share");
+        hero().health = before;
+        run(60 * 10 - 45);
+        check(std::fabs(before - hero().health - 0.5f * 9.25f) < 1.2f && hero().blows >= 5, "over time it is the strength per second");
+        { // Who steps back in time is missed.
+            const auto slot = [&] { for (std::size_t i = 0; i < npcs.count(); ++i) if (npcs.agent(i).placement == "biter") return i; return std::size_t(0); }();
+            while (npcs.agent(slot).blow < 0.f) run(1);
+            const int hit = hero().blows;
+            const Vec3 stood = hero().feet;
+            const Vec3 stand = hero().post;
+            hero().feet.x -= 4.f;
+            hero().post = hero().feet;
+            run(80);
+            check(hero().blows == hit, "a blow into the air");
+            hero().feet = stood;
+            hero().post = stand;
+        }
         hero().armour = 0.f;
         hero().health = before;
         hero().cooldown = 0.f;

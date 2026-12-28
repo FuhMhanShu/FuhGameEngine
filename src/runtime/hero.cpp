@@ -42,6 +42,7 @@ void runHeroes(entity::Registry& registry, NpcAgents& npcs, const physics::Colli
                const LocateHero& locate, float seconds) {
     const NavGrid& grid = npcs.grid();
     std::vector<Strike> blows;
+    std::vector<Blast> wounds; // only pictures
     registry.each<Hero>([&](entity::Entity, Hero& hero) {
         if (!hero.placed) {
             if (!locate(hero.at, hero.feet, hero.yaw)) return;
@@ -56,6 +57,8 @@ void runHeroes(entity::Registry& registry, NpcAgents& npcs, const physics::Colli
         hero.walking = false;
         hero.striking.clear();
         hero.cooldown = std::max(0.f, hero.cooldown - seconds);
+        const bool shaken = hero.flinch > 0.f;
+        hero.flinch = std::max(0.f, hero.flinch - 4.f * seconds);
         if (hero.health <= 0.f) { hero.path.clear(); return; }
 
         const NpcAgents::Agent* foe = nullptr; // the one he was sent against, else the nearest in reach
@@ -65,7 +68,21 @@ void runHeroes(entity::Registry& registry, NpcAgents& npcs, const physics::Colli
             const auto& agent = npcs.agent(i);
             if (!fightable(agent)) continue;
             const float distance = flat(agent.feet, hero.feet);
-            if (distance <= hero.touch) hero.health -= agent.strength * agent.spurred * (1.f - std::clamp(hero.armour, 0.f, 1.f)) * seconds;
+            float pain = 0.f;
+            if ((distance <= hero.touch || agent.blow >= 0.f || agent.blowRest > 0.f) &&
+                npcs.attack(i, hero.feet, distance <= hero.touch, hero.touch + hero.dodge, seconds, pain)) {
+                hero.health -= pain * (1.f - std::clamp(hero.armour, 0.f, 1.f));
+                ++hero.blows;
+                hero.flinch = 1.f;
+                if (!hero.hurtImpact.empty() && !shaken && wounds.empty()) {
+                    Blast wound;
+                    wound.point = hero.feet + (agent.feet - hero.feet) * 0.3f + Vec3{0.f, 0.8f, 0.f};
+                    wound.radius = 0.01f;
+                    wound.damage = 0.f;
+                    wound.impact = hero.hurtImpact;
+                    wounds.push_back(std::move(wound));
+                }
+            }
             if (hero.order == Hero::Order::Fight && agent.placement == hero.target) foe = &agent;
             if (flat(agent.feet, hero.post) <= hero.guard && (!near || distance < flat(near->feet, hero.feet))) near = &agent;
             if (distance <= hero.reach && (!close || distance < flat(close->feet, hero.feet))) close = &agent;
@@ -158,6 +175,8 @@ void runHeroes(entity::Registry& registry, NpcAgents& npcs, const physics::Colli
         });
     });
     if (!standing) npcs.setPrey(false);
+    npcs.endBlows();
+    for (auto& wound : wounds) registry.emplace<Blast>(registry.create(), std::move(wound));
     for (auto& blow : blows) registry.emplace<Strike>(registry.create(), std::move(blow));
 }
 
