@@ -326,7 +326,7 @@ einen **eigenen Spielstand** (`quick-<id>`). Er steht in `game.json`:
 "modes": [{"id": "zeitrennen", "title": "Zeitrennen", "starts": [{"level": "hafen", "title": "Hafen"}]}]
 ```
 
-- **Grenzen:** höchstens 4 Modi mit je 1 bis 12 Startorten. Ein unbekanntes Level lehnt der Player beim Start ab.
+- **Grenzen:** höchstens 4 Modi mit je 1 bis 24 Startorten. Ab elf stehen sie zweispaltig. Ein unbekanntes Level lehnt der Player beim Start ab.
 - **Im Modul:** `CurrentLevel::mode` nennt den Modus, leer ist das eigentliche Spiel.
 - **Freischalten:** `NativeModule::openStarts` nennt die schon verdienten Startorte und einen Hinweis, solange es keinen gibt. Ohne diese Funktion sind alle offen.
 - **Beenden:** `runtime::EndRunRequest` beginnt denselben Modus von vorn oder führt mit `toTitle` zum Startmenü. Im Pausenmenü steht dann auch „Hauptmenü“.

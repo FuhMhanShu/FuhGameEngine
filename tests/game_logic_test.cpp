@@ -498,6 +498,22 @@ static void menuChecks() {
         menu.close();
     }
     CHECK(runtime::menuItemRects(menu, 960, 540, 1.f).empty());
+    // A mode with many starts: two columns, nothing overlaps, everything stays above the credits.
+    for (const std::size_t many : {10u, 11u, 16u, 24u}) {
+        runtime::PlayMenu long_;
+        long_.setModes({{"Endlos", std::vector<std::string>(many, "Markneukirchen"), true, ""}});
+        long_.openTitle("Spiel", true, std::vector<std::string>(6, "Quelle"));
+        long_.openModePage(0);
+        CHECK(long_.items().size() == many + 2);
+        const auto items = runtime::menuItemRects(long_, 960, 540, 1.f);
+        CHECK(items.size() == many + 2);
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            CHECK(items[i].x >= 0.f && items[i].x + items[i].w <= 960.f && items[i].y + items[i].h <= items.back().y + items.back().h);
+            for (std::size_t k = 0; k < i; ++k)
+                CHECK(items[k].x + items[k].w <= items[i].x || items[i].x + items[i].w <= items[k].x || items[k].y + items[k].h <= items[i].y || items[i].y + items[i].h <= items[k].y);
+        }
+        CHECK(items.back().y + items.back().h <= 540.f - 8.f - 15.5f * float(long_.credits().size() + 1));
+    }
 }
 
 static void npcGridChecks() {
