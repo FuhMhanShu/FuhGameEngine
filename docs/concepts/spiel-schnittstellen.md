@@ -55,6 +55,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `slow` in `Attacker`, `Blast` | [Bremsen](game-logic.md#druckwelle), auch ohne Schaden | Kälte, Schlamm, Netz |
 | `Attacker::crew`, `pierce`, `pieces`, `fireSeconds` | [Besondere Geschütze](game-logic.md#besondere-geschütze): mehrere Schützen, Durchschlag, Splitter, brennender Boden | Wachturm, Schiff mit vielen Kanonen, Harpune, Feuerwerk |
 | `runtime::SpendRequest`, `VariableRequest` | mit Regelwerten bezahlen und belohnen | Laden, Bauen |
+| `Hero::hurtImpact`, `dodge`, `flinch` | [Sichtbare Schläge](../entwickler.md#angriffe-td-05-erster-teil) gegen die Hauptfigur, denen sie ausweichen kann | Nahkampf, Stierkampf, Boxen |
 | `runtime::Daylight`, `Lamp` | Tageszeit, Wetter, Lichter | Nachtphase, Leuchtturm |
 | `Daylight::fog`, `fogColor` | [Bodennebel](levels.md#bodennebel), der über das Gelände kriecht | Moor, Friedhof, Morgen am See, Giftgas |
 | Effekt mit dem Namen eines `projectile` | [Spur hinter Geschossen](effect-definition.md#spuren-hinter-geschossen) | Zauber, Raketen, Schneebälle |

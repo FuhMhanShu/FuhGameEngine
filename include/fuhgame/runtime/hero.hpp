@@ -25,7 +25,9 @@ struct Hero {
     float health = 10.f;  ///< the host lowers it; at 0 he lies down until the module sets `placed` to false
     float damage = 1.f, interval = 1.f; ///< of one blow, seconds between two
     float reach = 1.6f;   ///< metres to an NPC he can hit
-    float touch = 1.2f;   ///< NPCs this close hurt him with their `strength`
+    float touch = 1.2f;   ///< NPCs this close strike at him: a blow that lands takes as much as their `strength` per second would, see NpcAgents::attack()
+    float dodge = 0.7f;   ///< metres beyond `touch` a blow still reaches; who is farther away when it lands was missed
+    std::string hurtImpact; ///< effect or `Model` on him when a blow lands, like Attacker::impact; at most four a second
     float armour = 0.f;   ///< share of that damage he does not feel, 0..1
 
     float guard = 0.f;    ///< without an order he goes for NPCs this close to where he was left, then returns
@@ -58,6 +60,8 @@ struct Hero {
     bool walking = false;
     std::string striking;      ///< NPC he fights right now
     float cooldown = 0.f;      ///< seconds until the next blow
+    float flinch = 0.f;        ///< 1 when a blow has just hit him, down to 0 within a quarter of a second
+    int blows = 0;             ///< how many have hit him so far
     float walked = 0.f;        ///< metres, for the walk cycle
     float time = 0.f;          ///< seconds since he appeared or, lying, since he fell
     std::vector<fuhgl::math::Vec3> path;

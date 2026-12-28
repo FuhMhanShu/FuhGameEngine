@@ -18,8 +18,8 @@ struct ModelLamp {
 };
 
 /// Relief for vertex colours: whatever has about this colour gets the bumps of `material` (picture "high").
-/// "planks", "timber", "bark", "thatch", "hay", "rock", "iron", "cloth", "skin", "leaves", "soil", "masonry"
-/// or "plain". Brightness counts little, so shades of one colour belong together.
+/// "planks", "timber", "bark", "thatch", "hay", "rock", "iron", "cloth", "skin", "leaves", "soil", "masonry",
+/// "rags" (worn clothes), "decay" (dead skin) or "plain". Brightness counts little, so shades of one colour belong together.
 struct ModelMaterial {
     float color[3] = {1.f, 1.f, 1.f};
     std::string material;

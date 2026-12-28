@@ -176,7 +176,11 @@ public:
         float crowded = 0.f;                ///< crowd: 0 = alone, 1 = in the thick of it; changes slowly
         int queued = 0;                     ///< crowd: waits this many rows behind one that strikes the same obstacle
         std::string block;                  ///< obstacle in the way that has to be broken
-        bool striking = false;              ///< stands at `block` and hits it
+        bool striking = false;              ///< stands at `block` and hits it, or strikes at a figure (`blow`)
+        float blow = -1.f;                  ///< seconds into a blow at a figure such as the hero, negative = none
+        float blowRest = 0.f;               ///< seconds until it may start the next one
+        fuhgl::math::Vec3 blowAt{};         ///< where that figure stands
+        bool attended = false;              ///< somebody called attack() in this tick
         std::vector<fuhgl::math::Vec3> path;
         std::size_t next = 0;               ///< next path point
         int replan = 0;                     ///< ticks until the path is planned again
@@ -215,6 +219,13 @@ public:
     void setSpace(std::size_t index, float metres);
     /// Where the hero is, or that there is none to hunt. Kept until the next call.
     void setPrey(bool present, fuhgl::math::Vec3 feet = {}) { hasPrey_ = present; prey_ = feet; }
+    /// One tick of its blows against a figure at `at`. In a blow it stands still and looks there; the player shows its attack
+    /// clip once. `close`: near enough to begin. True in the one tick in which the blow lands; whoever has stepped back by then
+    /// is missed. `damage` is what it does then: `strength` stays the mean damage per second of one that keeps striking.
+    static constexpr float blowSeconds = 0.95f, blowLands = 0.68f, blowPause = 0.8f;
+    bool attack(std::size_t index, fuhgl::math::Vec3 at, bool close, float reach, float seconds, float& damage);
+    /// Ends the blows of all for whom nobody called attack() since the last call.
+    void endBlows();
     void setPace(std::size_t index, float factor) { agents_.at(index).pace = factor; }
     /// Stops a walker where it is, looking at `towards`, or lets it go on.
     void halt(std::size_t index, fuhgl::math::Vec3 towards);

@@ -183,3 +183,5 @@ Blattkarten, glatte Äste, Nadelbäume (`project::leafyPlant`, `distantPlant`, `
 Bodennebel (`Daylight::fog`): `tools/player/mood_pass.cpp`, `tools/player/high_quality.cpp`, `tools/player/standard_look.cpp`, nachgewiesen in Bildern.
 
 Spuren hinter Geschossen: `tools/player/main.cpp`, Plätze in `EffectParticleRenderer::maxSystems` (`tests/effect_render_smoke.cpp`), nachgewiesen in Bildern.
+
+Schläge gegen die Hauptfigur (`NpcAgents::attack`, `Hero::hurtImpact`, `flinch`): `src/runtime/npc_agents.cpp`, `src/runtime/hero.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/hero_test.cpp`. Materialien `rags`, `decay`: FuhGlGraphics (`test_detail_materials`).
