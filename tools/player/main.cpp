@@ -562,9 +562,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (high) living->setGrass(runtime::isOn(graphics, "grass"));
         }
         if (!streaming->preload({originX, 0.f, originZ})) { std::cerr << "Chunk preload failed\n"; return 1; }
-        if (!runtime::findStreetSpawn(world, collision, controller, originX, originZ, spawn.state, spawn.direction,
-                                      alignSpawn)) {
-            std::cerr << "No walkable spawn\n"; return 1;
+        // Who walks on into this level goes on where they are, across country too; a street only matters for a start.
+        if (!(run.startNear && runtime::findOpenSpawn(collision, controller, originX, originZ, spawn.state, alignSpawn)) &&
+            !runtime::findStreetSpawn(world, collision, controller, originX, originZ, spawn.state, spawn.direction, alignSpawn)) {
+            std::cerr << "No walkable spawn near " << originX << "/" << originZ << ", standing there anyway\n"; // never the end of a game
+            spawn.state = {{originX, world.heightAt(originX, originZ), originZ}, 0.f, true};
         }
     }
     if (run.loading) run.loading->step(host::LoadingScreen::People);

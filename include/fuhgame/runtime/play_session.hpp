@@ -88,7 +88,7 @@ private:
 
 /// Stand on the nearest walkable street cell near (x, z) (streets are free of
 /// buildings), facing the direction with the longest road ahead. Without roads
-/// any walkable cell counts. Searches up to 80 world units. GL-free.
+/// any walkable cell counts, and so it does when no street is in reach. Searches up to 80 world units. GL-free.
 /// `accept` (optional) sees each legacy candidate before it is taken and may
 /// refine it (e.g. onto native support); returning false skips the candidate and
 /// the search continues outward. GL-free.
@@ -97,6 +97,9 @@ bool findStreetSpawn(const fuhglgraphics::procedural::GeneratedWorld& world,
                      const physics::CollisionWorld& collision, const physics::CharacterController& controller,
                      float x, float z, physics::CharacterState& state, fuhgl::math::Vec3& direction,
                      const SpawnAccept& accept = {});
+/// The free place nearest to (x, z), street or not: for somebody who walks on into the next level. GL-free.
+bool findOpenSpawn(const physics::CollisionWorld& collision, const physics::CharacterController& controller,
+                   float x, float z, physics::CharacterState& state, const SpawnAccept& accept = {});
 
 /// Dungeon collision on `collision` (built over the play terrain): floors,
 /// walls and trim as one resident triangle chunk, furniture footprints as

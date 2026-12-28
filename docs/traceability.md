@@ -197,3 +197,5 @@ Spielstände überstehen Updates (SAV-2, SAV-3 Teil; `fitSaveGame`, `GameState::
 Vollbild (`runtime::fullscreenOption`, `wantsFullscreen`, F11): `src/runtime/graphics_options.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/graphics_options_test.cpp` und im echten Fenster (X11 mit Fenstermanager).
 
 Kantenglättung und Superabtastung (`smoothing`, `resolution=125|150`): `src/runtime/graphics_options.cpp`, `src/runtime/play_hud.cpp` (zweispaltige Grafikseite), `tools/player/main.cpp`, `tools/player/fluency.hpp`, nachgewiesen in `tests/graphics_options_test.cpp`, `tests/player_picture_test.cpp` und in Bildern. Schutzrechte: nicht prüfpflichtig, Mehrfach- und Superabtastung sind Grundfunktionen von OpenGL ohne eigenes Verfahren.
+
+Weitergehen abseits der Straßen (`runtime::findOpenSpawn`, `TravelRequest::near`): `src/runtime/play_session.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/spawn_search_test.cpp`.
