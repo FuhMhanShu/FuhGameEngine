@@ -1,6 +1,7 @@
 #include "high_quality.hpp"
 #include "living_landscape.hpp"
 
+#include <fuhgl/gl/info.hpp>
 #include <fuhgl/gl/state.hpp>
 #include <fuhglgraphics/render/atmosphere.hpp>
 
@@ -59,7 +60,24 @@ bool HighQuality::create(int width, int height, float comic, std::string& error)
     renderer_.lighting.clusteredLights = true; // every pixel reckons with the lamps in its reach only
     renderer_.hbaoDirections = 12;
     renderer_.hbaoSteps = 6;
+    renderer_.voxelGi.followCamera = false; // the camera may hang high above the place it shows
+    renderer_.voxelGi.resolution = 128;
+    renderer_.voxelGi.specular = 0.f; // nothing here is polished
+    renderer_.voxelGi.updateInterval = 3; // houses stand still, the light itself follows in every picture
+    renderer_.voxelGi.intensity = 6.f; // old stone and earth are dark: as strong as in nature nobody would see it
+    renderer_.voxelGi.occlusion = 0.4f; // the shade in corners has its own switch
     return true;
+}
+
+bool HighQuality::drawnBySoftware() {
+    const auto name = fuhgl::gl::queryDeviceInfo().renderer;
+    for (const char* known : {"llvmpipe", "softpipe", "SwiftShader", "Software", "Basic Render"})
+        if (name.find(known) != std::string::npos) return true;
+    return false;
+}
+
+bool HighQuality::bouncePossible() {
+    return fuhgl::gl::version().atLeast(4, 3) && fuhgl::gl::queryDeviceInfo().limits.maxTextureImageUnits > fuhglgraphics::render::kVoxelGiUnit;
 }
 
 void HighQuality::setSavings(int level) {
@@ -90,6 +108,7 @@ void HighQuality::applyOptions() {
     renderer_.contactShadowsEnabled = on("shadows") && savings_ < 2;
     renderer_.setEffectEnabled(Effect::ContactShadows, renderer_.contactShadowsEnabled);
     renderer_.setEffectEnabled(Effect::Bloom, on("glow"));
+    renderer_.setEffectEnabled(Effect::VoxelGi, on("bounce") && savings_ == 0);
     renderer_.setEffectEnabled(Effect::Taa, on("smoothing"));
     renderer_.comicEdgeStrength = on("outlines") ? comic_ : 0.f;
     renderer_.comicPlantInk = on("outlines") ? 0.2f * comic_ : 0.f;
@@ -108,6 +127,16 @@ bool HighQuality::keepFluent(double now) {
 void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuffer* target,
                          const std::vector<fuhglgraphics::render::RibbonDraw>* ribbons) {
     auto& view = frame.view;
+    // As much of the place as the picture shows, in steps: every other size starts the light anew.
+    {
+        const float seen = 1.3f * length(view.camera->eye() - renderer_.voxelGi.center);
+        float& extent = renderer_.voxelGi.extent;
+        if (extent < std::min(seen, 160.f) || seen < 0.55f * extent) { // not back and forth at the edge of a step
+            extent = 40.f;
+            while (extent < seen && extent < 160.f) extent *= 1.5f;
+            extent = std::min(extent, 160.f);
+        }
+    }
     // The eye sees little colour in the dark, and steps of light would draw rings around every lamp.
     const float dark = weather_ ? weather_->nightFactor() : 1.f - daylight_;
     renderer_.comicLevels = (10.f + 90.f * (1.f - comic_) * (1.f - comic_)) * (1.f + 4.f * dark);

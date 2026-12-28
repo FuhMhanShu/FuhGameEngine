@@ -46,7 +46,7 @@ public:
         wind.pushes = pressed;
     }
     /// The lamps nearest to this point throw shadows.
-    void setLampFocus(const fuhgl::math::Vec3& at) { renderer_.lampShadowFocus = at; }
+    void setLampFocus(const fuhgl::math::Vec3& at) { renderer_.lampShadowFocus = at; renderer_.voxelGi.center = at; }
     /// Strength of the mood pass 0..1 (0 = off) and the height its mist lies on.
     void setMood(float strength, float ground) { moodStrength_ = strength; mood_.mood.ground = ground; }
     /// Fog on the ground of the next pictures (runtime::Daylight::fog); `land` is read once per scene, null = none.
@@ -61,6 +61,10 @@ public:
     /// What the player switched on or off in the menu (runtime::graphicsOptions(true)).
     void setOptions(const runtime::GraphicsOptions& options);
     static constexpr int mostSavings = 4;
+    /// Whether this graphics card can do "bounce", light thrown back by walls and ground (compute shaders, 32 textures).
+    static bool bouncePossible();
+    /// No graphics card: the processor draws, "bounce" would take most of the time.
+    static bool drawnBySoftware();
     /// Less work per picture: 0 = everything .. 3 = small shadow maps, about a third of the pixels ..
     /// 4 = a quarter of the pixels, without lamp shadows, shade in corners, sun rays and mist.
     void setSavings(int level);

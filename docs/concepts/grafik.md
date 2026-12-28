@@ -19,6 +19,7 @@ dem Menü zu sehen. Die Wahl steht in `graphics.cfg` neben den Spielständen, ge
 | Schatten der Sonne, samt feinen Kontaktschatten | `shadows` |
 | Schatten der nächsten Lampen | `lampshadows` |
 | Umgebungsschatten in Ecken und Fugen | `occlusion` |
+| [Indirektes Licht](#indirektes-licht-voxel-gi), nur auf fähigen Karten | `bounce` |
 | Lichtschein um helle Stellen | `glow` |
 | Sonnenstrahlen und Linsenreflexe | `rays` |
 | Dunst und Stimmung ([`mood`](levels.md#landschaft-pflanzen-wind-tiere-epoche)) | `mood` |
@@ -71,6 +72,23 @@ Verhältnisse; Werte vom Raspberry Pi 5 fehlen noch.
 | „high“ | `smoothing`: zeitliche Glättung (TAA), ab Werk an | gering |
 | „standard“ | `smoothing`: vier Proben je Pixel (MSAA), ab Werk aus | in Software etwa das Doppelte (245 gegen 497 ms je Bild). Auf dem Raspberry Pi 5 noch nicht gemessen |
 | beide | `resolution=125` oder `150`: mehr Pixel zeichnen als zeigen (Superabtastung, das klassische FSAA) | das 1,6- bis 2,3-Fache an Pixeln, nur für starke Karten |
+
+## Indirektes Licht (Voxel-GI)
+
+Wände und Boden werfen Licht zurück: Mauern im Schatten einer Fackel bekommen warmes Licht statt eines gleichmäßigen Grautons. Der Player nutzt dafür
+`Effect::VoxelGi` aus FuhGlGraphics: ein Gitter von 128³ Zellen um den Blickpunkt, 40 bis 160 m breit je nach Kameraabstand.
+
+| Gerät | Indirektes Licht |
+| --- | --- |
+| Bild „high“, OpenGL 4.3, mehr als 30 Texturen je Shader (`HighQuality::bouncePossible`) | an |
+| dasselbe ohne Grafikkarte, der Prozessor zeichnet (`HighQuality::drawnBySoftware`) | aus, im Menü einschaltbar |
+| Raspberry Pi 5 (OpenGL 3.1), macOS (höchstens 4.1), Einfache Grafik | kein Schalter, keine Kosten |
+
+- **Automatisch anpassen** schaltet es bei der ersten Sparstufe ab, noch bevor das Bild gröber wird.
+- Alle drei Bilder werden die Häuser neu ins Gitter gezeichnet, das Licht folgt in jedem Bild.
+- Die Stärke ist sechsmal so hoch wie in der Natur: Alter Stein und Erde werfen nur 13 bis 15 % zurück, das sähe niemand.
+- Gemessen nur in Software (480 x 270): Gruft 165 gegen 431 ms je Bild, Adorf 1370 gegen 1907 ms. **Auf einer echten Grafikkarte steht die Messung aus.**
+- **Schutzrechte:** Verfahren und Abgrenzung stehen in FuhGlGraphics (`docs/rendering/algorithm-baselines.md`). Die Prüfung für die kommerzielle Auslieferung ist offen.
 
 ## Vollbild
 

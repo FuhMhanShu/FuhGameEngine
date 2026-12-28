@@ -318,8 +318,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     // Only what this graphics card can do is offered.
     const bool smoothPossible = fuhgl::gl::queryDeviceInfo().limits.maxSamples >= 4;
     graphics.erase(std::remove_if(graphics.begin(), graphics.end(), [&](const auto& option) {
-        return !high && option.id == "smoothing" && !smoothPossible;
+        return (option.id == "bounce" && !fuhgame::host::HighQuality::bouncePossible()) || (!high && option.id == "smoothing" && !smoothPossible);
     }), graphics.end());
+    for (auto& option : graphics)
+        if (option.id == "bounce" && fuhgame::host::HighQuality::drawnBySoftware()) option.on = false; // until the player wants it
     if (!once) runtime::loadGraphics(graphicsFolder, high != nullptr, graphics);
     if (run.offersSimple) graphics.push_back(runtime::simpleGraphics(high == nullptr));
     if (!once) graphics.push_back(runtime::fullscreenOption(application.window().fullscreen()));

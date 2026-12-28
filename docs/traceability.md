@@ -199,3 +199,5 @@ Vollbild (`runtime::fullscreenOption`, `wantsFullscreen`, F11): `src/runtime/gra
 Kantenglättung und Superabtastung (`smoothing`, `resolution=125|150`): `src/runtime/graphics_options.cpp`, `src/runtime/play_hud.cpp` (zweispaltige Grafikseite), `tools/player/main.cpp`, `tools/player/fluency.hpp`, nachgewiesen in `tests/graphics_options_test.cpp`, `tests/player_picture_test.cpp` und in Bildern. Schutzrechte: nicht prüfpflichtig, Mehrfach- und Superabtastung sind Grundfunktionen von OpenGL ohne eigenes Verfahren.
 
 Weitergehen abseits der Straßen (`runtime::findOpenSpawn`, `TravelRequest::near`): `src/runtime/play_session.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/spawn_search_test.cpp`.
+
+Indirektes Licht (`bounce`, `HighQuality::bouncePossible`, `drawnBySoftware`): `tools/player/high_quality.cpp`, `src/runtime/graphics_options.cpp`, nachgewiesen in Bildern und in FuhGlGraphics (`test_voxel_gi`, `gl_smoke_voxel_gi`). Schutzrechtsprüfung für die Auslieferung: offen.
