@@ -12,7 +12,7 @@ namespace fuhgame::runtime {
 
 struct GraphicsOption {
     std::string id;    ///< for files and the command line, e.g. "shadows"
-    std::string label; ///< in the menu
+    std::string label; ///< key of the text in the menu (texts.hpp)
     bool on = true;
     std::vector<std::string> choices = {}; ///< more than on and off, as kept in files ("auto", "75"); empty = a switch
     int chosen = 0;

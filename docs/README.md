@@ -71,6 +71,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 - [Benchmark](concepts/benchmark.md) – mehrere Grafikstufen messen, Raspberry Pi 5
 - [Klänge und Musik](concepts/audio.md) – `audio.json`, Namen der Klänge, Musik, Lautstärke
 - [Klänge und Musik erzeugen](concepts/audio-erzeugen.md) – Rezepte, `audio_*`-Befehle für KI-Helfer, Editor-Reiter „Klänge“
+- [Texte und Sprachen](concepts/texte.md) – ein Spiel auf Deutsch, Englisch und mehr, Wahl im Menü
 - [Schnittstellen für Spiele](concepts/spiel-schnittstellen.md) – was in die Engine gehört, was ins Spiel, und alle Anschlüsse mit Beispielen
 - [Tragen](concepts/tragen.md) – Ausrüstung als 3D-Modelle an Helden und NPCs, auf ihr Maß gestreckt
 - [Spiel über mehrere Level](concepts/game-world.md) – `game.json`, Gegenstände, Levelwechsel, `keepLevels`
