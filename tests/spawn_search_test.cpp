@@ -54,6 +54,14 @@ int main() {
     CHECK(!runtime::findStreetSpawn(world, collision, controller, 0.f, 0.f, untouched, direction, never));
     CHECK(untouched.feet.x == 7.f && untouched.feet.y == 7.f && untouched.feet.z == 7.f);
 
+    // Across country: the only street is far away. The place itself counts, not the end of the game.
+    world.roadDistance.assign(std::size_t(world.gridW) * std::size_t(world.gridH), 500.f);
+    CHECK(world.roadDistanceAt(3.f, 4.f) > 80.f && world.roadDistanceAt(3.f, 4.f) < 1e8f);
+    physics::CharacterState wild;
+    CHECK(runtime::findOpenSpawn(collision, controller, 3.f, 4.f, wild) && std::abs(wild.feet.x - 3.f) < 0.01f && std::abs(wild.feet.z - 4.f) < 0.01f);
+    CHECK(runtime::findStreetSpawn(world, collision, controller, 3.f, 4.f, wild, direction) && distanceFromOrigin(wild) < 6.f);
+    CHECK(!runtime::findOpenSpawn(collision, controller, 3.f, 4.f, untouched, never) && untouched.feet.x == 7.f);
+
     if (errors) { std::cerr << errors << " check(s) failed\n"; return 1; }
     std::cout << "spawn_search_test ok\n";
     return 0;

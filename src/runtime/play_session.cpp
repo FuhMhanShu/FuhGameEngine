@@ -50,6 +50,21 @@ bool findStreetSpawn(const fuhglgraphics::procedural::GeneratedWorld& world, con
             }
         }
     }
+    return hasRoads && findOpenSpawn(collision, controller, originX, originZ, state, accept); // far from every street
+}
+
+bool findOpenSpawn(const physics::CollisionWorld& collision, const physics::CharacterController& controller,
+                   float originX, float originZ, physics::CharacterState& state, const SpawnAccept& accept) {
+    for (int ring = 0; ring <= 80; ++ring)
+        for (int x = -ring; x <= ring; ++x) for (int z = -ring; z <= ring; ++z) {
+            if (std::max(std::abs(x), std::abs(z)) != ring) continue;
+            physics::TerrainSample ground;
+            physics::CharacterState candidate;
+            if (!collision.sampleTerrain(originX + float(x), originZ + float(z), ground) || ground.normal.y < 0.7f ||
+                !controller.spawn(collision, originX + float(x), originZ + float(z), candidate) || (accept && !accept(candidate))) continue;
+            state = candidate;
+            return true;
+        }
     return false;
 }
 
