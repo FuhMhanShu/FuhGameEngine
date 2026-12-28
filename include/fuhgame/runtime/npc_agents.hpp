@@ -222,7 +222,7 @@ public:
     /// One tick of its blows against a figure at `at`. In a blow it stands still and looks there; the player shows its attack
     /// clip once. `close`: near enough to begin. True in the one tick in which the blow lands; whoever has stepped back by then
     /// is missed. `damage` is what it does then: `strength` stays the mean damage per second of one that keeps striking.
-    static constexpr float blowSeconds = 0.95f, blowLands = 0.68f, blowPause = 0.8f;
+    static constexpr float blowSeconds = 0.95f, blowLands = 0.68f, blowPause = 0.8f, blowBreath = 0.45f;
     bool attack(std::size_t index, fuhgl::math::Vec3 at, bool close, float reach, float seconds, float& damage);
     /// Ends the blows of all for whom nobody called attack() since the last call.
     void endBlows();

@@ -993,13 +993,15 @@ bool NpcAgents::attack(std::size_t index, Vec3 at, bool close, float reach, floa
         if (!close || agent.blowRest > 0.f || agent.halted || agent.strength <= 0.f) return false;
         agent.blow = 0.f;
     }
-    // Those who hunt strike again at once; those on their way go on for a moment, so nobody holds them for good.
-    const float rest = agent.hunt > 0.f && agent.route.empty() ? 0.f : blowPause;
+    // Those who hunt take a short breath, which gives a chance to strike back; those on their way go on for a moment,
+    // so nobody holds them for good. That longer pause is made up for by the blow.
+    const bool hunts = agent.hunt > 0.f && agent.route.empty();
+    const float rest = hunts ? blowBreath : blowPause;
     const float before = agent.blow;
     agent.blow += seconds;
     agent.blowAt = at;
     const bool lands = before < blowLands && agent.blow >= blowLands && flatDistance(agent.feet, at) <= reach;
-    if (lands) damage = agent.strength * agent.spurred * (blowSeconds + rest);
+    if (lands) damage = agent.strength * agent.spurred * (blowSeconds + (hunts ? 0.f : rest));
     if (agent.blow >= blowSeconds) {
         agent.blow = -1.f;
         agent.blowRest = rest;
