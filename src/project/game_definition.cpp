@@ -170,7 +170,7 @@ bool validateGameDefinition(const GameDefinition& game, const std::set<std::stri
     for (const auto& mode : game.modes) {
         if (!validId(mode.id) || !modes.insert(mode.id).second) return fail(error, "Invalid or duplicate game mode: " + mode.id);
         if (!validText(mode.title, 40)) return fail(error, "Game mode " + mode.id + ": bad title");
-        if (mode.starts.empty() || mode.starts.size() > GameDefinition::maxStarts) return fail(error, "Game mode " + mode.id + ": 1 to 12 starts are needed");
+        if (mode.starts.empty() || mode.starts.size() > GameDefinition::maxStarts) return fail(error, "Game mode " + mode.id + ": 1 to 24 starts are needed");
         for (const auto& start : mode.starts) {
             if (!validText(start.title, 40)) return fail(error, "Game mode " + mode.id + ": bad title of a start");
             if (!validId(start.level) || (levels && !levels->count(start.level))) return fail(error, "Game mode " + mode.id + ": unknown level " + start.level);

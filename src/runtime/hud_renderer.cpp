@@ -594,7 +594,7 @@ void HudRenderer::drawMenu(const PlayMenu& menu, const hud::HudStyle& style, int
         const auto& item = menu.items()[i];
         const bool chosen = int(i) == menu.selected();
         im.panel(rects[i], !item.enabled ? im.look.disabled : chosen ? im.look.highlight : im.look.panel, 11.f);
-        im.centred(item.label, middle, rects[i].y + (rects[i].h - 24.f * 1.42f * s) * .5f - 1.f * s, 24.f * s, item.enabled ? im.look.text : im.look.disabledText);
+        im.centred(item.label, rects[i].x + rects[i].w * .5f, rects[i].y + (rects[i].h - 24.f * 1.42f * s) * .5f - 1.f * s, 24.f * s, item.enabled ? im.look.text : im.look.disabledText);
     }
     float y = rects.empty() ? top : rects.back().y + rects.back().h + 14.f * s;
     if (!menu.notice().empty()) im.centred(menu.notice(), middle, y, 16.f * s, im.look.light, 1.6f * s);

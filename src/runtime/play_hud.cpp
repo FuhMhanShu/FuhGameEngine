@@ -37,6 +37,9 @@ float creditLine(const PlayMenu& menu, float s) {
     small.scale = 2.f * s;
     return small.lineHeight() + (menu.credits().size() > 5 ? 2.f : 6.f) * s;
 }
+/// A long page of a mode: its starts stand in two columns between the first and the last item.
+bool twoColumns(const PlayMenu& menu) { return menu.screen() == MenuScreen::Title && !menu.onGraphicsPage() && menu.items().size() > 12; }
+std::size_t menuRows(const PlayMenu& menu) { return twoColumns(menu) ? 2 + (menu.items().size() - 1) / 2 : menu.items().size(); }
 MenuMetrics menuMetrics(const PlayMenu& menu, int width, int height, float scale) {
     const float s = std::max(1.f, scale);
     ui::Font font;
@@ -45,9 +48,9 @@ MenuMetrics menuMetrics(const PlayMenu& menu, int width, int height, float scale
     for (const auto& item : menu.items()) wide = std::max(wide, font.measure(item.label).x);
     const float itemW = std::min(float(width) - 20.f * s, std::max(280.f * s, wide + 48.f * s));
     // Many items move together, so that the last one stays above the hint at the bottom edge.
-    const bool many = menu.items().size() > 6;
+    const bool many = menuRows(menu) > 6;
     float itemH = font.lineHeight() + (many ? 11.f : 18.f) * s, gap = (many ? 6.f : 10.f) * s;
-    const float count = float(menu.items().size());
+    const float count = float(menuRows(menu));
     if (menu.screen() == MenuScreen::Title || menu.onGraphicsPage()) { // between the game's name and the hint with the credits
         const float from = float(height) * (count > 12.f ? 0.19f : 0.24f), to = float(height) - 24.f * s - creditLine(menu, s) * float(menu.credits().size() + 1);
         const float slim = std::min(1.f, (to - from) / std::max(1.f, count * (itemH + gap) - gap));
@@ -65,8 +68,17 @@ std::vector<HudRect> menuItemRects(const PlayMenu& menu, int width, int height, 
     std::vector<HudRect> rects;
     if (!menu.open() || width <= 0 || height <= 0) return rects;
     const auto m = menuMetrics(menu, width, height, scale);
-    for (std::size_t i = 0; i < menu.items().size(); ++i)
-        rects.push_back({(float(width) - m.itemW) * 0.5f, m.top + float(i) * (m.itemH + m.gap), m.itemW, m.itemH});
+    const std::size_t count = menu.items().size(), rows = menuRows(menu);
+    const auto rowAt = [&](std::size_t row) { return m.top + float(row) * (m.itemH + m.gap); };
+    if (twoColumns(menu)) { // down the left column, then down the right one: the order of the arrow keys
+        const float side = 8.f * m.s, wide = std::min(m.itemW, (float(width) - 3.f * side) * 0.5f), middle = float(width) * 0.5f;
+        for (std::size_t i = 0; i < count; ++i) {
+            if (i == 0 || i + 1 == count) rects.push_back({middle - m.itemW * 0.5f, rowAt(i ? rows - 1 : 0), m.itemW, m.itemH});
+            else rects.push_back({(i - 1) < rows - 2 ? middle - side * 0.5f - wide : middle + side * 0.5f, rowAt(1 + (i - 1) % (rows - 2)), wide, m.itemH});
+        }
+        return rects;
+    }
+    for (std::size_t i = 0; i < count; ++i) rects.push_back({(float(width) - m.itemW) * 0.5f, rowAt(i), m.itemW, m.itemH});
     return rects;
 }
 

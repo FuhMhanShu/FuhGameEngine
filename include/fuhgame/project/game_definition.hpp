@@ -67,7 +67,7 @@ struct GameDefinition {
     static constexpr std::size_t maxCredits = 8;
     std::vector<std::string> credits;
     /// "modes": besides the game itself, at most 4.
-    static constexpr std::size_t maxModes = 4, maxStarts = 12;
+    static constexpr std::size_t maxModes = 4, maxStarts = 24;
     std::vector<GameMode> modes;
     const GameItem* item(const std::string& id) const noexcept;
     bool empty() const noexcept { return logic.empty() && items.empty(); }
