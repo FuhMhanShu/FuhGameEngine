@@ -26,7 +26,8 @@ namespace fuhgame::runtime {
 class NavGrid {
 public:
     static constexpr float cell = 0.5f;
-    static constexpr int maxSide = 384;     ///< at most 192 x 192 m
+    static constexpr int maxSide = 384;     ///< at most 192 x 192 m for build()
+    static constexpr int maxLandSide = 2048; ///< at most 1024 x 1024 m for buildLand()
     static constexpr float maxStep = 0.45f;
     static constexpr float wade = 0.1f;     ///< deeper water of rivers and lakes is not walkable
 
@@ -34,6 +35,10 @@ public:
     /// positions) for a body of `radius` and `height`. Replaces the grid.
     bool build(const physics::CollisionWorld& collision, fuhgl::math::Vec2 minimum, fuhgl::math::Vec2 maximum,
                const std::vector<fuhgl::math::Vec3>& seeds, float radius, float height, std::string& error);
+    /// The whole landscape in one go: ground, slopes, water, bridges, houses and rocks come from the
+    /// generated world itself, only boxes and scenery from `collision`. No chunk has to be loaded, and
+    /// 800 x 800 m take about as long as 100 x 100 m with build(). Nobody can walk through a building.
+    bool buildLand(const physics::CollisionWorld& collision, float radius, float height, std::string& error);
     void clear();
 
     int width() const noexcept { return width_; }
@@ -94,6 +99,9 @@ public:
     fuhgl::math::Vec3 besidePoint(const std::string& name, fuhgl::math::Vec3 from, float share) const;
 
 private:
+    /// Surface of rivers, lakes and the sea per cell, -1e30 where there is none.
+    std::vector<float> waterLevels(const physics::CollisionWorld& collision) const;
+    void linkDiagonals();
     void straighten(const std::vector<std::uint32_t>& cells, std::vector<fuhgl::math::Vec3>& path, bool friendly = false) const;
     bool straight(int ax, int az, int bx, int bz, bool friendly = false) const noexcept;
     std::size_t index(int x, int z) const noexcept { return std::size_t(z) * std::size_t(width_) + std::size_t(x); }
@@ -192,8 +200,9 @@ public:
     /// `reserved` positions join the grid, so NPCs can be added there later.
     /// `centred`: cells lie on multiples of their size. The doorways of dungeons do as well, and the
     /// narrow ones have room for one cell in the middle only.
+    /// `land`: the grid covers the whole landscape (NavGrid::buildLand).
     bool build(const std::vector<project::PlacedNpc>& npcs, const physics::CollisionWorld& collision, std::string& error,
-               const std::vector<fuhgl::math::Vec3>& reserved = {}, bool centred = false);
+               const std::vector<fuhgl::math::Vec3>& reserved = {}, bool centred = false, bool land = false);
     void clear();
     static constexpr std::size_t maxAgents = 512;
     /// Add an NPC at run time on walkable ground of the grid. A removed slot

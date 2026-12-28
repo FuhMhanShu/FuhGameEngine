@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <map>
+#include <fuhgl/math/vec.hpp>
 #include <optional>
 #include <set>
 #include <string>
@@ -49,6 +50,7 @@ struct LogicInput {
 struct LevelLoadRequest {
     std::string level;
     std::string at;
+    std::optional<fuhgl::math::Vec3> near; ///< see TravelRequest::near
 };
 
 /// An "effect"/"effect_stop" action: start or stop an effect asset, optionally

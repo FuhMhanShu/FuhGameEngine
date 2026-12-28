@@ -22,8 +22,8 @@ bool LevelLandscape::valid() const noexcept {
     fuhglgraphics::procedural::Era parsed;
     const auto in = [](double value, double low, double high) { return std::isfinite(value) && value >= low && value <= high; };
     return fuhglgraphics::procedural::eraFromName(era.c_str(), parsed) && (climate == "zones" || climate == "temperate") && in(trees, 0, 20000) && in(bushes, 0, 20000) &&
-           in(treeSpacing, 2, 50) && in(treeSize, 1, 4) && in(conifers, 0, 1) && in(variants, 1, 16) && in(grass, 0, 200000) && in(clearRadius, 0, 50) &&
-           in(wind, 0, 30) && in(windDirection, -360, 360) && in(colour, 0.5, 2) && in(mood, 0, 1) && in(settle, 0, 10) && pads.size() <= 1024 &&
+           in(treeSpacing, 2, 50) && in(treeSize, 1, 4) && in(conifers, 0, 1) && in(variants, 1, 16) && in(grass, 0, 200000) && in(flowers, 0, 40000) && in(clearRadius, 0, 50) &&
+           in(wind, 0, 30) && in(windDirection, -360, 360) && in(colour, 0.5, 2) && in(mood, 0, 1) && in(settle, 0, 10) && in(roadWear, 0, 1) && pads.size() <= 1024 &&
            std::all_of(pads.begin(), pads.end(), [&](const LevelPad& p) { return in(p.x, -50000, 50000) && in(p.z, -50000, 50000) && in(p.radius, 1, 40); }) && fields.size() <= 128 && paths.size() <= 128 && scenery.size() <= 1024 &&
            std::all_of(fields.begin(), fields.end(), [&](const LevelField& f) {
                return validCrop(f.crop) && in(f.x, -50000, 50000) && in(f.z, -50000, 50000) && in(f.width, 4, 200) && in(f.length, 4, 200) &&
@@ -50,11 +50,14 @@ Json levelLandscapeJson(const LevelLandscape& l) {
     if (l.conifers != 0) value.obj["conifers"] = numberValue(l.conifers);
     value.obj["variants"] = numberValue(l.variants);
     value.obj["grass"] = numberValue(l.grass);
+    if (l.flowers != 0) value.obj["flowers"] = numberValue(l.flowers);
     value.obj["clearRadius"] = numberValue(l.clearRadius);
     value.obj["wind"] = numberValue(l.wind);
     value.obj["windDirection"] = numberValue(l.windDirection);
     Json life; life.type = Json::Type::Bool; life.boolean = l.life;
     value.obj["life"] = life;
+    if (l.walkAll) { life.boolean = true; value.obj["walkAll"] = life; }
+    if (l.roadWear != 0) value.obj["roadWear"] = numberValue(l.roadWear);
     if (l.colour != 1) value.obj["colour"] = numberValue(l.colour);
     if (l.mood != 0) value.obj["mood"] = numberValue(l.mood);
     if (l.settle != 0) value.obj["settle"] = numberValue(l.settle);
@@ -142,9 +145,9 @@ Json levelLandscapeJson(const LevelLandscape& l) {
 bool parseLevelLandscape(const Json& value, LevelLandscape& output, std::string& error) {
     if (!value.isObject()) return fail(error, "Landscape must be an object");
     LevelLandscape l;
-    const std::map<std::string, int*> counts{{"trees", &l.trees}, {"bushes", &l.bushes}, {"variants", &l.variants}, {"grass", &l.grass}};
+    const std::map<std::string, int*> counts{{"trees", &l.trees}, {"bushes", &l.bushes}, {"variants", &l.variants}, {"grass", &l.grass}, {"flowers", &l.flowers}};
     const std::map<std::string, double*> numbers{{"treeSpacing", &l.treeSpacing}, {"treeSize", &l.treeSize}, {"conifers", &l.conifers}, {"clearRadius", &l.clearRadius},
-                                                 {"wind", &l.wind}, {"windDirection", &l.windDirection}, {"colour", &l.colour}, {"mood", &l.mood}, {"settle", &l.settle}};
+                                                 {"wind", &l.wind}, {"windDirection", &l.windDirection}, {"colour", &l.colour}, {"mood", &l.mood}, {"settle", &l.settle}, {"roadWear", &l.roadWear}};
     // One object of a list: `text` is its string member, all others are numbers.
     const auto read = [](const Json& item, const char* textName, std::string& text, const std::map<std::string, double*>& members) {
         if (!item.isObject()) return false;
@@ -158,6 +161,7 @@ bool parseLevelLandscape(const Json& value, LevelLandscape& output, std::string&
     for (const auto& [name, member] : value.obj) {
         if (name == "era" && member.isString()) l.era = member.str;
         else if (name == "climate" && member.isString()) l.climate = member.str;
+        else if (name == "walkAll" && member.type == Json::Type::Bool) l.walkAll = member.boolean;
         else if (name == "life" && member.type == Json::Type::Bool) l.life = member.boolean;
         else if (name == "fields" && member.isArray() && member.size() <= 128) {
             for (const auto& item : member.arr) {

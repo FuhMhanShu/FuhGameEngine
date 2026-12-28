@@ -55,6 +55,7 @@
 #include <fuhgl/gl/state.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -64,8 +65,10 @@
 #include <iostream>
 #include <map>
 #include <set>
+#include <functional>
 #include <memory>
 #include <optional>
+#include <thread>
 #include <string_view>
 
 namespace {
@@ -162,6 +165,10 @@ struct GameRun {
     const project::GameDefinition* game = nullptr; ///< null: a project without game.json
     runtime::GameState* state = nullptr;
     std::string startAt;                            ///< placement of a level_load ("" = "spawn")
+    std::optional<fuhgl::math::Vec3> startNear;     ///< of a TravelRequest: where the hero will stand
+    struct View { runtime::StrategyCamera strategy; runtime::FollowCamera chase; fuhgl::math::Vec3 hero; };
+    std::optional<View> view;                       ///< with it: how the camera stood
+    std::function<void(const std::string&)> prepare; ///< builds the world of a level in the background
     std::optional<runtime::LevelLoadRequest> next;  ///< set when a rule or a module switches levels
     std::string picks;                              ///< --pick: what is left to do in the next level
     const project::AudioDefinition* audio = nullptr; ///< audio.json, empty without one
@@ -278,6 +285,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             originX = float(placement.transform.translation[0]);
             originZ = float(placement.transform.translation[2]);
         }
+    if (run.startNear) hasSpawn = true, originX = run.startNear->x, originZ = run.startNear->z;
 
     // About 128 m chunks; the controller collides with streamed geometry.
     physics::CollisionWorld collision(world);
@@ -296,6 +304,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     std::deque<fuhgl::render::LodMesh> fields; ///< before the graph is drawn, the entries point here
     std::unique_ptr<host::LivingLandscape> living; ///< only for levels with a "landscape"
     std::unique_ptr<host::TownWater> water;        ///< the same
+    std::unique_ptr<host::Wayside> wayside;        ///< weeds, stones and puddles along old roads
     std::unique_ptr<host::PlayWeather> weather;    ///< only while a module holds a Daylight
     fuhgl::render::Mesh horizon;                   ///< hills around the map
     std::vector<host::TownLamp> torches;           ///< along the roads
@@ -447,13 +456,28 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                                 : world.era == fuhglgraphics::procedural::Era::Antique ? StreetSurface::ConcreteSlabs : StreetSurface::Fieldstones;
             // Stones larger than in reality: from the strategy camera real ones are only noise.
             const float tile = (pavement == StreetSurface::Fieldstones ? 1.6f : 2.2f) * fuhglgraphics::procedural::streetTileMeters(pavement).x;
-            look.prepare = [tile, &world](fuhglgraphics::world::ChunkData& chunk) {
-                host::prepareTownChunk(chunk, tile, 2.5f);
+            const bool worn = level.world->landscape->roadWear > 0 && pavement != StreetSurface::Asphalt;
+            look.prepare = [tile, &world, worn](fuhglgraphics::world::ChunkData& chunk) {
+                host::prepareTownChunk(chunk, tile, 2.5f, worn ? &world : nullptr);
                 host::joinHouses(chunk, world);
             };
-            look.setup = [&, pavement](scene::MeshEntry& entry, fuhglgraphics::world::ChunkMeshKind kind, int building) {
-                if (kind == fuhglgraphics::world::ChunkMeshKind::Roads)
-                    return surfaces.applyStreet(entry, int(building == host::dirtRoad ? StreetSurface::Gravel : pavement));
+            look.setup = [&, pavement, worn](scene::MeshEntry& entry, fuhglgraphics::world::ChunkMeshKind kind, int building) {
+                if (kind == fuhglgraphics::world::ChunkMeshKind::Roads) {
+                    if (!worn) return surfaces.applyStreet(entry, int(building == host::dirtRoad ? StreetSurface::Gravel : pavement));
+                    surfaces.applyStreet(entry, int(building == host::dirtRoad ? StreetSurface::TroddenEarth : pavement == StreetSurface::Fieldstones ? StreetSurface::OldFieldstones : pavement));
+                    entry.albedo = building == host::dirtRoad ? fuhgl::math::Vec3{.74f, .73f, .70f} : host::roadTint(false);
+                    entry.parallaxLayers = 28; // the relief is deep
+                    return;
+                }
+                if (kind == fuhglgraphics::world::ChunkMeshKind::Bridges && worn && building >= host::bridgeStone) {
+                    if (building == host::bridgeStone) surfaces.applyStreet(entry, int(StreetSurface::OldFieldstones));
+                    else {
+                        surfaces.applyBeams(entry);
+                        entry.albedo = {entry.albedo.x * .50f, entry.albedo.y * .36f, entry.albedo.z * .23f};
+                    }
+                    entry.parallaxLayers = 28;
+                    return;
+                }
                 if (kind == fuhglgraphics::world::ChunkMeshKind::Bridges && building == host::bridgeStone)
                     return surfaces.applyFacade(entry, host::SurfaceTextures::facadeNamed("stone"));
                 if (kind == fuhglgraphics::world::ChunkMeshKind::Terrain) {
@@ -474,6 +498,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             std::vector<Vec3> places;
             for (const auto& anchor : anchors) places.push_back(anchor.second);
             water = std::make_unique<host::TownWater>(world, graph.root(), high != nullptr);
+            if (level.world->landscape->roadWear > 0) wayside = std::make_unique<host::Wayside>(world, graph.root(), high != nullptr);
             if (const auto around = host::surroundings(world); !around.indices.empty()) {
                 horizon.setMeshData(around);
                 auto& entry = graph.root().createChild("horizon").attach<scene::MeshComponent>().addMesh(&horizon);
@@ -538,7 +563,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         if (solid > 0) std::cout << "Solid scenery: " << solid << " triangles\n";
     }
-    if (!npcs.build(placedNpcs, collision, error, spawnAreas, isDungeon)) { std::cerr << "Cannot place the NPCs: " << error << '\n'; return 1; }
+    if (!npcs.build(placedNpcs, collision, error, spawnAreas, isDungeon,
+                    !isDungeon && level.world && level.world->landscape && level.world->landscape->walkAll)) { std::cerr << "Cannot place the NPCs: " << error << '\n'; return 1; }
     std::deque<fuhgl::render::Mesh> npcMeshes;
     std::vector<scene::Node*> npcNodes;
     // Figures are animated humans (the first 16); a disc in the behaviour colour
@@ -2240,6 +2266,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             const auto anchor = anchors.find(view.focus);
             strategy.start(anchor == anchors.end() ? playerNode.translation : anchor->second, view.distance);
             strategy.setAngles(view.tilt, view.turn + anchorTurns[view.focus] * 57.29578f, view.fov); // turned like the placement
+            if (run.startNear) {
+                if (run.view) strategy = run.view->strategy, chase = run.view->chase, strategy.move(*run.startNear - run.view->hero);
+                else strategy.start(*run.startNear, view.distance);
+                strategyBefore = strategy;
+            }
             hasStrategy = true;
             if (streaming && !streaming->ensure(playerNode.translation, strategy.focus())) failed = true;
         });
@@ -2290,13 +2321,16 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (!bindings.synchronize() || systems.run(entity::Phase::Fixed, registry, {seconds, 0.0}) != 1) failed = true;
         if (!failed && !run.next && nativeModules.active()) { // after the rules booked what the module asked for
             if (savePressed) quickSave();
+            if (const auto soon = runtime::takePrepare(registry); !soon.empty() && run.prepare) run.prepare(soon);
             if (const auto travel = runtime::takeTravel(registry)) {
                 std::string reason;
                 if (!run.game || !run.state) std::cerr << "Cannot travel: the project has no game.json\n";
                 else if (!nativeModules.save(registry, true, run.state->modules, reason)) std::cerr << "Cannot travel: " << reason << '\n';
                 else {
                     std::cout << "Travel: " << travel->level << (travel->at.empty() ? "" : " at " + travel->at) << '\n';
-                    run.next = runtime::LevelLoadRequest{travel->level, travel->at};
+                    run.next = runtime::LevelLoadRequest{travel->level, travel->at, travel->near};
+                    run.view.reset();
+                    if (const auto* hero = heroOf(); hero && travel->near && strategic()) run.view = GameRun::View{strategy, chase, hero->feet};
                     effects.clear();
                     logic.rememberLevel(level.id);
                     if (travel->fresh) run.state->refresh(*run.game);
@@ -2995,8 +3029,10 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         fuhglgraphics::procedural::GeneratedWorld world;
         project::LevelDungeonContent dungeon;
         bool isDungeon = false;
+        int plants = 0; ///< triangles of a plant after thinning, 0 = as generated; negative: with leaf cards for "high"
     };
-    const auto prepare = [&](const std::string& levelId, Prepared& out) {
+    // Also called on the thread that builds the next level: touches nothing but `out` and `error`.
+    const auto prepareWith = [&](const std::string& levelId, Prepared& out, std::string& error) {
         out = Prepared{};
         if (levelId.empty()) {
             if (!project::loadStartLevel(root, manifest, out.level, error)) { std::cerr << "Cannot load project: " << error << '\n'; return false; }
@@ -3029,6 +3065,24 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
                   << std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() << " s\n";
         return true;
     };
+    const auto prepare = [&](const std::string& levelId, Prepared& out) { return prepareWith(levelId, out, error); };
+    const auto thinPlants = [](Prepared& level, int triangles, bool fine) { // thousands of plants: far fewer triangles on old hardware
+        const int wanted = fine ? -triangles : triangles;
+        if (!level.level.world || !level.level.world->landscape || level.plants == wanted) return;
+        project::simplifyPlants(level.world, std::size_t(triangles), fine);
+        if (!fine) host::markSwayingPlants(level.world);
+        level.plants = wanted;
+    };
+    // The level the module expects next, built while the player still walks through this one.
+    struct Ahead {
+        std::string level;
+        std::unique_ptr<Prepared> made;
+        std::string error;
+        bool good = false;
+        std::atomic<bool> done{true};
+        std::thread work;
+        ~Ahead() { if (work.joinable()) work.join(); }
+    } ahead;
     auto current = std::make_unique<Prepared>();
     std::unique_ptr<Prepared> before; // the level just left: the way back needs no building
     // The window comes first: building a level takes seconds, and somebody is waiting.
@@ -3116,10 +3170,22 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         // The choice of the menu, read again for every level: both renderers stay ready.
         auto* const fine = high && (once || !runtime::wantsSimpleGraphics(runtime::saveGameDirectory(manifest.projectId))) ? high.get() : nullptr;
         if (!chosenLods) objectLods = fine ? 1 : host::standardObjectLods(!fuhgl::gl::version().atLeast(3, 3));
-        if (current->level.world && current->level.world->landscape) { // thousands of plants: far fewer triangles on old hardware
-            project::simplifyPlants(current->world, fine ? 2300 : plainPlants, fine != nullptr);
-            if (!fine) host::markSwayingPlants(current->world);
-        }
+        const int plantTriangles = fine ? 2300 : int(plainPlants);
+        thinPlants(*current, plantTriangles, fine != nullptr);
+        run.prepare = [&, plantTriangles, fine](const std::string& level) {
+            if (!ahead.done || level == ahead.level || level == current->level.id || (before && before->level.id == level) || !gameProject.levelPaths.count(level)) return;
+            if (ahead.work.joinable()) ahead.work.join();
+            ahead.level = level;
+            ahead.good = false;
+            ahead.error.clear();
+            ahead.made = std::make_unique<Prepared>();
+            ahead.done = false;
+            ahead.work = std::thread([&, plantTriangles, level, leaves = fine != nullptr] {
+                ahead.good = prepareWith(level, *ahead.made, ahead.error);
+                if (ahead.good) thinPlants(*ahead.made, plantTriangles, leaves);
+                ahead.done = true;
+            });
+        };
         bool load = false;
         const int result = runLevel(application, root, manifest, current->level, current->world, current->dungeon,
                                     current->isDungeon, once, screenshot, restart, pending ? &*pending : nullptr, load,
@@ -3131,15 +3197,25 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         if (result != 0) return result;
         pending.reset();
         run.startAt.clear();
+        run.startNear.reset();
         if (run.next && restart) { // a rule switched levels: same game, next level
             const auto next = *run.next;
             if (next.level != current->level.id) {
                 std::swap(before, current);
                 if (!current) current = std::make_unique<Prepared>();
-                announce(next.level, current->level.id == next.level);
+                announce(next.level, current->level.id == next.level || ahead.level == next.level);
+                if (current->level.id != next.level && ahead.level == next.level) {
+                    if (ahead.work.joinable()) ahead.work.join(); // at most what is left of it
+                    if (ahead.good) {
+                        current = std::move(ahead.made);
+                        std::cout << "Level " << next.level << " was built ahead\n";
+                    }
+                    ahead.level.clear();
+                }
                 if (current->level.id != next.level && !prepare(next.level, *current)) return 1;
             } else announce(next.level, true);
             run.startAt = next.at;
+            run.startNear = next.near;
             std::cout << "Level " << current->level.id << '\n';
             continue;
         }

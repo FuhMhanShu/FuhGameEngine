@@ -71,6 +71,23 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | Menüseite „Grafik“ | [Schalter für Teile des Bildes](grafik.md), ohne Zutun des Spiels | alle |
 | `credits` in `game.json` | [Quellen und Lizenzen](game-world.md) auf dem Startbildschirm | Karten, Musik, Schriften |
 | `NativeModule::state`, `TravelRequest` | [Zustand über Level und Spielstände](native-modules.md#zustand-über-level-und-spielstände) | Reise, Hub-Level, mit `fresh` Neubeginn nach einem Tutorial |
+| `TravelRequest::near`, `PrepareLevel`, `HudLoading::quiet` | [Welt aus Abschnitten](#welt-aus-abschnitten): an einer beliebigen Stelle ankommen, den Nachbarn im Hintergrund bauen, ohne Ladebild wechseln | große Länder, Rennstrecken in Etappen, Stadtteile |
+| `landscape.walkAll` | [Wegsuche über das ganze Level](levels.md#landschaft-pflanzen-wind-tiere-epoche) statt nur um die Platzierungen | offene Welt, Wanderspiel |
+| `landscape.roadWear` | [alte Wege](levels.md#alte-wege-und-brücken) mit ausgefransten Rändern, Löchern, Pfützen, Bewuchs, dazu passende Brücken | Mittelalter, Endzeit, Wanderwege |
+| `landscape.flowers` | [Wildblumen](levels.md#wildblumen) in Flecken auf offenem Gras | jede Landschaft |
+
+## Welt aus Abschnitten
+
+Eine Welt, die zu groß für ein Level ist, besteht aus mehreren Leveln mit überlappendem Rand:
+
+1. **Vorbereiten:** Kommt die Figur dem Rand nahe, legt das Spiel eine Entität mit `runtime::PrepareLevel{level}` an. Die Engine baut Gelände, Straßen und
+   Pflanzen dieses Levels in einem eigenen Thread, das Spiel läuft weiter.
+2. **Wechseln:** `runtime::TravelRequest` mit `near` = Position im neuen Level. Die Figur steht dort auf dem Boden, Kamera und Blickrichtung bleiben.
+3. **Kein Ladebild:** Meldet `NativeModule::loading` `quiet = true`, bleibt das letzte Bild stehen, bis das neue fertig ist.
+
+Der eben verlassene Abschnitt bleibt im Speicher, zurück geht es ohne neuen Bau. **Grenze:** Modelle, Häuser und Figuren lädt die Engine noch im
+Hauptthread, das Bild steht dafür kurz (rund 2 s auf zwei langsamen Kernen). Nachweis: `tests/land_grid_test.cpp` (Wegsuche),
+im Bild mit FuhTowerDefense.
 
 ## Herkunft
 

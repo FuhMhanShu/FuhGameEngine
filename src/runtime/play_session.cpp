@@ -562,7 +562,8 @@ bool PlaySession::launch(const std::filesystem::path& root, const project::Manif
     state_->player = state_->registry.create();
     node.translation = state_->spawn.feet;
     if (!state_->bindings.bind(state_->player, node) || !state_->registry.emplace<Motion>(state_->player, Motion{}) ||
-        !streamChunks(error) || !state_->npcs.build(state_->placedNpcs, state_->collision, error, state_->spawnAreas)) {
+        !streamChunks(error) || !state_->npcs.build(state_->placedNpcs, state_->collision, error, state_->spawnAreas, false,
+                                                                 level.world && level.world->landscape && level.world->landscape->walkAll)) {
         if (error.empty()) error = "Cannot create the player entity";
         stop();
         return false;
@@ -675,11 +676,12 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
     const entity::LocalPose pose{character.feet, state.playerNode->rotation, state.playerNode->scale};
     if (!state.bindings.applyPose(state.player, pose, pose, 1.f) || !state.bindings.synchronize())
         return fail(error, "Cannot apply the player pose");
+    if (state.nativeModules.active()) takePrepare(state.registry); // only the Player builds ahead
     if (!levelLoad_ && state.nativeModules.active())
         if (const auto travel = takeTravel(state.registry)) {
             if (!game_) return fail(error, "A native module cannot travel: the project has no game.json");
             if (!state.nativeModules.save(state.registry, true, gameState_.modules, error)) return false;
-            levelLoad_ = LevelLoadRequest{travel->level, travel->at};
+            levelLoad_ = LevelLoadRequest{travel->level, travel->at, travel->near};
             effects_.clear();
             state.logic.rememberLevel(state.levelId);
             if (travel->fresh) gameState_.refresh(*game_);

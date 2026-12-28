@@ -85,6 +85,7 @@ struct HudLoading {
     std::string hint;                ///< wrapped below the bar, e.g. a tip
     std::optional<HudPicture> image; ///< a large picture that fills the window, cut at its longer side
     HudStyle style;
+    bool quiet = false;              ///< nothing is drawn: the last picture of the level that was left stays until the new one is there
 };
 
 /// Paints small comic pictures in code: every shape gets an ink outline, a lit and a shaded side.

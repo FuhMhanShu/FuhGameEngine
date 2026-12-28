@@ -65,6 +65,8 @@ public:
     void toggleOverview() noexcept { overview_ = !overview_; }
     /// Glides to a place on the ground, e.g. to follow a figure. `share` 0..1 of the way.
     void approach(fuhgl::math::Vec3 place, float share) noexcept { focus_ = focus_ + (place - focus_) * share; }
+    /// The same view somewhere else, e.g. in the neighbouring level.
+    void move(fuhgl::math::Vec3 by) noexcept { focus_ = focus_ + by; }
     /// The focus follows the ground.
     void setFocusHeight(float y) noexcept { focus_.y = y; }
     /// Everything at once, in radians and without a smallest height, for a camera that finds its own way.

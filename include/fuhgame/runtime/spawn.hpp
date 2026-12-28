@@ -188,12 +188,19 @@ struct EndRunRequest {
 struct TravelRequest {
     std::string level, at;
     bool fresh = false; ///< game variables, timers and items start again, e.g. after a tutorial; NativeState still goes along
+    /// Where the hero will stand, if the module puts him there itself: this part of the level is ready
+    /// first, and the camera looks at him just as before. `at` stays empty then.
+    std::optional<fuhgl::math::Vec3> near;
 };
 
 /// Created when an `Obstacle` lost its last health. The module destroys it and its obstacle.
 struct Broken {
     std::string at;
 };
+
+/// The hero will soon go to `level`: the Player builds its world in the background, while the game goes on.
+/// Ask again as often as you like; the last wish counts. Never needed, only faster.
+struct PrepareLevel { std::string level; };
 
 /// Shows the way NPCs would take as arrows on the ground, also around obstacles.
 struct RoutePreview {
@@ -225,5 +232,7 @@ void takeSpawnRequests(entity::Registry& registry, std::vector<SpawnRequest>& sp
 
 /// The first travel request; removes all.
 std::optional<TravelRequest> takeTravel(entity::Registry& registry);
+/// The last PrepareLevel, "" without one; removes all.
+std::string takePrepare(entity::Registry& registry);
 
 } // namespace fuhgame::runtime

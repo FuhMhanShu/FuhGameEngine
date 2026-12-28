@@ -79,6 +79,7 @@ struct LevelLandscape {
     double conifers = 0;        ///< share of spruces and firs among the trees of a "temperate" climate, in groups, 0..1
     int variants = 3;           ///< shared plant meshes per climate and habit, 1..16
     int grass = 40000;          ///< grass tufts around the placements (picture "high"), 0..200000
+    int flowers = 0;            ///< clumps of wild flowers in patches on open grass, 0..40000; the picture "standard" shows a third
     double clearRadius = 6;     ///< no plants this close to a placement, 0..50
     double wind = 4;            ///< m/s; bends plants and drives leaves, 0..30
     double windDirection = 45;  ///< degrees the wind blows toward, 0 = +Z, -360..360
@@ -86,6 +87,8 @@ struct LevelLandscape {
     double mood = 0;            ///< the engine's post pass in the picture "high": mist, colours of the hour, crisp relief, 0..1
     double colour = 1;          ///< strength of all colours in the picture "high", 0.5..2
     double settle = 0;          ///< placements at most this far above or below the ground are set on it, 0..10; 0 = they keep their height
+    double roadWear = 0;        ///< before the modern era, 0..1: roads grow into the land (loose edges, potholes, puddles, weeds), paved ones get old stone bridges, tracks wooden ones; 0 = clean ribbons
+    bool walkAll = false;       ///< heroes and NPCs find their way across the whole level, not only around the placements
     std::vector<LevelPad> pads;         ///< at most 1024
     std::vector<LevelField> fields;     ///< at most 128
     std::vector<LevelPath> paths;       ///< at most 128
@@ -95,7 +98,7 @@ struct LevelLandscape {
     bool valid() const noexcept;
     bool operator==(const LevelLandscape& o) const noexcept {
         return era == o.era && climate == o.climate && trees == o.trees && bushes == o.bushes && treeSpacing == o.treeSpacing && treeSize == o.treeSize && conifers == o.conifers &&
-               variants == o.variants && grass == o.grass && clearRadius == o.clearRadius && wind == o.wind &&
+               variants == o.variants && grass == o.grass && flowers == o.flowers && roadWear == o.roadWear && walkAll == o.walkAll && clearRadius == o.clearRadius && wind == o.wind &&
                windDirection == o.windDirection && life == o.life && colour == o.colour && mood == o.mood && fields == o.fields && paths == o.paths && scenery == o.scenery && plants == o.plants && flocks == o.flocks && settle == o.settle && pads == o.pads;
     }
 };

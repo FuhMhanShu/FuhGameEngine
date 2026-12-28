@@ -157,6 +157,11 @@ fuhgl::render::MeshData surroundings(const fuhglgraphics::procedural::GeneratedW
             const Vec3 land = Vec3{0.20f, 0.30f, 0.10f} + (Vec3{0.05f, 0.11f, 0.045f} - Vec3{0.20f, 0.30f, 0.10f}) * a.forest;
             const auto n = std::size_t(j * side + i);
             points[n] = {x, a.y + 9.f * a.forest * smooth(900.f, 1500.f, a.away), z}; // tree tops, where no trees stand
+            if (a.away <= 0.f) { // narrow valleys lie deeper than this coarse copy: below the lowest ground of the squares around it
+                const float reachX = world.sizeX / float(inside), reachZ = world.sizeZ / float(inside);
+                for (int k = 0; k < 81; ++k)
+                    points[n].y = std::min(points[n].y, world.heightAt(x + reachX * (float(k % 9) / 4.f - 1.f), z + reachZ * (float(k / 9) / 4.f - 1.f)) - 1.5f);
+            }
             colors[n] = colorAt(a.cx, a.cz) + (land - colorAt(a.cx, a.cz)) * smooth(0.f, 160.f, a.away);
         }
     for (int j = 0; j < side; ++j)

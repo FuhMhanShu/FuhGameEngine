@@ -72,19 +72,21 @@ public:
 
 private:
     struct Batch { fuhgl::render::LodMesh lod; fuhglgraphics::render::Impostor picture; fuhglgraphics::render::InstanceBatch batch; int capacity = 0; };
-    bool fill(Batch& batch, const fuhgl::render::MeshData& mesh, const std::vector<fuhgl::math::Mat4>& at, float bend, bool grass);
+    bool fill(Batch& batch, const fuhgl::render::MeshData& mesh, const std::vector<fuhgl::math::Mat4>& at, float bend, bool grass, const fuhgl::render::MeshData* far = nullptr);
+    void plantFlowers(const project::LevelLandscape& settings, fuhglgraphics::scene::Node& parent, bool high, const std::vector<fuhgl::math::Vec3>& places);
 
     const fuhglgraphics::procedural::GeneratedWorld& world_;
     fuhgl::render::Material plants_, sward_; ///< sward_: grass, brighter because its blades shade themselves
     std::map<int, Batch> prototypes_; ///< per shared plant mesh
-    std::deque<Batch> grass_;
+    std::deque<Batch> grass_; ///< with the wild flowers
+    std::deque<fuhgl::render::Mesh> flowerTiles_; ///< picture "standard"
     std::deque<Batch> forest_; ///< trees on the hills around the map, nearly always impostors
     std::vector<fuhglgraphics::render::InstanceBatch*> list_;
     std::unique_ptr<fuhglgraphics::procedural::AmbientLifeSystem> dayLife_, nightLife_;
     std::vector<std::unique_ptr<fuhglgraphics::procedural::AmbientLifeSystem>> flocks_; ///< of the level data
     fuhgl::render::Mesh bodyMesh_, glowMesh_;
     fuhglgraphics::scene::MeshEntry *body_ = nullptr, *glow_ = nullptr;
-    std::size_t revision_ = 0, plantsShown_ = 0, grassShown_ = 0, forestShown_ = 0;
+    std::size_t revision_ = 0, plantsShown_ = 0, grassShown_ = 0, flowersShown_ = 0, forestShown_ = 0;
     Breeze breeze_;
     bool grassOn_ = true;
     bool night_ = false, birdsOut_ = true;
