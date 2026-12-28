@@ -56,7 +56,8 @@ struct GameMode {
 /// A key the player may change (runtime/key_map.hpp): the one it has at first and what it does.
 struct GameControl {
     std::string key, title;
-    bool operator==(const GameControl& o) const noexcept { return key == o.key && title == o.title; }
+    std::string pad; ///< button of a controller, "" = none (runtime/pad_pilot.hpp)
+    bool operator==(const GameControl& o) const noexcept { return key == o.key && title == o.title && pad == o.pad; }
 };
 
 struct GameDefinition {

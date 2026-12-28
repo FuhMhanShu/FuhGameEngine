@@ -26,6 +26,26 @@ Namen: `a` bis `z`, `0` bis `9`, `f1` bis `f12` (ohne `f11`), `space`, `tab`, `l
 
 Ansehen: `fuhgame_player PROJEKT --menu controls --once --screenshot bild.ppm`.
 
+## Gamepad
+
+```json
+{"key": "f", "title": "ability.whirl", "pad": "x"},
+{"key": "x", "title": "ability.bladestorm", "pad": "leftbumper+x"}
+```
+
+| Fest | Wirkung |
+| --- | --- |
+| Linker Stick | geht mit der Figur, ohne Figur verschiebt er die Kamera |
+| Rechter Stick | bewegt den Zeiger; mit gehaltenem linken Trigger dreht und zoomt er die Kamera |
+| A | klickt, gehalten wie die linke Maustaste |
+| Start | Menü. Dort: Kreuz oder linker Stick wählt, A nimmt, B geht zurück |
+
+Alles andere vergibt das Spiel mit `pad`: `b`, `x`, `y`, `leftbumper`, `rightbumper`, `righttrigger`, `back`, `leftstick`, `rightstick`, `up`, `down`, `left`, `right`,
+oder ein Knopf zusammen mit einem gehaltenen Bumper. Ungültige Namen bleiben ohne Wirkung, doppelte lehnt das Laden ab.
+Wer zum Controller greift, sieht dessen Knöpfe in Texten und Anzeige; ein Griff zu Maus oder Tastatur stellt zurück.
+Die Logik steht rein in `runtime::PadPilot`, das Auslesen in FuhGLCore (`fuhgl::Gamepads`).
+Im Test hält `--pick pad:LX/LY/RX/RY/KNÖPFE:TICKS` einen gedachten Controller, `KNÖPFE` sind die Bits von `fuhgl::PadState`.
+
 ## Offen
 
-Gamepad und Maustasten. Buchstaben folgen der Belegung, die FuhGLCore vom System bekommt.
+Controller-Knöpfe im Menü ändern, Rütteln, Maustasten. Buchstaben folgen der Belegung, die FuhGLCore vom System bekommt.
