@@ -138,11 +138,19 @@ bool loadTexts(const std::filesystem::path& game, std::string& error) {
             return false;
         }
         for (const auto& [id, name] : list.at("names").obj) {
-            fuhglgraphics::io::Json file;
-            if (!name.isString() || !readJson(game / "texts" / (id + ".json"), file, error)) return false;
-            for (const auto& [key, value] : file.obj) {
-                if (!value.isString()) { error = "texts/" + id + ".json: " + key + " is no text"; return false; }
-                games[id][key] = value.str;
+            if (!name.isString()) { error = "texts/languages.json: " + id + " has no name"; return false; }
+            std::vector<std::filesystem::path> files;
+            for (std::filesystem::directory_iterator at(game / "texts" / id, code), end; !code && at != end; at.increment(code))
+                if (at->path().extension() == ".json") files.push_back(at->path());
+            std::sort(files.begin(), files.end());
+            if (files.empty() || std::filesystem::exists(game / "texts" / (id + ".json"), code)) files.push_back(game / "texts" / (id + ".json"));
+            for (const auto& from : files) {
+                fuhglgraphics::io::Json file;
+                if (!readJson(from, file, error)) return false;
+                for (const auto& [key, value] : file.obj) {
+                    if (!value.isString()) { error = "texts/" + id + ", " + from.filename().string() + ": " + key + " is no text"; return false; }
+                    if (!games[id].emplace(key, value.str).second) { error = "texts/" + id + ", " + from.filename().string() + ": " + key + " is there twice"; return false; }
+                }
             }
             offered.insert(id == first ? offered.begin() : offered.end(), {id, name.str});
         }
@@ -183,6 +191,8 @@ std::string text(const std::string& key) {
     const auto found = now->texts.find(key);
     return found == now->texts.end() ? key : found->second;
 }
+
+std::string TextKey::str() const { return *key ? text(std::string(key)) : std::string(); }
 
 std::string text(const std::string& key, TextValues values) { return filled(text(key), values); }
 

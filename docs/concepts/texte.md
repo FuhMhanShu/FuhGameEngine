@@ -13,6 +13,8 @@ texts/de.json          {"shop.price": "Kostet {gold} Gold", "wolves.one": "Ein W
 texts/en.json          {"shop.price": "Costs {gold} gold", "wolves.one": "One wolf", "wolves.other": "{count} wolves"}
 ```
 
+Viele Texte dürfen sich auf mehrere Dateien verteilen: `texts/en/*.json` statt oder neben `texts/en.json`. Jeder Schlüssel steht nur einmal.
+
 Im nativen Modul:
 
 ```cpp
@@ -21,6 +23,11 @@ using namespace fuhgame;
 
 hud.lines.push_back(runtime::text("shop.price", {{"gold", price}}));
 hud.lines.push_back(runtime::textOf("wolves", count)); // wolves.one oder wolves.other
+
+// In Tabellen steht der Schlüssel, der Text entsteht erst beim Lesen in der Sprache, die gerade gilt.
+struct Tower { const char* id; runtime::TextKey name; };
+constexpr Tower towers[]{{"archer", "tower.archer"}, {"catapult", "tower.catapult"}};
+std::string title = towers[0].name;
 ```
 
 ## Regeln
