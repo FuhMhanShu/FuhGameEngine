@@ -392,9 +392,10 @@ static void treasureChecks(const fs::path& project) {
         early = early || notice.at("rule").str == "too-early";
     CHECK(early);
     CHECK(call("game_stop") && !session.dirty());
-    // A changed level refuses the old save; bad slot names are refused.
+    // A changed level still takes the old save, the run goes on where it was; bad slot names are refused.
     CHECK(call(R"(level_set_camera {"camera":"above"})"));
-    CHECK(!session.console(R"(game_load {"slot":"middle"})", response, error) && error.find("changed") != std::string::npos);
+    CHECK(call(R"(game_load {"slot":"middle"})") && found() == 2 && std::abs(response.at("player")[0].number - savedPlayer[0].number) < 0.05);
+    CHECK(call("game_stop"));
     CHECK(!session.console(R"(game_save {"slot":"../x"})", response, error));
 }
 

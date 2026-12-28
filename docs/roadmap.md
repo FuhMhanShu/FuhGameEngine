@@ -250,8 +250,9 @@ Tutorials [24](tutorials/24-spielregeln.md), [25](tutorials/25-spielstaende.md),
    Debug-Anzeige (AI-10), Klick-Bewegung (GEN-R5), Navigation in Dungeons durch Türen.
 3. **M9 – Spielstände (geliefert, Grundlage).** Versionierte JSON-Spielstände (Spieler, Körper,
    Zonen, Türen, Regeln, Figuren) mit Level-Fingerprint, atomares Schreiben, Slots im
-   Benutzerordner, F5/F9 im Player, `game_save`/`game_load`/`game_saves`.
-   *Offen:* Migrationen (SAV-2), Prüfsumme/Backup/Autosave (SAV-3), Simulationsfelder und
+   Benutzerordner, F5/F9 im Player, `game_save`/`game_load`/`game_saves`. Spielstände überstehen
+   geänderte Level und Spielwerte, eine Sicherungskopie schützt vor beschädigten Dateien.
+   *Offen:* Prüfsumme/Autosave (SAV-3), Simulationsfelder und
    Seed-Welt-Hash (SAV-1/-4), Vorschaubild (SAV-6), Gelenkbrüche und Laufzeit-Motoren, Netzwerk
    (NET-1). Gegenstände und Spielwerte über Level hinweg sind seit Punkt 7 im Spielstand.
 

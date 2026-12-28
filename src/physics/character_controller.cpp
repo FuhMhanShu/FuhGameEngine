@@ -155,6 +155,12 @@ bool CharacterController::spawn(const CollisionWorld& world, float x, float z, C
     return true;
 }
 
+bool CharacterController::stands(const CollisionWorld& world, const CharacterState& state) const noexcept {
+    TerrainSample sample;
+    return validSettings() && finite(state.feet) && world.sampleTerrain(state.feet.x, state.feet.z, sample) &&
+           state.feet.y >= sample.height - epsilon && !occupied(world, state.feet, settings_);
+}
+
 bool CharacterController::step(const CollisionWorld& world, CharacterState& state, Vec2 movement,
                                bool jump, float seconds) const noexcept {
     TerrainSample sample;

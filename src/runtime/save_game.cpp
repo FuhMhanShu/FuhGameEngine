@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <map>
 #include <sstream>
 
 namespace fuhgame::runtime {
@@ -87,6 +88,40 @@ bool applySaveGame(const SaveGame& save, PlayObjects& objects, physics::Collisio
     for (std::size_t i = 0; i < save.doors.size(); ++i)
         if (!doors->setOpen(i, save.doors[i], world)) return fail(error, "Cannot restore a door");
     return true;
+}
+
+namespace {
+/// `now` in its order, each entry replaced by the saved one of the same name. Names that occur several
+/// times pair up in order.
+template <class T>
+std::size_t fitByName(std::vector<T>& saved, std::vector<T> now) {
+    std::size_t changed = 0;
+    std::vector<bool> used(saved.size());
+    std::multimap<std::string, std::size_t> places;
+    for (std::size_t i = 0; i < saved.size(); ++i) places.emplace(saved[i].placement, i);
+    for (auto& entry : now) {
+        const auto found = places.find(entry.placement);
+        if (found == places.end()) { ++changed; continue; }
+        entry = saved[found->second];
+        used[found->second] = true;
+        places.erase(found);
+    }
+    changed += std::size_t(std::count(used.begin(), used.end(), false));
+    saved = std::move(now);
+    return changed;
+}
+}
+
+std::size_t fitSaveGame(SaveGame& save, const PlayObjects& objects, const GameLogic& logic, const DungeonDoors* doors,
+                        const std::vector<NpcState>& npcs, const project::GameDefinition* game) {
+    const auto fresh = captureSaveGame(objects, logic, doors, save.player, save.tick);
+    std::size_t changed = fitByName(save.bodies, fresh.bodies) + fitByName(save.zones, fresh.zones);
+    // Doors have no names: another number of them means another dungeon, all start closed again.
+    if (save.doors.size() != fresh.doors.size()) save.doors = fresh.doors, ++changed;
+    if (!save.npcs.empty() || !npcs.empty()) changed += fitByName(save.npcs, npcs);
+    changed += logic.fit(save.logic);
+    if (game && save.game.isObject()) changed += GameState::fit(save.game, *game);
+    return changed;
 }
 
 Json saveGameJson(const SaveGame& save) {
@@ -251,6 +286,18 @@ bool saveSoundSettings(const std::filesystem::path& folder, const SoundSettings&
     return bool(file);
 }
 
+namespace {
+bool readFile(const std::filesystem::path& path, SaveGame& save, std::string& error) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) return fail(error, "Cannot read " + path.filename().string());
+    std::ostringstream text;
+    text << file.rdbuf();
+    if (text.str().size() > maxSaveBytes) return fail(error, "Save game too large");
+    Json value;
+    return fuhglgraphics::io::parseJson(text.str(), value, &error) && parseSaveGame(value, save, error);
+}
+}
+
 bool writeSaveGame(const std::filesystem::path& folder, const std::string& slot, const SaveGame& save, std::string& error) {
     namespace fs = std::filesystem;
     if (!validId(slot)) return fail(error, "Save slot must be an ID (a-z, 0-9, - _ .)");
@@ -264,6 +311,9 @@ bool writeSaveGame(const std::filesystem::path& folder, const std::string& slot,
         file << fuhglgraphics::io::writeJson(saveGameJson(save)) << '\n';
         if (!file) return fail(error, "Cannot write " + temporary.string());
     }
+    if (SaveGame before; readFile(target, before, error)) // a damaged file never replaces the good backup
+        fs::copy_file(target, folder / (slot + ".json.bak"), fs::copy_options::overwrite_existing, code);
+    error.clear();
     fs::rename(temporary, target, code); // replace in one step: a crash never leaves half a save
     if (code) { fs::remove(temporary, code); return fail(error, "Cannot write " + target.string()); }
     return true;
@@ -272,14 +322,13 @@ bool writeSaveGame(const std::filesystem::path& folder, const std::string& slot,
 bool readSaveGame(const std::filesystem::path& folder, const std::string& slot, SaveGame& save, std::string& error) {
     if (!validId(slot)) return fail(error, "Save slot must be an ID (a-z, 0-9, - _ .)");
     const auto path = folder / (slot + ".json");
-    std::ifstream file(path, std::ios::binary);
-    if (!file) return fail(error, "No save game " + slot);
-    std::ostringstream text;
-    text << file.rdbuf();
-    if (text.str().size() > maxSaveBytes) return fail(error, "Save game too large");
-    Json value;
-    if (!fuhglgraphics::io::parseJson(text.str(), value, &error)) return false;
-    return parseSaveGame(value, save, error);
+    if (std::error_code code; !std::filesystem::exists(path, code)) return fail(error, "No save game " + slot);
+    if (readFile(path, save, error)) return true;
+    std::string ignored;
+    if (!readFile(folder / (slot + ".json.bak"), save, ignored)) return false; // the message of the save itself
+    save.fromBackup = true;
+    error.clear();
+    return true;
 }
 
 std::vector<std::string> listSaveGames(const std::filesystem::path& folder) {

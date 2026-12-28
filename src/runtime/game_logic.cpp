@@ -139,6 +139,32 @@ Json GameState::snapshot() const {
     return out;
 }
 
+namespace {
+template <class Known>
+std::size_t dropUnknown(Json& snapshot, const char* part, Known known) {
+    if (!snapshot.isObject() || !snapshot.contains(part) || !snapshot.at(part).isObject()) return 0;
+    auto& entries = snapshot.obj[part].obj;
+    std::size_t gone = 0;
+    for (auto entry = entries.begin(); entry != entries.end();)
+        if (known(entry->first)) ++entry;
+        else entry = entries.erase(entry), ++gone;
+    return gone;
+}
+std::size_t dropUnknownRules(Json& snapshot, const project::LevelLogic& logic) {
+    const auto rule = [&](const std::string& id) { return logic.rule(id) != nullptr; };
+    return dropUnknown(snapshot, "values", [&](const std::string& id) { return logic.variable(id) != nullptr; }) +
+           dropUnknown(snapshot, "timers", [&](const std::string& id) { return logic.timer(id) != nullptr; }) +
+           dropUnknown(snapshot, "ruleRuns", rule) + dropUnknown(snapshot, "lastRun", rule);
+}
+}
+
+std::size_t GameState::fit(Json& snapshot, const project::GameDefinition& game) {
+    return dropUnknownRules(snapshot, game.logic) +
+           dropUnknown(snapshot, "items", [&](const std::string& id) { return game.item(id) != nullptr; });
+}
+
+std::size_t GameLogic::fit(Json& snapshot) const { return dropUnknownRules(snapshot, logic_); }
+
 bool GameState::restore(const Json& s, const project::GameDefinition& game, std::string& error) {
     Json base = s; // "levels" (keepLevels) is optional
     if (base.isObject()) base.obj.erase("levels"), base.obj.erase("modules"); // so are the states of native modules
@@ -517,7 +543,8 @@ bool GameLogic::resumeLevel(const std::string& levelId, std::string& error) {
     if (found == external_->levels.end()) return false;
     const auto outcome = state().outcome;
     const auto text = state().outcomeText;
-    const Json kept = found->second;
+    Json kept = found->second;
+    fit(kept); // it may come from a save game of an older version of the level
     if (!restore(kept, error)) return false;
     state().outcome = outcome;
     state().outcomeText = text;

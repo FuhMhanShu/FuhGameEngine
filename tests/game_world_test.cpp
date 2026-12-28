@@ -410,6 +410,48 @@ static void playChecks(const fs::path& source, const fs::path& temp) {
     CHECK(startLevel("cellar") && play.startEffect("test-spark", {}, cellarEffect, error));
     CHECK(play.load(reread, error) && state.items.at("coin") == 2 &&
           play.outcome() == runtime::GameOutcome::Playing && !play.logic()->hidden("coin-3"));
+    // The same save after an update: things it knows are gone, others are new, the order differs.
+    auto old = reread;
+    old.levelFingerprint = "0123456789abcdef";
+    const auto number = [](double value) { fuhglgraphics::io::Json n; n.type = fuhglgraphics::io::Json::Type::Number; n.number = value; return n; };
+    old.logic.obj["values"].obj["gone"] = number(3);
+    old.logic.obj["ruleRuns"].obj["gone-rule"] = number(1);
+    old.game.obj["items"].obj["gone-item"] = number(2);
+    old.game.obj["values"].obj["gone-value"] = number(2);
+    CHECK(old.zones.size() >= 2);
+    std::reverse(old.zones.begin(), old.zones.end());
+    old.zones.pop_back();
+    old.zones.push_back({"gone-zone", true, 7});
+    old.doors.push_back(true);
+    old.bodies.push_back({"gone-body", {}});
+    CHECK(startLevel("cellar") && play.load(old, error) && state.items.at("coin") == 2 && !state.items.count("gone-item") &&
+          !state.values.count("gone-value") && !play.logic()->value("gone") && tick());
+    runtime::SaveGame after;
+    CHECK(play.save(after, error) && after.zones.size() == reread.zones.size() && after.bodies.size() == reread.bodies.size());
+    for (std::size_t i = 0; i < after.zones.size(); ++i) CHECK(after.zones[i].placement == reread.zones[i].placement);
+    old.player.feet.y = -500.f; // the ground is elsewhere now: back to the start of the level
+    CHECK(startLevel("cellar") && play.load(old, error) && play.playerFeet().y > -50.f && tick());
+    // A damaged file: the save before it is still there, and the next save does not lose it.
+    {
+        const auto folder = std::filesystem::temp_directory_path() / "fuhgame-backup-test";
+        std::filesystem::remove_all(folder);
+        auto first = reread, second = reread;
+        first.tick = 100, second.tick = 200;
+        runtime::SaveGame read;
+        CHECK(!runtime::readSaveGame(folder, "quick", read, error));
+        CHECK(runtime::writeSaveGame(folder, "quick", first, error) && runtime::writeSaveGame(folder, "quick", second, error));
+        CHECK(runtime::readSaveGame(folder, "quick", read, error) && read.tick == 200 && !read.fromBackup);
+        CHECK(runtime::listSaveGames(folder) == std::vector<std::string>{"quick"});
+        std::ofstream(folder / "quick.json") << "{ half a sa";
+        CHECK(runtime::readSaveGame(folder, "quick", read, error) && read.tick == 100 && read.fromBackup);
+        second.tick = 300;
+        CHECK(runtime::writeSaveGame(folder, "quick", second, error));
+        std::ofstream(folder / "quick.json") << "";
+        CHECK(runtime::readSaveGame(folder, "quick", read, error) && read.tick == 100 && read.fromBackup);
+        std::ofstream(folder / "quick.json.bak") << "";
+        CHECK(!runtime::readSaveGame(folder, "quick", read, error) && !error.empty());
+        std::filesystem::remove_all(folder);
+    }
     CHECK(play.effects()->activeCount() == 0 && !play.effects()->active(cellarEffect));
     CHECK(play.startEffect("test-spark", {}, cellarEffect, error));
     play.stop();
