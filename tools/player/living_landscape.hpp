@@ -14,6 +14,7 @@
 #include <fuhgl/render/simplify.hpp>
 
 #include <deque>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -57,8 +58,29 @@ private:
 /// and grass that bend in the wind (picture "high"), animals, insects and drifting leaves.
 class LivingLandscape {
 public:
-    LivingLandscape(const fuhglgraphics::procedural::GeneratedWorld& world, const project::LevelLandscape& settings,
-                    fuhglgraphics::scene::Node& parent, bool high, const std::vector<fuhgl::math::Vec3>& places);
+    /// Meshes by distance and what a batch draws at first; `room` for at least so many instances.
+    struct Filling { std::vector<fuhgl::render::MeshData> levels; std::vector<float> distances; std::vector<fuhgl::math::Mat4> at; int room = 0; float bend = 0.f; bool grass = false, shadow = true; };
+    /// All that has to be computed, without any object of the graphics card: made on any thread. (Even an empty
+    /// fuhgl::render::Mesh needs the GL context.)
+    struct Plan {
+        Plan(const fuhglgraphics::procedural::GeneratedWorld& world, const project::LevelLandscape& settings, bool high, const std::vector<fuhgl::math::Vec3>& places);
+        std::vector<Filling> grass; ///< with the wild flowers
+        std::vector<Filling> forest;
+        std::map<int, Filling> plants; ///< by prototype
+        std::vector<fuhgl::render::MeshData> flowerTiles; ///< picture "standard"
+        std::size_t tufts = 0, flowers = 0, trees = 0;
+        std::unique_ptr<fuhglgraphics::procedural::AmbientLifeSystem> day, night;
+        std::vector<std::unique_ptr<fuhglgraphics::procedural::AmbientLifeSystem>> flocks; ///< of the level data
+    private:
+        void addFlowers(const fuhglgraphics::procedural::GeneratedWorld& world, const project::LevelLandscape& settings, bool high, const std::vector<fuhgl::math::Vec3>& places);
+    };
+    /// GL thread, like everything below.
+    LivingLandscape(const fuhglgraphics::procedural::GeneratedWorld& world, const project::LevelLandscape& settings, Plan plan);
+    /// One small piece of work for the graphics card, e.g. one kind of plant; false: nothing was left. May run
+    /// while another level is still drawn.
+    bool upload();
+    /// Joins the scene, with whatever upload() has not done yet.
+    void attach(fuhglgraphics::scene::Node& parent);
     /// Follows the chunks: plants stand only where the ground is loaded.
     void sync(const physics::StreamedScene& chunks);
     /// Once per tick. `focus`: what the player looks at.
@@ -72,14 +94,17 @@ public:
 
 private:
     struct Batch { fuhgl::render::LodMesh lod; fuhglgraphics::render::Impostor picture; fuhglgraphics::render::InstanceBatch batch; int capacity = 0; };
-    bool fill(Batch& batch, const fuhgl::render::MeshData& mesh, const std::vector<fuhgl::math::Mat4>& at, float bend, bool grass, const fuhgl::render::MeshData* far = nullptr);
-    void plantFlowers(const project::LevelLandscape& settings, fuhglgraphics::scene::Node& parent, bool high, const std::vector<fuhgl::math::Vec3>& places);
+    bool create(Batch& batch, const Filling& filling);
+    void picture(Batch& batch);
+    void later(Batch& batch, Filling filling);
 
     const fuhglgraphics::procedural::GeneratedWorld& world_;
     fuhgl::render::Material plants_, sward_; ///< sward_: grass, brighter because its blades shade themselves
     std::map<int, Batch> prototypes_; ///< per shared plant mesh
     std::deque<Batch> grass_; ///< with the wild flowers
     std::deque<fuhgl::render::Mesh> flowerTiles_; ///< picture "standard"
+    std::deque<std::function<void()>> uploads_; ///< what upload() still has to do
+    bool living_ = false, attached_ = false;
     std::deque<Batch> forest_; ///< trees on the hills around the map, nearly always impostors
     std::vector<fuhglgraphics::render::InstanceBatch*> list_;
     std::unique_ptr<fuhglgraphics::procedural::AmbientLifeSystem> dayLife_, nightLife_;

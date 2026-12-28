@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <tuple>
 
 namespace fuhgame::host {
@@ -196,14 +197,37 @@ static void softenEdges(procedural::GrassField& field) {
     }
 }
 
-LivingLandscape::LivingLandscape(const procedural::GeneratedWorld& world, const project::LevelLandscape& settings,
-                                 fuhglgraphics::scene::Node& parent, bool high, const std::vector<Vec3>& places)
-    : world_(world), breeze_(world, float(settings.wind), float(settings.windDirection) * 0.01745329f, settings.life) {
+/// Not buildLodChain: merging edges makes loose leaves vanish.
+static LivingLandscape::Filling plant(const fuhgl::render::MeshData& mesh, std::vector<Mat4> at, int room, float bend) {
+    LivingLandscape::Filling filling;
+    filling.levels = {mesh, project::distantPlant(mesh, 0.45f), project::distantPlant(mesh, 0.16f)};
+    filling.distances = {55.f, 150.f};
+    filling.at = std::move(at);
+    filling.room = room;
+    filling.bend = bend;
+    return filling;
+}
+
+LivingLandscape::LivingLandscape(const procedural::GeneratedWorld& world, const project::LevelLandscape& settings, Plan plan)
+    : world_(world), living_(settings.life), dayLife_(std::move(plan.day)), nightLife_(std::move(plan.night)), flocks_(std::move(plan.flocks)),
+      grassShown_(plan.tufts), flowersShown_(plan.flowers), forestShown_(plan.trees),
+      breeze_(world, float(settings.wind), float(settings.windDirection) * 0.01745329f, settings.life) {
     plants_.builtinShader = true;
     plants_.roughness = 0.9f;
     sward_.builtinShader = true;
     sward_.roughness = 0.9f;
     sward_.albedo = {1.3f, 1.28f, 1.15f};
+    for (auto& filling : plan.grass) grass_.emplace_back(), later(grass_.back(), std::move(filling));
+    for (auto& filling : plan.forest) forest_.emplace_back(), later(forest_.back(), std::move(filling));
+    for (auto& [prototype, filling] : plan.plants) later(prototypes_[prototype], std::move(filling));
+    for (auto& data : plan.flowerTiles) {
+        flowerTiles_.emplace_back();
+        auto kept = std::make_shared<fuhgl::render::MeshData>(std::move(data));
+        uploads_.push_back([kept, &tile = flowerTiles_.back()] { tile.setMeshData(*kept); });
+    }
+}
+
+LivingLandscape::Plan::Plan(const procedural::GeneratedWorld& world, const project::LevelLandscape& settings, bool high, const std::vector<Vec3>& places) {
     if (high && settings.grass > 0 && !places.empty()) {
         procedural::GrassParams params;
         params.seed = world.seed;
@@ -244,13 +268,17 @@ LivingLandscape::LivingLandscape(const procedural::GeneratedWorld& world, const 
                 const Vec3 c = Vec3{f[6], f[7], f[8]} * 0.35f + mean * 0.8f;
                 f[3] = n.x, f[4] = n.y, f[5] = n.z, f[6] = c.x, f[7] = c.y, f[8] = c.z;
             }
-            grass_.emplace_back();
-            if (fill(grass_.back(), layer.tuft, at, 1.5f, true)) grassShown_ += at.size();
-            else grass_.pop_back();
+            tufts += at.size();
+            Filling filling;
+            filling.levels = fuhgl::render::buildLodChain(layer.tuft, 2, 0.4f);
+            if (filling.levels.size() > 1) filling.distances = {35.f};
+            filling.at = std::move(at);
+            filling.bend = 1.5f;
+            filling.grass = true;
+            grass.push_back(std::move(filling));
         }
     }
-    if (settings.flowers > 0) plantFlowers(settings, parent, high, places);
-    for (auto& layer : grass_) list_.push_back(&layer.batch);
+    if (settings.flowers > 0) addFlowers(world, settings, high, places);
     if (high) {
         // Woods on the hills around the map: a few of the map's own trees, far away and without shadows.
         std::map<int, std::vector<Mat4>> woods;
@@ -263,22 +291,27 @@ LivingLandscape::LivingLandscape(const procedural::GeneratedWorld& world, const 
                 woods[kinds[std::size_t(spot.variety * 997.f) % kinds.size()]].push_back(
                     fuhgl::math::translate(spot.at) * fuhgl::math::rotateY(spot.variety * 6.283f) * fuhgl::math::scale(Vec3{size, size, size}));
             }
-        for (const auto& [kind, at] : woods) {
-            forest_.emplace_back();
-            if (!fill(forest_.back(), world.vegetationPrototypes[std::size_t(kind)], at, 0.05f, false)) { forest_.pop_back(); continue; }
-            forest_.back().batch.castShadow = false;
-            forestShown_ += at.size();
+        for (auto& [kind, at] : woods) {
+            trees += at.size();
+            auto filling = plant(world.vegetationPrototypes[std::size_t(kind)], std::move(at), 0, 0.05f);
+            filling.shadow = false;
+            forest.push_back(std::move(filling));
         }
-        for (auto& layer : forest_) list_.push_back(&layer.batch);
+        // Trees and bushes of the map: sync() says which of them stand where the ground is loaded.
+        std::map<int, int> count;
+        for (const auto* all : {&world.trees, &world.bushes})
+            for (const auto& one : *all)
+                if (one.prototype >= 0 && one.prototype < int(world.vegetationPrototypes.size())) ++count[one.prototype];
+        for (const auto& [prototype, number] : count) plants.emplace(prototype, plant(world.vegetationPrototypes[std::size_t(prototype)], {}, number, 0.1f));
     }
     if (!settings.life) return;
-    procedural::AmbientLifeParams day;
-    day.fireflies = false;
-    day.maxDrawDistance = 160.f;
-    procedural::AmbientLifeParams night;
-    night.birds = night.fish = night.insects = night.particles = false;
-    dayLife_ = std::make_unique<procedural::AmbientLifeSystem>(procedural::AmbientLifeSystem::fromWorld(world, day));
-    nightLife_ = std::make_unique<procedural::AmbientLifeSystem>(procedural::AmbientLifeSystem::fromWorld(world, night));
+    procedural::AmbientLifeParams byDay;
+    byDay.fireflies = false;
+    byDay.maxDrawDistance = 160.f;
+    procedural::AmbientLifeParams byNight;
+    byNight.birds = byNight.fish = byNight.insects = byNight.particles = false;
+    day = std::make_unique<procedural::AmbientLifeSystem>(procedural::AmbientLifeSystem::fromWorld(world, byDay));
+    night = std::make_unique<procedural::AmbientLifeSystem>(procedural::AmbientLifeSystem::fromWorld(world, byNight));
     for (const auto& flock : settings.flocks) {
         // One system each: the size belongs to the system. Never right in front of the camera.
         procedural::LifeZone zone;
@@ -288,13 +321,28 @@ LivingLandscape::LivingLandscape(const procedural::GeneratedWorld& world, const 
         zone.radius = float(flock.radius);
         zone.count = flock.count;
         procedural::AmbientLifeParams birds;
-        birds.seed = world.seed ^ (0xB12Du + 977u * unsigned(flocks_.size()));
+        birds.seed = world.seed ^ (0xB12Du + 977u * unsigned(flocks.size()));
         birds.birdScale = float(flock.size);
         birds.nearCullDistance = float(flock.radius);
         birds.maxDrawDistance = 160.f * std::max(1.f, float(flock.size));
-        flocks_.push_back(std::make_unique<procedural::AmbientLifeSystem>(std::vector<procedural::LifeZone>{zone}, world.windParams,
+        flocks.push_back(std::make_unique<procedural::AmbientLifeSystem>(std::vector<procedural::LifeZone>{zone}, world.windParams,
             [&world](float gx, float gz) { return world.heightAt(gx, gz); }, -1e9f, birds));
     }
+}
+
+void LivingLandscape::attach(fuhglgraphics::scene::Node& parent) {
+    if (attached_) return;
+    attached_ = true;
+    while (upload()) {}
+    for (auto* some : {&grass_, &forest_})
+        for (auto& layer : *some) if (layer.capacity > 0) list_.push_back(&layer.batch);
+    for (auto& tile : flowerTiles_) {
+        auto& entry = parent.createChild("wildflowers").attach<fuhglgraphics::scene::MeshComponent>().addMesh(&tile);
+        entry.castShadow = false;
+        entry.roughness = 0.9f;
+        entry.subsurface = 0.03f; // no ink around single petals
+    }
+    if (!living_) return;
     auto& component = parent.createChild("life").attach<fuhglgraphics::scene::MeshComponent>();
     component.meshes.reserve(2); // the entries keep their addresses
     body_ = &component.addMesh(nullptr);
@@ -304,27 +352,44 @@ LivingLandscape::LivingLandscape(const procedural::GeneratedWorld& world, const 
     glow_->emissive = {2.2f, 2.6f, 0.7f};
 }
 
+bool LivingLandscape::upload() {
+    if (uploads_.empty()) return false;
+    const auto work = std::move(uploads_.front());
+    uploads_.pop_front();
+    work();
+    return true;
+}
+
+void LivingLandscape::later(Batch& batch, Filling filling) {
+    auto kept = std::make_shared<Filling>(std::move(filling));
+    uploads_.push_back([this, &batch, kept] { if (create(batch, *kept) && !kept->grass) uploads_.push_back([this, &batch] { picture(batch); }); });
+}
+
 /// Wild flowers: instanced in the wind with "high", otherwise fewer of them, joined to tiles.
-void LivingLandscape::plantFlowers(const project::LevelLandscape& settings, fuhglgraphics::scene::Node& parent, bool high, const std::vector<Vec3>& places) {
+void LivingLandscape::Plan::addFlowers(const procedural::GeneratedWorld& world, const project::LevelLandscape& settings, bool high, const std::vector<Vec3>& places) {
     procedural::WildflowerParams params;
-    params.seed = world_.seed + 7u;
+    params.seed = world.seed + 7u;
     params.maxClumps = high ? settings.flowers : settings.flowers / 3;
     const auto farmed = project::farmedPlaces(settings);
     const float clear = std::max(1.5f, float(settings.clearRadius) * 0.35f);
     std::map<std::pair<int, int>, fuhgl::render::MeshData> tiles;
-    for (auto& layer : procedural::scatterWildflowers(world_, params)) {
+    for (auto& layer : procedural::scatterWildflowers(world, params)) {
         auto& at = layer.transforms;
         at.erase(std::remove_if(at.begin(), at.end(), [&](const Mat4& m) {
             const auto close = [&](float radius) { return [&m, radius](const Vec3& p) { return std::hypot(m.m[12] - p.x, m.m[14] - p.z) < radius; }; };
             return std::any_of(farmed.begin(), farmed.end(), close(3.8f)) || std::any_of(places.begin(), places.end(), close(clear));
         }), at.end());
         if (at.empty()) continue;
-        flowersShown_ += at.size();
-        const auto far = procedural::makeWildflowers(layer.kind, world_.seed, false);
+        flowers += at.size();
+        const auto far = procedural::makeWildflowers(layer.kind, world.seed, false);
         if (high) {
-            const auto near = procedural::makeWildflowers(layer.kind, world_.seed);
-            grass_.emplace_back();
-            if (!fill(grass_.back(), near, at, 1.2f, true, &far)) grass_.pop_back();
+            Filling filling;
+            filling.levels = {procedural::makeWildflowers(layer.kind, world.seed), far};
+            filling.distances = {30.f};
+            filling.at = std::move(at);
+            filling.bend = 1.2f;
+            filling.grass = true;
+            grass.push_back(std::move(filling));
             continue;
         }
         constexpr std::size_t step = fuhgl::render::MeshData::kFloatsPerVertex;
@@ -339,48 +404,34 @@ void LivingLandscape::plantFlowers(const project::LevelLandscape& settings, fuhg
             for (const auto i : far.indices) tile.indices.push_back(first + i);
         }
     }
-    for (const auto& [key, data] : tiles) {
-        flowerTiles_.emplace_back();
-        flowerTiles_.back().setMeshData(data);
-        auto& entry = parent.createChild("wildflowers").attach<fuhglgraphics::scene::MeshComponent>().addMesh(&flowerTiles_.back());
-        entry.castShadow = false;
-        entry.roughness = 0.9f;
-        entry.subsurface = 0.03f; // no ink around single petals
-    }
+    for (auto& [key, data] : tiles) flowerTiles.push_back(std::move(data));
 }
 
-bool LivingLandscape::fill(Batch& batch, const fuhgl::render::MeshData& mesh, const std::vector<Mat4>& at, float bend, bool grass, const fuhgl::render::MeshData* far) {
-    if (batch.capacity < int(at.size())) {
-        if (batch.capacity == 0 && far != nullptr) {
-            std::vector<fuhgl::render::Mesh> levels(2);
-            levels[0].setMeshData(mesh);
-            levels[1].setMeshData(*far);
-            if (!batch.lod.create(std::move(levels), {30.f})) return false;
-        } else if (batch.capacity == 0 && grass) {
-            batch.lod = fuhgl::render::makeLodMesh(mesh, 2, 0.4f);
-            batch.lod.setDistances({35.f});
-        } else if (batch.capacity == 0) {
-            // Not makeLodMesh: merging edges makes loose leaves vanish.
-            std::vector<fuhgl::render::Mesh> levels(3);
-            for (std::size_t i = 0; i < levels.size(); ++i)
-                levels[i].setMeshData(i == 0 ? mesh : project::distantPlant(mesh, i == 1 ? 0.45f : 0.16f));
-            if (!batch.lod.create(std::move(levels), {55.f, 150.f})) return false;
+bool LivingLandscape::create(Batch& batch, const Filling& filling) {
+    const int room = std::max(filling.room, int(filling.at.size()));
+    if (batch.capacity < room) {
+        if (batch.lod.levelCount() == 0) {
+            std::vector<fuhgl::render::Mesh> levels(filling.levels.size());
+            for (std::size_t i = 0; i < levels.size(); ++i) levels[i].setMeshData(filling.levels[i]);
+            if (!batch.lod.create(std::move(levels), filling.distances)) return false;
         }
-        batch.capacity = int(at.size()) * 3 / 2 + 8;
-        if (batch.lod.levelCount() == 0 || !batch.batch.create(batch.lod, batch.capacity)) { batch.capacity = 0; return false; }
-        batch.batch.material = grass ? &sward_ : &plants_;
-        batch.batch.wind = bend;
-        if (!grass) {
-            // Far away one quad with a picture of the plant replaces its mesh.
-            fuhglgraphics::render::ImpostorBakeParams bake;
-            bake.material = &plants_;
-            if (batch.picture.bake(batch.lod.level(0), bake)) batch.batch.setImpostor(&batch.picture, impostorDistance);
-        }
-        batch.batch.castShadow = !grass;
+        const int capacity = room + 8;
+        if (!batch.batch.create(batch.lod, capacity)) { batch.capacity = 0; return false; }
+        batch.capacity = capacity;
+        batch.batch.material = filling.grass ? &sward_ : &plants_;
+        batch.batch.wind = filling.bend;
+        batch.batch.castShadow = !filling.grass && filling.shadow;
         batch.batch.subsurface = 0.35f; // marks thin leaves, see comicPlantInk
     }
-    batch.batch.setTransforms(at.data(), int(at.size()));
+    if (!filling.at.empty()) batch.batch.setTransforms(filling.at.data(), int(filling.at.size()));
     return true;
+}
+
+/// Far away one quad with a picture of the plant replaces its mesh.
+void LivingLandscape::picture(Batch& batch) {
+    fuhglgraphics::render::ImpostorBakeParams bake;
+    bake.material = &plants_;
+    if (batch.picture.bake(batch.lod.level(0), bake)) batch.batch.setImpostor(&batch.picture, impostorDistance);
 }
 
 void LivingLandscape::sync(const physics::StreamedScene& chunks) {
@@ -395,12 +446,14 @@ void LivingLandscape::sync(const physics::StreamedScene& chunks) {
     });
     list_.clear();
     plantsShown_ = 0;
-    if (grassOn_) for (auto& layer : grass_) list_.push_back(&layer.batch);
-    for (auto& layer : forest_) list_.push_back(&layer.batch);
+    if (grassOn_) for (auto& layer : grass_) if (layer.capacity > 0) list_.push_back(&layer.batch);
+    for (auto& layer : forest_) if (layer.capacity > 0) list_.push_back(&layer.batch);
     for (const auto& [prototype, at] : standing) {
         if (at.empty() || prototype < 0 || prototype >= int(world_.vegetationPrototypes.size())) continue;
         auto& batch = prototypes_[prototype];
-        if (!fill(batch, world_.vegetationPrototypes[std::size_t(prototype)], at, bush[prototype] ? 0.5f : 0.10f, false)) continue;
+        if (batch.capacity < int(at.size())) continue; // cannot happen: there is room for all of the map
+        batch.batch.setTransforms(at.data(), int(at.size()));
+        batch.batch.wind = bush[prototype] ? 0.5f : 0.10f;
         plantsShown_ += at.size();
         list_.push_back(&batch.batch);
     }

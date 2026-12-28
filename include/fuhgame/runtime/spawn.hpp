@@ -200,7 +200,10 @@ struct Broken {
 
 /// The hero will soon go to `level`: the Player builds its world in the background, while the game goes on.
 /// Ask again as often as you like; the last wish counts. Never needed, only faster.
-struct PrepareLevel { std::string level; };
+struct PrepareLevel {
+    std::string level;
+    std::optional<fuhgl::math::Vec3> near; ///< where the hero will probably arrive: what stands there is made as well, not only the world
+};
 
 /// Shows the way NPCs would take as arrows on the ground, also around obstacles.
 struct RoutePreview {
@@ -232,7 +235,7 @@ void takeSpawnRequests(entity::Registry& registry, std::vector<SpawnRequest>& sp
 
 /// The first travel request; removes all.
 std::optional<TravelRequest> takeTravel(entity::Registry& registry);
-/// The last PrepareLevel, "" without one; removes all.
-std::string takePrepare(entity::Registry& registry);
+/// The last PrepareLevel; removes all.
+std::optional<PrepareLevel> takePrepare(entity::Registry& registry);
 
 } // namespace fuhgame::runtime

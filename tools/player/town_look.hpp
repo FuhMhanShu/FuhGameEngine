@@ -39,10 +39,15 @@ fuhgl::math::Vec3 roadTint(bool dirt);
 /// What gathers along worn roads: tufts of grass, flowers and loose stones at the edges, puddles in the holes.
 class Wayside {
 public:
-    Wayside(const fuhglgraphics::procedural::GeneratedWorld& world, fuhglgraphics::scene::Node& parent, bool high);
+    /// Computes on any thread; upload() and attach() belong to the GL thread, like those of LivingLandscape.
+    Wayside(const fuhglgraphics::procedural::GeneratedWorld& world, bool high);
+    bool upload();
+    void attach(fuhglgraphics::scene::Node& parent);
 
 private:
-    std::deque<fuhgl::render::Mesh> meshes_;
+    struct Tile { fuhgl::render::MeshData data; bool wet; };
+    std::vector<Tile> tiles_;
+    std::deque<fuhgl::render::Mesh> meshes_; ///< of the first tiles
 };
 
 /// Joins the walls, roofs, details and panes of neighbouring houses that look alike to one mesh each:

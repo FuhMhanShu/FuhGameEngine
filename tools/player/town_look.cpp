@@ -511,7 +511,7 @@ void appendTownLamps(std::vector<TownLamp> lamps, const Vec3& focus, float day, 
 } // namespace fuhgame::host
 
 namespace fuhgame::host {
-Wayside::Wayside(const fuhglgraphics::procedural::GeneratedWorld& world, fuhglgraphics::scene::Node& parent, bool high) {
+Wayside::Wayside(const fuhglgraphics::procedural::GeneratedWorld& world, bool high) {
     constexpr float tileSize = 32.f;
     const auto random = [](std::uint32_t n) { n ^= n >> 15; n *= 0x2C1B3C6Du; n ^= n >> 12; n *= 0x297A2D39u; n ^= n >> 15; return float(n & 0xffffu) / 65536.f; };
     struct Tile { MeshData plants, water; };
@@ -599,13 +599,27 @@ Wayside::Wayside(const fuhglgraphics::procedural::GeneratedWorld& world, fuhglgr
     for (auto& [key, tile] : tiles)
         for (const bool wet : {false, true}) {
             auto& data = wet ? tile.water : tile.plants;
-            if (data.indices.empty()) continue;
-            meshes_.emplace_back();
-            meshes_.back().setMeshData(data);
-            auto& entry = parent.createChild(wet ? "puddles" : "wayside").attach<fuhglgraphics::scene::MeshComponent>().addMesh(&meshes_.back());
-            entry.castShadow = false;
-            entry.roughness = wet ? 0.04f : 0.95f;
-            entry.subsurface = 0.03f; // no ink around single blades
+            if (!data.indices.empty()) tiles_.push_back({std::move(data), wet});
         }
+}
+
+bool Wayside::upload() {
+    if (meshes_.size() == tiles_.size()) return false;
+    auto& tile = tiles_[meshes_.size()];
+    meshes_.emplace_back();
+    meshes_.back().setMeshData(tile.data);
+    tile.data = {};
+    return true;
+}
+
+void Wayside::attach(fuhglgraphics::scene::Node& parent) {
+    while (upload()) {}
+    for (std::size_t i = 0; i < tiles_.size(); ++i) {
+        const bool wet = tiles_[i].wet;
+        auto& entry = parent.createChild(wet ? "puddles" : "wayside").attach<fuhglgraphics::scene::MeshComponent>().addMesh(&meshes_[i]);
+        entry.castShadow = false;
+        entry.roughness = wet ? 0.04f : 0.95f;
+        entry.subsurface = 0.03f; // no ink around single blades
+    }
 }
 } // namespace fuhgame::host
