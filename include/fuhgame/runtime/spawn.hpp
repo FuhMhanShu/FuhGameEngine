@@ -120,6 +120,8 @@ struct Daylight {
     float hour = -1.f;   ///< 0..24: place of sun and moon; negative = from `level`
     float clouds = 0.25f;///< 0 = blue sky .. 1 = closed; rain brings its own
     float storm = 0.f;   ///< 0..1: lightning and thunder
+    float fog = 0.f;     ///< 0..1: banks of fog that creep knee-deep over the land ("standard": thick low haze)
+    float fogColor[3] = {0.66f, 0.72f, 0.76f}; ///< by day; at night it is as dark as the land around
 };
 
 /// A module's light at a placement: lantern, camp fire, burning gate. The Player shows the ones

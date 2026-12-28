@@ -49,6 +49,13 @@ public:
     void setLampFocus(const fuhgl::math::Vec3& at) { renderer_.lampShadowFocus = at; }
     /// Strength of the mood pass 0..1 (0 = off) and the height its mist lies on.
     void setMood(float strength, float ground) { moodStrength_ = strength; mood_.mood.ground = ground; }
+    /// Fog on the ground of the next pictures (runtime::Daylight::fog); `land` is read once per scene, null = none.
+    void setGroundFog(float strength, fuhgl::math::Vec3 color, float seconds, const fuhglgraphics::procedural::GeneratedWorld* land) {
+        fog_ = land ? strength : 0.f;
+        mood_.mood.seconds = seconds;
+        fogColor_ = color;
+        if (fog_ > 0.f && !mood_.hasLand()) mood_.setLand(*land);
+    }
     /// Strength of all colours of the next pictures, 1 = as set by the comic look.
     void setColour(float strength) { colour_ = strength; }
     /// What the player switched on or off in the menu (runtime::graphicsOptions(true)).
@@ -69,14 +76,15 @@ public:
     /// when the level changed.
     bool keepFluent(double now);
     /// Another scene begins: the savings stay, the automatic may try again.
-    void newScene() { fluency_.renew(); }
+    void newScene() { fluency_.renew(); mood_.forgetLand(); }
     /// Renders `frame` and copies the picture into `target` (null = the window).
     void render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuffer* target);
 
 private:
     MoodPass mood_; ///< before the renderer, which calls it
     fuhglgraphics::render::DeferredRenderer renderer_;
-    float moodStrength_ = 0.f;
+    float moodStrength_ = 0.f, fog_ = 0.f;
+    fuhgl::math::Vec3 fogColor_{};
     bool moodReady_ = false;
     int width_ = 0, height_ = 0;
     void applyScale();

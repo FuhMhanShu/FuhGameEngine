@@ -1,6 +1,7 @@
 #include <fuhgame/project/level_world.hpp>
 
 #include <fuhgl/render/simplify.hpp>
+#include <fuhglgraphics/procedural/foliage.hpp>
 
 #include <algorithm>
 #include <array>
@@ -125,7 +126,7 @@ void addLeaf(MeshData& out, const MeshData& mesh, const Piece& piece, float grow
 /// Closed bodies inside the crown, so that nobody looks through it between fewer leaves: the leaves fall into
 /// groups, each becomes a rugged lump of 20 flat faces in their colour. Leaves inside a lump go last.
 /// Only for crowns above a trunk; a bush of stalks or a fern would turn into a boulder.
-void addCrown(MeshData& out, std::vector<Piece>& leaves, float height) {
+void addCrown(MeshData& out, std::vector<Piece>& leaves, float height, float fullness = 1.f) {
     float lowest = height;
     for (const auto& leaf : leaves) lowest = std::min(lowest, leaf.center.y);
     if (leaves.size() < 40 || height < 2.f || lowest < height * 0.12f) return;
@@ -167,7 +168,7 @@ void addCrown(MeshData& out, std::vector<Piece>& leaves, float height) {
             spread = spread + Vec3{d.x * d.x, d.y * d.y, d.z * d.z};
             color = color + leaves[i].color;
         }
-        const auto radius = [&](float square) { return std::min(1.35f * std::sqrt(square / members[g]), 0.075f * height); };
+        const auto radius = [&](float square) { return fullness * std::min(1.35f * std::sqrt(square / members[g]), 0.075f * height); };
         const Vec3 size{radius(spread.x), radius(spread.y), radius(spread.z)};
         color = color * (1.f / members[g]);
         const auto corner = [&](unsigned k) {
@@ -193,6 +194,29 @@ void addCrown(MeshData& out, std::vector<Piece>& leaves, float height) {
     }
 }
 
+/// Lights everything from corner `first` on as one round crown: soft normals outwards, dark below, light on top,
+/// and evens out the colours of single leaves. Only for crowns above a trunk.
+void roundLight(MeshData& out, std::size_t first, const std::vector<Piece>& leaves, float height) {
+    Vec3 middle{}, mean{};
+    float lowest = height, highest = 0.f;
+    for (const auto& leaf : leaves) {
+        middle = middle + leaf.center * (1.f / float(leaves.size()));
+        mean = mean + leaf.color * (1.f / float(leaves.size()));
+        lowest = std::min(lowest, leaf.center.y);
+        highest = std::max(highest, leaf.center.y);
+    }
+    if (height < 2.f || lowest < height * 0.12f) return;
+    const float deep = std::max(highest - lowest, 0.1f);
+    const Vec3 heart{middle.x, lowest + 0.3f * deep, middle.z};
+    for (auto v = first; v < out.vertexCount(); ++v) {
+        float* f = &out.vertices[v * stride];
+        const Vec3 at{f[0], f[1], f[2]}, n = normalize(normalize(at - heart + Vec3{0.f, 1e-3f, 0.f}) + Vec3{f[3], f[4], f[5]} * 0.35f + Vec3{0.f, 0.15f, 0.f});
+        const float up = std::clamp((at.y - lowest) / deep, 0.f, 1.f);
+        const Vec3 c = (mean * 0.75f + Vec3{f[6], f[7], f[8]} * 0.25f) * (0.55f + 0.5f * up);
+        f[3] = n.x, f[4] = n.y, f[5] = n.z, f[6] = c.x, f[7] = c.y, f[8] = c.z;
+    }
+}
+
 } // namespace
 
 MeshData simplifiedPlant(const MeshData& mesh, std::size_t maxTriangles) {
@@ -211,7 +235,6 @@ MeshData simplifiedPlant(const MeshData& mesh, std::size_t maxTriangles) {
     std::stable_sort(wood.begin(), wood.end(), [](const Piece& a, const Piece& b) { return a.size > b.size; });
     const std::size_t woodBudget = maxTriangles / 2;
     for (const auto& piece : wood) {
-        if (piece.triangles.size() > 60 && piece.triangles.size() * 4 > woodBudget) continue;
         if (out.indices.size() / 3 + piece.triangles.size() > woodBudget) continue;
         for (const auto first : piece.triangles)
             for (std::size_t k = 0; k < 3; ++k) {
@@ -222,7 +245,8 @@ MeshData simplifiedPlant(const MeshData& mesh, std::size_t maxTriangles) {
     }
     float height = 0.1f;
     for (std::size_t v = 0; v < mesh.vertexCount(); ++v) height = std::max(height, mesh.vertices[v * stride + 1]);
-    if (maxTriangles >= 300) addCrown(out, leaves, height);
+    const auto crown = out.vertexCount();
+    if (maxTriangles >= 300) addCrown(out, leaves, height, 1.45f);
     const std::size_t budget = (maxTriangles - std::min(maxTriangles, out.indices.size() / 3)) / 4;
     std::stable_sort(leaves.begin(), leaves.end(), [](const Piece& a, const Piece& b) { return a.inside != b.inside ? b.inside : a.order < b.order; });
     const std::size_t keep = std::min(budget, leaves.size());
@@ -231,17 +255,135 @@ MeshData simplifiedPlant(const MeshData& mesh, std::size_t maxTriangles) {
     float size = 0.f;
     for (const auto& leaf : leaves) size += leaf.size / float(leaves.size());
     const float grow = std::min(std::sqrt(float(leaves.size()) / float(std::max<std::size_t>(keep, 1))),
-                                std::clamp(height / 6.f / std::max(size, 1e-3f), 1.f, 3.f));
+                                std::clamp(height / 9.f / std::max(size, 1e-3f), 1.f, 3.f));
     for (std::size_t i = 0; i < keep; ++i) addLeaf(out, mesh, leaves[i], grow);
+    roundLight(out, crown, leaves, height);
     return out;
 }
 
-void simplifyPlants(fuhglgraphics::procedural::GeneratedWorld& world, std::size_t maxTriangles) {
+MeshData leafyPlant(const MeshData& mesh, std::size_t maxTriangles, bool needles) {
+    namespace procedural = fuhglgraphics::procedural;
+    auto all = pieces(mesh);
+    std::vector<Piece> leaves, wood;
+    for (auto& piece : all) (piece.leaf ? leaves : wood).push_back(std::move(piece));
+    if (leaves.size() < 6) return simplifiedPlant(mesh, maxTriangles);
+    float height = 0.1f, lowest = 1e9f;
+    Vec3 middle{};
+    for (std::size_t v = 0; v < mesh.vertexCount(); ++v) height = std::max(height, mesh.vertices[v * stride + 1]);
+    for (const auto& leaf : leaves) {
+        lowest = std::min(lowest, leaf.center.y);
+        middle = middle + leaf.center * (1.f / float(leaves.size()));
+    }
+    const float deep = std::max(height - lowest, 0.1f);
+    float reach = 0.1f;
+    for (const auto& leaf : leaves) reach = std::max(reach, std::hypot(leaf.center.x - middle.x, leaf.center.z - middle.z));
+    const bool bush = height < 2.5f || lowest < 0.08f * height;
+    MeshData out;
+    std::stable_sort(wood.begin(), wood.end(), [](const Piece& a, const Piece& b) { return a.size > b.size; });
+    const std::size_t woodBudget = maxTriangles * (bush ? 10 : 30) / 100;
+    for (const auto& piece : wood) {
+        if (out.indices.size() / 3 + piece.triangles.size() > woodBudget) continue;
+        for (const auto first : piece.triangles)
+            for (std::size_t k = 0; k < 3; ++k) {
+                const auto v = mesh.vertices.begin() + std::ptrdiff_t(mesh.indices[first + k] * stride);
+                out.indices.push_back(unsigned(out.vertexCount()));
+                out.vertices.insert(out.vertices.end(), v, v + std::ptrdiff_t(stride));
+            }
+    }
+    const int cards = needles ? 2 : 3;
+    const std::size_t wanted = std::max<std::size_t>((maxTriangles - std::min(maxTriangles, out.indices.size() / 3)) / (std::size_t(cards) * procedural::kLeafCardTriangles), 6);
+    // Spread evenly over the crown: always the leaf farthest from all chosen ones.
+    std::vector<float> away(leaves.size(), 1e9f);
+    std::vector<procedural::LeafTuft> tufts;
+    std::size_t next = 0;
+    for (std::size_t i = 0; i < leaves.size(); ++i) if (leaves[i].center.y > leaves[next].center.y) next = i;
+    while (tufts.size() < std::min(wanted, leaves.size())) {
+        const Vec3 at = leaves[next].center;
+        procedural::LeafTuft tuft;
+        tuft.center = at;
+        tuft.color = leaves[next].color;
+        tuft.seed = leaves[next].order | 1u;
+        tufts.push_back(tuft);
+        float best = -1.f;
+        for (std::size_t i = 0; i < leaves.size(); ++i) {
+            away[i] = std::min(away[i], length(leaves[i].center - at));
+            if (away[i] > best) { best = away[i]; next = i; }
+        }
+        if (best < 0.015f * height) break;
+    }
+    // So large that neighbours overlap.
+    const float ball = std::max(reach, 0.3f) * std::max(reach, 0.3f) * deep;
+    const float size = std::clamp(std::cbrt(ball / float(tufts.size())) * (needles ? 3.0f : 2.4f), 0.05f * height, (bush ? 0.6f : 0.3f) * height);
+    Vec3 mean{};
+    for (const auto& tuft : tufts) mean = mean + tuft.color * (1.f / float(tufts.size()));
+    for (auto& tuft : tufts) {
+        const float up = std::clamp((tuft.center.y - lowest) / deep, 0.f, 1.f);
+        const Vec3 aside{tuft.center.x - middle.x, 0.f, tuft.center.z - middle.z};
+        const float edge = std::clamp(length(aside) / reach, 0.f, 1.f);
+        if (needles) { // branches reach out and hang a little, the tip points up
+            const Vec3 flat = length(aside) > 1e-3f ? normalize(aside) : Vec3{1.f, 0.f, 0.f};
+            tuft.out = normalize(flat * (1.f - 0.75f * up * up * up) + Vec3{0.f, up > 0.93f ? 2.2f : -0.32f + 0.2f * up, 0.f});
+            tuft.normal = normalize(flat + Vec3{0.f, 0.75f, 0.f});
+            tuft.size = size * (1.25f - 0.65f * up);
+        } else {
+            const Vec3 from = tuft.center - Vec3{middle.x, lowest + deep * 0.38f, middle.z};
+            tuft.out = length(from) > 1e-3f ? normalize(from) : Vec3{0.f, 1.f, 0.f};
+            tuft.normal = normalize(tuft.out + Vec3{0.f, 0.35f, 0.f});
+            tuft.size = size;
+        }
+        // The generator colours single leaves; a crown is one body: dark inside and below, light on top and outside.
+        const float light = 0.62f + 0.24f * up + 0.24f * std::max(edge, up);
+        tuft.color = (mean * 0.8f + tuft.color * 0.2f) * light * (needles ? 1.5f : 1.f);
+    }
+    // Dark bodies inside close the crown; the cards hide their edges.
+    if (!needles && !bush) {
+        const auto first = out.vertexCount();
+        addCrown(out, leaves, height);
+        for (auto v = first; v < out.vertexCount(); ++v) {
+            float* f = &out.vertices[v * stride];
+            const Vec3 at{f[0], f[1], f[2]}, inner = middle + (at - middle) * 0.86f, n = normalize(at - Vec3{middle.x, lowest + deep * 0.38f, middle.z} + Vec3{0.f, 0.2f, 0.f});
+            f[0] = inner.x, f[1] = inner.y, f[2] = inner.z;
+            f[3] = n.x, f[4] = n.y, f[5] = n.z;
+            f[6] = mean.x * 0.42f, f[7] = mean.y * 0.42f, f[8] = mean.z * 0.42f;
+        }
+    }
+    procedural::appendLeafTufts(out, tufts, needles ? procedural::LeafCardKind::Needles : procedural::LeafCardKind::Broad, cards);
+    return out;
+}
+
+MeshData distantPlant(const MeshData& mesh, float share) {
+    namespace procedural = fuhglgraphics::procedural;
+    const auto triangles = fuhgl::render::triangleCount(mesh);
+    const std::size_t cards = procedural::leafCardCount(mesh);
+    if (cards == 0) return simplifiedPlant(mesh, std::max<std::size_t>(std::size_t(float(triangles) * share), 60));
+    MeshData rest;
+    rest.vertices.assign(mesh.vertices.begin(), mesh.vertices.end() - std::ptrdiff_t(cards * 8 * stride));
+    rest.indices.assign(mesh.indices.begin(), mesh.indices.end() - std::ptrdiff_t(cards * procedural::kLeafCardTriangles * 3));
+    auto parts = pieces(rest);
+    std::stable_sort(parts.begin(), parts.end(), [](const Piece& a, const Piece& b) { return a.size > b.size; });
+    const auto budget = std::size_t(float(rest.indices.size() / 3) * share);
+    MeshData out;
+    for (const auto& piece : parts) {
+        if (!out.indices.empty() && out.indices.size() / 3 + piece.triangles.size() > budget) continue;
+        for (const auto first : piece.triangles)
+            for (std::size_t k = 0; k < 3; ++k) {
+                const auto v = rest.vertices.begin() + std::ptrdiff_t(rest.indices[first + k] * stride);
+                out.indices.push_back(unsigned(out.vertexCount()));
+                out.vertices.insert(out.vertices.end(), v, v + std::ptrdiff_t(stride));
+            }
+    }
+    const auto base = std::uint32_t(out.vertexCount()), before = std::uint32_t(rest.vertexCount());
+    out.vertices.insert(out.vertices.end(), mesh.vertices.end() - std::ptrdiff_t(cards * 8 * stride), mesh.vertices.end());
+    for (auto i = rest.indices.size(); i < mesh.indices.size(); ++i) out.indices.push_back(mesh.indices[i] - before + base);
+    return procedural::thinLeafCards(out, share);
+}
+
+void simplifyPlants(fuhglgraphics::procedural::GeneratedWorld& world, std::size_t maxTriangles, bool leafCards) {
     auto& meshes = world.vegetationPrototypes;
     std::atomic<std::size_t> next{0};
     const auto work = [&] {
         for (std::size_t i = next++; i < meshes.size(); i = next++)
-            meshes[i] = simplifiedPlant(meshes[i], maxTriangles);
+            meshes[i] = leafCards ? leafyPlant(meshes[i], maxTriangles, i < world.vegetationNeedles.size() && world.vegetationNeedles[i]) : simplifiedPlant(meshes[i], maxTriangles);
     };
     std::vector<std::thread> helpers;
     for (unsigned i = 1; i < std::clamp(std::thread::hardware_concurrency(), 1u, 8u); ++i) helpers.emplace_back(work);

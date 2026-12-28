@@ -311,6 +311,7 @@ Texturen, kein Wind). Fehlende Felder bekommen den Standardwert.
 | `climate` | Pflanzen und Bodenfarbe: `zones` (warm in der Mitte der Karte, kalt am Nord- und Südrand, für erfundene Welten) oder `temperate` (überall Mitteleuropa, für echte Orte) | `zones` |
 | `trees`, `bushes` | Höchstzahl, 0–20000. Wo sie stehen, bestimmen Landnutzung und Klima | 1500, 2000 |
 | `treeSpacing` | kleinster Abstand zweier Bäume, 2–50 | 5 |
+| `conifers` | Anteil an Fichten und Tannen, 0–1, in Gruppen; gedacht für `climate` „temperate“ | 0 |
 | `treeSize` | vergrößert Bäume bis höchstens etwa 20 Einheiten, 1–4. Der Generator baut meist 3–5 hohe | 1 |
 | `variants` | verschiedene Pflanzen je Klima, 1–16. Mehr kostet Ladezeit | 3 |
 | `grass` | Grasbüschel rund um die Platzierungen, nur Bild „high“, 0–200000 | 40000 |
@@ -721,3 +722,19 @@ gezeichnet werden. Fehlt das Feld, gilt 100 (alle Dreiecke); 100 wird nicht gesp
 ohne `prop.period` werden abgewiesen. Die Kollision ändert sich nicht. Ältere Reader können Level mit
 diesem Feld nicht lesen. GUI und MCP nutzen `prop_set_detail`
 ([Editor](editor.md#polygone-eines-objekts-reduzieren)).
+
+## Bodennebel
+
+`runtime::Daylight::fog` (0–1) legt Nebelbänke über das Land, `fogColor` färbt sie (bei Tag; nachts so dunkel wie die Umgebung).
+
+- **Bild „high“:** Der Stimmungsschritt (`tools/player/mood_pass.cpp`) kennt die Geländehöhe und rechnet eine etwa drei Einheiten hohe,
+  ziehende Schicht. Figuren waten darin, Häuser und Bäume ragen heraus, Lampen scheinen durch. Schalter „Dunst und Stimmung“.
+- **Bild „standard“:** eine gleichmäßige, tiefe Dunstschicht ohne Bänke, weil sie auf kleinen Geräten nichts extra kostet.
+- Ändere den Wert langsam, sonst springt das Bild. In Dungeons wirkt er nicht.
+
+## Bäume im Bild „high“ und „standard“
+
+Im Bild „high“ bekommt jede Krone Blattkarten (`project::leafyPlant`, `distantPlant`; FuhGlGraphics `procedural/foliage.hpp`): Der Shader
+schneidet aus wenigen Flächen viele Blätter oder Nadelzweige. „standard“ kann das nicht und zeigt runde, geschlossene Kronen mit einzelnen
+Blättern (`project::simplifiedPlant`). Beide bleiben im bisherigen Budget von höchstens etwa 2.500 und 900 Dreiecken je Pflanze.
+Wiesen laufen am Rand aus, statt an einer Linie zu enden.

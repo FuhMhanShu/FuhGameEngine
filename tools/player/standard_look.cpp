@@ -71,6 +71,12 @@ void StandardLook::prepare(fuhgl::render::ForwardRenderer& renderer, fuhglgraphi
             look.hazeStart = scene.distance * 0.9f; // what the player works with stays clear
             look.hazeBase = scene.ground;
             look.hazeTop = 70.f;
+            if (scene.fog > 0.f) { // one thick low layer instead of drifting banks
+                look.haze += 0.016f * scene.fog;
+                look.horizon = look.horizon + Vec3{0.10f, 0.125f, 0.14f} * (scene.fog * (1.f - 0.6f * day)); // pale even in the dark
+                look.hazeStart *= 1.f - 0.45f * scene.fog;
+                look.hazeTop = 70.f - 62.f * scene.fog;
+            }
         }
     }
     if (light_) {

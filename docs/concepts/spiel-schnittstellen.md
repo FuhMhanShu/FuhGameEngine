@@ -56,11 +56,13 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `Attacker::crew`, `pierce`, `pieces`, `fireSeconds` | [Besondere Geschütze](game-logic.md#besondere-geschütze): mehrere Schützen, Durchschlag, Splitter, brennender Boden | Wachturm, Schiff mit vielen Kanonen, Harpune, Feuerwerk |
 | `runtime::SpendRequest`, `VariableRequest` | mit Regelwerten bezahlen und belohnen | Laden, Bauen |
 | `runtime::Daylight`, `Lamp` | Tageszeit, Wetter, Lichter | Nachtphase, Leuchtturm |
+| `Daylight::fog`, `fogColor` | [Bodennebel](levels.md#bodennebel), der über das Gelände kriecht | Moor, Friedhof, Morgen am See, Giftgas |
+| Effekt mit dem Namen eines `projectile` | [Spur hinter Geschossen](effect-definition.md#spuren-hinter-geschossen) | Zauber, Raketen, Schneebälle |
 | `landscape.scenery` mit `roam` (`runtime::Roamer`) | [Kulisse, die umhergeht](levels.md#landschaft-pflanzen-wind-tiere-epoche) | Vieh, Passanten, Wachroboter |
 | `landscape.plants`, `scenery` mit `size` | [einzelne Bäume und Kulisse in jeder Größe](levels.md#landschaft-pflanzen-wind-tiere-epoche) | Garten, Allee, Vermessung |
 | `ModelMesh::solid`, `ModelMesh::stand` | [feste Kulisse und feste Props](levels.md#boden-und-feste-kulisse): Niemand läuft durch Häuser oder Türme, Zäune legen sich an den Hang | Stadt, Hindernisparcours |
 | `landscape.pads`, `settle` | [ebene Standplätze](levels.md#boden-und-feste-kulisse) im Gelände | Bauplätze, Parkplätze, Zeltlager |
-| `landscape.climate` | mitteleuropäische Pflanzen überall statt Klimazonen | echte Orte |
+| `landscape.climate`, `conifers` | mitteleuropäische Pflanzen überall statt Klimazonen, mit einem Anteil Nadelbäume | echte Orte |
 | `ModelMesh::surfaceMaterial` | [Wand- und Dachtexturen mit Relief](lod.md#relief-ohne-dreiecke-parallax-mapping) | eigene Häuser |
 | `landscape.flocks` | [Vogelschwärme](levels.md#landschaft-pflanzen-wind-tiere-epoche) mit Ort, Höhe, Größe | Möwen am Hafen |
 | Effekt mit dem Namen eines `impact`, `ModelMesh::shine`, `besideEffect` | [Partikel für Einschläge](effect-definition.md#effekte-für-einschläge), auch als kleine Wolken | Explosion, Staub, Zauber, Feuerwerk |

@@ -1610,6 +1610,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             result.hour = light.hour;
             result.clouds = std::clamp(light.clouds, 0.f, 1.f);
             result.storm = std::clamp(light.storm, 0.f, 1.f);
+            result.fog = std::clamp(light.fog, 0.f, 1.f);
+            std::copy(std::begin(light.fogColor), std::end(light.fogColor), std::begin(result.fogColor));
         });
         return result;
     };
@@ -1930,6 +1932,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     };
     std::vector<runtime::Impact> left; ///< where bodies vanished
     std::vector<std::pair<entity::Entity, runtime::EffectHandle>> lasting; // runtime::LastingEffect
+    const std::size_t particlePlaces = high ? effectParticles.maxSystems : effectParticles.maxSystems / 2; // each layer of an effect takes one
+    struct Trail { entity::Entity shot; runtime::EffectHandle handle; float rest; };
+    std::vector<Trail> trails; // effects that follow a projectile of the same name
     const auto updateCombat = [&](float seconds) {
         updateProps();
         updateScenery(seconds);
@@ -2093,6 +2098,25 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         registry.each<runtime::Projectile>([&](entity::Entity, runtime::Projectile& projectile) {
             fly(projectile.by.projectile, projectile.position(), projectile.yaw(), projectile.pitch(), projectile.time);
         });
+        // An effect asset named like the projectile follows it and leaves a trail. It glows on for a moment where the shot ended.
+        for (auto trail = trails.begin(); trail != trails.end();) {
+            bool shown = true;
+            if (const auto* projectile = registry.get<runtime::Projectile>(trail->shot)) {
+                const Vec3 at = projectile->position();
+                shown = effects.move(trail->handle, {at.x, at.y, at.z});
+            } else shown = (trail->rest -= seconds) > 0.f;
+            if (shown) { ++trail; continue; }
+            effects.stop(trail->handle);
+            trail = trails.erase(trail);
+        }
+        registry.each<runtime::Projectile>([&](entity::Entity entity, runtime::Projectile& projectile) {
+            if (!effects.has(projectile.by.projectile) || !runtime::isOn(graphics, "particles")) return;
+            if (effectParticles.readyCount() + 14 > particlePlaces) return; // hits are more important
+            if (std::any_of(trails.begin(), trails.end(), [&](const Trail& trail) { return trail.shot == entity; })) return;
+            const Vec3 at = projectile.position();
+            runtime::EffectHandle handle;
+            if (effects.start(projectile.by.projectile, {at.x, at.y, at.z}, handle, error)) trails.push_back({entity, handle, 0.3f});
+        });
         registry.each<runtime::Body>([&](entity::Entity, runtime::Body& body) {
             if (body.started && !body.done) fly(body.model, body.position, body.yaw, -body.roll, 0.f);
         });
@@ -2108,7 +2132,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             // An effect asset (.vfx.json) of that name plays particles instead of the model, or beside it. Few at a time:
             // the renderer has effectParticles.maxSystems places, one more would come too late.
             bool played = false;
-            if (effects.has(impact.model) && runtime::isOn(graphics, "particles") && effects.activeCount() + 4 <= effectParticles.maxSystems) {
+            if (effects.has(impact.model) && runtime::isOn(graphics, "particles") && effects.activeCount() + 4 <= effectParticles.maxSystems &&
+                effectParticles.readyCount() + 4 <= particlePlaces) {
                 runtime::EffectHandle handle;
                 played = effects.start(impact.model, {impact.at.x, impact.at.y + 0.4f, impact.at.z}, handle, error);
                 impactEffects += played;
@@ -2688,6 +2713,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             high->setUnderground(isDungeon);
             high->setDaylight(isDungeon ? 0.f : light.daylight, isDungeon ? Vec3{} : light.rim);
             if (level.world && level.world->landscape) high->setMood(float(level.world->landscape->mood), strategic() ? strategy.focus().y : playerNode.translation.y);
+            high->setGroundFog(isDungeon ? 0.f : current.fog, {current.fogColor[0], current.fogColor[1], current.fogColor[2]}, float(double(ticks) / 60.0),
+                               level.world && level.world->landscape ? &world : nullptr);
             high->setLampFocus(strategic() ? strategy.focus() : playerNode.translation);
             high->setPlants(living ? &living->batches() : nullptr);
             high->setWeather(weather ? &weather->system() : nullptr, weather ? weather->seconds() : 0.f);
@@ -2707,6 +2734,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             now.light = light;
             now.clouds = clouds;
             now.rain = rain;
+            now.fog = current.fog;
             now.seconds = float(double(ticks) / 60.0);
             now.outside = !isDungeon;
             if (living) { now.wind = living->breeze().speed(); now.windDirection = living->breeze().direction(); now.pressed = &living->breeze().pressed(); }
@@ -3065,7 +3093,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
             application.window().setShouldClose(false);
             auto world = current->world; // plants are simplified in place
             if (current->level.world && current->level.world->landscape) {
-                project::simplifyPlants(world, high ? 2500 : plainPlants);
+                project::simplifyPlants(world, high ? 2300 : plainPlants, high != nullptr);
                 if (!high) host::markSwayingPlants(world);
             }
             if (stage.objectLods == 0) stage.objectLods = host::standardObjectLods(!fuhgl::gl::version().atLeast(3, 3)); // as in the game
@@ -3086,7 +3114,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         auto* const fine = high && (once || !runtime::wantsSimpleGraphics(runtime::saveGameDirectory(manifest.projectId))) ? high.get() : nullptr;
         if (!chosenLods) objectLods = fine ? 1 : host::standardObjectLods(!fuhgl::gl::version().atLeast(3, 3));
         if (current->level.world && current->level.world->landscape) { // thousands of plants: far fewer triangles on old hardware
-            project::simplifyPlants(current->world, fine ? 2500 : plainPlants);
+            project::simplifyPlants(current->world, fine ? 2300 : plainPlants, fine != nullptr);
             if (!fine) host::markSwayingPlants(current->world);
         }
         bool load = false;

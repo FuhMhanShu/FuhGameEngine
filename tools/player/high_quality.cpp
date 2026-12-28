@@ -175,8 +175,8 @@ void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuf
     renderer_.comicFigureRim = fuhgl::math::Vec3{0.30f, 0.42f, 0.62f} * dark + fuhgl::math::Vec3{0.10f, 0.09f, 0.06f} * (1.f - dark);
     renderer_.comicFigureLift = 0.15f + 0.45f * dark;
     renderer_.detailGlow = 1.2f + 5.f * dark;
-    renderer_.setPostPassEnabled("mood", moodReady_ && moodStrength_ > 0.f && on("mood") && savings_ < 4);
-    if (moodStrength_ > 0.f && on("mood") && savings_ < 4) {
+    renderer_.setPostPassEnabled("mood", moodReady_ && (moodStrength_ > 0.f || fog_ > 0.f) && on("mood") && savings_ < 4);
+    if ((moodStrength_ > 0.f || fog_ > 0.f) && on("mood") && savings_ < 4) {
         const float up = weather_ ? weather_->sunDirection().y : daylight_, cover = weather_ ? weather_->params().cloudCoverage : 0.3f;
         auto& m = mood_.mood;
         m.night = dark * moodStrength_;
@@ -185,6 +185,8 @@ void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuf
         m.mist = std::clamp(0.14f + 0.5f * dark + 0.25f * std::clamp(1.f - up / 0.3f, 0.f, 1.f) * (1.f - dark) + 0.25f * cover, 0.f, 0.8f) * moodStrength_;
         const fuhgl::math::Vec3 day{0.72f, 0.78f, 0.84f}, evening{0.86f, 0.70f, 0.58f}, moon{0.17f, 0.22f, 0.33f};
         m.mistColor = (day * (1.f - m.golden) + evening * m.golden) * (1.f - dark) + moon * dark;
+        m.fog = fog_;
+        m.fogColor = fogColor_ * (0.44f + 0.21f * (1.f - dark));
         mood_.setView(view.camera->viewProj(float(width_) / float(height_)), view.camera->eye(), width_, height_);
     }
     renderer_.setMovers(&frame.movers);
