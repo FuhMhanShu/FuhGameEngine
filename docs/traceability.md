@@ -195,3 +195,5 @@ Alte Wege, Brücken, Wildblumen (`landscape.roadWear`, `landscape.flowers`): `sr
 Spielstände überstehen Updates (SAV-2, SAV-3 Teil; `fitSaveGame`, `GameState::fit`, `GameLogic::fit`, `CharacterController::stands`, `SaveGame::fromBackup`): `src/runtime/save_game.cpp`, `src/runtime/game_logic.cpp`, `src/runtime/play_session.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/game_world_test.cpp` ([Spielstände](concepts/game-logic.md#spielstände-runtimesavegame)).
 
 Vollbild (`runtime::fullscreenOption`, `wantsFullscreen`, F11): `src/runtime/graphics_options.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/graphics_options_test.cpp` und im echten Fenster (X11 mit Fenstermanager).
+
+Kantenglättung und Superabtastung (`smoothing`, `resolution=125|150`): `src/runtime/graphics_options.cpp`, `src/runtime/play_hud.cpp` (zweispaltige Grafikseite), `tools/player/main.cpp`, `tools/player/fluency.hpp`, nachgewiesen in `tests/graphics_options_test.cpp`, `tests/player_picture_test.cpp` und in Bildern. Schutzrechte: nicht prüfpflichtig, Mehrfach- und Superabtastung sind Grundfunktionen von OpenGL ohne eigenes Verfahren.

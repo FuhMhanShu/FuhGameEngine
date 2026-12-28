@@ -55,6 +55,8 @@
 #include <fuhglgraphics/scene/scene.hpp>
 #include <fuhgl/gl/state.hpp>
 
+#include <fuhgl/gl/info.hpp>
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -90,10 +92,16 @@ struct Motion { float verticalVelocity = 0.f; bool grounded = true; };
 /// an owned target and checks that the world wrote depth.
 class DepthProbe {
 public:
-    bool create(int width, int height) {
+    /// `samples` > 0: several per pixel (MSAA), resolve() them into another target.
+    bool create(int width, int height, int samples = 0) {
         if (!color_.create() || !depth_.create() || !target_.create()) return false;
-        color_.bind(); color_.storage(fuhgl::gl::GL_RGBA8, width, height);
-        depth_.bind(); depth_.storage(fuhgl::gl::GL_DEPTH_COMPONENT24, width, height);
+        color_.bind();
+        if (samples > 0) color_.storageMultisample(samples, fuhgl::gl::GL_RGBA8, width, height);
+        else color_.storage(fuhgl::gl::GL_RGBA8, width, height);
+        depth_.bind();
+        if (samples > 0) depth_.storageMultisample(samples, fuhgl::gl::GL_DEPTH_COMPONENT24, width, height);
+        else depth_.storage(fuhgl::gl::GL_DEPTH_COMPONENT24, width, height);
+        target_.setSize(width, height);
         target_.bind();
         target_.attachRenderbuffer(fuhgl::Framebuffer::Attachment::Color0, color_);
         target_.attachRenderbuffer(fuhgl::Framebuffer::Attachment::Depth, depth_);
@@ -124,10 +132,11 @@ private:
 };
 
 /// Binds a smaller target for the standard picture when the window has more than `megapixels` (screens with a high
-/// density have four times the pixels). False: the window is small enough, or there is no such target.
-bool scaleStandard(int width, int height, DepthProbe& small, int& smallWidth, int& smallHeight, double megapixels, float share) {
-    const float scale = fuhgame::host::drawScale(width, height, megapixels * 1e6, 1.f, share);
-    if (scale > 0.95f) return false;
+/// density have four times the pixels), or a larger one when the player wants more pixels than the window has.
+/// False: it is the size of the window and not `needed`, or there is no such target.
+bool scaleStandard(int width, int height, DepthProbe& small, int& smallWidth, int& smallHeight, double megapixels, float share, bool needed) {
+    float scale = fuhgame::host::drawScale(width, height, megapixels * 1e6, 1.f, share);
+    if (std::abs(scale - 1.f) < 0.05f) { if (!needed) return false; scale = 1.f; }
     const int w = std::max(1, int(float(width) * scale)), h = std::max(1, int(float(height) * scale));
     if (w != smallWidth || h != smallHeight) {
         small = DepthProbe();
@@ -306,6 +315,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     host::StandardLook standardLook(!fuhgl::gl::version().atLeast(3, 3)); ///< of the standard renderer
     const auto graphicsFolder = runtime::saveGameDirectory(manifest.projectId);
     auto graphics = runtime::graphicsOptions(high != nullptr); // what the player switched on or off
+    // Only what this graphics card can do is offered.
+    const bool smoothPossible = fuhgl::gl::queryDeviceInfo().limits.maxSamples >= 4;
+    graphics.erase(std::remove_if(graphics.begin(), graphics.end(), [&](const auto& option) {
+        return !high && option.id == "smoothing" && !smoothPossible;
+    }), graphics.end());
     if (!once) runtime::loadGraphics(graphicsFolder, high != nullptr, graphics);
     if (run.offersSimple) graphics.push_back(runtime::simpleGraphics(high == nullptr));
     if (!once) graphics.push_back(runtime::fullscreenOption(application.window().fullscreen()));
@@ -2659,8 +2673,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         stage.draw(parts, place, height, -.45f * float(std::sin(seconds * .7)));
     });
     if (!hud.create()) { std::cerr << "Cannot create the HUD\n"; return 1; }
+    DepthProbe smooth; ///< with four samples per pixel, for "smoothing" of the standard picture
     DepthProbe probe, small; ///< small: the standard picture when the window has more pixels than it may draw
-    int smallWidth = 0, smallHeight = 0;
+    int smallWidth = 0, smallHeight = 0, smoothWidth = 0, smoothHeight = 0;
+    bool smoothReady = false;
     if (once && !probe.create(pictureWidth, pictureHeight)) return 1;
     scene::FrameData frame;
     scene::ItemBatcher::Result drawn;
@@ -2740,6 +2756,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (!isDungeon) reach.direction = light.toLight * -1.f, reach.length = std::min(120.f, 30.f / std::max(light.toLight.y, 0.1f));
         graph.fillFrame(frame, &shown, width, height, true, high && runtime::isOn(graphics, "shadows") ? &reach : nullptr);
         int drawnWidth = width, drawnHeight = height; // of the standard picture
+        bool aside = false, smoothed = false; // drawn into a target of its own, with several samples per pixel
+        const bool smoothing = !high && runtime::isOn(graphics, "smoothing");
         if (once) probe.bind();
         renderer.setLights(sceneLights);
         const auto times = [](const Vec3& a, const Vec3& b) { return Vec3{a.x * b.x, a.y * b.y, a.z * b.z}; };
@@ -2830,8 +2848,18 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (living) { now.wind = living->breeze().speed(); now.windDirection = living->breeze().direction(); now.pressed = &living->breeze().pressed(); }
             standardLook.prepare(renderer, graph, shown, now);
             if (once) probe.bind(); // the shadow map had its own target
-            else if (!scaleStandard(width, height, small, smallWidth, smallHeight, run.megapixels, runtime::resolutionShare(graphics))) fuhgl::Framebuffer::unbind();
-            else { drawnWidth = smallWidth; drawnHeight = smallHeight; }
+            else if (!scaleStandard(width, height, small, smallWidth, smallHeight, run.megapixels, runtime::resolutionShare(graphics), smoothing)) fuhgl::Framebuffer::unbind();
+            else { drawnWidth = smallWidth; drawnHeight = smallHeight; aside = true; }
+            if (smoothing && (once || aside)) {
+                if (smoothWidth != drawnWidth || smoothHeight != drawnHeight) {
+                    smooth = DepthProbe();
+                    smoothWidth = drawnWidth, smoothHeight = drawnHeight;
+                    smoothReady = smooth.create(drawnWidth, drawnHeight, 4);
+                    if (!smoothReady) std::cout << "No target with several samples per pixel\n";
+                }
+                smoothed = smoothReady;
+                if (smoothed) smooth.bind();
+            }
             if (!once && standardLook.keepFluent(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()))
                 std::cout << "Pictures took too long, saving level now " << standardLook.savings() << " of 3\n";
             drawn = batcher.merge(frame, shown.eye());
@@ -2839,7 +2867,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             renderer.render(shown, frame.view.items, drawnWidth, drawnHeight);
         }
         if (!high) effectParticles.draw(shown, float(width) / float(height), runtime::isOn(graphics, "particles") ? &effects : nullptr); // "high" has its own pass for them, before glow and smoothing
-        if (drawnWidth != width) { // enlarge the picture; the HUD stays sharp
+        if (smoothed) { // the mean of the samples, depth too for the test of --once
+            auto& plain = once ? probe : small;
+            smooth.target().blitTo(plain.target(), drawnWidth, drawnHeight, drawnWidth, drawnHeight, fuhgl::gl::GL_COLOR_BUFFER_BIT | (once ? fuhgl::gl::GL_DEPTH_BUFFER_BIT : 0));
+            plain.bind();
+        }
+        if (aside) { // fit the picture to the window; the HUD stays sharp
             fuhgl::Framebuffer::blitToDefault(small.target(), width, height, fuhgl::gl::GL_COLOR_BUFFER_BIT, true);
             fuhgl::Framebuffer::unbind();
             fuhgl::gl::viewport(0, 0, width, height);

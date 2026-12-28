@@ -67,7 +67,7 @@ inline float pixelScale(int width, int height, double most) {
 constexpr double fewestPixels = 0.92e6;
 /// Scale to draw with. `share` > 0: chosen by the player, nothing else counts. Otherwise the limit and what the savings level wants.
 inline float drawScale(int width, int height, double most, float savings, float share) {
-    if (share > 0.f) return std::min(1.f, share);
+    if (share > 0.f) return std::min(2.f, share);
     const double pixels = double(width) * height;
     const float least = pixels <= fewestPixels ? std::min(1.f, std::max(savings, 0.75f)) : float(std::sqrt(fewestPixels / pixels));
     return std::max(least, savings * pixelScale(width, height, most));
