@@ -50,7 +50,7 @@ int main() {
     write(game / "texts/en/more.json", R"({"more": "More"})");
     check(loadTexts(game, error) && setLanguage("en") && text("more") == "More" && text("price", {{"gold", 1}}) == "Costs 1 gold, 1!", "several files");
     write(game / "texts/en/more.json", R"({"price": "again"})");
-    check(!loadTexts(game, error) && error.find("more.json") != std::string::npos && error.find("price") != std::string::npos, "a key twice");
+    check(!loadTexts(game, error) && error.find("price is there twice") != std::string::npos, "a key twice");
     error.clear();
     std::filesystem::remove_all(game / "texts/en");
     check(loadTexts(game, error), "and well again");
