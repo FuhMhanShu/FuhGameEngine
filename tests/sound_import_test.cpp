@@ -30,6 +30,7 @@ static float peakOf(const audio::Sound& s) {
     for (float v : s.samples) p = std::max(p, std::fabs(v));
     return p;
 }
+static float peakOf(const audio::StoredSound& s) { return s.scale; } // the loudest sample
 
 static void write(const fs::path& path, const std::string& text) {
     fs::create_directories(path.parent_path());
