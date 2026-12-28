@@ -460,7 +460,7 @@ public:
         buildPage_ = 4; buildGameTab(); buildJointTab(); buildJointGeometryTab(); buildServoTab(); buildBreakTab();
         buildPage_ = 5; buildPhysicsTab(); buildColliderTab(); buildMaterialTab(); buildPhysicsDebugTab(); buildPhysicsCheckTab();
         buildPage_ = 4; buildLogicTab();
-        buildPage_ = 7; buildEffectTab(); buildEffectCreateTab(); buildEffectStructureTab(); buildEffectTimelineTab(); buildEffectCurveTab(); buildEffectBurstTab();
+        buildPage_ = 7; buildEffectTab(); buildEffectCreateTab(); buildEffectStructureTab(); buildEffectTimelineTab(); buildEffectCurveTab(); buildEffectBurstTab(); buildEffectRibbonTab();
         buildPage_ = 8; buildMeshTab();
         buildPage_ = 9; buildSoundTab();
         showTab(0);
@@ -485,7 +485,7 @@ public:
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*nativeTab_, uiRoot);
-        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, meshTab_, soundTab_, help_, consolePanel_})
+        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, meshTab_, soundTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -628,7 +628,7 @@ public:
         // Pages scroll below their reference height rather than squeezing rows together.
         toolBox_->minPageHeight = 460.f;
         uiRoot.layout();
-        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, nativeTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, meshTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, nativeTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, meshTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -1243,6 +1243,9 @@ public:
         if (effectCurveTab_->visible && axis == 45) field=effectCurveSeekTime_;
         if (effectBurstTab_->visible && axis >= 46 && axis < 48) field=effectBurstFields_[std::size_t(axis-46)];
         if (effectBurstTab_->visible && axis == 48) field=effectBurstSeekTime_;
+        if (effectRibbonTab_->visible && axis >= 49 && axis < 52) field=effectRibbonFields_[std::size_t(axis-49)];
+        if (effectRibbonTab_->visible && axis == 52) field=effectRibbonWidth_;
+        if (effectRibbonTab_->visible && axis == 53) field=effectRibbonSeekTime_;
         if (!field) return false;
         if (!field->enabled || value.empty()) return false;
         revealWidget(uiRoot, *field);
@@ -1322,6 +1325,19 @@ private:
                *effectBurstSeek_ = nullptr;
     std::string effectBurstAsset_, effectBurstLayer_;
     int effectBurstRow_ = -1; ///< UI selection only, not a second draft
+    ui::Panel* effectRibbonTab_ = nullptr;
+    ui::ListBox* effectRibbonRows_ = nullptr;
+    ui::Label* effectRibbonStatus_ = nullptr;
+    std::array<ui::LineEdit*,3> effectRibbonFields_{};
+    ui::LineEdit *effectRibbonWidth_ = nullptr, *effectRibbonSeekTime_ = nullptr;
+    ui::Button *effectRibbonOpen_ = nullptr, *effectRibbonInit_ = nullptr, *effectRibbonClear_ = nullptr,
+               *effectRibbonPrev_ = nullptr, *effectRibbonNext_ = nullptr, *effectRibbonAdd_ = nullptr,
+               *effectRibbonApply_ = nullptr, *effectRibbonRemove_ = nullptr, *effectRibbonWidthApply_ = nullptr,
+               *effectRibbonAlpha_ = nullptr, *effectRibbonAdditive_ = nullptr, *effectRibbonUndo_ = nullptr,
+               *effectRibbonRedo_ = nullptr, *effectRibbonSave_ = nullptr, *effectRibbonPlay_ = nullptr,
+               *effectRibbonPause_ = nullptr, *effectRibbonStop_ = nullptr, *effectRibbonSeek_ = nullptr;
+    std::string effectRibbonAsset_, effectRibbonLayer_;
+    int effectRibbonRow_ = -1; ///< selection only; edits go through the shared draft
 
     EffectCurveChart* effectCurveChart_ = nullptr;
     ui::Label *effectCurveStatus_ = nullptr, *effectCurveSelection_ = nullptr, *effectCurveFactorLabel_ = nullptr, *effectCurveProgressLabel_ = nullptr;
@@ -1602,6 +1618,7 @@ private:
         effectTimelineTab_->visible = false;
         effectCurveTab_->visible = false;
         effectBurstTab_->visible = false;
+        effectRibbonTab_->visible = false;
         if (index == 7) refreshEffectTab();
         if (index == 6) refreshGeoTab();
         colliderTab_->visible = false;
@@ -2124,6 +2141,11 @@ private:
             refreshEffectTab();
         });
         effectBurstOpen_->tooltip="Einzelne Partikelstöße zu frei wählbaren Zeiten im Schichtfenster.";
+        effectRibbonOpen_ = &button(pane,{0,254,266,26},"Pfadpunkte",[this] {
+            effectTab_->visible=false; effectRibbonTab_->visible=true;
+            refreshEffectTab();
+        });
+        effectRibbonOpen_->tooltip="Lokale XYZ-Punkte, Breite und Mischung der Trail-Schicht bearbeiten.";
         const char* labels[] = {"Stärke", "Größe", "Partikel/s"};
         const char* tips[] = {"Stärke: 0 bis 100", "Größe: 0.001 bis 1000",
                               "Geburten pro Sekunde (0 bis 1000), vor Multiplikation mit Stärke"};
@@ -2594,6 +2616,147 @@ private:
             effectBurstRow_=previous; refreshBurstFields();
         }
     }
+    // C.5.4: an ordered list of existing recipe coordinates, not new geometry.
+    void buildEffectRibbonTab() {
+        auto& pane=tabPanel("PFADPUNKTE");
+        effectRibbonTab_=&pane;
+        button(pane,{0,0,266,26},"Zurück zu Effekten",[this]{ showTab(7); });
+        effectRibbonStatus_=&addLabel(pane,{0,30,266,18},"",1.f);
+        effectRibbonInit_=&button(pane,{0,51,130,26},"Strahl anlegen",[this] {
+            patchEffectLayer(editor_effect::defaultRibbonPatch());
+        });
+        effectRibbonClear_=&button(pane,{136,51,130,26},"Pfad leeren",[this] {
+            patchEffectLayer(editor_effect::ribbonPatch(Json{}));
+        });
+        effectRibbonRows_=&pane.add<ui::ListBox>();
+        effectRibbonRows_->rect={0,81,266,108};
+        effectRibbonRows_->itemHeight=21; effectRibbonRows_->fontScale=1.f;
+        effectRibbonRows_->selected.onChanged().connect([this] {
+            if (refreshing_) return;
+            effectRibbonRow_=effectRibbonRows_->selected.get();
+            refreshRibbonFields();
+        });
+        effectRibbonPrev_=&button(pane,{0,193,130,26},"Voriger Punkt",[this] {
+            effectRibbonRows_->selected=effectRibbonRow_-1;
+        });
+        effectRibbonNext_=&button(pane,{136,193,130,26},"Nächster Punkt",[this] {
+            effectRibbonRows_->selected=effectRibbonRow_+1;
+        });
+        const char* labels[]={"X (lokal)","Y (Höhe)","Z (lokal)"};
+        for (std::size_t axis=0;axis<3;++axis) {
+            const float x=float(axis)*90.f;
+            addLabel(pane,{x,223,86,18},labels[axis],1.f);
+            auto& field=pane.add<ui::LineEdit>(); effectRibbonFields_[axis]=&field;
+            field.rect={x,243,86,26}; field.maxLength=24; field.selectAllOnFocus=true;
+            field.tooltip="Lokaler Abstand zum Effektursprung: -1000 bis 1000.";
+        }
+        effectRibbonAdd_=&button(pane,{0,273,130,26},"Punkt einfügen",[this]{ applyRibbonPoint(true); });
+        effectRibbonAdd_->tooltip="Fügt die eingegebenen XYZ-Werte nach dem ausgewählten Punkt ein.";
+        effectRibbonApply_=&button(pane,{136,273,130,26},"Punkt übernehmen",[this]{ applyRibbonPoint(false); });
+        effectRibbonRemove_=&button(pane,{0,303,266,26},"Punkt entfernen",[this] {
+            const auto* layer=selectedEffectLayer(); Json changes;
+            if (layer && editor_effect::removeRibbonPoint(*layer,effectRibbonRow_,changes))
+                patchEffectLayer(std::move(changes));
+        });
+        addLabel(pane,{0,333,130,18},"Breite (Weltmaß)",1.f);
+        auto& width=pane.add<ui::LineEdit>(); effectRibbonWidth_=&width;
+        width.rect={0,354,130,26}; width.maxLength=24; width.selectAllOnFocus=true;
+        effectRibbonWidthApply_=&button(pane,{136,354,130,26},"Breite übernehmen",[this] {
+            const auto* layer=selectedEffectLayer(); Json changes;
+            if (!layer) return;
+            if (!editor_effect::ribbonWidthPatch(*layer,numberText(layer->at("ribbon").at("width").number),
+                                                 effectRibbonWidth_->text.get(),changes))
+                say("Bitte eine gültige Breite eingeben.");
+            else if (!changes.obj.empty()) patchEffectLayer(std::move(changes));
+        });
+        effectRibbonAlpha_=&button(pane,{0,384,130,26},"Durchscheinend",[this]{ applyRibbonBlend("alpha"); });
+        effectRibbonAdditive_=&button(pane,{136,384,130,26},"Leuchtend",[this]{ applyRibbonBlend("additive"); });
+        effectRibbonUndo_=&button(pane,{0,414,130,26},"Effekt zurück",[this]{ invoke("effect_undo",objectJson()); });
+        effectRibbonRedo_=&button(pane,{136,414,130,26},"Effekt wiederholen",[this]{ invoke("effect_redo",objectJson()); });
+        effectRibbonSave_=&button(pane,{0,444,266,26},"Effekt speichern",[this]{ invoke("effect_save",objectJson()); });
+        effectRibbonPlay_=&button(pane,{0,474,266,26},"Vorschau starten",[this]{ invoke("effect_preview_start",objectJson()); });
+        effectRibbonPause_=&button(pane,{0,504,130,26},"Vorschau Pause",[this] {
+            command(session_.effectPreview().paused() ?
+                "effect_preview_pause {\"paused\":false}" : "effect_preview_pause {\"paused\":true}");
+        });
+        effectRibbonStop_=&button(pane,{136,504,130,26},"Vorschau Stopp",[this]{ invoke("effect_preview_stop",objectJson()); });
+        auto& seek=pane.add<ui::LineEdit>(); effectRibbonSeekTime_=&seek;
+        seek.rect={0,534,130,26}; seek.maxLength=24; seek.selectAllOnFocus=true; seek.placeholder="Zeit in s";
+        effectRibbonSeek_=&button(pane,{136,534,130,26},"Springen (s)",[this] {
+            Json seconds;
+            if (!io::parseJson(effectRibbonSeekTime_->text.get(),seconds) || !seconds.isNumber()) {
+                say("Bitte eine gültige Vorschau-Zeit in Sekunden eingeben."); return;
+            }
+            auto args=objectJson(); args.obj["seconds"]=seconds; invoke("effect_preview_seek",args);
+        });
+    }
+    void refreshRibbonFields() {
+        const auto* layer=selectedEffectLayer();
+        const auto asset=effectSnapshot_.at("asset").str;
+        const auto layerId=layer ? layer->at("id").str : std::string{};
+        const bool available=layer && editor_effect::hasRibbonControls(*layer);
+        const auto points=editor_effect::ribbonPoints(layer ? *layer : Json{});
+        if (asset!=effectRibbonAsset_ || layerId!=effectRibbonLayer_) {
+            effectRibbonAsset_=asset; effectRibbonLayer_=layerId; effectRibbonRow_=0;
+            effectRibbonRows_->scroll=0.f;
+        }
+        effectRibbonRow_=points.arr.empty() ? -1 : std::clamp(effectRibbonRow_,0,int(points.arr.size())-1);
+        const bool selected=effectRibbonRow_>=0;
+        const bool wasRefreshing=refreshing_; refreshing_=true;
+        effectRibbonRows_->items.clear();
+        for (std::size_t index=0;index<points.arr.size();++index) {
+            const auto& point=points[index];
+            effectRibbonRows_->items.push_back(std::to_string(index+1)+": "+numberText(point[0].number)+
+                " / "+numberText(point[1].number)+" / "+numberText(point[2].number));
+        }
+        effectRibbonRows_->selected=effectRibbonRow_;
+        if (selected) effectRibbonRows_->ensureVisible(effectRibbonRow_);
+        else effectRibbonRows_->scroll=0.f;
+        refreshing_=wasRefreshing;
+        effectRibbonStatus_->text=available ? layerId+"  "+std::to_string(points.arr.size())+"/128"+
+            (effectSnapshot_.at("dirty").asBool() ? " *" : "") : "Wähle eine Trail-Schicht";
+        effectRibbonRows_->enabled=selected;
+        effectRibbonInit_->enabled=available && !selected;
+        effectRibbonClear_->enabled=selected;
+        for (std::size_t axis=0;axis<3;++axis) {
+            effectRibbonFields_[axis]->enabled=selected;
+            effectRibbonFields_[axis]->text=selected ? numberText(points[std::size_t(effectRibbonRow_)][axis].number) : "";
+        }
+        effectRibbonPrev_->enabled=selected && effectRibbonRow_>0;
+        effectRibbonNext_->enabled=selected && std::size_t(effectRibbonRow_+1)<points.arr.size();
+        effectRibbonApply_->enabled=selected;
+        effectRibbonRemove_->enabled=selected && points.arr.size()>2;
+        effectRibbonAdd_->enabled=selected && points.arr.size()<fuhgame::project::EffectRibbon::maxPoints;
+        effectRibbonWidth_->enabled=effectRibbonWidthApply_->enabled=selected;
+        effectRibbonWidth_->text=selected ? numberText(layer->at("ribbon").at("width").number) : "";
+        effectRibbonAlpha_->enabled=selected && layer->at("ribbon").at("blend").str!="alpha";
+        effectRibbonAdditive_->enabled=selected && layer->at("ribbon").at("blend").str!="additive";
+        effectRibbonUndo_->enabled=effectSnapshot_.at("canUndo").asBool();
+        effectRibbonRedo_->enabled=effectSnapshot_.at("canRedo").asBool();
+        effectRibbonSave_->enabled=effectSnapshot_.at("dirty").asBool();
+    }
+    void applyRibbonPoint(bool insert) {
+        const auto* layer=selectedEffectLayer(); if (!layer) return;
+        const auto points=editor_effect::ribbonPoints(*layer);
+        if (effectRibbonRow_<0 || std::size_t(effectRibbonRow_)>=points.arr.size()) return;
+        std::array<std::string,3> displayed,edited;
+        for (std::size_t axis=0;axis<3;++axis) {
+            displayed[axis]=numberText(points[std::size_t(effectRibbonRow_)][axis].number);
+            edited[axis]=effectRibbonFields_[axis]->text.get();
+        }
+        Json changes; int row=effectRibbonRow_;
+        if (!editor_effect::ribbonPointPatch(*layer,effectRibbonRow_,insert,displayed,edited,changes,row)) {
+            say("Bitte gültige XYZ-Zahlen eingeben."); return;
+        }
+        if (changes.obj.empty()) return;
+        const int previous=effectRibbonRow_; effectRibbonRow_=row;
+        if (!patchEffectLayer(std::move(changes))) { effectRibbonRow_=previous; refreshRibbonFields(); }
+    }
+    void applyRibbonBlend(const std::string& blend) {
+        const auto* layer=selectedEffectLayer(); Json changes;
+        if (layer && editor_effect::ribbonBlendPatch(*layer,blend,changes) && !changes.obj.empty())
+            patchEffectLayer(std::move(changes));
+    }
     const Json* selectedTimelineLayer() const {
         const auto& layers = effectSnapshot_.at("definition").at("layers").arr;
         const int row = effectTimelineLayers_->selected.get();
@@ -2729,7 +2892,7 @@ private:
         const auto* layer = selectedEffectLayer();
         const bool particles = layer && layer->at("kind").str == "particles";
         // Only layer types with a currently rendered representation have controls.
-        const bool editable = layer && (particles || layer->at("kind").str == "light");
+        const bool editable = layer && (particles || layer->at("kind").str == "light" || layer->at("ribbon").isObject());
         const auto values = editor_effect::values(layer ? *layer : Json{});
         for (std::size_t i = 0; i < effectFields_.size(); ++i) {
             effectFields_[i]->enabled = editable && (i != 2 || particles);
@@ -2748,6 +2911,8 @@ private:
         refreshCurveFields();
         effectBurstOpen_->visible=effectBurstOpen_->enabled=particles;
         refreshBurstFields();
+        effectRibbonOpen_->visible=effectRibbonOpen_->enabled=layer && editor_effect::hasRibbonControls(*layer);
+        refreshRibbonFields();
         for (auto* control : effectColors_) control->enabled = editable;
         std::string colorText = "Farbe: -";
         if (editable) {
@@ -2781,6 +2946,11 @@ private:
         effectBurstPause_->text=effectPreviewPause_->text.get();
         effectBurstStop_->enabled=preview.open();
         effectBurstSeekTime_->enabled=effectBurstSeek_->enabled=preview.open();
+        effectRibbonPlay_->enabled=effectPreviewStart_->enabled;
+        effectRibbonPause_->enabled=effectPreviewPause_->enabled;
+        effectRibbonPause_->text=effectPreviewPause_->text.get();
+        effectRibbonStop_->enabled=preview.open();
+        effectRibbonSeekTime_->enabled=effectRibbonSeek_->enabled=preview.open();
         effectCurveChart_->playhead=-1.0;
         if (const auto* layer=selectedEffectLayer(); preview.open() && layer &&
             effectCurveTarget_==editor_effect::CurveTarget::LayerTime && editor_effect::curveField(*layer)) {
@@ -6267,7 +6437,7 @@ private:
         if (meshTab_->visible) refreshMeshTab();
         if (soundTab_->visible) refreshSoundTab();
         refreshLogic();
-        if (effectTab_->visible || effectStructureTab_->visible || effectTimelineTab_->visible || effectCurveTab_->visible || effectBurstTab_->visible) refreshEffectTab();
+        if (effectTab_->visible || effectStructureTab_->visible || effectTimelineTab_->visible || effectCurveTab_->visible || effectBurstTab_->visible || effectRibbonTab_->visible) refreshEffectTab();
         Json info; std::string error;
         assets_->items.clear(); assetIds_.clear();
         const auto& world = session_.level().world;
@@ -6512,7 +6682,7 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
                      "       [--effect-cache] [--size WIDTH HEIGHT] [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL]\n"
                      "       [--room N] [--rule N] [--view-click X Y] [--view-orbit DX DY] [--view-pan DX DY] [--view-zoom STEPS]\n"
                      "       [--joint-select first|second|kind|axis|pivot|motor|servo-joint|servo-trigger|servo-phase ROW] [--joint-offset X|Y|Z VALUE] [--servo-value target|speed|effort|rule VALUE] [--spring-value stiffness|damping|equilibrium VALUE] [--break-value force|torque VALUE] [--body-value mass|bounce|friction VALUE]\n"
-                     "       [--effect-asset ID] [--effect-layer ID] [--effect-layer-id ID] [--effect-value intensity|size|rate VALUE] [--effect-time duration|start|end|seek VALUE] [--effect-curve progress|factor|seek VALUE] [--effect-burst seconds|count|seek VALUE] (screenshot only)\n"
+                     "       [--effect-asset ID] [--effect-layer ID] [--effect-layer-id ID] [--effect-value intensity|size|rate VALUE] [--effect-time duration|start|end|seek VALUE] [--effect-curve progress|factor|seek VALUE] [--effect-burst seconds|count|seek VALUE] [--effect-ribbon x|y|z|width|seek VALUE] (screenshot only)\n"
                      "       [--object-click ID] [--gizmo-drag X|Y|Z|Alle AMOUNT] [--gizmo-cancel X|Y|Z|Alle AMOUNT]  OR  --mcp PROJECT_DIR [--effect-cache]\n"
                      "       [--resize-from WINDOW_W WINDOW_H FRAMEBUFFER_W FRAMEBUFFER_H] (repeatable, screenshot only)\n"
                      "Without PROJECT_DIR the start screen creates or opens a project.\n";
@@ -6605,6 +6775,12 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
             const auto found=std::find(names.begin(),names.end(),argv[i+1]);
             if (found==names.end()) return 2;
             clicks.push_back({11,argv[i+2],float(46+int(found-names.begin()))}); i+=2;
+        }
+        else if (arg == "--effect-ribbon" && i+2 < argc) {
+            const std::array<std::string,5> names{"x","y","z","width","seek"};
+            const auto found=std::find(names.begin(),names.end(),argv[i+1]);
+            if (found==names.end()) return 2;
+            clicks.push_back({11,argv[i+2],float(49+int(found-names.begin()))}); i+=2;
         }
         else if(arg=="--object-click" && i+1<argc) clicks.push_back({9,argv[++i]});
         else if(arg=="--joint-select" && i+2<argc) {

@@ -27,7 +27,7 @@ durchscheinende Spur. Der Renderer verdeckt den Pfad hinter opaker Geometrie;
 High verwendet den bestehenden HDR-Transparentpass vor Bloom.
 
 Der Pfad bewegt sich mit dem Effektursprung, speichert aber keine zurückgelegte
-Strecke. Automatische Trail-Historie, grafische Punktliste, Texturen und
+Strecke. Automatische Trail-Historie, Texturen und
 Transparenzsortierung folgen separat. Die Beispielwerte sind frei änderbar.
 Legacy-Trail-Schichten ohne `ribbon` bleiben gültig und unsichtbar.
 
@@ -45,3 +45,25 @@ zeigen das gespeicherte Rezept.
 ![Gespeicherter Pfad im Standard-Player](../images/tutorial/vfx-ribbon-standard.png)
 
 ![Gespeicherter Pfad im High-Player](../images/tutorial/vfx-ribbon-high.png)
+
+
+## Pfadpunkte grafisch bearbeiten (C.5.4)
+
+Wähle die vorhandene Trail-Schicht im Effekte-Reiter und öffne **Pfadpunkte**.
+Eine Trail-Schicht ohne Ribbon kannst du mit „Strahl anlegen“ initialisieren.
+Die Liste zeigt die Punkte in ihrer tatsächlichen Reihenfolge; X und Z sind
+lokale Abstände, Y ist die Höhe relativ zum Effektursprung.
+
+- Punkt auswählen, XYZ ändern, „Punkt übernehmen“ drücken. Nur der ausgewählte Punkt ändert sich.
+- „Punkt einfügen“ fügt die eingegebenen Werte **nach** dem ausgewählten Punkt ein.
+- „Punkt entfernen“ lässt mindestens zwei Punkte stehen. „Pfad leeren“ entfernt das Ribbon ganz.
+- Breite (0,001 bis 10) übernehmen; „Durchscheinend“ bzw. „Leuchtend“ wählen.
+- Vorschau starten, pausieren und zu einer Zeit im Schichtfenster springen.
+- Mit „Effekt zurück“/„Effekt wiederholen“ prüfen und erst danach speichern.
+
+Der GUI-Smoke prüft die gleichen Rezeptdaten und Framebuffer wie der MCP-Smoke.
+Die neuen GUI-Originalaufnahmen werden nach der erfolgreichen CI ergänzt.
+
+Technischer Nachweis: reine GUI-/Test-/Dokumentationsänderung an der bestehenden
+Ribbon-Methode, keine neue technische Methode, keine externen Assets oder
+Abhängigkeiten. Keine rechtliche Freigabe.

@@ -203,6 +203,33 @@ int main() {
         maxBursts.arr.push_back(curveKey(double(index),16));
     burstLayer.obj["bursts"]=maxBursts;
     CHECK(!burstPointPatch(burstLayer,0,true,{"0","16"},{"0.5","16"},patch,row));
-    std::cout << "Effect inspector numeric, palette, time, curve and burst patches: " << (failures ? "failed" : "passed") << '\n';
+    Json ribbonLayer;
+    CHECK(io::parseJson(R"({"kind":"trail","ribbon":{"points":[[-1,0.1234567890123,0],[1,0.5,0]],"width":0.2,"blend":"alpha"}})",ribbonLayer));
+    CHECK(hasRibbonControls(ribbonLayer) && !hasRibbonControls(light));
+    CHECK(ribbonPoints(light).arr.empty() && ribbonPoints(ribbonLayer).arr.size()==2);
+    CHECK(defaultRibbonPatch().at("ribbon").at("points").arr.size()==2);
+    CHECK(ribbonPointPatch(ribbonLayer,0,false,{"-1","0.123456789","0"},{"-1.0","0.123456789","0"},patch,row) && patch.obj.empty());
+    CHECK(ribbonPointPatch(ribbonLayer,0,false,{"-1","0.123456789","0"},{"-2","0.123456789","0"},patch,row) &&
+          patch.at("ribbon").at("points")[0][1].number==ribbonLayer.at("ribbon").at("points")[0][1].number);
+    CHECK(ribbonPointPatch(ribbonLayer,0,true,{"-1","0.123456789","0"},{"0","1.6","0"},patch,row) &&
+          row==1 && patch.at("ribbon").at("points")[1][1].number==1.6 &&
+          patch.at("ribbon").at("points")[2][0].number==1);
+    const auto oldRibbonPatch=io::writeJson(patch);
+    CHECK(!ribbonPointPatch(ribbonLayer,0,false,{"-1","0.123456789","0"},{"bad","1","0"},patch,row) &&
+          io::writeJson(patch)==oldRibbonPatch);
+    CHECK(!removeRibbonPoint(ribbonLayer,0,patch));
+    ribbonLayer.obj["ribbon"]=patch.at("ribbon");
+    CHECK(removeRibbonPoint(ribbonLayer,1,patch) && patch.at("ribbon").at("points").arr.size()==2);
+    CHECK(ribbonWidthPatch(ribbonLayer,"0.2","0.35",patch) && patch.at("ribbon").at("width").number==.35 &&
+          patch.at("ribbon").at("points").arr.size()==3);
+    CHECK(ribbonWidthPatch(ribbonLayer,"0.2","0.20",patch) && patch.obj.empty());
+    CHECK(ribbonBlendPatch(ribbonLayer,"additive",patch) && patch.at("ribbon").at("blend").str=="additive");
+    CHECK(ribbonBlendPatch(ribbonLayer,"alpha",patch) && patch.obj.empty());
+    CHECK(!ribbonBlendPatch(ribbonLayer,"unknown",patch));
+    CHECK(!ribbonPointPatch(light,0,false,{"0","0","0"},{"1","0","0"},patch,row));
+    auto& maxPoints=ribbonLayer.obj["ribbon"].obj["points"].arr;
+    maxPoints.resize(fuhgame::project::EffectRibbon::maxPoints,maxPoints.front());
+    CHECK(!ribbonPointPatch(ribbonLayer,0,true,{"-1","0","0"},{"0","1","0"},patch,row));
+    std::cout << "Effect inspector numeric, palette, time, curve, burst and ribbon patches: " << (failures ? "failed" : "passed") << '\n';
     return failures ? 1 : 0;
 }
