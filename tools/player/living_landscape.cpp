@@ -168,9 +168,9 @@ int SurfaceTextures::facadeNamed(const std::string& name) {
 /// Meadows end gradually: towards every edge (paths, clearings, the end of the planted disc) the tufts
 /// become fewer and lower instead of stopping at a line.
 static void softenEdges(procedural::GrassField& field) {
-    constexpr float cell = 1.5f;
+    static constexpr float cell = 1.5f;
     std::map<std::pair<int, int>, int> count;
-    const auto key = [](const Mat4& m) { return std::pair{int(std::floor(m.m[12] / cell)), int(std::floor(m.m[14] / cell))}; };
+    const auto key = [](const Mat4& m) { return std::pair<int, int>{int(std::floor(m.m[12] / cell)), int(std::floor(m.m[14] / cell))}; };
     std::size_t total = 0;
     for (const auto& layer : field.layers) for (const auto& m : layer.transforms) { ++count[key(m)]; ++total; }
     if (count.empty()) return;
