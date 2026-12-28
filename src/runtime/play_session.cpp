@@ -763,14 +763,14 @@ bool PlaySession::save(SaveGame& output, std::string& error) const {
     return true;
 }
 
-bool PlaySession::load(const SaveGame& save, std::string& error) {
+bool PlaySession::load(const SaveGame& saved, std::string& error) {
     if (!state_) return fail(error, "Not playing");
     if (state_->nativeModules.active()) return fail(error, "Native module save state is not supported yet");
     auto& state = *state_;
-    if (save.projectId != state.projectId || save.levelId != state.levelId)
+    if (saved.projectId != state.projectId || saved.levelId != state.levelId)
         return fail(error, "The save game belongs to another project or level");
-    if (save.levelFingerprint != state.fingerprint)
-        return fail(error, "The level was changed since this game was saved");
+    SaveGame save = saved;
+    fitSaveGame(save, state.objects, state.logic, state.dungeon ? &state.doors : nullptr, state.npcs.states(), game_ ? &*game_ : nullptr);
     auto* motion = state.registry.get<Motion>(state.player);
     if (!motion) return fail(error, "Player entity is gone");
     if (!save.npcs.empty() && !state.npcs.canRestore(save.npcs, error)) return false;
@@ -786,8 +786,14 @@ bool PlaySession::load(const SaveGame& save, std::string& error) {
     if (state.dungeon)
         for (std::size_t d = 0; d < state.doors.count(); ++d) state.doors.setOpen(d, save.doors[d], state.collision);
     physics::CharacterState character = save.player;
+    const Vec3 start = state.playerNode->translation;
     state.playerNode->translation = character.feet; // collision around the saved place first
     if (!streamChunks(error)) return false;
+    if (save.levelFingerprint != state.fingerprint && !controller_.stands(state.collision, character)) {
+        character = {start, 0.f, true}; // something was built where the player stood
+        state.playerNode->translation = start;
+        if (!streamChunks(error)) return false;
+    }
     state.objects.alignPlayer(state.collision, controller_, character);
     motion->verticalVelocity = character.verticalVelocity;
     motion->grounded = character.grounded;

@@ -49,9 +49,10 @@ z. B. die Tests). Jeder Spielstand ist eine lesbare JSON-Datei `<Name>.json`.
 
 ## Gut zu wissen
 
-- Ein Spielstand gehört zu **genau einem Stand des Levels**. Änderst du das Level im Editor,
-  lässt sich ein alter Spielstand nicht mehr laden. Der Editor sagt dann: „The level was changed
-  since this game was saved“.
+- Du kannst das Level weiter ändern, **alte Spielstände laden trotzdem**. Was es nicht mehr gibt,
+  fällt weg, Neues steht wie am Anfang. Ändere aber keine IDs, sonst gilt das Ding als neu.
+- Vor jedem Speichern hebt das Spiel den Stand davor als `<Name>.json.bak` auf. Geht die Datei
+  kaputt, lädt es diese Kopie.
 - Nicht gespeichert werden: gebrochene Verbindungen, Motoren, die du im laufenden Spiel von
   Hand geändert hast, und Klänge.
 - Bei einem Spiel aus mehreren Leveln merkt sich ein Spielstand auch, in welchem Level du bist und

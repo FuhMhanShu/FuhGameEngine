@@ -104,6 +104,9 @@ struct GameState {
     void refresh(const project::GameDefinition& game);
     fuhglgraphics::io::Json snapshot() const;
     bool restore(const fuhglgraphics::io::Json& snapshot, const project::GameDefinition& game, std::string& error);
+    /// A snapshot of an older version of the game: take out variables, timers, items and rules the game no
+    /// longer has. New ones keep their initial values in restore(). Returns how many entries went.
+    static std::size_t fit(fuhglgraphics::io::Json& snapshot, const project::GameDefinition& game);
 };
 
 /// Runtime state of a level's rules. Order inside one tick: the "start" event
@@ -173,6 +176,8 @@ public:
     /// document. The game state is saved separately (GameState::snapshot).
     fuhglgraphics::io::Json snapshot() const;
     bool restore(const fuhglgraphics::io::Json& snapshot, std::string& error);
+    /// Like GameState::fit, for the rules of this level.
+    std::size_t fit(fuhglgraphics::io::Json& snapshot) const;
 
 private:
     struct Event { std::string event, source; };

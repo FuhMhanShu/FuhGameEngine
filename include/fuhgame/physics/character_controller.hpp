@@ -33,6 +33,8 @@ public:
     /// Place on terrain (reject invalid/occupied positions). No arbitrary
     /// spawn penetration recovery; caller must choose a free standing position.
     bool spawn(const CollisionWorld& world, float x, float z, CharacterState& state) const noexcept;
+    /// The character has room at its place and is not below the ground, for example after the level changed.
+    bool stands(const CollisionWorld& world, const CharacterState& state) const noexcept;
     /// Fixed tick; movement is world X/Z in [-1,1] (clamped to unit length).
     /// Jump is a press edge. Invalid input or excessive tick leaves state intact.
     bool step(const CollisionWorld& world, CharacterState& state, fuhgl::math::Vec2 movement,

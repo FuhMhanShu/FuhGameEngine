@@ -138,21 +138,38 @@ Ein Spielstand ist JSON (`"format": "fuhgame-save"`, `formatVersion` 1):
 | `game` (optional) | bei einem Spiel mit `game.json`: `GameState::snapshot()` (Gegenstände, Spielwerte, gemerkte Level, Zustand nativer Module) |
 
 Laden geschieht in einen frisch gestarteten Lauf desselben Levels (`level`; Editor und Player
-starten bzw. öffnen es zuerst): Projekt, Level und
-Fingerprint müssen passen (ein geändertes Level wird mit „The level was changed since this game
-was saved“ abgelehnt), Anzahl und Reihenfolge von Körpern, Zonen, Türen und Figuren müssen
-übereinstimmen. Erst wird alles geprüft, dann übernommen. Kollisionschunks am Speicherort werden
+starten bzw. öffnen es zuerst). Erst wird alles geprüft, dann übernommen.
+
+**Spielstände überstehen Updates.** Hat sich das Level oder `game.json` seit dem Speichern geändert, macht `runtime::fitSaveGame` den Spielstand
+passend, statt ihn abzulehnen:
+
+| Was sich geändert hat | Nach dem Laden |
+| --- | --- |
+| Körper, Zone oder Figur fehlt heute | wird weggelassen |
+| Körper, Zone oder Figur ist neu | steht wie am Anfang des Levels |
+| Reihenfolge im Level | egal, zugeordnet wird über den Namen der Platzierung |
+| Spielwert, Uhr, Regel oder Gegenstand fehlt heute | wird weggelassen |
+| Spielwert, Uhr oder Gegenstand ist neu | Anfangswert |
+| andere Zahl von Dungeon-Türen | alle Türen wie am Anfang |
+| am Ort des Spielers steht jetzt etwas | Startpunkt des Levels |
+
+Der Player meldet dem Spieler „Spielstand aus einer älteren Version übernommen“. Ein umbenannter Eintrag gilt als alter, der fehlt, und neuer, der
+dazukam: IDs also nicht ändern. Native Module prüfen ihren Teil selbst ([Schnittstellen für Spiele](spiel-schnittstellen.md)) und müssen Unbekanntes
+überspringen. Ein ganzes Level darf nicht verschwinden, sein Spielstand lädt dann nicht.
+
+Kollisionschunks am Speicherort werden
 synchron nachgeladen (`StreamedScene::ensure`).
 
-Dateien: `<Ordner>/<slot>.json`, Slot ist eine ID; Schreiben atomar über `.tmp` und Umbenennen;
-Lesen bis 4 MiB. Ordner: `$FUHGAME_SAVE_DIR/<Projekt>`, sonst `$XDG_DATA_HOME` bzw.
+Dateien: `<Ordner>/<slot>.json`, Slot ist eine ID; Schreiben atomar über `.tmp` und Umbenennen.
+Der Stand davor bleibt als `<slot>.json.bak`. Ist die Datei beschädigt, lädt `readSaveGame` diese
+Kopie und setzt `fromBackup`; der Player sagt es dem Spieler. Lesen bis 4 MiB. Ordner: `$FUHGAME_SAVE_DIR/<Projekt>`, sonst `$XDG_DATA_HOME` bzw.
 `~/.local/share/FuhGame/<Projekt>` (Linux), `~/Library/Application Support/FuhGame/<Projekt>`
 (macOS), `%APPDATA%\FuhGame\<Projekt>` (Windows).
 
 Bedienung: Player F5 (Slot `quick`) / F9, Pausenmenü (Esc: Speichern, Laden) und „Weiterspielen“ auf dem Startbild; MCP `game_save`, `game_load`, `game_saves`.
 
-**Nicht gespeichert:** Gelenkbrüche, zur Laufzeit gesetzte Motoren, Klänge. Keine Migration,
-Prüfsumme, Sicherungskopie, Autosave oder Vorschaubild (SAV-2/-3/-6 offen). Generierte Welten
+**Nicht gespeichert:** Gelenkbrüche, zur Laufzeit gesetzte Motoren, Klänge. Keine
+Prüfsumme, kein Autosave, kein Vorschaubild (SAV-3/-6 offen). Generierte Welten
 werden über den Fingerprint des Level-Dokuments gebunden, nicht über `worldHash`.
 
 ## Figuren und Navigation (M6-Grundlage)

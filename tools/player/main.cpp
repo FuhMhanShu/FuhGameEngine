@@ -249,7 +249,7 @@ std::vector<fuhgl::render::LodMesh> lodFrames(const std::vector<fuhgl::render::M
 int runLevel(fuhgame::Application& application, const std::filesystem::path& root, const project::Manifest& manifest,
              const project::LevelDocument& level, const fuhglgraphics::procedural::GeneratedWorld& world,
              const project::LevelDungeonContent& dungeon, bool isDungeon, bool once, const std::string& screenshot, bool& restart,
-             const runtime::SaveGame* pending, bool& loadRequested, bool showTitle, const std::string& menuShot, GameRun& run, const std::vector<EffectPreview>& previews,
+             runtime::SaveGame* pending, bool& loadRequested, bool showTitle, const std::string& menuShot, GameRun& run, const std::vector<EffectPreview>& previews,
              const project::NativeModuleCatalog& moduleCatalog, project::MeshLibrary& meshLibrary, fuhgame::host::HighQuality* high, int benchmarkFrames, const std::string pickTest, int onceTicks, int objectLods) {
     std::string error;
     restart = loadRequested = run.again = false;
@@ -885,7 +885,14 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     }
     const bool saveSupported = !nativeModules.active() || (run.game && nativeModules.savable());
     if (pending && !saveSupported) { std::cerr << "Native module save state is not supported yet\n"; return 1; }
+    const auto fingerprint = runtime::levelFingerprint(level, manifest);
+    std::string loadNotice; ///< shown once the level runs
     if (pending) { // F9: the quick save goes into this fresh run
+        const bool changed = pending->levelFingerprint != fingerprint;
+        const auto fitted = runtime::fitSaveGame(*pending, objects, logic, isDungeon ? &doors : nullptr, npcs.states(), run.game ? &*run.game : nullptr);
+        if (changed || fitted) std::cout << "The save game is from an older version, " << fitted << " things were fitted\n";
+        if (pending->fromBackup) loadNotice = "Der letzte Spielstand war beschädigt, das ist der davor", std::cout << "Loaded the backup of the save game\n";
+        else if (changed) loadNotice = "Spielstand aus einer älteren Version übernommen";
         if ((!pending->npcs.empty() && !npcs.canRestore(pending->npcs, error)) ||
             !runtime::applySaveGame(*pending, objects, collision, logic, isDungeon ? &doors : nullptr, error) ||
             (!pending->npcs.empty() && !npcs.restore(pending->npcs, error))) {
@@ -901,6 +908,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (doors.prop(d) < propNodes.size() && propNodes[doors.prop(d)]) propNodes[doors.prop(d)]->translation = doors.position(d);
         physics::CharacterState character = pending->player;
         if (streaming && !streaming->ensure(character.feet)) { std::cerr << "Chunk streaming failed\n"; return 1; }
+        if (changed && !controller.stands(collision, character)) { // something was built where the player stood
+            character = {playerNode.translation, 0.f, true};
+            if (streaming && !streaming->ensure(character.feet)) { std::cerr << "Chunk streaming failed\n"; return 1; }
+        }
         objects.alignPlayer(collision, controller, character);
         playerNode.translation = character.feet;
         *registry.get<Motion>(player) = Motion{character.verticalVelocity, character.grounded};
@@ -947,7 +958,6 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         effects.clear();
         if (!startPreviews()) return 1;
     }
-    const auto fingerprint = runtime::levelFingerprint(level, manifest);
 
     entity::SystemSchedule systems;
     gameplay::ThirdPersonCamera camera;
@@ -959,6 +969,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     int itemKey = 0; ///< use key 1 .. 9 pressed since the last tick
     struct ZoneMessage { std::uint64_t tick; std::string text; };
     std::vector<ZoneMessage> zoneMessages; ///< trigger zone messages, shown on the HUD for 4 s
+    if (!loadNotice.empty()) zoneMessages.push_back({ticks, loadNotice});
     // Start screen and pause menu (Esc). While one is open the game stands still.
     runtime::PlayMenu menu;
     const auto saveFolder = runtime::saveGameDirectory(manifest.projectId);
@@ -3289,9 +3300,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
                 std::cout << "The quick save belongs to an unknown level: " << save.levelId << '\n';
             else {
                 if (save.levelId != current->level.id) *current = std::move(target);
-                if (save.levelFingerprint != runtime::levelFingerprint(current->level, manifest))
-                    std::cout << "The quick save belongs to an older version of this level\n";
-                else if (hasGame && !save.game.isObject())
+                if (hasGame && !save.game.isObject())
                     std::cout << "The quick save has no game state (items, game variables)\n";
                 else pending = std::move(save);
             }

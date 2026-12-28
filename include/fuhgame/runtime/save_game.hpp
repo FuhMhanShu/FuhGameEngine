@@ -4,8 +4,8 @@
 /// @brief Save games of a play run (M9 basis): the player, the dynamic bodies,
 /// trigger zones, dungeon doors, NPCs, the rule state (variables, timers, hidden
 /// things, outcome) and the state of the whole game (items, game variables) as a
-/// versioned JSON file. `levelId` names the level the game was in. A save belongs to one level as it
-/// was when saved (`levelFingerprint`); loading it into a changed level is refused.
+/// versioned JSON file. `levelId` names the level the game was in. `levelFingerprint` tells whether the
+/// level has changed since; fitSaveGame() then makes the save fit, so updates never cost a player the game.
 /// Not saved: joint fractures and motors set by hand at run time, sounds.
 
 #include <fuhgame/project/level.hpp>
@@ -37,6 +37,7 @@ struct SaveGame {
     /// GameState::snapshot() of a game with game.json (items, game variables);
     /// null when the project has none ("game", only written when set).
     fuhglgraphics::io::Json game;
+    bool fromBackup = false;                 ///< readSaveGame: the file was damaged, this is the save before it
 };
 
 /// Short hex hash of the encoded level document; changes with every edit.
@@ -50,6 +51,13 @@ SaveGame captureSaveGame(const PlayObjects& objects, const GameLogic& logic, con
 bool applySaveGame(const SaveGame& save, PlayObjects& objects, physics::CollisionWorld& world, GameLogic& logic,
                    DungeonDoors* doors, std::string& error);
 
+/// Make a save of an older version of the level or game fit the freshly started one: things that are gone
+/// are left out, new ones stay as they start, everything is put in today's order. Call it before
+/// applySaveGame, NpcAgents::restore and GameState::restore. `npcs` are the states of the fresh run,
+/// `game` and `doors` may be null. Returns how many things were gone or new; 0 = nothing was changed.
+std::size_t fitSaveGame(SaveGame& save, const PlayObjects& objects, const GameLogic& logic, const DungeonDoors* doors,
+                        const std::vector<NpcState>& npcs, const project::GameDefinition* game);
+
 fuhglgraphics::io::Json saveGameJson(const SaveGame& save);
 bool parseSaveGame(const fuhglgraphics::io::Json& value, SaveGame& output, std::string& error);
 
@@ -62,7 +70,8 @@ struct SoundSettings { int music = 7, sounds = 10; };
 SoundSettings loadSoundSettings(const std::filesystem::path& folder);
 bool saveSoundSettings(const std::filesystem::path& folder, const SoundSettings& settings);
 
-/// Slot names are IDs (a-z, 0-9, - _ .); the file is <slot>.json in the folder.
+/// Slot names are IDs (a-z, 0-9, - _ .); the file is <slot>.json in the folder. Writing keeps the save
+/// before it as <slot>.json.bak, reading falls back to that when <slot>.json is damaged (`fromBackup`).
 bool writeSaveGame(const std::filesystem::path& folder, const std::string& slot, const SaveGame& save, std::string& error);
 bool readSaveGame(const std::filesystem::path& folder, const std::string& slot, SaveGame& save, std::string& error);
 /// Slots in the folder, sorted.
