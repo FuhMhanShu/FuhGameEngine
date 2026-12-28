@@ -4,6 +4,7 @@
 #include <fuhgl/gl/info.hpp>
 #include <fuhgl/gl/state.hpp>
 #include <fuhglgraphics/render/atmosphere.hpp>
+#include <fuhglgraphics/procedural/detail_materials.hpp>
 
 #include <fuhglgraphics/scene/effects.hpp>
 
@@ -43,6 +44,8 @@ bool HighQuality::create(int width, int height, float comic, std::string& error)
     renderer_.setWetSurface(0, WetSurface::porous());
     renderer_.setWetSurface(SurfaceTextures::streetId, WetSurface::sealed());
     renderer_.setWetSurface(SurfaceTextures::facadeId, {0.2f, 0.25f, 0.f});
+    // The shared grid must match the atlas baked by the graphics library.
+    renderer_.detailAtlasGrid = fuhglgraphics::procedural::kDetailGrid;
     renderer_.detailAtlasMaterialId = SurfaceTextures::detailId;
     renderer_.detailAtlasMaterialLast = SurfaceTextures::figureDetailId;
     renderer_.comicFigureFirst = SurfaceTextures::figureDetailId;
