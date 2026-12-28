@@ -77,8 +77,14 @@ Relief darüber. UVs sind nicht nötig, ein Modell bleibt ein Zeichenaufruf:
 model.materials = {{{0.33f, 0.21f, 0.11f}, "bark"}, {{0.66f, 0.54f, 0.33f}, "thatch"}, {{0.24f, 0.25f, 0.28f}, "iron"}};
 ```
 
-Es gibt `planks`, `timber`, `bark`, `thatch`, `hay`, `rock`, `iron`, `cloth`, `skin`, `leaves`, `soil`, `masonry`, `rags` (zerschlissene Kleidung), `decay` (tote Haut mit Adern und Wunden), `glow` und `plain`. `glow` leuchtet selbst (Augen, Glut, Kristalle), nachts stärker, wirft aber kein Licht: Dafür gibt es `ModelMesh::lamp`.
-Jede Fläche nimmt die ähnlichste Farbe, Helligkeit zählt wenig. Damit reichen einfache Körper (`MeshBuilder`): In
+Es gibt `planks`, `timber`, `bark`, `thatch`, `hay`, `rock`, `iron`, `cloth`, `skin`, `leaves`, `soil`, `masonry`, `rags` (zerschlissene Kleidung), `decay` (tote Haut mit Adern und Wunden), `leather`, `fur`, `wool`, `feathers`, `scales`, `horn`, `brass`, `glow` und `plain`. `glow` leuchtet selbst (Augen, Glut, Kristalle), nachts stärker, wirft aber kein Licht: Dafür gibt es `ModelMesh::lamp`.
+Jede Fläche nimmt die ähnlichste Farbe, Helligkeit zählt wenig. Bei Animationsbildern mit gemeinsamer
+Topologie bleibt die Projektion an der Oberfläche befestigt. Bei neu erzeugten Netzen projiziert die
+Grafikbibliothek jedes Bild separat; dabei kann die Textur etwas wandern. Der High-Player verwendet die
+Rastergröße der Bibliothek (5 × 5 statt 4 × 4); Standard bleibt unverändert. Die RGB-Farbzuordnung
+benötigt keine zusätzlichen Dreiecke, kann aber Vertexkopien an UV-Grenzen erzeugen.
+Das bestehende PBR-Modell gibt Eisen und den neuen Materialien passende Rauheit/Metallwerte.
+Der Atlas ist bei unveränderter Zellauflösung 56,25 % größer; GPU-Bildqualität und Last sind noch abzunehmen. Damit reichen einfache Körper (`MeshBuilder`): In
 FuhTowerDefense hat der Turm 604 statt 6.292 Dreiecke, die Truhe 556 statt 7.128. Was sich gegen den Himmel abhebt, braucht
 weiter echte Form. Boden, Feldwege, Ackerreihen und Fachwerkbalken einer Landschaft bekommen ihr Relief von selbst.
 Technik: [Relief materials](https://github.com/FuhMhanShu/FuhGlGraphics/blob/main/docs/concepts/relief-materials.md).
