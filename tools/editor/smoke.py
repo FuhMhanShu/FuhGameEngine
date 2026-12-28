@@ -750,6 +750,60 @@ assert (burst_project / "levels/workshop.json").read_bytes() == vfx_authored
 assert (vfx_project / "effects/embers.vfx.json").read_bytes() == burst_original
 print("VFX spawn bursts: zero rate, quiet/burst/replay viewport, history and stored Player pixels passed")
 
+# C.4.2: native burst list edits for both insertion and existing rows.
+# The same deterministic preview and Player recipe are used; no console
+# command writes the bursts themselves in this test.
+burst_ui_project = destination / "vfx-burst-ui-demo"
+if burst_ui_project.exists():
+    shutil.rmtree(burst_ui_project)
+shutil.copytree(vfx_project, burst_ui_project)
+burst_ui_recipe = burst_ui_project / "effects/embers.vfx.json"
+burst_ui_original = burst_ui_recipe.read_bytes()
+burst_ui_manifest = (burst_ui_project / "project.json").read_bytes()
+burst_ui_setup = ['effect_open {"asset":"embers"}',
+                  'effect_patch_layer {"layer":"sparks","changes":{"emissionCurve":[[0,0],[1,0]]}}']
+burst_ui_page = ["--click", "Effekte", "--effect-layer", "sparks", "--click", "Spawn-Bursts"]
+burst_ui_edits = [
+    "--effect-burst", "seconds", "0.5", "--effect-burst", "count", "160", "--click", "Stoß hinzufügen",
+    "--effect-burst", "seconds", "2", "--click", "Stoß hinzufügen",
+    "--effect-burst", "seconds", "0.5", "--click", "Stoß übernehmen", # duplicate rejected
+    "--effect-burst", "count", "2.5", "--click", "Stoß übernehmen", # fraction rejected
+    "--click", "Voriger Stoß", "--effect-burst", "count", "128", "--click", "Stoß übernehmen",
+    "--click", "Effekt zurück", "--click", "Effekt wiederholen", "--click", "Effekt zurück",
+    "--click", "Nächster Stoß", "--click", "Stoß entfernen", "--click", "Effekt zurück",
+    "--click", "Nächster Stoß"]  # second row selected again after undo
+burst_ui_preview = ["--click", "Vorschau starten", "--click", "Vorschau Pause"]
+burst_ui_particle_only = burst_ui_setup + ['effect_remove_layer {"layer":"glow"}']
+burst_ui_quiet = capture("vfx-burst-ui-quiet", burst_ui_particle_only,
+    burst_ui_page + burst_ui_edits + burst_ui_preview +
+    ["--effect-burst", "seek", "0.25", "--click", "Springen (s)"],
+    expect=("ERROR effect_patch_layer", "OK effect_preview_seek"),
+    folder=burst_ui_project, size=(1120,1000), minimum_shades=8)
+burst_ui_peak = capture("vfx-burst-ui-peak", burst_ui_particle_only,
+    burst_ui_page + burst_ui_edits + burst_ui_preview +
+    ["--effect-burst", "seek", "0.75", "--click", "Springen (s)"],
+    expect=("ERROR effect_patch_layer", "OK effect_preview_seek"),
+    folder=burst_ui_project, size=(1120,1000))
+assert len(burst_ui_quiet) == len(burst_ui_peak) and sum(a != b for a,b in zip(burst_ui_quiet,burst_ui_peak)) > 300
+assert burst_ui_peak == burst_peak, "Native burst edits did not match the existing MCP recipe preview"
+assert burst_ui_recipe.read_bytes() == burst_ui_original
+capture("vfx-burst-ui-save", burst_ui_setup,
+    burst_ui_page + burst_ui_edits + ["--click", "Effekt speichern"],
+    expect=("ERROR effect_patch_layer","OK effect_save"), folder=burst_ui_project, size=(1120,1000))
+assert json.loads(burst_ui_recipe.read_bytes()) == expected_burst, "Burst UI changed unrelated recipe fields"
+capture("vfx-burst-ui-reopen", ['effect_open {"asset":"embers"}'], burst_ui_page,
+    folder=burst_ui_project, size=(1120,1000))
+assert json.loads(burst_ui_recipe.read_bytes()) == expected_burst
+burst_ui_pixels, burst_ui_log = capture_player("vfx-burst-ui-player",
+    ["--ticks","60","--effect-replay","--effect","embers","-1.6","0.55","-5","--effect","magic","1.6","0.55","-5"],
+    burst_ui_project)
+assert "VFX: 2 particle systems, 2 transient lights, 0 failed systems" in burst_ui_log
+assert burst_ui_pixels == burst_pixels, "Saved GUI and MCP burst recipes did not produce identical Player pixels"
+assert (burst_ui_project / "project.json").read_bytes() == burst_ui_manifest
+assert (burst_ui_project / "levels/workshop.json").read_bytes() == vfx_authored
+assert (vfx_project / "effects/embers.vfx.json").read_bytes() == burst_ui_original
+print("VFX native burst list: insertion, edit, invalid count, removal, history, save/reopen and matching Player pixels passed")
+
 vfx_specialized = capture("vfx-emitter-editor",
                           ['game_play',
                            'game_effect_start {"asset":"campfire","position":[-1.6,0.55,-5]}',

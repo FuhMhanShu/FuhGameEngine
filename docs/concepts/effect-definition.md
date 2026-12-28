@@ -544,6 +544,9 @@ ist auf 4096 begrenzt; Graphics kombiniert sie über
 `ParticleSystem::update(dt,burstCount)` mit der bisherigen kontinuierlichen
 Rate und verwirft/recycelt bei vollem Puffer nach der bestehenden Policy.
 Keine zusätzlichen Puffer, keine neue Runtime, keine Gameplay-Auswirkung.
-Die grafische Burst-Bearbeitung folgt; derzeit über denselben validierten
-Rezept-Patch mit Historie, Vorschau und explizitem Speichern.
+C.4.2 ergänzt eine native Liste für die gewählte Partikelschicht, mit
+Sekunden-/Anzahlfeldern, Einfügen in Zeitreihenfolge, Ändern und Entfernen.
+Die GUI sendet ausschließlich den bestehenden validierten Rezept-Patch,
+bewahrt unveränderte genaue Zahlen und nutzt Historie, Vorschau und Save.
+Die normale Rate bleibt unabhängig.
 Siehe [Tutorial 45](../tutorials/45-spawn-bursts.md).
