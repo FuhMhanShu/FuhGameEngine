@@ -51,6 +51,23 @@ Der Unit-Test prüft Grenzwerte, JSON-/Dateiroundtrip und Historie, die
 gemeinsame Laufzeit prüft Nullzeit, Intervalle, Loop und Replay. Der
 Renderer-Smoke prüft echte Farb-/Tiefenpixel bei Rate null; der Editor-Smoke
 vergleicht ruhige Phase, Burst, Rücksprung und gespeicherten Player.
-Die Originalaufnahmen werden nach erfolgreicher Code-CI ergänzt.
+Die folgenden Originalaufnahmen stammen aus dem erfolgreichen
+[PR-CI-Lauf 52192068015](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/52192068015)
+(Artifact `editor-screenshots`). Die PNGs sind pixelgleich mit den
+jeweiligen echten PPM-Framebuffern. Zwischen ruhiger Phase und Burst
+ändern sich 15.050 Farbkanalbytes im 3D-Viewport. Der Rücksprung auf
+dieselbe Vorschauzeit liefert ein byteidentisches PNG.
+
+**0,25 Sekunden: noch keine Stoßgeburten.**
+
+![Ruhende Vorschau ohne Partikel](../images/tutorial/vfx-burst-quiet.png)
+
+**0,75 Sekunden: der erste Burst ist sichtbar.**
+
+![Funkenstoß in der neutralen Vorschau](../images/tutorial/vfx-burst-peak.png)
+
+**Player: gespeichertes Rezept, unabhängiger zweiter Effekt.**
+
+![Gespeicherter Burst im Player](../images/tutorial/vfx-burst-player.png)
 
 **Zurück:** [Alle Tutorials](../README.md) · [Partikelfarbe (Tutorial 44)](44-partikelfarbe.md)
