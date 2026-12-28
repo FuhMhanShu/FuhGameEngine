@@ -111,13 +111,14 @@ public:
     bool canEditStructure() const noexcept { return iterationDepth_ == 0; }
 
     /// Add a component exactly once. Duplicate, stale or query-time insertion
-    /// returns nullptr. Types must support noexcept moves for swap-removal and
-    /// contiguous relocation; resource-owning move-only components are supported.
+    /// returns nullptr. Types must support noexcept move assignment for swap-removal.
+    /// Move construction may throw: std::map and std::set allocate there on MSVC. Resource-owning move-only
+    /// components are supported.
     template<class T, class... Args> T* emplace(Entity entity, Args&&... args) {
         static_assert(std::is_same_v<T, std::decay_t<T>> && !std::is_same_v<T, bool>,
                       "Use an unqualified component type (wrap bool in a struct)");
-        static_assert(std::is_nothrow_move_constructible_v<T> && std::is_nothrow_move_assignable_v<T> &&
-                      std::is_nothrow_destructible_v<T>, "Components need noexcept move/destruction");
+        static_assert(std::is_move_constructible_v<T> && std::is_nothrow_move_assignable_v<T> &&
+                      std::is_nothrow_destructible_v<T>, "Components need noexcept move assignment and destruction");
         if (!canEditStructure() || !alive(entity)) return nullptr;
         const IterationGuard guard(*this);
         auto* pool = findPool<T>();

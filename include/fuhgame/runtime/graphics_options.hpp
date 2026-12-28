@@ -39,5 +39,8 @@ bool saveGraphics(const std::filesystem::path& folder, bool high, const Graphics
 /// both, kept in the same file; changeGraphics("all=...") leaves it alone.
 GraphicsOption simpleGraphics(bool on);
 bool wantsSimpleGraphics(const std::filesystem::path& folder);
+/// The whole screen instead of a window, kept in the same way.
+GraphicsOption fullscreenOption(bool on);
+bool wantsFullscreen(const std::filesystem::path& folder);
 
 } // namespace fuhgame::runtime

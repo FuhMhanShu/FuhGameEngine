@@ -47,6 +47,10 @@ int main() {
     high.push_back(simpleGraphics(true));
     check(changeGraphics(high, "all=off", error) && isOn(high, "simple"), "all= leaves the renderer alone");
     check(saveGraphics(folder, true, high) && wantsSimpleGraphics(folder), "one choice for both renderers");
+    check(!wantsFullscreen(folder), "a window until the player chooses");
+    high.push_back(fullscreenOption(true));
+    check(changeGraphics(high, "all=off", error) && isOn(high, "fullscreen") && saveGraphics(folder, true, high) && wantsFullscreen(folder) &&
+          wantsSimpleGraphics(folder), "fullscreen is one choice for both renderers too");
     std::filesystem::remove_all(folder);
 
     PlayMenu menu;

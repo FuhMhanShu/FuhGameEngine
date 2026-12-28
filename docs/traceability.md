@@ -193,3 +193,5 @@ Welt aus Abschnitten (`TravelRequest::near`, `PrepareLevel`, `HudLoading::quiet`
 Alte Wege, Brücken, Wildblumen (`landscape.roadWear`, `landscape.flowers`): `src/project/level_world.cpp`, `tools/player/town_look.cpp`, `tools/player/living_landscape.cpp`, nachgewiesen in Bildern; Erzeugung in FuhGlGraphics (`test_procedural_roadgen`).
 
 Spielstände überstehen Updates (SAV-2, SAV-3 Teil; `fitSaveGame`, `GameState::fit`, `GameLogic::fit`, `CharacterController::stands`, `SaveGame::fromBackup`): `src/runtime/save_game.cpp`, `src/runtime/game_logic.cpp`, `src/runtime/play_session.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/game_world_test.cpp` ([Spielstände](concepts/game-logic.md#spielstände-runtimesavegame)).
+
+Vollbild (`runtime::fullscreenOption`, `wantsFullscreen`, F11): `src/runtime/graphics_options.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/graphics_options_test.cpp` und im echten Fenster (X11 mit Fenstermanager).
