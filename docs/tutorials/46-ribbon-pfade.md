@@ -62,7 +62,17 @@ lokale Abstände, Y ist die Höhe relativ zum Effektursprung.
 - Mit „Effekt zurück“/„Effekt wiederholen“ prüfen und erst danach speichern.
 
 Der GUI-Smoke prüft die gleichen Rezeptdaten und Framebuffer wie der MCP-Smoke.
-Die neuen GUI-Originalaufnahmen werden nach der erfolgreichen CI ergänzt.
+Die folgenden Originalaufnahmen stammen aus dem
+[CI-Lauf zu PR #216](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/52353142240).
+Die PNGs sind pixelgleich mit den jeweiligen PPM-Framebuffern.
+Der GUI-Viewport bei 0,25 s und 1 s sowie beide Player-Bilder stimmen
+pixelgenau mit den entsprechenden MCP-Aufnahmen überein.
+
+![Grafische Pfadpunktliste mit sichtbarem Strahl](../images/tutorial/vfx-ribbon-ui-peak.png)
+
+![Grafisch bearbeiteter Strahl im Standard-Player](../images/tutorial/vfx-ribbon-ui-standard.png)
+
+![Grafisch bearbeiteter Strahl im High-Player](../images/tutorial/vfx-ribbon-ui-high.png)
 
 Technischer Nachweis: reine GUI-/Test-/Dokumentationsänderung an der bestehenden
 Ribbon-Methode, keine neue technische Methode, keine externen Assets oder
