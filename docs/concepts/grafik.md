@@ -11,6 +11,7 @@ dem Menü zu sehen. Die Wahl steht in `graphics.cfg` neben den Spielständen, ge
 | Dunst in der Ferne und in Senken | `haze` |
 | Licht und Farbe: Himmelslicht von oben, warmes Licht vom Boden, Kontrast, Sättigung | `light` |
 | Partikel statt einfacher Modelle bei [Einschlägen](effect-definition.md#effekte-für-einschläge) | `particles` |
+| Kantenglättung mit vier Proben je Pixel, ab Werk aus | `smoothing` |
 | Automatisch anpassen | `automatic` |
 
 | Bild „high“ (`--quality high`, ab OpenGL 3.3) | Name |
@@ -18,6 +19,7 @@ dem Menü zu sehen. Die Wahl steht in `graphics.cfg` neben den Spielständen, ge
 | Schatten der Sonne, samt feinen Kontaktschatten | `shadows` |
 | Schatten der nächsten Lampen | `lampshadows` |
 | Umgebungsschatten in Ecken und Fugen | `occlusion` |
+| [Indirektes Licht](#indirektes-licht-voxel-gi), ab Werk aus, nur auf fähigen Karten | `bounce` |
 | Lichtschein um helle Stellen | `glow` |
 | Sonnenstrahlen und Linsenreflexe | `rays` |
 | Dunst und Stimmung ([`mood`](levels.md#landschaft-pflanzen-wind-tiere-epoche)) | `mood` |
@@ -31,7 +33,7 @@ dem Menü zu sehen. Die Wahl steht in `graphics.cfg` neben den Spielständen, ge
 zeichnet die Schatten erst seltener und gröber, lässt sie dann weg, zuletzt die Wolken; die Grenze liegt bei etwa 28 Bildern je Sekunde. Wer es ausschaltet,
 bekommt genau, was er gewählt hat.
 
-**Auflösung** (`resolution`, beide Bilder): `auto`, `100`, `85`, `75`, `65` oder `50` Prozent des Fensters; das Menü nennt dazu die Pixel. Menü und
+**Auflösung** (`resolution`, beide Bilder): `auto`, `150`, `125`, `100`, `85`, `75`, `65` oder `50` Prozent des Fensters; das Menü nennt dazu die Pixel. Menü und
 Anzeigen bleiben immer scharf. Mit einem festen Wert zeichnet auch die Sparautomatik nicht gröber. Auf `auto` begrenzt der Player die Pixel selbst,
 geht aber nie unter 0,92 Millionen (etwa 1280 x 720), damit Figuren auf einem Retina-Bildschirm erkennbar bleiben.
 
@@ -62,6 +64,26 @@ in Adorf rund ein Fünftel der Rechenzeit. Gilt ab dem nächsten Ort, dem nächs
 
 Gemessen im Container (Software-Grafik als OpenGL 3.1, 960x540, Median): schlicht 55 ms, alles ohne Schatten 60 ms, alles 84 ms. Das sind nur
 Verhältnisse; Werte vom Raspberry Pi 5 fehlen noch.
+
+## Kantenglättung
+
+| Bild | Verfahren | Kosten |
+| --- | --- | --- |
+| „high“ | `smoothing`: zeitliche Glättung (TAA), ab Werk an | gering |
+| „standard“ | `smoothing`: vier Proben je Pixel (MSAA), ab Werk aus | in Software etwa das Doppelte (245 gegen 497 ms je Bild). Auf dem Raspberry Pi 5 noch nicht gemessen |
+| beide | `resolution=125` oder `150`: mehr Pixel zeichnen als zeigen (Superabtastung, das klassische FSAA) | das 1,6- bis 2,3-Fache an Pixeln, nur für starke Karten |
+
+## Indirektes Licht (Voxel-GI)
+
+Wände und Boden werfen Licht zurück: Mauern im Schatten einer Fackel bekommen warmes Licht statt eines gleichmäßigen Grautons. Der Player nutzt dafür
+Voxel Cone Tracing aus FuhGlGraphics (`Effect::VoxelGi`): ein Gitter von 128³ Zellen um den Blickpunkt, 40 bis 160 m breit je nach Kameraabstand.
+
+- **Voraussetzung:** Bild „high“, OpenGL 4.3 und mehr als 30 Texturen je Shader (`HighQuality::bouncePossible`). Sonst fehlt der Schalter im Menü. Auf dem Raspberry
+  Pi (OpenGL 3.1) und auf macOS (höchstens 4.1) gibt es ihn deshalb nicht, dort kostet er auch nichts.
+- **Ab Werk aus**, weil er auf keiner echten Grafikkarte gemessen ist. In Software braucht ein Bild der Gruft knapp das Vierfache (158 gegen 593 ms bei 480 x 270).
+- **Automatisch anpassen** schaltet ihn bei der ersten Sparstufe ab.
+- Die Stärke ist sechsmal so hoch wie in der Natur: Alter Stein und Erde werfen nur 13 bis 15 % zurück, das sähe niemand.
+- Am meisten bringt er unter der Erde. Über einer Stadt am Tag ist der Unterschied klein.
 
 ## Vollbild
 

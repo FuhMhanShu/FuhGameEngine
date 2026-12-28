@@ -15,7 +15,7 @@ int main() {
     for (const bool high : {false, true}) {
         const auto options = graphicsOptions(high);
         std::set<std::string> ids;
-        for (const auto& option : options) { ids.insert(option.id); check(option.on && !option.label.empty(), "everything on at first"); }
+        for (const auto& option : options) { ids.insert(option.id); check(option.on == !(option.id == "bounce" || (!high && option.id == "smoothing")) && !option.label.empty(), "on at first, but for the two dearest"); }
         check(ids.size() == options.size() && ids.count("shadows") && ids.count("particles") && ids.count("automatic"), "each id once");
     }
     auto options = graphicsOptions(false);
@@ -68,14 +68,18 @@ int main() {
     menu.openGraphicsPage();
     menu.move(-1);
     check(menu.activate() == MenuAction::None && !menu.onGraphicsPage(), "so does the last item");
-    menu.setGraphics(graphicsOptions(true));
+    auto most = graphicsOptions(true);
+    most.push_back(simpleGraphics(false));
+    most.push_back(fullscreenOption(false));
+    menu.setGraphics(most);
     menu.openTitle("Spiel", false, {"Karte: jemand"});
     menu.openGraphicsPage();
     check(menu.credits().empty(), "no credits on the page");
     for (const auto [w, h] : {std::pair{960, 540}, {1280, 720}, {640, 360}}) {
         const auto rects = menuItemRects(menu, w, h, std::max(1.f, float(h) / 540.f));
         bool fits = rects.size() == menu.items().size() && rects.back().y + rects.back().h < float(h);
-        for (std::size_t i = 1; i < rects.size(); ++i) fits = fits && rects[i].y >= rects[i - 1].y + rects[i - 1].h;
+        for (std::size_t i = 1; i < rects.size(); ++i) 
+            for (std::size_t k = 0; k < i; ++k) fits = fits && (rects[i].y >= rects[k].y + rects[k].h || rects[k].y >= rects[i].y + rects[i].h || std::abs(rects[i].x - rects[k].x) >= rects[k].w);
         check(fits || h < 540, "all switches fit");
     }
     menu.close();
@@ -84,6 +88,8 @@ int main() {
     auto sharp = graphicsOptions(true);
     check(resolutionShare(sharp) == 0.f, "automatic at first");
     check(changeGraphics(sharp, "resolution=75", error) && std::abs(resolutionShare(sharp) - 0.75f) < 1e-5f, "a share of the window");
+    check(changeGraphics(sharp, "resolution=150", error) && resolutionShare(sharp) == 1.5f, "more pixels than the window");
+    check(changeGraphics(sharp, "resolution=75", error), "and back");
     check(!changeGraphics(sharp, "resolution=33", error) && std::abs(resolutionShare(sharp) - 0.75f) < 1e-5f, "only what is offered");
     check(saveGraphics(folder, true, sharp), "saved");
     auto later = graphicsOptions(true);
