@@ -283,4 +283,9 @@ bool hudPlaceOf(const GameHud& hud, const GameHudLayout& layout, const std::stri
 bool hudCovers(const GameHud& hud, const GameHudLayout& layout, float x, float y);
 const HudButton* hudButton(const GameHud& hud, const std::string& id);
 
+/// What stands on the picture of a key: a game writes the key it asks for ("N"), the player may have chosen another or hold a
+/// controller. Set by runtime::KeyMap::announce(); unknown keys show themselves. Main thread only.
+void setShownKey(const std::string& key, const std::string& shown);
+const std::string& shownKey(const std::string& key);
+
 } // namespace fuhgame::hud

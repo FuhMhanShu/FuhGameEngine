@@ -205,4 +205,6 @@ Indirektes Licht (`bounce`, `HighQuality::bouncePossible`, `drawnBySoftware`): `
 
 Texte in mehreren Sprachen (HUD-3): `runtime::text`, `runtime::loadTexts` in `src/runtime/texts.cpp`, Menüpunkt „Sprache“ in `src/runtime/play_menu.cpp`, `--language` im Player, nachgewiesen in `tests/texts_test.cpp`. Offen: weitere Schriften, Editor. Schutzrechte: nicht prüfpflichtig, Nachschlagen von Texten in einer Tabelle ist ein Grundverfahren; keine fremden Bestandteile.
 
-Freie Tasten (HUD-2, Teil): `runtime::KeyMap` in `src/runtime/key_map.cpp`, `controls` in `src/project/game_definition.cpp`, Seite „Steuerung“ in `src/runtime/play_menu.cpp`, nachgewiesen in `tests/key_map_test.cpp`. Offen: Gamepad. Schutzrechte: nicht prüfpflichtig, Zuordnungstabelle ohne eigenes Verfahren; keine fremden Bestandteile.
+Freie Tasten (HUD-2, Teil): `runtime::KeyMap` in `src/runtime/key_map.cpp`, `controls` in `src/project/game_definition.cpp`, Seite „Steuerung“ in `src/runtime/play_menu.cpp`, nachgewiesen in `tests/key_map_test.cpp`. Schutzrechte: nicht prüfpflichtig, Zuordnungstabelle ohne eigenes Verfahren; keine fremden Bestandteile.
+
+Gamepad (HUD-2, Teil): `runtime::PadPilot` in `src/runtime/pad_pilot.cpp`, `pad` in `src/project/game_definition.cpp`, `fuhgl::Gamepads` (FuhGLCore F59), nachgewiesen in `tests/pad_pilot_test.cpp` und im Player mit `--pick pad:…`. Offen: Probe mit echten Controllern. Schutzrechte: nicht prüfpflichtig, übliche Belegung von Sticks und Knöpfen ohne eigenes Verfahren; keine fremden Bestandteile.

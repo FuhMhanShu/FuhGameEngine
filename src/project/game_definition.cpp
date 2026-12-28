@@ -100,6 +100,7 @@ Json gameDefinitionJson(const GameDefinition& game) {
             auto entry = objectValue();
             entry.obj["key"] = stringValue(control.key);
             entry.obj["title"] = stringValue(control.title);
+            if (!control.pad.empty()) entry.obj["pad"] = stringValue(control.pad);
             controls.arr.push_back(std::move(entry));
         }
         out.obj["controls"] = std::move(controls);
@@ -155,11 +156,13 @@ bool parseGameDefinition(const Json& value, GameDefinition& output, std::string&
         const auto& controls = value.at("controls");
         if (!controls.isArray() || controls.arr.size() > GameDefinition::maxControls) return fail(error, "Game document: controls must be a list of at most 32");
         for (const auto& entry : controls.arr) {
-            if (!known(entry, {"key", "title"}, "Control", error)) return false;
+            if (!known(entry, {"key", "title", "pad"}, "Control", error)) return false;
             if (!entry.contains("key") || !entry.at("key").isString() || !entry.contains("title") || !entry.at("title").isString() || !validText(entry.at("title").str, 60))
                 return fail(error, "Control: key and title are needed");
             for (const auto& other : game.controls) if (other.key == entry.at("key").str) return fail(error, "Control: key " + other.key + " is there twice");
-            game.controls.push_back({entry.at("key").str, entry.at("title").str});
+            const std::string pad = entry.contains("pad") ? entry.at("pad").str : "";
+            if (!pad.empty()) for (const auto& other : game.controls) if (other.pad == pad) return fail(error, "Control: button " + pad + " is there twice");
+            game.controls.push_back({entry.at("key").str, entry.at("title").str, pad});
         }
     }
     if (value.contains("items")) {
