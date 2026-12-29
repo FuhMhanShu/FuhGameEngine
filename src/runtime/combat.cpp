@@ -48,11 +48,11 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
     std::vector<Defeated> defeated; // no structural edits during each()
     std::vector<Hurt> hurt;
     std::vector<std::pair<Vec3, Attacker>> bursts;
-    const auto hit = [&](const NpcAgents::Agent& agent, const Attacker& by, Vec3 push = {}) {
+    const auto hit = [&](const NpcAgents::Agent& agent, const Attacker& by, Vec3 push = {}, bool critical = false) {
         const std::string name = agent.placement;
         if (push.x != 0.f || push.z != 0.f) npcs.shove(name, push);
         if (by.slow > 0.f) npcs.slow(name, by.slow, by.slowSeconds);
-        if (npcs.damage(name, by.damage)) {
+        if (npcs.damage(name, by.damage, critical)) {
             defeated.push_back({name, agent.feet});
             if (agent.burstRadius > 0.f) {
                 Attacker burst;
@@ -104,7 +104,7 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
         Attacker by;
         by.damage = strike.damage;
         for (std::size_t i = 0; i < npcs.count(); ++i)
-            if (const auto& agent = npcs.agent(i); !agent.removed && agent.health > 0.f && agent.placement == strike.id) hit(agent, by, strike.push);
+            if (const auto& agent = npcs.agent(i); !agent.removed && agent.health > 0.f && agent.placement == strike.id) hit(agent, by, strike.push, strike.critical);
     });
     // Fire: whoever touches it burns, whoever burns takes damage and passes the flames on.
     struct Burning { Vec3 at; float radius, halfX, halfZ, c, s;

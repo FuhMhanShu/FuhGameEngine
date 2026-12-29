@@ -1342,7 +1342,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (!nativeModules.hud() || !nativeModules.hud()->damageNumbers) return;
         for (std::size_t i = 0; i < npcs.count(); ++i) {
             const auto& agent = npcs.agent(i);
-            damageNumbers.watch("npc " + std::to_string(i) + ' ' + agent.placement, agent.health, agent.feet + Vec3{0.f, 2.1f, 0.f}, false);
+            damageNumbers.watch("npc " + std::to_string(i) + ' ' + agent.placement, agent.health, agent.feet + Vec3{0.f, 2.1f, 0.f}, false, agent.criticalHits);
         }
         if (const auto* hero = heroOf(); hero && hero->placed) damageNumbers.watch("hero", hero->health, hero->feet + Vec3{0.f, 2.1f, 0.f}, true);
         registry.each<runtime::Obstacle>([&](entity::Entity, runtime::Obstacle& obstacle) {
@@ -3091,9 +3091,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                         runtime::HudNumber shownNumber;
                         shownNumber.x = 0.5f + 0.5f * on.x / on.w;
                         shownNumber.y = 0.5f - 0.5f * on.y / on.w;
-                        shownNumber.text = runtime::DamageNumbers::text(n.amount);
+                        shownNumber.text = runtime::DamageNumbers::text(n.amount, n.critical);
                         shownNumber.age = n.age / runtime::DamageNumbers::life;
-                        shownNumber.size = 0.9f + 0.5f * std::min(1.f, n.amount / 10.f);
+                        shownNumber.size = (0.9f + 0.5f * std::min(1.f, n.amount / 10.f)) * (n.critical ? 1.25f : 1.f);
                         shownNumber.shift = n.shift;
                         shownNumber.own = n.own;
                         numbers.push_back(std::move(shownNumber));

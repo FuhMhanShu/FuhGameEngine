@@ -5,6 +5,7 @@
 /// and gets hurt. The module owns it and gives orders, the host moves and draws it. GL-free.
 
 #include <fuhgame/runtime/wear.hpp>
+#include <fuhgame/runtime/critical_hit.hpp>
 #include <fuhgame/entity/registry.hpp>
 #include <fuhgame/physics/collision_world.hpp>
 #include <fuhgame/runtime/npc_agents.hpp>
@@ -94,6 +95,7 @@ struct Hero {
 
     HeroLocomotion locomotion; ///< optional; empty keeps the original playback
     HeroLocomotionState locomotionState; ///< reset automatically on placement or combat
+    CriticalHits criticalHits; ///< optional; only ordinary melee strikes roll this chance
 };
 
 /// Advance the visual-only bridge state after the movement/combat tick.

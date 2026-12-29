@@ -48,6 +48,19 @@ int main() {
     last.step(tick);
     check(last.numbers().size() == DamageNumbers::most, "limited");
     check(DamageNumbers::text(3.f) == "3" && DamageNumbers::text(1.5f) == "1,5" && DamageNumbers::text(.41f) == "0,4", "text");
+    DamageNumbers critical;
+    critical.watch("foe", 10.f, {}, false);
+    critical.step(tick);
+    critical.watch("foe", 9.8f, {}, false, 1);
+    critical.step(tick);
+    check(critical.numbers().size() == 1 && critical.numbers().back().critical &&
+          DamageNumbers::text(critical.numbers().back().amount, true) == "0,2!", "even a small critical shows immediately");
+    critical.watch("foe", 8.f, {}, false, 1);
+    critical.step(tick);
+    check(critical.numbers().size() == 2 && !critical.numbers().back().critical, "next ordinary blow stays ordinary");
+    critical.watch("foe", 10.f, {}, false, 2);
+    critical.step(tick);
+    check(critical.numbers().size() == 2, "no critical number on healing");
     std::cout << "damage numbers: " << (failures ? "failed" : "passed") << '\n';
     return failures;
 }

@@ -196,6 +196,7 @@ public:
         std::size_t next = 0;               ///< next path point
         int replan = 0;                     ///< ticks until the path is planned again
         fuhgl::math::Vec3 plannedGoal{};
+        std::uint32_t criticalHits = 0; ///< landed critical blows; watched by the damage-number HUD
     };
 
     /// One grid around all NPCs (their place, patrol point and sight, plus a
@@ -253,7 +254,7 @@ public:
     /// Where a walker will be in some seconds if it keeps to its path.
     fuhgl::math::Vec3 ahead(std::size_t index, float seconds) const;
     /// True only for the hit that defeats it.
-    bool damage(const std::string& placement, float amount);
+    bool damage(const std::string& placement, float amount, bool critical = false);
     /// Names of NPCs that reached the end of their route since the last call.
     std::vector<std::string> takeArrivals();
     /// Free the slot of a present NPC; false when there is none with this name.

@@ -207,7 +207,8 @@ void runHeroes(entity::Registry& registry, NpcAgents& npcs, const physics::Colli
         hero.yaw = std::atan2(hero.feet.x - close->feet.x, hero.feet.z - close->feet.z);
         if (hero.cooldown > 0.f) return;
         hero.cooldown = hero.interval;
-        blows.push_back({close->placement, hero.damage});
+        const auto hit = rollCriticalHit(hero.damage, hero.criticalHits);
+        blows.push_back({close->placement, hit.damage, {}, hit.critical});
     });
     bool standing = false;
     registry.each<Hero>([&](entity::Entity, Hero& hero) {

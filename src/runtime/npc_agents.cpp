@@ -904,10 +904,12 @@ Vec3 NpcAgents::ahead(std::size_t index, float seconds) const {
     return at;
 }
 
-bool NpcAgents::damage(const std::string& placement, float amount) {
+bool NpcAgents::damage(const std::string& placement, float amount, bool critical) {
     for (auto& agent : agents_)
         if (!agent.removed && !agent.defeated && agent.placement == placement && agent.health > 0.f) {
+            const float previousHealth = agent.health;
             agent.health -= amount * (1.f - agent.guarded);
+            if (critical && agent.health < previousHealth) ++agent.criticalHits;
             agent.defeated = agent.health <= 0.f;
             return agent.defeated;
         }

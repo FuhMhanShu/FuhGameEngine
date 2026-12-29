@@ -105,6 +105,7 @@ struct Strike {
     std::string id;
     float damage = 1.f;
     fuhgl::math::Vec3 push{};            ///< metres it is thrown
+    bool critical = false;              ///< damage already includes the bonus; identifies the hit for feedback
 };
 
 /// A burning place, e.g. spilt oil. Everyone it touches catches fire.
