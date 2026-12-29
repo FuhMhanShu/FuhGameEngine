@@ -44,6 +44,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `Siting::piece`, `Picked::pieces` | [Linien ziehen](../entwickler.md#frei-bauen): Stücke bis zur Maus, jedes geprüft | Mauern, Zäune, Straßen, Gleise |
 | `StrategyView::follow` | [Kamera, die bei der Figur bleibt](../entwickler.md#kamera-die-folgt) und Häusern ausweicht | Action-Rollenspiel, Rennen |
 | `runtime::Hero` | Figur auf Klick steuern, mit `lantern` trägt sie Licht durch dunkle Dungeons | Held, Kurier, Roboter |
+| `Hero::criticalHits` | Optionale Chance und Schadensfaktor je normalem Nahkampfschlag; deterministische, speicherbare Saat; Standard aus. Ein kritischer Treffer wird mit größerer Schadenszahl und `!` angezeigt. | Nahkampf |
 | `Hero::locomotion` | [Vorbereitete Anlauf- und Bremsclips](held-bewegung.md), opt-in | Figuren mit weichen Gangübergängen, ohne neue Renderpfade |
 | `Hero::sight`, `Hero::seen` | [wen die Figur sieht](../entwickler.md#angriffe-td-05-erster-teil), nächste zuerst | Blitz auf die Nächsten, Radar, automatisches Zielen |
 | `runtime::SpawnRequest`, `Arrived`, `ChangeRequest` | NPCs zur Laufzeit schicken | Gegner, Kunden, Verkehr |

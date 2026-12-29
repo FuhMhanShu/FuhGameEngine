@@ -146,7 +146,12 @@ int main() {
     check(npcs.agent(one).defeated && hero().done && hero().health == 10.f, "walks up and defeats him");
     const auto two = foe("two", hero().feet + Vec3{1.f, 0.f, 0.f}, 3.f, 0.f);
     run(60);
-    check(npcs.agent(two).defeated, "strikes on his own when somebody comes close");
+    check(npcs.agent(two).defeated && npcs.agent(two).criticalHits == 0, "ordinary strikes on his own");
+    hero().criticalHits = {1.f, 2.f};
+    const auto critical = foe("critical", hero().feet + Vec3{1.f, 0.f, 0.f}, 3.f, 0.f);
+    run(60);
+    check(npcs.agent(critical).defeated && npcs.agent(critical).criticalHits == 1, "one critical blow deals double damage");
+    hero().criticalHits = {};
     const Vec3 post = hero().feet;
     hero().guard = 6.f;
     const auto stray = foe("stray", post + Vec3{0.f, 0.f, -5.f}, 3.f, 0.f), other = foe("other", post + Vec3{-9.f, 0.f, 0.f}, 3.f, 0.f);
