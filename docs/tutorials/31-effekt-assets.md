@@ -164,4 +164,21 @@ bestehenden Core-Texture-Upload mit denselben RGBA8-/Filterparametern;
 keine neue technische Methode, keine externen Testinhalte. Lizenzinventar:
 [THIRD_PARTY](../../THIRD_PARTY.md).
 
+Im [PR-Testlauf 52592122233](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/52592122233)
+waren alle vier Plattformen erfolgreich. Acht Originalaufnahmen mit und ohne
+Cache stimmen pixelgenau mit ihren PPM-Framebuffern überein. Bei identischen
+Rezepten und Ticks ändern sich im 3D-Ausschnitt der Rezeptvorschau 55.759
+RGB-Kanalwerte, in der Play-Ansicht 21.635 sowie im Standard-Player 26.445
+und im High-Player 28.348 (jeweils das ganze Player-Bild).
+Der Test prüft auch den ausbleibenden High-Fallback und unveränderte
+Projekt-/Cache-Dateien. Hier sind die unveränderten CI-Aufnahmen mit Cache:
+
+![Importiertes Partikel-Sprite auf der Rezeptbühne](../images/tutorial/vfx-sprite-preview.png)
+
+![Importierte Partikel-Sprites im Editor-Spielmodus](../images/tutorial/vfx-sprite-play.png)
+
+![Importiertes Partikel-Sprite im Standard-Player](../images/tutorial/vfx-sprite-standard.png)
+
+![Importiertes Partikel-Sprite im High-Player](../images/tutorial/vfx-sprite-high.png)
+
 [Technisches Rezeptformat und Grenzen](../concepts/effect-definition.md#importierte-assets-vfx-a5)
