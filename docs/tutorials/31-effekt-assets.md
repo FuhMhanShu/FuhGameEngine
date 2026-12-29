@@ -88,7 +88,16 @@ Ohne Cache-Modus bleibt diese Schicht unsichtbar. Dasselbe Mesh kann mehrfach
 aktiv sein und teilt die hochgeladene Geometrie. High/Deferred, importierte
 Materialien/Texturen, Transparenz, Animation und Kollision folgen separat.
 Die automatischen Framebuffer-Tests vergleichen die drei Ansichten mit/ohne
-Cache; Originalbilder werden nach erfolgreicher CI-Abnahme ergänzt.
+Cache. Im [PR-Testlauf 52460143348](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/52460143348)
+waren alle vier Plattformen erfolgreich. Die sechs Originalaufnahmen aus
+dem CI-Artefakt stimmen pixelgenau mit ihren PPM-Framebuffern überein;
+mit und ohne Cache unterscheiden sich die Ansichten sichtbar.
+
+![Mesh im Rezept-Zeitfenster](../images/tutorial/vfx-mesh-preview.png)
+
+![Mesh im Editor-Spielmodus](../images/tutorial/vfx-mesh-play.png)
+
+![Mesh im Standard-Player](../images/tutorial/vfx-mesh-standard.png)
 
 Routine-Anbindung an die vorhandene Mesh-, Material- und Forward-Pipeline,
 keine neue technische Methode, keine externen Inhalte/Abhängigkeiten.
