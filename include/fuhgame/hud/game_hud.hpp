@@ -123,6 +123,31 @@ struct HudCost {
     double amount = 0;
     bool enough = true;     ///< set by resolveHud()
 };
+/// The card beside something the mouse rests on: what it is, what it would replace and what changes.
+struct HudTip {
+    struct Line {
+        std::string label, value;     ///< "Schaden", "+12 %"
+        int verdict = 0;              ///< 1 = good (green, arrow up), -1 = bad (red, arrow down), 0 = neutral
+    };
+    struct Change {
+        std::string label, before, after, by; ///< "Leben", "60", "74", "+14"
+        int verdict = 0;                      ///< as above
+        float from = 0.f, to = 0.f;           ///< 0..1: two lengths of the same bar, the part between them in green or red
+    };
+    struct Card {
+        std::string head, picture, title, kind; ///< "Angelegt", picture, name, "Seltene Waffe"
+        std::optional<fuhgl::math::Vec3> tint = std::nullopt;
+        std::vector<Line> lines;      ///< at most 9
+        std::string text;             ///< wrapped, small, e.g. a story or an effect
+    };
+    Card card;
+    std::optional<Card> other;        ///< drawn left of `card`, e.g. what is worn now
+    std::string heading;              ///< above the changes
+    std::vector<Change> changes;      ///< at most 12
+    std::string summary, hint;        ///< a coloured strip and a small last line
+    int verdict = 0;                  ///< colour of the strip
+};
+
 struct HudButton {
     std::string id;         ///< a click sends `Command{"hud.<id>"}`; "engine.follow" lets the camera follow the hero
     std::string picture, title, key; ///< `key`: letter shown in the corner
@@ -131,6 +156,7 @@ struct HudButton {
     bool enabled = true, chosen = false;
     float wait = 0.f;       ///< 0..1: still to wait, darkens the card from below; `badge` may name the seconds
     std::optional<fuhgl::math::Vec3> tint = std::nullopt; ///< frame and title of a card, e.g. how rare a find is
+    std::optional<HudTip> tip = std::nullopt; ///< what it does, while the pointer rests on it; for cards, tabs, corner and meters
 };
 struct HudInfo {
     std::string picture, title, text; ///< `text` is wrapped
@@ -179,31 +205,6 @@ struct HudBoard {
     std::optional<HudInfo> info;      ///< on the right; `text` is wrapped
     std::vector<std::string> details; ///< below it, one line each, at most 8
     std::vector<HudButton> buttons;   ///< at the bottom right, one per row, at most 4
-};
-
-/// The card beside something the mouse rests on: what it is, what it would replace and what changes.
-struct HudTip {
-    struct Line {
-        std::string label, value;     ///< "Schaden", "+12 %"
-        int verdict = 0;              ///< 1 = good (green, arrow up), -1 = bad (red, arrow down), 0 = neutral
-    };
-    struct Change {
-        std::string label, before, after, by; ///< "Leben", "60", "74", "+14"
-        int verdict = 0;                      ///< as above
-        float from = 0.f, to = 0.f;           ///< 0..1: two lengths of the same bar, the part between them in green or red
-    };
-    struct Card {
-        std::string head, picture, title, kind; ///< "Angelegt", picture, name, "Seltene Waffe"
-        std::optional<fuhgl::math::Vec3> tint = std::nullopt;
-        std::vector<Line> lines;      ///< at most 9
-        std::string text;             ///< wrapped, small, e.g. a story or an effect
-    };
-    Card card;
-    std::optional<Card> other;        ///< drawn left of `card`, e.g. what is worn now
-    std::string heading;              ///< above the changes
-    std::vector<Change> changes;      ///< at most 12
-    std::string summary, hint;        ///< a coloured strip and a small last line
-    int verdict = 0;                  ///< colour of the strip
 };
 
 /// A bag in cells beside a figure with places for what it wears. The game decides what a click means:
@@ -267,16 +268,16 @@ struct GameHudLayout {
     float notesBottom = 0.f, notesMiddle = 0.f;
 };
 GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, int height);
-/// The button under a pixel, nullptr when there is none.
-const HudButton* hudButtonAt(const GameHud& hud, const GameHudLayout& layout, float x, float y);
+/// The button under a pixel with its rectangle, nullptr when there is none.
+const HudButton* hudButtonAt(const GameHud& hud, const GameHudLayout& layout, float x, float y, HudRect* where = nullptr);
 /// The item of the inventory under a pixel with its rectangle, nullptr when there is none.
 const HudInventory::Item* hudItemAt(const GameHud& hud, const GameHudLayout& layout, float x, float y, HudRect* where = nullptr);
-/// Where the card of an item goes: beside it, always inside the window. The rest is laid out from the top.
+/// Where the card of an item goes: beside it, `stacked` above or below it, always inside the window. The rest is laid out from the top.
 struct HudTipLayout {
     HudRect all, card, other, changes, summary;
     float scale = 1.f;
 };
-HudTipLayout layoutHudTip(const HudTip& tip, const HudFont& font, const HudRect& beside, float scale, int width, int height);
+HudTipLayout layoutHudTip(const HudTip& tip, const HudFont& font, const HudRect& beside, float scale, int width, int height, bool stacked = false);
 /// The middle of a button or item, for tests and keyboards; false when it is not shown.
 bool hudPlaceOf(const GameHud& hud, const GameHudLayout& layout, const std::string& id, float& x, float& y);
 /// Any part of the HUD: a click there does not reach the world.

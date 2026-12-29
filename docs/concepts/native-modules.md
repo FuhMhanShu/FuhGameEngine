@@ -166,6 +166,8 @@ module.hudFont = mygame::font; // freiwillig, siehe unten
   Fächern, darin Stücke mit `x`, `y`, `w`, `h`, darunter Summen und Knöpfe. `verdict` setzt einen Pfeil an das Stück: besser oder schlechter.
   Mit `hero` steht die Heldin selbst in 3D zwischen den Plätzen, [mit allem, was sie trägt](tragen.md).
   Ein Klick sendet `hud.<id>`, ein Rechtsklick `hud.<id>.alt`. Was angelegt, gestapelt oder verkauft wird, entscheidet das Spiel.
+- **Karte zu jedem Knopf** (`HudButton::tip`): erscheint über oder unter dem Knopf, auf dem die Maus oder der Zeiger des Gamepads ruht. Gilt für Karten,
+  Reiter, die Ecke und Messbalken. Dieselbe `HudTip` wie im Inventar, also auch mit Vergleich vorher und nachher. Ohne `tip` erscheint nichts.
 - **Vergleichskarte** (`HudInventory::Item::tip`, `HudTip`): erscheint neben dem Stück unter der Maus und bleibt immer im Fenster. `card` ist das Stück,
   `other` das getragene, `changes` je Zeile vorher, nachher, Unterschied und zwei Längen auf demselben Balken; `verdict` färbt grün oder rot.
   Leere `before` und `after` bedeuten: kommt ganz dazu oder fällt ganz weg.

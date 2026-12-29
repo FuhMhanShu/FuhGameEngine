@@ -96,6 +96,23 @@ int main(int argc, char** argv) {
     check(lines.size() >= 3, "wraps");
     for (const auto& line : lines) check(font.textWidth(line, 12.f) <= 100.f, "lines fit");
 
+    // Any button may explain itself: the card stands above or below it and never covers it.
+    {
+        HudTip tip;
+        tip.card = {"", "sword", "Karte", "Turm", std::nullopt, {{"Schaden", "12"}, {"Reichweite", "9 m"}}, "Ein Satz dazu, der über mehrere Zeilen geht und umbrochen wird."};
+        for (const auto& [width, height] : {std::pair{960, 540}, {1280, 800}, {3840, 2160}}) {
+            const auto layout = layoutGameHud(hud, font, width, height);
+            for (const auto* list : {&layout.actions, &layout.corner})
+                for (const auto& r : *list) {
+                    HudRect where;
+                    check(hudButtonAt(hud, layout, r.x + r.w * .5f, r.y + r.h * .5f, &where) && where.x == r.x && where.w == r.w, "the rectangle of the button");
+                    const auto card = layoutHudTip(tip, font, where, layout.scale, width, height, true).all;
+                    check(card.x >= 0.f && card.y >= 0.f && card.x + card.w <= float(width) && card.y + card.h <= float(height), "the card stays inside");
+                    check(card.y + card.h <= r.y || card.y >= r.y + r.h, "and leaves the button free");
+                }
+        }
+    }
+
     // A board covers everything: only its own marks and buttons answer.
     HudBoard board;
     board.title = "Karte";

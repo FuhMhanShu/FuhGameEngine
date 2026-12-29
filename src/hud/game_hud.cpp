@@ -366,7 +366,7 @@ const HudInventory::Item* hudItemAt(const GameHud& hud, const GameHudLayout& lay
     return nullptr;
 }
 
-HudTipLayout layoutHudTip(const HudTip& tip, const HudFont& font, const HudRect& beside, float scale, int width, int height) {
+HudTipLayout layoutHudTip(const HudTip& tip, const HudFont& font, const HudRect& beside, float scale, int width, int height, bool stacked) {
     HudTipLayout out;
     constexpr float one = 214.f, between = 8.f;
     const auto cardHeight = [&](const HudTip::Card& card) {
@@ -379,7 +379,12 @@ HudTipLayout layoutHudTip(const HudTip& tip, const HudFont& font, const HudRect&
     float x = beside.x + beside.w + 10.f * s;
     if (beside.x + beside.w * .5f > float(width) * .5f || x + w * s > float(width)) x = beside.x - 10.f * s - w * s;
     x = std::clamp(x, 4.f * s, std::max(4.f * s, float(width) - w * s - 4.f * s));
-    const float y = std::clamp(beside.y + beside.h * .5f - h * s * .4f, 4.f * s, std::max(4.f * s, float(height) - h * s - 4.f * s));
+    float y = beside.y + beside.h * .5f - h * s * .4f;
+    if (stacked) {
+        x = std::clamp(beside.x + beside.w * .5f - w * s * .5f, 4.f * s, std::max(4.f * s, float(width) - w * s - 4.f * s));
+        y = beside.y > float(height) * .5f ? beside.y - h * s - 8.f * s : beside.y + beside.h + 8.f * s;
+    }
+    y = std::clamp(y, 4.f * s, std::max(4.f * s, float(height) - h * s - 4.f * s));
     out.all = {x, y, w * s, h * s};
     if (tip.other) out.other = {x, y, one * s, cards * s};
     out.card = {tip.other ? x + (one + between) * s : x, y, (tip.other ? one : w) * s, cards * s};
@@ -401,19 +406,19 @@ bool hudPlaceOf(const GameHud& hud, const GameHudLayout& layout, const std::stri
     return false;
 }
 
-const HudButton* hudButtonAt(const GameHud& hud, const GameHudLayout& layout, float x, float y) {
+const HudButton* hudButtonAt(const GameHud& hud, const GameHudLayout& layout, float x, float y, HudRect* where) {
     const auto find = [&](const std::vector<HudButton>& buttons, const std::vector<HudRect>& rects) -> const HudButton* {
         for (std::size_t i = 0; i < std::min(buttons.size(), rects.size()); ++i)
-            if (rects[i].contains(x, y)) return &buttons[i];
+            if (rects[i].contains(x, y)) { if (where) *where = rects[i]; return &buttons[i]; }
         return nullptr;
     };
     if (hud.board) {
         for (std::size_t i = hud.board->marks.size(); i-- > 0;) // the last one is drawn on top
-            if (i < layout.boardMarks.size() && layout.boardMarks[i].contains(x, y)) return &hud.board->marks[i].button;
+            if (i < layout.boardMarks.size() && layout.boardMarks[i].contains(x, y)) { if (where) *where = layout.boardMarks[i]; return &hud.board->marks[i].button; }
         return find(hud.board->buttons, layout.boardButtons);
     }
     if (hud.inventory) {
-        if (const auto* item = hudItemAt(hud, layout, x, y)) return &item->button;
+        if (const auto* item = hudItemAt(hud, layout, x, y, where)) return &item->button;
         return find(hud.inventory->buttons, layout.inventoryButtons);
     }
     if (const auto* found = find(hud.modes, layout.modes)) return found;

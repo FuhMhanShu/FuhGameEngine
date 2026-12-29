@@ -233,8 +233,8 @@ struct HudRenderer::Impl {
         const auto lines = font.wrap(card.text, 10.f * k, r.w - 18.f * k);
         for (std::size_t i = 0; i < std::min<std::size_t>(lines.size(), 6); ++i, y += 13.f * k) text(lines[i], r.x + 10.f * k, y, 10.f * k, faded(look.text, .8f));
     }
-    void tip(const hud::HudTip& tip, const HudRect& beside, int width, int height) {
-        const auto at = hud::layoutHudTip(tip, font, beside, s, width, height);
+    void tip(const hud::HudTip& tip, const HudRect& beside, int width, int height, bool stacked = false) {
+        const auto at = hud::layoutHudTip(tip, font, beside, s, width, height, stacked);
         const float before = s, solid = look.opacity;
         s = at.scale;
         look.opacity = 1.f;
@@ -457,7 +457,8 @@ void HudRenderer::draw(const hud::GameHud& hud, const HudContent& rules, int wid
     im.look = hud.style;
     const auto at = hud::layoutGameHud(hud, im.font, width, height);
     const float s = im.s = at.scale;
-    const auto* hover = hud::hudButtonAt(hud, at, hoverX, hoverY);
+    HudRect under;
+    const auto* hover = hud::hudButtonAt(hud, at, hoverX, hoverY, &under);
     im.batch.begin(width, height, 1.f);
     if (hud.board && rules.banner.empty()) {
         im.board(*hud.board, at, hud.accent, hover, width, height);
@@ -561,6 +562,7 @@ void HudRenderer::draw(const hud::GameHud& hud, const HudContent& rules, int wid
         im.text(*note, r.x + 10.f * s, r.y + 1.2f * s, size, faded(im.look.text, alpha));
         bottom -= h + 4.f * s;
     }
+    if (hover && hover->tip && rules.banner.empty()) im.tip(*hover->tip, under, width, height, true);
     if (!rules.banner.empty()) {
         float size = 46.f * s;
         while (size > 14.f * s && im.font.textWidth(rules.banner, size) > float(width) * .8f) size *= .95f;

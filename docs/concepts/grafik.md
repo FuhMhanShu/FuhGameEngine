@@ -7,6 +7,7 @@ dem Menü zu sehen. Die Wahl steht in `graphics.cfg` neben den Spielständen, ge
 | --- | --- |
 | Schatten von Sonne und Mond um den Blickpunkt | `shadows` |
 | Bodenstruktur: Gras statt einer Farbe | `ground` |
+| Relief: Fugen, Ziegel und Pflastersteine in der Nähe wirken plastisch (Normal Map und ein Parallax-Schritt) | `relief` |
 | Himmel mit Verlauf, Sonne und Wolken | `sky` |
 | Dunst in der Ferne und in Senken | `haze` |
 | Licht und Farbe: Himmelslicht von oben, warmes Licht vom Boden, Kontrast, Sättigung | `light` |
@@ -30,7 +31,7 @@ dem Menü zu sehen. Die Wahl steht in `graphics.cfg` neben den Spielständen, ge
 | Automatisch anpassen | `automatic` |
 
 **Automatisch anpassen** spart, wenn Bilder zu lange brauchen (`tools/player/fluency.hpp`). „high“ geht über seine [Sparstufen](../entwickler.md). „standard“
-zeichnet die Schatten erst seltener und gröber, lässt sie dann weg, zuletzt die Wolken; die Grenze liegt bei etwa 28 Bildern je Sekunde. Wer es ausschaltet,
+zeichnet die Schatten erst seltener und gröber, lässt sie dann samt Relief weg, zuletzt die Wolken; die Grenze liegt bei etwa 28 Bildern je Sekunde. Wer es ausschaltet,
 bekommt genau, was er gewählt hat.
 
 **Auflösung** (`resolution`, beide Bilder): `auto`, `150`, `125`, `100`, `85`, `75`, `65` oder `50` Prozent des Fensters; das Menü nennt dazu die Pixel. Menü und

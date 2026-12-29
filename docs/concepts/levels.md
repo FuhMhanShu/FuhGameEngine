@@ -417,7 +417,7 @@ Alles kommt aus FuhGlGraphics (`VegetationWind`, `AmbientLifeSystem`, `scatterGr
 - **high:** Bäume und Büsche sind Instanzen, biegen sich im Wind und werden einzeln aussortiert.
   Wände und Dächer haben Farbe, Normal-Map und Parallax-Relief.
 - **standard** (auch Raspberry Pi): gleiche Pflanzen, stark vereinfacht und fest in den Chunks;
-  kein Gras, Wände nur mit Farbtextur. Im Wind bewegen sie sich auch hier.
+  kein Gras. Wände, Dächer und Wege haben bis 60 m Entfernung Normal Map und einen einzelnen Parallax-Schritt (Schalter `relief`). Im Wind bewegen sie sich auch hier.
 - `simplifyPlants` kürzt jede Pflanze beim Laden auf 2.500 (high) oder 600 Dreiecke (standard).
   Der Generator baut bis zu 28.000, fast nur lose Blätter. Die kann `reduceMesh` nicht
   verschmelzen, deshalb bleiben dicke Äste und weniger, dafür größere Blätter.
