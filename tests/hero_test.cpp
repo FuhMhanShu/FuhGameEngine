@@ -81,11 +81,14 @@ int main() {
     };
     runtime::Obstacles obstacles;
     std::vector<runtime::Shot> shots;
+    int cameraKicks = 0;
     const auto run = [&](int ticks) {
         for (int i = 0; i < ticks; ++i) {
             obstacles.update(registry, npcs, locate, 1.f / 60.f);
             runtime::runHeroes(registry, npcs, collision, locate, 1.f / 60.f);
-            runtime::runAttacks(registry, npcs, [&](const std::string& id, Vec3& to) { float yaw; return locate(id, to, yaw); }, 1.f / 60.f, shots);
+            runtime::runAttacks(registry, npcs, [&](const std::string& id, Vec3& to) { float yaw; return locate(id, to, yaw); }, 1.f / 60.f, shots, nullptr, {}, [&](Vec3, float strength) {
+                check(strength == .75f, "hero opted in"); ++cameraKicks;
+            });
         }
     };
     const auto entity = registry.create();
@@ -147,11 +150,15 @@ int main() {
     const auto two = foe("two", hero().feet + Vec3{1.f, 0.f, 0.f}, 3.f, 0.f);
     run(60);
     check(npcs.agent(two).defeated && npcs.agent(two).criticalHits == 0, "ordinary strikes on his own");
+    check(cameraKicks == 0, "ordinary melee does not shake");
     hero().criticalHits = {1.f, 2.f};
+    hero().criticalCameraKick = .75f;
     const auto critical = foe("critical", hero().feet + Vec3{1.f, 0.f, 0.f}, 3.f, 0.f);
     run(60);
     check(npcs.agent(critical).defeated && npcs.agent(critical).criticalHits == 1, "one critical blow deals double damage");
+    check(cameraKicks == 1, "actual critical melee hit requests one kick");
     hero().criticalHits = {};
+    hero().criticalCameraKick = 0.f;
     const Vec3 post = hero().feet;
     hero().guard = 6.f;
     const auto stray = foe("stray", post + Vec3{0.f, 0.f, -5.f}, 3.f, 0.f), other = foe("other", post + Vec3{-9.f, 0.f, 0.f}, 3.f, 0.f);

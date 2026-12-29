@@ -44,7 +44,7 @@ bool wantsSimpleGraphics(const std::filesystem::path& folder);
 GraphicsOption fullscreenOption(bool on);
 bool wantsFullscreen(const std::filesystem::path& folder);
 
-/// What helps to read and see, the same with every renderer: "textsize" (100, 115, 130), "clearcolours", "flashes".
+/// What helps to read and see, the same with every renderer: "textsize" (100, 115, 130), "clearcolours", "flashes", "camerareactions".
 /// Kept in comfort.cfg beside the save games. The command line changes them with --comfort, like --graphics.
 GraphicsOptions comfortOptions();
 void loadComfort(const std::filesystem::path& folder, GraphicsOptions& options);

@@ -42,16 +42,17 @@ float Projectile::pitch() const noexcept {
 }
 
 void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlacement& locate, float seconds,
-                std::vector<Shot>& shots, std::vector<Impact>* impacts, const TurnOfPlacement& turn) {
+                std::vector<Shot>& shots, std::vector<Impact>* impacts, const TurnOfPlacement& turn, const CameraKick& cameraKick) {
     shots.clear();
     npcs.spreadAuras();
     std::vector<Defeated> defeated; // no structural edits during each()
     std::vector<Hurt> hurt;
     std::vector<std::pair<Vec3, Attacker>> bursts;
-    const auto hit = [&](const NpcAgents::Agent& agent, const Attacker& by, Vec3 push = {}, bool critical = false) {
+    const auto hit = [&](const NpcAgents::Agent& agent, const Attacker& by, Vec3 push = {}, bool critical = false, float kick = 0.f) {
         const std::string name = agent.placement;
         if (push.x != 0.f || push.z != 0.f) npcs.shove(name, push);
         if (by.slow > 0.f) npcs.slow(name, by.slow, by.slowSeconds);
+        const float previousHealth = agent.health;
         if (npcs.damage(name, by.damage, critical)) {
             defeated.push_back({name, agent.feet});
             if (agent.burstRadius > 0.f) {
@@ -62,22 +63,23 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
                 bursts.emplace_back(agent.feet, std::move(burst));
             }
         }
+        if (cameraKick && kick > 0.f && agent.health < previousHealth) cameraKick(agent.feet, kick);
         hurt.push_back({name, std::max(0.f, agent.health)});
     };
     const auto ignite = [&](std::size_t i, const Flames& flames) {
         if (flames.seconds > 0.f) npcs.ignite(i, flames.seconds, flames.damage, flames.spread, flames.chain, flames.model);
     };
-    const auto land = [&](Vec3 at, const std::string& target, const Attacker& by) {
+    const auto land = [&](Vec3 at, const std::string& target, const Attacker& by, float kick = 0.f) {
         for (std::size_t i = 0; i < npcs.count(); ++i) {
             const auto& agent = npcs.agent(i);
             if (agent.removed || agent.health <= 0.f) continue;
             const float away = flat(agent.feet, at);
             const bool caught = by.splash <= 0.f ? agent.placement == target : away <= by.splash;
             if (caught) ignite(i, by.flames);
-            if (by.splash <= 0.f) { if (caught) hit(agent, by); }
+            if (by.splash <= 0.f) { if (caught) hit(agent, by, {}, false, kick); }
             else if (caught) { // in the middle each its own direction
                 const float turn = 2.4f * float(i), far = by.push * (1.f - 0.5f * away / by.splash);
-                hit(agent, by, (away > 0.1f ? Vec3{(agent.feet.x - at.x) / away, 0.f, (agent.feet.z - at.z) / away} : Vec3{std::sin(turn), 0.f, std::cos(turn)}) * far);
+                hit(agent, by, (away > 0.1f ? Vec3{(agent.feet.x - at.x) / away, 0.f, (agent.feet.z - at.z) / away} : Vec3{std::sin(turn), 0.f, std::cos(turn)}) * far, false, kick);
             }
         }
         if (impacts) impacts->push_back({at, by.impact});
@@ -97,14 +99,14 @@ void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlaceme
         by.flames = blast.flames;
         by.slow = blast.slow;
         by.slowSeconds = blast.slowSeconds;
-        land(at, {}, by);
+        land(at, {}, by, blast.cameraKick);
     });
     registry.each<Strike>([&](entity::Entity entity, Strike& strike) {
         landed.push_back(entity);
         Attacker by;
         by.damage = strike.damage;
         for (std::size_t i = 0; i < npcs.count(); ++i)
-            if (const auto& agent = npcs.agent(i); !agent.removed && agent.health > 0.f && agent.placement == strike.id) hit(agent, by, strike.push, strike.critical);
+            if (const auto& agent = npcs.agent(i); !agent.removed && agent.health > 0.f && agent.placement == strike.id) hit(agent, by, strike.push, strike.critical, strike.cameraKick);
     });
     // Fire: whoever touches it burns, whoever burns takes damage and passes the flames on.
     struct Burning { Vec3 at; float radius, halfX, halfZ, c, s;

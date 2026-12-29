@@ -106,7 +106,8 @@ bool wantsFullscreen(const std::filesystem::path& folder) { return keptOn(folder
 GraphicsOptions comfortOptions() {
     return {{"textsize", "engine.comfort.textsize", true, {"100", "115", "130"}, 0, "", "engine.comfort.textsize.help"},
             {"clearcolours", "engine.comfort.colours", false, {}, 0, "", "engine.comfort.colours.help"},
-            {"flashes", "engine.comfort.flashes", true, {}, 0, "", "engine.comfort.flashes.help"}};
+            {"flashes", "engine.comfort.flashes", true, {}, 0, "", "engine.comfort.flashes.help"},
+            {"camerareactions", "engine.comfort.camerareactions", true, {}, 0, "", "engine.comfort.camerareactions.help"}};
 }
 
 void loadComfort(const std::filesystem::path& folder, GraphicsOptions& options) {
