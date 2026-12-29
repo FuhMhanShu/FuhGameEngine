@@ -754,3 +754,7 @@ Im Bild „high“ bekommt jede Krone Blattkarten (`project::leafyPlant`, `dista
 schneidet aus wenigen Flächen viele Blätter oder Nadelzweige. „standard“ kann das nicht und zeigt runde, geschlossene Kronen mit einzelnen
 Blättern (`project::simplifiedPlant`). Beide bleiben im bisherigen Budget von höchstens etwa 2.500 und 900 Dreiecken je Pflanze.
 Wiesen laufen am Rand aus, statt an einer Linie zu enden.
+
+### Effektressourcen während des Spielens
+
+Der Player reserviert acht Partikelsysteme und den Ribbon-Renderer während des Ladebildschirms, wenn Effekte vorhanden und Partikel eingeschaltet sind. Der logische Effektpool bleibt pro Level getrennt; die inaktiven GPU-Ressourcen verbleiben zwischen Leveln im Player und werden vor einer neuen Nutzung zurückgesetzt. So entfällt die erste Shader-/Pufferanlage für typische Effekte im Spieltakt. Weitere gleichzeitige Systeme können weiterhin bedarfsgerecht angelegt werden; die Render-Smoke-Tests prüfen die Wiederverwendung.
