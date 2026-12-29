@@ -411,11 +411,15 @@ Session/CommandStack sind die Grundlage. Dieser Strang konkretisiert
 GP-4/GP-11–13, ED-11/15/17, GEN-2/GEN-A1/3/5 und SAV-1–3; er baut
 keinen zweiten M5-Graphinterpreter, keine zweite World-State-/Save-Datenbank
 und keinen separaten Editor. W0–W5 und M0–M10 bleiben gültig.
-Status: QE-01 Analyse vorgelegt; QE-02–QE-16 geplant, keine Implementierung.
+Status (30.12.2026): QE-01 Analyse gemergt (PR #243),
+[ADR 008](adr/008-quest-graph-core.md) zur Abnahme vorgelegt.
+QE-02–QE-16 geplant, keine Implementierung. QE-02 wird gemäß ADR 008 in
+A (Datenmodell), B (Core), C (Host-Integration) und D (erstes Authoring)
+unterteilt.
 
 | Paket | Umfang / Abhängigkeit | Verbindliche Abnahme |
 | --- | --- | --- |
-| QE-01 · Bestandsanalyse und Architektur (M3–M10) | Soll–Ist, Verantwortlichkeiten, bestehende Patterns und Schnittstellen, Anforderungen, offene ADRs: gemeinsamer Tick-/Event-/Action-Vertrag, Schema, Migration, Browser und NativeState. Keine produktive Änderung. | Analyse mit Revisionen/Dateipfaden, Review der Roadmap, ADR-Entscheidungen vor QE-02; geplante Nachweise klar getrennt. |
+| QE-01 · Bestandsanalyse und Architektur (M3–M10) | Soll–Ist, Verantwortlichkeiten, bestehende Patterns und Schnittstellen, Anforderungen, offene ADRs: gemeinsamer Tick-/Event-/Action-Vertrag, Schema, Migration, Browser und NativeState. Keine produktive Änderung. | Analyse mit Revisionen/Dateipfaden, Review der Roadmap erfolgt (PR #243), [ADR 008](adr/008-quest-graph-core.md) vor QE-02 annehmen; geplante Nachweise klar getrennt. |
 | QE-02 · Quest Core und gemeinsamer M5-Graph (M5/M8) | Nach QE-01: stabil versionierte Asset-/Node-/Pin-/Edge-IDs, Graphdefinition vs. Questinstanz, lokale Parameter, Start/Objective/Branch/Wait/Complete/Fail/Cancel, beschränkte Schritte, Definition/Runtime/Editor getrennt. Kompatibilitätsadapter für vorhandene Regeln; frühe generische Node-Registry am NativeModuleCatalog. | GL-freier SDK-Test: lineare und verzweigte Quest, getrennte Instanzen, Fehlpfad, unzulässiger Graph, Replay; Legacy `gameplay_logic/world` unverändert, Headless/PlaySession/Player nutzen denselben Step. |
 | QE-03 · World State / Query Provider (M5/M8) | Nach QE-02: typisierte Fakten, Namespaces/Scopes, stabile Entity-/Asset-Referenzen und Resolver, providerbasierte Zustandsabfragen für GameState/ECS/native Module, Änderungsnotifikation. Kein doppeltes Inventar oder fremde Komponentenmutation. | Gleiche Abfrage auf zwei unabhängige Provider, unbekannt/entladen/zerstört sauber unterschieden, Scope-Isolation/Levelwechsel und Validierungsfehler getestet. |
 | QE-04 · Condition System (M5) | Nach QE-02–03: pure typisierte Prädikate, Composite AND/OR/NOT, Operatoren, Grenzwerte, Quest-/Entitäts-/Zeit-/Inventarabfragen, Registry mit Schemas; kurzer Condition-Inspector. | Verschachtelte/logische Bedingungen, Typfehler, fehlende Werte, deterministische Short-Circuit-Semantik und deklarierte Abhängigkeiten; alte AND-Regeln bleiben kompatibel. |

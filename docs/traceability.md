@@ -239,3 +239,12 @@ jeweils vorhandenen Teil; QE-02–16 sind **offen**, keine neuen Tests ausgefüh
 | SAV-1–3, NET-1 (optional) | `gameplay_world`, `project_native_modules` | QE-10: Snapshot/Migration/Retry, Pending Actions, Historie, RNG, NativeState-Editor-Parität; autorisierbare Inputs |
 | ED-3/4/11/15/16/17, GP-13 | `editor_session`, `editor_effect_draft`, `editor_effect_preview` | QE-11–14: GUI/MCP-Graph und Fach-Editoren, Undo/Batch, Vorschau/Debugger, Diagnosen, echte Screenshots |
 | W2–W4, RB-4/9, GEN-1/2 | `.github/workflows/build.yml`, SDK-Consumer (native; Browser nicht abgenommen) | QE-15/16: plattformübergreifende Tests, Web- und Pi-5-Abnahme, zwei Spielszenarien plus unabhängiger SDK-Consumer |
+
+QE-01 (30.12.2026): Die Analyse aus PR #243 ist gemergt. Auf Basis von
+`18f216edccc3ae48b6b5afd92a3d74cf5be7a689` wurde
+[ADR 008](adr/008-quest-graph-core.md) mit konkretisiertem Tick-/Event-,
+Schema-, Save-/Migration- und Extension-Vertrag sowie den QE-02A–D-Slices
+zur Annahme vorgelegt. Architekturprüfung durch Quellcode-Abgleich,
+keine produktiven Änderungen oder neuen Testläufe. Die QE-02A–D-Abnahmen
+bleiben geplant. Die PR-#243-CI meldete Linux x64/ARM64 und Windows erfolgreich,
+macOS abgebrochen; keine vollständige Plattform-Abnahme daraus ableiten.

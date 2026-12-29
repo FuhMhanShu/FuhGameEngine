@@ -194,8 +194,9 @@ Keine Änderung am Spiel-Repo in QE-01.
 
 Die verbindliche Paketliste QE-01–QE-16 steht in der
 [Roadmap](../roadmap.md#qe).
-QE-01 liefert dieses Dokument; Architektur-ADR und offene Entscheidungen
+QE-01 liefert dieses Dokument (PR #243). Die konkreten Architekturentscheidungen
 (Tick-Reihenfolge, NativeState-Parität, Format/Schema, identische Runtime-
-Operationen, Migration und Export) werden vor produktiven Änderungen
-abgenommen. Kein separater M5-Interpreter, keine zweite Save-/World-Datenbank,
+Operationen, Migration und Export) sowie die QE-02A–D-Slices sind im
+[ADR 008](../adr/008-quest-graph-core.md) am 30.12.2026 zur Abnahme vorgelegt.
+Produktive Änderungen beginnen erst nach Annahme des ADR. Kein separater M5-Interpreter, keine zweite Save-/World-Datenbank,
 kein Genre-Zwang. Die bestehende Web- und Native-Roadmap bleibt bestehen.
