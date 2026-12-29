@@ -412,8 +412,10 @@ GP-4/GP-11–13, ED-11/15/17, GEN-2/GEN-A1/3/5 und SAV-1–3; er baut
 keinen zweiten M5-Graphinterpreter, keine zweite World-State-/Save-Datenbank
 und keinen separaten Editor. W0–W5 und M0–M10 bleiben gültig.
 Status (30.12.2026): QE-01 Analyse gemergt (PR #243),
-[ADR 008](adr/008-quest-graph-core.md) zur Abnahme vorgelegt.
-QE-02–QE-16 geplant, keine Implementierung. QE-02 wird gemäß ADR 008 in
+[ADR 008](adr/008-quest-graph-core.md) gemergt (PR #244).
+QE-02A liefert das [Questgraph-Datenmodell v1](concepts/quest-graph.md) und
+Instanz-Initialisierung; vollständige CI-Abnahme ausstehend. QE-02B–QE-16
+geplant. QE-02 wird gemäß ADR 008 in
 A (Datenmodell), B (Core), C (Host-Integration) und D (erstes Authoring)
 unterteilt.
 

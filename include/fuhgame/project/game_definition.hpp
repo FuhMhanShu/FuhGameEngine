@@ -20,6 +20,7 @@
 
 #include <fuhgame/project/level_logic.hpp>
 #include <fuhgame/project/manifest.hpp>
+#include <fuhgame/project/quest_graph.hpp>
 
 #include <filesystem>
 #include <map>
@@ -107,6 +108,7 @@ struct GameProject {
     GameDefinition game;
     std::map<std::string, std::string> levelPaths; ///< level ID -> project-relative path
     std::string startLevelId;
+    QuestCatalog quests; ///< validated opt-in definitions; loading never starts a quest
 };
 bool loadGameProject(const std::filesystem::path& root, const Manifest& manifest, GameProject& output,
                      std::string& error);
