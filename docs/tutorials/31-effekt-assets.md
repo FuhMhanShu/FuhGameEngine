@@ -127,4 +127,19 @@ Mit und ohne Cache unterscheiden sich 43.878 RGB-Kanalwerte.
 
 ![Importiertes Mesh im High-Player](../images/tutorial/vfx-mesh-high.png)
 
+## Textur-Snapshots prüfen (C.6.4a)
+
+Beim expliziten Cache-Modus werden bereits importierte Texturen für
+Partikel, Trails und Decals als RGBA8-Packs geprüft. Erlaubt sind bis zu
+2048 × 2048 Pixel je Textur, innerhalb des bestehenden Katalogbudgets.
+Mehrere Schichten mit derselben Asset-ID nutzen dieselben unveränderten
+Bytes. Ein defekter Pack wird mit Fehlermeldung abgelehnt; der zuletzt
+gültige Katalog bleibt erhalten. Der normale Quellenmodus bleibt unverändert.
+
+Diese Stufe bereitet den späteren GPU-Upload vor. Die bisherigen
+Framebuffer zeigen weiterhin untexturierte Effekte; keine neue visuelle
+Funktion und daher keine neue Beispielaufnahme. Der Test verwendet
+selbst erzeugte RGBA8-Werte und den bestehenden Graphics-Pack-Validator,
+keine neue technische Methode, keine externen Inhalte oder Abhängigkeiten.
+
 [Technisches Rezeptformat und Grenzen](../concepts/effect-definition.md#importierte-assets-vfx-a5)

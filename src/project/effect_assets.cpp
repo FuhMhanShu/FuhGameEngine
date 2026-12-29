@@ -132,7 +132,9 @@ bool readReferences(CatalogReader& reader, const Manifest& manifest, const Effec
         if (output.count(layer.assetId)) continue;
         ImportedEffectAsset asset;
         const bool isMesh = layer.kind == EffectLayerKind::Mesh;
-        const auto byteLimit = isMesh ? ImportedEffectMesh::maxPackedBytes : ImportedEffectCatalog::maxAssetBytes;
+        const bool isTexture = assets::assetTypeFromPath(dependency->path) == assets::AssetType::Texture;
+        const auto byteLimit = isMesh ? ImportedEffectMesh::maxPackedBytes :
+            (isTexture ? ImportedEffectTexture::maxPackedBytes : ImportedEffectCatalog::maxAssetBytes);
         if (!reader.read(dependency->path, byteLimit, asset, error))
             return false;
         if (isMesh) {
@@ -143,12 +145,34 @@ bool readReferences(CatalogReader& reader, const Manifest& manifest, const Effec
                 return fail(error, "Effect catalog exceeds decoded mesh byte budget");
             decodedMeshBytes += mesh.geometryBytes;
             asset.mesh = std::move(mesh);
+        } else if (isTexture) {
+            ImportedEffectTexture texture;
+            if (!validateImportedEffectTexture(asset, texture, error))
+                return fail(error, dependency->path + ": " + error);
+            asset.texture = texture;
         }
         output.emplace(layer.assetId, std::move(asset));
     }
     return true;
 }
 } // namespace
+
+bool validateImportedEffectTexture(const ImportedEffectAsset& asset, ImportedEffectTexture& output,
+                                   std::string& error) {
+    if (asset.record.type != assets::AssetType::Texture)
+        return fail(error, "Effect texture requires a texture import");
+    if (asset.bytes.size() > ImportedEffectTexture::maxPackedBytes)
+        return fail(error, "Effect texture exceeds packed byte budget");
+    ImportedEffectTexture candidate;
+    if (!assets::textureHeaderFromDerived(asset.bytes, candidate.width, candidate.height, &error))
+        return false;
+    if (candidate.width > ImportedEffectTexture::maxExtent ||
+        candidate.height > ImportedEffectTexture::maxExtent)
+        return fail(error, "Effect texture extent outside budget");
+    output = candidate;
+    error.clear();
+    return true;
+}
 
 bool decodeImportedEffectMesh(const ImportedEffectAsset& asset, ImportedEffectMesh& output,
                               std::string& error) {

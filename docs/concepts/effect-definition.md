@@ -225,7 +225,7 @@ Quelle übereinstimmen. Maximal 64 MiB pro referenzierter Datei und 128 MiB
 Quell- bzw. abgeleitete Daten insgesamt pro Ladevorgang; Rezepte maximal 1 MiB.
 Der Hash ist ein Aktualitätsindikator, keine kryptografische Integritätsprüfung;
 der lokale Cache muss vertrauenswürdig sein. Eine beliebig manipulierte
-Derived-Datei wird nicht als authentifiziert betrachtet. Textur- und Sound-Adapter müssen ihr Format beim späteren Dekodieren zusätzlich validieren; Meshes werden bereits beim Katalogaufbau geprüft.
+Derived-Datei wird nicht als authentifiziert betrachtet. Sound-Adapter müssen ihr Format beim späteren Dekodieren zusätzlich validieren; Meshes und Textur-Packs werden bereits beim Katalogaufbau geprüft.
 Keine gleichzeitigen Änderungen während des Ladevorgangs.
 
 `EffectPool::loadImportedCatalog` veröffentlicht den Katalog erst nach
@@ -242,6 +242,18 @@ Die vorhandenen Billboards zeigen weiterhin die Rezeptfarbe: importierte
 Texturbilder und Sound werden hier **noch nicht** dargestellt oder
 abgespielt. Meshes werden im Forward- und Deferred-Pfad dargestellt (C.6.3b/c). Ein grafischer Import-/Refresh-Workflow folgt später. Siehe
 [Tutorial 31](../tutorials/31-effekt-assets.md).
+
+### Geprüfte CPU-Textur-Snapshots (VFX-C.6.4a)
+
+Partikel-, Trail- und Decal-Schichten können bereits importierte Texturen
+referenzieren. Katalog und ungespeicherte Rezeptvorschau prüfen den bestehenden
+Graphics-FGGT-Pack mit `textureHeaderFromDerived`. Die RGBA8-Pixel bleiben
+unverändert im gemeinsam genutzten Byte-Snapshot; lediglich Breite und Höhe
+werden gespeichert. Maximal 2048 × 2048 Pixel und 16 MiB Pixeldaten plus
+16 Byte Header je importierter Textur, innerhalb des vorhandenen
+128-MiB-Katalogbudgets. Fehler lassen den vorherigen gültigen Katalog
+unverändert. Kein GPU-Upload, keine neue Bilddekodierung und kein Import
+während des Ladens; sichtbare Texturen und Materialien folgen separat.
 
 ### Statische CPU-Mesh-Snapshots (VFX-C.6.2)
 

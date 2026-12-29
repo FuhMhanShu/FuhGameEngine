@@ -69,6 +69,7 @@ void exercise(const fs::path& root) {
     if (catalog.assets.size() != 1) return;
     const auto& original = catalog.assets.at("spark");
     CHECK(original.record.id.valid() && original.record.path == "effects/spark.png" && !original.bytes.empty());
+    CHECK(original.texture && original.texture->width == 1 && original.texture->height == 1);
     const auto originalId = original.record.id;
 
     rt::EffectPool pool;
@@ -79,7 +80,7 @@ void exercise(const fs::path& root) {
     std::size_t visits = 0;
     pool.forEachActiveLayer([&](const rt::EffectLayerView& view) {
         if (view.layer->assetId.empty()) { CHECK(!view.importedAsset); return; }
-        CHECK(view.importedAsset && view.importedAsset->record.id == originalId);
+        CHECK(view.importedAsset && view.importedAsset->record.id == originalId && view.importedAsset->texture);
         if (shared) CHECK(shared == view.importedAsset);
         else shared = view.importedAsset;
         ++visits;
@@ -106,6 +107,19 @@ void exercise(const fs::path& root) {
     const auto saved = read(derived);
     fs::remove(derived);
     CHECK(!pr::loadImportedEffectCatalog(root, manifest, catalog, error));
+    write(derived, saved);
+    auto malformed = saved;
+    if (!malformed.empty()) malformed.pop_back();
+    pr::ImportedEffectAssets draftAssets;
+    CHECK(pr::loadImportedEffectAssets(root, manifest, catalog.recipes.at("embers"), draftAssets, error));
+    CHECK(draftAssets.count("spark") && draftAssets.at("spark").texture);
+    write(derived, malformed);
+    CHECK(!pr::loadImportedEffectAssets(root, manifest, catalog.recipes.at("embers"), draftAssets, error));
+    CHECK(draftAssets.count("spark") && draftAssets.at("spark").texture &&
+          draftAssets.at("spark").bytes == std::vector<unsigned char>(saved.begin(), saved.end()));
+    CHECK(!pr::loadImportedEffectCatalog(root, manifest, catalog, error));
+    CHECK(catalog.assets.at("spark").texture && catalog.assets.at("spark").bytes ==
+          std::vector<unsigned char>(saved.begin(), saved.end()));
     write(derived, saved);
     auto wrong = manifest;
     for (auto& reference : wrong.assets)
@@ -209,7 +223,7 @@ void exerciseMeshCatalog(const fs::path& root) {
     if (!catalog.assets.count("triangle") || !catalog.assets.count("spark")) return;
     const auto& triangle = catalog.assets.at("triangle");
     CHECK(triangle.mesh && triangle.mesh->primitives.size() == 1 && triangle.mesh->geometryBytes > 0);
-    CHECK(!catalog.assets.at("spark").mesh);
+    CHECK(!catalog.assets.at("spark").mesh && catalog.assets.at("spark").texture);
     if (!triangle.mesh) return;
     rt::EffectPool pool;
     CHECK(pool.loadImportedCatalog(root, manifest, error));

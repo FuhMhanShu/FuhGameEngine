@@ -58,6 +58,36 @@ int main() {
     broken = triangle; broken.indices.clear(); asset.bytes = assets::packMeshData(broken);
     CHECK(pr::decodeImportedEffectMesh(asset, result, error) && result.primitives.size() == 1 &&
           result.primitives.front().indices.empty());
-    if (!failures) std::cout << "Bounded static VFX mesh snapshots passed\n";
+    // The verified extent describes the original shared pack, not a second image.
+    pr::ImportedEffectTexture texture;
+    asset.record.type = assets::AssetType::Texture;
+    const auto pixels = assets::packTextureRGBA8(2, 1, {1,2,3,4,5,6,7,8});
+    asset.bytes = pixels;
+    CHECK(pr::validateImportedEffectTexture(asset, texture, error));
+    CHECK(texture.width == 2 && texture.height == 1 && asset.bytes == pixels);
+    const auto rejectTexture = [&] {
+        CHECK(!pr::validateImportedEffectTexture(asset, texture, error) && !error.empty());
+        CHECK(texture.width == 2 && texture.height == 1);
+    };
+    asset.record.type = assets::AssetType::Gltf; rejectTexture();
+    asset.record.type = assets::AssetType::Texture;
+    for (std::size_t length = 0; length < pixels.size(); ++length) {
+        asset.bytes.assign(pixels.begin(), pixels.begin() + length);
+        rejectTexture();
+    }
+    asset.bytes = pixels; asset.bytes.push_back(0); rejectTexture();
+    asset.bytes = pixels; asset.bytes[0] ^= 1; rejectTexture();
+    asset.bytes = pixels; asset.bytes[4] ^= 1; rejectTexture();
+    asset.bytes = pixels; asset.bytes[8] = 0; rejectTexture();
+    asset.bytes = pixels; asset.bytes[11] = 255; rejectTexture();
+    asset.bytes.assign(pr::ImportedEffectTexture::maxPackedBytes + 1, 0); rejectTexture();
+    const int limit = pr::ImportedEffectTexture::maxExtent;
+    asset.bytes = assets::packTextureRGBA8(limit + 1, 1, std::vector<unsigned char>((limit + 1) * 4, 17));
+    rejectTexture();
+    asset.bytes = assets::packTextureRGBA8(1, limit + 1, std::vector<unsigned char>((limit + 1) * 4, 17));
+    rejectTexture();
+    asset.bytes = assets::packTextureRGBA8(limit, limit, std::vector<unsigned char>(std::size_t(limit) * limit * 4, 17));
+    CHECK(pr::validateImportedEffectTexture(asset, texture, error) && texture.width == limit && texture.height == limit);
+    if (!failures) std::cout << "Bounded static VFX mesh and texture snapshots passed\n";
     return failures ? 1 : 0;
 }
