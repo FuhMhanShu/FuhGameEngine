@@ -41,6 +41,60 @@ void sendTo(Hero& hero, const std::string& placement, float stop) {
 }
 void sendAgainst(Hero& hero, const std::string& npc) { order(hero, Hero::Order::Fight); hero.target = npc; }
 
+bool HeroLocomotion::enabled() const noexcept {
+    return !bridges.empty() && std::isfinite(stride) && stride > 0.f &&
+           std::isfinite(seconds) && seconds > 0.f &&
+           std::all_of(bridges.begin(), bridges.end(), [](const auto& model) { return !model.empty(); });
+}
+
+void advanceHeroLocomotion(Hero& hero, float seconds) {
+    using Mode = HeroLocomotionState::Mode;
+    const auto& config = hero.locomotion;
+    auto& motion = hero.locomotionState;
+    // Attacks and death keep their existing timing. The visual state never
+    // postpones damage, movement, pathfinding or collision.
+    if (!hero.placed || hero.health <= 0.f || !hero.striking.empty() || !config.enabled() ||
+        hero.model.empty() || hero.idleModel.empty()) {
+        motion = {};
+        return;
+    }
+    const auto count = config.bridges.size();
+    if (motion.mode == Mode::Uninitialized || motion.anchor >= count) {
+        motion = {};
+        motion.mode = hero.walking ? Mode::Walk : Mode::Idle;
+        return;
+    }
+    if (motion.mode == Mode::Idle && hero.walking) {
+        motion.mode = Mode::Bridge;
+        motion.anchor = 0; // the first authored clip ends at walk phase zero
+        motion.progress = 0.f;
+        return;
+    }
+    if (motion.mode == Mode::Walk && !hero.walking) {
+        // Choose the closest authored gait anchor, including the loop seam.
+        // Animation stays independent of the actual distance travelled.
+        const float cycles = (hero.walked - motion.walkOffset) / config.stride;
+        const float phase = cycles - std::floor(cycles);
+        motion.anchor = std::size_t(std::floor(phase * float(count) + .5f)) % count;
+        motion.mode = Mode::Bridge;
+        motion.progress = 1.f;
+        return;
+    }
+    if (motion.mode != Mode::Bridge || !std::isfinite(seconds) || seconds <= 0.f) return;
+    // If an order changes midway through the bridge, simply reverse its
+    // playback. This uses exactly the same mesh and sockets, with no reset.
+    const float step = seconds / config.seconds;
+    motion.progress = std::clamp(motion.progress + (hero.walking ? step : -step), 0.f, 1.f);
+    if (hero.walking && motion.progress >= 1.f) {
+        motion.mode = Mode::Walk;
+        const float anchorPhase = float(motion.anchor) / float(count);
+        motion.walkOffset = hero.walked - anchorPhase * config.stride;
+    } else if (!hero.walking && motion.progress <= 0.f) {
+        motion.mode = Mode::Idle;
+        motion.idleOrigin = hero.time;
+    }
+}
+
 void runHeroes(entity::Registry& registry, NpcAgents& npcs, const physics::CollisionWorld& collision,
                const LocateHero& locate, float seconds) {
     const NavGrid& grid = npcs.grid();
@@ -50,6 +104,7 @@ void runHeroes(entity::Registry& registry, NpcAgents& npcs, const physics::Colli
         if (!hero.placed) {
             if (!locate(hero.at, hero.feet, hero.yaw)) return;
             hero.placed = true;
+            hero.locomotionState = {};
             hero.time = 0.f;
             finish(hero, false);
             int x, z; // off the placement when something stands there
@@ -156,6 +211,7 @@ void runHeroes(entity::Registry& registry, NpcAgents& npcs, const physics::Colli
     });
     bool standing = false;
     registry.each<Hero>([&](entity::Entity, Hero& hero) {
+        advanceHeroLocomotion(hero, seconds);
         hero.nearby.clear();
         hero.seen.clear();
         if (!hero.placed || hero.health <= 0.f) return;

@@ -632,7 +632,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     };
     struct NpcLook { int human = -1; fuhgl::render::Mesh* mesh = nullptr; Vec3 feet{};
                      std::size_t firstVisual = 0, endVisual = 0; ModelLook* model = nullptr; ModelLook* death = nullptr; ModelLook* strike = nullptr; float walked = 0.f, struck = 0.f; bool cold = false; runtime::Leave leave;
-                     std::vector<runtime::Wear> wears; WornLook worn; };
+                     std::vector<runtime::Wear> wears; WornLook worn;
+                     std::shared_ptr<const runtime::NpcMotionProfile> motion; runtime::NpcMotionState motionState; };
     // Module models, every frame uploaded once with three detail levels (docs/concepts/lod.md).
     auto& models = run.kept->models;
     if (run.kept->high != (high != nullptr)) models.clear();
@@ -854,12 +855,29 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 const auto thrower = throwers.find(agent.placement);
                 const bool throws = look.strike && thrower != throwers.end() && thrower->second.throwing;
                 const bool strikes = throws || (agent.striking && look.strike);
-                if (strikes) look.struck += seconds;
-                const auto& shown = strikes ? *look.strike : *look.model;
-                const auto count = shown.frames.size();
-                const float phase = throws ? std::min(0.999f, 1.f - thrower->second.cooldown / thrower->second.attack.interval) // one round per throw
+                if (strikes) {
+                    if (look.motion && !look.motionState.attacking()) look.struck = 0.f;
+                    else look.struck += seconds;
+                }
+                auto* shownModel = strikes ? look.strike : look.model;
+                float phase = throws ? std::min(0.999f, 1.f - thrower->second.cooldown / thrower->second.attack.interval) // one round per throw
                                   : agent.blow >= 0.f ? std::min(0.999f, agent.blow / runtime::NpcAgents::blowSeconds) // lands when the arms come down
-                                  : strikes ? look.struck / 1.2f + 0.37f * float(i) : look.walked / look.model->stride;
+                                  : strikes ? look.struck / 1.2f + (look.motion ? 0.f : 0.37f * float(i)) : look.walked / look.model->stride;
+                if (look.motion && !agent.removed) {
+                    const auto sample = look.motionState.advance(*look.motion, strikes, phase - std::floor(phase), look.walked, seconds);
+                    if (sample.restartWalk) look.walked = phase = 0.f;
+                    if (sample.variant) {
+                        // All module meshes are loaded at spawn; no loading,
+                        // dynamic geometry or extra draw is needed in a tick.
+                        const auto found = models.find(*sample.variant);
+                        if (found != models.end()) {
+                            shownModel = &found->second;
+                            phase = std::min(sample.phase, .999999f);
+                        }
+                    }
+                }
+                const auto& shown = *shownModel;
+                const auto count = shown.frames.size();
                 const auto index = std::size_t((phase - std::floor(phase)) * float(count)) % count;
                 auto& frame = shown.frames[index];
                 if (!look.wears.empty() || !look.worn.pieces.empty()) {
@@ -1710,7 +1728,14 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                         if (agent.health <= 0.f) playAudio.cue(runtime::PlayAudio::Cue::Defeat);
                         if (npcLooks[i].death && agent.health <= 0.f) {
                             const Vec3 to = npcs.landing(agent.feet, agent.fling, collision);
-                            const auto lying = addCorpse(npcNodes[i]->translation, npcNodes[i]->rotation, *npcLooks[i].death, 0.8f, npcLooks[i].leave.way == runtime::Leave::Way::Vanish ? 3.f : 0.8f + npcLooks[i].leave.rest + npcLooks[i].leave.seconds, true, to);
+                            auto* deathModel = npcLooks[i].death;
+                            if (const auto& motion = npcLooks[i].motion) {
+                                if (const auto* variant = npcLooks[i].motionState.deathVariant(*motion)) {
+                                    const auto found = models.find(*variant);
+                                    if (found != models.end()) deathModel = &found->second;
+                                }
+                            }
+                            const auto lying = addCorpse(npcNodes[i]->translation, npcNodes[i]->rotation, *deathModel, 0.8f, npcLooks[i].leave.way == runtime::Leave::Way::Vanish ? 3.f : 0.8f + npcLooks[i].leave.rest + npcLooks[i].leave.seconds, true, to);
                             corpses[lying].leave = npcLooks[i].leave;
                             corpses[lying].wears = npcLooks[i].wears;
                             showCorpse(corpses[lying]);
@@ -1750,12 +1775,22 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             ++spawned;
             runtime::applyFightValues(request, npcs, slot, throwers);
             ModelLook *death = modelNamed(request.deathModel), *strike = modelNamed(request.arriveModel);
+            // Ranged attacks release at phase zero; their current clips are
+            // deliberately unchanged by this optional melee transition path.
+            const auto motion = request.ranged.range <= 0.f && request.motion && request.motion->valid() ? request.motion : nullptr;
+            if (motion) {
+                for (const auto* variants : {&motion->attacksFromWalk, &motion->recoveryFromAttack,
+                                             &motion->deathsFromWalk, &motion->deathsFromAttack})
+                    for (const auto& name : *variants)
+                        if (!name.empty() && !models.count(name)) modelNamed(name);
+            }
             if (slot == npcLooks.size()) {
                 addNpcLook(slot, request.model);
                 npcLooks[slot].death = death;
                 npcLooks[slot].leave = request.leave;
                 npcLooks[slot].strike = strike;
                 npcLooks[slot].wears = request.wears;
+                npcLooks[slot].motion = motion;
                 continue;
             }
             npcLooks[slot].death = death;
@@ -1763,6 +1798,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             npcLooks[slot].strike = strike;
             npcLooks[slot].wears = request.wears;
             auto& look = npcLooks[slot]; // a freed slot: same size and speed, but maybe another model
+            if (look.motion || motion) {
+                look.motionState.reset();
+                look.walked = look.struck = 0.f;
+            }
+            look.motion = motion;
             if (auto* own = look.model ? modelNamed(request.model) : nullptr; own && own != look.model) {
                 look.model = own;
                 for (auto v = look.firstVisual; v < look.endVisual; ++v) dressFigure(*visuals[v].entry, *own);
