@@ -240,7 +240,7 @@ Keine fehlenden Cache-Verzeichnisse oder Sidecars werden erzeugt.
 
 Die vorhandenen Billboards zeigen weiterhin die Rezeptfarbe: importierte
 Texturbilder und Sound werden hier **noch nicht** dargestellt oder
-abgespielt. Meshes werden im Forward-Pfad dargestellt (C.6.3b). Ein grafischer Import-/Refresh-Workflow folgt später. Siehe
+abgespielt. Meshes werden im Forward- und Deferred-Pfad dargestellt (C.6.3b/c). Ein grafischer Import-/Refresh-Workflow folgt später. Siehe
 [Tutorial 31](../tutorials/31-effekt-assets.md).
 
 ### Statische CPU-Mesh-Snapshots (VFX-C.6.2)
@@ -376,7 +376,13 @@ fehlgeschlagener Core-Upload wird bis zum nächsten Aktivieren nicht wiederholt;
 Treiber-Overhead ist nicht mitgemessen. Die aliasierende Snapshot-Lease bleibt
 auch bei Rezeptwechsel gültig; DrawItem-Zeiger gelten ausschließlich für
 den aktuellen Frame. Der Standard-Player respektiert den Particles-Schalter.
-High/Deferred folgt in einem separaten Schritt. Routine-Anbindung an
+Der High-Player verwendet denselben Adapter (C.6.3c), nach dem
+Scene-Batching: parallele Frame-Metadaten bleiben ausgerichtet, ohne
+Schattenwurf, Skin, SSS, Gelände-Tint oder persistente Bewegungsidentität
+für Effektobjekte. Dadurch bleibt die Bewegungs-Historie der regulären
+Szene erhalten; schnelle bewegte Effektmeshes haben keine eigenen
+TAA-Bewegungsvektoren. Beide Player-Pfade beachten den Particles-Schalter.
+Routine-Anbindung an
 bestehende DrawItem-/Mesh-/Material-APIs; keine neue technische Methode,
 keine externen Inhalte oder neuen Abhängigkeiten.
 

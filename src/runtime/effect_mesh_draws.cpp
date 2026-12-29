@@ -1,5 +1,6 @@
 #include <fuhgame/runtime/effect_mesh_draws.hpp>
 #include <fuhgl/gl/loader.hpp>
+#include <fuhglgraphics/scene/scene.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -119,6 +120,32 @@ std::size_t EffectMeshDraws::append(const EffectPool* pool, std::vector<render::
         }
     }
     return count;
+}
+
+std::size_t EffectMeshDraws::append(const EffectPool* pool, fuhglgraphics::scene::FrameData& frame) {
+    const auto sceneCount = frame.view.items.size();
+    const auto appended = append(pool, frame.view.items);
+    if (!appended) return 0; // preserve the unmodified scene on a disabled or empty effect frame
+    const auto total = frame.view.items.size();
+
+    // Missing scene metadata uses the same defaults as DeferredRenderer.
+    // In particular an empty shadow list means that the scene casts shadows;
+    // a nonempty short list excludes its missing entries.
+    frame.castShadow.resize(sceneCount, frame.castShadow.empty());
+    frame.castShadow.resize(total, false);
+    frame.materialIds.resize(sceneCount, 0u);
+    frame.materialIds.resize(total, 0u);
+    frame.skins.resize(sceneCount, nullptr);
+    frame.skins.resize(total, nullptr);
+    frame.subsurface.resize(sceneCount, 0.f);
+    frame.subsurface.resize(total, 0.f);
+    frame.simTint.resize(sceneCount, false);
+    frame.simTint.resize(total, false);
+    // Mover history is valid only when the original array was aligned.
+    // Never use transient effect asset/material pointers as mover keys.
+    if (frame.movers.size() != sceneCount) frame.movers.assign(sceneCount, nullptr);
+    frame.movers.resize(total, nullptr);
+    return appended;
 }
 
 } // namespace fuhgame::runtime

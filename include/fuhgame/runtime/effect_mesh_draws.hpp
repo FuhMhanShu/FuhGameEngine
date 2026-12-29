@@ -5,6 +5,8 @@
 
 #include <deque>
 
+namespace fuhglgraphics::scene { struct FrameData; }
+
 namespace fuhgame::runtime {
 
 /// Context-owned upload/draw-item adapter for existing static opaque meshes.
@@ -21,6 +23,10 @@ public:
     /// nullptr disables the visual adapter and releases its resources.
     /// Returns the number of appended primitive draw items.
     std::size_t append(const EffectPool* pool, std::vector<fuhgl::render::DrawItem>& draws);
+    /// Deferred variant: append after scene batching, keeping every parallel
+    /// per-item metadata array aligned. Effects are visual-only and cast no
+    /// shadow; they have no persistent mover identity, skin or terrain tint.
+    std::size_t append(const EffectPool* pool, fuhglgraphics::scene::FrameData& frame);
     void clear() noexcept;
     std::size_t assetCount() const noexcept { return resources_.size(); }
     std::size_t geometryBytes() const noexcept;

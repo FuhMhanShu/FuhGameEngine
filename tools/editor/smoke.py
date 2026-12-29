@@ -985,8 +985,14 @@ mesh_settings = ["--quality","standard","--ticks","60","--effect","embers","-1.6
 mesh_player_off, _ = capture_player("vfx-mesh-standard-off", mesh_settings, mesh_vfx)
 mesh_player, _ = capture_player("vfx-mesh-standard", ["--effect-cache",*mesh_settings], mesh_vfx)
 assert len(mesh_player_off)==len(mesh_player) and sum(a != b for a,b in zip(mesh_player_off,mesh_player)) > 300
+# C.6.3c: actual Deferred path, not a fallback to Standard.
+mesh_high_settings = ["--quality","high","--ticks","60","--effect","embers","-1.6","0.55","-5"]
+mesh_high_off, mesh_high_off_log = capture_player("vfx-mesh-high-off", mesh_high_settings, mesh_vfx)
+mesh_high, mesh_high_log = capture_player("vfx-mesh-high", ["--effect-cache",*mesh_high_settings], mesh_vfx)
+assert "High quality not available" not in mesh_high_log + mesh_high_off_log
+assert len(mesh_high_off)==len(mesh_high) and sum(a != b for a,b in zip(mesh_high_off,mesh_high)) > 300, "Mesh did not render in High"
 assert [path.read_bytes() for path in mesh_files] == mesh_before, "Mesh rendering mutated project/cache"
-print("VFX imported mesh: preview, Play, Standard and file isolation passed")
+print("VFX imported mesh: preview, Play, Standard, High and file isolation passed")
 
 initial = capture("m3-editor-shell", [])
 edited = capture("m3-editor-ai", ['level_select {"id":"platform"}',
