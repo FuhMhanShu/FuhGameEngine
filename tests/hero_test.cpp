@@ -3,6 +3,7 @@
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgame/runtime/combat.hpp>
 #include <fuhgame/runtime/hero.hpp>
+#include <fuhgame/runtime/module_scene.hpp>
 #include <fuhgame/runtime/obstacles.hpp>
 #include <fuhgame/runtime/strategy_view.hpp>
 
@@ -16,6 +17,53 @@ int main() {
     const auto check = [&](bool ok, const char* what) {
         if (!ok) { std::cerr << "FAILED: " << what << '\n'; ++failures; }
     };
+    { // Deterministic playback, no graphics context or changes to combat.
+        runtime::Hero animated;
+        animated.model = "walk"; animated.idleModel = "idle";
+        animated.attackModel = "strike"; animated.deathModel = "fall";
+        animated.placed = true;
+        runtime::ModelVisual visual;
+        const auto advance = [&](float seconds) {
+            animated.time += seconds;
+            runtime::advanceHeroLocomotion(animated, seconds);
+            return runtime::heroVisual(animated, visual);
+        };
+        const auto close = [](float a, float b) { return std::abs(a - b) < 1e-5f; };
+        check(advance(.1f) && visual.model == "idle", "disabled locomotion retains idle");
+        animated.locomotion = {{"bridge0", "bridge1", "bridge2", "bridge3"}, 2.f, .2f};
+        check(advance(.1f) && visual.model == "idle", "initial pose has no artificial bridge");
+        animated.walking = true; animated.walked = .2f;
+        check(advance(.05f) && visual.model == "bridge0" && close(visual.progress, 0.f), "starts the authored bridge at idle");
+        animated.walked = .5f;
+        check(advance(.1f) && close(visual.progress, .5f), "bridge advances by time");
+        animated.walking = false;
+        check(advance(.05f) && visual.model == "bridge0" && close(visual.progress, .25f), "rapid stop reverses same bridge");
+        animated.walking = true;
+        check(advance(.05f) && visual.model == "bridge0" && close(visual.progress, .5f), "mid-bridge restart is continuous");
+        animated.walked = 1.f;
+        check(advance(.1f) && visual.model == "walk" && close(visual.progress, 0.f), "walk starts at exact clip endpoint");
+        animated.walked = 2.48f;
+        check(advance(.01f) && visual.model == "walk", "normal distance driven walking");
+        animated.walking = false;
+        check(advance(.01f) && visual.model == "bridge3" && close(visual.progress, 1.f), "stop chooses nearest gait anchor");
+        check(advance(.1f) && close(visual.progress, .5f), "stop plays bridge backwards");
+        animated.walking = true;
+        check(advance(.1f) && visual.model == "walk" && close(visual.progress, 1.5f), "reversed stop returns to its gait anchor");
+        animated.walking = false;
+        check(advance(.01f) && visual.model == "bridge3", "next stop keeps aligned phase");
+        check(advance(.2f) && visual.model == "idle" && close(visual.progress, 0.f), "idle resumes at bridge endpoint");
+        animated.walking = true;
+        check(advance(.01f) && visual.model == "bridge0", "another start");
+        animated.striking = "foe"; animated.cooldown = animated.interval;
+        check(advance(.01f) && visual.model == "strike" && close(visual.progress, 0.f), "attack immediately interrupts bridge at damage phase");
+        animated.striking.clear(); animated.health = 0.f; animated.time = 0.f;
+        check(advance(0.f) && visual.model == "fall", "death immediately interrupts locomotion");
+        animated.placed = false;
+        check(!advance(.1f), "unplaced figure clears visual state");
+        animated.placed = true; animated.health = 10.f; animated.walking = false;
+        animated.locomotion.bridges[0].clear();
+        check(advance(.1f) && visual.model == "idle", "invalid config falls back to original clips");
+    }
     std::string error;
     fuhglgraphics::procedural::GeneratedWorld world;
     if (!project::generateFlatWorld(64.f, world, error)) { std::cerr << error << '\n'; return 1; }

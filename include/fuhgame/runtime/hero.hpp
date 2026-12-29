@@ -15,6 +15,29 @@
 
 namespace fuhgame::runtime {
 
+#define FUHGAME_HERO_LOCOMOTION 1 // authored locomotion bridge support
+
+/// Optional authored bridge clips for locomotion. Each clip starts in the idle
+/// pose and ends at an evenly spaced phase of one walk cycle (0, 1/N, ...).
+/// The same clip is played backwards when stopping. No mesh generation, extra
+/// draw calls or change to the actual movement/combat of the figure.
+struct HeroLocomotion {
+    std::vector<std::string> bridges;
+    float stride = 0.f; ///< must match the walk model's stride, in metres
+    float seconds = 0.f; ///< playback duration of a complete bridge
+    bool enabled() const noexcept;
+};
+
+/// Presentation state, owned by the host. A module only configures HeroLocomotion.
+struct HeroLocomotionState {
+    enum class Mode { Uninitialized, Idle, Walk, Bridge };
+    Mode mode = Mode::Uninitialized;
+    std::size_t anchor = 0;
+    float progress = 0.f; ///< idle = 0, walk anchor = 1
+    float walkOffset = 0.f; ///< distance origin for the displayed walk phase
+    float idleOrigin = 0.f; ///< time origin for the displayed idle phase
+};
+
 /// A module's own entity. One per level.
 struct Hero {
     std::string at;       ///< placement where he appears
@@ -68,7 +91,14 @@ struct Hero {
     std::size_t next = 0;
     std::size_t revision = 0;  ///< of the grid, when the path was planned
     int replan = 0;
+
+    HeroLocomotion locomotion; ///< optional; empty keeps the original playback
+    HeroLocomotionState locomotionState; ///< reset automatically on placement or combat
 };
+
+/// Advance the visual-only bridge state after the movement/combat tick.
+/// Exposed separately for deterministic, graphics-free tests.
+void advanceHeroLocomotion(Hero& hero, float seconds);
 
 /// Sends him; the earlier order is dropped.
 void sendTo(Hero& hero, fuhgl::math::Vec3 ground);

@@ -39,13 +39,17 @@ bool heroVisual(const Hero& hero, ModelVisual& visual) {
     } else if (!hero.striking.empty() && !hero.attackModel.empty()) { // a round starts with the blow
         visual.model = hero.attackModel;
         visual.progress = loop(1.f - hero.cooldown / std::max(hero.interval, 0.01f));
+    } else if (hero.locomotion.enabled() && hero.locomotionState.mode == HeroLocomotionState::Mode::Bridge &&
+               hero.locomotionState.anchor < hero.locomotion.bridges.size()) {
+        visual.model = hero.locomotion.bridges[hero.locomotionState.anchor];
+        visual.progress = hero.locomotionState.progress;
     } else if (hero.walking || hero.idleModel.empty()) {
         visual.model = hero.model;
         visual.clip = hero.walking ? ModelVisual::Clip::Walk : ModelVisual::Clip::Frame;
-        visual.progress = hero.walked;
+        visual.progress = hero.walked - (hero.locomotion.enabled() ? hero.locomotionState.walkOffset : 0.f);
     } else {
         visual.model = hero.idleModel;
-        visual.progress = loop(hero.time / 2.5f);
+        visual.progress = loop((hero.time - (hero.locomotion.enabled() ? hero.locomotionState.idleOrigin : 0.f)) / 2.5f);
     }
     return true;
 }
