@@ -39,13 +39,17 @@ bool heroVisual(const Hero& hero, ModelVisual& visual) {
     } else if (!hero.striking.empty() && !hero.attackModel.empty()) { // a round starts with the blow
         visual.model = hero.attackModel;
         visual.progress = loop(1.f - hero.cooldown / std::max(hero.interval, 0.01f));
+    } else if (hero.locomotion.enabled() && hero.locomotionState.mode == HeroLocomotionState::Mode::Bridge &&
+               hero.locomotionState.anchor < hero.locomotion.bridges.size()) {
+        visual.model = hero.locomotion.bridges[hero.locomotionState.anchor];
+        visual.progress = hero.locomotionState.progress;
     } else if (hero.walking || hero.idleModel.empty()) {
         visual.model = hero.model;
         visual.clip = hero.walking ? ModelVisual::Clip::Walk : ModelVisual::Clip::Frame;
-        visual.progress = hero.walked;
+        visual.progress = hero.walked - (hero.locomotion.enabled() ? hero.locomotionState.walkOffset : 0.f);
     } else {
         visual.model = hero.idleModel;
-        visual.progress = loop(hero.time / 2.5f);
+        visual.progress = loop((hero.time - (hero.locomotion.enabled() ? hero.locomotionState.idleOrigin : 0.f)) / 2.5f);
     }
     return true;
 }
@@ -111,6 +115,10 @@ void ModuleScene::applySpawns(entity::Registry& registry, NpcAgents& npcs, GameL
                 Remains remains;
                 remains.visual.placement = request.id;
                 remains.visual.model = fell ? found->second.death : found->second.strike;
+                if (fell && found->second.motion) {
+                    if (const auto* variant = found->second.motionState.deathVariant(*found->second.motion))
+                        remains.visual.model = *variant;
+                }
                 remains.visual.position = agent.feet;
                 remains.visual.yaw = agent.yaw;
                 remains.visual.wears = found->second.wears;
@@ -157,7 +165,8 @@ void ModuleScene::applySpawns(entity::Registry& registry, NpcAgents& npcs, GameL
         if (route.size() != rest + request.route.size() || !npcs.add(placed, slot, error, std::move(route))) { refuse(); continue; }
         ++spawned_;
         applyFightValues(request, npcs, slot, throwers_);
-        figures_[request.id] = {request.model, request.deathModel, request.arriveModel, npcs.agent(slot).feet, 0.f, 0.f, request.leave, request.wears};
+        figures_[request.id] = {request.model, request.deathModel, request.arriveModel, npcs.agent(slot).feet, 0.f, 0.f, request.leave, request.wears,
+                                request.ranged.range <= 0.f && request.motion && request.motion->valid() ? request.motion : nullptr, {}};
     }
 }
 
@@ -322,11 +331,25 @@ ModuleScene::Tick ModuleScene::step(entity::Registry& registry, NpcAgents& npcs,
             visual.clip = ModelVisual::Clip::Once;
             visual.progress = 1.f - thrower->second.cooldown / thrower->second.attack.interval;
         } else if (agent.striking && !figure.strike.empty()) { // blows at a wall go by time
-            figure.struck += seconds;
-            const float phase = agent.blow >= 0.f ? std::min(agent.blow / NpcAgents::blowSeconds, 0.999f) : figure.struck / strikePlay + 0.37f * float(i);
+            // The authored entry clip needs the first pose of a wall swing.
+            // Wall damage still follows the original gameplay clock.
+            if (figure.motion && !figure.motionState.attacking()) figure.struck = 0.f;
+            else figure.struck += seconds;
+            const float phase = agent.blow >= 0.f ? std::min(agent.blow / NpcAgents::blowSeconds, 0.999f)
+                : figure.struck / strikePlay + (figure.motion ? 0.f : 0.37f * float(i));
             visual.model = figure.strike;
             visual.clip = ModelVisual::Clip::Once;
             visual.progress = phase - std::floor(phase);
+        }
+        if (figure.motion) {
+            const bool attacking = visual.clip == ModelVisual::Clip::Once;
+            const auto sample = figure.motionState.advance(*figure.motion, attacking, visual.progress, figure.walked, seconds);
+            if (sample.restartWalk) figure.walked = visual.progress = 0.f;
+            if (sample.variant) {
+                visual.model = *sample.variant;
+                visual.clip = ModelVisual::Clip::Once;
+                visual.progress = sample.phase;
+            }
         }
         visuals_.push_back(std::move(visual));
     }

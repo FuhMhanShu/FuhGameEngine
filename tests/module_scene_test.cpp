@@ -34,7 +34,7 @@ project::NativeModule game() {
     module.id = "native.scene";
     module.models = [] {
         std::vector<project::ModelMesh> models;
-        for (const char* name : {"flag", "monster", "monster-death", "tower", "archer"}) {
+        for (const char* name : {"flag", "monster", "monster-death", "tower", "archer", "monster-entry", "monster-recovery", "monster-fall"}) {
             project::ModelMesh model;
             model.name = name;
             model.frames.assign(4, triangle());
@@ -56,15 +56,26 @@ project::NativeModule game() {
                 registry.emplace<runtime::StrategyView>(registry.create(), runtime::StrategyView{"base", 30.f});
             }
             std::vector<entity::Entity> done;
-            bool spawn = false, build = false, block = false, bar = false;
+            bool spawn = false, bridged = false, build = false, block = false, bar = false;
             std::vector<std::string> gone;
             std::vector<entity::Entity> broken;
-            registry.each<runtime::Command>([&](entity::Entity e, runtime::Command& c) { spawn = spawn || c.name == "key.n"; block = block || c.name == "key.o"; bar = bar || c.name == "key.b"; done.push_back(e); });
+            registry.each<runtime::Command>([&](entity::Entity e, runtime::Command& c) { spawn = spawn || c.name == "key.n" || c.name == "key.m"; bridged = bridged || c.name == "key.m"; block = block || c.name == "key.o"; bar = bar || c.name == "key.b"; done.push_back(e); });
             registry.each<runtime::Picked>([&](entity::Entity e, runtime::Picked& p) { build = build || p.id == "slot"; done.push_back(e); });
             registry.each<runtime::Defeated>([&](entity::Entity e, runtime::Defeated& d) { gone.push_back(d.id); done.push_back(e); });
             for (const auto e : done) registry.destroy(e);
-            if (spawn) registry.emplace<runtime::SpawnRequest>(registry.create(), runtime::SpawnRequest{"m1", "monster", "gate",
-                {"base"}, 1.f, "monster", "monster-death", "archer", 0.f, 1.f});
+            if (spawn) {
+                runtime::SpawnRequest request{"m1", "monster", "gate", {"base"}, 1.f, "monster", "monster-death", "archer", 0.f, 1.f};
+                if (bridged) {
+                    auto motion = std::make_shared<runtime::NpcMotionProfile>();
+                    motion->walkStride = 1.f;
+                    motion->recoverySeconds = .2f;
+                    motion->attacksFromWalk = {"monster-entry"};
+                    motion->recoveryFromAttack = {"monster-recovery"};
+                    motion->deathsFromWalk = {"monster-fall"};
+                    request.motion = motion;
+                }
+                registry.emplace<runtime::SpawnRequest>(registry.create(), std::move(request));
+            }
             if (block) registry.emplace<runtime::Obstacle>(registry.create(), runtime::Obstacle{"slot", 0.5f, 4.f});
             if (bar) registry.emplace<runtime::Obstacle>(registry.create(), runtime::Obstacle{"slot", 0.5f, 60.f, 2.f, 5.f});
             registry.each<runtime::Broken>([&](entity::Entity e, runtime::Broken&) { broken.push_back(e); });
@@ -168,6 +179,21 @@ int main() {
     CHECK(shown("archer")->yaw != 0.f && !shown("monster") && shown("monster-death"));
     CHECK(play.moduleScene()->removed() == 1 && !response.contains("npcs"));
     CHECK(run(R"(game_step {"ticks":200})") && !shown("monster-death")); // the body disappears
+    // Optional clips on the actual editor simulation: wall entry, recovery
+    // and death. Keep the original tests above for the default (no profile).
+    CHECK(run("game_restart") && run(R"(game_step {"ticks":1})"));
+    CHECK(run(R"(game_step {"ticks":2,"key":"b"})") && run(R"(game_step {"ticks":1,"key":"m"})"));
+    bool entered = false, recovered = false, resumed = false;
+    for (int tick = 0; tick < 650 && !resumed; ++tick) {
+        CHECK(run(R"(game_step {"ticks":1})"));
+        entered = entered || seen("monster-entry");
+        recovered = recovered || seen("monster-recovery");
+        resumed = recovered && seen("monster");
+    }
+    CHECK(entered && recovered && resumed);
+    CHECK(run("game_restart") && run(R"(game_step {"ticks":60,"key":"m"})"));
+    CHECK(run(R"(game_step {"ticks":10,"pick":"slot"})") && run(R"(game_step {"ticks":40})"));
+    CHECK(shown("monster-fall") && !shown("monster-death"));
     CHECK(run("game_stop") && !play.moduleScene() && !session.dirty());
 
     // Frames of a clip.
