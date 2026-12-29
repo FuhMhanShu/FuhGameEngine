@@ -239,8 +239,8 @@ und Export bleiben unverändert. Player und Editor akzeptieren explizit
 Keine fehlenden Cache-Verzeichnisse oder Sidecars werden erzeugt.
 
 Die vorhandenen Billboards zeigen weiterhin die Rezeptfarbe: importierte
-Texturbilder und Sound werden hier **noch nicht** dargestellt oder
-abgespielt. Meshes werden im Forward- und Deferred-Pfad dargestellt (C.6.3b/c). Ein grafischer Import-/Refresh-Workflow folgt später. Siehe
+Partikel-Texturbilder werden im expliziten Cache-Modus dargestellt (C.6.4c);
+weitere Texturschichten und Sound folgen. Meshes werden im Forward- und Deferred-Pfad dargestellt (C.6.3b/c). Ein grafischer Import-/Refresh-Workflow folgt später. Siehe
 [Tutorial 31](../tutorials/31-effekt-assets.md).
 
 ### Geprüfte CPU-Textur-Snapshots (VFX-C.6.4a)
@@ -254,6 +254,21 @@ werden gespeichert. Maximal 2048 × 2048 Pixel und 16 MiB Pixeldaten plus
 128-MiB-Katalogbudgets. Fehler lassen den vorherigen gültigen Katalog
 unverändert. Kein GPU-Upload, keine neue Bilddekodierung und kein Import
 während des Ladens; sichtbare Texturen und Materialien folgen separat.
+
+### Importierte Partikel-Sprites (VFX-C.6.4c)
+
+Eine Partikelschicht mit Textur-ID erhält bei Opt-in eine unveränderliche
+Alias-Lease auf den geprüften Katalog-Snapshot. `EffectParticleRenderer`
+lädt aus dessen RGBA8-Pack mit dem vorhandenen Core-Texture-Wrapper;
+der Graphics-Billboard-Shader übernimmt Farbe und Alpha in Forward und
+Deferred. Kein erneutes Lesen des AssetDatabase-Caches, kein zweiter
+Renderer. Identische Snapshot-Identität wird innerhalb des Renderers
+geteilt, nicht über GL-Kontexte hinweg. Höchstens 16 Texturen und 32 MiB
+tatsächliche RGBA8-Nutzdaten ohne Mipmaps. Der Upload restauriert PBO,
+Unpack-Parameter und Texturbinding; Stop/Reset/Clear lösen die geborgte
+Textur vor Freigabe der letzten Lease. Überlast oder Uploadfehler bewirken
+untexturierte Partikel bis zum nächsten Schichtstart. Trail-/Decal-Texturen,
+Materialien und Atlas/Flipbook folgen separat.
 
 ### Statische CPU-Mesh-Snapshots (VFX-C.6.2)
 
@@ -364,7 +379,7 @@ Einmal-Effekt bleibt auf der Bühne, bis er neu gestartet oder gestoppt wird.
 Schließen, Projekt-/Levelwechsel, Play-Start und Fensterabbau stoppen die
 Vorschau; die GUI beendet sie zusätzlich beim Verlassen des Effekte-Reiters.
 Speichern verändert die Vorschau nicht. Importierte Meshes sind im Cache-Modus
-sichtbar; Texturen, weitere Renderer-Schichten und Sound folgen. [Tutorial 37](../tutorials/37-effekt-vorschau.md).
+sichtbar, ebenso Partikel-Sprites; weitere Renderer-Schichten und Sound folgen. [Tutorial 37](../tutorials/37-effekt-vorschau.md).
 
 Siehe [Tutorial 33](../tutorials/33-effekt-bearbeiten.md) und [Tutorial 34](../tutorials/34-effekt-inspektor.md) und [Tutorial 35](../tutorials/35-effekt-vorlagen.md).
 
@@ -419,10 +434,9 @@ keine externen Inhalte oder neuen Abhängigkeiten.
   Generation, Systembudget, kein GL-Fehler (GL 4.5 / 3.3 / 3.1).
 - Zwei echte Framebuffer-Aufnahmen von Player und Editor im Tutorial.
 - Grenzen: Flammen, Alpha-Rauch und Bewegungsstreifen verwenden vorhandene
-  FuhGlGraphics-Billboards. Die Darstellung importierter Sprite-Assets bzw. Texturen,
-  Trails, Meshes, Decals und Sound
-  sowie Soft-Particle-Fade, HDR-Bloom und freie visuelle Zeitachsenwerkzeuge
-  sind in der Engine-Anbindung noch nicht implementiert.
+  FuhGlGraphics-Billboards. Partikel-Sprites, statische Ribbons und statische Meshes
+  sind bereits angebunden. Bewegte Trail-Historie, Trail-/Decal-Texturen,
+  importierte Mesh-Materialien, Decals und Sound-Schichten folgen separat.
   Es gibt noch keinen Browser- oder Pi-5-Hardwaretest der Engine-Integration.
 
 

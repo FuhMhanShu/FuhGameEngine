@@ -41,6 +41,8 @@ struct EffectLayerView {
     double previousElapsed = 0.0;
     /// A mesh adapter may retain this aliasing lease, never the borrowed layer.
     std::shared_ptr<const project::ImportedEffectAsset> meshAssetLease{};
+    /// A particle adapter may retain the immutable, validated sprite snapshot.
+    std::shared_ptr<const project::ImportedEffectAsset> spriteAssetLease{};
 };
 
 enum class EffectTransition { Start, Stop };

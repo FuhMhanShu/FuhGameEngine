@@ -6,6 +6,7 @@
 #include <fuhgl/gl/state.hpp>
 #include <fuhgl/render.hpp>
 #include <fuhglgraphics/scene/scene.hpp>
+#include <fuhglgraphics/assets/mesh_pack.hpp>
 
 #include <cmath>
 #include <iostream>
@@ -244,6 +245,121 @@ int main() {
     CHECK(effects.stop(first));
     drawOpaque();
     CHECK(particles.draw(camera,aspect,&effects)==0 && readColor()==baseline);
+
+    // Existing particle simulation/shader, one shared sprite per immutable
+    // snapshot. An entirely transparent RGBA8 pack must affect pixels, not
+    // logical lifetimes. After Stop a warmed idle system must not retain it.
+    {
+        EffectParticleRenderer sprites;
+        EffectPool spriteEffects;
+        CHECK(spriteEffects.setSink(&sprites));
+        auto spriteRecipe = specialized;
+        spriteRecipe.layers[0].assetId = "sprite";
+        auto& spriteConfig = *spriteRecipe.layers[0].emitter;
+        spriteConfig.flame = false;
+        spriteConfig.blend = EffectBlend::Alpha;
+        spriteRecipe.layers[0].color = {1,1,1,1};
+        auto makeAssets = [](int extent, unsigned char alpha) {
+            auto assets = std::make_shared<ImportedEffectAssets>();
+            auto& asset = (*assets)["sprite"];
+            asset.record.type = fuhglgraphics::assets::AssetType::Texture;
+            std::vector<unsigned char> pixels(std::size_t(extent)*extent*4, alpha);
+            asset.bytes = fuhglgraphics::assets::packTextureRGBA8(extent, extent, pixels);
+            asset.texture = ImportedEffectTexture{extent,extent};
+            return assets;
+        };
+        auto transparent = makeAssets(1,0);
+        CHECK(spriteEffects.registerRecipe("sprite",spriteRecipe,error,transparent));
+        CHECK(spriteEffects.registerRecipe("plain",spriteRecipe,error));
+        CHECK(sprites.warmUp(2)==2);
+        // Upload with deliberately non-default unpack state; the tightly
+        // packed CPU pointer must not be interpreted using a bound PBO.
+        GLuint unpackBuffer = 0;
+        auto& api = functions();
+        api.glGenBuffers(1,&unpackBuffer);
+        api.glBindBuffer(GL_PIXEL_UNPACK_BUFFER,unpackBuffer);
+        api.glPixelStorei(GL_UNPACK_ALIGNMENT,8);
+        api.glPixelStorei(0x0CF2,7); // GL_UNPACK_ROW_LENGTH
+        api.glPixelStorei(0x0CF3,2); // GL_UNPACK_SKIP_ROWS
+        api.glPixelStorei(0x0CF4,1); // GL_UNPACK_SKIP_PIXELS
+        CHECK(spriteEffects.start("sprite",{0,1,0},first,error));
+        CHECK(spriteEffects.advance(0.0));
+        GLint state = 0;
+        api.glGetIntegerv(0x88EF,&state); CHECK(state==GLint(unpackBuffer));
+        api.glGetIntegerv(GL_UNPACK_ALIGNMENT,&state); CHECK(state==8);
+        api.glGetIntegerv(0x0CF2,&state); CHECK(state==7);
+        api.glGetIntegerv(0x0CF3,&state); CHECK(state==2);
+        api.glGetIntegerv(0x0CF4,&state); CHECK(state==1);
+        api.glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);
+        api.glDeleteBuffers(1,&unpackBuffer);
+        api.glPixelStorei(GL_UNPACK_ALIGNMENT,4);
+        api.glPixelStorei(0x0CF2,0);
+        api.glPixelStorei(0x0CF3,0);
+        api.glPixelStorei(0x0CF4,0);
+        CHECK(sprites.spriteTextureCount()==1 && sprites.spriteTextureBytes()==4);
+        CHECK(spriteEffects.start("sprite",{1,1,0},second,error));
+        for (int tick=0;tick<60;++tick) CHECK(spriteEffects.advance(1.0/60));
+        const auto sharedSystems=sprites.systems(camera);
+        CHECK(sharedSystems.size()==2);
+        if (sharedSystems.size()==2)
+            CHECK(sharedSystems[0]->spriteTexture() &&
+                  sharedSystems[0]->spriteTexture()==sharedSystems[1]->spriteTexture());
+        drawOpaque();
+        CHECK(sprites.draw(camera,aspect)==2 && readColor()==baseline);
+        CHECK(spriteEffects.stop(second) && sprites.spriteTextureCount()==1);
+        CHECK(spriteEffects.stop(first) && sprites.spriteTextureCount()==0 && sprites.spriteTextureBytes()==0);
+        CHECK(spriteEffects.start("plain",{0,1,0},first,error));
+        for (int tick=0;tick<60;++tick) CHECK(spriteEffects.advance(1.0/60));
+        const auto plainSystems=sprites.systems(camera);
+        CHECK(plainSystems.size()==1 && !plainSystems[0]->spriteTexture());
+        drawOpaque();
+        CHECK(sprites.draw(camera,aspect)==1 && changedPixels(baseline,readColor())>100);
+        spriteEffects.clear();
+
+        // Same ID but a distinct immutable catalog must not reuse stale pixels.
+        auto opaqueSprite=makeAssets(1,255);
+        CHECK(spriteEffects.registerRecipe("sprite",spriteRecipe,error,opaqueSprite));
+        CHECK(spriteEffects.start("sprite",{0,1,0},first,error));
+        for (int tick=0;tick<60;++tick) CHECK(spriteEffects.advance(1.0/60));
+        drawOpaque();
+        CHECK(sprites.draw(camera,aspect)==1 && changedPixels(baseline,readColor())>100);
+        spriteEffects.clear();
+        // A public caller might supply a corrupt snapshot rather than the
+        // validated catalog. It must fall back without reading past the pack.
+        auto malformed = makeAssets(1,255);
+        (*malformed)["sprite"].bytes.pop_back();
+        CHECK(spriteEffects.registerRecipe("sprite",spriteRecipe,error,malformed));
+        CHECK(spriteEffects.start("sprite",{0,1,0},first,error) && spriteEffects.advance(0.0));
+        CHECK(sprites.readyCount()==1 && sprites.spriteTextureCount()==0);
+        spriteEffects.clear();
+        // Count and byte budgets are independent of particle instance capacity.
+        for (std::size_t index=0;index<EffectParticleRenderer::maxSpriteTextures+1;++index) {
+            const auto id="sprite-"+std::to_string(index);
+            CHECK(spriteEffects.registerRecipe(id,spriteRecipe,error,makeAssets(1,255)));
+            EffectHandle handle;
+            CHECK(spriteEffects.start(id,{0,1,0},handle,error));
+        }
+        CHECK(spriteEffects.advance(0.0));
+        CHECK(sprites.spriteTextureCount()==EffectParticleRenderer::maxSpriteTextures &&
+              sprites.spriteTextureBytes()==EffectParticleRenderer::maxSpriteTextures*4 &&
+              sprites.readyCount()==EffectParticleRenderer::maxSpriteTextures+1);
+        spriteEffects.clearRecipes();
+        CHECK(sprites.spriteTextureBytes()==0);
+        for (int index=0;index<3;++index) {
+            const auto id="large-"+std::to_string(index);
+            CHECK(spriteEffects.registerRecipe(id,spriteRecipe,error,makeAssets(2048,255)));
+            EffectHandle handle;
+            CHECK(spriteEffects.start(id,{0,1,0},handle,error));
+        }
+        CHECK(spriteEffects.advance(0.0));
+        CHECK(sprites.spriteTextureCount()==2 &&
+              sprites.spriteTextureBytes()==EffectParticleRenderer::maxSpriteBytes &&
+              sprites.readyCount()==3);
+        spriteEffects.clearRecipes();
+        sprites.clear();
+        CHECK(sprites.spriteTextureCount()==0 && sprites.allocatedCount()==0);
+        CHECK(api.glGetError()==GL_NO_ERROR);
+    }
 
     // Existing opaque pipeline, immutable imported geometry shared by two
     // effect instances. No additional scene/collision nodes or particle sink.

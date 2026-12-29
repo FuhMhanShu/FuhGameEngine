@@ -62,6 +62,6 @@
 | **Ribbon / Strahl** | Kamerazugewandter Streifen entlang einer Punktliste. Zwei Punkte bilden einen Strahl, mehrere einen gebogenen Pfad; „+ Strahl“ legt einen sichtbaren Zweipunkt-Pfad an; die grafische Pfadpunktliste bearbeitet lokale XYZ-Koordinaten in Rezeptreihenfolge ([Tutorial 46](46-ribbon-pfade.md)). |
 
 | **Mesh-Snapshot (VFX)** | Bereits geprüfte statische Dreiecke eines importierten Mesh-Assets im Arbeitsspeicher, die mehrere Effekte teilen. Auch für ungespeicherte Vorschau im Cache-Modus verfügbar; derselbe Forward-/Deferred-Adapter lädt bei Bedarf getrennte, begrenzte GPU-Geometrie ([Tutorial 31](31-effekt-assets.md)). |
-| **Textur-Snapshot (VFX)** | Bereits geprüfter RGBA8-Pack einer importierten Textur mit begrenzter Breite und Höhe; gemeinsame unveränderte Bytes ohne zusätzlichen CPU-Pixelpuffer. Sichtbarer GPU-Upload folgt ([Tutorial 31](31-effekt-assets.md)). |
+| **Textur-Snapshot (VFX)** | Bereits geprüfter RGBA8-Pack einer importierten Textur mit begrenzter Breite und Höhe; gemeinsame unveränderte Bytes ohne zusätzlichen CPU-Pixelpuffer. Partikel-Sprites werden bei aktivem Cache begrenzt auf die GPU geladen ([Tutorial 31](31-effekt-assets.md)). |
 
 **Zurück zur Übersicht:** [Alle Tutorials](../README.md)
