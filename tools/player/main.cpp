@@ -634,7 +634,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     struct NpcLook { int human = -1; fuhgl::render::Mesh* mesh = nullptr; Vec3 feet{};
                      std::size_t firstVisual = 0, endVisual = 0; ModelLook* model = nullptr; ModelLook* death = nullptr; ModelLook* strike = nullptr; float walked = 0.f, struck = 0.f; bool cold = false; runtime::Leave leave;
                      std::vector<runtime::Wear> wears; WornLook worn;
-                     std::shared_ptr<const runtime::NpcMotionProfile> motion; runtime::NpcMotionState motionState; };
+                     std::shared_ptr<const runtime::NpcMotionProfile> motion; runtime::NpcMotionState motionState;
+                     ModelLook* shownPose = nullptr; std::size_t shownFrame = 0; };
     // Module models, every frame uploaded once with three detail levels (docs/concepts/lod.md).
     auto& models = run.kept->models;
     if (run.kept->high != (high != nullptr)) models.clear();
@@ -877,9 +878,14 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                         }
                     }
                 }
+                // Retain the last displayed mesh/socket pose, not the movement clock or position.
+                const bool hold = hud::comfort().hitstop && agent.hitstop.active() && !agent.defeated && !agent.removed && look.shownPose;
+                if (hold) shownModel = look.shownPose;
                 const auto& shown = *shownModel;
                 const auto count = shown.frames.size();
-                const auto index = std::size_t((phase - std::floor(phase)) * float(count)) % count;
+                const auto index = hold ? look.shownFrame : std::size_t((phase - std::floor(phase)) * float(count)) % count;
+                look.shownPose = shownModel;
+                look.shownFrame = index;
                 auto& frame = shown.frames[index];
                 if (!look.wears.empty() || !look.worn.pieces.empty()) {
                     const bool there = !agent.removed && look.firstVisual < look.endVisual && !visuals[look.firstVisual].removed;
@@ -1113,7 +1119,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     if (!run.comfort.empty() && !runtime::changeGraphics(comfort, run.comfort, error)) { std::cerr << error << '\n'; return 1; }
     const auto showComfort = [&] {
         if (!runtime::isOn(comfort, "camerareactions")) cameraReaction.clear();
-        hud::setComfort({runtime::shareOf(comfort, "textsize"), runtime::isOn(comfort, "clearcolours"), runtime::isOn(comfort, "flashes")});
+        hud::setComfort({runtime::shareOf(comfort, "textsize"), runtime::isOn(comfort, "clearcolours"), runtime::isOn(comfort, "flashes"), runtime::isOn(comfort, "hitstop")});
     };
     showComfort();
     menu.setComfort(comfort);
@@ -1801,6 +1807,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             npcLooks[slot].strike = strike;
             npcLooks[slot].wears = request.wears;
             auto& look = npcLooks[slot]; // a freed slot: same size and speed, but maybe another model
+            look.shownPose = nullptr;
             if (look.motion || motion) {
                 look.motionState.reset();
                 look.walked = look.struck = 0.f;
@@ -2139,7 +2146,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     const auto showHero = [&] {
         const auto* hero = heroOf();
         runtime::ModelVisual visual;
-        auto* model = hero && runtime::heroVisual(*hero, visual) ? modelNamed(visual.model) : nullptr;
+        auto* model = hero && runtime::heroVisual(*hero, visual, hud::comfort().hitstop) ? modelNamed(visual.model) : nullptr;
         if (!model) {
             if (heroLook.node) heroLook.entry->mesh = heroLook.ring->mesh = heroLook.mark->mesh = nullptr, dressWorn(*heroLook.node, heroLook.worn, {}, nullptr, 0);
             return;
@@ -2337,13 +2344,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         runtime::runHeroes(registry, npcs, collision, locateTurned, seconds);
         if (const auto* hero = heroOf(); hero && hero->placed && hero->health < beforeHealth && hero->hurtCameraKick > 0.f)
             requestCamera(hero->feet, hero->hurtCameraKick);
-        showHero();
         runtime::runPickups(registry, seconds, &impacts);
         runtime::runThrowers(registry, npcs, throwers, locate, seconds, &thrown);
         runtime::runAttacks(registry, npcs, locate, seconds, shots, &impacts, [&](const std::string& id) {
             const auto turned = anchorTurns.find(id);
             return turned == anchorTurns.end() ? 0.f : turned->second;
         }, requestCamera);
+        showHero(); // include feedback from the just-landed blows
         std::size_t flying = 0;
         // Projectiles and bodies share the nodes: both come and go quickly.
         const auto fly = [&](const std::string& name, Vec3 position, float yaw, float pitch, float time) {

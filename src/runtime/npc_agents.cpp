@@ -904,13 +904,15 @@ Vec3 NpcAgents::ahead(std::size_t index, float seconds) const {
     return at;
 }
 
-bool NpcAgents::damage(const std::string& placement, float amount, bool critical) {
+bool NpcAgents::damage(const std::string& placement, float amount, bool critical, float hitstopSeconds) {
     for (auto& agent : agents_)
         if (!agent.removed && !agent.defeated && agent.placement == placement && agent.health > 0.f) {
             const float previousHealth = agent.health;
             agent.health -= amount * (1.f - agent.guarded);
             if (critical && agent.health < previousHealth) ++agent.criticalHits;
             agent.defeated = agent.health <= 0.f;
+            if (agent.defeated) agent.hitstop.clear();
+            else if (agent.health < previousHealth) agent.hitstop.request(hitstopSeconds);
             return agent.defeated;
         }
     return false;
@@ -1173,6 +1175,7 @@ void NpcAgents::tick(const physics::CollisionWorld& collision, Vec3 player, floa
     crowd();
     for (auto& agent : agents_) {
         agent.striking = false;
+        agent.hitstop.advance(seconds);
         if (agent.removed || agent.defeated) continue;
         agent.slowLeft = std::max(0.f, agent.slowLeft - seconds);
         if (const float left = std::hypot(agent.fling.x, agent.fling.z); left > 0.f) {

@@ -78,25 +78,30 @@ int main() {
             check(fuhgl::math::length(at - npcs.agent(far).feet) < .001f, "effect at the hit NPC");
         };
         const auto step = [&] { runtime::runAttacks(feedback, npcs, locate, 1.f / 60.f, shots, nullptr, {}, onKick); };
-        feedback.emplace<runtime::Strike>(feedback.create(), runtime::Strike{"far", 0.f, {}, false, 1.f});
+        feedback.emplace<runtime::Strike>(feedback.create(), runtime::Strike{"far", 0.f, {}, false, 1.f, .06f});
         step();
-        check(kicks == 0, "no damage, no camera feedback");
+        check(kicks == 0 && !npcs.agent(far).hitstop.active(), "no damage, no feedback");
         feedback.emplace<runtime::Strike>(feedback.create(), runtime::Strike{"missing", 3.f, {}, false, 1.f});
         step();
         check(kicks == 0, "miss has no camera feedback");
-        feedback.emplace<runtime::Strike>(feedback.create(), runtime::Strike{"far", .2f, {}, false, .6f});
+        feedback.emplace<runtime::Strike>(feedback.create(), runtime::Strike{"far", .2f, {}, false, .6f, .06f});
         step();
         check(kicks == 1 && strength == .6f && std::abs(npcs.agent(far).health - .8f) < .001f, "landed strike sends kick");
+        check(npcs.agent(far).hitstop.active(), "landed strike holds pose");
         runtime::Blast blast;
         blast.point = npcs.agent(far).feet;
         blast.damage = .3f;
         blast.cameraKick = .9f;
+        blast.hitstopSeconds = .05f;
         feedback.emplace<runtime::Blast>(feedback.create(), blast);
         step();
         check(kicks == 2 && strength == .9f && std::abs(npcs.agent(far).health - .5f) < .001f, "landed blast sends kick, unchanged damage");
         feedback.emplace<runtime::Strike>(feedback.create(), runtime::Strike{"far", .1f});
         step();
         check(kicks == 2 && std::abs(npcs.agent(far).health - .4f) < .001f, "normal attacks do not shake by default");
+        feedback.emplace<runtime::Strike>(feedback.create(), runtime::Strike{"far", 1.f, {}, false, 0.f, .06f});
+        step();
+        check(npcs.agent(far).defeated && !npcs.agent(far).hitstop.active(), "death immediately supersedes hold");
     }
 
     // A stone flies in an arc, leads a walking target and hits everyone around, but not too close.

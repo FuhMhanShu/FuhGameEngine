@@ -97,6 +97,8 @@ struct Hero {
     HeroLocomotionState locomotionState; ///< reset automatically on placement or combat
     CriticalHits criticalHits; ///< optional; only ordinary melee strikes roll this chance
     float criticalCameraKick = 0.f, hurtCameraKick = 0.f; ///< opt-in visual feedback strength, 0..1
+    float criticalHitstopSeconds = 0.f; ///< opt-in hold on actual critical melee damage
+    Hitstop hitstop; ///< visual attack pose only
 };
 
 /// Advance the visual-only bridge state after the movement/combat tick.

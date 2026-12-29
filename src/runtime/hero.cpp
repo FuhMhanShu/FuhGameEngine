@@ -100,11 +100,13 @@ void runHeroes(entity::Registry& registry, NpcAgents& npcs, const physics::Colli
     const NavGrid& grid = npcs.grid();
     std::vector<Strike> blows;
     std::vector<Blast> wounds; // only pictures
-    registry.each<Hero>([&](entity::Entity, Hero& hero) {
+    registry.each<Hero>([&](entity::Entity source, Hero& hero) {
+        hero.hitstop.advance(seconds);
         if (!hero.placed) {
             if (!locate(hero.at, hero.feet, hero.yaw)) return;
             hero.placed = true;
             hero.locomotionState = {};
+            hero.hitstop.clear();
             hero.time = 0.f;
             finish(hero, false);
             int x, z; // off the placement when something stands there
@@ -117,7 +119,7 @@ void runHeroes(entity::Registry& registry, NpcAgents& npcs, const physics::Colli
         hero.cooldown = std::max(0.f, hero.cooldown - seconds);
         const bool shaken = hero.flinch > 0.f;
         hero.flinch = std::max(0.f, hero.flinch - 4.f * seconds);
-        if (hero.health <= 0.f) { hero.path.clear(); return; }
+        if (hero.health <= 0.f) { hero.hitstop.clear(); hero.path.clear(); return; }
 
         const NpcAgents::Agent* foe = nullptr; // the one he was sent against, else the nearest in reach
         const NpcAgents::Agent* close = nullptr;
@@ -208,7 +210,8 @@ void runHeroes(entity::Registry& registry, NpcAgents& npcs, const physics::Colli
         if (hero.cooldown > 0.f) return;
         hero.cooldown = hero.interval;
         const auto hit = rollCriticalHit(hero.damage, hero.criticalHits);
-        blows.push_back({close->placement, hit.damage, {}, hit.critical, hit.critical ? hero.criticalCameraKick : 0.f});
+        blows.push_back({close->placement, hit.damage, {}, hit.critical, hit.critical ? hero.criticalCameraKick : 0.f,
+                         hit.critical ? hero.criticalHitstopSeconds : 0.f, source});
     });
     bool standing = false;
     registry.each<Hero>([&](entity::Entity, Hero& hero) {

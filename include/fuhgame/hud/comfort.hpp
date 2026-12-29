@@ -11,6 +11,7 @@ struct Comfort {
     float size = 1.f;         ///< factor on the whole HUD, on top of HudStyle::size
     bool clearColours = false;///< blue and orange instead of green and red: told apart with every common colour vision
     bool flashes = true;      ///< false: lightning makes no light, for players who cannot bear it
+    bool hitstop = true; ///< false: figures always follow their animation clock
 };
 void setComfort(const Comfort& wanted);
 const Comfort& comfort();
