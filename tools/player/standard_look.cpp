@@ -27,6 +27,7 @@ Vec3 times(const Vec3& a, const Vec3& b) { return {a.x * b.x, a.y * b.y, a.z * b
 void StandardLook::setOptions(const runtime::GraphicsOptions& options) {
     shadows_ = runtime::isOn(options, "shadows");
     ground_ = runtime::isOn(options, "ground");
+    relief_ = runtime::isOn(options, "relief");
     sky_ = runtime::isOn(options, "sky");
     haze_ = runtime::isOn(options, "haze");
     light_ = runtime::isOn(options, "light");
@@ -87,6 +88,7 @@ void StandardLook::prepare(fuhgl::render::ForwardRenderer& renderer, fuhglgraphi
         look.contrast = 1.13f;
         look.saturation = 1.18f - 0.38f * (1.f - day); // the eye sees little colour in the dark
     }
+    look.relief = relief_ && savings_ < 2 ? 60.f : 0.f; // joints and tiles near the eye, farther away nobody sees them
     const bool shadows = shadows_ && scene.outside && savings_ < 2 && !renderer.lights().empty();
     if (shadows) {
         const int size = old_ ? 1024 : 2048;

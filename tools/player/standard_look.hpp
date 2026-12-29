@@ -45,7 +45,7 @@ public:
 
 private:
     bool old_ = false;
-    bool shadows_ = true, ground_ = true, sky_ = true, haze_ = true, light_ = true, automatic_ = true;
+    bool shadows_ = true, ground_ = true, relief_ = true, sky_ = true, haze_ = true, light_ = true, automatic_ = true;
     int savings_ = 0;
     std::size_t casters_ = 0;
     unsigned picture_ = 0;

@@ -46,7 +46,7 @@ GraphicsOptions graphicsOptions(bool high) {
     if (high) return {{"shadows", "engine.graphics.shadows"}, {"lampshadows", "engine.graphics.lampshadows"}, {"occlusion", "engine.graphics.occlusion"}, {"bounce", "engine.graphics.bounce"}, {"glow", "engine.graphics.glow"},
                       {"rays", "engine.graphics.rays"}, {"mood", "engine.graphics.mood"}, {"outlines", "engine.graphics.outlines"}, {"smoothing", "engine.graphics.smoothing"},
                       {"grass", "engine.graphics.grass"}, {"particles", "engine.graphics.particles"}, {"automatic", "engine.graphics.automatic"}, resolution()};
-    return {{"shadows", "engine.graphics.shadows"}, {"ground", "engine.graphics.ground"}, {"sky", "engine.graphics.sky"}, {"haze", "engine.graphics.haze"}, {"light", "engine.graphics.light"},
+    return {{"shadows", "engine.graphics.shadows"}, {"ground", "engine.graphics.ground"}, {"relief", "engine.graphics.relief"}, {"sky", "engine.graphics.sky"}, {"haze", "engine.graphics.haze"}, {"light", "engine.graphics.light"},
             {"smoothing", "engine.graphics.smoothing4", false}, {"particles", "engine.graphics.particles"}, {"automatic", "engine.graphics.automatic"}, resolution()};
 }
 
