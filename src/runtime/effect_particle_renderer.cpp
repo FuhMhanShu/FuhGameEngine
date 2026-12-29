@@ -9,6 +9,34 @@
 namespace fuhgame::runtime {
 namespace particles = fuhglgraphics::particles;
 
+std::size_t EffectParticleRenderer::warmUp(std::size_t requested) noexcept {
+    auto& api = fuhgl::gl::functions();
+    if (!fuhgl::gl::isInitialized() || !api.glVertexAttribDivisor || !api.glDrawArraysInstanced) return allocatedCount();
+    requested = std::min(requested, maxSystems);
+    particles::EmitterConfig emitter;
+    emitter.rate = 0.f;
+    auto allocated = allocatedCount();
+    try {
+        for (auto& resource : resources_) {
+            if (allocated >= requested) break;
+            if (resource.instance || resource.system) continue;
+            auto system = std::make_unique<particles::ParticleSystem>();
+            if (!system->create(particlesPerSystem, emitter)) break;
+            resource.system = std::move(system);
+            ++allocated;
+            ++createdCount_;
+        }
+        if (!ribbons_ && !ribbonCreateFailed_ && requested > 0) {
+            auto renderer = std::make_unique<fuhglgraphics::render::RibbonRenderer>();
+            if (renderer->create()) ribbons_ = std::move(renderer);
+            else ribbonCreateFailed_ = true;
+        }
+    } catch (...) {
+        // Warming is optional. The gameplay and existing idle resources remain usable.
+    }
+    return allocated;
+}
+
 void EffectParticleRenderer::onEffectLayer(EffectTransition transition, const EffectLayerView& view) noexcept {
     if (transition != EffectTransition::Stop) return;
     for (auto& resource : resources_) {

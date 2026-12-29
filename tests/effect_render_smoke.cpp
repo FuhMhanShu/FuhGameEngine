@@ -86,6 +86,20 @@ int main() {
         {"sparks", EffectLayerKind::Particles, 0, 2, {}, 2, 1.5, {1,.3,.05,.5}},
         {"glow", EffectLayerKind::Light, 0, 2, {}, 5, 1.2, {1,.3,.05,1}}};
     CHECK(effects.setSink(&particles) && effects.registerRecipe("embers", definition, error));
+    // The loading-screen pool is idle, does not render, and reuses an existing
+    // resource on the first actual effect rather than compiling it in that tick.
+    {
+        EffectParticleRenderer warmed;
+        EffectPool warmEffects;
+        CHECK(warmed.warmUp(3) == 3 && warmed.idleCount() == 3);
+        CHECK(warmed.readyCount() == 0 && warmed.warmUp(3) == 3);
+        CHECK(warmEffects.setSink(&warmed) && warmEffects.registerRecipe("warm", definition, error));
+        EffectHandle handle;
+        CHECK(warmEffects.start("warm", {}, handle, error) && warmEffects.advance(0.0));
+        CHECK(warmed.createdCount() == 3 && warmed.reusedCount() == 1 && warmed.readyCount() == 1);
+        warmEffects.clear();
+        CHECK(warmed.idleCount() == 3 && warmed.readyCount() == 0);
+    }
     EffectHandle first, second;
     CHECK(effects.start("embers", {-.7f,.5f,0}, first, error));
     for (int tick = 0; tick < 60; ++tick) CHECK(effects.advance(1.0/60));

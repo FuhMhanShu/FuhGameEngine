@@ -22,6 +22,10 @@ public:
     EffectParticleRenderer(const EffectParticleRenderer&) = delete;
     EffectParticleRenderer& operator=(const EffectParticleRenderer&) = delete;
 
+    /// Reserve idle GPU resources while the loading screen is visible. No effects are
+    /// started or emitted. A smaller/unsupported pool still works through lazy allocation.
+    std::size_t warmUp(std::size_t requested) noexcept;
+
     void onEffectLayer(EffectTransition transition, const EffectLayerView& view) noexcept override;
     void onEffectAdvance(const EffectPool& pool, double seconds) noexcept override;
 

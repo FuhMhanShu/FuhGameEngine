@@ -180,6 +180,7 @@ struct KeptBetweenLevels {
     bool high = false;                                ///< the detail materials of "high" are part of the models
     host::SurfaceTextures surfaces;                   ///< wall, roof, street and ground textures
     audio::NullDevice silent;                         ///< of the smoke test
+    runtime::EffectParticleRenderer effectParticles; ///< Idle GL resources survive level changes.
     runtime::PlayAudio audio;                         ///< decoded sounds; the music plays on
 };
 
@@ -956,7 +957,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     }
     if (!nativeModules.refresh(registry, error)) { std::cerr << error << '\n'; return 1; }
     if (nativeModules.active()) loadModels(); // now, not while the first picture is drawn
-    runtime::EffectParticleRenderer effectParticles;
+    auto& effectParticles = run.kept->effectParticles;
     runtime::EffectMeshDraws effectMeshes;
     runtime::EffectPool effects; // destroyed before its context-owned sink
     effects.setSink(&effectParticles);
@@ -965,6 +966,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }) && !(run.useImportedEffectCache ? effects.loadImportedCatalog(root, manifest, error) :
                                             effects.loadCatalog(root, manifest, error))) {
         std::cerr << "Cannot load effects: " << error << '\n'; return 1;
+    }
+    // Compile and allocate common particle/ribbon resources before the first
+    // combat action, rather than in a gameplay frame. Keep them between levels.
+    if (!once && effects.recipeCount() && runtime::isOn(graphics, "particles")) {
+        constexpr std::size_t warmParticleSystems = 8;
+        if (effectParticles.allocatedCount() < warmParticleSystems)
+            effectParticles.warmUp(warmParticleSystems);
     }
     if (run.useImportedEffectCache && effects.recipeCount())
         std::cout << "VFX: loaded " << effects.recipeCount() << " recipes from existing import cache\n";
@@ -3328,6 +3336,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     // part of it is on the graphics card.
     struct Ahead {
         std::string level;
+        std::optional<Vec3> arrival;                ///< precomputed chunk centre, may change with the hero's route
         std::unique_ptr<Prepared> made;            ///< null: the level just left, only its groundwork is new
         std::unique_ptr<fuhgame::host::Groundwork> ground;
         std::string error;
@@ -3336,7 +3345,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         double longest = 0.0;
         std::atomic<bool> done{true};
         std::thread work;
-        void drop() { if (work.joinable()) work.join(); ground.reset(); made.reset(); level.clear(); good = false; steps = 0; longest = 0.0; }
+        void drop() { if (work.joinable()) work.join(); ground.reset(); made.reset(); level.clear(); arrival.reset(); good = false; steps = 0; longest = 0.0; }
         ~Ahead() { drop(); }
     } ahead;
     if (!once && runtime::wantsFullscreen(runtime::saveGameDirectory(manifest.projectId))) application.window().setFullscreen(true);
@@ -3424,16 +3433,25 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
         const int plantTriangles = fine ? 2300 : int(plainPlants);
         thinPlants(*current, plantTriangles, fine != nullptr);
         run.prepare = [&, plantTriangles, fine](const runtime::PrepareLevel& wish) {
-            if (!ahead.done || wish.level == ahead.level || wish.level == current->level.id || !gameProject.levelPaths.count(wish.level)) return;
+            if (!ahead.done || wish.level == current->level.id || !gameProject.levelPaths.count(wish.level)) return;
+            const bool sameLevel = wish.level == ahead.level;
+            // A long diagonal walk or a changed order may move the arrival out
+            // of the prepared chunk neighbourhood. Reuse its CPU world, but
+            // prepare chunks for the new arrival before the actual switch.
+            if (sameLevel && (!ahead.good || !wish.near || !ahead.arrival ||
+                std::hypot(wish.near->x - ahead.arrival->x, wish.near->z - ahead.arrival->z) < 64.f)) return;
             const bool back = before && before->level.id == wish.level;
+            auto reuse = sameLevel && ahead.good ? std::move(ahead.made) : nullptr;
             ahead.drop();
             ahead.level = wish.level;
+            ahead.arrival = wish.near;
             ahead.error.clear();
-            if (!back) ahead.made = std::make_unique<Prepared>();
+            const bool worldReady = back || bool(reuse);
+            if (!back) ahead.made = reuse ? std::move(reuse) : std::make_unique<Prepared>();
             auto* const target = back ? before.get() : ahead.made.get();
             ahead.done = false;
-            ahead.work = std::thread([&, target, back, plantTriangles, wish, leaves = fine != nullptr, lods = objectLods] {
-                ahead.good = back || prepareWith(wish.level, *target, ahead.error);
+            ahead.work = std::thread([&, target, worldReady, plantTriangles, wish, leaves = fine != nullptr, lods = objectLods] {
+                ahead.good = worldReady || prepareWith(wish.level, *target, ahead.error);
                 if (ahead.good) {
                     thinPlants(*target, plantTriangles, leaves);
                     if (wish.near && fuhgame::host::Groundwork::useful(target->level))
