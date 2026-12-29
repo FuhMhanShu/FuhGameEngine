@@ -64,4 +64,11 @@ bool loadImportedEffectCatalog(const std::filesystem::path& root, const Manifest
 bool loadImportedEffectCatalog(const std::filesystem::path& root, const Manifest& manifest,
                                ImportedEffectCatalog& output, std::string& error);
 
+/// Resolve only the references of a validated in-memory draft from the same
+/// existing read-only cache. No derived recipe is needed (the draft may be
+/// unsaved); all source/dependency/type and byte limits still apply.
+bool loadImportedEffectAssets(const std::filesystem::path& root, const Manifest& manifest,
+                              const EffectDefinition& definition, ImportedEffectAssets& output,
+                              std::string& error);
+
 } // namespace fuhgame::project

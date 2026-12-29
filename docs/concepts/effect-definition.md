@@ -264,6 +264,13 @@ Eine spätere Stufe nutzt die vorhandenen Renderpfade und ein eigenes GPU-Budget
 Routine-Adapter auf bestehendem Format und Decoder, keine neue technische
 Methode; keine externen Assets, keine neuen Abhängigkeiten.
 
+C.6.3a nutzt dieselbe lesende Referenzauflösung in `EffectPreview`, wenn
+`--effect-cache` aktiv ist. Nur die referenzierten Assets des Entwurfs werden
+benötigt, kein importiertes Entwurfsdokument. Die private Rezeptregistrierung
+teilt unveränderliche Daten; Seek und Regleränderungen bei unveränderten
+Referenzen verwenden dieselbe Momentaufnahme. Neuer Start oder geänderte
+Referenzen prüfen den Cache erneut. Keine GPU-Objekte, kein Schreibzugriff.
+
 ### Wiederverwendbare Partikelsysteme (VFX-A.6)
 
 Der Renderer besitzt 16 feste Slots mit je 4096 Partikelplätzen (höchstens

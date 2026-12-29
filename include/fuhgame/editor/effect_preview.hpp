@@ -22,6 +22,13 @@ public:
     /// After a successful authoring edit, restart only if the recipe changed;
     /// preserve the pause state. No-op edits never reset the simulation.
     bool refresh(const project::EffectDefinition& definition, std::string& error);
+    /// Explicit opt-in; snapshot only the draft's referenced cache assets.
+    bool startImported(const project::EffectDefinition& definition, const std::filesystem::path& root,
+                       const project::Manifest& manifest, std::string& error);
+    /// Reuse immutable bytes for edits that leave referenced IDs/kinds/paths
+    /// unchanged; changed references are resolved before starting a new run.
+    bool refreshImported(const project::EffectDefinition& definition, const std::filesystem::path& root,
+                         const project::Manifest& manifest, std::string& error);
     void stop() noexcept;
     bool setSink(runtime::EffectEventSink* sink) noexcept { return pool_.setSink(sink); }
     bool open() const noexcept { return open_; }
@@ -44,10 +51,13 @@ public:
     double seekTarget() const noexcept { return seekTarget_; }
 
 private:
+    using AssetSnapshot = std::shared_ptr<const project::ImportedEffectAssets>;
+    bool startSnapshot(const project::EffectDefinition& definition, AssetSnapshot assets, std::string& error);
     void advanceSeek(unsigned budget) noexcept;
     runtime::EffectPool pool_{1};
     runtime::EffectHandle handle_;
     project::EffectDefinition definition_;
+    AssetSnapshot assets_;
     double accumulator_ = 0.0;
     unsigned seekRemaining_ = 0;
     double seekTarget_ = 0.0;

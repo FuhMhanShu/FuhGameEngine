@@ -79,6 +79,10 @@ public:
     /// Install a new immutable recipe snapshot; running instances retain the
     /// old snapshot when an asset is replaced. Invalid IDs/recipes are rejected.
     bool registerRecipe(const std::string& id, const project::EffectDefinition& effect, std::string& error);
+    /// Optional assets must come from the validated read-only project loader;
+    /// the recipe shares their immutable lifetime rather than copying bytes.
+    bool registerRecipe(const std::string& id, const project::EffectDefinition& effect, std::string& error,
+                        std::shared_ptr<const project::ImportedEffectAssets> importedAssets);
     /// Atomically replace the catalog with registered .vfx.json manifest assets.
     /// Requires an empty instance pool. Failure keeps the old catalog.
     bool loadCatalog(const std::filesystem::path& root, const project::Manifest& manifest, std::string& error);
