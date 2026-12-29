@@ -69,7 +69,28 @@ liest den Cache neu. Beim Springen und beim Ändern reiner Reglerwerte bleibt
 der geprüfte Snapshot erhalten; geänderte Referenzen werden erneut geprüft.
 Ein fehlender oder defekter Cache verhindert den Start, ohne die Rezeptdatei
 zu ändern. Ohne Opt-in bleibt der normale Vorschaupfad unverändert.
-Noch kein Mesh-GPU-Upload, daher keine neuen Bilder. Routine-Anbindung an die
-bestehende Cache- und Pool-Methode, keine neuen externen Inhalte/Abhängigkeiten.
+## Statische Mesh-Schichten sehen (C.6.3b)
+
+Die Forward-Pipeline zeigt jetzt ein vorbereitetes Mesh im Zeitfenster der
+Schicht. Für einen isolierten Test mit einem selbst erzeugten glTF-Dreieck:
+
+```sh
+./build/effect_assets_test --prepare-mesh-demo examples/vfx_demo build/vfx-mesh-demo
+./build/fuhgame_editor build/vfx-mesh-demo --effect-cache
+./build/fuhgame_player build/vfx-mesh-demo --effect-cache --quality standard --effect embers -1.6 0.55 -5
+```
+
+Öffne im Effekte-Reiter das Rezept `embers`, starte die Vorschau und springe
+auf 1 Sekunde. Die Schicht ist zwischen 0,5 und 2 Sekunden sichtbar. Größe
+und Farbe wirken auf das statische Mesh, Stärke auf seine Leuchtfarbe
+(maximal Faktor 16). Alpha 0 verbirgt die Schicht, sonst ist sie opak.
+Ohne Cache-Modus bleibt diese Schicht unsichtbar. Dasselbe Mesh kann mehrfach
+aktiv sein und teilt die hochgeladene Geometrie. High/Deferred, importierte
+Materialien/Texturen, Transparenz, Animation und Kollision folgen separat.
+Die automatischen Framebuffer-Tests vergleichen die drei Ansichten mit/ohne
+Cache; Originalbilder werden nach erfolgreicher CI-Abnahme ergänzt.
+
+Routine-Anbindung an die vorhandene Mesh-, Material- und Forward-Pipeline,
+keine neue technische Methode, keine externen Inhalte/Abhängigkeiten.
 
 [Technisches Rezeptformat und Grenzen](../concepts/effect-definition.md#importierte-assets-vfx-a5)

@@ -10,6 +10,7 @@
 #include <fuhgame/project/project_template.hpp>
 #include <fuhgame/project/level_logic.hpp>
 #include <fuhgame/runtime/effect_particle_renderer.hpp>
+#include <fuhgame/runtime/effect_mesh_draws.hpp>
 #include <fuhgame/runtime/play_hud.hpp>
 #include <fuhgame/runtime/play_objects.hpp>
 #include <fuhglgraphics/scene/node.hpp>
@@ -280,6 +281,7 @@ public:
         session_.play().stop();
         session_.play().setEffectSink(nullptr);
         effectParticles_.clear(); // release idle and active storage before context teardown
+        effectMeshes_.clear();
     }
     ui::UiRoot uiRoot;
     ui::Panel *treePanel_ = nullptr, *assetsPanel_ = nullptr, *viewPanel_ = nullptr, *consolePanel_ = nullptr;
@@ -706,7 +708,7 @@ public:
         viewPanel_->title = preview.open() ? "EFFEKT-VORSCHAU" : meshStageOpen() ? "MESH-VORSCHAU" : "3D-ANSICHT";
         viewport_.framebuffer.bind();
         if (preview.open()) renderEffectStage(pixelWidth, pixelHeight);
-        else if (meshStageOpen()) renderMeshStage(pixelWidth, pixelHeight, dt);
+        else if (meshStageOpen()) { effectMeshes_.clear(); renderMeshStage(pixelWidth, pixelHeight, dt); }
         else renderLevelView(pixelWidth, pixelHeight, dt);
         if (screen) screen->framebuffer.bind(); else fuhgl::Framebuffer::unbind();
         gl::viewport(0,0,w,h); gl::clearColor(0.075f,0.09f,0.12f,1);
@@ -830,6 +832,7 @@ public:
         lastCamera_ = camera;
         camera.fovY = editor_window::fitVerticalFov(camera.fovY, float(pixelWidth) / pixelHeight);
         const auto& eye = strategic() ? static_cast<const fuhgl::Camera&>(strategy_) : camera;
+        effectMeshes_.append(play.running() ? play.effects() : nullptr, draws);
         renderer_.render(eye,draws,pixelWidth,pixelHeight);
         if (play.running()) effectParticles_.draw(eye, float(pixelWidth) / pixelHeight, play.effects());
         if (play.running() && play.logic() && (!play.logic()->empty() || !play.nativeHudLines().empty()) && playHud_.create()) {
@@ -947,6 +950,7 @@ public:
         auto camera = previewCamera_.camera();
         const float aspect = float(pixelWidth) / pixelHeight;
         camera.fovY = editor_window::fitVerticalFov(camera.fovY, aspect);
+        effectMeshes_.append(&session_.effectPreview().pool(), draws);
         renderer_.render(camera, draws, pixelWidth, pixelHeight);
         effectParticles_.draw(camera, aspect, &session_.effectPreview().pool());
     }
@@ -1288,6 +1292,7 @@ private:
     Target viewport_;
     fuhgl::render::ForwardRenderer renderer_;
     fuhgame::runtime::EffectParticleRenderer effectParticles_;
+    fuhgame::runtime::EffectMeshDraws effectMeshes_;
     fuhgame::runtime::PlayHud playHud_; ///< rule HUD over the 3D view while playing
     fuhgl::render::Mesh proxy_, selected_, floor_, grid_, player_, playerCapsule_, spawnMarker_;
     bool keys_[4]{}, jump_ = false;

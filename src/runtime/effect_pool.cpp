@@ -195,7 +195,11 @@ EffectLayerView EffectPool::view(std::size_t slotIndex, std::size_t layerIndex) 
         const auto found = slot.recipe->importedAssets->find(layer.assetId);
         if (found != slot.recipe->importedAssets->end()) imported = &found->second;
     }
-    return {{slotIndex, slot.generation}, layerIndex, &layer, slot.position, slot.elapsed, imported, slot.previousElapsed};
+    std::shared_ptr<const project::ImportedEffectAsset> meshLease;
+    if (imported && layer.kind == project::EffectLayerKind::Mesh && imported->mesh)
+        meshLease = {slot.recipe->importedAssets, imported};
+    return {{slotIndex, slot.generation}, layerIndex, &layer, slot.position, slot.elapsed,
+            imported, slot.previousElapsed, std::move(meshLease)};
 }
 
 void EffectPool::transition(std::size_t slotIndex, std::size_t layerIndex, EffectTransition event) noexcept {

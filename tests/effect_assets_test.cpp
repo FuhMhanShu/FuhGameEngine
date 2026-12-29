@@ -152,10 +152,40 @@ void exercise(const fs::path& root) {
 
 // Use a self-contained, test-only glTF triangle generated from three positions
 // and three indices. No external model or importer is introduced.
+void writeTriangle(const fs::path& root) {
+    write(root / "effects/triangle.gltf", R"GLTF({"asset":{"version":"2.0"},"buffers":[{"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAABAAIA","byteLength":42}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36,"target":34962},{"buffer":0,"byteOffset":36,"byteLength":6,"target":34963}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]},{"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1}]}],"nodes":[{"mesh":0}],"scenes":[{"nodes":[0]}],"scene":0})GLTF");
+}
+
+bool prepareMeshDemo(const fs::path& source, const fs::path& root) {
+    if (!prepare(source, root)) return false;
+    pr::Manifest manifest;
+    if (!pr::loadManifest(root, manifest, error)) return false;
+    writeTriangle(root);
+    manifest.assets.push_back({"triangle", "effects/triangle.gltf", {}, {}, {}});
+    pr::EffectDefinition recipe;
+    recipe.name = "Mesh test";
+    recipe.duration = 3;
+    pr::EffectLayer mesh;
+    mesh.id = "mesh";
+    mesh.kind = pr::EffectLayerKind::Mesh;
+    mesh.assetId = "triangle";
+    mesh.start = .5;
+    mesh.end = 2;
+    mesh.size = 2.0;
+    mesh.color = {0.1, 0.9, 1, 1};
+    recipe.layers = {mesh};
+    if (!pr::saveEffectDefinition(root, manifest, "embers", recipe, error) ||
+        !pr::saveManifest(root, manifest, error)) return false;
+    assets::AssetDatabase database;
+    if (!database.open(root.u8string(), (root / "cache").u8string(), &error)) return false;
+    database.scan();
+    return database.importChanged().failed.empty();
+}
+
 void exerciseMeshCatalog(const fs::path& root) {
     pr::Manifest manifest;
     CHECK(pr::loadManifest(root, manifest, error));
-    write(root / "effects/triangle.gltf", R"GLTF({"asset":{"version":"2.0"},"buffers":[{"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAABAAIA","byteLength":42}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36,"target":34962},{"buffer":0,"byteOffset":36,"byteLength":6,"target":34963}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]},{"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1}]}],"nodes":[{"mesh":0}],"scenes":[{"nodes":[0]}],"scene":0})GLTF");
+    writeTriangle(root);
     manifest.assets.push_back({"triangle", "effects/triangle.gltf", {}, {}, {}});
     for (const std::string id : {"embers", "magic"}) {
         pr::EffectDefinition recipe;
@@ -255,6 +285,10 @@ void exerciseMeshCatalog(const fs::path& root) {
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc == 4 && std::string(argv[1]) == "--prepare-mesh-demo") {
+        if (prepareMeshDemo(argv[2], argv[3])) return 0;
+        std::cerr << "Cannot prepare mesh fixture: " << error << '\n'; return 1;
+    }
     if (argc == 4 && std::string(argv[1]) == "--prepare-demo") {
         if (prepare(argv[2], argv[3])) return 0;
         std::cerr << "Cannot prepare disposable database fixture: " << error << '\n'; return 1;

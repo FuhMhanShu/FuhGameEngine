@@ -48,6 +48,7 @@
 #include <fuhgame/runtime/mesh_tiles.hpp>
 #include <fuhgame/runtime/module_scene.hpp>
 #include <fuhgame/runtime/effect_particle_renderer.hpp>
+#include <fuhgame/runtime/effect_mesh_draws.hpp>
 #include <fuhgame/runtime/play_menu.hpp>
 #include <fuhgame/runtime/play_session.hpp>
 #include <fuhgame/hud/comfort.hpp>
@@ -956,6 +957,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     if (!nativeModules.refresh(registry, error)) { std::cerr << error << '\n'; return 1; }
     if (nativeModules.active()) loadModels(); // now, not while the first picture is drawn
     runtime::EffectParticleRenderer effectParticles;
+    runtime::EffectMeshDraws effectMeshes;
     runtime::EffectPool effects; // destroyed before its context-owned sink
     effects.setSink(&effectParticles);
     if (std::any_of(manifest.assets.begin(), manifest.assets.end(), [](const auto& asset) {
@@ -3002,6 +3004,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (!once && standardLook.keepFluent(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()))
                 std::cout << "Pictures took too long, saving level now " << standardLook.savings() << " of 3\n";
             drawn = batcher.merge(frame, shown.eye());
+            const auto meshDrawCount = effectMeshes.append(runtime::isOn(graphics, "particles") ? &effects : nullptr, frame.view.items);
+            drawn.before += meshDrawCount; drawn.after += meshDrawCount;
             host::sortFrontToBack(frame.view.items, shown.eye());
             renderer.render(shown, frame.view.items, drawnWidth, drawnHeight);
         }

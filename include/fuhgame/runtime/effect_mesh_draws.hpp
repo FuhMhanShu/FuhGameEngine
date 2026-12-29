@@ -1,0 +1,40 @@
+#pragma once
+
+#include <fuhgame/runtime/effect_pool.hpp>
+#include <fuhgl/render/material.hpp>
+
+#include <deque>
+
+namespace fuhgame::runtime {
+
+/// Context-owned upload/draw-item adapter for existing static opaque meshes.
+/// No shader, render pass, scene nodes or collision objects are created here.
+/// Call once before rendering a frame; appended pointers expire at the next
+/// append/clear. Destroy or clear before destroying the owning GL context.
+class EffectMeshDraws {
+public:
+    static constexpr std::size_t maxAssets = 16;
+    static constexpr std::size_t maxPrimitives = 128;
+    static constexpr std::size_t maxGeometryBytes = 8 * 1024 * 1024;
+    static constexpr std::size_t maxDrawItems = 128;
+
+    /// nullptr disables the visual adapter and releases its resources.
+    /// Returns the number of appended primitive draw items.
+    std::size_t append(const EffectPool* pool, std::vector<fuhgl::render::DrawItem>& draws);
+    void clear() noexcept;
+    std::size_t assetCount() const noexcept { return resources_.size(); }
+    std::size_t geometryBytes() const noexcept;
+    std::size_t primitiveCount() const noexcept;
+
+private:
+    using Lease = std::shared_ptr<const project::ImportedEffectAsset>;
+    struct Resource {
+        Lease asset;
+        std::vector<fuhgl::render::Mesh> meshes;
+    };
+    std::vector<Resource> resources_;
+    // deque keeps pointers stable as materials are appended for this frame.
+    std::deque<fuhgl::render::Material> materials_;
+};
+
+} // namespace fuhgame::runtime
