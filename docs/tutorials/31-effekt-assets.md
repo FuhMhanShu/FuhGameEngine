@@ -120,4 +120,11 @@ unveränderten Projekt-/Cache-Dateien. Routine-Anbindung an die vorhandene
 DrawItem-/FrameData-Schnittstelle, keine neue technische Methode,
 keine externen Inhalte oder neuen Abhängigkeiten.
 
+Im [PR-Testlauf 52477350465](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/52477350465)
+waren alle vier Plattformen erfolgreich. Die Originalaufnahme des High-Players
+(960 × 540 Pixel) stimmt pixelgenau mit dem PPM-Framebuffer überein.
+Mit und ohne Cache unterscheiden sich 43.878 RGB-Kanalwerte.
+
+![Importiertes Mesh im High-Player](../images/tutorial/vfx-mesh-high.png)
+
 [Technisches Rezeptformat und Grenzen](../concepts/effect-definition.md#importierte-assets-vfx-a5)
