@@ -120,6 +120,34 @@ private:
     std::set<std::string> checked_;
     std::uintmax_t loadedBytes_ = 0, checkedBytes_ = 0;
 };
+bool readReferences(CatalogReader& reader, const Manifest& manifest, const EffectDefinition& definition,
+                    ImportedEffectAssets& output, std::size_t& decodedMeshBytes, std::string& error) {
+    for (const auto& layer : definition.layers) {
+        if (layer.assetId.empty()) continue;
+        const auto dependency = std::find_if(manifest.assets.begin(), manifest.assets.end(),
+            [&](const auto& asset) { return asset.id == layer.assetId; });
+        if (dependency == manifest.assets.end() || !compatible(layer.kind, *dependency))
+            return fail(error, "Effect layer " + layer.id +
+                               ": incompatible imported asset " + layer.assetId);
+        if (output.count(layer.assetId)) continue;
+        ImportedEffectAsset asset;
+        const bool isMesh = layer.kind == EffectLayerKind::Mesh;
+        const auto byteLimit = isMesh ? ImportedEffectMesh::maxPackedBytes : ImportedEffectCatalog::maxAssetBytes;
+        if (!reader.read(dependency->path, byteLimit, asset, error))
+            return false;
+        if (isMesh) {
+            ImportedEffectMesh mesh;
+            if (!decodeImportedEffectMesh(asset, mesh, error))
+                return fail(error, dependency->path + ": " + error);
+            if (mesh.geometryBytes > ImportedEffectCatalog::maxDecodedMeshBytes - decodedMeshBytes)
+                return fail(error, "Effect catalog exceeds decoded mesh byte budget");
+            decodedMeshBytes += mesh.geometryBytes;
+            asset.mesh = std::move(mesh);
+        }
+        output.emplace(layer.assetId, std::move(asset));
+    }
+    return true;
+}
 } // namespace
 
 bool decodeImportedEffectMesh(const ImportedEffectAsset& asset, ImportedEffectMesh& output,
@@ -183,30 +211,7 @@ bool loadImportedEffectCatalog(const fs::path& root, const Manifest& manifest,
             return false;
         if (source != std::string(imported.bytes.begin(), imported.bytes.end()))
             return fail(error, "Derived effect recipe differs from source: " + reference.path);
-        for (const auto& layer : authored.layers) {
-            if (layer.assetId.empty()) continue;
-            const auto dependency = std::find_if(manifest.assets.begin(), manifest.assets.end(),
-                [&](const auto& asset) { return asset.id == layer.assetId; });
-            if (dependency == manifest.assets.end() || !compatible(layer.kind, *dependency))
-                return fail(error, "Effect " + reference.id + ", layer " + layer.id +
-                                   ": incompatible imported asset " + layer.assetId);
-            if (candidate.assets.count(layer.assetId)) continue;
-            ImportedEffectAsset asset;
-            const bool isMesh = layer.kind == EffectLayerKind::Mesh;
-            const auto byteLimit = isMesh ? ImportedEffectMesh::maxPackedBytes : ImportedEffectCatalog::maxAssetBytes;
-            if (!reader.read(dependency->path, byteLimit, asset, error))
-                return false;
-            if (isMesh) {
-                ImportedEffectMesh mesh;
-                if (!decodeImportedEffectMesh(asset, mesh, error))
-                    return fail(error, dependency->path + ": " + error);
-                if (mesh.geometryBytes > ImportedEffectCatalog::maxDecodedMeshBytes - decodedMeshBytes)
-                    return fail(error, "Effect catalog exceeds decoded mesh byte budget");
-                decodedMeshBytes += mesh.geometryBytes;
-                asset.mesh = std::move(mesh);
-            }
-            candidate.assets.emplace(layer.assetId, std::move(asset));
-        }
+        if (!readReferences(reader, manifest, authored, candidate.assets, decodedMeshBytes, error)) return false;
         candidate.recipes.emplace(reference.id, std::move(authored));
     }
     output = std::move(candidate);
@@ -214,8 +219,8 @@ bool loadImportedEffectCatalog(const fs::path& root, const Manifest& manifest,
     return true;
 }
 
-bool loadImportedEffectCatalog(const fs::path& root, const Manifest& manifest,
-                               ImportedEffectCatalog& output, std::string& error) {
+namespace {
+bool openExistingCache(const fs::path& root, assets::AssetDatabase& database, std::string& error) {
     // Both directories must already exist and must not be symlinks. The
     // Graphics open() call then only reads the index (create_directories is
     // a no-op). The index itself is bounded and may not be redirected.
@@ -233,8 +238,29 @@ bool loadImportedEffectCatalog(const fs::path& root, const Manifest& manifest,
     const auto indexBytes = fs::file_size(safeIndex, ec);
     if (ec || indexBytes > 16 * 1024 * 1024)
         return fail(error, "Effect asset cache index exceeds byte budget");
+    return database.open(root.u8string(), cache.u8string(), &error);
+}
+} // namespace
+
+bool loadImportedEffectCatalog(const fs::path& root, const Manifest& manifest,
+                               ImportedEffectCatalog& output, std::string& error) {
     assets::AssetDatabase database;
-    if (!database.open(root.u8string(), cache.u8string(), &error)) return false;
-    return loadImportedEffectCatalog(root, manifest, database, output, error);
+    return openExistingCache(root, database, error) &&
+           loadImportedEffectCatalog(root, manifest, database, output, error);
+}
+
+bool loadImportedEffectAssets(const fs::path& root, const Manifest& manifest,
+                              const EffectDefinition& definition, ImportedEffectAssets& output,
+                              std::string& error) {
+    if (!validateManifest(manifest, error) || !validateEffectDefinition(definition, error)) return false;
+    assets::AssetDatabase database;
+    if (!openExistingCache(root, database, error)) return false;
+    CatalogReader reader(root, database);
+    ImportedEffectAssets candidate;
+    std::size_t decodedMeshBytes = 0;
+    if (!readReferences(reader, manifest, definition, candidate, decodedMeshBytes, error)) return false;
+    output = std::move(candidate);
+    error.clear();
+    return true;
 }
 } // namespace fuhgame::project

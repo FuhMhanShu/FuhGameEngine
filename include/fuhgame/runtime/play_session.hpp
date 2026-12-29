@@ -177,6 +177,7 @@ public:
     /// Opt in to a previously imported project cache on subsequent launches.
     /// Normal play/export continues to load only authored source documents.
     void setUseImportedEffectCache(bool enabled) noexcept { useImportedEffectCache_ = enabled; }
+    bool useImportedEffectCache() const noexcept { return useImportedEffectCache_; }
     const EffectPool* effects() const noexcept { return state_ ? &effects_ : nullptr; }
     bool startEffect(std::string_view assetId, EffectPosition position, EffectHandle& output, std::string& error);
     bool stopEffect(EffectHandle handle) noexcept { return effects_.stop(handle); }

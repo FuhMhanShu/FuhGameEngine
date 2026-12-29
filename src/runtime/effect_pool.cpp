@@ -43,9 +43,21 @@ EffectPool::EffectPool(std::size_t capacity) noexcept : capacity_(std::min(capac
 EffectPool::~EffectPool() { clear(); }
 
 bool EffectPool::registerRecipe(const std::string& id, const project::EffectDefinition& effect, std::string& error) {
+    return registerRecipe(id, effect, error, {});
+}
+
+bool EffectPool::registerRecipe(const std::string& id, const project::EffectDefinition& effect, std::string& error,
+                                std::shared_ptr<const project::ImportedEffectAssets> importedAssets) {
     if (!validRecipeId(id)) return fail(error, "Invalid effect recipe ID: " + id);
     if (!project::validateEffectDefinition(effect, error)) return false;
-    recipes_.insert_or_assign(id, std::make_shared<const Recipe>(effect));
+    if (importedAssets) {
+        for (const auto& layer : effect.layers)
+            if (!layer.assetId.empty() && importedAssets->count(layer.assetId) == 0)
+                return fail(error, "Missing imported effect asset: " + layer.assetId);
+    }
+    auto recipe = std::make_shared<Recipe>(effect);
+    recipe->importedAssets = std::move(importedAssets);
+    recipes_.insert_or_assign(id, std::move(recipe));
     error.clear();
     return true;
 }

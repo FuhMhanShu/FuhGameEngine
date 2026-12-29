@@ -209,6 +209,47 @@ void exerciseMeshCatalog(const fs::path& root) {
     CHECK(pool.start("embers", {}, first, error));
     pool.clear();
     write(derived, saved);
+    // The draft can refer to an imported asset without importing or saving
+    // the draft itself. The Session uses exactly the same opt-in as Play.
+    const auto recipePath = root / "effects/embers.vfx.json";
+    const auto sourceRecipe = read(recipePath);
+    fuhgame::editor::Session session;
+    fuhglgraphics::io::Json reply;
+    CHECK(session.open(root, error));
+    CHECK(session.console(R"(effect_open {"asset":"embers"})", reply, error));
+    CHECK(session.console("effect_preview_start", reply, error));
+    auto importedPrimitive = [&]() -> const pr::ImportedEffectMesh* {
+        const pr::ImportedEffectMesh* result = nullptr;
+        session.effectPreview().pool().forEachActiveLayer([&](const rt::EffectLayerView& view) {
+            if (view.layer->kind == pr::EffectLayerKind::Mesh && view.importedAsset && view.importedAsset->mesh)
+                result = &*view.importedAsset->mesh;
+        });
+        return result;
+    };
+    CHECK(!importedPrimitive()); // no cache access without opt-in
+    session.play().setUseImportedEffectCache(true);
+    // The preview intentionally needs no derived copy of the recipe itself.
+    assets::AssetRecord draftRecord;
+    CHECK(database.findByPath("effects/embers.vfx.json", draftRecord));
+    const auto derivedDraft = fs::u8path(database.derivedPath(draftRecord.derivedKey));
+    const auto savedDraft = read(derivedDraft);
+    write(derivedDraft, "invalid draft cache");
+    CHECK(session.console("effect_preview_start", reply, error));
+    write(derivedDraft, savedDraft);
+    const auto* originalMesh = importedPrimitive();
+    CHECK(originalMesh);
+    // Destroy the on-disk pack: existing immutable bytes still serve Seek
+    // and a value-only draft edit, but explicit Start must reject corruption.
+    write(derived, "invalid");
+    CHECK(session.console(R"(effect_preview_seek {"seconds":0})", reply, error));
+    CHECK(importedPrimitive() == originalMesh && session.effectPreview().paused());
+    CHECK(session.console(R"(effect_patch_layer {"layer":"test_mesh","changes":{"size":2}})", reply, error));
+    CHECK(importedPrimitive() == originalMesh && session.effectPreview().paused());
+    CHECK(!session.console("effect_preview_start", reply, error) && importedPrimitive() == originalMesh);
+    write(derived, saved);
+    CHECK(session.console("effect_preview_start", reply, error) && importedPrimitive());
+    CHECK(session.console(R"(effect_close {"discard":true})", reply, error) && !session.effectPreview().open());
+    CHECK(read(recipePath) == sourceRecipe && !session.dirty());
     CHECK(read(root / "cache/assetdb.json") == index);
 }
 } // namespace

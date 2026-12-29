@@ -2,13 +2,19 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
+#include <utility>
 
 namespace fuhgame::editor {
 
 bool EffectPreview::start(const project::EffectDefinition& definition, std::string& error) {
+    return startSnapshot(definition, {}, error);
+}
+
+bool EffectPreview::startSnapshot(const project::EffectDefinition& definition, AssetSnapshot assets, std::string& error) {
     // Registration validates and compiles before retiring the old instance.
     // The single private key bounds the catalog even during repeated edits.
-    if (!pool_.registerRecipe("preview", definition, error)) return false;
+    if (!pool_.registerRecipe("preview", definition, error, assets)) return false;
     pool_.clear();
     handle_ = {};
     open_ = paused_ = false;
@@ -17,9 +23,11 @@ bool EffectPreview::start(const project::EffectDefinition& definition, std::stri
     accumulator_ = 0.0;
     if (!pool_.start("preview", origin, handle_, error)) {
         pool_.clearRecipes();
+        assets_.reset();
         return false;
     }
     definition_ = definition;
+    assets_ = std::move(assets);
     open_ = true;
     return true;
 }
@@ -32,8 +40,47 @@ bool EffectPreview::refresh(const project::EffectDefinition& definition, std::st
     return true;
 }
 
+bool EffectPreview::startImported(const project::EffectDefinition& definition, const std::filesystem::path& root,
+                                  const project::Manifest& manifest, std::string& error) {
+    project::ImportedEffectAssets assets;
+    if (!project::loadImportedEffectAssets(root, manifest, definition, assets, error)) return false;
+    return startSnapshot(definition, std::make_shared<const project::ImportedEffectAssets>(std::move(assets)), error);
+}
+
+bool EffectPreview::refreshImported(const project::EffectDefinition& definition, const std::filesystem::path& root,
+                                    const project::Manifest& manifest, std::string& error) {
+    if (!open_) return true;
+    if (!project::validateManifest(manifest, error) || !project::validateEffectDefinition(definition, error)) return false;
+    const auto references = [](const project::EffectDefinition& recipe) {
+        std::set<std::pair<std::string, project::EffectLayerKind>> result;
+        for (const auto& layer : recipe.layers)
+            if (!layer.assetId.empty()) result.emplace(layer.assetId, layer.kind);
+        return result;
+    };
+    // A changed manifest path also invalidates reuse. Explicit Start always
+    // rereads the cache; seeking and ordinary authoring retain the snapshot.
+    bool reusable = assets_ && references(definition_) == references(definition);
+    if (reusable) {
+        for (const auto& entry : *assets_) {
+            const auto found = std::find_if(manifest.assets.begin(), manifest.assets.end(),
+                [&](const auto& reference) { return reference.id == entry.first; });
+            if (found == manifest.assets.end() || found->path != entry.second.record.path) {
+                reusable = false;
+                break;
+            }
+        }
+    }
+    if (reusable && definition_ == definition) return true;
+    const bool wasPaused = paused_;
+    if (!(reusable ? startSnapshot(definition, assets_, error) : startImported(definition, root, manifest, error)))
+        return false;
+    paused_ = wasPaused;
+    return true;
+}
+
 void EffectPreview::stop() noexcept {
     pool_.clearRecipes(); // notify Stop before the host's context disappears
+    assets_.reset();
     handle_ = {};
     accumulator_ = 0.0;
     seekRemaining_ = 0;
@@ -89,7 +136,7 @@ bool EffectPreview::seek(double seconds, std::string& error) {
         ticks = std::min(ticks, unsigned(std::max(0.0, std::ceil(duration / fixedStep - 1e-9) - 1)));
     // Copy before restarting to avoid depending on an aliased member.
     const auto snapshot = definition_;
-    if (!start(snapshot, error)) return false;
+    if (!startSnapshot(snapshot, assets_, error)) return false;
     paused_ = true;
     seekTarget_ = seconds;
     seekRemaining_ = ticks;

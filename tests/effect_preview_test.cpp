@@ -115,6 +115,26 @@ int main() {
     CHECK(preview.seek(.5,error));
     preview.stop();
     CHECK(!preview.seeking() && !preview.open());
+    // Register a test-only immutable asset snapshot and confirm ownership
+    // persists across catalog replacement while the existing instance runs.
+    runtime::EffectPool assetPool;
+    auto withAsset = recipe;
+    withAsset.layers[0].assetId = "spark";
+    project::ImportedEffectAssets testAssets;
+    testAssets["spark"].bytes = {42};
+    auto snapshot = std::make_shared<const project::ImportedEffectAssets>(std::move(testAssets));
+    CHECK(assetPool.registerRecipe("test", withAsset, error, snapshot));
+    runtime::EffectHandle assetHandle;
+    CHECK(assetPool.start("test", {}, assetHandle, error));
+    snapshot.reset();
+    CHECK(!assetPool.registerRecipe("test", withAsset, error, std::make_shared<const project::ImportedEffectAssets>()));
+    CHECK(assetPool.registerRecipe("test", recipe, error));
+    bool sawAsset = false;
+    assetPool.forEachActiveLayer([&](const runtime::EffectLayerView& view) {
+        sawAsset = view.importedAsset && view.importedAsset->bytes == std::vector<unsigned char>{42};
+    });
+    CHECK(sawAsset);
+    assetPool.clearRecipes();
     if (!failures) std::puts("Effect preview: fixed ticks, pause, edit replay, expiry, bounds, phases/loop, bounded seek and sink cleanup passed");
     return failures ? 1 : 0;
 }

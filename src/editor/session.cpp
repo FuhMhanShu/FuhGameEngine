@@ -2067,7 +2067,8 @@ bool Session::previewEffect(const std::string& tool, const Json& args, Json& res
         const auto* definition = effectDraft_.definition();
         if (!definition) return fail(error, "Open a registered effect first");
         if (!validateEffectDefinitionReferences(root_, manifest_, *definition, error) ||
-            !effectPreview_.start(*definition, error)) return false;
+            !(play_.useImportedEffectCache() ? effectPreview_.startImported(*definition, root_, manifest_, error)
+                                             : effectPreview_.start(*definition, error))) return false;
     } else if (tool == "effect_preview_stop" && args.size() == 0) {
         effectPreview_.stop();
     } else if (tool == "effect_preview_pause" && exactFields(args, {"paused"}) && args.at("paused").isBool()) {
@@ -2118,7 +2119,9 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
             // must not pretend the document mutation failed.
             std::string previewError;
             if (const auto* definition = effectDraft_.definition();
-                !definition || !effectPreview_.refresh(*definition, previewError)) {
+                !definition || !(play_.useImportedEffectCache()
+                    ? effectPreview_.refreshImported(*definition, root_, manifest_, previewError)
+                    : effectPreview_.refresh(*definition, previewError))) {
                 effectPreview_.stop();
                 result.obj["previewError"] = stringValue(previewError);
             }

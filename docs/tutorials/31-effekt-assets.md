@@ -60,4 +60,16 @@ Test importiert dafür ein selbst erzeugtes Dreieck in eine wegwerfbare
 Projektkopie. Mesh-Rendering folgt gesondert; die Bilder oben zeigen weiterhin
 nur die vorhandene VFX-Ausgabe.
 
+## Importcache in der Entwurfsvorschau (C.6.3a)
+
+Starte den Editor mit `--effect-cache`, öffne das registrierte Rezept und
+starte die Vorschau. Die referenzierten importierten Assets werden jetzt
+auch für den ungespeicherten Entwurf geprüft. Ein neuer Vorschau-Start
+liest den Cache neu. Beim Springen und beim Ändern reiner Reglerwerte bleibt
+der geprüfte Snapshot erhalten; geänderte Referenzen werden erneut geprüft.
+Ein fehlender oder defekter Cache verhindert den Start, ohne die Rezeptdatei
+zu ändern. Ohne Opt-in bleibt der normale Vorschaupfad unverändert.
+Noch kein Mesh-GPU-Upload, daher keine neuen Bilder. Routine-Anbindung an die
+bestehende Cache- und Pool-Methode, keine neuen externen Inhalte/Abhängigkeiten.
+
 [Technisches Rezeptformat und Grenzen](../concepts/effect-definition.md#importierte-assets-vfx-a5)
