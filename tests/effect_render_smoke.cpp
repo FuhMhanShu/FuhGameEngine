@@ -5,6 +5,7 @@
 #include <fuhgl/fuhgl.hpp>
 #include <fuhgl/gl/state.hpp>
 #include <fuhgl/render.hpp>
+#include <fuhglgraphics/scene/scene.hpp>
 
 #include <cmath>
 #include <iostream>
@@ -261,6 +262,38 @@ int main() {
     CHECK(drawMeshes()==1 && meshDraws.assetCount()==1 && meshDraws.geometryBytes()==meshBytes);
     const auto meshFrame = readColor();
     CHECK(changedPixels(baseline, meshFrame)>100);
+    // The Deferred adapter must preserve terrain/scene metadata and never
+    // assign a transient effect a shadow, skin, tint or mover key.
+    {
+        fuhglgraphics::scene::FrameData frame;
+        frame.view.items = opaque;
+        frame.materialIds = {7u, 9u};
+        frame.castShadow = {false, true};
+        frame.subsurface = {.2f, .4f};
+        frame.simTint = {true, false};
+        frame.movers = {&ground, &base};
+        CHECK(meshDraws.append(&effects, frame)==1 && frame.view.items.size()==3);
+        CHECK((frame.materialIds==std::vector<std::uint32_t>{7u,9u,0u}));
+        CHECK((frame.castShadow==std::vector<bool>{false,true,false}));
+        CHECK((frame.subsurface==std::vector<float>{.2f,.4f,0.f}));
+        CHECK((frame.simTint==std::vector<bool>{true,false,false}));
+        CHECK((frame.movers==std::vector<const void*>{&ground,&base,nullptr}));
+        CHECK(frame.skins.size()==3 && frame.skins.back()==nullptr);
+        CHECK(frame.view.items[0].mesh==&ground && frame.view.items[1].mesh==&base);
+    }
+    {
+        fuhglgraphics::scene::FrameData frame;
+        frame.view.items = opaque;
+        CHECK(meshDraws.append(&effects, frame)==1);
+        CHECK((frame.castShadow==std::vector<bool>{true,true,false}));
+        CHECK(frame.movers.size()==3 && frame.movers.back()==nullptr);
+    }
+    {
+        fuhglgraphics::scene::FrameData frame;
+        frame.view.items = opaque;
+        CHECK(meshDraws.append(nullptr, frame)==0 && frame.view.items.size()==2);
+        CHECK(frame.castShadow.empty() && frame.movers.empty());
+    }
     CHECK(effects.start("mesh", {.7f,1,0}, second, error));
     CHECK(drawMeshes()==2 && meshDraws.assetCount()==1 && meshDraws.primitiveCount()==1);
     CHECK(changedPixels(meshFrame, readColor())>100);

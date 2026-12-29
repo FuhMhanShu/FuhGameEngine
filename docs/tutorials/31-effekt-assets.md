@@ -85,7 +85,7 @@ auf 1 Sekunde. Die Schicht ist zwischen 0,5 und 2 Sekunden sichtbar. Größe
 und Farbe wirken auf das statische Mesh, Stärke auf seine Leuchtfarbe
 (maximal Faktor 16). Alpha 0 verbirgt die Schicht, sonst ist sie opak.
 Ohne Cache-Modus bleibt diese Schicht unsichtbar. Dasselbe Mesh kann mehrfach
-aktiv sein und teilt die hochgeladene Geometrie. High/Deferred, importierte
+aktiv sein und teilt die hochgeladene Geometrie. Importierte
 Materialien/Texturen, Transparenz, Animation und Kollision folgen separat.
 Die automatischen Framebuffer-Tests vergleichen die drei Ansichten mit/ohne
 Cache. Im [PR-Testlauf 52460143348](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/52460143348)
@@ -101,5 +101,30 @@ mit und ohne Cache unterscheiden sich die Ansichten sichtbar.
 
 Routine-Anbindung an die vorhandene Mesh-, Material- und Forward-Pipeline,
 keine neue technische Methode, keine externen Inhalte/Abhängigkeiten.
+
+## Dasselbe Mesh in High sehen (C.6.3c)
+
+```sh
+./build/fuhgame_player build/vfx-mesh-demo --effect-cache --quality high --effect embers -1.6 0.55 -5
+```
+
+Der High-Player verwendet dieselbe begrenzte Geometrie im bestehenden
+Deferred-Pfad, einschließlich der vorhandenen Beleuchtung und Nachbearbeitung.
+Die Effektmeshes werfen keine Schatten und besitzen keine eigenen
+TAA-Bewegungsvektoren. Der Particles-Schalter blendet sie wie im
+Standard-Player aus; Rezept und Gameplay bleiben unverändert.
+
+Der automatische High-Framebuffer-Vergleich prüft den Cache-Modus mit
+und ohne Mesh, schließt den Standard-Fallback aus und prüft die
+unveränderten Projekt-/Cache-Dateien. Routine-Anbindung an die vorhandene
+DrawItem-/FrameData-Schnittstelle, keine neue technische Methode,
+keine externen Inhalte oder neuen Abhängigkeiten.
+
+Im [PR-Testlauf 52477350465](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/52477350465)
+waren alle vier Plattformen erfolgreich. Die Originalaufnahme des High-Players
+(960 × 540 Pixel) stimmt pixelgenau mit dem PPM-Framebuffer überein.
+Mit und ohne Cache unterscheiden sich 43.878 RGB-Kanalwerte.
+
+![Importiertes Mesh im High-Player](../images/tutorial/vfx-mesh-high.png)
 
 [Technisches Rezeptformat und Grenzen](../concepts/effect-definition.md#importierte-assets-vfx-a5)

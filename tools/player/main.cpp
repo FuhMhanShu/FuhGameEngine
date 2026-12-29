@@ -2966,6 +2966,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (living) high->setWind(living->breeze().speed(), living->breeze().direction(), float(double(ticks) / 60.0), living->breeze().pressed());
             drawn = batcher.merge(frame, shown.eye());
             high->setItemPlaces(&batcher.places());
+            // Append after batching: transient effect meshes must never become
+            // batcher-owned instance meshes or persistent mover identities.
+            const auto meshDrawCount = effectMeshes.append(runtime::isOn(graphics, "particles") ? &effects : nullptr, frame);
+            drawn.before += meshDrawCount; drawn.after += meshDrawCount;
             frame.particleSystems = effectParticles.systems(shown);
             const auto ribbonPaths = runtime::isOn(graphics, "particles") ?
                 runtime::gatherEffectRibbons(effects) : std::vector<runtime::EffectRibbonPath>{};
