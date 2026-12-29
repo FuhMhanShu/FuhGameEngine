@@ -960,6 +960,30 @@ vfx_import_visible = capture("vfx-import-editor", [*vfx_start, *vfx_tick],
 assert sum(a != b for a, b in zip(vfx_baseline, vfx_import_visible)) > 300, "Imported catalog did not render"
 assert vfx_index.read_bytes() == vfx_index_before and (vfx_import / "levels/workshop.json").read_bytes() == vfx_authored
 
+# C.6.4c: exact same recipe and ticks, with/without the existing imported
+# texture. Cache is read-only and neither path changes the simulation.
+sprite_files = [vfx_import / path for path in ("project.json", "levels/workshop.json",
+                "effects/embers.vfx.json", "effects/spark.png", "cache/assetdb.json")]
+sprite_before = [path.read_bytes() for path in sprite_files]
+sprite_preview = ['effect_open {"asset":"embers"}', 'effect_preview_start',
+                  'effect_preview_pause {"paused":true}', 'effect_preview_step {"ticks":60}']
+sprite_off = capture("vfx-sprite-preview-off", sprite_preview, phase_page,
+                     folder=vfx_import, size=(1120,1000), minimum_shades=8)
+sprite_on = capture("vfx-sprite-preview", sprite_preview, ["--effect-cache", *phase_page],
+                    folder=vfx_import, size=(1120,1000), minimum_shades=8)
+assert sum(a != b for a,b in zip(sprite_off,sprite_on)) > 300, "Sprite did not modulate draft preview"
+sprite_play_off = capture("vfx-sprite-play-off", [*vfx_start,*vfx_tick], folder=vfx_import)
+assert sum(a != b for a,b in zip(sprite_play_off,vfx_import_visible)) > 300, "Sprite did not modulate Play"
+for quality in ("standard","high"):
+    settings = ["--quality",quality,"--ticks","60","--effect","embers","-1.6","0.55","-5"]
+    off, off_log = capture_player("vfx-sprite-"+quality+"-off", settings, vfx_import)
+    on, on_log = capture_player("vfx-sprite-"+quality, ["--effect-cache",*settings], vfx_import)
+    assert len(off)==len(on) and sum(a != b for a,b in zip(off,on)) > 300, "Sprite did not modulate "+quality
+    if quality=="high":
+        assert "High quality not available" not in off_log+on_log
+assert [path.read_bytes() for path in sprite_files] == sprite_before, "Sprite rendering mutated project/cache"
+print("VFX imported sprite: preview, Play, Standard, High and file isolation passed")
+
 # C.6.3b: the same imported mesh-only recipe is visible on the preview
 # stage, in Play and in the Standard Player. No other VFX masks the result.
 mesh_vfx = destination / "vfx-mesh-demo"

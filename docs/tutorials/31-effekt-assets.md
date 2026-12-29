@@ -34,7 +34,7 @@ Klicke **Spielen**, starte die Effekte wie in Tutorial 29 und pausiere.
 
 Die Testkopie enthält ein kleines importiertes Textur-Asset, das beide
 Rezepte referenzieren. Die Anzeige verwendet noch die normalen
-Partikelbillboards; sie demonstriert **nicht** das Rendering dieser Textur.
+Partikelbillboards; diese älteren Aufnahmen entstanden vor der Sprite-Anbindung.
 Bei einem fehlenden oder veralteten Cache wird der Diagnosemodus mit einem
 verständlichen Fehler abgebrochen, statt heimlich andere Daten zu laden.
 Ändere das Originalrezept und aktualisiere den Cache mit der vorhandenen
@@ -141,5 +141,27 @@ Framebuffer zeigen weiterhin untexturierte Effekte; keine neue visuelle
 Funktion und daher keine neue Beispielaufnahme. Der Test verwendet
 selbst erzeugte RGBA8-Werte und den bestehenden Graphics-Pack-Validator,
 keine neue technische Methode, keine externen Inhalte oder Abhängigkeiten.
+
+## Partikel-Sprites verwenden (C.6.4c)
+
+Für eine Partikelschicht die stabile ID einer registrierten, bereits
+importierten Textur als `asset` angeben. Mit `--effect-cache` moduliert
+deren RGBA8-Bild die Farbe und Deckkraft der vorhandenen Billboards.
+Dies funktioniert auf der Rezeptbühne, in Editor-Play und im Standard-
+und High-Player. Ohne Cache bleibt die bisherige untexturierte Darstellung
+erhalten.
+
+Je Renderer sind 16 verschiedene aktive Textur-Snapshots und 32 MiB
+RGBA8-Pixel ohne Mipmaps erlaubt. Gleichzeitige Schichten teilen dieselbe
+Textur; bei Stop wird die Auswahl vor Freigabe der letzten Referenz
+gelöscht. Fehlende GPU-Kapazität oder ein fehlgeschlagener Upload führen
+zum untexturierten Rückfall. Kein erneuter Import, kein Dateischreiben,
+keine Änderung der Partikelsimulation. Atlas/Flipbook, übrige Schichten
+und der grafische Import-Workflow sind nicht Teil dieser Stufe.
+
+Der Adapter nutzt den vorhandenen Graphics-Sprite-Shader (#249) und den
+bestehenden Core-Texture-Upload mit denselben RGBA8-/Filterparametern;
+keine neue technische Methode, keine externen Testinhalte. Lizenzinventar:
+[THIRD_PARTY](../../THIRD_PARTY.md).
 
 [Technisches Rezeptformat und Grenzen](../concepts/effect-definition.md#importierte-assets-vfx-a5)

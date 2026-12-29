@@ -527,6 +527,41 @@ void meshLeaseChecks() {
     CHECK(weak.expired());
 }
 
+void spriteLeaseChecks() {
+    EffectPool pool;
+    std::string error;
+    auto definition = recipe();
+    definition.layers.resize(1);
+    definition.layers[0].assetId = "sprite";
+    auto assets = std::make_shared<ImportedEffectAssets>();
+    auto& asset = (*assets)["sprite"];
+    asset.texture = ImportedEffectTexture{1,1};
+    asset.bytes = {7}; // lease identity only; GPU adapter validates the pack
+    std::weak_ptr<const ImportedEffectAssets> weak = assets;
+    CHECK(pool.registerRecipe("sprite",definition,error,assets));
+    EffectHandle first, second;
+    CHECK(pool.start("sprite",{},first,error));
+    std::shared_ptr<const ImportedEffectAsset> lease;
+    pool.forEachActiveLayer([&](const EffectLayerView& view) {
+        lease = view.spriteAssetLease;
+        CHECK(lease && lease.get()==view.importedAsset && !view.meshAssetLease);
+    });
+    assets.reset();
+    auto replacement = std::make_shared<ImportedEffectAssets>();
+    (*replacement)["sprite"].texture = ImportedEffectTexture{1,1};
+    (*replacement)["sprite"].bytes = {9};
+    CHECK(pool.registerRecipe("sprite",definition,error,replacement));
+    CHECK(pool.start("sprite",{},second,error));
+    pool.forEachActiveLayer([&](const EffectLayerView& view) {
+        CHECK(view.spriteAssetLease && view.spriteAssetLease->bytes.front()==
+              (view.instance==first ? 7 : 9));
+    });
+    pool.clearRecipes();
+    CHECK(!weak.expired() && lease && lease->bytes.front()==7);
+    lease.reset();
+    CHECK(weak.expired());
+}
+
 void catalogChecks() {
     const auto root = fs::temp_directory_path() / ("fuhgame-effect-pool-" + std::to_string(std::random_device{}()));
     std::error_code ec;
@@ -561,6 +596,7 @@ int main() {
     spawnBurstChecks();
     catalogChecks();
     meshLeaseChecks();
+    spriteLeaseChecks();
     ribbonChecks();
     unavailableRendererChecks();
     if (failures) std::fprintf(stderr, "%d check(s) failed\n", failures);

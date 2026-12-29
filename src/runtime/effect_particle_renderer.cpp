@@ -9,6 +9,104 @@
 namespace fuhgame::runtime {
 namespace particles = fuhglgraphics::particles;
 
+namespace {
+// Core's header intentionally exposes only a subset of the GL enums.
+// These standard desktop GL / GLES 3 tokens are supported by the existing
+// instanced particle context, without introducing any new GL entry points.
+constexpr fuhgl::gl::GLenum activeTexture = 0x84E0;
+constexpr fuhgl::gl::GLenum pixelUnpackBufferBinding = 0x88EF;
+constexpr fuhgl::gl::GLenum unpackRowLength = 0x0CF2;
+constexpr fuhgl::gl::GLenum unpackSkipRows = 0x0CF3;
+constexpr fuhgl::gl::GLenum unpackSkipPixels = 0x0CF4;
+// The immutable pack is tightly packed RGBA8. Match Graphics' existing upload
+// parameters, but do not reopen the database or inherit unrelated pixel-unpack
+// state (particularly a bound PBO, which would reinterpret the CPU pointer).
+class SpriteUploadState {
+public:
+    SpriteUploadState() {
+        auto& api = fuhgl::gl::functions();
+        using namespace fuhgl::gl;
+        api.glGetIntegerv(activeTexture, &unit_);
+        api.glGetIntegerv(GL_TEXTURE_BINDING_2D, &binding_);
+        api.glGetIntegerv(pixelUnpackBufferBinding, &buffer_);
+        for (std::size_t i = 0; i < names_.size(); ++i)
+            api.glGetIntegerv(names_[i], &values_[i]);
+        api.glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+        for (std::size_t i = 0; i < names_.size(); ++i)
+            api.glPixelStorei(names_[i], i == 0 ? 1 : 0);
+    }
+    ~SpriteUploadState() {
+        auto& api = fuhgl::gl::functions();
+        using namespace fuhgl::gl;
+        for (std::size_t i = 0; i < names_.size(); ++i)
+            api.glPixelStorei(names_[i], values_[i]);
+        api.glBindBuffer(GL_PIXEL_UNPACK_BUFFER, buffer_);
+        api.glActiveTexture(unit_);
+        api.glBindTexture(GL_TEXTURE_2D, binding_);
+    }
+    fuhgl::gl::GLenum unit() const { return static_cast<fuhgl::gl::GLenum>(unit_); }
+private:
+    const std::array<fuhgl::gl::GLenum,4> names_{
+        fuhgl::gl::GL_UNPACK_ALIGNMENT, unpackRowLength, unpackSkipRows, unpackSkipPixels};
+    std::array<fuhgl::gl::GLint,4> values_{};
+    fuhgl::gl::GLint unit_ = 0, binding_ = 0, buffer_ = 0;
+};
+} // namespace
+
+std::size_t EffectParticleRenderer::spriteTextureCount() const noexcept {
+    return std::count_if(sprites_.begin(), sprites_.end(), [](const auto& entry) { return !entry.expired(); });
+}
+
+std::size_t EffectParticleRenderer::spriteTextureBytes() const noexcept {
+    std::size_t bytes = 0;
+    for (const auto& entry : sprites_)
+        if (const auto resident = entry.lock()) bytes += resident->bytes;
+    return bytes;
+}
+
+EffectParticleRenderer::SpriteLease EffectParticleRenderer::acquireSprite(
+        const std::shared_ptr<const project::ImportedEffectAsset>& asset) {
+    if (!asset || !asset->texture) return {};
+    auto freeSlot = sprites_.end();
+    for (auto entry = sprites_.begin(); entry != sprites_.end(); ++entry) {
+        if (const auto resident = entry->lock()) {
+            if (resident->asset == asset) return resident;
+        } else if (freeSlot == sprites_.end()) freeSlot = entry;
+    }
+    if (freeSlot == sprites_.end()) return {};
+
+    // Public registerRecipe callers can also provide snapshots. Recheck the
+    // actual pack/extent before using its pointer or accounting GPU bytes.
+    project::ImportedEffectTexture extent;
+    std::string error;
+    if (!project::validateImportedEffectTexture(*asset, extent, error) ||
+        extent.width != asset->texture->width || extent.height != asset->texture->height) return {};
+    const auto bytes = std::size_t(extent.width) * extent.height * 4;
+    if (bytes > maxSpriteBytes - spriteTextureBytes()) return {};
+    using namespace fuhgl::gl;
+    auto& api = functions();
+    if (!isInitialized() || !api.glGetIntegerv || !api.glPixelStorei || !api.glBindBuffer ||
+        !api.glGetError || !api.glActiveTexture || !api.glBindTexture) return {};
+
+    auto candidate = std::make_shared<SpriteTexture>();
+    candidate->asset = asset;
+    candidate->bytes = bytes;
+    if (!candidate->texture.create(fuhgl::Texture::Target::Tex2D)) return {};
+    {
+        SpriteUploadState state;
+        candidate->texture.bind(state.unit());
+        candidate->texture.setImage2D(0, GL_RGBA8, extent.width, extent.height,
+                                      GL_RGBA, GL_UNSIGNED_BYTE, asset->bytes.data() + 16);
+        candidate->texture.setParameteri(GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        candidate->texture.setParameteri(GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        candidate->texture.setParameteri(GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        candidate->texture.setParameteri(GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+    if (api.glGetError() != GL_NO_ERROR) return {};
+    *freeSlot = candidate;
+    return candidate;
+}
+
 std::size_t EffectParticleRenderer::warmUp(std::size_t requested) noexcept {
     auto& api = fuhgl::gl::functions();
     if (!fuhgl::gl::isInitialized() || !api.glVertexAttribDivisor || !api.glDrawArraysInstanced) return allocatedCount();
@@ -43,7 +141,9 @@ void EffectParticleRenderer::onEffectLayer(EffectTransition transition, const Ef
         if (resource.instance != view.instance || resource.layerIndex != view.layerIndex) continue;
         // Detach immediately even without another tick. Retain only healthy
         // storage in this renderer's current-context pool; idle is not drawable.
-        if (resource.system && !resource.system->isReady()) resource.system.reset();
+        if (resource.system && (!resource.system->isReady() ||
+                                !resource.system->setSpriteTexture(nullptr))) resource.system.reset();
+        resource.sprite.reset();
         resource.instance = {};
         resource.layerIndex = 0;
         resource.failed = false;
@@ -97,6 +197,20 @@ void EffectParticleRenderer::onEffectAdvance(const EffectPool& pool, double seco
                 // The logical scheduler must remain noexcept even if resource
                 // allocation fails; keep other effects and gameplay running.
             }
+            // The selection is borrowed by Graphics. Keep the immutable lease
+            // until Stop or system destruction; an unsupported upload/budget
+            // falls back to the existing untextured effect, not gameplay failure.
+            if (resource->system && view.spriteAssetLease) {
+                try {
+                    auto sprite = acquireSprite(view.spriteAssetLease);
+                    if (sprite && resource->system->setSpriteTexture(&sprite->texture))
+                        resource->sprite = std::move(sprite);
+                } catch (...) {
+                    // Optional presentation resource; simulation remains valid.
+                }
+                if (!resource->sprite)
+                    std::fprintf(stderr, "VFX: sprite unavailable, using untextured particles\n");
+            }
             if (!resource->system) {
                 resource->failed = true;
                 std::fprintf(stderr, "VFX: particle layer unavailable (slot %zu, layer %zu)\n",
@@ -114,6 +228,7 @@ void EffectParticleRenderer::onEffectAdvance(const EffectPool& pool, double seco
             if (delta > 0.f) resource->system->update(delta, effectBurstCount(view));
         } catch (...) {
             resource->system.reset();
+            resource->sprite.reset();
             resource->failed = true;
             std::fprintf(stderr, "VFX: particle simulation allocation failed\n");
         }
@@ -191,7 +306,12 @@ std::size_t EffectParticleRenderer::failedCount() const noexcept {
 void EffectParticleRenderer::clear() noexcept {
     ribbons_.reset();
     ribbonCreateFailed_ = false;
-    for (auto& resource : resources_) resource = {};
+    for (auto& resource : resources_) {
+        // Assignment alone would release the lease before its borrowing system.
+        resource.system.reset();
+        resource = {};
+    }
+    for (auto& sprite : sprites_) sprite.reset();
     pendingCount_ = 0;
     createdCount_ = 0;
     reusedCount_ = 0;

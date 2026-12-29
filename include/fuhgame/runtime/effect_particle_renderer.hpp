@@ -1,6 +1,7 @@
 #pragma once
 
 #include <fuhgame/runtime/effect_render_bridge.hpp>
+#include <fuhgl/gl/texture.hpp>
 
 namespace fuhgame::runtime {
 
@@ -17,6 +18,8 @@ class EffectParticleRenderer final : public EffectEventSink {
 public:
     static constexpr std::size_t maxSystems = 64;
     static constexpr int particlesPerSystem = 4096;
+    static constexpr std::size_t maxSpriteTextures = 16;
+    static constexpr std::size_t maxSpriteBytes = 32 * 1024 * 1024;
 
     EffectParticleRenderer() = default;
     EffectParticleRenderer(const EffectParticleRenderer&) = delete;
@@ -50,14 +53,29 @@ public:
     /// Number of layers waiting for a slot at the last simulation update.
     std::size_t pendingCount() const noexcept { return pendingCount_; }
     std::size_t failedCount() const noexcept;
+    /// Actual resident RGBA8 uploads (no mipmaps), shared by active layers.
+    std::size_t spriteTextureCount() const noexcept;
+    std::size_t spriteTextureBytes() const noexcept;
     /// Release all context-owned resources and reset diagnostics. Call with
     /// the owning context current, after stopping/detaching the logical pool.
     void clear() noexcept;
 
 private:
+    struct SpriteTexture {
+        std::shared_ptr<const project::ImportedEffectAsset> asset;
+        fuhgl::Texture texture;
+        std::size_t bytes = 0;
+    };
+    using SpriteLease = std::shared_ptr<const SpriteTexture>;
+    /// One attempt per active layer window; no per-tick file read or upload retry.
+    SpriteLease acquireSprite(const std::shared_ptr<const project::ImportedEffectAsset>& asset);
+    // Weak entries allow immediate release after the last active system detaches.
+    std::array<std::weak_ptr<const SpriteTexture>, maxSpriteTextures> sprites_{};
     struct Resource {
         EffectHandle instance;
         std::size_t layerIndex = 0;
+        // Declared before the borrowing system so destruction happens in reverse order.
+        SpriteLease sprite;
         std::unique_ptr<fuhglgraphics::particles::ParticleSystem> system;
         // A failed allocation/shader is not attempted again every tick.
         bool failed = false;
