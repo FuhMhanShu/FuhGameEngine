@@ -3,18 +3,39 @@
 #include <fuhgame/project/effect_definition.hpp>
 #include <fuhglgraphics/assets/asset_database.hpp>
 
+#include <fuhgl/render/mesh.hpp>
+
 #include <map>
+#include <optional>
 #include <memory>
 
 namespace fuhgame::project {
 
+/// Validated static triangle geometry, owned by a catalog snapshot. glTF
+/// extras (materials, skins, animation) are intentionally not interpreted.
+struct ImportedEffectMesh {
+    std::vector<fuhgl::render::MeshData> primitives;
+    std::size_t geometryBytes = 0;
+    static constexpr std::size_t maxPackedBytes = 2 * 1024 * 1024;
+    static constexpr std::size_t maxPrimitives = 64;
+    static constexpr std::size_t maxVertices = 65536;
+    static constexpr std::size_t maxIndices = 196608;
+};
+
 /// Derived bytes and stable Graphics ID of a referenced source. No GL/audio
-/// resources or file handles are created; future presentation adapters must
+/// resources or file handles are created; texture and audio adapters must
 /// still validate their respective decoded formats.
 struct ImportedEffectAsset {
     fuhglgraphics::assets::AssetRecord record;
     std::vector<unsigned char> bytes;
+    std::optional<ImportedEffectMesh> mesh;
 };
+/// Decode once at catalog load, using Graphics' existing bounded mesh-pack
+/// reader. Only finite, bounded triangle geometry is accepted. Failure leaves
+/// output unchanged. No importer, GPU access or file writes.
+bool decodeImportedEffectMesh(const ImportedEffectAsset& asset, ImportedEffectMesh& output,
+                              std::string& error);
+
 using ImportedEffectAssets = std::map<std::string, ImportedEffectAsset, std::less<>>;
 
 /// A read-only catalog snapshot. Assets are deduplicated by manifest ID;
@@ -24,6 +45,7 @@ struct ImportedEffectCatalog {
     ImportedEffectAssets assets;
     static constexpr std::uintmax_t maxAssetBytes = 64 * 1024 * 1024;
     static constexpr std::uintmax_t maxCatalogBytes = 128 * 1024 * 1024;
+    static constexpr std::size_t maxDecodedMeshBytes = 16 * 1024 * 1024;
 };
 
 /// Resolve the registered effects using an already opened, scanned/imported

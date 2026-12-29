@@ -49,4 +49,15 @@ einen begrenzten, unveränderlichen Snapshot. Zwei Effekte können dieselben
 importierten Bytes teilen. Kein GL-Upload, keine Audio-Wiedergabe und kein
 Schreiben an Projektdateien geschieht beim Laden.
 
+## Mesh-Geometrie prüfen (C.6.2)
+
+Ein Mesh-Layer mit registriertem glTF/GLB-Asset erhält im Cache-Modus bereits
+eine gemeinsam genutzte, geprüfte CPU-Geometrie. Ein kaputter oder zu großer
+Pack führt zu einem verständlichen Ladefehler. Der bisherige Katalog bleibt
+erhalten. Die Unit-Tests `project_effect_mesh_assets` und
+`project_effect_assets` prüfen dies ohne neue Grafikdarstellung. Der zweite
+Test importiert dafür ein selbst erzeugtes Dreieck in eine wegwerfbare
+Projektkopie. Mesh-Rendering folgt gesondert; die Bilder oben zeigen weiterhin
+nur die vorhandene VFX-Ausgabe.
+
 [Technisches Rezeptformat und Grenzen](../concepts/effect-definition.md#importierte-assets-vfx-a5)
