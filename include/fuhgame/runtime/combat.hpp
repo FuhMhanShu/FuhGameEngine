@@ -99,6 +99,7 @@ struct Blast {
     Flames flames;                       ///< everyone hit burns on
     float slow = 0.f, slowSeconds = 0.f; ///< see Attacker, e.g. a cold snap without damage
     float cameraKick = 0.f;              ///< optional presentation request, 0..1, only on landed damage
+    float hitstopSeconds = 0.f;          ///< optional pose hold on landed damage
 };
 
 /// Damage to one NPC by name, e.g. from a falling body. Taken like a `Blast`.
@@ -108,6 +109,8 @@ struct Strike {
     fuhgl::math::Vec3 push{};            ///< metres it is thrown
     bool critical = false;              ///< damage already includes the bonus; identifies the hit for feedback
     float cameraKick = 0.f;             ///< optional presentation request, 0..1, only on landed damage
+    float hitstopSeconds = 0.f;          ///< optional pose hold on landed damage
+    std::optional<entity::Entity> heroSource = {}; ///< also hold this hero’s attack pose, if alive
 };
 
 /// A burning place, e.g. spilt oil. Everyone it touches catches fire.

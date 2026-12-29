@@ -25,7 +25,7 @@ ModuleAnchors moduleAnchors(const std::vector<project::LevelPlacement>& placemen
     return anchors;
 }
 
-bool heroVisual(const Hero& hero, ModelVisual& visual) {
+bool heroVisual(const Hero& hero, ModelVisual& visual, bool allowHitstop) {
     if (!hero.placed) return false;
     visual = {};
     visual.position = hero.feet;
@@ -36,6 +36,10 @@ bool heroVisual(const Hero& hero, ModelVisual& visual) {
     if (hero.health <= 0.f && !hero.deathModel.empty()) {
         visual.model = hero.deathModel;
         visual.progress = std::min(hero.time / 0.8f, 0.999f);
+    } else if (hero.health > 0.f && allowHitstop && hero.hitstop.active() && !hero.walking && !hero.attackModel.empty()) {
+        // Authored strike starts at contact. Keep that pose, not the hero’s position.
+        visual.model = hero.attackModel;
+        visual.progress = 0.f;
     } else if (!hero.striking.empty() && !hero.attackModel.empty()) { // a round starts with the blow
         visual.model = hero.attackModel;
         visual.progress = loop(1.f - hero.cooldown / std::max(hero.interval, 0.01f));

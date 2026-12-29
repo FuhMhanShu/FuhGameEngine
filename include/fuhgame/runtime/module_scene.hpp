@@ -48,7 +48,7 @@ struct ModelVisual {
 /// Frame to draw of a model with `frames` frames and this `stride`; 0 for a still one.
 struct Hero;
 /// What to draw of a hero: standing, walking, striking or lying. False while he has no place.
-bool heroVisual(const Hero& hero, ModelVisual& visual);
+bool heroVisual(const Hero& hero, ModelVisual& visual, bool allowHitstop = true);
 std::size_t visualFrame(const ModelVisual& visual, std::size_t frames, float stride) noexcept;
 
 /// Append every `Prop` that stands on a known placement.

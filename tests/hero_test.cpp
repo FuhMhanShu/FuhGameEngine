@@ -56,11 +56,19 @@ int main() {
         check(advance(.01f) && visual.model == "bridge0", "another start");
         animated.striking = "foe"; animated.cooldown = animated.interval;
         check(advance(.01f) && visual.model == "strike" && close(visual.progress, 0.f), "attack immediately interrupts bridge at damage phase");
-        animated.striking.clear(); animated.health = 0.f; animated.time = 0.f;
+        animated.walking = false;
+        animated.hitstop.request(.065f);
+        animated.cooldown = .9f * animated.interval;
+        check(runtime::heroVisual(animated, visual) && close(visual.progress, 0.f), "hold samples authored contact");
+        check(runtime::heroVisual(animated, visual, false) && close(visual.progress, .1f), "comfort bypass keeps current animation clock");
+        animated.striking.clear();
+        check(runtime::heroVisual(animated, visual) && visual.model == "strike", "lethal hit can retain hero contact pose");
+        animated.health = 0.f; animated.time = 0.f;
         check(advance(0.f) && visual.model == "fall", "death immediately interrupts locomotion");
         animated.placed = false;
         check(!advance(.1f), "unplaced figure clears visual state");
         animated.placed = true; animated.health = 10.f; animated.walking = false;
+        animated.hitstop.clear(); // runHeroes resets presentation state on placement
         animated.locomotion.bridges[0].clear();
         check(advance(.1f) && visual.model == "idle", "invalid config falls back to original clips");
     }
@@ -153,12 +161,17 @@ int main() {
     check(cameraKicks == 0, "ordinary melee does not shake");
     hero().criticalHits = {1.f, 2.f};
     hero().criticalCameraKick = .75f;
+    hero().criticalHitstopSeconds = .065f;
     const auto critical = foe("critical", hero().feet + Vec3{1.f, 0.f, 0.f}, 3.f, 0.f);
-    run(60);
+    for (int tick = 0; tick < 60 && !npcs.agent(critical).defeated; ++tick) run(1);
+    check(hero().hitstop.active(), "landed critical hit holds hero pose even on kill");
+    run(5);
+    check(!hero().hitstop.active() && hero().cooldown < hero().interval, "hold ends while cooldown advances");
     check(npcs.agent(critical).defeated && npcs.agent(critical).criticalHits == 1, "one critical blow deals double damage");
     check(cameraKicks == 1, "actual critical melee hit requests one kick");
     hero().criticalHits = {};
     hero().criticalCameraKick = 0.f;
+    hero().criticalHitstopSeconds = 0.f;
     const Vec3 post = hero().feet;
     hero().guard = 6.f;
     const auto stray = foe("stray", post + Vec3{0.f, 0.f, -5.f}, 3.f, 0.f), other = foe("other", post + Vec3{-9.f, 0.f, 0.f}, 3.f, 0.f);
