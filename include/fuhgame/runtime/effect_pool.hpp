@@ -39,6 +39,8 @@ struct EffectLayerView {
     /// Previous time in this cycle for the current onEffectAdvance callback.
     /// At wrap/reset it is zero; outside the callback no interval is pending.
     double previousElapsed = 0.0;
+    /// A mesh adapter may retain this aliasing lease, never the borrowed layer.
+    std::shared_ptr<const project::ImportedEffectAsset> meshAssetLease{};
 };
 
 enum class EffectTransition { Start, Stop };

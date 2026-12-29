@@ -239,8 +239,8 @@ und Export bleiben unverändert. Player und Editor akzeptieren explizit
 Keine fehlenden Cache-Verzeichnisse oder Sidecars werden erzeugt.
 
 Die vorhandenen Billboards zeigen weiterhin die Rezeptfarbe: importierte
-Texturbilder, Meshes und Sound werden hier **noch nicht** dargestellt oder
-abgespielt. Ein grafischer Import-/Refresh-Workflow folgt später. Siehe
+Texturbilder und Sound werden hier **noch nicht** dargestellt oder
+abgespielt. Meshes werden im Forward-Pfad dargestellt (C.6.3b). Ein grafischer Import-/Refresh-Workflow folgt später. Siehe
 [Tutorial 31](../tutorials/31-effekt-assets.md).
 
 ### Statische CPU-Mesh-Snapshots (VFX-C.6.2)
@@ -258,9 +258,8 @@ unverändert, auch bei mehreren Rezepten mit derselben Referenz.
 
 Der Snapshot enthält ausschließlich statische Geometrie, keine GL-Objekte,
 Materialien, Texturen, Kollision, Skinning oder Animation. Extras im vorhandenen
-Pack bleiben für spätere Adapter unberührt. Es gibt noch keine sichtbare
-Mesh-Schicht; Quellenmodus und bestehende Partikel-Ausgabe bleiben unverändert.
-Eine spätere Stufe nutzt die vorhandenen Renderpfade und ein eigenes GPU-Budget.
+Pack bleiben für spätere Adapter unberührt. Quellenmodus und bestehende Partikel-Ausgabe bleiben unverändert.
+C.6.3b nutzt die vorhandene Forward-Pipeline und ein eigenes GPU-Budget.
 Routine-Adapter auf bestehendem Format und Decoder, keine neue technische
 Methode; keine externen Assets, keine neuen Abhängigkeiten.
 
@@ -352,10 +351,34 @@ oder wirkungslose Änderungen unterbrechen ihn nicht. Ein abgelaufener
 Einmal-Effekt bleibt auf der Bühne, bis er neu gestartet oder gestoppt wird.
 Schließen, Projekt-/Levelwechsel, Play-Start und Fensterabbau stoppen die
 Vorschau; die GUI beendet sie zusätzlich beim Verlassen des Effekte-Reiters.
-Speichern verändert die Vorschau nicht. Importierte Texturen/Meshes,
-weitere Renderer-Schichten und Sound folgen. [Tutorial 37](../tutorials/37-effekt-vorschau.md).
+Speichern verändert die Vorschau nicht. Importierte Meshes sind im Cache-Modus
+sichtbar; Texturen, weitere Renderer-Schichten und Sound folgen. [Tutorial 37](../tutorials/37-effekt-vorschau.md).
 
 Siehe [Tutorial 33](../tutorials/33-effekt-bearbeiten.md) und [Tutorial 34](../tutorials/34-effekt-inspektor.md) und [Tutorial 35](../tutorials/35-effekt-vorlagen.md).
+
+### Sichtbare statische Mesh-Schichten im Forward-Pfad (VFX-C.6.3b)
+
+`EffectMeshDraws` ergänzt die normale DrawItem-Liste direkt vor dem Zeichnen.
+Es verwendet vorhandene Core-Meshes und Preset-Materialien, keine neuen
+Shader oder Renderpasses. Der explizite Cache-Modus ist weiterhin erforderlich.
+Aktuelle Instanzposition, Zeitfenster, gleichmäßige Größe, RGB und Stärke
+bestimmen das Objekt; Alpha 0 blendet die ganze Schicht aus, sonst ist sie
+opak. RGB wird mit den vorhandenen Vertexfarben kombiniert, Stärke wirkt
+als RGB-Emissivfaktor (maximal 16). Keine importierten Materialien, Transparenz,
+Animation, Kollision oder Gameplay-Änderung.
+
+Der kontextgebundene Adapter hält bis zu 16 Asset-Snapshots, 128 Primitive
+und 8 MiB Vertex-/Index-Nutzdaten zusätzlich zum CPU-Katalog; maximal 128
+Primitive können pro Frame gezeichnet werden. Stabile, aktive Ressourcen
+werden geteilt; nicht mehr verwendete werden vor dem nächsten Draw freigegeben.
+Überzählige Schichten werden ohne Simulationsänderung ausgelassen. Ein
+fehlgeschlagener Core-Upload wird bis zum nächsten Aktivieren nicht wiederholt;
+Treiber-Overhead ist nicht mitgemessen. Die aliasierende Snapshot-Lease bleibt
+auch bei Rezeptwechsel gültig; DrawItem-Zeiger gelten ausschließlich für
+den aktuellen Frame. Der Standard-Player respektiert den Particles-Schalter.
+High/Deferred folgt in einem separaten Schritt. Routine-Anbindung an
+bestehende DrawItem-/Mesh-/Material-APIs; keine neue technische Methode,
+keine externen Inhalte oder neuen Abhängigkeiten.
 
 ## Nachweise und Grenzen
 

@@ -1,6 +1,7 @@
 // Real GPU/CPU forward adapter smoke: opaque illumination, particle pixels,
 // depth preservation, budget and stop/loop/slot-reuse cleanup.
 #include <fuhgame/runtime/effect_particle_renderer.hpp>
+#include <fuhgame/runtime/effect_mesh_draws.hpp>
 #include <fuhgl/fuhgl.hpp>
 #include <fuhgl/gl/state.hpp>
 #include <fuhgl/render.hpp>
@@ -228,6 +229,65 @@ int main() {
     CHECK(effects.stop(first));
     drawOpaque();
     CHECK(particles.draw(camera,aspect,&effects)==0 && readColor()==baseline);
+
+    // Existing opaque pipeline, immutable imported geometry shared by two
+    // effect instances. No additional scene/collision nodes or particle sink.
+    EffectMeshDraws meshDraws;
+    auto meshAssets = std::make_shared<ImportedEffectAssets>();
+    auto& asset = (*meshAssets)["cube"];
+    auto& geometry = asset.mesh.emplace();
+    geometry.primitives.push_back(render::shapes::boxData({.4f,.4f,.4f},{1,1,1}));
+    const auto& primitive = geometry.primitives.front();
+    geometry.geometryBytes = primitive.vertices.size()*sizeof(float) +
+        primitive.indices.size()*sizeof(unsigned int);
+    const auto meshBytes = geometry.geometryBytes;
+    EffectDefinition meshRecipe;
+    meshRecipe.name = "Mesh";
+    meshRecipe.duration = 2;
+    EffectLayer meshLayer;
+    meshLayer.id = "mesh"; meshLayer.kind = EffectLayerKind::Mesh;
+    meshLayer.assetId = "cube"; meshLayer.end = 2; meshLayer.color = {0.1,1,1,1};
+    meshRecipe.layers = {meshLayer};
+    CHECK(effects.registerRecipe("mesh", meshRecipe, error, meshAssets));
+    CHECK(effects.start("mesh", {-.7f,1,0}, first, error));
+    meshAssets.reset(); // the pool and adapter own the immutable snapshot
+    const auto drawMeshes = [&] {
+        auto items = opaque;
+        const auto count = meshDraws.append(&effects, items);
+        target.bind(); depthMask(true);
+        renderer.render(camera, items, width, height);
+        return count;
+    };
+    CHECK(drawMeshes()==1 && meshDraws.assetCount()==1 && meshDraws.geometryBytes()==meshBytes);
+    const auto meshFrame = readColor();
+    CHECK(changedPixels(baseline, meshFrame)>100);
+    CHECK(effects.start("mesh", {.7f,1,0}, second, error));
+    CHECK(drawMeshes()==2 && meshDraws.assetCount()==1 && meshDraws.primitiveCount()==1);
+    CHECK(changedPixels(meshFrame, readColor())>100);
+    CHECK(effects.move(first,{-.7f,1.8f,0}) && effects.stop(second));
+    CHECK(drawMeshes()==1 && changedPixels(meshFrame, readColor())>100);
+    CHECK(effects.stop(first));
+    CHECK(drawMeshes()==0 && readColor()==baseline && meshDraws.assetCount()==0);
+    CHECK(functions().glGetError()==GL_NO_ERROR);
+
+    // Distinct imported assets cannot exceed the context budget; releasing
+    // the instances releases the corresponding geometry before the next draw.
+    for (std::size_t index = 0; index <= EffectMeshDraws::maxAssets; ++index) {
+        auto distinct = std::make_shared<ImportedEffectAssets>();
+        auto& next = (*distinct)["cube"].mesh.emplace();
+        next.primitives.push_back(render::shapes::boxData({.4f,.4f,.4f},{1,1,1}));
+        next.geometryBytes = meshBytes;
+        const auto id = "mesh-" + std::to_string(index);
+        CHECK(effects.registerRecipe(id, meshRecipe, error, distinct));
+        CHECK(effects.start(id, {0,1,0}, first, error));
+    }
+    std::vector<render::DrawItem> boundedDraws;
+    CHECK(meshDraws.append(&effects,boundedDraws)==EffectMeshDraws::maxAssets);
+    CHECK(meshDraws.assetCount()==EffectMeshDraws::maxAssets &&
+          meshDraws.geometryBytes()==meshBytes*EffectMeshDraws::maxAssets);
+    boundedDraws.clear();
+    effects.clear();
+    CHECK(meshDraws.append(&effects,boundedDraws)==0 && meshDraws.geometryBytes()==0);
 
     // A logical pool can exceed the visual budget without exceeding allocations.
     std::array<EffectHandle, EffectParticleRenderer::maxSystems + 1> handles;

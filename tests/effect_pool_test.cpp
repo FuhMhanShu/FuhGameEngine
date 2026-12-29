@@ -486,6 +486,47 @@ void ribbonChecks() {
     CHECK(gatherEffectRibbons(pool).empty());
 }
 
+void meshLeaseChecks() {
+    EffectPool pool;
+    std::string error;
+    EffectDefinition definition;
+    definition.name = "Mesh";
+    definition.duration = 2;
+    EffectLayer layer;
+    layer.id = "mesh"; layer.kind = EffectLayerKind::Mesh;
+    layer.assetId = "geometry"; layer.end = 2;
+    definition.layers = {layer};
+    auto assets = std::make_shared<ImportedEffectAssets>();
+    auto& asset = (*assets)["geometry"];
+    asset.mesh.emplace();
+    asset.bytes = {7};
+    std::weak_ptr<const ImportedEffectAssets> weak = assets;
+    CHECK(pool.registerRecipe("mesh", definition, error, assets));
+    EffectHandle first, second;
+    CHECK(pool.start("mesh", {}, first, error));
+    std::shared_ptr<const ImportedEffectAsset> lease;
+    pool.forEachActiveLayer([&](const EffectLayerView& view) {
+        lease = view.meshAssetLease;
+        CHECK(lease && lease.get() == view.importedAsset);
+    });
+    assets.reset();
+    auto replacement = std::make_shared<ImportedEffectAssets>();
+    auto& next = (*replacement)["geometry"];
+    next.mesh.emplace();
+    next.bytes = {9};
+    CHECK(pool.registerRecipe("mesh", definition, error, replacement));
+    CHECK(pool.start("mesh", {}, second, error));
+    pool.forEachActiveLayer([&](const EffectLayerView& view) {
+        CHECK(view.meshAssetLease && view.meshAssetLease->bytes.front() ==
+              (view.instance == first ? 7 : 9));
+    });
+    pool.clear();
+    pool.clearRecipes();
+    CHECK(!weak.expired() && lease && lease->bytes.front()==7);
+    lease.reset();
+    CHECK(weak.expired());
+}
+
 void catalogChecks() {
     const auto root = fs::temp_directory_path() / ("fuhgame-effect-pool-" + std::to_string(std::random_device{}()));
     std::error_code ec;
@@ -519,6 +560,7 @@ int main() {
     sizeOverLifeChecks();
     spawnBurstChecks();
     catalogChecks();
+    meshLeaseChecks();
     ribbonChecks();
     unavailableRendererChecks();
     if (failures) std::fprintf(stderr, "%d check(s) failed\n", failures);

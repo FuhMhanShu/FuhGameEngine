@@ -960,6 +960,34 @@ vfx_import_visible = capture("vfx-import-editor", [*vfx_start, *vfx_tick],
 assert sum(a != b for a, b in zip(vfx_baseline, vfx_import_visible)) > 300, "Imported catalog did not render"
 assert vfx_index.read_bytes() == vfx_index_before and (vfx_import / "levels/workshop.json").read_bytes() == vfx_authored
 
+# C.6.3b: the same imported mesh-only recipe is visible on the preview
+# stage, in Play and in the Standard Player. No other VFX masks the result.
+mesh_vfx = destination / "vfx-mesh-demo"
+if mesh_vfx.exists():
+    shutil.rmtree(mesh_vfx)
+subprocess.run([str(editor.parent / "effect_assets_test"), "--prepare-mesh-demo",
+                str(vfx_project), str(mesh_vfx)], check=True, timeout=60)
+mesh_files = [mesh_vfx / path for path in ("project.json", "levels/workshop.json",
+              "effects/embers.vfx.json", "effects/triangle.gltf", "cache/assetdb.json")]
+mesh_before = [path.read_bytes() for path in mesh_files]
+mesh_preview = ['effect_open {"asset":"embers"}', 'effect_preview_start',
+                'effect_preview_pause {"paused":true}', 'effect_preview_step {"ticks":60}']
+mesh_quiet = capture("vfx-mesh-preview-off", mesh_preview, phase_page,
+                     folder=mesh_vfx, size=(1120,1000), minimum_shades=8)
+mesh_peak = capture("vfx-mesh-preview", mesh_preview, ["--effect-cache", *phase_page],
+                    folder=mesh_vfx, size=(1120,1000), minimum_shades=8)
+assert sum(a != b for a,b in zip(mesh_quiet,mesh_peak)) > 300, "Mesh did not render in draft preview"
+mesh_start = ['game_play', 'game_effect_start {"asset":"embers","position":[-1.6,0.55,-5]}', *vfx_tick]
+mesh_play_off = capture("vfx-mesh-play-off", mesh_start, folder=mesh_vfx)
+mesh_play = capture("vfx-mesh-play", mesh_start, ["--effect-cache"], folder=mesh_vfx)
+assert sum(a != b for a,b in zip(mesh_play_off,mesh_play)) > 300, "Mesh did not render in Play"
+mesh_settings = ["--quality","standard","--ticks","60","--effect","embers","-1.6","0.55","-5"]
+mesh_player_off, _ = capture_player("vfx-mesh-standard-off", mesh_settings, mesh_vfx)
+mesh_player, _ = capture_player("vfx-mesh-standard", ["--effect-cache",*mesh_settings], mesh_vfx)
+assert len(mesh_player_off)==len(mesh_player) and sum(a != b for a,b in zip(mesh_player_off,mesh_player)) > 300
+assert [path.read_bytes() for path in mesh_files] == mesh_before, "Mesh rendering mutated project/cache"
+print("VFX imported mesh: preview, Play, Standard and file isolation passed")
+
 initial = capture("m3-editor-shell", [])
 edited = capture("m3-editor-ai", ['level_select {"id":"platform"}',
                                "level_set_transform " + json.dumps(transform, separators=(",", ":"))])
