@@ -1,6 +1,6 @@
 # FuhGameEngine – Roadmap M0–M10
 
-Stand: 22.12.2026. **Universelle Spieleentwicklungsumgebung**, nicht ein einzelnes Spiel.
+Stand: 29.12.2026. **Universelle Spieleentwicklungsumgebung**, nicht ein einzelnes Spiel.
 Die Anforderungs-IDs und Prioritäten in [requirements.md](requirements.md) bleiben maßgeblich.
 Eine Etappe kann teilweise umgesetzt sein, ohne sämtliche Ziele erreicht zu haben.
 Die [Nachweisübersicht](traceability.md) trennt vorhandene Tests von geplanten Abnahmen.
@@ -17,7 +17,7 @@ Die [Nachweisübersicht](traceability.md) trennt vorhandene Tests von geplanten 
 | M5 · Logik | Native Gameplay-API, typisierter Logikgraph, Timer/Events, Debugger, registrierte Knoten | Schalter/Tür/Timer ohne C++-Änderung erstellen; gleiche Ereignisse Headless, Play und Player |
 | M6 · Navigation/KI | Navmesh/Grid für statische Levels und Chunks, Klick-Bewegung, Steuerung, NPCs, Verhalten | Dungeonraum und Seed-Welt navigierbar; Pfad um Wand und durch Tür; deterministischer Verhaltenstest |
 | M7 · Fach-Editoren | Animation/Marker/IK, UI-Layouts, universeller VFX-/Audioeditor (mehrschichtige visuelle Effekte) | HUD skaliert, Angriff blendet und feuert Marker; Feuer, Zauber und frei gestaltete Effekte im Editor konfigurieren, speichern und im Player auslösen |
-| M8 · Gameplay-Module | Fähigkeiten, Attribute, Ausrüstung, Beute, Kampf, Dialoge/Quests/Encounter, weitere Genre-Bausteine | Eigenständige isometrische Dungeon-RPG-Referenz mit eigenem Inhalt; keine RPG-Abhängigkeit im Engine-Kern |
+| M8 · Gameplay-Module | Fähigkeiten, Attribute, Ausrüstung, Beute, Kampf, Dialoge/Quests/Encounter ([QE-01–QE-16](#qe)), weitere Genre-Bausteine | Eigenständige isometrische Dungeon-RPG-Referenz mit eigenem Inhalt; keine RPG-Abhängigkeit im Engine-Kern |
 | M9 · Persistenz/Netzwerk | Versionierte Spielstände, Snapshots, Migrationen, optionale Koop-/Netzwerkadapter | Save/Load-Roundtrip mit Inventar, Dungeon und authored Level; Netzwerk optional, Einzelspieler funktioniert alleine |
 | M10 · Auslieferung | Projektvorlagen, Build-/Export-Panel, Cook, Player, Releases, Genre-Demos | Aus Editor exportiertes Spiel startet ohne Editor oder Quell-Assets; reproduzierbare Builds, Tier-Tests und Lizenzhinweise |
 
@@ -343,7 +343,7 @@ Tutorials und echten Screenshots. Kein Anspruch auf vollständige Grafikparität
    FuhGlGraphics-Aufgaben; erweiterte GPU-Effekte blockieren nicht die Basis.
 3. **Editor und Gameplay (M3–M8):** visueller Asset-Browser, Einsteiger-/Expertenansicht,
    Live-KI-Bedienung und Logikgraph sowie Animationsgraph, UI-Layouts, Spieler-Avatar,
-   Inventar/Quests/Kampfwerte und M4-Reste (Input-Kontexte, Audio-Bedienung).
+   Inventar/Quests/Kampfwerte ([QE](#qe)) und M4-Reste (Input-Kontexte, Audio-Bedienung).
 4. **Web-Parallelstrang:** WG0/WG2 und erster WASM-Player (W2), anschließend Web-Editor
    und Export. Gleiche Effekt-Rezepte und Gameplay-Daten nativ und im Browser, unabhängige
    Grafik-Qualitätsstufen. WebGPU und Pi 4 bleiben nachrangig.
@@ -393,3 +393,62 @@ Editor sowie über MCP nach.
 
 Details: [Native Gameplay-Module](concepts/native-modules.md),
 [Referenzprojekte](reference-projects.md).
+
+<a id="qe"></a>
+
+## QE-01–QE-16 – Generisches Quest-, Dialog- und Konsequenzsystem (29.12.2026)
+
+**Ziel:** opt-in, genre- und plattformunabhängige narrative Workflows, mit
+Entscheidungen von Spielern und NPCs, dauerhaften/zeitverzögerten Konsequenzen,
+Quest-übergreifenden Abhängigkeiten und visueller Bearbeitung. Ein Spiel
+registriert seine eigenen Regeln, Datenquellen, Aktionen und Inhalte; die
+Engine kennt keine konkreten Orte, Figuren, Items, Wellen oder Balancingwerte.
+
+**Ist-Stand / Architektur:** [QE-01 Soll–Ist-Analyse](concepts/quest-system.md).
+Die bereits vorhandenen M5-Regeln (`LevelLogic`, `GameLogic`, FIFO,
+Kaskadenbudget), GameState, ECS, NativeModuleCatalog, SaveGame und
+Session/CommandStack sind die Grundlage. Dieser Strang konkretisiert
+GP-4/GP-11–13, ED-11/15/17, GEN-2/GEN-A1/3/5 und SAV-1–3; er baut
+keinen zweiten M5-Graphinterpreter, keine zweite World-State-/Save-Datenbank
+und keinen separaten Editor. W0–W5 und M0–M10 bleiben gültig.
+Status: QE-01 Analyse vorgelegt; QE-02–QE-16 geplant, keine Implementierung.
+
+| Paket | Umfang / Abhängigkeit | Verbindliche Abnahme |
+| --- | --- | --- |
+| QE-01 · Bestandsanalyse und Architektur (M3–M10) | Soll–Ist, Verantwortlichkeiten, bestehende Patterns und Schnittstellen, Anforderungen, offene ADRs: gemeinsamer Tick-/Event-/Action-Vertrag, Schema, Migration, Browser und NativeState. Keine produktive Änderung. | Analyse mit Revisionen/Dateipfaden, Review der Roadmap, ADR-Entscheidungen vor QE-02; geplante Nachweise klar getrennt. |
+| QE-02 · Quest Core und gemeinsamer M5-Graph (M5/M8) | Nach QE-01: stabil versionierte Asset-/Node-/Pin-/Edge-IDs, Graphdefinition vs. Questinstanz, lokale Parameter, Start/Objective/Branch/Wait/Complete/Fail/Cancel, beschränkte Schritte, Definition/Runtime/Editor getrennt. Kompatibilitätsadapter für vorhandene Regeln; frühe generische Node-Registry am NativeModuleCatalog. | GL-freier SDK-Test: lineare und verzweigte Quest, getrennte Instanzen, Fehlpfad, unzulässiger Graph, Replay; Legacy `gameplay_logic/world` unverändert, Headless/PlaySession/Player nutzen denselben Step. |
+| QE-03 · World State / Query Provider (M5/M8) | Nach QE-02: typisierte Fakten, Namespaces/Scopes, stabile Entity-/Asset-Referenzen und Resolver, providerbasierte Zustandsabfragen für GameState/ECS/native Module, Änderungsnotifikation. Kein doppeltes Inventar oder fremde Komponentenmutation. | Gleiche Abfrage auf zwei unabhängige Provider, unbekannt/entladen/zerstört sauber unterschieden, Scope-Isolation/Levelwechsel und Validierungsfehler getestet. |
+| QE-04 · Condition System (M5) | Nach QE-02–03: pure typisierte Prädikate, Composite AND/OR/NOT, Operatoren, Grenzwerte, Quest-/Entitäts-/Zeit-/Inventarabfragen, Registry mit Schemas; kurzer Condition-Inspector. | Verschachtelte/logische Bedingungen, Typfehler, fehlende Werte, deterministische Short-Circuit-Semantik und deklarierte Abhängigkeiten; alte AND-Regeln bleiben kompatibel. |
+| QE-05 · Actions / Effects (M5/M8, TD-01/02/07) | Nach QE-03–04: registrierbare, schema-validierte Commands und Ergebnisse, Adapter für vorhandene set/add/item/timer/level/effekt/sound und ECS-Requests; Ausführungsbelege, Idempotenz, explizite Fehler/Retry/Compensation. | Mehrere Systeme reagieren auf dieselbe Entscheidung über ihre jeweilige Action-API; abgelehnte Kosten mutieren nichts, Retry zahlt Belohnung nicht doppelt, fehlende Capability diagnostiziert. |
+| QE-06 · Events, globale Regeln und Konsequenzen (M5/M9) | Nach QE-02–05: typisierte Event-Payloads, Tick/Sequenz, Korrelation, Bridge von LogicInput/Requests und ECS-Ereignissen; Wait/Timer/Scheduler über Spielzeit, Once/Cooldown, persistent vorgesehene Jobs auch nach Questende. Geteiltes Kaskadenbudget statt zweiter Bus-Kaskade. | Zone, Modulereignis, Zustandsänderung und zeitversetzte Folge lösen deterministisch weitere Quest/Action aus; Pause, Levelwechsel, fehlendes Ziel und zyklische Kaskaden getestet; Save-Roundtrip QE-10. |
+| QE-07 · Dialogsystem (M7/M8) | Nach QE-02–06: Sprecherbindung, verzweigte Zeilen/Optionen, Text-Keys/placeholders, Untertitel, optionale Audio-/Animationsrequests, Dialog-Presenter unabhängig vom HUD/Host; einfache Journal-/Zielansicht. | Dialog mit gesperrter Option und Folge, zwei Sprachen und Abbruch, keine Grafik-/Audio-Pflicht, gleiche Options-IDs in Headless und Player; Spieltexte bleiben Assets. |
+| QE-08 · Decision System (M5/M6/M8) | Nach QE-04–07: Strategy-Schnittstelle für Player/regelbasierte/gewichtete RNG-/Utility-Entscheidung, optionale externe asynchrone KI mit strikt gültigen Options-IDs und Timeout. Entscheidungen am Fixed-Tick erneut prüfen. | Spieler und NPC wählen aus demselben Graphen; veraltete/unzulässige Wahl abgelehnt, Seed/Replay reproduzierbar, keine KI-/Netzpflicht. |
+| QE-09 · Orchestrierung (M5/M8) | Nach QE-02–08: parallele Tokens und Join-Semantik, Subgraph/Subquest, optional Campaign/StoryArc, Abhängigkeiten zwischen Instanzen, Queststart aus globalen Guards, wiederholbare/parametrisierbare Quests. | Zwei gleichzeitig aktive Instanzen, verschachtelter Fork/Join, Teilquest, Cancel-/Fehlerausbreitung, qualifizierte Wiederholung und zyklische Abhängigkeit begrenzt; keine Kopplung an Genre. |
+| QE-10 · Persistenz und Migration (M9) | Nach QE-02–09 (Snapshot-Vertrag bereits in QE-02/05/06): SaveGame/GameState erweitern um Definitionrevision, aktive Tokens, lokale Fakten, Historie, RNG, Scheduler und Action-Belege. NativeState-Save/Load-Parität in Editor/Player schließen; Save-/Fresh-/Mode-Lebenszeit und Migration. | Speichern mitten in Dialog/Wait/Parallelität, Neustart und Levelwechsel führen identischen Trace fort; alte Saves funktionieren oder begründete Migration, defekter Save/Backup, keine doppelte Belohnung. |
+| QE-11 · Visueller Graph-Editor (M3/M5/M8, W3) | Nach QE-02 (kleine Authoring-Slices bereits dort): gemeinsamer ED-11-Logikgraph/Quest-Ansicht im FuhGameEditor, Knotenkatalog, typisierte Verbindungen, Zoom/Pan und Auswahl, Inspector, Asset-IDs, Undo/Redo/Batch/Draft. Kein Sofortschreiben wie aktuelles `game_set`. | Quest Start→Dialog→Choice→Action→Ende rein visuell und per MCP anlegen, bearbeiten, speichern/öffnen, undo/redo; invalid wiring verhindert, Play/Stop verändert keinen Entwurf, echte Screenshots. |
+| QE-12 · Fach-Editoren (M7/M8, W3) | Nach QE-03–08/11: Dialog-, Condition-, Effect-, Global-Rule-Builder, schema-generierte Parameterformulare, Lokalisierungs-/Referenzauswahl, Journal-/Abhängigkeitsansicht, Vorlagen für Einsteiger. | Zwei Spielmodule registrieren unterschiedliche Felder/Actions ohne Editor-Sondercode; Bedingungen und verzögerte globale Folge via UI/MCP, fehlende Referenzen verständlich markiert, Draft/Undo/Reload. |
+| QE-13 · Debugger und Simulator (M5/M8) | Nach QE-06/08–12: GP-13 Debugger, Breakpoints, Step/Watch, Trace/Correlation, sandboxed Provider/Actions, zeitlicher Sprung und begrenzte alternative Pfade; Wiedergabe ohne echte externe Effekte. | Konsequenzen bis in andere Quest verfolgbar, Seed/Input reproduziert Trace; Pause/Step und Branch-Explorer verändern weder echte Saves noch Projektdateien. |
+| QE-14 · Validierung und Abnahme-Härtung (M5/M8/M10) | Validierung ab QE-02 verpflichtend; danach umfassende Typ-/Referenz-/Abhängigkeitsprüfung, Erreichbarkeit, Sofort-Zyklen/Ausführungsbudget, Join-/Subquest-Probleme, Import/Export und verständliche Diagnosen, Headless-Golden-/Pfadtests. | Fehlerhafte Graphen und Referenzen beim Laden/Export zuverlässig abweisen; Warnungen getrennt; begrenzte große Graphen/Queue, Legacy- und Migrations-Regression, identische Trace-Hashes auf CI-Plattformen. |
+| QE-15 · Game Integration SDK und Portabilität (TD-01B, M10, W2–W4) | Extension-Verträge ab QE-02, abschließende stabile API: NativeModuleCatalog-Registrierungen, Metadaten/Capabilities, Host-Adapter und Paketconsumer, Export mit Quest-Assets; kein neues Plugin-/Skript-System. Browser W2 Runtime, W3 Editor, W4 Export abhängig vom Web-Strang. | Unabhängig installierter SDK-Consumer registriert Nodes/Provider/Actions/Events/Strategy, keine Engine-Änderung; fehlende Module sicher erkannt; Headless/Native/Browser soweit W-Stufen verfügbar mit demselben Input-/Save-/Trace-Test. |
+| QE-16 · Referenzprojekte (M8/M9/M10) | Nach QE-02–15: zwei Szenarien in Call of the Vogt/FuhTowerDefense (Vogtland-Story und TD/Endlosmodus im selben Repo) plus neutrales unabhängig gebautes SDK-Beispiel; inkrementelle Adapter für `story`, `journey`, `waves`, `state`. | Verzweigte Nebenaufgabe mit dauerhafter Folge über Levelwechsel; TD-Entscheidung verändert Folge-Welle ohne Dialogzwang; unabhängiges Genre nutzt unveränderte Engine. Save/Migration, Tests, Tutorial, native CI, Pi-5-Messungen und Browser nach W2–4 dokumentiert. |
+
+**Lieferstrategie:** Kleine PRs, in der Reihenfolge nach Abhängigkeiten.
+QE-02 bis QE-10 liefern zuerst ein vollständiges minimal nutzbares
+Runtime-Szenario; Graph-/Inspector-Authoring, Schema, Validierung und
+Unit-Tests wachsen gemäß Editor-first bereits mit jedem konfigurierbaren
+Slice. QE-11–QE-15 vervollständigen und stabilisieren, nicht erst dort
+einführen. QE-16 schließt die Referenzabnahme; frühe Spieladapter-Proben
+sind zulässig, sobald ihre API stabil ist. Keine neue Implementierung
+vor Review der Analyse. Bestehende Stabilitäts-, VFX- und Web-Prioritäten
+werden nicht umsortiert.
+
+**Definition of Done für jeden PR:** dokumentierte API und aussagekräftige
+Bezeichner, Konzept/Nachweis in `docs/traceability.md` und bei neuen APIs
+`concepts/spiel-schnittstellen.md`, Unit-/Integrationstests, vorhandener
+Layering-Guard und CTest auf Linux x64/ARM64, Windows, macOS; sichtbare
+Editor-Funktionen mit echten Screenshots und Tutorial. Pi 5 mit
+Tick-/RAM-Budget messen; browserfähiger C++17-Kern ohne native GL-/Datei-/
+Thread-/Prozesspflicht, Web-Abnahme an W2/W3/W4 koppeln. Schutzrechts-/
+Lizenzprüfung gemäß AGENTS.md vor prüfpflichtiger Implementierung. Nur
+registrierte, vertrauenswürdige Host-Erweiterungen; keine konkrete
+Spielhandlung, Spieledaten oder neue Laufzeitabhängigkeit im Kern.

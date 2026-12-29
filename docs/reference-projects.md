@@ -53,6 +53,25 @@ eigenständig verlinkten Headless-Host-Nachweis; das eigentliche Spiel und seine
 konkreten Regeln bleiben bewusst außerhalb dieses Engine-Repositories.
 [Roadmap und Abnahmepakete](roadmap.md).
 
+## E – Narrative Workflows (QE-16, geplant)
+
+[Call of the Vogt](https://github.com/FuhMhanShu/FuhTowerDefense) ist das
+Vogtland-Action-RPG mit Tower Defense unter dem Repository-Namen
+FuhTowerDefense. Es liefert zwei Szenarien: Kampagnen-Nebenquest mit
+verzweigter Dialogentscheidung und dauerhafter Folge über Levelwechsel;
+Endlos-/TD-Modus mit Wellenentscheidung ohne Dialogpflicht. Weil beide
+Szenarien dasselbe Spiel sind, kommt ein unabhängiges neutrales
+SDK-Beispiel (z. B. Werkstatt/Transport) mit anderen Events und Actions
+hinzu. Nur dieses getrennte Beispiel belegt zusätzlich, dass die API
+nicht an dieses Genre oder seine Module gebunden ist.
+
+Die bestehenden Story-, Reise-, Wellen- und Save-Tests bleiben
+Regressionskriterien. Keine Spielregeln/-texte/-assets in die Engine;
+ein gemeinsamer Graph-Kern, dieselben Schemas und dieselbe
+Save-/Event-Semantik. Details und Abnahmen:
+[QE-Konzept](concepts/quest-system.md#4-referenzabnahme-tatsächlich-vorhandenes-spiel)
+und [QE-Roadmap](roadmap.md#qe).
+
 ## Weitere Genre-Proben
 
 | Probe | Prüfung |
