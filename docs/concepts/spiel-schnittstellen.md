@@ -68,6 +68,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `ModelMesh::solid`, `ModelMesh::stand` | [feste Kulisse und feste Props](levels.md#boden-und-feste-kulisse): Niemand läuft durch Häuser oder Türme, Zäune legen sich an den Hang | Stadt, Hindernisparcours |
 | `landscape.pads`, `settle` | [ebene Standplätze](levels.md#boden-und-feste-kulisse) im Gelände | Bauplätze, Parkplätze, Zeltlager |
 | `landscape.climate`, `conifers` | mitteleuropäische Pflanzen überall statt Klimazonen, mit einem Anteil Nadelbäume | echte Orte |
+| `ModelMesh::materials` | [Farbzuordnung zu Reliefmaterialien](lod.md#relief-ohne-dreiecke-parallax-mapping), auch Fell, Leder, Wolle, Federn, Schuppen, Horn und Messing | Figuren, Tiere, Ausrüstung |
 | `ModelMesh::surfaceMaterial` | [Wand- und Dachtexturen mit Relief](lod.md#relief-ohne-dreiecke-parallax-mapping) | eigene Häuser |
 | `landscape.flocks` | [Vogelschwärme](levels.md#landschaft-pflanzen-wind-tiere-epoche) mit Ort, Höhe, Größe | Möwen am Hafen |
 | Effekt mit dem Namen eines `impact`, `ModelMesh::shine`, `besideEffect` | [Partikel für Einschläge](effect-definition.md#effekte-für-einschläge), auch als kleine Wolken | Explosion, Staub, Zauber, Feuerwerk |
