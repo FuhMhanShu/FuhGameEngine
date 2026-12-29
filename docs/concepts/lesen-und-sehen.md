@@ -7,6 +7,7 @@ Jedes Spiel bekommt im Menü die Seite „Lesen und Sehen“, ohne etwas dafür 
 | Größe der Anzeige | Schrift, Knöpfe und Tafeln zusammen auf 100, 115 oder 130 % | 100 % |
 | Blau und Orange | Gut und Schlecht in Blau und Orange statt Grün und Rot, auch beim Bauplatz unter der Maus; die Wegpfeile der Gegner werden gelb | aus |
 | Helle Blitze | aus: Gewitter leuchtet nicht mehr auf, der Donner bleibt | an |
+| Kamerareaktionen | aus: kein kurzer Bildversatz bei sichtbaren Treffern, wenn das Spiel ihn anfordert | an |
 
 Die Wahl steht in `comfort.cfg` neben den Spielständen. Unter dem gewählten Eintrag steht ein Satz, was er bewirkt. Das gilt auch für die Seite „Grafik“.
 
@@ -29,9 +30,9 @@ Marke werden bis zur nächsten Marke verkleinert.
 ## Ansehen
 
 `fuhgame_player PROJEKT --menu comfort --once --screenshot bild.ppm` zeigt die Seite, `--menu settings` die Einstellungen.
-`--comfort textsize=130,clearcolours=on,flashes=off` gilt für diesen einen Start.
+`--comfort textsize=130,clearcolours=on,flashes=off,camerareactions=off` gilt für diesen einen Start.
 
 ## Grenzen
 
-Die drei Schalter machen ein Spiel nicht für alle zugänglich: Es gibt keine Sprachausgabe der Menüs, und ob Farben und Größen ausreichen, haben noch keine
+Die vier Einstellungen machen ein Spiel nicht für alle zugänglich: Es gibt keine Sprachausgabe der Menüs, und ob Farben und Größen ausreichen, haben noch keine
 Betroffenen geprüft. Die Menüs selbst sind schon groß und wachsen nicht mit, auch nicht die kleinen Zeilen am unteren Rand des Startbilds.

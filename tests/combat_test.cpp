@@ -67,6 +67,38 @@ int main() {
         registry.destroy(close);
     }
 
+    // Only actual positive damage emits the optional presentation callback.
+    {
+        entity::Registry feedback;
+        int kicks = 0;
+        float strength = 0.f;
+        const runtime::CameraKick onKick = [&](fuhgl::math::Vec3 at, float value) {
+            ++kicks;
+            strength = value;
+            check(fuhgl::math::length(at - npcs.agent(far).feet) < .001f, "effect at the hit NPC");
+        };
+        const auto step = [&] { runtime::runAttacks(feedback, npcs, locate, 1.f / 60.f, shots, nullptr, {}, onKick); };
+        feedback.emplace<runtime::Strike>(feedback.create(), runtime::Strike{"far", 0.f, {}, false, 1.f});
+        step();
+        check(kicks == 0, "no damage, no camera feedback");
+        feedback.emplace<runtime::Strike>(feedback.create(), runtime::Strike{"missing", 3.f, {}, false, 1.f});
+        step();
+        check(kicks == 0, "miss has no camera feedback");
+        feedback.emplace<runtime::Strike>(feedback.create(), runtime::Strike{"far", .2f, {}, false, .6f});
+        step();
+        check(kicks == 1 && strength == .6f && std::abs(npcs.agent(far).health - .8f) < .001f, "landed strike sends kick");
+        runtime::Blast blast;
+        blast.point = npcs.agent(far).feet;
+        blast.damage = .3f;
+        blast.cameraKick = .9f;
+        feedback.emplace<runtime::Blast>(feedback.create(), blast);
+        step();
+        check(kicks == 2 && strength == .9f && std::abs(npcs.agent(far).health - .5f) < .001f, "landed blast sends kick, unchanged damage");
+        feedback.emplace<runtime::Strike>(feedback.create(), runtime::Strike{"far", .1f});
+        step();
+        check(kicks == 2 && std::abs(npcs.agent(far).health - .4f) < .001f, "normal attacks do not shake by default");
+    }
+
     // A stone flies in an arc, leads a walking target and hits everyone around, but not too close.
     npcs.clear();
     check(npcs.build({}, collision, error, {{-14.f, 0.f, 0.f}, {14.f, 0.f, 0.f}}), "second grid");

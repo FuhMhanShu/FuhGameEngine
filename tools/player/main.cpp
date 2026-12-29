@@ -34,6 +34,7 @@
 #include <fuhgame/runtime/figure_view.hpp>
 #include <fuhgame/runtime/hud_renderer.hpp>
 #include <fuhgame/runtime/damage_numbers.hpp>
+#include <fuhgame/runtime/camera_reaction.hpp>
 #include <fuhgame/runtime/play_hud.hpp>
 #include <fuhgame/runtime/combat.hpp>
 #include <fuhgame/runtime/module_bodies.hpp>
@@ -1106,10 +1107,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         menu.setControls(keys.controls());
         if (!once && !keys.save(saveFolder)) menu.setNotice(runtime::text("engine.settings.failed"));
     };
+    runtime::CameraReaction cameraReaction;
     auto comfort = runtime::comfortOptions();
     if (!once) runtime::loadComfort(saveFolder, comfort);
     if (!run.comfort.empty() && !runtime::changeGraphics(comfort, run.comfort, error)) { std::cerr << error << '\n'; return 1; }
     const auto showComfort = [&] {
+        if (!runtime::isOn(comfort, "camerareactions")) cameraReaction.clear();
         hud::setComfort({runtime::shareOf(comfort, "textsize"), runtime::isOn(comfort, "clearcolours"), runtime::isOn(comfort, "flashes")});
     };
     showComfort();
@@ -2184,6 +2187,18 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     const std::size_t particlePlaces = high ? effectParticles.maxSystems : effectParticles.maxSystems / 2; // each layer of an effect takes one
     struct Trail { entity::Entity shot; runtime::EffectHandle handle; float rest; };
     std::vector<Trail> trails; // effects that follow a projectile of the same name
+    // Only the current strategy view reacts. Unseen or distant battles must not shake the screen.
+    const auto requestCamera = [&](Vec3 at, float strength) {
+        if (!strategic() || !runtime::isOn(comfort, "camerareactions")) return;
+        const auto focus = strategy.focus();
+        const float distance = std::hypot(at.x - focus.x, at.z - focus.z);
+        const float proximity = std::clamp((30.f - distance) / 15.f, 0.f, 1.f);
+        if (proximity <= 0.f || window.height() <= 0 || window.width() <= 0) return;
+        float x, y;
+        const float aspect = float(window.width()) / float(window.height());
+        if (strategy.project(at + Vec3{0.f, 1.f, 0.f}, aspect, x, y) && x >= 0.f && x <= 1.f && y >= 0.f && y <= 1.f)
+            cameraReaction.request(strength * proximity);
+    };
     const auto updateCombat = [&](float seconds) {
         updateProps();
         updateScenery(seconds);
@@ -2317,14 +2332,18 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             fire = fires.erase(fire);
         }
         moduleBodies.update(registry, npcs, collision, locateTurned, seconds, impacts);
+        const auto* beforeHero = heroOf();
+        const float beforeHealth = beforeHero ? beforeHero->health : 0.f;
         runtime::runHeroes(registry, npcs, collision, locateTurned, seconds);
+        if (const auto* hero = heroOf(); hero && hero->placed && hero->health < beforeHealth && hero->hurtCameraKick > 0.f)
+            requestCamera(hero->feet, hero->hurtCameraKick);
         showHero();
         runtime::runPickups(registry, seconds, &impacts);
         runtime::runThrowers(registry, npcs, throwers, locate, seconds, &thrown);
         runtime::runAttacks(registry, npcs, locate, seconds, shots, &impacts, [&](const std::string& id) {
             const auto turned = anchorTurns.find(id);
             return turned == anchorTurns.end() ? 0.f : turned->second;
-        });
+        }, requestCamera);
         std::size_t flying = 0;
         // Projectiles and bodies share the nodes: both come and go quickly.
         const auto fly = [&](const std::string& name, Vec3 position, float yaw, float pitch, float time) {
@@ -2533,6 +2552,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     auto update = [&](double seconds) {
         if (playAudio.game()) playAudio.game()->menu(menu.open() && menu.screen() == runtime::MenuScreen::Title);
         if (menu.open()) {
+            cameraReaction.clear();
             if (playAudio.active()) playAudio.engine()->update(float(seconds)); // clicks and music go on
             if (savePressed) quickSave();
             return; // the game stands still behind a menu
@@ -2596,6 +2616,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 }
             }
         }
+        cameraReaction.step(float(seconds), strategic() && runtime::isOn(comfort, "camerareactions"));
         updateStrategy(float(seconds));
         const auto sky = daylight();
         if (living) {
@@ -2916,7 +2937,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         poseHumans();
         auto gliding = strategy;
         if (!once && !run.measured && chase.active()) gliding = runtime::StrategyCamera::between(strategyBefore, strategy, float(std::clamp(betweenSteps, 0.0, 1.0)));
-        fuhgl::Camera& shown = strategic() ? static_cast<fuhgl::Camera&>(gliding) : camera;
+        const bool reacting = strategic() && !menu.open() && runtime::isOn(comfort, "camerareactions");
+        runtime::ReactionCamera reactionView(gliding, cameraReaction, reacting,
+            once ? 0.f : float(std::clamp(betweenSteps, 0.0, 1.0)) / 60.f);
+        fuhgl::Camera& shown = strategic() ? static_cast<fuhgl::Camera&>(reactionView) : camera;
         if (living) {
             if (high) living->sync(*streaming);
             if (water) water->sync(*streaming);
@@ -3264,7 +3288,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     if (badArguments || (!menuShot.empty() && !once) || (replayEffectPreview && (!once || previews.empty())))
         badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3|4] [--megapixels LIMIT] [--benchmark FRAMES] [--benchmark-stages all|NAME[,NAME]] [--report FILE.json] [--effect-cache] [--once] [--screenshot FILE.ppm] [--loading-shot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause|graphics|mode] [--comfort textsize=115,clearcolours=on,flashes=off] [--graphics NAME=on|off[,NAME=...]] [--level ID] [--language ID] [--mode ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3|4] [--megapixels LIMIT] [--benchmark FRAMES] [--benchmark-stages all|NAME[,NAME]] [--report FILE.json] [--effect-cache] [--once] [--screenshot FILE.ppm] [--loading-shot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause|graphics|mode] [--comfort textsize=115,clearcolours=on,flashes=off,camerareactions=off] [--graphics NAME=on|off[,NAME=...]] [--level ID] [--language ID] [--mode ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.

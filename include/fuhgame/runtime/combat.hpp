@@ -98,6 +98,7 @@ struct Blast {
     float push = 0.f;                    ///< see Attacker
     Flames flames;                       ///< everyone hit burns on
     float slow = 0.f, slowSeconds = 0.f; ///< see Attacker, e.g. a cold snap without damage
+    float cameraKick = 0.f;              ///< optional presentation request, 0..1, only on landed damage
 };
 
 /// Damage to one NPC by name, e.g. from a falling body. Taken like a `Blast`.
@@ -106,6 +107,7 @@ struct Strike {
     float damage = 1.f;
     fuhgl::math::Vec3 push{};            ///< metres it is thrown
     bool critical = false;              ///< damage already includes the bonus; identifies the hit for feedback
+    float cameraKick = 0.f;             ///< optional presentation request, 0..1, only on landed damage
 };
 
 /// A burning place, e.g. spilt oil. Everyone it touches catches fire.
@@ -138,12 +140,15 @@ struct Shot {
 using LocatePlacement = std::function<bool(const std::string&, fuhgl::math::Vec3&)>;
 /// Turn of a placement in radians around the up axis.
 using TurnOfPlacement = std::function<float(const std::string&)>;
+/// Optional host callback on actual damage. Hosts decide whether a hit is visible and how to present it.
+using CameraKick = std::function<void(fuhgl::math::Vec3, float)>;
 
 /// One fixed tick. Each ready attacker hits the NPC in range that is farthest
 /// along its route; one that slows takes those first that are not slowed yet. `shots` is replaced with
 /// the shots of this tick, `impacts` gets the places where one hit added.
 void runAttacks(entity::Registry& registry, NpcAgents& npcs, const LocatePlacement& locate, float seconds,
-                std::vector<Shot>& shots, std::vector<Impact>* impacts = nullptr, const TurnOfPlacement& turn = {});
+                std::vector<Shot>& shots, std::vector<Impact>* impacts = nullptr, const TurnOfPlacement& turn = {},
+                const CameraKick& cameraKick = {});
 
 /// NPCs that burn at the moment.
 std::size_t burningCount(const NpcAgents& npcs);

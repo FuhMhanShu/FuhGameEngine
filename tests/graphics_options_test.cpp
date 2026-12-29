@@ -87,12 +87,12 @@ int main() {
     check(!menu.onGraphicsPage() && !menu.open(), "closed");
     // Reading and seeing: a page of its own, explained, and all settings together once there are many.
     auto comfort = comfortOptions();
-    check(shareOf(comfort, "textsize") == 1.f && isOn(comfort, "flashes") && !isOn(comfort, "clearcolours"), "as before at first");
-    check(changeGraphics(comfort, "textsize=130,clearcolours=on,flashes=off", error) && std::abs(shareOf(comfort, "textsize") - 1.3f) < 1e-5f, "by text");
+    check(shareOf(comfort, "textsize") == 1.f && isOn(comfort, "flashes") && isOn(comfort, "camerareactions") && !isOn(comfort, "clearcolours"), "as before at first");
+    check(changeGraphics(comfort, "textsize=130,clearcolours=on,flashes=off,camerareactions=off", error) && std::abs(shareOf(comfort, "textsize") - 1.3f) < 1e-5f, "by text");
     check(saveComfort(folder, comfort), "kept");
     auto kept = comfortOptions();
     loadComfort(folder, kept);
-    check(kept == comfort, "for the next start");
+    check(kept == comfort && !isOn(kept, "camerareactions"), "for the next start, camera option preserved");
     std::filesystem::remove_all(folder);
     PlayMenu grouped;
     grouped.setComfort(comfortOptions());
@@ -105,6 +105,8 @@ int main() {
     check(grouped.select(2) && grouped.adjust(-1) && grouped.musicVolume() == 6 && grouped.items()[2].label == "Musik: 60 %", "volumes work there");
     check(grouped.select(0) && grouped.activate() == MenuAction::None && grouped.onComfortPage() && !grouped.help().empty() && grouped.items()[0].label == "Größe der Anzeige: 100 %", "a page behind the page, with a sentence");
     check(grouped.activate() == MenuAction::Toggle && shareOf(grouped.comfort(), "textsize") > 1.1f && isOn(grouped.graphics(), "shadows"), "changes that and not the graphics");
+    check(grouped.select(3) && grouped.activate() == MenuAction::Toggle && !isOn(grouped.comfort(), "camerareactions") && isOn(grouped.comfort(), "flashes"), "camera reaction is independently switchable");
+    grouped.select(0);
     grouped.setCanLoad(false);
     grouped.relabel();
     check(grouped.onComfortPage() && grouped.selected() == 0, "written anew in the same place");

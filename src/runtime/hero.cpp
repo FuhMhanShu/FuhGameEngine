@@ -208,7 +208,7 @@ void runHeroes(entity::Registry& registry, NpcAgents& npcs, const physics::Colli
         if (hero.cooldown > 0.f) return;
         hero.cooldown = hero.interval;
         const auto hit = rollCriticalHit(hero.damage, hero.criticalHits);
-        blows.push_back({close->placement, hit.damage, {}, hit.critical});
+        blows.push_back({close->placement, hit.damage, {}, hit.critical, hit.critical ? hero.criticalCameraKick : 0.f});
     });
     bool standing = false;
     registry.each<Hero>([&](entity::Entity, Hero& hero) {
