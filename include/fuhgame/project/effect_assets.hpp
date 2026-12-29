@@ -22,19 +22,35 @@ struct ImportedEffectMesh {
     static constexpr std::size_t maxIndices = 196608;
 };
 
+/// Extent of a verified Graphics FGGT RGBA8 pack. Pixels remain in the
+/// immutable asset's original bytes; no duplicate CPU image or GL object.
+struct ImportedEffectTexture {
+    int width = 0;
+    int height = 0;
+    static constexpr int maxExtent = 2048;
+    static constexpr std::size_t maxPackedBytes =
+        16 + std::size_t(maxExtent) * maxExtent * 4;
+};
+
 /// Derived bytes and stable Graphics ID of a referenced source. No GL/audio
-/// resources or file handles are created; texture and audio adapters must
-/// still validate their respective decoded formats.
+/// resources or file handles are created; audio adapters must still validate
+/// their respective decoded formats.
 struct ImportedEffectAsset {
     fuhglgraphics::assets::AssetRecord record;
     std::vector<unsigned char> bytes;
     std::optional<ImportedEffectMesh> mesh;
+    std::optional<ImportedEffectTexture> texture;
 };
 /// Decode once at catalog load, using Graphics' existing bounded mesh-pack
 /// reader. Only finite, bounded triangle geometry is accepted. Failure leaves
 /// output unchanged. No importer, GPU access or file writes.
 bool decodeImportedEffectMesh(const ImportedEffectAsset& asset, ImportedEffectMesh& output,
                               std::string& error);
+
+/// Validate a bounded top-down RGBA8 pack using Graphics' existing reader.
+/// Failure leaves the previous extent unchanged.
+bool validateImportedEffectTexture(const ImportedEffectAsset& asset, ImportedEffectTexture& output,
+                                   std::string& error);
 
 using ImportedEffectAssets = std::map<std::string, ImportedEffectAsset, std::less<>>;
 
