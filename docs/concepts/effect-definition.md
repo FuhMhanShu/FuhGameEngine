@@ -225,8 +225,7 @@ Quelle übereinstimmen. Maximal 64 MiB pro referenzierter Datei und 128 MiB
 Quell- bzw. abgeleitete Daten insgesamt pro Ladevorgang; Rezepte maximal 1 MiB.
 Der Hash ist ein Aktualitätsindikator, keine kryptografische Integritätsprüfung;
 der lokale Cache muss vertrauenswürdig sein. Eine beliebig manipulierte
-Derived-Datei wird nicht als authentifiziert betrachtet. Textur-/Mesh-/Sound-
-Adapter müssen ihr Format beim späteren Dekodieren zusätzlich validieren.
+Derived-Datei wird nicht als authentifiziert betrachtet. Textur- und Sound-Adapter müssen ihr Format beim späteren Dekodieren zusätzlich validieren; Meshes werden bereits beim Katalogaufbau geprüft.
 Keine gleichzeitigen Änderungen während des Ladevorgangs.
 
 `EffectPool::loadImportedCatalog` veröffentlicht den Katalog erst nach
@@ -243,6 +242,27 @@ Die vorhandenen Billboards zeigen weiterhin die Rezeptfarbe: importierte
 Texturbilder, Meshes und Sound werden hier **noch nicht** dargestellt oder
 abgespielt. Ein grafischer Import-/Refresh-Workflow folgt später. Siehe
 [Tutorial 31](../tutorials/31-effekt-assets.md).
+
+### Statische CPU-Mesh-Snapshots (VFX-C.6.2)
+
+Ein Mesh-Layer kann im expliziten Cache-Modus ein registriertes glTF/GLB-Asset
+referenzieren. Der bestehende Graphics-Decoder `unpackMeshDataList` (PR #248)
+dekodiert dessen abgeleitete Geometrie genau einmal pro Manifest-ID.
+Die Engine verlangt nichtleere Dreiecke mit endlichen Attributen und lokalen
+Positionen innerhalb ±10000. Der Pack ist auf 2 MiB begrenzt; maximal 64
+Primitive, 65536 Vertices und 196608 Indizes pro Asset, zusätzlich maximal
+16 MiB dekodierte Vertex-/Index-Nutzdaten im gesamten Katalog. Die ursprünglichen
+Byte-Budgets bleiben bestehen; die Nutzdaten-Grenze ist keine Messung des
+gesamten Heap-Verbrauchs. Fehler lassen den bisher geladenen Katalog
+unverändert, auch bei mehreren Rezepten mit derselben Referenz.
+
+Der Snapshot enthält ausschließlich statische Geometrie, keine GL-Objekte,
+Materialien, Texturen, Kollision, Skinning oder Animation. Extras im vorhandenen
+Pack bleiben für spätere Adapter unberührt. Es gibt noch keine sichtbare
+Mesh-Schicht; Quellenmodus und bestehende Partikel-Ausgabe bleiben unverändert.
+Eine spätere Stufe nutzt die vorhandenen Renderpfade und ein eigenes GPU-Budget.
+Routine-Adapter auf bestehendem Format und Decoder, keine neue technische
+Methode; keine externen Assets, keine neuen Abhängigkeiten.
 
 ### Wiederverwendbare Partikelsysteme (VFX-A.6)
 

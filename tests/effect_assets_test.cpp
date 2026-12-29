@@ -148,6 +148,69 @@ void exercise(const fs::path& root) {
     CHECK(session.console("game_stop", reply, error) && !session.dirty());
     CHECK(read(indexPath) == index && read(root / "levels/workshop.json") == level);
 }
+
+
+// Use a self-contained, test-only glTF triangle generated from three positions
+// and three indices. No external model or importer is introduced.
+void exerciseMeshCatalog(const fs::path& root) {
+    pr::Manifest manifest;
+    CHECK(pr::loadManifest(root, manifest, error));
+    write(root / "effects/triangle.gltf", R"GLTF({"asset":{"version":"2.0"},"buffers":[{"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAABAAIA","byteLength":42}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36,"target":34962},{"buffer":0,"byteOffset":36,"byteLength":6,"target":34963}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]},{"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1}]}],"nodes":[{"mesh":0}],"scenes":[{"nodes":[0]}],"scene":0})GLTF");
+    manifest.assets.push_back({"triangle", "effects/triangle.gltf", {}, {}, {}});
+    for (const std::string id : {"embers", "magic"}) {
+        pr::EffectDefinition recipe;
+        CHECK(pr::loadEffectDefinition(root, manifest, id, recipe, error));
+        pr::EffectLayer mesh;
+        mesh.id = "test_mesh";
+        mesh.kind = pr::EffectLayerKind::Mesh;
+        mesh.assetId = "triangle";
+        recipe.layers.push_back(mesh);
+        CHECK(pr::saveEffectDefinition(root, manifest, id, recipe, error));
+    }
+    CHECK(pr::saveManifest(root, manifest, error));
+    assets::AssetDatabase database;
+    CHECK(database.open(root.u8string(), (root / "cache").u8string(), &error));
+    database.scan();
+    CHECK(database.importChanged().failed.empty());
+    const auto index = read(root / "cache/assetdb.json");
+    pr::ImportedEffectCatalog catalog;
+    CHECK(pr::loadImportedEffectCatalog(root, manifest, catalog, error));
+    CHECK(catalog.assets.count("triangle") == 1 && catalog.assets.count("spark") == 1);
+    if (!catalog.assets.count("triangle") || !catalog.assets.count("spark")) return;
+    const auto& triangle = catalog.assets.at("triangle");
+    CHECK(triangle.mesh && triangle.mesh->primitives.size() == 1 && triangle.mesh->geometryBytes > 0);
+    CHECK(!catalog.assets.at("spark").mesh);
+    if (!triangle.mesh) return;
+    rt::EffectPool pool;
+    CHECK(pool.loadImportedCatalog(root, manifest, error));
+    rt::EffectHandle first, second;
+    CHECK(pool.start("embers", {}, first, error) && pool.start("magic", {}, second, error));
+    const pr::ImportedEffectMesh* shared = nullptr;
+    int seen = 0;
+    pool.forEachActiveLayer([&](const rt::EffectLayerView& view) {
+        if (view.layer->kind != pr::EffectLayerKind::Mesh) return;
+        CHECK(view.importedAsset && view.importedAsset->mesh);
+        if (!view.importedAsset || !view.importedAsset->mesh) return;
+        const auto* mesh = &*view.importedAsset->mesh;
+        if (shared) CHECK(shared == mesh);
+        shared = mesh;
+        ++seen;
+    });
+    CHECK(seen == 2);
+    pool.clear();
+
+    // A corrupted derived pack cannot replace the last valid CPU snapshot.
+    const auto derived = fs::u8path(database.derivedPath(triangle.record.derivedKey));
+    const auto saved = read(derived);
+    write(derived, "invalid");
+    CHECK(!pr::loadImportedEffectCatalog(root, manifest, catalog, error));
+    CHECK(catalog.assets.at("triangle").mesh && catalog.assets.at("triangle").mesh->geometryBytes > 0);
+    CHECK(!pool.loadImportedCatalog(root, manifest, error));
+    CHECK(pool.start("embers", {}, first, error));
+    pool.clear();
+    write(derived, saved);
+    CHECK(read(root / "cache/assetdb.json") == index);
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -163,6 +226,7 @@ int main(int argc, char** argv) {
         ~Cleanup() { std::error_code ignored; fs::remove_all(root, ignored); }
     } cleanup{root};
     exercise(root);
+    exerciseMeshCatalog(root);
     if (!failures) std::cout << "Imported VFX snapshot, validation, shared assets and editor isolation passed\n";
     return failures ? 1 : 0;
 }

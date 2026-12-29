@@ -1,8 +1,10 @@
 #include <fuhgame/project/effect_assets.hpp>
 #include "document_files.hpp"
+#include <fuhglgraphics/assets/mesh_pack.hpp>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <fstream>
 #include <set>
 #include <utility>
@@ -120,6 +122,46 @@ private:
 };
 } // namespace
 
+bool decodeImportedEffectMesh(const ImportedEffectAsset& asset, ImportedEffectMesh& output,
+                              std::string& error) {
+    if (asset.record.type != assets::AssetType::Gltf)
+        return fail(error, "Effect mesh requires a glTF/GLB import");
+    // Bound the input before the shared decoder allocates; its per-count
+    // checks prevent corrupt length fields from exceeding the actual bytes.
+    if (asset.bytes.size() > ImportedEffectMesh::maxPackedBytes)
+        return fail(error, "Effect mesh exceeds packed byte budget");
+    ImportedEffectMesh candidate;
+    if (!assets::unpackMeshDataList(asset.bytes, candidate.primitives, &error))
+        return false;
+    if (candidate.primitives.empty() || candidate.primitives.size() > ImportedEffectMesh::maxPrimitives)
+        return fail(error, "Effect mesh primitive count outside budget");
+    std::size_t totalVertices = 0, totalIndices = 0;
+    for (const auto& primitive : candidate.primitives) {
+        const auto vertexCount = primitive.vertexCount();
+        const auto indexCount = primitive.indices.size();
+        if (!vertexCount || (indexCount ? indexCount : vertexCount) % 3 != 0)
+            return fail(error, "Effect mesh requires nonempty triangles");
+        if (vertexCount > ImportedEffectMesh::maxVertices - totalVertices ||
+            indexCount > ImportedEffectMesh::maxIndices - totalIndices)
+            return fail(error, "Effect mesh exceeds geometry budget");
+        // The standard MeshData layout starts with three position components.
+        // Bound positions before a later transform/bounding-sphere calculation.
+        for (std::size_t i = 0; i < primitive.vertices.size(); ++i) {
+            const float value = primitive.vertices[i];
+            if (!std::isfinite(value) ||
+                (i % fuhgl::render::MeshData::kFloatsPerVertex < 3 && std::abs(value) > 10000.f))
+                return fail(error, "Effect mesh contains invalid vertex values");
+        }
+        totalVertices += vertexCount;
+        totalIndices += indexCount;
+        candidate.geometryBytes += primitive.vertices.size() * sizeof(float) +
+                                   primitive.indices.size() * sizeof(unsigned int);
+    }
+    output = std::move(candidate);
+    error.clear();
+    return true;
+}
+
 bool loadImportedEffectCatalog(const fs::path& root, const Manifest& manifest,
                                const assets::AssetDatabase& database,
                                ImportedEffectCatalog& output, std::string& error) {
@@ -127,6 +169,7 @@ bool loadImportedEffectCatalog(const fs::path& root, const Manifest& manifest,
     if (!database.isOpen()) return fail(error, "Effect asset database is not open");
     CatalogReader reader(root, database);
     ImportedEffectCatalog candidate;
+    std::size_t decodedMeshBytes = 0;
     for (const auto& reference : manifest.assets) {
         if (!isEffectPath(reference.path)) continue;
         EffectDefinition authored;
@@ -149,8 +192,19 @@ bool loadImportedEffectCatalog(const fs::path& root, const Manifest& manifest,
                                    ": incompatible imported asset " + layer.assetId);
             if (candidate.assets.count(layer.assetId)) continue;
             ImportedEffectAsset asset;
-            if (!reader.read(dependency->path, ImportedEffectCatalog::maxAssetBytes, asset, error))
+            const bool isMesh = layer.kind == EffectLayerKind::Mesh;
+            const auto byteLimit = isMesh ? ImportedEffectMesh::maxPackedBytes : ImportedEffectCatalog::maxAssetBytes;
+            if (!reader.read(dependency->path, byteLimit, asset, error))
                 return false;
+            if (isMesh) {
+                ImportedEffectMesh mesh;
+                if (!decodeImportedEffectMesh(asset, mesh, error))
+                    return fail(error, dependency->path + ": " + error);
+                if (mesh.geometryBytes > ImportedEffectCatalog::maxDecodedMeshBytes - decodedMeshBytes)
+                    return fail(error, "Effect catalog exceeds decoded mesh byte budget");
+                decodedMeshBytes += mesh.geometryBytes;
+                asset.mesh = std::move(mesh);
+            }
             candidate.assets.emplace(layer.assetId, std::move(asset));
         }
         candidate.recipes.emplace(reference.id, std::move(authored));

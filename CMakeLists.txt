@@ -5,7 +5,7 @@ include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
 set(FUHGAME_FUHGLGRAPHICS_DIR "" CACHE PATH "Optional local FuhGlGraphics checkout")
-set(FUHGAME_FUHGLGRAPHICS_GIT_TAG 8f29fd7cb21408891a4fb08b399540590612bb9b CACHE STRING
+set(FUHGAME_FUHGLGRAPHICS_GIT_TAG 165f8bc49f20fcfa5b703bfb1c4b1d087034df42 CACHE STRING
     "FuhGlGraphics revision used when fetching sources")
 set(FUHGLGRAPHICS_FUHGLCORE_GIT_TAG 285895f2e1af53fc21f2dcdc4192152cd30476ec CACHE STRING
     "FuhGLCore revision used by the FuhGlGraphics fetch fallback")
@@ -269,6 +269,10 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         target_link_libraries(effect_assets_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME project_effect_assets COMMAND effect_assets_test "${CMAKE_CURRENT_SOURCE_DIR}/examples/vfx_demo")
         set_tests_properties(project_effect_assets PROPERTIES LABELS unit)
+        add_executable(effect_mesh_assets_test tests/effect_mesh_assets_test.cpp)
+        target_link_libraries(effect_mesh_assets_test PRIVATE FuhGameEngine::fuhgameengine)
+        add_test(NAME project_effect_mesh_assets COMMAND effect_mesh_assets_test)
+        set_tests_properties(project_effect_mesh_assets PROPERTIES LABELS unit)
         add_executable(effect_preview_test tests/effect_preview_test.cpp)
         target_link_libraries(effect_preview_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME editor_effect_preview COMMAND effect_preview_test)
