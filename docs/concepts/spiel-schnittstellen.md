@@ -106,6 +106,15 @@ zugleich im Speicher, das sind rund 500 MB mehr. Kommt die Figur schneller an, a
 `fuhgl::render::Mesh` braucht den Grafikkontext. Messen: Der Player meldet `Groundwork: …` und `Switched in … ms`; `--pick live:SEKUNDEN` spielt in Echtzeit,
 damit der Thread seine Zeit bekommt. Tests: `land_grid_test`, `chunk_collision_test`, `game_sounds_test`, `npc_spawn_test`.
 
+## Questgraph-Dokumente (QE-02A)
+
+Ein Spiel kann in seinem Projektmanifest freiwillig `.quest.json`-Assets
+registrieren. `GameProject::quests` liefert validierte Definitionen;
+`runtime::createQuestInstance` erstellt eine unabhängige Instanz mit
+geprüften Parametern. Noch keine Tick-Ausführung, Save-Integration oder
+Quest-Editor-Funktion. Format und SDK: [Questgraph v1](quest-graph.md).
+Die Engine kennt keine konkrete Handlung oder Spielregeln.
+
 ## Herkunft
 
 Viele dieser Teile sind mit [FuhTowerDefense](https://github.com/FuhMhanShu/FuhTowerDefense) entstanden. Dessen Bilder, Schrift, Farben und Figuren liegen

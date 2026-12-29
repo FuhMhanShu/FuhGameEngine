@@ -184,6 +184,18 @@ static void projectChecks(const fs::path& temp) {
     CHECK(project::loadGameProject(root, manifest, game, error));
     if (!error.empty()) std::fprintf(stderr, "%s\n", error.c_str());
     CHECK(game.startLevelId == "hall" && game.levelPaths.at("cellar") == "levels/cellar.json" && game.game.items.size() == 3);
+    // QE-02A: a registered graph is validated as part of the whole project,
+    // yet merely loading the catalog does not start gameplay.
+    CHECK(game.quests.empty());
+    manifest.assets.push_back({"delivery", "quests/delivery.quest.json", {}, {}, {}});
+    write(root / "quests/delivery.quest.json",
+        R"({"formatVersion":1,"id":"delivery","revision":1,"nodes":[{"id":"begin","kind":"start"},{"id":"end","kind":"complete"}],"edges":[{"id":"next","from":{"node":"begin","port":"next"},"to":{"node":"end","port":"in"}}]})");
+    CHECK(project::loadGameProject(root, manifest, game, error) && game.quests.count("delivery") == 1);
+    write(root / "quests/delivery.quest.json", R"({"formatVersion":2})");
+    CHECK(!project::loadGameProject(root, manifest, game, error) && game.quests.count("delivery") == 1 &&
+          error.find("delivery.quest.json") != std::string::npos);
+    manifest.assets.pop_back();
+    CHECK(project::loadGameProject(root, manifest, game, error) && game.quests.empty());
     // A wrong "at" placement, an unknown level or game name is found across documents.
     write(root / "levels/hall.json", levelJson("hall", placement("spawn", 0) + "," + placement("door", 4),
         R"({"rules":[{"id":"down","when":{"event":"zone_use","source":"door"},"then":[{"do":"level_load","target":"cellar","at":"nowhere"}]}]})"));

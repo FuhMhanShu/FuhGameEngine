@@ -1,6 +1,6 @@
 # ADR 008 – Gemeinsamer Logik- und Quest-Kern
 
-**Status:** Vorgeschlagen zur Annahme mit QE-01, 30.12.2026.
+**Status:** Angenommen als Entwicklungsrichtung mit PR #244, 30.12.2026.
 **Bezug:** [QE-01–QE-16](../roadmap.md#qe), [QE-Analyse](../concepts/quest-system.md),
 [ADR 001](001-entity-registry.md), [ADR 004](004-editor-first.md);
 GP-4/8/11–13, ED-3/4/11/15/16/17, GEN-2/GEN-A1/3/5, SAV-1–3, NET-1, W2–W4.
@@ -266,6 +266,5 @@ Strategy, deterministischer Dispatcher) sind ausschließlich eigene
 Architekturplanung; keine Fremdimplementierung oder neuen Abhängigkeiten.
 Für neue spezielle Verfahren/Abhängigkeiten vor Integration Prüfbedarf
 gemäß AGENTS.md dokumentieren, ggf. Rechteklärung; kein Nachweis einer
-kommerziellen Freigabe. Die vorgeschlagenen Verträge und Grenzwerte
-werden beim Review angenommen oder angepasst, nicht als bereits vorhandene
-API dargestellt.
+kommerziellen Freigabe. Die Verträge und Grenzwerte sind Entwicklungsziele, keine Behauptung über
+bereits vorhandene API; konkrete Nachweise stehen in der Traceability.

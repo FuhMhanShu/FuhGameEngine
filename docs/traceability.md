@@ -248,3 +248,11 @@ zur Annahme vorgelegt. Architekturprüfung durch Quellcode-Abgleich,
 keine produktiven Änderungen oder neuen Testläufe. Die QE-02A–D-Abnahmen
 bleiben geplant. Die PR-#243-CI meldete Linux x64/ARM64 und Windows erfolgreich,
 macOS abgebrochen; keine vollständige Plattform-Abnahme daraus ableiten.
+
+QE-02A: [Questgraph v1](concepts/quest-graph.md) (`quest_graph.hpp/.cpp`,
+`quest_instance.hpp/.cpp`, Projektintegration `GameProject::quests`).
+Neue CTest-Registrierung `project_quest_graph` sowie erweiterter
+`gameplay_world` für Katalog-/Whole-Project-Validierung; lokale
+GL-freie C++17-Kompilierung und Questgraph-/Manifest-Tests erfolgreich.
+Vollständiger Engine-Build und plattformübergreifende CI noch ausstehend.
+Interpreter, Snapshot und UI sind weiter offen (QE-02B–D).
