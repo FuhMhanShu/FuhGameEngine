@@ -223,3 +223,19 @@ Lesen und Sehen (HUD-2, Teil): `hud::Comfort` in `src/hud/comfort.cpp`, `runtime
 Karte zu jedem Knopf (HUD-2, Teil): `HudButton::tip` in `include/fuhgame/hud/game_hud.hpp`, `layoutHudTip(…, stacked)` in `src/hud/game_hud.cpp`, gezeichnet in `src/runtime/hud_renderer.cpp`, nachgewiesen in `tests/game_hud_test.cpp` (bleibt im Fenster, verdeckt den Knopf nicht) und im Player mit `--pick tip:ID`. Schutzrechte: nicht prüfpflichtig, Hinweis an der Maus ist ein Grundverfahren; keine fremden Bestandteile.
 
 Relief im Bild „standard“: Schalter `relief` in `src/runtime/graphics_options.cpp`, `fuhgl::render::ForwardLook::relief` (FuhGLCore, Test `gl_smoke_forward_look`), Wirkung in `tools/player/standard_look.cpp`. Gemessen nur mit Software-Renderer (960x540, Adorf): Median 528 und 573 ms ohne, 584 und 624 ms mit Relief, also rund 10 % mehr. Offen: Raspberry Pi 5 und echte Grafikkarten. Schutzrechte: Normal Mapping und einfaches Parallax Mapping sind lange veröffentlichte Standardverfahren und im Bild „high“ schon enthalten, hier vereinfacht übernommen; keine eigene Patentrecherche, keine Freigabe; keine fremden Bestandteile.
+
+## QE – Quest-, Dialog- und Konsequenzsystem (Plan, 29.12.2026)
+
+QE-01: [Bestandsanalyse](concepts/quest-system.md), Revisionsbasis
+`c13451b876e07b32ff26ffd162b7ee5a16eefa6c`.
+[QE-Roadmap](roadmap.md#qe). Die bestehende Evidenz bezieht sich auf den
+jeweils vorhandenen Teil; QE-02–16 sind **offen**, keine neuen Tests ausgeführt.
+
+| Anforderungen | Bestehende Grundlage / Testregistrierung | Geplanter QE-Nachweis (offen) |
+| --- | --- | --- |
+| GP-4/11/12, ED-11 | `gameplay_logic`, `gameplay_world` | QE-02–06/09/14: typisierter Graph, Regel-/Event-Adapter, Bedingungen, Actions, Budget, Parallel-/Subquests |
+| SYS-1–3, RT-8, ED-17, GP-8 | `entity_registry`, `entity_system_schedule`, `gameplay_random_stream`, `project_native_modules`, `runtime_native_module_host` | QE-03/08/15: Provider und Stable-ID-Resolver, Strategy, registrierte Deskriptoren, Paketconsumer |
+| GEN-2, GEN-A1/3/5, HUD-1/3 | `runtime_texts`, `runtime_game_hud`, `gameplay_world` | QE-07/08: Dialogwahl, Lokalisierung, Quest-Journal, Folgen und Szene-übergreifende Fakten |
+| SAV-1–3, NET-1 (optional) | `gameplay_world`, `project_native_modules` | QE-10: Snapshot/Migration/Retry, Pending Actions, Historie, RNG, NativeState-Editor-Parität; autorisierbare Inputs |
+| ED-3/4/11/15/16/17, GP-13 | `editor_session`, `editor_effect_draft`, `editor_effect_preview` | QE-11–14: GUI/MCP-Graph und Fach-Editoren, Undo/Batch, Vorschau/Debugger, Diagnosen, echte Screenshots |
+| W2–W4, RB-4/9, GEN-1/2 | `.github/workflows/build.yml`, SDK-Consumer (native; Browser nicht abgenommen) | QE-15/16: plattformübergreifende Tests, Web- und Pi-5-Abnahme, zwei Spielszenarien plus unabhängiger SDK-Consumer |
