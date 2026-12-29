@@ -46,6 +46,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `runtime::Hero` | Figur auf Klick steuern, mit `lantern` trägt sie Licht durch dunkle Dungeons | Held, Kurier, Roboter |
 | `Hero::sight`, `Hero::seen` | [wen die Figur sieht](../entwickler.md#angriffe-td-05-erster-teil), nächste zuerst | Blitz auf die Nächsten, Radar, automatisches Zielen |
 | `runtime::SpawnRequest`, `Arrived`, `ChangeRequest` | NPCs zur Laufzeit schicken | Gegner, Kunden, Verkehr |
+| `SpawnRequest::motion` | [Vorgefertigte NPC-Übergänge](meshes.md#optionale-übergänge-für-npcs) zwischen Gang, Nahkampf und Tod | optionale Phasenwahl ohne Laufzeit-Skinning |
 | `SpawnRequest::aura` | [Aura](../entwickler.md#angriffe-td-05-erster-teil): Figuren reißen andere um sich herum mit | Trommler, Priester, Hirte, Antreiber |
 | `SpawnRequest::leave` | [Abgang](../entwickler.md#angriffe-td-05-erster-teil): Besiegte sinken, schrumpfen, schweben oder fliegen davon | Comic-Kämpfe, Geister, Luftballons |
 | `runtime::Pickup`, `Taken` | [Aufheben](game-logic.md#aufheben): Dinge liegen am Boden, bis die Figur darüberläuft oder ihre Zeit um ist | Bonus, Schlüssel, Münzen, Werkzeug |

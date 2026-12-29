@@ -135,3 +135,48 @@ unter `moduleModels` die gezeigten Modelle, erschienene und entfernte Figuren un
 - Bauansicht und Editor-Spieltest zeigen Modulmodelle ohne Detailstufen und Relieftextur. `runtime::Model`, `Lamp` und
   `Daylight` (Tageszeit, Wetter) zeigt nur der Player.
 - Anders als der Player räumt der Editor Pflanzen rund um Platzierungen nicht weg, sie können Modelle verdecken.
+
+## Optionale Übergänge für NPCs
+
+`SpawnRequest::motion` nimmt ein gemeinsam genutztes, unveränderliches
+`std::shared_ptr<const NpcMotionProfile>` an. Ohne dieses Profil bleibt
+die bisherige Auswahl der Modelle und Einzelbilder unverändert.
+
+- `walkStride` entspricht der Schrittlänge des normalen Meshes.
+- `attacksFromWalk`: vollständige Angriffsclips in der Reihenfolge der
+  Gangphase `i/N`. Der erste Angriff nimmt den nächsten dieser Anker.
+  Er läuft auf derselben Angriffszeit wie der gewöhnliche Clip; spätere
+  Angriffsrunden verwenden wieder `arriveModel`.
+- `recoveryFromAttack`: kurze Rückkehrclips von der Angriffsphase
+  `i/(N-1)` zur Gangpose null (bei einem Eintrag Phase null).
+  `recoverySeconds` setzt deren rein visuelle Zeit; danach beginnt der
+  Gangzyklus bei null. Ein neuer Angriff unterbricht diese Clips sofort.
+- `deathsFromWalk` und `deathsFromAttack`: vollständige Sterbeclips nach
+  demselben Ankerschema. Die bisherige Sterbezeit, Liegezeit und Abgangsregie
+  ändern sich nicht. Während eines Rückkehrclips gilt das normale Sterbemodell.
+
+Die Namen verweisen auf vorhandene Modelle mit denselben Materialien,
+Maßen und Ausrüstungshaltepunkten. Leere Listen/Einträge verwenden die
+normalen Clips. Ein Profil muss die tatsächliche Gang-Schrittlänge
+verwenden, sonst passen die gewählten Anker nicht zur Pose. Fernkämpfer
+mit `ranged.range > 0` bleiben unverändert, weil ihr Wurf mit der
+Freigabe des Geschosses beginnt. Bei Mauern beginnt der erste animierte
+Schlag des opt-in Profils in Phase null; die Schadenslogik bleibt gleich.
+
+`NpcMotionState` ist die gemeinsame, vom Grafik-Kontext unabhängige
+Zustandswahl für Player und Editor-Spieltest. Es gibt pro Figur weiterhin
+genau ein Modellbild pro Takt, kein Skinning, keine Vertex-Interpolation
+und keinen zusätzlichen Zeichenaufruf pro Figur. Mehr verschiedene
+vorgefertigte Bilder können jedoch die Zahl der Instanzgruppen und
+den Speicherbedarf erhöhen. Die Übergänge sind eine Annäherung an die
+Quellpose; ein Anker ersetzt kein exaktes Laufzeit-Blending.
+
+Routineänderung: Auswahl bereits vorhandener Einzelbildanimationen
+und Zeitsteuerung mit einem endlichen Zustandsautomaten; kein neues
+Animations-/Renderverfahren, keine neue Abhängigkeit oder fremder Inhalt.
+
+Tests: `runtime_npc_motion` (Phasen, Auswahl, Unterbrechung, Rückfall,
+Slot-Reuse, Messung der reinen Auswahl bei 200 simulierten Figuren),
+`editor_module_scene` (echte editorseitige Spawn-, Mauer-, Rückkehr-
+und Sterbeabläufe auch mit Profil). Ein vollständiger Grafikbenchmark
+gehört separat zur Abnahme des jeweiligen Spiels.

@@ -82,7 +82,15 @@ public:
     const std::vector<std::string>& problems() const noexcept { return problems_; }
 
 private:
-    struct Figure { std::string model, death, strike; fuhgl::math::Vec3 feet{}; float walked = 0.f, struck = 0.f; Leave leave; std::vector<Wear> wears; };
+    struct Figure {
+        std::string model, death, strike;
+        fuhgl::math::Vec3 feet{};
+        float walked = 0.f, struck = 0.f;
+        Leave leave;
+        std::vector<Wear> wears;
+        std::shared_ptr<const NpcMotionProfile> motion;
+        NpcMotionState motionState;
+    };
     struct Remains { ModelVisual visual; float time = 0.f, play = 1.f, stay = 1.f; Leave leave; };
     struct Turret { float yaw = 0.f, time = 0.f; };
     void problem(std::string text);

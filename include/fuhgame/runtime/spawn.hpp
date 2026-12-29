@@ -8,9 +8,11 @@
 
 #include <fuhgame/runtime/wear.hpp>
 #include <fuhgame/runtime/leaving.hpp>
+#include <fuhgame/runtime/npc_motion.hpp>
 #include <fuhgame/entity/registry.hpp>
 #include <fuhgame/project/model_mesh.hpp>
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -77,6 +79,7 @@ struct SpawnRequest {
     float space = 0.f;    ///< metres around it that others with `space` keep free: crowds spread out and queue at walls; 0 = walks through others
     Leave leave;          ///< how the body vanishes after `deathModel`
     std::vector<Wear> wears; ///< on `model`, `arriveModel` and `deathModel`; each piece is drawn by itself, so give crowds little
+    std::shared_ptr<const NpcMotionProfile> motion; ///< optional shared, pre-baked transition clips; visual only
 };
 
 /// Health an NPC with `reportHurt` has left. The module destroys it.
