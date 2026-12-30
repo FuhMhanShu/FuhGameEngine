@@ -1,4 +1,5 @@
 #include <fuhgame/editor/effect_draft.hpp>
+#include <fuhgame/project/effect_assets.hpp>
 #include "../project/document_validation.hpp"
 #include "../project/document_files.hpp"
 
@@ -130,6 +131,19 @@ bool EffectDraft::call(const std::filesystem::path& root, const Manifest& manife
                 return layer.at("id").str == args.at("layer").str;
             });
             if (found == layers.end()) return fail(error, "Unknown effect layer ID");
+            // New explicit asset assignments must be compatible with the
+            // same source-type classifier used by the import catalog. Keep
+            // legacy unchanged references editable; the catalog still checks
+            // every reference, freshness and decoded bytes on load.
+            const auto& requestedAsset = args.at("changes").at("asset");
+            if (requestedAsset.isString() && !requestedAsset.str.empty() &&
+                requestedAsset.str != found->at("asset").str) {
+                const auto* reference = asset(manifest, requestedAsset.str);
+                const auto layerIndex = std::size_t(found - layers.begin());
+                if (!reference || !isImportedEffectReferenceCompatible(
+                        definition_.layers[layerIndex].kind, *reference))
+                    return fail(error, "Effect layer asset has an incompatible source type: " + requestedAsset.str);
+            }
             // Stable layer identity/kind cannot be accidentally changed by a
             // slider. The expert replacement command can restructure layers.
             for (const auto& member : args.at("changes").obj) {

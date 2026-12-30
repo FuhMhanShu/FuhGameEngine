@@ -11,6 +11,12 @@
 
 namespace fuhgame::project {
 
+/// Shared source-type filter for the read-only import catalog and authored
+/// reference selection. This checks only the registered source extension,
+/// not file existence, cache freshness or decoded content.
+bool isImportedEffectReferenceCompatible(EffectLayerKind kind,
+                                         const AssetReference& reference);
+
 /// Validated static triangle geometry, owned by a catalog snapshot. glTF
 /// extras (materials, skins, animation) are intentionally not interpreted.
 struct ImportedEffectMesh {

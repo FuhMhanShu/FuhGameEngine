@@ -1,4 +1,5 @@
 #include <fuhgame/editor/effect_draft.hpp>
+#include <fuhgame/project/effect_assets.hpp>
 #include "../tools/editor/effect_inspector.hpp"
 
 #include <filesystem>
@@ -18,6 +19,13 @@ int main() {
     project::Manifest manifest;
     manifest.projectId = "draft-unit"; manifest.name = "Draft unit"; manifest.engineVersion = "1";
     manifest.assets = {{"spark", "spark.vfx.json", {}, {}, {}}, {"other", "other.vfx.json", {}, {}, {}}};
+    // Type checking is about the registered source extension. The import
+    // catalog, not the editor patch, validates the actual decoded content.
+    manifest.assets.push_back({"tex", "sprite.PNG", {}, {}, {}});
+    manifest.assets.push_back({"model", "shape.glb", {}, {}, {}});
+    manifest.assets.push_back({"data", "data.json", {}, {}, {}});
+    for (const auto* path : {"sprite.PNG", "shape.glb", "data.json"})
+        std::ofstream(root / path) << "source fixture";
     project::EffectDefinition initial;
     initial.name = "Spark";
     project::EffectLayer layer; layer.id = "particles"; initial.layers.push_back(layer);
@@ -41,6 +49,42 @@ int main() {
     int failures = 0;
     #define CHECK(condition) do { if (!(condition)) { std::cerr << "FAIL " << __LINE__ << ": " << #condition << " (" << error << ")\n"; ++failures; } } while (0)
     CHECK(call("effect_open", R"({"asset":"spark"})") && !draft.dirty());
+    using Kind = project::EffectLayerKind;
+    const auto& texture = manifest.assets[2];
+    const auto& meshAsset = manifest.assets[3];
+    CHECK(project::isImportedEffectReferenceCompatible(Kind::Particles, texture));
+    CHECK(project::isImportedEffectReferenceCompatible(Kind::Trail, texture));
+    CHECK(project::isImportedEffectReferenceCompatible(Kind::Decal, texture));
+    CHECK(!project::isImportedEffectReferenceCompatible(Kind::Light, texture));
+    CHECK(!project::isImportedEffectReferenceCompatible(Kind::Mesh, texture));
+    CHECK(project::isImportedEffectReferenceCompatible(Kind::Mesh, meshAsset));
+    CHECK(!project::isImportedEffectReferenceCompatible(Kind::Particles, meshAsset));
+    CHECK(!project::isImportedEffectReferenceCompatible(Kind::Particles, manifest.assets[4]));
+    CHECK(!call("effect_patch_layer", R"({"layer":"particles","changes":{"asset":"model","size":2}})") &&
+          *draft.definition() == initial && !draft.dirty());
+    CHECK(!call("effect_patch_layer", R"({"layer":"particles","changes":{"asset":"data"}})"));
+    CHECK(!call("effect_patch_layer", R"({"layer":"particles","changes":{"asset":"other"}})"));
+    CHECK(call("effect_patch_layer", R"({"layer":"particles","changes":{"asset":"tex"}})") &&
+          draft.definition()->layers[0].assetId == "tex");
+    const auto textured = *draft.definition();
+    CHECK(call("effect_undo") && *draft.definition() == initial);
+    CHECK(!call("effect_patch_layer", R"({"layer":"particles","changes":{"asset":"model"}})") &&
+          *draft.definition() == initial);
+    CHECK(call("effect_redo") && *draft.definition() == textured);
+    CHECK(call("effect_patch_layer", R"({"layer":"particles","changes":{"asset":"tex"}})") &&
+          *draft.definition() == textured);
+    CHECK(call("effect_patch_layer", R"({"layer":"particles","changes":{"asset":null}})") &&
+          *draft.definition() == initial);
+    project::EffectDefinition onDiskReference;
+    CHECK(project::loadEffectDefinition(root, manifest, "spark", onDiskReference, error) &&
+          onDiskReference == initial);
+    CHECK(call("effect_replace", R"({"definition":{"formatVersion":1,"name":"Mesh","duration":1,"layers":[{"id":"model","kind":"mesh","start":0,"end":1,"asset":"model"}]}})"));
+    const auto meshDraft = *draft.definition();
+    CHECK(!call("effect_patch_layer", R"({"layer":"model","changes":{"asset":null}})") &&
+          *draft.definition() == meshDraft);
+    CHECK(!call("effect_patch_layer", R"({"layer":"model","changes":{"asset":"tex"}})") &&
+          *draft.definition() == meshDraft);
+    CHECK(call("effect_close", R"({"discard":true})") && call("effect_open", R"({"asset":"spark"})"));
     // Timeline authoring never rescales/clips existing layers. Use a second
     // asset for the saved roundtrip so the rest of the draft tests are independent.
     CHECK(call("effect_open", R"({"asset":"other"})"));
