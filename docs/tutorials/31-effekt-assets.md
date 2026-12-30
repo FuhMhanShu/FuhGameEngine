@@ -237,6 +237,22 @@ Referenz; Undo/Redo und explizites Speichern bleiben wie bisher.
 
 Die Prüfung bedeutet noch keinen erfolgreichen Import: Dateityp,
 Quellpfad, Cache-Frische und begrenzte dekodierte Daten werden weiterhin
-durch die bestehende Asset-Pipeline geprüft. Die grafische Auswahl
-registrierter IDs folgt separat. Die Renderpfade ändern sich hier nicht;
-die obigen unveränderten Originalbilder zeigen die bisherige Darstellung.
+durch die bestehende Asset-Pipeline geprüft. Die Renderpfade ändern sich hier nicht.
+
+### Ein Asset grafisch auswählen
+
+1. Öffne unter **Effekte** das Rezept und wähle eine Partikel-, Trail- oder
+   Mesh-Schicht. Klicke **Asset wählen**.
+2. Die Liste zeigt nur registrierte IDs des passenden Quelltyps: Texturen
+   für Partikel und Ribbons, glTF/GLB für Meshes. Der aktuelle Wert steht
+   über der Liste. Wähle eine ID und klicke **Asset übernehmen**.
+3. **Ohne Asset** entfernt eine optionale Textur, nicht die Datei. Bei Meshes
+   ist die Referenz Pflicht. **Effekt zurück** und **Effekt wiederholen**
+   arbeiten wie bei allen anderen Rezeptänderungen.
+4. Speichere ausdrücklich mit **Effekt speichern**. Der Importcache wird
+   nicht aktualisiert; für die Darstellung muss er passend vorbereitet sein.
+   Die Rezeptdatei bleibt bis zum Speichern unverändert; Quellen und Cache bleiben lesend.
+
+Diese Seite ist eine Routine-Erweiterung des vorhandenen Rezepteditors und
+Quelltypfilters; keine neue Render- oder Importmethode, keine neuen
+Abhängigkeiten oder externen Inhalte.
