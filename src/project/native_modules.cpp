@@ -62,6 +62,8 @@ bool appendWorldQueries(const NativeModule& module, std::vector<NativeWorldQuery
         const auto& d = query.descriptor;
         if (d.nameSpace != module.id || !validFactDescriptor(d) || !query.reader)
             return detail::fail(error, "Invalid or foreign world query in native module " + module.id);
+        if (d.scope == FactScopeKind::DynamicEntity && !module.dynamicEntityResolver)
+            return detail::fail(error, "Dynamic entity query requires an owned resolver: " + module.id);
         if (output.size() >= maxNativeWorldQueries)
             return detail::fail(error, "Native world query limit exceeded");
         if (std::any_of(output.begin(), output.end(), [&](const auto& old) {
@@ -125,6 +127,7 @@ bool NativeModuleCatalog::activate(const Manifest& manifest, ComponentSchemas& s
         if (!appendModule(module->second, candidateSchemas, *candidate.schedule_, error) ||
             !appendWorldQueries(module->second, candidate.worldQueries_, error)) return false;
         candidate.ids_.push_back(id);
+        if (module->second.dynamicEntityResolver) candidate.dynamicEntityResolvers_[id] = module->second.dynamicEntityResolver;
         candidate.questObjectiveReaders_.insert(module->second.questObjectiveReaders.begin(), module->second.questObjectiveReaders.end());
         if (module->second.state.save && module->second.state.load) candidate.states_[id] = module->second.state;
         candidate.openDoors_ = candidate.openDoors_ || module->second.openDoors;
@@ -280,6 +283,29 @@ bool NativeModuleRun::load(entity::Registry& registry, const NativeStates& state
         }
     }
     return true;
+}
+
+NativeDynamicEntityResolution NativeModuleRun::resolveDynamicEntity(const entity::Registry& registry,
+    const FactScope& scope) const {
+    if (scope.kind != FactScopeKind::DynamicEntity || !validFactAddress({"ecs", "exists", scope, "self"}))
+        return {FactStatus::InvalidAddress, std::nullopt};
+    const auto owner = dynamicEntityResolvers_.find(scope.owner);
+    if (owner == dynamicEntityResolvers_.end()) return {};
+    try {
+        const auto result = owner->second(registry, scope);
+        if (result.status == FactStatus::Value) {
+            if (!result.handle || result.handle->index == entity::Entity::invalidIndex || result.handle->generation == 0)
+                return {FactStatus::ProviderError, std::nullopt};
+            if (!registry.alive(*result.handle)) return {FactStatus::Destroyed, std::nullopt};
+            return result;
+        }
+        if (!result.handle && (result.status == FactStatus::Unknown || result.status == FactStatus::Unloaded ||
+            result.status == FactStatus::Destroyed || result.status == FactStatus::Unavailable ||
+            result.status == FactStatus::ProviderError)) return result;
+    } catch (...) {
+        // A trusted owner can fail; do not interpret a failure as absence.
+    }
+    return {FactStatus::ProviderError, std::nullopt};
 }
 
 bool NativeModuleRun::questObjective(const NativeQuestObjectiveContext& context, std::optional<bool>& result, std::string& error) const {

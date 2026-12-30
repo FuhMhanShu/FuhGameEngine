@@ -110,8 +110,20 @@ struct NativeWorldQuery {
     FactDescriptor descriptor;
     NativeFactReader reader;
 };
-/// Seven legacy contracts and one ECS presence contract are reserved.
-inline constexpr std::size_t maxNativeWorldQueries = maxWorldFactProviders - 8;
+/// The owner resolves only its own stable, non-reused incarnation IDs, not
+/// prefab IDs or reusable spawn names. Keep the identity/retirement record in
+/// existing module state and restore it via NativeState; never serialize a handle.
+/// Only the current registry is readable. Value requires a live handle; missing
+/// statuses must not carry one. The host checks generations before calling readers.
+struct NativeDynamicEntityResolution {
+    FactStatus status = FactStatus::Unknown;
+    std::optional<entity::Entity> handle;
+};
+using NativeDynamicEntityResolver = std::function<NativeDynamicEntityResolution(
+    const entity::Registry&, const FactScope&)>;
+
+/// Seven legacy contracts and two ECS presence contracts are reserved.
+inline constexpr std::size_t maxNativeWorldQueries = maxWorldFactProviders - 9;
 
 struct NativeModule {
     std::string id; ///< Stable manifest ID, beginning with "native.".
@@ -131,6 +143,8 @@ struct NativeModule {
     std::map<std::string, NativeQuestObjectiveReader> questObjectiveReaders{};
     /// Namespace must equal this module ID; readers are copied per activation.
     std::vector<NativeWorldQuery> worldQueries{};
+    /// Optional read-only resolver for this module's own dynamic entities.
+    NativeDynamicEntityResolver dynamicEntityResolver{};
 };
 
 /// Native modules are an explicit opt-in. Non-native manifest module IDs remain
@@ -160,6 +174,9 @@ public:
     /// On callback failure the host must stop the run; ticks are not rollbackable.
     bool step(entity::Registry& registry, double seconds, std::string& error);
     const std::vector<NativeWorldQuery>& worldQueries() const noexcept { return worldQueries_; }
+    /// Called only for a materialized active level by the host. Unknown owners,
+    /// malformed results, exceptions and stale handles never reach a fact reader.
+    NativeDynamicEntityResolution resolveDynamicEntity(const entity::Registry& registry, const FactScope& scope) const;
     bool hasQuestObjectiveReaders() const noexcept { return !questObjectiveReaders_.empty(); }
     /// No reader: return nullopt, retaining the explicit host-signal path.
     bool questObjective(const NativeQuestObjectiveContext& context, std::optional<bool>& result, std::string& error) const;
@@ -178,6 +195,7 @@ private:
     QuestNodeRegistry questNodes_;
     std::map<std::string, NativeQuestObjectiveReader> questObjectiveReaders_;
     std::vector<NativeWorldQuery> worldQueries_;
+    std::map<std::string, NativeDynamicEntityResolver> dynamicEntityResolvers_;
     bool openDoors_ = false;
 };
 

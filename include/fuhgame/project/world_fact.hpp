@@ -13,12 +13,13 @@ namespace fuhgame::project {
 
 /// Scopes never implicitly fall back to another scope. Entity addresses carry
 /// the stable level, placement and prefab entity IDs, not an ECS handle.
-enum class FactScopeKind { Game, Level, Region, Faction, Quest, Instance, Entity };
+enum class FactScopeKind { Game, Level, Region, Faction, Quest, Instance, Entity, DynamicEntity };
 struct FactScope {
     FactScopeKind kind = FactScopeKind::Game;
     std::string id;        ///< empty for Game; stable scope ID otherwise
-    std::string level;     ///< Entity only: owning level ID
+    std::string level;     ///< Entity/DynamicEntity: owning level ID
     std::string placement; ///< Entity only: owning placement ID
+    std::string owner{};   ///< DynamicEntity only: exact native module ID; id is an incarnation ID
 };
 
 /// Namespace + query select a registered typed contract; subject selects the
@@ -52,7 +53,7 @@ struct FactDescriptor {
     FactScopeKind scope = FactScopeKind::Game;
     QuestValueKind type = project::QuestValueKind::String;
 };
-inline constexpr std::size_t maxWorldFactProviders = 256;
+inline constexpr std::size_t maxWorldFactProviders = 257;
 /// Validate descriptor metadata without activating or executing a provider.
 bool validFactDescriptor(const FactDescriptor& descriptor) noexcept;
 

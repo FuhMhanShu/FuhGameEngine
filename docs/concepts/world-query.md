@@ -32,7 +32,7 @@ Eine AssetId ist nur bei vorhandenem Manifest-ID-Katalog und
 erfolgreicher Auflösung gültig. Keine implizite Typumwandlung.
 `describe()`/`descriptors()` liefern stabile Metadaten ohne
 Provider-Aufruf; die Reihenfolge ist lexikografisch nach Schlüssel.
-Maximal 256 Deskriptoren je Registry, doppelte Schlüssel werden
+Maximal 257 Deskriptoren je Registry, doppelte Schlüssel werden
 abgewiesen; gleich benannte Queries in anderen Scopes sind unabhängig.
 
 | Ergebnis | Bedeutung |
@@ -172,7 +172,7 @@ Der Descriptor-Namespace muss **exakt der eigenen Modul-ID** entsprechen,
 nicht nur deren Präfix. Ein Query-Schlüssel besteht aus Namespace,
 Query-ID und Scope-Typ; doppelte Schlüssel, ungültige Beschreibungen,
 leere Reader oder eine Überschreitung der 248 Native-Deskriptoren
-(8 Plätze für Built-ins reserviert) werden atomar abgelehnt.
+(9 Plätze für Built-ins reserviert seit B.2b) werden atomar abgelehnt.
 `NativeModuleCatalog::worldQueryDescriptors` liefert die Metadaten
 der vom Manifest ausgewählten Module ohne Reader-Aufruf. Die Aktivierung
 kopiert die Reader in den isolierten NativeModuleRun; Fehler belassen
@@ -224,14 +224,82 @@ Callback-Referenzen über den Levelwechsel hinaus speichern.
 
 B.2a integriert den Zugriff für bereits registrierte native
 Quest-Objectives; die freie Condition-Auswertung folgt QE-04.
-Dynamisch erzeugte, nicht platzierte Native-Entity-Owner und konkrete
-Abnahme im Vogtland-Spiel/FuhTowerDefense bleiben B.2b; beide externen
-Repos wurden in diesem PR nicht geändert. Browser-/WASM-Gesamtbuild
+Native-Entity-Owner folgen in B.2b. Browser-/WASM-Gesamtbuild
 und Save-Datei-Integration sind nicht Teil dieses Schritts.
+
+## QE-03B.2b.1: dynamische modul-eigene Entitäten
+
+`FactScopeKind::DynamicEntity` trennt individuelle Inkarnationen von
+authored Placements. Die Adresse verlangt `scope.id` (stabile
+Inkarnations-ID), `scope.level` (Level-ID), ein leeres
+`scope.placement` und `scope.owner` (exakte native Modul-ID).
+Die alten Scope-Typen akzeptieren kein Owner-Feld; vorhandene Adressen
+bleiben gültig. Eine Query im Modul-Namespace darf nur dynamische
+Entitäten desselben Owners lesen. `ecs.exists` (DynamicEntity, Subject
+`self`, Boolean) kann jeden ausgewählten Owner abfragen. Die
+Registry-Grenze steigt um einen reservierten Built-in-Platz auf 257;
+die bisherige Kapazität von 248 Native-Queries bleibt erhalten.
+
+Ein ausgewähltes Modul kann `NativeModule::dynamicEntityResolver`
+registrieren. Dynamische Deskriptoren erfordern diese Strategy.
+Der Resolver bekommt nur die const Registry und die vollständige
+stabile Adresse; er muss seine eigenen ECS-Daten lesen, nicht fremde
+Objekte beanspruchen. Er wird pro Abfrage aufgerufen (kein Handle-Cache).
+Mit `Value` gibt er einen transienten Handle zurück, andernfalls
+einen Status ohne Handle. Unbekannte IDs/Owner: Unknown; explizit
+in den Owner-Daten vermerkte Retirement-ID: Destroyed; bekannte,
+nicht lesbare Daten: Unavailable. Die Engine prüft Generation und
+Sentinel und isoliert Exceptions oder ungültige Ergebnispaare.
+Fremde/ungültige Adressen und entladene Level rufen den fachlichen
+Reader nicht auf. Die Root-Generation schützt auch dynamische Views.
+
+Beispiel für einen Zugriff, nachdem ein Modul die ID vergeben und
+seinen Resolver registriert hat:
+
+```cpp
+using namespace fuhgame::project;
+const FactAddress address{"ecs", "exists",
+    {FactScopeKind::DynamicEntity, "incarnation-42", "town", {}, "native.example"}, "self"};
+const auto result = context.fact(address); // im NativeQuestObjectiveContext
+```
+
+Der Owner muss IDs eindeutig und **nicht wiederverwendbar** vergeben,
+auch nach Levelwechsel und Save/Reload, solange eine Quest darauf
+verweisen kann. Die Engine erzwingt die Generation eines zurückgegebenen
+Handles, aber nicht die fachliche Ehrlichkeit der ID-Zuordnung.
+Ein Zähler oder ein äquivalenter dauerhafter Mechanismus und erforderliche
+Retirement-Einträge gehören in die bestehenden Owner-Daten und dessen
+`NativeState` (keine ECS-Handles serialisieren). Beim Restore rekonstruiert
+der Owner nur Zuordnungen zu tatsächlich wiederhergestellten Inkarnationen.
+Eine neue Entität mit demselben Namen darf niemals die alte ID erhalten.
+Die Engine fügt keine zweite Spawn-Tabelle oder neue Save-Datei hinzu.
+QE-10 muss die Quest-Persistenz gemeinsam mit dem Owner-Vertrag abnehmen.
+
+### Referenzspiel-Abgleich
+
+Das [Vogtland-Action-RPG mit Tower Defense](https://github.com/FuhMhanShu/FuhTowerDefense)
+wird laut README im Repository FuhTowerDefense weiterentwickelt;
+`main.cpp` registriert `native.tower-defense` und
+`towerdefense::nativeState()` (`state.hpp`). In `waves.hpp`
+erzeugt das Modul `runtime::SpawnRequest` über `spawnOf`, die
+NPCs selbst werden vom Engine-Host verwaltet. Der aktuelle
+`SpawnRequest::id`-Vertrag in `runtime/spawn.hpp` garantiert
+Eindeutigkeit nur unter gleichzeitig vorhandenen NPCs; er ist daher
+**keine** dauerhafte Inkarnations-ID. Eine Referenzspiel-Anbindung
+darf weder einen Request-Handle noch diesen Namen als dynamische
+Quest-Identität ausgeben.
+
+B.2b.1 schafft die Schnittstelle für wirklich modul-eigene ECS-Entitäten;
+der nächste Teilschritt B.2b.2 muss die vorhandene Host-Spawn-/Despawn-
+Verwaltung um einen stabilen, generationengeprüften Owner-Vertrag
+ergänzen und anschließend die tatsächliche Referenzspiel-Abnahme
+mit Spawn, Despawn, erneuter Namensvergabe, Levelwechsel und später
+Save/Restore durchführen. Kein spielbezogener Code in der Engine.
+Die Spielquellen wurden für diese Bestandsprüfung gelesen, nicht geändert.
 
 ## Weitere Lieferungen
 
-- **QE-03B.2b:** dynamische Entity-Owner und konkrete Referenzspiel-Abnahme.
+- **QE-03B.2b.2:** Host-eigene Spawn-Identitäten und konkrete Referenzspiel-Abnahme.
   Kein Schreibzugriff auf fremde Owner.
 - **QE-03C:** begrenzte Beobachtung konkreter Query-Abhängigkeiten
   und geordnete Änderungsnotifikation nach Fixed-Tick-Owner-Updates,
@@ -260,4 +328,6 @@ Screenshots für diesen Headless-Vertrag erforderlich.
 B.2a erweitert `project_native_modules`: Manifest-Auswahl, Namespace-/Scope-/Typprüfung,
 doppelte/überzählige Registrierungen, atomare Aktivierung, echter ECS-Zugriff,
 Unloaded/Destroyed ohne Reader-Aufruf und ein native Objective über dieselbe
-lazy Host-Brücke. Desktop-Host-Build und Plattform-CI stehen aus.
+lazy Host-Brücke. B.2b.1 prüft zusätzlich dynamische Owner-Auswahl, fehlende Resolver,
+malformierte Adressen, Status-/Exception-Vertrag, echte Indexwiederverwendung,
+Retirement und Root-Unload/Rematerialisierung. Desktop-Host-Build und Plattform-CI stehen aus.
