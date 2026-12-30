@@ -1,5 +1,6 @@
 #include <fuhgame/project/field_mesh.hpp>
 #include <fuhgame/project/level_scene.hpp>
+#include <fuhgame/runtime/level_entity_query.hpp>
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgame/project/game_components.hpp>
 #include <fuhglgraphics/procedural/foliage.hpp>
@@ -225,6 +226,13 @@ int main() {
     if (!check(instantiate(hybrid) && instance.placements.size() == 3 && registry.size() == 11 &&
                graph.childCount() == 2, "Hybrid scene materialization", error)) return 1;
     const auto firstRoot = instance.root;
+    // Query through the actual materialized LevelInstance identity map.
+    const auto resolver = runtime::levelEntityResolver(registry, instance, hybrid.id, {hybrid.id, "empty"}, error);
+    runtime::WorldQueries resolvedQueries;
+    if (!check(resolver && resolver->addPresence(resolvedQueries, error), "Register entity world view", error)) return 1;
+    const runtime::FactAddress reference{"ecs", "exists", {runtime::FactScopeKind::Entity, "root", hybrid.id, "generated-1"}, "self"};
+    if (!check(resolvedQueries.read(reference).status == runtime::FactStatus::Value &&
+               resolvedQueries.read(reference).value.boolean, "Resolve materialized prefab member", error)) return 1;
     const auto& item = instance.placements.at("generated-1");
     auto* anchor = registry.get<entity::SceneBinding>(item.anchor)->node();
     auto* prefabRoot = registry.get<entity::SceneBinding>(item.entities.at("root"))->node();
@@ -243,6 +251,8 @@ int main() {
                graph.childCount() == 2, "Missing prefab preflight", error)) return 1;
     if (!check(registry.destroy(instance.root) && bindings.synchronize() && registry.size() == 1 &&
                graph.childCount() == 1 && registry.alive(survivorId), "Unload through root binding", error)) return 1;
+    if (!check(resolvedQueries.read(reference).status == runtime::FactStatus::Unloaded,
+               "Old entity view retires on root unload", error)) return 1;
     LevelDocument empty;
     empty.id = "empty";
     if (!check(instantiate(empty) && instance.placements.empty() && registry.size() == 2 &&

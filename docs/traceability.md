@@ -365,3 +365,21 @@ Prüfbedarf QE-03A (30.12.2026): Standard-Registry/Strategy und lesender
 Adapter über bestehende Datenbesitzer und Wertvalidierung; Routineintegration
 ohne neues technisches Verfahren, fremden Code, Assets oder Abhängigkeiten.
 Keine gesonderte Patentrecherche oder kommerzielle Freigabe.
+
+
+QE-03A CI: PR #254 gemergt; Run 52756253165 Linux x64/ARM und Windows
+erfolgreich, macOS abgebrochen (kein nachgewiesener Testfehler), Main-CI ausstehend.
+
+QE-03B.1: `EntityFactResolver`, `levelEntityResolver`, `ecs.exists` und
+typisierte lesende ECS-Callbacks; bestehende LevelInstance/PrefabInstance-
+Zuordnung und Registry-Generationen bleiben maßgeblich. `gameplay_entity_world_query`
+prüft reale Zerstörung, Indexwiederverwendung, Unload/Rematerialisierung,
+Scope-Isolation, fehlerhafte Lookups und live gelesene Komponenten.
+`project_level` ergänzt echte Hybrid-Level-Materialisierung/Root-Unload.
+NativeModuleCatalog, Host-Integration und Referenzspiele folgen QE-03B.2.
+Lokaler GL-freier C++17-Test mit -Wall/-Wextra/-Wpedantic/-Werror erfolgreich;
+vollständiger Build/Level-Integrationstest und Plattform-CI ausstehend.
+
+Prüfbedarf QE-03B.1 (30.12.2026): Standard-Adapter/Resolver auf der vorhandenen
+Registry- und Prefab-Identität; keine neue Technik, Fremdcode, Assets oder
+Abhängigkeiten. Keine gesonderte Patentrecherche oder kommerzielle Freigabe.
