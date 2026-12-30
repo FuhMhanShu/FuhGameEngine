@@ -439,3 +439,26 @@ Referenzspiel-Integration nach Engine-Update B.2b.3, keine Spielrepo-Änderung.
 Prüfbedarf (30.12.2026): Standard-Monotoniezähler, bestehender read-only
 Registry/Adapter und NPC-Owner; Routineintegration ohne neue Technik,
 Fremdcode, Assets oder Abhängigkeiten, keine kommerzielle Freigabe.
+
+
+QE-03B.2b.2 CI: PR #258 gemergt; Run 52783554584 erfolgreich.
+B.2b.3: Referenzgraph und Spiel-Objective auf FuhTowerDefense-Branch
+`feature/qe-03b2b3-vogtland-quest-reference` vorbereitet;
+Graph/Objective lokal geprüft, echte Spawn-Integrationstest-Ausführung offen.
+Separates Engine-Pin-Update gemäß ADR-004: FuhTowerDefense PR #133;
+Spiel-CI und Referenzspiel-Abnahme noch nicht abgeschlossen.
+
+QE-03C.1: `WorldFactObserver` und `WorldFactChange` mit expliziter,
+begrenzter Dependency-Menge, deterministischer Reihenfolge, einmaligem
+Read pro Adresse/Tick, kanonischen skalaren Snapshots und Statuswechseln.
+`gameplay_world_fact_observer` prüft den vollständigen Scope-Schlüssel,
+Deduplizierung, atomare Grenzen, echte GameLogic-Owner-/Levelwechsel,
+Provider-Diagnosen und unabhängige Run-Observer. Lokaler GL-freier C++17-Test
+mit echten Engine-Quellen erfolgreich; neue Quellen -Wall/-Wextra/-Wpedantic/-Werror,
+bestehende game_logic.cpp-Aggregatwarnung beim Gesamtlink nicht als Fehler behandelt.
+Host-Wiring C.2 und
+narrativer Owner C.3 offen. Plattform-CI ausstehend.
+
+Prüfbedarf QE-03C.1 (30.12.2026): Standard-Observer/Strategy und existierender
+lesender Registry-Vertrag, keine neue Technik, Fremdcode, Assets oder
+Abhängigkeiten. Keine gesonderte Patentrecherche oder kommerzielle Freigabe.

@@ -362,18 +362,92 @@ Host-IDs. Ein konkretes Quest-Beispiel und CI-Abnahme im Spielrepo
 folgen nach Übernahme der Engine-Version. Die Spielquellen wurden
 nicht geändert.
 
+## QE-03C.1: begrenzte Beobachtung konkreter Fakten
+
+`runtime/world_fact_observer.hpp` stellt eine eigenständige,
+GL-freie Observer-Strategy auf dem bestehenden read-only
+`FactReader` zur Verfügung. Sie hält nur die zuletzt beobachteten
+Status und skalaren Werte konkreter Abhängigkeiten, nicht den
+Spielzustand. Die Datenbesitzer bleiben unverändert.
+
+- Ein Run-Owner setzt die **Vereinigung der benötigten exakten
+  Adressen** über `setDependencies`. Keine Wildcards, globale
+  Suche oder Implizit-Abonnements. Maximal 256 Eingabeadressen;
+  Dubletten werden strukturell dedupliziert.
+- Der Schlüssel enthält Namespace, Query, Scope-Typ, ID, Level,
+  Placement, Owner und Subject. Unterschiedliche Owner oder
+  Inkarnationen werden nicht zusammengefasst.
+- Registrieren und Ersetzen lesen keine Provider. Ungültige Adressen
+  oder Überschreitung der Grenze lassen die vorige Menge unverändert.
+  Beibehaltene Abhängigkeiten behalten ihren Baseline-Wert; neue
+  oder nach Entfernen wieder hinzugefügte starten ohne Baseline.
+- Ein Host ruft `sample(tick, reader, changes, error)` erst nach
+  den Owner-Updates einer konsistenten Tick-Grenze auf. Jeder
+  eindeutige Schlüssel wird genau einmal und in lexikografischer
+  Strukturreihenfolge gelesen. Der erste Sample legt nur die Baseline
+  fest; danach erzeugen Wert- oder Statusänderungen je einen
+  `WorldFactChange` mit Tick, Adresse, vorher/nachher.
+- Zwischenzustände innerhalb des Ticks werden bewusst zusammengefasst.
+  Es handelt sich nicht um ein Protokoll sämtlicher Schreiboperationen.
+  Exakte skalare Vergleiche (kein Epsilon; +0 und -0 sind gleich).
+  Fehlende Werte sind getrennte Status, nie False/Null/0. Auch
+  Übergänge zu/von ProviderError sind diagnostisch sichtbar;
+  Exceptions und ungültige Roh-Ergebnisse werden entsprechend
+  normalisiert. Der Observer übernimmt nur kanonische Skalardaten.
+- Ticknummern müssen strikt steigen und ungleich null sein.
+  Bei Pause/Levelumbau keinen Sample aufrufen; Lücken sind zulässig.
+  Eine fehlende Reader-Funktion bei vorhandenen Abhängigkeiten
+  oder eine ungültige Ticknummer lehnt den Sample atomar ab.
+  Ein erfolgreicher Sample ersetzt das Ausgabebatch, auch wenn
+  keine Änderung vorliegt. Es gibt keine wachsende Eventqueue.
+- Der Reader wird nur während des Samples geliehen, keine
+  mutierenden oder reentranten Callbacks. Verbraucher können
+  anschließend dasselbe unveränderliche Batch auswerten.
+  `reset()` löscht alle Abhängigkeiten, Baselines und Ticknummer
+  an einer expliziten Run-Grenze.
+
+```cpp
+#include <fuhgame/runtime/world_fact_observer.hpp>
+using namespace fuhgame::runtime;
+
+WorldFactObserver observations; // Eigentümer: ein Spiel-Run
+std::string error;
+std::vector<WorldFactChange> changes;
+
+// Explizite Abhängigkeiten, z. B. aus späteren Conditions/Global Rules.
+const FactAddress gold{"legacy", "variable", {}, "gold"};
+const FactAddress gate{"native.example", "open", {}, "gate"};
+if (observations.setDependencies({gold, gate}, error)) {
+    // queries: bereits aufgebauter, read-only View der konsistenten Welt.
+    if (observations.sample(fixedTickNumber,
+        [&](const FactAddress& address) { return queries.read(address); },
+        changes, error)) {
+        // Erst nach erfolgreichem Sample das geordnete Batch auswerten.
+        // Noch keine automatische Action- oder Event-Ausführung.
+    }
+}
+```
+
+Der Vertrag benötigt keine Grafikbibliothek zur Laufzeit, keine
+neue Save-Datei, kein Signal-Abonnement an fremden ECS-Komponenten
+und keine globale Eventqueue. Die explizite Beschränkung auf wenige
+Hundert Abhängigkeiten schützt auch ältere Hardware. C.1 liefert
+den getesteten Kern; C.2 bindet ihn an die gemeinsamen Player-/
+PlaySession-Ticks und die Abhängigkeitsverwaltung an. C.3 behandelt
+die narrativen Fakten als eigenen Owner. QE-04/06 nutzen später
+die generischen Batches für Conditions/Events, QE-10 für Persistenz.
+
 ## Weitere Lieferungen
 
 - **QE-03B.2b.3:** Referenzspiel-Abnahme mit konkretem Quest-Beispiel nach Engine-Update.
-- **QE-03C:** begrenzte Beobachtung konkreter Query-Abhängigkeiten
-  und geordnete Änderungsnotifikation nach Fixed-Tick-Owner-Updates,
-  narrative Fakten als eigener Eigentümer mit Save-Vertrag (QE-10).
+- **QE-03C.2:** Host-Wiring und gemeinsame Abhängigkeitsverwaltung an Fixed-Tick-Grenzen.
+- **QE-03C.3:** narrative Fakten als eigener Owner mit Save-Vertrag (QE-10).
 - **QE-04:** reine, typisierte Conditions und Composite AND/OR/NOT
   auf dem eindeutigen Query-Ergebnis; Actions/Event-Dispatcher QE-05/06.
 
 ## Tests
 
-`ctest --test-dir build -C Release -R 'gameplay_world_query|gameplay_entity_world_query|project_level|project_native_modules|runtime_npc_spawn|editor_module_scene' --output-on-failure`
+`ctest --test-dir build -C Release -R 'gameplay_world_query|gameplay_world_fact_observer|gameplay_entity_world_query|project_level|project_native_modules|runtime_npc_spawn|editor_module_scene' --output-on-failure`
 
 CTest verwendet die echte `GameLogic`, zwei unabhängige Provider,
 Asset-Kataloge, typ-/scope-/limitvalidierte Deskriptoren, den
@@ -401,3 +475,8 @@ B.2b.2: `runtime_npc_spawn_identity` testet Epochen/Serien, kanonische IDs,
 Quest-Bridge, Gesundheit/Niederlage/Despawn, Slot-/Namensrecycling und
 Level-Neumaterialisierung. `editor_module_scene` prüft die Identität
 nach echtem SpawnRequest und Despawn. Plattform-CI ausstehend.
+
+C.1: `gameplay_world_fact_observer` prüft deduplizierte vollständige Schlüssel,
+atomare Abhängigkeits-/Tick-Validierung, einzelne Samples, stabile Reihenfolge,
+Wert-/Statuswechsel, Provider-Fehler, unabhängige Beobachter und echten
+GameLogic-Levelwechsel. Kein automatischer Tick-Aufruf in diesem Teilschritt.

@@ -178,3 +178,11 @@ QE-03B.2b.2: Host-NPCs in `NpcAgents` erhalten eine run-lokale Inkarnations-ID.
 `SpawnedNpc`. Keine Wiederverwendung bei Slot-/Namensrecycling oder Levelwechsel.
 SDK-Hosts reichen eine gemeinsame `NpcSpawnEpochs`-Quelle für alle Level-Builds
 weiter; Quest-Persistenz folgt QE-10. [Vertrag](world-query.md#qe-03b2b2-host-eigene-npc-inkarnationen).
+
+
+QE-03C.1: `runtime::WorldFactObserver` beobachtet maximal 256 explizite
+Fact-Adressen, dedupliziert vollständige Scope-Tupel und liefert einen
+geordneten `WorldFactChange`-Batch mit Tick, vorherigem und aktuellem
+Wert/Status. Keine implizite Mutation, kein Callback-Dispatch, keine zweite
+World-State-Datenbank. Host-Wiring und gemeinsame Abhängigkeiten folgen C.2.
+[Vertrag](world-query.md#qe-03c1-begrenzte-beobachtung-konkreter-fakten).
