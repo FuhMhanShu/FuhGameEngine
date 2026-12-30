@@ -7,10 +7,14 @@
 namespace fuhgame::runtime {
 
 bool QuestHost::configure(const project::QuestCatalog& catalog, const project::Manifest& manifest, std::string& error,
-                          const project::QuestNodeRegistry& registry) {
+                          const project::QuestNodeRegistry& registry,
+                          const std::vector<project::NarrativeFactDefinition>& narrativeDefinitions) {
     std::set<std::string> assetIds;
     for (const auto& asset : manifest.assets) assetIds.insert(asset.id);
-    if (!runtime_.configure(catalog, error, std::move(assetIds), registry)) return false;
+    NarrativeFacts candidate;
+    if (!candidate.configure(narrativeDefinitions, assetIds, error) ||
+        !runtime_.configure(catalog, error, std::move(assetIds), registry)) return false;
+    narrative_ = std::move(candidate);
     enabled_ = !catalog.empty();
     observer_.reset();
     dependencies_.clear();
@@ -21,8 +25,15 @@ bool QuestHost::configure(const project::QuestCatalog& catalog, const project::M
 
 void QuestHost::resetRun() noexcept {
     runtime_.resetRun();
+    narrative_.resetRun();
     pending_.clear();
     resetFactObservations();
+}
+
+bool QuestHost::restoreNarrativeFacts(const fuhglgraphics::io::Json& snapshot, std::string& error) {
+    if (!narrative_.restore(snapshot, error)) return false;
+    resetFactObservations();
+    return true;
 }
 
 bool QuestHost::start(const std::string& graphId, const QuestBindings& bindings, std::uint64_t& id, std::string& error) {

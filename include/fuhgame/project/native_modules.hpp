@@ -124,8 +124,8 @@ struct NativeDynamicEntityResolution {
 using NativeDynamicEntityResolver = std::function<NativeDynamicEntityResolution(
     const entity::Registry&, const FactScope&)>;
 
-/// Seven legacy, two ECS presence and four host NPC contracts are reserved.
-inline constexpr std::size_t maxNativeWorldQueries = maxWorldFactProviders - 13;
+/// Reserve seven legacy, two ECS presence, four host NPC and 35 narrative contracts.
+inline constexpr std::size_t maxNativeWorldQueries = maxWorldFactProviders - 13 - maxNarrativeWorldQueries;
 
 struct NativeModule {
     std::string id; ///< Stable manifest ID, beginning with "native.".
@@ -149,6 +149,8 @@ struct NativeModule {
     NativeDynamicEntityResolver dynamicEntityResolver{};
     /// Exact read-only dependencies, including facts owned by other providers.
     std::vector<FactAddress> worldFactDependencies{};
+    /// Static narrative schema, selected by manifest. No callback or mutation.
+    std::vector<NarrativeFactDefinition> narrativeFacts{};
 };
 
 /// Native modules are an explicit opt-in. Non-native manifest module IDs remain
@@ -229,6 +231,9 @@ public:
     bool worldQueryDescriptors(const Manifest& manifest, std::vector<FactDescriptor>& output, std::string& error) const;
     /// Selected exact dependencies, deduplicated and bounded; no callbacks.
     bool worldFactDependencies(const Manifest& manifest, std::vector<FactAddress>& output, std::string& error) const;
+    /// Compose selected narrative declarations, validating exact addresses,
+    /// defaults, manifest assets and collisions before replacing output.
+    bool narrativeFacts(const Manifest& manifest, std::vector<NarrativeFactDefinition>& output, std::string& error) const;
     /// Meshes of the modules the manifest selects, in manifest order. Names must be
     /// stable IDs, unique across modules; every mesh needs at least one frame.
     bool models(const Manifest& manifest, std::vector<ModelMesh>& output, std::string& error) const;

@@ -32,7 +32,7 @@ Eine AssetId ist nur bei vorhandenem Manifest-ID-Katalog und
 erfolgreicher Auflösung gültig. Keine implizite Typumwandlung.
 `describe()`/`descriptors()` liefern stabile Metadaten ohne
 Provider-Aufruf; die Reihenfolge ist lexikografisch nach Schlüssel.
-Maximal 261 Deskriptoren je Registry, doppelte Schlüssel werden
+Maximal 296 Deskriptoren je Registry (248 native, 13 bisherige Built-ins, bis zu 35 narrative), doppelte Schlüssel werden
 abgewiesen; gleich benannte Queries in anderen Scopes sind unabhängig.
 
 | Ergebnis | Bedeutung |
@@ -491,17 +491,114 @@ Dependency-Ableitung aus Bedingungen und die Ausführung von Konsequenzen
 folgen QE-04/05/06. Browser-spezifische Host-Integration bleibt Teil
 der bestehenden Browser-Quest-Roadmap; der Kern ist GL-frei.
 
+## QE-03C.3: narrativer Weltzustand
+
+`runtime::NarrativeFacts` ist der einzige neue Datenbesitzer. Er gehört
+zum bestehenden `QuestHost` (ein Spiel-Run, nicht ein Level) und speichert
+ausschließlich narrative Daten, z. B. eine Entscheidung, Ruf, Vertrauen
+oder die Bezeichnung eines Verhandlungsergebnisses. Inventar, Geld, ECS,
+NPC-Gesundheit, Legacy-Variablen und native Modulzustände behalten ihre
+bisherigen Owner. Ein narratives Faktum wird nicht automatisch in andere
+Spielsysteme geschrieben; dazu dienen später Conditions/Actions/Events.
+
+### Adressen und Typen
+
+Reservierter Namespace `narrative`, fünf Query-Lanes (`boolean`, `integer`,
+`number`, `string`, `asset`) und die vorhandenen stabilen Scopes Game,
+Level, Region, Faction, Quest, Instance, Entity (authored Level/Placement/
+Prefab-Entity-Tupel). Der vollständige Adressschlüssel einschließlich
+Typ-Lane ist die Identität; kein Scope-Fallback und keine Typkonvertierung.
+Narrative Level-/Entity-Fakten bleiben auch bei entladenem Level lesbar,
+weil sie kein physisches ECS-Objekt abfragen. Die Engine setzt keine
+implizite Existenz- oder Lebensdauerprüfung für die benannte narrative
+Entität voraus. Quest-/Instance-IDs sind explizite Schema-Schlüssel,
+nicht automatisch deklarierte Quest-Locals. Dynamische Entity- und
+SpawnedNpc-Inkarnationen sind bis zum geklärten Save-/Lifetime-Vertrag
+bewusst nicht eingeschlossen; es gibt noch keine automatisch abgeleiteten
+Instanz-Deklarationen.
+
+`project::NarrativeFactDefinition` enthält eine exakte Adresse und einen
+optionalen Initialwert. Die Deklaration ohne Wert ist Unavailable;
+eine nicht deklarierte gültige Adresse ist Unknown; eine syntaktisch
+ungültige Adresse InvalidAddress. False, 0 und leerer String sind Werte.
+Integer sind im exakt darstellbaren JSON-Integer-Bereich, Number endlich,
+String UTF-8/4096 Bytes gemäß Quest-Validierung; Asset IDs müssen im
+Manifest existieren. Dieselbe Validierung gilt für Default, Write und
+Restore. Die Grenzen sind 1024 Deklarationen pro Run, 256 Writes je
+Transaktion und 35 zusätzliche mögliche Provider-Deskriptoren (die
+248 bisherigen nativen Provider bleiben unverändert).
+
+### Registrierung, Mutation und Lebensdauer
+
+- NativeModuleCatalog vereinigt die statischen
+  `NativeModule::narrativeFacts` der ausgewählten Module, prüft Kollisionen,
+  Grenzen und Manifest-Referenzen atomar. Nur registrierte, vertrauenswürdige
+  Host-C++-Module deklarieren hier; es gibt noch kein neues Quest-Assetformat.
+- Player und PlaySession konfigurieren den narrativen Owner gemeinsam mit
+  dem QuestHost. SDK-Hosts können die Schema-Liste direkt an
+  `QuestHost::configure` übergeben. Neue Projekt-/Run-Grenzen setzen
+  Defaults wieder ein, Levelwechsel behalten Werte.
+- `apply`/`applyNarrativeFacts` ist die vertrauenswürdige Owner-Schnittstelle
+  zwischen Ticks (auch über PlaySession). Alle exakten Adressen müssen
+  vorher deklariert sein, alle Werte werden validiert. Ein leerer
+  optionaler Wert setzt explizit Unavailable. Fehler oder doppelte
+  Adressen verwerfen die gesamte Transaktion.
+- `addNarrativeWorldQueries` registriert lesende Deskriptoren im vorhandenen
+  Query-View. Native Objective-Reader lesen damit über `context.fact`,
+  nicht über einen Schreibcallback. Der C.2-Observer beobachtet explizit
+  deklarierte Dependencies wie bisher; Änderungen am Owner sind an der
+  nächsten gültigen Tick-Grenze sichtbar.
+- Das Fact-Register enthält keine automatische Entscheidungsausführung
+  und keine JSON-/MCP-Schreibbefehle. In QE-05 erhält die validierte
+  Action-Registry einen Adapter auf die Owner-Transaktion.
+
+```cpp
+// Statisches Modul-Schema; Spiel-IDs bleiben im Spiel-Repo.
+const project::FactAddress agreement{"narrative", "boolean", {}, "agreement"};
+fuhglgraphics::io::Json initial;
+initial.type = fuhglgraphics::io::Json::Type::Bool;
+initial.boolean = false;
+module.narrativeFacts = {{agreement, initial}};
+module.worldFactDependencies = {agreement};
+
+// Vertrauenswürdiger SDK-Host, zwischen zwei Ticks (später Action-Adapter).
+auto accepted = initial;
+accepted.boolean = true;
+if (!host.applyNarrativeFacts({{agreement, accepted}}, error)) {
+    // Diagnose; es wurde nichts geschrieben.
+}
+// Ein NativeQuestObjectiveReader liest context.fact(agreement).
+```
+
+### Persistenzvertrag
+
+`snapshot()` erzeugt deterministisches JSON formatVersion 1 mit
+vollständigem Adressschlüssel und je einem Wert (null ausschließlich
+für Unavailable). Die Deklarationen und ihre Defaults stammen weiterhin
+aus der aktuell konfigurierten Definition; das Restore verlangt exakt
+dieselbe Adress-/Typmenge und prüft alle Werte, IDs, Version und
+Vollständigkeit vor Veröffentlichung. Geänderte Defaults ändern beim
+Restore nicht die gespeicherten Werte. Kein automatischer Schema-Upgrade,
+kein Datei-I/O und keine eigene Save-Datei. Restore am QuestHost setzt
+die Beobachtungs-Baselines zurück; kein künstlicher Änderungsbatch für
+die Ladeoperation. Die gemeinsame SaveGame-Integration samt
+Schema-Migration und Quest-Historie folgt QE-10. Bis dahin sperren die
+bestehenden Host-Save-Pfade Projekte mit narrativem Schema, um keinen
+Datenverlust zu verschleiern. Spiele ohne solches Schema bleiben
+unverändert. Der Kern bleibt GL-/Dateisystem-unabhängiger C++17-Code;
+Browser-Host-Abnahme bleibt separat.
+
 ## Weitere Lieferungen
 
 - **QE-03B.2b.3:** Referenzspiel-Abnahme mit konkretem Quest-Beispiel nach Engine-Update.
-- **QE-03C.2 (implementiert):** Host-Wiring und gemeinsame Abhängigkeitsverwaltung an Fixed-Tick-Grenzen; Plattform-CI ausstehend.
-- **QE-03C.3:** narrative Fakten als eigener Owner mit Save-Vertrag (QE-10).
+- **QE-03C.2 (implementiert):** Host-Wiring und gemeinsame Abhängigkeitsverwaltung an Fixed-Tick-Grenzen; PR #261 gemergt, Plattform-CI erfolgreich (52813704757).
+- **QE-03C.3 (implementiert):** narrativer Owner mit Daten-Snapshot-Vertrag; Plattform-CI ausstehend, Save-Datei und Migration in QE-10.
 - **QE-04:** reine, typisierte Conditions und Composite AND/OR/NOT
   auf dem eindeutigen Query-Ergebnis; Actions/Event-Dispatcher QE-05/06.
 
 ## Tests
 
-`ctest --test-dir build -C Release -R 'gameplay_world_query|gameplay_world_fact_observer|gameplay_entity_world_query|project_level|project_native_modules|runtime_npc_spawn|editor_module_scene' --output-on-failure`
+`ctest --test-dir build -C Release -R 'gameplay_world_query|gameplay_narrative_facts|gameplay_world_fact_observer|gameplay_entity_world_query|project_level|project_native_modules|runtime_npc_spawn|editor_module_scene' --output-on-failure`
 
 CTest verwendet die echte `GameLogic`, zwei unabhängige Provider,
 Asset-Kataloge, typ-/scope-/limitvalidierte Deskriptoren, den
@@ -542,3 +639,12 @@ Ticks, Neuinitialisierung und atomare Veröffentlichung bei Probe-Fehler.
 prüft native System-Updates, Beobachtung ohne Quests und Restart über die
 echte PlaySession. Die ersten beiden Tests sowie der Observer-Test liefen
 lokal GL-frei erfolgreich; Editor-/Player-Gesamtbuild und Plattform-CI offen.
+
+C.3: `gameplay_narrative_facts` prüft Typ-/Scope-Isolation, Unavailable,
+Manifest-Assets, atomare Writes und Schema-Validierung, Snapshot-Roundtrip,
+Rollback bei defektem Snapshot, Grenzen, Observer-Batch und unabhängige
+Runs. `project_native_modules` prüft Modul-Selektion, Kollisionen und
+native Objective-Auswertung samt narrativer Fakten über Levelwechsel.
+`editor_module_scene` prüft die Initialisierung und Run-Grenze über
+die echte PlaySession. Vollständiger Player-/Editor-Build und
+Plattform-CI ausstehend.

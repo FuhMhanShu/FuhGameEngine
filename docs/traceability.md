@@ -473,9 +473,30 @@ Save-Format-Änderung. `gameplay_quest_host`, `project_native_modules` und
 neue Kernquellen und Unit-Tests mit -Wall/-Wextra/-Wpedantic/-Werror
 syntaxgeprüft. `editor_module_scene` um echten Tick-/Restart-Test erweitert;
 vollständiger Player-/Editor-Build und Plattform-CI ausstehend.
-C.3 narrativer Owner und QE-10 Persistenz bleiben offen.
+PR #261 gemergt; plattformübergreifende CI erfolgreich (52813704757).
+C.3 narrativer Owner folgt; QE-10 Persistenz bleibt offen.
 
 Prüfbedarf QE-03C.2 (30.12.2026): Routine-Wiring der vorhandenen
 Observer-/Strategy-Schnittstelle, keine neue technische Methode,
 Fremdimplementierung, Assets oder Abhängigkeiten. Keine gesonderte
+Patentrecherche oder kommerzielle Freigabe.
+
+QE-03C.3: `NarrativeFacts` / `NarrativeFactDefinition`, ausgewählte
+NativeModule-Metadaten und gemeinsamer QuestHost-Owner; explizite typisierte
+Scopes, atomare Schreibtransaktion, C.2-Observer, Snapshot formatVersion 1
+mit strikt gleicher Schema-Adressmenge. Keine Änderung der bestehenden
+GameState-/ECS-Owner und keine zweite Save-Datei. Save-/Load-Sperre bei
+vorhandenem narrativem Schema bis zur QE-10-Integration. Die bestehende
+Native-Kapazität 248 bleibt erhalten.
+`gameplay_narrative_facts`, `project_native_modules` und
+`gameplay_quest_host` lokal C++17 erfolgreich; neue Kernquellen und
+Unit-Tests mit -Wall/-Wextra/-Wpedantic/-Werror syntaxgeprüft.
+`editor_module_scene` erweitert; vollständiger Desktop-/Plattform-CI
+sowie Browser-Host-Abnahme ausstehend. Referenzspiele separat nach
+Engine-Pin und CI; keine spielbezogenen Regeln im Engine-Repo.
+
+Prüfbedarf QE-03C.3 (30.12.2026): Standard-Map/Registry, vorhandene
+Query-Facade, Transaktionsvalidierung und vorhandenes JSON-Snapshot-Muster.
+Eigenständige Routineänderung, keine neue technische Methode,
+Fremdimplementierung, Assets oder Abhängigkeiten; keine gesonderte
 Patentrecherche oder kommerzielle Freigabe.

@@ -398,10 +398,12 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
         if (hasQuests && !game_) { stop(); return fail(error, "Quest assets require setGame before play"); }
         project::QuestNodeRegistry questNodes;
         std::vector<FactAddress> nativeDependencies;
+        std::vector<project::NarrativeFactDefinition> narrativeDefinitions;
         if ((hasQuests && (!modules_.questNodes(manifest, questNodes, error) ||
                            !project::loadQuestCatalog(root, manifest, catalog, error, questNodes))) ||
             !modules_.worldFactDependencies(manifest, nativeDependencies, error) ||
-            !questHost_.configure(catalog, manifest, error, questNodes) ||
+            !modules_.narrativeFacts(manifest, narrativeDefinitions, error) ||
+            !questHost_.configure(catalog, manifest, error, questNodes, narrativeDefinitions) ||
             !questHost_.setFactDependencies("native-modules", nativeDependencies, error)) { stop(); return false; }
         questProject_ = projectKey;
     }
@@ -623,6 +625,11 @@ bool PlaySession::setWorldFactDependencies(const std::vector<FactAddress>& addre
     return questHost_.setFactDependencies("sdk", addresses, error);
 }
 
+bool PlaySession::applyNarrativeFacts(const std::vector<NarrativeFactWrite>& writes, std::string& error) {
+    if (!state_ || levelLoad_) return fail(error, "No active level for narrative writes");
+    return questHost_.applyNarrativeFacts(writes, error);
+}
+
 bool PlaySession::startQuest(const std::string& graphId, const QuestBindings& bindings, std::uint64_t& id, std::string& error) {
     if (!quests() || levelLoad_) return fail(error, "No active quest-enabled level");
     return questHost_.start(graphId, bindings, id, error);
@@ -822,6 +829,7 @@ bool PlaySession::update(double seconds, const PlayInput& input, std::string& er
 bool PlaySession::save(SaveGame& output, std::string& error) const {
     if (!state_) return fail(error, "Not playing");
     if (questHost_.enabled()) return fail(error, "Quest save state is not supported yet (QE-10)");
+    if (!questHost_.narrativeFacts().empty()) return fail(error, "Narrative save state is not supported yet (QE-10)");
     if (state_->nativeModules.active()) return fail(error, "Native module save state is not supported yet");
     const auto* motion = state_->registry.get<Motion>(state_->player);
     if (!motion) return fail(error, "Player entity is gone");
@@ -838,6 +846,7 @@ bool PlaySession::save(SaveGame& output, std::string& error) const {
 bool PlaySession::load(const SaveGame& saved, std::string& error) {
     if (!state_) return fail(error, "Not playing");
     if (questHost_.enabled()) return fail(error, "Quest save state is not supported yet (QE-10)");
+    if (!questHost_.narrativeFacts().empty()) return fail(error, "Narrative save state is not supported yet (QE-10)");
     if (state_->nativeModules.active()) return fail(error, "Native module save state is not supported yet");
     auto& state = *state_;
     if (saved.projectId != state.projectId || saved.levelId != state.levelId)

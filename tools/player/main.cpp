@@ -941,8 +941,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (!pending && logic.resumeLevel(level.id, resumeError)) refreshHidden();
         else if (!resumeError.empty()) { std::cerr << "Cannot resume level " << level.id << ": " << resumeError << '\n'; return 1; }
     }
-    const bool saveSupported = !run.quests.enabled() && (!nativeModules.active() || (run.game && nativeModules.savable()));
-    if (pending && !saveSupported) { std::cerr << "Quest or native module save state is not supported yet\n"; return 1; }
+    const bool saveSupported = !run.quests.enabled() && run.quests.narrativeFacts().empty() && (!nativeModules.active() || (run.game && nativeModules.savable()));
+    if (pending && !saveSupported) {
+        std::cerr << (run.quests.narrativeFacts().empty()
+            ? "Quest or native module save state is not supported yet\n"
+            : "Narrative save state is not supported yet (QE-10)\n");
+        return 1;
+    }
     const auto fingerprint = runtime::levelFingerprint(level, manifest);
     std::string loadNotice; ///< shown once the level runs
     if (pending) { // F9: the quick save goes into this fresh run
@@ -3357,8 +3362,10 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     GameRun run;
     for (const auto& entry : gameProject.levelPaths) run.queryLevels.insert(entry.first);
     std::vector<project::FactAddress> nativeDependencies;
+    std::vector<project::NarrativeFactDefinition> narrativeDefinitions;
     if (!modules.worldFactDependencies(manifest, nativeDependencies, error) ||
-        !run.quests.configure(gameProject.quests, manifest, error, questNodes) ||
+        !modules.narrativeFacts(manifest, narrativeDefinitions, error) ||
+        !run.quests.configure(gameProject.quests, manifest, error, questNodes, narrativeDefinitions) ||
         !run.quests.setFactDependencies("native-modules", nativeDependencies, error)) {
         std::cerr << "Cannot configure quests: " << error << '\n'; return 1;
     }
