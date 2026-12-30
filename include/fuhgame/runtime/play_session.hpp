@@ -8,6 +8,7 @@
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgame/project/period_prop.hpp>
 #include <fuhgame/runtime/game_logic.hpp>
+#include <fuhgame/runtime/quest_host.hpp>
 #include <fuhgame/runtime/effect_pool.hpp>
 #include <fuhgame/runtime/module_scene.hpp>
 #include <fuhgame/runtime/npc_agents.hpp>
@@ -158,6 +159,11 @@ public:
     const project::GameDefinition* game() const noexcept { return game_.get(); }
     /// Items, game variables and outcome of the whole game (all levels).
     const GameState& gameState() const noexcept { return gameState_; }
+    /// Run-wide quests; null outside a running, quest-enabled project.
+    const QuestRuntime* quests() const noexcept { return state_ && questHost_.enabled() ? &questHost_.runtime() : nullptr; }
+    bool startQuest(const std::string& graphId, const QuestBindings& bindings, std::uint64_t& id, std::string& error);
+    bool signalQuestObjective(const QuestObjectiveSignal& signal, std::string& error);
+    bool cancelQuest(std::uint64_t id, std::string& error);
     /// The next start() puts the player on this placement instead of "spawn"
     /// (a level_load target); used once. Empty: the level's own start.
     void setStartPlacement(std::string placement) { startPlacement_ = std::move(placement); }
@@ -254,6 +260,7 @@ private:
                 const project::LevelDocument& level, const project::LevelGenerators& generators,
                 std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world,
                 std::shared_ptr<const project::LevelDungeonContent> dungeon, std::string& error);
+    void stopLevel(); ///< Release level resources without resetting run-wide quests.
     bool streamChunks(std::string& error);
     project::NativeModuleCatalog modules_;
     project::MeshLibrary meshes_; ///< for "mesh.model" placements
@@ -263,6 +270,8 @@ private:
     bool useImportedEffectCache_ = false;
     std::shared_ptr<const project::GameDefinition> game_;
     GameState gameState_;
+    QuestHost questHost_;
+    std::optional<std::pair<std::filesystem::path, std::string>> questProject_;
     std::string startPlacement_, arrivedAt_;
     std::optional<LevelLoadRequest> levelLoad_;
     bool paused_ = false;

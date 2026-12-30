@@ -181,9 +181,46 @@ explizite Migration und SaveGame-Integration folgen in QE-10.
 Der Core-Codec arbeitet auf JSON-Objekten (kein Datei-I/O). Die
 vollständige Save-/Host-Adapter-Abnahme steht aus.
 
+## Host-Integration (QE-02C.1)
+
+`runtime::QuestHost` ist der gemeinsame, GL-freie Adapter für den nativen
+Player, die Editor-PlaySession und eigenständige SDK-Nutzer. Er besitzt
+einen Interpreter pro Spielrun, keinen pro Level. Projekte ohne
+`.quest.json` bleiben im bisherigen Laufzeitpfad; der Adapter zählt dann
+keine Quest-Ticks. Beim Laden wird keine Quest implizit gestartet.
+
+- Player und PlaySession rufen `fixedTick` nach erfolgreicher
+  Gameplay-Simulation auf. Menü/Pause, angeforderte Levelwechsel und
+  Spielende zählen nicht als Quest-Ticks. Ein Debug-Einzelschritt zählt,
+  sofern die Welt weiterspielt. Ein Tick ist ein Simulationsschritt,
+  keine Echtzeitmessung.
+- Die PlaySession lädt den Katalog beim ersten Levelstart; beim Wechsel
+  innerhalb desselben Projekts bleiben Definitionen, Instanzen, Tick und
+  Eingabewarteschlange erhalten. Explizites Stop/SetGame bzw. Player-Neustart
+  verwirft den Quest-Run; neue IDs beginnen wieder bei 1.
+- `startQuest(graphId, bindings, id, error)`, `signalQuestObjective` und
+  `cancelQuest` sind explizite PlaySession-SDK-Operationen. `quests()`
+  liefert eine konstante Ansicht. Signale prüfen Node und Aktivierung bei
+  Annahme; pro Instanz ist ein Ergebnis bis zum nächsten gültigen Tick
+  möglich. Abbruch entfernt das vorgemerkte Signal.
+- Player-Diagnose: `fuhgame_player PROJECT --quest ID --once --ticks 60`
+  startet genau eine Quest mit leeren Bindings (nur Graphen ohne zwingende
+  Parameter) und meldet Tick und Instanzzahl. Ein Neustart startet sie neu.
+  Noch kein Dialog, kein automatisch aus ECS/Legacy-Regeln erzeugtes Signal.
+- Bis QE-10 werden Speichern und Laden in Quest-Projekten ausdrücklich
+  abgelehnt, auch bei leerer Instanzliste. Ein Core-Snapshot ist noch
+  kein vollständiger Spielstand. Bestehende Legacy-Saves ohne Quests
+  bleiben unverändert.
+
+Der Integrationstest verwendet eine zusätzliche, nur in der privaten
+Testkopie von Castle Quest registrierte Objective-Quest und durchläuft
+den Levelwechsel. Native Descriptor-/Registry-Anbindung und Legacy-
+Event-Adapter folgen in QE-02C.2; Browser- und Referenzspiel-Abnahmen
+bleiben offen.
+
 ## Nachweis
 
-`ctest --test-dir build -C Release -R 'project_quest_graph|gameplay_quest_runtime|project_manifest|gameplay_world' --output-on-failure`
+`ctest --test-dir build -C Release -R 'project_quest_graph|gameplay_quest_runtime|gameplay_quest_host|project_manifest|gameplay_world' --output-on-failure`
 
 `project_quest_graph` deckt Roundtrip, Versionen, doppelte IDs/Member,
 fehlende Verbindungen/Ports, Typ-/Limitfehler, Referenzen, getrennte
@@ -193,7 +230,7 @@ für Projekte ohne Quests. `gameplay_quest_runtime` prüft Verzweigung,
 Wait, Zielsignal, Abbruch, veraltete Eingaben, Mehrinstanz, Schrittbudget/
 Fairness, Trace-Replay und Snapshot-Roundtrip mit Definitionsprüfung und
 64-Bit-Zählern. `installed_quest_runtime` ist der unabhängige SDK-Consumer.
-Host-, Save-Datei- und GUI-Tests folgen in QE-02C/D/QE-10. Keine neue Abhängigkeit; JSON, sichere Datei-Auflösung
+`gameplay_quest_host` prüft Host-Parität, übersprungene Ticks, Signalvalidierung und Run-Reset; `gameplay_world` prüft zusätzlich die PlaySession-Integration. Player-Gesamtabnahme, Save-Datei- und GUI-Tests folgen in QE-02C/D/QE-10. Keine neue Abhängigkeit; JSON, sichere Datei-Auflösung
 und CTest wie bisher.
 
 [Architektur](../adr/008-quest-graph-core.md) · [Roadmap](../roadmap.md#qe)

@@ -468,6 +468,39 @@ static void playChecks(const fs::path& source, const fs::path& temp) {
     CHECK(play.startEffect("test-spark", {}, cellarEffect, error));
     play.stop();
     CHECK(!play.effects() && !play.stopEffect(cellarEffect));
+    // Opt in only on the private copy, so all legacy save checks above remain intact.
+    manifest.assets.push_back({"travel-test", "travel-test.quest.json", {}, {}, {}});
+    write(example / "travel-test.quest.json", R"({"formatVersion":1,"id":"travel-test","revision":1,
+"nodes":[{"id":"begin","kind":"start"},{"id":"target","kind":"objective"},{"id":"done","kind":"complete"},{"id":"bad","kind":"fail"}],
+"edges":[{"id":"a","from":{"node":"begin","port":"next"},"to":{"node":"target","port":"in"}},
+{"id":"b","from":{"node":"target","port":"success"},"to":{"node":"done","port":"in"}},
+{"id":"c","from":{"node":"target","port":"failure"},"to":{"node":"bad","port":"in"}}]})");
+    play.setGame(std::make_shared<project::GameDefinition>(game.game));
+    CHECK(startLevel("courtyard") && play.quests());
+    if (!play.quests()) return;
+    std::uint64_t questId = 0;
+    CHECK(play.startQuest("travel-test", {}, questId, error) && questId == 1);
+    play.setPaused(true);
+    CHECK(play.update(0.1, {}, error) && play.quests()->tick() == 0);
+    CHECK(tick() && play.quests()->tick() == 1);
+    play.setPaused(false);
+    CHECK(play.quests()->find(questId) && play.quests()->find(questId)->status == runtime::QuestStatus::Waiting);
+    CHECK(!play.save(save, error) && error.find("Quest") != std::string::npos);
+    CHECK(!play.load(reread, error) && error.find("Quest") != std::string::npos);
+    CHECK(play.setItemCount("key", 1, error));
+    CHECK(walkTo(0, -22, "gate") && use() && play.levelLoad() && play.levelLoad()->level == "cellar");
+    const auto questTick = play.quests()->tick();
+    CHECK(tick() && play.quests()->tick() == questTick);
+    CHECK(startLevel("cellar") && play.quests() && play.quests()->tick() == questTick);
+    if (!play.quests()) return;
+    CHECK(play.quests()->find(questId) && play.quests()->find(questId)->status == runtime::QuestStatus::Waiting);
+    CHECK(play.signalQuestObjective({questId, "target", 1, true}, error));
+    CHECK(!play.signalQuestObjective({questId, "target", 1, true}, error));
+    CHECK(tick() && play.quests()->find(questId)->status == runtime::QuestStatus::Completed);
+    play.stop();
+    CHECK(!play.quests());
+    CHECK(startLevel("courtyard") && play.quests() && play.quests()->tick() == 0 && play.quests()->instances().empty());
+    play.stop();
     if (!error.empty()) std::fprintf(stderr, "%s\n", error.c_str());
 }
 

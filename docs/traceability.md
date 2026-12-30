@@ -267,3 +267,18 @@ registriert einen unabhängigen SDK-Consumer. Lokal mit gepinnter JSON-
 Implementierung und g++ C++17/Werror: Questgraph-, Quest-Runtime-,
 Manifest-Test und Consumer-Smoke erfolgreich. Vollständiger SDK-Build,
 plattformübergreifende CI, Host-Hook und Save-Datei noch ausstehend.
+
+
+QE-02C.1: `quest_host.hpp/.cpp`, `PlaySession`, Player und Editor-Save-Guard.
+`gameplay_quest_host`: gleicher Snapshot zweier Hosts, Pause/Levelwechsel,
+gültige/veraltete/doppelte Objective-Signale, Cancel und Reset. `gameplay_world`:
+Quest-Asset in privater Castle-Quest-Kopie, Levelwechsel, manueller Tick,
+Save-/Load-Ablehnung und Stop; Legacy-Save-Regressionspfad unverändert.
+CI-/Player-Smoke-Abnahme sowie NativeModuleCatalog-Registry (QE-02C.2),
+Browser und echte Save-Persistenz (QE-10) noch ausstehend.
+
+Prüfbedarf QE-02C.1 (30.12.2026): Routineintegration des vorhandenen
+Interpreters über einen einfachen Adapter/Fassade; kein neues technisches
+Verfahren, keine externen Code-/Asset-Übernahmen, Abhängigkeiten oder
+Lizenzänderungen. Keine gesonderte Patentrecherche notwendig; keine
+kommerzielle Freigabe.

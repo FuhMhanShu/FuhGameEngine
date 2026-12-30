@@ -52,6 +52,7 @@
 #include <fuhgame/runtime/effect_mesh_draws.hpp>
 #include <fuhgame/runtime/play_menu.hpp>
 #include <fuhgame/runtime/play_session.hpp>
+#include <fuhgame/runtime/quest_host.hpp>
 #include <fuhgame/hud/comfort.hpp>
 #include <fuhgame/runtime/key_map.hpp>
 #include <fuhgame/runtime/pad_pilot.hpp>
@@ -189,6 +190,7 @@ struct GameRun {
     KeptBetweenLevels* kept = nullptr; ///< dies before the window
     const project::GameDefinition* game = nullptr; ///< null: a project without game.json
     runtime::GameState* state = nullptr;
+    runtime::QuestHost quests; ///< shared run-wide quest adapter, independent of level lifetime
     std::string startAt;                            ///< placement of a level_load ("" = "spawn")
     std::optional<fuhgl::math::Vec3> startNear;     ///< of a TravelRequest: where the hero will stand
     struct View { runtime::StrategyCamera strategy; runtime::FollowCamera chase; fuhgl::math::Vec3 hero; };
@@ -936,8 +938,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (!pending && logic.resumeLevel(level.id, resumeError)) refreshHidden();
         else if (!resumeError.empty()) { std::cerr << "Cannot resume level " << level.id << ": " << resumeError << '\n'; return 1; }
     }
-    const bool saveSupported = !nativeModules.active() || (run.game && nativeModules.savable());
-    if (pending && !saveSupported) { std::cerr << "Native module save state is not supported yet\n"; return 1; }
+    const bool saveSupported = !run.quests.enabled() && (!nativeModules.active() || (run.game && nativeModules.savable()));
+    if (pending && !saveSupported) { std::cerr << "Quest or native module save state is not supported yet\n"; return 1; }
     const auto fingerprint = runtime::levelFingerprint(level, manifest);
     std::string loadNotice; ///< shown once the level runs
     if (pending) { // F9: the quick save goes into this fresh run
@@ -2623,6 +2625,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 }
             }
         }
+        if (!run.quests.fixedTick(!failed && !run.next && !run.again && logic.outcome() == runtime::GameOutcome::Playing, error)) {
+            std::cerr << "Quest gameplay failed: " << error << '\n';
+            failed = true;
+        }
         cameraReaction.step(float(seconds), strategic() && runtime::isOn(comfort, "camerareactions"));
         updateStrategy(float(seconds));
         const auto sky = daylight();
@@ -3197,6 +3203,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     if (once)
         if (const auto lives = logic.value("game.lives")) std::cout << "Variable game.lives = " << *lives << '\n';
     if (once) for (const auto& line : nativeModules.hudLines()) std::cout << "Native HUD: " << line << '\n';
+    if (once && run.quests.enabled())
+        std::cout << "Quest tick " << run.quests.runtime().tick() << ", instances " << run.quests.runtime().instances().size() << '\n';
     if (once) std::cout << "Rules: " << logic.document().rules.size() << ", outcome " << runtime::gameOutcomeName(logic.outcome()) << '\n';
     if (once) std::cout << "Project level world" << (isDungeon ? " (dungeon)" : "")
                         << ": load, collision, movement and depth readback passed\n";
@@ -3212,6 +3220,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     bool once = false;
     std::string audioFile;
     std::string screenshot, menuShot, loadingShot, pickTest, firstLevel, wantedMode;
+    std::string wantedQuest; ///< explicit diagnostic start, no implicit quest activation
     int onceTicks = 60; // firstLevel: --level ID (test another level of the game)
     bool badArguments = false;
     bool highQuality = false;
@@ -3227,6 +3236,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     for (int index = 1; index < argc; ++index) {
         const std::string_view argument = argv[index];
         if (argument == "--once") once = true;
+        else if (argument == "--quest" && index + 1 < argc) wantedQuest = argv[++index];
         else if (argument == "--quality" && index + 1 < argc && (std::string_view(argv[index + 1]) == "high" ||
                  std::string_view(argv[index + 1]) == "standard")) highQuality = std::string_view(argv[++index]) == "high";
         else if (argument == "--style" && index + 1 < argc && (std::string_view(argv[index + 1]) == "comic" ||
@@ -3295,7 +3305,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     if (badArguments || (!menuShot.empty() && !once) || (replayEffectPreview && (!once || previews.empty())))
         badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3|4] [--megapixels LIMIT] [--benchmark FRAMES] [--benchmark-stages all|NAME[,NAME]] [--report FILE.json] [--effect-cache] [--once] [--screenshot FILE.ppm] [--loading-shot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause|graphics|mode] [--comfort textsize=115,clearcolours=on,flashes=off,camerareactions=off] [--graphics NAME=on|off[,NAME=...]] [--level ID] [--language ID] [--mode ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3|4] [--megapixels LIMIT] [--benchmark FRAMES] [--benchmark-stages all|NAME[,NAME]] [--report FILE.json] [--effect-cache] [--once] [--screenshot FILE.ppm] [--loading-shot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause|graphics|mode] [--comfort textsize=115,clearcolours=on,flashes=off,camerareactions=off] [--graphics NAME=on|off[,NAME=...]] [--level ID] [--language ID] [--mode ID] [--quest ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.
@@ -3325,6 +3335,9 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     if (hasGame && !project::loadGameProject(root, manifest, gameProject, error)) {
         std::cerr << "Cannot load the game: " << error << '\n'; return 1;
     }
+    if (!hasGame && std::any_of(manifest.assets.begin(), manifest.assets.end(), [](const auto& asset) {
+            return project::isQuestPath(asset.path);
+        })) { std::cerr << "Quest assets require a game document\n"; return 1; }
     if (hasGame) std::cout << "Game: " << gameProject.levelPaths.size() << " levels, " << gameProject.game.items.size()
                            << " items, " << gameProject.game.logic.rules.size() << " game rules\n";
     project::AudioDefinition audioDefinition;
@@ -3332,6 +3345,17 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     project::MeshLibrary meshLibrary(modules);
     runtime::GameState gameState;
     GameRun run;
+    if (!run.quests.configure(gameProject.quests, manifest, error)) {
+        std::cerr << "Cannot configure quests: " << error << '\n'; return 1;
+    }
+    const auto startQuest = [&] {
+        if (wantedQuest.empty()) return true;
+        std::uint64_t id = 0;
+        if (run.quests.start(wantedQuest, {}, id, error)) return true;
+        std::cerr << "Cannot start quest: " << error << '\n';
+        return false;
+    };
+    if (!startQuest()) return 1;
     run.audio = &audioDefinition;
     run.audioFile = audioFile;
     run.useImportedEffectCache = useImportedEffectCache;
@@ -3449,6 +3473,8 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     bool showTitle = true; // the start screen comes once, not after R, loading or a level switch
     const auto newGame = [&] {
         if (hasGame) gameState.reset(gameProject.game);
+        run.quests.resetRun();
+        if (!startQuest()) return false;
         run.startAt.clear();
         if (!run.mode.empty()) return current->level.id == run.modeLevel || prepare(run.modeLevel, *current);
         if (hasGame && current->level.id != gameProject.startLevelId) return prepare("", *current);

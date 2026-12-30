@@ -181,17 +181,28 @@ void QuestRuntime::execute(QuestInstance& instance) {
     }
 }
 
+void QuestRuntime::resetRun() noexcept {
+    instances_.clear();
+    trace_.clear();
+    tick_ = cursor_ = 0;
+    nextId_ = 1;
+    lastSteps_ = 0;
+}
+
+bool QuestRuntime::accepts(const QuestObjectiveSignal& signal) const {
+    const auto* instance = find(signal.instance);
+    return instance && instance->status == QuestStatus::Waiting &&
+           node(*instance).kind == "objective" && instance->activeNode == signal.node &&
+           instance->activation == signal.activation && !instance->objectiveResult.has_value();
+}
+
 bool QuestRuntime::step(const std::vector<QuestObjectiveSignal>& signals, std::string& error) {
     error.clear();
     if (tick_ >= maxTick) return fail(error, "Quest run tick limit reached");
     if (signals.size() > maxInstances) return fail(error, "Too many quest objective signals");
     std::set<std::uint64_t> seen;
     for (const auto& signal : signals) {
-        const auto* instance = find(signal.instance);
-        if (!instance || instance->status != QuestStatus::Waiting ||
-            node(*instance).kind != "objective" || instance->activeNode != signal.node ||
-            instance->activation != signal.activation || instance->objectiveResult.has_value() ||
-            !seen.insert(signal.instance).second)
+        if (!accepts(signal) || !seen.insert(signal.instance).second)
             return fail(error, "Invalid, duplicate or stale quest objective signal");
     }
     ++tick_;

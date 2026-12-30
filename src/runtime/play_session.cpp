@@ -314,6 +314,8 @@ PlaySession::PlaySession(project::NativeModuleCatalog modules) : modules_(std::m
 PlaySession::~PlaySession() { stop(); }
 
 void PlaySession::setGame(std::shared_ptr<const project::GameDefinition> game) {
+    questHost_ = QuestHost{};
+    questProject_.reset();
     game_ = std::move(game);
     gameState_ = GameState{};
     if (game_) gameState_.reset(*game_);
@@ -325,6 +327,12 @@ const std::string& PlaySession::levelId() const noexcept {
 }
 
 void PlaySession::stop() {
+    stopLevel();
+    questHost_ = QuestHost{};
+    questProject_.reset();
+}
+
+void PlaySession::stopLevel() {
     effects_.clearRecipes(); // notify adapters before releasing level state
     if (state_) {
         // Bindings reference nodes and the registry: release in reverse order.
@@ -378,7 +386,19 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
                         const project::LevelDocument& level, const project::LevelGenerators& generators,
                         std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world,
                         std::shared_ptr<const project::LevelDungeonContent> dungeon, std::string& error) {
-    if (!launch(root, manifest, level, generators, std::move(world), std::move(dungeon), error)) return false;
+    // Keep the validated catalog and instance IDs across level launches.
+    const auto projectKey = std::make_pair(root.lexically_normal(), manifest.projectId);
+    if (!questProject_ || *questProject_ != projectKey) {
+        project::QuestCatalog catalog;
+        const bool hasQuests = std::any_of(manifest.assets.begin(), manifest.assets.end(), [](const auto& asset) {
+            return project::isQuestPath(asset.path);
+        });
+        if (hasQuests && !game_) { stop(); return fail(error, "Quest assets require setGame before play"); }
+        if ((hasQuests && !project::loadQuestCatalog(root, manifest, catalog, error)) ||
+            !questHost_.configure(catalog, manifest, error)) { stop(); return false; }
+        questProject_ = projectKey;
+    }
+    if (!launch(root, manifest, level, generators, std::move(world), std::move(dungeon), error)) { stop(); return false; }
     // Keep existing callers with synthetic, VFX-free manifests compatible.
     if (std::any_of(manifest.assets.begin(), manifest.assets.end(), [](const auto& asset) {
             return project::isEffectPath(asset.path);
@@ -402,7 +422,7 @@ bool PlaySession::launch(const std::filesystem::path& root, const project::Manif
                          const project::LevelDocument& levelSource, const project::LevelGenerators& generators,
                          std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> world,
                          std::shared_ptr<const project::LevelDungeonContent> dungeon, std::string& error) {
-    stop();
+    stopLevel();
     levelLoad_.reset();
     const std::string startAt = std::move(startPlacement_);
     startPlacement_.clear();
@@ -591,6 +611,21 @@ bool PlaySession::startEffect(std::string_view assetId, EffectPosition position,
     return effects_.start(assetId, position, output, error);
 }
 
+bool PlaySession::startQuest(const std::string& graphId, const QuestBindings& bindings, std::uint64_t& id, std::string& error) {
+    if (!quests() || levelLoad_) return fail(error, "No active quest-enabled level");
+    return questHost_.start(graphId, bindings, id, error);
+}
+
+bool PlaySession::signalQuestObjective(const QuestObjectiveSignal& signal, std::string& error) {
+    if (!quests() || levelLoad_) return fail(error, "No active quest-enabled level");
+    return questHost_.queueObjective(signal, error);
+}
+
+bool PlaySession::cancelQuest(std::uint64_t id, std::string& error) {
+    if (!quests() || levelLoad_) return fail(error, "No active quest-enabled level");
+    return questHost_.cancel(id, error);
+}
+
 bool PlaySession::step(double seconds, const PlayInput& input, std::string& error) {
     if (!state_) return fail(error, "Not playing");
     if (levelLoad_) return true; // waits for the host to load the next level
@@ -746,6 +781,10 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
     if (!streamChunks(error)) return false;
     // The host may wait several frames before loading the destination.
     if (!levelLoad_) effects_.advance(seconds);
+    if (!questHost_.fixedTick(!levelLoad_ && state.logic.outcome() == GameOutcome::Playing, error)) {
+        stop(); // A partially advanced world tick cannot be rolled back.
+        return false;
+    }
     return true;
 }
 
@@ -765,6 +804,7 @@ bool PlaySession::update(double seconds, const PlayInput& input, std::string& er
 
 bool PlaySession::save(SaveGame& output, std::string& error) const {
     if (!state_) return fail(error, "Not playing");
+    if (questHost_.enabled()) return fail(error, "Quest save state is not supported yet (QE-10)");
     if (state_->nativeModules.active()) return fail(error, "Native module save state is not supported yet");
     const auto* motion = state_->registry.get<Motion>(state_->player);
     if (!motion) return fail(error, "Player entity is gone");
@@ -780,6 +820,7 @@ bool PlaySession::save(SaveGame& output, std::string& error) const {
 
 bool PlaySession::load(const SaveGame& saved, std::string& error) {
     if (!state_) return fail(error, "Not playing");
+    if (questHost_.enabled()) return fail(error, "Quest save state is not supported yet (QE-10)");
     if (state_->nativeModules.active()) return fail(error, "Native module save state is not supported yet");
     auto& state = *state_;
     if (saved.projectId != state.projectId || saved.levelId != state.levelId)
