@@ -3,6 +3,7 @@
 /// @file quest_host.hpp
 /// @brief Shared, GL-free run adapter for Player and editor PlaySession.
 #include <fuhgame/runtime/quest_runtime.hpp>
+#include <fuhgame/runtime/narrative_facts.hpp>
 #include <fuhgame/runtime/world_fact_observer.hpp>
 
 #include <functional>
@@ -16,10 +17,19 @@ namespace fuhgame::runtime {
 class QuestHost {
 public:
     bool configure(const project::QuestCatalog& catalog, const project::Manifest& manifest, std::string& error,
-                   const project::QuestNodeRegistry& registry = {});
+                   const project::QuestNodeRegistry& registry = {},
+                   const std::vector<project::NarrativeFactDefinition>& narrativeDefinitions = {});
     bool enabled() const noexcept { return enabled_; }
     const QuestRuntime& runtime() const noexcept { return runtime_; }
     void resetRun() noexcept;
+    const NarrativeFacts& narrativeFacts() const noexcept { return narrative_; }
+    /// Trusted owner boundary between ticks; native objective readers remain read-only.
+    bool applyNarrativeFacts(const std::vector<NarrativeFactWrite>& writes, std::string& error) {
+        return narrative_.apply(writes, error);
+    }
+    /// Data-only restore for future save integration; a successful restore
+    /// starts fresh observation baselines rather than emitting retroactive changes.
+    bool restoreNarrativeFacts(const fuhglgraphics::io::Json& snapshot, std::string& error);
     bool start(const std::string& graphId, const QuestBindings& bindings, std::uint64_t& id, std::string& error);
     bool cancel(std::uint64_t id, std::string& error);
     /// Validate at submission; at most one signal per active instance.
@@ -49,6 +59,7 @@ public:
                         const ObservedObjectiveProbe& probe = {});
 private:
     QuestRuntime runtime_;
+    NarrativeFacts narrative_;
     WorldFactObserver observer_;
     std::map<std::string, std::vector<FactAddress>> dependencies_;
     std::vector<WorldFactChange> factChanges_;

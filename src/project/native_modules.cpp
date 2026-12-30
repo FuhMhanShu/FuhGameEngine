@@ -89,6 +89,21 @@ bool appendFactDependencies(const NativeModule& module, std::set<FactAddress, Fa
     }
     return true;
 }
+bool appendNarrativeFacts(const NativeModule& module,
+    std::map<FactAddress, NarrativeFactDefinition, FactAddressLess>& output,
+    const std::set<std::string>* assetIds, std::string& error) {
+    if (module.narrativeFacts.size() > maxNarrativeFacts)
+        return detail::fail(error, "Native narrative fact limit exceeded: " + module.id);
+    for (const auto& definition : module.narrativeFacts) {
+        if (!validNarrativeFactDefinition(definition, assetIds))
+            return detail::fail(error, "Invalid native narrative fact: " + module.id);
+        if (!output.emplace(definition.address, definition).second)
+            return detail::fail(error, "Duplicate narrative fact: " + definition.address.subject);
+        if (output.size() > maxNarrativeFacts)
+            return detail::fail(error, "Selected narrative fact limit exceeded");
+    }
+    return true;
+}
 } // namespace
 
 bool hasNativeModules(const Manifest& manifest) noexcept {
@@ -106,10 +121,12 @@ bool NativeModuleCatalog::add(NativeModule module, std::string& error) {
     QuestNodeRegistry validationQuestNodes;
     std::vector<NativeWorldQuery> validationWorldQueries;
     std::set<FactAddress, FactAddressLess> validationDependencies;
+    std::map<FactAddress, NarrativeFactDefinition, FactAddressLess> validationNarrativeFacts;
     if (!appendModule(module, validationSchemas, validationSchedule, error) ||
         !appendQuestNodes(module, validationQuestNodes, error) ||
         !appendWorldQueries(module, validationWorldQueries, error) ||
-        !appendFactDependencies(module, validationDependencies, error)) return false;
+        !appendFactDependencies(module, validationDependencies, error) ||
+        !appendNarrativeFacts(module, validationNarrativeFacts, nullptr, error)) return false;
     const auto id = module.id;
     modules_.emplace(id, std::move(module));
     return true;
@@ -129,8 +146,10 @@ bool NativeModuleCatalog::activate(const Manifest& manifest, ComponentSchemas& s
     error.clear();
     QuestNodeRegistry selectedQuestNodes;
     std::vector<FactAddress> selectedDependencies;
+    std::vector<NarrativeFactDefinition> selectedNarrativeFacts;
     if (!questNodes(manifest, selectedQuestNodes, error) ||
-        !worldFactDependencies(manifest, selectedDependencies, error)) return false;
+        !worldFactDependencies(manifest, selectedDependencies, error) ||
+        !narrativeFacts(manifest, selectedNarrativeFacts, error)) return false;
     auto candidateSchemas = schemas;
     NativeModuleRun candidate;
     candidate.questNodes_ = std::move(selectedQuestNodes);
@@ -205,6 +224,26 @@ bool NativeModuleCatalog::worldFactDependencies(const Manifest& manifest, std::v
         if (!appendFactDependencies(found->second, candidate, error)) return false;
     }
     output.assign(candidate.begin(), candidate.end());
+    error.clear();
+    return true;
+}
+
+bool NativeModuleCatalog::narrativeFacts(const Manifest& manifest, std::vector<NarrativeFactDefinition>& output,
+                                         std::string& error) const {
+    std::set<std::string> assetIds, selected;
+    for (const auto& asset : manifest.assets) assetIds.insert(asset.id);
+    std::map<FactAddress, NarrativeFactDefinition, FactAddressLess> candidate;
+    for (const auto& id : manifest.modules) {
+        if (!nativeId(id)) continue;
+        if (!selected.insert(id).second) return detail::fail(error, "Duplicate native module selection: " + id);
+        const auto found = modules_.find(id);
+        if (found == modules_.end()) return detail::fail(error, "Native module is not registered by this host: " + id);
+        if (!appendNarrativeFacts(found->second, candidate, &assetIds, error)) return false;
+    }
+    std::vector<NarrativeFactDefinition> definitions;
+    definitions.reserve(candidate.size());
+    for (auto& entry : candidate) definitions.push_back(std::move(entry.second));
+    output.swap(definitions);
     error.clear();
     return true;
 }

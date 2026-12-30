@@ -302,13 +302,37 @@ int main() {
     facts.questNodes = {{"native.facts.goal", 1, "objective"}};
     const FactAddress gameFact{"native.facts", "count", {}, "total"};
     facts.worldFactDependencies = {gameFact, gameFact};
+    const FactAddress memoryFact{"narrative", "boolean", {FactScopeKind::Level, "town", {}, {}}, "decision"};
+    facts.narrativeFacts = {{memoryFact, json("false")}};
+    bool observedNarrative = false;
     std::size_t observedChanges = 0;
-    facts.questObjectiveReaders["native.facts.goal"] = [gameFact, &observedChanges](const NativeQuestObjectiveContext& context) -> std::optional<bool> {
-        if (context.factChanges) observedChanges = context.factChanges->size();
+    facts.questObjectiveReaders["native.facts.goal"] = [gameFact, memoryFact, &observedChanges, &observedNarrative](const NativeQuestObjectiveContext& context) -> std::optional<bool> {
+        if (context.factChanges) {
+            observedChanges = context.factChanges->size();
+            const auto memory = context.fact(memoryFact);
+            observedNarrative = memory.status == FactStatus::Value && memory.value.boolean;
+        }
         const auto result = context.fact(gameFact);
         return result.status == FactStatus::Value ? std::optional<bool>{result.value.number >= 5} : std::nullopt;
     };
     CHECK(catalog.add(facts, error));
+    std::vector<NarrativeFactDefinition> narrativeDefinitions;
+    manifest.modules = {facts.id};
+    CHECK(catalog.narrativeFacts(manifest, narrativeDefinitions, error) && narrativeDefinitions.size() == 1);
+    NativeModule memoryCollision; memoryCollision.id = "native.memory-collision"; memoryCollision.narrativeFacts = facts.narrativeFacts;
+    CHECK(catalog.add(memoryCollision, error));
+    manifest.modules = {facts.id, memoryCollision.id};
+    CHECK(!catalog.narrativeFacts(manifest, narrativeDefinitions, error) && narrativeDefinitions.size() == 1);
+    NativeModule badMemory; badMemory.id = "native.bad-memory";
+    badMemory.narrativeFacts = {{gameFact, json("true")}};
+    CHECK(!catalog.add(badMemory, error)); // existing gameplay owners cannot be redeclared
+    badMemory.narrativeFacts = {{{"narrative", "asset", {}, "reward"}, json("\"missing-asset\"")}};
+    CHECK(catalog.add(badMemory, error)); // asset references resolved against the selected manifest
+    manifest.modules = {badMemory.id};
+    CHECK(!catalog.narrativeFacts(manifest, narrativeDefinitions, error) && narrativeDefinitions.size() == 1);
+    manifest.modules = {"inventory"};
+    std::vector<NarrativeFactDefinition> none;
+    CHECK(catalog.narrativeFacts(manifest, none, error) && none.empty());
     NativeModule badDependency; badDependency.id = "native.bad-dependency";
     badDependency.worldFactDependencies = {{"", "count", {}, "total"}};
     CHECK(!catalog.add(badDependency, error));
@@ -388,16 +412,29 @@ int main() {
 {"id":"c","from":{"node":"goal","port":"failure"},"to":{"node":"fail","port":"in"}}]})", watchedGraph, error));
     watchedGraph.nodes[1].extension = QuestExtensionReference{"native.facts.goal", 1};
     CHECK(catalog.questNodes(manifest, selectedNodes, error));
-    CHECK(factHost.configure({{watchedGraph.id, watchedGraph}}, manifest, error, selectedNodes));
+    CHECK(factHost.configure({{watchedGraph.id, watchedGraph}}, manifest, error, selectedNodes, narrativeDefinitions));
+    CHECK(factHost.setFactDependencies("narrative", {memoryFact}, error));
+    CHECK(factHost.narrativeFacts().read(memoryFact).status == FactStatus::Value &&
+          !factHost.narrativeFacts().read(memoryFact).value.boolean);
     CHECK(factHost.setFactDependencies("native-modules", dependencies, error));
     std::uint64_t watchedId = 0;
     CHECK(factHost.start(watchedGraph.id, {}, watchedId, error));
     CHECK(runtime::nativeQuestFixedTick(factHost, true, run, factRegistry, factLogic, factLevel,
         activeLevel, knownLevels, manifest, nullptr, error));
     factRegistry.get<Counter>(member)->value = 8;
+    CHECK(factHost.applyNarrativeFacts({{memoryFact, json("true")}}, error));
     CHECK(runtime::nativeQuestFixedTick(factHost, true, run, factRegistry, factLogic, factLevel,
         activeLevel, knownLevels, manifest, nullptr, error));
-    CHECK(observedChanges == 1 && factHost.runtime().find(watchedId)->status == runtime::QuestStatus::Completed);
+    CHECK(observedChanges == 2 && observedNarrative &&
+          factHost.runtime().find(watchedId)->status == runtime::QuestStatus::Completed);
+    // A narrative fact scoped to an authored level stays readable even when
+    // that level is not active; legacy/ECS queries still obey materialization.
+    const auto travelRead = runtime::nativeWorldFactReader(run, factRegistry, factLogic, factLevel,
+        "forest", knownLevels, manifest, nullptr, &factHost.narrativeFacts());
+    CHECK(travelRead(memoryFact).status == FactStatus::Value && travelRead(memoryFact).value.boolean);
+    CHECK(travelRead(entityFact).status == FactStatus::Unloaded);
+    factHost.resetRun();
+    CHECK(!factHost.narrativeFacts().read(memoryFact).value.boolean);
     CHECK(factRegistry.destroy(member));
     const auto beforeDestroyed = factCalls;
     CHECK(read(entityFact).status == FactStatus::Destroyed && factCalls == beforeDestroyed);

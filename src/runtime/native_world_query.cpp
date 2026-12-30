@@ -1,5 +1,6 @@
 #include <fuhgame/runtime/native_world_query.hpp>
 #include <fuhgame/runtime/npc_agents.hpp>
+#include <fuhgame/runtime/narrative_facts.hpp>
 
 #include <memory>
 
@@ -8,7 +9,7 @@ namespace fuhgame::runtime {
 bool buildWorldQueries(const project::NativeModuleRun& modules, const entity::Registry& registry,
     const GameLogic& logic, const EntityFactResolver& resolver, const std::string& activeLevel,
     const std::set<std::string>& knownLevels, const project::Manifest& manifest,
-    WorldQueries& output, std::string& error, const NpcAgents* npcs) {
+    WorldQueries& output, std::string& error, const NpcAgents* npcs, const NarrativeFacts* narrative) {
     if (!resolver.matches(registry, activeLevel, knownLevels)) {
         error = "Entity resolver does not match the query materialization";
         return false;
@@ -82,6 +83,7 @@ bool buildWorldQueries(const project::NativeModuleRun& modules, const entity::Re
     if (!addNpc("exists", project::QuestValueKind::Boolean) ||
         !addNpc("defeated", project::QuestValueKind::Boolean) ||
         !addNpc("health", project::QuestValueKind::Number)) return false;
+    if (narrative && !addNarrativeWorldQueries(candidate, *narrative, error)) return false;
     for (const auto& query : modules.worldQueries()) {
         if (query.descriptor.scope == FactScopeKind::Entity) {
             if (!resolver.add(candidate, query.descriptor,

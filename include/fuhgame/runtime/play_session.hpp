@@ -166,6 +166,10 @@ public:
     const QuestRuntime* quests() const noexcept { return state_ && questHost_.enabled() ? &questHost_.runtime() : nullptr; }
     /// SDK watches share the native dependency set; only available while playing.
     bool setWorldFactDependencies(const std::vector<FactAddress>& addresses, std::string& error);
+    /// Run-local narrative owner; no raw mutation or asset editing.
+    const NarrativeFacts* narrativeFacts() const noexcept { return state_ ? &questHost_.narrativeFacts() : nullptr; }
+    /// Trusted SDK operation between ticks, on declared facts only.
+    bool applyNarrativeFacts(const std::vector<NarrativeFactWrite>& writes, std::string& error);
     std::uint64_t worldFactTick() const noexcept { return questHost_.worldTick(); }
     const std::vector<WorldFactChange>& worldFactChanges() const noexcept { return questHost_.factChanges(); }
     bool startQuest(const std::string& graphId, const QuestBindings& bindings, std::uint64_t& id, std::string& error);

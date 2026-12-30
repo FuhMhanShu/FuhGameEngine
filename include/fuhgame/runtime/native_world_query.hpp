@@ -10,6 +10,7 @@
 namespace fuhgame::runtime {
 
 class NpcAgents;
+class NarrativeFacts;
 
 /// Atomic, level-local composition of legacy, ECS and manifest-selected
 /// native providers. No reads at registration. The resolver, registry and
@@ -18,6 +19,6 @@ class NpcAgents;
 bool buildWorldQueries(const project::NativeModuleRun& modules, const entity::Registry& registry,
     const GameLogic& logic, const EntityFactResolver& resolver, const std::string& activeLevel,
     const std::set<std::string>& knownLevels, const project::Manifest& manifest,
-    WorldQueries& output, std::string& error, const NpcAgents* npcs = nullptr);
+    WorldQueries& output, std::string& error, const NpcAgents* npcs = nullptr, const NarrativeFacts* narrative = nullptr);
 
 } // namespace fuhgame::runtime

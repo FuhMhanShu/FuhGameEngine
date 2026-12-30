@@ -47,6 +47,27 @@ bool validFactAddress(const FactAddress& address) noexcept {
     return scope.level.empty() && scope.placement.empty();
 }
 
+std::optional<QuestValueKind> narrativeFactKind(const FactAddress& address) noexcept {
+    if (address.nameSpace != "narrative" || !validFactAddress(address) ||
+        address.scope.kind == FactScopeKind::DynamicEntity || address.scope.kind == FactScopeKind::SpawnedNpc)
+        return std::nullopt;
+    if (address.query == "boolean") return QuestValueKind::Boolean;
+    if (address.query == "integer") return QuestValueKind::Integer;
+    if (address.query == "number") return QuestValueKind::Number;
+    if (address.query == "string") return QuestValueKind::String;
+    if (address.query == "asset") return QuestValueKind::AssetId;
+    return std::nullopt;
+}
+
+bool validNarrativeFactDefinition(const NarrativeFactDefinition& definition, const std::set<std::string>* assetIds) {
+    const auto kind = narrativeFactKind(definition.address);
+    if (!kind || (definition.initial && !validQuestValue(*definition.initial, *kind, assetIds))) return false;
+    // Reject inactive heap-backed fields in hand-built schema Json values.
+    // The catalog retains declarations, so scalar metadata must stay bounded.
+    return !definition.initial || (definition.initial->arr.empty() && definition.initial->obj.empty() &&
+           (definition.initial->isString() || definition.initial->str.empty()));
+}
+
 bool validFactDescriptor(const FactDescriptor& descriptor) noexcept {
     return detail::validId(descriptor.nameSpace) && detail::validId(descriptor.query) &&
            validScopeKind(descriptor.scope) && validValueKind(descriptor.type);

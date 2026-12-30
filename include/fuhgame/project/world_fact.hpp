@@ -8,6 +8,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <optional>
+#include <set>
 #include <utility>
 
 namespace fuhgame::project {
@@ -67,7 +69,25 @@ struct FactDescriptor {
     FactScopeKind scope = FactScopeKind::Game;
     QuestValueKind type = project::QuestValueKind::String;
 };
-inline constexpr std::size_t maxWorldFactProviders = 261;
+/// Five scalar lanes for each of seven stable narrative scopes. This
+/// reservation does not reduce the existing native provider budget.
+inline constexpr std::size_t maxNarrativeWorldQueries = 35;
+inline constexpr std::size_t maxWorldFactProviders = 261 + maxNarrativeWorldQueries;
+inline constexpr std::size_t maxNarrativeFacts = 1024;
+
+/// Declarative metadata; the runtime owns only these narrative values.
+/// Absence of an initial value means explicitly unset, not false or zero.
+struct NarrativeFactDefinition {
+    FactAddress address;
+    std::optional<fuhglgraphics::io::Json> initial;
+};
+
+/// The reserved narrative namespace supports stable game/level/region/faction/
+/// quest/instance/authored-entity scopes and five typed query lanes.
+/// Dynamic/spawned incarnation lifetime is not a persistence contract yet.
+std::optional<QuestValueKind> narrativeFactKind(const FactAddress& address) noexcept;
+bool validNarrativeFactDefinition(const NarrativeFactDefinition& definition,
+    const std::set<std::string>* assetIds = nullptr);
 /// Validate descriptor metadata without activating or executing a provider.
 bool validFactDescriptor(const FactDescriptor& descriptor) noexcept;
 

@@ -16,8 +16,9 @@ namespace fuhgame::runtime {
 /// consistent fixed tick. Never retain the returned reader across ticks.
 inline FactReader nativeWorldFactReader(const project::NativeModuleRun& modules,
     const entity::Registry& registry, const GameLogic& logic, const project::LevelInstance& level,
-    const std::string& activeLevel, const std::set<std::string>& knownLevels, const project::Manifest& manifest, const NpcAgents* npcs = nullptr) {
-    return [&modules, &registry, &logic, &level, &manifest, activeLevel, knownLevels, npcs,
+    const std::string& activeLevel, const std::set<std::string>& knownLevels, const project::Manifest& manifest, const NpcAgents* npcs = nullptr,
+    const NarrativeFacts* narrative = nullptr) {
+    return [&modules, &registry, &logic, &level, &manifest, activeLevel, knownLevels, npcs, narrative,
             cache = std::optional<WorldQueries>{}, attempted = false](const FactAddress& address) mutable {
         if (!attempted) {
             attempted = true;
@@ -26,7 +27,7 @@ inline FactReader nativeWorldFactReader(const project::NativeModuleRun& modules,
             std::string error;
             const auto resolver = levelEntityResolver(registry, level, activeLevel, levels, error);
             WorldQueries candidate;
-            if (resolver && buildWorldQueries(modules, registry, logic, *resolver, activeLevel, levels, manifest, candidate, error, npcs))
+            if (resolver && buildWorldQueries(modules, registry, logic, *resolver, activeLevel, levels, manifest, candidate, error, npcs, narrative))
                 cache = std::move(candidate);
         }
         return cache ? cache->read(address) : FactResult::missing(FactStatus::ProviderError);
@@ -61,7 +62,7 @@ inline bool nativeQuestFixedTick(QuestHost& host, bool worldContinues,
     if (!worldContinues) return host.fixedWorldTick(false, error, {});
     FactReader facts;
     if (host.hasFactDependencies() || (host.enabled() && modules.hasQuestObjectiveReaders()))
-        facts = nativeWorldFactReader(modules, registry, logic, level, activeLevel, knownLevels, manifest, npcs);
+        facts = nativeWorldFactReader(modules, registry, logic, level, activeLevel, knownLevels, manifest, npcs, &host.narrativeFacts());
     QuestHost::ObservedObjectiveProbe probe;
     if (host.enabled() && modules.hasQuestObjectiveReaders()) {
         probe = [&](const QuestInstance& instance, const project::QuestNode& node,

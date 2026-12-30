@@ -193,3 +193,12 @@ ohne aktive Quest. Native Objective-Reader erhalten den geliehenen
 `factChanges`-Batch; SDK-Clients können über PlaySession zusätzliche
 Adressen registrieren. Keine Mutation, keine Save-Format-Änderung.
 [Tick-Vertrag](world-query.md#qe-03c2-gemeinsame-run--und-tick-anbindung).
+
+QE-03C.3: `NativeModule::narrativeFacts` deklariert initialisierte oder
+unbesetzte, typisierte Narrative-Fakten. Der gemeinsame `QuestHost` hält
+nur diese neuen Werte über Levelwechsel; Native Objectives lesen
+`narrative`-Adressen über `context.fact`. SDK-Hosts können atomare
+`applyNarrativeFacts`-Transaktionen zwischen Ticks ausführen; die spätere
+Action-Registry nutzt dieselbe Owner-Schnittstelle. SaveGame-Integration
+und Migration QE-10, keine neue Save-Datei.
+[Vertrag](world-query.md#qe-03c3-narrativer-weltzustand).

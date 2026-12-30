@@ -44,6 +44,8 @@ project::NativeModule game() {
         return models;
     };
     module.worldFactDependencies = {{module.id, "ticks", {}, "current"}};
+    Json initial; initial.type = Json::Type::Bool; initial.boolean = true;
+    module.narrativeFacts = {{{"narrative", "boolean", {}, "started"}, initial}};
     module.worldQueries.push_back({{module.id, "ticks", project::FactScopeKind::Game, project::QuestValueKind::Integer},
         [](const project::NativeFactContext& context) {
             Json value; value.type = Json::Type::Number;
@@ -151,6 +153,9 @@ int main() {
     const auto& play = session.play();
     CHECK(play.moduleScene() && play.moduleScene()->visuals().size() == 1);
     CHECK(!play.quests() && play.worldFactTick() == 1 && play.worldFactChanges().empty());
+    const project::FactAddress started{"narrative", "boolean", {}, "started"};
+    CHECK(play.narrativeFacts() && play.narrativeFacts()->read(started).status == project::FactStatus::Value &&
+          play.narrativeFacts()->read(started).value.boolean);
     fuhgl::math::Vec3 focus;
     CHECK(play.strategyView(focus) && std::abs(play.strategyView(focus)->turn - 90.f) < 0.01f); // turned like its placement
     CHECK(focus.x == 10.f && play.pickTargets().size() == 1 && !play.pickTargets()[0].marked);
@@ -167,6 +172,7 @@ int main() {
     CHECK(play.worldFactChanges().front().previous.value.number == 2 && play.worldFactChanges().front().current.value.number == 3);
     CHECK(run("game_restart") && run(R"(game_step {"ticks":1})") && detour() < 1.f);
     CHECK(play.worldFactTick() == 1 && play.worldFactChanges().empty());
+    CHECK(play.narrativeFacts() && play.narrativeFacts()->read(started).value.boolean);
     // A wall across the whole ground: the monster walks up to it, strikes it down and goes on.
     CHECK(run(R"(game_step {"ticks":2,"key":"b"})") && run(R"(game_step {"ticks":330,"key":"n"})"));
     const auto seen = [&](const char* model) {
@@ -211,7 +217,7 @@ int main() {
     CHECK(run("game_restart") && run(R"(game_step {"ticks":60,"key":"m"})"));
     CHECK(run(R"(game_step {"ticks":10,"pick":"slot"})") && run(R"(game_step {"ticks":40})"));
     CHECK(shown("monster-fall") && !shown("monster-death"));
-    CHECK(run("game_stop") && !play.moduleScene() && !session.dirty());
+    CHECK(run("game_stop") && !play.moduleScene() && !play.narrativeFacts() && !session.dirty());
 
     // Frames of a clip.
     runtime::ModelVisual visual;
