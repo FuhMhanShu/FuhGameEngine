@@ -40,6 +40,9 @@ public:
     /// What to draw now, far systems first when any blends with alpha. For a renderer with its own particle
     /// pass (FrameData::particleSystems of the deferred renderer); valid until the pool changes.
     std::vector<const fuhglgraphics::particles::ParticleSystem*> systems(const fuhgl::Camera& camera) const;
+    /// Borrow the active ribbon's texture and path. Valid until the next pool
+    /// mutation or clear(), and only while path is alive. No upload during draws.
+    fuhglgraphics::render::RibbonDraw ribbonDraw(const EffectRibbonPath& path) const noexcept;
     /// Draw into the caller's existing opaque color/depth target before HUD.
     std::size_t draw(const fuhgl::Camera& camera, float aspect, const EffectPool* pool = nullptr) const;
     /// Active, drawable systems only (idle systems never draw or advance).
@@ -81,6 +84,14 @@ private:
         bool failed = false;
     };
     std::array<Resource, maxSystems> resources_{};
+    // One slot per potentially visible textured ribbon. A failed acquisition
+    // remains untextured for the current window; Stop releases the slot.
+    struct RibbonResource {
+        EffectHandle instance;
+        std::size_t layerIndex = 0;
+        SpriteLease sprite;
+    };
+    std::array<RibbonResource, fuhglgraphics::render::maxFrameRibbons> ribbonResources_{};
     // Lazy, context-owned static ribbon resource; never retained after clear().
     mutable std::unique_ptr<fuhglgraphics::render::RibbonRenderer> ribbons_;
     mutable bool ribbonCreateFailed_ = false;

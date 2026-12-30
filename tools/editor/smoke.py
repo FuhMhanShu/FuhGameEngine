@@ -984,6 +984,40 @@ for quality in ("standard","high"):
 assert [path.read_bytes() for path in sprite_files] == sprite_before, "Sprite rendering mutated project/cache"
 print("VFX imported sprite: preview, Play, Standard, High and file isolation passed")
 
+# C.6.4e: one static ribbon, using the existing imported texture.
+# Compare the same authored recipe, camera and ticks with and without cache.
+ribbon_texture_project = destination / "vfx-ribbon-texture-demo"
+if ribbon_texture_project.exists():
+    shutil.rmtree(ribbon_texture_project)
+shutil.copytree(vfx_import, ribbon_texture_project)
+ribbon_texture_file = ribbon_texture_project / "effects/embers.vfx.json"
+ribbon_texture_definition = json.loads(json.dumps(ribbon_definition))
+ribbon_texture_definition["layers"][0].update(asset="spark", color=[1,1,1,1])
+ribbon_texture_file.write_text(json.dumps(ribbon_texture_definition))
+ribbon_texture_files = [ribbon_texture_project / path for path in
+                        ("project.json","levels/workshop.json","effects/embers.vfx.json",
+                         "effects/spark.png","cache/assetdb.json")]
+ribbon_texture_before = [path.read_bytes() for path in ribbon_texture_files]
+for mode, commands, options in (
+        ("preview", sprite_preview, phase_page),
+        ("play", ['game_play',
+          'game_effect_start {"asset":"embers","position":[-1.6,0.55,-5]}', *vfx_tick], [])):
+    size = (1120,1000) if mode=="preview" else (1120,720)
+    off = capture("vfx-ribbon-texture-"+mode+"-off", commands, options,
+                  folder=ribbon_texture_project, size=size, minimum_shades=8)
+    on = capture("vfx-ribbon-texture-"+mode, commands, ["--effect-cache",*options],
+                 folder=ribbon_texture_project, size=size, minimum_shades=8)
+    assert len(off)==len(on) and sum(a != b for a,b in zip(off,on)) > 300, "Ribbon texture did not modulate "+mode
+for quality in ("standard","high"):
+    settings = ["--quality",quality,"--ticks","60","--effect","embers","-1.6","0.55","-5"]
+    off, off_log = capture_player("vfx-ribbon-texture-"+quality+"-off", settings, ribbon_texture_project)
+    on, on_log = capture_player("vfx-ribbon-texture-"+quality, ["--effect-cache",*settings], ribbon_texture_project)
+    assert len(off)==len(on) and sum(a != b for a,b in zip(off,on)) > 300, "Ribbon texture did not modulate "+quality
+    if quality=="high":
+        assert "High quality not available" not in off_log+on_log
+assert [path.read_bytes() for path in ribbon_texture_files] == ribbon_texture_before
+print("VFX imported ribbon texture: preview, Play, Standard, High and file isolation passed")
+
 # C.6.3b: the same imported mesh-only recipe is visible on the preview
 # stage, in Play and in the Standard Player. No other VFX masks the result.
 mesh_vfx = destination / "vfx-mesh-demo"

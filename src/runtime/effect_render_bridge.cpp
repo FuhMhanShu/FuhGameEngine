@@ -141,6 +141,9 @@ std::vector<EffectRibbonPath> gatherEffectRibbons(const EffectPool& pool) {
         if (alpha <= 0) return;
         EffectRibbonPath path;
         path.count = ribbon.points.size();
+        path.instance = view.instance;
+        path.layerIndex = view.layerIndex;
+        path.textureAsset = view.spriteAssetLease;
         path.blend = ribbon.blend == project::EffectBlend::Additive ? RibbonBlend::Additive : RibbonBlend::Alpha;
         for (std::size_t index = 0; index < path.count; ++index) {
             const auto& offset = ribbon.points[index];

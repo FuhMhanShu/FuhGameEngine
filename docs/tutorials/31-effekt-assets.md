@@ -182,3 +182,20 @@ Projekt-/Cache-Dateien. Hier sind die unveränderten CI-Aufnahmen mit Cache:
 ![Importiertes Partikel-Sprite im High-Player](../images/tutorial/vfx-sprite-high.png)
 
 [Technisches Rezeptformat und Grenzen](../concepts/effect-definition.md#importierte-assets-vfx-a5)
+
+
+## Importierte Ribbon-Texturen (C.6.4e)
+
+Für einen statischen Strahl dieselbe registrierte Textur-ID im Feld `asset`
+der Trail-Schicht angeben. Der Pfad bleibt editierbar wie in
+[Tutorial 46](46-ribbon-pfade.md). Mit `--effect-cache` moduliert der
+bestehende Ribbon-Shader Farbe und Deckkraft entlang der Pfadlänge und
+quer zur Breite. Ohne Cache oder bei erschöpftem Budget bleibt der Strahl
+untexturiert. Partikel und Ribbons teilen je Renderkontext die 16
+Texturen/32 MiB; beim Ende eines Schichtfensters wird die Lease freigegeben.
+Es entstehen weder neue Quelldateien noch eine Trail-Historie.
+
+Die Integration verwendet den vorhandenen Graphics-Ribbon-Shader (#250)
+und genau denselben RGBA8-Upload wie Partikel-Sprites. Es handelt sich
+um einen Routineadapter ohne neues Renderingverfahren; die Graphics-Pin-
+Änderung ist im Lizenzinventar dokumentiert.
