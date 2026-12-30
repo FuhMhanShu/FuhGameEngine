@@ -272,7 +272,9 @@ plattformübergreifende CI, Host-Hook und Save-Datei noch ausstehend.
 QE-02C.1: `quest_host.hpp/.cpp`, `PlaySession`, Player und Editor-Save-Guard.
 `gameplay_quest_host`: gleicher Snapshot zweier Hosts, Pause/Levelwechsel,
 gültige/veraltete/doppelte Objective-Signale, Cancel und Reset. `gameplay_world`:
-Quest-Asset in privater Castle-Quest-Kopie, Levelwechsel, manueller Tick,
+Quest-Asset in privater Castle-Quest-Kopie, Levelwechsel vom bekannten
+Rückkehr-Spawn `gate-back` (ohne Feuer-/Kampfpfad), manueller Tick,
+Objective-Eingabe unmittelbar vor Travel mit Fortsetzung im Ziellevel,
 Save-/Load-Ablehnung und Stop; Legacy-Save-Regressionspfad unverändert.
 CI-/Player-Smoke-Abnahme sowie NativeModuleCatalog-Registry (QE-02C.2),
 Browser und echte Save-Persistenz (QE-10) noch ausstehend.
