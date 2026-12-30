@@ -989,11 +989,16 @@ print("VFX imported sprite: preview, Play, Standard, High and file isolation pas
 ribbon_texture_project = destination / "vfx-ribbon-texture-demo"
 if ribbon_texture_project.exists():
     shutil.rmtree(ribbon_texture_project)
-shutil.copytree(vfx_import, ribbon_texture_project)
+# Prepare the authored ribbon and its derived recipe together, through the
+# same real AssetDatabase used by the other import fixtures.
+subprocess.run([str(editor.parent / "effect_assets_test"), "--prepare-ribbon-demo",
+                str(vfx_project), str(ribbon_texture_project)], check=True, timeout=60)
 ribbon_texture_file = ribbon_texture_project / "effects/embers.vfx.json"
 ribbon_texture_definition = json.loads(json.dumps(ribbon_definition))
-ribbon_texture_definition["layers"][0].update(asset="spark", color=[1,1,1,1])
-ribbon_texture_file.write_text(json.dumps(ribbon_texture_definition))
+ribbon_texture_definition["layers"][0].update(asset="spark")
+# The canonical writer omits the default white color.
+del ribbon_texture_definition["layers"][0]["color"]
+assert json.loads(ribbon_texture_file.read_bytes()) == ribbon_texture_definition
 ribbon_texture_files = [ribbon_texture_project / path for path in
                         ("project.json","levels/workshop.json","effects/embers.vfx.json",
                          "effects/spark.png","cache/assetdb.json")]
