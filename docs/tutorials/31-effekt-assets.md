@@ -295,3 +295,21 @@ opake Schichtfarbe. Materialbilder, Alpha-Masken, Normalmaps, weitere
 Materialmodi und Animationen werden noch nicht angezeigt. Ältere
 Geometrie-Packs behalten ihre bisherige Darstellung. Keine Änderung an
 Rezept, Manifest, Cache oder Gameplay.
+
+Die folgenden Originalaufnahmen stammen aus dem
+[PR-Testlauf 52819720843](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/52819720843)
+zu [PR #262](https://github.com/FuhMhanShu/FuhGameEngine/pull/262).
+Alle vier PNGs sind pixelgleich mit ihren jeweiligen PPM-Framebuffern.
+Das selbst erzeugte Testmesh nutzt eine violette Basisfarbe, Metallfaktor
+0,2, Rauheit 0,8 und ein zusätzliches Emissiv. Die türkise Schichtfarbe
+filtert die Basisfarbe. Der Smoke vergleicht die Darstellung mit der
+bisherigen Geometrie ohne Materialien und mit deaktiviertem Cache.
+Er prüft die Datei-Isolation und dass High nicht auf Standard zurückfällt.
+
+![Importiertes Mesh-Material in der Editor-Vorschau](../images/tutorial/vfx-mesh-material-preview.png)
+
+![Importiertes Mesh-Material im Editor-Spielmodus](../images/tutorial/vfx-mesh-material-play.png)
+
+![Importiertes Mesh-Material im Standard-Player](../images/tutorial/vfx-mesh-material-standard.png)
+
+![Importiertes Mesh-Material im High-Player](../images/tutorial/vfx-mesh-material-high.png)
