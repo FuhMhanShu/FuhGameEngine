@@ -256,3 +256,17 @@ durch die bestehende Asset-Pipeline geprüft. Die Renderpfade ändern sich hier 
 Diese Seite ist eine Routine-Erweiterung des vorhandenen Rezepteditors und
 Quelltypfilters; keine neue Render- oder Importmethode, keine neuen
 Abhängigkeiten oder externen Inhalte.
+
+Die folgenden Originalaufnahmen stammen aus dem
+[PR-Testlauf 52726681524](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/52726681524).
+Die sieben Aufnahmen sind pixelgleich mit ihren PPM-Framebuffern.
+Der Test wählt die registrierte Textur `spark` für den Strahl, entfernt sie,
+prüft Rückgängig/Wiederholen, speichert und öffnet das Rezept erneut.
+Nach erneuter Zuweisung und Wiederöffnung stimmt die Vorschau exakt mit
+der ersten Aufnahme überein. Standard- und High-Player zeigen dieselben
+Pixel wie die oben dokumentierten Ribbon-Textur-Aufnahmen. Der Test
+prüft auch die Datei-Isolation und dass High nicht auf Standard zurückfällt.
+
+![Asset-Auswahl mit registrierter Textur spark in der Rezeptvorschau](../images/tutorial/vfx-asset-chooser.png)
+
+![Asset-Auswahl nach Entfernen der optionalen Referenz und Speichern](../images/tutorial/vfx-asset-cleared-save.png)
