@@ -3059,7 +3059,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             const auto ribbonPaths = runtime::isOn(graphics, "particles") ?
                 runtime::gatherEffectRibbons(effects) : std::vector<runtime::EffectRibbonPath>{};
             std::vector<fuhglgraphics::render::RibbonDraw> ribbonDraws;
-            for (const auto& path : ribbonPaths) ribbonDraws.push_back(path.draw());
+            for (const auto& path : ribbonPaths) ribbonDraws.push_back(effectParticles.ribbonDraw(path));
             high->render(frame, once ? &probe.target() : nullptr, &ribbonDraws);
             if (!once && high->keepFluent(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()))
                 std::cout << "Pictures took too long, saving level now " << high->savings() << " of " << fuhgame::host::HighQuality::mostSavings << "\n";

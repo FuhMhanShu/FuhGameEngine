@@ -538,6 +538,18 @@ void spriteLeaseChecks() {
     asset.texture = ImportedEffectTexture{1,1};
     asset.bytes = {7}; // lease identity only; GPU adapter validates the pack
     std::weak_ptr<const ImportedEffectAssets> weak = assets;
+    auto beam = definition;
+    beam.layers[0].kind = EffectLayerKind::Trail;
+    beam.layers[0].emitter.reset();
+    beam.layers[0].ribbon = EffectRibbon{{{-1,0,0},{1,0,0}}, .2, EffectBlend::Alpha};
+    CHECK(pool.registerRecipe("beam",beam,error,assets));
+    EffectHandle beamHandle;
+    CHECK(pool.start("beam",{},beamHandle,error));
+    auto paths = gatherEffectRibbons(pool);
+    CHECK(paths.size()==1 && paths[0].instance==beamHandle && paths[0].layerIndex==0 &&
+          paths[0].textureAsset && paths[0].textureAsset->bytes.front()==7);
+    CHECK(pool.stop(beamHandle));
+    paths.clear();
     CHECK(pool.registerRecipe("sprite",definition,error,assets));
     EffectHandle first, second;
     CHECK(pool.start("sprite",{},first,error));

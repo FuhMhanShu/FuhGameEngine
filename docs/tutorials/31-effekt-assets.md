@@ -182,3 +182,40 @@ Projekt-/Cache-Dateien. Hier sind die unveränderten CI-Aufnahmen mit Cache:
 ![Importiertes Partikel-Sprite im High-Player](../images/tutorial/vfx-sprite-high.png)
 
 [Technisches Rezeptformat und Grenzen](../concepts/effect-definition.md#importierte-assets-vfx-a5)
+
+
+## Importierte Ribbon-Texturen (C.6.4e)
+
+Für einen statischen Strahl dieselbe registrierte Textur-ID im Feld `asset`
+der Trail-Schicht angeben. Der Pfad bleibt editierbar wie in
+[Tutorial 46](46-ribbon-pfade.md). Mit `--effect-cache` moduliert der
+bestehende Ribbon-Shader Farbe und Deckkraft entlang der Pfadlänge und
+quer zur Breite. Ohne Cache oder bei erschöpftem Budget bleibt der Strahl
+untexturiert. Partikel und Ribbons teilen je Renderkontext die 16
+Texturen/32 MiB; beim Ende eines Schichtfensters wird die Lease freigegeben.
+Es entstehen weder neue Quelldateien noch eine Trail-Historie.
+
+Die Integration verwendet den vorhandenen Graphics-Ribbon-Shader (#250)
+und genau denselben RGBA8-Upload wie Partikel-Sprites. Es handelt sich
+um einen Routineadapter ohne neues Renderingverfahren; die Graphics-Pin-
+Änderung ist im Lizenzinventar dokumentiert.
+
+Im [PR-Testlauf 52698819296](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/52698819296)
+waren die maßgeblichen Prüfungen erfolgreich (Linux x64/ARM und Windows).
+Der Test importiert das vollständig geschriebene Rezept vor dem Rendern
+und prüft den vollständigen Read-only-Katalog. Acht Originalaufnahmen
+mit und ohne Cache stimmen pixelgenau mit ihren PPM-Framebuffern überein.
+Bei identischen Rezepten und Ticks ändern sich im 3D-Ausschnitt der
+Rezeptvorschau 20.151 RGB-Kanalwerte, in der Play-Ansicht 3.865 sowie im
+Standard-Player 10.308 und im High-Player 10.348 (ganzes Player-Bild).
+Die Tests prüfen auch unveränderte Projekt-/Cache-Dateien und den
+ausbleibenden High-Fallback. Die importierte Testtextur besteht aus
+einem orangefarbenen RGBA8-Pixel; hier sind die Originalaufnahmen mit Cache:
+
+![Importierte Ribbon-Textur in der Rezeptvorschau](../images/tutorial/vfx-ribbon-texture-preview.png)
+
+![Importierte Ribbon-Textur im Editor-Spielmodus](../images/tutorial/vfx-ribbon-texture-play.png)
+
+![Importierte Ribbon-Textur im Standard-Player](../images/tutorial/vfx-ribbon-texture-standard.png)
+
+![Importierte Ribbon-Textur im High-Player](../images/tutorial/vfx-ribbon-texture-high.png)

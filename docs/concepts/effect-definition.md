@@ -267,8 +267,20 @@ geteilt, nicht über GL-Kontexte hinweg. Höchstens 16 Texturen und 32 MiB
 tatsächliche RGBA8-Nutzdaten ohne Mipmaps. Der Upload restauriert PBO,
 Unpack-Parameter und Texturbinding; Stop/Reset/Clear lösen die geborgte
 Textur vor Freigabe der letzten Lease. Überlast oder Uploadfehler bewirken
-untexturierte Partikel bis zum nächsten Schichtstart. Trail-/Decal-Texturen,
-Materialien und Atlas/Flipbook folgen separat.
+untexturierte Partikel bis zum nächsten Schichtstart.
+
+### Importierte Ribbon-Texturen (VFX-C.6.4e)
+
+Auch eine statische Trail-Schicht mit Pfad und Textur-ID erhält die immutable
+RGBA8-Lease. Der vorhandene Graphics-Ribbon-Shader (#250) nutzt normierte
+Pfadlänge und Breite als UVs. Die kontextgebundene Sprite-Tabelle wird mit
+Partikeln geteilt (insgesamt 16 Texturen/32 MiB), maximal 64 aktive
+Ribbon-Lease-Slots. Der Start/Stop-Übergang hält bzw. löst die Lease;
+ein fehlender Snapshot, Ressourcenlimit oder Uploadfehler bleibt für das
+Fenster untexturiert. Draw-Beschreibungen halten keine dauerhaften GL-Zeiger:
+sie leihen die Textur nur bis zum nächsten Pool-Wechsel. Keine neue
+Geometrie, Trail-Historie, Kollision oder zweite Renderpipeline.
+Decal-Texturen, Materialien und Atlas/Flipbook folgen separat.
 
 ### Statische CPU-Mesh-Snapshots (VFX-C.6.2)
 

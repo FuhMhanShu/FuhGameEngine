@@ -136,7 +136,27 @@ std::size_t EffectParticleRenderer::warmUp(std::size_t requested) noexcept {
 }
 
 void EffectParticleRenderer::onEffectLayer(EffectTransition transition, const EffectLayerView& view) noexcept {
-    if (transition != EffectTransition::Stop) return;
+    if (transition == EffectTransition::Start) {
+        if (!view.layer || view.layer->kind != project::EffectLayerKind::Trail ||
+            !view.layer->ribbon || !view.spriteAssetLease) return;
+        auto slot = std::find_if(ribbonResources_.begin(), ribbonResources_.end(),
+                                 [](const RibbonResource& current) { return !current.instance; });
+        if (slot == ribbonResources_.end()) return;
+        slot->instance = view.instance;
+        slot->layerIndex = view.layerIndex;
+        try {
+            slot->sprite = acquireSprite(view.spriteAssetLease);
+        } catch (...) {
+            // Optional visual resource; preserve the active logical window.
+        }
+        if (!slot->sprite)
+            std::fprintf(stderr, "VFX: ribbon texture unavailable, using untextured path\n");
+        return;
+    }
+    for (auto& resource : ribbonResources_)
+        if (resource.instance == view.instance && resource.layerIndex == view.layerIndex)
+            resource = {};
+
     for (auto& resource : resources_) {
         if (resource.instance != view.instance || resource.layerIndex != view.layerIndex) continue;
         // Detach immediately even without another tick. Retain only healthy
@@ -261,6 +281,19 @@ std::vector<const particles::ParticleSystem*> EffectParticleRenderer::systems(co
     return systems;
 }
 
+fuhglgraphics::render::RibbonDraw EffectParticleRenderer::ribbonDraw(const EffectRibbonPath& path) const noexcept {
+    auto draw = path.draw();
+    if (!path.textureAsset) return draw;
+    for (const auto& resource : ribbonResources_) {
+        if (resource.instance == path.instance && resource.layerIndex == path.layerIndex &&
+            resource.sprite && resource.sprite->asset == path.textureAsset) {
+            draw.texture = &resource.sprite->texture;
+            break;
+        }
+    }
+    return draw;
+}
+
 std::size_t EffectParticleRenderer::draw(const fuhgl::Camera& camera, float aspect, const EffectPool* pool) const {
     auto drawn = particles::drawForwardParticles(camera, aspect, systems(camera));
     if (!pool || ribbonCreateFailed_) return drawn;
@@ -274,8 +307,11 @@ std::size_t EffectParticleRenderer::draw(const fuhgl::Camera& camera, float aspe
         }
         ribbons_ = std::move(renderer);
     }
-    for (const auto& path : paths)
-        if (ribbons_->draw(camera, aspect, path.points.data(), path.count, path.blend)) ++drawn;
+    for (const auto& path : paths) {
+        const auto description = ribbonDraw(path);
+        if (ribbons_->draw(camera, aspect, description.points, description.count,
+                           description.blend, description.texture)) ++drawn;
+    }
     return drawn;
 }
 
@@ -311,6 +347,7 @@ void EffectParticleRenderer::clear() noexcept {
         resource.system.reset();
         resource = {};
     }
+    for (auto& resource : ribbonResources_) resource = {};
     for (auto& sprite : sprites_) sprite.reset();
     pendingCount_ = 0;
     createdCount_ = 0;

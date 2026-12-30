@@ -28,6 +28,9 @@ bool effectPointLight(const EffectLayerView& view, fuhgl::render::Light& output)
 struct EffectRibbonPath {
     std::array<fuhglgraphics::render::RibbonPoint, fuhglgraphics::render::maxRibbonPoints> points{};
     std::size_t count = 0;
+    EffectHandle instance;
+    std::size_t layerIndex = 0;
+    std::shared_ptr<const project::ImportedEffectAsset> textureAsset;
     fuhglgraphics::render::RibbonBlend blend = fuhglgraphics::render::RibbonBlend::Alpha;
     fuhglgraphics::render::RibbonDraw draw() const noexcept { return {points.data(), count, blend}; }
 };

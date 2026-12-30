@@ -316,6 +316,34 @@ int main() {
         CHECK(sprites.draw(camera,aspect)==1 && changedPixels(baseline,readColor())>100);
         spriteEffects.clear();
 
+        // A ribbon borrows exactly the same texture as a particle layer.
+        // Transparent texels do not draw, but Stop must release the texture
+        // only after the final user leaves, including a particle idle reset.
+        auto texturedBeam = ribbonRecipe;
+        texturedBeam.layers[0].assetId = "sprite";
+        CHECK(spriteEffects.registerRecipe("beam",texturedBeam,error,transparent));
+        CHECK(spriteEffects.start("beam",{0,1,0},first,error));
+        CHECK(spriteEffects.advance(0.0));
+        CHECK(sprites.spriteTextureCount()==1 && sprites.spriteTextureBytes()==4);
+        const auto transparentPaths = gatherEffectRibbons(spriteEffects);
+        CHECK(transparentPaths.size()==1);
+        CHECK(spriteEffects.start("sprite",{0,1,0},second,error));
+        for (int tick=0;tick<60;++tick) CHECK(spriteEffects.advance(1.0/60));
+        const auto pairedSystems = sprites.systems(camera);
+        CHECK(pairedSystems.size()==1);
+        if (transparentPaths.size()==1 && pairedSystems.size()==1)
+            CHECK(sprites.ribbonDraw(transparentPaths[0]).texture &&
+                  sprites.ribbonDraw(transparentPaths[0]).texture==pairedSystems[0]->spriteTexture());
+        drawOpaque();
+        CHECK(sprites.draw(camera,aspect,&spriteEffects)==2 && readColor()==baseline);
+        CHECK(spriteEffects.stop(second) && sprites.spriteTextureCount()==1);
+        CHECK(spriteEffects.stop(first) && sprites.spriteTextureCount()==0);
+        CHECK(spriteEffects.registerRecipe("beam",texturedBeam,error));
+        CHECK(spriteEffects.start("beam",{0,1,0},first,error));
+        drawOpaque();
+        CHECK(sprites.draw(camera,aspect,&spriteEffects)==1 && readColor()==ribbonFrame);
+        spriteEffects.clear();
+
         // Same ID but a distinct immutable catalog must not reuse stale pixels.
         auto opaqueSprite=makeAssets(1,255);
         CHECK(spriteEffects.registerRecipe("sprite",spriteRecipe,error,opaqueSprite));
@@ -343,6 +371,18 @@ int main() {
         CHECK(sprites.spriteTextureCount()==EffectParticleRenderer::maxSpriteTextures &&
               sprites.spriteTextureBytes()==EffectParticleRenderer::maxSpriteTextures*4 &&
               sprites.readyCount()==EffectParticleRenderer::maxSpriteTextures+1);
+        // The shared cap also applies to a ribbon with an independent texture.
+        CHECK(spriteEffects.registerRecipe("beam-budget",texturedBeam,error,makeAssets(1,255)));
+        CHECK(spriteEffects.start("beam-budget",{0,1,0},first,error));
+        auto budgetPaths = gatherEffectRibbons(spriteEffects);
+        CHECK(budgetPaths.size()==1 && !sprites.ribbonDraw(budgetPaths[0]).texture);
+        CHECK(spriteEffects.stopByAsset("sprite-0")==1);
+        CHECK(spriteEffects.advance(0.0));
+        CHECK(budgetPaths.size()==1 && !sprites.ribbonDraw(budgetPaths[0]).texture);
+        CHECK(spriteEffects.stop(first));
+        CHECK(spriteEffects.start("beam-budget",{0,1,0},first,error));
+        budgetPaths = gatherEffectRibbons(spriteEffects);
+        CHECK(budgetPaths.size()==1 && sprites.ribbonDraw(budgetPaths[0]).texture);
         spriteEffects.clearRecipes();
         CHECK(sprites.spriteTextureBytes()==0);
         for (int index=0;index<3;++index) {

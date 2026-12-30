@@ -30,7 +30,7 @@ void write(const fs::path& path, const std::string& value) {
     output.write(value.data(), static_cast<std::streamsize>(value.size()));
 }
 
-bool prepare(const fs::path& source, const fs::path& destination) {
+bool prepare(const fs::path& source, const fs::path& destination, bool ribbonDemo = false) {
     // Only a new disposable copy is scanned/imported. No source project is
     // ever modified by this test fixture helper.
     std::error_code ec;
@@ -47,14 +47,35 @@ bool prepare(const fs::path& source, const fs::path& destination) {
     for (const std::string id : {"embers", "magic"}) {
         pr::EffectDefinition recipe;
         if (!pr::loadEffectDefinition(destination, manifest, id, recipe, error)) return false;
-        recipe.layers.front().assetId = "spark";
+        if (ribbonDemo && id == "embers") {
+            // Author the complete ribbon before scanning. Editing the recipe
+            // after import would invalidate its source hash and derived bytes.
+            recipe = pr::EffectDefinition{};
+            recipe.name = "Ribbon";
+            recipe.duration = 3;
+            pr::EffectLayer beam;
+            beam.id = "beam";
+            beam.kind = pr::EffectLayerKind::Trail;
+            beam.assetId = "spark";
+            beam.start = 0.5;
+            beam.end = 2;
+            beam.ribbon = pr::EffectRibbon{{{-1, 0.6, 0}, {0, 1.6, 0}, {1, 0.6, 0}},
+                                           0.35, pr::EffectBlend::Alpha};
+            recipe.layers = {beam};
+        } else {
+            recipe.layers.front().assetId = "spark";
+        }
         if (!pr::saveEffectDefinition(destination, manifest, id, recipe, error)) return false;
     }
     if (!pr::saveManifest(destination, manifest, error)) return false;
     assets::AssetDatabase database;
     if (!database.open(destination.u8string(), (destination / "cache").u8string(), &error)) return false;
     database.scan();
-    return database.importChanged().failed.empty();
+    if (!database.importChanged().failed.empty()) return false;
+    // The full read-only catalog (not just the referenced texture) must be
+    // usable by Play and Player before starting the framebuffer comparison.
+    pr::ImportedEffectCatalog imported;
+    return !ribbonDemo || pr::loadImportedEffectCatalog(destination, manifest, imported, error);
 }
 
 void exercise(const fs::path& root) {
@@ -302,6 +323,10 @@ int main(int argc, char** argv) {
     if (argc == 4 && std::string(argv[1]) == "--prepare-mesh-demo") {
         if (prepareMeshDemo(argv[2], argv[3])) return 0;
         std::cerr << "Cannot prepare mesh fixture: " << error << '\n'; return 1;
+    }
+    if (argc == 4 && std::string(argv[1]) == "--prepare-ribbon-demo") {
+        if (prepare(argv[2], argv[3], true)) return 0;
+        std::cerr << "Cannot prepare ribbon fixture: " << error << '\n'; return 1;
     }
     if (argc == 4 && std::string(argv[1]) == "--prepare-demo") {
         if (prepare(argv[2], argv[3])) return 0;

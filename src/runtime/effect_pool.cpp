@@ -199,7 +199,8 @@ EffectLayerView EffectPool::view(std::size_t slotIndex, std::size_t layerIndex) 
     if (imported && layer.kind == project::EffectLayerKind::Mesh && imported->mesh)
         meshLease = {slot.recipe->importedAssets, imported};
     std::shared_ptr<const project::ImportedEffectAsset> spriteLease;
-    if (imported && layer.kind == project::EffectLayerKind::Particles && imported->texture)
+    if (imported && (layer.kind == project::EffectLayerKind::Particles ||
+                     layer.kind == project::EffectLayerKind::Trail) && imported->texture)
         spriteLease = {slot.recipe->importedAssets, imported};
     return {{slotIndex, slot.generation}, layerIndex, &layer, slot.position, slot.elapsed,
             imported, slot.previousElapsed, std::move(meshLease), std::move(spriteLease)};
