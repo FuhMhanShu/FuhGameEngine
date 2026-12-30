@@ -191,11 +191,27 @@ void writeTriangle(const fs::path& root) {
     write(root / "effects/triangle.gltf", R"GLTF({"asset":{"version":"2.0"},"buffers":[{"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAABAAIA","byteLength":42}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36,"target":34962},{"buffer":0,"byteOffset":36,"byteLength":6,"target":34963}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]},{"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1}]}],"nodes":[{"mesh":0}],"scenes":[{"nodes":[0]}],"scene":0})GLTF");
 }
 
-bool prepareMeshDemo(const fs::path& source, const fs::path& root) {
+bool writeMaterialTriangle(const fs::path& root) {
+    // Material-bearing source exercises the same real importer as legacy meshes.
+    const auto trianglePath = root / "effects/triangle.gltf";
+    auto materialSource = read(trianglePath);
+    const auto meshes = materialSource.find("\"meshes\"");
+    const auto indices = materialSource.find("\"indices\":1");
+    if (meshes == std::string::npos || indices == std::string::npos) {
+        return false;
+    }
+    materialSource.insert(indices + std::string("\"indices\":1").size(), ",\"material\":0");
+    materialSource.insert(meshes, "\"materials\":[{\"name\":\"test\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.25,0.15,0.75,1],\"metallicFactor\":0.2,\"roughnessFactor\":0.8},\"emissiveFactor\":[0.5,0,0.1]}],");
+    write(trianglePath, materialSource);
+    return true;
+}
+
+bool prepareMeshDemo(const fs::path& source, const fs::path& root, bool material) {
     if (!prepare(source, root)) return false;
     pr::Manifest manifest;
     if (!pr::loadManifest(root, manifest, error)) return false;
     writeTriangle(root);
+    if (material && !writeMaterialTriangle(root)) return false;
     manifest.assets.push_back({"triangle", "effects/triangle.gltf", {}, {}, {}});
     pr::EffectDefinition recipe;
     recipe.name = "Mesh test";
@@ -214,25 +230,22 @@ bool prepareMeshDemo(const fs::path& source, const fs::path& root) {
     assets::AssetDatabase database;
     if (!database.open(root.u8string(), (root / "cache").u8string(), &error)) return false;
     database.scan();
-    return database.importChanged().failed.empty();
+    if (!database.importChanged().failed.empty()) return false;
+    pr::ImportedEffectCatalog imported;
+    if (!pr::loadImportedEffectCatalog(root, manifest, imported, error)) return false;
+    const auto found = imported.assets.find("triangle");
+    if (found == imported.assets.end() || !found->second.mesh) return false;
+    if (!material) return true;
+    const auto& snapshot = found->second.mesh->materials;
+    return snapshot && snapshot->primitiveMaterials == std::vector<int>{0} &&
+        snapshot->materials.size() == 1 && snapshot->materials.front().baseColor.x == .25f;
 }
 
 void exerciseMeshCatalog(const fs::path& root) {
     pr::Manifest manifest;
     CHECK(pr::loadManifest(root, manifest, error));
     writeTriangle(root);
-    // Material-bearing source uses the real importer; keep the standalone
-    // framebuffer fixture unchanged until the material render adapter exists.
-    const auto trianglePath = root / "effects/triangle.gltf";
-    auto materialSource = read(trianglePath);
-    const auto meshes = materialSource.find("\"meshes\"");
-    const auto indices = materialSource.find("\"indices\":1");
-    if (meshes == std::string::npos || indices == std::string::npos) {
-        CHECK(false); return;
-    }
-    materialSource.insert(indices + std::string("\"indices\":1").size(), ",\"material\":0");
-    materialSource.insert(meshes, "\"materials\":[{\"name\":\"test\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.25,0.5,0.75,1]}}],");
-    write(trianglePath, materialSource);
+    CHECK(writeMaterialTriangle(root));
     manifest.assets.push_back({"triangle", "effects/triangle.gltf", {}, {}, {}});
     for (const std::string id : {"embers", "magic"}) {
         pr::EffectDefinition recipe;
@@ -336,8 +349,9 @@ void exerciseMeshCatalog(const fs::path& root) {
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc == 4 && std::string(argv[1]) == "--prepare-mesh-demo") {
-        if (prepareMeshDemo(argv[2], argv[3])) return 0;
+    if (argc == 4 && (std::string(argv[1]) == "--prepare-mesh-demo" ||
+                      std::string(argv[1]) == "--prepare-mesh-material-demo")) {
+        if (prepareMeshDemo(argv[2], argv[3], std::string(argv[1]) == "--prepare-mesh-material-demo")) return 0;
         std::cerr << "Cannot prepare mesh fixture: " << error << '\n'; return 1;
     }
     if (argc == 4 && std::string(argv[1]) == "--prepare-ribbon-demo") {

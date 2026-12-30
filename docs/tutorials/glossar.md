@@ -67,4 +67,4 @@
 
 **Zurück zur Übersicht:** [Alle Tutorials](../README.md)
 
-- **Mesh-Material-Snapshot:** schreibgeschützte CPU-Kopie der geprüften glTF-Materialfaktoren, Bilddaten und Primitivzuordnung aus dem Importcache; noch kein GPU-Material.
+- **Mesh-Material-Snapshot:** schreibgeschützte CPU-Kopie der geprüften glTF-Materialfaktoren, Bilddaten und Primitivzuordnung aus dem Importcache; die opaken Faktoren werden über bestehende Material-Presets sichtbar, die Bilddaten noch nicht gebunden.

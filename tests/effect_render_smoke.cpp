@@ -473,6 +473,60 @@ int main() {
     CHECK(drawMeshes()==0 && readColor()==baseline && meshDraws.assetCount()==0);
     CHECK(functions().glGetError()==GL_NO_ERROR);
 
+    // A material-bearing snapshot adds no second pipeline or GPU texture.
+    // The existing opaque renderer consumes the per-primitive preset.
+    auto colored = std::make_shared<ImportedEffectAssets>();
+    auto& coloredGeometry = (*colored)["cube"].mesh.emplace();
+    coloredGeometry.primitives.push_back(render::shapes::boxData({.4f,.4f,.4f},{1,1,1}));
+    coloredGeometry.geometryBytes = meshBytes;
+    auto& materialSnapshot = coloredGeometry.materials.emplace();
+    auto& imported = materialSnapshot.materials.emplace_back();
+    imported.baseColor = {.5f, .25f, .75f, 1.f};
+    imported.emissive = {.25f, .5f, .125f};
+    imported.metallic = .25f; imported.roughness = .75f;
+    materialSnapshot.primitiveMaterials = {0};
+    CHECK(effects.registerRecipe("colored-mesh", meshRecipe, error, colored));
+    CHECK(effects.start("colored-mesh", {-.7f,1,0}, first, error));
+    {
+        std::vector<render::DrawItem> items;
+        CHECK(meshDraws.append(&effects, items)==1 && items.size()==1);
+        const auto* preset = items.front().material;
+        CHECK(preset && preset->builtinShader && !preset->albedoTexture);
+        CHECK(std::abs(preset->albedo.x-.05f)<1e-6f && preset->albedo.y==.25f && preset->albedo.z==.75f);
+        CHECK(std::abs(preset->emissive.x-.075f)<1e-6f && preset->emissive.y==.75f && preset->emissive.z==.875f);
+        CHECK(preset->metallic==.25f && preset->roughness==.75f);
+    }
+    CHECK(drawMeshes()==1 && changedPixels(meshFrame, readColor())>100);
+    CHECK(effects.stop(first));
+    CHECK(drawMeshes()==0 && readColor()==baseline);
+
+    // Independent primitives share geometry ownership but carry separate
+    // presets. Missing, invalid and unsupported material assignments fall
+    // back to the original opaque layer material without unsafe indexing.
+    auto mixed = std::make_shared<ImportedEffectAssets>();
+    auto& mixedGeometry = (*mixed)["cube"].mesh.emplace();
+    mixedGeometry.primitives.assign(4, coloredGeometry.primitives.front());
+    mixedGeometry.geometryBytes = 4*meshBytes;
+    auto& mixedSnapshot = mixedGeometry.materials.emplace();
+    mixedSnapshot.materials = {imported, imported};
+    mixedSnapshot.materials[1].alphaMode = 2;
+    mixedSnapshot.primitiveMaterials = {0, -1, 1, 99};
+    CHECK(effects.registerRecipe("mixed-mesh", meshRecipe, error, mixed));
+    CHECK(effects.start("mixed-mesh", {-.7f,1,0}, first, error));
+    {
+        std::vector<render::DrawItem> items;
+        CHECK(meshDraws.append(&effects, items)==4 && items.size()==4);
+        CHECK(items[0].material != items[1].material && items[0].material->metallic==.25f);
+        for (std::size_t index=1; index<items.size(); ++index) {
+            const auto* preset = items[index].material;
+            CHECK(preset->albedo.x==.1f && preset->albedo.y==1.f && preset->albedo.z==1.f);
+            CHECK(preset->metallic==0.f && preset->roughness==.5f);
+        }
+    }
+    CHECK(effects.stop(first));
+    CHECK(drawMeshes()==0 && readColor()==baseline);
+    CHECK(functions().glGetError()==GL_NO_ERROR);
+
     // Distinct imported assets cannot exceed the context budget; releasing
     // the instances releases the corresponding geometry before the next draw.
     for (std::size_t index = 0; index <= EffectMeshDraws::maxAssets; ++index) {

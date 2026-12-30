@@ -1,4 +1,5 @@
 #include <fuhgame/project/effect_assets.hpp>
+#include <fuhgame/runtime/effect_mesh_draws.hpp>
 #include <fuhglgraphics/assets/mesh_pack.hpp>
 
 #include <cmath>
@@ -83,6 +84,37 @@ int main() {
           result.materials->materials[0].baseColor.x == .25f &&
           result.materials->materials[0].baseColorImage == 0 &&
           result.materials->decodedBytes >= extras.images[0].rgba.size());
+    {
+        using fuhgame::runtime::detail::effectMeshMaterialFactors;
+        auto& snapshot = *result.materials;
+        auto& factors = snapshot.materials[0];
+        factors.baseColor = {.5f, .25f, .75f, 1.f};
+        factors.emissive = {.25f, .5f, .125f};
+        factors.metallic = .25f;
+        factors.roughness = .75f;
+        const auto color = effectMeshMaterialFactors(result, 0, {.5f,1.f,1.f}, 2.f);
+        CHECK(color.albedo.x == .25f && color.albedo.y == .25f && color.albedo.z == .75f);
+        CHECK(color.emissive.x == .75f && color.emissive.y == 1.5f && color.emissive.z == 1.75f);
+        CHECK(color.metallic == .25f && color.roughness == .75f);
+        const auto capped = effectMeshMaterialFactors(result, 0, {1,1,1}, 16.f);
+        CHECK(capped.emissive.x == 12.f && capped.emissive.y == 12.f && capped.emissive.z == 14.f);
+        factors.emissive = {1,1,1};
+        CHECK(effectMeshMaterialFactors(result, 0, {1,1,1}, 16.f).emissive.z == 16.f);
+        const auto fallback = [&](std::size_t index) {
+            const auto value = effectMeshMaterialFactors(result,index,{.5f,1.f,1.f},2.f);
+            CHECK(value.albedo.x == .5f && value.emissive.x == 1.f &&
+                  value.metallic == 0.f && value.roughness == .5f);
+        };
+        fallback(1); fallback(2);
+        factors.alphaMode = 2; fallback(0);
+        factors.alphaMode = 1; fallback(0);
+        factors.alphaMode = 0;
+        factors.metallic = std::numeric_limits<float>::quiet_NaN(); fallback(0);
+        factors.metallic = 1.f;
+        snapshot.primitiveMaterials[0] = 100; fallback(0);
+        snapshot.primitiveMaterials.clear(); fallback(0);
+        CHECK(pr::decodeImportedEffectMesh(asset, result, error)); // restore original snapshot
+    }
     const auto validTrailer = asset.bytes;
     const auto rejectMaterial = [&] {
         CHECK(!pr::decodeImportedEffectMesh(asset, result, error) && !error.empty());

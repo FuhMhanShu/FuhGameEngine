@@ -9,7 +9,21 @@ namespace fuhglgraphics::scene { struct FrameData; }
 
 namespace fuhgame::runtime {
 
+namespace detail {
+/// GL-free conversion to the existing opaque material preset. Kept separate
+/// from the context-owned adapter so selection and bounds can be unit tested.
+struct EffectMeshMaterialFactors {
+    fuhgl::math::Vec3 albedo;
+    fuhgl::math::Vec3 emissive;
+    float metallic = 0.f;
+    float roughness = .5f;
+};
+EffectMeshMaterialFactors effectMeshMaterialFactors(const project::ImportedEffectMesh& mesh,
+    std::size_t primitiveIndex, fuhgl::math::Vec3 tint, float intensity);
+} // namespace detail
+
 /// Context-owned upload/draw-item adapter for existing static opaque meshes.
+/// Opaque imported material factors use the existing per-primitive presets.
 /// No shader, render pass, scene nodes or collision objects are created here.
 /// Call once before rendering a frame; appended pointers expire at the next
 /// append/clear. Destroy or clear before destroying the owning GL context.

@@ -1155,6 +1155,33 @@ assert len(mesh_high_off)==len(mesh_high) and sum(a != b for a,b in zip(mesh_hig
 assert [path.read_bytes() for path in mesh_files] == mesh_before, "Mesh rendering mutated project/cache"
 print("VFX imported mesh: preview, Play, Standard, High and file isolation passed")
 
+# C.6.6c: compare the material-bearing real import against the same geometry,
+# recipe and camera above. No cache edits or unsupported High fallback.
+material_vfx = destination / "vfx-mesh-material-demo"
+if material_vfx.exists():
+    shutil.rmtree(material_vfx)
+subprocess.run([str(editor.parent / "effect_assets_test"), "--prepare-mesh-material-demo",
+                str(vfx_project), str(material_vfx)], check=True, timeout=60)
+material_files = [material_vfx / path for path in ("project.json", "levels/workshop.json",
+                  "effects/embers.vfx.json", "effects/triangle.gltf", "cache/assetdb.json")]
+material_before = [path.read_bytes() for path in material_files]
+assert material_before[:3] == mesh_before[:3]
+material_preview = capture("vfx-mesh-material-preview", mesh_preview, ["--effect-cache", *phase_page],
+                           folder=material_vfx, size=(1120,1000), minimum_shades=8)
+material_play = capture("vfx-mesh-material-play", mesh_start, ["--effect-cache"], folder=material_vfx)
+material_standard, _ = capture_player("vfx-mesh-material-standard", ["--effect-cache",*mesh_settings], material_vfx)
+material_high, material_high_log = capture_player("vfx-mesh-material-high", ["--effect-cache",*mesh_high_settings], material_vfx)
+assert "High quality not available" not in material_high_log
+for legacy, colored, disabled in ((mesh_peak, material_preview, mesh_quiet),
+                                  (mesh_play, material_play, mesh_play_off),
+                                  (mesh_player, material_standard, mesh_player_off),
+                                  (mesh_high, material_high, mesh_high_off)):
+    assert len(legacy)==len(colored)==len(disabled)
+    assert sum(a != b for a,b in zip(legacy,colored)) > 300, "Mesh material factors not visible"
+    assert sum(a != b for a,b in zip(disabled,colored)) > 300, "Material mesh disappeared"
+assert [path.read_bytes() for path in material_files] == material_before
+print("VFX imported mesh material factors: preview, Play, Standard, High and file isolation passed")
+
 initial = capture("m3-editor-shell", [])
 edited = capture("m3-editor-ai", ['level_select {"id":"platform"}',
                                "level_set_transform " + json.dumps(transform, separators=(",", ":"))])

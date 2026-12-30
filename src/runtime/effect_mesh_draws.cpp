@@ -29,6 +29,27 @@ bool validUploadBudget(const project::ImportedEffectMesh& mesh) {
     }
     return mesh.geometryBytes == EffectMeshDraws::maxGeometryBytes - remaining;
 }
+// Only opaque material factors are supported by this adapter. Snapshot
+// callers can bypass the catalog, so reject inconsistent mappings and
+// non-finite/out-of-range factors rather than forwarding them to a shader.
+const fuhglgraphics::assets::PackedMaterial* opaqueMaterial(
+    const project::ImportedEffectMesh& mesh, std::size_t primitiveIndex) {
+    if (primitiveIndex >= mesh.primitives.size() || !mesh.materials ||
+        mesh.materials->primitiveMaterials.size() != mesh.primitives.size())
+        return nullptr;
+    const auto& snapshot = *mesh.materials;
+    const int index = snapshot.primitiveMaterials[primitiveIndex];
+    if (index < 0 || std::size_t(index) >= snapshot.materials.size()) return nullptr;
+    const auto& material = snapshot.materials[std::size_t(index)];
+    const auto unit = [](float value) { return std::isfinite(value) && value >= 0.f && value <= 1.f; };
+    if (material.alphaMode != 0 ||
+        !unit(material.baseColor.x) || !unit(material.baseColor.y) ||
+        !unit(material.baseColor.z) || !unit(material.emissive.x) ||
+        !unit(material.emissive.y) || !unit(material.emissive.z) ||
+        !unit(material.metallic) || !unit(material.roughness)) return nullptr;
+    return &material;
+}
+
 bool renderable(const EffectLayerView& view) {
     return view.meshAssetLease && view.layer && view.layer->kind == project::EffectLayerKind::Mesh &&
            view.layer->intensity > 0 && view.layer->color[3] > 0 &&
@@ -36,6 +57,29 @@ bool renderable(const EffectLayerView& view) {
            std::abs(view.position.z) <= 1e6f;
 }
 } // namespace
+
+detail::EffectMeshMaterialFactors detail::effectMeshMaterialFactors(
+    const project::ImportedEffectMesh& mesh, std::size_t primitiveIndex,
+    math::Vec3 tint, float intensity) {
+    // Layer input is already validated and intensity capped by the pool adapter.
+    EffectMeshMaterialFactors factors{tint, tint * intensity};
+    const auto* imported = opaqueMaterial(mesh, primitiveIndex);
+    if (!imported) return factors; // exact legacy/default material, including PBR defaults
+    factors.albedo = {tint.x * imported->baseColor.x,
+                      tint.y * imported->baseColor.y,
+                      tint.z * imported->baseColor.z};
+    // Keep the existing intensity-driven glow, tint the imported emission,
+    // and cap each resulting channel at the existing intensity ceiling.
+    const auto glow = [&](float base, float channelTint, float emission) {
+        return std::min(16.f, (base + channelTint * emission) * intensity);
+    };
+    factors.emissive = {glow(factors.albedo.x, tint.x, imported->emissive.x),
+                        glow(factors.albedo.y, tint.y, imported->emissive.y),
+                        glow(factors.albedo.z, tint.z, imported->emissive.z)};
+    factors.metallic = imported->metallic;
+    factors.roughness = imported->roughness;
+    return factors;
+}
 
 std::size_t EffectMeshDraws::geometryBytes() const noexcept {
     std::size_t bytes = 0;
@@ -108,14 +152,17 @@ std::size_t EffectMeshDraws::append(const EffectPool* pool, std::vector<render::
             found = std::prev(resources_.end());
         }
         if (found->meshes.empty()) continue;
-        auto& material = materials_.emplace_back();
-        material.builtinShader = true;
-        material.albedo = request.color;
-        material.emissive = request.color * request.intensity;
         const auto model = math::translate(request.position) *
             math::scale({request.size, request.size, request.size});
-        for (const auto& mesh : found->meshes) {
-            draws.push_back({&mesh, &material, model});
+        for (std::size_t index = 0; index < found->meshes.size(); ++index) {
+            auto& material = materials_.emplace_back();
+            const auto factors = detail::effectMeshMaterialFactors(geometry, index, request.color, request.intensity);
+            material.builtinShader = true;
+            material.albedo = factors.albedo;
+            material.emissive = factors.emissive;
+            material.metallic = factors.metallic;
+            material.roughness = factors.roughness;
+            draws.push_back({&found->meshes[index], &material, model});
             ++count;
         }
     }

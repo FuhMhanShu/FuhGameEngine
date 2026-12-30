@@ -701,5 +701,18 @@ Normalenfaktor in [0,16]; alle sind endlich. Alpha-Modus 0–2 wird gespeichert.
 Ein separates Katalogbudget von 8 MiB zählt dekodierte Pixel, Namen und
 Arrayelemente, nicht den gesamten Heap. RGBA8-Daten und Materialzuordnungen
 werden verschoben, nicht erneut dekodiert. Animationsclips werden nicht
-übernommen. Die bisherige einfarbige Mesh-Darstellung bleibt unverändert.
+übernommen.
+
+### Sichtbare opake Mesh-Materialfaktoren (VFX-C.6.6c)
+
+`EffectMeshDraws` erzeugt bis zu 128 frame-lokale Material-Presets (eins
+pro DrawItem). Die Primitivzuordnung aus dem unveränderlichen Snapshot
+wählt opake glTF-Faktoren: Albedo = Schicht-RGB × Base-RGB; Emissive =
+Intensität × (Albedo + Schicht-RGB × importiertes Emissive), je Kanal
+auf 16 begrenzt. Metall- und Rauheitsfaktor nutzt das bestehende Material.
+Legacy, fehlende/inkonsistente Zuordnungen, nicht-endliche Faktoren und
+Mask-/Blend-Modi erhalten die alte opake Schichtdarstellung. Keine
+Texturbindung, Alpha-/Cull-Änderung oder zusätzliche GPU-Ressource.
+Forward und Deferred verwenden dieselben Presets, Geometrie-Budgets und
+Snapshot-Leases. Gameplay und Asset-Dateien bleiben unverändert.
 Routineadapter des bestehenden Formats, kein neues Renderverfahren.
