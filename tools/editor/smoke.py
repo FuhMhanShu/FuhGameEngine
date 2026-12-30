@@ -21,15 +21,26 @@ requests = [
      "params": {"name": "level_set_transform", "arguments": transform}},
     {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
      "params": {"name": "level_inspect", "arguments": {"id": "platform"}}},
+    {"jsonrpc": "2.0", "id": 5, "method": "tools/call",
+     "params": {"name": "quest_list", "arguments": {}}},
+    {"jsonrpc": "2.0", "id": 6, "method": "tools/call",
+     "params": {"name": "quest_node_catalog", "arguments": {}}},
 ]
 level = project / "levels/workshop.json"
 before = level.read_bytes()
 mcp = subprocess.run([str(editor), "--mcp", str(project)], input="\n".join(map(json.dumps, requests))+"\n",
                      text=True, capture_output=True, check=True, timeout=30)
 replies = list(map(json.loads, mcp.stdout.splitlines()))
-assert len(replies) == 4 and [r["id"] for r in replies] == [1, 2, 3, 4]
+assert len(replies) == 6 and [r["id"] for r in replies] == [1, 2, 3, 4, 5, 6]
 assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
-assert len(replies[1]["result"]["tools"]) == 114
+# QE-02D.1 adds twelve commands; check their names as well as the total
+# so a missing tool cannot be hidden by an unrelated or duplicate command.
+tools = replies[1]["result"]["tools"]
+tool_names = {tool["name"] for tool in tools}
+assert len(tools) == len(tool_names) == 126
+assert {"quest_list", "quest_node_catalog", "quest_create", "quest_open",
+        "quest_inspect", "quest_validate", "quest_replace", "quest_batch",
+        "quest_undo", "quest_redo", "quest_save", "quest_close"} <= tool_names
 assert {"effect_open", "effect_inspect", "effect_replace", "effect_patch_layer", "effect_set_timeline",
         "effect_undo", "effect_redo", "effect_save", "effect_close", "effect_create",
         "effect_add_layer", "effect_remove_layer", "effect_move_layer",
@@ -39,6 +50,13 @@ assert set(add_layer_tool["inputSchema"]["properties"]["kind"]["enum"]) == {"par
 assert {"game_effect_start", "game_effect_move", "game_effect_stop"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
+assert not replies[4]["result"]["isError"]
+assert json.loads(replies[4]["result"]["content"][0]["text"]) == []
+assert not replies[5]["result"]["isError"]
+quest_nodes = json.loads(replies[5]["result"]["content"][0]["text"])
+assert {node["kind"] for node in quest_nodes} == {
+    "start", "complete", "fail", "cancel", "branch", "wait-ticks", "objective"
+}
 assert level.read_bytes() == before
 print("MCP stdio: initialize, discovery, transform, inspection and no implicit save passed")
 

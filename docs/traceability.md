@@ -322,3 +322,10 @@ Prüfbedarf QE-02D.1 (30.12.2026): Standard-Command-/Snapshot-Draft und
 bestehendes validiertes Projekt-I/O; Routineänderung, keine neuen
 technischen Verfahren, Fremdcode, Assets oder Abhängigkeiten, keine
 gesonderte Patentrecherche oder kommerzielle Freigabe.
+
+QE-02D.1 CI-Korrektur: `tools/editor/smoke.py` erwartet 126 statt 114
+MCP-Tools, prüft alle zwölf Quest-Tool-Namen ohne Duplikate sowie die
+lesenden Quest-Listen-/Knotenkatalog-Aufrufe über echten MCP-stdio.
+Vor der Korrektur waren alle 55 Linux-x64-CTest-Tests erfolgreich;
+ARM, Windows und macOS erfolgreich. Der grafische Smoke scheiterte
+allein an der veralteten Toolanzahl; neuer CI-Lauf ausstehend.
