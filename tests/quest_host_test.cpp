@@ -92,5 +92,55 @@ int main() {
     CHECK(player.fixedTick(true, error, [&](const auto&, const auto&, auto& result, std::string&) {
         result = true; return true;
     }) && player.runtime().find(first)->status == runtime::QuestStatus::Completed);
+    // A project without quests still observes facts on eligible world ticks.
+    runtime::QuestHost observation;
+    const runtime::FactAddress alpha{"legacy", "variable", {}, "alpha"};
+    const runtime::FactAddress beta{"legacy", "variable", {}, "beta"};
+    CHECK(observation.configure({}, manifest, error));
+    CHECK(observation.setFactDependencies("native-modules", {beta, alpha, alpha}, error));
+    CHECK(observation.setFactDependencies("sdk", {alpha}, error));
+    CHECK(!observation.setFactDependencies("invalid owner", {alpha}, error));
+    auto invalidAddress = alpha; invalidAddress.subject.clear();
+    CHECK(!observation.setFactDependencies("sdk", {invalidAddress}, error));
+    int value = 1, reads = 0;
+    const runtime::FactReader reader = [&](const auto&) {
+        ++reads;
+        fuhglgraphics::io::Json scalar; scalar.type = fuhglgraphics::io::Json::Type::Number;
+        scalar.number = value;
+        return runtime::FactResult::known(scalar);
+    };
+    CHECK(!observation.fixedTick(true, error) && observation.worldTick() == 0);
+    CHECK(observation.fixedWorldTick(true, error, reader) && reads == 2 && observation.factChanges().empty());
+    ++value;
+    CHECK(observation.fixedWorldTick(false, error, reader) && reads == 2 && observation.worldTick() == 1);
+    CHECK(observation.fixedWorldTick(true, error, reader) && reads == 4 && observation.factChanges().size() == 2);
+    CHECK(observation.factChanges().front().address.subject == "alpha" &&
+          observation.factChanges().front().previous.value.number == 1 &&
+          observation.factChanges().back().current.value.number == 2);
+    CHECK(observation.setFactDependencies("native-modules", {}, error));
+    ++value;
+    CHECK(observation.fixedWorldTick(true, error, reader) && reads == 5 && observation.factChanges().size() == 1);
+    CHECK(observation.factChanges().front().tick == 3 && observation.factChanges().front().address.subject == "alpha");
+    CHECK(observation.fixedWorldTick(false, error, reader) && observation.factChanges().size() == 1);
+    observation.resetRun();
+    CHECK(observation.hasFactDependencies() && observation.worldTick() == 0 && observation.factChanges().empty());
+    CHECK(observation.fixedWorldTick(true, error, reader) && observation.factChanges().empty());
+    CHECK(observation.configure({{graph.id, extended}}, manifest, error, nodes) && !observation.hasFactDependencies());
+    CHECK(observation.setFactDependencies("sdk", {alpha}, error));
+    CHECK(observation.start(graph.id, {}, first, error));
+    CHECK(observation.fixedWorldTick(true, error, reader));
+    ++value;
+    const runtime::QuestHost::ObservedObjectiveProbe reject = [&](const auto&, const auto&, const auto& changes, auto&, auto&) {
+        CHECK(changes.size() == 1 && changes.front().tick == 2);
+        return false;
+    };
+    CHECK(!observation.fixedWorldTick(true, error, reader, reject) && observation.worldTick() == 1 &&
+          observation.factChanges().empty() && observation.runtime().tick() == 1);
+    CHECK(observation.fixedWorldTick(true, error, reader, [&](const auto&, const auto&, const auto& changes, auto& result, auto&) {
+        CHECK(changes.size() == 1 && changes.front().previous.value.number == value - 1);
+        result = true; return true;
+    }) && observation.runtime().find(first)->status == runtime::QuestStatus::Completed);
+    CHECK(observation.worldTick() == 2 && observation.factChanges().size() == 1);
     return failures ? 1 : 0;
 }
+

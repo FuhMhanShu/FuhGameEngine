@@ -437,10 +437,64 @@ PlaySession-Ticks und die Abhängigkeitsverwaltung an. C.3 behandelt
 die narrativen Fakten als eigenen Owner. QE-04/06 nutzen später
 die generischen Batches für Conditions/Events, QE-10 für Persistenz.
 
+## QE-03C.2: gemeinsame Run- und Tick-Anbindung
+
+Der bestehende `QuestHost` besitzt einen Observer pro Spiel-Run, auch
+wenn der Quest-Katalog leer ist. Player und PlaySession verwenden denselben
+`nativeQuestFixedTick`-Adapter nach den erfolgreichen Gameplay-Systemen.
+Der Adapter erstellt den lesenden Provider-View nur bei Bedarf. Der Observer
+liest jede überwachte Adresse einmal; zusätzliche direkte Objective-Abfragen
+dürfen dieselbe Adresse erneut lesen (kein allgemeiner Wert-Cache).
+
+- `NativeModule::worldFactDependencies` enthält exakte, statische Adressen,
+  auch aus anderen Provider-Namespaces. Der Katalog validiert bei
+  Registrierung und Aktivierung und vereinigt nur die im Manifest
+  ausgewählten Module, ohne eine Callback-Ausführung. Unbekannte
+  Provider bleiben als Query-Status beobachtbar.
+- `QuestHost::setFactDependencies(owner, addresses, error)` ersetzt
+  die Menge eines klar benannten Verbrauchers; die leere Menge entfernt ihn.
+  Maximal 256 Owner, 256 Eingabeadressen je Owner und 256 unterschiedliche
+  Adressen insgesamt. Retained Baselines bleiben erhalten.
+  PlaySession bietet zusätzlich `setWorldFactDependencies` für SDK-Clients;
+  diese können die native Menge nicht überschreiben.
+- Bei einem erfolgreichen, relevanten Tick: **Owner-Updates → Sample →
+  Objective-Auswertung → Veröffentlichung**. Native Objectives erhalten
+  das aktuelle Batch über `NativeQuestObjectiveContext::factChanges`
+  (geliehen, nur innerhalb des Aufrufs; bei der alten Probe null).
+  Explizite Objective-Signale behalten ihren Vorrang. Fehler übernehmen
+  weder die gestagten Baselines noch das Batch oder den Beobachtungstick.
+  Ein bereits fortgeschrittener Gameplay-Tick ist nicht rollbackbar.
+- `worldTick()/factChanges()` bzw. `worldFactTick()/worldFactChanges()`
+  geben den letzten erfolgreichen Tick und das aktuelle Batch zurück.
+  Bei Pause, Spielende und ausstehendem Levelwechsel bleibt der letzte
+  Stand absichtlich unverändert; Verbraucher erkennen neue Batches an
+  der Ticknummer. Beim nächsten gültigen Level-Tick kann sich der Status
+  z. B. von Value zu Unloaded ändern. Ein expliziter Einzelschritt im
+  Editor zählt als Tick. Neue Runs und erfolgreiche Save-Loads starten
+  die Beobachtung neu; Baselines und Batches werden nicht serialisiert.
+- Ohne Abhängigkeiten gibt es keine World-Query-Samples. Die Registrierung
+  erfolgt ohne Änderungen an Spielprojekten automatisch für ausgewählte
+  Module; keine neue Save-Sperre für Projekte ohne Quest-Katalog.
+
+```cpp
+// Beim Aufbau eines bereits registrierten NativeModule:
+module.worldFactDependencies = {
+    {"legacy", "variable", {}, "reputation"},
+    {"native.example", "open", {}, "gate"}
+};
+// Im NativeQuestObjectiveReader: context.factChanges ist bei Host-Ticks
+// ein Zeiger auf das aktuelle (möglicherweise leere) geordnete Batch.
+```
+
+Der Batch ist noch kein allgemeiner Event-Dispatcher. Die dynamische
+Dependency-Ableitung aus Bedingungen und die Ausführung von Konsequenzen
+folgen QE-04/05/06. Browser-spezifische Host-Integration bleibt Teil
+der bestehenden Browser-Quest-Roadmap; der Kern ist GL-frei.
+
 ## Weitere Lieferungen
 
 - **QE-03B.2b.3:** Referenzspiel-Abnahme mit konkretem Quest-Beispiel nach Engine-Update.
-- **QE-03C.2:** Host-Wiring und gemeinsame Abhängigkeitsverwaltung an Fixed-Tick-Grenzen.
+- **QE-03C.2 (implementiert):** Host-Wiring und gemeinsame Abhängigkeitsverwaltung an Fixed-Tick-Grenzen; Plattform-CI ausstehend.
 - **QE-03C.3:** narrative Fakten als eigener Owner mit Save-Vertrag (QE-10).
 - **QE-04:** reine, typisierte Conditions und Composite AND/OR/NOT
   auf dem eindeutigen Query-Ergebnis; Actions/Event-Dispatcher QE-05/06.
@@ -480,3 +534,11 @@ C.1: `gameplay_world_fact_observer` prüft deduplizierte vollständige Schlüsse
 atomare Abhängigkeits-/Tick-Validierung, einzelne Samples, stabile Reihenfolge,
 Wert-/Statuswechsel, Provider-Fehler, unabhängige Beobachter und echten
 GameLogic-Levelwechsel. Kein automatischer Tick-Aufruf in diesem Teilschritt.
+
+C.2: `gameplay_quest_host` prüft Quelle/Union, fehlenden Reader, übersprungene
+Ticks, Neuinitialisierung und atomare Veröffentlichung bei Probe-Fehler.
+`project_native_modules` prüft ausgewählte Metadaten, Grenzen, echte ECS-
+Änderungen und Batch-Zugriff des Native Objectives. `editor_module_scene`
+prüft native System-Updates, Beobachtung ohne Quests und Restart über die
+echte PlaySession. Die ersten beiden Tests sowie der Observer-Test liefen
+lokal GL-frei erfolgreich; Editor-/Player-Gesamtbuild und Plattform-CI offen.

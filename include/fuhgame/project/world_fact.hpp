@@ -6,6 +6,7 @@
 
 #include <fuhgame/project/quest_graph.hpp>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <utility>
 
@@ -30,6 +31,12 @@ struct FactAddress {
     std::string subject;
 };
 
+/// Structural order shared by module metadata and run observers.
+struct FactAddressLess {
+    bool operator()(const FactAddress& left, const FactAddress& right) const noexcept;
+};
+inline constexpr std::size_t maxWorldFactDependencies = 256;
+
 /// Validate the complete stable address without invoking a reader.
 bool validFactAddress(const FactAddress& address) noexcept;
 
@@ -43,6 +50,13 @@ struct FactResult {
     fuhglgraphics::io::Json value;
     static FactResult known(fuhglgraphics::io::Json value) { return {FactStatus::Value, std::move(value)}; }
     static FactResult missing(FactStatus status = FactStatus::Unknown) { return {status, {}}; }
+};
+
+/// Immutable-by-contract change snapshot for one successful world tick.
+struct WorldFactChange {
+    std::uint64_t tick = 0;
+    FactAddress address;
+    FactResult previous, current;
 };
 
 /// Reuses the existing QuestValueKind and scalar validation rules. Descriptors

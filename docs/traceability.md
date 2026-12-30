@@ -456,9 +456,25 @@ Deduplizierung, atomare Grenzen, echte GameLogic-Owner-/Levelwechsel,
 Provider-Diagnosen und unabhängige Run-Observer. Lokaler GL-freier C++17-Test
 mit echten Engine-Quellen erfolgreich; neue Quellen -Wall/-Wextra/-Wpedantic/-Werror,
 bestehende game_logic.cpp-Aggregatwarnung beim Gesamtlink nicht als Fehler behandelt.
-Host-Wiring C.2 und
-narrativer Owner C.3 offen. Plattform-CI ausstehend.
+Host-Wiring folgt C.2, narrativer Owner C.3. PR #260 gemergt; Linux x64/ARM
+und Windows erfolgreich, macOS-Job abgebrochen (Run 52808730915).
 
 Prüfbedarf QE-03C.1 (30.12.2026): Standard-Observer/Strategy und existierender
 lesender Registry-Vertrag, keine neue Technik, Fremdcode, Assets oder
 Abhängigkeiten. Keine gesonderte Patentrecherche oder kommerzielle Freigabe.
+
+QE-03C.2: gemeinsamer `QuestHost::fixedWorldTick` und `nativeQuestFixedTick`
+für Player und PlaySession, manifestselektierte Native-Abhängigkeiten,
+getrennte SDK-Quelle, deduplizierte Union, stabiler Beobachtungstick und
+transienter Batch-Zugriff im Native Objective. Kein neuer Owner, keine
+Save-Format-Änderung. `gameplay_quest_host`, `project_native_modules` und
+`gameplay_world_fact_observer` lokal mit echten C++17-Quellen erfolgreich;
+neue Kernquellen und Unit-Tests mit -Wall/-Wextra/-Wpedantic/-Werror
+syntaxgeprüft. `editor_module_scene` um echten Tick-/Restart-Test erweitert;
+vollständiger Player-/Editor-Build und Plattform-CI ausstehend.
+C.3 narrativer Owner und QE-10 Persistenz bleiben offen.
+
+Prüfbedarf QE-03C.2 (30.12.2026): Routine-Wiring der vorhandenen
+Observer-/Strategy-Schnittstelle, keine neue technische Methode,
+Fremdimplementierung, Assets oder Abhängigkeiten. Keine gesonderte
+Patentrecherche oder kommerzielle Freigabe.

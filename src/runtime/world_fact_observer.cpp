@@ -60,13 +60,6 @@ bool sameSample(const FactResult& left, const FactResult& right) noexcept {
 }
 } // namespace
 
-bool FactAddressLess::operator()(const FactAddress& left, const FactAddress& right) const noexcept {
-    return std::tie(left.nameSpace, left.query, left.scope.kind, left.scope.id,
-                    left.scope.level, left.scope.placement, left.scope.owner, left.subject) <
-           std::tie(right.nameSpace, right.query, right.scope.kind, right.scope.id,
-                    right.scope.level, right.scope.placement, right.scope.owner, right.subject);
-}
-
 bool WorldFactObserver::setDependencies(const std::vector<FactAddress>& addresses, std::string& error) {
     if (addresses.size() > maxDependencies)
         return project::detail::fail(error, "World fact dependency limit exceeded");

@@ -3,6 +3,7 @@
 /// @file quest_host.hpp
 /// @brief Shared, GL-free run adapter for Player and editor PlaySession.
 #include <fuhgame/runtime/quest_runtime.hpp>
+#include <fuhgame/runtime/world_fact_observer.hpp>
 
 #include <functional>
 
@@ -10,7 +11,7 @@ namespace fuhgame::runtime {
 
 /// Owns the interpreter for the entire game run, not the current level.
 /// Configure once per project; reset only on a fresh game. The host calls
-/// fixedTick after successful gameplay systems, with false during travel,
+/// fixedWorldTick after successful gameplay systems, with false during travel,
 /// pause or game end. No asset is started implicitly by loading a catalog.
 class QuestHost {
 public:
@@ -29,11 +30,32 @@ public:
     /// signals take priority. Failed probes publish no results or quest tick.
     using ObjectiveProbe = std::function<bool(const QuestInstance&, const project::QuestNode&,
                                               std::optional<bool>&, std::string&)>;
+    /// Legacy quest-only entry point; registered facts require fixedWorldTick.
     bool fixedTick(bool worldContinues, std::string& error, const ObjectiveProbe& probe = {});
+    /// Replace one owner's dependency set, preserving other owners' watches.
+    /// Empty removes that owner. Registration is transactional and bounded.
+    bool setFactDependencies(const std::string& owner, const std::vector<FactAddress>& addresses, std::string& error);
+    bool hasFactDependencies() const noexcept { return observer_.dependencyCount() != 0; }
+    /// Last successful eligible world tick; unchanged on skipped/failed ticks.
+    std::uint64_t worldTick() const noexcept { return worldTick_; }
+    const std::vector<WorldFactChange>& factChanges() const noexcept { return factChanges_; }
+    /// Clear transient changes and baselines without losing subscriptions.
+    void resetFactObservations() noexcept;
+    using ObservedObjectiveProbe = std::function<bool(const QuestInstance&, const project::QuestNode&,
+        const std::vector<WorldFactChange>&, std::optional<bool>&, std::string&)>;
+    /// Observe after world systems, then resolve quests. Publish the new batch
+    /// only on success, including in projects with an empty quest catalog.
+    bool fixedWorldTick(bool worldContinues, std::string& error, const FactReader& reader,
+                        const ObservedObjectiveProbe& probe = {});
 private:
     QuestRuntime runtime_;
+    WorldFactObserver observer_;
+    std::map<std::string, std::vector<FactAddress>> dependencies_;
+    std::vector<WorldFactChange> factChanges_;
+    std::uint64_t worldTick_ = 0;
     std::vector<QuestObjectiveSignal> pending_;
     bool enabled_ = false;
 };
 
 } // namespace fuhgame::runtime
+

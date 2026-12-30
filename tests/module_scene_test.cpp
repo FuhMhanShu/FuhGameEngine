@@ -16,7 +16,7 @@ using fuhglgraphics::io::Json;
 namespace fs = std::filesystem;
 
 namespace {
-struct Once {};
+struct Once { int ticks = 0; };
 
 fuhgl::render::MeshData triangle() {
     fuhgl::render::MeshData mesh;
@@ -43,6 +43,13 @@ project::NativeModule game() {
         }
         return models;
     };
+    module.worldFactDependencies = {{module.id, "ticks", {}, "current"}};
+    module.worldQueries.push_back({{module.id, "ticks", project::FactScopeKind::Game, project::QuestValueKind::Integer},
+        [](const project::NativeFactContext& context) {
+            Json value; value.type = Json::Type::Number;
+            context.registry.each<Once>([&](entity::Entity, const Once& once) { value.number = once.ticks; });
+            return project::FactResult::known(value);
+        }});
     module.systems.push_back({{"scene.run", entity::Phase::Fixed, 0, {entity::ComponentAccess::write<Once>()}},
         [](entity::Registry& registry, const entity::SystemStep&) {
             bool started = false;
@@ -55,6 +62,7 @@ project::NativeModule game() {
                 registry.emplace<runtime::RoutePreview>(registry.create(), runtime::RoutePreview{"gate", {"base"}});
                 registry.emplace<runtime::StrategyView>(registry.create(), runtime::StrategyView{"base", 30.f});
             }
+            registry.each<Once>([](entity::Entity, Once& once) { ++once.ticks; });
             std::vector<entity::Entity> done;
             bool spawn = false, bridged = false, build = false, block = false, bar = false;
             std::vector<std::string> gone;
@@ -142,6 +150,7 @@ int main() {
     CHECK(run("game_play") && run(R"(game_step {"ticks":1})"));
     const auto& play = session.play();
     CHECK(play.moduleScene() && play.moduleScene()->visuals().size() == 1);
+    CHECK(!play.quests() && play.worldFactTick() == 1 && play.worldFactChanges().empty());
     fuhgl::math::Vec3 focus;
     CHECK(play.strategyView(focus) && std::abs(play.strategyView(focus)->turn - 90.f) < 0.01f); // turned like its placement
     CHECK(focus.x == 10.f && play.pickTargets().size() == 1 && !play.pickTargets()[0].marked);
@@ -154,7 +163,10 @@ int main() {
     CHECK(play.moduleScene()->route().size() >= 2 && detour() < 1.f);
     const auto before = play.moduleScene()->routeVersion();
     CHECK(run(R"(game_step {"ticks":2,"key":"o"})") && play.moduleScene()->routeVersion() == before + 1 && detour() > 3.5f);
+    CHECK(play.worldFactTick() == 3 && play.worldFactChanges().size() == 1);
+    CHECK(play.worldFactChanges().front().previous.value.number == 2 && play.worldFactChanges().front().current.value.number == 3);
     CHECK(run("game_restart") && run(R"(game_step {"ticks":1})") && detour() < 1.f);
+    CHECK(play.worldFactTick() == 1 && play.worldFactChanges().empty());
     // A wall across the whole ground: the monster walks up to it, strikes it down and goes on.
     CHECK(run(R"(game_step {"ticks":2,"key":"b"})") && run(R"(game_step {"ticks":330,"key":"n"})"));
     const auto seen = [&](const char* model) {

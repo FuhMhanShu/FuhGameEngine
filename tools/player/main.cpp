@@ -978,6 +978,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             bodyNodes[i]->rotation = objects.bodies().state(i).orientation;
         }
         ticks = pending->tick;
+        run.quests.resetFactObservations(); // establish a new observation timeline after load
         std::cout << "Loaded save game at tick " << ticks << '\n';
     }
     if (run.loading) run.loading->step(host::LoadingScreen::Models);
@@ -2628,11 +2629,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 }
             }
         }
-        const auto objectiveProbe = run.quests.enabled() && nativeModules.hasQuestObjectiveReaders()
-            ? runtime::nativeQuestObjectiveProbe(nativeModules, registry, logic,
-                runtime::nativeWorldFactReader(nativeModules, registry, logic, instance, level.id, run.queryLevels, manifest, &npcs))
-            : runtime::QuestHost::ObjectiveProbe{};
-        if (!run.quests.fixedTick(!failed && !run.next && !run.again && logic.outcome() == runtime::GameOutcome::Playing, error, objectiveProbe)) {
+        if (!runtime::nativeQuestFixedTick(run.quests,
+                !failed && !run.next && !run.again && logic.outcome() == runtime::GameOutcome::Playing,
+                nativeModules, registry, logic, instance, level.id, run.queryLevels, manifest, &npcs, error)) {
             std::cerr << "Quest gameplay failed: " << error << '\n';
             failed = true;
         }
@@ -3357,7 +3356,10 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     runtime::GameState gameState;
     GameRun run;
     for (const auto& entry : gameProject.levelPaths) run.queryLevels.insert(entry.first);
-    if (!run.quests.configure(gameProject.quests, manifest, error, questNodes)) {
+    std::vector<project::FactAddress> nativeDependencies;
+    if (!modules.worldFactDependencies(manifest, nativeDependencies, error) ||
+        !run.quests.configure(gameProject.quests, manifest, error, questNodes) ||
+        !run.quests.setFactDependencies("native-modules", nativeDependencies, error)) {
         std::cerr << "Cannot configure quests: " << error << '\n'; return 1;
     }
     const auto startQuest = [&] {

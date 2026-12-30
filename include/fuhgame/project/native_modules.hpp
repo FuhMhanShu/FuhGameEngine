@@ -95,6 +95,8 @@ struct NativeQuestObjectiveContext {
     std::function<double(const std::string&)> itemCount;
     /// Typed fact access for the current tick; legacy callers get Unavailable.
     std::function<FactResult(const FactAddress&)> fact = [](const FactAddress&) { return FactResult::missing(FactStatus::Unavailable); };
+    /// Current ordered batch, borrowed for this callback only; null for legacy callers.
+    const std::vector<WorldFactChange>* factChanges = nullptr;
 };
 using NativeQuestObjectiveReader = std::function<std::optional<bool>(const NativeQuestObjectiveContext&)>;
 
@@ -145,6 +147,8 @@ struct NativeModule {
     std::vector<NativeWorldQuery> worldQueries{};
     /// Optional read-only resolver for this module's own dynamic entities.
     NativeDynamicEntityResolver dynamicEntityResolver{};
+    /// Exact read-only dependencies, including facts owned by other providers.
+    std::vector<FactAddress> worldFactDependencies{};
 };
 
 /// Native modules are an explicit opt-in. Non-native manifest module IDs remain
@@ -223,6 +227,8 @@ public:
     bool questNodes(const Manifest& manifest, QuestNodeRegistry& output, std::string& error) const;
     /// Selected metadata only; does not execute readers. Output transactional.
     bool worldQueryDescriptors(const Manifest& manifest, std::vector<FactDescriptor>& output, std::string& error) const;
+    /// Selected exact dependencies, deduplicated and bounded; no callbacks.
+    bool worldFactDependencies(const Manifest& manifest, std::vector<FactAddress>& output, std::string& error) const;
     /// Meshes of the modules the manifest selects, in manifest order. Names must be
     /// stable IDs, unique across modules; every mesh needs at least one frame.
     bool models(const Manifest& manifest, std::vector<ModelMesh>& output, std::string& error) const;
