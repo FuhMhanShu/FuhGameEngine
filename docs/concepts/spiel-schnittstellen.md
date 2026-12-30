@@ -125,6 +125,17 @@ registriert; optionale `questObjectiveReaders` erhalten lesenden Zugriff
 auf ECS, Regelwerte und Inventar. Keine allgemeine Event- oder Action-Registry (QE-05/06). Levelwechsel lassen die Quests weiter bestehen;
 Spielstände sind in Quest-Projekten bis QE-10 nicht verfügbar.
 
+## Typisierte Bedingungen (QE-04A)
+
+`runtime::ConditionPlan` wertet einen validierten, verschachtelten
+`project::Condition`-Baum über die vorhandenen World Queries aus.
+AND/OR/NOT, typisierte Vergleiche und explizite Status-Abfragen
+benötigen keine spielspezifischen Erweiterungen. Die vier Ergebnisse
+unterscheiden False von fehlenden Fakten und Diagnosen.
+Die vollständige Dependency-Liste kann ein SDK-Host an den vorhandenen
+Observer übergeben. Dokumentformat, Registry, Quest-Guard und Inspector
+folgen in QE-04B/C. [Vertrag und SDK-Beispiel](conditions.md).
+
 ## Herkunft
 
 Viele dieser Teile sind mit [FuhTowerDefense](https://github.com/FuhMhanShu/FuhTowerDefense) entstanden. Dessen Bilder, Schrift, Farben und Figuren liegen
