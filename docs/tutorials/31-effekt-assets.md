@@ -199,3 +199,23 @@ Die Integration verwendet den vorhandenen Graphics-Ribbon-Shader (#250)
 und genau denselben RGBA8-Upload wie Partikel-Sprites. Es handelt sich
 um einen Routineadapter ohne neues Renderingverfahren; die Graphics-Pin-
 Änderung ist im Lizenzinventar dokumentiert.
+
+Im [PR-Testlauf 52698819296](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/52698819296)
+waren die maßgeblichen Prüfungen erfolgreich (Linux x64/ARM und Windows).
+Der Test importiert das vollständig geschriebene Rezept vor dem Rendern
+und prüft den vollständigen Read-only-Katalog. Acht Originalaufnahmen
+mit und ohne Cache stimmen pixelgenau mit ihren PPM-Framebuffern überein.
+Bei identischen Rezepten und Ticks ändern sich im 3D-Ausschnitt der
+Rezeptvorschau 20.151 RGB-Kanalwerte, in der Play-Ansicht 3.865 sowie im
+Standard-Player 10.308 und im High-Player 10.348 (ganzes Player-Bild).
+Die Tests prüfen auch unveränderte Projekt-/Cache-Dateien und den
+ausbleibenden High-Fallback. Die importierte Testtextur besteht aus
+einem orangefarbenen RGBA8-Pixel; hier sind die Originalaufnahmen mit Cache:
+
+![Importierte Ribbon-Textur in der Rezeptvorschau](../images/tutorial/vfx-ribbon-texture-preview.png)
+
+![Importierte Ribbon-Textur im Editor-Spielmodus](../images/tutorial/vfx-ribbon-texture-play.png)
+
+![Importierte Ribbon-Textur im Standard-Player](../images/tutorial/vfx-ribbon-texture-standard.png)
+
+![Importierte Ribbon-Textur im High-Player](../images/tutorial/vfx-ribbon-texture-high.png)
