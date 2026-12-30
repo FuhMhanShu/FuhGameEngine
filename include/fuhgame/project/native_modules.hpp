@@ -122,8 +122,8 @@ struct NativeDynamicEntityResolution {
 using NativeDynamicEntityResolver = std::function<NativeDynamicEntityResolution(
     const entity::Registry&, const FactScope&)>;
 
-/// Seven legacy contracts and two ECS presence contracts are reserved.
-inline constexpr std::size_t maxNativeWorldQueries = maxWorldFactProviders - 9;
+/// Seven legacy, two ECS presence and four host NPC contracts are reserved.
+inline constexpr std::size_t maxNativeWorldQueries = maxWorldFactProviders - 13;
 
 struct NativeModule {
     std::string id; ///< Stable manifest ID, beginning with "native.".

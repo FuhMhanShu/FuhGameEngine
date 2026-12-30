@@ -9,6 +9,7 @@
 #include <fuhgame/project/game_components.hpp>
 #include <fuhgame/runtime/game_logic.hpp>
 #include <fuhgame/runtime/hitstop.hpp>
+#include <fuhgame/runtime/npc_spawn_identity.hpp>
 #include <fuhgl/render/mesh.hpp>
 
 #include <cstdint>
@@ -199,6 +200,7 @@ public:
         fuhgl::math::Vec3 plannedGoal{};
         std::uint32_t criticalHits = 0; ///< landed critical blows; watched by the damage-number HUD
         Hitstop hitstop; ///< presentation only; never stops navigation or attacks
+        std::uint64_t spawnSerial = 0; ///< nonzero only for a runtime incarnation
     };
 
     /// One grid around all NPCs (their place, patrol point and sight, plus a
@@ -209,8 +211,15 @@ public:
     /// `land`: the grid covers the whole landscape (NavGrid::buildLand). `ready`: one built before on a worker
     /// for the same landscape, moved from when it fits the bodies.
     bool build(const std::vector<project::PlacedNpc>& npcs, const physics::CollisionWorld& collision, std::string& error,
-               const std::vector<fuhgl::math::Vec3>& reserved = {}, bool centred = false, bool land = false, NavGrid* ready = nullptr);
+               const std::vector<fuhgl::math::Vec3>& reserved = {}, bool centred = false, bool land = false, NavGrid* ready = nullptr, NpcSpawnEpochs* epochs = nullptr);
     void clear();
+    /// Epoch source must be shared across level builds of one run. Without it
+    /// a standalone NpcAgents owner keeps its own epochs across rebuilds.
+    /// Discover a live incarnation by its reusable gameplay name.
+    std::string spawnIdentity(const std::string& name) const;
+    /// No live pointer for a retired ID; known is true only for an ID issued
+    /// in this materialization. Never retain the pointer past a world update.
+    const Agent* spawnedAgent(const std::string& identity, bool& known) const noexcept;
     static constexpr std::size_t maxAgents = 512;
     /// Add an NPC at run time on walkable ground of the grid. A removed slot
     /// with the same settings is reused; `index` is the slot taken.
@@ -304,6 +313,8 @@ private:
     void giveWay(Agent& agent, const physics::CollisionWorld& collision, float seconds);
     std::vector<std::pair<std::uint64_t, std::uint32_t>> cells_; ///< crowd: (square of the ground, agent), sorted
     std::vector<NavGrid::Field> fields_; ///< one per route goal in use, shared by all walkers
+    NpcSpawnEpochs localSpawnEpochs_;
+    NpcSpawnIdentity spawnIdentity_;
     std::vector<Agent> agents_;
     std::vector<std::string> arrivals_;
     std::size_t trespasses_ = 0;

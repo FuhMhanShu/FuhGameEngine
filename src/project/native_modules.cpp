@@ -62,6 +62,8 @@ bool appendWorldQueries(const NativeModule& module, std::vector<NativeWorldQuery
         const auto& d = query.descriptor;
         if (d.nameSpace != module.id || !validFactDescriptor(d) || !query.reader)
             return detail::fail(error, "Invalid or foreign world query in native module " + module.id);
+        if (d.scope == FactScopeKind::SpawnedNpc)
+            return detail::fail(error, "Spawned NPC scope is reserved for host queries: " + module.id);
         if (d.scope == FactScopeKind::DynamicEntity && !module.dynamicEntityResolver)
             return detail::fail(error, "Dynamic entity query requires an owned resolver: " + module.id);
         if (output.size() >= maxNativeWorldQueries)

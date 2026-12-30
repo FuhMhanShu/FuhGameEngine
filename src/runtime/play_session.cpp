@@ -545,7 +545,7 @@ bool PlaySession::launch(const std::filesystem::path& root, const project::Manif
             !state->doors.build(*state->dungeon, state->collision, error) || !addPropBoxes(state->collision)) return false;
         if (state->nativeModules.openDoors())
             for (std::size_t d = 0; d < state->doors.count(); ++d) state->doors.setOpen(d, true, state->collision);
-        if (!state->npcs.build(state->placedNpcs, state->collision, error, state->spawnAreas, true)) return false;
+        if (!state->npcs.build(state->placedNpcs, state->collision, error, state->spawnAreas, true, false, nullptr, &npcSpawnEpochs_)) return false;
         auto& node = state->graph.createChild("player");
         state->playerNode = &node;
         if (audioEnabled_ && !state->audio.build(root, manifest, audioSources, audioDevice_, error, worldAudio)) return false;
@@ -602,7 +602,7 @@ bool PlaySession::launch(const std::filesystem::path& root, const project::Manif
     node.translation = state_->spawn.feet;
     if (!state_->bindings.bind(state_->player, node) || !state_->registry.emplace<Motion>(state_->player, Motion{}) ||
         !streamChunks(error) || !state_->npcs.build(state_->placedNpcs, state_->collision, error, state_->spawnAreas, false,
-                                                                 level.world && level.world->landscape && level.world->landscape->walkAll)) {
+                                                                 level.world && level.world->landscape && level.world->landscape->walkAll, nullptr, &npcSpawnEpochs_)) {
         if (error.empty()) error = "Cannot create the player entity";
         stop();
         return false;
@@ -787,7 +787,7 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
     if (!levelLoad_) effects_.advance(seconds);
     const auto objectiveProbe = questHost_.enabled() && state.manifest && state.nativeModules.hasQuestObjectiveReaders()
         ? nativeQuestObjectiveProbe(state.nativeModules, state.registry, state.logic,
-            nativeWorldFactReader(state.nativeModules, state.registry, state.logic, state.level, state.levelId, queryLevels_, *state.manifest))
+            nativeWorldFactReader(state.nativeModules, state.registry, state.logic, state.level, state.levelId, queryLevels_, *state.manifest, &state.npcs))
         : QuestHost::ObjectiveProbe{};
     if (!questHost_.fixedTick(!levelLoad_ && state.logic.outcome() == GameOutcome::Playing, error, objectiveProbe)) {
         stop(); // A partially advanced world tick cannot be rolled back.

@@ -171,6 +171,9 @@ int main() {
         return nullptr;
     };
     CHECK(play.moduleScene()->spawned() == 1 && play.moduleScene()->problems().empty());
+    CHECK(play.npcs());
+    const auto spawnedIdentity = play.npcs()->spawnIdentity("m1");
+    CHECK(!spawnedIdentity.empty());
     CHECK(shown("monster") && shown("monster")->position.x > -9.5f && shown("monster")->progress > 0.5f);
     CHECK(play.moduleScene()->modelOf("m1") == "monster" && response.at("npcs").size() == 1);
     CHECK(run(R"(game_step {"ticks":10,"pick":"slot"})") && shown("tower") && shown("archer"));
@@ -178,6 +181,8 @@ int main() {
     CHECK(run(R"(game_step {"ticks":40})"));
     CHECK(shown("archer")->yaw != 0.f && !shown("monster") && shown("monster-death"));
     CHECK(play.moduleScene()->removed() == 1 && !response.contains("npcs"));
+    bool knownSpawn = false;
+    CHECK(!play.npcs()->spawnedAgent(spawnedIdentity, knownSpawn) && knownSpawn);
     CHECK(run(R"(game_step {"ticks":200})") && !shown("monster-death")); // the body disappears
     // Optional clips on the actual editor simulation: wall entry, recovery
     // and death. Keep the original tests above for the default (no profile).

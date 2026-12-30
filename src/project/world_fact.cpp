@@ -7,7 +7,7 @@ bool validScopeKind(FactScopeKind kind) noexcept {
     switch (kind) {
     case FactScopeKind::Game: case FactScopeKind::Level: case FactScopeKind::Region:
     case FactScopeKind::Faction: case FactScopeKind::Quest: case FactScopeKind::Instance:
-    case FactScopeKind::Entity: case FactScopeKind::DynamicEntity: return true;
+    case FactScopeKind::Entity: case FactScopeKind::DynamicEntity: case FactScopeKind::SpawnedNpc: return true;
     }
     return false;
 }
@@ -32,6 +32,8 @@ bool validFactAddress(const FactAddress& address) noexcept {
     if (scope.kind == FactScopeKind::Game)
         return scope.id.empty() && scope.level.empty() && scope.placement.empty();
     if (!detail::validId(scope.id)) return false;
+    if (scope.kind == FactScopeKind::SpawnedNpc)
+        return detail::validId(scope.level) && scope.placement.empty();
     if (scope.kind == FactScopeKind::Entity)
         return detail::validId(scope.level) && detail::validId(scope.placement);
     return scope.level.empty() && scope.placement.empty();

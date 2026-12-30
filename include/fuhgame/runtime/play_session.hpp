@@ -275,6 +275,7 @@ private:
     std::set<std::string> queryLevels_;
     GameState gameState_;
     QuestHost questHost_;
+    NpcSpawnEpochs npcSpawnEpochs_; ///< incarnation IDs survive level replacement
     std::optional<std::pair<std::filesystem::path, std::string>> questProject_;
     std::string startPlacement_, arrivedAt_;
     std::optional<LevelLoadRequest> levelLoad_;

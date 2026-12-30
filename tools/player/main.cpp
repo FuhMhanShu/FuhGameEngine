@@ -192,6 +192,7 @@ struct GameRun {
     const project::GameDefinition* game = nullptr; ///< null: a project without game.json
     runtime::GameState* state = nullptr;
     runtime::QuestHost quests; ///< shared run-wide quest adapter, independent of level lifetime
+    runtime::NpcSpawnEpochs npcSpawnEpochs; ///< never reuse an incarnation epoch across level builds
     std::set<std::string> queryLevels; ///< validated level document IDs
     std::string startAt;                            ///< placement of a level_load ("" = "spawn")
     std::optional<fuhgl::math::Vec3> startNear;     ///< of a TravelRequest: where the hero will stand
@@ -607,7 +608,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     }
     if (!npcs.build(placedNpcs, collision, error, spawnAreas, isDungeon,
                     !isDungeon && level.world && level.world->landscape && level.world->landscape->walkAll,
-                    ground && collision.boxes().empty() ? &ground->grid : nullptr)) { std::cerr << "Cannot place the NPCs: " << error << '\n'; return 1; }
+                    ground && collision.boxes().empty() ? &ground->grid : nullptr, &run.npcSpawnEpochs)) { std::cerr << "Cannot place the NPCs: " << error << '\n'; return 1; }
     std::deque<fuhgl::render::Mesh> npcMeshes;
     std::vector<scene::Node*> npcNodes;
     // Figures are animated humans (the first 16); a disc in the behaviour colour
@@ -2629,7 +2630,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         const auto objectiveProbe = run.quests.enabled() && nativeModules.hasQuestObjectiveReaders()
             ? runtime::nativeQuestObjectiveProbe(nativeModules, registry, logic,
-                runtime::nativeWorldFactReader(nativeModules, registry, logic, instance, level.id, run.queryLevels, manifest))
+                runtime::nativeWorldFactReader(nativeModules, registry, logic, instance, level.id, run.queryLevels, manifest, &npcs))
             : runtime::QuestHost::ObjectiveProbe{};
         if (!run.quests.fixedTick(!failed && !run.next && !run.again && logic.outcome() == runtime::GameOutcome::Playing, error, objectiveProbe)) {
             std::cerr << "Quest gameplay failed: " << error << '\n';
