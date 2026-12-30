@@ -344,3 +344,24 @@ privater Castle-Quest-Kopie. Plattform-CI und Screenshot-Abnahme ausstehend.
 Prüfbedarf QE-02D.2 (30.12.2026): bestehender Inspector/Command-/Snapshot-Ansatz,
 keine neuen Abhängigkeiten, Fremdcode oder Assets; Routineintegration ohne
 neues technisches Verfahren, keine gesonderte Patentrecherche oder kommerzielle Freigabe.
+
+
+QE-02D.2 Abnahme: PR #253 gemergt; Run 52750234122 erfolgreich (vollständige CI).
+
+QE-03A: `runtime::WorldQueries`, `FactAddress`/`FactScope`/`FactDescriptor` und
+`FactStatus`, vorhandene QuestValueKind-Validierung, begrenzte instanzlokale
+Provider-Registry; `addLegacyWorldQueries` liest die bestehenden GameLogic-/
+GameState-Variablen, Items und Timer. `gameplay_world_query` prüft unabhängige
+Provider, Kollisionen, Limits, Asset-ID-Auflösung, Scope-Isolation,
+Typ-/Callbackfehler, Statusvertrag und echten GameLogic-Levelwechsel.
+Lokaler GL-freier C++17-Test mit den echten Engine-Quellen erfolgreich;
+neue Dateien mit -Wall/-Wextra/-Wpedantic/-Werror geprüft. Bestehende
+Warnung in game_logic.cpp (LevelLoadRequest::near) beim Gesamtlink
+nicht zum Fehler erhoben. ECS-Zerstörung/Entladung bisher nur als Provider-Vertrag getestet; echte
+ECS-/Native-Resolver, Player-/PlaySession-Wiring und Referenzspiele folgen
+QE-03B, Änderungsnotifikation QE-03C. Plattform-CI ausstehend.
+
+Prüfbedarf QE-03A (30.12.2026): Standard-Registry/Strategy und lesender
+Adapter über bestehende Datenbesitzer und Wertvalidierung; Routineintegration
+ohne neues technisches Verfahren, fremden Code, Assets oder Abhängigkeiten.
+Keine gesonderte Patentrecherche oder kommerzielle Freigabe.

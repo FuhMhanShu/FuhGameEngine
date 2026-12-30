@@ -135,3 +135,13 @@ im Spiel, nicht hier. Ein Beispiel ohne Bezug dazu ist `examples/package_consume
 QE-02D.1: Das gemeinsame Session-/MCP-Authoring bearbeitet registrierte
 Quest-Assets in einer isolierten, validierten `QuestDraft` mit eigener
 History. Tools und Beispiel: [Questgraph-Authoring](quest-graph.md#quest-authoring-über-session--mcp-qe-02d1).
+
+
+## World-State-Abfragen (QE-03A)
+
+`runtime::WorldQueries` registriert lesende, typisierte Provider nach
+Namespace, Query und Scope. `addLegacyWorldQueries` bindet vorhandene
+GameLogic-/GameState-Variablen, Inventar und Timer ohne Zustandsduplikat an.
+Fehlende oder entladene Fakten sind kein Null-/False-Wert. Das SDK ist
+GL-frei; ECS-/Native-Resolver und gemeinsames Host-Wiring folgen QE-03B.
+[Vertrag und Beispiel](world-query.md).
