@@ -145,3 +145,11 @@ GameLogic-/GameState-Variablen, Inventar und Timer ohne Zustandsduplikat an.
 Fehlende oder entladene Fakten sind kein Null-/False-Wert. Das SDK ist
 GL-frei; ECS-/Native-Resolver und gemeinsames Host-Wiring folgen QE-03B.
 [Vertrag und Beispiel](world-query.md).
+
+
+QE-03B.1: `runtime::EntityFactResolver` löst authored Entity-Tupel (Level,
+Placement, Prefab-Entity) generationensicher auf; `levelEntityResolver`
+verwendet den bestehenden `LevelInstance`-Index. `ecs.exists` und weitere
+lesende typisierte Entity-Provider unterscheiden Unknown/Destroyed/Unloaded.
+NativeModuleCatalog-Registrierung und automatisches Host-Wiring folgen B.2.
+[Resolver-Vertrag](world-query.md#qe-03b1-stabile-ecs-identität-und-lesende-entity-provider).
