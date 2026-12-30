@@ -248,3 +248,35 @@ doppelte Schlüssel, atomare Konfiguration, Manifest-Selektion, Namespace-
 und Kapazitätsgrenzen, Abhängigkeiten über Predicate-Argumente,
 Callback-Fehler, fehlende Werte und Short-Circuit. Lokal C++17 erfolgreich;
 vollständige Plattform-CI ausstehend.
+
+## QE-04C.1 – Quest-Guard
+
+Ein Knoten mit `kind: "guard"` enthält das vollständige, eingebettete
+`condition`-Dokument (formatVersion 1). Die drei erforderlichen Ausgänge
+heißen `true`, `false` und `error`. Das bestehende `branch`-Format bleibt
+unverändert. Beispiel für einen Inventar-/Reputationsentscheid: Ein
+typisierter Vergleich mit einem exakten Weltfakt führt bei erfüllter
+Bedingung nach `true`, bei nicht erfüllter nach `false`. Ein fehlender
+Wert führt nicht nach `false`: Der Guard wartet bis zum nächsten
+zulässigen Fixed Tick. Fehler gehen explizit nach `error` und werden als
+`guard-error` diagnostiziert.
+
+Beim Katalogaufbau werden alle Bedingungen validiert und pro Guard als
+private ConditionPlan-Instanzen vorbereitet; die sortierte statische
+Vereinigung der exakten Abhängigkeiten ist auf das bestehende Observer-Limit
+begrenzt. Der Host registriert diese unter dem reservierten Owner
+`quest-guards`. Der gemeinsame native Adapter liefert aus derselben
+tick-lokalen WorldQueries-Sicht Werte und deklarierte Typen. Die Beobachtung
+veröffentlicht Änderungen wie bisher; wartende Guards prüfen pro Tick
+(polling), nicht ausschließlich nach Änderungsereignissen. Ein Guard
+suspendiert mindestens einen Tick, auch bei Konstanten und in Zyklen.
+Pause/Travel überspringen alle Prüfungen. Snapshot-Wartezeiten werden
+strikt validiert; die Bedingung geht in den Graph-Fingerprint ein.
+Bestehende Fingerprints ohne Guards bleiben unverändert.
+
+C.1 unterstützt die eingebauten Compare/Status/All/Any/Not-Knoten.
+Eingebettete Native-Prädikate werden bis C.2 explizit abgewiesen; der
+eigenständige ConditionDocument-Codec aus B bleibt unverändert nutzbar.
+Der MCP-Katalog liefert das Feld `condition-document`; der visuelle
+Condition-Inspector folgt in C.3. Kein Schreibzugriff auf Weltfakten,
+keine Konsequenz- oder Save-Datei-Implementierung in diesem Schritt.

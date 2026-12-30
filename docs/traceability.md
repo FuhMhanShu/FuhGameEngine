@@ -530,3 +530,20 @@ Prüfbedarf QE-04B (30.12.2026): Standard-Registry/Strategy, bestehender
 JSON-Parser und Composite-Validierung, keine neue technische Methode,
 Fremdimplementierung, Assets oder Abhängigkeiten. Keine gesonderte
 Patentrecherche oder kommerzielle Freigabe.
+
+
+### QE-04C.1 – eingebettete Quest-Guards
+
+- Daten: QuestNode.condition, ConditionDocument-v1-Validierung, drei
+  erforderliche Ausgänge, suspending cycle, eigener Fingerprint-Abschnitt.
+- Runtime: ConditionPlan je Guard; Fixed-Tick true/false/error bzw.
+  Indeterminate-Wartezustand, bestehende Budget-/Snapshot-Semantik.
+- Host: exakte deduplizierte Katalog-Watches, reservierter Owner,
+  transaktionale Konfiguration, gemeinsame WorldQueries-Typauflösung.
+- Editor/MCP: Feldmetadaten condition-document; visuelle
+  Condition-Erstellung/Native-Prädikate bleiben C.2/C.3 vorbehalten.
+- Unit-Test: gameplay_quest_guard (Roundtrip, Fingerprint, Validierung,
+  true/false/error, fehlender Wert, Pause, Snapshot, FactChanges,
+  Typfehler und transaktionale Host-Konfiguration); bestehende
+  Quest-Graph-/Runtime-/Host-Tests als Regression. Plattform-CI und
+  Referenzspiel-/Browser-Abnahme stehen noch aus.

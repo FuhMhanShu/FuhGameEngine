@@ -395,3 +395,13 @@ Fairness, Trace-Replay und Snapshot-Roundtrip mit Definitionsprüfung und
 und CTest wie bisher.
 
 [Architektur](../adr/008-quest-graph-core.md) · [Roadmap](../roadmap.md#qe)
+
+
+## QE-04C.1 – Guard-Knoten
+
+`guard` besitzt einen erforderlichen `in`-Eingang sowie drei erforderliche
+Ausgänge `true`, `false`, `error`. Sein einziges Zusatzfeld ist ein
+vollständiges `condition`-Dokument, siehe [Conditions](conditions.md).
+Wie `wait-ticks` und `objective` unterbricht er synchrone Zyklen.
+Start, Pause, Restore und Budget-Scheduling folgen dem vorhandenen
+QuestRuntime-Vertrag. Ältere Graphen behalten ihre Fingerprints.

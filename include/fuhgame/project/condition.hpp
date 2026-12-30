@@ -85,6 +85,9 @@ struct ConditionDocument {
 };
 bool decodeConditionDocument(const std::string& text, ConditionDocument& output, std::string& error,
     const ConditionPredicateSchemas& schemas = {}, const std::set<std::string>* assetIds = nullptr);
+/// Decode an already parsed embedded document with the same structural limits.
+bool decodeConditionValue(const fuhglgraphics::io::Json& value, ConditionDocument& output, std::string& error,
+    const ConditionPredicateSchemas& schemas = {}, const std::set<std::string>* assetIds = nullptr);
 bool encodeConditionDocument(const ConditionDocument& document, std::string& output, std::string& error,
     const ConditionPredicateSchemas& schemas = {}, const std::set<std::string>* assetIds = nullptr);
 

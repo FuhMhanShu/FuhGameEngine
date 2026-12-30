@@ -54,9 +54,19 @@ assert not replies[4]["result"]["isError"]
 assert json.loads(replies[4]["result"]["content"][0]["text"]) == []
 assert not replies[5]["result"]["isError"]
 quest_nodes = json.loads(replies[5]["result"]["content"][0]["text"])
+# QE-04C.1 adds a typed condition guard to the public MCP node catalog.
+# Verify the full contract, not just its name, so missing ports cannot pass.
+assert len(quest_nodes) == 8
 assert {node["kind"] for node in quest_nodes} == {
-    "start", "complete", "fail", "cancel", "branch", "wait-ticks", "objective"
+    "start", "complete", "fail", "cancel", "branch", "wait-ticks", "objective", "guard"
 }
+guard = next(node for node in quest_nodes if node["kind"] == "guard")
+assert guard["inputs"] == [{"id": "in", "kind": "control", "required": True}]
+assert guard["outputs"] == [
+    {"id": port, "kind": "control", "required": True}
+    for port in ("true", "false", "error")
+]
+assert guard["fields"] == [{"id": "condition", "kind": "condition-document"}]
 assert level.read_bytes() == before
 print("MCP stdio: initialize, discovery, transform, inspection and no implicit save passed")
 

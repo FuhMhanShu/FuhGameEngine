@@ -197,6 +197,11 @@ bool decodeConditionDocument(const std::string& text, ConditionDocument& output,
     if (text.size() > ConditionDocument::maxDocumentBytes) return fail(error, "Condition document exceeds byte limit");
     Json root;
     if (!fuhglgraphics::io::parseJson(text, root, &error) || !detail::uniqueObjectKeys(text, error)) return false;
+    return decodeConditionValue(root, output, error, schemas, assetIds);
+}
+
+bool decodeConditionValue(const Json& root, ConditionDocument& output, std::string& error,
+    const ConditionPredicateSchemas& schemas, const std::set<std::string>* assetIds) {
     if (!exactFields(root, {"formatVersion", "root"}) || !root.at("formatVersion").isNumber() ||
         root.at("formatVersion").number != 1)
         return fail(error, "Unsupported condition document format or fields");
@@ -205,6 +210,8 @@ bool decodeConditionDocument(const std::string& text, ConditionDocument& output,
     std::vector<FactAddress> dependencies;
     if (!decodeNode(root.at("root"), candidate.root, 1, count, error) ||
         !validateCondition(candidate.root, dependencies, error, assetIds, schemas)) return false;
+    std::string encoded;
+    if (!encodeConditionDocument(candidate, encoded, error, schemas, assetIds)) return false;
     output = std::move(candidate);
     return true;
 }

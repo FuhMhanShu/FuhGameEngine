@@ -56,7 +56,7 @@ public:
     /// Observe after world systems, then resolve quests. Publish the new batch
     /// only on success, including in projects with an empty quest catalog.
     bool fixedWorldTick(bool worldContinues, std::string& error, const FactReader& reader,
-                        const ObservedObjectiveProbe& probe = {});
+                        const ObservedObjectiveProbe& probe = {}, const ConditionTypeLookup& typeLookup = {});
 private:
     QuestRuntime runtime_;
     NarrativeFacts narrative_;

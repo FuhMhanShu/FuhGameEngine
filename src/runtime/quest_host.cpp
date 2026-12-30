@@ -12,12 +12,17 @@ bool QuestHost::configure(const project::QuestCatalog& catalog, const project::M
     std::set<std::string> assetIds;
     for (const auto& asset : manifest.assets) assetIds.insert(asset.id);
     NarrativeFacts candidate;
+    QuestRuntime runtimeCandidate;
+    WorldFactObserver observerCandidate;
     if (!candidate.configure(narrativeDefinitions, assetIds, error) ||
-        !runtime_.configure(catalog, error, std::move(assetIds), registry)) return false;
+        !runtimeCandidate.configure(catalog, error, std::move(assetIds), registry) ||
+        !observerCandidate.setDependencies(runtimeCandidate.guardDependencies(), error)) return false;
+    runtime_ = std::move(runtimeCandidate);
     narrative_ = std::move(candidate);
     enabled_ = !catalog.empty();
-    observer_.reset();
+    observer_ = std::move(observerCandidate);
     dependencies_.clear();
+    if (!runtime_.guardDependencies().empty()) dependencies_.emplace("quest-guards", runtime_.guardDependencies());
     resetFactObservations();
     pending_.clear();
     return true;
@@ -60,7 +65,7 @@ bool QuestHost::queueObjective(const QuestObjectiveSignal& signal, std::string& 
 
 bool QuestHost::setFactDependencies(const std::string& owner, const std::vector<FactAddress>& addresses,
                                     std::string& error) {
-    if (!validFactAddress({"observer", "owner", {}, owner}) ||
+    if (owner == "quest-guards" || !validFactAddress({"observer", "owner", {}, owner}) ||
         addresses.size() > WorldFactObserver::maxDependencies) {
         error = "Invalid world fact dependency owner or limit exceeded";
         return false;
@@ -100,7 +105,7 @@ bool QuestHost::fixedTick(bool worldContinues, std::string& error, const Objecti
 }
 
 bool QuestHost::fixedWorldTick(bool worldContinues, std::string& error, const FactReader& reader,
-                              const ObservedObjectiveProbe& probe) {
+                              const ObservedObjectiveProbe& probe, const ConditionTypeLookup& typeLookup) {
     if (!worldContinues) return true;
     if (worldTick_ == std::numeric_limits<std::uint64_t>::max()) {
         error = "World fact tick limit exceeded";
@@ -131,8 +136,8 @@ bool QuestHost::fixedWorldTick(bool worldContinues, std::string& error, const Fa
             }
             if (result.has_value()) signals.push_back({id, node->id, instance.activation, *result});
         }
-        if (!runtime_.step(signals, error)) return false;
-    } else if (enabled_ && !runtime_.step(pending_, error)) return false;
+        if (!runtime_.step(signals, error, reader, typeLookup)) return false;
+    } else if (enabled_ && !runtime_.step(pending_, error, reader, typeLookup)) return false;
     pending_.clear();
     if (observation) observer_ = std::move(*observation);
     factChanges_.swap(changes);

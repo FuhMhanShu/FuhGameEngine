@@ -1,4 +1,5 @@
 #include <fuhgame/project/quest_graph.hpp>
+#include <fuhgame/project/condition.hpp>
 #include "document_validation.hpp"
 #include "document_files.hpp"
 
@@ -134,7 +135,8 @@ const std::vector<QuestNodeDescriptor>& questNodeDescriptors() {
         {"cancel", {{"in"}}, {}, {}},
         {"branch", {{"in"}}, {{"true"}, {"false"}}, {{"variable", QuestNodeFieldKind::BooleanDeclaration}}},
         {"wait-ticks", {{"in"}}, {{"next"}}, {{"ticks", QuestNodeFieldKind::PositiveTicks}}},
-        {"objective", {{"in"}}, {{"success"}, {"failure"}}, {}}
+        {"objective", {{"in"}}, {{"success"}, {"failure"}}, {}},
+        {"guard", {{"in"}}, {{"true"}, {"false"}, {"error"}}, {{"condition", QuestNodeFieldKind::ConditionDocument}}}
     };
     return descriptors;
 }
@@ -205,6 +207,11 @@ bool validateQuestGraph(const QuestGraph& graph, std::string& error, const std::
             if (node.ticks == 0 || node.ticks > QuestGraph::maxWaitTicks)
                 return fail(error, "Invalid quest wait duration: " + node.id);
         } else if (node.ticks != 0) return fail(error, "Unexpected quest ticks field: " + node.id);
+        if (node.kind == "guard") {
+            ConditionDocument document;
+            if (!node.condition) return fail(error, "Quest guard requires a condition: " + node.id);
+            if (!decodeConditionValue(*node.condition, document, error, {}, assetIds)) return false;
+        } else if (node.condition) return fail(error, "Unexpected quest condition field: " + node.id);
         if (descriptor->outputs.empty()) terminal = true;
         if (node.kind == "start") {
             if (!entry.empty()) return fail(error, "Quest has more than one start node: " + node.id);
@@ -257,7 +264,7 @@ bool validateQuestGraph(const QuestGraph& graph, std::string& error, const std::
     // graph. Anything left contains an immediate (non-yielding) cycle.
     std::map<std::string, std::size_t> incoming;
     for (const auto& [id, descriptor] : nodes)
-        if (descriptor->kind != "wait-ticks" && descriptor->kind != "objective") incoming[id] = 0;
+        if (descriptor->kind != "wait-ticks" && descriptor->kind != "objective" && descriptor->kind != "guard") incoming[id] = 0;
     for (const auto& edge : graph.edges)
         if (incoming.count(edge.from.node) && incoming.count(edge.to.node)) ++incoming[edge.to.node];
     pending.clear();
@@ -329,6 +336,10 @@ bool decodeQuestGraph(const std::string& text, QuestGraph& output, std::string& 
                 std::trunc(ticks.number) != ticks.number)
                 return fail(error, "Invalid quest wait fields: " + parsed.id);
             parsed.ticks = static_cast<std::uint32_t>(ticks.number);
+        } else if (parsed.kind == "guard") {
+            if (!exactFields(coreFields, {"id", "kind", "condition"}))
+                return fail(error, "Invalid quest guard fields: " + parsed.id);
+            parsed.condition = node.at("condition");
         } else if (!exactFields(coreFields, {"id", "kind"})) return fail(error, "Unknown quest node fields: " + parsed.id);
         candidate.nodes.push_back(std::move(parsed));
     }
@@ -359,6 +370,7 @@ bool encodeQuestGraph(const QuestGraph& graph, std::string& output, std::string&
         item.obj["kind"] = stringValue(node.kind);
         if (node.kind == "branch") item.obj["variable"] = stringValue(node.variable);
         if (node.kind == "wait-ticks") item.obj["ticks"] = numberValue(node.ticks);
+        if (node.condition) item.obj["condition"] = *node.condition;
         if (node.extension) {
             Json extension = objectValue();
             extension.obj["id"] = stringValue(node.extension->id);
@@ -436,6 +448,25 @@ bool questGraphFingerprint(const QuestGraph& graph, std::string& output, std::st
         string("native-quest-extension.v1"); integer(static_cast<std::uint64_t>(count));
         for (const auto& [id, node] : nodes) if (node->extension) {
             string(id); string(node->extension->id); integer(node->extension->version);
+        }
+    }
+    // Domain separation preserves fingerprints of existing v1 graphs.
+    const auto guardCount = std::count_if(graph.nodes.begin(), graph.nodes.end(),
+        [](const auto& node) { return node.condition.has_value(); });
+    if (guardCount) {
+        const auto hashValue = [&](const auto& self, const Json& value) -> void {
+            if (value.isObject()) {
+                byte(4); integer(value.obj.size());
+                for (const auto& [key, child] : value.obj) { string(key); self(self, child); }
+            } else if (value.isArray()) {
+                byte(5); integer(value.arr.size());
+                for (const auto& child : value.arr) self(self, child);
+            } else if (value.isNull()) byte(6);
+            else scalar(value);
+        };
+        string("quest-guard.v1"); integer(static_cast<std::uint64_t>(guardCount));
+        for (const auto& [id, node] : nodes) if (node->condition) {
+            string(id); hashValue(hashValue, *node->condition);
         }
     }
     std::string result(16, '0');

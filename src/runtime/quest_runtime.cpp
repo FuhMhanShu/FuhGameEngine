@@ -1,4 +1,5 @@
 #include <fuhgame/runtime/quest_runtime.hpp>
+#include <fuhgame/runtime/world_fact_observer.hpp>
 
 #include <algorithm>
 #include <initializer_list>
@@ -70,6 +71,7 @@ bool QuestRuntime::configure(const project::QuestCatalog& catalog, std::string& 
     candidate.assetIds_ = std::move(assetIds);
     const auto* ids = candidate.assetIds_ ? &*candidate.assetIds_ : nullptr;
     std::size_t bytes = 0;
+    std::set<FactAddress, FactAddressLess> dependencies;
     for (const auto& [id, graph] : catalog) {
         std::string fingerprint, encoded;
         if (id != graph.id) return fail(error, "Quest catalog key does not match definition ID: " + id);
@@ -80,7 +82,18 @@ bool QuestRuntime::configure(const project::QuestCatalog& catalog, std::string& 
         bytes += encoded.size();
         if (bytes > project::maxQuestCatalogBytes) return fail(error, "Quest catalog exceeds byte limit");
         candidate.fingerprints_.emplace(id, std::move(fingerprint));
+        for (const auto& node : graph.nodes) if (node.condition) {
+            project::ConditionDocument document;
+            ConditionPlan plan;
+            if (!project::decodeConditionValue(*node.condition, document, error, {}, ids) ||
+                !plan.configure(document.root, error, candidate.assetIds_)) return false;
+            dependencies.insert(plan.dependencies().begin(), plan.dependencies().end());
+            if (dependencies.size() > WorldFactObserver::maxDependencies)
+                return fail(error, "Quest guard dependency limit exceeded");
+            candidate.guards_.emplace(std::make_pair(id, node.id), std::move(plan));
+        }
     }
+    candidate.guardDependencies_.assign(dependencies.begin(), dependencies.end());
     candidate.catalog_ = catalog;
     *this = std::move(candidate);
     return true;
@@ -164,11 +177,26 @@ void QuestRuntime::move(QuestInstance& instance, const std::string& port) {
     instance.objectiveResult.reset();
 }
 
-void QuestRuntime::execute(QuestInstance& instance) {
+void QuestRuntime::execute(QuestInstance& instance, const FactReader& reader, const ConditionTypeLookup& typeLookup) {
     const auto& current = node(instance);
     if (instance.status == QuestStatus::Waiting) {
         if (current.kind == "objective") move(instance, *instance.objectiveResult ? "success" : "failure");
-        else move(instance, "next");
+        else if (current.kind == "guard") {
+            // Missing facts are not false. Retry next tick, never spin.
+            const auto result = guards_.at({instance.graphId, current.id}).evaluate(reader, typeLookup);
+            switch (result.truth) {
+            case ConditionTruth::True: move(instance, "true"); break;
+            case ConditionTruth::False: move(instance, "false"); break;
+            case ConditionTruth::Indeterminate:
+                instance.waitUntil = tick_ + 1;
+                record(instance, "guard-indeterminate");
+                break;
+            case ConditionTruth::Error:
+                record(instance, "guard-error");
+                move(instance, "error");
+                break;
+            }
+        } else move(instance, "next");
         return;
     }
     record(instance, "entered");
@@ -177,6 +205,10 @@ void QuestRuntime::execute(QuestInstance& instance) {
         const auto local = instance.locals.find(current.variable);
         const auto& value = local == instance.locals.end() ? instance.parameters.at(current.variable) : local->second;
         move(instance, value.boolean ? "true" : "false");
+    } else if (current.kind == "guard") {
+        instance.status = QuestStatus::Waiting;
+        instance.waitUntil = tick_ + 1;
+        record(instance, "guard-waiting");
     } else if (current.kind == "wait-ticks") {
         instance.status = QuestStatus::Waiting;
         instance.waitUntil = tick_ + current.ticks;
@@ -207,7 +239,8 @@ bool QuestRuntime::accepts(const QuestObjectiveSignal& signal) const {
            instance->activation == signal.activation && !instance->objectiveResult.has_value();
 }
 
-bool QuestRuntime::step(const std::vector<QuestObjectiveSignal>& signals, std::string& error) {
+bool QuestRuntime::step(const std::vector<QuestObjectiveSignal>& signals, std::string& error,
+                        const FactReader& reader, const ConditionTypeLookup& typeLookup) {
     error.clear();
     if (tick_ >= maxTick) return fail(error, "Quest run tick limit reached");
     if (signals.size() > maxInstances) return fail(error, "Too many quest objective signals");
@@ -231,7 +264,7 @@ bool QuestRuntime::step(const std::vector<QuestObjectiveSignal>& signals, std::s
         }
         if (searched == instances_.size()) break;
         cursor_ = next->first;
-        execute(next->second);
+        execute(next->second, reader, typeLookup);
         ++lastSteps_;
     }
     return true;
@@ -309,6 +342,9 @@ bool QuestRuntime::restore(const Json& value, std::string& error) {
             if (current->kind == "wait-ticks") {
                 if (waitUntil == 0 || waitUntil > tick + current->ticks || hasResult)
                     return fail(error, "Invalid quest snapshot tick wait");
+            } else if (current->kind == "guard") {
+                if (waitUntil == 0 || waitUntil > tick + 1 || hasResult)
+                    return fail(error, "Invalid quest snapshot guard wait");
             } else if (current->kind == "objective") {
                 if (waitUntil != 0 || activation == 0) return fail(error, "Invalid quest snapshot objective");
             } else return fail(error, "Invalid quest snapshot waiting node");

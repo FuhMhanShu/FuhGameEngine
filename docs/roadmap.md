@@ -454,10 +454,13 @@ mit vierwertigem Ergebnis, exakten Dependencies und deterministischem
 Short-Circuit (PR #264 gemergt, Linux x64/ARM und Windows erfolgreich,
 macOS abgebrochen). B liefert versionierte JSON-Condition-Dokumente,
 Schema-/Registry-Metadaten, manifestselektierte Native-Prädikate und
-atomare SDK-Registry (implementiert, Plattform-CI ausstehend).
-C bindet die Conditions an Quest-Guards, Host-Watches und den
-Condition-Inspector an; Legacy-AND und vorhandene Boolean-Branches
-bleiben kompatibel. C bleibt offen.
+atomare SDK-Registry (PR #265 gemergt, Plattform-CI erfolgreich, Run 52855814814).
+C.1 bindet eingebaute Conditions an versionierte Quest-Guards, deren
+Fixed-Tick-Auswertung, Snapshot-Identität und gemeinsame Host-Watches an
+(implementiert, Plattform-CI ausstehend). C.2 ergänzt die manifestselektierten
+Native-Prädikate in eingebetteten Guards; C.3 ergänzt den Condition-Inspector
+und GUI-Smokes. Legacy-AND und vorhandene Boolean-Branches bleiben kompatibel.
+Referenzspiel- und Browser-Abnahme bleiben offen.
 
 **Definition of Done für jeden PR:** dokumentierte API und aussagekräftige
 Bezeichner, Konzept/Nachweis in `docs/traceability.md` und bei neuen APIs
