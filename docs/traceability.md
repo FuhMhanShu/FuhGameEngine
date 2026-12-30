@@ -230,6 +230,17 @@ Relief im Bild „standard“: Schalter `relief` in `src/runtime/graphics_option
 
 ## QE – Quest-, Dialog- und Konsequenzsystem (Plan, 29.12.2026)
 
+QE-04A: [Bedingungssystem](concepts/conditions.md), `project::Condition`
+und `runtime::ConditionPlan` (Composite, typisierte Fact-/Literal-Operanden,
+vierwertiges Ergebnis, atomare Validierung, begrenzte vollständige
+Dependencies). `gameplay_condition` lokal C++17 mit echten Engine-Quellen
+erfolgreich, neue Quellen und Tests -Wall/-Wextra/-Wpedantic/-Werror
+syntaxgeprüft. Vollständige Plattform-CI ausstehend. QE-04B/C (Dokumente,
+Registry, Host-/Quest-Integration und Inspector) offen.
+Prüfbedarf: Standard-Composite und vorhandene read-only Query-Facade,
+keine neue technische Methode, keine Fremdimplementierung oder neuen
+Abhängigkeiten; keine gesonderte Patentrecherche oder kommerzielle Freigabe.
+
 QE-01: [Bestandsanalyse](concepts/quest-system.md), Revisionsbasis
 `c13451b876e07b32ff26ffd162b7ee5a16eefa6c`.
 [QE-Roadmap](roadmap.md#qe). Die bestehende Evidenz bezieht sich auf den

@@ -449,6 +449,14 @@ sind zulässig, sobald ihre API stabil ist. Keine neue Implementierung
 vor Review der Analyse. Bestehende Stabilitäts-, VFX- und Web-Prioritäten
 werden nicht umsortiert.
 
+**QE-04 – Teillieferungen:** A liefert den [typisierten Composite-Kern](concepts/conditions.md)
+mit vierwertigem Ergebnis, exakten Dependencies und deterministischem
+Short-Circuit (implementiert, Plattform-CI ausstehend). B liefert
+versioniertes Bedingungsdokument und Registry-/Schema-Metadaten.
+C bindet die Conditions an Quest-Guards, Host-Watches und den
+Condition-Inspector an; Legacy-AND und vorhandene Boolean-Branches
+bleiben kompatibel. B/C bleiben offen.
+
 **Definition of Done für jeden PR:** dokumentierte API und aussagekräftige
 Bezeichner, Konzept/Nachweis in `docs/traceability.md` und bei neuen APIs
 `concepts/spiel-schnittstellen.md`, Unit-/Integrationstests, vorhandener
