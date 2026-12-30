@@ -283,6 +283,7 @@ std::string Session::encodeState(const State& state) const {
 }
 bool Session::open(const std::filesystem::path& root, std::string& error, LevelGenerators generators) {
     if (effectDraft_.dirty()) return fail(error, "Save or discard the open effect before switching projects");
+    if (questDraft_.dirty()) return fail(error, "Save or discard the open quest before switching projects");
     State state;
     std::vector<LevelPlacement> placements;
     std::unique_ptr<Runtime> runtime;
@@ -300,7 +301,8 @@ bool Session::open(const std::filesystem::path& root, std::string& error, LevelG
     effectPreview_.stop();
     play_.stop();
     effectDraft_.reset();
-    pendingEffectManifestBase_.clear(); pendingEffectLevel_.clear();
+    questDraft_.reset();
+    pendingAssetManifestBase_.clear(); pendingAssetLevel_.clear();
     levelPath_ = state.manifest.startLevel;
     root_ = std::move(canonicalRoot); manifest_ = std::move(state.manifest); level_ = std::move(state.level);
     runtime_ = std::move(runtime); placements_ = std::move(placements);
@@ -341,6 +343,11 @@ bool Session::loadPlayGame(std::string& error) {
     return true;
 }
 bool Session::startPlay(std::string& error) {
+    // Quest runtime reads saved assets, not a half-authored document.
+    if (questDraft_.dirty()) return fail(error, "Save or discard the quest before playing");
+    if (!pendingAssetManifestBase_.empty() && std::any_of(manifest_.assets.begin(), manifest_.assets.end(), [](const auto& asset) {
+            return project::isQuestPath(asset.path);
+        })) return fail(error, "Save the staged asset registration before playing (project_save)");
     effectPreview_.stop();
     play_.stop();
     return loadPlayGame(error) && play_.start(root_, manifest_, level_, generators_, world(), dungeon(), error);
@@ -362,7 +369,7 @@ bool Session::followLevelLoad(std::string& error) {
 bool Session::dirty() const {
     if (!runtime_) return false;
     const auto encoded = encodeState({level_, manifest_});
-    return effectDraft_.dirty() || encoded.empty() || encoded != savedState_;
+    return effectDraft_.dirty() || questDraft_.dirty() || encoded.empty() || encoded != savedState_;
 }
 std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> Session::world() const {
     return runtime_ ? runtime_->world : nullptr;
@@ -454,12 +461,19 @@ bool Session::replace(State state, std::string& error) {
         });
     if (removedEffect && effectDraft_.dirty())
         return fail(error, "Save or discard the effect before undoing its asset registration");
+    const bool removedQuest = !questDraft_.assetId().empty() &&
+        std::none_of(state.manifest.assets.begin(), state.manifest.assets.end(), [&](const auto& asset) {
+            return asset.id == questDraft_.assetId() && asset.path == questDraft_.relativePath();
+        });
+    if (removedQuest && questDraft_.dirty())
+        return fail(error, "Save or discard the quest before undoing its asset registration");
     std::unique_ptr<Runtime> runtime;
     std::vector<LevelPlacement> placements;
     if (!prepare(state, root_, runtime, placements, error)) return false;
     runtime_ = std::move(runtime); placements_ = std::move(placements);
     level_ = std::move(state.level); manifest_ = std::move(state.manifest);
     if (removedEffect) { effectPreview_.stop(); effectDraft_.reset(); }
+    if (removedQuest) questDraft_.reset();
     if (!findPlacement(placements_, selection_)) selection_.clear();
     return true;
 }
@@ -1508,7 +1522,7 @@ bool Session::effectCreate(const Json& args, Json& response, std::string& error)
     if (!exactFields(args, {"id","name","template"}) || !args.at("id").isString() ||
         !args.at("name").isString() || !args.at("template").isString())
         return fail(error, "effect_create requires id, name and template (fire or sparks)");
-    if (play_.running() || dirty() || !pendingEffectManifestBase_.empty())
+    if (play_.running() || dirty() || !pendingAssetManifestBase_.empty())
         return fail(error, "Stop play and save the current project/effect before creating a recipe");
     Manifest disk;
     std::string diskJson, currentJson, levelJson;
@@ -1530,10 +1544,48 @@ bool Session::effectCreate(const Json& args, Json& response, std::string& error)
     }
     effectPreview_.stop();
     effectDraft_.reset(); // creation required a clean prior draft
-    pendingEffectManifestBase_ = std::move(diskJson);
-    pendingEffectLevel_ = std::move(levelJson);
+    pendingAssetManifestBase_ = std::move(diskJson);
+    pendingAssetLevel_ = std::move(levelJson);
     response = object({{"asset", stringValue(id)}, {"path", stringValue(path)}, {"dirty", boolean(true)}});
     return true;
+}
+bool Session::questCommand(const std::string& tool, const Json& args, Json& response, std::string& error) {
+    const bool readOnly = tool == "quest_list" || tool == "quest_node_catalog" ||
+                          tool == "quest_inspect" || tool == "quest_validate";
+    if (!readOnly && play_.running()) return fail(error, "Stop play before editing quests");
+    QuestNodeRegistry registry;
+    if (!modules_.questNodes(manifest_, registry, error)) return false;
+    if (tool == "quest_create") {
+        if (!exactFields(args, {"id"}) || !args.at("id").isString())
+            return fail(error, "quest_create requires a stable asset ID");
+        if (dirty() || !pendingAssetManifestBase_.empty())
+            return fail(error, "Save the current project and asset drafts before creating a quest");
+        Manifest disk;
+        std::string diskJson, currentJson, levelJson;
+        if (!loadManifest(root_, disk, error) || !encodeManifest(disk, diskJson, error) ||
+            !encodeManifest(manifest_, currentJson, error) || !encodeLevel(level_, manifest_, levelJson, error)) return false;
+        if (diskJson != currentJson)
+            return fail(error, "Project manifest changed on disk; reopen the project before creating a quest");
+        if (manifest_.game.empty()) return fail(error, "Quest assets require a game document");
+        GameDefinition game;
+        if (!loadGameDefinition(root_, manifest_, game, error)) return false;
+        const auto id = args.at("id").str;
+        State next{level_, manifest_};
+        if (!QuestDraft::createTemplate(root_, manifest_, registry, id, next.manifest, error)) return false;
+        const auto path = next.manifest.assets.back().path;
+        // Match effect_create: project history owns registration; undo never
+        // deletes a source file that another process might already have edited.
+        if (!commit(tool, args, std::move(next), selection_, error))
+            return fail(error, "Quest file created but registration failed (" + path + "): " + error);
+        questDraft_.reset();
+        pendingAssetManifestBase_ = std::move(diskJson);
+        pendingAssetLevel_ = std::move(levelJson);
+        response = object({{"asset", stringValue(id)}, {"path", stringValue(path)}, {"dirty", boolean(true)}});
+        return true;
+    }
+    if (!pendingAssetManifestBase_.empty() && tool == "quest_open")
+        return fail(error, "Save the new asset registration first (project_save)");
+    return questDraft_.call(root_, manifest_, registry, tool, args, response, error);
 }
 bool Session::gameCreate(const std::string& tool, const Json& args, Json& response, std::string& error) {
     namespace fs = std::filesystem;
@@ -2111,13 +2163,15 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
     if (!args.isObject()) return fail(error, "Arguments must be an object");
     const auto noArgs = [&] { return args.size() == 0; };
     Json response;
+    if (tool.rfind("quest_", 0) == 0)
+        return questCommand(tool, args, result, error);
     if (tool == "effect_create")
         return effectCreate(args, result, error);
     if (tool.rfind("effect_preview_", 0) == 0)
         return previewEffect(tool, args, result, error);
     if (tool.rfind("effect_", 0) == 0) {
-        if (!pendingEffectManifestBase_.empty() && tool == "effect_open")
-            return fail(error, "Save the new effect asset registration first (project_save)");
+        if (!pendingAssetManifestBase_.empty() && tool == "effect_open")
+            return fail(error, "Save the new asset registration first (project_save)");
         if (!effectDraft_.call(root_, manifest_, tool, args, result, error)) return false;
         if (tool == "effect_open" || tool == "effect_close") effectPreview_.stop();
         else if (tool != "effect_inspect" && tool != "effect_save" && effectPreview_.open()) {
@@ -2652,24 +2706,33 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
         response = object({{"id", stringValue(level_.id)}, {"path", stringValue(levelPath_)}});
     } else if (tool == "project_save" && noArgs()) {
         if (effectDraft_.dirty()) return fail(error, "Save the unsaved effect first (effect_save)");
+        if (questDraft_.dirty()) return fail(error, "Save the unsaved quest first (quest_save)");
+        if (std::any_of(manifest_.assets.begin(), manifest_.assets.end(), [](const auto& asset) {
+                return project::isQuestPath(asset.path);
+            })) {
+            QuestNodeRegistry nodes;
+            QuestCatalog quests;
+            if (!modules_.questNodes(manifest_, nodes, error) ||
+                !loadQuestCatalog(root_, manifest_, quests, error, nodes)) return false;
+        }
         // Manifest first: a saved level may reference newly imported assets.
         Manifest onDisk;
         std::string current, stored, ignored;
         if (!encodeManifest(manifest_, current, error)) return false;
         const bool readDisk = loadManifest(root_, onDisk, ignored) && encodeManifest(onDisk, stored, ignored);
         const bool unchanged = readDisk && stored == current;
-        // A newly staged recipe must not overwrite independently changed
+        // A newly staged asset must not overwrite independently changed
         // manifest metadata. Also preserve exact untouched level bytes.
-        const bool effectRegistration = !pendingEffectManifestBase_.empty();
-        if (effectRegistration && (!readDisk || stored != pendingEffectManifestBase_))
-            return fail(error, "Project manifest changed on disk; save of effect registration refused");
+        const bool assetRegistration = !pendingAssetManifestBase_.empty();
+        if (assetRegistration && (!readDisk || stored != pendingAssetManifestBase_))
+            return fail(error, "Project manifest changed on disk; save of asset registration refused");
         std::string currentLevel;
-        if (effectRegistration && !encodeLevel(level_, manifest_, currentLevel, error)) return false;
-        const bool untouchedLevel = effectRegistration && currentLevel == pendingEffectLevel_;
+        if (assetRegistration && !encodeLevel(level_, manifest_, currentLevel, error)) return false;
+        const bool untouchedLevel = assetRegistration && currentLevel == pendingAssetLevel_;
         if (!unchanged && !saveManifest(root_, manifest_, error)) return false;
-        if (effectRegistration) pendingEffectManifestBase_ = current; // allow retry if subsequent level save fails
+        if (assetRegistration) pendingAssetManifestBase_ = current; // allow retry if subsequent level save fails
         if (!untouchedLevel && !saveLevel(root_, levelPath_, level_, manifest_, error)) return false;
-        pendingEffectManifestBase_.clear(); pendingEffectLevel_.clear();
+        pendingAssetManifestBase_.clear(); pendingAssetLevel_.clear();
         savedState_ = encodeState({level_, manifest_});
         response = object({{"dirty", boolean(false)}});
     } else if (tool == "project_export" && exactFields(args, {"folder"}) && args.at("folder").isString()) {

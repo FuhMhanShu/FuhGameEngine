@@ -273,6 +273,25 @@ Json toolCatalog() {
     add("physics_raycast", "Read-only closest segment hit in running/paused game on the existing solver mirror. Start/end world XYZ metres; layer bitmask 1 terrain, 2 static, 4 dynamic, 8 character (default 15); returns hit=null for miss. Lightweight uses approximate CPU boxes/terrain. No history or implicit tick.",
         schema(obj({{"start",rayPoint},{"end",rayPoint},{"mask",obj({{"type",str("integer")},{"minimum",numberValue(1)},{"maximum",numberValue(15)}})}}),arr({str("start"),str("end")})));
     add("game_play", "Start an isolated play run of the current (unsaved) level; levels without a world use flat ground. Never changes the document.", empty);
+    add("quest_list", "List registered quest graph assets and project-relative paths.", empty);
+    add("quest_node_catalog", "List built-in and selected native quest node descriptors, ports, fields and extension versions.", empty);
+    add("quest_create", "Create a Start -> Complete quest template in a clean stopped game project, without overwriting. Undoable asset registration; project_save before quest_open.",
+        idSchema);
+    add("quest_open", "Open a registered quest by asset ID; refuses to discard unsaved changes.",
+        schema(obj({{"asset",id}}),arr({str("asset")})));
+    add("quest_inspect", "Read the open quest graph and draft dirty/undo/redo state.", empty);
+    const auto questDocument = obj({{"type",str("object")}});
+    add("quest_validate", "Validate the open quest or supplied definition without mutating. Checks graph, typed references and selected native descriptors.",
+        schema(obj({{"definition",questDocument}}),arrayValue()));
+    add("quest_replace", "Replace the open graph with one complete valid definition (same asset ID). One undo step; no file write.",
+        schema(obj({{"definition",questDocument}}),arr({str("definition")})));
+    add("quest_batch", "Atomic 1..128 operations: node_add/node_replace {node}, node_remove {id}, edge_add/edge_replace {edge}, edge_remove {id}, set_parameters/set_locals {values}, set_revision {revision}; each has op. Validates final graph; one undo step, no file write.",
+        schema(obj({{"operations",obj({{"type",str("array")},{"items",questDocument},{"minItems",numberValue(1)},{"maxItems",numberValue(128)}})}}),arr({str("operations")})));
+    add("quest_undo", "Undo one open quest edit (separate from project history).", empty);
+    add("quest_redo", "Redo one open quest edit.", empty);
+    add("quest_save", "Save valid quest draft to its registered file, refusing external changes.", empty);
+    add("quest_close", "Close the quest; unsaved edits require explicit discard=true.",
+        schema(obj({{"discard",boolType}}),arr({str("discard")})));
     add("effect_create", "Create a new fire or sparks recipe in a clean stopped project, without overwriting files. Undoable asset registration; call project_save before effect_open. Undo removes registration, not the file.",
         schema(obj({{"id",id},{"name",id},{"template",enumOf({str("fire"),str("sparks")})}}),
             arr({str("id"),str("name"),str("template")})));

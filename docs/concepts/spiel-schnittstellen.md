@@ -114,7 +114,7 @@ registrieren. `GameProject::quests` liefert validierte Definitionen;
 geprüften Parametern. `runtime::QuestRuntime` führt sie GL-frei mit
 Fixed-Tick-Schritten, Bool-Verzweigungen, Zielsignalen und WaitTicks aus;
 Core-JSON-Snapshot/Trace und Host-Hook vorhanden. Save-Datei-Integration und
-Quest-Editor folgen. Format und SDK: [Questgraph v1](quest-graph.md).
+visueller Quest-Editor folgen. Format und SDK: [Questgraph v1](quest-graph.md).
 Die Engine kennt keine konkrete Handlung oder Spielregeln.
 
 Für die Laufzeit verwenden Player und Editor-PlaySession denselben
@@ -130,3 +130,8 @@ Spielstände sind in Quest-Projekten bis QE-10 nicht verfügbar.
 Viele dieser Teile sind mit [FuhTowerDefense](https://github.com/FuhMhanShu/FuhTowerDefense) entstanden. Dessen Bilder, Schrift, Farben und Figuren liegen
 im Spiel, nicht hier. Ein Beispiel ohne Bezug dazu ist `examples/package_consumer/desktop_module.cpp`.
 
+
+
+QE-02D.1: Das gemeinsame Session-/MCP-Authoring bearbeitet registrierte
+Quest-Assets in einer isolierten, validierten `QuestDraft` mit eigener
+History. Tools und Beispiel: [Questgraph-Authoring](quest-graph.md#quest-authoring-über-session--mcp-qe-02d1).

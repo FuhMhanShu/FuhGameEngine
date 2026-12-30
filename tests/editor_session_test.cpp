@@ -1574,6 +1574,59 @@ bool multiLevelChecks(const fs::path& source) {
     return true;
 }
 
+// QE-02D.1: create/register, batch authoring and play isolation through the
+// actual Session/MCP commands, on a private copy of the two-level game.
+bool questAuthoringChecks(const fs::path& source) {
+    TempDir temporary{makeTemp("fuhgame-quest-authoring-")};
+    if (temporary.path.empty()) return false;
+    fs::copy(source, temporary.path, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    ed::Session session;
+    Json response;
+    std::string error;
+    const auto call = [&](const std::string& command) { return session.console(command, response, error); };
+    const auto check = [&](bool ok, const char* message) {
+        if (!ok) std::cerr << message << ": " << error << " / " << fuhglgraphics::io::writeJson(response) << '\n';
+        return ok;
+    };
+    const auto levelFile = temporary.path / "levels/courtyard.json";
+    const auto levelBytes = fileText(levelFile);
+    const auto questFile = temporary.path / "quests/authoring-test.quest.json";
+    if (!check(session.open(temporary.path, error) && call("quest_list") && response.size() == 0, "Empty quest catalog") ||
+        !check(call(R"(quest_create {"id":"authoring-test"})") && session.dirty() && fs::exists(questFile),
+               "Create quest template and stage registration") ||
+        !check(!call(R"(quest_open {"asset":"authoring-test"})"), "Save registration before open") ||
+        !check(call("command_undo") && !session.dirty() && fs::exists(questFile), "Undo only registration, not file") ||
+        !check(call("command_redo") && session.dirty() && call("project_save") && !session.dirty() &&
+               fileText(levelFile) == levelBytes, "Redo registration and preserve untouched level bytes") ||
+        !check(call(R"(quest_open {"asset":"authoring-test"})") && call("quest_validate"), "Open and validate")) return false;
+    Json rpc;
+    if (!check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"quest_validate","arguments":{}}})"), rpc) &&
+               !rpc.at("result").at("isError").asBool(true), "Quest MCP tools/call validation")) return false;
+    const auto original = fileText(questFile);
+    const auto batch = R"(quest_batch {"operations":[
+      {"op":"node_add","node":{"id":"delay","kind":"wait-ticks","ticks":2}},
+      {"op":"edge_replace","edge":{"id":"next","from":{"node":"start","port":"next"},"to":{"node":"delay","port":"in"}}},
+      {"op":"edge_add","edge":{"id":"finish","from":{"node":"delay","port":"next"},"to":{"node":"complete","port":"in"}}}]})";
+    if (!check(call(batch) && session.dirty() && fileText(questFile) == original, "One draft batch, no file write") ||
+        !check(!call("project_save") && !call("game_play") && !session.play().running(), "Unsaved quest cannot be played or implicitly saved") ||
+        !check(call("quest_undo") && !session.dirty() && call("quest_redo") && session.dirty(), "Asset-local undo and redo") ||
+        !check(call("quest_save") && !session.dirty() && fileText(questFile) != original, "Explicit quest save") ||
+        !check(call("game_play") && session.play().quests(), "Start isolated quest-enabled run")) return false;
+    const auto saved = fileText(questFile);
+    std::uint64_t id = 0;
+    if (!check(session.play().startQuest("authoring-test", {}, id, error), "Start quest explicitly") ||
+        !check(!call("quest_undo") && !call("quest_save"), "No draft mutation while playing") ||
+        !check(call(R"(game_step {"ticks":3})") && session.play().quests()->find(id) &&
+               session.play().quests()->find(id)->status == fuhgame::runtime::QuestStatus::Completed,
+               "Play the authored quest") ||
+        !check(call("game_stop") && fileText(questFile) == saved && fileText(levelFile) == levelBytes && !session.dirty(),
+               "Play/stop leaves authored data untouched")) return false;
+    ed::Session reopened;
+    return check(reopened.open(temporary.path, error) &&
+                 reopened.console(R"(quest_open {"asset":"authoring-test"})", response, error) &&
+                 response.at("definition").at("nodes").size() == 3 && !reopened.dirty(), "Save and reopen");
+}
+
 // P4.7: the genre-neutral physics example plays headless exactly as the
 // tutorial describes: a ball rolls down a rotated ramp into a goal zone, a
 // motor opens a hinged door to its limit and a ball keeps bouncing on rubber.
@@ -1775,7 +1828,7 @@ int main(int argc, char** argv) {
         if (!ok) std::cerr << message << ": " << error << '\n';
         return ok;
     };
-    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !bodyInspectorChecks(argv[1]) || !materialChecks(argv[1]) || !colliderChecks(argv[1]) || !jointChecks(argv[1]) || !jointGeometryChecks(argv[1]) || !physicsDebugChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !physicsAssistChecks(argv[1]) || !physicsDemoChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !assetBrowserChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !physicsHingesChecks(fs::path(argv[1]).parent_path() / "physics_hinges") || !physicsDominoChecks(fs::path(argv[1]).parent_path() / "physics_domino") || !audioSourceChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks() || !multiLevelChecks(fs::path(argv[1]).parent_path() / "castle_quest")) return 1;
+    if (!dungeonChecks(argv[1]) || !propChecks(argv[1]) || !gameObjectChecks(argv[1]) || !bodyInspectorChecks(argv[1]) || !materialChecks(argv[1]) || !colliderChecks(argv[1]) || !jointChecks(argv[1]) || !jointGeometryChecks(argv[1]) || !physicsDebugChecks(argv[1]) || !anchorChecks(argv[1]) || !motorChecks(argv[1]) || !physicsAssistChecks(argv[1]) || !physicsDemoChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !assetBrowserChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !physicsHingesChecks(fs::path(argv[1]).parent_path() / "physics_hinges") || !physicsDominoChecks(fs::path(argv[1]).parent_path() / "physics_domino") || !audioSourceChecks(fs::path(argv[1]).parent_path() / "physics_demo") || !sliderChecks(argv[1]) || !servoChecks(argv[1]) || !ballJointChecks(argv[1]) || !springJointChecks(argv[1]) || !breakJointChecks(argv[1]) || !cameraChecks(argv[1]) || !templateChecks() || !multiLevelChecks(fs::path(argv[1]).parent_path() / "castle_quest") || !questAuthoringChecks(fs::path(argv[1]).parent_path() / "castle_quest")) return 1;
     if (!check(session.open(temporary.path, error), "Open fixture") ||
         !check(session.placements().size() == 3 && session.selection() == "beacon" && !session.dirty(), "Initial selection") ||
         !check(session.entityIds("beacon").size() == 2 && session.anchor("beacon")->translation.x == -2.f, "Native graph")) return 1;
@@ -1799,7 +1852,7 @@ int main(int argc, char** argv) {
         !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"initialize"})"), response) &&
                response.at("result").at("instructions").asString().find("fuhgl/render/solid.hpp") != std::string::npos, "MCP instructions name the CSG function") ||
         !check(response.at("result").at("instructions").asString().find("docs/concepts/lod.md") != std::string::npos, "MCP instructions name the LOD systems") ||
-        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 114, "Tool discovery")) return 1;
+        !check(parseJson(ed::handleMcpLine(session, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), response) && response.at("result").at("tools").size() == 126, "Tool discovery")) return 1;
     // The creation command must be discoverable with the same strict schema
     // consumed by GUI/MCP clients, not merely increase the catalogue count.
     const auto& discoveredTools = response.at("result").at("tools").arr;

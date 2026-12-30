@@ -112,6 +112,39 @@ int main(int argc, char** argv) {
            error.find("spark.vfx.json") != std::string::npos && !fs::exists(brokenEffectOutput),
            "malformed VFX refused and cleaned");
 
+    // QE-02D: the normal exporter preserves a saved quest asset and rejects
+    // invalid graphs or native requirements without a selected linked host.
+    const auto questProject = temp / "quest-project";
+    fs::copy(treasure, questProject, fs::copy_options::recursive);
+    auto questManifest = manifest;
+    questManifest.game = "game.json";
+    write(questProject / "game.json", R"({"formatVersion":1})");
+    pr::Manifest questRegistered;
+    expect(fuhgame::editor::QuestDraft::createTemplate(questProject, questManifest, {}, "export-quest", questRegistered, error) &&
+           pr::saveManifest(questProject, questRegistered, error), "create registered quest: " + error);
+    const auto questOutput = temp / "quest-export";
+    pr::ExportReport questReport;
+    expect(pr::exportProject(questProject, questRegistered, questOutput, settings, questReport, error) &&
+           contains(questReport.gameFiles, "quests/export-quest.quest.json"), "export registered quest: " + error);
+    pr::Manifest questCopy;
+    pr::QuestCatalog questCatalog;
+    expect(pr::loadManifest(questOutput / "game", questCopy, error) &&
+           pr::loadQuestCatalog(questOutput / "game", questCopy, questCatalog, error) &&
+           questCatalog.count("export-quest"), "exported quest loads: " + error);
+    write(questProject / "quests/export-quest.quest.json", "{}");
+    const auto brokenQuestOutput = temp / "broken-quest";
+    expect(!pr::exportProject(questProject, questRegistered, brokenQuestOutput, settings, questReport, error) &&
+           error.find("export-quest.quest.json") != std::string::npos && !fs::exists(brokenQuestOutput),
+           "malformed quest refused and cleaned");
+    write(questProject / "quests/export-quest.quest.json", R"({"formatVersion":1,"id":"export-quest","revision":1,
+      "nodes":[{"id":"start","kind":"start"},{"id":"delay","kind":"wait-ticks","ticks":1,"extension":{"id":"native.demo.delay","version":1}},{"id":"end","kind":"complete"}],
+      "edges":[{"id":"a","from":{"node":"start","port":"next"},"to":{"node":"delay","port":"in"}},
+               {"id":"b","from":{"node":"delay","port":"next"},"to":{"node":"end","port":"in"}}]})");
+    const auto missingNativeOutput = temp / "missing-native-quest";
+    expect(!pr::exportProject(questProject, questRegistered, missingNativeOutput, settings, questReport, error) &&
+           error.find("native.demo.delay") != std::string::npos && !fs::exists(missingNativeOutput),
+           "unregistered native quest descriptor refused and cleaned");
+
     // Refusals: relative, not empty, inside the project, missing player or licences.
     pr::ExportReport ignored;
     expect(!pr::exportProject(treasure, manifest, "relative/out", settings, ignored, error), "relative refused");

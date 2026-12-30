@@ -305,3 +305,20 @@ Read-only Callback-Schnittstelle für den vorhandenen Interpreter.
 Routine-Integration ohne neues technisches Verfahren, neue externe
 Abhängigkeiten, Fremdcode oder Assets; keine gesonderte Patentrecherche,
 keine kommerzielle Freigabe.
+
+
+QE-02D.1: `editor::QuestDraft` und Session/MCP (`quest_list`,
+`quest_node_catalog`, `quest_create/open/inspect/validate/replace/batch/
+undo/redo/save/close`), validierte atomare Graph-Änderungen, 32
+asset-lokale Snapshots, neues Asset-Template ohne Overwrite und bestehende
+Project-History/Save-/Export-/Play-Grenzen. `editor_quest_draft` prüft
+Datei-/Manifestkonflikte, Grenzen, Extension-Version, Batch-Rollback,
+Undo/Redo und explizites Save. `editor_session` prüft Registrierung,
+MCP-Discovery, Play/Stop-Isolation, Save/Reopen auf privater Castle-Quest-
+Kopie. `project_export` prüft Quest-Roundtrip und Ablehnung von ungültigen/unregistrierten Graphen. GL-freier C++17/Werror-Draft-Test lokal erfolgreich; vollständige
+CI-/GUI-Abnahme und Screenshots ausstehend (QE-02D.2).
+
+Prüfbedarf QE-02D.1 (30.12.2026): Standard-Command-/Snapshot-Draft und
+bestehendes validiertes Projekt-I/O; Routineänderung, keine neuen
+technischen Verfahren, Fremdcode, Assets oder Abhängigkeiten, keine
+gesonderte Patentrecherche oder kommerzielle Freigabe.

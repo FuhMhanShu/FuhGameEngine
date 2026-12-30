@@ -267,9 +267,79 @@ folgen QE-03 bis QE-09. Native-Stock-Export bleibt wie bisher nicht
 unterstützt; Browser-Abnahme folgt dem Web-Strang.
 SDK-Beispiel: [Native Module](native-modules.md#quest-knoten-qe-02c2).
 
+## Quest-Authoring über Session / MCP (QE-02D.1)
+
+`editor::QuestDraft` nutzt das bestehende EffectDraft-Muster: ein
+isoliertes Asset-Dokument mit 32 undo-/redo-fähigen Snapshots, unabhängig
+von der Szenenhistorie und der QuestRuntime. Änderungen werden nur als
+vollständig gültiger Graph veröffentlicht. Unvollständige Verbindungen
+sind innerhalb eines Batches erlaubt, nicht im veröffentlichten Draft.
+Fehler lassen Definition, History und Dateien unverändert.
+
+### Arbeitsablauf
+
+1. Ein gespeichertes, gestopptes Projekt mit `game.json` öffnen.
+2. `quest_create {"id":"delivery"}`: legt ein vollständiges
+   Start→Complete-Template unter `quests/delivery.quest.json` an,
+   ohne eine vorhandene Datei (auch nicht anders geschrieben) zu
+   überschreiben. Die Asset-Registrierung ist ein Project-History-Eintrag,
+   `command_undo` entfernt nur die Registrierung, nicht die Quelldatei.
+3. `project_save` speichert die Registrierung; bei unverändertem Level
+   bleiben dessen exakte Bytes erhalten. Extern geänderte Manifestdaten
+   werden nicht überschrieben.
+4. `quest_open {"asset":"delivery"}` öffnet den gespeicherten Graphen.
+   `quest_node_catalog` zeigt alle Built-in-Ports/Felder und die
+   selektierten nativen Erweiterungen, `quest_list` die Asset-IDs.
+5. Mit `quest_batch` oder `quest_replace` den Draft bearbeiten,
+   `quest_validate` prüfen, `quest_undo`/`quest_redo` nutzen.
+   Erst `quest_save` schreibt den Draft atomar. `quest_close
+   {"discard":true}` verwirft ausdrücklich ungespeicherte Änderungen.
+
+Beispiel: Warteknoten zwischen Start und Complete einfügen. Alle 3
+Operationen bilden eine einzige undo-fähige Änderung.
+
+```json
+{"operations":[
+  {"op":"node_add","node":{"id":"delay","kind":"wait-ticks","ticks":60}},
+  {"op":"edge_replace","edge":{"id":"next","from":{"node":"start","port":"next"},"to":{"node":"delay","port":"in"}}},
+  {"op":"edge_add","edge":{"id":"finish","from":{"node":"delay","port":"next"},"to":{"node":"complete","port":"in"}}}
+]}
+```
+
+| Tool / Operation | Vertrag |
+| --- | --- |
+| `quest_inspect` | graph definition, Asset-ID, Pfad, dirty, canUndo, canRedo |
+| `quest_validate` | ohne Argument: Draft; optional definition: unabhängige Vorschau; ID/Fingerprint oder Diagnose |
+| `quest_replace` | vollständige Definition, gleiche Asset-ID |
+| `node_add`, `node_replace` | vollständiges node-Objekt mit stabiler ID |
+| `edge_add`, `edge_replace` | vollständiges edge-Objekt mit stabiler ID / Ports |
+| `node_remove`, `edge_remove` | id; keine stillschweigende Löschung verbundener Kanten |
+| `set_parameters`, `set_locals` | values: vollständiges Deklarationsarray |
+| `set_revision` | revision: positive Ganzzahl, wie im Graphschema |
+
+Ein Batch enthält 1–128 Operationen; Graph-/Dokument-/Kataloglimits des
+Core bleiben unverändert. MCP-Nachrichten bleiben auf die vorhandene
+Transportgröße von 64 KiB begrenzt. Größere Graphen können in mehreren
+gültigen Batches oder aus registrierten Dateien geladen werden. Die
+validierten Graphen speichern keine grafischen Layoutdaten.
+Native Deskriptoren werden auf die aktuell im Manifest gewählten
+Module aufgelöst. Speichern prüft außerdem die gespeicherte Manifest-
+Zuordnung, native Module, Asset-Referenzen, originale Dateibytes und
+Kataloggröße. Bei konkurrierenden externen Änderungen wird Save
+verweigert; neu öffnen nach bewusstem Verwerfen ist nötig.
+
+Play benötigt einen gespeicherten Quest-Draft und gespeicherte
+Asset-Registrierung; während Play sind Quest-Dokumentänderungen gesperrt,
+lesende Tools bleiben verfügbar. Die Runtime lädt weiterhin ausschließlich
+gespeicherte Definitionen und verändert keine Quelldatei.
+Stock-Export kopiert validierte Projektassets; unsaved drafts werden
+wie andere ungespeicherte Änderungen abgelehnt. Kein eigener Exporter.
+Die visuelle Inspector-Oberfläche, automatisierte GUI-Smokes und
+Screenshots folgen QE-02D.2; der vollständige Graph-Canvas bleibt QE-11.
+
 ## Nachweis
 
-`ctest --test-dir build -C Release -R 'project_quest_graph|gameplay_quest_runtime|gameplay_quest_host|project_native_modules|project_manifest|gameplay_world' --output-on-failure`
+`ctest --test-dir build -C Release -R 'project_quest_graph|gameplay_quest_runtime|gameplay_quest_host|project_native_modules|project_manifest|gameplay_world|editor_quest_draft|editor_session|project_export' --output-on-failure`
 
 `project_quest_graph` deckt Roundtrip, Versionen, doppelte IDs/Member,
 fehlende Verbindungen/Ports, Typ-/Limitfehler, Referenzen, getrennte
