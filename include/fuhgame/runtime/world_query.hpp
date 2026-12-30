@@ -4,7 +4,7 @@
 /// @brief Read-only typed world facts (QE-03A). No storage of gameplay values,
 /// graphics, scheduling or mutation. Providers borrow their respective owner.
 
-#include <fuhgame/project/quest_graph.hpp>
+#include <fuhgame/project/world_fact.hpp>
 
 #include <cstddef>
 #include <functional>
@@ -18,50 +18,20 @@
 
 namespace fuhgame::runtime {
 
-/// Scopes never implicitly fall back to another scope. Entity addresses carry
-/// the stable level, placement and prefab entity IDs, not an ECS handle.
-enum class FactScopeKind { Game, Level, Region, Faction, Quest, Instance, Entity };
-struct FactScope {
-    FactScopeKind kind = FactScopeKind::Game;
-    std::string id;        ///< empty for Game; stable scope ID otherwise
-    std::string level;     ///< Entity only: owning level ID
-    std::string placement; ///< Entity only: owning placement ID
-};
-
-/// Namespace + query select a registered typed contract; subject selects the
-/// fact inside that contract (e.g. legacy / variable / game / health).
-struct FactAddress {
-    std::string nameSpace, query;
-    FactScope scope;
-    std::string subject;
-};
-bool validFactAddress(const FactAddress& address) noexcept;
-
-/// Non-value states are not interchangeable, and never mean false or zero.
-/// Unknown: no such descriptor/subject; Unloaded: known but not materialized;
-/// Destroyed: owner explicitly knows the target was destroyed; Unavailable:
-/// known but not currently readable; InvalidAddress/ProviderError: diagnostics.
-enum class FactStatus { Value, Unknown, Unloaded, Destroyed, Unavailable, InvalidAddress, ProviderError };
-struct FactResult {
-    FactStatus status = FactStatus::Unknown;
-    fuhglgraphics::io::Json value;
-    static FactResult known(fuhglgraphics::io::Json value) { return {FactStatus::Value, std::move(value)}; }
-    static FactResult missing(FactStatus status = FactStatus::Unknown) { return {status, {}}; }
-};
-
-/// Reuses the existing QuestValueKind and scalar validation rules. Descriptors
-/// are keyed by namespace, query and scope; same names in distinct scopes
-/// remain separate. No implicit conversions or provider fallback.
-struct FactDescriptor {
-    std::string nameSpace, query;
-    FactScopeKind scope = FactScopeKind::Game;
-    project::QuestValueKind type = project::QuestValueKind::String;
-};
+// Backward-compatible SDK names from QE-03A. The shared data contract now
+// lives in project so NativeModuleCatalog need not depend on runtime.
+using project::FactScopeKind;
+using project::FactScope;
+using project::FactAddress;
+using project::FactStatus;
+using project::FactResult;
+using project::FactDescriptor;
+using project::validFactAddress;
 using FactReader = std::function<FactResult(const FactAddress&)>;
 
 class WorldQueries {
 public:
-    static constexpr std::size_t maxProviders = 256;
+    static constexpr std::size_t maxProviders = project::maxWorldFactProviders;
     /// Optional manifest asset set, copied for lifetime safety. An AssetId
     /// value requires that catalog; without it the result is ProviderError.
     explicit WorldQueries(std::optional<std::set<std::string>> assets = std::nullopt)

@@ -23,7 +23,7 @@ klein, Ziffern, Punkt, Bindestrich, Unterstrich, maximal 128 Zeichen).
 `Instance` haben eine explizite stabile Scope-ID. `Entity` verlangt
 Level-ID, Placement-ID und Prefab-Entity-ID in getrennten Feldern.
 Keine ECS-Index-/Generationshandle werden gespeichert. Die konkrete Auflösung der Entity-Tupel erfolgt in QE-03B.1 über die
-bestehende LevelInstance und Registry; Native-/Host-Anbindung folgt B.2.
+bestehende LevelInstance und Registry; Native-/Host-Anbindung in B.2a.
 Instanz-IDs können als exakte Dezimalstrings übergeben werden.
 
 Ein Deskriptor enthält einen eindeutig erwarteten Typ: Boolean,
@@ -155,15 +155,84 @@ auflösen und registrieren. Die Root-Generation schützt zusätzlich
 gegen versehentliche Wiederverwendung des alten Views, solange seine
 Owner noch existieren. Read nur auf dem Host-Thread an konsistenten
 Tick-Grenzen. Der Resolver ist kein übergreifender Spawn-Manager.
-NativeModuleCatalog und gemeinsamer Player-/PlaySession-Einstieg werden
-in B.2 integriert; bisher kein automatischer Aufruf im Quest-Interpreter.
+NativeModuleCatalog und gemeinsamer Player-/PlaySession-Einstieg für
+native Quest-Objectives sind seit B.2a angebunden. Allgemeine typisierte
+Condition-Knoten bleiben QE-04.
+
+## QE-03B.2a: NativeModuleCatalog und gemeinsame Host-Brücke
+
+Die reinen Datentypen (`FactAddress`, `FactDescriptor`, `FactResult`,
+Scopes und Status) liegen jetzt in `project/world_fact.hpp`.
+Die bisherigen `runtime::`-Namen bleiben als Aliase erhalten.
+Dadurch hängt die Projekt-/Modulschicht weiterhin nicht von Runtime ab.
+
+Ein statisch verlinktes Modul ergänzt `NativeModule::worldQueries`
+mit Paaren aus Deskriptor und lesendem `NativeFactReader`.
+Der Descriptor-Namespace muss **exakt der eigenen Modul-ID** entsprechen,
+nicht nur deren Präfix. Ein Query-Schlüssel besteht aus Namespace,
+Query-ID und Scope-Typ; doppelte Schlüssel, ungültige Beschreibungen,
+leere Reader oder eine Überschreitung der 248 Native-Deskriptoren
+(8 Plätze für Built-ins reserviert) werden atomar abgelehnt.
+`NativeModuleCatalog::worldQueryDescriptors` liefert die Metadaten
+der vom Manifest ausgewählten Module ohne Reader-Aufruf. Die Aktivierung
+kopiert die Reader in den isolierten NativeModuleRun; Fehler belassen
+vorige Registrierung/Aktivierung unverändert. Kein dynamisches Laden
+von Programmen und keine aus JSON ausführbaren Callbacks.
+
+```cpp
+// In der Registrierung des eigenen, verlinkten Moduls:
+module.worldQueries.push_back({
+    {module.id, "ready", fuhgame::project::FactScopeKind::Game,
+        fuhgame::project::QuestValueKind::Boolean},
+    [](const fuhgame::project::NativeFactContext& context) {
+        fuhglgraphics::io::Json value;
+        value.type = fuhglgraphics::io::Json::Type::Bool;
+        // Beispiel: ein beliebiger spielinterner Read-only-Check.
+        value.boolean = context.registry.size() > 0;
+        return fuhgame::project::FactResult::known(value);
+    }
+});
+```
+
+`runtime::buildWorldQueries` komponiert die vorhandenen sieben
+Legacy-Queries, `ecs.exists` und die aktivierten Native-Queries
+transaktional, mit Asset-ID-Katalog und passend validierter
+EntityFactResolver-Materialisierung. Entity-Scopes werden vor dem
+Reader-Aufruf generationensicher aufgelöst; bei Unknown/Unloaded/
+Destroyed wird kein Native-Reader aufgerufen. Level-Scopes werden
+gegen die bekannten Level-IDs geprüft und nur für den aktiven Level
+an das Modul weitergeleitet. Andere Scopes gehören dem jeweiligen
+Modul-Owner, der deren konkrete Identität selbst prüft. Der Callback
+bekommt ausschließlich const Registry, die Adresse und optional den
+transienten aufgelösten Entity-Handle; keine neue Datenhaltung.
+Game-/Level-Queries liefern keine Entity-Handle. Der zentrale
+WorldQueries-Vertrag prüft Typ, Status und Asset-Referenzen.
+
+Player und PlaySession rufen dieselbe `nativeWorldFactReader`-Brücke
+am bestehenden Quest-Tick-Einstieg auf. Sie bindet die aktuelle
+LevelInstance, Registry und GameLogic; die validierten Level-IDs
+stammen aus GameProject::levelPaths (bei älteren direkten SDK-Aufrufen
+nur der aktive Level). Die Registry wird erst beim ersten
+`NativeQuestObjectiveContext::fact(address)`-Aufruf gebaut und nur
+innerhalb eines Ticks wiederverwendet. Keine Änderung der alten
+`ruleValue`-/`itemCount`-Funktionen, keine Änderung der Fixed-Tick-
+Reihenfolge, keine Abfrage während eines Levelwechsels. Bestehende
+Objective-Reader ohne Fact-Aufrufe bleiben unverändert.
+Fehler beim View-Aufbau ergeben ProviderError, kein stilles False.
+Die FactAccessor-/Probe-Lebenszeit endet mit dem Tick; keine
+Callback-Referenzen über den Levelwechsel hinaus speichern.
+
+B.2a integriert den Zugriff für bereits registrierte native
+Quest-Objectives; die freie Condition-Auswertung folgt QE-04.
+Dynamisch erzeugte, nicht platzierte Native-Entity-Owner und konkrete
+Abnahme im Vogtland-Spiel/FuhTowerDefense bleiben B.2b; beide externen
+Repos wurden in diesem PR nicht geändert. Browser-/WASM-Gesamtbuild
+und Save-Datei-Integration sind nicht Teil dieses Schritts.
 
 ## Weitere Lieferungen
 
-- **QE-03B.2:** aktivierte NativeModuleCatalog-Provider, dynamische Entity-Owner
-  und gemeinsames Host-Wiring
-  (Player, PlaySession). Die bestehende Objective-Bridge bleibt bis
-  dahin unverändert. Kein Schreibzugriff auf fremde Owner.
+- **QE-03B.2b:** dynamische Entity-Owner und konkrete Referenzspiel-Abnahme.
+  Kein Schreibzugriff auf fremde Owner.
 - **QE-03C:** begrenzte Beobachtung konkreter Query-Abhängigkeiten
   und geordnete Änderungsnotifikation nach Fixed-Tick-Owner-Updates,
   narrative Fakten als eigener Eigentümer mit Save-Vertrag (QE-10).
@@ -172,7 +241,7 @@ in B.2 integriert; bisher kein automatischer Aufruf im Quest-Interpreter.
 
 ## Tests
 
-`ctest --test-dir build -C Release -R 'gameplay_world_query|gameplay_entity_world_query|project_level' --output-on-failure`
+`ctest --test-dir build -C Release -R 'gameplay_world_query|gameplay_entity_world_query|project_level|project_native_modules' --output-on-failure`
 
 CTest verwendet die echte `GameLogic`, zwei unabhängige Provider,
 Asset-Kataloge, typ-/scope-/limitvalidierte Deskriptoren, den
@@ -187,3 +256,8 @@ plattformübergreifenden Unit-CI. Es gibt keine neue GUI; keine
 Screenshots für diesen Headless-Vertrag erforderlich.
 
 [Quest-System](quest-system.md) · [Roadmap](../roadmap.md#qe)
+
+B.2a erweitert `project_native_modules`: Manifest-Auswahl, Namespace-/Scope-/Typprüfung,
+doppelte/überzählige Registrierungen, atomare Aktivierung, echter ECS-Zugriff,
+Unloaded/Destroyed ohne Reader-Aufruf und ein native Objective über dieselbe
+lazy Host-Brücke. Desktop-Host-Build und Plattform-CI stehen aus.

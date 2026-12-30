@@ -3,24 +3,6 @@
 
 namespace fuhgame::runtime {
 namespace {
-using project::detail::validId;
-
-bool validScopeKind(FactScopeKind kind) noexcept {
-    switch (kind) {
-    case FactScopeKind::Game: case FactScopeKind::Level: case FactScopeKind::Region:
-    case FactScopeKind::Faction: case FactScopeKind::Quest: case FactScopeKind::Instance:
-    case FactScopeKind::Entity: return true;
-    }
-    return false;
-}
-bool validValueKind(project::QuestValueKind kind) noexcept {
-    switch (kind) {
-    case project::QuestValueKind::Boolean: case project::QuestValueKind::Integer:
-    case project::QuestValueKind::Number: case project::QuestValueKind::String:
-    case project::QuestValueKind::AssetId: return true;
-    }
-    return false;
-}
 bool providerMissing(FactStatus status) noexcept {
     switch (status) {
     case FactStatus::Unknown: case FactStatus::Unloaded: case FactStatus::Destroyed:
@@ -30,21 +12,8 @@ bool providerMissing(FactStatus status) noexcept {
 }
 } // namespace
 
-bool validFactAddress(const FactAddress& address) noexcept {
-    const auto& scope = address.scope;
-    if (!validId(address.nameSpace) || !validId(address.query) || !validId(address.subject) ||
-        !validScopeKind(scope.kind)) return false;
-    if (scope.kind == FactScopeKind::Game)
-        return scope.id.empty() && scope.level.empty() && scope.placement.empty();
-    if (!validId(scope.id)) return false;
-    if (scope.kind == FactScopeKind::Entity)
-        return validId(scope.level) && validId(scope.placement);
-    return scope.level.empty() && scope.placement.empty();
-}
-
 bool WorldQueries::add(FactDescriptor descriptor, FactReader reader, std::string& error) {
-    if (!validId(descriptor.nameSpace) || !validId(descriptor.query) ||
-        !validScopeKind(descriptor.scope) || !validValueKind(descriptor.type) || !reader)
+    if (!project::validFactDescriptor(descriptor) || !reader)
         return project::detail::fail(error, "Invalid world query descriptor or reader");
     const Key key{descriptor.nameSpace, descriptor.query, descriptor.scope};
     if (entries_.count(key)) return project::detail::fail(error, "Duplicate world query descriptor");

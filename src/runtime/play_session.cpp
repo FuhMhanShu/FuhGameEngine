@@ -318,6 +318,7 @@ void PlaySession::setGame(std::shared_ptr<const project::GameDefinition> game) {
     questHost_ = QuestHost{};
     questProject_.reset();
     game_ = std::move(game);
+    queryLevels_.clear();
     gameState_ = GameState{};
     if (game_) gameState_.reset(*game_);
 }
@@ -784,7 +785,10 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
     if (!streamChunks(error)) return false;
     // The host may wait several frames before loading the destination.
     if (!levelLoad_) effects_.advance(seconds);
-    const auto objectiveProbe = questHost_.enabled() ? nativeQuestObjectiveProbe(state.nativeModules, state.registry, state.logic) : QuestHost::ObjectiveProbe{};
+    const auto objectiveProbe = questHost_.enabled() && state.manifest && state.nativeModules.hasQuestObjectiveReaders()
+        ? nativeQuestObjectiveProbe(state.nativeModules, state.registry, state.logic,
+            nativeWorldFactReader(state.nativeModules, state.registry, state.logic, state.level, state.levelId, queryLevels_, *state.manifest))
+        : QuestHost::ObjectiveProbe{};
     if (!questHost_.fixedTick(!levelLoad_ && state.logic.outcome() == GameOutcome::Playing, error, objectiveProbe)) {
         stop(); // A partially advanced world tick cannot be rolled back.
         return false;

@@ -36,6 +36,11 @@ public:
     /// but inactive level, Unloaded refers to the level; no claim is made
     /// that its requested placement/entity actually exists.
     EntityResolution resolve(const FactScope& scope) const;
+    /// Reject accidentally composing views from independent level registries.
+    bool matches(const entity::Registry& registry, const std::string& activeLevel,
+                 const std::set<std::string>& knownLevels) const {
+        return registry_ == &registry && registry.alive(root_) && activeLevel_ == activeLevel && knownLevels_ == knownLevels;
+    }
 
     /// Register a typed entity-scoped reader. It runs only for a live,
     /// resolved target, with a const registry. Core value validation still

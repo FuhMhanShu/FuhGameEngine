@@ -25,6 +25,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 
@@ -156,6 +157,8 @@ public:
     /// first start(): it starts a fresh game state, which then lasts across every
     /// later start() (level switches) until setGame() is called again.
     void setGame(std::shared_ptr<const project::GameDefinition> game);
+    /// Validated project level IDs for world queries (legacy SDK callers may omit).
+    void setKnownQueryLevels(std::set<std::string> levels) { queryLevels_ = std::move(levels); }
     const project::GameDefinition* game() const noexcept { return game_.get(); }
     /// Items, game variables and outcome of the whole game (all levels).
     const GameState& gameState() const noexcept { return gameState_; }
@@ -269,6 +272,7 @@ private:
     EffectPool effects_; ///< Persistent slot generations across level launches.
     bool useImportedEffectCache_ = false;
     std::shared_ptr<const project::GameDefinition> game_;
+    std::set<std::string> queryLevels_;
     GameState gameState_;
     QuestHost questHost_;
     std::optional<std::pair<std::filesystem::path, std::string>> questProject_;

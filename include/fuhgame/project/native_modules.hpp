@@ -4,6 +4,7 @@
 #include <fuhgame/project/component_schema.hpp>
 #include <fuhgame/project/manifest.hpp>
 #include <fuhgame/project/quest_graph.hpp>
+#include <fuhgame/project/world_fact.hpp>
 #include <fuhgame/project/model_mesh.hpp>
 #include <fuhgame/hud/game_hud.hpp>
 
@@ -92,8 +93,25 @@ struct NativeQuestObjectiveContext {
     const std::map<std::string, fuhglgraphics::io::Json>& locals;
     std::function<std::optional<double>(const std::string&)> ruleValue;
     std::function<double(const std::string&)> itemCount;
+    /// Typed fact access for the current tick; legacy callers get Unavailable.
+    std::function<FactResult(const FactAddress&)> fact = [](const FactAddress&) { return FactResult::missing(FactStatus::Unavailable); };
 };
 using NativeQuestObjectiveReader = std::function<std::optional<bool>(const NativeQuestObjectiveContext&)>;
+
+/// Trusted read-only query on the activated module's current ECS. Entity
+/// scope is resolved by the host; other scopes have no resolved handle.
+struct NativeFactContext {
+    const entity::Registry& registry;
+    const FactAddress& address;
+    std::optional<entity::Entity> entityHandle;
+};
+using NativeFactReader = std::function<FactResult(const NativeFactContext&)>;
+struct NativeWorldQuery {
+    FactDescriptor descriptor;
+    NativeFactReader reader;
+};
+/// Seven legacy contracts and one ECS presence contract are reserved.
+inline constexpr std::size_t maxNativeWorldQueries = maxWorldFactProviders - 8;
 
 struct NativeModule {
     std::string id; ///< Stable manifest ID, beginning with "native.".
@@ -111,6 +129,8 @@ struct NativeModule {
     std::vector<QuestExtensionDescriptor> questNodes{}; ///< opt-in native flow specializations
     /// Optional readers for this module's registered objective descriptors.
     std::map<std::string, NativeQuestObjectiveReader> questObjectiveReaders{};
+    /// Namespace must equal this module ID; readers are copied per activation.
+    std::vector<NativeWorldQuery> worldQueries{};
 };
 
 /// Native modules are an explicit opt-in. Non-native manifest module IDs remain
@@ -139,6 +159,7 @@ public:
     /// Run fixed systems in deterministic order, then refresh presentation.
     /// On callback failure the host must stop the run; ticks are not rollbackable.
     bool step(entity::Registry& registry, double seconds, std::string& error);
+    const std::vector<NativeWorldQuery>& worldQueries() const noexcept { return worldQueries_; }
     bool hasQuestObjectiveReaders() const noexcept { return !questObjectiveReaders_.empty(); }
     /// No reader: return nullopt, retaining the explicit host-signal path.
     bool questObjective(const NativeQuestObjectiveContext& context, std::optional<bool>& result, std::string& error) const;
@@ -156,6 +177,7 @@ private:
     std::map<std::string, NativeState> states_;
     QuestNodeRegistry questNodes_;
     std::map<std::string, NativeQuestObjectiveReader> questObjectiveReaders_;
+    std::vector<NativeWorldQuery> worldQueries_;
     bool openDoors_ = false;
 };
 
@@ -181,6 +203,8 @@ public:
     /// Compose descriptors of selected native modules, transactionally.
     /// No module callbacks run. Unknown modules and collisions fail.
     bool questNodes(const Manifest& manifest, QuestNodeRegistry& output, std::string& error) const;
+    /// Selected metadata only; does not execute readers. Output transactional.
+    bool worldQueryDescriptors(const Manifest& manifest, std::vector<FactDescriptor>& output, std::string& error) const;
     /// Meshes of the modules the manifest selects, in manifest order. Names must be
     /// stable IDs, unique across modules; every mesh needs at least one frame.
     bool models(const Manifest& manifest, std::vector<ModelMesh>& output, std::string& error) const;

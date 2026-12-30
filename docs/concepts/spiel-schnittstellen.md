@@ -153,3 +153,11 @@ verwendet den bestehenden `LevelInstance`-Index. `ecs.exists` und weitere
 lesende typisierte Entity-Provider unterscheiden Unknown/Destroyed/Unloaded.
 NativeModuleCatalog-Registrierung und automatisches Host-Wiring folgen B.2.
 [Resolver-Vertrag](world-query.md#qe-03b1-stabile-ecs-identität-und-lesende-entity-provider).
+
+
+QE-03B.2a: `NativeModule::worldQueries` registriert opt-in typisierte native
+Facts im eigenen Modul-Namespace, `NativeModuleCatalog::worldQueryDescriptors`
+liest ausgewählte Metadaten. Player und PlaySession bieten native Objectives
+`NativeQuestObjectiveContext::fact` über dieselbe lesende Query-Brücke an.
+Dynamische Entity-Owner und konkrete externe Referenzspiel-Abnahme folgen B.2b.
+[Native Provider](world-query.md#qe-03b2a-nativemodulecatalog-und-gemeinsame-host-brücke).
