@@ -383,3 +383,24 @@ vollständiger Build/Level-Integrationstest und Plattform-CI ausstehend.
 Prüfbedarf QE-03B.1 (30.12.2026): Standard-Adapter/Resolver auf der vorhandenen
 Registry- und Prefab-Identität; keine neue Technik, Fremdcode, Assets oder
 Abhängigkeiten. Keine gesonderte Patentrecherche oder kommerzielle Freigabe.
+
+
+QE-03B.1 CI: PR #255 gemergt; Run 52762168482 Linux x64/ARM und Windows
+erfolgreich, macOS abgebrochen (kein nachgewiesener Testfehler).
+
+QE-03B.2a: `project/world_fact.hpp` gemeinsamer Datenvertrag mit Runtime-Alias,
+`NativeModule::worldQueries`, `NativeModuleCatalog::worldQueryDescriptors`,
+aktivierte Reader und `runtime::buildWorldQueries`/`nativeWorldFactReader`.
+Player/PlaySession nutzen dieselbe lazy Fact-Brücke am Quest-Tick;
+`project_native_modules` prüft Auswahl, Namespace, Limits, atomare Aktivierung,
+Level-/Entity-Resolver, falsche Typen und native Objective-Abfragen über echte
+Registry. Lokale GL-freie C++17-Tests native_modules/world_query/entity_world_query
+ erfolgreich (neue Dateien -Werror; bestehende Warnung in game_logic.cpp beim
+ Gesamtlink nicht als Fehler behandelt); Desktop-Build, CI und konkrete
+Referenzspiel-Abnahme ausstehend. Dynamische Entity-Owner/Referenzspiele folgen
+B.2b. Keine neue Save-Datei oder Änderung der Legacy-Regeln.
+
+Prüfbedarf QE-03B.2a (30.12.2026): bekannte Registry-/Strategy-/Adapter-Muster,
+vorhandene Modulaktivierung und Wertprüfung; Routineintegration ohne neue
+technische Verfahren, Fremdcode, Assets oder Abhängigkeiten. Keine gesonderte
+Patentrecherche oder kommerzielle Freigabe.

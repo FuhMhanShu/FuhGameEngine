@@ -6,8 +6,32 @@
 #include <fuhgame/project/native_modules.hpp>
 #include <fuhgame/runtime/game_logic.hpp>
 #include <fuhgame/runtime/quest_host.hpp>
+#include <fuhgame/runtime/native_world_query.hpp>
+#include <fuhgame/runtime/level_entity_query.hpp>
 
 namespace fuhgame::runtime {
+
+/// Lazily compose a view only if an objective actually requests a fact.
+/// Both desktop Player and PlaySession use this adapter at the end of a
+/// consistent fixed tick. Never retain the returned reader across ticks.
+inline FactReader nativeWorldFactReader(const project::NativeModuleRun& modules,
+    const entity::Registry& registry, const GameLogic& logic, const project::LevelInstance& level,
+    const std::string& activeLevel, const std::set<std::string>& knownLevels, const project::Manifest& manifest) {
+    return [&modules, &registry, &logic, &level, &manifest, activeLevel, knownLevels,
+            cache = std::optional<WorldQueries>{}, attempted = false](const FactAddress& address) mutable {
+        if (!attempted) {
+            attempted = true;
+            auto levels = knownLevels;
+            levels.insert(activeLevel); // legacy SDK callers may only know the active ID
+            std::string error;
+            const auto resolver = levelEntityResolver(registry, level, activeLevel, levels, error);
+            WorldQueries candidate;
+            if (resolver && buildWorldQueries(modules, registry, logic, *resolver, activeLevel, levels, manifest, candidate, error))
+                cache = std::move(candidate);
+        }
+        return cache ? cache->read(address) : FactResult::missing(FactStatus::ProviderError);
+    };
+}
 
 /// Build a transient probe for a single host tick. The active native module
 /// run, level registry and logic must outlive the call to fixedTick; never
@@ -15,14 +39,15 @@ namespace fuhgame::runtime {
 /// not copy world facts or offer any mutation method.
 inline QuestHost::ObjectiveProbe nativeQuestObjectiveProbe(const project::NativeModuleRun& modules,
                                                            const entity::Registry& registry,
-                                                           const GameLogic& logic) {
+                                                           const GameLogic& logic, FactReader facts = {}) {
     if (!modules.hasQuestObjectiveReaders()) return {};
-    return [&modules, &registry, &logic](const QuestInstance& instance, const project::QuestNode& node,
+    return [&modules, &registry, &logic, facts = std::move(facts)](const QuestInstance& instance, const project::QuestNode& node,
                                          std::optional<bool>& result, std::string& error) {
         return modules.questObjective({registry, node, instance.id, instance.activation,
             instance.parameters, instance.locals,
             [&logic](const std::string& name) { return logic.value(name); },
-            [&logic](const std::string& item) { return logic.itemCount(item); }}, result, error);
+            [&logic](const std::string& item) { return logic.itemCount(item); },
+            [&facts](const FactAddress& address) { return facts ? facts(address) : FactResult::missing(FactStatus::Unavailable); }}, result, error);
     };
 }
 

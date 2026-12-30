@@ -55,6 +55,23 @@ bool appendQuestNodes(const NativeModule& module, QuestNodeRegistry& registry, s
     return true;
 }
 
+// Namespace ownership is exact (not a prefix), so nested module IDs cannot
+// claim another module's query. Scope is part of the descriptor identity.
+bool appendWorldQueries(const NativeModule& module, std::vector<NativeWorldQuery>& output, std::string& error) {
+    for (const auto& query : module.worldQueries) {
+        const auto& d = query.descriptor;
+        if (d.nameSpace != module.id || !validFactDescriptor(d) || !query.reader)
+            return detail::fail(error, "Invalid or foreign world query in native module " + module.id);
+        if (output.size() >= maxNativeWorldQueries)
+            return detail::fail(error, "Native world query limit exceeded");
+        if (std::any_of(output.begin(), output.end(), [&](const auto& old) {
+            return old.descriptor.nameSpace == d.nameSpace && old.descriptor.query == d.query && old.descriptor.scope == d.scope;
+        })) return detail::fail(error, "Duplicate native world query: " + d.nameSpace + "." + d.query);
+        output.push_back(query);
+    }
+    return true;
+}
+
 } // namespace
 
 bool hasNativeModules(const Manifest& manifest) noexcept {
@@ -70,8 +87,10 @@ bool NativeModuleCatalog::add(NativeModule module, std::string& error) {
     ComponentSchemas validationSchemas;
     entity::SystemSchedule validationSchedule;
     QuestNodeRegistry validationQuestNodes;
+    std::vector<NativeWorldQuery> validationWorldQueries;
     if (!appendModule(module, validationSchemas, validationSchedule, error) ||
-        !appendQuestNodes(module, validationQuestNodes, error)) return false;
+        !appendQuestNodes(module, validationQuestNodes, error) ||
+        !appendWorldQueries(module, validationWorldQueries, error)) return false;
     const auto id = module.id;
     modules_.emplace(id, std::move(module));
     return true;
@@ -103,7 +122,8 @@ bool NativeModuleCatalog::activate(const Manifest& manifest, ComponentSchemas& s
         const auto module = modules_.find(id);
         if (module == modules_.end())
             return detail::fail(error, "Native module is not registered by this host: " + id);
-        if (!appendModule(module->second, candidateSchemas, *candidate.schedule_, error)) return false;
+        if (!appendModule(module->second, candidateSchemas, *candidate.schedule_, error) ||
+            !appendWorldQueries(module->second, candidate.worldQueries_, error)) return false;
         candidate.ids_.push_back(id);
         candidate.questObjectiveReaders_.insert(module->second.questObjectiveReaders.begin(), module->second.questObjectiveReaders.end());
         if (module->second.state.save && module->second.state.load) candidate.states_[id] = module->second.state;
@@ -130,6 +150,24 @@ bool NativeModuleCatalog::questNodes(const Manifest& manifest, QuestNodeRegistry
         if (!appendQuestNodes(module->second, candidate, error)) return false;
     }
     output = std::move(candidate);
+    return true;
+}
+
+bool NativeModuleCatalog::worldQueryDescriptors(const Manifest& manifest, std::vector<FactDescriptor>& output,
+                                                std::string& error) const {
+    std::vector<NativeWorldQuery> candidate;
+    std::set<std::string> selected;
+    for (const auto& id : manifest.modules) {
+        if (!nativeId(id)) continue;
+        if (!selected.insert(id).second) return detail::fail(error, "Duplicate native module selection: " + id);
+        const auto found = modules_.find(id);
+        if (found == modules_.end()) return detail::fail(error, "Native module is not registered by this host: " + id);
+        if (!appendWorldQueries(found->second, candidate, error)) return false;
+    }
+    std::vector<FactDescriptor> descriptors;
+    for (const auto& query : candidate) descriptors.push_back(query.descriptor);
+    output = std::move(descriptors);
+    error.clear();
     return true;
 }
 

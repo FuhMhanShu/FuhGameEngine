@@ -340,6 +340,9 @@ bool Session::loadPlayGame(std::string& error) {
         game = std::make_shared<GameDefinition>(std::move(project.game));
     }
     play_.setGame(std::move(game));
+    std::set<std::string> queryLevels;
+    for (const auto& entry : playLevels_) queryLevels.insert(entry.first);
+    play_.setKnownQueryLevels(std::move(queryLevels));
     return true;
 }
 bool Session::startPlay(std::string& error) {

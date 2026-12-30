@@ -1,5 +1,6 @@
 #include <fuhgame/project/native_modules.hpp>
 #include <fuhgame/project/prefab.hpp>
+#include <fuhgame/runtime/quest_native_adapter.hpp>
 
 #include <iostream>
 #include <stdexcept>
@@ -275,6 +276,110 @@ int main() {
     manifest.modules = {"inventory"};
     CHECK(catalog.questNodes(manifest, selectedNodes, error) && selectedNodes.descriptors().empty());
     CHECK(catalog.activate(manifest, diagnosticSchemas, run, error) && !run.hasQuestObjectiveReaders());
+    // QE-03B.2: registration is metadata-only, selected per activation;
+    // real ECS reads and Quest objective access use the shared host adapter.
+    NativeModule facts;
+    facts.id = "native.facts";
+    unsigned factCalls = 0;
+    facts.worldQueries.push_back({{"native.facts", "count", FactScopeKind::Game, QuestValueKind::Integer},
+        [&](const NativeFactContext& input) {
+            ++factCalls;
+            Json value = json("0");
+            input.registry.each<Counter>([&](entity::Entity, const Counter& counter) { value.number += counter.value; });
+            return FactResult::known(value);
+        }});
+    facts.worldQueries.push_back({{"native.facts", "count", FactScopeKind::Entity, QuestValueKind::Integer},
+        [&](const NativeFactContext& input) {
+            ++factCalls;
+            const auto* counter = input.entityHandle ? input.registry.get<Counter>(*input.entityHandle) : nullptr;
+            if (!counter) return FactResult::missing();
+            Json value = json("0"); value.number = counter->value; return FactResult::known(value);
+        }});
+    facts.worldQueries.push_back({{"native.facts", "ready", FactScopeKind::Level, QuestValueKind::Boolean},
+        [](const NativeFactContext&) { return FactResult::known(json("true")); }});
+    facts.worldQueries.push_back({{"native.facts", "bad", FactScopeKind::Game, QuestValueKind::Integer},
+        [](const NativeFactContext&) { return FactResult::known(json("1.5")); }});
+    facts.questNodes = {{"native.facts.goal", 1, "objective"}};
+    const FactAddress gameFact{"native.facts", "count", {}, "total"};
+    facts.questObjectiveReaders["native.facts.goal"] = [gameFact](const NativeQuestObjectiveContext& context) -> std::optional<bool> {
+        const auto result = context.fact(gameFact);
+        return result.status == FactStatus::Value ? std::optional<bool>{result.value.number >= 5} : std::nullopt;
+    };
+    CHECK(catalog.add(facts, error));
+    auto invalidFacts = facts;
+    invalidFacts.id = "native.foreign-facts";
+    invalidFacts.questNodes.clear(); invalidFacts.questObjectiveReaders.clear();
+    CHECK(!catalog.add(invalidFacts, error)); // exact namespace ownership
+    invalidFacts.worldQueries.clear();
+    invalidFacts.worldQueries.push_back({{"native.foreign-facts", "bad", FactScopeKind::Game, QuestValueKind::Integer}, {}});
+    CHECK(!catalog.add(invalidFacts, error));
+    invalidFacts.worldQueries.front().reader = facts.worldQueries.front().reader;
+    invalidFacts.worldQueries.push_back(invalidFacts.worldQueries.front());
+    CHECK(!catalog.add(invalidFacts, error)); // duplicate descriptor
+    std::vector<FactDescriptor> descriptors;
+    manifest.modules = {"inventory"};
+    CHECK(catalog.worldQueryDescriptors(manifest, descriptors, error) && descriptors.empty());
+    manifest.modules = {"native.facts"};
+    CHECK(catalog.worldQueryDescriptors(manifest, descriptors, error) && descriptors.size() == 4 && factCalls == 0);
+    manifest.modules = {"native.missing"};
+    CHECK(!catalog.worldQueryDescriptors(manifest, descriptors, error) && descriptors.size() == 4);
+    manifest.modules = {"native.facts"};
+    CHECK(catalog.activate(manifest, diagnosticSchemas, run, error) && run.worldQueries().size() == 4 && factCalls == 0);
+    manifest.modules = {"native.facts", "native.missing"};
+    CHECK(!catalog.activate(manifest, diagnosticSchemas, run, error) && run.worldQueries().size() == 4);
+    manifest.modules = {"native.facts"};
+    entity::Registry factRegistry;
+    LevelInstance factLevel;
+    factLevel.root = factRegistry.create();
+    const auto member = factRegistry.create();
+    factLevel.placements["gate"].entities["root"] = member;
+    CHECK(factRegistry.emplace<Counter>(member, Counter{6}));
+    runtime::GameLogic factLogic;
+    factLogic.build({});
+    const std::string activeLevel = "town";
+    const std::set<std::string> knownLevels{"town", "forest"};
+    const auto factResolver = runtime::levelEntityResolver(factRegistry, factLevel, activeLevel, knownLevels, error);
+    CHECK(factResolver);
+    runtime::WorldQueries untouched;
+    CHECK(!runtime::buildWorldQueries(run, registry, factLogic, *factResolver, activeLevel, knownLevels, manifest, untouched, error) &&
+          untouched.descriptors().empty());
+    const auto read = runtime::nativeWorldFactReader(run, factRegistry, factLogic, factLevel, activeLevel, knownLevels, manifest);
+    CHECK(factCalls == 0);
+    CHECK(read(gameFact).value.number == 6);
+    const FactAddress entityFact{"native.facts", "count", {FactScopeKind::Entity, "root", "town", "gate"}, "current"};
+    CHECK(read(entityFact).value.number == 6);
+    auto elsewhere = entityFact; elsewhere.scope.level = "forest";
+    const auto beforeOther = factCalls;
+    CHECK(read(elsewhere).status == FactStatus::Unloaded && factCalls == beforeOther);
+    CHECK(read({"native.facts", "ready", {FactScopeKind::Level, "forest", {}, {}}, "ready"}).status == FactStatus::Unloaded);
+    CHECK(read({"native.facts", "bad", {}, "bad"}).status == FactStatus::ProviderError);
+    runtime::QuestInstance questInstance;
+    QuestNode objective{"goal", "objective"};
+    objective.extension = QuestExtensionReference{"native.facts.goal", 1};
+    const auto probe = runtime::nativeQuestObjectiveProbe(run, factRegistry, factLogic, read);
+    CHECK(probe && probe(questInstance, objective, answer, error) && answer == true);
+    CHECK(factRegistry.destroy(member));
+    const auto beforeDestroyed = factCalls;
+    CHECK(read(entityFact).status == FactStatus::Destroyed && factCalls == beforeDestroyed);
+    const auto probeNextTick = runtime::nativeQuestObjectiveProbe(run, factRegistry, factLogic,
+        runtime::nativeWorldFactReader(run, factRegistry, factLogic, factLevel, activeLevel, knownLevels, manifest));
+    CHECK(probeNextTick(questInstance, objective, answer, error) && answer == false);
+    manifest.modules = {"inventory"};
+    CHECK(catalog.activate(manifest, diagnosticSchemas, run, error) && run.worldQueries().empty());
+    // Total capacity is checked across activated modules, not just at add().
+    NativeModuleCatalog boundedQueries;
+    NativeModule full; full.id = "native.full";
+    for (std::size_t n = 0; n < maxNativeWorldQueries; ++n)
+        full.worldQueries.push_back({{full.id, "q-" + std::to_string(n), FactScopeKind::Game, QuestValueKind::Integer},
+            [](const NativeFactContext&) { return FactResult::known(json("0")); }});
+    NativeModule extra; extra.id = "native.extra";
+    extra.worldQueries.push_back({{extra.id, "query", FactScopeKind::Game, QuestValueKind::Integer},
+        [](const NativeFactContext&) { return FactResult::known(json("0")); }});
+    CHECK(boundedQueries.add(full, error) && boundedQueries.add(extra, error));
+    manifest.modules = {full.id, extra.id};
+    CHECK(!boundedQueries.worldQueryDescriptors(manifest, descriptors, error) && descriptors.size() == 4);
+    CHECK(!boundedQueries.activate(manifest, diagnosticSchemas, run, error) && run.worldQueries().empty());
+
     std::cout << "Native module catalog: selection, validation, rollback, prefab and fixed schedule OK\n";
     return 0;
 }

@@ -192,6 +192,7 @@ struct GameRun {
     const project::GameDefinition* game = nullptr; ///< null: a project without game.json
     runtime::GameState* state = nullptr;
     runtime::QuestHost quests; ///< shared run-wide quest adapter, independent of level lifetime
+    std::set<std::string> queryLevels; ///< validated level document IDs
     std::string startAt;                            ///< placement of a level_load ("" = "spawn")
     std::optional<fuhgl::math::Vec3> startNear;     ///< of a TravelRequest: where the hero will stand
     struct View { runtime::StrategyCamera strategy; runtime::FollowCamera chase; fuhgl::math::Vec3 hero; };
@@ -2626,7 +2627,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 }
             }
         }
-        const auto objectiveProbe = run.quests.enabled() ? runtime::nativeQuestObjectiveProbe(nativeModules, registry, logic) : runtime::QuestHost::ObjectiveProbe{};
+        const auto objectiveProbe = run.quests.enabled() && nativeModules.hasQuestObjectiveReaders()
+            ? runtime::nativeQuestObjectiveProbe(nativeModules, registry, logic,
+                runtime::nativeWorldFactReader(nativeModules, registry, logic, instance, level.id, run.queryLevels, manifest))
+            : runtime::QuestHost::ObjectiveProbe{};
         if (!run.quests.fixedTick(!failed && !run.next && !run.again && logic.outcome() == runtime::GameOutcome::Playing, error, objectiveProbe)) {
             std::cerr << "Quest gameplay failed: " << error << '\n';
             failed = true;
@@ -3351,6 +3355,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     project::MeshLibrary meshLibrary(modules);
     runtime::GameState gameState;
     GameRun run;
+    for (const auto& entry : gameProject.levelPaths) run.queryLevels.insert(entry.first);
     if (!run.quests.configure(gameProject.quests, manifest, error, questNodes)) {
         std::cerr << "Cannot configure quests: " << error << '\n'; return 1;
     }
