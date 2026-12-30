@@ -216,6 +216,65 @@ int main() {
     CHECK(catalog.loading(manifest, {"harbour"}).first.title == "harbour");
     manifest.modules = {"native.thrower"};
     CHECK(catalog.loading(manifest, {"harbour"}).first.title == manifest.name); // a broken one does not stop the game
+    // Data descriptors are manifest-selected, versioned and owned by modules.
+    NativeModule questModule;
+    questModule.id = "native.goals";
+    questModule.questNodes = {{"native.goals.counter", 2, "objective"}, {"native.goals.delay", 1, "wait-ticks"}};
+    bool readerThrows = false;
+    questModule.questObjectiveReaders["native.goals.counter"] = [&](const NativeQuestObjectiveContext& context) -> std::optional<bool> {
+        if (readerThrows) throw std::runtime_error("test reader error");
+        if (context.ruleValue("game.score").value_or(0) >= 10 && context.itemCount("key") >= 1)
+            return true;
+        return std::nullopt;
+    };
+    CHECK(catalog.add(questModule, error));
+    auto invalidQuest = questModule;
+    invalidQuest.id = "native.foreign";
+    CHECK(!catalog.add(invalidQuest, error));
+    invalidQuest = {};
+    invalidQuest.id = "native.unbound";
+    invalidQuest.questObjectiveReaders["native.unbound.missing"] = questModule.questObjectiveReaders.begin()->second;
+    CHECK(!catalog.add(invalidQuest, error));
+    invalidQuest.questNodes = {{"native.unbound.missing", 1, "branch"}};
+    CHECK(!catalog.add(invalidQuest, error));
+    NativeModule nested;
+    nested.id = "native.goals.counter";
+    nested.questNodes = {{"native.goals.counter.more", 1, "objective"}};
+    CHECK(catalog.add(nested, error));
+    // Use a separate catalog to prove a nested namespace can collide.
+    NativeModuleCatalog collidingCatalog;
+    NativeModule outer;
+    outer.id = "native.goals";
+    outer.questNodes = nested.questNodes;
+    CHECK(collidingCatalog.add(outer, error) && collidingCatalog.add(nested, error));
+    QuestNodeRegistry selectedNodes;
+    manifest.modules = {"inventory", "native.goals"};
+    CHECK(catalog.questNodes(manifest, selectedNodes, error) && selectedNodes.descriptors().size() == 2);
+    CHECK(selectedNodes.find("native.goals.counter")->version == 2);
+    manifest.modules = {"native.goals", "native.goals.counter"};
+    CHECK(!collidingCatalog.questNodes(manifest, selectedNodes, error) && selectedNodes.descriptors().size() == 2);
+    manifest.modules = {"native.missing"};
+    CHECK(!catalog.questNodes(manifest, selectedNodes, error) && selectedNodes.descriptors().size() == 2);
+    manifest.modules = {"native.goals"};
+    CHECK(catalog.activate(manifest, diagnosticSchemas, run, error) && run.hasQuestObjectiveReaders());
+    QuestNode target{"test", "objective"};
+    target.extension = QuestExtensionReference{"native.goals.counter", 2};
+    std::map<std::string, Json> bindings;
+    double score = 0;
+    const NativeQuestObjectiveContext context{registry, target, 1, 1, bindings, bindings,
+        [&](const std::string&) -> std::optional<double> { return score; },
+        [](const std::string&) { return 1.0; }};
+    std::optional<bool> answer;
+    CHECK(run.questObjective(context, answer, error) && !answer.has_value());
+    score = 10;
+    CHECK(run.questObjective(context, answer, error) && answer == true);
+    readerThrows = true;
+    CHECK(!run.questObjective(context, answer, error) && answer == true && error.find("test reader error") != std::string::npos);
+    target.extension->version = 1;
+    CHECK(!run.questObjective(context, answer, error));
+    manifest.modules = {"inventory"};
+    CHECK(catalog.questNodes(manifest, selectedNodes, error) && selectedNodes.descriptors().empty());
+    CHECK(catalog.activate(manifest, diagnosticSchemas, run, error) && !run.hasQuestObjectiveReaders());
     std::cout << "Native module catalog: selection, validation, rollback, prefab and fixed schedule OK\n";
     return 0;
 }

@@ -2,6 +2,7 @@
 #include <fuhgame/runtime/scenery_ground.hpp>
 #include <fuhgame/runtime/spawn.hpp>
 #include <fuhgame/runtime/play_session.hpp>
+#include <fuhgame/runtime/quest_native_adapter.hpp>
 #include <fuhgame/physics/chunk_collision.hpp>
 #include <fuhgame/project/field_mesh.hpp>
 #include <fuhgame/project/level_world.hpp>
@@ -394,8 +395,10 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
             return project::isQuestPath(asset.path);
         });
         if (hasQuests && !game_) { stop(); return fail(error, "Quest assets require setGame before play"); }
-        if ((hasQuests && !project::loadQuestCatalog(root, manifest, catalog, error)) ||
-            !questHost_.configure(catalog, manifest, error)) { stop(); return false; }
+        project::QuestNodeRegistry questNodes;
+        if ((hasQuests && (!modules_.questNodes(manifest, questNodes, error) ||
+                           !project::loadQuestCatalog(root, manifest, catalog, error, questNodes))) ||
+            !questHost_.configure(catalog, manifest, error, questNodes)) { stop(); return false; }
         questProject_ = projectKey;
     }
     if (!launch(root, manifest, level, generators, std::move(world), std::move(dungeon), error)) { stop(); return false; }
@@ -781,7 +784,8 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
     if (!streamChunks(error)) return false;
     // The host may wait several frames before loading the destination.
     if (!levelLoad_) effects_.advance(seconds);
-    if (!questHost_.fixedTick(!levelLoad_ && state.logic.outcome() == GameOutcome::Playing, error)) {
+    const auto objectiveProbe = questHost_.enabled() ? nativeQuestObjectiveProbe(state.nativeModules, state.registry, state.logic) : QuestHost::ObjectiveProbe{};
+    if (!questHost_.fixedTick(!levelLoad_ && state.logic.outcome() == GameOutcome::Playing, error, objectiveProbe)) {
         stop(); // A partially advanced world tick cannot be rolled back.
         return false;
     }

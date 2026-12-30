@@ -331,7 +331,9 @@ bool Session::loadPlayGame(std::string& error) {
     std::shared_ptr<const GameDefinition> game;
     if (!manifest_.game.empty() || !manifest_.levels.empty()) {
         GameProject project;
-        if (!loadGameProject(root_, manifest_, project, error)) return fail(error, "The game cannot start: " + error);
+        QuestNodeRegistry questNodes;
+        if (!modules_.questNodes(manifest_, questNodes, error) ||
+            !loadGameProject(root_, manifest_, project, error, questNodes)) return fail(error, "The game cannot start: " + error);
         playLevels_ = std::move(project.levelPaths);
         game = std::make_shared<GameDefinition>(std::move(project.game));
     }

@@ -238,11 +238,11 @@ bool saveGameDefinition(const std::filesystem::path& root, const Manifest& manif
 }
 
 bool loadGameProject(const std::filesystem::path& root, const Manifest& manifest, GameProject& output,
-                     std::string& error) {
+                     std::string& error, const QuestNodeRegistry& registry) {
     GameProject project;
     if (!validateEffectAssets(root, manifest, error)) return false;
     if (!loadGameDefinition(root, manifest, project.game, error)) return false;
-    if (!loadQuestCatalog(root, manifest, project.quests, error)) return false;
+    if (!loadQuestCatalog(root, manifest, project.quests, error, registry)) return false;
     std::map<std::string, LevelDocument> levels;
     std::set<std::string> levelIds;
     for (const auto& path : playableLevels(manifest)) {

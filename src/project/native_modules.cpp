@@ -38,6 +38,23 @@ bool appendModule(const NativeModule& module, ComponentSchemas& schemas,
     return true;
 }
 
+bool appendQuestNodes(const NativeModule& module, QuestNodeRegistry& registry, std::string& error) {
+    const auto namespacePrefix = module.id + ".";
+    for (const auto& descriptor : module.questNodes) {
+        if (descriptor.id.compare(0, namespacePrefix.size(), namespacePrefix) != 0 ||
+            descriptor.id.size() == namespacePrefix.size())
+            return detail::fail(error, "Quest descriptor must belong to native module " + module.id + ": " + descriptor.id);
+        if (!registry.add(descriptor, error)) return false;
+    }
+    for (const auto& [id, reader] : module.questObjectiveReaders) {
+        const auto descriptor = std::find_if(module.questNodes.begin(), module.questNodes.end(),
+            [&](const auto& candidate) { return candidate.id == id; });
+        if (!reader || descriptor == module.questNodes.end() || descriptor->kind != "objective")
+            return detail::fail(error, "Quest objective reader requires an owned objective descriptor: " + id);
+    }
+    return true;
+}
+
 } // namespace
 
 bool hasNativeModules(const Manifest& manifest) noexcept {
@@ -52,7 +69,9 @@ bool NativeModuleCatalog::add(NativeModule module, std::string& error) {
         return detail::fail(error, "Duplicate native module: " + module.id);
     ComponentSchemas validationSchemas;
     entity::SystemSchedule validationSchedule;
-    if (!appendModule(module, validationSchemas, validationSchedule, error)) return false;
+    QuestNodeRegistry validationQuestNodes;
+    if (!appendModule(module, validationSchemas, validationSchedule, error) ||
+        !appendQuestNodes(module, validationQuestNodes, error)) return false;
     const auto id = module.id;
     modules_.emplace(id, std::move(module));
     return true;
@@ -70,8 +89,11 @@ bool NativeModuleCatalog::activate(const Manifest& manifest, ComponentSchemas& s
 bool NativeModuleCatalog::activate(const Manifest& manifest, ComponentSchemas& schemas,
                                    NativeModuleRun& run, std::string& error) const {
     error.clear();
+    QuestNodeRegistry selectedQuestNodes;
+    if (!questNodes(manifest, selectedQuestNodes, error)) return false;
     auto candidateSchemas = schemas;
     NativeModuleRun candidate;
+    candidate.questNodes_ = std::move(selectedQuestNodes);
     candidate.schedule_ = std::make_unique<entity::SystemSchedule>();
     std::set<std::string> selected;
     for (const auto& id : manifest.modules) {
@@ -83,6 +105,7 @@ bool NativeModuleCatalog::activate(const Manifest& manifest, ComponentSchemas& s
             return detail::fail(error, "Native module is not registered by this host: " + id);
         if (!appendModule(module->second, candidateSchemas, *candidate.schedule_, error)) return false;
         candidate.ids_.push_back(id);
+        candidate.questObjectiveReaders_.insert(module->second.questObjectiveReaders.begin(), module->second.questObjectiveReaders.end());
         if (module->second.state.save && module->second.state.load) candidate.states_[id] = module->second.state;
         candidate.openDoors_ = candidate.openDoors_ || module->second.openDoors;
         if (module->second.hud && !candidate.readHud_) { candidate.readHud_ = module->second.hud; candidate.hudPictures_ = module->second.hudPictures; candidate.hudFont_ = module->second.hudFont; }
@@ -90,6 +113,23 @@ bool NativeModuleCatalog::activate(const Manifest& manifest, ComponentSchemas& s
     }
     schemas = std::move(candidateSchemas);
     run = std::move(candidate);
+    return true;
+}
+
+bool NativeModuleCatalog::questNodes(const Manifest& manifest, QuestNodeRegistry& output, std::string& error) const {
+    error.clear();
+    QuestNodeRegistry candidate;
+    std::set<std::string> selected;
+    for (const auto& id : manifest.modules) {
+        if (!nativeId(id)) continue;
+        if (!selected.insert(id).second)
+            return detail::fail(error, "Duplicate native module selection: " + id);
+        const auto module = modules_.find(id);
+        if (module == modules_.end())
+            return detail::fail(error, "Native module is not registered by this host: " + id);
+        if (!appendQuestNodes(module->second, candidate, error)) return false;
+    }
+    output = std::move(candidate);
     return true;
 }
 
@@ -201,6 +241,28 @@ bool NativeModuleRun::load(entity::Registry& registry, const NativeStates& state
             return detail::fail(error, "Native module " + id + " cannot load its state: " + exception.what());
         }
     }
+    return true;
+}
+
+bool NativeModuleRun::questObjective(const NativeQuestObjectiveContext& context, std::optional<bool>& result, std::string& error) const {
+    error.clear();
+    std::optional<bool> candidate;
+    if (context.node.kind == "objective" && context.node.extension) {
+        const auto* descriptor = questNodes_.find(context.node.extension->id);
+        if (!descriptor || descriptor->version != context.node.extension->version || descriptor->kind != context.node.kind)
+            return detail::fail(error, "Missing or incompatible native quest objective: " + context.node.extension->id);
+        const auto found = questObjectiveReaders_.find(context.node.extension->id);
+        if (found != questObjectiveReaders_.end()) {
+            try {
+                candidate = found->second(context);
+            } catch (const std::exception& exception) {
+                return detail::fail(error, "Native quest objective " + found->first + ": " + exception.what());
+            } catch (...) {
+                return detail::fail(error, "Native quest objective failed: " + found->first);
+            }
+        }
+    }
+    result = candidate;
     return true;
 }
 

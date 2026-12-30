@@ -53,6 +53,7 @@
 #include <fuhgame/runtime/play_menu.hpp>
 #include <fuhgame/runtime/play_session.hpp>
 #include <fuhgame/runtime/quest_host.hpp>
+#include <fuhgame/runtime/quest_native_adapter.hpp>
 #include <fuhgame/hud/comfort.hpp>
 #include <fuhgame/runtime/key_map.hpp>
 #include <fuhgame/runtime/pad_pilot.hpp>
@@ -2625,7 +2626,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 }
             }
         }
-        if (!run.quests.fixedTick(!failed && !run.next && !run.again && logic.outcome() == runtime::GameOutcome::Playing, error)) {
+        const auto objectiveProbe = run.quests.enabled() ? runtime::nativeQuestObjectiveProbe(nativeModules, registry, logic) : runtime::QuestHost::ObjectiveProbe{};
+        if (!run.quests.fixedTick(!failed && !run.next && !run.again && logic.outcome() == runtime::GameOutcome::Playing, error, objectiveProbe)) {
             std::cerr << "Quest gameplay failed: " << error << '\n';
             failed = true;
         }
@@ -3330,9 +3332,13 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     // A game of several levels (manifest "levels", game.json): every level is
     // checked up front, so a level switch can never hit a broken document.
+    project::QuestNodeRegistry questNodes;
+    if (!modules.questNodes(manifest, questNodes, error)) {
+        std::cerr << "Cannot activate quest descriptors: " << error << '\n'; return 1;
+    }
     project::GameProject gameProject;
     const bool hasGame = !manifest.game.empty() || !manifest.levels.empty();
-    if (hasGame && !project::loadGameProject(root, manifest, gameProject, error)) {
+    if (hasGame && !project::loadGameProject(root, manifest, gameProject, error, questNodes)) {
         std::cerr << "Cannot load the game: " << error << '\n'; return 1;
     }
     if (!hasGame && std::any_of(manifest.assets.begin(), manifest.assets.end(), [](const auto& asset) {
@@ -3345,7 +3351,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     project::MeshLibrary meshLibrary(modules);
     runtime::GameState gameState;
     GameRun run;
-    if (!run.quests.configure(gameProject.quests, manifest, error)) {
+    if (!run.quests.configure(gameProject.quests, manifest, error, questNodes)) {
         std::cerr << "Cannot configure quests: " << error << '\n'; return 1;
     }
     const auto startQuest = [&] {

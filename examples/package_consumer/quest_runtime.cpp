@@ -16,5 +16,19 @@ int main() {
         !run.step({}, error) || !run.find(id) || run.find(id)->status != runtime::QuestStatus::Completed) {
         std::cerr << error << '\n'; return 1;
     }
+    // Independent installed SDK user can opt in to an extension descriptor.
+    project::QuestNodeRegistry nodes;
+    if (!nodes.add({"native.sample.delay", 1, "wait-ticks"}, error)) { std::cerr << error << '\n'; return 1; }
+    auto delayed = graph;
+    delayed.nodes.insert(delayed.nodes.begin() + 1, {"delay", "wait-ticks", {}, 1,
+        project::QuestExtensionReference{"native.sample.delay", 1}});
+    delayed.edges[0].to.node = "delay";
+    delayed.edges.push_back({"finish", {"delay", "next"}, {"end", "in"}});
+    if (run.configure({{delayed.id, delayed}}, error) ||
+        !run.configure({{delayed.id, delayed}}, error, std::nullopt, nodes) ||
+        !run.start(delayed.id, {}, id, error) || !run.step({}, error) ||
+        !run.step({}, error) || run.find(id)->status != runtime::QuestStatus::Completed) {
+        std::cerr << error << '\n'; return 1;
+    }
     return 0;
 }

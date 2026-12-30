@@ -1,5 +1,6 @@
 #include <fuhgame/runtime/quest_host.hpp>
 #include <iostream>
+#include <stdexcept>
 
 using namespace fuhgame;
 namespace {
@@ -40,5 +41,56 @@ int main() {
     player.resetRun();
     CHECK(player.enabled() && player.runtime().instances().empty() && player.runtime().tick() == 0);
     CHECK(player.start(graph.id, {}, second, error) && second == 1);
+    // The source preserves extension identity; stock runtime cannot run it.
+    auto extended = graph;
+    extended.nodes[1].extension = project::QuestExtensionReference{"native.demo.target", 2};
+    project::QuestNodeRegistry nodes;
+    CHECK(nodes.add({"native.demo.target", 2, "objective"}, error));
+    CHECK(!nodes.add({"native.demo.target", 2, "objective"}, error));
+    CHECK(!nodes.add({"native.demo.finish", 1, "complete"}, error));
+    CHECK(!nodes.add({"native..bad", 1, "objective"}, error));
+    CHECK(!nodes.add({"native.demo.invalid", 0, "objective"}, error));
+    std::string source, plainFingerprint, extensionFingerprint;
+    CHECK(project::encodeQuestGraph(extended, source, error));
+    project::QuestGraph roundTrip;
+    CHECK(project::decodeQuestGraph(source, roundTrip, error) && roundTrip.nodes[1].extension &&
+          roundTrip.nodes[1].extension->id == "native.demo.target" && roundTrip.nodes[1].extension->version == 2);
+    CHECK(project::questGraphFingerprint(graph, plainFingerprint, error));
+    CHECK(project::questGraphFingerprint(roundTrip, extensionFingerprint, error) && extensionFingerprint != plainFingerprint);
+    auto wrong = roundTrip;
+    wrong.nodes[1].extension->version = 1;
+    CHECK(!project::validateQuestExtensions(wrong, nodes, error));
+    CHECK(project::questGraphFingerprint(wrong, source, error) && source != extensionFingerprint);
+    CHECK(!player.configure({{graph.id, extended}}, manifest, error) && player.runtime().find(second));
+    CHECK(player.configure({{graph.id, extended}}, manifest, error, nodes));
+    CHECK(player.start(graph.id, {}, first, error) && player.start(graph.id, {}, second, error));
+    int calls = 0;
+    bool ready = false, failSecond = false;
+    const runtime::QuestHost::ObjectiveProbe probe = [&](const auto& instance, const auto& node, auto& result, std::string&) {
+        ++calls;
+        CHECK(node.extension && node.extension->id == "native.demo.target" && instance.activation == 1);
+        if (failSecond && instance.id == second) throw std::runtime_error("probe failed");
+        if (ready) result = instance.id == first;
+        return true;
+    };
+    CHECK(player.fixedTick(true, error, probe) && calls == 0); // enters objective
+    CHECK(player.fixedTick(false, error, probe) && calls == 0);
+    CHECK(player.fixedTick(true, error, probe) && calls == 2); // still waiting
+    const auto checkpoint = fuhglgraphics::io::writeJson(player.runtime().snapshot());
+    ready = failSecond = true;
+    CHECK(!player.fixedTick(true, error, probe) && error.find("probe failed") != std::string::npos);
+    CHECK(fuhglgraphics::io::writeJson(player.runtime().snapshot()) == checkpoint);
+    failSecond = false;
+    CHECK(player.queueObjective({first, "target", 1, false}, error)); // explicit input wins
+    const auto callsBefore = calls;
+    CHECK(player.fixedTick(true, error, probe) && calls == callsBefore + 1);
+    CHECK(player.runtime().find(first)->status == runtime::QuestStatus::Failed &&
+          player.runtime().find(second)->status == runtime::QuestStatus::Failed);
+    CHECK(player.start(graph.id, {}, first, error) && player.fixedTick(true, error, probe));
+    const auto* activeNode = player.runtime().activeNode(first);
+    CHECK(activeNode && activeNode->extension && activeNode->extension->version == 2);
+    CHECK(player.fixedTick(true, error, [&](const auto&, const auto&, auto& result, std::string&) {
+        result = true; return true;
+    }) && player.runtime().find(first)->status == runtime::QuestStatus::Completed);
     return failures ? 1 : 0;
 }

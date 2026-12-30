@@ -167,6 +167,28 @@ int main() {
     CHECK(!project::loadQuestCatalog(folder.path, manifest, catalog, error));
     manifest.assets.push_back({"crate", "crate.json", {}, {}, {}});
     CHECK(project::loadQuestCatalog(folder.path, manifest, catalog, error));
+    // File loading resolves native requirements; a context-free codec alone
+    // must not authorize native execution or replace a valid loaded catalog.
+    const std::string nativeSource = R"({"formatVersion":1,"id":"delivery","revision":2,
+"nodes":[{"id":"begin","kind":"start"},{"id":"wait","kind":"wait-ticks","ticks":1,"extension":{"id":"native.demo.delay","version":1}},{"id":"finish","kind":"complete"}],
+"edges":[{"id":"a","from":{"node":"begin","port":"next"},"to":{"node":"wait","port":"in"}},
+{"id":"b","from":{"node":"wait","port":"next"},"to":{"node":"finish","port":"in"}}]})";
+    write(folder.path / "flow.QUEST.JSON", nativeSource);
+    CHECK(!project::loadQuestCatalog(folder.path, manifest, catalog, error) && catalog.count("delivery") == 1);
+    project::QuestNodeRegistry wrongKind;
+    CHECK(wrongKind.add({"native.demo.delay", 1, "objective"}, error));
+    CHECK(!project::loadQuestCatalog(folder.path, manifest, catalog, error, wrongKind));
+    project::QuestNodeRegistry selected;
+    CHECK(selected.add({"native.demo.delay", 1, "wait-ticks"}, error));
+    CHECK(project::loadQuestCatalog(folder.path, manifest, catalog, error, selected) &&
+          catalog.at("delivery").nodes[1].extension->id == "native.demo.delay");
+    auto malformed = nativeSource;
+    malformed.replace(malformed.find("\"version\":1"), std::string("\"version\":1").size(), "\"version\":1.5");
+    project::QuestGraph nativeGraph;
+    CHECK(!project::decodeQuestGraph(malformed, nativeGraph, error));
+    malformed = nativeSource;
+    malformed.replace(malformed.find("\"version\":1"), std::string("\"version\":1").size(), "\"version\":1,\"extra\":true");
+    CHECK(!project::decodeQuestGraph(malformed, nativeGraph, error));
     manifest.assets.clear();
     CHECK(project::loadQuestCatalog(folder.path, manifest, catalog, error) && catalog.empty());
     return failures == 0 ? 0 : 1;

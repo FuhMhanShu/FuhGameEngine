@@ -206,7 +206,7 @@ keine Quest-Ticks. Beim Laden wird keine Quest implizit gestartet.
 - Player-Diagnose: `fuhgame_player PROJECT --quest ID --once --ticks 60`
   startet genau eine Quest mit leeren Bindings (nur Graphen ohne zwingende
   Parameter) und meldet Tick und Instanzzahl. Ein Neustart startet sie neu.
-  Noch kein Dialog, kein automatisch aus ECS/Legacy-Regeln erzeugtes Signal.
+  Noch kein Dialog und kein allgemeiner Event- oder Action-Bus (QE-05/06).
 - Bis QE-10 werden Speichern und Laden in Quest-Projekten ausdrücklich
   abgelehnt, auch bei leerer Instanzliste. Ein Core-Snapshot ist noch
   kein vollständiger Spielstand. Bestehende Legacy-Saves ohne Quests
@@ -214,13 +214,62 @@ keine Quest-Ticks. Beim Laden wird keine Quest implizit gestartet.
 
 Der Integrationstest verwendet eine zusätzliche, nur in der privaten
 Testkopie von Castle Quest registrierte Objective-Quest und durchläuft
-den Levelwechsel. Native Descriptor-/Registry-Anbindung und Legacy-
-Event-Adapter folgen in QE-02C.2; Browser- und Referenzspiel-Abnahmen
-bleiben offen.
+den Levelwechsel. Browser- und Referenzspiel-Abnahmen bleiben offen.
+
+## Native Flow-Deskriptoren und Objective-Reader (QE-02C.2)
+
+Ein native Spielmodul erweitert den Knotenkatalog über
+`NativeModule::questNodes`, ohne eigene Interpreterlogik einzuführen.
+Der `QuestNodeRegistry` ist eine lokale, transaktional zusammengesetzte
+Wertstruktur der im Manifest ausgewählten Module (max. 256 Einträge).
+Jede ID gehört zum Präfix der Modul-ID; doppelte, unbekannte oder
+nicht kompatible Deskriptoren werden abgelehnt. Versionen sind positive
+Ganzzahlen. In diesem Slice können `objective`, `branch` und
+`wait-ticks` spezialisiert werden, ihre Ports und Felder bleiben gleich.
+
+Beispiel für einen authored Objective-Knoten:
+
+```json
+{"id":"collect","kind":"objective","extension":{"id":"native.example.has-key","version":1}}
+```
+
+Der optionale extension-Block wird im JSON-Roundtrip erhalten. Das
+Graphformat bleibt v1; ältere Loader lehnen das neue Feld ab.
+Kontextfreies Decode/Encode prüft Struktur, Portvertrag und Referenzform;
+`loadQuestCatalog`, `loadGameProject` und `QuestRuntime::configure`
+prüfen zusätzlich Auswahl, ID, Version und Kind. Ein fehlender
+Deskriptor ist kein Fallback auf sein Built-in. Der Fingerprint enthält
+die Extension-IDs/-Versionen in einem separaten, sortierten Abschnitt;
+Graphen ohne Extensions behalten ihren bisherigen Fingerprint.
+Native Module werden nach wie vor statisch verlinkt; kein Code und
+kein ausführbarer Pfad aus einem Asset.
+
+Optionale `NativeModule::questObjectiveReaders` liefern für einen
+registrierten Objective-Knoten `nullopt` (weiter warten), `true`
+(Erfolg) oder `false` (Fehlerpfad). Der gemeinsame
+`nativeQuestObjectiveProbe` liest im Player und in PlaySession nur den
+bestehenden ECS-Zustand, Regelwerte und Inventar, ohne einen zweiten
+World-State anzulegen. Reader erhalten außerdem Instanz-ID, Aktivierung,
+Node, Parameter und Lokale als schreibgeschützte Daten.
+Sie dürfen keine Referenzen behalten, Zufalls-/Echtzeitquellen nutzen,
+Zustand ändern oder den Host erneut aufrufen. Explizite Signale haben
+Vorrang. Ohne Reader bleibt ein Objective wie bisher extern wartend.
+Maximal ein Probe-Aufruf je wartender erweiterter Objective-Instanz pro
+gültigem Tick, in aufsteigender Instanz-ID (max. 128); keine Probe bei
+Pause, Levelwechsel oder Spielende. Neu betretene Ziele werden frühestens
+im folgenden Tick gelesen. Exceptions führen zum Host-Fehler, der
+Quest-Tick und alle neuen Probe-Ergebnisse werden nicht veröffentlicht.
+Der bestehende Step bleibt der einzige Interpreter.
+
+Ein vollständiger Query-Provider, typisierte Events, Actions,
+automatischer Queststart aus Regeln, Dialoge und Schreibkonsequenzen
+folgen QE-03 bis QE-09. Native-Stock-Export bleibt wie bisher nicht
+unterstützt; Browser-Abnahme folgt dem Web-Strang.
+SDK-Beispiel: [Native Module](native-modules.md#quest-knoten-qe-02c2).
 
 ## Nachweis
 
-`ctest --test-dir build -C Release -R 'project_quest_graph|gameplay_quest_runtime|gameplay_quest_host|project_manifest|gameplay_world' --output-on-failure`
+`ctest --test-dir build -C Release -R 'project_quest_graph|gameplay_quest_runtime|gameplay_quest_host|project_native_modules|project_manifest|gameplay_world' --output-on-failure`
 
 `project_quest_graph` deckt Roundtrip, Versionen, doppelte IDs/Member,
 fehlende Verbindungen/Ports, Typ-/Limitfehler, Referenzen, getrennte
@@ -230,7 +279,7 @@ für Projekte ohne Quests. `gameplay_quest_runtime` prüft Verzweigung,
 Wait, Zielsignal, Abbruch, veraltete Eingaben, Mehrinstanz, Schrittbudget/
 Fairness, Trace-Replay und Snapshot-Roundtrip mit Definitionsprüfung und
 64-Bit-Zählern. `installed_quest_runtime` ist der unabhängige SDK-Consumer.
-`gameplay_quest_host` prüft Host-Parität, übersprungene Ticks, Signalvalidierung und Run-Reset; `gameplay_world` prüft zusätzlich die PlaySession-Integration. Player-Gesamtabnahme, Save-Datei- und GUI-Tests folgen in QE-02C/D/QE-10. Keine neue Abhängigkeit; JSON, sichere Datei-Auflösung
+`gameplay_quest_host` prüft Host-Parität, übersprungene Ticks, Signalvalidierung, Deskriptor-Fingerprint, Probe-Fehler/Signalvorrang und Run-Reset; `project_native_modules` prüft Auswahl, Namespace, Version, Kollision, Reader-Fehler und transaktionale Aktivierung; `gameplay_world` prüft zusätzlich die PlaySession-Integration. Player-Gesamtabnahme, Save-Datei- und GUI-Tests folgen in QE-02C/D/QE-10. Keine neue Abhängigkeit; JSON, sichere Datei-Auflösung
 und CTest wie bisher.
 
 [Architektur](../adr/008-quest-graph-core.md) · [Roadmap](../roadmap.md#qe)

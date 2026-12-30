@@ -302,3 +302,34 @@ module.loading = [folder](const project::LoadingLevel& level) {
 - **Balken:** sechs Schritte, gewichtet nach gemessener Dauer (`runtime::LoadingProgress`). Er läuft nie zurück.
 - **Schneller wechseln:** Modelle des Projekts und die Bilder des HUD bleiben zwischen den Leveln auf der Grafikkarte. Nur Modelle, die ein System in einem Level selbst anlegt, entstehen neu.
 - **Prüfen:** `--once` schreibt die Dauer jedes Schritts (`Loading adorf: world 910 ms …`), `--loading-shot BILD.ppm` nimmt den Ladebildschirm auf.
+
+
+## Quest-Knoten (QE-02C.2)
+
+Ein Modul kann eigene, versionierte Spezialisierungen der bestehenden
+Flow-Knoten registrieren. Die IDs sind im Namespace des Moduls; das
+Projekt muss das Modul wie gewohnt im Manifest auswählen.
+
+```cpp
+module.id = "native.example";
+module.questNodes.push_back({"native.example.has-key", 1, "objective"});
+module.questObjectiveReaders["native.example.has-key"] =
+    [](const project::NativeQuestObjectiveContext& context) -> std::optional<bool> {
+        // Read-only existing rule state / inventory / ECS, no new state store.
+        if (context.ruleValue("game.health").value_or(0) > 0 &&
+            context.itemCount("key") >= 1)
+            return true;
+        return std::nullopt;
+    };
+```
+
+Der Questgraph nutzt `"kind":"objective"` und
+`"extension":{"id":"native.example.has-key","version":1}`.
+Der Reader läuft nur bei einer wartenden Instanz im gültigen Fixed-Tick,
+nach der bestehenden Gameplay-Simulation. Das Ergebnis wird als
+aktivierungsgebundenes Objective-Signal verarbeitet; Reader ändern
+keine Spielwerte oder Komponenten und behalten keine Kontextreferenzen.
+Spezialisierte Branch-/Wait-Knoten behalten ihre Built-in-Ausführung.
+Die Auswahl aus `NativeModuleCatalog::questNodes` liefert den
+Knotenkatalog für künftiges Authoring und strikte Prüfung.
+[Format, Lebenszeit und Grenzen](quest-graph.md#native-flow-deskriptoren-und-objective-reader-qe-02c2).
