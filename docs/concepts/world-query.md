@@ -32,7 +32,7 @@ Eine AssetId ist nur bei vorhandenem Manifest-ID-Katalog und
 erfolgreicher Auflösung gültig. Keine implizite Typumwandlung.
 `describe()`/`descriptors()` liefern stabile Metadaten ohne
 Provider-Aufruf; die Reihenfolge ist lexikografisch nach Schlüssel.
-Maximal 257 Deskriptoren je Registry, doppelte Schlüssel werden
+Maximal 261 Deskriptoren je Registry, doppelte Schlüssel werden
 abgewiesen; gleich benannte Queries in anderen Scopes sind unabhängig.
 
 | Ergebnis | Bedeutung |
@@ -172,7 +172,7 @@ Der Descriptor-Namespace muss **exakt der eigenen Modul-ID** entsprechen,
 nicht nur deren Präfix. Ein Query-Schlüssel besteht aus Namespace,
 Query-ID und Scope-Typ; doppelte Schlüssel, ungültige Beschreibungen,
 leere Reader oder eine Überschreitung der 248 Native-Deskriptoren
-(9 Plätze für Built-ins reserviert seit B.2b) werden atomar abgelehnt.
+(13 Plätze für Built-ins reserviert seit B.2b.2) werden atomar abgelehnt.
 `NativeModuleCatalog::worldQueryDescriptors` liefert die Metadaten
 der vom Manifest ausgewählten Module ohne Reader-Aufruf. Die Aktivierung
 kopiert die Reader in den isolierten NativeModuleRun; Fehler belassen
@@ -289,18 +289,82 @@ Eindeutigkeit nur unter gleichzeitig vorhandenen NPCs; er ist daher
 darf weder einen Request-Handle noch diesen Namen als dynamische
 Quest-Identität ausgeben.
 
-B.2b.1 schafft die Schnittstelle für wirklich modul-eigene ECS-Entitäten;
-der nächste Teilschritt B.2b.2 muss die vorhandene Host-Spawn-/Despawn-
-Verwaltung um einen stabilen, generationengeprüften Owner-Vertrag
-ergänzen und anschließend die tatsächliche Referenzspiel-Abnahme
-mit Spawn, Despawn, erneuter Namensvergabe, Levelwechsel und später
-Save/Restore durchführen. Kein spielbezogener Code in der Engine.
-Die Spielquellen wurden für diese Bestandsprüfung gelesen, nicht geändert.
+B.2b.1 schafft die Schnittstelle für modul-eigene ECS-Entitäten.
+B.2b.2 ergänzt den tatsächlichen Host-Owner `NpcAgents` unten.
+Die konkrete Abnahme im Spielrepo und Save/Restore bleiben offen.
+
+## QE-03B.2b.2: host-eigene NPC-Inkarnationen
+
+Player und PlaySession benutzen dieselbe `NpcAgents::add`-Methode,
+auch bei `SpawnRequest`. NPCs sind Navigationsobjekte, keine ECS-
+Entitäten; deshalb bleibt `DynamicEntity` unverändert und der
+Host erhält den separaten Scope `SpawnedNpc`. Kein Spielcode in der
+Engine, keine Änderung an den bestehenden Spawn-/Kampf-Requests.
+
+`NpcSpawnEpochs` gehört zum Run bzw. zur PlaySession und vergibt
+bei jedem Levelaufbau eine neue Epoche, auch bei erneutem Betreten
+desselben Levels. Jeder erfolgreiche Spawn verbraucht eine serielle
+Nummer; `NpcSpawnIdentity` bildet daraus einen kanonischen Dezimalstring
+`epoch-serial` (zwei exakte 64-bit-Werte, ohne JSON-Zahlkonvertierung).
+Fehlgeschlagene Spawns verbrauchen keine Seriennummer. Keine
+Wiederverwendung, kein Wraparound, keine zufälligen IDs. Authored
+NPCs haben keine Spawn-Identität. SDK-Hosts müssen bei wechselnden
+NpcAgents dieselbe Epochquelle übergeben. Ein Standalone-Owner
+hat eine lokale Epochquelle für seine eigenen Builds.
+
+Die aktuelle Epoche und die Obergrenze vergebener Seriennummern
+genügen, um im aktuellen Level entfernte Ziele von nie vergebenen
+zu unterscheiden. Es gibt keine wachsende Tombstone-Liste;
+die vorhandene begrenzte Agent-Tabelle liefert die Live-Daten.
+Eine frühere Epoche in einem neu materialisierten Level ergibt
+Unknown (kein Nachweis über die alte Inkarnation möglich); ein
+bekannter inaktiver Level oder ein entladener Query-View Unloaded.
+Destroyed bedeutet hier eine nachweislich in der aktuellen
+Materialisierung ausgegebene, inzwischen entfernte Inkarnation;
+Kampf-Niederlage wird separat gelesen und ist nicht identisch mit
+Entfernung. Das gilt auch für wiederverwendete Namen und Slots.
+
+| Query | Scope | Subject | Typ |
+| --- | --- | --- | --- |
+| npc.incarnation | Level | gegenwärtiger Spawn-Name | String |
+| npc.exists | SpawnedNpc | self | Boolean |
+| npc.defeated | SpawnedNpc | self | Boolean |
+| npc.health | SpawnedNpc | self | Number |
+
+Die erste Query dient nur der einmaligen Entdeckung. Die Quest
+bewahrt anschließend die zurückgegebene ID, nicht den Spawn-Namen.
+
+```cpp
+using namespace fuhgame::project;
+const auto found = context.fact({"npc", "incarnation",
+    {FactScopeKind::Level, "town", {}, {}}, "guard-1"});
+if (found.status == FactStatus::Value) {
+    // ID im Quest-Binding halten; danach nicht erneut per Name auflösen.
+    const auto hp = context.fact({"npc", "health",
+        {FactScopeKind::SpawnedNpc, found.value.str, "town", {}}, "self"});
+    (void)hp;
+}
+```
+
+Der SpawnedNpc-Scope verlangt Inkarnations-ID und Level-ID, kein
+Placement und keinen Modul-Owner. Er ist für Host-Queries reserviert.
+Ohne übergebenen NPC-Owner liefert die Abfrage Unavailable. Die
+vier zusätzlichen Built-ins erhöhen die Registry-Grenze auf 261,
+die Native-Kapazität bleibt 248. Die bestehende read-only Host-Brücke
+fragt direkt den aktuellen NPC-Owner ab; keine neue Datenbank.
+IDs sind **run-lokal**, nicht über gespeicherte Spiele hinweg stabil.
+QE-10 muss Epochquelle, Zuordnung und Quest-Referenzen gemeinsam
+persistieren; Quest-Speicherung ist aktuell ausdrücklich gesperrt.
+
+Referenz: `FuhTowerDefense/waves.hpp` erzeugt seine Gegner über
+`SpawnRequest`; mit dieser Engine-Version erhalten sie automatisch
+Host-IDs. Ein konkretes Quest-Beispiel und CI-Abnahme im Spielrepo
+folgen nach Übernahme der Engine-Version. Die Spielquellen wurden
+nicht geändert.
 
 ## Weitere Lieferungen
 
-- **QE-03B.2b.2:** Host-eigene Spawn-Identitäten und konkrete Referenzspiel-Abnahme.
-  Kein Schreibzugriff auf fremde Owner.
+- **QE-03B.2b.3:** Referenzspiel-Abnahme mit konkretem Quest-Beispiel nach Engine-Update.
 - **QE-03C:** begrenzte Beobachtung konkreter Query-Abhängigkeiten
   und geordnete Änderungsnotifikation nach Fixed-Tick-Owner-Updates,
   narrative Fakten als eigener Eigentümer mit Save-Vertrag (QE-10).
@@ -309,7 +373,7 @@ Die Spielquellen wurden für diese Bestandsprüfung gelesen, nicht geändert.
 
 ## Tests
 
-`ctest --test-dir build -C Release -R 'gameplay_world_query|gameplay_entity_world_query|project_level|project_native_modules' --output-on-failure`
+`ctest --test-dir build -C Release -R 'gameplay_world_query|gameplay_entity_world_query|project_level|project_native_modules|runtime_npc_spawn|editor_module_scene' --output-on-failure`
 
 CTest verwendet die echte `GameLogic`, zwei unabhängige Provider,
 Asset-Kataloge, typ-/scope-/limitvalidierte Deskriptoren, den
@@ -331,3 +395,9 @@ Unloaded/Destroyed ohne Reader-Aufruf und ein native Objective über dieselbe
 lazy Host-Brücke. B.2b.1 prüft zusätzlich dynamische Owner-Auswahl, fehlende Resolver,
 malformierte Adressen, Status-/Exception-Vertrag, echte Indexwiederverwendung,
 Retirement und Root-Unload/Rematerialisierung. Desktop-Host-Build und Plattform-CI stehen aus.
+
+B.2b.2: `runtime_npc_spawn_identity` testet Epochen/Serien, kanonische IDs,
+Überlauf- und Alias-Schutz. `runtime_npc_spawn` prüft echten NPC-Owner,
+Quest-Bridge, Gesundheit/Niederlage/Despawn, Slot-/Namensrecycling und
+Level-Neumaterialisierung. `editor_module_scene` prüft die Identität
+nach echtem SpawnRequest und Despawn. Plattform-CI ausstehend.

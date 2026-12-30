@@ -1,4 +1,5 @@
 #include <fuhgame/runtime/native_world_query.hpp>
+#include <fuhgame/runtime/npc_agents.hpp>
 
 #include <memory>
 
@@ -7,7 +8,7 @@ namespace fuhgame::runtime {
 bool buildWorldQueries(const project::NativeModuleRun& modules, const entity::Registry& registry,
     const GameLogic& logic, const EntityFactResolver& resolver, const std::string& activeLevel,
     const std::set<std::string>& knownLevels, const project::Manifest& manifest,
-    WorldQueries& output, std::string& error) {
+    WorldQueries& output, std::string& error, const NpcAgents* npcs) {
     if (!resolver.matches(registry, activeLevel, knownLevels)) {
         error = "Entity resolver does not match the query materialization";
         return false;
@@ -37,6 +38,50 @@ bool buildWorldQueries(const project::NativeModuleRun& modules, const entity::Re
             value.boolean = true;
             return FactResult::known(std::move(value));
         }, error)) return false;
+    // NPC agents are host-owned navigation objects, not ECS entities.
+    // The discover-by-name query is only for obtaining an incarnation ID.
+    // Every subsequent query addresses that exact incarnation.
+    const auto levelStatus = [&registry, resolver, activeLevel, levels](const std::string& level) {
+        if (!levels->count(level)) return FactStatus::Unknown;
+        if (level != activeLevel || !resolver.matches(registry, activeLevel, *levels)) return FactStatus::Unloaded;
+        return FactStatus::Value;
+    };
+    if (!candidate.add({"npc", "incarnation", FactScopeKind::Level, project::QuestValueKind::String},
+        [npcs, levelStatus](const FactAddress& address) {
+            const auto status = levelStatus(address.scope.id);
+            if (status != FactStatus::Value) return FactResult::missing(status);
+            if (!npcs) return FactResult::missing(FactStatus::Unavailable);
+            auto identity = npcs->spawnIdentity(address.subject);
+            if (identity.empty()) return FactResult::missing();
+            fuhglgraphics::io::Json value;
+            value.type = fuhglgraphics::io::Json::Type::String;
+            value.str = std::move(identity);
+            return FactResult::known(std::move(value));
+        }, error)) return false;
+    const auto addNpc = [&](const std::string& query, project::QuestValueKind type) {
+        return candidate.add({"npc", query, FactScopeKind::SpawnedNpc, type},
+            [npcs, levelStatus, query](const FactAddress& address) {
+                if (address.subject != "self") return FactResult::missing();
+                const auto status = levelStatus(address.scope.level);
+                if (status != FactStatus::Value) return FactResult::missing(status);
+                if (!npcs) return FactResult::missing(FactStatus::Unavailable);
+                bool known = false;
+                const auto* agent = npcs->spawnedAgent(address.scope.id, known);
+                if (!agent) return FactResult::missing(known ? FactStatus::Destroyed : FactStatus::Unknown);
+                fuhglgraphics::io::Json value;
+                if (query == "health") {
+                    value.type = fuhglgraphics::io::Json::Type::Number;
+                    value.number = agent->health;
+                } else {
+                    value.type = fuhglgraphics::io::Json::Type::Bool;
+                    value.boolean = query == "exists" || agent->defeated;
+                }
+                return FactResult::known(std::move(value));
+            }, error);
+    };
+    if (!addNpc("exists", project::QuestValueKind::Boolean) ||
+        !addNpc("defeated", project::QuestValueKind::Boolean) ||
+        !addNpc("health", project::QuestValueKind::Number)) return false;
     for (const auto& query : modules.worldQueries()) {
         if (query.descriptor.scope == FactScopeKind::Entity) {
             if (!resolver.add(candidate, query.descriptor,

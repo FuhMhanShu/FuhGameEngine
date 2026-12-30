@@ -424,3 +424,18 @@ Prüfbedarf QE-03B.2b.1 (30.12.2026): Erweiterung vorhandener Registry-/Strategy
 Adapter-Muster, Generationen und NativeState; eigenständige Routineintegration,
 keine neue Technik, Fremdcode, Assets oder Abhängigkeiten. Keine gesonderte
 Patentrecherche oder kommerzielle Freigabe.
+
+
+QE-03B.2b.2: `NpcSpawnEpochs`/`NpcSpawnIdentity`, Inkarnationsserien an
+`NpcAgents::add`, gemeinsamer run-lokaler Epochenbesitz in Player und
+PlaySession, vier NPC-Queries (261 Provider, weiterhin 248 native).
+`runtime_npc_spawn_identity` lokal C++17/Werror erfolgreich. `runtime_npc_spawn`
+und `editor_module_scene` erweitern echte Spawn-/Despawn- und Query-Tests.
+Lokale C++17-Syntaxprüfung der NPC-/Provider-/Integrationstest-Quellen mit
+gepinnten Headern erfolgreich (bestehende SpawnRequest-Aggregatwarnungen
+beim Test nicht als Fehler behandelt); Integrationstest-Ausführung und
+Plattform-CI ausstehend. Keine Persistenz über Save/Reload; QE-10 offen.
+Referenzspiel-Integration nach Engine-Update B.2b.3, keine Spielrepo-Änderung.
+Prüfbedarf (30.12.2026): Standard-Monotoniezähler, bestehender read-only
+Registry/Adapter und NPC-Owner; Routineintegration ohne neue Technik,
+Fremdcode, Assets oder Abhängigkeiten, keine kommerzielle Freigabe.

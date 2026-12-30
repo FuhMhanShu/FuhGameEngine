@@ -713,6 +713,7 @@ bool NavGrid::followField(Vec3 from, const Field& field, std::vector<Vec3>& path
 // ------------------------------------------------------------- NpcAgents
 
 void NpcAgents::clear() {
+    spawnIdentity_.clear();
     agents_.clear();
     fields_.clear();
     grid_.clear();
@@ -763,8 +764,9 @@ bool NpcAgents::routePath(Vec3 from, const std::vector<Vec3>& route, std::vector
 }
 
 bool NpcAgents::build(const std::vector<project::PlacedNpc>& npcs, const physics::CollisionWorld& collision,
-                      std::string& error, const std::vector<Vec3>& reserved, bool centred, bool land, NavGrid* ready) {
+                      std::string& error, const std::vector<Vec3>& reserved, bool centred, bool land, NavGrid* ready, NpcSpawnEpochs* epochs) {
     clear();
+    if (!spawnIdentity_.begin(epochs ? *epochs : localSpawnEpochs_)) return fail(error, "NPC spawn identity epochs exhausted");
     if (npcs.empty() && reserved.empty() && !land) { error.clear(); return true; }
     Vec2 low{1e30f, 1e30f}, high{-1e30f, -1e30f};
     float radius = 0.2f, height = 0.5f;
@@ -934,6 +936,7 @@ bool NpcAgents::add(const project::PlacedNpc& placed, std::size_t& index, std::s
     int x, z;
     if (!grid_.nearestWalkable(placed.origin, 4, x, z))
         return fail(error, "No walkable ground to spawn " + placed.placement);
+    if (!spawnIdentity_.canIssue()) return fail(error, "NPC spawn identities exhausted");
     index = 0;
     for (; index < agents_.size(); ++index) {
         const auto& old = agents_[index];
@@ -953,9 +956,26 @@ bool NpcAgents::add(const project::PlacedNpc& placed, std::size_t& index, std::s
     agent.yaw = placed.yaw;
     agent.mode = placed.npc.behavior == "patrol" ? NpcMode::Patrol : NpcMode::Idle;
     agent.route = std::move(route);
+    agent.spawnSerial = spawnIdentity_.issue();
     agents_[index] = std::move(agent);
     error.clear();
     return true;
+}
+
+std::string NpcAgents::spawnIdentity(const std::string& name) const {
+    for (const auto& agent : agents_)
+        if (!agent.removed && agent.placement == name && agent.spawnSerial)
+            return spawnIdentity_.id(agent.spawnSerial);
+    return {};
+}
+
+const NpcAgents::Agent* NpcAgents::spawnedAgent(const std::string& identity, bool& known) const noexcept {
+    const auto serial = spawnIdentity_.serial(identity);
+    known = serial != 0;
+    if (known)
+        for (const auto& agent : agents_)
+            if (!agent.removed && agent.spawnSerial == serial) return &agent;
+    return nullptr;
 }
 
 bool NpcAgents::remove(const std::string& placement) {

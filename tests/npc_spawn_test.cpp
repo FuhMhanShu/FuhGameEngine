@@ -2,6 +2,7 @@
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgame/runtime/npc_agents.hpp>
 #include <fuhgame/runtime/spawn.hpp>
+#include <fuhgame/runtime/quest_native_adapter.hpp>
 #include <fuhgame/physics/collision_world.hpp>
 
 #include <algorithm>
@@ -43,6 +44,59 @@ int main() {
         check(npcs.add(placed, second, error) && npcs.remove(placed.placement), "spawn and remove again");
     }
     check(npcs.count() == 1, "freed slot is reused");
+
+    // QE-03B.2b.2: real host owner, not an ECS surrogate. The same
+    // quest bridge is used by Player and PlaySession after spawn processing.
+    {
+        runtime::NpcSpawnEpochs epochs;
+        runtime::NpcAgents firstLevel, secondLevel;
+        check(firstLevel.build({}, collision, error, {{0.f, 0.f, 0.f}}, false, false, nullptr, &epochs), "first identity materialization");
+        project::PlacedNpc npc;
+        npc.placement = "reused-name";
+        std::size_t slot = 0;
+        check(firstLevel.add(npc, slot, error), "spawn target");
+        firstLevel.setHealth(slot, 10.f);
+        entity::Registry queryRegistry;
+        project::LevelInstance queryLevel;
+        queryLevel.root = queryRegistry.create();
+        project::NativeModuleRun modules;
+        runtime::GameLogic logic; logic.build({});
+        project::Manifest manifest;
+        const std::set<std::string> levels{"town", "forest"};
+        using project::FactAddress;
+        using project::FactScopeKind;
+        using project::FactStatus;
+        const auto read = runtime::nativeWorldFactReader(modules, queryRegistry, logic, queryLevel, "town", levels, manifest, &firstLevel);
+        const FactAddress discover{"npc", "incarnation", {FactScopeKind::Level, "town", {}, {}}, npc.placement};
+        const auto discovery = read(discover);
+        check(discovery.status == FactStatus::Value && !discovery.value.str.empty(), "discover runtime incarnation");
+        FactAddress target{"npc", "exists", {FactScopeKind::SpawnedNpc, discovery.value.str, "town", {}}, "self"};
+        check(read(target).status == FactStatus::Value && read(target).value.boolean, "live target");
+        auto health = target; health.query = "health";
+        auto defeated = target; defeated.query = "defeated";
+        check(read(health).value.number == 10.0 && !read(defeated).value.boolean, "read actual host state");
+        check(firstLevel.damage(npc.placement, 10.f), "defeat target");
+        check(read(defeated).status == FactStatus::Value && read(defeated).value.boolean, "defeat before removal");
+        check(firstLevel.remove(npc.placement), "retire target");
+        check(read(target).status == FactStatus::Destroyed && read(discover).status == FactStatus::Unknown, "retired not discoverable");
+        std::size_t replacement = 9;
+        check(firstLevel.add(npc, replacement, error) && replacement == slot, "reuse the same name and slot");
+        check(read(discover).value.str != discovery.value.str && read(target).status == FactStatus::Destroyed, "old incarnation never aliases replacement");
+        auto wrong = target; wrong.scope.level = "forest";
+        check(read(wrong).status == FactStatus::Unloaded, "inactive known level");
+        wrong.scope.level = "missing";
+        check(read(wrong).status == FactStatus::Unknown, "unknown level");
+        wrong = target; wrong.scope.owner = "native.fake";
+        check(read(wrong).status == FactStatus::InvalidAddress, "host NPC cannot claim native owner");
+        check(secondLevel.build({}, collision, error, {{0.f, 0.f, 0.f}}, false, false, nullptr, &epochs), "new materialization");
+        check(secondLevel.add(npc, replacement, error), "respawn in new materialization");
+        check(secondLevel.spawnIdentity(npc.placement) != discovery.value.str, "fresh epoch across level builds");
+        check(queryRegistry.destroy(queryLevel.root), "unload old materialization");
+        queryLevel.root = queryRegistry.create();
+        check(read(target).status == FactStatus::Unloaded, "retired bridge never reads new materialization");
+        const auto nextRead = runtime::nativeWorldFactReader(modules, queryRegistry, logic, queryLevel, "town", levels, manifest, &secondLevel);
+        check(nextRead(target).status == FactStatus::Unknown && nextRead(discover).status == FactStatus::Value, "same-level revisit cannot alias old identity");
+    }
 
     // TD-04: a route ends in exactly one arrival.
     placed.placement = "runner";

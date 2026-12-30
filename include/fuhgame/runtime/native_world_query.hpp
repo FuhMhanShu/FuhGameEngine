@@ -9,13 +9,15 @@
 
 namespace fuhgame::runtime {
 
+class NpcAgents;
+
 /// Atomic, level-local composition of legacy, ECS and manifest-selected
 /// native providers. No reads at registration. The resolver, registry and
 /// logic must represent the same materialization. Views borrow modules, registry and
-/// logic; dispose them before owner teardown. Output unchanged on failure.
+/// logic and optional NPC owner; dispose them before owner teardown. Output unchanged on failure.
 bool buildWorldQueries(const project::NativeModuleRun& modules, const entity::Registry& registry,
     const GameLogic& logic, const EntityFactResolver& resolver, const std::string& activeLevel,
     const std::set<std::string>& knownLevels, const project::Manifest& manifest,
-    WorldQueries& output, std::string& error);
+    WorldQueries& output, std::string& error, const NpcAgents* npcs = nullptr);
 
 } // namespace fuhgame::runtime

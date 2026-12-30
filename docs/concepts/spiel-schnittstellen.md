@@ -168,5 +168,13 @@ modul-eigene Entitäten über `(Owner-Modul-ID, Level-ID, Inkarnations-ID)` auf.
 `FactScopeKind::DynamicEntity` und die getrennte `ecs.exists`-Query bewahren
 Status und Generation; keine wiederverwendbaren Spawn-Namen oder ECS-Handles
 als dauerhafte IDs. Der Owner hält seine Identität in vorhandenen Daten und
-`NativeState`. Host-eigene NPCs aus `SpawnRequest` sind ein eigener, noch offener
-Vertrag (B.2b.2). Details: [World Queries](world-query.md#qe-03b2b1-dynamische-modul-eigene-entitäten).
+`NativeState`. Host-eigene NPCs aus `SpawnRequest` erhalten seit B.2b.2 einen eigenen
+run-lokalen Identitätsvertrag. Details: [World Queries](world-query.md#qe-03b2b1-dynamische-modul-eigene-entitäten).
+
+
+QE-03B.2b.2: Host-NPCs in `NpcAgents` erhalten eine run-lokale Inkarnations-ID.
+`npc.incarnation` löst den gegenwärtigen Namen einmalig auf; `npc.exists`,
+`npc.defeated` und `npc.health` lesen anschließend die ID im Scope
+`SpawnedNpc`. Keine Wiederverwendung bei Slot-/Namensrecycling oder Levelwechsel.
+SDK-Hosts reichen eine gemeinsame `NpcSpawnEpochs`-Quelle für alle Level-Builds
+weiter; Quest-Persistenz folgt QE-10. [Vertrag](world-query.md#qe-03b2b2-host-eigene-npc-inkarnationen).
