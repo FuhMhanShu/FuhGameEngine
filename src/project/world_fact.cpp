@@ -7,7 +7,7 @@ bool validScopeKind(FactScopeKind kind) noexcept {
     switch (kind) {
     case FactScopeKind::Game: case FactScopeKind::Level: case FactScopeKind::Region:
     case FactScopeKind::Faction: case FactScopeKind::Quest: case FactScopeKind::Instance:
-    case FactScopeKind::Entity: return true;
+    case FactScopeKind::Entity: case FactScopeKind::DynamicEntity: return true;
     }
     return false;
 }
@@ -25,6 +25,10 @@ bool validFactAddress(const FactAddress& address) noexcept {
     const auto& scope = address.scope;
     if (!detail::validId(address.nameSpace) || !detail::validId(address.query) || !detail::validId(address.subject) ||
         !validScopeKind(scope.kind)) return false;
+    if (scope.kind == FactScopeKind::DynamicEntity)
+        return detail::validId(scope.id) && detail::validId(scope.level) && scope.placement.empty() &&
+               detail::validId(scope.owner) && scope.owner.size() > 7 && scope.owner.compare(0, 7, "native.") == 0;
+    if (!scope.owner.empty()) return false;
     if (scope.kind == FactScopeKind::Game)
         return scope.id.empty() && scope.level.empty() && scope.placement.empty();
     if (!detail::validId(scope.id)) return false;

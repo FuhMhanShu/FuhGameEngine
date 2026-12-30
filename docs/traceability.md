@@ -404,3 +404,23 @@ Prüfbedarf QE-03B.2a (30.12.2026): bekannte Registry-/Strategy-/Adapter-Muster,
 vorhandene Modulaktivierung und Wertprüfung; Routineintegration ohne neue
 technische Verfahren, Fremdcode, Assets oder Abhängigkeiten. Keine gesonderte
 Patentrecherche oder kommerzielle Freigabe.
+
+
+QE-03B.2a CI: PR #256 gemergt; Run 52773920335 Linux x64/ARM und Windows
+ erfolgreich, macOS abgebrochen (kein nachgewiesener Testfehler).
+
+QE-03B.2b.1: `FactScopeKind::DynamicEntity`, modul-eigene
+`NativeDynamicEntityResolver`-Strategy und dynamisches `ecs.exists` über
+bestehende Host-Brücke. `project_native_modules` prüft Auswahl, ungültige
+Adressen, Owner-Isolation, Exception-/Ergebnisvertrag, ECS-Indexwiederverwendung,
+Retirement und Root-Unload/Rematerialisierung. Local C++17-Headless-Test erfolgreich;
+vollständige Desktop-/Plattform-CI ausstehend. Die Native-Query-Kapazität
+bleibt 248 (9 Built-ins). Owner-Save/Restore- und Quest-Save-Nachweis offen.
+Referenzprüfung FuhTowerDefense (Vogtland-Spiel): `main.cpp`, `state.hpp`,
+`waves.hpp`, Engine `runtime/spawn.hpp`; host-eigene Spawn-IDs sind nur
+live-eindeutig, daher bleibt B.2b.2 inklusive konkreter Spielabnahme offen.
+
+Prüfbedarf QE-03B.2b.1 (30.12.2026): Erweiterung vorhandener Registry-/Strategy-/
+Adapter-Muster, Generationen und NativeState; eigenständige Routineintegration,
+keine neue Technik, Fremdcode, Assets oder Abhängigkeiten. Keine gesonderte
+Patentrecherche oder kommerzielle Freigabe.

@@ -366,6 +366,93 @@ int main() {
     CHECK(probeNextTick(questInstance, objective, answer, error) && answer == false);
     manifest.modules = {"inventory"};
     CHECK(catalog.activate(manifest, diagnosticSchemas, run, error) && run.worldQueries().empty());
+    // QE-03B.2b: the module's incarnation ID is not a reusable ECS index
+    // or an authored placement. The host resolves only the selected owner.
+    NativeModule dynamic;
+    dynamic.id = "native.dynamic";
+    unsigned resolutions = 0, dynamicReads = 0;
+    std::map<std::string, entity::Entity> incarnations;
+    std::set<std::string> retired;
+    dynamic.worldQueries.push_back({{dynamic.id, "count", FactScopeKind::DynamicEntity, QuestValueKind::Integer},
+        [&](const NativeFactContext& input) {
+            ++dynamicReads;
+            const auto* value = input.registry.get<Counter>(*input.entityHandle);
+            if (!value) return FactResult::missing();
+            Json result = json("0"); result.number = value->value;
+            return FactResult::known(result);
+        }});
+    CHECK(!catalog.add(dynamic, error)); // descriptor alone cannot claim dynamic entities
+    dynamic.dynamicEntityResolver = [&](const entity::Registry&, const FactScope& scope) -> NativeDynamicEntityResolution {
+        ++resolutions;
+        if (scope.id == "throws") throw std::runtime_error("owner failed");
+        if (scope.id == "malformed") return {FactStatus::Value, std::nullopt};
+        if (scope.id == "sentinel") return {FactStatus::Value, entity::Entity{}};
+        if (scope.id == "blocked") return {FactStatus::Unavailable, std::nullopt};
+        if (retired.count(scope.id)) return {FactStatus::Destroyed, std::nullopt};
+        const auto found = incarnations.find(scope.id);
+        return found == incarnations.end() ? NativeDynamicEntityResolution{} :
+            NativeDynamicEntityResolution{FactStatus::Value, found->second};
+    };
+    CHECK(catalog.add(dynamic, error));
+    NativeModule otherOwner;
+    otherOwner.id = "native.other-owner";
+    otherOwner.dynamicEntityResolver = [](const entity::Registry&, const FactScope&) -> NativeDynamicEntityResolution {
+        throw std::runtime_error("wrong owner called");
+    };
+    CHECK(catalog.add(otherOwner, error));
+    NativeModuleRun dynamicRun;
+    manifest.modules = {dynamic.id};
+    CHECK(catalog.activate(manifest, diagnosticSchemas, dynamicRun, error) && resolutions == 0);
+    const auto spawned = factRegistry.create();
+    CHECK(factRegistry.emplace<Counter>(spawned, Counter{7}));
+    incarnations["spawn-1"] = spawned;
+    const auto dynamicRead = runtime::nativeWorldFactReader(dynamicRun, factRegistry, factLogic, factLevel,
+        activeLevel, knownLevels, manifest);
+    FactAddress dynamicFact{dynamic.id, "count", {FactScopeKind::DynamicEntity, "spawn-1", "town", {}, dynamic.id}, "current"};
+    FactAddress presence{"ecs", "exists", dynamicFact.scope, "self"};
+    CHECK(dynamicRead(dynamicFact).value.number == 7 && resolutions == 1 && dynamicReads == 1);
+    CHECK(dynamicRead(presence).value.boolean);
+    auto wrong = dynamicFact; wrong.scope.owner = otherOwner.id;
+    CHECK(dynamicRead(wrong).status == FactStatus::Unknown);
+    wrong = presence; wrong.scope.owner = otherOwner.id;
+    CHECK(dynamicRead(wrong).status == FactStatus::Unknown); // registered, but not selected
+    wrong = presence; wrong.scope.owner.clear();
+    CHECK(dynamicRead(wrong).status == FactStatus::InvalidAddress);
+    wrong = presence; wrong.scope.placement = "gate";
+    CHECK(dynamicRead(wrong).status == FactStatus::InvalidAddress);
+    wrong = presence; wrong.scope.level = "forest";
+    CHECK(dynamicRead(wrong).status == FactStatus::Unloaded);
+    wrong.scope.level = "missing";
+    CHECK(dynamicRead(wrong).status == FactStatus::Unknown);
+    CHECK(resolutions == 2 && dynamicReads == 1);
+    wrong = presence; wrong.scope.id = "never-seen";
+    CHECK(dynamicRead(wrong).status == FactStatus::Unknown);
+    wrong.scope.id = "blocked";
+    CHECK(dynamicRead(wrong).status == FactStatus::Unavailable);
+    for (const auto* invalidId : {"throws", "malformed", "sentinel"}) {
+        wrong.scope.id = invalidId;
+        CHECK(dynamicRead(wrong).status == FactStatus::ProviderError);
+    }
+    CHECK(factRegistry.destroy(spawned));
+    const auto successor = factRegistry.create();
+    CHECK(successor.index == spawned.index && successor.generation != spawned.generation);
+    CHECK(factRegistry.emplace<Counter>(successor, Counter{12}));
+    incarnations["spawn-2"] = successor;
+    CHECK(dynamicRead(dynamicFact).status == FactStatus::Destroyed && dynamicReads == 1);
+    wrong = dynamicFact; wrong.scope.id = "spawn-2";
+    CHECK(dynamicRead(wrong).value.number == 12 && dynamicReads == 2);
+    // The owner retains retirement knowledge independently of live handles.
+    incarnations.erase("spawn-1"); retired.insert("spawn-1");
+    CHECK(dynamicRead(presence).status == FactStatus::Destroyed);
+    const auto beforeUnload = resolutions;
+    CHECK(factRegistry.destroy(factLevel.root));
+    factLevel.root = factRegistry.create();
+    CHECK(dynamicRead(wrong).status == FactStatus::Unloaded && resolutions == beforeUnload);
+    const auto nextView = runtime::nativeWorldFactReader(dynamicRun, factRegistry, factLogic, factLevel,
+        activeLevel, knownLevels, manifest);
+    CHECK(nextView(presence).status == FactStatus::Destroyed);
+    CHECK(nextView(wrong).status == FactStatus::Value);
+
     // Total capacity is checked across activated modules, not just at add().
     NativeModuleCatalog boundedQueries;
     NativeModule full; full.id = "native.full";

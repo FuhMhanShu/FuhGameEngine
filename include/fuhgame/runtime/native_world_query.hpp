@@ -11,7 +11,7 @@ namespace fuhgame::runtime {
 
 /// Atomic, level-local composition of legacy, ECS and manifest-selected
 /// native providers. No reads at registration. The resolver, registry and
-/// logic must represent the same materialization. Views borrow registry and
+/// logic must represent the same materialization. Views borrow modules, registry and
 /// logic; dispose them before owner teardown. Output unchanged on failure.
 bool buildWorldQueries(const project::NativeModuleRun& modules, const entity::Registry& registry,
     const GameLogic& logic, const EntityFactResolver& resolver, const std::string& activeLevel,

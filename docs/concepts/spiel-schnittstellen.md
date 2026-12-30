@@ -161,3 +161,12 @@ liest ausgewählte Metadaten. Player und PlaySession bieten native Objectives
 `NativeQuestObjectiveContext::fact` über dieselbe lesende Query-Brücke an.
 Dynamische Entity-Owner und konkrete externe Referenzspiel-Abnahme folgen B.2b.
 [Native Provider](world-query.md#qe-03b2a-nativemodulecatalog-und-gemeinsame-host-brücke).
+
+
+QE-03B.2b.1: `NativeModule::dynamicEntityResolver` löst nicht platzierte,
+modul-eigene Entitäten über `(Owner-Modul-ID, Level-ID, Inkarnations-ID)` auf.
+`FactScopeKind::DynamicEntity` und die getrennte `ecs.exists`-Query bewahren
+Status und Generation; keine wiederverwendbaren Spawn-Namen oder ECS-Handles
+als dauerhafte IDs. Der Owner hält seine Identität in vorhandenen Daten und
+`NativeState`. Host-eigene NPCs aus `SpawnRequest` sind ein eigener, noch offener
+Vertrag (B.2b.2). Details: [World Queries](world-query.md#qe-03b2b1-dynamische-modul-eigene-entitäten).
