@@ -3,6 +3,7 @@
 #include <fuhgame/entity/system_schedule.hpp>
 #include <fuhgame/project/component_schema.hpp>
 #include <fuhgame/project/manifest.hpp>
+#include <fuhgame/project/quest_graph.hpp>
 #include <fuhgame/project/model_mesh.hpp>
 #include <fuhgame/hud/game_hud.hpp>
 
@@ -79,6 +80,21 @@ struct NativeState {
 };
 using NativeStates = std::map<std::string, fuhglgraphics::io::Json>; ///< by module ID
 
+/// Read-only input to a trusted native objective evaluator. All references
+/// and accessors are transient; do not retain them or mutate world state.
+/// Return nullopt to keep waiting, true/false to resolve the activation.
+/// Callbacks must be deterministic and side-effect-free, just like readouts.
+struct NativeQuestObjectiveContext {
+    const entity::Registry& registry;
+    const QuestNode& node;
+    std::uint64_t instance, activation;
+    const std::map<std::string, fuhglgraphics::io::Json>& parameters;
+    const std::map<std::string, fuhglgraphics::io::Json>& locals;
+    std::function<std::optional<double>(const std::string&)> ruleValue;
+    std::function<double(const std::string&)> itemCount;
+};
+using NativeQuestObjectiveReader = std::function<std::optional<bool>(const NativeQuestObjectiveContext&)>;
+
 struct NativeModule {
     std::string id; ///< Stable manifest ID, beginning with "native.".
     std::vector<NativeComponent> components;
@@ -92,6 +108,9 @@ struct NativeModule {
     NativeModels models;
     NativeState state;
     bool openDoors = false; ///< dungeon doors stand open from the start: a `runtime::Hero` opens none
+    std::vector<QuestExtensionDescriptor> questNodes{}; ///< opt-in native flow specializations
+    /// Optional readers for this module's registered objective descriptors.
+    std::map<std::string, NativeQuestObjectiveReader> questObjectiveReaders{};
 };
 
 /// Native modules are an explicit opt-in. Non-native manifest module IDs remain
@@ -120,6 +139,9 @@ public:
     /// Run fixed systems in deterministic order, then refresh presentation.
     /// On callback failure the host must stop the run; ticks are not rollbackable.
     bool step(entity::Registry& registry, double seconds, std::string& error);
+    bool hasQuestObjectiveReaders() const noexcept { return !questObjectiveReaders_.empty(); }
+    /// No reader: return nullopt, retaining the explicit host-signal path.
+    bool questObjective(const NativeQuestObjectiveContext& context, std::optional<bool>& result, std::string& error) const;
 
 private:
     friend class NativeModuleCatalog;
@@ -132,6 +154,8 @@ private:
     NativeHudFont hudFont_;
     std::optional<hud::GameHud> hud_;
     std::map<std::string, NativeState> states_;
+    QuestNodeRegistry questNodes_;
+    std::map<std::string, NativeQuestObjectiveReader> questObjectiveReaders_;
     bool openDoors_ = false;
 };
 
@@ -154,6 +178,9 @@ public:
     /// Full host activation, including the read-only module HUD snapshot.
     bool activate(const Manifest& manifest, ComponentSchemas& schemas,
                   NativeModuleRun& run, std::string& error) const;
+    /// Compose descriptors of selected native modules, transactionally.
+    /// No module callbacks run. Unknown modules and collisions fail.
+    bool questNodes(const Manifest& manifest, QuestNodeRegistry& output, std::string& error) const;
     /// Meshes of the modules the manifest selects, in manifest order. Names must be
     /// stable IDs, unique across modules; every mesh needs at least one frame.
     bool models(const Manifest& manifest, std::vector<ModelMesh>& output, std::string& error) const;

@@ -60,6 +60,17 @@ bool validateDeclarations(const std::vector<QuestValueDeclaration>& declarations
     return true;
 }
 
+bool extensionKind(const std::string& kind) {
+    return kind == "objective" || kind == "branch" || kind == "wait-ticks";
+}
+
+bool extensionId(const std::string& id) {
+    // At least native.<module>.<node>; the catalog further checks ownership.
+    const auto separator = id.find('.', 7);
+    return id.compare(0, 7, "native.") == 0 && validId(id) && id.find("..") == std::string::npos && id.back() != '.' &&
+           separator != std::string::npos && separator > 7 && separator + 1 < id.size();
+}
+
 const QuestPortDescriptor* findPort(const std::vector<QuestPortDescriptor>& ports, const std::string& id) {
     const auto found = std::find_if(ports.begin(), ports.end(), [&](const auto& port) { return port.id == id; });
     return found == ports.end() ? nullptr : &*found;
@@ -135,6 +146,34 @@ const QuestNodeDescriptor* questNodeDescriptor(std::string_view kind) {
     return found == descriptors.end() ? nullptr : &*found;
 }
 
+bool QuestNodeRegistry::add(QuestExtensionDescriptor descriptor, std::string& error) {
+    error.clear();
+    if (!extensionId(descriptor.id) || descriptor.version < 1 || !extensionKind(descriptor.kind))
+        return fail(error, "Invalid native quest descriptor: " + descriptor.id);
+    if (descriptors_.size() >= maxDescriptors)
+        return fail(error, "Too many native quest descriptors");
+    const auto id = descriptor.id;
+    if (!descriptors_.emplace(id, std::move(descriptor)).second)
+        return fail(error, "Duplicate native quest descriptor: " + id);
+    return true;
+}
+
+const QuestExtensionDescriptor* QuestNodeRegistry::find(const std::string& id) const noexcept {
+    const auto found = descriptors_.find(id);
+    return found == descriptors_.end() ? nullptr : &found->second;
+}
+
+bool validateQuestExtensions(const QuestGraph& graph, const QuestNodeRegistry& registry, std::string& error) {
+    error.clear();
+    for (const auto& node : graph.nodes) {
+        if (!node.extension) continue;
+        const auto* descriptor = registry.find(node.extension->id);
+        if (!descriptor || descriptor->version != node.extension->version || descriptor->kind != node.kind)
+            return fail(error, "Missing or incompatible native quest descriptor " + node.extension->id + " on node " + node.id);
+    }
+    return true;
+}
+
 bool validateQuestGraph(const QuestGraph& graph, std::string& error, const std::set<std::string>* assetIds) {
     error.clear();
     if (graph.formatVersion != QuestGraph::currentFormatVersion || !validId(graph.id) || graph.revision < 1)
@@ -155,6 +194,8 @@ bool validateQuestGraph(const QuestGraph& graph, std::string& error, const std::
         const auto* descriptor = questNodeDescriptor(node.kind);
         if (!validId(node.id) || !descriptor || !nodes.emplace(node.id, descriptor).second)
             return fail(error, "Invalid, duplicate or unknown quest node: " + node.id + " (" + node.kind + ")");
+        if (node.extension && (!extensionKind(node.kind) || !extensionId(node.extension->id) || node.extension->version < 1))
+            return fail(error, "Invalid native quest descriptor reference: " + node.id);
         if (node.kind == "branch") {
             const auto variable = valueKinds.find(node.variable);
             if (variable == valueKinds.end() || variable->second != QuestValueKind::Boolean)
@@ -264,18 +305,31 @@ bool decodeQuestGraph(const std::string& text, QuestGraph& output, std::string& 
         if (!node.at("id").isString() || !node.at("kind").isString())
             return fail(error, "Invalid quest node fields");
         QuestNode parsed{node.at("id").str, node.at("kind").str, {}, 0};
+        // Check the optional extension separately so strict built-in field
+        // validation still rejects every other unknown member.
+        auto coreFields = node;
+        if (node.contains("extension")) {
+            const auto& extension = node.at("extension");
+            const auto& version = extension.at("version");
+            if (!exactFields(extension, {"id", "version"}) || !extension.at("id").isString() ||
+                !version.isNumber() || !std::isfinite(version.number) || version.number < 1 ||
+                version.number > 2147483647.0 || std::trunc(version.number) != version.number)
+                return fail(error, "Invalid native quest descriptor reference: " + parsed.id);
+            parsed.extension = QuestExtensionReference{extension.at("id").str, static_cast<int>(version.number)};
+            coreFields.obj.erase("extension");
+        }
         if (parsed.kind == "branch") {
-            if (!exactFields(node, {"id", "kind", "variable"}) || !node.at("variable").isString())
+            if (!exactFields(coreFields, {"id", "kind", "variable"}) || !node.at("variable").isString())
                 return fail(error, "Invalid quest branch fields: " + parsed.id);
             parsed.variable = node.at("variable").str;
         } else if (parsed.kind == "wait-ticks") {
             const auto& ticks = node.at("ticks");
-            if (!exactFields(node, {"id", "kind", "ticks"}) || !ticks.isNumber() ||
+            if (!exactFields(coreFields, {"id", "kind", "ticks"}) || !ticks.isNumber() ||
                 !std::isfinite(ticks.number) || ticks.number < 1 || ticks.number > QuestGraph::maxWaitTicks ||
                 std::trunc(ticks.number) != ticks.number)
                 return fail(error, "Invalid quest wait fields: " + parsed.id);
             parsed.ticks = static_cast<std::uint32_t>(ticks.number);
-        } else if (!exactFields(node, {"id", "kind"})) return fail(error, "Unknown quest node fields: " + parsed.id);
+        } else if (!exactFields(coreFields, {"id", "kind"})) return fail(error, "Unknown quest node fields: " + parsed.id);
         candidate.nodes.push_back(std::move(parsed));
     }
     for (const auto& edge : edges.arr) {
@@ -305,6 +359,12 @@ bool encodeQuestGraph(const QuestGraph& graph, std::string& output, std::string&
         item.obj["kind"] = stringValue(node.kind);
         if (node.kind == "branch") item.obj["variable"] = stringValue(node.variable);
         if (node.kind == "wait-ticks") item.obj["ticks"] = numberValue(node.ticks);
+        if (node.extension) {
+            Json extension = objectValue();
+            extension.obj["id"] = stringValue(node.extension->id);
+            extension.obj["version"] = numberValue(node.extension->version);
+            item.obj["extension"] = std::move(extension);
+        }
         nodes.arr.push_back(std::move(item));
     }
     for (const auto& edge : graph.edges) {
@@ -369,6 +429,15 @@ bool questGraphFingerprint(const QuestGraph& graph, std::string& output, std::st
         }
     };
     declarations(graph.parameters); declarations(graph.locals);
+    // Preserve all existing v1 fingerprints if there are no extensions.
+    // Append a domain-separated, sorted descriptor section otherwise.
+    const auto count = std::count_if(graph.nodes.begin(), graph.nodes.end(), [](const auto& node) { return node.extension.has_value(); });
+    if (count) {
+        string("native-quest-extension.v1"); integer(static_cast<std::uint64_t>(count));
+        for (const auto& [id, node] : nodes) if (node->extension) {
+            string(id); string(node->extension->id); integer(node->extension->version);
+        }
+    }
     std::string result(16, '0');
     constexpr char digits[] = "0123456789abcdef";
     for (std::size_t i = result.size(); i > 0; --i) { result[i - 1] = digits[hash & 15]; hash >>= 4; }
@@ -388,7 +457,7 @@ bool isQuestPath(std::string_view path) noexcept {
 }
 
 bool loadQuestCatalog(const std::filesystem::path& root, const Manifest& manifest,
-                      QuestCatalog& output, std::string& error) {
+                      QuestCatalog& output, std::string& error, const QuestNodeRegistry& registry) {
     error.clear();
     if (!validateManifest(manifest, error)) return false;
     QuestCatalog candidate;
@@ -408,7 +477,8 @@ bool loadQuestCatalog(const std::filesystem::path& root, const Manifest& manifes
         totalBytes += text.size();
         if (totalBytes > maxQuestCatalogBytes) return fail(error, "Quest catalog exceeds byte limit");
         QuestGraph graph;
-        if (!decodeQuestGraph(text, graph, error) || !validateQuestGraph(graph, error, &assetIds))
+        if (!decodeQuestGraph(text, graph, error) || !validateQuestGraph(graph, error, &assetIds) ||
+            !validateQuestExtensions(graph, registry, error))
             return fail(error, asset.path + ": " + error);
         if (graph.id != asset.id) return fail(error, "Quest graph ID must match manifest asset ID: " + asset.id);
         candidate.emplace(asset.id, std::move(graph));

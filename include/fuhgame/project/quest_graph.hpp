@@ -44,6 +44,32 @@ struct QuestNodeDescriptor {
 const QuestNodeDescriptor* questNodeDescriptor(std::string_view kind);
 const std::vector<QuestNodeDescriptor>& questNodeDescriptors();
 
+/// Stable, versioned reference to a trusted native flow descriptor. The
+/// built-in kind remains explicit in the document (ports and fields are
+/// inherited unchanged); the reference must match a selected descriptor.
+struct QuestExtensionReference {
+    std::string id;
+    int version = 1;
+};
+
+struct QuestExtensionDescriptor {
+    std::string id;   ///< native.<module>.<node>, immutable ID
+    int version = 1; ///< increment for any incompatible contract change
+    std::string kind; ///< objective, branch or wait-ticks in this slice
+};
+
+/// Instance-owned registry, never a global plugin registry. Contains data
+/// only; no callbacks or paths. The selected NativeModuleCatalog composes it.
+class QuestNodeRegistry {
+public:
+    static constexpr std::size_t maxDescriptors = 256;
+    bool add(QuestExtensionDescriptor descriptor, std::string& error);
+    const QuestExtensionDescriptor* find(const std::string& id) const noexcept;
+    const std::map<std::string, QuestExtensionDescriptor>& descriptors() const noexcept { return descriptors_; }
+private:
+    std::map<std::string, QuestExtensionDescriptor> descriptors_;
+};
+
 /// Mirrors the existing component schema scalar conventions without tying a
 /// graph declaration to an ECS component factory. AssetId is an explicit
 /// reference to a registered manifest asset, never a path or entity handle.
@@ -63,6 +89,7 @@ struct QuestNode {
     std::string id, kind;
     std::string variable{}; ///< branch: ID of a boolean parameter or local
     std::uint32_t ticks = 0; ///< wait-ticks: positive fixed ticks
+    std::optional<QuestExtensionReference> extension{}; ///< optional registered specialization
 };
 struct QuestEndpoint {
     std::string node, port;
@@ -92,6 +119,11 @@ struct QuestGraph {
 bool validateQuestGraph(const QuestGraph& graph, std::string& error,
                         const std::set<std::string>* assetIds = nullptr);
 
+/// Resolve all authored extension requirements against the selected host.
+/// Context-free graph decode/encode only validate structure; project loading
+/// and runtime configuration also require this check, including version/kind.
+bool validateQuestExtensions(const QuestGraph& graph, const QuestNodeRegistry& registry, std::string& error);
+
 /// Strict JSON: rejects unknown/duplicate members, unsupported versions and
 /// invalid graph data. Failed decode/encode leaves output unchanged.
 bool decodeQuestGraph(const std::string& text, QuestGraph& output, std::string& error);
@@ -112,6 +144,7 @@ using QuestCatalog = std::map<std::string, QuestGraph>;
 inline constexpr std::size_t maxQuestAssets = 128;
 inline constexpr std::size_t maxQuestCatalogBytes = 8 * 1024 * 1024;
 bool loadQuestCatalog(const std::filesystem::path& root, const Manifest& manifest,
-                      QuestCatalog& output, std::string& error);
+                      QuestCatalog& output, std::string& error,
+                      const QuestNodeRegistry& registry = {});
 
 } // namespace fuhgame::project

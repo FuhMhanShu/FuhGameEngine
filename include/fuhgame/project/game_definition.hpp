@@ -111,6 +111,6 @@ struct GameProject {
     QuestCatalog quests; ///< validated opt-in definitions; loading never starts a quest
 };
 bool loadGameProject(const std::filesystem::path& root, const Manifest& manifest, GameProject& output,
-                     std::string& error);
+                     std::string& error, const QuestNodeRegistry& registry = {});
 
 } // namespace fuhgame::project

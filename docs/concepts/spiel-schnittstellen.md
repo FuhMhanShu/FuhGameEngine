@@ -106,25 +106,27 @@ zugleich im Speicher, das sind rund 500 MB mehr. Kommt die Figur schneller an, a
 `fuhgl::render::Mesh` braucht den Grafikkontext. Messen: Der Player meldet `Groundwork: …` und `Switched in … ms`; `--pick live:SEKUNDEN` spielt in Echtzeit,
 damit der Thread seine Zeit bekommt. Tests: `land_grid_test`, `chunk_collision_test`, `game_sounds_test`, `npc_spawn_test`.
 
-## Questgraph-Dokumente (QE-02A/B/C.1)
+## Questgraph-Dokumente (QE-02A/B/C)
 
 Ein Spiel kann in seinem Projektmanifest freiwillig `.quest.json`-Assets
 registrieren. `GameProject::quests` liefert validierte Definitionen;
 `runtime::createQuestInstance` erstellt eine unabhängige Instanz mit
 geprüften Parametern. `runtime::QuestRuntime` führt sie GL-frei mit
 Fixed-Tick-Schritten, Bool-Verzweigungen, Zielsignalen und WaitTicks aus;
-Core-JSON-Snapshot/Trace vorhanden. Host-Hook, Save-Datei-Integration und
+Core-JSON-Snapshot/Trace und Host-Hook vorhanden. Save-Datei-Integration und
 Quest-Editor folgen. Format und SDK: [Questgraph v1](quest-graph.md).
 Die Engine kennt keine konkrete Handlung oder Spielregeln.
+
+Für die Laufzeit verwenden Player und Editor-PlaySession denselben
+`runtime::QuestHost`. Über `PlaySession::startQuest`, `signalQuestObjective`,
+`cancelQuest` und die konstante Ansicht `quests()` kann ein SDK-Nutzer
+Instanzen steuern. Native Flow-Deskriptoren werden über `NativeModule::questNodes`
+registriert; optionale `questObjectiveReaders` erhalten lesenden Zugriff
+auf ECS, Regelwerte und Inventar. Keine allgemeine Event- oder Action-Registry (QE-05/06). Levelwechsel lassen die Quests weiter bestehen;
+Spielstände sind in Quest-Projekten bis QE-10 nicht verfügbar.
 
 ## Herkunft
 
 Viele dieser Teile sind mit [FuhTowerDefense](https://github.com/FuhMhanShu/FuhTowerDefense) entstanden. Dessen Bilder, Schrift, Farben und Figuren liegen
 im Spiel, nicht hier. Ein Beispiel ohne Bezug dazu ist `examples/package_consumer/desktop_module.cpp`.
 
-Für die Laufzeit verwenden Player und Editor-PlaySession denselben
-`runtime::QuestHost`. Über `PlaySession::startQuest`, `signalQuestObjective`,
-`cancelQuest` und die konstante Ansicht `quests()` kann ein SDK-Nutzer
-Instanzen steuern. Dies ist noch keine NativeModule-Node-Registry oder
-ECS-Event-Integration. Levelwechsel lassen die Quests weiter bestehen;
-Spielstände sind in Quest-Projekten bis QE-10 nicht verfügbar.

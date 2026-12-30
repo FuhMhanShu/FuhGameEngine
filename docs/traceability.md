@@ -285,3 +285,22 @@ Interpreters über einen einfachen Adapter/Fassade; kein neues technisches
 Verfahren, keine externen Code-/Asset-Übernahmen, Abhängigkeiten oder
 Lizenzänderungen. Keine gesonderte Patentrecherche notwendig; keine
 kommerzielle Freigabe.
+
+
+QE-02C.2: `QuestNodeRegistry`, `NativeModule::questNodes` und
+`questObjectiveReaders`, optionaler Extension-Block mit Version/Fingerprint,
+`nativeQuestObjectiveProbe` (Player/PlaySession, vorhandene GameLogic/ECS
+read-only). `project_quest_graph` prüft Schema/Registry-Kontext; `project_native_modules`
+prüft Opt-in, Namespace/Kollisionen, Reader-Vertrag und Exceptions;
+`gameplay_quest_host` prüft deterministische Probe-Reihenfolge,
+transaktionale Fehler, Signalvorrang und Rückgabe true/false/nullopt;
+`gameplay_world` verwendet eine native Objective-Spezialisierung auf
+der privaten Castle-Quest-Kopie; `installed_quest_runtime` registriert
+einen Deskriptor über das SDK. GL-freie C++17-Tests lokal erfolgreich;
+vollständige Engine-/CI-/Referenzspiel- und Browser-Abnahme ausstehend.
+
+Prüfbedarf QE-02C.2 (30.12.2026): Standard-Registry/Adapter und
+Read-only Callback-Schnittstelle für den vorhandenen Interpreter.
+Routine-Integration ohne neues technisches Verfahren, neue externe
+Abhängigkeiten, Fremdcode oder Assets; keine gesonderte Patentrecherche,
+keine kommerzielle Freigabe.

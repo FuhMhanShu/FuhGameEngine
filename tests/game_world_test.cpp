@@ -519,6 +519,47 @@ static void playChecks(const fs::path& source, const fs::path& temp) {
     CHECK(!play.quests());
     CHECK(startLevel("courtyard") && play.quests() && play.quests()->tick() == 0 && play.quests()->instances().empty());
     play.stop();
+
+    // Native extension on the same private project: a trusted reader can
+    // observe the existing rule state and inventory, but not mutate either.
+    project::QuestCatalog questDefinitions;
+    CHECK(project::loadQuestCatalog(example, manifest, questDefinitions, error));
+    if (!questDefinitions.count("travel-test")) return;
+    auto& nativeGraph = questDefinitions.at("travel-test");
+    nativeGraph.nodes[1].extension = project::QuestExtensionReference{"native.test.has-key", 1};
+    std::string sourceText;
+    CHECK(project::encodeQuestGraph(nativeGraph, sourceText, error));
+    write(example / "travel-test.quest.json", sourceText);
+    CHECK(!project::loadQuestCatalog(example, manifest, questDefinitions, error)); // no selected descriptor
+    project::NativeModuleCatalog nativeCatalog;
+    project::NativeModule module;
+    module.id = "native.test";
+    module.questNodes = {{"native.test.has-key", 1, "objective"}};
+    module.questObjectiveReaders["native.test.has-key"] = [](const project::NativeQuestObjectiveContext& context) -> std::optional<bool> {
+        if (context.ruleValue("game.health").value_or(0) > 0 && context.itemCount("key") == 1) return true;
+        return std::nullopt;
+    };
+    CHECK(nativeCatalog.add(std::move(module), error));
+    manifest.modules.push_back("native.test");
+    project::QuestNodeRegistry nativeNodes;
+    CHECK(nativeCatalog.questNodes(manifest, nativeNodes, error) &&
+          project::loadQuestCatalog(example, manifest, questDefinitions, error, nativeNodes));
+    project::LevelDocument courtyard;
+    CHECK(project::loadLevel(example, game.levelPaths.at("courtyard"), manifest, courtyard, error));
+    runtime::PlaySession nativePlay(nativeCatalog);
+    nativePlay.setGame(std::make_shared<project::GameDefinition>(game.game));
+    const bool nativeStarted = nativePlay.start(example, manifest, courtyard, {}, nullptr, error) && nativePlay.quests();
+    CHECK(nativeStarted);
+    if (!nativeStarted) return;
+    CHECK(nativePlay.startQuest("travel-test", {}, questId, error));
+    CHECK(nativePlay.step(runtime::PlaySession::fixedStep, {}, error) &&
+          nativePlay.step(runtime::PlaySession::fixedStep, {}, error) &&
+          nativePlay.quests()->find(questId)->status == runtime::QuestStatus::Waiting);
+    CHECK(nativePlay.setItemCount("key", 1, error));
+    CHECK(nativePlay.step(runtime::PlaySession::fixedStep, {}, error) &&
+          nativePlay.quests()->find(questId)->status == runtime::QuestStatus::Completed);
+    CHECK(nativePlay.gameState().items.at("key") == 1); // reader does not consume item
+    nativePlay.stop();
     if (!error.empty()) std::fprintf(stderr, "%s\n", error.c_str());
 }
 

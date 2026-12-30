@@ -63,7 +63,7 @@ const project::QuestNode* findNode(const project::QuestGraph& graph, const std::
 } // namespace
 
 bool QuestRuntime::configure(const project::QuestCatalog& catalog, std::string& error,
-                             std::optional<std::set<std::string>> assetIds) {
+                             std::optional<std::set<std::string>> assetIds, const project::QuestNodeRegistry& registry) {
     error.clear();
     if (catalog.size() > project::maxQuestAssets) return fail(error, "Too many quest definitions");
     QuestRuntime candidate;
@@ -74,6 +74,7 @@ bool QuestRuntime::configure(const project::QuestCatalog& catalog, std::string& 
         std::string fingerprint, encoded;
         if (id != graph.id) return fail(error, "Quest catalog key does not match definition ID: " + id);
         if (!project::validateQuestGraph(graph, error, ids) ||
+            !project::validateQuestExtensions(graph, registry, error) ||
             !project::questGraphFingerprint(graph, fingerprint, error) ||
             !project::encodeQuestGraph(graph, encoded, error)) return false;
         bytes += encoded.size();
@@ -88,6 +89,16 @@ bool QuestRuntime::configure(const project::QuestCatalog& catalog, std::string& 
 const QuestInstance* QuestRuntime::find(std::uint64_t id) const noexcept {
     const auto found = instances_.find(id);
     return found == instances_.end() ? nullptr : &found->second;
+}
+
+const project::QuestNode* QuestRuntime::activeNode(std::uint64_t id) const noexcept {
+    const auto* instance = find(id);
+    if (!instance) return nullptr;
+    const auto graph = catalog_.find(instance->graphId);
+    if (graph == catalog_.end()) return nullptr;
+    const auto found = std::find_if(graph->second.nodes.begin(), graph->second.nodes.end(),
+        [&](const auto& candidate) { return candidate.id == instance->activeNode; });
+    return found == graph->second.nodes.end() ? nullptr : &*found;
 }
 
 void QuestRuntime::record(const QuestInstance& instance, const std::string& event, const std::string& port) {

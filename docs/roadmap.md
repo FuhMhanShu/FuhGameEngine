@@ -416,7 +416,7 @@ Status (30.12.2026): QE-01 Analyse gemergt (PR #243),
 QE-02A liefert das [Questgraph-Datenmodell v1](concepts/quest-graph.md) und
 Instanz-Initialisierung (PR #245 gemergt). QE-02B ergänzt die GL-freie
 Quest-Runtime mit Zustandsübergängen, Budget, Trace und Core-Snapshot;
-vollständige CI-Abnahme ausstehend. QE-02C.1 bindet `QuestHost` an Player und PlaySession (Levelwechsel, Pause, expliziter Start und Objective-Signale, Save-Sperre bis QE-10). CI-Nachweis noch ausstehend; QE-02C.2 (NativeModuleCatalog, gemeinsamer Registry-/Legacy-Adapter), QE-02D und QE-03–QE-16 bleiben offen. QE-02 wird gemäß ADR 008 in
+vollständige CI-Abnahme ausstehend. QE-02C.1 bindet `QuestHost` an Player und PlaySession (Levelwechsel, Pause, expliziter Start und Objective-Signale, Save-Sperre bis QE-10). PR #247 gemergt (Linux x64/ARM und Windows erfolgreich, macOS abgebrochen). QE-02C.2 ergänzt versionierte NativeModuleCatalog-Flow-Deskriptoren, den gemeinsamen read-only Objective-Adapter auf ECS/Legacy-Regeln/Inventar und Tests; vollständige CI-Abnahme ausstehend. QE-02D und QE-03–QE-16 bleiben offen. QE-02 wird gemäß ADR 008 in
 A (Datenmodell), B (Core), C (Host-Integration) und D (erstes Authoring)
 unterteilt.
 

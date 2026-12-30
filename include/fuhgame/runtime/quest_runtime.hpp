@@ -32,7 +32,8 @@ public:
     /// Validate and take a private copy of definitions. A successful call
     /// starts a fresh run; failure leaves the existing run unchanged.
     bool configure(const project::QuestCatalog& catalog, std::string& error,
-                   std::optional<std::set<std::string>> assetIds = std::nullopt);
+                   std::optional<std::set<std::string>> assetIds = std::nullopt,
+                   const project::QuestNodeRegistry& registry = {});
     /// Allocate a new run-local ID; never reuse an ID even after discard.
     bool start(const std::string& graphId, const QuestBindings& bindings, std::uint64_t& id, std::string& error);
     bool cancel(std::uint64_t id, std::string& error);
@@ -49,6 +50,9 @@ public:
     /// Pause is implemented by the host simply not calling step.
     bool step(const std::vector<QuestObjectiveSignal>& signals, std::string& error);
     const QuestInstance* find(std::uint64_t id) const noexcept;
+    /// Immutable active node definition, including a registered specialization.
+    /// Invalidated by configure/reset/restore; inspect only on the host thread.
+    const project::QuestNode* activeNode(std::uint64_t id) const noexcept;
     const std::map<std::uint64_t, QuestInstance>& instances() const noexcept { return instances_; }
     std::uint64_t tick() const noexcept { return tick_; }
     std::size_t lastSteps() const noexcept { return lastSteps_; }

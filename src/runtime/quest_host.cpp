@@ -1,13 +1,15 @@
 #include <fuhgame/runtime/quest_host.hpp>
 
 #include <algorithm>
+#include <exception>
 
 namespace fuhgame::runtime {
 
-bool QuestHost::configure(const project::QuestCatalog& catalog, const project::Manifest& manifest, std::string& error) {
+bool QuestHost::configure(const project::QuestCatalog& catalog, const project::Manifest& manifest, std::string& error,
+                          const project::QuestNodeRegistry& registry) {
     std::set<std::string> assetIds;
     for (const auto& asset : manifest.assets) assetIds.insert(asset.id);
-    if (!runtime_.configure(catalog, error, std::move(assetIds))) return false;
+    if (!runtime_.configure(catalog, error, std::move(assetIds), registry)) return false;
     enabled_ = !catalog.empty();
     pending_.clear();
     return true;
@@ -40,9 +42,28 @@ bool QuestHost::queueObjective(const QuestObjectiveSignal& signal, std::string& 
     return true;
 }
 
-bool QuestHost::fixedTick(bool worldContinues, std::string& error) {
+bool QuestHost::fixedTick(bool worldContinues, std::string& error, const ObjectiveProbe& probe) {
     if (!enabled_ || !worldContinues) return true;
-    if (!runtime_.step(pending_, error)) return false;
+    if (probe) {
+        auto signals = pending_;
+        for (const auto& [id, instance] : runtime_.instances()) {
+            const auto* node = runtime_.activeNode(id);
+            if (!node || !node->extension || !runtime_.accepts({id, node->id, instance.activation, true}) ||
+                std::any_of(pending_.begin(), pending_.end(), [id](const auto& signal) { return signal.instance == id; })) continue;
+            std::optional<bool> result;
+            try {
+                if (!probe(instance, *node, result, error)) return false;
+            } catch (const std::exception& exception) {
+                error = std::string("Quest objective probe failed: ") + exception.what();
+                return false;
+            } catch (...) {
+                error = "Quest objective probe failed";
+                return false;
+            }
+            if (result.has_value()) signals.push_back({id, node->id, instance.activation, *result});
+        }
+        if (!runtime_.step(signals, error)) return false;
+    } else if (!runtime_.step(pending_, error)) return false;
     pending_.clear();
     return true;
 }

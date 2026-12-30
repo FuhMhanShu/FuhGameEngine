@@ -168,6 +168,12 @@ Legacy-Überlauf bleibt wie bisher sticky/diagnostizierbar.
   transaktional, fehlende/inkompatible Deskriptoren vor Ausführung
   erkennen. Native C++-Callbacks sind vertrauenswürdig; kein Code aus
   einem Quest-Asset. Keine zweite globale Plugin-Registry.
+  QE-02C.2 konkretisiert zunächst versionierte Spezialisierungen der
+  vorhandenen Objective-/Branch-/Wait-Nodes (optionaler Extension-Block
+  bei unverändertem Built-in-Portvertrag). Optionaler Objective-Reader
+  über NativeModuleCatalog und gemeinsamer read-only Host-Adapter auf
+  GameLogic/ECS; keine freie Ausführung oder schreibende Konsequenz.
+  Die generischen Query-/Condition-/Action-/Event-Verträge folgen QE-03–06.
 - World State ist eine Query-Fassade auf GameState/ECS/Modul-Owner; nur
   narrative Fakten gehören dem narrativen Zustand. Stabile Entity-Refs
   (z. B. Level-ID/Placement-ID, oder vom Spiel zugewiesene persistente
