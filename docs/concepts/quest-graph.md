@@ -334,12 +334,54 @@ lesende Tools bleiben verfügbar. Die Runtime lädt weiterhin ausschließlich
 gespeicherte Definitionen und verändert keine Quelldatei.
 Stock-Export kopiert validierte Projektassets; unsaved drafts werden
 wie andere ungespeicherte Änderungen abgelehnt. Kein eigener Exporter.
-Die visuelle Inspector-Oberfläche, automatisierte GUI-Smokes und
-Screenshots folgen QE-02D.2; der vollständige Graph-Canvas bleibt QE-11.
+## Visueller Quest-Inspector (QE-02D.2)
+
+Im Desktop-Editor **Quests** wählen. Das Projekt muss ein Game-Dokument besitzen.
+Quest-ID eingeben und **Quest anlegen**: erzeugt die Start→Complete-Vorlage,
+speichert ausdrücklich die neue Projektregistrierung und öffnet das Asset.
+Ein vorhandenes Asset kann über die Liste gewählt und geöffnet werden.
+Solange der Entwurf verändert ist, erst speichern oder ausdrücklich verwerfen.
+Der globale Projekt-Undo bleibt von der Quest-History getrennt.
+
+- Eine Verbindung auswählen, dann **+ Warten**, **+ Ziel** oder **+ Zweig**.
+  Die bestehende Kante behält ihre ID, der neue Knoten wird dazwischen
+  eingefügt. Ein Warteknoten erhält 60 Ticks. Objective/Branch erhalten
+  einen alternativen Fail-Endpunkt; Branch erzeugt eine eindeutige boolesche
+  lokale Deklaration mit Standard true. Dies sind technische Vorlagen,
+  keine Dialog-/Konsequenzimplementierungen.
+- Knoten wählen: Ticks oder die ID einer vorhandenen booleschen
+  Deklaration bearbeiten und **Wert übernehmen**. Native Metadaten bleiben
+  erhalten. Andere Knotentypen sind vorerst lesbar.
+- Kante und Zielknoten auswählen, **Ziel verbinden**: bindet die Kante
+  an den Eingang des Zielknotens. Die Core-Validierung lehnt
+  unvollständige, zyklische oder unerreichbare Graphen gemäß Schema ab.
+  **Warten entfernen** überbrückt nur einen Warteknoten mit genau einer
+  eingehenden und ausgehenden Kante. Komplexe Änderungen weiterhin per Batch.
+- **Quest Undo / Quest Redo**, **Prüfen** und **Quest Save** arbeiten auf
+  genau demselben Draft wie MCP. **Verwerfen** schließt ausdrücklich ohne
+  Speichern. Während Play bleiben die lesenden Ansichten verfügbar,
+  Änderungen und Dateioperationen sind gesperrt.
+
+Der Inspector ist eine read-only Projektion von `quest_inspect`;
+`quest_inspector.hpp` erzeugt rein datenbasierte Batches ohne GL und ohne
+zweite History. Jeder Schritt wird transaktional im QuestDraft geprüft.
+Stabile IDs dienen als Listenauswahl; ein Wechsel der Editor-Seite
+verwirft keinen Entwurf. Keine neuen MCP-Befehle oder Dateiformate.
+Der allgemeine Canvas mit frei platzierbaren Nodes, Pin-Drag/Drop,
+vollständigem Deklarations-/Extension-Inspector und Dialog-/Choice-/Action-
+Knoten folgt in QE-11 und den jeweiligen Fachpaketen. Browser-Authoring
+bleibt ein späterer Meilenstein.
+
+`editor_quest_inspector` prüft die durch den Inspector erzeugten Batches
+gegen den wirklichen Draft und das Dateisystem. Der bestehende Mesa-Smoke
+bedient die sichtbaren Widgets per Pointer-/Tastaturadapter auf einer
+privaten Castle-Quest-Kopie, prüft gespeicherte Graphdaten, Fehlerpfad,
+Undo/Redo, Reopen, Verwerfen und unveränderte Levelbytes und erzeugt
+Screenshots bei drei Fenstergrößen. Grafische CI-Abnahme noch ausstehend.
 
 ## Nachweis
 
-`ctest --test-dir build -C Release -R 'project_quest_graph|gameplay_quest_runtime|gameplay_quest_host|project_native_modules|project_manifest|gameplay_world|editor_quest_draft|editor_session|project_export' --output-on-failure`
+`ctest --test-dir build -C Release -R 'project_quest_graph|gameplay_quest_runtime|gameplay_quest_host|project_native_modules|project_manifest|gameplay_world|editor_quest_draft|editor_quest_inspector|editor_session|project_export' --output-on-failure`
 
 `project_quest_graph` deckt Roundtrip, Versionen, doppelte IDs/Member,
 fehlende Verbindungen/Ports, Typ-/Limitfehler, Referenzen, getrennte
