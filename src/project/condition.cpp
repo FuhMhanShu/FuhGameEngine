@@ -17,6 +17,7 @@ bool checkableStatus(FactStatus status) noexcept {
 struct Validator {
     const std::set<std::string>* assetIds;
     std::string& error;
+    const ConditionPredicateSchemas& schemas;
     std::size_t nodes = 0;
     std::set<FactAddress, FactAddressLess> dependencies;
     std::map<FactAddress, QuestValueKind, FactAddressLess> types;
@@ -51,24 +52,40 @@ struct Validator {
             return fail(error, "Condition tree limit exceeded");
         switch (condition.kind) {
         case ConditionKind::All: case ConditionKind::Any: case ConditionKind::Not:
-            if (condition.comparison || condition.status || condition.children.empty() ||
+            if (condition.comparison || condition.status || condition.predicate || condition.children.empty() ||
                 (condition.kind == ConditionKind::Not && condition.children.size() != 1))
                 return fail(error, "Invalid condition composite arity or payload");
             for (const auto& child : condition.children)
                 if (!node(child, depth + 1)) return false;
             return true;
         case ConditionKind::Compare:
-            if (!condition.comparison || condition.status || !condition.children.empty())
+            if (!condition.comparison || condition.status || condition.predicate || !condition.children.empty())
                 return fail(error, "Invalid comparison leaf");
             if (!conditionOperatorAllowed(condition.comparison->type, condition.comparison->operation))
                 return fail(error, "Invalid condition comparison operator/type");
             return operand(condition.comparison->left, condition.comparison->type) &&
                    operand(condition.comparison->right, condition.comparison->type);
         case ConditionKind::Status:
-            if (!condition.status || condition.comparison || !condition.children.empty() ||
+            if (!condition.status || condition.comparison || condition.predicate || !condition.children.empty() ||
                 !checkableStatus(condition.status->expected))
                 return fail(error, "Invalid condition status leaf");
             return address(condition.status->address);
+        case ConditionKind::Predicate: {
+            if (!condition.predicate || condition.comparison || condition.status || !condition.children.empty())
+                return fail(error, "Invalid predicate leaf");
+            const auto& predicate = *condition.predicate;
+            const auto* descriptor = schemas.find(predicate.id);
+            if (!descriptor || descriptor->version != predicate.version ||
+                predicate.arguments.size() != descriptor->parameters.size())
+                return fail(error, "Unknown predicate, version or argument count: " + predicate.id);
+            for (const auto& parameter : descriptor->parameters) {
+                const auto found = predicate.arguments.find(parameter.first);
+                if (found == predicate.arguments.end())
+                    return fail(error, "Missing predicate argument: " + parameter.first);
+                if (!operand(found->second, parameter.second)) return false;
+            }
+            return true;
+        }
         }
         return fail(error, "Unknown condition kind");
     }
@@ -87,9 +104,31 @@ bool conditionOperatorAllowed(QuestValueKind type, ComparisonOperator operation)
     return false;
 }
 
+bool ConditionPredicateSchemas::add(ConditionPredicateDescriptor descriptor, std::string& error) {
+    const auto separator = descriptor.id.find('.', 7);
+    if (!detail::validId(descriptor.id) || descriptor.id.compare(0, 7, "native.") != 0 ||
+        separator == std::string::npos || separator == 7 || separator + 1 == descriptor.id.size() ||
+        descriptor.id.find("..") != std::string::npos || descriptor.id.back() == '.' ||
+        descriptor.version < 1 || descriptor.parameters.size() > maxParameters ||
+        descriptors_.size() >= maxDescriptors || descriptors_.count(descriptor.id))
+        return fail(error, "Invalid or duplicate condition predicate descriptor: " + descriptor.id);
+    for (const auto& parameter : descriptor.parameters)
+        if (!detail::validId(parameter.first) || !conditionOperatorAllowed(parameter.second, ComparisonOperator::Equal))
+            return fail(error, "Invalid condition predicate parameter");
+    const auto id = descriptor.id;
+    descriptors_.emplace(id, std::move(descriptor));
+    error.clear();
+    return true;
+}
+
+const ConditionPredicateDescriptor* ConditionPredicateSchemas::find(const std::string& id) const noexcept {
+    const auto found = descriptors_.find(id);
+    return found == descriptors_.end() ? nullptr : &found->second;
+}
+
 bool validateCondition(const Condition& condition, std::vector<FactAddress>& dependencies,
-                       std::string& error, const std::set<std::string>* assetIds) {
-    Validator validator{assetIds, error, 0, {}, {}};
+                       std::string& error, const std::set<std::string>* assetIds, const ConditionPredicateSchemas& schemas) {
+    Validator validator{assetIds, error, schemas, 0, {}, {}};
     if (!validator.node(condition, 1)) return false;
     std::vector<FactAddress> candidate(validator.dependencies.begin(), validator.dependencies.end());
     dependencies.swap(candidate);

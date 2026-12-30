@@ -236,8 +236,8 @@ und `runtime::ConditionPlan` (Composite, typisierte Fact-/Literal-Operanden,
 vierwertiges Ergebnis, atomare Validierung, begrenzte vollständige
 Dependencies). `gameplay_condition` lokal C++17 mit echten Engine-Quellen
 erfolgreich, neue Quellen und Tests -Wall/-Wextra/-Wpedantic/-Werror
-syntaxgeprüft. Vollständige Plattform-CI ausstehend. QE-04B/C (Dokumente,
-Registry, Host-/Quest-Integration und Inspector) offen.
+syntaxgeprüft. PR #264 gemergt; Linux x64/ARM und Windows erfolgreich,
+macOS abgebrochen (Run 52825663673). QE-04B folgt, C bleibt offen.
 Prüfbedarf: Standard-Composite und vorhandene read-only Query-Facade,
 keine neue technische Methode, keine Fremdimplementierung oder neuen
 Abhängigkeiten; keine gesonderte Patentrecherche oder kommerzielle Freigabe.
@@ -511,4 +511,22 @@ Prüfbedarf QE-03C.3 (30.12.2026): Standard-Map/Registry, vorhandene
 Query-Facade, Transaktionsvalidierung und vorhandenes JSON-Snapshot-Muster.
 Eigenständige Routineänderung, keine neue technische Methode,
 Fremdimplementierung, Assets oder Abhängigkeiten; keine gesonderte
+Patentrecherche oder kommerzielle Freigabe.
+
+QE-03C.3: PR #263 gemergt; Linux x64/ARM und Windows erfolgreich,
+macOS-Job abgebrochen (Run 52821707067).
+
+QE-04B: `ConditionDocument` JSON formatVersion 1, strikte transaktionale
+Codec-Validierung; `ConditionPredicateSchemas` und
+`runtime::ConditionRegistry` mit typisierten benannten Parametern,
+manifestselektierten `NativeModule::conditionPredicates` und gemeinsamer
+`buildConditionRegistry`-SDK-Brücke. Callback ohne World-/Action-Handle,
+nur aufgelöste Werte, keine Ausführung beim Laden/Validieren.
+`gameplay_condition_document`, `gameplay_condition` und
+`project_native_modules` lokal C++17 erfolgreich, neue Quellen und Tests
+-Wall/-Wextra/-Wpedantic/-Werror syntaxgeprüft. Plattform-CI ausstehend.
+Quest-Guard, Asset-Einbettung, Host-Watches und Inspector folgen QE-04C.
+Prüfbedarf QE-04B (30.12.2026): Standard-Registry/Strategy, bestehender
+JSON-Parser und Composite-Validierung, keine neue technische Methode,
+Fremdimplementierung, Assets oder Abhängigkeiten. Keine gesonderte
 Patentrecherche oder kommerzielle Freigabe.

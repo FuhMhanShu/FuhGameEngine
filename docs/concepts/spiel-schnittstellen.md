@@ -133,8 +133,15 @@ AND/OR/NOT, typisierte Vergleiche und explizite Status-Abfragen
 benötigen keine spielspezifischen Erweiterungen. Die vier Ergebnisse
 unterscheiden False von fehlenden Fakten und Diagnosen.
 Die vollständige Dependency-Liste kann ein SDK-Host an den vorhandenen
-Observer übergeben. Dokumentformat, Registry, Quest-Guard und Inspector
-folgen in QE-04B/C. [Vertrag und SDK-Beispiel](conditions.md).
+Observer übergeben. Versionierte Dokumente und Prädikat-Registry liefert QE-04B;
+Quest-Guard und Inspector folgen in QE-04C. [Vertrag und SDK-Beispiel](conditions.md).
+
+QE-04B: `NativeModule::conditionPredicates` definiert versionierte,
+typisierte Prädikatschemata und reine C++-Callbacks.
+`buildConditionRegistry` selektiert nur aktive Manifest-Module. Der
+`ConditionDocument`-Codec referenziert Prädikate ausschließlich über
+ID/Version und typisierte Fact-/Literal-Argumente. Der Callback erhält
+keinen Welt- oder Action-Handle. [Dokumentformat und SDK](conditions.md#qe-04b--versionierte-condition-dokumente-und-registry).
 
 ## Herkunft
 

@@ -10,7 +10,7 @@
 
 namespace fuhgame::project {
 
-enum class ConditionKind { All, Any, Not, Compare, Status };
+enum class ConditionKind { All, Any, Not, Compare, Status, Predicate };
 enum class ComparisonOperator { Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual };
 
 /// A comparison can compare constants, two exact world facts or one of each.
@@ -29,6 +29,29 @@ struct ConditionStatusCheck {
     FactStatus expected = FactStatus::Value;
 };
 
+/// Immutable metadata for trusted registered predicates, selected by exact
+/// ID and version. All named scalar parameters are required; no implicit
+/// defaults or arbitrary provider reads are permitted.
+struct ConditionPredicateDescriptor {
+    std::string id;
+    int version = 1;
+    std::map<std::string, QuestValueKind> parameters;
+};
+class ConditionPredicateSchemas {
+public:
+    static constexpr std::size_t maxDescriptors = 128, maxParameters = 16;
+    bool add(ConditionPredicateDescriptor descriptor, std::string& error);
+    const ConditionPredicateDescriptor* find(const std::string& id) const noexcept;
+    const std::map<std::string, ConditionPredicateDescriptor>& descriptors() const noexcept { return descriptors_; }
+private:
+    std::map<std::string, ConditionPredicateDescriptor> descriptors_;
+};
+struct ConditionPredicate {
+    std::string id;
+    int version = 1;
+    std::map<std::string, ConditionOperand> arguments;
+};
+
 /// Composite: All/Any require at least one child, Not exactly one.
 /// Leaves require their corresponding payload and no children.
 struct Condition {
@@ -36,6 +59,7 @@ struct Condition {
     std::vector<Condition> children;
     std::optional<ConditionComparison> comparison{};
     std::optional<ConditionStatusCheck> status{};
+    std::optional<ConditionPredicate> predicate{};
     static constexpr std::size_t maxNodes = 256, maxDepth = 32;
 };
 
@@ -48,6 +72,20 @@ bool conditionOperatorAllowed(QuestValueKind type, ComparisonOperator operation)
 /// Output remains unchanged on failure. Optional manifest asset IDs validate
 /// asset literals; without them only the existing ID syntax is checked.
 bool validateCondition(const Condition& condition, std::vector<FactAddress>& dependencies,
-                       std::string& error, const std::set<std::string>* assetIds = nullptr);
+                       std::string& error, const std::set<std::string>* assetIds = nullptr,
+                       const ConditionPredicateSchemas& schemas = {});
+
+/// Versioned standalone definition, also usable by later embedded guards.
+/// The codec validates shape, scalar types, exact schema and byte/depth limits.
+/// All outputs remain unchanged on failure; no I/O or callbacks.
+struct ConditionDocument {
+    int formatVersion = 1;
+    Condition root;
+    static constexpr std::size_t maxDocumentBytes = 256 * 1024;
+};
+bool decodeConditionDocument(const std::string& text, ConditionDocument& output, std::string& error,
+    const ConditionPredicateSchemas& schemas = {}, const std::set<std::string>* assetIds = nullptr);
+bool encodeConditionDocument(const ConditionDocument& document, std::string& output, std::string& error,
+    const ConditionPredicateSchemas& schemas = {}, const std::set<std::string>* assetIds = nullptr);
 
 } // namespace fuhgame::project

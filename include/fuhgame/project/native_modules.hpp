@@ -5,6 +5,7 @@
 #include <fuhgame/project/manifest.hpp>
 #include <fuhgame/project/quest_graph.hpp>
 #include <fuhgame/project/world_fact.hpp>
+#include <fuhgame/project/condition.hpp>
 #include <fuhgame/project/model_mesh.hpp>
 #include <fuhgame/hud/game_hud.hpp>
 
@@ -127,6 +128,13 @@ using NativeDynamicEntityResolver = std::function<NativeDynamicEntityResolution(
 /// Reserve seven legacy, two ECS presence, four host NPC and 35 narrative contracts.
 inline constexpr std::size_t maxNativeWorldQueries = maxWorldFactProviders - 13 - maxNarrativeWorldQueries;
 
+/// Pure predicate specialization. A callback receives only the declared
+/// resolved scalar arguments; no ECS or world access is passed to it.
+struct NativeConditionPredicate {
+    ConditionPredicateDescriptor descriptor;
+    std::function<bool(const std::map<std::string, fuhglgraphics::io::Json>&)> callback;
+};
+
 struct NativeModule {
     std::string id; ///< Stable manifest ID, beginning with "native.".
     std::vector<NativeComponent> components;
@@ -151,6 +159,7 @@ struct NativeModule {
     std::vector<FactAddress> worldFactDependencies{};
     /// Static narrative schema, selected by manifest. No callback or mutation.
     std::vector<NarrativeFactDefinition> narrativeFacts{};
+    std::vector<NativeConditionPredicate> conditionPredicates{};
 };
 
 /// Native modules are an explicit opt-in. Non-native manifest module IDs remain
@@ -234,6 +243,9 @@ public:
     /// Compose selected narrative declarations, validating exact addresses,
     /// defaults, manifest assets and collisions before replacing output.
     bool narrativeFacts(const Manifest& manifest, std::vector<NarrativeFactDefinition>& output, std::string& error) const;
+    /// Select manifest-owned predicates without calling any of them. Output
+    /// unchanged on invalid selection, collision or capacity failure.
+    bool conditionPredicates(const Manifest& manifest, std::vector<NativeConditionPredicate>& output, std::string& error) const;
     /// Meshes of the modules the manifest selects, in manifest order. Names must be
     /// stable IDs, unique across modules; every mesh needs at least one frame.
     bool models(const Manifest& manifest, std::vector<ModelMesh>& output, std::string& error) const;
