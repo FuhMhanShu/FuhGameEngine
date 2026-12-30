@@ -262,3 +262,14 @@ ersetzt den vollständigen Graphen mit gleicher Asset-ID.
 `quest_undo`/`quest_redo` arbeiten in der separaten Quest-History.
 Kein automatisches Save, kein Schreiben aus Play. Die Tool-Argumente
 und der Beispiel-Batch stehen im [Questgraph-Konzept](../concepts/quest-graph.md#quest-authoring-über-session--mcp-qe-02d1).
+
+
+## Quests ohne Konsole bearbeiten (QE-02D.2)
+
+Im Reiter **Quests** eine gespeicherte Quest öffnen oder mit stabiler ID anlegen.
+Eine Kante wählen und einen Warte-, Ziel- oder Zweigknoten einfügen. Knotenwerte
+mit **Wert übernehmen** ändern, Kanten mit **Ziel verbinden** umleiten.
+**Quest Undo / Quest Redo** arbeiten getrennt vom Projekt-Undo; **Prüfen**
+validiert den Graphen, **Quest Save** schreibt ihn und **Verwerfen** schließt
+ohne Speichern. Dieselben Commands stehen über Konsole/MCP zur Verfügung.
+Ein vollständiger visueller Graph-Canvas folgt in QE-11.

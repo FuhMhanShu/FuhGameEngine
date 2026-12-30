@@ -131,6 +131,50 @@ vfx_stopped = capture("vfx-editor-stop", [*vfx_start, *vfx_tick,
 assert vfx_stopped == vfx_baseline and vfx_level.read_bytes() == vfx_authored, "VFX cleanup or document isolation failed"
 print("VFX preview: viewport pixels, stop cleanup and unchanged document passed")
 
+# Quest inspector drives the real mouse/keyboard path on an isolated project.
+# A successful screenshot alone is insufficient: verify the exact saved graph
+# and ensure draft edits, invalid rewiring and discarded edits never write.
+quest_project = destination / "quest-inspector-project"
+shutil.rmtree(quest_project, ignore_errors=True)
+shutil.copytree(project.parent / "castle_quest", quest_project)
+quest_level = quest_project / "levels/courtyard.json"
+quest_original_level = quest_level.read_bytes()
+quest_page = ["--click", "Quests"]
+capture("quest-inspector-create", [], quest_page + [
+    "--quest-id", "gui-quest", "--click", "Quest anlegen",
+    "--quest-edge", "next", "--click", "+ Warten",
+    "--quest-node", "wait-1", "--quest-value", "120", "--click", "Wert übernehmen",
+    "--click", "Quest Undo", "--click", "Quest Redo",
+    "--click", "Prüfen", "--click", "Quest Save"],
+    expect=("OK quest_create", "OK project_save", "OK quest_open", "OK quest_batch",
+            "OK quest_undo", "OK quest_redo", "OK quest_validate", "OK quest_save"),
+    folder=quest_project, size=(1120, 1000))
+quest_path = quest_project / "quests/gui-quest.quest.json"
+quest_bytes = quest_path.read_bytes()
+quest_doc = json.loads(quest_bytes)
+assert next(node for node in quest_doc["nodes"] if node["id"] == "wait-1")["ticks"] == 120
+assert len(quest_doc["edges"]) == 2
+assert any(asset["id"] == "gui-quest" for asset in json.loads(
+    (quest_project / "project.json").read_text(encoding="utf-8"))["assets"])
+quest_open = quest_page + ["--quest-asset", "gui-quest", "--click", "Quest öffnen"]
+capture("quest-inspector-branch", [], quest_open + [
+    "--quest-edge", "next", "--quest-node", "complete", "--click", "Ziel verbinden",
+    "--quest-edge", "continuation-1", "--click", "+ Zweig",
+    "--click", "Prüfen", "--click", "Quest Save"],
+    expect=("ERROR quest_batch", "OK quest_batch", "OK quest_validate", "OK quest_save"),
+    folder=quest_project)
+quest_doc = json.loads(quest_path.read_bytes())
+assert len(quest_doc["nodes"]) == 5 and len(quest_doc["edges"]) == 4
+assert any(node["kind"] == "branch" for node in quest_doc["nodes"])
+assert any(node["kind"] == "fail" for node in quest_doc["nodes"])
+quest_bytes = quest_path.read_bytes()
+capture("quest-inspector-discard", [], quest_open + [
+    "--quest-edge", "next", "--click", "+ Ziel", "--click", "Verwerfen"],
+    expect=("OK quest_open", "OK quest_batch", "OK quest_close"),
+    folder=quest_project, size=(800, 480))
+assert quest_path.read_bytes() == quest_bytes and quest_level.read_bytes() == quest_original_level
+print("Quest inspector create, edit, rejected connection, undo/redo, save/reopen and discard passed")
+
 # Reborrow the same context-owned systems inside one real editor process.
 vfx_reused = capture("vfx-reuse-editor", [*vfx_start, *vfx_tick,
                        'game_effect_stop {"slot":0,"generation":"1"}',

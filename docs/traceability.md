@@ -329,4 +329,18 @@ MCP-Tools, prüft alle zwölf Quest-Tool-Namen ohne Duplikate sowie die
 lesenden Quest-Listen-/Knotenkatalog-Aufrufe über echten MCP-stdio.
 Vor der Korrektur waren alle 55 Linux-x64-CTest-Tests erfolgreich;
 ARM, Windows und macOS erfolgreich. Der grafische Smoke scheiterte
-allein an der veralteten Toolanzahl; neuer CI-Lauf ausstehend.
+allein an der veralteten Toolanzahl; korrigierter Run 52740130067 vollständig erfolgreich (PR #252).
+
+
+QE-02D.2: neuer Desktop-Reiter Quests, Auswahl über stabile Asset-/Node-/Edge-IDs,
+transaktionales Einfügen von Wait/Objective/Branch, Feldänderung, Rewire,
+lineares Entfernen, separater Quest-Undo/Redo sowie explizite Save-/Discard-Grenzen.
+`editor_quest_inspector` prüft die GL-freien Command-Builder gegen QuestDraft
+inklusive Verbindungsschutz, alternativer Endpunkte, Undo/Redo und Save/Reopen.
+Lokaler C++17/Werror-Test erfolgreich. `tools/editor/smoke.py` ergänzt echte
+GUI-Klick-/Tastaturtests, drei Framebuffer-Aufnahmen und Datei-Isolation auf
+privater Castle-Quest-Kopie. Plattform-CI und Screenshot-Abnahme ausstehend.
+
+Prüfbedarf QE-02D.2 (30.12.2026): bestehender Inspector/Command-/Snapshot-Ansatz,
+keine neuen Abhängigkeiten, Fremdcode oder Assets; Routineintegration ohne
+neues technisches Verfahren, keine gesonderte Patentrecherche oder kommerzielle Freigabe.

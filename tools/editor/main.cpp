@@ -25,6 +25,7 @@
 #include "physics_debug_overlay.hpp"
 #include "geo_map.hpp"
 #include "effect_inspector.hpp"
+#include "quest_inspector.hpp"
 #include "../player/town_look.hpp"
 #include <fuhgl/render/forward_renderer.hpp>
 #include <fuhgl/render/mesh.hpp>
@@ -438,7 +439,7 @@ public:
 
         // Right: a tool box (like QToolBox) of focused pages instead of one crowded panel;
         // every page header shows its full title.
-        const char* tabNames[tabCount] = {"Objekt", "Welt", "Räume", "Dinge", "Spiel", "Physik", "Orte", "Effekte", "Meshes", "Klänge"};
+        const char* tabNames[tabCount] = {"Objekt", "Welt", "Räume", "Dinge", "Spiel", "Physik", "Orte", "Effekte", "Meshes", "Klänge", "Quests"};
         toolBox_ = &uiRoot.root.add<editor_style::ToolBox>();
         const char* tabTips[tabCount] = {"Das ausgewählte Objekt verschieben, drehen, kopieren oder löschen",
                                   "Einen Dungeon erzeugen und einstellen", "Einzelne Räume ändern und festlegen, was darin erscheint",
@@ -448,7 +449,8 @@ public:
                                   "Echte Orte aus der Landkarte holen: Ort suchen, Bereich auf der Karte wählen, importieren",
                                    "Vorhandene Effekte öffnen und ihre Partikel oder Lichter bearbeiten",
                                    "Alle 3D-Modelle des Spiels ansehen, verändern oder eigene importieren",
-                                   "Klänge und Musik des Spiels anhören, einstellen, erzeugen oder importieren"};
+                                   "Klänge und Musik des Spiels anhören, einstellen, erzeugen oder importieren",
+                                   "Quest-Graphen öffnen, Knoten und Verbindungen bearbeiten"};
         for (int i = 0; i < tabCount; ++i) {
             auto& header = button(*toolBox_, {0, 0, 282, 26}, tabNames[i], [this, i]{ showTab(i); });
             header.tooltip = tabTips[i];
@@ -465,6 +467,7 @@ public:
         buildPage_ = 7; buildEffectTab(); buildEffectCreateTab(); buildEffectStructureTab(); buildEffectTimelineTab(); buildEffectCurveTab(); buildEffectBurstTab(); buildEffectRibbonTab(); buildEffectReferenceTab();
         buildPage_ = 8; buildMeshTab();
         buildPage_ = 9; buildSoundTab();
+        buildPage_ = 10; buildQuestTab();
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
@@ -487,7 +490,7 @@ public:
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*nativeTab_, uiRoot);
-        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, soundTab_, help_, consolePanel_})
+        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, soundTab_, questTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -630,7 +633,7 @@ public:
         // Pages scroll below their reference height rather than squeezing rows together.
         toolBox_->minPageHeight = 460.f;
         uiRoot.layout();
-        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, nativeTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, nativeTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, questTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -1201,6 +1204,14 @@ public:
         return found!=effectReferenceIds_.end() &&
             clickRow(input,*effectReferenceRows_,int(found-effectReferenceIds_.begin()),"--effect-reference");
     }
+    /// Native pointer selection by stable quest ID for GUI regression tests.
+    bool clickQuestRow(editor_window::Input& input,const std::string& id,int kind) {
+        if (!questTab_->visible) return false;
+        const auto& ids=kind==22?questAssetIds_:kind==23?questNodeIds_:questEdgeIds_;
+        const auto found=std::find(ids.begin(),ids.end(),id);
+        if (found==ids.end()) return false;
+        return clickRow(input,*(kind==22?questAssets_:kind==23?questNodes_:questEdges_),int(found-ids.begin()),"--quest-row");
+    }
     /// Scripted regression entry point: choose an actual popup row via the
     /// same native-position adapter as a child's mouse, not by setting Property.
     bool clickJointCombo(editor_window::Input& input, const std::string& field, int row) {
@@ -1256,6 +1267,8 @@ public:
         if (effectRibbonTab_->visible && axis >= 49 && axis < 52) field=effectRibbonFields_[std::size_t(axis-49)];
         if (effectRibbonTab_->visible && axis == 52) field=effectRibbonWidth_;
         if (effectRibbonTab_->visible && axis == 53) field=effectRibbonSeekTime_;
+        if (questTab_->visible && axis == 54) field=questNewId_;
+        if (questTab_->visible && axis == 55) field=questField_;
         if (!field) return false;
         if (!field->enabled || value.empty()) return false;
         revealWidget(uiRoot, *field);
@@ -1321,7 +1334,17 @@ private:
     std::string headerBase_;
     // World generator panel (shares the inspector's place).
     ui::Panel *objectTab_ = nullptr, *generator_ = nullptr, *roomsTab_ = nullptr, *help_ = nullptr;
-    static constexpr int tabCount = 10;
+    static constexpr int tabCount = 11;
+    ui::Panel* questTab_ = nullptr;
+    ui::ListBox *questAssets_ = nullptr, *questNodes_ = nullptr, *questEdges_ = nullptr;
+    ui::LineEdit *questNewId_ = nullptr, *questField_ = nullptr;
+    ui::Label *questStatus_ = nullptr, *questFieldLabel_ = nullptr;
+    ui::Button *questOpen_ = nullptr, *questCreate_ = nullptr, *questApply_ = nullptr, *questWait_ = nullptr,
+               *questObjective_ = nullptr, *questBranch_ = nullptr, *questConnect_ = nullptr, *questRemove_ = nullptr,
+               *questUndo_ = nullptr, *questRedo_ = nullptr, *questSave_ = nullptr, *questValidate_ = nullptr,
+               *questClose_ = nullptr, *questDiscard_ = nullptr;
+    std::vector<std::string> questAssetIds_, questNodeIds_, questEdgeIds_;
+    Json questSnapshot_; // read-only projection of Session, never a second draft
     ui::Panel *effectTab_ = nullptr, *effectCreateTab_ = nullptr, *effectStructureTab_ = nullptr, *effectTimelineTab_ = nullptr;
     ui::Panel* effectCurveTab_ = nullptr;
     ui::Panel* effectBurstTab_ = nullptr;
@@ -1633,6 +1656,8 @@ private:
         if (index == 8) refreshMeshTab();
         soundTab_->visible = index == 9;
         if (index == 9) refreshSoundTab();
+        questTab_->visible = index == 10;
+        if (index == 10) refreshQuestTab();
         effectCreateTab_->visible = false;
         effectStructureTab_->visible = false;
         effectTimelineTab_->visible = false;
@@ -1654,6 +1679,138 @@ private:
         if (logicTab_) logicTab_->visible = false;
         toolBox_->setCurrent(index);
         if(help_) updateTools();
+    }
+    // Quest inspector: list-based first authoring surface. Every edit delegates
+    // to the exact same Session command as MCP; only selection lives in the UI.
+    void buildQuestTab() {
+        auto& pane=tabPanel("QUESTS BEARBEITEN"); questTab_=&pane;
+        auto list=[&](float y,float h) -> ui::ListBox* {
+            auto& box=pane.add<ui::ListBox>(); box.rect={0,y,266,h}; box.itemHeight=21; box.fontScale=1.f; return &box;
+        };
+        auto field=[&](float x,float y,float w,const char* hint) -> ui::LineEdit* {
+            auto& input=pane.add<ui::LineEdit>(); input.rect={x,y,w,26}; input.placeholder=hint;
+            input.maxLength=64; input.selectAllOnFocus=true; return &input;
+        };
+        questAssets_=list(0,44);
+        questOpen_=&button(pane,{0,47,266,25},"Quest öffnen",[this] {
+            auto args=objectJson(); args.obj["asset"]=stringJson(questId(questAssets_,questAssetIds_)); invoke("quest_open",args);
+        });
+        questNewId_=field(0,76,130,"Neue Quest-ID");
+        questCreate_=&button(pane,{136,76,130,26},"Quest anlegen",[this] {
+            const auto id=questNewId_->text.get();
+            auto args=objectJson(); args.obj["id"]=stringJson(id);
+            if (!invoke("quest_create",args) || !command("project_save")) return;
+            questNewId_->text=std::string{};
+            args=objectJson(); args.obj["asset"]=stringJson(id); invoke("quest_open",args);
+        });
+        questCreate_->tooltip="Erstellt Start und Complete, speichert die neue Asset-Registrierung und öffnet die Quest. Nur bei gespeichertem Projekt.";
+        questStatus_=&addLabel(pane,{0,105,266,18},"Keine Quest geöffnet",1.f);
+        addLabel(pane,{0,125,266,18},"Knoten (ID / Typ)",1.f);
+        questNodes_=list(144,65);
+        questFieldLabel_=&addLabel(pane,{0,212,266,18},"Knoten auswählen",1.f);
+        questField_=field(0,231,130,"Wert");
+        questApply_=&button(pane,{136,231,130,26},"Wert übernehmen",[this] {
+            Json args;
+            if (editor_quest::fieldEdit(questGraph(),questId(questNodes_,questNodeIds_),questField_->text.get(),args))
+                invoke("quest_batch",args);
+            else say("Gültige Tickzahl (1–1000000) oder ID einer booleschen Deklaration eingeben.");
+        });
+        addLabel(pane,{0,261,266,18},"Verbindungen (Quelle > Ziel)",1.f);
+        questEdges_=list(280,44);
+        questWait_=&button(pane,{0,327,86,25},"+ Warten",[this]{ insertQuestNode("wait-ticks"); });
+        questObjective_=&button(pane,{90,327,86,25},"+ Ziel",[this]{ insertQuestNode("objective"); });
+        questBranch_=&button(pane,{180,327,86,25},"+ Zweig",[this]{ insertQuestNode("branch"); });
+        questWait_->tooltip="Fügt einen 60-Tick-Warteknoten in die gewählte Verbindung ein.";
+        questObjective_->tooltip="Fügt ein Ziel mit Erfolgspfad und explizitem Fehlschlag-Ende ein.";
+        questBranch_->tooltip="Fügt eine boolesche Verzweigung mit neuer lokaler Variable (true) und Fail-Ende ein.";
+        questConnect_=&button(pane,{0,355,130,25},"Ziel verbinden",[this] {
+            Json args;
+            if (editor_quest::retarget(questGraph(),questId(questEdges_,questEdgeIds_),questId(questNodes_,questNodeIds_),args))
+                invoke("quest_batch",args);
+        });
+        questConnect_->tooltip="Verbindet die ausgewählte Kante mit dem ausgewählten Knoten. Ungültige Graphen werden abgelehnt.";
+        questRemove_=&button(pane,{136,355,130,25},"Warten entfernen",[this] {
+            Json args;
+            if (editor_quest::removeWait(questGraph(),questId(questNodes_,questNodeIds_),args)) invoke("quest_batch",args);
+        });
+        questUndo_=&button(pane,{0,383,86,25},"Quest Undo",[this]{ invoke("quest_undo",objectJson()); });
+        questRedo_=&button(pane,{90,383,86,25},"Quest Redo",[this]{ invoke("quest_redo",objectJson()); });
+        questValidate_=&button(pane,{180,383,86,25},"Prüfen",[this]{ invoke("quest_validate",objectJson()); });
+        questSave_=&button(pane,{0,411,86,25},"Quest Save",[this]{ invoke("quest_save",objectJson()); });
+        questClose_=&button(pane,{90,411,86,25},"Quest zu",[this]{ closeQuest(false); });
+        questDiscard_=&button(pane,{180,411,86,25},"Verwerfen",[this]{ closeQuest(true); });
+        questDiscard_->tooltip="Schließt die Quest und verwirft ausdrücklich alle ungespeicherten Quest-Änderungen.";
+        questAssets_->selected.onChanged().connect([this]{ if (!refreshing_) refreshQuestControls(); });
+        questNodes_->selected.onChanged().connect([this]{ if (!refreshing_) refreshQuestControls(); });
+        questEdges_->selected.onChanged().connect([this]{ if (!refreshing_) refreshQuestControls(); });
+    }
+    const Json& questGraph() const { return questSnapshot_.at("definition"); }
+    static std::string questId(const ui::ListBox* list,const std::vector<std::string>& ids) {
+        const int row=list->selected.get();
+        return row>=0 && row<int(ids.size()) ? ids[std::size_t(row)] : std::string{};
+    }
+    static void questSelect(ui::ListBox* list,const std::vector<std::string>& ids,const std::string& id) {
+        const auto found=std::find(ids.begin(),ids.end(),id);
+        list->selected=ids.empty()?-1:found==ids.end()?0:int(found-ids.begin());
+    }
+    void closeQuest(bool discard) {
+        auto args=objectJson(); Json flag; flag.type=Json::Type::Bool; flag.boolean=discard;
+        args.obj["discard"]=flag; invoke("quest_close",args);
+    }
+    void insertQuestNode(const std::string& kind) {
+        Json args;
+        if (editor_quest::insert(questGraph(),questId(questEdges_,questEdgeIds_),kind,args))
+            invoke("quest_batch",args);
+    }
+    void refreshQuestTab() {
+        const bool previous=refreshing_; refreshing_=true;
+        const auto asset=questId(questAssets_,questAssetIds_), node=questId(questNodes_,questNodeIds_),
+                   edge=questId(questEdges_,questEdgeIds_), oldDraft=questSnapshot_.at("asset").str;
+        questAssets_->items.clear(); questAssetIds_.clear();
+        Json assets; std::string error;
+        if (session_.call("quest_list",objectJson(),assets,error)) for (const auto& entry : assets.arr) {
+            questAssetIds_.push_back(entry.at("id").str); questAssets_->items.push_back(entry.at("id").str);
+        }
+        questSnapshot_={}; Json snapshot;
+        if (session_.call("quest_inspect",objectJson(),snapshot,error)) questSnapshot_=std::move(snapshot);
+        const auto current=questSnapshot_.at("asset").str;
+        questSelect(questAssets_,questAssetIds_,current!=oldDraft && !current.empty()?current:asset);
+        questNodes_->items.clear(); questNodeIds_.clear();
+        for (const auto& entry : questGraph().at("nodes").arr) {
+            questNodeIds_.push_back(entry.at("id").str);
+            questNodes_->items.push_back(entry.at("id").str+" / "+entry.at("kind").str);
+        }
+        questEdges_->items.clear(); questEdgeIds_.clear();
+        for (const auto& entry : questGraph().at("edges").arr) {
+            questEdgeIds_.push_back(entry.at("id").str);
+            const auto& from=entry.at("from"); const auto& to=entry.at("to");
+            questEdges_->items.push_back(from.at("node").str+"."+from.at("port").str+" > "+to.at("node").str+"."+to.at("port").str);
+        }
+        questSelect(questNodes_,questNodeIds_,oldDraft==current?node:std::string{});
+        questSelect(questEdges_,questEdgeIds_,oldDraft==current?edge:std::string{});
+        refreshQuestControls(); refreshing_=previous;
+    }
+    void refreshQuestControls() {
+        const bool editable=!session_.play().running();
+        const auto id=questSnapshot_.at("asset").str;
+        const bool opened=!id.empty(), dirty=questSnapshot_.at("dirty").asBool();
+        const auto nodeId=questId(questNodes_,questNodeIds_), edgeId=questId(questEdges_,questEdgeIds_);
+        const auto* node=editor_quest::find(questGraph().at("nodes"),nodeId);
+        const auto kind=node?node->at("kind").str:std::string{};
+        questStatus_->text=opened?id+(dirty?" (ungespeichert)":" (gespeichert)"):"Keine Quest geöffnet";
+        questOpen_->enabled=editable && !dirty && !questId(questAssets_,questAssetIds_).empty();
+        questCreate_->enabled=questNewId_->enabled=editable && !session_.dirty() && !session_.manifest().game.empty();
+        questField_->enabled=questApply_->enabled=editable && (kind=="wait-ticks" || kind=="branch");
+        questFieldLabel_->text=kind=="wait-ticks"?"Wartezeit (Ticks)":kind=="branch"?"Boolesche Variable (ID)":node?"Typ: "+kind:"Knoten auswählen";
+        questField_->text=kind=="wait-ticks"?numberText(node->at("ticks").number):kind=="branch"?node->at("variable").str:std::string{};
+        questWait_->enabled=questObjective_->enabled=questBranch_->enabled=editable && !edgeId.empty();
+        questConnect_->enabled=editable && !edgeId.empty() && node && kind!="start";
+        Json removal;
+        questRemove_->enabled=editable && editor_quest::removeWait(questGraph(),nodeId,removal);
+        questUndo_->enabled=editable && questSnapshot_.at("canUndo").asBool();
+        questRedo_->enabled=editable && questSnapshot_.at("canRedo").asBool();
+        questSave_->enabled=editable && dirty; questValidate_->enabled=opened;
+        questClose_->enabled=editable && opened && !dirty; questDiscard_->enabled=editable && dirty;
     }
     // ---- Reiter "Klänge": the audio document of the project (audio.json) ----
     struct SoundTemplate { const char *name, *recipe; }; ///< SEED is replaced
@@ -6486,6 +6643,14 @@ private:
         if (name == "effect_create") return "Vorlage als neues Rezept angelegt. Projekt speichern.";
         if (name == "effect_open") return "Effekt geöffnet: " + result.at("asset").str;
         if (name == "effect_add_layer" || name == "effect_remove_layer" || name == "effect_move_layer") return "Schichtliste geändert. Effekt speichern, um die Änderung zu behalten.";
+        if (name == "quest_create") return "Quest-Vorlage angelegt. Projektregistrierung speichern.";
+        if (name == "quest_open") return "Quest geöffnet: " + result.at("asset").str;
+        if (name == "quest_batch") return "Quest-Graph geändert. Quest Save speichert den Entwurf.";
+        if (name == "quest_validate") return "Quest-Graph gültig: " + result.at("id").str;
+        if (name == "quest_undo") return "Quest-Änderung rückgängig gemacht.";
+        if (name == "quest_redo") return "Quest-Änderung wiederholt.";
+        if (name == "quest_save") return "Quest gespeichert.";
+        if (name == "quest_close") return "Quest geschlossen.";
         if (name == "effect_set_timeline") return "Dauer und Wiederholung geändert. Zeitfenster bleiben unverändert.";
         if (name == "effect_patch_layer") return "Schicht geändert. Effekt speichern, um die Änderung im Spiel zu sehen.";
         if (name == "effect_undo") return "Effektänderung rückgängig gemacht.";
@@ -6537,6 +6702,7 @@ private:
         refreshDetail();
         if (meshTab_->visible) refreshMeshTab();
         if (soundTab_->visible) refreshSoundTab();
+        if (questTab_->visible) refreshQuestTab();
         refreshLogic();
         if (effectTab_->visible || effectStructureTab_->visible || effectTimelineTab_->visible || effectCurveTab_->visible || effectBurstTab_->visible || effectRibbonTab_->visible || effectReferenceTab_->visible) refreshEffectTab();
         Json info; std::string error;
@@ -6853,6 +7019,10 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
         else if ((arg == "--effect-asset" || arg == "--effect-layer") && i+1 < argc)
             clicks.push_back({arg == "--effect-asset" ? 12 : 13,argv[++i]});
         else if (arg == "--effect-reference" && i+1 < argc) clicks.push_back({21,argv[++i]});
+        else if ((arg == "--quest-asset" || arg == "--quest-node" || arg == "--quest-edge") && i+1 < argc)
+            clicks.push_back({arg == "--quest-asset" ? 22 : arg == "--quest-node" ? 23 : 24,argv[++i]});
+        else if ((arg == "--quest-id" || arg == "--quest-value") && i+1 < argc)
+            clicks.push_back({11,argv[++i],arg=="--quest-id"?54.f:55.f});
         else if (arg == "--effect-layer-id" && i+1 < argc) clicks.push_back({11,argv[++i],38.f});
         else if (arg == "--effect-value" && i+2 < argc) {
             const std::array<std::string,3> names{"intensity","size","rate"};
@@ -7059,7 +7229,8 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
         input.synchronize(outputGeometry);
         if ((!drags.empty() || !clicks.empty()) && !shell.frame(input.geometry(), &target, 1.f/60.f)) return 1; // camera + layout
         for (const auto& action : clicks)
-            if (!(action.kind == 16 ? shell.selectMesh(action.text) :
+            if (!(action.kind >= 22 && action.kind <= 24 ? shell.clickQuestRow(input,action.text,action.kind) :
+                  action.kind == 16 ? shell.selectMesh(action.text) :
                   action.kind == 17 ? (shell.frame(input.geometry(), &target, 0.f) && shell.simulateMeshSlider(input, action.text, action.x)) :
                   action.kind == 18 ? (shell.setMeshFile(action.text), true) :
                   action.kind == 20 ? shell.setSoundName(action.text) :
