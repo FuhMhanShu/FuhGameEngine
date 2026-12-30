@@ -5,6 +5,7 @@
 /// A host owns one runtime per run and calls step only on a fixed tick.
 
 #include <fuhgame/runtime/quest_instance.hpp>
+#include <fuhgame/runtime/condition.hpp>
 
 #include <deque>
 #include <optional>
@@ -48,7 +49,10 @@ public:
     /// changing state. On budget exhaustion keep the remaining work, with
     /// a round-robin cursor that persists through snapshots.
     /// Pause is implemented by the host simply not calling step.
-    bool step(const std::vector<QuestObjectiveSignal>& signals, std::string& error);
+    bool step(const std::vector<QuestObjectiveSignal>& signals, std::string& error,
+              const FactReader& reader = {}, const ConditionTypeLookup& typeLookup = {});
+    /// Sorted, deduplicated union of all exact catalog guard dependencies.
+    const std::vector<FactAddress>& guardDependencies() const noexcept { return guardDependencies_; }
     const QuestInstance* find(std::uint64_t id) const noexcept;
     /// Immutable active node definition, including a registered specialization.
     /// Invalidated by configure/reset/restore; inspect only on the host thread.
@@ -69,11 +73,13 @@ public:
 private:
     const project::QuestNode& node(const QuestInstance& instance) const;
     bool ready(const QuestInstance& instance) const noexcept;
-    void execute(QuestInstance& instance);
+    void execute(QuestInstance& instance, const FactReader& reader, const ConditionTypeLookup& typeLookup);
     void move(QuestInstance& instance, const std::string& port);
     void record(const QuestInstance& instance, const std::string& event, const std::string& port = {});
 
     project::QuestCatalog catalog_;
+    std::map<std::pair<std::string, std::string>, ConditionPlan> guards_;
+    std::vector<FactAddress> guardDependencies_;
     std::map<std::string, std::string> fingerprints_;
     std::optional<std::set<std::string>> assetIds_;
     std::map<std::uint64_t, QuestInstance> instances_;

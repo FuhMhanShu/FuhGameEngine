@@ -9,6 +9,8 @@
 #include <fuhgame/runtime/native_world_query.hpp>
 #include <fuhgame/runtime/level_entity_query.hpp>
 
+#include <memory>
+
 namespace fuhgame::runtime {
 
 /// Lazily compose a view only if an objective actually requests a fact.
@@ -17,20 +19,32 @@ namespace fuhgame::runtime {
 inline FactReader nativeWorldFactReader(const project::NativeModuleRun& modules,
     const entity::Registry& registry, const GameLogic& logic, const project::LevelInstance& level,
     const std::string& activeLevel, const std::set<std::string>& knownLevels, const project::Manifest& manifest, const NpcAgents* npcs = nullptr,
-    const NarrativeFacts* narrative = nullptr) {
-    return [&modules, &registry, &logic, &level, &manifest, activeLevel, knownLevels, npcs, narrative,
-            cache = std::optional<WorldQueries>{}, attempted = false](const FactAddress& address) mutable {
-        if (!attempted) {
-            attempted = true;
+    const NarrativeFacts* narrative = nullptr, ConditionTypeLookup* typeLookup = nullptr) {
+    // All copies of the reader and schema lookup share one lazy, tick-local view.
+    struct QueryCache { std::optional<WorldQueries> view; bool attempted = false; };
+    const auto cache = std::make_shared<QueryCache>();
+    const auto resolve = [&modules, &registry, &logic, &level, &manifest, activeLevel, knownLevels, npcs, narrative,
+                          cache]() -> const WorldQueries* {
+        if (!cache->attempted) {
+            cache->attempted = true;
             auto levels = knownLevels;
-            levels.insert(activeLevel); // legacy SDK callers may only know the active ID
+            levels.insert(activeLevel);
             std::string error;
             const auto resolver = levelEntityResolver(registry, level, activeLevel, levels, error);
             WorldQueries candidate;
             if (resolver && buildWorldQueries(modules, registry, logic, *resolver, activeLevel, levels, manifest, candidate, error, npcs, narrative))
-                cache = std::move(candidate);
+                cache->view = std::move(candidate);
         }
-        return cache ? cache->read(address) : FactResult::missing(FactStatus::ProviderError);
+        return cache->view ? &*cache->view : nullptr;
+    };
+    if (typeLookup) *typeLookup = [resolve](const FactAddress& address) -> std::optional<project::QuestValueKind> {
+        const auto* view = resolve();
+        const auto* descriptor = view ? view->describe(address) : nullptr;
+        return descriptor ? std::optional<project::QuestValueKind>{descriptor->type} : std::nullopt;
+    };
+    return [resolve](const FactAddress& address) {
+        const auto* view = resolve();
+        return view ? view->read(address) : FactResult::missing(FactStatus::ProviderError);
     };
 }
 
@@ -61,8 +75,9 @@ inline bool nativeQuestFixedTick(QuestHost& host, bool worldContinues,
     const NpcAgents* npcs, std::string& error) {
     if (!worldContinues) return host.fixedWorldTick(false, error, {});
     FactReader facts;
+    ConditionTypeLookup types;
     if (host.hasFactDependencies() || (host.enabled() && modules.hasQuestObjectiveReaders()))
-        facts = nativeWorldFactReader(modules, registry, logic, level, activeLevel, knownLevels, manifest, npcs, &host.narrativeFacts());
+        facts = nativeWorldFactReader(modules, registry, logic, level, activeLevel, knownLevels, manifest, npcs, &host.narrativeFacts(), &types);
     QuestHost::ObservedObjectiveProbe probe;
     if (host.enabled() && modules.hasQuestObjectiveReaders()) {
         probe = [&](const QuestInstance& instance, const project::QuestNode& node,
@@ -75,7 +90,7 @@ inline bool nativeQuestFixedTick(QuestHost& host, bool worldContinues,
                 &changes}, result, reason);
         };
     }
-    return host.fixedWorldTick(true, error, facts, probe);
+    return host.fixedWorldTick(true, error, facts, probe, types);
 }
 
 } // namespace fuhgame::runtime

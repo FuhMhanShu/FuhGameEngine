@@ -220,3 +220,15 @@ nur diese neuen Werte über Levelwechsel; Native Objectives lesen
 Action-Registry nutzt dieselbe Owner-Schnittstelle. SaveGame-Integration
 und Migration QE-10, keine neue Save-Datei.
 [Vertrag](world-query.md#qe-03c3-narrativer-weltzustand).
+
+
+### Quest-Guards (QE-04C.1)
+
+`QuestRuntime::step(signals, error, reader, typeLookup)` und
+`QuestHost::fixedWorldTick(continues, error, reader, probe, typeLookup)`
+akzeptieren die bestehende lesende FactReader-Schnittstelle sowie optional
+die deklarierte Typauflösung. `QuestRuntime::guardDependencies()` liefert
+die exakten Katalog-Abhängigkeiten; der QuestHost registriert sie automatisch
+unter dem reservierten Owner `quest-guards`. Der gemeinsame native Adapter
+liefert beide Funktionen; SDK-Reader müssen während eines Ticks stabil und
+rein lesend sein. Aufrufe ohne Guards bleiben kompatibel.

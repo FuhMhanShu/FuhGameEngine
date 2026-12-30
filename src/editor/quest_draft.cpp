@@ -63,7 +63,7 @@ Json descriptorJson(const QuestNodeDescriptor& descriptor) {
     for (const auto& field : descriptor.fields) {
         auto value = objectValue();
         value.obj = {{"id", stringValue(field.id)}, {"kind", stringValue(field.kind == QuestNodeFieldKind::BooleanDeclaration
-                                                                        ? "boolean-declaration" : "positive-ticks")}};
+                                                                        ? "boolean-declaration" : field.kind == QuestNodeFieldKind::PositiveTicks ? "positive-ticks" : "condition-document")}};
         fields.arr.push_back(std::move(value));
     }
     entry.obj = {{"kind", stringValue(descriptor.kind)}, {"inputs", std::move(inputs)}, {"outputs", std::move(outputs)}, {"fields", std::move(fields)}};

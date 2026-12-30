@@ -28,7 +28,7 @@ struct QuestPortDescriptor {
 };
 
 /// Read-only authoring/validation metadata, shared by loader and future editor.
-enum class QuestNodeFieldKind { BooleanDeclaration, PositiveTicks };
+enum class QuestNodeFieldKind { BooleanDeclaration, PositiveTicks, ConditionDocument };
 struct QuestNodeFieldDescriptor {
     std::string id;
     QuestNodeFieldKind kind;
@@ -90,6 +90,7 @@ struct QuestNode {
     std::string variable{}; ///< branch: ID of a boolean parameter or local
     std::uint32_t ticks = 0; ///< wait-ticks: positive fixed ticks
     std::optional<QuestExtensionReference> extension{}; ///< optional registered specialization
+    std::optional<fuhglgraphics::io::Json> condition{}; ///< guard: embedded ConditionDocument v1
 };
 struct QuestEndpoint {
     std::string node, port;

@@ -51,7 +51,7 @@ int main() {
     project::QuestGraph graph;
     if (!project::decodeQuestGraph(source, graph, error)) { std::cerr << error << '\n'; return 1; }
     CHECK(graph.id == "delivery" && graph.revision == 2 && graph.nodes.size() == 2);
-    CHECK(project::questNodeDescriptors().size() == 7);
+    CHECK(project::questNodeDescriptors().size() == 8);
     CHECK(project::questNodeDescriptor("start")->outputs[0].id == "next");
     CHECK(project::questNodeDescriptor("future") == nullptr);
     CHECK(project::encodeQuestGraph(graph, encoded, error));
@@ -193,3 +193,4 @@ int main() {
     CHECK(project::loadQuestCatalog(folder.path, manifest, catalog, error) && catalog.empty());
     return failures == 0 ? 0 : 1;
 }
+
