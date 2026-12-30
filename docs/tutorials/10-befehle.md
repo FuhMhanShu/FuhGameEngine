@@ -238,3 +238,27 @@ Ereignisse (`when.event`): `start`, `zone_enter`, `zone_exit`, `npc_touch`, `tim
 Aktionen (`do`): `set`, `add`, `message`, `timer_start`, `timer_stop`, `win`, `lose`, `hide`,
 `show`, `teleport`, `servo`. Vergleiche in `if`: `==`, `!=`, `<`, `<=`, `>`, `>=`. Das ganze Format
 steht im [Konzept Spiellogik](../concepts/game-logic.md).
+
+
+## Quest-Graphen bearbeiten (QE-02D.1)
+
+Im gespeicherten, gestoppten Spielprojekt:
+
+```text
+quest_list
+quest_node_catalog
+quest_create {"id":"delivery"}
+project_save
+quest_open {"asset":"delivery"}
+quest_inspect
+quest_validate
+quest_save
+quest_close {"discard":false}
+```
+
+`quest_batch {"operations":[...]}` bearbeitet Knoten, Kanten,
+Deklarationen und Revision atomar; `quest_replace {"definition":{...}}`
+ersetzt den vollständigen Graphen mit gleicher Asset-ID.
+`quest_undo`/`quest_redo` arbeiten in der separaten Quest-History.
+Kein automatisches Save, kein Schreiben aus Play. Die Tool-Argumente
+und der Beispiel-Batch stehen im [Questgraph-Konzept](../concepts/quest-graph.md#quest-authoring-über-session--mcp-qe-02d1).

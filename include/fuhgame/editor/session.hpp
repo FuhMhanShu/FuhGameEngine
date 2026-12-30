@@ -2,6 +2,7 @@
 
 #include <fuhgame/editor/geo_fetch.hpp>
 #include <fuhgame/editor/effect_draft.hpp>
+#include <fuhgame/editor/quest_draft.hpp>
 #include <fuhgame/editor/effect_preview.hpp>
 #include <fuhgame/audio/sound.hpp>
 #include <fuhgame/project/audio_definition.hpp>
@@ -22,7 +23,7 @@ namespace fuhgame::editor {
 
 /// Shared authoring session for GUI, console and MCP. All document edits
 /// validate and materialize an isolated scene before replacing the live one.
-/// Only explicit project_save / effect_save persist document edits. Call on the editor thread.
+/// Only explicit project_save / effect_save / quest_save persist edits (asset creation publishes a template). Call on the editor thread.
 class Session {
 public:
     Session();
@@ -145,6 +146,8 @@ private:
     bool previewEffect(const std::string& tool, const fuhglgraphics::io::Json& arguments,
                        fuhglgraphics::io::Json& result, std::string& error);
     bool effectCreate(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
+    bool questCommand(const std::string& tool, const fuhglgraphics::io::Json& arguments,
+                      fuhglgraphics::io::Json& result, std::string& error);
     bool gameCreate(const std::string& tool, const fuhglgraphics::io::Json& arguments,
                     fuhglgraphics::io::Json& result, std::string& error);
     bool step(bool undo, std::string& error);
@@ -179,7 +182,8 @@ private:
     std::size_t heardCount_ = 0;
     EffectPreview effectPreview_; ///< One transient stage, not document history.
     EffectDraft effectDraft_; ///< Separate asset-document history, not level history.
-    std::string pendingEffectManifestBase_, pendingEffectLevel_; ///< External-change guard for a newly staged recipe registration.
+    QuestDraft questDraft_; ///< Separate quest asset history, never touches the running interpreter.
+    std::string pendingAssetManifestBase_, pendingAssetLevel_; ///< External-change guard for staged asset registration.
     // The last generated world, keyed by its spec and files, so undo/redo and
     // placement edits do not regenerate a town on every command.
     mutable std::string worldKey_;
