@@ -354,7 +354,10 @@ Expertenersatz bleibt unverändert. Der Filter klassifiziert registrierte
 Dateiendungen; Existenz, Importfrische, tatsächliche Packs und Budgets sind
 weiterhin Aufgaben der vorhandenen Referenz- und Katalogprüfung. Optionales
 `asset: null` entfernt eine Referenz; bei Pflichtreferenzen lehnt die
-Rezeptvalidierung das Entfernen ab.
+Rezeptvalidierung das Entfernen ab. Die grafische Asset-Seite nutzt ausschließlich
+registrierte Manifest-IDs, gefiltert mit derselben Funktion; sie sendet den
+Rezept-Patch erst bei Übernehmen oder Entfernen. Die Auswahl ist nur UI-Zustand,
+keine zweite Historie und keine Cache-Aktualisierung.
 
 `effect_undo` und `effect_redo` betreffen nur den Rezeptentwurf, nicht
 Level- oder Manifest-Historie. `effect_save` prüft die Dateibytes seit Öffnen

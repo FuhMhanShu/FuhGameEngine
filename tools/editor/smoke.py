@@ -1085,6 +1085,42 @@ for quality in ("standard","high"):
 assert [path.read_bytes() for path in ribbon_texture_files] == ribbon_texture_before
 print("VFX imported ribbon texture: preview, Play, Standard, High and file isolation passed")
 
+# C.6.5b: real native chooser, optional clear and history; the source
+# and cache stay untouched. Restore the exact canonical recipe before Play.
+asset_page = ["--effect-cache","--click","Effekte","--effect-layer","beam","--click","Asset wählen"]
+asset_chosen = capture("vfx-asset-chooser", sprite_preview, asset_page,
+                       folder=ribbon_texture_project, size=(1120,1000), minimum_shades=8)
+capture("vfx-asset-cleared-draft", sprite_preview, asset_page + ["--click","Ohne Asset"],
+        expect="OK effect_patch_layer", folder=ribbon_texture_project, size=(1120,1000), minimum_shades=8)
+assert [path.read_bytes() for path in ribbon_texture_files] == ribbon_texture_before
+capture("vfx-asset-cleared-save", sprite_preview, asset_page +
+        ["--click","Ohne Asset","--click","Effekt zurück","--click","Effekt wiederholen",
+         "--click","Effekt speichern"],
+        expect=("OK effect_patch_layer","OK effect_undo","OK effect_redo","OK effect_save"),
+        folder=ribbon_texture_project, size=(1120,1000), minimum_shades=8)
+cleared_definition = json.loads(ribbon_texture_file.read_bytes())
+assert "asset" not in cleared_definition["layers"][0]
+expected_cleared = json.loads(json.dumps(ribbon_texture_definition))
+del expected_cleared["layers"][0]["asset"]
+assert cleared_definition == expected_cleared
+capture("vfx-asset-reassigned", ['effect_open {"asset":"embers"}'], asset_page +
+        ["--effect-reference","spark","--click","Asset übernehmen","--click","Effekt speichern"],
+        expect=("OK effect_patch_layer","OK effect_save"),
+        folder=ribbon_texture_project, size=(1120,1000), minimum_shades=8)
+assert [path.read_bytes() for path in ribbon_texture_files] == ribbon_texture_before
+asset_reopened = capture("vfx-asset-reopened", sprite_preview, asset_page,
+                         folder=ribbon_texture_project, size=(1120,1000), minimum_shades=8)
+assert asset_reopened == asset_chosen, "Reopened chooser did not render identical viewport"
+for quality in ("standard","high"):
+    settings = ["--quality",quality,"--ticks","60","--effect","embers","-1.6","0.55","-5"]
+    restored, restored_log = capture_player("vfx-asset-"+quality, ["--effect-cache",*settings], ribbon_texture_project)
+    original_ppm = (destination / ("vfx-ribbon-texture-"+quality+".ppm")).read_bytes().split(b"\n",3)[3]
+    assert restored == original_ppm, "Reassigned ribbon did not render identically in "+quality
+    if quality=="high":
+        assert "High quality not available" not in restored_log
+assert [path.read_bytes() for path in ribbon_texture_files] == ribbon_texture_before
+print("VFX native asset chooser: clear, history, save, reopen, Player and file isolation passed")
+
 # C.6.3b: the same imported mesh-only recipe is visible on the preview
 # stage, in Play and in the Standard Player. No other VFX masks the result.
 mesh_vfx = destination / "vfx-mesh-demo"

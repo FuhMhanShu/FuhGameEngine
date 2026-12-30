@@ -464,7 +464,7 @@ public:
         buildPage_ = 4; buildGameTab(); buildJointTab(); buildJointGeometryTab(); buildServoTab(); buildBreakTab();
         buildPage_ = 5; buildPhysicsTab(); buildColliderTab(); buildMaterialTab(); buildPhysicsDebugTab(); buildPhysicsCheckTab();
         buildPage_ = 4; buildLogicTab();
-        buildPage_ = 7; buildEffectTab(); buildEffectCreateTab(); buildEffectStructureTab(); buildEffectTimelineTab(); buildEffectCurveTab(); buildEffectBurstTab(); buildEffectRibbonTab();
+        buildPage_ = 7; buildEffectTab(); buildEffectCreateTab(); buildEffectStructureTab(); buildEffectTimelineTab(); buildEffectCurveTab(); buildEffectBurstTab(); buildEffectRibbonTab(); buildEffectReferenceTab();
         buildPage_ = 8; buildMeshTab();
         buildPage_ = 9; buildSoundTab();
         buildPage_ = 10; buildQuestTab();
@@ -490,7 +490,7 @@ public:
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*nativeTab_, uiRoot);
-        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, meshTab_, soundTab_, questTab_, help_, consolePanel_})
+        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, soundTab_, questTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -633,7 +633,7 @@ public:
         // Pages scroll below their reference height rather than squeezing rows together.
         toolBox_->minPageHeight = 460.f;
         uiRoot.layout();
-        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, nativeTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, meshTab_, questTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, nativeTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, questTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -1198,13 +1198,19 @@ public:
         if (found == ids.end()) return false;
         return clickRow(input,layer ? *(effectTimelineTab_->visible ? effectTimelineLayers_ : effectStructureTab_->visible ? effectStructureLayers_ : effectLayers_) : *effectAssets_,int(found-ids.begin()),"--effect-row");
     }
+    bool clickEffectReferenceRow(editor_window::Input& input,const std::string& id) {
+        if (!effectReferenceTab_->visible) return false;
+        const auto found=std::find(effectReferenceIds_.begin(),effectReferenceIds_.end(),id);
+        return found!=effectReferenceIds_.end() &&
+            clickRow(input,*effectReferenceRows_,int(found-effectReferenceIds_.begin()),"--effect-reference");
+    }
     /// Native pointer selection by stable quest ID for GUI regression tests.
     bool clickQuestRow(editor_window::Input& input,const std::string& id,int kind) {
         if (!questTab_->visible) return false;
-        const auto& ids=kind==21?questAssetIds_:kind==22?questNodeIds_:questEdgeIds_;
+        const auto& ids=kind==22?questAssetIds_:kind==23?questNodeIds_:questEdgeIds_;
         const auto found=std::find(ids.begin(),ids.end(),id);
         if (found==ids.end()) return false;
-        return clickRow(input,*(kind==21?questAssets_:kind==22?questNodes_:questEdges_),int(found-ids.begin()),"--quest-row");
+        return clickRow(input,*(kind==22?questAssets_:kind==23?questNodes_:questEdges_),int(found-ids.begin()),"--quest-row");
     }
     /// Scripted regression entry point: choose an actual popup row via the
     /// same native-position adapter as a child's mouse, not by setting Property.
@@ -1353,6 +1359,14 @@ private:
                *effectBurstSeek_ = nullptr;
     std::string effectBurstAsset_, effectBurstLayer_;
     int effectBurstRow_ = -1; ///< UI selection only, not a second draft
+    ui::Panel* effectReferenceTab_ = nullptr;
+    ui::ListBox* effectReferenceRows_ = nullptr;
+    ui::Label *effectReferenceStatus_ = nullptr, *effectReferenceCurrent_ = nullptr;
+    ui::Button *effectReferenceOpen_ = nullptr, *effectReferenceApply_ = nullptr,
+               *effectReferenceClear_ = nullptr, *effectReferenceUndo_ = nullptr,
+               *effectReferenceRedo_ = nullptr, *effectReferenceSave_ = nullptr;
+    std::vector<std::string> effectReferenceIds_;
+    std::string effectReferenceAsset_, effectReferenceLayer_;
     ui::Panel* effectRibbonTab_ = nullptr;
     ui::ListBox* effectRibbonRows_ = nullptr;
     ui::Label* effectRibbonStatus_ = nullptr;
@@ -1650,6 +1664,7 @@ private:
         effectCurveTab_->visible = false;
         effectBurstTab_->visible = false;
         effectRibbonTab_->visible = false;
+        effectReferenceTab_->visible = false;
         if (index == 7) refreshEffectTab();
         if (index == 6) refreshGeoTab();
         colliderTab_->visible = false;
@@ -2299,16 +2314,21 @@ private:
             openEffectCurve(editor_effect::CurveTarget::ParticleAlpha);
         });
         effectAlphaCurveOpen_->tooltip = "Deckkraft der einzelnen Partikel über ihre Lebenszeit bearbeiten.";
-        effectBurstOpen_ = &button(pane,{0,254,266,26},"Spawn-Bursts",[this] {
+        effectBurstOpen_ = &button(pane,{0,254,130,26},"Spawn-Bursts",[this] {
             effectTab_->visible=false; effectBurstTab_->visible=true;
             refreshEffectTab();
         });
         effectBurstOpen_->tooltip="Einzelne Partikelstöße zu frei wählbaren Zeiten im Schichtfenster.";
-        effectRibbonOpen_ = &button(pane,{0,254,266,26},"Pfadpunkte",[this] {
+        effectRibbonOpen_ = &button(pane,{0,254,130,26},"Pfadpunkte",[this] {
             effectTab_->visible=false; effectRibbonTab_->visible=true;
             refreshEffectTab();
         });
         effectRibbonOpen_->tooltip="Lokale XYZ-Punkte, Breite und Mischung der Trail-Schicht bearbeiten.";
+        effectReferenceOpen_ = &button(pane,{136,254,130,26},"Asset wählen",[this] {
+            effectTab_->visible=false; effectReferenceTab_->visible=true;
+            refreshEffectTab();
+        });
+        effectReferenceOpen_->tooltip="Registrierte, zur Schicht passende Texturen oder 3D-Modelle auswählen.";
         const char* labels[] = {"Stärke", "Größe", "Partikel/s"};
         const char* tips[] = {"Stärke: 0 bis 100", "Größe: 0.001 bis 1000",
                               "Geburten pro Sekunde (0 bis 1000), vor Multiplikation mit Stärke"};
@@ -2855,6 +2875,76 @@ private:
             auto args=objectJson(); args.obj["seconds"]=seconds; invoke("effect_preview_seek",args);
         });
     }
+    void buildEffectReferenceTab() {
+        auto& pane=tabPanel("ASSET WÄHLEN");
+        effectReferenceTab_=&pane;
+        button(pane,{0,0,266,26},"Zurück zu Effekten",[this]{ showTab(7); });
+        effectReferenceStatus_=&addLabel(pane,{0,30,266,18},"",1.f);
+        effectReferenceCurrent_=&addLabel(pane,{0,52,266,18},"",1.f);
+        addLabel(pane,{0,76,266,18},"Passende registrierte Assets",1.f);
+        effectReferenceRows_=&pane.add<ui::ListBox>();
+        effectReferenceRows_->rect={0,98,266,168};
+        effectReferenceRows_->itemHeight=21; effectReferenceRows_->fontScale=1.f;
+        effectReferenceRows_->selected.onChanged().connect([this] {
+            if (!refreshing_) refreshReferenceButtons();
+        });
+        effectReferenceApply_=&button(pane,{0,270,130,26},"Asset übernehmen",[this] {
+            const int row=effectReferenceRows_->selected.get();
+            if (row>=0 && std::size_t(row)<effectReferenceIds_.size())
+                applyEffectReference(effectReferenceIds_[std::size_t(row)]);
+        });
+        effectReferenceClear_=&button(pane,{136,270,130,26},"Ohne Asset",[this] {
+            applyEffectReference("");
+        });
+        effectReferenceClear_->tooltip="Entfernt nur die optionale Textur, niemals die Quelldatei.";
+        effectReferenceUndo_=&button(pane,{0,302,130,26},"Effekt zurück",[this]{ invoke("effect_undo",objectJson()); });
+        effectReferenceRedo_=&button(pane,{136,302,130,26},"Effekt wiederholen",[this]{ invoke("effect_redo",objectJson()); });
+        effectReferenceSave_=&button(pane,{0,334,266,26},"Effekt speichern",[this]{ invoke("effect_save",objectJson()); });
+        addLabel(pane,{0,370,266,18},"Import und Cache separat prüfen.",1.f);
+    }
+    void applyEffectReference(const std::string& id) {
+        const auto* layer=selectedEffectLayer();
+        Json changes;
+        if (layer && editor_effect::referencePatch(*layer,session_.manifest(),id,changes) &&
+            !changes.obj.empty()) patchEffectLayer(std::move(changes));
+    }
+    void refreshReferenceButtons() {
+        const auto* layer=selectedEffectLayer();
+        const int row=effectReferenceRows_->selected.get();
+        const auto kind=layer ? editor_effect::referenceKind(*layer) : std::nullopt;
+        const auto current=layer ? layer->at("asset").str : std::string{};
+        effectReferenceApply_->enabled=kind && row>=0 && std::size_t(row)<effectReferenceIds_.size() &&
+            current!=effectReferenceIds_[std::size_t(row)];
+        effectReferenceClear_->enabled=kind && *kind!=fuhgame::project::EffectLayerKind::Mesh && !current.empty();
+        effectReferenceUndo_->enabled=effectSnapshot_.at("canUndo").asBool();
+        effectReferenceRedo_->enabled=effectSnapshot_.at("canRedo").asBool();
+        effectReferenceSave_->enabled=effectSnapshot_.at("dirty").asBool();
+    }
+    void refreshEffectReferences() {
+        if (!effectReferenceTab_->visible) return;
+        const auto* layer=selectedEffectLayer();
+        const auto asset=effectSnapshot_.at("asset").str;
+        const auto layerId=layer ? layer->at("id").str : std::string{};
+        const int oldRow=effectReferenceRows_->selected.get();
+        const auto current=layer ? layer->at("asset").str : std::string{};
+        const bool sameLayer=asset==effectReferenceAsset_ && layerId==effectReferenceLayer_;
+        const auto selected=sameLayer && oldRow>=0 && std::size_t(oldRow)<effectReferenceIds_.size() ?
+            effectReferenceIds_[std::size_t(oldRow)] : current;
+        effectReferenceAsset_=asset; effectReferenceLayer_=layerId;
+        if (!sameLayer) effectReferenceRows_->scroll=0.f;
+        effectReferenceIds_=editor_effect::referenceChoices(layer ? *layer : Json{},session_.manifest());
+        const bool wasRefreshing=refreshing_; refreshing_=true;
+        effectReferenceRows_->items=effectReferenceIds_;
+        const auto found=std::find(effectReferenceIds_.begin(),effectReferenceIds_.end(),selected);
+        effectReferenceRows_->selected=found==effectReferenceIds_.end() ? -1 : int(found-effectReferenceIds_.begin());
+        effectReferenceRows_->enabled=!effectReferenceIds_.empty();
+        if (found!=effectReferenceIds_.end()) effectReferenceRows_->ensureVisible(int(found-effectReferenceIds_.begin()));
+        refreshing_=wasRefreshing;
+        effectReferenceStatus_->text=layerId+(effectSnapshot_.at("dirty").asBool() ? " * (Entwurf)" : "");
+        effectReferenceCurrent_->text=current.empty() ? "Aktuell: ohne Asset" : "Aktuell: "+current;
+        effectReferenceCurrent_->tooltip=current;
+        refreshReferenceButtons();
+    }
     void refreshRibbonFields() {
         const auto* layer=selectedEffectLayer();
         const auto asset=effectSnapshot_.at("asset").str;
@@ -3079,6 +3169,8 @@ private:
         refreshBurstFields();
         effectRibbonOpen_->visible=effectRibbonOpen_->enabled=layer && editor_effect::hasRibbonControls(*layer);
         refreshRibbonFields();
+        effectReferenceOpen_->visible=effectReferenceOpen_->enabled=layer && editor_effect::referenceKind(*layer).has_value();
+        refreshEffectReferences();
         for (auto* control : effectColors_) control->enabled = editable;
         std::string colorText = "Farbe: -";
         if (editable) {
@@ -6612,7 +6704,7 @@ private:
         if (soundTab_->visible) refreshSoundTab();
         if (questTab_->visible) refreshQuestTab();
         refreshLogic();
-        if (effectTab_->visible || effectStructureTab_->visible || effectTimelineTab_->visible || effectCurveTab_->visible || effectBurstTab_->visible || effectRibbonTab_->visible) refreshEffectTab();
+        if (effectTab_->visible || effectStructureTab_->visible || effectTimelineTab_->visible || effectCurveTab_->visible || effectBurstTab_->visible || effectRibbonTab_->visible || effectReferenceTab_->visible) refreshEffectTab();
         Json info; std::string error;
         assets_->items.clear(); assetIds_.clear();
         const auto& world = session_.level().world;
@@ -6857,7 +6949,7 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
                      "       [--effect-cache] [--size WIDTH HEIGHT] [--screenshot FILE.ppm] [--console 'tool {json}'] [--drag ASSET X Y] [--generator] [--click LABEL]\n"
                      "       [--room N] [--rule N] [--view-click X Y] [--view-orbit DX DY] [--view-pan DX DY] [--view-zoom STEPS]\n"
                      "       [--joint-select first|second|kind|axis|pivot|motor|servo-joint|servo-trigger|servo-phase ROW] [--joint-offset X|Y|Z VALUE] [--servo-value target|speed|effort|rule VALUE] [--spring-value stiffness|damping|equilibrium VALUE] [--break-value force|torque VALUE] [--body-value mass|bounce|friction VALUE]\n"
-                     "       [--effect-asset ID] [--effect-layer ID] [--effect-layer-id ID] [--effect-value intensity|size|rate VALUE] [--effect-time duration|start|end|seek VALUE] [--effect-curve progress|factor|seek VALUE] [--effect-burst seconds|count|seek VALUE] [--effect-ribbon x|y|z|width|seek VALUE] (screenshot only)\n"
+                     "       [--effect-asset ID] [--effect-layer ID] [--effect-reference ID] [--effect-layer-id ID] [--effect-value intensity|size|rate VALUE] [--effect-time duration|start|end|seek VALUE] [--effect-curve progress|factor|seek VALUE] [--effect-burst seconds|count|seek VALUE] [--effect-ribbon x|y|z|width|seek VALUE] (screenshot only)\n"
                      "       [--object-click ID] [--gizmo-drag X|Y|Z|Alle AMOUNT] [--gizmo-cancel X|Y|Z|Alle AMOUNT]  OR  --mcp PROJECT_DIR [--effect-cache]\n"
                      "       [--resize-from WINDOW_W WINDOW_H FRAMEBUFFER_W FRAMEBUFFER_H] (repeatable, screenshot only)\n"
                      "Without PROJECT_DIR the start screen creates or opens a project.\n";
@@ -6926,8 +7018,9 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
         }
         else if ((arg == "--effect-asset" || arg == "--effect-layer") && i+1 < argc)
             clicks.push_back({arg == "--effect-asset" ? 12 : 13,argv[++i]});
+        else if (arg == "--effect-reference" && i+1 < argc) clicks.push_back({21,argv[++i]});
         else if ((arg == "--quest-asset" || arg == "--quest-node" || arg == "--quest-edge") && i+1 < argc)
-            clicks.push_back({arg == "--quest-asset" ? 21 : arg == "--quest-node" ? 22 : 23,argv[++i]});
+            clicks.push_back({arg == "--quest-asset" ? 22 : arg == "--quest-node" ? 23 : 24,argv[++i]});
         else if ((arg == "--quest-id" || arg == "--quest-value") && i+1 < argc)
             clicks.push_back({11,argv[++i],arg=="--quest-id"?54.f:55.f});
         else if (arg == "--effect-layer-id" && i+1 < argc) clicks.push_back({11,argv[++i],38.f});
@@ -7136,11 +7229,12 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
         input.synchronize(outputGeometry);
         if ((!drags.empty() || !clicks.empty()) && !shell.frame(input.geometry(), &target, 1.f/60.f)) return 1; // camera + layout
         for (const auto& action : clicks)
-            if (!(action.kind >= 21 ? shell.clickQuestRow(input,action.text,action.kind) :
+            if (!(action.kind >= 22 && action.kind <= 24 ? shell.clickQuestRow(input,action.text,action.kind) :
                   action.kind == 16 ? shell.selectMesh(action.text) :
                   action.kind == 17 ? (shell.frame(input.geometry(), &target, 0.f) && shell.simulateMeshSlider(input, action.text, action.x)) :
                   action.kind == 18 ? (shell.setMeshFile(action.text), true) :
                   action.kind == 20 ? shell.setSoundName(action.text) :
+                  action.kind == 21 ? shell.clickEffectReferenceRow(input,action.text) :
                   action.kind == 19 ? (shell.filesDropped({action.text}), true) :
                   action.kind >= 14 ? (shell.frame(input.geometry(), &target, 0.f) &&
                                      shell.simulateDetail(input, action.x, action.kind == 14)) :

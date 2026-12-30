@@ -4,6 +4,9 @@
 // It does not own recipes or duplicate validation: EffectDraft is the authority.
 #include <fuhglgraphics/io/json.hpp>
 #include <fuhgame/project/effect_definition.hpp>
+#include <fuhgame/project/effect_assets.hpp>
+#include <optional>
+#include <vector>
 
 #include <algorithm>
 #include <array>
@@ -15,6 +18,48 @@
 namespace editor_effect {
 using fuhglgraphics::io::Json;
 namespace io = fuhglgraphics::io;
+
+/// Expose only reference kinds with an existing visible render path.
+inline std::optional<fuhgame::project::EffectLayerKind> referenceKind(const Json& layer) {
+    using Kind = fuhgame::project::EffectLayerKind;
+    const auto& kind = layer.at("kind").str;
+    if (kind == "particles") return Kind::Particles;
+    if (kind == "trail") return Kind::Trail;
+    if (kind == "mesh") return Kind::Mesh;
+    return std::nullopt;
+}
+
+/// Manifest IDs, not paths or cache entries. The import catalog and patch
+/// dispatcher share the actual source-type check; cache validation is later.
+inline std::vector<std::string> referenceChoices(const Json& layer,
+                                                  const fuhgame::project::Manifest& manifest) {
+    std::vector<std::string> ids;
+    const auto kind = referenceKind(layer);
+    if (kind) for (const auto& reference : manifest.assets)
+        if (fuhgame::project::isImportedEffectReferenceCompatible(*kind, reference))
+            ids.push_back(reference.id);
+    std::sort(ids.begin(), ids.end());
+    return ids;
+}
+
+/// Mesh references are required. No-op edits never materialize an optional
+/// value. The dispatcher repeats validation against the current manifest.
+inline bool referencePatch(const Json& layer, const fuhgame::project::Manifest& manifest,
+                           const std::string& id, Json& output) {
+    const auto kind = referenceKind(layer);
+    if (!kind || (id.empty() && *kind == fuhgame::project::EffectLayerKind::Mesh)) return false;
+    if (!id.empty()) {
+        const auto ids = referenceChoices(layer, manifest);
+        if (!std::binary_search(ids.begin(), ids.end(), id)) return false;
+    }
+    Json changes; changes.type = Json::Type::Object;
+    if (id != layer.at("asset").str) {
+        auto& value = changes.obj["asset"];
+        if (!id.empty()) { value.type = Json::Type::String; value.str = id; }
+    }
+    output = std::move(changes);
+    return true;
+}
 
 inline std::array<double,3> values(const Json& layer) {
     return {layer.at("intensity").asNumber(1.0), layer.at("size").asNumber(1.0),

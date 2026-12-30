@@ -230,6 +230,25 @@ int main() {
     auto& maxPoints=ribbonLayer.obj["ribbon"].obj["points"].arr;
     maxPoints.resize(fuhgame::project::EffectRibbon::maxPoints,maxPoints.front());
     CHECK(!ribbonPointPatch(ribbonLayer,0,true,{"-1","0","0"},{"0","1","0"},patch,row));
-    std::cout << "Effect inspector numeric, palette, time, curve, burst and ribbon patches: " << (failures ? "failed" : "passed") << '\n';
+    // The chooser shares the production classifier and only emits stable IDs.
+    fuhgame::project::Manifest manifest;
+    manifest.assets = {{"z","effects/z.PNG"}, {"texture","effects/spark.png"},
+                       {"mesh","effects/triangle.glb"}, {"mesh2","effects/triangle.gltf"},
+                       {"invalid","effects/other.json"}, {"sound","effects/boom.wav"}};
+    CHECK((referenceChoices(layer,manifest)==std::vector<std::string>{"texture","z"}));
+    CHECK((referenceChoices(ribbonLayer,manifest)==std::vector<std::string>{"texture","z"}));
+    CHECK((referenceChoices(mesh,manifest)==std::vector<std::string>{"mesh","mesh2"}));
+    CHECK(referenceChoices(light,manifest).empty());
+    CHECK(referencePatch(layer,manifest,"texture",patch) && patch.at("asset").str=="texture");
+    layer.obj["asset"]=patch.at("asset");
+    CHECK(referencePatch(layer,manifest,"texture",patch) && patch.obj.empty());
+    CHECK(!referencePatch(layer,manifest,"mesh",patch) && patch.obj.empty());
+    CHECK(!referencePatch(layer,manifest,"missing",patch) && patch.obj.empty());
+    CHECK(referencePatch(layer,manifest,"",patch) && patch.contains("asset") && patch.at("asset").isNull());
+    CHECK(!referencePatch(mesh,manifest,"",patch) && patch.at("asset").isNull());
+    CHECK(referencePatch(mesh,manifest,"mesh",patch) && patch.at("asset").str=="mesh");
+    CHECK(!referencePatch(light,manifest,"texture",patch));
+    CHECK(referencePatch(ribbonLayer,manifest,"texture",patch) && patch.at("asset").str=="texture");
+    std::cout << "Effect inspector numeric, palette, time, curve, burst, ribbon and asset patches: " << (failures ? "failed" : "passed") << '\n';
     return failures ? 1 : 0;
 }
