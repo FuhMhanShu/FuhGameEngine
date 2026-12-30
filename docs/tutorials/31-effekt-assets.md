@@ -237,6 +237,36 @@ Referenz; Undo/Redo und explizites Speichern bleiben wie bisher.
 
 Die Prüfung bedeutet noch keinen erfolgreichen Import: Dateityp,
 Quellpfad, Cache-Frische und begrenzte dekodierte Daten werden weiterhin
-durch die bestehende Asset-Pipeline geprüft. Die grafische Auswahl
-registrierter IDs folgt separat. Die Renderpfade ändern sich hier nicht;
-die obigen unveränderten Originalbilder zeigen die bisherige Darstellung.
+durch die bestehende Asset-Pipeline geprüft. Die Renderpfade ändern sich hier nicht.
+
+### Ein Asset grafisch auswählen
+
+1. Öffne unter **Effekte** das Rezept und wähle eine Partikel-, Trail- oder
+   Mesh-Schicht. Klicke **Asset wählen**.
+2. Die Liste zeigt nur registrierte IDs des passenden Quelltyps: Texturen
+   für Partikel und Ribbons, glTF/GLB für Meshes. Der aktuelle Wert steht
+   über der Liste. Wähle eine ID und klicke **Asset übernehmen**.
+3. **Ohne Asset** entfernt eine optionale Textur, nicht die Datei. Bei Meshes
+   ist die Referenz Pflicht. **Effekt zurück** und **Effekt wiederholen**
+   arbeiten wie bei allen anderen Rezeptänderungen.
+4. Speichere ausdrücklich mit **Effekt speichern**. Der Importcache wird
+   nicht aktualisiert; für die Darstellung muss er passend vorbereitet sein.
+   Die Rezeptdatei bleibt bis zum Speichern unverändert; Quellen und Cache bleiben lesend.
+
+Diese Seite ist eine Routine-Erweiterung des vorhandenen Rezepteditors und
+Quelltypfilters; keine neue Render- oder Importmethode, keine neuen
+Abhängigkeiten oder externen Inhalte.
+
+Die folgenden Originalaufnahmen stammen aus dem
+[PR-Testlauf 52726681524](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/52726681524).
+Die sieben Aufnahmen sind pixelgleich mit ihren PPM-Framebuffern.
+Der Test wählt die registrierte Textur `spark` für den Strahl, entfernt sie,
+prüft Rückgängig/Wiederholen, speichert und öffnet das Rezept erneut.
+Nach erneuter Zuweisung und Wiederöffnung stimmt die Vorschau exakt mit
+der ersten Aufnahme überein. Standard- und High-Player zeigen dieselben
+Pixel wie die oben dokumentierten Ribbon-Textur-Aufnahmen. Der Test
+prüft auch die Datei-Isolation und dass High nicht auf Standard zurückfällt.
+
+![Asset-Auswahl mit registrierter Textur spark in der Rezeptvorschau](../images/tutorial/vfx-asset-chooser.png)
+
+![Asset-Auswahl nach Entfernen der optionalen Referenz und Speichern](../images/tutorial/vfx-asset-cleared-save.png)
