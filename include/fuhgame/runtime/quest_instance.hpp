@@ -1,8 +1,7 @@
 #pragma once
 
 /// @file quest_instance.hpp
-/// @brief Per-run quest state and validated initialization (QE-02A).
-/// No transition, ticking, save-file integration or global registry yet.
+/// @brief Per-instance state and validated initialization for the quest runtime.
 
 #include <fuhgame/project/quest_graph.hpp>
 
@@ -25,6 +24,10 @@ struct QuestInstance {
     std::string activeNode;
     QuestStatus status = QuestStatus::Running;
     QuestBindings parameters, locals;
+    std::string graphFingerprint;
+    std::uint64_t waitUntil = 0; ///< nonzero only during a tick wait
+    std::uint64_t activation = 0; ///< monotonic objective activation within this instance
+    std::optional<bool> objectiveResult; ///< accepted signal awaiting budgeted processing
 };
 
 /// Materialize an independent instance at the start node. Bind all required

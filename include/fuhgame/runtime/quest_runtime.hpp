@@ -1,0 +1,77 @@
+#pragma once
+
+/// @file quest_runtime.hpp
+/// @brief GL-free deterministic single-token quest interpreter (QE-02B).
+/// A host owns one runtime per run and calls step only on a fixed tick.
+
+#include <fuhgame/runtime/quest_instance.hpp>
+
+#include <deque>
+#include <optional>
+
+namespace fuhgame::runtime {
+
+/// Objective signals are addressed to the exact wait activation, not just
+/// the quest or node. A stale signal from an earlier visit is rejected.
+struct QuestObjectiveSignal {
+    std::uint64_t instance = 0;
+    std::string node;
+    std::uint64_t activation = 0;
+    bool success = true;
+};
+
+struct QuestTraceEntry {
+    std::uint64_t tick = 0, instance = 0;
+    std::string node, event, port;
+};
+
+class QuestRuntime {
+public:
+    static constexpr std::size_t maxInstances = 128, stepsPerTick = 256, maxTrace = 4096;
+
+    /// Validate and take a private copy of definitions. A successful call
+    /// starts a fresh run; failure leaves the existing run unchanged.
+    bool configure(const project::QuestCatalog& catalog, std::string& error,
+                   std::optional<std::set<std::string>> assetIds = std::nullopt);
+    /// Allocate a new run-local ID; never reuse an ID even after discard.
+    bool start(const std::string& graphId, const QuestBindings& bindings, std::uint64_t& id, std::string& error);
+    bool cancel(std::uint64_t id, std::string& error);
+    /// Remove only terminal history to make room for more runs.
+    bool discard(std::uint64_t id, std::string& error);
+
+    /// Advance exactly one run tick. Validate all objective inputs before
+    /// changing state. On budget exhaustion keep the remaining work, with
+    /// a round-robin cursor that persists through snapshots.
+    /// Pause is implemented by the host simply not calling step.
+    bool step(const std::vector<QuestObjectiveSignal>& signals, std::string& error);
+    const QuestInstance* find(std::uint64_t id) const noexcept;
+    const std::map<std::uint64_t, QuestInstance>& instances() const noexcept { return instances_; }
+    std::uint64_t tick() const noexcept { return tick_; }
+    std::size_t lastSteps() const noexcept { return lastSteps_; }
+    const std::deque<QuestTraceEntry>& trace() const noexcept { return trace_; }
+    void clearTrace() { trace_.clear(); }
+
+    /// JSON data-only core snapshot, not a save-file format or file operation.
+    /// Requires the same registered definition identity (revision + fingerprint).
+    /// Restore validates all state before publishing; trace is diagnostic only
+    /// and is cleared on success. IDs/ticks are exact decimal strings.
+    fuhglgraphics::io::Json snapshot() const;
+    bool restore(const fuhglgraphics::io::Json& value, std::string& error);
+
+private:
+    const project::QuestNode& node(const QuestInstance& instance) const;
+    bool ready(const QuestInstance& instance) const noexcept;
+    void execute(QuestInstance& instance);
+    void move(QuestInstance& instance, const std::string& port);
+    void record(const QuestInstance& instance, const std::string& event, const std::string& port = {});
+
+    project::QuestCatalog catalog_;
+    std::map<std::string, std::string> fingerprints_;
+    std::optional<std::set<std::string>> assetIds_;
+    std::map<std::uint64_t, QuestInstance> instances_;
+    std::uint64_t tick_ = 0, nextId_ = 1, cursor_ = 0;
+    std::size_t lastSteps_ = 0;
+    std::deque<QuestTraceEntry> trace_;
+};
+
+} // namespace fuhgame::runtime

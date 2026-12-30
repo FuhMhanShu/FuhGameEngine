@@ -1,14 +1,15 @@
 #pragma once
 
 /// @file quest_graph.hpp
-/// @brief Versioned, renderer-independent M5 quest graph documents (QE-02A).
+/// @brief Versioned, renderer-independent M5 quest graph documents (QE-02A/B).
 /// Definitions are data, not running instances or native callbacks.
-/// Later QE slices extend the built-in descriptor set and execute the graph.
+/// The GL-free runtime executes the built-in flow described here.
 
 #include <fuhgame/project/manifest.hpp>
 #include <fuhglgraphics/io/json.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <set>
@@ -27,9 +28,16 @@ struct QuestPortDescriptor {
 };
 
 /// Read-only authoring/validation metadata, shared by loader and future editor.
+enum class QuestNodeFieldKind { BooleanDeclaration, PositiveTicks };
+struct QuestNodeFieldDescriptor {
+    std::string id;
+    QuestNodeFieldKind kind;
+};
+
 struct QuestNodeDescriptor {
     std::string kind;
     std::vector<QuestPortDescriptor> inputs, outputs;
+    std::vector<QuestNodeFieldDescriptor> fields;
 };
 
 /// Stable built-in IDs, not user-facing localized names. Null for unknown kinds.
@@ -53,6 +61,8 @@ struct QuestValueDeclaration {
 
 struct QuestNode {
     std::string id, kind;
+    std::string variable{}; ///< branch: ID of a boolean parameter or local
+    std::uint32_t ticks = 0; ///< wait-ticks: positive fixed ticks
 };
 struct QuestEndpoint {
     std::string node, port;
@@ -63,11 +73,12 @@ struct QuestEdge {
 };
 
 /// Order in the arrays is authored order; IDs, not indices, identify elements.
-/// The first delivery supports exactly one entry and a control edge to an end.
+/// Exactly one entry; cycles must contain a suspending node.
 struct QuestGraph {
     static constexpr int currentFormatVersion = 1;
     static constexpr std::size_t maxDocumentBytes = 256 * 1024;
     static constexpr std::size_t maxNodes = 256, maxEdges = 512, maxDeclarations = 64;
+    static constexpr std::uint32_t maxWaitTicks = 1000000;
     int formatVersion = currentFormatVersion;
     std::string id;
     int revision = 1; ///< positive content revision, separate from schema version
@@ -85,6 +96,11 @@ bool validateQuestGraph(const QuestGraph& graph, std::string& error,
 /// invalid graph data. Failed decode/encode leaves output unchanged.
 bool decodeQuestGraph(const std::string& text, QuestGraph& output, std::string& error);
 bool encodeQuestGraph(const QuestGraph& graph, std::string& output, std::string& error);
+
+/// Stable non-cryptographic fingerprint of valid semantic data (including
+/// revision, types and bindings). Independent of authored array order and
+/// formatting; used to reject changed definitions during snapshot restore.
+bool questGraphFingerprint(const QuestGraph& graph, std::string& output, std::string& error);
 
 bool isQuestPath(std::string_view path) noexcept;
 

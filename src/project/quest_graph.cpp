@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <limits>
 #include <utility>
 
 namespace fuhgame::project {
@@ -115,9 +117,13 @@ const std::vector<QuestNodeDescriptor>& questNodeDescriptors() {
     // Immutable descriptor table; version 1 deliberately contains no
     // callbacks or dynamically registered extensions (QE-02C).
     static const std::vector<QuestNodeDescriptor> descriptors{
-        {"start", {}, {{"next", QuestPortKind::Control, true}}},
-        {"complete", {{"in", QuestPortKind::Control, true}}, {}},
-        {"fail", {{"in", QuestPortKind::Control, true}}, {}}
+        {"start", {}, {{"next"}}, {}},
+        {"complete", {{"in"}}, {}, {}},
+        {"fail", {{"in"}}, {}, {}},
+        {"cancel", {{"in"}}, {}, {}},
+        {"branch", {{"in"}}, {{"true"}, {"false"}}, {{"variable", QuestNodeFieldKind::BooleanDeclaration}}},
+        {"wait-ticks", {{"in"}}, {{"next"}}, {{"ticks", QuestNodeFieldKind::PositiveTicks}}},
+        {"objective", {{"in"}}, {{"success"}, {"failure"}}, {}}
     };
     return descriptors;
 }
@@ -140,17 +146,31 @@ bool validateQuestGraph(const QuestGraph& graph, std::string& error, const std::
         !validateDeclarations(graph.locals, true, declarations, assetIds, error)) return false;
 
     std::map<std::string, const QuestNodeDescriptor*> nodes;
+    std::map<std::string, QuestValueKind> valueKinds;
+    for (const auto& declaration : graph.parameters) valueKinds.emplace(declaration.id, declaration.kind);
+    for (const auto& declaration : graph.locals) valueKinds.emplace(declaration.id, declaration.kind);
     std::string entry;
+    bool terminal = false;
     for (const auto& node : graph.nodes) {
         const auto* descriptor = questNodeDescriptor(node.kind);
         if (!validId(node.id) || !descriptor || !nodes.emplace(node.id, descriptor).second)
             return fail(error, "Invalid, duplicate or unknown quest node: " + node.id + " (" + node.kind + ")");
+        if (node.kind == "branch") {
+            const auto variable = valueKinds.find(node.variable);
+            if (variable == valueKinds.end() || variable->second != QuestValueKind::Boolean)
+                return fail(error, "Quest branch needs a boolean declaration: " + node.id);
+        } else if (!node.variable.empty()) return fail(error, "Unexpected quest variable field: " + node.id);
+        if (node.kind == "wait-ticks") {
+            if (node.ticks == 0 || node.ticks > QuestGraph::maxWaitTicks)
+                return fail(error, "Invalid quest wait duration: " + node.id);
+        } else if (node.ticks != 0) return fail(error, "Unexpected quest ticks field: " + node.id);
+        if (descriptor->outputs.empty()) terminal = true;
         if (node.kind == "start") {
             if (!entry.empty()) return fail(error, "Quest has more than one start node: " + node.id);
             entry = node.id;
         }
     }
-    if (entry.empty()) return fail(error, "Quest has no start node");
+    if (entry.empty() || !terminal) return fail(error, "Quest needs a start and a terminal node");
 
     using PortKey = std::pair<std::string, std::string>;
     std::set<std::string> edgeIds;
@@ -192,6 +212,23 @@ bool validateQuestGraph(const QuestGraph& graph, std::string& error, const std::
         (void)descriptor;
         if (!reached.count(id)) return fail(error, "Unreachable quest node: " + id);
     }
+    // Remove suspending nodes, then topologically consume the remaining
+    // graph. Anything left contains an immediate (non-yielding) cycle.
+    std::map<std::string, std::size_t> incoming;
+    for (const auto& [id, descriptor] : nodes)
+        if (descriptor->kind != "wait-ticks" && descriptor->kind != "objective") incoming[id] = 0;
+    for (const auto& edge : graph.edges)
+        if (incoming.count(edge.from.node) && incoming.count(edge.to.node)) ++incoming[edge.to.node];
+    pending.clear();
+    for (const auto& [id, count] : incoming) if (count == 0) pending.push_back(id);
+    for (std::size_t index = 0; index < pending.size(); ++index) {
+        const auto next = successors.find(pending[index]);
+        if (next != successors.end()) for (const auto& id : next->second) {
+            auto found = incoming.find(id);
+            if (found != incoming.end() && --found->second == 0) pending.push_back(id);
+        }
+    }
+    if (pending.size() != incoming.size()) return fail(error, "Quest contains an immediate cycle");
     return true;
 }
 
@@ -224,9 +261,22 @@ bool decodeQuestGraph(const std::string& text, QuestGraph& output, std::string& 
     if (!nodes.isArray() || !edges.isArray() || nodes.size() > QuestGraph::maxNodes || edges.size() > QuestGraph::maxEdges)
         return fail(error, "Quest nodes and edges must be bounded arrays");
     for (const auto& node : nodes.arr) {
-        if (!exactFields(node, {"id", "kind"}) || !node.at("id").isString() || !node.at("kind").isString())
+        if (!node.at("id").isString() || !node.at("kind").isString())
             return fail(error, "Invalid quest node fields");
-        candidate.nodes.push_back({node.at("id").str, node.at("kind").str});
+        QuestNode parsed{node.at("id").str, node.at("kind").str, {}, 0};
+        if (parsed.kind == "branch") {
+            if (!exactFields(node, {"id", "kind", "variable"}) || !node.at("variable").isString())
+                return fail(error, "Invalid quest branch fields: " + parsed.id);
+            parsed.variable = node.at("variable").str;
+        } else if (parsed.kind == "wait-ticks") {
+            const auto& ticks = node.at("ticks");
+            if (!exactFields(node, {"id", "kind", "ticks"}) || !ticks.isNumber() ||
+                !std::isfinite(ticks.number) || ticks.number < 1 || ticks.number > QuestGraph::maxWaitTicks ||
+                std::trunc(ticks.number) != ticks.number)
+                return fail(error, "Invalid quest wait fields: " + parsed.id);
+            parsed.ticks = static_cast<std::uint32_t>(ticks.number);
+        } else if (!exactFields(node, {"id", "kind"})) return fail(error, "Unknown quest node fields: " + parsed.id);
+        candidate.nodes.push_back(std::move(parsed));
     }
     for (const auto& edge : edges.arr) {
         QuestEdge parsed;
@@ -253,6 +303,8 @@ bool encodeQuestGraph(const QuestGraph& graph, std::string& output, std::string&
         Json item = objectValue();
         item.obj["id"] = stringValue(node.id);
         item.obj["kind"] = stringValue(node.kind);
+        if (node.kind == "branch") item.obj["variable"] = stringValue(node.variable);
+        if (node.kind == "wait-ticks") item.obj["ticks"] = numberValue(node.ticks);
         nodes.arr.push_back(std::move(item));
     }
     for (const auto& edge : graph.edges) {
@@ -269,6 +321,58 @@ bool encodeQuestGraph(const QuestGraph& graph, std::string& output, std::string&
     auto text = fuhglgraphics::io::writeJson(value) + "\n";
     if (text.size() > QuestGraph::maxDocumentBytes) return fail(error, "Quest document exceeds byte limit");
     output = std::move(text);
+    return true;
+}
+
+bool questGraphFingerprint(const QuestGraph& graph, std::string& output, std::string& error) {
+    if (!validateQuestGraph(graph, error)) return false;
+    // FNV-1a, fixed-width little-endian lengths/integers, UTF-8 bytes and
+    // IEEE binary64 bits (normalize negative zero). Not an authenticity hash.
+    std::uint64_t hash = 14695981039346656037ull;
+    const auto byte = [&](unsigned char value) { hash ^= value; hash *= 1099511628211ull; };
+    const auto integer = [&](std::uint64_t value) {
+        for (int i = 0; i < 8; ++i) { byte(static_cast<unsigned char>(value & 255)); value >>= 8; }
+    };
+    const auto string = [&](const std::string& value) {
+        integer(value.size()); for (unsigned char ch : value) byte(ch);
+    };
+    const auto scalar = [&](const Json& value) {
+        if (value.isBool()) { byte(1); byte(value.boolean ? 1 : 0); }
+        else if (value.isNumber()) {
+            byte(2); const double number = value.number == 0.0 ? 0.0 : value.number;
+            static_assert(sizeof(double) == sizeof(std::uint64_t) && std::numeric_limits<double>::is_iec559,
+                          "Quest fingerprint requires IEEE binary64");
+            std::uint64_t bits = 0; std::memcpy(&bits, &number, sizeof(bits)); integer(bits);
+        } else { byte(3); string(value.str); }
+    };
+    string("fuhgame.quest.fingerprint.v1");
+    integer(graph.formatVersion); string(graph.id); integer(graph.revision);
+    std::map<std::string, const QuestNode*> nodes;
+    for (const auto& node : graph.nodes) nodes.emplace(node.id, &node);
+    integer(nodes.size());
+    for (const auto& [id, node] : nodes) {
+        string(id); string(node->kind); string(node->variable); integer(node->ticks);
+    }
+    std::map<std::string, const QuestEdge*> edges;
+    for (const auto& edge : graph.edges) edges.emplace(edge.id, &edge);
+    integer(edges.size());
+    for (const auto& [id, edge] : edges) {
+        string(id); string(edge->from.node); string(edge->from.port); string(edge->to.node); string(edge->to.port);
+    }
+    const auto declarations = [&](const auto& values) {
+        std::map<std::string, const QuestValueDeclaration*> sorted;
+        for (const auto& value : values) sorted.emplace(value.id, &value);
+        integer(sorted.size());
+        for (const auto& [id, value] : sorted) {
+            string(id); string(valueKindName(value->kind)); byte(value->defaultValue ? 1 : 0);
+            if (value->defaultValue) scalar(*value->defaultValue);
+        }
+    };
+    declarations(graph.parameters); declarations(graph.locals);
+    std::string result(16, '0');
+    constexpr char digits[] = "0123456789abcdef";
+    for (std::size_t i = result.size(); i > 0; --i) { result[i - 1] = digits[hash & 15]; hash >>= 4; }
+    output = std::move(result);
     return true;
 }
 

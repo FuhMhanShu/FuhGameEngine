@@ -15,6 +15,11 @@ add_executable(native_module_consumer native_module.cpp)
 target_link_libraries(native_module_consumer PRIVATE FuhGameEngine::fuhgameengine)
 add_test(NAME installed_native_module COMMAND native_module_consumer)
 
+# Headless quest interpreter using only the installed SDK.
+add_executable(quest_runtime_consumer quest_runtime.cpp)
+target_link_libraries(quest_runtime_consumer PRIVATE FuhGameEngine::fuhgameengine)
+add_test(NAME installed_quest_runtime COMMAND quest_runtime_consumer)
+
 # The optional graphical SDK is exported like the core engine library.
 if(TARGET FuhGameEngine::fuhgame_hosts)
     add_executable(desktop_module_consumer desktop_module.cpp)

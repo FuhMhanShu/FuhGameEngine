@@ -1,8 +1,9 @@
-# Questgraph-Dokument v1 (QE-02A)
+# Questgraph-Dokument v1 und Runtime (QE-02A/B)
 
-**Status:** Datenmodell, Initialisierung und Projektprüfung. Noch kein
-Quest-Interpreter: das Laden eines Dokuments und das Anlegen einer Instanz
-lösen keine Aktion, keinen Dialog und keinen Questabschluss aus.
+**Status:** Datenmodell, Initialisierung, Projektprüfung und GL-freier
+Interpreter. Das Laden eines Dokuments und das Anlegen einer Instanz lösen
+keinen Tick aus. Host-Integration (Player/Editor), freie Actions/Conditions,
+Dialoge und persistente SaveGame-Dateien folgen in späteren QE-Slices.
 
 ## Minimalbeispiel
 
@@ -47,19 +48,25 @@ Ziffern, Punkt, Unterstrich, Bindestrich; nicht "."/".."). Knoten/Kanten
 besitzen jeweils eindeutige IDs; Parameter und lokale Variablen teilen
 einen Namensraum. Keine Referenz über Array-Indizes oder Dateipfade.
 
-Die Descriptor-API liefert in QE-02A drei eingebaute Knotentypen:
+Die Descriptor-API liefert sieben eingebaute Knotentypen und Feldmetadaten:
 
 | Kind | Eingänge | Ausgänge |
 | --- | --- | --- |
 | start | — | next (Control) |
 | complete | in (Control) | — |
 | fail | in (Control) | — |
+| cancel | in (Control) | — |
+| branch | in (Control) | true / false (Control) |
+| wait-ticks | in (Control) | next (Control) |
+| objective | in (Control) | success / failure (Control) |
 
 Genau ein Start, Pflichtanschlüsse, nur eine Kante je Ausgang; jede Kante
 muss gültige Knoten und typkompatible Pins verbinden. Alle Knoten sind
-vom Start erreichbar. Mit der derzeitigen Descriptor-Menge ist nur
-Start → Complete oder Start → Fail ausführbar modellierbar; weitere
-Knoten, Verzweigungen und Schleifen werden in QE-02B/C ergänzt.
+vom Start erreichbar; mindestens ein Ende muss existieren. Nicht
+suspendierende Zyklen werden durch topologische Prüfung nach Entfernen
+von Wait-/Objective-Knoten abgelehnt. Zyklen mit Wartepunkt sind erlaubt;
+kein beliebiger Skriptcode. Der Graph darf absichtlich auf ein Ziel warten
+oder sich nach einem Wartepunkt wiederholen.
 
 Optionale `parameters` werden von der Instanz mitgegeben; ohne Default
 sind sie erforderlich. `locals` benötigen einen typgültigen Default.
@@ -90,21 +97,103 @@ allgemeinen Projekt-Referenzcheck geprüft.
 `createQuestInstance(graph, instanceId, bindings, output, error, assetIds)`
 materialisiert pro Aufruf eine unabhängige Instanz am Startknoten. Der
 Aufrufer gibt eine eindeutige, nicht-null Run-ID für die Instanz vor;
-die sessionweite Vergabe, Revision/Fingerprint-Bindung und Snapshot-
-Serialisierung folgen im Core. Werte werden kopiert, nicht mit
+der Runtime-Koordinator vergibt die IDs monoton, bindet Revision und
+Fingerprint und verwaltet den Snapshot. Werte werden kopiert, nicht mit
 Definition oder anderen Instanzen geteilt. Typfehler und fehlende/
 unbekannte Parameter werden abgewiesen. Keine Tick-/ECS-Mutation.
 
+## Ausführungsmodell (QE-02B)
+
+Knotenkonfiguration im Dokument:
+```json
+[
+  {"id":"choose","kind":"branch","variable":"ready"},
+  {"id":"delay","kind":"wait-ticks","ticks":120},
+  {"id":"goal","kind":"objective"}
+]
+```
+`branch.variable` referenziert einen deklarierten Bool-Parameter oder ein
+Bool-Local (keine Expression). `wait-ticks.ticks` ist eine ganze Zahl
+1–1000000. Eine Wartezeit von 2, begonnen in Tick 1, ist in Tick 3 fällig.
+Ein `objective` wartet auf ein adressiertes Host-Signal und folgt dann
+success/failure. Kein Spielsystem oder bestimmter Questinhalt wird
+vorausgesetzt. `cancel` beendet nur diese Instanz, nicht das Spiel.
+
+`<fuhgame/runtime/quest_runtime.hpp>`:
+```cpp
+fuhgame::runtime::QuestRuntime run;
+std::string error;
+std::uint64_t id = 0;
+// graph: zuvor validiertes QuestGraph-Dokument
+if (!run.configure({{graph.id, graph}}, error) ||
+    !run.start(graph.id, {}, id, error) ||
+    !run.step({}, error)) {
+    // Diagnose behandeln
+}
+```
+
+Der Owner hält eine Runtime pro Run. `configure` übernimmt eine private
+Kopie des Katalogs und startet bewusst einen frischen Run; fehlerhafte
+Konfiguration lässt die alte Sitzung unverändert. `start` bindet Parameter
+und vergibt monotone IDs (nicht wiederverwendet), startet aber keinen Tick.
+`step` bewegt den sessionweiten Tick auch bei leerem Katalog um genau 1;
+der Host ruft es bei Pause nicht auf. Node-Ausführung und Wiederaufnahme
+kosten jeweils einen Schritt. Maximal 128 Instanzen einschließlich
+abgeschlossener Historie und 256 Schritte pro Tick; ein gespeicherter
+Round-Robin-Cursor verteilt die Arbeit fair über Run-IDs. Warte-/Endzustände
+ohne fällige Eingabe verbrauchen kein Budget. `discard` entfernt nur
+terminale Instanzen, ohne IDs wiederzuverwenden.
+
+Eine wartende Objective-Instanz veröffentlicht node und activation in
+`find(id)`. Ein Host meldet am nächsten Tick
+`QuestObjectiveSignal{id, node, activation, true}` (oder false).
+Jede erneute Objective-Aktivierung erhält eine höhere Nummer. Falsche,
+doppelte, veraltete oder zu frühe Signale werden als ganzes Batch abgelehnt,
+ohne Tick oder Zustand zu ändern. Reihenfolge des Signalvektors beeinflusst
+die Ausführung nicht. `cancel(id,error)` beendet eine noch aktive Instanz
+zwischen Ticks und verwirft deren Warte-/Ergebniszustand.
+
+`trace()` liefert die letzten 4096 Einträge mit Tick, Instanz-ID, Knoten,
+Ereignis und ggf. Ausgangsport. Kein unbeschränkt wachsendes Log. Keine
+rohen Zeiger oder Plattform-Zeit. Die Runtime besitzt keine externen
+Callbacks, keine World-State-Mutationen und keine Renderer-Abhängigkeit.
+
+### Core-Snapshot v1
+
+`snapshot()` liefert JSON-Daten; `restore(value,error)` validiert den
+kompletten Kandidaten und veröffentlicht ihn erst bei Erfolg. Gespeichert
+werden Tick, nächste ID, Scheduling-Cursor, alle aktiven/terminalen
+Instanzen, Definitions-ID/Revision/Fingerprint, aktueller Knoten, Status,
+Parameter/Lokale, Wartefrist, Objective-Aktivierung und ggf. angenommenes
+Ergebnis. 64-Bit-IDs/Ticks sind exakte kanonische Dezimalstrings. Die
+Definitionsdaten verbleiben im privaten Katalog, Diagnose-Trace wird beim
+Restore geleert. Der Trace nach dem Checkpoint ist reproduzierbar.
+
+Der semantische Fingerprint v1 verwendet FNV-1a 64 Bit über eine feste
+Domänenkennung, Längen und Ganzzahlen als 8 Little-Endian-Bytes,
+UTF-8-Strings, explizite skalar-Tags und IEEE-754-Binary64-Bits (negative
+Null normalisiert). Knoten/Kanten/Deklarationen nach stabilen IDs
+sortiert; Format, Revision, Node-Felder, Kantenendpunkte, Typen und
+Defaultwerte einbezogen. Nicht kryptografisch, dient der Erkennung
+geänderter Definitionen, nicht als Sicherheits-/Authentizitätsbeweis.
+Abweichende Definition/Revision wird auch bei gleicher ID abgelehnt;
+explizite Migration und SaveGame-Integration folgen in QE-10.
+Der Core-Codec arbeitet auf JSON-Objekten (kein Datei-I/O). Die
+vollständige Save-/Host-Adapter-Abnahme steht aus.
+
 ## Nachweis
 
-`ctest --test-dir build -C Release -R 'project_quest_graph|project_manifest|gameplay_world' --output-on-failure`
+`ctest --test-dir build -C Release -R 'project_quest_graph|gameplay_quest_runtime|project_manifest|gameplay_world' --output-on-failure`
 
 `project_quest_graph` deckt Roundtrip, Versionen, doppelte IDs/Member,
 fehlende Verbindungen/Ports, Typ-/Limitfehler, Referenzen, getrennte
 Instanzen sowie transaktionale Fehler im Manifest-Katalog ab.
 `gameplay_world` ergänzt die Whole-Project-Integration und Regression
-für Projects ohne Quests. Laufzeit-, Save- und GUI-Tests folgen in
-QE-02B–D/QE-10. Keine neue Abhängigkeit; JSON, sichere Datei-Auflösung
+für Projekte ohne Quests. `gameplay_quest_runtime` prüft Verzweigung,
+Wait, Zielsignal, Abbruch, veraltete Eingaben, Mehrinstanz, Schrittbudget/
+Fairness, Trace-Replay und Snapshot-Roundtrip mit Definitionsprüfung und
+64-Bit-Zählern. `installed_quest_runtime` ist der unabhängige SDK-Consumer.
+Host-, Save-Datei- und GUI-Tests folgen in QE-02C/D/QE-10. Keine neue Abhängigkeit; JSON, sichere Datei-Auflösung
 und CTest wie bisher.
 
 [Architektur](../adr/008-quest-graph-core.md) · [Roadmap](../roadmap.md#qe)
