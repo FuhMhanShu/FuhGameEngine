@@ -282,5 +282,16 @@ Die Grenze von 2 MiB pro Mesh-Pack bleibt bestehen; zusätzlich gelten
 64 Materialien, 32 Bilder bis 1024 × 1024 und ein gemeinsames dekodiertes
 Materialbudget von 8 MiB. Details stehen im
 [Effekt-Konzept](../concepts/effect-definition.md#geprüfte-cpu-mesh-materialien-vfx-c66b).
-Die bisherige Mesh-Farbe bleibt in Vorschau und Player unverändert:
-Material-Upload und Darstellung folgen in einem eigenen Schritt.
+## Opake Mesh-Materialien sehen (C.6.6c)
+
+Starte die Vorschau oder den Player mit `--effect-cache`. Ein importiertes
+Mesh mit opakem glTF-Material übernimmt nun dessen RGB-Basisfarbe, Emissiv-,
+Metall- und Rauheitsfaktoren je Primitive. Die Schichtfarbe bleibt ein
+Farbfilter, die Intensität steuert weiterhin das Leuchten; die Summe aus
+Basis- und importiertem Leuchten wird je Kanal bei 16 begrenzt.
+
+Ein Material ohne Zuordnung oder mit Mask-/Blend-Modus nutzt die bisherige
+opake Schichtfarbe. Materialbilder, Alpha-Masken, Normalmaps, weitere
+Materialmodi und Animationen werden noch nicht angezeigt. Ältere
+Geometrie-Packs behalten ihre bisherige Darstellung. Keine Änderung an
+Rezept, Manifest, Cache oder Gameplay.
