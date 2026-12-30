@@ -110,10 +110,118 @@ Er ist weder vom nativen Player noch vom Editor oder einem Grafik-Kontext
 abhängig. Er kann auf narrative, native, ECS- und Legacy-Query-Verträge
 gleichermaßen angewandt werden; keine speziellen Referenzspiel-IDs im Code.
 
+## QE-04B – versionierte Condition-Dokumente und Registry
+
+`project::ConditionDocument` ist ein datenreines JSON-Dokument mit
+`formatVersion: 1` und `root`. Der Codec (`decodeConditionDocument`,
+`encodeConditionDocument`) erkennt ausschließlich die folgenden Formen:
+
+| kind | weitere Pflichtfelder |
+| --- | --- |
+| all / any / not | children (Array von Knoten) |
+| compare | type (boolean, integer, number, string, asset-id), operator (eq, ne, lt, le, gt, ge), left, right |
+| status | fact (exakte Adresse), expected (value, unknown, unloaded, destroyed, unavailable) |
+| predicate | id, version (positive ganze Zahl), arguments (Objekt mit benannten Operanden) |
+
+Ein Operand hat exakt ein Feld: `literal` (skalare JSON-Zahl, Bool oder
+String) oder `fact`. Die FactAddress enthält `namespace`, `query`,
+`subject` und das Scope-Objekt mit `kind`, `id`, `level`, `placement`,
+`owner`. Nicht benötigte Scope-Felder sind leere Strings. Alle
+Scope-Kinds von QE-03 sind im Codec darstellbar. Beispiel einer
+Bedingung auf ein vorhandenes Inventar:
+
+```json
+{
+  "formatVersion": 1,
+  "root": {
+    "kind": "compare",
+    "type": "integer",
+    "operator": "ge",
+    "left": {
+      "fact": {
+        "namespace": "legacy", "query": "item", "subject": "key",
+        "scope": {"kind": "game", "id": "", "level": "", "placement": "", "owner": ""}
+      }
+    },
+    "right": {"literal": 1}
+  }
+}
+```
+
+Der Codec prüft Byte-Grenze (256 KiB), bestehende Knoten-/Depth-/
+Dependency-Grenzen, exakte Feldmengen, doppelte JSON-Schlüssel
+(auch Escape-Aliase), Versionen, Adressen, Literale und Typen.
+Fehler lassen das Ziel unverändert. Encoder-Ausgabe ist deterministisch
+(Objekt-/Parameterreihenfolge aus geordneten Maps, Kind-Reihenfolge
+bleibt exakt erhalten); keine Fingerprint-/Save- oder Dateioperation.
+Die spätere Einbettung in Quest-Assets und deren Fingerprint folgt
+QE-04C. Noch kein neues Manifest-Assetformat oder GUI-Speicherpfad.
+
+### Registrierbare Prädikate
+
+`ConditionPredicateSchemas` verwaltet rein beschreibende,
+versionierte native IDs und benannte Parameter vom bestehenden
+QuestValueKind; maximal 128 Deskriptoren und 16 Pflichtparameter
+pro Deskriptor. Exakt eine Version je ID im Registry-Kontext,
+keine unbekannten Zusatzargumente oder impliziten Defaults. Fact-Operanden
+werden schon bei Validierung in die vollständige Dependency-Liste
+aufgenommen, auch wenn ein Prädikat später übersprungen wird.
+Ohne passendes Schema ist die Definition ungültig.
+
+`runtime::ConditionRegistry` verbindet die Metadaten mit
+vertrauenswürdigen C++-Callbacks. Ein Callback erhält ausschließlich
+eine Map der aufgelösten skalaren Argumente (keinen Query-, ECS- oder
+Action-Handle). Er muss rein/deterministisch sein und darf keine
+externen veränderlichen Daten verwenden. Argumente werden lexikografisch
+nach Parameternamen ausgewertet. Fehlender Wert ergibt Indeterminate;
+Typabweichung oder Exception ergibt Error. Nur wenn alle Argumente
+gültige Werte sind, wird der Callback ausgeführt; er liefert Bool.
+Die Registry wird für den Plan privat kopiert. Kein globaler Registry-
+Zustand, kein Nachladen von Code und keine Callback-Ausführung bei
+Registrierung, Validierung oder Codec-Roundtrip. Wie bisher bleibt die
+Vertrauensgrenze bei registriertem C++-Code, nicht bei einem Sandbox-System.
+
+`NativeModule::conditionPredicates` fügt native Bindings hinzu.
+Die ID muss genau aus Modul-ID plus einem lokalen Segment bestehen
+(z. B. `native.example.threshold`); fremde oder verschachtelte
+Modul-Namespaces können nicht übernommen werden.
+`NativeModuleCatalog::conditionPredicates` validiert die ausgewählten
+Module ohne Ausführung, inklusive Gesamtgrenze und doppelter Auswahl.
+`runtime::buildConditionRegistry` liefert die transaktionale SDK-Brücke.
+Beispiel (im Spiel-Repo, nicht als feste Engine-Regel):
+
+```cpp
+module.conditionPredicates.push_back({
+    {"native.example.threshold", 1,
+     {{"actual", project::QuestValueKind::Integer},
+      {"minimum", project::QuestValueKind::Integer}}},
+    [](const auto& args) {
+        return args.at("actual").number >= args.at("minimum").number;
+    }
+});
+// Nach Registrierung im vorhandenen NativeModuleCatalog:
+runtime::ConditionRegistry registry;
+if (runtime::buildConditionRegistry(modules, manifest, registry, error)) {
+    project::ConditionDocument document;
+    if (project::decodeConditionDocument(text, document, error, registry.schemas())) {
+        runtime::ConditionPlan plan;
+        if (plan.configure(document.root, error, std::nullopt, registry)) {
+            const auto result = plan.evaluate(queries);
+            // Nur True autorisiert.
+        }
+    }
+}
+```
+
+Die JSON-Seite referenziert das Prädikat als
+`{"kind":"predicate","id":"native.example.threshold","version":1,"arguments":{"actual":{"literal":12},"minimum":{"literal":10}}}`.
+Native Module und unabhängige SDK-Hosts nutzen dieselbe Registry.
+Player/PlaySession aktivieren vorhandene Module weiterhin, der Aufruf
+von Condition-Plänen aus einem Quest-Guard folgt QE-04C.
+
 ## Weitere Lieferungen
 
-- **QE-04B:** versionierte Condition-Dokumente, Schema-/Registry-Metadaten
-  und Erweiterungspunkt für vertrauenswürdige Prädikate.
+- **QE-04B (implementiert):** versionierte Condition-Dokumente, Schema-/Registry-Metadaten und NativeModuleCatalog-Prädikate; Plattform-CI ausstehend.
 - **QE-04C:** Integration als kompatibler Quest-Guard bzw. Branch,
   Dependency-Anbindung an den Host mit explizitem Fehler-/Wartepfad,
   erster Condition-Inspector/Draft-Workflow. Bisherige lokale
@@ -131,4 +239,12 @@ Status/Diagnosen, Short-Circuit und Einmal-Reads, vollständige exakte
 Dependencies, Grenzen, atomare Konfiguration, Manifest-Asset-Literale
 und echte Legacy-GameLogic-/GameState-Queries mit Inventar, isoliertem
 Levelwechsel und unverändertem Owner-Snapshot. Lokaler C++17-Test;
-vollständige plattformübergreifende CI ausstehend.
+PR #264 gemergt (Linux x64/ARM und Windows erfolgreich, macOS abgebrochen, Run 52825663673).
+
+
+`gameplay_condition_document` prüft deterministischen JSON-Roundtrip,
+exakte Scopes (inkl. dynamischer Owner), Versions-/Typ-/Feld-/Assetfehler,
+doppelte Schlüssel, atomare Konfiguration, Manifest-Selektion, Namespace-
+und Kapazitätsgrenzen, Abhängigkeiten über Predicate-Argumente,
+Callback-Fehler, fehlende Werte und Short-Circuit. Lokal C++17 erfolgreich;
+vollständige Plattform-CI ausstehend.

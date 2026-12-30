@@ -22,6 +22,7 @@ struct Evaluator {
     const ConditionTypeLookup& typeLookup;
     const std::set<std::string>* assets;
     std::map<FactAddress, FactResult, FactAddressLess> cache;
+    const ConditionRegistry& predicates;
 
     const FactResult& read(const FactAddress& address) {
         const auto previous = cache.find(address);
@@ -108,7 +109,35 @@ struct Evaluator {
         return {ConditionTruth::Error, {}, {}, "Invalid comparison operator"};
     }
 
+    ConditionResult callPredicate(const ConditionPredicate& predicate) {
+        const auto* descriptor = predicates.schemas().find(predicate.id);
+        const auto* callback = predicates.find(predicate.id);
+        if (!descriptor || !callback || descriptor->version != predicate.version)
+            return {ConditionTruth::Error, {}, {}, "Condition predicate binding missing"};
+        std::map<std::string, Json> arguments;
+        // Parameter map order is stable. Missing values prevent invocation.
+        for (const auto& parameter : descriptor->parameters) {
+            const Json* value = nullptr;
+            const auto result = operand(predicate.arguments.at(parameter.first), parameter.second, value);
+            if (result.truth != ConditionTruth::True) return result;
+            // The callback sees only the active typed scalar, not inactive
+            // fields of hand-constructed SDK literals.
+            Json scalar;
+            scalar.type = value->type;
+            if (value->isBool()) scalar.boolean = value->boolean;
+            else if (value->isNumber()) scalar.number = value->number;
+            else if (value->isString()) scalar.str = value->str;
+            arguments.emplace(parameter.first, std::move(scalar));
+        }
+        try {
+            return truth((*callback)(arguments));
+        } catch (...) {
+            return {ConditionTruth::Error, {}, {}, "Condition predicate callback failed: " + predicate.id};
+        }
+    }
+
     ConditionResult node(const Condition& condition) {
+        if (condition.kind == ConditionKind::Predicate) return callPredicate(*condition.predicate);
         if (condition.kind == ConditionKind::Compare) return compare(*condition.comparison);
         if (condition.kind == ConditionKind::Status) {
             const auto& check = *condition.status;
@@ -136,20 +165,36 @@ struct Evaluator {
 };
 } // namespace
 
+bool ConditionRegistry::add(project::ConditionPredicateDescriptor descriptor, ConditionPredicateCallback callback, std::string& error) {
+    if (!callback) { error = "Missing condition predicate callback"; return false; }
+    auto candidate = schemas_;
+    if (!candidate.add(descriptor, error)) return false;
+    callbacks_.emplace(descriptor.id, std::move(callback));
+    schemas_ = std::move(candidate);
+    return true;
+}
+
+const ConditionPredicateCallback* ConditionRegistry::find(const std::string& id) const noexcept {
+    const auto found = callbacks_.find(id);
+    return found == callbacks_.end() ? nullptr : &found->second;
+}
+
 bool ConditionPlan::configure(const project::Condition& condition, std::string& error,
-                              std::optional<std::set<std::string>> assetIds) {
+                              std::optional<std::set<std::string>> assetIds, const ConditionRegistry& predicates) {
     std::vector<FactAddress> dependencies;
-    if (!project::validateCondition(condition, dependencies, error, assetIds ? &*assetIds : nullptr)) return false;
+    if (!project::validateCondition(condition, dependencies, error, assetIds ? &*assetIds : nullptr, predicates.schemas())) return false;
     auto candidate = condition;
+    auto candidatePredicates = predicates;
     condition_ = std::move(candidate);
     assets_ = std::move(assetIds);
     dependencies_.swap(dependencies);
+    predicates_ = std::move(candidatePredicates);
     return true;
 }
 
 ConditionResult ConditionPlan::evaluate(const FactReader& reader, const ConditionTypeLookup& typeLookup) const {
     if (!condition_) return {ConditionTruth::Error, {}, {}, "Condition plan is not configured"};
-    Evaluator evaluator{reader, typeLookup, assets_ ? &*assets_ : nullptr, {}};
+    Evaluator evaluator{reader, typeLookup, assets_ ? &*assets_ : nullptr, {}, predicates_};
     return evaluator.node(*condition_);
 }
 
