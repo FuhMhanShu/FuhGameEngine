@@ -66,3 +66,5 @@
 | **VFX-Quelltypfilter** | Gemeinsame Prüfung registrierter Dateiendungen für die grafische Asset-Auswahl, neue Rezept-Patch-Referenzen und Importkatalog; ersetzt weder Datei- noch Cache-/Pack-Prüfung ([Tutorial 31](31-effekt-assets.md)). |
 
 **Zurück zur Übersicht:** [Alle Tutorials](../README.md)
+
+- **Mesh-Material-Snapshot:** schreibgeschützte CPU-Kopie der geprüften glTF-Materialfaktoren, Bilddaten und Primitivzuordnung aus dem Importcache; noch kein GPU-Material.

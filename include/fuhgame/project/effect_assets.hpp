@@ -2,6 +2,7 @@
 
 #include <fuhgame/project/effect_definition.hpp>
 #include <fuhglgraphics/assets/asset_database.hpp>
+#include <fuhglgraphics/assets/gltf_pack.hpp>
 
 #include <fuhgl/render/mesh.hpp>
 
@@ -17,11 +18,27 @@ namespace fuhgame::project {
 bool isImportedEffectReferenceCompatible(EffectLayerKind kind,
                                          const AssetReference& reference);
 
-/// Validated static triangle geometry, owned by a catalog snapshot. glTF
-/// extras (materials, skins, animation) are intentionally not interpreted.
+/// Bounded, immutable material data decoded by the existing Graphics reader.
+/// Geometry and material arrays use the same primitive order. -1 selects
+/// the default material; images retain the imported top-down RGBA8 bytes.
+/// This snapshot owns CPU data only, not GPU objects or animation clips.
+struct ImportedEffectMeshMaterials {
+    std::vector<fuhglgraphics::assets::PackedImage> images;
+    std::vector<fuhglgraphics::assets::PackedMaterial> materials;
+    std::vector<int> primitiveMaterials;
+    std::size_t decodedBytes = 0;
+    static constexpr std::size_t maxMaterials = 64;
+    static constexpr std::size_t maxImages = 32;
+    static constexpr int maxImageExtent = 1024;
+    static constexpr std::size_t maxNameBytes = 256;
+};
+
+/// Validated static triangle geometry and optional materials, owned by a
+/// catalog snapshot. Skinning and animation are not retained.
 struct ImportedEffectMesh {
     std::vector<fuhgl::render::MeshData> primitives;
     std::size_t geometryBytes = 0;
+    std::optional<ImportedEffectMeshMaterials> materials;
     static constexpr std::size_t maxPackedBytes = 2 * 1024 * 1024;
     static constexpr std::size_t maxPrimitives = 64;
     static constexpr std::size_t maxVertices = 65536;
@@ -48,7 +65,7 @@ struct ImportedEffectAsset {
     std::optional<ImportedEffectTexture> texture;
 };
 /// Decode once at catalog load, using Graphics' existing bounded mesh-pack
-/// reader. Only finite, bounded triangle geometry is accepted. Failure leaves
+/// reader. Only finite, bounded triangle geometry and materials are accepted. Failure leaves
 /// output unchanged. No importer, GPU access or file writes.
 bool decodeImportedEffectMesh(const ImportedEffectAsset& asset, ImportedEffectMesh& output,
                               std::string& error);
@@ -68,6 +85,7 @@ struct ImportedEffectCatalog {
     static constexpr std::uintmax_t maxAssetBytes = 64 * 1024 * 1024;
     static constexpr std::uintmax_t maxCatalogBytes = 128 * 1024 * 1024;
     static constexpr std::size_t maxDecodedMeshBytes = 16 * 1024 * 1024;
+    static constexpr std::size_t maxDecodedMaterialBytes = 8 * 1024 * 1024;
 };
 
 /// Resolve the registered effects using an already opened, scanned/imported

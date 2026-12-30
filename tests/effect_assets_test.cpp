@@ -221,6 +221,18 @@ void exerciseMeshCatalog(const fs::path& root) {
     pr::Manifest manifest;
     CHECK(pr::loadManifest(root, manifest, error));
     writeTriangle(root);
+    // Material-bearing source uses the real importer; keep the standalone
+    // framebuffer fixture unchanged until the material render adapter exists.
+    const auto trianglePath = root / "effects/triangle.gltf";
+    auto materialSource = read(trianglePath);
+    const auto meshes = materialSource.find("\"meshes\"");
+    const auto indices = materialSource.find("\"indices\":1");
+    if (meshes == std::string::npos || indices == std::string::npos) {
+        CHECK(false); return;
+    }
+    materialSource.insert(indices + std::string("\"indices\":1").size(), ",\"material\":0");
+    materialSource.insert(meshes, "\"materials\":[{\"name\":\"test\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.25,0.5,0.75,1]}}],");
+    write(trianglePath, materialSource);
     manifest.assets.push_back({"triangle", "effects/triangle.gltf", {}, {}, {}});
     for (const std::string id : {"embers", "magic"}) {
         pr::EffectDefinition recipe;
@@ -246,6 +258,10 @@ void exerciseMeshCatalog(const fs::path& root) {
     CHECK(triangle.mesh && triangle.mesh->primitives.size() == 1 && triangle.mesh->geometryBytes > 0);
     CHECK(!catalog.assets.at("spark").mesh && catalog.assets.at("spark").texture);
     if (!triangle.mesh) return;
+    CHECK(triangle.mesh->materials && triangle.mesh->materials->materials.size() == 1 &&
+          triangle.mesh->materials->primitiveMaterials == std::vector<int>{0});
+    if (triangle.mesh->materials && !triangle.mesh->materials->materials.empty())
+        CHECK(triangle.mesh->materials->materials[0].baseColor.x == .25f);
     rt::EffectPool pool;
     CHECK(pool.loadImportedCatalog(root, manifest, error));
     rt::EffectHandle first, second;
