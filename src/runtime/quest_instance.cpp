@@ -15,6 +15,7 @@ bool createQuestInstance(const project::QuestGraph& graph, std::uint64_t instanc
     candidate.id = instanceId;
     candidate.graphId = graph.id;
     candidate.graphRevision = graph.revision;
+    if (!project::questGraphFingerprint(graph, candidate.graphFingerprint, error)) return false;
     for (const auto& node : graph.nodes)
         if (node.kind == "start") candidate.activeNode = node.id;
     for (const auto& parameter : graph.parameters) {

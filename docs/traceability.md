@@ -256,3 +256,14 @@ Neue CTest-Registrierung `project_quest_graph` sowie erweiterter
 GL-freie C++17-Kompilierung und Questgraph-/Manifest-Tests erfolgreich.
 Vollständiger Engine-Build und plattformübergreifende CI noch ausstehend.
 Interpreter, Snapshot und UI sind weiter offen (QE-02B–D).
+
+QE-02B: `quest_graph.hpp/.cpp`, `quest_runtime.hpp/.cpp` und
+`quest_instance` – [Knoten, Scheduler und Snapshot v1](concepts/quest-graph.md).
+`gameplay_quest_runtime` prüft lokale/Parameter-Bool-Verzweigung, WaitTicks,
+Objective-Aktivierung/Fehler/Cancel, Sofort-Zyklus, deterministische
+Mehrinstanz-Ausführung, Rundlauf-Cursor, Signal-Transaktion, Trace und
+Snapshot inkl. semantischem Fingerprint. `installed_quest_runtime`
+registriert einen unabhängigen SDK-Consumer. Lokal mit gepinnter JSON-
+Implementierung und g++ C++17/Werror: Questgraph-, Quest-Runtime-,
+Manifest-Test und Consumer-Smoke erfolgreich. Vollständiger SDK-Build,
+plattformübergreifende CI, Host-Hook und Save-Datei noch ausstehend.
