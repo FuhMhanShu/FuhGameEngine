@@ -10,6 +10,19 @@
 #include <utility>
 
 namespace fuhgame::project {
+bool isImportedEffectReferenceCompatible(EffectLayerKind kind, const AssetReference& reference) {
+    const auto type = fuhglgraphics::assets::assetTypeFromPath(reference.path);
+    switch (kind) {
+        case EffectLayerKind::Particles:
+        case EffectLayerKind::Trail:
+        case EffectLayerKind::Decal: return type == fuhglgraphics::assets::AssetType::Texture;
+        case EffectLayerKind::Mesh: return type == fuhglgraphics::assets::AssetType::Gltf;
+        case EffectLayerKind::Sound: return isSoundPath(reference.path);
+        case EffectLayerKind::Light: return false;
+    }
+    return false;
+}
+
 namespace {
 namespace fs = std::filesystem;
 namespace assets = fuhglgraphics::assets;
@@ -18,18 +31,6 @@ bool fail(std::string& error, const std::string& message) {
     error = message; return false;
 }
 
-bool compatible(EffectLayerKind kind, const AssetReference& reference) {
-    const auto type = assets::assetTypeFromPath(reference.path);
-    switch (kind) {
-        case EffectLayerKind::Particles:
-        case EffectLayerKind::Trail:
-        case EffectLayerKind::Decal: return type == assets::AssetType::Texture;
-        case EffectLayerKind::Mesh: return type == assets::AssetType::Gltf;
-        case EffectLayerKind::Sound: return isSoundPath(reference.path);
-        case EffectLayerKind::Light: return false;
-    }
-    return false;
-}
 
 /// A short-lived read-only adapter, not a second asset database. Snapshot the
 /// existing index once so a duplicated stable ID cannot alias other records.
@@ -126,7 +127,7 @@ bool readReferences(CatalogReader& reader, const Manifest& manifest, const Effec
         if (layer.assetId.empty()) continue;
         const auto dependency = std::find_if(manifest.assets.begin(), manifest.assets.end(),
             [&](const auto& asset) { return asset.id == layer.assetId; });
-        if (dependency == manifest.assets.end() || !compatible(layer.kind, *dependency))
+        if (dependency == manifest.assets.end() || !isImportedEffectReferenceCompatible(layer.kind, *dependency))
             return fail(error, "Effect layer " + layer.id +
                                ": incompatible imported asset " + layer.assetId);
         if (output.count(layer.assetId)) continue;

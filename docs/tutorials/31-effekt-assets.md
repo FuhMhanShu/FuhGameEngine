@@ -219,3 +219,24 @@ einem orangefarbenen RGBA8-Pixel; hier sind die Originalaufnahmen mit Cache:
 ![Importierte Ribbon-Textur im Standard-Player](../images/tutorial/vfx-ribbon-texture-standard.png)
 
 ![Importierte Ribbon-Textur im High-Player](../images/tutorial/vfx-ribbon-texture-high.png)
+
+## Typisierte Asset-Zuweisung (C.6.5a)
+
+Mit dem bereits geöffneten Rezept und einer Partikelschicht `sparks`
+kannst du eine registrierte Textur-ID zuweisen:
+
+```json
+{"layer":"sparks","changes":{"asset":"spark"}}
+```
+
+Diesen Parameter an `effect_patch_layer` übergeben. Er verwendet denselben
+Quelltypfilter wie der Importkatalog. Eine GLB-ID für eine Partikelschicht
+oder ein beliebiges JSON-Dokument wird abgelehnt, ohne andere Änderungen
+im selben Patch zu übernehmen. `asset: null` entfernt eine optionale
+Referenz; Undo/Redo und explizites Speichern bleiben wie bisher.
+
+Die Prüfung bedeutet noch keinen erfolgreichen Import: Dateityp,
+Quellpfad, Cache-Frische und begrenzte dekodierte Daten werden weiterhin
+durch die bestehende Asset-Pipeline geprüft. Die grafische Auswahl
+registrierter IDs folgt separat. Die Renderpfade ändern sich hier nicht;
+die obigen unveränderten Originalbilder zeigen die bisherige Darstellung.

@@ -345,6 +345,17 @@ Eigenschaften anhand stabiler Schicht-ID und mischt optionale Emitterfelder;
 `effect_replace` ersetzt das vollständige versionierte Rezept. Beide prüfen
 das vorhandene strikte Format und Referenzen lesend vor dem Commit im RAM.
 
+Neue nichtleere Asset-Zuweisungen per `effect_patch_layer` verwenden
+zusätzlich denselben Quelltypfilter wie der Importkatalog
+(`isImportedEffectReferenceCompatible`). Dadurch kann ein Partikel oder
+Trail nicht versehentlich ein GLB, ein Mesh keine Textur referenzieren.
+Unveränderte Alt-Referenzen bleiben editierbar, und der vollständige
+Expertenersatz bleibt unverändert. Der Filter klassifiziert registrierte
+Dateiendungen; Existenz, Importfrische, tatsächliche Packs und Budgets sind
+weiterhin Aufgaben der vorhandenen Referenz- und Katalogprüfung. Optionales
+`asset: null` entfernt eine Referenz; bei Pflichtreferenzen lehnt die
+Rezeptvalidierung das Entfernen ab.
+
 `effect_undo` und `effect_redo` betreffen nur den Rezeptentwurf, nicht
 Level- oder Manifest-Historie. `effect_save` prüft die Dateibytes seit Öffnen
 bzw. letztem Speichern sowie Manifest-Zuordnung und Abhängigkeiten, bevor der
