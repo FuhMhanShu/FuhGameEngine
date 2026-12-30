@@ -106,7 +106,7 @@ zugleich im Speicher, das sind rund 500 MB mehr. Kommt die Figur schneller an, a
 `fuhgl::render::Mesh` braucht den Grafikkontext. Messen: Der Player meldet `Groundwork: …` und `Switched in … ms`; `--pick live:SEKUNDEN` spielt in Echtzeit,
 damit der Thread seine Zeit bekommt. Tests: `land_grid_test`, `chunk_collision_test`, `game_sounds_test`, `npc_spawn_test`.
 
-## Questgraph-Dokumente (QE-02A/B)
+## Questgraph-Dokumente (QE-02A/B/C.1)
 
 Ein Spiel kann in seinem Projektmanifest freiwillig `.quest.json`-Assets
 registrieren. `GameProject::quests` liefert validierte Definitionen;
@@ -121,3 +121,10 @@ Die Engine kennt keine konkrete Handlung oder Spielregeln.
 
 Viele dieser Teile sind mit [FuhTowerDefense](https://github.com/FuhMhanShu/FuhTowerDefense) entstanden. Dessen Bilder, Schrift, Farben und Figuren liegen
 im Spiel, nicht hier. Ein Beispiel ohne Bezug dazu ist `examples/package_consumer/desktop_module.cpp`.
+
+Für die Laufzeit verwenden Player und Editor-PlaySession denselben
+`runtime::QuestHost`. Über `PlaySession::startQuest`, `signalQuestObjective`,
+`cancelQuest` und die konstante Ansicht `quests()` kann ein SDK-Nutzer
+Instanzen steuern. Dies ist noch keine NativeModule-Node-Registry oder
+ECS-Event-Integration. Levelwechsel lassen die Quests weiter bestehen;
+Spielstände sind in Quest-Projekten bis QE-10 nicht verfügbar.

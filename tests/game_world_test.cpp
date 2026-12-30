@@ -468,6 +468,57 @@ static void playChecks(const fs::path& source, const fs::path& temp) {
     CHECK(play.startEffect("test-spark", {}, cellarEffect, error));
     play.stop();
     CHECK(!play.effects() && !play.stopEffect(cellarEffect));
+    // Opt in only on the private copy, so all legacy save checks above remain intact.
+    manifest.assets.push_back({"travel-test", "travel-test.quest.json", {}, {}, {}});
+    write(example / "travel-test.quest.json", R"({"formatVersion":1,"id":"travel-test","revision":1,
+"nodes":[{"id":"begin","kind":"start"},{"id":"target","kind":"objective"},{"id":"done","kind":"complete"},{"id":"bad","kind":"fail"}],
+"edges":[{"id":"a","from":{"node":"begin","port":"next"},"to":{"node":"target","port":"in"}},
+{"id":"b","from":{"node":"target","port":"success"},"to":{"node":"done","port":"in"}},
+{"id":"c","from":{"node":"target","port":"failure"},"to":{"node":"bad","port":"in"}}]})");
+    play.setGame(std::make_shared<project::GameDefinition>(game.game));
+    // Use the proven return spawn beside the gate, not a straight walk
+    // through the courtyard fire. This fixture tests quest travel, not combat.
+    play.setStartPlacement("gate-back");
+    const bool questLevelStarted = startLevel("courtyard") && play.quests();
+    CHECK(questLevelStarted);
+    if (!questLevelStarted) return;
+    CHECK(std::abs(play.playerFeet().z + 17.f) < 2.f);
+    std::uint64_t questId = 0;
+    CHECK(play.startQuest("travel-test", {}, questId, error) && questId == 1);
+    play.setPaused(true);
+    CHECK(play.update(0.1, {}, error) && play.quests()->tick() == 0);
+    CHECK(tick() && play.quests()->tick() == 1);
+    play.setPaused(false);
+    CHECK(play.quests()->find(questId) && play.quests()->find(questId)->status == runtime::QuestStatus::Waiting);
+    CHECK(!play.save(save, error) && error.find("Quest") != std::string::npos);
+    CHECK(!play.load(reread, error) && error.find("Quest") != std::string::npos);
+    CHECK(play.setItemCount("key", 1, error) && state.items.at("key") == 1);
+    const bool atGate = walkTo(0, -22, "gate") && play.outcome() == runtime::GameOutcome::Playing;
+    CHECK(atGate);
+    if (!atGate) return;
+    // Queue immediately before the travel tick. A skipped quest tick must
+    // preserve both the current activation and its pending input.
+    CHECK(play.signalQuestObjective({questId, "target", 1, true}, error));
+    CHECK(!play.signalQuestObjective({questId, "target", 1, true}, error));
+    const auto questTick = play.quests()->tick();
+    const bool travelRequested = use() && play.levelLoad() && play.levelLoad()->level == "cellar" &&
+                                 play.levelLoad()->at == "stairs";
+    CHECK(travelRequested);
+    if (!travelRequested) return;
+    CHECK(play.quests()->tick() == questTick);
+    CHECK(tick() && play.quests()->tick() == questTick);
+    const bool destinationStarted = startLevel("cellar") && play.quests() && !play.levelLoad();
+    CHECK(destinationStarted);
+    if (!destinationStarted) return;
+    CHECK(play.quests()->tick() == questTick && play.outcome() == runtime::GameOutcome::Playing);
+    CHECK(play.quests()->find(questId) && play.quests()->find(questId)->status == runtime::QuestStatus::Waiting);
+    CHECK(!play.signalQuestObjective({questId, "target", 1, true}, error)); // input is still queued
+    CHECK(tick() && play.quests()->tick() == questTick + 1 &&
+          play.quests()->find(questId) && play.quests()->find(questId)->status == runtime::QuestStatus::Completed);
+    play.stop();
+    CHECK(!play.quests());
+    CHECK(startLevel("courtyard") && play.quests() && play.quests()->tick() == 0 && play.quests()->instances().empty());
+    play.stop();
     if (!error.empty()) std::fprintf(stderr, "%s\n", error.c_str());
 }
 

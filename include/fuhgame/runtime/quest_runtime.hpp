@@ -36,6 +36,10 @@ public:
     /// Allocate a new run-local ID; never reuse an ID even after discard.
     bool start(const std::string& graphId, const QuestBindings& bindings, std::uint64_t& id, std::string& error);
     bool cancel(std::uint64_t id, std::string& error);
+    /// Clear run state but keep the validated definition catalog and asset IDs.
+    void resetRun() noexcept;
+    /// Check whether an objective signal addresses an unfulfilled current activation.
+    bool accepts(const QuestObjectiveSignal& signal) const;
     /// Remove only terminal history to make room for more runs.
     bool discard(std::uint64_t id, std::string& error);
 
