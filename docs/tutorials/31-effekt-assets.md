@@ -270,3 +270,17 @@ prüft auch die Datei-Isolation und dass High nicht auf Standard zurückfällt.
 ![Asset-Auswahl mit registrierter Textur spark in der Rezeptvorschau](../images/tutorial/vfx-asset-chooser.png)
 
 ![Asset-Auswahl nach Entfernen der optionalen Referenz und Speichern](../images/tutorial/vfx-asset-cleared-save.png)
+
+
+## Mesh-Materialdaten prüfen (C.6.6b)
+
+Registriere und importiere ein glTF-/GLB-Mesh wie oben. Der Cache-Katalog
+prüft jetzt auch vorhandene Materialfaktoren, eingebettete RGBA8-Bilder
+und die Materialnummer je Primitive. Fehlerhafte Trailer ersetzen keinen
+gültigen Snapshot; ältere reine Geometrie-Packs bleiben verwendbar.
+Die Grenze von 2 MiB pro Mesh-Pack bleibt bestehen; zusätzlich gelten
+64 Materialien, 32 Bilder bis 1024 × 1024 und ein gemeinsames dekodiertes
+Materialbudget von 8 MiB. Details stehen im
+[Effekt-Konzept](../concepts/effect-definition.md#geprüfte-cpu-mesh-materialien-vfx-c66b).
+Die bisherige Mesh-Farbe bleibt in Vorschau und Player unverändert:
+Material-Upload und Darstellung folgen in einem eigenen Schritt.

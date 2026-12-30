@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <fstream>
 #include <set>
 #include <utility>
@@ -122,7 +123,8 @@ private:
     std::uintmax_t loadedBytes_ = 0, checkedBytes_ = 0;
 };
 bool readReferences(CatalogReader& reader, const Manifest& manifest, const EffectDefinition& definition,
-                    ImportedEffectAssets& output, std::size_t& decodedMeshBytes, std::string& error) {
+                    ImportedEffectAssets& output, std::size_t& decodedMeshBytes,
+                    std::size_t& decodedMaterialBytes, std::string& error) {
     for (const auto& layer : definition.layers) {
         if (layer.assetId.empty()) continue;
         const auto dependency = std::find_if(manifest.assets.begin(), manifest.assets.end(),
@@ -144,7 +146,11 @@ bool readReferences(CatalogReader& reader, const Manifest& manifest, const Effec
                 return fail(error, dependency->path + ": " + error);
             if (mesh.geometryBytes > ImportedEffectCatalog::maxDecodedMeshBytes - decodedMeshBytes)
                 return fail(error, "Effect catalog exceeds decoded mesh byte budget");
+            const auto materialBytes = mesh.materials ? mesh.materials->decodedBytes : 0;
+            if (materialBytes > ImportedEffectCatalog::maxDecodedMaterialBytes - decodedMaterialBytes)
+                return fail(error, "Effect catalog exceeds decoded material byte budget");
             decodedMeshBytes += mesh.geometryBytes;
+            decodedMaterialBytes += materialBytes;
             asset.mesh = std::move(mesh);
         } else if (isTexture) {
             ImportedEffectTexture texture;
@@ -154,6 +160,60 @@ bool readReferences(CatalogReader& reader, const Manifest& manifest, const Effec
         }
         output.emplace(layer.assetId, std::move(asset));
     }
+    return true;
+}
+// Mesh-pack v1 contains three u32 header fields per pack and primitive.
+// The mesh reader deliberately ignores trailing bytes; require any actual
+// tail to be exactly the FGGX trailer, not arbitrary padding or a second pack.
+bool decodeMeshMaterials(const ImportedEffectAsset& asset, ImportedEffectMesh& mesh,
+                         std::string& error) {
+    const auto geometryEnd = 3 * sizeof(std::uint32_t) * (1 + mesh.primitives.size()) +
+                             mesh.geometryBytes;
+    if (asset.bytes.size() == geometryEnd) return true; // legacy geometry-only pack
+    if (asset.bytes.size() < geometryEnd || asset.bytes.size() - geometryEnd < 8)
+        return fail(error, "Invalid effect mesh extras length");
+    std::uint32_t payloadSize = 0;
+    std::memcpy(&payloadSize, asset.bytes.data() + asset.bytes.size() - 8, sizeof(payloadSize));
+    if (payloadSize != asset.bytes.size() - geometryEnd - 8)
+        return fail(error, "Effect mesh extras do not immediately follow geometry");
+    assets::GltfExtras extras;
+    if (!assets::readGltfExtras(asset.bytes, extras, &error)) return false;
+    using Materials = ImportedEffectMeshMaterials;
+    if (extras.materials.size() > Materials::maxMaterials ||
+        extras.images.size() > Materials::maxImages ||
+        extras.primitiveMaterials.size() != mesh.primitives.size())
+        return fail(error, "Effect mesh material counts or primitive mapping outside budget");
+    const auto inRange = [](float value, float maximum) {
+        return std::isfinite(value) && value >= 0.f && value <= maximum;
+    };
+    Materials candidate;
+    // Count retained payload and fixed element storage, not allocator overhead.
+    candidate.decodedBytes = extras.materials.size() * sizeof(assets::PackedMaterial) +
+                             extras.images.size() * sizeof(assets::PackedImage) +
+                             extras.primitiveMaterials.size() * sizeof(int);
+    for (const auto& image : extras.images) {
+        if (image.width > Materials::maxImageExtent || image.height > Materials::maxImageExtent)
+            return fail(error, "Effect mesh material image extent outside budget");
+        candidate.decodedBytes += image.rgba.size();
+    }
+    for (const auto& material : extras.materials) {
+        if (material.name.size() > Materials::maxNameBytes ||
+            material.alphaMode < 0 || material.alphaMode > 2 ||
+            !inRange(material.baseColor.x, 1.f) || !inRange(material.baseColor.y, 1.f) ||
+            !inRange(material.baseColor.z, 1.f) || !inRange(material.baseColor.w, 1.f) ||
+            !inRange(material.emissive.x, 1.f) || !inRange(material.emissive.y, 1.f) ||
+            !inRange(material.emissive.z, 1.f) || !inRange(material.metallic, 1.f) ||
+            !inRange(material.roughness, 1.f) || !inRange(material.normalScale, 16.f) ||
+            !inRange(material.alphaCutoff, 1.f))
+            return fail(error, "Effect mesh material contains invalid or unsupported factors");
+        candidate.decodedBytes += material.name.size();
+    }
+    // Graphics already validates all material/image indices and exact RGBA8
+    // lengths. Move, rather than duplicate, those bounded decoded arrays.
+    candidate.images = std::move(extras.images);
+    candidate.materials = std::move(extras.materials);
+    candidate.primitiveMaterials = std::move(extras.primitiveMaterials);
+    mesh.materials = std::move(candidate);
     return true;
 }
 } // namespace
@@ -210,6 +270,7 @@ bool decodeImportedEffectMesh(const ImportedEffectAsset& asset, ImportedEffectMe
         candidate.geometryBytes += primitive.vertices.size() * sizeof(float) +
                                    primitive.indices.size() * sizeof(unsigned int);
     }
+    if (!decodeMeshMaterials(asset, candidate, error)) return false;
     output = std::move(candidate);
     error.clear();
     return true;
@@ -222,7 +283,7 @@ bool loadImportedEffectCatalog(const fs::path& root, const Manifest& manifest,
     if (!database.isOpen()) return fail(error, "Effect asset database is not open");
     CatalogReader reader(root, database);
     ImportedEffectCatalog candidate;
-    std::size_t decodedMeshBytes = 0;
+    std::size_t decodedMeshBytes = 0, decodedMaterialBytes = 0;
     for (const auto& reference : manifest.assets) {
         if (!isEffectPath(reference.path)) continue;
         EffectDefinition authored;
@@ -236,7 +297,7 @@ bool loadImportedEffectCatalog(const fs::path& root, const Manifest& manifest,
             return false;
         if (source != std::string(imported.bytes.begin(), imported.bytes.end()))
             return fail(error, "Derived effect recipe differs from source: " + reference.path);
-        if (!readReferences(reader, manifest, authored, candidate.assets, decodedMeshBytes, error)) return false;
+        if (!readReferences(reader, manifest, authored, candidate.assets, decodedMeshBytes, decodedMaterialBytes, error)) return false;
         candidate.recipes.emplace(reference.id, std::move(authored));
     }
     output = std::move(candidate);
@@ -282,8 +343,8 @@ bool loadImportedEffectAssets(const fs::path& root, const Manifest& manifest,
     if (!openExistingCache(root, database, error)) return false;
     CatalogReader reader(root, database);
     ImportedEffectAssets candidate;
-    std::size_t decodedMeshBytes = 0;
-    if (!readReferences(reader, manifest, definition, candidate, decodedMeshBytes, error)) return false;
+    std::size_t decodedMeshBytes = 0, decodedMaterialBytes = 0;
+    if (!readReferences(reader, manifest, definition, candidate, decodedMeshBytes, decodedMaterialBytes, error)) return false;
     output = std::move(candidate);
     error.clear();
     return true;

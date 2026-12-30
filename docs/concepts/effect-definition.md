@@ -295,9 +295,9 @@ Byte-Budgets bleiben bestehen; die Nutzdaten-Grenze ist keine Messung des
 gesamten Heap-Verbrauchs. Fehler lassen den bisher geladenen Katalog
 unverändert, auch bei mehreren Rezepten mit derselben Referenz.
 
-Der Snapshot enthält ausschließlich statische Geometrie, keine GL-Objekte,
-Materialien, Texturen, Kollision, Skinning oder Animation. Extras im vorhandenen
-Pack bleiben für spätere Adapter unberührt. Quellenmodus und bestehende Partikel-Ausgabe bleiben unverändert.
+Der ursprüngliche Snapshot enthielt ausschließlich statische Geometrie.
+Seit C.6.6b enthält er optional auch geprüfte CPU-Materialdaten (siehe unten),
+aber weiterhin keine GL-Objekte, Kollision, Skinning oder Animation. Quellenmodus und bestehende Partikel-Ausgabe bleiben unverändert.
 C.6.3b nutzt die vorhandene Forward-Pipeline und ein eigenes GPU-Budget.
 Routine-Adapter auf bestehendem Format und Decoder, keine neue technische
 Methode; keine externen Assets, keine neuen Abhängigkeiten.
@@ -685,3 +685,21 @@ Rezeptvalidierung und ist ein einzelner Undo-Schritt ohne Dateischreibvorgang.
 Eine unveränderte Anzeige materialisiert keine Felder und rundet keine Werte.
 Keine neue GPU-Methode oder externe Abhängigkeit.
 Siehe [Tutorial 46](../tutorials/46-ribbon-pfade.md).
+
+
+### Geprüfte CPU-Mesh-Materialien (VFX-C.6.6b)
+
+Der gemeinsame Importkatalog und die ungespeicherte Cache-Vorschau nutzen
+`readGltfExtras` aus Graphics #251. Ein reiner FGGM-Pack bleibt gültig.
+Bei einem vorhandenen FGGX-Trailer müssen die Längen genau an die Geometrie
+anschließen; ungültige Trailer, Bild-/Materialindizes oder nicht genau zur
+Primitivanzahl passende Zuordnungen lassen den bisherigen Katalog unverändert.
+Je Mesh gelten weiterhin 2 MiB gepackte Daten, maximal 64 Materialien,
+32 Bilder (maximal 1024 × 1024 je Bild) und 256 Byte Materialname.
+Farb-/Emissiv-, Rauheits-, Metall- und Alpha-Cutoff-Faktoren liegen in [0,1],
+Normalenfaktor in [0,16]; alle sind endlich. Alpha-Modus 0–2 wird gespeichert.
+Ein separates Katalogbudget von 8 MiB zählt dekodierte Pixel, Namen und
+Arrayelemente, nicht den gesamten Heap. RGBA8-Daten und Materialzuordnungen
+werden verschoben, nicht erneut dekodiert. Animationsclips werden nicht
+übernommen. Die bisherige einfarbige Mesh-Darstellung bleibt unverändert.
+Routineadapter des bestehenden Formats, kein neues Renderverfahren.

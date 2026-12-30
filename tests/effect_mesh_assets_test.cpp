@@ -58,6 +58,68 @@ int main() {
     broken = triangle; broken.indices.clear(); asset.bytes = assets::packMeshData(broken);
     CHECK(pr::decodeImportedEffectMesh(asset, result, error) && result.primitives.size() == 1 &&
           result.primitives.front().indices.empty());
+    // Existing FGGX writer/reader with a shared embedded image and distinct
+    // material/default slots. No GPU or new test assets are needed.
+    assets::GltfExtras extras;
+    extras.images.push_back({2, 1, {1,2,3,4,5,6,7,8}});
+    assets::PackedMaterial material;
+    material.name = "test";
+    material.baseColor = {.25f, .5f, .75f, 1.f};
+    material.baseColorImage = 0;
+    material.roughness = .4f;
+    extras.materials.push_back(material);
+    extras.primitiveMaterials = {0, -1};
+    const auto packExtras = [&](const assets::GltfExtras& data) {
+        asset.bytes = savedBytes;
+        assets::appendGltfExtras(asset.bytes, data);
+    };
+    packExtras(extras);
+    CHECK(pr::decodeImportedEffectMesh(asset, result, error));
+    CHECK(result.materials && result.materials->images.size() == 1 &&
+          result.materials->materials.size() == 1 &&
+          result.materials->primitiveMaterials == extras.primitiveMaterials);
+    if (!result.materials || result.materials->materials.empty() || result.materials->images.empty()) return 1;
+    CHECK(result.materials->images[0].rgba == extras.images[0].rgba &&
+          result.materials->materials[0].baseColor.x == .25f &&
+          result.materials->materials[0].baseColorImage == 0 &&
+          result.materials->decodedBytes >= extras.images[0].rgba.size());
+    const auto validTrailer = asset.bytes;
+    const auto rejectMaterial = [&] {
+        CHECK(!pr::decodeImportedEffectMesh(asset, result, error) && !error.empty());
+        CHECK(result.materials && result.materials->primitiveMaterials == extras.primitiveMaterials &&
+              result.materials->images[0].rgba == extras.images[0].rgba &&
+              result.materials->materials[0].baseColor.x == .25f);
+    };
+    for (std::size_t length = savedBytes.size() + 1; length < validTrailer.size(); ++length) {
+        asset.bytes.assign(validTrailer.begin(), validTrailer.begin() + length);
+        rejectMaterial();
+    }
+    asset.bytes = validTrailer; asset.bytes.push_back(0); rejectMaterial();
+    asset.bytes = validTrailer; asset.bytes.insert(asset.bytes.begin() + savedBytes.size(), 0); rejectMaterial();
+    asset.bytes = validTrailer; asset.bytes.back() ^= 1; rejectMaterial();
+    auto invalid = extras; invalid.primitiveMaterials = {0}; packExtras(invalid); rejectMaterial();
+    invalid = extras; invalid.primitiveMaterials[0] = 1; packExtras(invalid); rejectMaterial();
+    invalid = extras; invalid.materials[0].baseColorImage = 1; packExtras(invalid); rejectMaterial();
+    invalid = extras; invalid.materials[0].alphaMode = 3; packExtras(invalid); rejectMaterial();
+    invalid = extras; invalid.materials[0].roughness = std::numeric_limits<float>::quiet_NaN();
+    packExtras(invalid); rejectMaterial();
+    invalid = extras; invalid.materials[0].baseColor.w = -1; packExtras(invalid); rejectMaterial();
+    invalid = extras; invalid.materials[0].name.assign(pr::ImportedEffectMeshMaterials::maxNameBytes + 1, 'x');
+    packExtras(invalid); rejectMaterial();
+    invalid = extras; invalid.images.resize(pr::ImportedEffectMeshMaterials::maxImages + 1, extras.images[0]);
+    packExtras(invalid); rejectMaterial();
+    invalid = extras; invalid.materials.resize(pr::ImportedEffectMeshMaterials::maxMaterials + 1, material);
+    packExtras(invalid); rejectMaterial();
+    invalid = extras; invalid.images[0].width = pr::ImportedEffectMeshMaterials::maxImageExtent + 1;
+    invalid.images[0].rgba.resize(static_cast<std::size_t>(invalid.images[0].width) * 4);
+    packExtras(invalid); rejectMaterial();
+    // Geometry-only legacy data resets the optional snapshot.
+    asset.bytes = savedBytes;
+    CHECK(pr::decodeImportedEffectMesh(asset, result, error) && !result.materials);
+    assets::GltfExtras defaults; defaults.primitiveMaterials = {-1, -1};
+    packExtras(defaults);
+    CHECK(pr::decodeImportedEffectMesh(asset, result, error) && result.materials &&
+          result.materials->primitiveMaterials == defaults.primitiveMaterials);
     // The verified extent describes the original shared pack, not a second image.
     pr::ImportedEffectTexture texture;
     asset.record.type = assets::AssetType::Texture;
