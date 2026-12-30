@@ -164,6 +164,10 @@ public:
     const GameState& gameState() const noexcept { return gameState_; }
     /// Run-wide quests; null outside a running, quest-enabled project.
     const QuestRuntime* quests() const noexcept { return state_ && questHost_.enabled() ? &questHost_.runtime() : nullptr; }
+    /// SDK watches share the native dependency set; only available while playing.
+    bool setWorldFactDependencies(const std::vector<FactAddress>& addresses, std::string& error);
+    std::uint64_t worldFactTick() const noexcept { return questHost_.worldTick(); }
+    const std::vector<WorldFactChange>& worldFactChanges() const noexcept { return questHost_.factChanges(); }
     bool startQuest(const std::string& graphId, const QuestBindings& bindings, std::uint64_t& id, std::string& error);
     bool signalQuestObjective(const QuestObjectiveSignal& signal, std::string& error);
     bool cancelQuest(std::uint64_t id, std::string& error);

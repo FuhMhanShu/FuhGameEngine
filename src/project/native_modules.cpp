@@ -76,6 +76,19 @@ bool appendWorldQueries(const NativeModule& module, std::vector<NativeWorldQuery
     return true;
 }
 
+bool appendFactDependencies(const NativeModule& module, std::set<FactAddress, FactAddressLess>& output,
+                            std::string& error) {
+    if (module.worldFactDependencies.size() > maxWorldFactDependencies)
+        return detail::fail(error, "Native world fact dependency limit exceeded: " + module.id);
+    for (const auto& address : module.worldFactDependencies) {
+        if (!validFactAddress(address))
+            return detail::fail(error, "Invalid native world fact dependency: " + module.id);
+        output.insert(address);
+        if (output.size() > maxWorldFactDependencies)
+            return detail::fail(error, "Selected world fact dependency limit exceeded");
+    }
+    return true;
+}
 } // namespace
 
 bool hasNativeModules(const Manifest& manifest) noexcept {
@@ -92,9 +105,11 @@ bool NativeModuleCatalog::add(NativeModule module, std::string& error) {
     entity::SystemSchedule validationSchedule;
     QuestNodeRegistry validationQuestNodes;
     std::vector<NativeWorldQuery> validationWorldQueries;
+    std::set<FactAddress, FactAddressLess> validationDependencies;
     if (!appendModule(module, validationSchemas, validationSchedule, error) ||
         !appendQuestNodes(module, validationQuestNodes, error) ||
-        !appendWorldQueries(module, validationWorldQueries, error)) return false;
+        !appendWorldQueries(module, validationWorldQueries, error) ||
+        !appendFactDependencies(module, validationDependencies, error)) return false;
     const auto id = module.id;
     modules_.emplace(id, std::move(module));
     return true;
@@ -113,7 +128,9 @@ bool NativeModuleCatalog::activate(const Manifest& manifest, ComponentSchemas& s
                                    NativeModuleRun& run, std::string& error) const {
     error.clear();
     QuestNodeRegistry selectedQuestNodes;
-    if (!questNodes(manifest, selectedQuestNodes, error)) return false;
+    std::vector<FactAddress> selectedDependencies;
+    if (!questNodes(manifest, selectedQuestNodes, error) ||
+        !worldFactDependencies(manifest, selectedDependencies, error)) return false;
     auto candidateSchemas = schemas;
     NativeModuleRun candidate;
     candidate.questNodes_ = std::move(selectedQuestNodes);
@@ -172,6 +189,22 @@ bool NativeModuleCatalog::worldQueryDescriptors(const Manifest& manifest, std::v
     std::vector<FactDescriptor> descriptors;
     for (const auto& query : candidate) descriptors.push_back(query.descriptor);
     output = std::move(descriptors);
+    error.clear();
+    return true;
+}
+
+bool NativeModuleCatalog::worldFactDependencies(const Manifest& manifest, std::vector<FactAddress>& output,
+                                               std::string& error) const {
+    std::set<FactAddress, FactAddressLess> candidate;
+    std::set<std::string> selected;
+    for (const auto& id : manifest.modules) {
+        if (!nativeId(id)) continue;
+        if (!selected.insert(id).second) return detail::fail(error, "Duplicate native module selection: " + id);
+        const auto found = modules_.find(id);
+        if (found == modules_.end()) return detail::fail(error, "Native module is not registered by this host: " + id);
+        if (!appendFactDependencies(found->second, candidate, error)) return false;
+    }
+    output.assign(candidate.begin(), candidate.end());
     error.clear();
     return true;
 }

@@ -1,5 +1,6 @@
 #include <fuhgame/project/world_fact.hpp>
 #include "document_validation.hpp"
+#include <tuple>
 
 namespace fuhgame::project {
 namespace {
@@ -20,6 +21,13 @@ bool validValueKind(project::QuestValueKind kind) noexcept {
     return false;
 }
 } // namespace
+
+bool FactAddressLess::operator()(const FactAddress& left, const FactAddress& right) const noexcept {
+    return std::tie(left.nameSpace, left.query, left.scope.kind, left.scope.id,
+                    left.scope.level, left.scope.placement, left.scope.owner, left.subject) <
+           std::tie(right.nameSpace, right.query, right.scope.kind, right.scope.id,
+                    right.scope.level, right.scope.placement, right.scope.owner, right.subject);
+}
 
 bool validFactAddress(const FactAddress& address) noexcept {
     const auto& scope = address.scope;

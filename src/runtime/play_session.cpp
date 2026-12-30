@@ -397,9 +397,12 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
         });
         if (hasQuests && !game_) { stop(); return fail(error, "Quest assets require setGame before play"); }
         project::QuestNodeRegistry questNodes;
+        std::vector<FactAddress> nativeDependencies;
         if ((hasQuests && (!modules_.questNodes(manifest, questNodes, error) ||
                            !project::loadQuestCatalog(root, manifest, catalog, error, questNodes))) ||
-            !questHost_.configure(catalog, manifest, error, questNodes)) { stop(); return false; }
+            !modules_.worldFactDependencies(manifest, nativeDependencies, error) ||
+            !questHost_.configure(catalog, manifest, error, questNodes) ||
+            !questHost_.setFactDependencies("native-modules", nativeDependencies, error)) { stop(); return false; }
         questProject_ = projectKey;
     }
     if (!launch(root, manifest, level, generators, std::move(world), std::move(dungeon), error)) { stop(); return false; }
@@ -615,6 +618,11 @@ bool PlaySession::startEffect(std::string_view assetId, EffectPosition position,
     return effects_.start(assetId, position, output, error);
 }
 
+bool PlaySession::setWorldFactDependencies(const std::vector<FactAddress>& addresses, std::string& error) {
+    if (!state_) return fail(error, "Not playing");
+    return questHost_.setFactDependencies("sdk", addresses, error);
+}
+
 bool PlaySession::startQuest(const std::string& graphId, const QuestBindings& bindings, std::uint64_t& id, std::string& error) {
     if (!quests() || levelLoad_) return fail(error, "No active quest-enabled level");
     return questHost_.start(graphId, bindings, id, error);
@@ -785,11 +793,12 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
     if (!streamChunks(error)) return false;
     // The host may wait several frames before loading the destination.
     if (!levelLoad_) effects_.advance(seconds);
-    const auto objectiveProbe = questHost_.enabled() && state.manifest && state.nativeModules.hasQuestObjectiveReaders()
-        ? nativeQuestObjectiveProbe(state.nativeModules, state.registry, state.logic,
-            nativeWorldFactReader(state.nativeModules, state.registry, state.logic, state.level, state.levelId, queryLevels_, *state.manifest, &state.npcs))
-        : QuestHost::ObjectiveProbe{};
-    if (!questHost_.fixedTick(!levelLoad_ && state.logic.outcome() == GameOutcome::Playing, error, objectiveProbe)) {
+    const bool worldContinues = !levelLoad_ && state.logic.outcome() == GameOutcome::Playing;
+    const bool questTick = state.manifest
+        ? nativeQuestFixedTick(questHost_, worldContinues, state.nativeModules, state.registry, state.logic,
+            state.level, state.levelId, queryLevels_, *state.manifest, &state.npcs, error)
+        : questHost_.fixedTick(worldContinues, error);
+    if (!questTick) {
         stop(); // A partially advanced world tick cannot be rolled back.
         return false;
     }
@@ -867,6 +876,7 @@ bool PlaySession::load(const SaveGame& saved, std::string& error) {
     state.ticks = save.tick;
     state.accumulator = 0;
     if (!streamChunks(error)) return false;
+    questHost_.resetFactObservations(); // restored timeline starts with fresh baselines
     effects_.clear(); // transient presentation is not part of save files
     return true;
 }

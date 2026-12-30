@@ -13,21 +13,12 @@
 
 namespace fuhgame::runtime {
 
-/// Full structural ordering; namespace, query, scope type and every scope
-/// component participate. No concatenated keys, wildcards or fallback.
-struct FactAddressLess {
-    bool operator()(const FactAddress& left, const FactAddress& right) const noexcept;
-};
-
-struct WorldFactChange {
-    std::uint64_t tick = 0;
-    FactAddress address;
-    FactResult previous, current;
-};
+using project::FactAddressLess;
+using project::WorldFactChange;
 
 class WorldFactObserver {
 public:
-    static constexpr std::size_t maxDependencies = 256;
+    static constexpr std::size_t maxDependencies = project::maxWorldFactDependencies;
 
     /// Replace the exact dependency set atomically. Duplicate addresses are
     /// sampled once; retained dependencies keep their baseline, while new
@@ -47,6 +38,12 @@ public:
     /// not reenter this observer. It is borrowed only for this call.
     bool sample(std::uint64_t tick, const FactReader& reader,
                 std::vector<WorldFactChange>& output, std::string& error);
+
+    /// New timeline with the same subscriptions (e.g. save reload).
+    void resetBaselines() noexcept {
+        for (auto& entry : baselines_) entry.second.reset();
+        lastTick_ = 0;
+    }
 
     /// Explicit new-run boundary. No subscriptions, baselines or tick remain.
     void reset() noexcept { baselines_.clear(); lastTick_ = 0; }

@@ -301,11 +301,22 @@ int main() {
         [](const NativeFactContext&) { return FactResult::known(json("1.5")); }});
     facts.questNodes = {{"native.facts.goal", 1, "objective"}};
     const FactAddress gameFact{"native.facts", "count", {}, "total"};
-    facts.questObjectiveReaders["native.facts.goal"] = [gameFact](const NativeQuestObjectiveContext& context) -> std::optional<bool> {
+    facts.worldFactDependencies = {gameFact, gameFact};
+    std::size_t observedChanges = 0;
+    facts.questObjectiveReaders["native.facts.goal"] = [gameFact, &observedChanges](const NativeQuestObjectiveContext& context) -> std::optional<bool> {
+        if (context.factChanges) observedChanges = context.factChanges->size();
         const auto result = context.fact(gameFact);
         return result.status == FactStatus::Value ? std::optional<bool>{result.value.number >= 5} : std::nullopt;
     };
     CHECK(catalog.add(facts, error));
+    NativeModule badDependency; badDependency.id = "native.bad-dependency";
+    badDependency.worldFactDependencies = {{"", "count", {}, "total"}};
+    CHECK(!catalog.add(badDependency, error));
+    std::vector<FactAddress> dependencies;
+    manifest.modules = {facts.id};
+    CHECK(catalog.worldFactDependencies(manifest, dependencies, error) && dependencies.size() == 1 && factCalls == 0);
+    manifest.modules = {"native.missing"};
+    CHECK(!catalog.worldFactDependencies(manifest, dependencies, error) && dependencies.size() == 1);
     auto invalidFacts = facts;
     invalidFacts.id = "native.foreign-facts";
     invalidFacts.questNodes.clear(); invalidFacts.questObjectiveReaders.clear();
@@ -358,6 +369,35 @@ int main() {
     objective.extension = QuestExtensionReference{"native.facts.goal", 1};
     const auto probe = runtime::nativeQuestObjectiveProbe(run, factRegistry, factLogic, read);
     CHECK(probe && probe(questInstance, objective, answer, error) && answer == true);
+    // Shared host samples ECS after gameplay, independently of quest activation.
+    runtime::QuestHost factHost;
+    CHECK(factHost.configure({}, manifest, error));
+    CHECK(factHost.setFactDependencies("native-modules", dependencies, error));
+    CHECK(runtime::nativeQuestFixedTick(factHost, true, run, factRegistry, factLogic, factLevel,
+        activeLevel, knownLevels, manifest, nullptr, error) && factHost.factChanges().empty());
+    factRegistry.get<Counter>(member)->value = 7;
+    CHECK(runtime::nativeQuestFixedTick(factHost, true, run, factRegistry, factLogic, factLevel,
+        activeLevel, knownLevels, manifest, nullptr, error) && factHost.factChanges().size() == 1);
+    CHECK(factHost.factChanges().front().previous.value.number == 6 &&
+          factHost.factChanges().front().current.value.number == 7);
+    QuestGraph watchedGraph;
+    CHECK(decodeQuestGraph(R"({"formatVersion":1,"id":"watched","revision":1,
+"nodes":[{"id":"start","kind":"start"},{"id":"goal","kind":"objective"},{"id":"end","kind":"complete"},{"id":"fail","kind":"fail"}],
+"edges":[{"id":"a","from":{"node":"start","port":"next"},"to":{"node":"goal","port":"in"}},
+{"id":"b","from":{"node":"goal","port":"success"},"to":{"node":"end","port":"in"}},
+{"id":"c","from":{"node":"goal","port":"failure"},"to":{"node":"fail","port":"in"}}]})", watchedGraph, error));
+    watchedGraph.nodes[1].extension = QuestExtensionReference{"native.facts.goal", 1};
+    CHECK(catalog.questNodes(manifest, selectedNodes, error));
+    CHECK(factHost.configure({{watchedGraph.id, watchedGraph}}, manifest, error, selectedNodes));
+    CHECK(factHost.setFactDependencies("native-modules", dependencies, error));
+    std::uint64_t watchedId = 0;
+    CHECK(factHost.start(watchedGraph.id, {}, watchedId, error));
+    CHECK(runtime::nativeQuestFixedTick(factHost, true, run, factRegistry, factLogic, factLevel,
+        activeLevel, knownLevels, manifest, nullptr, error));
+    factRegistry.get<Counter>(member)->value = 8;
+    CHECK(runtime::nativeQuestFixedTick(factHost, true, run, factRegistry, factLogic, factLevel,
+        activeLevel, knownLevels, manifest, nullptr, error));
+    CHECK(observedChanges == 1 && factHost.runtime().find(watchedId)->status == runtime::QuestStatus::Completed);
     CHECK(factRegistry.destroy(member));
     const auto beforeDestroyed = factCalls;
     CHECK(read(entityFact).status == FactStatus::Destroyed && factCalls == beforeDestroyed);
@@ -463,6 +503,16 @@ int main() {
     extra.worldQueries.push_back({{extra.id, "query", FactScopeKind::Game, QuestValueKind::Integer},
         [](const NativeFactContext&) { return FactResult::known(json("0")); }});
     CHECK(boundedQueries.add(full, error) && boundedQueries.add(extra, error));
+    NativeModuleCatalog boundedDependencies;
+    NativeModule watchFull; watchFull.id = "native.watch-full";
+    for (std::size_t n = 0; n < maxWorldFactDependencies; ++n)
+        watchFull.worldFactDependencies.push_back({"legacy", "variable", {}, "value-" + std::to_string(n)});
+    NativeModule watchExtra; watchExtra.id = "native.watch-extra";
+    watchExtra.worldFactDependencies = {gameFact};
+    CHECK(boundedDependencies.add(watchFull, error) && boundedDependencies.add(watchExtra, error));
+    manifest.modules = {watchFull.id, watchExtra.id};
+    CHECK(!boundedDependencies.worldFactDependencies(manifest, dependencies, error) && dependencies.size() == 1);
+    CHECK(!boundedDependencies.activate(manifest, diagnosticSchemas, run, error));
     manifest.modules = {full.id, extra.id};
     CHECK(!boundedQueries.worldQueryDescriptors(manifest, descriptors, error) && descriptors.size() == 4);
     CHECK(!boundedQueries.activate(manifest, diagnosticSchemas, run, error) && run.worldQueries().empty());
