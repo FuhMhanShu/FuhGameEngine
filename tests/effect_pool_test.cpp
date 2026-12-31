@@ -486,6 +486,81 @@ void ribbonChecks() {
     CHECK(gatherEffectRibbons(pool).empty());
 }
 
+void decalBoxChecks() {
+    EffectPool pool;
+    EffectDefinition definition;
+    definition.name = "Decal";
+    definition.duration = 2;
+    definition.loop = true;
+    EffectLayer layer;
+    layer.id = "mark"; layer.kind = EffectLayerKind::Decal;
+    layer.start = .5; layer.end = 1.5; layer.assetId = "mark-image";
+    layer.size = 2; layer.intensity = .5; layer.color = {.25,.5,1,.5};
+    definition.layers = {layer};
+    std::string error;
+    auto assets = std::make_shared<ImportedEffectAssets>();
+    auto& asset = (*assets)["mark-image"];
+    asset.texture = ImportedEffectTexture{1,1};
+    asset.bytes = {7}; // lease identity only; the GPU adapter must validate the pack.
+    std::weak_ptr<const ImportedEffectAssets> weak = assets;
+    CHECK(pool.registerRecipe("mark", definition, error, assets));
+    CHECK(pool.registerRecipe("missing", definition, error));
+    EffectHandle first, missing;
+    CHECK(pool.start("mark", {2,3,4}, first,error));
+    CHECK(pool.start("missing",{},missing,error));
+    CHECK(gatherEffectDecals(pool).empty());
+    CHECK(pool.advance(.5));
+    auto boxes = gatherEffectDecals(pool);
+    CHECK(boxes.size()==1);
+    if (boxes.size()==1) {
+        const auto& box = boxes[0];
+        CHECK(box.instance==first && box.layerIndex==0 && box.textureAsset &&
+              box.textureAsset.get()==&asset && box.decal.albedoTexture==nullptr &&
+              box.decal.normalMap==nullptr && box.decal.materialIdMask==0xffffffffu);
+        CHECK(box.decal.halfExtents.x==1 && box.decal.halfExtents.y==1 && box.decal.halfExtents.z==1 &&
+              box.decal.albedo.x==.25f && box.decal.albedo.y==.5f && box.decal.albedo.z==1 &&
+              box.decal.opacity==.25f);
+        fuhgl::math::Vec2 uv;
+        CHECK(fuhglgraphics::render::decalProject(box.decal.world.inverse(), box.decal.halfExtents,
+                                                  {2,3,4}, {0,1,0}, uv) && uv.x==.5f && uv.y==.5f);
+        CHECK(!fuhglgraphics::render::decalProject(box.decal.world.inverse(), box.decal.halfExtents,
+                                                   {4,3,4}, {0,1,0}, uv));
+        CHECK(pool.move(first,{5,6,7}));
+        auto moved=gatherEffectDecals(pool);
+        CHECK(moved.size()==1 && fuhglgraphics::render::decalProject(
+            moved[0].decal.world.inverse(), moved[0].decal.halfExtents, {5,6,7},{0,1,0},uv));
+        CHECK(fuhglgraphics::render::decalProject(box.decal.world.inverse(),box.decal.halfExtents,
+                                                  {2,3,4},{0,1,0},uv));
+    }
+    CHECK(pool.move(first,{1000001,0,0}) && gatherEffectDecals(pool).empty());
+    CHECK(pool.move(first,{}));
+    CHECK(pool.advance(1) && gatherEffectDecals(pool).empty());
+    CHECK(pool.advance(1) && gatherEffectDecals(pool).size()==1);
+    CHECK(pool.stop(first) && gatherEffectDecals(pool).empty());
+    // An invisible layer must not consume the cap; high intensity clamps to one.
+    auto invisible=definition; invisible.layers[0].color[3]=0;
+    auto bright=definition; bright.layers[0].intensity=100;
+    CHECK(pool.registerRecipe("invisible",invisible,error,assets));
+    CHECK(pool.registerRecipe("bright",bright,error,assets));
+    EffectHandle zero;
+    CHECK(pool.start("invisible",{},zero,error));
+    std::array<EffectHandle,17> handles;
+    for (auto& handle: handles) CHECK(pool.start("bright",{},handle,error));
+    CHECK(pool.advance(.5));
+    auto capped=gatherEffectDecals(pool);
+    CHECK(capped.size()==16);
+    if(capped.size()==16) {
+        for (std::size_t i=0;i<capped.size();++i)
+            CHECK(capped[i].instance==handles[i] && capped[i].decal.opacity==1);
+    }
+    capped.clear();
+    assets.reset();
+    pool.clearRecipes();
+    CHECK(gatherEffectDecals(pool).empty() && !weak.expired());
+    boxes.clear();
+    CHECK(weak.expired());
+}
+
 void meshLeaseChecks() {
     EffectPool pool;
     std::string error;
@@ -610,6 +685,7 @@ int main() {
     meshLeaseChecks();
     spriteLeaseChecks();
     ribbonChecks();
+    decalBoxChecks();
     unavailableRendererChecks();
     if (failures) std::fprintf(stderr, "%d check(s) failed\n", failures);
     else std::puts("effect pool: instances, events, reuse, loop budget, catalog and graphics descriptors passed");

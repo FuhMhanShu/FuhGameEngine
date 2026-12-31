@@ -2,7 +2,7 @@
 
 | Bibliothek | Gepinnte Revision | Lizenz |
 | --- | --- | --- |
-| FuhGlGraphics | 50e6e1df16eaf6d08ec75c6876db149705c6b19e | [PolyForm Noncommercial 1.0.0](licenses/FuhGlGraphics.txt) |
+| FuhGlGraphics | 7dfe69e4031e9634358bc7e568c9505d6d7f49e4 | [PolyForm Noncommercial 1.0.0](licenses/FuhGlGraphics.txt) |
 | FuhGLCore | 285895f2e1af53fc21f2dcdc4192152cd30476ec | [PolyForm Noncommercial 1.0.0](licenses/FuhGLCore.txt) |
 | [Bullet Physics (3.25, native CPU-Module, Maintainer-Fork)](https://github.com/FuhMhanShu/bullet3) | 2c204c49e56ed15ec5fcfa71d199ab6d6570b3f5 | [zlib](licenses/Bullet.txt), zusätzliche Dateihinweise unten |
 | [miniaudio](https://github.com/mackron/miniaudio) (Audio-Backend, vendored single-header) | 0.11.26, `877ea4a7c2601c7b0f2a44e83dfac42e6470fea6` | Public Domain / MIT-0, siehe [third_party/miniaudio/LICENSE.miniaudio.txt](third_party/miniaudio/LICENSE.miniaudio.txt) |
@@ -10,8 +10,9 @@
 
 Powered by FuhGlGraphics by FuhMhanShu · [Projekt](https://github.com/FuhMhanShu/FuhGlGraphics)
 
-Graphics-Pin: [PR #251](https://github.com/FuhMhanShu/FuhGlGraphics/pull/251)
-verwendet den bestehenden FGGX-Decoder mit zusätzlichen Längen- und Indexprüfungen. Lizenzdatei und Build-Abhängigkeiten
+Graphics-Pin: [PR #252](https://github.com/FuhMhanShu/FuhGlGraphics/pull/252)
+verwendet den bestehenden feedbackfreien G8-Decal-Quellkopiepfad auf allen Deferred-Profilen.
+Die FGGX-Längen- und Indexprüfungen aus #251 bleiben erhalten. Lizenzdatei und Build-Abhängigkeiten
 sind gegenüber dem vorherigen Graphics-Pin unverändert. Keine neue Bibliothek,
 keine kommerzielle Rechtefreigabe.
 

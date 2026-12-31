@@ -282,6 +282,21 @@ sie leihen die Textur nur bis zum nächsten Pool-Wechsel. Keine neue
 Geometrie, Trail-Historie, Kollision oder zweite Renderpipeline.
 Decal-Texturen, Materialien und Atlas/Flipbook folgen separat.
 
+Die GL-freie Decal-Vorstufe C.7.2a benutzt bereits die vorhandene
+`fuhglgraphics::render::Decal`-Box von G8. Der gemeinsame EffectPool
+liefert nur aktive Decal-Schichten mit einer unveränderlichen, geprüften
+Cache-Textur-Lease. `size` ist die volle Seitenlänge des Würfels,
+`color` die RGB-Tönung, und Alpha mal `intensity` (auf 0..1 gekappt)
+die Deckkraft. Die Box bewegt sich mit dem Effektursprung.
+Die ersten 16 gültigen Boxen in stabiler Slot-/Schichtreihenfolge bilden
+das Frame-Budget; Positionen außerhalb ±1e6, fehlende Texturen und
+Deckkraft null entfallen. Material-ID 0 bleibt durch die vorhandene
+G8-Maske ausgeschlossen. Die Box hält keine GL-Textur und darf erst
+nach erfolgreicher Auflösung ihrer Lease durch den zukünftigen
+kontextgebundenen Adapter gezeichnet werden. Vorschau/Player sind in
+diesem Schritt visuell unverändert; insbesondere gibt es keinen neuen
+Forward-Decal-Renderer und keine Spielphysik.
+
 ### Statische CPU-Mesh-Snapshots (VFX-C.6.2)
 
 Ein Mesh-Layer kann im expliziten Cache-Modus ein registriertes glTF/GLB-Asset

@@ -4,6 +4,7 @@
 #include <fuhgl/render/light.hpp>
 #include <fuhglgraphics/particles/particle_system.hpp>
 #include <fuhglgraphics/render/ribbon.hpp>
+#include <fuhglgraphics/render/decals.hpp>
 
 namespace fuhgame::runtime {
 
@@ -37,6 +38,23 @@ struct EffectRibbonPath {
 
 /// Current active static paths in slot/layer order, respecting the Graphics frame cap.
 std::vector<EffectRibbonPath> gatherEffectRibbons(const EffectPool& pool);
+
+/// Owned frame-local decal candidate. No GL texture is bound here: the
+/// context-owned adapter must resolve the texture lease before submitting it.
+/// Identity permits matching the same active layer across frames, without
+/// borrowing a recipe pointer or retaining a GPU handle across pool mutations.
+struct EffectDecalBox {
+    fuhglgraphics::render::Decal decal;
+    EffectHandle instance;
+    std::size_t layerIndex = 0;
+    std::shared_ptr<const project::ImportedEffectAsset> textureAsset;
+};
+
+/// Collect at most kMaxDecals active textured boxes in deterministic slot/layer
+/// order. Missing textures, zero opacity and out-of-bounds positions are omitted.
+/// A recipe's size is the full side length, color RGB is tint, alpha times
+/// intensity (clamped to one) is opacity. No renderer or GL resources involved.
+std::vector<EffectDecalBox> gatherEffectDecals(const EffectPool& pool);
 
 /// Append transient lights in slot/layer order, respecting the shared Core
 /// light budget. Existing scene lights retain priority. Returns added count.
