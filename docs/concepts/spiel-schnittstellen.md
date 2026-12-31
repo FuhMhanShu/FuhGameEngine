@@ -232,3 +232,14 @@ die exakten Katalog-Abhängigkeiten; der QuestHost registriert sie automatisch
 unter dem reservierten Owner `quest-guards`. Der gemeinsame native Adapter
 liefert beide Funktionen; SDK-Reader müssen während eines Ticks stabil und
 rein lesend sein. Aufrufe ohne Guards bleiben kompatibel.
+
+### Native Guard-Prädikate (QE-04C.2)
+
+`NativeModuleCatalog::questNodes(manifest, registry, error)` komponiert
+auch ausgewählte, rein deklarative ConditionPredicateSchemas.
+`QuestHost::configure` und `QuestRuntime::configure` akzeptieren optional
+eine ConditionRegistry als letztes Argument. SDK-Aufrufer reichen für
+native Guards sowohl ausgewählte Metadaten als auch die gebundenen
+Callbacks ein. Player/PlaySession nutzen `buildConditionRegistry` dafür.
+Bei nicht passenden oder fehlenden Bindungen wird die Konfiguration
+abgelehnt. Keine Callback-Ausführung während Laden/Authoring.

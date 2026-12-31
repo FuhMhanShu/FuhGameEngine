@@ -457,8 +457,8 @@ Schema-/Registry-Metadaten, manifestselektierte Native-Prädikate und
 atomare SDK-Registry (PR #265 gemergt, Plattform-CI erfolgreich, Run 52855814814).
 C.1 bindet eingebaute Conditions an versionierte Quest-Guards, deren
 Fixed-Tick-Auswertung, Snapshot-Identität und gemeinsame Host-Watches an
-(implementiert, Plattform-CI ausstehend). C.2 ergänzt die manifestselektierten
-Native-Prädikate in eingebetteten Guards; C.3 ergänzt den Condition-Inspector
+(PR #267 gemergt, Plattform-CI erfolgreich, Run 52863672815). C.2 ergänzt die manifestselektierten
+Native-Prädikate in eingebetteten Guards (implementiert, Plattform-CI ausstehend); C.3 ergänzt den Condition-Inspector
 und GUI-Smokes. Legacy-AND und vorhandene Boolean-Branches bleiben kompatibel.
 Referenzspiel- und Browser-Abnahme bleiben offen.
 

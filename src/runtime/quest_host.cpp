@@ -8,14 +8,15 @@ namespace fuhgame::runtime {
 
 bool QuestHost::configure(const project::QuestCatalog& catalog, const project::Manifest& manifest, std::string& error,
                           const project::QuestNodeRegistry& registry,
-                          const std::vector<project::NarrativeFactDefinition>& narrativeDefinitions) {
+                          const std::vector<project::NarrativeFactDefinition>& narrativeDefinitions,
+                          const ConditionRegistry& predicates) {
     std::set<std::string> assetIds;
     for (const auto& asset : manifest.assets) assetIds.insert(asset.id);
     NarrativeFacts candidate;
     QuestRuntime runtimeCandidate;
     WorldFactObserver observerCandidate;
     if (!candidate.configure(narrativeDefinitions, assetIds, error) ||
-        !runtimeCandidate.configure(catalog, error, std::move(assetIds), registry) ||
+        !runtimeCandidate.configure(catalog, error, std::move(assetIds), registry, predicates) ||
         !observerCandidate.setDependencies(runtimeCandidate.guardDependencies(), error)) return false;
     runtime_ = std::move(runtimeCandidate);
     narrative_ = std::move(candidate);

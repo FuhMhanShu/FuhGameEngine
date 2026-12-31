@@ -208,6 +208,10 @@ bool NativeModuleCatalog::questNodes(const Manifest& manifest, QuestNodeRegistry
         if (module == modules_.end())
             return detail::fail(error, "Native module is not registered by this host: " + id);
         if (!appendQuestNodes(module->second, candidate, error)) return false;
+        // Modules were validated on registration; publish selected data-only
+        // predicate schemas through the same loader/editor registry.
+        for (const auto& predicate : module->second.conditionPredicates)
+            if (!candidate.addPredicate(predicate.descriptor, error)) return false;
     }
     output = std::move(candidate);
     return true;

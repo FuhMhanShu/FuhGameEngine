@@ -61,10 +61,31 @@ const project::QuestNode* findNode(const project::QuestGraph& graph, const std::
     const auto found = std::find_if(graph.nodes.begin(), graph.nodes.end(), [&](const auto& n) { return n.id == id; });
     return found == graph.nodes.end() ? nullptr : &*found;
 }
+// Exact metadata equality is required for every referenced predicate.
+// A registry with a different type but the same ID/version must not execute.
+bool bindGuardPredicates(const project::Condition& condition, const project::ConditionPredicateSchemas& selected,
+                         const ConditionRegistry& bound, ConditionRegistry& resolved, std::string& error) {
+    if (condition.predicate) {
+        const auto& id = condition.predicate->id;
+        const auto* expected = selected.find(id);
+        const auto* actual = bound.schemas().find(id);
+        const auto* callback = bound.find(id);
+        if (!expected || !actual || !callback || expected->version != actual->version ||
+            expected->parameters != actual->parameters)
+            return fail(error, "Quest guard predicate binding mismatch: " + id);
+        // Keep only used bindings, not a copy of the full module registry
+        // for every guard in the catalog.
+        if (!resolved.find(id) && !resolved.add(*actual, *callback, error)) return false;
+    }
+    for (const auto& child : condition.children)
+        if (!bindGuardPredicates(child, selected, bound, resolved, error)) return false;
+    return true;
+}
 } // namespace
 
 bool QuestRuntime::configure(const project::QuestCatalog& catalog, std::string& error,
-                             std::optional<std::set<std::string>> assetIds, const project::QuestNodeRegistry& registry) {
+                             std::optional<std::set<std::string>> assetIds, const project::QuestNodeRegistry& registry,
+                             const ConditionRegistry& predicates) {
     error.clear();
     if (catalog.size() > project::maxQuestAssets) return fail(error, "Too many quest definitions");
     QuestRuntime candidate;
@@ -76,7 +97,7 @@ bool QuestRuntime::configure(const project::QuestCatalog& catalog, std::string& 
         std::string fingerprint, encoded;
         if (id != graph.id) return fail(error, "Quest catalog key does not match definition ID: " + id);
         if (!project::validateQuestGraph(graph, error, ids) ||
-            !project::validateQuestExtensions(graph, registry, error) ||
+            !project::validateQuestExtensions(graph, registry, error, ids) ||
             !project::questGraphFingerprint(graph, fingerprint, error) ||
             !project::encodeQuestGraph(graph, encoded, error)) return false;
         bytes += encoded.size();
@@ -85,8 +106,10 @@ bool QuestRuntime::configure(const project::QuestCatalog& catalog, std::string& 
         for (const auto& node : graph.nodes) if (node.condition) {
             project::ConditionDocument document;
             ConditionPlan plan;
-            if (!project::decodeConditionValue(*node.condition, document, error, {}, ids) ||
-                !plan.configure(document.root, error, candidate.assetIds_)) return false;
+            ConditionRegistry resolved;
+            if (!project::decodeConditionValue(*node.condition, document, error, registry.conditionSchemas(), ids) ||
+                !bindGuardPredicates(document.root, registry.conditionSchemas(), predicates, resolved, error) ||
+                !plan.configure(document.root, error, candidate.assetIds_, resolved)) return false;
             dependencies.insert(plan.dependencies().begin(), plan.dependencies().end());
             if (dependencies.size() > WorldFactObserver::maxDependencies)
                 return fail(error, "Quest guard dependency limit exceeded");

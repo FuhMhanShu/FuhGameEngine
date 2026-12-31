@@ -3,6 +3,7 @@
 #include <fuhgame/runtime/spawn.hpp>
 #include <fuhgame/runtime/play_session.hpp>
 #include <fuhgame/runtime/quest_native_adapter.hpp>
+#include <fuhgame/runtime/condition_native_adapter.hpp>
 #include <fuhgame/physics/chunk_collision.hpp>
 #include <fuhgame/project/field_mesh.hpp>
 #include <fuhgame/project/level_world.hpp>
@@ -397,13 +398,15 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
         });
         if (hasQuests && !game_) { stop(); return fail(error, "Quest assets require setGame before play"); }
         project::QuestNodeRegistry questNodes;
+        ConditionRegistry predicates;
         std::vector<FactAddress> nativeDependencies;
         std::vector<project::NarrativeFactDefinition> narrativeDefinitions;
         if ((hasQuests && (!modules_.questNodes(manifest, questNodes, error) ||
                            !project::loadQuestCatalog(root, manifest, catalog, error, questNodes))) ||
             !modules_.worldFactDependencies(manifest, nativeDependencies, error) ||
             !modules_.narrativeFacts(manifest, narrativeDefinitions, error) ||
-            !questHost_.configure(catalog, manifest, error, questNodes, narrativeDefinitions) ||
+            !buildConditionRegistry(modules_, manifest, predicates, error) ||
+            !questHost_.configure(catalog, manifest, error, questNodes, narrativeDefinitions, predicates) ||
             !questHost_.setFactDependencies("native-modules", nativeDependencies, error)) { stop(); return false; }
         questProject_ = projectKey;
     }

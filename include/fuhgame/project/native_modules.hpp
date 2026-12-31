@@ -235,6 +235,7 @@ public:
                   NativeModuleRun& run, std::string& error) const;
     /// Compose descriptors of selected native modules, transactionally.
     /// No module callbacks run. Unknown modules and collisions fail.
+    /// Compose selected quest flow descriptors and data-only predicate schemas.
     bool questNodes(const Manifest& manifest, QuestNodeRegistry& output, std::string& error) const;
     /// Selected metadata only; does not execute readers. Output transactional.
     bool worldQueryDescriptors(const Manifest& manifest, std::vector<FactDescriptor>& output, std::string& error) const;

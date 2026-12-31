@@ -14,10 +14,17 @@ bool checkableStatus(FactStatus status) noexcept {
     }
 }
 
+bool predicateId(const std::string& id) {
+    const auto separator = id.find('.', 7);
+    return detail::validId(id) && id.compare(0, 7, "native.") == 0 &&
+        separator != std::string::npos && separator != 7 && separator + 1 != id.size() &&
+        id.find("..") == std::string::npos && id.back() != '.';
+}
+
 struct Validator {
     const std::set<std::string>* assetIds;
     std::string& error;
-    const ConditionPredicateSchemas& schemas;
+    const ConditionPredicateSchemas* schemas; // null only for structural validation
     std::size_t nodes = 0;
     std::set<FactAddress, FactAddressLess> dependencies;
     std::map<FactAddress, QuestValueKind, FactAddressLess> types;
@@ -74,7 +81,24 @@ struct Validator {
             if (!condition.predicate || condition.comparison || condition.status || !condition.children.empty())
                 return fail(error, "Invalid predicate leaf");
             const auto& predicate = *condition.predicate;
-            const auto* descriptor = schemas.find(predicate.id);
+            if (!schemas) {
+                if (!predicateId(predicate.id) || predicate.version < 1 ||
+                    predicate.arguments.size() > ConditionPredicateSchemas::maxParameters)
+                    return fail(error, "Invalid unresolved predicate reference");
+                for (const auto& [name, argument] : predicate.arguments) {
+                    if (!detail::validId(name)) return fail(error, "Invalid predicate argument name");
+                    if (const auto* fact = std::get_if<FactAddress>(&argument)) {
+                        if (!address(*fact)) return false;
+                    } else {
+                        const auto& literal = std::get<Json>(argument);
+                        const auto type = literal.isBool() ? QuestValueKind::Boolean :
+                            literal.isNumber() ? QuestValueKind::Number : QuestValueKind::String;
+                        if (!operand(argument, type)) return false;
+                    }
+                }
+                return true;
+            }
+            const auto* descriptor = schemas->find(predicate.id);
             if (!descriptor || descriptor->version != predicate.version ||
                 predicate.arguments.size() != descriptor->parameters.size())
                 return fail(error, "Unknown predicate, version or argument count: " + predicate.id);
@@ -105,11 +129,7 @@ bool conditionOperatorAllowed(QuestValueKind type, ComparisonOperator operation)
 }
 
 bool ConditionPredicateSchemas::add(ConditionPredicateDescriptor descriptor, std::string& error) {
-    const auto separator = descriptor.id.find('.', 7);
-    if (!detail::validId(descriptor.id) || descriptor.id.compare(0, 7, "native.") != 0 ||
-        separator == std::string::npos || separator == 7 || separator + 1 == descriptor.id.size() ||
-        descriptor.id.find("..") != std::string::npos || descriptor.id.back() == '.' ||
-        descriptor.version < 1 || descriptor.parameters.size() > maxParameters ||
+    if (!predicateId(descriptor.id) || descriptor.version < 1 || descriptor.parameters.size() > maxParameters ||
         descriptors_.size() >= maxDescriptors || descriptors_.count(descriptor.id))
         return fail(error, "Invalid or duplicate condition predicate descriptor: " + descriptor.id);
     for (const auto& parameter : descriptor.parameters)
@@ -128,7 +148,17 @@ const ConditionPredicateDescriptor* ConditionPredicateSchemas::find(const std::s
 
 bool validateCondition(const Condition& condition, std::vector<FactAddress>& dependencies,
                        std::string& error, const std::set<std::string>* assetIds, const ConditionPredicateSchemas& schemas) {
-    Validator validator{assetIds, error, schemas, 0, {}, {}};
+    Validator validator{assetIds, error, &schemas, 0, {}, {}};
+    if (!validator.node(condition, 1)) return false;
+    std::vector<FactAddress> candidate(validator.dependencies.begin(), validator.dependencies.end());
+    dependencies.swap(candidate);
+    error.clear();
+    return true;
+}
+
+bool validateConditionStructure(const Condition& condition, std::vector<FactAddress>& dependencies,
+                                std::string& error, const std::set<std::string>* assetIds) {
+    Validator validator{assetIds, error, nullptr, 0, {}, {}};
     if (!validator.node(condition, 1)) return false;
     std::vector<FactAddress> candidate(validator.dependencies.begin(), validator.dependencies.end());
     dependencies.swap(candidate);

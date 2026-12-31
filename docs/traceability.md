@@ -547,3 +547,17 @@ Patentrecherche oder kommerzielle Freigabe.
   Typfehler und transaktionale Host-Konfiguration); bestehende
   Quest-Graph-/Runtime-/Host-Tests als Regression. Plattform-CI und
   Referenzspiel-/Browser-Abnahme stehen noch aus.
+
+### QE-04C.2 – native Guard-Prädikate
+
+- Daten: gemeinsamer ConditionPredicateSchemas-Vertrag, kontextfreie
+  strukturelle Quest-Validierung; strikte Prüfung durch ausgewählten
+  Projekt-/Editor-/Runtime-Katalog mit Manifest-Asset-IDs.
+- Runtime: getrennte Daten- und Callback-Registry, exakte Versions- und
+  Parameter-Schema-Bindung; bestehende ConditionPlan-/Fixed-Tick-Semantik.
+- Player/PlaySession: gemeinsame manifestselektierte Registry-Komposition.
+- MCP: Guard-Katalog mit ausgewählten Prädikat-Metadaten.
+- gameplay_quest_guard erweitert: unbekanntes Prädikat, falsche Version,
+  fehlende/falsche Argumente, fehlende/inkompatible Bindung, echte
+  Projektladung, MCP-Validierung ohne Callback, fehlende Werte, true/false/error.
+  Plattform-CI, Browser- und Referenzspiel-Abnahme ausstehend.

@@ -280,3 +280,35 @@ eigenständige ConditionDocument-Codec aus B bleibt unverändert nutzbar.
 Der MCP-Katalog liefert das Feld `condition-document`; der visuelle
 Condition-Inspector folgt in C.3. Kein Schreibzugriff auf Weltfakten,
 keine Konsequenz- oder Save-Datei-Implementierung in diesem Schritt.
+
+## QE-04C.2 – manifestselektierte Native-Prädikate im Guard
+
+Der vollständig eingebettete ConditionDocument-v1-Datenbaum kann nun
+auch `predicate`-Blätter aus B enthalten. Beispiel:
+
+```json
+{"kind":"predicate","id":"native.demo.threshold","version":2,
+ "arguments":{"actual":{"literal":7},"minimum":{"literal":5}}}
+```
+
+Der kontextfreie Quest-Codec erlaubt syntaktisch gültige, beschränkte
+Prädikatreferenzen, auch wenn gerade kein nativer Host verlinkt ist.
+Das ist **keine Ausführungsfreigabe**. `validateQuestExtensions` und der
+Projektloader prüfen zwingend die ausgewählte `QuestNodeRegistry` samt
+Prädikat-Schemas (exakte ID, Version, Namen, Typen, Asset-Referenzen).
+Der eigenständige Condition-Codec bleibt strikt. Die NativeModuleCatalog-
+Selektion liefert dem Editor und Loader nur Metadaten; Player und
+PlaySession komponieren getrennt die ausführbare ConditionRegistry über
+`buildConditionRegistry`. QuestRuntime akzeptiert nur exakt passende
+Callback-Schemas; Konfigurationsfehler lassen den bisherigen Lauf unverändert.
+
+Prädikate erhalten weiterhin ausschließlich aufgelöste typisierte Argumente,
+keine World- oder Action-Handles. Abhängigkeiten aus Fact-Argumenten
+werden wie Compare-Abhängigkeiten registriert. Fehlende Fakten warten,
+Callback-Fehler folgen dem error-Pin. Identität und Version der Prädikate
+sind Bestandteil des bestehenden Guard-Fingerprints; inkompatible
+Prädikatänderungen erfordern eine neue Version. Der MCP-Guard-Katalog
+liefert unter `predicates` die ausgewählten ID/Version/Parameter-Schemas.
+Der visuelle Inspector folgt C.3. Native Prädikate erfordern einen mit
+dem Modul verlinkten Host; Stock-Export und Browser-Abnahme bleiben
+wie bislang offen.

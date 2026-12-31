@@ -34,7 +34,8 @@ public:
     /// starts a fresh run; failure leaves the existing run unchanged.
     bool configure(const project::QuestCatalog& catalog, std::string& error,
                    std::optional<std::set<std::string>> assetIds = std::nullopt,
-                   const project::QuestNodeRegistry& registry = {});
+                   const project::QuestNodeRegistry& registry = {},
+                   const ConditionRegistry& predicates = {});
     /// Allocate a new run-local ID; never reuse an ID even after discard.
     bool start(const std::string& graphId, const QuestBindings& bindings, std::uint64_t& id, std::string& error);
     bool cancel(std::uint64_t id, std::string& error);

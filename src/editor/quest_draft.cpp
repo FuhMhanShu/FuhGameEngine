@@ -23,7 +23,7 @@ bool validate(const std::string& text, const Manifest& manifest, const QuestNode
     std::set<std::string> assetIds;
     for (const auto& entry : manifest.assets) assetIds.insert(entry.id);
     return decodeQuestGraph(text, graph, error) && validateQuestGraph(graph, error, &assetIds) &&
-           validateQuestExtensions(graph, registry, error);
+           validateQuestExtensions(graph, registry, error, &assetIds);
 }
 bool canonical(const Json& document, const Manifest& manifest, const QuestNodeRegistry& registry,
                const std::string& id, std::string& output, std::string& error) {
@@ -226,7 +226,32 @@ bool QuestDraft::call(const fs::path& root, const Manifest& manifest, const Ques
     }
     if (tool == "quest_node_catalog" && exactFields(args, {})) {
         auto response = arrayValue();
-        for (const auto& descriptor : questNodeDescriptors()) response.arr.push_back(descriptorJson(descriptor));
+        for (const auto& descriptor : questNodeDescriptors()) {
+            auto value = descriptorJson(descriptor);
+            if (descriptor.kind == "guard") {
+                // Data-only schema discovery for the future condition inspector.
+                auto predicates = arrayValue();
+                for (const auto& [id, predicate] : registry.conditionSchemas().descriptors()) {
+                    auto metadata = objectValue(), parameters = objectValue();
+                    for (const auto& [name, type] : predicate.parameters) {
+                        const char* token = nullptr;
+                        switch (type) {
+                        case QuestValueKind::Boolean: token = "boolean"; break;
+                        case QuestValueKind::Integer: token = "integer"; break;
+                        case QuestValueKind::Number: token = "number"; break;
+                        case QuestValueKind::String: token = "string"; break;
+                        case QuestValueKind::AssetId: token = "asset-id"; break;
+                        }
+                        parameters.obj[name] = stringValue(token);
+                    }
+                    metadata.obj = {{"id", stringValue(id)}, {"version", numberValue(predicate.version)},
+                                    {"parameters", std::move(parameters)}};
+                    predicates.arr.push_back(std::move(metadata));
+                }
+                value.obj["predicates"] = std::move(predicates);
+            }
+            response.arr.push_back(std::move(value));
+        }
         for (const auto& [id, descriptor] : registry.descriptors()) {
             auto value = descriptorJson(*questNodeDescriptor(descriptor.kind));
             auto extension = objectValue();

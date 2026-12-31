@@ -29,23 +29,6 @@ struct ConditionStatusCheck {
     FactStatus expected = FactStatus::Value;
 };
 
-/// Immutable metadata for trusted registered predicates, selected by exact
-/// ID and version. All named scalar parameters are required; no implicit
-/// defaults or arbitrary provider reads are permitted.
-struct ConditionPredicateDescriptor {
-    std::string id;
-    int version = 1;
-    std::map<std::string, QuestValueKind> parameters;
-};
-class ConditionPredicateSchemas {
-public:
-    static constexpr std::size_t maxDescriptors = 128, maxParameters = 16;
-    bool add(ConditionPredicateDescriptor descriptor, std::string& error);
-    const ConditionPredicateDescriptor* find(const std::string& id) const noexcept;
-    const std::map<std::string, ConditionPredicateDescriptor>& descriptors() const noexcept { return descriptors_; }
-private:
-    std::map<std::string, ConditionPredicateDescriptor> descriptors_;
-};
 struct ConditionPredicate {
     std::string id;
     int version = 1;
@@ -75,6 +58,12 @@ bool validateCondition(const Condition& condition, std::vector<FactAddress>& dep
                        std::string& error, const std::set<std::string>* assetIds = nullptr,
                        const ConditionPredicateSchemas& schemas = {});
 
+/// Structural validation for context-free quest serialization only.
+/// Unresolved predicates are checked for syntax and bounded scalar arguments;
+/// the selected host must subsequently validate exact argument types and versions.
+bool validateConditionStructure(const Condition& condition, std::vector<FactAddress>& dependencies,
+                                std::string& error, const std::set<std::string>* assetIds = nullptr);
+
 /// Versioned standalone definition, also usable by later embedded guards.
 /// The codec validates shape, scalar types, exact schema and byte/depth limits.
 /// All outputs remain unchanged on failure; no I/O or callbacks.
@@ -88,6 +77,9 @@ bool decodeConditionDocument(const std::string& text, ConditionDocument& output,
 /// Decode an already parsed embedded document with the same structural limits.
 bool decodeConditionValue(const fuhglgraphics::io::Json& value, ConditionDocument& output, std::string& error,
     const ConditionPredicateSchemas& schemas = {}, const std::set<std::string>* assetIds = nullptr);
+/// Context-free embedded document validation; never a runtime authorization.
+bool decodeConditionStructure(const fuhglgraphics::io::Json& value, ConditionDocument& output, std::string& error,
+                              const std::set<std::string>* assetIds = nullptr);
 bool encodeConditionDocument(const ConditionDocument& document, std::string& output, std::string& error,
     const ConditionPredicateSchemas& schemas = {}, const std::set<std::string>* assetIds = nullptr);
 
