@@ -312,3 +312,43 @@ liefert unter `predicates` die ausgewählten ID/Version/Parameter-Schemas.
 Der visuelle Inspector folgt C.3. Native Prädikate erfordern einen mit
 dem Modul verlinkten Host; Stock-Export und Browser-Abnahme bleiben
 wie bislang offen.
+
+## QE-04C.3.1 – visueller Bedingungsbaum
+
+1. Im Reiter **Quests** eine Verbindung markieren und **+ Guard** wählen.
+   Der bisherige Zielknoten bleibt am true-Ausgang angeschlossen. false
+   erhält ein Fail-, error ein separates Cancel-Ende.
+2. Den neuen Guard markieren und **Bedingung öffnen** wählen. Die
+   Baumansicht zeigt die Verschachtelung in Preorder an. Die Auswahl ist
+   ein UI-Pfad, kein persistierter Knoten-Identifier.
+3. **UND bilden**, **ODER bilden** oder **NICHT** umschließen den ausgewählten
+   Teilbaum. UND/ODER erhalten zusätzlich ein konstantes Vergleichsblatt;
+   **+ Kind** ergänzt ein weiteres Kind. **Kind entfernen** wahrt die
+   Mindestanzahl. **Als Vergleich** bzw. **Als Status** ersetzt ausdrücklich
+   den ausgewählten Teilbaum durch ein gültiges Standardblatt.
+4. Ein Vergleich hat Typ- und Operator-Auswahl sowie zwei Operandenfelder.
+   Literale sind JSON-Skalare (true/false, Zahl, Zeichenkette in Anführungszeichen).
+   Eine exakte Weltfaktadresse wird in folgender Form eingegeben:
+   `fact:namespace|query|scope|id|level|placement|owner|subject`.
+   Leere Felder bleiben erhalten. Beispiel:
+   `fact:narrative|integer|game|||||reputation`, Typ integer,
+   Operator ge, rechter Operand 5. Ein Statusblatt hat eine Faktadresse
+   und ein erwartetes normales Status-Token.
+5. **Bedingung übernehmen** erstellt ein validiertes node_replace-Batch.
+   Jede Änderung ist über Quest-Undo/Redo rückgängig zu machen; nur
+   **Guard speichern** bzw. Quest Save schreibt die Asset-Datei.
+   Fehlerhafte Eingaben verändern den Draft nicht. Während Play sind
+   Bearbeitungen gesperrt.
+
+Der Inspector nutzt die bestehenden nativen UI-Widgets, nicht einen neuen
+Speicher- oder Laufzeitpfad. Bereits vorhandene native Prädikate sind im
+Baum sichtbar und können umschlossen werden; ihre schema-gestützte
+Argumentbearbeitung sowie die komfortable Faktadress-Auswahl folgen
+C.3.2. Bis dahin wird die vollständige native Adresse explizit eingegeben.
+Der GUI-Smoke `quest-condition-inspector` bedient den tatsächlichen
+Editor per Maus und Tastatur, speichert eine verschachtelte Bedingung
+und prüft danach die Datei; seine Aufnahme wird im bestehenden CI-
+Screenshot-Artefakt erzeugt. Lokale GL-freie Tests prüfen den gemeinsamen
+Command-Builder. Vollständiger GUI-Build und Aufnahmeprüfung stehen aus.
+
+Praxisbeispiel: [Tutorial 47 – Eine Quest mit Bedingungen bauen](../tutorials/47-quest-bedingungen.md).

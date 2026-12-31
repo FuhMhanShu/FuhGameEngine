@@ -3,6 +3,7 @@
 // GL-free command builder for the Quest inspector. It never mutates the
 // definition; the Session/QuestDraft validates and commits the entire batch.
 #include <fuhgame/project/quest_graph.hpp>
+#include <fuhgame/project/condition.hpp>
 #include <cmath>
 #include <initializer_list>
 #include <utility>
@@ -63,17 +64,30 @@ inline bool fieldEdit(const Json& graph, const std::string& nodeId, const std::s
     args=batch({operation("node_replace","node",replacement)});
     return true;
 }
+/// A new guard is immediately valid, with a transparent constant comparison.
+inline Json constantCondition() {
+    Json result;
+    fuhglgraphics::io::parseJson(R"({"kind":"compare","type":"boolean","operator":"eq","left":{"literal":true},"right":{"literal":true}})",result);
+    return result;
+}
+inline Json conditionDocument() {
+    auto result=object();
+    result.obj={{"formatVersion",number(1)},{"root",constantCondition()}};
+    return result;
+}
 /// Split an existing edge, preserving its ID and original destination. For a
-/// two-output node, create an explicit fail endpoint instead of publishing an
-/// incomplete graph. A new branch gets its own boolean local (default true).
+/// branching node, create explicit terminal endpoints instead of publishing an
+/// incomplete graph. A new branch gets a boolean local; a guard gets a
+/// constant comparison and separate false/error paths.
 inline bool insert(const Json& graph, const std::string& edgeId, const std::string& kind, Json& args) {
     const auto* original=find(graph.at("edges"),edgeId);
-    if (!original || (kind!="wait-ticks" && kind!="objective" && kind!="branch")) return false;
+    if (!original || (kind!="wait-ticks" && kind!="objective" && kind!="branch" && kind!="guard")) return false;
     const auto id=uniqueId(graph.at("nodes"),kind=="wait-ticks"?"wait":kind);
     auto inserted=node(id,kind);
     const auto nextId=uniqueId(graph.at("edges"),"continuation");
-    const auto output=kind=="wait-ticks"?"next":kind=="branch"?"true":"success";
+    const auto output=kind=="wait-ticks"?"next":(kind=="branch" || kind=="guard")?"true":"success";
     if (kind=="wait-ticks") inserted.obj["ticks"]=number(60);
+    if (kind=="guard") inserted.obj["condition"]=conditionDocument();
     auto changed=*original; changed.obj["to"]=endpoint(id,"in");
     auto operations=batch({operation("node_add","node",inserted),operation("edge_replace","edge",changed),
         operation("edge_add","edge",edge(nextId,endpoint(id,output),original->at("to")))});
@@ -93,7 +107,13 @@ inline bool insert(const Json& graph, const std::string& edgeId, const std::stri
         const auto failId=uniqueId(graph.at("nodes"),"failure");
         const auto failEdge=uniqueId(graph.at("edges"),"alternative");
         list.push_back(operation("node_add","node",node(failId,"fail")));
-        list.push_back(operation("edge_add","edge",edge(failEdge,endpoint(id,kind=="branch"?"false":"failure"),endpoint(failId,"in"))));
+        list.push_back(operation("edge_add","edge",edge(failEdge,endpoint(id,(kind=="branch" || kind=="guard")?"false":"failure"),endpoint(failId,"in"))));
+    }
+    if (kind=="guard") {
+        const auto errorId=uniqueId(graph.at("nodes"),"guard-error");
+        const auto errorEdge=uniqueId(graph.at("edges"),"guard-diagnostic");
+        list.push_back(operation("node_add","node",node(errorId,"cancel")));
+        list.push_back(operation("edge_add","edge",edge(errorEdge,endpoint(id,"error"),endpoint(errorId,"in"))));
     }
     args=std::move(operations);
     return true;

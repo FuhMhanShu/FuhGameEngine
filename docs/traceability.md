@@ -562,3 +562,21 @@ Patentrecherche oder kommerzielle Freigabe.
   fehlende/falsche Argumente, fehlende/inkompatible Bindung, echte
   Projektladung, MCP-Validierung ohne Callback, fehlende Werte, true/false/error.
   Plattform-CI, Browser- und Referenzspiel-Abnahme ausstehend.
+
+### QE-04C.3.1 – visueller Condition-Inspector
+
+- Standard-UI/Composite-Authoring auf bestehendem QuestDraft, kein neues
+  Verfahren, keine neuen externen Abhängigkeiten oder Schutzrechtsprüfung
+  erforderlich (Routineänderung UI/Tests gemäß AGENTS.md).
+- GL-freie Command-Builder: vollständige Guard-Insertion, Baum-Pfadauswahl,
+  Wrap/Append/Remove, Vergleich-/Status-Blätter, exakte FactAddress-Eingabe.
+- editor_quest_inspector erweitert: Kanten, Typen, Verschachtelung,
+  ungültige Eingaben, Mindestarity, Undo/Redo und persistierter Roundtrip.
+- GUI-Smoke quest-condition-inspector: echte Maus-/Tastaturinteraktion,
+  verschachtelter Guard, Speichern und exakte JSON-Ausgänge, CI-Screenshot.
+  Lokaler GL-freier Test sowie Python-Syntax erfolgreich; GUI-/Plattform-CI
+  und tatsächliche Screenshot-Abnahme noch ausstehend.
+- C.3.2: schema-gestützte Predicate- und FactAddress-Auswahl; bestehende
+  native Blätter bleiben vollständig erhalten.
+
+- Praxis-Tutorial: `docs/tutorials/47-quest-bedingungen.md`, verlinkt in beiden Tutorial-Übersichten und in den Konzepten.

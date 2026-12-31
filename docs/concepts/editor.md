@@ -702,3 +702,13 @@ Runtime-Takt bilden die Position ohne Dateischreiben nach. Bei langen
 Effekten zeigt der Editor den Fortschritt; Pause/Weiter ist während des
 Replays deaktiviert. **Vorschau Stopp** bricht sofort ab. Details und
 Headless-MCP: [Tutorial 39](../tutorials/39-effekt-scrubbing.md).
+
+
+## Quest-Bedingungsinspektor (QE-04C.3.1)
+
+Die Baumansicht öffnet sich aus dem Reiter Quests für den ausgewählten
+Guard. Definitionen werden ausschließlich über bestehende QuestDraft-
+Session-Batches bearbeitet; Auswahlpfade gehören zur Ansicht, nicht zum
+persistierten Graphen. [Tutorial 47](../tutorials/47-quest-bedingungen.md)
+führt Schritt für Schritt durch die Bedienung; das
+[Condition-Konzept](conditions.md) dokumentiert Typen und Validierung.

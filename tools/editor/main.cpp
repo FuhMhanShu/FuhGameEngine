@@ -26,6 +26,7 @@
 #include "geo_map.hpp"
 #include "effect_inspector.hpp"
 #include "quest_inspector.hpp"
+#include "condition_inspector.hpp"
 #include "../player/town_look.hpp"
 #include <fuhgl/render/forward_renderer.hpp>
 #include <fuhgl/render/mesh.hpp>
@@ -467,7 +468,7 @@ public:
         buildPage_ = 7; buildEffectTab(); buildEffectCreateTab(); buildEffectStructureTab(); buildEffectTimelineTab(); buildEffectCurveTab(); buildEffectBurstTab(); buildEffectRibbonTab(); buildEffectReferenceTab();
         buildPage_ = 8; buildMeshTab();
         buildPage_ = 9; buildSoundTab();
-        buildPage_ = 10; buildQuestTab();
+        buildPage_ = 10; buildQuestTab(); buildConditionTab();
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
@@ -490,7 +491,7 @@ public:
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*nativeTab_, uiRoot);
-        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, soundTab_, questTab_, help_, consolePanel_})
+        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, soundTab_, questTab_, conditionTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -633,7 +634,7 @@ public:
         // Pages scroll below their reference height rather than squeezing rows together.
         toolBox_->minPageHeight = 460.f;
         uiRoot.layout();
-        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, nativeTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, questTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, nativeTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, questTab_, conditionTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -1212,12 +1213,22 @@ public:
         if (found==ids.end()) return false;
         return clickRow(input,*(kind==22?questAssets_:kind==23?questNodes_:questEdges_),int(found-ids.begin()),"--quest-row");
     }
+    bool clickConditionRow(editor_window::Input& input,const std::string& row) {
+        if (!conditionTab_->visible || row.empty()) return false;
+        int index=0;
+        for (const char digit:row) {
+            if (digit<'0' || digit>'9' || index>256) return false;
+            index=index*10+digit-'0';
+        }
+        return clickRow(input,*conditionTree_,index,"--condition-row");
+    }
     /// Scripted regression entry point: choose an actual popup row via the
     /// same native-position adapter as a child's mouse, not by setting Property.
     bool clickJointCombo(editor_window::Input& input, const std::string& field, int row) {
         ui::ComboBox* box = field == "first" ? jointA_ : field == "second" ? jointB_ :
                             field == "kind" ? jointKind_ : field == "axis" ? jointAxis_ : field == "pivot" ? jointPivot_ : field == "motor" ? jointMotor_ : field == "servo-joint" ? servoJoint_ :
-                            field == "servo-trigger" ? servoTrigger_ : field == "servo-phase" ? servoPhase_ : field == "collider" ? colliderShape_ : field == "material" ? materialPreset_ : field == "geometry-axis" ? jointGeometryAxis_ : nullptr;
+                            field == "servo-trigger" ? servoTrigger_ : field == "servo-phase" ? servoPhase_ : field == "collider" ? colliderShape_ : field == "material" ? materialPreset_ : field == "geometry-axis" ? jointGeometryAxis_ :
+                            field == "condition-type" ? conditionType_ : field == "condition-op" ? conditionOperator_ : nullptr;
         uiRoot.layout();
         if(field=="collider" || field=="material" || field=="geometry-axis") {
             auto* activePanel=field=="collider"?colliderTab_:field=="material"?materialTab_:jointGeometryTab_;
@@ -1227,7 +1238,7 @@ public:
             if(std::abs(activePanel->abs.x-page.x)>1.f || std::abs(activePanel->abs.w-page.w)>1.f ||
                activePanel->abs.h+1.f<page.h) return false;
         }
-        if ((!jointTab_->visible && !servoTab_->visible && !colliderTab_->visible && !materialTab_->visible && !jointGeometryTab_->visible) || !box || !box->enabled || row < 0 ||
+        if ((!jointTab_->visible && !servoTab_->visible && !colliderTab_->visible && !materialTab_->visible && !jointGeometryTab_->visible && !conditionTab_->visible) || !box || !box->enabled || row < 0 ||
             row >= int(box->items.size()) || row >= box->maxVisibleItems ||
             int(box->items.size()) > box->maxVisibleItems) return false;
         const auto click = [&](float x, float y) {
@@ -1269,6 +1280,8 @@ public:
         if (effectRibbonTab_->visible && axis == 53) field=effectRibbonSeekTime_;
         if (questTab_->visible && axis == 54) field=questNewId_;
         if (questTab_->visible && axis == 55) field=questField_;
+        if (conditionTab_->visible && axis == 56) field=conditionLeft_;
+        if (conditionTab_->visible && axis == 57) field=conditionRight_;
         if (!field) return false;
         if (!field->enabled || value.empty()) return false;
         revealWidget(uiRoot, *field);
@@ -1336,6 +1349,18 @@ private:
     ui::Panel *objectTab_ = nullptr, *generator_ = nullptr, *roomsTab_ = nullptr, *help_ = nullptr;
     static constexpr int tabCount = 11;
     ui::Panel* questTab_ = nullptr;
+    ui::Panel* conditionTab_ = nullptr;
+    ui::ListBox* conditionTree_ = nullptr;
+    ui::Label *conditionStatus_ = nullptr, *conditionLeftLabel_ = nullptr, *conditionRightLabel_ = nullptr;
+    ui::ComboBox *conditionType_ = nullptr, *conditionOperator_ = nullptr;
+    ui::LineEdit *conditionLeft_ = nullptr, *conditionRight_ = nullptr;
+    ui::Button *questGuard_ = nullptr, *questCondition_ = nullptr;
+    ui::Button *conditionApply_ = nullptr, *conditionAppend_ = nullptr, *conditionRemove_ = nullptr,
+               *conditionAnd_ = nullptr, *conditionOr_ = nullptr, *conditionNot_ = nullptr,
+               *conditionCompare_ = nullptr, *conditionStatusLeaf_ = nullptr,
+               *conditionUndo_ = nullptr, *conditionRedo_ = nullptr, *conditionSave_ = nullptr;
+    std::string conditionAsset_, conditionGuardId_;
+    std::vector<editor_condition::Row> conditionRows_;
     ui::ListBox *questAssets_ = nullptr, *questNodes_ = nullptr, *questEdges_ = nullptr;
     ui::LineEdit *questNewId_ = nullptr, *questField_ = nullptr;
     ui::Label *questStatus_ = nullptr, *questFieldLabel_ = nullptr;
@@ -1657,6 +1682,7 @@ private:
         soundTab_->visible = index == 9;
         if (index == 9) refreshSoundTab();
         questTab_->visible = index == 10;
+        conditionTab_->visible = false;
         if (index == 10) refreshQuestTab();
         effectCreateTab_->visible = false;
         effectStructureTab_->visible = false;
@@ -1740,6 +1766,9 @@ private:
         questClose_=&button(pane,{90,411,86,25},"Quest zu",[this]{ closeQuest(false); });
         questDiscard_=&button(pane,{180,411,86,25},"Verwerfen",[this]{ closeQuest(true); });
         questDiscard_->tooltip="Schließt die Quest und verwirft ausdrücklich alle ungespeicherten Quest-Änderungen.";
+        questGuard_=&button(pane,{0,439,130,25},"+ Guard",[this]{ insertQuestNode("guard"); });
+        questGuard_->tooltip="Fügt einen Guard mit wahr-, falsch- und Fehlerpfad ein.";
+        questCondition_=&button(pane,{136,439,130,25},"Bedingung öffnen",[this]{ openConditionTab(); });
         questAssets_->selected.onChanged().connect([this]{ if (!refreshing_) refreshQuestControls(); });
         questNodes_->selected.onChanged().connect([this]{ if (!refreshing_) refreshQuestControls(); });
         questEdges_->selected.onChanged().connect([this]{ if (!refreshing_) refreshQuestControls(); });
@@ -1803,7 +1832,8 @@ private:
         questField_->enabled=questApply_->enabled=editable && (kind=="wait-ticks" || kind=="branch");
         questFieldLabel_->text=kind=="wait-ticks"?"Wartezeit (Ticks)":kind=="branch"?"Boolesche Variable (ID)":node?"Typ: "+kind:"Knoten auswählen";
         questField_->text=kind=="wait-ticks"?numberText(node->at("ticks").number):kind=="branch"?node->at("variable").str:std::string{};
-        questWait_->enabled=questObjective_->enabled=questBranch_->enabled=editable && !edgeId.empty();
+        questWait_->enabled=questObjective_->enabled=questBranch_->enabled=questGuard_->enabled=editable && !edgeId.empty();
+        questCondition_->enabled=editable && kind=="guard";
         questConnect_->enabled=editable && !edgeId.empty() && node && kind!="start";
         Json removal;
         questRemove_->enabled=editable && editor_quest::removeWait(questGraph(),nodeId,removal);
@@ -1811,6 +1841,145 @@ private:
         questRedo_->enabled=editable && questSnapshot_.at("canRedo").asBool();
         questSave_->enabled=editable && dirty; questValidate_->enabled=opened;
         questClose_->enabled=editable && opened && !dirty; questDiscard_->enabled=editable && dirty;
+    }
+    // Condition inspector uses the existing QuestDraft and asset-local history.
+    // The only retained UI state is the selected guard and temporary tree path.
+    void buildConditionTab() {
+        auto& pane=tabPanel("BEDINGUNGEN"); conditionTab_=&pane;
+        button(pane,{0,0,266,25},"Zurück zu Quests",[this]{ showTab(10); });
+        conditionStatus_=&addLabel(pane,{0,28,266,18},"",1.f);
+        conditionTree_=&pane.add<ui::ListBox>(); conditionTree_->rect={0,48,266,88};
+        conditionTree_->itemHeight=21; conditionTree_->fontScale=1.f;
+        using Edit=editor_condition::Edit;
+        conditionAnd_=&button(pane,{0,140,86,25},"UND bilden",[this]{ editCondition(Edit::And); });
+        conditionOr_=&button(pane,{90,140,86,25},"ODER bilden",[this]{ editCondition(Edit::Or); });
+        conditionNot_=&button(pane,{180,140,86,25},"NICHT",[this]{ editCondition(Edit::Not); });
+        conditionAppend_=&button(pane,{0,168,130,25},"+ Kind",[this]{ editCondition(Edit::Append); });
+        conditionRemove_=&button(pane,{136,168,130,25},"Kind entfernen",[this]{ editCondition(Edit::Remove); });
+        conditionCompare_=&button(pane,{0,196,130,25},"Als Vergleich",[this]{
+            editCondition(Edit::Replace,editor_quest::constantCondition());
+        });
+        conditionStatusLeaf_=&button(pane,{136,196,130,25},"Als Status",[this]{
+            Json leaf;
+            if (editor_condition::status("fact:narrative|boolean|game|||||ready","value",leaf))
+                editCondition(Edit::Replace,leaf);
+        });
+        conditionCompare_->tooltip=conditionStatusLeaf_->tooltip="Ersetzt den markierten Teilbaum ausdrücklich durch ein neues Blatt.";
+        addLabel(pane,{0,224,130,18},"Datentyp",1.f);
+        addLabel(pane,{136,224,130,18},"Operator / Status",1.f);
+        conditionType_=&pane.add<editor_style::ComboBox>(); conditionType_->rect={0,243,130,26};
+        conditionType_->items={"boolean","integer","number","string","asset-id"}; conditionType_->maxVisibleItems=5;
+        conditionOperator_=&pane.add<editor_style::ComboBox>(); conditionOperator_->rect={136,243,130,26};
+        conditionOperator_->maxVisibleItems=6;
+        conditionLeftLabel_=&addLabel(pane,{0,272,266,18},"Linker Operand",1.f);
+        conditionLeft_=&pane.add<ui::LineEdit>(); conditionLeft_->rect={0,291,266,26};
+        conditionRightLabel_=&addLabel(pane,{0,320,266,18},"Rechter Operand",1.f);
+        conditionRight_=&pane.add<ui::LineEdit>(); conditionRight_->rect={0,339,266,26};
+        for (auto* field:{conditionLeft_,conditionRight_}) {
+            field->maxLength=4096; field->selectAllOnFocus=true;
+            field->tooltip="Literal (true, Zahl oder Zeichenkette in Anführungszeichen) oder fact:namespace|query|scope|id|level|placement|owner|subject. Leere Felder beibehalten.";
+        }
+        conditionApply_=&button(pane,{0,369,266,25},"Bedingung übernehmen",[this]{ applyConditionFields(); });
+        conditionUndo_=&button(pane,{0,397,130,25},"Bedingung Undo",[this]{ invoke("quest_undo",objectJson()); });
+        conditionRedo_=&button(pane,{136,397,130,25},"Bedingung Redo",[this]{ invoke("quest_redo",objectJson()); });
+        button(pane,{0,425,130,25},"Guard prüfen",[this]{ invoke("quest_validate",objectJson()); });
+        conditionSave_=&button(pane,{136,425,130,25},"Guard speichern",[this]{ invoke("quest_save",objectJson()); });
+        conditionTree_->selected.onChanged().connect([this]{ if (!refreshing_) refreshConditionFields(); });
+        conditionTab_->visible=false;
+    }
+    const Json* conditionRoot() const {
+        const auto* node=editor_quest::find(questGraph().at("nodes"),conditionGuardId_);
+        if (!node || node->at("kind").str!="guard") return nullptr;
+        return node->at("condition").find("root");
+    }
+    editor_condition::Path conditionPath() const {
+        const auto row=conditionTree_->selected.get();
+        return row>=0 && row<int(conditionRows_.size())?conditionRows_[std::size_t(row)].path:editor_condition::Path{};
+    }
+    const Json* selectedCondition() const {
+        const auto* root=conditionRoot();
+        return root?editor_condition::at(*root,conditionPath()):nullptr;
+    }
+    void openConditionTab() {
+        conditionAsset_=questSnapshot_.at("asset").str;
+        conditionGuardId_=questId(questNodes_,questNodeIds_);
+        if (!conditionRoot()) return;
+        conditionRows_.clear();
+        questTab_->visible=false; conditionTab_->visible=true;
+        toolBox_->page(10).scrollY=0.f;
+        refreshConditionTab();
+    }
+    void refreshConditionTab() {
+        const auto* root=conditionRoot();
+        if (!root || conditionAsset_!=questSnapshot_.at("asset").str) {
+            conditionTab_->visible=false; questTab_->visible=true; return;
+        }
+        const auto oldPath=conditionPath();
+        const bool previous=refreshing_; refreshing_=true;
+        conditionRows_=editor_condition::rows(*root); conditionTree_->items.clear();
+        int selected=0;
+        for (std::size_t row=0;row<conditionRows_.size();++row) {
+            conditionTree_->items.push_back(conditionRows_[row].label);
+            if (conditionRows_[row].path==oldPath) selected=int(row);
+        }
+        conditionTree_->selected=selected;
+        refreshConditionFields();
+        refreshing_=previous;
+    }
+    static void selectConditionToken(ui::ComboBox* box,const std::string& token) {
+        const auto found=std::find(box->items.begin(),box->items.end(),token);
+        box->selected=found==box->items.end()?0:int(found-box->items.begin());
+    }
+    static std::string conditionToken(const ui::ComboBox* box) {
+        const auto index=box->selected.get();
+        return index>=0 && index<int(box->items.size())?box->items[std::size_t(index)]:std::string{};
+    }
+    void refreshConditionFields() {
+        const auto* selected=selectedCondition();
+        const auto kind=selected?selected->at("kind").str:std::string{};
+        const bool editable=selected && !session_.play().running();
+        const bool compare=kind=="compare", status=kind=="status";
+        conditionStatus_->text=conditionGuardId_+(questSnapshot_.at("dirty").asBool()?" (ungespeichert)":" (gespeichert)");
+        conditionType_->enabled=editable && compare;
+        conditionOperator_->enabled=conditionLeft_->enabled=conditionApply_->enabled=editable && (compare || status);
+        conditionRight_->enabled=editable && compare;
+        conditionLeftLabel_->text=status?"Exakte Faktadresse":compare?"Linker Operand":"Kein editierbares Blatt";
+        conditionRightLabel_->text=compare?"Rechter Operand":kind=="predicate"?"Native Prädikate: Schema-Editor folgt":"";
+        conditionOperator_->items=status?std::vector<std::string>{"value","unknown","unloaded","destroyed","unavailable"}:
+            std::vector<std::string>{"eq","ne","lt","le","gt","ge"};
+        selectConditionToken(conditionType_,compare?selected->at("type").str:"boolean");
+        selectConditionToken(conditionOperator_,status?selected->at("expected").str:compare?selected->at("operator").str:"eq");
+        conditionLeft_->text=compare?editor_condition::operandText(selected->at("left")):
+            status?editor_condition::factText(selected->at("fact")):std::string{};
+        conditionRight_->text=compare?editor_condition::operandText(selected->at("right")):std::string{};
+        conditionAnd_->enabled=conditionOr_->enabled=conditionNot_->enabled=conditionCompare_->enabled=conditionStatusLeaf_->enabled=editable;
+        conditionAppend_->enabled=editable && (kind=="all" || kind=="any");
+        auto parentPath=conditionPath(); const auto* root=conditionRoot();
+        const Json* parent=nullptr;
+        if (root && !parentPath.empty()) { parentPath.pop_back(); parent=editor_condition::at(*root,parentPath); }
+        conditionRemove_->enabled=editable && parent && parent->at("children").size()>1;
+        conditionUndo_->enabled=editable && questSnapshot_.at("canUndo").asBool();
+        conditionRedo_->enabled=editable && questSnapshot_.at("canRedo").asBool();
+        conditionSave_->enabled=editable && questSnapshot_.at("dirty").asBool();
+    }
+    void editCondition(editor_condition::Edit operation,const Json& replacement=Json{}) {
+        Json args; std::string error;
+        if (!editor_condition::edit(questGraph(),conditionGuardId_,conditionPath(),operation,replacement,args,error)) {
+            say(error); return;
+        }
+        invoke("quest_batch",args);
+    }
+    void applyConditionFields() {
+        const auto* selected=selectedCondition();
+        if (!selected) return;
+        Json replacement;
+        const auto kind=selected->at("kind").str;
+        const bool valid=kind=="compare"?
+            editor_condition::comparison(conditionToken(conditionType_),conditionToken(conditionOperator_),
+                                         conditionLeft_->text.get(),conditionRight_->text.get(),replacement):
+            kind=="status" && editor_condition::status(conditionLeft_->text.get(),conditionToken(conditionOperator_),replacement);
+        if (!valid) { say("Gültige Literale oder vollständige Faktadresse eingeben."); return; }
+        editCondition(editor_condition::Edit::Replace,replacement);
     }
     // ---- Reiter "Klänge": the audio document of the project (audio.json) ----
     struct SoundTemplate { const char *name, *recipe; }; ///< SEED is replaced
@@ -6702,7 +6871,8 @@ private:
         refreshDetail();
         if (meshTab_->visible) refreshMeshTab();
         if (soundTab_->visible) refreshSoundTab();
-        if (questTab_->visible) refreshQuestTab();
+        if (questTab_->visible || conditionTab_->visible) refreshQuestTab();
+        if (conditionTab_->visible) refreshConditionTab();
         refreshLogic();
         if (effectTab_->visible || effectStructureTab_->visible || effectTimelineTab_->visible || effectCurveTab_->visible || effectBurstTab_->visible || effectRibbonTab_->visible || effectReferenceTab_->visible) refreshEffectTab();
         Json info; std::string error;
@@ -7023,6 +7193,9 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
             clicks.push_back({arg == "--quest-asset" ? 22 : arg == "--quest-node" ? 23 : 24,argv[++i]});
         else if ((arg == "--quest-id" || arg == "--quest-value") && i+1 < argc)
             clicks.push_back({11,argv[++i],arg=="--quest-id"?54.f:55.f});
+        else if (arg == "--condition-row" && i+1 < argc) clicks.push_back({25,argv[++i]});
+        else if ((arg == "--condition-left" || arg == "--condition-right") && i+1 < argc)
+            clicks.push_back({11,argv[++i],arg=="--condition-left"?56.f:57.f});
         else if (arg == "--effect-layer-id" && i+1 < argc) clicks.push_back({11,argv[++i],38.f});
         else if (arg == "--effect-value" && i+2 < argc) {
             const std::array<std::string,3> names{"intensity","size","rate"};
@@ -7060,7 +7233,7 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
             char* end = nullptr;
             const long row = std::strtol(argv[i+2],&end,10);
             if (end == argv[i+2] || *end != '\0' || row < 0 || row > (field == "kind" ? 9 : 7) ||
-                (field != "first" && field != "second" && field != "kind" && field != "axis" && field != "pivot" && field != "motor" && field != "servo-joint" && field != "servo-trigger" && field != "servo-phase" && field != "collider" && field != "material" && field != "geometry-axis")) return 2;
+                (field != "first" && field != "second" && field != "kind" && field != "axis" && field != "pivot" && field != "motor" && field != "servo-joint" && field != "servo-trigger" && field != "servo-phase" && field != "collider" && field != "material" && field != "geometry-axis" && field != "condition-type" && field != "condition-op")) return 2;
             clicks.push_back({10,field,float(row)}); i+=2;
         }
         else if(arg=="--debug-ray-value" && i+2<argc) {
@@ -7229,7 +7402,8 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
         input.synchronize(outputGeometry);
         if ((!drags.empty() || !clicks.empty()) && !shell.frame(input.geometry(), &target, 1.f/60.f)) return 1; // camera + layout
         for (const auto& action : clicks)
-            if (!(action.kind >= 22 && action.kind <= 24 ? shell.clickQuestRow(input,action.text,action.kind) :
+            if (!(action.kind == 25 ? shell.clickConditionRow(input,action.text) :
+                  action.kind >= 22 && action.kind <= 24 ? shell.clickQuestRow(input,action.text,action.kind) :
                   action.kind == 16 ? shell.selectMesh(action.text) :
                   action.kind == 17 ? (shell.frame(input.geometry(), &target, 0.f) && shell.simulateMeshSlider(input, action.text, action.x)) :
                   action.kind == 18 ? (shell.setMeshFile(action.text), true) :

@@ -184,6 +184,39 @@ capture("quest-inspector-discard", [], quest_open + [
     folder=quest_project, size=(800, 480))
 assert quest_path.read_bytes() == quest_bytes and quest_level.read_bytes() == quest_original_level
 print("Quest inspector create, edit, rejected connection, undo/redo, save/reopen and discard passed")
+# Build a nested guard entirely through visible controls, then inspect the
+# saved graph and ensure the three control-flow outputs remain connected.
+capture("quest-condition-inspector", [], quest_open + [
+    "--quest-edge", "next", "--click", "+ Guard",
+    "--quest-node", "guard-1", "--click", "Bedingung öffnen",
+    "--condition-row", "0", "--click", "UND bilden",
+    "--condition-row", "1", "--joint-select", "condition-type", "1",
+    "--joint-select", "condition-op", "5",
+    "--condition-left", "fact:narrative|integer|game|||||reputation",
+    "--condition-right", "5", "--click", "Bedingung übernehmen",
+    "--condition-row", "2", "--click", "NICHT",
+    "--condition-row", "3", "--click", "Als Status",
+    "--condition-left", "fact:narrative|boolean|game|||||ready",
+    "--joint-select", "condition-op", "1", "--click", "Bedingung übernehmen",
+    "--click", "Bedingung Undo", "--click", "Bedingung Redo",
+    "--click", "Guard prüfen", "--click", "Guard speichern"],
+    expect=("OK quest_batch", "OK quest_undo", "OK quest_redo", "OK quest_validate", "OK quest_save"),
+    folder=quest_project, size=(1120, 1000))
+guard_doc = json.loads(quest_path.read_bytes())
+guard_node = next(node for node in guard_doc["nodes"] if node["id"] == "guard-1")
+guard_root = guard_node["condition"]["root"]
+assert guard_root["kind"] == "all" and len(guard_root["children"]) == 2
+assert guard_root["children"][0]["type"] == "integer"
+assert guard_root["children"][0]["operator"] == "ge"
+assert guard_root["children"][0]["left"]["fact"]["subject"] == "reputation"
+assert guard_root["children"][0]["right"] == {"literal": 5}
+assert guard_root["children"][1]["kind"] == "not"
+assert guard_root["children"][1]["children"][0]["expected"] == "unknown"
+assert {edge["from"]["port"] for edge in guard_doc["edges"]
+        if edge["from"]["node"] == "guard-1"} == {"true", "false", "error"}
+assert quest_level.read_bytes() == quest_original_level
+print("Condition inspector nested comparison, status, undo/redo and saved guard passed")
+
 
 # Reborrow the same context-owned systems inside one real editor process.
 vfx_reused = capture("vfx-reuse-editor", [*vfx_start, *vfx_tick,
