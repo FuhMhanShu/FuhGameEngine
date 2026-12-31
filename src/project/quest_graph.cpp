@@ -165,9 +165,15 @@ const QuestExtensionDescriptor* QuestNodeRegistry::find(const std::string& id) c
     return found == descriptors_.end() ? nullptr : &found->second;
 }
 
-bool validateQuestExtensions(const QuestGraph& graph, const QuestNodeRegistry& registry, std::string& error) {
+bool validateQuestExtensions(const QuestGraph& graph, const QuestNodeRegistry& registry, std::string& error,
+                             const std::set<std::string>* assetIds) {
     error.clear();
     for (const auto& node : graph.nodes) {
+        if (node.condition) {
+            ConditionDocument document;
+            if (!decodeConditionValue(*node.condition, document, error, registry.conditionSchemas(), assetIds))
+                return fail(error, "Quest guard " + node.id + ": " + error);
+        }
         if (!node.extension) continue;
         const auto* descriptor = registry.find(node.extension->id);
         if (!descriptor || descriptor->version != node.extension->version || descriptor->kind != node.kind)
@@ -210,7 +216,7 @@ bool validateQuestGraph(const QuestGraph& graph, std::string& error, const std::
         if (node.kind == "guard") {
             ConditionDocument document;
             if (!node.condition) return fail(error, "Quest guard requires a condition: " + node.id);
-            if (!decodeConditionValue(*node.condition, document, error, {}, assetIds)) return false;
+            if (!decodeConditionStructure(*node.condition, document, error, assetIds)) return false;
         } else if (node.condition) return fail(error, "Unexpected quest condition field: " + node.id);
         if (descriptor->outputs.empty()) terminal = true;
         if (node.kind == "start") {
@@ -509,7 +515,7 @@ bool loadQuestCatalog(const std::filesystem::path& root, const Manifest& manifes
         if (totalBytes > maxQuestCatalogBytes) return fail(error, "Quest catalog exceeds byte limit");
         QuestGraph graph;
         if (!decodeQuestGraph(text, graph, error) || !validateQuestGraph(graph, error, &assetIds) ||
-            !validateQuestExtensions(graph, registry, error))
+            !validateQuestExtensions(graph, registry, error, &assetIds))
             return fail(error, asset.path + ": " + error);
         if (graph.id != asset.id) return fail(error, "Quest graph ID must match manifest asset ID: " + asset.id);
         candidate.emplace(asset.id, std::move(graph));

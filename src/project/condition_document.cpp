@@ -200,20 +200,38 @@ bool decodeConditionDocument(const std::string& text, ConditionDocument& output,
     return decodeConditionValue(root, output, error, schemas, assetIds);
 }
 
-bool decodeConditionValue(const Json& root, ConditionDocument& output, std::string& error,
-    const ConditionPredicateSchemas& schemas, const std::set<std::string>* assetIds) {
+namespace {
+bool decodeValue(const Json& root, ConditionDocument& output, std::string& error,
+    const ConditionPredicateSchemas* schemas, const std::set<std::string>* assetIds) {
     if (!exactFields(root, {"formatVersion", "root"}) || !root.at("formatVersion").isNumber() ||
         root.at("formatVersion").number != 1)
         return fail(error, "Unsupported condition document format or fields");
     ConditionDocument candidate;
     std::size_t count = 0;
     std::vector<FactAddress> dependencies;
-    if (!decodeNode(root.at("root"), candidate.root, 1, count, error) ||
-        !validateCondition(candidate.root, dependencies, error, assetIds, schemas)) return false;
-    std::string encoded;
-    if (!encodeConditionDocument(candidate, encoded, error, schemas, assetIds)) return false;
+    if (!decodeNode(root.at("root"), candidate.root, 1, count, error)) return false;
+    if (schemas ? !validateCondition(candidate.root, dependencies, error, assetIds, *schemas) :
+                  !validateConditionStructure(candidate.root, dependencies, error, assetIds)) return false;
+    // Serialize only the bounded validated tree, not arbitrary supplied JSON.
+    auto canonical = objectValue();
+    canonical.obj["formatVersion"] = numberValue(1);
+    canonical.obj["root"] = encodeNode(candidate.root);
+    if (fuhglgraphics::io::writeJson(canonical, 0).size() > ConditionDocument::maxDocumentBytes)
+        return fail(error, "Condition document exceeds byte limit");
     output = std::move(candidate);
     return true;
+}
+
+} // namespace
+
+bool decodeConditionValue(const Json& root, ConditionDocument& output, std::string& error,
+    const ConditionPredicateSchemas& schemas, const std::set<std::string>* assetIds) {
+    return decodeValue(root, output, error, &schemas, assetIds);
+}
+
+bool decodeConditionStructure(const Json& root, ConditionDocument& output, std::string& error,
+                              const std::set<std::string>* assetIds) {
+    return decodeValue(root, output, error, nullptr, assetIds);
 }
 
 bool encodeConditionDocument(const ConditionDocument& document, std::string& output, std::string& error,

@@ -6,6 +6,7 @@
 /// The GL-free runtime executes the built-in flow described here.
 
 #include <fuhgame/project/manifest.hpp>
+#include <fuhgame/project/condition_schema.hpp>
 #include <fuhglgraphics/io/json.hpp>
 
 #include <cstddef>
@@ -16,6 +17,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include <utility>
 
 namespace fuhgame::project {
 
@@ -66,14 +68,16 @@ public:
     bool add(QuestExtensionDescriptor descriptor, std::string& error);
     const QuestExtensionDescriptor* find(const std::string& id) const noexcept;
     const std::map<std::string, QuestExtensionDescriptor>& descriptors() const noexcept { return descriptors_; }
+    /// Selected native predicate metadata, never executable callbacks.
+    bool addPredicate(ConditionPredicateDescriptor descriptor, std::string& error) {
+        return conditionSchemas_.add(std::move(descriptor), error);
+    }
+    const ConditionPredicateSchemas& conditionSchemas() const noexcept { return conditionSchemas_; }
 private:
     std::map<std::string, QuestExtensionDescriptor> descriptors_;
+    ConditionPredicateSchemas conditionSchemas_;
 };
 
-/// Mirrors the existing component schema scalar conventions without tying a
-/// graph declaration to an ECS component factory. AssetId is an explicit
-/// reference to a registered manifest asset, never a path or entity handle.
-enum class QuestValueKind { Boolean, Integer, Number, String, AssetId };
 /// Validate a typed value; if assetIds is supplied, resolve asset references.
 bool validQuestValue(const fuhglgraphics::io::Json& value, QuestValueKind kind,
                      const std::set<std::string>* assetIds = nullptr);
@@ -123,7 +127,8 @@ bool validateQuestGraph(const QuestGraph& graph, std::string& error,
 /// Resolve all authored extension requirements against the selected host.
 /// Context-free graph decode/encode only validate structure; project loading
 /// and runtime configuration also require this check, including version/kind.
-bool validateQuestExtensions(const QuestGraph& graph, const QuestNodeRegistry& registry, std::string& error);
+bool validateQuestExtensions(const QuestGraph& graph, const QuestNodeRegistry& registry, std::string& error,
+                             const std::set<std::string>* assetIds = nullptr);
 
 /// Strict JSON: rejects unknown/duplicate members, unsupported versions and
 /// invalid graph data. Failed decode/encode leaves output unchanged.

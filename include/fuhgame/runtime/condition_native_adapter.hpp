@@ -10,7 +10,7 @@
 namespace fuhgame::runtime {
 
 /// Atomic composition, no predicate execution. SDK hosts and the future
-/// quest guard use this path; the data-only codec sees only schemas().
+/// quest guards use this path; the data-only codec sees only schemas().
 inline bool buildConditionRegistry(const project::NativeModuleCatalog& modules,
     const project::Manifest& manifest, ConditionRegistry& output, std::string& error) {
     std::vector<project::NativeConditionPredicate> selected;

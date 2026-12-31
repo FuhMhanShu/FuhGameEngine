@@ -54,6 +54,7 @@
 #include <fuhgame/runtime/play_session.hpp>
 #include <fuhgame/runtime/quest_host.hpp>
 #include <fuhgame/runtime/quest_native_adapter.hpp>
+#include <fuhgame/runtime/condition_native_adapter.hpp>
 #include <fuhgame/hud/comfort.hpp>
 #include <fuhgame/runtime/key_map.hpp>
 #include <fuhgame/runtime/pad_pilot.hpp>
@@ -3361,11 +3362,13 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     runtime::GameState gameState;
     GameRun run;
     for (const auto& entry : gameProject.levelPaths) run.queryLevels.insert(entry.first);
+    runtime::ConditionRegistry predicates;
     std::vector<project::FactAddress> nativeDependencies;
     std::vector<project::NarrativeFactDefinition> narrativeDefinitions;
     if (!modules.worldFactDependencies(manifest, nativeDependencies, error) ||
         !modules.narrativeFacts(manifest, narrativeDefinitions, error) ||
-        !run.quests.configure(gameProject.quests, manifest, error, questNodes, narrativeDefinitions) ||
+        !runtime::buildConditionRegistry(modules, manifest, predicates, error) ||
+        !run.quests.configure(gameProject.quests, manifest, error, questNodes, narrativeDefinitions, predicates) ||
         !run.quests.setFactDependencies("native-modules", nativeDependencies, error)) {
         std::cerr << "Cannot configure quests: " << error << '\n'; return 1;
     }

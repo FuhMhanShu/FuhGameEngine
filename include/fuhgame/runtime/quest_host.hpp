@@ -18,7 +18,8 @@ class QuestHost {
 public:
     bool configure(const project::QuestCatalog& catalog, const project::Manifest& manifest, std::string& error,
                    const project::QuestNodeRegistry& registry = {},
-                   const std::vector<project::NarrativeFactDefinition>& narrativeDefinitions = {});
+                   const std::vector<project::NarrativeFactDefinition>& narrativeDefinitions = {},
+                   const ConditionRegistry& predicates = {});
     bool enabled() const noexcept { return enabled_; }
     const QuestRuntime& runtime() const noexcept { return runtime_; }
     void resetRun() noexcept;
