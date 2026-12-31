@@ -328,3 +328,22 @@ wirksam. Es werden nur die benötigten Base-Color-Bilder geladen, maximal
 Fehlende/zu große Bilder und Uploadfehler lassen das Mesh mit seinen
 Materialfaktoren sichtbar. Weitere Materialbilder, Mask-/Blend-Modi und
 Animationen sind noch nicht angebunden. Es wird keine neue Datei geschrieben.
+
+Die folgenden Originalaufnahmen stammen aus dem
+[PR-Testlauf 52866890944](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/52866890944)
+zu [PR #268](https://github.com/FuhMhanShu/FuhGameEngine/pull/268).
+Alle vier PNGs sind pixelgleich mit ihren jeweiligen PPM-Framebuffern.
+Das selbst erzeugte Testmesh verwendet zusätzlich ein eingebettetes
+2 × 2 Pixel großes Base-Color-Bild. Gegenüber den Materialfaktoren allein
+ist die Dreiecksfläche deutlich blau gefärbt. Der Smoke vergleicht dieselbe
+Geometrie, dasselbe Rezept und dieselbe Kamera mit den Materialfaktoren
+allein sowie ohne Cache; er prüft auch die Datei-Isolation und den
+High-Renderer ohne Standard-Rückfall.
+
+![Importiertes Base-Color-Bild in der Editor-Vorschau](../images/tutorial/vfx-mesh-texture-preview.png)
+
+![Importiertes Base-Color-Bild im Editor-Spielmodus](../images/tutorial/vfx-mesh-texture-play.png)
+
+![Importiertes Base-Color-Bild im Standard-Player](../images/tutorial/vfx-mesh-texture-standard.png)
+
+![Importiertes Base-Color-Bild im High-Player](../images/tutorial/vfx-mesh-texture-high.png)
