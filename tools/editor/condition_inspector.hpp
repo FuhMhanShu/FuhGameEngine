@@ -1,0 +1,153 @@
+#pragma once
+
+// Renderer-independent condition-tree commands. A path is a temporary UI
+// selection, never a persisted ID. Every change builds a complete candidate
+// node_replace batch, then the existing QuestDraft validates the selected
+// module schemas, manifest assets, graph structure and history transaction.
+#include "quest_inspector.hpp"
+#include <algorithm>
+#include <cstddef>
+
+namespace editor_condition {
+using editor_quest::Json;
+using editor_quest::object;
+using editor_quest::array;
+using editor_quest::string;
+using Path = std::vector<std::size_t>;
+struct Row { Path path; std::string label; };
+
+inline const Json* at(const Json& root, const Path& path) {
+    const auto* current=&root;
+    for (auto index:path) {
+        const auto& children=current->at("children");
+        if (!children.isArray() || index>=children.size()) return nullptr;
+        current=&children.arr[index];
+    }
+    return current;
+}
+inline Json* at(Json& root,const Path& path) {
+    auto* current=&root;
+    for (auto index:path) {
+        auto children=current->obj.find("children");
+        if (children==current->obj.end() || !children->second.isArray() || index>=children->second.size()) return nullptr;
+        current=&children->second.arr[index];
+    }
+    return current;
+}
+
+inline void collect(const Json& node,Path path,std::vector<Row>& rows) {
+    const auto kind=node.at("kind").str;
+    std::string label=kind=="all"?"UND":kind=="any"?"ODER":kind=="not"?"NICHT":
+        kind=="compare"?"Vergleich "+node.at("type").str+" "+node.at("operator").str:
+        kind=="status"?"Status "+node.at("expected").str:"Prädikat "+node.at("id").str;
+    // Keep deep trees legible in the narrow inspector, while retaining paths.
+    rows.push_back({path,std::string(std::min<std::size_t>(path.size(),6)*2,' ')+label});
+    const auto& children=node.at("children");
+    for (std::size_t index=0;index<children.size();++index) {
+        auto childPath=path; childPath.push_back(index);
+        collect(children.arr[index],std::move(childPath),rows);
+    }
+}
+inline std::vector<Row> rows(const Json& root) {
+    std::vector<Row> result;
+    if (root.isObject()) collect(root,{},result);
+    return result;
+}
+
+/// Exact fact address entry format: eight pipe-separated fields, in the
+/// documented order. Empty scope fields are retained; no implicit defaults.
+inline std::string factText(const Json& fact) {
+    const auto& scope=fact.at("scope");
+    return "fact:"+fact.at("namespace").str+"|"+fact.at("query").str+"|"+
+        scope.at("kind").str+"|"+scope.at("id").str+"|"+scope.at("level").str+"|"+
+        scope.at("placement").str+"|"+scope.at("owner").str+"|"+fact.at("subject").str;
+}
+inline bool parseFact(const std::string& text,Json& output) {
+    if (text.compare(0,5,"fact:")!=0 || text.size()>4096) return false;
+    std::vector<std::string> fields; std::size_t start=5;
+    for (;;) {
+        const auto end=text.find('|',start);
+        fields.push_back(text.substr(start,end==std::string::npos?end:end-start));
+        if (fields.size()>8) return false;
+        if (end==std::string::npos) break;
+        start=end+1;
+    }
+    if (fields.size()!=8) return false;
+    auto scope=object(); scope.obj={{"kind",string(fields[2])},{"id",string(fields[3])},
+        {"level",string(fields[4])},{"placement",string(fields[5])},{"owner",string(fields[6])}};
+    auto fact=object(); fact.obj={{"namespace",string(fields[0])},{"query",string(fields[1])},
+        {"scope",std::move(scope)},{"subject",string(fields[7])}};
+    output=std::move(fact); return true;
+}
+inline std::string operandText(const Json& operand) {
+    return operand.contains("fact")?factText(operand.at("fact")):
+        fuhglgraphics::io::writeJson(operand.at("literal"),0);
+}
+inline bool parseOperand(const std::string& text,Json& output) {
+    if (text.size()>4096) return false;
+    auto candidate=object(); Json value;
+    if (text.compare(0,5,"fact:")==0) {
+        if (!parseFact(text,value)) return false;
+        candidate.obj["fact"]=std::move(value);
+    } else {
+        if (!fuhglgraphics::io::parseJson(text,value) ||
+            (!value.isBool() && !value.isNumber() && !value.isString())) return false;
+        candidate.obj["literal"]=std::move(value);
+    }
+    output=std::move(candidate); return true;
+}
+inline bool comparison(const std::string& type,const std::string& op,const std::string& left,
+                       const std::string& right,Json& output) {
+    Json lhs,rhs;
+    if (!parseOperand(left,lhs) || !parseOperand(right,rhs)) return false;
+    auto candidate=object();
+    candidate.obj={{"kind",string("compare")},{"type",string(type)},{"operator",string(op)},
+                   {"left",std::move(lhs)},{"right",std::move(rhs)}};
+    output=std::move(candidate); return true;
+}
+inline bool status(const std::string& address,const std::string& expected,Json& output) {
+    Json fact; if (!parseFact(address,fact)) return false;
+    auto candidate=object();
+    candidate.obj={{"kind",string("status")},{"fact",std::move(fact)},{"expected",string(expected)}};
+    output=std::move(candidate); return true;
+}
+enum class Edit { Replace, And, Or, Not, Append, Remove };
+/// Wrap/append/remove only where arity remains valid. No subtree is dropped
+/// implicitly except the explicit Replace/Remove operations.
+inline bool edit(const Json& graph,const std::string& guardId,const Path& path,
+                 Edit operation,const Json& replacement,Json& args,std::string& error) {
+    const auto* original=editor_quest::find(graph.at("nodes"),guardId);
+    if (!original || original->at("kind").str!="guard") {error="Guard fehlt";return false;}
+    auto guard=*original;
+    auto& document=guard.obj.at("condition"); auto& root=document.obj.at("root");
+    auto* selected=at(root,path);
+    if (!selected) {error="Bedingung fehlt";return false;}
+    const auto kind=selected->at("kind").str;
+    switch (operation) {
+    case Edit::Replace: *selected=replacement; break;
+    case Edit::And: case Edit::Or: case Edit::Not: {
+        auto wrapper=object(), children=array();
+        children.arr.push_back(*selected);
+        if (operation!=Edit::Not) children.arr.push_back(editor_quest::constantCondition());
+        wrapper.obj={{"kind",string(operation==Edit::And?"all":operation==Edit::Or?"any":"not")},
+                     {"children",std::move(children)}};
+        *selected=std::move(wrapper); break;
+    }
+    case Edit::Append:
+        if (kind!="all" && kind!="any") {error="Nur UND/ODER können weitere Kinder aufnehmen";return false;}
+        selected->obj.at("children").arr.push_back(editor_quest::constantCondition()); break;
+    case Edit::Remove: {
+        if (path.empty()) {error="Wurzel kann nicht entfernt werden";return false;}
+        auto parentPath=path; const auto index=parentPath.back(); parentPath.pop_back();
+        auto* parent=at(root,parentPath);
+        auto& children=parent->obj.at("children").arr;
+        if (children.size()<2) {error="Mindestens ein Kind ist erforderlich";return false;}
+        children.erase(children.begin()+static_cast<std::ptrdiff_t>(index)); break;
+    }
+    }
+    fuhgame::project::ConditionDocument validated;
+    if (!fuhgame::project::decodeConditionStructure(document,validated,error)) return false;
+    args=editor_quest::batch({editor_quest::operation("node_replace","node",guard)});
+    return true;
+}
+} // namespace editor_condition

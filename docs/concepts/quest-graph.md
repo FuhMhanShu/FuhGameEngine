@@ -48,7 +48,7 @@ Ziffern, Punkt, Unterstrich, Bindestrich; nicht "."/".."). Knoten/Kanten
 besitzen jeweils eindeutige IDs; Parameter und lokale Variablen teilen
 einen Namensraum. Keine Referenz über Array-Indizes oder Dateipfade.
 
-Die Descriptor-API liefert sieben eingebaute Knotentypen und Feldmetadaten:
+Die Descriptor-API liefert acht eingebaute Knotentypen und Feldmetadaten:
 
 | Kind | Eingänge | Ausgänge |
 | --- | --- | --- |
@@ -59,12 +59,13 @@ Die Descriptor-API liefert sieben eingebaute Knotentypen und Feldmetadaten:
 | branch | in (Control) | true / false (Control) |
 | wait-ticks | in (Control) | next (Control) |
 | objective | in (Control) | success / failure (Control) |
+| guard | in (Control) | true / false / error (Control) |
 
 Genau ein Start, Pflichtanschlüsse, nur eine Kante je Ausgang; jede Kante
 muss gültige Knoten und typkompatible Pins verbinden. Alle Knoten sind
 vom Start erreichbar; mindestens ein Ende muss existieren. Nicht
 suspendierende Zyklen werden durch topologische Prüfung nach Entfernen
-von Wait-/Objective-Knoten abgelehnt. Zyklen mit Wartepunkt sind erlaubt;
+von Wait-/Objective-/Guard-Knoten abgelehnt. Zyklen mit Wartepunkt sind erlaubt;
 kein beliebiger Skriptcode. Der Graph darf absichtlich auf ein Ziel warten
 oder sich nach einem Wartepunkt wiederholen.
 
@@ -405,3 +406,14 @@ vollständiges `condition`-Dokument, siehe [Conditions](conditions.md).
 Wie `wait-ticks` und `objective` unterbricht er synchrone Zyklen.
 Start, Pause, Restore und Budget-Scheduling folgen dem vorhandenen
 QuestRuntime-Vertrag. Ältere Graphen behalten ihre Fingerprints.
+
+### Bedingungsbaum im Quest-Inspector (QE-04C.3.1)
+
+Der Quest-Inspector kann mit **+ Guard** eine bestehende Kante atomar
+teilen und alle drei Ausgänge verbinden. **Bedingung öffnen** zeigt
+den ausgewählten Guard in einer eigenen Baumansicht. Die vorhandenen
+QuestDraft-Batches, Validierungs-, Undo/Redo- und Save-Funktionen bleiben
+die einzigen Schreibwege. Siehe [Bedingungen](conditions.md#qe-04c31--visueller-bedingungsbaum)
+für Bedienung und Faktadress-Syntax.
+
+Die praktische Schritt-für-Schritt-Bedienung erklärt [Tutorial 47](../tutorials/47-quest-bedingungen.md).

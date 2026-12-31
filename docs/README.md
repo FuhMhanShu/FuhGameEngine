@@ -50,6 +50,8 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 43. [Partikel sanft ein- und ausblenden](tutorials/43-partikeldeckkraft.md)
 44. [Partikelfarbe über die Lebenszeit](tutorials/44-partikelfarbe.md)
 45. [Funken auf einen Schlag](tutorials/45-spawn-bursts.md)
+46. [Pfadpunkte für Ribbon-Effekte](tutorials/46-ribbon-pfade.md)
+47. [Eine Quest mit verzweigten Bedingungen bauen](tutorials/47-quest-bedingungen.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
 

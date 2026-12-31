@@ -1,4 +1,5 @@
 #include "../tools/editor/quest_inspector.hpp"
+#include "../tools/editor/condition_inspector.hpp"
 #include <fuhgame/editor/quest_draft.hpp>
 #include <filesystem>
 #include <fstream>
@@ -71,5 +72,42 @@ int main() {
     CHECK(call("quest_redo") && fuhglgraphics::io::writeJson(graph(),0)==edited);
     CHECK(call("quest_save") && !draft.dirty());
     CHECK(call("quest_open",open) && fuhglgraphics::io::writeJson(graph(),0)==edited);
+    // Insert the complete three-way guard in one history entry.
+    CHECK(editor_quest::insert(graph(),"next","guard",args) && call("quest_batch",args));
+    const auto root=[&]() -> const Json& {
+        return editor_quest::find(graph().at("nodes"),"guard-1")->at("condition").at("root");
+    };
+    CHECK(root().at("kind").str=="compare");
+    CHECK(editor_quest::find(graph().at("nodes"),"guard-error-1")->at("kind").str=="cancel");
+    CHECK(graph().at("edges").size()==8);
+    using Edit=editor_condition::Edit;
+    CHECK(editor_condition::edit(graph(),"guard-1",{},Edit::And,{},args,error) && call("quest_batch",args));
+    CHECK(root().at("children").size()==2 && editor_condition::rows(root()).size()==3);
+    Json comparison;
+    const std::string address="fact:narrative|integer|game|||||reputation";
+    CHECK(editor_condition::comparison("integer","ge",address,"5",comparison));
+    CHECK(editor_condition::operandText(comparison.at("left"))==address);
+    CHECK(editor_condition::edit(graph(),"guard-1",{0},Edit::Replace,comparison,args,error) && call("quest_batch",args));
+    CHECK(root().at("children").arr[0].at("operator").str=="ge");
+    const auto valid=fuhglgraphics::io::writeJson(graph(),0);
+    CHECK(editor_condition::comparison("boolean","gt","true","false",comparison));
+    CHECK(!editor_condition::edit(graph(),"guard-1",{0},Edit::Replace,comparison,args,error));
+    CHECK(!editor_condition::edit(graph(),"guard-1",{99},Edit::Not,{},args,error));
+    CHECK(fuhglgraphics::io::writeJson(graph(),0)==valid);
+    CHECK(editor_condition::edit(graph(),"guard-1",{1},Edit::Not,{},args,error) && call("quest_batch",args));
+    CHECK(!editor_condition::edit(graph(),"guard-1",{1,0},Edit::Remove,{},args,error));
+    Json status;
+    CHECK(!editor_condition::status("fact:bad","unknown",status));
+    CHECK(editor_condition::status("fact:narrative|boolean|game|||||ready","unknown",status));
+    CHECK(editor_condition::edit(graph(),"guard-1",{1,0},Edit::Replace,status,args,error) && call("quest_batch",args));
+    CHECK(editor_condition::edit(graph(),"guard-1",{},Edit::Append,{},args,error) && call("quest_batch",args));
+    CHECK(editor_condition::edit(graph(),"guard-1",{2},Edit::Remove,{},args,error) && call("quest_batch",args));
+    const auto completed=fuhglgraphics::io::writeJson(graph(),0);
+    CHECK(call("quest_undo") && root().at("children").size()==3);
+    CHECK(call("quest_redo") && fuhglgraphics::io::writeJson(graph(),0)==completed);
+    CHECK(editor_condition::edit(graph(),"guard-1",{},Edit::Or,{},args,error) && call("quest_batch",args));
+    CHECK(root().at("kind").str=="any" && root().at("children").arr[0].at("kind").str=="all");
+    CHECK(call("quest_undo") && fuhglgraphics::io::writeJson(graph(),0)==completed);
+    CHECK(call("quest_save") && call("quest_open",open) && fuhglgraphics::io::writeJson(graph(),0)==completed);
     return failures?1:0;
 }
