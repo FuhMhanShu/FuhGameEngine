@@ -85,10 +85,12 @@ bool bindGuardPredicates(const project::Condition& condition, const project::Con
 
 bool QuestRuntime::configure(const project::QuestCatalog& catalog, std::string& error,
                              std::optional<std::set<std::string>> assetIds, const project::QuestNodeRegistry& registry,
-                             const ConditionRegistry& predicates) {
+                             const ConditionRegistry& predicates, const ActionRegistry* actions) {
     error.clear();
+    if (stepping_) return fail(error, "Quest runtime is executing");
     if (catalog.size() > project::maxQuestAssets) return fail(error, "Too many quest definitions");
     QuestRuntime candidate;
+    if (actions) candidate.actionRegistry_ = *actions;
     candidate.assetIds_ = std::move(assetIds);
     const auto* ids = candidate.assetIds_ ? &*candidate.assetIds_ : nullptr;
     std::size_t bytes = 0;
@@ -103,6 +105,18 @@ bool QuestRuntime::configure(const project::QuestCatalog& catalog, std::string& 
         bytes += encoded.size();
         if (bytes > project::maxQuestCatalogBytes) return fail(error, "Quest catalog exceeds byte limit");
         candidate.fingerprints_.emplace(id, std::move(fingerprint));
+        for (const auto& node : graph.nodes) if (node.action) {
+            candidate.actionGraphs_.insert(id);
+            if (!actions) continue; // authoring/legacy hosts may load but not start Action quests
+            const auto* expected = registry.actionSchemas().find(node.action->id);
+            const auto* actual = actions->schemas().find(node.action->id);
+            if (!expected || !actual || !actions->find(node.action->id) ||
+                expected->version != actual->version || expected->parameters != actual->parameters)
+                return fail(error, "Quest action binding mismatch: " + node.action->id);
+            // Dispatch always has an explicit asset catalog, even if empty.
+            const std::set<std::string> noAssets;
+            if (!actions->schemas().validate(*node.action, ids ? *ids : noAssets, error)) return false;
+        }
         for (const auto& node : graph.nodes) if (node.condition) {
             project::ConditionDocument document;
             ConditionPlan plan;
@@ -144,8 +158,10 @@ void QuestRuntime::record(const QuestInstance& instance, const std::string& even
 
 bool QuestRuntime::start(const std::string& graphId, const QuestBindings& values, std::uint64_t& id, std::string& error) {
     error.clear();
+    if (stepping_) return fail(error, "Quest runtime is executing");
     const auto graph = catalog_.find(graphId);
     if (graph == catalog_.end()) return fail(error, "Unknown quest definition: " + graphId);
+    if (actionGraphs_.count(graphId) && !actionRegistry_) return fail(error, "Quest actions require a bound SDK host");
     if (instances_.size() >= maxInstances || nextId_ == maxId) return fail(error, "Quest instance limit reached");
     QuestInstance instance;
     if (!createQuestInstance(graph->second, nextId_, values, instance, error, assetIds_ ? &*assetIds_ : nullptr))
@@ -158,6 +174,7 @@ bool QuestRuntime::start(const std::string& graphId, const QuestBindings& values
 
 bool QuestRuntime::cancel(std::uint64_t id, std::string& error) {
     error.clear();
+    if (stepping_) return fail(error, "Quest runtime is executing");
     const auto found = instances_.find(id);
     if (found == instances_.end() || terminal(found->second.status)) return fail(error, "Quest is not active");
     auto& instance = found->second;
@@ -170,6 +187,7 @@ bool QuestRuntime::cancel(std::uint64_t id, std::string& error) {
 
 bool QuestRuntime::discard(std::uint64_t id, std::string& error) {
     error.clear();
+    if (stepping_) return fail(error, "Quest runtime is executing");
     const auto found = instances_.find(id);
     if (found == instances_.end() || !terminal(found->second.status)) return fail(error, "Only terminal quests can be discarded");
     instances_.erase(found);
@@ -232,6 +250,23 @@ void QuestRuntime::execute(QuestInstance& instance, const FactReader& reader, co
         instance.status = QuestStatus::Waiting;
         instance.waitUntil = tick_ + 1;
         record(instance, "guard-waiting");
+    } else if (current.kind == "action") {
+        // Tick + scheduler ordinal is unique for each visit, even after a
+        // loop or a different instance visits the same node. No retries.
+        const auto key = "quest." + std::to_string(instance.id) + "." +
+            std::to_string(tick_) + "." + std::to_string(lastSteps_);
+        ActionReceipt receipt;
+        std::string error;
+        if (!dispatcher_ || !dispatcher_->dispatch(key, *current.action, receipt, error)) {
+            record(instance, "action-dispatch-error");
+            move(instance, "error");
+        } else {
+            switch (receipt.result.outcome) {
+            case ActionOutcome::Applied: record(instance, "action-applied"); move(instance, "applied"); break;
+            case ActionOutcome::Rejected: record(instance, "action-rejected"); move(instance, "rejected"); break;
+            case ActionOutcome::Indeterminate: record(instance, "action-indeterminate"); move(instance, "error"); break;
+            }
+        }
     } else if (current.kind == "wait-ticks") {
         instance.status = QuestStatus::Waiting;
         instance.waitUntil = tick_ + current.ticks;
@@ -248,6 +283,8 @@ void QuestRuntime::execute(QuestInstance& instance, const FactReader& reader, co
 }
 
 void QuestRuntime::resetRun() noexcept {
+    if (stepping_) return;
+    dispatcher_.reset();
     instances_.clear();
     trace_.clear();
     tick_ = cursor_ = 0;
@@ -265,6 +302,7 @@ bool QuestRuntime::accepts(const QuestObjectiveSignal& signal) const {
 bool QuestRuntime::step(const std::vector<QuestObjectiveSignal>& signals, std::string& error,
                         const FactReader& reader, const ConditionTypeLookup& typeLookup) {
     error.clear();
+    if (stepping_) return fail(error, "Nested quest tick is forbidden");
     if (tick_ >= maxTick) return fail(error, "Quest run tick limit reached");
     if (signals.size() > maxInstances) return fail(error, "Too many quest objective signals");
     std::set<std::uint64_t> seen;
@@ -272,6 +310,15 @@ bool QuestRuntime::step(const std::vector<QuestObjectiveSignal>& signals, std::s
         if (!accepts(signal) || !seen.insert(signal.instance).second)
             return fail(error, "Invalid, duplicate or stale quest objective signal");
     }
+    // Allocate before changing tick state, and create a fresh ledger after
+    // resetRun rather than reusing receipt keys from a previous game.
+    if (actionRegistry_ && !dispatcher_)
+        dispatcher_ = std::make_unique<ActionDispatcher>(*actionRegistry_, assetIds_.value_or(std::set<std::string>{}));
+    struct StepScope {
+        bool& active;
+        explicit StepScope(bool& flag) : active(flag) { active = true; }
+        ~StepScope() { active = false; }
+    } scope(stepping_);
     ++tick_;
     for (const auto& signal : signals) instances_.at(signal.instance).objectiveResult = signal.success;
     lastSteps_ = 0;
@@ -320,6 +367,8 @@ Json QuestRuntime::snapshot() const {
 
 bool QuestRuntime::restore(const Json& value, std::string& error) {
     error.clear();
+    if (stepping_) return fail(error, "Quest runtime is executing");
+    if (!actionGraphs_.empty()) return fail(error, "Action quest restore requires receipt persistence (QE-10)");
     std::uint64_t tick = 0, nextId = 0, cursor = 0;
     if (!fields(value, {"formatVersion", "tick", "nextId", "cursor", "instances"}) ||
         !value.at("formatVersion").isNumber() || value.at("formatVersion").number != 1 ||

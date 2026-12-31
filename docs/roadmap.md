@@ -477,13 +477,18 @@ Commands, Scope-Schutz und geordneten Änderungsereignissen im bestehenden
 Regelbudget an (PR #276 gemergt, alle vier Plattformen erfolgreich, Run 52947699181).
 B.2b liefert sechs typisierte Host-Requests (Levelwechsel, Teleport, Effektstart/-stopp,
 Sound und Servo) mit aktiver Level-/Asset-/Zielvalidierung, gemeinsamem Tick-Budget
-und Schutz vor Travel-Konflikten (implementiert, Plattform-CI ausstehend). C ergänzt versionierte
-Action-Knoten, Fixed-Tick-Host-Ausführung mit stabiler Aktivierungsidentität
-und schema-gesteuertes Editor-/MCP-Authoring. D ergänzt explizite
+und Schutz vor Travel-Konflikten (PR #278 gemergt, alle vier Plattformen erfolgreich, Run 52953363910).
+C.1 liefert versionierte Action-Knoten mit typisierten Literalargumenten,
+drei Pflichtausgängen (applied/rejected/error), ausgewählter Schema-Prüfung,
+MCP-Metadaten/Batch-Authoring und SDK-QuestRuntime-Ausführung mit eigenem
+Run-Ledger und Wiederholungsidentität (implementiert, Plattform-CI ausstehend).
+C.2 verdrahtet die gemeinsame Player-/PlaySession-Fixed-Tick-Ausführung;
+C.3 ergänzt Deklarations-/Fact-Bindings und schema-gesteuerte visuelle
+Editor-Konfiguration. D ergänzt explizite
 Retry-/Compensation- und Snapshot-Verträge sowie Referenzabnahme.
 Persistente Save-Datei-Integration bleibt QE-10, Event-Folgen QE-06.
-A bis B.2b sind SDK-only; noch kein Action-Knoten und keine Änderung bestehender
-Spiellogik.
+A bis C.1 sind SDK-only für die Ausführung; Action-Quests im Player und
+PlaySession sind bis C.2 explizit nicht startbar.
 
 **Definition of Done für jeden PR:** dokumentierte API und aussagekräftige
 Bezeichner, Konzept/Nachweis in `docs/traceability.md` und bei neuen APIs

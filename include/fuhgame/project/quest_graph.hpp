@@ -7,6 +7,7 @@
 
 #include <fuhgame/project/manifest.hpp>
 #include <fuhgame/project/condition_schema.hpp>
+#include <fuhgame/project/action_schema.hpp>
 #include <fuhglgraphics/io/json.hpp>
 
 #include <cstddef>
@@ -30,7 +31,7 @@ struct QuestPortDescriptor {
 };
 
 /// Read-only authoring/validation metadata, shared by loader and future editor.
-enum class QuestNodeFieldKind { BooleanDeclaration, PositiveTicks, ConditionDocument };
+enum class QuestNodeFieldKind { BooleanDeclaration, PositiveTicks, ConditionDocument, ActionInvocation };
 struct QuestNodeFieldDescriptor {
     std::string id;
     QuestNodeFieldKind kind;
@@ -64,6 +65,7 @@ struct QuestExtensionDescriptor {
 /// only; no callbacks or paths. The selected NativeModuleCatalog composes it.
 class QuestNodeRegistry {
 public:
+    QuestNodeRegistry(); ///< includes the immutable engine action schemas
     static constexpr std::size_t maxDescriptors = 256;
     bool add(QuestExtensionDescriptor descriptor, std::string& error);
     const QuestExtensionDescriptor* find(const std::string& id) const noexcept;
@@ -73,7 +75,13 @@ public:
         return conditionSchemas_.add(std::move(descriptor), error);
     }
     const ConditionPredicateSchemas& conditionSchemas() const noexcept { return conditionSchemas_; }
+    /// Selected native action metadata; never executable callbacks.
+    bool addAction(ActionDescriptor descriptor, std::string& error) {
+        return actionSchemas_.add(std::move(descriptor), error);
+    }
+    const ActionSchemas& actionSchemas() const noexcept { return actionSchemas_; }
 private:
+    ActionSchemas actionSchemas_;
     std::map<std::string, QuestExtensionDescriptor> descriptors_;
     ConditionPredicateSchemas conditionSchemas_;
 };
@@ -95,6 +103,7 @@ struct QuestNode {
     std::uint32_t ticks = 0; ///< wait-ticks: positive fixed ticks
     std::optional<QuestExtensionReference> extension{}; ///< optional registered specialization
     std::optional<fuhglgraphics::io::Json> condition{}; ///< guard: embedded ConditionDocument v1
+    std::optional<ActionInvocation> action{}; ///< action: exact capability version and literal scalar arguments
 };
 struct QuestEndpoint {
     std::string node, port;

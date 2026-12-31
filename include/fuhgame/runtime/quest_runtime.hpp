@@ -6,9 +6,11 @@
 
 #include <fuhgame/runtime/quest_instance.hpp>
 #include <fuhgame/runtime/condition.hpp>
+#include <fuhgame/runtime/action.hpp>
 
 #include <deque>
 #include <optional>
+#include <memory>
 
 namespace fuhgame::runtime {
 
@@ -32,10 +34,12 @@ public:
 
     /// Validate and take a private copy of definitions. A successful call
     /// starts a fresh run; failure leaves the existing run unchanged.
+    /// Optional trusted SDK bindings are copied, not their referenced owners.
+    /// Owners must outlive the runtime; absent bindings disable Action quests.
     bool configure(const project::QuestCatalog& catalog, std::string& error,
                    std::optional<std::set<std::string>> assetIds = std::nullopt,
                    const project::QuestNodeRegistry& registry = {},
-                   const ConditionRegistry& predicates = {});
+                   const ConditionRegistry& predicates = {}, const ActionRegistry* actions = nullptr);
     /// Allocate a new run-local ID; never reuse an ID even after discard.
     bool start(const std::string& graphId, const QuestBindings& bindings, std::uint64_t& id, std::string& error);
     bool cancel(std::uint64_t id, std::string& error);
@@ -69,6 +73,8 @@ public:
     /// Restore validates all state before publishing; trace is diagnostic only
     /// and is cleared on success. IDs/ticks are exact decimal strings.
     fuhglgraphics::io::Json snapshot() const;
+    /// Action catalogs cannot restore until the receipt ledger and world state
+    /// share a persistence boundary (QE-10).
     bool restore(const fuhglgraphics::io::Json& value, std::string& error);
 
 private:
@@ -79,6 +85,10 @@ private:
     void record(const QuestInstance& instance, const std::string& event, const std::string& port = {});
 
     project::QuestCatalog catalog_;
+    std::set<std::string> actionGraphs_;
+    std::optional<ActionRegistry> actionRegistry_;
+    std::unique_ptr<ActionDispatcher> dispatcher_;
+    bool stepping_ = false;
     std::map<std::pair<std::string, std::string>, ConditionPlan> guards_;
     std::vector<FactAddress> guardDependencies_;
     std::map<std::string, std::string> fingerprints_;

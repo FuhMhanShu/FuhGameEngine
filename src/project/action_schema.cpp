@@ -39,24 +39,42 @@ const ActionDescriptor* ActionSchemas::find(const std::string& id) const noexcep
     return found == descriptors_.end() ? nullptr : &found->second;
 }
 
+bool validateActionStructure(const ActionInvocation& invocation, std::string& error) {
+    if (!actionId(invocation.id) || invocation.version < 1 ||
+        invocation.arguments.size() > ActionSchemas::maxParameters)
+        return detail::fail(error, "Invalid action invocation identity or argument count");
+    std::size_t stringBytes = 0;
+    for (const auto& [name, value] : invocation.arguments) {
+        const auto kind = value.isBool() ? QuestValueKind::Boolean :
+            value.isNumber() ? QuestValueKind::Number : QuestValueKind::String;
+        if (!detail::validId(name) || !value.arr.empty() || !value.obj.empty() ||
+            (!value.isString() && !value.str.empty()) || !validQuestValue(value, kind))
+            return detail::fail(error, "Invalid scalar action argument: " + name);
+        stringBytes += value.str.size();
+        if (stringBytes > ActionSchemas::maxArgumentBytes)
+            return detail::fail(error, "Action string arguments exceed budget");
+    }
+    error.clear();
+    return true;
+}
+
 bool ActionSchemas::validate(const ActionInvocation& invocation, const std::set<std::string>& assetIds,
                              std::string& error) const {
+    return validateDefinition(invocation, &assetIds, error);
+}
+
+bool ActionSchemas::validateDefinition(const ActionInvocation& invocation, const std::set<std::string>* assetIds,
+                                       std::string& error) const {
+    if (!validateActionStructure(invocation, error)) return false;
     const auto* descriptor = find(invocation.id);
     if (!descriptor || descriptor->version != invocation.version)
         return detail::fail(error, "Action capability missing or incompatible version");
     if (invocation.arguments.size() != descriptor->parameters.size())
         return detail::fail(error, "Action argument count differs from schema");
-    std::size_t stringBytes = 0;
     for (const auto& [name, kind] : descriptor->parameters) {
         const auto found = invocation.arguments.find(name);
-        if (found == invocation.arguments.end()) return detail::fail(error, "Missing action argument: " + name);
-        const auto& value = found->second;
-        // A hand-built JSON scalar must not conceal inactive heap-backed values.
-        if (!value.arr.empty() || !value.obj.empty() || (!value.isString() && !value.str.empty()) ||
-            !validQuestValue(value, kind, &assetIds))
-            return detail::fail(error, "Invalid action argument: " + name);
-        stringBytes += value.str.size();
-        if (stringBytes > maxArgumentBytes) return detail::fail(error, "Action string arguments exceed budget");
+        if (found == invocation.arguments.end() || !validQuestValue(found->second, kind, assetIds))
+            return detail::fail(error, "Invalid or missing action argument: " + name);
     }
     error.clear();
     return true;

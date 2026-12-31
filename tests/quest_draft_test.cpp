@@ -55,8 +55,26 @@ int main() {
     };
     CHECK(call("quest_list") && response.size() == 1);
     CHECK(call("quest_node_catalog") && response.size() == project::questNodeDescriptors().size() + 1);
+    bool actionMetadata = false;
+    for (const auto& descriptor : response.arr)
+        if (descriptor.at("kind").str == "action")
+            actionMetadata = descriptor.at("fields").arr[0].at("kind").str == "action-invocation" &&
+                descriptor.at("actions").size() == project::builtinActionCount;
+    CHECK(actionMetadata);
     CHECK(call("quest_open", R"({"asset":"test-quest"})") && !draft.dirty());
     CHECK(call("quest_validate") && response.at("valid").asBool());
+    const auto actionBatch = R"({"operations":[
+        {"op":"node_add","node":{"id":"reward","kind":"action","action":{"id":"engine.legacy.item.give","version":1,"arguments":{"id":"coin","value":2}}}},
+        {"op":"edge_replace","edge":{"id":"next","from":{"node":"start","port":"next"},"to":{"node":"reward","port":"in"}}},
+        {"op":"edge_add","edge":{"id":"applied","from":{"node":"reward","port":"applied"},"to":{"node":"complete","port":"in"}}},
+        {"op":"edge_add","edge":{"id":"rejected","from":{"node":"reward","port":"rejected"},"to":{"node":"complete","port":"in"}}},
+        {"op":"edge_add","edge":{"id":"error","from":{"node":"reward","port":"error"},"to":{"node":"complete","port":"in"}}}]})";
+    CHECK(call("quest_batch", actionBatch) && draft.dirty());
+    CHECK(!call("quest_batch", R"({"operations":[{"op":"node_replace","node":{"id":"reward","kind":"action","action":{"id":"engine.legacy.item.give","version":1,"arguments":{"id":"coin","value":1.5}}}}]})"));
+    CHECK(call("quest_undo") && !draft.dirty());
+    CHECK(call("quest_redo") && draft.dirty());
+    CHECK(call("quest_undo") && !draft.dirty());
+
     CHECK(!call("quest_batch", R"({"operations":[{"op":"node_add","node":{"id":"delay","kind":"wait-ticks","ticks":2}}]})"));
     CHECK(!draft.dirty() && read(path) == original);
     const auto batch = R"({"operations":[
@@ -98,3 +116,4 @@ int main() {
     CHECK(read(path) == saved + "\n");
     return failures ? 1 : 0;
 }
+

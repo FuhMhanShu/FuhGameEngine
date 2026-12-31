@@ -63,7 +63,8 @@ Json descriptorJson(const QuestNodeDescriptor& descriptor) {
     for (const auto& field : descriptor.fields) {
         auto value = objectValue();
         value.obj = {{"id", stringValue(field.id)}, {"kind", stringValue(field.kind == QuestNodeFieldKind::BooleanDeclaration
-                                                                        ? "boolean-declaration" : field.kind == QuestNodeFieldKind::PositiveTicks ? "positive-ticks" : "condition-document")}};
+                                                                        ? "boolean-declaration" : field.kind == QuestNodeFieldKind::PositiveTicks ? "positive-ticks" :
+                                                                          field.kind == QuestNodeFieldKind::ActionInvocation ? "action-invocation" : "condition-document")}};
         fields.arr.push_back(std::move(value));
     }
     entry.obj = {{"kind", stringValue(descriptor.kind)}, {"inputs", std::move(inputs)}, {"outputs", std::move(outputs)}, {"fields", std::move(fields)}};
@@ -228,27 +229,31 @@ bool QuestDraft::call(const fs::path& root, const Manifest& manifest, const Ques
         auto response = arrayValue();
         for (const auto& descriptor : questNodeDescriptors()) {
             auto value = descriptorJson(descriptor);
-            if (descriptor.kind == "guard") {
-                // Data-only schema discovery for the future condition inspector.
-                auto predicates = arrayValue();
-                for (const auto& [id, predicate] : registry.conditionSchemas().descriptors()) {
-                    auto metadata = objectValue(), parameters = objectValue();
-                    for (const auto& [name, type] : predicate.parameters) {
-                        const char* token = nullptr;
-                        switch (type) {
-                        case QuestValueKind::Boolean: token = "boolean"; break;
-                        case QuestValueKind::Integer: token = "integer"; break;
-                        case QuestValueKind::Number: token = "number"; break;
-                        case QuestValueKind::String: token = "string"; break;
-                        case QuestValueKind::AssetId: token = "asset-id"; break;
+            if (descriptor.kind == "guard" || descriptor.kind == "action") {
+                // Data-only capability discovery for condition/action inspectors.
+                auto schemas = arrayValue();
+                const auto appendMetadata = [&](const auto& entries) {
+                    for (const auto& [id, schema] : entries) {
+                        auto metadata = objectValue(), parameters = objectValue();
+                        for (const auto& [name, type] : schema.parameters) {
+                            const char* token = nullptr;
+                            switch (type) {
+                            case QuestValueKind::Boolean: token = "boolean"; break;
+                            case QuestValueKind::Integer: token = "integer"; break;
+                            case QuestValueKind::Number: token = "number"; break;
+                            case QuestValueKind::String: token = "string"; break;
+                            case QuestValueKind::AssetId: token = "asset-id"; break;
+                            }
+                            parameters.obj[name] = stringValue(token);
                         }
-                        parameters.obj[name] = stringValue(token);
+                        metadata.obj = {{"id", stringValue(id)}, {"version", numberValue(schema.version)},
+                                        {"parameters", std::move(parameters)}};
+                        schemas.arr.push_back(std::move(metadata));
                     }
-                    metadata.obj = {{"id", stringValue(id)}, {"version", numberValue(predicate.version)},
-                                    {"parameters", std::move(parameters)}};
-                    predicates.arr.push_back(std::move(metadata));
-                }
-                value.obj["predicates"] = std::move(predicates);
+                };
+                if (descriptor.kind == "guard") appendMetadata(registry.conditionSchemas().descriptors());
+                else appendMetadata(registry.actionSchemas().descriptors());
+                value.obj[descriptor.kind == "guard" ? "predicates" : "actions"] = std::move(schemas);
             }
             response.arr.push_back(std::move(value));
         }

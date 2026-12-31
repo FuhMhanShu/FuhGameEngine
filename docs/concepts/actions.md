@@ -127,8 +127,8 @@ native Prädikatregistrierung akzeptiert der Katalog ausschließlich IDs
 `<module-id>.<action>` mit einem einzigen abschließenden Action-Segment.
 Ein Modul kann weder den eingebauten Namespace noch verschachtelte
 fremde Modul-IDs beanspruchen. Der ausgewählte Katalog ist auf insgesamt
-128 Capabilities begrenzt; zehn Plätze sind für narrative und ab
-B.2a sechs für Legacy-State-Actions reserviert.
+128 Capabilities begrenzt; 22 Plätze sind für narrative, Legacy-State-
+und Host-Request-Actions reserviert.
 
 `NativeModuleCatalog::actionSchemas(manifest, output, error)` liefert
 Daten allein (auch ohne aktive Ebene); `actions(...)` selektiert nur
@@ -209,8 +209,8 @@ Praxis: [Tutorial 48, Abschnitt 4](../tutorials/48-quest-actions.md#4-einen-narr
 
 Die sechs eingebauten State-Capabilities (Version 1) werden aus
 `project::legacyStateActionDescriptors()` in denselben Katalog aufgenommen.
-Die nativen Plätze reduzieren sich entsprechend, so dass nach B.2a
-22 eingebauten Capabilities (einschließlich B.2b) maximal 106 native gegenüberstehen.
+Die nativen Plätze reduzieren sich entsprechend, so dass nach B.2b
+22 eingebauten Capabilities maximal 106 native gegenüberstehen.
 
 | Capability | Pflichtargumente |
 | --- | --- |
@@ -335,3 +335,66 @@ Asset-, Scope-, Anker-, Servo- und Zielvalidierung, Replay, Travel-Konflikte,
 Batch-Budget, fehlende Resolver und Spielende.
 
 [Tutorial 48, Abschnitt 7](../tutorials/48-quest-actions.md#7-host-requests-aus-einer-action).
+
+
+## QE-05C.1 – Action-Knoten im Quest-Graph
+
+Ein `action`-Knoten enthält genau einen `ActionInvocation` (ID, positive
+Capability-Version, benannte skalare Literalargumente). Der portbasierte
+Graph v1 behält seine Formatversion. Alle drei Ausgänge sind erforderlich:
+
+| Ausgang | Bedeutung |
+|---|---|
+| applied | Owner bestätigt Applied, bei Host-Requests nur die Annahme |
+| rejected | Owner bestätigt side-effect-free Rejected |
+| error | Kein Beleg (z. B. Ledger-Budget) oder Indeterminate; keine automatische Wiederholung |
+
+Der kontextfreie Codec prüft Identität, skalare Form, Längen und
+Argumentbudget, keine unbekannten Felder. Projektladen und QuestDraft
+prüfen zusätzlich die exakte ausgewählte Version/Schema, Integer- und
+AssetId-Typen und registrierte Manifest-Assets. Der
+`QuestNodeRegistry` enthält dieselben 22 Engine- und manifestselektierten
+Native-Action-Schemas wie der SDK-Katalog. `quest_node_catalog` veröffentlicht
+für action die Feldart action-invocation und das Array actions (ID, Version,
+Parametertypen). Über den bestehenden atomaren quest_batch kann ein
+vollständiger Knoten samt Kanten bearbeitet und per Undo/Redo zurückgenommen
+werden. Action-Argumente verändern den Fingerprint; ältere Graphen ohne
+Actions behalten ihn. Action ist kein suspending node, daher werden
+ausschließlich unmittelbare Action-Zyklen abgewiesen.
+
+Der SDK-Caller konfiguriert `QuestRuntime::configure(..., &actions)`
+mit der vertrauenswürdigen `ActionRegistry` und dem Asset-ID-Set.
+Die Runtime kopiert die Registry, nicht die referenzierten Owner:
+deren Lebensdauer muss die Runtime überdecken. Alle im Graph benutzten
+Bindings müssen exakt dem ausgewählten Schema entsprechen (auch
+Parametertypen). Ohne Bindings ist Laden möglich, Start eines
+Action-Graphs wird ausdrücklich abgelehnt. Alte Graphen funktionieren
+unverändert.
+
+Im budgetierten Round-Robin-Step wird ein Action-Knoten einmal besucht.
+Der interne, run-lokale Dispatcher verwendet den Schlüssel
+quest.<instance>.<tick>.<step-ordinal> (ASCII, auch bei erneutem Besuch
+eindeutig). Die Runtime ist wegen ihres eigenen Ledgers nicht kopierbar,
+aber bewegbar. Ein neuer Run erzeugt einen neuen Dispatcher; keinerlei
+automatische Wiederholung, auch nicht bei Exceptions im Owner.
+Die 512-Beleggrenze gilt gemeinsam über alle Instanzen. Bei Erschöpfung
+geht der Knoten ohne Owner-Aufruf zum error-Ausgang. Verschiedene
+Action- und Guard-/Objective-Ereignisse unterliegen unverändert dem
+Quest-Step-Budget; ein Action-Knoten ist kein zusätzlicher Wartepunkt.
+Reentrante Runtime-Mutationen während eines Steps werden abgewiesen
+(resetRun bleibt dann wirkungslos).
+
+C.1 erlaubt nur Literale. Parameter-/Local-/Fact-Bindings, Editor-Formular
+und automatische Player-/PlaySession-Integration sind Folgearbeit in C.2/C.3.
+Der Host muss dort die bestehenden Owner und Tick-Grenzen nutzen.
+Restore ist bei Action-Katalogen bis zur gemeinsamen Persistenz von
+World State und Ledger in QE-10 absichtlich nicht möglich. Der Core-Snapshot
+bleibt diagnostisch verfügbar, nicht als Save-Datei.
+
+CTest gameplay_quest_action prüft Roundtrip, Fingerprint, Schema-/Asset-
+Validierung, native Auswahl, echte Inventarkonsequenzen über zwei
+Instanzen, fehlende/mismatched Bindings, Reset, Ausnahme, Loop und
+Ledger-Erschöpfung. QuestDraft-Test prüft die MCP-Metadaten, atomare
+Action-Knoten-Batches sowie Undo/Redo.
+
+[Tutorial 48, Abschnitt 8](../tutorials/48-quest-actions.md#8-eine-action-im-quest-graph-ausführen).

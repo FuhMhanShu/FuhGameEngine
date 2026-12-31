@@ -309,3 +309,20 @@ die Schemas auffindbar, neue Aufrufe werden abgelehnt. Die automatische
 Player-/PlaySession-Einbindung folgt in C.
 [Vertrag](actions.md#qe-05b2b--host-requests) ·
 [Tutorial 48](../tutorials/48-quest-actions.md).
+
+
+### Action-Knoten und SDK-Runtime (QE-05C.1)
+
+`QuestNodeRegistry::actionSchemas()` enthält die ausgewählten
+Capability-Schemas. `quest_node_catalog` liefert diese unter actions.
+`QuestRuntime::configure(catalog, error, assetIds, registry, predicates, &actions)`
+kopiert die vertrauenswürdige ActionRegistry und prüft alle referenzierten
+Capabilities auf exakte Metadatenübereinstimmung. Referenzierte Owner
+müssen die Runtime überleben. Ein eigener Dispatcher pro Run liefert
+Applied/Rejected/Indeterminate; der Graph folgt applied/rejected/error.
+Start eines Action-Graphs ohne ausführbare Bindings und Restore eines
+Action-Katalogs sind explizit gesperrt. Runtime ist bewegbar, aber nicht
+kopierbar. Der automatische Fixed-Tick-Pfad in Player und PlaySession
+folgt in C.2.
+[Vertrag](actions.md#qe-05c1--action-knoten-im-quest-graph) ·
+[Tutorial 48](../tutorials/48-quest-actions.md).
