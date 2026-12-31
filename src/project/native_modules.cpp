@@ -241,6 +241,8 @@ bool NativeModuleCatalog::questNodes(const Manifest& manifest, QuestNodeRegistry
         // predicate schemas through the same loader/editor registry.
         for (const auto& predicate : module->second.conditionPredicates)
             if (!candidate.addPredicate(predicate.descriptor, error)) return false;
+        for (const auto& action : module->second.actions)
+            if (!candidate.addAction(action.descriptor, error)) return false;
     }
     output = std::move(candidate);
     return true;

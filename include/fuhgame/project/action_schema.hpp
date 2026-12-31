@@ -38,6 +38,10 @@ struct ActionInvocation {
     ActionArguments arguments;
 };
 
+/// Validate only the bounded scalar invocation shape, without a selected
+/// capability or asset catalog. Used by the portable quest graph codec.
+bool validateActionStructure(const ActionInvocation& invocation, std::string& error);
+
 class ActionSchemas {
 public:
     static constexpr std::size_t maxDescriptors = 128, maxParameters = 16, maxArgumentBytes = 8192;
@@ -53,6 +57,10 @@ public:
     /// even if the set is empty; it is not equivalent to unrestricted access.
     bool validate(const ActionInvocation& invocation, const std::set<std::string>& assetIds,
                   std::string& error) const;
+
+    /// Authoring validation: nullptr defers asset existence to project load.
+    bool validateDefinition(const ActionInvocation& invocation, const std::set<std::string>* assetIds,
+                            std::string& error) const;
 
 private:
     std::map<std::string, ActionDescriptor> descriptors_;

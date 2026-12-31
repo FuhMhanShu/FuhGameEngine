@@ -48,7 +48,7 @@ Ziffern, Punkt, Unterstrich, Bindestrich; nicht "."/".."). Knoten/Kanten
 besitzen jeweils eindeutige IDs; Parameter und lokale Variablen teilen
 einen Namensraum. Keine Referenz über Array-Indizes oder Dateipfade.
 
-Die Descriptor-API liefert acht eingebaute Knotentypen und Feldmetadaten:
+Die Descriptor-API liefert neun eingebaute Knotentypen und Feldmetadaten:
 
 | Kind | Eingänge | Ausgänge |
 | --- | --- | --- |
@@ -60,6 +60,7 @@ Die Descriptor-API liefert acht eingebaute Knotentypen und Feldmetadaten:
 | wait-ticks | in (Control) | next (Control) |
 | objective | in (Control) | success / failure (Control) |
 | guard | in (Control) | true / false / error (Control) |
+| action | in (Control) | applied / rejected / error (Control) |
 
 Genau ein Start, Pflichtanschlüsse, nur eine Kante je Ausgang; jede Kante
 muss gültige Knoten und typkompatible Pins verbinden. Alle Knoten sind
@@ -417,3 +418,20 @@ die einzigen Schreibwege. Siehe [Bedingungen](conditions.md#qe-04c31--visueller-
 für Bedienung und Faktadress-Syntax.
 
 Die praktische Schritt-für-Schritt-Bedienung erklärt [Tutorial 47](../tutorials/47-quest-bedingungen.md).
+
+
+## Action-Knoten (QE-05C.1)
+
+Ein Action-Knoten referenziert eine versionierte Capability aus dem
+selektierten Modul-/Engine-Katalog, ohne ausführbaren Code in den Daten.
+Beispiel: `{"id":"reward","kind":"action","action":{"id":"engine.legacy.item.give","version":1,"arguments":{"id":"coin","value":2}}}`.
+Alle drei Ausgänge sind erforderlich. Der Knoten ist unmittelbar und
+zählt daher nicht als Wartepunkt für die Zyklusprüfung. Feld und
+Argumente gehen in einen separaten Fingerprint-Abschnitt ein;
+Action-freie Altdefinitionen ändern ihren Fingerprint nicht.
+
+Der SDK-Interpreter ruft einen gebundenen Command einmal pro Besuch auf
+und folgt dem jeweiligen Ausgang. Ohne Bindings lässt sich die Definition
+laden und bearbeiten, aber nicht starten. Bis zur integrierten
+Action-/World-Snapshot-Abnahme wird Restore bei Action-Katalogen abgelehnt.
+Weiteres: [Action-Vertrag](actions.md#qe-05c1--action-knoten-im-quest-graph).

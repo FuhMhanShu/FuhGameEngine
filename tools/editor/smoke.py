@@ -56,9 +56,9 @@ assert not replies[5]["result"]["isError"]
 quest_nodes = json.loads(replies[5]["result"]["content"][0]["text"])
 # QE-04C.1 adds a typed condition guard to the public MCP node catalog.
 # Verify the full contract, not just its name, so missing ports cannot pass.
-assert len(quest_nodes) == 8
+assert len(quest_nodes) == 9
 assert {node["kind"] for node in quest_nodes} == {
-    "start", "complete", "fail", "cancel", "branch", "wait-ticks", "objective", "guard"
+    "start", "complete", "fail", "cancel", "branch", "wait-ticks", "objective", "guard", "action"
 }
 guard = next(node for node in quest_nodes if node["kind"] == "guard")
 assert guard["inputs"] == [{"id": "in", "kind": "control", "required": True}]
@@ -67,6 +67,19 @@ assert guard["outputs"] == [
     for port in ("true", "false", "error")
 ]
 assert guard["fields"] == [{"id": "condition", "kind": "condition-document"}]
+action = next(node for node in quest_nodes if node["kind"] == "action")
+assert action["inputs"] == [{"id": "in", "kind": "control", "required": True}]
+assert action["outputs"] == [
+    {"id": port, "kind": "control", "required": True}
+    for port in ("applied", "rejected", "error")
+]
+assert action["fields"] == [{"id": "action", "kind": "action-invocation"}]
+actions = {schema["id"]: schema for schema in action["actions"]}
+assert len(actions) == 22
+assert actions["engine.legacy.item.give"] == {
+    "id": "engine.legacy.item.give", "version": 1,
+    "parameters": {"id": "string", "value": "integer"}
+}
 assert level.read_bytes() == before
 print("MCP stdio: initialize, discovery, transform, inspection and no implicit save passed")
 

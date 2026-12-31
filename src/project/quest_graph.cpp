@@ -136,7 +136,8 @@ const std::vector<QuestNodeDescriptor>& questNodeDescriptors() {
         {"branch", {{"in"}}, {{"true"}, {"false"}}, {{"variable", QuestNodeFieldKind::BooleanDeclaration}}},
         {"wait-ticks", {{"in"}}, {{"next"}}, {{"ticks", QuestNodeFieldKind::PositiveTicks}}},
         {"objective", {{"in"}}, {{"success"}, {"failure"}}, {}},
-        {"guard", {{"in"}}, {{"true"}, {"false"}, {"error"}}, {{"condition", QuestNodeFieldKind::ConditionDocument}}}
+        {"guard", {{"in"}}, {{"true"}, {"false"}, {"error"}}, {{"condition", QuestNodeFieldKind::ConditionDocument}}},
+        {"action", {{"in"}}, {{"applied"}, {"rejected"}, {"error"}}, {{"action", QuestNodeFieldKind::ActionInvocation}}}
     };
     return descriptors;
 }
@@ -146,6 +147,14 @@ const QuestNodeDescriptor* questNodeDescriptor(std::string_view kind) {
     const auto found = std::find_if(descriptors.begin(), descriptors.end(),
         [&](const auto& descriptor) { return descriptor.kind == kind; });
     return found == descriptors.end() ? nullptr : &*found;
+}
+
+QuestNodeRegistry::QuestNodeRegistry() {
+    // All engine descriptors share the action catalog used by the SDK binder.
+    std::string error;
+    for (const auto& descriptor : narrativeActionDescriptors()) actionSchemas_.add(descriptor.action, error);
+    for (const auto& descriptor : legacyStateActionDescriptors()) actionSchemas_.add(descriptor.action, error);
+    for (const auto& descriptor : hostRequestActionDescriptors()) actionSchemas_.add(descriptor.action, error);
 }
 
 bool QuestNodeRegistry::add(QuestExtensionDescriptor descriptor, std::string& error) {
@@ -174,6 +183,8 @@ bool validateQuestExtensions(const QuestGraph& graph, const QuestNodeRegistry& r
             if (!decodeConditionValue(*node.condition, document, error, registry.conditionSchemas(), assetIds))
                 return fail(error, "Quest guard " + node.id + ": " + error);
         }
+        if (node.action && !registry.actionSchemas().validateDefinition(*node.action, assetIds, error))
+            return fail(error, "Quest action " + node.id + ": " + error);
         if (!node.extension) continue;
         const auto* descriptor = registry.find(node.extension->id);
         if (!descriptor || descriptor->version != node.extension->version || descriptor->kind != node.kind)
@@ -218,6 +229,10 @@ bool validateQuestGraph(const QuestGraph& graph, std::string& error, const std::
             if (!node.condition) return fail(error, "Quest guard requires a condition: " + node.id);
             if (!decodeConditionStructure(*node.condition, document, error, assetIds)) return false;
         } else if (node.condition) return fail(error, "Unexpected quest condition field: " + node.id);
+        if (node.kind == "action") {
+            if (!node.action) return fail(error, "Quest action requires an invocation: " + node.id);
+            if (!validateActionStructure(*node.action, error)) return false;
+        } else if (node.action) return fail(error, "Unexpected quest action field: " + node.id);
         if (descriptor->outputs.empty()) terminal = true;
         if (node.kind == "start") {
             if (!entry.empty()) return fail(error, "Quest has more than one start node: " + node.id);
@@ -346,6 +361,17 @@ bool decodeQuestGraph(const std::string& text, QuestGraph& output, std::string& 
             if (!exactFields(coreFields, {"id", "kind", "condition"}))
                 return fail(error, "Invalid quest guard fields: " + parsed.id);
             parsed.condition = node.at("condition");
+        } else if (parsed.kind == "action") {
+            const auto& action = node.at("action");
+            const auto& version = action.at("version");
+            if (!exactFields(coreFields, {"id", "kind", "action"}) ||
+                !exactFields(action, {"id", "version", "arguments"}) || !action.at("id").isString() ||
+                !version.isNumber() || !std::isfinite(version.number) || version.number < 1 ||
+                version.number > 2147483647.0 || std::trunc(version.number) != version.number ||
+                !action.at("arguments").isObject())
+                return fail(error, "Invalid quest action fields: " + parsed.id);
+            parsed.action = ActionInvocation{action.at("id").str, static_cast<int>(version.number),
+                                             action.at("arguments").obj};
         } else if (!exactFields(coreFields, {"id", "kind"})) return fail(error, "Unknown quest node fields: " + parsed.id);
         candidate.nodes.push_back(std::move(parsed));
     }
@@ -377,6 +403,13 @@ bool encodeQuestGraph(const QuestGraph& graph, std::string& output, std::string&
         if (node.kind == "branch") item.obj["variable"] = stringValue(node.variable);
         if (node.kind == "wait-ticks") item.obj["ticks"] = numberValue(node.ticks);
         if (node.condition) item.obj["condition"] = *node.condition;
+        if (node.action) {
+            Json action = objectValue(), arguments = objectValue();
+            arguments.obj = node.action->arguments;
+            action.obj = {{"id", stringValue(node.action->id)}, {"version", numberValue(node.action->version)},
+                          {"arguments", std::move(arguments)}};
+            item.obj["action"] = std::move(action);
+        }
         if (node.extension) {
             Json extension = objectValue();
             extension.obj["id"] = stringValue(node.extension->id);
@@ -473,6 +506,16 @@ bool questGraphFingerprint(const QuestGraph& graph, std::string& output, std::st
         string("quest-guard.v1"); integer(static_cast<std::uint64_t>(guardCount));
         for (const auto& [id, node] : nodes) if (node->condition) {
             string(id); hashValue(hashValue, *node->condition);
+        }
+    }
+    const auto actionCount = std::count_if(graph.nodes.begin(), graph.nodes.end(),
+        [](const auto& node) { return node.action.has_value(); });
+    if (actionCount) {
+        string("quest-action.v1"); integer(static_cast<std::uint64_t>(actionCount));
+        for (const auto& [id, node] : nodes) if (node->action) {
+            string(id); string(node->action->id); integer(node->action->version);
+            integer(node->action->arguments.size());
+            for (const auto& [name, value] : node->action->arguments) { string(name); scalar(value); }
         }
     }
     std::string result(16, '0');

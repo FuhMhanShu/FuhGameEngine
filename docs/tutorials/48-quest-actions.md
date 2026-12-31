@@ -4,10 +4,10 @@ In [Tutorial 47](47-quest-bedingungen.md) hast du festgelegt, **wann**
 eine Quest einen Weg nimmt. Hier lernst du den ersten SDK-Baustein,
 mit dem ein Spiel eine Konsequenz sicher ausführen kann.
 
-**Stand QE-05A/B.1/B.2a:** Dieses Tutorial richtet sich an C++-Entwickler.
-Noch gibt es keinen Action-Knoten im Quest-Editor. Du probierst
-die Schnittstelle direkt im SDK aus, ohne den Player oder
-Projektdateien zu verändern.
+**Stand QE-05C.1:** Dieses Tutorial richtet sich an C++-Entwickler.
+Abschnitt 8 verwendet den neuen Action-Knoten im SDK-QuestRuntime.
+Die grafische Action-Konfiguration und automatische Player-Ausführung
+folgen in C.2/C.3.
 
 ## 1. Den Nachweis ausführen
 
@@ -307,3 +307,75 @@ Anker, für Servo die aktuell nutzbaren Gelenkgrenzen. Die
 zeigt alle Pflichtargumente. Applied ist keine Bestätigung der Wiedergabe
 oder des abgeschlossenen Levelwechsels. Die automatische Quest-Ausführung
 in Player und PlaySession folgt in C.
+
+
+## 8. Eine Action im Quest-Graph ausführen
+
+Dieses vollständige Beispiel verbindet die vorhandene Inventar-Action
+mit einem Quest-Graph. Der Graph entscheidet anhand des Resultats, ob die
+Quest abgeschlossen, fehlgeschlagen oder abgebrochen wird.
+
+```cpp
+#include <fuhgame/runtime/quest_runtime.hpp>
+#include <fuhgame/runtime/action_native_adapter.hpp>
+#include <iostream>
+
+int main() {
+    using namespace fuhgame;
+    using namespace fuhgame::project;
+    using namespace fuhgame::runtime;
+    std::string error;
+    QuestGraph graph;
+    if (!decodeQuestGraph(R"({
+        "formatVersion":1,"id":"reward","revision":1,
+        "nodes":[
+          {"id":"start","kind":"start"},
+          {"id":"gift","kind":"action","action":{
+            "id":"engine.legacy.item.give","version":1,
+            "arguments":{"id":"coin","value":2}
+          }},
+          {"id":"done","kind":"complete"},
+          {"id":"denied","kind":"fail"},
+          {"id":"unknown","kind":"cancel"}
+        ],
+        "edges":[
+          {"id":"next","from":{"node":"start","port":"next"},"to":{"node":"gift","port":"in"}},
+          {"id":"yes","from":{"node":"gift","port":"applied"},"to":{"node":"done","port":"in"}},
+          {"id":"no","from":{"node":"gift","port":"rejected"},"to":{"node":"denied","port":"in"}},
+          {"id":"err","from":{"node":"gift","port":"error"},"to":{"node":"unknown","port":"in"}}
+        ]
+    })", graph, error)) return 1;
+    GameDefinition game;
+    game.items = {{"coin", "", 0, 3, false, false}};
+    GameLogic logic;
+    logic.build({}, &game);
+    NarrativeFacts facts;
+    ActionRegistry actions;
+    if (!buildActionRegistry(NativeModuleCatalog{}, Manifest{}, facts, {},
+                             actions, error,
+                             [&] { return ActiveLegacyLogicContext{&logic, "town"}; }))
+        return 1;
+    QuestRuntime runtime;
+    if (!runtime.configure({{graph.id, graph}}, error, std::set<std::string>{},
+                           QuestNodeRegistry{}, {}, &actions))
+        return 1;
+    std::uint64_t id = 0;
+    if (!runtime.start(graph.id, {}, id, error) ||
+        !runtime.step({}, error)) return 1;
+    std::cout << logic.itemCount("coin") << '\n'; // 2
+    if (runtime.find(id)->status != QuestStatus::Completed) return 1;
+}
+```
+
+Ändere die Anzahl auf 4: Die Quest endet über rejected in fail,
+das Inventar bleibt bei 0. Entferne einen der drei Ausgänge: Der
+Graph-Validator weist die Definition ab. Eine falsche Capability-Version
+wird bei configure/Projektladen abgewiesen. Über die bestehende
+MCP-Funktion quest_node_catalog findest du die Action-Schemas;
+quest_batch akzeptiert einen vollständigen Action-Knoten mit seinen
+drei Kanten. C.1 unterstützt Literale und den SDK-Interpreter, nicht
+automatischen Player-Play oder Snapshot-Restore. C.2/C.3 folgen.
+
+```sh
+ctest --output-on-failure -R "^gameplay_quest_action$"
+```

@@ -674,3 +674,24 @@ Patentrecherche oder kommerzielle Freigabe.
   Persistenz QE-10, Referenzspiel-/Browser-Abnahme und Plattform-CI offen.
 - Routine-Command-Adapter, keine neuen externen Abhängigkeiten oder Assets.
 - [Konzept](concepts/actions.md), [Tutorial 48](tutorials/48-quest-actions.md).
+
+
+### QE-05C.1 – Action-Knoten und SDK-Interpreter
+
+- Graph-v1-Kind action, drei Pflichtausgänge, Literal-Invocation, strikte
+  Struktur-/Manifest-/Schema-Prüfung, separater Fingerprint-Abschnitt;
+  Action-only-Zyklen bleiben ungültig.
+- Gemeinsamer Engine-/Native-Schema-Katalog, MCP quest_node_catalog
+  und bestehender validierter quest_batch/Undo/Redo.
+- Optionale SDK-ActionRegistry-Bindung, Run-Dispatcher mit eindeutiger
+  Instanz/Tick/Step-Belegidentität, Reentranzschutz, Outcome-Routing,
+  begrenztes bestehendes Receipt- und Step-Budget.
+- CTest gameplay_quest_action plus project_quest_graph und QuestDraft-
+  Regression: echte Inventory-Owner, mehrfache Instanzen, Version/Assets,
+  Scope des ausgewählten Moduls, Reset, Exception, Schleife/Budget.
+- Keine automatische Player-/PlaySession-Ausführung (C.2), keine
+  visuellen Action-Formulare oder dynamischen Bindings (C.3),
+  Save-/Ledger-Restore gesperrt bis QE-10; Referenzspiel/Browser offen.
+- Routine-Interpreter-/Command-Integration mit vorhandenen Verfahren,
+  ohne neue Abhängigkeiten oder Assets; Plattform-CI ausstehend.
+- [Konzept](concepts/actions.md), [Tutorial 48](tutorials/48-quest-actions.md).
