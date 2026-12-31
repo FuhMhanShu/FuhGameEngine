@@ -344,6 +344,58 @@ int main() {
         CHECK(sprites.draw(camera,aspect,&spriteEffects)==1 && readColor()==ribbonFrame);
         spriteEffects.clear();
 
+        // Deferred decal resource adapter is opt-in. The same imported
+        // image is resident only once across particle/ribbon/decal windows.
+        auto decalRecipe = ribbonRecipe;
+        decalRecipe.layers[0].kind = EffectLayerKind::Decal;
+        decalRecipe.layers[0].ribbon.reset();
+        decalRecipe.layers[0].assetId = "sprite";
+        CHECK(spriteEffects.registerRecipe("decal",decalRecipe,error,transparent));
+        CHECK(spriteEffects.start("decal",{0,1,0},first,error));
+        CHECK(sprites.decalDraws(spriteEffects).empty() && sprites.spriteTextureCount()==0);
+        sprites.setDecalPresentationEnabled(true);
+        CHECK(spriteEffects.advance(0.0));
+        CHECK(sprites.decalDraws(spriteEffects).empty()); // no retry of old window
+        CHECK(spriteEffects.stop(first));
+        CHECK(spriteEffects.start("decal",{0,1,0},first,error));
+        auto decals = sprites.decalDraws(spriteEffects);
+        CHECK(decals.size()==1 && sprites.spriteTextureCount()==1 && sprites.spriteTextureBytes()==4);
+        // Reinstall the shared catalog; the earlier plain beam must not bind.
+        CHECK(spriteEffects.registerRecipe("beam",texturedBeam,error,transparent));
+        CHECK(spriteEffects.start("beam",{0,1,0},second,error));
+        const auto decalPaths = gatherEffectRibbons(spriteEffects);
+        decals = sprites.decalDraws(spriteEffects);
+        CHECK(decalPaths.size()==1 && decals.size()==1);
+        if (decalPaths.size()==1 && decals.size()==1)
+            CHECK(decals[0].albedoTexture && decals[0].albedoTexture==sprites.ribbonDraw(decalPaths[0]).texture);
+        CHECK(sprites.spriteTextureCount()==1);
+        CHECK(spriteEffects.stop(first) && sprites.decalDraws(spriteEffects).empty() && sprites.spriteTextureCount()==1);
+        CHECK(spriteEffects.stop(second) && sprites.spriteTextureCount()==0);
+        CHECK(spriteEffects.start("decal",{0,1,0},first,error));
+        CHECK(sprites.decalDraws(spriteEffects).size()==1);
+        sprites.setDecalPresentationEnabled(false);
+        CHECK(sprites.decalDraws(spriteEffects).empty() && sprites.spriteTextureCount()==0);
+        CHECK(spriteEffects.stop(first));
+        sprites.setDecalPresentationEnabled(true);
+        CHECK(spriteEffects.registerRecipe("decal",decalRecipe,error));
+        CHECK(spriteEffects.start("decal",{0,1,0},first,error));
+        CHECK(sprites.decalDraws(spriteEffects).empty() && sprites.spriteTextureCount()==0);
+        spriteEffects.clear();
+        // Window cap is independent of the number of unique cached images.
+        CHECK(spriteEffects.registerRecipe("decal",decalRecipe,error,transparent));
+        std::vector<EffectHandle> decalHandles;
+        for (int index=0;index<fuhglgraphics::render::kMaxDecals+1;++index) {
+            EffectHandle handle;
+            CHECK(spriteEffects.start("decal",{0,1,0},handle,error));
+            decalHandles.push_back(handle);
+        }
+        CHECK(sprites.decalDraws(spriteEffects).size()==fuhglgraphics::render::kMaxDecals);
+        CHECK(sprites.spriteTextureCount()==1);
+        CHECK(spriteEffects.stop(decalHandles.front()));
+        CHECK(sprites.decalDraws(spriteEffects).size()==fuhglgraphics::render::kMaxDecals-1);
+        spriteEffects.clear();
+        CHECK(sprites.spriteTextureCount()==0);
+
         // Same ID but a distinct immutable catalog must not reuse stale pixels.
         auto opaqueSprite=makeAssets(1,255);
         CHECK(spriteEffects.registerRecipe("sprite",spriteRecipe,error,opaqueSprite));
@@ -376,9 +428,18 @@ int main() {
         CHECK(spriteEffects.start("beam-budget",{0,1,0},first,error));
         auto budgetPaths = gatherEffectRibbons(spriteEffects);
         CHECK(budgetPaths.size()==1 && !sprites.ribbonDraw(budgetPaths[0]).texture);
+        CHECK(spriteEffects.registerRecipe("decal-budget",decalRecipe,error,makeAssets(1,255)));
+        EffectHandle budgetDecal;
+        CHECK(spriteEffects.start("decal-budget",{0,1,0},budgetDecal,error));
+        CHECK(sprites.decalDraws(spriteEffects).empty());
         CHECK(spriteEffects.stopByAsset("sprite-0")==1);
         CHECK(spriteEffects.advance(0.0));
         CHECK(budgetPaths.size()==1 && !sprites.ribbonDraw(budgetPaths[0]).texture);
+        CHECK(sprites.decalDraws(spriteEffects).empty()); // failed window never retries
+        CHECK(spriteEffects.stop(budgetDecal));
+        CHECK(spriteEffects.start("decal-budget",{0,1,0},budgetDecal,error));
+        CHECK(sprites.decalDraws(spriteEffects).size()==1);
+        CHECK(spriteEffects.stop(budgetDecal));
         CHECK(spriteEffects.stop(first));
         CHECK(spriteEffects.start("beam-budget",{0,1,0},first,error));
         budgetPaths = gatherEffectRibbons(spriteEffects);

@@ -392,6 +392,10 @@ höchstens 16 gültige Boxen je Frame mit geteilter, unveränderlicher
 Textur-Lease bereit. Ohne Cache-Textur, bei Deckkraft null oder außerhalb
 der Weltgrenze wird keine Box erzeugt.
 
-Das ist die GL-freie Vorstufe: Noch wird kein sichtbares Decal gezeichnet.
-Der bestehende High-/Deferred-Pass wird im nächsten Inkrement verbunden.
+Der opt-in-Kontextadapter kann die Boxen jetzt mit echten GPU-Texturen
+aus demselben 16-Bilder-/32-MiB-Cache wie Partikel und Ribbons verbinden.
+Fehlende oder überzählige Texturen ergeben keine Marke; beim nächsten
+Schichtfenster kann die Textur neu ausgeliehen werden.
+Der bestehende High-/Deferred-Pass wird separat verbunden, daher ist
+dieser Ressourcen-Schritt noch ohne sichtbare Änderung.
 Die Standard-/Forward-Darstellung und Spielphysik ändern sich nicht.
