@@ -67,4 +67,4 @@
 
 **Zurück zur Übersicht:** [Alle Tutorials](../README.md)
 
-- **Mesh-Material-Snapshot:** schreibgeschützte CPU-Kopie der geprüften glTF-Materialfaktoren, Bilddaten und Primitivzuordnung aus dem Importcache; die opaken Faktoren werden über bestehende Material-Presets sichtbar, opake Base-Color-Bilder werden über das vorhandene Material-Preset mit eigenem begrenztem GPU-Budget gebunden; weitere Bilder bleiben vorerst ungenutzt.
+- **Mesh-Material-Snapshot:** schreibgeschützte CPU-Kopie der geprüften glTF-Materialfaktoren, Bilddaten und Primitivzuordnung aus dem Importcache; die opaken Faktoren werden über bestehende Material-Presets sichtbar, opake Base-Color-Bilder und Normalmaps (Standardstärke 1) werden über das vorhandene Material-Preset mit gemeinsamem begrenztem GPU-Budget gebunden; weitere Bilder bleiben vorerst ungenutzt.

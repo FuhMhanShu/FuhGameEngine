@@ -733,3 +733,25 @@ pro Residency. Beim letzten aktiven Verweis wird beim nächsten
 und Geometrie unverändert. Keine zusätzlichen Shader oder Renderpässe;
 Normal-, Occlusion-, Emissiv- und Metall/Rauheit-Bilder, Alpha-Modi
 sowie Mipmaps bleiben offen. Gameplay und Asset-Dateien bleiben unverändert.
+
+
+### Opake Mesh-Normalmaps (VFX-C.6.6e)
+
+Der gleiche Adapter verwendet `Material::normalMap` aus dem vorhandenen
+Material-Preset. Nur Normalmaps eines gültigen opaken Primitives mit
+glTF-Normalstärke 1 sind angebunden, weil die aktuelle Material-API
+keine Stärke anbietet. Bei fehlenden, degenerierten oder extremen UVs
+bleibt die Karte ebenfalls aus; die UV-Prüfung erfolgt einmal pro Residency.
+High/Deferred wertet die Karte aus; ForwardLook
+nutzt sie bei aktiviertem Relief. Der einfache Forward-Pfad bleibt bei
+der bisherigen Darstellung. Es gibt keine zusätzlichen Shader.
+
+Base-Color und Normalmaps teilen sich dasselbe kontextgebundene Budget
+(32 RGBA8-Bilder/8 MiB): identische gepackte Bildindizes teilen den Upload,
+Base-Color hat innerhalb eines Assets Vorrang. Pro Bild und Residency
+gibt es höchstens einen Upload-Versuch, auch bei Fehler oder Budgetgrenze.
+Fehlende, unzulässige oder nicht unterstützte Karten lassen Geometrie und
+andere Materialfaktoren unverändert. Keine Änderung an Gameplay, Mesh-
+Topologie oder Asset-Dateien. Routineadapter des vorhandenen GPU-Material-
+Pfads, kein neues Renderverfahren. Occlusion-, Emissiv- und Metall/Rauheit-
+Bilder sowie weitere Alpha-Modi bleiben offen.

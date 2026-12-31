@@ -347,3 +347,35 @@ High-Renderer ohne Standard-Rückfall.
 ![Importiertes Base-Color-Bild im Standard-Player](../images/tutorial/vfx-mesh-texture-standard.png)
 
 ![Importiertes Base-Color-Bild im High-Player](../images/tutorial/vfx-mesh-texture-high.png)
+
+
+## Normalmaps opaker Meshes (C.6.6e)
+
+Importiere ein glTF-/GLB-Mesh mit eingebettetem Normalbild und UVs wie oben
+und starte die Vorschau oder den Player mit `--effect-cache`.
+Die Normalmap beeinflusst die Beleuchtung, nicht die Geometrie oder
+Kollision. Der vorhandene High-/Deferred-Renderer und ForwardLook mit
+aktiviertem Relief können sie verwenden; ohne diese Fähigkeit bleibt das
+Mesh wie zuvor sichtbar. Verwende die glTF-Standardstärke 1: andere Stärken
+werden bis zur passenden Material-API nicht gebunden. Dreiecke brauchen
+gültige, nicht degenerierte UV-Koordinaten; sonst bleibt die Karte aus.
+
+Base-Color-Bilder und Normalmaps teilen sich dieselbe Grenze von 32 Bildern
+und 8 MiB RGBA8. Das gleiche gepackte Bild wird nur einmal hochgeladen.
+Bei fehlender oder fehlerhafter Karte bleibt die ursprüngliche Darstellung
+mit den übrigen Materialfaktoren erhalten. Kein Schreiben an Projekt oder Cache.
+
+Die folgenden Originalaufnahmen stammen aus dem
+[PR-Testlauf 52898374563](https://github.com/FuhMhanShu/FuhGameEngine/actions/runs/52898374563)
+zu [PR #272](https://github.com/FuhMhanShu/FuhGameEngine/pull/272).
+Das Testmesh nutzt eine eingebettete 2 × 2 Pixel große Normalmap mit Stärke 1.
+Alle vier Aufnahmen (Editor-Vorschau, Play, Standard und High) wurden
+pixelgleich zu ihren jeweiligen PPM-Framebuffern geprüft. Vorschau und
+Editor-Play sind in dieser Konfiguration pixelgleich zur Darstellung mit
+Materialfaktoren allein; Standard und High zeigen eine geänderte Beleuchtung.
+Der Smoke prüft außerdem die Sichtbarkeit gegenüber deaktiviertem Cache,
+unveränderte Projektdateien und den High-Renderer ohne Standard-Rückfall.
+
+![Importierte Normalmap im Standard-Player](../images/tutorial/vfx-mesh-normal-standard.png)
+
+![Importierte Normalmap im High-Player](../images/tutorial/vfx-mesh-normal-high.png)

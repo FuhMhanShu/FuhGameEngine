@@ -1251,6 +1251,32 @@ for factors, image, disabled in ((material_preview, textured_preview, mesh_quiet
 assert [path.read_bytes() for path in textured_files] == textured_before
 print("VFX imported mesh base-color textures: preview, Play, Standard, High and file isolation passed")
 
+# C.6.6e: actual imported normal map (unit strength); the existing High
+# G-buffer consumes it. Forward only uses normals with its relief look.
+normal_vfx = destination / "vfx-mesh-normal-demo"
+if normal_vfx.exists():
+    shutil.rmtree(normal_vfx)
+subprocess.run([str(editor.parent / "effect_assets_test"), "--prepare-mesh-normal-demo",
+                str(vfx_project), str(normal_vfx)], check=True, timeout=60)
+normal_files = [normal_vfx / path for path in ("project.json", "levels/workshop.json",
+                "effects/embers.vfx.json", "effects/triangle.gltf", "cache/assetdb.json")]
+normal_before = [path.read_bytes() for path in normal_files]
+assert normal_before[:3] == material_before[:3]
+normal_preview = capture("vfx-mesh-normal-preview", mesh_preview, ["--effect-cache", *phase_page],
+                         folder=normal_vfx, size=(1120,1000), minimum_shades=8)
+normal_play = capture("vfx-mesh-normal-play", mesh_start, ["--effect-cache"], folder=normal_vfx)
+normal_standard, _ = capture_player("vfx-mesh-normal-standard", ["--effect-cache",*mesh_settings], normal_vfx)
+normal_high, normal_high_log = capture_player("vfx-mesh-normal-high", ["--effect-cache",*mesh_high_settings], normal_vfx)
+assert "High quality not available" not in normal_high_log
+assert len(normal_high) == len(material_high)
+assert sum(a != b for a,b in zip(normal_high,material_high)) > 300, "Mesh normal map not visible in High"
+for mapped, disabled in ((normal_preview,mesh_quiet),(normal_play,mesh_play_off),
+                          (normal_standard,mesh_player_off),(normal_high,mesh_high_off)):
+    assert len(mapped) == len(disabled)
+    assert sum(a != b for a,b in zip(mapped,disabled)) > 300, "Normal-mapped mesh disappeared"
+assert [path.read_bytes() for path in normal_files] == normal_before
+print("VFX imported mesh normal map: preview, Play, Standard, High and file isolation passed")
+
 initial = capture("m3-editor-shell", [])
 edited = capture("m3-editor-ai", ['level_select {"id":"platform"}',
                                "level_set_transform " + json.dumps(transform, separators=(",", ":"))])
