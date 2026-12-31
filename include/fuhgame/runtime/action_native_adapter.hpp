@@ -7,6 +7,7 @@
 #include <fuhgame/project/native_modules.hpp>
 #include <fuhgame/runtime/action.hpp>
 #include <fuhgame/runtime/action_legacy_adapter.hpp>
+#include <fuhgame/runtime/action_host_adapter.hpp>
 #include <fuhgame/runtime/narrative_facts.hpp>
 
 namespace fuhgame::runtime {
@@ -31,6 +32,6 @@ bool addNarrativeActions(ActionRegistry& registry, NarrativeFacts& owner, std::s
 bool buildActionRegistry(const project::NativeModuleCatalog& modules, const project::Manifest& manifest,
                          NarrativeFacts& owner, const ActiveActionRegistry& activeRegistry,
                          ActionRegistry& output, std::string& error,
-                         const ActiveLegacyLogic& activeLogic = {});
+                         const ActiveLegacyLogic& activeLogic = {}, const ActiveHostRequests& activeHost = {});
 
 } // namespace fuhgame::runtime

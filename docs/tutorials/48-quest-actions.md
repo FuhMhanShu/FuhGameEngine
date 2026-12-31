@@ -239,9 +239,71 @@ verlassenes Level adressierte neue Action wird abgelehnt.
 Die Capabilities und ihre Parameter stehen im
 [Action-Vertrag](../concepts/actions.md#qe-05b2a--aktionen-auf-bestehendem-gamelogicgamestate).
 
-Host-Requests und direkte Quest-Graph-/Editor-Ausführung folgen
-in B.2b/C. Die Save-Datei-Integration bleibt QE-10.
+Host-Requests werden im nächsten Abschnitt gezeigt; direkte
+Quest-Graph-/Editor-Ausführung folgt in C. Die Save-Datei-Integration bleibt QE-10.
 
 [Technischer Vertrag](../concepts/actions.md) ·
 [Schnittstellen für Spiele](../concepts/spiel-schnittstellen.md) ·
 [Tutorial-Übersicht](../README.md)
+
+
+## 7. Host-Requests aus einer Action
+
+In einem eigenen SDK-Host kannst du einen Levelwechsel ohne direktes Laden
+oder Manipulieren des Players anfordern. Setze den Kontext nur zwischen
+dem regulären Logic-Step und der bestehenden Request-Verarbeitung.
+Das folgende isolierte Beispiel bildet diese Grenze ohne grafischen Host ab:
+
+```cpp
+#include <fuhgame/runtime/action_native_adapter.hpp>
+#include <iostream>
+
+int main() {
+    using namespace fuhgame;
+    using namespace fuhgame::project;
+    using fuhglgraphics::io::Json;
+    GameProject game;
+    // Im echten Host liefert loadGameProject beide Kataloge.
+    game.levelPaths = {{"town", "town.json"}, {"forest", "forest.json"}};
+    game.levelEntryPlacements = {{"forest", {"entry"}}};
+    runtime::GameLogic logic;
+    logic.build({}, &game.game);
+    runtime::LogicRequests requests;
+    logic.step(1, 0, {}, requests);
+    runtime::HostActionContext context{&requests, &logic, &game,
+                                       "town", nullptr, nullptr};
+    runtime::NarrativeFacts facts;
+    runtime::ActionRegistry registry;
+    NativeModuleCatalog modules;
+    Manifest manifest;
+    std::string error;
+    if (!runtime::buildActionRegistry(modules, manifest, facts, {},
+                                      registry, error, {}, [&] { return context; }))
+        return 1;
+    runtime::ActionDispatcher dispatcher(std::move(registry), {});
+    const auto text = [](const std::string& value) {
+        Json result; result.type = Json::Type::String; result.str = value;
+        return result;
+    };
+    const ActionInvocation travel{"engine.host.level.load", 1,
+        {{"level", text("town")}, {"destination", text("forest")},
+         {"at", text("entry")}}};
+    runtime::ActionReceipt receipt;
+    if (!dispatcher.dispatch("quest.1.travel", travel, receipt, error) ||
+        receipt.result.outcome != ActionOutcome::Applied || !requests.levelLoad)
+        return 1;
+    std::cout << requests.levelLoad->level << '\n'; // forest
+    context = {}; // Kein Dispatch während Verarbeitung/Travel.
+    // Der reale Host verarbeitet jetzt requests auf seinem bestehenden Weg.
+}
+```
+
+Ändere das Ziel auf einen unbekannten Level oder at auf eine unbekannte
+Platzierung: Rejected, kein Levelwechsel im Batch. Ein identischer
+Dispatch-Schlüssel wiederholt nur den Beleg. Für Effekt/Sound verwende
+Asset-IDs aus dem Manifest, für Teleport einen aktuell materialisierten
+Anker, für Servo die aktuell nutzbaren Gelenkgrenzen. Die
+[Capability-Tabelle](../concepts/actions.md#qe-05b2b--host-requests)
+zeigt alle Pflichtargumente. Applied ist keine Bestätigung der Wiedergabe
+oder des abgeschlossenen Levelwechsels. Die automatische Quest-Ausführung
+in Player und PlaySession folgt in C.

@@ -293,3 +293,19 @@ Die Marker sind noch nicht im Save-Format enthalten. Host-Requests
 folgen in B.2b, automatische Quest-/Fixed-Tick-Anbindung in C.
 [Vertrag](actions.md#qe-05b2a--aktionen-auf-bestehendem-gamelogicgamestate) ·
 [Tutorial 48](../tutorials/48-quest-actions.md).
+
+
+### Host-Request-Action-Adapter (QE-05B.2b)
+
+`runtime::buildActionRegistry(..., activeLogic, activeHost)` nimmt optional
+einen `ActiveHostRequests`-Resolver entgegen. Er liefert den synchron
+gültigen `HostActionContext` nach dem Logic-Step und vor der bisherigen
+Request-Verarbeitung. Der Resolver muss bei Pause, Unload und Travel
+invalidiert sein. Der SDK-Adapter prüft die aktive Level-ID, Ziel-Level
+und Eintrittsplatzierung, Manifest-Asset-Typ, aktuelle Anker sowie
+Servo-Grenzen. Er fügt ausschließlich bestehende LogicRequests hinzu;
+Applied bedeutet angenommen, nicht ausgeführt. Ohne Resolver bleiben
+die Schemas auffindbar, neue Aufrufe werden abgelehnt. Die automatische
+Player-/PlaySession-Einbindung folgt in C.
+[Vertrag](actions.md#qe-05b2b--host-requests) ·
+[Tutorial 48](../tutorials/48-quest-actions.md).

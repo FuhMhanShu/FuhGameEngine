@@ -658,3 +658,18 @@ Patentrecherche oder kommerzielle Freigabe.
 - Eigenständige Routine-SDK-Erweiterung mit bestehenden Verfahren,
   keine neuen externen Abhängigkeiten/Assets; Plattform-CI ausstehend.
 - [Konzept](concepts/actions.md), [Tutorial 48](tutorials/48-quest-actions.md).
+
+
+### QE-05B.2b – Host-Requests
+
+- Sechs gemeinsame Schemas für Levelwechsel, Teleport, Effektstart/-stopp,
+  Sound und Servo; keine zweite Host-Warteschlange.
+- `HostActionContext`/Resolver und vorhandene `LogicRequests`, validierte
+  Zielplatzierungen aus `loadGameProject`, echte Assetpfad-Typisierung.
+- CTest `gameplay_action_host`: exakte Request-Inhalte, Schema-Parität,
+  Replay, Quellen-/Ziel-/Asset-/Anker-/Servo-Prüfung, bereits vorhandene
+  Requests, Travel-Konflikte, Budget, Unload und Spielende.
+- SDK-only; automatische Fixed-Tick-/Graph-/Editor-Anbindung C,
+  Persistenz QE-10, Referenzspiel-/Browser-Abnahme und Plattform-CI offen.
+- Routine-Command-Adapter, keine neuen externen Abhängigkeiten oder Assets.
+- [Konzept](concepts/actions.md), [Tutorial 48](tutorials/48-quest-actions.md).

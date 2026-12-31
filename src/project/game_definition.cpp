@@ -251,6 +251,8 @@ bool loadGameProject(const std::filesystem::path& root, const Manifest& manifest
         if (!levelIds.insert(level.id).second) return fail(error, "Two playable levels share the ID " + level.id);
         if (path == manifest.startLevel) project.startLevelId = level.id;
         project.levelPaths[level.id] = path;
+        auto& placements = project.levelEntryPlacements[level.id];
+        for (const auto& placement : level.authored) placements.insert(placement.id);
         levels.emplace(level.id, std::move(level));
     }
     if (!validateGameDefinition(project.game, &levelIds, error)) return fail(error, manifest.game + ": " + error);
@@ -287,3 +289,4 @@ bool loadGameProject(const std::filesystem::path& root, const Manifest& manifest
 }
 
 } // namespace fuhgame::project
+

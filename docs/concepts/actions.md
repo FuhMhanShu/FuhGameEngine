@@ -210,7 +210,7 @@ Praxis: [Tutorial 48, Abschnitt 4](../tutorials/48-quest-actions.md#4-einen-narr
 Die sechs eingebauten State-Capabilities (Version 1) werden aus
 `project::legacyStateActionDescriptors()` in denselben Katalog aufgenommen.
 Die nativen Plätze reduzieren sich entsprechend, so dass nach B.2a
-16 eingebauten Capabilities maximal 112 native gegenüberstehen.
+22 eingebauten Capabilities (einschließlich B.2b) maximal 106 native gegenüberstehen.
 
 | Capability | Pflichtargumente |
 | --- | --- |
@@ -283,3 +283,55 @@ kompatibel. Keine neuen Abhängigkeiten, kein neues technisches
 Verfahren; Routine-Command-Adapter mit bestehender Owner-Schnittstelle.
 
 [Tutorial 48, Abschnitt 6](../tutorials/48-quest-actions.md#6-bestehendes-inventar-über-eine-action-ändern).
+
+
+## QE-05B.2b – Host-Requests
+
+Sechs versionierte Command-Adapter schreiben ausschließlich in die bestehende
+`LogicRequests`-Struktur. Alle benötigen den String `level` (aktive Quell-Level-ID)
+und folgende exakte zusätzliche Argumente:
+
+| Capability (Version 1) | Argumente | Wirkung |
+|---|---|---|
+| engine.host.level.load | destination, at (String) | Levelwechsel; at leer = Standardstart |
+| engine.host.teleport | anchor (String) | Player auf materialisierten Anker setzen |
+| engine.host.effect.start | asset (AssetId), anchor (String) | Effekt starten |
+| engine.host.effect.stop | asset (AssetId) | Alle Instanzen dieses Effekt-Assets stoppen |
+| engine.host.sound.play | asset (AssetId), anchor (String) | Sound einmal abspielen |
+| engine.host.servo.set | joint (String), value (Number) | Servo-Ziel im gültigen Bereich anfordern |
+
+Asset-Typen werden aus den Manifest-Pfaden mittels vorhandener
+`isEffectPath`/`isSoundPath` geprüft, nicht aus frei wählbaren Kategorien.
+Leere Effekt-/Sound-Anker nutzen den vorhandenen Host-Fallback (Player);
+nichtleere Anker müssen aktuell materialisiert sein. Das beim Projektladen
+aufgebaute `GameProject::levelEntryPlacements` validiert authored
+Ziel-Level-Platzierungen, auch wenn dieses Level gerade entladen ist.
+
+`ActiveHostRequests` liefert kurzzeitig Batch, laufende GameLogic, validiertes
+GameProject, aktive Level-ID, aktuelle Anker und nutzbare Servo-Grenzen.
+Der Host stellt diesen Kontext erst nach `GameLogic::step` und vor der
+bestehenden Request-Verarbeitung bereit. Bei Pause, Travel, Unload oder
+Spielende ist kein neuer Dispatch zulässig. Keine zweite Queue, kein Zugriff
+auf Audio, Renderer, Physik oder Dateisystem aus den Handlers.
+
+Applied bestätigt nur die Aufnahme in den Batch, nicht den erfolgreichen
+Abschluss des Levelwechsels oder die tatsächliche Wiedergabe. Replays
+desselben Dispatch-Schlüssels liefern den bereits gespeicherten Beleg und
+fügen keinen Request hinzu. Neue Requests bei bereits ausstehendem Travel
+werden abgelehnt; Travel wird ebenfalls abgelehnt, wenn bereits lokale
+Requests oder hiddenChanged vorliegen. Teleport und ein Servo pro Joint
+dürfen nicht überschrieben werden. Maximal 256 Requests gemeinsam mit
+bereits vorhandenen Legacy-Requests; Effekt-/Sound-Reihenfolge innerhalb
+der jeweiligen Liste bleibt erhalten. Keine globale Reihenfolge über die
+verschiedenen Request-Typen hinweg. Ablehnungen verändern den Batch nicht.
+
+SDK-only: C verbindet die Resolver mit Player/PlaySession und führt
+Action-Knoten im Fixed-Tick aus. Sichtbarkeit bleibt beim bestehenden
+State-Owner; keine neue Hide-/Show-Capability in B.2b. Save-/Retry- und
+Referenzspiel-/Browser-Abnahme folgen gemäß Roadmap.
+
+CTest `gameplay_action_host` prüft Schema-Parität, unverbindliche Discovery,
+Asset-, Scope-, Anker-, Servo- und Zielvalidierung, Replay, Travel-Konflikte,
+Batch-Budget, fehlende Resolver und Spielende.
+
+[Tutorial 48, Abschnitt 7](../tutorials/48-quest-actions.md#7-host-requests-aus-einer-action).
