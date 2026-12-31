@@ -474,13 +474,15 @@ aktive Registry-Auflösung, SDK-Integrationstest; PR #275 gemergt, Linux x64/ARM
 und Windows erfolgreich, macOS abgebrochen, Run 52941336746). B.2a bindet
 GameLogic-Variablen, Inventar und Timer mit kosten-/kapazitätsgeprüften
 Commands, Scope-Schutz und geordneten Änderungsereignissen im bestehenden
-Regelbudget an (implementiert, Plattform-CI ausstehend). B.2b ergänzt Level-,
-Effekt-, Sound- und andere Host-Requests. C ergänzt versionierte
+Regelbudget an (PR #276 gemergt, alle vier Plattformen erfolgreich, Run 52947699181).
+B.2b liefert sechs typisierte Host-Requests (Levelwechsel, Teleport, Effektstart/-stopp,
+Sound und Servo) mit aktiver Level-/Asset-/Zielvalidierung, gemeinsamem Tick-Budget
+und Schutz vor Travel-Konflikten (implementiert, Plattform-CI ausstehend). C ergänzt versionierte
 Action-Knoten, Fixed-Tick-Host-Ausführung mit stabiler Aktivierungsidentität
 und schema-gesteuertes Editor-/MCP-Authoring. D ergänzt explizite
 Retry-/Compensation- und Snapshot-Verträge sowie Referenzabnahme.
 Persistente Save-Datei-Integration bleibt QE-10, Event-Folgen QE-06.
-A bis B.2a sind SDK-only; noch kein Action-Knoten und keine Änderung bestehender
+A bis B.2b sind SDK-only; noch kein Action-Knoten und keine Änderung bestehender
 Spiellogik.
 
 **Definition of Done für jeden PR:** dokumentierte API und aussagekräftige

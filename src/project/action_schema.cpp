@@ -99,4 +99,18 @@ const std::vector<LegacyStateActionDescriptor>& legacyStateActionDescriptors() {
     return descriptors;
 }
 
+const std::vector<HostRequestActionDescriptor>& hostRequestActionDescriptors() {
+    using K = QuestValueKind;
+    using H = HostRequestKind;
+    static const std::vector<HostRequestActionDescriptor> descriptors = {
+        {{"engine.host.level.load", 1, {{"level", K::String}, {"destination", K::String}, {"at", K::String}}}, H::LevelLoad},
+        {{"engine.host.teleport", 1, {{"level", K::String}, {"anchor", K::String}}}, H::Teleport},
+        {{"engine.host.effect.start", 1, {{"level", K::String}, {"asset", K::AssetId}, {"anchor", K::String}}}, H::EffectStart},
+        {{"engine.host.effect.stop", 1, {{"level", K::String}, {"asset", K::AssetId}}}, H::EffectStop},
+        {{"engine.host.sound.play", 1, {{"level", K::String}, {"asset", K::AssetId}, {"anchor", K::String}}}, H::SoundPlay},
+        {{"engine.host.servo.set", 1, {{"level", K::String}, {"joint", K::String}, {"value", K::Number}}}, H::ServoSet}
+    };
+    return descriptors;
+}
+
 } // namespace fuhgame::project

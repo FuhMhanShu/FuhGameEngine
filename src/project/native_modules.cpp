@@ -123,6 +123,8 @@ bool appendBuiltinActionSchemas(ActionSchemas& schemas, std::string& error) {
         if (!schemas.add(descriptor.action, error)) return false;
     for (const auto& descriptor : legacyStateActionDescriptors())
         if (!schemas.add(descriptor.action, error)) return false;
+    for (const auto& descriptor : hostRequestActionDescriptors())
+        if (!schemas.add(descriptor.action, error)) return false;
     return true;
 }
 

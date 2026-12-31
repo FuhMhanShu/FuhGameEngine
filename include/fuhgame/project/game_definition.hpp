@@ -109,8 +109,10 @@ struct GameProject {
     std::map<std::string, std::string> levelPaths; ///< level ID -> project-relative path
     std::string startLevelId;
     QuestCatalog quests; ///< validated opt-in definitions; loading never starts a quest
+    std::map<std::string, std::set<std::string>> levelEntryPlacements{}; ///< authored destination IDs, indexed at project load
 };
 bool loadGameProject(const std::filesystem::path& root, const Manifest& manifest, GameProject& output,
                      std::string& error, const QuestNodeRegistry& registry = {});
 
 } // namespace fuhgame::project
+
