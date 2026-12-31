@@ -1,5 +1,6 @@
 #include <fuhgame/runtime/effect_mesh_draws.hpp>
 #include <fuhgl/gl/loader.hpp>
+#include "effect_texture_upload.hpp"
 #include <fuhglgraphics/scene/scene.hpp>
 
 #include <algorithm>
@@ -50,6 +51,29 @@ const fuhglgraphics::assets::PackedMaterial* opaqueMaterial(
     return &material;
 }
 
+// Upload directly from the immutable snapshot using the same unpack-state
+// guard as sprites. Repeat/linear follows the existing material pipeline;
+// no mip chain is allocated, so byte accounting is exact.
+std::unique_ptr<Texture> uploadBaseColor(const fuhglgraphics::assets::PackedImage& image) {
+    using namespace fuhgl::gl;
+    auto& api = functions();
+    if (!isInitialized() || !api.glGetIntegerv || !api.glPixelStorei || !api.glBindBuffer ||
+        !api.glGetError || !api.glActiveTexture || !api.glBindTexture) return {};
+    auto texture = std::make_unique<Texture>();
+    if (!texture->create(Texture::Target::Tex2D)) return {};
+    {
+        detail::EffectTextureUploadState state;
+        texture->bind(state.unit());
+        texture->setImage2D(0, GL_RGBA8, image.width, image.height, GL_RGBA, GL_UNSIGNED_BYTE, image.rgba.data());
+        texture->setParameteri(GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        texture->setParameteri(GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        texture->setParameteri(GL_TEXTURE_WRAP_S, GL_REPEAT);
+        texture->setParameteri(GL_TEXTURE_WRAP_T, GL_REPEAT);
+    }
+    if (api.glGetError() != GL_NO_ERROR) return {};
+    return texture;
+}
+
 bool renderable(const EffectLayerView& view) {
     return view.meshAssetLease && view.layer && view.layer->kind == project::EffectLayerKind::Mesh &&
            view.layer->intensity > 0 && view.layer->color[3] > 0 &&
@@ -79,6 +103,32 @@ detail::EffectMeshMaterialFactors detail::effectMeshMaterialFactors(
     factors.metallic = imported->metallic;
     factors.roughness = imported->roughness;
     return factors;
+}
+
+int detail::effectMeshBaseColorImage(const project::ImportedEffectMesh& mesh, std::size_t primitiveIndex) {
+    const auto* material = opaqueMaterial(mesh, primitiveIndex);
+    if (!material || material->baseColorImage < 0) return -1;
+    const auto& images = mesh.materials->images;
+    if (images.size() > project::ImportedEffectMeshMaterials::maxImages ||
+        std::size_t(material->baseColorImage) >= images.size()) return -1;
+    const auto& image = images[std::size_t(material->baseColorImage)];
+    constexpr int extent = project::ImportedEffectMeshMaterials::maxImageExtent;
+    if (image.width <= 0 || image.height <= 0 || image.width > extent || image.height > extent ||
+        image.rgba.size() != std::size_t(image.width) * std::size_t(image.height) * 4) return -1;
+    return material->baseColorImage;
+}
+
+std::size_t EffectMeshDraws::materialTextureCount() const noexcept {
+    std::size_t count = 0;
+    for (const auto& resource : resources_)
+        for (const auto& texture : resource.baseColorTextures) if (texture) ++count;
+    return count;
+}
+
+std::size_t EffectMeshDraws::materialTextureBytes() const noexcept {
+    std::size_t bytes = 0;
+    for (const auto& resource : resources_) bytes += resource.textureBytes;
+    return bytes;
 }
 
 std::size_t EffectMeshDraws::geometryBytes() const noexcept {
@@ -135,7 +185,8 @@ std::size_t EffectMeshDraws::append(const EffectPool* pool, std::vector<render::
                 !validUploadBudget(geometry)) continue;
             // Publish all primitives together. A failed upload has an empty
             // entry, avoiding repeat allocation attempts while this asset lives.
-            Resource candidate{request.asset, {}};
+            Resource candidate;
+            candidate.asset = request.asset;
             candidate.meshes.reserve(geometry.primitives.size());
             bool ok = true;
             for (const auto& primitive : geometry.primitives) {
@@ -148,6 +199,29 @@ std::size_t EffectMeshDraws::append(const EffectPool* pool, std::vector<render::
                 candidate.meshes.push_back(std::move(mesh));
             }
             if (!ok) candidate.meshes.clear();
+            // Only upload images used by supported opaque primitives. One
+            // attempt per image in this asset's residency, including failures.
+            // Keep geometry and material factors usable if the budget is full.
+            if (ok && geometry.materials &&
+                geometry.materials->images.size() <= project::ImportedEffectMeshMaterials::maxImages) {
+                candidate.baseColorTextures.resize(geometry.materials->images.size());
+                std::vector<bool> attempted(candidate.baseColorTextures.size(), false);
+                auto remainingCount = maxMaterialTextures - materialTextureCount();
+                auto remainingBytes = maxMaterialTextureBytes - materialTextureBytes();
+                for (std::size_t index = 0; index < candidate.meshes.size(); ++index) {
+                    const int imageIndex = detail::effectMeshBaseColorImage(geometry, index);
+                    if (imageIndex < 0 || attempted[std::size_t(imageIndex)]) continue;
+                    attempted[std::size_t(imageIndex)] = true;
+                    const auto& image = geometry.materials->images[std::size_t(imageIndex)];
+                    if (remainingCount == 0 || image.rgba.size() > remainingBytes) continue;
+                    auto texture = uploadBaseColor(image);
+                    if (!texture) continue;
+                    --remainingCount;
+                    remainingBytes -= image.rgba.size();
+                    candidate.textureBytes += image.rgba.size();
+                    candidate.baseColorTextures[std::size_t(imageIndex)] = std::move(texture);
+                }
+            }
             resources_.push_back(std::move(candidate));
             found = std::prev(resources_.end());
         }
@@ -162,6 +236,9 @@ std::size_t EffectMeshDraws::append(const EffectPool* pool, std::vector<render::
             material.emissive = factors.emissive;
             material.metallic = factors.metallic;
             material.roughness = factors.roughness;
+            const int imageIndex = detail::effectMeshBaseColorImage(geometry, index);
+            if (imageIndex >= 0 && std::size_t(imageIndex) < found->baseColorTextures.size())
+                material.albedoTexture = found->baseColorTextures[std::size_t(imageIndex)].get();
             draws.push_back({&found->meshes[index], &material, model});
             ++count;
         }

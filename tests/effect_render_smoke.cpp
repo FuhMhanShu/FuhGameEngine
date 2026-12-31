@@ -500,6 +500,58 @@ int main() {
     CHECK(effects.stop(first));
     CHECK(drawMeshes()==0 && readColor()==baseline);
 
+    // Two instances share one image upload, with the same material factors.
+    // The existing pipeline must actually sample the texture, not merely bind it.
+    auto textured = std::make_shared<ImportedEffectAssets>();
+    auto& texturedGeometry = (*textured)["cube"].mesh.emplace(coloredGeometry);
+    auto& texturedSnapshot = *texturedGeometry.materials;
+    texturedSnapshot.materials[0].baseColorImage = 0;
+    texturedSnapshot.images.push_back({2,2,{0,0,0,255,0,0,0,255,0,0,0,255,0,0,0,255}});
+    CHECK(effects.start("colored-mesh", {-.7f,1,0}, first, error));
+    CHECK(drawMeshes()==1);
+    const auto factorFrame = readColor();
+    CHECK(effects.stop(first));
+    CHECK(effects.registerRecipe("textured-mesh", meshRecipe, error, textured));
+    CHECK(effects.start("textured-mesh", {-.7f,1,0}, first, error));
+    {
+        auto& api = functions();
+        GLuint unpack = 0;
+        api.glGenBuffers(1,&unpack);
+        api.glBindBuffer(GL_PIXEL_UNPACK_BUFFER,unpack);
+        api.glPixelStorei(GL_UNPACK_ALIGNMENT,8);
+        api.glPixelStorei(0x0CF2,7);
+        api.glPixelStorei(0x0CF3,2);
+        api.glPixelStorei(0x0CF4,1);
+        std::vector<render::DrawItem> items;
+        CHECK(meshDraws.append(&effects,items)==1 && items.front().material->albedoTexture);
+        GLint state = 0;
+        api.glGetIntegerv(0x88EF,&state); CHECK(state==GLint(unpack));
+        api.glGetIntegerv(GL_UNPACK_ALIGNMENT,&state); CHECK(state==8);
+        api.glGetIntegerv(0x0CF2,&state); CHECK(state==7);
+        api.glGetIntegerv(0x0CF3,&state); CHECK(state==2);
+        api.glGetIntegerv(0x0CF4,&state); CHECK(state==1);
+        api.glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);
+        api.glDeleteBuffers(1,&unpack);
+        api.glPixelStorei(GL_UNPACK_ALIGNMENT,4);
+        api.glPixelStorei(0x0CF2,0);
+        api.glPixelStorei(0x0CF3,0);
+        api.glPixelStorei(0x0CF4,0);
+    }
+    CHECK(drawMeshes()==1 && meshDraws.materialTextureCount()==1 && meshDraws.materialTextureBytes()==16);
+    CHECK(changedPixels(factorFrame, readColor())>100);
+    CHECK(effects.start("textured-mesh", {.7f,1,0}, second, error));
+    {
+        std::vector<render::DrawItem> items;
+        CHECK(meshDraws.append(&effects, items)==2 && items.size()==2);
+        CHECK(items[0].material->albedoTexture &&
+              items[0].material->albedoTexture==items[1].material->albedoTexture);
+        CHECK(meshDraws.materialTextureCount()==1 && meshDraws.materialTextureBytes()==16);
+    }
+    CHECK(effects.stop(first) && effects.stop(second));
+    CHECK(drawMeshes()==0 && readColor()==baseline && meshDraws.materialTextureCount()==0 &&
+          meshDraws.materialTextureBytes()==0);
+    CHECK(functions().glGetError()==GL_NO_ERROR);
+
     // Independent primitives share geometry ownership but carry separate
     // presets. Missing, invalid and unsupported material assignments fall
     // back to the original opaque layer material without unsafe indexing.
@@ -534,6 +586,11 @@ int main() {
         auto& next = (*distinct)["cube"].mesh.emplace();
         next.primitives.push_back(render::shapes::boxData({.4f,.4f,.4f},{1,1,1}));
         next.geometryBytes = meshBytes;
+        auto& boundedMaterial = next.materials.emplace();
+        boundedMaterial.primitiveMaterials = {0};
+        boundedMaterial.materials.emplace_back().baseColorImage = 0;
+        if (index < 3)
+            boundedMaterial.images.push_back({1024,1024,std::vector<unsigned char>(4*1024*1024,255)});
         const auto id = "mesh-" + std::to_string(index);
         CHECK(effects.registerRecipe(id, meshRecipe, error, distinct));
         CHECK(effects.start(id, {0,1,0}, first, error));
@@ -542,9 +599,17 @@ int main() {
     CHECK(meshDraws.append(&effects,boundedDraws)==EffectMeshDraws::maxAssets);
     CHECK(meshDraws.assetCount()==EffectMeshDraws::maxAssets &&
           meshDraws.geometryBytes()==meshBytes*EffectMeshDraws::maxAssets);
+    CHECK(meshDraws.materialTextureCount()==2 &&
+          meshDraws.materialTextureBytes()==EffectMeshDraws::maxMaterialTextureBytes);
+    CHECK(boundedDraws[0].material->albedoTexture && boundedDraws[1].material->albedoTexture &&
+          !boundedDraws[2].material->albedoTexture);
+    boundedDraws.clear();
+    CHECK(meshDraws.append(&effects,boundedDraws)==EffectMeshDraws::maxAssets &&
+          meshDraws.materialTextureCount()==2 && !boundedDraws[2].material->albedoTexture);
     boundedDraws.clear();
     effects.clear();
-    CHECK(meshDraws.append(&effects,boundedDraws)==0 && meshDraws.geometryBytes()==0);
+    CHECK(meshDraws.append(&effects,boundedDraws)==0 && meshDraws.geometryBytes()==0 &&
+          meshDraws.materialTextureCount()==0 && meshDraws.materialTextureBytes()==0);
 
     // A logical pool can exceed the visual budget without exceeding allocations.
     std::array<EffectHandle, EffectParticleRenderer::maxSystems + 1> handles;

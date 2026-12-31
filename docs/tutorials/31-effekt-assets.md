@@ -291,8 +291,9 @@ Farbfilter, die Intensität steuert weiterhin das Leuchten; die Summe aus
 Basis- und importiertem Leuchten wird je Kanal bei 16 begrenzt.
 
 Ein Material ohne Zuordnung oder mit Mask-/Blend-Modus nutzt die bisherige
-opake Schichtfarbe. Materialbilder, Alpha-Masken, Normalmaps, weitere
-Materialmodi und Animationen werden noch nicht angezeigt. Ältere
+opake Schichtfarbe. Base-Color-Bilder werden im folgenden Abschnitt
+angebunden; Alpha-Masken, Normalmaps, weitere Materialmodi und Animationen
+sind weiterhin offen. Ältere
 Geometrie-Packs behalten ihre bisherige Darstellung. Keine Änderung an
 Rezept, Manifest, Cache oder Gameplay.
 
@@ -313,3 +314,17 @@ Er prüft die Datei-Isolation und dass High nicht auf Standard zurückfällt.
 ![Importiertes Mesh-Material im Standard-Player](../images/tutorial/vfx-mesh-material-standard.png)
 
 ![Importiertes Mesh-Material im High-Player](../images/tutorial/vfx-mesh-material-high.png)
+
+
+## Base-Color-Bilder opaker Meshes (C.6.6d)
+
+Ein opakes glTF-/GLB-Material kann zusätzlich sein importiertes
+Base-Color-Bild anzeigen. Dazu die Datei wie zuvor als Mesh registrieren,
+den Cache importieren und die Vorschau bzw. den Player mit
+`--effect-cache` starten. Eingebettete Bilder verwenden dieselbe
+Material-Pipeline; die Schichtfarbe, Leucht- und PBR-Faktoren bleiben
+wirksam. Es werden nur die benötigten Base-Color-Bilder geladen, maximal
+32 Bilder und 8 MiB RGBA8 je Mesh-Adapter (linear, Repeat, ohne Mipmaps).
+Fehlende/zu große Bilder und Uploadfehler lassen das Mesh mit seinen
+Materialfaktoren sichtbar. Weitere Materialbilder, Mask-/Blend-Modi und
+Animationen sind noch nicht angebunden. Es wird keine neue Datei geschrieben.
