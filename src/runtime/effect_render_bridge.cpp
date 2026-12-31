@@ -161,6 +161,34 @@ std::vector<EffectRibbonPath> gatherEffectRibbons(const EffectPool& pool) {
     return paths;
 }
 
+std::vector<EffectDecalBox> gatherEffectDecals(const EffectPool& pool) {
+    using namespace fuhglgraphics::render;
+    std::vector<EffectDecalBox> boxes;
+    pool.forEachActiveLayer([&](const EffectLayerView& view) {
+        if (boxes.size() >= static_cast<std::size_t>(kMaxDecals) || !view.layer ||
+            view.layer->kind != project::EffectLayerKind::Decal || !view.spriteAssetLease) return;
+        const auto& layer = *view.layer;
+        const float opacity = float(std::clamp(layer.color[3] * layer.intensity, 0.0, 1.0));
+        if (opacity <= 0.f) return;
+        // The same finite world bound as the ribbon bridge. A decal without a
+        // verified texture must never become an opaque untextured stain.
+        for (float component : {view.position.x, view.position.y, view.position.z})
+            if (!std::isfinite(component) || std::abs(component) > 1e6f) return;
+        EffectDecalBox box;
+        box.instance = view.instance;
+        box.layerIndex = view.layerIndex;
+        box.textureAsset = view.spriteAssetLease;
+        box.decal.world = fuhgl::math::translate({view.position.x, view.position.y, view.position.z});
+        const float halfSize = float(layer.size * .5);
+        box.decal.halfExtents = {halfSize, halfSize, halfSize};
+        box.decal.albedo = {float(layer.color[0]), float(layer.color[1]), float(layer.color[2])};
+        box.decal.opacity = opacity;
+        // The existing Graphics default mask excludes material ID zero.
+        boxes.push_back(std::move(box));
+    });
+    return boxes;
+}
+
 std::size_t appendEffectLights(const EffectPool& pool, std::vector<fuhgl::render::Light>& lights, std::size_t budget) {
     budget = std::min(budget, static_cast<std::size_t>(fuhgl::render::kMaxLights));
     const auto previousCount = lights.size();

@@ -379,3 +379,19 @@ unveränderte Projektdateien und den High-Renderer ohne Standard-Rückfall.
 ![Importierte Normalmap im Standard-Player](../images/tutorial/vfx-mesh-normal-standard.png)
 
 ![Importierte Normalmap im High-Player](../images/tutorial/vfx-mesh-normal-high.png)
+
+
+### Vorbereitung für Decal-Schichten
+
+Eine Decal-Schicht benötigt weiterhin eine registrierte Bild-ID (`asset`).
+Mit dem vorhandenen Rezeptfeld `size` bestimmst du die volle Seitenlänge
+der Projektionsbox, mit RGB die Tönung und mit Alpha mal `intensity`
+die Deckkraft (höchstens 1). Die Box folgt dem Effektursprung während
+ihres Zeitfensters. Im Cache-Modus stehen im gemeinsamen Runtime-Adapter
+höchstens 16 gültige Boxen je Frame mit geteilter, unveränderlicher
+Textur-Lease bereit. Ohne Cache-Textur, bei Deckkraft null oder außerhalb
+der Weltgrenze wird keine Box erzeugt.
+
+Das ist die GL-freie Vorstufe: Noch wird kein sichtbares Decal gezeichnet.
+Der bestehende High-/Deferred-Pass wird im nächsten Inkrement verbunden.
+Die Standard-/Forward-Darstellung und Spielphysik ändern sich nicht.
