@@ -79,6 +79,13 @@ struct LogicRequests {
 
 struct LogicTimerState { bool running = false; double remaining = 0; };
 
+/// A committed Action change awaiting the existing rule queue on next step.
+/// Sequence is shared across game and current level changes, not a new bus.
+struct LogicActionChange {
+    std::uint64_t sequence = 0;
+    std::string event, source;
+};
+
 /// What lasts across the levels of one game (game.json): game-wide variables
 /// and timers, item counts, how often game rules ran and the outcome. The
 /// host keeps one GameState for the whole game and hands it to the GameLogic
@@ -94,6 +101,10 @@ struct GameState {
     bool ready = false;                            ///< reset() ran (GameLogic::build resets a state that is not ready)
     GameOutcome outcome = GameOutcome::Playing;
     std::string outcomeText;
+    /// Transient committed game-wide Action changes survive ordinary travel.
+    /// Save/restore of pending consequences is deferred to QE-06/QE-10.
+    std::vector<LogicActionChange> actionChanges{};
+    std::uint64_t nextActionChange = 1;
     /// keepLevels: GameLogic::snapshot() of each level left so far, by level ID.
     std::map<std::string, fuhglgraphics::io::Json> levels;
     /// NativeState of the modules, by module ID; written when a level is left or saved.
@@ -119,6 +130,7 @@ struct GameState {
 class GameLogic {
 public:
     static constexpr unsigned cascadeLimit = 256;
+    static constexpr std::size_t maxPendingActionChanges = 512;
     static constexpr double messageSeconds = 4.0;
 
     /// Takes a copy of `logic` (and of `game`), which must already be valid
@@ -149,6 +161,12 @@ public:
     double itemCount(const std::string& item) const;
     /// Debug/MCP: set an item count (clamped to 0 .. max).
     bool setItemCount(const std::string& item, double count);
+    /// Strict trusted Action boundary between ticks (QE-05B.2a). Supports
+    /// set/add, item_give/item_take, timer_start/timer_stop only. Rejects
+    /// unknown targets, nonfinite/out-of-range values and insufficient
+    /// inventory instead of silently clamping. On false no mutation/event.
+    /// Committed variable/item events enter the ordinary next step queue.
+    bool applyStateAction(const project::LogicAction& action, std::string& error);
     /// The usable items in game.json order: use key k (1 .. 9) means entry k-1.
     std::vector<std::string> usableItems() const;
     const GameState& gameState() const noexcept { return state(); }
@@ -198,6 +216,8 @@ private:
     void assign(const std::string& variable, double value, std::vector<Event>& queue);
     void changeItem(const std::string& item, double delta, std::vector<Event>& queue);
     double clamp(const std::string& variable, double value) const;
+    bool queueActionChange(const std::string& event, const std::string& source, bool gameScoped, std::string& error);
+    std::vector<LogicActionChange> actionChanges_;
     void finish(GameOutcome outcome, const std::string& text, const std::string& rule, std::uint64_t tick);
     project::LevelLogic logic_;
     project::GameDefinition game_;
@@ -214,3 +234,4 @@ private:
 };
 
 } // namespace fuhgame::runtime
+

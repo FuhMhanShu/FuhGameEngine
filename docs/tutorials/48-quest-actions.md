@@ -4,7 +4,7 @@ In [Tutorial 47](47-quest-bedingungen.md) hast du festgelegt, **wann**
 eine Quest einen Weg nimmt. Hier lernst du den ersten SDK-Baustein,
 mit dem ein Spiel eine Konsequenz sicher ausführen kann.
 
-**Stand QE-05A/B.1:** Dieses Tutorial richtet sich an C++-Entwickler.
+**Stand QE-05A/B.1/B.2a:** Dieses Tutorial richtet sich an C++-Entwickler.
 Noch gibt es keinen Action-Knoten im Quest-Editor. Du probierst
 die Schnittstelle direkt im SDK aus, ohne den Player oder
 Projektdateien zu verändern.
@@ -175,9 +175,72 @@ Owner, die unabhängig voneinander arbeiten:
 ctest --output-on-failure -R "^gameplay_action(_native)?$"
 ```
 
-Legacy-Inventar, Timer, Requests und die direkte Quest-Graph-/Editor-
-Ausführung folgen in B.2/C. Das Spiel entscheidet, welche Konsequenzen
-es erlaubt. Die Save-Datei-Integration bleibt QE-10.
+## 6. Bestehendes Inventar über eine Action ändern
+
+Die folgende SDK-Übung benutzt die echte `GameLogic`, nicht einen
+zweiten Test-Kontostand. Erzeuge in deinem Spiel einen Item-Eintrag,
+z. B. `coin`, und nutze die ID deiner vorhandenen Deklaration.
+Als eigenständiger Test:
+
+```cpp
+#include <fuhgame/runtime/action_native_adapter.hpp>
+#include <iostream>
+
+int main() {
+    using namespace fuhgame;
+    using namespace project;
+    using fuhglgraphics::io::Json;
+    std::string error;
+    GameDefinition game;
+    game.items = {{"coin", "", 4, 8, false, false}};
+    runtime::GameState state;
+    runtime::GameLogic logic;
+    logic.build({}, &game, &state);
+    runtime::NarrativeFacts facts;
+    runtime::ActionRegistry registry;
+    NativeModuleCatalog modules;
+    Manifest manifest;
+    const auto active = [&] {
+        return runtime::ActiveLegacyLogicContext{&logic, "demo"};
+    };
+    if (!runtime::buildActionRegistry(modules, manifest, facts, {},
+                                      registry, error, active))
+        return 1;
+    runtime::ActionDispatcher dispatcher(std::move(registry), {});
+    Json id; id.type = Json::Type::String; id.str = "coin";
+    Json count; count.type = Json::Type::Number; count.number = 2;
+    const ActionInvocation take{"engine.legacy.item.take", 1,
+        {{"id", id}, {"value", count}}};
+    runtime::ActionReceipt receipt;
+    if (!dispatcher.dispatch("quest.1.cost", take, receipt, error) ||
+        receipt.result.outcome != ActionOutcome::Applied ||
+        logic.itemCount("coin") != 2)
+        return 1;
+    if (!dispatcher.dispatch("quest.1.cost", take, receipt, error) ||
+        logic.itemCount("coin") != 2)
+        return 1;
+
+    // Der nächste reguläre Schritt verarbeitet das Item-Änderungsereignis.
+    runtime::LogicRequests requests;
+    logic.step(1, 0, {}, requests);
+    std::cout << "Coins: " << logic.itemCount("coin") << '\n';
+}
+```
+
+Ändere die Kosten auf 5: Die Action liefert Rejected und es bleiben
+vier Münzen. Mit einer neuen Item-give-Capability wird die Obergrenze
+ebenfalls strikt geprüft. Das ist anders als bei den bestehenden
+Legacy-Regeln, die Werte ggf. begrenzen.
+
+Für Spielvariablen oder Timer verwende scope game, level als leeren
+String und id ohne game.-Präfix. Für Levelvariablen oder -timer
+verwende scope level und die exakte aktive Level-ID. Eine auf ein
+verlassenes Level adressierte neue Action wird abgelehnt.
+Die Capabilities und ihre Parameter stehen im
+[Action-Vertrag](../concepts/actions.md#qe-05b2a--aktionen-auf-bestehendem-gamelogicgamestate).
+
+Host-Requests und direkte Quest-Graph-/Editor-Ausführung folgen
+in B.2b/C. Die Save-Datei-Integration bleibt QE-10.
 
 [Technischer Vertrag](../concepts/actions.md) ·
 [Schnittstellen für Spiele](../concepts/spiel-schnittstellen.md) ·

@@ -46,7 +46,7 @@ bool addNarrativeActions(ActionRegistry& registry, NarrativeFacts& owner, std::s
 
 bool buildActionRegistry(const project::NativeModuleCatalog& modules, const project::Manifest& manifest,
                          NarrativeFacts& owner, const ActiveActionRegistry& activeRegistry,
-                         ActionRegistry& output, std::string& error) {
+                         ActionRegistry& output, std::string& error, const ActiveLegacyLogic& activeLogic) {
     std::vector<project::NativeAction> selected;
     if (!modules.actions(manifest, selected, error)) return false;
     if (!selected.empty() && !activeRegistry) {
@@ -54,7 +54,7 @@ bool buildActionRegistry(const project::NativeModuleCatalog& modules, const proj
         return false;
     }
     ActionRegistry candidate;
-    if (!addNarrativeActions(candidate, owner, error)) return false;
+    if (!addNarrativeActions(candidate, owner, error) || !addLegacyStateActions(candidate, activeLogic, error)) return false;
     for (auto& action : selected) {
         if (!candidate.add(std::move(action.descriptor),
             [resolve = activeRegistry, callback = std::move(action.callback)](const project::ActionArguments& arguments) {

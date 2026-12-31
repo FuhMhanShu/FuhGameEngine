@@ -86,4 +86,17 @@ const std::vector<NarrativeActionDescriptor>& narrativeActionDescriptors() {
     return descriptors;
 }
 
+const std::vector<LegacyStateActionDescriptor>& legacyStateActionDescriptors() {
+    using K = QuestValueKind;
+    static const std::vector<LegacyStateActionDescriptor> descriptors = {
+        {{"engine.legacy.variable.set", 1, {{"scope", K::String}, {"level", K::String}, {"id", K::String}, {"value", K::Number}}}, "set"},
+        {{"engine.legacy.variable.add", 1, {{"scope", K::String}, {"level", K::String}, {"id", K::String}, {"value", K::Number}}}, "add"},
+        {{"engine.legacy.item.give", 1, {{"id", K::String}, {"value", K::Integer}}}, "item_give"},
+        {{"engine.legacy.item.take", 1, {{"id", K::String}, {"value", K::Integer}}}, "item_take"},
+        {{"engine.legacy.timer.start", 1, {{"scope", K::String}, {"level", K::String}, {"id", K::String}}}, "timer_start"},
+        {{"engine.legacy.timer.stop", 1, {{"scope", K::String}, {"level", K::String}, {"id", K::String}}}, "timer_stop"}
+    };
+    return descriptors;
+}
+
 } // namespace fuhgame::project

@@ -121,6 +121,8 @@ bool appendConditionPredicates(const NativeModule& module, ConditionPredicateSch
 bool appendBuiltinActionSchemas(ActionSchemas& schemas, std::string& error) {
     for (const auto& descriptor : narrativeActionDescriptors())
         if (!schemas.add(descriptor.action, error)) return false;
+    for (const auto& descriptor : legacyStateActionDescriptors())
+        if (!schemas.add(descriptor.action, error)) return false;
     return true;
 }
 

@@ -264,7 +264,8 @@ nutzbar. [Konzept](actions.md) · [SDK-Tutorial](../tutorials/48-quest-actions.m
 `NativeModule::actions` enthält `NativeAction` mit eigener stabiler
 Capability-ID im Modulnamespace und synchronem Callback auf der aktiven
 ECS-Registry. `NativeModuleCatalog::actionSchemas` liefert die
-ausgewählten nativen sowie zehn eingebaute Set-/Unset-Schemas ohne
+ausgewählten nativen sowie zehn narrative Set-/Unset-Schemas (ab B.2a
+plus sechs Legacy-State-Schemas) ohne
 Callback-Ausführung. `runtime::buildActionRegistry` bindet diese
 Capabilities an einen run-eigenen NarrativeFacts-Owner und einen
 Resolver der jeweils aktuellen ECS-Registry. Kein gespeicherter
@@ -274,4 +275,21 @@ und sind über bestehende Queries/Conditions lesbar. Diese SDK-API
 ist noch nicht automatisch in Player/PlaySession und QuestGraph
 verdrahtet; C ergänzt den Fixed-Tick-Pfad.
 [Vertrag](actions.md#qe-05b1--ausgewählte-fähigkeiten-und-echte-owner) ·
+[Tutorial 48](../tutorials/48-quest-actions.md).
+
+
+### Legacy-State-Action-Adapter (QE-05B.2a)
+
+`runtime::buildActionRegistry(..., activeLogic)` akzeptiert als
+optionalen letzten Parameter den `ActiveLegacyLogic`-Resolver der
+aktuellen GameLogic und Level-ID. `GameLogic::applyStateAction`
+prüft und mutiert bestehende Variablen, Inventar und Timer synchron
+zwischen Ticks; abgelehnte Kosten/Grenzen ändern nichts. Spiel- und
+Level-ID sind explizite Scope-Argumente, keine gespeicherten
+Level-Referenzen. Erfolgreiche Variable-/Item-Marker gelangen im
+nächsten normalen Schritt in die bestehende Regelqueue, mit deren
+Kaskadenbudget; game-weite Marker überleben gewöhnliches Travel.
+Die Marker sind noch nicht im Save-Format enthalten. Host-Requests
+folgen in B.2b, automatische Quest-/Fixed-Tick-Anbindung in C.
+[Vertrag](actions.md#qe-05b2a--aktionen-auf-bestehendem-gamelogicgamestate) ·
 [Tutorial 48](../tutorials/48-quest-actions.md).

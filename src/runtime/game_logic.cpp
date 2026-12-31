@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <iterator>
 #include <sstream>
 
 namespace fuhgame::runtime {
@@ -337,7 +339,7 @@ bool GameLogic::runRule(const project::LogicRule& rule, bool gameRule, std::uint
         } else if (k == "item_give" || k == "item_take") {
             changeItem(action.target, k == "item_give" ? action.value : -action.value, queue);
         } else if (k == "level_load") {
-            requests.levelLoad = LevelLoadRequest{action.target, action.at};
+            requests.levelLoad = LevelLoadRequest{action.target, action.at, std::nullopt};
         } else if (k == "effect") {
             requests.effects.push_back({action.target, action.at.empty() ? eventSource : action.at, false});
         } else if (k == "effect_stop") {
@@ -388,6 +390,16 @@ void GameLogic::step(std::uint64_t tick, double seconds, const LogicInput& input
     // Game rules match "start" with an empty source; the marker keeps the two starts apart.
     if (!s.started) { s.started = true; queue.push_back({"start", "game"}); }
     if (!started_) { started_ = true; queue.push_back({"start", ""}); }
+    // Committed Action changes are already visible to queries. Deliver
+    // their events in dispatch order through this SAME queue and budget.
+    // Game events survive travel; local events belong to this logic instance.
+    std::vector<LogicActionChange> changes = std::move(s.actionChanges);
+    s.actionChanges.clear();
+    changes.insert(changes.end(), std::make_move_iterator(actionChanges_.begin()),
+                   std::make_move_iterator(actionChanges_.end()));
+    actionChanges_.clear();
+    std::sort(changes.begin(), changes.end(), [](const auto& a, const auto& b) { return a.sequence < b.sequence; });
+    for (auto& change : changes) queue.push_back({std::move(change.event), std::move(change.source)});
     for (const auto& [variable, delta] : added_)
         if (const auto* current = slot(variable)) assign(variable, *current + delta, queue);
     added_.clear();
@@ -455,6 +467,64 @@ bool GameLogic::setItemCount(const std::string& item, double count) {
     state().items[item] = std::clamp(std::floor(count), 0.0, spec->maximum);
     return true;
 }
+bool GameLogic::queueActionChange(const std::string& event, const std::string& source, bool gameScoped,
+                                  std::string& error) {
+    auto& gameState = state();
+    if (gameState.actionChanges.size() + actionChanges_.size() >= maxPendingActionChanges ||
+        gameState.nextActionChange == std::numeric_limits<std::uint64_t>::max())
+        return fail(error, "Pending legacy action change capacity exhausted");
+    auto& pending = gameScoped ? gameState.actionChanges : actionChanges_;
+    // Allocate before changing the scalar owner, so failure cannot leave a
+    // committed value without its corresponding change event.
+    pending.push_back({gameState.nextActionChange, event, source});
+    ++gameState.nextActionChange;
+    return true;
+}
+
+bool GameLogic::applyStateAction(const project::LogicAction& action, std::string& error) {
+    if (outcome() != GameOutcome::Playing) return fail(error, "Game is not playing");
+    if (!validId(gameScopedName(action.target)) || !action.at.empty() || !action.text.empty())
+        return fail(error, "Invalid legacy state action target or payload");
+    const auto& kind = action.kind;
+    if (kind == "set" || kind == "add") {
+        auto* current = slot(action.target);
+        const auto* spec = isGameScoped(action.target) ? game_.logic.variable(gameScopedName(action.target)) : logic_.variable(action.target);
+        if (!spec || !current || !std::isfinite(action.value) || !std::isfinite(*current))
+            return fail(error, "Unknown variable or invalid numeric value");
+        const auto next = kind == "set" ? action.value : *current + action.value;
+        // The existing rule API clamps; a quest command must instead reject
+        // a partial outcome (e.g. a cost whose subtraction exceeds a limit).
+        if (!std::isfinite(next) || clamp(action.target, next) != next)
+            return fail(error, "Variable action exceeds declared limits");
+        if (next != *current) {
+            if (!queueActionChange("variable", action.target, isGameScoped(action.target), error)) return false;
+            *current = next;
+        }
+    } else if (kind == "item_give" || kind == "item_take") {
+        const auto* spec = game_.item(action.target);
+        const auto current = state().items.find(action.target);
+        if (!spec || isGameScoped(action.target) || current == state().items.end() || !std::isfinite(action.value) ||
+            action.value < 1 || action.value > spec->maximum || std::floor(action.value) != action.value ||
+            !std::isfinite(current->second) || std::floor(current->second) != current->second ||
+            current->second < 0 || current->second > spec->maximum)
+            return fail(error, "Unknown item or invalid item count");
+        const auto next = current->second + (kind == "item_give" ? action.value : -action.value);
+        if (next < 0 || next > spec->maximum)
+            return fail(error, "Insufficient inventory or item capacity");
+        if (!queueActionChange("item", action.target, true, error)) return false;
+        current->second = next;
+    } else if (kind == "timer_start" || kind == "timer_stop") {
+        const auto* spec = timerSpec(action.target);
+        auto* timer = timerSlot(action.target);
+        if (!spec || !timer || action.value != 0)
+            return fail(error, "Unknown timer or invalid timer payload");
+        if (kind == "timer_start") *timer = {true, spec->seconds};
+        else timer->running = false;
+    } else return fail(error, "Unsupported legacy state action");
+    error.clear();
+    return true;
+}
+
 std::vector<std::string> GameLogic::usableItems() const {
     std::vector<std::string> out;
     for (const auto& item : game_.items)
@@ -598,3 +668,4 @@ bool GameLogic::restore(const Json& s, std::string& error) {
 }
 
 } // namespace fuhgame::runtime
+

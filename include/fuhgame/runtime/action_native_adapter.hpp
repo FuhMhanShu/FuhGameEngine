@@ -6,6 +6,7 @@
 /// invocation path will follow with the action node and fixed-tick contract.
 #include <fuhgame/project/native_modules.hpp>
 #include <fuhgame/runtime/action.hpp>
+#include <fuhgame/runtime/action_legacy_adapter.hpp>
 #include <fuhgame/runtime/narrative_facts.hpp>
 
 namespace fuhgame::runtime {
@@ -22,11 +23,14 @@ using ActiveActionRegistry = std::function<entity::Registry*()>;
 bool addNarrativeActions(ActionRegistry& registry, NarrativeFacts& owner, std::string& error);
 
 /// Select the manifest's native action bindings and built-ins, then publish
-/// one complete registry. A selected native action requires a resolver.
+/// one complete registry. A selected native action requires an ECS resolver.
+/// An absent legacy resolver leaves state capabilities discoverable but their
+/// dispatch is explicitly Rejected; no stale level is captured.
 /// Callbacks receive only resolved scalar arguments and the current registry;
 /// no global state, files, raw handles in arguments or implicit host calls.
 bool buildActionRegistry(const project::NativeModuleCatalog& modules, const project::Manifest& manifest,
                          NarrativeFacts& owner, const ActiveActionRegistry& activeRegistry,
-                         ActionRegistry& output, std::string& error);
+                         ActionRegistry& output, std::string& error,
+                         const ActiveLegacyLogic& activeLogic = {});
 
 } // namespace fuhgame::runtime

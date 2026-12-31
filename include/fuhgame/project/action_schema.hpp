@@ -68,4 +68,14 @@ struct NarrativeActionDescriptor {
 inline constexpr std::size_t narrativeActionCount = 10;
 const std::vector<NarrativeActionDescriptor>& narrativeActionDescriptors();
 
+/// Existing GameLogic state commands. The legacy kind is fixed by the
+/// capability, never selected by a user argument.
+struct LegacyStateActionDescriptor {
+    ActionDescriptor action;
+    std::string kind;
+};
+inline constexpr std::size_t legacyStateActionCount = 6;
+inline constexpr std::size_t builtinActionCount = narrativeActionCount + legacyStateActionCount;
+const std::vector<LegacyStateActionDescriptor>& legacyStateActionDescriptors();
+
 } // namespace fuhgame::project
