@@ -461,8 +461,21 @@ Fixed-Tick-Auswertung, Snapshot-Identität und gemeinsame Host-Watches an
 Native-Prädikate in eingebetteten Guards (PR #269 gemergt, Linux x64/ARM und Windows erfolgreich, macOS abgebrochen, Run 52867162873).
 C.3.1 liefert die visuelle Baumansicht für eingebaute Conditions mit Guard-Erstellung,
 UND/ODER/NICHT, Vergleich/Status, Undo/Redo/Save und GUI-Smoke (PR #270 gemergt, Linux x64/ARM und Windows erfolgreich, macOS abgebrochen, Run 52870776135).
-C.3.2 ergänzt die schema-gesteuerte Native-Prädikat- und Faktadress-Auswahl im Inspector, inklusive typisierter Argumente, ausgewählter Provider-Metadaten, Undo/Redo, Tutorial und GUI-Smoke für die Faktadress-Auswahl (implementiert, Plattform-CI ausstehend). Legacy-AND und vorhandene Boolean-Branches bleiben kompatibel.
+C.3.2 ergänzt die schema-gesteuerte Native-Prädikat- und Faktadress-Auswahl im Inspector, inklusive typisierter Argumente, ausgewählter Provider-Metadaten, Undo/Redo, Tutorial und GUI-Smoke für die Faktadress-Auswahl (PR #273 gemergt, alle vier Plattformen erfolgreich, Run 52933577888). Legacy-AND und vorhandene Boolean-Branches bleiben kompatibel.
 Referenzspiel- und Browser-Abnahme bleiben offen.
+
+**QE-05 – Teillieferungen:** A liefert den [Command-/Action-Vertrag](concepts/actions.md)
+mit typisierten Pflichtargumenten, exakter Capability-Version, registrierten
+Handlern, explizitem Ausführungsstatus und begrenztem run-lokalem,
+idempotentem Beleg-Ledger (implementiert, Plattform-CI ausstehend).
+B bindet NativeModule-Metadaten/Handler und vorhandene Owner-Adapter an
+(narrative Fakten, Legacy- und Request-Adapter). C ergänzt versionierte
+Action-Knoten, Fixed-Tick-Host-Ausführung mit stabiler Aktivierungsidentität
+und schema-gesteuertes Editor-/MCP-Authoring. D ergänzt explizite
+Retry-/Compensation- und Snapshot-Verträge sowie Referenzabnahme.
+Persistente Save-Datei-Integration bleibt QE-10, Event-Folgen QE-06.
+A ist SDK-only; noch kein Action-Knoten und keine Änderung bestehender
+Spiellogik.
 
 **Definition of Done für jeden PR:** dokumentierte API und aussagekräftige
 Bezeichner, Konzept/Nachweis in `docs/traceability.md` und bei neuen APIs

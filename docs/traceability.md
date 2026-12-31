@@ -596,3 +596,25 @@ Patentrecherche oder kommerzielle Freigabe.
   gespeicherte Adresse, unveränderte Leveldatei und CI-Screenshot.
   Native GUI-, Browser-, Referenzspiel- und Plattform-Abnahme ausstehend.
 - Dokumentation: Condition-Konzept, Editor-Konzept, erweitertes Tutorial 47.
+
+
+### QE-05A – Command-Schema, Registry und Ausführungsbelege
+
+- Daten: `project/action_schema.hpp`, exakte ID/Version und benannte
+  Pflichtargumente; vorhandene QuestValueKind-/Manifest-Asset-Prüfung,
+  begrenzte Kataloge und Eingaben, keine Callback-Ausführung.
+- Runtime: `runtime/action.hpp`, run-lokaler Command-Dispatcher, Handler
+  pro Capability, Ausführungsbeleg vor Ausführung reserviert,
+  idempotente Wiederholung, Konflikt- und Budgetdiagnostik, kein
+  stiller Retry bei unklarem Owner-Ausgang.
+- CTest `gameplay_action`: Schema- und Registrierungsfehler,
+  Asset-/Typgrenzen, Reentranz, Kosten-/Belohnungs-Test-Owner und
+  echte NarrativeFacts-Transaktion als zweiter Owner, gültige und
+  verworfene Belege, Exceptions, Budget, Run-Isolation.
+- Keine neue Host-/Graph-/Editor-Anbindung, keine persistente
+  Exactly-once-Garantie. NativeModule- und Owner-Adapter, Quest-Knoten,
+  Browser und Referenzspiele folgen. Plattform-CI ausstehend.
+- Standard-Command-/Registry-Pattern unter Wiederverwendung des bestehenden
+  Skalartyps, eigenständige Routine-SDK-Erweiterung; keine neuen Verfahren,
+  Abhängigkeiten oder Assets, keine kommerzielle Rechtsfreigabe.
+- [Konzept](concepts/actions.md), [Tutorial 48](tutorials/48-quest-actions.md).

@@ -1,0 +1,65 @@
+#include <fuhgame/project/action_schema.hpp>
+#include <fuhgame/project/quest_graph.hpp>
+#include "document_validation.hpp"
+
+namespace fuhgame::project {
+namespace {
+bool actionId(const std::string& id) {
+    if (!detail::validId(id) || id.find("..") != std::string::npos || id.back() == '.') return false;
+    if (id.compare(0, 7, "engine.") == 0) return id.size() > 7;
+    if (id.compare(0, 7, "native.") != 0) return false;
+    const auto separator = id.find('.', 7);
+    return separator != std::string::npos && separator > 7 && separator + 1 < id.size();
+}
+
+bool scalarKind(QuestValueKind kind) noexcept {
+    switch (kind) {
+    case QuestValueKind::Boolean: case QuestValueKind::Integer: case QuestValueKind::Number:
+    case QuestValueKind::String: case QuestValueKind::AssetId: return true;
+    }
+    return false;
+}
+}
+
+bool ActionSchemas::add(ActionDescriptor descriptor, std::string& error) {
+    if (!actionId(descriptor.id) || descriptor.version < 1 || descriptor.parameters.size() > maxParameters ||
+        descriptors_.size() >= maxDescriptors || descriptors_.count(descriptor.id))
+        return detail::fail(error, "Invalid, duplicate or excessive action descriptor");
+    for (const auto& [name, kind] : descriptor.parameters)
+        if (!detail::validId(name) || !scalarKind(kind))
+            return detail::fail(error, "Invalid action parameter schema");
+    auto id = descriptor.id;
+    descriptors_.emplace(std::move(id), std::move(descriptor));
+    error.clear();
+    return true;
+}
+
+const ActionDescriptor* ActionSchemas::find(const std::string& id) const noexcept {
+    const auto found = descriptors_.find(id);
+    return found == descriptors_.end() ? nullptr : &found->second;
+}
+
+bool ActionSchemas::validate(const ActionInvocation& invocation, const std::set<std::string>& assetIds,
+                             std::string& error) const {
+    const auto* descriptor = find(invocation.id);
+    if (!descriptor || descriptor->version != invocation.version)
+        return detail::fail(error, "Action capability missing or incompatible version");
+    if (invocation.arguments.size() != descriptor->parameters.size())
+        return detail::fail(error, "Action argument count differs from schema");
+    std::size_t stringBytes = 0;
+    for (const auto& [name, kind] : descriptor->parameters) {
+        const auto found = invocation.arguments.find(name);
+        if (found == invocation.arguments.end()) return detail::fail(error, "Missing action argument: " + name);
+        const auto& value = found->second;
+        // A hand-built JSON scalar must not conceal inactive heap-backed values.
+        if (!value.arr.empty() || !value.obj.empty() || (!value.isString() && !value.str.empty()) ||
+            !validQuestValue(value, kind, &assetIds))
+            return detail::fail(error, "Invalid action argument: " + name);
+        stringBytes += value.str.size();
+        if (stringBytes > maxArgumentBytes) return detail::fail(error, "Action string arguments exceed budget");
+    }
+    error.clear();
+    return true;
+}
+
+} // namespace fuhgame::project

@@ -64,7 +64,8 @@ add_library(fuhgameengine STATIC src/version.cpp src/fixed_step_clock.cpp src/ra
     src/audio/ogg_decoder.cpp src/audio/audio_events.cpp
     src/audio/world_sounds.cpp src/audio/world_soundscape.cpp src/audio/world_audio_bridge.cpp)
 add_library(FuhGameEngine::fuhgameengine ALIAS fuhgameengine)
-target_sources(fuhgameengine PRIVATE src/project/condition.cpp src/project/condition_document.cpp src/runtime/condition.cpp)
+target_sources(fuhgameengine PRIVATE src/project/condition.cpp src/project/condition_document.cpp src/runtime/condition.cpp
+    src/project/action_schema.cpp src/runtime/action.cpp)
 target_compile_features(fuhgameengine PUBLIC cxx_std_17)
 set_target_properties(fuhgameengine PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON
     CXX_EXTENSIONS OFF POSITION_INDEPENDENT_CODE ON)
@@ -308,6 +309,10 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         target_link_libraries(condition_document_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME gameplay_condition_document COMMAND condition_document_test)
         set_tests_properties(gameplay_condition_document PROPERTIES LABELS unit)
+        add_executable(action_test tests/action_test.cpp)
+        target_link_libraries(action_test PRIVATE FuhGameEngine::fuhgameengine)
+        add_test(NAME gameplay_action COMMAND action_test)
+        set_tests_properties(gameplay_action PROPERTIES LABELS unit)
         add_executable(effect_pool_test tests/effect_pool_test.cpp)
         target_link_libraries(effect_pool_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME runtime_effect_pool COMMAND effect_pool_test)

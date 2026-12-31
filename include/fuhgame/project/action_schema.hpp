@@ -1,0 +1,52 @@
+#pragma once
+
+/// @file action_schema.hpp
+/// @brief Data-only contracts for resolved quest/world commands (QE-05A).
+/// No callbacks, game state, GL, filesystem access or implicit conversions.
+#include <fuhgame/project/condition_schema.hpp>
+#include <fuhglgraphics/io/json.hpp>
+
+#include <set>
+
+namespace fuhgame::project {
+
+/// Exact versioned capability and its required named scalar inputs.
+/// engine.<action> is reserved for engine adapters; native.<module>.<action>
+/// is reserved for trusted game adapters. No executable code in a schema.
+struct ActionDescriptor {
+    std::string id;
+    int version = 1;
+    std::map<std::string, QuestValueKind> parameters;
+};
+
+using ActionArguments = std::map<std::string, fuhglgraphics::io::Json>;
+
+/// A resolved invocation, not an authored expression or a runtime binding.
+/// Later graph/host adapters resolve facts and variables before dispatch.
+struct ActionInvocation {
+    std::string id;
+    int version = 1;
+    ActionArguments arguments;
+};
+
+class ActionSchemas {
+public:
+    static constexpr std::size_t maxDescriptors = 128, maxParameters = 16, maxArgumentBytes = 8192;
+
+    /// Duplicate IDs (even different versions) and malformed schemas fail
+    /// without changing the catalog. Incompatible contracts need a new version.
+    bool add(ActionDescriptor descriptor, std::string& error);
+    const ActionDescriptor* find(const std::string& id) const noexcept;
+    const std::map<std::string, ActionDescriptor>& descriptors() const noexcept { return descriptors_; }
+
+    /// Require exact ID/version, parameter names, scalar types and existing
+    /// asset IDs. No handler or owner is consulted. A missing asset is invalid
+    /// even if the set is empty; it is not equivalent to unrestricted access.
+    bool validate(const ActionInvocation& invocation, const std::set<std::string>& assetIds,
+                  std::string& error) const;
+
+private:
+    std::map<std::string, ActionDescriptor> descriptors_;
+};
+
+} // namespace fuhgame::project

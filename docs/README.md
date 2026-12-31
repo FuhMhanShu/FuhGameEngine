@@ -52,6 +52,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 45. [Funken auf einen Schlag](tutorials/45-spawn-bursts.md)
 46. [Pfadpunkte für Ribbon-Effekte](tutorials/46-ribbon-pfade.md)
 47. [Eine Quest mit verzweigten Bedingungen bauen](tutorials/47-quest-bedingungen.md)
+48. [Eigene Quest-Action registrieren (C++-SDK)](tutorials/48-quest-actions.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
 
@@ -68,6 +69,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 - [LOD](concepts/lod.md) – Detailstufen für Meshes und Landschaften
 - [Anleitung für KI-Helfer](../AGENTS.md) – gilt für alle KI-Modelle
 - [Externe native Gameplay-Module](concepts/native-modules.md) – separates SDK-Spiel, eigene Komponenten, Fixed-Systeme und verlinkbare Desktop-Hosts (TD-01A/B.1/B.2a)
+- [Generische Actions und Konsequenzen](concepts/actions.md) – Command-Vertrag, Registry, Belege und weitere Host-Anbindung
 - [Spiellogik, Spielstände und Figuren](concepts/game-logic.md) – Regelformat, Laufzeitreihenfolge, Speicherformat, Navigationsgitter
 - [Grafik ein- und ausschalten](concepts/grafik.md) – Schalter im Menü für beide Varianten des Bildes
 - [Benchmark](concepts/benchmark.md) – mehrere Grafikstufen messen, Raspberry Pi 5
