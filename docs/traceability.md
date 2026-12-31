@@ -581,3 +581,18 @@ Patentrecherche oder kommerzielle Freigabe.
   native Blätter bleiben vollständig erhalten.
 
 - Praxis-Tutorial: `docs/tutorials/47-quest-bedingungen.md`, verlinkt in beiden Tutorial-Übersichten und in den Konzepten.
+
+
+### QE-04C.3.2 – native Prädikate und Faktadress-Formular
+
+- Session-Katalog: ausgewählte Module, native Query-Schemas, exakte
+  narrative Adressen und eingebaute Provider-Vorlagen; keine Laufzeitaufrufe.
+- Editor: registrierte ID/Version und benannte typisierte Argumente,
+  Faktadress-Formular mit expliziten Scope-Feldern und Typfilter,
+  strikte ConditionDocument-Validierung, einziges QuestDraft-Batch.
+- editor_quest_inspector: Modulauswahl, Callback-Freiheit, ungültige
+  Adressen/Argumente/Asset-IDs, Undo/Redo, Save/Reopen.
+- GUI-Smoke quest-fact-inspector: tatsächliche Auswahl, Subject-Eingabe,
+  gespeicherte Adresse, unveränderte Leveldatei und CI-Screenshot.
+  Native GUI-, Browser-, Referenzspiel- und Plattform-Abnahme ausstehend.
+- Dokumentation: Condition-Konzept, Editor-Konzept, erweitertes Tutorial 47.

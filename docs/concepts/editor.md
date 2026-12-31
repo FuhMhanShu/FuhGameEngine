@@ -712,3 +712,14 @@ Session-Batches bearbeitet; Auswahlpfade gehören zur Ansicht, nicht zum
 persistierten Graphen. [Tutorial 47](../tutorials/47-quest-bedingungen.md)
 führt Schritt für Schritt durch die Bedienung; das
 [Condition-Konzept](conditions.md) dokumentiert Typen und Validierung.
+
+
+### Schema- und Faktadress-Auswahl (QE-04C.3.2)
+
+`quest_node_catalog` liefert am Guard zusätzlich `facts` (Label, Typ,
+strukturierte Adresse) aus den eingebauten Verträgen und den vom Manifest
+selektierten nativen Provider-/Narrativ-Metadaten; `predicates` liefert
+ID, Version und Argumenttypen. Die Formulare nutzen diese Daten ohne
+Simulation. Sie ändern erst beim Übernehmen der Bedingung bzw. des
+Prädikats den bestehenden QuestDraft. [Tutorial 47](../tutorials/47-quest-bedingungen.md)
+zeigt beide Bedienabläufe.

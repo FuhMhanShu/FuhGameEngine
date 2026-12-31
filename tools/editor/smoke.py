@@ -216,6 +216,23 @@ assert {edge["from"]["port"] for edge in guard_doc["edges"]
         if edge["from"]["node"] == "guard-1"} == {"true", "false", "error"}
 assert quest_level.read_bytes() == quest_original_level
 print("Condition inspector nested comparison, status, undo/redo and saved guard passed")
+# Select the first integer provider (legacy item), fill its subject via the
+# address form, and verify that the existing condition was updated on disk.
+capture("quest-fact-inspector", [], quest_open + [
+    "--quest-node", "guard-1", "--click", "Bedingung öffnen",
+    "--condition-row", "1", "--click", "Fakt links", "--fact-choice", "0",
+    "--fact-subject", "key", "--click", "Fakt übernehmen",
+    "--click", "Bedingung übernehmen", "--click", "Guard speichern",
+    "--click", "Fakt links"],
+    expect=("OK quest_batch", "OK quest_save"), folder=quest_project, size=(1120, 1000))
+fact_doc = json.loads(quest_path.read_bytes())
+fact_guard = next(node for node in fact_doc["nodes"] if node["id"] == "guard-1")
+fact = fact_guard["condition"]["root"]["children"][0]["left"]["fact"]
+assert fact["namespace"] == "legacy" and fact["query"] == "item"
+assert fact["subject"] == "key" and fact["scope"]["kind"] == "game"
+assert quest_level.read_bytes() == quest_original_level
+print("Fact inspector provider selection, typed address and save passed")
+
 
 
 # Reborrow the same context-owned systems inside one real editor process.
