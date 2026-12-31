@@ -22,10 +22,12 @@ EffectMeshMaterialFactors effectMeshMaterialFactors(const project::ImportedEffec
     std::size_t primitiveIndex, fuhgl::math::Vec3 tint, float intensity);
 /// Validated opaque base-color image index, or -1 for a factor-only fallback.
 int effectMeshBaseColorImage(const project::ImportedEffectMesh& mesh, std::size_t primitiveIndex);
+/// Validated opaque unit-scale normal image index, or -1 without normal mapping.
+int effectMeshNormalImage(const project::ImportedEffectMesh& mesh, std::size_t primitiveIndex);
 } // namespace detail
 
 /// Context-owned upload/draw-item adapter for existing static opaque meshes.
-/// Opaque imported factors and optional base-color textures use existing presets.
+/// Opaque imported factors and optional base-color/normal textures use existing presets.
 /// No shader, render pass, scene nodes or collision objects are created here.
 /// Call once before rendering a frame; appended pointers expire at the next
 /// append/clear. Destroy or clear before destroying the owning GL context.
@@ -58,7 +60,9 @@ private:
         Lease asset;
         std::vector<fuhgl::render::Mesh> meshes;
         // Indexed by packed image; null entries retain a factor-only fallback.
-        std::vector<std::unique_ptr<fuhgl::Texture>> baseColorTextures;
+        std::vector<std::unique_ptr<fuhgl::Texture>> materialTextures;
+        // Per-primitive normal eligibility includes a bounded UV check.
+        std::vector<int> normalImages;
         std::size_t textureBytes = 0;
     };
     std::vector<Resource> resources_;

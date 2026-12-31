@@ -54,7 +54,7 @@ const fuhglgraphics::assets::PackedMaterial* opaqueMaterial(
 // Upload directly from the immutable snapshot using the same unpack-state
 // guard as sprites. Repeat/linear follows the existing material pipeline;
 // no mip chain is allocated, so byte accounting is exact.
-std::unique_ptr<Texture> uploadBaseColor(const fuhglgraphics::assets::PackedImage& image) {
+std::unique_ptr<Texture> uploadMaterialImage(const fuhglgraphics::assets::PackedImage& image) {
     using namespace fuhgl::gl;
     auto& api = functions();
     if (!isInitialized() || !api.glGetIntegerv || !api.glPixelStorei || !api.glBindBuffer ||
@@ -105,23 +105,63 @@ detail::EffectMeshMaterialFactors detail::effectMeshMaterialFactors(
     return factors;
 }
 
-int detail::effectMeshBaseColorImage(const project::ImportedEffectMesh& mesh, std::size_t primitiveIndex) {
-    const auto* material = opaqueMaterial(mesh, primitiveIndex);
-    if (!material || material->baseColorImage < 0) return -1;
+namespace {
+// Deferred's existing tangent frame uses UV derivatives. A primitive
+// without a usable UV triangle must not enable that shader path. Check
+// once per residency; public snapshot callers may bypass the decoder.
+bool validNormalCoordinates(const render::MeshData& mesh) {
+    constexpr std::size_t stride = render::MeshData::kFloatsPerVertex;
+    const auto vertexCount = mesh.vertexCount();
+    const auto count = mesh.indices.empty() ? vertexCount : mesh.indices.size();
+    if (!vertexCount || mesh.vertices.size() % stride != 0 || !count || count % 3 != 0)
+        return false;
+    for (std::size_t i = 0; i < count; i += 3) {
+        double u[3], v[3];
+        for (std::size_t j = 0; j < 3; ++j) {
+            const auto idx = mesh.indices.empty() ? i+j : std::size_t(mesh.indices[i+j]);
+            if (idx >= vertexCount) return false;
+            u[j] = mesh.vertices[idx*stride+9];
+            v[j] = mesh.vertices[idx*stride+10];
+            if (!std::isfinite(u[j]) || !std::isfinite(v[j]) ||
+                std::abs(u[j]) > 1e6 || std::abs(v[j]) > 1e6) return false;
+        }
+        const double determinant = (u[1]-u[0])*(v[2]-v[0]) - (v[1]-v[0])*(u[2]-u[0]);
+        if (std::abs(determinant) < 1e-12) return false;
+    }
+    return true;
+}
+
+int validatedImage(const project::ImportedEffectMesh& mesh, int imageIndex) {
+    if (!mesh.materials || imageIndex < 0) return -1;
     const auto& images = mesh.materials->images;
     if (images.size() > project::ImportedEffectMeshMaterials::maxImages ||
-        std::size_t(material->baseColorImage) >= images.size()) return -1;
-    const auto& image = images[std::size_t(material->baseColorImage)];
+        std::size_t(imageIndex) >= images.size()) return -1;
+    const auto& image = images[std::size_t(imageIndex)];
     constexpr int extent = project::ImportedEffectMeshMaterials::maxImageExtent;
     if (image.width <= 0 || image.height <= 0 || image.width > extent || image.height > extent ||
         image.rgba.size() != std::size_t(image.width) * std::size_t(image.height) * 4) return -1;
-    return material->baseColorImage;
+    return imageIndex;
+}
+} // namespace
+
+int detail::effectMeshBaseColorImage(const project::ImportedEffectMesh& mesh, std::size_t primitiveIndex) {
+    const auto* material = opaqueMaterial(mesh, primitiveIndex);
+    return material ? validatedImage(mesh, material->baseColorImage) : -1;
+}
+
+int detail::effectMeshNormalImage(const project::ImportedEffectMesh& mesh, std::size_t primitiveIndex) {
+    const auto* material = opaqueMaterial(mesh, primitiveIndex);
+    // Material::normalMap has no strength uniform. Do not silently treat
+    // disabled, scaled or non-finite glTF normal maps as unit strength.
+    if (!material || material->normalScale != 1.f) return -1;
+    const int image = validatedImage(mesh, material->normalImage);
+    return image >= 0 && validNormalCoordinates(mesh.primitives[primitiveIndex]) ? image : -1;
 }
 
 std::size_t EffectMeshDraws::materialTextureCount() const noexcept {
     std::size_t count = 0;
     for (const auto& resource : resources_)
-        for (const auto& texture : resource.baseColorTextures) if (texture) ++count;
+        for (const auto& texture : resource.materialTextures) if (texture) ++count;
     return count;
 }
 
@@ -204,22 +244,31 @@ std::size_t EffectMeshDraws::append(const EffectPool* pool, std::vector<render::
             // Keep geometry and material factors usable if the budget is full.
             if (ok && geometry.materials &&
                 geometry.materials->images.size() <= project::ImportedEffectMeshMaterials::maxImages) {
-                candidate.baseColorTextures.resize(geometry.materials->images.size());
-                std::vector<bool> attempted(candidate.baseColorTextures.size(), false);
+                candidate.materialTextures.resize(geometry.materials->images.size());
+                std::vector<bool> attempted(candidate.materialTextures.size(), false);
                 auto remainingCount = maxMaterialTextures - materialTextureCount();
                 auto remainingBytes = maxMaterialTextureBytes - materialTextureBytes();
-                for (std::size_t index = 0; index < candidate.meshes.size(); ++index) {
-                    const int imageIndex = detail::effectMeshBaseColorImage(geometry, index);
-                    if (imageIndex < 0 || attempted[std::size_t(imageIndex)]) continue;
+                const auto acquireImage = [&](int imageIndex) {
+                    if (imageIndex < 0 || attempted[std::size_t(imageIndex)]) return;
                     attempted[std::size_t(imageIndex)] = true;
                     const auto& image = geometry.materials->images[std::size_t(imageIndex)];
-                    if (remainingCount == 0 || image.rgba.size() > remainingBytes) continue;
-                    auto texture = uploadBaseColor(image);
-                    if (!texture) continue;
+                    if (remainingCount == 0 || image.rgba.size() > remainingBytes) return;
+                    auto texture = uploadMaterialImage(image);
+                    if (!texture) return;
                     --remainingCount;
                     remainingBytes -= image.rgba.size();
                     candidate.textureBytes += image.rgba.size();
-                    candidate.baseColorTextures[std::size_t(imageIndex)] = std::move(texture);
+                    candidate.materialTextures[std::size_t(imageIndex)] = std::move(texture);
+                };
+                // Preserve base-color priority within this asset; the same
+                // packed image in both roles shares one upload and budget slot.
+                for (std::size_t index = 0; index < candidate.meshes.size(); ++index)
+                    acquireImage(detail::effectMeshBaseColorImage(geometry, index));
+                candidate.normalImages.reserve(candidate.meshes.size());
+                for (std::size_t index = 0; index < candidate.meshes.size(); ++index) {
+                    const int normalImage = detail::effectMeshNormalImage(geometry, index);
+                    candidate.normalImages.push_back(normalImage);
+                    acquireImage(normalImage);
                 }
             }
             resources_.push_back(std::move(candidate));
@@ -236,9 +285,13 @@ std::size_t EffectMeshDraws::append(const EffectPool* pool, std::vector<render::
             material.emissive = factors.emissive;
             material.metallic = factors.metallic;
             material.roughness = factors.roughness;
-            const int imageIndex = detail::effectMeshBaseColorImage(geometry, index);
-            if (imageIndex >= 0 && std::size_t(imageIndex) < found->baseColorTextures.size())
-                material.albedoTexture = found->baseColorTextures[std::size_t(imageIndex)].get();
+            const auto imageTexture = [&](int imageIndex) -> const Texture* {
+                if (imageIndex < 0 || std::size_t(imageIndex) >= found->materialTextures.size()) return nullptr;
+                return found->materialTextures[std::size_t(imageIndex)].get();
+            };
+            material.albedoTexture = imageTexture(detail::effectMeshBaseColorImage(geometry, index));
+            if (index < found->normalImages.size())
+                material.normalMap = imageTexture(found->normalImages[index]);
             draws.push_back({&found->meshes[index], &material, model});
             ++count;
         }

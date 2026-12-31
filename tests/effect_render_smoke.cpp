@@ -506,6 +506,8 @@ int main() {
     auto& texturedGeometry = (*textured)["cube"].mesh.emplace(coloredGeometry);
     auto& texturedSnapshot = *texturedGeometry.materials;
     texturedSnapshot.materials[0].baseColorImage = 0;
+    // Shared packed index must not allocate twice across texture roles.
+    texturedSnapshot.materials[0].normalImage = 0;
     texturedSnapshot.images.push_back({2,2,{0,0,0,255,0,0,0,255,0,0,0,255,0,0,0,255}});
     CHECK(effects.start("colored-mesh", {-.7f,1,0}, first, error));
     CHECK(drawMeshes()==1);
@@ -523,7 +525,8 @@ int main() {
         api.glPixelStorei(0x0CF3,2);
         api.glPixelStorei(0x0CF4,1);
         std::vector<render::DrawItem> items;
-        CHECK(meshDraws.append(&effects,items)==1 && items.front().material->albedoTexture);
+        CHECK(meshDraws.append(&effects,items)==1 && items.front().material->albedoTexture &&
+              items.front().material->normalMap == items.front().material->albedoTexture);
         GLint state = 0;
         api.glGetIntegerv(0x88EF,&state); CHECK(state==GLint(unpack));
         api.glGetIntegerv(GL_UNPACK_ALIGNMENT,&state); CHECK(state==8);
@@ -548,6 +551,27 @@ int main() {
         CHECK(meshDraws.materialTextureCount()==1 && meshDraws.materialTextureBytes()==16);
     }
     CHECK(effects.stop(first) && effects.stop(second));
+    CHECK(drawMeshes()==0 && readColor()==baseline && meshDraws.materialTextureCount()==0 &&
+          meshDraws.materialTextureBytes()==0);
+    CHECK(functions().glGetError()==GL_NO_ERROR);
+
+    // A normal-only image must be resident even without a base-color image.
+    // The existing Deferred (or ForwardLook with relief) material path
+    // consumes this preset; the plain forward renderer may ignore the map.
+    auto normalOnly = std::make_shared<ImportedEffectAssets>();
+    auto& normalGeometry = (*normalOnly)["cube"].mesh.emplace(coloredGeometry);
+    normalGeometry.materials->materials[0].normalImage = 0;
+    normalGeometry.materials->images.push_back({1,1,{250,128,160,255}});
+    CHECK(effects.registerRecipe("normal-mesh", meshRecipe, error, normalOnly));
+    CHECK(effects.start("normal-mesh", {-.7f,1,0}, first, error));
+    {
+        fuhglgraphics::scene::FrameData frame;
+        CHECK(meshDraws.append(&effects, frame)==1 && frame.view.items.size()==1);
+        CHECK(frame.view.items.front().material->normalMap &&
+              !frame.view.items.front().material->albedoTexture);
+        CHECK(meshDraws.materialTextureCount()==1 && meshDraws.materialTextureBytes()==4);
+    }
+    CHECK(effects.stop(first));
     CHECK(drawMeshes()==0 && readColor()==baseline && meshDraws.materialTextureCount()==0 &&
           meshDraws.materialTextureBytes()==0);
     CHECK(functions().glGetError()==GL_NO_ERROR);
@@ -588,7 +612,9 @@ int main() {
         next.geometryBytes = meshBytes;
         auto& boundedMaterial = next.materials.emplace();
         boundedMaterial.primitiveMaterials = {0};
-        boundedMaterial.materials.emplace_back().baseColorImage = 0;
+        auto& boundedPreset = boundedMaterial.materials.emplace_back();
+        boundedPreset.baseColorImage = 0;
+        boundedPreset.normalImage = 0;
         if (index < 3)
             boundedMaterial.images.push_back({1024,1024,std::vector<unsigned char>(4*1024*1024,255)});
         const auto id = "mesh-" + std::to_string(index);
@@ -602,10 +628,10 @@ int main() {
     CHECK(meshDraws.materialTextureCount()==2 &&
           meshDraws.materialTextureBytes()==EffectMeshDraws::maxMaterialTextureBytes);
     CHECK(boundedDraws[0].material->albedoTexture && boundedDraws[1].material->albedoTexture &&
-          !boundedDraws[2].material->albedoTexture);
+          !boundedDraws[2].material->albedoTexture && !boundedDraws[2].material->normalMap);
     boundedDraws.clear();
     CHECK(meshDraws.append(&effects,boundedDraws)==EffectMeshDraws::maxAssets &&
-          meshDraws.materialTextureCount()==2 && !boundedDraws[2].material->albedoTexture);
+          meshDraws.materialTextureCount()==2 && !boundedDraws[2].material->albedoTexture && !boundedDraws[2].material->normalMap);
     boundedDraws.clear();
     effects.clear();
     CHECK(meshDraws.append(&effects,boundedDraws)==0 && meshDraws.geometryBytes()==0 &&
