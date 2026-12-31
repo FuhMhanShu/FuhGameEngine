@@ -68,10 +68,10 @@ int main() {
     manifest.assets.push_back({"reward", "reward.json", "data", {}, {}});
     ActionSchemas schemas;
     CHECK(catalog.actionSchemas(manifest, schemas, error));
-    CHECK(schemas.descriptors().size() == narrativeActionCount && !schemas.find("native.counter.add"));
+    CHECK(schemas.descriptors().size() == builtinActionCount && !schemas.find("native.counter.add"));
     manifest.modules = {module.id};
     CHECK(catalog.actionSchemas(manifest, schemas, error));
-    CHECK(schemas.descriptors().size() == narrativeActionCount + 1 && schemas.find("native.counter.add")->version == 2);
+    CHECK(schemas.descriptors().size() == builtinActionCount + 1 && schemas.find("native.counter.add")->version == 2);
     std::vector<NativeAction> bindings;
     CHECK(catalog.actions(manifest, bindings, error) && bindings.size() == 1 && calls == 0);
     auto badSelection = manifest;
@@ -113,10 +113,10 @@ int main() {
     CHECK(!runtime::buildActionRegistry(catalog, manifest, facts, {}, registry, error));
     CHECK(registry.schemas().find("native.counter.add") != nullptr);
     CHECK(!runtime::addNarrativeActions(registry, facts, error)); // collision; unchanged
-    CHECK(registry.schemas().descriptors().size() == narrativeActionCount + 1);
+    CHECK(registry.schemas().descriptors().size() == builtinActionCount + 1);
     auto noModules = manifest; noModules.modules.clear();
     CHECK(runtime::buildActionRegistry(catalog, noModules, isolated, {}, isolatedRegistry, error));
-    CHECK(isolatedRegistry.schemas().descriptors().size() == narrativeActionCount && calls == 0 && lookups == 0);
+    CHECK(isolatedRegistry.schemas().descriptors().size() == builtinActionCount && calls == 0 && lookups == 0);
     runtime::ActionDispatcher dispatcher(std::move(registry), assets), other(std::move(isolatedRegistry), assets);
     runtime::ActionReceipt receipt;
 

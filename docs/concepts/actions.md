@@ -16,13 +16,14 @@ Eine Action ist weder ein Partikelrezept noch eine neue ECS-Komponente.
   Änderungen atomar; der lesende WorldQuery-Pfad bleibt unverändert.
 - `QuestRuntime` führt bislang Kontrollfluss und Guards aus.
   `QuestHost` lebt über Levelwechsel. Der neue Command-Dispatcher ist
-  in A und B.1 bewusst noch nicht mit diesen Hosts oder dem Editor verdrahtet.
+  in A bis B.2a bewusst noch nicht mit diesen Hosts oder dem Editor verdrahtet.
 
 | Teillieferung | Umfang |
 | --- | --- |
 | QE-05A | Data-only Schema, registrierte Handler, strikt validierter aufgelöster Aufruf und begrenzte Run-Belege; unabhängiger SDK-Test |
 | QE-05B.1 | Manifestselektierte NativeModule-Metadaten/Bindungen und vorhandener NarrativeFacts-Owner (typisiertes Set/Unset) |
-| QE-05B.2 | Legacy- und Request-Adapter |
+| QE-05B.2a | Bestehende GameLogic-Variablen, Inventar und Timer; strikte Commands, bestehende Regelwarteschlange |
+| QE-05B.2b | Level-, Effekt-, Sound- und weitere Host-Requests |
 | QE-05C | Versionierte Action-Knoten, Host-Fixed-Tick-Ausführung, definierte Erfolgs-/Fehlerausgänge, Belegidentität aus Questinstanz und Aktivierung; Editor/MCP mit Schema-Formular |
 | QE-05D | Explizite Retry-/Compensation-Verträge, Snapshot-/Restore-Daten und Referenzabnahme; vollständiger Save-Datei-Roundtrip in QE-10, Event-Folgen in QE-06 |
 
@@ -126,7 +127,8 @@ native Prädikatregistrierung akzeptiert der Katalog ausschließlich IDs
 `<module-id>.<action>` mit einem einzigen abschließenden Action-Segment.
 Ein Modul kann weder den eingebauten Namespace noch verschachtelte
 fremde Modul-IDs beanspruchen. Der ausgewählte Katalog ist auf insgesamt
-128 Capabilities begrenzt; zehn Plätze sind für narrative Actions reserviert.
+128 Capabilities begrenzt; zehn Plätze sind für narrative und ab
+B.2a sechs für Legacy-State-Actions reserviert.
 
 `NativeModuleCatalog::actionSchemas(manifest, output, error)` liefert
 Daten allein (auch ohne aktive Ebene); `actions(...)` selektiert nur
@@ -137,7 +139,8 @@ zusätzlich auf diese Konflikte. Keiner dieser Schritte ruft einen
 Action-Callback auf.
 
 `runtime::buildActionRegistry` komponiert die gleichen ausgewählten
-nativen Bindungen und die eingebauten NarrativeFacts-Handler. Der
+nativen Bindungen und die eingebauten NarrativeFacts-Handler (ab B.2a
+auch die Legacy-State-Handler). Der
 SDK-Host übergibt den bereits für denselben Run konfigurierten
 NarrativeFacts-Owner sowie bei nativen Actions einen synchronen
 `ActiveActionRegistry`-Resolver. Dieser liefert erst beim Dispatch
@@ -197,7 +200,86 @@ Assetfehler, Unset sowie den Wechsel einer echten Condition von
 False über True zu Indeterminate und entsprechende Observer-Batches.
 Keine automatische Player-/PlaySession-/QuestGraph-Ausführung in B.1:
 der gemeinsame Binder ist als SDK-API nutzbar; C führt die
-Fixed-Tick-Integration mit den Action-Knoten ein. Legacy-Adapter
-folgen in B.2. Keine neuen Abhängigkeiten oder technischen Verfahren.
+Fixed-Tick-Integration mit den Action-Knoten ein. Legacy-State-Adapter folgen in B.2a, Host-Requests in B.2b. Keine neuen Abhängigkeiten oder technischen Verfahren.
 
 Praxis: [Tutorial 48, Abschnitt 4](../tutorials/48-quest-actions.md#4-einen-narrativen-fakt-über-eine-action-ändern).
+
+
+## QE-05B.2a – Aktionen auf bestehendem GameLogic/GameState
+
+Die sechs eingebauten State-Capabilities (Version 1) werden aus
+`project::legacyStateActionDescriptors()` in denselben Katalog aufgenommen.
+Die nativen Plätze reduzieren sich entsprechend, so dass nach B.2a
+16 eingebauten Capabilities maximal 112 native gegenüberstehen.
+
+| Capability | Pflichtargumente |
+| --- | --- |
+| engine.legacy.variable.set | scope, level, id (String), value (Number) |
+| engine.legacy.variable.add | scope, level, id (String), value (Number) |
+| engine.legacy.item.give | id (String), value (Integer, positiv) |
+| engine.legacy.item.take | id (String), value (Integer, positiv) |
+| engine.legacy.timer.start | scope, level, id (String) |
+| engine.legacy.timer.stop | scope, level, id (String) |
+
+Bei scope game bleibt level leer; bei scope level ist die exakte aktive
+Level-ID zwingend. ID ist immer die **unpräfixierte** Deklarations-ID
+(der Adapter ergänzt intern game.). Inventar ist spielweit; kein
+stillschweigender Wechsel von einem Level- zu einem Game-Scope.
+`ActiveLegacyLogic` liefert die aktuelle GameLogic und Level-ID
+erst auf Dispatch, nicht beim Registrieren oder beim Wiederholen eines
+belegten Schlüssels. Ohne materialisierte Logik, bei falschem Scope
+oder nach Spielende wird abgelehnt, nicht ein alter Level verändert.
+Der optionale letzte Parameter an `buildActionRegistry` ist der Resolver;
+ohne ihn sind die Schemas sichtbar, aber ein Dispatch ist Rejected.
+
+### Strikte Owner-Mutation und Regel-Folge
+
+Die neue Owner-Methode `GameLogic::applyStateAction` akzeptiert
+ausschließlich die sechs bekannten LogicAction-Kinds. Die Mutation
+erfolgt sofort und synchron zwischen Ticks an den vorhandenen
+Game-/Level-Variablen, Inventarzählern und Timer-Slots. Keine zweite
+Zustandskopie. Anders als die unverändert clampenden Legacy-Regeln
+sind externe Quest-Commands strikt: unzulässiger Zahlenbereich,
+fehlender Gegenstand, zu geringe Menge, Überfüllung und falsche
+Integer-Werte liefern Rejected ohne Teilmutation. Timer Start/Stop
+nutzen die deklarierte Dauer bzw. stoppen genauso wie die bestehende
+Regellogik; Timer-Ablauf bleibt bei GameLogic::step.
+Eine erfolgreiche Einzelaktion ist keine atomare Transaktion aus
+mehreren Aktionen/Ownern; Kosten plus separate Belohnung folgen
+später dem Compensation-Vertrag.
+
+Variable-/Item-Änderungen werden vor der skalaren Mutation als
+begrenzte, transiente Änderungsmarker reserviert (max. 512 gemeinsam
+aus aktiver Level- und Game-Queue). Die globale Sequenz aus GameState
+ordnet beide Scopes. Beim nächsten regulären `GameLogic::step`
+gelangen sie nach den Start-Ereignissen und vor den bisherigen
+addLater-/Zone-/Timer-Ereignissen in **dieselbe** vorhandene Regelqueue
+und deren cascadeLimit. Keine unmittelbare Reentranz, kein zweiter
+Event-Bus, kein künstliches Event für unveränderte Variablen oder
+abgelehnte Actions. Mehrere Änderungen vor dem Tick werden als
+geordnete Marker zugestellt; Regeln lesen wie gewohnt den dann
+aktuellen Zustand, keine historischen Zwischenwerte.
+Eine Budgetüberschreitung der bestehenden Regeln wird wie bisher
+diagnostiziert, nicht als Rücknahme der zuvor bestätigten Action
+ausgegeben.
+
+Game-weite Marker bleiben bei gewöhnlichem Travel in GameState
+erhalten. Level-lokale Marker gehören ausschließlich zur konkreten
+GameLogic-Instanz und werden bei deren Verwerfen nicht auf das neue
+Level umadressiert. Fresh/Restore beginnen eine neue Ereignistimeline.
+Die transiente Queue ist noch nicht Teil des Save-Formats; die
+integrierte Action-/Event-Persistenz und Behandlung beim Speichern oder
+Levelverlassen werden in QE-06/QE-10 geschlossen. Zwischenzeitlich
+ist B.2a eine explizite SDK-Anbindung, keine automatische Quest- oder
+Host-Dispatch-Schleife. Host-Requests folgen in B.2b und deren feste
+Tick-Reihenfolge mit Quest-Graph/Editor in C.
+
+`gameplay_action_legacy` prüft echte GameLogic/GameState-Mutationen,
+Abweisung bei Unterdeckung/Überfüllung, unbekannten IDs und Grenzen,
+Spiel-/Level-Scope, Replays, Timerablauf, geteilte Regelreihenfolge,
+Kaskadenbudget, Levelwechsel samt game-weiten Markern und Condition-/
+Observer-Lesezugriff. Bestehende clampende Legacy-Regeln bleiben
+kompatibel. Keine neuen Abhängigkeiten, kein neues technisches
+Verfahren; Routine-Command-Adapter mit bestehender Owner-Schnittstelle.
+
+[Tutorial 48, Abschnitt 6](../tutorials/48-quest-actions.md#6-bestehendes-inventar-über-eine-action-ändern).

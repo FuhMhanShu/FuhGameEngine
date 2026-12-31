@@ -638,3 +638,23 @@ Patentrecherche oder kommerzielle Freigabe.
 - Routine-Command-Adapter mit bestehender ECS-/NarrativeFacts-Schnittstelle,
   keine neuen Verfahren, Abhängigkeiten oder Assets. Plattform-CI ausstehend.
 - [Konzept](concepts/actions.md), [Tutorial 48](tutorials/48-quest-actions.md).
+
+
+### QE-05B.2a – bestehende Variablen, Inventar und Timer
+
+- Daten: sechs feste Legacy-State-Schemas, gemeinsame Katalogkapazität,
+  explizite Level-/Game-Adressierung, Number-/Integer-Validierung.
+- Runtime: `ActiveLegacyLogic`-Resolver und `GameLogic::applyStateAction`
+  auf den vorhandenen Ownern; strikte Unterdeckungs-/Kapazitätsprüfung,
+  keine Teilmutation bei Ablehnung; keine Änderung alter Clamp-Regeln.
+- Geordnete transiente Änderungsmarker in GameState/GameLogic, bestehende
+  Regelwarteschlange und cascadeLimit, keine zweite Event-Kaskade.
+- CTest `gameplay_action_legacy`: Owner-Zustand, doppelte Belege,
+  ausbleibende Mutation bei Ablehnung, Timer-/Scope-Verhalten, echter
+  Query-/Condition-/Observer-Zugriff, Legacy-Regelreihenfolge,
+  gepufferte game-weite Folge über Travel, Budgetgrenze und Kompatibilität.
+- Keine automatische Quest-/Host-Ausführung; Host-Requests B.2b, Graph C,
+  Event-/Save-Persistenz QE-06/QE-10; Referenz-/Browser-Abnahme offen.
+- Eigenständige Routine-SDK-Erweiterung mit bestehenden Verfahren,
+  keine neuen externen Abhängigkeiten/Assets; Plattform-CI ausstehend.
+- [Konzept](concepts/actions.md), [Tutorial 48](tutorials/48-quest-actions.md).
