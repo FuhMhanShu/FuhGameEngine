@@ -349,6 +349,43 @@ Der GUI-Smoke `quest-condition-inspector` bedient den tatsächlichen
 Editor per Maus und Tastatur, speichert eine verschachtelte Bedingung
 und prüft danach die Datei; seine Aufnahme wird im bestehenden CI-
 Screenshot-Artefakt erzeugt. Lokale GL-freie Tests prüfen den gemeinsamen
-Command-Builder. Vollständiger GUI-Build und Aufnahmeprüfung stehen aus.
+Command-Builder. Der Linux-GUI-Smoke in PR #270 war erfolgreich; das Aufnahme-Artefakt
+ist vorhanden (Run 52870776135). Eine individuelle visuelle Abnahme steht aus.
 
 Praxisbeispiel: [Tutorial 47 – Eine Quest mit Bedingungen bauen](../tutorials/47-quest-bedingungen.md).
+
+
+## QE-04C.3.2 – schema-gesteuerte Autorenformulare
+
+Der gemeinsame Session-Befehl `quest_node_catalog` ergänzt den Guard
+um `facts`: typisierte Provider-Vorlagen und exakt deklarierte narrative
+Adressen aus manifestselektierten Modulen. `predicates` bleibt die
+bestehende ID-/Versions-/Parameter-Registry. Die Auswahl ist reine
+Metadaten-Discovery (kein Weltzugriff, kein Callback, keine Mutation).
+Die eingebauten Provider-Vorlagen können unvollständige Scope-IDs und
+Subjects enthalten; das Formular verlangt bei Übernahme eine gültige
+Adresse. Die Liste ist keine Aussage über vorhandene Live-Entitäten.
+
+**Fakt links/rechts** öffnet die Adressmaske. Bei Vergleich und
+Prädikatargument ist die Liste nach dem erwarteten Typ gefiltert,
+bei Status stehen alle Typen zur Verfügung. Namespace, Query, Scope,
+Scope-ID, Level, Placement, Owner und Subject sind explizite Felder;
+nicht zutreffende Scope-Felder werden geleert. Freie Eingabe bleibt
+möglich. **Fakt übernehmen** überträgt nur den Operandentext.
+
+**Prädikat wählen** listet die registrierten ID-/Versionsschemas.
+Jedes Argument hat einen deklarierten Skalartyp und erlaubt ein
+JSON-Literal oder eine Faktadresse. Asset-IDs müssen explizit angegeben
+werden; die strikte Prüfung benutzt die Manifest-Asset-Menge.
+**Argument übernehmen** hinterlegt die Eingabe im Formular; erst
+**Prädikat übernehmen** validiert alle Argumente und ersetzt den
+ausgewählten Bedingungsteilbaum über ein einziges QuestDraft-Batch.
+Vorhandene Prädikate werden mit ihren Argumenten geladen. Abbruch
+verändert den Draft nicht. Die tatsächliche Auswertung bleibt im
+bestehenden Guard-Interpreter. Native Prädikate benötigen einen mit
+dem Modul verlinkten Host. Der Stock-Editor-Smoke prüft die tatsächliche
+Faktadress-Auswahl; native Formulare werden über GL-freie Schema- und
+Draft-Tests geprüft. Vollständige Plattform- und native GUI-Abnahme
+stehen aus.
+
+[Schritt-für-Schritt-Tutorial 47](../tutorials/47-quest-bedingungen.md).

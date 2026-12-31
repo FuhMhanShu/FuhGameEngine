@@ -468,7 +468,7 @@ public:
         buildPage_ = 7; buildEffectTab(); buildEffectCreateTab(); buildEffectStructureTab(); buildEffectTimelineTab(); buildEffectCurveTab(); buildEffectBurstTab(); buildEffectRibbonTab(); buildEffectReferenceTab();
         buildPage_ = 8; buildMeshTab();
         buildPage_ = 9; buildSoundTab();
-        buildPage_ = 10; buildQuestTab(); buildConditionTab();
+        buildPage_ = 10; buildQuestTab(); buildConditionTab(); buildPredicateTab(); buildFactTab();
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
@@ -491,7 +491,7 @@ public:
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*nativeTab_, uiRoot);
-        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, soundTab_, questTab_, conditionTab_, help_, consolePanel_})
+        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, soundTab_, questTab_, conditionTab_, predicateTab_, factTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -634,7 +634,7 @@ public:
         // Pages scroll below their reference height rather than squeezing rows together.
         toolBox_->minPageHeight = 460.f;
         uiRoot.layout();
-        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, nativeTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, questTab_, conditionTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, nativeTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, questTab_, conditionTab_, predicateTab_, factTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -1222,6 +1222,15 @@ public:
         }
         return clickRow(input,*conditionTree_,index,"--condition-row");
     }
+    bool clickFactChoice(editor_window::Input& input,const std::string& row) {
+        if (!factTab_->visible || row.empty()) return false;
+        int index=0;
+        for (char digit:row) {
+            if (digit<'0' || digit>'9' || index>4096) return false;
+            index=index*10+digit-'0';
+        }
+        return clickRow(input,*factChoices_,index,"--fact-choice");
+    }
     /// Scripted regression entry point: choose an actual popup row via the
     /// same native-position adapter as a child's mouse, not by setting Property.
     bool clickJointCombo(editor_window::Input& input, const std::string& field, int row) {
@@ -1282,6 +1291,8 @@ public:
         if (questTab_->visible && axis == 55) field=questField_;
         if (conditionTab_->visible && axis == 56) field=conditionLeft_;
         if (conditionTab_->visible && axis == 57) field=conditionRight_;
+        if (predicateTab_->visible && axis == 58) field=predicateValue_;
+        if (factTab_->visible && axis>=59 && axis<67) field=factFields_[std::size_t(axis-59)];
         if (!field) return false;
         if (!field->enabled || value.empty()) return false;
         revealWidget(uiRoot, *field);
@@ -1350,6 +1361,20 @@ private:
     static constexpr int tabCount = 11;
     ui::Panel* questTab_ = nullptr;
     ui::Panel* conditionTab_ = nullptr;
+    ui::Panel *predicateTab_ = nullptr, *factTab_ = nullptr;
+    ui::ListBox *predicateSchemas_ = nullptr, *predicateArguments_ = nullptr, *factChoices_ = nullptr;
+    ui::LineEdit* predicateValue_ = nullptr;
+    ui::Label* predicateHint_ = nullptr;
+    ui::Button *conditionPredicate_ = nullptr, *conditionFactLeft_ = nullptr, *conditionFactRight_ = nullptr,
+               *predicateStage_ = nullptr, *predicateFact_ = nullptr;
+    ui::ComboBox* factScope_ = nullptr;
+    std::array<ui::LineEdit*,8> factFields_{};
+    Json predicateCatalog_, factCatalog_;
+    std::vector<std::string> predicateArgumentNames_;
+    editor_condition::ArgumentTexts predicateForm_;
+    std::vector<Json> visibleFactChoices_;
+    enum class FactTarget { Left, Right, Predicate };
+    FactTarget factTarget_=FactTarget::Left;
     ui::ListBox* conditionTree_ = nullptr;
     ui::Label *conditionStatus_ = nullptr, *conditionLeftLabel_ = nullptr, *conditionRightLabel_ = nullptr;
     ui::ComboBox *conditionType_ = nullptr, *conditionOperator_ = nullptr;
@@ -1683,6 +1708,7 @@ private:
         if (index == 9) refreshSoundTab();
         questTab_->visible = index == 10;
         conditionTab_->visible = false;
+        predicateTab_->visible = factTab_->visible = false;
         if (index == 10) refreshQuestTab();
         effectCreateTab_->visible = false;
         effectStructureTab_->visible = false;
@@ -1872,9 +1898,11 @@ private:
         conditionOperator_=&pane.add<editor_style::ComboBox>(); conditionOperator_->rect={136,243,130,26};
         conditionOperator_->maxVisibleItems=6;
         conditionLeftLabel_=&addLabel(pane,{0,272,266,18},"Linker Operand",1.f);
-        conditionLeft_=&pane.add<ui::LineEdit>(); conditionLeft_->rect={0,291,266,26};
+        conditionLeft_=&pane.add<ui::LineEdit>(); conditionLeft_->rect={0,291,190,26};
+        conditionFactLeft_=&button(pane,{196,291,70,26},"Fakt links",[this]{ openFactTab(FactTarget::Left); });
         conditionRightLabel_=&addLabel(pane,{0,320,266,18},"Rechter Operand",1.f);
-        conditionRight_=&pane.add<ui::LineEdit>(); conditionRight_->rect={0,339,266,26};
+        conditionRight_=&pane.add<ui::LineEdit>(); conditionRight_->rect={0,339,190,26};
+        conditionFactRight_=&button(pane,{196,339,70,26},"Fakt rechts",[this]{ openFactTab(FactTarget::Right); });
         for (auto* field:{conditionLeft_,conditionRight_}) {
             field->maxLength=4096; field->selectAllOnFocus=true;
             field->tooltip="Literal (true, Zahl oder Zeichenkette in Anführungszeichen) oder fact:namespace|query|scope|id|level|placement|owner|subject. Leere Felder beibehalten.";
@@ -1884,6 +1912,7 @@ private:
         conditionRedo_=&button(pane,{136,397,130,25},"Bedingung Redo",[this]{ invoke("quest_redo",objectJson()); });
         button(pane,{0,425,130,25},"Guard prüfen",[this]{ invoke("quest_validate",objectJson()); });
         conditionSave_=&button(pane,{136,425,130,25},"Guard speichern",[this]{ invoke("quest_save",objectJson()); });
+        conditionPredicate_=&button(pane,{0,453,266,25},"Prädikat wählen",[this]{ openPredicateTab(); });
         conditionTree_->selected.onChanged().connect([this]{ if (!refreshing_) refreshConditionFields(); });
         conditionTab_->visible=false;
     }
@@ -1905,6 +1934,13 @@ private:
         conditionGuardId_=questId(questNodes_,questNodeIds_);
         if (!conditionRoot()) return;
         conditionRows_.clear();
+        Json catalog; std::string error;
+        predicateCatalog_={}; factCatalog_={};
+        if (session_.call("quest_node_catalog",objectJson(),catalog,error)) {
+            for (const auto& descriptor:catalog.arr) if (descriptor.at("kind").str=="guard") {
+                predicateCatalog_=descriptor.at("predicates"); factCatalog_=descriptor.at("facts"); break;
+            }
+        } else say(error);
         questTab_->visible=false; conditionTab_->visible=true;
         toolBox_->page(10).scrollY=0.f;
         refreshConditionTab();
@@ -1943,8 +1979,11 @@ private:
         conditionType_->enabled=editable && compare;
         conditionOperator_->enabled=conditionLeft_->enabled=conditionApply_->enabled=editable && (compare || status);
         conditionRight_->enabled=editable && compare;
+        conditionFactLeft_->enabled=editable && (compare || status);
+        conditionFactRight_->enabled=editable && compare;
+        conditionPredicate_->enabled=editable && !predicateCatalog_.arr.empty();
         conditionLeftLabel_->text=status?"Exakte Faktadresse":compare?"Linker Operand":"Kein editierbares Blatt";
-        conditionRightLabel_->text=compare?"Rechter Operand":kind=="predicate"?"Native Prädikate: Schema-Editor folgt":"";
+        conditionRightLabel_->text=compare?"Rechter Operand":kind=="predicate"?"Prädikat wählen zum Bearbeiten":"";
         conditionOperator_->items=status?std::vector<std::string>{"value","unknown","unloaded","destroyed","unavailable"}:
             std::vector<std::string>{"eq","ne","lt","le","gt","ge"};
         selectConditionToken(conditionType_,compare?selected->at("type").str:"boolean");
@@ -1980,6 +2019,196 @@ private:
             kind=="status" && editor_condition::status(conditionLeft_->text.get(),conditionToken(conditionOperator_),replacement);
         if (!valid) { say("Gültige Literale oder vollständige Faktadresse eingeben."); return; }
         editCondition(editor_condition::Edit::Replace,replacement);
+    }
+    // The following authoring forms stage only field values. They never own
+    // a graph or mutate world state; one predicate commit uses quest_batch.
+    void buildPredicateTab() {
+        auto& pane=tabPanel("NATIVE PRÄDIKATE"); predicateTab_=&pane;
+        button(pane,{0,0,266,25},"Zurück zur Bedingung",[this]{ returnToCondition(); });
+        addLabel(pane,{0,30,266,18},"Ausgewählte Modul-Schemas",1.f);
+        predicateSchemas_=&pane.add<ui::ListBox>(); predicateSchemas_->rect={0,50,266,88};
+        predicateSchemas_->itemHeight=21; predicateSchemas_->fontScale=1.f;
+        addLabel(pane,{0,144,266,18},"Benötigte Argumente (Name / Typ)",1.f);
+        predicateArguments_=&pane.add<ui::ListBox>(); predicateArguments_->rect={0,164,266,88};
+        predicateArguments_->itemHeight=21; predicateArguments_->fontScale=1.f;
+        predicateHint_=&addLabel(pane,{0,258,266,18},"",1.f);
+        predicateValue_=&pane.add<ui::LineEdit>(); predicateValue_->rect={0,279,190,26};
+        predicateValue_->maxLength=4096; predicateValue_->selectAllOnFocus=true;
+        predicateValue_->tooltip="Typisiertes JSON-Literal oder exakte Faktadresse.";
+        predicateFact_=&button(pane,{196,279,70,26},"Fakt",[this]{ openFactTab(FactTarget::Predicate); });
+        predicateStage_=&button(pane,{0,310,266,25},"Argument übernehmen",[this]{ stagePredicateArgument(); });
+        button(pane,{0,345,266,25},"Prädikat übernehmen",[this]{ commitPredicate(); });
+        addLabel(pane,{0,375,266,18},"Version und Typen stammen aus dem Modul.",1.f);
+        predicateSchemas_->selected.onChanged().connect([this]{ if (!refreshing_) selectPredicateSchema(false); });
+        predicateArguments_->selected.onChanged().connect([this]{ if (!refreshing_) refreshPredicateValue(); });
+        predicateTab_->visible=false;
+    }
+    const Json* selectedPredicateSchema() const {
+        const auto index=predicateSchemas_->selected.get();
+        return index>=0 && index<int(predicateCatalog_.size())?&predicateCatalog_.arr[std::size_t(index)]:nullptr;
+    }
+    std::string selectedPredicateArgument() const {
+        const auto index=predicateArguments_->selected.get();
+        return index>=0 && index<int(predicateArgumentNames_.size())?predicateArgumentNames_[std::size_t(index)]:std::string{};
+    }
+    void returnToCondition() {
+        predicateTab_->visible=factTab_->visible=false;
+        conditionTab_->visible=true;
+        toolBox_->page(10).scrollY=0.f;
+    }
+    void openPredicateTab() {
+        if (predicateCatalog_.arr.empty() || !selectedCondition()) return;
+        const auto* current=selectedCondition();
+        const bool previous=refreshing_; refreshing_=true;
+        predicateSchemas_->items.clear();
+        int selected=0;
+        for (std::size_t index=0;index<predicateCatalog_.size();++index) {
+            const auto& schema=predicateCatalog_.arr[index];
+            predicateSchemas_->items.push_back(schema.at("id").str+" v"+numberText(schema.at("version").number));
+            if (current->at("kind").str=="predicate" && current->at("id").str==schema.at("id").str &&
+                current->at("version").number==schema.at("version").number) selected=int(index);
+        }
+        predicateSchemas_->selected=selected;
+        selectPredicateSchema(true);
+        refreshing_=previous;
+        conditionTab_->visible=false; predicateTab_->visible=true;
+        toolBox_->page(10).scrollY=0.f;
+    }
+    void selectPredicateSchema(bool loadExisting) {
+        const bool previous=refreshing_; refreshing_=true;
+        predicateForm_.clear(); predicateArgumentNames_.clear(); predicateArguments_->items.clear();
+        const auto* schema=selectedPredicateSchema(); const auto* current=selectedCondition();
+        if (schema) for (const auto& [name,type]:schema->at("parameters").obj) {
+            predicateArgumentNames_.push_back(name);
+            predicateArguments_->items.push_back(name+" / "+type.str);
+            auto value=editor_condition::initialArgument(type.str);
+            if (loadExisting && current && current->at("kind").str=="predicate" &&
+                current->at("id").str==schema->at("id").str &&
+                current->at("version").number==schema->at("version").number) {
+                if (const auto* existing=current->at("arguments").find(name)) value=editor_condition::operandText(*existing);
+            }
+            predicateForm_[name]=std::move(value);
+        }
+        predicateArguments_->selected=predicateArgumentNames_.empty()?-1:0;
+        refreshPredicateValue(); refreshing_=previous;
+    }
+    void refreshPredicateValue() {
+        const auto name=selectedPredicateArgument();
+        const auto* schema=selectedPredicateSchema();
+        const bool enabled=schema && !name.empty() && !session_.play().running();
+        predicateValue_->enabled=predicateFact_->enabled=predicateStage_->enabled=enabled;
+        predicateHint_->text=enabled?name+" ("+schema->at("parameters").at(name).str+")":"Keine Argumente erforderlich";
+        predicateValue_->text=enabled?predicateForm_.at(name):std::string{};
+    }
+    bool stagePredicateArgument() {
+        const auto name=selectedPredicateArgument();
+        if (name.empty()) return true;
+        Json parsed;
+        if (!editor_condition::parseOperand(predicateValue_->text.get(),parsed)) {
+            say("Gültiges Literal oder Faktadresse eingeben."); return false;
+        }
+        predicateForm_[name]=predicateValue_->text.get();
+        return true;
+    }
+    void commitPredicate() {
+        const auto* schema=selectedPredicateSchema();
+        if (!schema || !stagePredicateArgument() || session_.play().running()) return;
+        std::set<std::string> assets;
+        for (const auto& asset:session_.manifest().assets) assets.insert(asset.id);
+        Json leaf,args; std::string error;
+        if (!editor_condition::predicate(*schema,predicateForm_,assets,leaf,error) ||
+            !editor_condition::edit(questGraph(),conditionGuardId_,conditionPath(),
+                                    editor_condition::Edit::Replace,leaf,args,error)) { say(error); return; }
+        returnToCondition();
+        invoke("quest_batch",args);
+    }
+    void buildFactTab() {
+        auto& pane=tabPanel("FAKTADRESSE"); factTab_=&pane;
+        button(pane,{0,0,266,25},"Fakt abbrechen",[this]{ closeFactTab(); });
+        addLabel(pane,{0,29,266,18},"Provider / deklarierte Fakten",1.f);
+        factChoices_=&pane.add<ui::ListBox>(); factChoices_->rect={0,49,266,88};
+        factChoices_->itemHeight=21; factChoices_->fontScale=1.f;
+        const char* labels[]={"Namespace","Query","Scope","Scope-ID","Level-ID","Placement-ID","Owner-ID","Subject"};
+        for (std::size_t index=0;index<8;++index) {
+            const float x=float(index%2)*136.f, y=143.f+float(index/2)*50.f;
+            addLabel(pane,{x,y,130,18},labels[index],1.f);
+            if (index==2) {
+                factScope_=&pane.add<editor_style::ComboBox>(); factScope_->rect={x,y+19,130,26};
+                factScope_->items={"game","level","region","faction","quest","instance","entity","dynamic-entity","spawned-npc"};
+                factScope_->maxVisibleItems=9;
+            } else {
+                auto& field=pane.add<ui::LineEdit>(); factFields_[index]=&field;
+                field.rect={x,y+19,130,26}; field.maxLength=128; field.selectAllOnFocus=true;
+            }
+        }
+        button(pane,{0,347,266,25},"Fakt übernehmen",[this]{ commitFact(); });
+        addLabel(pane,{0,378,266,18},"Nur Adressen, keine Live-Werte.",1.f);
+        factChoices_->selected.onChanged().connect([this]{
+            if (refreshing_) return;
+            const auto index=factChoices_->selected.get();
+            if (index>=0 && index<int(visibleFactChoices_.size()))
+                setFactFields(editor_condition::factFields(visibleFactChoices_[std::size_t(index)].at("address")));
+        });
+        factScope_->selected.onChanged().connect([this]{ if (!refreshing_) refreshFactScope(); });
+        factTab_->visible=false;
+    }
+    void refreshFactScope() {
+        const auto scope=conditionToken(factScope_);
+        const bool entity=scope=="entity", dynamic=scope=="dynamic-entity", npc=scope=="spawned-npc";
+        const bool enabled[]={true,true,false,scope!="game",entity||dynamic||npc,entity,dynamic,true};
+        for (std::size_t index=0;index<8;++index) if (factFields_[index]) {
+            factFields_[index]->enabled=enabled[index];
+            if (!enabled[index]) factFields_[index]->text=std::string{};
+        }
+    }
+    void setFactFields(const editor_condition::FactFields& fields) {
+        const bool previous=refreshing_; refreshing_=true;
+        selectConditionToken(factScope_,fields[2]);
+        for (std::size_t index=0;index<8;++index) if (factFields_[index]) factFields_[index]->text=fields[index];
+        refreshFactScope(); refreshing_=previous;
+    }
+    void openFactTab(FactTarget target) {
+        factTarget_=target;
+        std::string type, value;
+        if (target==FactTarget::Predicate) {
+            const auto* schema=selectedPredicateSchema(); const auto name=selectedPredicateArgument();
+            if (!schema || name.empty()) return;
+            type=schema->at("parameters").at(name).str; value=predicateValue_->text.get();
+        } else {
+            const auto* selected=selectedCondition();
+            if (!selected) return;
+            if (selected->at("kind").str=="compare") type=conditionToken(conditionType_);
+            value=target==FactTarget::Left?conditionLeft_->text.get():conditionRight_->text.get();
+        }
+        const bool previous=refreshing_; refreshing_=true;
+        visibleFactChoices_.clear(); factChoices_->items.clear();
+        for (const auto& choice:factCatalog_.arr) if (type.empty() || type==choice.at("type").str) {
+            visibleFactChoices_.push_back(choice);
+            factChoices_->items.push_back(choice.at("label").str+" ("+choice.at("type").str+")");
+        }
+        factChoices_->selected=-1;
+        Json fact;
+        if (editor_condition::parseFact(value,fact)) setFactFields(editor_condition::factFields(fact));
+        else setFactFields({"","","game","","","","",""});
+        refreshing_=previous;
+        predicateTab_->visible=conditionTab_->visible=false; factTab_->visible=true;
+        toolBox_->page(10).scrollY=0.f;
+    }
+    void closeFactTab() {
+        factTab_->visible=false;
+        predicateTab_->visible=factTarget_==FactTarget::Predicate;
+        conditionTab_->visible=!predicateTab_->visible;
+        toolBox_->page(10).scrollY=0.f;
+    }
+    void commitFact() {
+        editor_condition::FactFields fields{};
+        fields[2]=conditionToken(factScope_);
+        for (std::size_t index=0;index<8;++index) if (factFields_[index]) fields[index]=factFields_[index]->text.get();
+        std::string value,error;
+        if (!editor_condition::factAddress(fields,value,error)) { say(error); return; }
+        auto* target=factTarget_==FactTarget::Left?conditionLeft_:factTarget_==FactTarget::Right?conditionRight_:predicateValue_;
+        target->text=value;
+        closeFactTab();
     }
     // ---- Reiter "Klänge": the audio document of the project (audio.json) ----
     struct SoundTemplate { const char *name, *recipe; }; ///< SEED is replaced
@@ -6871,6 +7100,7 @@ private:
         refreshDetail();
         if (meshTab_->visible) refreshMeshTab();
         if (soundTab_->visible) refreshSoundTab();
+        if (predicateTab_->visible || factTab_->visible) returnToCondition();
         if (questTab_->visible || conditionTab_->visible) refreshQuestTab();
         if (conditionTab_->visible) refreshConditionTab();
         refreshLogic();
@@ -7196,6 +7426,8 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
         else if (arg == "--condition-row" && i+1 < argc) clicks.push_back({25,argv[++i]});
         else if ((arg == "--condition-left" || arg == "--condition-right") && i+1 < argc)
             clicks.push_back({11,argv[++i],arg=="--condition-left"?56.f:57.f});
+        else if (arg == "--fact-choice" && i+1 < argc) clicks.push_back({26,argv[++i]});
+        else if (arg == "--fact-subject" && i+1 < argc) clicks.push_back({11,argv[++i],66.f});
         else if (arg == "--effect-layer-id" && i+1 < argc) clicks.push_back({11,argv[++i],38.f});
         else if (arg == "--effect-value" && i+2 < argc) {
             const std::array<std::string,3> names{"intensity","size","rate"};
@@ -7402,7 +7634,8 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
         input.synchronize(outputGeometry);
         if ((!drags.empty() || !clicks.empty()) && !shell.frame(input.geometry(), &target, 1.f/60.f)) return 1; // camera + layout
         for (const auto& action : clicks)
-            if (!(action.kind == 25 ? shell.clickConditionRow(input,action.text) :
+            if (!(action.kind == 26 ? shell.clickFactChoice(input,action.text) :
+                  action.kind == 25 ? shell.clickConditionRow(input,action.text) :
                   action.kind >= 22 && action.kind <= 24 ? shell.clickQuestRow(input,action.text,action.kind) :
                   action.kind == 16 ? shell.selectMesh(action.text) :
                   action.kind == 17 ? (shell.frame(input.geometry(), &target, 0.f) && shell.simulateMeshSlider(input, action.text, action.x)) :

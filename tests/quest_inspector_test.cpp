@@ -1,6 +1,7 @@
 #include "../tools/editor/quest_inspector.hpp"
 #include "../tools/editor/condition_inspector.hpp"
 #include <fuhgame/editor/quest_draft.hpp>
+#include "../src/editor/quest_fact_catalog.hpp"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -109,5 +110,61 @@ int main() {
     CHECK(root().at("kind").str=="any" && root().at("children").arr[0].at("kind").str=="all");
     CHECK(call("quest_undo") && fuhglgraphics::io::writeJson(graph(),0)==completed);
     CHECK(call("quest_save") && call("quest_open",open) && fuhglgraphics::io::writeJson(graph(),0)==completed);
+    // Discovery uses selected metadata only: neither reader nor predicate runs.
+    project::NativeModuleCatalog catalog;
+    project::NativeModule module; module.id="native.demo";
+    unsigned calls=0;
+    using K=project::QuestValueKind; using S=project::FactScopeKind;
+    module.worldQueries.push_back({{module.id,"score",S::Game,K::Integer},
+        [&](const project::NativeFactContext&) { ++calls; return project::FactResult::missing(); }});
+    module.narrativeFacts={{{"narrative","integer",{S::Level,"town",{},{},{}},"reputation"},std::nullopt}};
+    const project::ConditionPredicateDescriptor descriptor{"native.demo.check",1,{{"count",K::Integer},{"reward",K::AssetId}}};
+    module.conditionPredicates.push_back({descriptor,[&](const auto&) { ++calls; return true; }});
+    CHECK(catalog.add(module,error));
+    Json choices;
+    CHECK(editor::quest_authoring::factChoices(catalog,manifest,choices,error) && choices.size()==13);
+    auto selected=manifest; selected.modules={module.id};
+    CHECK(editor::quest_authoring::factChoices(catalog,selected,choices,error) && choices.size()==15);
+    CHECK(choices.arr[13].at("address").at("namespace").str==module.id);
+    CHECK(choices.arr[14].at("address").at("scope").at("id").str=="town" && calls==0);
+    const auto choicesBefore=fuhglgraphics::io::writeJson(choices,0);
+    selected.modules={"native.missing"};
+    CHECK(!editor::quest_authoring::factChoices(catalog,selected,choices,error));
+    CHECK(fuhglgraphics::io::writeJson(choices,0)==choicesBefore);
+    std::string addressText;
+    auto fields=editor_condition::factFields(choices.arr[14].at("address"));
+    CHECK(editor_condition::factAddress(fields,addressText,error));
+    CHECK(addressText=="fact:narrative|integer|level|town||||reputation");
+    const auto beforeAddress=addressText;
+    fields[3].clear();
+    CHECK(!editor_condition::factAddress(fields,addressText,error) && addressText==beforeAddress);
+    fields[3]="town"; fields[7]="bad|subject";
+    CHECK(!editor_condition::factAddress(fields,addressText,error) && addressText==beforeAddress);
+    fields={"native.demo","score","dynamic-entity","incarnation","town","","native.demo","self"};
+    CHECK(editor_condition::factAddress(fields,addressText,error));
+    fields[6].clear();
+    CHECK(!editor_condition::factAddress(fields,addressText,error));
+    Json metadata, predicate;
+    CHECK(fuhglgraphics::io::parseJson(R"({"id":"native.demo.check","version":1,"parameters":{"count":"integer","reward":"asset-id"}})",metadata));
+    const std::set<std::string> assets={"inspector"};
+    editor_condition::ArgumentTexts values={{"count","5"},{"reward",R"("inspector")"}};
+    CHECK(editor_condition::predicate(metadata,values,assets,predicate,error));
+    const auto predicateBefore=fuhglgraphics::io::writeJson(predicate,0);
+    values["count"]="1.5";
+    CHECK(!editor_condition::predicate(metadata,values,assets,predicate,error));
+    values["count"]="5"; values["reward"]=R"("missing")";
+    CHECK(!editor_condition::predicate(metadata,values,assets,predicate,error));
+    values.erase("reward");
+    CHECK(!editor_condition::predicate(metadata,values,assets,predicate,error));
+    CHECK(fuhglgraphics::io::writeJson(predicate,0)==predicateBefore);
+    values={{"count","fact:legacy|item|game|||||key"},{"reward",R"("inspector")"}};
+    CHECK(editor_condition::predicate(metadata,values,assets,predicate,error));
+    CHECK(registry.addPredicate(descriptor,error));
+    CHECK(editor_condition::edit(graph(),"guard-1",{0},Edit::Replace,predicate,args,error) && call("quest_batch",args));
+    const auto predicateGraph=fuhglgraphics::io::writeJson(graph(),0);
+    CHECK(call("quest_undo") && fuhglgraphics::io::writeJson(graph(),0)==completed);
+    CHECK(call("quest_redo") && fuhglgraphics::io::writeJson(graph(),0)==predicateGraph);
+    CHECK(call("quest_save") && call("quest_open",open) && fuhglgraphics::io::writeJson(graph(),0)==predicateGraph);
+    CHECK(calls==0);
     return failures?1:0;
 }

@@ -1,4 +1,5 @@
 #include <fuhgame/editor/session.hpp>
+#include "quest_fact_catalog.hpp"
 #include <fuhgame/editor/physics_debug.hpp>
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgl/render/simplify.hpp>
@@ -1588,6 +1589,15 @@ bool Session::questCommand(const std::string& tool, const Json& args, Json& resp
     }
     if (!pendingAssetManifestBase_.empty() && tool == "quest_open")
         return fail(error, "Save the new asset registration first (project_save)");
+    if (tool == "quest_node_catalog") {
+        Json candidate, facts;
+        if (!questDraft_.call(root_, manifest_, registry, tool, args, candidate, error) ||
+            !quest_authoring::factChoices(modules_, manifest_, facts, error)) return false;
+        for (auto& node : candidate.arr)
+            if (node.at("kind").str == "guard") node.obj["facts"] = std::move(facts);
+        response = std::move(candidate);
+        return true;
+    }
     return questDraft_.call(root_, manifest_, registry, tool, args, response, error);
 }
 bool Session::gameCreate(const std::string& tool, const Json& args, Json& response, std::string& error) {

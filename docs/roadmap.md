@@ -460,8 +460,8 @@ Fixed-Tick-Auswertung, Snapshot-Identität und gemeinsame Host-Watches an
 (PR #267 gemergt, Plattform-CI erfolgreich, Run 52863672815). C.2 ergänzt die manifestselektierten
 Native-Prädikate in eingebetteten Guards (PR #269 gemergt, Linux x64/ARM und Windows erfolgreich, macOS abgebrochen, Run 52867162873).
 C.3.1 liefert die visuelle Baumansicht für eingebaute Conditions mit Guard-Erstellung,
-UND/ODER/NICHT, Vergleich/Status, Undo/Redo/Save und GUI-Smoke (implementiert, CI ausstehend).
-C.3.2 ergänzt die schema-gesteuerte Native-Prädikat- und Faktadress-Auswahl im Inspector. Legacy-AND und vorhandene Boolean-Branches bleiben kompatibel.
+UND/ODER/NICHT, Vergleich/Status, Undo/Redo/Save und GUI-Smoke (PR #270 gemergt, Linux x64/ARM und Windows erfolgreich, macOS abgebrochen, Run 52870776135).
+C.3.2 ergänzt die schema-gesteuerte Native-Prädikat- und Faktadress-Auswahl im Inspector, inklusive typisierter Argumente, ausgewählter Provider-Metadaten, Undo/Redo, Tutorial und GUI-Smoke für die Faktadress-Auswahl (implementiert, Plattform-CI ausstehend). Legacy-AND und vorhandene Boolean-Branches bleiben kompatibel.
 Referenzspiel- und Browser-Abnahme bleiben offen.
 
 **Definition of Done für jeden PR:** dokumentierte API und aussagekräftige

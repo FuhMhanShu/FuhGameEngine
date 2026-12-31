@@ -7,6 +7,8 @@
 #include "quest_inspector.hpp"
 #include <algorithm>
 #include <cstddef>
+#include <array>
+#include <limits>
 
 namespace editor_condition {
 using editor_quest::Json;
@@ -111,6 +113,77 @@ inline bool status(const std::string& address,const std::string& expected,Json& 
     candidate.obj={{"kind",string("status")},{"fact",std::move(fact)},{"expected",string(expected)}};
     output=std::move(candidate); return true;
 }
+/// Address form preserves all eight fields, using the existing condition
+/// codec for authoritative scope/ID validation. Templates may be incomplete
+/// until the author supplies the subject and required scope identifiers.
+using FactFields=std::array<std::string,8>;
+inline FactFields factFields(const Json& fact) {
+    const auto& scope=fact.at("scope");
+    return {fact.at("namespace").str,fact.at("query").str,scope.at("kind").str,
+        scope.at("id").str,scope.at("level").str,scope.at("placement").str,scope.at("owner").str,fact.at("subject").str};
+}
+inline bool factAddress(const FactFields& fields,std::string& output,std::string& error) {
+    std::string text="fact:";
+    for (std::size_t n=0;n<fields.size();++n) {
+        if (fields[n].find('|')!=std::string::npos) {error="Ungültiges Trennzeichen in Faktadresse";return false;}
+        if (n) text+='|';
+        text+=fields[n];
+    }
+    Json leaf;
+    if (!status(text,"value",leaf)) {error="Ungültige Faktadresse";return false;}
+    auto document=editor_quest::conditionDocument(); document.obj["root"]=std::move(leaf);
+    fuhgame::project::ConditionDocument validated;
+    if (!fuhgame::project::decodeConditionStructure(document,validated,error)) return false;
+    output=std::move(text); error.clear(); return true;
+}
+inline std::optional<fuhgame::project::QuestValueKind> scalarType(const std::string& token) {
+    using K=fuhgame::project::QuestValueKind;
+    if (token=="boolean") return K::Boolean;
+    if (token=="integer") return K::Integer;
+    if (token=="number") return K::Number;
+    if (token=="string") return K::String;
+    if (token=="asset-id") return K::AssetId;
+    return std::nullopt;
+}
+using ArgumentTexts=std::map<std::string,std::string>;
+inline std::string initialArgument(const std::string& type) {
+    if (type=="boolean") return "true";
+    if (type=="integer" || type=="number") return "0";
+    if (type=="string") return "\"\"";
+    return {}; // Asset IDs have no safe implicit default.
+}
+/// Author only exact metadata from the selected catalog. No execution: the
+/// same strict ConditionDocument codec checks the constructed leaf and types.
+inline bool predicate(const Json& metadata,const ArgumentTexts& values,const std::set<std::string>& assets,
+                      Json& output,std::string& error) {
+    using namespace fuhgame::project;
+    const auto& version=metadata.at("version");
+    const auto& parameters=metadata.at("parameters");
+    if (!metadata.at("id").isString() || !version.isNumber() || !std::isfinite(version.number) ||
+        version.number<1 || version.number>std::numeric_limits<int>::max() || std::trunc(version.number)!=version.number ||
+        !parameters.isObject() || parameters.size()!=values.size()) {error="Prädikat-Metadaten oder Argumente ungültig";return false;}
+    ConditionPredicateDescriptor descriptor{metadata.at("id").str,static_cast<int>(version.number),{}};
+    auto arguments=object();
+    for (const auto& [name,type]:parameters.obj) {
+        const auto kind=scalarType(type.str);
+        const auto found=values.find(name);
+        Json operand;
+        if (!kind || found==values.end() || !parseOperand(found->second,operand)) {
+            error="Ungültiges Prädikat-Argument: "+name;return false;
+        }
+        descriptor.parameters.emplace(name,*kind);
+        arguments.obj.emplace(name,std::move(operand));
+    }
+    ConditionPredicateSchemas schemas;
+    if (!schemas.add(std::move(descriptor),error)) return false;
+    auto leaf=object();
+    leaf.obj={{"kind",string("predicate")},{"id",metadata.at("id")},{"version",version},{"arguments",std::move(arguments)}};
+    auto document=editor_quest::conditionDocument(); document.obj["root"]=leaf;
+    ConditionDocument validated;
+    if (!decodeConditionValue(document,validated,error,schemas,&assets)) return false;
+    output=std::move(leaf); error.clear(); return true;
+}
+
 enum class Edit { Replace, And, Or, Not, Append, Remove };
 /// Wrap/append/remove only where arity remains valid. No subtree is dropped
 /// implicitly except the explicit Replace/Remove operations.
