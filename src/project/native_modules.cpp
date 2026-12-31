@@ -118,6 +118,26 @@ bool appendConditionPredicates(const NativeModule& module, ConditionPredicateSch
     }
     return true;
 }
+bool appendBuiltinActionSchemas(ActionSchemas& schemas, std::string& error) {
+    for (const auto& descriptor : narrativeActionDescriptors())
+        if (!schemas.add(descriptor.action, error)) return false;
+    return true;
+}
+
+bool appendActions(const NativeModule& module, ActionSchemas& schemas,
+                   std::vector<NativeAction>* bindings, std::string& error) {
+    const auto prefix = module.id + ".";
+    for (const auto& action : module.actions) {
+        const auto& id = action.descriptor.id;
+        // Exact ownership: native.foo may not register native.foo.bar.action.
+        if (!action.callback || id.compare(0, prefix.size(), prefix) != 0 ||
+            id.size() <= prefix.size() || id.find('.', prefix.size()) != std::string::npos)
+            return detail::fail(error, "Invalid or foreign native action: " + id);
+        if (!schemas.add(action.descriptor, error)) return false;
+        if (bindings) bindings->push_back(action);
+    }
+    return true;
+}
 } // namespace
 
 bool hasNativeModules(const Manifest& manifest) noexcept {
@@ -138,12 +158,15 @@ bool NativeModuleCatalog::add(NativeModule module, std::string& error) {
     std::map<FactAddress, NarrativeFactDefinition, FactAddressLess> validationNarrativeFacts;
     ConditionPredicateSchemas validationConditionSchemas;
     std::vector<NativeConditionPredicate> validationPredicates;
+    ActionSchemas validationActionSchemas;
     if (!appendModule(module, validationSchemas, validationSchedule, error) ||
         !appendQuestNodes(module, validationQuestNodes, error) ||
         !appendWorldQueries(module, validationWorldQueries, error) ||
         !appendFactDependencies(module, validationDependencies, error) ||
         !appendNarrativeFacts(module, validationNarrativeFacts, nullptr, error) ||
-        !appendConditionPredicates(module, validationConditionSchemas, validationPredicates, error)) return false;
+        !appendConditionPredicates(module, validationConditionSchemas, validationPredicates, error) ||
+        !appendBuiltinActionSchemas(validationActionSchemas, error) ||
+        !appendActions(module, validationActionSchemas, nullptr, error)) return false;
     const auto id = module.id;
     modules_.emplace(id, std::move(module));
     return true;
@@ -165,10 +188,12 @@ bool NativeModuleCatalog::activate(const Manifest& manifest, ComponentSchemas& s
     std::vector<FactAddress> selectedDependencies;
     std::vector<NarrativeFactDefinition> selectedNarrativeFacts;
     std::vector<NativeConditionPredicate> selectedPredicates;
+    ActionSchemas selectedActionSchemas;
     if (!questNodes(manifest, selectedQuestNodes, error) ||
         !worldFactDependencies(manifest, selectedDependencies, error) ||
         !narrativeFacts(manifest, selectedNarrativeFacts, error) ||
-        !conditionPredicates(manifest, selectedPredicates, error)) return false;
+        !conditionPredicates(manifest, selectedPredicates, error) ||
+        !actionSchemas(manifest, selectedActionSchemas, error)) return false;
     auto candidateSchemas = schemas;
     NativeModuleRun candidate;
     candidate.questNodes_ = std::move(selectedQuestNodes);
@@ -286,6 +311,34 @@ bool NativeModuleCatalog::conditionPredicates(const Manifest& manifest, std::vec
     output.swap(candidate);
     error.clear();
     return true;
+}
+
+bool NativeModuleCatalog::collectActions(const Manifest& manifest, ActionSchemas& output,
+                                         std::vector<NativeAction>* bindings, std::string& error) const {
+    ActionSchemas candidate;
+    std::vector<NativeAction> selectedBindings;
+    std::set<std::string> selected;
+    if (!appendBuiltinActionSchemas(candidate, error)) return false;
+    for (const auto& id : manifest.modules) {
+        if (!nativeId(id)) continue;
+        if (!selected.insert(id).second) return detail::fail(error, "Duplicate native module selection: " + id);
+        const auto found = modules_.find(id);
+        if (found == modules_.end()) return detail::fail(error, "Native module is not registered by this host: " + id);
+        if (!appendActions(found->second, candidate, bindings ? &selectedBindings : nullptr, error)) return false;
+    }
+    output = std::move(candidate);
+    if (bindings) bindings->swap(selectedBindings);
+    error.clear();
+    return true;
+}
+
+bool NativeModuleCatalog::actionSchemas(const Manifest& manifest, ActionSchemas& output, std::string& error) const {
+    return collectActions(manifest, output, nullptr, error);
+}
+
+bool NativeModuleCatalog::actions(const Manifest& manifest, std::vector<NativeAction>& output, std::string& error) const {
+    ActionSchemas schemas;
+    return collectActions(manifest, schemas, &output, error);
 }
 
 std::optional<OpenStarts> NativeModuleCatalog::openStarts(const Manifest& manifest, const std::string& mode) const {

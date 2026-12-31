@@ -467,14 +467,16 @@ Referenzspiel- und Browser-Abnahme bleiben offen.
 **QE-05 – Teillieferungen:** A liefert den [Command-/Action-Vertrag](concepts/actions.md)
 mit typisierten Pflichtargumenten, exakter Capability-Version, registrierten
 Handlern, explizitem Ausführungsstatus und begrenztem run-lokalem,
-idempotentem Beleg-Ledger (implementiert, Plattform-CI ausstehend).
-B bindet NativeModule-Metadaten/Handler und vorhandene Owner-Adapter an
-(narrative Fakten, Legacy- und Request-Adapter). C ergänzt versionierte
+idempotentem Beleg-Ledger (PR #274 gemergt, alle vier Plattformen erfolgreich, Run 52937246090).
+B.1 bindet manifestselektierte NativeModule-Metadaten/Handler und den
+vorhandenen NarrativeFacts-Owner an (typisierte Set/Unset-Capabilities,
+aktive Registry-Auflösung, SDK-Integrationstest; implementiert, Plattform-CI
+ausstehend). B.2 bindet Legacy- und Request-Adapter an. C ergänzt versionierte
 Action-Knoten, Fixed-Tick-Host-Ausführung mit stabiler Aktivierungsidentität
 und schema-gesteuertes Editor-/MCP-Authoring. D ergänzt explizite
 Retry-/Compensation- und Snapshot-Verträge sowie Referenzabnahme.
 Persistente Save-Datei-Integration bleibt QE-10, Event-Folgen QE-06.
-A ist SDK-only; noch kein Action-Knoten und keine Änderung bestehender
+A und B.1 sind SDK-only; noch kein Action-Knoten und keine Änderung bestehender
 Spiellogik.
 
 **Definition of Done für jeden PR:** dokumentierte API und aussagekräftige

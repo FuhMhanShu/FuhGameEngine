@@ -618,3 +618,23 @@ Patentrecherche oder kommerzielle Freigabe.
   Skalartyps, eigenständige Routine-SDK-Erweiterung; keine neuen Verfahren,
   Abhängigkeiten oder Assets, keine kommerzielle Rechtsfreigabe.
 - [Konzept](concepts/actions.md), [Tutorial 48](tutorials/48-quest-actions.md).
+
+
+### QE-05B.1 – NativeModule- und NarrativeFacts-Adapter
+
+- Data-only: `NativeModule::actions`, `NativeModuleCatalog::actionSchemas`,
+  exakte Modulownership, Manifest-Selektion, zehn reservierte eingebaute
+  Schema-Slots, atomare Gesamtvalidierung bei Aktivierung.
+- Runtime: gemeinsamer SDK-Binder `buildActionRegistry`, ein aktueller
+  ECS-Resolver pro Aufruf, kein gespeicherter Level-Handle; native
+  Owner-Callbacks bleiben vertrauenswürdiger verlinkter C++-Code.
+  `addNarrativeActions` nutzt ausschließlich `NarrativeFacts::apply`.
+- CTest `gameplay_action_native`: fehlende/abgewählte/fremde Module,
+  Capacity-Rollback, echte ECS-Registry-Wechsel/Travel, ledger-idempotente
+  Replays, fünf Typ-Lanes, Asset-/Scope-Isolation, Unset, zweite Run-Instanz,
+  echte Condition- und Observer-Auswertung nach Mutation.
+- B.1 SDK-only; Legacy-/Request-Adapter, QuestHost/Player/PlaySession,
+  Action-Graph/Editor und Browser-/Referenzspiel-Abnahme ausstehend.
+- Routine-Command-Adapter mit bestehender ECS-/NarrativeFacts-Schnittstelle,
+  keine neuen Verfahren, Abhängigkeiten oder Assets. Plattform-CI ausstehend.
+- [Konzept](concepts/actions.md), [Tutorial 48](tutorials/48-quest-actions.md).

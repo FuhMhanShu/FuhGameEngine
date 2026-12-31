@@ -257,3 +257,21 @@ Mutation) und `Indeterminate` (Ausgang unklar, kein automatisches
 Retry) sind explizite Belegzustände. Host/NativeModule-Anbindung und
 Action-Knoten folgen; A ist bereits als GL-freie C++17-SDK-Schnittstelle
 nutzbar. [Konzept](actions.md) · [SDK-Tutorial](../tutorials/48-quest-actions.md).
+
+
+### Native und narrative Action-Adapter (QE-05B.1)
+
+`NativeModule::actions` enthält `NativeAction` mit eigener stabiler
+Capability-ID im Modulnamespace und synchronem Callback auf der aktiven
+ECS-Registry. `NativeModuleCatalog::actionSchemas` liefert die
+ausgewählten nativen sowie zehn eingebaute Set-/Unset-Schemas ohne
+Callback-Ausführung. `runtime::buildActionRegistry` bindet diese
+Capabilities an einen run-eigenen NarrativeFacts-Owner und einen
+Resolver der jeweils aktuellen ECS-Registry. Kein gespeicherter
+Level-Handle; ohne materialisierte Registry wird eine native Action
+abgelehnt. Die narrativen Commands verwenden direkt `NarrativeFacts::apply`
+und sind über bestehende Queries/Conditions lesbar. Diese SDK-API
+ist noch nicht automatisch in Player/PlaySession und QuestGraph
+verdrahtet; C ergänzt den Fixed-Tick-Pfad.
+[Vertrag](actions.md#qe-05b1--ausgewählte-fähigkeiten-und-echte-owner) ·
+[Tutorial 48](../tutorials/48-quest-actions.md).

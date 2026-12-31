@@ -7,6 +7,7 @@
 #include <fuhglgraphics/io/json.hpp>
 
 #include <set>
+#include <vector>
 
 namespace fuhgame::project {
 
@@ -17,6 +18,14 @@ struct ActionDescriptor {
     std::string id;
     int version = 1;
     std::map<std::string, QuestValueKind> parameters;
+};
+
+/// Result data shared by host-owned callbacks and the run dispatcher.
+/// Rejected guarantees no mutation; Indeterminate forbids a blind retry.
+enum class ActionOutcome { Applied, Rejected, Indeterminate };
+struct ActionResult {
+    ActionOutcome outcome = ActionOutcome::Indeterminate;
+    std::string diagnostic;
 };
 
 using ActionArguments = std::map<std::string, fuhglgraphics::io::Json>;
@@ -48,5 +57,15 @@ public:
 private:
     std::map<std::string, ActionDescriptor> descriptors_;
 };
+
+/// Built-in narrative capabilities; the query lane is fixed by the schema,
+/// not supplied by an untrusted argument. Shared by discovery and binding.
+struct NarrativeActionDescriptor {
+    ActionDescriptor action;
+    std::string query;
+    bool writesValue = false;
+};
+inline constexpr std::size_t narrativeActionCount = 10;
+const std::vector<NarrativeActionDescriptor>& narrativeActionDescriptors();
 
 } // namespace fuhgame::project

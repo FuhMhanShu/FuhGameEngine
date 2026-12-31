@@ -11,14 +11,10 @@
 
 namespace fuhgame::runtime {
 
-/// Applied: owner committed all requested changes.
-/// Rejected: owner guarantees no changes (including requests/events).
-/// Indeterminate: outcome uncertain; automatic retry is forbidden.
-enum class ActionOutcome { Applied, Rejected, Indeterminate };
-struct ActionResult {
-    ActionOutcome outcome = ActionOutcome::Indeterminate;
-    std::string diagnostic;
-};
+// Keep the QE-05A public runtime names source-compatible. Result data now
+// also belongs to the project contract, shared with NativeModule metadata.
+using project::ActionOutcome;
+using project::ActionResult;
 
 /// One trusted owner adapter. The caller validates resolved arguments first.
 /// Rejected must be side-effect-free; throwing is NOT equivalent to rejection.

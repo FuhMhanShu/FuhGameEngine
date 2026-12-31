@@ -4,7 +4,7 @@ In [Tutorial 47](47-quest-bedingungen.md) hast du festgelegt, **wann**
 eine Quest einen Weg nimmt. Hier lernst du den ersten SDK-Baustein,
 mit dem ein Spiel eine Konsequenz sicher ausführen kann.
 
-**Stand QE-05A:** Dieses Tutorial richtet sich an C++-Entwickler.
+**Stand QE-05A/B.1:** Dieses Tutorial richtet sich an C++-Entwickler.
 Noch gibt es keinen Action-Knoten im Quest-Editor. Du probierst
 die Schnittstelle direkt im SDK aus, ohne den Player oder
 Projektdateien zu verändern.
@@ -92,12 +92,92 @@ Entscheidung anbieten. Bei `Indeterminate` muss zuerst der Owner
 den Ausgang klären. Der Beleg ist derzeit run-lokal und keine
 gespeicherte Spielstandsdatei.
 
-## 4. Nächster Schritt
+## 4. Einen narrativen Fakt über eine Action ändern
 
-Narrative Fakten, bestehende Inventar-/Timer-/Level- und ECS-Owner
-erhalten in den Folgephasen registrierte Adapter. Erst danach
-wird die Action direkt an den Quest-Graphen und seinen Editor
-angebunden. Das Spiel entscheidet, welche Konsequenzen es erlaubt.
+Ab QE-05B.1 liefert `NativeModuleCatalog::actionSchemas` die
+eingebauten narrativen Actions und ausgewählten nativen Capabilities.
+Der folgende eigenständige SDK-Test zeigt eine gemerkte Entscheidung.
+Dazu brauchst du keinen Grafikkontext und kein Projekt mit einem
+vorhandenen Quest-Graphen.
+
+```cpp
+#include <fuhgame/runtime/action_native_adapter.hpp>
+#include <iostream>
+
+int main() {
+    using namespace fuhgame;
+    using namespace project;
+    using fuhglgraphics::io::Json;
+    std::string error;
+    auto text = [](const std::string& value) {
+        Json result; result.type = Json::Type::String; result.str = value;
+        return result;
+    };
+    Json yes; yes.type = Json::Type::Bool; yes.boolean = true;
+    Json no = yes; no.boolean = false;
+    const FactAddress decision{"narrative", "boolean", {}, "access"};
+
+    NativeModule module;
+    module.id = "native.demo";
+    module.narrativeFacts = {{decision, no}};
+    NativeModuleCatalog modules;
+    if (!modules.add(std::move(module), error)) return 1;
+    Manifest manifest;
+    manifest.modules = {"native.demo"};
+
+    std::vector<NarrativeFactDefinition> definitions;
+    runtime::NarrativeFacts owner;
+    runtime::ActionRegistry registry;
+    if (!modules.narrativeFacts(manifest, definitions, error) ||
+        !owner.configure(definitions, {}, error) ||
+        !runtime::buildActionRegistry(modules, manifest, owner, {}, registry, error))
+        return 1;
+    runtime::ActionDispatcher dispatcher(std::move(registry), {});
+    const ActionInvocation set{
+        "engine.narrative.set.boolean", 1,
+        {{"scope", text("game")}, {"id", text("")},
+         {"level", text("")}, {"placement", text("")},
+         {"subject", text("access")}, {"value", yes}}
+    };
+    runtime::ActionReceipt receipt;
+    if (!dispatcher.dispatch("quest.1.access", set, receipt, error) ||
+        receipt.result.outcome != ActionOutcome::Applied)
+        return 1;
+
+    runtime::WorldQueries queries;
+    if (!runtime::addNarrativeWorldQueries(queries, owner, error)) return 1;
+    const auto value = queries.read(decision);
+    if (value.status != FactStatus::Value || !value.value.boolean) return 1;
+    std::cout << "Access granted\n";
+}
+```
+
+Der Fakt ist jetzt für jede spätere Condition im selben Run lesbar.
+Mit `engine.narrative.unset.boolean` (gleiche Adresse, ohne value)
+würdest du ihn explizit unbesetzt machen. Ändere Subject auf eine
+nicht deklarierte ID: Die Mutation wird verweigert.
+
+## 5. Eigene ECS-Actions per Modul bereitstellen
+
+Registriere `module.actions` vor `modules.add`, mit ID
+`native.demo.<action>`, Version, Pflichtargumenten und einem
+Callback `ActionResult(entity::Registry&, const ActionArguments&)`.
+Nutze ausschließlich eigene Komponenten/Entitäten. Der SDK-Host
+übergibt an `buildActionRegistry` statt des leeren Resolvers eine
+Funktion, die bei jedem Aufruf die aktuelle Level-Registry liefert
+(oder nullptr während Travel). Speichere keine Registry-Referenz
+und keine ECS-Handles im Ledger oder in langlebigen Captures.
+
+Der Integrationstest zeigt einen echten ECS-Owner und einen narrativen
+Owner, die unabhängig voneinander arbeiten:
+
+```sh
+ctest --output-on-failure -R "^gameplay_action(_native)?$"
+```
+
+Legacy-Inventar, Timer, Requests und die direkte Quest-Graph-/Editor-
+Ausführung folgen in B.2/C. Das Spiel entscheidet, welche Konsequenzen
+es erlaubt. Die Save-Datei-Integration bleibt QE-10.
 
 [Technischer Vertrag](../concepts/actions.md) ·
 [Schnittstellen für Spiele](../concepts/spiel-schnittstellen.md) ·
