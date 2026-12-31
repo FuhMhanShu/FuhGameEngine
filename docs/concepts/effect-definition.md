@@ -716,3 +716,20 @@ Texturbindung, Alpha-/Cull-Änderung oder zusätzliche GPU-Ressource.
 Forward und Deferred verwenden dieselben Presets, Geometrie-Budgets und
 Snapshot-Leases. Gameplay und Asset-Dateien bleiben unverändert.
 Routineadapter des bestehenden Formats, kein neues Renderverfahren.
+
+
+### Opake Mesh-Base-Color-Texturen (VFX-C.6.6d)
+
+Der vorhandene Mesh-Adapter bindet das Base-Color-Bild an
+`Material::albedoTexture` im vorhandenen Material-Preset. Nur gültige
+opake Primitivzuordnungen werden berücksichtigt. Der unveränderliche
+Snapshot liefert die geprüften RGBA8-Pixel ohne weitere CPU-Kopie.
+Der Upload verwendet den gemeinsamen Unpack-Zustandswächter von
+Partikeln/Ribbons, lineare Filterung und Repeat ohne Mipmaps, gemäß
+dem vorhandenen Materialpfad. Je Kontext sind maximal 32 Bilder und
+8 MiB RGBA8 resident; je Asset- und Bildindex höchstens ein Upload-Versuch
+pro Residency. Beim letzten aktiven Verweis wird beim nächsten
+`append` aufgeräumt. Fehler und Budgetüberschreitung lassen Faktoren
+und Geometrie unverändert. Keine zusätzlichen Shader oder Renderpässe;
+Normal-, Occlusion-, Emissiv- und Metall/Rauheit-Bilder, Alpha-Modi
+sowie Mipmaps bleiben offen. Gameplay und Asset-Dateien bleiben unverändert.

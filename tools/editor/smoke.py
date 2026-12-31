@@ -1192,6 +1192,32 @@ for legacy, colored, disabled in ((mesh_peak, material_preview, mesh_quiet),
 assert [path.read_bytes() for path in material_files] == material_before
 print("VFX imported mesh material factors: preview, Play, Standard, High and file isolation passed")
 
+# C.6.6d: actual embedded glTF image, same geometry/material factors and layer.
+textured_vfx = destination / "vfx-mesh-texture-demo"
+if textured_vfx.exists():
+    shutil.rmtree(textured_vfx)
+subprocess.run([str(editor.parent / "effect_assets_test"), "--prepare-mesh-texture-demo",
+                str(vfx_project), str(textured_vfx)], check=True, timeout=60)
+textured_files = [textured_vfx / path for path in ("project.json", "levels/workshop.json",
+                  "effects/embers.vfx.json", "effects/triangle.gltf", "cache/assetdb.json")]
+textured_before = [path.read_bytes() for path in textured_files]
+assert textured_before[:3] == material_before[:3]
+textured_preview = capture("vfx-mesh-texture-preview", mesh_preview, ["--effect-cache", *phase_page],
+                           folder=textured_vfx, size=(1120,1000), minimum_shades=8)
+textured_play = capture("vfx-mesh-texture-play", mesh_start, ["--effect-cache"], folder=textured_vfx)
+textured_standard, _ = capture_player("vfx-mesh-texture-standard", ["--effect-cache",*mesh_settings], textured_vfx)
+textured_high, textured_high_log = capture_player("vfx-mesh-texture-high", ["--effect-cache",*mesh_high_settings], textured_vfx)
+assert "High quality not available" not in textured_high_log
+for factors, image, disabled in ((material_preview, textured_preview, mesh_quiet),
+                                (material_play, textured_play, mesh_play_off),
+                                (material_standard, textured_standard, mesh_player_off),
+                                (material_high, textured_high, mesh_high_off)):
+    assert len(factors)==len(image)==len(disabled)
+    assert sum(a != b for a,b in zip(factors,image)) > 300, "Mesh base-color image not visible"
+    assert sum(a != b for a,b in zip(disabled,image)) > 300, "Textured mesh disappeared"
+assert [path.read_bytes() for path in textured_files] == textured_before
+print("VFX imported mesh base-color textures: preview, Play, Standard, High and file isolation passed")
+
 initial = capture("m3-editor-shell", [])
 edited = capture("m3-editor-ai", ['level_select {"id":"platform"}',
                                "level_set_transform " + json.dumps(transform, separators=(",", ":"))])

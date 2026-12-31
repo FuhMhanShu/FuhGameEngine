@@ -206,12 +206,18 @@ bool writeMaterialTriangle(const fs::path& root) {
     return true;
 }
 
-bool prepareMeshDemo(const fs::path& source, const fs::path& root, bool material) {
+// Self-generated 2x2 RGBA PNG embedded in a glTF buffer view; explicit UVs.
+void writeTexturedTriangle(const fs::path& root) {
+    write(root / "effects/triangle.gltf", R"GLTF({"asset":{"version":"2.0"},"buffers":[{"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAABAAIAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD+JUE5HDQoaCgAAAA1JSERSAAAAAgAAAAIIBgAAAHK2DSQAAAAQSURBVHicY2BgZfgPxjAGAB6yBBF42wKdAAAAAElFTkSuQmCC","byteLength":141}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36,"target":34962},{"buffer":0,"byteOffset":36,"byteLength":6,"target":34963},{"buffer":0,"byteOffset":44,"byteLength":24,"target":34962},{"buffer":0,"byteOffset":68,"byteLength":73}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]},{"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"},{"bufferView":2,"componentType":5126,"count":3,"type":"VEC2"}],"images":[{"bufferView":3,"mimeType":"image/png"}],"textures":[{"source":0}],"materials":[{"name":"test","pbrMetallicRoughness":{"baseColorFactor":[0.25,0.15,0.75,1],"metallicFactor":0.2,"roughnessFactor":0.8,"baseColorTexture":{"index":0}},"emissiveFactor":[0.5,0,0.1]}],"meshes":[{"primitives":[{"attributes":{"POSITION":0,"TEXCOORD_0":2},"indices":1,"material":0}]}],"nodes":[{"mesh":0}],"scenes":[{"nodes":[0]}],"scene":0})GLTF");
+}
+
+bool prepareMeshDemo(const fs::path& source, const fs::path& root, bool material, bool textured = false) {
     if (!prepare(source, root)) return false;
     pr::Manifest manifest;
     if (!pr::loadManifest(root, manifest, error)) return false;
     writeTriangle(root);
-    if (material && !writeMaterialTriangle(root)) return false;
+    if (textured) writeTexturedTriangle(root);
+    else if (material && !writeMaterialTriangle(root)) return false;
     manifest.assets.push_back({"triangle", "effects/triangle.gltf", {}, {}, {}});
     pr::EffectDefinition recipe;
     recipe.name = "Mesh test";
@@ -237,8 +243,12 @@ bool prepareMeshDemo(const fs::path& source, const fs::path& root, bool material
     if (found == imported.assets.end() || !found->second.mesh) return false;
     if (!material) return true;
     const auto& snapshot = found->second.mesh->materials;
-    return snapshot && snapshot->primitiveMaterials == std::vector<int>{0} &&
-        snapshot->materials.size() == 1 && snapshot->materials.front().baseColor.x == .25f;
+    if (!snapshot || snapshot->primitiveMaterials != std::vector<int>{0} ||
+        snapshot->materials.size() != 1 || snapshot->materials.front().baseColor.x != .25f) return false;
+    return !textured || (snapshot->materials.front().baseColorImage == 0 &&
+        snapshot->images.size() == 1 && snapshot->images[0].width == 2 &&
+        snapshot->images[0].height == 2 && snapshot->images[0].rgba.size() == 16 &&
+        snapshot->images[0].rgba[1] == 5);
 }
 
 void exerciseMeshCatalog(const fs::path& root) {
@@ -350,8 +360,11 @@ void exerciseMeshCatalog(const fs::path& root) {
 
 int main(int argc, char** argv) {
     if (argc == 4 && (std::string(argv[1]) == "--prepare-mesh-demo" ||
-                      std::string(argv[1]) == "--prepare-mesh-material-demo")) {
-        if (prepareMeshDemo(argv[2], argv[3], std::string(argv[1]) == "--prepare-mesh-material-demo")) return 0;
+                      std::string(argv[1]) == "--prepare-mesh-material-demo" ||
+                      std::string(argv[1]) == "--prepare-mesh-texture-demo")) {
+        const bool textured = std::string(argv[1]) == "--prepare-mesh-texture-demo";
+        if (prepareMeshDemo(argv[2], argv[3], textured ||
+            std::string(argv[1]) == "--prepare-mesh-material-demo", textured)) return 0;
         std::cerr << "Cannot prepare mesh fixture: " << error << '\n'; return 1;
     }
     if (argc == 4 && std::string(argv[1]) == "--prepare-ribbon-demo") {

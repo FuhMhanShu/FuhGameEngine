@@ -86,6 +86,25 @@ int main() {
           result.materials->decodedBytes >= extras.images[0].rgba.size());
     {
         using fuhgame::runtime::detail::effectMeshMaterialFactors;
+        using fuhgame::runtime::detail::effectMeshBaseColorImage;
+        CHECK(effectMeshBaseColorImage(result, 0) == 0);
+        CHECK(effectMeshBaseColorImage(result, 1) == -1);
+        CHECK(effectMeshBaseColorImage(result, 2) == -1);
+        auto& image = result.materials->images[0];
+        image.rgba.pop_back(); CHECK(effectMeshBaseColorImage(result, 0) == -1);
+        image.rgba.push_back(8);
+        image.width = -1; CHECK(effectMeshBaseColorImage(result, 0) == -1);
+        image.width = pr::ImportedEffectMeshMaterials::maxImageExtent + 1;
+        CHECK(effectMeshBaseColorImage(result, 0) == -1);
+        image.width = 2;
+        auto& imageMaterial = result.materials->materials[0];
+        imageMaterial.baseColorImage = 1; CHECK(effectMeshBaseColorImage(result, 0) == -1);
+        imageMaterial.baseColorImage = -1; CHECK(effectMeshBaseColorImage(result, 0) == -1);
+        imageMaterial.baseColorImage = 0;
+        imageMaterial.alphaMode = 1; CHECK(effectMeshBaseColorImage(result, 0) == -1);
+        imageMaterial.alphaMode = 2; CHECK(effectMeshBaseColorImage(result, 0) == -1);
+        imageMaterial.alphaMode = 0;
+        CHECK(effectMeshBaseColorImage(result, 0) == 0);
         auto& snapshot = *result.materials;
         auto& factors = snapshot.materials[0];
         factors.baseColor = {.5f, .25f, .75f, 1.f};
