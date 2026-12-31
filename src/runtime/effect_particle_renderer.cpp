@@ -96,6 +96,23 @@ std::size_t EffectParticleRenderer::warmUp(std::size_t requested) noexcept {
 
 void EffectParticleRenderer::onEffectLayer(EffectTransition transition, const EffectLayerView& view) noexcept {
     if (transition == EffectTransition::Start) {
+        if (view.layer && view.layer->kind == project::EffectLayerKind::Decal) {
+            if (!decalPresentationEnabled_ || !view.spriteAssetLease ||
+                view.layer->color[3] * view.layer->intensity <= 0.0) return;
+            auto slot = std::find_if(decalResources_.begin(), decalResources_.end(),
+                                    [](const DecalResource& current) { return !current.instance; });
+            if (slot == decalResources_.end()) return;
+            // Keep the identity even when acquisition fails. Never retry
+            // an active window after another layer frees budget.
+            slot->instance = view.instance;
+            slot->layerIndex = view.layerIndex;
+            try {
+                slot->sprite = acquireSprite(view.spriteAssetLease);
+            } catch (...) {
+                // Optional presentation; the logical effect remains active.
+            }
+            return;
+        }
         if (!view.layer || view.layer->kind != project::EffectLayerKind::Trail ||
             !view.layer->ribbon || !view.spriteAssetLease) return;
         auto slot = std::find_if(ribbonResources_.begin(), ribbonResources_.end(),
@@ -112,6 +129,9 @@ void EffectParticleRenderer::onEffectLayer(EffectTransition transition, const Ef
             std::fprintf(stderr, "VFX: ribbon texture unavailable, using untextured path\n");
         return;
     }
+    for (auto& resource : decalResources_)
+        if (resource.instance == view.instance && resource.layerIndex == view.layerIndex)
+            resource = {};
     for (auto& resource : ribbonResources_)
         if (resource.instance == view.instance && resource.layerIndex == view.layerIndex)
             resource = {};
@@ -253,6 +273,29 @@ fuhglgraphics::render::RibbonDraw EffectParticleRenderer::ribbonDraw(const Effec
     return draw;
 }
 
+void EffectParticleRenderer::setDecalPresentationEnabled(bool enabled) noexcept {
+    decalPresentationEnabled_ = enabled;
+    if (!enabled)
+        for (auto& resource : decalResources_) resource = {};
+}
+
+std::vector<fuhglgraphics::render::Decal> EffectParticleRenderer::decalDraws(const EffectPool& pool) const {
+    std::vector<fuhglgraphics::render::Decal> draws;
+    if (!decalPresentationEnabled_) return draws;
+    for (const auto& box : gatherEffectDecals(pool)) {
+        const auto resource = std::find_if(decalResources_.begin(), decalResources_.end(),
+            [&](const DecalResource& current) {
+                return current.instance == box.instance && current.layerIndex == box.layerIndex &&
+                       current.sprite && current.sprite->asset == box.textureAsset;
+            });
+        if (resource == decalResources_.end()) continue;
+        auto draw = box.decal;
+        draw.albedoTexture = &resource->sprite->texture;
+        draws.push_back(draw);
+    }
+    return draws;
+}
+
 std::size_t EffectParticleRenderer::draw(const fuhgl::Camera& camera, float aspect, const EffectPool* pool) const {
     auto drawn = particles::drawForwardParticles(camera, aspect, systems(camera));
     if (!pool || ribbonCreateFailed_) return drawn;
@@ -307,6 +350,7 @@ void EffectParticleRenderer::clear() noexcept {
         resource = {};
     }
     for (auto& resource : ribbonResources_) resource = {};
+    for (auto& resource : decalResources_) resource = {};
     for (auto& sprite : sprites_) sprite.reset();
     pendingCount_ = 0;
     createdCount_ = 0;

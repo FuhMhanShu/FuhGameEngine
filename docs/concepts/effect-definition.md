@@ -292,10 +292,15 @@ Die ersten 16 gültigen Boxen in stabiler Slot-/Schichtreihenfolge bilden
 das Frame-Budget; Positionen außerhalb ±1e6, fehlende Texturen und
 Deckkraft null entfallen. Material-ID 0 bleibt durch die vorhandene
 G8-Maske ausgeschlossen. Die Box hält keine GL-Textur und darf erst
-nach erfolgreicher Auflösung ihrer Lease durch den zukünftigen
-kontextgebundenen Adapter gezeichnet werden. Vorschau/Player sind in
-diesem Schritt visuell unverändert; insbesondere gibt es keinen neuen
-Forward-Decal-Renderer und keine Spielphysik.
+nach erfolgreicher Auflösung ihrer Lease gezeichnet werden.
+C.7.2b1 ergänzt dafür den kontextgebundenen opt-in-Adapter im
+EffectParticleRenderer: 16 Fenster-Identitäten, derselbe RGBA8-Cache
+(16 Bilder/32 MiB insgesamt), eine Ladeprobe beim Start je Fenster.
+Stop und Deaktivierung lösen Leases. Ohne gültige GPU-Textur entfällt
+die Box, statt eine untexturierte Marke zu erzeugen. Die geliehenen
+G8-Deskriptoren gelten nur bis zur nächsten Poolmutation, Deaktivierung
+oder clear(). Der High-Pass wird separat verbunden; Vorschau und
+Forward bleiben unverändert, ebenso die Spielphysik.
 
 ### Statische CPU-Mesh-Snapshots (VFX-C.6.2)
 

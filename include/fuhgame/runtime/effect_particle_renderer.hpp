@@ -43,6 +43,14 @@ public:
     /// Borrow the active ribbon's texture and path. Valid until the next pool
     /// mutation or clear(), and only while path is alive. No upload during draws.
     fuhglgraphics::render::RibbonDraw ribbonDraw(const EffectRibbonPath& path) const noexcept;
+    /// Enable decal resource acquisition before starting/attaching the pool.
+    /// Forward-only callers leave this off. Disabling releases every decal lease;
+    /// enabling does not retry windows that have already started.
+    void setDecalPresentationEnabled(bool enabled) noexcept;
+    /// Frame-local G8 descriptors with a valid borrowed texture only. Missing,
+    /// failed or over-budget textures never produce an untextured stain.
+    /// Valid until the next pool mutation, disable or clear().
+    std::vector<fuhglgraphics::render::Decal> decalDraws(const EffectPool& pool) const;
     /// Draw into the caller's existing opaque color/depth target before HUD.
     std::size_t draw(const fuhgl::Camera& camera, float aspect, const EffectPool* pool = nullptr) const;
     /// Active, drawable systems only (idle systems never draw or advance).
@@ -92,6 +100,14 @@ private:
         SpriteLease sprite;
     };
     std::array<RibbonResource, fuhglgraphics::render::maxFrameRibbons> ribbonResources_{};
+    // Separate bounded window identities, sharing the same weak sprite cache.
+    struct DecalResource {
+        EffectHandle instance;
+        std::size_t layerIndex = 0;
+        SpriteLease sprite;
+    };
+    std::array<DecalResource, fuhglgraphics::render::kMaxDecals> decalResources_{};
+    bool decalPresentationEnabled_ = false;
     // Lazy, context-owned static ribbon resource; never retained after clear().
     mutable std::unique_ptr<fuhglgraphics::render::RibbonRenderer> ribbons_;
     mutable bool ribbonCreateFailed_ = false;
