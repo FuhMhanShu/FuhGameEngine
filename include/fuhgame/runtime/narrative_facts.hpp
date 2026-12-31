@@ -5,7 +5,7 @@
 ///
 /// The store accepts only explicitly declared addresses in the reserved
 /// narrative namespace. Queries cannot mutate it. The trusted owner API is
-/// the future target of validated Actions (QE-05), not a script interface.
+/// the target of the validated Action owner adapter (QE-05B), not a script interface.
 
 #include <fuhgame/runtime/world_query.hpp>
 

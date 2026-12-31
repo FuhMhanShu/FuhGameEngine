@@ -16,12 +16,13 @@ Eine Action ist weder ein Partikelrezept noch eine neue ECS-Komponente.
   Änderungen atomar; der lesende WorldQuery-Pfad bleibt unverändert.
 - `QuestRuntime` führt bislang Kontrollfluss und Guards aus.
   `QuestHost` lebt über Levelwechsel. Der neue Command-Dispatcher ist
-  in A bewusst noch nicht mit diesen Hosts oder dem Editor verdrahtet.
+  in A und B.1 bewusst noch nicht mit diesen Hosts oder dem Editor verdrahtet.
 
 | Teillieferung | Umfang |
 | --- | --- |
 | QE-05A | Data-only Schema, registrierte Handler, strikt validierter aufgelöster Aufruf und begrenzte Run-Belege; unabhängiger SDK-Test |
-| QE-05B | Manifestselektierte NativeModule-Metadaten/Bindungen und vorhandene Owner-Adapter; zunächst narrative Fakten, danach Legacy- und Request-Adapter |
+| QE-05B.1 | Manifestselektierte NativeModule-Metadaten/Bindungen und vorhandener NarrativeFacts-Owner (typisiertes Set/Unset) |
+| QE-05B.2 | Legacy- und Request-Adapter |
 | QE-05C | Versionierte Action-Knoten, Host-Fixed-Tick-Ausführung, definierte Erfolgs-/Fehlerausgänge, Belegidentität aus Questinstanz und Aktivierung; Editor/MCP mit Schema-Formular |
 | QE-05D | Explizite Retry-/Compensation-Verträge, Snapshot-/Restore-Daten und Referenzabnahme; vollständiger Save-Datei-Roundtrip in QE-10, Event-Folgen in QE-06 |
 
@@ -32,9 +33,8 @@ Eine Action ist weder ein Partikelrezept noch eine neue ECS-Komponente.
 mit `QuestValueKind` (Boolean, Integer, Number, String, AssetId).
 `engine.<action>` ist für eingebaute Adapter reserviert,
 `native.<module>.<action>` für vertrauenswürdige Spiele. Pro ID ist
-genau eine Version aktiv. Die spätere Modulzusammenstellung muss Besitz
-und Auswahl überprüfen; die A-Registry prüft die syntaktische ID, nicht
-die Manifest-Modulmitgliedschaft. Sie erlaubt bis zu 128 Fähigkeiten
+genau eine Version aktiv. Die A-Registry prüft die syntaktische ID; B.1 ergänzt die exakte
+Modulbesitz- und Manifest-Auswahlprüfung in NativeModuleCatalog. Sie erlaubt bis zu 128 Fähigkeiten
 mit je 16 Parametern. Typen sind dieselben wie bei Quests/Conditions,
 inklusive exakter Integer-Grenze (53 Bit) und validierter Manifest-Asset-ID.
 
@@ -114,3 +114,90 @@ Assets; kein neues schutzrechtsprüfpflichtiges technisches Verfahren.
 Dies ist keine kommerzielle Rechtsfreigabe.
 
 Praxis: [Tutorial 48 – Eine eigene Action registrieren](../tutorials/48-quest-actions.md).
+
+
+## QE-05B.1 – ausgewählte Fähigkeiten und echte Owner
+
+### Native Module
+
+`NativeModule::actions` meldet eine versionierte `ActionDescriptor`
+und einen vertrauenswürdigen `NativeAction`-Callback an. Wie die
+native Prädikatregistrierung akzeptiert der Katalog ausschließlich IDs
+`<module-id>.<action>` mit einem einzigen abschließenden Action-Segment.
+Ein Modul kann weder den eingebauten Namespace noch verschachtelte
+fremde Modul-IDs beanspruchen. Der ausgewählte Katalog ist auf insgesamt
+128 Capabilities begrenzt; zehn Plätze sind für narrative Actions reserviert.
+
+`NativeModuleCatalog::actionSchemas(manifest, output, error)` liefert
+Daten allein (auch ohne aktive Ebene); `actions(...)` selektiert nur
+native Bindungen. Unbekannte oder doppelt ausgewählte Module, ungültige
+Registrierungen und ausgeschöpfte Kapazität werden vor Veröffentlichung
+abgelehnt. Die bestehende Modulaktivierung prüft den Action-Katalog
+zusätzlich auf diese Konflikte. Keiner dieser Schritte ruft einen
+Action-Callback auf.
+
+`runtime::buildActionRegistry` komponiert die gleichen ausgewählten
+nativen Bindungen und die eingebauten NarrativeFacts-Handler. Der
+SDK-Host übergibt den bereits für denselben Run konfigurierten
+NarrativeFacts-Owner sowie bei nativen Actions einen synchronen
+`ActiveActionRegistry`-Resolver. Dieser liefert erst beim Dispatch
+die aktuelle, materialisierte ECS-Registry oder nullptr. Sie wird
+niemals im Ledger oder Callback gespeichert. Während Travel/Unload
+wird eine native Action ohne Registry mit Rejected quittiert. Derselbe
+Schlüssel bleibt abgelehnt; ein bewusst neuer Auftrag kann später
+ausgeführt werden. Replays rufen nicht einmal den Resolver auf.
+
+Ein NativeAction-Callback bekommt `entity::Registry&` und die
+validierten Skalare. Wie bei NativeSystem darf er ausschließlich
+eigene Module-Komponenten bzw. eigene ECS-Entitäten mutieren. Das ist
+ein Vertrauensvertrag für verlinkten C++-Code, keine Sandbox.
+Preconditions werden vor der Mutation geprüft; kein Zugriff auf
+fremde Owner, keine gespeicherten Registry-/Entity-Referenzen über
+Levelwechsel, kein Reentry, kein globaler/shared mutabler Zustand.
+Pro Run neue Owner, Resolver-Bindung und Dispatcher. Owner und die
+vom Resolver referenzierten Hostdaten müssen den Dispatcher überleben.
+
+### Eingebaute narrative Actions
+
+Die Datenquelle für Katalog und Bindung ist dieselbe
+`project::narrativeActionDescriptors()`. Es gibt je eine Set- und
+Unset-Capability in Version 1 für fünf Typ-Lanes:
+
+| Lane | Werttyp bei Set | Beispiel-ID |
+| --- | --- | --- |
+| boolean | Boolean | engine.narrative.set.boolean |
+| integer | Integer | engine.narrative.set.integer |
+| number | Number | engine.narrative.set.number |
+| string | String | engine.narrative.set.string |
+| asset | AssetId | engine.narrative.set.asset |
+
+Unset verwendet `engine.narrative.unset.<lane>` ohne value-Argument.
+Die fünf erforderlichen Adress-Strings lauten `scope`, `id`,
+`level`, `placement`, `subject`. Leere, nicht benötigte Scope-Felder
+werden ausdrücklich als leerer String übergeben. Erlaubt sind game,
+level, region, faction, quest, instance und entity. Dynamische
+Entity-/SpawnedNpc-Inkarnationen sind keine narrativen Persistenzscopes.
+Der Namespace narrative und die Typ-Lane stehen in der Capability
+fest. Keine freie Wahl fremder Query-Provider.
+
+Die Action überträgt genau einen Write (bzw. nullopt bei Unset) an die
+bestehende atomare `NarrativeFacts::apply`-Schnittstelle. Nur deklarierte
+exakte Adressen dürfen geändert werden. Falsche Scope-Felder und
+unbekannte Adressen lehnen ohne Mutation ab. Asset-IDs durchlaufen
+sowohl Schema- als auch Owner-Prüfung. Unset ergibt Unavailable,
+nicht false oder zero. Lesen bleibt bei den vorhandenen WorldQueries;
+Conditions und die nächste reguläre WorldFactObserver-Abtastung sehen
+die Änderung ohne zweiten Datenbestand oder Event-Bus.
+
+`gameplay_action_native` prüft ausgewählte/abgewählte Module, exakte
+Ownership und Schema-Kapazität, transaktionale Aktivierung, Replay,
+dynamische Auflösung zweier echter ECS-Registries einschließlich
+Travel, alle fünf narrativen Typen, Scope- und Run-Isolation,
+Assetfehler, Unset sowie den Wechsel einer echten Condition von
+False über True zu Indeterminate und entsprechende Observer-Batches.
+Keine automatische Player-/PlaySession-/QuestGraph-Ausführung in B.1:
+der gemeinsame Binder ist als SDK-API nutzbar; C führt die
+Fixed-Tick-Integration mit den Action-Knoten ein. Legacy-Adapter
+folgen in B.2. Keine neuen Abhängigkeiten oder technischen Verfahren.
+
+Praxis: [Tutorial 48, Abschnitt 4](../tutorials/48-quest-actions.md#4-einen-narrativen-fakt-über-eine-action-ändern).

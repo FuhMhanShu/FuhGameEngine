@@ -6,6 +6,7 @@
 #include <fuhgame/project/quest_graph.hpp>
 #include <fuhgame/project/world_fact.hpp>
 #include <fuhgame/project/condition.hpp>
+#include <fuhgame/project/action_schema.hpp>
 #include <fuhgame/project/model_mesh.hpp>
 #include <fuhgame/hud/game_hud.hpp>
 
@@ -135,6 +136,16 @@ struct NativeConditionPredicate {
     std::function<bool(const std::map<std::string, fuhglgraphics::io::Json>&)> callback;
 };
 
+/// Trusted owner adapter, invoked only for a materialized active registry.
+/// Like NativeSystem, mutate only the module's own components/entities.
+/// Validate all preconditions before publishing changes; Rejected guarantees
+/// no mutation. Do not retain registry references or handles across levels,
+/// reenter the host or keep shared mutable captures.
+struct NativeAction {
+    ActionDescriptor descriptor;
+    std::function<ActionResult(entity::Registry&, const ActionArguments&)> callback;
+};
+
 struct NativeModule {
     std::string id; ///< Stable manifest ID, beginning with "native.".
     std::vector<NativeComponent> components;
@@ -160,6 +171,7 @@ struct NativeModule {
     /// Static narrative schema, selected by manifest. No callback or mutation.
     std::vector<NarrativeFactDefinition> narrativeFacts{};
     std::vector<NativeConditionPredicate> conditionPredicates{};
+    std::vector<NativeAction> actions{}; ///< selected versioned owner capabilities
 };
 
 /// Native modules are an explicit opt-in. Non-native manifest module IDs remain
@@ -247,6 +259,12 @@ public:
     /// Select manifest-owned predicates without calling any of them. Output
     /// unchanged on invalid selection, collision or capacity failure.
     bool conditionPredicates(const Manifest& manifest, std::vector<NativeConditionPredicate>& output, std::string& error) const;
+    /// Data-only catalog (built-ins and manifest-selected native schemas).
+    /// Does not copy or execute callbacks; failure preserves output.
+    bool actionSchemas(const Manifest& manifest, ActionSchemas& output, std::string& error) const;
+    /// Selected native bindings only; no callback execution. Built-in
+    /// adapters reserve capacity in both discovery and binding.
+    bool actions(const Manifest& manifest, std::vector<NativeAction>& output, std::string& error) const;
     /// Meshes of the modules the manifest selects, in manifest order. Names must be
     /// stable IDs, unique across modules; every mesh needs at least one frame.
     bool models(const Manifest& manifest, std::vector<ModelMesh>& output, std::string& error) const;
@@ -256,6 +274,8 @@ public:
     std::pair<hud::HudLoading, hud::HudFont> loading(const Manifest& manifest, const LoadingLevel& level) const;
 
 private:
+    bool collectActions(const Manifest& manifest, ActionSchemas& output,
+                        std::vector<NativeAction>* bindings, std::string& error) const;
     std::map<std::string, NativeModule> modules_;
 };
 

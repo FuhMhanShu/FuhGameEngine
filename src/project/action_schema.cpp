@@ -62,4 +62,28 @@ bool ActionSchemas::validate(const ActionInvocation& invocation, const std::set<
     return true;
 }
 
+const std::vector<NarrativeActionDescriptor>& narrativeActionDescriptors() {
+    static const auto descriptors = [] {
+        std::vector<NarrativeActionDescriptor> result;
+        const std::pair<const char*, QuestValueKind> lanes[] = {
+            {"boolean", QuestValueKind::Boolean}, {"integer", QuestValueKind::Integer},
+            {"number", QuestValueKind::Number}, {"string", QuestValueKind::String},
+            {"asset", QuestValueKind::AssetId}
+        };
+        for (const auto& [query, kind] : lanes) {
+            const std::map<std::string, QuestValueKind> address = {
+                {"scope", QuestValueKind::String}, {"id", QuestValueKind::String},
+                {"level", QuestValueKind::String}, {"placement", QuestValueKind::String},
+                {"subject", QuestValueKind::String}
+            };
+            auto parameters = address;
+            parameters.emplace("value", kind);
+            result.push_back({{std::string("engine.narrative.set.") + query, 1, std::move(parameters)}, query, true});
+            result.push_back({{std::string("engine.narrative.unset.") + query, 1, address}, query, false});
+        }
+        return result;
+    }();
+    return descriptors;
+}
+
 } // namespace fuhgame::project
