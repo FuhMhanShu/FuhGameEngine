@@ -243,3 +243,17 @@ native Guards sowohl ausgewählte Metadaten als auch die gebundenen
 Callbacks ein. Player/PlaySession nutzen `buildConditionRegistry` dafür.
 Bei nicht passenden oder fehlenden Bindungen wird die Konfiguration
 abgelehnt. Keine Callback-Ausführung während Laden/Authoring.
+
+
+### Generische Commands / Actions (QE-05A)
+
+Mit `project::ActionSchemas` werden Capability-ID, Version und
+erforderliche benannte Skalare deklariert; `runtime::ActionRegistry`
+bindet einen vertrauenswürdigen synchronen Owner-Handler. Ein
+`runtime::ActionDispatcher` je Run prüft Aufrufe gegen Registry und
+Manifest-Asset-IDs. Derselbe logische Ausführungsschlüssel kann nicht
+zweimal mutieren. `Applied`, `Rejected` (Owner garantiert keine
+Mutation) und `Indeterminate` (Ausgang unklar, kein automatisches
+Retry) sind explizite Belegzustände. Host/NativeModule-Anbindung und
+Action-Knoten folgen; A ist bereits als GL-freie C++17-SDK-Schnittstelle
+nutzbar. [Konzept](actions.md) · [SDK-Tutorial](../tutorials/48-quest-actions.md).

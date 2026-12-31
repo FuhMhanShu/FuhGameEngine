@@ -61,6 +61,7 @@ Im Editor hilft dir jederzeit der Knopf **Hilfe** oben rechts.
 | [45](docs/tutorials/45-spawn-bursts.md) | Funken auf einen Schlag |
 | [46](docs/tutorials/46-ribbon-pfade.md) | Pfadpunkte für Ribbon-Effekte |
 | [47](docs/tutorials/47-quest-bedingungen.md) | Eine Quest mit verzweigten Bedingungen bauen |
+| [48](docs/tutorials/48-quest-actions.md) | Eigene Quest-Action registrieren (C++-SDK) |
 | [Glossar](docs/tutorials/glossar.md) | Was bedeutet welches Wort? |
 
 Alle Seiten im Überblick: [Dokumentation](docs/README.md).
