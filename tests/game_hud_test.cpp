@@ -202,6 +202,32 @@ int main(int argc, char** argv) {
             check(hudPlaceOf(hud, layout, id, x, y) && hudButtonAt(hud, layout, x, y) == hudButton(hud, id) && hudCovers(hud, layout, x, y), "click on an answer");
         }
     }
+    // The small version covers clearly less, keeps everything inside and leaves short buttons their place.
+    auto small = hud;
+    small.style.compact = true;
+    small.dialog.reset();
+    auto large = small;
+    large.style.compact = false;
+    for (const auto& [width, height] : {std::pair<int, int>{1280, 720}, {1920, 1080}, {960, 540}}) {
+        const auto before = layoutGameHud(large, font, width, height), after = layoutGameHud(small, font, width, height);
+        check(hudShare(after, width, height) < hudShare(before, width, height) * .88f && hudShare(after, width, height) > 0.f, "the small HUD covers less");
+        check(after.actions.size() == before.actions.size() && after.corner.size() == before.corner.size(), "nothing is missing");
+        for (const auto& card : after.actions) check(card.y + card.h <= float(height) && card.w > 0.f, "cards inside the window");
+        for (std::size_t i = 0; i + 1 < after.corner.size(); ++i) check(after.corner[i].x + after.corner[i].w <= after.corner[i + 1].x, "corner buttons side by side");
+    }
+    // At the lower edge the dialogue takes the place of the cards; short answers stand in a row.
+    auto talk = hud;
+    talk.dialog->bottom = talk.dialog->row = true;
+    talk.dialog->options.resize(2);
+    resolveHud(talk, [](const std::string&) { return std::optional<double>{}; });
+    check(talk.actions.empty() && talk.modes.empty() && !talk.info && talk.dialog, "the cards make room");
+    for (const auto& [width, height] : {std::pair<int, int>{1280, 720}, {1920, 1080}, {960, 540}}) {
+        const auto layout = layoutGameHud(talk, font, width, height);
+        check(layout.dialog.y + layout.dialog.h > float(height) * .97f && layout.dialog.y > float(height) * .7f, "at the lower edge");
+        check(layout.dialogOptions.size() == 2 && layout.dialogOptions[0].y == layout.dialogOptions[1].y && layout.dialogOptions[0].x + layout.dialogOptions[0].w <= layout.dialogOptions[1].x, "answers side by side");
+        for (const auto& option : layout.dialogOptions) check(option.x > layout.dialog.x && option.x + option.w < layout.dialog.x + layout.dialog.w && option.y + option.h <= layout.dialog.y + layout.dialog.h, "inside the panel");
+        check(layout.notesBottom <= layout.dialog.y, "notes above it");
+    }
     hud.dialog.reset();
     check(!loadHudPicture("missing.png", "map"), "missing picture");
     const auto photo = loadHudPicture(argc > 1 ? argv[1] : "docs/images/tutorial/native-linked-player.png", "photo");

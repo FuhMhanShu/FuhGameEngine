@@ -110,10 +110,10 @@ struct HudRenderer::Impl {
         picture(stock.picture(), r.x - 2.f * s, r.y - 4.f * s, 35.f * s);
         text(numberText(stock.amount) + stock.suffix, r.x + 34.f * s, r.y + 2.6f * s, 15.f * s, look.text);
     }
-    void wide(const HudButton& button, const HudRect& r, bool hover, const Vec3& accent, float size) { // picture, title and key in one row
+    void wide(const HudButton& button, const HudRect& r, bool hover, const Vec3& accent, float size, bool brief = false) { // picture, title and key in one row
         panel(r, buttonFill(button, hover, accent), 7.f);
         picture(button.picture, r.x + 3.f * s, r.y + (r.h - 24.f * s) * .5f, 24.f * s, button.enabled ? 1.f : .5f);
-        text(button.title, r.x + 28.f * s, r.y + (r.h - size * 1.42f * s) * .5f - .5f * s, size * s, button.enabled ? look.text : look.disabledText);
+        if (!brief) text(button.title, r.x + 28.f * s, r.y + (r.h - size * 1.42f * s) * .5f - .5f * s, size * s, button.enabled ? look.text : look.disabledText);
         key(button.key, r.x + r.w - 5.f * s, r.y + (r.h - 13.f * s) * .5f - .5f * s);
     }
     void board(const hud::HudBoard& board, const hud::GameHudLayout& at, const Vec3& accent, const HudButton* hover, int width, int height) {
@@ -354,19 +354,21 @@ struct HudRenderer::Impl {
         const float middle = r.x + r.w * .5f;
         if (button.tint) { // a coloured frame inside the edge, soft ground behind the picture
             const Vec4 tint{button.tint->x, button.tint->y, button.tint->z, 1.f};
-            area(r.x + 3.f * s, r.y + 3.f * s, r.w - 6.f * s, 36.f * s, faded(tint, .45f), 5.f * s * look.corners);
+            area(r.x + 3.f * s, r.y + 3.f * s, r.w - 6.f * s, (look.compact ? 30.f : 36.f) * s, faded(tint, .45f), 5.f * s * look.corners);
             area(r.x + 5.f * s, r.y + r.h - 5.5f * s, r.w - 10.f * s, 2.5f * s, tint, 1.2f * s);
         }
-        picture(button.picture, middle - 20.f * s, r.y + 1.5f * s, 40.f * s, button.enabled ? 1.f : .5f);
-        float size = 11.f;
-        while (size > 8.f && font.textWidth(button.title, size) > r.w / s - 8.f) size -= .5f;
-        centred(button.title, middle, r.y + 39.5f * s, size * s, look.text);
+        // Small cards: the price takes the place of the name, which the tip still tells.
+        const float big = look.compact ? 34.f : 40.f, line = look.compact ? button.cost.empty() ? 36.f : 22.5f : 39.5f;
+        picture(button.picture, middle - .5f * big * s, r.y + 1.5f * s, big * s, button.enabled ? 1.f : .5f);
+        float size = look.compact ? 9.5f : 11.f;
+        while (size > (look.compact ? 7.f : 8.f) && font.textWidth(button.title, size) > r.w / s - 8.f) size -= .5f;
+        if (!look.compact || button.cost.empty()) centred(button.title, middle, r.y + line * s, size * s, look.text);
         float total = 0.f;
         for (const auto& cost : button.cost) total += (14.f + font.textWidth(numberText(cost.amount), 10.5f) + 2.f) * s;
         float x = middle - total * .5f;
         for (const auto& cost : button.cost) {
-            picture(cost.picture, x - .5f * s, r.y + 53.5f * s, 14.f * s);
-            text(numberText(cost.amount), x + 14.f * s, r.y + 53.f * s, 10.5f * s, cost.enough ? look.text : look.danger);
+            picture(cost.picture, x - .5f * s, r.y + (line + 14.f) * s, 14.f * s);
+            text(numberText(cost.amount), x + 14.f * s, r.y + (line + 13.5f) * s, 10.5f * s, cost.enough ? look.text : look.danger);
             x += (16.f + font.textWidth(numberText(cost.amount), 10.5f)) * s;
         }
         if (button.wait > 0.f) {
@@ -472,7 +474,7 @@ void HudRenderer::draw(const hud::GameHud& hud, const HudContent& rules, int wid
     }
     for (std::size_t i = 0; i < at.stocks.size(); ++i) im.chip(hud.stocks[i], at.stocks[i]);
     for (std::size_t i = 0; i < at.counters.size(); ++i) im.chip(hud.counters[i], at.counters[i]);
-    for (std::size_t i = 0; i < at.corner.size(); ++i) im.wide(hud.corner[i], at.corner[i], hover == &hud.corner[i], hud.accent, 12.f);
+    for (std::size_t i = 0; i < at.corner.size(); ++i) im.wide(hud.corner[i], at.corner[i], hover == &hud.corner[i], hud.accent, 12.f, hud::cornerShort(hud, hud.corner[i]));
     for (std::size_t i = 0; i < std::min(hud.meters.size(), at.meters.size()); ++i) {
         const auto& meter = hud.meters[i];
         const auto& r = at.meters[i];
@@ -523,17 +525,18 @@ void HudRenderer::draw(const hud::GameHud& hud, const HudContent& rules, int wid
         const auto& r = at.info;
         const auto& info = *hud.info;
         im.panel(r, im.look.panel, 8.f);
-        im.area(r.x + 6.f * s, r.y + 7.f * s, 57.f * s, 57.f * s, im.look.edge, 8.f * s);
-        im.area(r.x + 7.2f * s, r.y + 8.2f * s, 54.6f * s, 54.6f * s, {hud.accent.x, hud.accent.y, hud.accent.z, 1.f}, 7.f * s);
-        im.picture(info.picture, r.x + 7.5f * s, r.y + 8.5f * s, 54.f * s);
-        const float x = r.x + 69.f * s, room = r.w - 76.f * s;
+        const float face = im.look.compact ? 42.f : 57.f; // portrait
+        im.area(r.x + 6.f * s, r.y + .5f * (r.h - face * s), face * s, face * s, im.look.edge, 8.f * s);
+        im.area(r.x + 7.2f * s, r.y + .5f * (r.h - (face - 2.4f) * s), (face - 2.4f) * s, (face - 2.4f) * s, {hud.accent.x, hud.accent.y, hud.accent.z, 1.f}, 7.f * s);
+        im.picture(info.picture, r.x + 7.5f * s, r.y + .5f * (r.h - (face - 3.f) * s), (face - 3.f) * s);
+        const float x = r.x + (face + 12.f) * s, room = r.w - (face + 19.f) * s;
         float title = 13.5f;
         while (title > 9.f && im.font.textWidth(info.title, title * s) > room) title -= .5f;
         im.text(info.title, x, r.y + 3.f * s, title * s, im.look.text);
-        const std::size_t most = info.bar >= 0.f ? 2 : 4;
+        const std::size_t most = im.look.compact ? info.bar >= 0.f ? 1 : 2 : info.bar >= 0.f ? 2 : 4;
         auto lines = im.font.wrap(info.text, 10.f * s, room);
         if (lines.size() > most) { lines.resize(most); lines.back() += "…"; }
-        for (std::size_t i = 0; i < lines.size(); ++i) im.text(lines[i], x, r.y + (21.f + 11.8f * float(i)) * s, 10.f * s, im.look.text);
+        for (std::size_t i = 0; i < lines.size(); ++i) im.text(lines[i], x, r.y + ((im.look.compact ? 18.5f : 21.f) + 11.8f * float(i)) * s, 10.f * s, im.look.text);
         if (info.bar >= 0.f) {
             im.bar(x, r.y + r.h - 21.f * s, room, 13.5f * s, info.bar, info.bar > .5f ? im.look.good : info.bar > .25f ? im.look.highlight : im.look.danger);
             if (info.progress >= 0.f) im.bar(x, r.y + r.h - 6.8f * s, room, 4.2f * s, info.progress, im.look.highlight);
@@ -561,6 +564,8 @@ void HudRenderer::draw(const hud::GameHud& hud, const HudContent& rules, int wid
         for (std::size_t i = 0; i < lines.size(); ++i) im.text(lines[i], x, y + 18.f * float(i) * s, 14.f * s, im.look.text);
         for (std::size_t i = 0; i < std::min(dialog.options.size(), at.dialogOptions.size()); ++i)
             im.wide(dialog.options[i], at.dialogOptions[i], hover == &dialog.options[i] && dialog.options[i].enabled, hud.accent, 13.f);
+        for (int i = 0; i < std::min(dialog.steps, 12); ++i)
+            im.bar(x + float(i) * 24.f * s, r.y + r.h - 12.f * s, 20.f * s, 5.f * s, i < dialog.step ? 1.f : 0.f, im.look.good);
     }
     for (std::size_t i = 0; i < at.actions.size(); ++i) im.card(hud.actions[i], at.actions[i], hover == &hud.actions[i], hud.accent);
 
@@ -579,6 +584,13 @@ void HudRenderer::draw(const hud::GameHud& hud, const HudContent& rules, int wid
         im.text(*note, r.x + 10.f * s, r.y + 1.2f * s, size, faded(im.look.text, alpha));
         bottom -= h + 4.f * s;
     }
+    for (std::size_t i = 0; i < hud.corner.size(); ++i) // what a short button is called
+        if (hover == &hud.corner[i] && hud::cornerShort(hud, hud.corner[i]) && !hover->tip) {
+            const float w = im.font.textWidth(hover->title, 12.f * s) + 18.f * s;
+            const HudRect r{std::min(under.x, float(width) - w - 9.f * s), under.y + under.h + 4.f * s, w, 23.f * s};
+            im.panel(r, im.look.bubble, 8.f);
+            im.text(hover->title, r.x + 9.f * s, r.y + 2.f * s, 12.f * s, im.look.text);
+        }
     if (hover && hover->tip && rules.banner.empty()) im.tip(*hover->tip, under, width, height, true);
     if (!rules.banner.empty()) {
         float size = 46.f * s;
