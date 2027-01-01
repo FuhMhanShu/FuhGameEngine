@@ -7,6 +7,7 @@
 #include <cmath>
 #include <queue>
 #include <set>
+#include <utility>
 
 namespace fuhgame::runtime {
 namespace {
@@ -394,9 +395,8 @@ bool NavGrid::straight(int ax, int az, int bx, int bz, bool friendly) const noex
         int stepX = 0, stepZ = 0;
         if (e2 > -ddz) stepX = sx;
         if (e2 < ddx) stepZ = sz;
-        int direction = -1;
-        for (int d = 0; d < 8; ++d)
-            if (dx[d] == stepX && dz[d] == stepZ) direction = d;
+        constexpr int towards[3][3] = {{5, 4, 3}, {6, -1, 2}, {7, 0, 1}}; // [x + 1][z + 1] of dx and dz
+        const int direction = towards[stepX + 1][stepZ + 1];
         if (direction < 0 || !linked(x, z, direction, friendly)) return false;
         if (stepX) err -= ddz;
         if (stepZ) err += ddx;
@@ -994,18 +994,21 @@ std::size_t NpcAgents::present() const noexcept {
     return count;
 }
 
-bool NpcAgents::walk(Agent& agent, const physics::CollisionWorld& collision, Vec3 goal, float stop, float seconds) {
+bool NpcAgents::walk(Agent& agent, Vec3 goal, float stop, float seconds) {
     if (flatDistance(agent.feet, goal) <= stop) { agent.path.clear(); return true; }
     const bool moved = flatDistance(goal, agent.plannedGoal) > 1.f;
+    if (agent.plannedRevision != grid_.revision() && agent.replan > 30) agent.replan = int(std::size_t(&agent - agents_.data()) % 30); // something was built or broken: soon, but not all at once
     // A failed plan waits a second before the next try (no A* every tick).
     if (agent.replan <= 0 || (!agent.path.empty() && moved) || (agent.path.empty() && moved && agent.replan < 45)) {
         agent.plannedGoal = goal;
+        agent.plannedRevision = grid_.revision();
         agent.next = 1;
         // Walkers on a route share one field per goal; it is right for the whole horde.
         const auto* field = agent.route.empty() ? nullptr : fieldTo(goal);
         agent.block.clear();
         if (field ? grid_.followField(agent.feet, *field, agent.path, &agent.block) : grid_.findPath(agent.feet, goal, agent.path)) {
-            agent.replan = 30;
+            // On a field the way stays right until something is built; only the crowd pushes one off it.
+            agent.replan = field ? 120 + int(std::size_t(&agent - agents_.data()) % 60) : 30;
             if (agent.block.empty()) agent.path.back() = {goal.x, agent.path.back().y, goal.z};
             else {
                 // Each walker has its own place along the wall, or the horde would stand in one spot.
@@ -1056,7 +1059,7 @@ bool NpcAgents::walk(Agent& agent, const physics::CollisionWorld& collision, Vec
         if (stepLength >= remaining) ++agent.next;
     }
     if (!inside && grid_.forbidden(agent.feet)) ++trespasses_;
-    agent.feet.y = grid_.follow(collision, agent.feet);
+    agent.stepped = true;
     return true;
 }
 
@@ -1142,7 +1145,7 @@ void NpcAgents::crowd() {
     for (std::size_t i = 0; i < agents_.size(); ++i) agents_[i].queued = rows[i];
 }
 
-void NpcAgents::giveWay(Agent& agent, const physics::CollisionWorld& collision, float seconds) {
+void NpcAgents::giveWay(Agent& agent, float seconds) {
     if (agent.striking || agent.halted || agent.removed || agent.defeated) return;
     const float most = 0.8f * float(agent.npc.speed) * agent.pace * agent.hurried * seconds, wanted = std::hypot(agent.push.x, agent.push.z);
     if (wanted < 0.02f) return; // small steps would only tremble
@@ -1153,7 +1156,7 @@ void NpcAgents::giveWay(Agent& agent, const physics::CollisionWorld& collision, 
         if (grid_.forbidden(to) || !grid_.clearLine(agent.feet, to)) continue;
         if (agent.next < agent.path.size() && !grid_.clearLine(to, agent.path[agent.next])) continue;
         agent.feet = to;
-        agent.feet.y = grid_.follow(collision, agent.feet);
+        agent.stepped = true;
         return;
     }
 }
@@ -1236,7 +1239,7 @@ void NpcAgents::tick(const physics::CollisionWorld& collision, Vec3 player, floa
             const float side = 2.4f * float(&agent - agents_.data());
             const fuhgl::math::Vec3 beside{prey_.x + 0.9f * std::sin(side), prey_.y, prey_.z + 0.9f * std::cos(side)};
             const bool close = after && flatDistance(agent.feet, prey_) <= 1.15f;
-            walk(agent, collision, after ? beside : agent.home, after ? 0.15f : 0.3f, seconds);
+            walk(agent, after ? beside : agent.home, after ? 0.15f : 0.3f, seconds);
             if (close) {
                 agent.striking = true;
                 agent.yaw = std::atan2(agent.feet.x - prey_.x, agent.feet.z - prey_.z);
@@ -1247,7 +1250,7 @@ void NpcAgents::tick(const physics::CollisionWorld& collision, Vec3 player, floa
             if (agent.routeLeg < agent.route.size()) {
                 const Vec3 goal = agent.route[agent.routeLeg];
                 agent.mode = NpcMode::Patrol;
-                walk(agent, collision, goal, 0.25f, seconds);
+                walk(agent, goal, 0.25f, seconds);
                 if (!agent.block.empty() && agent.next >= agent.path.size()) {
                     agent.striking = agent.strength > 0.f;
                     const Vec3 wall = grid_.facing(agent.block, agent.feet);
@@ -1271,22 +1274,22 @@ void NpcAgents::tick(const physics::CollisionWorld& collision, Vec3 player, floa
             else if (agent.mode == NpcMode::Chase) agent.mode = NpcMode::Search;
             switch (agent.mode) {
             case NpcMode::Chase:
-                walk(agent, collision, player, reach * 0.9f, seconds);
+                walk(agent, player, reach * 0.9f, seconds);
                 break;
             case NpcMode::Search:
-                if (!walk(agent, collision, agent.lastSeen, 0.25f, seconds) ||
+                if (!walk(agent, agent.lastSeen, 0.25f, seconds) ||
                     flatDistance(agent.feet, agent.lastSeen) <= 0.3f)
                     agent.mode = NpcMode::Return;
                 break;
             case NpcMode::Return: {
                 const Vec3 back = behavior == "patrol" && agent.leg == 1 ? agent.patrolPoint : agent.home;
-                if (!walk(agent, collision, back, 0.25f, seconds) || flatDistance(agent.feet, back) <= 0.3f)
+                if (!walk(agent, back, 0.25f, seconds) || flatDistance(agent.feet, back) <= 0.3f)
                     agent.mode = behavior == "patrol" ? NpcMode::Patrol : NpcMode::Idle;
                 break;
             }
             case NpcMode::Patrol: {
                 const Vec3 target = agent.leg == 1 ? agent.patrolPoint : agent.home;
-                const bool reachable = walk(agent, collision, target, 0.25f, seconds);
+                const bool reachable = walk(agent, target, 0.25f, seconds);
                 // Arrived, or the point cannot be reached: walk to the other one.
                 if (flatDistance(agent.feet, target) <= 0.3f) { agent.leg = 1 - agent.leg; agent.replan = 0; }
                 else if (!reachable) agent.leg = 1 - agent.leg;
@@ -1302,7 +1305,9 @@ void NpcAgents::tick(const physics::CollisionWorld& collision, Vec3 player, floa
         agent.touching = touching;
     }
     for (auto& agent : agents_)
-        if (agent.push.x != 0.f || agent.push.z != 0.f) giveWay(agent, collision, seconds);
+        if (agent.push.x != 0.f || agent.push.z != 0.f) giveWay(agent, seconds);
+    for (auto& agent : agents_)
+        if (std::exchange(agent.stepped, false)) agent.feet.y = grid_.follow(collision, agent.feet);
 }
 
 Vec3 NpcAgents::color(const project::GameNpc& npc) {

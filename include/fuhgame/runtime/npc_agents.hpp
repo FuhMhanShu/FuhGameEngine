@@ -198,6 +198,8 @@ public:
         std::size_t next = 0;               ///< next path point
         int replan = 0;                     ///< ticks until the path is planned again
         fuhgl::math::Vec3 plannedGoal{};
+        std::size_t plannedRevision = 0;    ///< of the grid, for the path
+        bool stepped = false;               ///< moved in this tick: its height follows once, at the end
         std::uint32_t criticalHits = 0; ///< landed critical blows; watched by the damage-number HUD
         Hitstop hitstop; ///< presentation only; never stops navigation or attacks
         std::uint64_t spawnSerial = 0; ///< nonzero only for a runtime incarnation
@@ -220,7 +222,7 @@ public:
     /// No live pointer for a retired ID; known is true only for an ID issued
     /// in this materialization. Never retain the pointer past a world update.
     const Agent* spawnedAgent(const std::string& identity, bool& known) const noexcept;
-    static constexpr std::size_t maxAgents = 512;
+    static constexpr std::size_t maxAgents = 4096;
     /// Add an NPC at run time on walkable ground of the grid. A removed slot
     /// with the same settings is reused; `index` is the slot taken.
     bool add(const project::PlacedNpc& placed, std::size_t& index, std::string& error,
@@ -306,11 +308,11 @@ public:
 
 private:
     /// False when the goal cannot be reached (no path); true when walking or there.
-    bool walk(Agent& agent, const physics::CollisionWorld& collision, fuhgl::math::Vec3 goal, float stopDistance,
+    bool walk(Agent& agent, fuhgl::math::Vec3 goal, float stopDistance,
               float seconds);
     const NavGrid::Field* fieldTo(fuhgl::math::Vec3 goal);
     void crowd();                                                                  ///< who gives way to whom, who waits
-    void giveWay(Agent& agent, const physics::CollisionWorld& collision, float seconds);
+    void giveWay(Agent& agent, float seconds);
     std::vector<std::pair<std::uint64_t, std::uint32_t>> cells_; ///< crowd: (square of the ground, agent), sorted
     std::vector<NavGrid::Field> fields_; ///< one per route goal in use, shared by all walkers
     NpcSpawnEpochs localSpawnEpochs_;

@@ -24,6 +24,24 @@ int main() {
     fuhglgraphics::procedural::GeneratedWorld world;
     if (!project::generateFlatWorld(64.f, world, error)) { std::cerr << error << '\n'; return 1; }
     physics::CollisionWorld collision(world);
+    { // straight down is calculated, a slanted ray is searched for: the same ground
+        auto hills = world;
+        for (std::size_t i = 0; i < hills.heightmap.size(); ++i) hills.heightmap[i] = 0.1f * float((i * 7) % 11);
+        hills.heightScale = 2.f;
+        physics::CollisionWorld bumpy(hills);
+        bool same = true;
+        for (int i = 0; i < 200; ++i) {
+            const float x = -20.f + 0.2f * float(i), z = 15.f - 0.15f * float(i);
+            physics::RayHit down, aside;
+            same = same && bumpy.raycast({x, 9.f, z}, {x, -9.f, z}, down) && bumpy.raycast({x, 9.f, z}, {x + 1e-5f, -9.f, z}, aside) &&
+                   std::abs(down.position.y - aside.position.y) < 2e-3f && std::abs(down.position.y - bumpy.terrain().heightAt(x, z)) < 1e-4f &&
+                   std::abs(down.normal.y - aside.normal.y) < 1e-2f;
+        }
+        physics::RayHit none;
+        check(same, "the ground straight below");
+        check(!bumpy.raycast({0.f, 9.f, 0.f}, {0.f, 8.f, 0.f}, none) && !bumpy.raycast({0.f, 9.f, 0.f}, {0.f, 12.f, 0.f}, none), "too short or upwards: nothing");
+        check(bumpy.raycast({0.f, -5.f, 0.f}, {0.f, -6.f, 0.f}, none) && none.fraction == 0.f, "below the ground counts at once");
+    }
     runtime::NpcAgents npcs;
     check(npcs.build({}, collision, error, {{0.f, 0.f, 0.f}}), "grid from a reserved area only");
     check(npcs.grid().walkableCount() > 0, "reserved area is walkable");
@@ -162,6 +180,8 @@ int main() {
         check(width(run(1.f, 1, 300, false, home, striking)) < 0.01f, "who walks alone stays on the way");
         run(1.f, 40, 60 * 60, false, home, striking);
         check(home == 40, "all of them arrive");
+        run(1.f, 1500, 60 * 120, false, home, striking);
+        check(home == 1500, "a horde of 1500 arrives too");
         const auto queue = run(1.f, 400, 60 * 30, true, home, striking);
         std::cout << "at the wall: " << striking << " of " << queue.size() << " strike, " << closest(queue) << " m apart\n";
         check(home == 0 && striking > 5 && striking < 150, "at a wall the front rows strike, the others wait");
