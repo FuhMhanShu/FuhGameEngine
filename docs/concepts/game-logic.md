@@ -310,7 +310,7 @@ Grafikkarte (zwei Kerne), 120 Bilder je Zeile:
 Seit die Häuser zusammengefasst sind und Unsichtbares entfällt, sind es je nach Blick 640 bis 850 Aufrufe im Hauptbild (ohne Schwarm). Ein Bild
 mit allen Schatten braucht in Adorf rund 2.400 bis 3.000 statt 8.000 bis 9.900 Aufrufe und 3,5 statt 17 bis 36 Millionen Dreiecke.
 
-**Große Mengen (01.01.2027):** nur die Bewegung der Figuren, 200 m Weg durch Adorf ohne Häuser, derselbe Server, Mittel je Takt zwischen Sekunde 30 und 90:
+**Große Mengen (01.01.2027):** nur die Bewegung der Figuren, 200 m Weg durch eine Landschaft ohne Häuser, derselbe Server, Mittel je Takt zwischen Sekunde 30 und 90:
 
 | Figuren | vorher | jetzt |
 | --- | --- | --- |
@@ -318,7 +318,7 @@ mit allen Schatten braucht in Adorf rund 2.400 bis 3.000 statt 8.000 bis 9.900 A
 | 1000 | 4,1 ms | 1,5 ms |
 | 2000 | 8,1 ms | 2,3 ms |
 
-Der ganze Spieltakt in Adorf mit Häusern lag bei 1000 Gegnern zwischen 2,5 und 3,8 ms, bei 2000 bei rund 8 ms (wenige Läufe, schwankend).
+Der ganze Spieltakt in einem Ort mit Häusern (Level Adorf des Beispielspiels) lag bei 1000 Gegnern zwischen 2,5 und 3,8 ms, bei 2000 bei rund 8 ms (wenige Läufe, schwankend).
 Auf Raspberry Pi 5 und mit echter Grafikkarte ist das nicht gemessen.
 
 - Der Boden unter den Füßen wird bei einem senkrechten Strahl ausgerechnet statt gesucht, und nur einmal je Figur und Takt.
