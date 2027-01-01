@@ -713,7 +713,7 @@ int main() {
 
     // A smaller budget: the nearest to the camera are drawn, nothing is allocated anew, the game's pool keeps all.
     std::array<EffectHandle, 6> spread;
-    for (std::size_t i = 0; i < spread.size(); ++i) CHECK(effects.start("embers", {double(i) * 10.0, 0, 0}, spread[i], error));
+    for (std::size_t i = 0; i < spread.size(); ++i) CHECK(effects.start("embers", {float(i) * 10.f, 0, 0}, spread[i], error));
     EffectBudget few;
     few.systems = 2;
     few.eye = fuhgl::math::Vec3{50, 0, 0};
