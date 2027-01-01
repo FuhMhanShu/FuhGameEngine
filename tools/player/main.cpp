@@ -938,6 +938,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (look.human >= 0 && look.mesh->vertexCount() > 0 && humans.pose(std::size_t(look.human), skinned))
                 look.mesh->setMeshData(skinned, fuhgl::Buffer::Usage::DynamicDraw);
     };
+    if (npcs.grid().cut()) std::cerr << "The placements lie farther apart than figures can walk (192 m): some may stand outside. landscape.walkAll covers the whole level\n";
     if (npcs.grid().walkableCount())
         std::cout << "NPCs: " << npcs.count() << ", walkable cells " << npcs.grid().walkableCount() << '\n';
     std::cout << "Spawn at " << spawn.state.feet.x << ", " << spawn.state.feet.y << ", " << spawn.state.feet.z
