@@ -324,7 +324,23 @@ int main(int argc, char** argv) {
     fs::remove(project / "assets/models/mein-baum.glb");
     fg::editor::Session reopened(catalog);
     check(reopened.open(project, error) && reopened.periodProps().empty() && reopened.placements().size() == session.placements().size(), "open without the file", error);
-    check(reopened.console("mesh_list {}", out, error) && out.at("meshes").size() == 4 && out.at("meshes")[2].contains("problem"), "the problem is named", error);
+    const bool listed = reopened.console("mesh_list {}", out, error);
+    check(listed && out.at("meshes").size() == 4, "list includes the missing file", error);
+    // Module fixtures may change the order of the list. Only the imported
+    // mesh whose file was removed should report a problem, identified by ID.
+    if (listed) {
+        std::size_t missing = 0;
+        for (std::size_t index = 0; index < out.at("meshes").size(); ++index) {
+            const auto& entry = out.at("meshes")[index];
+            if (entry.at("id").str == "mein-baum") {
+                ++missing;
+                check(entry.contains("problem"), "the problem is named", error);
+            } else {
+                check(!entry.contains("problem"), "other mesh remains available: " + entry.at("id").str, error);
+            }
+        }
+        check(missing == 1, "missing mesh identified exactly once", error);
+    }
 
     std::cout << (ok ? "Mesh library passed\n" : "Mesh library FAILED\n");
     return ok ? 0 : 1;
