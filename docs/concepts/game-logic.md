@@ -323,7 +323,9 @@ Auf Raspberry Pi 5 und mit echter Grafikkarte ist das nicht gemessen.
 
 - Der Boden unter den Füßen wird bei einem senkrechten Strahl ausgerechnet statt gesucht, und nur einmal je Figur und Takt.
 - Wer einem gemeinsamen Wegfeld folgt, plant alle 2 bis 3 Sekunden neu statt jede halbe. Ändert sich ein Hindernis, geschieht es binnen einer halben Sekunde.
-- Auf einer Landschaft mit `walkAll` (800 x 800 m) dauert ein neues Wegfeld rund 0,3 s. Das ist ein Ruckler beim Bauen und noch offen.
+- Ein Wegfeld rechnet nur so weit, wie jemand es braucht, und macht beim nächsten Mal dort weiter. Auf 800 x 800 m mit `walkAll` dauerte der
+  längste Takt damit unter 10 ms statt rund 300 ms.
+- Liegen Platzierungen weiter als 192 m auseinander, meldet der Player das. Dann gehört `walkAll` in die Landschaft.
 
 Ein Takt darf 16,7 ms dauern. Die Bildrate auf echter Grafik zeigt [`--benchmark-stages`](benchmark.md).
 

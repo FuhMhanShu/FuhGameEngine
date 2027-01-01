@@ -849,3 +849,10 @@ Patentrecherche oder kommerzielle Freigabe.
 - Code: `ModelMesh::distant`, `lodFrames` im Player, Modellcache (neue Kennung), `applyMeshSettings`, Prüfung in `NativeModuleCatalog::models`.
 - `model_cache_test`, `mesh_library_test`.
 - Schutzrechte: nicht prüfpflichtig. Eine weitere Detailstufe im vorhandenen LOD-Verfahren, das Modell liefert das Spiel.
+
+### Große Mengen von Figuren, Schritt 3: Wegfelder ohne Ruckler
+
+- Beschreibung: [Obergrenze und Messwerte](concepts/game-logic.md#obergrenze-und-messwerte).
+- Code: `NavGrid::startField`, `reachField`, `growField`, `cut`; `NpcAgents::fieldTo`; Hinweis im Player.
+- `game_logic_test`: schrittweise und ganz gerechnete Felder haben dieselben Entfernungen und Wege.
+- Schutzrechte: nicht prüfpflichtig. Kürzeste Wege nach Dijkstra mit Entfernungsfächern (Dial 1969, Denardo und Fox 1979), vorzeitig angehalten; eigener Code.
