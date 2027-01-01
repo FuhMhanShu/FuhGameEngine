@@ -53,7 +53,7 @@ Bedingung ohne Spielwert, fehlender Platzhalter, fehlender Textschlüssel je Spr
 
 ## Grenzen
 
-- Kein eigener Baukasten für globale Regeln, keine Vorlagen-Sammlung und keine Übersicht, welche Quest welche andere auslöst.
+- Globale Regeln (automatische Starts) stehen im Formular des Startknotens, ohne eigenen Baukasten. Keine Vorlagen-Sammlung und keine Übersicht, welche Quest welche andere auslöst.
 - Neue Textschlüssel legst du in `texts/` an, nicht im Editor. Nach einer Änderung dort die Quest neu öffnen.
 - Der Testlauf kennt keine Spielwelt: Ob ein Ort erreichbar ist, zeigt nur das Spiel.
 - Nicht im Browser.

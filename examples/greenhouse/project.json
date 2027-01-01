@@ -1,0 +1,14 @@
+{
+  "formatVersion": 2,
+  "projectId": "greenhouse",
+  "name": "Gewächshaus",
+  "engineVersion": "0.1.0",
+  "startLevel": "levels/house.json",
+  "levels": [],
+  "game": "game.json",
+  "modules": ["native.greenhouse"],
+  "assets": [
+    { "id": "marker", "path": "prefabs/marker.json" },
+    { "id": "watering", "path": "quests/watering.quest.json" }
+  ]
+}
