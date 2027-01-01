@@ -1611,7 +1611,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (action == fuhgl::Action::Press && key == fuhgl::Key::Tab && hasStrategy && !chase.active()) (heroOf() ? followHero : figureView) ^= true;
         if (action == fuhgl::Action::Press && key == fuhgl::Key::C && strategic() && !chase.active()) strategy.toggleOverview();
         if (action == fuhgl::Action::Press && key == fuhgl::Key::Escape) {
-            for (auto k : {fuhgl::Key::W, fuhgl::Key::A, fuhgl::Key::S, fuhgl::Key::D}) camera.onKey(k, fuhgl::Action::Release);
+            for (auto k : {fuhgl::Key::W, fuhgl::Key::A, fuhgl::Key::S, fuhgl::Key::D,
+                           fuhgl::Key::LeftShift, fuhgl::Key::RightShift}) camera.onKey(k, fuhgl::Action::Release);
             menu.openPause(canLoad(), saveSupported);
         }
         // With a game module all letters are its own: R turns a trap there and must not throw anybody back to the first level.
@@ -1787,7 +1788,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             physics::CharacterState character{node->translation, motion->verticalVelocity, motion->grounded};
             const auto heard = objects.messages().size();
             const auto fractures=objects.jointBreakEvents().size();
-            if (!objects.tickPlayer(collision, controller, character, {direction.x, direction.z}, jumpPressed && playing,
+            // The desktop eyes rig opts into sprint on held Shift. Other
+            // camera rigs and deterministic scripted smokes keep walking.
+            const bool sprint = playing && !once && !strategic() && camera.mode() == gameplay::CameraMode::Eyes &&
+                (camera.isDown(fuhgl::Key::LeftShift) || camera.isDown(fuhgl::Key::RightShift));
+            const auto movementController = controller.forSprint(sprint);
+            if (!objects.tickPlayer(collision, movementController, character, {direction.x, direction.z}, jumpPressed && playing,
                                     static_cast<float>(step.seconds), ++ticks)) { failed = true; return; }
             const auto noticed = logic.notices().size();
             const auto outcome = logic.outcome();
@@ -2804,7 +2810,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (before.empty()) { // what the player held down does not go on behind the scene
             std::cout << "Cinematic: " << cinematics.current() << '\n';
             missingInScene.clear();
-            for (auto k : {fuhgl::Key::W, fuhgl::Key::A, fuhgl::Key::S, fuhgl::Key::D, fuhgl::Key::Q, fuhgl::Key::E}) camera.onKey(k, fuhgl::Action::Release);
+            for (auto k : {fuhgl::Key::W, fuhgl::Key::A, fuhgl::Key::S, fuhgl::Key::D, fuhgl::Key::Q, fuhgl::Key::E,
+                           fuhgl::Key::LeftShift, fuhgl::Key::RightShift}) camera.onKey(k, fuhgl::Action::Release);
             turning = false;
             heldFor = -1.0;
         }

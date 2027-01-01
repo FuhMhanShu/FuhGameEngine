@@ -79,6 +79,50 @@ void walkJumpAndWalls() {
     CHECK(!controller.spawn(world, 100, 0, body) && body.feet == old.feet);
 }
 
+void sprintMovement() {
+    auto ground = terrain();
+    CollisionWorld world(ground);
+    CharacterController base;
+    const auto walking = base.forSprint(false), sprinting = base.forSprint(true);
+    CHECK(walking.settings().walkSpeed == 5.f && sprinting.settings().walkSpeed == 7.5f);
+    CHECK(base.settings().walkSpeed == 5.f && sprinting.settings().height == base.settings().height &&
+          sprinting.settings().radius == base.settings().radius && sprinting.settings().jumpSpeed == base.settings().jumpSpeed);
+    CharacterState body;
+    CHECK(walking.spawn(world, 0, 0, body));
+    for (int tick = 0; tick < 60; ++tick) CHECK(sprinting.step(world, body, {1, 1}, false, dt));
+    CHECK(std::abs(length(Vec2{body.feet.x, body.feet.z}) - 7.5f) < .002f);
+    const auto beforeRelease = body.feet;
+    for (int tick = 0; tick < 30; ++tick) CHECK(walking.step(world, body, {-1, 0}, false, dt));
+    CHECK(std::abs(body.feet.x - beforeRelease.x + 2.5f) < .002f);
+    CHECK(world.addBox({{{2,0,-1},{2.04f,3,1}}}));
+    CHECK(base.spawn(world, 0, 0, body));
+    for (int tick = 0; tick < 60; ++tick) CHECK(sprinting.step(world, body, {1,0}, false, dt));
+    CHECK(body.feet.x > 1.55f && body.feet.x < 1.66f && body.grounded);
+    CharacterSettings custom;
+    custom.sprintMultiplier = 2.f;
+    CHECK(CharacterController(custom).forSprint(true).settings().walkSpeed == 10.f);
+    custom.sprintMultiplier = 0.f;
+    CHECK(!CharacterController(custom).spawn(world, 0, 0, body));
+    custom.sprintMultiplier = std::numeric_limits<float>::quiet_NaN();
+    CHECK(!CharacterController(custom).spawn(world, 0, 0, body));
+
+    if (!World::backendAvailable()) return;
+    CollisionWorld nativeSource(ground);
+    auto solver = World::create();
+    StaticWorldBridge bridge(*solver, nativeSource);
+    CHECK(bridge.synchronize());
+    CHECK(base.spawn(nativeSource, 0, 0, body) && base.alignNative(nativeSource, *solver, body));
+    for (int tick = 0; tick < 60; ++tick) CHECK(sprinting.stepNative(nativeSource, *solver, body, {1,1}, false, dt));
+    CHECK(std::abs(length(Vec2{body.feet.x, body.feet.z}) - 7.5f) < .05f);
+    const auto nativeRelease = body.feet;
+    for (int tick = 0; tick < 30; ++tick) CHECK(walking.stepNative(nativeSource, *solver, body, {-1,0}, false, dt));
+    CHECK(std::abs(body.feet.x - nativeRelease.x + 2.5f) < .05f);
+    CHECK(nativeSource.addBox({{{2,0,-1},{2.04f,3,1}}}) && bridge.synchronize());
+    CHECK(base.spawn(nativeSource, 0, 0, body) && base.alignNative(nativeSource, *solver, body));
+    for (int tick = 0; tick < 60; ++tick) CHECK(sprinting.stepNative(nativeSource, *solver, body, {1,0}, false, dt));
+    CHECK(body.feet.x > 1.5f && body.feet.x < 1.67f && body.grounded);
+}
+
 void stairsAndCeiling() {
     auto ground = terrain();
     CollisionWorld world(ground);
@@ -353,6 +397,7 @@ void slopesAndCamera() {
 int main() {
     samplesAndRays();
     walkJumpAndWalls();
+    sprintMovement();
     stairsAndCeiling();
     nativeCapsuleCourse();
     movingSupports();
