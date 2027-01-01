@@ -104,6 +104,7 @@ void GameSounds::nextLevel() {
     played_.clear();
     missing_.clear();
     wanted_.clear();
+    scene_.reset();
     walked_ = heroCooldown_ = 0.f;
     count_ = 0;
     started_ = menu_ = over_ = false;
@@ -140,7 +141,12 @@ void GameSounds::music(const std::string& track) {
 
 void GameSounds::menu(bool open) {
     menu_ = open && !audio_.menuMusic.empty();
-    music(menu_ ? audio_.menuMusic : wanted_);
+    music(menu_ ? audio_.menuMusic : scene_.value_or(wanted_));
+}
+
+void GameSounds::scene(std::optional<std::string> track) {
+    scene_ = std::move(track);
+    if (!menu_) music(scene_.value_or(wanted_));
 }
 
 void GameSounds::outcome(bool won) {
@@ -325,7 +331,7 @@ void GameSounds::step(entity::Registry& registry, const Tick& tick, float second
     }
 
     if (!over_) registry.each<Music>([&](entity::Entity, Music& chosen) { wanted_ = chosen.track; });
-    if (!menu_) music(wanted_);
+    if (!menu_) music(scene_.value_or(wanted_));
 }
 
 } // namespace fuhgame::runtime

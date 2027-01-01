@@ -800,3 +800,11 @@ Patentrecherche oder kommerzielle Freigabe.
 - `RoutePreview`: je Entität ein Weg, alle werden gezeigt (`tools/player/main.cpp`), beschrieben auf der [Entwickler-Seite](entwickler.md).
 - Nachweis: Call of the Vogt zeigt in Adorf zwei Wege; die Ausgabe `Route preview:` nennt beide Längen. Ein Weg allein sieht aus wie vorher.
 - Schutzrechte: nicht prüfpflichtig, dieselben Pfeile mehrfach.
+### CIN-02 bis 05, 11 und 12 – Kern für Zwischenszenen
+
+- Beschreibung: [ADR 009](adr/009-cinematic-kern.md), [Was es heute gibt](concepts/cinematics.md#stand), [Tutorial 55](tutorials/55-zwischenszenen.md).
+- Code: `project/cinematic.*`, `runtime/cinematic.*`, `HudRenderer::drawCinematic`, `GameSounds::scene`, Regelaktion `cinematic`, `editor/cinematic_commands.cpp`, Einbau in `tools/player/main.cpp`.
+- `cinematic_test`: Hin- und Rückweg der Datei, 21 abgelehnte Dokumente, gleiche Ereignisse bei fünf Schrittweiten, langer Sprung ohne Verlust, Pause, Überspringen, Abbruch, Kamera, fehlende Platzierung, Editor-Befehle.
+- CI: `examples/cutscene_demo` im Player, einmal durch Überspringen beendet.
+- Offen: Pi 5, echter Controller, Browser, Bildprüfung auf echter Grafikkarte, Anzeige beim Test im Editor.
+- Schutzrechte: nicht prüfpflichtig, Begründung im ADR.

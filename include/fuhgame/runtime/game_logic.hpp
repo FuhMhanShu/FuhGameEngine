@@ -75,6 +75,7 @@ struct LogicRequests {
     std::optional<LevelLoadRequest> levelLoad;           ///< switch levels after this tick
     std::vector<EffectRequest> effects;                  ///< start/stop effects this tick
     std::vector<SoundRequest> sounds;                    ///< play sounds this tick
+    std::vector<std::string> cinematics;                 ///< show scenes, see runtime/cinematic.hpp
 };
 
 struct LogicTimerState { bool running = false; double remaining = 0; };

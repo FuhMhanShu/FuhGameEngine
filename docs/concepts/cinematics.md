@@ -1,10 +1,64 @@
 # Generisches Cinematic-, Intro- und Cutscene-System (CIN)
 
-**Status: CIN-01 – Bestandsanalyse und Architekturvorschlag, 01.01.2027.**
-Nur Planung. Es gibt noch keinen neuen Sequencer, keine neue API, keinen
-Cinematic-Editor und keine neue Medien-/Renderer-Abhängigkeit. Die folgenden
-Namen, Formate und Vertragsdetails sind Vorschläge; vor dem ersten
-produktiven Slice wird ein ADR mit den konkreten Entscheidungen vorgelegt.
+**Status:** Der Kern ist im Player nutzbar (01.01.2027, [ADR 009](../adr/009-cinematic-kern.md)). Der Rest dieser Seite ist die Planung aus CIN-01.
+
+<a id="stand"></a>
+
+## 0. Was es heute gibt
+
+Zum Mitmachen: [Tutorial 55](../tutorials/55-zwischenszenen.md). Beispiel: `examples/cutscene_demo`.
+
+| Paket | Stand |
+| --- | --- |
+| CIN-02 Datei | fertig, Editor-Entwurf mit Rückgängig offen |
+| CIN-03 Ablauf | fertig |
+| CIN-04 Kamera | Fahrten, Schnitte, Blickziele, Überblenden; Kollision und Kurvenpfade offen |
+| CIN-05 Blenden und Übergänge | Blenden und Rückgabe an die Spielkamera; Übergang über Levelwechsel und Menü offen |
+| CIN-11 Texte | Titel und Untertitel in allen Sprachen; Bilder und Logos offen |
+| CIN-12 Überspringen und Komfort | Tastatur, Maus, ruhige Kamera; „schon gesehen“ und Wiederholen im Menü offen, Controller nicht mit echtem Gerät geprüft |
+
+### Die Datei
+
+`scenes/NAME.cinematic.json`, im Manifest als Asset. Zeiten in ganzen Millisekunden ab Beginn.
+
+| Feld | Bedeutung |
+| --- | --- |
+| `duration` | Länge, höchstens 30 Minuten |
+| `holdWorld` | `true` (Standard): Das Spiel steht solange still |
+| `skippable` | darf übersprungen werden |
+| `bars` | schwarze Balken, Anteil der Bildhöhe je Balken, 0 bis 0,25 |
+| `release` | so lange gleitet die Kamera am Ende zurück zum Spiel |
+| `shots` | Einstellungen: `start`, `end`, `blend`, dazu 1 bis 32 `keys` mit `at` (ab Beginn der Einstellung), `eye`, `look`, `fov`, `ease` (`smooth`, `linear`, `in`, `out`). In Lücken zeigt das Spiel sein eigenes Bild |
+| `fades` | Farbe über dem Bild: `from`, `to` (0 bis 1), `color` |
+| `captions` | `kind` `subtitle` oder `title`, `speaker`, `text`: Textschlüssel oder Worte |
+| `cues` | einmal zum Zeitpunkt `at`: `kind` `event`, `sound` oder `music`, `name`; bei Klängen `place`, bei Ereignissen `required` |
+
+Ein Punkt (`eye`, `look`) ist eine Platzierung (`place`) oder die Spielfigur (`hero`), verschoben um `offset` Meter. `turned` dreht den Versatz mit der Platzierung.
+Fehlt die Platzierung, entfällt nur diese Einstellung, und der Player nennt sie.
+
+### Aus einem Spielmodul
+
+```cpp
+registry.emplace<runtime::PlayCinematic>(registry.create(), runtime::PlayCinematic{"opening"});
+registry.each<runtime::CinematicEnded>(/* genau einmal je Szene, danach löschen */);
+```
+
+`CinematicEvent` meldet Ereignisse, `StopCinematic` bricht ab. Hält die Szene die Welt an, kommen Ereignisse erst nach ihrem Ende an. Soll währenddessen
+etwas geschehen, nimm `holdWorld: false`; Tasten und Klicks erreichen das Spiel dann trotzdem nicht.
+
+Wer **Kamerareaktionen** unter „Lesen und Sehen“ ausschaltet, sieht ruhige Standbilder statt Fahrten.
+
+### Befehle im Editor
+
+`cinematic_list`, `cinematic_get`, `cinematic_at` (ein Moment), `cinematic_set` (ganzes Dokument, sofort gespeichert, kein Rückgängig), `cinematic_create`.
+
+### Prüfen
+
+```sh
+fuhgame_player examples/cutscene_demo --once --ticks 1 --pick scene:opening:420 --screenshot bild.ppm
+```
+
+`scene:ID:TICKS` zeigt die Szene nach so vielen Sechzigstelsekunden, `scene:skip` überspringt.
 
 **Revisionsbasis:** FuhGameEngine [6653298](https://github.com/FuhMhanShu/FuhGameEngine/commit/6653298fbf135ebfe34d334c84a1b7e95529b248),
 Referenzspiel FuhTowerDefense / Call of the Vogt

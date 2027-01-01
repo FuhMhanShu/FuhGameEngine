@@ -4,6 +4,7 @@
 /// @brief Draws hud::GameHud, the menus and the end banner with the font and style the game chose.
 
 #include <fuhgame/hud/game_hud.hpp>
+#include <fuhgame/runtime/cinematic.hpp>
 #include <fuhgame/runtime/play_hud.hpp>
 
 #include <functional>
@@ -39,6 +40,9 @@ public:
     void setFigure(std::function<void(const hud::HudRect& place, int height, double seconds)> draw);
     /// Under the HUD, above the world.
     void drawNumbers(const std::vector<HudNumber>& numbers, const hud::HudStyle& style, int width, int height);
+    /// A cutscene over the world and instead of the HUD: bars, captions, title, colour. `hint`: how to skip, "" = nothing.
+    /// `frame` holds the words to show (texts, no keys).
+    void drawCinematic(const CinematicFrame& frame, const std::string& hint, const hud::HudStyle& style, int width, int height);
     /// The pointer of a controller, in pixels.
     void drawPointer(float x, float y, int width, int height);
     /// Start screen or pause menu in the same style; clicks as with PlayHud: menuItemRects().

@@ -37,7 +37,7 @@ assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
 # so a missing tool cannot be hidden by an unrelated or duplicate command.
 tools = replies[1]["result"]["tools"]
 tool_names = {tool["name"] for tool in tools}
-assert len(tools) == len(tool_names) == 130
+assert len(tools) == len(tool_names) == 135
 assert {"quest_list", "quest_node_catalog", "quest_create", "quest_open",
         "quest_inspect", "quest_validate", "quest_replace", "quest_batch",
         "quest_undo", "quest_redo", "quest_save", "quest_close"} <= tool_names

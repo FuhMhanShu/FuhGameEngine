@@ -663,6 +663,45 @@ void HudRenderer::drawMenu(const PlayMenu& menu, const hud::HudStyle& style, int
 
 void HudRenderer::newLevel() { impl_->notes.clear(); }
 
+void HudRenderer::drawCinematic(const CinematicFrame& frame, const std::string& hint, const hud::HudStyle& style, int width, int height) {
+    auto& im = *impl_;
+    if (!im.batch.isCreated() || width <= 0 || height <= 0) return;
+    const float s = im.s = std::max(.5f, std::min(float(width) / 960.f, float(height) / 540.f)) * std::clamp(style.size, .8f, 1.6f), w = float(width), h = float(height);
+    im.look = style;
+    im.look.opacity = 1.f;
+    im.batch.begin(width, height, 1.f);
+    const float bar = std::clamp(frame.bars, 0.f, .25f) * h, side = std::max(24.f * s, (w - h * 16.f / 9.f) * .5f); // words stay within 16:9 on wide screens
+    if (bar > 0.f) for (const float y : {0.f, h - bar}) im.area(0.f, y, w, bar, {0.f, 0.f, 0.f, 1.f}, 0.f);
+    if (frame.cover[3] > 0.f) im.area(0.f, 0.f, w, h, {frame.cover[0], frame.cover[1], frame.cover[2], std::min(1.f, frame.cover[3])}, 0.f);
+    if (frame.title) {
+        const auto& title = *frame.title;
+        float size = 52.f * s;
+        while (size > 18.f * s && im.font.textWidth(title.text, size) > w - 2.f * side) size *= .95f;
+        im.centred(title.text, w * .5f, h * .44f - size * .5f, size, faded(im.look.title, title.opacity), 3.f * s);
+        if (!title.speaker.empty()) im.centred(title.speaker, w * .5f, h * .44f + size * .75f, 18.f * s, faded(im.look.light, title.opacity), 1.5f * s);
+    }
+    if (frame.subtitle) {
+        const auto& words = *frame.subtitle;
+        const float size = 17.f * s, row = 24.f * s;
+        auto lines = im.font.wrap(words.text, size, std::min(w - 2.f * side, 620.f * s));
+        if (lines.size() > 4) lines.resize(4);
+        const bool named = !words.speaker.empty();
+        float wide = named ? im.font.textWidth(words.speaker, 14.f * s) : 0.f;
+        for (const auto& line : lines) wide = std::max(wide, im.font.textWidth(line, size));
+        const float tall = row * float(lines.size()) + (named ? 20.f * s : 0.f), top = h - std::max(bar + 10.f * s, 26.f * s) - tall;
+        im.area(w * .5f - wide * .5f - 14.f * s, top - 8.f * s, wide + 28.f * s, tall + 14.f * s, {0.f, 0.f, 0.f, .62f * words.opacity}, 8.f * s); // readable on every picture
+        float y = top;
+        if (named) { im.centred(words.speaker, w * .5f, y, 14.f * s, faded(im.look.title, words.opacity), 0.f); y += 20.f * s; }
+        for (const auto& line : lines) { im.centred(line, w * .5f, y, size, faded({1.f, 1.f, 1.f, 1.f}, words.opacity), 0.f); y += row; }
+    }
+    if (!hint.empty()) {
+        const float size = 13.f * s, wide = im.font.textWidth(hint, size);
+        im.area(w - side - wide - 20.f * s, std::max(bar, 14.f * s) + 8.f * s, wide + 20.f * s, 24.f * s, {0.f, 0.f, 0.f, .62f}, 7.f * s);
+        im.text(hint, w - side - wide - 10.f * s, std::max(bar, 14.f * s) + 12.f * s, size, {1.f, 1.f, 1.f, 1.f});
+    }
+    im.batch.end();
+}
+
 void HudRenderer::drawLoading(const hud::HudLoading& view, float share, const std::string& step, int width, int height) {
     auto& im = *impl_;
     if (!im.batch.isCreated() || width <= 0 || height <= 0) return;

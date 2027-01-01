@@ -139,6 +139,7 @@ private:
                      const std::string& text, project::AssetReference asset,
                      const std::optional<std::array<double, 3>>& translation, fuhglgraphics::io::Json& result, std::string& error);
     bool meshCommand(const std::string& tool, const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
+    bool cinematicCommand(const std::string& tool, const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
     bool audioCommand(const std::string& tool, const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
     bool saveAudio(const project::AudioDefinition& audio, std::string& error);
     bool audition(const audio::Sound& sound, bool loop, std::string& backend, std::string& error);

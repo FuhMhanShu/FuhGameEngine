@@ -2209,6 +2209,7 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
     if (tool == "quest_sim" || tool == "game_quests") return questDebug(tool, args, result, error);
     if (tool.rfind("quest_", 0) == 0)
         return questCommand(tool, args, result, error);
+    if (tool.rfind("cinematic_", 0) == 0) return cinematicCommand(tool, args, result, error);
     if (tool == "effect_create")
         return effectCreate(args, result, error);
     if (tool.rfind("effect_preview_", 0) == 0)

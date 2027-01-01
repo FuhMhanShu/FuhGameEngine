@@ -72,6 +72,7 @@ Ein Level (v2) hat optional ein Objekt `logic`. Fehlt es, verhält sich das Leve
 | `effect` | `target` Effekt-Asset-ID, optional `at` Platzierung | Effekt starten; ohne `at` an der Ereignisquelle, sonst an der Platzierung |
 | `effect_stop` | `target` Effekt-Asset-ID | alle laufenden Instanzen des Effekts stoppen |
 | `sound` | `target` Sound-Asset-ID, optional `at` Platzierung | Klang einmal abspielen; ohne `at` an der Ereignisquelle, sonst 3D an der Platzierung |
+| `cinematic` | `target` Szenen-Asset-ID | [Zwischenszene](cinematics.md#stand) zeigen; laufen schon welche, wartet sie |
 
 `once` heißt: höchstens einmal je Levelbesuch. `cooldown` heißt: höchstens alle N Sekunden.
 

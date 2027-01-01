@@ -1,0 +1,72 @@
+{
+  "formatVersion": 1,
+  "name": "Die Truhe",
+  "duration": 5000,
+  "holdWorld": true,
+  "skippable": true,
+  "bars": 0.1,
+  "release": 1000,
+  "shots": [
+    {
+      "id": "chest",
+      "start": 0,
+      "end": 5000,
+      "blend": 1000,
+      "keys": [
+        {
+          "at": 0,
+          "eye": {
+            "offset": [
+              2.5,
+              1.8,
+              3
+            ],
+            "place": "key-chest"
+          },
+          "look": {
+            "offset": [
+              0,
+              0.4,
+              0
+            ],
+            "place": "key-chest"
+          },
+          "fov": 40,
+          "ease": "smooth"
+        },
+        {
+          "at": 4000,
+          "eye": {
+            "offset": [
+              1.2,
+              1.2,
+              1.8
+            ],
+            "place": "key-chest"
+          },
+          "look": {
+            "offset": [
+              0,
+              0.4,
+              0
+            ],
+            "place": "key-chest"
+          },
+          "fov": 34,
+          "ease": "smooth"
+        }
+      ]
+    }
+  ],
+  "fades": [],
+  "captions": [
+    {
+      "id": "empty",
+      "start": 1000,
+      "end": 4000,
+      "kind": "subtitle",
+      "text": "scene.empty"
+    }
+  ],
+  "cues": []
+}

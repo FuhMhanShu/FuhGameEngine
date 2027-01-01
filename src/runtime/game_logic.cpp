@@ -346,6 +346,8 @@ bool GameLogic::runRule(const project::LogicRule& rule, bool gameRule, std::uint
             requests.effects.push_back({action.target, {}, true});
         } else if (k == "sound") {
             requests.sounds.push_back({action.target, action.at.empty() ? eventSource : action.at});
+        } else if (k == "cinematic") {
+            requests.cinematics.push_back(action.target);
         }
     }
     return true;
