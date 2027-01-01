@@ -4,6 +4,7 @@
 // its modular dungeon with project::generateLevelDungeon, or flat ground for a
 // level without one (runtime::buildPlayWorld).
 #include "benchmark.hpp"
+#include "mouse_look.hpp"
 #include "draw_order.hpp"
 #include "high_quality.hpp"
 #include "groundwork.hpp"
@@ -1468,17 +1469,57 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         run.kept->padInUse = padInUse = pad;
         keys.announce(pad);
     };
+    // New capture is deliberate (a mouse click), never an automatic side effect
+    // of entering a level or regaining focus. The Core owns the native grab.
+    host::MouseLookState mouseLook;
+    const auto captureAllowed = [&] {
+        const bool eyes = !strategic() && camera.mode() == gameplay::CameraMode::Eyes;
+        const bool interactive = !once && !failed && !run.next && logic.outcome() == runtime::GameOutcome::Playing;
+        bool blocked = menu.open() || cinematics.playing() || journalOpen;
+        if (interactive && eyes && !blocked && !padInUse)
+            if (const auto hud = shownHud()) blocked = bool(hud->board || hud->inventory || hud->dialog);
+        return host::allowsMouseLook({interactive, eyes, blocked, padInUse});
+    };
+    const auto synchronizePointer = [&] {
+        if (window.pointerLocked() && !captureAllowed()) window.setPointerLocked(false);
+        if (mouseLook.observe(window.pointerLocked())) {
+            // A focus loss may consume the OS key-up. Release all movement
+            // keys and pending interactions as soon as the grab ends.
+            for (auto k : {fuhgl::Key::W, fuhgl::Key::A, fuhgl::Key::S, fuhgl::Key::D, fuhgl::Key::Q, fuhgl::Key::E, fuhgl::Key::Space,
+                           fuhgl::Key::LeftShift, fuhgl::Key::RightShift, fuhgl::Key::LeftControl, fuhgl::Key::RightControl})
+                camera.onKey(k, fuhgl::Action::Release);
+            jumpPressed = interactPressed = false;
+            wheel = 0.f; turning = false; heldFor = -1.0;
+        }
+    };
+    // This application reuses its native window across levels. Never leave a
+    // grab or a callback referring to this level behind, even on early return.
+    struct MouseLookGuard {
+        fuhgl::Window& window;
+        ~MouseLookGuard() { window.setPointerLocked(false); window.setRelativeCursorCallback({}); }
+    } mouseLookGuard{window};
+    window.setRelativeCursorCallback([&](double dx, double dy) {
+        synchronizePointer();
+        if (window.pointerLocked()) camera.onMouseMove(dx, dy);
+    });
     const auto movePointer = [&](double x, double y) {
+        synchronizePointer();
+        const bool rebase = mouseLook.consumeRebase();
         const double dx = x - cursorX, dy = y - cursorY;
         cursorX = x; cursorY = y;
         if (menu.open()) menu.select(itemAt(x, y));
-        else if (!strategic()) camera.onMouseMove(dx, dy);
+        else if (!strategic() && !window.pointerLocked() && !rebase) camera.onMouseMove(dx, dy);
         else if (turning) {
             strategy.rotate(float(-dx) * 0.005f);
             if (chase.active()) chase.tilt(float(dy) * 0.004f); else strategy.tilt(float(dy) * 0.004f);
         }
     };
     const auto pressButton = [&](fuhgl::MouseButton button, fuhgl::Action action) {
+        synchronizePointer();
+        if (window.pointerLocked()) {
+            camera.onMouseButton(button, action);
+            return; // the hidden pointer never clicks a HUD widget
+        }
         if (!menu.open()) {
             if (cinematics.playing() && action == fuhgl::Action::Press) {
                 if (button == fuhgl::MouseButton::Left) cinematics.press();
@@ -1496,6 +1537,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     click(float(cursorX) / float(window.width()), float(cursorY) / float(window.height()), float(window.width()) / float(window.height()));
             }
             if (button == fuhgl::MouseButton::Left && action == fuhgl::Action::Press && clickHud(cursorX, cursorY)) return;
+            if (button == fuhgl::MouseButton::Left && action == fuhgl::Action::Press && captureAllowed() &&
+                window.setPointerLocked(true)) {
+                mouseLook.observe(true);
+                return;
+            }
             if (!strategic()) camera.onMouseButton(button, action);
             else if (button == fuhgl::MouseButton::Left && action == fuhgl::Action::Press && window.width() > 0 && window.height() > 0)
                 click(float(cursorX) / float(window.width()), float(cursorY) / float(window.height()),
@@ -1587,7 +1633,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (action == fuhgl::Action::Press && int(key) >= int(fuhgl::Key::Digit1) && int(key) <= int(fuhgl::Key::Digit9))
             itemKey = int(key) - int(fuhgl::Key::Digit1) + 1;
     };
-    window.setKeyCallback([&](fuhgl::Key key, fuhgl::Action action) { usePad(false); pressKey(key, action, false); });
+    window.setKeyCallback([&](fuhgl::Key key, fuhgl::Action action) { usePad(false); pressKey(key, action, false); synchronizePointer(); });
     fuhgl::PadStick driving; ///< of the controller, for the camera
     double walkFor = 0.0;
     const auto usePadState = [&](const fuhgl::PadState* pad, float seconds) {
@@ -2824,6 +2870,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
     };
     auto update = [&](double seconds) {
+        synchronizePointer();
         if (playAudio.game()) playAudio.game()->menu(menu.open() && menu.screen() == runtime::MenuScreen::Title);
         if (menu.open()) {
             cameraReaction.clear();
@@ -3238,6 +3285,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             lastPicture = now;
             pictureSeconds += (passed - pictureSeconds) * 0.2f;
             pollPad(passed);
+            synchronizePointer();
             const runtime::StrategyView* view = nullptr;
             registry.each<runtime::StrategyView>([&](entity::Entity, runtime::StrategyView& one) { if (!view) view = &one; });
             const auto* hero = heroOf();
