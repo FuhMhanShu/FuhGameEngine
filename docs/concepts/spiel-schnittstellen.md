@@ -46,6 +46,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `Siting::piece`, `Picked::pieces` | [Linien ziehen](../entwickler.md#frei-bauen): Stücke bis zur Maus, jedes geprüft | Mauern, Zäune, Straßen, Gleise |
 | `Strike::cameraKick`, `Blast::cameraKick`, `Hero::criticalCameraKick`, `Hero::hurtCameraKick` | Opt-in für kurze sichtbare Trefferreaktionen der Strategieansicht (0..1, Standard 0); abschaltbar in Lesen und Sehen. Unabhängig von Schaden und Kamerasteuerung. | Nahkampf, schwere Zauber |
 | `Strike::hitstopSeconds`, `Blast::hitstopSeconds`, `Hero::criticalHitstopSeconds` | Opt-in für rein visuelle Trefferpausen; maximal 75 ms, mindestens 250 ms Abstand pro Figur. Nur tatsächlicher Schaden, keine Verzögerung von Tod, Bewegung oder Abklingzeit; Komfortschalter unabhängig von Kamera. | Kampfgefühl |
+| `gameplay::ThirdPersonCamera::eyeDirection()` | Blickrichtung der Ego-Kamera als Einheitsvektor (sofort nach Mausbewegung); eigener Nickwinkel ±85°, unabhängig vom Orbit | Ego-Erkundung, Blick-Interaktion |
 | `StrategyView::follow` | [Kamera, die bei der Figur bleibt](../entwickler.md#kamera-die-folgt) und Häusern ausweicht | Action-Rollenspiel, Rennen |
 | `runtime::Hero` | Figur auf Klick steuern, mit `lantern` trägt sie Licht durch dunkle Dungeons | Held, Kurier, Roboter |
 | `Hero::criticalHits` | Optionale Chance und Schadensfaktor je normalem Nahkampfschlag; deterministische, speicherbare Saat; Standard aus. Ein kritischer Treffer wird mit größerer Schadenszahl und `!` angezeigt. | Nahkampf |

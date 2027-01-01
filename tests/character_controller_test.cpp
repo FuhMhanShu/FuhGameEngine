@@ -330,7 +330,23 @@ void slopesAndCamera() {
     CHECK(camera.cycleMode() == CameraMode::Eyes);
     camera.follow(clear, target);
     CHECK(length(camera.eye() - (target + Vec3{0, 0.45f, 0})) < 1e-5f);
+    CHECK(length(camera.eyeDirection() - Vec3{0, 0, 1}) < 1e-5f);
+    camera.onMouseMove(0, -10000); // full upward look without reaching the pole
+    CHECK(camera.eyeDirection().y > .99f && camera.eyeDirection().y < 1.f);
+    CHECK(std::abs(length(camera.eyeDirection()) - 1.f) < 1e-5f);
+    camera.onMouseMove(0, 20000);
+    CHECK(camera.eyeDirection().y < -.99f && camera.eyeDirection().y > -1.f);
+    CHECK(length(camera.groundForward() - Vec3{0, 0, 1}) < 1e-5f);
     CHECK(camera.cycleMode() == CameraMode::Behind);
+    camera.follow(clear, target);
+    const auto orbitEye = camera.eye();
+    camera.onMouseMove(0, 100); // alter orbit elevation, not the eyes' direction
+    CHECK(camera.eyeDirection().y < -.99f);
+    camera.follow(clear, target);
+    CHECK(length(camera.eye() - orbitEye) > .01f);
+    camera.cycleMode();
+    camera.cycleMode();
+    CHECK(camera.eyeDirection().y < -.99f); // preserve independent look across rig changes
 }
 }
 
