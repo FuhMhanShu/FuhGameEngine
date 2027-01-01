@@ -31,6 +31,8 @@
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgame/gameplay/human_figures.hpp>
 #include <fuhgame/project/project_export.hpp>
+#include <fuhgame/project/simplify_cache.hpp>
+#include <fuhgame/project/model_cache.hpp>
 #include <fuhgame/runtime/siting.hpp>
 #include <fuhgame/runtime/figure_view.hpp>
 #include <fuhgame/runtime/hud_renderer.hpp>
@@ -226,6 +228,7 @@ struct GameRun {
     std::string slot() const { return mode.empty() ? "quick" : "quick-" + mode; }
     std::string comfort;                           ///< --comfort: the same for reading and seeing
     std::string graphics;                          ///< --graphics: options of the picture, on top of the kept ones
+    project::SimplifyCache simplifier;             ///< how meshes were simplified on an earlier start
     bool useImportedEffectCache = false;           ///< Explicit diagnostic mode, not a requirement for exports.
     bool replayEffectPreview = false;             ///< Once-only renderer resource reuse diagnostic.
 };
@@ -243,23 +246,17 @@ int detailLevels(const fuhgl::render::MeshData& mesh, int levels) {
 }
 // Three detail levels per frame. An animation is simplified once for all its frames: faster to
 // load and without flicker. `distant`: made for the last level by whoever knows the figure. Empty when a mesh cannot be uploaded.
-std::vector<fuhgl::render::LodMesh> lodFrames(const std::vector<fuhgl::render::MeshData>& frames, const std::vector<fuhgl::render::MeshData>& distant = {}) {
+std::vector<fuhgl::render::LodMesh> lodFrames(project::SimplifyCache& cache, const std::vector<fuhgl::render::MeshData>& frames, const std::vector<fuhgl::render::MeshData>& distant = {}, int most = 3) {
     using namespace fuhgl::render;
     std::vector<LodMesh> result;
-    if (frames.size() == 1) {
-        result.push_back(makeLodMesh(frames[0], detailLevels(frames[0], 3), 0.5f, 60.f, false, 1.f));
-        if (result[0].levelCount() == 0) result.clear();
-        return result;
-    }
-    SimplifyOptions options;
-    options.targetRatio = 0.5f;
-    options.preserveDetail = 1.f;
-    const bool whole = std::size_t(triangleCount(frames[0])) < wholeAnimated;
-    const auto half = whole ? frames : simplifyFrames(frames, options), quarter = whole ? frames : simplifyFrames(half, options);
+    if (frames.empty()) return result;
+    const bool still = frames.size() == 1, whole = still ? detailLevels(frames[0], most) == 1 : std::size_t(triangleCount(frames[0])) < wholeAnimated;
+    const auto simpler = whole ? std::vector<std::vector<MeshData>>{} : cache.simpler(frames, most - 1, !still);
     for (std::size_t i = 0; i < frames.size(); ++i) {
         std::vector<Mesh> levels;
         std::size_t before = 0;
-        for (const auto* data : {&frames[i], &half[i], &quarter[i]}) {
+        for (std::size_t level = 0; level <= simpler.size(); ++level) {
+            const auto* data = level == 0 ? &frames[i] : &simpler[level - 1][i];
             const auto triangles = triangleCount(*data);
             if (!levels.empty() && (triangles == 0 || triangles * 100 >= before * 95)) break; // no real gain
             before = triangles;
@@ -685,8 +682,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             fuhglgraphics::procedural::projectDetail(frames, rules);
             auto distant = model.distant;
             if (!distant.empty()) fuhglgraphics::procedural::projectDetail(distant, rules);
-            look.frames = lodFrames(frames, distant);
-        } else look.frames = lodFrames(model.frames, model.distant);
+            look.frames = lodFrames(run.simplifier, frames, distant);
+        } else look.frames = lodFrames(run.simplifier, model.frames, model.distant);
         if (look.frames.empty() || look.frames.size() != model.frames.size()) {
             std::cerr << "Cannot load model " << model.name << '\n';
             return;
@@ -701,7 +698,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 float* uv = &surface.vertices[v * fuhgl::render::MeshData::kFloatsPerVertex + 9];
                 uv[0] /= tile.x; uv[1] /= tile.y;
             }
-            look.surface = fuhgl::render::makeLodMesh(surface, detailLevels(surface, 2), 0.5f, 60.f, false, 1.f);
+            if (auto levels = lodFrames(run.simplifier, {surface}, {}, 2); !levels.empty()) look.surface = std::move(levels[0]);
         }
         std::cout << "Model " << model.name << ": " << fuhgl::render::triangleCount(model.frames[0]) << " triangles, "
                   << look.frames.size() << " frames, " << look.frames[0].levelCount() << " detail levels\n";
@@ -1015,6 +1012,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     }
     if (!nativeModules.refresh(registry, error)) { std::cerr << error << '\n'; return 1; }
     if (nativeModules.active()) loadModels(); // now, not while the first picture is drawn
+    run.simplifier.save();
     auto& effectParticles = run.kept->effectParticles;
     runtime::EffectMeshDraws effectMeshes;
     runtime::EffectPool effects; // destroyed before its context-owned sink
@@ -3767,6 +3765,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     project::MeshLibrary meshLibrary(modules);
     runtime::GameState gameState;
     GameRun run;
+    run.simplifier.open(runtime::cacheDirectory(manifest.projectId) / "simpler.bin", project::fileStamp(project::executablePath(argv[0])));
     for (const auto& entry : gameProject.levelPaths) run.queryLevels.insert(entry.first);
     runtime::ConditionRegistry predicates;
     std::vector<project::FactAddress> nativeDependencies;

@@ -44,6 +44,9 @@ Nicht im Projektordner, sondern bei deinen eigenen Dateien, ein Ordner pro Proje
 | macOS | `~/Library/Application Support/FuhGame/<Projekt>/` |
 | Windows | `%APPDATA%\FuhGame\<Projekt>\` |
 
+Im Ordner `cache` liegt, was der erste Start berechnet hat. Du darfst ihn jederzeit löschen. Mit `FUHGAME_CACHE_DIR` teilen sich
+viele Testläufe einen solchen Ordner.
+
 Mit der Umgebungsvariable `FUHGAME_SAVE_DIR` legst du einen anderen Ordner fest (das machen
 z. B. die Tests). Jeder Spielstand ist eine lesbare JSON-Datei `<Name>.json`.
 
