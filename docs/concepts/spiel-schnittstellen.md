@@ -1,4 +1,8 @@
 # Schnittstellen für Spiele
+## Bewegung pro festem Tick
+
+[Sprint](character-sprint.md): `PlayInput::sprint` wählt für diesen Tick die Laufgeschwindigkeit aus `CharacterSettings::sprintMultiplier`. Kein neuer Physikpfad; der Desktop-Player unterstützt Shift im Augenmodus.
+
 
 FuhGameEngine bleibt allgemein. Ein Spiel liefert Regeln, Bilder, Modelle, Texte und Zahlen; die Engine kennt nur die Form.
 Diese Seite sagt, was wohin gehört, und zeigt, was es schon gibt.
@@ -350,7 +354,3 @@ und registrierte Erweiterungen; bestehende Owner verwalten Zustand
 und Ressourcen. Keine konkreten neuen API-Symbole, MCP-Tools oder
 Dateiformate sind bereits verfügbar. Die verbindlichen Schnittstellen
 werden ab CIN-02 mit Tests und Tutorials dokumentiert.
-
-## Bewegung pro festem Tick
-
-[Sprint](character-sprint.md): `PlayInput::sprint` wählt für diesen Tick die Laufgeschwindigkeit aus `CharacterSettings::sprintMultiplier`. Kein neuer Physikpfad; der Desktop-Player unterstützt Shift im Augenmodus.
