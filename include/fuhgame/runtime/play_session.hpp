@@ -39,6 +39,7 @@ struct PlayInput {
     bool jump = false;
     bool interact = false; ///< edge (E): open/close the nearest door in reach, and "use" for the rules (zone_use)
     int itemKey = 0;       ///< edge: use key 1 .. 9 (the k-th usable item, item_use); 0 = none
+    bool sprint = false;  ///< held input: sprint for this tick; otherwise normal walking
 };
 
 /// The doors of a dungeon at play time. Closed doors are static collision
