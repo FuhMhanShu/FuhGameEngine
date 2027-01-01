@@ -24,7 +24,8 @@ int main() {
     manifest.assets.push_back({"tex", "sprite.PNG", {}, {}, {}});
     manifest.assets.push_back({"model", "shape.glb", {}, {}, {}});
     manifest.assets.push_back({"data", "data.json", {}, {}, {}});
-    for (const auto* path : {"sprite.PNG", "shape.glb", "data.json"})
+    manifest.assets.push_back({"tex2", "second.png", {}, {}, {}});
+    for (const auto* path : {"sprite.PNG", "shape.glb", "data.json", "second.png"})
         std::ofstream(root / path) << "source fixture";
     project::EffectDefinition initial;
     initial.name = "Spark";
@@ -84,6 +85,19 @@ int main() {
           *draft.definition() == meshDraft);
     CHECK(!call("effect_patch_layer", R"({"layer":"model","changes":{"asset":"tex"}})") &&
           *draft.definition() == meshDraft);
+    CHECK(call("effect_close", R"({"discard":true})") && call("effect_open", R"({"asset":"spark"})"));
+    CHECK(call("effect_replace", R"({"definition":{"formatVersion":1,"name":"Decal","duration":1,"layers":[{"id":"mark","kind":"decal","start":0,"end":1,"asset":"tex"}]}})"));
+    const auto decalDraft = *draft.definition();
+    CHECK(!call("effect_patch_layer", R"({"layer":"mark","changes":{"asset":null}})") &&
+          *draft.definition() == decalDraft);
+    CHECK(!call("effect_patch_layer", R"({"layer":"mark","changes":{"asset":"model","size":2}})") &&
+          *draft.definition() == decalDraft);
+    CHECK(call("effect_patch_layer", R"({"layer":"mark","changes":{"asset":"tex2"}})") &&
+          draft.definition()->layers[0].assetId == "tex2");
+    const auto reassignedDecal = *draft.definition();
+    CHECK(call("effect_undo") && *draft.definition() == decalDraft);
+    CHECK(call("effect_redo") && *draft.definition() == reassignedDecal);
+    CHECK(project::loadEffectDefinition(root, manifest, "spark", onDiskReference, error) && onDiskReference == initial);
     CHECK(call("effect_close", R"({"discard":true})") && call("effect_open", R"({"asset":"spark"})"));
     // Timeline authoring never rescales/clips existing layers. Use a second
     // asset for the saved roundtrip so the rest of the draft tests are independent.

@@ -44,6 +44,14 @@ bool prepare(const fs::path& source, const fs::path& destination, bool ribbonDem
     // Graphics supports its packed RGBA8 format as an import source.
     write(destination / "effects/spark.png", std::string(pixel.begin(), pixel.end()));
     manifest.assets.push_back({"spark", "effects/spark.png", {}, {}, {}});
+    if (decalDemo) {
+        // A second self-authored image exercises the real typed chooser. Both
+        // images are registered and imported before any recipe editing.
+        const auto alternate = assets::packTextureRGBA8(1, 1, {80, 190, 255, 255});
+        if (alternate.empty()) return false;
+        write(destination / "effects/mark-blue.png", std::string(alternate.begin(), alternate.end()));
+        manifest.assets.push_back({"mark-blue", "effects/mark-blue.png", {}, {}, {}});
+    }
     for (const std::string id : {"embers", "magic"}) {
         pr::EffectDefinition recipe;
         if (!pr::loadEffectDefinition(destination, manifest, id, recipe, error)) return false;

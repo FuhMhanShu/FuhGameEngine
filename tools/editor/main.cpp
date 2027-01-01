@@ -3369,7 +3369,7 @@ private:
         const auto current=layer ? layer->at("asset").str : std::string{};
         effectReferenceApply_->enabled=kind && row>=0 && std::size_t(row)<effectReferenceIds_.size() &&
             current!=effectReferenceIds_[std::size_t(row)];
-        effectReferenceClear_->enabled=kind && *kind!=fuhgame::project::EffectLayerKind::Mesh && !current.empty();
+        effectReferenceClear_->enabled=kind && editor_effect::referenceOptional(*kind) && !current.empty();
         effectReferenceUndo_->enabled=effectSnapshot_.at("canUndo").asBool();
         effectReferenceRedo_->enabled=effectSnapshot_.at("canRedo").asBool();
         effectReferenceSave_->enabled=effectSnapshot_.at("dirty").asBool();
