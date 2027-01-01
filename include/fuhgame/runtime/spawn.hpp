@@ -209,6 +209,7 @@ struct PrepareLevel {
 };
 
 /// Shows the way NPCs would take as arrows on the ground, also around obstacles.
+/// One entity per way: where they come from several sides, all of them show.
 struct RoutePreview {
     std::string from;               ///< placement
     std::vector<std::string> route; ///< as in SpawnRequest

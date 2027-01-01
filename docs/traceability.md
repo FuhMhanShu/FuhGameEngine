@@ -794,3 +794,9 @@ Patentrecherche oder kommerzielle Freigabe.
   Freigabe bleiben offen. Schutzrechte: reine Planung ohne neue
   technische Verfahren/Abhängigkeiten, spätere konkrete Verfahren
   vor Integration gemäß AGENTS.md prüfen.
+
+### Wegvorschau von mehreren Seiten
+
+- `RoutePreview`: je Entität ein Weg, alle werden gezeigt (`tools/player/main.cpp`), beschrieben auf der [Entwickler-Seite](entwickler.md).
+- Nachweis: Call of the Vogt zeigt in Adorf zwei Wege; die Ausgabe `Route preview:` nennt beide Längen. Ein Weg allein sieht aus wie vorher.
+- Schutzrechte: nicht prüfpflichtig, dieselben Pfeile mehrfach.

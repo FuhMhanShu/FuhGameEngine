@@ -247,7 +247,7 @@ wie die Platzierung. NPCs planen sofort neu. Alle NPCs mit demselben Ziel teilen
 das nur nach einer Änderung neu entsteht; einzelne Wegsuchen je NPC fallen auf Routen weg. Ohne freien Weg bleiben sie
 stehen. Mit `Obstacle::health` lässt es sich einschlagen: NPCs mit `SpawnRequest::strength` gehen zum schwächsten Hindernis,
 wenn der freie Weg mehr als etwa `detour` Meter länger ist, verteilen sich davor und spielen `arriveModel`. Bei 0 kommt `Broken`,
-das Modul entfernt dann das Hindernis. Der Schaden steht laufend in `health`. Die Spielfigur hält ein `Obstacle` nicht auf. `runtime::RoutePreview{from, route}` zeigt den Weg als Pfeile am Boden.
+das Modul entfernt dann das Hindernis. Der Schaden steht laufend in `health`. Die Spielfigur hält ein `Obstacle` nicht auf. `runtime::RoutePreview{from, route}` zeigt den Weg als Pfeile am Boden, auch mehrere zugleich (je Weg eine Entität).
 `Obstacle::gap` lässt in der Mitte eine Durchfahrt dieser halben Breite frei (offenes Tor); die Seiten bleiben zu. Player und
 Editor-Spieltest nutzen dafür dieselbe Klasse `runtime::Obstacles`.
 
