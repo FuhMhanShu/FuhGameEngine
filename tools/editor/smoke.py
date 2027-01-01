@@ -1313,14 +1313,41 @@ high_decal = editor.parent / "effect_high_decal_smoke"
 decal_names = ("vfx-decal-high-off", "vfx-decal-high")
 subprocess.run([str(high_decal), *[str(destination / (name+".ppm")) for name in decal_names]],
                check=True, timeout=120)
-for name in decal_names:
-    magic, dimensions, maxval, pixels = (destination / (name+".ppm")).read_bytes().split(b"\n",3)
-    w, h = map(int, dimensions.split())
-    assert magic == b"P6" and maxval == b"255" and len(pixels) == w*h*3 and len(set(pixels)) > 8
-    rows = b"".join(b"\0"+pixels[y*w*3:(y+1)*w*3] for y in range(h))
-    png = (b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,2,0,0,0))
-           +chunk(b"IDAT",zlib.compress(rows,9))+chunk(b"IEND",b""))
-    (destination / (name+".png")).write_bytes(png)
+def verify_decal_frames(destination, decal_names):
+    """Validate exported host framebuffers and encode their original PNGs."""
+    decal_frames = []
+    for name in decal_names:
+        magic, dimensions, maxval, pixels = (destination / (name+".ppm")).read_bytes().split(b"\n",3)
+        w, h = map(int, dimensions.split())
+        assert magic == b"P6" and maxval == b"255" and (w,h) == (320,240) and len(pixels) == w*h*3
+        # The intentionally flat receivers have only two baseline RGB colors.
+        # Check actual spatial contrast instead of requiring a palette of shades.
+        assert max(pixels)-min(pixels) > 64, f"{name}: missing receiver contrast"
+        decal_frames.append(pixels)
+        rows = b"".join(b"\0"+pixels[y*w*3:(y+1)*w*3] for y in range(h))
+        png = (b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,2,0,0,0))
+               +chunk(b"IDAT",zlib.compress(rows,9))+chunk(b"IEND",b""))
+        (destination / (name+".png")).write_bytes(png)
+    # Independently verify the exported screenshot pair: both receivers differ
+    # from the background, but only the left (material ID 1) may be marked.
+    before, after = decal_frames
+    def decal_pixel(data, x, y):
+        offset = (y*w+x)*3
+        return data[offset:offset+3]
+    background = decal_pixel(before, 0, 0)
+    left = decal_pixel(before, w*2//5, h//2)
+    right = decal_pixel(before, w*3//5, h//2)
+    assert left == right and sum(abs(a-b) for a,b in zip(left, background)) > 128
+    changed = 0
+    for y in range(h):
+        for x in range(w):
+            if decal_pixel(before,x,y) != decal_pixel(after,x,y):
+                assert x < w//2, "Decal changed pixels on the masked half"
+                changed += 1
+    assert changed > 100 and len(set(after)) > 8, "Projected decal not visible"
+    return changed
+
+verify_decal_frames(destination, decal_names)
 print("VFX High projected decal: real HighQuality host framebuffer, mask, Stop and graphic gate passed")
 
 # The actual Player also loads a decal-only recipe from the existing
