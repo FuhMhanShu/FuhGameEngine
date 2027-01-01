@@ -795,6 +795,11 @@ Patentrecherche oder kommerzielle Freigabe.
   technische Verfahren/Abhängigkeiten, spätere konkrete Verfahren
   vor Integration gemäß AGENTS.md prüfen.
 
+### Wegvorschau von mehreren Seiten
+
+- `RoutePreview`: je Entität ein Weg, alle werden gezeigt (`tools/player/main.cpp`), beschrieben auf der [Entwickler-Seite](entwickler.md).
+- Nachweis: Call of the Vogt zeigt in Adorf zwei Wege; die Ausgabe `Route preview:` nennt beide Längen. Ein Weg allein sieht aus wie vorher.
+- Schutzrechte: nicht prüfpflichtig, dieselben Pfeile mehrfach.
 ### CIN-02 bis 05, 11 und 12 – Kern für Zwischenszenen
 
 - Beschreibung: [ADR 009](adr/009-cinematic-kern.md), [Was es heute gibt](concepts/cinematics.md#stand), [Tutorial 55](tutorials/55-zwischenszenen.md).
