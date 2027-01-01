@@ -239,6 +239,16 @@ int main() {
     CHECK((referenceChoices(ribbonLayer,manifest)==std::vector<std::string>{"texture","z"}));
     CHECK((referenceChoices(mesh,manifest)==std::vector<std::string>{"mesh","mesh2"}));
     CHECK(referenceChoices(light,manifest).empty());
+    Json decal;
+    CHECK(io::parseJson(R"({"kind":"decal","asset":"texture"})",decal));
+    CHECK((referenceChoices(decal,manifest)==std::vector<std::string>{"texture","z"}));
+    CHECK(!referenceOptional(*referenceKind(decal)));
+    CHECK(referencePatch(decal,manifest,"texture",patch) && patch.obj.empty());
+    CHECK(!referencePatch(decal,manifest,"",patch) && patch.obj.empty());
+    CHECK(!referencePatch(decal,manifest,"mesh",patch) && patch.obj.empty());
+    CHECK(!referencePatch(decal,manifest,"sound",patch) && patch.obj.empty());
+    CHECK(!referencePatch(decal,manifest,"missing",patch) && patch.obj.empty());
+    CHECK(referencePatch(decal,manifest,"z",patch) && patch.at("asset").str=="z");
     CHECK(referencePatch(layer,manifest,"texture",patch) && patch.at("asset").str=="texture");
     layer.obj["asset"]=patch.at("asset");
     CHECK(referencePatch(layer,manifest,"texture",patch) && patch.obj.empty());

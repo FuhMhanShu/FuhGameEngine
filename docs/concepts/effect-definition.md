@@ -303,7 +303,10 @@ oder clear(). C.7.2b2 verbindet die Deskriptoren synchron mit dem vorhandenen
 High-/G8-Pass, ohne die Material-IDs im Frame zu verändern. Der Partikel-
 Grafikschalter aktiviert den Adapter vor Schichtstart und deaktiviert ihn
 bei Bedarf; keine Wiederholung alter Fenster. Vorschau und Forward bleiben
-unverändert, ebenso die Spielphysik.
+unverändert, ebenso die Spielphysik. C.7.3a erweitert die vorhandene
+Asset-Auswahl um Decal-Schichten. Nur registrierte kompatible Bild-IDs
+sind auswählbar; die Pflichtreferenz kann nicht entfernt werden. Der
+gemeinsame Rezept-Patch und Undo/Redo bleiben zuständig.
 
 ### Statische CPU-Mesh-Snapshots (VFX-C.6.2)
 

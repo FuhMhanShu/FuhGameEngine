@@ -384,6 +384,13 @@ unveränderte Projektdateien und den High-Renderer ohne Standard-Rückfall.
 ### Decal-Schichten im High-Player
 
 Eine Decal-Schicht benötigt weiterhin eine registrierte Bild-ID (`asset`).
+Öffne eine bestehende Decal-Schicht unter **Effekte**, wähle **Asset wählen**,
+markiere die gewünschte registrierte Bild-ID und klicke **Asset übernehmen**.
+**Ohne Asset** ist hier deaktiviert: Eine Decal-Schicht braucht eine Textur.
+Undo/Redo und explizites Speichern funktionieren wie bei anderen Schichten.
+Die Auswahl importiert keine Dateien und aktualisiert keinen Cache;
+nach einer gespeicherten Rezeptänderung den Import wie zuvor aktualisieren.
+Editor Forward zeigt die Marke nicht; die Darstellung prüfst du im High-Player.
 Mit dem vorhandenen Rezeptfeld `size` bestimmst du die volle Seitenlänge
 der Projektionsbox, mit RGB die Tönung und mit Alpha mal `intensity`
 die Deckkraft (höchstens 1). Die Box folgt dem Effektursprung während

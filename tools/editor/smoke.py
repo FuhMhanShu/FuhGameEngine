@@ -1379,6 +1379,38 @@ for quality in ("standard","high"):
 assert [path.read_bytes() for path in decal_files] == decal_before
 print("VFX decal Player: imported High binding, Standard and disabled fallback, file isolation passed")
 
+# C.7.3a: an existing decal has a required texture, not an optional sprite.
+# Test the native chooser without reopening a stale import cache after Save.
+decal_recipe = decal_project / "effects/embers.vfx.json"
+decal_original = json.loads(decal_recipe.read_bytes())
+decal_isolation = [path for path in decal_files if path != decal_recipe]
+decal_isolation.append(decal_project / "effects/mark-blue.png")
+decal_isolation_before = [path.read_bytes() for path in decal_isolation]
+decal_page = ["--click","Effekte","--effect-layer","mark","--click","Asset wählen"]
+decal_open = ['effect_open {"asset":"embers"}']
+capture("vfx-decal-chooser", decal_open, decal_page, folder=decal_project,
+        size=(1120,1000), minimum_shades=8)
+decal_select = ["--effect-reference","mark-blue","--click","Asset übernehmen"]
+capture("vfx-decal-chooser-draft", decal_open, decal_page + decal_select,
+        expect="OK effect_patch_layer", folder=decal_project, size=(1120,1000), minimum_shades=8)
+assert [path.read_bytes() for path in decal_files] == decal_before
+capture("vfx-decal-chooser-saved", decal_open, decal_page + decal_select +
+        ["--click","Effekt zurück","--click","Effekt wiederholen","--click","Effekt speichern"],
+        expect=("OK effect_patch_layer","OK effect_undo","OK effect_redo","OK effect_save"),
+        folder=decal_project, size=(1120,1000), minimum_shades=8)
+decal_expected = json.loads(json.dumps(decal_original))
+decal_expected["layers"][0]["asset"] = "mark-blue"
+assert json.loads(decal_recipe.read_bytes()) == decal_expected
+capture("vfx-decal-chooser-reopened", decal_open, decal_page,
+        folder=decal_project, size=(1120,1000), minimum_shades=8)
+capture("vfx-decal-chooser-restored", decal_open, decal_page +
+        ["--effect-reference","spark","--click","Asset übernehmen","--click","Effekt speichern"],
+        expect=("OK effect_patch_layer","OK effect_save"), folder=decal_project,
+        size=(1120,1000), minimum_shades=8)
+assert [path.read_bytes() for path in decal_files] == decal_before
+assert [path.read_bytes() for path in decal_isolation] == decal_isolation_before
+print("VFX native decal chooser: required texture, history, save, reopen and file isolation passed")
+
 initial = capture("m3-editor-shell", [])
 edited = capture("m3-editor-ai", ['level_select {"id":"platform"}',
                                "level_set_transform " + json.dumps(transform, separators=(",", ":"))])
