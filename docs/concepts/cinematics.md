@@ -1,0 +1,270 @@
+# Generisches Cinematic-, Intro- und Cutscene-System (CIN)
+
+**Status: CIN-01 – Bestandsanalyse und Architekturvorschlag, 01.01.2027.**
+Nur Planung. Es gibt noch keinen neuen Sequencer, keine neue API, keinen
+Cinematic-Editor und keine neue Medien-/Renderer-Abhängigkeit. Die folgenden
+Namen, Formate und Vertragsdetails sind Vorschläge; vor dem ersten
+produktiven Slice wird ein ADR mit den konkreten Entscheidungen vorgelegt.
+
+**Revisionsbasis:** FuhGameEngine [6653298](https://github.com/FuhMhanShu/FuhGameEngine/commit/6653298fbf135ebfe34d334c84a1b7e95529b248),
+Referenzspiel FuhTowerDefense / Call of the Vogt
+[fba5a0f](https://github.com/FuhMhanShu/FuhTowerDefense/commit/fba5a0fa4a1c56ded11ad9b80bdb3d131a21d327).
+Statische Analyse der Dokumentation und ausgewählter Implementierungen
+des bestehenden Spielintros. Keine neuen Builds, Bild-, Ton- oder
+Performance-Abnahmen in CIN-01.
+
+## 1. Ziel und Abgrenzung
+
+Ein Spiel soll das Intro, Echtzeit-Zwischenszenen, Rückblenden, Dialogregie,
+Kamerafahrten, Levelübergänge und Abspann aus versionierten Assets gestalten
+können, ohne für jede Produktion neue Engine- oder Player-Logik zu schreiben.
+Optional kann ein vorgerenderter Film oder Motion-Comic Teil derselben
+Sequenz sein. Interaktive Abschnitte verwenden vorhandene Quest- und
+Dialogmechanismen. Gestalterisches Ziel sind bewusst komponierte Kameras,
+Licht, Animation, Bild/Ton und Übergänge, nicht möglichst viele Effekte.
+Ein High-End-Look ist ein Produktionsziel, keine ungemessene AAA-Zusage.
+
+CIN konkretisiert die bereits vorhandenen Anforderungen GEN-2, GEN-A4 und
+CAM-2 sowie GP-1/2, ANI-2–10, AUD-1–9, VFX-1–5, ED-3/4/12–18 und TIER-1–8.
+Es entsteht kein zweiter Quest-/Regelinterpreter, keine zweite
+Asset-Datenbank, kein zweiter Mixer und kein eigener Renderer oder Editor.
+M0–M10, W0–W5, QE und VFX bleiben gültig; offene Prioritäten werden nicht
+durch dieses Konzept umsortiert.
+
+## 2. Soll–Ist
+
+| Bereich | Bestand / Quelle | Lücke / Ziel |
+| --- | --- | --- |
+| Projekt und Content | Manifest, Mesh-Bibliothek, Prefabs, validierte Asset-IDs, Importcache, Cook/Export; [Projektdatei](project-manifest.md) | Opt-in Sequenz-Asset, stabile IDs/Revisionen und Abhängigkeitsprüfung; bestehende Validierung und Export wiederverwenden |
+| Host und Laden | gemeinsamer SDK-Player, PlaySession, native Module, `NativeModule::loading`, `PrepareLevel`, `TravelRequest::near`, GP-2; [Schnittstellen](spiel-schnittstellen.md) | Start-/Menü-/Gameplay-Zustand und Sequenz im selben Host/Fenster; nicht blockierender Abbruch, Übergang mit vorbereitetem Ziel |
+| Kamera | `CameraMode`, Level-Startkamera, `StrategyView`, Kamerareaktion und Komfortschalter; CAM-1 | zeitgebundene Shots, Blickziele, FOV, Keyframes/Easing, Überblendungen, temporäre Kamera-Ownership und Rückgabe |
+| Animation | importierte GLB/glTF-Modelle, modellgebundene Bewegungen/Sockets, `ModelMesh::marks`, `MeshSettings::marks`; [Animationsmarker](animation-marker.md) | mehrere Actors/Objekte auf einer gemeinsamen Zeitachse, Clipübergänge über ANI, Marker-Reuse; Pose/Gameplay strikt getrennt, kein Nachbau eines Animators |
+| Effekte / Grafik | `EffectPool`, VFX-Zeitfenster, Kurven, Bursts, Scrubbing, Licht, Trails, Effekt-Budgets; [Effekt-Assets](effect-definition.md), [Effekt-Budget](effekt-budget.md) | referenzierte Effektclips und Parameterautomation; Licht-/Wetter-/Post-Parameter über bestehende Schnittstellen, profilabhängige Rückfälle |
+| Audio | `AudioEngine`, `Device`, Mixer-Busse, AudioBank, `MusicStream`, WAV/Ogg, `PlaySound`, `Music`, WorldSoundscape; [Audio](audio.md) | Cues, Sprache, Fades, Ducking, Stille und zeitlich ausgerichtete Wiedergabe im selben Mixer; Streaming und Clock-/Drift-Diagnose |
+| Story / Zustand | [Quest-Runtime](quest-ablauf.md), [Actions](actions.md), Event-/Entscheidungs-/Dialogsystem, GameState/SaveGame; QE-05–10 | Sequenz aus Quest starten/abwarten, Rückmeldung und typisierte Cues, keine Konsequenzen aus Video-/Audio-Frames, eindeutige Belege bei Skip/Restore |
+| Editor | EffectDraft/QuestDraft, Session, CommandStack, GUI/MCP, isolierter Playtest; [Quest-Editor](quest-editor.md) | Cinematic-Draft, Shot-/Trackliste und danach Timeline/Kurveneditor, Vorschau/Seek, Undo/Redo, Validierung und Debug |
+| Plattform / UX | Grafik-/Audioeinstellungen, `controls`, Lokalisierung, Komfort, responsive HUD; Web W0–W5 | überspringbar per Keyboard/Maus/Controller, Untertitel, Reduced Motion, Profilpräferenz; Browser-Input/Audio-Autoplay und asynchrones I/O adaptieren |
+| Referenzfilm | FuhTowerDefense `startup/sequence.hpp`, `startup/splash.cpp`, `startup/movie.cpp`, `tests/startup_test.cpp`; siehe unten | generische Medien-/Timeline-Steuerung und gemeinsames Fenster statt eigens aufgebauter Startup-Schleife |
+
+FuhGLCore bleibt für Fenster, Plattform-Eingabe und GPU-Grundlagen zuständig.
+FuhGlGraphics stellt Szene, Kamera-/Animations- und Renderfunktionen
+bereit. Tiefenschärfe, Bloom, Farbkorrektur, Tonemapping und weitere
+Post-Processing-Funktionen nur nach Prüfung des tatsächlich gepinnten
+Upstream und der jeweiligen Feature-Matrix anbinden. Wo Funktionen
+fehlen, wird upstream geplant und geprüft; kein Engine-Sonderrenderer.
+Die zugrunde liegenden ANI-/CAM-/VFX-Arbeiten bleiben die Eigentümer
+ihrer jeweiligen Verfahren.
+
+## 3. Architekturentwurf
+
+```mermaid
+flowchart TD
+    Asset[Versioniertes Sequenz-Asset] --> Validate[Manifest / Schema / Referenzprüfung]
+    Validate --> Timeline[GL-freier Timeline-Kern]
+    Editor[Editor Draft / GUI / MCP] --> Validate
+    Timeline --> Host[Sequenz-Host / Lebenszyklus]
+    Host --> Camera[Kamera / Animation / Szene]
+    Host --> VFX[Vorhandener EffectPool / Licht / Grafik]
+    Host --> Audio[AudioEngine / Media-Adapter]
+    Host --> UI[HUD / Untertitel / Eingabe]
+    Host <--> QE[QuestHost / Action- und Event-Vertrag]
+    Host --> Startup[Player / PlaySession / Menü / Travel]
+```
+
+**Datei und Laufzeit:** Ein optionales Sequenz-Asset (Arbeitsname
+`.cinematic.json`) enthält Formatversion, stabile Asset-/Track-/Clip-/
+Cue-/Keyframe-IDs, Contentrevision, Dauer, referenzierte Assets,
+Zeitpunkte, Interpolationsart und optionale Bindings. Keine Pfade oder
+ausführbaren Funktionen aus beliebigen Nutzerdaten. Vor dem Laden werden
+Typ/Feld, referenziertes Asset, Version, Ziel, Zeitfenster, Konflikte
+und Budgets geprüft; strikter JSON-Roundtrip und Migration wie bei
+QuestGraph/EffectDefinition. Konkrete Limits und Format werden in CIN-02
+festgelegt und getestet. Keine implizite Sequenz durch bloßes Laden;
+ein Spiel deklariert bei Bedarf eine Start-/Menü-Sequenz oder startet
+sie ausdrücklich. Projekte ohne CIN bleiben unverändert.
+
+**Patterns:** State (Preparing, Playing, Paused, AwaitingChoice,
+Finishing, Skipped, Failed/Cancelled), Command für Authoring und
+Gameplay-Cues, Adapter/Strategy für registrierte Tracks und
+Plattform-/Medien-Backends, Observer über vorhandene typisierte
+Events, RAII für Ressourcen, Kamera-/Input-/Audio-Ownership und
+Abbruch. Laufzeit-, Asset-, Editor- und Renderer-Schichten bleiben
+separat; keine globalen Singletons. Die konkreten State-Namen sind
+Arbeitsnamen, keine bereits bereitgestellten APIs.
+
+**Zeiten:** Plan ist ein ganzzahliger, plattformneutraler Zeitwert für
+Cue-Identität, Ordnung und reproduzierbare Zustands-/Trace-Abnahme.
+Optische Tracks werden zwischen Zeitpunkten interpoliert; Gameplay-
+Cues gehen nur an der definierten Fixed-Tick-Grenze an vorhandene
+Owner. Präsentationszeit kann während pausierter Welt weiterlaufen,
+während eine Dialogentscheidung die Sequenz suspendieren kann.
+Explizite Policy je Sequenz: Welt läuft weiter, pausiert oder isolierte
+Regiebühne. Keine Änderung der Spielzeit durch Audio-/GPU-Framerate.
+Stabile Sortierung bei zeitgleichen Cues; einmalige Cue-Identität
+aus Run, Sequenzinstanz, Clip/Cue und Aktivierung. Seek im Editor
+ist reine, budgetierte Vorschau, kein erneuter Gameplay-Aufruf.
+Bei großen Zeitsprüngen bleibt die Cue-Verarbeitung begrenzt,
+ohne notwendige Gameplay-Cues stillschweigend zu verlieren.
+
+**Ownership:** Kamera-Rig, Input-Kontext, Audio-Mix und optionale
+Szenenüberlagerungen werden beim Eintritt erworben und auf *jedem*
+Endpfad freigegeben; zwischen verschachtelten Aufrufen keine
+konkurrierenden Kamerabesitzer. Konflikte explizit priorisieren oder
+ablehnen. Stabile Entity-/Level-/Socket-IDs über bestehende Resolver,
+keine gespeicherten Registry-Indizes oder Raw Handles über Travel
+hinaus. Destruktive oder persistente Änderungen gehen ausschließlich
+über die zuständigen Gameplay-Owner. Replay/Preview darf echte
+Spielstände, Projektdateien und Wirtschaft nicht ändern.
+
+## 4. Cinematic-Tracks und Interaktion
+
+| Spur | Ziel / Daten |
+| --- | --- |
+| Shot / Kamera | Position, Rotation, Blickziel, FOV, Haltezeit, Übergang; optional geprüfte Pfade und Kollisionsstrategie |
+| Actor / Objekt | Actor-Binding, CLIP-ID, Transform, Blend, Marker, Aktivierungsfenster; rein visuelle Pose oder explizit bestätigter Gameplay-Command |
+| Licht / Wetter / Post | vorhandene Profile, Intensität, Farbe, Tageszeit/Wetter, Focus/Exposure soweit verfügbar; definierte Rückfälle pro Tier |
+| VFX | Asset, Zeitpunkt, Anker/Socket, Intensität und Stop/Fade im bestehenden Pool |
+| Audio / Sprache | Sound-/Musik-ID, Bus, Gain, Fade, Position/Listener, Dialog-/Untertitel-Key; Streaming langer Tracks |
+| Overlay / Medien | Projektlogo, Bilder, Text-Key, Untertitel, optional Video; Safe Area, Letterbox/Pillarbox, kontrollierte Übergänge |
+| Ereignis / Quest | registrierte Action-/Event-IDs und typisierte Argumente, definierte Abschluss-/Fehlerausgänge, Dialog-/Choice-Suspendierung |
+
+**Skip und Konsequenzen:** Reine Bild-/Ton-Cues werden beim Überspringen
+nicht nachgespielt. Ein deklarierter Abschluss- oder Skip-Pfad erreicht
+einen konsistenten Zustand über die vorhandenen Quest-/Action-Belege.
+Nur explizit als erforderlich deklarierte und bisher nicht verbuchte
+Gameplay-Aktionen werden an der sicheren Tick-Grenze ausgeführt;
+kein pauschales Abspielen aller übersprungenen Actions. Offene
+Spielerentscheidungen werden nicht eigenmächtig beantwortet:
+entweder anhalten/weiter zum Choice-Punkt oder explizite durch das
+Spiel definierte Abbruch-/Skip-Alternative. Fehler und Indeterminate
+werden getrennt von erfolgreichem Abschluss behandelt. QE-10-Save-
+Integration muss Quest-, Welt- und Sequenzbelege konsistent speichern;
+bis zum gemeinsamen Vertrag kein Restore mitten in einer mutierenden
+Sequenz. Abbruch, Skip, Save/Load, Travel, Wiederholung und fehlende
+Assets werden getrennt getestet. Keine doppelte Belohnung.
+
+## 5. Player, Editor, Barrierefreiheit
+
+- Dasselbe Engine-Fenster und dieselbe Runtime für Intro, Menü,
+  Spiel und PlaySession; flüssige Übergabe der Kamerasteuerung.
+  Ladephase mit Fortschritt, asynchron vorbereiteten Assets,
+  Timeout/Fallback und Abbruch. Keine blockierende zweite Eventloop.
+- Einheitliche semantische Eingabebefehle (Skip, Pause, Resume,
+  Confirm/Cancel) über vorhandene Controls und Plattform-Adapter.
+  Tastatur, Maus, Controller, Browser-/Touch-Pfad; keine
+  versehentliche Aktion im Gameplay beim Übergang. Skip-Hinweis
+  sichtbar, fokussierbar, lokalisiert und konfigurierbar.
+- Profilbezogene Option für wiederholte Starts (z. B. immer zeigen,
+  nach Erstwiedergabe überspringen, immer überspringen). Gesehen-Status
+  separat vom Kampagnen-Save; explizite Replay-Möglichkeit im Menü
+  und keine Überspringung eines notwendigen Choice ohne gültigen Pfad.
+- Untertitel mit Sprache, Sprecher, lesbarer Dauer, Kontrast
+  und Skalierung; stummgeschaltetes Audio darf keine Information oder
+  Progression blockieren. Bestehende Komfortschalter für Bewegung,
+  Kamerawackeln, Blitze und Lautstärke beachten. 16:9, 21:9, 4:3,
+  HiDPI und kleine Fenster testen; sichere Text-/Logo-Ränder.
+- Frühes Authoring über bestehende Command-/Draft-Schnittstellen:
+  Asset erstellen/validieren, Track/Clip/Cue bearbeiten, Zeitwerte,
+  Undo/Redo, Preview und Save in kleinen Slices. Vollständige
+  Mehrspur-Timeline in CIN-14: Zoom/Pan, Snap, Clip- und Keyframe-
+  Auswahl, Inspector, Shot-Liste, Curves, Playback, Pause, Scrub,
+  Step, Marker, Diagnose, Referenzsuche, Vorschau für Auflösung
+  und Qualitätsprofil. Einsteiger-Vorlagen und Expertenoptionen.
+  Dieselben validierten Operations für GUI und MCP; keine
+  separaten Mutationspfade, kein implizites Speichern.
+
+## 6. Performance, Portabilität und Nachweis
+
+Nutzung vorhandener Asset-Leases, Cache, Streaming, LOD und VFX-
+Budgets; getrennte CPU-/GPU-/Medien-/Audio-Budgets. Lange Filme und
+Musik sollen gestreamt werden; keine unbeschränkte Komplettdekodierung
+oder Allokation pro Frame. Vorbereitungsarbeiten kooperativ oder über
+bestehende asynchrone Schnittstellen, GPU-Uploads pro Frame budgetiert.
+Audio-Callback keine Dateizugriffe oder unbeschränkten Arbeiten.
+Bei Video Drift/Audioverlust sichere Clock-Auswahl mit Diagnose;
+Fallback Standbild/Untertitel oder reine Echtzeit-Sequenz; kein
+Hängen bei Decoderfehler. Bereits vorhandene Standard-/High-Pfade
+und Tier-L-Presets nutzen, optionale Effekte reduzieren/abschalten,
+ohne Quest-/Story-Verlauf zu ändern.
+
+Messbare Ziele (vorläufig gemäß NF-1/TIER): Tier L / Pi 5 mit
+reduziertem Effektprofil 30 FPS, Tier M/H 60 FPS in einer fest
+definierten Referenzszene; tatsächliche Budgets, p95/p99-Framezeit,
+Ladezeit, CPU/GPU-Zeit und RAM/VRAM, Dropouts/Drift,
+Hintergrundladen und Ressourcenzähler protokollieren.
+Kein FPS-/AAA-Versprechen ohne Zielhardware- und Sicht-/Hörabnahme.
+Vergleich identischer Story-/Cue-Traces und Save-Ergebnisse unter
+unterschiedlichen Grafikprofilen und Frameraten; keine Pixel-
+Gleichheit über unterschiedliche GPUs erzwingen.
+
+Plattformen: Linux x64/ARM64, macOS, Windows im bestehenden CI-
+Paketworkflow; GL-freie C++17-Unit-Tests für Schema, Zustände,
+Interpolation, Cues, Skip, Fehler, Ressourcengrenzen. SDK-Consumer,
+Player-/PlaySession-Integration, echte Editor-GUI/MCP-Smokes mit
+Screenshots, Projekte auf Bytegleichheit bzw. erwartete Änderungen
+prüfen. Pi-5-Messungen und manuelle Bild-/Hörabnahme ergänzen.
+Browser: W2 Runtime, W3 Editor, W4 Export; WebGL 2, nicht blockierende
+Mainloop, WebAudio/Autoplay nach Nutzergeste, sichere asynchrone
+Asset-Zugriffe, Größen-/Speichergrenzen und Chromium-Smoke;
+Firefox/Safari/ARM separat abnehmen. Keine native Codec-, GL4.3-,
+Datei-, Thread- oder Prozesspflicht im portablen Kern; kein Web-
+Feature als geliefert markieren, bevor es gemessen/geprüft wurde.
+
+Schutzrechte: CIN-01 ist reine Dokumentations-/Standardmusterplanung,
+keine neue technische Integration oder Medienübernahme. Vor neuen
+Render-/Animations-/Kompressions-/Codec-Verfahren oder geänderter
+Verteilung gezielte Prüfung gemäß AGENTS.md; Codec-Backend-,
+Patent-, Lizenz-, NOTICE-/SBOM- und Exportentscheidung separat
+vor Implementierung. Eigene Musik, Sprecher, Modelle, Logo und
+Bildmaterial liegen in den jeweiligen Spielprojekten; Herkunft
+und kommerzielle Nutzungsrechte in deren Inventar dokumentieren.
+Keine ungeprüfte Übernahme des Spieldecoders oder der Spielassets.
+Diese Planung ist keine FTO-/Release-Freigabe.
+
+## 7. Referenzprojekt und Produktionsworkflow
+
+Das bestehende [Spielintro von Call of the Vogt](https://github.com/FuhMhanShu/FuhTowerDefense/blob/fba5a0fa4a1c56ded11ad9b80bdb3d131a21d327/docs/concepts/spielintro.md)
+ist ein 90-sekündiger Motion-Comic mit 13 Kameraschnitten,
+eigener Tonspur, vorgerenderter Wiedergabe (1280×720, 24 fps)
+und vorgeschalteten Engine-/Lizenzhinweisen. Seine Daten und Inhalte
+bleiben im Spielrepository. `startup/sequence.hpp` hat einen testbaren
+State-Automaten, `startup/splash.cpp` nutzt ein separates Fenster,
+Batch2D und AudioDevice mit eigenem Sample-Clock, `startup/movie.cpp`
+einen lokalen MPEG-Decoder. Das Film-/Audio-Laden ist dort kein
+allgemeines Streaming-Backend; Keyboard-Skip, CPU-Zustandstest,
+Aspect-Ratio, fehlende Ressource und vollständiges Dekodieren sind
+belegt in `tests/startup_test.cpp`. Gemeinsames Fenster, native
+Untertitel, Controller/Maus/Profil-Skip, detaillierte Echtzeitregie,
+Hör-/Hardware-/Release-Abnahme und Browser-Anbindung bleiben
+Aufgaben; das vorhandene Intro bleibt lauffähiger Übergangspfad.
+
+CIN-16: erst eine neutrale, unabhängig gegen das SDK gebaute Szene
+(z. B. Werkstatt/Transport mit Original-Engine-Demo-Inhalten),
+dann zwei Referenzszenarien im Spiel:
+1. Spielstart mit vorhandenen Medien, Credits, Logo und Menü-Übergang,
+   erstmaliger/wiederholter Start, Skip, fehlende Medien, Audio aus.
+2. Kurze Echtzeit-Szene aus der Vogtland-Kampagne mit Kamera,
+   Figuren, Sound und Quest-Dialog/Entscheidung; identisches
+   Konsequenzverhalten bei Skip, Travel und Save/Load; optional
+   zweite TD-Szene beim Wellenstart.
+
+Das Spiel bestimmt dramaturgisch sinnvolle Dauer, Storyboard
+mit Zeitcodes, Kamera, Stil/Farbpalette, originales audiovisuelles
+Material, spoilerfreie Erzählung, Title-Reveal und Stille;
+die Engine stellt nur generische Möglichkeiten. Kreativer Workflow:
+Konzept/Storyboard → Look und Tonplan → Blockout → Animation/FX →
+Mix/Timing → Playtest/Performance → Überarbeitung → abschließende
+Sicht-/Hör-/UX-/Lizenzkontrolle. Keine fest verdrahteten Namen,
+Wappen, Dialoge, Figuren, Logos oder Spielwerte in der Engine.
+Keine Änderung am Spielrepository im Planungs-PR.
+
+## 8. Lieferfolge
+
+Die verbindliche Paketliste mit je einem Abnahmekriterium steht in
+der [Roadmap CIN-01–CIN-16](../roadmap.md#cin).
+CIN-01 dokumentiert Ist/Soll und den Zielentwurf. Vor CIN-02:
+ADR für Datenmodell, Sequenz-Clock und Cue-Ordnung, Owner-Grenzen,
+Skip/Restore, Medien-/Plattformadapter, Export und Editor-Draft.
+Erst danach kleine funktionsfähige PRs; GUI/MCP, Tests, Tutorial
+und echte Nachweise wachsen pro Slice. Keine neue produktive
+Implementierung in CIN-01.
