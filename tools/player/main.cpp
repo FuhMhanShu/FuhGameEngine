@@ -1023,6 +1023,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     }
     if (run.useImportedEffectCache && effects.recipeCount())
         std::cout << "VFX: loaded " << effects.recipeCount() << " recipes from existing import cache\n";
+    std::optional<Vec3> viewedFrom; ///< the camera of the last picture, for the effect budget
+    const auto effectBudget = [&] {
+        return runtime::effectBudget({runtime::EffectParticleRenderer::computed(), high != nullptr, high ? high->savings() : standardLook.savings(),
+                                      int(std::lround(runtime::shareOf(graphics, "effects") * 100.f)), runtime::isOn(graphics, "particles"), hud::comfort().flashes}, viewedFrom);
+    };
     const auto startPreviews = [&] {
         for (const auto& preview : previews) {
             runtime::EffectHandle handle;
@@ -1785,6 +1790,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     at = found->second + objects.placementOffset(id);
                     return true;
                 });
+                effectParticles.setBudget(effectBudget());
                 effects.advance(step.seconds);
             }
         });
@@ -3177,7 +3183,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             host::appendTownLamps(std::move(lamps), strategic() ? strategy.focus() : playerNode.translation, day, double(ticks) / 60.0, renderer.lights(),
                                    high ? std::size_t(high->lamps()) : host::standardLamps(oldGraphics)); // the standard renderer runs through all of them for every pixel
         }
-        runtime::appendEffectLights(effects, renderer.lights());
+        viewedFrom = shown.eye();
+        runtime::appendEffectLights(effects, renderer.lights(), effectBudget());
         const Vec3 cloudLight = isDungeon ? Vec3{0.30f, 0.26f, 0.22f} : Vec3{0.10f, 0.12f, 0.18f} + Vec3{0.95f, 0.88f, 0.76f} * light.daylight;
         const Vec3 cloudAmbient = isDungeon ? Vec3{0.16f, 0.15f, 0.15f} : Vec3{0.19f, 0.21f, 0.28f} + Vec3{0.20f, 0.23f, 0.27f} * light.daylight;
         const float exposed = high ? 0.10f + 0.70f * light.daylight : 1.f; // "high" is exposed for the night

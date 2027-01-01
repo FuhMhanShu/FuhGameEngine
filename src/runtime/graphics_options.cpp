@@ -28,6 +28,8 @@ std::string prefix(bool high) { return high ? "high." : "standard."; }
 
 namespace {
 GraphicsOption resolution() { return {"resolution", "engine.graphics.resolution", true, {"auto", "150", "125", "100", "85", "75", "65", "50"}}; }
+/// How many particles; "particles" switches them off altogether.
+GraphicsOption effects() { return {"effects", "engine.graphics.effects", true, {"100", "60", "30"}, 0, "", "engine.graphics.effects.help"}; }
 bool choose(GraphicsOption& option, const std::string& value) {
     const auto found = std::find(option.choices.begin(), option.choices.end(), value);
     if (found == option.choices.end()) return false;
@@ -45,9 +47,9 @@ float resolutionShare(const GraphicsOptions& options) {
 GraphicsOptions graphicsOptions(bool high) {
     if (high) return {{"shadows", "engine.graphics.shadows"}, {"lampshadows", "engine.graphics.lampshadows"}, {"occlusion", "engine.graphics.occlusion"}, {"bounce", "engine.graphics.bounce"}, {"glow", "engine.graphics.glow"},
                       {"rays", "engine.graphics.rays"}, {"mood", "engine.graphics.mood"}, {"outlines", "engine.graphics.outlines"}, {"smoothing", "engine.graphics.smoothing"},
-                      {"grass", "engine.graphics.grass"}, {"particles", "engine.graphics.particles"}, {"automatic", "engine.graphics.automatic"}, resolution()};
+                      {"grass", "engine.graphics.grass"}, {"particles", "engine.graphics.particles"}, effects(), {"automatic", "engine.graphics.automatic"}, resolution()};
     return {{"shadows", "engine.graphics.shadows"}, {"ground", "engine.graphics.ground"}, {"relief", "engine.graphics.relief"}, {"sky", "engine.graphics.sky"}, {"haze", "engine.graphics.haze"}, {"light", "engine.graphics.light"},
-            {"smoothing", "engine.graphics.smoothing4", false}, {"particles", "engine.graphics.particles"}, {"automatic", "engine.graphics.automatic"}, resolution()};
+            {"smoothing", "engine.graphics.smoothing4", false}, {"particles", "engine.graphics.particles"}, effects(), {"automatic", "engine.graphics.automatic"}, resolution()};
 }
 
 bool isOn(const GraphicsOptions& options, const std::string& id) {

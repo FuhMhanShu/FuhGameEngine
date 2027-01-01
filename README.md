@@ -66,6 +66,7 @@ Im Editor hilft dir jederzeit der Knopf **Hilfe** oben rechts.
 | [50](docs/tutorials/50-quest-graph.md) | Eine Quest als Graph bauen und testen |
 | [51](docs/tutorials/51-quest-modul.md) | Eigene Ereignisse, Aktionen und Entscheidungen für Quests (C++) |
 | [52](docs/tutorials/52-animation-marker.md) | Funken beim Hammerschlag: Marker an Animationen |
+| [53](docs/tutorials/53-effekt-budget.md) | Viele Effekte, trotzdem flüssig |
 | [Glossar](docs/tutorials/glossar.md) | Was bedeutet welches Wort? |
 
 Alle Seiten im Überblick: [Dokumentation](docs/README.md).

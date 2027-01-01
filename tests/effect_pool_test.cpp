@@ -180,6 +180,9 @@ void renderBridgeChecks() {
     CHECK(lights[0].intensity == 99 && lights[1].position.x == 1 &&
           lights[1].intensity == 2 && lights[1].range == 8);
     CHECK(appendEffectLights(pool, lights, 2) == 0);
+    EffectBudget dark;
+    dark.lights = 0;
+    CHECK(appendEffectLights(pool, lights, dark) == 0 && appendEffectLights(pool, lights, EffectBudget{}) == 2);
     lights.resize(fuhgl::render::kMaxLights);
     CHECK(appendEffectLights(pool, lights, 1000) == 0);
     pool.clear();
@@ -672,7 +675,51 @@ void catalogChecks() {
 }
 } // namespace
 
+void budgets() {
+    EffectBudget plain;
+    CHECK(plain.at({1000, 0, 0}) == 1.f && plain.births(7, 1.f) == 7 && plain.births(0, 1.f) == 0);
+    plain.eye = fuhgl::math::Vec3{0, 0, 0};
+    CHECK(plain.at({10, 0, 0}) == 1.f && std::abs(plain.at({0, 0, 500}) - EffectBudget::farShare) < 1e-5f);
+    CHECK(plain.at({60, 0, 0}) < 1.f && plain.at({60, 0, 0}) > plain.at({80, 0, 0}));
+    CHECK(plain.births(3, 0.1f) == 1); // a blow with three sparks never loses all of them
+    plain.amount = std::numeric_limits<float>::quiet_NaN();
+    CHECK(plain.at({0, 0, 0}) == 1.f);
+    const auto best = effectBudget({});
+    CHECK(best.amount == 1.f && best.systems == 64 && !best.steadyLight);
+    const auto old = effectBudget({false, false, 3, 30, true, false});
+    CHECK(old.amount == EffectBudget::fewest && old.systems == 16 && old.lights == 4 && old.steadyLight);
+    CHECK(effectBudget({true, true, 0, 100, false}).systems == 0 && best.lights == 32);
+    float before = 2.f;
+    for (int saving = 0; saving <= 4; ++saving) { const float now = effectBudget({true, true, saving}).amount; CHECK(now < before && now > 0.f); before = now; }
+}
+
+void steadyLights() {
+    EffectLayer layer;
+    layer.kind = EffectLayerKind::Light;
+    layer.start = 0.0; layer.end = 0.2; layer.intensity = 4.0;
+    EffectLayerView view;
+    view.layer = &layer; view.elapsed = 0.1; view.duration = 2.0;
+    fuhgl::render::Light light;
+    CHECK(effectPointLight(view, light) && !effectPointLight(view, light, true)); // a flash
+    layer.end = 2.0;
+    layer.intensityCurve = {{0.0, 0.0}, {0.5, 1.0}, {1.0, 0.0}};
+    view.looping = true;
+    float least = 1e9f, most = 0.f, leastPlain = 1e9f, mostPlain = 0.f;
+    for (int i = 0; i < 40; ++i) {
+        view.elapsed = 0.025 + i * 0.05;
+        CHECK(effectPointLight(view, light, true));
+        least = std::min(least, light.intensity), most = std::max(most, light.intensity);
+        CHECK(effectPointLight(view, light));
+        leastPlain = std::min(leastPlain, light.intensity), mostPlain = std::max(mostPlain, light.intensity);
+    }
+    CHECK(most - least < 1e-4f && std::abs(most - 2.f) < 0.05f && mostPlain - leastPlain > 3.f);
+    view.looping = false; view.elapsed = 0.05;
+    CHECK(effectPointLight(view, light, true) && light.intensity < 0.5f); // comes softly
+}
+
 int main() {
+    budgets();
+    steadyLights();
     concurrentChecks();
     budgetAndTeardownChecks();
     loopAndSnapshotChecks();

@@ -57,6 +57,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 50. [Eine Quest als Graph bauen und testen](tutorials/50-quest-graph.md)
 51. [Eigene Ereignisse, Aktionen und Entscheidungen für Quests](tutorials/51-quest-modul.md)
 52. [Funken beim Hammerschlag: Marker an Animationen](tutorials/52-animation-marker.md)
+53. [Viele Effekte, trotzdem flüssig](tutorials/53-effekt-budget.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
 
