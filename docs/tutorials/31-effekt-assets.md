@@ -403,3 +403,18 @@ Material-ID ungleich 0 die Box schneidet. Der Grafikschalter für Partikel
 frei. Beim Wiedereinschalten werden erst neue Schichtfenster ausgeliehen.
 Standard-Player und Editor Forward überspringen die Marken ohne Upload;
 die Spielphysik bleibt unverändert.
+
+Der folgende echte High-Framebuffer-Smoke verwendet zwei Testflächen:
+links Material-ID 1, rechts Material-ID 0. Ohne Marke sind beide gleich.
+Bei aktiver Marke ändern sich ausschließlich Pixel der linken Fläche;
+Stop und Grafikschalter stellen den Ausgangszustand wieder her.
+
+![High-Testflächen ohne Decal](../images/tutorial/vfx-decal-high-off.png)
+
+![High-Testflächen mit Decal auf dem linken Empfänger](../images/tutorial/vfx-decal-high.png)
+
+Ein zusätzlicher Player-Smoke lädt die registrierte Bild-ID im Cache-Modus
+und prüft eine gebundene Box in High, keine Box in Standard oder bei
+abgeschaltetem Grafikschalter sowie unveränderte Projektdateien. In der
+Player-Testszene bleiben die Pixel unverändert; die gezielte High-Testszene
+oben belegt die sichtbare Projektion auf einen geeigneten Empfänger.
