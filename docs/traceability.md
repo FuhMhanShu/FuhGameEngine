@@ -771,3 +771,24 @@ Patentrecherche oder kommerzielle Freigabe.
 - `game_hud_test`: Die kleine Anzeige deckt mindestens 12 % weniger Bild ab und zeigt alles weiter an; Gespräche stehen am Rand, Antworten nebeneinander, drei Fenstergrößen.
 - Standardwerte bleiben: Spiele ohne diese Schalter sehen aus wie vorher.
 - Schutzrechte: nicht prüfpflichtig, reine Anordnung vorhandener Bausteine.
+
+### CIN-01 – Bestandsanalyse und Planung für Cinematics
+
+- [CIN-Konzept](concepts/cinematics.md), [Roadmap CIN-01–CIN-16](roadmap.md#cin);
+  konkretisiert die bestehenden Anforderungen GEN-2/GEN-A4, CAM-2,
+  GP-1/2, ANI, AUD, VFX, ED und TIER. Revisionsbasis und Soll–Ist
+  sind im Konzept dokumentiert; bestehende Maßnahmen sind keine
+  Nachweise für einen fertigen Sequencer.
+- Geplant: versionierte Sequenz-Assets, GL-freier Timeline-Kern,
+  Kamera-/Actor-/Effekt-/Audio-/Media-Tracks, gemeinsame Host- und
+  Quest-Anbindung, lokalisierte barrierearme Wiedergabe,
+  integrierter Editor und SDK-/Export-Vertrag.
+- Referenz: bestehendes Intro in FuhTowerDefense / Call of the Vogt
+  (separates Fenster, Prototype-Media, eigenes Startup-Testprogramm);
+  neutrales SDK-Beispiel und Echtzeit-Quest-Szene geplante CIN-16-Abnahmen.
+- Status: nur Dokumentation; keine neuen Tests, Builds, Medien oder
+  Implementierung in diesem PR. ADR vor CIN-02. Native CI, Pi-5-
+  Performance-/Bild-/Hörprüfung, Browser W2–W4 und kommerzielle
+  Freigabe bleiben offen. Schutzrechte: reine Planung ohne neue
+  technische Verfahren/Abhängigkeiten, spätere konkrete Verfahren
+  vor Integration gemäß AGENTS.md prüfen.
