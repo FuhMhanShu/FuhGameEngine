@@ -818,3 +818,8 @@ Patentrecherche oder kommerzielle Freigabe.
 - Bilder aus `examples/cutscene_demo` angesehen. Mit Ton nicht angehört.
 - Offen: die Reste in der Tabelle des Konzepts, Pi 5, echte Grafikkarte, Controller.
 - Schutzrechte: nicht prüfpflichtig. Figuren entlang von Schlüsselpunkten zu bewegen und fertige Bilder der Modelle zu zeigen sind Grundverfahren; eigener Code, `smith.gltf` und `sparks.vfx.json` stammen aus `examples/forge`.
+
+### FPS-01B: relative Eingabe
+
+- FuhGLCore-Referenz: `c4995a67a71943d752fe73306994aaed6a815139` (PR #87; Core-CI samt X11/Xvfb-Integration erfolgreich).
+- Engine: `player_mouse_look` prüft die Capture-Policy und Freigabeübergänge; Paket-CI prüft die Verlinkung des neuen API. Manuelle Abnahme am physischen Desktop bleibt offen. [Konzept](concepts/relative-mouse-look.md).
