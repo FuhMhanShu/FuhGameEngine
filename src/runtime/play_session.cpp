@@ -305,6 +305,7 @@ struct PlaySession::State {
     fuhglgraphics::scene::Node* playerNode = nullptr;
     physics::CharacterState spawn;
     Vec3 direction{0, 0, -1};
+    std::map<std::string, std::shared_ptr<const project::ModelMesh>> markedModels; ///< asked for once; null = no marks
     std::uint64_t ticks = 0;
     double accumulator = 0;
     explicit State(std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> source)
@@ -336,6 +337,7 @@ void PlaySession::stop() {
 }
 
 void PlaySession::stopLevel() {
+    modelMarks_.clear(), anchoredEffects_.clear();
     effects_.clearRecipes(); // notify adapters before releasing level state
     if (state_) {
         // Bindings reference nodes and the registry: release in reverse order.
@@ -668,7 +670,7 @@ bool PlaySession::carryOut(const LogicRequests& requests, physics::CharacterStat
     (void)error;
     if (requests.levelLoad) {
         levelLoad_ = requests.levelLoad;
-        effects_.clear(); // release adapters even if subsequent tick work fails
+        effects_.clear(), modelMarks_.clear(), anchoredEffects_.clear(); // release adapters even if subsequent tick work fails
         state.logic.rememberLevel(state.levelId); // keepLevels: the level goes on from here on the next visit
     }
     for (const auto& servo : requests.servos) {
@@ -702,7 +704,7 @@ bool PlaySession::carryOut(const LogicRequests& requests, physics::CharacterStat
             }
             EffectHandle handle;
             std::string effectError;
-            effects_.start(effectReq.assetId, pos, handle, effectError);
+            if (effects_.start(effectReq.assetId, pos, handle, effectError)) anchoredEffects_.add(handle, effectReq.anchor);
         }
     }
     if (requests.teleport) {
@@ -773,7 +775,7 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
             if (!game_) return fail(error, "A native module cannot travel: the project has no game.json");
             if (!state.nativeModules.save(state.registry, true, gameState_.modules, error)) return false;
             levelLoad_ = LevelLoadRequest{travel->level, travel->at, travel->near};
-            effects_.clear();
+            effects_.clear(), modelMarks_.clear(), anchoredEffects_.clear();
             state.logic.rememberLevel(state.levelId);
             if (travel->fresh) gameState_.refresh(*game_);
         }
@@ -821,7 +823,29 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
     ++state.ticks;
     if (!streamChunks(error)) return false;
     // The host may wait several frames before loading the destination.
-    if (!levelLoad_) effects_.advance(seconds);
+    if (!levelLoad_) {
+        for (const auto& visual : state.moduleScene.visuals()) { // the same marks as in the Player
+            auto [known, fresh] = state.markedModels.try_emplace(visual.model);
+            if (fresh && state.manifest) {
+                std::string unused;
+                if (auto mesh = meshes_.find(state.projectRoot, *state.manifest, visual.model, unused); mesh && !mesh->marks.empty()) known->second = std::move(mesh);
+            }
+            if (const auto& mesh = known->second)
+                modelMarks_.show(visual.placement, {&mesh->marks, &mesh->sockets, mesh->frames.size()},
+                                 {visual.position, visual.yaw, visual.scale, visualFrame(visual, mesh->frames.size(), mesh->stride)});
+        }
+        for (const auto& prop : state.props) if (prop.animated && !prop.animated->marks.empty() && !state.logic.hidden(prop.placement))
+            modelMarks_.show(prop.placement, {&prop.animated->marks, &prop.animated->sockets, prop.animated->frames.size()},
+                             poseOf(prop.model, project::animationFrame(prop.animated->frames.size(), prop.animated->seconds, double(state.ticks) / 60.0)));
+        modelMarks_.finish(state.registry, &effects_, EffectPool::maxInstances - 4);
+        anchoredEffects_.update(effects_, [&](const std::string& id, Vec3& at) {
+            const auto found = state.anchors.find(id);
+            if (found == state.anchors.end()) return false;
+            at = found->second + state.objects.placementOffset(id);
+            return true;
+        });
+        effects_.advance(seconds);
+    }
     const bool worldContinues = !levelLoad_ && state.logic.outcome() == GameOutcome::Playing;
     LogicRequests asked;
     QuestTickLink link{&state.registry, &state.logic, &logicInput, &questActions_, &state.objects,
@@ -936,7 +960,7 @@ bool PlaySession::load(const SaveGame& saved, std::string& error) {
     state.accumulator = 0;
     if (!streamChunks(error)) return false;
     questHost_.resetFactObservations(); // restored timeline starts with fresh baselines
-    effects_.clear(); // transient presentation is not part of save files
+    effects_.clear(), modelMarks_.clear(), anchoredEffects_.clear(); // transient presentation is not part of save files
     return true;
 }
 

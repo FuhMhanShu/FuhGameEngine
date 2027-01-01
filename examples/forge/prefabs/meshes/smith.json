@@ -1,0 +1,24 @@
+{
+  "entities": [
+    {
+      "components": [
+        {
+          "fields": {},
+          "type": "scene.transform",
+          "version": 1
+        },
+        {
+          "fields": {
+            "mesh": "smith"
+          },
+          "type": "mesh.model",
+          "version": 1
+        }
+      ],
+      "id": "base",
+      "parent": null
+    }
+  ],
+  "formatVersion": 1,
+  "id": "mesh-smith"
+}

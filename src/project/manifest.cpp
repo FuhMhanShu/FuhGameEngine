@@ -125,6 +125,7 @@ bool isSoundPath(const std::string& path) {
 bool MeshSettings::valid() const noexcept {
     const auto in = [](double v, double lo, double hi) { return std::isfinite(v) && v >= lo && v <= hi; };
     return percent >= minPercent && percent <= 100 && in(scale, minScale, maxScale) && in(yaw, -360.0, 360.0) && in(stride, 0.0, maxStride) &&
+           (!marks || (marks->size() <= ModelMark::maxPerModel && std::all_of(marks->begin(), marks->end(), [](const auto& mark) { return mark.valid(); }))) &&
            animation.size() <= 256 && (animation.empty() || !file.empty()) &&
            in(tint[0], 0.0, maxTint) && in(tint[1], 0.0, maxTint) && in(tint[2], 0.0, maxTint);
 }
@@ -249,7 +250,11 @@ bool decodeManifest(const std::string& json, Manifest& output, std::string& erro
                 else if (field.first == "stride" && v.isNumber()) mesh.stride = v.number;
                 else if (field.first == "tint" && v.isArray() && v.size() == 3 && v[0].isNumber() && v[1].isNumber() && v[2].isNumber())
                     mesh.tint = {{v[0].number, v[1].number, v[2].number}};
-                else return fail(error, "Mesh settings take id, file, animation, percent, scale, yaw, stride and tint");
+                else if (field.first == "marks") {
+                    std::vector<ModelMark> marks;
+                    if (!decodeModelMarks(v, marks, error)) return false;
+                    mesh.marks = std::move(marks);
+                } else return fail(error, "Mesh settings take id, file, animation, percent, scale, yaw, stride, tint and marks");
             }
             candidate.meshes.push_back(std::move(mesh));
         }
@@ -347,6 +352,7 @@ bool encodeManifest(const Manifest& manifest, std::string& output, std::string& 
             value.obj["tint"] = arrayValue();
             for (double part : mesh.tint) value.obj["tint"].arr.push_back(numberValue(part));
         }
+        if (mesh.marks) value.obj["marks"] = encodeModelMarks(*mesh.marks);
         root.obj["meshes"].arr.push_back(std::move(value));
     }
     auto encoded = fuhglgraphics::io::writeJson(root) + "\n";

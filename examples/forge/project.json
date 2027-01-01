@@ -1,0 +1,51 @@
+{
+  "assets": [
+    {
+      "id": "marker",
+      "path": "prefabs/marker.json"
+    },
+    {
+      "id": "sparks",
+      "path": "effects/sparks.vfx.json"
+    },
+    {
+      "category": "props",
+      "id": "mesh-smith",
+      "path": "prefabs/meshes/smith.json",
+      "tags": [
+        "mesh"
+      ]
+    },
+    {
+      "category": "props",
+      "id": "mesh-anvil",
+      "path": "prefabs/meshes/anvil.json",
+      "tags": [
+        "mesh"
+      ]
+    }
+  ],
+  "engineVersion": "0.1.0",
+  "formatVersion": 2,
+  "meshes": [
+    {
+      "file": "assets/models/smith.gltf",
+      "id": "smith",
+      "marks": [
+        {
+          "at": 0.57999999999999996,
+          "effect": "sparks",
+          "socket": "hammer-head"
+        }
+      ]
+    },
+    {
+      "file": "assets/models/anvil.gltf",
+      "id": "anvil"
+    }
+  ],
+  "modules": [],
+  "name": "Schmiede",
+  "projectId": "forge",
+  "startLevel": "levels/forge.json"
+}

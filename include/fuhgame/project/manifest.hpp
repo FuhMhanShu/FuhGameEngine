@@ -1,5 +1,7 @@
 #pragma once
 
+#include <fuhgame/project/model_mark.hpp>
+
 #include <array>
 #include <filesystem>
 #include <optional>
@@ -50,7 +52,8 @@ struct MeshSettings {
     std::array<double, 3> tint{{1.0, 1.0, 1.0}}; ///< multiplies the colours, 0..maxTint
     std::string animation;  ///< clip of `file`: empty = the first, "none" = stand still
     double stride = 0.0;    ///< metres walked per cycle, 0 = automatic
-    bool unchanged() const { return stride == 0.0 && percent == 100 && scale == 1.0 && yaw == 0.0 && tint == std::array<double, 3>{{1.0, 1.0, 1.0}}; }
+    std::optional<std::vector<ModelMark>> marks; ///< instead of the marks of the module; absent = keep them
+    bool unchanged() const { return !marks && stride == 0.0 && percent == 100 && scale == 1.0 && yaw == 0.0 && tint == std::array<double, 3>{{1.0, 1.0, 1.0}}; }
     bool valid() const noexcept;
 };
 /// True for .glb and .gltf (any case).

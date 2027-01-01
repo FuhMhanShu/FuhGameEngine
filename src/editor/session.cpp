@@ -1403,6 +1403,12 @@ bool Session::meshCommand(const std::string& tool, const Json& args, Json& respo
         frameBounds(whole, low, high);
         result.obj["frames"] = numberValue(double(shown->frames.size()));
         if (shown->frames.size() > 1) result.obj["stride"] = numberValue(shown->stride);
+        if (!shown->marks.empty()) result.obj["marks"] = encodeModelMarks(shown->marks);
+        if (!shown->sockets.empty()) {
+            auto names = arrayValue();
+            for (const auto& socket : shown->sockets) names.arr.push_back(stringValue(socket.name));
+            result.obj["sockets"] = std::move(names);
+        }
         if (!entry.notes.animations.empty()) {
             auto names = arrayValue();
             for (const auto& name : entry.notes.animations) names.arr.push_back(stringValue(name));
@@ -1477,8 +1483,17 @@ bool Session::meshCommand(const std::string& tool, const Json& args, Json& respo
             else if (member.first == "stride" && v.isNumber()) settings.stride = v.number;
             else if (member.first == "animation" && v.isString() && knownAnimation(known->notes, v.str)) settings.animation = v.str;
             else if (member.first == "tint" && readVector(v, settings.tint)) continue;
+            else if (member.first == "marks" && v.isNull()) settings.marks.reset(); // those of the module again
+            else if (member.first == "marks") {
+                std::vector<ModelMark> marks;
+                if (!decodeModelMarks(v, marks, error)) return fail(error, "mesh_set: " + error);
+                for (const auto& mark : marks)
+                    if (!mark.effect.empty() && std::none_of(manifest_.assets.begin(), manifest_.assets.end(), [&](const auto& asset) { return asset.id == mark.effect && assetCategory(asset) == "effekte"; }))
+                        return fail(error, "mesh_set: unknown effect asset " + mark.effect);
+                settings.marks = std::move(marks);
+            }
             else return fail(error, "mesh_set takes percent (whole number 1..100), scale, yaw (degrees), stride (metres, 0 = automatic), "
-                                        "tint (three numbers) and animation (a name from mesh_list or none)");
+                                        "tint (three numbers), animation (a name from mesh_list or none) and marks (a list, null = those of the module)");
         }
         if (args.size() < 2) return fail(error, "mesh_set: nothing to change");
         if (!settings.valid()) return fail(error, "mesh_set: percent 1..100, scale 0.001..1000, yaw -360..360, stride 0..100, tint 0..4");

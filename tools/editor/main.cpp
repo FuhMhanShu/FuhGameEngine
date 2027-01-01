@@ -467,7 +467,7 @@ public:
         buildPage_ = 5; buildPhysicsTab(); buildColliderTab(); buildMaterialTab(); buildPhysicsDebugTab(); buildPhysicsCheckTab();
         buildPage_ = 4; buildLogicTab();
         buildPage_ = 7; buildEffectTab(); buildEffectCreateTab(); buildEffectStructureTab(); buildEffectTimelineTab(); buildEffectCurveTab(); buildEffectBurstTab(); buildEffectRibbonTab(); buildEffectReferenceTab();
-        buildPage_ = 8; buildMeshTab();
+        buildPage_ = 8; buildMeshTab(); buildMeshMarksTab();
         buildPage_ = 9; buildSoundTab();
         buildPage_ = 10; buildQuestTab(); buildQuestGraph(); buildConditionTab(); buildPredicateTab(); buildFactTab();
         showTab(0);
@@ -492,7 +492,7 @@ public:
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*nativeTab_, uiRoot);
-        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, soundTab_, questTab_, conditionTab_, predicateTab_, factTab_, help_, consolePanel_})
+        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, meshMarksTab_, soundTab_, questTab_, conditionTab_, predicateTab_, factTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -637,7 +637,7 @@ public:
         // Pages scroll below their reference height rather than squeezing rows together.
         toolBox_->minPageHeight = 460.f;
         uiRoot.layout();
-        for (auto* panel : {treePanel_, assetsPanel_, questRun_, viewPanel_, consolePanel_, objectTab_, nativeTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, questTab_, conditionTab_, predicateTab_, factTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, questRun_, viewPanel_, consolePanel_, objectTab_, nativeTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, meshMarksTab_, questTab_, conditionTab_, predicateTab_, factTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -1730,7 +1730,7 @@ private:
         physicsTab_->visible = index == 5;
         geoTab_->visible = index == 6;
         effectTab_->visible = index == 7;
-        meshTab_->visible = index == 8;
+        meshTab_->visible = index == 8; meshMarksTab_->visible = false;
         if (index == 8) refreshMeshTab();
         soundTab_->visible = index == 9;
         if (index == 9) refreshSoundTab();
@@ -2472,7 +2472,7 @@ private:
 
     // ---- Reiter "Meshes": the models of the game (native module) and imported ones ----
     static constexpr const char* meshFields_[6] = {"percent", "scale", "yaw", "red", "green", "blue"};
-    bool meshStageOpen() const { return meshTab_ && meshTab_->visible && !session_.play().running(); }
+    bool meshStageOpen() const { return meshTab_ && (meshTab_->visible || marksOpen()) && !session_.play().running(); }
     /// The 3D view shows an own stage instead of the level.
     bool stageOpen() const { return session_.effectPreview().open() || meshStageOpen(); }
     void buildMeshTab() {
@@ -2519,9 +2519,131 @@ private:
         button(g,{0,430,130,28},"Importieren",[this] { importMesh(meshFile_->text.get(), false); }).tooltip = "Holt die Datei als neues Modell ins Projekt";
         meshReplace_ = &button(g,{136,430,130,28},"Ersetzen",[this] { importMesh(meshFile_->text.get(), true); });
         meshReplace_->tooltip = "Das ausgewählte Modell sieht danach aus wie die Datei";
-        meshRemove_ = &button(g,{0,464,266,26},"Import entfernen",[this] { meshCall("mesh_remove"); });
+        meshMarksOpen_ = &button(g,{136,464,130,26},"Marker",[this] { showMeshMarks(true); });
+        meshMarksOpen_->tooltip = "Effekte und Klänge zu einem Moment der Animation, zum Beispiel Funken beim Schlag";
+        meshMarksOpen_->fontScale = 1.f;
+        meshRemove_ = &button(g,{0,464,130,26},"Entfernen",[this] { meshCall("mesh_remove"); });
         meshRemove_->tooltip = "Nimmt ein importiertes Modell wieder aus dem Projekt";
         for (auto* control : {meshPlace_, meshReset_, meshReplace_, meshRemove_}) control->fontScale = 1.f;
+    }
+    // VFX-D: marks on the time line of the chosen mesh. Every change is one mesh_set.
+    void buildMeshMarksTab() {
+        auto& g = tabPanel("MARKER DER ANIMATION"); meshMarksTab_ = &g; g.visible = false;
+        button(g,{0,0,130,26},"Zurück",[this] { showMeshMarks(false); });
+        markName_ = &addLabel(g,{136,5,130,18},"",1.f);
+        markList_ = &g.add<ui::ListBox>(); markList_->rect = {0,32,266,92}; markList_->itemHeight = 21; markList_->fontScale = 1.f;
+        markList_->selected.onChanged().connect([this] { if (!meshRefreshing_) showMark(); });
+        markAdd_ = &button(g,{0,130,130,26},"+ Marker",[this] { addMark(); });
+        markAdd_->tooltip = "Setzt einen Marker an die Stelle des Reglers";
+        markRemove_ = &button(g,{136,130,130,26},"- Marker",[this] {
+            auto marks = shownMarks(); const int row = markList_->selected.get();
+            if (row >= 0 && row < int(marks.size())) { marks.erase(marks.begin() + row); sendMarks(marks); }
+        });
+        addLabel(g,{0,167,86,18},"Moment",1.f);
+        markTime_ = &g.add<CommitSlider>(); markTime_->rect = {88,164,122,20}; markTime_->min = 0; markTime_->max = 98; markTime_->step = 2;
+        markTime_->tooltip = "Das Modell zeigt das Bild zu diesem Moment.";
+        markTimeValue_ = &addLabel(g,{214,167,52,18},"",1.f);
+        markTime_->value.onChanged().connect([this] { markTimeValue_->text = std::to_string(int(markTime_->value.get())) + " %"; });
+        markTime_->committed = [this] { changeMark([this](auto& mark) { mark.at = std::round(markTime_->value.get()) / 100.0; }); };
+        addLabel(g,{0,196,86,18},"Effekt",1.f);
+        markEffect_ = &g.add<editor_style::ComboBox>(); markEffect_->rect = {88,192,178,26}; markEffect_->fontScale = 1.f;
+        markEffect_->selected.onChanged().connect([this] { if (!meshRefreshing_) changeMark([this](auto& mark) { const int row = markEffect_->selected.get(); mark.effect = row > 0 ? markEffect_->items[std::size_t(row)] : std::string{}; }); });
+        addLabel(g,{0,226,86,18},"Körperteil",1.f);
+        markSocket_ = &g.add<editor_style::ComboBox>(); markSocket_->rect = {88,222,178,26}; markSocket_->fontScale = 1.f; markSocket_->maxVisibleItems = 10;
+        markSocket_->selected.onChanged().connect([this] { if (!meshRefreshing_) changeMark([this](auto& mark) { const int row = markSocket_->selected.get(); mark.socket = row > 0 ? markSocket_->items[std::size_t(row)] : std::string{}; }); });
+        const char* ways[3] = {"Rechts", "Höhe", "Vorn"};
+        for (std::size_t i = 0; i < 3; ++i) {
+            const float y = 254.f + float(i) * 25.f;
+            addLabel(g,{0,y+3,86,18},ways[i],1.f);
+            auto& slider = g.add<CommitSlider>(); markOffset_[i] = &slider;
+            slider.rect = {88,y,122,20}; slider.min = -200; slider.max = 200; slider.step = 5;
+            markOffsetValue_[i] = &addLabel(g,{214,y+3,52,18},"",1.f);
+            slider.value.onChanged().connect([this, i] { markOffsetValue_[i]->text = std::to_string(int(markOffset_[i]->value.get())) + " cm"; });
+            slider.committed = [this, i] { changeMark([this, i](auto& mark) { mark.offset[i] = (i == 2 ? -1.0 : 1.0) * std::round(markOffset_[i]->value.get()) / 100.0; }); };
+        }
+        markFollow_ = &g.add<ui::Checkbox>(); markFollow_->rect = {0,332,266,24}; markFollow_->label = "Effekt bleibt am Körperteil";
+        markFollow_->checked.onChanged().connect([this] { if (!meshRefreshing_) changeMark([this](auto& mark) { mark.follow = markFollow_->checked.get(); }); });
+        addLabel(g,{0,365,86,18},"Klang",1.f);
+        markSound_ = &g.add<ui::LineEdit>(); markSound_->rect = {88,361,112,26}; markSound_->maxLength = 128; markSound_->fontScale = 1.f;
+        markSound_->placeholder = "Name"; markSound_->tooltip = "Name eines Klangs aus dem Reiter Klänge";
+        markSoundSet_ = &button(g,{204,361,62,26},"Setzen",[this] { changeMark([this](auto& mark) { mark.sound = markSound_->text.get(); }); });
+        markOriginal_ = &button(g,{0,395,266,26},"Marker des Spiels nehmen",[this] {
+            auto args = objectJson(); args.obj["id"] = stringJson(selectedMesh()); args.obj["marks"] = Json{}; invoke("mesh_set", args);
+        });
+        addLabel(g,{0,430,266,18},"Der Würfel zeigt die Stelle.",1.f);
+        addLabel(g,{0,448,266,18},"Den Effekt selbst siehst du beim Spielen.",1.f);
+    }
+    void showMeshMarks(bool on) { meshTab_->visible = !on; meshMarksTab_->visible = on; if (on) refreshMarks(); }
+    bool marksOpen() const { return meshMarksTab_ && meshMarksTab_->visible; }
+    /// The marks in use: the stored ones, else those of the game module.
+    std::vector<fuhgame::project::ModelMark> shownMarks() const {
+        const int row = meshList_->selected.get();
+        if (row < 0 || row >= int(meshEntries_.size())) return {};
+        const auto& entry = meshEntries_[std::size_t(row)];
+        return entry.settings.marks ? *entry.settings.marks : entry.source ? entry.source->marks : std::vector<fuhgame::project::ModelMark>{};
+    }
+    void sendMarks(const std::vector<fuhgame::project::ModelMark>& marks) {
+        auto args = objectJson(); args.obj["id"] = stringJson(selectedMesh()); args.obj["marks"] = fuhgame::project::encodeModelMarks(marks);
+        invoke("mesh_set", args);
+    }
+    void addMark() {
+        auto marks = shownMarks();
+        fuhgame::project::ModelMark mark;
+        mark.at = std::round(markTime_->value.get()) / 100.0;
+        if (markEffect_->items.size() < 2) { say("Lege zuerst im Reiter Effekte einen Effekt an."); return; }
+        mark.effect = markEffect_->items[std::size_t(std::max(1, markEffect_->selected.get()))];
+        markWanted_ = mark.at;
+        marks.push_back(mark);
+        sendMarks(marks);
+    }
+    template<class Change> void changeMark(Change&& change) {
+        auto marks = shownMarks(); const int row = markList_->selected.get();
+        if (row < 0 || row >= int(marks.size())) return;
+        auto next = marks[std::size_t(row)];
+        change(next);
+        if (next == marks[std::size_t(row)]) return;
+        if (next.effect.empty() && next.sound.empty()) { say("Ein Marker braucht einen Effekt oder einen Klang."); showMark(); return; }
+        markWanted_ = next.at;
+        marks[std::size_t(row)] = next;
+        sendMarks(marks);
+    }
+    void refreshMarks() {
+        if (!marksOpen()) return;
+        const int row = meshList_->selected.get();
+        const auto* entry = row >= 0 && row < int(meshEntries_.size()) ? &meshEntries_[std::size_t(row)] : nullptr;
+        meshRefreshing_ = true;
+        markName_->text = entry ? entry->settings.id : std::string("kein Modell");
+        markEffect_->items = {"kein Effekt"}; markSocket_->items = {"Füße"};
+        for (const auto& asset : session_.manifest().assets) if (fuhgame::project::assetCategory(asset) == "effekte") markEffect_->items.push_back(asset.id);
+        if (entry && entry->source) for (const auto& socket : entry->source->sockets) markSocket_->items.push_back(socket.name);
+        const auto marks = shownMarks();
+        int chosen = marks.empty() ? -1 : std::min(std::max(0, markList_->selected.get()), int(marks.size()) - 1);
+        markList_->items.clear();
+        for (std::size_t i = 0; i < marks.size(); ++i) {
+            const auto& mark = marks[i];
+            markList_->items.push_back(std::to_string(int(std::round(mark.at * 100))) + " %: " + (mark.effect.empty() ? mark.sound : mark.effect) + (mark.socket.empty() ? "" : " an " + mark.socket));
+            if (markWanted_ && std::abs(mark.at - *markWanted_) < 1e-6) chosen = int(i);
+        }
+        markWanted_.reset();
+        markList_->selected = chosen;
+        markOriginal_->enabled = entry && entry->settings.marks.has_value();
+        markAdd_->enabled = entry && entry->source && marks.size() < fuhgame::project::ModelMark::maxPerModel;
+        meshRefreshing_ = false;
+        showMark();
+    }
+    void showMark() {
+        const auto marks = shownMarks(); const int row = markList_->selected.get();
+        const bool there = row >= 0 && row < int(marks.size());
+        const auto mark = there ? marks[std::size_t(row)] : fuhgame::project::ModelMark{};
+        meshRefreshing_ = true;
+        const auto choose = [](ui::ComboBox* box, const std::string& name) { box->selected = 0; for (std::size_t i = 1; i < box->items.size(); ++i) if (box->items[i] == name) box->selected = int(i); };
+        if (there) markTime_->setValue(float(mark.at * 100));
+        markTimeValue_->text = std::to_string(int(markTime_->value.get())) + " %";
+        choose(markEffect_, mark.effect); choose(markSocket_, mark.socket);
+        for (std::size_t i = 0; i < 3; ++i) { markOffset_[i]->enabled = there; markOffset_[i]->setValue(float(mark.offset[i] * (i == 2 ? -100 : 100))); markOffsetValue_[i]->text = std::to_string(int(markOffset_[i]->value.get())) + " cm"; }
+        markFollow_->checked = mark.follow; markFollow_->enabled = markSocket_->enabled = markSound_->enabled = markSoundSet_->enabled = markRemove_->enabled = there;
+        markSound_->text = mark.sound;
+        meshRefreshing_ = false;
     }
     void strideText() {
         const int cm = int(std::round(meshStride_->value.get()));
@@ -2616,6 +2738,7 @@ private:
         meshPlace_->enabled = usable; meshReset_->enabled = meshReplace_->enabled = entry != nullptr;
         meshRemove_->enabled = entry && !entry->fromModule;
         uploadMesh(false);
+        refreshMarks();
         if (!entry) meshInfo_->text = "Noch keine Modelle. Importiere eines!";
         else if (!usable) meshInfo_->text = "Problem: " + entry->problem;
         meshInfo_->tooltip = meshInfo_->text.get();
@@ -2684,7 +2807,17 @@ private:
             const int row = meshList_->selected.get();
             const auto* source = row >= 0 && row < int(meshEntries_.size()) ? meshEntries_[std::size_t(row)].source.get() : nullptr;
             const auto index = fuhgame::project::animationFrame(meshFrames_.size(), source && source->seconds > 0.f ? source->seconds : 1.f, meshTime_);
-            draws.push_back({&meshFrames_[index],nullptr,math::Mat4{}});
+            const auto shown = marksOpen() ? std::min(meshFrames_.size() - 1, std::size_t(markTime_->value.get() / 100.f * float(meshFrames_.size()) + 1e-4f)) : index;
+            draws.push_back({&meshFrames_[shown],nullptr,math::Mat4{}});
+            const auto marks = marksOpen() ? shownMarks() : std::vector<fuhgame::project::ModelMark>{};
+            if (const int mark = markList_->selected.get(); mark >= 0 && mark < int(marks.size()) && source) {
+                fuhgame::project::ModelMesh places; // the sockets at the size and turn the mesh is shown with
+                places.sockets = source->sockets;
+                fuhgame::project::applyMeshSettings(meshEntries_[std::size_t(row)].settings, places);
+                const auto& o = marks[std::size_t(mark)].offset;
+                const auto at = fuhgame::runtime::socketPoint(places.sockets, marks[std::size_t(mark)].socket, {{}, 0.f, {1.f,1.f,1.f}, shown}, {float(o[0]), float(o[1]), float(o[2])});
+                draws.push_back({&spawnMarker_,nullptr,math::translate(at) * math::scale(math::Vec3{0.12f,0.12f,0.12f})});
+            }
         }
         renderer_.clearLights();
         renderer_.setAmbient({0.38f,0.38f,0.38f}); // together about 1, so colours look as they are
@@ -2700,6 +2833,17 @@ private:
     std::array<CommitSlider*, 6> meshSliders_{};
     std::array<ui::Label*, 6> meshValues_{};
     ui::Button* meshClip_ = nullptr;
+    ui::Panel* meshMarksTab_ = nullptr;
+    ui::Label *markName_ = nullptr, *markTimeValue_ = nullptr;
+    ui::ListBox* markList_ = nullptr;
+    ui::Button *meshMarksOpen_ = nullptr, *markAdd_ = nullptr, *markRemove_ = nullptr, *markSoundSet_ = nullptr, *markOriginal_ = nullptr;
+    CommitSlider* markTime_ = nullptr;
+    std::array<CommitSlider*, 3> markOffset_{};
+    std::array<ui::Label*, 3> markOffsetValue_{};
+    ui::ComboBox *markEffect_ = nullptr, *markSocket_ = nullptr;
+    ui::Checkbox* markFollow_ = nullptr;
+    ui::LineEdit* markSound_ = nullptr;
+    std::optional<double> markWanted_; ///< choose the mark at this moment after a change
     CommitSlider* meshStride_ = nullptr;
     ui::Label *meshStrideLabel_ = nullptr, *meshStrideValue_ = nullptr;
     ui::Button *meshPlace_ = nullptr, *meshReset_ = nullptr, *meshReplace_ = nullptr, *meshRemove_ = nullptr;
@@ -7154,7 +7298,7 @@ private:
         refreshPhysics();
         refreshNative();
         refreshDetail();
-        if (meshTab_->visible) refreshMeshTab();
+        if (meshTab_->visible || marksOpen()) refreshMeshTab();
         if (soundTab_->visible) refreshSoundTab();
         if (predicateTab_->visible || factTab_->visible) returnToCondition();
         if (questTab_->visible || conditionTab_->visible || questPanel_.visible()) refreshQuestTab();
