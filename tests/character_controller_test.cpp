@@ -1,6 +1,7 @@
 #include <fuhgame/core/fixed_step_clock.hpp>
 #include <fuhgame/physics/character_controller.hpp>
 #include <fuhgame/physics/static_world_bridge.hpp>
+#include <fuhgame/runtime/play_objects.hpp>
 #include <fuhgame/gameplay/third_person_camera.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
 
@@ -121,6 +122,54 @@ void sprintMovement() {
     CHECK(base.spawn(nativeSource, 0, 0, body) && base.alignNative(nativeSource, *solver, body));
     for (int tick = 0; tick < 60; ++tick) CHECK(sprinting.stepNative(nativeSource, *solver, body, {1,0}, false, dt));
     CHECK(body.feet.x > 1.5f && body.feet.x < 1.67f && body.grounded);
+}
+
+void crouchClearance() {
+    auto ground = terrain();
+    CollisionWorld world(ground);
+    CHECK(world.addBox({{{1,1.3f,-1},{3,2.1f,1}}}));
+    const CharacterController standing;
+    const auto crouched = standing.forCrouch(true);
+    CHECK(std::abs(crouched.settings().height - 1.17f) < .001f);
+    CHECK(std::abs(crouched.settings().walkSpeed - 2.75f) < .001f);
+    CHECK(crouched.settings().radius == standing.settings().radius &&
+          standing.settings().height == 1.8f);
+    CharacterSettings wide;
+    wide.height = 1.6f; wide.radius = .65f;
+    const auto wideCrouched = CharacterController(wide).forCrouch(true);
+    CHECK(wideCrouched.settings().height == 2.f * wide.radius);
+    CHECK(wideCrouched.capsuleAt({}).valid());
+    CharacterState body;
+    CHECK(standing.spawn(world, 0, 0, body));
+    for (int tick = 0; tick < 60; ++tick) CHECK(standing.step(world, body, {1,0}, false, dt));
+    CHECK(body.feet.x < .66f); // standing blocked by the low passage
+    CHECK(standing.spawn(world, 0, 0, body));
+    for (int tick = 0; tick < 60; ++tick) CHECK(crouched.step(world, body, {1,0}, false, dt));
+    CHECK(body.feet.x > 2.7f && body.feet.x < 2.8f && body.feet.y == 0.f);
+    CHECK(crouched.stands(world, body) && !standing.stands(world, body));
+    for (int tick = 0; tick < 30; ++tick) CHECK(crouched.step(world, body, {1,0}, false, dt));
+    CHECK(body.feet.x > 4.f && standing.stands(world, body));
+
+    // The runtime uses the native solver when available; the same path also
+    // exercises the fallback in lightweight builds. First create the standing
+    // proxy, then crouch below the ceiling, then grow it after leaving.
+    fuhgame::runtime::PlayObjects objects;
+    std::string error;
+    CHECK(objects.build({}, world, error));
+    CHECK(standing.spawn(world, 0, 0, body) && objects.alignPlayer(world, standing, body));
+    CHECK(objects.tickPlayer(world, standing, body, {}, false, dt, 1));
+    CHECK(objects.canOccupyPlayer(world, crouched, body));
+    for (int tick = 0; tick < 60; ++tick)
+        CHECK(objects.tickPlayer(world, crouched, body, {1,0}, false, dt, 2 + tick));
+    CHECK(body.feet.x > 2.7f && body.feet.x < 2.8f && std::abs(body.feet.y) < .03f);
+    const auto feet = body.feet;
+    CHECK(objects.canOccupyPlayer(world, crouched, body));
+    CHECK(!objects.canOccupyPlayer(world, standing, body));
+    CHECK(body.feet == feet);
+    for (int tick = 0; tick < 30; ++tick)
+        CHECK(objects.tickPlayer(world, crouched, body, {1,0}, false, dt, 62 + tick));
+    CHECK(body.feet.x > 4.f && objects.canOccupyPlayer(world, standing, body));
+    CHECK(objects.tickPlayer(world, standing, body, {}, false, dt, 92));
 }
 
 void stairsAndCeiling() {
@@ -398,6 +447,7 @@ int main() {
     samplesAndRays();
     walkJumpAndWalls();
     sprintMovement();
+    crouchClearance();
     stairsAndCeiling();
     nativeCapsuleCourse();
     movingSupports();
