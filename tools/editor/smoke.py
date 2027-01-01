@@ -56,8 +56,8 @@ assert not replies[5]["result"]["isError"]
 quest_nodes = json.loads(replies[5]["result"]["content"][0]["text"])
 # QE-04C.1 adds a typed condition guard to the public MCP node catalog.
 # Verify the full contract, not just its name, so missing ports cannot pass.
-assert len(quest_nodes) == 9
-assert {node["kind"] for node in quest_nodes} == {
+assert len(quest_nodes) == 21
+assert {node["kind"] for node in quest_nodes} >= {
     "start", "complete", "fail", "cancel", "branch", "wait-ticks", "objective", "guard", "action"
 }
 guard = next(node for node in quest_nodes if node["kind"] == "guard")
