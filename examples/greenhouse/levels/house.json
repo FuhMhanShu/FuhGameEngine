@@ -1,0 +1,16 @@
+{
+  "formatVersion": 2,
+  "id": "house",
+  "mode": "authored",
+  "authored": [
+    {
+      "id": "spawn",
+      "prefabAsset": "marker",
+      "variantAsset": null,
+      "transform": { "translation": [0, 0, 0], "rotation-degrees": [0, 0, 0], "scale": [1, 1, 1] }
+    }
+  ],
+  "generator": null,
+  "overrides": [],
+  "world": null
+}

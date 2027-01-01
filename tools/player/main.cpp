@@ -1520,7 +1520,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     (key == fuhgl::Key::Enter && answerQuest(runtime::questAnswer(*offer, 0)))) return;
             }
             if (journalOpen && key == fuhgl::Key::Escape) { journalOpen = false; return; }
-            if (key == fuhgl::Key::J && !run.quests.runtime().journal().empty()) { journalOpen = !journalOpen; return; }
+            if (key == fuhgl::Key::J && !nativeModules.hud() && !run.quests.runtime().journal().empty()) { journalOpen = !journalOpen; return; }
         }
         camera.onKey(key, action);
         if (action == fuhgl::Action::Press && nativeModules.active() && int(key) >= int(fuhgl::Key::A) && int(key) <= int(fuhgl::Key::Z)) {

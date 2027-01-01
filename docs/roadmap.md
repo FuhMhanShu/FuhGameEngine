@@ -496,6 +496,10 @@ Offen daraus: Referenzspiel (QE-16), Browser, Pi-5-Messung.
 [Tutorial 50](tutorials/50-quest-graph.md). Offen aus QE-12: Baukasten für globale Regeln, Vorlagen-Sammlung, Übersicht der
 Abhängigkeiten zwischen Quests.
 
+**QE-15 – Quests im SDK (01.01.2027):** `examples/greenhouse` mit dem Modul `examples/package_consumer/greenhouse.cpp`, gebaut nur gegen
+das installierte Paket: eigenes Ereignis, Entscheidung, Wert, Aktion und Ziel; Spielstand und Wiederholung mit gleicher Prüfsumme
+auf allen CI-Plattformen. [Tutorial 51](tutorials/51-quest-modul.md). Offen: Browser (W2–W4).
+
 **Definition of Done für jeden PR:** dokumentierte API und aussagekräftige
 Bezeichner, Konzept/Nachweis in `docs/traceability.md` und bei neuen APIs
 `concepts/spiel-schnittstellen.md`, Unit-/Integrationstests, vorhandener

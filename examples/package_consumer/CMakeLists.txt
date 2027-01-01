@@ -20,6 +20,12 @@ add_executable(quest_runtime_consumer quest_runtime.cpp)
 target_link_libraries(quest_runtime_consumer PRIVATE FuhGameEngine::fuhgameengine)
 add_test(NAME installed_quest_runtime COMMAND quest_runtime_consumer)
 
+# A game of another kind: its module brings its own event, decision, fact,
+# action and objective for the quest in examples/greenhouse.
+add_executable(greenhouse_consumer greenhouse.cpp)
+target_link_libraries(greenhouse_consumer PRIVATE FuhGameEngine::fuhgameengine)
+add_test(NAME installed_greenhouse COMMAND greenhouse_consumer "${CMAKE_CURRENT_LIST_DIR}/../greenhouse")
+
 # The optional graphical SDK is exported like the core engine library.
 if(TARGET FuhGameEngine::fuhgame_hosts)
     add_executable(desktop_module_consumer desktop_module.cpp)

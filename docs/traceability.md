@@ -728,3 +728,11 @@ Patentrecherche oder kommerzielle Freigabe.
   Byte-Vergleich des ganzen Projekts.
 - Offen: globale Regeln, Vorlagen, Abhängigkeitsübersicht (QE-12), Browser.
 - Schutzrechte: nicht prüfpflichtig, Begründung im [Konzept](concepts/quest-editor.md#herkunft-und-schutzrechte).
+
+### QE-15 – Quests im SDK
+
+- CTest `runtime_greenhouse` (Engine-Build) und `installed_greenhouse` (gegen das installierte Paket): Spiel ohne Figur, Gespräch und
+  Bildschirm. Fehlendes Modul wird beim Start und beim Laden der Quest benannt; Spielstand als Text gespeichert, geladen und bis zum
+  selben Endzustand weitergespielt; feste Prüfsumme der Questspur.
+- Keine Änderung an der Engine nötig. Offen: Browser.
+- Schutzrechte: nicht prüfpflichtig, reines Beispiel mit vorhandenen Schnittstellen; keine fremden Inhalte.

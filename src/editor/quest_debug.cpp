@@ -163,6 +163,19 @@ bool Session::questDebug(const std::string& tool, const Json& args, Json& respon
     for (const auto& [name, value] : sim.facts()) facts.obj[name] = stringValue(value);
     for (const auto& action : sim.actions()) actions.arr.push_back(object({{"tick", decimal(action.tick)}, {"action", stringValue(action.text)}, {"outcome", stringValue(action.outcome)}}));
     for (const auto& node : sim.breakpoints()) breaks.arr.push_back(stringValue(node));
+    auto events = arrayValue(); // ready to post: what the waiting nodes would accept
+    for (const auto& [id, instance] : sim.run().instances()) {
+        const auto wait = [&](const runtime::QuestToken& token) {
+            if (const auto event = sim.expected(id, token.activeNode)) {
+                auto payload = objectValue();
+                payload.obj = event->payload;
+                events.arr.push_back(object({{"quest", stringValue(instance.graphId)}, {"node", stringValue(token.activeNode)}, {"event", stringValue(event->id)}, {"payload", std::move(payload)}}));
+            }
+        };
+        wait(instance);
+        for (const auto& branch : instance.branches) wait(branch.second);
+    }
+    response.obj["events"] = std::move(events);
     response.obj["facts"] = std::move(facts);
     response.obj["actions"] = std::move(actions);
     response.obj["breakpoints"] = std::move(breaks);

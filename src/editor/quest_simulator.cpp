@@ -44,7 +44,11 @@ bool QuestSimulator::configure(const QuestCatalog& catalog, const QuestNodeRegis
     runtime::QuestRuntime run;
     if (!run.configure(catalog, error, std::move(assets), registry, predicates, &actions, strategies)) return false;
     run_ = std::move(run);
+    events_.clear();
+    for (const auto& [id, schema] : registry.eventSchemas().descriptors()) events_.emplace(id, schema);
+    for (const auto& [id, graph] : catalog) for (const auto& own : graph.events) events_.emplace(own.id, own);
     initial_.clear();
+    given_.clear();
     types_.clear();
     limits_.clear();
     for (const auto& item : game.items) {
@@ -55,6 +59,22 @@ bool QuestSimulator::configure(const QuestCatalog& catalog, const QuestNodeRegis
     for (const auto& variable : game.logic.variables) {
         initial_[gameFact("variable", variable.id)] = numberValue(variable.initial);
         types_[gameFact("variable", variable.id)] = QuestValueKind::Number;
+    }
+    // Values of game modules have no table here: the comparisons say what they are.
+    const std::function<void(const Json&)> learn = [&](const Json& part) {
+        if (part.isObject() && part.at("kind").str == "compare") for (const auto* side : {"left", "right"}) {
+            FactAddress address;
+            const auto& type = part.at("type").str;
+            if (decodeFactAddress(part.at(side).at("fact"), address) && !types_.count(address))
+                types_[address] = type == "integer" ? QuestValueKind::Integer : type == "number" ? QuestValueKind::Number : type == "boolean" ? QuestValueKind::Boolean :
+                                  type == "asset-id" ? QuestValueKind::AssetId : QuestValueKind::String;
+        }
+        for (const auto& entry : part.arr) learn(entry);
+        for (const auto& entry : part.obj) learn(entry.second);
+    };
+    for (const auto& [id, graph] : catalog) {
+        for (const auto& node : graph.nodes) { if (node.condition) learn(*node.condition); if (node.config) learn(*node.config); }
+        for (const auto& trigger : graph.triggers) learn(trigger);
     }
     for (const auto& definition : definitions) {
         types_[definition.address] = narrativeFactKind(definition.address).value_or(QuestValueKind::String);
@@ -81,7 +101,7 @@ void QuestSimulator::reset() {
 /// state; everything else is only recorded.
 runtime::ActionResult QuestSimulator::act(const std::string& id, const ActionArguments& arguments) {
     const auto wish = outcomes_.find(id);
-    auto outcome = wish == outcomes_.end() ? ActionOutcome::Applied : wish->second;
+    auto outcome = forced_ ? *forced_ : wish == outcomes_.end() ? ActionOutcome::Applied : wish->second;
     if (outcome == ActionOutcome::Applied) {
         const auto text = [&](const char* name) { const auto found = arguments.find(name); return found == arguments.end() ? std::string{} : found->second.str; };
         const auto value = arguments.find("value");
@@ -175,7 +195,7 @@ bool QuestSimulator::setFact(const FactAddress& address, const Json& value, std:
     const auto kind = known != types_.end() ? known->second : value.isBool() ? QuestValueKind::Boolean : value.isNumber() ? QuestValueKind::Number : QuestValueKind::String;
     if (!value.isNull() && !validQuestValue(value, kind)) return fail(error, "The value does not fit this fact");
     types_[address] = kind;
-    facts_[address] = value;
+    facts_[address] = given_[address] = value;
     error.clear();
     return true;
 }
@@ -203,6 +223,28 @@ std::map<std::string, std::string> QuestSimulator::facts() const {
     return out;
 }
 
+std::optional<runtime::QuestEvent> QuestSimulator::expected(std::uint64_t id, const std::string& name) const {
+    const auto* instance = run_.find(id);
+    const auto graph = instance ? run_.catalog().find(instance->graphId) : run_.catalog().end();
+    if (graph == run_.catalog().end()) return std::nullopt;
+    for (const auto& node : graph->second.nodes) if (node.id == name && node.kind == "wait-event") {
+        QuestWaitEvent wait;
+        std::string ignored;
+        if (!node.config || !parseQuestConfig(*node.config, wait, ignored)) return std::nullopt;
+        const auto schema = events_.find(wait.event.id);
+        if (schema == events_.end()) return std::nullopt;
+        runtime::QuestEvent event{wait.event.id, wait.event.version, {}};
+        for (const auto& [field, kind] : schema->second.fields)
+            event.payload[field] = kind == QuestValueKind::Boolean ? truth(false) : kind == QuestValueKind::Integer || kind == QuestValueKind::Number ? numberValue(1) : stringValue("x");
+        for (const auto& [field, source] : wait.where) {
+            const auto& values = source.origin == QuestValueOrigin::Local ? instance->locals : instance->parameters;
+            if (source.origin == QuestValueOrigin::Literal) event.payload[field] = source.literal;
+            else if (const auto value = values.find(source.name); value != values.end()) event.payload[field] = value->second;
+        }
+        return event;
+    }
+    return std::nullopt;
+}
 QuestSimulator::Exploration QuestSimulator::explore(const std::string& quest, const runtime::QuestBindings& bindings, std::string& error) {
     Exploration result;
     const auto graph = run_.catalog().find(quest);
@@ -211,13 +253,18 @@ QuestSimulator::Exploration QuestSimulator::explore(const std::string& quest, co
     const auto keptActions = actions_;
     const auto keptHistory = history_;
     const auto keptBreaks = std::exchange(breakpoints_, {});
-    reset();
     std::uint64_t id = 0;
     std::set<std::string> visited;
     std::size_t budget = 4096; // stops over all paths
     std::set<std::string> seen; // a state met before brings nothing new
     const auto look = [&] { for (const auto& entry : run_.trace()) if (entry.instance == id) visited.insert(entry.node); run_.clearTrace(); };
-    if (run_.start(quest, bindings, id, error)) {
+    for (const auto outcome : {runtime::ActionOutcome::Applied, runtime::ActionOutcome::Rejected, runtime::ActionOutcome::Indeterminate}) {
+        reset();
+        seen.clear();
+        for (const auto& [address, value] : given_) facts_[address] = value;
+        forced_ = outcome;
+        const bool listed = outcome == runtime::ActionOutcome::Applied;
+        if (!run_.start(quest, bindings, id, error)) break;
         std::function<void(Path)> follow = [&](Path path) {
             // Run on until something from outside is needed.
             for (int quiet = 0; quiet < maxTicks; ++quiet) {
@@ -241,26 +288,8 @@ QuestSimulator::Exploration QuestSimulator::explore(const std::string& quest, co
                     if (node->kind == "objective") for (const bool good : {true, false})
                         tries.push_back({name + (good ? ": success" : ": failure"), [this, name, good] { std::string e; return objective(name, good, e); }});
                     if (node->kind == "wait-event") {
-                        QuestWaitEvent wait;
-                        std::string e;
-                        parseQuestConfig(*node->config, wait, e);
-                        const auto* own = &graph->second;
-                        tries.push_back({name + ": " + wait.event.id, [this, wait, own, number = id] {
-                            runtime::QuestEvent event{wait.event.id, wait.event.version, {}};
-                            QuestNodeRegistry engine;
-                            const auto* schema = engine.eventSchemas().find(wait.event.id);
-                            for (const auto& mine : own->events) if (mine.id == wait.event.id) schema = &mine;
-                            if (!schema) return false;
-                            for (const auto& [field, kind] : schema->fields)
-                                event.payload[field] = kind == QuestValueKind::Boolean ? truth(false) : kind == QuestValueKind::Integer || kind == QuestValueKind::Number ? numberValue(1) : stringValue("x");
-                            const auto* instance = run_.find(number);
-                            for (const auto& [field, source] : wait.where) {
-                                const auto& values = source.origin == QuestValueOrigin::Local ? instance->locals : instance->parameters;
-                                event.payload[field] = source.origin == QuestValueOrigin::Literal ? source.literal : values.at(source.name);
-                            }
-                            std::string why;
-                            return run_.post(std::move(event), why);
-                        }});
+                        const auto event = expected(id, name);
+                        tries.push_back({name + ": " + node->config->at("event").at("id").str, [this, event] { std::string why; return event && run_.post(*event, why); }});
                     }
                     for (const auto& offer : run_.offers()) if (offer.instance == id && offer.node == name && offer.activation == token.activation) {
                         if (offer.options.empty()) tries.push_back({"", [this, offer] { std::string e; return run_.decide({offer.instance, offer.node, offer.activation, {}}, e); }});
@@ -296,19 +325,20 @@ QuestSimulator::Exploration QuestSimulator::explore(const std::string& quest, co
                         const auto place = [&] { std::string at; const auto* now = run_.find(id); if (!now) return at; at = now->activeNode + std::to_string(int(now->status)); for (const auto& branch : now->branches) at += "," + branch.second.activeNode; return at; };
                         const auto from = place();
                         for (int wait = 0; wait < maxTicks && !moved; ++wait) { if (!tick(problem2)) break; look(); moved = place() != from; }
-                        if (!moved) { next.end = "waits for ever"; result.paths.push_back(next); continue; }
-                    } else if (!attempt.apply()) continue;
+                        if (!moved) { next.end = "waits for ever"; if (listed) result.paths.push_back(next); continue; }
+                    } else if (!attempt.apply()) { next.end = "cannot go on here"; if (listed) result.paths.push_back(next); continue; }
                     follow(next);
                 }
                 return;
             }
             if (path.end.empty()) path.end = "takes too long", result.complete = false;
-            result.paths.push_back(std::move(path));
+            if (listed) result.paths.push_back(std::move(path));
         };
         follow({});
-        for (const auto& node : graph->second.nodes) if (!visited.count(node.id)) result.unvisited.push_back(node.id);
         error.clear();
     }
+    forced_.reset();
+    if (!visited.empty()) for (const auto& node : graph->second.nodes) if (!visited.count(node.id)) result.unvisited.push_back(node.id);
     std::string ignored;
     run_.restore(before.run, ignored);
     facts_ = before.facts;
