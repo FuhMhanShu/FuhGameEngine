@@ -517,6 +517,15 @@ bool PlayObjects::alignPlayer(physics::CollisionWorld& world, const physics::Cha
     return solver && controller.alignNative(world, *solver, character);
 }
 
+bool PlayObjects::canOccupyPlayer(physics::CollisionWorld& world, const physics::CharacterController& desired,
+                                  const physics::CharacterState& character) {
+    if (!bodies_.usingBullet())
+        return world.chunksReady(character.feet.x, character.feet.z, desired.settings().radius) &&
+               desired.stands(world, character);
+    auto* solver = bodies_.queryWorld(world);
+    return solver && desired.canOccupyNative(world, *solver, character);
+}
+
 bool PlayObjects::movePlayer(physics::CollisionWorld& world, const physics::CharacterController& controller,
                              physics::CharacterState& character, Vec2 movement, bool jump, float seconds) {
     if (!bodies_.usingBullet()) return controller.step(world, character, movement, jump, seconds);

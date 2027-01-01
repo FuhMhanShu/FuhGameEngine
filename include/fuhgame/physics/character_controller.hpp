@@ -15,6 +15,8 @@ struct CharacterSettings {
     float maxSlopeDegrees = 45.f;
     LayerMask collisionMask = allLayers;
     float sprintMultiplier = 1.5f; ///< fixed-tick horizontal speed factor, finite in [1, 3]
+    float crouchHeightFactor = .65f; ///< fraction of standing height, clamped to capsule diameter
+    float crouchSpeedFactor = .55f; ///< fraction of walking speed, finite in [.1, 1]
 };
 
 struct CharacterState {
@@ -33,6 +35,8 @@ public:
     const CharacterSettings& settings() const noexcept { return settings_; }
     /// A tick-local copy with changed horizontal speed only. Always derive from the base controller.
     CharacterController forSprint(bool sprint) const noexcept;
+    /// A tick-local lower and slower copy. Always derive from the standing base controller.
+    CharacterController forCrouch(bool crouch) const noexcept;
     /// Place on terrain (reject invalid/occupied positions). No arbitrary
     /// spawn penetration recovery; caller must choose a free standing position.
     bool spawn(const CollisionWorld& world, float x, float z, CharacterState& state) const noexcept;
@@ -47,6 +51,9 @@ public:
     /// Refine the existing spawn candidate onto actual native support, without
     /// mutating the world. The legacy placement search and level bounds remain.
     bool alignNative(const CollisionWorld& source, World& solver, CharacterState& state) const;
+    /// Read-only clearance of this capsule at the unchanged feet position.
+    /// A missing resident chunk or an invalid capsule is never accepted.
+    bool canOccupyNative(const CollisionWorld& source, World& solver, const CharacterState& state) const;
     /// Native fixed tick. The borrowed solver must already mirror the source.
     /// The native player layer is excluded so the player never hits itself.
     bool stepNative(const CollisionWorld& source, World& solver, CharacterState& state,

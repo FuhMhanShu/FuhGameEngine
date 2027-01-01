@@ -5,6 +5,8 @@
 
 [Sprint](character-sprint.md): `PlayInput::sprint` wählt für diesen Tick die Laufgeschwindigkeit aus `CharacterSettings::sprintMultiplier`. Kein neuer Physikpfad; der Desktop-Player unterstützt Shift im Augenmodus.
 
+[Ducken-Grundlage](character-crouch.md): `forCrouch` und `canOccupyPlayer` wählen und prüfen die kleinere Kapsel. Taste, Kamera und Savegame folgen getrennt.
+
 
 FuhGameEngine bleibt allgemein. Ein Spiel liefert Regeln, Bilder, Modelle, Texte und Zahlen; die Engine kennt nur die Form.
 Diese Seite sagt, was wohin gehört, und zeigt, was es schon gibt.
