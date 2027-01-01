@@ -301,6 +301,14 @@ Json toolCatalog() {
     add("quest_save", "Save valid quest draft to its registered file, refusing external changes.", empty);
     add("quest_close", "Close the quest; unsaved edits require explicit discard=true.",
         schema(obj({{"discard",boolType}}),arr({str("discard")})));
+    add("cinematic_list", "List the cutscenes of the project (.cinematic.json) with length in milliseconds; broken ones with their error.", empty);
+    add("cinematic_get", "Read a cutscene: shots with camera keys, fades, captions and cues on one time axis in milliseconds.", schema(obj({{"asset",id}}),arr({str("asset")})));
+    add("cinematic_at", "What a cutscene shows at one moment in the open level: camera eye, look and fov, shot, captions, cover, bars, cues so far, and a missing placement. Changes nothing.",
+        schema(obj({{"asset",id},{"milliseconds",obj({{"type",str("number")}})}}),arr({str("asset"),str("milliseconds")})));
+    add("cinematic_set", "Replace a cutscene with a complete v1 document (see cinematic_get). Checked as a whole and saved at once, no undo. Refuses a running game.",
+        schema(obj({{"asset",id},{"definition",obj({{"type",str("object")}})}}),arr({str("asset"),str("definition")})));
+    add("cinematic_create", "Create scenes/<id>.cinematic.json with a title and register it, without overwriting files. Undoable registration; call project_save afterwards.",
+        schema(obj({{"id",id},{"name",id}}),arr({str("id"),str("name")})));
     add("effect_create", "Create a new fire or sparks recipe in a clean stopped project, without overwriting files. Undoable asset registration; call project_save before effect_open. Undo removes registration, not the file.",
         schema(obj({{"id",id},{"name",id},{"template",enumOf({str("fire"),str("sparks")})}}),
             arr({str("id"),str("name"),str("template")})));

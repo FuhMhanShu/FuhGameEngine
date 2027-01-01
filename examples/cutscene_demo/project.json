@@ -1,0 +1,42 @@
+{
+  "formatVersion": 2,
+  "projectId": "cutscene-demo",
+  "name": "Zwischenszenen",
+  "engineVersion": "0.1.0",
+  "startLevel": "levels/court.json",
+  "modules": [],
+  "assets": [
+    {
+      "id": "marker",
+      "path": "prefabs/marker.json"
+    },
+    {
+      "id": "key_chest",
+      "path": "prefabs/key_chest.json"
+    },
+    {
+      "id": "fire",
+      "path": "prefabs/fire.json"
+    },
+    {
+      "id": "gate",
+      "path": "prefabs/gate.json"
+    },
+    {
+      "id": "potion",
+      "path": "prefabs/potion.json"
+    },
+    {
+      "id": "treasure",
+      "path": "prefabs/treasure.json"
+    },
+    {
+      "id": "opening",
+      "path": "scenes/opening.cinematic.json"
+    },
+    {
+      "id": "chest",
+      "path": "scenes/chest.cinematic.json"
+    }
+  ]
+}

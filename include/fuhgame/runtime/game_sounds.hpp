@@ -58,6 +58,8 @@ public:
     void step(entity::Registry& registry, const Tick& tick, float seconds);
     /// The start screen's track, or back to the one of the module (`open` false).
     void menu(bool open);
+    /// A cutscene takes the music over: its track ("" = silence), or nothing = back to the one of the module.
+    void scene(std::optional<std::string> track);
 
     /// The game ended: cue "game.won" or "game.lost" and the document's `wonMusic` or `lostMusic`,
     /// which plays until the level starts again.
@@ -98,6 +100,7 @@ private:
     std::map<std::string, std::size_t> played_;
     std::set<std::string> missing_;
     std::string track_, wanted_;
+    std::optional<std::string> scene_;
     fuhgl::math::Vec3 ear_{};
     float walked_ = 0.f, heroCooldown_ = 0.f;
     std::uint64_t count_ = 0;
