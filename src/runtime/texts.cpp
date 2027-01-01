@@ -57,6 +57,10 @@ const std::map<std::string, Table>& engineTexts() {
             {"engine.graphics.later", "Gilt ab dem nächsten Ort, Laden oder Start"},
             {"engine.settings.failed", "Einstellungen lassen sich nicht speichern"},
             {"engine.save.done", "Gespeichert"}, {"engine.save.donekey", "Gespeichert (F9 lädt)"}, {"engine.save.failed", "Speichern ging nicht"},
+            {"engine.quest.next", "Weiter"}, {"engine.quest.journal", "Tagebuch"}, {"engine.quest.close", "Schließen"},
+            {"engine.quest.done", "erledigt"}, {"engine.quest.failed", "gescheitert"}, {"engine.quest.empty", "Noch keine Einträge"},
+            {"engine.quest.open.one", "Ein offenes Ziel"}, {"engine.quest.open.other", "{count} offene Ziele"},
+            {"engine.quest.yes", "ja"}, {"engine.quest.no", "nein"},
             {"engine.save.again", "Gleich noch einmal versuchen"}, {"engine.save.missing", "Modul-Spielstände noch nicht verfügbar"},
             {"engine.save.older", "Spielstand aus einer älteren Version übernommen"},
             {"engine.save.backup", "Der letzte Spielstand war beschädigt, das ist der davor"},
@@ -97,6 +101,10 @@ const std::map<std::string, Table>& engineTexts() {
             {"engine.graphics.later", "Takes effect at the next place, load or start"},
             {"engine.settings.failed", "The settings cannot be saved"},
             {"engine.save.done", "Saved"}, {"engine.save.donekey", "Saved (F9 loads)"}, {"engine.save.failed", "Saving failed"},
+            {"engine.quest.next", "Go on"}, {"engine.quest.journal", "Journal"}, {"engine.quest.close", "Close"},
+            {"engine.quest.done", "done"}, {"engine.quest.failed", "failed"}, {"engine.quest.empty", "No entries yet"},
+            {"engine.quest.open.one", "One open goal"}, {"engine.quest.open.other", "{count} open goals"},
+            {"engine.quest.yes", "yes"}, {"engine.quest.no", "no"},
             {"engine.save.again", "Try again in a moment"}, {"engine.save.missing", "This game cannot be saved yet"},
             {"engine.save.older", "Save game taken over from an older version"},
             {"engine.save.backup", "The last save game was damaged, this is the one before it"},
@@ -138,7 +146,8 @@ std::string upper(std::string words) {
     return words;
 }
 
-std::string filled(std::string pattern, TextValues values) {
+template<class Values>
+std::string fill(const std::string& pattern, const Values& values) {
     std::string out;
     for (std::size_t at = 0; at < pattern.size();) { // once through: a value may contain braces
         const auto open = pattern.find('{', at), close = open == std::string::npos ? open : pattern.find('}', open);
@@ -146,12 +155,17 @@ std::string filled(std::string pattern, TextValues values) {
         out += pattern.substr(at, open - at);
         const auto name = pattern.substr(open + 1, close - open - 1);
         const auto value = std::find_if(values.begin(), values.end(), [&](const auto& one) { return name == one.first; });
+        const auto words = [](const auto& found) -> const std::string& {
+            if constexpr (std::is_same_v<std::decay_t<decltype(found->second)>, std::string>) return found->second;
+            else return found->second.words;
+        };
         const auto shown = pattern.substr(open, close - open + 1);
-        out += value != values.end() ? value->second.words : name.rfind("key:", 0) == 0 ? textConstant(name, upper(name.substr(4))) : textConstant(name, shown);
+        out += value != values.end() ? words(value) : name.rfind("key:", 0) == 0 ? textConstant(name, upper(name.substr(4))) : textConstant(name, shown);
         at = close + 1;
     }
     return out;
 }
+std::string filled(const std::string& pattern, TextValues values) { return fill(pattern, values); }
 } // namespace
 
 bool loadTexts(const std::filesystem::path& game, std::string& error) {
@@ -228,6 +242,12 @@ std::string text(const std::string& key, TextValues values) {
     const auto now = chosen();
     const auto found = now->texts.find(key);
     return filled(found == now->texts.end() ? key : found->second, values); // once: a value is not read again
+}
+
+std::string text(const std::string& key, const std::map<std::string, std::string>& values) {
+    const auto now = chosen();
+    const auto found = now->texts.find(key);
+    return fill(found == now->texts.end() ? key : found->second, values);
 }
 
 void setTextConstant(const std::string& name, const std::string& words) {

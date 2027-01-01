@@ -1,0 +1,102 @@
+{
+  "formatVersion": 1,
+  "id": "letter",
+  "revision": 1,
+  "nodes": [
+    {
+      "id": "start",
+      "kind": "start"
+    },
+    {
+      "id": "read",
+      "kind": "line",
+      "config": {
+        "speaker": "messenger",
+        "text": "letter.read",
+        "arguments": {
+          "sender": {
+            "parameter": "sender"
+          }
+        }
+      }
+    },
+    {
+      "id": "note",
+      "kind": "journal",
+      "config": {
+        "entry": "letter",
+        "state": "active",
+        "title": "letter.goal",
+        "text": "letter.goal.text"
+      }
+    },
+    {
+      "id": "done",
+      "kind": "complete"
+    }
+  ],
+  "edges": [
+    {
+      "id": "start-next",
+      "from": {
+        "node": "start",
+        "port": "next"
+      },
+      "to": {
+        "node": "read",
+        "port": "in"
+      }
+    },
+    {
+      "id": "read-next",
+      "from": {
+        "node": "read",
+        "port": "next"
+      },
+      "to": {
+        "node": "note",
+        "port": "in"
+      }
+    },
+    {
+      "id": "note-next",
+      "from": {
+        "node": "note",
+        "port": "next"
+      },
+      "to": {
+        "node": "done",
+        "port": "in"
+      }
+    }
+  ],
+  "parameters": [
+    {
+      "id": "sender",
+      "type": "string"
+    }
+  ],
+  "triggers": [
+    {
+      "id": "arrives",
+      "event": {
+        "id": "project.letter",
+        "version": 1
+      },
+      "bindings": {
+        "sender": {
+          "event": "sender"
+        }
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "project.letter",
+      "version": 1,
+      "fields": {
+        "sender": "string"
+      }
+    }
+  ]
+}

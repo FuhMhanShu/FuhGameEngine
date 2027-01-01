@@ -1,0 +1,16 @@
+{
+  "speaker.ferryman": "Ferryman",
+  "speaker.messenger": "Messenger",
+  "ferry.greet": "Stop! The crossing costs {price} coins, and nobody rides for free.",
+  "ferry.ask": "Well, what will it be?",
+  "ferry.pay": "Hand over the coins",
+  "ferry.search": "Look in the chest",
+  "ferry.leave": "Walk away",
+  "ferry.found": "There is a purse of coins in the chest.",
+  "ferry.thanks": "Get in. Honest people are a rare sight.",
+  "ferry.goal": "Across the river",
+  "ferry.goal.text": "The ferryman asks for {price} coins.",
+  "letter.read": "A letter for you. From: {sender}.",
+  "letter.goal": "The letter",
+  "letter.goal.text": "The ferryman asks for a word."
+}

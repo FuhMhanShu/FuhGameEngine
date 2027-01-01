@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <initializer_list>
+#include <map>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -55,6 +56,7 @@ using TextValues = std::initializer_list<std::pair<const char*, TextValue>>;
 std::string text(const std::string& key);
 /// Puts the values where {name} stands.
 std::string text(const std::string& key, TextValues values);
+std::string text(const std::string& key, const std::map<std::string, std::string>& values);
 /// "key.one" or "key.other", with {count}.
 std::string textOf(const std::string& key, long count, TextValues values = {});
 bool hasText(const std::string& key);

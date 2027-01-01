@@ -545,6 +545,23 @@ void HudRenderer::draw(const hud::GameHud& hud, const HudContent& rules, int wid
         for (std::size_t i = 0; i < std::min<std::size_t>(hud.details.size(), 8); ++i)
             im.text(hud.details[i], at.details.x + 9.f * s, at.details.y + (3.f + 13.5f * float(i)) * s, 10.5f * s, im.look.text);
     }
+    if (hud.dialog) {
+        const auto& r = at.dialog;
+        const auto& dialog = *hud.dialog;
+        im.panel(r, im.look.panel, 9.f);
+        float x = r.x + 14.f * s, y = r.y + 4.f * s;
+        if (!dialog.picture.empty()) {
+            im.area(r.x + 8.f * s, r.y + 8.f * s, 70.f * s, 70.f * s, im.look.edge, 8.f * s);
+            im.picture(dialog.picture, r.x + 10.f * s, r.y + 10.f * s, 66.f * s);
+            x = r.x + 86.f * s;
+        }
+        if (!dialog.title.empty()) { im.text(dialog.title, x, y, 15.f * s, im.look.title); y += 21.f * s; }
+        auto lines = im.font.wrap(dialog.text, 14.f * s, r.x + r.w - 14.f * s - x);
+        if (lines.size() > 6) { lines.resize(6); lines.back() += "…"; }
+        for (std::size_t i = 0; i < lines.size(); ++i) im.text(lines[i], x, y + 18.f * float(i) * s, 14.f * s, im.look.text);
+        for (std::size_t i = 0; i < std::min(dialog.options.size(), at.dialogOptions.size()); ++i)
+            im.wide(dialog.options[i], at.dialogOptions[i], hover == &dialog.options[i] && dialog.options[i].enabled, hud.accent, 13.f);
+    }
     for (std::size_t i = 0; i < at.actions.size(); ++i) im.card(hud.actions[i], at.actions[i], hover == &hud.actions[i], hud.accent);
 
     // Speech bubbles, newest lowest. Each stays for some seconds after it first appeared.

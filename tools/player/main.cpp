@@ -55,6 +55,7 @@
 #include <fuhgame/runtime/quest_action_host.hpp>
 #include <fuhgame/runtime/quest_host.hpp>
 #include <fuhgame/runtime/quest_native_adapter.hpp>
+#include <fuhgame/runtime/quest_screen.hpp>
 #include <fuhgame/runtime/condition_native_adapter.hpp>
 #include <fuhgame/hud/comfort.hpp>
 #include <fuhgame/runtime/key_map.hpp>
@@ -1381,21 +1382,46 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     };
     if (!run.kept->hud) run.kept->hud = std::make_unique<runtime::HudRenderer>();
     auto& hudRenderer = *run.kept->hud; ///< filled with the renderer
+    bool journalOpen = false;
+    std::pair<std::uint64_t, std::uint64_t> heardOffer{}; ///< instance and activation whose voice was played
+    std::set<std::string> speakerPictures;
+    for (const auto& picture : nativeModules.hudPictures()) if (picture.name.rfind("speaker.", 0) == 0) speakerPictures.insert(picture.name);
+    /// What is drawn and clicked: the HUD of the module with what the quests say.
+    const auto shownHud = [&]() -> std::optional<hud::GameHud> {
+        std::optional<hud::GameHud> shown = nativeModules.hud();
+        if (!run.quests.enabled()) return shown;
+        const auto& quests = run.quests.runtime();
+        const auto* offer = runtime::shownQuestOffer(quests);
+        if (!shown && !offer && quests.journal().empty()) return shown;
+        if (!shown) shown.emplace();
+        if (offer) runtime::showQuestOffer(*shown, *offer, speakerPictures.count("speaker." + offer->speaker) != 0);
+        runtime::showQuestGoal(*shown, quests);
+        if (journalOpen && !shown->board) shown->board = runtime::questJournal(quests);
+        return shown;
+    };
+    const auto answerQuest = [&](const std::optional<runtime::QuestDecision>& decision) {
+        std::string late; // answered twice or already over: nothing to do
+        return decision && run.quests.decide(*decision, late);
+    };
     // The module's drawn HUD: buttons answer before the world does.
     const auto pressHud = [&](const std::string& id) {
+        if (id == "quest.journal") { journalOpen = !journalOpen; return; }
+        if (id.rfind("quest.", 0) == 0)
+            if (const auto* offer = runtime::shownQuestOffer(run.quests.runtime()); offer && answerQuest(runtime::questAnswer(*offer, id))) return;
         if (id == "engine.follow") followHero = !followHero;
         else registry.emplace<runtime::Command>(registry.create(), runtime::Command{"hud." + id});
     };
     std::string shownItem; ///< --pick tip:ID: the mouse of a test rests on this
     const auto clickHud = [&](double x, double y, bool second = false) { // window coordinates; `second`: the right button, only for items of an inventory
-        if (!nativeModules.hud() || window.width() <= 0 || window.height() <= 0) return false;
-        const auto layout = hud::layoutGameHud(*nativeModules.hud(), hudRenderer.font(), window.framebufferWidth(), window.framebufferHeight());
+        const auto shown = shownHud();
+        if (!shown || window.width() <= 0 || window.height() <= 0) return false;
+        const auto layout = hud::layoutGameHud(*shown, hudRenderer.font(), window.framebufferWidth(), window.framebufferHeight());
         const float px = float(x) * float(window.framebufferWidth()) / float(window.width()), py = float(y) * float(window.framebufferHeight()) / float(window.height());
-        if (second && !hud::hudItemAt(*nativeModules.hud(), layout, px, py)) return bool(nativeModules.hud()->inventory);
-        const auto* button = hud::hudButtonAt(*nativeModules.hud(), layout, px, py);
+        if (second && !hud::hudItemAt(*shown, layout, px, py)) return bool(shown->inventory);
+        const auto* button = hud::hudButtonAt(*shown, layout, px, py);
         if (button && playAudio.game()) playAudio.game()->play(button->enabled ? "ui.click" : "ui.denied");
         if (button && button->enabled) pressHud(std::string(button->id) + (second ? ".alt" : ""));
-        return hud::hudCovers(*nativeModules.hud(), layout, px, py);
+        return hud::hudCovers(*shown, layout, px, py);
     };
     const auto menuScale = [&] { return std::max(1.f, float(window.framebufferHeight()) / 540.f); };
     const auto itemAt = [&](double x, double y) {
@@ -1481,6 +1507,15 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         if (!meant) key = keys.meaning(key);
         if (key == fuhgl::Key::Unknown) return;
+        if (action == fuhgl::Action::Press && run.quests.enabled()) { // a conversation takes its keys first
+            if (const auto* offer = runtime::shownQuestOffer(run.quests.runtime())) {
+                const bool digit = int(key) >= int(fuhgl::Key::Digit1) && int(key) <= int(fuhgl::Key::Digit9);
+                if ((digit && answerQuest(runtime::questAnswer(*offer, int(key) - int(fuhgl::Key::Digit1) + 1))) ||
+                    (key == fuhgl::Key::Enter && answerQuest(runtime::questAnswer(*offer, 0)))) return;
+            }
+            if (journalOpen && key == fuhgl::Key::Escape) { journalOpen = false; return; }
+            if (key == fuhgl::Key::J && !run.quests.runtime().journal().empty()) { journalOpen = !journalOpen; return; }
+        }
         camera.onKey(key, action);
         if (action == fuhgl::Action::Press && nativeModules.active() && int(key) >= int(fuhgl::Key::A) && int(key) <= int(fuhgl::Key::Z)) {
             const auto event = registry.create();
@@ -2681,6 +2716,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 if (!bindings.applyPose(player, pose, pose, 1.f)) failed = true;
             }
         }
+        if (const auto* offer = run.quests.enabled() ? runtime::shownQuestOffer(run.quests.runtime()) : nullptr;
+            offer && heardOffer != std::make_pair(offer->instance, offer->activation)) {
+            heardOffer = {offer->instance, offer->activation};
+            std::cout << "Quest: " << (offer->speaker.empty() ? "" : offer->speaker + ": ") << runtime::questText(offer->text, offer->arguments) << '\n';
+            std::string silent; // a missing voice leaves the subtitle
+            if (!offer->voice.empty()) playAudio.playSound(root, manifest, offer->voice, std::nullopt, silent);
+        }
         cameraReaction.step(float(seconds), strategic() && runtime::isOn(comfort, "camerareactions"));
         updateStrategy(float(seconds));
         const auto sky = daylight();
@@ -2783,7 +2825,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 if (wanted.rfind("hud:", 0) == 0) { // hud:ID presses a button of the drawn HUD
                     auto id = wanted.substr(4);
                     if (id.size() > 4 && id.compare(id.size() - 4, 4, ".alt") == 0) id.resize(id.size() - 4); // the right button on an item
-                    const auto* button = nativeModules.hud() ? hud::hudButton(*nativeModules.hud(), id) : nullptr;
+                    const auto drawn = shownHud();
+                    const auto* button = drawn ? hud::hudButton(*drawn, id) : nullptr;
                     std::cout << "HUD button " << wanted.substr(4) << ": " << (!button ? "not there" : button->enabled ? "pressed" : "disabled") << '\n';
                     if (button && button->enabled) pressHud(wanted.substr(4));
                     for (int tick = 0; tick < 3 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
@@ -2924,7 +2967,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     if (run.loading) run.loading->step(host::LoadingScreen::Start);
     runtime::PlayHud hud;
     hudRenderer.newLevel();
-    if (nativeModules.hud() && !run.kept->hudPainted && !(run.kept->hudPainted = hudRenderer.create(nativeModules.hudPictures(), nativeModules.hudFont()))) { std::cerr << "Cannot create the drawn HUD\n"; return 1; }
+    if ((nativeModules.hud() || run.quests.enabled()) && !run.kept->hudPainted && !(run.kept->hudPainted = hudRenderer.create(nativeModules.hudPictures(), nativeModules.hudFont()))) { std::cerr << "Cannot create the drawn HUD\n"; return 1; }
     runtime::FigureView stage;
     hudRenderer.setFigure([&](const hud::HudRect& place, int height, double seconds) { // the hero at rest, whatever he does right now
         const auto* hero = heroOf();
@@ -3170,7 +3213,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (!menu.open() && !plainPicture) {
             auto content = runtime::hudContent(&logic, extra, runtime::text("engine.hint.over"));
             if (nativeModules.hud()) {
-                auto drawn = *nativeModules.hud();
+                auto drawn = *shownHud();
                 hud::resolveHud(drawn, [&](const std::string& variable) { return logic.value(variable); });
                 for (auto& button : drawn.actions) if (button.id == "engine.follow") button.chosen = followHero;
                 const float sx = window.width() > 0 ? float(width) / float(window.width()) : 1.f, sy = window.height() > 0 ? float(height) / float(window.height()) : 1.f;
@@ -3200,6 +3243,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (high && !once) content.lines.push_back("Bild: " + std::to_string(int(lastFrameMs + 0.5)) + " ms");
             content.bar = strategic();
             hud.draw(content, width, height, std::max(1.f, float(height) / 540.f));
+            if (const auto talk = shownHud())
+                hudRenderer.draw(*talk, {}, width, height, double(ticks) / 60.0, once ? -1.f : float(cursorX) * float(width) / float(std::max(1, window.width())),
+                                 once ? -1.f : float(cursorY) * float(height) / float(std::max(1, window.height())));
             }
         }
         if (nativeModules.hud()) hudRenderer.drawMenu(menu, nativeModules.hud()->style, width, height);
