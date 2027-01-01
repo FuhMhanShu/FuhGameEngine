@@ -1,0 +1,156 @@
+{
+  "formatVersion": 2,
+  "id": "court",
+  "mode": "authored",
+  "authored": [
+    {
+      "id": "spawn",
+      "prefabAsset": "marker",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          0
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "key-chest",
+      "prefabAsset": "key_chest",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          7,
+          0,
+          -6
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "potion-1",
+      "prefabAsset": "potion",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          -7,
+          0,
+          -6
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "fire",
+      "prefabAsset": "fire",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          -11
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "gate",
+      "prefabAsset": "gate",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          -22
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    }
+  ],
+  "generator": null,
+  "overrides": [],
+  "world": null,
+  "logic": {
+    "variables": [],
+    "timers": [],
+    "rules": [
+      {
+        "id": "opening",
+        "when": {
+          "event": "start"
+        },
+        "then": [
+          {
+            "do": "cinematic",
+            "target": "opening"
+          },
+          {
+            "do": "message",
+            "text": "E an der Truhe: zweite Szene"
+          }
+        ]
+      },
+      {
+        "id": "chest",
+        "when": {
+          "event": "zone_use",
+          "source": "key-chest"
+        },
+        "once": true,
+        "then": [
+          {
+            "do": "cinematic",
+            "target": "chest"
+          }
+        ]
+      }
+    ]
+  }
+}

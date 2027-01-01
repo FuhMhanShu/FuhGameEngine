@@ -1,3 +1,4 @@
+#include <fuhgame/project/cinematic.hpp>
 #include <fuhgame/project/game_definition.hpp>
 #include <fuhgame/project/effect_definition.hpp>
 #include <fuhgame/project/level.hpp>
@@ -240,7 +241,7 @@ bool saveGameDefinition(const std::filesystem::path& root, const Manifest& manif
 bool loadGameProject(const std::filesystem::path& root, const Manifest& manifest, GameProject& output,
                      std::string& error, const QuestNodeRegistry& registry) {
     GameProject project;
-    if (!validateEffectAssets(root, manifest, error)) return false;
+    if (!validateEffectAssets(root, manifest, error) || !validateCinematicAssets(root, manifest, error)) return false;
     if (!loadGameDefinition(root, manifest, project.game, error)) return false;
     if (!loadQuestCatalog(root, manifest, project.quests, error, registry)) return false;
     std::map<std::string, LevelDocument> levels;

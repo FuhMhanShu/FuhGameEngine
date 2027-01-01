@@ -36,6 +36,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `GameHud::meters` | [Messbalken](native-modules.md#gezeichnetes-hud) mit Bild und Knöpfen darunter | Wut, Schutzschild, Nachladen, Vorrat im Tank |
 | `GameHud::board` | [Tafel](native-modules.md#gezeichnetes-hud) über dem ganzen Bild mit Marken, Wegen und Knöpfen | Reisekarte, Levelauswahl, Fähigkeitenbaum |
 | `HudButton::tip` | [Karte zu jedem Knopf](native-modules.md#gezeichnetes-hud): was er bewirkt, vorher und nachher | Türme, Fähigkeiten, Werkzeuge, Fahrzeugteile |
+| `PlayCinematic`, `StopCinematic`, `CinematicEvent`, `CinematicEnded`, Regel `cinematic` | [Zwischenszenen](cinematics.md#stand) mit Kamera, Blenden, Untertiteln und Ereignissen | Intro, Auftritt eines Gegners, Zieleinlauf, Abspann |
 | `hud::meshPicture()` | [Bild aus einem 3D-Modell](native-modules.md#gezeichnetes-hud), einmal beim Start gerechnet | Ausrüstung, Fahrzeugteile, Möbelkatalog |
 | `GameHud::inventory` | [Inventar](native-modules.md#gezeichnetes-hud): Figur mit Plätzen, Tasche in Fächern, Vergleichskarte an der Maus | Ausrüstung, Werkstatt, Laderaum, Teile eines Fahrzeugs |
 | `Hero::wears`, `SpawnRequest::wears`, `ModelSocket` | [Tragen](tragen.md): Gegenstände als 3D-Modelle an jeder Figur, auf ihr Maß gestreckt | Ausrüstung, Hüte für Dorfbewohner, Werkzeug, Rucksack |
@@ -337,7 +338,7 @@ folgt in C.2.
 [Vertrag](actions.md#qe-05c1--action-knoten-im-quest-graph) ·
 [Tutorial 48](../tutorials/48-quest-actions.md).
 
-### Geplant: generische Cinematics (CIN-01–CIN-16)
+### Zwischenszenen: Kern nutzbar, Rest geplant (CIN-01–CIN-16)
 
 Der [Cinematic-Entwurf](cinematics.md) ergänzt GEN-A4 in der
 [Roadmap](../roadmap.md#cin). Vorgesehen sind optionale Sequenz-Assets

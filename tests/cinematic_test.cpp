@@ -1,0 +1,225 @@
+// Cutscenes: the document, the clock with its cues, the picture of a moment and the host (CIN-02 to 05, 11, 12). No graphics.
+#include <fuhgame/editor/session.hpp>
+#include <fuhgame/runtime/cinematic.hpp>
+#include <fuhgame/runtime/strategy_view.hpp>
+
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+
+using namespace fuhgame;
+using namespace fuhgame::project;
+using namespace fuhgame::runtime;
+using fuhgl::math::Vec3;
+
+namespace {
+int failures = 0;
+void check(bool ok, const std::string& what) { if (!ok) { std::cerr << "FAILED: " << what << '\n'; ++failures; } }
+bool near(float a, float b, float by = 1e-3f) { return std::abs(a - b) <= by; }
+bool near(Vec3 a, Vec3 b, float by = 1e-3f) { return length(a - b) <= by; }
+
+CinematicDefinition sample() {
+    CinematicDefinition all;
+    all.name = "The bell";
+    all.duration = 6000;
+    all.bars = 0.1;
+    all.release = 1000;
+    const auto key = [](int at, double x, double fov, CinematicEase ease = CinematicEase::Linear) { CinematicKey k; k.at = at; k.eye.offset = {x, 2, 10}; k.look.place = "gate"; k.fov = fov; k.ease = ease; return k; };
+    all.shots = {{"wide", 0, 2000, 500, {key(0, 0, 40), key(2000, 8, 60)}}, {"near", 2000, 4000, 400, {key(0, 20, 30)}}, {"last", 5000, 6000, 0, {key(0, 30, 45)}}};
+    all.fades = {{"open", 0, 1000, 1, 0, {0, 0, 0}}, {"flash", 3000, 3500, 0, 1, {1, 1, 1}}};
+    all.captions = {{"who", 1000, 3000, CinematicCaptionKind::Subtitle, "Elsbeth", "scene.bell"}, {"title", 4000, 5500, CinematicCaptionKind::Title, "", "Adorf"}};
+    all.cues = {{"late", 5500, CinematicCueKind::Event, "king", "", true}, {"music", 0, CinematicCueKind::Music, "theme", "", false}, {"first", 0, CinematicCueKind::Event, "begin", "", false},
+                {"ring", 2500, CinematicCueKind::Sound, "bell", "gate", false}, {"extra", 2500, CinematicCueKind::Event, "extra", "", false}};
+    return all;
+}
+template <class T> std::vector<T> take(entity::Registry& registry) {
+    std::vector<T> out;
+    std::vector<entity::Entity> done;
+    registry.each<T>([&](entity::Entity e, T& one) { out.push_back(one), done.push_back(e); });
+    for (const auto e : done) registry.destroy(e);
+    return out;
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    std::string error, text, again;
+    const auto all = sample();
+    { // The document
+        check(validateCinematic(all, error), "valid: " + error);
+        CinematicDefinition read;
+        check(encodeCinematic(all, text, error) && parseCinematic(text, read, error) && encodeCinematic(read, again, error) && text == again, "round trip: " + error);
+        check(read.shots == all.shots && read.fades == all.fades && read.captions == all.captions && read.cues == all.cues && read.bars == all.bars && read.release == all.release, "nothing is lost");
+        check(isCinematicPath("scenes/a.Cinematic.JSON") && !isCinematicPath(".cinematic.json") && !isCinematicPath("a.json"), "file type");
+        const auto refused = [&](const std::string& what, const auto& change) { auto bad = sample(); change(bad); check(!validateCinematic(bad, error) && !error.empty(), "refused: " + what); };
+        refused("no name", [](auto& c) { c.name.clear(); });
+        refused("format", [](auto& c) { c.formatVersion = 2; });
+        refused("duration", [](auto& c) { c.duration = 0; });
+        refused("same ID twice", [](auto& c) { c.fades[0].id = "wide"; });
+        refused("overlapping shots", [](auto& c) { c.shots[1].start = 1500; });
+        refused("window beyond the end", [](auto& c) { c.captions[0].end = 9000; });
+        refused("keys out of order", [](auto& c) { c.shots[0].keys[1].at = 0; });
+        refused("no key", [](auto& c) { c.shots[0].keys.clear(); });
+        refused("fov", [](auto& c) { c.shots[0].keys[0].fov = NAN; });
+        refused("looks at itself", [](auto& c) { c.shots[0].keys[0].eye = c.shots[0].keys[0].look; });
+        refused("hero and placement", [](auto& c) { c.shots[0].keys[0].look.hero = true; });
+        refused("required sound", [](auto& c) { c.cues[3].required = true; });
+        refused("place of an event", [](auto& c) { c.cues[4].place = "gate"; });
+        refused("too many cues", [](auto& c) { c.cues.resize(CinematicDefinition::maxCues + 1); });
+        for (const char* bad : {"{}", R"({"formatVersion":9,"name":"a","duration":10})", R"({"formatVersion":1,"name":"a","duration":10,"run":"rm"})", R"({"formatVersion":1,"name":"a","duration":"10"})",
+                                R"({"formatVersion":1,"name":"a","duration":10.5})", R"({"formatVersion":1,"name":"a","duration":10,"duration":20})", R"({"formatVersion":1,"name":"a","duration":10,"cues":[{"id":"x","at":1,"kind":"script","name":"y"}]})"}) {
+            CinematicDefinition kept = all;
+            check(!parseCinematic(bad, kept, error) && kept.name == all.name, std::string("refused and nothing changed: ") + bad);
+        }
+    }
+    { // The same cues at every frame rate
+        const auto played = [&](double step) {
+            CinematicClock clock;
+            clock.start(all);
+            std::string ids;
+            for (int i = 0; i < 100000 && clock.running(); ++i) for (const auto* cue : clock.advance(step)) ids += cue->id + " ";
+            check(clock.state() == CinematicClock::State::Finished && clock.milliseconds() == 6000.0, "ends exactly");
+            return ids;
+        };
+        const std::string wanted = "music first ring extra late ";
+        for (const double step : {1.0 / 30.0, 1.0 / 60.0, 1.0 / 144.0, 0.9, 100.0}) check(played(step) == wanted, "order at step " + std::to_string(step));
+        CinematicClock clock;
+        clock.start(all);
+        clock.advance(1.0);
+        clock.pause(true);
+        check(clock.advance(5.0).empty() && clock.milliseconds() == 1000.0, "pause");
+        clock.pause(false);
+        check(clock.advance(NAN).empty() && clock.advance(-1.0).empty(), "broken time");
+        const auto late = clock.skip();
+        check(late.size() == 1 && late[0]->id == "late" && clock.state() == CinematicClock::State::Skipped && clock.skip().empty(), "skip: only what is required, once");
+        clock.start(all);
+        clock.advance(5.6);
+        check(clock.skip().empty(), "what already happened does not happen again");
+        auto firm = all;
+        firm.skippable = false;
+        clock.start(firm);
+        check(clock.skip().empty() && clock.running(), "not skippable");
+        clock.seek(2500);
+        const auto after = clock.advance(0.0);
+        check(after.size() == 2 && after[0]->id == "ring", "seek");
+        auto many = all;
+        many.cues.clear();
+        for (int i = 0; i < 200; ++i) many.cues.push_back({"c" + std::to_string(i), 100 + i / 100, CinematicCueKind::Event, "e", "", false});
+        clock.start(many);
+        std::size_t sum = 0, steps = 0;
+        bool bounded = true;
+        for (auto cues = clock.advance(60.0); steps < 20; cues = clock.advance(0.0)) { sum += cues.size(), ++steps; bounded = bounded && cues.size() <= CinematicClock::mostCues; if (!clock.running()) break; }
+        check(sum == 200 && bounded && steps == 4 && clock.state() == CinematicClock::State::Finished, "a long jump stays bounded and loses nothing");
+    }
+    CinematicStage stage;
+    stage.place = [](const std::string& id, Vec3& at, float& yaw) { at = {1, 0, 0}, yaw = 1.5707963f; return id == "gate"; };
+    { // The picture of a moment
+        auto at = [&](double ms) { return cinematicFrame(all, ms, stage); };
+        check(near(at(0).game, 1.f) && near(at(500).game, 0.f) && near(at(1000).view->eye, {4, 2, 10}) && near(at(1000).view->fov, 50.f) && near(at(1000).view->look, {1, 0, 0}), "glides in, keys between");
+        check(near(at(2000).view->eye, {8, 2, 10}) && near(at(2200).view->eye, {14, 2, 10}) && near(at(2500).view->eye, {20, 2, 10}) && at(2200).game == 0.f, "blends from the shot before");
+        check(!at(4500).view && at(4500).missing.empty(), "a gap shows the game");
+        check(near(at(5000).game, 0.f) && near(at(5500).game, 0.5f) && at(5999).game > 0.99f, "glides back");
+        check(near(at(0).cover[3], 1.f) && near(at(500).cover[3], 0.5f) && at(2000).cover[3] == 0.f && near(at(3250).cover[3], 0.5f) && at(3250).cover[0] == 1.f, "fades");
+        check(at(0).bars == 0.f && near(at(3000).bars, 0.1f), "bars");
+        check(at(2000).subtitle && at(2000).subtitle->speaker == "Elsbeth" && at(2000).subtitle->opacity == 1.f && near(at(1100).subtitle->opacity, 0.5f) && !at(3500).subtitle && at(4700).title, "captions");
+        check(!at(6000).view && !at(-1).view && !at(NAN).view, "outside");
+        auto calm = stage;
+        calm.calm = true;
+        check(near(cinematicFrame(all, 10, calm).view->eye, {8, 2, 10}) && cinematicFrame(all, 10, calm).game == 0.f && cinematicFrame(all, 5900, calm).game == 0.f, "calm: still pictures, hard cuts");
+        auto other = all;
+        other.shots[0].keys[0].look = {"", true, false, {0, 1, 0}};
+        check(!cinematicFrame(other, 100, stage).view && cinematicFrame(other, 100, stage).missing == "hero", "missing hero: the game shows");
+        auto there = stage;
+        there.hero = Vec3{5, 0, 5};
+        check(near(cinematicFrame(other, 0, there).view->look, {5, 1, 5}), "looks at the hero");
+        other.shots[0].keys[0].look = {"gate", false, true, {0, 0, 2}};
+        check(near(cinematicFrame(other, 0, stage).view->look, {3, 0, 0}), "turned with the placement");
+
+        StrategyCamera game;
+        game.start({0, 0, 0}, 40.f);
+        game.setAngles(55.f, 0.f, 45.f);
+        const CinematicCamera same(game, {}), own(game, at(1000)), down(game, [&] { CinematicFrame f; f.view = CinematicView{{0, 9, 0}, {0, 0, 0}, 40.f}; return f; }());
+        for (int i = 0; i < 16; ++i) check(near(same.view().m[i], game.view().m[i], 2e-3f) && near(same.projection(1.5f).m[i], game.projection(1.5f).m[i], 2e-3f), "without a shot the camera of the game");
+        check(near(own.eye(), {4, 2, 10}), "own place");
+        const auto seen = own.view() * fuhgl::math::Vec4{1, 0, 0, 1};
+        check(near(seen.x, 0.f) && near(seen.y, 0.f) && seen.z < 0.f, "what it looks at stands in the middle");
+        bool finite = true;
+        for (int i = 0; i < 16; ++i) finite = finite && std::isfinite(down.view().m[i]);
+        check(finite, "straight down");
+    }
+    { // The host
+        entity::Registry registry;
+        CinematicHost host;
+        host.add("bell", all);
+        check(!host.playing() && !host.press() && host.step(registry, 0.1).sounds.empty(), "nothing plays");
+        registry.emplace<PlayCinematic>(registry.create(), PlayCinematic{"bell"});
+        registry.emplace<PlayCinematic>(registry.create(), PlayCinematic{"gone"});
+        const auto first = host.step(registry, 0.1);
+        check(host.playing() && host.holdsWorld() && first.music == std::optional<std::string>("theme") && take<PlayCinematic>(registry).empty(), "begins with its first moment");
+        check(take<CinematicEvent>(registry).size() == 1 && host.clock().milliseconds() == 0.0, "first event");
+        check(!host.hinting() && host.press() && host.hinting() && host.playing(), "the first press only shows how to skip");
+        for (int i = 0; i < 40; ++i) host.step(registry, 0.1);
+        check(!host.hinting() && host.playing(), "the hint goes away");
+        take<CinematicEvent>(registry);
+        host.press(), host.press();
+        const auto last = host.step(registry, 0.1);
+        const auto events = take<CinematicEvent>(registry);
+        const auto ends = take<CinematicEnded>(registry);
+        check(last.ended && last.sounds.empty() && !last.music && events.size() == 1 && events[0].event == "king" && events[0].skipped && events[0].run == 1, "skipped: the required event comes");
+        check(ends.size() == 1 && ends[0].outcome == CinematicOutcome::Skipped && !host.playing() && !host.frame(stage).view, "ended once, camera free");
+        host.step(registry, 0.1);
+        const auto unknown = take<CinematicEnded>(registry);
+        check(unknown.size() == 1 && unknown[0].cinematic == "gone" && unknown[0].outcome == CinematicOutcome::Failed, "an unknown scene fails and blocks nothing");
+        host.play("bell");
+        host.step(registry, 0.1);
+        registry.emplace<StopCinematic>(registry.create());
+        check(host.step(registry, 0.1).ended, "stop");
+        const auto stopped = take<CinematicEnded>(registry);
+        check(stopped.size() == 1 && stopped[0].run == 2 && stopped[0].outcome == CinematicOutcome::Stopped && take<StopCinematic>(registry).empty(), "stopped");
+        host.play("bell");
+        int sounds = 0;
+        for (int i = 0; i < 1000 && (i == 0 || host.playing()); ++i) for (const auto& sound : host.step(registry, 1.0 / 60.0).sounds) sounds += sound.name == "bell" && sound.place == "gate";
+        const auto finished = take<CinematicEnded>(registry);
+        check(sounds == 1 && finished.size() == 1 && finished[0].outcome == CinematicOutcome::Finished, "plays to the end");
+        for (int i = 0; i < 12; ++i) host.play("bell");
+        host.step(registry, 0.1);
+        check(take<CinematicEnded>(registry).size() == 12 - CinematicHost::mostWaiting, "the line is bounded");
+    }
+    { // From a project
+        const auto root = std::filesystem::temp_directory_path() / "fuhgame_cinematic_test";
+        std::filesystem::remove_all(root);
+        std::filesystem::create_directories(root / "scenes");
+        Manifest manifest;
+        manifest.projectId = "scenes", manifest.name = "Scenes", manifest.engineVersion = "0.1.0";
+        manifest.assets.push_back({"bell", "scenes/bell.cinematic.json", "", {}, {}});
+        CinematicDefinition read;
+        check(!loadCinematic(root, manifest, "bell", read, error) && !validateCinematicAssets(root, manifest, error), "missing file");
+        std::ofstream(root / "scenes/bell.cinematic.json", std::ios::binary) << "{}";
+        check(!validateCinematicAssets(root, manifest, error) && error.find("bell.cinematic.json") != std::string::npos, "broken file is named");
+        check(saveCinematic(root, manifest, "bell", all, error) && loadCinematic(root, manifest, "bell", read, error) && read.shots == all.shots, "save and load: " + error);
+        CinematicHost host;
+        check(host.load(root, manifest, error) && !host.empty(), "host loads");
+        std::filesystem::remove_all(root);
+    }
+    if (argc > 1) { // The editor's commands on a copy of the example
+        const auto root = std::filesystem::temp_directory_path() / "fuhgame_cinematic_editor_test";
+        std::filesystem::remove_all(root);
+        std::filesystem::copy(argv[1], root, std::filesystem::copy_options::recursive);
+        editor::Session session;
+        fuhglgraphics::io::Json reply;
+        const auto call = [&](const std::string& command) { return session.console(command, reply, error); };
+        check(session.open(root, error), "open: " + error);
+        check(call("cinematic_list {}") && reply.arr.size() == 2 && reply.arr[0].at("milliseconds").number == 14000, "list");
+        check(call(R"(cinematic_at {"asset":"opening","milliseconds":6000})") && reply.at("shot").str == "fire-low" && reply.at("camera").isObject() && reply.at("subtitle").at("text").str == "scene.fire" && !reply.contains("missing"), "moment: " + error);
+        check(!call(R"(cinematic_at {"asset":"opening","milliseconds":99999})") && !call(R"(cinematic_get {"asset":"marker"})"), "wrong moment, wrong asset");
+        check(call(R"(cinematic_get {"asset":"chest"})"), "get: " + error);
+        auto changed = reply;
+        changed.obj["duration"].number = 6000;
+        check(call("cinematic_set " + fuhglgraphics::io::writeJson([&] { fuhglgraphics::io::Json args; args.type = fuhglgraphics::io::Json::Type::Object; args.obj["asset"] = reply.at("name"); args.obj["asset"].str = "chest"; args.obj["definition"] = changed; return args; }(), 0)) && reply.at("milliseconds").number == 6000, "set: " + error);
+        check(!call(R"(cinematic_set {"asset":"chest","definition":{"formatVersion":1}})") && call(R"(cinematic_get {"asset":"chest"})") && reply.at("duration").number == 6000, "a broken document changes nothing");
+        check(call(R"(cinematic_create {"id":"credits","name":"Abspann"})") && !call(R"(cinematic_create {"id":"credits","name":"Abspann"})") && call("project_save") && call("cinematic_list {}") && reply.arr.size() == 3, "create: " + error);
+        std::filesystem::remove_all(root);
+    }
+    std::cout << (failures ? "Cinematic: failed\n" : "Cinematic: all good\n");
+    return failures ? 1 : 0;
+}

@@ -532,9 +532,8 @@ bleiben Eigentümer der Plattform-/Grafik-/Animationsgrundlagen.
 Keine zweite Runtime für Quests, kein zweiter Asset-Katalog, Mixer,
 Renderer oder Editor.
 
-**Status:** CIN-01 ist diese Planungs- und Analyse-Lieferung;
-CIN-02–CIN-16 sind offen. Keine produktive Implementierung und
-kein Umbau der bestehenden Referenzspiele in CIN-01.
+**Status (01.01.2027):** CIN-03 umgesetzt, CIN-02, 04, 05, 11 und 12 mit offenen Resten, die das
+[Konzept](concepts/cinematics.md#stand) einzeln nennt. CIN-06 bis 10 und 13 bis 16 sind offen.
 
 | Paket | Umfang / Abhängigkeit | Verbindliche Abnahme |
 | --- | --- | --- |

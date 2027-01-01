@@ -68,6 +68,7 @@ Im Editor hilft dir jederzeit der Knopf **Hilfe** oben rechts.
 | [52](docs/tutorials/52-animation-marker.md) | Funken beim Hammerschlag: Marker an Animationen |
 | [53](docs/tutorials/53-effekt-budget.md) | Viele Effekte, trotzdem flüssig |
 | [54](docs/tutorials/54-bewegte-spuren.md) | Eine Spur hinter Hammer, Pfeil und Schwert |
+| [55](docs/tutorials/55-zwischenszenen.md) | Eine Zwischenszene |
 | [Glossar](docs/tutorials/glossar.md) | Was bedeutet welches Wort? |
 
 Alle Seiten im Überblick: [Dokumentation](docs/README.md).
