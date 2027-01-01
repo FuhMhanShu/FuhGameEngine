@@ -1428,7 +1428,8 @@ created_decal = json.loads(decal_recipe.read_bytes())
 assert created_decal["layers"][:-1] == decal_original["layers"]
 new_mark = created_decal["layers"][-1]
 assert new_mark["id"] == "new-mark" and new_mark["kind"] == "decal" and new_mark["asset"] == "mark-blue"
-assert new_mark["start"] == 0 and new_mark["end"] == created_decal["duration"] and new_mark["size"] == 1
+# The recipe serializer omits the canonical default size (1.0).
+assert new_mark["start"] == 0 and new_mark["end"] == created_decal["duration"] and new_mark.get("size", 1.0) == 1.0
 capture("vfx-decal-create-reopened", decal_open, ["--click","Effekte","--click","Schichten verwalten",
         "--effect-layer","new-mark","--click","Zurück zu Effekten","--click","Asset wählen"],
         folder=decal_project, size=(1120,1000), minimum_shades=8)
