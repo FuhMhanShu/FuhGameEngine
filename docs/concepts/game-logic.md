@@ -297,7 +297,7 @@ Was es bedeutet, entscheidet das Spiel. Ein gefallener Held hebt nichts auf. `Mo
 
 ### Obergrenze und Messwerte
 
-Gleichzeitig gehen höchstens 512 Figuren (`NpcAgents::maxAgents`). Gezeichnet werden alle in derselben Haltung mit einem Aufruf
+Gleichzeitig gehen höchstens 4096 Figuren (`NpcAgents::maxAgents`). Gezeichnet werden alle in derselben Haltung mit einem Aufruf
 (`scene::ItemBatcher` in FuhGlGraphics). Gemessen in FuhTowerDefense, Level Adorf, mit Mauern und vier Türmen im Gefecht, auf einem Server ohne
 Grafikkarte (zwei Kerne), 120 Bilder je Zeile:
 
@@ -309,6 +309,21 @@ Grafikkarte (zwei Kerne), 120 Bilder je Zeile:
 
 Seit die Häuser zusammengefasst sind und Unsichtbares entfällt, sind es je nach Blick 640 bis 850 Aufrufe im Hauptbild (ohne Schwarm). Ein Bild
 mit allen Schatten braucht in Adorf rund 2.400 bis 3.000 statt 8.000 bis 9.900 Aufrufe und 3,5 statt 17 bis 36 Millionen Dreiecke.
+
+**Große Mengen (01.01.2027):** nur die Bewegung der Figuren, 200 m Weg durch Adorf ohne Häuser, derselbe Server, Mittel je Takt zwischen Sekunde 30 und 90:
+
+| Figuren | vorher | jetzt |
+| --- | --- | --- |
+| 400 | 1,3 ms | 0,6 ms |
+| 1000 | 4,1 ms | 1,5 ms |
+| 2000 | 8,1 ms | 2,3 ms |
+
+Der ganze Spieltakt in Adorf mit Häusern lag bei 1000 Gegnern zwischen 2,5 und 3,8 ms, bei 2000 bei rund 8 ms (wenige Läufe, schwankend).
+Auf Raspberry Pi 5 und mit echter Grafikkarte ist das nicht gemessen.
+
+- Der Boden unter den Füßen wird bei einem senkrechten Strahl ausgerechnet statt gesucht, und nur einmal je Figur und Takt.
+- Wer einem gemeinsamen Wegfeld folgt, plant alle 2 bis 3 Sekunden neu statt jede halbe. Ändert sich ein Hindernis, geschieht es binnen einer halben Sekunde.
+- Auf einer Landschaft mit `walkAll` (800 x 800 m) dauert ein neues Wegfeld rund 0,3 s. Das ist ein Ruckler beim Bauen und noch offen.
 
 Ein Takt darf 16,7 ms dauern. Die Bildrate auf echter Grafik zeigt [`--benchmark-stages`](benchmark.md).
 
