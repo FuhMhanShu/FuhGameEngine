@@ -163,6 +163,8 @@ Stimmen nach Nähe (`GameSounds::Speaker`, `voice.<Modell>`, `greet.<Modell>`): 
 
 Grafikschalter (`runtime::GraphicsOptions`, Menüseite „Grafik“, `graphics.cfg`, `--graphics`): `src/runtime/graphics_options.cpp`, `play_menu.cpp`, `tools/player/standard_look.cpp`, `high_quality.cpp`, nachgewiesen in `tests/graphics_options_test.cpp`; Bild „standard“ mit Himmel, Dunst und Schatten über `fuhgl::render::ForwardLook` (FuhGLCore, Test `gl_smoke_forward_look`).
 
+Bilder aus 3D-Modellen (`hud::meshPicture`, `hud::HudShot`): `include/fuhgame/hud/mesh_picture.hpp`, `src/hud/mesh_picture.cpp`, nachgewiesen in `tests/game_hud_test.cpp` (füllt das Bild, Vorderes verdeckt Hinteres, Umriss, leere und kaputte Netze). Nicht prüfpflichtig: gewöhnliches Zeichnen von Dreiecken mit Tiefenpuffer auf dem Prozessor, einmal beim Start, eigener Code ohne fremde Bestandteile.
+
 Tafel über der Anzeige (`hud::HudBoard`, `hud::loadHudPicture`): `src/hud/game_hud.cpp`, `src/runtime/hud_renderer.cpp`, nachgewiesen in `tests/game_hud_test.cpp` (fünf Fenstergrößen, Klicks auf Marken und Knöpfe, nichts darunter erreichbar, Bild aus einer Datei). In der CI von FuhTowerDefense läuft damit eine Reise über drei Level.
 
 Inventar mit Vergleichskarte (`hud::HudInventory`, `hud::HudTip`): `src/hud/game_hud.cpp`, `src/runtime/hud_renderer.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/game_hud_test.cpp` (fünf Fenstergrößen, Klicks auf Stücke, Plätze und Knöpfe, Karte immer im Fenster) und in der CI von FuhTowerDefense.
