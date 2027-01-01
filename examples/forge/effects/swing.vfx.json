@@ -1,0 +1,9 @@
+{
+  "formatVersion": 1,
+  "name": "Hammerschwung",
+  "duration": 0.3,
+  "loop": false,
+  "layers": [
+    {"id":"arc","kind":"trail","start":0,"end":0.3,"intensity":0.8,"size":1,"color":[1,0.72,0.38,0.7],"ribbon":{"seconds":0.14,"width":0.16,"blend":"additive"}}
+  ]
+}

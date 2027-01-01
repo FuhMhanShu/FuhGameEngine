@@ -38,7 +38,7 @@ Per Befehl: `mesh_set {"id": …, "marks": […]}`, `null` nimmt wieder die des 
 - Jeder Marker löst einmal je Durchlauf aus, auch wenn Bilder übersprungen werden. Ein angehaltenes Bild löst nichts doppelt aus.
 - Taucht jemand mitten in einer Bewegung auf, holt er nichts nach.
 - Ist kein Platz mehr für Partikel, fällt der Effekt weg. Der Klang bleibt.
-- Verschwindet die Figur, enden Effekte mit `follow`.
+- Verschwindet die Figur oder wechselt sie die Bewegung, klingen Effekte mit `follow` an Ort und Stelle aus, höchstens eine halbe Sekunde.
 
 Gilt für NPCs, den Helden, hingestellte Meshes und `runtime::Prop`s eines Moduls.
 

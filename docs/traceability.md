@@ -755,3 +755,12 @@ Patentrecherche oder kommerzielle Freigabe.
 - `runtime_graphics_options`, `gameplay_logic`: Einstellung `effects` wird gespeichert und passt ins Menü.
 - CI: `tools/vfx_stress.py` startet den Player mit 48 Effekten in allen Stufen.
 - Ungeprüft: echte Grafikkarte, Raspberry Pi 5, Browser.
+
+### VFX-C.8 – Bewegte Spuren
+
+- Anforderung: [Roadmap](roadmap.md) VFX-C, Anforderung VFX-3. Beschreibung: [Bewegte Spuren](concepts/effect-definition.md#bewegte-spuren-vfx-c8).
+- `project_effect_definition`: Lesen, Schreiben, Grenzen, `points` und `seconds` schließen sich aus.
+- `runtime_effect_pool`: Länge nach Zeit, schmaler und blasser zum Ende, über das Ende eines Durchlaufs hinweg, Sprung, Stillstand, Stopp.
+- `tools/editor/smoke.py`: Spur mit echten Klicks anlegen, speichern, in der Vorschau anspringen.
+- CI: `examples/forge` zeigt je Schlag Schwung und Funken.
+- Ungeprüft: echte Grafikkarte, Raspberry Pi 5.

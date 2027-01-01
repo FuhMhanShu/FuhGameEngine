@@ -276,12 +276,16 @@ void writeBursts(Json& output, const std::vector<EffectSpawnBurst>& bursts) {
 bool readRibbon(const Json& value, EffectLayer& layer, const std::string& context, std::string& error) {
     if (!value.contains("ribbon")) return true;
     const auto& ribbon = value.at("ribbon");
-    if (layer.kind != EffectLayerKind::Trail || !knownFields(ribbon, {"points", "width", "blend"}, context + ".ribbon", error))
+    if (layer.kind != EffectLayerKind::Trail || !knownFields(ribbon, {"points", "width", "blend", "seconds"}, context + ".ribbon", error))
         return fail(error, context + ": ribbon is only valid on trail layers");
-    const auto& points = ribbon.at("points");
-    if (!points.isArray() || points.arr.size() < 2 || points.arr.size() > EffectRibbon::maxPoints)
-        return fail(error, context + ": ribbon needs 2..128 points");
     EffectRibbon result;
+    const bool moving = ribbon.contains("seconds");
+    if (moving && ribbon.contains("points")) return fail(error, context + ": ribbon has either points or seconds");
+    if (moving && !readNumber(ribbon, "seconds", result.seconds, true, context + ".ribbon", error)) return false;
+    if (moving && result.seconds <= 0.0) return fail(error, context + ": ribbon seconds must be 0.05..5");
+    const auto& points = ribbon.at("points");
+    if (!moving && (!points.isArray() || points.arr.size() < 2 || points.arr.size() > EffectRibbon::maxPoints))
+        return fail(error, context + ": ribbon needs 2..128 points");
     for (const auto& point : points.arr) {
         if (!point.isArray() || point.arr.size() != 3 ||
             !point[0].isNumber() || !point[1].isNumber() || !point[2].isNumber())
@@ -302,7 +306,10 @@ bool readRibbon(const Json& value, EffectLayer& layer, const std::string& contex
 bool validateRibbon(const EffectLayer& layer, const std::string& context, std::string& error) {
     if (!layer.ribbon) return true;
     const auto& ribbon = *layer.ribbon;
-    if (layer.kind != EffectLayerKind::Trail || ribbon.points.size() < 2 ||
+    const bool moving = ribbon.seconds != 0.0;
+    if (moving && (!ribbon.points.empty() || !inRange(ribbon.seconds, EffectRibbon::minSeconds, EffectRibbon::maxSeconds)))
+        return fail(error, context + ": a moving ribbon has no points and lasts 0.05..5 seconds");
+    if (layer.kind != EffectLayerKind::Trail || (!moving && ribbon.points.size() < 2) ||
         ribbon.points.size() > EffectRibbon::maxPoints || !inRange(ribbon.width, .001, 10) ||
         (ribbon.blend != EffectBlend::Alpha && ribbon.blend != EffectBlend::Additive))
         return fail(error, context + ": invalid ribbon kind, point count, width or blend");
@@ -318,7 +325,7 @@ bool validateRibbon(const EffectLayer& layer, const std::string& context, std::s
         }
         distinct |= squared >= 1e-10;
     }
-    if (!distinct) return fail(error, context + ": ribbon needs distinct points");
+    if (!distinct && !moving) return fail(error, context + ": ribbon needs distinct points");
     return true;
 }
 
@@ -329,7 +336,8 @@ void writeRibbon(Json& output, const EffectRibbon& ribbon) {
         for (double component : point) coordinates.arr.push_back(numberValue(component));
         points.arr.push_back(std::move(coordinates));
     }
-    value.obj["points"] = std::move(points);
+    if (ribbon.seconds > 0.0) value.obj["seconds"] = numberValue(ribbon.seconds);
+    else value.obj["points"] = std::move(points);
     value.obj["width"] = numberValue(ribbon.width);
     value.obj["blend"] = stringValue(ribbon.blend == EffectBlend::Alpha ? "alpha" : "additive");
     output.obj["ribbon"] = std::move(value);

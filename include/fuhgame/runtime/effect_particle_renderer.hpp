@@ -32,6 +32,10 @@ public:
     void onEffectLayer(EffectTransition transition, const EffectLayerView& view) noexcept override;
     void onEffectAdvance(const EffectPool& pool, double seconds) noexcept override;
 
+    /// The bands of this frame, moving ones included.
+    std::vector<EffectRibbonPath> ribbonPaths(const EffectPool& pool) const { return gatherEffectRibbons(pool, &trails_); }
+    /// Before another pool takes over, e.g. in the next level.
+    void forgetTrails() noexcept { trails_.clear(); }
     /// How much to draw from the next tick on. Fewer births apply at once;
     /// layers beyond `systems` stop being drawn, the farthest first, and come
     /// back when there is room. Never touches the pool.
@@ -120,6 +124,7 @@ private:
     mutable bool ribbonCreateFailed_ = false;
     void release(Resource& resource) noexcept;
     EffectBudget budget_{};
+    EffectTrails trails_;
     std::size_t pendingCount_ = 0;
     std::size_t createdCount_ = 0;
     std::size_t reusedCount_ = 0;

@@ -1453,6 +1453,9 @@ private:
     ui::Panel* effectRibbonTab_ = nullptr;
     ui::ListBox* effectRibbonRows_ = nullptr;
     ui::Label* effectRibbonStatus_ = nullptr;
+    ui::Label* effectRibbonFirstLabel_ = nullptr;
+    std::array<ui::Label*, 2> effectRibbonOtherLabels_{};
+    ui::Button* effectRibbonMoving_ = nullptr;
     std::array<ui::LineEdit*,3> effectRibbonFields_{};
     ui::LineEdit *effectRibbonWidth_ = nullptr, *effectRibbonSeekTime_ = nullptr;
     ui::Button *effectRibbonOpen_ = nullptr, *effectRibbonInit_ = nullptr, *effectRibbonClear_ = nullptr,
@@ -3427,9 +3430,15 @@ private:
         effectRibbonInit_=&button(pane,{0,51,130,26},"Strahl anlegen",[this] {
             patchEffectLayer(editor_effect::defaultRibbonPatch());
         });
+        effectRibbonInit_->tooltip="Ein festes Band aus Punkten, zum Beispiel ein Lichtstrahl.";
+        effectRibbonMoving_=&button(pane,{136,51,130,26},"Spur anlegen",[this] {
+            patchEffectLayer(editor_effect::movingRibbonPatch());
+        });
+        effectRibbonMoving_->tooltip="Ein Band, das einem bewegten Effekt folgt, zum Beispiel hinter einem Pfeil.";
         effectRibbonClear_=&button(pane,{136,51,130,26},"Pfad leeren",[this] {
             patchEffectLayer(editor_effect::ribbonPatch(Json{}));
         });
+        effectRibbonClear_->tooltip="Entfernt Strahl oder Spur aus der Schicht.";
         effectRibbonRows_=&pane.add<ui::ListBox>();
         effectRibbonRows_->rect={0,81,266,108};
         effectRibbonRows_->itemHeight=21; effectRibbonRows_->fontScale=1.f;
@@ -3447,7 +3456,9 @@ private:
         const char* labels[]={"X (lokal)","Y (Höhe)","Z (lokal)"};
         for (std::size_t axis=0;axis<3;++axis) {
             const float x=float(axis)*90.f;
-            addLabel(pane,{x,223,86,18},labels[axis],1.f);
+            auto& name=addLabel(pane,{x,223,86,18},labels[axis],1.f);
+            if (axis==0) effectRibbonFirstLabel_=&name;
+            else effectRibbonOtherLabels_[axis-1]=&name;
             auto& field=pane.add<ui::LineEdit>(); effectRibbonFields_[axis]=&field;
             field.rect={x,243,86,26}; field.maxLength=24; field.selectAllOnFocus=true;
             field.tooltip="Lokaler Abstand zum Effektursprung: -1000 bis 1000.";
@@ -3585,30 +3596,48 @@ private:
         if (selected) effectRibbonRows_->ensureVisible(effectRibbonRow_);
         else effectRibbonRows_->scroll=0.f;
         refreshing_=wasRefreshing;
-        effectRibbonStatus_->text=available ? layerId+"  "+std::to_string(points.arr.size())+"/128"+
+        const double seconds=layer ? editor_effect::ribbonSeconds(*layer) : 0.0; // > 0: a band behind a moving effect
+        const bool moving=seconds>0.0, band=selected || moving;
+        effectRibbonStatus_->text=moving ? layerId+"  Spur "+numberText(seconds)+" s"+(effectSnapshot_.at("dirty").asBool() ? " *" : "") :
+            available ? layerId+"  "+std::to_string(points.arr.size())+"/128"+
             (effectSnapshot_.at("dirty").asBool() ? " *" : "") : "Wähle eine Trail-Schicht";
         effectRibbonRows_->enabled=selected;
-        effectRibbonInit_->enabled=available && !selected;
-        effectRibbonClear_->enabled=selected;
+        effectRibbonInit_->enabled=effectRibbonMoving_->enabled=available && !band;
+        effectRibbonClear_->visible=effectRibbonClear_->enabled=band; // one place for two: only one of them makes sense
+        effectRibbonMoving_->visible=!band;
+        // A moving band has no points to choose.
+        for (ui::Widget* part : std::initializer_list<ui::Widget*>{effectRibbonRows_,effectRibbonPrev_,effectRibbonNext_,effectRibbonAdd_,effectRibbonRemove_,
+                                                                   effectRibbonFields_[1],effectRibbonFields_[2],effectRibbonOtherLabels_[0],effectRibbonOtherLabels_[1]})
+            part->visible=!moving;
+        effectRibbonFirstLabel_->text=moving ? "Dauer (s)" : "X (lokal)";
         for (std::size_t axis=0;axis<3;++axis) {
             effectRibbonFields_[axis]->enabled=selected;
             effectRibbonFields_[axis]->text=selected ? numberText(points[std::size_t(effectRibbonRow_)][axis].number) : "";
         }
+        if (moving) { effectRibbonFields_[0]->enabled=true; effectRibbonFields_[0]->text=numberText(seconds); }
         effectRibbonPrev_->enabled=selected && effectRibbonRow_>0;
         effectRibbonNext_->enabled=selected && std::size_t(effectRibbonRow_+1)<points.arr.size();
-        effectRibbonApply_->enabled=selected;
+        effectRibbonApply_->enabled=band;
+        effectRibbonApply_->text=moving ? "Dauer übernehmen" : "Punkt übernehmen";
         effectRibbonRemove_->enabled=selected && points.arr.size()>2;
         effectRibbonAdd_->enabled=selected && points.arr.size()<fuhgame::project::EffectRibbon::maxPoints;
-        effectRibbonWidth_->enabled=effectRibbonWidthApply_->enabled=selected;
-        effectRibbonWidth_->text=selected ? numberText(layer->at("ribbon").at("width").number) : "";
-        effectRibbonAlpha_->enabled=selected && layer->at("ribbon").at("blend").str!="alpha";
-        effectRibbonAdditive_->enabled=selected && layer->at("ribbon").at("blend").str!="additive";
+        effectRibbonWidth_->enabled=effectRibbonWidthApply_->enabled=band;
+        effectRibbonWidth_->text=band ? numberText(layer->at("ribbon").at("width").number) : "";
+        effectRibbonAlpha_->enabled=band && layer->at("ribbon").at("blend").str!="alpha";
+        effectRibbonAdditive_->enabled=band && layer->at("ribbon").at("blend").str!="additive";
         effectRibbonUndo_->enabled=effectSnapshot_.at("canUndo").asBool();
         effectRibbonRedo_->enabled=effectSnapshot_.at("canRedo").asBool();
         effectRibbonSave_->enabled=effectSnapshot_.at("dirty").asBool();
     }
     void applyRibbonPoint(bool insert) {
         const auto* layer=selectedEffectLayer(); if (!layer) return;
+        if (const double seconds=editor_effect::ribbonSeconds(*layer); seconds>0.0) {
+            Json changes;
+            if (insert) return;
+            if (!editor_effect::ribbonSecondsPatch(*layer,numberText(seconds),effectRibbonFields_[0]->text.get(),changes)) say("Bitte eine gültige Dauer eingeben.");
+            else if (!changes.obj.empty()) patchEffectLayer(std::move(changes));
+            return;
+        }
         const auto points=editor_effect::ribbonPoints(*layer);
         if (effectRibbonRow_<0 || std::size_t(effectRibbonRow_)>=points.arr.size()) return;
         std::array<std::string,3> displayed,edited;

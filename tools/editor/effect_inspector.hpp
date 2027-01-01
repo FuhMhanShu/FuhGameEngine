@@ -230,6 +230,28 @@ inline Json defaultRibbonPatch() {
     blend.str = starter.blend == fuhgame::project::EffectBlend::Alpha ? "alpha" : "additive";
     return ribbonPatch(std::move(ribbon));
 }
+/// A band that follows a moving effect instead of a fixed path.
+inline double ribbonSeconds(const Json& layer) {
+    return hasRibbonControls(layer) && layer.at("ribbon").at("seconds").isNumber() ? layer.at("ribbon").at("seconds").number : 0.0;
+}
+inline Json movingRibbonPatch() {
+    Json ribbon; ribbon.type = Json::Type::Object;
+    const auto number = [&](const char* key, double value) { auto& field = ribbon.obj[key]; field.type = Json::Type::Number; field.number = value; };
+    number("seconds", 0.4);
+    number("width", 0.2);
+    auto& blend = ribbon.obj["blend"]; blend.type = Json::Type::String; blend.str = "additive";
+    return ribbonPatch(std::move(ribbon));
+}
+inline bool ribbonSecondsPatch(const Json& layer, const std::string& displayed, const std::string& edited, Json& output) {
+    Json value;
+    if (ribbonSeconds(layer) <= 0.0 || !timingNumber(layer.at("ribbon").at("seconds"), displayed, edited, value)) return false;
+    output = {}; output.type = Json::Type::Object;
+    if (value.number == layer.at("ribbon").at("seconds").number) return true;
+    auto ribbon = layer.at("ribbon");
+    ribbon.obj["seconds"] = value;
+    output = ribbonPatch(std::move(ribbon));
+    return true;
+}
 /// XYZ values are inserted after the selected point, never spatially sorted.
 /// Unchanged display strings retain full precision and no-op edits keep redo.
 inline bool ribbonPointPatch(const Json& layer, int selected, bool insert,
