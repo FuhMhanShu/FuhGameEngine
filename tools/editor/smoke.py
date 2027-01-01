@@ -46,7 +46,8 @@ assert {"effect_open", "effect_inspect", "effect_replace", "effect_patch_layer",
         "effect_add_layer", "effect_remove_layer", "effect_move_layer",
         "effect_preview_start", "effect_preview_stop", "effect_preview_pause", "effect_preview_step", "effect_preview_state", "effect_preview_seek"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
 add_layer_tool = next(tool for tool in replies[1]["result"]["tools"] if tool["name"] == "effect_add_layer")
-assert set(add_layer_tool["inputSchema"]["properties"]["kind"]["enum"]) == {"particles", "light", "trail"}
+assert set(add_layer_tool["inputSchema"]["properties"]["kind"]["enum"]) == {"particles", "light", "trail", "decal"}
+assert "asset" in add_layer_tool["inputSchema"]["properties"]
 assert {"game_effect_start", "game_effect_move", "game_effect_stop"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
 assert not replies[2]["result"]["isError"]
 assert json.loads(replies[3]["result"]["content"][0]["text"])["translation"] == transform["translation"]
@@ -1410,6 +1411,33 @@ capture("vfx-decal-chooser-restored", decal_open, decal_page +
 assert [path.read_bytes() for path in decal_files] == decal_before
 assert [path.read_bytes() for path in decal_isolation] == decal_isolation_before
 print("VFX native decal chooser: required texture, history, save, reopen and file isolation passed")
+
+# C.7.3b: create a second decal in the native structure page, with the
+# required registered image selected before the shared add command.
+decal_create_page = ["--click","Effekte","--click","Schichten verwalten",
+                     "--effect-layer-id","new-mark","--effect-reference","mark-blue"]
+decal_create = decal_create_page + ["--click","+ Decal"]
+capture("vfx-decal-create-draft", decal_open, decal_create,
+        expect="OK effect_add_layer", folder=decal_project, size=(1120,1000), minimum_shades=8)
+assert [path.read_bytes() for path in decal_files] == decal_before
+capture("vfx-decal-create-saved", decal_open, decal_create +
+        ["--click","Effekt zurück","--click","Effekt wiederholen","--click","Effekt speichern"],
+        expect=("OK effect_add_layer","OK effect_undo","OK effect_redo","OK effect_save"),
+        folder=decal_project, size=(1120,1000), minimum_shades=8)
+created_decal = json.loads(decal_recipe.read_bytes())
+assert created_decal["layers"][:-1] == decal_original["layers"]
+new_mark = created_decal["layers"][-1]
+assert new_mark["id"] == "new-mark" and new_mark["kind"] == "decal" and new_mark["asset"] == "mark-blue"
+assert new_mark["start"] == 0 and new_mark["end"] == created_decal["duration"] and new_mark["size"] == 1
+capture("vfx-decal-create-reopened", decal_open, ["--click","Effekte","--click","Schichten verwalten",
+        "--effect-layer","new-mark","--click","Zurück zu Effekten","--click","Asset wählen"],
+        folder=decal_project, size=(1120,1000), minimum_shades=8)
+capture("vfx-decal-create-restored", decal_open, ["--click","Effekte","--click","Schichten verwalten",
+        "--effect-layer","new-mark","--click","Schicht entfernen","--click","Effekt speichern"],
+        expect=("OK effect_remove_layer","OK effect_save"), folder=decal_project, size=(1120,1000), minimum_shades=8)
+assert [path.read_bytes() for path in decal_files] == decal_before
+assert [path.read_bytes() for path in decal_isolation] == decal_isolation_before
+print("VFX decal starter: native creation with required image, undo/redo, save/reopen and isolation passed")
 
 initial = capture("m3-editor-shell", [])
 edited = capture("m3-editor-ai", ['level_select {"id":"platform"}',

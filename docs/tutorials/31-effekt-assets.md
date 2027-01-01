@@ -383,7 +383,13 @@ unveränderte Projektdateien und den High-Renderer ohne Standard-Rückfall.
 
 ### Decal-Schichten im High-Player
 
-Eine Decal-Schicht benötigt weiterhin eine registrierte Bild-ID (`asset`).
+Eine Decal-Schicht benötigt eine registrierte Bild-ID (`asset`).
+Öffne unter **Effekte** ein Rezept, dann **Schichten verwalten**. Gib
+eine freie Kennung ein, wähle unter **Decal: registriertes Bild wählen**
+eine kompatible Bild-ID und klicke **+ Decal**. Die neue Schicht umfasst
+die volle Rezeptdauer bei Größe 1. Die Anlage ist ein Undo-Schritt;
+Rezept erst mit **Effekt speichern** auf die Platte schreiben.
+Per MCP entspricht dies `effect_add_layer` mit `{"id":"mark","kind":"decal","asset":"spark"}`.
 Öffne eine bestehende Decal-Schicht unter **Effekte**, wähle **Asset wählen**,
 markiere die gewünschte registrierte Bild-ID und klicke **Asset übernehmen**.
 **Ohne Asset** ist hier deaktiviert: Eine Decal-Schicht braucht eine Textur.

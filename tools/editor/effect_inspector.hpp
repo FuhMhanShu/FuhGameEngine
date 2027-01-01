@@ -32,15 +32,20 @@ inline std::optional<fuhgame::project::EffectLayerKind> referenceKind(const Json
 
 /// Manifest IDs, not paths or cache entries. The import catalog and patch
 /// dispatcher share the actual source-type check; cache validation is later.
-inline std::vector<std::string> referenceChoices(const Json& layer,
+inline std::vector<std::string> referenceChoices(fuhgame::project::EffectLayerKind kind,
                                                   const fuhgame::project::Manifest& manifest) {
     std::vector<std::string> ids;
-    const auto kind = referenceKind(layer);
-    if (kind) for (const auto& reference : manifest.assets)
-        if (fuhgame::project::isImportedEffectReferenceCompatible(*kind, reference))
+    for (const auto& reference : manifest.assets)
+        if (fuhgame::project::isImportedEffectReferenceCompatible(kind, reference))
             ids.push_back(reference.id);
     std::sort(ids.begin(), ids.end());
     return ids;
+}
+
+inline std::vector<std::string> referenceChoices(const Json& layer,
+                                                  const fuhgame::project::Manifest& manifest) {
+    const auto kind = referenceKind(layer);
+    return kind ? referenceChoices(*kind, manifest) : std::vector<std::string>{};
 }
 
 /// Only particles and trails support removing an optional image reference.

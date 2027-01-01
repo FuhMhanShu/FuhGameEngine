@@ -304,8 +304,8 @@ Json toolCatalog() {
         schema(obj({{"duration",number(0.001,600)},{"loop",boolType}}),arr({str("duration"),str("loop")})));
     add("effect_patch_layer", "Edit a layer by stable ID (intensity, size, timing, color, asset, emitter parameters or light intensityCurve [progress,factor] keys). Partial emitter fields merge; null removes asset/emitter; [] clears a light curve. One undo step; no file write.",
         schema(obj({{"layer",id},{"changes",obj({{"type",str("object")}})}}),arr({str("layer"),str("changes")})));
-    add("effect_add_layer", "Append a reference-free particle, light or trail layer covering the recipe duration, with a unique stable ID. Trail starts with a visible two-point ribbon. One undo step; no file write.",
-        schema(obj({{"id",id},{"kind",enumOf({str("particles"),str("light"),str("trail")})}}),arr({str("id"),str("kind")})));
+    add("effect_add_layer", "Append a layer covering the recipe duration with a unique stable ID. Particles, light and trail are reference-free; trail starts with a two-point ribbon. Decal requires a compatible registered image asset ID; asset is forbidden for the other starters. One undo step; no file write.",
+        schema(obj({{"id",id},{"kind",enumOf({str("particles"),str("light"),str("trail"),str("decal")})},{"asset",id}}),arr({str("id"),str("kind")})));
     add("effect_remove_layer", "Remove a layer by stable ID (including the last layer). One undo step; no file write.",
         schema(obj({{"layer",id}}),arr({str("layer")})));
     add("effect_move_layer", "Move a layer by stable ID to its final zero-based index (0..layer count minus 1). One undo step for a change; no file write.",
