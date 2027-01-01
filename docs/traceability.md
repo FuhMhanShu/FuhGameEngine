@@ -3,6 +3,10 @@
 
 `physics_character_controller` prüft die neutralen/erhöhten Laufgeschwindigkeiten, normierte Diagonalen, Freigabe und Kollision (Legacy und native Physik falls verfügbar). Die Desktop-Eingabe und `PlaySession` verwenden denselben ticklokalen Controller. Keine eigene Kollisionsmethode. [Konzept](concepts/character-sprint.md).
 
+### FPS-01D.1: Ducken-Kollision
+
+`physics_character_controller` prüft die verkleinerte Kapsel und Aufstehfreiheit (Legacy und gemeinsamer Runtime-Pfad mit nativer Physik falls verfügbar). Keine neue Physikmethode. [Konzept](concepts/character-crouch.md).
+
 
 Stand: 20.12.2026 (Zeilen M5/M6/M7/M8/M9/M10 ergänzt). Referenz des hardwaregeprüften M2-Bestands:
 `774028c323ab2765f4955c88a63b89f3a7160d88` (Main nach PR #17).
