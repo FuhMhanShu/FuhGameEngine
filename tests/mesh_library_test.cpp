@@ -134,6 +134,7 @@ int main(int argc, char** argv) {
         triangle.vertices = {0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0,  1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0,  0, 1, 0, 0, 0, 1, 1, 1, 1, 0, 1};
         triangle.indices = {0, 1, 2};
         model.frames = {triangle};
+        model.distant = {triangle};
         model.surface = triangle;
         model.surfaceMaterial = "stone";
         fg::project::MeshSettings settings;
@@ -141,6 +142,7 @@ int main(int argc, char** argv) {
         fg::project::applyMeshSettings(settings, model);
         const auto whole = fg::project::wholeFrame(model);
         check(near(model.surface.vertices[11], 2) && near(model.surface.vertices[11 + 9], 2), "textured part scales, stones keep their size");
+        check(near(model.distant[0].vertices[11], 2), "so does the distant mesh");
         check(whole.indices.size() == 6 && whole.vertices[33 + 6] < 0.95f && near(whole.vertices[6], 1), "average colour of the material");
     }
 

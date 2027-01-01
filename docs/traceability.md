@@ -842,3 +842,10 @@ Patentrecherche oder kommerzielle Freigabe.
 
 - FuhGLCore-Referenz: `c4995a67a71943d752fe73306994aaed6a815139` (PR #87; Core-CI samt X11/Xvfb-Integration erfolgreich).
 - Engine: `player_mouse_look` prüft die Capture-Policy und Freigabeübergänge; Paket-CI prüft die Verlinkung des neuen API. Manuelle Abnahme am physischen Desktop bleibt offen. [Konzept](concepts/relative-mouse-look.md).
+
+### Große Mengen von Figuren, Schritt 2: sparsame ferne Modelle
+
+- Beschreibung: [Modelle aus Spielmodulen](concepts/lod.md#modelle-aus-spielmodulen).
+- Code: `ModelMesh::distant`, `lodFrames` im Player, Modellcache (neue Kennung), `applyMeshSettings`, Prüfung in `NativeModuleCatalog::models`.
+- `model_cache_test`, `mesh_library_test`.
+- Schutzrechte: nicht prüfpflichtig. Eine weitere Detailstufe im vorhandenen LOD-Verfahren, das Modell liefert das Spiel.

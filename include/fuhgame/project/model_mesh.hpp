@@ -74,6 +74,8 @@ struct ModelMesh {
     std::vector<ModelSocket> sockets{};     ///< of a figure, see `runtime::Wear`
     float fit[3] = {0.f, 0.f, 0.f};         ///< of something worn: size of the body part it was made for, metres; its origin is the middle of that part
     std::vector<ModelMark> marks{};         ///< effects and sounds at moments of the clip, see docs/concepts/animation-marker.md
+    std::vector<fuhgl::render::MeshData> distant{}; ///< of an animated figure, optional: the same poses built from few triangles, drawn from about
+                                            ///< 20 m on. As many as `frames`, or none. For crowds, see docs/concepts/lod.md
 };
 
 /// Frame of a looping clip of `seconds` (at least 0.001) at `time`.

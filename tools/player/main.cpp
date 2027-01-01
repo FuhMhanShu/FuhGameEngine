@@ -242,8 +242,8 @@ int detailLevels(const fuhgl::render::MeshData& mesh, int levels) {
     return std::size_t(fuhgl::render::triangleCount(mesh)) < wholeStill ? 1 : levels;
 }
 // Three detail levels per frame. An animation is simplified once for all its frames: faster to
-// load and without flicker. Empty when a mesh cannot be uploaded.
-std::vector<fuhgl::render::LodMesh> lodFrames(const std::vector<fuhgl::render::MeshData>& frames) {
+// load and without flicker. `distant`: made for the last level by whoever knows the figure. Empty when a mesh cannot be uploaded.
+std::vector<fuhgl::render::LodMesh> lodFrames(const std::vector<fuhgl::render::MeshData>& frames, const std::vector<fuhgl::render::MeshData>& distant = {}) {
     using namespace fuhgl::render;
     std::vector<LodMesh> result;
     if (frames.size() == 1) {
@@ -270,6 +270,13 @@ std::vector<fuhgl::render::LodMesh> lodFrames(const std::vector<fuhgl::render::M
         }
         std::vector<float> fractions;
         for (std::size_t level = 1; level < levels.size(); ++level) fractions.push_back(level == 1 ? 0.5f : 0.25f);
+        if (i < distant.size() && triangleCount(distant[i]) > 0 && std::size_t(triangleCount(distant[i])) < before) {
+            Mesh mesh;
+            if (!mesh.create()) return {};
+            mesh.setMeshData(distant[i]);
+            levels.push_back(std::move(mesh));
+            fractions.push_back(0.08f); // of the height of the picture: about 20 m for a person
+        }
         const float radius = levels[0].boundingSphere().w;
         LodMesh lod;
         if (!lod.create(std::move(levels), LodMesh::defaultDistances(fuhgl::math::radians(60.f), radius, fractions))) return {};
@@ -676,8 +683,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (look.detail) {
             auto frames = model.frames;
             fuhglgraphics::procedural::projectDetail(frames, rules);
-            look.frames = lodFrames(frames);
-        } else look.frames = lodFrames(model.frames);
+            auto distant = model.distant;
+            if (!distant.empty()) fuhglgraphics::procedural::projectDetail(distant, rules);
+            look.frames = lodFrames(frames, distant);
+        } else look.frames = lodFrames(model.frames, model.distant);
         if (look.frames.empty() || look.frames.size() != model.frames.size()) {
             std::cerr << "Cannot load model " << model.name << '\n';
             return;

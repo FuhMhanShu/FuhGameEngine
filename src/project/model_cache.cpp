@@ -8,7 +8,7 @@
 
 namespace fuhgame::project {
 namespace {
-constexpr char magic[] = "FUHMODELS5";
+constexpr char magic[] = "FUHMODELS6";
 constexpr std::uint64_t largest = std::uint64_t(1) << 31; // bytes in one block
 
 // One description for both directions: Out appends, In checks every length against what is left.
@@ -57,7 +57,8 @@ template <class Stream, class Model> bool model(Stream& s, Model& m) {
            s.block(m.surfaceMaterial) && s.value(m.seconds) && s.value(m.lamp) &&
            s.list(m.materials, [&](auto& material) { return s.value(material.color) && s.block(material.material); }) && s.value(m.solid) && s.value(m.stand) && s.value(m.shine) && s.value(m.besideEffect) &&
            s.list(m.sockets, [&](auto& socket) { return s.block(socket.name) && s.value(socket.size) && s.block(socket.frames); }) && s.value(m.fit) &&
-           s.list(m.marks, [&](auto& mark) { return s.value(mark.at) && s.block(mark.effect) && s.block(mark.sound) && s.block(mark.socket) && s.value(mark.offset) && s.value(mark.follow); });
+           s.list(m.marks, [&](auto& mark) { return s.value(mark.at) && s.block(mark.effect) && s.block(mark.sound) && s.block(mark.socket) && s.value(mark.offset) && s.value(mark.follow); }) &&
+           s.list(m.distant, [&](auto& frame) { return mesh(s, frame); });
 }
 } // namespace
 
