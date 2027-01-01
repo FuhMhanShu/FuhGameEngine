@@ -130,10 +130,6 @@
           {
             "do": "cinematic",
             "target": "opening"
-          },
-          {
-            "do": "message",
-            "text": "E an der Truhe: zweite Szene"
           }
         ]
       },
@@ -148,6 +144,19 @@
           {
             "do": "cinematic",
             "target": "chest"
+          }
+        ]
+      },
+      {
+        "id": "after",
+        "when": {
+          "event": "cinematic_end",
+          "source": "opening"
+        },
+        "then": [
+          {
+            "do": "message",
+            "text": "E an der Truhe: zweite Szene"
           }
         ]
       }

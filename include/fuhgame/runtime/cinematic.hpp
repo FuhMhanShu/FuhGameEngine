@@ -12,6 +12,7 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <set>
 #include <optional>
 #include <string>
 #include <vector>
@@ -77,6 +78,7 @@ private:
 struct CinematicStage {
     std::function<bool(const std::string& id, fuhgl::math::Vec3& at, float& yaw)> place;
     std::optional<fuhgl::math::Vec3> hero;
+    std::function<float(float x, float z)> ground; ///< height of the ground for actors; absent = as the keys say
     bool calm = false; ///< less movement wanted: every shot stands still at its last key, hard cuts
 };
 struct CinematicView {
@@ -87,12 +89,25 @@ struct CinematicCaptionView {
     std::string speaker, text; ///< as in the recipe, e.g. text keys
     float opacity = 1.f;
 };
+/// A figure of the scene at this moment. The host chooses the frame: `round` if it is set, else by `walked` and the stride of the model.
+struct CinematicActorView {
+    std::string id, model;
+    fuhgl::math::Vec3 at{};
+    float yaw = 0.f;                   ///< radians
+    float walked = 0.f;                ///< metres so far
+    std::optional<float> round;        ///< 0..1 of its frames
+};
+/// An effect that burns now, and where. The host starts what is new and stops what is gone.
+struct CinematicEffectView { std::string id, effect; fuhgl::math::Vec3 at{}; };
 struct CinematicFrame {
     std::optional<CinematicView> view; ///< absent: the camera of the game
     float game = 0.f;                  ///< share of the game's camera in `view`, 0..1
     std::array<float, 4> cover{{0.f, 0.f, 0.f, 0.f}}; ///< colour and opacity over the picture
     float bars = 0.f;                  ///< height of each black bar, share of the picture
     std::optional<CinematicCaptionView> subtitle, title;
+    std::vector<CinematicActorView> actors;
+    std::vector<CinematicEffectView> effects;
+    bool hideHero = false;
     std::string missing;               ///< a placement (or "hero") a shot needs and that is not there: its shot is left out
 };
 CinematicFrame cinematicFrame(const project::CinematicDefinition& cinematic, double milliseconds, const CinematicStage& stage);
@@ -121,6 +136,8 @@ public:
     struct Output {
         std::vector<Sound> sounds;
         std::optional<std::string> music; ///< the last one asked for in this step
+        float musicFade = 0.f;            ///< seconds; 0 = as the track says
+        std::vector<std::pair<std::string, std::string>> rules; ///< for LogicInput::scenes: "cinematic_event" or "cinematic_end" and its source
         bool ended = false;               ///< a scene ended: give music and camera back
     };
     static constexpr std::size_t mostWaiting = 8;
@@ -139,6 +156,10 @@ public:
     bool hinting() const noexcept { return hint_ > 0.0; }
     void pause(bool on) noexcept { clock_.pause(on); }
 
+    /// Scenes with CinematicDefinition::once the player saw to the end or skipped. The host of a game keeps them from start to start.
+    void setSeen(std::set<std::string> seen) { seen_ = std::move(seen); }
+    const std::set<std::string>& seen() const noexcept { return seen_; }
+
     bool playing() const noexcept { return clock_.running(); }
     bool holdsWorld() const noexcept { return playing() && clock_.cinematic().holdWorld; }
     bool skippable() const noexcept { return playing() && clock_.cinematic().skippable; }
@@ -148,12 +169,13 @@ public:
     CinematicFrame frame(const CinematicStage& stage, double ahead = 0.0) const;
     bool empty() const noexcept { return all_.empty(); }
 private:
-    void begin(entity::Registry& registry);
+    void begin(entity::Registry& registry, Output& out);
     void end(entity::Registry& registry, CinematicOutcome outcome, Output& out);
     void carryOut(entity::Registry& registry, const CinematicClock::Cues& cues, bool skipped, Output& out);
     std::map<std::string, project::CinematicDefinition> all_;
     std::deque<std::string> waiting_;
     std::vector<std::string> asked_;
+    std::set<std::string> seen_;
     CinematicClock clock_;
     std::string current_;
     std::uint64_t run_ = 0;

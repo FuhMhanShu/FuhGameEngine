@@ -24,7 +24,8 @@ int main() {
     Manifest manifest;
     manifest.assets = {{"spark", "fx.vfx.json", "other", {}, {}},
                        {"tone", "tone.WAV", "other", {}, {}},
-                       {"wrong", "other.json", "effects", {}, {}}};
+                       {"wrong", "other.json", "effects", {}, {}},
+                       {"opening", "opening.cinematic.json", "other", {}, {}}};
     GameProject game;
     game.levelPaths = {{"town", "town.json"}, {"forest", "forest.json"}};
     game.levelEntryPlacements = {{"town", {"gate"}}, {"forest", {"entry"}}};
@@ -47,7 +48,7 @@ int main() {
     CHECK(registry.schemas().descriptors().size() == builtinActionCount && resolves == 0);
     CHECK(!runtime::addHostRequestActions(registry, manifest, active, error) && resolves == 0);
     CHECK(runtime::buildActionRegistry(modules, manifest, facts, {}, unbound, error));
-    runtime::ActionDispatcher dispatcher(std::move(registry), {"spark", "tone", "wrong"});
+    runtime::ActionDispatcher dispatcher(std::move(registry), {"spark", "tone", "wrong", "opening"});
     runtime::ActionDispatcher unavailable(std::move(unbound), {"spark"});
     runtime::ActionReceipt receipt;
     const auto accepted = [&](const std::string& key, const ActionInvocation& invocation) {
@@ -61,6 +62,7 @@ int main() {
     const auto sound = command("sound.play", {{"asset", text("tone")}, {"anchor", text("")}});
     const auto teleport = command("teleport", {{"anchor", text("gate")}});
     const auto travel = command("level.load", {{"destination", text("forest")}, {"at", text("entry")}});
+    const auto scene = command("cinematic.play", {{"asset", text("opening")}});
     const auto servo = command("servo.set", {{"joint", text("door")}, {"value", number(30)}});
     CHECK(unavailable.dispatch("unbound", effect, receipt, error) && receipt.result.outcome == ActionOutcome::Rejected);
     CHECK(accepted("effect", effect) && accepted("stop", stop) && accepted("sound", sound));
@@ -77,6 +79,8 @@ int main() {
     CHECK(rejected("stale-level", command("teleport", {{"anchor", text("gate")}}, "forest")));
     CHECK(accepted("teleport", teleport) && batch.teleport == "gate");
     CHECK(rejected("second-teleport", teleport));
+    CHECK(accepted("scene", scene) && batch.cinematics == std::vector<std::string>{"opening"});
+    CHECK(rejected("no-scene", command("cinematic.play", {{"asset", text("tone")}})));
     CHECK(rejected("bad-servo", command("servo.set", {{"joint", text("door")}, {"value", number(31)}})));
     CHECK(rejected("missing-servo", command("servo.set", {{"joint", text("missing")}, {"value", number(0)}})));
     CHECK(accepted("servo", servo) && batch.servos.size() == 1 && batch.servos[0].second == 30);

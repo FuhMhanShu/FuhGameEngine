@@ -96,7 +96,7 @@ const LogicRule* LevelLogic::rule(const std::string& id) const noexcept {
 
 bool validLogicEvent(const std::string& name) noexcept {
     return name == "start" || placementEvent(name) || name == "timer" || name == "variable" || name == "item" ||
-           name == "item_use";
+           name == "item_use" || name == "cinematic_event" || name == "cinematic_end";
 }
 bool validLogicCompare(const std::string& name) noexcept {
     return name == "==" || name == "!=" || name == "<" || name == "<=" || name == ">" || name == ">=";
@@ -383,10 +383,11 @@ bool validateLevelLogic(const LevelLogic& logic, const LogicScope& scope, std::s
         const auto& e = r.when;
         if (!validLogicEvent(e.event))
             return fail(error, what + "unknown event " + e.event +
-                " (start, zone_enter, zone_exit, zone_use, zone_stay, npc_touch, timer, variable, item, item_use)");
+                " (start, zone_enter, zone_exit, zone_use, zone_stay, npc_touch, timer, variable, item, item_use, cinematic_event, cinematic_end)");
         if (e.event == "start" && !e.source.empty()) return fail(error, what + "start has no source");
         if (placementEvent(e.event) &&
             !placementKnown(e.source, e.event == "npc_touch" ? "NPC" : "zone", why)) return fail(error, what + why);
+        if ((e.event == "cinematic_event" || e.event == "cinematic_end") && !validId(e.source)) return fail(error, what + e.event + " needs the event or the cinematic as source");
         if (e.event == "timer" && !timerKnown(e.source, why)) return fail(error, what + why);
         if (e.event == "variable" && !variableKnown(e.source, why)) return fail(error, what + why);
         if ((e.event == "item" || e.event == "item_use") && !itemKnown(e.source, why)) return fail(error, what + why);
@@ -471,6 +472,8 @@ std::string describeLogicRule(const LogicRule& rule) {
     else if (e.event == "zone_use") out += "der Spieler in \"" + e.source + "\" etwas benutzt";
     else if (e.event == "zone_stay") out += "der Spieler in \"" + e.source + "\" ist";
     else if (e.event == "item") out += "sich die Zahl \"" + e.source + "\" ändert";
+    else if (e.event == "cinematic_event") out += "eine Zwischenszene \"" + e.source + "\" meldet";
+    else if (e.event == "cinematic_end") out += "die Zwischenszene \"" + e.source + "\" vorbei ist";
     else if (e.event == "item_use") out += "der Spieler \"" + e.source + "\" benutzt";
     else out += e.event;
     for (std::size_t i = 0; i < rule.conditions.size(); ++i) {

@@ -87,12 +87,12 @@ struct LegacyStateActionDescriptor {
 };
 inline constexpr std::size_t legacyStateActionCount = 6;
 /// Host request capabilities are fixed by their descriptor, never by input.
-enum class HostRequestKind { LevelLoad, Teleport, EffectStart, EffectStop, SoundPlay, ServoSet };
+enum class HostRequestKind { LevelLoad, Teleport, EffectStart, EffectStop, SoundPlay, ServoSet, CinematicPlay };
 struct HostRequestActionDescriptor {
     ActionDescriptor action;
     HostRequestKind kind;
 };
-inline constexpr std::size_t hostRequestActionCount = 6;
+inline constexpr std::size_t hostRequestActionCount = 7;
 inline constexpr std::size_t builtinActionCount = narrativeActionCount + legacyStateActionCount + hostRequestActionCount;
 const std::vector<HostRequestActionDescriptor>& hostRequestActionDescriptors();
 const std::vector<LegacyStateActionDescriptor>& legacyStateActionDescriptors();

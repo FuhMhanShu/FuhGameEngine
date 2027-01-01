@@ -64,6 +64,11 @@ bool Session::cinematicCommand(const std::string& tool, const Json& args, Json& 
         response = object({{"camera", Json{}}, {"cover", rounded(frame.cover[3])}, {"bars", rounded(frame.bars)}, {"subtitle", words(frame.subtitle)}, {"title", words(frame.title)}});
         if (frame.view) response.obj["camera"] = object({{"eye", triple(frame.view->eye)}, {"look", triple(frame.view->look)}, {"fov", rounded(frame.view->fov)}, {"gameShare", rounded(frame.game)}});
         for (const auto& shot : one.shots) if (ms >= shot.start && ms < shot.end) response.obj["shot"] = stringValue(shot.id);
+        auto actors = arrayValue(), effects = arrayValue();
+        for (const auto& actor : frame.actors) actors.arr.push_back(object({{"id", stringValue(actor.id)}, {"model", stringValue(actor.model)}, {"at", triple(actor.at)}, {"turn", rounded(actor.yaw * 57.29578)}, {"walked", rounded(actor.walked)}}));
+        for (const auto& effect : frame.effects) effects.arr.push_back(object({{"id", stringValue(effect.id)}, {"effect", stringValue(effect.effect)}, {"at", triple(effect.at)}}));
+        response.obj["actors"] = std::move(actors);
+        response.obj["effects"] = std::move(effects);
         if (!frame.missing.empty()) response.obj["missing"] = stringValue(frame.missing);
         auto done = arrayValue();
         for (const auto& cue : one.cues) if (cue.at <= ms) done.arr.push_back(stringValue(cue.id));

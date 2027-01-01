@@ -140,7 +140,8 @@ const std::vector<HostRequestActionDescriptor>& hostRequestActionDescriptors() {
         {{"engine.host.effect.start", 1, {{"level", K::String}, {"asset", K::AssetId}, {"anchor", K::String}}}, H::EffectStart},
         {{"engine.host.effect.stop", 1, {{"level", K::String}, {"asset", K::AssetId}}}, H::EffectStop},
         {{"engine.host.sound.play", 1, {{"level", K::String}, {"asset", K::AssetId}, {"anchor", K::String}}}, H::SoundPlay},
-        {{"engine.host.servo.set", 1, {{"level", K::String}, {"joint", K::String}, {"value", K::Number}}}, H::ServoSet}
+        {{"engine.host.servo.set", 1, {{"level", K::String}, {"joint", K::String}, {"value", K::Number}}}, H::ServoSet},
+        {{"engine.host.cinematic.play", 1, {{"level", K::String}, {"asset", K::AssetId}}}, H::CinematicPlay}
     };
     return descriptors;
 }

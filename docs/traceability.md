@@ -808,3 +808,13 @@ Patentrecherche oder kommerzielle Freigabe.
 - CI: `examples/cutscene_demo` im Player, einmal durch Überspringen beendet.
 - Offen: Pi 5, echter Controller, Browser, Bildprüfung auf echter Grafikkarte, Anzeige beim Test im Editor.
 - Schutzrechte: nicht prüfpflichtig, Begründung im ADR.
+
+### CIN-06, 07, 09, 12 und 13 – Figuren, Effekte, Ton und Quests in Zwischenszenen
+
+- Beschreibung: [Was es heute gibt](concepts/cinematics.md#stand), [Tutorial 55](tutorials/55-zwischenszenen.md).
+- Code: `CinematicActor`, `CinematicEffect`, `once`, `hideHero`, `fade` in `project/cinematic.*`; `CinematicActorView`, `CinematicEffectView` in `runtime/cinematic.*`; Regelereignisse `cinematic_event` und `cinematic_end`; Questaktion `engine.host.cinematic.play`; Anzeige in `tools/player/main.cpp`.
+- Meshes eines Projekts ohne Modul lassen sich jetzt im Player über ihren Namen nutzen.
+- `cinematic_test`: Weg, Blick, Gelände, Bewegung, Effekt an einer Figur, zweiter Aufruf einer gesehenen Szene, Ereignisse für Regeln, fünf weitere abgelehnte Dokumente. `action_host_test`: Questaktion.
+- Bilder aus `examples/cutscene_demo` angesehen. Mit Ton nicht angehört.
+- Offen: die Reste in der Tabelle des Konzepts, Pi 5, echte Grafikkarte, Controller.
+- Schutzrechte: nicht prüfpflichtig. Figuren entlang von Schlüsselpunkten zu bewegen und fertige Bilder der Modelle zu zeigen sind Grundverfahren; eigener Code, `smith.gltf` und `sparks.vfx.json` stammen aus `examples/forge`.

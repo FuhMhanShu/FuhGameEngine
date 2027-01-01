@@ -37,6 +37,20 @@
     {
       "id": "chest",
       "path": "scenes/chest.cinematic.json"
+    },
+    {
+      "id": "sparks",
+      "path": "effects/sparks.vfx.json"
+    },
+    {
+      "id": "embers",
+      "path": "effects/embers.vfx.json"
+    }
+  ],
+  "meshes": [
+    {
+      "id": "smith",
+      "file": "assets/models/smith.gltf"
     }
   ]
 }

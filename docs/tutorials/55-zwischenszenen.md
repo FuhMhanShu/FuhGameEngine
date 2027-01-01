@@ -29,9 +29,13 @@ Alle Zeiten sind Millisekunden: `1500` heißt anderthalb Sekunden.
 | Weich statt hart umschneiden | `blend` auf `800` |
 | Die Heldin ansehen | `"look": {"hero": true, "offset": [0, 1.2, 0]}` |
 | Andere Worte | `captions`, die Texte stehen in `texts/de.json` |
+| Den Schmied anders laufen lassen | in `actors` bei `keys` den `offset` oder die Zeit `at` ändern |
+| Funken an anderer Stelle | in `effects` den `point` ändern |
 | Schwarz ein- und ausblenden | `fades`: `from` 1 und `to` 0 blendet ein |
 
 ![Ein Untertitel mit Sprecher](../images/tutorial/cinematic-caption.png)
+
+![Der Schmied geht zum Feuer](../images/tutorial/cinematic-actor.png)
 
 ## 3. Starten lassen
 
@@ -39,6 +43,12 @@ Eine [Regel](../concepts/game-logic.md) im Level genügt:
 
 ```json
 {"id": "opening", "when": {"event": "start"}, "then": [{"do": "cinematic", "target": "opening"}]}
+```
+
+Ist die Szene vorbei, geht es mit einer zweiten Regel weiter:
+
+```json
+{"id": "after", "when": {"event": "cinematic_end", "source": "opening"}, "then": [{"do": "message", "text": "Los geht's"}]}
 ```
 
 ## 4. Im Editor prüfen

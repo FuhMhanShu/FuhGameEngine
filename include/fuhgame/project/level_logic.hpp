@@ -65,6 +65,7 @@ struct LogicTimer {
 ///  - "zone_stay": every tick while the player is inside trigger zone `source`
 ///    (give the rule a cooldown, e.g. damage once a second)
 ///  - "item": the player's count of item `source` changed
+///  - "cinematic_event", "cinematic_end": a scene sent the event `source`, or the scene `source` is over
 ///  - "item_use": the player used item `source` (keys 1..9 in the player)
 struct LogicEvent {
     std::string event = "start";

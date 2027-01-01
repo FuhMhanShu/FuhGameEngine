@@ -716,8 +716,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             for (const auto& entry : meshes) {
                 const auto& id = entry.settings.id;
                 if (run.loading) run.loading->part(done++, meshes.size());
-                if (!entry.fromModule && !nativeModules.active()) continue; // only modules can ask for it by name
-                if (!entry.fromModule && placed.count(id)) laterModels.insert(id);
+                // without modules only a cinematic asks by name
+                if (!entry.fromModule && (placed.count(id) || !nativeModules.active())) laterModels.insert(id);
                 else loadModel(id);
             }
         }
@@ -1150,6 +1150,14 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     runtime::CinematicHost cinematics; // cutscenes, see runtime/cinematic.hpp
     if (!cinematics.load(root, manifest, error)) { std::cerr << error << '\n'; return 1; }
     std::string missingInScene;
+    const auto seenFile = saveFolder / "scenes.txt"; // one asset ID per line
+    if (!once) {
+        std::set<std::string> seen;
+        std::ifstream in(seenFile);
+        for (std::string line; seen.size() < 4096 && std::getline(in, line);) if (!line.empty() && line.size() <= 128) seen.insert(line);
+        cinematics.setSeen(std::move(seen));
+    }
+    std::vector<std::pair<std::string, std::string>> sceneNews; // for the rules of the next step
     bool sceneHeld = false; // a scene held the world: then nobody walks in a smoke test
     auto comfort = runtime::comfortOptions();
     if (!once) runtime::loadComfort(saveFolder, comfort);
@@ -1742,6 +1750,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             auto& events = logicInput.zones;
             npcs.tick(collision, character.feet, settings.radius, settings.height, static_cast<float>(step.seconds),
                       [&](const std::string& placement) { return logic.hidden(placement); }, events);
+            logicInput.scenes = std::exchange(sceneNews, {});
             logicInput.inside = objects.playerZones(character.feet, settings);
             placeNpcNodes(static_cast<float>(step.seconds));
             animationTime += step.seconds;
@@ -2674,10 +2683,58 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (const auto turn = anchorTurns.find(id); turn != anchorTurns.end()) yaw = turn->second;
             return true;
         };
+        if (!isDungeon) stage.ground = [&](float x, float z) { return world.heightAt(x, z); };
         if (const auto* hero = heroOf()) { if (hero->placed) stage.hero = hero->feet; }
         else if (!strategic()) stage.hero = playerNode.translation;
         stage.calm = !runtime::isOn(comfort, "camerareactions");
         return stage;
+    };
+    std::map<std::string, runtime::EffectHandle> sceneEffects; // by the ID in the scene
+    const auto showSceneEffects = [&] {
+        const auto now = cinematics.frame(stageOfScene()).effects;
+        for (auto shown = sceneEffects.begin(); shown != sceneEffects.end();)
+            if (std::none_of(now.begin(), now.end(), [&](const auto& one) { return one.id == shown->first; })) effects.stop(shown->second), shown = sceneEffects.erase(shown);
+            else ++shown;
+        if (!runtime::isOn(graphics, "particles")) return;
+        for (const auto& one : now) {
+            const runtime::EffectPosition at{one.at.x, one.at.y, one.at.z};
+            if (const auto shown = sceneEffects.find(one.id); shown != sceneEffects.end()) { effects.move(shown->second, at); continue; } // a short one that burnt out stays out
+            runtime::EffectHandle handle;
+            std::string why;
+            if (!effects.start(one.effect, at, handle, why)) std::cerr << "Cinematic effect " << one.id << ": " << why << '\n';
+            sceneEffects.emplace(one.id, handle); // also a failed one: said once
+        }
+    };
+    struct SceneActor { std::string model; scene::Node* node = nullptr; scene::MeshEntry* entry = nullptr; ModelLook* look = nullptr; };
+    std::map<std::string, SceneActor> sceneActors;
+    const auto showSceneActors = [&](const runtime::CinematicFrame& frame) { // once per picture, so they glide
+        for (auto shown = sceneActors.begin(); shown != sceneActors.end();)
+            if (std::none_of(frame.actors.begin(), frame.actors.end(), [&](const auto& one) { return one.id == shown->first && one.model == shown->second.model; })) {
+                if (shown->second.node) graph.root().removeChild(shown->second.node);
+                shown = sceneActors.erase(shown);
+            } else ++shown;
+        for (const auto& one : frame.actors) {
+            auto& actor = sceneActors[one.id];
+            if (actor.model.empty()) {
+                actor.model = one.model;
+                actor.look = modelNamed(one.model);
+                if (!actor.look || actor.look->frames.empty()) { actor.look = nullptr; continue; }
+                actor.node = &graph.root().createChild("scene-actor");
+                auto& component = actor.node->attach<scene::MeshComponent>();
+                addSurface(component, *actor.look);
+                actor.entry = &dress(component.addLodMesh(actor.look->frames[0]), *actor.look);
+                actor.entry->emissive = actor.look->shine;
+                actor.entry->moves = true;
+            }
+            if (!actor.look) continue;
+            actor.node->translation = one.at;
+            actor.node->rotation = fromAxisAngle(one.yaw, {0.f, 1.f, 0.f});
+            const auto count = actor.look->frames.size();
+            const float round = one.round ? *one.round : actor.look->stride > 0.f ? one.walked / actor.look->stride - std::floor(one.walked / actor.look->stride) : 0.f;
+            auto& mesh = actor.look->frames[std::min(count - 1, std::size_t(round * float(count)))];
+            actor.entry->mesh = const_cast<fuhgl::render::Mesh*>(&mesh.level(0));
+            actor.entry->lod = nullptr; // the camera may be close
+        }
     };
     /// True: a scene holds the world, nothing else happens in this step.
     const auto playScene = [&](double seconds) {
@@ -2689,7 +2746,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             std::string silent; // a missing sound never stops a scene
             if (!playAudio.game() || !playAudio.game()->play(sound.name, place)) playAudio.playSound(root, manifest, sound.name, place, silent);
         }
-        if (playAudio.game() && (out.music || out.ended)) playAudio.game()->scene(out.ended ? std::nullopt : out.music);
+        if (playAudio.game() && (out.music || out.ended)) playAudio.game()->scene(out.ended ? std::nullopt : out.music, out.musicFade);
+        sceneNews.insert(sceneNews.end(), out.rules.begin(), out.rules.end());
+        if (out.ended && !once) {
+            std::ofstream file(seenFile);
+            for (const auto& id : cinematics.seen()) file << id << '\n';
+        }
+        showSceneEffects();
         if (out.ended) std::cout << "Cinematic over: " << before << '\n';
         if (!cinematics.playing()) return false;
         if (before.empty()) { // what the player held down does not go on behind the scene
@@ -2706,6 +2769,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         sceneHeld = true;
         cameraReaction.clear();
         if (playAudio.active()) playAudio.engine()->update(float(seconds));
+        effects.advance(seconds); // flames go on while the world stands still
         return true;
     };
     std::function<void(float)> moveFreely;
@@ -3195,6 +3259,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             return objects.raycast(collision, start, end, physics::allLayers & ~physics::characterLayer);
         }, playerNode.translation + Vec3{0, 1.2f, 0});
         poseHumans();
+        showSceneActors(sceneFrame);
+        if (heroLook.node) heroLook.node->scale = sceneFrame.hideHero ? Vec3{} : Vec3{1.f, 1.f, 1.f};
         auto gliding = strategy;
         if (!once && !run.measured && chase.active()) gliding = runtime::StrategyCamera::between(strategyBefore, strategy, float(std::clamp(betweenSteps, 0.0, 1.0)));
         const bool reacting = strategic() && !menu.open() && runtime::isOn(comfort, "camerareactions");

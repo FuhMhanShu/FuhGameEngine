@@ -52,6 +52,8 @@ Ein Level (v2) hat optional ein Objekt `logic`. Fehlt es, verhält sich das Leve
 | `variable` | Variablen-ID (Wert hat sich geändert) |
 | `item` | Gegenstand (Anzahl hat sich geändert) |
 | `item_use` | benutzbarer Gegenstand (Taste 1–9) |
+| `cinematic_event` | Name des Ereignisses, das eine [Zwischenszene](cinematics.md#stand) meldet |
+| `cinematic_end` | Asset-ID der Zwischenszene, die vorbei ist (zu Ende, übersprungen oder abgebrochen) |
 
 **Bedingungen** `{variable, compare, value}` oder `{item, compare, value}` mit `==`, `!=`, `<`, `<=`,
 `>`, `>=`; alle müssen gelten. Spielweite Werte und Timer aus `game.json` heißen `game.<id>`.
