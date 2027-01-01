@@ -1,4 +1,5 @@
 #include <fuhgame/hud/game_hud.hpp>
+#include <fuhgame/hud/mesh_picture.hpp>
 #include <fuhgame/runtime/loading_progress.hpp>
 
 #include <cmath>
@@ -229,6 +230,29 @@ int main(int argc, char** argv) {
         check(layout.notesBottom <= layout.dialog.y, "notes above it");
     }
     hud.dialog.reset();
+    {   // A picture of a mesh: fills the square, outlined, both sides seen, the near part in front.
+        fuhgl::render::MeshData mesh;
+        const auto quad = [&](float x0, float x1, float y0, float y1, float z, float red, bool away) {
+            const auto first = unsigned(mesh.vertexCount());
+            for (const auto& [x, y] : {std::pair{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}) for (const float v : {x, y, z, 0.f, 0.f, away ? -1.f : 1.f, red, .2f, .2f, 0.f, 0.f}) mesh.vertices.push_back(v);
+            for (const unsigned k : {0u, 1u, 2u, 0u, 2u, 3u}) mesh.indices.push_back(first + k);
+        };
+        quad(-50.f, 50.f, -50.f, 50.f, 0.f, .2f, true);
+        quad(-10.f, 10.f, -10.f, 10.f, 1.f, .9f, false);
+        HudShot shot;
+        shot.from = {0.f, 0.f, 1.f};
+        const auto picture = meshPicture(mesh, "thing", 64, shot);
+        const auto at = [&](int x, int y, int channel) { return int(picture.rgba[std::size_t(y * 64 + x) * 4 + std::size_t(channel)]); };
+        check(picture.name == "thing" && picture.size == 64 && picture.height == 0 && picture.rgba.size() == 64u * 64u * 4u, "a square picture");
+        check(at(0, 0, 3) == 0 && at(32, 32, 3) == 255 && at(10, 32, 3) == 255, "the mesh fills it, the border stays free");
+        check(at(32, 32, 0) > at(10, 32, 0) + 60 && at(10, 32, 0) > 15, "what is near covers what is behind, backs are lit too");
+        bool dark = false;
+        for (int x = 0; x < 10; ++x) dark = dark || (at(x, 32, 3) == 255 && at(x, 32, 0) < 40 && at(x, 32, 1) < 30);
+        check(dark, "an outline of ink");
+        check(meshPicture({}, "none", 64).rgba[3] == 0 && meshPicture({}, "none", 9999).size == 128, "nothing to see, never too large");
+        mesh.indices.back() = 999;
+        check(meshPicture(mesh, "broken", 64).rgba[std::size_t(32 * 64 + 32) * 4 + 3] == 0, "a broken mesh is not drawn");
+    }
     check(!loadHudPicture("missing.png", "map"), "missing picture");
     const auto photo = loadHudPicture(argc > 1 ? argv[1] : "docs/images/tutorial/native-linked-player.png", "photo");
     check(photo && photo->height > 0 && photo->rgba.size() == std::size_t(photo->size) * std::size_t(photo->height) * 4, "large picture from a file");
