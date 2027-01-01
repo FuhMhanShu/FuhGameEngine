@@ -306,7 +306,11 @@ bei Bedarf; keine Wiederholung alter Fenster. Vorschau und Forward bleiben
 unverändert, ebenso die Spielphysik. C.7.3a erweitert die vorhandene
 Asset-Auswahl um Decal-Schichten. Nur registrierte kompatible Bild-IDs
 sind auswählbar; die Pflichtreferenz kann nicht entfernt werden. Der
-gemeinsame Rezept-Patch und Undo/Redo bleiben zuständig.
+gemeinsame Rezept-Patch und Undo/Redo bleiben zuständig. C.7.3b erweitert
+`effect_add_layer` um `kind: "decal"` mit verpflichtender registrierter
+Bild-ID `asset`. Der Starter umfasst die volle Dauer, Größe 1, und wird
+als ein validierter Undo-Schritt im Entwurf angelegt. Andere Starter
+bleiben referenzfrei; der gemeinsame Quelltypfilter gilt vor der Anlage.
 
 ### Statische CPU-Mesh-Snapshots (VFX-C.6.2)
 

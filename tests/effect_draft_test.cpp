@@ -102,6 +102,26 @@ int main() {
     // Timeline authoring never rescales/clips existing layers. Use a second
     // asset for the saved roundtrip so the rest of the draft tests are independent.
     CHECK(call("effect_open", R"({"asset":"other"})"));
+    // A decal is a single atomic draft edit with a required, typed source ID.
+    CHECK(!call("effect_add_layer", R"({"id":"mark","kind":"decal"})") && !draft.dirty());
+    CHECK(!call("effect_add_layer", R"({"id":"mark","kind":"decal","asset":"model"})") && !draft.dirty());
+    CHECK(!call("effect_add_layer", R"({"id":"mark","kind":"decal","asset":"missing"})") && !draft.dirty());
+    CHECK(!call("effect_add_layer", R"({"id":"mark","kind":"decal","asset":null})") && !draft.dirty());
+    CHECK(!call("effect_add_layer", R"({"id":"mark","kind":"decal","asset":""})") && !draft.dirty());
+    CHECK(!call("effect_add_layer", R"({"id":"mark","kind":"light","asset":"tex"})") && !draft.dirty());
+    CHECK(call("effect_add_layer", R"({"id":"mark","kind":"decal","asset":"tex"})") && draft.dirty());
+    const auto marked = *draft.definition();
+    CHECK(marked.layers.size() == 2 && marked.layers.back().kind == Kind::Decal &&
+          marked.layers.back().assetId == "tex" && marked.layers.back().start == 0 &&
+          marked.layers.back().end == marked.duration && marked.layers.back().size == 1);
+    CHECK(!call("effect_add_layer", R"({"id":"mark","kind":"decal","asset":"tex"})") && *draft.definition() == marked);
+    CHECK(call("effect_undo") && !draft.dirty());
+    CHECK(!call("effect_add_layer", R"({"id":"mark","kind":"decal","asset":"data"})") && !draft.dirty());
+    CHECK(call("effect_redo") && *draft.definition() == marked);
+    CHECK(project::loadEffectDefinition(root, manifest, "other", onDiskReference, error) && onDiskReference == initial);
+    CHECK(call("effect_save") && !draft.dirty() && call("effect_close", R"({"discard":false})"));
+    CHECK(call("effect_open", R"({"asset":"other"})") && *draft.definition() == marked);
+    CHECK(call("effect_remove_layer", R"({"layer":"mark"})") && call("effect_save") && !draft.dirty());
     CHECK(!call("effect_set_timeline", R"({"duration":0.5,"loop":true})") && !draft.dirty());
     CHECK(!call("effect_set_timeline", R"({"duration":601,"loop":false})"));
     CHECK(!call("effect_set_timeline", R"({"duration":1,"loop":1})"));
