@@ -1,4 +1,8 @@
 # Anforderungen und Nachweise
+### FPS-01C: Sprint
+
+`physics_character_controller` prüft die neutralen/erhöhten Laufgeschwindigkeiten, normierte Diagonalen, Freigabe und Kollision (Legacy und native Physik falls verfügbar). Die Desktop-Eingabe und `PlaySession` verwenden denselben ticklokalen Controller. Keine eigene Kollisionsmethode. [Konzept](concepts/character-sprint.md).
+
 
 Stand: 20.12.2026 (Zeilen M5/M6/M7/M8/M9/M10 ergänzt). Referenz des hardwaregeprüften M2-Bestands:
 `774028c323ab2765f4955c88a63b89f3a7160d88` (Main nach PR #17).
@@ -818,7 +822,3 @@ Patentrecherche oder kommerzielle Freigabe.
 - Bilder aus `examples/cutscene_demo` angesehen. Mit Ton nicht angehört.
 - Offen: die Reste in der Tabelle des Konzepts, Pi 5, echte Grafikkarte, Controller.
 - Schutzrechte: nicht prüfpflichtig. Figuren entlang von Schlüsselpunkten zu bewegen und fertige Bilder der Modelle zu zeigen sind Grundverfahren; eigener Code, `smith.gltf` und `sparks.vfx.json` stammen aus `examples/forge`.
-
-### FPS-01C: Sprint
-
-`physics_character_controller` prüft die neutralen/erhöhten Laufgeschwindigkeiten, normierte Diagonalen, Freigabe und Kollision (Legacy und native Physik falls verfügbar). Die Desktop-Eingabe und `PlaySession` verwenden denselben ticklokalen Controller. Keine eigene Kollisionsmethode. [Konzept](concepts/character-sprint.md).
