@@ -32,3 +32,5 @@ speichern, wenn sein Ladepfad die Haltung nicht wiederherstellt.
 
 Routineänderung: Parameterwahl plus bestehende Kollisionsabfragen. Keine
 neue Physiktechnik, neuen Abhängigkeiten oder fremden Spielinhalte.
+
+Sprint-Grundlage: [PR #302](https://github.com/FuhMhanShu/FuhGameEngine/pull/302) ist gemerged; die CI dieses PRs prüft jetzt auch die relative Maussteuerung aus PR #300 im gemeinsamen Hauptzweig.
