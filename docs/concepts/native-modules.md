@@ -148,6 +148,7 @@ module.hudFont = mygame::font; // freiwillig, siehe unten
 | `hud::GameHud` | Inhalt, jeden Tick neu beschrieben |
 | `hud::HudStyle` | Farben, Kantenbreite, Ecken, Deckkraft, Schatten, Druckpunkte, Größe |
 | `hud::HudPicture`, `HudPainter` | Bilder: fertiges RGBA bis 128 Pixel oder im Code gemalt |
+| `hud::meshPicture(mesh, name, 128, shot)` | Bild aus einem 3D-Modell (`fuhgame/hud/mesh_picture.hpp`): füllt das Quadrat, Licht von links oben, Umriss in Tusche. `HudShot` wählt Blickrichtung, Drehung und Rand |
 | `hud::HudFont` | Schrift als ein Bild mit Maßen. `python3 tools/make_hud_font.py SCHRIFT.ttf font.hpp mygame "Lizenzzeile"` macht daraus einen Header für dein Spiel. Die Lizenz der Schrift gehört in dein Projekt |
 | `runtime::Command{"hud.<id>"}` | Ein Knopf wurde gedrückt. `engine.follow` ist belegt: Die Kamera folgt der Figur `runtime::Hero` |
 
