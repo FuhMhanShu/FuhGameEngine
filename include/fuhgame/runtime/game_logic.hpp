@@ -43,6 +43,7 @@ struct LogicInput {
     std::vector<std::string> inside;  ///< trigger zones (placements) the player is in now ("zone_stay", "zone_use")
     bool use = false;                 ///< the player pressed "use" (E) this tick
     std::vector<std::string> itemUse; ///< items the player used this tick
+    std::vector<std::pair<std::string, std::string>> scenes; ///< "cinematic_event" or "cinematic_end" and its source
 };
 
 /// A level_load action: the host switches to `level` (a level ID) and puts the

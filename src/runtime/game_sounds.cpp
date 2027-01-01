@@ -126,17 +126,17 @@ bool GameSounds::play(const std::string& name, const std::optional<Vec3>& at) {
     return true;
 }
 
-void GameSounds::music(const std::string& track) {
+void GameSounds::music(const std::string& track, float fade) {
     if (!engine_ || track == track_) return;
     track_ = track;
     const auto found = tracks_.find(track);
     if (found == tracks_.end()) {
         if (!track.empty()) missing_.insert("music " + track);
-        engine_->playMusic(0);
+        if (fade > 0.f) engine_->playMusic(0, 1.f, fade); else engine_->playMusic(0);
         return;
     }
     const auto& settings = audio_.music.at(track);
-    engine_->playMusic(found->second, float(settings.gain), float(settings.fade));
+    engine_->playMusic(found->second, float(settings.gain), fade > 0.f ? fade : float(settings.fade));
 }
 
 void GameSounds::menu(bool open) {
@@ -144,9 +144,9 @@ void GameSounds::menu(bool open) {
     music(menu_ ? audio_.menuMusic : scene_.value_or(wanted_));
 }
 
-void GameSounds::scene(std::optional<std::string> track) {
+void GameSounds::scene(std::optional<std::string> track, float fadeSeconds) {
     scene_ = std::move(track);
-    if (!menu_) music(scene_.value_or(wanted_));
+    if (!menu_) music(scene_.value_or(wanted_), fadeSeconds);
 }
 
 void GameSounds::outcome(bool won) {

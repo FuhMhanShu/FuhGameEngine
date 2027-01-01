@@ -412,6 +412,7 @@ void GameLogic::step(std::uint64_t tick, double seconds, const LogicInput& input
         if (input.use) queue.push_back({"zone_use", zone});
         if (listens("zone_stay", zone)) queue.push_back({"zone_stay", zone});
     }
+    for (const auto& [event, source] : input.scenes) queue.push_back({event, source});
     for (const auto& item : input.itemUse)
         if (itemCount(item) > 0) queue.push_back({"item_use", item});
     const auto advance = [&](const std::string& name, const project::LogicTimer& spec, Timer& timer) {

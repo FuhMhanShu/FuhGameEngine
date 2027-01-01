@@ -76,7 +76,7 @@ assert action["outputs"] == [
 ]
 assert action["fields"] == [{"id": "action", "kind": "action-invocation"}]
 actions = {schema["id"]: schema for schema in action["actions"]}
-assert len(actions) == 22
+assert len(actions) == 23
 assert actions["engine.legacy.item.give"] == {
     "id": "engine.legacy.item.give", "version": 1,
     "parameters": {"id": "string", "value": "integer"}

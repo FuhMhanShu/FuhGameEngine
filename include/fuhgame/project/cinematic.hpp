@@ -74,24 +74,60 @@ struct CinematicCue {
     CinematicCueKind kind = CinematicCueKind::Event;
     std::string name;
     std::string place;                  ///< sounds only: heard from this placement
+    int fade = 0;                       ///< music only: milliseconds to fade over; 0 = as the track itself says
     bool required = false;              ///< events only: also sent when the player skips before it
-    bool operator==(const CinematicCue& other) const noexcept { return id == other.id && at == other.at && kind == other.kind && name == other.name && place == other.place && required == other.required; }
+    bool operator==(const CinematicCue& other) const noexcept { return id == other.id && at == other.at && kind == other.kind && name == other.name && place == other.place && fade == other.fade && required == other.required; }
+};
+
+/// Where a figure is at one moment. Between two keys it walks; at the same place it stands and looks towards `turn`.
+struct CinematicActorKey {
+    int at = 0;                         ///< from the start of the actor
+    CinematicPoint point;
+    std::optional<double> turn;         ///< degrees around the vertical axis while it stands; absent = as it came
+    CinematicEase ease = CinematicEase::Linear;
+    bool operator==(const CinematicActorKey& other) const noexcept { return at == other.at && point == other.point && turn == other.turn && ease == other.ease; }
+};
+
+/// A model of the game that is there only for the scene, e.g. a messenger or the double of the hero. It touches nothing and nobody.
+struct CinematicActor {
+    std::string id;
+    int start = 0, end = 1000;
+    std::string model;                  ///< name of a mesh of the project or its modules
+    int cycle = 0;                      ///< one round of its frames in milliseconds, e.g. a blow; 0 = by the way it walks, or still
+    bool repeat = true;                 ///< with `cycle`: again and again; false = stays at the last frame
+    bool ground = true;                 ///< stands on the ground, `offset` counts from there
+    std::vector<CinematicActorKey> keys; ///< 1..32, by time
+    bool operator==(const CinematicActor& other) const noexcept { return id == other.id && start == other.start && end == other.end && model == other.model && cycle == other.cycle && repeat == other.repeat && ground == other.ground && keys == other.keys; }
+};
+
+/// An effect recipe of the project (.vfx.json) that burns from `start` to `end`.
+struct CinematicEffect {
+    std::string id;
+    int start = 0, end = 1000;
+    std::string effect;                 ///< asset ID
+    std::string actor;                  ///< goes along with this actor, `point.offset` turned with him (-Z is ahead); else it stays at `point`
+    CinematicPoint point;
+    bool operator==(const CinematicEffect& other) const noexcept { return id == other.id && start == other.start && end == other.end && effect == other.effect && actor == other.actor && point == other.point; }
 };
 
 struct CinematicDefinition {
     static constexpr int currentFormatVersion = 1;
     static constexpr int maxDuration = 30 * 60 * 1000;
-    static constexpr std::size_t maxShots = 128, maxKeys = 32, maxFades = 64, maxCaptions = 256, maxCues = 512;
+    static constexpr std::size_t maxShots = 128, maxKeys = 32, maxFades = 64, maxCaptions = 256, maxCues = 512, maxActors = 32, maxEffects = 64;
     int formatVersion = currentFormatVersion;
     std::string name;
     int duration = 1000;
     bool holdWorld = true;              ///< the game stands still meanwhile; false: it goes on behind the picture
     bool skippable = true;
+    bool once = false;                  ///< who saw it before is not shown it again: only its required events come
+    bool hideHero = false;              ///< the hero is out of the picture, e.g. because an actor plays him
     double bars = 0.0;                  ///< black bars above and below, share of the height each, 0..0.25
     int release = 0;                    ///< the last of these milliseconds glide back to the camera of the game
     std::vector<CinematicShot> shots;
     std::vector<CinematicFade> fades;
     std::vector<CinematicCaption> captions;
+    std::vector<CinematicActor> actors;
+    std::vector<CinematicEffect> effects;
     std::vector<CinematicCue> cues;     ///< of the same moment: in this order
 };
 

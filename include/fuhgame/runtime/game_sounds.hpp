@@ -59,7 +59,7 @@ public:
     /// The start screen's track, or back to the one of the module (`open` false).
     void menu(bool open);
     /// A cutscene takes the music over: its track ("" = silence), or nothing = back to the one of the module.
-    void scene(std::optional<std::string> track);
+    void scene(std::optional<std::string> track, float fadeSeconds = 0.f); ///< 0: as the track says
 
     /// The game ended: cue "game.won" or "game.lost" and the document's `wonMusic` or `lostMusic`,
     /// which plays until the level starts again.
@@ -82,7 +82,7 @@ private:
     struct Loop { audio::SoundHandle handle; bool seen = false; };
     /// Compares health with the last tick: 1 = hurt, 2 = down, 0 = neither.
     int watch(const std::string& id, float health, Watched*& entry);
-    void music(const std::string& track);
+    void music(const std::string& track, float fade = 0.f);
     std::uint64_t random();
 
     project::AudioDefinition audio_;

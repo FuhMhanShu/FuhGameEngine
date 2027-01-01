@@ -287,7 +287,7 @@ Verfahren; Routine-Command-Adapter mit bestehender Owner-Schnittstelle.
 
 ## QE-05B.2b – Host-Requests
 
-Sechs versionierte Command-Adapter schreiben ausschließlich in die bestehende
+Sieben versionierte Command-Adapter schreiben ausschließlich in die bestehende
 `LogicRequests`-Struktur. Alle benötigen den String `level` (aktive Quell-Level-ID)
 und folgende exakte zusätzliche Argumente:
 
@@ -299,6 +299,7 @@ und folgende exakte zusätzliche Argumente:
 | engine.host.effect.stop | asset (AssetId) | Alle Instanzen dieses Effekt-Assets stoppen |
 | engine.host.sound.play | asset (AssetId), anchor (String) | Sound einmal abspielen |
 | engine.host.servo.set | joint (String), value (Number) | Servo-Ziel im gültigen Bereich anfordern |
+| engine.host.cinematic.play | asset (Asset-ID) | [Zwischenszene](cinematics.md#stand) zeigen |
 
 Asset-Typen werden aus den Manifest-Pfaden mittels vorhandener
 `isEffectPath`/`isSoundPath` geprüft, nicht aus frei wählbaren Kategorien.

@@ -29,8 +29,16 @@ CinematicDefinition sample() {
     all.shots = {{"wide", 0, 2000, 500, {key(0, 0, 40), key(2000, 8, 60)}}, {"near", 2000, 4000, 400, {key(0, 20, 30)}}, {"last", 5000, 6000, 0, {key(0, 30, 45)}}};
     all.fades = {{"open", 0, 1000, 1, 0, {0, 0, 0}}, {"flash", 3000, 3500, 0, 1, {1, 1, 1}}};
     all.captions = {{"who", 1000, 3000, CinematicCaptionKind::Subtitle, "Elsbeth", "scene.bell"}, {"title", 4000, 5500, CinematicCaptionKind::Title, "", "Adorf"}};
-    all.cues = {{"late", 5500, CinematicCueKind::Event, "king", "", true}, {"music", 0, CinematicCueKind::Music, "theme", "", false}, {"first", 0, CinematicCueKind::Event, "begin", "", false},
-                {"ring", 2500, CinematicCueKind::Sound, "bell", "gate", false}, {"extra", 2500, CinematicCueKind::Event, "extra", "", false}};
+    const auto stand = [](int at, double x, double z) { CinematicActorKey k; k.at = at; k.point.offset = {x, 0, z}; return k; };
+    CinematicActor guard;
+    guard.id = "guard", guard.start = 1000, guard.end = 5000, guard.model = "knight";
+    guard.keys = {stand(0, 0, 0), stand(1000, 0, 0), stand(3000, 10, 0), stand(3500, 10, 0)};
+    guard.keys[0].turn = 180.0, guard.keys[3].turn = 0.0;
+    all.actors = {guard};
+    all.effects = {{"fire", 500, 3500, "flame", "", {"gate", false, false, {0, 1, 0}}}, {"torch", 2000, 4500, "flame", "guard", {"", false, false, {0, 2, 1}}}};
+    all.once = true;
+    all.cues = {{"late", 5500, CinematicCueKind::Event, "king", "", 0, true}, {"music", 0, CinematicCueKind::Music, "theme", "", 0, false}, {"first", 0, CinematicCueKind::Event, "begin", "", 0, false},
+                {"ring", 2500, CinematicCueKind::Sound, "bell", "gate", 0, false}, {"extra", 2500, CinematicCueKind::Event, "extra", "", 0, false}};
     return all;
 }
 template <class T> std::vector<T> take(entity::Registry& registry) {
@@ -49,7 +57,7 @@ int main(int argc, char** argv) {
         check(validateCinematic(all, error), "valid: " + error);
         CinematicDefinition read;
         check(encodeCinematic(all, text, error) && parseCinematic(text, read, error) && encodeCinematic(read, again, error) && text == again, "round trip: " + error);
-        check(read.shots == all.shots && read.fades == all.fades && read.captions == all.captions && read.cues == all.cues && read.bars == all.bars && read.release == all.release, "nothing is lost");
+        check(read.shots == all.shots && read.fades == all.fades && read.captions == all.captions && read.cues == all.cues && read.actors == all.actors && read.effects == all.effects && read.once == all.once && read.bars == all.bars && read.release == all.release, "nothing is lost");
         check(isCinematicPath("scenes/a.Cinematic.JSON") && !isCinematicPath(".cinematic.json") && !isCinematicPath("a.json"), "file type");
         const auto refused = [&](const std::string& what, const auto& change) { auto bad = sample(); change(bad); check(!validateCinematic(bad, error) && !error.empty(), "refused: " + what); };
         refused("no name", [](auto& c) { c.name.clear(); });
@@ -66,6 +74,11 @@ int main(int argc, char** argv) {
         refused("required sound", [](auto& c) { c.cues[3].required = true; });
         refused("place of an event", [](auto& c) { c.cues[4].place = "gate"; });
         refused("too many cues", [](auto& c) { c.cues.resize(CinematicDefinition::maxCues + 1); });
+        refused("fade of an event", [](auto& c) { c.cues[0].fade = 100; });
+        refused("effect of an unknown actor", [](auto& c) { c.effects[1].actor = "nobody"; });
+        refused("actor without keys", [](auto& c) { c.actors[0].keys.clear(); });
+        refused("actor keys out of order", [](auto& c) { c.actors[0].keys[1].at = 0; });
+        refused("model", [](auto& c) { c.actors[0].model = "../x"; });
         for (const char* bad : {"{}", R"({"formatVersion":9,"name":"a","duration":10})", R"({"formatVersion":1,"name":"a","duration":10,"run":"rm"})", R"({"formatVersion":1,"name":"a","duration":"10"})",
                                 R"({"formatVersion":1,"name":"a","duration":10.5})", R"({"formatVersion":1,"name":"a","duration":10,"duration":20})", R"({"formatVersion":1,"name":"a","duration":10,"cues":[{"id":"x","at":1,"kind":"script","name":"y"}]})"}) {
             CinematicDefinition kept = all;
@@ -104,7 +117,7 @@ int main(int argc, char** argv) {
         check(after.size() == 2 && after[0]->id == "ring", "seek");
         auto many = all;
         many.cues.clear();
-        for (int i = 0; i < 200; ++i) many.cues.push_back({"c" + std::to_string(i), 100 + i / 100, CinematicCueKind::Event, "e", "", false});
+        for (int i = 0; i < 200; ++i) many.cues.push_back({"c" + std::to_string(i), 100 + i / 100, CinematicCueKind::Event, "e", "", 0, false});
         clock.start(many);
         std::size_t sum = 0, steps = 0;
         bool bounded = true;
@@ -135,6 +148,22 @@ int main(int argc, char** argv) {
         other.shots[0].keys[0].look = {"gate", false, true, {0, 0, 2}};
         check(near(cinematicFrame(other, 0, stage).view->look, {3, 0, 0}), "turned with the placement");
 
+        // Actors and effects
+        const auto who = [&](double ms) { return at(ms).actors.at(0); };
+        check(at(500).actors.empty() && at(5000).actors.empty() && near(std::abs(who(1500).yaw), 3.14159f) && who(1500).walked == 0.f, "stands and looks where it should");
+        check(near(who(3000).at, {5, 0, 0}) && near(who(3000).walked, 5.f) && near(who(3000).yaw, -1.5708f), "walks and looks ahead");
+        check(near(who(4700).at, {10, 0, 0}) && near(who(4700).walked, 10.f) && near(who(4900).yaw, 0.f), "arrives and turns");
+        check(at(400).effects.empty() && at(600).effects.size() == 1 && near(at(600).effects[0].at, {1, 1, 0}) && at(3600).effects.size() == 1, "effects in their window");
+        check(near(at(3000).effects.at(1).at, {4, 2, 0}), "an effect goes along, turned with the actor");
+        auto hills = stage;
+        hills.ground = [](float x, float) { return 0.1f * x; };
+        check(near(cinematicFrame(all, 3000, hills).actors[0].at.y, 0.5f), "follows the ground");
+        auto blows = all;
+        blows.actors[0].cycle = 400;
+        check(near(*cinematicFrame(blows, 1500, stage).actors[0].round, 0.25f), "repeats its frames");
+        blows.actors[0].repeat = false;
+        check(*cinematicFrame(blows, 1500, stage).actors[0].round > 0.99f, "stays at the last frame");
+
         StrategyCamera game;
         game.start({0, 0, 0}, 40.f);
         game.setAngles(55.f, 0.f, 45.f);
@@ -150,7 +179,9 @@ int main(int argc, char** argv) {
     { // The host
         entity::Registry registry;
         CinematicHost host;
-        host.add("bell", all);
+        auto again = all;
+        again.once = false;
+        host.add("bell", again);
         check(!host.playing() && !host.press() && host.step(registry, 0.1).sounds.empty(), "nothing plays");
         registry.emplace<PlayCinematic>(registry.create(), PlayCinematic{"bell"});
         registry.emplace<PlayCinematic>(registry.create(), PlayCinematic{"gone"});
@@ -184,6 +215,20 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 12; ++i) host.play("bell");
         host.step(registry, 0.1);
         check(take<CinematicEnded>(registry).size() == 12 - CinematicHost::mostWaiting, "the line is bounded");
+        // Seen before
+        entity::Registry fresh;
+        CinematicHost known;
+        known.add("bell", all);
+        known.play("bell");
+        check(known.step(fresh, 0.1).rules.size() == 1 && known.playing(), "the first time it plays");
+        for (int i = 0; i < 100; ++i) known.step(fresh, 0.1);
+        check(known.seen().count("bell") == 1, "remembered");
+        take<CinematicEvent>(fresh), take<CinematicEnded>(fresh);
+        known.play("bell");
+        const auto short_ = known.step(fresh, 0.1);
+        const auto needed = take<CinematicEvent>(fresh);
+        check(!known.playing() && short_.ended && needed.size() == 1 && needed[0].event == "king" && take<CinematicEnded>(fresh).size() == 1, "the second time only what is required");
+        check(short_.rules == std::vector<std::pair<std::string, std::string>>{{"cinematic_event", "king"}, {"cinematic_end", "bell"}}, "the rules hear of it");
     }
     { // From a project
         const auto root = std::filesystem::temp_directory_path() / "fuhgame_cinematic_test";
@@ -210,7 +255,7 @@ int main(int argc, char** argv) {
         const auto call = [&](const std::string& command) { return session.console(command, reply, error); };
         check(session.open(root, error), "open: " + error);
         check(call("cinematic_list {}") && reply.arr.size() == 2 && reply.arr[0].at("milliseconds").number == 14000, "list");
-        check(call(R"(cinematic_at {"asset":"opening","milliseconds":6000})") && reply.at("shot").str == "fire-low" && reply.at("camera").isObject() && reply.at("subtitle").at("text").str == "scene.fire" && !reply.contains("missing"), "moment: " + error);
+        check(call(R"(cinematic_at {"asset":"opening","milliseconds":6000})") && reply.at("shot").str == "fire-low" && reply.at("camera").isObject() && reply.at("actors").arr.size() == 1 && reply.at("effects").arr.size() == 1 && reply.at("subtitle").at("text").str == "scene.fire" && !reply.contains("missing"), "moment: " + error);
         check(!call(R"(cinematic_at {"asset":"opening","milliseconds":99999})") && !call(R"(cinematic_get {"asset":"marker"})"), "wrong moment, wrong asset");
         check(call(R"(cinematic_get {"asset":"chest"})"), "get: " + error);
         auto changed = reply;

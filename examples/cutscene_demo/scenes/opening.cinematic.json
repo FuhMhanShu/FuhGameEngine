@@ -194,5 +194,82 @@
       "name": "opening-seen",
       "required": true
     }
+  ],
+  "actors": [
+    {
+      "id": "smith",
+      "start": 0,
+      "end": 14000,
+      "model": "smith",
+      "cycle": 1200,
+      "repeat": true,
+      "ground": true,
+      "keys": [
+        {
+          "at": 0,
+          "point": {
+            "place": "gate",
+            "offset": [
+              1.5,
+              0,
+              3
+            ]
+          }
+        },
+        {
+          "at": 4800,
+          "point": {
+            "place": "gate",
+            "offset": [
+              1.5,
+              0,
+              3
+            ]
+          }
+        },
+        {
+          "at": 8000,
+          "point": {
+            "place": "fire",
+            "offset": [
+              -1.1,
+              0,
+              -0.6
+            ]
+          },
+          "turn": -115
+        }
+      ]
+    }
+  ],
+  "effects": [
+    {
+      "id": "embers",
+      "start": 5000,
+      "end": 13000,
+      "effect": "embers",
+      "point": {
+        "place": "fire",
+        "offset": [
+          0,
+          0.9,
+          0
+        ]
+      }
+    },
+    {
+      "id": "sparks",
+      "start": 8200,
+      "end": 10000,
+      "effect": "sparks",
+      "actor": "smith",
+      "point": {
+        "offset": [
+          0,
+          1.0,
+          -0.6
+        ]
+      }
+    }
   ]
 }

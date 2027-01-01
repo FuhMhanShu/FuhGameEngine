@@ -302,8 +302,8 @@ Json toolCatalog() {
     add("quest_close", "Close the quest; unsaved edits require explicit discard=true.",
         schema(obj({{"discard",boolType}}),arr({str("discard")})));
     add("cinematic_list", "List the cutscenes of the project (.cinematic.json) with length in milliseconds; broken ones with their error.", empty);
-    add("cinematic_get", "Read a cutscene: shots with camera keys, fades, captions and cues on one time axis in milliseconds.", schema(obj({{"asset",id}}),arr({str("asset")})));
-    add("cinematic_at", "What a cutscene shows at one moment in the open level: camera eye, look and fov, shot, captions, cover, bars, cues so far, and a missing placement. Changes nothing.",
+    add("cinematic_get", "Read a cutscene: shots with camera keys, fades, captions, actors, effects and cues on one time axis in milliseconds.", schema(obj({{"asset",id}}),arr({str("asset")})));
+    add("cinematic_at", "What a cutscene shows at one moment in the open level: camera eye, look and fov, shot, actors, effects, captions, cover, bars, cues so far, and a missing placement. Changes nothing.",
         schema(obj({{"asset",id},{"milliseconds",obj({{"type",str("number")}})}}),arr({str("asset"),str("milliseconds")})));
     add("cinematic_set", "Replace a cutscene with a complete v1 document (see cinematic_get). Checked as a whole and saved at once, no undo. Refuses a running game.",
         schema(obj({{"asset",id},{"definition",obj({{"type",str("object")}})}}),arr({str("asset"),str("definition")})));
@@ -408,7 +408,7 @@ Json toolCatalog() {
         schema(obj({{"timer", anyObject}}), arr({str("timer")})));
     add("logic_set_rule", "Add or replace (same id) a rule. when.event: start, zone_enter, zone_exit, zone_stay (every tick "
         "inside), zone_use (E inside), npc_touch (source = trigger or NPC placement), timer (source = timer), variable (source = "
-        "variable, runs when it changes), item (source = item, its count changed), item_use (source = usable item, keys 1-9). "
+        "variable, runs when it changes), item (source = item, its count changed), item_use (source = usable item, keys 1-9), cinematic_event (source = name of an event of a scene), cinematic_end (source = the scene that is over). "
         "Game-wide variables and timers of game.json are named game.<id>. if: up to 8 {variable, compare (== != < <= > >=), "
         "value} or {item, compare, value}. then: 1..16 actions {do, target, value, text, at}: set/add (target "
         "variable, value), message (text), timer_start/timer_stop (target timer), win/lose (optional text, ends the whole game), "

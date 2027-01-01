@@ -36,7 +36,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `GameHud::meters` | [Messbalken](native-modules.md#gezeichnetes-hud) mit Bild und Knöpfen darunter | Wut, Schutzschild, Nachladen, Vorrat im Tank |
 | `GameHud::board` | [Tafel](native-modules.md#gezeichnetes-hud) über dem ganzen Bild mit Marken, Wegen und Knöpfen | Reisekarte, Levelauswahl, Fähigkeitenbaum |
 | `HudButton::tip` | [Karte zu jedem Knopf](native-modules.md#gezeichnetes-hud): was er bewirkt, vorher und nachher | Türme, Fähigkeiten, Werkzeuge, Fahrzeugteile |
-| `PlayCinematic`, `StopCinematic`, `CinematicEvent`, `CinematicEnded`, Regel `cinematic` | [Zwischenszenen](cinematics.md#stand) mit Kamera, Blenden, Untertiteln und Ereignissen | Intro, Auftritt eines Gegners, Zieleinlauf, Abspann |
+| `PlayCinematic`, `StopCinematic`, `CinematicEvent`, `CinematicEnded`, Regel `cinematic` | [Zwischenszenen](cinematics.md#stand) mit Kamera, Figuren, Effekten, Blenden, Untertiteln und Ereignissen | Intro, Auftritt eines Gegners, Zieleinlauf, Abspann |
 | `hud::meshPicture()` | [Bild aus einem 3D-Modell](native-modules.md#gezeichnetes-hud), einmal beim Start gerechnet | Ausrüstung, Fahrzeugteile, Möbelkatalog |
 | `GameHud::inventory` | [Inventar](native-modules.md#gezeichnetes-hud): Figur mit Plätzen, Tasche in Fächern, Vergleichskarte an der Maus | Ausrüstung, Werkstatt, Laderaum, Teile eines Fahrzeugs |
 | `Hero::wears`, `SpawnRequest::wears`, `ModelSocket` | [Tragen](tragen.md): Gegenstände als 3D-Modelle an jeder Figur, auf ihr Maß gestreckt | Ausrüstung, Hüte für Dorfbewohner, Werkzeug, Rucksack |

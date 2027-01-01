@@ -62,6 +62,54 @@ float presence(double ms, double start, double end, double soft) {
     soft = std::min(soft, (end - start) * 0.5);
     return soft <= 0.0 ? 1.f : float(std::clamp(std::min(ms - start, end - ms) / soft, 0.0, 1.0));
 }
+
+float turnBetween(float from, float to, float share) { return from + std::remainder(to - from, 6.2831853f) * share; }
+/// Walks along the keys up to this moment.
+bool actorAt(const CinematicActor& actor, double ms, const CinematicStage& stage, CinematicActorView& out, std::string& missing) {
+    constexpr double turning = 300.0; // ms to turn into a new direction
+    const double at = ms - actor.start;
+    out.id = actor.id, out.model = actor.model;
+    const auto placeOf = [&](const CinematicActorKey& key, Vec3& to) {
+        if (!resolve(key.point, stage, to, missing)) return false;
+        if (actor.ground && stage.ground) to.y = stage.ground(to.x, to.z) + float(key.point.offset[1]);
+        return true;
+    };
+    Vec3 from{};
+    if (!placeOf(actor.keys.front(), from)) return false;
+    out.at = from;
+    float yaw = actor.keys.front().turn ? float(*actor.keys.front().turn) * 0.017453293f : 0.f;
+    bool known = actor.keys.front().turn.has_value();
+    for (std::size_t i = 0; i < actor.keys.size(); ++i) {
+        const auto& key = actor.keys[i];
+        if (i > 0 && at < key.at) break;
+        float wanted = key.turn ? float(*key.turn) * 0.017453293f : yaw;
+        Vec3 to = from;
+        float share = 0.f, metres = 0.f;
+        if (i + 1 < actor.keys.size()) {
+            if (!placeOf(actor.keys[i + 1], to)) return false;
+            const Vec3 way = to - from;
+            metres = std::hypot(way.x, way.z);
+            if (metres > 0.05f) wanted = std::atan2(-way.x, -way.z);
+            share = eased(key.ease, float((at - key.at) / double(actor.keys[i + 1].at - key.at)));
+        }
+        yaw = known ? turnBetween(yaw, wanted, std::clamp(float((at - key.at) / turning), 0.f, 1.f)) : wanted;
+        known = true;
+        out.at = mixed(from, to, share);
+        out.walked += metres * share;
+        from = to;
+    }
+    if (actor.ground && stage.ground) { // the ground between two keys is not straight
+        float height = 0.f;
+        for (std::size_t i = 0; i < actor.keys.size() && at >= actor.keys[i].at; ++i) height = float(actor.keys[i].point.offset[1]);
+        out.at.y = stage.ground(out.at.x, out.at.z) + height;
+    }
+    out.yaw = std::remainder(yaw, 6.2831853f);
+    if (actor.cycle > 0) {
+        const double rounds = at / double(actor.cycle);
+        out.round = actor.repeat ? float(rounds - std::floor(rounds)) : float(std::min(rounds, 0.999999));
+    }
+    return true;
+}
 } // namespace
 
 // ---- The clock ---------------------------------------------------------------------------------------------------------
@@ -148,6 +196,24 @@ CinematicFrame cinematicFrame(const CinematicDefinition& all, double ms, const C
         out.view = now;
         break;
     }
+    out.hideHero = all.hideHero;
+    for (const auto& actor : all.actors) {
+        if (ms < actor.start || ms >= actor.end) continue;
+        CinematicActorView one;
+        if (actorAt(actor, ms, stage, one, out.missing)) out.actors.push_back(std::move(one));
+    }
+    for (const auto& effect : all.effects) {
+        if (ms < effect.start || ms >= effect.end) continue;
+        CinematicEffectView one{effect.id, effect.effect, {}};
+        if (effect.actor.empty()) { if (!resolve(effect.point, stage, one.at, out.missing)) continue; }
+        else {
+            const auto who = std::find_if(out.actors.begin(), out.actors.end(), [&](const auto& actor) { return actor.id == effect.actor; });
+            if (who == out.actors.end()) continue;
+            const float c = std::cos(who->yaw), s = std::sin(who->yaw), x = float(effect.point.offset[0]), z = float(effect.point.offset[2]);
+            one.at = who->at + Vec3{c * x + s * z, float(effect.point.offset[1]), c * z - s * x};
+        }
+        out.effects.push_back(std::move(one));
+    }
     for (const auto& fade : all.fades) { // one over the other
         if (ms < fade.start || ms >= fade.end) continue;
         const float alpha = float(fade.from + (fade.to - fade.from) * (ms - fade.start) / double(fade.end - fade.start)), rest = (1.f - alpha) * out.cover[3], sum = alpha + rest;
@@ -194,7 +260,7 @@ bool CinematicHost::load(const std::filesystem::path& root, const Manifest& mani
     return true;
 }
 
-void CinematicHost::begin(entity::Registry& registry) {
+void CinematicHost::begin(entity::Registry& registry, Output& out) {
     while (!clock_.running() && !waiting_.empty()) {
         current_ = waiting_.front();
         waiting_.pop_front();
@@ -204,20 +270,28 @@ void CinematicHost::begin(entity::Registry& registry) {
         ++run_;
         hint_ = 0.0;
         skip_ = false;
+        if (found->second.once && seen_.count(current_)) { // known already: only what the game needs
+            for (const auto& cue : found->second.cues)
+                if (cue.required) registry.emplace<CinematicEvent>(registry.create(), CinematicEvent{current_, cue.name, run_, true}), out.rules.emplace_back("cinematic_event", cue.name);
+            clock_.stop();
+            end(registry, CinematicOutcome::Skipped, out);
+        }
     }
 }
 
 void CinematicHost::carryOut(entity::Registry& registry, const CinematicClock::Cues& cues, bool skipped, Output& out) {
     for (const auto* cue : cues) switch (cue->kind) {
-    case CinematicCueKind::Event: registry.emplace<CinematicEvent>(registry.create(), CinematicEvent{current_, cue->name, run_, skipped}); break;
+    case CinematicCueKind::Event: registry.emplace<CinematicEvent>(registry.create(), CinematicEvent{current_, cue->name, run_, skipped}), out.rules.emplace_back("cinematic_event", cue->name); break;
     case CinematicCueKind::Sound: out.sounds.push_back({cue->name, cue->place}); break;
-    case CinematicCueKind::Music: out.music = cue->name; break;
+    case CinematicCueKind::Music: out.music = cue->name, out.musicFade = float(cue->fade) / 1000.f; break;
     }
 }
 
 void CinematicHost::end(entity::Registry& registry, CinematicOutcome outcome, Output& out) {
     registry.emplace<CinematicEnded>(registry.create(), CinematicEnded{current_, run_, outcome});
     out.ended = true;
+    out.rules.emplace_back("cinematic_end", current_);
+    if (outcome == CinematicOutcome::Finished || outcome == CinematicOutcome::Skipped) seen_.insert(current_);
     out.music.reset();
     hint_ = 0.0;
     skip_ = false;
@@ -241,7 +315,7 @@ CinematicHost::Output CinematicHost::step(entity::Registry& registry, double sec
         return out;
     }
     if (!clock_.running()) { // the first picture of a scene shows its first moment
-        begin(registry);
+        begin(registry, out);
         if (clock_.running()) carryOut(registry, clock_.advance(0.0), false, out);
         return out;
     }

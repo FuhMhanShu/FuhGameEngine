@@ -110,7 +110,8 @@ bool validateCinematic(const CinematicDefinition& all, std::string& error) {
     if (all.duration < 1 || all.duration > CinematicDefinition::maxDuration) return fail(error, "Cinematic: duration must be 1.." + std::to_string(CinematicDefinition::maxDuration) + " ms");
     if (!std::isfinite(all.bars) || all.bars < 0.0 || all.bars > 0.25) return fail(error, "Cinematic: bars must be 0..0.25");
     if (all.release < 0 || all.release > all.duration) return fail(error, "Cinematic: release must lie within the duration");
-    if (all.shots.size() > CinematicDefinition::maxShots || all.fades.size() > CinematicDefinition::maxFades || all.captions.size() > CinematicDefinition::maxCaptions || all.cues.size() > CinematicDefinition::maxCues)
+    if (all.shots.size() > CinematicDefinition::maxShots || all.fades.size() > CinematicDefinition::maxFades || all.captions.size() > CinematicDefinition::maxCaptions || all.cues.size() > CinematicDefinition::maxCues ||
+        all.actors.size() > CinematicDefinition::maxActors || all.effects.size() > CinematicDefinition::maxEffects)
         return fail(error, "Cinematic: too many entries");
     std::set<std::string> ids;
     const auto named = [&](const std::string& id) { return validId(id) ? ids.insert(id).second || fail(error, "Cinematic: duplicate ID " + id) : fail(error, "Cinematic: invalid ID \"" + id + "\""); };
@@ -145,8 +146,30 @@ bool validateCinematic(const CinematicDefinition& all, std::string& error) {
         if (!named(caption.id) || !window(caption.id, caption.start, caption.end)) return false;
         if (!validText(caption.text, 600) || !lines(caption.speaker, 120) || !nameOf(captionKinds, caption.kind)) return fail(error, caption.id + ": text is missing or too long");
     }
+    std::set<std::string> cast;
+    for (const auto& actor : all.actors) {
+        if (!named(actor.id) || !window(actor.id, actor.start, actor.end)) return false;
+        cast.insert(actor.id);
+        if (!validId(actor.model)) return fail(error, actor.id + ": invalid model \"" + actor.model + "\"");
+        if (actor.cycle < 0 || actor.cycle > 60000) return fail(error, actor.id + ": cycle must be 0..60000 ms");
+        if (actor.keys.empty() || actor.keys.size() > CinematicDefinition::maxKeys) return fail(error, actor.id + ": needs 1.." + std::to_string(CinematicDefinition::maxKeys) + " keys");
+        int before = -1;
+        for (const auto& key : actor.keys) {
+            if (key.at <= before || key.at > actor.end - actor.start) return fail(error, actor.id + ": keys must rise in time within its window");
+            before = key.at;
+            if (!spot(actor.id, key.point) || !nameOf(eases, key.ease)) return false;
+            if (key.turn && (!std::isfinite(*key.turn) || std::abs(*key.turn) > 360.0)) return fail(error, actor.id + ": turn must be -360..360 degrees");
+        }
+    }
+    for (const auto& effect : all.effects) {
+        if (!named(effect.id) || !window(effect.id, effect.start, effect.end) || !spot(effect.id, effect.point)) return false;
+        if (!validId(effect.effect)) return fail(error, effect.id + ": invalid effect \"" + effect.effect + "\"");
+        if (!effect.actor.empty() && !cast.count(effect.actor)) return fail(error, effect.id + ": unknown actor " + effect.actor);
+        if (!effect.actor.empty() && (effect.point.hero || !effect.point.place.empty())) return fail(error, effect.id + ": either an actor or a place");
+    }
     for (const auto& cue : all.cues) {
         if (!named(cue.id)) return false;
+        if (cue.fade < 0 || cue.fade > 30000 || (cue.fade > 0 && cue.kind != CinematicCueKind::Music)) return fail(error, cue.id + ": only music fades, at most 30000 ms");
         if (cue.at < 0 || cue.at > all.duration) return fail(error, cue.id + ": lies outside of the duration");
         if (!nameOf(cueKinds, cue.kind)) return fail(error, cue.id + ": unknown kind");
         if (!(cue.kind == CinematicCueKind::Music && cue.name.empty()) && !validId(cue.name)) return fail(error, cue.id + ": invalid name \"" + cue.name + "\"");
@@ -172,8 +195,8 @@ bool parseCinematic(const std::string& json, CinematicDefinition& output, std::s
             return in.ok();
         };
     };
-    Fields in(root, "cinematic", {"formatVersion", "name", "duration", "holdWorld", "skippable", "bars", "release", "shots", "fades", "captions", "cues"}, error);
-    in.text("name", out.name, true), in.whole("duration", out.duration, true), in.flag("holdWorld", out.holdWorld), in.flag("skippable", out.skippable), in.number("bars", out.bars), in.whole("release", out.release);
+    Fields in(root, "cinematic", {"formatVersion", "name", "duration", "holdWorld", "skippable", "once", "hideHero", "bars", "release", "shots", "fades", "captions", "actors", "effects", "cues"}, error);
+    in.text("name", out.name, true), in.whole("duration", out.duration, true), in.flag("holdWorld", out.holdWorld), in.flag("skippable", out.skippable), in.flag("once", out.once), in.flag("hideHero", out.hideHero), in.number("bars", out.bars), in.whole("release", out.release);
     in.list("shots", CinematicDefinition::maxShots, [&](const Json& value, const std::string& where) {
         CinematicShot one;
         Fields from(value, where, {"id", "start", "end", "blend", "keys"}, error);
@@ -203,10 +226,32 @@ bool parseCinematic(const std::string& json, CinematicDefinition& output, std::s
         out.captions.push_back(std::move(one));
         return from.ok();
     });
+    in.list("actors", CinematicDefinition::maxActors, [&](const Json& value, const std::string& where) {
+        CinematicActor one;
+        Fields from(value, where, {"id", "start", "end", "model", "cycle", "repeat", "ground", "keys"}, error);
+        from.text("id", one.id, true), from.whole("start", one.start, true), from.whole("end", one.end, true), from.text("model", one.model, true), from.whole("cycle", one.cycle), from.flag("repeat", one.repeat), from.flag("ground", one.ground);
+        from.list("keys", CinematicDefinition::maxKeys, [&](const Json& item, const std::string& there) {
+            CinematicActorKey key;
+            Fields at(item, there, {"at", "point", "turn", "ease"}, error);
+            at.whole("at", key.at), at.choice("ease", eases, key.ease), at.part("point", readPoint(key.point), true);
+            if (item.contains("turn")) { double turn = 0.0; at.number("turn", turn); key.turn = turn; }
+            one.keys.push_back(std::move(key));
+            return at.ok();
+        }, true);
+        out.actors.push_back(std::move(one));
+        return from.ok();
+    });
+    in.list("effects", CinematicDefinition::maxEffects, [&](const Json& value, const std::string& where) {
+        CinematicEffect one;
+        Fields from(value, where, {"id", "start", "end", "effect", "actor", "point"}, error);
+        from.text("id", one.id, true), from.whole("start", one.start, true), from.whole("end", one.end, true), from.text("effect", one.effect, true), from.text("actor", one.actor), from.part("point", readPoint(one.point));
+        out.effects.push_back(std::move(one));
+        return from.ok();
+    });
     in.list("cues", CinematicDefinition::maxCues, [&](const Json& value, const std::string& where) {
         CinematicCue one;
-        Fields from(value, where, {"id", "at", "kind", "name", "place", "required"}, error);
-        from.text("id", one.id, true), from.whole("at", one.at, true), from.choice("kind", cueKinds, one.kind), from.text("name", one.name, true), from.text("place", one.place), from.flag("required", one.required);
+        Fields from(value, where, {"id", "at", "kind", "name", "place", "fade", "required"}, error);
+        from.text("id", one.id, true), from.whole("at", one.at, true), from.choice("kind", cueKinds, one.kind), from.text("name", one.name, true), from.text("place", one.place), from.whole("fade", one.fade), from.flag("required", one.required);
         out.cues.push_back(std::move(one));
         return from.ok();
     });
@@ -220,8 +265,8 @@ bool encodeCinematic(const CinematicDefinition& all, std::string& json, std::str
     const auto whole = [](int value) { return numberValue(double(value)); };
     Json root = objectValue();
     root.obj["formatVersion"] = whole(all.formatVersion), root.obj["name"] = stringValue(all.name), root.obj["duration"] = whole(all.duration);
-    root.obj["holdWorld"] = boolean(all.holdWorld), root.obj["skippable"] = boolean(all.skippable), root.obj["bars"] = numberValue(all.bars), root.obj["release"] = whole(all.release);
-    for (const char* name : {"shots", "fades", "captions", "cues"}) root.obj[name] = arrayValue();
+    root.obj["holdWorld"] = boolean(all.holdWorld), root.obj["skippable"] = boolean(all.skippable), root.obj["once"] = boolean(all.once), root.obj["hideHero"] = boolean(all.hideHero), root.obj["bars"] = numberValue(all.bars), root.obj["release"] = whole(all.release);
+    for (const char* name : {"shots", "fades", "captions", "actors", "effects", "cues"}) root.obj[name] = arrayValue();
     for (const auto& shot : all.shots) {
         Json one = objectValue(), keys = arrayValue();
         one.obj["id"] = stringValue(shot.id), one.obj["start"] = whole(shot.start), one.obj["end"] = whole(shot.end), one.obj["blend"] = whole(shot.blend);
@@ -244,10 +289,29 @@ bool encodeCinematic(const CinematicDefinition& all, std::string& json, std::str
         if (!caption.speaker.empty()) one.obj["speaker"] = stringValue(caption.speaker);
         root.obj["captions"].arr.push_back(std::move(one));
     }
+    for (const auto& actor : all.actors) {
+        Json one = objectValue(), keys = arrayValue();
+        one.obj["id"] = stringValue(actor.id), one.obj["start"] = whole(actor.start), one.obj["end"] = whole(actor.end), one.obj["model"] = stringValue(actor.model), one.obj["cycle"] = whole(actor.cycle), one.obj["repeat"] = boolean(actor.repeat), one.obj["ground"] = boolean(actor.ground);
+        for (const auto& key : actor.keys) {
+            Json at = objectValue();
+            at.obj["at"] = whole(key.at), at.obj["point"] = point(key.point), at.obj["ease"] = stringValue(nameOf(eases, key.ease));
+            if (key.turn) at.obj["turn"] = numberValue(*key.turn);
+            keys.arr.push_back(std::move(at));
+        }
+        one.obj["keys"] = std::move(keys);
+        root.obj["actors"].arr.push_back(std::move(one));
+    }
+    for (const auto& effect : all.effects) {
+        Json one = objectValue();
+        one.obj["id"] = stringValue(effect.id), one.obj["start"] = whole(effect.start), one.obj["end"] = whole(effect.end), one.obj["effect"] = stringValue(effect.effect), one.obj["point"] = point(effect.point);
+        if (!effect.actor.empty()) one.obj["actor"] = stringValue(effect.actor);
+        root.obj["effects"].arr.push_back(std::move(one));
+    }
     for (const auto& cue : all.cues) {
         Json one = objectValue();
         one.obj["id"] = stringValue(cue.id), one.obj["at"] = whole(cue.at), one.obj["kind"] = stringValue(nameOf(cueKinds, cue.kind)), one.obj["name"] = stringValue(cue.name);
         if (!cue.place.empty()) one.obj["place"] = stringValue(cue.place);
+        if (cue.fade > 0) one.obj["fade"] = whole(cue.fade);
         if (cue.required) one.obj["required"] = boolean(true);
         root.obj["cues"].arr.push_back(std::move(one));
     }

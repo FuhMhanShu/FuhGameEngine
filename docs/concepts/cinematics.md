@@ -14,8 +14,12 @@ Zum Mitmachen: [Tutorial 55](../tutorials/55-zwischenszenen.md). Beispiel: `exam
 | CIN-03 Ablauf | fertig |
 | CIN-04 Kamera | Fahrten, Schnitte, Blickziele, Überblenden; Kollision und Kurvenpfade offen |
 | CIN-05 Blenden und Übergänge | Blenden und Rückgabe an die Spielkamera; Übergang über Levelwechsel und Menü offen |
+| CIN-06 Figuren | Modelle mit Weg, Blick und Bewegung; weiche Übergänge zwischen Bewegungen offen |
+| CIN-07 Effekte | Effekt-Assets mit festem Ort oder an einer Figur, enden mit der Szene; Licht- und Wetterspuren offen |
+| CIN-09 Ton | Klänge, Musik mit Blende; Sprache, Absenken anderer Klänge und Messung der Abweichung offen |
 | CIN-11 Texte | Titel und Untertitel in allen Sprachen; Bilder und Logos offen |
-| CIN-12 Überspringen und Komfort | Tastatur, Maus, ruhige Kamera; „schon gesehen“ und Wiederholen im Menü offen, Controller nicht mit echtem Gerät geprüft |
+| CIN-12 Überspringen und Komfort | Tastatur, Maus, ruhige Kamera, „schon gesehen“; Wiederholen im Menü offen, Controller nicht mit echtem Gerät geprüft |
+| CIN-13 Quests | starten, auf Ereignis und Ende reagieren; Entscheidung mitten in der Szene und Speichern währenddessen offen |
 
 ### Die Datei
 
@@ -26,15 +30,36 @@ Zum Mitmachen: [Tutorial 55](../tutorials/55-zwischenszenen.md). Beispiel: `exam
 | `duration` | Länge, höchstens 30 Minuten |
 | `holdWorld` | `true` (Standard): Das Spiel steht solange still |
 | `skippable` | darf übersprungen werden |
+| `once` | Wer die Szene schon gesehen hat, bekommt sie nicht noch einmal. Nur ihre nötigen Ereignisse kommen. Gilt für alle Spielstände; einmal je Spielstand regelt eine Variable im Spiel |
+| `hideHero` | die Spielfigur ist nicht zu sehen, zum Beispiel weil eine Figur sie spielt |
 | `bars` | schwarze Balken, Anteil der Bildhöhe je Balken, 0 bis 0,25 |
 | `release` | so lange gleitet die Kamera am Ende zurück zum Spiel |
 | `shots` | Einstellungen: `start`, `end`, `blend`, dazu 1 bis 32 `keys` mit `at` (ab Beginn der Einstellung), `eye`, `look`, `fov`, `ease` (`smooth`, `linear`, `in`, `out`). In Lücken zeigt das Spiel sein eigenes Bild |
 | `fades` | Farbe über dem Bild: `from`, `to` (0 bis 1), `color` |
 | `captions` | `kind` `subtitle` oder `title`, `speaker`, `text`: Textschlüssel oder Worte |
-| `cues` | einmal zum Zeitpunkt `at`: `kind` `event`, `sound` oder `music`, `name`; bei Klängen `place`, bei Ereignissen `required` |
+| `actors` | Figuren: `start`, `end`, `model` (Mesh des Projekts oder eines Moduls), 1 bis 32 `keys` mit `at`, `point`, `turn`, `ease` |
+| `effects` | Effekte: `start`, `end`, `effect` (Asset) und `point` oder `actor` |
+| `cues` | einmal zum Zeitpunkt `at`: `kind` `event`, `sound` oder `music`, `name`; bei Klängen `place`, bei Musik `fade`, bei Ereignissen `required` |
 
 Ein Punkt (`eye`, `look`) ist eine Platzierung (`place`) oder die Spielfigur (`hero`), verschoben um `offset` Meter. `turned` dreht den Versatz mit der Platzierung.
 Fehlt die Platzierung, entfällt nur diese Einstellung, und der Player nennt sie.
+
+### Figuren
+
+- Zwischen zwei `keys` läuft die Figur und blickt voraus. Steht sie, blickt sie nach `turn` (Grad, 0 blickt nach -Z).
+- Ihre Bewegung folgt dem Weg, wenn das Modell eine Schrittlänge hat. `cycle` gibt stattdessen die Dauer einer Runde in Millisekunden vor, `"repeat": false` hält am letzten Bild an.
+- Sie steht auf dem Gelände. `"ground": false` nimmt die Höhe aus den Punkten, zum Beispiel auf einer Brücke oder im Keller.
+- Sie ist nur Bild: Niemand stößt an sie, niemand greift sie an.
+
+Ein Effekt mit `actor` geht mit der Figur mit. Sein `offset` zählt dann von ihren Füßen, -Z ist vorn.
+
+### Aus Regeln und Quests
+
+Starten: Regel `cinematic` oder Questaktion `engine.host.cinematic.play`. Warten: Regel mit `cinematic_event` oder `cinematic_end`, die eine Variable setzt.
+
+```json
+{"id": "after", "when": {"event": "cinematic_end", "source": "opening"}, "then": [{"do": "set", "target": "seenOpening", "value": 1}]}
+```
 
 ### Aus einem Spielmodul
 
