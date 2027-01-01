@@ -14,6 +14,7 @@ struct CharacterSettings {
     float stepHeight = 0.35f;
     float maxSlopeDegrees = 45.f;
     LayerMask collisionMask = allLayers;
+    float sprintMultiplier = 1.5f; ///< fixed-tick horizontal speed factor, finite in [1, 3]
 };
 
 struct CharacterState {
@@ -30,6 +31,8 @@ class CharacterController {
 public:
     explicit CharacterController(CharacterSettings settings = {}) noexcept : settings_(settings) {}
     const CharacterSettings& settings() const noexcept { return settings_; }
+    /// A tick-local copy with changed horizontal speed only. Always derive from the base controller.
+    CharacterController forSprint(bool sprint) const noexcept;
     /// Place on terrain (reject invalid/occupied positions). No arbitrary
     /// spawn penetration recovery; caller must choose a free standing position.
     bool spawn(const CollisionWorld& world, float x, float z, CharacterState& state) const noexcept;
