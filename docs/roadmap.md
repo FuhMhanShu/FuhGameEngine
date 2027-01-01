@@ -510,3 +510,69 @@ Thread-/Prozesspflicht, Web-Abnahme an W2/W3/W4 koppeln. Schutzrechts-/
 Lizenzprüfung gemäß AGENTS.md vor prüfpflichtiger Implementierung. Nur
 registrierte, vertrauenswürdige Host-Erweiterungen; keine konkrete
 Spielhandlung, Spieledaten oder neue Laufzeitabhängigkeit im Kern.
+
+<a id="cin"></a>
+
+## CIN-01–CIN-16 – Cinematic, Intro und Cutscene-System (01.01.2027)
+
+**Ziel:** ein allgemeiner Sequencer mit professioneller Regie- und
+Timeline-Bearbeitung für Start-/Endsequenzen, Echtzeit-Zwischenszenen,
+Kamerafahrten, Rückblenden, Quest-/Dialog-Inszenierung, Levelübergänge
+und optionale vorgerenderte Filme. Spielinhalte, Storyboard, Logo,
+Musik, Figuren und Stil bleiben im jeweiligen Spielrepository.
+
+**Ist-Stand / Architektur:** [CIN-01 Soll–Ist, Architektur und Abnahme](concepts/cinematics.md).
+CIN konkretisiert GEN-2, GEN-A4 und CAM-2 sowie GP-1/2, ANI-2–10,
+AUD-1–9, ED-3/4/12–18, VFX-1–5 und TIER-1–8.
+Bestehende Kamera-Rigs, Modell-/Animationsmarker, VFX-Zeitachsen,
+EffectPool, AudioEngine/MusicStream, PrepareLevel/Travel, NativeModule-
+Schnittstellen, QuestHost/Action-/Event-/Dialog-Verträge und
+Draft/CommandStack werden wiederverwendet. FuhGLCore/FuhGlGraphics
+bleiben Eigentümer der Plattform-/Grafik-/Animationsgrundlagen.
+Keine zweite Runtime für Quests, kein zweiter Asset-Katalog, Mixer,
+Renderer oder Editor.
+
+**Status:** CIN-01 ist diese Planungs- und Analyse-Lieferung;
+CIN-02–CIN-16 sind offen. Keine produktive Implementierung und
+kein Umbau der bestehenden Referenzspiele in CIN-01.
+
+| Paket | Umfang / Abhängigkeit | Verbindliche Abnahme |
+| --- | --- | --- |
+| CIN-01 · Bestandsanalyse und Architektur (M3–M10) | Soll–Ist mit Revisionen, Master-Prompt-Ziele, Verantwortlichkeiten, bestehende Patterns, offene ADRs und Referenzworkflow; Verknüpfung zu QE, VFX, ANI, CAM, Web und SDK. Noch kein Code. | Statisch belegte Bestandsanalyse, Konzept, Roadmap und Nachweisübersicht; ADR vor CIN-02 zur Abnahme, offene Plattform-/Rechts-/Qualitätsfragen benennen. |
+| CIN-02 · Versioniertes Cinematic-Asset (M3/M7) | Nach CIN-01/ADR: optionale Sequenz-/Track-/Shot-/Clip-/Cue-/Keyframe-IDs, Dauer/Clock, Typen, Revision, Asset-/Actor-Bindings, Limits, Validierung und Roundtrip; Manifest, AssetDatabase und Export erweitern, kein Skriptzwang. Frühe Draft-/MCP-Metadaten. | Gültige Sequenz speichern/laden, unbekannte Versionen, doppelte IDs, falsche Typen, Zeitüberschneidungen, fehlende Assets und Budgetüberlauf abweisen; Altprojekte identisch, fehlende Medien klare Diagnose. |
+| CIN-03 · Timeline-Runtime und Lifecycle (M1/M5/M7) | Nach CIN-02: GL-freier deterministischer Sequencer, State-Pattern, stabile Cue-Ordnung, begrenzte Schritte, Pause/Resume/Step/Seek/Stop, Tick-/Präsentationszeit und isolierte Vorschau; gemeinsame Host-Schnittstelle und Pre-/Post-Ownership vorbereiten. | Gleiches Cue-Protokoll bei verschiedenen Frameraten, gleichzeitigen Cues, großen Zeitsprüngen, Pause/Abbruch; Preview löst keine echten Actions aus; kein Auto-Start durch Asset-Laden. |
+| CIN-04 · Filmische Kameraführung (M4/M7, CAM-1/2) | Nach CIN-03: zeitgesteuerte Shot-/Kamera-Tracks, Keyframes/Easing, Blickziel, FOV, fachgerecht geprüfte Pfade, optional Kollisionsstrategie; bestehende Kamera-Rigs, stabile Entity-/Socket-Bindings, Kamerabesitz und Komfort. | Reproduzierbare Kamerafahrt, kontrollierte Schnitte, Zielbewegung/fehlendes Ziel, Release bei Skip/Fehler/Travel; alte Spielkameras unverändert. |
+| CIN-05 · Schnitt, Blenden und Host-Übergänge (M1/M7/M10) | Nach CIN-03/04: Shots, Crossfade/Fade, Szenenübergang innerhalb desselben Fensters/Players, optional Intro-/Menü-/Gameplay-/Abspann-Lifecycle mit PrepareLevel und Ladefortschritt. | Ohne zweites Fenster von Sequenz zu Menü/Spiel, flüssige Übergabe der Kamera/Controls, fehlendes optionales Asset und Abbruch mit Fallback; keine übrig gebliebenen Zustände. |
+| CIN-06 · Actor-, Objekt- und Clip-Regie (M7, ANI) | Nach CIN-03; auf vorhandenen Clip-/Mesh-/Socket-/Marker-Verträgen aufbauen, mehrere Actors, Transform-/Animationsspuren, Blending und weitere ANI-Features nur nach verfügbarer geprüfter Implementierung; visuelle Pose von Gameplay trennen. | Zwei Figuren/Objekte koordiniert, Marker einmalig auch bei übersprungenen Frames, fehlender Actor/Clip diagnostiziert, Pause/Seek und Rückgabe ohne versteckte Physik-/Gameplay-Mutation. |
+| CIN-07 · Licht, Wetter und VFX-Automation (M7, VFX) | Nach CIN-03/06-Bindings: Effektclip-ID, Start/Stop, Anker/Sockel, Intensität und Licht-/Wetterautomation über vorhandene APIs; bestehende Layer-/Kurven-/Marker- und Budgetlogik. | Mehrphasige Regieszene mit Lichtwechsel, Effekt und animiertem Anker; Budget/Low-Fallback, keine Effektlecks nach Skip/Travel; Gameplay-Trace bei VFX aus unverändert. |
+| CIN-08 · Filmisches Post-Processing (M7, Upstream) | Nach CIN-04 und bestätigten FuhGlGraphics/FuhGLCore-Fähigkeiten: zeitgesteuerte bestehende Focus-/Exposure-/Tonemap-/Farb-/Bloom-Parameter; Tiefenschärfe und weitere Verfahren nur nach Upstream-/Schutzrechts-/Tierprüfung, keine Shader-Kopie. | Vergleichsbilder Standard/High, definierter Rückfall bei nicht verfügbarer Funktion, Reduced-Motion-/Blitz-Komfort; Frame-/VRAM-Messwerte und keine Gameplay-Abhängigkeit. |
+| CIN-09 · Audio- und Sprach-Zeitachse (M4/M7, AUD) | Nach CIN-03: bestehender Mixer, MusicStream und räumliche Quellen; Cues, Fades, Ducking, Stille, Sprache, Listener, Audio-/Präsentations-Clock und Drift-Diagnose, keine neue Mixer-Instanz. | Synchronisierte Bewegungs-/Audio-Cues mit Testsignal, Audio aus/fehlendes Gerät, Pause, Resume, Skip und keine alten Stimmen nach Ende; gemessene Drift, Dropouts und Speicher. |
+| CIN-10 · Medienwiedergabe und Asset-Streaming (M7/M10, W2–W4) | Nach CIN-02/03/05/09: optionaler plattformneutraler Medien-Adapter für Film/Bild/Motion-Comic, Streaming, Clock, Format-/Größenprüfung, asynchrone Vorbereitung und Fallback; Codec-/Patent-/Lizenzprüfung vor Backend-Auswahl. | Lokales Medium mit synchroner Audio-/Bild-Zeit, beschädigte/fehlende/unbekannte Datei und fehlender Codec sicher behandeln, bounded decode/upload, kein externer Player/Netzwang; gleiche Finish-/Skip-Semantik. |
+| CIN-11 · Texte, Logos und Untertitel (M7/M8, ED-13) | Nach CIN-03/05, mit bestehender HUD-/Lokalisierungs-/Dialog-API: Title-Reveal, Bild-/Texteinblendung, Sprecher, Untertitel, safe area, responsive Aspect-Ratio/HiDPI; nur Projektassets. | Zwei Sprachen, lesbare stumme Wiedergabe, 16:9/21:9/4:3 und kleine Fenster, Kontrast/Skalierung/fehlende optionale Ressource; eigene Assets in unabhängigem Projekt. |
+| CIN-12 · Skip, Eingabe, Komfort und Präferenzen (M4/M7/M9) | Nach CIN-03/05; Skip-/Pause- und saubere Input-Kontexte für Tastatur, Maus, Controller, später Browser/Touch; Profiloption wiederholter Starts, Replay im Menü, bestehende Grafik-/Audiowünsche und Komfort. Die Verträge bereits ab CIN-03, vollständige Hosts hier. | Eingabe-Smokes, First-/Repeat-Start, explizite Skip/Replay-Option, kein Eingabe-Durchrutschen zum Spiel, Reduced Motion, Untertitel/Audio aus, Skip/Fehler führt sicher zum Ziel statt Freeze. |
+| CIN-13 · Quest-/Dialog-/Event-Integration (M5/M8/M9, QE-05–10) | Nach CIN-03/12 und QE: Start/Await/Finish/Skip/Failed über vertrauenswürdige Actions/Events, interaktive Choice-Punkte, notwendige Gameplay-Cues über vorhandenen Ledger/Owner, explizite Fehler-/Abbruchpfade; Save-/Restore-Grenze gemeinsam mit QE-10. | Intro/Quest-Szene startet/endet deterministisch und führt zu Choice/Folgen; Skip spielt keine dekorativen Cues nach, erforderliche Folgen genau einmal, keine implizite Entscheidung; Retest nach Travel, Save/Load, Retry und fehlendem Target. |
+| CIN-14 · Visueller Cinematic-Editor (M3/M7, W3) | Nach CIN-02–13 (kleine Authoring-Slices bereits ab CIN-02): integrierte Mehrspur-Timeline, Shots, Snap/Zoom, Keyframe-/Kurveninspector, Play/Pause/Step/Seek, Vorschau, Diagnose, Einsteiger-Vorlagen/Expertenmodus, GUI und MCP mit denselben validierten Commands. | Neutrale Szene mit Kamera, Actor, Licht, VFX, Audio, Untertitel, Events ohne C++ erstellen; Undo/Redo, Save/Reopen, Vorschau/Player-Parität, unveränderte Projektdateien beim Preview-Abbruch, echte Editor-Bilder und Tutorial. |
+| CIN-15 · Ressourcen, Portabilität und Export (M2/M7/M10, W2–W4) | Nach CIN-03–14, Budgets und Portabilität ab Beginn: Cache/Streaming/Upload, skalierbare Qualität, CPU/GPU/RAM/VRAM/Audio-/Load-Diagnostik, unabhängiger SDK-Consumer, native CI, Pi 5 und Browser-Adapter; Cook/Export schließt referenzierte Assets und Lizenzinventar ein. | Reproduzierbare Benchmark-Szenen mit p95/p99-Framezeit, Speicher, Dropouts/Drift und Ladezeit; native Linux x64/ARM64/macOS/Windows, Pi-5-Smoke, Browser nach W-Stufen, fehlendes Feature/Fallback und exportierter Player ohne Editor. |
+| CIN-16 · Referenzproduktion und Qualitätsabnahme (M8/M10) | Nach CIN-02–15: neutrales SDK-Beispiel sowie FuhTowerDefense/Call of the Vogt als Spielintro und Echtzeit-Quest-/Dialog-Szene; existierenden Motion-Comic als Übergang erhalten, inkrementell adaptieren. Storyboard, Assets, Musik, Logo und Regie bleiben im Spiel. | Erster/wiederholter Start, Skip, Dialog-/Konsequenz-Pfade, Grafik-/Audio-/Performance-/Rechteprüfung, keine Regression von Kampagne/Endlosmodus; echte Screenshots/Videos, Hör-/Sichttest, Tutorial und dokumentierte Hardware-/Browser-Grenzen. |
+
+**Lieferstrategie:** Kleine PRs, zuerst ADR und CIN-02/03-Kern plus
+frühe isolierte Authoring-/Runtime-Probe, danach funktionale vertikale
+Slices. CIN-04–12 können nach ihren Abhängigkeiten parallel zu
+bestehenden ANI-/CAM-/AUD-/VFX-Arbeiten wachsen; CIN-13 nutzt die
+vorhandenen QE-Verträge, CIN-14 vervollständigt den schrittweise
+mitgelieferten Editor. CIN-15 härtet ab, CIN-16 produziert die
+Referenzabnahmen. Bestehende QE-, VFX-, Web- und
+Stabilitätsprioritäten bleiben gültig; keine ungeprüfte Upstream-
+Technik vorziehen. Kein spezifischer Spielinhalt in FuhGameEngine.
+
+**Definition of Done für jeden CIN-PR:** bestehende Patterns und Layering,
+klare/dokumentierte APIs und Variablennamen, Konzept/Nachweis in
+traceability.md, bei neuen APIs auch Schnittstellen für Spiele,
+Unit-/Integrationstests (GL-freier Kern), GUI-/MCP-Smokes mit echten
+Bildern und Tutorial für neue bedienbare Funktionen. CI auf Linux
+x64/ARM64, macOS, Windows; Browser abhängig von W2/W3/W4, Pi 5 als
+Tier-L-Abnahme. Ressourcen- und Accessibility-Regression,
+keine Behauptung ungeprüfter Grafikqualität/FPS. Schutzrechts-
+und Lizenzprüfung gemäß AGENTS.md vor neuen prüfpflichtigen
+Verfahren, Codecs oder Abhängigkeiten; keine kommerzielle Freigabe
+allein durch technische Tests.
