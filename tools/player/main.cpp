@@ -39,6 +39,7 @@
 #include <fuhgame/runtime/play_hud.hpp>
 #include <fuhgame/runtime/cinematic.hpp>
 #include <fuhgame/runtime/combat.hpp>
+#include <fuhgame/runtime/eye_aim.hpp>
 #include <fuhgame/runtime/module_bodies.hpp>
 #include <fuhgame/runtime/spawn.hpp>
 #include <fuhgl/render/simplify.hpp>
@@ -2929,6 +2930,29 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         // Match PlaySession: native fixed systems follow built-in logic/pose,
         // never run behind menus, after game end, or during a level switch.
         if (!failed && !run.next && nativeModules.active() && logic.outcome() == runtime::GameOutcome::Playing) {
+            // Sample the fixed pose, not the last rendered camera (which may
+            // be interpolated or absent in a headless run). Opt-in only.
+            std::vector<runtime::AimTarget> aimTargets;
+            bool preparedAim = false;
+            registry.each<runtime::EyeAim>([&](entity::Entity, runtime::EyeAim& aim) {
+                aim.sample = {};
+                if (strategic() || camera.mode() != gameplay::CameraMode::Eyes || aim.range <= 0.f) return;
+                if (!preparedAim) {
+                    preparedAim = true;
+                    camera.follow(gameplay::ThirdPersonCamera::RayQuery{}, playerNode.translation + Vec3{0.f, 1.2f, 0.f});
+                    for (std::size_t i = 0; i < npcs.count(); ++i) {
+                        const auto& agent = npcs.agent(i);
+                        if (agent.removed || agent.defeated || !(agent.health > 0.f)) continue;
+                        const float radius = float(agent.npc.radius), height = float(agent.npc.height);
+                        aimTargets.push_back({agent.placement,
+                            {agent.feet - Vec3{radius, 0.f, radius}, agent.feet + Vec3{radius, height, radius}}});
+                    }
+                }
+                aim.sample = runtime::probeEyeAim(camera.eye(), camera.eyeDirection(), aim.range,
+                    [&](Vec3 start, Vec3 end) {
+                        return objects.raycast(collision, start, end, physics::allLayers & ~physics::characterLayer);
+                    }, aimTargets);
+            });
             if (!bindings.synchronize() || !nativeModules.step(registry, seconds, error)) {
                 std::cerr << "Native gameplay failed: " << error << '\n';
                 failed = true;

@@ -1,4 +1,7 @@
 # Anforderungen und Nachweise
+### FPS-02B: Blickabfrage
+
+`runtime_eye_aim` prüft die CPU-Auswahl und Verdeckung mit bestehender Ray/AABB-API. Aktuelle Fixed-Step-Probe im Player; End-to-End-Spiel-Smoke und redaktionelle Darstellung offen. [Konzept](concepts/eye-aim.md).
 ### FPS-01C: Sprint
 
 `physics_character_controller` prüft die neutralen/erhöhten Laufgeschwindigkeiten, normierte Diagonalen, Freigabe und Kollision (Legacy und native Physik falls verfügbar). Die Desktop-Eingabe und `PlaySession` verwenden denselben ticklokalen Controller. Keine eigene Kollisionsmethode. [Konzept](concepts/character-sprint.md).
