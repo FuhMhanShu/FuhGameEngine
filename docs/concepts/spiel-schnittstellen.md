@@ -350,3 +350,7 @@ und registrierte Erweiterungen; bestehende Owner verwalten Zustand
 und Ressourcen. Keine konkreten neuen API-Symbole, MCP-Tools oder
 Dateiformate sind bereits verfügbar. Die verbindlichen Schnittstellen
 werden ab CIN-02 mit Tests und Tutorials dokumentiert.
+
+## Ego-Maussteuerung
+
+[Relative Maussteuerung](relative-mouse-look.md): der Player nutzt die Desktop-Maus-Fixierung der neuen Core-Version auf einen bewussten Klick hin. Keine Spielmodule oder Inhalte erforderlich; Menü/Strategie bleiben unverändert.
