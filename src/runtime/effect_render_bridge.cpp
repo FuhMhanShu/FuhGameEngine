@@ -141,7 +141,7 @@ bool effectPointLight(const EffectLayerView& view, fuhgl::render::Light& output,
     return true;
 }
 
-std::vector<EffectRibbonPath> gatherEffectRibbons(const EffectPool& pool) {
+std::vector<EffectRibbonPath> gatherEffectRibbons(const EffectPool& pool, const EffectTrails* trails) {
     using namespace fuhglgraphics::render;
     static_assert(project::EffectRibbon::maxPoints == maxRibbonPoints);
     std::vector<EffectRibbonPath> paths;
@@ -158,6 +158,24 @@ std::vector<EffectRibbonPath> gatherEffectRibbons(const EffectPool& pool) {
         path.layerIndex = view.layerIndex;
         path.textureAsset = view.spriteAssetLease;
         path.blend = ribbon.blend == project::EffectBlend::Additive ? RibbonBlend::Additive : RibbonBlend::Alpha;
+        if (ribbon.seconds > 0.0) {
+            static_assert(EffectTrails::maxPoints <= maxRibbonPoints);
+            const auto* points = trails ? trails->find(view.instance, view.layerIndex) : nullptr;
+            if (!points || points->size() < 2) return;
+            path.count = 0;
+            for (const auto& point : *points) {
+                for (const float component : {point.at.x, point.at.y, point.at.z})
+                    if (!std::isfinite(component) || std::abs(component) > 1e6f) return;
+                const fuhgl::math::Vec3 place{point.at.x, point.at.y, point.at.z};
+                // Standing still leaves points in one spot: they make no band.
+                if (path.count) { const auto way = place - path.points[path.count - 1].position; if (way.x * way.x + way.y * way.y + way.z * way.z < 1e-6f) continue; }
+                const float rest = float(std::clamp(1.0 - point.age / ribbon.seconds, 0.0, 1.0));
+                path.points[path.count++] = {place, std::max(1e-4f, float(ribbon.width * layer.size) * rest),
+                                             {float(layer.color[0]), float(layer.color[1]), float(layer.color[2]), alpha * rest}};
+            }
+            if (path.count >= 2) paths.push_back(std::move(path));
+            return;
+        }
         for (std::size_t index = 0; index < path.count; ++index) {
             const auto& offset = ribbon.points[index];
             const std::array<double, 3> position{view.position.x + offset[0],

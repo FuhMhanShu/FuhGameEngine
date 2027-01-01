@@ -58,6 +58,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 51. [Eigene Ereignisse, Aktionen und Entscheidungen für Quests](tutorials/51-quest-modul.md)
 52. [Funken beim Hammerschlag: Marker an Animationen](tutorials/52-animation-marker.md)
 53. [Viele Effekte, trotzdem flüssig](tutorials/53-effekt-budget.md)
+54. [Eine Spur hinter Hammer, Pfeil und Schwert](tutorials/54-bewegte-spuren.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
 

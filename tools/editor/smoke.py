@@ -252,7 +252,7 @@ shutil.copytree(Path(__file__).resolve().parents[2] / "examples/forge", forge, d
 capture("mesh-marks", [], ["--click", "Meshes", "--click", "Marker", "--click", "+ Marker", "--click", "- Marker", "--click", "+ Marker", "--click", "Speichern"],
         expect="OK mesh_set", folder=forge, size=(1600, 1000))
 marks = next(mesh for mesh in json.loads((forge / "project.json").read_text(encoding="utf-8"))["meshes"] if mesh["id"] == "smith")["marks"]
-assert len(marks) == 2 and {mark["effect"] for mark in marks} == {"sparks"}
+assert len(marks) == 3 and {mark["effect"] for mark in marks} == {"sparks", "swing"}
 print("Animation marks added and removed in the editor")
 
 # The graph view: a real click on a connection, a node from the palette, its
@@ -1009,6 +1009,18 @@ assert (ribbon_project / "project.json").read_bytes() == ribbon_manifest
 assert (ribbon_project / "levels/workshop.json").read_bytes() == vfx_authored
 assert (vfx_project / "effects/embers.vfx.json").read_bytes() == ribbon_original
 print("VFX ribbon: timed preview, replay, history, saved standard/high Player pixels and isolation passed")
+
+# C.8: a band behind a moving effect, made with real clicks; the preview flies in a circle to show it.
+comet = destination / "vfx-comet-demo"
+shutil.copytree(vfx_project, comet, dirs_exist_ok=True)
+comet_definition = {"formatVersion":1,"name":"Comet","duration":3,"loop":True,"layers":[
+    {"id":"tail","kind":"trail","start":0,"end":3,"color":[0.4,0.75,1,0.9]}]}
+comet_setup = ['effect_open {"asset":"embers"}', "effect_replace " + json.dumps({"definition":comet_definition})]
+comet_page = ["--click","Effekte","--effect-layer","tail","--click","Pfadpunkte","--click","Spur anlegen","--click","Effekt speichern",
+              "--click","Vorschau starten","--effect-ribbon","seek","1.6","--click","Springen (s)"]
+capture("vfx-comet", comet_setup, comet_page, expect=("OK effect_save","OK effect_preview_seek"), folder=comet, size=(1600,1000))
+assert json.loads((comet / "effects/embers.vfx.json").read_bytes())["layers"][0]["ribbon"]["seconds"] == 0.4
+print("VFX trail: a moving band made, saved and previewed")
 
 # C.5.4: native point-list edits use the same validated trail recipe.
 ribbon_ui_project = destination / "vfx-ribbon-ui-demo"

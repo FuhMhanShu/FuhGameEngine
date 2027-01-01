@@ -457,6 +457,15 @@ void ribbonChecks() {
     CHECK(!validateEffectDefinition(invalid, error));
     invalid = definition; invalid.layers[0].ribbon = invalid.layers[2].ribbon;
     CHECK(!validateEffectDefinition(invalid, error));
+    auto moving = definition; // follows the movement, so no points
+    moving.layers[2].ribbon = EffectRibbon{{}, .25, EffectBlend::Additive, .5};
+    CHECK(encodeEffectDefinition(moving, encoded, error) && encoded.find("points") == std::string::npos);
+    EffectDefinition again;
+    CHECK(decodeEffectDefinition(encoded, again, error) && again == moving && !(again == definition));
+    moving.layers[2].ribbon->seconds = 6; CHECK(!validateEffectDefinition(moving, error));
+    moving.layers[2].ribbon->seconds = std::numeric_limits<double>::quiet_NaN(); CHECK(!validateEffectDefinition(moving, error));
+    moving = definition; moving.layers[2].ribbon->seconds = .5; CHECK(!validateEffectDefinition(moving, error));
+    CHECK(!decodeEffectDefinition(R"({"formatVersion":1,"name":"X","duration":1,"layers":[{"id":"r","kind":"trail","start":0,"end":1,"ribbon":{"seconds":0}}]})", roundtrip, error) && roundtrip == definition);
     CHECK(!decodeEffectDefinition(R"({"formatVersion":1,"name":"X","duration":1,"layers":[{"id":"r","kind":"trail","start":0,"end":1,"ribbon":{"points":[[0,0,0],[1,0,0]],"blend":"bad"}}]})", roundtrip, error) && roundtrip == definition);
 }
 

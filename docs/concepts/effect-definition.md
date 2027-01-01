@@ -486,8 +486,8 @@ keine externen Inhalte oder neuen Abhängigkeiten.
   Generation, Systembudget, kein GL-Fehler (GL 4.5 / 3.3 / 3.1).
 - Zwei echte Framebuffer-Aufnahmen von Player und Editor im Tutorial.
 - Grenzen: Flammen, Alpha-Rauch und Bewegungsstreifen verwenden vorhandene
-  FuhGlGraphics-Billboards. Partikel-Sprites, statische Ribbons und statische Meshes
-  sind bereits angebunden. Bewegte Trail-Historie, Trail-/Decal-Texturen,
+  FuhGlGraphics-Billboards. Partikel-Sprites, statische Ribbons, statische Meshes
+  und bewegte Spuren sind bereits angebunden. Trail-/Decal-Texturen,
   importierte Mesh-Materialien, Decals und Sound-Schichten folgen separat.
   Es gibt noch keinen Browser- oder Pi-5-Hardwaretest der Engine-Integration.
 
@@ -711,6 +711,33 @@ Rezeptvalidierung und ist ein einzelner Undo-Schritt ohne Dateischreibvorgang.
 Eine unveränderte Anzeige materialisiert keine Felder und rundet keine Werte.
 Keine neue GPU-Methode oder externe Abhängigkeit.
 Siehe [Tutorial 46](../tutorials/46-ribbon-pfade.md).
+
+
+### Bewegte Spuren (VFX-C.8)
+
+Ein Band, das einem bewegten Effekt folgt: hinter Pfeil, Schwert oder Hammer. Zum Mitmachen: [Tutorial 54](../tutorials/54-bewegte-spuren.md).
+
+```json
+{"id":"arc","kind":"trail","start":0,"end":0.3,"color":[1,0.72,0.38,0.7],
+ "ribbon":{"seconds":0.14,"width":0.16,"blend":"additive"}}
+```
+
+| Feld | Bedeutung |
+| --- | --- |
+| `seconds` | wie viel vom letzten Weg man sieht, 0,05 bis 5 s. Entweder `seconds` oder `points` |
+| `width`, `blend` | wie beim festen Band |
+
+Zum Ende wird das Band schmaler und durchsichtig. Steht der Effekt still, verschwindet es. Springt er mehr als 8 m auf einmal, beginnt es neu.
+Endet die Schicht, ist das Band sofort weg: Lass sie so lange laufen wie `seconds`, wenn es ausklingen soll.
+Höchstens 64 Bänder mit je 48 Punkten; `--graphics particles=off` schaltet sie aus. Textur und „Hoch“ gehen wie beim festen Band.
+
+**Für Programmierer:** `runtime::EffectTrails` merkt sich die Wege, `EffectParticleRenderer::ribbonPaths(pool)` liefert alle Bänder.
+Bewegt wird der Effekt wie bisher: `EffectPool::move`, ein [Marker](animation-marker.md) mit `follow` oder ein Effekt, der wie ein Geschoss heißt.
+
+**Herkunft und Schutzrechte:** eigener Code auf dem vorhandenen Ribbon-Shader, keine neue Abhängigkeit. Verfahren: Liste der letzten Orte eines
+Effekts, Breite und Deckkraft nach Alter. Vorprüfung am 01.01.2027 mit Websuche und Google Patents (Suchwörter „locus object trail moving weapon
+polygon past positions transparency“, „ribbon trail history points fade“): Das Grundverfahren ist seit mindestens 2000 veröffentlicht, keine konkrete
+Kollision erkennbar. DPMAregister, Espacenet und Rechtsstände je Land sind **nicht** geprüft; vorläufig, keine rechtliche Freigabe.
 
 
 ### Geprüfte CPU-Mesh-Materialien (VFX-C.6.6b)

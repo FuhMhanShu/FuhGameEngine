@@ -54,10 +54,13 @@ private:
     using AssetSnapshot = std::shared_ptr<const project::ImportedEffectAssets>;
     bool startSnapshot(const project::EffectDefinition& definition, AssetSnapshot assets, std::string& error);
     void advanceSeek(unsigned budget) noexcept;
+    void fixedTick() noexcept; ///< one fixed step; a recipe with a moving band flies in a circle, standing still it would show nothing
     runtime::EffectPool pool_{1};
     runtime::EffectHandle handle_;
     project::EffectDefinition definition_;
     AssetSnapshot assets_;
+    bool circling_ = false;
+    unsigned flown_ = 0; ///< steps of the circle
     double accumulator_ = 0.0;
     unsigned seekRemaining_ = 0;
     double seekTarget_ = 0.0;

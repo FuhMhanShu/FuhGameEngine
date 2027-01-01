@@ -161,6 +161,7 @@ bool EffectParticleRenderer::computed() noexcept {
 }
 
 void EffectParticleRenderer::onEffectAdvance(const EffectPool& pool, double seconds) noexcept {
+    try { trails_.advance(pool, seconds); } catch (...) { trails_.clear(); } // only the picture
     pendingCount_ = 0;
     // More layers than places: the nearest keep theirs. Equal distances stay in
     // the order of the pool, so nothing flickers between two of them.
@@ -345,7 +346,7 @@ std::vector<fuhglgraphics::render::Decal> EffectParticleRenderer::decalDraws(con
 std::size_t EffectParticleRenderer::draw(const fuhgl::Camera& camera, float aspect, const EffectPool* pool) const {
     auto drawn = particles::drawForwardParticles(camera, aspect, systems(camera));
     if (!pool || ribbonCreateFailed_) return drawn;
-    const auto paths = gatherEffectRibbons(*pool);
+    const auto paths = ribbonPaths(*pool);
     if (paths.empty()) return drawn;
     if (!ribbons_) {
         auto renderer = std::make_unique<fuhglgraphics::render::RibbonRenderer>();
@@ -398,6 +399,7 @@ void EffectParticleRenderer::clear() noexcept {
     for (auto& resource : ribbonResources_) resource = {};
     for (auto& resource : decalResources_) resource = {};
     for (auto& sprite : sprites_) sprite.reset();
+    trails_.clear();
     pendingCount_ = 0;
     createdCount_ = 0;
     reusedCount_ = 0;

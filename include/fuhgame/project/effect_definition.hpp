@@ -77,14 +77,17 @@ struct EffectSpawnBurst {
     }
 };
 
-/// Static, untextured camera-facing path in local world units; two points form a beam.
+/// Camera-facing band. Either a static path in local world units (two points
+/// form a beam) or, with `seconds`, the way a moving effect just took.
 struct EffectRibbon {
     static constexpr std::size_t maxPoints = 128;
     std::vector<std::array<double, 3>> points;
     double width = 0.1; ///< Full width before the common size multiplier.
     EffectBlend blend = EffectBlend::Alpha;
+    static constexpr double minSeconds = 0.05, maxSeconds = 5.0;
+    double seconds = 0.0; ///< > 0: no points, the band follows the movement and is this long in time
     bool operator==(const EffectRibbon& other) const noexcept {
-        return points == other.points && width == other.width && blend == other.blend;
+        return points == other.points && seconds == other.seconds && width == other.width && blend == other.blend;
     }
 };
 
