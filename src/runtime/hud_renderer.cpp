@@ -113,7 +113,7 @@ struct HudRenderer::Impl {
     void wide(const HudButton& button, const HudRect& r, bool hover, const Vec3& accent, float size) { // picture, title and key in one row
         panel(r, buttonFill(button, hover, accent), 7.f);
         picture(button.picture, r.x + 3.f * s, r.y + (r.h - 24.f * s) * .5f, 24.f * s, button.enabled ? 1.f : .5f);
-        text(button.title, r.x + 28.f * s, r.y + (r.h - size * 1.42f * s) * .5f - .5f * s, size * s, look.text);
+        text(button.title, r.x + 28.f * s, r.y + (r.h - size * 1.42f * s) * .5f - .5f * s, size * s, button.enabled ? look.text : look.disabledText);
         key(button.key, r.x + r.w - 5.f * s, r.y + (r.h - 13.f * s) * .5f - .5f * s);
     }
     void board(const hud::HudBoard& board, const hud::GameHudLayout& at, const Vec3& accent, const HudButton* hover, int width, int height) {

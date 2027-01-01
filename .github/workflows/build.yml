@@ -80,6 +80,8 @@ jobs:
           timeout 60 ./build/fuhgame_player examples/night_watch --once
           timeout 60 ./build/fuhgame_player examples/castle_quest --once
           timeout 60 ./build/fuhgame_player examples/castle_quest --level cellar --once
+          timeout 60 ./build/fuhgame_player examples/ferry_market --once --pick "wait:1,hud:quest.next,hud:quest.search,walk:purse,wait:200,hud:quest.pay,wait:420,hud:quest.next,hud:quest.journal" | tee build/ferry.log
+          grep -q "Ein Brief" build/ferry.log && grep -q "quest.pay: pressed" build/ferry.log
           timeout 60 ./build/fuhgame_player examples/night_watch --menu title --once
           timeout 60 ./build/fuhgame_player examples/night_watch --menu pause --once
       - name: Render a separately linked native gameplay module

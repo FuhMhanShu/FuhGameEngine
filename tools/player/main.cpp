@@ -1044,6 +1044,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     camera.lookAlong(spawn.direction); // start looking where the spawn faces
     camera.setMode(gameplay::CameraMode(int(level.camera))); // the level's start camera (same order)
     bool jumpPressed = false, interactPressed = false, failed = false, savePressed = false;
+    std::optional<Vec3> testWay; ///< --pick walk:ID: where the figure goes instead of straight on
     int itemKey = 0; ///< use key 1 .. 9 pressed since the last tick
     struct ZoneMessage { std::uint64_t tick; std::string text; };
     std::vector<ZoneMessage> zoneMessages; ///< trigger zone messages, shown on the HUD for 4 s
@@ -1396,6 +1397,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (!shown) shown.emplace();
         if (offer) runtime::showQuestOffer(*shown, *offer, speakerPictures.count("speaker." + offer->speaker) != 0);
         runtime::showQuestGoal(*shown, quests);
+        if (!nativeModules.hud() && !quests.journal().empty()) { // a module offers it where it likes: button "quest.journal"
+            hud::HudButton journal;
+            journal.id = "quest.journal", journal.title = runtime::text("engine.quest.journal"), journal.key = "J";
+            shown->corner.push_back(std::move(journal));
+        }
         if (journalOpen && !shown->board) shown->board = runtime::questJournal(quests);
         return shown;
     };
@@ -1668,7 +1674,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     systems.add({"character", entity::Phase::Fixed, 0, {entity::ComponentAccess::write<Motion>(), entity::ComponentAccess::read<entity::SceneBinding>()}},
         [&](entity::Registry& state, const entity::SystemStep& step) {
             const bool playing = logic.outcome() == runtime::GameOutcome::Playing; // a finished game ignores input
-            const Vec3 direction = !playing ? Vec3{} : once ? spawn.direction : strategic() ? Vec3{} :
+            const Vec3 direction = !playing ? Vec3{} : once ? (testWay ? *testWay : spawn.direction) : strategic() ? Vec3{} :
                 camera.groundForward() * float(camera.isDown(fuhgl::Key::W) - camera.isDown(fuhgl::Key::S)) +
                 camera.groundRight() * float(camera.isDown(fuhgl::Key::D) - camera.isDown(fuhgl::Key::A));
             auto* motion = state.get<Motion>(player);
@@ -2814,6 +2820,18 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     int tick = 0;
                     while (tick < ticks && !failed && !run.next && !shown()) { application.advanceGameplay(16'666'667ns, update); ++tick; }
                     if (!shown() && !run.next) std::cout << "Never shown: " << text << '\n';
+                    continue;
+                }
+                if (wanted.rfind("walk:", 0) == 0) { // walk:ID leads the figure to a placement, at most 20 s
+                    const auto goal = anchors.find(wanted.substr(5));
+                    for (int tick = 0; goal != anchors.end() && tick < 1200 && !failed && !run.next; ++tick) {
+                        const Vec3 way{goal->second.x - playerNode.translation.x, 0.f, goal->second.z - playerNode.translation.z};
+                        if (length(way) < 1.5f) break;
+                        testWay = normalize(way);
+                        application.advanceGameplay(16'666'667ns, update);
+                    }
+                    testWay = Vec3{};
+                    std::cout << "Walked to " << wanted.substr(5) << (goal == anchors.end() ? ": unknown" : "") << '\n';
                     continue;
                 }
                 if (wanted.rfind("key:", 0) == 0) { // a letter key press

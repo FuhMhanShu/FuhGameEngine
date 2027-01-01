@@ -697,3 +697,21 @@ Patentrecherche oder kommerzielle Freigabe.
 - Routine-Interpreter-/Command-Integration mit vorhandenen Verfahren,
   ohne neue Abhängigkeiten oder Assets; Plattform-CI ausstehend.
 - [Konzept](concepts/actions.md), [Tutorial 48](tutorials/48-quest-actions.md).
+
+### QE-05C.2 bis QE-10 – Quests im laufenden Spiel
+
+- Knoten assign, wait-time, wait-event, emit-event, schedule, unschedule, line, choice, journal, fork, join, subquest;
+  Wertquellen (Literal, Parameter, Variable, Ereignisfeld, Fakt), `triggers` und `events` je Graph, Prüfung über
+  Graphgrenzen (`validateQuestCatalog`). Fingerprints alter Graphen unverändert.
+- `QuestActionHost`, `collectQuestEvents`, `nativeQuestFixedTick` mit `QuestTickLink`: gleiche Ausführung in Player und PlaySession,
+  Host-Wünsche im selben Tick. Der Player führt nun auch `effect`, `effect_stop` und `sound` der bestehenden Regeln aus.
+- `HudDialog`, `quest_screen.hpp`: Gespräch, Ziel und Tagebuch als HUD-Daten, GL-frei getestet.
+- `SaveGame::narrative`, `QuestHost::snapshot/restore` mit Bericht; PlaySession speichert und lädt auch mit Spielmodulen.
+- CTest `gameplay_quest_flow` (Ereignisse, Folgen mit Wiederholung, Dialog, sechs Entscheidungsarten, Seed-Gleichheit, verschachteltes
+  Fork/Join, Teilquests, Kaskade über 1000 Ticks, 19 ungültige Graphen, Migration, beschädigte Stände; Speichern und Fortsetzen Tick für
+  Tick verglichen), `gameplay_quest_example` (examples/ferry_market durchgespielt, Spur-Prüfsumme, Texte in beiden Sprachen),
+  `gameplay_world` (Modulereignis → Strategie → Inventar, Effekt, Modulaktion, Teleport, spätere Folge, Spielstand),
+  `runtime_game_hud` (Dialogfeld).
+- Offen: grafische Bearbeitung (QE-11/12), Debugger (QE-13), Referenzquests im Spiel (QE-16), Browser, Messung auf dem Pi 5.
+- Schutzrechte: nicht prüfpflichtig, Begründung im [Konzept](concepts/quest-ablauf.md#herkunft-und-schutzrechte).
+- [Konzept](concepts/quest-ablauf.md), [Tutorial 49](tutorials/49-quest-gespraeche.md).

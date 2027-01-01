@@ -86,13 +86,13 @@ hud::HudBoard questJournal(const QuestRuntime& quests) {
     for (std::size_t i = 0; i < rows; ++i) {
         const auto& entry = *list[i];
         const char* mark = entry.state == project::QuestJournalState::Active ? "" : entry.state == project::QuestJournalState::Done ? "engine.quest.done" : "engine.quest.failed";
-        board.labels.push_back({questText(entry.title.empty() ? entry.entry : entry.title, entry.arguments) + (*mark ? " – " + text(mark) : std::string{}),
+        board.labels.push_back({questText(entry.title.empty() ? entry.entry : entry.title, entry.arguments) + (*mark ? " (" + text(mark) + ")" : std::string{}),
                                 0.5f, (float(i) + 0.35f) / 8.f, 17.f});
         if (!entry.text.empty()) board.labels.push_back({questText(entry.text, entry.arguments), 0.5f, (float(i) + 0.72f) / 8.f, 12.f});
     }
     if (list.empty()) board.labels.push_back({text("engine.quest.empty"), 0.5f, 0.5f, 15.f});
     const auto open = std::count_if(list.begin(), list.end(), [](const auto* entry) { return entry->state == project::QuestJournalState::Active; });
-    board.info = hud::HudInfo{{}, textOf("engine.quest.open", long(open)), {}, -1.f, {}, -1.f};
+    board.details.push_back(textOf("engine.quest.open", long(open)));
     hud::HudButton close;
     close.id = "quest.journal";
     close.title = text("engine.quest.close");

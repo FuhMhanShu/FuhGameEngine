@@ -94,7 +94,7 @@ int main(int argc, char** argv) {
             CHECK(session.play.gameState().items.at("coin") == 0 && session.play.gameState().values.at("trust") == 1);
             CHECK(quests.journal().at("crossing").state == project::QuestJournalState::Done);
             CHECK(session.wait("letter.read", 400)); // three seconds later, from another quest
-            CHECK(runtime::questText("letter.read", runtime::shownQuestOffer(quests)->arguments).find("ferryman") != std::string::npos);
+            CHECK(runtime::questText("letter.read", runtime::shownQuestOffer(quests)->arguments).find("From: Ferryman") != std::string::npos);
             CHECK(session.answer("next") && quests.history().at("ferry").completed == 1 && quests.history().at("letter").completed == 1);
         }
         CHECK(runtime::questJournal(quests).labels.size() == 4);

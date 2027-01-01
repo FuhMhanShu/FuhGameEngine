@@ -80,6 +80,9 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `audio.json`, `runtime::PlaySound`, `runtime::Music` | [Klänge und Musik](audio.md); Schüsse, Treffer und Schritte erkennt die Engine selbst, umhergehende Kulisse redet und grüßt je nach Nähe | Kampf, Motoren, Lager voll |
 | Menüseite „Grafik“ | [Schalter für Teile des Bildes](grafik.md), ohne Zutun des Spiels | alle |
 | `credits` in `game.json` | [Quellen und Lizenzen](game-world.md) auf dem Startbildschirm | Karten, Musik, Schriften |
+| `QuestEventRequest`, `NativeModule::questEvents`, `questStrategies`, `questNodes`, `actions` | [Quests](quest-ablauf.md): eigene Ereignisse melden, Entscheidungen und Aktionen beisteuern | Kampagne, Wirtschaft, Rennserie, Lernspiel |
+| `QuestView`, `QuestDecisionRequest`, `QuestStartRequest` | Gespräche und Tagebuch auf einem eigenen Bildschirm zeigen und beantworten, Quests anstoßen | Telefon, Funkgerät, Zeitung |
+| `GameHud::dialog` | Dialogfeld über den Karten, auch ohne Quest nutzbar | Ratgeber, Händler, Funkspruch |
 | `NativeModule::state`, `TravelRequest` | [Zustand über Level und Spielstände](native-modules.md#zustand-über-level-und-spielstände) | Reise, Hub-Level, mit `fresh` Neubeginn nach einem Tutorial |
 | `TravelRequest::near`, `PrepareLevel`, `HudLoading::quiet` | [Welt aus Abschnitten](#welt-aus-abschnitten): an einer beliebigen Stelle ankommen, den Nachbarn im Hintergrund bauen, ohne Ladebild wechseln | große Länder, Rennstrecken in Etappen, Stadtteile |
 | `landscape.walkAll` | [Wegsuche über das ganze Level](levels.md#landschaft-pflanzen-wind-tiere-epoche) statt nur um die Platzierungen | offene Welt, Wanderspiel |
@@ -122,8 +125,8 @@ Für die Laufzeit verwenden Player und Editor-PlaySession denselben
 `cancelQuest` und die konstante Ansicht `quests()` kann ein SDK-Nutzer
 Instanzen steuern. Native Flow-Deskriptoren werden über `NativeModule::questNodes`
 registriert; optionale `questObjectiveReaders` erhalten lesenden Zugriff
-auf ECS, Regelwerte und Inventar. Keine allgemeine Event- oder Action-Registry (QE-05/06). Levelwechsel lassen die Quests weiter bestehen;
-Spielstände sind in Quest-Projekten bis QE-10 nicht verfügbar.
+auf ECS, Regelwerte und Inventar. Levelwechsel lassen die Quests weiter bestehen;
+Spielstände enthalten die Quests.
 
 ## Typisierte Bedingungen (QE-04A)
 

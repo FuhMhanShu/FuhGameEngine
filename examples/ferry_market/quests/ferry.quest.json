@@ -166,7 +166,7 @@
           },
           "payload": {
             "sender": {
-              "literal": "ferryman"
+              "literal": "speaker.ferryman"
             }
           }
         }

@@ -145,7 +145,7 @@ int main() {
     CHECK(game.update(runtime::PlaySession::fixedStep, {}, error) && observations->size() == 4 && game.nativeHudLines() == std::vector<std::string>{"Ticks: 6"});
     CHECK(game.step(runtime::PlaySession::fixedStep, {}, error) && observations->back() == 7);
     runtime::SaveGame save;
-    CHECK(!game.save(save, error) && error.find("Native module") != std::string::npos);
+    CHECK(!game.save(save, error) && error.find("module has no saved state") != std::string::npos);
     CHECK(!game.load(save, error) && game.running());
     game.stop();
     CHECK(game.start(root, manifest, level, {}, nullptr, error) && game.nativeHudLines() == std::vector<std::string>{"Ticks: 5"});

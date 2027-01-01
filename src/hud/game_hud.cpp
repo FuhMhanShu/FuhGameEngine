@@ -203,9 +203,10 @@ HudFont pixelHudFont() {
         const auto* rows = fuhgl::render::font8x8Glyph(static_cast<unsigned char>(base));
         const bool umlaut = code > 127 && code != 0xDF, capital = umlaut && code < 0xDF;
         const int x = int(i) % perRow * slot + 1, y = int(i) / perRow * slot + 1;
+        // A capital loses a middle row, so its dots stand clear of it.
         static const unsigned char sharpS[8] = {0x1C, 0x36, 0x33, 0x1B, 0x33, 0x33, 0x1B, 0x00};
         for (int row = 0; row < 8; ++row) {
-            unsigned bits = code == 0xDF ? sharpS[row] : capital ? (row ? rows[row - 1] : 0x12) : umlaut && row < 2 ? (row ? 0 : 0x12) : rows[row];
+            unsigned bits = code == 0xDF ? sharpS[row] : capital ? (row == 0 ? 0x33 : row == 1 ? 0 : rows[row - 2 + (row > 4)]) : umlaut && row < 2 ? (row ? 0 : 0x12) : rows[row];
             for (int k = 0; k < 8; ++k, bits >>= 1)
                 if (bits & 1u) font.coverage[std::size_t((y + row) * font.width + x + k)] = 255;
         }

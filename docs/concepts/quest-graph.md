@@ -1,5 +1,8 @@
 # Questgraph-Dokument v1 und Runtime (QE-02A/B)
 
+**Weiter:** Ereignisse, Folgen, Gespräche, Entscheidungen, parallele Zweige, Teilquests und Spielstände beschreibt
+[Quests im laufenden Spiel](quest-ablauf.md).
+
 **Status:** Datenmodell, Initialisierung, Projektprüfung und GL-freier
 Interpreter. Das Laden eines Dokuments und das Anlegen einer Instanz lösen
 keinen Tick aus. Host-Integration (Player/Editor), freie Actions/Conditions,
@@ -48,7 +51,7 @@ Ziffern, Punkt, Unterstrich, Bindestrich; nicht "."/".."). Knoten/Kanten
 besitzen jeweils eindeutige IDs; Parameter und lokale Variablen teilen
 einen Namensraum. Keine Referenz über Array-Indizes oder Dateipfade.
 
-Die Descriptor-API liefert neun eingebaute Knotentypen und Feldmetadaten:
+Die Descriptor-API liefert 21 eingebaute Knotentypen und Feldmetadaten, hier die ersten neun:
 
 | Kind | Eingänge | Ausgänge |
 | --- | --- | --- |
@@ -160,7 +163,7 @@ Ereignis und ggf. Ausgangsport. Kein unbeschränkt wachsendes Log. Keine
 rohen Zeiger oder Plattform-Zeit. Die Runtime besitzt keine externen
 Callbacks, keine World-State-Mutationen und keine Renderer-Abhängigkeit.
 
-### Core-Snapshot v1
+### Core-Snapshot v2
 
 `snapshot()` liefert JSON-Daten; `restore(value,error)` validiert den
 kompletten Kandidaten und veröffentlicht ihn erst bei Erfolg. Gespeichert
@@ -209,10 +212,8 @@ keine Quest-Ticks. Beim Laden wird keine Quest implizit gestartet.
   startet genau eine Quest mit leeren Bindings (nur Graphen ohne zwingende
   Parameter) und meldet Tick und Instanzzahl. Ein Neustart startet sie neu.
   Noch kein Dialog und kein allgemeiner Event- oder Action-Bus (QE-05/06).
-- Bis QE-10 werden Speichern und Laden in Quest-Projekten ausdrücklich
-  abgelehnt, auch bei leerer Instanzliste. Ein Core-Snapshot ist noch
-  kein vollständiger Spielstand. Bestehende Legacy-Saves ohne Quests
-  bleiben unverändert.
+- Speichern und Laden schließen die Quests ein (QE-10, siehe
+  [Spielstände](quest-ablauf.md#speichern-laden-neue-fassungen)).
 
 Der Integrationstest verwendet eine zusätzliche, nur in der privaten
 Testkopie von Castle Quest registrierte Objective-Quest und durchläuft

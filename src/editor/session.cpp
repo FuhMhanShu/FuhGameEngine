@@ -2032,10 +2032,6 @@ bool Session::game(const std::string& tool, const Json& args, Json& response, st
                args.at("value").isNumber()) {
         if (!play_.setLogicValue(args.at("variable").str, args.at("value").number, error)) return false;
     } else if ((tool == "game_save" || tool == "game_load") && exactFields(args, {"slot"}) && args.at("slot").isString()) {
-        // Reject quest loads before stopping the current run or opening another level.
-        if (std::any_of(manifest_.assets.begin(), manifest_.assets.end(), [](const auto& asset) {
-                return project::isQuestPath(asset.path);
-            })) return fail(error, "Quest save state is not supported yet (QE-10)");
         const auto folder = runtime::saveGameDirectory(manifest_.projectId);
         if (tool == "game_save") {
             runtime::SaveGame save;
