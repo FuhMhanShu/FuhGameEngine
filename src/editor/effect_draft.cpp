@@ -158,20 +158,32 @@ bool EffectDraft::call(const std::filesystem::path& root, const Manifest& manife
                 } else found->obj[key] = member.second;
             }
             if (!edit(root, manifest, document, error)) return false;
-        } else if (tool == "effect_add_layer" && exactFields(args, {"id", "kind"}) &&
-                   args.at("id").isString() && args.at("kind").isString()) {
-            // Start with a visible, reference-free layer covering the existing timeline.
-            // Other kinds can still be authored via effect_replace with their required assets.
+        } else if (tool == "effect_add_layer" && args.at("id").isString() && args.at("kind").isString()) {
+            // Decals require a compatible registered image at creation. Other
+            // starters remain reference-free; reject unexpected fields atomically.
+            const auto& kind = args.at("kind").str;
+            const bool decal = kind == "decal";
+            if (decal ? !exactFields(args, {"id", "kind", "asset"}) :
+                        !exactFields(args, {"id", "kind"}))
+                return fail(error, "Decals require an asset; other starter layers accept only id and kind");
             auto candidate = definition_;
             EffectLayer layer;
             layer.id = args.at("id").str;
-            const auto& kind = args.at("kind").str;
             if (kind == "particles") layer.kind = EffectLayerKind::Particles;
             else if (kind == "light") layer.kind = EffectLayerKind::Light;
             else if (kind == "trail") {
                 layer.kind = EffectLayerKind::Trail;
                 layer.ribbon = starterEffectRibbon();
-            } else return fail(error, "New starter layer kind must be particles, light or trail");
+            } else if (decal) {
+                const auto& requested = args.at("asset");
+                if (!requested.isString() || requested.str.empty())
+                    return fail(error, "Decal starter requires a registered image ID");
+                const auto* reference = asset(manifest, requested.str);
+                if (!reference || !isImportedEffectReferenceCompatible(EffectLayerKind::Decal, *reference))
+                    return fail(error, "Decal layer asset has an incompatible source type: " + requested.str);
+                layer.kind = EffectLayerKind::Decal;
+                layer.assetId = requested.str;
+            } else return fail(error, "New starter layer kind must be particles, light, trail or decal");
             layer.end = candidate.duration;
             layer.size = layer.kind == EffectLayerKind::Particles ? 0.25 : 1.0;
             candidate.layers.push_back(std::move(layer));

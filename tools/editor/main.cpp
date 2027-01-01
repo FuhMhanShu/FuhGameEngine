@@ -1203,6 +1203,11 @@ public:
         return clickRow(input,layer ? *(effectTimelineTab_->visible ? effectTimelineLayers_ : effectStructureTab_->visible ? effectStructureLayers_ : effectLayers_) : *effectAssets_,int(found-ids.begin()),"--effect-row");
     }
     bool clickEffectReferenceRow(editor_window::Input& input,const std::string& id) {
+        if (effectStructureTab_->visible) {
+            const auto found=std::find(effectDecalAssetIds_.begin(),effectDecalAssetIds_.end(),id);
+            return found!=effectDecalAssetIds_.end() &&
+                clickRow(input,*effectDecalAssets_,int(found-effectDecalAssetIds_.begin()),"--effect-reference");
+        }
         if (!effectReferenceTab_->visible) return false;
         const auto found=std::find(effectReferenceIds_.begin(),effectReferenceIds_.end(),id);
         return found!=effectReferenceIds_.end() &&
@@ -1489,6 +1494,9 @@ private:
     ui::LineEdit* effectSeekTime_ = nullptr;
     ui::Button* effectSeek_ = nullptr;
     ui::ListBox* effectStructureLayers_ = nullptr;
+    ui::ListBox* effectDecalAssets_ = nullptr;
+    std::vector<std::string> effectDecalAssetIds_;
+    ui::Button* effectAddDecal_ = nullptr;
     ui::LineEdit* effectLayerId_ = nullptr;
     ui::Label* effectStructureStatus_ = nullptr;
     ui::Button *effectStructureOpen_ = nullptr, *effectAddParticles_ = nullptr, *effectAddLight_ = nullptr,
@@ -2892,7 +2900,7 @@ private:
             refreshEffectTab();
             suggestEffectLayerId();
         });
-        effectStructureOpen_->tooltip = "Partikel oder Licht hinzufügen, Schichten verschieben oder entfernen.";
+        effectStructureOpen_->tooltip = "Partikel, Licht, Strahlen und Decals hinzufügen, Schichten verschieben oder entfernen.";
         effectTimelineOpen_ = &button(pane,{136,169,130,25},"Zeitachse",[this] {
             effectTimelineLayers_->selected = effectLayers_->selected.get();
             effectTab_->visible = false; effectTimelineTab_->visible = true;
@@ -3002,32 +3010,43 @@ private:
         });
         effectStructureStatus_ = &addLabel(pane,{0,32,266,18},"",1.f);
         effectStructureLayers_ = &pane.add<ui::ListBox>();
-        effectStructureLayers_->rect = {0,54,266,130};
+        effectStructureLayers_->rect = {0,54,266,90};
         effectStructureLayers_->itemHeight = 21; effectStructureLayers_->fontScale = 1.f;
         effectStructureLayers_->selected.onChanged().connect([this] {
             if (!refreshing_) refreshStructureButtons();
         });
-        effectMoveUp_ = &button(pane,{0,188,130,26},"Nach oben",[this]{ moveEffectLayer(-1); });
-        effectMoveDown_ = &button(pane,{136,188,130,26},"Nach unten",[this]{ moveEffectLayer(1); });
-        effectRemoveLayer_ = &button(pane,{0,218,266,26},"Schicht entfernen",[this] {
+        effectMoveUp_ = &button(pane,{0,148,130,26},"Nach oben",[this]{ moveEffectLayer(-1); });
+        effectMoveDown_ = &button(pane,{136,148,130,26},"Nach unten",[this]{ moveEffectLayer(1); });
+        effectRemoveLayer_ = &button(pane,{0,178,266,26},"Schicht entfernen",[this] {
             const int row = effectStructureLayers_->selected.get();
             if (row < 0 || row >= int(effectLayerIds_.size())) return;
             auto args = objectJson(); args.obj["layer"] = stringJson(effectLayerIds_[std::size_t(row)]);
             invoke("effect_remove_layer",args);
         });
         effectRemoveLayer_->tooltip = "Entfernt nur die Schicht im Entwurf. Mit Rückgängig wiederherstellen.";
-        addLabel(pane,{0,251,266,18},"Neue Kennung (änderbar)",1.f);
-        effectLayerId_ = &pane.add<ui::LineEdit>(); effectLayerId_->rect = {0,272,266,26};
+        addLabel(pane,{0,208,266,18},"Neue Kennung (änderbar)",1.f);
+        effectLayerId_ = &pane.add<ui::LineEdit>(); effectLayerId_->rect = {0,228,266,26};
         effectLayerId_->maxLength = 128; effectLayerId_->selectAllOnFocus = true;
-        effectAddParticles_ = &button(pane,{0,304,86,26},"+ Partikel",[this]{ addEffectLayer("particles"); });
-        effectAddLight_ = &button(pane,{90,304,86,26},"+ Licht",[this]{ addEffectLayer("light"); });
-        effectAddTrail_ = &button(pane,{180,304,86,26},"+ Strahl",[this]{ addEffectLayer("trail"); });
+        effectAddParticles_ = &button(pane,{0,258,86,26},"+ Partikel",[this]{ addEffectLayer("particles"); });
+        effectAddLight_ = &button(pane,{90,258,86,26},"+ Licht",[this]{ addEffectLayer("light"); });
+        effectAddTrail_ = &button(pane,{180,258,86,26},"+ Strahl",[this]{ addEffectLayer("trail"); });
         effectAddTrail_->tooltip = "Sichtbaren Strahl mit zwei Pfadpunkten im Entwurf anlegen.";
-        effectStructureUndo_ = &button(pane,{0,337,130,26},"Effekt zurück",[this]{ invoke("effect_undo",objectJson()); });
-        effectStructureRedo_ = &button(pane,{136,337,130,26},"Effekt wiederholen",[this]{ invoke("effect_redo",objectJson()); });
-        effectStructureSave_ = &button(pane,{0,369,266,26},"Effekt speichern",[this]{ invoke("effect_save",objectJson()); });
-        auto& hint = addLabel(pane,{0,403,266,55},"Reihenfolge im Rezept. Werte der Schicht unter Effekte ändern.",1.f);
-        hint.wrap = true;
+        effectStructureUndo_ = &button(pane,{0,405,130,26},"Effekt zurück",[this]{ invoke("effect_undo",objectJson()); });
+        effectStructureRedo_ = &button(pane,{136,405,130,26},"Effekt wiederholen",[this]{ invoke("effect_redo",objectJson()); });
+        effectStructureSave_ = &button(pane,{0,435,266,26},"Effekt speichern",[this]{ invoke("effect_save",objectJson()); });
+        addLabel(pane,{0,288,266,18},"Decal: registriertes Bild wählen",1.f);
+        effectDecalAssets_ = &pane.add<ui::ListBox>();
+        effectDecalAssets_->rect = {0,308,266,63};
+        effectDecalAssets_->itemHeight = 21; effectDecalAssets_->fontScale = 1.f;
+        effectDecalAssets_->selected.onChanged().connect([this] {
+            if (!refreshing_) refreshStructureButtons();
+        });
+        effectAddDecal_ = &button(pane,{0,375,266,26},"+ Decal", [this] {
+            const int row = effectDecalAssets_->selected.get();
+            if (row >= 0 && std::size_t(row) < effectDecalAssetIds_.size())
+                addEffectLayer("decal", effectDecalAssetIds_[std::size_t(row)]);
+        });
+        effectAddDecal_->tooltip = "Marke mit dem gewählten Bild im Entwurf anlegen. Nur High-Player projiziert Decals.";
     }
     // C.1: time windows already exist in the v1 recipe and the Player.
     // Present them without duplicating playback, validation or history.
@@ -3701,6 +3720,20 @@ private:
         }
         effectLayerId_->text = std::string{};
     }
+    /// Preserve a selected manifest ID across refreshes, never a row index.
+    /// On switching recipes a new decal requires a deliberate image choice.
+    void refreshDecalChoices(bool sameDraft) {
+        const int row = effectDecalAssets_->selected.get();
+        const auto previous = sameDraft && row >= 0 && std::size_t(row) < effectDecalAssetIds_.size()
+            ? effectDecalAssetIds_[std::size_t(row)] : std::string{};
+        effectDecalAssetIds_ = editor_effect::referenceChoices(
+            fuhgame::project::EffectLayerKind::Decal, session_.manifest());
+        effectDecalAssets_->items = effectDecalAssetIds_;
+        const auto found = std::find(effectDecalAssetIds_.begin(), effectDecalAssetIds_.end(), previous);
+        effectDecalAssets_->selected = found == effectDecalAssetIds_.end() ? -1 :
+            int(found - effectDecalAssetIds_.begin());
+        if (!sameDraft) effectDecalAssets_->scroll = 0.f;
+    }
     void refreshStructureButtons() {
         const bool opened = !effectSnapshot_.at("asset").str.empty();
         const int row = effectStructureLayers_->selected.get(), count = int(effectLayerIds_.size());
@@ -3710,15 +3743,20 @@ private:
         effectRemoveLayer_->enabled = selected;
         effectLayerId_->enabled = effectAddParticles_->enabled = effectAddLight_->enabled =
             effectAddTrail_->enabled = opened && count < 64;
+        effectDecalAssets_->enabled = opened && count < 64 && !effectDecalAssetIds_.empty();
+        const int imageRow = effectDecalAssets_->selected.get();
+        effectAddDecal_->enabled = effectDecalAssets_->enabled &&
+            imageRow >= 0 && std::size_t(imageRow) < effectDecalAssetIds_.size();
         effectStructureUndo_->enabled = opened && effectSnapshot_.at("canUndo").asBool();
         effectStructureRedo_->enabled = opened && effectSnapshot_.at("canRedo").asBool();
         effectStructureSave_->enabled = opened && effectSnapshot_.at("dirty").asBool();
         effectStructureStatus_->text = std::to_string(count) + " / 64 Schichten" +
             (effectSnapshot_.at("dirty").asBool() ? " *" : "");
     }
-    void addEffectLayer(const std::string& kind) {
+    void addEffectLayer(const std::string& kind, std::string imageId = {}) {
         const auto id = effectLayerId_->text.get();
         auto args = objectJson(); args.obj["id"] = stringJson(id); args.obj["kind"] = stringJson(kind);
+        if (kind == "decal") args.obj["asset"] = stringJson(imageId);
         if (!command("effect_add_layer " + io::writeJson(args,0))) return;
         const auto found = std::find(effectLayerIds_.begin(),effectLayerIds_.end(),id);
         if (found != effectLayerIds_.end()) effectStructureLayers_->selected = int(found-effectLayerIds_.begin());
@@ -3902,6 +3940,7 @@ private:
         }
         effectTimelineLayers_->selected = effectLayers_->selected.get();
         refreshTimelineFields(true);
+        refreshDecalChoices(oldDraft == assetId);
         refreshStructureButtons();
         effectUndo_->enabled = opened && effectSnapshot_.at("canUndo").asBool();
         effectRedo_->enabled = opened && effectSnapshot_.at("canRedo").asBool();

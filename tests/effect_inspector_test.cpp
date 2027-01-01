@@ -242,6 +242,7 @@ int main() {
     Json decal;
     CHECK(io::parseJson(R"({"kind":"decal","asset":"texture"})",decal));
     CHECK((referenceChoices(decal,manifest)==std::vector<std::string>{"texture","z"}));
+    CHECK(referenceChoices(fuhgame::project::EffectLayerKind::Decal,manifest)==referenceChoices(decal,manifest));
     CHECK(!referenceOptional(*referenceKind(decal)));
     CHECK(referencePatch(decal,manifest,"texture",patch) && patch.obj.empty());
     CHECK(!referencePatch(decal,manifest,"",patch) && patch.obj.empty());
