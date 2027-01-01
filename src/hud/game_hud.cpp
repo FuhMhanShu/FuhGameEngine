@@ -118,7 +118,12 @@ std::string HudStock::picture() const {
     return found;
 }
 
+void makeRoom(GameHud& hud) {
+    if (hud.dialog && hud.dialog->bottom) hud.modes.clear(), hud.actions.clear(), hud.details.clear(), hud.info.reset();
+}
+
 void resolveHud(GameHud& hud, const std::function<std::optional<double>(const std::string&)>& value) {
+    makeRoom(hud);
     for (auto* list : {&hud.stocks, &hud.counters})
         for (auto& stock : *list)
             if (!stock.variable.empty()) stock.amount = value(stock.variable).value_or(stock.amount);
@@ -238,7 +243,7 @@ std::vector<unsigned char> unpackHudCoverage(const char* const* pieces, std::siz
 
 namespace {
 std::string numberText(double value) { return std::to_string(static_cast<long long>(std::llround(value))); }
-constexpr float margin = 9.f, chipHeight = 27.f, cornerHeight = 25.f, bottomHeight = 72.f, infoWidth = 214.f, cardWidth = 78.f, gap = 6.f, tabHeight = 25.f;
+constexpr float margin = 9.f, chipHeight = 27.f, cornerHeight = 25.f, gap = 6.f, tabHeight = 25.f;
 } // namespace
 
 namespace {
@@ -248,8 +253,21 @@ float keyRoom(const HudFont& font, const std::string& key) {
 }
 }
 
+bool cornerShort(const GameHud& hud, const HudButton& button) { return hud.style.compact && !button.key.empty() && !button.picture.empty() && !button.chosen; }
+
+float hudShare(const GameHudLayout& at, int width, int height) {
+    double covered = 0.0;
+    const auto add = [&](const HudRect& r) { covered += double(r.w) * double(r.h); };
+    for (const auto* list : {&at.stocks, &at.counters, &at.corner, &at.modes, &at.actions, &at.meters}) for (const auto& r : *list) add(r);
+    for (const auto& rows : at.meterButtons) for (const auto& r : rows) add(r);
+    for (const auto* r : {&at.clock, &at.info, &at.details, &at.guide, &at.dialog}) add(*r);
+    return width > 0 && height > 0 ? float(covered / (double(width) * double(height))) : 0.f;
+}
+
 GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, int height) {
     GameHudLayout out;
+    const bool compact = hud.style.compact;
+    const float bottomHeight = compact ? 54.f : 72.f, infoWidth = compact ? 186.f : 214.f, cardWidth = compact ? 64.f : 78.f;
     out.scale = std::max(0.5f, std::min(float(width) / 1100.f, float(height) / 620.f) * std::clamp(hud.style.size, 0.5f, hud.board ? 1.15f : 2.f)); // a board fills the window already: larger still, and its marks would cover each other
     const float s = out.scale, wide = float(width) / s, high = float(height) / s;
     const auto put = [&](float x, float y, float w, float h) { return HudRect{x * s, y * s, w * s, h * s}; };
@@ -305,7 +323,7 @@ GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, 
     }
     x = wide - margin;
     for (auto button = hud.corner.rbegin(); button != hud.corner.rend(); ++button) {
-        const float w = 28.f + font.textWidth(button->title, 12.f) + keyRoom(font, button->key);
+        const float w = cornerShort(hud, *button) ? 25.f + keyRoom(font, button->key) : 28.f + font.textWidth(button->title, 12.f) + keyRoom(font, button->key);
         x -= w;
         out.corner.insert(out.corner.begin(), put(x, margin + chipHeight + 7.f, w, cornerHeight));
         x -= gap;
@@ -357,11 +375,21 @@ GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, 
         const float rows = float(std::min<std::size_t>(font.wrap(hud.dialog->text, 14.f, w - inset - 14.f).size(), 6));
         const auto options = std::min<std::size_t>(hud.dialog->options.size(), 6);
         const float words = (hud.dialog->title.empty() ? 8.f : 27.f) + 18.f * rows + 6.f;
-        const float h = std::max(words, hud.dialog->picture.empty() ? 0.f : 86.f) + 31.f * float(options) + (options ? 5.f : 0.f);
+        const bool row = hud.dialog->row && options > 0;
+        const float h = std::max(words + (row ? 31.f : 0.f), hud.dialog->picture.empty() ? 0.f : 86.f) + (row ? 0.f : 31.f * float(options)) + (options ? 5.f : 0.f);
         above -= tabHeight * float(!hud.modes.empty());
-        const float y0 = above - h;
+        const float y0 = hud.dialog->bottom ? high - margin - h : above - h;
         out.dialog = put((wide - w) * .5f, y0, w, h);
-        for (std::size_t i = 0; i < options; ++i)
+        if (row) {
+            float right = (wide + w) * .5f - 12.f;
+            for (std::size_t i = options; i-- > 0;) {
+                const auto& button = hud.dialog->options[i];
+                const float one = 28.f + font.textWidth(button.title, 13.f) + keyRoom(font, button.key);
+                right -= one;
+                out.dialogOptions.insert(out.dialogOptions.begin(), put(right, y0 + h - 34.f, one, 28.f));
+                right -= gap;
+            }
+        } else for (std::size_t i = 0; i < options; ++i)
             out.dialogOptions.push_back(put((wide - w) * .5f + inset, y0 + h - 31.f * float(options - i) - 3.f, w - inset - 12.f, 28.f));
         above = y0 - 8.f;
     }

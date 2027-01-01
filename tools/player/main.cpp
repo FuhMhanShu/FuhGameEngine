@@ -1539,6 +1539,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             const std::string name = std::string("key.") + char('a' + int(key) - int(fuhgl::Key::A));
             registry.emplace<runtime::Command>(event, runtime::Command{name});
         }
+        if (action == fuhgl::Action::Press && nativeModules.active() && int(key) >= int(fuhgl::Key::Digit0) && int(key) <= int(fuhgl::Key::Digit9)) // e.g. places of abilities
+            registry.emplace<runtime::Command>(registry.create(), runtime::Command{std::string("key.") + char('0' + int(key) - int(fuhgl::Key::Digit0))});
         if (action == fuhgl::Action::Press && key == fuhgl::Key::Tab && hasStrategy && !chase.active()) (heroOf() ? followHero : figureView) ^= true;
         if (action == fuhgl::Action::Press && key == fuhgl::Key::C && strategic() && !chase.active()) strategy.toggleOverview();
         if (action == fuhgl::Action::Press && key == fuhgl::Key::Escape) {

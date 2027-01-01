@@ -85,6 +85,10 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `QuestEventRequest`, `NativeModule::questEvents`, `questStrategies`, `questNodes`, `actions` | [Quests](quest-ablauf.md): eigene Ereignisse melden, Entscheidungen und Aktionen beisteuern | Kampagne, Wirtschaft, Rennserie, Lernspiel |
 | `QuestView`, `QuestDecisionRequest`, `QuestStartRequest` | Gespräche und Tagebuch auf einem eigenen Bildschirm zeigen und beantworten, Quests anstoßen | Telefon, Funkgerät, Zeitung |
 | `GameHud::dialog` | Dialogfeld über den Karten, auch ohne Quest nutzbar | Ratgeber, Händler, Funkspruch |
+| `HudDialog::bottom`, `row`, `steps` | Gespräch am unteren Rand statt der Karten; kurze Antworten nebeneinander; Fortschritt einer Szene | Zwischenszene, Funkgespräch |
+| `HudStyle::talkBelow` | Gespräche aus Quests stehen am unteren Rand | Rollenspiel, Abenteuer |
+| `HudStyle::compact` | flachere Karten und Leisten; Knöpfe oben rechts mit Taste zeigen nur ihr Bild, den Namen unter der Maus | Spiele, in denen man viel von der Welt sehen soll |
+| `Command{"key.1"}` bis `key.9` | Ziffern kommen beim Spielmodul an, außer ein Gespräch wartet auf Antwort | Plätze für Fähigkeiten, Waffenwahl |
 | `NativeModule::state`, `TravelRequest` | [Zustand über Level und Spielstände](native-modules.md#zustand-über-level-und-spielstände) | Reise, Hub-Level, mit `fresh` Neubeginn nach einem Tutorial |
 | `TravelRequest::near`, `PrepareLevel`, `HudLoading::quiet` | [Welt aus Abschnitten](#welt-aus-abschnitten): an einer beliebigen Stelle ankommen, den Nachbarn im Hintergrund bauen, ohne Ladebild wechseln | große Länder, Rennstrecken in Etappen, Stadtteile |
 | `landscape.walkAll` | [Wegsuche über das ganze Level](levels.md#landschaft-pflanzen-wind-tiere-epoche) statt nur um die Platzierungen | offene Welt, Wanderspiel |

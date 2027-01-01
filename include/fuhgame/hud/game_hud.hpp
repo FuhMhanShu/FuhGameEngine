@@ -76,6 +76,8 @@ struct HudStyle {
     float shadow = 0.2f;     ///< darkness of the hard shadow, 0 = none
     bool dots = false;       ///< printed dots in the corner of a panel
     float size = 1.f;        ///< factor on everything, 0.5..2
+    bool compact = false;    ///< lower cards and panels, buttons of the corner with a key show their title only under the mouse: more of the world is seen
+    bool talkBelow = false;  ///< conversations of quests stand at the lower edge instead of above the cards (HudDialog::bottom)
     static constexpr std::size_t mostCards = 9; ///< as many fit beside `info` on every window
 };
 
@@ -176,10 +178,14 @@ struct HudGuide {
 };
 
 /// Somebody speaks: portrait, name, text and the answers, one per row. Stands
-/// above the cards, so the game goes on below it. See runtime::showQuestOffer().
+/// above the cards, so the game goes on below it, or with `bottom` at the lower
+/// edge in their place. See runtime::showQuestOffer().
 struct HudDialog {
     std::string picture, title, text; ///< `text` is wrapped, at most 6 lines
     std::vector<HudButton> options;   ///< at most 6; `enabled` false: shown, but locked
+    bool bottom = false;              ///< instead of modes, info, details and actions: makeRoom() takes those away meanwhile
+    bool row = false;                 ///< short answers side by side at the right, e.g. "on" and "skip"
+    int step = 0, steps = 0;          ///< one little bar per step, e.g. the lines of a scene; 0 steps: none
 };
 
 /// Something that fills up, e.g. anger, a ship's shield, the way to the next wave; `buttons` appear below it, e.g. once it is full.
@@ -260,6 +266,8 @@ struct GameHud {
     HudStyle style;
 };
 
+/// Takes away what a HudDialog with `bottom` stands on. resolveHud() does it too.
+void makeRoom(GameHud& hud);
 /// Fills amounts and `enough` from the rule variables.
 void resolveHud(GameHud& hud, const std::function<std::optional<double>(const std::string&)>& value);
 
@@ -277,6 +285,10 @@ struct GameHudLayout {
     float notesBottom = 0.f, notesMiddle = 0.f;
 };
 GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, int height);
+/// Share of the window the HUD covers, 0..1, without board and inventory; for tests and comparisons.
+float hudShare(const GameHudLayout& layout, int width, int height);
+/// A button of the corner that shows only picture and key (HudStyle::compact).
+bool cornerShort(const GameHud& hud, const HudButton& button);
 /// The button under a pixel with its rectangle, nullptr when there is none.
 const HudButton* hudButtonAt(const GameHud& hud, const GameHudLayout& layout, float x, float y, HudRect* where = nullptr);
 /// The item of the inventory under a pixel with its rectangle, nullptr when there is none.

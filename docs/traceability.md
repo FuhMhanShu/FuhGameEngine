@@ -764,3 +764,10 @@ Patentrecherche oder kommerzielle Freigabe.
 - `tools/editor/smoke.py`: Spur mit echten Klicks anlegen, speichern, in der Vorschau anspringen.
 - CI: `examples/forge` zeigt je Schlag Schwung und Funken.
 - Ungeprüft: echte Grafikkarte, Raspberry Pi 5.
+
+### HUD: kleine Anzeige und Gespräche am unteren Rand
+
+- Beschreibung: [Schnittstellen für Spiele](concepts/spiel-schnittstellen.md) (`HudStyle::compact`, `HudDialog::bottom`, Ziffern).
+- `game_hud_test`: Die kleine Anzeige deckt mindestens 12 % weniger Bild ab und zeigt alles weiter an; Gespräche stehen am Rand, Antworten nebeneinander, drei Fenstergrößen.
+- Standardwerte bleiben: Spiele ohne diese Schalter sehen aus wie vorher.
+- Schutzrechte: nicht prüfpflichtig, reine Anordnung vorhandener Bausteine.

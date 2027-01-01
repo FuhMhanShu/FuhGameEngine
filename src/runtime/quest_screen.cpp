@@ -54,7 +54,9 @@ void showQuestOffer(hud::GameHud& hud, const QuestOffer& offer, bool hasPicture)
     };
     if (offer.options.empty()) add("next", text("engine.quest.next"), true);
     for (const auto& option : offer.options) add(option.id, questText(option.text.empty() ? option.id : option.text, offer.arguments), option.available);
+    dialog.bottom = hud.style.talkBelow;
     hud.dialog = std::move(dialog);
+    hud::makeRoom(hud);
 }
 
 std::optional<QuestDecision> questAnswer(const QuestOffer& offer, const std::string& button) {
