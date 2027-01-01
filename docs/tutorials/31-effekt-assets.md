@@ -381,7 +381,7 @@ unveränderte Projektdateien und den High-Renderer ohne Standard-Rückfall.
 ![Importierte Normalmap im High-Player](../images/tutorial/vfx-mesh-normal-high.png)
 
 
-### Vorbereitung für Decal-Schichten
+### Decal-Schichten im High-Player
 
 Eine Decal-Schicht benötigt weiterhin eine registrierte Bild-ID (`asset`).
 Mit dem vorhandenen Rezeptfeld `size` bestimmst du die volle Seitenlänge
@@ -396,6 +396,10 @@ Der opt-in-Kontextadapter kann die Boxen jetzt mit echten GPU-Texturen
 aus demselben 16-Bilder-/32-MiB-Cache wie Partikel und Ribbons verbinden.
 Fehlende oder überzählige Texturen ergeben keine Marke; beim nächsten
 Schichtfenster kann die Textur neu ausgeliehen werden.
-Der bestehende High-/Deferred-Pass wird separat verbunden, daher ist
-dieser Ressourcen-Schritt noch ohne sichtbare Änderung.
-Die Standard-/Forward-Darstellung und Spielphysik ändern sich nicht.
+Im High-Player mit `--effect-cache` werden die Marken durch den bestehenden
+G8-Deferred-Pass sichtbar, wenn eine empfangende Oberfläche mit einer
+Material-ID ungleich 0 die Box schneidet. Der Grafikschalter für Partikel
+(`--graphics particles=off`) schaltet auch Decals aus und gibt ihre Leases
+frei. Beim Wiedereinschalten werden erst neue Schichtfenster ausgeliehen.
+Standard-Player und Editor Forward überspringen die Marken ohne Upload;
+die Spielphysik bleibt unverändert.

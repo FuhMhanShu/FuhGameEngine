@@ -111,6 +111,7 @@ void HighQuality::applyOptions() {
     renderer_.contactShadowsEnabled = on("shadows") && savings_ < 2;
     renderer_.setEffectEnabled(Effect::ContactShadows, renderer_.contactShadowsEnabled);
     renderer_.setEffectEnabled(Effect::Bloom, on("glow"));
+    renderer_.setEffectEnabled(Effect::Decals, on("particles"));
     renderer_.setEffectEnabled(Effect::VoxelGi, on("bounce") && savings_ == 0);
     renderer_.setEffectEnabled(Effect::Taa, on("smoothing"));
     renderer_.comicEdgeStrength = on("outlines") ? comic_ : 0.f;
@@ -127,8 +128,13 @@ bool HighQuality::keepFluent(double now) {
     return true;
 }
 
+bool HighQuality::decalsEnabled() const {
+    return renderer_.effectSupported(Effect::Decals) && renderer_.effectEnabled(Effect::Decals);
+}
+
 void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuffer* target,
-                         const std::vector<fuhglgraphics::render::RibbonDraw>* ribbons) {
+                         const std::vector<fuhglgraphics::render::RibbonDraw>* ribbons,
+                         const std::vector<fuhglgraphics::render::Decal>* decals) {
     auto& view = frame.view;
     // As much of the place as the picture shows, in steps: every other size starts the light anew.
     {
@@ -223,7 +229,8 @@ void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuf
         mood_.setView(view.camera->viewProj(float(width_) / float(height_)), view.camera->eye(), width_, height_);
     }
     renderer_.setMovers(&frame.movers);
-    renderer_.render(view, &frame.materialIds, &frame.castShadow, &frame.particleSystems, nullptr, nullptr, nullptr, nullptr,
+    renderer_.render(view, &frame.materialIds, &frame.castShadow, &frame.particleSystems, nullptr,
+                     decalsEnabled() ? decals : nullptr, nullptr, nullptr,
                      &frame.subsurface, weather_, nullptr, ribbons);
     if (target) {
         renderer_.output().blitTo(*target, width_, height_, width_, height_, fuhgl::gl::GL_COLOR_BUFFER_BIT);
