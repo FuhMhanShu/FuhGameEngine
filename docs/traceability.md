@@ -830,6 +830,14 @@ Patentrecherche oder kommerzielle Freigabe.
 - Offen: die Reste in der Tabelle des Konzepts, Pi 5, echte Grafikkarte, Controller.
 - Schutzrechte: nicht prüfpflichtig. Figuren entlang von Schlüsselpunkten zu bewegen und fertige Bilder der Modelle zu zeigen sind Grundverfahren; eigener Code, `smith.gltf` und `sparks.vfx.json` stammen aus `examples/forge`.
 
+### Große Mengen von Figuren, Schritt 1: Bewegung
+
+- Beschreibung: [Obergrenze und Messwerte](concepts/game-logic.md#obergrenze-und-messwerte).
+- Code: `NpcAgents` (Obergrenze 4096, seltener planen, Höhe einmal je Takt), `CollisionWorld::raycast` (senkrechter Strahl).
+- `npc_spawn_test`: 1500 Figuren kommen alle an; senkrechter und schräger Strahl treffen denselben Boden.
+- Offen: sparsame ferne Modelle, Überblenden zwischen Haltungen, Messung auf Pi 5 und echter Grafikkarte.
+- Schutzrechte: nicht prüfpflichtig. Routineoptimierung vorhandener Verfahren ohne neue Technik: seltener rechnen, Doppeltes vermeiden, Höhe direkt ablesen.
+
 ### FPS-01B: relative Eingabe
 
 - FuhGLCore-Referenz: `c4995a67a71943d752fe73306994aaed6a815139` (PR #87; Core-CI samt X11/Xvfb-Integration erfolgreich).

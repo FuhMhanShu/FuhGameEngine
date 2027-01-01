@@ -205,7 +205,17 @@ bool CollisionWorld::raycast(Vec3 start, Vec3 end, RayHit& hit, LayerMask mask) 
         found = true;
     }
     const float spacing = terrainSpacing();
-    if ((mask & terrainLayer) && spacing > 0.f) {
+    if ((mask & terrainLayer) && spacing > 0.f && direction.x == 0.f && direction.z == 0.f) {
+        // Straight up or down, e.g. the feet of every walker in every step: one height says it all.
+        TerrainSample sample;
+        if (sampleTerrain(start.x, start.z, sample)) {
+            const float t = start.y <= sample.height ? 0.f : direction.y < 0.f ? (start.y - sample.height) / -direction.y : 2.f;
+            if (t <= 1.f && (!found || t < closest.fraction)) {
+                closest = {t, {start.x, t > 0.f ? sample.height : start.y, start.z}, sample.normal, terrainLayer};
+                found = true;
+            }
+        }
+    } else if ((mask & terrainLayer) && spacing > 0.f) {
         const float limit = found ? closest.fraction : 1.f;
         const double horizontalDistance = std::hypot(static_cast<double>(direction.x), static_cast<double>(direction.z)) * limit;
         const double desiredSteps = std::ceil(horizontalDistance / std::min(0.25, static_cast<double>(spacing) * 0.5));
