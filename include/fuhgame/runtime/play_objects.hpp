@@ -84,6 +84,10 @@ public:
     /// With a lightweight build the already validated spawn stays unchanged.
     bool alignPlayer(physics::CollisionWorld& world, const physics::CharacterController& controller,
                      physics::CharacterState& character);
+    /// Test a desired character shape at unchanged feet in the current authoritative backend.
+    /// Synchronizes the native collision mirror if present; never moves the character.
+    bool canOccupyPlayer(physics::CollisionWorld& world, const physics::CharacterController& desired,
+                         const physics::CharacterState& character);
     /// Move the player through the same authoritative backend as its bodies.
     /// This is shared by player and editor; no native failure is hidden.
     bool movePlayer(physics::CollisionWorld& world, const physics::CharacterController& controller,
