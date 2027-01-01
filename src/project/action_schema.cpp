@@ -2,6 +2,8 @@
 #include <fuhgame/project/quest_graph.hpp>
 #include "document_validation.hpp"
 
+#include <cmath>
+
 namespace fuhgame::project {
 namespace {
 bool actionId(const std::string& id) {
@@ -55,6 +57,18 @@ bool validateActionStructure(const ActionInvocation& invocation, std::string& er
             return detail::fail(error, "Action string arguments exceed budget");
     }
     error.clear();
+    return true;
+}
+
+bool decodeActionInvocation(const fuhglgraphics::io::Json& value, ActionInvocation& output, std::string& error) {
+    const auto& version = value.at("version");
+    if (!detail::exactFields(value, {"id", "version", "arguments"}) || !value.at("id").isString() ||
+        !version.isNumber() || !std::isfinite(version.number) || version.number < 1 ||
+        version.number > 2147483647.0 || std::trunc(version.number) != version.number || !value.at("arguments").isObject())
+        return detail::fail(error, "Invalid action invocation fields");
+    ActionInvocation candidate{value.at("id").str, static_cast<int>(version.number), value.at("arguments").obj};
+    if (!validateActionStructure(candidate, error)) return false;
+    output = std::move(candidate);
     return true;
 }
 

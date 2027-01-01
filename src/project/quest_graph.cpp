@@ -1,5 +1,7 @@
 #include <fuhgame/project/quest_graph.hpp>
 #include <fuhgame/project/condition.hpp>
+#include <fuhgame/project/quest_config.hpp>
+#include "quest_validation.hpp"
 #include "document_validation.hpp"
 #include "document_files.hpp"
 
@@ -121,6 +123,9 @@ Json declarationsJson(const std::vector<QuestValueDeclaration>& declarations) {
 }
 } // namespace
 
+const char* quest::valueKindName(QuestValueKind kind) { return project::valueKindName(kind); }
+bool quest::parseValueKind(const std::string& name, QuestValueKind& output) { return project::parseValueKind(name, output); }
+
 bool validQuestValue(const Json& value, QuestValueKind kind, const std::set<std::string>* assetIds) {
     return validValue(value, kind, assetIds);
 }
@@ -137,7 +142,20 @@ const std::vector<QuestNodeDescriptor>& questNodeDescriptors() {
         {"wait-ticks", {{"in"}}, {{"next"}}, {{"ticks", QuestNodeFieldKind::PositiveTicks}}},
         {"objective", {{"in"}}, {{"success"}, {"failure"}}, {}},
         {"guard", {{"in"}}, {{"true"}, {"false"}, {"error"}}, {{"condition", QuestNodeFieldKind::ConditionDocument}}},
-        {"action", {{"in"}}, {{"applied"}, {"rejected"}, {"error"}}, {{"action", QuestNodeFieldKind::ActionInvocation}}}
+        {"action", {{"in"}}, {{"applied"}, {"rejected"}, {"error"}}, {{"action", QuestNodeFieldKind::ActionInvocation}}},
+        {"assign", {{"in"}}, {{"next"}, {"error"}}, {{"config", QuestNodeFieldKind::Config}}},
+        {"wait-time", {{"in"}}, {{"next"}}, {{"config", QuestNodeFieldKind::Config}}},
+        {"wait-event", {{"in"}}, {{"event"}, {"timeout", QuestPortKind::Control, false}}, {{"config", QuestNodeFieldKind::Config}}},
+        {"emit-event", {{"in"}}, {{"next"}, {"error"}}, {{"config", QuestNodeFieldKind::Config}}},
+        {"schedule", {{"in"}}, {{"next"}, {"error"}}, {{"config", QuestNodeFieldKind::Config}}},
+        {"unschedule", {{"in"}}, {{"next"}}, {{"config", QuestNodeFieldKind::Config}}},
+        {"line", {{"in"}}, {{"next"}}, {{"config", QuestNodeFieldKind::Config}}},
+        {"choice", {{"in"}}, {{"timeout", QuestPortKind::Control, false}, {"none", QuestPortKind::Control, false}},
+         {{"config", QuestNodeFieldKind::Config}}, "options"},
+        {"journal", {{"in"}}, {{"next"}}, {{"config", QuestNodeFieldKind::Config}}},
+        {"fork", {{"in"}}, {}, {{"config", QuestNodeFieldKind::Config}}, "branches"},
+        {"join", {{"in"}}, {{"next"}}, {{"config", QuestNodeFieldKind::Config}}},
+        {"subquest", {{"in"}}, {{"success"}, {"failure"}, {"error"}}, {{"config", QuestNodeFieldKind::Config}}}
     };
     return descriptors;
 }
@@ -155,6 +173,14 @@ QuestNodeRegistry::QuestNodeRegistry() {
     for (const auto& descriptor : narrativeActionDescriptors()) actionSchemas_.add(descriptor.action, error);
     for (const auto& descriptor : legacyStateActionDescriptors()) actionSchemas_.add(descriptor.action, error);
     for (const auto& descriptor : hostRequestActionDescriptors()) actionSchemas_.add(descriptor.action, error);
+    for (const auto& descriptor : engineQuestEvents()) eventSchemas_.add(descriptor, error);
+}
+
+bool QuestNodeRegistry::addStrategy(const std::string& id, std::string& error) {
+    if (!extensionId(id) || strategies_.size() >= 64 || !strategies_.insert(id).second)
+        return fail(error, "Invalid, duplicate or excessive quest strategy: " + id);
+    error.clear();
+    return true;
 }
 
 bool QuestNodeRegistry::add(QuestExtensionDescriptor descriptor, std::string& error) {
@@ -183,13 +209,15 @@ bool validateQuestExtensions(const QuestGraph& graph, const QuestNodeRegistry& r
             if (!decodeConditionValue(*node.condition, document, error, registry.conditionSchemas(), assetIds))
                 return fail(error, "Quest guard " + node.id + ": " + error);
         }
-        if (node.action && !registry.actionSchemas().validateDefinition(*node.action, assetIds, error))
-            return fail(error, "Quest action " + node.id + ": " + error);
+        if (!quest::validateContracts(graph, node, registry, assetIds, error))
+            return fail(error, "Quest node " + node.id + ": " + error);
         if (!node.extension) continue;
         const auto* descriptor = registry.find(node.extension->id);
         if (!descriptor || descriptor->version != node.extension->version || descriptor->kind != node.kind)
             return fail(error, "Missing or incompatible native quest descriptor " + node.extension->id + " on node " + node.id);
     }
+    if (!quest::validateTriggerContracts(graph, registry, assetIds, error)) return false;
+    error.clear();
     return true;
 }
 
@@ -203,7 +231,10 @@ bool validateQuestGraph(const QuestGraph& graph, std::string& error, const std::
     if (!validateDeclarations(graph.parameters, false, declarations, assetIds, error) ||
         !validateDeclarations(graph.locals, true, declarations, assetIds, error)) return false;
 
-    std::map<std::string, const QuestNodeDescriptor*> nodes;
+    if (!quest::validateEvents(graph, error)) return false;
+    // Ports of a choice or fork depend on its settings, so resolve them per node.
+    struct Resolved { const QuestNodeDescriptor* descriptor; std::vector<QuestPortDescriptor> outputs; bool suspends; };
+    std::map<std::string, Resolved> nodes;
     std::map<std::string, QuestValueKind> valueKinds;
     for (const auto& declaration : graph.parameters) valueKinds.emplace(declaration.id, declaration.kind);
     for (const auto& declaration : graph.locals) valueKinds.emplace(declaration.id, declaration.kind);
@@ -211,7 +242,7 @@ bool validateQuestGraph(const QuestGraph& graph, std::string& error, const std::
     bool terminal = false;
     for (const auto& node : graph.nodes) {
         const auto* descriptor = questNodeDescriptor(node.kind);
-        if (!validId(node.id) || !descriptor || !nodes.emplace(node.id, descriptor).second)
+        if (!validId(node.id) || !descriptor || nodes.count(node.id))
             return fail(error, "Invalid, duplicate or unknown quest node: " + node.id + " (" + node.kind + ")");
         if (node.extension && (!extensionKind(node.kind) || !extensionId(node.extension->id) || node.extension->version < 1))
             return fail(error, "Invalid native quest descriptor reference: " + node.id);
@@ -233,7 +264,9 @@ bool validateQuestGraph(const QuestGraph& graph, std::string& error, const std::
             if (!node.action) return fail(error, "Quest action requires an invocation: " + node.id);
             if (!validateActionStructure(*node.action, error)) return false;
         } else if (node.action) return fail(error, "Unexpected quest action field: " + node.id);
-        if (descriptor->outputs.empty()) terminal = true;
+        if (!quest::validateConfig(graph, node, error)) return fail(error, "Quest node " + node.id + ": " + error);
+        nodes.emplace(node.id, Resolved{descriptor, questNodeOutputs(node), questNodeSuspends(node)});
+        if (node.kind == "complete" || node.kind == "fail" || node.kind == "cancel") terminal = true;
         if (node.kind == "start") {
             if (!entry.empty()) return fail(error, "Quest has more than one start node: " + node.id);
             entry = node.id;
@@ -251,8 +284,8 @@ bool validateQuestGraph(const QuestGraph& graph, std::string& error, const std::
         const auto from = nodes.find(edge.from.node), to = nodes.find(edge.to.node);
         if (from == nodes.end() || to == nodes.end())
             return fail(error, "Unknown node on quest edge: " + edge.id);
-        const auto* output = findPort(from->second->outputs, edge.from.port);
-        const auto* input = findPort(to->second->inputs, edge.to.port);
+        const auto* output = findPort(from->second.outputs, edge.from.port);
+        const auto* input = findPort(to->second.descriptor->inputs, edge.to.port);
         if (!output || !input || output->kind != input->kind)
             return fail(error, "Invalid port connection on quest edge: " + edge.id);
         if (!connectedOutputs.emplace(edge.from.node, edge.from.port).second)
@@ -260,11 +293,11 @@ bool validateQuestGraph(const QuestGraph& graph, std::string& error, const std::
         connectedInputs.emplace(edge.to.node, edge.to.port);
         successors[edge.from.node].push_back(edge.to.node);
     }
-    for (const auto& [id, descriptor] : nodes) {
-        for (const auto& port : descriptor->inputs)
+    for (const auto& [id, resolved] : nodes) {
+        for (const auto& port : resolved.descriptor->inputs)
             if (port.required && !connectedInputs.count({id, port.id}))
                 return fail(error, "Missing quest input: " + id + "." + port.id);
-        for (const auto& port : descriptor->outputs)
+        for (const auto& port : resolved.outputs)
             if (port.required && !connectedOutputs.count({id, port.id}))
                 return fail(error, "Missing quest output: " + id + "." + port.id);
     }
@@ -284,8 +317,8 @@ bool validateQuestGraph(const QuestGraph& graph, std::string& error, const std::
     // Remove suspending nodes, then topologically consume the remaining
     // graph. Anything left contains an immediate (non-yielding) cycle.
     std::map<std::string, std::size_t> incoming;
-    for (const auto& [id, descriptor] : nodes)
-        if (descriptor->kind != "wait-ticks" && descriptor->kind != "objective" && descriptor->kind != "guard") incoming[id] = 0;
+    for (const auto& [id, resolved] : nodes)
+        if (!resolved.suspends) incoming[id] = 0;
     for (const auto& edge : graph.edges)
         if (incoming.count(edge.from.node) && incoming.count(edge.to.node)) ++incoming[edge.to.node];
     pending.clear();
@@ -298,7 +331,7 @@ bool validateQuestGraph(const QuestGraph& graph, std::string& error, const std::
         }
     }
     if (pending.size() != incoming.size()) return fail(error, "Quest contains an immediate cycle");
-    return true;
+    return quest::validateForks(graph, error) && quest::validateTriggers(graph, error);
 }
 
 bool decodeQuestGraph(const std::string& text, QuestGraph& output, std::string& error) {
@@ -312,7 +345,7 @@ bool decodeQuestGraph(const std::string& text, QuestGraph& output, std::string& 
     for (const auto& [name, value] : root.obj) {
         (void)value;
         if (name != "formatVersion" && name != "id" && name != "revision" && name != "nodes" &&
-            name != "edges" && name != "parameters" && name != "locals")
+            name != "edges" && name != "parameters" && name != "locals" && name != "triggers" && name != "events")
             return fail(error, "Unknown quest field: " + name);
     }
     const auto& version = root.at("formatVersion");
@@ -346,6 +379,14 @@ bool decodeQuestGraph(const std::string& text, QuestGraph& output, std::string& 
             parsed.extension = QuestExtensionReference{extension.at("id").str, static_cast<int>(version.number)};
             coreFields.obj.erase("extension");
         }
+        if (node.contains("config")) { // checked per kind by validateQuestGraph
+            parsed.config = node.at("config");
+            coreFields.obj.erase("config");
+        }
+        if (parsed.kind == "action" && node.contains("bindings")) {
+            parsed.bindings = node.at("bindings");
+            coreFields.obj.erase("bindings");
+        }
         if (parsed.kind == "branch") {
             if (!exactFields(coreFields, {"id", "kind", "variable"}) || !node.at("variable").isString())
                 return fail(error, "Invalid quest branch fields: " + parsed.id);
@@ -362,16 +403,10 @@ bool decodeQuestGraph(const std::string& text, QuestGraph& output, std::string& 
                 return fail(error, "Invalid quest guard fields: " + parsed.id);
             parsed.condition = node.at("condition");
         } else if (parsed.kind == "action") {
-            const auto& action = node.at("action");
-            const auto& version = action.at("version");
-            if (!exactFields(coreFields, {"id", "kind", "action"}) ||
-                !exactFields(action, {"id", "version", "arguments"}) || !action.at("id").isString() ||
-                !version.isNumber() || !std::isfinite(version.number) || version.number < 1 ||
-                version.number > 2147483647.0 || std::trunc(version.number) != version.number ||
-                !action.at("arguments").isObject())
+            ActionInvocation action;
+            if (!exactFields(coreFields, {"id", "kind", "action"}) || !decodeActionInvocation(node.at("action"), action, error))
                 return fail(error, "Invalid quest action fields: " + parsed.id);
-            parsed.action = ActionInvocation{action.at("id").str, static_cast<int>(version.number),
-                                             action.at("arguments").obj};
+            parsed.action = std::move(action);
         } else if (!exactFields(coreFields, {"id", "kind"})) return fail(error, "Unknown quest node fields: " + parsed.id);
         candidate.nodes.push_back(std::move(parsed));
     }
@@ -385,6 +420,11 @@ bool decodeQuestGraph(const std::string& text, QuestGraph& output, std::string& 
     }
     if ((root.contains("parameters") && !parseDeclarations(root.at("parameters"), candidate.parameters, error)) ||
         (root.contains("locals") && !parseDeclarations(root.at("locals"), candidate.locals, error))) return false;
+    if (root.contains("triggers")) {
+        if (!root.at("triggers").isArray()) return fail(error, "Quest triggers must be an array");
+        candidate.triggers = root.at("triggers").arr;
+    }
+    if (root.contains("events") && !quest::parseEvents(root.at("events"), candidate.events, error)) return false;
     if (!validateQuestGraph(candidate, error)) return false;
     output = std::move(candidate);
     return true;
@@ -410,6 +450,8 @@ bool encodeQuestGraph(const QuestGraph& graph, std::string& output, std::string&
                           {"arguments", std::move(arguments)}};
             item.obj["action"] = std::move(action);
         }
+        if (node.bindings) item.obj["bindings"] = *node.bindings;
+        if (node.config) item.obj["config"] = *node.config;
         if (node.extension) {
             Json extension = objectValue();
             extension.obj["id"] = stringValue(node.extension->id);
@@ -429,6 +471,8 @@ bool encodeQuestGraph(const QuestGraph& graph, std::string& output, std::string&
     value.obj["edges"] = std::move(edges);
     if (!graph.parameters.empty()) value.obj["parameters"] = declarationsJson(graph.parameters);
     if (!graph.locals.empty()) value.obj["locals"] = declarationsJson(graph.locals);
+    if (!graph.triggers.empty()) { value.obj["triggers"] = arrayValue(); value.obj["triggers"].arr = graph.triggers; }
+    if (!graph.events.empty()) value.obj["events"] = quest::eventsJson(graph.events);
     auto text = fuhglgraphics::io::writeJson(value) + "\n";
     if (text.size() > QuestGraph::maxDocumentBytes) return fail(error, "Quest document exceeds byte limit");
     output = std::move(text);
@@ -492,17 +536,17 @@ bool questGraphFingerprint(const QuestGraph& graph, std::string& output, std::st
     // Domain separation preserves fingerprints of existing v1 graphs.
     const auto guardCount = std::count_if(graph.nodes.begin(), graph.nodes.end(),
         [](const auto& node) { return node.condition.has_value(); });
+    const auto hashValue = [&](const auto& self, const Json& value) -> void {
+        if (value.isObject()) {
+            byte(4); integer(value.obj.size());
+            for (const auto& [key, child] : value.obj) { string(key); self(self, child); }
+        } else if (value.isArray()) {
+            byte(5); integer(value.arr.size());
+            for (const auto& child : value.arr) self(self, child);
+        } else if (value.isNull()) byte(6);
+        else scalar(value);
+    };
     if (guardCount) {
-        const auto hashValue = [&](const auto& self, const Json& value) -> void {
-            if (value.isObject()) {
-                byte(4); integer(value.obj.size());
-                for (const auto& [key, child] : value.obj) { string(key); self(self, child); }
-            } else if (value.isArray()) {
-                byte(5); integer(value.arr.size());
-                for (const auto& child : value.arr) self(self, child);
-            } else if (value.isNull()) byte(6);
-            else scalar(value);
-        };
         string("quest-guard.v1"); integer(static_cast<std::uint64_t>(guardCount));
         for (const auto& [id, node] : nodes) if (node->condition) {
             string(id); hashValue(hashValue, *node->condition);
@@ -517,6 +561,17 @@ bool questGraphFingerprint(const QuestGraph& graph, std::string& output, std::st
             integer(node->action->arguments.size());
             for (const auto& [name, value] : node->action->arguments) { string(name); scalar(value); }
         }
+    }
+    for (const auto& [id, node] : nodes) {
+        if (node->bindings) { string("quest-bindings.v1"); string(id); hashValue(hashValue, *node->bindings); }
+        if (node->config) { string("quest-config.v1"); string(id); hashValue(hashValue, *node->config); }
+    }
+    if (!graph.triggers.empty()) {
+        string("quest-triggers.v1"); integer(graph.triggers.size());
+        for (const auto& trigger : graph.triggers) hashValue(hashValue, trigger); // authored order decides
+    }
+    if (!graph.events.empty()) {
+        string("quest-events.v1"); hashValue(hashValue, quest::eventsJson(graph.events));
     }
     std::string result(16, '0');
     constexpr char digits[] = "0123456789abcdef";
@@ -563,6 +618,7 @@ bool loadQuestCatalog(const std::filesystem::path& root, const Manifest& manifes
         if (graph.id != asset.id) return fail(error, "Quest graph ID must match manifest asset ID: " + asset.id);
         candidate.emplace(asset.id, std::move(graph));
     }
+    if (!validateQuestCatalog(candidate, error)) return false;
     output = std::move(candidate);
     return true;
 }

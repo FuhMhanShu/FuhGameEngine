@@ -224,6 +224,15 @@ bool decodeValue(const Json& root, ConditionDocument& output, std::string& error
 
 } // namespace
 
+bool decodeFactAddress(const Json& value, FactAddress& output) {
+    FactAddress candidate;
+    if (!decodeAddress(value, candidate)) return false;
+    output = std::move(candidate);
+    return true;
+}
+
+Json encodeFactAddress(const FactAddress& address) { return encodeAddress(address); }
+
 bool decodeConditionValue(const Json& root, ConditionDocument& output, std::string& error,
     const ConditionPredicateSchemas& schemas, const std::set<std::string>* assetIds) {
     return decodeValue(root, output, error, &schemas, assetIds);
