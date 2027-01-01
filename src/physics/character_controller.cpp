@@ -133,12 +133,19 @@ void moveVertical(const CollisionWorld& world, const CharacterSettings& settings
 }
 }
 
+CharacterController CharacterController::forSprint(bool sprint) const noexcept {
+    auto settings = settings_;
+    if (sprint) settings.walkSpeed *= settings.sprintMultiplier;
+    return CharacterController(settings);
+}
+
 bool CharacterController::validSettings() const noexcept {
     const auto& s = settings_;
     return std::isfinite(s.radius) && s.radius > 0.f && std::isfinite(s.height) && s.height >= 2.f * s.radius &&
            std::isfinite(s.walkSpeed) && s.walkSpeed >= 0.f && std::isfinite(s.gravity) && s.gravity > 0.f &&
            std::isfinite(s.jumpSpeed) && s.jumpSpeed >= 0.f && std::isfinite(s.stepHeight) && s.stepHeight >= 0.f &&
            s.stepHeight < s.height && std::isfinite(s.maxSlopeDegrees) && s.maxSlopeDegrees > 0.f && s.maxSlopeDegrees < 90.f &&
+           std::isfinite(s.sprintMultiplier) && s.sprintMultiplier >= 1.f && s.sprintMultiplier <= 3.f &&
            (s.collisionMask & terrainLayer);
 }
 
