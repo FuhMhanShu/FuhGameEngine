@@ -158,9 +158,11 @@ Json toolCatalog() {
         schema(obj({{"path", obj({{"type", str("string")}})}, {"id", id}, {"animation", obj({{"type", str("string")}})}}), arr({str("path")})));
     add("mesh_set", "Change a mesh everywhere it is used, also in the running game: percent of triangles to keep (1..100), scale, yaw in "
         "degrees, tint as three colour factors (1 = unchanged, 0..4), animation (a name from mesh_list or none), stride in metres walked per "
-        "cycle (0 = automatic; raise it when the feet move too fast). Only the given fields change. Undoable, saved in project.json.",
+        "cycle (0 = automatic; raise it when the feet move too fast), marks on the time line of the clip: at (0 to below 1), effect (asset) and/or sound (cue), "
+        "socket (a name from mesh_list sockets, empty = feet), offset in metres, follow = the effect stays at the socket; null = the marks of the game module. "
+        "Only the given fields change. Undoable, saved in project.json.",
         schema(obj({{"id", id}, {"percent", integer(1, 100)}, {"scale", number(0.001, 1000)}, {"yaw", number(-360, 360)},
-            {"animation", obj({{"type", str("string")}})}, {"stride", number(0, 100)}, {"tint", obj({{"type", str("array")}, {"items", number(0, 4)}, {"minItems", numberValue(3)}, {"maxItems", numberValue(3)}})}}), arr({str("id")})));
+            {"animation", obj({{"type", str("string")}})}, {"stride", number(0, 100)}, {"marks", obj({{"type", arr({str("array"), str("null")})}, {"maxItems", numberValue(16)}, {"items", obj({{"type", str("object")}})}})}, {"tint", obj({{"type", str("array")}, {"items", number(0, 4)}, {"minItems", numberValue(3)}, {"maxItems", numberValue(3)}})}}), arr({str("id")})));
     add("mesh_reset", "Undo all stored changes of a mesh; a replaced module mesh gets its original back. Undoable.", idSchema);
     add("mesh_remove", "Remove an imported mesh from the project. Refused while it is placed in the open level. The file stays on disk. Undoable.", idSchema);
     add("mesh_place", "Place a mesh of the project in the level as prefab mesh-<id> (component mesh.model). It blocks as a box.",

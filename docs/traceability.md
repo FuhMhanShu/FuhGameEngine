@@ -736,3 +736,12 @@ Patentrecherche oder kommerzielle Freigabe.
   selben Endzustand weitergespielt; feste Prüfsumme der Questspur.
 - Keine Änderung an der Engine nötig. Offen: Browser.
 - Schutzrechte: nicht prüfpflichtig, reines Beispiel mit vorhandenen Schnittstellen; keine fremden Inhalte.
+
+### VFX-D.2 – Animationsmarker und Anker
+
+- `project::ModelMark` (`MeshSettings::marks`, `ModelMesh::marks`), `runtime::ModelMarks`, `runtime::AnchoredEffects`, `LastingEffect::socket`;
+  benannte glTF-Knoten bewegter Modelle werden zu `ModelSocket`s. Player und PlaySession benutzen dieselben Klassen.
+- CTest `runtime_model_marks`: strenges Dokument, Auslösen genau einmal je Durchlauf, übersprungene und gehaltene Bilder, Folgen und Ende mit der
+  Figur, volles Budget, abgeschaltete Effekte. `project_mesh_library`: Anker je Bild. `smoke.py`: Marker mit echten Klicks angelegt und entfernt.
+- CI: `examples/forge` im Player, drei Schläge in 200 Ticks.
+- Schutzrechte: nicht prüfpflichtig, Begründung im [Konzept](concepts/animation-marker.md#herkunft-und-schutzrechte).

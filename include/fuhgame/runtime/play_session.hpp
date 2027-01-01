@@ -15,6 +15,7 @@
 #include <fuhgame/runtime/npc_agents.hpp>
 #include <fuhgame/runtime/play_audio.hpp>
 #include <fuhgame/runtime/play_objects.hpp>
+#include <fuhgame/runtime/model_marks.hpp>
 #include <fuhgame/runtime/save_game.hpp>
 #include <fuhgame/runtime/strategy_view.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
@@ -285,6 +286,8 @@ private:
     physics::CharacterController controller_;
     std::unique_ptr<State> state_;
     EffectPool effects_; ///< Persistent slot generations across level launches.
+    ModelMarks modelMarks_;
+    AnchoredEffects anchoredEffects_;
     bool useImportedEffectCache_ = false;
     std::shared_ptr<const project::GameDefinition> game_;
     std::set<std::string> queryLevels_;

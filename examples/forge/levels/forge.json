@@ -1,0 +1,76 @@
+{
+  "authored": [
+    {
+      "id": "spawn",
+      "prefabAsset": "marker",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          2.4,
+          0,
+          1.6
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "smith",
+      "prefabAsset": "mesh-smith",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          205,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          0,
+          0,
+          -1.1
+        ]
+      },
+      "variantAsset": null
+    },
+    {
+      "id": "anvil",
+      "prefabAsset": "mesh-anvil",
+      "transform": {
+        "rotation-degrees": [
+          0,
+          25,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "translation": [
+          -0.06,
+          0,
+          -0.36
+        ]
+      },
+      "variantAsset": null
+    }
+  ],
+  "formatVersion": 2,
+  "generator": null,
+  "id": "forge",
+  "mode": "authored",
+  "overrides": [],
+  "world": null
+}

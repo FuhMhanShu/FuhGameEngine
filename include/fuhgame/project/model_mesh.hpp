@@ -1,5 +1,7 @@
 #pragma once
 
+#include <fuhgame/project/model_mark.hpp>
+
 #include <fuhgl/render/mesh.hpp>
 
 #include <cmath>
@@ -71,6 +73,7 @@ struct ModelMesh {
     bool besideEffect = false;              ///< drawn although a particle effect with the same name plays; otherwise the effect replaces it
     std::vector<ModelSocket> sockets{};     ///< of a figure, see `runtime::Wear`
     float fit[3] = {0.f, 0.f, 0.f};         ///< of something worn: size of the body part it was made for, metres; its origin is the middle of that part
+    std::vector<ModelMark> marks{};         ///< effects and sounds at moments of the clip, see docs/concepts/animation-marker.md
 };
 
 /// Frame of a looping clip of `seconds` (at least 0.001) at `time`.

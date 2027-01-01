@@ -246,6 +246,15 @@ assert fact["subject"] == "key" and fact["scope"]["kind"] == "game"
 assert quest_level.read_bytes() == quest_original_level
 print("Fact inspector provider selection, typed address and save passed")
 
+# Marks of an animation: a second one added and one removed with real clicks.
+forge = destination / "forge-marks"
+shutil.copytree(Path(__file__).resolve().parents[2] / "examples/forge", forge, dirs_exist_ok=True)
+capture("mesh-marks", [], ["--click", "Meshes", "--click", "Marker", "--click", "+ Marker", "--click", "- Marker", "--click", "+ Marker", "--click", "Speichern"],
+        expect="OK mesh_set", folder=forge, size=(1600, 1000))
+marks = next(mesh for mesh in json.loads((forge / "project.json").read_text(encoding="utf-8"))["meshes"] if mesh["id"] == "smith")["marks"]
+assert len(marks) == 2 and {mark["effect"] for mark in marks} == {"sparks"}
+print("Animation marks added and removed in the editor")
+
 # The graph view: a real click on a connection, a node from the palette, its
 # form, save and reopen; then the test run, which must not write anything.
 ferry = destination / "ferry-graph"

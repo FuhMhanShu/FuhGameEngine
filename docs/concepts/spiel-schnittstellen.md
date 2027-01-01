@@ -55,6 +55,8 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `SpawnRequest::leave` | [Abgang](../entwickler.md#angriffe-td-05-erster-teil): Besiegte sinken, schrumpfen, schweben oder fliegen davon | Comic-Kämpfe, Geister, Luftballons |
 | `runtime::Pickup`, `Taken` | [Aufheben](game-logic.md#aufheben): Dinge liegen am Boden, bis die Figur darüberläuft oder ihre Zeit um ist | Bonus, Schlüssel, Münzen, Werkzeug |
 | `runtime::Lookout`, `Defeated::at` | [Überblick](game-logic.md#überblick-über-alle-gegner): wer gerade wo steht und wo jemand fiel | Radar, Flächenzauber, Zielhilfe, Beute |
+| `ModelMesh::marks`, `MeshSettings::marks` | [Animationsmarker](animation-marker.md): Effekt oder Klang zu einem Moment einer Bewegung, an einem Körperteil | Hammerschlag, Schritte, Mündungsfeuer, Flügelschlag |
+| `LastingEffect::socket` | [Dauereffekt an einem Körperteil](animation-marker.md#dauereffekt-an-einer-figur) | Fackel in der Hand, Auspuff, Heiligenschein |
 | `runtime::LastingEffect` | [Dauereffekt](../entwickler.md#angriffe-td-05-erster-teil): Partikel, solange die Entität lebt | Portal, Schornstein, Brunnen, Spuren |
 | `runtime::Fire` | [Feuer](../entwickler.md#angriffe-td-05-erster-teil): brennende Stelle, die auf Figuren übergreift | Ölrinne, Lava, Waldbrand |
 | `RangedAttack::cargo…`, `runtime::Landed`, `SpawnRequest::point` | [Fracht werfen](../entwickler.md#angriffe-td-05-erster-teil) und am Landeplatz etwas entstehen lassen | Belagerung, Fallschirmkisten, Netze |
