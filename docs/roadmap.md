@@ -492,6 +492,10 @@ Entscheidungen (Spieler, extern, Reihenfolge, Zufall, Nutzen, Modul), parallele 
 Migration in Player und Spielprobe. Beispiel `examples/ferry_market`, [Tutorial 49](tutorials/49-quest-gespraeche.md).
 Offen daraus: Referenzspiel (QE-16), Browser, Pi-5-Messung.
 
+**QE-11 bis QE-14 – Graph-Editor, Formulare, Testlauf, Warnungen (01.01.2027):** [Quest-Editor](concepts/quest-editor.md),
+[Tutorial 50](tutorials/50-quest-graph.md). Offen aus QE-12: Baukasten für globale Regeln, Vorlagen-Sammlung, Übersicht der
+Abhängigkeiten zwischen Quests.
+
 **Definition of Done für jeden PR:** dokumentierte API und aussagekräftige
 Bezeichner, Konzept/Nachweis in `docs/traceability.md` und bei neuen APIs
 `concepts/spiel-schnittstellen.md`, Unit-/Integrationstests, vorhandener

@@ -54,6 +54,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 47. [Eine Quest mit verzweigten Bedingungen bauen](tutorials/47-quest-bedingungen.md)
 48. [Eigene Quest-Action registrieren (C++-SDK)](tutorials/48-quest-actions.md)
 49. [Quests mit Gesprächen, Entscheidungen und Folgen](tutorials/49-quest-gespraeche.md)
+50. [Eine Quest als Graph bauen und testen](tutorials/50-quest-graph.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
 

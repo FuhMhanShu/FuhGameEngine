@@ -330,7 +330,7 @@ bool QuestDraft::call(const fs::path& root, const Manifest& manifest, const Ques
         if (!validate(text, manifest, registry, graph, error) || !questGraphFingerprint(graph, fingerprint, error)) return false;
         auto response = objectValue();
         auto warnings = arrayValue();
-        for (const auto& warning : quests::review(graph)) {
+        for (const auto& warning : quests::review(graph, palette.texts)) {
             auto item = objectValue();
             item.obj = {{"node", stringValue(warning.node)}, {"text", stringValue(warning.text)}};
             warnings.arr.push_back(std::move(item));

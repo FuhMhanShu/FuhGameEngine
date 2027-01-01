@@ -104,6 +104,12 @@ int main(int argc, char** argv) {
         if (a < b) CHECK(std::abs(at.arr[0].number - other.arr[0].number) > 4.5 || std::abs(at.arr[1].number - other.arr[1].number) >= 1.7);
     CHECK(places.at("start").arr[0].number < places.at("greet").arr[0].number && places.at("greet").arr[0].number < places.at("ask").arr[0].number);
 
+    // A text key is offered, and one that a language lacks is named.
+    CHECK(ed.call("quest_form", R"({"node":"greet"})") && write(ed.reply).find("\"ferry.pay\"") != std::string::npos);
+    CHECK(ed.set("greet", "config.text", "ferry.nope") && ed.call("quest_validate") && write(ed.reply).find("Der Text ferry.nope fehlt in der Sprache en") != std::string::npos);
+    CHECK(ed.set("greet", "config.text", "Hallo.") && ed.call("quest_validate") && write(ed.reply).find("fehlt") == std::string::npos);
+    CHECK(ed.call("quest_close", R"({"discard":true})") && ed.call("quest_open", R"({"asset":"ferry"})"));
+
     // The same conversation in the simulator, unsaved and without a game.
     CHECK(!ed.call("quest_sim", R"({"do":"step"})") && ed.call("quest_sim", R"({"do":"open"})") && ed.call("quest_sim", R"({"do":"start","quest":"ferry"})"));
     CHECK(ed.reply.at("offers").arr.size() == 1 && ed.reply.at("offers").arr[0].at("node").str == "greet");

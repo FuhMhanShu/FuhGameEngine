@@ -1604,6 +1604,7 @@ bool Session::questCommand(const std::string& tool, const Json& args, Json& resp
         palette = {};
         palette.registry = &registry;
         for (const auto& asset : manifest_.assets) palette.assets.emplace_back(asset.id, asset.path);
+        palette.texts = quests::textKeys(root_);
         GameProject project; // what can be chosen; a broken level only shortens the lists
         std::string ignored;
         if (loadGameProject(root_, manifest_, project, ignored, registry)) {

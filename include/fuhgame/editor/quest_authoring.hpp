@@ -17,6 +17,7 @@ struct Palette {
     std::vector<std::pair<std::string, std::string>> assets; ///< manifest ID, path
     std::vector<std::string> levels;
     std::map<std::string, std::vector<std::string>> questParameters; ///< of the other quests
+    std::map<std::string, std::set<std::string>> texts; ///< language -> keys the game has in it
 };
 
 /// A new valid node of this kind with its defaults (and, for a fork, its join
@@ -68,6 +69,9 @@ bool parseSource(const std::string& text, Json& source);
 
 /// Findings that do not stop a quest but are probably mistakes (QE-14).
 struct Warning { std::string node, text; };
-std::vector<Warning> review(const project::QuestGraph& graph);
+/// `texts` (see Palette): also names text keys that a language lacks.
+std::vector<Warning> review(const project::QuestGraph& graph, const std::map<std::string, std::set<std::string>>& texts = {});
+/// The keys of texts/<language>.json and texts/<language>/*.json of a game folder.
+std::map<std::string, std::set<std::string>> textKeys(const std::filesystem::path& game);
 
 } // namespace fuhgame::editor::quests

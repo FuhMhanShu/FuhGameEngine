@@ -37,7 +37,7 @@ assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
 # so a missing tool cannot be hidden by an unrelated or duplicate command.
 tools = replies[1]["result"]["tools"]
 tool_names = {tool["name"] for tool in tools}
-assert len(tools) == len(tool_names) == 126
+assert len(tools) == len(tool_names) == 130
 assert {"quest_list", "quest_node_catalog", "quest_create", "quest_open",
         "quest_inspect", "quest_validate", "quest_replace", "quest_batch",
         "quest_undo", "quest_redo", "quest_save", "quest_close"} <= tool_names
@@ -245,6 +245,26 @@ assert fact["namespace"] == "legacy" and fact["query"] == "item"
 assert fact["subject"] == "key" and fact["scope"]["kind"] == "game"
 assert quest_level.read_bytes() == quest_original_level
 print("Fact inspector provider selection, typed address and save passed")
+
+# The graph view: a real click on a connection, a node from the palette, its
+# form, save and reopen; then the test run, which must not write anything.
+ferry = destination / "ferry-graph"
+shutil.copytree(Path(__file__).resolve().parents[2] / "examples/ferry_market", ferry, dirs_exist_ok=True)
+ferry_quest = next(path for path in ferry.rglob("*.json") if '"greet-next"' in path.read_text(encoding="utf-8"))
+ferry_open = ["--click", "Quests", "--quest-asset", "ferry", "--click", "Quest öffnen", "--click", "Graph öffnen"]
+capture("quest-graph-insert", [], ferry_open + ["--graph-edge", "greet-next", "--graph-kind", "line", "--click", "Einfügen",
+    "--graph-field", "config.text", "--graph-value", "Nimm den Steg.", "--click", "Setzen", "--click", "Quest Save"],
+    expect=("OK quest_batch", "OK quest_save"), folder=ferry, size=(1600, 1000))
+grown = json.loads(ferry_quest.read_text(encoding="utf-8"))
+added = next(node for node in grown["nodes"] if node.get("config", {}).get("text") == "Nimm den Steg.")
+targets = {edge["from"]["node"]: edge["to"]["node"] for edge in grown["edges"] if edge["from"]["port"] == "next"}
+assert targets["greet"] == added["id"] and targets[added["id"]] == "goal"
+ferry_before = {path: path.read_bytes() for path in ferry.rglob("*") if path.is_file()}
+capture("quest-graph-test", [], ferry_open + ["--click", "Quest testen", "--click", "+1 Tick",
+    "--click", "Ausführen und weiter", "--click", "-1 s", "--click", "Alle Wege prüfen", "--click", "Test beenden"],
+    folder=ferry, size=(1600, 1000))
+assert ferry_before == {path: path.read_bytes() for path in ferry.rglob("*") if path.is_file()}, "The test run changed the project"
+print("Quest graph insertion, form, save and side-effect free test run passed")
 
 
 

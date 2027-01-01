@@ -63,6 +63,7 @@ Im Editor hilft dir jederzeit der Knopf **Hilfe** oben rechts.
 | [47](docs/tutorials/47-quest-bedingungen.md) | Eine Quest mit verzweigten Bedingungen bauen |
 | [48](docs/tutorials/48-quest-actions.md) | Eigene Quest-Action registrieren (C++-SDK) |
 | [49](docs/tutorials/49-quest-gespraeche.md) | Quests mit Gesprächen, Entscheidungen und Folgen |
+| [50](docs/tutorials/50-quest-graph.md) | Eine Quest als Graph bauen und testen |
 | [Glossar](docs/tutorials/glossar.md) | Was bedeutet welches Wort? |
 
 Alle Seiten im Überblick: [Dokumentation](docs/README.md).

@@ -5,6 +5,8 @@
 #include <fuhgame/project/quest_config.hpp>
 
 #include <algorithm>
+#include <fstream>
+#include <iterator>
 #include <cmath>
 #include <cstdlib>
 #include <functional>
@@ -389,7 +391,11 @@ std::vector<Field> form(const Json& graph, const std::string& id, const Palette&
         const auto* there = begins(path, quest) ? at(whole, path.substr(6)) : at(node, path);
         return there ? *there : none;
     };
+    std::set<std::string> keys;
+    for (const auto& language : palette.texts) keys.insert(language.second.begin(), language.second.end());
     const auto add = [&](const std::string& path, const std::string& label, FieldKind type, bool required = false, std::vector<std::string> choices = {}) -> Field& {
+        const auto last = path.substr(path.rfind('.') + 1);
+        if (type == FieldKind::Words && choices.empty() && (last == "text" || last == "title")) choices.assign(keys.begin(), keys.end());
         rows.push_back({path, label, type == FieldKind::Source ? sourceText(value(path)) : type == FieldKind::Condition ? (value(path).isNull() ? "" : "gesetzt") :
                         type == FieldKind::Header ? std::string{} : plain(value(path)), type, required, false, false, std::move(choices)});
         return rows.back();
@@ -734,8 +740,35 @@ bool removeEntry(Json& graph, const std::string& id, const std::string& path, st
     return true;
 }
 
-std::vector<Warning> review(const QuestGraph& graph) {
+std::map<std::string, std::set<std::string>> textKeys(const std::filesystem::path& game) {
+    namespace fs = std::filesystem;
+    std::map<std::string, std::set<std::string>> out;
+    const auto read = [&](const fs::path& file, const std::string& language) {
+        std::ifstream in(file, std::ios::binary);
+        const std::string bytes{std::istreambuf_iterator<char>(in), {}};
+        Json words;
+        if (fuhglgraphics::io::parseJson(bytes, words, nullptr)) for (const auto& [key, value] : words.obj) out[language].insert(key);
+    };
+    std::error_code ec;
+    for (fs::directory_iterator it(game / "texts", ec), end; !ec && it != end; it.increment(ec)) {
+        const auto path = it->path();
+        if (path.extension() == ".json" && path.filename() != "languages.json") read(path, path.stem().string());
+        else if (fs::is_directory(path)) {
+            std::error_code inner;
+            for (fs::directory_iterator part(path, inner); !inner && part != end; part.increment(inner)) if (part->path().extension() == ".json") read(part->path(), path.filename().string());
+        }
+    }
+    return out;
+}
+
+std::vector<Warning> review(const QuestGraph& graph, const std::map<std::string, std::set<std::string>>& texts) {
     std::vector<Warning> out;
+    const auto known = [&](const std::string& node, const std::string& words) { // "ferry.ask" is a key, "Hallo." is not
+        const bool key = words.find('.') != std::string::npos && words.back() != '.' && words.front() != '.' &&
+            std::all_of(words.begin(), words.end(), [](unsigned char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_'; });
+        if (key && !begins(words, "engine.")) for (const auto& [language, keys] : texts)
+            if (!keys.count(words) && !keys.count(words + ".other")) out.push_back({node, "Der Text " + words + " fehlt in der Sprache " + language});
+    };
     std::string everything;
     for (const auto& node : graph.nodes) {
         everything += " " + node.variable;
@@ -775,12 +808,14 @@ std::vector<Warning> review(const QuestGraph& graph) {
         }
         if (node.kind == "line" || node.kind == "choice" || node.kind == "journal") for (const auto* field : {"text", "title"}) {
             const auto& words = node.config->at(field).str;
+            known(node.id, words);
             for (std::size_t from = words.find('{'); from != std::string::npos; from = words.find('{', from + 1)) {
                 const auto name = words.substr(from + 1, words.find('}', from) - from - 1);
                 if (!begins(name, "key:") && !node.config->at("arguments").contains(name)) out.push_back({node.id, "Für {" + name + "} fehlt ein Wert"});
             }
         }
     }
+    for (const auto& node : graph.nodes) if (node.kind == "choice" && node.config) for (const auto& option : node.config->at("options").arr) known(node.id, option.at("text").str);
     if (!completes) out.push_back({"", "Diese Quest kann nicht gelingen: complete fehlt"});
     return out;
 }

@@ -712,6 +712,18 @@ Patentrecherche oder kommerzielle Freigabe.
   Tick verglichen), `gameplay_quest_example` (examples/ferry_market durchgespielt, Spur-Prüfsumme, Texte in beiden Sprachen),
   `gameplay_world` (Modulereignis → Strategie → Inventar, Effekt, Modulaktion, Teleport, spätere Folge, Spielstand),
   `runtime_game_hud` (Dialogfeld).
-- Offen: grafische Bearbeitung (QE-11/12), Debugger (QE-13), Referenzquests im Spiel (QE-16), Browser, Messung auf dem Pi 5.
+- Offen: Referenzquests im Spiel (QE-16), Browser, Messung auf dem Pi 5.
 - Schutzrechte: nicht prüfpflichtig, Begründung im [Konzept](concepts/quest-ablauf.md#herkunft-und-schutzrechte).
 - [Konzept](concepts/quest-ablauf.md), [Tutorial 49](tutorials/49-quest-gespraeche.md).
+
+### QE-11 bis QE-14 – Quest-Editor
+
+- `quest_authoring.hpp` (geführte Operationen, Formulare aus Schemas, Anordnung, Warnungen), `quest_simulator.hpp` (Testlauf, Zurückspulen,
+  Wegsuche), Befehle `quest_form`, `quest_layout`, `quest_sim`, `game_quests` und neue Operationen in `quest_batch`.
+- Graph über der 3D-Ansicht, Formular rechts, Testlauf links; dieselben Befehle wie über MCP.
+- CTest `editor_quest_editor`: Quest nur mit geführten Operationen gebaut, jede Knotenart eingefügt, Formularwerte zurückgeschrieben,
+  Überlappungsfreiheit, Testlauf, Zurückspulen, Wegsuche, fehlende Texte, laufendes Spiel.
+- `tools/editor/smoke.py`: echte Klicks (Linie wählen, Knoten einfügen, Text setzen, speichern); danach Testlauf und Wegsuche mit
+  Byte-Vergleich des ganzen Projekts.
+- Offen: globale Regeln, Vorlagen, Abhängigkeitsübersicht (QE-12), Browser.
+- Schutzrechte: nicht prüfpflichtig, Begründung im [Konzept](concepts/quest-editor.md#herkunft-und-schutzrechte).

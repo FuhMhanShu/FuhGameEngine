@@ -324,7 +324,7 @@ Ein Batch enthält 1–128 Operationen; Graph-/Dokument-/Kataloglimits des
 Core bleiben unverändert. MCP-Nachrichten bleiben auf die vorhandene
 Transportgröße von 64 KiB begrenzt. Größere Graphen können in mehreren
 gültigen Batches oder aus registrierten Dateien geladen werden. Die
-validierten Graphen speichern keine grafischen Layoutdaten.
+Plätze im Graphbild stehen optional in `layout` und zählen nicht zum Fingerprint.
 Native Deskriptoren werden auf die aktuell im Manifest gewählten
 Module aufgelöst. Speichern prüft außerdem die gespeicherte Manifest-
 Zuordnung, native Module, Asset-Referenzen, originale Dateibytes und
@@ -370,9 +370,8 @@ Der Inspector ist eine read-only Projektion von `quest_inspect`;
 zweite History. Jeder Schritt wird transaktional im QuestDraft geprüft.
 Stabile IDs dienen als Listenauswahl; ein Wechsel der Editor-Seite
 verwirft keinen Entwurf. Keine neuen MCP-Befehle oder Dateiformate.
-Der allgemeine Canvas mit frei platzierbaren Nodes, Pin-Drag/Drop,
-vollständigem Deklarations-/Extension-Inspector und Dialog-/Choice-/Action-
-Knoten folgt in QE-11 und den jeweiligen Fachpaketen. Browser-Authoring
+Den Graphen mit allen Knotenarten, Formularen und Testlauf beschreibt
+der [Quest-Editor](quest-editor.md). Browser-Authoring
 bleibt ein späterer Meilenstein.
 
 `editor_quest_inspector` prüft die durch den Inspector erzeugten Batches
