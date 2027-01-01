@@ -391,6 +391,15 @@ Undo/Redo und explizites Speichern funktionieren wie bei anderen Schichten.
 Die Auswahl importiert keine Dateien und aktualisiert keinen Cache;
 nach einer gespeicherten Rezeptänderung den Import wie zuvor aktualisieren.
 Editor Forward zeigt die Marke nicht; die Darstellung prüfst du im High-Player.
+
+Die folgenden Originalbilder des Editor-Smokes zeigen die Auswahl von
+`spark` und nach Speichern und erneutem Öffnen die zugewiesene Bild-ID
+`mark-blue`. Die Forward-Vorschau zeigt dabei keine Decal-Projektion.
+
+![Bild-ID für eine Decal-Schicht auswählen](../images/tutorial/vfx-decal-chooser.png)
+
+![Gespeicherte Decal-Bild-ID nach erneutem Öffnen](../images/tutorial/vfx-decal-chooser-reopened.png)
+
 Mit dem vorhandenen Rezeptfeld `size` bestimmst du die volle Seitenlänge
 der Projektionsbox, mit RGB die Tönung und mit Alpha mal `intensity`
 die Deckkraft (höchstens 1). Die Box folgt dem Effektursprung während
