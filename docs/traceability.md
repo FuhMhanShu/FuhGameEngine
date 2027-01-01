@@ -856,3 +856,11 @@ Patentrecherche oder kommerzielle Freigabe.
 - Code: `NavGrid::startField`, `reachField`, `growField`, `cut`; `NpcAgents::fieldTo`; Hinweis im Player.
 - `game_logic_test`: schrittweise und ganz gerechnete Felder haben dieselben Entfernungen und Wege.
 - Schutzrechte: nicht prüfpflichtig. Kürzeste Wege nach Dijkstra mit Entfernungsfächern (Dial 1969, Denardo und Fox 1979), vorzeitig angehalten; eigener Code.
+
+### Schneller Start: Detailstufen und HUD-Bilder nur einmal berechnen
+
+- Beschreibung: [Modelle aus Spielmodulen](concepts/lod.md#modelle-aus-spielmodulen), [Spielstände](tutorials/25-spielstaende.md).
+- Code: `project::SimplifyCache`, `hud::cachedPictures`, `runtime::cacheDirectory`; Einbau in `tools/player/main.cpp`.
+- `simplify_cache_test`: mit und ohne Datei dasselbe Ergebnis bis aufs Bit, zweiter Start rechnet nichts, anderes Programm, geänderte und beschädigte Datei.
+- Gemessen im Beispielspiel auf einem Server mit zwei Kernen: Abschnitt „models“ 9,6 s beim ersten, rund 1 s beim zweiten Start.
+- Schutzrechte: nicht prüfpflichtig, gewöhnlicher Zwischenspeicher eigener Ergebnisse.

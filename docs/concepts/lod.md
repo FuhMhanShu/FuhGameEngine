@@ -162,6 +162,9 @@ sonst sichtbar etwas. Unter 20 Grad Bildwinkel (Teleobjektiv, `view:`) zeigt der
 Der Player lädt jedes `runtime::Model` eines Moduls mit drei Detailstufen (`makeLodMesh`,
 Verhältnis 0,5, mit Detailschutz).
 
+Die Vereinfachung rechnet der Player nur beim ersten Start. Danach liest er `simpler.bin` aus dem Cacheordner
+(`runtime::cacheDirectory`, neben den Spielständen oder `$FUHGAME_CACHE_DIR`). Ein neues Programm rechnet neu.
+
 **Für große Mengen:** Eine Figur aus vielen Einzelteilen lässt sich automatisch kaum unter 700 Dreiecke bringen. Gib ihr dann
 `ModelMesh::distant` mit: dieselben Haltungen, aus wenigen Dreiecken gebaut, eine je Bild in `frames`. Der Player zeigt sie ab etwa
 20 m Entfernung. Aus einer `sculpt`-Form entsteht sie am einfachsten mit gröberem Raster: Kleinteile verschwinden dabei von selbst. Siehe [Entwickler-Doku](../entwickler.md). Nicht im Editor-Play.

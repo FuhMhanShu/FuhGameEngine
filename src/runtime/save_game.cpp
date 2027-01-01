@@ -274,6 +274,12 @@ std::filesystem::path saveGameDirectory(const std::string& projectId) {
     return base / (validId(projectId) ? projectId : std::string("project"));
 }
 
+std::filesystem::path cacheDirectory(const std::string& projectId) {
+    const char* shared = std::getenv("FUHGAME_CACHE_DIR");
+    if (!shared || !*shared) return saveGameDirectory(projectId) / "cache";
+    return std::filesystem::path(shared) / (validId(projectId) ? projectId : std::string("project"));
+}
+
 SoundSettings loadSoundSettings(const std::filesystem::path& folder) {
     SoundSettings settings, read;
     std::ifstream file(folder / "sound.cfg");
