@@ -152,6 +152,28 @@ bool NarrativeFacts::restore(const Json& root, std::string& error) {
     return true;
 }
 
+bool NarrativeFacts::fit(const Json& root, std::size_t& gone, std::string& error) {
+    if (!project::detail::exactFields(root, {"formatVersion", "facts"}) || !root.at("formatVersion").isNumber() ||
+        root.at("formatVersion").number != 1 || !root.at("facts").isArray() || root.at("facts").size() > project::maxNarrativeFacts)
+        return fail(error, "Incompatible narrative snapshot version or schema");
+    Values candidate;
+    std::size_t missing = 0;
+    for (const auto& entry : root.at("facts").arr) {
+        FactAddress address;
+        if (!decodeAddress(entry, address)) return fail(error, "Invalid narrative snapshot address");
+        const auto& value = entry.at("value");
+        if (!defaults_.count(address) || (!value.isNull() && !project::validQuestValue(value, *project::narrativeFactKind(address), &assets_))) {
+            ++missing;
+            continue;
+        }
+        candidate[address] = canonical(value.isNull() ? std::nullopt : std::optional<Json>{value});
+    }
+    overrides_.swap(candidate);
+    gone = missing;
+    error.clear();
+    return true;
+}
+
 bool addNarrativeWorldQueries(WorldQueries& queries, const NarrativeFacts& owner, std::string& error) {
     if (owner.empty()) { error.clear(); return true; }
     auto candidate = queries;

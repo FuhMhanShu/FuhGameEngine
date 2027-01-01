@@ -41,6 +41,9 @@ public:
     /// entries and replaces only current values. File I/O/migration: QE-10.
     fuhglgraphics::io::Json snapshot() const;
     bool restore(const fuhglgraphics::io::Json& snapshot, std::string& error);
+    /// As restore, but for a changed project: known facts take their saved
+    /// value, new ones their default, and removed ones are counted.
+    bool fit(const fuhglgraphics::io::Json& snapshot, std::size_t& gone, std::string& error);
 
 private:
     using Values = std::map<FactAddress, std::optional<fuhglgraphics::io::Json>, project::FactAddressLess>;

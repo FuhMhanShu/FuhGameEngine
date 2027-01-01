@@ -8,6 +8,7 @@
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgame/project/period_prop.hpp>
 #include <fuhgame/runtime/game_logic.hpp>
+#include <fuhgame/runtime/quest_action_host.hpp>
 #include <fuhgame/runtime/quest_host.hpp>
 #include <fuhgame/runtime/effect_pool.hpp>
 #include <fuhgame/runtime/module_scene.hpp>
@@ -175,6 +176,12 @@ public:
     bool startQuest(const std::string& graphId, const QuestBindings& bindings, std::uint64_t& id, std::string& error);
     bool signalQuestObjective(const QuestObjectiveSignal& signal, std::string& error);
     bool cancelQuest(std::uint64_t id, std::string& error);
+    /// Answer a line or choice of quests()->offers().
+    bool decideQuest(const QuestDecision& decision, std::string& error);
+    /// Report a registered event from the host or a test; quests react on the next tick.
+    bool postQuestEvent(QuestEvent event, std::string& error);
+    /// What the last load() could not carry over from an older project version.
+    const std::vector<std::string>& questLoadReport() const noexcept { return questReport_; }
     /// The next start() puts the player on this placement instead of "spawn"
     /// (a level_load target); used once. Empty: the level's own start.
     void setStartPlacement(std::string placement) { startPlacement_ = std::move(placement); }
@@ -282,7 +289,11 @@ private:
     std::shared_ptr<const project::GameDefinition> game_;
     std::set<std::string> queryLevels_;
     GameState gameState_;
+    bool carryOut(const LogicRequests& requests, physics::CharacterState& character, std::string& error);
     QuestHost questHost_;
+    QuestActionHost questActions_;
+    std::vector<std::string> questReport_;
+    std::function<bool(std::string&)> relaunch_; ///< the running level from its start, for save games with native modules
     NpcSpawnEpochs npcSpawnEpochs_; ///< incarnation IDs survive level replacement
     std::optional<std::pair<std::filesystem::path, std::string>> questProject_;
     std::string startPlacement_, arrivedAt_;
