@@ -1555,7 +1555,7 @@ bool Session::effectCreate(const Json& args, Json& response, std::string& error)
 }
 bool Session::questCommand(const std::string& tool, const Json& args, Json& response, std::string& error) {
     const bool readOnly = tool == "quest_list" || tool == "quest_node_catalog" ||
-                          tool == "quest_inspect" || tool == "quest_validate";
+                          tool == "quest_inspect" || tool == "quest_validate" || tool == "quest_form" || tool == "quest_layout";
     if (!readOnly && play_.running()) return fail(error, "Stop play before editing quests");
     QuestNodeRegistry registry;
     if (!modules_.questNodes(manifest_, registry, error)) return false;
@@ -1598,7 +1598,26 @@ bool Session::questCommand(const std::string& tool, const Json& args, Json& resp
         response = std::move(candidate);
         return true;
     }
-    return questDraft_.call(root_, manifest_, registry, tool, args, response, error);
+    auto& palette = questPalette_;
+    palette.registry = &registry;
+    if (tool == "quest_open" || ((tool == "quest_form" || tool == "quest_batch") && palette.assets.size() != manifest_.assets.size())) {
+        palette = {};
+        palette.registry = &registry;
+        for (const auto& asset : manifest_.assets) palette.assets.emplace_back(asset.id, asset.path);
+        palette.texts = quests::textKeys(root_);
+        GameProject project; // what can be chosen; a broken level only shortens the lists
+        std::string ignored;
+        if (loadGameProject(root_, manifest_, project, ignored, registry)) {
+            for (const auto& level : project.levelPaths) palette.levels.push_back(level.first);
+            for (const auto& [id, graph] : project.quests) {
+                auto& names = palette.questParameters[id];
+                for (const auto& parameter : graph.parameters) names.push_back(parameter.id);
+            }
+        }
+    }
+    const bool done = questDraft_.call(root_, manifest_, registry, tool, args, response, error, palette);
+    palette.registry = nullptr; // borrowed for this call
+    return done;
 }
 bool Session::gameCreate(const std::string& tool, const Json& args, Json& response, std::string& error) {
     namespace fs = std::filesystem;
@@ -2172,6 +2191,7 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
     if (!args.isObject()) return fail(error, "Arguments must be an object");
     const auto noArgs = [&] { return args.size() == 0; };
     Json response;
+    if (tool == "quest_sim" || tool == "game_quests") return questDebug(tool, args, result, error);
     if (tool.rfind("quest_", 0) == 0)
         return questCommand(tool, args, result, error);
     if (tool == "effect_create")

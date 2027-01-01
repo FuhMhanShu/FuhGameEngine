@@ -26,6 +26,7 @@
 #include "geo_map.hpp"
 #include "effect_inspector.hpp"
 #include "quest_inspector.hpp"
+#include "quest_graph_panel.hpp"
 #include "condition_inspector.hpp"
 #include "../player/town_look.hpp"
 #include <fuhgl/render/forward_renderer.hpp>
@@ -286,7 +287,7 @@ public:
         effectMeshes_.clear();
     }
     ui::UiRoot uiRoot;
-    ui::Panel *treePanel_ = nullptr, *assetsPanel_ = nullptr, *viewPanel_ = nullptr, *consolePanel_ = nullptr;
+    ui::Panel *questRun_ = nullptr, *treePanel_ = nullptr, *assetsPanel_ = nullptr, *viewPanel_ = nullptr, *consolePanel_ = nullptr;
     bool init() {
         if (!uiRoot.create() || !viewport_.create(viewWidth, viewHeight) || !renderer_.create() ||
             !session_.play().setEffectSink(&effectParticles_) ||
@@ -468,7 +469,7 @@ public:
         buildPage_ = 7; buildEffectTab(); buildEffectCreateTab(); buildEffectStructureTab(); buildEffectTimelineTab(); buildEffectCurveTab(); buildEffectBurstTab(); buildEffectRibbonTab(); buildEffectReferenceTab();
         buildPage_ = 8; buildMeshTab();
         buildPage_ = 9; buildSoundTab();
-        buildPage_ = 10; buildQuestTab(); buildConditionTab(); buildPredicateTab(); buildFactTab();
+        buildPage_ = 10; buildQuestTab(); buildQuestGraph(); buildConditionTab(); buildPredicateTab(); buildFactTab();
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
@@ -605,10 +606,12 @@ public:
         const editor_window::ShellLayout layout(uiRoot);
         treePanel_->rect = layout.scene();
         assetsPanel_->rect = layout.assets();
+        questRun_->rect = {layout.scene().x, layout.scene().y, layout.scene().w, layout.assets().bottom() - layout.scene().y};
         viewPanel_->rect = help_->rect = layout.view();
         consolePanel_->rect = layout.console();
         const auto viewportContent = viewPanel_->contentArea(viewPanel_->rect);
         view_->rect = {0, 0, viewportContent.w, viewportContent.h};
+        questPanel_.view().rect = view_->rect;
         const auto viewportPanel = layout.view();
         float toolX=viewportContent.x+6.f;
         const float toolWidths[]={76.f,90.f,74.f,68.f,79.f};
@@ -634,7 +637,7 @@ public:
         // Pages scroll below their reference height rather than squeezing rows together.
         toolBox_->minPageHeight = 460.f;
         uiRoot.layout();
-        for (auto* panel : {treePanel_, assetsPanel_, viewPanel_, consolePanel_, objectTab_, nativeTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, questTab_, conditionTab_, predicateTab_, factTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, questRun_, viewPanel_, consolePanel_, objectTab_, nativeTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, questTab_, conditionTab_, predicateTab_, factTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -709,7 +712,7 @@ public:
         auto& preview = session_.effectPreview();
         preview.update(dt);
         refreshPreviewControls();
-        viewPanel_->title = preview.open() ? "EFFEKT-VORSCHAU" : meshStageOpen() ? "MESH-VORSCHAU" : "3D-ANSICHT";
+        viewPanel_->title = questPanel_.visible() ? "QUEST-GRAPH" : preview.open() ? "EFFEKT-VORSCHAU" : meshStageOpen() ? "MESH-VORSCHAU" : "3D-ANSICHT";
         viewport_.framebuffer.bind();
         if (preview.open()) renderEffectStage(pixelWidth, pixelHeight);
         else if (meshStageOpen()) { effectMeshes_.clear(); renderMeshStage(pixelWidth, pixelHeight, dt); }
@@ -1213,6 +1216,29 @@ public:
         if (found==ids.end()) return false;
         return clickRow(input,*(kind==22?questAssets_:kind==23?questNodes_:questEdges_),int(found-ids.begin()),"--quest-row");
     }
+    /// Works the quest graph with the mouse: a node, a connection, a form row; a value goes through the keyboard.
+    bool clickGraph(editor_window::Input& input,const std::string& id,int kind) {
+        if (!questPanel_.visible()) { std::cerr<<"The quest graph is not open\n"; return false; }
+        if (kind==32) { if (questPanel_.chooseField(id)) return true; std::cerr<<"No field "<<id<<"; fields: "<<questPanel_.fields()<<'\n'; return false; }
+        if (kind==34) return questPanel_.chooseKind(id);
+        if (kind==33) {
+            auto& field=questPanel_.value();
+            uiRoot.layout(); revealWidget(uiRoot,field);
+            input.moveLogical(field.abs.x+10.f,field.abs.y+field.abs.h*.5f);
+            input.mouseButton(fuhgl::MouseButton::Left,fuhgl::Action::Press); input.mouseButton(fuhgl::MouseButton::Left,fuhgl::Action::Release);
+            field.selectAll();
+            for (const unsigned char character:id) input.character(character);
+            return field.text.get()==id;
+        }
+        float x=0.f,y=0.f;
+        uiRoot.layout();
+        if (!questPanel_.place(id,kind==31,x,y)) { std::cerr<<"Not in the quest graph: "<<id<<'\n'; return false; }
+        input.moveLogical(x,y);
+        input.mouseButton(fuhgl::MouseButton::Left,fuhgl::Action::Press); input.mouseButton(fuhgl::MouseButton::Left,fuhgl::Action::Release);
+        const auto& chosen=kind==31?questPanel_.view().selectedEdge:questPanel_.view().selectedNode;
+        if (chosen!=id) std::cerr<<"Clicked "<<id<<" at "<<x<<", "<<y<<" but chose '"<<chosen<<"'\n";
+        return chosen==id;
+    }
     bool clickConditionRow(editor_window::Input& input,const std::string& row) {
         if (!conditionTab_->visible || row.empty()) return false;
         int index=0;
@@ -1379,12 +1405,14 @@ private:
     ui::Label *conditionStatus_ = nullptr, *conditionLeftLabel_ = nullptr, *conditionRightLabel_ = nullptr;
     ui::ComboBox *conditionType_ = nullptr, *conditionOperator_ = nullptr;
     ui::LineEdit *conditionLeft_ = nullptr, *conditionRight_ = nullptr;
-    ui::Button *questGuard_ = nullptr, *questCondition_ = nullptr;
+    ui::Button *questGuard_ = nullptr, *questCondition_ = nullptr, *questGraph_ = nullptr;
+    editor_quest::GraphPanel questPanel_;
+    bool fromGraph_ = false; ///< the condition tab goes back to the graph
     ui::Button *conditionApply_ = nullptr, *conditionAppend_ = nullptr, *conditionRemove_ = nullptr,
                *conditionAnd_ = nullptr, *conditionOr_ = nullptr, *conditionNot_ = nullptr,
                *conditionCompare_ = nullptr, *conditionStatusLeaf_ = nullptr,
                *conditionUndo_ = nullptr, *conditionRedo_ = nullptr, *conditionSave_ = nullptr;
-    std::string conditionAsset_, conditionGuardId_;
+    std::string conditionAsset_, conditionGuardId_, conditionField_="condition"; ///< field: path in the node or quest form
     std::vector<editor_condition::Row> conditionRows_;
     ui::ListBox *questAssets_ = nullptr, *questNodes_ = nullptr, *questEdges_ = nullptr;
     ui::LineEdit *questNewId_ = nullptr, *questField_ = nullptr;
@@ -1707,6 +1735,7 @@ private:
         soundTab_->visible = index == 9;
         if (index == 9) refreshSoundTab();
         questTab_->visible = index == 10;
+        showQuestGraph(false);
         conditionTab_->visible = false;
         predicateTab_->visible = factTab_->visible = false;
         if (index == 10) refreshQuestTab();
@@ -1756,7 +1785,7 @@ private:
             args=objectJson(); args.obj["asset"]=stringJson(id); invoke("quest_open",args);
         });
         questCreate_->tooltip="Erstellt Start und Complete, speichert die neue Asset-Registrierung und öffnet die Quest. Nur bei gespeichertem Projekt.";
-        questStatus_=&addLabel(pane,{0,105,266,18},"Keine Quest geöffnet",1.f);
+        questStatus_=&addLabel(pane,{0,105,156,18},"Keine Quest geöffnet",1.f);
         addLabel(pane,{0,125,266,18},"Knoten (ID / Typ)",1.f);
         questNodes_=list(144,65);
         questFieldLabel_=&addLabel(pane,{0,212,266,18},"Knoten auswählen",1.f);
@@ -1795,9 +1824,22 @@ private:
         questGuard_=&button(pane,{0,439,130,25},"+ Guard",[this]{ insertQuestNode("guard"); });
         questGuard_->tooltip="Fügt einen Guard mit wahr-, falsch- und Fehlerpfad ein.";
         questCondition_=&button(pane,{136,439,130,25},"Bedingung öffnen",[this]{ openConditionTab(); });
+        questGraph_=&button(pane,{160,103,106,21},"Graph öffnen",[this]{ openQuestGraph(); });
+        questGraph_->tooltip="Zeigt die Quest als Graph über der 3D-Ansicht, mit Formular und Testlauf.";
         questAssets_->selected.onChanged().connect([this]{ if (!refreshing_) refreshQuestControls(); });
         questNodes_->selected.onChanged().connect([this]{ if (!refreshing_) refreshQuestControls(); });
         questEdges_->selected.onChanged().connect([this]{ if (!refreshing_) refreshQuestControls(); });
+    }
+    void buildQuestGraph() {
+        auto& pane=tabPanel("QUEST-GRAPH");
+        auto& run=panel({12,68,250,542},"TESTLAUF"); questRun_=&run;
+        auto& view=viewPanel_->add<editor_quest::GraphView>();
+        questPanel_.build(pane,run,view,{
+            [this](const std::string& tool,const Json& args){ return invoke(tool,args); },
+            [this](const std::string& tool,const Json& args,Json& result){ std::string error; const bool ok=session_.call(tool,args,result,error); if (!ok) say(error); return ok; },
+            [this]{ closeQuestGraph(); },
+            [this](const std::string& node,const std::string& field){ openConditionTab(node,field); }});
+        editor_style::adaptPanel(run,uiRoot,1.3f,true);
     }
     const Json& questGraph() const { return questSnapshot_.at("definition"); }
     static std::string questId(const ui::ListBox* list,const std::vector<std::string>& ids) {
@@ -1844,6 +1886,8 @@ private:
         questSelect(questNodes_,questNodeIds_,oldDraft==current?node:std::string{});
         questSelect(questEdges_,questEdgeIds_,oldDraft==current?edge:std::string{});
         refreshQuestControls(); refreshing_=previous;
+        questGraph_->enabled=!current.empty();
+        if (questPanel_.visible()) { if (current.empty()) closeQuestGraph(); else questPanel_.refresh(questSnapshot_,!session_.play().running()); }
     }
     void refreshQuestControls() {
         const bool editable=!session_.play().running();
@@ -1872,7 +1916,7 @@ private:
     // The only retained UI state is the selected guard and temporary tree path.
     void buildConditionTab() {
         auto& pane=tabPanel("BEDINGUNGEN"); conditionTab_=&pane;
-        button(pane,{0,0,266,25},"Zurück zu Quests",[this]{ showTab(10); });
+        button(pane,{0,0,266,25},"Zurück zu Quests",[this]{ leaveConditionTab(); });
         conditionStatus_=&addLabel(pane,{0,28,266,18},"",1.f);
         conditionTree_=&pane.add<ui::ListBox>(); conditionTree_->rect={0,48,266,88};
         conditionTree_->itemHeight=21; conditionTree_->fontScale=1.f;
@@ -1916,22 +1960,22 @@ private:
         conditionTree_->selected.onChanged().connect([this]{ if (!refreshing_) refreshConditionFields(); });
         conditionTab_->visible=false;
     }
-    const Json* conditionRoot() const {
-        const auto* node=editor_quest::find(questGraph().at("nodes"),conditionGuardId_);
-        if (!node || node->at("kind").str!="guard") return nullptr;
-        return node->at("condition").find("root");
+    const Json* conditionRoot() {
+        const auto* document=editor_condition::document(questSnapshot_.obj["definition"],conditionGuardId_,conditionField_);
+        return document?document->find("root"):nullptr;
     }
     editor_condition::Path conditionPath() const {
         const auto row=conditionTree_->selected.get();
         return row>=0 && row<int(conditionRows_.size())?conditionRows_[std::size_t(row)].path:editor_condition::Path{};
     }
-    const Json* selectedCondition() const {
+    const Json* selectedCondition() {
         const auto* root=conditionRoot();
         return root?editor_condition::at(*root,conditionPath()):nullptr;
     }
-    void openConditionTab() {
+    void openConditionTab() { openConditionTab(questId(questNodes_,questNodeIds_),"condition"); }
+    void openConditionTab(const std::string& node,const std::string& field) {
         conditionAsset_=questSnapshot_.at("asset").str;
-        conditionGuardId_=questId(questNodes_,questNodeIds_);
+        conditionGuardId_=node; conditionField_=field; fromGraph_=questPanel_.visible();
         if (!conditionRoot()) return;
         conditionRows_.clear();
         Json catalog; std::string error;
@@ -1941,14 +1985,26 @@ private:
                 predicateCatalog_=descriptor.at("predicates"); factCatalog_=descriptor.at("facts"); break;
             }
         } else say(error);
-        questTab_->visible=false; conditionTab_->visible=true;
+        questTab_->visible=false; showQuestGraph(false); conditionTab_->visible=true;
         toolBox_->page(10).scrollY=0.f;
         refreshConditionTab();
     }
+    void leaveConditionTab() {
+        if (!fromGraph_) { showTab(10); return; }
+        conditionTab_->visible=false; showQuestGraph(true); refreshQuestTab();
+    }
+    /// The graph takes the 3D view, its test run the scene column.
+    void showQuestGraph(bool on) {
+        questPanel_.show(on);
+        treePanel_->visible=assetsPanel_->visible=!on;
+        for (auto* control : {resetView_, focusView_, zoomIn_, zoomOut_}) control->visible=!on;
+    }
+    void openQuestGraph() { questTab_->visible=false; showQuestGraph(true); toolBox_->page(10).scrollY=0.f; refreshQuestTab(); }
+    void closeQuestGraph() { showQuestGraph(false); questTab_->visible=true; refreshQuestTab(); }
     void refreshConditionTab() {
         const auto* root=conditionRoot();
         if (!root || conditionAsset_!=questSnapshot_.at("asset").str) {
-            conditionTab_->visible=false; questTab_->visible=true; return;
+            leaveConditionTab(); return;
         }
         const auto oldPath=conditionPath();
         const bool previous=refreshing_; refreshing_=true;
@@ -2003,7 +2059,7 @@ private:
     }
     void editCondition(editor_condition::Edit operation,const Json& replacement=Json{}) {
         Json args; std::string error;
-        if (!editor_condition::edit(questGraph(),conditionGuardId_,conditionPath(),operation,replacement,args,error)) {
+        if (!editor_condition::edit(questGraph(),conditionGuardId_,conditionPath(),operation,replacement,args,error,conditionField_)) {
             say(error); return;
         }
         invoke("quest_batch",args);
@@ -2118,7 +2174,7 @@ private:
         Json leaf,args; std::string error;
         if (!editor_condition::predicate(*schema,predicateForm_,assets,leaf,error) ||
             !editor_condition::edit(questGraph(),conditionGuardId_,conditionPath(),
-                                    editor_condition::Edit::Replace,leaf,args,error)) { say(error); return; }
+                                    editor_condition::Edit::Replace,leaf,args,error,conditionField_)) { say(error); return; }
         returnToCondition();
         invoke("quest_batch",args);
     }
@@ -6901,7 +6957,7 @@ private:
         if (!navigable) view_->cancelGesture();
         view_->navigationEnabled = navigable;
         for (auto* control : {resetView_, focusView_, zoomIn_, zoomOut_})
-            control->visible = enabled;
+            control->visible = enabled && !questPanel_.visible();
         focusView_->enabled = !stageOpen() && !session_.selection().empty();
     }
     std::vector<std::string> assetIds_; ///< per asset row; empty = not draggable (world data)
@@ -7101,7 +7157,7 @@ private:
         if (meshTab_->visible) refreshMeshTab();
         if (soundTab_->visible) refreshSoundTab();
         if (predicateTab_->visible || factTab_->visible) returnToCondition();
-        if (questTab_->visible || conditionTab_->visible) refreshQuestTab();
+        if (questTab_->visible || conditionTab_->visible || questPanel_.visible()) refreshQuestTab();
         if (conditionTab_->visible) refreshConditionTab();
         refreshLogic();
         if (effectTab_->visible || effectStructureTab_->visible || effectTimelineTab_->visible || effectCurveTab_->visible || effectBurstTab_->visible || effectRibbonTab_->visible || effectReferenceTab_->visible) refreshEffectTab();
@@ -7423,6 +7479,10 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
             clicks.push_back({arg == "--quest-asset" ? 22 : arg == "--quest-node" ? 23 : 24,argv[++i]});
         else if ((arg == "--quest-id" || arg == "--quest-value") && i+1 < argc)
             clicks.push_back({11,argv[++i],arg=="--quest-id"?54.f:55.f});
+        else if ((arg == "--graph-node" || arg == "--graph-edge" || arg == "--graph-field") && i+1 < argc)
+            clicks.push_back({arg == "--graph-node" ? 30 : arg == "--graph-edge" ? 31 : 32,argv[++i]});
+        else if (arg == "--graph-value" && i+1 < argc) clicks.push_back({33,argv[++i]});
+        else if (arg == "--graph-kind" && i+1 < argc) clicks.push_back({34,argv[++i]});
         else if (arg == "--condition-row" && i+1 < argc) clicks.push_back({25,argv[++i]});
         else if ((arg == "--condition-left" || arg == "--condition-right") && i+1 < argc)
             clicks.push_back({11,argv[++i],arg=="--condition-left"?56.f:57.f});
@@ -7634,7 +7694,8 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
         input.synchronize(outputGeometry);
         if ((!drags.empty() || !clicks.empty()) && !shell.frame(input.geometry(), &target, 1.f/60.f)) return 1; // camera + layout
         for (const auto& action : clicks)
-            if (!(action.kind == 26 ? shell.clickFactChoice(input,action.text) :
+            if (!(action.kind >= 30 && action.kind <= 34 ? shell.clickGraph(input,action.text,action.kind) :
+                  action.kind == 26 ? shell.clickFactChoice(input,action.text) :
                   action.kind == 25 ? shell.clickConditionRow(input,action.text) :
                   action.kind >= 22 && action.kind <= 24 ? shell.clickQuestRow(input,action.text,action.kind) :
                   action.kind == 16 ? shell.selectMesh(action.text) :

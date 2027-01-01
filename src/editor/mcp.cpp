@@ -285,8 +285,15 @@ Json toolCatalog() {
         schema(obj({{"definition",questDocument}}),arrayValue()));
     add("quest_replace", "Replace the open graph with one complete valid definition (same asset ID). One undo step; no file write.",
         schema(obj({{"definition",questDocument}}),arr({str("definition")})));
-    add("quest_batch", "Atomic 1..128 operations: node_add/node_replace {node}, node_remove {id}, edge_add/edge_replace {edge}, edge_remove {id}, set_parameters/set_locals {values}, set_revision {revision}; each has op. Validates final graph; one undo step, no file write.",
+    add("quest_batch", "Atomic 1..128 operations: node_add/node_replace {node}, node_remove {id}, edge_add/edge_replace {edge}, edge_remove {id}, set_parameters/set_locals/set_events/set_triggers {values}, set_revision {revision}; guided operations that keep the graph complete: node_insert {edge, kind} (into a connection), node_delete {id}, node_configure {node} (connections follow its ports), connect {edge, target}, field_set {node, path, value} with the paths of quest_form, entry_add/entry_remove {node, path}, layout_set {places} ({} = automatic); each has op. Validates final graph; one undo step, no file write.",
         schema(obj({{"operations",obj({{"type",str("array")},{"items",questDocument},{"minItems",numberValue(1)},{"maxItems",numberValue(128)}})}}),arr({str("operations")})));
+    add("quest_form", "Form of one node of the open quest: fields with path, label, value, kind, choices. The start node also holds the values, events and automatic starts of the quest. Change with quest_batch field_set.",
+        schema(obj({{"node",id}}),arr({str("node")})));
+    add("quest_layout", "Places of all nodes in the graph view, authored or automatic, in units of a node height.", empty);
+    add("quest_sim", "Quest debugger without a game. do: open (open draft plus saved quests), start {quest, bindings}, step {ticks}, decide {option, '' after a line}, objective {node, success}, event {event, payload}, fact {fact, value, null = unreadable}, outcome {action, outcome: applied|rejected|error}, break {nodes: [\"quest/node\"]}, rewind {ticks}, seed {seed}, reset, explore {quest, bindings} (all ways and nodes never visited), show, close. Never changes files, saves or the running game.",
+        obj({{"type",str("object")},{"properties",obj({{"do",obj({{"type",str("string")}})}})},{"required",arr({str("do")})},{"additionalProperties",boolean(true)}}));
+    add("game_quests", "Quests of the running game: do show (default), start {quest, bindings}, decide {option}, event {event, payload}.",
+        obj({{"type",str("object")},{"properties",obj({{"do",obj({{"type",str("string")}})}})},{"additionalProperties",boolean(true)}}));
     add("quest_undo", "Undo one open quest edit (separate from project history).", empty);
     add("quest_redo", "Redo one open quest edit.", empty);
     add("quest_save", "Save valid quest draft to its registered file, refusing external changes.", empty);

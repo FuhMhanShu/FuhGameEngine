@@ -64,19 +64,52 @@ Json descriptorJson(const QuestNodeDescriptor& descriptor) {
         auto value = objectValue();
         value.obj = {{"id", stringValue(field.id)}, {"kind", stringValue(field.kind == QuestNodeFieldKind::BooleanDeclaration
                                                                         ? "boolean-declaration" : field.kind == QuestNodeFieldKind::PositiveTicks ? "positive-ticks" :
-                                                                          field.kind == QuestNodeFieldKind::ActionInvocation ? "action-invocation" : "condition-document")}};
+                                                                          field.kind == QuestNodeFieldKind::ActionInvocation ? "action-invocation" :
+                                                                          field.kind == QuestNodeFieldKind::Config ? "config" : "condition-document")}};
         fields.arr.push_back(std::move(value));
     }
     entry.obj = {{"kind", stringValue(descriptor.kind)}, {"inputs", std::move(inputs)}, {"outputs", std::move(outputs)}, {"fields", std::move(fields)}};
+    if (!descriptor.dynamicOutputs.empty()) entry.obj["dynamicOutputs"] = stringValue(descriptor.dynamicOutputs);
     return entry;
 }
 
 // Apply one structural operation to a private JSON candidate. No implicit
 // incident-edge deletion: a caller must explicitly remove/rewire connections.
 // The final strict graph codec validates all kinds, ports, cycles and IDs.
-bool applyOperation(Json& graph, const Json& operation, std::string& error) {
+// The guided operations below keep the graph complete on their own.
+bool applyOperation(Json& graph, const Json& operation, const quests::Palette& palette, std::string& error) {
     if (!operation.at("op").isString()) return fail(error, "Quest batch operation needs op");
     const auto& op = operation.at("op").str;
+    const auto words = [&](std::initializer_list<const char*> names) {
+        std::size_t count = 1;
+        for (const auto* name : names) { ++count; if (!operation.at(name).isString()) return false; }
+        return operation.size() == count;
+    };
+    if (op == "node_insert") {
+        std::string inserted;
+        return words({"edge", "kind"}) ? quests::insertNode(graph, operation.at("edge").str, operation.at("kind").str, palette, inserted, error) :
+                                         fail(error, "node_insert needs edge and kind");
+    }
+    if (op == "node_delete") return words({"id"}) ? quests::deleteNode(graph, operation.at("id").str, error) : fail(error, "node_delete needs id");
+    if (op == "node_configure")
+        return exactFields(operation, {"op", "node"}) && operation.at("node").at("id").isString() && operation.at("node").at("kind").isString() ?
+            quests::configureNode(graph, operation.at("node"), error) : fail(error, "node_configure needs a complete node");
+    if (op == "connect") return words({"edge", "target"}) ? quests::connect(graph, operation.at("edge").str, operation.at("target").str, error) : fail(error, "connect needs edge and target");
+    if (op == "field_set") return words({"node", "path", "value"}) ? quests::setField(graph, operation.at("node").str, operation.at("path").str, operation.at("value").str, palette, error) :
+                                                                   fail(error, "field_set needs node, path and value");
+    if (op == "entry_add") return words({"node", "path"}) ? quests::addEntry(graph, operation.at("node").str, operation.at("path").str, palette, error) : fail(error, "entry_add needs node and path");
+    if (op == "entry_remove") return words({"node", "path"}) ? quests::removeEntry(graph, operation.at("node").str, operation.at("path").str, error) : fail(error, "entry_remove needs node and path");
+    if (op == "layout_set") {
+        if (!exactFields(operation, {"op", "places"}) || !operation.at("places").isObject()) return fail(error, "layout_set needs places");
+        graph.obj["layout"] = operation.at("places"); // {} lays everything out automatically again
+        return true;
+    }
+    if (op == "set_triggers" || op == "set_events") {
+        if (!exactFields(operation, {"op", "values"}) || !operation.at("values").isArray()) return fail(error, "Quest starts and events must be an array");
+        const auto* name = op == "set_triggers" ? "triggers" : "events";
+        if (operation.at("values").arr.empty()) graph.obj.erase(name); else graph.obj[name] = operation.at("values");
+        return true;
+    }
     if (op == "set_parameters" || op == "set_locals") {
         if (!exactFields(operation, {"op", "values"}) || !operation.at("values").isArray())
             return fail(error, "Quest declarations must be an array");
@@ -169,6 +202,12 @@ bool QuestDraft::createTemplate(const fs::path& root, const Manifest& manifest, 
     return true;
 }
 
+Json QuestDraft::definition() const {
+    Json document;
+    io::parseJson(definition_, document);
+    return document;
+}
+
 bool QuestDraft::snapshot(Json& result, std::string& error) const {
     auto response = objectValue();
     Json document;
@@ -213,7 +252,7 @@ bool QuestDraft::save(const fs::path& root, const Manifest& manifest, const Ques
 }
 
 bool QuestDraft::call(const fs::path& root, const Manifest& manifest, const QuestNodeRegistry& registry,
-                      const std::string& tool, const Json& args, Json& result, std::string& error) {
+                      const std::string& tool, const Json& args, Json& result, std::string& error, const quests::Palette& palette) {
     error.clear();
     if (tool == "quest_list" && exactFields(args, {})) {
         auto response = arrayValue();
@@ -229,6 +268,23 @@ bool QuestDraft::call(const fs::path& root, const Manifest& manifest, const Ques
         auto response = arrayValue();
         for (const auto& descriptor : questNodeDescriptors()) {
             auto value = descriptorJson(descriptor);
+            if (descriptor.kind == "wait-event") {
+                auto events = arrayValue();
+                for (const auto& [id, event] : registry.eventSchemas().descriptors()) {
+                    auto item = objectValue(), names = objectValue();
+                    for (const auto& [name, type] : event.fields)
+                        names.obj[name] = stringValue(type == QuestValueKind::Boolean ? "boolean" : type == QuestValueKind::Integer ? "integer" :
+                            type == QuestValueKind::Number ? "number" : type == QuestValueKind::String ? "string" : "asset-id");
+                    item.obj = {{"id", stringValue(id)}, {"version", numberValue(event.version)}, {"fields", std::move(names)}};
+                    events.arr.push_back(std::move(item));
+                }
+                value.obj["events"] = std::move(events);
+            }
+            if (descriptor.kind == "choice") {
+                auto strategies = arrayValue();
+                for (const auto& id : registry.strategies()) strategies.arr.push_back(stringValue(id));
+                value.obj["nativeStrategies"] = std::move(strategies);
+            }
             if (descriptor.kind == "guard" || descriptor.kind == "action") {
                 // Data-only capability discovery for condition/action inspectors.
                 auto schemas = arrayValue();
@@ -273,7 +329,13 @@ bool QuestDraft::call(const fs::path& root, const Manifest& manifest, const Ques
         std::string fingerprint;
         if (!validate(text, manifest, registry, graph, error) || !questGraphFingerprint(graph, fingerprint, error)) return false;
         auto response = objectValue();
-        response.obj = {{"valid", boolean(true)}, {"fingerprint", stringValue(fingerprint)}, {"id", stringValue(graph.id)}};
+        auto warnings = arrayValue();
+        for (const auto& warning : quests::review(graph, palette.texts)) {
+            auto item = objectValue();
+            item.obj = {{"node", stringValue(warning.node)}, {"text", stringValue(warning.text)}};
+            warnings.arr.push_back(std::move(item));
+        }
+        response.obj = {{"valid", boolean(true)}, {"warnings", std::move(warnings)}, {"fingerprint", stringValue(fingerprint)}, {"id", stringValue(graph.id)}};
         result = std::move(response);
         return true;
     }
@@ -294,6 +356,28 @@ bool QuestDraft::call(const fs::path& root, const Manifest& manifest, const Ques
         reset();
         assetId_ = id; relativePath_ = entry->path; diskBytes_ = std::move(bytes);
         definition_ = std::move(encoded); saved_ = definition_;
+    } else if (tool == "quest_form" && exactFields(args, {"node"}) && args.at("node").isString()) {
+        auto rows = arrayValue();
+        static constexpr const char* kinds[] = {"header", "id", "text", "integer", "number", "boolean", "select", "source", "condition"};
+        for (const auto& field : quests::form(definition(), args.at("node").str, palette)) {
+            auto row = objectValue(), choices = arrayValue();
+            for (const auto& choice : field.choices) choices.arr.push_back(stringValue(choice));
+            row.obj = {{"path", stringValue(field.path)}, {"label", stringValue(field.label)}, {"value", stringValue(field.value)},
+                       {"kind", stringValue(kinds[std::size_t(field.kind)])}, {"required", boolean(field.required)}, {"choices", std::move(choices)},
+                       {"growable", boolean(field.growable)}, {"removable", boolean(field.removable)}};
+            rows.arr.push_back(std::move(row));
+        }
+        result = std::move(rows);
+        return true;
+    } else if (tool == "quest_layout" && exactFields(args, {})) {
+        auto places = objectValue();
+        if (!assetId_.empty()) for (const auto& [id, at] : quests::layout(definition())) {
+            auto place = arrayValue();
+            place.arr = {numberValue(at.x), numberValue(at.y)};
+            places.obj[id] = std::move(place);
+        }
+        result = std::move(places);
+        return true;
     } else if (tool == "quest_inspect" && exactFields(args, {})) {
         return snapshot(result, error);
     } else if (tool == "quest_close" && exactFields(args, {"discard"}) && args.at("discard").isBool()) {
@@ -309,7 +393,7 @@ bool QuestDraft::call(const fs::path& root, const Manifest& manifest, const Ques
             Json candidate;
             if (!io::parseJson(definition_, candidate, &error)) return false;
             for (std::size_t i = 0; i < operations.size(); ++i)
-                if (!applyOperation(candidate, operations[i], error))
+                if (!applyOperation(candidate, operations[i], palette, error))
                     return fail(error, "Quest operation " + std::to_string(i + 1) + ": " + error);
             if (!edit(manifest, registry, candidate, error)) return false;
         } else if ((tool == "quest_undo" || tool == "quest_redo") && exactFields(args, {})) {

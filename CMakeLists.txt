@@ -59,7 +59,7 @@ add_library(fuhgameengine STATIC src/version.cpp src/fixed_step_clock.cpp src/ra
     src/runtime/game_logic.cpp src/runtime/world_query.cpp src/runtime/narrative_facts.cpp src/runtime/world_fact_observer.cpp src/runtime/entity_world_query.cpp src/runtime/legacy_world_query.cpp src/runtime/native_world_query.cpp src/runtime/quest_instance.cpp src/runtime/quest_runtime.cpp src/runtime/quest_snapshot.cpp src/runtime/quest_host.cpp src/runtime/quest_action_host.cpp src/runtime/quest_screen.cpp src/runtime/play_hud.cpp src/hud/game_hud.cpp src/hud/comfort.cpp src/runtime/hud_renderer.cpp src/runtime/figure_view.cpp src/runtime/wear.cpp src/project/model_sockets.cpp src/runtime/damage_numbers.cpp src/runtime/play_menu.cpp src/runtime/texts.cpp src/runtime/key_map.cpp src/runtime/pad_pilot.cpp src/runtime/save_game.cpp
     src/runtime/npc_agents.cpp src/runtime/spawn.cpp src/runtime/combat.cpp src/runtime/hero.cpp src/runtime/pickup.cpp src/runtime/roaming.cpp src/runtime/scenery_ground.cpp src/runtime/mesh_tiles.cpp src/runtime/graphics_options.cpp src/runtime/strategy_view.cpp src/runtime/siting.cpp src/runtime/leaving.cpp src/runtime/follow_camera.cpp src/runtime/module_scene.cpp src/runtime/obstacles.cpp src/runtime/module_bodies.cpp
     src/runtime/play_session.cpp src/runtime/play_objects.cpp src/runtime/play_audio.cpp src/runtime/game_sounds.cpp src/runtime/effect_playback.cpp src/runtime/effect_pool.cpp src/runtime/effect_render_bridge.cpp src/runtime/effect_particle_renderer.cpp src/runtime/effect_mesh_draws.cpp
-    src/editor/session.cpp src/editor/audio_commands.cpp src/editor/effect_draft.cpp src/editor/quest_draft.cpp src/editor/effect_preview.cpp src/editor/mcp.cpp src/editor/geo_fetch.cpp src/editor/physics_debug.cpp
+    src/editor/session.cpp src/editor/audio_commands.cpp src/editor/effect_draft.cpp src/editor/quest_draft.cpp src/editor/quest_authoring.cpp src/editor/quest_simulator.cpp src/editor/quest_debug.cpp src/editor/effect_preview.cpp src/editor/mcp.cpp src/editor/geo_fetch.cpp src/editor/physics_debug.cpp
     src/audio/device.cpp src/audio/mixer.cpp src/audio/sound.cpp src/audio/sound_generator.cpp src/audio/synth.cpp src/audio/wav_decoder.cpp
     src/audio/ogg_decoder.cpp src/audio/audio_events.cpp
     src/audio/world_sounds.cpp src/audio/world_soundscape.cpp src/audio/world_audio_bridge.cpp)
@@ -361,6 +361,10 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         target_link_libraries(quest_draft_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME editor_quest_draft COMMAND quest_draft_test)
         set_tests_properties(editor_quest_draft PROPERTIES LABELS unit)
+        add_executable(quest_editor_test tests/quest_editor_test.cpp)
+        target_link_libraries(quest_editor_test PRIVATE FuhGameEngine::fuhgameengine)
+        add_test(NAME editor_quest_editor COMMAND quest_editor_test "${CMAKE_CURRENT_SOURCE_DIR}/examples/ferry_market")
+        set_tests_properties(editor_quest_editor PROPERTIES LABELS unit ENVIRONMENT "FUHGAME_SAVE_DIR=${CMAKE_CURRENT_BINARY_DIR}/test-saves")
         add_executable(quest_inspector_test tests/quest_inspector_test.cpp)
         target_link_libraries(quest_inspector_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME editor_quest_inspector COMMAND quest_inspector_test)

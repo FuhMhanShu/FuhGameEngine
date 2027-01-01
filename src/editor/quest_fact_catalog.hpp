@@ -67,6 +67,8 @@ inline bool factChoices(const NativeModuleCatalog& modules,const Manifest& manif
         preset("legacy","timer-remaining",scope,K::Number);
     }
     preset("legacy","item",S::Game,K::Integer);
+    preset("quest","active",S::Game,K::Boolean);
+    for (const auto* query:{"started","completed","failed","cancelled"}) preset("quest",query,S::Game,K::Integer);
     preset("ecs","exists",S::Entity,K::Boolean,"self");
     preset("ecs","exists",S::DynamicEntity,K::Boolean,"self");
     preset("npc","incarnation",S::Level,K::String);
