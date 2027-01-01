@@ -39,7 +39,7 @@ module.models = [] {                       // std::vector<project::ModelMesh>
 | --- | --- |
 | `mesh_list` | alle Meshes mit Herkunft (`module`, `import`, `replaced`), Dreiecken, Bildern, Größe und Änderungen |
 | `mesh_import` | `path` einer `.glb`/`.gltf` im Projektordner, optional `id` und `animation`. Mit der ID eines vorhandenen Meshes ersetzt die Datei dieses |
-| `mesh_set` | `id` und `percent` (1–100), `scale` (0,001–1000), `yaw` (Grad), `tint` (drei Farbfaktoren 0–4), `animation` (Name oder `none`), `stride` (Meter je Schrittfolge, 0 = automatisch) |
+| `mesh_set` | `id` und `percent` (1–100), `scale` (0,001–1000), `yaw` (Grad), `tint` (drei Farbfaktoren 0–4), `animation` (Name oder `none`), `stride` (Meter je Schrittfolge, 0 = automatisch), `marks` ([Animationsmarker](animation-marker.md)) |
 | `mesh_reset` | Änderungen verwerfen; ein ersetztes Spiel-Mesh ist danach wieder das Original |
 | `mesh_remove` | importiertes Mesh aus dem Projekt nehmen (nicht, solange es im offenen Level steht) |
 | `mesh_place` | als Prefab `mesh-<id>` mit der Komponente `mesh.model` ins Level stellen |

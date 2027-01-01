@@ -122,17 +122,17 @@ int main() {
     module.conditionPredicates.push_back({descriptor,[&](const auto&) { ++calls; return true; }});
     CHECK(catalog.add(module,error));
     Json choices;
-    CHECK(editor::quest_authoring::factChoices(catalog,manifest,choices,error) && choices.size()==13);
+    CHECK(editor::quest_authoring::factChoices(catalog,manifest,choices,error) && choices.size()==18); // 13 of the game, 5 of its quests
     auto selected=manifest; selected.modules={module.id};
-    CHECK(editor::quest_authoring::factChoices(catalog,selected,choices,error) && choices.size()==15);
-    CHECK(choices.arr[13].at("address").at("namespace").str==module.id);
-    CHECK(choices.arr[14].at("address").at("scope").at("id").str=="town" && calls==0);
+    CHECK(editor::quest_authoring::factChoices(catalog,selected,choices,error) && choices.size()==20);
+    CHECK(choices.arr[18].at("address").at("namespace").str==module.id);
+    CHECK(choices.arr[19].at("address").at("scope").at("id").str=="town" && calls==0);
     const auto choicesBefore=fuhglgraphics::io::writeJson(choices,0);
     selected.modules={"native.missing"};
     CHECK(!editor::quest_authoring::factChoices(catalog,selected,choices,error));
     CHECK(fuhglgraphics::io::writeJson(choices,0)==choicesBefore);
     std::string addressText;
-    auto fields=editor_condition::factFields(choices.arr[14].at("address"));
+    auto fields=editor_condition::factFields(choices.arr[19].at("address"));
     CHECK(editor_condition::factAddress(fields,addressText,error));
     CHECK(addressText=="fact:narrative|integer|level|town||||reputation");
     const auto beforeAddress=addressText;

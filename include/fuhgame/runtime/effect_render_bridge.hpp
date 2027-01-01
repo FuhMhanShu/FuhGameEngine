@@ -1,5 +1,6 @@
 #pragma once
 
+#include <fuhgame/runtime/effect_budget.hpp>
 #include <fuhgame/runtime/effect_pool.hpp>
 #include <fuhgl/render/light.hpp>
 #include <fuhglgraphics/particles/particle_system.hpp>
@@ -23,7 +24,10 @@ inline constexpr double effectPresentationCatchup = 0.1;
 int effectBurstCount(const EffectLayerView& view) noexcept;
 
 /// Translate a light layer into a Core point light, without a GL context.
-bool effectPointLight(const EffectLayerView& view, fuhgl::render::Light& output) noexcept;
+/// `steady`: for players who cannot bear flashes. A window shorter than half a
+/// second gives no light, a longer one shines with the mean of its curve and
+/// comes and goes softly. False also when nothing is left to shine.
+bool effectPointLight(const EffectLayerView& view, fuhgl::render::Light& output, bool steady = false) noexcept;
 
 /// Owned frame-local path storage; create borrowed draws only after collection.
 struct EffectRibbonPath {
@@ -59,6 +63,8 @@ std::vector<EffectDecalBox> gatherEffectDecals(const EffectPool& pool);
 /// Append transient lights in slot/layer order, respecting the shared Core
 /// light budget. Existing scene lights retain priority. Returns added count.
 std::size_t appendEffectLights(const EffectPool& pool, std::vector<fuhgl::render::Light>& lights,
-                               std::size_t budget = fuhgl::render::kMaxLights);
+                               std::size_t budget = fuhgl::render::kMaxLights, bool steady = false);
+/// The nearest `budget.lights` of them, steady if the budget says so.
+std::size_t appendEffectLights(const EffectPool& pool, std::vector<fuhgl::render::Light>& lights, const EffectBudget& budget);
 
 } // namespace fuhgame::runtime

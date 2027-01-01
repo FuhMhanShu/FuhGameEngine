@@ -22,6 +22,7 @@ int main() {
     auto options = graphicsOptions(false);
     std::string error;
     check(changeGraphics(options, "all=off,sky=on", error) && isOn(options, "sky") && !isOn(options, "shadows") && !isOn(options, "nothing"), "from a text");
+    check(changeGraphics(options, "effects=30", error) && shareOf(options, "effects") == 0.3f && !changeGraphics(options, "effects=45", error), "the amount of particles in steps");
     const auto before = options;
     check(!changeGraphics(options, "shadows=on,moon=on", error) && options == before && error.find("haze") != std::string::npos, "unknown names change nothing");
     check(!changeGraphics(options, "shadows=maybe", error) && !changeGraphics(options, "shadows", error), "only on or off");

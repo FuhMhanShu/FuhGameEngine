@@ -1403,6 +1403,12 @@ bool Session::meshCommand(const std::string& tool, const Json& args, Json& respo
         frameBounds(whole, low, high);
         result.obj["frames"] = numberValue(double(shown->frames.size()));
         if (shown->frames.size() > 1) result.obj["stride"] = numberValue(shown->stride);
+        if (!shown->marks.empty()) result.obj["marks"] = encodeModelMarks(shown->marks);
+        if (!shown->sockets.empty()) {
+            auto names = arrayValue();
+            for (const auto& socket : shown->sockets) names.arr.push_back(stringValue(socket.name));
+            result.obj["sockets"] = std::move(names);
+        }
         if (!entry.notes.animations.empty()) {
             auto names = arrayValue();
             for (const auto& name : entry.notes.animations) names.arr.push_back(stringValue(name));
@@ -1477,8 +1483,17 @@ bool Session::meshCommand(const std::string& tool, const Json& args, Json& respo
             else if (member.first == "stride" && v.isNumber()) settings.stride = v.number;
             else if (member.first == "animation" && v.isString() && knownAnimation(known->notes, v.str)) settings.animation = v.str;
             else if (member.first == "tint" && readVector(v, settings.tint)) continue;
+            else if (member.first == "marks" && v.isNull()) settings.marks.reset(); // those of the module again
+            else if (member.first == "marks") {
+                std::vector<ModelMark> marks;
+                if (!decodeModelMarks(v, marks, error)) return fail(error, "mesh_set: " + error);
+                for (const auto& mark : marks)
+                    if (!mark.effect.empty() && std::none_of(manifest_.assets.begin(), manifest_.assets.end(), [&](const auto& asset) { return asset.id == mark.effect && assetCategory(asset) == "effekte"; }))
+                        return fail(error, "mesh_set: unknown effect asset " + mark.effect);
+                settings.marks = std::move(marks);
+            }
             else return fail(error, "mesh_set takes percent (whole number 1..100), scale, yaw (degrees), stride (metres, 0 = automatic), "
-                                        "tint (three numbers) and animation (a name from mesh_list or none)");
+                                        "tint (three numbers), animation (a name from mesh_list or none) and marks (a list, null = those of the module)");
         }
         if (args.size() < 2) return fail(error, "mesh_set: nothing to change");
         if (!settings.valid()) return fail(error, "mesh_set: percent 1..100, scale 0.001..1000, yaw -360..360, stride 0..100, tint 0..4");
@@ -1555,7 +1570,7 @@ bool Session::effectCreate(const Json& args, Json& response, std::string& error)
 }
 bool Session::questCommand(const std::string& tool, const Json& args, Json& response, std::string& error) {
     const bool readOnly = tool == "quest_list" || tool == "quest_node_catalog" ||
-                          tool == "quest_inspect" || tool == "quest_validate";
+                          tool == "quest_inspect" || tool == "quest_validate" || tool == "quest_form" || tool == "quest_layout";
     if (!readOnly && play_.running()) return fail(error, "Stop play before editing quests");
     QuestNodeRegistry registry;
     if (!modules_.questNodes(manifest_, registry, error)) return false;
@@ -1598,7 +1613,26 @@ bool Session::questCommand(const std::string& tool, const Json& args, Json& resp
         response = std::move(candidate);
         return true;
     }
-    return questDraft_.call(root_, manifest_, registry, tool, args, response, error);
+    auto& palette = questPalette_;
+    palette.registry = &registry;
+    if (tool == "quest_open" || ((tool == "quest_form" || tool == "quest_batch") && palette.assets.size() != manifest_.assets.size())) {
+        palette = {};
+        palette.registry = &registry;
+        for (const auto& asset : manifest_.assets) palette.assets.emplace_back(asset.id, asset.path);
+        palette.texts = quests::textKeys(root_);
+        GameProject project; // what can be chosen; a broken level only shortens the lists
+        std::string ignored;
+        if (loadGameProject(root_, manifest_, project, ignored, registry)) {
+            for (const auto& level : project.levelPaths) palette.levels.push_back(level.first);
+            for (const auto& [id, graph] : project.quests) {
+                auto& names = palette.questParameters[id];
+                for (const auto& parameter : graph.parameters) names.push_back(parameter.id);
+            }
+        }
+    }
+    const bool done = questDraft_.call(root_, manifest_, registry, tool, args, response, error, palette);
+    palette.registry = nullptr; // borrowed for this call
+    return done;
 }
 bool Session::gameCreate(const std::string& tool, const Json& args, Json& response, std::string& error) {
     namespace fs = std::filesystem;
@@ -2172,6 +2206,7 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
     if (!args.isObject()) return fail(error, "Arguments must be an object");
     const auto noArgs = [&] { return args.size() == 0; };
     Json response;
+    if (tool == "quest_sim" || tool == "game_quests") return questDebug(tool, args, result, error);
     if (tool.rfind("quest_", 0) == 0)
         return questCommand(tool, args, result, error);
     if (tool == "effect_create")

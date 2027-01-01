@@ -272,4 +272,5 @@ mit **Wert übernehmen** ändern, Kanten mit **Ziel verbinden** umleiten.
 **Quest Undo / Quest Redo** arbeiten getrennt vom Projekt-Undo; **Prüfen**
 validiert den Graphen, **Quest Save** schreibt ihn und **Verwerfen** schließt
 ohne Speichern. Dieselben Commands stehen über Konsole/MCP zur Verfügung.
-Ein vollständiger visueller Graph-Canvas folgt in QE-11.
+**Graph öffnen** zeigt die Quest als Bild mit Formularen und Testlauf: [Tutorial 50](50-quest-graph.md),
+Befehle dazu: [Quest-Editor](../concepts/quest-editor.md).

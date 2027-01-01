@@ -48,7 +48,7 @@ std::string settingsKey(const MeshSettings& s) {
     std::ostringstream key;
     key.precision(17);
     key << s.file << '|' << s.percent << '|' << s.scale << '|' << s.yaw << '|' << s.tint[0] << '|' << s.tint[1] << '|' << s.tint[2];
-    key << '|' << s.stride << '|' << s.animation;
+    key << '|' << s.stride << '|' << s.animation << '|' << (s.marks ? fuhglgraphics::io::writeJson(encodeModelMarks(*s.marks), 0) : std::string("-"));
     return key.str();
 }
 
@@ -349,6 +349,31 @@ bool importGltfModel(const fs::path& file, const std::string& animation, ModelMe
     const math::Vec3 centre{-(low.x + high.x) * 0.5f, -low.y, -(low.z + high.z) * 0.5f};
     const float size = std::max(math::length(high - low), 1e-6f);
 
+    // Every named node of a figure that moves becomes a place for effects and
+    // things to wear: joints, and empty nodes such as the head of a hammer.
+    std::vector<std::pair<std::size_t, std::size_t>> joints; // node, socket
+    std::set<std::string> names;
+    if (!asset.animations.empty() || !asset.skins.empty()) for (std::size_t node = 0; node < asset.nodes.size() && model.sockets.size() < 256; ++node) {
+        std::string name; // made fit for an ID
+        for (const unsigned char letter : asset.nodes[node].name)
+            name += letter < 128 && std::isalnum(letter) ? char(std::tolower(letter)) : letter == '.' || letter == '_' ? char(letter) : '-';
+        if (name.empty() || name.size() > 128 || !names.insert(name).second) continue;
+        ModelSocket socket;
+        socket.name = name;
+        joints.emplace_back(node, model.sockets.size());
+        model.sockets.push_back(std::move(socket));
+    }
+    const auto place = [&](const std::vector<math::Mat4>& worlds, const math::Vec3& by) {
+        for (const auto& [node, index] : joints) {
+            const auto& m = worlds[node];
+            const float way = turn ? -1.f : 1.f;
+            ModelSocket::Place at;
+            at.at[0] = way * m(3, 0) + by.x, at.at[1] = m(3, 1) + by.y, at.at[2] = way * m(3, 2) + by.z;
+            for (float& value : at.at) if (!std::isfinite(value)) value = 0.f;
+            model.sockets[index].frames.push_back(at);
+        }
+    };
+
     // Only clips that move something of this figure count.
     const io::GltfAnimation* clip = nullptr;
     for (const auto& candidate : asset.animations) {
@@ -384,9 +409,11 @@ bool importGltfModel(const fs::path& file, const std::string& animation, ModelMe
         for (std::size_t i = 0; i < count; ++i) {
             const float t = float(i) / float(cycle ? count : count - 1); // a cycle would show its first pose twice
             MeshData frame;
-            if (!poseRig(asset, rig, nodeWorlds(asset, parents, clip, begin + seconds * t), turn, frame))
+            const auto worlds = nodeWorlds(asset, parents, clip, begin + seconds * t);
+            if (!poseRig(asset, rig, worlds, turn, frame))
                 return fail(error, "The animation " + clip->name + " contains invalid values");
             move(frame, walks ? centre - drift * t : centre);
+            place(worlds, walks ? centre - drift * t : centre);
             model.frames.push_back(std::move(frame));
         }
         model.stride = walks ? way : 0.f;
@@ -395,6 +422,7 @@ bool importGltfModel(const fs::path& file, const std::string& animation, ModelMe
     } else {
         if (clip && budget < 4) found.tooLargeToAnimate = true;
         move(still, centre);
+        place(rest, centre);
         model.frames.push_back(std::move(still));
     }
     output = std::move(model);
@@ -411,6 +439,7 @@ bool importGltfMesh(const fs::path& file, MeshData& output, std::string& error, 
 }
 
 void applyMeshSettings(const MeshSettings& settings, ModelMesh& model) {
+    if (settings.marks) model.marks = *settings.marks;
     if (settings.percent < 100 && !model.frames.empty()) {
         fuhgl::render::SimplifyOptions options;
         options.targetRatio = float(settings.percent) / 100.f;

@@ -555,7 +555,7 @@ void HudRenderer::draw(const hud::GameHud& hud, const HudContent& rules, int wid
             im.picture(dialog.picture, r.x + 10.f * s, r.y + 10.f * s, 66.f * s);
             x = r.x + 86.f * s;
         }
-        if (!dialog.title.empty()) { im.text(dialog.title, x, y, 15.f * s, im.look.title); y += 21.f * s; }
+        if (!dialog.title.empty()) { im.text(dialog.title, x, y, 15.f * s, im.look.text); y += 21.f * s; }
         auto lines = im.font.wrap(dialog.text, 14.f * s, r.x + r.w - 14.f * s - x);
         if (lines.size() > 6) { lines.resize(6); lines.back() += "…"; }
         for (std::size_t i = 0; i < lines.size(); ++i) im.text(lines[i], x, y + 18.f * float(i) * s, 14.f * s, im.look.text);

@@ -69,7 +69,7 @@ Anforderungen der jeweiligen Etappe seien erfüllt.
 | VFX-1/4 (Teil): Forward-Ausgabe (VFX-A.3) | `runtime_effect_render` (echte Farb-/Tiefen-Readbacks, GPU GL 4.5, CPU GL 3.3 und 3.1); `runtime_effect_commands` (MCP/Konsole, Generationen, unverändertes Dokument); [VFX-Werkstatt](tutorials/29-effekte-ausprobieren.md) mit echten Player-/Editor-Bildern | GUI-Baukasten, Sprite-Assets, Audio und Ereignisbindung, Pi-/Browser-Nachweis |
 | VFX-2/3 (Teil): Emitterparameter (VFX-A.4) | `project_effect_definition` (optionale Emitterfelder, strikte Grenzwerte, Roundtrip und Rückwärtskompatibilität), `runtime_effect_pool` (Übertragung in Graphics-Emitter), `runtime_effect_render` (Flammen-/Alpha-Pixel und unveränderte Tiefe auf GL 4.5 / 3.3 / 3.1), [Tutorial 30](tutorials/30-feuer-rauch-regen.md) mit echten Player-/Editor-Bildern | Visuelle Bearbeitung, Asset-/Shader-Cache, Texturen/Kurven und Hardware-Abnahme |
 | VFX-1 (Teil): AssetDatabase-Anbindung (VFX-A.5) | `project_effect_assets` (echte Graphics-Importdaten, stabile IDs, Typen, veraltete/fehlende Cache-Daten, Mehrfachreferenzen, transaktionaler Katalog, Editor-Sitzung); Player-/Editor-Smoke mit `--effect-cache`, [Tutorial 31](tutorials/31-effekt-assets.md) | Import-/Aktualisierungsoberfläche, Sprite-/Mesh-/Sound-Adapter; der Cache ist freiwillig und nicht exportpflichtig |
-| VFX-4/5 (Teil): kontextgebundener Ressourcenpool (VFX-A.6) | `runtime_effect_pool` (Ohne-GL-Ausfall, Slotbudget, Lebensdauer); `runtime_effect_render` (Leerlauf unsichtbar, Reset, Loop-Replay, Wiederverwendung ohne Neuerstellung, Budget und explizite Freigabe); realer Player-/Editor-Replay in CI, [Tutorial 32](tutorials/32-effekt-pool.md) | Profiler-Messwerte, frei konfigurierbare Tier-Budgets, Engine-WebGL- und Pi-5-Smokes in VFX-E |
+| VFX-4/5 (Teil): kontextgebundener Ressourcenpool (VFX-A.6) | `runtime_effect_pool` (Ohne-GL-Ausfall, Slotbudget, Lebensdauer); `runtime_effect_render` (Leerlauf unsichtbar, Reset, Loop-Replay, Wiederverwendung ohne Neuerstellung, Budget und explizite Freigabe); realer Player-/Editor-Replay in CI, [Tutorial 32](tutorials/32-effekt-pool.md) | Tier-Budgets siehe [VFX-E](#vfx-e--effekt-budget); Engine-WebGL und Pi 5 ungemessen |
 | VFX-2/ED-14 (Teil): Rezeptbearbeitung (VFX-B.1) | `editor_effect_draft` (begrenzte Historie, no-op/redo, Dateikonflikte); `runtime_effect_commands` (Konsole/MCP, ungültige Änderungen, Undo/Redo, explizites Speichern, Dateiänderungskonflikt, Reopen); Editor-/Player-Framebuffer nach gespeichert verändertem Rezept, [Tutorial 33](tutorials/33-effekt-bearbeiten.md) | Vorlagen/neue Assets, Strukturwerkzeuge, Live-Vorschau ungespeicherter Entwürfe |
 | VFX-2/ED-14 (Teil): grafischer Rezept-Inspektor (VFX-B.2.1) | `editor_effect_inspector` (nur geänderte Felder, keine unnötigen Emitterfelder, RGB erhält Alpha, ungültige Zahlen atomar ablehnen); `tools/editor/smoke.py` (echte GUI-Auswahl und Texteingabe, validierter Patch, Undo/Redo, Verwerfen, Speichern/Öffnen, Player-Pixelvergleich), [Tutorial 34](tutorials/34-effekt-inspektor.md) | Freie Schichtstruktur und Live-Vorschau vor dem Speichern |
 | VFX-2/ED-14 (Teil): Vorlagen und Registrierung (VFX-B.2.2) | `project_effect_template` (Feuer/Funken, Validierung, Roundtrip, Pfad-/ID-/Dateikonflikte, Schreibschutz), `runtime_effect_commands` (MCP/Konsole, Undo/Redo der Registrierung, Manifest-Konflikte, Öffnen und Laufzeit), `tools/editor/smoke.py` (echte GUI-Erstellung, Player-Pixelvergleich), [Tutorial 35](tutorials/35-effekt-vorlagen.md) | Freie Schichten/Expertenwerkzeuge und ungespeicherte Live-Vorschau |
@@ -714,6 +714,44 @@ Patentrecherche oder kommerzielle Freigabe.
   Tick verglichen), `gameplay_quest_example` (examples/ferry_market durchgespielt, Spur-Prüfsumme, Texte in beiden Sprachen),
   `gameplay_world` (Modulereignis → Strategie → Inventar, Effekt, Modulaktion, Teleport, spätere Folge, Spielstand),
   `runtime_game_hud` (Dialogfeld).
-- Offen: grafische Bearbeitung (QE-11/12), Debugger (QE-13), Referenzquests im Spiel (QE-16), Browser, Messung auf dem Pi 5.
+- Offen: Referenzquests im Spiel (QE-16), Browser, Messung auf dem Pi 5.
 - Schutzrechte: nicht prüfpflichtig, Begründung im [Konzept](concepts/quest-ablauf.md#herkunft-und-schutzrechte).
 - [Konzept](concepts/quest-ablauf.md), [Tutorial 49](tutorials/49-quest-gespraeche.md).
+
+### QE-11 bis QE-14 – Quest-Editor
+
+- `quest_authoring.hpp` (geführte Operationen, Formulare aus Schemas, Anordnung, Warnungen), `quest_simulator.hpp` (Testlauf, Zurückspulen,
+  Wegsuche), Befehle `quest_form`, `quest_layout`, `quest_sim`, `game_quests` und neue Operationen in `quest_batch`.
+- Graph über der 3D-Ansicht, Formular rechts, Testlauf links; dieselben Befehle wie über MCP.
+- CTest `editor_quest_editor`: Quest nur mit geführten Operationen gebaut, jede Knotenart eingefügt, Formularwerte zurückgeschrieben,
+  Überlappungsfreiheit, Testlauf, Zurückspulen, Wegsuche, fehlende Texte, laufendes Spiel.
+- `tools/editor/smoke.py`: echte Klicks (Linie wählen, Knoten einfügen, Text setzen, speichern); danach Testlauf und Wegsuche mit
+  Byte-Vergleich des ganzen Projekts.
+- Offen: globale Regeln, Vorlagen, Abhängigkeitsübersicht (QE-12), Browser.
+- Schutzrechte: nicht prüfpflichtig, Begründung im [Konzept](concepts/quest-editor.md#herkunft-und-schutzrechte).
+
+### QE-15 – Quests im SDK
+
+- CTest `runtime_greenhouse` (Engine-Build) und `installed_greenhouse` (gegen das installierte Paket): Spiel ohne Figur, Gespräch und
+  Bildschirm. Fehlendes Modul wird beim Start und beim Laden der Quest benannt; Spielstand als Text gespeichert, geladen und bis zum
+  selben Endzustand weitergespielt; feste Prüfsumme der Questspur.
+- Keine Änderung an der Engine nötig. Offen: Browser.
+- Schutzrechte: nicht prüfpflichtig, reines Beispiel mit vorhandenen Schnittstellen; keine fremden Inhalte.
+
+### VFX-D.2 – Animationsmarker und Anker
+
+- `project::ModelMark` (`MeshSettings::marks`, `ModelMesh::marks`), `runtime::ModelMarks`, `runtime::AnchoredEffects`, `LastingEffect::socket`;
+  benannte glTF-Knoten bewegter Modelle werden zu `ModelSocket`s. Player und PlaySession benutzen dieselben Klassen.
+- CTest `runtime_model_marks`: strenges Dokument, Auslösen genau einmal je Durchlauf, übersprungene und gehaltene Bilder, Folgen und Ende mit der
+  Figur, volles Budget, abgeschaltete Effekte. `project_mesh_library`: Anker je Bild. `smoke.py`: Marker mit echten Klicks angelegt und entfernt.
+- CI: `examples/forge` im Player, drei Schläge in 200 Ticks.
+- Schutzrechte: nicht prüfpflichtig, Begründung im [Konzept](concepts/animation-marker.md#herkunft-und-schutzrechte).
+
+### VFX-E – Effekt-Budget
+
+- Anforderung: [Roadmap](roadmap.md) VFX-E, Anforderung VFX-5. Beschreibung: [Effekt-Budget](concepts/effekt-budget.md).
+- `runtime_effect_pool`: Anteile nach Abstand, Sparstufe und Wunsch, mindestens ein Partikel je Stoß, ruhiges Licht (kurze Blitze fallen weg, Kurven werden zum Mittelwert).
+- `runtime_effect_render`: nächste Schichten und Lichter zuerst, Wechsel bei bewegter Kamera, kein neuer Speicher, der Effekt-Pool bleibt unverändert.
+- `runtime_graphics_options`, `gameplay_logic`: Einstellung `effects` wird gespeichert und passt ins Menü.
+- CI: `tools/vfx_stress.py` startet den Player mit 48 Effekten in allen Stufen.
+- Ungeprüft: echte Grafikkarte, Raspberry Pi 5, Browser.

@@ -3,6 +3,7 @@
 /// @file quest_draft.hpp
 /// @brief Isolated, GL-free quest authoring document shared by editor and MCP.
 
+#include <fuhgame/editor/quest_authoring.hpp>
 #include <fuhgame/project/quest_graph.hpp>
 
 namespace fuhgame::editor {
@@ -26,7 +27,9 @@ public:
     bool call(const std::filesystem::path& root, const project::Manifest& manifest,
               const project::QuestNodeRegistry& registry, const std::string& tool,
               const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result,
-              std::string& error);
+              std::string& error, const quests::Palette& palette = {});
+    /// Copy the open graph as JSON, e.g. to fill a palette. Empty without one.
+    fuhglgraphics::io::Json definition() const;
 private:
     bool snapshot(fuhglgraphics::io::Json& result, std::string& error) const;
     bool edit(const project::Manifest& manifest, const project::QuestNodeRegistry& registry,

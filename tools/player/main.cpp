@@ -47,6 +47,7 @@
 #include <fuhgame/runtime/roaming.hpp>
 #include <fuhgame/runtime/scenery_ground.hpp>
 #include <fuhgame/runtime/mesh_tiles.hpp>
+#include <fuhgame/runtime/model_marks.hpp>
 #include <fuhgame/runtime/module_scene.hpp>
 #include <fuhgame/runtime/effect_particle_renderer.hpp>
 #include <fuhgame/runtime/effect_mesh_draws.hpp>
@@ -174,7 +175,7 @@ bool writeWav(const std::string& path, const std::vector<float>& samples) {
 /// What lasts across the levels of one game: game.json, its state, where the
 /// next level puts the player and which level a rule asked for.
 struct ModelLook { std::vector<fuhgl::render::LodMesh> frames; float stride = 0.f; fuhgl::render::LodMesh surface; int facade = -1, roof = -1; project::ModelLamp lamp; bool detail = false; Vec3 shine{}; bool besideEffect = false; runtime::Footprint foot{};
-                   std::vector<project::ModelSocket> sockets; float fit[3] = {0.f, 0.f, 0.f}; };
+                   std::vector<project::ModelMark> marks; std::vector<project::ModelSocket> sockets; float fit[3] = {0.f, 0.f, 0.f}; };
 /// What every level of a run needs and none changes, so a level switch does not build it again.
 struct KeptBetweenLevels {
     std::map<std::string, ModelLook> models;          ///< meshes of the project and its modules, on the graphics card
@@ -367,7 +368,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     std::deque<fuhgl::render::Mesh> periodMeshes;
     // Placed meshes with an imported animation: copies share the uploaded frames, all run in step.
     std::map<const project::ModelMesh*, std::deque<fuhgl::render::Mesh>> animatedMeshes;
-    struct AnimatedProp { std::size_t visual; std::deque<fuhgl::render::Mesh>* frames; float seconds; };
+    struct AnimatedProp { std::size_t visual; std::deque<fuhgl::render::Mesh>* frames; float seconds; const project::PlacedPeriodProp* prop; };
     std::vector<AnimatedProp> animatedProps;
     double animationTime = 0.0;
     // Every drawn mesh of a placement, so rules can hide and show it ("hide"/"show").
@@ -381,7 +382,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             auto& frames = animatedMeshes[prop.animated.get()];
             if (frames.empty()) for (const auto& frame : prop.animated->frames) { frames.emplace_back(); frames.back().setMeshData(frame); }
             mesh = &frames[0];
-            animatedProps.push_back({visuals.size(), &frames, prop.animated->seconds});
+            animatedProps.push_back({visuals.size(), &frames, prop.animated->seconds, &prop});
         } else {
             periodMeshes.emplace_back();
             mesh = &periodMeshes.back();
@@ -658,6 +659,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         look.stride = model.stride;
         look.lamp = model.lamp;
         look.sockets = model.sockets;
+        look.marks = model.marks;
         std::copy(std::begin(model.fit), std::end(model.fit), look.fit);
         look.foot = runtime::footprint(model);
         std::vector<fuhglgraphics::procedural::DetailRule> rules;
@@ -771,6 +773,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (model.roof >= 0) surfaces.applyRoof(entry, model.roof); else surfaces.applyFacade(entry, model.facade);
     };
     std::vector<NpcLook> npcLooks;
+    runtime::ModelMarks modelMarks;          // effects and sounds at moments of a clip
+    runtime::AnchoredEffects anchoredEffects; // effects of rules and quests at things that move
     // Defeated figures: the death frames play once, the body lies a while, then the node is reused.
     struct Corpse { scene::Node* node; scene::MeshEntry* entry; ModelLook* model; float time, play, stay; Vec3 from{}, to{}; fuhgl::math::Quat turn{}; runtime::Leave leave; std::vector<runtime::Wear> wears{}; WornLook worn{}; };
     std::vector<Corpse> corpses;
@@ -895,6 +899,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 const auto index = hold ? look.shownFrame : std::size_t((phase - std::floor(phase)) * float(count)) % count;
                 look.shownPose = shownModel;
                 look.shownFrame = index;
+                if (!shown.marks.empty() && !agent.removed) modelMarks.show(agent.placement, {&shown.marks, &shown.sockets, count}, {npcNodes[i]->translation, agent.yaw, {1.f, 1.f, 1.f}, index});
                 auto& frame = shown.frames[index];
                 if (!look.wears.empty() || !look.worn.pieces.empty()) {
                     const bool there = !agent.removed && look.firstVisual < look.endVisual && !visuals[look.firstVisual].removed;
@@ -1018,6 +1023,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     }
     if (run.useImportedEffectCache && effects.recipeCount())
         std::cout << "VFX: loaded " << effects.recipeCount() << " recipes from existing import cache\n";
+    std::optional<Vec3> viewedFrom; ///< the camera of the last picture, for the effect budget
+    const auto effectBudget = [&] {
+        return runtime::effectBudget({runtime::EffectParticleRenderer::computed(), high != nullptr, high ? high->savings() : standardLook.savings(),
+                                      int(std::lround(runtime::shareOf(graphics, "effects") * 100.f)), runtime::isOn(graphics, "particles"), hud::comfort().flashes}, viewedFrom);
+    };
     const auto startPreviews = [&] {
         for (const auto& preview : previews) {
             runtime::EffectHandle handle;
@@ -1033,7 +1043,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         // borrow its idle systems again. Do not advance gameplay twice.
         for (int tick = 0; tick < 60; ++tick)
             if (!effects.advance(1.0/60)) return 1;
-        effects.clear();
+        effects.clear(), modelMarks.clear(), anchoredEffects.clear();
         if (!startPreviews()) return 1;
     }
 
@@ -1520,7 +1530,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     (key == fuhgl::Key::Enter && answerQuest(runtime::questAnswer(*offer, 0)))) return;
             }
             if (journalOpen && key == fuhgl::Key::Escape) { journalOpen = false; return; }
-            if (key == fuhgl::Key::J && !run.quests.runtime().journal().empty()) { journalOpen = !journalOpen; return; }
+            if (key == fuhgl::Key::J && !nativeModules.hud() && !run.quests.runtime().journal().empty()) { journalOpen = !journalOpen; return; }
         }
         camera.onKey(key, action);
         if (action == fuhgl::Action::Press && nativeModules.active() && int(key) >= int(fuhgl::Key::A) && int(key) <= int(fuhgl::Key::Z)) {
@@ -1644,7 +1654,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             std::cout << "Level switch: " << requests.levelLoad->level
                       << (requests.levelLoad->at.empty() ? "" : " at " + requests.levelLoad->at) << '\n';
             run.next = requests.levelLoad;
-            effects.clear();
+            effects.clear(), modelMarks.clear(), anchoredEffects.clear();
             logic.rememberLevel(level.id); // keepLevels: the level goes on from here on the next visit
             if (!once) { restart = true; window.setShouldClose(true); }
         }
@@ -1668,7 +1678,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (effect.stop) { effects.stopByAsset(effect.assetId); continue; }
             const auto at = place(effect.anchor).value_or(character.feet);
             runtime::EffectHandle handle;
-            effects.start(effect.assetId, {float(at.x), float(at.y), float(at.z)}, handle, ignored);
+            if (effects.start(effect.assetId, {float(at.x), float(at.y), float(at.z)}, handle, ignored)) anchoredEffects.add(handle, effect.anchor);
         }
     };
     systems.add({"character", entity::Phase::Fixed, 0, {entity::ComponentAccess::write<Motion>(), entity::ComponentAccess::read<entity::SceneBinding>()}},
@@ -1715,7 +1725,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             animationTime += step.seconds;
             for (const auto& prop : animatedProps) {
                 auto& visual = visuals[prop.visual];
-                visual.mesh = &(*prop.frames)[project::animationFrame(prop.frames->size(), prop.seconds, animationTime)];
+                const auto frame = project::animationFrame(prop.frames->size(), prop.seconds, animationTime);
+                visual.mesh = &(*prop.frames)[frame];
+                if (const auto& mesh = *prop.prop->animated; !mesh.marks.empty() && visual.entry->mesh)
+                    modelMarks.show(visual.placement, {&mesh.marks, &mesh.sockets, mesh.frames.size()}, runtime::poseOf(prop.prop->model, frame));
                 if (visual.entry->mesh) visual.entry->mesh = visual.mesh; // null = hidden by a rule
             }
             for (const auto& event : events)
@@ -1769,7 +1782,17 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             const entity::LocalPose pose{character.feet, node->rotation, node->scale};
             if (!bindings.applyPose(player, pose, pose, 1.f)) failed = true;
             jumpPressed = false;
-            if (!run.next) effects.advance(step.seconds);
+            if (!run.next) {
+                modelMarks.finish(registry, runtime::isOn(graphics, "particles") ? &effects : nullptr, effectParticles.maxSystems - std::min<std::size_t>(effectParticles.maxSystems, 4));
+                anchoredEffects.update(effects, [&](const std::string& id, Vec3& at) {
+                    const auto found = anchors.find(id);
+                    if (found == anchors.end()) return false;
+                    at = found->second + objects.placementOffset(id);
+                    return true;
+                });
+                effectParticles.setBudget(effectBudget());
+                effects.advance(step.seconds);
+            }
         });
     // TD-02: NPCs a native module asked for. The settings of a prefab come from
     // materializing it once, on its own, outside the running level.
@@ -2072,7 +2095,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             }
             auto* entry = found->second.entry;
             auto* model = found->second.model;
-            auto& frame = model->frames[std::min(prop.frame, model->frames.size() - 1)];
+            const auto shownFrame = std::min(prop.frame, model->frames.size() - 1);
+            auto& frame = model->frames[shownFrame];
+            if (!model->marks.empty()) modelMarks.show(prop.at, {&model->marks, &model->sockets, model->frames.size()}, {found->second.node->translation, anchorTurns[runtime::propPlace(prop.at)], {1.f, 1.f, 1.f}, shownFrame});
             entry->mesh = const_cast<fuhgl::render::Mesh*>(&frame.level(0));
             entry->lod = &frame;
         });
@@ -2262,6 +2287,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         heroLook.entry->mesh = const_cast<fuhgl::render::Mesh*>(&frame.level(0));
         heroLook.entry->lod = nullptr; // always in full detail: the camera follows him, and coarse levels blur face and clothes
         heroLook.node->translation = visual.position;
+        if (!model->marks.empty()) modelMarks.show("hero", {&model->marks, &model->sockets, model->frames.size()}, {visual.position, visual.yaw, {1.f, 1.f, 1.f}, shownFrame});
         // A blow throws him back a little and flashes red.
         heroLook.node->rotation = fromAxisAngle(visual.yaw, {0.f, 1.f, 0.f}) * fromAxisAngle(0.22f * hero->flinch, {1.f, 0.f, 0.f});
         heroLook.entry->emissive = Vec3{0.55f, 0.04f, 0.02f} * hero->flinch;
@@ -2376,13 +2402,36 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             const float c = std::cos(yaw), s = std::sin(yaw);
             return at + Vec3{c * o.x + s * o.z, o.y, c * o.z - s * o.x};
         };
+        // Where a figure holds something: an NPC by name, or the hero.
+        const auto atFigure = [&](const runtime::LastingEffect& wish, Vec3& at) {
+            if (wish.at == "hero" && heroLook.node && models.count(heroLook.model)) {
+                const auto* hero = heroOf();
+                runtime::ModelVisual visual;
+                if (!hero || !runtime::heroVisual(*hero, visual)) return false;
+                const auto found = models.find(visual.model);
+                if (found == models.end()) return false;
+                at = runtime::socketPoint(found->second.sockets, wish.socket, {visual.position, visual.yaw, {1.f, 1.f, 1.f}, runtime::visualFrame(visual, found->second.frames.size(), found->second.stride)}, wish.offset);
+                return true;
+            }
+            for (std::size_t i = 0; i < npcLooks.size() && i < npcs.count(); ++i) if (const auto& agent = npcs.agent(i); !agent.removed && agent.placement == wish.at && npcLooks[i].shownPose) {
+                at = runtime::socketPoint(npcLooks[i].shownPose->sockets, wish.socket, {agent.feet, agent.yaw, {1.f, 1.f, 1.f}, npcLooks[i].shownFrame}, wish.offset);
+                return true;
+            }
+            return false;
+        };
+        const auto wishPlace = [&](const runtime::LastingEffect& wish, Vec3& place) {
+            if (!wish.socket.empty()) return atFigure(wish, place);
+            Vec3 at;
+            float yaw = 0.f;
+            if (!locateTurned(wish.at, at, yaw)) return false;
+            place = offsetAt(at, yaw, wish.offset);
+            return true;
+        };
         // Effects that last: chimneys, portals. They keep their place while the renderer has one, and follow their entity.
         for (auto shown = lasting.begin(); shown != lasting.end();) {
             const auto* wish = registry.get<runtime::LastingEffect>(shown->first);
-            Vec3 at;
-            float yaw = 0.f;
-            const bool keep = wish && runtime::isOn(graphics, "particles") && locateTurned(wish->at, at, yaw);
-            const Vec3 place = keep ? offsetAt(at, yaw, wish->offset) : at;
+            Vec3 place;
+            const bool keep = wish && runtime::isOn(graphics, "particles") && wishPlace(*wish, place);
             if (keep && effects.move(shown->second, {place.x, place.y, place.z})) { ++shown; continue; }
             if (!keep) effects.stop(shown->second);
             else if (wish->once) { ++shown; continue; } // played, stays listed so that it does not start again
@@ -2390,10 +2439,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         registry.each<runtime::LastingEffect>([&](entity::Entity entity, runtime::LastingEffect& wish) {
             if (std::any_of(lasting.begin(), lasting.end(), [&](const auto& shown) { return shown.first == entity; })) return;
-            Vec3 at;
-            float yaw = 0.f;
-            if (!effects.has(wish.effect) || !runtime::isOn(graphics, "particles") || effects.activeCount() + 8 > effectParticles.maxSystems || !locateTurned(wish.at, at, yaw)) return;
-            const Vec3 place = offsetAt(at, yaw, wish.offset);
+            Vec3 place;
+            if (!effects.has(wish.effect) || !runtime::isOn(graphics, "particles") || effects.activeCount() + 8 > effectParticles.maxSystems || !wishPlace(wish, place)) return;
             runtime::EffectHandle handle;
             if (effects.start(wish.effect, {place.x, place.y, place.z}, handle, error)) lasting.emplace_back(entity, handle);
         });
@@ -2660,7 +2707,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     run.next = runtime::LevelLoadRequest{travel->level, travel->at, travel->near};
                     run.view.reset();
                     if (const auto* hero = heroOf(); hero && travel->near && strategic()) run.view = GameRun::View{strategy, chase, hero->feet};
-                    effects.clear();
+                    effects.clear(), modelMarks.clear(), anchoredEffects.clear();
                     logic.rememberLevel(level.id);
                     if (travel->fresh) run.state->refresh(*run.game);
                     if (!once) { restart = true; window.setShouldClose(true); }
@@ -3136,7 +3183,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             host::appendTownLamps(std::move(lamps), strategic() ? strategy.focus() : playerNode.translation, day, double(ticks) / 60.0, renderer.lights(),
                                    high ? std::size_t(high->lamps()) : host::standardLamps(oldGraphics)); // the standard renderer runs through all of them for every pixel
         }
-        runtime::appendEffectLights(effects, renderer.lights());
+        viewedFrom = shown.eye();
+        runtime::appendEffectLights(effects, renderer.lights(), effectBudget());
         const Vec3 cloudLight = isDungeon ? Vec3{0.30f, 0.26f, 0.22f} : Vec3{0.10f, 0.12f, 0.18f} + Vec3{0.95f, 0.88f, 0.76f} * light.daylight;
         const Vec3 cloudAmbient = isDungeon ? Vec3{0.16f, 0.15f, 0.15f} : Vec3{0.19f, 0.21f, 0.28f} + Vec3{0.20f, 0.23f, 0.27f} * light.daylight;
         const float exposed = high ? 0.10f + 0.70f * light.daylight : 1.f; // "high" is exposed for the night
@@ -3311,6 +3359,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     if (once && !previews.empty())
         std::cout << "VFX decals: " << effectParticles.decalDraws(effects).size() << " bound boxes\n";
     if (once && effects.recipeCount() > 0 && nativeModules.active()) std::cout << "Impact effects: " << impactEffects << ", failed systems: " << effectParticles.failedCount() << '\n';
+    if (once && modelMarks.played() > 0) std::cout << "Animation marks: " << modelMarks.played() << " effects\n";
     if (run.replayEffectPreview)
         std::cout << "VFX pool: " << effectParticles.allocatedCount() << " allocated, "
                   << effectParticles.createdCount() << " created, " << effectParticles.reusedCount()

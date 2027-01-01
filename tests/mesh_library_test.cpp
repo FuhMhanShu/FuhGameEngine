@@ -190,6 +190,12 @@ int main(int argc, char** argv) {
         check(near(at(half, 5, 1), 1, 0.01) && near(at(half, 5, 2), -1, 0.01) && near(at(half, 5, 4), -1, 0.01), "bones move positions and normals");
         check(near(at(attack.frames.back(), 5, 1), at(attack.frames[1], 5, 1), 0.01), "a cycle does not repeat its first pose");
         check(near(at(death.frames.back(), 5, 1), 0, 0.01) && near(at(death.frames.back(), 5, 2), -2, 0.01), "a fall ends in its last pose");
+        // Its nodes are places for effects, one position per frame, in the space of the mesh.
+        check(!walk.sockets.empty() && walk.sockets.size() == attack.sockets.size(), "named nodes are sockets");
+        for (const auto& socket : attack.sockets) {
+            check(socket.frames.size() == attack.frames.size() && !socket.name.empty(), "a place per frame");
+            for (const auto& place : socket.frames) check(std::isfinite(place.at[0]) && std::abs(place.at[1]) < 10.f && std::abs(place.at[2]) < 10.f, "a place at the figure");
+        }
         check(walk.frames[0].indices == walk.frames[5].indices && fg::project::animationFrame(12, 1.f, 1.5) == 6, "one topology");
     }
 

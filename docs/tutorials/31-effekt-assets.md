@@ -390,6 +390,14 @@ eine kompatible Bild-ID und klicke **+ Decal**. Die neue Schicht umfasst
 die volle Rezeptdauer bei Größe 1. Die Anlage ist ein Undo-Schritt;
 Rezept erst mit **Effekt speichern** auf die Platte schreiben.
 Per MCP entspricht dies `effect_add_layer` mit `{"id":"mark","kind":"decal","asset":"spark"}`.
+
+Die Originalbilder des Editor-Smokes zeigen den neuen Entwurf mit `new-mark` und
+die gespeicherte Bild-ID `mark-blue` nach erneutem Öffnen.
+
+![Neue Decal-Schicht mit gewählter Bild-ID](../images/tutorial/vfx-decal-create-draft.png)
+
+![Neu geöffnete Decal-Schicht mit gespeicherter Bild-ID](../images/tutorial/vfx-decal-create-reopened.png)
+
 Öffne eine bestehende Decal-Schicht unter **Effekte**, wähle **Asset wählen**,
 markiere die gewünschte registrierte Bild-ID und klicke **Asset übernehmen**.
 **Ohne Asset** ist hier deaktiviert: Eine Decal-Schicht braucht eine Textur.

@@ -345,7 +345,7 @@ bool decodeQuestGraph(const std::string& text, QuestGraph& output, std::string& 
     for (const auto& [name, value] : root.obj) {
         (void)value;
         if (name != "formatVersion" && name != "id" && name != "revision" && name != "nodes" &&
-            name != "edges" && name != "parameters" && name != "locals" && name != "triggers" && name != "events")
+            name != "edges" && name != "parameters" && name != "locals" && name != "triggers" && name != "events" && name != "layout")
             return fail(error, "Unknown quest field: " + name);
     }
     const auto& version = root.at("formatVersion");
@@ -424,6 +424,15 @@ bool decodeQuestGraph(const std::string& text, QuestGraph& output, std::string& 
         if (!root.at("triggers").isArray()) return fail(error, "Quest triggers must be an array");
         candidate.triggers = root.at("triggers").arr;
     }
+    if (const auto* places = root.find("layout")) {
+        if (!places->isObject() || places->size() > QuestGraph::maxNodes) return fail(error, "Quest layout must be a bounded object");
+        for (const auto& [id, at] : places->obj) {
+            if (!at.isArray() || at.size() != 2 || !at.arr[0].isNumber() || !at.arr[1].isNumber() ||
+                !(std::abs(at.arr[0].number) <= 1e5) || !(std::abs(at.arr[1].number) <= 1e5)) return fail(error, "Invalid quest layout: " + id);
+            const bool known = std::any_of(candidate.nodes.begin(), candidate.nodes.end(), [&key = id](const auto& node) { return node.id == key; });
+            if (known) candidate.layout[id] = {at.arr[0].number, at.arr[1].number}; // places of removed nodes go with them
+        }
+    }
     if (root.contains("events") && !quest::parseEvents(root.at("events"), candidate.events, error)) return false;
     if (!validateQuestGraph(candidate, error)) return false;
     output = std::move(candidate);
@@ -473,6 +482,15 @@ bool encodeQuestGraph(const QuestGraph& graph, std::string& output, std::string&
     if (!graph.locals.empty()) value.obj["locals"] = declarationsJson(graph.locals);
     if (!graph.triggers.empty()) { value.obj["triggers"] = arrayValue(); value.obj["triggers"].arr = graph.triggers; }
     if (!graph.events.empty()) value.obj["events"] = quest::eventsJson(graph.events);
+    if (!graph.layout.empty()) {
+        auto places = objectValue();
+        for (const auto& [id, at] : graph.layout) {
+            auto place = arrayValue();
+            place.arr = {numberValue(at.first), numberValue(at.second)};
+            places.obj[id] = std::move(place);
+        }
+        value.obj["layout"] = std::move(places);
+    }
     auto text = fuhglgraphics::io::writeJson(value) + "\n";
     if (text.size() > QuestGraph::maxDocumentBytes) return fail(error, "Quest document exceeds byte limit");
     output = std::move(text);

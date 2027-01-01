@@ -187,12 +187,28 @@ inline bool predicate(const Json& metadata,const ArgumentTexts& values,const std
 enum class Edit { Replace, And, Or, Not, Append, Remove };
 /// Wrap/append/remove only where arity remains valid. No subtree is dropped
 /// implicitly except the explicit Replace/Remove operations.
-inline bool edit(const Json& graph,const std::string& guardId,const Path& path,
-                 Edit operation,const Json& replacement,Json& args,std::string& error) {
-    const auto* original=editor_quest::find(graph.at("nodes"),guardId);
-    if (!original || original->at("kind").str!="guard") {error="Guard fehlt";return false;}
-    auto guard=*original;
-    auto& document=guard.obj.at("condition"); auto& root=document.obj.at("root");
+/// The condition document behind a form path such as "condition",
+/// "config.options.1.condition" or "quest.triggers.0.condition"; null: none.
+inline Json* document(Json& graph,const std::string& nodeId,const std::string& field) {
+    Json* here=nullptr; auto path=field;
+    if (path.compare(0,6,"quest.")==0) {here=&graph; path.erase(0,6);}
+    else for (auto& node:graph.obj["nodes"].arr) if (node.at("id").str==nodeId) here=&node;
+    while (here && !path.empty()) {
+        const auto dot=std::min(path.find('.'),path.size()); const auto part=path.substr(0,dot);
+        path.erase(0,std::min(dot+1,path.size()));
+        if (here->isArray()) {
+            const auto index=std::size_t(std::strtoul(part.c_str(),nullptr,10));
+            here=index<here->arr.size()?&here->arr[index]:nullptr;
+        } else here=here->contains(part)?&here->obj[part]:nullptr;
+    }
+    return here && here->at("root").isObject()?here:nullptr;
+}
+inline bool edit(const Json& source,const std::string& guardId,const Path& path,
+                 Edit operation,const Json& replacement,Json& args,std::string& error,const std::string& field="condition") {
+    auto graph=source;
+    auto* found=document(graph,guardId,field);
+    if (!found) {error="Bedingung fehlt";return false;}
+    auto& document=*found; auto& root=document.obj.at("root");
     auto* selected=at(root,path);
     if (!selected) {error="Bedingung fehlt";return false;}
     const auto kind=selected->at("kind").str;
@@ -220,7 +236,8 @@ inline bool edit(const Json& graph,const std::string& guardId,const Path& path,
     }
     fuhgame::project::ConditionDocument validated;
     if (!fuhgame::project::decodeConditionStructure(document,validated,error)) return false;
-    args=editor_quest::batch({editor_quest::operation("node_replace","node",guard)});
+    args=editor_quest::batch({field.compare(0,6,"quest.")==0?editor_quest::operation("set_triggers","values",graph.at("triggers")):
+        editor_quest::operation("node_replace","node",*editor_quest::find(graph.at("nodes"),guardId))});
     return true;
 }
 } // namespace editor_condition

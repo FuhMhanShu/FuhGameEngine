@@ -35,10 +35,11 @@ LeavePose leavePose(Leave::Way way, float share) noexcept;
 /// `offset` turns with the placement and may change any time; the particles already there stay behind, so a moving one draws a trail.
 /// Starts again when its time is over, unless `once`. Nothing appears while particles are switched off.
 struct LastingEffect {
-    std::string at;     ///< placement
+    std::string at;     ///< placement; with a `socket` the name of a spawned NPC or "hero"
     std::string effect; ///< manifest ID
     fuhgl::math::Vec3 offset{};
     bool once = false;
+    std::string socket{}; ///< body part of that figure (`ModelSocket::name`), e.g. a torch in a hand; gone with the figure
 };
 
 } // namespace fuhgame::runtime

@@ -1,0 +1,7 @@
+{
+  "formatVersion": 1,
+  "variables": [{ "id": "bill", "initial": 0, "min": 0, "max": 1000 }],
+  "timers": [],
+  "items": [],
+  "rules": []
+}

@@ -1,0 +1,269 @@
+{
+  "formatVersion": 1,
+  "id": "watering",
+  "revision": 1,
+  "parameters": [
+    {
+      "id": "bed",
+      "type": "string"
+    }
+  ],
+  "locals": [],
+  "triggers": [
+    {
+      "id": "dry",
+      "event": {
+        "id": "native.greenhouse.dry",
+        "version": 1
+      },
+      "bindings": {
+        "bed": {
+          "event": "bed"
+        }
+      },
+      "once": false,
+      "maxActive": 4
+    }
+  ],
+  "nodes": [
+    {
+      "id": "start",
+      "kind": "start"
+    },
+    {
+      "id": "source",
+      "kind": "choice",
+      "config": {
+        "strategy": "native.greenhouse.thrifty",
+        "options": [
+          {
+            "id": "pump",
+            "condition": {
+              "formatVersion": 1,
+              "root": {
+                "kind": "compare",
+                "type": "integer",
+                "operator": "ge",
+                "left": {
+                  "fact": {
+                    "namespace": "native.greenhouse",
+                    "query": "litres",
+                    "scope": {
+                      "kind": "game",
+                      "id": "",
+                      "level": "",
+                      "placement": "",
+                      "owner": ""
+                    },
+                    "subject": "tank"
+                  }
+                },
+                "right": {
+                  "literal": 20
+                }
+              }
+            }
+          },
+          {
+            "id": "wait"
+          }
+        ]
+      }
+    },
+    {
+      "id": "water",
+      "kind": "action",
+      "action": {
+        "id": "native.greenhouse.water",
+        "version": 1,
+        "arguments": {
+          "litres": 20
+        }
+      },
+      "bindings": {
+        "bed": {
+          "parameter": "bed"
+        }
+      }
+    },
+    {
+      "id": "bill",
+      "kind": "schedule",
+      "config": {
+        "name": "bill",
+        "seconds": 2,
+        "action": {
+          "id": "engine.legacy.variable.add",
+          "version": 1,
+          "arguments": {
+            "scope": "game",
+            "level": "",
+            "id": "bill",
+            "value": 3
+          }
+        }
+      }
+    },
+    {
+      "id": "rain",
+      "kind": "wait-event",
+      "config": {
+        "event": {
+          "id": "native.greenhouse.rain",
+          "version": 1
+        },
+        "timeoutTicks": 600
+      }
+    },
+    {
+      "id": "grown",
+      "kind": "objective",
+      "extension": {
+        "id": "native.greenhouse.moist",
+        "version": 1
+      }
+    },
+    {
+      "id": "done",
+      "kind": "complete"
+    },
+    {
+      "id": "dried",
+      "kind": "fail"
+    }
+  ],
+  "edges": [
+    {
+      "id": "start-next",
+      "from": {
+        "node": "start",
+        "port": "next"
+      },
+      "to": {
+        "node": "source",
+        "port": "in"
+      }
+    },
+    {
+      "id": "source-pump",
+      "from": {
+        "node": "source",
+        "port": "pump"
+      },
+      "to": {
+        "node": "water",
+        "port": "in"
+      }
+    },
+    {
+      "id": "source-wait",
+      "from": {
+        "node": "source",
+        "port": "wait"
+      },
+      "to": {
+        "node": "rain",
+        "port": "in"
+      }
+    },
+    {
+      "id": "rain-event",
+      "from": {
+        "node": "rain",
+        "port": "event"
+      },
+      "to": {
+        "node": "grown",
+        "port": "in"
+      }
+    },
+    {
+      "id": "rain-timeout",
+      "from": {
+        "node": "rain",
+        "port": "timeout"
+      },
+      "to": {
+        "node": "dried",
+        "port": "in"
+      }
+    },
+    {
+      "id": "water-applied",
+      "from": {
+        "node": "water",
+        "port": "applied"
+      },
+      "to": {
+        "node": "bill",
+        "port": "in"
+      }
+    },
+    {
+      "id": "water-rejected",
+      "from": {
+        "node": "water",
+        "port": "rejected"
+      },
+      "to": {
+        "node": "rain",
+        "port": "in"
+      }
+    },
+    {
+      "id": "water-error",
+      "from": {
+        "node": "water",
+        "port": "error"
+      },
+      "to": {
+        "node": "dried",
+        "port": "in"
+      }
+    },
+    {
+      "id": "bill-next",
+      "from": {
+        "node": "bill",
+        "port": "next"
+      },
+      "to": {
+        "node": "grown",
+        "port": "in"
+      }
+    },
+    {
+      "id": "bill-error",
+      "from": {
+        "node": "bill",
+        "port": "error"
+      },
+      "to": {
+        "node": "dried",
+        "port": "in"
+      }
+    },
+    {
+      "id": "grown-success",
+      "from": {
+        "node": "grown",
+        "port": "success"
+      },
+      "to": {
+        "node": "done",
+        "port": "in"
+      }
+    },
+    {
+      "id": "grown-failure",
+      "from": {
+        "node": "grown",
+        "port": "failure"
+      },
+      "to": {
+        "node": "dried",
+        "port": "in"
+      }
+    }
+  ]
+}

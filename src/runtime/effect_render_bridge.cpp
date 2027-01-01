@@ -112,7 +112,7 @@ int effectBurstCount(const EffectLayerView& view) noexcept {
     return total;
 }
 
-bool effectPointLight(const EffectLayerView& view, fuhgl::render::Light& output) noexcept {
+bool effectPointLight(const EffectLayerView& view, fuhgl::render::Light& output, bool steady) noexcept {
     if (!view.layer || view.layer->kind != project::EffectLayerKind::Light) return false;
     const auto& layer = *view.layer;
     fuhgl::render::Light light;
@@ -121,8 +121,21 @@ bool effectPointLight(const EffectLayerView& view, fuhgl::render::Light& output)
     light.color = {float(layer.color[0]), float(layer.color[1]), float(layer.color[2])};
     // Modulate the authored strength by the current normalized layer time.
     // Preview and Player both use this bridge; a zero factor emits no light.
-    light.intensity = float(layer.intensity * layer.color[3] *
-                            project::sampleIntensityCurve(layer, view.elapsed));
+    double share = project::sampleIntensityCurve(layer, view.elapsed);
+    if (steady) {
+        constexpr double shortest = 0.5, fade = 0.5;
+        const double length = layer.end - layer.start;
+        if (length < shortest) return false;
+        constexpr int samples = 32;
+        share = 0.0;
+        for (int i = 0; i < samples; ++i) share += project::sampleIntensityCurve(layer, layer.start + length * (i + 0.5) / samples) / samples;
+        // Soft ends, except where a loop joins its own beginning.
+        const double soft = std::min(fade, length * 0.5);
+        if (layer.start > 0.0 || !view.looping) share *= std::clamp((view.elapsed - layer.start) / soft, 0.0, 1.0);
+        if (!view.looping || layer.end < view.duration) share *= std::clamp((layer.end - view.elapsed) / soft, 0.0, 1.0);
+        if (share <= 0.0) return false;
+    }
+    light.intensity = float(layer.intensity * layer.color[3] * share);
     light.range = float(std::clamp(4.0 * layer.size, 0.01, 100.0));
     output = light;
     return true;
@@ -189,14 +202,31 @@ std::vector<EffectDecalBox> gatherEffectDecals(const EffectPool& pool) {
     return boxes;
 }
 
-std::size_t appendEffectLights(const EffectPool& pool, std::vector<fuhgl::render::Light>& lights, std::size_t budget) {
+std::size_t appendEffectLights(const EffectPool& pool, std::vector<fuhgl::render::Light>& lights, std::size_t budget, bool steady) {
     budget = std::min(budget, static_cast<std::size_t>(fuhgl::render::kMaxLights));
     const auto previousCount = lights.size();
     pool.forEachActiveLayer([&](const EffectLayerView& view) {
         if (lights.size() >= budget) return;
         fuhgl::render::Light light;
-        if (effectPointLight(view, light)) lights.push_back(light);
+        if (effectPointLight(view, light, steady)) lights.push_back(light);
     });
     return lights.size() - previousCount;
+}
+
+std::size_t appendEffectLights(const EffectPool& pool, std::vector<fuhgl::render::Light>& lights, const EffectBudget& budget) {
+    const auto before = lights.size();
+    std::vector<fuhgl::render::Light> all;
+    pool.forEachActiveLayer([&](const EffectLayerView& view) {
+        fuhgl::render::Light light;
+        if (effectPointLight(view, light, budget.steadyLight)) all.push_back(light);
+    });
+    const std::size_t room = lights.size() < std::size_t(fuhgl::render::kMaxLights) ? std::size_t(fuhgl::render::kMaxLights) - lights.size() : 0;
+    const std::size_t count = std::min({all.size(), budget.lights, room});
+    if (budget.eye && count < all.size()) std::stable_sort(all.begin(), all.end(), [&](const auto& a, const auto& b) {
+        const auto far = [&](const auto& light) { const auto way = light.position - *budget.eye; return way.x * way.x + way.y * way.y + way.z * way.z; };
+        return far(a) < far(b);
+    });
+    lights.insert(lights.end(), all.begin(), all.begin() + std::ptrdiff_t(count));
+    return lights.size() - before;
 }
 } // namespace fuhgame::runtime

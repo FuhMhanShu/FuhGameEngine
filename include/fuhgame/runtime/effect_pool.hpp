@@ -43,6 +43,8 @@ struct EffectLayerView {
     std::shared_ptr<const project::ImportedEffectAsset> meshAssetLease{};
     /// Particle, ribbon and decal adapters may retain the immutable, validated texture snapshot.
     std::shared_ptr<const project::ImportedEffectAsset> spriteAssetLease{};
+    double duration = 0.0; ///< Length of a cycle.
+    bool looping = false;
 };
 
 enum class EffectTransition { Start, Stop };
