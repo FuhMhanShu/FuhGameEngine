@@ -7,7 +7,7 @@ include(CMakePackageConfigHelpers)
 set(FUHGAME_FUHGLGRAPHICS_DIR "" CACHE PATH "Optional local FuhGlGraphics checkout")
 set(FUHGAME_FUHGLGRAPHICS_GIT_TAG 7dfe69e4031e9634358bc7e568c9505d6d7f49e4 CACHE STRING
     "FuhGlGraphics revision used when fetching sources")
-set(FUHGLGRAPHICS_FUHGLCORE_GIT_TAG 285895f2e1af53fc21f2dcdc4192152cd30476ec CACHE STRING
+set(FUHGLGRAPHICS_FUHGLCORE_GIT_TAG c4995a67a71943d752fe73306994aaed6a815139 CACHE STRING
     "FuhGLCore revision used by the FuhGlGraphics fetch fallback")
 
 if(NOT FUHGAME_FUHGLGRAPHICS_DIR AND NOT TARGET FuhGlGraphics::fuhglgraphics)
@@ -423,6 +423,10 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         add_executable(land_grid_test tests/land_grid_test.cpp)
         target_link_libraries(land_grid_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME runtime_land_grid COMMAND land_grid_test)
+        add_executable(player_mouse_look_test tests/player_mouse_look_test.cpp)
+        target_compile_features(player_mouse_look_test PRIVATE cxx_std_17)
+        add_test(NAME player_mouse_look COMMAND player_mouse_look_test)
+        set_tests_properties(player_mouse_look PROPERTIES LABELS unit)
         add_executable(follow_camera_test tests/follow_camera_test.cpp)
         target_link_libraries(follow_camera_test PRIVATE FuhGameEngine::fuhgameengine)
         add_test(NAME runtime_follow_camera COMMAND follow_camera_test)

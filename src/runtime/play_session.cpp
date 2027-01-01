@@ -743,7 +743,8 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
     physics::CharacterState character{state.playerNode->translation, motion->verticalVelocity, motion->grounded};
     // A finished game (won or lost) ignores the player's input; the world keeps moving.
     const bool playing = state.logic.outcome() == GameOutcome::Playing;
-    if (!state.objects.tickPlayer(state.collision, controller_, character, playing ? input.move : fuhgl::math::Vec2{0.f, 0.f},
+    const auto movementController = controller_.forSprint(playing && input.sprint);
+    if (!state.objects.tickPlayer(state.collision, movementController, character, playing ? input.move : fuhgl::math::Vec2{0.f, 0.f},
                                   playing && input.jump, static_cast<float>(seconds), state.ticks + 1))
         return fail(error, "Character/body step failed (including blocked platform carry)");
     auto events = state.objects.logicZoneEvents();

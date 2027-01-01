@@ -1,4 +1,12 @@
 # Anforderungen und Nachweise
+### FPS-01C: Sprint
+
+`physics_character_controller` prüft die neutralen/erhöhten Laufgeschwindigkeiten, normierte Diagonalen, Freigabe und Kollision (Legacy und native Physik falls verfügbar). Die Desktop-Eingabe und `PlaySession` verwenden denselben ticklokalen Controller. Keine eigene Kollisionsmethode. [Konzept](concepts/character-sprint.md).
+
+### FPS-01D.1: Ducken-Kollision
+
+`physics_character_controller` prüft die verkleinerte Kapsel und Aufstehfreiheit (Legacy und gemeinsamer Runtime-Pfad mit nativer Physik falls verfügbar). Keine neue Physikmethode. [Konzept](concepts/character-crouch.md).
+
 
 Stand: 20.12.2026 (Zeilen M5/M6/M7/M8/M9/M10 ergänzt). Referenz des hardwaregeprüften M2-Bestands:
 `774028c323ab2765f4955c88a63b89f3a7160d88` (Main nach PR #17).
@@ -45,7 +53,7 @@ Anforderungen der jeweiligen Etappe seien erfüllt.
 | Direkte 3D-Objektbearbeitung (M3) | [Gizmos](concepts/editor-gizmos.md), `editor_gizmo`, `editor_camera`, EGL-Smoke (Picking, 4 Formate, Verschieben bei 3 Größen, Drehen, Skalieren, Vorschau, ein Command, Undo/Redo, Escape) | Native Desktop-/HiDPI-Abnahme, Mehrfachauswahl, vollständige Dekorationsverdeckung |
 | PHY-1–3, PHY-9, PHY-13 (Teil): native 3D-Physikwelt | [Physik-Konzept](concepts/physics-engine.md), `physics_world` (Kräfte, Drehung, Schlafen, Körper/Layers, Entfernen, Wiederholbarkeit, Heightfield, Mesh, Türen/Chunk-Reload und Terrain-Fallback), SDK-Consumer, EGL-Spielplatz mit echten Screenshots | vollständige Kontakt-Ereignisse, Sensor-/Rotations-CCD, Gelenke, Benchmark |
 | PHY-9 (Teil): translatorische CCD | [CCD-Konzept](concepts/physics-engine.md#p2--schnelle-körper-continuous-collision-detection-vierte-lieferung), `physics_world` (Konvexformen, Filter, dünne Wände, Heightfield, Mesh, kleine Kugel, Teleport), `physics_dynamic_bodies` (echte Runtime-Brücke), `editor_session` (Default/Opt-out), SDK-Consumer, EGL-Vergleich und Editor-Checkbox-Smoke | Sensor-/Rotations-CCD, Extremwerte und Benchmark mit 500 Körpern |
-| CAM-1 (Teil): Kamerawechsel | `physics_character_controller` (Modus-Wechsel, von oben ohne Wandsprung, Augenhöhe), Taste C in Player und Play-Sitzung; Start-Kamera pro Level (`editor_session` `cameraChecks`) | Überblenden ohne Sprung, weitere Gameplay-Kamera-Rigs |
+| CAM-1 (Teil): Kamerawechsel | `physics_character_controller` (Modus-Wechsel, von oben ohne Wandsprung, Augenhöhe, unabhängiger Ego-Nickwinkel ±85°), Taste C in Player und Play-Sitzung; Start-Kamera pro Level (`editor_session` `cameraChecks`) | Überblenden ohne Sprung, weitere Gameplay-Kamera-Rigs |
 | PHY-7/9 (Teil): freie Kugelgelenke (P3.8) | [Physik-Konzept](concepts/physics-engine.md#p38--freie-kugelgelenke), `physics_joints`, `project_level`, `editor_session`, SDK-Consumer, GUI/MCP/Player-Smoke mit echten Framebuffer-Bildern | Feder/Dämpfer, Bruchgrenzen |
 | PHY-7/9 (Teil): passive Federn/Dämpfer (P3.9) | [Physik-Konzept](concepts/physics-engine.md#p39--federn-und-dämpfer), `physics_joints`, `project_level`, `editor_session`, SDK-Consumer, GUI/MCP/Player-Smoke und reale Framebuffer-Bilder | Rotationsfedern nicht Teil von P3 |
 | PHY-7/9 (Teil): brechbare Verbindungen (P3.10) | [Physik-Konzept](concepts/physics-engine.md#p310--brechbare-verbindungen), `physics_joints`, `project_level`, `editor_session`, SDK-Consumer, GUI/MCP/Player-Smoke und reale Framebuffer-Bilder | Materialermüdung und Subtick-Bruch nicht Teil von P3 |
@@ -826,3 +834,8 @@ Patentrecherche oder kommerzielle Freigabe.
 - `npc_spawn_test`: 1500 Figuren kommen alle an; senkrechter und schräger Strahl treffen denselben Boden.
 - Offen: sparsame ferne Modelle, Überblenden zwischen Haltungen, Messung auf Pi 5 und echter Grafikkarte.
 - Schutzrechte: nicht prüfpflichtig. Routineoptimierung vorhandener Verfahren ohne neue Technik: seltener rechnen, Doppeltes vermeiden, Höhe direkt ablesen.
+
+### FPS-01B: relative Eingabe
+
+- FuhGLCore-Referenz: `c4995a67a71943d752fe73306994aaed6a815139` (PR #87; Core-CI samt X11/Xvfb-Integration erfolgreich).
+- Engine: `player_mouse_look` prüft die Capture-Policy und Freigabeübergänge; Paket-CI prüft die Verlinkung des neuen API. Manuelle Abnahme am physischen Desktop bleibt offen. [Konzept](concepts/relative-mouse-look.md).

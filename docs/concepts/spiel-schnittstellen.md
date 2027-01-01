@@ -1,4 +1,10 @@
 # Schnittstellen für Spiele
+## Bewegung pro festem Tick
+
+[Sprint](character-sprint.md): `PlayInput::sprint` wählt für diesen Tick die Laufgeschwindigkeit aus `CharacterSettings::sprintMultiplier`. Kein neuer Physikpfad; der Desktop-Player unterstützt Shift im Augenmodus.
+
+[Ducken-Grundlage](character-crouch.md): `forCrouch` und `canOccupyPlayer` wählen und prüfen die kleinere Kapsel. Taste, Kamera und Savegame folgen getrennt.
+
 
 FuhGameEngine bleibt allgemein. Ein Spiel liefert Regeln, Bilder, Modelle, Texte und Zahlen; die Engine kennt nur die Form.
 Diese Seite sagt, was wohin gehört, und zeigt, was es schon gibt.
@@ -46,6 +52,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `Siting::piece`, `Picked::pieces` | [Linien ziehen](../entwickler.md#frei-bauen): Stücke bis zur Maus, jedes geprüft | Mauern, Zäune, Straßen, Gleise |
 | `Strike::cameraKick`, `Blast::cameraKick`, `Hero::criticalCameraKick`, `Hero::hurtCameraKick` | Opt-in für kurze sichtbare Trefferreaktionen der Strategieansicht (0..1, Standard 0); abschaltbar in Lesen und Sehen. Unabhängig von Schaden und Kamerasteuerung. | Nahkampf, schwere Zauber |
 | `Strike::hitstopSeconds`, `Blast::hitstopSeconds`, `Hero::criticalHitstopSeconds` | Opt-in für rein visuelle Trefferpausen; maximal 75 ms, mindestens 250 ms Abstand pro Figur. Nur tatsächlicher Schaden, keine Verzögerung von Tod, Bewegung oder Abklingzeit; Komfortschalter unabhängig von Kamera. | Kampfgefühl |
+| `gameplay::ThirdPersonCamera::eyeDirection()` | Blickrichtung der Ego-Kamera als Einheitsvektor (sofort nach Mausbewegung); eigener Nickwinkel ±85°, unabhängig vom Orbit | Ego-Erkundung, Blick-Interaktion |
 | `StrategyView::follow` | [Kamera, die bei der Figur bleibt](../entwickler.md#kamera-die-folgt) und Häusern ausweicht | Action-Rollenspiel, Rennen |
 | `runtime::Hero` | Figur auf Klick steuern, mit `lantern` trägt sie Licht durch dunkle Dungeons | Held, Kurier, Roboter |
 | `Hero::criticalHits` | Optionale Chance und Schadensfaktor je normalem Nahkampfschlag; deterministische, speicherbare Saat; Standard aus. Ein kritischer Treffer wird mit größerer Schadenszahl und `!` angezeigt. | Nahkampf |
@@ -349,3 +356,7 @@ und registrierte Erweiterungen; bestehende Owner verwalten Zustand
 und Ressourcen. Keine konkreten neuen API-Symbole, MCP-Tools oder
 Dateiformate sind bereits verfügbar. Die verbindlichen Schnittstellen
 werden ab CIN-02 mit Tests und Tutorials dokumentiert.
+
+## Ego-Maussteuerung
+
+[Relative Maussteuerung](relative-mouse-look.md): der Player nutzt die Desktop-Maus-Fixierung der neuen Core-Version auf einen bewussten Klick hin. Keine Spielmodule oder Inhalte erforderlich; Menü/Strategie bleiben unverändert.
