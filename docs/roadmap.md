@@ -5,6 +5,10 @@ Die Anforderungs-IDs und Prioritäten in [requirements.md](requirements.md) blei
 Eine Etappe kann teilweise umgesetzt sein, ohne sämtliche Ziele erreicht zu haben.
 Die [Nachweisübersicht](traceability.md) trennt vorhandene Tests von geplanten Abnahmen.
 
+## FPS-Bausteine
+
+- M4/M8: [Blickabfrage](concepts/eye-aim.md) für native Module; Test für Verdeckung/Entfernung, Player-Integration. Eingabe, Feedback und Editor-Parität sind separate Schritte.
+
 ## Reihenfolge und Lieferkriterien
 
 | Etappe | Ergebnis | Abnahme |
