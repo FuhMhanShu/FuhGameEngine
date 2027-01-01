@@ -1473,6 +1473,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     // New capture is deliberate (a mouse click), never an automatic side effect
     // of entering a level or regaining focus. The Core owns the native grab.
     host::MouseLookState mouseLook;
+    bool pendingPrimary = false; ///< coalesce native presses until the next fixed tick
+    const auto wantsPointerCommands = [&] {
+        bool enabled = false;
+        registry.each<runtime::PointerCommands>([&](entity::Entity, runtime::PointerCommands& request) { enabled = enabled || request.enabled; });
+        return nativeModules.active() && enabled;
+    };
     const auto captureAllowed = [&] {
         const bool eyes = !strategic() && camera.mode() == gameplay::CameraMode::Eyes;
         const bool interactive = !once && !failed && !run.next && logic.outcome() == runtime::GameOutcome::Playing;
@@ -1490,6 +1496,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                            fuhgl::Key::LeftShift, fuhgl::Key::RightShift, fuhgl::Key::LeftControl, fuhgl::Key::RightControl})
                 camera.onKey(k, fuhgl::Action::Release);
             jumpPressed = interactPressed = false;
+            pendingPrimary = false;
             wheel = 0.f; turning = false; heldFor = -1.0;
         }
     };
@@ -1518,6 +1525,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     const auto pressButton = [&](fuhgl::MouseButton button, fuhgl::Action action) {
         synchronizePointer();
         if (window.pointerLocked()) {
+            if (host::allowsPrimaryPress(captureAllowed(), true, button == fuhgl::MouseButton::Left && action == fuhgl::Action::Press, wantsPointerCommands()))
+                pendingPrimary = true;
             camera.onMouseButton(button, action);
             return; // the hidden pointer never clicks a HUD widget
         }
@@ -2881,12 +2890,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         synchronizePointer();
         if (playAudio.game()) playAudio.game()->menu(menu.open() && menu.screen() == runtime::MenuScreen::Title);
         if (menu.open()) {
+            pendingPrimary = false;
             cameraReaction.clear();
             if (playAudio.active()) playAudio.engine()->update(float(seconds)); // clicks and music go on
             if (savePressed) quickSave();
             return; // the game stands still behind a menu
         }
-        if (failed || run.next || playScene(seconds)) return;
+        if (failed || run.next || playScene(seconds)) { pendingPrimary = false; return; }
         if (!bindings.synchronize() || systems.run(entity::Phase::Fixed, registry, {seconds, 0.0}) != 1) failed = true;
         if (!failed && !run.next && nativeModules.active()) { // after the rules booked what the module asked for
             if (savePressed) quickSave();
@@ -2921,6 +2931,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         // Match PlaySession: native fixed systems follow built-in logic/pose,
         // never run behind menus, after game end, or during a level switch.
         if (!failed && !run.next && nativeModules.active() && logic.outcome() == runtime::GameOutcome::Playing) {
+            // A captured primary press is dispatched exactly once, in the
+            // same fixed tick as the fresh eye sample. Scripted input enters
+            // here too, but never asks the OS for a pointer lock.
+            if (std::exchange(pendingPrimary, false) && wantsPointerCommands() &&
+                !strategic() && camera.mode() == gameplay::CameraMode::Eyes &&
+                (once || (captureAllowed() && window.pointerLocked())))
+                registry.emplace<runtime::Command>(registry.create(), runtime::Command{"pointer.primary"});
             // Sample the fixed pose, not the last rendered camera (which may
             // be interpolated or absent in a headless run). Opt-in only.
             std::vector<runtime::AimTarget> aimTargets;
@@ -3096,6 +3113,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     }
                     testWay = Vec3{};
                     std::cout << "Walked to " << wanted.substr(5) << (goal == anchors.end() ? ": unknown" : "") << '\n';
+                    continue;
+                }
+                if (wanted == "pointer:primary") { // explicit headless opt-in test, not an OS input event
+                    pendingPrimary = wantsPointerCommands() && !strategic() &&
+                        camera.mode() == gameplay::CameraMode::Eyes;
+                    for (int tick = 0; tick < 3 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
                     continue;
                 }
                 if (wanted.rfind("key:", 0) == 0) { // a letter key press

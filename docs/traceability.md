@@ -1,4 +1,7 @@
 # Anforderungen und Nachweise
+### FPS-02C: Primäraktion
+
+`player_mouse_look` prüft die Freigabe der opt-in Primäraktion; Desktop- und expliziter Skriptpfad. Spiel-Smoke und reale Hardwareprüfung separat. [Konzept](concepts/relative-mouse-look.md).
 ### FPS-02B: Blickabfrage
 
 `runtime_eye_aim` prüft die CPU-Auswahl und Verdeckung mit bestehender Ray/AABB-API. Aktuelle Fixed-Step-Probe im Player; End-to-End-Spiel-Smoke und redaktionelle Darstellung offen. [Konzept](concepts/eye-aim.md).

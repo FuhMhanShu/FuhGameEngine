@@ -20,6 +20,22 @@ FuhGLCore, ohne die Kamera-Mathematik zu ändern.
   X11/Win32 zentrieren je Event-Poll, Cocoa liefert native Deltas.
   Details: [FuhGLCore PR #87](https://github.com/FuhMhanShu/FuhGLCore/pull/87).
 
+## Native Primäraktion
+
+Ein Spielmodul kann eine Entity mit `runtime::PointerCommands{true}`
+anlegen. Nach bereits erfolgreicher Fixierung meldet die Engine einen
+weiteren Linksklick als `runtime::Command{"pointer.primary"}` im nächsten
+Fixed-Tick. Der erste Fang-Klick, Freigabe und Wiederholungsereignisse
+lösen nichts aus; bei Fokusverlust werden wartende Aktionen verworfen.
+Mehrere Klicks zwischen zwei Ticks sind eine Aktion. Andere Ansichten
+und nicht optierende Module bleiben unverändert. Das Modul entscheidet
+selbst, welche Aktion es ausführt, und entfernt die Command-Entity.
+
+`--pick pointer:primary` ist der gezielte Headless-Test im Augenmodus,
+nur für optierende Module, ohne Fenster-Fixierung. Auf Systemen ohne
+Mausfang bleibt die bisherige Tastaturbedienung verfügbar. Die echte
+Hardwareeingabe bleibt eine separate Abnahme.
+
 ## Test und Herkunft
 
 `player_mouse_look_test` prüft alle Kombinationen der Freigabepolitik und

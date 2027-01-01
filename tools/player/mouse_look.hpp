@@ -15,6 +15,12 @@ constexpr bool allowsMouseLook(MouseLookContext context) noexcept {
     return context.interactive && context.eyes && !context.blocked && !context.gamepad;
 }
 
+/// Only a press while already captured is a gameplay action. The first
+/// click obtains capture, release/repeat and non-opt-in modules do nothing.
+constexpr bool allowsPrimaryPress(bool allowed, bool alreadyCaptured, bool leftPress, bool optedIn) noexcept {
+    return allowed && alreadyCaptured && leftPress && optedIn;
+}
+
 /// Track the transition from native capture to a free pointer. The first
 /// subsequent absolute event must establish a new origin, not rotate the view.
 class MouseLookState {

@@ -110,7 +110,11 @@ struct VariableRequest {
     double add = 0.0;
 };
 
-/// A letter key was pressed ("key.n"). Created by the host; the module destroys it.
+/// Opt in to captured first-person primary-button commands. Module owns the request.
+struct PointerCommands { bool enabled = true; };
+
+/// Letter key ("key.n") or opt-in captured primary button ("pointer.primary").
+/// Created by the host; the module destroys it.
 struct Command {
     std::string name;
 };
