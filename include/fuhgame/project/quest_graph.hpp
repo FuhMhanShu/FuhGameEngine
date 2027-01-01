@@ -8,6 +8,7 @@
 #include <fuhgame/project/manifest.hpp>
 #include <fuhgame/project/condition_schema.hpp>
 #include <fuhgame/project/action_schema.hpp>
+#include <fuhgame/project/quest_event.hpp>
 #include <fuhglgraphics/io/json.hpp>
 
 #include <cstddef>
@@ -31,7 +32,7 @@ struct QuestPortDescriptor {
 };
 
 /// Read-only authoring/validation metadata, shared by loader and future editor.
-enum class QuestNodeFieldKind { BooleanDeclaration, PositiveTicks, ConditionDocument, ActionInvocation };
+enum class QuestNodeFieldKind { BooleanDeclaration, PositiveTicks, ConditionDocument, ActionInvocation, Config };
 struct QuestNodeFieldDescriptor {
     std::string id;
     QuestNodeFieldKind kind;
@@ -41,7 +42,14 @@ struct QuestNodeDescriptor {
     std::string kind;
     std::vector<QuestPortDescriptor> inputs, outputs;
     std::vector<QuestNodeFieldDescriptor> fields;
+    /// Config list whose IDs are further output ports ("options", "branches").
+    std::string dynamicOutputs{};
 };
+struct QuestNode;
+/// Actual output ports of one node: built-in, optional and per option/branch.
+std::vector<QuestPortDescriptor> questNodeOutputs(const QuestNode& node);
+/// True if a visit always ends the work of this tick, so a cycle may pass here.
+bool questNodeSuspends(const QuestNode& node);
 
 /// Stable built-in IDs, not user-facing localized names. Null for unknown kinds.
 const QuestNodeDescriptor* questNodeDescriptor(std::string_view kind);
@@ -80,8 +88,18 @@ public:
         return actionSchemas_.add(std::move(descriptor), error);
     }
     const ActionSchemas& actionSchemas() const noexcept { return actionSchemas_; }
+    /// Engine events are built in; selected modules add theirs.
+    bool addEvent(QuestEventDescriptor descriptor, std::string& error) {
+        return eventSchemas_.add(std::move(descriptor), error);
+    }
+    const QuestEventSchemas& eventSchemas() const noexcept { return eventSchemas_; }
+    /// Names of native decision strategies (native.<module>.<strategy>).
+    bool addStrategy(const std::string& id, std::string& error);
+    const std::set<std::string>& strategies() const noexcept { return strategies_; }
 private:
     ActionSchemas actionSchemas_;
+    QuestEventSchemas eventSchemas_;
+    std::set<std::string> strategies_;
     std::map<std::string, QuestExtensionDescriptor> descriptors_;
     ConditionPredicateSchemas conditionSchemas_;
 };
@@ -104,6 +122,8 @@ struct QuestNode {
     std::optional<QuestExtensionReference> extension{}; ///< optional registered specialization
     std::optional<fuhglgraphics::io::Json> condition{}; ///< guard: embedded ConditionDocument v1
     std::optional<ActionInvocation> action{}; ///< action: exact capability version and literal scalar arguments
+    std::optional<fuhglgraphics::io::Json> bindings{}; ///< action: further arguments, see QuestValueSource
+    std::optional<fuhglgraphics::io::Json> config{}; ///< settings of the kinds in quest_config.hpp
 };
 struct QuestEndpoint {
     std::string node, port;
@@ -126,6 +146,8 @@ struct QuestGraph {
     std::vector<QuestNode> nodes;
     std::vector<QuestEdge> edges;
     std::vector<QuestValueDeclaration> parameters, locals;
+    std::vector<fuhglgraphics::io::Json> triggers{}; ///< optional starts, see QuestTrigger
+    std::vector<QuestEventDescriptor> events{};      ///< contracts of the project.* events this graph uses
 };
 
 /// Validate schema, unique IDs, types, declared ports, entry/exit, reachability
@@ -138,6 +160,10 @@ bool validateQuestGraph(const QuestGraph& graph, std::string& error,
 /// and runtime configuration also require this check, including version/kind.
 bool validateQuestExtensions(const QuestGraph& graph, const QuestNodeRegistry& registry, std::string& error,
                              const std::set<std::string>* assetIds = nullptr);
+
+/// Checks across graphs: subquests exist and do not contain themselves, their
+/// parameters are bound, and project events have one contract.
+bool validateQuestCatalog(const std::map<std::string, QuestGraph>& catalog, std::string& error);
 
 /// Strict JSON: rejects unknown/duplicate members, unsupported versions and
 /// invalid graph data. Failed decode/encode leaves output unchanged.

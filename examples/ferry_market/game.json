@@ -1,0 +1,20 @@
+{
+  "formatVersion": 1,
+  "variables": [
+    {
+      "id": "trust",
+      "initial": 0,
+      "min": -5,
+      "max": 5
+    }
+  ],
+  "timers": [],
+  "items": [
+    {
+      "id": "coin",
+      "label": "Münzen",
+      "max": 9
+    }
+  ],
+  "rules": []
+}

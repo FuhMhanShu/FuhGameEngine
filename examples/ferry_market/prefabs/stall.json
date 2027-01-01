@@ -1,0 +1,28 @@
+{
+  "formatVersion": 1,
+  "id": "stall",
+  "entities": [
+    {
+      "id": "base",
+      "parent": null,
+      "components": [
+        {
+          "type": "scene.transform",
+          "version": 1,
+          "fields": {}
+        },
+        {
+          "type": "prop.period",
+          "version": 1,
+          "fields": {
+            "era": "medieval",
+            "kind": "barrel",
+            "seed": 5,
+            "variation": 0.5,
+            "wear": 0.3
+          }
+        }
+      ]
+    }
+  ]
+}

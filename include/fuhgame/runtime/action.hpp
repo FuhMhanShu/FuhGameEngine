@@ -6,6 +6,7 @@
 /// graph interpreter, save-file I/O, implicit retries or cross-owner rollback.
 #include <fuhgame/project/action_schema.hpp>
 
+#include <deque>
 #include <functional>
 #include <utility>
 
@@ -45,8 +46,10 @@ public:
 
     /// Own the immutable selected registry and manifest asset IDs for one run.
     /// A fresh run requires a fresh dispatcher; no eviction/reset within a run.
-    explicit ActionDispatcher(ActionRegistry registry, std::set<std::string> assetIds)
-        : registry_(std::move(registry)), assetIds_(std::move(assetIds)) {}
+    /// rolling: for callers whose keys never repeat within a run (the quest
+    /// runtime): the oldest receipts give way instead of ending all actions.
+    explicit ActionDispatcher(ActionRegistry registry, std::set<std::string> assetIds, bool rolling = false)
+        : registry_(std::move(registry)), assetIds_(std::move(assetIds)), rolling_(rolling) {}
     ActionDispatcher(const ActionDispatcher&) = delete;
     ActionDispatcher& operator=(const ActionDispatcher&) = delete;
 
@@ -69,6 +72,8 @@ private:
     ActionRegistry registry_;
     std::set<std::string> assetIds_;
     std::map<std::string, Entry> ledger_;
+    std::deque<std::string> order_; ///< rolling only: keys by age
+    bool rolling_ = false;
     bool dispatching_ = false;
 };
 

@@ -185,6 +185,24 @@ int main(int argc, char** argv) {
         check(!hudButtonAt(hud, layout, empty.x + 3.f, empty.y + 3.f) && hudCovers(hud, layout, 1.f, 1.f), "an empty slot is no button, the world stays out of reach");
     }
     hud.inventory.reset();
+    // Somebody speaks: above the cards, every answer can be clicked, locked ones too.
+    hud.dialog = HudDialog{{}, "Warden", "Nobody passes the gate after dark, and nobody has ever come back from the quarry.", {}};
+    for (const char* id : {"quest.pay", "quest.fight", "quest.leave"}) {
+        HudButton option;
+        option.id = id, option.title = id, option.enabled = std::string(id) != "quest.fight";
+        hud.dialog->options.push_back(option);
+    }
+    for (const auto& [width, height] : {std::pair<int, int>{1280, 720}, {1920, 1080}, {960, 540}}) {
+        const auto layout = layoutGameHud(hud, font, width, height);
+        check(layout.dialog.x >= 0.f && layout.dialog.x + layout.dialog.w <= float(width) && layout.dialog.y >= 0.f, "the dialogue stays inside the window");
+        for (const auto& card : layout.actions) check(layout.dialog.y + layout.dialog.h <= card.y + .5f, "the dialogue stands above the cards");
+        check(layout.dialogOptions.size() == 3 && layout.notesBottom <= layout.dialog.y, "answers in rows, notes above them");
+        for (const char* id : {"quest.pay", "quest.fight", "quest.leave"}) {
+            float x = 0.f, y = 0.f;
+            check(hudPlaceOf(hud, layout, id, x, y) && hudButtonAt(hud, layout, x, y) == hudButton(hud, id) && hudCovers(hud, layout, x, y), "click on an answer");
+        }
+    }
+    hud.dialog.reset();
     check(!loadHudPicture("missing.png", "map"), "missing picture");
     const auto photo = loadHudPicture(argc > 1 ? argv[1] : "docs/images/tutorial/native-linked-player.png", "photo");
     check(photo && photo->height > 0 && photo->rgba.size() == std::size_t(photo->size) * std::size_t(photo->height) * 4, "large picture from a file");

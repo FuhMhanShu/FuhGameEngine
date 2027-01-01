@@ -377,19 +377,18 @@ quest.<instance>.<tick>.<step-ordinal> (ASCII, auch bei erneutem Besuch
 eindeutig). Die Runtime ist wegen ihres eigenen Ledgers nicht kopierbar,
 aber bewegbar. Ein neuer Run erzeugt einen neuen Dispatcher; keinerlei
 automatische Wiederholung, auch nicht bei Exceptions im Owner.
-Die 512-Beleggrenze gilt gemeinsam über alle Instanzen. Bei Erschöpfung
-geht der Knoten ohne Owner-Aufruf zum error-Ausgang. Verschiedene
+Verschiedene
 Action- und Guard-/Objective-Ereignisse unterliegen unverändert dem
 Quest-Step-Budget; ein Action-Knoten ist kein zusätzlicher Wartepunkt.
 Reentrante Runtime-Mutationen während eines Steps werden abgewiesen
 (resetRun bleibt dann wirkungslos).
 
-C.1 erlaubt nur Literale. Parameter-/Local-/Fact-Bindings, Editor-Formular
-und automatische Player-/PlaySession-Integration sind Folgearbeit in C.2/C.3.
-Der Host muss dort die bestehenden Owner und Tick-Grenzen nutzen.
-Restore ist bei Action-Katalogen bis zur gemeinsamen Persistenz von
-World State und Ledger in QE-10 absichtlich nicht möglich. Der Core-Snapshot
-bleibt diagnostisch verfügbar, nicht als Save-Datei.
+Seit C.2 führen Player und PlaySession Action-Quests aus: `QuestActionHost` leiht
+den gebundenen Handlern für genau einen Quest-Tick die Besitzer des aktuellen Levels.
+Argumente kommen auch aus Parametern, Variablen und Fakten ([bindings](quest-ablauf.md#werte-einsetzen)).
+Seit QE-10 lassen sich auch Läufe mit Actions speichern und laden. Die Quest-Runtime nutzt dafür einen
+Dispatcher mit rollendem Ledger: Ihre Schlüssel wiederholen sich nie, deshalb dürfen die ältesten der 512 Belege
+weichen, statt nach 512 Actions jede weitere zu verhindern.
 
 CTest gameplay_quest_action prüft Roundtrip, Fingerprint, Schema-/Asset-
 Validierung, native Auswahl, echte Inventarkonsequenzen über zwei

@@ -52,8 +52,10 @@
 #include <fuhgame/runtime/effect_mesh_draws.hpp>
 #include <fuhgame/runtime/play_menu.hpp>
 #include <fuhgame/runtime/play_session.hpp>
+#include <fuhgame/runtime/quest_action_host.hpp>
 #include <fuhgame/runtime/quest_host.hpp>
 #include <fuhgame/runtime/quest_native_adapter.hpp>
+#include <fuhgame/runtime/quest_screen.hpp>
 #include <fuhgame/runtime/condition_native_adapter.hpp>
 #include <fuhgame/hud/comfort.hpp>
 #include <fuhgame/runtime/key_map.hpp>
@@ -192,6 +194,7 @@ struct GameRun {
     KeptBetweenLevels* kept = nullptr; ///< dies before the window
     const project::GameDefinition* game = nullptr; ///< null: a project without game.json
     runtime::GameState* state = nullptr;
+    runtime::QuestActionHost questActions; ///< live owners of quest actions
     runtime::QuestHost quests; ///< shared run-wide quest adapter, independent of level lifetime
     runtime::NpcSpawnEpochs npcSpawnEpochs; ///< never reuse an incarnation epoch across level builds
     std::set<std::string> queryLevels; ///< validated level document IDs
@@ -942,11 +945,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (!pending && logic.resumeLevel(level.id, resumeError)) refreshHidden();
         else if (!resumeError.empty()) { std::cerr << "Cannot resume level " << level.id << ": " << resumeError << '\n'; return 1; }
     }
-    const bool saveSupported = !run.quests.enabled() && run.quests.narrativeFacts().empty() && (!nativeModules.active() || (run.game && nativeModules.savable()));
+    const bool saveSupported = (!nativeModules.active() || (run.game && nativeModules.savable()));
     if (pending && !saveSupported) {
-        std::cerr << (run.quests.narrativeFacts().empty()
-            ? "Quest or native module save state is not supported yet\n"
-            : "Narrative save state is not supported yet (QE-10)\n");
+        std::cerr << "A native module has no saved state\n";
         return 1;
     }
     const auto fingerprint = runtime::levelFingerprint(level, manifest);
@@ -984,7 +985,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             bodyNodes[i]->rotation = objects.bodies().state(i).orientation;
         }
         ticks = pending->tick;
-        run.quests.resetFactObservations(); // establish a new observation timeline after load
+        std::vector<std::string> report; // starts a new observation timeline, too
+        if (!run.quests.restore(pending->narrative, error, report)) { std::cerr << "Cannot load the quests: " << error << '\n'; return 1; }
+        for (const auto& line : report) std::cout << line << '\n';
         std::cout << "Loaded save game at tick " << ticks << '\n';
     }
     if (run.loading) run.loading->step(host::LoadingScreen::Models);
@@ -1041,6 +1044,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     camera.lookAlong(spawn.direction); // start looking where the spawn faces
     camera.setMode(gameplay::CameraMode(int(level.camera))); // the level's start camera (same order)
     bool jumpPressed = false, interactPressed = false, failed = false, savePressed = false;
+    std::optional<Vec3> testWay; ///< --pick walk:ID: where the figure goes instead of straight on
     int itemKey = 0; ///< use key 1 .. 9 pressed since the last tick
     struct ZoneMessage { std::uint64_t tick; std::string text; };
     std::vector<ZoneMessage> zoneMessages; ///< trigger zone messages, shown on the HUD for 4 s
@@ -1379,21 +1383,51 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     };
     if (!run.kept->hud) run.kept->hud = std::make_unique<runtime::HudRenderer>();
     auto& hudRenderer = *run.kept->hud; ///< filled with the renderer
+    bool journalOpen = false;
+    std::pair<std::uint64_t, std::uint64_t> heardOffer{}; ///< instance and activation whose voice was played
+    std::set<std::string> speakerPictures;
+    for (const auto& picture : nativeModules.hudPictures()) if (picture.name.rfind("speaker.", 0) == 0) speakerPictures.insert(picture.name);
+    /// What is drawn and clicked: the HUD of the module with what the quests say.
+    const auto shownHud = [&]() -> std::optional<hud::GameHud> {
+        std::optional<hud::GameHud> shown = nativeModules.hud();
+        if (!run.quests.enabled()) return shown;
+        const auto& quests = run.quests.runtime();
+        const auto* offer = runtime::shownQuestOffer(quests);
+        if (!shown && !offer && quests.journal().empty()) return shown;
+        if (!shown) shown.emplace();
+        if (offer) runtime::showQuestOffer(*shown, *offer, speakerPictures.count("speaker." + offer->speaker) != 0);
+        runtime::showQuestGoal(*shown, quests);
+        if (!nativeModules.hud() && !quests.journal().empty()) { // a module offers it where it likes: button "quest.journal"
+            hud::HudButton journal;
+            journal.id = "quest.journal", journal.title = runtime::text("engine.quest.journal"), journal.key = "J";
+            shown->corner.push_back(std::move(journal));
+        }
+        if (journalOpen && !shown->board) shown->board = runtime::questJournal(quests);
+        return shown;
+    };
+    const auto answerQuest = [&](const std::optional<runtime::QuestDecision>& decision) {
+        std::string late; // answered twice or already over: nothing to do
+        return decision && run.quests.decide(*decision, late);
+    };
     // The module's drawn HUD: buttons answer before the world does.
     const auto pressHud = [&](const std::string& id) {
+        if (id == "quest.journal") { journalOpen = !journalOpen; return; }
+        if (id.rfind("quest.", 0) == 0)
+            if (const auto* offer = runtime::shownQuestOffer(run.quests.runtime()); offer && answerQuest(runtime::questAnswer(*offer, id))) return;
         if (id == "engine.follow") followHero = !followHero;
         else registry.emplace<runtime::Command>(registry.create(), runtime::Command{"hud." + id});
     };
     std::string shownItem; ///< --pick tip:ID: the mouse of a test rests on this
     const auto clickHud = [&](double x, double y, bool second = false) { // window coordinates; `second`: the right button, only for items of an inventory
-        if (!nativeModules.hud() || window.width() <= 0 || window.height() <= 0) return false;
-        const auto layout = hud::layoutGameHud(*nativeModules.hud(), hudRenderer.font(), window.framebufferWidth(), window.framebufferHeight());
+        const auto shown = shownHud();
+        if (!shown || window.width() <= 0 || window.height() <= 0) return false;
+        const auto layout = hud::layoutGameHud(*shown, hudRenderer.font(), window.framebufferWidth(), window.framebufferHeight());
         const float px = float(x) * float(window.framebufferWidth()) / float(window.width()), py = float(y) * float(window.framebufferHeight()) / float(window.height());
-        if (second && !hud::hudItemAt(*nativeModules.hud(), layout, px, py)) return bool(nativeModules.hud()->inventory);
-        const auto* button = hud::hudButtonAt(*nativeModules.hud(), layout, px, py);
+        if (second && !hud::hudItemAt(*shown, layout, px, py)) return bool(shown->inventory);
+        const auto* button = hud::hudButtonAt(*shown, layout, px, py);
         if (button && playAudio.game()) playAudio.game()->play(button->enabled ? "ui.click" : "ui.denied");
         if (button && button->enabled) pressHud(std::string(button->id) + (second ? ".alt" : ""));
-        return hud::hudCovers(*nativeModules.hud(), layout, px, py);
+        return hud::hudCovers(*shown, layout, px, py);
     };
     const auto menuScale = [&] { return std::max(1.f, float(window.framebufferHeight()) / 540.f); };
     const auto itemAt = [&](double x, double y) {
@@ -1479,6 +1513,15 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         if (!meant) key = keys.meaning(key);
         if (key == fuhgl::Key::Unknown) return;
+        if (action == fuhgl::Action::Press && run.quests.enabled()) { // a conversation takes its keys first
+            if (const auto* offer = runtime::shownQuestOffer(run.quests.runtime())) {
+                const bool digit = int(key) >= int(fuhgl::Key::Digit1) && int(key) <= int(fuhgl::Key::Digit9);
+                if ((digit && answerQuest(runtime::questAnswer(*offer, int(key) - int(fuhgl::Key::Digit1) + 1))) ||
+                    (key == fuhgl::Key::Enter && answerQuest(runtime::questAnswer(*offer, 0)))) return;
+            }
+            if (journalOpen && key == fuhgl::Key::Escape) { journalOpen = false; return; }
+            if (key == fuhgl::Key::J && !run.quests.runtime().journal().empty()) { journalOpen = !journalOpen; return; }
+        }
         camera.onKey(key, action);
         if (action == fuhgl::Action::Press && nativeModules.active() && int(key) >= int(fuhgl::Key::A) && int(key) <= int(fuhgl::Key::Z)) {
             const auto event = registry.create();
@@ -1577,6 +1620,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             return;
         }
         if (run.game) save.game = run.state->snapshot();
+        save.narrative = run.quests.snapshot();
         std::string saveError;
         const bool saved = runtime::writeSaveGame(saveFolder, run.slot(), save, saveError);
         std::cout << (saved ? "Saved (F9 loads)" : "Cannot save: " + saveError) << '\n';
@@ -1594,10 +1638,43 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             for (const auto& name : audio.game()->missing()) std::cerr << "No sound " << name << '\n';
         }
     } cueReport{playAudio, once};
+    /// What rules and quests ask of the host, in the order of LogicRequests (as PlaySession::carryOut).
+    const auto carryOut = [&](const runtime::LogicRequests& requests, physics::CharacterState& character) {
+        if (requests.levelLoad) {
+            std::cout << "Level switch: " << requests.levelLoad->level
+                      << (requests.levelLoad->at.empty() ? "" : " at " + requests.levelLoad->at) << '\n';
+            run.next = requests.levelLoad;
+            effects.clear();
+            logic.rememberLevel(level.id); // keepLevels: the level goes on from here on the next visit
+            if (!once) { restart = true; window.setShouldClose(true); }
+        }
+        for (const auto& servo : requests.servos) {
+            std::string ignored; // a broken or motor-driven joint does not follow
+            objects.setJointServoTarget(servo.first, servo.second, ignored);
+        }
+        if (requests.teleport) {
+            const auto found = anchors.find(*requests.teleport);
+            physics::CharacterState moved{found == anchors.end() ? character.feet : found->second + Vec3{0.f, 0.05f, 0.f}, 0.f, false};
+            if (found != anchors.end() && objects.alignPlayer(collision, controller, moved)) character = moved;
+        }
+        if (requests.hiddenChanged) refreshHidden();
+        const auto place = [&](const std::string& anchor) -> std::optional<Vec3> {
+            const auto found = anchors.find(anchor);
+            return found == anchors.end() ? std::nullopt : std::optional<Vec3>{found->second};
+        };
+        std::string ignored; // a missing sound or a full pool never stops the game
+        for (const auto& sound : requests.sounds) playAudio.playSound(root, manifest, sound.assetId, place(sound.anchor), ignored);
+        for (const auto& effect : requests.effects) {
+            if (effect.stop) { effects.stopByAsset(effect.assetId); continue; }
+            const auto at = place(effect.anchor).value_or(character.feet);
+            runtime::EffectHandle handle;
+            effects.start(effect.assetId, {float(at.x), float(at.y), float(at.z)}, handle, ignored);
+        }
+    };
     systems.add({"character", entity::Phase::Fixed, 0, {entity::ComponentAccess::write<Motion>(), entity::ComponentAccess::read<entity::SceneBinding>()}},
         [&](entity::Registry& state, const entity::SystemStep& step) {
             const bool playing = logic.outcome() == runtime::GameOutcome::Playing; // a finished game ignores input
-            const Vec3 direction = !playing ? Vec3{} : once ? spawn.direction : strategic() ? Vec3{} :
+            const Vec3 direction = !playing ? Vec3{} : once ? (testWay ? *testWay : spawn.direction) : strategic() ? Vec3{} :
                 camera.groundForward() * float(camera.isDown(fuhgl::Key::W) - camera.isDown(fuhgl::Key::S)) +
                 camera.groundRight() * float(camera.isDown(fuhgl::Key::D) - camera.isDown(fuhgl::Key::A));
             auto* motion = state.get<Motion>(player);
@@ -1644,24 +1721,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             for (const auto& event : events)
                 if (event.npc) std::cout << "NPC " << event.placement << " touched the player\n";
             logic.step(ticks, step.seconds, logicInput, requests);
-            if (requests.levelLoad) {
-                std::cout << "Level switch: " << requests.levelLoad->level
-                          << (requests.levelLoad->at.empty() ? "" : " at " + requests.levelLoad->at) << '\n';
-                run.next = requests.levelLoad;
-                effects.clear();
-                logic.rememberLevel(level.id); // keepLevels: the level goes on from here on the next visit
-                if (!once) { restart = true; window.setShouldClose(true); }
+            carryOut(requests, character);
+            // Reported at once: a save between here and the quest tick must not lose them.
+            if (!runtime::collectQuestEvents(run.quests, nullptr, &logicInput, level.id, error)) {
+                std::cerr << "Quest event failed: " << error << '\n'; failed = true; return;
             }
-            for (const auto& servo : requests.servos) {
-                std::string ignored; // a broken or motor-driven joint does not follow
-                objects.setJointServoTarget(servo.first, servo.second, ignored);
-            }
-            if (requests.teleport) {
-                const auto found = anchors.find(*requests.teleport);
-                physics::CharacterState moved{found == anchors.end() ? character.feet : found->second + Vec3{0.f, 0.05f, 0.f}, 0.f, false};
-                if (found != anchors.end() && objects.alignPlayer(collision, controller, moved)) character = moved;
-            }
-            if (requests.hiddenChanged) refreshHidden();
             for (std::size_t i = noticed; i < logic.notices().size(); ++i) std::cout << "Message: " << runtime::text(logic.notices()[i].text) << '\n';
             if (outcome != logic.outcome() && playAudio.game() && logic.outcome() != runtime::GameOutcome::Playing)
                 playAudio.game()->outcome(logic.outcome() == runtime::GameOutcome::Won);
@@ -2640,11 +2704,30 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 }
             }
         }
+        runtime::LogicRequests asked;
+        const runtime::QuestTickLink questLink{&registry, &logic, nullptr, &run.questActions, &objects,
+            [&](const std::string& id) { return anchors.count(id) != 0; }, &asked, seconds};
         if (!runtime::nativeQuestFixedTick(run.quests,
                 !failed && !run.next && !run.again && logic.outcome() == runtime::GameOutcome::Playing,
-                nativeModules, registry, logic, instance, level.id, run.queryLevels, manifest, &npcs, error)) {
+                nativeModules, registry, logic, instance, level.id, run.queryLevels, manifest, &npcs, error, questLink)) {
             std::cerr << "Quest gameplay failed: " << error << '\n';
             failed = true;
+        }
+        if (auto* motion = registry.get<Motion>(player); !failed && motion) {
+            physics::CharacterState character{playerNode.translation, motion->verticalVelocity, motion->grounded};
+            carryOut(asked, character);
+            if (asked.teleport) {
+                *motion = Motion{character.verticalVelocity, character.grounded};
+                const entity::LocalPose pose{character.feet, playerNode.rotation, playerNode.scale};
+                if (!bindings.applyPose(player, pose, pose, 1.f)) failed = true;
+            }
+        }
+        if (const auto* offer = run.quests.enabled() ? runtime::shownQuestOffer(run.quests.runtime()) : nullptr;
+            offer && heardOffer != std::make_pair(offer->instance, offer->activation)) {
+            heardOffer = {offer->instance, offer->activation};
+            std::cout << "Quest: " << (offer->speaker.empty() ? "" : offer->speaker + ": ") << runtime::questText(offer->text, offer->arguments) << '\n';
+            std::string silent; // a missing voice leaves the subtitle
+            if (!offer->voice.empty()) playAudio.playSound(root, manifest, offer->voice, std::nullopt, silent);
         }
         cameraReaction.step(float(seconds), strategic() && runtime::isOn(comfort, "camerareactions"));
         updateStrategy(float(seconds));
@@ -2739,6 +2822,18 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     if (!shown() && !run.next) std::cout << "Never shown: " << text << '\n';
                     continue;
                 }
+                if (wanted.rfind("walk:", 0) == 0) { // walk:ID leads the figure to a placement, at most 20 s
+                    const auto goal = anchors.find(wanted.substr(5));
+                    for (int tick = 0; goal != anchors.end() && tick < 1200 && !failed && !run.next; ++tick) {
+                        const Vec3 way{goal->second.x - playerNode.translation.x, 0.f, goal->second.z - playerNode.translation.z};
+                        if (length(way) < 1.5f) break;
+                        testWay = normalize(way);
+                        application.advanceGameplay(16'666'667ns, update);
+                    }
+                    testWay = Vec3{};
+                    std::cout << "Walked to " << wanted.substr(5) << (goal == anchors.end() ? ": unknown" : "") << '\n';
+                    continue;
+                }
                 if (wanted.rfind("key:", 0) == 0) { // a letter key press
                     const auto event = registry.create();
                     registry.emplace<runtime::Command>(event, runtime::Command{"key." + wanted.substr(4)});
@@ -2748,7 +2843,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 if (wanted.rfind("hud:", 0) == 0) { // hud:ID presses a button of the drawn HUD
                     auto id = wanted.substr(4);
                     if (id.size() > 4 && id.compare(id.size() - 4, 4, ".alt") == 0) id.resize(id.size() - 4); // the right button on an item
-                    const auto* button = nativeModules.hud() ? hud::hudButton(*nativeModules.hud(), id) : nullptr;
+                    const auto drawn = shownHud();
+                    const auto* button = drawn ? hud::hudButton(*drawn, id) : nullptr;
                     std::cout << "HUD button " << wanted.substr(4) << ": " << (!button ? "not there" : button->enabled ? "pressed" : "disabled") << '\n';
                     if (button && button->enabled) pressHud(wanted.substr(4));
                     for (int tick = 0; tick < 3 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
@@ -2889,7 +2985,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     if (run.loading) run.loading->step(host::LoadingScreen::Start);
     runtime::PlayHud hud;
     hudRenderer.newLevel();
-    if (nativeModules.hud() && !run.kept->hudPainted && !(run.kept->hudPainted = hudRenderer.create(nativeModules.hudPictures(), nativeModules.hudFont()))) { std::cerr << "Cannot create the drawn HUD\n"; return 1; }
+    if ((nativeModules.hud() || run.quests.enabled()) && !run.kept->hudPainted && !(run.kept->hudPainted = hudRenderer.create(nativeModules.hudPictures(), nativeModules.hudFont()))) { std::cerr << "Cannot create the drawn HUD\n"; return 1; }
     runtime::FigureView stage;
     hudRenderer.setFigure([&](const hud::HudRect& place, int height, double seconds) { // the hero at rest, whatever he does right now
         const auto* hero = heroOf();
@@ -3135,7 +3231,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (!menu.open() && !plainPicture) {
             auto content = runtime::hudContent(&logic, extra, runtime::text("engine.hint.over"));
             if (nativeModules.hud()) {
-                auto drawn = *nativeModules.hud();
+                auto drawn = *shownHud();
                 hud::resolveHud(drawn, [&](const std::string& variable) { return logic.value(variable); });
                 for (auto& button : drawn.actions) if (button.id == "engine.follow") button.chosen = followHero;
                 const float sx = window.width() > 0 ? float(width) / float(window.width()) : 1.f, sy = window.height() > 0 ? float(height) / float(window.height()) : 1.f;
@@ -3165,6 +3261,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (high && !once) content.lines.push_back("Bild: " + std::to_string(int(lastFrameMs + 0.5)) + " ms");
             content.bar = strategic();
             hud.draw(content, width, height, std::max(1.f, float(height) / 540.f));
+            if (const auto talk = shownHud())
+                hudRenderer.draw(*talk, {}, width, height, double(ticks) / 60.0, once ? -1.f : float(cursorX) * float(width) / float(std::max(1, window.width())),
+                                 once ? -1.f : float(cursorY) * float(height) / float(std::max(1, window.height())));
             }
         }
         if (nativeModules.hud()) hudRenderer.drawMenu(menu, nativeModules.hud()->style, width, height);
@@ -3375,14 +3474,22 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     runtime::ConditionRegistry predicates;
     std::vector<project::FactAddress> nativeDependencies;
     std::vector<project::NarrativeFactDefinition> narrativeDefinitions;
+    std::map<std::string, project::NativeQuestStrategy> questStrategies;
     if (!modules.worldFactDependencies(manifest, nativeDependencies, error) ||
         !modules.narrativeFacts(manifest, narrativeDefinitions, error) ||
         !runtime::buildConditionRegistry(modules, manifest, predicates, error) ||
-        !run.quests.configure(gameProject.quests, manifest, error, questNodes, narrativeDefinitions, predicates) ||
+        !modules.questStrategies(manifest, questStrategies, error)) {
+        std::cerr << "Cannot configure quests: " << error << '\n'; return 1;
+    }
+    if (runtime::questCatalogActs(gameProject.quests)) run.questActions.setProject(gameProject);
+    if (!run.quests.configure(gameProject.quests, manifest, error, questNodes, narrativeDefinitions, predicates,
+                              run.questActions.binder(modules, manifest), runtime::questStrategies(questStrategies)) ||
         !run.quests.setFactDependencies("native-modules", nativeDependencies, error)) {
         std::cerr << "Cannot configure quests: " << error << '\n'; return 1;
     }
     const auto startQuest = [&] {
+        // Another game rolls other dice; a test run always the same ones.
+        if (!once) run.quests.seed(std::uint64_t(std::chrono::system_clock::now().time_since_epoch().count()));
         if (wantedQuest.empty()) return true;
         std::uint64_t id = 0;
         if (run.quests.start(wantedQuest, {}, id, error)) return true;

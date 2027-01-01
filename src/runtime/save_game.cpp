@@ -175,12 +175,13 @@ Json saveGameJson(const SaveGame& save) {
         out.obj["npcs"] = std::move(npcs);
     }
     if (save.game.isObject()) out.obj["game"] = save.game;
+    if (save.narrative.isObject()) out.obj["narrative"] = save.narrative;
     return out;
 }
 
 bool parseSaveGame(const Json& v, SaveGame& output, std::string& error) {
-    Json base = v; // "npcs" and "game" are optional
-    if (base.isObject()) { base.obj.erase("npcs"); base.obj.erase("game"); }
+    Json base = v; // "npcs", "game" and "narrative" are optional
+    if (base.isObject()) { base.obj.erase("npcs"); base.obj.erase("game"); base.obj.erase("narrative"); }
     if (!exactFields(base, {"format", "formatVersion", "project", "level", "levelFingerprint", "tick", "player", "bodies", "zones",
                          "doors", "logic"}) ||
         v.at("format").str != "fuhgame-save" || !v.at("formatVersion").isNumber() ||
@@ -222,6 +223,10 @@ bool parseSaveGame(const Json& v, SaveGame& output, std::string& error) {
         save.doors.push_back(d.boolean);
     }
     save.logic = v.at("logic");
+    if (v.contains("narrative")) {
+        if (!v.at("narrative").isObject()) return fail(error, "Save game: bad narrative state");
+        save.narrative = v.at("narrative");
+    }
     if (v.contains("game")) {
         if (!v.at("game").isObject()) return fail(error, "Save game: bad game state");
         save.game = v.at("game");

@@ -490,8 +490,22 @@ static void playChecks(const fs::path& source, const fs::path& temp) {
     CHECK(tick() && play.quests()->tick() == 1);
     play.setPaused(false);
     CHECK(play.quests()->find(questId) && play.quests()->find(questId)->status == runtime::QuestStatus::Waiting);
-    CHECK(!play.save(save, error) && error.find("Quest") != std::string::npos);
-    CHECK(!play.load(reread, error) && error.find("Quest") != std::string::npos);
+    // The quests are part of the save game (QE-10), through the real file format.
+    CHECK(play.save(save, error) && save.narrative.isObject() && save.narrative.contains("quests"));
+    runtime::SaveGame written;
+    fuhglgraphics::io::Json narrativeJson;
+    CHECK(fuhglgraphics::io::parseJson(fuhglgraphics::io::writeJson(runtime::saveGameJson(save)), narrativeJson, &error) &&
+          runtime::parseSaveGame(narrativeJson, written, error));
+    const auto savedTick = play.quests()->tick();
+    CHECK(play.cancelQuest(questId, error) && tick() && tick());
+    CHECK(play.load(written, error) && play.quests()->tick() == savedTick && play.questLoadReport().empty());
+    CHECK(play.quests()->find(questId) && play.quests()->find(questId)->status == runtime::QuestStatus::Waiting);
+    auto before = written; // a save from before the project had quests starts without running ones
+    before.narrative = {};
+    CHECK(play.load(before, error) && play.quests()->instances().empty());
+    before.narrative = narrativeJson.at("player"); // damaged: refused, nothing changes
+    CHECK(!play.load(before, error) && play.quests()->instances().empty());
+    CHECK(play.load(written, error) && play.quests()->find(questId));
     CHECK(play.setItemCount("key", 1, error) && state.items.at("key") == 1);
     const bool atGate = walkTo(0, -22, "gate") && play.outcome() == runtime::GameOutcome::Playing;
     CHECK(atGate);
@@ -560,6 +574,79 @@ static void playChecks(const fs::path& source, const fs::path& temp) {
           nativePlay.quests()->find(questId)->status == runtime::QuestStatus::Completed);
     CHECK(nativePlay.gameState().items.at("key") == 1); // reader does not consume item
     nativePlay.stop();
+
+    // A whole chain in the running game: a module event starts the quest by
+    // itself, a module strategy decides, the actions reach items, effects, the
+    // player and the module's own world, and one consequence comes later.
+    struct Bell { int rings = 0; };
+    project::NativeModule tower;
+    tower.id = "native.tower";
+    tower.systems.push_back({{"native.tower.report", entity::Phase::Fixed, 0, {entity::ComponentAccess::write<Bell>()}}, [](entity::Registry& registry, const entity::SystemStep&) {
+        int* rings = nullptr;
+        registry.each<Bell>([&](entity::Entity, Bell& bell) { rings = &bell.rings; });
+        if (!rings) registry.emplace<Bell>(registry.create());
+        else if (++*rings == 2) {
+            Json place; place.type = Json::Type::String; place.str = "gate-back";
+            registry.emplace<runtime::QuestEventRequest>(registry.create(), runtime::QuestEventRequest{"native.tower.rang", 1, {{"place", place}}});
+        }
+    }});
+    tower.state.save = [](const entity::Registry& registry, bool, Json& rings, std::string&) {
+        rings = {}; rings.type = Json::Type::Object; rings.obj["rings"].type = Json::Type::Number;
+        registry.each<Bell>([&](entity::Entity, const Bell& bell) { rings.obj["rings"].number = bell.rings; });
+        return true;
+    };
+    tower.state.load = [](entity::Registry& registry, const Json& saved) {
+        registry.emplace<Bell>(registry.create(), Bell{int(saved.at("rings").number)});
+    };
+    tower.questEvents = {{"native.tower.rang", 1, {{"place", project::QuestValueKind::String}}}};
+    tower.questStrategies["native.tower.last"] = [](const project::NativeQuestDecisionContext& context) { return std::optional<std::string>{context.options.back()}; };
+    tower.actions.push_back({{"native.tower.ring", 1, {{"times", project::QuestValueKind::Integer}}}, [](entity::Registry& registry, const project::ActionArguments& arguments) {
+        registry.each<Bell>([&](entity::Entity, Bell& bell) { bell.rings += int(arguments.at("times").number); });
+        return project::ActionResult{project::ActionOutcome::Applied, {}};
+    }});
+    project::NativeModuleCatalog towerCatalog;
+    CHECK(towerCatalog.add(std::move(tower), error));
+    manifest.modules = {"native.tower"};
+    std::string nodes, edges;
+    const auto edge = [&](const char* from, const char* port, const char* to) {
+        edges += std::string(edges.empty() ? "" : ",") + R"({"id":")" + from + "-" + port + R"(","from":{"node":")" + from + R"(","port":")" + port + R"("},"to":{"node":")" + to + R"(","port":"in"}})";
+    };
+    const auto act = [&](const char* id, const char* action, const char* arguments, const char* bindings, const char* next) {
+        nodes += std::string(R"(,{"id":")") + id + R"(","kind":"action","action":{"id":")" + action + R"(","version":1,"arguments":{)" + arguments + "}}" + bindings + "}";
+        edge(id, "applied", next); edge(id, "rejected", "bad"); edge(id, "error", "bad");
+    };
+    edge("begin", "next", "who");
+    nodes += R"(,{"id":"who","kind":"choice","config":{"strategy":"native.tower.last","options":[{"id":"nobody"},{"id":"warden"}]}})";
+    edge("who", "nobody", "bad"); edge("who", "warden", "give");
+    act("give", "engine.legacy.item.give", R"("id":"coin")", R"(,"bindings":{"value":{"local":"reward"}})", "spark");
+    act("spark", "engine.host.effect.start", R"("level":"courtyard","asset":"test-spark","anchor":"gate")", "", "ring");
+    act("ring", "native.tower.ring", R"("times":40)", "", "later");
+    nodes += R"(,{"id":"later","kind":"schedule","config":{"name":"toll","ticks":10,"action":{"id":"engine.legacy.variable.add","version":1,"arguments":{"scope":"game","level":"","id":"health","value":-25}}}})";
+    edge("later", "next", "jump"); edge("later", "error", "bad");
+    act("jump", "engine.host.teleport", R"("level":"courtyard")", R"(,"bindings":{"anchor":{"parameter":"place"}})", "done");
+    write(example / "travel-test.quest.json", R"({"formatVersion":1,"id":"travel-test","revision":1,"nodes":[{"id":"begin","kind":"start"},{"id":"done","kind":"complete"},{"id":"bad","kind":"fail"})" +
+        nodes + R"(],"edges":[)" + edges + R"(],"parameters":[{"id":"place","type":"string"}],"locals":[{"id":"reward","type":"integer","default":2}],
+        "triggers":[{"id":"bell","event":{"id":"native.tower.rang","version":1},"bindings":{"place":{"event":"place"}}}]})");
+    runtime::PlaySession chain(towerCatalog);
+    chain.setGame(std::make_shared<project::GameDefinition>(game.game));
+    const bool chained = chain.start(example, manifest, courtyard, {}, nullptr, error) && chain.quests();
+    CHECK(chained);
+    if (!chained) { std::fprintf(stderr, "%s\n", error.c_str()); return; }
+    const auto far = chain.playerFeet();
+    const auto run = [&](int ticks) { for (int i = 0; i < ticks; ++i) if (!chain.step(runtime::PlaySession::fixedStep, {}, error)) return false; return true; };
+    CHECK(run(4));
+    CHECK(chain.quests()->history().count("travel-test") && chain.quests()->history().at("travel-test").completed == 1);
+    CHECK(chain.gameState().items.at("coin") == 2 && chain.effects()->activeCount() == 1);
+    CHECK(length(chain.playerFeet() - far) > 1.f && std::abs(chain.playerFeet().z + 17.f) < 2.f); // it stands at the gate now
+    // Save with the consequence still to come; native modules load into a fresh level.
+    runtime::SaveGame halfway;
+    CHECK(chain.save(halfway, error) && halfway.game.at("modules").at("native.tower").at("rings").number > 40);
+    CHECK(run(12) && chain.gameState().values.at("health") == 75);
+    CHECK(run(5) && chain.load(halfway, error));
+    CHECK(chain.gameState().values.at("health") == 100 && chain.gameState().items.at("coin") == 2 && std::abs(chain.playerFeet().z + 17.f) < 2.f);
+    CHECK(run(12) && chain.gameState().values.at("health") == 75 && chain.gameState().items.at("coin") == 2); // once, not twice
+    CHECK(chain.quests()->history().at("travel-test").started == 1);
+    chain.stop();
     if (!error.empty()) std::fprintf(stderr, "%s\n", error.c_str());
 }
 

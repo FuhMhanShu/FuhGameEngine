@@ -96,7 +96,8 @@ int main() {
     CHECK(runtime.step({}, error) && logic.itemCount("coin") == 2);
     CHECK(runtime.find(first)->status == QuestStatus::Completed && runtime.find(second)->status == QuestStatus::Failed);
     CHECK(runtime.step({}, error) && logic.itemCount("coin") == 2);
-    CHECK(!runtime.restore(runtime.snapshot(), error));
+    // Receipts stay in the run that made them; a restored run never repeats a key.
+    CHECK(runtime.restore(runtime.snapshot(), error) && runtime.step({}, error) && logic.itemCount("coin") == 2);
     ActionRegistry mismatch;
     CHECK(mismatch.add({"engine.legacy.item.give", 1, {{"id", QuestValueKind::String}, {"value", QuestValueKind::Number}}},
         [](const ActionArguments&) { return ActionResult{ActionOutcome::Applied, {}}; }, error));
@@ -122,7 +123,8 @@ int main() {
     CHECK(std::any_of(runtime.trace().begin(), runtime.trace().end(),
           [](const auto& event) { return event.event == "action-indeterminate"; }));
 
-    // Later visits are new logical operations, bounded by the existing ledger.
+    // Later visits are new logical operations. The ledger keeps the latest receipts
+    // and never ends the actions of a long game.
     auto loop = definition;
     loop.nodes.push_back({"wait", "wait-ticks", {}, 1});
     loop.edges[1].to = {"wait", "in"};
@@ -135,10 +137,8 @@ int main() {
         [&](const ActionArguments&) { ++calls; return ActionResult{ActionOutcome::Applied, {}}; }, error));
     CHECK(runtime.configure({{loop.id, loop}}, error, empty, defaults, {}, &repeated));
     CHECK(runtime.start(loop.id, {}, first, error));
-    for (std::size_t tick = 0; tick <= ActionDispatcher::maxReceipts; ++tick) CHECK(runtime.step({}, error));
-    CHECK(calls == ActionDispatcher::maxReceipts);
-    CHECK(runtime.find(first)->status == QuestStatus::Cancelled);
-    CHECK(std::any_of(runtime.trace().begin(), runtime.trace().end(),
-          [](const auto& event) { return event.event == "action-dispatch-error"; }));
+    for (std::size_t tick = 0; tick < ActionDispatcher::maxReceipts + 40; ++tick) CHECK(runtime.step({}, error));
+    CHECK(calls == ActionDispatcher::maxReceipts + 40);
+    CHECK(runtime.find(first)->status == QuestStatus::Waiting);
     return 0;
 }

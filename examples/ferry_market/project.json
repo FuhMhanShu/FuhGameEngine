@@ -1,0 +1,40 @@
+{
+  "formatVersion": 2,
+  "projectId": "ferry-market",
+  "name": "Die Fähre am Markt",
+  "engineVersion": "0.1.0",
+  "startLevel": "levels/market.json",
+  "levels": [],
+  "game": "game.json",
+  "modules": [],
+  "assets": [
+    {
+      "id": "marker",
+      "path": "prefabs/marker.json"
+    },
+    {
+      "id": "chest",
+      "path": "prefabs/chest.json"
+    },
+    {
+      "id": "landing",
+      "path": "prefabs/landing.json"
+    },
+    {
+      "id": "stall",
+      "path": "prefabs/stall.json"
+    },
+    {
+      "id": "ferryman",
+      "path": "prefabs/ferryman.json"
+    },
+    {
+      "id": "ferry",
+      "path": "quests/ferry.quest.json"
+    },
+    {
+      "id": "letter",
+      "path": "quests/letter.quest.json"
+    }
+  ]
+}

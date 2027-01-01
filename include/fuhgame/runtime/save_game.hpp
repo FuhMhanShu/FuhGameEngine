@@ -37,6 +37,9 @@ struct SaveGame {
     /// GameState::snapshot() of a game with game.json (items, game variables);
     /// null when the project has none ("game", only written when set).
     fuhglgraphics::io::Json game;
+    /// QuestHost::snapshot(): running quests, delayed consequences, journal and
+    /// narrative facts; null without them ("narrative", only written when set).
+    fuhglgraphics::io::Json narrative;
     bool fromBackup = false;                 ///< readSaveGame: the file was damaged, this is the save before it
 };
 

@@ -482,13 +482,15 @@ C.1 liefert versionierte Action-Knoten mit typisierten Literalargumenten,
 drei Pflichtausgängen (applied/rejected/error), ausgewählter Schema-Prüfung,
 MCP-Metadaten/Batch-Authoring und SDK-QuestRuntime-Ausführung mit eigenem
 Run-Ledger und Wiederholungsidentität (implementiert, Plattform-CI ausstehend).
-C.2 verdrahtet die gemeinsame Player-/PlaySession-Fixed-Tick-Ausführung;
-C.3 ergänzt Deklarations-/Fact-Bindings und schema-gesteuerte visuelle
-Editor-Konfiguration. D ergänzt explizite
-Retry-/Compensation- und Snapshot-Verträge sowie Referenzabnahme.
-Persistente Save-Datei-Integration bleibt QE-10, Event-Folgen QE-06.
-A bis C.1 sind SDK-only für die Ausführung; Action-Quests im Player und
-PlaySession sind bis C.2 explizit nicht startbar.
+C.2 verdrahtet die gemeinsame Player-/PlaySession-Fixed-Tick-Ausführung und ergänzt
+Parameter-, Variablen- und Fakt-Bindings. Die schema-gesteuerte visuelle Konfiguration (C.3)
+ist Teil von QE-11/12.
+
+**QE-05C.2 bis QE-10 – gemeinsame Lieferung (01.01.2027):** [Quests im laufenden Spiel](concepts/quest-ablauf.md):
+Ereignisse und automatische Starts, verzögerte Folgen mit Wiederholung nach Ablehnung, Gespräche, Tagebuch,
+Entscheidungen (Spieler, extern, Reihenfolge, Zufall, Nutzen, Modul), parallele Zweige, Teilquests, Quest-Fakten, Spielstände mit
+Migration in Player und Spielprobe. Beispiel `examples/ferry_market`, [Tutorial 49](tutorials/49-quest-gespraeche.md).
+Offen daraus: Referenzspiel (QE-16), Browser, Pi-5-Messung.
 
 **Definition of Done für jeden PR:** dokumentierte API und aussagekräftige
 Bezeichner, Konzept/Nachweis in `docs/traceability.md` und bei neuen APIs

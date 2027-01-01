@@ -1,0 +1,494 @@
+{
+  "formatVersion": 1,
+  "id": "ferry",
+  "revision": 1,
+  "nodes": [
+    {
+      "id": "start",
+      "kind": "start"
+    },
+    {
+      "id": "greet",
+      "kind": "line",
+      "config": {
+        "speaker": "ferryman",
+        "text": "ferry.greet",
+        "arguments": {
+          "price": {
+            "parameter": "price"
+          }
+        }
+      }
+    },
+    {
+      "id": "goal",
+      "kind": "journal",
+      "config": {
+        "entry": "crossing",
+        "state": "active",
+        "title": "ferry.goal",
+        "text": "ferry.goal.text",
+        "arguments": {
+          "price": {
+            "parameter": "price"
+          }
+        }
+      }
+    },
+    {
+      "id": "ask",
+      "kind": "choice",
+      "config": {
+        "strategy": "player",
+        "speaker": "ferryman",
+        "text": "ferry.ask",
+        "options": [
+          {
+            "id": "pay",
+            "text": "ferry.pay",
+            "condition": {
+              "formatVersion": 1,
+              "root": {
+                "kind": "compare",
+                "type": "integer",
+                "operator": "ge",
+                "left": {
+                  "fact": {
+                    "namespace": "legacy",
+                    "query": "item",
+                    "scope": {
+                      "kind": "game",
+                      "id": "",
+                      "level": "",
+                      "placement": "",
+                      "owner": ""
+                    },
+                    "subject": "coin"
+                  }
+                },
+                "right": {
+                  "literal": 2
+                }
+              }
+            }
+          },
+          {
+            "id": "search",
+            "text": "ferry.search"
+          },
+          {
+            "id": "leave",
+            "text": "ferry.leave"
+          }
+        ]
+      }
+    },
+    {
+      "id": "purse",
+      "kind": "wait-event",
+      "config": {
+        "event": {
+          "id": "engine.zone.entered",
+          "version": 1
+        },
+        "where": {
+          "placement": {
+            "literal": "purse"
+          }
+        },
+        "timeoutTicks": 3600
+      }
+    },
+    {
+      "id": "find",
+      "kind": "action",
+      "action": {
+        "id": "engine.legacy.item.give",
+        "version": 1,
+        "arguments": {
+          "id": "coin"
+        }
+      },
+      "bindings": {
+        "value": {
+          "parameter": "price"
+        }
+      }
+    },
+    {
+      "id": "found",
+      "kind": "line",
+      "config": {
+        "text": "ferry.found",
+        "ticks": 180
+      }
+    },
+    {
+      "id": "take",
+      "kind": "action",
+      "action": {
+        "id": "engine.legacy.item.take",
+        "version": 1,
+        "arguments": {
+          "id": "coin"
+        }
+      },
+      "bindings": {
+        "value": {
+          "parameter": "price"
+        }
+      }
+    },
+    {
+      "id": "trust",
+      "kind": "action",
+      "action": {
+        "id": "engine.legacy.variable.add",
+        "version": 1,
+        "arguments": {
+          "scope": "game",
+          "level": "",
+          "id": "trust",
+          "value": 1
+        }
+      }
+    },
+    {
+      "id": "later",
+      "kind": "schedule",
+      "config": {
+        "name": "letter",
+        "seconds": 3,
+        "emit": {
+          "event": {
+            "id": "project.letter",
+            "version": 1
+          },
+          "payload": {
+            "sender": {
+              "literal": "speaker.ferryman"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "over",
+      "kind": "journal",
+      "config": {
+        "entry": "crossing",
+        "state": "done"
+      }
+    },
+    {
+      "id": "thanks",
+      "kind": "line",
+      "config": {
+        "speaker": "ferryman",
+        "text": "ferry.thanks",
+        "ticks": 180
+      }
+    },
+    {
+      "id": "lost",
+      "kind": "journal",
+      "config": {
+        "entry": "crossing",
+        "state": "failed"
+      }
+    },
+    {
+      "id": "done",
+      "kind": "complete"
+    },
+    {
+      "id": "failed",
+      "kind": "fail"
+    }
+  ],
+  "edges": [
+    {
+      "id": "start-next",
+      "from": {
+        "node": "start",
+        "port": "next"
+      },
+      "to": {
+        "node": "greet",
+        "port": "in"
+      }
+    },
+    {
+      "id": "greet-next",
+      "from": {
+        "node": "greet",
+        "port": "next"
+      },
+      "to": {
+        "node": "goal",
+        "port": "in"
+      }
+    },
+    {
+      "id": "goal-next",
+      "from": {
+        "node": "goal",
+        "port": "next"
+      },
+      "to": {
+        "node": "ask",
+        "port": "in"
+      }
+    },
+    {
+      "id": "ask-pay",
+      "from": {
+        "node": "ask",
+        "port": "pay"
+      },
+      "to": {
+        "node": "take",
+        "port": "in"
+      }
+    },
+    {
+      "id": "ask-search",
+      "from": {
+        "node": "ask",
+        "port": "search"
+      },
+      "to": {
+        "node": "purse",
+        "port": "in"
+      }
+    },
+    {
+      "id": "ask-leave",
+      "from": {
+        "node": "ask",
+        "port": "leave"
+      },
+      "to": {
+        "node": "lost",
+        "port": "in"
+      }
+    },
+    {
+      "id": "purse-event",
+      "from": {
+        "node": "purse",
+        "port": "event"
+      },
+      "to": {
+        "node": "find",
+        "port": "in"
+      }
+    },
+    {
+      "id": "purse-timeout",
+      "from": {
+        "node": "purse",
+        "port": "timeout"
+      },
+      "to": {
+        "node": "ask",
+        "port": "in"
+      }
+    },
+    {
+      "id": "find-applied",
+      "from": {
+        "node": "find",
+        "port": "applied"
+      },
+      "to": {
+        "node": "found",
+        "port": "in"
+      }
+    },
+    {
+      "id": "find-rejected",
+      "from": {
+        "node": "find",
+        "port": "rejected"
+      },
+      "to": {
+        "node": "ask",
+        "port": "in"
+      }
+    },
+    {
+      "id": "find-error",
+      "from": {
+        "node": "find",
+        "port": "error"
+      },
+      "to": {
+        "node": "failed",
+        "port": "in"
+      }
+    },
+    {
+      "id": "found-next",
+      "from": {
+        "node": "found",
+        "port": "next"
+      },
+      "to": {
+        "node": "ask",
+        "port": "in"
+      }
+    },
+    {
+      "id": "take-applied",
+      "from": {
+        "node": "take",
+        "port": "applied"
+      },
+      "to": {
+        "node": "trust",
+        "port": "in"
+      }
+    },
+    {
+      "id": "take-rejected",
+      "from": {
+        "node": "take",
+        "port": "rejected"
+      },
+      "to": {
+        "node": "ask",
+        "port": "in"
+      }
+    },
+    {
+      "id": "take-error",
+      "from": {
+        "node": "take",
+        "port": "error"
+      },
+      "to": {
+        "node": "failed",
+        "port": "in"
+      }
+    },
+    {
+      "id": "trust-applied",
+      "from": {
+        "node": "trust",
+        "port": "applied"
+      },
+      "to": {
+        "node": "later",
+        "port": "in"
+      }
+    },
+    {
+      "id": "trust-rejected",
+      "from": {
+        "node": "trust",
+        "port": "rejected"
+      },
+      "to": {
+        "node": "later",
+        "port": "in"
+      }
+    },
+    {
+      "id": "trust-error",
+      "from": {
+        "node": "trust",
+        "port": "error"
+      },
+      "to": {
+        "node": "failed",
+        "port": "in"
+      }
+    },
+    {
+      "id": "later-next",
+      "from": {
+        "node": "later",
+        "port": "next"
+      },
+      "to": {
+        "node": "over",
+        "port": "in"
+      }
+    },
+    {
+      "id": "later-error",
+      "from": {
+        "node": "later",
+        "port": "error"
+      },
+      "to": {
+        "node": "over",
+        "port": "in"
+      }
+    },
+    {
+      "id": "over-next",
+      "from": {
+        "node": "over",
+        "port": "next"
+      },
+      "to": {
+        "node": "thanks",
+        "port": "in"
+      }
+    },
+    {
+      "id": "thanks-next",
+      "from": {
+        "node": "thanks",
+        "port": "next"
+      },
+      "to": {
+        "node": "done",
+        "port": "in"
+      }
+    },
+    {
+      "id": "lost-next",
+      "from": {
+        "node": "lost",
+        "port": "next"
+      },
+      "to": {
+        "node": "failed",
+        "port": "in"
+      }
+    }
+  ],
+  "parameters": [
+    {
+      "id": "price",
+      "type": "integer",
+      "default": 2
+    }
+  ],
+  "triggers": [
+    {
+      "id": "arrival",
+      "event": {
+        "id": "engine.level.entered",
+        "version": 1
+      },
+      "where": {
+        "level": {
+          "literal": "market"
+        }
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "project.letter",
+      "version": 1,
+      "fields": {
+        "sender": "string"
+      }
+    }
+  ]
+}

@@ -42,6 +42,9 @@ struct ActionInvocation {
 /// capability or asset catalog. Used by the portable quest graph codec.
 bool validateActionStructure(const ActionInvocation& invocation, std::string& error);
 
+/// Strict JSON form {"id","version","arguments"}; structure only, as above.
+bool decodeActionInvocation(const fuhglgraphics::io::Json& value, ActionInvocation& output, std::string& error);
+
 class ActionSchemas {
 public:
     static constexpr std::size_t maxDescriptors = 128, maxParameters = 16, maxArgumentBytes = 8192;

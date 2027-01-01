@@ -401,15 +401,26 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
         ConditionRegistry predicates;
         std::vector<FactAddress> nativeDependencies;
         std::vector<project::NarrativeFactDefinition> narrativeDefinitions;
+        std::map<std::string, project::NativeQuestStrategy> strategies;
+        QuestActionHost actions;
         if ((hasQuests && (!modules_.questNodes(manifest, questNodes, error) ||
                            !project::loadQuestCatalog(root, manifest, catalog, error, questNodes))) ||
             !modules_.worldFactDependencies(manifest, nativeDependencies, error) ||
             !modules_.narrativeFacts(manifest, narrativeDefinitions, error) ||
             !buildConditionRegistry(modules_, manifest, predicates, error) ||
-            !questHost_.configure(catalog, manifest, error, questNodes, narrativeDefinitions, predicates) ||
+            !modules_.questStrategies(manifest, strategies, error)) { stop(); return false; }
+        if (questCatalogActs(catalog)) { // level targets are checked against the whole game
+            project::GameProject project;
+            if (!project::loadGameProject(root, manifest, project, error, questNodes)) { stop(); return false; }
+            actions.setProject(std::move(project));
+        }
+        if (!questHost_.configure(catalog, manifest, error, questNodes, narrativeDefinitions, predicates,
+                                  actions.binder(modules_, manifest), questStrategies(strategies)) ||
             !questHost_.setFactDependencies("native-modules", nativeDependencies, error)) { stop(); return false; }
+        questActions_ = std::move(actions);
         questProject_ = projectKey;
     }
+    relaunch_ = {};
     if (!launch(root, manifest, level, generators, std::move(world), std::move(dungeon), error)) { stop(); return false; }
     // Keep existing callers with synthetic, VFX-free manifests compatible.
     if (std::any_of(manifest.assets.begin(), manifest.assets.end(), [](const auto& asset) {
@@ -427,6 +438,9 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
         if (game_ && !state_->nativeModules.load(state_->registry, gameState_.modules, error)) { stop(); return false; }
     }
     if (!state_->nativeModules.refresh(state_->registry, error)) { stop(); return false; }
+    if (state_->nativeModules.active())
+        relaunch_ = [this, root, &manifest, level, generators, world = state_->dungeon ? nullptr : level.world ? state_->world : nullptr,
+                     dungeon = state_->dungeon](std::string& reason) { return start(root, manifest, level, generators, world, dungeon, reason); };
     return true;
 }
 
@@ -648,6 +662,69 @@ bool PlaySession::cancelQuest(std::uint64_t id, std::string& error) {
     return questHost_.cancel(id, error);
 }
 
+/// What rules and quests ask of the host, in the order of LogicRequests.
+bool PlaySession::carryOut(const LogicRequests& requests, physics::CharacterState& character, std::string& error) {
+    auto& state = *state_;
+    (void)error;
+    if (requests.levelLoad) {
+        levelLoad_ = requests.levelLoad;
+        effects_.clear(); // release adapters even if subsequent tick work fails
+        state.logic.rememberLevel(state.levelId); // keepLevels: the level goes on from here on the next visit
+    }
+    for (const auto& servo : requests.servos) {
+        std::string ignored; // a joint that broke or has a motor simply does not follow
+        state.objects.setJointServoTarget(servo.first, servo.second, ignored);
+    }
+    if (requests.hiddenChanged) state.refreshHidden();
+    for (const auto& soundReq : requests.sounds) {
+        if (!state.manifest) break;
+        const auto found = soundReq.anchor.empty() ? state.anchors.end() : state.anchors.find(soundReq.anchor);
+        std::string soundError; // a missing sound never stops the game
+        state.audio.playSound(state.projectRoot, *state.manifest, soundReq.assetId,
+                              found == state.anchors.end() ? std::nullopt : std::optional<Vec3>{found->second}, soundError);
+    }
+    for (const auto& effectReq : requests.effects) {
+        if (effectReq.stop) {
+            effects_.stopByAsset(effectReq.assetId);
+        } else {
+            EffectPosition pos;
+            if (!effectReq.anchor.empty()) {
+                const auto found = state.anchors.find(effectReq.anchor);
+                if (found != state.anchors.end()) {
+                    pos.x = static_cast<float>(found->second.x);
+                    pos.y = static_cast<float>(found->second.y);
+                    pos.z = static_cast<float>(found->second.z);
+                }
+            } else {
+                pos.x = static_cast<float>(character.feet.x);
+                pos.y = static_cast<float>(character.feet.y);
+                pos.z = static_cast<float>(character.feet.z);
+            }
+            EffectHandle handle;
+            std::string effectError;
+            effects_.start(effectReq.assetId, pos, handle, effectError);
+        }
+    }
+    if (requests.teleport) {
+        const auto found = state.anchors.find(*requests.teleport);
+        if (found != state.anchors.end()) {
+            physics::CharacterState moved{found->second + Vec3{0.f, 0.05f, 0.f}, 0.f, false};
+            if (state.objects.alignPlayer(state.collision, controller_, moved)) character = moved;
+        }
+    }
+    return true;
+}
+
+bool PlaySession::decideQuest(const QuestDecision& decision, std::string& error) {
+    if (!quests() || levelLoad_) return fail(error, "No active quest-enabled level");
+    return questHost_.decide(decision, error);
+}
+
+bool PlaySession::postQuestEvent(QuestEvent event, std::string& error) {
+    if (!quests() || levelLoad_) return fail(error, "No active quest-enabled level");
+    return questHost_.post(std::move(event), error);
+}
+
 bool PlaySession::step(double seconds, const PlayInput& input, std::string& error) {
     if (!state_) return fail(error, "Not playing");
     if (levelLoad_) return true; // waits for the host to load the next level
@@ -684,65 +761,7 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
     }
     LogicRequests requests;
     state.logic.step(state.ticks + 1, seconds, logicInput, requests);
-    if (requests.levelLoad) {
-        levelLoad_ = requests.levelLoad;
-        effects_.clear(); // release adapters even if subsequent tick work fails
-        state.logic.rememberLevel(state.levelId); // keepLevels: the level goes on from here on the next visit
-    }
-    for (const auto& servo : requests.servos) {
-        std::string ignored; // a joint that broke or has a motor simply does not follow
-        state.objects.setJointServoTarget(servo.first, servo.second, ignored);
-    }
-    if (requests.hiddenChanged) state.refreshHidden();
-    for (const auto& soundReq : requests.sounds) {
-        if (state.audio.active() && state.audio.engine() && state.manifest) {
-            audio::Sound sound;
-            std::string soundError;
-            if (loadSoundAsset(state.projectRoot, *state.manifest, soundReq.assetId,
-                               static_cast<unsigned>(state.audio.engine()->device().sampleRate()), sound, soundError)) {
-                audio::PlaySettings settings;
-                settings.bus = audio::Bus::Effects;
-                if (!soundReq.anchor.empty()) {
-                    const auto found = state.anchors.find(soundReq.anchor);
-                    if (found != state.anchors.end()) {
-                        settings.is3D = true;
-                        settings.position = {static_cast<float>(found->second.x), static_cast<float>(found->second.y),
-                                             static_cast<float>(found->second.z)};
-                    }
-                }
-                state.audio.engine()->play(state.audio.engine()->addSound(std::move(sound)), settings);
-            }
-        }
-    }
-    for (const auto& effectReq : requests.effects) {
-        if (effectReq.stop) {
-            effects_.stopByAsset(effectReq.assetId);
-        } else {
-            EffectPosition pos;
-            if (!effectReq.anchor.empty()) {
-                const auto found = state.anchors.find(effectReq.anchor);
-                if (found != state.anchors.end()) {
-                    pos.x = static_cast<float>(found->second.x);
-                    pos.y = static_cast<float>(found->second.y);
-                    pos.z = static_cast<float>(found->second.z);
-                }
-            } else {
-                pos.x = static_cast<float>(character.feet.x);
-                pos.y = static_cast<float>(character.feet.y);
-                pos.z = static_cast<float>(character.feet.z);
-            }
-            EffectHandle handle;
-            std::string effectError;
-            effects_.start(effectReq.assetId, pos, handle, effectError);
-        }
-    }
-    if (requests.teleport) {
-        const auto found = state.anchors.find(*requests.teleport);
-        if (found != state.anchors.end()) {
-            physics::CharacterState moved{found->second + Vec3{0.f, 0.05f, 0.f}, 0.f, false};
-            if (state.objects.alignPlayer(state.collision, controller_, moved)) character = moved;
-        }
-    }
+    if (!carryOut(requests, character, error)) return false;
     motion->verticalVelocity = character.verticalVelocity;
     motion->grounded = character.grounded;
     const entity::LocalPose pose{character.feet, state.playerNode->rotation, state.playerNode->scale};
@@ -804,13 +823,24 @@ bool PlaySession::step(double seconds, const PlayInput& input, std::string& erro
     // The host may wait several frames before loading the destination.
     if (!levelLoad_) effects_.advance(seconds);
     const bool worldContinues = !levelLoad_ && state.logic.outcome() == GameOutcome::Playing;
+    LogicRequests asked;
+    QuestTickLink link{&state.registry, &state.logic, &logicInput, &questActions_, &state.objects,
+        [&state](const std::string& id) { return state.anchors.count(id) != 0; }, &asked, seconds};
     const bool questTick = state.manifest
         ? nativeQuestFixedTick(questHost_, worldContinues, state.nativeModules, state.registry, state.logic,
-            state.level, state.levelId, queryLevels_, *state.manifest, &state.npcs, error)
+            state.level, state.levelId, queryLevels_, *state.manifest, &state.npcs, error, link)
         : questHost_.fixedTick(worldContinues, error);
     if (!questTick) {
         stop(); // A partially advanced world tick cannot be rolled back.
         return false;
+    }
+    if (!carryOut(asked, character, error)) return false;
+    if (asked.teleport) {
+        motion->verticalVelocity = character.verticalVelocity;
+        motion->grounded = character.grounded;
+        const entity::LocalPose moved{character.feet, state.playerNode->rotation, state.playerNode->scale};
+        if (!state.bindings.applyPose(state.player, moved, moved, 1.f) || !state.bindings.synchronize() || !streamChunks(error))
+            return fail(error, "Cannot apply the player pose");
     }
     return true;
 }
@@ -831,9 +861,14 @@ bool PlaySession::update(double seconds, const PlayInput& input, std::string& er
 
 bool PlaySession::save(SaveGame& output, std::string& error) const {
     if (!state_) return fail(error, "Not playing");
-    if (questHost_.enabled()) return fail(error, "Quest save state is not supported yet (QE-10)");
-    if (!questHost_.narrativeFacts().empty()) return fail(error, "Narrative save state is not supported yet (QE-10)");
-    if (state_->nativeModules.active()) return fail(error, "Native module save state is not supported yet");
+    if (levelLoad_) return fail(error, "The next level is being loaded");
+    auto game = gameState_;
+    if (state_->nativeModules.active()) { // the same contract as the Player: every module saves itself
+        std::string reason;
+        if (!game_ || !state_->nativeModules.savable()) return fail(error, "This project cannot be saved: a module has no saved state");
+        if (!state_->nativeModules.save(state_->registry, false, game.modules, reason))
+            return fail(error, reason.empty() ? "Not now, try again in a moment" : reason);
+    }
     const auto* motion = state_->registry.get<Motion>(state_->player);
     if (!motion) return fail(error, "Player entity is gone");
     output = captureSaveGame(state_->objects, state_->logic, state_->dungeon ? &state_->doors : nullptr,
@@ -842,18 +877,29 @@ bool PlaySession::save(SaveGame& output, std::string& error) const {
     output.levelId = state_->levelId;
     output.levelFingerprint = state_->fingerprint;
     output.npcs = state_->npcs.states();
-    if (game_) output.game = gameState_.snapshot();
+    if (game_) output.game = game.snapshot();
+    output.narrative = questHost_.snapshot();
     return true;
 }
 
 bool PlaySession::load(const SaveGame& saved, std::string& error) {
     if (!state_) return fail(error, "Not playing");
-    if (questHost_.enabled()) return fail(error, "Quest save state is not supported yet (QE-10)");
-    if (!questHost_.narrativeFacts().empty()) return fail(error, "Narrative save state is not supported yet (QE-10)");
-    if (state_->nativeModules.active()) return fail(error, "Native module save state is not supported yet");
-    auto& state = *state_;
-    if (saved.projectId != state.projectId || saved.levelId != state.levelId)
+    if (saved.projectId != state_->projectId || saved.levelId != state_->levelId)
         return fail(error, "The save game belongs to another project or level");
+    if (state_->nativeModules.active()) {
+        // Modules load only into a fresh world, so start the level again with
+        // their saved state; everything checkable is checked before that.
+        if (!game_ || !relaunch_ || !state_->nativeModules.savable()) return fail(error, "This project cannot be loaded: a module has no saved state");
+        if (!saved.game.isObject()) return fail(error, "The save game has no game state (items, game variables)");
+        auto fitted = saved.game;
+        GameState restored = gameState_;
+        GameState::fit(fitted, *game_);
+        if (!restored.restore(fitted, *game_, error)) return false;
+        gameState_ = std::move(restored);
+        const auto again = relaunch_; // replaced while it runs
+        if (!again(error)) return false;
+    }
+    auto& state = *state_;
     SaveGame save = saved;
     fitSaveGame(save, state.objects, state.logic, state.dungeon ? &state.doors : nullptr, state.npcs.states(), game_ ? &*game_ : nullptr);
     auto* motion = state.registry.get<Motion>(state.player);
@@ -865,6 +911,7 @@ bool PlaySession::load(const SaveGame& saved, std::string& error) {
     if (!applySaveGame(save, state.objects, state.collision, state.logic, state.dungeon ? &state.doors : nullptr, error))
         return false;
     if (!save.npcs.empty() && !state.npcs.restore(save.npcs, error)) return false;
+    if (!questHost_.restore(save.narrative, error, questReport_)) return false;
     if (game_) gameState_ = std::move(restored); // after the level part, whose old outcome it overrides
     levelLoad_.reset();
     state.refreshHidden();

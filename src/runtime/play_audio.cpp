@@ -346,6 +346,19 @@ bool PlayAudio::nextLevel(const std::vector<project::PlacedAudioSource>& sources
     return true;
 }
 
+bool PlayAudio::playSound(const std::filesystem::path& projectRoot, const project::Manifest& manifest, const std::string& assetId,
+                          const std::optional<fuhgl::math::Vec3>& at, std::string& error) {
+    if (!engine_) return true; // no output: nothing to hear, nothing wrong
+    audio::Sound sound;
+    if (!loadSoundAsset(projectRoot, manifest, assetId, static_cast<unsigned>(engine_->device().sampleRate()), sound, error)) return false;
+    audio::PlaySettings settings;
+    settings.bus = audio::Bus::Effects;
+    settings.is3D = at.has_value();
+    if (at) settings.position = {float(at->x), float(at->y), float(at->z)};
+    engine_->play(engine_->addSound(std::move(sound)), settings);
+    return true;
+}
+
 bool PlayAudio::cue(Cue which) {
     if (!engine_ || !hasCues_) return false;
     audio::PlaySettings settings; // not 3D: the strategy view is far above the fight

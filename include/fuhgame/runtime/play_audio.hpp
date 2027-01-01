@@ -110,6 +110,9 @@ public:
     /// The player's choice, 0..1, on top of the game's mix: music, and everything else.
     void setVolume(float music, float sounds);
     bool active() const noexcept { return static_cast<bool>(engine_); }
+    /// Play a sound asset once, at a place or everywhere (rule and quest action "sound").
+    bool playSound(const std::filesystem::path& projectRoot, const project::Manifest& manifest, const std::string& assetId,
+                   const std::optional<fuhgl::math::Vec3>& at, std::string& error);
 
     /// Once per tick after the bodies moved: listener to the player's head,
     /// sources to their bodies, occlusion by a physics ray.

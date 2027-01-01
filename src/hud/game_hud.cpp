@@ -203,9 +203,10 @@ HudFont pixelHudFont() {
         const auto* rows = fuhgl::render::font8x8Glyph(static_cast<unsigned char>(base));
         const bool umlaut = code > 127 && code != 0xDF, capital = umlaut && code < 0xDF;
         const int x = int(i) % perRow * slot + 1, y = int(i) / perRow * slot + 1;
+        // A capital loses a middle row, so its dots stand clear of it.
         static const unsigned char sharpS[8] = {0x1C, 0x36, 0x33, 0x1B, 0x33, 0x33, 0x1B, 0x00};
         for (int row = 0; row < 8; ++row) {
-            unsigned bits = code == 0xDF ? sharpS[row] : capital ? (row ? rows[row - 1] : 0x12) : umlaut && row < 2 ? (row ? 0 : 0x12) : rows[row];
+            unsigned bits = code == 0xDF ? sharpS[row] : capital ? (row == 0 ? 0x33 : row == 1 ? 0 : rows[row - 2 + (row > 4)]) : umlaut && row < 2 ? (row ? 0 : 0x12) : rows[row];
             for (int k = 0; k < 8; ++k, bits >>= 1)
                 if (bits & 1u) font.coverage[std::size_t((y + row) * font.width + x + k)] = 255;
         }
@@ -351,6 +352,19 @@ GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, 
         out.details = put(left, top - 8.f - h, std::min(w + 18.f, wide - margin - left), h);
         above = top - 14.f - h;
     }
+    if (hud.dialog) {
+        const float w = std::min(700.f, wide - 2.f * margin), inset = hud.dialog->picture.empty() ? 14.f : 86.f;
+        const float rows = float(std::min<std::size_t>(font.wrap(hud.dialog->text, 14.f, w - inset - 14.f).size(), 6));
+        const auto options = std::min<std::size_t>(hud.dialog->options.size(), 6);
+        const float words = (hud.dialog->title.empty() ? 8.f : 27.f) + 18.f * rows + 6.f;
+        const float h = std::max(words, hud.dialog->picture.empty() ? 0.f : 86.f) + 31.f * float(options) + (options ? 5.f : 0.f);
+        above -= tabHeight * float(!hud.modes.empty());
+        const float y0 = above - h;
+        out.dialog = put((wide - w) * .5f, y0, w, h);
+        for (std::size_t i = 0; i < options; ++i)
+            out.dialogOptions.push_back(put((wide - w) * .5f + inset, y0 + h - 31.f * float(options - i) - 3.f, w - inset - 12.f, 28.f));
+        above = y0 - 8.f;
+    }
     out.notesBottom = above * s;
     out.notesMiddle = std::max(wide * .5f, left + 120.f) * s;
     return out;
@@ -401,7 +415,7 @@ bool hudPlaceOf(const GameHud& hud, const GameHudLayout& layout, const std::stri
             if (const float px = r.x + r.w * .5f, py = r.y + r.h * .5f; hudButtonAt(hud, layout, px, py) == wanted) { x = px; y = py; return true; }
         return false;
     };
-    for (const auto* rects : {&layout.inventorySlots, &layout.inventoryItems, &layout.inventoryButtons, &layout.boardMarks, &layout.boardButtons, &layout.modes, &layout.actions, &layout.corner})
+    for (const auto* rects : {&layout.inventorySlots, &layout.inventoryItems, &layout.inventoryButtons, &layout.boardMarks, &layout.boardButtons, &layout.dialogOptions, &layout.modes, &layout.actions, &layout.corner})
         if (look(*rects)) return true;
     return false;
 }
@@ -421,6 +435,7 @@ const HudButton* hudButtonAt(const GameHud& hud, const GameHudLayout& layout, fl
         if (const auto* item = hudItemAt(hud, layout, x, y, where)) return &item->button;
         return find(hud.inventory->buttons, layout.inventoryButtons);
     }
+    if (hud.dialog) if (const auto* found = find(hud.dialog->options, layout.dialogOptions)) return found;
     if (const auto* found = find(hud.modes, layout.modes)) return found;
     if (const auto* found = find(hud.actions, layout.actions)) return found;
     for (std::size_t i = 0; i < std::min(hud.meters.size(), layout.meterButtons.size()); ++i)
@@ -430,7 +445,7 @@ const HudButton* hudButtonAt(const GameHud& hud, const GameHudLayout& layout, fl
 
 bool hudCovers(const GameHud& hud, const GameHudLayout& layout, float x, float y) {
     if (hud.board || hud.inventory) return true;
-    if (hudButtonAt(hud, layout, x, y) || (hud.info && layout.info.contains(x, y)) || (!hud.details.empty() && layout.details.contains(x, y)) || (hud.clock && layout.clock.contains(x, y)) || (hud.guide && layout.guide.contains(x, y))) return true;
+    if (hudButtonAt(hud, layout, x, y) || (hud.info && layout.info.contains(x, y)) || (!hud.details.empty() && layout.details.contains(x, y)) || (hud.clock && layout.clock.contains(x, y)) || (hud.guide && layout.guide.contains(x, y)) || (hud.dialog && layout.dialog.contains(x, y))) return true;
     for (const auto* list : {&layout.stocks, &layout.counters, &layout.meters})
         for (const auto& rect : *list)
             if (rect.contains(x, y)) return true;
@@ -449,6 +464,7 @@ const HudButton* hudButton(const GameHud& hud, const std::string& id) {
         for (const auto& button : hud.inventory->buttons) if (button.id == id) return &button;
         return nullptr;
     }
+    if (hud.dialog) for (const auto& button : hud.dialog->options) if (button.id == id) return &button;
     for (const auto* list : {&hud.modes, &hud.actions, &hud.corner})
         for (const auto& button : *list)
             if (button.id == id) return &button;

@@ -46,6 +46,16 @@ bool appendQuestNodes(const NativeModule& module, QuestNodeRegistry& registry, s
             return detail::fail(error, "Quest descriptor must belong to native module " + module.id + ": " + descriptor.id);
         if (!registry.add(descriptor, error)) return false;
     }
+    for (const auto& event : module.questEvents) {
+        if (event.id.compare(0, namespacePrefix.size(), namespacePrefix) != 0)
+            return detail::fail(error, "Quest event must belong to native module " + module.id + ": " + event.id);
+        if (!registry.addEvent(event, error)) return false;
+    }
+    for (const auto& [id, strategy] : module.questStrategies) {
+        if (!strategy || id.compare(0, namespacePrefix.size(), namespacePrefix) != 0)
+            return detail::fail(error, "Quest strategy must belong to native module " + module.id + ": " + id);
+        if (!registry.addStrategy(id, error)) return false;
+    }
     for (const auto& [id, reader] : module.questObjectiveReaders) {
         const auto descriptor = std::find_if(module.questNodes.begin(), module.questNodes.end(),
             [&](const auto& candidate) { return candidate.id == id; });
@@ -244,6 +254,18 @@ bool NativeModuleCatalog::questNodes(const Manifest& manifest, QuestNodeRegistry
         for (const auto& action : module->second.actions)
             if (!candidate.addAction(action.descriptor, error)) return false;
     }
+    output = std::move(candidate);
+    return true;
+}
+
+bool NativeModuleCatalog::questStrategies(const Manifest& manifest, std::map<std::string, NativeQuestStrategy>& output,
+                                          std::string& error) const {
+    QuestNodeRegistry selected;
+    if (!questNodes(manifest, selected, error)) return false; // selection, ownership and duplicates
+    std::map<std::string, NativeQuestStrategy> candidate;
+    for (const auto& id : manifest.modules)
+        if (const auto module = modules_.find(id); module != modules_.end())
+            candidate.insert(module->second.questStrategies.begin(), module->second.questStrategies.end());
     output = std::move(candidate);
     return true;
 }

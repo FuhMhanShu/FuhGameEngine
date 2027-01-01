@@ -1,0 +1,16 @@
+{
+  "speaker.ferryman": "Fährmann",
+  "speaker.messenger": "Bote",
+  "ferry.greet": "Halt! Die Überfahrt kostet {price} Münzen, und umsonst fährt hier niemand.",
+  "ferry.ask": "Nun, was ist?",
+  "ferry.pay": "Die Münzen geben",
+  "ferry.search": "In der Truhe nachsehen",
+  "ferry.leave": "Gehen",
+  "ferry.found": "In der Truhe liegt ein Beutel Münzen.",
+  "ferry.thanks": "Steig ein. So ehrliche Leute sieht man selten.",
+  "ferry.goal": "Über den Fluss",
+  "ferry.goal.text": "Der Fährmann will {price} Münzen.",
+  "letter.read": "Ein Brief für dich. Absender: {sender}.",
+  "letter.goal": "Der Brief",
+  "letter.goal.text": "Der Fährmann bittet um ein Gespräch."
+}

@@ -80,7 +80,12 @@ bool ActionDispatcher::dispatch(const std::string& key, const project::ActionInv
     }
     const auto* handler = registry_.find(invocation.id);
     if (!handler) return fail(error, "Action handler unavailable");
-    if (ledger_.size() >= maxReceipts) return fail(error, "Action receipt capacity exhausted");
+    if (ledger_.size() >= maxReceipts) {
+        if (!rolling_) return fail(error, "Action receipt capacity exhausted");
+        ledger_.erase(order_.front());
+        order_.pop_front();
+    }
+    if (rolling_) order_.push_back(key);
 
     // Reserve identity and a conservative outcome BEFORE entering the owner.
     // A throwing owner may have changed state; never execute that key again.

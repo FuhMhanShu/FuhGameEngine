@@ -146,6 +146,17 @@ struct NativeAction {
     std::function<ActionResult(entity::Registry&, const ActionArguments&)> callback;
 };
 
+/// What a native decision strategy may look at. Borrowed for one call.
+struct NativeQuestDecisionContext {
+    std::uint64_t instance = 0, tick = 0;
+    const std::map<std::string, fuhglgraphics::io::Json>& parameters;
+    const std::map<std::string, fuhglgraphics::io::Json>& locals;
+    const std::vector<std::string>& options; ///< IDs available now, in authored order
+    const std::function<FactResult(const FactAddress&)>& fact;
+};
+/// An option ID, or nothing to decide later. Deterministic and read-only.
+using NativeQuestStrategy = std::function<std::optional<std::string>(const NativeQuestDecisionContext&)>;
+
 struct NativeModule {
     std::string id; ///< Stable manifest ID, beginning with "native.".
     std::vector<NativeComponent> components;
@@ -172,6 +183,10 @@ struct NativeModule {
     std::vector<NarrativeFactDefinition> narrativeFacts{};
     std::vector<NativeConditionPredicate> conditionPredicates{};
     std::vector<NativeAction> actions{}; ///< selected versioned owner capabilities
+    /// Events this module reports with runtime::QuestEventRequest.
+    std::vector<QuestEventDescriptor> questEvents{};
+    /// Decision strategies by ID (native.<module>.<strategy>).
+    std::map<std::string, NativeQuestStrategy> questStrategies{};
 };
 
 /// Native modules are an explicit opt-in. Non-native manifest module IDs remain
@@ -265,6 +280,8 @@ public:
     /// Selected native bindings only; no callback execution. Built-in
     /// adapters reserve capacity in both discovery and binding.
     bool actions(const Manifest& manifest, std::vector<NativeAction>& output, std::string& error) const;
+    /// Strategies of the selected modules; no callback execution.
+    bool questStrategies(const Manifest& manifest, std::map<std::string, NativeQuestStrategy>& output, std::string& error) const;
     /// Meshes of the modules the manifest selects, in manifest order. Names must be
     /// stable IDs, unique across modules; every mesh needs at least one frame.
     bool models(const Manifest& manifest, std::vector<ModelMesh>& output, std::string& error) const;

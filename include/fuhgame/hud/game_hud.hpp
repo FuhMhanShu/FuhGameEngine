@@ -175,6 +175,13 @@ struct HudGuide {
     int step = 0, steps = 0;          ///< a row of dots, `step` of them filled; 0 steps: none
 };
 
+/// Somebody speaks: portrait, name, text and the answers, one per row. Stands
+/// above the cards, so the game goes on below it. See runtime::showQuestOffer().
+struct HudDialog {
+    std::string picture, title, text; ///< `text` is wrapped, at most 6 lines
+    std::vector<HudButton> options;   ///< at most 6; `enabled` false: shown, but locked
+};
+
 /// Something that fills up, e.g. anger, a ship's shield, the way to the next wave; `buttons` appear below it, e.g. once it is full.
 struct HudMeter {
     std::string picture, title, text; ///< `text` stands in the bar
@@ -245,6 +252,7 @@ struct GameHud {
     std::vector<std::string> details; ///< lines in a panel above `actions`: a comparison, a description; at most 8
     std::vector<HudButton> actions;  ///< cards along the bottom, at most HudStyle::mostCards
     std::optional<HudGuide> guide;   ///< below the clock
+    std::optional<HudDialog> dialog; ///< above the cards
     std::string warning;             ///< loud, below the clock and the guide
     std::vector<std::string> notes;  ///< speech bubbles; each fades some seconds after it first appears
     fuhgl::math::Vec3 accent{0.98f, 0.62f, 0.16f}; ///< colour of the current mode
@@ -260,7 +268,8 @@ struct GameHudLayout {
     float scale = 1.f;               ///< pixels per unit; the layout is made for at least 1100 x 620 units
     std::vector<HudRect> stocks, counters, corner, modes, actions, meters;
     std::vector<std::vector<HudRect>> meterButtons; ///< per meter
-    HudRect clock, info, details, guide;
+    HudRect clock, info, details, guide, dialog;
+    std::vector<HudRect> dialogOptions;
     HudRect board, boardPicture, boardSide;  ///< with GameHud::board only these and the next two count
     std::vector<HudRect> boardMarks, boardButtons;
     HudRect inventory, inventoryFigure, inventoryBag, inventoryTotals; ///< with GameHud::inventory only these and the next three count

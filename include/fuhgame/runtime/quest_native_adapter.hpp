@@ -5,6 +5,7 @@
 
 #include <fuhgame/project/native_modules.hpp>
 #include <fuhgame/runtime/game_logic.hpp>
+#include <fuhgame/runtime/quest_action_host.hpp>
 #include <fuhgame/runtime/quest_host.hpp>
 #include <fuhgame/runtime/native_world_query.hpp>
 #include <fuhgame/runtime/level_entity_query.hpp>
@@ -72,7 +73,9 @@ inline bool nativeQuestFixedTick(QuestHost& host, bool worldContinues,
     const project::NativeModuleRun& modules, const entity::Registry& registry, const GameLogic& logic,
     const project::LevelInstance& level, const std::string& activeLevel,
     const std::set<std::string>& knownLevels, const project::Manifest& manifest,
-    const NpcAgents* npcs, std::string& error) {
+    const NpcAgents* npcs, std::string& error, const QuestTickLink& link = {}) {
+    if (!collectQuestEvents(host, link.registry, link.input, activeLevel, error)) return false;
+    if (worldContinues && !host.enterLevel(activeLevel, error)) return false;
     if (!worldContinues) return host.fixedWorldTick(false, error, {});
     FactReader facts;
     ConditionTypeLookup types;
@@ -90,7 +93,18 @@ inline bool nativeQuestFixedTick(QuestHost& host, bool worldContinues,
                 &changes}, result, reason);
         };
     }
-    return host.fixedWorldTick(true, error, facts, probe, types);
+    if (link.actions) link.actions->begin({link.registry, link.logic, activeLevel, link.objects, link.anchor});
+    const bool stepped = host.fixedWorldTick(true, error, facts, probe, types, link.seconds);
+    if (link.actions) {
+        auto requests = link.actions->end();
+        if (stepped && link.requests) *link.requests = std::move(requests);
+    }
+    if (stepped && link.registry && host.enabled() && modules.active()) { // for screens of the modules
+        bool shown = false;
+        link.registry->each<QuestView>([&](entity::Entity, QuestView&) { shown = true; });
+        if (!shown) link.registry->emplace<QuestView>(link.registry->create(), QuestView{&host.runtime()});
+    }
+    return stepped;
 }
 
 } // namespace fuhgame::runtime

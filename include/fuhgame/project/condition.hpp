@@ -80,6 +80,9 @@ bool decodeConditionValue(const fuhglgraphics::io::Json& value, ConditionDocumen
 /// Context-free embedded document validation; never a runtime authorization.
 bool decodeConditionStructure(const fuhglgraphics::io::Json& value, ConditionDocument& output, std::string& error,
                               const std::set<std::string>* assetIds = nullptr);
+/// Canonical JSON form of one exact fact address, shared by conditions and value sources.
+bool decodeFactAddress(const fuhglgraphics::io::Json& value, FactAddress& output);
+fuhglgraphics::io::Json encodeFactAddress(const FactAddress& address);
 bool encodeConditionDocument(const ConditionDocument& document, std::string& output, std::string& error,
     const ConditionPredicateSchemas& schemas = {}, const std::set<std::string>* assetIds = nullptr);
 
