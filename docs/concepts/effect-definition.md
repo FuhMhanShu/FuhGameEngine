@@ -727,7 +727,7 @@ Ein Band, das einem bewegten Effekt folgt: hinter Pfeil, Schwert oder Hammer. Zu
 | `seconds` | wie viel vom letzten Weg man sieht, 0,05 bis 5 s. Entweder `seconds` oder `points` |
 | `width`, `blend` | wie beim festen Band |
 
-Zum Ende wird das Band schmaler und durchsichtig. Steht der Effekt still, verschwindet es. Springt er mehr als 8 m auf einmal, beginnt es neu.
+Zum Ende wird das Band schmaler und durchsichtig, zwischen den Orten läuft es als glatte Kurve (Catmull-Rom). Steht der Effekt still, verschwindet es. Springt er mehr als 8 m auf einmal, beginnt es neu.
 Endet die Schicht, ist das Band sofort weg: Lass sie so lange laufen wie `seconds`, wenn es ausklingen soll.
 Höchstens 64 Bänder mit je 48 Punkten; `--graphics particles=off` schaltet sie aus. Textur und „Hoch“ gehen wie beim festen Band.
 

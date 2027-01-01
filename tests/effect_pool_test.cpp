@@ -693,7 +693,7 @@ void movingTrails() {
     }
     CHECK(gatherEffectRibbons(pool).empty()); // without the history there is nothing to draw
     auto paths = gatherEffectRibbons(pool, &trails);
-    CHECK(paths.size() == 1 && paths[0].count > 20 && paths[0].count <= EffectTrails::maxPoints);
+    CHECK(paths.size() == 1 && paths[0].count > 20 && paths[0].count <= paths[0].points.size());
     if (paths.size() == 1) {
         const auto& first = paths[0].points[0];
         const auto& last = paths[0].points[paths[0].count - 1];
@@ -701,6 +701,17 @@ void movingTrails() {
         CHECK(first.position.x - last.position.x > 2.5f && first.position.x - last.position.x < 3.1f); // half a second at 6 m/s
         CHECK(last.width < .05f && last.color.w < .1f);
         for (std::size_t i = 1; i < paths[0].count; ++i) CHECK(paths[0].points[i].position.x < paths[0].points[i - 1].position.x);
+    }
+    for (int i = 0; i < 31; ++i) { // a quick quarter turn: round, not with corners
+        const float angle = float(i) * 0.25f;
+        CHECK(pool.move(comet, {8.9f + std::sin(angle), 1, 1 - std::cos(angle)}) && pool.advance(1.0 / 60));
+        trails.advance(pool, 1.0 / 60);
+    }
+    paths = gatherEffectRibbons(pool, &trails);
+    CHECK(paths.size() == 1);
+    for (std::size_t i = 0; paths.size() == 1 && i + 1 < paths[0].count; ++i) {
+        const auto& at = paths[0].points[i].position;
+        CHECK(std::abs(std::sqrt((at.x - 8.9f) * (at.x - 8.9f) + (at.z - 1.f) * (at.z - 1.f)) - 1.f) < 0.01f);
     }
     CHECK(pool.move(comet, {100, 1, 0}) && pool.advance(1.0 / 60)); // put elsewhere: no band across the map
     trails.advance(pool, 1.0 / 60);
