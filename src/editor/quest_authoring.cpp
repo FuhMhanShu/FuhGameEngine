@@ -37,7 +37,7 @@ Json edgeJson(const std::string& id, const std::string& from, const std::string&
 }
 bool isEnd(const std::string& kind) { return kind == "complete" || kind == "fail" || kind == "cancel"; }
 
-std::vector<std::string> ports(const Json& node) {
+std::vector<std::string> portsOf(const Json& node) {
     QuestNode parsed{node.at("id").str, node.at("kind").str};
     if (const auto* config = node.find("config")) parsed.config = *config;
     std::vector<std::string> result;
@@ -53,7 +53,7 @@ std::string targetOf(const Json& graph, const std::string& node, const std::stri
 }
 /// Where a node leads first; empty for an end.
 std::string onward(const Json& graph, const Json& node) {
-    for (const auto& port : ports(node)) if (const auto to = targetOf(graph, node.at("id").str, port); !to.empty()) return to;
+    for (const auto& port : portsOf(node)) if (const auto to = targetOf(graph, node.at("id").str, port); !to.empty()) return to;
     for (const auto& edge : graph.at("edges").arr) if (edge.at("from").at("node").str == node.at("id").str) return edge.at("to").at("node").str;
     return {};
 }
@@ -76,7 +76,7 @@ void prune(Json& graph) {
 void fitPorts(Json& graph, const std::string& id, const std::string& fallback) {
     const auto* node = entry(graph.at("nodes"), id);
     if (!node) return;
-    const auto wanted = ports(*node);
+    const auto wanted = portsOf(*node);
     auto next = onward(graph, *node);
     if (next.empty()) next = fallback;
     auto& edges = graph.obj["edges"].arr;
@@ -174,6 +174,8 @@ constexpr const char* arguments = "argument."; ///< an action parameter, literal
 constexpr const char* quest = "quest.";        ///< path into the graph instead of the node
 bool begins(const std::string& text, const std::string& with) { return text.compare(0, with.size(), with) == 0; }
 } // namespace
+
+std::vector<std::string> ports(const Json& node) { return portsOf(node); }
 
 std::string sourceText(const Json& source) {
     if (!source.isObject() || source.size() != 1) return {};

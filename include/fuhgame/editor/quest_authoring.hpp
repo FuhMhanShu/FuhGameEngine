@@ -35,6 +35,9 @@ bool deleteNode(Json& graph, const std::string& id, std::string& error);
 bool configureNode(Json& graph, const Json& node, std::string& error);
 bool connect(Json& graph, const std::string& edge, const std::string& target, std::string& error);
 
+/// Output ports of a node in reading order: ways on first, then timeout and errors.
+std::vector<std::string> ports(const Json& node);
+
 /// Positions in units of one node height; authored ones win, the others are
 /// laid out from left to right without overlaps. Deterministic.
 struct Place { float x = 0.f, y = 0.f; };
