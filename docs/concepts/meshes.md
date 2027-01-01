@@ -26,6 +26,11 @@ module.models = [] {                       // std::vector<project::ModelMesh>
   [Parallax Mapping](lod.md#relief-ohne-dreiecke-parallax-mapping). Der Editor zeigt es ohne Textur in der Durchschnittsfarbe.
 - Holz, Stroh, Stein, Stoff und mehr mit Relief: `ModelMesh::materials`, siehe
   [Relief ohne Dreiecke](lod.md#relief-ohne-dreiecke-parallax-mapping).
+  Der Desktop-Player nutzt diese Regeln in der Grafikstufe `high` auch bei statisch platzierten
+  `mesh.model`-Modellen ohne getrennte `surface`. Dabei erhält nur die hochgeladene Renderkopie
+  die Atlas-UVs; Kollisionsbox, Editor und Standardprofil bleiben unverändert. Eine Farbänderung
+  über `mesh_set tint` ändert auch die Referenzfarben der Detailregeln.
+  Animierte Platzierungen und Modelle mit separater `surface` behalten ihren bisherigen Fallback.
 - Laternen und Fackeln: `ModelMesh::lamp` (Ort im Modell, Farbe, Stärke, Reichweite) leuchtet nachts mit.
 - Der Player lädt diese Meshes von selbst. Ein eigenes System, das `runtime::Model` in die Registry
   legt, ist nur noch für Modelle nötig, die erst im Spiel entstehen. Auch für sie gelten Änderungen mit

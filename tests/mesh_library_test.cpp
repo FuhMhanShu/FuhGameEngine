@@ -211,12 +211,20 @@ int main(int argc, char** argv) {
         const auto ball = fuhgl::render::makeSphere(0.5f)->buildMeshData(16, {0.5f, 0.5f, 0.5f});
         auto moved = ball;
         for (std::size_t i = 1; i < moved.vertices.size(); i += MeshData::kFloatsPerVertex) moved.vertices[i] += 1.f;
-        std::vector<fg::project::ModelMesh> made(2); // named one by one: MSVC 18 crashes on a nested list here
+        std::vector<fg::project::ModelMesh> made(3); // named one by one: MSVC 18 crashes on a nested list here
         made[0].name = "ball";
         made[0].frames = {ball};
+        made[0].materials.push_back({{0.5f, 0.5f, 0.5f}, "iron"});
         made[1].name = "hopper";
         made[1].frames = {ball, moved};
         made[1].stride = 2.f;
+        made[1].seconds = 1.f;
+        made[1].materials.push_back({{0.5f, 0.5f, 0.5f}, "iron"});
+        made[2].name = "mixed-surface";
+        made[2].frames = {ball};
+        made[2].surface = moved;
+        made[2].surfaceMaterial = "stone";
+        made[2].materials.push_back({{0.5f, 0.5f, 0.5f}, "iron"});
         return made;
     };
     check(catalog.add(module, error), "module", error);
@@ -232,9 +240,35 @@ int main(int argc, char** argv) {
     check(builds == 0, "meshes are built on demand only");
     Json out;
     const auto run = [&](const std::string& line) { error.clear(); return session.console(line, out, error); };
-    check(run("mesh_list {}") && out.at("meshes").size() == 2 && out.at("meshes")[1].at("frames").number == 2 &&
+    check(run("mesh_list {}") && out.at("meshes").size() == 3 && out.at("meshes")[1].at("frames").number == 2 &&
           out.at("meshes")[0].at("origin").str == "module" && !out.at("meshes")[0].at("changed").asBool(true), "list", error);
     const double full = out.at("meshes")[1].at("triangles").number;
+
+    // Static placements carry the authored relief rules, but their raw geometry
+    // and collision bounds are identical to the existing whole-frame fallback.
+    check(run(R"(mesh_place {"id":"ball","translation":[2,0,0]})") &&
+          session.periodProps().size() == 1, "place detail model", error);
+    if (session.periodProps().size() == 1) {
+        const auto& placed = session.periodProps()[0];
+        check(placed.materials.size() == 1 && placed.materials[0].material == "iron" &&
+              near(placed.materials[0].color[1], 0.5), "placed material rules");
+        fg::project::MeshLibrary rawLibrary(catalog);
+        const auto model = rawLibrary.find(project, session.manifest(), "ball", error);
+        check(model && placed.mesh.vertices == fg::project::wholeFrame(*model).vertices &&
+              placed.mesh.indices == fg::project::wholeFrame(*model).indices &&
+              near(placed.bounds.minimum.x, 1.5, 0.05) && near(placed.bounds.maximum.x, 2.5, 0.05),
+              "detail rules do not change raw mesh or collider", error);
+    }
+    check(run(R"(mesh_set {"id":"ball","tint":[1,0.5,1]})") && session.periodProps().size() == 1 &&
+          session.periodProps()[0].materials.size() == 1 &&
+          near(session.periodProps()[0].materials[0].color[1], 0.25), "tint follows material rule", error);
+    check(run("command_undo") && run("command_undo"), "undo detail placement", error);
+    check(run(R"(mesh_place {"id":"hopper","translation":[2,0,0]})") && session.periodProps().size() == 1 &&
+          session.periodProps()[0].animated && session.periodProps()[0].materials.empty() &&
+          run("command_undo"), "animated placement keeps existing UV fallback", error);
+    check(run(R"(mesh_place {"id":"mixed-surface","translation":[2,0,0]})") && session.periodProps().size() == 1 &&
+          !session.periodProps()[0].animated && session.periodProps()[0].materials.empty() &&
+          run("command_undo"), "mixed surface keeps existing UV fallback", error);
 
     // Change an animated module mesh; all frames keep one topology.
     check(run(R"(mesh_set {"id":"hopper","percent":25,"scale":2,"yaw":90,"tint":[1,0.5,1]})") && out.at("triangles").number <= full * 0.26 &&
@@ -290,7 +324,7 @@ int main(int argc, char** argv) {
     fs::remove(project / "assets/models/mein-baum.glb");
     fg::editor::Session reopened(catalog);
     check(reopened.open(project, error) && reopened.periodProps().empty() && reopened.placements().size() == session.placements().size(), "open without the file", error);
-    check(reopened.console("mesh_list {}", out, error) && out.at("meshes").size() == 3 && out.at("meshes")[2].contains("problem"), "the problem is named", error);
+    check(reopened.console("mesh_list {}", out, error) && out.at("meshes").size() == 4 && out.at("meshes")[2].contains("problem"), "the problem is named", error);
 
     std::cout << (ok ? "Mesh library passed\n" : "Mesh library FAILED\n");
     return ok ? 0 : 1;
