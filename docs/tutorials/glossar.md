@@ -63,7 +63,7 @@
 
 | **Mesh-Snapshot (VFX)** | Bereits geprüfte statische Dreiecke eines importierten Mesh-Assets im Arbeitsspeicher, die mehrere Effekte teilen. Auch für ungespeicherte Vorschau im Cache-Modus verfügbar; derselbe Forward-/Deferred-Adapter lädt bei Bedarf getrennte, begrenzte GPU-Geometrie ([Tutorial 31](31-effekt-assets.md)). |
 | **Textur-Snapshot (VFX)** | Bereits geprüfter RGBA8-Pack einer importierten Textur mit begrenzter Breite und Höhe; gemeinsame unveränderte Bytes ohne zusätzlichen CPU-Pixelpuffer. Partikel-Sprites und statische Ribbon-Texturen teilen bei aktivem Cache das begrenzte GPU-Budget ([Tutorial 31](31-effekt-assets.md)). |
-| **Decal-Box (VFX)** | Ein begrenzter Würfel am Effektursprung, in dem der vorhandene G8-Renderer im High-Player eine importierte Textur auf empfangende Oberflächen (Material-ID ungleich 0) projiziert. Die GL-freie Vorstufe sammelt höchstens 16 Kandidaten, ein opt-in-Adapter bindet nur gültige, gemeinsam gecachte GPU-Texturen ([Tutorial 31](31-effekt-assets.md)). |
+| **Decal-Box (VFX)** | Ein begrenzter Würfel am Effektursprung, in dem der vorhandene G8-Renderer im High-Player eine importierte Textur auf empfangende Oberflächen (Material-ID ungleich 0) projiziert. Die Bild-ID einer bestehenden Schicht ist im Asset-Wähler änderbar, aber nicht löschbar. Die GL-freie Vorstufe sammelt höchstens 16 Kandidaten, ein opt-in-Adapter bindet nur gültige, gemeinsam gecachte GPU-Texturen ([Tutorial 31](31-effekt-assets.md)). |
 | **VFX-Quelltypfilter** | Gemeinsame Prüfung registrierter Dateiendungen für die grafische Asset-Auswahl, neue Rezept-Patch-Referenzen und Importkatalog; ersetzt weder Datei- noch Cache-/Pack-Prüfung ([Tutorial 31](31-effekt-assets.md)). |
 
 **Zurück zur Übersicht:** [Alle Tutorials](../README.md)

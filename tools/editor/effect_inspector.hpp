@@ -26,6 +26,7 @@ inline std::optional<fuhgame::project::EffectLayerKind> referenceKind(const Json
     if (kind == "particles") return Kind::Particles;
     if (kind == "trail") return Kind::Trail;
     if (kind == "mesh") return Kind::Mesh;
+    if (kind == "decal") return Kind::Decal;
     return std::nullopt;
 }
 
@@ -42,12 +43,18 @@ inline std::vector<std::string> referenceChoices(const Json& layer,
     return ids;
 }
 
-/// Mesh references are required. No-op edits never materialize an optional
+/// Only particles and trails support removing an optional image reference.
+inline bool referenceOptional(fuhgame::project::EffectLayerKind kind) {
+    using Kind = fuhgame::project::EffectLayerKind;
+    return kind == Kind::Particles || kind == Kind::Trail;
+}
+
+/// Mesh and decal references are required. No-op edits never materialize an optional
 /// value. The dispatcher repeats validation against the current manifest.
 inline bool referencePatch(const Json& layer, const fuhgame::project::Manifest& manifest,
                            const std::string& id, Json& output) {
     const auto kind = referenceKind(layer);
-    if (!kind || (id.empty() && *kind == fuhgame::project::EffectLayerKind::Mesh)) return false;
+    if (!kind || (id.empty() && !referenceOptional(*kind))) return false;
     if (!id.empty()) {
         const auto ids = referenceChoices(layer, manifest);
         if (!std::binary_search(ids.begin(), ids.end(), id)) return false;
