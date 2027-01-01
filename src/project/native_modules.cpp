@@ -398,6 +398,8 @@ bool NativeModuleCatalog::models(const Manifest& manifest, std::vector<ModelMesh
             for (auto& model : module->second.models()) {
                 if (!detail::validId(model.name) || model.frames.empty())
                     return detail::fail(error, "Native module " + id + ": invalid or empty mesh " + model.name);
+                if (!model.distant.empty() && model.distant.size() != model.frames.size())
+                    return detail::fail(error, "Native module " + id + ": " + model.name + " needs a distant mesh for every frame or none");
                 if (!names.insert(model.name).second)
                     return detail::fail(error, "Native module " + id + ": duplicate mesh " + model.name);
                 found.push_back(std::move(model));

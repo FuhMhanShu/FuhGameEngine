@@ -68,6 +68,7 @@ const char* npcModeName(NpcMode mode) noexcept {
 
 void NavGrid::clear() {
     width_ = depth_ = 0;
+    cut_ = false;
     walkable_ = 0;
     ground_.clear();
     links_.clear();
@@ -131,6 +132,7 @@ bool NavGrid::build(const physics::CollisionWorld& collision, Vec2 minimum, Vec2
     if (!(maximum.x > minimum.x && maximum.y > minimum.y)) return fail(error, "Navigation area is empty");
     width_ = std::min(maxSide, int(std::ceil((maximum.x - minimum.x) / cell)));
     depth_ = std::min(maxSide, int(std::ceil((maximum.y - minimum.y) / cell)));
+    cut_ = width_ < int(std::ceil((maximum.x - minimum.x) / cell)) || depth_ < int(std::ceil((maximum.y - minimum.y) / cell));
     // Keep the area centred when it had to be cut down to maxSide.
     const Vec2 middle{(minimum.x + maximum.x) * 0.5f, (minimum.y + maximum.y) * 0.5f};
     origin_ = {middle.x - float(width_) * cell * 0.5f, middle.y - float(depth_) * cell * 0.5f};
@@ -642,34 +644,60 @@ void NavGrid::removeObstacle(const std::string& name) {
     ++revision_;
 }
 
-bool NavGrid::buildField(Vec3 to, Field& field) const {
+bool NavGrid::startField(Vec3 to, Field& field) const {
     field.revision = revision_;
+    field.goal = 0;
     field.cost.assign(open_.size(), unreachable);
+    field.waiting.clear();
+    field.done = 0;
     int gx, gz;
     if (!nearestWalkable(to, 4, gx, gz)) return false;
     field.goal = index(gx, gz);
     field.cost[field.goal] = 0.f;
-    using Item = std::pair<float, std::uint32_t>;
-    std::priority_queue<Item, std::vector<Item>, std::greater<Item>> frontier;
-    frontier.push({0.f, std::uint32_t(field.goal)});
-    while (!frontier.empty()) {
-        const auto [cost, current] = frontier.top();
-        frontier.pop();
-        if (cost > field.cost[current]) continue;
-        const int x = int(current % std::uint32_t(width_)), z = int(current / std::uint32_t(width_));
-        for (int d = 0; d < 8; ++d) {
-            // The walker comes from the neighbour, so the toll is the one for entering this cell.
-            const int nx = x + dx[d], nz = z + dz[d];
-            float toll = 0.f;
-            if (nx < 0 || nz < 0 || nx >= width_ || nz >= depth_ || !passable(nx, nz, (d + 4) % 8, toll)) continue;
-            const std::size_t n = index(nx, nz);
-            const float next = cost + toll + (d % 2 ? 1.41421356f : 1.f) * cell + std::abs(ground_[n] - ground_[current]);
-            if (next >= field.cost[n]) continue;
-            field.cost[n] = next;
-            frontier.push({next, std::uint32_t(n)});
-        }
-    }
+    field.waiting.assign(1, {std::uint32_t(field.goal)});
     return true;
+}
+
+void NavGrid::growField(Field& field, std::size_t until) const {
+    // Cells wait in bands as wide as the shortest step: whatever stands in the nearest band cannot get any cheaper,
+    // so no sorting is needed. `done` bands are final.
+    const auto reached = [&] { return until < field.cost.size() && field.cost[until] < float(field.done) * cell; };
+    while (field.done < field.waiting.size() && !reached()) {
+        for (std::size_t i = 0; i < field.waiting[field.done].size(); ++i) {
+            const auto current = field.waiting[field.done][i];
+            const float cost = field.cost[current];
+            if (std::size_t(cost / cell) != field.done) continue; // came closer since
+            const int x = int(current % std::uint32_t(width_)), z = int(current / std::uint32_t(width_));
+            for (int d = 0; d < 8; ++d) {
+                // The walker comes from the neighbour, so the toll is the one for entering this cell.
+                const int nx = x + dx[d], nz = z + dz[d];
+                float toll = 0.f;
+                if (nx < 0 || nz < 0 || nx >= width_ || nz >= depth_ || !passable(nx, nz, (d + 4) % 8, toll)) continue;
+                const std::size_t n = index(nx, nz);
+                const float next = cost + toll + (d % 2 ? 1.41421356f : 1.f) * cell + std::abs(ground_[n] - ground_[current]);
+                if (next >= field.cost[n]) continue;
+                field.cost[n] = next;
+                const auto band = std::max(field.done, std::size_t(next / cell));
+                if (band >= field.waiting.size()) field.waiting.resize(band + 1);
+                field.waiting[band].push_back(std::uint32_t(n));
+            }
+        }
+        std::vector<std::uint32_t>().swap(field.waiting[field.done]);
+        ++field.done;
+    }
+}
+
+bool NavGrid::buildField(Vec3 to, Field& field) const {
+    if (!startField(to, field)) return false;
+    growField(field, field.cost.size());
+    return true;
+}
+
+bool NavGrid::reachField(Vec3 from, Field& field) const {
+    int x, z;
+    if (field.cost.size() != open_.size() || !nearestWalkable(from, 4, x, z)) return false;
+    growField(field, index(x, z));
+    return field.cost[index(x, z)] < unreachable;
 }
 
 bool NavGrid::followField(Vec3 from, const Field& field, std::vector<Vec3>& path, std::string* block) const {
@@ -737,24 +765,26 @@ void NpcAgents::removeObstacle(const std::string& name) {
     for (auto& agent : agents_) agent.replan = 0;
 }
 
-const NavGrid::Field* NpcAgents::fieldTo(Vec3 goal) {
+const NavGrid::Field* NpcAgents::fieldTo(Vec3 goal, Vec3 from) {
     int x, z;
     if (!grid_.nearestWalkable(goal, 4, x, z)) return nullptr;
     const std::size_t cell = std::size_t(z) * std::size_t(grid_.width()) + std::size_t(x);
     for (auto& field : fields_)
         if (field.goal == cell) {
-            if (field.revision != grid_.revision()) grid_.buildField(goal, field);
+            if (field.revision != grid_.revision()) grid_.startField(goal, field);
+            grid_.reachField(from, field);
             return &field;
         }
     if (fields_.size() >= 16) fields_.erase(fields_.begin()); // routes rarely have more goals at a time
-    grid_.buildField(goal, fields_.emplace_back());
+    grid_.startField(goal, fields_.emplace_back());
+    grid_.reachField(from, fields_.back());
     return &fields_.back();
 }
 
 bool NpcAgents::routePath(Vec3 from, const std::vector<Vec3>& route, std::vector<Vec3>& path) {
     path.clear();
     for (const Vec3& goal : route) {
-        const auto* field = fieldTo(goal);
+        const auto* field = fieldTo(goal, from);
         std::vector<Vec3> leg;
         if (!field || !grid_.followField(from, *field, leg)) return false;
         path.insert(path.end(), leg.begin(), leg.end());
@@ -1004,7 +1034,7 @@ bool NpcAgents::walk(Agent& agent, Vec3 goal, float stop, float seconds) {
         agent.plannedRevision = grid_.revision();
         agent.next = 1;
         // Walkers on a route share one field per goal; it is right for the whole horde.
-        const auto* field = agent.route.empty() ? nullptr : fieldTo(goal);
+        const auto* field = agent.route.empty() ? nullptr : fieldTo(goal, agent.feet);
         agent.block.clear();
         if (field ? grid_.followField(agent.feet, *field, agent.path, &agent.block) : grid_.findPath(agent.feet, goal, agent.path)) {
             // On a field the way stays right until something is built; only the crowd pushes one off it.

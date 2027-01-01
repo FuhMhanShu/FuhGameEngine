@@ -49,6 +49,8 @@ public:
     int width() const noexcept { return width_; }
     int depth() const noexcept { return depth_; }
     std::size_t walkableCount() const noexcept { return walkable_; }
+    /// True when build() had to cut the area down to maxSide: places near its edge may be missing.
+    bool cut() const noexcept { return cut_; }
     /// With `friendly` the passages that obstacles keep for friends are open too.
     bool walkable(int x, int z, bool friendly = false) const noexcept;
     /// Ground height of a walkable cell.
@@ -85,9 +87,18 @@ public:
 
     /// Walking distance of every cell to one goal, for any number of walkers (Dijkstra, once per
     /// goal and revision). Unreachable cells hold `unreachable`.
-    struct Field { std::size_t goal = 0, revision = 0; std::vector<float> cost; };
+    struct Field {
+        std::size_t goal = 0, revision = 0;
+        std::vector<float> cost;
+        std::vector<std::vector<std::uint32_t>> waiting; ///< cells still to be looked at, by distance
+        std::size_t done = 0;                            ///< of these, how many are finished
+    };
     static constexpr float unreachable = 1e30f;
     bool buildField(fuhgl::math::Vec3 to, Field& field) const;
+    /// The same step by step, for large landscapes: startField() once per goal and revision, then reachField() for
+    /// every walker. It only looks as far as it has to and goes on from there the next time. False: no way from there.
+    bool startField(fuhgl::math::Vec3 to, Field& field) const;
+    bool reachField(fuhgl::math::Vec3 from, Field& field) const;
     /// Path down the field, straightened like findPath(); false when the goal cannot be reached.
     /// With `block` the path ends in front of the first obstacle to break, whose name is returned there.
     bool followField(fuhgl::math::Vec3 from, const Field& field, std::vector<fuhgl::math::Vec3>& path,
@@ -104,6 +115,7 @@ public:
     fuhgl::math::Vec3 besidePoint(const std::string& name, fuhgl::math::Vec3 from, float share) const;
 
 private:
+    void growField(Field& field, std::size_t until) const;
     /// Surface of rivers, lakes and the sea per cell, -1e30 where there is none.
     std::vector<float> waterLevels(const physics::CollisionWorld& collision) const;
     void linkDiagonals();
@@ -113,6 +125,7 @@ private:
     fuhgl::math::Vec2 origin_{};
     int width_ = 0, depth_ = 0;
     std::size_t walkable_ = 0;
+    bool cut_ = false;
     std::vector<float> ground_;
     std::vector<std::uint8_t> links_; ///< bit d = linked to neighbour d; 0 = not walkable or isolated
     std::vector<std::uint8_t> open_;  ///< 1 = walkable
@@ -310,7 +323,7 @@ private:
     /// False when the goal cannot be reached (no path); true when walking or there.
     bool walk(Agent& agent, fuhgl::math::Vec3 goal, float stopDistance,
               float seconds);
-    const NavGrid::Field* fieldTo(fuhgl::math::Vec3 goal);
+    const NavGrid::Field* fieldTo(fuhgl::math::Vec3 goal, fuhgl::math::Vec3 from); ///< ready for a walker at `from`
     void crowd();                                                                  ///< who gives way to whom, who waits
     void giveWay(Agent& agent, float seconds);
     std::vector<std::pair<std::uint64_t, std::uint32_t>> cells_; ///< crowd: (square of the ground, agent), sorted

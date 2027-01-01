@@ -845,3 +845,25 @@ Patentrecherche oder kommerzielle Freigabe.
 
 - FuhGLCore-Referenz: `c4995a67a71943d752fe73306994aaed6a815139` (PR #87; Core-CI samt X11/Xvfb-Integration erfolgreich).
 - Engine: `player_mouse_look` prüft die Capture-Policy und Freigabeübergänge; Paket-CI prüft die Verlinkung des neuen API. Manuelle Abnahme am physischen Desktop bleibt offen. [Konzept](concepts/relative-mouse-look.md).
+
+### Große Mengen von Figuren, Schritt 2: sparsame ferne Modelle
+
+- Beschreibung: [Modelle aus Spielmodulen](concepts/lod.md#modelle-aus-spielmodulen).
+- Code: `ModelMesh::distant`, `lodFrames` im Player, Modellcache (neue Kennung), `applyMeshSettings`, Prüfung in `NativeModuleCatalog::models`.
+- `model_cache_test`, `mesh_library_test`.
+- Schutzrechte: nicht prüfpflichtig. Eine weitere Detailstufe im vorhandenen LOD-Verfahren, das Modell liefert das Spiel.
+
+### Große Mengen von Figuren, Schritt 3: Wegfelder ohne Ruckler
+
+- Beschreibung: [Obergrenze und Messwerte](concepts/game-logic.md#obergrenze-und-messwerte).
+- Code: `NavGrid::startField`, `reachField`, `growField`, `cut`; `NpcAgents::fieldTo`; Hinweis im Player.
+- `game_logic_test`: schrittweise und ganz gerechnete Felder haben dieselben Entfernungen und Wege.
+- Schutzrechte: nicht prüfpflichtig. Kürzeste Wege nach Dijkstra mit Entfernungsfächern (Dial 1969, Denardo und Fox 1979), vorzeitig angehalten; eigener Code.
+
+### Schneller Start: Detailstufen und HUD-Bilder nur einmal berechnen
+
+- Beschreibung: [Modelle aus Spielmodulen](concepts/lod.md#modelle-aus-spielmodulen), [Spielstände](tutorials/25-spielstaende.md).
+- Code: `project::SimplifyCache`, `hud::cachedPictures`, `runtime::cacheDirectory`; Einbau in `tools/player/main.cpp`.
+- `simplify_cache_test`: mit und ohne Datei dasselbe Ergebnis bis aufs Bit, zweiter Start rechnet nichts, anderes Programm, geänderte und beschädigte Datei.
+- Gemessen im Beispielspiel auf einem Server mit zwei Kernen: Abschnitt „models“ 9,6 s beim ersten, rund 1 s beim zweiten Start.
+- Schutzrechte: nicht prüfpflichtig, gewöhnlicher Zwischenspeicher eigener Ergebnisse.

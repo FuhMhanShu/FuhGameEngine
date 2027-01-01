@@ -465,6 +465,7 @@ void applyMeshSettings(const MeshSettings& settings, ModelMesh& model) {
         }
     };
     for (auto& frame : model.frames) change(frame);
+    for (auto& frame : model.distant) change(frame);
     change(model.surface);
     for (std::size_t i = 0; i + floats <= model.surface.vertices.size(); i += floats) { // stones keep their size
         model.surface.vertices[i + 9] *= scale;

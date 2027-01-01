@@ -68,6 +68,10 @@ bool parseSaveGame(const fuhglgraphics::io::Json& value, SaveGame& output, std::
 /// else the user's data folder (Linux $XDG_DATA_HOME or ~/.local/share/FuhGame,
 /// macOS ~/Library/Application Support/FuhGame, Windows %APPDATA%/FuhGame).
 std::filesystem::path saveGameDirectory(const std::string& projectId);
+/// Folder for what can be worked out again at any time, e.g. for project::cachedModels(), hud::cachedPictures() and
+/// project::SimplifyCache: "cache" in the folder above, or $FUHGAME_CACHE_DIR/<project> when set, so that many test
+/// runs with their own save games share one.
+std::filesystem::path cacheDirectory(const std::string& projectId);
 /// The player's volumes, 0..10, kept beside the save games for the next start.
 struct SoundSettings { int music = 7, sounds = 10; };
 SoundSettings loadSoundSettings(const std::filesystem::path& folder);

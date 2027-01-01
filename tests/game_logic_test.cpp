@@ -591,6 +591,16 @@ static void npcGridChecks() {
         const auto a = grid.besidePoint("weak", way.back(), 0.1f), b = grid.besidePoint("weak", way.back(), 0.9f);
         CHECK(b.x - a.x > 4.f && a.z > 0.6f && b.z > 0.6f && grid.facing("weak", a).z < -0.9f);
         CHECK(grid.followField({-5.f, 0.f, 5.f}, field, way) && way.back().z < -4.5f); // the whole way for a preview
+        // Step by step: only as far as needed, and the same distances as in one go.
+        runtime::NavGrid::Field near;
+        CHECK(grid.startField({0.f, 0.f, -5.f}, near) && grid.reachField({1.f, 0.f, -3.f}, near));
+        const auto known = [&] { std::size_t n = 0; for (const float cost : near.cost) n += cost < runtime::NavGrid::unreachable; return n; };
+        const auto few = known();
+        std::vector<fuhgl::math::Vec3> first, second;
+        CHECK(grid.followField({1.f, 0.f, -3.f}, near, first) && grid.followField({1.f, 0.f, -3.f}, field, second) && first.size() == second.size());
+        CHECK(grid.reachField({-5.f, 0.f, 5.f}, near) && known() > few && grid.followField({-5.f, 0.f, 5.f}, near, first) && grid.followField({-5.f, 0.f, 5.f}, field, second) && first.size() == second.size());
+        for (std::size_t c = 0; c < near.cost.size(); ++c) CHECK(near.cost[c] >= field.cost[c] && (near.cost[c] == field.cost[c] || near.cost[c] >= float(near.done) * runtime::NavGrid::cell));
+        CHECK(!grid.reachField({500.f, 0.f, 500.f}, near));
         CHECK(!grid.findPath({0.f, 0.f, 5.f}, {0.f, 0.f, -5.f}, way)); // without a field it is a wall
         grid.removeObstacle("weak");
         grid.removeObstacle("strong");
