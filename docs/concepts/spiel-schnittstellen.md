@@ -1,6 +1,8 @@
 # Schnittstellen für Spiele
 
 [Blickabfrage](eye-aim.md): `runtime::EyeAim` liest im Augenmodus die erste sichtbare Weltoberfläche oder den nächsten lebenden NPC; Spielregeln bleiben im Modul.
+[Primäraktion](relative-mouse-look.md): opt-in `runtime::PointerCommands`, `Command{"pointer.primary"}` im Augenmodus (Spiel entscheidet die Aktion).
+
 ## Bewegung pro festem Tick
 
 [Sprint](character-sprint.md): `PlayInput::sprint` wählt für diesen Tick die Laufgeschwindigkeit aus `CharacterSettings::sprintMultiplier`. Kein neuer Physikpfad; der Desktop-Player unterstützt Shift im Augenmodus.
