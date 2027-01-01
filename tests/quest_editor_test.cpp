@@ -127,7 +127,7 @@ int main(int argc, char** argv) {
     CHECK(ed.call("quest_sim", R"({"do":"outcome","action":"engine.legacy.item.take","outcome":"rejected"})") && ed.call("quest_sim", R"({"do":"decide","option":"pay"})") && ed.call("quest_sim", R"({"do":"step","ticks":3})"));
     CHECK(ed.reply.at("offers").arr[0].at("node").str == "ask"); // refused money: asked again
     CHECK(ed.call("quest_sim", R"({"do":"outcome","action":"engine.legacy.item.take","outcome":"applied"})"));
-    CHECK(ed.call("quest_sim", R"({"do":"explore","quest":"ferry"})"));
+    CHECK(ed.call("quest_sim", R"({"do":"explore","quest":"ferry"})") && ed.reply.at("unvisited").arr.empty());
     std::set<std::string> ends;
     for (const auto& path : ed.reply.at("paths").arr) ends.insert(path.at("end").str);
     CHECK(ends.count("completed") && ends.count("failed") && ed.reply.at("complete").boolean && ed.reply.at("unvisited").arr.empty());

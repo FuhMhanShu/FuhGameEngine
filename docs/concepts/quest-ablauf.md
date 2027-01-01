@@ -83,7 +83,7 @@ Höchstens 256 Aufträge gleichzeitig.
 
 `line` und `choice` erzeugen ein **Angebot** (`QuestRuntime::offers()`): Sprecher, Text, Platzhalter, Stimme, Animation,
 Optionen mit „gerade wählbar“. Der Kern kennt keine Anzeige. Im Player zeichnet die Engine es als Dialogfeld über den Karten
-([HudDialog](../../include/fuhgame/hud/game_hud.hpp)), bedient mit Maus, Ziffern und Enter; `J` öffnet das Tagebuch.
+([HudDialog](../../include/fuhgame/hud/game_hud.hpp)), bedient mit Maus, Ziffern und Enter; `J` öffnet das Tagebuch. Zeichnet das Spielmodul eine eigene Anzeige, gehört `J` dem Modul; das Tagebuch öffnet dann ein Knopf mit der ID `quest.journal`.
 Ein eigener Bildschirm liest `runtime::QuestView` und antwortet mit `runtime::QuestDecisionRequest`.
 Das Spiel läuft weiter; wer anhalten will, tut das selbst.
 

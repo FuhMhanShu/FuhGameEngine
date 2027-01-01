@@ -36,6 +36,8 @@ public:
     /// Report success or failure to the objective that waits at this node.
     bool objective(const std::string& node, bool success, std::string& error);
     bool post(runtime::QuestEvent event, std::string& error);
+    /// The event this node waits for, with a payload its filter accepts; nothing if it waits for something else.
+    std::optional<runtime::QuestEvent> expected(std::uint64_t instance, const std::string& node) const;
     /// A null value makes the fact unreadable, as in a level that is not loaded.
     bool setFact(const runtime::FactAddress& address, const fuhglgraphics::io::Json& value, std::string& error);
     /// What this action (capability ID) answers from now on.
@@ -51,7 +53,9 @@ public:
     const std::vector<Action>& actions() const noexcept { return actions_; }
     std::map<std::string, std::string> facts() const; ///< readable addresses and values
     /// Try every answer, objective result, event and timeout from the start of
-    /// a quest. Bounded; `complete` is false if something was left out.
+    /// a quest. Bounded; `complete` is false if something was left out. The ways
+    /// assume that every action succeeds; `unvisited` also tries that all are
+    /// rejected and that all fail. Facts given with setFact() apply from the start.
     Exploration explore(const std::string& quest, const runtime::QuestBindings& bindings, std::string& error);
 
 private:
@@ -63,11 +67,13 @@ private:
     runtime::FactResult read(const runtime::FactAddress& address) const;
 
     runtime::QuestRuntime run_;
-    Facts facts_, initial_;
+    Facts facts_, initial_, given_;
     std::map<runtime::FactAddress, project::QuestValueKind, project::FactAddressLess> types_;
     std::map<std::string, std::pair<double, double>> limits_; ///< item -> 0 and its most
     std::vector<Action> actions_;
     std::map<std::string, runtime::ActionOutcome> outcomes_;
+    std::optional<runtime::ActionOutcome> forced_; ///< explore(): what every action answers
+    std::map<std::string, project::QuestEventDescriptor> events_;
     std::vector<runtime::QuestObjectiveSignal> signals_;
     std::set<std::string> breakpoints_;
     std::string stoppedAt_;

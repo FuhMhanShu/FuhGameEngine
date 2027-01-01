@@ -3,6 +3,7 @@
 // an action, a readable value and an objective), and the quest itself is the
 // document examples/greenhouse/quests/watering.quest.json. Built against the
 // installed package only; the engine knows nothing about plants.
+#include <fuhgame/editor/quest_simulator.hpp>
 #include <fuhgame/project/level.hpp>
 #include <fuhgame/runtime/play_session.hpp>
 #include <fuhgame/runtime/quest_action_host.hpp>
@@ -166,6 +167,18 @@ int main(int argc, char** argv) {
     CHECK(twin.play.start(root, manifest, level, {}, nullptr, error) && twin.run(0, 360));
     CHECK(again.state() == game.state() && twin.state() == game.state() && twin.trace() == game.trace());
     CHECK(game.trace() == "5864584522195823852"); // the same on every platform
+
+    // Without the world: every node can be reached, also those after a failure.
+    editor::QuestSimulator simulator;
+    CHECK(simulator.configure(project.quests, nodes, {}, project.game, {}, std::nullopt, error));
+    Json bed = text("herbs");
+    const project::FactAddress tank{moduleId, "litres", {project::FactScopeKind::Game, {}, {}, {}}, "tank"};
+    CHECK(simulator.setFact(tank, number(30), error));
+    const auto full = simulator.explore("watering", {{"bed", bed}}, error);
+    CHECK(full.complete && full.unvisited.empty() && full.paths.size() == 2);
+    CHECK(simulator.setFact(tank, number(5), error));
+    const auto empty = simulator.explore("watering", {{"bed", bed}}, error);
+    CHECK(empty.complete && empty.unvisited == std::vector<std::string>({"water", "bill"})); // no pumping now
     std::cout << "greenhouse: event, decision, fact, action, objective, save and replay passed; trace " << game.trace() << '\n';
     return 0;
 }

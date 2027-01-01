@@ -298,17 +298,13 @@ private:
                         move.obj["node"] = text(node), move.obj["success"] = flag;
                         moves_.push_back(move), answers_->items.push_back(node + (good ? ": geschafft" : ": gescheitert"));
                     }
-                    if (item.at("kind").str == "wait-event") {
-                        Json move = of("event", "do"), payload;
-                        payload.type = Json::Type::Object;
-                        for (const auto& name : {"level", "placement", "item", "from"}) payload.obj[name] = text("x");
-                        const auto event = item.at("config").at("event").at("id").str;
-                        fill(event, payload, item.at("config").at("where"), instance);
-                        move.obj["event"] = text(event), move.obj["payload"] = payload;
-                        moves_.push_back(move), answers_->items.push_back("Ereignis: " + event);
-                    }
                 }
             }
+        for (const auto& event : state_.at("events").arr) if (event.at("quest").str == id) {
+            Json move = of("event", "do");
+            move.obj["event"] = event.at("event"), move.obj["payload"] = event.at("payload");
+            moves_.push_back(move), answers_->items.push_back("Ereignis: " + event.at("event").str);
+        }
         for (const auto& offer : state_.at("offers").arr) {
             const auto who = offer.at("speaker").str.empty() ? std::string{} : offer.at("speaker").str + ": ";
             if (offer.at("options").arr.empty()) { Json move = of("decide", "do"); move.obj["option"] = text(""); moves_.push_back(move); answers_->items.push_back(who + offer.at("text").str); }
@@ -331,23 +327,6 @@ private:
         }
         tick_->enabled = second_->enabled = rewind_->enabled = stop_->enabled = testing_;
         answer_->enabled = testing_ && !moves_.empty();
-    }
-    void fill(const std::string& event, Json& payload, const Json& where, const Json& instance) {
-        // Exactly the fields of the contract, and values the filter accepts.
-        std::map<std::string, std::string> fields;
-        fuhgame::project::QuestNodeRegistry engine;
-        if (const auto* schema = engine.eventSchemas().find(event)) for (const auto& item : schema->fields) fields[item.first] = item.second == fuhgame::project::QuestValueKind::String ? "string" : "number";
-        for (const auto& own : snapshot_.at("definition").at("events").arr) if (own.at("id").str == event) for (const auto& [name, kind] : own.at("fields").obj) fields[name] = kind.str;
-        payload.obj.clear();
-        for (const auto& [name, kind] : fields) {
-            if (kind == "boolean") payload.obj[name].type = Json::Type::Bool;
-            else payload.obj[name] = kind == "integer" || kind == "number" ? number(1) : text("x");
-        }
-        for (const auto& [name, source] : where.obj) {
-            if (source.contains("literal")) payload.obj[name] = source.at("literal");
-            else if (source.contains("parameter")) payload.obj[name] = instance.at("parameters").at(source.at("parameter").str);
-            else if (source.contains("local")) payload.obj[name] = instance.at("locals").at(source.at("local").str);
-        }
     }
 
     ui::Panel *pane_ = nullptr, *run_ = nullptr;

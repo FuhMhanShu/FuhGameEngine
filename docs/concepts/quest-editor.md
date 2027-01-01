@@ -41,6 +41,8 @@ Die Plätze stehen als `layout` im Quest-Dokument. Sie ändern weder Fingerprint
 - Läuft auf derselben `QuestRuntime` wie das Spiel, auch mit ungespeichertem Entwurf und den übrigen Quests des Projekts.
 - Fakten kommen aus einer Tabelle, Aktionen werden nur aufgezeichnet. Mit `outcome` stellst du Ablehnung oder Fehler nach.
 - Gleicher Seed und gleiche Eingaben ergeben denselben Ablauf. Darauf beruht `rewind`.
+- `show` nennt unter `events` fertige Ereignisse, auf die gerade gewartet wird, auch die eines Spielmoduls.
+- `explore` beginnt mit den über `fact` gesetzten Werten. Für `unvisited` lässt es zusätzlich alle Aktionen ablehnen und scheitern.
 - `explore` sucht begrenzt: `complete: false` heißt, dass nicht alles geprüft wurde.
 
 `game_quests` zeigt und steuert die Quests des **laufenden** Spiels.
