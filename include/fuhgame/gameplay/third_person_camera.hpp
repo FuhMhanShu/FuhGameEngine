@@ -29,6 +29,8 @@ public:
     void lookAlong(fuhgl::math::Vec3 direction) noexcept;
     fuhgl::math::Vec3 groundForward() const noexcept;
     fuhgl::math::Vec3 groundRight() const noexcept;
+    /// Unit direction of the eyes rig, immediately updated by mouse input; independent of follow().
+    fuhgl::math::Vec3 eyeDirection() const noexcept;
     fuhgl::math::Mat4 view() const override;
     fuhgl::math::Mat4 projection(float aspect) const override;
     fuhgl::math::Vec3 eye() const override { return eye_; }
@@ -43,6 +45,7 @@ public:
 private:
     float yaw_ = 0.f;
     float elevation_ = fuhgl::math::radians(22.f);
+    float eyePitch_ = 0.f; ///< independent of the orbit rig; positive = looking up
     float distance_ = 6.f;
     CameraMode mode_ = CameraMode::Behind;
     fuhgl::math::Vec3 target_{};

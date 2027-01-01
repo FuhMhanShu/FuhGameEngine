@@ -190,7 +190,7 @@ bleiben bis zur Abnahme des neuen Backends aktiv.
    „Spiel“ mit Ziehen, Größe, Fallhöhe, Sprungkraft und Auslöser-Meldung, `body_create`/`trigger_create`
    (MCP), [Tutorial 7](tutorials/07-baelle-und-ausloeser.md).
 2. Kamerawechsel. Geliefert: `gameplay::CameraMode` (von hinten, von oben, aus den Augen) mit
-   Taste C im Player und in der Play-Sitzung des Editors.
+   Taste C im Player und in der Play-Sitzung des Editors. Ego-Nickwinkel unabhängig vom Orbit, ±85° (FPS-01A).
 3. Geliefert: Start-Kamera pro Level (`camera` im Level-Dokument, `level_set_camera`, Auswahl im Reiter „Spiel“).
 4. Audio-Grundgerüst. Geliefert: `audio::Device` (abstraktes Backend, `NullDevice` headless, miniaudio-Schnittstelle via ADR 005),
    `audio::Mixer` (Busse Master/Musik/Effekte/Sprache/Umgebung mit Gain+Mute), `audio::AudioEngine` (Wiedergabe, 3D-Distanzdämpfung,
