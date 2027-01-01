@@ -58,10 +58,12 @@ void ModelMarks::finish(entity::Registry& registry, EffectPool* pool, std::size_
             const auto figure = figures_.find(one->figure);
             const bool there = figure != figures_.end() && figure->second.shown;
             if (there) {
+                one->alone = 0;
                 const auto& now = figure->second;
                 const auto at = socketPoint(now.look.sockets ? *now.look.sockets : std::vector<project::ModelSocket>{}, one->socket, now.pose, one->offset);
                 if (pool->move(one->handle, {at.x, at.y, at.z})) { ++one; continue; }
-            } else pool->stop(one->handle);
+            } else if (++one->alone <= runOut && pool->active(one->handle)) { ++one; continue; }
+            else pool->stop(one->handle);
             one = following_.erase(one);
         }
     } else following_.clear();

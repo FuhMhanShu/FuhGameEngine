@@ -30,7 +30,9 @@ void EffectTrails::advance(const EffectPool& pool, double seconds) {
         // a new one only after a share of the time, so a long trail needs no
         // more of them than a short one.
         const double step = view.layer->ribbon->seconds / double(maxPoints - 3);
-        if (points.size() >= 2 && points[1].age < step) points.front() = {view.position, 0.0};
+        // Held still, as a figure between two of its pictures: no second point there.
+        const bool still = !points.empty() && between(points.front().at, view.position) < 0.005f;
+        if (still || (points.size() >= 2 && points[1].age < step)) points.front() = {view.position, 0.0};
         else points.insert(points.begin(), {view.position, 0.0});
         const double longest = view.layer->ribbon->seconds;
         while (points.size() > maxPoints || (points.size() > 1 && points.back().age >= longest)) points.pop_back();

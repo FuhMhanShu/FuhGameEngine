@@ -31,10 +31,12 @@ fuhgl::math::Vec3 socketPoint(const std::vector<project::ModelSocket>& sockets, 
 
 /// Every tick: show() each figure whose model has marks, then finish(). A mark
 /// fires once when its frame is reached or passed, also when the clip starts
-/// over; a held frame (hit stop) fires nothing twice. Effects that follow end
-/// with their figure. Never changes rules, health or movement.
+/// over; a held frame (hit stop) fires nothing twice. Effects that follow run
+/// out where they are, at most `runOut` steps, when their figure is gone or
+/// changes to a clip without marks. Never changes rules, health or movement.
 class ModelMarks {
 public:
+    static constexpr int runOut = 30; ///< half a second
     struct Model { ///< borrowed until finish(); `marks` also tells two clips apart
         const std::vector<project::ModelMark>* marks = nullptr;
         const std::vector<project::ModelSocket>* sockets = nullptr;
@@ -52,7 +54,7 @@ public:
 private:
     struct Figure { const void* clip = nullptr; std::size_t frame = 0; bool shown = false; Model look; FigurePose pose; };
     struct Fired { const project::ModelMark* mark; std::string figure; fuhgl::math::Vec3 at; };
-    struct Following { EffectHandle handle; std::string figure, socket; fuhgl::math::Vec3 offset; };
+    struct Following { EffectHandle handle; std::string figure, socket; fuhgl::math::Vec3 offset; int alone = 0; };
     std::map<std::string, Figure> figures_;
     std::vector<Fired> fired_;
     std::vector<Following> following_;
