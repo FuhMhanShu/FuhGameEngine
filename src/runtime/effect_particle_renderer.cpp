@@ -4,6 +4,9 @@
 #include "effect_texture_upload.hpp"
 
 #include <algorithm>
+#include <array>
+#include <tuple>
+#include <optional>
 #include <cmath>
 #include <cstdio>
 
@@ -138,22 +141,65 @@ void EffectParticleRenderer::onEffectLayer(EffectTransition transition, const Ef
 
     for (auto& resource : resources_) {
         if (resource.instance != view.instance || resource.layerIndex != view.layerIndex) continue;
-        // Detach immediately even without another tick. Retain only healthy
-        // storage in this renderer's current-context pool; idle is not drawable.
-        if (resource.system && (!resource.system->isReady() ||
-                                !resource.system->setSpriteTexture(nullptr))) resource.system.reset();
-        resource.sprite.reset();
-        resource.instance = {};
-        resource.layerIndex = 0;
-        resource.failed = false;
+        release(resource);
     }
+}
+
+// Detach immediately even without another tick. Retain only healthy storage
+// in this renderer's current-context pool; idle is not drawable.
+void EffectParticleRenderer::release(Resource& resource) noexcept {
+    if (resource.system && (!resource.system->isReady() ||
+                            !resource.system->setSpriteTexture(nullptr))) resource.system.reset();
+    resource.sprite.reset();
+    resource.instance = {};
+    resource.layerIndex = 0;
+    resource.failed = false;
+}
+
+bool EffectParticleRenderer::computed() noexcept {
+    return fuhgl::gl::isInitialized() && fuhgl::gl::functions().glDispatchCompute;
 }
 
 void EffectParticleRenderer::onEffectAdvance(const EffectPool& pool, double seconds) noexcept {
     pendingCount_ = 0;
+    // More layers than places: the nearest keep theirs. Equal distances stay in
+    // the order of the pool, so nothing flickers between two of them.
+    const std::size_t places = std::min(budget_.systems, maxSystems);
+    struct Wish { double far; std::size_t slot, layer; };
+    std::array<Wish, maxSystems> nearest; // a heap, its farthest in front
+    std::size_t kept = 0;
+    bool full = false;
+    const auto distance = [&](const EffectLayerView& view) {
+        if (!budget_.eye) return 0.0;
+        const double x = double(view.position.x) - budget_.eye->x, y = double(view.position.y) - budget_.eye->y, z = double(view.position.z) - budget_.eye->z;
+        const double far = x * x + y * y + z * z;
+        return std::isfinite(far) ? far : 1e30;
+    };
+    const auto before = [](const Wish& a, const Wish& b) { return std::tie(a.far, a.slot, a.layer) < std::tie(b.far, b.slot, b.layer); };
+    pool.forEachActiveLayer([&](const EffectLayerView& view) {
+        if (view.layer->kind != project::EffectLayerKind::Particles) return;
+        const Wish wish{distance(view), view.instance.slot, view.layerIndex};
+        if (kept == places) {
+            full = true;
+            if (!kept || !before(wish, nearest.front())) return;
+            std::pop_heap(nearest.begin(), nearest.begin() + std::ptrdiff_t(kept--), before);
+        }
+        nearest[kept++] = wish;
+        std::push_heap(nearest.begin(), nearest.begin() + std::ptrdiff_t(kept), before);
+    });
+    std::optional<Wish> last; // the farthest that is still drawn, when not all are
+    if (full) last = kept ? nearest.front() : Wish{-1.0, 0, 0};
+    const auto drawn = [&](const EffectLayerView& view) { return !last || !before(*last, {distance(view), view.instance.slot, view.layerIndex}); };
+    if (last) pool.forEachActiveLayer([&](const EffectLayerView& view) {
+        if (view.layer->kind != project::EffectLayerKind::Particles || drawn(view)) return;
+        for (auto& resource : resources_) if (resource.instance == view.instance && resource.layerIndex == view.layerIndex) release(resource);
+    });
     pool.forEachActiveLayer([&](const EffectLayerView& view) {
         particles::EmitterConfig emitter;
         if (!effectEmitterConfig(view, emitter)) return;
+        if (!drawn(view)) { ++pendingCount_; return; }
+        const float share = budget_.at({view.position.x, view.position.y, view.position.z});
+        emitter.rate *= share;
 
         auto resource = std::find_if(resources_.begin(), resources_.end(), [&](const Resource& current) {
             return current.instance == view.instance && current.layerIndex == view.layerIndex;
@@ -224,7 +270,7 @@ void EffectParticleRenderer::onEffectAdvance(const EffectPool& pool, double seco
             const double activeSeconds = std::max(0.0, view.elapsed - view.layer->start);
             const float delta = float(std::min({seconds, activeSeconds, effectPresentationCatchup}));
             static_assert(particlesPerSystem == project::EffectLayer::maxBurstCount);
-            if (delta > 0.f) resource->system->update(delta, effectBurstCount(view));
+            if (delta > 0.f) resource->system->update(delta, budget_.births(effectBurstCount(view), share));
         } catch (...) {
             resource->system.reset();
             resource->sprite.reset();

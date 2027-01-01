@@ -710,6 +710,36 @@ int main() {
     CHECK(particles.allocatedCount() == EffectParticleRenderer::maxSystems &&
           particles.createdCount() == EffectParticleRenderer::maxSystems);
     effects.clear();
+
+    // A smaller budget: the nearest to the camera are drawn, nothing is allocated anew, the game's pool keeps all.
+    std::array<EffectHandle, 6> spread;
+    for (std::size_t i = 0; i < spread.size(); ++i) CHECK(effects.start("embers", {float(i) * 10.f, 0, 0}, spread[i], error));
+    EffectBudget few;
+    few.systems = 2;
+    few.eye = fuhgl::math::Vec3{50, 0, 0};
+    particles.setBudget(few);
+    CHECK(effects.advance(1.0/60));
+    const auto places = [&] {
+        std::vector<float> xs;
+        for (const auto* system : particles.systems(camera)) xs.push_back(system->emitter().position.x);
+        std::sort(xs.begin(), xs.end());
+        return xs;
+    };
+    CHECK(places() == (std::vector<float>{40.f, 50.f}) && particles.pendingCount() == 4 && effects.activeCount() == 6);
+    few.eye = fuhgl::math::Vec3{0, 0, 0}; // the camera moves: others take their places
+    particles.setBudget(few);
+    CHECK(effects.advance(1.0/60) && places() == (std::vector<float>{0.f, 10.f}));
+    std::vector<fuhgl::render::Light> nearLights;
+    few.lights = 2; // and the nearest light, each recipe has one
+    few.eye = fuhgl::math::Vec3{50, 0, 0};
+    CHECK(appendEffectLights(effects, nearLights, few) == 2 && nearLights[0].position.x == 50.f && nearLights[1].position.x == 40.f);
+    few.systems = 0;
+    particles.setBudget(few);
+    CHECK(effects.advance(1.0/60) && particles.readyCount() == 0);
+    particles.setBudget({});
+    CHECK(effects.advance(1.0/60) && particles.readyCount() == 6);
+    CHECK(particles.createdCount() == EffectParticleRenderer::maxSystems);
+    effects.clear();
     CHECK(particles.readyCount() == 0 && particles.idleCount() == EffectParticleRenderer::maxSystems);
     drawOpaque();
     CHECK(particles.draw(camera, aspect) == 0 && readColor() == baseline);

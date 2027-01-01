@@ -32,6 +32,13 @@ public:
     void onEffectLayer(EffectTransition transition, const EffectLayerView& view) noexcept override;
     void onEffectAdvance(const EffectPool& pool, double seconds) noexcept override;
 
+    /// How much to draw from the next tick on. Fewer births apply at once;
+    /// layers beyond `systems` stop being drawn, the farthest first, and come
+    /// back when there is room. Never touches the pool.
+    void setBudget(const EffectBudget& budget) noexcept { budget_ = budget; }
+    const EffectBudget& budget() const noexcept { return budget_; }
+    /// True when this context moves particles on the graphics card.
+    static bool computed() noexcept;
     /// Light on the small clouds (emitter `volume`) of the next pictures: direction toward it, its colour, light from all sides.
     /// `glow` scales their fire (emitter `heat`).
     void setLight(const fuhgl::math::Vec3& toLight, const fuhgl::math::Vec3& color, const fuhgl::math::Vec3& ambient, float glow = 1.f) {
@@ -111,6 +118,8 @@ private:
     // Lazy, context-owned static ribbon resource; never retained after clear().
     mutable std::unique_ptr<fuhglgraphics::render::RibbonRenderer> ribbons_;
     mutable bool ribbonCreateFailed_ = false;
+    void release(Resource& resource) noexcept;
+    EffectBudget budget_{};
     std::size_t pendingCount_ = 0;
     std::size_t createdCount_ = 0;
     std::size_t reusedCount_ = 0;

@@ -12,6 +12,7 @@ dem Menü zu sehen. Die Wahl steht in `graphics.cfg` neben den Spielständen, ge
 | Dunst in der Ferne und in Senken | `haze` |
 | Licht und Farbe: Himmelslicht von oben, warmes Licht vom Boden, Kontrast, Sättigung | `light` |
 | Partikel statt einfacher Modelle bei [Einschlägen](effect-definition.md#effekte-für-einschläge) | `particles` |
+| Menge der Partikel: 100, 60 oder 30 % ([Budget](effekt-budget.md)) | `effects` |
 | Kantenglättung mit vier Proben je Pixel, ab Werk aus | `smoothing` |
 | Automatisch anpassen | `automatic` |
 
@@ -28,6 +29,7 @@ dem Menü zu sehen. Die Wahl steht in `graphics.cfg` neben den Spielständen, ge
 | Kantenglättung | `smoothing` |
 | Grasbüschel | `grass` |
 | Partikel statt einfacher Modelle bei [Einschlägen](effect-definition.md#effekte-für-einschläge) | `particles` |
+| Menge der Partikel: 100, 60 oder 30 % ([Budget](effekt-budget.md)) | `effects` |
 | Automatisch anpassen | `automatic` |
 
 **Automatisch anpassen** spart, wenn Bilder zu lange brauchen (`tools/player/fluency.hpp`). „high“ geht über seine [Sparstufen](../entwickler.md). „standard“

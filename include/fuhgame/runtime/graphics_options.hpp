@@ -49,7 +49,7 @@ bool wantsFullscreen(const std::filesystem::path& folder);
 GraphicsOptions comfortOptions();
 void loadComfort(const std::filesystem::path& folder, GraphicsOptions& options);
 bool saveComfort(const std::filesystem::path& folder, const GraphicsOptions& options);
-/// "115" -> 1.15; 1 for an unknown id.
+/// "115" -> 1.15, also "effects" of graphicsOptions; 1 for an unknown id.
 float shareOf(const GraphicsOptions& options, const std::string& id);
 
 } // namespace fuhgame::runtime

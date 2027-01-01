@@ -204,7 +204,8 @@ EffectLayerView EffectPool::view(std::size_t slotIndex, std::size_t layerIndex) 
                      layer.kind == project::EffectLayerKind::Decal) && imported->texture)
         spriteLease = {slot.recipe->importedAssets, imported};
     return {{slotIndex, slot.generation}, layerIndex, &layer, slot.position, slot.elapsed,
-            imported, slot.previousElapsed, std::move(meshLease), std::move(spriteLease)};
+            imported, slot.previousElapsed, std::move(meshLease), std::move(spriteLease),
+            slot.recipe->effect.duration, slot.recipe->effect.loop};
 }
 
 void EffectPool::transition(std::size_t slotIndex, std::size_t layerIndex, EffectTransition event) noexcept {
