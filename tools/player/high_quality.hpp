@@ -81,9 +81,13 @@ public:
     bool keepFluent(double now);
     /// Another scene begins: the savings stay, the automatic may try again.
     void newScene() { fluency_.renew(); mood_.forgetLand(); }
+    /// Whether the current High configuration can present G8 decals.
+    bool decalsEnabled() const;
     /// Renders `frame` and copies the picture into `target` (null = the window).
+    /// Optional decals borrow context-owned textures only for this call.
     void render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuffer* target,
-                const std::vector<fuhglgraphics::render::RibbonDraw>* ribbons = nullptr);
+                const std::vector<fuhglgraphics::render::RibbonDraw>* ribbons = nullptr,
+                const std::vector<fuhglgraphics::render::Decal>* decals = nullptr);
 
 private:
     MoodPass mood_; ///< before the renderer, which calls it

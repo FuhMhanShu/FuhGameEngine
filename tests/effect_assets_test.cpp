@@ -30,7 +30,7 @@ void write(const fs::path& path, const std::string& value) {
     output.write(value.data(), static_cast<std::streamsize>(value.size()));
 }
 
-bool prepare(const fs::path& source, const fs::path& destination, bool ribbonDemo = false) {
+bool prepare(const fs::path& source, const fs::path& destination, bool ribbonDemo = false, bool decalDemo = false) {
     // Only a new disposable copy is scanned/imported. No source project is
     // ever modified by this test fixture helper.
     std::error_code ec;
@@ -62,6 +62,18 @@ bool prepare(const fs::path& source, const fs::path& destination, bool ribbonDem
             beam.ribbon = pr::EffectRibbon{{{-1, 0.6, 0}, {0, 1.6, 0}, {1, 0.6, 0}},
                                            0.35, pr::EffectBlend::Alpha};
             recipe.layers = {beam};
+        } else if (decalDemo && id == "embers") {
+            recipe = pr::EffectDefinition{};
+            recipe.name = "Surface mark";
+            recipe.duration = 3;
+            pr::EffectLayer mark;
+            mark.id = "mark";
+            mark.kind = pr::EffectLayerKind::Decal;
+            mark.assetId = "spark";
+            mark.start = 0.5;
+            mark.end = 2;
+            mark.size = 1.3;
+            recipe.layers = {mark};
         } else {
             recipe.layers.front().assetId = "spark";
         }
@@ -75,7 +87,7 @@ bool prepare(const fs::path& source, const fs::path& destination, bool ribbonDem
     // The full read-only catalog (not just the referenced texture) must be
     // usable by Play and Player before starting the framebuffer comparison.
     pr::ImportedEffectCatalog imported;
-    return !ribbonDemo || pr::loadImportedEffectCatalog(destination, manifest, imported, error);
+    return (!ribbonDemo && !decalDemo) || pr::loadImportedEffectCatalog(destination, manifest, imported, error);
 }
 
 void exercise(const fs::path& root) {
@@ -383,6 +395,10 @@ int main(int argc, char** argv) {
     if (argc == 4 && std::string(argv[1]) == "--prepare-ribbon-demo") {
         if (prepare(argv[2], argv[3], true)) return 0;
         std::cerr << "Cannot prepare ribbon fixture: " << error << '\n'; return 1;
+    }
+    if (argc == 4 && std::string(argv[1]) == "--prepare-decal-demo") {
+        if (prepare(argv[2], argv[3], false, true)) return 0;
+        std::cerr << "Cannot prepare decal fixture: " << error << '\n'; return 1;
     }
     if (argc == 4 && std::string(argv[1]) == "--prepare-demo") {
         if (prepare(argv[2], argv[3])) return 0;

@@ -299,8 +299,11 @@ EffectParticleRenderer: 16 Fenster-Identitäten, derselbe RGBA8-Cache
 Stop und Deaktivierung lösen Leases. Ohne gültige GPU-Textur entfällt
 die Box, statt eine untexturierte Marke zu erzeugen. Die geliehenen
 G8-Deskriptoren gelten nur bis zur nächsten Poolmutation, Deaktivierung
-oder clear(). Der High-Pass wird separat verbunden; Vorschau und
-Forward bleiben unverändert, ebenso die Spielphysik.
+oder clear(). C.7.2b2 verbindet die Deskriptoren synchron mit dem vorhandenen
+High-/G8-Pass, ohne die Material-IDs im Frame zu verändern. Der Partikel-
+Grafikschalter aktiviert den Adapter vor Schichtstart und deaktiviert ihn
+bei Bedarf; keine Wiederholung alter Fenster. Vorschau und Forward bleiben
+unverändert, ebenso die Spielphysik.
 
 ### Statische CPU-Mesh-Snapshots (VFX-C.6.2)
 

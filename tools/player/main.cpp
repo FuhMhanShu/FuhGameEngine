@@ -997,6 +997,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     auto& effectParticles = run.kept->effectParticles;
     runtime::EffectMeshDraws effectMeshes;
     runtime::EffectPool effects; // destroyed before its context-owned sink
+    // Decide before any window starts; Standard must never borrow decal textures.
+    effectParticles.setDecalPresentationEnabled(high && high->decalsEnabled());
     effects.setSink(&effectParticles);
     if (std::any_of(manifest.assets.begin(), manifest.assets.end(), [](const auto& asset) {
             return project::isEffectPath(asset.path);
@@ -1102,6 +1104,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         const bool ground = standardLook.ground();
         standardLook.setOptions(graphics);
         if (high) high->setOptions(graphics);
+        // Turning effects off immediately releases their decal leases. Old
+        // windows are not retried when the presentation is enabled again.
+        effectParticles.setDecalPresentationEnabled(high && high->decalsEnabled());
         nameResolution();
         if (high && living) living->setGrass(runtime::isOn(graphics, "grass"));
         if (!high && streaming && level.world && level.world->landscape && ground != standardLook.ground())
@@ -3072,7 +3077,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 runtime::gatherEffectRibbons(effects) : std::vector<runtime::EffectRibbonPath>{};
             std::vector<fuhglgraphics::render::RibbonDraw> ribbonDraws;
             for (const auto& path : ribbonPaths) ribbonDraws.push_back(effectParticles.ribbonDraw(path));
-            high->render(frame, once ? &probe.target() : nullptr, &ribbonDraws);
+            // No pool mutation between collecting these borrowed textures
+            // and the synchronous G8 pass. Preserve scene material IDs.
+            const auto decalDraws = effectParticles.decalDraws(effects);
+            high->render(frame, once ? &probe.target() : nullptr, &ribbonDraws, &decalDraws);
             if (!once && high->keepFluent(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()))
                 std::cout << "Pictures took too long, saving level now " << high->savings() << " of " << fuhgame::host::HighQuality::mostSavings << "\n";
         } else {
@@ -3201,6 +3209,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         std::cout << "VFX: " << effectParticles.readyCount() << " particle systems, "
                   << renderer.lights().size() - sceneLights.size() << " transient lights, "
                   << effectParticles.failedCount() << " failed systems\n";
+    if (once && !previews.empty())
+        std::cout << "VFX decals: " << effectParticles.decalDraws(effects).size() << " bound boxes\n";
     if (once && effects.recipeCount() > 0 && nativeModules.active()) std::cout << "Impact effects: " << impactEffects << ", failed systems: " << effectParticles.failedCount() << '\n';
     if (run.replayEffectPreview)
         std::cout << "VFX pool: " << effectParticles.allocatedCount() << " allocated, "

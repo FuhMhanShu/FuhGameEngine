@@ -1307,6 +1307,78 @@ for mapped, disabled in ((normal_preview,mesh_quiet),(normal_play,mesh_play_off)
 assert [path.read_bytes() for path in normal_files] == normal_before
 print("VFX imported mesh normal map: preview, Play, Standard, High and file isolation passed")
 
+# C.7.2b2: capture the real High host using two deterministic receivers.
+# The executable also verifies the material-ID mask, Stop and graphic gate.
+high_decal = editor.parent / "effect_high_decal_smoke"
+decal_names = ("vfx-decal-high-off", "vfx-decal-high")
+subprocess.run([str(high_decal), *[str(destination / (name+".ppm")) for name in decal_names]],
+               check=True, timeout=120)
+def verify_decal_frames(destination, decal_names):
+    """Validate exported host framebuffers and encode their original PNGs."""
+    decal_frames = []
+    for name in decal_names:
+        magic, dimensions, maxval, pixels = (destination / (name+".ppm")).read_bytes().split(b"\n",3)
+        w, h = map(int, dimensions.split())
+        assert magic == b"P6" and maxval == b"255" and (w,h) == (320,240) and len(pixels) == w*h*3
+        # The intentionally flat receivers have only two baseline RGB colors.
+        # Check actual spatial contrast instead of requiring a palette of shades.
+        assert max(pixels)-min(pixels) > 64, f"{name}: missing receiver contrast"
+        decal_frames.append(pixels)
+        rows = b"".join(b"\0"+pixels[y*w*3:(y+1)*w*3] for y in range(h))
+        png = (b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,2,0,0,0))
+               +chunk(b"IDAT",zlib.compress(rows,9))+chunk(b"IEND",b""))
+        (destination / (name+".png")).write_bytes(png)
+    # Independently verify the exported screenshot pair: both receivers differ
+    # from the background, but only the left (material ID 1) may be marked.
+    before, after = decal_frames
+    def decal_pixel(data, x, y):
+        offset = (y*w+x)*3
+        return data[offset:offset+3]
+    background = decal_pixel(before, 0, 0)
+    left = decal_pixel(before, w*2//5, h//2)
+    right = decal_pixel(before, w*3//5, h//2)
+    assert left == right and sum(abs(a-b) for a,b in zip(left, background)) > 128
+    changed = 0
+    for y in range(h):
+        for x in range(w):
+            if decal_pixel(before,x,y) != decal_pixel(after,x,y):
+                assert x < w//2, "Decal changed pixels on the masked half"
+                changed += 1
+    assert changed > 100 and len(set(after)) > 8, "Projected decal not visible"
+    return changed
+
+verify_decal_frames(destination, decal_names)
+print("VFX High projected decal: real HighQuality host framebuffer, mask, Stop and graphic gate passed")
+
+# The actual Player also loads a decal-only recipe from the existing
+# import cache. The High host fixture above proves the pixel change on a
+# receiving surface; ordinary Player geometry keeps its existing IDs.
+decal_project = destination / "vfx-decal-demo"
+if decal_project.exists():
+    shutil.rmtree(decal_project)
+subprocess.run([str(editor.parent / "effect_assets_test"), "--prepare-decal-demo",
+                str(vfx_project), str(decal_project)], check=True, timeout=60)
+decal_files = [decal_project / path for path in
+               ("project.json","levels/workshop.json","effects/embers.vfx.json",
+                "effects/spark.png","cache/assetdb.json")]
+decal_before = [path.read_bytes() for path in decal_files]
+decal_settings = ["--ticks","60","--effect","embers","-1.6","0.55","-5"]
+for quality in ("standard","high"):
+    settings = ["--quality",quality,*decal_settings]
+    off, off_log = capture_player("vfx-decal-player-"+quality+"-off", settings, decal_project)
+    on, on_log = capture_player("vfx-decal-player-"+quality, ["--effect-cache",*settings], decal_project)
+    assert "High quality not available" not in off_log+on_log
+    assert "VFX decals: 0 bound boxes" in off_log
+    if quality == "standard":
+        assert "VFX decals: 0 bound boxes" in on_log and off == on
+    else:
+        assert "VFX decals: 1 bound boxes" in on_log
+        _, disabled_log = capture_player("vfx-decal-player-high-disabled",
+            ["--effect-cache","--graphics","particles=off",*settings], decal_project)
+        assert "High quality not available" not in disabled_log and "VFX decals: 0 bound boxes" in disabled_log
+assert [path.read_bytes() for path in decal_files] == decal_before
+print("VFX decal Player: imported High binding, Standard and disabled fallback, file isolation passed")
+
 initial = capture("m3-editor-shell", [])
 edited = capture("m3-editor-ai", ['level_select {"id":"platform"}',
                                "level_set_transform " + json.dumps(transform, separators=(",", ":"))])
