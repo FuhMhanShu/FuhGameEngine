@@ -188,6 +188,24 @@ int main() {
         check(closest(queue) > 0.35f, "and do not stand in each other");
     }
 
+    { // More goals than 16 at a time: every field is calculated once and stays, instead of pushing out the next one.
+        static_assert(runtime::NpcAgents::fieldLimit(384 * 384) == 64 && runtime::NpcAgents::fieldLimit(2048 * 2048) == 16);
+        runtime::NpcAgents crowd;
+        check(crowd.build({}, collision, error, {{-24.f, 0.f, 0.f}, {24.f, 0.f, 0.f}}), "grid for many goals");
+        constexpr int goals = 40;
+        for (int i = 0; i < goals * 2; ++i) {
+            project::PlacedNpc one;
+            one.placement = "g" + std::to_string(i);
+            one.origin = {-24.f, 0.f, 0.f};
+            one.npc.speed = 2.0;
+            std::size_t slot = 0;
+            check(crowd.add(one, slot, error, {{4.f + 4.f * float(i % goals / 8), 0.f, float(i % 8) - 3.5f}}), "spawn with its own goal");
+        }
+        for (int tick = 0; tick < 600; ++tick) crowd.tick(collision, {-60.f, 0.f, -60.f}, 0.3f, 1.8f, 1.f / 60.f, {}, touches);
+        std::cout << "fields: " << crowd.fieldsStarted() << " started for " << goals << " goals\n";
+        check(crowd.fieldsStarted() == std::size_t(goals), "one field per goal, none calculated twice");
+    }
+
     entity::Registry registry;
     const auto spawn = registry.create();
     registry.emplace<runtime::SpawnRequest>(spawn, runtime::SpawnRequest{"a", "zombie", "gate"});

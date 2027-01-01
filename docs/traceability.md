@@ -860,6 +860,14 @@ Patentrecherche oder kommerzielle Freigabe.
 - `game_logic_test`: schrittweise und ganz gerechnete Felder haben dieselben Entfernungen und Wege.
 - Schutzrechte: nicht prüfpflichtig. Kürzeste Wege nach Dijkstra mit Entfernungsfächern (Dial 1969, Denardo und Fox 1979), vorzeitig angehalten; eigener Code.
 
+### Mehr als 16 Ziele: Wegfelder verdrängen sich nicht mehr
+
+- Beschreibung: [Obergrenze und Messwerte](concepts/game-logic.md#obergrenze-und-messwerte).
+- Code: `NpcAgents::fieldLimit`, `fieldsStarted`, `fieldTo`.
+- `npc_spawn_test`: 80 Figuren mit 40 Zielen, jedes Feld wird genau einmal begonnen.
+- Gemessen auf ARM (Cortex-A78), 2000 Figuren, 17 Ziele: 21,6 ms je Takt mit 16 Feldern, 1,1 ms mit 64. Raspberry Pi 5 nicht gemessen.
+- Schutzrechte: nicht prüfpflichtig, nur eine andere Obergrenze eines vorhandenen Zwischenspeichers.
+
 ### Schneller Start: Detailstufen und HUD-Bilder nur einmal berechnen
 
 - Beschreibung: [Modelle aus Spielmodulen](concepts/lod.md#modelle-aus-spielmodulen), [Spielstände](tutorials/25-spielstaende.md).

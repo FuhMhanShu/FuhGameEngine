@@ -746,6 +746,7 @@ void NpcAgents::clear() {
     fields_.clear();
     grid_.clear();
     trespasses_ = 0;
+    fieldsStarted_ = 0;
     hasPrey_ = false;
 }
 
@@ -775,7 +776,9 @@ const NavGrid::Field* NpcAgents::fieldTo(Vec3 goal, Vec3 from) {
             grid_.reachField(from, field);
             return &field;
         }
-    if (fields_.size() >= 16) fields_.erase(fields_.begin()); // routes rarely have more goals at a time
+    const std::size_t limit = fieldLimit(std::size_t(grid_.width()) * std::size_t(grid_.depth()));
+    if (fields_.size() >= limit) fields_.erase(fields_.begin()); // the oldest
+    ++fieldsStarted_;
     grid_.startField(goal, fields_.emplace_back());
     grid_.reachField(from, fields_.back());
     return &fields_.back();

@@ -325,6 +325,9 @@ Auf Raspberry Pi 5 und mit echter Grafikkarte ist das nicht gemessen.
 - Wer einem gemeinsamen Wegfeld folgt, plant alle 2 bis 3 Sekunden neu statt jede halbe. Ändert sich ein Hindernis, geschieht es binnen einer halben Sekunde.
 - Ein Wegfeld rechnet nur so weit, wie jemand es braucht, und macht beim nächsten Mal dort weiter. Auf 800 x 800 m mit `walkAll` dauerte der
   längste Takt damit unter 10 ms statt rund 300 ms.
+- Bis zu 64 Wegfelder bleiben gleichzeitig erhalten, eines je Ziel (`NpcAgents::fieldLimit`). Auf großen Landschaften sind es
+  weniger, um Speicher zu sparen (Richtwert 64 MB für die Entfernungen), ab etwa 1024 x 1024 Zellen sind es wie früher 16. Sind mehr Ziele gleichzeitig in Gebrauch, verdrängen sich die Felder
+  und werden ständig neu berechnet; `NpcAgents::fieldsStarted` steigt dann weiter.
 - Liegen Platzierungen weiter als 192 m auseinander, meldet der Player das. Dann gehört `walkAll` in die Landschaft.
 
 Ein Takt darf 16,7 ms dauern. Die Bildrate auf echter Grafik zeigt [`--benchmark-stages`](benchmark.md).
