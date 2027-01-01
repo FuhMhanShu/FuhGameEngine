@@ -294,6 +294,15 @@ public:
 
     /// How often a walker stepped into water or an obstacle (NavGrid::forbidden); stays 0 unless something is wrong.
     std::size_t trespasses() const noexcept { return trespasses_; }
+    /// How many shared fields are kept at once on a grid of `cells`: 64, fewer on large landscapes (about 64 MB of
+    /// costs), never below 16. With more goals in use at a time the fields push each other out and are calculated anew.
+    static constexpr std::size_t fieldLimit(std::size_t cells) noexcept {
+        constexpr std::size_t least = 16, most = 64, budget = std::size_t(64) << 20;
+        const std::size_t fit = cells ? budget / (cells * sizeof(float)) : most;
+        return fit < least ? least : fit > most ? most : fit;
+    }
+    /// How often a field was started for a goal that had none; keeps climbing when the fields push each other out.
+    std::size_t fieldsStarted() const noexcept { return fieldsStarted_; }
     std::size_t count() const noexcept { return agents_.size(); }
     const Agent& agent(std::size_t index) const { return agents_[index]; }
     const NavGrid& grid() const noexcept { return grid_; }
@@ -333,6 +342,7 @@ private:
     std::vector<Agent> agents_;
     std::vector<std::string> arrivals_;
     std::size_t trespasses_ = 0;
+    std::size_t fieldsStarted_ = 0;
     std::size_t placed_ = 0; ///< the first agents came with the level
     bool hasPrey_ = false;
     fuhgl::math::Vec3 prey_{};
