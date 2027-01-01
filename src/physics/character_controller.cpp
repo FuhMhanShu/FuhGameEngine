@@ -139,6 +139,16 @@ CharacterController CharacterController::forSprint(bool sprint) const noexcept {
     return CharacterController(settings);
 }
 
+CharacterController CharacterController::forCrouch(bool crouch) const noexcept {
+    auto settings = settings_;
+    if (crouch) {
+        settings.height = std::max(2.f * settings.radius, settings.height * settings.crouchHeightFactor);
+        settings.walkSpeed *= settings.crouchSpeedFactor;
+        settings.stepHeight = std::min(settings.stepHeight, settings.height * .5f);
+    }
+    return CharacterController(settings);
+}
+
 bool CharacterController::validSettings() const noexcept {
     const auto& s = settings_;
     return std::isfinite(s.radius) && s.radius > 0.f && std::isfinite(s.height) && s.height >= 2.f * s.radius &&
@@ -146,6 +156,8 @@ bool CharacterController::validSettings() const noexcept {
            std::isfinite(s.jumpSpeed) && s.jumpSpeed >= 0.f && std::isfinite(s.stepHeight) && s.stepHeight >= 0.f &&
            s.stepHeight < s.height && std::isfinite(s.maxSlopeDegrees) && s.maxSlopeDegrees > 0.f && s.maxSlopeDegrees < 90.f &&
            std::isfinite(s.sprintMultiplier) && s.sprintMultiplier >= 1.f && s.sprintMultiplier <= 3.f &&
+           std::isfinite(s.crouchHeightFactor) && s.crouchHeightFactor >= .5f && s.crouchHeightFactor <= 1.f &&
+           std::isfinite(s.crouchSpeedFactor) && s.crouchSpeedFactor >= .1f && s.crouchSpeedFactor <= 1.f &&
            (s.collisionMask & terrainLayer);
 }
 
@@ -316,6 +328,14 @@ RigidBodyDescription CharacterController::capsuleAt(Vec3 feet) const noexcept {
     description.layer = characterLayer;
     description.mask = settings_.collisionMask & ~characterLayer;
     return description;
+}
+
+bool CharacterController::canOccupyNative(const CollisionWorld& source, World& solver, const CharacterState& state) const {
+    if (!validSettings() || !finite(state.feet) || !residentPosition(source, state.feet, settings_.radius)) return false;
+    const auto capsule = capsuleAt(state.feet);
+    // The existing capsule description omits characterLayer from its mask,
+    // so the native player proxy is not mistaken for an obstruction.
+    return capsule.valid() && solver.overlap(capsule).empty();
 }
 
 bool CharacterController::alignNative(const CollisionWorld& source, World& solver, CharacterState& state) const {
