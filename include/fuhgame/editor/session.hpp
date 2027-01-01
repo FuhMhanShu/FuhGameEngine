@@ -3,6 +3,7 @@
 #include <fuhgame/editor/geo_fetch.hpp>
 #include <fuhgame/editor/effect_draft.hpp>
 #include <fuhgame/editor/quest_draft.hpp>
+#include <fuhgame/editor/quest_simulator.hpp>
 #include <fuhgame/editor/effect_preview.hpp>
 #include <fuhgame/audio/sound.hpp>
 #include <fuhgame/project/audio_definition.hpp>
@@ -183,6 +184,9 @@ private:
     EffectPreview effectPreview_; ///< One transient stage, not document history.
     EffectDraft effectDraft_; ///< Separate asset-document history, not level history.
     QuestDraft questDraft_; ///< Separate quest asset history, never touches the running interpreter.
+    quests::Palette questPalette_; ///< choices for quest forms, read when a quest is opened
+    std::unique_ptr<QuestSimulator> questSimulator_;
+    bool questDebug(const std::string& tool, const fuhglgraphics::io::Json& args, fuhglgraphics::io::Json& response, std::string& error);
     std::string pendingAssetManifestBase_, pendingAssetLevel_; ///< External-change guard for staged asset registration.
     // The last generated world, keyed by its spec and files, so undo/redo and
     // placement edits do not regenerate a town on every command.

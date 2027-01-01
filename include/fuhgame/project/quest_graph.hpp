@@ -148,6 +148,9 @@ struct QuestGraph {
     std::vector<QuestValueDeclaration> parameters, locals;
     std::vector<fuhglgraphics::io::Json> triggers{}; ///< optional starts, see QuestTrigger
     std::vector<QuestEventDescriptor> events{};      ///< contracts of the project.* events this graph uses
+    /// Places in the graph view by node ID. Not part of the fingerprint: moving
+    /// a node never makes a save game an old version.
+    std::map<std::string, std::pair<double, double>> layout{};
 };
 
 /// Validate schema, unique IDs, types, declared ports, entry/exit, reachability
