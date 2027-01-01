@@ -335,3 +335,15 @@ kopierbar. Der automatische Fixed-Tick-Pfad in Player und PlaySession
 folgt in C.2.
 [Vertrag](actions.md#qe-05c1--action-knoten-im-quest-graph) ·
 [Tutorial 48](../tutorials/48-quest-actions.md).
+
+### Geplant: generische Cinematics (CIN-01–CIN-16)
+
+Der [Cinematic-Entwurf](cinematics.md) ergänzt GEN-A4 in der
+[Roadmap](../roadmap.md#cin). Vorgesehen sind optionale Sequenz-Assets
+mit stabilen IDs, ein gemeinsamer Player-/PlaySession-Lifecycle, Tracks
+für Kamera, Actor, VFX, Audio, Untertitel, Medien und registrierte
+Quest-Ereignisse. Spielmodule liefern Inhalte, deklarative Bindings
+und registrierte Erweiterungen; bestehende Owner verwalten Zustand
+und Ressourcen. Keine konkreten neuen API-Symbole, MCP-Tools oder
+Dateiformate sind bereits verfügbar. Die verbindlichen Schnittstellen
+werden ab CIN-02 mit Tests und Tutorials dokumentiert.
