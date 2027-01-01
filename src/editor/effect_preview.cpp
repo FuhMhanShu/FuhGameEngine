@@ -28,6 +28,8 @@ bool EffectPreview::startSnapshot(const project::EffectDefinition& definition, A
     }
     definition_ = definition;
     assets_ = std::move(assets);
+    flown_ = 0;
+    circling_ = std::any_of(definition_.layers.begin(), definition_.layers.end(), [](const auto& layer) { return layer.ribbon && layer.ribbon->seconds > 0.0; });
     open_ = true;
     return true;
 }
@@ -78,6 +80,15 @@ bool EffectPreview::refreshImported(const project::EffectDefinition& definition,
     return true;
 }
 
+void EffectPreview::fixedTick() noexcept {
+    if (circling_) {
+        constexpr double radius = 0.7, turn = 2.0; // metres, seconds for one round
+        const double angle = double(++flown_) * fixedStep / turn * 6.283185307179586;
+        pool_.move(handle_, {float(origin.x + radius * std::sin(angle)), float(origin.y + 0.4 + 0.3 * std::sin(2.0 * angle)), float(origin.z + radius * std::cos(angle))});
+    }
+    pool_.advance(fixedStep);
+}
+
 void EffectPreview::stop() noexcept {
     pool_.clearRecipes(); // notify Stop before the host's context disappears
     assets_.reset();
@@ -108,7 +119,7 @@ bool EffectPreview::update(double seconds) noexcept {
     accumulator_ = std::min(accumulator_ + seconds, maxFrameTicks * fixedStep);
     while (active() && accumulator_ >= fixedStep) {
         accumulator_ -= fixedStep;
-        pool_.advance(fixedStep);
+        fixedTick();
     }
     return true;
 }
@@ -116,7 +127,7 @@ bool EffectPreview::update(double seconds) noexcept {
 bool EffectPreview::step(unsigned ticks) noexcept {
     if (!paused_ || !active() || ticks == 0 || ticks > maxManualTicks) return false;
     if (seeking()) { advanceSeek(ticks); return true; }
-    for (unsigned tick = 0; tick < ticks && active(); ++tick) pool_.advance(fixedStep);
+    for (unsigned done = 0; done < ticks && active(); ++done) fixedTick();
     return true;
 }
 
@@ -146,7 +157,7 @@ bool EffectPreview::seek(double seconds, std::string& error) {
 void EffectPreview::advanceSeek(unsigned budget) noexcept {
     const unsigned ticks = std::min(budget, seekRemaining_);
     for (unsigned tick = 0; tick < ticks && active(); ++tick) {
-        pool_.advance(fixedStep);
+        fixedTick();
         --seekRemaining_;
     }
     if (!active()) seekRemaining_ = 0;

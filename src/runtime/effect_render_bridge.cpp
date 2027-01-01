@@ -141,7 +141,7 @@ bool effectPointLight(const EffectLayerView& view, fuhgl::render::Light& output,
     return true;
 }
 
-std::vector<EffectRibbonPath> gatherEffectRibbons(const EffectPool& pool) {
+std::vector<EffectRibbonPath> gatherEffectRibbons(const EffectPool& pool, const EffectTrails* trails) {
     using namespace fuhglgraphics::render;
     static_assert(project::EffectRibbon::maxPoints == maxRibbonPoints);
     std::vector<EffectRibbonPath> paths;
@@ -158,6 +158,41 @@ std::vector<EffectRibbonPath> gatherEffectRibbons(const EffectPool& pool) {
         path.layerIndex = view.layerIndex;
         path.textureAsset = view.spriteAssetLease;
         path.blend = ribbon.blend == project::EffectBlend::Additive ? RibbonBlend::Additive : RibbonBlend::Alpha;
+        if (ribbon.seconds > 0.0) {
+            static_assert(EffectTrails::maxPoints <= maxRibbonPoints);
+            const auto* points = trails ? trails->find(view.instance, view.layerIndex) : nullptr;
+            if (!points || points->size() < 2) return;
+            path.count = 0;
+            for (const auto& point : *points)
+                for (const float component : {point.at.x, point.at.y, point.at.z})
+                    if (!std::isfinite(component) || std::abs(component) > 1e6f) return;
+            const auto place = [&](std::ptrdiff_t index) {
+                const auto& at = (*points)[std::size_t(std::clamp<std::ptrdiff_t>(index, 0, std::ptrdiff_t(points->size()) - 1))].at;
+                return fuhgl::math::Vec3{at.x, at.y, at.z};
+            };
+            const auto add = [&](const fuhgl::math::Vec3& at, double age) {
+                // Standing still leaves points in one spot: they make no band.
+                if (path.count) { const auto way = at - path.points[path.count - 1].position; if (way.x * way.x + way.y * way.y + way.z * way.z < 1e-6f) return; }
+                const float rest = float(std::clamp(1.0 - age / ribbon.seconds, 0.0, 1.0));
+                path.points[path.count++] = {at, std::max(1e-4f, float(ribbon.width * layer.size) * rest),
+                                             {float(layer.color[0]), float(layer.color[1]), float(layer.color[2]), alpha * rest}};
+            };
+            // A quick blow has only a handful of steps: a curve through them
+            // (Catmull-Rom) instead of corners.
+            const std::size_t spans = points->size() - 1, parts = std::clamp<std::size_t>((maxRibbonPoints - 1) / spans, 1, 4);
+            for (std::size_t span = 0; span < spans; ++span) {
+                const auto i = std::ptrdiff_t(span);
+                const auto a = place(i - 1), b = place(i), c = place(i + 1), d = place(i + 2);
+                for (std::size_t part = 0; part < parts; ++part) {
+                    const float t = float(part) / float(parts);
+                    add((b * 2.f + (c - a) * t + (a * 2.f - b * 5.f + c * 4.f - d) * (t * t) + (b * 3.f - a - c * 3.f + d) * (t * t * t)) * 0.5f,
+                        (*points)[span].age + ((*points)[span + 1].age - (*points)[span].age) * double(t));
+                }
+            }
+            add(place(std::ptrdiff_t(spans)), points->back().age);
+            if (path.count >= 2) paths.push_back(std::move(path));
+            return;
+        }
         for (std::size_t index = 0; index < path.count; ++index) {
             const auto& offset = ribbon.points[index];
             const std::array<double, 3> position{view.position.x + offset[0],

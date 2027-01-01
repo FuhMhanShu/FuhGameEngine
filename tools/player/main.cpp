@@ -1007,6 +1007,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     runtime::EffectPool effects; // destroyed before its context-owned sink
     // Decide before any window starts; Standard must never borrow decal textures.
     effectParticles.setDecalPresentationEnabled(high && high->decalsEnabled());
+    effectParticles.forgetTrails();
     effects.setSink(&effectParticles);
     if (std::any_of(manifest.assets.begin(), manifest.assets.end(), [](const auto& asset) {
             return project::isEffectPath(asset.path);
@@ -3218,7 +3219,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             drawn.before += meshDrawCount; drawn.after += meshDrawCount;
             frame.particleSystems = effectParticles.systems(shown);
             const auto ribbonPaths = runtime::isOn(graphics, "particles") ?
-                runtime::gatherEffectRibbons(effects) : std::vector<runtime::EffectRibbonPath>{};
+                effectParticles.ribbonPaths(effects) : std::vector<runtime::EffectRibbonPath>{};
             std::vector<fuhglgraphics::render::RibbonDraw> ribbonDraws;
             for (const auto& path : ribbonPaths) ribbonDraws.push_back(effectParticles.ribbonDraw(path));
             // No pool mutation between collecting these borrowed textures

@@ -97,8 +97,10 @@ int main() {
     // The next round of the same clip.
     show(0), show(5);
     CHECK(sink.started == 2 && sounds() == 1);
-    // The figure is gone: what followed it stops, its clip starts anew later.
+    // The figure is gone: what followed it runs out where it is, its clip starts anew later.
     player.finish(registry, &pool, 8);
+    CHECK(pool.activeCount() == 2 && near(places(pool)[0].x, 1.f));
+    for (int i = 0; i < runtime::ModelMarks::runOut; ++i) player.finish(registry, &pool, 8);
     CHECK(pool.activeCount() == 0 && sink.stopped == 2);
     // Somebody who appears in the middle of his walk does not do everything at once.
     show(9);

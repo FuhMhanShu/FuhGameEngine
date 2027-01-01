@@ -2,6 +2,7 @@
 
 #include <fuhgame/runtime/effect_budget.hpp>
 #include <fuhgame/runtime/effect_pool.hpp>
+#include <fuhgame/runtime/effect_trails.hpp>
 #include <fuhgl/render/light.hpp>
 #include <fuhglgraphics/particles/particle_system.hpp>
 #include <fuhglgraphics/render/ribbon.hpp>
@@ -40,8 +41,9 @@ struct EffectRibbonPath {
     fuhglgraphics::render::RibbonDraw draw() const noexcept { return {points.data(), count, blend}; }
 };
 
-/// Current active static paths in slot/layer order, respecting the Graphics frame cap.
-std::vector<EffectRibbonPath> gatherEffectRibbons(const EffectPool& pool);
+/// Current active paths in slot/layer order, respecting the Graphics frame cap.
+/// Moving bands need `trails`; they get thinner and fainter toward their end.
+std::vector<EffectRibbonPath> gatherEffectRibbons(const EffectPool& pool, const EffectTrails* trails = nullptr);
 
 /// Owned frame-local decal candidate. No GL texture is bound here: the
 /// context-owned adapter must resolve the texture lease before submitting it.

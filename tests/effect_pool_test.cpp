@@ -675,6 +675,62 @@ void catalogChecks() {
 }
 } // namespace
 
+void movingTrails() {
+    EffectDefinition definition;
+    definition.name = "Comet"; definition.duration = 1; definition.loop = true;
+    EffectLayer layer;
+    layer.id = "tail"; layer.kind = EffectLayerKind::Trail; layer.start = 0; layer.end = 1;
+    layer.ribbon = EffectRibbon{{}, .5, EffectBlend::Additive, .5};
+    definition.layers = {layer};
+    EffectPool pool;
+    EffectTrails trails;
+    std::string error;
+    EffectHandle comet;
+    CHECK(pool.registerRecipe("comet", definition, error) && pool.start("comet", {0, 1, 0}, comet, error));
+    for (int i = 0; i < 90; ++i) { // across the end of a cycle: the band does not tear
+        CHECK(pool.move(comet, {float(i) * 0.1f, 1, 0}) && pool.advance(1.0 / 60));
+        trails.advance(pool, 1.0 / 60);
+    }
+    CHECK(gatherEffectRibbons(pool).empty()); // without the history there is nothing to draw
+    auto paths = gatherEffectRibbons(pool, &trails);
+    CHECK(paths.size() == 1 && paths[0].count > 20 && paths[0].count <= paths[0].points.size());
+    if (paths.size() == 1) {
+        const auto& first = paths[0].points[0];
+        const auto& last = paths[0].points[paths[0].count - 1];
+        CHECK(std::abs(first.position.x - 8.9f) < 1e-4f && first.width == .5f && first.color.w == 1.f);
+        CHECK(first.position.x - last.position.x > 2.5f && first.position.x - last.position.x < 3.1f); // half a second at 6 m/s
+        CHECK(last.width < .05f && last.color.w < .1f);
+        for (std::size_t i = 1; i < paths[0].count; ++i) CHECK(paths[0].points[i].position.x < paths[0].points[i - 1].position.x);
+    }
+    for (int i = 0; i < 31; ++i) { // a quick quarter turn: round, not with corners
+        const float angle = float(i) * 0.25f;
+        CHECK(pool.move(comet, {8.9f + std::sin(angle), 1, 1 - std::cos(angle)}) && pool.advance(1.0 / 60));
+        trails.advance(pool, 1.0 / 60);
+    }
+    paths = gatherEffectRibbons(pool, &trails);
+    CHECK(paths.size() == 1);
+    for (std::size_t i = 0; paths.size() == 1 && i + 1 < paths[0].count; ++i) {
+        const auto& at = paths[0].points[i].position;
+        CHECK(std::abs(std::sqrt((at.x - 8.9f) * (at.x - 8.9f) + (at.z - 1.f) * (at.z - 1.f)) - 1.f) < 0.01f);
+    }
+    for (int i = 0; i < 30; ++i) { // held for three steps each, as by a model with few pictures: no knots
+        CHECK(pool.move(comet, {float(i / 3) * 0.2f, 3, 0}) && pool.advance(1.0 / 60));
+        trails.advance(pool, 1.0 / 60);
+    }
+    paths = gatherEffectRibbons(pool, &trails);
+    CHECK(paths.size() == 1);
+    for (std::size_t i = 1; paths.size() == 1 && i < paths[0].count && paths[0].points[i].position.y > 2.99f && paths[0].points[i].position.x < 1.7f; ++i)
+        CHECK(paths[0].points[i].position.x <= paths[0].points[i - 1].position.x);
+    CHECK(pool.move(comet, {100, 1, 0}) && pool.advance(1.0 / 60)); // put elsewhere: no band across the map
+    trails.advance(pool, 1.0 / 60);
+    CHECK(gatherEffectRibbons(pool, &trails).empty());
+    for (int i = 0; i < 60; ++i) { CHECK(pool.advance(1.0 / 60)); trails.advance(pool, 1.0 / 60); }
+    CHECK(gatherEffectRibbons(pool, &trails).empty() && trails.count() == 1); // stands still
+    CHECK(pool.stop(comet) && pool.advance(1.0 / 60));
+    trails.advance(pool, 1.0 / 60);
+    CHECK(trails.count() == 0);
+}
+
 void budgets() {
     EffectBudget plain;
     CHECK(plain.at({1000, 0, 0}) == 1.f && plain.births(7, 1.f) == 7 && plain.births(0, 1.f) == 0);
@@ -718,6 +774,7 @@ void steadyLights() {
 }
 
 int main() {
+    movingTrails();
     budgets();
     steadyLights();
     concurrentChecks();

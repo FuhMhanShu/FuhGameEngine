@@ -9,6 +9,10 @@
       "path": "effects/sparks.vfx.json"
     },
     {
+      "id": "swing",
+      "path": "effects/swing.vfx.json"
+    },
+    {
       "category": "props",
       "id": "mesh-smith",
       "path": "prefabs/meshes/smith.json",
@@ -32,6 +36,12 @@
       "file": "assets/models/smith.gltf",
       "id": "smith",
       "marks": [
+        {
+          "at": 0.48,
+          "effect": "swing",
+          "follow": true,
+          "socket": "hammer-head"
+        },
         {
           "at": 0.57999999999999996,
           "effect": "sparks",
