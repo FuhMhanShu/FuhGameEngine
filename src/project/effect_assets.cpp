@@ -23,7 +23,9 @@ bool isImportedEffectReferenceCompatible(EffectLayerKind kind, const AssetRefere
         case EffectLayerKind::Mesh: return type == fuhglgraphics::assets::AssetType::Gltf;
         case EffectLayerKind::Sound: return isSoundPath(reference.path);
         case EffectLayerKind::Light:
-        case EffectLayerKind::Shake: return false;
+        case EffectLayerKind::Shake:
+        case EffectLayerKind::Fire:
+        case EffectLayerKind::Haze: return false;
     }
     return false;
 }

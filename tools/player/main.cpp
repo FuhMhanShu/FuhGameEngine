@@ -56,6 +56,7 @@
 #include <fuhgame/runtime/module_scene.hpp>
 #include <fuhgame/runtime/effect_particle_renderer.hpp>
 #include <fuhgame/runtime/effect_shake.hpp>
+#include <fuhgame/runtime/effect_fires.hpp>
 #include <fuhgame/runtime/effect_mesh_draws.hpp>
 #include <fuhgame/runtime/play_menu.hpp>
 #include <fuhgame/runtime/play_session.hpp>
@@ -1039,7 +1040,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     effectSounds.setAudio(&playAudio);
     runtime::EffectPool effects; // destroyed before its context-owned sink
     // Decide before any window starts; Standard must never borrow decal textures.
-    effectParticles.setDecalPresentationEnabled(high && high->decalsEnabled());
+    effectParticles.setDecalPresentationEnabled(high && high->decalsEnabled()); effectParticles.setFireStandIn(!high);
     effectParticles.forgetTrails();
     runtime::EffectShake effectShake; // gets its camera below
     effectShake.setNext(&effectSounds);
@@ -1158,7 +1159,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (high) high->setOptions(graphics);
         // Turning effects off immediately releases their decal leases. Old
         // windows are not retried when the presentation is enabled again.
-        effectParticles.setDecalPresentationEnabled(high && high->decalsEnabled());
+        effectParticles.setDecalPresentationEnabled(high && high->decalsEnabled()); effectParticles.setFireStandIn(!high);
         nameResolution();
         if (high && living) living->setGrass(runtime::isOn(graphics, "grass"));
         if (!high && streaming && level.world && level.world->landscape && ground != standardLook.ground())
@@ -3440,6 +3441,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         scene::ShadowReach reach;
         reach.around = 8.f; // lamps
         if (!isDungeon) reach.direction = light.toLight * -1.f, reach.length = std::min(120.f, 30.f / std::max(light.toLight.y, 0.1f));
+        frame.fires.clear(); // fillFrame only adds to them
         graph.fillFrame(frame, &shown, width, height, true, high && runtime::isOn(graphics, "shadows") ? &reach : nullptr);
         int drawnWidth = width, drawnHeight = height; // of the standard picture
         bool aside = false, smoothed = false; // drawn into a target of its own, with several samples per pixel
@@ -3517,6 +3519,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             const auto meshDrawCount = effectMeshes.append(runtime::isOn(graphics, "particles") ? &effects : nullptr, frame);
             drawn.before += meshDrawCount; drawn.after += meshDrawCount;
             frame.particleSystems = effectParticles.systems(shown);
+            if (runtime::isOn(graphics, "particles")) {
+                const auto fires = runtime::gatherEffectFires(effects, shown.eye(), double(ticks) / 60.0);
+                frame.fires.insert(frame.fires.end(), fires.begin(), fires.end());
+            }
             const auto ribbonPaths = runtime::isOn(graphics, "particles") ?
                 effectParticles.ribbonPaths(effects) : std::vector<runtime::EffectRibbonPath>{};
             std::vector<fuhglgraphics::render::RibbonDraw> ribbonDraws;

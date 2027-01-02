@@ -73,6 +73,19 @@ void documentChecks() {
     rejects(R"({"formatVersion":1,"name":"X","duration":1,"layers":[{"id":"a","kind":"unknown","start":0,"end":1}]})");
     rejects(R"({"formatVersion":1,"name":"X","duration":1,"layers":[{"id":"a","kind":"light","start":0,"start":0,"end":1}]})");
     rejects(R"({"formatVersion":1,"name":"X","duration":1,"layers":[{"id":"a","kind":"light","start":0,"end":1,"extra":1}]})");
+    for (const std::string kind : {"fire", "haze"}) { // no file, no curve, a size a renderer can march through
+        const auto burning = [&](const std::string& more) {
+            return R"({"formatVersion":1,"name":"X","duration":1,"layers":[{"id":"a","kind":")" + kind + R"(","start":0,"end":1)" + more + "}]}";
+        };
+        EffectDefinition fire, again; std::string text, problem;
+        CHECK(decodeEffectDefinition(burning(R"(,"intensity":2,"size":1.4)"), fire, problem) && effectLayerKindName(fire.layers[0].kind) == kind);
+        CHECK(encodeEffectDefinition(fire, text, problem) && decodeEffectDefinition(text, again, problem) && again == fire);
+        rejects(burning(R"(,"intensity":11)"));
+        rejects(burning(R"(,"size":31)"));
+        rejects(burning(R"(,"size":0.05)"));
+        rejects(burning(R"(,"asset":"flame")"));
+        rejects(burning(R"(,"intensityCurve":[[0,1],[1,0]])"));
+    }
     { // a shake: strength 0..1, no file, no curve
         const auto shake = [](const std::string& more) {
             return R"({"formatVersion":1,"name":"X","duration":1,"layers":[{"id":"a","kind":"shake","start":0,"end":1)" + more + "}]}";

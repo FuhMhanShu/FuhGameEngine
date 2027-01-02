@@ -112,6 +112,8 @@ void HighQuality::applyOptions() {
     renderer_.setEffectEnabled(Effect::ContactShadows, renderer_.contactShadowsEnabled);
     renderer_.setEffectEnabled(Effect::Bloom, on("glow"));
     renderer_.setEffectEnabled(Effect::Decals, on("particles"));
+    renderer_.setEffectEnabled(Effect::Fire, on("particles"));
+    renderer_.setEffectEnabled(Effect::HeatHaze, on("particles") && savings_ < 2);
     renderer_.setEffectEnabled(Effect::VoxelGi, on("bounce") && savings_ == 0);
     renderer_.setEffectEnabled(Effect::Taa, on("smoothing"));
     renderer_.comicEdgeStrength = on("outlines") ? comic_ : 0.f;
@@ -229,6 +231,7 @@ void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuf
         mood_.setView(view.camera->viewProj(float(width_) / float(height_)), view.camera->eye(), width_, height_);
     }
     renderer_.setMovers(&frame.movers);
+    renderer_.setFires(frame.fires.empty() ? nullptr : &frame.fires);
     renderer_.render(view, &frame.materialIds, &frame.castShadow, &frame.particleSystems, nullptr,
                      decalsEnabled() ? decals : nullptr, nullptr, nullptr,
                      &frame.subsurface, weather_, nullptr, ribbons);

@@ -1,4 +1,5 @@
 #include <fuhgame/runtime/camera_reaction.hpp>
+#include <fuhgame/runtime/effect_fires.hpp>
 #include <fuhgame/runtime/effect_shake.hpp>
 
 #include <cmath>
@@ -107,6 +108,38 @@ int main() {
         check(near > 0.f && near <= .5f * runtime::CameraReaction::maximumOffset && std::abs(middle - .5f * near) < 1e-6f && far == 0.f, "shake fades with the distance");
         check(next.events >= 12 && next.ticks == 180, "events go on to the next sink");
         pool.setSink(nullptr);
+    }
+    { // Fire and haze layers as sources of the deferred renderer, the nearest first.
+        runtime::EffectPool pool;
+        project::EffectDefinition recipe;
+        std::string error;
+        check(project::decodeEffectDefinition(R"({"formatVersion":1,"name":"Fire","duration":2,"layers":[
+            {"id":"flames","kind":"fire","start":0,"end":2,"intensity":1,"size":2},
+            {"id":"air","kind":"haze","start":1,"end":2,"intensity":0.5,"size":3}]})", recipe, error) &&
+              pool.registerRecipe("fire", recipe, error), "fire recipe");
+        runtime::EffectHandle handle;
+        check(pool.start("fire", {1.f, 2.f, 3.f}, handle, error), "fire start");
+        check(runtime::gatherEffectFires(pool, {}, 0.).empty(), "a fire starts from nothing");
+        pool.advance(.15);
+        const auto young = runtime::gatherEffectFires(pool, {}, .15);
+        pool.advance(.35);
+        const auto grown = runtime::gatherEffectFires(pool, {}, .5);
+        check(young.size() == 1 && grown.size() == 1 && young[0].visible && young[0].height < grown[0].height && young[0].intensity < grown[0].intensity, "a fire grows");
+        check(grown[0].height == 2.f && grown[0].position.x == 1.f && grown[0].position.y == 2.f && grown[0].hazeStrength > 0.f, "height and place of a fire");
+        pool.advance(1.);
+        const auto both = runtime::gatherEffectFires(pool, {}, 1e6);
+        check(both.size() == 2 && both[0].visible && !both[1].visible && both[1].hazeStrength > 0.f && both[0].time < 600.f, "haze has no flame, time stays small");
+        for (int i = 0; i < 4; ++i) check(pool.start("fire", {float(10 + i), 0.f, 0.f}, handle, error), "more fires");
+        pool.advance(.4);
+        const auto nearest = runtime::gatherEffectFires(pool, {13.f, 0.f, 0.f}, 1.);
+        check(nearest.size() == runtime::maxEffectFires && nearest[0].position.x == 13.f && nearest[3].position.x == 10.f, "only the nearest fires");
+        const auto standIn = runtime::effectFireStandIn(recipe.layers[0]);
+        auto other = recipe;
+        other.layers[0] = standIn;
+        check(standIn.kind == project::EffectLayerKind::Particles && standIn.emitter && project::validateEffectDefinition(other, error), "the particle flame is a valid layer");
+        other.layers[0] = recipe.layers[0]; other.layers[0].size = 30.; other.layers[0].intensity = 10.;
+        other.layers[0] = runtime::effectFireStandIn(other.layers[0]);
+        check(project::validateEffectDefinition(other, error), "also for the largest fire");
     }
     std::cout << "camera reaction: " << (failures ? "failed" : "passed") << '\n';
     return failures != 0;

@@ -1,0 +1,9 @@
+{
+  "formatVersion": 1,
+  "name": "Heiße Luft ohne Flamme",
+  "duration": 12,
+  "loop": true,
+  "layers": [
+    {"id":"air","kind":"haze","start":0,"end":12,"intensity":1,"size":3}
+  ]
+}

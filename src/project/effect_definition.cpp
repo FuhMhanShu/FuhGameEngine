@@ -15,7 +15,8 @@ using namespace detail;
 
 constexpr EffectLayerKind layerKinds[] = {
     EffectLayerKind::Particles, EffectLayerKind::Light, EffectLayerKind::Mesh,
-    EffectLayerKind::Trail, EffectLayerKind::Decal, EffectLayerKind::Sound, EffectLayerKind::Shake
+    EffectLayerKind::Trail, EffectLayerKind::Decal, EffectLayerKind::Sound, EffectLayerKind::Shake,
+    EffectLayerKind::Fire, EffectLayerKind::Haze
 };
 
 bool inRange(double value, double minimum, double maximum) noexcept {
@@ -541,6 +542,8 @@ const char* effectLayerKindName(EffectLayerKind kind) noexcept {
         case EffectLayerKind::Decal: return "decal";
         case EffectLayerKind::Sound: return "sound";
         case EffectLayerKind::Shake: return "shake";
+        case EffectLayerKind::Fire: return "fire";
+        case EffectLayerKind::Haze: return "haze";
     }
     return "";
 }
@@ -616,6 +619,10 @@ bool validateEffectDefinition(const EffectDefinition& effect, std::string& error
             return fail(error, context + ": light has no asset reference");
         if (layer.kind == EffectLayerKind::Shake && !layer.assetId.empty())
             return fail(error, context + ": shake has no asset reference");
+        const bool burning = layer.kind == EffectLayerKind::Fire || layer.kind == EffectLayerKind::Haze;
+        if (burning && !layer.assetId.empty()) return fail(error, context + ": fire and haze have no asset reference");
+        if (burning && (layer.intensity > 10.0 || !inRange(layer.size, 0.1, 30.0)))
+            return fail(error, context + ": fire and haze need intensity 0..10 and size 0.1..30");
         if (layer.kind == EffectLayerKind::Shake && layer.intensity > 1.0)
             return fail(error, context + ": intensity of a shake must be 0..1");
         if (layer.emitter) {

@@ -10,6 +10,8 @@
     {"id":"embers","path":"effects/embers.vfx.json"},
     {"id":"magic","path":"effects/magic.vfx.json"},
     {"id":"campfire","path":"effects/campfire.vfx.json"},
-    {"id":"rain","path":"effects/rain.vfx.json"}
+    {"id":"rain","path":"effects/rain.vfx.json"},
+    {"id":"bonfire","path":"effects/bonfire.vfx.json"},
+    {"id":"hot-air","path":"effects/hot-air.vfx.json"}
   ]
 }
