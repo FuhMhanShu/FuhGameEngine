@@ -96,7 +96,7 @@ float Mixer::computeDuckLevel(BusState& state, Bus targetBus,
         rms = std::sqrt(rms / static_cast<float>(frameCount * channels));
     }
 
-    const float target = rms > 0.01f ? 1.0f : 0.0f; // threshold
+    const float target = state.effects.duckingEnabled && rms > 0.01f ? std::clamp(state.effects.duckAmount, 0.0f, 1.0f) : 0.0f; // threshold
     const float attackRate = state.effects.duckAttack > 0.0f
         ? dt / state.effects.duckAttack : 1.0f;
     const float releaseRate = state.effects.duckRelease > 0.0f
@@ -115,7 +115,7 @@ float Mixer::mix(const AudioBuffer* inputs, std::size_t inputCount,
                  unsigned sampleRate) {
     std::memset(output, 0, frameCount * outChannels * sizeof(float));
 
-    const float dt = 1.0f / static_cast<float>(sampleRate);
+    const float dt = static_cast<float>(frameCount) / static_cast<float>(sampleRate); // one step of the envelope per block
 
     // First pass: sum all inputs per bus into temporary buffers.
     // We need per-bus mixed signal for ducking measurement.
@@ -150,10 +150,11 @@ float Mixer::mix(const AudioBuffer* inputs, std::size_t inputCount,
     }
 
     // Compute duck levels: each bus with ducking enabled measures its target.
-    std::array<float, busCount()> duckLevels{};
+    std::array<float, busCount()> duckBefore{}, duckLevels{};
     for (std::size_t b = 0; b < busCount(); ++b) {
         auto& state = buses_[b];
-        if (state.effects.duckingEnabled) {
+        duckBefore[b] = state.duckLevel;
+        if (state.effects.duckingEnabled || state.duckLevel > 0.0f) { // switched off it still comes back softly
             const auto targetIdx = static_cast<std::size_t>(state.effects.duckTarget);
             duckLevels[b] = computeDuckLevel(state, static_cast<Bus>(targetIdx),
                                              busBuffers[targetIdx].data(),
@@ -166,12 +167,7 @@ float Mixer::mix(const AudioBuffer* inputs, std::size_t inputCount,
         auto& state = buses_[b];
         if (state.settings.muted) continue;
 
-        float busGain = state.settings.gain;
-        // Apply ducking:
-        if (state.effects.duckingEnabled && b != 0) {
-            const float duck = duckLevels[b];
-            busGain *= 1.0f - duck * std::clamp(state.effects.duckAmount, 0.0f, 1.0f);
-        }
+        const float busGain = state.settings.gain;
 
         auto& buf = busBuffers[b];
 
@@ -187,8 +183,9 @@ float Mixer::mix(const AudioBuffer* inputs, std::size_t inputCount,
 
         // Sum into output (skip master here, applied last):
         if (b == 0) continue;
-        for (std::size_t i = 0; i < frameCount * outChannels; ++i) {
-            output[i] += buf[i] * busGain;
+        for (std::size_t f = 0; f < frameCount; ++f) { // the ducking glides within the block: no steps to be heard
+            const float duck = duckBefore[b] + (duckLevels[b] - duckBefore[b]) * static_cast<float>(f + 1) / static_cast<float>(frameCount);
+            for (unsigned c = 0; c < outChannels; ++c) output[f * outChannels + c] += buf[f * outChannels + c] * busGain * (1.0f - duck);
         }
     }
 

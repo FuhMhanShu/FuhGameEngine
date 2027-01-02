@@ -8,6 +8,7 @@
 #include <fuhgame/project/condition.hpp>
 #include <fuhgame/project/action_schema.hpp>
 #include <fuhgame/project/model_mesh.hpp>
+#include <fuhgame/project/media.hpp>
 #include <fuhgame/hud/game_hud.hpp>
 
 #include <functional>
@@ -187,6 +188,8 @@ struct NativeModule {
     std::vector<QuestEventDescriptor> questEvents{};
     /// Decision strategies by ID (native.<module>.<strategy>).
     std::map<std::string, NativeQuestStrategy> questStrategies{};
+    /// Further formats of pictures and films for cutscenes, e.g. ".mpg": ending and reader, see project/media.hpp.
+    std::vector<std::pair<std::string, MediaOpener>> media{};
 };
 
 /// Native modules are an explicit opt-in. Non-native manifest module IDs remain
@@ -287,6 +290,8 @@ public:
     bool models(const Manifest& manifest, std::vector<ModelMesh>& output, std::string& error) const;
     /// From the first selected module that limits them; nothing: all starts are open.
     std::optional<OpenStarts> openStarts(const Manifest& manifest, const std::string& mode) const;
+    /// Everything cutscenes can show: what the engine reads, then the formats of the selected modules.
+    MediaFormats media(const Manifest& manifest) const;
     /// Loading screen and font of the first selected module that has one.
     std::pair<hud::HudLoading, hud::HudFont> loading(const Manifest& manifest, const LoadingLevel& level) const;
 

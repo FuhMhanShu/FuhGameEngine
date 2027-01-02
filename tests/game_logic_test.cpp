@@ -478,6 +478,19 @@ static void menuChecks() {
     CHECK(menu.back() == MenuAction::Resume && !menu.open() && menu.notice().empty());
     menu.openPause(true);
     CHECK(menu.select(2) && menu.activate() == MenuAction::Load && !menu.open());
+    { // Cutscenes: skip the running one, see others again
+        runtime::PlayMenu scenes;
+        scenes.setScenes(true, {"The smith", "The gate"});
+        scenes.openPause(true);
+        CHECK(scenes.items().size() == 7 && scenes.items()[1].action == MenuAction::Skip && scenes.items()[5].action == MenuAction::Scenes);
+        CHECK(scenes.select(5) && scenes.activate() == MenuAction::None && scenes.items().size() == 3 && scenes.items()[0].label == "The smith" && !scenes.onOptions());
+        CHECK(scenes.select(1) && scenes.activate() == MenuAction::Replay && scenes.chosenScene() == 1 && !scenes.open());
+        scenes.openPause(true);
+        CHECK(scenes.select(1) && scenes.activate() == MenuAction::Skip && !scenes.open());
+        scenes.setScenes(false, {});
+        scenes.openPause(true);
+        CHECK(scenes.items().size() == 5);
+    }
     // Layout: one rectangle per item, inside the view, stacked without overlap.
     menu.openPause(true);
     const auto rects = runtime::menuItemRects(menu, 960, 540, 1.f);

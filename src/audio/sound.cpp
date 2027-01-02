@@ -213,6 +213,34 @@ bool AudioEngine::setLoop(SoundHandle handle, bool loop) {
     return true;
 }
 
+bool AudioEngine::setPaused(SoundHandle handle, bool paused) {
+    Command cmd;
+    cmd.type = Command::Type::SetPaused;
+    cmd.handle = handle;
+    cmd.boolValue = paused;
+    pendingCommands_.push_back(cmd);
+    return true;
+}
+
+double AudioEngine::seconds(SoundHandle handle) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (const auto& v : voices_)
+        if (v.active && v.handle == handle)
+            if (const auto* kept = sound(v.soundId); kept && kept->sampleRate > 0) return v.position / static_cast<double>(kept->sampleRate);
+    return -1.0;
+}
+
+void AudioEngine::setDucking(Bus bus, float amount, float attack, float release) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto effects = mixer_.busEffects(bus);
+    effects.duckingEnabled = amount > 0.0f;
+    effects.duckTarget = Bus::Voice;
+    effects.duckAmount = std::clamp(amount, 0.0f, 1.0f);
+    effects.duckAttack = attack;
+    effects.duckRelease = release;
+    mixer_.setBusEffects(bus, effects);
+}
+
 bool AudioEngine::setOcclusion(SoundHandle handle, float occlusion) {
     Command cmd;
     cmd.type = Command::Type::SetOcclusion;
@@ -272,6 +300,11 @@ void AudioEngine::update(float /*deltaSeconds*/) {
             case Command::Type::SetLoop:
                 for (auto& v : voices_) {
                     if (v.handle == cmd.handle) v.settings.loop = cmd.boolValue;
+                }
+                break;
+            case Command::Type::SetPaused:
+                for (auto& v : voices_) {
+                    if (v.handle == cmd.handle) v.paused = cmd.boolValue;
                 }
                 break;
             case Command::Type::SetOcclusion:
@@ -335,7 +368,7 @@ void AudioEngine::audioCallback(float* output, std::size_t frameCount,
     };
 
     for (auto& v : voices_) {
-        if (!v.active) continue;
+        if (!v.active || v.paused) continue;
         const StoredSound* snd = sound(v.soundId);
         if (!snd || snd->samples.empty() || snd->channels == 0) continue;
 

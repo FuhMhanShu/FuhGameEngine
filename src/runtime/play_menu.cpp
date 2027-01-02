@@ -60,6 +60,8 @@ void PlayMenu::openPause(bool canLoad, bool canSave) {
     items_ = {{text("engine.menu.resume"), MenuAction::Resume, true}, {text("engine.menu.save"), MenuAction::Save, canSave},
               {text("engine.menu.load"), MenuAction::Load, canLoad}, {text("engine.menu.restart"), MenuAction::NewGame, true},
               {text("engine.menu.quit"), MenuAction::Quit, true}};
+    if (skippable_) items_.insert(items_.begin() + 1, {text("engine.menu.skip"), MenuAction::Skip, true});
+    if (!scenes_.empty()) items_.insert(items_.end() - 1, {text("engine.menu.scenes") + " ...", MenuAction::Scenes, true});
     if (!modes_.empty()) items_.insert(items_.end() - 1, {text("engine.menu.title"), MenuAction::Title, true});
     mode_ = -1;
     settings() > 3 ? void(items_.insert(items_.end() - 1, {text("engine.menu.settings") + " ...", MenuAction::Settings, true})) : addSettings(items_, items_.size() - 1);
@@ -105,6 +107,13 @@ void PlayMenu::openGraphicsPage() {
     items_.assign(graphics_.size(), {"", MenuAction::Toggle, true});
     items_.push_back({text("engine.menu.back"), MenuAction::Back, true});
     labelGraphics();
+}
+
+void PlayMenu::openScenesPage() {
+    if (!open() || !pages_.empty() || scenes_.empty()) return;
+    enter(Page::Scenes, text("engine.menu.scenes"));
+    for (const auto& title : scenes_) items_.push_back({text(title), MenuAction::Replay, true});
+    items_.push_back({text("engine.menu.back"), MenuAction::Back, true});
 }
 
 void PlayMenu::openComfortPage() {
@@ -260,6 +269,8 @@ MenuAction PlayMenu::activate() {
     if (action == MenuAction::Settings) { openSettingsPage(); return MenuAction::None; }
     if (action == MenuAction::Comfort) { openComfortPage(); return MenuAction::None; }
     if (action == MenuAction::Controls) { openControlsPage(); return MenuAction::None; }
+    if (action == MenuAction::Scenes) { openScenesPage(); return MenuAction::None; }
+    if (action == MenuAction::Replay) chosenScene_ = selected_;
     if (action == MenuAction::Assign) {
         assigning_ = selected_;
         notice_.clear();
@@ -284,7 +295,7 @@ MenuAction PlayMenu::activate() {
         labelGraphics();
         return action;
     }
-    if (action == MenuAction::Resume || action == MenuAction::NewGame || action == MenuAction::Load) close();
+    if (action == MenuAction::Resume || action == MenuAction::Skip || action == MenuAction::Replay || action == MenuAction::NewGame || action == MenuAction::Load) close();
     return action;
 }
 

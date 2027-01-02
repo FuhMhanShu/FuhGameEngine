@@ -45,12 +45,45 @@
     {
       "id": "embers",
       "path": "effects/embers.vfx.json"
+    },
+    {
+      "id": "story",
+      "path": "scenes/story.cinematic.json"
+    },
+    {
+      "id": "journey",
+      "path": "scenes/journey.cinematic.json"
+    },
+    {
+      "id": "emblem",
+      "path": "pictures/emblem.png"
+    },
+    {
+      "id": "dawn",
+      "path": "pictures/dawn.film.json"
+    },
+    {
+      "id": "hum",
+      "path": "sounds/hum.sound.json"
+    },
+    {
+      "id": "wind",
+      "path": "sounds/wind.sound.json"
     }
   ],
   "meshes": [
     {
       "id": "smith",
       "file": "assets/models/smith.gltf"
+    },
+    {
+      "id": "smith_still",
+      "file": "assets/models/smith.gltf",
+      "animation": "none"
     }
-  ]
+  ],
+  "levels": [
+    "levels/evening.json"
+  ],
+  "game": "game.json"
 }

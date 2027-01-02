@@ -11,6 +11,7 @@
 #include "living_landscape.hpp"
 #include "loading_screen.hpp"
 #include "play_weather.hpp"
+#include "scene_media.hpp"
 #include "standard_look.hpp"
 #include "town_look.hpp"
 #include <fuhgame/project/field_mesh.hpp>
@@ -182,7 +183,8 @@ bool writeWav(const std::string& path, const std::vector<float>& samples) {
 /// What lasts across the levels of one game: game.json, its state, where the
 /// next level puts the player and which level a rule asked for.
 struct ModelLook { std::vector<fuhgl::render::LodMesh> frames; float stride = 0.f; fuhgl::render::LodMesh surface; int facade = -1, roof = -1; project::ModelLamp lamp; bool detail = false; Vec3 shine{}; bool besideEffect = false; runtime::Footprint foot{};
-                   std::vector<project::ModelMark> marks; std::vector<project::ModelSocket> sockets; float fit[3] = {0.f, 0.f, 0.f}; };
+                   std::vector<project::ModelMark> marks; std::vector<project::ModelSocket> sockets; float fit[3] = {0.f, 0.f, 0.f};
+                   std::vector<fuhgl::render::MeshData> poses; /* frames of a figure of a cutscene, to go softly from one to the next */ };
 /// What every level of a run needs and none changes, so a level switch does not build it again.
 struct KeptBetweenLevels {
     std::map<std::string, ModelLook> models;          ///< meshes of the project and its modules, on the graphics card
@@ -227,6 +229,7 @@ struct GameRun {
     std::string mode, modeLevel;                    ///< GameMode that is played and where it began; empty: the game itself
     bool again = false;                             ///< the module ended the run (EndRunRequest)
     bool toTitle = false;                           ///< the next run opens the start screen
+    std::optional<std::array<float, 3>> curtain;    ///< a cutscene led to another level or the menu and ended in this colour
     std::string slot() const { return mode.empty() ? "quick" : "quick-" + mode; }
     std::string comfort;                           ///< --comfort: the same for reading and seeing
     std::string graphics;                          ///< --graphics: options of the picture, on top of the kept ones
@@ -303,6 +306,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
              const project::NativeModuleCatalog& moduleCatalog, project::MeshLibrary& meshLibrary, fuhgame::host::HighQuality* high, int benchmarkFrames, const std::string pickTest, int onceTicks, int objectLods) {
     std::string error;
     restart = loadRequested = run.again = false;
+    const auto curtain = std::exchange(run.curtain, std::nullopt); // opens over the first pictures
+    float curtainLeft = curtain ? 1.f : 0.f;
     run.next.reset();
 
     if (run.loading) run.loading->step(host::LoadingScreen::Things);
@@ -677,6 +682,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                      std::vector<runtime::Wear> wears; WornLook worn;
                      std::shared_ptr<const runtime::NpcMotionProfile> motion; runtime::NpcMotionState motionState;
                      ModelLook* shownPose = nullptr; std::size_t shownFrame = 0; };
+    runtime::CinematicHost cinematics; // cutscenes, see runtime/cinematic.hpp
+    if (!cinematics.load(root, manifest, error)) { std::cerr << error << '\n'; return 1; }
+    std::set<std::string> sceneModels;
+    for (const auto& asset : manifest.assets)
+        if (const auto* scene = cinematics.find(asset.id))
+            for (const auto& [kind, id] : runtime::cinematicAssets(*scene)) if (kind == "model") sceneModels.insert(id);
+    host::SceneMedia sceneMedia(root, manifest, moduleCatalog.media(manifest));
     // Module models, every frame uploaded once with three detail levels (docs/concepts/lod.md).
     auto& models = run.kept->models;
     if (run.kept->high != (high != nullptr)) models.clear();
@@ -697,9 +709,14 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         look.besideEffect = model.besideEffect;
         look.shine = {model.shine[0], model.shine[1], model.shine[2]};
         look.detail = high && !rules.empty();
+        std::size_t poseFloats = 0;
+        for (const auto& one : model.frames) poseFloats += one.vertices.size();
+        const bool poses = sceneModels.count(model.name) && poseFloats < 16'000'000; // 64 MB
+        if (poses && !look.detail) look.poses = model.frames;
         if (look.detail) {
             auto frames = model.frames;
             fuhglgraphics::procedural::projectDetail(frames, rules);
+            if (poses) look.poses = frames;
             auto distant = model.distant;
             if (!distant.empty()) fuhglgraphics::procedural::projectDetail(distant, rules);
             look.frames = lodFrames(run.simplifier, frames, distant);
@@ -1184,8 +1201,6 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (!once && !keys.save(saveFolder)) menu.setNotice(runtime::text("engine.settings.failed"));
     };
     runtime::CameraReaction cameraReaction;
-    runtime::CinematicHost cinematics; // cutscenes, see runtime/cinematic.hpp
-    if (!cinematics.load(root, manifest, error)) { std::cerr << error << '\n'; return 1; }
     std::string missingInScene;
     const auto seenFile = saveFolder / "scenes.txt"; // one asset ID per line
     if (!once) {
@@ -1196,6 +1211,21 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     }
     std::vector<std::pair<std::string, std::string>> sceneNews; // for the rules of the next step
     bool sceneHeld = false; // a scene held the world: then nobody walks in a smoke test
+    double heldSeconds = 0.0; // how long scenes held it: rain, flames and wind went on
+    std::optional<project::CinematicSky> sceneSky; // what the running scene wants of the weather
+    if (pending && pending->scene.isObject()) { // saved in the middle of a scene: it goes on there
+        const auto& kept = pending->scene;
+        if (kept.contains("running") && !cinematics.restore(kept.at("running"), error)) { std::cerr << error << '\n'; return 1; }
+        if (kept.contains("news") && kept.at("news").isArray())
+            for (const auto& one : kept.at("news").arr) {
+                if (!one.isArray() || one.arr.size() != 2 || !one.arr[0].isString() || !one.arr[1].isString() || sceneNews.size() >= 1024) continue;
+                sceneNews.emplace_back(one.arr[0].str, one.arr[1].str);
+                if (!nativeModules.active()) continue; // the modules have not heard it either
+                if (one.arr[0].str == "cinematic_event") registry.emplace<runtime::CinematicEvent>(registry.create(), runtime::CinematicEvent{cinematics.current(), one.arr[1].str, 0, false});
+                else registry.emplace<runtime::CinematicEnded>(registry.create(), runtime::CinematicEnded{one.arr[1].str, 0, runtime::CinematicOutcome::Finished});
+            }
+        if (cinematics.playing()) std::cout << "Cinematic goes on: " << cinematics.current() << " at " << int(cinematics.clock().milliseconds()) << " ms\n";
+    }
     auto comfort = runtime::comfortOptions();
     if (!once) runtime::loadComfort(saveFolder, comfort);
     if (!run.comfort.empty() && !runtime::changeGraphics(comfort, run.comfort, error)) { std::cerr << error << '\n'; return 1; }
@@ -1224,9 +1254,20 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         const auto start = std::size_t(std::max(0, menu.chosenStart()));
         run.modeLevel = start < levels.size() ? levels[start] : mode.starts.front().level; // loading: the save game knows its level
     };
+    std::vector<std::string> replays; ///< scenes in the menu
+    std::function<runtime::CinematicStage()> sceneStage;
+    const auto openPause = [&] {
+        replays = sceneStage && !cinematics.playing() ? cinematics.replays(sceneStage()) : std::vector<std::string>{};
+        std::vector<std::string> titles;
+        for (const auto& id : replays) titles.push_back(cinematics.find(id)->name);
+        menu.setScenes(cinematics.skippable(), std::move(titles));
+        menu.openPause(canLoad(), saveSupported);
+    };
     const auto menuAction = [&](runtime::MenuAction action) {
         switch (action) {
         case runtime::MenuAction::Title: run.toTitle = restart = true; window.setShouldClose(true); break;
+        case runtime::MenuAction::Skip: cinematics.press(), cinematics.press(); break; // asked for it in so many words
+        case runtime::MenuAction::Replay: if (const auto at = std::size_t(std::max(0, menu.chosenScene())); at < replays.size()) cinematics.playAgain(replays[at]); break;
         case runtime::MenuAction::Save: if (saveSupported) savePressed = true; break; // handled by the next update
         case runtime::MenuAction::Load: if (saveSupported) { restart = loadRequested = true; window.setShouldClose(true); } break;
         case runtime::MenuAction::NewGame: restart = true; window.setShouldClose(true); break;
@@ -1545,12 +1586,21 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         synchronizePointer();
         if (window.pointerLocked()) camera.onMouseMove(dx, dy);
     });
+    const auto optionAt = [&](double x, double y) { // of a choice in a cutscene
+        const auto* choice = cinematics.clock().choice();
+        if (!choice || window.width() <= 0 || window.height() <= 0) return -1;
+        const auto rects = runtime::HudRenderer::cinematicOptionRects(choice->options.size(), nativeModules.hud() ? nativeModules.hud()->style.size : 1.f, window.framebufferWidth(), window.framebufferHeight());
+        for (std::size_t i = 0; i < rects.size(); ++i)
+            if (rects[i].contains(float(x) * float(window.framebufferWidth()) / float(window.width()), float(y) * float(window.framebufferHeight()) / float(window.height()))) return int(i);
+        return -1;
+    };
     const auto movePointer = [&](double x, double y) {
         synchronizePointer();
         const bool rebase = mouseLook.consumeRebase();
         const double dx = x - cursorX, dy = y - cursorY;
         cursorX = x; cursorY = y;
         if (menu.open()) menu.select(itemAt(x, y));
+        else if (cinematics.choosing()) { if (const int option = optionAt(x, y); option >= 0) cinematics.mark(option); }
         else if (!strategic() && !window.pointerLocked() && !rebase) camera.onMouseMove(dx, dy);
         else if (turning) {
             strategy.rotate(float(-dx) * 0.005f);
@@ -1567,7 +1617,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         if (!menu.open()) {
             if (cinematics.playing() && action == fuhgl::Action::Press) {
-                if (button == fuhgl::MouseButton::Left) cinematics.press();
+                if (button != fuhgl::MouseButton::Left) return;
+                if (!cinematics.choosing()) cinematics.press();
+                else if (const int option = optionAt(cursorX, cursorY); option >= 0) cinematics.choose(option);
                 return;
             }
             if (button == fuhgl::MouseButton::Right && action == fuhgl::Action::Press && clickHud(cursorX, cursorY, true)) return;
@@ -1632,8 +1684,14 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         if (!meant) key = keys.meaning(key);
         if (key == fuhgl::Key::Unknown) return;
-        if (cinematics.playing() && action != fuhgl::Action::Release && !(key == fuhgl::Key::Escape && !cinematics.skippable())) { // nothing reaches the game behind a scene
-            if (action == fuhgl::Action::Press && (key == fuhgl::Key::Space || key == fuhgl::Key::Enter || key == fuhgl::Key::Escape || key == fuhgl::Key::E)) cinematics.press();
+        if (cinematics.playing() && action != fuhgl::Action::Release && key != fuhgl::Key::Escape && key != fuhgl::Key::F5) { // nothing else reaches the game behind a scene
+            const bool yes = action == fuhgl::Action::Press && (key == fuhgl::Key::Space || key == fuhgl::Key::Enter || key == fuhgl::Key::E);
+            if (const auto* choice = cinematics.clock().choice()) {
+                if (key == fuhgl::Key::Up || key == fuhgl::Key::W) cinematics.mark(cinematics.marked() - 1);
+                else if (key == fuhgl::Key::Down || key == fuhgl::Key::S) cinematics.mark(cinematics.marked() + 1);
+                else if (const int digit = int(key) - int(fuhgl::Key::Digit1); action == fuhgl::Action::Press && digit >= 0 && digit < int(choice->options.size())) cinematics.choose(digit);
+                else if (yes) cinematics.choose();
+            } else if (yes) cinematics.press();
             return;
         }
         if (action == fuhgl::Action::Press && run.quests.enabled()) { // a conversation takes its keys first
@@ -1658,7 +1716,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (action == fuhgl::Action::Press && key == fuhgl::Key::Escape) {
             for (auto k : {fuhgl::Key::W, fuhgl::Key::A, fuhgl::Key::S, fuhgl::Key::D,
                            fuhgl::Key::LeftShift, fuhgl::Key::RightShift}) camera.onKey(k, fuhgl::Action::Release);
-            menu.openPause(canLoad(), saveSupported);
+            openPause();
         }
         // With a game module all letters are its own: R turns a trap there and must not throw anybody back to the first level.
         if (action == fuhgl::Action::Press && key == fuhgl::Key::R && !once && !nativeModules.active()) { restart = true; window.setShouldClose(true); }
@@ -1686,7 +1744,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         const auto* hero = heroOf();
         const bool covered = nativeModules.hud() && (nativeModules.hud()->board || nativeModules.hud()->inventory);
         const bool walks = chase.active() && hero && hero->placed && !covered;
-        const auto act = pilot.step(pad, seconds, {menu.open(), walks});
+        const auto act = pilot.step(pad, seconds, {menu.open() || cinematics.choosing(), walks});
         if (act.used) {
             if (!padInUse && cursorX == 0.0 && cursorY == 0.0) movePointer(window.width() * 0.5, window.height() * 0.5); // no mouse so far
             usePad(true);
@@ -1733,8 +1791,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (!saveSupported) return;
         const auto* motion = registry.get<Motion>(player);
         if (!motion) return;
-        if (cinematics.playing()) { // no save game in the middle of a scene
-            std::cout << "Not saved: a scene is playing\n";
+        if (cinematics.again()) { // a scene shown again from the menu is not part of the game
+            std::cout << "Not saved: a scene is shown again\n";
             if (menu.open()) menu.setNotice(runtime::text("engine.save.again"));
             return;
         }
@@ -1752,6 +1810,16 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         if (run.game) save.game = run.state->snapshot();
         save.narrative = run.quests.snapshot();
+        if (auto running = cinematics.snapshot(); running.isObject()) {
+            using fuhglgraphics::io::Json;
+            const auto words = [](const std::string& value) { Json to; to.type = Json::Type::String; to.str = value; return to; };
+            Json news; // heard by the rules only after the scene
+            news.type = Json::Type::Array;
+            for (const auto& [event, source] : sceneNews) { Json one; one.type = Json::Type::Array; one.arr = {words(event), words(source)}; news.arr.push_back(std::move(one)); }
+            save.scene.type = Json::Type::Object;
+            save.scene.obj["running"] = std::move(running);
+            save.scene.obj["news"] = std::move(news);
+        }
         std::string saveError;
         const bool saved = runtime::writeSaveGame(saveFolder, run.slot(), save, saveError);
         std::cout << (saved ? "Saved (F9 loads)" : "Cannot save: " + saveError) << '\n';
@@ -1769,6 +1837,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             for (const auto& name : audio.game()->missing()) std::cerr << "No sound " << name << '\n';
         }
     } cueReport{playAudio, once};
+    const auto recordSound = [&](double seconds) { // --audio: what the speakers would play, tick by tick
+        if (run.audioFile.empty()) return;
+        const std::size_t frames = std::size_t(44100.0 * seconds + 0.5), start = run.recorded.size();
+        run.recorded.resize(start + frames * 2);
+        if (playAudio.active()) playAudio.engine()->renderBlock(run.recorded.data() + start, frames, 2);
+    };
     /// What rules and quests ask of the host, in the order of LogicRequests (as PlaySession::carryOut).
     const auto carryOut = [&](const runtime::LogicRequests& requests, physics::CharacterState& character) {
         if (requests.levelLoad) {
@@ -1880,11 +1954,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             }
             ear = ears;
             playAudio.update(objects, collision, ears, ahead, static_cast<float>(step.seconds));
-            if (!run.audioFile.empty()) { // --audio: what the speakers would play, tick by tick
-                const std::size_t frames = std::size_t(44100.0 * step.seconds + 0.5), start = run.recorded.size();
-                run.recorded.resize(start + frames * 2);
-                if (playAudio.active()) playAudio.engine()->renderBlock(run.recorded.data() + start, frames, 2);
-            }
+            recordSound(step.seconds);
             for (std::size_t i = 0; i < bodyNodes.size(); ++i) {
                 const auto& body = objects.bodies().state(i);
                 bodyNodes[i]->translation = body.center;
@@ -2098,6 +2168,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             result.fog = std::clamp(light.fog, 0.f, 1.f);
             std::copy(std::begin(light.fogColor), std::end(light.fogColor), std::begin(result.fogColor));
         });
+        if (sceneSky && !isDungeon) {
+            const auto take = [](const std::optional<double>& from, auto& to) { if (from) to = float(*from); };
+            take(sceneSky->light, result.level), take(sceneSky->rain, result.rain), take(sceneSky->clouds, result.clouds), take(sceneSky->storm, result.storm), take(sceneSky->fog, result.fog);
+            take(sceneSky->hour, result.hour);
+        }
         return result;
     };
     // Scenery of the landscape: stands on the ground, plays its frames in a loop.
@@ -2789,9 +2864,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (!isDungeon) stage.ground = [&](float x, float z) { return world.heightAt(x, z); };
         if (const auto* hero = heroOf()) { if (hero->placed) stage.hero = hero->feet; }
         else if (!strategic()) stage.hero = playerNode.translation;
+        stage.sight = [&](const Vec3& from, const Vec3& to) { return sight(from, to, false); };
         stage.calm = !runtime::isOn(comfort, "camerareactions");
         return stage;
     };
+    sceneStage = stageOfScene;
     std::map<std::string, runtime::EffectHandle> sceneEffects; // by the ID in the scene
     const auto showSceneEffects = [&] {
         const auto now = cinematics.frame(stageOfScene()).effects;
@@ -2808,7 +2885,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             sceneEffects.emplace(one.id, handle); // also a failed one: said once
         }
     };
-    struct SceneActor { std::string model; scene::Node* node = nullptr; scene::MeshEntry* entry = nullptr; ModelLook* look = nullptr; };
+    struct SceneActor { std::string model; scene::Node* node = nullptr; scene::MeshEntry* entry = nullptr; ModelLook* look = nullptr; std::unique_ptr<fuhgl::render::Mesh> between{}; };
+    fuhgl::render::MeshData poseA, poseB, poseC;
     std::map<std::string, SceneActor> sceneActors;
     const auto showSceneActors = [&](const runtime::CinematicFrame& frame) { // once per picture, so they glide
         for (auto shown = sceneActors.begin(); shown != sceneActors.end();)
@@ -2832,17 +2910,89 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (!actor.look) continue;
             actor.node->translation = one.at;
             actor.node->rotation = fromAxisAngle(one.yaw, {0.f, 1.f, 0.f});
-            const auto count = actor.look->frames.size();
-            const float round = one.round ? *one.round : actor.look->stride > 0.f ? one.walked / actor.look->stride - std::floor(one.walked / actor.look->stride) : 0.f;
-            auto& mesh = actor.look->frames[std::min(count - 1, std::size_t(round * float(count)))];
-            actor.entry->mesh = const_cast<fuhgl::render::Mesh*>(&mesh.level(0));
+            const auto pose = runtime::poseFrames(one, actor.look->frames.size(), actor.look->stride);
+            actor.entry->mesh = const_cast<fuhgl::render::Mesh*>(&actor.look->frames[pose.first].level(0));
             actor.entry->lod = nullptr; // the camera may be close
+            // Between two frames, and from one movement into the next, as long as the figures are built alike.
+            const auto between = [](const ModelLook& look, const runtime::PoseFrames& at, fuhgl::render::MeshData& out) -> const fuhgl::render::MeshData* {
+                if (look.poses.empty()) return nullptr;
+                const auto& first = look.poses[at.first];
+                return at.share > 0.01f && at.first != at.second && runtime::blendPoses(first, look.poses[at.second], at.share, out) ? &out : &first;
+            };
+            const auto* now = between(*actor.look, pose, poseA);
+            if (now && one.share < 1.f && !one.before.model.empty())
+                if (auto* old = modelNamed(one.before.model); old && !old->poses.empty())
+                    if (const auto* from = between(*old, runtime::poseFrames(one.before, old->poses.size(), old->stride), poseB); from && runtime::blendPoses(*from, *now, one.share, poseC)) now = &poseC;
+            if (now && now != &actor.look->poses[pose.first]) {
+                if (!actor.between) actor.between = std::make_unique<fuhgl::render::Mesh>();
+                actor.between->setMeshData(*now, fuhgl::Buffer::Usage::DynamicDraw);
+                actor.entry->mesh = actor.between.get();
+            }
         }
     };
+    struct Spoken { audio::SoundHandle handle; double began = 0.0; bool heard = false; }; // scene time in seconds
+    std::vector<Spoken> spoken;
+    double widestDrift = 0.0;
+    const auto hushScene = [&] {
+        if (auto* engine = playAudio.engine()) for (const auto& one : spoken) engine->stop(one.handle);
+        spoken.clear();
+        playAudio.endVoices();
+    };
+    const auto pauseScene = [&](bool on) { // behind a menu the voices wait as well
+        cinematics.pause(on);
+        if (auto* engine = playAudio.engine()) for (const auto& one : spoken) engine->setPaused(one.handle, on);
+    };
+    bool scenePaused = false;
+    std::function<void(float)> advanceSky;
     /// True: a scene holds the world, nothing else happens in this step.
     const auto playScene = [&](double seconds) {
         const std::string before = cinematics.playing() ? cinematics.current() : std::string();
+        if (std::exchange(scenePaused, false)) pauseScene(false);
+        const double sceneNow = cinematics.clock().milliseconds() / 1000.0;
+        const bool again = cinematics.again();
+        if (auto* engine = playAudio.engine(); engine && !spoken.empty()) { // the last voice leads: what is heard cannot wait
+            auto& last = spoken.back();
+            const double at = engine->seconds(last.handle);
+            last.heard = last.heard || at >= 0.0;
+            if (at > 0.0 && cinematics.choosing()) last.began = sceneNow - at; // it speaks on while the player decides
+            const double ahead = at <= 0.0 ? 0.0 : at - (sceneNow - last.began); // 0: no output takes it
+            widestDrift = std::max(widestDrift, std::abs(ahead));
+            cinematics.follow(once ? 0.0 : ahead);
+            spoken.erase(std::remove_if(spoken.begin(), spoken.end(), [&](const Spoken& one) { return one.heard && !engine->isPlaying(one.handle); }), spoken.end());
+        }
+        const auto covered = cinematics.playing() ? cinematics.frame({}).cover : std::array<float, 4>{}; // the colour the scene ends in
         const auto out = cinematics.step(registry, seconds);
+        if (out.ended || out.silence) hushScene();
+        if (!out.voices.empty() && playAudio.active()) {
+            for (const auto& voice : out.voices) {
+                const auto at = anchors.find(voice.place);
+                std::string silent; // the subtitle says it as well
+                const auto handle = playAudio.voice(root, manifest, voice.name, at == anchors.end() ? std::nullopt : std::optional<Vec3>(at->second), out.duck, silent);
+                if (handle.valid()) spoken.push_back({handle, cinematics.clock().milliseconds() / 1000.0});
+                else if (!silent.empty()) std::cerr << "Cinematic voice " << voice.name << ": " << silent << '\n';
+            }
+        }
+        if (const double drift = out.ended ? std::exchange(widestDrift, 0.0) : 0.0; drift > 0.0) std::cout << "Voices and picture were at most " << int(drift * 1000.0 + 0.5) << " ms apart\n";
+        if (out.ended && !again && out.next) {
+            if (covered[3] > 0.95f) run.curtain = std::array<float, 3>{covered[0], covered[1], covered[2]};
+            if (out.next->menu) {
+                std::cout << "Cinematic leads to the start screen\n";
+                if (once) run.toTitle = false; else run.toTitle = restart = true, window.setShouldClose(true);
+            } else if (!run.game || !run.state) std::cerr << "Cinematic cannot go on in another level: the project has no game.json\n";
+            else {
+                std::string reason;
+                if (nativeModules.active() && !nativeModules.save(registry, true, run.state->modules, reason)) std::cerr << "Cannot travel: " << reason << '\n';
+                else {
+                    std::cout << "Cinematic leads to level " << out.next->level << (out.next->at.empty() ? "" : " at " + out.next->at) << '\n';
+                    run.next = runtime::LevelLoadRequest{out.next->level, out.next->at};
+                    run.view.reset();
+                    effects.clear(), modelMarks.clear(), anchoredEffects.clear();
+                    logic.rememberLevel(level.id);
+                    if (!once) { restart = true; window.setShouldClose(true); }
+                }
+            }
+        }
+        sceneSky = cinematics.playing() ? cinematics.frame({}).sky : std::nullopt;
         for (const auto& sound : out.sounds) {
             const auto at = anchors.find(sound.place);
             const auto place = at == anchors.end() ? std::nullopt : std::optional<Vec3>(at->second);
@@ -2872,8 +3022,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (!cinematics.holdsWorld()) return false;
         sceneHeld = true;
         if (playAudio.active()) playAudio.engine()->update(float(seconds));
+        recordSound(seconds);
         effects.advance(seconds); // flames go on while the world stands still
+        heldSeconds += seconds;
+        if (advanceSky) advanceSky(float(seconds)); // and so do rain and clouds
         cameraReaction.clear(); // the scene holds the camera
+        if (savePressed) quickSave();
         return true;
     };
     std::function<void(float)> moveFreely;
@@ -2932,6 +3086,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (playAudio.game()) playAudio.game()->menu(menu.open() && menu.screen() == runtime::MenuScreen::Title);
         if (menu.open()) {
             pendingPrimary = false;
+            if (cinematics.playing() && !std::exchange(scenePaused, true)) pauseScene(true);
             cameraReaction.clear();
             if (playAudio.active()) playAudio.engine()->update(float(seconds)); // clicks and music go on
             if (savePressed) quickSave();
@@ -3053,6 +3208,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         cameraReaction.step(float(seconds), runtime::isOn(comfort, "camerareactions"));
         updateStrategy(float(seconds));
+        advanceSky(float(seconds));
+        if (failed) window.setShouldClose(true);
+    };
+    advanceSky = [&](float seconds) {
         const auto sky = daylight();
         if (living) {
             const Vec3 focus = strategic() ? strategy.focus() : playerNode.translation;
@@ -3067,8 +3226,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             living->breeze().walk(float(seconds), walkers, focus);
         }
         if (water) water->update(float(seconds), sky.rain);
-        if (hasDaylight) {
-            playAudio.setSky(sky.level, sky.rain, sky.storm);
+        if (!hasDaylight && !sceneSky && weather) weather.reset(); // it was there only for a scene
+        if (hasDaylight || (sceneSky && !isDungeon)) {
+            if (hasDaylight) playAudio.setSky(sky.level, sky.rain, sky.storm);
             if (!weather) weather = std::make_unique<host::PlayWeather>(graph.root());
             const fuhgl::Camera& eye = strategic() ? static_cast<const fuhgl::Camera&>(strategy) : camera;
             const Vec3 at = strategic() ? strategy.focus() : playerNode.translation;
@@ -3077,7 +3237,6 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 if (once) std::cout << "Lightning at " << weather->seconds() << " s\n";
             }
         }
-        if (failed) window.setShouldClose(true);
     };
     if (run.left) { // from the last tick of the old level to here nothing moved
         if (run.switched) std::cout << "Switched in " << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - *run.left).count() << " ms\n";
@@ -3210,9 +3369,11 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     const auto colon = wanted.find(':', 6);
                     const std::string id = wanted.substr(6, colon == std::string::npos ? colon : colon - 6);
                     if (id == "skip") cinematics.press(), cinematics.press();
+                    else if (id.rfind("choose", 0) == 0) std::cout << "Scene choice " << (cinematics.choose(std::atoi(id.c_str() + 6) - 1) ? "made" : "not open") << '\n'; // scene:choose2
+                    else if (id.rfind("again.", 0) == 0) cinematics.playAgain(id.substr(6)); // scene:again.ID:TICKS, as from the menu
                     else if (!id.empty()) registry.emplace<runtime::PlayCinematic>(registry.create(), runtime::PlayCinematic{id});
                     const int count = colon == std::string::npos ? 1 : std::atoi(wanted.c_str() + colon + 1);
-                    for (int tick = 0; tick <= count && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
+                    for (int tick = 0; tick <= count && !failed && !run.next; ++tick) application.advanceGameplay(16'666'667ns, update);
                     std::cout << "Scene " << (cinematics.playing() ? cinematics.current() + " at " + std::to_string(int(cinematics.clock().milliseconds() + 0.5)) + " ms" : "none") << '\n';
                     continue;
                 }
@@ -3404,6 +3565,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }, playerNode.translation + Vec3{0, 1.2f, 0});
         poseHumans();
         showSceneActors(sceneFrame);
+        sceneMedia.show(cinematics, cinematics.clock().milliseconds(), hudRenderer, once);
         if (heroLook.node) heroLook.node->scale = sceneFrame.hideHero ? Vec3{} : Vec3{1.f, 1.f, 1.f};
         auto gliding = strategy;
         if (!once && !run.measured && chase.active()) gliding = runtime::StrategyCamera::between(strategyBefore, strategy, float(std::clamp(betweenSteps, 0.0, 1.0)));
@@ -3453,6 +3615,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         const Vec3 sky = times(clearColor, light.sky) + flash, fill = times(ambient, light.ambient) + flash;
         renderer.setClearColor(sky);
         renderer.setAmbient(fill);
+        const double pictureClock = double(ticks) / 60.0 + heldSeconds;
+        const Vec3 lookedAt = sceneFrame.view ? sceneFrame.view->look : strategic() ? strategy.focus() : playerNode.translation;
+        std::vector<host::TownLamp> sceneLamps;
+        for (const auto& one : sceneFrame.lights) sceneLamps.push_back({one.at, {one.color.x, one.color.y, one.color.z}, one.intensity, one.range, false, false});
         const auto addModuleLamps = [&](auto& lamps) { // of the module and of its models, above and below ground
             registry.each<runtime::Lamp>([&](entity::Entity, runtime::Lamp& lamp) {
                 const auto anchor = anchors.find(lamp.at);
@@ -3468,7 +3634,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             addModuleLamps(lamps);
             if (const auto* carrier = heroOf(); carrier && carrier->lantern > 0.f && carrier->placed)
                 lamps.push_back({carrier->feet + Vec3{0.f, 2.4f, 0.f}, {1.f, 0.72f, 0.42f}, carrier->lantern * (high ? 0.45f : 1.f), carrier->lanternReach, false, true});
-            host::appendTownLamps(std::move(lamps), strategic() ? strategy.focus() : playerNode.translation, 0.f, double(ticks) / 60.0, renderer.lights(),
+            host::appendTownLamps(sceneLamps, lookedAt, 0.f, pictureClock, renderer.lights(), sceneLamps.size()); // never left out for others
+            host::appendTownLamps(std::move(lamps), lookedAt, 0.f, pictureClock, renderer.lights(),
                                   high ? std::size_t(high->lamps()) : host::standardLamps(oldGraphics));
         }
         if (!isDungeon && !renderer.lights().empty()) {
@@ -3482,7 +3649,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             // Lamps of the level and its module, the nearest to what the camera looks at.
             auto lamps = torches;
             addModuleLamps(lamps);
-            host::appendTownLamps(std::move(lamps), strategic() ? strategy.focus() : playerNode.translation, day, double(ticks) / 60.0, renderer.lights(),
+            host::appendTownLamps(sceneLamps, lookedAt, 0.f, pictureClock, renderer.lights(), sceneLamps.size());
+            host::appendTownLamps(std::move(lamps), lookedAt, day, pictureClock, renderer.lights(),
                                    high ? std::size_t(high->lamps()) : host::standardLamps(oldGraphics)); // the standard renderer runs through all of them for every pixel
         }
         viewedFrom = shown.eye();
@@ -3506,12 +3674,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             high->setUnderground(isDungeon);
             high->setDaylight(isDungeon ? 0.f : light.daylight, isDungeon ? Vec3{} : light.rim);
             if (level.world && level.world->landscape) high->setMood(float(level.world->landscape->mood), strategic() ? strategy.focus().y : playerNode.translation.y);
-            high->setGroundFog(isDungeon ? 0.f : current.fog, {current.fogColor[0], current.fogColor[1], current.fogColor[2]}, float(double(ticks) / 60.0),
+            high->setGroundFog(isDungeon ? 0.f : current.fog, {current.fogColor[0], current.fogColor[1], current.fogColor[2]}, float(pictureClock),
                                level.world && level.world->landscape ? &world : nullptr);
-            high->setLampFocus(strategic() ? strategy.focus() : playerNode.translation);
+            high->setLampFocus(lookedAt);
+            high->setScene(sceneFrame.look ? &*sceneFrame.look : nullptr, sceneFrame.view ? sceneFrame.view->blur * (1.f - sceneFrame.game) : 0.f, sceneFrame.view ? sceneFrame.view->focus : 0.f);
             high->setPlants(living ? &living->batches() : nullptr);
             high->setWeather(weather ? &weather->system() : nullptr, weather ? weather->seconds() : 0.f);
-            if (living) high->setWind(living->breeze().speed(), living->breeze().direction(), float(double(ticks) / 60.0), living->breeze().pressed());
+            if (living) high->setWind(living->breeze().speed(), living->breeze().direction(), float(pictureClock), living->breeze().pressed());
             drawn = batcher.merge(frame, shown.eye());
             high->setItemPlaces(&batcher.places());
             // Append after batching: transient effect meshes must never become
@@ -3520,7 +3689,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             drawn.before += meshDrawCount; drawn.after += meshDrawCount;
             frame.particleSystems = effectParticles.systems(shown);
             if (runtime::isOn(graphics, "particles")) {
-                const auto fires = runtime::gatherEffectFires(effects, shown.eye(), double(ticks) / 60.0);
+                const auto fires = runtime::gatherEffectFires(effects, shown.eye(), pictureClock);
                 frame.fires.insert(frame.fires.end(), fires.begin(), fires.end());
             }
             const auto ribbonPaths = runtime::isOn(graphics, "particles") ?
@@ -3535,15 +3704,16 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 std::cout << "Pictures took too long, saving level now " << high->savings() << " of " << fuhgame::host::HighQuality::mostSavings << "\n";
         } else {
             host::StandardLook::Scene now;
-            now.focus = strategic() ? strategy.focus() : playerNode.translation;
-            now.distance = strategic() ? strategy.distance() : 14.f;
+            now.focus = lookedAt;
+            now.distance = sceneFrame.view ? std::clamp(length(sceneFrame.view->look - sceneFrame.view->eye), 6.f, 80.f) : strategic() ? strategy.distance() : 14.f;
             now.ground = isDungeon ? 0.f : world.heightAt(now.focus.x, now.focus.z);
             now.sky = sky;
             now.light = light;
             now.clouds = clouds;
             now.rain = rain;
             now.fog = current.fog;
-            now.seconds = float(double(ticks) / 60.0);
+            now.seconds = float(pictureClock);
+            if (sceneFrame.look) now.exposure = float(sceneFrame.look->exposure);
             now.outside = !isDungeon;
             if (living) { now.wind = living->breeze().speed(); now.windDirection = living->breeze().direction(); now.pressed = &living->breeze().pressed(); }
             standardLook.prepare(renderer, graph, shown, now);
@@ -3579,14 +3749,22 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             fuhgl::Framebuffer::unbind();
             fuhgl::gl::viewport(0, 0, width, height);
         }
-        hud.drawRain(rain, double(ticks) / 60.0, width, height);
+        hud.drawRain(rain, pictureClock, width, height);
         std::vector<std::string> extra;
         for (const auto& message : zoneMessages) extra.push_back(message.text);
         if (cinematics.playing()) { // also behind a menu
             auto spoken = sceneFrame;
             for (auto* words : {&spoken.subtitle, &spoken.title}) if (*words) for (auto* one : {&(*words)->speaker, &(*words)->text}) if (!one->empty()) *one = runtime::text(*one);
+            for (auto& option : spoken.options) option = runtime::text(option);
             hudRenderer.drawCinematic(spoken, cinematics.hinting() && !menu.open() ? runtime::text("engine.cinematic.skip") : std::string(), nativeModules.hud() ? nativeModules.hud()->style : hud::HudStyle{}, width, height);
-        } else if (!menu.open() && !plainPicture) {
+        }
+        if (curtain && !cinematics.playing() && curtainLeft > 0.f) {
+            runtime::CinematicFrame opening;
+            opening.cover = {(*curtain)[0], (*curtain)[1], (*curtain)[2], curtainLeft};
+            hudRenderer.drawCinematic(opening, "", hud::HudStyle{}, width, height);
+            curtainLeft -= pictureSeconds / 0.7f;
+        }
+        if (!cinematics.playing() && !menu.open() && !plainPicture) {
             auto content = runtime::hudContent(&logic, extra, runtime::text("engine.hint.over"));
             if (nativeModules.hud()) {
                 auto drawn = *shownHud();
@@ -3964,7 +4142,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     host::LoadingScreen loading(application.window(), once, loadingShot, pictureWidth, pictureHeight);
     const auto announce = [&](const std::string& levelId, bool built, bool restored = false) {
         const auto view = modules.loading(manifest, {levelId.empty() ? gameProject.startLevelId : levelId, restored});
-        loading.begin(view.first, view.second, built);
+        loading.begin(view.first, view.second, built, run.curtain);
     };
     announce(firstLevel, false);
     run.loading = &loading;

@@ -114,6 +114,12 @@ public:
     /// Play a sound asset once, at a place or everywhere (rule and quest action "sound").
     bool playSound(const std::filesystem::path& projectRoot, const project::Manifest& manifest, const std::string& assetId,
                    const std::optional<fuhgl::math::Vec3>& at, std::string& error);
+    /// A voice of a cutscene: a cue of the project or a sound asset on the voice bus, next to everything else or at a place.
+    /// `duck` 0..1: how much music, effects and surroundings step back while it speaks. Invalid without output or when it is not there.
+    audio::SoundHandle voice(const std::filesystem::path& projectRoot, const project::Manifest& manifest, const std::string& name,
+                             const std::optional<fuhgl::math::Vec3>& at, float duck, std::string& error);
+    /// The scene is over: nothing steps back any more. Its voices are ended by whoever holds the handles.
+    void endVoices();
     /// Play a sound asset that was prepared (`WorldAudioSetup::sounds`) or played before. Invalid if it is unknown or silent.
     audio::SoundHandle play(const std::string& assetId, const audio::PlaySettings& settings);
     /// Assets of `WorldAudioSetup::sounds` that could not be read, with the reason; they stay silent.

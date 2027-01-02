@@ -118,6 +118,8 @@ public:
     /// Level and effects of a bus, safe while playing.
     void setBus(Bus bus, float gain, bool muted = false);
     void setBusEffects(Bus bus, const BusEffects& effects);
+    /// Lets a bus step back by `amount` (0..1, 0 = off) while the voice bus is heard. Its other effects stay.
+    void setDucking(Bus bus, float amount, float attack = 0.08f, float release = 0.5f);
 
     /// Music: one track at a time on the music bus, decoded while it plays. IDs start at 1; 0 = none.
     using MusicId = std::uint32_t;
@@ -165,6 +167,10 @@ public:
     bool setPitch(SoundHandle handle, float pitch);
     bool setPosition(SoundHandle handle, Vec3 position);
     bool setLoop(SoundHandle handle, bool loop);
+    /// Holds a sound where it is, and lets it go on.
+    bool setPaused(SoundHandle handle, bool paused);
+    /// How far a sound has been played, in seconds of its own time; -1 when it is over or not there yet.
+    double seconds(SoundHandle handle) const;
     /// Sets occlusion factor 0..1 for a 3D sound (AUD-4). Typically driven
     /// by a collision raycast from listener to emitter.
     bool setOcclusion(SoundHandle handle, float occlusion);
@@ -209,6 +215,7 @@ private:
         float renderedGain = 1.0f;///< gain at the end of the last audio block (ramped to currentGain)
         bool started = false;     ///< false until the first audio block (no fade-in from silence)
         bool active = false;
+        bool paused = false;
     };
 
     struct Track {
@@ -238,7 +245,7 @@ private:
 
     // Command queue (game thread → audio thread):
     struct Command {
-        enum class Type { Play, Stop, SetGain, SetPitch, SetPosition, SetLoop, SetOcclusion } type;
+        enum class Type { Play, Stop, SetGain, SetPitch, SetPosition, SetLoop, SetOcclusion, SetPaused } type;
         SoundHandle handle;
         SoundId soundId = 0;
         PlaySettings settings;

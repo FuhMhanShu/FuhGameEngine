@@ -483,6 +483,31 @@ static void testAudioEvents() {
     engine.stop();
 }
 
+static void testVoiceClock() { // a voice of a cutscene: where it is, held, going on
+    NullDevice device;
+    AudioEngine engine;
+    CHECK(engine.start(&device));
+    Sound sound;
+    sound.sampleRate = 22050; // not that of the device
+    sound.channels = 1;
+    sound.samples.assign(22050, 0.5f);
+    const auto handle = engine.play(engine.addSound(sound));
+    CHECK(engine.seconds(handle) < 0.0);
+    engine.update(0.0f);
+    std::vector<float> out(4410 * 2);
+    engine.renderBlock(out.data(), 4410, 2);
+    CHECK(std::abs(engine.seconds(handle) - 0.1) < 1e-3);
+    engine.setPaused(handle, true);
+    engine.update(0.0f);
+    engine.renderBlock(out.data(), 4410, 2);
+    CHECK(std::abs(engine.seconds(handle) - 0.1) < 1e-3 && engine.isPlaying(handle) && out[100] == 0.0f);
+    engine.setPaused(handle, false);
+    engine.update(0.0f);
+    for (int i = 0; i < 10; ++i) engine.renderBlock(out.data(), 4410, 2);
+    CHECK(engine.seconds(handle) < 0.0);
+    engine.stop();
+}
+
 static void testMixerEffects() {
     Mixer mixer;
     mixer.reset();
@@ -533,6 +558,33 @@ static void testMixerEffects() {
     float output2[256] = {};
     float peak2 = mixer.mix(soloInputs, 1, output2, 128, 1, 44100);
     CHECK(std::abs(peak2 - 0.5f) < 0.05f); // full music, no duck
+
+    // The attack is as long as it says, whatever the block, and it glides: no steps. Switched off it comes back softly.
+    for (const std::size_t block : {64u, 1024u}) {
+        mixer.reset();
+        fx.duckAmount = 0.5f, fx.duckAttack = 0.1f, fx.duckRelease = 0.1f;
+        mixer.setBusEffects(Bus::Music, fx);
+        std::vector<float> tone(block, 0.5f), out(block);
+        AudioBuffer music = musicIn, voice = voiceIn;
+        music.samples = voice.samples = tone.data(), music.frames = voice.frames = block;
+        const AudioBuffer both[2] = {music, voice};
+        float before = 1.0f, step = 0.0f;
+        std::size_t frames = 0;
+        for (; frames < 44100 && before > 0.7501f; frames += block) {
+            mixer.mix(both, 2, out.data(), block, 1, 44100);
+            for (const float v : out) step = std::max(step, std::abs(before - v)), before = v;
+        }
+        CHECK(frames >= 44100 / 20 - block && frames <= 44100 / 20 + 2 * block); // half the way in half the time
+        CHECK(step < 0.001f);
+        fx.duckingEnabled = false;
+        mixer.setBusEffects(Bus::Music, fx);
+        mixer.mix(&music, 1, out.data(), block, 1, 44100);
+        CHECK(out.front() < 0.26f);
+        for (int i = 0; i < 200; ++i) mixer.mix(&music, 1, out.data(), block, 1, 44100);
+        CHECK(std::abs(out.back() - 0.5f) < 1e-3f);
+        fx.duckingEnabled = true;
+    }
+    fx.duckAmount = 0.8f, fx.duckAttack = fx.duckRelease = 0.001f;
 
     // --- Lowpass: high frequency attenuated ---
     mixer.reset();
@@ -607,6 +659,7 @@ int main() {
     testOcclusion();
     testLatencyMeasurement();
     testAudioEvents();
+    testVoiceClock();
     testMixerEffects();
     testOggDecoderAvailability();
 

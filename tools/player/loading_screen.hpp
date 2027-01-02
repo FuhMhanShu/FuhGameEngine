@@ -8,8 +8,10 @@
 #include <fuhgame/runtime/loading_progress.hpp>
 #include <fuhgl/window.hpp>
 
+#include <array>
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace fuhgame::host {
@@ -23,7 +25,8 @@ public:
     /// `silent`: nothing is shown (tests without a window to look at), only the times are printed.
     /// `shot`: one picture of the size `width` x `height` as PPM, taken half way.
     LoadingScreen(fuhgl::Window& window, bool silent, std::string shot, int width, int height);
-    void begin(const hud::HudLoading& view, const hud::HudFont& font, bool built);
+    /// `curtain`: a cutscene ended in this colour; it stays until the level is there, instead of a picture and a bar.
+    void begin(const hud::HudLoading& view, const hud::HudFont& font, bool built, const std::optional<std::array<float, 3>>& curtain = {});
     void step(Step step);
     void part(std::size_t done, std::size_t count);
     /// The level is ready; the picture stays until the first one of the game.
@@ -38,6 +41,8 @@ private:
     std::string shot_;
     int width_ = 0, height_ = 0;
     hud::HudLoading view_;
+    std::optional<std::array<float, 3>> curtain_;
+    void paint(int width, int height);
     std::unique_ptr<runtime::HudRenderer> renderer_;
     runtime::LoadingProgress progress_;
     std::chrono::steady_clock::time_point drawn_{}, stepped_{};

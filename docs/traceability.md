@@ -927,3 +927,15 @@ Patentrecherche oder kommerzielle Freigabe.
 - `simplify_cache_test`: mit und ohne Datei dasselbe Ergebnis bis aufs Bit, zweiter Start rechnet nichts, anderes Programm, geänderte und beschädigte Datei.
 - Gemessen im Beispielspiel auf einem Server mit zwei Kernen: Abschnitt „models“ 9,6 s beim ersten, rund 1 s beim zweiten Start.
 - Schutzrechte: nicht prüfpflichtig, gewöhnlicher Zwischenspeicher eigener Ergebnisse.
+
+### CIN-04 bis 13 – Zwischenszenen vollständig im Ablauf
+
+- Beschreibung: [Was es heute gibt](concepts/cinematics.md#stand), [ADR 009, Ergänzung](adr/009-cinematic-kern.md), [Tutorial 55](tutorials/55-zwischenszenen.md).
+- Code: `project/cinematic.*`, `project/media.*`, `runtime/cinematic.*`, `tools/player/scene_media.hpp`, `HudRenderer::setScenePicture` und `cinematicOptionRects`, `PlayAudio::voice`, `AudioEngine::setPaused`, `seconds`
+  und `setDucking`, `PlayMenu::setScenes`, `SaveGame::scene`, `HighQuality::setScene`, Einbau in `tools/player/main.cpp`.
+- Korrektur im Mixer: Ducking brauchte das Vielfache der eingestellten Zeit, weil die Hüllkurve je Block nur um einen Abtastwert weiterging. Jetzt stimmt die Zeit, und der Pegel gleitet innerhalb eines Blocks.
+- `cinematic_test`: Hin- und Rückweg aller Spuren, 15 weitere abgelehnte Dokumente, Kurve ohne Knick, Ausweichen, Licht, Wetter, Look, Bilder, Bewegungswechsel, Entscheidung, Speichern und Laden, Wiederholen, Film mit
+  Sprüngen und Fehlern, Export. `audio_test`: Dauer des Absenkens, angehaltene Stimme. `game_logic_test`: Menü.
+- Player: `examples/cutscene_demo` mit Entscheidung, Speichern, Laden und Levelwechsel; Bilder in „hoch“ und „Standard“ angesehen. Stimme und Bild lagen in der Aufnahme höchstens 17 ms auseinander.
+- Offen: mit dem Ohr, auf dem Pi 5, auf echter Grafikkarte, mit echtem Controller und im Browser nicht geprüft.
+- Schutzrechte: Vorprüfung der Tiefenschärfe im [Konzept](concepts/cinematics.md#schutzrechte), sonst Grundverfahren.

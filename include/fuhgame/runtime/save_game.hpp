@@ -40,6 +40,9 @@ struct SaveGame {
     /// QuestHost::snapshot(): running quests, delayed consequences, journal and
     /// narrative facts; null without them ("narrative", only written when set).
     fuhglgraphics::io::Json narrative;
+    /// A cutscene that was running: CinematicHost::snapshot() as "running" and what the rules have not heard yet as "news";
+    /// null without one ("scene", only written when set).
+    fuhglgraphics::io::Json scene;
     bool fromBackup = false;                 ///< readSaveGame: the file was damaged, this is the save before it
 };
 
