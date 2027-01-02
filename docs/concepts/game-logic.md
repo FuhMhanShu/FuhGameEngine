@@ -244,7 +244,8 @@ macht aus ihnen eine Menge:
 - **Stau:** Vor einem Hindernis, das eingeschlagen werden muss, schlagen nur die vorne zu. Die anderen warten in Reihen dahinter.
 - **Start:** Wer dort erscheint, wo schon jemand steht, bekommt einen Platz daneben.
 
-Große Figuren brauchen mehr Platz, etwa 2 bis 3. Figuren ohne `space` bleiben, wie sie waren, und stören die Menge nicht.
+Große Figuren brauchen mehr Platz, etwa 2 bis 3. Ein Wegpunkt gilt für sie im Gedränge schon aus größerer Entfernung als erreicht, weil sie sich gegenseitig
+davon fernhalten. Figuren ohne `space` bleiben, wie sie waren, und stören die Menge nicht.
 
 ### Druckwelle
 

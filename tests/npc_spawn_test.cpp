@@ -206,6 +206,26 @@ int main() {
         check(crowd.fieldsStarted() == std::size_t(goals), "one field per goal, none calculated twice");
     }
 
+    { // Two big ones at one waypoint: each on its own lane, which comes from the order of spawning, they circled around it for ever.
+        const struct { int first, second; fuhgl::math::Vec3 at, from; } cases[] = {{13, 18, {-12.8057f, 0.f, 3.31526f}, {-0.414005f, 0.f, -1.82705f}},
+            {5, 44, {-13.4488f, 0.f, 1.8334f}, {-1.15393f, 0.f, 1.13966f}}, {37, 92, {-10.5238f, 0.f, -1.98367f}, {-2.49099f, 0.f, -1.13727f}}};
+        for (const auto& now : cases) {
+            runtime::NpcAgents pair;
+            check(pair.build({}, collision, error, {{-24.f, 0.f, 0.f}, {24.f, 0.f, 0.f}}), "grid for big ones");
+            for (int i = 0; i <= now.second; ++i) {
+                project::PlacedNpc one;
+                one.placement = "big" + std::to_string(i);
+                one.origin = i == now.first ? now.at : i == now.second ? now.at + now.from : fuhgl::math::Vec3{15.f, 0.f, 0.f};
+                one.npc.speed = 1.4;
+                std::size_t slot = 0;
+                check(pair.add(one, slot, error, {{-4.f, 0.f, 0.f}, {10.f, 0.f, 0.f}, {20.f, 0.f, 0.f}}), "big one spawns");
+                if (i == now.first || i == now.second) pair.setSpace(slot, 3.f);
+            }
+            for (int tick = 0; tick < 4200; ++tick) pair.tick(collision, {-60.f, 0.f, -60.f}, 0.3f, 1.8f, 1.f / 60.f, {}, touches);
+            check(pair.agent(std::size_t(now.first)).routeLeg > 0 && pair.agent(std::size_t(now.second)).routeLeg > 0, "two big ones pass a shared waypoint");
+        }
+    }
+
     entity::Registry registry;
     const auto spawn = registry.create();
     registry.emplace<runtime::SpawnRequest>(spawn, runtime::SpawnRequest{"a", "zombie", "gate"});
