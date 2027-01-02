@@ -47,6 +47,16 @@ Extras und Beispielen unverändert bewahren; diese werden von der Engine
 nicht gebaut oder in das SDK übernommen. Bei einer anderen Revision müssen
 die Lizenzhinweise erneut geprüft werden.
 
+## Basis-Mensch (MakeHuman-Daten)
+
+`assets/human/base_human.glb` ist aus Daten von [MakeHuman](https://github.com/makehumancommunity/makehuman) erzeugt,
+Revision `a8bc2d54ff0ac92e78ff71431b1023eda42bf482`, Lizenz CC0-1.0
+([Text](licenses/MakeHuman-assets-CC0.txt), geprüft am 02.01.2027 an `LICENSE.md`, Abschnitt C, und an den Dateiköpfen).
+Verwendet: Basis-Mesh, Körper- und Mimik-Targets, Skelett, Gewichte, Augenmodell `low-poly` und Textur `brown_eye.png`.
+Kein Programmcode von MakeHuman (AGPL) wurde übernommen; das Umrechnen macht das eigene Skript `tools/human_base/bake.py`.
+CC0 verzichtet nicht auf Marken- und Patentrechte (Abschnitt 4a des Lizenztextes). Kleidung und Haare aus dem
+Community-Archiv haben eigene Lizenzen und sind nicht enthalten.
+
 ## Geodaten
 
 `geo_import` lädt Daten zur Laufzeit; das Projekt muss sie bei Veröffentlichung nennen:
