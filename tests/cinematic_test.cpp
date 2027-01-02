@@ -213,6 +213,7 @@ int main(int argc, char** argv) {
         const auto finished = take<CinematicEnded>(registry);
         check(sounds == 1 && finished.size() == 1 && finished[0].outcome == CinematicOutcome::Finished, "plays to the end");
         { // test runs skip every scene at once, without losing what the game needs
+            entity::Registry fresh;
             CinematicHost hasty;
             hasty.skipAll(true);
             hasty.add("bell", again);
@@ -220,14 +221,13 @@ int main(int argc, char** argv) {
             fixed.skippable = false;
             hasty.add("fixed", fixed);
             hasty.play("bell");
-            const auto only = hasty.step(registry, 0.1);
-            const auto heard = take<CinematicEvent>(registry);
-            const auto over = take<CinematicEnded>(registry);
+            const auto only = hasty.step(fresh, 0.1);
+            const auto heard = take<CinematicEvent>(fresh);
+            const auto over = take<CinematicEnded>(fresh);
             check(only.ended && only.sounds.empty() && !only.music && !hasty.playing() && heard.size() == 1 && heard[0].event == "king" && heard[0].skipped && over.size() == 1 && over[0].outcome == CinematicOutcome::Skipped, "skipped in its first step");
             hasty.play("fixed");
-            hasty.step(registry, 0.1);
+            hasty.step(fresh, 0.1);
             check(hasty.playing(), "a scene that must be seen stays");
-            take<CinematicEvent>(registry);
         }
         for (int i = 0; i < 12; ++i) host.play("bell");
         host.step(registry, 0.1);
