@@ -2508,9 +2508,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         // A blow throws him back a little and flashes red.
         heroLook.node->rotation = fromAxisAngle(visual.yaw, {0.f, 1.f, 0.f}) * fromAxisAngle(0.22f * hero->flinch, {1.f, 0.f, 0.f});
         heroLook.entry->emissive = Vec3{0.55f, 0.04f, 0.02f} * hero->flinch;
-        heroLook.ring->mesh = hero->health > 0.f ? &heroLook.disc : nullptr;
+        heroLook.ring->mesh = hero->health > 0.f && !cinematics.playing() ? &heroLook.disc : nullptr;
         const bool sent = !hero->done && !hero->path.empty();
-        heroLook.mark->mesh = sent ? &heroLook.disc : nullptr;
+        heroLook.mark->mesh = sent && !cinematics.playing() ? &heroLook.disc : nullptr;
         if (sent) heroLook.goal->translation = hero->path.back() + Vec3{0.f, 0.12f, 0.f};
     };
     std::vector<runtime::Impact> left; ///< where bodies vanished
@@ -2964,6 +2964,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         const auto covered = cinematics.playing() ? cinematics.frame({}).cover : std::array<float, 4>{}; // the colour the scene ends in
         const auto out = cinematics.step(registry, seconds);
         if (out.ended || out.silence) hushScene();
+        if (cinematics.playing() && heroLook.node) heroLook.ring->mesh = heroLook.mark->mesh = nullptr; // marks for playing, not for watching; the next update brings them back
         if (!out.voices.empty() && playAudio.active()) {
             for (const auto& voice : out.voices) {
                 const auto at = anchors.find(voice.place);

@@ -40,7 +40,7 @@ Zum Mitmachen: [Tutorial 55](../tutorials/55-zwischenszenen.md) (Datei), [Tutori
 | `level`, `at` | danach geht es in diesem Level weiter, an dieser Platzierung. Braucht eine `game.json` |
 | `menu` | danach kommt das Startmenü, zum Beispiel nach dem Abspann |
 | `hideHero` | die Spielfigur ist nicht zu sehen, zum Beispiel weil eine Figur sie spielt |
-| `bars` | schwarze Balken, Anteil der Bildhöhe je Balken, 0 bis 0,25 |
+| `bars` | schwarze Balken, Anteil der Bildhöhe je Balken, 0 bis 0,25; HUD, Heldenring und Zielmarke sind während jeder Szene aus |
 | `release` | so lange gleitet die Kamera am Ende zurück zum Spiel |
 | `duck` | 0 bis 1: so viel leiser wird alles andere, während eine Stimme spricht |
 | `shots` | Einstellungen: `start`, `end`, `blend`, `path`, `avoid`, dazu 1 bis 32 `keys` mit `at` (ab Beginn der Einstellung), `eye`, `look`, `fov`, `ease` (`smooth`, `linear`, `in`, `out`), `blur`, `focus`. In Lücken zeigt das Spiel sein eigenes Bild |
