@@ -1,0 +1,23 @@
+name: Review exact Engine Ego overlay artifact
+on:
+  push:
+    branches: [ci/review-engine-327-artifact]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y python3-pil
+      - name: Review protocol unit tests
+        run: python3 tools/test_review_artifact_screenshots.py
+      - name: View existing successful artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEW_REQUESTS: '[{"artifact":18458143419,"run":53279427817,"head":"65d7de94688f9698c607c537f8e37e8d65f47b88","images":["native-view-model.ppm","native-view-model-hidden.ppm"]}]'
+        run: python3 tools/review_artifact_screenshots.py
