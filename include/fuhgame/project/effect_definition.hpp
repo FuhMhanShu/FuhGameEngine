@@ -15,7 +15,9 @@
 
 namespace fuhgame::project {
 
-enum class EffectLayerKind { Particles, Light, Mesh, Trail, Decal, Sound };
+/// Shake nudges the camera once at its start: intensity 0..1 is the strength, size the distance in metres
+/// up to which it stays that strong.
+enum class EffectLayerKind { Particles, Light, Mesh, Trail, Decal, Sound, Shake };
 
 enum class EffectBlend { Additive, Alpha };
 

@@ -637,6 +637,44 @@ int main() {
           meshDraws.materialTextureBytes()==0);
     CHECK(functions().glGetError()==GL_NO_ERROR);
 
+    // Occlusion, roughness, metallic and emission: maps in the deferred variant,
+    // mean values in the plain one. The same pair of images is uploaded once.
+    auto maps = std::make_shared<ImportedEffectAssets>();
+    auto& mapsGeometry = (*maps)["cube"].mesh.emplace(coloredGeometry);
+    auto& mapsMaterial = mapsGeometry.materials->materials[0];
+    mapsMaterial.occlusionImage = 0; mapsMaterial.metallicRoughnessImage = 1; mapsMaterial.emissiveImage = 2;
+    mapsGeometry.materials->images = {{1,1,{51,0,0,255}}, {1,1,{0,102,204,255}}, {1,1,{255,0,0,255}}};
+    CHECK(effects.registerRecipe("maps-mesh", meshRecipe, error, maps));
+    CHECK(effects.start("maps-mesh", {-.7f,1,0}, first, error) && effects.start("maps-mesh", {.7f,1,0}, second, error));
+    {
+        std::vector<render::DrawItem> items;
+        CHECK(meshDraws.append(&effects, items)==2);
+        const auto* plain = items.front().material;
+        CHECK(!plain->surfaceMap && !plain->emissiveMap && meshDraws.materialTextureCount()==0);
+        CHECK(std::abs(plain->ao-.2f)<1e-5f && std::abs(plain->roughness-.3f)<1e-5f && std::abs(plain->metallic-.2f)<1e-5f);
+        CHECK(plain->emissive.x>0.f && plain->emissive.y==0.f && plain->emissive.z==0.f);
+        fuhglgraphics::scene::FrameData frame;
+        CHECK(meshDraws.append(&effects, frame)==2);
+        const auto* full = frame.view.items[0].material;
+        CHECK(full->surfaceMap && full->emissiveMap && full->surfaceMap==frame.view.items[1].material->surfaceMap);
+        CHECK(full->ao==1.f && full->roughness==.75f && full->metallic==.25f && full->emissive.y>0.f);
+        CHECK(meshDraws.materialTextureCount()==2 && meshDraws.materialTextureBytes()==8);
+    }
+    CHECK(effects.stop(first) && effects.stop(second));
+    CHECK(drawMeshes()==0 && readColor()==baseline && meshDraws.materialTextureBytes()==0);
+
+    // Cut-out: an image that is transparent everywhere leaves nothing of the mesh.
+    auto cut = std::make_shared<ImportedEffectAssets>();
+    auto& cutGeometry = (*cut)["cube"].mesh.emplace(coloredGeometry);
+    cutGeometry.materials->materials[0].baseColorImage = 0;
+    cutGeometry.materials->materials[0].alphaMode = 1;
+    cutGeometry.materials->images = {{1,1,{255,255,255,100}}};
+    CHECK(effects.registerRecipe("cut-mesh", meshRecipe, error, cut));
+    CHECK(effects.start("cut-mesh", {-.7f,1,0}, first, error));
+    CHECK(drawMeshes()==1 && readColor()==baseline);
+    CHECK(effects.stop(first) && drawMeshes()==0);
+    CHECK(functions().glGetError()==GL_NO_ERROR);
+
     // Independent primitives share geometry ownership but carry separate
     // presets. Missing, invalid and unsupported material assignments fall
     // back to the original opaque layer material without unsafe indexing.
@@ -646,7 +684,7 @@ int main() {
     mixedGeometry.geometryBytes = 4*meshBytes;
     auto& mixedSnapshot = mixedGeometry.materials.emplace();
     mixedSnapshot.materials = {imported, imported};
-    mixedSnapshot.materials[1].alphaMode = 2;
+    mixedSnapshot.materials[1].alphaMode = 3;
     mixedSnapshot.primitiveMaterials = {0, -1, 1, 99};
     CHECK(effects.registerRecipe("mixed-mesh", meshRecipe, error, mixed));
     CHECK(effects.start("mixed-mesh", {-.7f,1,0}, first, error));

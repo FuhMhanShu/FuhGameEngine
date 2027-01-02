@@ -7,7 +7,7 @@ Jedes Spiel bekommt im Menü die Seite „Lesen und Sehen“, ohne etwas dafür 
 | Größe der Anzeige | Schrift, Knöpfe und Tafeln zusammen auf 100, 115 oder 130 % | 100 % |
 | Blau und Orange | Gut und Schlecht in Blau und Orange statt Grün und Rot, auch beim Bauplatz unter der Maus; die Wegpfeile der Gegner werden gelb | aus |
 | Helle Blitze | aus: Gewitter leuchtet nicht mehr auf, der Donner bleibt; [Licht von Effekten](effekt-budget.md#helle-blitze-aus) flackert nicht | an |
-| Kamerareaktionen | aus: kein kurzer Bildversatz bei sichtbaren Treffern, wenn das Spiel ihn anfordert | an |
+| Kamerareaktionen | aus: kein kurzer Bildversatz bei Treffern und durch Effekte | an |
 | Trefferpause | aus: keine kurze Pose-Unterbrechung bei angeforderten Treffern | an |
 
 Die Wahl steht in `comfort.cfg` neben den Spielständen. Unter dem gewählten Eintrag steht ein Satz, was er bewirkt. Das gilt auch für die Seite „Grafik“.

@@ -10,6 +10,7 @@
 #include <fuhgame/project/project_template.hpp>
 #include <fuhgame/project/level_logic.hpp>
 #include <fuhgame/runtime/effect_particle_renderer.hpp>
+#include <fuhgame/runtime/effect_shake.hpp>
 #include <fuhgame/runtime/effect_mesh_draws.hpp>
 #include <fuhgame/runtime/play_hud.hpp>
 #include <fuhgame/runtime/play_objects.hpp>
@@ -290,8 +291,14 @@ public:
     ui::Panel *questRun_ = nullptr, *treePanel_ = nullptr, *assetsPanel_ = nullptr, *viewPanel_ = nullptr, *consolePanel_ = nullptr;
     bool init() {
         if (!uiRoot.create() || !viewport_.create(viewWidth, viewHeight) || !renderer_.create() ||
-            !session_.play().setEffectSink(&effectParticles_) ||
-            !session_.effectPreview().setSink(&effectParticles_)) return false;
+            !session_.play().setEffectSink(&effectShake_) ||
+            !session_.effectPreview().setSink(&effectShake_)) return false;
+        effectShake_.setNext(&effectParticles_);
+        effectShake_.setReaction(&cameraReaction_);
+        effectShake_.setViewer([this] {
+            auto& play = session_.play(); // the stage of a recipe is always near
+            return !play.running() ? math::Vec3{0,1.f,0} : strategic() ? strategy_.focus() : play.playerFeet();
+        });
         previewCamera_.syncHome({{0.f,1.f,0.f},{3.f,2.4f,4.f},0.05f,100.f});
         fuhgl::render::shapes::box(proxy_, {0.6f,0.6f,0.6f}, {0.22f,0.65f,0.79f});
         fuhgl::render::shapes::box(triggerBar_, {0.5f,0.5f,0.5f}, {0.25f,0.95f,0.35f});
@@ -711,7 +718,9 @@ public:
             header_->text = headerBase_ + (door < 0 ? "" : doors->open(std::size_t(door)) ? "   E: Tür zu" : "   E: Tür auf");
         }
         auto& preview = session_.effectPreview();
+        const bool replaying = preview.seeking(); // a jump in time must not shake
         preview.update(dt);
+        cameraReaction_.step(dt, session_.play().running() || (preview.open() && !replaying));
         refreshPreviewControls();
         viewPanel_->title = questPanel_.visible() ? "QUEST-GRAPH" : overview_->visible ? "QUESTS IM ÜBERBLICK" : preview.open() ? "EFFEKT-VORSCHAU" : meshStageOpen() ? "MESH-VORSCHAU" : "3D-ANSICHT";
         viewport_.framebuffer.bind();
@@ -839,7 +848,7 @@ public:
         updateLights(target, dt);
         lastCamera_ = camera;
         camera.fovY = editor_window::fitVerticalFov(camera.fovY, float(pixelWidth) / pixelHeight);
-        const auto& eye = strategic() ? static_cast<const fuhgl::Camera&>(strategy_) : camera;
+        const fuhgame::runtime::ReactionCamera eye(strategic() ? static_cast<const fuhgl::Camera&>(strategy_) : camera, cameraReaction_, true);
         effectMeshes_.append(play.running() ? play.effects() : nullptr, draws);
         renderer_.render(eye,draws,pixelWidth,pixelHeight);
         if (play.running()) effectParticles_.draw(eye, float(pixelWidth) / pixelHeight, play.effects());
@@ -964,8 +973,9 @@ public:
         const float aspect = float(pixelWidth) / pixelHeight;
         camera.fovY = editor_window::fitVerticalFov(camera.fovY, aspect);
         effectMeshes_.append(&session_.effectPreview().pool(), draws);
-        renderer_.render(camera, draws, pixelWidth, pixelHeight);
-        effectParticles_.draw(camera, aspect, &session_.effectPreview().pool());
+        const fuhgame::runtime::ReactionCamera shaken(camera, cameraReaction_, true);
+        renderer_.render(shaken, draws, pixelWidth, pixelHeight);
+        effectParticles_.draw(shaken, aspect, &session_.effectPreview().pool());
     }
     void updateLights(const math::Vec3& focus, float dt) {
         clock_ += dt;
@@ -1373,6 +1383,8 @@ private:
     Target viewport_;
     fuhgl::render::ForwardRenderer renderer_;
     fuhgame::runtime::EffectParticleRenderer effectParticles_;
+    fuhgame::runtime::CameraReaction cameraReaction_;
+    fuhgame::runtime::EffectShake effectShake_;
     fuhgame::runtime::EffectMeshDraws effectMeshes_;
     fuhgame::runtime::PlayHud playHud_; ///< rule HUD over the 3D view while playing
     fuhgl::render::Mesh proxy_, selected_, floor_, grid_, player_, playerCapsule_, spawnMarker_;
@@ -1507,7 +1519,7 @@ private:
     ui::LineEdit* effectLayerId_ = nullptr;
     ui::Label* effectStructureStatus_ = nullptr;
     ui::Button *effectStructureOpen_ = nullptr, *effectAddParticles_ = nullptr, *effectAddLight_ = nullptr,
-               *effectAddTrail_ = nullptr,
+               *effectAddTrail_ = nullptr, *effectAddShake_ = nullptr,
                *effectMoveUp_ = nullptr, *effectMoveDown_ = nullptr, *effectRemoveLayer_ = nullptr,
                *effectStructureUndo_ = nullptr, *effectStructureRedo_ = nullptr, *effectStructureSave_ = nullptr;
     ui::LineEdit *effectNewId_ = nullptr, *effectNewName_ = nullptr;
@@ -3195,6 +3207,8 @@ private:
         effectStructureUndo_ = &button(pane,{0,405,130,26},"Effekt zurück",[this]{ invoke("effect_undo",objectJson()); });
         effectStructureRedo_ = &button(pane,{136,405,130,26},"Effekt wiederholen",[this]{ invoke("effect_redo",objectJson()); });
         effectStructureSave_ = &button(pane,{0,435,266,26},"Effekt speichern",[this]{ invoke("effect_save",objectJson()); });
+        effectAddShake_ = &button(pane,{0,465,266,26},"+ Kamera-Ruck",[this]{ addEffectLayer("shake"); });
+        effectAddShake_->tooltip = "Kurzer Ruck der Kamera, wenn die Schicht beginnt. Spieler können ihn abschalten.";
         addLabel(pane,{0,288,266,18},"Aus Datei: Bild, Modell oder Klang",1.f);
         effectDecalAssets_ = &pane.add<ui::ListBox>();
         effectDecalAssets_->rect = {0,308,266,63};
@@ -3935,7 +3949,7 @@ private:
         effectMoveDown_->enabled = selected && row+1 < count;
         effectRemoveLayer_->enabled = selected;
         effectLayerId_->enabled = effectAddParticles_->enabled = effectAddLight_->enabled =
-            effectAddTrail_->enabled = opened && count < 64;
+            effectAddTrail_->enabled = effectAddShake_->enabled = opened && count < 64;
         effectDecalAssets_->enabled = opened && count < 64 && !effectDecalAssetIds_.empty();
         const int imageRow = effectDecalAssets_->selected.get();
         const bool file = effectDecalAssets_->enabled && imageRow >= 0 && std::size_t(imageRow) < effectDecalAssetIds_.size();
@@ -4011,15 +4025,15 @@ private:
         const bool particles = layer && layer->at("kind").str == "particles";
         // Only layer types with a currently rendered representation have controls.
         const auto kind = layer ? layer->at("kind").str : std::string{};
-        const bool sound = kind == "sound";
+        const bool sound = kind == "sound", shake = kind == "shake";
         const bool editable = layer && (kind != "trail" || layer->at("ribbon").isObject());
         effectFieldLabels_[0]->text = sound ? "Lautstärke" : "Stärke";
-        effectFieldLabels_[1]->text = sound ? "Laut bis (m)" : "Größe";
+        effectFieldLabels_[1]->text = sound ? "Laut bis (m)" : shake ? "Voll bis (m)" : "Größe";
         effectFieldLabels_[2]->text = sound ? "Tonhöhe" : "Partikel/s";
         effectFields_[2]->tooltip = sound ? "Tonhöhe und Tempo: 0.5 bis 2, 1 ist wie aufgenommen" : "Geburten pro Sekunde (0 bis 1000), vor Multiplikation mit Stärke";
         effectSoundLoop_->visible = effectSoundLoop_->enabled = sound;
         effectSoundLoop_->text = sound && editor_effect::soundLoops(*layer) ? "Klang wiederholen: ja" : "Klang wiederholen: nein";
-        effectCurveOpen_->visible = !sound;
+        effectCurveOpen_->visible = !sound && !shake;
         const auto values = editor_effect::values(layer ? *layer : Json{});
         for (std::size_t i = 0; i < effectFields_.size(); ++i) {
             effectFields_[i]->enabled = editable && (i != 2 || particles || sound);
@@ -4042,9 +4056,9 @@ private:
         refreshRibbonFields();
         effectReferenceOpen_->visible=effectReferenceOpen_->enabled=layer && editor_effect::referenceKind(*layer).has_value();
         refreshEffectReferences();
-        for (auto* control : effectColors_) control->enabled = editable && !sound;
+        for (auto* control : effectColors_) control->enabled = editable && !sound && !shake;
         std::string colorText = "Farbe: -";
-        if (editable && !sound) {
+        if (editable && !sound && !shake) {
             const auto& color = layer->at("color").arr;
             colorText = "RGB: ";
             for (std::size_t i = 0; i < 3; ++i) {
@@ -4127,7 +4141,7 @@ private:
         for (const auto& layer : effectSnapshot_.at("definition").at("layers").arr) {
             const auto& kind = layer.at("kind").str;
             effectLayerIds_.push_back(layer.at("id").str);
-            effectLayers_->items.push_back(layer.at("id").str + (kind == "particles" ? " (Partikel)" : kind == "light" ? " (Licht)" : kind == "sound" ? " (Klang)" : " (" + kind + ")"));
+            effectLayers_->items.push_back(layer.at("id").str + (kind == "particles" ? " (Partikel)" : kind == "light" ? " (Licht)" : kind == "sound" ? " (Klang)" : kind == "shake" ? " (Ruck)" : " (" + kind + ")"));
         }
         const auto selectedLayer = std::find(effectLayerIds_.begin(),effectLayerIds_.end(),previousLayer);
         effectLayers_->selected = effectLayerIds_.empty() ? -1 :
