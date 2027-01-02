@@ -779,6 +779,15 @@ Patentrecherche oder kommerzielle Freigabe.
 - `tools/editor/smoke.py`: Quest aus Vorlage und Regel mit echten Klicks angelegt.
 - Schutzrechte: nicht prüfpflichtig, Textvorlagen und Auswertung eigener Dokumente.
 
+### VFX-C.10 und VFX-C.11 – Übrige Mesh-Karten und Kamera-Ruck
+
+- `project_effect_mesh_assets`: Grenze des Ausschnitts für `MASK` und `BLEND`, Leuchten nur laut Bild, Zuordnung und Mittelwerte der Karten, ungültige Werte.
+- `runtime_effect_render` (echte Bilder): Karten mit der hohen Stufe, Mittelwerte ohne sie, eine gemeinsame Karte für zwei Instanzen, Budget, Ausschnitt.
+- `gl_smoke_pbr` (FuhGLCore #88) und `gl_smoke_material_maps` (FuhGlGraphics #253): Werte im G-Buffer.
+- `runtime_camera_reaction`: Ruck erst im Zeitfenster, schwächer mit der Entfernung, Ereignisse gehen weiter. `project_effect_definition`: Regeln der Schicht.
+- `tools/editor/smoke.py`: Kamera-Ruck anlegen und speichern.
+- Offen: Pi 5, echte Grafikkarte, flimmernde Luft und räumliches Feuer (optional, [Fahrplan](roadmap.md)).
+
 ### VFX-A.7 und VFX-C.9 – Dateien und Klänge im Effekt
 
 - Beschreibung: [Dateien eines Effekts](concepts/effect-definition.md#dateien-eines-effekts-vfx-a7), [Klang-Schichten](concepts/effect-definition.md#klang-schichten-vfx-c9), [Tutorial 56](tutorials/56-effekt-dateien.md).
@@ -890,6 +899,15 @@ Patentrecherche oder kommerzielle Freigabe.
 - `game_hud_test`: Platzierungen, Norden oben, Sicht, Alarm am Rand, 3000 gleiche Marken, Grund, Lage neben und über den Karten, Klick.
 - Gezeichnet im Beispielspiel geprüft, auf echter Grafikkarte und Raspberry Pi nicht.
 - Schutzrechte: nicht prüfpflichtig. Übersichtskarte mit Abstandsprüfung, übliches HUD-Element, eigener Code ohne fremde Bestandteile.
+
+### Große Figuren kreisen nicht mehr um einen Wegpunkt
+
+- Beschreibung: [Mengen und Schwärme](concepts/game-logic.md#mengen-und-schwärme).
+- Ursache: Die eigene Bahn im Gedränge ist bis zu 3 × `space` breit, der Umkreis eines Wegpunkts war aber für kleine Figuren bemessen. Zwei große
+  (`space` 3) konnten ihn endlos umkreisen, eine Welle endete dann nie.
+- Code: `bulk()` in `npc_agents.cpp`. Figuren mit `space` bis 1 laufen unverändert.
+- `npc_spawn_test`: drei Lagen, die ohne die Korrektur hängen. Dazu eine einmalige Suche mit 600 zufälligen Paaren: vorher 20 hängend, danach keines.
+- Schutzrechte: nicht prüfpflichtig, Fehlerkorrektur einer Entfernungsschwelle.
 
 ### Schneller Start: Detailstufen und HUD-Bilder nur einmal berechnen
 

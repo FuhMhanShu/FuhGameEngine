@@ -55,6 +55,7 @@
 #include <fuhgame/runtime/model_marks.hpp>
 #include <fuhgame/runtime/module_scene.hpp>
 #include <fuhgame/runtime/effect_particle_renderer.hpp>
+#include <fuhgame/runtime/effect_shake.hpp>
 #include <fuhgame/runtime/effect_mesh_draws.hpp>
 #include <fuhgame/runtime/play_menu.hpp>
 #include <fuhgame/runtime/play_session.hpp>
@@ -1024,7 +1025,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     // Decide before any window starts; Standard must never borrow decal textures.
     effectParticles.setDecalPresentationEnabled(high && high->decalsEnabled());
     effectParticles.forgetTrails();
-    effects.setSink(&effectSounds);
+    runtime::EffectShake effectShake; // gets its camera below
+    effectShake.setNext(&effectSounds);
+    effects.setSink(&effectShake);
     if (std::any_of(manifest.assets.begin(), manifest.assets.end(), [](const auto& asset) {
             return project::isEffectPath(asset.path);
         }) && !(run.useImportedEffectCache ? effects.loadImportedCatalog(root, manifest, error) :
@@ -2434,6 +2437,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (strategy.project(at + Vec3{0.f, 1.f, 0.f}, aspect, x, y) && x >= 0.f && x <= 1.f && y >= 0.f && y <= 1.f)
             cameraReaction.request(strength * proximity);
     };
+    // The shake layers of effects work with every camera.
+    effectShake.setReaction(&cameraReaction);
+    effectShake.setViewer([&] { return strategic() ? strategy.focus() : playerNode.translation; });
     const auto updateCombat = [&](float seconds) {
         updateProps();
         updateScenery(seconds);
@@ -2848,9 +2854,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         jumpPressed = interactPressed = false;
         if (!cinematics.holdsWorld()) return false;
         sceneHeld = true;
-        cameraReaction.clear();
         if (playAudio.active()) playAudio.engine()->update(float(seconds));
         effects.advance(seconds); // flames go on while the world stands still
+        cameraReaction.clear(); // the scene holds the camera
         return true;
     };
     std::function<void(float)> moveFreely;
@@ -3028,7 +3034,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             std::string silent; // a missing voice leaves the subtitle
             if (!offer->voice.empty()) playAudio.playSound(root, manifest, offer->voice, std::nullopt, silent);
         }
-        cameraReaction.step(float(seconds), strategic() && runtime::isOn(comfort, "camerareactions"));
+        cameraReaction.step(float(seconds), runtime::isOn(comfort, "camerareactions"));
         updateStrategy(float(seconds));
         const auto sky = daylight();
         if (living) {
@@ -3384,10 +3390,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (heroLook.node) heroLook.node->scale = sceneFrame.hideHero ? Vec3{} : Vec3{1.f, 1.f, 1.f};
         auto gliding = strategy;
         if (!once && !run.measured && chase.active()) gliding = runtime::StrategyCamera::between(strategyBefore, strategy, float(std::clamp(betweenSteps, 0.0, 1.0)));
-        const bool reacting = strategic() && !menu.open() && runtime::isOn(comfort, "camerareactions");
+        const bool reacting = !menu.open() && runtime::isOn(comfort, "camerareactions");
         runtime::ReactionCamera reactionView(gliding, cameraReaction, reacting,
             once ? 0.f : float(std::clamp(betweenSteps, 0.0, 1.0)) / 60.f);
-        fuhgl::Camera& ofGame = strategic() ? static_cast<fuhgl::Camera&>(reactionView) : camera;
+        runtime::ReactionCamera followView(camera, cameraReaction, reacting,
+            once ? 0.f : float(std::clamp(betweenSteps, 0.0, 1.0)) / 60.f);
+        fuhgl::Camera& ofGame = strategic() ? static_cast<fuhgl::Camera&>(reactionView) : followView;
         runtime::CinematicCamera ofScene(ofGame, sceneFrame);
         fuhgl::Camera& shown = sceneFrame.view ? static_cast<fuhgl::Camera&>(ofScene) : ofGame;
         if (living) {

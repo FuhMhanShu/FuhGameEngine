@@ -73,6 +73,18 @@ void documentChecks() {
     rejects(R"({"formatVersion":1,"name":"X","duration":1,"layers":[{"id":"a","kind":"unknown","start":0,"end":1}]})");
     rejects(R"({"formatVersion":1,"name":"X","duration":1,"layers":[{"id":"a","kind":"light","start":0,"start":0,"end":1}]})");
     rejects(R"({"formatVersion":1,"name":"X","duration":1,"layers":[{"id":"a","kind":"light","start":0,"end":1,"extra":1}]})");
+    { // a shake: strength 0..1, no file, no curve
+        const auto shake = [](const std::string& more) {
+            return R"({"formatVersion":1,"name":"X","duration":1,"layers":[{"id":"a","kind":"shake","start":0,"end":1)" + more + "}]}";
+        };
+        EffectDefinition nudge; std::string text, problem;
+        CHECK(decodeEffectDefinition(shake(R"(,"intensity":0.5,"size":12)"), nudge, problem) && nudge.layers[0].kind == EffectLayerKind::Shake);
+        EffectDefinition again;
+        CHECK(encodeEffectDefinition(nudge, text, problem) && decodeEffectDefinition(text, again, problem) && again == nudge);
+        rejects(shake(R"(,"intensity":1.5)"));
+        rejects(shake(R"(,"asset":"boom")"));
+        rejects(shake(R"(,"intensityCurve":[[0,1],[1,0]])"));
+    }
     rejects(R"({"formatVersion":1,"name":"X","duration":1,"layers":[{"id":"a","kind":"particles","start":0,"end":1,"color":[1,0,1]}]})");
     rejects(R"({"formatVersion":1,"name":"X","duration":1,"layers":[{"id":"a","kind":"particles","start":0,"end":1,"asset":""}]})");
     const auto emitterDocument = [](const std::string& kind, const std::string& emitter) {

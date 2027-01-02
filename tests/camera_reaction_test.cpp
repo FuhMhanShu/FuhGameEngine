@@ -1,4 +1,5 @@
 #include <fuhgame/runtime/camera_reaction.hpp>
+#include <fuhgame/runtime/effect_shake.hpp>
 
 #include <cmath>
 #include <iostream>
@@ -68,6 +69,45 @@ int main() {
           zero(effect.offset(0.f)), "oversized impulse clamped");
     effect.step(1.f, true);
     check(zero(effect.offset(1.f)), "long frame returns to rest");
+    { // A shake layer nudges once when it begins, weaker with the distance, and hands every event on.
+        struct Counter final : runtime::EffectEventSink {
+            int events = 0, ticks = 0;
+            void onEffectLayer(runtime::EffectTransition, const runtime::EffectLayerView&) noexcept override { ++events; }
+            void onEffectAdvance(const runtime::EffectPool&, double) noexcept override { ++ticks; }
+        } next;
+        check(runtime::EffectShake::reach(5., 10.) == 1.f && runtime::EffectShake::reach(15., 10.) == .5f &&
+              runtime::EffectShake::reach(20., 10.) == 0.f && runtime::EffectShake::reach(1., 0.) == 0.f, "reach of a shake");
+        runtime::CameraReaction camera;
+        runtime::EffectShake shake;
+        runtime::EffectPool pool;
+        shake.setNext(&next); shake.setReaction(&camera);
+        Vec3 viewer{5.f, 0.f, 0.f};
+        shake.setViewer([&] { return viewer; });
+        project::EffectDefinition recipe;
+        std::string error;
+        check(project::decodeEffectDefinition(R"({"formatVersion":1,"name":"Boom","duration":1,"layers":[
+            {"id":"boom","kind":"shake","start":0.1,"end":0.5,"intensity":0.5,"size":10},
+            {"id":"light","kind":"light","start":0,"end":1}]})", recipe, error), "shake recipe");
+        check(pool.setSink(&shake) && pool.registerRecipe("boom", recipe, error), "shake sink");
+        const auto nudge = [&] { // strongest sideways move of the next second
+            runtime::EffectHandle handle;
+            check(pool.start("boom", {0, 0, 0}, handle, error), "shake start");
+            float most = 0.f;
+            for (int i = 0; i < 60; ++i) {
+                pool.advance(1. / 60.); camera.step(1.f / 60.f, true);
+                most = std::max(most, std::abs(camera.offset(1.f).x));
+                if (i == 2) check(most == 0.f, "shake waits for its window");
+            }
+            pool.stop(handle);
+            return most;
+        };
+        const float near = nudge();
+        viewer.x = 15.f; const float middle = nudge();
+        viewer.x = 30.f; const float far = nudge();
+        check(near > 0.f && near <= .5f * runtime::CameraReaction::maximumOffset && std::abs(middle - .5f * near) < 1e-6f && far == 0.f, "shake fades with the distance");
+        check(next.events >= 12 && next.ticks == 180, "events go on to the next sink");
+        pool.setSink(nullptr);
+    }
     std::cout << "camera reaction: " << (failures ? "failed" : "passed") << '\n';
     return failures != 0;
 }

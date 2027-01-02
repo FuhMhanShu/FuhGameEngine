@@ -101,8 +101,9 @@ int main() {
         imageMaterial.baseColorImage = 1; CHECK(effectMeshBaseColorImage(result, 0) == -1);
         imageMaterial.baseColorImage = -1; CHECK(effectMeshBaseColorImage(result, 0) == -1);
         imageMaterial.baseColorImage = 0;
-        imageMaterial.alphaMode = 1; CHECK(effectMeshBaseColorImage(result, 0) == -1);
-        imageMaterial.alphaMode = 2; CHECK(effectMeshBaseColorImage(result, 0) == -1);
+        imageMaterial.alphaMode = 1; CHECK(effectMeshBaseColorImage(result, 0) == 0);
+        imageMaterial.alphaMode = 2; CHECK(effectMeshBaseColorImage(result, 0) == 0);
+        imageMaterial.alphaMode = 3; CHECK(effectMeshBaseColorImage(result, 0) == -1);
         imageMaterial.alphaMode = 0;
         CHECK(effectMeshBaseColorImage(result, 0) == 0);
         using fuhgame::runtime::detail::effectMeshNormalImage;
@@ -124,7 +125,7 @@ int main() {
         image.rgba.pop_back();
         CHECK(effectMeshNormalImage(result, 0) == -1);
         image.rgba.push_back(8);
-        imageMaterial.alphaMode = 2;
+        imageMaterial.alphaMode = 3;
         CHECK(effectMeshNormalImage(result, 0) == -1);
         imageMaterial.alphaMode = 0;
         CHECK(effectMeshNormalImage(result, 0) == 0);
@@ -161,9 +162,29 @@ int main() {
                   value.metallic == 0.f && value.roughness == .5f);
         };
         fallback(1); fallback(2);
-        factors.alphaMode = 2; fallback(0);
-        factors.alphaMode = 1; fallback(0);
-        factors.alphaMode = 0;
+        factors.alphaMode = 3; fallback(0);
+        factors.emissive = {.25f, .5f, .125f};
+        // Cut-out: MASK with its own limit relative to the alpha factor, BLEND at one half.
+        factors.alphaMode = 1; factors.alphaCutoff = .4f; factors.baseColor.w = .8f;
+        CHECK(std::abs(effectMeshMaterialFactors(result,0,{1,1,1},1.f).alphaCutoff - .5f) < 1e-6f);
+        factors.baseColor.w = 0.f;
+        CHECK(effectMeshMaterialFactors(result,0,{1,1,1},1.f).alphaCutoff > 1.f);
+        factors.baseColor.w = 1.f;
+        factors.alphaMode = 2; CHECK(effectMeshMaterialFactors(result,0,{1,1,1},1.f).alphaCutoff == .5f);
+        factors.alphaMode = 0; CHECK(effectMeshMaterialFactors(result,0,{1,1,1},1.f).alphaCutoff == 0.f);
+        // Remaining maps: only the emission of the material glows, pairs are told apart.
+        using namespace fuhgame::runtime::detail;
+        CHECK(effectMeshEmissiveImage(result, 0) == -1 && effectMeshSurfaceImages(result, 0).empty());
+        factors.emissiveImage = 0; factors.metallicRoughnessImage = 0;
+        CHECK(effectMeshEmissiveImage(result, 0) == 0 && effectMeshEmissiveImage(result, 1) == -1);
+        CHECK(effectMeshSurfaceImages(result, 0).occlusion == -1 && effectMeshSurfaceImages(result, 0).metallicRoughness == 0);
+        CHECK(effectMeshSurfaceImages(result, 1).empty());
+        const auto mapped = effectMeshMaterialFactors(result, 0, {.5f,1.f,1.f}, 2.f);
+        CHECK(mapped.emissive.x == .25f && mapped.emissive.y == 1.f && mapped.emissive.z == .25f);
+        factors.emissiveImage = 7; CHECK(effectMeshEmissiveImage(result, 0) == -1);
+        factors.emissiveImage = factors.metallicRoughnessImage = -1;
+        const auto mean = effectImageAverage({0,51,255,0, 255,51,255,0});
+        CHECK(std::abs(mean.x - .5f) < 1e-6f && std::abs(mean.y - .2f) < 1e-6f && mean.z == 1.f);
         factors.metallic = std::numeric_limits<float>::quiet_NaN(); fallback(0);
         factors.metallic = 1.f;
         snapshot.primitiveMaterials[0] = 100; fallback(0);

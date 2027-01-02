@@ -51,6 +51,9 @@ bool blocked(const physics::CollisionWorld& collision, Vec3 a, Vec3 b) {
     physics::RayHit hit;
     return collision.raycast(a, b, hit, solid);
 }
+/// Big ones keep wider lanes and push harder: near a shared waypoint they never get as close to it as a small one.
+float bulk(float space) { return std::max(1.f, 2.f * space - 1.f); }
+
 } // namespace
 
 const char* npcModeName(NpcMode mode) noexcept {
@@ -1081,7 +1084,7 @@ bool NpcAgents::walk(Agent& agent, Vec3 goal, float stop, float seconds) {
         const float remaining = flatDistance(agent.feet, target) - (last ? stop : 0.f);
         if (remaining <= 1e-4f) { ++agent.next; if (last) break; continue; }
         // A crowd passes a corner side by side, not one after the other over the same point.
-        if (!last && remaining < 1.5f * agent.crowded && grid_.clearLine(agent.feet, agent.path[agent.next + 1])) { ++agent.next; continue; }
+        if (!last && remaining < 1.5f * agent.crowded * bulk(agent.space) && grid_.clearLine(agent.feet, agent.path[agent.next + 1])) { ++agent.next; continue; }
         const float stepLength = std::min(budget, remaining);
         const float length = flatDistance(agent.feet, target);
         const Vec3 direction{(target.x - agent.feet.x) / length, 0.f, (target.z - agent.feet.z) / length};
@@ -1289,7 +1292,7 @@ void NpcAgents::tick(const physics::CollisionWorld& collision, Vec3 player, floa
                     const Vec3 wall = grid_.facing(agent.block, agent.feet);
                     agent.yaw = std::atan2(-wall.x, -wall.z);
                 }
-                if (flatDistance(agent.feet, goal) <= (agent.routeLeg + 1 == agent.route.size() ? agent.arrive : 0.75f + 1.75f * agent.crowded)) {
+                if (flatDistance(agent.feet, goal) <= (agent.routeLeg + 1 == agent.route.size() ? agent.arrive : 0.75f + 1.75f * agent.crowded * bulk(agent.space))) {
                     agent.replan = 0;
                     agent.path.clear();
                     if (++agent.routeLeg == agent.route.size()) {

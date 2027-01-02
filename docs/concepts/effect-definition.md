@@ -42,9 +42,9 @@ gerendert; ein Trail ohne optionale Ribbon-Daten bleibt deklarativ. Mit `ribbon`
 | `loop` | Optional (Standard false), wiederholt die gesamte Zeitachse |
 | `layers` | Bis zu 64 geordnete Schichten; leere Liste zum Authoring erlaubt |
 | `id` je Schicht | Persistente eindeutige ID (ASCII-Kleinbuchstaben/Ziffern/-_.) |
-| `kind` | `particles`, `light`, `mesh`, `trail`, `decal`, `sound` |
+| `kind` | `particles`, `light`, `mesh`, `trail`, `decal`, `sound`, `shake` |
 | `start`, `end` | Halb-offenes Zeitfenster: 0 ≤ start < end ≤ duration |
-| `asset` | Manifest-ID, für Mesh, Decal und Sound verpflichtend, für Partikel und Trail optional, für Licht nicht erlaubt |
+| `asset` | Manifest-ID, für Mesh, Decal und Sound verpflichtend, für Partikel und Trail optional, für Licht und Kamera-Ruck nicht erlaubt |
 | `intensity` / `size` | Gemeinsame Parameter, Standard 1, Bereich 0–100 bzw. 0,001–1000 |
 | `color` | Linear RGBA (vier Werte 0–1), Standard Weiß |
 | `emitter` | Optionales Objekt mit Partikelparametern (nur `particles`); siehe unten |
@@ -757,6 +757,29 @@ Der Player und `PlaySession` tun das schon; `project::effectSoundAssets` nennt d
 **Herkunft und Schutzrechte:** nicht prüfpflichtig. Abspielen vorhandener Klänge zu einem Zeitfenster und Lesen bekannter Dateiformate mit den
 vorhandenen Dekodern, eigener Code, keine neue Abhängigkeit, kein neues Renderverfahren.
 
+### Kamera-Ruck (VFX-C.11)
+
+Die Kamera zuckt kurz, wenn die Schicht beginnt: bei einer Explosion, einem Hammerschlag oder einer zufallenden Tür.
+
+```json
+{"id":"boom","kind":"shake","start":0.1,"end":0.3,"intensity":0.5,"size":10}
+```
+
+| Feld | Bedeutung |
+| --- | --- |
+| `intensity` | Stärke, 0 bis 1 |
+| `size` | bis zu dieser Entfernung in Metern voll, ab der doppelten gar nicht mehr |
+
+- Im Editor: **Effekte → Schichten verwalten → + Kamera-Ruck**. Die Vorschau zeigt ihn, beim Springen auf der Zeitachse nicht.
+- Ein Ruck dauert 0,18 s, danach ist mindestens 0,36 s Ruhe. Mehrere zugleich zählen nicht zusammen, der stärkste gilt.
+- Entfernung ab der Spielfigur, in der Strategieansicht ab der Bildmitte. In Zwischenszenen und Menüs ruckt nichts.
+- Der Spieler schaltet ihn unter Lesen und Sehen mit „Kamerareaktionen“ ab. Nur das Bild bewegt sich, nie Spiel oder Steuerung.
+
+**Für Programmierer:** `runtime::EffectShake` sitzt vor den Klängen in der Kette der Effekt-Empfänger (`setNext`) und gibt an `CameraReaction`
+weiter. Der Player tut das schon.
+
+**Herkunft und Schutzrechte:** nicht prüfpflichtig. Die vorhandene Kamera-Reaktion bekommt einen weiteren Auslöser, kein neues Verfahren.
+
 ### Bewegte Spuren (VFX-C.8)
 
 Ein Band, das einem bewegten Effekt folgt: hinter Pfeil, Schwert oder Hammer. Zum Mitmachen: [Tutorial 54](../tutorials/54-bewegte-spuren.md).
@@ -807,8 +830,8 @@ pro DrawItem). Die Primitivzuordnung aus dem unveränderlichen Snapshot
 wählt opake glTF-Faktoren: Albedo = Schicht-RGB × Base-RGB; Emissive =
 Intensität × (Albedo + Schicht-RGB × importiertes Emissive), je Kanal
 auf 16 begrenzt. Metall- und Rauheitsfaktor nutzt das bestehende Material.
-Legacy, fehlende/inkonsistente Zuordnungen, nicht-endliche Faktoren und
-Mask-/Blend-Modi erhalten die alte opake Schichtdarstellung. Keine
+Legacy, fehlende/inkonsistente Zuordnungen und nicht-endliche Faktoren
+erhalten die alte opake Schichtdarstellung. Keine
 Texturbindung, Alpha-/Cull-Änderung oder zusätzliche GPU-Ressource.
 Forward und Deferred verwenden dieselben Presets, Geometrie-Budgets und
 Snapshot-Leases. Gameplay und Asset-Dateien bleiben unverändert.
@@ -828,8 +851,8 @@ dem vorhandenen Materialpfad. Je Kontext sind maximal 32 Bilder und
 pro Residency. Beim letzten aktiven Verweis wird beim nächsten
 `append` aufgeräumt. Fehler und Budgetüberschreitung lassen Faktoren
 und Geometrie unverändert. Keine zusätzlichen Shader oder Renderpässe;
-Normal-, Occlusion-, Emissiv- und Metall/Rauheit-Bilder, Alpha-Modi
-sowie Mipmaps bleiben offen. Gameplay und Asset-Dateien bleiben unverändert.
+Normalmaps, die übrigen Bilder und die Alpha-Modi folgen in den nächsten
+Abschnitten, Mipmaps gibt es nicht. Gameplay und Asset-Dateien bleiben unverändert.
 
 
 ### Opake Mesh-Normalmaps (VFX-C.6.6e)
@@ -850,5 +873,25 @@ gibt es höchstens einen Upload-Versuch, auch bei Fehler oder Budgetgrenze.
 Fehlende, unzulässige oder nicht unterstützte Karten lassen Geometrie und
 andere Materialfaktoren unverändert. Keine Änderung an Gameplay, Mesh-
 Topologie oder Asset-Dateien. Routineadapter des vorhandenen GPU-Material-
-Pfads, kein neues Renderverfahren. Occlusion-, Emissiv- und Metall/Rauheit-
-Bilder sowie weitere Alpha-Modi bleiben offen.
+Pfads, kein neues Renderverfahren.
+
+### Übrige Mesh-Karten und Ausschnitt (VFX-C.10)
+
+Ein Modell im Effekt nutzt jetzt alle Bilder seines glTF-Materials:
+
+| Bild im Modell | Wirkung | Hohe Grafikstufe | Standard und Editor |
+| --- | --- | --- | --- |
+| Verdeckung, Rauheit, Metall | matte und blanke Stellen, dunkle Fugen | je Bildpunkt | Mittelwert des Bilds |
+| Leuchten | nur diese Stellen leuchten | je Bildpunkt | Mittelwert des Bilds |
+| Alpha im Farbbild | Löcher, Blätter, gezackte Ränder | Ausschnitt | Ausschnitt |
+
+- **Leuchten:** Ohne Leuchtbild glüht wie bisher das ganze Modell mit der Intensität. Mit Leuchtbild zählen nur noch Bild ×
+  Leuchtfarbe des Modells × Schichtfarbe × Intensität. Steht die Leuchtfarbe im Modell auf Schwarz, leuchtet nichts.
+- **Ausschnitt:** Der glTF-Modus `MASK` nutzt seine eigene Grenze. `BLEND` wird bei halber Deckkraft hart ausgeschnitten, halb
+  durchsichtige Flächen gibt es bei Modellen nicht. Dafür sind Sprites, Bänder und Decals da.
+- **Grenzen:** Die Karten teilen sich das Budget der anderen Mesh-Bilder (32 Bilder, 8 MiB) und kommen zuletzt dran. Reicht es
+  nicht, gilt der Mittelwert. Verdeckung und Metall/Rauheit belegen zusammen ein Bild. In der Standardstufe werden diese Karten
+  nicht hochgeladen, sie kosten dort also keinen Grafikspeicher.
+
+Prüfbedarf: Materialkarten und Alpha-Test nach dem offenen glTF-2.0-Format sind bekannte Standardverfahren, umgesetzt mit eigenem Code
+in FuhGLCore #88 und FuhGlGraphics #253, ohne neue Abhängigkeit. Technische Einschätzung, keine rechtliche Freigabe.
