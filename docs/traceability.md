@@ -892,6 +892,15 @@ Patentrecherche oder kommerzielle Freigabe.
 - Gemessen auf ARM (Cortex-A78), 2000 Figuren, 17 Ziele: 21,6 ms je Takt mit 16 Feldern, 1,1 ms mit 64. Raspberry Pi 5 nicht gemessen.
 - Schutzrechte: nicht prüfpflichtig, nur eine andere Obergrenze eines vorhandenen Zwischenspeichers.
 
+### Große Figuren kreisen nicht mehr um einen Wegpunkt
+
+- Beschreibung: [Mengen und Schwärme](concepts/game-logic.md#mengen-und-schwärme).
+- Ursache: Die eigene Bahn im Gedränge ist bis zu 3 × `space` breit, der Umkreis eines Wegpunkts war aber für kleine Figuren bemessen. Zwei große
+  (`space` 3) konnten ihn endlos umkreisen, eine Welle endete dann nie.
+- Code: `bulk()` in `npc_agents.cpp`. Figuren mit `space` bis 1 laufen unverändert.
+- `npc_spawn_test`: drei Lagen, die ohne die Korrektur hängen. Dazu eine einmalige Suche mit 600 zufälligen Paaren: vorher 20 hängend, danach keines.
+- Schutzrechte: nicht prüfpflichtig, Fehlerkorrektur einer Entfernungsschwelle.
+
 ### Schneller Start: Detailstufen und HUD-Bilder nur einmal berechnen
 
 - Beschreibung: [Modelle aus Spielmodulen](concepts/lod.md#modelle-aus-spielmodulen), [Spielstände](tutorials/25-spielstaende.md).
