@@ -348,6 +348,45 @@ struct HudRenderer::Impl {
         if (const auto* over = hud::hudItemAt(hud, at, hoverX, hoverY, &beside); over && !over->tip.card.title.empty()) tip(over->tip, beside, width, height);
         look.opacity = solid;
     }
+    void map(const hud::HudMap& map, const HudRect& r, double seconds) {
+        panel(r, look.panel, 9.f);
+        const float in = 5.f * s, x0 = r.x + in, y0 = r.y + in, side = r.w - 2.f * in, line = std::max(1.f, 1.2f * s);
+        if (const auto found = large.find("engine.map"); found != large.end()) batch.fillRect({x0, y0, side, side}, {1.f, 1.f, 1.f, 1.f}, found->second.get(), {0.f, 0.f, 1.f, 1.f}, 5.f * s * look.corners);
+        else area(x0, y0, side, side, look.bubble, 5.f * s * look.corners);
+        const auto spot = [&](const Vec3& world) { const auto p = map.place(world); return fuhgl::math::Vec2{x0 + p.x * side, y0 + p.y * side}; };
+        const auto inside = [&](const fuhgl::math::Vec2& p) { return p.x > x0 + line && p.y > y0 + line && p.x < x0 + side - line && p.y < y0 + side - line; };
+        const Vec4 way{map.lineColour.x, map.lineColour.y, map.lineColour.z, .8f};
+        for (const auto& points : map.lines) { // dotted, always the same distance apart
+            float rest = 0.f;
+            for (std::size_t i = 1; i < points.size(); ++i) {
+                const auto a = spot(points[i - 1]), b = spot(points[i]);
+                const float far = std::hypot(b.x - a.x, b.y - a.y), step = 4.2f * s, dot = 1.9f * s;
+                for (; rest < far; rest += step) {
+                    const fuhgl::math::Vec2 p{a.x + (b.x - a.x) * rest / far, a.y + (b.y - a.y) * rest / far};
+                    if (inside(p)) area(p.x - dot * .5f, p.y - dot * .5f, dot, dot, way, dot * .5f);
+                }
+                rest -= far;
+            }
+        }
+        for (const auto& mark : map.marks) {
+            auto p = spot(mark.point);
+            const float size = std::clamp(mark.size, 1.f, 30.f) * s, half = size * .5f, edge = half + line;
+            const Vec4 colour{mark.colour.x, mark.colour.y, mark.colour.z, 1.f};
+            p = {std::clamp(p.x, x0 + edge, x0 + side - edge), std::clamp(p.y, y0 + edge, y0 + side - edge)};
+            const float round = mark.shape == hud::HudMap::Shape::Square ? 1.f * s : half;
+            if (mark.alert) { // spreads once a second, no flashing
+                const float t = float(seconds - std::floor(seconds)), more = std::min({half + t * 9.f * s, p.x - x0, p.y - y0, x0 + side - p.x, y0 + side - p.y});
+                if (more > half) batch.strokeCircle(p.x, p.y, more, faded(colour, 1.f - t), 2.f * s);
+            }
+            if (mark.shape == hud::HudMap::Shape::Arrow) { // forward is -Z, up on the map
+                const float nose = half * .8f, nx = p.x - std::sin(mark.yaw) * half * 1.1f, ny = p.y - std::cos(mark.yaw) * half * 1.1f;
+                area(nx - nose * .5f - line, ny - nose * .5f - line, nose + 2.f * line, nose + 2.f * line, look.edge, nose);
+                area(p.x - half - line, p.y - half - line, size + 2.f * line, size + 2.f * line, look.edge, half + line);
+                area(nx - nose * .5f, ny - nose * .5f, nose, nose, colour, nose * .5f);
+            } else area(p.x - half - line, p.y - half - line, size + 2.f * line, size + 2.f * line, look.edge, round + line);
+            area(p.x - half, p.y - half, size, size, colour, round);
+        }
+    }
     void card(const HudButton& button, HudRect r, bool hover, const Vec3& accent) {
         if (hover && button.enabled) r.y -= 2.f * s;
         panel(r, buttonFill(button, hover, accent), 7.f);
@@ -384,6 +423,15 @@ HudRenderer::HudRenderer() : impl_(std::make_unique<Impl>()) {}
 HudRenderer::~HudRenderer() = default;
 
 void HudRenderer::setFigure(std::function<void(const hud::HudRect&, int, double)> draw) { impl_->figure = std::move(draw); }
+void HudRenderer::setMapGround(const hud::HudPicture& ground) {
+    if (ground.size <= 0 || ground.height != ground.size || ground.rgba.size() != std::size_t(ground.size) * std::size_t(ground.size) * 4) { impl_->large.erase("engine.map"); return; }
+    auto texture = std::make_unique<fuhgl::Texture>(fuhgl::Texture::Target::Tex2D);
+    texture->bind();
+    texture->setImage2D(0, fuhgl::gl::GL_RGBA8, ground.size, ground.size, fuhgl::gl::GL_RGBA, fuhgl::gl::GL_UNSIGNED_BYTE, ground.rgba.data());
+    for (const auto filter : {fuhgl::gl::GL_TEXTURE_MIN_FILTER, fuhgl::gl::GL_TEXTURE_MAG_FILTER}) texture->setParameteri(filter, fuhgl::gl::GL_LINEAR);
+    for (const auto wrap : {fuhgl::gl::GL_TEXTURE_WRAP_S, fuhgl::gl::GL_TEXTURE_WRAP_T}) texture->setParameteri(wrap, fuhgl::gl::GL_CLAMP_TO_EDGE);
+    impl_->large["engine.map"] = std::move(texture);
+}
 const hud::HudFont& HudRenderer::font() const { return impl_->font; }
 
 bool HudRenderer::create(const std::vector<hud::HudPicture>& wantedPictures, hud::HudFont wanted) {
@@ -543,6 +591,7 @@ void HudRenderer::draw(const hud::GameHud& hud, const HudContent& rules, int wid
             im.centred(info.barText, x + room * .5f, r.y + r.h - 21.f * s, 9.5f * s, im.look.light, 1.f * s);
         }
     }
+    if (hud.map) im.map(*hud.map, at.map, seconds);
     if (!hud.details.empty()) {
         im.panel(at.details, im.look.panel, 7.f);
         for (std::size_t i = 0; i < std::min<std::size_t>(hud.details.size(), 8); ++i)
