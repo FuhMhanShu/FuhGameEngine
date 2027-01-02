@@ -15,7 +15,7 @@ using namespace detail;
 
 constexpr EffectLayerKind layerKinds[] = {
     EffectLayerKind::Particles, EffectLayerKind::Light, EffectLayerKind::Mesh,
-    EffectLayerKind::Trail, EffectLayerKind::Decal, EffectLayerKind::Sound
+    EffectLayerKind::Trail, EffectLayerKind::Decal, EffectLayerKind::Sound, EffectLayerKind::Shake
 };
 
 bool inRange(double value, double minimum, double maximum) noexcept {
@@ -540,6 +540,7 @@ const char* effectLayerKindName(EffectLayerKind kind) noexcept {
         case EffectLayerKind::Trail: return "trail";
         case EffectLayerKind::Decal: return "decal";
         case EffectLayerKind::Sound: return "sound";
+        case EffectLayerKind::Shake: return "shake";
     }
     return "";
 }
@@ -613,6 +614,10 @@ bool validateEffectDefinition(const EffectDefinition& effect, std::string& error
         if (required && layer.assetId.empty()) return fail(error, context + ": asset ID required for this kind");
         if (layer.kind == EffectLayerKind::Light && !layer.assetId.empty())
             return fail(error, context + ": light has no asset reference");
+        if (layer.kind == EffectLayerKind::Shake && !layer.assetId.empty())
+            return fail(error, context + ": shake has no asset reference");
+        if (layer.kind == EffectLayerKind::Shake && layer.intensity > 1.0)
+            return fail(error, context + ": intensity of a shake must be 0..1");
         if (layer.emitter) {
             if (layer.kind != EffectLayerKind::Particles)
                 return fail(error, context + ": emitter is only valid for particle layers");

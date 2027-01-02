@@ -1,6 +1,7 @@
 #include <fuhgame/runtime/effect_mesh_draws.hpp>
 #include <fuhgl/gl/loader.hpp>
 #include "effect_texture_upload.hpp"
+#include <fuhglgraphics/io/gltf.hpp>
 #include <fuhglgraphics/scene/scene.hpp>
 
 #include <algorithm>
@@ -30,10 +31,10 @@ bool validUploadBudget(const project::ImportedEffectMesh& mesh) {
     }
     return mesh.geometryBytes == EffectMeshDraws::maxGeometryBytes - remaining;
 }
-// Only opaque material factors are supported by this adapter. Snapshot
+// Snapshot
 // callers can bypass the catalog, so reject inconsistent mappings and
 // non-finite/out-of-range factors rather than forwarding them to a shader.
-const fuhglgraphics::assets::PackedMaterial* opaqueMaterial(
+const fuhglgraphics::assets::PackedMaterial* usableMaterial(
     const project::ImportedEffectMesh& mesh, std::size_t primitiveIndex) {
     if (primitiveIndex >= mesh.primitives.size() || !mesh.materials ||
         mesh.materials->primitiveMaterials.size() != mesh.primitives.size())
@@ -43,7 +44,7 @@ const fuhglgraphics::assets::PackedMaterial* opaqueMaterial(
     if (index < 0 || std::size_t(index) >= snapshot.materials.size()) return nullptr;
     const auto& material = snapshot.materials[std::size_t(index)];
     const auto unit = [](float value) { return std::isfinite(value) && value >= 0.f && value <= 1.f; };
-    if (material.alphaMode != 0 ||
+    if (material.alphaMode < 0 || material.alphaMode > 2 || !unit(material.alphaCutoff) ||
         !unit(material.baseColor.x) || !unit(material.baseColor.y) ||
         !unit(material.baseColor.z) || !unit(material.emissive.x) ||
         !unit(material.emissive.y) || !unit(material.emissive.z) ||
@@ -87,7 +88,7 @@ detail::EffectMeshMaterialFactors detail::effectMeshMaterialFactors(
     math::Vec3 tint, float intensity) {
     // Layer input is already validated and intensity capped by the pool adapter.
     EffectMeshMaterialFactors factors{tint, tint * intensity};
-    const auto* imported = opaqueMaterial(mesh, primitiveIndex);
+    const auto* imported = usableMaterial(mesh, primitiveIndex);
     if (!imported) return factors; // exact legacy/default material, including PBR defaults
     factors.albedo = {tint.x * imported->baseColor.x,
                       tint.y * imported->baseColor.y,
@@ -100,6 +101,16 @@ detail::EffectMeshMaterialFactors detail::effectMeshMaterialFactors(
     factors.emissive = {glow(factors.albedo.x, tint.x, imported->emissive.x),
                         glow(factors.albedo.y, tint.y, imported->emissive.y),
                         glow(factors.albedo.z, tint.z, imported->emissive.z)};
+    if (effectMeshEmissiveImage(mesh, primitiveIndex) >= 0) {
+        // The image says where the mesh glows: no glow of the whole surface then.
+        const auto own = [&](float channelTint, float emission) { return std::min(16.f, channelTint * emission * intensity); };
+        factors.emissive = {own(tint.x, imported->emissive.x), own(tint.y, imported->emissive.y), own(tint.z, imported->emissive.z)};
+    }
+    if (imported->alphaMode == 1) {
+        // glTF compares factor times texture; the preset compares the texture alone.
+        const float alpha = imported->baseColor.w;
+        factors.alphaCutoff = std::isfinite(alpha) && alpha > 0.f ? std::min(imported->alphaCutoff / alpha, 2.f) : 2.f;
+    } else if (imported->alphaMode == 2) factors.alphaCutoff = .5f;
     factors.metallic = imported->metallic;
     factors.roughness = imported->roughness;
     return factors;
@@ -145,12 +156,12 @@ int validatedImage(const project::ImportedEffectMesh& mesh, int imageIndex) {
 } // namespace
 
 int detail::effectMeshBaseColorImage(const project::ImportedEffectMesh& mesh, std::size_t primitiveIndex) {
-    const auto* material = opaqueMaterial(mesh, primitiveIndex);
+    const auto* material = usableMaterial(mesh, primitiveIndex);
     return material ? validatedImage(mesh, material->baseColorImage) : -1;
 }
 
 int detail::effectMeshNormalImage(const project::ImportedEffectMesh& mesh, std::size_t primitiveIndex) {
-    const auto* material = opaqueMaterial(mesh, primitiveIndex);
+    const auto* material = usableMaterial(mesh, primitiveIndex);
     // Material::normalMap has no strength uniform. Do not silently treat
     // disabled, scaled or non-finite glTF normal maps as unit strength.
     if (!material || material->normalScale != 1.f) return -1;
@@ -158,10 +169,34 @@ int detail::effectMeshNormalImage(const project::ImportedEffectMesh& mesh, std::
     return image >= 0 && validNormalCoordinates(mesh.primitives[primitiveIndex]) ? image : -1;
 }
 
+int detail::effectMeshEmissiveImage(const project::ImportedEffectMesh& mesh, std::size_t primitiveIndex) {
+    const auto* material = usableMaterial(mesh, primitiveIndex);
+    return material ? validatedImage(mesh, material->emissiveImage) : -1;
+}
+
+detail::EffectMeshSurfaceImages detail::effectMeshSurfaceImages(const project::ImportedEffectMesh& mesh,
+                                                                std::size_t primitiveIndex) {
+    const auto* material = usableMaterial(mesh, primitiveIndex);
+    if (!material) return {};
+    return {validatedImage(mesh, material->occlusionImage), validatedImage(mesh, material->metallicRoughnessImage)};
+}
+
+math::Vec3 detail::effectImageAverage(const std::vector<unsigned char>& rgba) {
+    double sum[3] = {};
+    const std::size_t pixels = rgba.size() / 4;
+    for (std::size_t i = 0; i < pixels; ++i)
+        for (std::size_t c = 0; c < 3; ++c) sum[c] += rgba[i * 4 + c];
+    if (!pixels) return {1.f, 1.f, 1.f};
+    const double scale = 1.0 / (255.0 * double(pixels));
+    return {float(sum[0] * scale), float(sum[1] * scale), float(sum[2] * scale)};
+}
+
 std::size_t EffectMeshDraws::materialTextureCount() const noexcept {
     std::size_t count = 0;
-    for (const auto& resource : resources_)
+    for (const auto& resource : resources_) {
         for (const auto& texture : resource.materialTextures) if (texture) ++count;
+        for (const auto& surface : resource.surfaces) if (surface.texture) ++count;
+    }
     return count;
 }
 
@@ -189,7 +224,24 @@ void EffectMeshDraws::clear() noexcept {
     resources_.clear();
 }
 
+namespace {
+fuhglgraphics::assets::PackedImage surfaceImage(const project::ImportedEffectMesh& mesh, const detail::EffectMeshSurfaceImages& from) {
+    const auto view = [&](int index) -> fuhglgraphics::io::PixelView {
+        if (index < 0) return {};
+        const auto& image = mesh.materials->images[std::size_t(index)];
+        return {image.width, image.height, image.rgba.data()};
+    };
+    fuhglgraphics::assets::PackedImage result;
+    result.rgba = fuhglgraphics::io::surfaceMapPixels(view(from.occlusion), view(from.metallicRoughness), result.width, result.height);
+    return result;
+}
+} // namespace
+
 std::size_t EffectMeshDraws::append(const EffectPool* pool, std::vector<render::DrawItem>& draws) {
+    return append(pool, draws, false);
+}
+
+std::size_t EffectMeshDraws::append(const EffectPool* pool, std::vector<render::DrawItem>& draws, bool maps) {
     materials_.clear();
     if (!pool || !gl::isInitialized()) { clear(); return 0; }
 
@@ -239,7 +291,7 @@ std::size_t EffectMeshDraws::append(const EffectPool* pool, std::vector<render::
                 candidate.meshes.push_back(std::move(mesh));
             }
             if (!ok) candidate.meshes.clear();
-            // Only upload images used by supported opaque primitives. One
+            // Only upload images used by valid materials. One
             // attempt per image in this asset's residency, including failures.
             // Keep geometry and material factors usable if the budget is full.
             if (ok && geometry.materials &&
@@ -270,11 +322,46 @@ std::size_t EffectMeshDraws::append(const EffectPool* pool, std::vector<render::
                     candidate.normalImages.push_back(normalImage);
                     acquireImage(normalImage);
                 }
+                // Mean values of the remaining maps, once per residency.
+                candidate.averages.resize(candidate.materialTextures.size(), {1.f, 1.f, 1.f});
+                std::vector<bool> averaged(candidate.averages.size(), false);
+                for (std::size_t index = 0; index < candidate.meshes.size(); ++index) {
+                    const int emissive = detail::effectMeshEmissiveImage(geometry, index);
+                    if (emissive >= 0 && !averaged[std::size_t(emissive)]) {
+                        averaged[std::size_t(emissive)] = true;
+                        candidate.averages[std::size_t(emissive)] =
+                            detail::effectImageAverage(geometry.materials->images[std::size_t(emissive)].rgba);
+                    }
+                    const auto images = detail::effectMeshSurfaceImages(geometry, index);
+                    if (images.empty() || std::any_of(candidate.surfaces.begin(), candidate.surfaces.end(),
+                                                      [&](const auto& known) { return known.images == images; })) continue;
+                    candidate.surfaces.push_back({images, detail::effectImageAverage(surfaceImage(geometry, images).rgba), nullptr});
+                }
             }
             resources_.push_back(std::move(candidate));
             found = std::prev(resources_.end());
         }
         if (found->meshes.empty()) continue;
+        if (maps && !found->mapsTried) {
+            // Only the deferred pass reads these; they come last in the shared budget.
+            found->mapsTried = true;
+            const auto upload = [&](const fuhglgraphics::assets::PackedImage& image) -> std::unique_ptr<Texture> {
+                if (materialTextureCount() >= maxMaterialTextures ||
+                    image.rgba.size() > maxMaterialTextureBytes - materialTextureBytes()) return {};
+                auto texture = uploadMaterialImage(image);
+                if (texture) found->textureBytes += image.rgba.size();
+                return texture;
+            };
+            for (auto& surface : found->surfaces) surface.texture = upload(surfaceImage(geometry, surface.images));
+            std::vector<bool> tried(found->materialTextures.size(), false);
+            for (std::size_t index = 0; index < found->meshes.size(); ++index) {
+                const int emissive = detail::effectMeshEmissiveImage(geometry, index);
+                if (emissive < 0 || std::size_t(emissive) >= tried.size() || tried[std::size_t(emissive)]) continue;
+                tried[std::size_t(emissive)] = true;
+                auto& slot = found->materialTextures[std::size_t(emissive)];
+                if (!slot) slot = upload(geometry.materials->images[std::size_t(emissive)]);
+            }
+        }
         const auto model = math::translate(request.position) *
             math::scale({request.size, request.size, request.size});
         for (std::size_t index = 0; index < found->meshes.size(); ++index) {
@@ -285,6 +372,7 @@ std::size_t EffectMeshDraws::append(const EffectPool* pool, std::vector<render::
             material.emissive = factors.emissive;
             material.metallic = factors.metallic;
             material.roughness = factors.roughness;
+            material.alphaCutoff = factors.alphaCutoff;
             const auto imageTexture = [&](int imageIndex) -> const Texture* {
                 if (imageIndex < 0 || std::size_t(imageIndex) >= found->materialTextures.size()) return nullptr;
                 return found->materialTextures[std::size_t(imageIndex)].get();
@@ -292,6 +380,24 @@ std::size_t EffectMeshDraws::append(const EffectPool* pool, std::vector<render::
             material.albedoTexture = imageTexture(detail::effectMeshBaseColorImage(geometry, index));
             if (index < found->normalImages.size())
                 material.normalMap = imageTexture(found->normalImages[index]);
+            const auto images = detail::effectMeshSurfaceImages(geometry, index);
+            for (const auto& surface : found->surfaces) {
+                if (images.empty() || !(surface.images == images)) continue;
+                if (maps && surface.texture) material.surfaceMap = surface.texture.get();
+                else {
+                    material.ao = surface.average.x;
+                    material.roughness *= surface.average.y;
+                    material.metallic *= surface.average.z;
+                }
+            }
+            if (const int emissive = detail::effectMeshEmissiveImage(geometry, index);
+                emissive >= 0 && std::size_t(emissive) < found->averages.size()) {
+                if (maps) material.emissiveMap = imageTexture(emissive);
+                if (!material.emissiveMap) {
+                    const auto& mean = found->averages[std::size_t(emissive)];
+                    material.emissive = {material.emissive.x * mean.x, material.emissive.y * mean.y, material.emissive.z * mean.z};
+                }
+            }
             draws.push_back({&found->meshes[index], &material, model});
             ++count;
         }
@@ -301,7 +407,7 @@ std::size_t EffectMeshDraws::append(const EffectPool* pool, std::vector<render::
 
 std::size_t EffectMeshDraws::append(const EffectPool* pool, fuhglgraphics::scene::FrameData& frame) {
     const auto sceneCount = frame.view.items.size();
-    const auto appended = append(pool, frame.view.items);
+    const auto appended = append(pool, frame.view.items, true);
     if (!appended) return 0; // preserve the unmodified scene on a disabled or empty effect frame
     const auto total = frame.view.items.size();
 

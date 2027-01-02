@@ -46,7 +46,7 @@ assert {"effect_open", "effect_inspect", "effect_replace", "effect_patch_layer",
         "effect_add_layer", "effect_remove_layer", "effect_move_layer",
         "effect_preview_start", "effect_preview_stop", "effect_preview_pause", "effect_preview_step", "effect_preview_state", "effect_preview_seek"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
 add_layer_tool = next(tool for tool in replies[1]["result"]["tools"] if tool["name"] == "effect_add_layer")
-assert set(add_layer_tool["inputSchema"]["properties"]["kind"]["enum"]) == {"particles", "light", "trail", "decal", "mesh", "sound"}
+assert set(add_layer_tool["inputSchema"]["properties"]["kind"]["enum"]) == {"particles", "light", "trail", "shake", "decal", "mesh", "sound"}
 assert "asset" in add_layer_tool["inputSchema"]["properties"]
 assert {"game_effect_start", "game_effect_move", "game_effect_stop"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
 assert not replies[2]["result"]["isError"]
@@ -272,7 +272,12 @@ assert (forge / "assets/effects/neuer-blip.wav").read_bytes() == blip.read_bytes
 capture("vfx-asset-page", ['effect_open {"asset":"sparks"}', "effect_preview_start", 'effect_preview_seek {"seconds":0.12}'],
         ["--click", "Effekte", "--effect-layer", "sparks", "--click", "Asset wählen", "--click", "Neu laden"],
         expect="OK effect_preview_start", folder=forge, size=(1400, 1000))
-print("Effect files: drop, sound layer, save and reload passed")
+capture("vfx-shake-layer", ['effect_open {"asset":"sparks"}'], ["--click", "Effekte", "--click", "Schichten verwalten",
+        "--effect-layer-id", "jolt", "--click", "+ Kamera-Ruck", "--effect-layer", "jolt", "--click", "Zurück zu Effekten", "--click", "Effekt speichern"],
+        expect=("OK effect_add_layer", "OK effect_save"), folder=forge, size=(1400, 1000))
+jolt = json.loads((forge / "effects/sparks.vfx.json").read_text(encoding="utf-8"))["layers"][-1]
+assert jolt["id"] == "jolt" and jolt["kind"] == "shake" and jolt["intensity"] == 0.5 and jolt["size"] == 10
+print("Effect files: drop, sound layer, camera shake, save and reload passed")
 
 # QE-12: all quests of a game together, a quest from a template and a global rule.
 overview = destination / "quest-overview"
