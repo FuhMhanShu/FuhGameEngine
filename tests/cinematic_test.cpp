@@ -212,6 +212,23 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 1000 && (i == 0 || host.playing()); ++i) for (const auto& sound : host.step(registry, 1.0 / 60.0).sounds) sounds += sound.name == "bell" && sound.place == "gate";
         const auto finished = take<CinematicEnded>(registry);
         check(sounds == 1 && finished.size() == 1 && finished[0].outcome == CinematicOutcome::Finished, "plays to the end");
+        { // test runs skip every scene at once, without losing what the game needs
+            CinematicHost hasty;
+            hasty.skipAll(true);
+            hasty.add("bell", again);
+            auto fixed = again;
+            fixed.skippable = false;
+            hasty.add("fixed", fixed);
+            hasty.play("bell");
+            const auto only = hasty.step(registry, 0.1);
+            const auto heard = take<CinematicEvent>(registry);
+            const auto over = take<CinematicEnded>(registry);
+            check(only.ended && only.sounds.empty() && !only.music && !hasty.playing() && heard.size() == 1 && heard[0].event == "king" && heard[0].skipped && over.size() == 1 && over[0].outcome == CinematicOutcome::Skipped, "skipped in its first step");
+            hasty.play("fixed");
+            hasty.step(registry, 0.1);
+            check(hasty.playing(), "a scene that must be seen stays");
+            take<CinematicEvent>(registry);
+        }
         for (int i = 0; i < 12; ++i) host.play("bell");
         host.step(registry, 0.1);
         check(take<CinematicEnded>(registry).size() == 12 - CinematicHost::mostWaiting, "the line is bounded");

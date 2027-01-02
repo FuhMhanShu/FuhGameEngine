@@ -866,6 +866,12 @@ Patentrecherche oder kommerzielle Freigabe.
 - Offen: die Reste in der Tabelle des Konzepts, Pi 5, echte Grafikkarte, Controller.
 - Schutzrechte: nicht prüfpflichtig. Figuren entlang von Schlüsselpunkten zu bewegen und fertige Bilder der Modelle zu zeigen sind Grundverfahren; eigener Code, `smith.gltf` und `sparks.vfx.json` stammen aus `examples/forge`.
 
+### CIN-04 und 12 – Szenen ohne Spielhilfen, Tests ohne Szenen
+
+- Code: Der Player blendet die Wegpfeile (`runtime::RoutePreview`) aus, solange eine Szene ihre Kamera zeigt. `CinematicHost::skipAll`, Player-Option `--skip-scenes`.
+- `cinematic_test`: überspringbare Szene endet im ersten Schritt mit ihren nötigen Ereignissen, eine feste Szene läuft weiter. Die Wegpfeile prüft ein Bild aus dem Player.
+- Schutzrechte: nicht prüfpflichtig, Anzeige und Testoption ohne neues Verfahren.
+
 ### Große Mengen von Figuren, Schritt 1: Bewegung
 
 - Beschreibung: [Obergrenze und Messwerte](concepts/game-logic.md#obergrenze-und-messwerte).

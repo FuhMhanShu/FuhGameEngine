@@ -71,6 +71,8 @@ registry.each<runtime::CinematicEnded>(/* genau einmal je Szene, danach löschen
 `CinematicEvent` meldet Ereignisse, `StopCinematic` bricht ab. Hält die Szene die Welt an, kommen Ereignisse erst nach ihrem Ende an. Soll währenddessen
 etwas geschehen, nimm `holdWorld: false`; Tasten und Klicks erreichen das Spiel dann trotzdem nicht.
 
+Solange eine Szene ihre eigene Kamera zeigt, blendet der Player die Wegpfeile (`runtime::RoutePreview`) am Boden aus.
+
 Wer **Kamerareaktionen** unter „Lesen und Sehen“ ausschaltet, sieht ruhige Standbilder statt Fahrten.
 
 ### Befehle im Editor
@@ -83,7 +85,8 @@ Wer **Kamerareaktionen** unter „Lesen und Sehen“ ausschaltet, sieht ruhige S
 fuhgame_player examples/cutscene_demo --once --ticks 1 --pick scene:opening:420 --screenshot bild.ppm
 ```
 
-`scene:ID:TICKS` zeigt die Szene nach so vielen Sechzigstelsekunden, `scene:skip` überspringt.
+`scene:ID:TICKS` zeigt die Szene nach so vielen Sechzigstelsekunden, `scene:skip` überspringt. Mit `--skip-scenes` endet jede überspringbare Szene sofort,
+ihre nötigen Ereignisse kommen trotzdem. Das ist für automatische Tests gedacht, die das Spiel prüfen und nicht den Film.
 
 **Revisionsbasis:** FuhGameEngine [6653298](https://github.com/FuhMhanShu/FuhGameEngine/commit/6653298fbf135ebfe34d334c84a1b7e95529b248),
 Referenzspiel FuhTowerDefense / Call of the Vogt
