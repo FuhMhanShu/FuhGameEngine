@@ -78,6 +78,46 @@ int main(int argc, char** argv) {
         check(layoutGameHud(aiming, font, 960, 540).reticle.w == 0.f, "empty reticle name");
     }
 
+    // The optional model viewport is independent of the reticle and clicks.
+    // Test unusual aspect ratios, malformed parameters and modal suppression.
+    {
+        GameHud equipment;
+        check(layoutGameHud(equipment, font, 960, 540).viewModel.w == 0.f, "view model is opt-in");
+        equipment.viewModel = HudViewModel{"demo-model", 1, .2f, 1.f, .4f, 1.25f};
+        equipment.reticle = HudReticle{"sight", 28.f};
+        for (const auto& [width, height] : {std::pair{960, 540}, {2560, 1080}, {400, 800}, {641, 481}}) {
+            const auto layout = layoutGameHud(equipment, font, width, height);
+            const auto& p = layout.viewModel;
+            check(p.w > 0.f && p.h > 0.f && p.x >= width * .52f - .01f && p.y >= height * .55f - .01f &&
+                  std::abs(p.x + p.w - width) < .01f && std::abs(p.y + p.h - height) < .01f &&
+                  std::abs(p.w / p.h - 1.25f) < .001f, "view model stays in lower right and retains aspect");
+            check(!hudCovers(equipment, layout, p.x + p.w * .5f, p.y + p.h * .5f) &&
+                  !hudButtonAt(equipment, layout, p.x + p.w * .5f, p.y + p.h * .5f), "view model is non-interactive");
+            check(layout.reticle.w > 0.f, "view model and reticle coexist");
+        }
+        auto modal = equipment;
+        modal.board.emplace();
+        check(layoutGameHud(modal, font, 960, 540).viewModel.w == 0.f, "view model hidden by board");
+        modal.board.reset();
+        modal.inventory.emplace();
+        check(layoutGameHud(modal, font, 960, 540).viewModel.w == 0.f, "view model hidden by inventory");
+        modal.inventory.reset();
+        modal.dialog.emplace();
+        check(layoutGameHud(modal, font, 960, 540).viewModel.w == 0.f, "view model hidden by dialog");
+        auto invalid = equipment;
+        invalid.viewModel->tall = 0.f;
+        check(layoutGameHud(invalid, font, 960, 540).viewModel.w == 0.f, "view model rejects zero model height");
+        invalid = equipment;
+        invalid.viewModel->aspect = std::numeric_limits<float>::quiet_NaN();
+        check(layoutGameHud(invalid, font, 960, 540).viewModel.w == 0.f, "view model rejects invalid aspect");
+        invalid = equipment;
+        invalid.viewModel->turn = std::numeric_limits<float>::infinity();
+        check(layoutGameHud(invalid, font, 960, 540).viewModel.w == 0.f, "view model rejects invalid turn");
+        invalid = equipment;
+        invalid.viewModel->model.clear();
+        check(layoutGameHud(invalid, font, 960, 540).viewModel.w == 0.f, "view model rejects empty name");
+    }
+
     GameHud hud;
     hud.stocks = {{"game.wood", 0, {{0, "one"}, {10, "few"}, {30, "pile"}}, ""}, {"", 4, {{0, "gold"}}, "/5"}};
     hud.clock = HudClock{"sun", "Tag 1", "7 Uhr", 0.5f};

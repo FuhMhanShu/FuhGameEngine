@@ -1,5 +1,5 @@
 {
-  "formatVersion": 1,
+  "formatVersion": 2,
   "projectId": "native-workshop",
   "name": "Modulwerkstatt",
   "engineVersion": "0.1.0",
@@ -20,5 +20,8 @@
       "id": "lantern",
       "path": "prefabs/lantern.json"
     }
+  ],
+  "levels": [
+    "levels/equipment-view.json"
   ]
 }

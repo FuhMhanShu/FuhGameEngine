@@ -2,6 +2,8 @@
 // The same module runs in the standalone player and the editor's play mode.
 #include <fuhgame/host/desktop.hpp>
 #include <fuhgame/runtime/spawn.hpp>
+#include <fuhgame/project/model_mesh.hpp>
+#include <fuhgl/render/solid.hpp>
 
 #include <iostream>
 #include <string>
@@ -18,6 +20,19 @@ project::NativeModule counterModule() {
     initial.number = 5;
     project::NativeModule module;
     module.id = "native.example-counter";
+    // Neutral original test blocks from the existing shape API, with two
+    // distinguishable frames to exercise model selection in the Ego overlay.
+    module.models = [] {
+        project::ModelMesh model;
+        model.name = "example-hud-object";
+        for (const fuhgl::math::Vec3 colour : {fuhgl::math::Vec3{.1f, 1.f, .1f}, {1.f, .02f, .85f}}) {
+            auto mesh = fuhgl::render::shapes::boxData({.28f, .23f, .16f}, colour);
+            for (std::size_t i = 1; i < mesh.vertices.size(); i += mesh.kFloatsPerVertex)
+                mesh.vertices[i] += .35f;
+            model.frames.push_back(std::move(mesh));
+        }
+        return std::vector<project::ModelMesh>{std::move(model)};
+    };
     module.components.push_back({{"example.counter", 1, {
         {"initial", project::FieldKind::Integer, initial, 0.0, 100.0}}},
         [](entity::Registry& registry, entity::Entity handle,
@@ -56,6 +71,7 @@ project::NativeModule counterModule() {
         hud.accent = {0.36f, 0.62f, 0.90f};
         // Example of a non-interactive centre marker, authored by the module.
         hud.reticle = hud::HudReticle{"centre-marker", 32.f};
+        hud.viewModel = hud::HudViewModel{"example-hud-object", 1, .25f, 1.f, .4f, 1.25f};
         return hud;
     };
     module.hudPictures = [] {
