@@ -74,6 +74,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 - [Direkte Objektbearbeitung](concepts/editor-gizmos.md) – Auswahl, Griffe, Raster, Undo und Screenshots
 - [3D-Physik-Ausbau](concepts/physics-engine.md) – Architektur, Bedienung und Abnahmestufen
 - [CSG-Meshes](concepts/csg-meshes.md) – komplexe NPCs und andere Formen aus einfachen Körpern (FuhGLCore)
+- [Basis-Mensch](concepts/basis-mensch.md) – ein Mesh und ein Skelett für alle Menschen, fünf Detailstufen
 - [Meshes eines Spiels](concepts/meshes.md) – Modelle aus Spielmodulen ansehen und ändern, GLB-Dateien importieren
 - [LOD](concepts/lod.md) – Detailstufen für Meshes und Landschaften
 - [Anleitung für KI-Helfer](../AGENTS.md) – gilt für alle KI-Modelle

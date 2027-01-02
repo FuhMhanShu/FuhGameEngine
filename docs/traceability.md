@@ -1,4 +1,7 @@
 # Anforderungen und Nachweise
+### Menschen-System, Phase 1: Basis-Mensch
+
+`human_base` prüft `assets/human/base_human.glb`: 71 Knochen, fünf Detailstufen mit gemeinsamen Punkten und Budget, vier Gewichte je Punkt, UVs, Maße. Laden, Skinning und Darstellung sind in FuhGlGraphics geprüft (`test_human_base`, `gl_smoke_skinned_forward`). Offen: Anbindung an Player und Editor, MCP-Befehle, Messung auf echter Hardware. [Konzept](concepts/basis-mensch.md).
 ### FPS-02C: Primäraktion
 
 `player_mouse_look` prüft die Freigabe der opt-in Primäraktion; Desktop- und expliziter Skriptpfad. Spiel-Smoke und reale Hardwareprüfung separat. [Konzept](concepts/relative-mouse-look.md).
