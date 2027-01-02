@@ -134,6 +134,19 @@
         ]
       },
       {
+        "id": "after",
+        "when": {
+          "event": "cinematic_end",
+          "source": "opening"
+        },
+        "then": [
+          {
+            "do": "message",
+            "text": "E an der Truhe: zweite Szene"
+          }
+        ]
+      },
+      {
         "id": "chest",
         "when": {
           "event": "zone_use",
@@ -144,19 +157,23 @@
           {
             "do": "cinematic",
             "target": "chest"
+          },
+          {
+            "do": "cinematic",
+            "target": "story"
           }
         ]
       },
       {
-        "id": "after",
+        "id": "leave",
         "when": {
-          "event": "cinematic_end",
-          "source": "opening"
+          "event": "cinematic_event",
+          "source": "leave"
         },
         "then": [
           {
-            "do": "message",
-            "text": "E an der Truhe: zweite Szene"
+            "do": "cinematic",
+            "target": "journey"
           }
         ]
       }

@@ -332,6 +332,12 @@ GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, 
     out.scale = std::max(0.5f, std::min(float(width) / 1100.f, float(height) / 620.f) * std::clamp(hud.style.size, 0.5f, hud.board ? 1.15f : 2.f)); // a board fills the window already: larger still, and its marks would cover each other
     const float s = out.scale, wide = float(width) / s, high = float(height) / s;
     const auto put = [&](float x, float y, float w, float h) { return HudRect{x * s, y * s, w * s, h * s}; };
+    // Overlay pixels use the same HUD scale but never participate in hit testing.
+    if (hud.reticle && !hud.reticle->picture.empty() && std::isfinite(hud.reticle->size) &&
+        hud.reticle->size > 0.f && !hud.board && !hud.inventory && !hud.dialog && width > 0 && height > 0) {
+        const float side = std::min({std::clamp(hud.reticle->size, 8.f, 128.f) * s, float(width), float(height)});
+        out.reticle = {(float(width) - side) * .5f, (float(height) - side) * .5f, side, side};
+    }
     const auto chip = [&](const HudStock& stock) { return 34.f + font.textWidth(numberText(stock.amount) + stock.suffix, 15.f) + 9.f; };
     float x = margin;
     for (const auto& stock : hud.stocks) { out.stocks.push_back(put(x, margin, chip(stock), chipHeight)); x += chip(stock) + gap; }

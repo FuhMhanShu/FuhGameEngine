@@ -111,7 +111,7 @@ private:
         BusSettings settings;
         BusEffects effects;
         // Ducking envelope state:
-        float duckLevel = 0.0f; // 0 = no duck, 1 = full duck
+        float duckLevel = 0.0f; // how much is taken away now, 0..1
         // Lowpass state (per channel, max 8):
         float lpState[8] = {};
         // Hall delay line (per channel, ring buffer):

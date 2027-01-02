@@ -23,6 +23,8 @@ jobs:
         run: |
           python3 tools/test_layering.py
           python3 tools/check_layering.py
+          python3 tools/test_dependency_pins.py
+          python3 tools/check_dependency_pins.py
       - name: Install Mesa for surfaceless rendering
         if: matrix.os == 'ubuntu-latest'
         run: |
@@ -84,6 +86,8 @@ jobs:
           grep -q "Scene opening at 5017 ms" build/scene.log && grep -q "Cinematic over: opening" build/scene.log
           timeout 60 ./build/fuhgame_player examples/cutscene_demo --once --skip-scenes --pick scene::1 | tee build/scene.log
           grep -q "Scene none" build/scene.log && grep -q "Cinematic over: opening" build/scene.log
+          FUHGAME_SAVE_DIR=build/scene-save timeout 120 ./build/fuhgame_player examples/cutscene_demo --once --pick "scene:skip:1,scene:skip:1,scene:story:300,save,load,scene::500,scene:choose2:330,wait:5,scene::200,scene::200" | tee build/story.log
+          grep -q "Cinematic goes on: story at 5016 ms" build/story.log && grep -q "Scene choice made" build/story.log && grep -q "Cinematic leads to level evening at gate" build/story.log
           timeout 60 ./build/fuhgame_player examples/forge --ticks 200 | tee build/forge.log
           grep -q "Animation marks: 6 effects" build/forge.log # swing and sparks, one blow in 1.2 seconds
           timeout 180 python3 tools/vfx_stress.py ./build/fuhgame_player --frames 10 # every amount of effects starts and ends
@@ -101,6 +105,7 @@ jobs:
           mkdir -p build/editor-screenshots
           timeout 60 ./build/fuhgame_native_demo examples/native_modules_demo --screenshot build/editor-screenshots/native-linked-player.ppm | tee build/native-player.log
           grep -Fx 'Native HUD: Modul-Zaehler: 65' build/native-player.log
+          python3 tests/check_hud_reticle.py build/editor-screenshots/native-linked-player.ppm
           timeout 60 ./build/fuhgame_native_demo examples/native_modules_demo --pick hud:pause,wait:30 | tee build/native-hud.log
           grep -q '^HUD button pause: pressed' build/native-hud.log
           timeout 60 ./build/fuhgame_native_demo --editor examples/native_modules_demo --console game_play --console 'game_step {"ticks":60}' --console 'game_pause {"paused":true}' --screenshot build/editor-screenshots/native-linked-editor.ppm

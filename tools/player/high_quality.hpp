@@ -2,6 +2,7 @@
 
 #include "fluency.hpp"
 
+#include <fuhgame/project/cinematic.hpp>
 #include <fuhgame/runtime/graphics_options.hpp>
 #include "mood_pass.hpp"
 
@@ -56,6 +57,8 @@ public:
         fogColor_ = color;
         if (fog_ > 0.f && !mood_.hasLand()) mood_.setLand(*land);
     }
+    /// How a cutscene wants the next pictures: brightness, glow, corners and grain, and what is soft beside the focus. null, 0 = as in the game.
+    void setScene(const project::CinematicLook* look, float blur, float focus) { scene_ = look ? *look : project::CinematicLook{}; blur_ = blur; focus_ = focus; }
     /// Strength of all colours of the next pictures, 1 = as set by the comic look.
     void setColour(float strength) { colour_ = strength; }
     /// What the player switched on or off in the menu (runtime::graphicsOptions(true)).
@@ -103,6 +106,8 @@ private:
     bool on(const char* id) const { return runtime::isOn(options_, id); }
 
     bool underground_ = false;
+    project::CinematicLook scene_;
+    float blur_ = 0.f, focus_ = 0.f;
     int savings_ = 0;
     float planScale_ = 1.f;
     int lampShadows_ = 6;

@@ -1,0 +1,387 @@
+{
+  "formatVersion": 1,
+  "name": "scene.story",
+  "duration": 18000,
+  "holdWorld": true,
+  "skippable": true,
+  "bars": 0.1,
+  "release": 1200,
+  "duck": 0.7,
+  "replay": true,
+  "shots": [
+    {
+      "id": "around",
+      "start": 0,
+      "end": 8000,
+      "path": "curve",
+      "avoid": true,
+      "keys": [
+        {
+          "at": 0,
+          "eye": {
+            "place": "fire",
+            "offset": [
+              5,
+              2.6,
+              4
+            ]
+          },
+          "look": {
+            "place": "fire",
+            "offset": [
+              0,
+              1,
+              0
+            ]
+          },
+          "fov": 42,
+          "ease": "linear",
+          "blur": 0.0
+        },
+        {
+          "at": 2600,
+          "eye": {
+            "place": "fire",
+            "offset": [
+              0.5,
+              1.9,
+              5.5
+            ]
+          },
+          "look": {
+            "place": "fire",
+            "offset": [
+              0,
+              1,
+              0
+            ]
+          },
+          "fov": 38,
+          "ease": "linear",
+          "blur": 0.3
+        },
+        {
+          "at": 5200,
+          "eye": {
+            "place": "fire",
+            "offset": [
+              -4,
+              1.5,
+              3
+            ]
+          },
+          "look": {
+            "place": "fire",
+            "offset": [
+              -0.6,
+              1.1,
+              -0.4
+            ]
+          },
+          "fov": 34,
+          "ease": "linear",
+          "blur": 0.7
+        },
+        {
+          "at": 8000,
+          "eye": {
+            "place": "fire",
+            "offset": [
+              -4.4,
+              1.4,
+              -1
+            ]
+          },
+          "look": {
+            "place": "fire",
+            "offset": [
+              -0.8,
+              1.2,
+              -0.5
+            ]
+          },
+          "fov": 30,
+          "ease": "linear",
+          "blur": 1.0
+        }
+      ]
+    },
+    {
+      "id": "face",
+      "start": 8000,
+      "end": 18000,
+      "blend": 900,
+      "keys": [
+        {
+          "at": 0,
+          "eye": {
+            "place": "fire",
+            "offset": [
+              0.4,
+              1.7,
+              2.6
+            ]
+          },
+          "look": {
+            "place": "fire",
+            "offset": [
+              -1.0,
+              1.4,
+              -0.6
+            ]
+          },
+          "fov": 34,
+          "blur": 0.8
+        },
+        {
+          "at": 9000,
+          "eye": {
+            "place": "fire",
+            "offset": [
+              0.2,
+              1.6,
+              2.0
+            ]
+          },
+          "look": {
+            "place": "fire",
+            "offset": [
+              -1.0,
+              1.45,
+              -0.6
+            ]
+          },
+          "fov": 30,
+          "blur": 0.8
+        }
+      ]
+    }
+  ],
+  "fades": [
+    {
+      "id": "open",
+      "start": 0,
+      "end": 1200,
+      "from": 1,
+      "to": 0
+    }
+  ],
+  "captions": [
+    {
+      "id": "s1",
+      "start": 4200,
+      "end": 7600,
+      "kind": "subtitle",
+      "speaker": "scene.smith",
+      "text": "scene.forge"
+    },
+    {
+      "id": "s2",
+      "start": 9000,
+      "end": 12500,
+      "kind": "subtitle",
+      "speaker": "scene.smith",
+      "text": "scene.ask"
+    },
+    {
+      "id": "s3",
+      "start": 13200,
+      "end": 16600,
+      "kind": "subtitle",
+      "speaker": "scene.smith",
+      "text": "scene.well"
+    }
+  ],
+  "actors": [
+    {
+      "id": "smith",
+      "start": 0,
+      "end": 18000,
+      "model": "smith",
+      "cycle": 1200,
+      "keys": [
+        {
+          "at": 0,
+          "point": {
+            "place": "fire",
+            "offset": [
+              -1.1,
+              0,
+              -0.6
+            ]
+          },
+          "turn": -115
+        },
+        {
+          "at": 7800,
+          "point": {
+            "place": "fire",
+            "offset": [
+              -1.1,
+              0,
+              -0.6
+            ]
+          },
+          "turn": -160,
+          "model": "smith_still",
+          "blend": 500
+        }
+      ]
+    }
+  ],
+  "effects": [
+    {
+      "id": "embers",
+      "start": 0,
+      "end": 18000,
+      "effect": "embers",
+      "point": {
+        "place": "fire",
+        "offset": [
+          0,
+          0.9,
+          0
+        ]
+      }
+    }
+  ],
+  "lights": [
+    {
+      "id": "glow",
+      "start": 0,
+      "end": 18000,
+      "soft": 1500,
+      "point": {
+        "place": "fire",
+        "offset": [
+          0,
+          1.3,
+          0.2
+        ]
+      },
+      "color": [
+        1,
+        0.55,
+        0.22
+      ],
+      "intensity": 2.2,
+      "range": 14
+    },
+    {
+      "id": "lantern",
+      "start": 7000,
+      "end": 18000,
+      "soft": 1200,
+      "actor": "smith",
+      "point": {
+        "offset": [
+          0.7,
+          2.0,
+          -1.4
+        ]
+      },
+      "color": [
+        0.75,
+        0.82,
+        1
+      ],
+      "intensity": 0.35,
+      "range": 6
+    }
+  ],
+  "sky": [
+    {
+      "at": 0,
+      "light": 0.9,
+      "hour": 15.5,
+      "clouds": 0.2,
+      "fog": 0
+    },
+    {
+      "at": 7000,
+      "light": 0.18,
+      "hour": 19.5,
+      "clouds": 0.55,
+      "fog": 0.35
+    },
+    {
+      "at": 18000,
+      "light": 0.1,
+      "hour": 21,
+      "clouds": 0.6,
+      "fog": 0.5
+    }
+  ],
+  "looks": [
+    {
+      "at": 0,
+      "exposure": 1.0,
+      "glow": 1.0,
+      "vignette": 0.1,
+      "grain": 0
+    },
+    {
+      "at": 8000,
+      "exposure": 1.15,
+      "glow": 1.6,
+      "vignette": 0.5,
+      "grain": 0.3
+    }
+  ],
+  "pictures": [
+    {
+      "id": "emblem",
+      "start": 1000,
+      "end": 4000,
+      "soft": 700,
+      "picture": "emblem",
+      "from": {
+        "x": 0.5,
+        "y": 0.44,
+        "size": 0.34
+      },
+      "to": {
+        "x": 0.5,
+        "y": 0.42,
+        "size": 0.38
+      }
+    }
+  ],
+  "choices": [
+    {
+      "id": "road",
+      "at": 12600,
+      "options": [
+        {
+          "text": "scene.stay",
+          "event": "stay"
+        },
+        {
+          "text": "scene.leave",
+          "event": "leave"
+        }
+      ]
+    }
+  ],
+  "cues": [
+    {
+      "id": "hum-1",
+      "at": 4200,
+      "kind": "voice",
+      "name": "hum"
+    },
+    {
+      "id": "hum-2",
+      "at": 9000,
+      "kind": "voice",
+      "name": "hum"
+    },
+    {
+      "id": "told",
+      "at": 17500,
+      "kind": "event",
+      "name": "story-told",
+      "required": true
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "type": "synth",
+  "about": "Morgenwind",
+  "seconds": 5,
+  "peak": 0.5,
+  "layers": [
+    {
+      "wave": "noise",
+      "lowpass": 700,
+      "attack": 1.2,
+      "decay": 4.0,
+      "gain": 0.6
+    }
+  ]
+}

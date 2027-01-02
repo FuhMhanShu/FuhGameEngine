@@ -1,0 +1,138 @@
+{
+  "formatVersion": 2,
+  "id": "evening",
+  "mode": "authored",
+  "authored": [
+    {
+      "id": "spawn",
+      "prefabAsset": "marker",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          0
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "key-chest",
+      "prefabAsset": "key_chest",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          7,
+          0,
+          -6
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "potion-1",
+      "prefabAsset": "potion",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          -7,
+          0,
+          -6
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "fire",
+      "prefabAsset": "fire",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          -11
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "gate",
+      "prefabAsset": "gate",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          -22
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    }
+  ],
+  "generator": null,
+  "overrides": [],
+  "world": null,
+  "logic": {
+    "variables": [],
+    "timers": [],
+    "rules": [
+      {
+        "id": "arrived",
+        "when": {
+          "event": "start"
+        },
+        "then": [
+          {
+            "do": "message",
+            "text": "Am nächsten Morgen vor dem Tor"
+          }
+        ]
+      }
+    ]
+  }
+}

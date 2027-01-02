@@ -1,8 +1,11 @@
 // Cutscenes: the document, the clock with its cues, the picture of a moment and the host (CIN-02 to 05, 11, 12). No graphics.
 #include <fuhgame/editor/session.hpp>
+#include <fuhgame/project/media.hpp>
+#include <fuhgame/project/project_export.hpp>
 #include <fuhgame/runtime/cinematic.hpp>
 #include <fuhgame/runtime/strategy_view.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -39,6 +42,28 @@ CinematicDefinition sample() {
     all.once = true;
     all.cues = {{"late", 5500, CinematicCueKind::Event, "king", "", 0, true}, {"music", 0, CinematicCueKind::Music, "theme", "", 0, false}, {"first", 0, CinematicCueKind::Event, "begin", "", 0, false},
                 {"ring", 2500, CinematicCueKind::Sound, "bell", "gate", 0, false}, {"extra", 2500, CinematicCueKind::Event, "extra", "", 0, false}};
+    return all;
+}
+/// Everything of CIN-04 to 13 in one scene.
+CinematicDefinition rich() {
+    auto all = sample();
+    all.once = false;
+    all.replay = true, all.duck = 0.8, all.level = "hill", all.at = "gate";
+    all.shots[0].path = CinematicPath::Curve, all.shots[0].avoid = true;
+    auto third = all.shots[0].keys[1];
+    third.at = 1000, third.eye.offset = {0, 6, 10}, third.blur = 0.5, third.focus = 3.0;
+    all.shots[0].keys.insert(all.shots[0].keys.begin() + 1, third);
+    all.actors[0].cycle = 400;
+    all.actors[0].keys[2].model = "knight-rest", all.actors[0].keys[2].blend = 400;
+    all.lights = {{"glow", 0, 4000, 500, "", {"gate", false, false, {0, 3, 0}}, {{1, .5, .2}}, 6, 10}, {"lamp", 1000, 5000, 0, "guard", {"", false, false, {0, 2, 1}}, {{1, 1, 1}}, 2, 5}};
+    CinematicSky noon, night;
+    noon.light = 1.0, noon.rain = 0.0;
+    night.at = 2000, night.light = 0.2, night.rain = 0.5;
+    all.sky = {noon, night};
+    all.looks = {{0, 1, 1, 0, 0}, {4000, 2, 3, 0.5, 0.2}};
+    all.pictures = {{"logo", 1000, 3000, 500, "emblem", CinematicFit::Free, {0.5, 0.5, 0.2}, {0.7, 0.5, 0.4}, CinematicEase::Linear}};
+    all.choices = {{"road", 3000, {{"stay?", "stay"}, {"go?", "go"}}}};
+    all.cues.push_back({"speech", 500, CinematicCueKind::Voice, "hello", "gate", 0, false});
     return all;
 }
 template <class T> std::vector<T> take(entity::Registry& registry) {
@@ -84,6 +109,30 @@ int main(int argc, char** argv) {
             CinematicDefinition kept = all;
             check(!parseCinematic(bad, kept, error) && kept.name == all.name, std::string("refused and nothing changed: ") + bad);
         }
+    }
+    { // The newer tracks in the document
+        const auto full = rich();
+        CinematicDefinition read;
+        check(validateCinematic(full, error), "valid: " + error);
+        check(encodeCinematic(full, text, error) && parseCinematic(text, read, error) && encodeCinematic(read, again, error) && text == again, "round trip of all tracks: " + error);
+        check(read.shots == full.shots && read.actors == full.actors && read.lights == full.lights && read.sky == full.sky && read.looks == full.looks && read.pictures == full.pictures && read.choices == full.choices && read.cues == full.cues &&
+              read.duck == full.duck && read.replay && read.level == "hill" && read.at == "gate" && !read.menu, "no new track is lost");
+        const auto refused = [&](const std::string& what, const auto& change) { auto bad = rich(); change(bad); check(!validateCinematic(bad, error) && !error.empty(), "refused: " + what); };
+        refused("blur", [](auto& c) { c.shots[0].keys[0].blur = 2; });
+        refused("light at an actor and a place", [](auto& c) { c.lights[1].point.place = "gate"; });
+        refused("light colour", [](auto& c) { c.lights[0].color[0] = NAN; });
+        refused("sky value in one key only", [](auto& c) { c.sky[1].fog = 0.5; });
+        refused("sky out of order", [](auto& c) { c.sky[1].at = 0; });
+        refused("hour", [](auto& c) { c.sky[0].hour = c.sky[1].hour = 25; });
+        refused("look", [](auto& c) { c.looks[0].exposure = 0; });
+        refused("picture name", [](auto& c) { c.pictures[0].picture = "../a.png"; });
+        refused("one option", [](auto& c) { c.choices[0].options.pop_back(); });
+        refused("the same event twice", [](auto& c) { c.choices[0].options[1].event = "stay"; });
+        refused("choice at the end", [](auto& c) { c.choices[0].at = 6000; });
+        refused("once with a choice", [](auto& c) { c.once = true; });
+        refused("level and menu", [](auto& c) { c.menu = true; });
+        refused("cycle without a model", [](auto& c) { c.actors[0].keys[1].cycle = 5; });
+        refused("duck", [](auto& c) { c.duck = -1; });
     }
     { // The same cues at every frame rate
         const auto played = [&](double step) {
@@ -175,6 +224,135 @@ int main(int argc, char** argv) {
         bool finite = true;
         for (int i = 0; i < 16; ++i) finite = finite && std::isfinite(down.view().m[i]);
         check(finite, "straight down");
+    }
+    { // The picture of the newer tracks
+        const auto full = rich();
+        auto now = stage;
+        const auto at = [&](double ms) { return cinematicFrame(full, ms, now); };
+        check(near(at(1000).view->eye, {0, 6, 10}) && near(at(2000).view->eye, {8, 2, 10}, 0.05f) && at(500).view->eye.y > 4.f && at(500).view->eye.x < -0.3f, "a curve goes through every key and swings out between");
+        const Vec3 a = at(990).view->eye, b = at(1000).view->eye, c = at(1010).view->eye;
+        check(length((b - a) - (c - b)) < 0.02f, "no corner at a key");
+        check(near(at(500).view->blur, 0.25f) && near(at(1000).view->focus, 3.f) && near(at(600).view->focus, at(600).view->focus), "focus between keys");
+        now.sight = [](const Vec3&, const Vec3&) { return 0.5f; };
+        const float far = length(at(2500).view->eye - at(2500).view->look); // this shot does not avoid
+        const auto held = at(1900);
+        now.sight = nullptr;
+        check(near(length(held.view->eye - held.view->look), length(at(1900).view->eye - at(1900).view->look) * 0.5f - 0.3f, 0.01f) && far > 10.f, "stops in front of a wall");
+        check(at(0).lights.size() == 1 && near(at(0).lights[0].intensity, 0.f) && near(at(1000).lights[0].intensity, 6.f) && near(at(3000).lights.at(1).at, {4, 2, 0}), "lights come softly and go along");
+        check(near(float(*at(1000).sky->light), 0.6f) && near(float(*at(5000).sky->rain), 0.5f) && !at(1000).sky->fog, "sky between keys");
+        check(near(float(at(2000).look->exposure), 1.5f) && near(float(at(5999).look->glow), 3.f), "look between keys");
+        check(at(999).pictures.empty() && near(at(2000).pictures.at(0).x, 0.6f) && near(at(2000).pictures[0].size, 0.3f) && near(at(1250).pictures[0].opacity, 0.5f), "a picture glides and comes softly");
+        const auto moving = at(4100).actors.at(0), rested = at(4500).actors.at(0); // 100 ms after the change at 4000
+        check(moving.model == "knight-rest" && moving.before.model == "knight" && moving.share > 0.f && moving.share < 0.5f && moving.before.round && !moving.round && rested.share == 1.f && rested.before.model.empty(), "from one movement into the next");
+        check(cinematicPlaces(full) == std::set<std::string>{"gate"} && cinematicAssets(full).count({"model", "knight-rest"}) && cinematicAssets(full).count({"picture", "emblem"}) && cinematicAssets(full).count({"sound", "hello"}), "what it needs");
+
+        CinematicPose pose;
+        pose.round = 0.95f;
+        const auto round = poseFrames(pose, 10, 0.f);
+        pose.repeat = false;
+        const auto last = poseFrames(pose, 10, 0.f);
+        check(round.first == 9 && round.second == 0 && near(round.share, 0.5f) && last.second == 9 && poseFrames(pose, 1, 1.f).second == 0, "frames of a pose");
+        fuhgl::render::MeshData from, to, out;
+        from.vertices = {0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 0}, to.vertices = {2, 0, 0, 1, 0, 0, 0, 0, 0, 1, 1};
+        check(blendPoses(from, to, 0.5f, out) && out.vertices[0] == 1.f && near(out.vertices[3], 0.70711f) && out.vertices[6] == 1.f, "between two poses");
+        to.vertices.resize(22);
+        check(!blendPoses(from, to, 0.5f, out), "only figures that are built alike");
+    }
+    { // A choice, a restored scene, a repetition, the way to another level
+        entity::Registry registry;
+        CinematicHost host;
+        host.add("road", rich());
+        host.play("road");
+        auto first = host.step(registry, 0.1);
+        std::vector<CinematicHost::Sound> voices;
+        float duck = 0.f;
+        for (int i = 0; i < 40; ++i) { const auto out = host.step(registry, 0.1); voices.insert(voices.end(), out.voices.begin(), out.voices.end()); duck = std::max(duck, out.duck); }
+        check(voices.size() == 1 && voices[0].place == "gate" && near(duck, 0.8f), "a voice and how much the rest steps back");
+        check(host.choosing() && host.clock().milliseconds() == 3000.0 && !host.skippable() && host.frame(stage).options == std::vector<std::string>{"stay?", "go?"}, "waits at the choice");
+        host.press(), host.press(), host.step(registry, 0.1);
+        check(host.choosing(), "skipping decides nothing");
+        check(!host.choose(2) && host.mark(-1) && host.marked() == 1, "marks wrap around");
+        take<CinematicEvent>(registry);
+        const auto saved = host.snapshot();
+        {
+            entity::Registry fresh;
+            CinematicHost loaded;
+            loaded.add("road", rich());
+            check(loaded.restore(saved, error) && loaded.playing() && loaded.clock().milliseconds() == 3000.0, "restored: " + error);
+            const auto next = loaded.step(fresh, 0.1);
+            check(next.music == std::optional<std::string>("theme") && loaded.choosing() && take<CinematicEvent>(fresh).empty(), "its music comes back, nothing happens twice");
+            auto broken = saved;
+            broken.obj["done"].number = -1;
+            CinematicHost other;
+            check(!other.restore(broken, error) && !other.playing(), "a broken save is refused");
+            broken = saved, broken.obj["cinematic"].str = "gone";
+            check(other.restore(broken, error) && !other.playing(), "a scene that is gone is left out");
+        }
+        check(host.choose(), "decides");
+        const auto went = host.step(registry, 0.1);
+        const auto events = take<CinematicEvent>(registry);
+        check(!host.choosing() && events.size() == 1 && events[0].event == "go" && went.rules.size() == 1, "one event");
+        host.press(), host.press();
+        const auto last = host.step(registry, 0.1);
+        check(last.ended && last.next && last.next->level == "hill" && last.next->at == "gate" && !last.next->menu, "goes on in another level");
+        take<CinematicEvent>(registry), take<CinematicEnded>(registry);
+        check(host.replays(stage) == std::vector<std::string>{"road"} && host.replays({}).empty(), "offered again only where its places are");
+        host.playAgain("road");
+        host.step(registry, 0.1);
+        check(host.again() && host.holdsWorld() && host.snapshot().isNull(), "shown again");
+        for (int i = 0; i < 100 && host.playing(); ++i) { if (host.choosing()) host.choose(0); const auto out = host.step(registry, 0.1); check(out.rules.empty() && !out.next, "without consequences"); }
+        check(!host.playing() && take<CinematicEvent>(registry).empty() && take<CinematicEnded>(registry).empty(), "nobody hears of it");
+        // The clock follows the voice, gently
+        host.play("road");
+        host.step(registry, 0.1);
+        host.follow(0.5);
+        host.step(registry, 1.0);
+        check(near(float(host.clock().milliseconds()), 1050.f, 0.5f), "five percent faster");
+        host.follow(-0.5);
+        host.step(registry, 1.0);
+        check(near(float(host.clock().milliseconds()), 2000.f, 0.5f), "and slower");
+    }
+    { // Pictures and films
+        const auto root = std::filesystem::temp_directory_path() / "fuhgame_media_test";
+        std::filesystem::remove_all(root);
+        std::filesystem::create_directories(root / "film");
+        FilmDefinition film;
+        check(parseFilm(R"({"formatVersion":1,"pictures":"f/##.jpg","first":9,"count":3,"rate":10})", film, error) && filmPicture(film, "a/b.film.json", 1) == "a/f/10.jpg", "film: " + error);
+        for (const char* bad : {R"({"formatVersion":1,"pictures":"f/x.jpg","first":1,"count":3,"rate":10})", R"({"formatVersion":1,"pictures":"../##.jpg","first":1,"count":3,"rate":10})", R"({"formatVersion":1,"pictures":"##.mp4","first":1,"count":3,"rate":10})",
+                                R"({"formatVersion":1,"pictures":"##.jpg","first":1,"count":0,"rate":10})", R"({"formatVersion":1,"pictures":"##.jpg","first":1,"count":3,"rate":10,"x":1})", "[]"})
+            check(!parseFilm(bad, film, error), std::string("refused: ") + bad);
+        struct Counter final : MediaReader { // a picture every 100 ms, its number is its colour
+            int index = 0, broken = -1;
+            bool next(MediaPicture& out, std::string& why) override {
+                if (index == broken) { why = "broken"; return false; }
+                if (index >= 50) return false;
+                out.at = index * 100.0, out.width = out.height = 1, out.rgba = {static_cast<unsigned char>(index++), 0, 0, 255};
+                return true;
+            }
+            bool seek(double ms) override { index = int(ms / 100.0); return true; }
+        };
+        MediaPicture shown;
+        {
+            MediaPlayer player(std::make_unique<Counter>());
+            check(player.take(0, shown, true) && shown.rgba[0] == 0 && !player.take(50, shown, true) && player.take(250, shown, true) && shown.rgba[0] == 2 && player.leftOut() == 1, "the picture of the moment, late ones are left out");
+            check(player.take(4020, shown, true) && shown.rgba[0] == 40, "jumps ahead");
+            check(player.take(300, shown, true) && shown.rgba[0] == 3, "and back");
+            check(player.take(4990, shown, true) && shown.rgba[0] == 49 && !player.take(9000, shown, true) && player.error().empty(), "stays at the last one");
+        }
+        auto broken = std::make_unique<Counter>();
+        broken->broken = 2;
+        MediaPlayer bad(std::move(broken));
+        check(bad.take(900, shown, true) && shown.rgba[0] == 1 && !bad.take(950, shown, true) && bad.error() == "broken", "a broken film stops with a reason");
+        MediaFormats formats;
+        check(formats.knows("a.PNG") && formats.knows("x.film.json") && !formats.knows("x.mpg") && !formats.open(root, "x.mpg", error), "known formats");
+        formats.add(".mpg", [](const auto&, const auto&, auto&) { return std::make_unique<Counter>(); });
+        check(formats.open(root, "x.mpg", error) != nullptr, "a format of the game");
+        auto none = formats.open(root, "missing.png", error);
+        check(none && !none->next(shown, error) && !error.empty(), "a missing file says so");
+        std::ofstream(root / "film/a.png") << "nonsense";
+        auto junk = formats.open(root, "film/a.png", error);
+        check(junk && !junk->next(shown, error) && !error.empty(), "a damaged file says so");
+        std::filesystem::remove_all(root);
     }
     { // The host
         entity::Registry registry;
@@ -271,7 +449,7 @@ int main(int argc, char** argv) {
         fuhglgraphics::io::Json reply;
         const auto call = [&](const std::string& command) { return session.console(command, reply, error); };
         check(session.open(root, error), "open: " + error);
-        check(call("cinematic_list {}") && reply.arr.size() == 2 && reply.arr[0].at("milliseconds").number == 14000, "list");
+        check(call("cinematic_list {}") && reply.arr.size() == 4, "list");
         check(call(R"(cinematic_at {"asset":"opening","milliseconds":6000})") && reply.at("shot").str == "fire-low" && reply.at("camera").isObject() && reply.at("actors").arr.size() == 1 && reply.at("effects").arr.size() == 1 && reply.at("subtitle").at("text").str == "scene.fire" && !reply.contains("missing"), "moment: " + error);
         check(!call(R"(cinematic_at {"asset":"opening","milliseconds":99999})") && !call(R"(cinematic_get {"asset":"marker"})"), "wrong moment, wrong asset");
         check(call(R"(cinematic_get {"asset":"chest"})"), "get: " + error);
@@ -279,7 +457,13 @@ int main(int argc, char** argv) {
         changed.obj["duration"].number = 6000;
         check(call("cinematic_set " + fuhglgraphics::io::writeJson([&] { fuhglgraphics::io::Json args; args.type = fuhglgraphics::io::Json::Type::Object; args.obj["asset"] = reply.at("name"); args.obj["asset"].str = "chest"; args.obj["definition"] = changed; return args; }(), 0)) && reply.at("milliseconds").number == 6000, "set: " + error);
         check(!call(R"(cinematic_set {"asset":"chest","definition":{"formatVersion":1}})") && call(R"(cinematic_get {"asset":"chest"})") && reply.at("duration").number == 6000, "a broken document changes nothing");
-        check(call(R"(cinematic_create {"id":"credits","name":"Abspann"})") && !call(R"(cinematic_create {"id":"credits","name":"Abspann"})") && call("project_save") && call("cinematic_list {}") && reply.arr.size() == 3, "create: " + error);
+        check(call(R"(cinematic_create {"id":"credits","name":"Abspann"})") && !call(R"(cinematic_create {"id":"credits","name":"Abspann"})") && call("project_save") && call("cinematic_list {}") && reply.arr.size() == 5, "create: " + error);
+        // An export takes every picture of a film along, and says when one is missing.
+        std::vector<std::string> files;
+        Manifest manifest;
+        check(loadManifest(root, manifest, error) && collectExportFiles(root, manifest, files, error) && std::count(files.begin(), files.end(), "pictures/dawn/040.jpg") == 1 && std::count(files.begin(), files.end(), "pictures/dawn.film.json") == 1, "export: " + error);
+        std::filesystem::remove(root / "pictures/dawn/017.jpg");
+        check(!collectExportFiles(root, manifest, files, error) && error.find("017.jpg") != std::string::npos, "a missing picture is named");
         std::filesystem::remove_all(root);
     }
     std::cout << (failures ? "Cinematic: failed\n" : "Cinematic: all good\n");

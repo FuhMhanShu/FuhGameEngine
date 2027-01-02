@@ -388,6 +388,22 @@ bool PlayAudio::playSound(const std::filesystem::path& projectRoot, const projec
     return true;
 }
 
+audio::SoundHandle PlayAudio::voice(const std::filesystem::path& projectRoot, const project::Manifest& manifest, const std::string& name,
+                                    const std::optional<fuhgl::math::Vec3>& at, float duck, std::string& error) {
+    if (!engine_) return {};
+    for (const auto bus : {audio::Bus::Music, audio::Bus::Effects, audio::Bus::Ambient}) engine_->setDucking(bus, duck);
+    if (game_) if (const auto handle = game_->voice(name, at); handle.valid()) return handle;
+    if (!library(projectRoot, manifest, name, error)) return {};
+    audio::PlaySettings settings;
+    settings.bus = audio::Bus::Voice;
+    settings.is3D = at.has_value();
+    if (at) settings.position = {float(at->x), float(at->y), float(at->z)};
+    return play(name, settings);
+}
+void PlayAudio::endVoices() {
+    if (engine_) for (const auto bus : {audio::Bus::Music, audio::Bus::Effects, audio::Bus::Ambient}) engine_->setDucking(bus, 0.f);
+}
+
 bool PlayAudio::cue(Cue which) {
     if (!engine_ || !hasCues_) return false;
     audio::PlaySettings settings; // not 3D: the strategy view is far above the fight

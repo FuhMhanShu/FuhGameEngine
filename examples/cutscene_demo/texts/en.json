@@ -4,5 +4,14 @@
   "scene.guard": "Gatekeeper",
   "scene.fire": "The fire is still burning. Somebody was here last night.",
   "scene.chest": "Look into the chest before dawn.",
-  "scene.empty": "Empty. Only an old key lies on the ground."
+  "scene.empty": "Empty. Only an old key lies on the ground.",
+  "scene.story": "The smith",
+  "scene.journey": "The journey",
+  "scene.smith": "Smith",
+  "scene.forge": "I have not slept for three nights. Somebody sneaks around the gate.",
+  "scene.ask": "Will you stay with me, or move on?",
+  "scene.stay": "I will stay by the fire.",
+  "scene.leave": "I have to move on.",
+  "scene.well": "Good. Now I know.",
+  "scene.morning": "The next morning"
 }

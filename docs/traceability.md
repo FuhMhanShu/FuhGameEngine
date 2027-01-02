@@ -160,6 +160,8 @@ Leben in der Landschaft (umhergehende Kulisse `runtime::Roamer`, Vogelschwärme 
 
 Bausteine für Fähigkeiten (`Hero::armour`, `Blast::point`): `src/runtime/hero.cpp`, `combat.cpp`, `module_bodies.cpp`, nachgewiesen in `tests/hero_test.cpp`.
 
+Mittelmarkierung (`GameHud::reticle`, `HudReticle`): Spielbild, neutraler Standard ohne Markierung, zentriert und ohne Eingabefläche. `runtime_game_hud` prüft Fenstergrößen, Modaldialoge, ungültige Werte und Klickdurchlässigkeit; tatsächlicher Player-Smoke prüft die Testfarbe in der Bildmitte. Routine-UI-Verwendung der vorhandenen Bild-/Batch2D-API, keine neue Renderingmethode oder Fremdinhalte.
+
 Gezeichnetes HUD (`hud::GameHud`, `HudPainter`, `HudStyle`, `HudFont`, `runtime::HudRenderer`, `NativeModule::hud`, `PickTarget::active`): `src/hud/game_hud.cpp`, `src/runtime/hud_renderer.cpp`, `src/project/native_modules.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/game_hud_test.cpp` (Bilder, Bezahlbarkeit, Anordnung ohne Überlappung in fünf Fenstergrößen, Klicks, Umbruch) und in der CI von FuhTowerDefense (Bauen, Lernen und Plündern über Knöpfe).
 
 Schadenszahlen (`runtime::DamageNumbers`): `src/runtime/damage_numbers.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/damage_numbers_test.cpp` (Treffer, stetiger Schaden, Heilung, letzter Schlag, Höchstzahl).
@@ -931,3 +933,15 @@ Patentrecherche oder kommerzielle Freigabe.
 - `simplify_cache_test`: mit und ohne Datei dasselbe Ergebnis bis aufs Bit, zweiter Start rechnet nichts, anderes Programm, geänderte und beschädigte Datei.
 - Gemessen im Beispielspiel auf einem Server mit zwei Kernen: Abschnitt „models“ 9,6 s beim ersten, rund 1 s beim zweiten Start.
 - Schutzrechte: nicht prüfpflichtig, gewöhnlicher Zwischenspeicher eigener Ergebnisse.
+
+### CIN-04 bis 13 – Zwischenszenen vollständig im Ablauf
+
+- Beschreibung: [Was es heute gibt](concepts/cinematics.md#stand), [ADR 009, Ergänzung](adr/009-cinematic-kern.md), [Tutorial 55](tutorials/55-zwischenszenen.md).
+- Code: `project/cinematic.*`, `project/media.*`, `runtime/cinematic.*`, `tools/player/scene_media.hpp`, `HudRenderer::setScenePicture` und `cinematicOptionRects`, `PlayAudio::voice`, `AudioEngine::setPaused`, `seconds`
+  und `setDucking`, `PlayMenu::setScenes`, `SaveGame::scene`, `HighQuality::setScene`, Einbau in `tools/player/main.cpp`.
+- Korrektur im Mixer: Ducking brauchte das Vielfache der eingestellten Zeit, weil die Hüllkurve je Block nur um einen Abtastwert weiterging. Jetzt stimmt die Zeit, und der Pegel gleitet innerhalb eines Blocks.
+- `cinematic_test`: Hin- und Rückweg aller Spuren, 15 weitere abgelehnte Dokumente, Kurve ohne Knick, Ausweichen, Licht, Wetter, Look, Bilder, Bewegungswechsel, Entscheidung, Speichern und Laden, Wiederholen, Film mit
+  Sprüngen und Fehlern, Export. `audio_test`: Dauer des Absenkens, angehaltene Stimme. `game_logic_test`: Menü.
+- Player: `examples/cutscene_demo` mit Entscheidung, Speichern, Laden und Levelwechsel; Bilder in „hoch“ und „Standard“ angesehen. Stimme und Bild lagen in der Aufnahme höchstens 17 ms auseinander.
+- Offen: mit dem Ohr, auf dem Pi 5, auf echter Grafikkarte, mit echtem Controller und im Browser nicht geprüft.
+- Schutzrechte: Vorprüfung der Tiefenschärfe im [Konzept](concepts/cinematics.md#schutzrechte), sonst Grundverfahren.

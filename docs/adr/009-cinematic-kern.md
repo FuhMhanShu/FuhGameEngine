@@ -22,3 +22,13 @@
 
 - Videos brauchen eine eigene Entscheidung samt Patent- und Lizenzprüfung (CIN-10).
 - Schutzrechte: nicht prüfpflichtig. Werte zwischen Schlüsselbildern zu überblenden, Blenden und Untertitel sind Grundverfahren; eigener Code, keine fremden Bestandteile.
+
+## Ergänzung vom 02.01.2027
+
+| Thema | Entscheidung | Warum, und was verworfen wurde |
+| --- | --- | --- |
+| Speichern | Erlaubt. Der Spielstand hält Szene, Zeit, gesendete Ereignisse und was die Regeln noch nicht gehört haben | Alles andere folgt aus der Zeit. Die Sperre aus der ersten Fassung entfällt |
+| Entscheidung | Die Uhr hält an, Überspringen auch | Keine stille Vorauswahl |
+| Filme | Kleine Schnittstelle `MediaReader`, eingebaut nur PNG, JPEG und Bildfolgen; Ton über die vorhandenen Klänge | Kein Videocodec in der Engine, also keine Codec-Lizenz und keine neue Abhängigkeit. Ein Spiel kann einen anmelden |
+| Stimme und Bild | Das Bild folgt der Stimme, höchstens 5 % | Ein Sprung in der Sprache fällt mehr auf als eine etwas schnellere Kamera |
+| Esc | Öffnet das Pausemenü statt zu überspringen | Sonst lässt sich eine Szene weder anhalten noch speichern |

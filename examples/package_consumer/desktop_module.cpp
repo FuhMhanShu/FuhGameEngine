@@ -54,13 +54,18 @@ project::NativeModule counterModule() {
         hud.info = hud::HudInfo{shown.paused ? "bulb-off" : "bulb", "Werkstatt", "Das Modul zählt jeden Tick.", float(shown.ticks % 60) / 60.f, std::to_string(shown.ticks % 60) + "/60"};
         hud.actions = {{"reset", "bulb-off", "Auf null"}};
         hud.accent = {0.36f, 0.62f, 0.90f};
+        // Example of a non-interactive centre marker, authored by the module.
+        hud.reticle = hud::HudReticle{"centre-marker", 32.f};
         return hud;
     };
     module.hudPictures = [] {
         const auto bulb = [](const char* name, fuhgl::math::Vec3 glass) {
             return hud::HudPainter().ellipse({.5f, .40f}, {.28f, .28f}, glass).polygon({{.38f, .66f}, {.62f, .66f}, {.58f, .88f}, {.42f, .88f}}, {.6f, .62f, .66f}).picture(name);
         };
-        return std::vector<hud::HudPicture>{bulb("bulb", {1.f, .85f, .3f}), bulb("bulb-off", {.55f, .58f, .64f})};
+        // Distinct test colour so the real screenshot can verify the centre.
+        const auto marker = hud::HudPainter(64).stroke({.5f,.2f},{.5f,.8f},.12f,{1.f,0.f,1.f})
+                                               .stroke({.2f,.5f},{.8f,.5f},.12f,{1.f,0.f,1.f}).picture("centre-marker");
+        return std::vector<hud::HudPicture>{bulb("bulb", {1.f, .85f, .3f}), bulb("bulb-off", {.55f, .58f, .64f}), marker};
     };
     module.readout = [](const entity::Registry& registry) {
         std::vector<std::string> lines;

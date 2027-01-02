@@ -126,6 +126,23 @@ bool GameSounds::play(const std::string& name, const std::optional<Vec3>& at) {
     return true;
 }
 
+audio::SoundHandle GameSounds::voice(const std::string& name, const std::optional<Vec3>& at) {
+    std::string found;
+    const auto* cue = engine_ ? project::findCue(audio_, name, &found) : nullptr;
+    const auto* event = cue && !cue->files.empty() ? bank_.event(found) : nullptr;
+    if (!event) return {};
+    const auto& variant = event->variants[std::size_t(random() % event->variants.size())];
+    audio::PlaySettings play;
+    play.gain = (variant.gainMin + variant.gainMax) * 0.5f; // the pitch stays as recorded, so that words and picture fit
+    play.bus = audio::Bus::Voice;
+    play.is3D = at.has_value();
+    if (at) play.position = {at->x, at->y, at->z};
+    play.minDistance = event->minDistance, play.maxDistance = event->maxDistance;
+    const auto handle = engine_->play(variant.soundId, play);
+    if (handle.valid()) ++played_[found];
+    return handle;
+}
+
 void GameSounds::music(const std::string& track, float fade) {
     if (!engine_ || track == track_) return;
     track_ = track;

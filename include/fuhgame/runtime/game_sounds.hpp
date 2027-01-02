@@ -67,6 +67,8 @@ public:
 
     /// One cue at a place or, without one, everywhere. False when nothing plays: unknown, too far, too soon.
     bool play(const std::string& name, const std::optional<fuhgl::math::Vec3>& at = {});
+    /// The same for a voice of a cutscene: always on the voice bus, as far away as it may be. Invalid when there is no such cue.
+    audio::SoundHandle voice(const std::string& name, const std::optional<fuhgl::math::Vec3>& at = {});
 
     /// Another level begins with the same sounds: forgets who was there, the music plays on until step() wants another track.
     void nextLevel();

@@ -30,6 +30,8 @@ struct HudRenderer::Impl {
     fuhgl::Texture sheet{fuhgl::Texture::Target::Tex2D};
     std::map<std::string, int> slots;
     std::map<std::string, std::unique_ptr<fuhgl::Texture>> large; ///< boards: one texture each
+    std::map<std::string, std::unique_ptr<fuhgl::Texture>> scene; ///< pictures of the running cutscene
+    std::map<std::string, std::pair<int, int>> sceneSizes;
     std::map<std::string, std::pair<int, int>> sizes;             ///< of the large pictures, pixels
     std::map<std::string, double> notes; ///< first seen
     hud::HudFont font;
@@ -520,6 +522,9 @@ void HudRenderer::draw(const hud::GameHud& hud, const HudContent& rules, int wid
         im.batch.end();
         return;
     }
+    // The reticle is drawn below the rest of the HUD, never above an outcome banner.
+    if (hud.reticle && at.reticle.w > 0.f && rules.banner.empty())
+        im.picture(hud.reticle->picture, at.reticle.x, at.reticle.y, at.reticle.w);
     for (std::size_t i = 0; i < at.stocks.size(); ++i) im.chip(hud.stocks[i], at.stocks[i]);
     for (std::size_t i = 0; i < at.counters.size(); ++i) im.chip(hud.counters[i], at.counters[i]);
     for (std::size_t i = 0; i < at.corner.size(); ++i) im.wide(hud.corner[i], at.corner[i], hover == &hud.corner[i], hud.accent, 12.f, hud::cornerShort(hud, hud.corner[i]));
@@ -710,7 +715,33 @@ void HudRenderer::drawMenu(const PlayMenu& menu, const hud::HudStyle& style, int
     im.batch.end();
 }
 
-void HudRenderer::newLevel() { impl_->notes.clear(); }
+void HudRenderer::newLevel() { impl_->notes.clear(); impl_->scene.clear(), impl_->sceneSizes.clear(); }
+
+bool HudRenderer::setScenePicture(const std::string& id, int width, int height, const unsigned char* rgba, bool still) {
+    auto& im = *impl_;
+    if (!im.batch.isCreated() || width <= 0 || height <= 0 || width > hud::HudPicture::largest || height > hud::HudPicture::largest || !rgba) return false;
+    auto& texture = im.scene[id];
+    if (!texture) texture = std::make_unique<fuhgl::Texture>(fuhgl::Texture::Target::Tex2D);
+    texture->bind();
+    texture->setImage2D(0, fuhgl::gl::GL_RGBA8, width, height, fuhgl::gl::GL_RGBA, fuhgl::gl::GL_UNSIGNED_BYTE, rgba);
+    if (still) texture->generateMipmap();
+    texture->setParameteri(fuhgl::gl::GL_TEXTURE_MIN_FILTER, still ? fuhgl::gl::GL_LINEAR_MIPMAP_LINEAR : fuhgl::gl::GL_LINEAR);
+    texture->setParameteri(fuhgl::gl::GL_TEXTURE_MAG_FILTER, fuhgl::gl::GL_LINEAR);
+    texture->setParameteri(fuhgl::gl::GL_TEXTURE_WRAP_S, fuhgl::gl::GL_CLAMP_TO_EDGE);
+    texture->setParameteri(fuhgl::gl::GL_TEXTURE_WRAP_T, fuhgl::gl::GL_CLAMP_TO_EDGE);
+    im.sceneSizes[id] = {width, height};
+    return true;
+}
+void HudRenderer::dropScenePicture(const std::string& id) { impl_->scene.erase(id), impl_->sceneSizes.erase(id); }
+
+std::vector<hud::HudRect> HudRenderer::cinematicOptionRects(std::size_t count, float textSize, int width, int height) {
+    const float s = std::max(.5f, std::min(float(width) / 960.f, float(height) / 540.f)) * std::clamp(textSize, .8f, 1.6f);
+    const float wide = std::min(float(width) - 40.f * s, 520.f * s), tall = 32.f * s, gap = 7.f * s;
+    std::vector<hud::HudRect> out;
+    float y = std::max(8.f * s, float(height) * .74f - (float(count) * (tall + gap) - gap)); // between faces and subtitles
+    for (std::size_t i = 0; i < count; ++i, y += tall + gap) out.push_back({(float(width) - wide) * .5f, y, wide, tall});
+    return out;
+}
 
 void HudRenderer::drawCinematic(const CinematicFrame& frame, const std::string& hint, const hud::HudStyle& style, int width, int height) {
     auto& im = *impl_;
@@ -719,6 +750,15 @@ void HudRenderer::drawCinematic(const CinematicFrame& frame, const std::string& 
     im.look = style;
     im.look.opacity = 1.f;
     im.batch.begin(width, height, 1.f);
+    for (const auto& picture : frame.pictures) {
+        const auto found = im.scene.find(picture.id);
+        if (found == im.scene.end()) continue; // still on its way, or broken
+        const auto size = im.sceneSizes.at(picture.id);
+        const float own = float(size.first) / float(size.second);
+        float tall = picture.size * h;
+        if (picture.fit != project::CinematicFit::Free) tall *= (own > w / h) == (picture.fit == project::CinematicFit::Contain) ? w / (own * h) : 1.f;
+        im.batch.fillRect({picture.x * w - tall * own * .5f, picture.y * h - tall * .5f, tall * own, tall}, {1.f, 1.f, 1.f, picture.opacity}, found->second.get(), {0.f, 0.f, 1.f, 1.f});
+    }
     const float bar = std::clamp(frame.bars, 0.f, .25f) * h, side = std::max(24.f * s, (w - h * 16.f / 9.f) * .5f); // words stay within 16:9 on wide screens
     if (bar > 0.f) for (const float y : {0.f, h - bar}) im.area(0.f, y, w, bar, {0.f, 0.f, 0.f, 1.f}, 0.f);
     if (frame.cover[3] > 0.f) im.area(0.f, 0.f, w, h, {frame.cover[0], frame.cover[1], frame.cover[2], std::min(1.f, frame.cover[3])}, 0.f);
@@ -742,6 +782,15 @@ void HudRenderer::drawCinematic(const CinematicFrame& frame, const std::string& 
         float y = top;
         if (named) { im.centred(words.speaker, w * .5f, y, 14.f * s, faded(im.look.title, words.opacity), 0.f); y += 20.f * s; }
         for (const auto& line : lines) { im.centred(line, w * .5f, y, size, faded({1.f, 1.f, 1.f, 1.f}, words.opacity), 0.f); y += row; }
+    }
+    const auto options = cinematicOptionRects(frame.options.size(), style.size, width, height);
+    for (std::size_t i = 0; i < options.size(); ++i) {
+        const auto& r = options[i];
+        im.panel(r, int(i) == frame.option ? im.look.highlight : im.look.panel, 9.f);
+        const auto line = std::to_string(i + 1) + "  " + frame.options[i];
+        float size = 17.f * s;
+        while (size > 9.f * s && im.font.textWidth(line, size) > r.w - 20.f * s) size *= .95f;
+        im.centred(line, r.x + r.w * .5f, r.y + (r.h - size * 1.42f) * .5f, size, im.look.text);
     }
     if (!hint.empty()) {
         const float size = 13.f * s, wide = im.font.textWidth(hint, size);
