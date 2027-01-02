@@ -229,7 +229,7 @@ struct GameRun {
     bool offersSimple = false;                     ///< the menu may switch between "high" and "standard"
     fuhgame::host::LoadingScreen* loading = nullptr; ///< shows how far building the level is; null while measuring
     std::string mode, modeLevel;                    ///< GameMode that is played and where it began; empty: the game itself
-    bool again = false;                             ///< the module ended the run (EndRunRequest)
+    bool again = false;                             ///< fresh run requested by host or module
     bool toTitle = false;                           ///< the next run opens the start screen
     std::optional<std::array<float, 3>> curtain;    ///< a cutscene led to another level or the menu and ended in this colour
     std::string slot() const { return mode.empty() ? "quick" : "quick-" + mode; }
@@ -1266,6 +1266,14 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         menu.setScenes(cinematics.skippable(), std::move(titles));
         menu.openPause(canLoad(), saveSupported);
     };
+    // The host and the module share one fresh-run path. Scripted inputs use
+    // run.again to hand the remaining picks to the new registry.
+    const auto requestFreshRun = [&](bool toTitle) {
+        run.toTitle = toTitle;
+        run.again = true;
+        std::cout << (toTitle ? "Back to the start screen\n" : "Once more\n");
+        if (!once) { restart = true; window.setShouldClose(true); }
+    };
     const auto menuAction = [&](runtime::MenuAction action) {
         switch (action) {
         case runtime::MenuAction::Title: run.toTitle = restart = true; window.setShouldClose(true); break;
@@ -1706,13 +1714,21 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (journalOpen && key == fuhgl::Key::Escape) { journalOpen = false; return; }
             if (key == fuhgl::Key::J && !nativeModules.hud() && !run.quests.runtime().journal().empty()) { journalOpen = !journalOpen; return; }
         }
+        // On end screens the module is deliberately no longer ticked, so R
+        // must never become its unconsumed gameplay Command.
+        if (action == fuhgl::Action::Press && key == fuhgl::Key::R &&
+            runtime::restartKeyStartsFresh(logic.outcome(), nativeModules.active())) {
+            requestFreshRun(false);
+            return;
+        }
         camera.onKey(key, action);
-        if (action == fuhgl::Action::Press && nativeModules.active() && int(key) >= int(fuhgl::Key::A) && int(key) <= int(fuhgl::Key::Z)) {
+        if (action == fuhgl::Action::Press && logic.outcome() == runtime::GameOutcome::Playing &&
+            nativeModules.active() && int(key) >= int(fuhgl::Key::A) && int(key) <= int(fuhgl::Key::Z)) {
             const auto event = registry.create();
             const std::string name = std::string("key.") + char('a' + int(key) - int(fuhgl::Key::A));
             registry.emplace<runtime::Command>(event, runtime::Command{name});
         }
-        if (action == fuhgl::Action::Press && nativeModules.active() && int(key) >= int(fuhgl::Key::Digit0) && int(key) <= int(fuhgl::Key::Digit9)) // e.g. places of abilities
+        if (action == fuhgl::Action::Press && logic.outcome() == runtime::GameOutcome::Playing && nativeModules.active() && int(key) >= int(fuhgl::Key::Digit0) && int(key) <= int(fuhgl::Key::Digit9)) // e.g. places of abilities
             registry.emplace<runtime::Command>(registry.create(), runtime::Command{std::string("key.") + char('0' + int(key) - int(fuhgl::Key::Digit0))});
         if (action == fuhgl::Action::Press && key == fuhgl::Key::Tab && hasStrategy && !chase.active()) (heroOf() ? followHero : figureView) ^= true;
         if (action == fuhgl::Action::Press && key == fuhgl::Key::C && strategic() && !chase.active()) strategy.toggleOverview();
@@ -1721,8 +1737,6 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                            fuhgl::Key::LeftShift, fuhgl::Key::RightShift}) camera.onKey(k, fuhgl::Action::Release);
             openPause();
         }
-        // With a game module all letters are its own: R turns a trap there and must not throw anybody back to the first level.
-        if (action == fuhgl::Action::Press && key == fuhgl::Key::R && !once && !nativeModules.active()) { restart = true; window.setShouldClose(true); }
         if (action == fuhgl::Action::Press && key == fuhgl::Key::F5) {
             if (saveSupported) savePressed = true;
             else zoneMessages.push_back({ticks, runtime::text("engine.save.missing")});
@@ -3124,11 +3138,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             std::vector<entity::Entity> ends;
             registry.each<runtime::EndRunRequest>([&](entity::Entity entity, runtime::EndRunRequest& request) { ends.push_back(entity); run.toTitle = request.toTitle; });
             for (const auto entity : ends) registry.destroy(entity);
-            if (!ends.empty()) {
-                run.again = true;
-                std::cout << (run.toTitle ? "Back to the start screen\n" : "Once more\n");
-                if (!once) { restart = true; window.setShouldClose(true); }
-            }
+            if (!ends.empty()) requestFreshRun(run.toTitle);
         }
         // Match PlaySession: native fixed systems follow built-in logic/pose,
         // never run behind menus, after game end, or during a level switch.
@@ -3327,7 +3337,13 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                     for (int tick = 0; tick < 3 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);
                     continue;
                 }
-                if (wanted.rfind("key:", 0) == 0) { // a letter key press
+                if (wanted.rfind("key:", 0) == 0) { // semantic letter key press
+                    if (wanted == "key:r" && !menu.open() && !cinematics.playing() &&
+                        runtime::restartKeyStartsFresh(logic.outcome(), nativeModules.active())) {
+                        requestFreshRun(false);
+                        continue;
+                    }
+                    if (logic.outcome() != runtime::GameOutcome::Playing) continue;
                     const auto event = registry.create();
                     registry.emplace<runtime::Command>(event, runtime::Command{"key." + wanted.substr(4)});
                     for (int tick = 0; tick < 3 && !failed; ++tick) application.advanceGameplay(16'666'667ns, update);

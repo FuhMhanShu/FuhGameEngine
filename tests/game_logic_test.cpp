@@ -808,6 +808,14 @@ int main(int argc, char** argv) {
 #else
     setenv("FUHGAME_SAVE_DIR", saves.string().c_str(), 1);
 #endif
+    // The end-banner's R must bypass modules which stop ticking at Won/Lost.
+    using runtime::GameOutcome;
+    CHECK(!runtime::restartKeyStartsFresh(GameOutcome::Playing, true));
+    CHECK(runtime::restartKeyStartsFresh(GameOutcome::Playing, false));
+    for (const auto outcome : {GameOutcome::Won, GameOutcome::Lost}) {
+        CHECK(runtime::restartKeyStartsFresh(outcome, true));
+        CHECK(runtime::restartKeyStartsFresh(outcome, false));
+    }
     documentChecks();
     runtimeChecks();
     if (argc > 1) sessionChecks(argv[1]);

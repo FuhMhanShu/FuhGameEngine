@@ -109,6 +109,11 @@ jobs:
           timeout 60 ./build/fuhgame_native_demo examples/native_modules_demo --level equipment-view --size 960x540 --screenshot build/editor-screenshots/native-view-model.ppm
           timeout 60 ./build/fuhgame_native_demo examples/native_modules_demo --level equipment-view --size 960x540 --no-hud --screenshot build/editor-screenshots/native-view-model-hidden.ppm
           python3 tests/check_hud_view_model.py build/editor-screenshots/native-view-model.ppm build/editor-screenshots/native-view-model-hidden.ppm
+          timeout 90 ./build/fuhgame_native_demo examples/native_modules_demo --level restart-check --pick key:r,wait:150,key:r,wait:2 --ticks 60 --screenshot build/editor-screenshots/native-restart.ppm | tee build/native-restart.log
+          grep -q '^Game lost: Restart test lost' build/native-restart.log
+          test "$(grep -c '^Restart$' build/native-restart.log)" -eq 1
+          grep -q 'outcome playing' build/native-restart.log
+          grep -q '^Native HUD: Modul-Zaehler: [0-9][0-9]$' build/native-restart.log
           timeout 60 ./build/fuhgame_native_demo examples/native_modules_demo --pick hud:pause,wait:30 | tee build/native-hud.log
           grep -q '^HUD button pause: pressed' build/native-hud.log
           timeout 60 ./build/fuhgame_native_demo --editor examples/native_modules_demo --console game_play --console 'game_step {"ticks":60}' --console 'game_pause {"paused":true}' --screenshot build/editor-screenshots/native-linked-editor.ppm

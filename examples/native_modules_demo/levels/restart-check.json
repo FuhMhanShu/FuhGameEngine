@@ -1,0 +1,125 @@
+{
+  "formatVersion": 2,
+  "id": "restart-check",
+  "mode": "authored",
+  "authored": [
+    {
+      "id": "spawn",
+      "prefabAsset": "marker",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          0
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "counter",
+      "prefabAsset": "counter",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          -12
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "left-lantern",
+      "prefabAsset": "lantern",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          -3,
+          0,
+          -8
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "right-lantern",
+      "prefabAsset": "lantern",
+      "variantAsset": null,
+      "transform": {
+        "translation": [
+          3,
+          0,
+          -8
+        ],
+        "rotation-degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    }
+  ],
+  "generator": null,
+  "overrides": [],
+  "world": null,
+  "logic": {
+    "timers": [
+      {
+        "id": "clock",
+        "seconds": 2,
+        "autostart": true,
+        "repeat": false,
+        "hud": true,
+        "label": "Test"
+      }
+    ],
+    "rules": [
+      {
+        "id": "timeout",
+        "when": {
+          "event": "timer",
+          "source": "clock"
+        },
+        "then": [
+          {
+            "do": "lose",
+            "text": "Restart test lost"
+          }
+        ]
+      }
+    ]
+  }
+}

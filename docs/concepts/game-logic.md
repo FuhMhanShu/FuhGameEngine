@@ -97,7 +97,7 @@ Pro Fixed-Tick (nach Spielerbewegung, Körpern, Triggern und Figuren):
 3. Budget: höchstens 256 Regelausführungen je Tick (`cascadeLimit`). Wird es überschritten,
    bricht der Tick ab, `overflowed()` meldet es; der nächste Tick läuft normal weiter.
 4. Nach `win`/`lose` laufen keine Regeln mehr. Play-Sitzung und Player ignorieren dann die
-   Eingabe; Körper bewegen sich weiter. R bzw. `game_restart` startet neu.
+   Eingabe; Körper bewegen sich weiter. R bzw. `game_restart` startet neu. Der Player nimmt R am Gewinn-/Verlustbanner selbst entgegen, auch bei einem nativen Modul; im laufenden Spiel bleibt R dessen Spielbefehl. Neustart verwendet den bestehenden frischen Run bzw. den Start des gewählten Modus, nicht den alten Registry-Zustand. `--pick key:r` folgt derselben Entscheidung.
 
 `LogicRequests` gibt Teleport, Servoziele und „Verstecktes hat sich geändert“ an den Aufrufer
 zurück. `snapshot()`/`restore()` sichern Werte, Timer, Versteckte, `once`-Zustände, Ergebnis
