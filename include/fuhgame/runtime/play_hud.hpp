@@ -16,6 +16,13 @@
 
 namespace fuhgame::runtime {
 
+/// The R restart hint belongs to the host after either end outcome. During
+/// play an active native module owns R (for example to charge a tool).
+/// Games without a native module retain the traditional R restart key.
+inline bool restartKeyStartsFresh(GameOutcome outcome, bool nativeModule) noexcept {
+    return outcome != GameOutcome::Playing || !nativeModule;
+}
+
 /// What the HUD shows, as plain text (testable without GL).
 struct HudContent {
     bool bar = false; ///< `lines` as a bar along the lower edge instead of a panel at the top left

@@ -22,6 +22,7 @@
     }
   ],
   "levels": [
-    "levels/equipment-view.json"
+    "levels/equipment-view.json",
+    "levels/restart-check.json"
   ]
 }
