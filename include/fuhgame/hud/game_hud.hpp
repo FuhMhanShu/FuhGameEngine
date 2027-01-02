@@ -245,6 +245,40 @@ struct HudInventory {
     std::vector<HudButton> buttons;   ///< at the bottom right, at most 4 in one row
 };
 
+/// A small map of the surroundings at the bottom right, north (-Z) up. The game says what is on it, so it also decides what stays hidden.
+/// The host draws the ground below: where one can walk and where not.
+struct HudMap {
+    enum class Shape { Dot, Square, Arrow }; ///< Arrow: a dot that looks along `yaw`
+    struct Mark {
+        std::string at;               ///< placement of the level, its position replaces `point`; unknown: not shown
+        fuhgl::math::Vec3 point{};    ///< world
+        fuhgl::math::Vec3 colour{1.f, 1.f, 1.f};
+        float size = 5.f;             ///< units across
+        Shape shape = Shape::Dot;
+        float yaw = 0.f;
+        float sight = 0.f;            ///< metres this one sees
+        bool unseen = false;          ///< shown only while a mark with `sight` sees it
+        bool alert = false;           ///< something critical: a ring spreads from it, and outside the map it stays at the edge
+    };
+    std::string at;                   ///< placement in the middle; empty: `middle`
+    fuhgl::math::Vec3 middle{};
+    float radius = 100.f;             ///< metres from the middle to the edge
+    std::vector<std::string> fit;     ///< placements that all have to be on it: they replace middle and radius
+    HudButton button;                 ///< a click anywhere on the map, e.g. to make it larger; only with an `id`
+    float side = 132.f;               ///< units, 80 to 240
+    bool routes = true;               ///< the ways of runtime::RoutePreview are drawn in
+    std::vector<std::vector<fuhgl::math::Vec3>> lines; ///< world; the host adds the routes
+    fuhgl::math::Vec3 lineColour{.86f, .22f, .16f};
+    std::vector<Mark> marks;          ///< the last one lies on top
+    /// 0..1 from the top left; outside that range it is not on the map.
+    fuhgl::math::Vec2 place(const fuhgl::math::Vec3& world) const;
+};
+/// Finds the placements and leaves only what there is to draw: who is not seen stays hidden, marks outside the map go unless they are an alert, and of many
+/// equal ones on the same spot only one stays, so a horde of thousands costs no more than the map has room for.
+void resolveMap(HudMap& map, const std::function<bool(const std::string&, fuhgl::math::Vec3&)>& locate);
+/// The ground as a picture of `size` x `size` pixels. `walkable`: nothing = unknown, drawn in between.
+HudPicture mapGround(const HudMap& map, int size, const std::function<std::optional<bool>(float x, float z)>& walkable);
+
 /// Optional game-authored picture centred on the viewport, never a click target.
 /// A missing picture or non-positive size draws nothing.
 struct HudReticle {
@@ -253,6 +287,7 @@ struct HudReticle {
 };
 
 struct GameHud {
+    std::optional<HudMap> map;       ///< bottom right, above the cards where they reach that far
     std::optional<HudBoard> board;   ///< covers everything else
     std::optional<HudInventory> inventory; ///< covers everything but `board`
     std::vector<HudStock> stocks;    ///< top left
@@ -284,7 +319,7 @@ struct GameHudLayout {
     float scale = 1.f;               ///< pixels per unit; the layout is made for at least 1100 x 620 units
     std::vector<HudRect> stocks, counters, corner, modes, actions, meters;
     std::vector<std::vector<HudRect>> meterButtons; ///< per meter
-    HudRect clock, info, details, guide, dialog;
+    HudRect clock, info, details, guide, dialog, map;
     std::vector<HudRect> dialogOptions;
     HudRect board, boardPicture, boardSide;  ///< with GameHud::board only these and the next two count
     std::vector<HudRect> boardMarks, boardButtons;

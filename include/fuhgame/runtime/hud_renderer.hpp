@@ -38,6 +38,8 @@ public:
     void draw(const hud::GameHud& hud, const HudContent& rules, int width, int height, double seconds, float hoverX, float hoverY);
     /// Called with the ground of HudInventory::hero, between the panel and the slots; the host draws the figure there (FigureView).
     void setFigure(std::function<void(const hud::HudRect& place, int height, double seconds)> draw);
+    /// Ground of GameHud::map, from hud::mapGround(); an empty picture removes it.
+    void setMapGround(const hud::HudPicture& ground);
     /// Under the HUD, above the world.
     void drawNumbers(const std::vector<HudNumber>& numbers, const hud::HudStyle& style, int width, int height);
     /// A cutscene over the world and instead of the HUD: bars, captions, title, colour. `hint`: how to skip, "" = nothing.

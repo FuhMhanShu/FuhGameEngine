@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "name": "Großes Feuer mit flimmernder Luft",
+  "duration": 12,
+  "loop": true,
+  "layers": [
+    {"id":"flames","kind":"fire","start":0,"end":12,"intensity":1,"size":1.4},
+    {"id":"light","kind":"light","start":0,"end":12,"intensity":4,"size":1.8,"color":[1,0.38,0.08,1]}
+  ]
+}

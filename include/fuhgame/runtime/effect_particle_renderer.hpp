@@ -58,6 +58,9 @@ public:
     /// Forward-only callers leave this off. Disabling releases every decal lease;
     /// enabling does not retry windows that have already started.
     void setDecalPresentationEnabled(bool enabled) noexcept;
+    /// Draw the particle flame of fire layers (default). Off when the renderer
+    /// draws them as volumes; turning it off removes those burning now.
+    void setFireStandIn(bool enabled) noexcept;
     /// Frame-local G8 descriptors with a valid borrowed texture only. Missing,
     /// failed or over-budget textures never produce an untextured stain.
     /// Valid until the next pool mutation, disable or clear().
@@ -101,6 +104,7 @@ private:
         std::unique_ptr<fuhglgraphics::particles::ParticleSystem> system;
         // A failed allocation/shader is not attempted again every tick.
         bool failed = false;
+        bool standIn = false; ///< the flame of a fire layer
     };
     std::array<Resource, maxSystems> resources_{};
     // One slot per potentially visible textured ribbon. A failed acquisition
@@ -119,6 +123,7 @@ private:
     };
     std::array<DecalResource, fuhglgraphics::render::kMaxDecals> decalResources_{};
     bool decalPresentationEnabled_ = false;
+    bool fireStandIn_ = true;
     // Lazy, context-owned static ribbon resource; never retained after clear().
     mutable std::unique_ptr<fuhglgraphics::render::RibbonRenderer> ribbons_;
     mutable bool ribbonCreateFailed_ = false;

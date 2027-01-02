@@ -1,4 +1,5 @@
 #include <fuhgame/runtime/effect_particle_renderer.hpp>
+#include <fuhgame/runtime/effect_fires.hpp>
 
 #include <fuhgl/gl/loader.hpp>
 #include "effect_texture_upload.hpp"
@@ -154,6 +155,12 @@ void EffectParticleRenderer::release(Resource& resource) noexcept {
     resource.instance = {};
     resource.layerIndex = 0;
     resource.failed = false;
+    resource.standIn = false;
+}
+
+void EffectParticleRenderer::setFireStandIn(bool enabled) noexcept {
+    fireStandIn_ = enabled;
+    if (!enabled) for (auto& resource : resources_) if (resource.standIn) release(resource);
 }
 
 bool EffectParticleRenderer::computed() noexcept {
@@ -177,8 +184,11 @@ void EffectParticleRenderer::onEffectAdvance(const EffectPool& pool, double seco
         return std::isfinite(far) ? far : 1e30;
     };
     const auto before = [](const Wish& a, const Wish& b) { return std::tie(a.far, a.slot, a.layer) < std::tie(b.far, b.slot, b.layer); };
+    const auto particleLayer = [&](const EffectLayerView& view) {
+        return view.layer->kind == project::EffectLayerKind::Particles || (fireStandIn_ && view.layer->kind == project::EffectLayerKind::Fire);
+    };
     pool.forEachActiveLayer([&](const EffectLayerView& view) {
-        if (view.layer->kind != project::EffectLayerKind::Particles) return;
+        if (!particleLayer(view)) return;
         const Wish wish{distance(view), view.instance.slot, view.layerIndex};
         if (kept == places) {
             full = true;
@@ -192,10 +202,17 @@ void EffectParticleRenderer::onEffectAdvance(const EffectPool& pool, double seco
     if (full) last = kept ? nearest.front() : Wish{-1.0, 0, 0};
     const auto drawn = [&](const EffectLayerView& view) { return !last || !before(*last, {distance(view), view.instance.slot, view.layerIndex}); };
     if (last) pool.forEachActiveLayer([&](const EffectLayerView& view) {
-        if (view.layer->kind != project::EffectLayerKind::Particles || drawn(view)) return;
+        if (!particleLayer(view) || drawn(view)) return;
         for (auto& resource : resources_) if (resource.instance == view.instance && resource.layerIndex == view.layerIndex) release(resource);
     });
-    pool.forEachActiveLayer([&](const EffectLayerView& view) {
+    pool.forEachActiveLayer([&](const EffectLayerView& active) {
+        if (!particleLayer(active)) return;
+        auto view = active;
+        std::optional<project::EffectLayer> flame;
+        if (active.layer->kind == project::EffectLayerKind::Fire) {
+            try { flame = effectFireStandIn(*active.layer); } catch (...) { return; }
+            view.layer = &*flame;
+        }
         particles::EmitterConfig emitter;
         if (!effectEmitterConfig(view, emitter)) return;
         if (!drawn(view)) { ++pendingCount_; return; }
@@ -217,6 +234,7 @@ void EffectParticleRenderer::onEffectAdvance(const EffectPool& pool, double seco
             if (resource == resources_.end()) { ++pendingCount_; return; }
             resource->instance = view.instance;
             resource->layerIndex = view.layerIndex;
+            resource->standIn = flame.has_value();
             try {
                 // Older contexts may not expose instancing. Do not call null
                 // entry points or prevent the game from continuing without VFX.

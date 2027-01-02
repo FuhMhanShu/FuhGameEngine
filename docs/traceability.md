@@ -781,6 +781,15 @@ Patentrecherche oder kommerzielle Freigabe.
 - `tools/editor/smoke.py`: Quest aus Vorlage und Regel mit echten Klicks angelegt.
 - Schutzrechte: nicht prüfpflichtig, Textvorlagen und Auswertung eigener Dokumente.
 
+### VFX-C.12 – Räumliches Feuer und flimmernde Luft
+
+- `project_effect_definition`: Regeln beider Schichten.
+- `runtime_camera_reaction`: Anfachen, Höhe und Ort, Luft ohne Flamme, nur die vier nächsten, gültige Ersatzflamme.
+- `runtime_effect_render`: Ersatzflamme an, aus und wieder an.
+- `tools/editor/smoke.py`: beide Schichten anlegen, speichern, Vorschau.
+- Von Hand: `bonfire` und `hot-air` im Player auf hoher Stufe und Standard, Software-Rendering.
+- Offen: Tempo auf Pi 5 und echter Grafikkarte; Patentsuche in DPMAregister und Espacenet vor einem kommerziellen Release.
+
 ### VFX-C.10 und VFX-C.11 – Übrige Mesh-Karten und Kamera-Ruck
 
 - `project_effect_mesh_assets`: Grenze des Ausschnitts für `MASK` und `BLEND`, Leuchten nur laut Bild, Zuordnung und Mittelwerte der Karten, ungültige Werte.
@@ -788,7 +797,7 @@ Patentrecherche oder kommerzielle Freigabe.
 - `gl_smoke_pbr` (FuhGLCore #88) und `gl_smoke_material_maps` (FuhGlGraphics #253): Werte im G-Buffer.
 - `runtime_camera_reaction`: Ruck erst im Zeitfenster, schwächer mit der Entfernung, Ereignisse gehen weiter. `project_effect_definition`: Regeln der Schicht.
 - `tools/editor/smoke.py`: Kamera-Ruck anlegen und speichern.
-- Offen: Pi 5, echte Grafikkarte, flimmernde Luft und räumliches Feuer (optional, [Fahrplan](roadmap.md)).
+- Offen: Pi 5, echte Grafikkarte.
 
 ### VFX-A.7 und VFX-C.9 – Dateien und Klänge im Effekt
 
@@ -893,6 +902,14 @@ Patentrecherche oder kommerzielle Freigabe.
 - `npc_spawn_test`: 80 Figuren mit 40 Zielen, jedes Feld wird genau einmal begonnen.
 - Gemessen auf ARM (Cortex-A78), 2000 Figuren, 17 Ziele: 21,6 ms je Takt mit 16 Feldern, 1,1 ms mit 64. Raspberry Pi 5 nicht gemessen.
 - Schutzrechte: nicht prüfpflichtig, nur eine andere Obergrenze eines vorhandenen Zwischenspeichers.
+
+### Minikarte
+
+- Beschreibung: [Gezeichnetes HUD](concepts/native-modules.md#gezeichnetes-hud). Teil von HUD-5; die Karte aus dem Raumgraphen eines Dungeons ist offen.
+- Code: `hud::HudMap`, `resolveMap`, `mapGround`, `HudRenderer::setMapGround`; Einbau in `tools/player/main.cpp`.
+- `game_hud_test`: Platzierungen, Norden oben, Sicht, Alarm am Rand, 3000 gleiche Marken, Grund, Lage neben und über den Karten, Klick.
+- Gezeichnet im Beispielspiel geprüft, auf echter Grafikkarte und Raspberry Pi nicht.
+- Schutzrechte: nicht prüfpflichtig. Übersichtskarte mit Abstandsprüfung, übliches HUD-Element, eigener Code ohne fremde Bestandteile.
 
 ### Große Figuren kreisen nicht mehr um einen Wegpunkt
 

@@ -36,9 +36,9 @@ soll handgebaute Räume, modulare Generator-Räume und besondere Räume kombinie
 
 ## C – VFX-Werkstatt
 
-`examples/vfx_demo` ist ein kleines originales Testprojekt mit vier frei
+`examples/vfx_demo` ist ein kleines originales Testprojekt mit sechs frei
 platzierbaren Rezepten (warme Glut, kalter magischer Funkenstrom, Lagerfeuer
-mit Rauch und Regenschauer).
+mit Rauch, Regenschauer, räumliches Feuer und heiße Luft).
 Die [Anleitung](tutorials/29-effekte-ausprobieren.md) zeigt die temporäre
 Auslösung in Player und Editor sowie reale Framebuffer-Bilder.
 [Tutorial 30](tutorials/30-feuer-rauch-regen.md) zeigt zusätzliche Emitterparameter.

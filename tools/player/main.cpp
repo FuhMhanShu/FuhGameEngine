@@ -56,6 +56,7 @@
 #include <fuhgame/runtime/module_scene.hpp>
 #include <fuhgame/runtime/effect_particle_renderer.hpp>
 #include <fuhgame/runtime/effect_shake.hpp>
+#include <fuhgame/runtime/effect_fires.hpp>
 #include <fuhgame/runtime/effect_mesh_draws.hpp>
 #include <fuhgame/runtime/play_menu.hpp>
 #include <fuhgame/runtime/play_session.hpp>
@@ -1039,7 +1040,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     effectSounds.setAudio(&playAudio);
     runtime::EffectPool effects; // destroyed before its context-owned sink
     // Decide before any window starts; Standard must never borrow decal textures.
-    effectParticles.setDecalPresentationEnabled(high && high->decalsEnabled());
+    effectParticles.setDecalPresentationEnabled(high && high->decalsEnabled()); effectParticles.setFireStandIn(!high);
     effectParticles.forgetTrails();
     runtime::EffectShake effectShake; // gets its camera below
     effectShake.setNext(&effectSounds);
@@ -1158,7 +1159,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (high) high->setOptions(graphics);
         // Turning effects off immediately releases their decal leases. Old
         // windows are not retried when the presentation is enabled again.
-        effectParticles.setDecalPresentationEnabled(high && high->decalsEnabled());
+        effectParticles.setDecalPresentationEnabled(high && high->decalsEnabled()); effectParticles.setFireStandIn(!high);
         nameResolution();
         if (high && living) living->setGrass(runtime::isOn(graphics, "grass"));
         if (!high && streaming && level.world && level.world->landscape && ground != standardLook.ground())
@@ -2345,6 +2346,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     std::size_t previewRevision = std::size_t(-1);
     bool previewClear = false;
     std::string previewOf;
+    std::vector<std::vector<Vec3>> previewWays; ///< the same ways on the small map
     fuhgl::render::Mesh previewMesh;
     scene::MeshEntry* preview = nullptr;
     const auto updateObstacles = [&](float seconds) {
@@ -2353,7 +2355,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         if (!fallen.empty()) playAudio.cue(runtime::PlayAudio::Cue::Defeat);
         std::vector<runtime::RoutePreview> shown; // from every side somebody comes
         registry.each<runtime::RoutePreview>([&](entity::Entity, runtime::RoutePreview& value) { shown.push_back(value); });
-        if (shown.empty()) { if (preview) preview->mesh = nullptr; previewRevision = std::size_t(-1); return; }
+        if (shown.empty()) { previewWays.clear(); if (preview) preview->mesh = nullptr; previewRevision = std::size_t(-1); return; }
         const bool clear = hud::comfort().clearColours;
         std::string which;
         for (const auto& one : shown) { which += one.from + ':'; for (const auto& id : one.route) which += id + ','; }
@@ -2362,6 +2364,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         previewClear = clear;
         previewOf = which;
         fuhgl::render::MeshData arrows;
+        previewWays.clear();
         for (const auto& one : shown) {
             std::vector<Vec3> goals, path;
             Vec3 from, goal;
@@ -2370,6 +2373,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             float metres = 0.f;
             for (std::size_t i = 1; i < path.size(); ++i) metres += length(path[i] - path[i - 1]);
             if (once) std::cout << "Route preview: " << (reachable ? std::to_string(int(metres + 0.5f)) + " m" : "no way") << '\n';
+            if (reachable) previewWays.push_back(path);
             const auto more = host::routeArrows(path, [&](float x, float z) { return world.heightAt(x, z); });
             const auto first = unsigned(arrows.vertexCount());
             arrows.vertices.insert(arrows.vertices.end(), more.vertices.begin(), more.vertices.end());
@@ -3320,6 +3324,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     runtime::PlayHud hud;
     hudRenderer.newLevel();
     if ((nativeModules.hud() || run.quests.enabled() || !cinematics.empty()) && !run.kept->hudPainted && !(run.kept->hudPainted = hudRenderer.create(nativeModules.hudPictures(), nativeModules.hudFont()))) { std::cerr << "Cannot create the drawn HUD\n"; return 1; }
+    std::optional<Vec3> mapOf; ///< middle and radius the ground of the small map was painted for
     runtime::FigureView stage;
     hudRenderer.setFigure([&](const hud::HudRect& place, int height, double seconds) { // the hero at rest, whatever he does right now
         const auto* hero = heroOf();
@@ -3436,6 +3441,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         scene::ShadowReach reach;
         reach.around = 8.f; // lamps
         if (!isDungeon) reach.direction = light.toLight * -1.f, reach.length = std::min(120.f, 30.f / std::max(light.toLight.y, 0.1f));
+        frame.fires.clear(); // fillFrame only adds to them
         graph.fillFrame(frame, &shown, width, height, true, high && runtime::isOn(graphics, "shadows") ? &reach : nullptr);
         int drawnWidth = width, drawnHeight = height; // of the standard picture
         bool aside = false, smoothed = false; // drawn into a target of its own, with several samples per pixel
@@ -3513,6 +3519,10 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             const auto meshDrawCount = effectMeshes.append(runtime::isOn(graphics, "particles") ? &effects : nullptr, frame);
             drawn.before += meshDrawCount; drawn.after += meshDrawCount;
             frame.particleSystems = effectParticles.systems(shown);
+            if (runtime::isOn(graphics, "particles")) {
+                const auto fires = runtime::gatherEffectFires(effects, shown.eye(), double(ticks) / 60.0);
+                frame.fires.insert(frame.fires.end(), fires.begin(), fires.end());
+            }
             const auto ribbonPaths = runtime::isOn(graphics, "particles") ?
                 effectParticles.ribbonPaths(effects) : std::vector<runtime::EffectRibbonPath>{};
             std::vector<fuhglgraphics::render::RibbonDraw> ribbonDraws;
@@ -3582,6 +3592,20 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                 auto drawn = *shownHud();
                 hud::resolveHud(drawn, [&](const std::string& variable) { return logic.value(variable); });
                 for (auto& button : drawn.actions) if (button.id == "engine.follow") button.chosen = followHero;
+                if (drawn.map) {
+                    auto& map = *drawn.map;
+                    hud::resolveMap(map, locate);
+                    if (map.routes) map.lines.insert(map.lines.end(), previewWays.begin(), previewWays.end());
+                    if (const Vec3 place{map.middle.x, map.radius, map.middle.z}; !mapOf || std::abs(mapOf->x - place.x) + std::abs(mapOf->y - place.y) + std::abs(mapOf->z - place.z) > .5f) { // once per level
+                        mapOf = place;
+                        const auto& grid = npcs.grid();
+                        hudRenderer.setMapGround(hud::mapGround(map, 256, [&](float x, float z) -> std::optional<bool> {
+                            int column = 0, row = 0;
+                            if (!grid.cellAt({x, 0.f, z}, column, row)) return std::nullopt;
+                            return grid.walkable(column, row);
+                        }));
+                    }
+                }
                 const float sx = window.width() > 0 ? float(width) / float(window.width()) : 1.f, sy = window.height() > 0 ? float(height) / float(window.height()) : 1.f;
                 std::vector<runtime::HudNumber> numbers;
                 {

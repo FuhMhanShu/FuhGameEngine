@@ -160,6 +160,14 @@ module.hudFont = mygame::font; // freiwillig, siehe unten
 - **Mittelmarkierung** (`GameHud::reticle = HudReticle{"sight", 28.f}`): eigenes quadratisches transparentes Bild aus `NativeModule::hudPictures`, exakt in der Fenstermitte, proportional zur HUD-Größe. Keine Eingabefläche, keine Auswirkung auf Weltabfrage oder Treffer; ohne Opt-in unsichtbar. Tafel, Inventar, Gespräch, Endbanner, Menü und Zwischenszene gehen vor. Das Beispielmodul zeigt eine auffällige Testmarkierung.
 - **Messbalken** (`GameHud::meters`, `HudMeter`): links unter den Vorräten, je mit Bild, Titel, Balken und Text darin. Ist `value` 1, leuchtet der
   Rand. `buttons` stehen darunter, einer je Zeile, etwa eine Auswahl, sobald der Balken voll ist.
+- **Minikarte** (`GameHud::map`, `HudMap`): unten rechts, Norden oben. Den Grund malt der Host einmal je Level aus dem Laufgitter: begehbar hell, Gebäude
+  und Wasser dunkel. Das Spiel nennt Marken (Punkt, Quadrat, Pfeil mit Blickrichtung) an einer Platzierung oder einem Punkt der Welt.
+  - **Sicht:** Marken mit `sight` sehen so weit, Marken mit `unseen` erscheinen nur, solange eine davon sie sieht. Häuser verdecken dabei nichts.
+  - **Alarm:** `alert` lässt einen Kreis ausgehen, einmal je Sekunde und ohne Blitzen. Liegt die Stelle außerhalb, bleibt die Marke am Rand.
+  - **Ausschnitt:** `fit` nennt Platzierungen, die alle darauf passen müssen, sonst gelten `middle` und `radius`.
+  - **Knopf:** Mit `button.id` ist die ganze Karte ein Knopf, etwa um sie zu vergrößern. Ohne `id` fängt sie Klicks nur ab.
+  - Wege aus `RoutePreview` erscheinen von selbst (`routes`). Von vielen gleichen Marken auf einem Fleck wird eine gezeichnet, darum kostet auch eine
+    Menge mit Tausenden wenig.
 - **Tafel** (`GameHud::board`, `HudBoard`): verdeckt die ganze Anzeige mit einem Bild, Marken darauf, gepunkteten Wegen, Überschriften und rechts einem
   Feld mit Text und bis zu vier Knöpfen. Für Reisekarte, Levelauswahl, Fähigkeitenbaum oder eine Seite Geschichte. Das Spiel sagt, wann sie offen ist
   und was ein Klick bedeutet; solange sie da ist, erreicht kein Klick die Welt. Große Bilder (bis 2048 Pixel je Seite) lädt `hud::loadHudPicture(datei, name)`
