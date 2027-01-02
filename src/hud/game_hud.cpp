@@ -338,6 +338,20 @@ GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, 
         const float side = std::min({std::clamp(hud.reticle->size, 8.f, 128.f) * s, float(width), float(height)});
         out.reticle = {(float(width) - side) * .5f, (float(height) - side) * .5f, side, side};
     }
+    // The existing FigureView gets a bounded viewport. Keep its silhouette
+    // out of the centre even in portrait windows; no HUD scale or hit target.
+    if (hud.viewModel && !hud.viewModel->model.empty() && !hud.board && !hud.inventory &&
+        !hud.dialog && width > 0 && height > 0) {
+        const auto& view = *hud.viewModel;
+        if (std::isfinite(view.turn) && std::isfinite(view.tall) && view.tall > 0.f &&
+            std::isfinite(view.height) && view.height > 0.f &&
+            std::isfinite(view.aspect) && view.aspect > 0.f) {
+            const float aspect = std::clamp(view.aspect, .75f, 2.f);
+            const float h = std::min(float(height) * std::clamp(view.height, .15f, .45f), float(width) * .48f / aspect);
+            const float w = h * aspect;
+            if (w >= 2.f && h >= 2.f) out.viewModel = {float(width) - w, float(height) - h, w, h};
+        }
+    }
     const auto chip = [&](const HudStock& stock) { return 34.f + font.textWidth(numberText(stock.amount) + stock.suffix, 15.f) + 9.f; };
     float x = margin;
     for (const auto& stock : hud.stocks) { out.stocks.push_back(put(x, margin, chip(stock), chipHeight)); x += chip(stock) + gap; }

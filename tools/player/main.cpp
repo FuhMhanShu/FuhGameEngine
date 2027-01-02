@@ -3810,6 +3810,21 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                         numbers.push_back(std::move(shownNumber));
                     }
                 }
+                // Like the inventory figure, this reuses the loaded model and
+                // FigureView's existing shader/depth-scissored viewport. After
+                // the world and before HUD panels; never part of world queries.
+                if (drawn.viewModel && !oldGraphics && !strategic() &&
+                    camera.mode() == gameplay::CameraMode::Eyes && content.banner.empty()) {
+                    const auto& view = *drawn.viewModel;
+                    const auto place = hud::layoutGameHud(drawn, hudRenderer.font(), width, height).viewModel;
+                    if (place.w > 0.f) {
+                        if (auto* model = modelNamed(view.model); model && !model->frames.empty()) {
+                            const auto frame = std::min(view.frame, model->frames.size() - 1);
+                            const std::vector<runtime::FigurePart> parts{{&model->frames[frame].level(0), {}, {}}};
+                            stage.draw(parts, place, height, view.turn, std::clamp(view.tall, .05f, 100.f));
+                        }
+                    }
+                }
                 hudRenderer.drawNumbers(numbers, drawn.style, width, height);
                 float overX = once ? -1.f : float(cursorX) * sx, overY = once ? -1.f : float(cursorY) * sy;
                 if (!shownItem.empty()) hud::hudPlaceOf(drawn, hud::layoutGameHud(drawn, hudRenderer.font(), width, height), shownItem, overX, overY);

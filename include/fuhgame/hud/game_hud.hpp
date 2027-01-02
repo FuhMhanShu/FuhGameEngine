@@ -286,6 +286,18 @@ struct HudReticle {
     float size = 28.f;   ///< square side in HUD units, scaled with the viewport
 };
 
+/// Optional lit model in a lower-right, non-interactive Ego overlay. The
+/// desktop Player reuses FigureView; this is not a world object or a raycast.
+/// Unsupported graphics, invalid parameters and missing models draw nothing.
+struct HudViewModel {
+    std::string model;            ///< name in the existing model catalogue
+    std::size_t frame = 0;        ///< authored frame index, clamped to the last frame
+    float turn = 0.f;            ///< radians around the upright axis
+    float tall = 1.f;            ///< model-space height shown by FigureView
+    float height = .40f;         ///< fraction of viewport height, bounded to .15.. .45
+    float aspect = 1.25f;        ///< overlay width / height, bounded to .75..2
+};
+
 struct GameHud {
     std::optional<HudMap> map;       ///< bottom right, above the cards where they reach that far
     std::optional<HudBoard> board;   ///< covers everything else
@@ -307,6 +319,7 @@ struct GameHud {
     bool damageNumbers = false;      ///< the damage pops up above whom it hit (runtime::DamageNumbers)
     HudStyle style;
     std::optional<HudReticle> reticle; ///< off by default; hidden by board, inventory, dialog or end banner
+    std::optional<HudViewModel> viewModel; ///< off by default; Ego-only, below other HUD
 };
 
 /// Takes away what a HudDialog with `bottom` stands on. resolveHud() does it too.
@@ -327,6 +340,7 @@ struct GameHudLayout {
     std::vector<HudRect> inventorySlots, inventoryItems, inventoryButtons;
     float notesBottom = 0.f, notesMiddle = 0.f;
     HudRect reticle; ///< non-interactive; zero size when hidden
+    HudRect viewModel; ///< lower-right non-interactive model viewport
 };
 GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, int height);
 /// Share of the window the HUD covers, 0..1, without board and inventory; for tests and comparisons.

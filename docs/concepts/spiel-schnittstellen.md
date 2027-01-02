@@ -105,6 +105,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `QuestView`, `QuestDecisionRequest`, `QuestStartRequest` | Gespräche und Tagebuch auf einem eigenen Bildschirm zeigen und beantworten, Quests anstoßen | Telefon, Funkgerät, Zeitung |
 | `GameHud::dialog` | Dialogfeld über den Karten, auch ohne Quest nutzbar | Ratgeber, Händler, Funkspruch |
 | `HudDialog::bottom`, `row`, `steps` | Gespräch am unteren Rand statt der Karten; kurze Antworten nebeneinander; Fortschritt einer Szene | Zwischenszene, Funkgespräch |
+| `GameHud::viewModel` | optionales beleuchtetes Modell aus dem Katalog im unteren rechten Ego-HUD; ohne Eingabefläche | Werkzeuge, fiktive Ausrüstung |
 | `GameHud::reticle` | optionales Spielbild in der Fenstermitte; keine Klickfläche | Ego-Ansicht und andere Zielanzeigen |
 | `HudStyle::talkBelow` | Gespräche aus Quests stehen am unteren Rand | Rollenspiel, Abenteuer |
 | `HudStyle::compact` | flachere Karten und Leisten; Knöpfe oben rechts mit Taste zeigen nur ihr Bild, den Namen unter der Maus | Spiele, in denen man viel von der Welt sehen soll |

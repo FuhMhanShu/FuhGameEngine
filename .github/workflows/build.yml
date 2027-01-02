@@ -106,6 +106,9 @@ jobs:
           timeout 60 ./build/fuhgame_native_demo examples/native_modules_demo --screenshot build/editor-screenshots/native-linked-player.ppm | tee build/native-player.log
           grep -Fx 'Native HUD: Modul-Zaehler: 65' build/native-player.log
           python3 tests/check_hud_reticle.py build/editor-screenshots/native-linked-player.ppm
+          timeout 60 ./build/fuhgame_native_demo examples/native_modules_demo --level equipment-view --size 960x540 --screenshot build/editor-screenshots/native-view-model.ppm
+          timeout 60 ./build/fuhgame_native_demo examples/native_modules_demo --level equipment-view --size 960x540 --no-hud --screenshot build/editor-screenshots/native-view-model-hidden.ppm
+          python3 tests/check_hud_view_model.py build/editor-screenshots/native-view-model.ppm build/editor-screenshots/native-view-model-hidden.ppm
           timeout 60 ./build/fuhgame_native_demo examples/native_modules_demo --pick hud:pause,wait:30 | tee build/native-hud.log
           grep -q '^HUD button pause: pressed' build/native-hud.log
           timeout 60 ./build/fuhgame_native_demo --editor examples/native_modules_demo --console game_play --console 'game_step {"ticks":60}' --console 'game_pause {"paused":true}' --screenshot build/editor-screenshots/native-linked-editor.ppm
