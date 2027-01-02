@@ -200,6 +200,8 @@ void PlayAudio::stop() {
     ambience_.reset();
     waters_.clear();
     watched_.clear();
+    library_.clear();
+    notes_.clear();
     reloadTimer_ = 0.f;
     reloadCount_ = 0;
     reloadError_.clear();
@@ -215,7 +217,7 @@ bool PlayAudio::build(const std::filesystem::path& projectRoot, const project::M
     if (world.ambience && !world.ambience->valid()) return fail(error, "Invalid level ambience");
     std::vector<audio::WaterEmitter> waters;
     if (world.world) waters = audio::worldWaterEmittersFrom(*world.world);
-    if (sources.empty() && !world.ambience && waters.empty() && !world.combat && (!world.game || world.game->empty())) return true;
+    if (sources.empty() && !world.ambience && waters.empty() && !world.combat && world.sounds.empty() && (!world.game || world.game->empty())) return true;
     if (sources.size() > maxSources) return fail(error, "At most " + std::to_string(maxSources) + " audio sources per level");
     auto engine = std::make_unique<audio::AudioEngine>();
     if (!engine->start(device)) {
@@ -318,6 +320,10 @@ bool PlayAudio::build(const std::filesystem::path& projectRoot, const project::M
     seed_ = world.seed;
     strikeCount_ = 0;
     strikeTimer_ = 4.f + 6.f * hash01(seed_, 0); // first lightning of a storm
+    for (const auto& id : world.sounds) {
+        std::string problem; // a broken sound file stays silent, the game goes on
+        if (!library(projectRoot, manifest, id, problem)) notes_.push_back(problem.rfind(id + ":", 0) == 0 ? problem : id + ": " + problem);
+    }
     return true;
 }
 
@@ -346,16 +352,39 @@ bool PlayAudio::nextLevel(const std::vector<project::PlacedAudioSource>& sources
     return true;
 }
 
+bool PlayAudio::library(const std::filesystem::path& projectRoot, const project::Manifest& manifest, const std::string& assetId, std::string& error) {
+    if (!engine_ || library_.count(assetId)) return true;
+    audio::Sound sound;
+    if (!loadSoundAsset(projectRoot, manifest, assetId, deviceRate_, sound, error)) return false;
+    const auto id = engine_->addSound(std::move(sound));
+    library_.emplace(assetId, id);
+    Watched watch; // hot reload as for the placed sources
+    for (const auto& candidate : manifest.assets) if (candidate.id == assetId) watch.asset = candidate;
+    std::string ignored;
+    if (project::resolveProjectFile(projectRoot, watch.asset.path, watch.file, ignored)) {
+        std::error_code ec;
+        watch.time = std::filesystem::last_write_time(watch.file, ec);
+        watch.bytes = std::filesystem::file_size(watch.file, ec);
+        watch.sound = id;
+        watched_.push_back(std::move(watch));
+    }
+    return true;
+}
+
+audio::SoundHandle PlayAudio::play(const std::string& assetId, const audio::PlaySettings& settings) {
+    const auto found = library_.find(assetId);
+    return !engine_ || found == library_.end() ? audio::SoundHandle{} : engine_->play(found->second, settings);
+}
+
 bool PlayAudio::playSound(const std::filesystem::path& projectRoot, const project::Manifest& manifest, const std::string& assetId,
                           const std::optional<fuhgl::math::Vec3>& at, std::string& error) {
     if (!engine_) return true; // no output: nothing to hear, nothing wrong
-    audio::Sound sound;
-    if (!loadSoundAsset(projectRoot, manifest, assetId, static_cast<unsigned>(engine_->device().sampleRate()), sound, error)) return false;
+    if (!library(projectRoot, manifest, assetId, error)) return false;
     audio::PlaySettings settings;
     settings.bus = audio::Bus::Effects;
     settings.is3D = at.has_value();
     if (at) settings.position = {float(at->x), float(at->y), float(at->z)};
-    engine_->play(engine_->addSound(std::move(sound)), settings);
+    play(assetId, settings);
     return true;
 }
 

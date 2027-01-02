@@ -339,6 +339,7 @@ void PlaySession::stop() {
 void PlaySession::stopLevel() {
     modelMarks_.clear(), anchoredEffects_.clear();
     effects_.clearRecipes(); // notify adapters before releasing level state
+    effectSounds_.setAudio(nullptr); // it belongs to the level state
     if (state_) {
         // Bindings reference nodes and the registry: release in reverse order.
         state_->registry.destroy(state_->level.root);
@@ -428,10 +429,12 @@ bool PlaySession::start(const std::filesystem::path& root, const project::Manife
     if (std::any_of(manifest.assets.begin(), manifest.assets.end(), [](const auto& asset) {
             return project::isEffectPath(asset.path);
         }) && !(useImportedEffectCache_ ? effects_.loadImportedCatalog(root, manifest, error) :
-                                         effects_.loadCatalog(root, manifest, error))) {
+                                         effects_.loadCatalog(root, manifest, error, effectAssets_))) {
         stop();
         return false;
     }
+    effects_.setSink(&effectSounds_);
+    effectSounds_.setAudio(&state_->audio);
     std::string resumeError; // keepLevels: a kept rule state of this level goes on
     if (state_->logic.resumeLevel(state_->levelId, resumeError)) state_->refreshHidden();
     else if (!resumeError.empty()) { stop(); return fail(error, "Cannot resume level " + level.id + ": " + resumeError); }
@@ -486,6 +489,7 @@ bool PlaySession::launch(const std::filesystem::path& root, const project::Manif
     worldAudio.dungeon = isDungeon;
     if (audioEnabled_ && !project::loadAudioDefinition(root, manifest, state->audioDefinition, error)) return false;
     worldAudio.game = &state->audioDefinition;
+    if (audioEnabled_) worldAudio.sounds = project::effectSoundAssets(root, manifest);
     project::ComponentSchemas schemas;
     project::SceneComponentFactories factories;
     fuhglgraphics::assets::AssetDatabase database;

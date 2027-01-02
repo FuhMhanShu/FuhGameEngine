@@ -52,6 +52,7 @@ struct WorldAudioSetup {
     std::optional<project::LevelAmbience> ambience; ///< none = no weather sounds
     std::uint32_t seed = 1;                         ///< storms and all procedural sounds derive from it
     bool combat = false;                            ///< prepare the `cue` sounds (starts the engine)
+    std::vector<std::string> sounds;                ///< assets to decode now, such as those of effects (starts the engine)
     const project::AudioDefinition* game = nullptr; ///< the project's own sounds and music; they replace `combat`
     bool dungeon = false;                            ///< closed rooms: sounds echo
     /// The play terrain: its sea, lakes and rivers lap and rush near the player. Null = no water sounds.
@@ -113,6 +114,10 @@ public:
     /// Play a sound asset once, at a place or everywhere (rule and quest action "sound").
     bool playSound(const std::filesystem::path& projectRoot, const project::Manifest& manifest, const std::string& assetId,
                    const std::optional<fuhgl::math::Vec3>& at, std::string& error);
+    /// Play a sound asset that was prepared (`WorldAudioSetup::sounds`) or played before. Invalid if it is unknown or silent.
+    audio::SoundHandle play(const std::string& assetId, const audio::PlaySettings& settings);
+    /// Assets of `WorldAudioSetup::sounds` that could not be read, with the reason; they stay silent.
+    const std::vector<std::string>& notes() const noexcept { return notes_; }
 
     /// Once per tick after the bodies moved: listener to the player's head,
     /// sources to their bodies, occlusion by a physics ray.
@@ -159,6 +164,10 @@ private:
         audio::AudioEngine::SoundId sound = 0;
     };
     std::vector<Watched> watched_;
+    /// Decoded once per asset, kept until stop().
+    bool library(const std::filesystem::path& projectRoot, const project::Manifest& manifest, const std::string& assetId, std::string& error);
+    std::map<std::string, audio::AudioEngine::SoundId> library_;
+    std::vector<std::string> notes_;
     unsigned deviceRate_ = 44100;
     audio::AudioEngine::SoundId cues_[2] = {};
     bool hasCues_ = false, shownStrikes_ = false, levelStorm_ = false;

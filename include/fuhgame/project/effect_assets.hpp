@@ -9,6 +9,8 @@
 #include <map>
 #include <optional>
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace fuhgame::project {
 
@@ -110,5 +112,19 @@ bool loadImportedEffectCatalog(const std::filesystem::path& root, const Manifest
 bool loadImportedEffectAssets(const std::filesystem::path& root, const Manifest& manifest,
                               const EffectDefinition& definition, ImportedEffectAssets& output,
                               std::string& error);
+
+/// The normal way of a game: decode the pictures (PNG, JPEG) and models
+/// (glTF, GLB) of all recipes straight from the project files, without a cache
+/// and without writing anything. Same formats, limits and budgets as above.
+/// An asset that cannot be used is left out and named in `notes`; its layer
+/// then shows no picture (particles, bands) or nothing (meshes, decals), the
+/// game goes on. Sounds stay with the audio side. False only for a broken recipe.
+bool loadSourceEffectCatalog(const std::filesystem::path& root, const Manifest& manifest, ImportedEffectCatalog& output,
+                             std::vector<std::string>& notes, std::string& error);
+/// The same for one recipe that may be unsaved.
+bool loadSourceEffectAssets(const std::filesystem::path& root, const Manifest& manifest, const EffectDefinition& definition,
+                            ImportedEffectAssets& output, std::vector<std::string>& notes, std::string& error);
+/// Check one picture or model file of the project the way an effect of `kind` reads it.
+bool checkSourceEffectAsset(const std::filesystem::path& root, const AssetReference& reference, EffectLayerKind kind, std::string& error);
 
 } // namespace fuhgame::project

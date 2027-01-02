@@ -1,5 +1,8 @@
 # Tutorial 31: Effekt-Assets und der Importcache
 
+**Für eigene Bilder, Modelle und Klänge brauchst du diese Seite nicht mehr:** Nimm [Tutorial 56](56-effekt-dateien.md).
+Hier geht es um den Import-Cache, heute ein Prüfmodus für Entwickler. Vergleichsbilder „ohne Textur“ entstehen mit `--no-effect-assets`.
+
 Für normale Spiele ändert sich nichts. Öffne deine VFX-Werkstatt wie in
 Tutorial 30: `Spielen` lädt die `.vfx.json`-Rezepte aus deinem Projekt. Du
 brauchst keinen Importcache. Der Export enthält weiterhin die Quelldateien.
@@ -9,7 +12,7 @@ brauchst keinen Importcache. Der Export enthält weiterhin die Quelldateien.
 Die Engine kann jetzt zusätzlich den vorhandenen FuhGlGraphics-Importcache
 lesen. Das ist zunächst ein bewusst gewählter Diagnosemodus. Er zeigt, dass
 Editor und Player dieselben stabilen Asset-Referenzen verwenden, ohne beim
-Spielen den Projektordner zu verändern. Ein grafischer Import-Knopf folgt.
+Spielen den Projektordner zu verändern.
 
 Nach dem Build (vom Repository aus) erzeuge eine **neue Testkopie** der
 Werkstatt. Das Testprogramm legt nur in dieser Kopie einen realen

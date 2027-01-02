@@ -22,7 +22,7 @@ inline const char* kindName(const std::string& kind) {
         {"branch", "Verzweigung"}, {"wait-ticks", "Warten (Ticks)"}, {"objective", "Ziel"}, {"guard", "Bedingung"}, {"action", "Aktion"}, {"assign", "Variable"},
         {"wait-time", "Warten (Sekunden)"}, {"wait-event", "Auf Ereignis warten"}, {"emit-event", "Ereignis melden"}, {"schedule", "Folge vormerken"},
         {"unschedule", "Folge streichen"}, {"line", "Jemand spricht"}, {"choice", "Entscheidung"}, {"journal", "Tagebuch"}, {"fork", "Gleichzeitig"},
-        {"join", "Zusammenführen"}, {"subquest", "Andere Quest"}};
+        {"join", "Zusammenführen"}, {"subquest", "Andere Quest"}, {"quest", "Quest"}};
     for (const auto& [id, name] : names) if (kind == id) return name;
     return "";
 }
@@ -44,7 +44,9 @@ public:
         nodes_.clear();
         edges_.clear();
         for (const auto& item : graph.at("nodes").arr) {
-            Node node{item.at("id").str, item.at("kind").str, note(item), fuhgame::editor::quests::ports(item)};
+            Node node{item.at("id").str, item.at("kind").str, note(item), {}};
+            if (node.kind == "quest") for (const auto& port : item.at("ports").arr) node.ports.push_back(port.str); // the overview of all quests
+            else node.ports = fuhgame::editor::quests::ports(item);
             if (const auto* at = places.find(node.id)) node.x = float(at->arr.at(0).number), node.y = float(at->arr.at(1).number);
             nodes_.push_back(std::move(node));
         }
@@ -202,7 +204,7 @@ private:
         if (kind == "fail" || kind == "cancel") return {.58f, .26f, .26f, 1.f};
         if (kind == "line" || kind == "choice" || kind == "journal") return {.46f, .34f, .60f, 1.f};
         if (kind == "action" || kind == "schedule" || kind == "unschedule" || kind == "emit-event" || kind == "assign") return {.60f, .42f, .18f, 1.f};
-        if (kind == "fork" || kind == "join" || kind == "subquest") return {.20f, .42f, .58f, 1.f};
+        if (kind == "fork" || kind == "join" || kind == "subquest" || kind == "quest") return {.20f, .42f, .58f, 1.f};
         return {.30f, .38f, .48f, 1.f};
     }
     static std::string note(const Json& node) {
@@ -219,6 +221,7 @@ private:
         if (kind == "assign") return config.at("local").str;
         if (kind == "schedule" || kind == "unschedule") return config.at("name").str;
         if (kind == "subquest") return config.at("quest").str;
+        if (kind == "quest") return node.at("note").str;
         return {};
     }
     void fitNow() {

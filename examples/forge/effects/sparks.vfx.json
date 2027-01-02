@@ -4,7 +4,8 @@
   "duration": 0.9,
   "loop": false,
   "layers": [
-    {"id":"sparks","kind":"particles","start":0,"end":0.8,"bursts":[[0,120]],"intensity":2,"size":0.32,"color":[1,0.55,0.12,0.9],"emitter":{"spawnBox":[0.05,0.02,0.05],"direction":[0,1,0],"rate":1,"speed":3.2,"spread":0.9,"lifetime":0.55,"grow":0,"gravity":-7,"drag":0.2,"streak":0.05}},
-    {"id":"flash","kind":"light","start":0,"end":0.14,"intensity":1.6,"size":0.9,"color":[1,0.62,0.25,1]}
+    {"id":"sparks","kind":"particles","start":0,"end":0.8,"asset":"star","bursts":[[0,120]],"intensity":2,"size":0.32,"color":[1,0.55,0.12,0.9],"emitter":{"spawnBox":[0.05,0.02,0.05],"direction":[0,1,0],"rate":1,"speed":3.2,"spread":0.9,"lifetime":0.55,"grow":0,"gravity":-7,"drag":0.2,"streak":0.05}},
+    {"id":"flash","kind":"light","start":0,"end":0.14,"intensity":1.6,"size":0.9,"color":[1,0.62,0.25,1]},
+    {"id":"clang","kind":"sound","start":0,"end":0.9,"asset":"clang","intensity":0.8,"size":3}
   ]
 }

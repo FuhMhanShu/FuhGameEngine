@@ -343,9 +343,22 @@ void writeRibbon(Json& output, const EffectRibbon& ribbon) {
     output.obj["ribbon"] = std::move(value);
 }
 
+bool readSound(const Json& value, EffectLayer& layer, const std::string& context, std::string& error) {
+    if (!value.contains("sound")) return true;
+    const auto& sound = value.at("sound");
+    if (layer.kind != EffectLayerKind::Sound) return fail(error, context + ": sound is only valid on sound layers");
+    if (!knownFields(sound, {"pitch", "loop"}, context + ".sound", error) ||
+        !readNumber(sound, "pitch", layer.sound.pitch, false, context + ".sound", error)) return false;
+    if (sound.contains("loop")) {
+        if (!sound.at("loop").isBool()) return fail(error, context + ": sound.loop must be a boolean");
+        layer.sound.loop = sound.at("loop").boolean;
+    }
+    return true;
+}
+
 bool readLayer(const Json& value, EffectLayer& layer, std::string& error) {
     const std::string context = "Effect layer";
-    if (!knownFields(value, {"id", "kind", "start", "end", "asset", "intensity", "size", "color", "emitter", "intensityCurve", "emissionCurve", "sizeOverLife", "alphaOverLife", "colorOverLife", "bursts", "ribbon"},
+    if (!knownFields(value, {"id", "kind", "start", "end", "asset", "intensity", "size", "color", "emitter", "intensityCurve", "emissionCurve", "sizeOverLife", "alphaOverLife", "colorOverLife", "bursts", "ribbon", "sound"},
                      context, error)) return false;
     if (!value.at("id").isString() || !value.at("kind").isString())
         return fail(error, context + ": id and kind must be strings");
@@ -388,7 +401,8 @@ bool readLayer(const Json& value, EffectLayer& layer, std::string& error) {
            readCurve(value, "alphaOverLife", layer.kind == EffectLayerKind::Particles,
                      layer.alphaOverLife, description, error) &&
            readColorCurve(value, layer, description, error) &&
-           readBursts(value, layer, description, error) && readRibbon(value, layer, description, error);
+           readBursts(value, layer, description, error) && readRibbon(value, layer, description, error) &&
+           readSound(value, layer, description, error);
 }
 
 Json layerJson(const EffectLayer& layer) {
@@ -413,6 +427,12 @@ Json layerJson(const EffectLayer& layer) {
     writeColorCurve(output, layer.colorOverLife);
     writeBursts(output, layer.bursts);
     if (layer.ribbon) writeRibbon(output, *layer.ribbon);
+    if (!(layer.sound == EffectSound{})) {
+        auto sound = objectValue();
+        if (layer.sound.pitch != 1.0) sound.obj["pitch"] = numberValue(layer.sound.pitch);
+        if (layer.sound.loop) { Json loop; loop.type = Json::Type::Bool; loop.boolean = true; sound.obj["loop"] = loop; }
+        output.obj["sound"] = std::move(sound);
+    }
     return output;
 }
 
@@ -614,6 +634,10 @@ bool validateEffectDefinition(const EffectDefinition& effect, std::string& error
             return fail(error, context + ": colorOverLife is only valid for particle layers");
         if (!validParticleColorCurve(layer.colorOverLife))
             return fail(error, context + ": colorOverLife needs 2..16 float-safe progress keys and RGB factors in 0..1");
+        if (layer.kind != EffectLayerKind::Sound && !(layer.sound == EffectSound{}))
+            return fail(error, context + ": sound settings are only valid on sound layers");
+        if (!inRange(layer.sound.pitch, EffectSound::minPitch, EffectSound::maxPitch))
+            return fail(error, context + ": sound.pitch must be 0.5..2");
         if (!validateBursts(layer, context, error) || !validateRibbon(layer, context, error)) return false;
     }
     error.clear();
@@ -770,6 +794,17 @@ bool createEffectTemplateAsset(const std::filesystem::path& root, const Manifest
     if (!createProjectDocument(canonicalRoot, path, document, error)) return false;
     output = std::move(candidate);
     return true;
+}
+
+std::vector<std::string> effectSoundAssets(const std::filesystem::path& root, const Manifest& manifest) {
+    std::set<std::string> found;
+    std::string ignored;
+    for (const auto& asset : manifest.assets) {
+        EffectDefinition effect;
+        if (!isEffectPath(asset.path) || !loadRecipe(root, manifest, asset.id, effect, ignored)) continue;
+        for (const auto& layer : effect.layers) if (layer.kind == EffectLayerKind::Sound) found.insert(layer.assetId);
+    }
+    return {found.begin(), found.end()};
 }
 
 bool validateEffectAssets(const std::filesystem::path& root, const Manifest& manifest, std::string& error) {

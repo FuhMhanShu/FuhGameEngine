@@ -1,0 +1,25 @@
+{
+  "type": "synth",
+  "about": "Hammer auf Amboss",
+  "seconds": 1.1,
+  "peak": 0.8,
+  "layers": [
+    {
+      "wave": "metal",
+      "frequency": 640,
+      "decay": 0.7
+    },
+    {
+      "wave": "bell",
+      "frequency": 1480,
+      "decay": 0.4,
+      "gain": 0.4
+    },
+    {
+      "wave": "noise",
+      "highpass": 1500,
+      "decay": 0.03,
+      "gain": 0.4
+    }
+  ]
+}

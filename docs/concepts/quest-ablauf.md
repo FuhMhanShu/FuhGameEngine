@@ -140,7 +140,7 @@ in der Spielprobe, wenn jedes Modul ein `NativeState` hat.
 ## Grenzen
 
 128 Quests gleichzeitig (die älteste beendete macht Platz), 64 Zweige je Quest, 512 Tagebucheinträge, 16 Optionen, 8 Starts je Graph.
-Ein Klang wird bei jeder Aktion neu geladen; für häufige Klänge ist `audio.json` besser. Browser und Pi 5 sind nicht gemessen.
+Ein Klang wird bei der ersten Aktion geladen und dann behalten. Browser und Pi 5 sind nicht gemessen.
 
 ## Herkunft und Schutzrechte
 

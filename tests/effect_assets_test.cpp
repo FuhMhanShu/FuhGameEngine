@@ -352,6 +352,7 @@ void exerciseMeshCatalog(const fs::path& root) {
     fuhglgraphics::io::Json reply;
     CHECK(session.open(root, error));
     CHECK(session.console(R"(effect_open {"asset":"embers"})", reply, error));
+    session.play().setEffectAssets(false);
     CHECK(session.console("effect_preview_start", reply, error));
     auto importedPrimitive = [&]() -> const pr::ImportedEffectMesh* {
         const pr::ImportedEffectMesh* result = nullptr;
@@ -361,7 +362,10 @@ void exerciseMeshCatalog(const fs::path& root) {
         });
         return result;
     };
-    CHECK(!importedPrimitive()); // no cache access without opt-in
+    CHECK(!importedPrimitive()); // recipes only
+    session.play().setEffectAssets(true);
+    CHECK(session.console("effect_preview_start", reply, error) && importedPrimitive()); // the normal way: from the source file
+    CHECK(reply.at("notes").arr.empty());
     session.play().setUseImportedEffectCache(true);
     // The preview intentionally needs no derived copy of the recipe itself.
     assets::AssetRecord draftRecord;

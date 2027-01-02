@@ -27,6 +27,7 @@ inline std::optional<fuhgame::project::EffectLayerKind> referenceKind(const Json
     if (kind == "trail") return Kind::Trail;
     if (kind == "mesh") return Kind::Mesh;
     if (kind == "decal") return Kind::Decal;
+    if (kind == "sound") return Kind::Sound;
     return std::nullopt;
 }
 
@@ -75,7 +76,7 @@ inline bool referencePatch(const Json& layer, const fuhgame::project::Manifest& 
 
 inline std::array<double,3> values(const Json& layer) {
     return {layer.at("intensity").asNumber(1.0), layer.at("size").asNumber(1.0),
-            layer.at("emitter").at("rate").asNumber(80.0)};
+            layer.at("kind").str == "sound" ? layer.at("sound").at("pitch").asNumber(1.0) : layer.at("emitter").at("rate").asNumber(80.0)};
 }
 
 /// Only changed, enabled controls are emitted. Compare the original display
@@ -110,6 +111,40 @@ inline bool timingNumber(const Json& original, const std::string& displayed,
         return false;
     output = std::move(candidate);
     return true;
+}
+
+/// The same for a layer of any kind: the third control of a sound is its pitch.
+inline bool numericPatch(const std::array<std::string,3>& displayed, const std::array<std::string,3>& edited,
+                         const Json& layer, Json& output) {
+    const bool sound = layer.at("kind").str == "sound";
+    if (!numericPatch(displayed, edited, sound || layer.at("kind").str == "particles", output)) return false;
+    if (sound && output.contains("emitter")) {
+        auto pitch = output.at("emitter").at("rate");
+        output.obj.erase("emitter");
+        output.obj["sound"].type = Json::Type::Object;
+        output.obj["sound"].obj["pitch"] = std::move(pitch);
+    }
+    return true;
+}
+inline bool soundLoops(const Json& layer) { return layer.at("sound").at("loop").asBool(); }
+inline Json soundLoopPatch(bool loop) {
+    Json changes, value; changes.type = Json::Type::Object; value.type = Json::Type::Bool; value.boolean = loop;
+    changes.obj["sound"].type = Json::Type::Object;
+    changes.obj["sound"].obj["loop"] = value;
+    return changes;
+}
+
+/// Files of the project that can become a layer of their own, and as what.
+inline std::vector<std::string> layerFiles(const fuhgame::project::Manifest& manifest) {
+    using Kind = fuhgame::project::EffectLayerKind;
+    std::vector<std::string> ids;
+    for (const auto kind : {Kind::Decal, Kind::Mesh, Kind::Sound})
+        for (auto& id : referenceChoices(kind, manifest)) ids.push_back(std::move(id));
+    return ids;
+}
+inline bool servesAs(const std::string& id, fuhgame::project::EffectLayerKind kind, const fuhgame::project::Manifest& manifest) {
+    const auto ids = referenceChoices(kind, manifest);
+    return std::binary_search(ids.begin(), ids.end(), id);
 }
 
 /// Start and exclusive end use the same validated layer patch as other controls.

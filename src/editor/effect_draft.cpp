@@ -149,23 +149,24 @@ bool EffectDraft::call(const std::filesystem::path& root, const Manifest& manife
             for (const auto& member : args.at("changes").obj) {
                 const auto& key = member.first;
                 if (key == "id" || key == "kind") return fail(error, "Layer identity and kind cannot be patched");
-                if ((key == "asset" || key == "emitter" || key == "ribbon") && member.second.isNull()) {
+                if ((key == "asset" || key == "emitter" || key == "ribbon" || key == "sound") && member.second.isNull()) {
                     found->obj.erase(key);
-                } else if (key == "emitter" && member.second.isObject()) {
-                    if (!found->contains("emitter")) found->obj[key] = objectValue();
+                } else if ((key == "emitter" || key == "sound") && member.second.isObject()) {
+                    if (!found->contains(key)) found->obj[key] = objectValue();
                     for (const auto& parameter : member.second.obj)
                         found->obj[key].obj[parameter.first] = parameter.second;
                 } else found->obj[key] = member.second;
             }
             if (!edit(root, manifest, document, error)) return false;
         } else if (tool == "effect_add_layer" && args.at("id").isString() && args.at("kind").isString()) {
-            // Decals require a compatible registered image at creation. Other
-            // starters remain reference-free; reject unexpected fields atomically.
+            // Decals, meshes and sounds are nothing without their registered file.
+            // Other starters remain reference-free; reject unexpected fields atomically.
             const auto& kind = args.at("kind").str;
-            const bool decal = kind == "decal";
-            if (decal ? !exactFields(args, {"id", "kind", "asset"}) :
+            const auto referenced = kind == "decal" ? EffectLayerKind::Decal : kind == "mesh" ? EffectLayerKind::Mesh : EffectLayerKind::Sound;
+            const bool needsAsset = kind == "decal" || kind == "mesh" || kind == "sound";
+            if (needsAsset ? !exactFields(args, {"id", "kind", "asset"}) :
                         !exactFields(args, {"id", "kind"}))
-                return fail(error, "Decals require an asset; other starter layers accept only id and kind");
+                return fail(error, "Decal, mesh and sound layers require an asset; other starter layers accept only id and kind");
             auto candidate = definition_;
             EffectLayer layer;
             layer.id = args.at("id").str;
@@ -174,16 +175,16 @@ bool EffectDraft::call(const std::filesystem::path& root, const Manifest& manife
             else if (kind == "trail") {
                 layer.kind = EffectLayerKind::Trail;
                 layer.ribbon = starterEffectRibbon();
-            } else if (decal) {
+            } else if (needsAsset) {
                 const auto& requested = args.at("asset");
                 if (!requested.isString() || requested.str.empty())
-                    return fail(error, "Decal starter requires a registered image ID");
+                    return fail(error, "A " + kind + " layer requires a registered asset ID");
                 const auto* reference = asset(manifest, requested.str);
-                if (!reference || !isImportedEffectReferenceCompatible(EffectLayerKind::Decal, *reference))
-                    return fail(error, "Decal layer asset has an incompatible source type: " + requested.str);
-                layer.kind = EffectLayerKind::Decal;
+                if (!reference || !isImportedEffectReferenceCompatible(referenced, *reference))
+                    return fail(error, "Effect layer asset has an incompatible source type: " + requested.str);
+                layer.kind = referenced;
                 layer.assetId = requested.str;
-            } else return fail(error, "New starter layer kind must be particles, light, trail or decal");
+            } else return fail(error, "New starter layer kind must be particles, light, trail, decal, mesh or sound");
             layer.end = candidate.duration;
             layer.size = layer.kind == EffectLayerKind::Particles ? 0.25 : 1.0;
             candidate.layers.push_back(std::move(layer));
