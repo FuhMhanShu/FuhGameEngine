@@ -44,6 +44,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `modes` in `game.json`, `CurrentLevel::mode`, `NativeModule::openStarts`, `runtime::EndRunRequest` | [Spielmodi](game-logic.md#spielmodi) im Startmenü mit eigenem Spielstand, Startorte zum Freischalten | Endlosmodus, Zeitrennen, Übungsplatz |
 | `GameHud::guide` | [Anleitungsfeld](native-modules.md#gezeichnetes-hud) mit Fortschritt | Tutorial, Auftrag, Checkliste |
 | `GameHud::meters` | [Messbalken](native-modules.md#gezeichnetes-hud) mit Bild und Knöpfen darunter | Wut, Schutzschild, Nachladen, Vorrat im Tank |
+| `GameHud::map` | [Minikarte](native-modules.md#gezeichnetes-hud) mit Sichtweiten, Wegen und Alarmen | Strategie, Stadt, Erkundung, Übersicht einer Rennstrecke |
 | `GameHud::board` | [Tafel](native-modules.md#gezeichnetes-hud) über dem ganzen Bild mit Marken, Wegen und Knöpfen | Reisekarte, Levelauswahl, Fähigkeitenbaum |
 | `HudButton::tip` | [Karte zu jedem Knopf](native-modules.md#gezeichnetes-hud): was er bewirkt, vorher und nachher | Türme, Fähigkeiten, Werkzeuge, Fahrzeugteile |
 | `PlayCinematic`, `StopCinematic`, `CinematicEvent`, `CinematicEnded`, Regel `cinematic` | [Zwischenszenen](cinematics.md#stand) mit Kamera, Figuren, Effekten, Blenden, Untertiteln und Ereignissen | Intro, Auftritt eines Gegners, Zieleinlauf, Abspann |

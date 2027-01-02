@@ -883,6 +883,14 @@ Patentrecherche oder kommerzielle Freigabe.
 - Gemessen auf ARM (Cortex-A78), 2000 Figuren, 17 Ziele: 21,6 ms je Takt mit 16 Feldern, 1,1 ms mit 64. Raspberry Pi 5 nicht gemessen.
 - Schutzrechte: nicht prüfpflichtig, nur eine andere Obergrenze eines vorhandenen Zwischenspeichers.
 
+### Minikarte
+
+- Beschreibung: [Gezeichnetes HUD](concepts/native-modules.md#gezeichnetes-hud). Teil von HUD-5; die Karte aus dem Raumgraphen eines Dungeons ist offen.
+- Code: `hud::HudMap`, `resolveMap`, `mapGround`, `HudRenderer::setMapGround`; Einbau in `tools/player/main.cpp`.
+- `game_hud_test`: Platzierungen, Norden oben, Sicht, Alarm am Rand, 3000 gleiche Marken, Grund, Lage neben und über den Karten, Klick.
+- Gezeichnet im Beispielspiel geprüft, auf echter Grafikkarte und Raspberry Pi nicht.
+- Schutzrechte: nicht prüfpflichtig. Übersichtskarte mit Abstandsprüfung, übliches HUD-Element, eigener Code ohne fremde Bestandteile.
+
 ### Schneller Start: Detailstufen und HUD-Bilder nur einmal berechnen
 
 - Beschreibung: [Modelle aus Spielmodulen](concepts/lod.md#modelle-aus-spielmodulen), [Spielstände](tutorials/25-spielstaende.md).

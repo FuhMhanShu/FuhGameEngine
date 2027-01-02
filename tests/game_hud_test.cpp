@@ -2,6 +2,7 @@
 #include <fuhgame/hud/mesh_picture.hpp>
 #include <fuhgame/runtime/loading_progress.hpp>
 
+#include <chrono>
 #include <cmath>
 #include <iostream>
 
@@ -252,6 +253,64 @@ int main(int argc, char** argv) {
         check(meshPicture({}, "none", 64).rgba[3] == 0 && meshPicture({}, "none", 9999).size == 128, "nothing to see, never too large");
         mesh.indices.back() = 999;
         check(meshPicture(mesh, "broken", 64).rgba[std::size_t(32 * 64 + 32) * 4 + 3] == 0, "a broken mesh is not drawn");
+    }
+    { // The small map: placements are found, a horde becomes as many dots as there is room, alerts stay at the edge.
+        HudMap map;
+        map.at = "base";
+        map.radius = 50.f;
+        map.marks.push_back({"tower", {}, {1.f, 1.f, 1.f}, 5.f, HudMap::Shape::Square});
+        map.marks.push_back({"nowhere"});
+        for (int i = 0; i < 3000; ++i) map.marks.push_back({"", {100.f + .002f * float(i), 0.f, 20.f}, {1.f, 0.f, 0.f}});
+        map.marks.push_back({"", {400.f, 0.f, 0.f}, {1.f, 0.f, 0.f}});
+        map.marks.push_back({"", {400.f, 0.f, 0.f}, {1.f, 0.f, 0.f}, 6.f, HudMap::Shape::Dot, 0.f, 0.f, false, true});
+        resolveMap(map, [](const std::string& id, fuhgl::math::Vec3& at) {
+            if (id == "base") at = {100.f, 0.f, 20.f};
+            else if (id == "tower") at = {125.f, 0.f, -5.f};
+            else return false;
+            return true;
+        });
+        check(map.middle.x == 100.f && map.marks.front().at == "tower" && map.marks.size() >= 3 && map.marks.size() < 10, "only what there is room for");
+        const auto p = map.place(map.marks.front().point);
+        check(std::fabs(p.x - .75f) < 1e-4f && std::fabs(p.y - .25f) < 1e-4f, "north is up, east to the right");
+        check(map.marks.back().alert, "an alert outside stays");
+        const auto ground = mapGround(map, 64, [](float x, float) -> std::optional<bool> { if (x > 140.f) return std::nullopt; return x < 100.f; });
+        const auto red = [&](int x) { return int(ground.rgba[std::size_t(32 * 64 + x) * 4]); };
+        check(ground.size == 64 && ground.height == 64 && red(5) > red(62) && red(62) > red(40), "open, unknown, closed");
+        HudMap fog;
+        fog.fit = {"west", "east", "nowhere"};
+        fog.marks.push_back({"west", {}, {1.f, 1.f, 1.f}});
+        fog.marks.back().sight = 15.f;
+        for (const float x : {-35.f, 0.f}) {
+            fog.marks.push_back({"", {x, 0.f, 0.f}, {1.f, 0.f, 0.f}});
+            fog.marks.back().unseen = true;
+        }
+        resolveMap(fog, [](const std::string& id, fuhgl::math::Vec3& at) { at = {id == "west" ? -40.f : 60.f, 0.f, 0.f}; return id != "nowhere"; });
+        check(fog.marks.size() == 2 && fog.marks.back().point.x == -35.f, "only who is seen is on the map");
+        check(fog.middle.x == 10.f && fog.place({-40.f, 0.f, 0.f}).x > 0.f && fog.place({60.f, 0.f, 0.f}).x < 1.f, "everything that has to fit is on it");
+        HudMap horde; // what a picture costs with very many
+        horde.marks.push_back({"", {}, {1.f, 1.f, 1.f}, 5.f, HudMap::Shape::Dot, 0.f, 40.f});
+        for (int i = 0; i < 2000; ++i) horde.marks.push_back({"", {90.f * std::sin(1.3f * float(i)), 0.f, 12.f * std::cos(.7f * float(i))}, {1.f, 0.f, 0.f}, 3.f, HudMap::Shape::Dot, 0.f, 0.f, true});
+        const auto from = std::chrono::steady_clock::now();
+        for (int i = 0; i < 100; ++i) { auto one = horde; resolveMap(one, [](const std::string&, fuhgl::math::Vec3&) { return false; }); }
+        std::cout << "map with 2000 marks: " << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count() / 100.0 << " ms\n";
+        GameHud hud;
+        hud.map = map;
+        hud.map->button.id = "map-size";
+        hud.map->side = 200.f;
+        hud.info = HudInfo{"star", "Platz", "", -1.f, ""};
+        const auto font = pixelHudFont();
+        const auto free = layoutGameHud(hud, font, 1280, 720).map;
+        check(free.w > 60.f && free.x + free.w < 1280.f && free.y + free.h < 720.f && free.x > 900.f && free.y > 400.f, "at the bottom right");
+        for (int i = 0; i < int(HudStyle::mostCards); ++i) hud.actions.push_back({"c" + std::to_string(i), "star", "Karte"});
+        bool clear = true, above = false;
+        for (const int width : {700, 900, 1100, 1280, 1920}) {
+            const auto at = layoutGameHud(hud, font, width, 620);
+            for (const auto& card : at.actions) clear = clear && (card.x + card.w <= at.map.x || at.map.y + at.map.h <= card.y);
+            above = above || at.map.y + at.map.h <= at.actions.front().y;
+        }
+        check(clear && above, "never over a card, above them where they reach that far");
+        const auto crowded = layoutGameHud(hud, font, 1100, 620);
+        check(hudCovers(hud, crowded, crowded.map.x + 5.f, crowded.map.y + 5.f) && hudButtonAt(hud, crowded, crowded.map.x + 5.f, crowded.map.y + 5.f) == &hud.map->button, "a click on it does not reach the world");
     }
     check(!loadHudPicture("missing.png", "map"), "missing picture");
     const auto photo = loadHudPicture(argc > 1 ? argv[1] : "docs/images/tutorial/native-linked-player.png", "photo");

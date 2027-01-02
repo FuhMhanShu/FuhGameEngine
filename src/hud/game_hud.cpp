@@ -3,6 +3,8 @@
 #include <fuhglgraphics/io/image.hpp>
 
 #include <algorithm>
+#include <tuple>
+#include <set>
 #include <map>
 #include <cmath>
 #include <fstream>
@@ -119,7 +121,7 @@ std::string HudStock::picture() const {
 }
 
 void makeRoom(GameHud& hud) {
-    if (hud.dialog && hud.dialog->bottom) hud.modes.clear(), hud.actions.clear(), hud.details.clear(), hud.info.reset();
+    if (hud.dialog && hud.dialog->bottom) hud.modes.clear(), hud.actions.clear(), hud.details.clear(), hud.info.reset(), hud.map.reset();
 }
 
 void resolveHud(GameHud& hud, const std::function<std::optional<double>(const std::string&)>& value) {
@@ -136,6 +138,65 @@ void resolveHud(GameHud& hud, const std::function<std::optional<double>(const st
     if (hud.board)
         for (auto& button : hud.board->buttons)
             for (auto& cost : button.cost) cost.enough = value(cost.variable).value_or(0.0) >= cost.amount;
+}
+
+// ---- Map ---------------------------------------------------------------------------------------------------------------
+
+fuhgl::math::Vec2 HudMap::place(const fuhgl::math::Vec3& world) const {
+    const float wide = 2.f * std::max(1.f, radius);
+    return {.5f + (world.x - middle.x) / wide, .5f + (world.z - middle.z) / wide};
+}
+
+void resolveMap(HudMap& map, const std::function<bool(const std::string&, fuhgl::math::Vec3&)>& locate) {
+    using fuhgl::math::Vec3;
+    if (!map.at.empty()) locate(map.at, map.middle);
+    bool any = false;
+    Vec3 low{}, far{}, at{};
+    for (const auto& id : map.fit) {
+        if (!locate(id, at)) continue;
+        low = any ? Vec3{std::min(low.x, at.x), at.y, std::min(low.z, at.z)} : at;
+        far = any ? Vec3{std::max(far.x, at.x), at.y, std::max(far.z, at.z)} : at;
+        any = true;
+    }
+    if (any) map.middle = (low + far) * .5f, map.radius = std::max(30.f, .56f * std::max(far.x - low.x, far.z - low.z) + 8.f);
+    std::vector<std::pair<Vec3, float>> watch;
+    for (auto& mark : map.marks) {
+        if (!mark.at.empty() && !locate(mark.at, mark.point)) mark.size = 0.f; // not in this level
+        else if (mark.sight > 0.f) watch.emplace_back(mark.point, mark.sight);
+    }
+    const auto inside = [](const fuhgl::math::Vec2& p) { return p.x >= 0.f && p.x <= 1.f && p.y >= 0.f && p.y <= 1.f; };
+    std::set<std::tuple<int, int, int, int, int>> taken; // spot, shape and colour
+    std::vector<HudMap::Mark> kept;
+    for (auto mark = map.marks.rbegin(); mark != map.marks.rend(); ++mark) { // the one on top stays
+        if (mark->size <= 0.f) continue;
+        const auto p = map.place(mark->point);
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) || (!mark->alert && !inside(p))) continue;
+        constexpr float spots = 48.f;
+        const int colour = int(mark->colour.x * 15.f) << 8 | int(mark->colour.y * 15.f) << 4 | int(mark->colour.z * 15.f);
+        const std::tuple spot{int(std::clamp(p.x, 0.f, 1.f) * spots), int(std::clamp(p.y, 0.f, 1.f) * spots), int(mark->shape), colour, int(mark->alert)};
+        if (!taken.insert(spot).second) continue;
+        if (mark->unseen && std::none_of(watch.begin(), watch.end(), [&](const auto& who) { return std::hypot(mark->point.x - who.first.x, mark->point.z - who.first.z) <= who.second; })) {
+            taken.erase(spot);
+            continue;
+        }
+        kept.push_back(std::move(*mark));
+    }
+    map.marks.assign(std::make_move_iterator(kept.rbegin()), std::make_move_iterator(kept.rend()));
+}
+
+HudPicture mapGround(const HudMap& map, int size, const std::function<std::optional<bool>(float x, float z)>& walkable) {
+    HudPicture out;
+    out.name = "engine.map";
+    out.size = out.height = std::clamp(size, 16, 512);
+    out.rgba.resize(std::size_t(out.size) * std::size_t(out.size) * 4, 255);
+    const float step = 2.f * map.radius / float(out.size);
+    for (int y = 0; y < out.size; ++y)
+        for (int x = 0; x < out.size; ++x) {
+            const auto open = walkable(map.middle.x - map.radius + (float(x) + .5f) * step, map.middle.z - map.radius + (float(y) + .5f) * step);
+            const unsigned char shade[3][3] = {{104, 92, 80}, {226, 210, 172}, {166, 158, 134}}; // closed, open, unknown
+            std::copy_n(shade[open ? int(*open) : 2], 3, out.rgba.begin() + std::ptrdiff_t((y * out.size + x) * 4));
+        }
+    return out;
 }
 
 // ---- Text -------------------------------------------------------------------------------------------------------------
@@ -260,7 +321,7 @@ float hudShare(const GameHudLayout& at, int width, int height) {
     const auto add = [&](const HudRect& r) { covered += double(r.w) * double(r.h); };
     for (const auto* list : {&at.stocks, &at.counters, &at.corner, &at.modes, &at.actions, &at.meters}) for (const auto& r : *list) add(r);
     for (const auto& rows : at.meterButtons) for (const auto& r : rows) add(r);
-    for (const auto* r : {&at.clock, &at.info, &at.details, &at.guide, &at.dialog}) add(*r);
+    for (const auto* r : {&at.clock, &at.info, &at.details, &at.guide, &at.dialog, &at.map}) add(*r);
     return width > 0 && height > 0 ? float(covered / (double(width) * double(height))) : 0.f;
 }
 
@@ -361,6 +422,11 @@ GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, 
     x = margin + (hud.info ? infoWidth + 10.f : 0.f);
     const float left = x;
     for (std::size_t i = 0; i < std::min<std::size_t>(hud.actions.size(), HudStyle::mostCards); ++i) { out.actions.push_back(put(x, top, cardWidth, bottomHeight)); x += cardWidth + gap; }
+    if (hud.map) { // beside the cards, or above them where they reach that far
+        const float side = std::min(std::clamp(hud.map->side, 80.f, 240.f), high * .4f), from = wide - margin - side;
+        const bool over = !out.actions.empty() && (out.actions.back().x + out.actions.back().w) / s + gap > from;
+        out.map = put(from, (over ? top - 8.f : high - margin) - side, side, side);
+    }
     float above = top - 12.f;
     if (!hud.details.empty()) {
         float w = 0.f;
@@ -445,6 +511,7 @@ bool hudPlaceOf(const GameHud& hud, const GameHudLayout& layout, const std::stri
     };
     for (const auto* rects : {&layout.inventorySlots, &layout.inventoryItems, &layout.inventoryButtons, &layout.boardMarks, &layout.boardButtons, &layout.dialogOptions, &layout.modes, &layout.actions, &layout.corner})
         if (look(*rects)) return true;
+    if (hud.map && wanted == &hud.map->button) return look({layout.map});
     return false;
 }
 
@@ -468,12 +535,13 @@ const HudButton* hudButtonAt(const GameHud& hud, const GameHudLayout& layout, fl
     if (const auto* found = find(hud.actions, layout.actions)) return found;
     for (std::size_t i = 0; i < std::min(hud.meters.size(), layout.meterButtons.size()); ++i)
         if (const auto* found = find(hud.meters[i].buttons, layout.meterButtons[i])) return found;
+    if (hud.map && !hud.map->button.id.empty() && layout.map.contains(x, y)) { if (where) *where = layout.map; return &hud.map->button; }
     return find(hud.corner, layout.corner);
 }
 
 bool hudCovers(const GameHud& hud, const GameHudLayout& layout, float x, float y) {
     if (hud.board || hud.inventory) return true;
-    if (hudButtonAt(hud, layout, x, y) || (hud.info && layout.info.contains(x, y)) || (!hud.details.empty() && layout.details.contains(x, y)) || (hud.clock && layout.clock.contains(x, y)) || (hud.guide && layout.guide.contains(x, y)) || (hud.dialog && layout.dialog.contains(x, y))) return true;
+    if (hudButtonAt(hud, layout, x, y) || (hud.info && layout.info.contains(x, y)) || (!hud.details.empty() && layout.details.contains(x, y)) || (hud.clock && layout.clock.contains(x, y)) || (hud.guide && layout.guide.contains(x, y)) || (hud.dialog && layout.dialog.contains(x, y)) || (hud.map && layout.map.contains(x, y))) return true;
     for (const auto* list : {&layout.stocks, &layout.counters, &layout.meters})
         for (const auto& rect : *list)
             if (rect.contains(x, y)) return true;
@@ -499,6 +567,7 @@ const HudButton* hudButton(const GameHud& hud, const std::string& id) {
     for (const auto& meter : hud.meters)
         for (const auto& button : meter.buttons)
             if (button.id == id) return &button;
+    if (hud.map && !id.empty() && hud.map->button.id == id) return &hud.map->button;
     return nullptr;
 }
 
