@@ -26,7 +26,7 @@ In den Stufen mit dem Renderer `high` gilt die Bildpunktgrenze von 2,3 Millionen
 
 ## Bericht
 
-Die Tabelle zeigt je Stufe Median, 95-%-Wert, langsamstes Bild und den Anteil des Spielablaufs. „fluent“ heißt: 95 % der Bilder schaffen 30 Bilder
+Die Tabelle zeigt je Stufe Median, 95- und 99-%-Wert, langsamstes Bild, den Anteil des Spielablaufs, die Zeit bis zum ersten Bild und den größten Speicherbedarf des Programms bis dahin (unter Windows leer). „fluent“ heißt: 95 % der Bilder schaffen 30 Bilder
 je Sekunde. Mit `--report` kommt eine JSON-Datei dazu: Gerät (`machine` mit Platine, Prozessor, Grafikkarte, Treiber), alle Stufen und
 `heaviestFluentStage`. Namen von Nutzern oder Rechnern stehen nicht darin.
 
@@ -48,5 +48,5 @@ und `standard` sind dafür vorgesehen; geprüft ist das noch nicht. Messwerte au
 ## Grenzen
 
 - Ohne Grafikkarte (CI, llvmpipe) stimmen nur die Verhältnisse der Stufen, nicht die Bilder je Sekunde.
-- Alle Stufen laufen in einem Prozess; Ladezeiten zählen nicht.
+- Alle Stufen laufen in einem Prozess: Die erste lädt am längsten, und der Speicher wird nur größer. Für genaue Werte jede Stufe einzeln starten.
 - Unterschiede zwischen zwei Läufen von einigen Prozent sind normal.

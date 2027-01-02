@@ -220,9 +220,11 @@ struct GameRun {
     std::optional<runtime::LevelLoadRequest> next;  ///< set when a rule or a module switches levels
     std::string picks;                              ///< --pick: what is left to do in the next level
     const project::AudioDefinition* audio = nullptr; ///< audio.json, empty without one
+    bool skipScenes = false;                        ///< --skip-scenes: cutscenes end as they begin
     std::string audioFile;                          ///< --audio: record what is heard
     std::vector<float> recorded;                    ///< stereo, 44100 Hz
     fuhgame::host::BenchmarkStage* measured = nullptr;       ///< --benchmark-stages: play and turn the camera while measuring
+    const std::chrono::steady_clock::time_point* stageStart = nullptr; ///< when this stage began
     double megapixels = 0.0;                       ///< --megapixels: limit of the picture, 0 = none
     bool offersSimple = false;                     ///< the menu may switch between "high" and "standard"
     fuhgame::host::LoadingScreen* loading = nullptr; ///< shows how far building the level is; null while measuring
@@ -684,6 +686,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
                      ModelLook* shownPose = nullptr; std::size_t shownFrame = 0; };
     runtime::CinematicHost cinematics; // cutscenes, see runtime/cinematic.hpp
     if (!cinematics.load(root, manifest, error)) { std::cerr << error << '\n'; return 1; }
+    cinematics.skipAll(run.skipScenes);
     std::set<std::string> sceneModels;
     for (const auto& asset : manifest.assets)
         if (const auto* scene = cinematics.find(asset.id))
@@ -2424,13 +2427,14 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     std::vector<std::vector<Vec3>> previewWays; ///< the same ways on the small map
     fuhgl::render::Mesh previewMesh;
     scene::MeshEntry* preview = nullptr;
+    bool previewDrawn = false; // there are arrows to show; a cutscene hides them
     const auto updateObstacles = [&](float seconds) {
         const auto fallen = obstacles.update(registry, npcs, locateTurned, seconds);
         solidProps.update(registry, npcs, locateTurned, [&](const std::string& name) { std::string unused; return meshLibrary.find(root, manifest, name, unused); });
         if (!fallen.empty()) playAudio.cue(runtime::PlayAudio::Cue::Defeat);
         std::vector<runtime::RoutePreview> shown; // from every side somebody comes
         registry.each<runtime::RoutePreview>([&](entity::Entity, runtime::RoutePreview& value) { shown.push_back(value); });
-        if (shown.empty()) { previewWays.clear(); if (preview) preview->mesh = nullptr; previewRevision = std::size_t(-1); return; }
+        if (shown.empty()) { previewWays.clear(); previewDrawn = false; if (preview) preview->mesh = nullptr; previewRevision = std::size_t(-1); return; }
         const bool clear = hud::comfort().clearColours;
         std::string which;
         for (const auto& one : shown) { which += one.from + ':'; for (const auto& id : one.route) which += id + ','; }
@@ -2461,7 +2465,8 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         preview->emissive = clear ? Vec3{.6f, .42f, .05f} : Vec3{.55f, .05f, .03f};
         if (!arrows.indices.empty()) previewMesh.setMeshData(arrows);
-        preview->mesh = arrows.indices.empty() ? nullptr : &previewMesh;
+        previewDrawn = !arrows.indices.empty();
+        preview->mesh = previewDrawn ? &previewMesh : nullptr;
     };
     // The hero: his figure, a ring under him and a mark where he was sent.
     struct HeroLook { scene::Node *node = nullptr, *goal = nullptr; scene::MeshEntry *entry = nullptr, *ring = nullptr, *mark = nullptr; std::string model; fuhgl::render::Mesh disc; WornLook worn; } heroLook;
@@ -2507,9 +2512,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         // A blow throws him back a little and flashes red.
         heroLook.node->rotation = fromAxisAngle(visual.yaw, {0.f, 1.f, 0.f}) * fromAxisAngle(0.22f * hero->flinch, {1.f, 0.f, 0.f});
         heroLook.entry->emissive = Vec3{0.55f, 0.04f, 0.02f} * hero->flinch;
-        heroLook.ring->mesh = hero->health > 0.f ? &heroLook.disc : nullptr;
+        heroLook.ring->mesh = hero->health > 0.f && !cinematics.playing() ? &heroLook.disc : nullptr;
         const bool sent = !hero->done && !hero->path.empty();
-        heroLook.mark->mesh = sent ? &heroLook.disc : nullptr;
+        heroLook.mark->mesh = sent && !cinematics.playing() ? &heroLook.disc : nullptr;
         if (sent) heroLook.goal->translation = hero->path.back() + Vec3{0.f, 0.12f, 0.f};
     };
     std::vector<runtime::Impact> left; ///< where bodies vanished
@@ -2963,6 +2968,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         const auto covered = cinematics.playing() ? cinematics.frame({}).cover : std::array<float, 4>{}; // the colour the scene ends in
         const auto out = cinematics.step(registry, seconds);
         if (out.ended || out.silence) hushScene();
+        if (cinematics.playing() && heroLook.node) heroLook.ring->mesh = heroLook.mark->mesh = nullptr; // marks for playing, not for watching; the next update brings them back
         if (!out.voices.empty() && playAudio.active()) {
             for (const auto& voice : out.voices) {
                 const auto at = anchors.find(voice.place);
@@ -3006,7 +3012,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             for (const auto& id : cinematics.seen()) file << id << '\n';
         }
         showSceneEffects();
-        if (out.ended) std::cout << "Cinematic over: " << before << '\n';
+        if (out.ended) std::cout << "Cinematic over: " << (before.empty() ? out.rules.back().second : before) << '\n';
         if (!cinematics.playing()) return false;
         if (before.empty()) { // what the player held down does not go on behind the scene
             std::cout << "Cinematic: " << cinematics.current() << '\n';
@@ -3524,6 +3530,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     std::vector<double> frameTimes; // --benchmark: milliseconds per finished frame
     double lastFrameMs = 0.0;
     if (run.loading) run.loading->finish(level.id);
+    if (run.measured && run.stageStart) run.measured->loadMilliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - *run.stageStart).count();
     auto frameStart = std::chrono::steady_clock::now();
     auto lastPicture = std::chrono::steady_clock::now();
     float pictureSeconds = 1.f / 60.f; // evened out: single late pictures do not jerk the camera
@@ -3557,6 +3564,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }
         const auto sceneFrame = cinematics.frame(stageOfScene(), once || menu.open() ? 0.0 : std::clamp(betweenSteps, 0.0, 1.0) / 60.0);
         if (!sceneFrame.missing.empty() && sceneFrame.missing != missingInScene) std::cerr << "Cinematic " << cinematics.current() << ": " << (missingInScene = sceneFrame.missing) << " is not there, this shot is left out\n";
+        if (preview) preview->mesh = previewDrawn && !sceneFrame.view ? &previewMesh : nullptr; // the way of the enemies is a help for the player, not part of the film
         // The strategy camera leaves the player figure behind, so the land around its focus loads as well.
         if (streaming && !streaming->update(playerNode.translation, sceneFrame.view ? std::optional<Vec3>(sceneFrame.view->look) : strategic() ? std::optional<Vec3>(strategy.focus()) : std::nullopt)) { failed = true; window.setShouldClose(true); return; }
         // Same native shapes as the solver; the player's own capsule never blocks the boom.
@@ -3565,7 +3573,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }, playerNode.translation + Vec3{0, 1.2f, 0});
         poseHumans();
         showSceneActors(sceneFrame);
-        sceneMedia.show(cinematics, cinematics.clock().milliseconds(), hudRenderer, once);
+        sceneMedia.show(cinematics.playing() ? &cinematics.clock().cinematic() : nullptr, cinematics.current(), cinematics.clock().milliseconds(), hudRenderer, once && !run.measured); // measured as it is played: late pictures of a film are left out
         if (heroLook.node) heroLook.node->scale = sceneFrame.hideHero ? Vec3{} : Vec3{1.f, 1.f, 1.f};
         auto gliding = strategy;
         if (!once && !run.measured && chase.active()) gliding = runtime::StrategyCamera::between(strategyBefore, strategy, float(std::clamp(betweenSteps, 0.0, 1.0)));
@@ -3845,11 +3853,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (frameTimes.size() < std::size_t(benchmarkFrames) + warm) return;
             const auto times = host::summarize({frameTimes.begin() + std::ptrdiff_t(warm), frameTimes.end()});
             std::cout << "Benchmark " << (run.measured ? run.measured->name : high ? "high" : "standard") << ": " << width << "x" << height << ", " << times.count
-                      << " frames, median " << times.median << " ms, slowest " << times.slowest << " ms, 95 % within " << times.p95 << " ms\n";
+                      << " frames, median " << times.median << " ms, slowest " << times.slowest << " ms, 95 % within " << times.p95 << " ms, 99 % within " << times.p99 << " ms\n";
             if (run.measured) {
                 run.measured->width = width;
                 run.measured->height = height;
                 run.measured->frame = times;
+                run.measured->peakMegabytes = host::peakMemory();
                 run.measured->simulation = host::summarize({simulationTimes.begin() + std::ptrdiff_t(warm), simulationTimes.end()});
             }
         }
@@ -3904,7 +3913,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     mallopt(M_ARENA_MAX, 2); // one heap per thread kept hundreds of megabytes of finished levels
 #endif
     std::filesystem::path root;
-    bool once = false;
+    bool once = false, skipScenes = false;
     std::string audioFile;
     std::string screenshot, menuShot, loadingShot, pickTest, firstLevel, wantedMode;
     std::string wantedQuest; ///< explicit diagnostic start, no implicit quest activation
@@ -3923,6 +3932,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     for (int index = 1; index < argc; ++index) {
         const std::string_view argument = argv[index];
         if (argument == "--once") once = true;
+        else if (argument == "--skip-scenes") skipScenes = true;
         else if (argument == "--quest" && index + 1 < argc) wantedQuest = argv[++index];
         else if (argument == "--quality" && index + 1 < argc && (std::string_view(argv[index + 1]) == "high" ||
                  std::string_view(argv[index + 1]) == "standard")) highQuality = std::string_view(argv[++index]) == "high";
@@ -3993,7 +4003,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     if (badArguments || (!menuShot.empty() && !once) || (replayEffectPreview && (!once || previews.empty())))
         badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3|4] [--megapixels LIMIT] [--benchmark FRAMES] [--benchmark-stages all|NAME[,NAME]] [--report FILE.json] [--effect-cache] [--no-effect-assets] [--once] [--screenshot FILE.ppm] [--loading-shot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause|graphics|mode] [--comfort textsize=115,clearcolours=on,flashes=off,camerareactions=off] [--graphics NAME=on|off[,NAME=...]] [--level ID] [--language ID] [--mode ID] [--quest ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3|4] [--megapixels LIMIT] [--benchmark FRAMES] [--benchmark-stages all|NAME[,NAME]] [--report FILE.json] [--effect-cache] [--no-effect-assets] [--once] [--skip-scenes] [--screenshot FILE.ppm] [--loading-shot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause|graphics|mode] [--comfort textsize=115,clearcolours=on,flashes=off,camerareactions=off] [--graphics NAME=on|off[,NAME=...]] [--level ID] [--language ID] [--mode ID] [--quest ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.
@@ -4037,6 +4047,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     project::MeshLibrary meshLibrary(modules);
     runtime::GameState gameState;
     GameRun run;
+    run.skipScenes = skipScenes;
     run.simplifier.open(runtime::cacheDirectory(manifest.projectId) / "simpler.bin", project::fileStamp(project::executablePath(argv[0])));
     for (const auto& entry : gameProject.levelPaths) run.queryLevels.insert(entry.first);
     runtime::ConditionRegistry predicates;
@@ -4194,6 +4205,8 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     run.graphics = graphicsText;
     run.comfort = comfortText;
     if (!stages.empty()) {
+        std::chrono::steady_clock::time_point stageStart;
+        run.stageStart = &stageStart;
         run.loading = nullptr;
         // The same scene in every stage, each from the start of the game.
         const int frames = benchmarkFrames > 0 ? benchmarkFrames : 120, fullWidth = pictureWidth, fullHeight = pictureHeight;
@@ -4225,6 +4238,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
             run.picks = pickTest;
             run.next.reset();
             bool ignored = false, load = false;
+            stageStart = std::chrono::steady_clock::now();
             if (runLevel(application, root, manifest, current->level, world, current->dungeon, current->isDungeon, true, "", ignored, nullptr, load,
                          false, "", run, {}, modules, meshLibrary, high.get(), frames, pickTest, 0, stage.objectLods) != 0) return 1;
         }

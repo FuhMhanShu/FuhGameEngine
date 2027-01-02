@@ -6,10 +6,14 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <thread>
+#if defined(__APPLE__)
+#include <sys/resource.h>
+#endif
 
 namespace fuhgame::host {
 namespace {
@@ -23,6 +27,7 @@ Json timesJson(const BenchmarkTimes& times) {
     auto out = object();
     out.obj["median"] = number(times.median);
     out.obj["p95"] = number(times.p95);
+    out.obj["p99"] = number(times.p99);
     out.obj["slowest"] = number(times.slowest);
     return out;
 }
@@ -60,6 +65,18 @@ std::string boardName() {
 }
 } // namespace
 
+double peakMemory() {
+#if defined(__linux__)
+    std::ifstream status("/proc/self/status");
+    for (std::string line; std::getline(status, line);)
+        if (line.rfind("VmHWM:", 0) == 0) return double(std::atoll(line.c_str() + 6)) / 1024.0;
+#elif defined(__APPLE__)
+    rusage usage{};
+    if (getrusage(RUSAGE_SELF, &usage) == 0) return double(usage.ru_maxrss) / 1048576.0;
+#endif
+    return 0.0;
+}
+
 BenchmarkTimes summarize(std::vector<double> times) {
     BenchmarkTimes result;
     if (times.empty()) return result;
@@ -67,6 +84,7 @@ BenchmarkTimes summarize(std::vector<double> times) {
     result.count = times.size();
     result.median = times[times.size() / 2];
     result.p95 = times[std::min(times.size() - 1, times.size() * 95 / 100)];
+    result.p99 = times[std::min(times.size() - 1, times.size() * 99 / 100)];
     result.slowest = times.back();
     return result;
 }
@@ -113,12 +131,12 @@ bool parseBenchmarkStages(const std::string& list, std::vector<BenchmarkStage>& 
 }
 
 std::string benchmarkTable(const std::vector<BenchmarkStage>& stages) {
-    std::string out = "Stage     size        median ms  95 % ms  slowest ms  game ms  pictures/s\n", best;
+    std::string out = "Stage     size        median ms  95 % ms   99 % ms  slowest ms  game ms  load ms  memory MB  pictures/s\n", best;
     for (const auto& stage : stages) {
         char line[200];
         if (stage.frame.count == 0) std::snprintf(line, sizeof line, "%-9s not available: %.140s\n", stage.name.c_str(), stage.problem.c_str());
-        else std::snprintf(line, sizeof line, "%-9s %4dx%-6d %9.1f %8.1f %11.1f %8.1f %11.0f%s\n", stage.name.c_str(), stage.width, stage.height, stage.frame.median,
-                           stage.frame.p95, stage.frame.slowest, stage.simulation.median, 1000.0 / std::max(0.01, stage.frame.median), stage.fluent() ? "  fluent" : "");
+        else std::snprintf(line, sizeof line, "%-9s %4dx%-6d %9.1f %8.1f %9.1f %11.1f %8.1f %8.0f %10.0f %11.0f%s\n", stage.name.c_str(), stage.width, stage.height, stage.frame.median,
+                           stage.frame.p95, stage.frame.p99, stage.frame.slowest, stage.simulation.median, stage.loadMilliseconds, stage.peakMegabytes, 1000.0 / std::max(0.01, stage.frame.median), stage.fluent() ? "  fluent" : "");
         out += line;
         if (stage.fluent()) best = stage.name;
     }
@@ -156,6 +174,8 @@ bool writeBenchmarkReport(const std::string& file, const std::string& project, c
             one.obj["frames"] = number(double(stage.frame.count));
             one.obj["frameMs"] = timesJson(stage.frame);
             one.obj["simulationMs"] = timesJson(stage.simulation);
+            one.obj["loadMs"] = number(stage.loadMilliseconds);
+            if (stage.peakMegabytes > 0.0) one.obj["peakMemoryMB"] = number(stage.peakMegabytes);
             one.obj["fluent"] = truth(stage.fluent());
         }
         if (stage.fluent()) best = stage.name;

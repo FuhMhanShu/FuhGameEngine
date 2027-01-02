@@ -202,6 +202,8 @@ public:
     bool press();
     static constexpr double hintSeconds = 3.0;
     bool hinting() const noexcept { return hint_ > 0.0; }
+    /// Every scene that may be skipped ends in the step it begins, with its required events. For test runs and players made of code.
+    void skipAll(bool on) noexcept { skipAll_ = on; }
     void pause(bool on) noexcept { clock_.pause(on); }
     /// The player has to choose: marks another option, decides for one (-1 = the marked one). False: nothing to choose.
     bool choosing() const noexcept { return clock_.choice() != nullptr; }
@@ -250,7 +252,7 @@ private:
     std::string current_;
     std::uint64_t run_ = 0;
     double hint_ = 0.0, drift_ = 0.0;
-    bool skip_ = false, again_ = false;
+    bool skip_ = false, again_ = false, skipAll_ = false;
     int marked_ = 0;
     std::optional<int> chosen_;
     std::optional<std::string> track_; ///< the last music of the scene, for a restored one

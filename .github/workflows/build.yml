@@ -84,6 +84,8 @@ jobs:
           timeout 60 ./build/fuhgame_player examples/castle_quest --level cellar --once
           timeout 60 ./build/fuhgame_player examples/cutscene_demo --once --pick scene::300,scene:skip:3 | tee build/scene.log
           grep -q "Scene opening at 5017 ms" build/scene.log && grep -q "Cinematic over: opening" build/scene.log
+          timeout 60 ./build/fuhgame_player examples/cutscene_demo --once --skip-scenes --pick scene::1 | tee build/scene.log
+          grep -q "Scene none" build/scene.log && grep -q "Cinematic over: opening" build/scene.log
           FUHGAME_SAVE_DIR=build/scene-save timeout 120 ./build/fuhgame_player examples/cutscene_demo --once --pick "scene:skip:1,scene:skip:1,scene:story:300,save,load,scene::500,scene:choose2:330,wait:5,scene::200,scene::200" | tee build/story.log
           grep -q "Cinematic goes on: story at 5016 ms" build/story.log && grep -q "Scene choice made" build/story.log && grep -q "Cinematic leads to level evening at gate" build/story.log
           timeout 60 ./build/fuhgame_player examples/forge --ticks 200 | tee build/forge.log

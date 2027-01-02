@@ -1,12 +1,12 @@
 # Generisches Cinematic-, Intro- und Cutscene-System (CIN)
 
-**Status:** Der Kern ist im Player nutzbar (01.01.2027, [ADR 009](../adr/009-cinematic-kern.md)). Der Rest dieser Seite ist die Planung aus CIN-01.
+**Status:** Im Player und im Editor nutzbar (02.01.2027, [ADR 009](../adr/009-cinematic-kern.md)). Ab „Revisionsbasis“ ist die Seite die Planung aus CIN-01.
 
 <a id="stand"></a>
 
 ## 0. Was es heute gibt
 
-Zum Mitmachen: [Tutorial 55](../tutorials/55-zwischenszenen.md). Beispiel: `examples/cutscene_demo`.
+Zum Mitmachen: [Tutorial 55](../tutorials/55-zwischenszenen.md) (Datei), [Tutorial 58](../tutorials/58-szenen-editor.md) (Editor). Beispiel: `examples/cutscene_demo`.
 
 | Paket | Stand |
 | --- | --- |
@@ -22,6 +22,9 @@ Zum Mitmachen: [Tutorial 55](../tutorials/55-zwischenszenen.md). Beispiel: `exam
 | CIN-11 Texte und Bilder | fertig |
 | CIN-12 Überspringen und Komfort | fertig; Controller nicht mit echtem Gerät geprüft, Browser offen |
 | CIN-13 Quests | fertig: starten, reagieren, mitten in der Szene entscheiden und speichern |
+| CIN-14 Editor | fertig: Zeitachse, Formulare, Vorlagen, Rückgängig, Vorschau, Prüfung; dieselben Befehle über MCP. Kein Kurveneditor: Übergänge wählt man aus vier Arten |
+| CIN-15 Messen und Export | Messung, Export und SDK fertig; Pi 5, echte Grafikkarte und Browser offen |
+| CIN-16 Referenz | neutrales Beispiel fertig (`examples/cutscene_demo`, `examples/package_consumer/cutscene.cpp`); die Szene im Spiel steht in dessen Repository |
 
 ### Die Datei
 
@@ -37,7 +40,7 @@ Zum Mitmachen: [Tutorial 55](../tutorials/55-zwischenszenen.md). Beispiel: `exam
 | `level`, `at` | danach geht es in diesem Level weiter, an dieser Platzierung. Braucht eine `game.json` |
 | `menu` | danach kommt das Startmenü, zum Beispiel nach dem Abspann |
 | `hideHero` | die Spielfigur ist nicht zu sehen, zum Beispiel weil eine Figur sie spielt |
-| `bars` | schwarze Balken, Anteil der Bildhöhe je Balken, 0 bis 0,25 |
+| `bars` | schwarze Balken, Anteil der Bildhöhe je Balken, 0 bis 0,25; HUD, Heldenring und Zielmarke sind während jeder Szene aus |
 | `release` | so lange gleitet die Kamera am Ende zurück zum Spiel |
 | `duck` | 0 bis 1: so viel leiser wird alles andere, während eine Stimme spricht |
 | `shots` | Einstellungen: `start`, `end`, `blend`, `path`, `avoid`, dazu 1 bis 32 `keys` mit `at` (ab Beginn der Einstellung), `eye`, `look`, `fov`, `ease` (`smooth`, `linear`, `in`, `out`), `blur`, `focus`. In Lücken zeigt das Spiel sein eigenes Bild |
@@ -126,11 +129,35 @@ registry.each<runtime::CinematicEnded>(/* genau einmal je Szene, danach löschen
 `CinematicEvent` meldet Ereignisse, `StopCinematic` bricht ab. Hält die Szene die Welt an, kommen Ereignisse erst nach ihrem Ende an. Soll währenddessen
 etwas geschehen, nimm `holdWorld: false`; Tasten und Klicks erreichen das Spiel dann trotzdem nicht.
 
+Solange eine Szene ihre eigene Kamera zeigt, blendet der Player die Wegpfeile (`runtime::RoutePreview`) am Boden aus.
+
 Wer **Kamerareaktionen** unter „Lesen und Sehen“ ausschaltet, sieht ruhige Standbilder statt Fahrten.
+
+### Im Editor
+
+Der Reiter **Szenen** zeigt jede Spur auf einer Zeitachse, darüber das Bild durch die Kamera der Szene: [Tutorial 58](../tutorials/58-szenen-editor.md). Himmel, Tiefenschärfe und Glanz sind nur im Player zu sehen.
+Gearbeitet wird an einem Entwurf mit eigenem Rückgängig (64 Schritte). Die Datei ändert sich erst beim Speichern, und nicht, wenn sie inzwischen jemand anders geändert hat.
 
 ### Befehle im Editor
 
-`cinematic_list`, `cinematic_get`, `cinematic_at` (ein Moment), `cinematic_set` (ganzes Dokument, sofort gespeichert, kein Rückgängig), `cinematic_create`.
+| Befehl | Wirkung |
+| --- | --- |
+| `cinematic_list`, `cinematic_create` | Szenen auflisten, eine neue anlegen |
+| `cinematic_open`, `cinematic_inspect`, `cinematic_close`, `cinematic_save` | Entwurf öffnen, lesen, schließen (`discard`), speichern |
+| `cinematic_edit` | 1 bis 128 `operations` als ein Schritt: `set`, `add`, `remove`, `duplicate`, `move`, `template` |
+| `cinematic_undo`, `cinematic_redo` | nur für die offene Szene |
+| `cinematic_form` | Felder eines Dings mit Wert und Auswahl, `path` leer = die ganze Szene |
+| `cinematic_check` | was nicht stimmt: fehlende Orte und Assets, Lücken, Text zu kurz zum Lesen |
+| `cinematic_at` | was in einem Moment zu sehen ist, bei offener Szene der Entwurf |
+| `cinematic_get`, `cinematic_set` | ganzes Dokument lesen oder ersetzen, sofort gespeichert, kein Rückgängig |
+
+Ein Pfad nennt Spur, Name und Feld: `duration`, `shots/wide`, `shots/wide/keys/1/fov`, `sky/0/light`.
+
+```text
+cinematic_open {"asset":"opening"}
+cinematic_edit {"operations":[{"op":"template","kind":"talk","at":6000,"place":"gate"},{"op":"set","path":"bars","value":0.12}]}
+cinematic_save {}
+```
 
 ### Prüfen
 
@@ -140,6 +167,25 @@ fuhgame_player examples/cutscene_demo --once --ticks 1 --pick scene:opening:420 
 
 `scene:ID:TICKS` zeigt die Szene nach so vielen Sechzigstelsekunden, `scene::TICKS` lässt sie weiterlaufen, `scene:skip` überspringt, `scene:choose2` wählt die zweite Antwort,
 `scene:again.ID` zeigt sie wie aus dem Menü. `--audio datei.wav` nimmt den Ton mit auf.
+Mit `--skip-scenes` endet jede überspringbare Szene sofort, ihre nötigen Ereignisse kommen trotzdem. Das ist für automatische Tests gedacht, die das Spiel prüfen und nicht den Film.
+
+### Messen
+
+```sh
+fuhgame_player examples/cutscene_demo --benchmark-stages standard,high --benchmark 900 --pick "scene:skip:1,scene:skip:1,scene:story:1" --report szene.json
+```
+
+Der [Bericht](benchmark.md) nennt Median, 95- und 99-%-Wert, Ladezeit und Speicher. Eine Entscheidung hält die Szene an, also genug Bilder davor einplanen.
+Zu späte Filmbilder und die Abweichung der Stimme stehen nach der Szene in der Ausgabe.
+
+### Auf anderen Geräten
+
+| Gerät | Stand |
+| --- | --- |
+| Windows, macOS, Linux (x64, ARM64) | Tests und gebauter Player in der CI |
+| Raspberry Pi 5, echte Grafikkarte | nicht gemessen |
+| Browser | es gibt noch keinen Web-Player |
+| OpenGL 3.1 | „Standard“: ohne Tiefenschärfe, Glanz, dunkle Ecken und Korn |
 
 ### Schutzrechte
 

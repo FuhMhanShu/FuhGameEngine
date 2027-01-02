@@ -26,6 +26,11 @@ add_executable(greenhouse_consumer greenhouse.cpp)
 target_link_libraries(greenhouse_consumer PRIVATE FuhGameEngine::fuhgameengine)
 add_test(NAME installed_greenhouse COMMAND greenhouse_consumer "${CMAKE_CURRENT_LIST_DIR}/../greenhouse")
 
+# A cutscene with a choice and a film, without window and graphics card.
+add_executable(cutscene_consumer cutscene.cpp)
+target_link_libraries(cutscene_consumer PRIVATE FuhGameEngine::fuhgameengine)
+add_test(NAME installed_cutscene COMMAND cutscene_consumer "${CMAKE_CURRENT_LIST_DIR}/../cutscene_demo")
+
 # The optional graphical SDK is exported like the core engine library.
 if(TARGET FuhGameEngine::fuhgame_hosts)
     add_executable(desktop_module_consumer desktop_module.cpp)

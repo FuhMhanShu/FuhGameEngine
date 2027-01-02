@@ -16,7 +16,7 @@ int main() {
     std::vector<double> times;
     for (int i = 100; i > 0; --i) times.push_back(i);
     const auto summary = summarize(times);
-    CHECK(summary.count == 100 && summary.median == 51 && summary.p95 == 96 && summary.slowest == 100 && summarize({}).count == 0);
+    CHECK(summary.count == 100 && summary.median == 51 && summary.p95 == 96 && summary.p99 == 100 && summary.slowest == 100 && summarize({}).count == 0);
 
     std::vector<BenchmarkStage> stages;
     std::string error;
@@ -38,7 +38,7 @@ int main() {
     std::ifstream input(file);
     fuhglgraphics::io::Json report;
     CHECK(fuhglgraphics::io::parseJson({std::istreambuf_iterator<char>(input), {}}, report));
-    CHECK(report.at("heaviestFluentStage").str == "minimal" && report.at("stages").size() == 2 && report.at("stages")[1].contains("problem") && report.at("machine").contains("board"));
+    CHECK(report.at("heaviestFluentStage").str == "minimal" && report.at("stages").size() == 2 && report.at("stages")[0].at("frameMs").at("p99").number == 22 && report.at("stages")[1].contains("problem") && report.at("machine").contains("board"));
     input.close();
     std::filesystem::remove(file);
     CHECK(!writeBenchmarkReport("/no/such/folder/x.json", "P", "l", stages, error));

@@ -390,6 +390,23 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 1000 && (i == 0 || host.playing()); ++i) for (const auto& sound : host.step(registry, 1.0 / 60.0).sounds) sounds += sound.name == "bell" && sound.place == "gate";
         const auto finished = take<CinematicEnded>(registry);
         check(sounds == 1 && finished.size() == 1 && finished[0].outcome == CinematicOutcome::Finished, "plays to the end");
+        { // test runs skip every scene at once, without losing what the game needs
+            entity::Registry fresh;
+            CinematicHost hasty;
+            hasty.skipAll(true);
+            hasty.add("bell", again);
+            auto fixed = again;
+            fixed.skippable = false;
+            hasty.add("fixed", fixed);
+            hasty.play("bell");
+            const auto only = hasty.step(fresh, 0.1);
+            const auto heard = take<CinematicEvent>(fresh);
+            const auto over = take<CinematicEnded>(fresh);
+            check(only.ended && only.sounds.empty() && !only.music && !hasty.playing() && heard.size() == 1 && heard[0].event == "king" && heard[0].skipped && over.size() == 1 && over[0].outcome == CinematicOutcome::Skipped, "skipped in its first step");
+            hasty.play("fixed");
+            hasty.step(fresh, 0.1);
+            check(hasty.playing(), "a scene that must be seen stays");
+        }
         for (int i = 0; i < 12; ++i) host.play("bell");
         host.step(registry, 0.1);
         check(take<CinematicEnded>(registry).size() == 12 - CinematicHost::mostWaiting, "the line is bounded");
@@ -441,6 +458,49 @@ int main(int argc, char** argv) {
         check(call("cinematic_set " + fuhglgraphics::io::writeJson([&] { fuhglgraphics::io::Json args; args.type = fuhglgraphics::io::Json::Type::Object; args.obj["asset"] = reply.at("name"); args.obj["asset"].str = "chest"; args.obj["definition"] = changed; return args; }(), 0)) && reply.at("milliseconds").number == 6000, "set: " + error);
         check(!call(R"(cinematic_set {"asset":"chest","definition":{"formatVersion":1}})") && call(R"(cinematic_get {"asset":"chest"})") && reply.at("duration").number == 6000, "a broken document changes nothing");
         check(call(R"(cinematic_create {"id":"credits","name":"Abspann"})") && !call(R"(cinematic_create {"id":"credits","name":"Abspann"})") && call("project_save") && call("cinematic_list {}") && reply.arr.size() == 5, "create: " + error);
+        { // The draft: operations, forms, undo, checks, saving
+            using fuhglgraphics::io::Json;
+            check(!call("cinematic_edit {\"operations\":[]}") && call(R"(cinematic_open {"asset":"story"})") && !reply.at("dirty").boolean, "open: " + error);
+            const auto file = [&] { std::ifstream in(root / "scenes/story.cinematic.json", std::ios::binary); return std::string{std::istreambuf_iterator<char>(in), {}}; };
+            const auto before = file();
+            const auto edit = [&](const std::string& operations) { return call("cinematic_edit {\"operations\":[" + operations + "]}"); };
+            check(edit(R"({"op":"set","path":"shots/around/keys/1/fov","value":50},{"op":"set","path":"shots/around/keys/0/eye/place","value":"hero"},{"op":"set","path":"shots/around/keys/0/eye/offset/1","value":3})") && reply.at("dirty").boolean && file() == before, "set: " + error);
+            const auto& key = session.cinematic()->shots[0].keys[0];
+            check(key.eye.hero && key.eye.place.empty() && key.eye.offset[1] == 3.0 && session.cinematic()->shots[0].keys[1].fov == 50.0, "a place is one choice");
+            check(!edit(R"({"op":"set","path":"bars","value":0.2},{"op":"set","path":"shots/around/keys/1/fov","value":999})") && session.cinematic()->bars == 0.1, "all or nothing");
+            for (const char* bad : {R"({"op":"set","path":"shots/nobody/fov","value":1})", R"({"op":"add","path":"shots","at":100})", R"({"op":"remove","path":"duration"})", R"({"op":"jump"})", R"({"op":"move","path":"captions/s1","by":-99999})", R"({"op":"add","path":"actors/smith/keys","at":7800})", "5"})
+                check(!edit(bad) && !error.empty(), std::string("refused: ") + bad);
+            check(edit(R"({"op":"add","path":"captions","at":500},{"op":"add","path":"lights","at":0,"value":{"intensity":9}},{"op":"add","path":"sky","at":3000},{"op":"add","path":"looks","at":3000},{"op":"add","path":"cues","at":900},{"op":"add","path":"fades","at":17000},{"op":"add","path":"effects","at":100},{"op":"add","path":"pictures","at":100},{"op":"add","path":"actors","at":100},{"op":"add","path":"actors/smith/keys","at":3000},{"op":"add","path":"choices/road/options"})") &&
+                  reply.at("made").arr.size() == 11 && reply.at("made").arr[2].str == "sky/1" && session.cinematic()->sky[1].fog && session.cinematic()->lights.back().intensity == 9.0 && session.cinematic()->actors[0].keys[1].at == 3000, "every track takes a new entry: " + error);
+            check(edit(R"({"op":"duplicate","path":"captions/line"},{"op":"move","path":"captions/line-2","by":250},{"op":"move","path":"looks/0","by":5000})") && session.cinematic()->captions.back().start == 3750 && session.cinematic()->looks[1].at == 5000, "duplicate and move keep the order of time: " + error);
+            check(edit(R"({"op":"remove","path":"actors/smith"})") && session.cinematic()->actors.size() == 1 && session.cinematic()->lights.size() == 2, "what went along with him is gone as well");
+            check(call("cinematic_undo") && session.cinematic()->actors.size() == 2 && call("cinematic_undo") && call("cinematic_undo") && call("cinematic_undo") && !reply.at("dirty").boolean && !call("cinematic_undo"), "undo to the beginning");
+            check(call("cinematic_redo") && reply.at("dirty").boolean && session.cinematic()->shots[0].keys[1].fov == 50.0, "redo");
+            std::size_t forms = 0;
+            for (const char* path : {"", "shots/around", "shots/around/keys/0", "fades/open", "captions/s1", "actors/smith", "actors/smith/keys/0", "effects/embers", "lights/glow", "sky/0", "looks/0", "pictures/emblem", "choices/road", "choices/road/options/1", "cues/hum-1", "cues/told"}) {
+                if (!call(std::string("cinematic_form {\"path\":\"") + path + "\"}")) { check(false, std::string("form ") + path + ": " + error); continue; }
+                ++forms;
+                const auto fields = reply.at("fields").arr;
+                for (const auto& field : fields) { // writing back what it shows is always allowed and changes nothing
+                    if (field.contains("standard")) continue;
+                    Json op;
+                    op.type = Json::Type::Object, op.obj["op"].type = op.obj["path"].type = Json::Type::String;
+                    op.obj["op"].str = "set", op.obj["path"] = field.at("path"), op.obj["value"] = field.at("value");
+                    check(edit(fuhglgraphics::io::writeJson(op, 0)) && reply.at("canRedo").boolean, "form and document agree at " + field.at("path").str + ": " + error);
+                }
+            }
+            check(forms == 16, "a form for everything");
+            check(call("cinematic_check") && reply.at("warnings").arr.empty(), "the example is fine");
+            check(edit(R"({"op":"set","path":"lights/glow/point/place","value":"moon"},{"op":"set","path":"captions/s1/text","value":"Viel zu viele Worte fuer so wenig Zeit, niemand kann das lesen."},{"op":"set","path":"captions/s1/end","value":4700},{"op":"set","path":"shots/face/start","value":9000})") && call("cinematic_check") && reply.at("warnings").arr.size() == 3, "three things are wrong");
+            check(!call("cinematic_close {\"discard\":false}") && !call(R"(cinematic_open {"asset":"chest"})") && !call("project_save") && call(R"(cinematic_at {"asset":"story","milliseconds":4300})") && reply.at("missing").str == "moon", "the draft is guarded and seen");
+            check(call("cinematic_undo") && call("cinematic_save") && !reply.at("dirty").boolean && file() != before, "save: " + error);
+            std::ofstream(root / "scenes/story.cinematic.json", std::ios::app) << " ";
+            check(edit(R"({"op":"set","path":"bars","value":0})") && !call("cinematic_save") && call("cinematic_close {\"discard\":true}") && session.cinematic() == nullptr, "a file changed by somebody else is kept");
+            check(call(R"(cinematic_open {"asset":"credits"})") && edit(R"({"op":"set","path":"duration","value":16000})"), "a new one: " + error);
+            while (!session.cinematic()->shots.empty()) edit("{\"op\":\"remove\",\"path\":\"shots/" + session.cinematic()->shots[0].id + "\"}");
+            check(edit(R"({"op":"template","kind":"ride","at":0,"place":"gate"},{"op":"template","kind":"talk","at":5000,"place":"fire"},{"op":"template","kind":"title","at":10000})") && session.cinematic()->shots.size() == 2 && session.cinematic()->shots[0].end == 5000, "templates: " + error);
+            check(!edit(R"({"op":"template","kind":"ride","at":2000})") && call("cinematic_save") && call("cinematic_close {\"discard\":false}"), "no room: " + error);
+        }
         // An export takes every picture of a film along, and says when one is missing.
         std::vector<std::string> files;
         Manifest manifest;

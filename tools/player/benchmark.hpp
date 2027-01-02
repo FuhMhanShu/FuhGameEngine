@@ -9,7 +9,7 @@
 
 namespace fuhgame::host {
 
-struct BenchmarkTimes { std::size_t count = 0; double median = 0.0, p95 = 0.0, slowest = 0.0; }; ///< milliseconds
+struct BenchmarkTimes { std::size_t count = 0; double median = 0.0, p95 = 0.0, p99 = 0.0, slowest = 0.0; }; ///< milliseconds
 BenchmarkTimes summarize(std::vector<double> times);
 
 struct BenchmarkStage {
@@ -22,9 +22,14 @@ struct BenchmarkStage {
     // Measured:
     int width = 0, height = 0;
     BenchmarkTimes frame, simulation; ///< simulation is part of the frame
+    double loadMilliseconds = 0.0;    ///< from the start of the stage to its first picture
+    double peakMegabytes = 0.0;       ///< memory of the whole program so far, 0 = not known here
     std::string problem;   ///< why it could not run
     bool fluent() const { return frame.count > 0 && frame.p95 <= 1000.0 / 30.0; } ///< 95 % of the pictures at 30 a second or better
 };
+
+/// The most memory this program has needed so far, in megabytes; 0 where the system does not say.
+double peakMemory();
 
 /// From light to heavy: minimal, standard, low, medium, high, ultra.
 const std::vector<BenchmarkStage>& benchmarkStages();
