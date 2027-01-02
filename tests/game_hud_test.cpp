@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <iostream>
+#include <limits>
 
 using namespace fuhgame::hud;
 
@@ -28,6 +29,37 @@ int main(int argc, char** argv) {
     check(font.valid() && !HudFont{}.valid(), "built-in font");
     const char* const packed[] = {"//", "Dw=="};
     check(unpackHudCoverage(packed, 2) == std::vector<unsigned char>{255, 255, 255, 0, 255, 0}, "unpack a font");
+    // The opt-in reticle stays centred at every aspect ratio, does not intercept
+    // clicks and disappears behind modal HUDs. Empty and invalid values are inert.
+    {
+        GameHud aiming;
+        check(layoutGameHud(aiming, font, 960, 540).reticle.w == 0.f, "reticle is opt-in");
+        aiming.reticle = HudReticle{"sight", 28.f};
+        for (const auto& [width, height] : {std::pair{960, 540}, {1280, 1024}, {2560, 1080}, {641, 481}}) {
+            const auto layout = layoutGameHud(aiming, font, width, height);
+            const auto& r = layout.reticle;
+            check(r.w > 0.f && r.w == r.h && std::fabs(r.x + r.w * .5f - float(width) * .5f) < .001f &&
+                  std::fabs(r.y + r.h * .5f - float(height) * .5f) < .001f, "reticle is centred");
+            check(!hudCovers(aiming, layout, float(width) * .5f, float(height) * .5f) &&
+                  !hudButtonAt(aiming, layout, float(width) * .5f, float(height) * .5f), "reticle is non-interactive");
+        }
+        auto modal = aiming;
+        modal.board.emplace();
+        check(layoutGameHud(modal, font, 960, 540).reticle.w == 0.f, "reticle hidden by board");
+        modal.board.reset();
+        modal.inventory.emplace();
+        check(layoutGameHud(modal, font, 960, 540).reticle.w == 0.f, "reticle hidden by inventory");
+        modal.inventory.reset();
+        modal.dialog.emplace();
+        check(layoutGameHud(modal, font, 960, 540).reticle.w == 0.f, "reticle hidden by dialog");
+        aiming.reticle->size = std::numeric_limits<float>::quiet_NaN();
+        check(layoutGameHud(aiming, font, 960, 540).reticle.w == 0.f, "invalid reticle size");
+        aiming.reticle->size = -2.f;
+        check(layoutGameHud(aiming, font, 960, 540).reticle.w == 0.f, "negative reticle size");
+        aiming.reticle = HudReticle{"", 28.f};
+        check(layoutGameHud(aiming, font, 960, 540).reticle.w == 0.f, "empty reticle name");
+    }
+
     GameHud hud;
     hud.stocks = {{"game.wood", 0, {{0, "one"}, {10, "few"}, {30, "pile"}}, ""}, {"", 4, {{0, "gold"}}, "/5"}};
     hud.clock = HudClock{"sun", "Tag 1", "7 Uhr", 0.5f};

@@ -145,7 +145,7 @@ module.hudFont = mygame::font; // freiwillig, siehe unten
 
 | Schnittstelle | Aufgabe |
 | --- | --- |
-| `hud::GameHud` | Inhalt, jeden Tick neu beschrieben |
+| `hud::GameHud` | Inhalt, jeden Tick neu beschrieben; optionales `reticle`-Bild in der Fenstermitte |
 | `hud::HudStyle` | Farben, Kantenbreite, Ecken, Deckkraft, Schatten, Druckpunkte, Größe |
 | `hud::HudPicture`, `HudPainter` | Bilder: fertiges RGBA bis 128 Pixel oder im Code gemalt |
 | `hud::meshPicture(mesh, name, 128, shot)` | Bild aus einem 3D-Modell (`fuhgame/hud/mesh_picture.hpp`): füllt das Quadrat, Licht von links oben, Umriss in Tusche. `HudShot` wählt Blickrichtung, Drehung und Rand |
@@ -157,6 +157,7 @@ module.hudFont = mygame::font; // freiwillig, siehe unten
 - Klicks auf die Anzeige erreichen die Welt nicht. Zu teure Karten zeigen den Preis in `danger` und bleiben klickbar, damit das Spiel antworten kann.
 - **Anleitung** (`GameHud::guide`, `HudGuide`): ein Feld unter der Uhr mit Bild, Titel, bis zu vier Zeilen und einer Reihe Striche für den
   Fortschritt. Für Tutorials und Aufträge; was ein Schritt ist und wann er erledigt ist, weiß nur das Spiel.
+- **Mittelmarkierung** (`GameHud::reticle = HudReticle{"sight", 28.f}`): eigenes quadratisches transparentes Bild aus `NativeModule::hudPictures`, exakt in der Fenstermitte, proportional zur HUD-Größe. Keine Eingabefläche, keine Auswirkung auf Weltabfrage oder Treffer; ohne Opt-in unsichtbar. Tafel, Inventar, Gespräch, Endbanner, Menü und Zwischenszene gehen vor. Das Beispielmodul zeigt eine auffällige Testmarkierung.
 - **Messbalken** (`GameHud::meters`, `HudMeter`): links unter den Vorräten, je mit Bild, Titel, Balken und Text darin. Ist `value` 1, leuchtet der
   Rand. `buttons` stehen darunter, einer je Zeile, etwa eine Auswahl, sobald der Balken voll ist.
 - **Tafel** (`GameHud::board`, `HudBoard`): verdeckt die ganze Anzeige mit einem Bild, Marken darauf, gepunkteten Wegen, Überschriften und rechts einem

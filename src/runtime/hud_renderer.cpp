@@ -472,6 +472,9 @@ void HudRenderer::draw(const hud::GameHud& hud, const HudContent& rules, int wid
         im.batch.end();
         return;
     }
+    // The reticle is drawn below the rest of the HUD, never above an outcome banner.
+    if (hud.reticle && at.reticle.w > 0.f && rules.banner.empty())
+        im.picture(hud.reticle->picture, at.reticle.x, at.reticle.y, at.reticle.w);
     for (std::size_t i = 0; i < at.stocks.size(); ++i) im.chip(hud.stocks[i], at.stocks[i]);
     for (std::size_t i = 0; i < at.counters.size(); ++i) im.chip(hud.counters[i], at.counters[i]);
     for (std::size_t i = 0; i < at.corner.size(); ++i) im.wide(hud.corner[i], at.corner[i], hover == &hud.corner[i], hud.accent, 12.f, hud::cornerShort(hud, hud.corner[i]));

@@ -245,6 +245,13 @@ struct HudInventory {
     std::vector<HudButton> buttons;   ///< at the bottom right, at most 4 in one row
 };
 
+/// Optional game-authored picture centred on the viewport, never a click target.
+/// A missing picture or non-positive size draws nothing.
+struct HudReticle {
+    std::string picture; ///< name registered in NativeModule::hudPictures
+    float size = 28.f;   ///< square side in HUD units, scaled with the viewport
+};
+
 struct GameHud {
     std::optional<HudBoard> board;   ///< covers everything else
     std::optional<HudInventory> inventory; ///< covers everything but `board`
@@ -264,6 +271,7 @@ struct GameHud {
     fuhgl::math::Vec3 accent{0.98f, 0.62f, 0.16f}; ///< colour of the current mode
     bool damageNumbers = false;      ///< the damage pops up above whom it hit (runtime::DamageNumbers)
     HudStyle style;
+    std::optional<HudReticle> reticle; ///< off by default; hidden by board, inventory, dialog or end banner
 };
 
 /// Takes away what a HudDialog with `bottom` stands on. resolveHud() does it too.
@@ -283,6 +291,7 @@ struct GameHudLayout {
     HudRect inventory, inventoryFigure, inventoryBag, inventoryTotals; ///< with GameHud::inventory only these and the next three count
     std::vector<HudRect> inventorySlots, inventoryItems, inventoryButtons;
     float notesBottom = 0.f, notesMiddle = 0.f;
+    HudRect reticle; ///< non-interactive; zero size when hidden
 };
 GameHudLayout layoutGameHud(const GameHud& hud, const HudFont& font, int width, int height);
 /// Share of the window the HUD covers, 0..1, without board and inventory; for tests and comparisons.
