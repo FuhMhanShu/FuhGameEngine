@@ -19,5 +19,5 @@ jobs:
       - name: View existing successful artifacts
         env:
           GH_TOKEN: ${{ github.token }}
-          REVIEW_REQUESTS: '[{"artifact":18458143419,"run":53279427817,"head":"65d7de94688f9698c607c537f8e37e8d65f47b88","images":["native-view-model.ppm","native-view-model-hidden.ppm"]}]'
+          REVIEW_REQUESTS: '[{"artifact":18460384384,"run":53284506699,"head":"bbda2fb20535f8ce8efb9d452dacac1b3d58c5c1","images":["native-view-model.ppm","native-view-model-hidden.ppm"]}]'
         run: python3 tools/review_artifact_screenshots.py
