@@ -22,9 +22,8 @@ public:
     static constexpr double lead = 2000.0;
     SceneMedia(std::filesystem::path root, const project::Manifest& manifest, project::MediaFormats formats) : root_(std::move(root)), manifest_(&manifest), formats_(std::move(formats)) {}
     /// Once per picture. `wait`: every picture at its own moment, for tests and recordings.
-    void show(const runtime::CinematicHost& host, double ms, runtime::HudRenderer& hud, bool wait) {
-        const auto* scene = host.playing() ? &host.clock().cinematic() : nullptr;
-        if (const std::string now = scene ? host.current() : std::string(); now != scene_) end(hud), scene_ = now;
+    void show(const project::CinematicDefinition* scene, const std::string& name, double ms, runtime::HudRenderer& hud, bool wait) {
+        if (const std::string now = scene ? name : std::string(); now != scene_) end(hud), scene_ = now;
         if (!scene) return;
         for (const auto& one : scene->pictures) {
             const bool near = ms >= one.start - lead && ms < one.end;

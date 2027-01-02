@@ -70,7 +70,7 @@ cinematic_list {}
 cinematic_at {"asset":"opening","milliseconds":6000}
 ```
 
-`cinematic_at` sagt, was in diesem Moment zu sehen ist und ob eine Platzierung fehlt. Eine Zeitleiste zum Ziehen gibt es noch nicht.
-Beim Test im Editor ist die Szene nicht zu sehen, nur im Player.
+`cinematic_at` sagt, was in diesem Moment zu sehen ist und ob eine Platzierung fehlt.
+Bequemer geht es im Reiter **Szenen** mit einer Zeitachse: [Tutorial 58](58-szenen-editor.md).
 
 Weiter: [alle Felder und die Schnittstelle für Spiele](../concepts/cinematics.md#stand).

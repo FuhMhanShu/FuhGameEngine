@@ -939,3 +939,14 @@ Patentrecherche oder kommerzielle Freigabe.
 - Player: `examples/cutscene_demo` mit Entscheidung, Speichern, Laden und Levelwechsel; Bilder in „hoch“ und „Standard“ angesehen. Stimme und Bild lagen in der Aufnahme höchstens 17 ms auseinander.
 - Offen: mit dem Ohr, auf dem Pi 5, auf echter Grafikkarte, mit echtem Controller und im Browser nicht geprüft.
 - Schutzrechte: Vorprüfung der Tiefenschärfe im [Konzept](concepts/cinematics.md#schutzrechte), sonst Grundverfahren.
+
+### CIN-02 und 14 bis 16 – Szenen-Editor, Messung, Export und SDK-Beispiel
+
+- Beschreibung: [Im Editor](concepts/cinematics.md#im-editor), [Messen](concepts/cinematics.md#messen), [Tutorial 58](tutorials/58-szenen-editor.md).
+- Code: `editor/cinematic_draft.*`, `editor/cinematic_commands.cpp`, `tools/editor/scene_timeline.hpp`, `tools/editor/scene_panel.hpp`, Einbau in `tools/editor/main.cpp`; 99-%-Wert, Ladezeit und Speicher in `tools/player/benchmark.*`.
+- `cinematic_test`: alle Operationen, 16 Formulare stimmen mit dem Dokument überein, alles oder nichts, Rückgängig, Prüfung, Speicherschutz, Vorlagen, Export. `runtime_cutscene_consumer` und `installed_cutscene`: Szene, Entscheidung
+  und Film nur mit dem SDK. `benchmark_test`: Bericht.
+- `tools/editor/smoke.py`: eine Szene mit Maus und Tastatur gebaut, gespeichert und im Player gezeigt; Ansehen ändert keine Datei; dieselben Befehle über MCP.
+- Export des Beispiels gestartet, der Film läuft im exportierten Player.
+- Offen: Pi 5, echte Grafikkarte, Browser. Ein Kurveneditor fehlt, Übergänge haben vier feste Arten.
+- Schutzrechte: nicht prüfpflichtig. Eine Zeitachse mit Balken und Rauten ist in Schnittprogrammen seit Jahrzehnten üblich; eigener Code.

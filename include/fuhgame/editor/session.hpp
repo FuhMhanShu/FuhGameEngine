@@ -1,6 +1,7 @@
 #pragma once
 
 #include <fuhgame/editor/geo_fetch.hpp>
+#include <fuhgame/editor/cinematic_draft.hpp>
 #include <fuhgame/editor/effect_draft.hpp>
 #include <fuhgame/editor/quest_draft.hpp>
 #include <fuhgame/editor/quest_simulator.hpp>
@@ -11,6 +12,7 @@
 #include <fuhgame/project/level_scene.hpp>
 #include <fuhgame/project/mesh_library.hpp>
 #include <fuhgame/project/period_prop.hpp>
+#include <fuhgame/runtime/cinematic.hpp>
 #include <fuhgame/runtime/play_session.hpp>
 #include <fuhglgraphics/command/command.hpp>
 #include <fuhglgraphics/procedural/worldgen.hpp>
@@ -123,6 +125,12 @@ public:
               fuhglgraphics::io::Json& result, std::string& error);
     bool console(const std::string& line, fuhglgraphics::io::Json& result, std::string& error);
 
+    /// The open cutscene, null when none is; valid until the next command. For the preview of a window.
+    const project::CinematicDefinition* cinematic() const noexcept { return cinematicDraft_.assetId().empty() ? nullptr : &cinematicDraft_.definition(); }
+    /// The level as it is written, for the picture of a cutscene: nobody has moved yet.
+    runtime::CinematicStage cinematicStage() const;
+    project::MediaFormats mediaFormats() const { return modules_.media(manifest_); }
+
 private:
     struct Runtime;
     class DocumentEdit;
@@ -143,6 +151,7 @@ private:
                      const std::optional<std::array<double, 3>>& translation, fuhglgraphics::io::Json& result, std::string& error);
     bool meshCommand(const std::string& tool, const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
     bool cinematicCommand(const std::string& tool, const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
+    CinematicPalette cinematicPalette() const;
     bool audioCommand(const std::string& tool, const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
     bool saveAudio(const project::AudioDefinition& audio, std::string& error);
     bool audition(const audio::Sound& sound, bool loop, std::string& backend, std::string& error);
@@ -191,6 +200,7 @@ private:
     std::size_t heardCount_ = 0;
     EffectPreview effectPreview_; ///< One transient stage, not document history.
     EffectDraft effectDraft_; ///< Separate asset-document history, not level history.
+    CinematicDraft cinematicDraft_; ///< the same for a cutscene
     QuestDraft questDraft_; ///< Separate quest asset history, never touches the running interpreter.
     quests::Palette questPalette_; ///< choices for quest forms, read when a quest is opened
     void fillQuestPalette(const project::QuestNodeRegistry& registry);

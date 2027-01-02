@@ -223,6 +223,7 @@ struct GameRun {
     std::string audioFile;                          ///< --audio: record what is heard
     std::vector<float> recorded;                    ///< stereo, 44100 Hz
     fuhgame::host::BenchmarkStage* measured = nullptr;       ///< --benchmark-stages: play and turn the camera while measuring
+    const std::chrono::steady_clock::time_point* stageStart = nullptr; ///< when this stage began
     double megapixels = 0.0;                       ///< --megapixels: limit of the picture, 0 = none
     bool offersSimple = false;                     ///< the menu may switch between "high" and "standard"
     fuhgame::host::LoadingScreen* loading = nullptr; ///< shows how far building the level is; null while measuring
@@ -2507,9 +2508,9 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         // A blow throws him back a little and flashes red.
         heroLook.node->rotation = fromAxisAngle(visual.yaw, {0.f, 1.f, 0.f}) * fromAxisAngle(0.22f * hero->flinch, {1.f, 0.f, 0.f});
         heroLook.entry->emissive = Vec3{0.55f, 0.04f, 0.02f} * hero->flinch;
-        heroLook.ring->mesh = hero->health > 0.f ? &heroLook.disc : nullptr;
+        heroLook.ring->mesh = hero->health > 0.f && !cinematics.playing() ? &heroLook.disc : nullptr;
         const bool sent = !hero->done && !hero->path.empty();
-        heroLook.mark->mesh = sent ? &heroLook.disc : nullptr;
+        heroLook.mark->mesh = sent && !cinematics.playing() ? &heroLook.disc : nullptr;
         if (sent) heroLook.goal->translation = hero->path.back() + Vec3{0.f, 0.12f, 0.f};
     };
     std::vector<runtime::Impact> left; ///< where bodies vanished
@@ -2963,6 +2964,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         const auto covered = cinematics.playing() ? cinematics.frame({}).cover : std::array<float, 4>{}; // the colour the scene ends in
         const auto out = cinematics.step(registry, seconds);
         if (out.ended || out.silence) hushScene();
+        if (cinematics.playing() && heroLook.node) heroLook.ring->mesh = heroLook.mark->mesh = nullptr; // marks for playing, not for watching; the next update brings them back
         if (!out.voices.empty() && playAudio.active()) {
             for (const auto& voice : out.voices) {
                 const auto at = anchors.find(voice.place);
@@ -3524,6 +3526,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     std::vector<double> frameTimes; // --benchmark: milliseconds per finished frame
     double lastFrameMs = 0.0;
     if (run.loading) run.loading->finish(level.id);
+    if (run.measured && run.stageStart) run.measured->loadMilliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - *run.stageStart).count();
     auto frameStart = std::chrono::steady_clock::now();
     auto lastPicture = std::chrono::steady_clock::now();
     float pictureSeconds = 1.f / 60.f; // evened out: single late pictures do not jerk the camera
@@ -3565,7 +3568,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         }, playerNode.translation + Vec3{0, 1.2f, 0});
         poseHumans();
         showSceneActors(sceneFrame);
-        sceneMedia.show(cinematics, cinematics.clock().milliseconds(), hudRenderer, once);
+        sceneMedia.show(cinematics.playing() ? &cinematics.clock().cinematic() : nullptr, cinematics.current(), cinematics.clock().milliseconds(), hudRenderer, once && !run.measured); // measured as it is played: late pictures of a film are left out
         if (heroLook.node) heroLook.node->scale = sceneFrame.hideHero ? Vec3{} : Vec3{1.f, 1.f, 1.f};
         auto gliding = strategy;
         if (!once && !run.measured && chase.active()) gliding = runtime::StrategyCamera::between(strategyBefore, strategy, float(std::clamp(betweenSteps, 0.0, 1.0)));
@@ -3830,11 +3833,12 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
             if (frameTimes.size() < std::size_t(benchmarkFrames) + warm) return;
             const auto times = host::summarize({frameTimes.begin() + std::ptrdiff_t(warm), frameTimes.end()});
             std::cout << "Benchmark " << (run.measured ? run.measured->name : high ? "high" : "standard") << ": " << width << "x" << height << ", " << times.count
-                      << " frames, median " << times.median << " ms, slowest " << times.slowest << " ms, 95 % within " << times.p95 << " ms\n";
+                      << " frames, median " << times.median << " ms, slowest " << times.slowest << " ms, 95 % within " << times.p95 << " ms, 99 % within " << times.p99 << " ms\n";
             if (run.measured) {
                 run.measured->width = width;
                 run.measured->height = height;
                 run.measured->frame = times;
+                run.measured->peakMegabytes = host::peakMemory();
                 run.measured->simulation = host::summarize({simulationTimes.begin() + std::ptrdiff_t(warm), simulationTimes.end()});
             }
         }
@@ -4179,6 +4183,8 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     run.graphics = graphicsText;
     run.comfort = comfortText;
     if (!stages.empty()) {
+        std::chrono::steady_clock::time_point stageStart;
+        run.stageStart = &stageStart;
         run.loading = nullptr;
         // The same scene in every stage, each from the start of the game.
         const int frames = benchmarkFrames > 0 ? benchmarkFrames : 120, fullWidth = pictureWidth, fullHeight = pictureHeight;
@@ -4210,6 +4216,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
             run.picks = pickTest;
             run.next.reset();
             bool ignored = false, load = false;
+            stageStart = std::chrono::steady_clock::now();
             if (runLevel(application, root, manifest, current->level, world, current->dungeon, current->isDungeon, true, "", ignored, nullptr, load,
                          false, "", run, {}, modules, meshLibrary, high.get(), frames, pickTest, 0, stage.objectLods) != 0) return 1;
         }

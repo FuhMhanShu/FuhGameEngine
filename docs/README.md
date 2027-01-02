@@ -62,6 +62,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 55. [Eine Zwischenszene](tutorials/55-zwischenszenen.md)
 56. [Eigene Bilder, Modelle und Klänge im Effekt](tutorials/56-effekt-dateien.md)
 57. [Alle Quests im Überblick, Vorlagen und Regeln](tutorials/57-quest-uebersicht.md)
+58. [Eine Zwischenszene im Editor bauen](tutorials/58-szenen-editor.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
 
@@ -79,7 +80,7 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 - [Anleitung für KI-Helfer](../AGENTS.md) – gilt für alle KI-Modelle
 - [Externe native Gameplay-Module](concepts/native-modules.md) – separates SDK-Spiel, eigene Komponenten, Fixed-Systeme und verlinkbare Desktop-Hosts (TD-01A/B.1/B.2a)
 - [Generische Actions und Konsequenzen](concepts/actions.md) – Command-Vertrag, Registry, Belege und weitere Host-Anbindung
-- [Cinematics, Intro und Cutscenes (CIN-01–16, Kern nutzbar)](concepts/cinematics.md) – Sequencer, Mehrspur-Editor, Quest-Anbindung und Referenzabnahme
+- [Cinematics, Intro und Cutscenes (CIN-01–16)](concepts/cinematics.md) – Sequencer, Mehrspur-Editor, Quest-Anbindung und Referenzabnahme
 - [Spiellogik, Spielstände und Figuren](concepts/game-logic.md) – Regelformat, Laufzeitreihenfolge, Speicherformat, Navigationsgitter
 - [Grafik ein- und ausschalten](concepts/grafik.md) – Schalter im Menü für beide Varianten des Bildes
 - [Benchmark](concepts/benchmark.md) – mehrere Grafikstufen messen, Raspberry Pi 5

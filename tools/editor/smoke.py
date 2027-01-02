@@ -37,7 +37,7 @@ assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
 # so a missing tool cannot be hidden by an unrelated or duplicate command.
 tools = replies[1]["result"]["tools"]
 tool_names = {tool["name"] for tool in tools}
-assert len(tools) == len(tool_names) == 138
+assert len(tools) == len(tool_names) == 147
 assert {"quest_list", "quest_node_catalog", "quest_create", "quest_open",
         "quest_inspect", "quest_validate", "quest_replace", "quest_batch",
         "quest_undo", "quest_redo", "quest_save", "quest_close"} <= tool_names
@@ -320,6 +320,31 @@ print("Quest graph insertion, form, save and side-effect free test run passed")
 
 
 
+# CIN-14: a cutscene from nothing with the mouse and the keyboard: create, template, drag, type, add a figure
+# with two places, save, and play the file in the Player. Then the free camera and the undo of a drag.
+stage = destination / "scene-editor"
+shutil.copytree(Path(__file__).resolve().parents[2] / "examples/cutscene_demo", stage, dirs_exist_ok=True)
+capture("scene-new", [], ["--click", "Szenen", "--scene-name", "ankunft", "--click", "Szene anlegen", "--scene-field", "duration", "--scene-value", "12000", "--click", "Setzen",
+    "--scene-track", "Vorlage: Gespräch", "--scene-time", "6000", "--click", "Neu hier", "--scene-drag", "captions/line", "500", "--scene-field", "text", "--scene-value", "Guten Abend", "--click", "Setzen",
+    "--scene-end", "captions/line", "-700", "--scene-track", "Figuren", "--scene-time", "6000", "--click", "Neu hier", "--scene-time", "8000", "--click", "+ Schlüssel", "--scene-field", "offset/0", "--scene-value", "2,5",
+    "--click", "Setzen", "--click", "Szene Save"], expect=("OK cinematic_create", "OK cinematic_save"), folder=stage, size=(1400, 1000))
+made = json.loads((stage / "scenes/ankunft.cinematic.json").read_text(encoding="utf-8"))
+line, figure = next(c for c in made["captions"] if c["text"] == "Guten Abend"), made["actors"][0]
+assert abs(line["start"] - 6900) <= 60 and abs(line["end"] - 10500) <= 60, line # dragged by half a second, its end pulled in
+assert [round(key["at"], -2) for key in figure["keys"]] == [0, 2000] and figure["keys"][1]["point"]["offset"][0] == 2.5
+scene_before = {path: path.read_bytes() for path in stage.rglob("*") if path.is_file()}
+capture("scene-view", [], ["--click", "Szenen", "--scene", "story", "--click", "Szene öffnen", "--scene-time", "2600", "--scene-drag", "shots/around/keys/1", "0", "--click", "Kamera: Szene",
+    "--view-orbit", "60", "10", "--click", "Blick übernehmen", "--click", "Szene Undo", "--scene-drag", "cues/hum-1", "600", "--click", "Szene Undo", "--scene-time", "6000"],
+    expect=("OK cinematic_edit", "OK cinematic_undo"), folder=stage, size=(1400, 1000))
+assert scene_before == {path: path.read_bytes() for path in stage.rglob("*") if path.is_file()}, "Looking at a scene changed the project"
+moment = subprocess.run([str(editor), "--mcp", str(stage)], input="\n".join(json.dumps({"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": name, "arguments": arguments}}) for i, (name, arguments) in enumerate([
+    ("cinematic_open", {"asset": "ankunft"}), ("cinematic_edit", {"operations": [{"op": "add", "path": "lights", "at": 6000}, {"op": "set", "path": "lights/light/intensity", "value": 8}]}),
+    ("cinematic_at", {"asset": "ankunft", "milliseconds": 7500}), ("cinematic_check", {}), ("cinematic_undo", {}), ("cinematic_close", {"discard": False})])) + "\n",
+    text=True, capture_output=True, check=True, timeout=30).stdout.splitlines()
+moment = [json.loads(json.loads(reply)["result"]["content"][0]["text"]) for reply in moment]
+assert moment[2]["lights"][0]["intensity"] == 8 and len(moment[2]["actors"]) == 1 and ["Lücke" in w["text"] for w in moment[3]["warnings"]] == [True] and not moment[4]["dirty"], moment[2:5]
+print("Cutscene editor: create, drag, type, view, undo and the same commands over MCP passed")
+
 # Reborrow the same context-owned systems inside one real editor process.
 vfx_reused = capture("vfx-reuse-editor", [*vfx_start, *vfx_tick,
                        'game_effect_stop {"slot":0,"generation":"1"}',
@@ -355,6 +380,8 @@ assert "VFX: 2 particle systems, 2 transient lights, 0 failed systems" in player
 assert len(player_off) == len(player_reused) and sum(a != b for a, b in zip(player_off, player_reused)) > 300
 assert vfx_level.read_bytes() == vfx_authored
 print("VFX resource reuse: real Player and Editor captures passed")
+_, scene_log = capture_player("scene-made-player", ["--ticks", "1", "--pick", "scene:skip:1,scene:skip:1,scene:ankunft:460"], stage)
+assert "Scene ankunft at 7667 ms" in scene_log and "left out" not in scene_log, "The Player does not show the scene made in the editor"
 
 # Exercise authoring through the actual editor console, then the saved recipe
 # through the same Player renderer. Only a disposable project is modified.

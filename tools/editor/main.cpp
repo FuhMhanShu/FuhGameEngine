@@ -13,6 +13,7 @@
 #include <fuhgame/runtime/effect_shake.hpp>
 #include <fuhgame/runtime/effect_mesh_draws.hpp>
 #include <fuhgame/runtime/play_hud.hpp>
+#include <fuhgame/runtime/texts.hpp>
 #include <fuhgame/runtime/play_objects.hpp>
 #include <fuhglgraphics/scene/node.hpp>
 #include <fuhglgraphics/world/streaming.hpp>
@@ -28,7 +29,9 @@
 #include "effect_inspector.hpp"
 #include "quest_inspector.hpp"
 #include "quest_graph_panel.hpp"
+#include "scene_panel.hpp"
 #include "condition_inspector.hpp"
+#include "../player/scene_media.hpp"
 #include "../player/town_look.hpp"
 #include <fuhgl/render/forward_renderer.hpp>
 #include <fuhgl/render/mesh.hpp>
@@ -284,6 +287,8 @@ public:
         session_.effectPreview().setSink(nullptr);
         session_.play().stop();
         session_.play().setEffectSink(nullptr);
+        scenePool_.clear();
+        scenePool_.setSink(nullptr);
         effectParticles_.clear(); // release idle and active storage before context teardown
         effectMeshes_.clear();
     }
@@ -448,7 +453,7 @@ public:
 
         // Right: a tool box (like QToolBox) of focused pages instead of one crowded panel;
         // every page header shows its full title.
-        const char* tabNames[tabCount] = {"Objekt", "Welt", "Räume", "Dinge", "Spiel", "Physik", "Orte", "Effekte", "Meshes", "Klänge", "Quests"};
+        const char* tabNames[tabCount] = {"Objekt", "Welt", "Räume", "Dinge", "Spiel", "Physik", "Orte", "Effekte", "Meshes", "Klänge", "Quests", "Szenen"};
         toolBox_ = &uiRoot.root.add<editor_style::ToolBox>();
         const char* tabTips[tabCount] = {"Das ausgewählte Objekt verschieben, drehen, kopieren oder löschen",
                                   "Einen Dungeon erzeugen und einstellen", "Einzelne Räume ändern und festlegen, was darin erscheint",
@@ -459,7 +464,8 @@ public:
                                    "Vorhandene Effekte öffnen und ihre Partikel oder Lichter bearbeiten",
                                    "Alle 3D-Modelle des Spiels ansehen, verändern oder eigene importieren",
                                    "Klänge und Musik des Spiels anhören, einstellen, erzeugen oder importieren",
-                                   "Quest-Graphen öffnen, Knoten und Verbindungen bearbeiten"};
+                                   "Quest-Graphen öffnen, Knoten und Verbindungen bearbeiten",
+                                   "Zwischenszenen auf einer Zeitachse bauen: Kamera, Figuren, Licht, Bilder, Töne, Texte"};
         for (int i = 0; i < tabCount; ++i) {
             auto& header = button(*toolBox_, {0, 0, 282, 26}, tabNames[i], [this, i]{ showTab(i); });
             header.tooltip = tabTips[i];
@@ -477,6 +483,7 @@ public:
         buildPage_ = 8; buildMeshTab(); buildMeshMarksTab();
         buildPage_ = 9; buildSoundTab();
         buildPage_ = 10; buildQuestTab(); buildQuestGraph(); buildQuestOverview(); buildConditionTab(); buildPredicateTab(); buildFactTab();
+        buildPage_ = 11; buildSceneTab();
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
@@ -499,7 +506,7 @@ public:
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*nativeTab_, uiRoot);
-        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, meshMarksTab_, soundTab_, questTab_, overviewTab_, conditionTab_, predicateTab_, factTab_, help_, consolePanel_})
+        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, meshMarksTab_, soundTab_, questTab_, overviewTab_, conditionTab_, predicateTab_, factTab_, sceneTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -617,9 +624,12 @@ public:
         viewPanel_->rect = help_->rect = layout.view();
         consolePanel_->rect = layout.console();
         const auto viewportContent = viewPanel_->contentArea(viewPanel_->rect);
-        view_->rect = {0, 0, viewportContent.w, viewportContent.h};
-        questPanel_.view().rect = view_->rect;
-        overview_->rect = view_->rect;
+        // A cutscene needs its time axis: the picture above it is then as wide as in the game.
+        const float axis = scenes_.visible() ? std::clamp(viewportContent.h - viewportContent.w * 9.f / 16.f, 200.f, viewportContent.h * .5f) : 0.f;
+        view_->rect = {0, 0, viewportContent.w, viewportContent.h - axis};
+        timeline_->rect = {0, viewportContent.h - axis, viewportContent.w, axis};
+        questPanel_.view().rect = {0, 0, viewportContent.w, viewportContent.h};
+        overview_->rect = questPanel_.view().rect;
         const auto viewportPanel = layout.view();
         float toolX=viewportContent.x+6.f;
         const float toolWidths[]={76.f,90.f,74.f,68.f,79.f};
@@ -645,7 +655,7 @@ public:
         // Pages scroll below their reference height rather than squeezing rows together.
         toolBox_->minPageHeight = 460.f;
         uiRoot.layout();
-        for (auto* panel : {treePanel_, assetsPanel_, questRun_, viewPanel_, consolePanel_, objectTab_, nativeTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, meshMarksTab_, questTab_, overviewTab_, conditionTab_, predicateTab_, factTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, questRun_, viewPanel_, consolePanel_, objectTab_, nativeTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, meshMarksTab_, questTab_, overviewTab_, conditionTab_, predicateTab_, factTab_, sceneTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -722,7 +732,9 @@ public:
         preview.update(dt);
         cameraReaction_.step(dt, session_.play().running() || (preview.open() && !replaying));
         refreshPreviewControls();
-        viewPanel_->title = questPanel_.visible() ? "QUEST-GRAPH" : overview_->visible ? "QUESTS IM ÜBERBLICK" : preview.open() ? "EFFEKT-VORSCHAU" : meshStageOpen() ? "MESH-VORSCHAU" : "3D-ANSICHT";
+        const bool sceneJumped = scenes_.update(dt);
+        if (scenes_.visible()) playSceneEffects(sceneJumped); else if (!sceneEffects_.empty()) { sceneEffects_.clear(); scenePool_.clear(); }
+        viewPanel_->title = scenes_.visible() ? "ZWISCHENSZENE" : questPanel_.visible() ? "QUEST-GRAPH" : overview_->visible ? "QUESTS IM ÜBERBLICK" : preview.open() ? "EFFEKT-VORSCHAU" : meshStageOpen() ? "MESH-VORSCHAU" : "3D-ANSICHT";
         viewport_.framebuffer.bind();
         if (preview.open()) renderEffectStage(pixelWidth, pixelHeight);
         else if (meshStageOpen()) { effectMeshes_.clear(); renderMeshStage(pixelWidth, pixelHeight, dt); }
@@ -745,8 +757,8 @@ public:
                     if (doors->prop(d) < propMeshes_.size() && propMeshes_[doors->prop(d)] >= 0)
                         draws[first + std::size_t(propMeshes_[doors->prop(d)])].model = doors->model(d);
         } else {
-            draws.push_back({&floor_,nullptr,math::translate({0,-0.13f,0})});
-            for (int i = -7; i <= 7; ++i) {
+            draws.push_back({&floor_,nullptr,math::translate({0,-0.13f,0}) * (scenes_.visible() ? math::scale(math::Vec3{8.f,1.f,8.f}) : math::Mat4{})}); // a scene looks farther
+            for (int i = -7; i <= 7 && !throughScene(); ++i) {
                 draws.push_back({&grid_,nullptr,math::translate({0,-0.05f,float(i)})});
                 draws.push_back({&grid_,nullptr,math::translate({float(i),-0.05f,0}) *
                     math::rotateY(math::radians(90.f))});
@@ -773,7 +785,7 @@ public:
                 mesh = &frames[fuhgame::project::animationFrame(frames.size(), prop.animated->seconds, double(play.ticks())/60.0)];
             }
             draws.push_back({mesh,nullptr,prop.model});
-            if (prop.placement == session_.selection()) { // orange plate under the selected thing
+            if (prop.placement == session_.selection() && !throughScene()) { // orange plate under the selected thing
                 const auto& b = prop.bounds;
                 draws.push_back({&selected_,nullptr,math::translate({(b.minimum.x+b.maximum.x)*0.5f, b.minimum.y+0.02f,
                     (b.minimum.z+b.maximum.z)*0.5f}) * math::scale(math::Vec3{std::max(0.2f,(b.maximum.x-b.minimum.x)*0.5f+0.15f)/0.6f,
@@ -787,6 +799,7 @@ public:
         for (const auto& placement : session_.placements()) {
             const auto* anchor = session_.anchor(placement.id);
             if (!anchor || withProps.count(placement.id) || (playLogic && playLogic->hidden(placement.id))) continue;
+            if (throughScene()) continue; // marks of places without a body
             const auto* mesh = placement.id == session_.selection() ? &selected_ : &proxy_;
             const auto placementModel=gizmoDrag_.active() && gizmoDrag_.placement==placement.id
                 ? gizmo::model(gizmoDrag_.preview) : anchor->localMatrix();
@@ -845,18 +858,149 @@ public:
             camera.pitch = std::asin(direction.y);
         }
         if (strategic()) target = strategy_.focus();
+        fuhgame::runtime::CinematicFrame scene;
+        if (scenes_.visible()) {
+            scene = sceneFrame();
+            addSceneActors(scene, draws);
+            if (scene.view) target = scene.view->look;
+        }
         updateLights(target, dt);
+        if (scenes_.visible()) {
+            if (scene.sky && scene.sky->light && !shownDungeon_) { // a hint of the time of day; the real sky is the Player's
+                const float day = float(*scene.sky->light);
+                renderer_.setAmbient(math::Vec3{0.12f,0.14f,0.22f} + math::Vec3{0.26f,0.24f,0.16f} * day);
+                renderer_.lights().front().color = renderer_.lights().front().color * (0.12f + 0.88f * day);
+            }
+            for (const auto& light : scene.lights) renderer_.addLight(fuhgl::render::Light::point(light.at, light.color, light.intensity, light.range));
+            fuhgame::runtime::appendEffectLights(scenePool_, renderer_.lights());
+        }
         lastCamera_ = camera;
         camera.fovY = editor_window::fitVerticalFov(camera.fovY, float(pixelWidth) / pixelHeight);
         const fuhgame::runtime::ReactionCamera eye(strategic() ? static_cast<const fuhgl::Camera&>(strategy_) : camera, cameraReaction_, true);
-        effectMeshes_.append(play.running() ? play.effects() : nullptr, draws);
+        const fuhgame::runtime::CinematicCamera sceneEye(eye, scene);
+        if (scene.view && !scenes_.freeCamera) { renderScene(sceneEye, scene, draws, pixelWidth, pixelHeight); return; }
+        effectMeshes_.append(play.running() ? play.effects() : scenes_.visible() ? &scenePool_ : nullptr, draws);
         renderer_.render(eye,draws,pixelWidth,pixelHeight);
+        if (scenes_.visible()) effectParticles_.draw(eye, float(pixelWidth) / pixelHeight, &scenePool_);
         if (play.running()) effectParticles_.draw(eye, float(pixelWidth) / pixelHeight, play.effects());
         if (play.running() && play.logic() && (!play.logic()->empty() || !play.nativeHudLines().empty()) && playHud_.create()) {
             auto content = fuhgame::runtime::hudContent(play.logic(), {}, "R: nochmal");
             content.lines.insert(content.lines.end(), play.nativeHudLines().begin(), play.nativeHudLines().end());
             playHud_.draw(content, pixelWidth, pixelHeight, std::max(1.f, float(pixelHeight) / 540.f));
         }
+    }
+    // ---- Reiter "Szenen": cutscenes on a time axis (CIN-14) ----
+    void buildSceneTab() {
+        auto& pane = tabPanel("ZWISCHENSZENEN"); sceneTab_ = &pane;
+        timeline_ = &viewPanel_->add<editor_scene::Timeline>();
+        scenes_.build(pane, *timeline_, {
+            [this](const std::string& tool, const Json& args) { return invoke(tool, args); },
+            [this](const std::string& tool, const Json& args, Json& result) { std::string error; return session_.call(tool, args, result, error); },
+            [this] { return session_.cinematic(); },
+            [this] { return std::make_pair(editCamera_.camera().position, editCamera_.target()); },
+            [this](const std::string& id, math::Vec3& at, float& yaw) { const auto stage = session_.cinematicStage(); return stage.place(id, at, yaw); },
+            [this](const std::string& words) { say(words); }});
+        scenes_.hear = [this](const std::string& name) { // one sound at a time, enough to judge the timing
+            Json args = objectJson(), heard; std::string error;
+            args.obj["name"] = stringJson(name);
+            if (session_.call("audio_play", args, heard, error)) return;
+            args = objectJson();
+            for (const auto& asset : session_.manifest().assets) if (asset.id == name) args.obj["file"] = stringJson(asset.path);
+            if (args.size() > 0) session_.call("audio_play", args, heard, error);
+        };
+    }
+    bool throughScene() const { return scenes_.visible() && !scenes_.freeCamera; } ///< no help lines then
+    fuhgame::runtime::CinematicFrame sceneFrame() const {
+        auto stage = session_.cinematicStage();
+        if (shownWorld_) stage.ground = [this](float x, float z) { return shownWorld_->heightAt(x, z); };
+        const auto& scene = *session_.cinematic();
+        return fuhgame::runtime::cinematicFrame(scene, std::min(scenes_.now(), double(scene.duration) - 0.001), stage);
+    }
+    void addSceneActors(const fuhgame::runtime::CinematicFrame& scene, std::vector<fuhgl::render::DrawItem>& draws) {
+        namespace rt = fuhgame::runtime;
+        for (auto shown = sceneActors_.begin(); shown != sceneActors_.end();)
+            if (std::none_of(scene.actors.begin(), scene.actors.end(), [&](const auto& one) { return one.id == shown->first; })) shown = sceneActors_.erase(shown); else ++shown;
+        for (const auto& one : scene.actors) {
+            const auto posed = [&](const rt::CinematicPose& pose, fuhgl::render::MeshData& out) {
+                const auto& model = moduleModel(pose.model);
+                if (!model.source) return false;
+                const auto at = rt::poseFrames(pose, model.source->frames.size(), model.source->stride);
+                const auto first = fuhgame::project::wholeFrame(*model.source, at.first);
+                if (at.share < 0.01f || at.first == at.second || !rt::blendPoses(first, fuhgame::project::wholeFrame(*model.source, at.second), at.share, out)) out = first;
+                return true;
+            };
+            fuhgl::render::MeshData now, old, mixed;
+            if (!posed(one, now)) continue; // the check names it
+            if (one.share < 1.f && !one.before.model.empty() && posed(one.before, old) && rt::blendPoses(old, now, one.share, mixed)) now = std::move(mixed);
+            auto& mesh = sceneActors_[one.id];
+            if (!mesh) mesh = std::make_unique<fuhgl::render::Mesh>();
+            mesh->setMeshData(now, fuhgl::Buffer::Usage::DynamicDraw);
+            draws.push_back({mesh.get(), nullptr, math::translate(one.at) * math::rotateY(one.yaw)});
+        }
+    }
+    /// The effects of this moment. After a jump they start anew and run up to here, at most the last ten seconds.
+    void playSceneEffects(bool jumped) {
+        const auto& scene = *session_.cinematic();
+        const double now = scenes_.now();
+        if (jumped || sceneStamp_ != &scene || now < sceneEffectsAt_) { scenePool_.clear(); sceneEffects_.clear(); sceneEffectsAt_ = std::max(0.0, now - 10000.0); }
+        if (sceneStamp_ != &scene || sceneCatalog_ != session_.history().log().size()) {
+            sceneStamp_ = &scene, sceneCatalog_ = session_.history().log().size();
+            std::string error;
+            if (!scenePool_.loadCatalog(session_.root(), session_.manifest(), error)) return;
+            if (!scenePool_.setSink(&effectParticles_)) return;
+        }
+        auto stage = session_.cinematicStage();
+        for (; sceneEffectsAt_ <= now; sceneEffectsAt_ += 1000.0 / 60.0) {
+            const auto frame = fuhgame::runtime::cinematicFrame(scene, sceneEffectsAt_, stage);
+            for (auto shown = sceneEffects_.begin(); shown != sceneEffects_.end();)
+                if (std::none_of(frame.effects.begin(), frame.effects.end(), [&](const auto& one) { return one.id == shown->first; })) { scenePool_.stop(shown->second); shown = sceneEffects_.erase(shown); } else ++shown;
+            for (const auto& one : frame.effects) {
+                const fuhgame::runtime::EffectPosition at{one.at.x, one.at.y, one.at.z};
+                if (const auto shown = sceneEffects_.find(one.id); shown != sceneEffects_.end()) { scenePool_.move(shown->second, at); continue; }
+                std::string error;
+                scenePool_.start(one.effect, at, sceneEffects_[one.id], error);
+            }
+            scenePool_.advance(1.0 / 60.0);
+        }
+    }
+    /// Through the camera of the scene, with its pictures and words: as in the Player, without sky, bloom and blur.
+    void renderScene(const fuhgl::Camera& eye, fuhgame::runtime::CinematicFrame scene, std::vector<fuhgl::render::DrawItem>& draws, int pixelWidth, int pixelHeight) {
+        namespace rt = fuhgame::runtime;
+        effectMeshes_.append(&scenePool_, draws);
+        renderer_.render(eye, draws, pixelWidth, pixelHeight);
+        effectParticles_.draw(eye, float(pixelWidth) / pixelHeight, &scenePool_);
+        if (!sceneHud_) { sceneHud_ = std::make_unique<rt::HudRenderer>(); if (!sceneHud_->create({}, {})) std::cerr << "Cannot draw the words of a cutscene\n"; }
+        if (!sceneMedia_ || sceneMediaRoot_ != session_.root()) { sceneMediaRoot_ = session_.root(); sceneMedia_ = std::make_unique<fuhgame::host::SceneMedia>(session_.root(), session_.manifest(), session_.mediaFormats()); std::string ignored; rt::loadTexts(session_.root(), ignored); }
+        sceneMedia_->show(session_.cinematic(), "draft", scenes_.now(), *sceneHud_, !scenes_.playing);
+        for (auto* words : {&scene.subtitle, &scene.title}) if (*words) for (auto* one : {&(*words)->speaker, &(*words)->text}) if (!one->empty()) *one = rt::text(*one);
+        sceneHud_->drawCinematic(scene, "", {}, pixelWidth, pixelHeight);
+    }
+    /// Scripted work with the time axis: a bar or diamond is clicked, dragged by milliseconds, or its end is.
+    bool clickScene(editor_window::Input& input, const std::string& id, int kind, float by) {
+        if (kind == 40) { if (scenes_.chooseScene(id)) return true; std::cerr << "No scene " << id << '\n'; return false; }
+        if (kind == 41) { if (scenes_.chooseField(id)) return true; std::cerr << "No field " << id << '\n'; return false; }
+        if (kind == 42 || kind == 46) {
+            auto& field = kind == 42 ? scenes_.value() : scenes_.name();
+            uiRoot.layout(); revealWidget(uiRoot, field);
+            input.moveLogical(field.abs.x + 10.f, field.abs.y + field.abs.h * .5f);
+            input.mouseButton(fuhgl::MouseButton::Left, fuhgl::Action::Press); input.mouseButton(fuhgl::MouseButton::Left, fuhgl::Action::Release);
+            field.selectAll();
+            for (const unsigned char character : id) input.character(character);
+            return field.text.get() == id;
+        }
+        if (kind == 43) return scenes_.chooseKind(id);
+        auto& view = scenes_.view();
+        relayout(); uiRoot.layout();
+        float x = 0.f, y = 0.f;
+        if (kind == 47) { x = view.xOf(double(by)), y = view.abs.y + 7.f; }
+        else if (!view.place(id, kind == 45, x, y)) { std::cerr << "Not on the time axis: " << id << '\n'; return false; }
+        input.moveLogical(x, y);
+        input.mouseButton(fuhgl::MouseButton::Left, fuhgl::Action::Press);
+        if (kind != 47 && by != 0.f) for (int i = 1; i <= 4; ++i) input.moveLogical(x + (view.xOf(double(by)) - view.xOf(0.0)) * float(i) / 4.f, y);
+        input.mouseButton(fuhgl::MouseButton::Left, fuhgl::Action::Release);
+        const bool good = kind == 47 ? std::abs(scenes_.now() - double(by)) < 40.0 : !view.selected.empty();
+        if (!good) std::cerr << "The time axis did not take it, it stands at " << scenes_.now() << " ms\n";
+        return good;
     }
     /// Synthetic gesture through the real UI dispatch (used by --drag and smoke tests).
     /// x/y are logical units relative to the current viewport.
@@ -1408,7 +1552,7 @@ private:
     std::string headerBase_;
     // World generator panel (shares the inspector's place).
     ui::Panel *objectTab_ = nullptr, *generator_ = nullptr, *roomsTab_ = nullptr, *help_ = nullptr;
-    static constexpr int tabCount = 11;
+    static constexpr int tabCount = 12;
     ui::Panel* questTab_ = nullptr;
     ui::Panel* conditionTab_ = nullptr;
     ui::Panel *predicateTab_ = nullptr, *factTab_ = nullptr;
@@ -1431,6 +1575,18 @@ private:
     ui::LineEdit *conditionLeft_ = nullptr, *conditionRight_ = nullptr;
     ui::Button *questGuard_ = nullptr, *questCondition_ = nullptr, *questGraph_ = nullptr;
     editor_quest::GraphPanel questPanel_;
+    editor_scene::ScenePanel scenes_;
+    editor_scene::Timeline* timeline_ = nullptr;
+    ui::Panel* sceneTab_ = nullptr;
+    std::map<std::string, std::unique_ptr<fuhgl::render::Mesh>> sceneActors_;
+    fuhgame::runtime::EffectPool scenePool_;
+    std::map<std::string, fuhgame::runtime::EffectHandle> sceneEffects_;
+    const void* sceneStamp_ = nullptr;
+    std::size_t sceneCatalog_ = 0;
+    double sceneEffectsAt_ = 0.0;
+    std::unique_ptr<fuhgame::runtime::HudRenderer> sceneHud_;
+    std::filesystem::path sceneMediaRoot_;
+    std::unique_ptr<fuhgame::host::SceneMedia> sceneMedia_;
     bool fromGraph_ = false; ///< the condition tab goes back to the graph
     ui::Button *conditionApply_ = nullptr, *conditionAppend_ = nullptr, *conditionRemove_ = nullptr,
                *conditionAnd_ = nullptr, *conditionOr_ = nullptr, *conditionNot_ = nullptr,
@@ -1758,6 +1914,8 @@ private:
             session_.call("effect_preview_stop", objectJson(), response, error);
         }
         tab_ = index;
+        sceneTab_->visible = index == 11;
+        if (index == 11) scenes_.refresh(!session_.play().running()); else scenes_.hide();
         nativeTab_->visible = false;
         objectTab_->visible = index == 0; generator_->visible = index == 1; roomsTab_->visible = index == 2;
         thingsTab_->visible = index == 3; gameTab_->visible = index == 4;
@@ -6854,7 +7012,7 @@ private:
                         draws.push_back({&triggerSpent_,nullptr,math::translate({object.origin.x, y, object.origin.z}) *
                             math::scale(math::Vec3{0.04f,0.25f,0.04f})});
             }
-            if (object.trigger) addZoneEdges(PlayObjects::triggerBounds(object), triggerBar_, draws);
+            if (object.trigger && !throughScene()) addZoneEdges(PlayObjects::triggerBounds(object), triggerBar_, draws);
             if (object.placement == session_.selection()) { // orange plate under the selected building block
                 const float r = object.trigger ? 0.5f*object.trigger->size.x : 0.5f*object.body->size.x;
                 draws.push_back({&selected_,nullptr,math::translate({object.origin.x, 0.02f, object.origin.z}) *
@@ -7394,7 +7552,7 @@ private:
         if (!navigable) view_->cancelGesture();
         view_->navigationEnabled = navigable;
         for (auto* control : {resetView_, focusView_, zoomIn_, zoomOut_})
-            control->visible = enabled && !questPanel_.visible();
+            control->visible = enabled && !questPanel_.visible() && (!scenes_.visible() || scenes_.freeCamera);
         focusView_->enabled = !stageOpen() && !session_.selection().empty();
     }
     std::vector<std::string> assetIds_; ///< per asset row; empty = not draggable (world data)
@@ -7539,6 +7697,13 @@ private:
         if (name == "quest_open") return "Quest geöffnet: " + result.at("asset").str;
         if (name == "quest_batch") return "Quest-Graph geändert. Quest Save speichert den Entwurf.";
         if (name == "quest_validate") return "Quest-Graph gültig: " + result.at("id").str;
+        if (name == "cinematic_open") return "Szene geöffnet. Leertaste spielt ab, Ziehen verschiebt, das Mausrad vergrößert die Zeitachse.";
+        if (name == "cinematic_edit") return "Szene geändert.";
+        if (name == "cinematic_undo") return "Änderung an der Szene rückgängig gemacht.";
+        if (name == "cinematic_redo") return "Änderung an der Szene wiederholt.";
+        if (name == "cinematic_save") return "Szene gespeichert.";
+        if (name == "cinematic_close") return "Szene geschlossen.";
+        if (name == "cinematic_create") return "Szene angelegt.";
         if (name == "quest_undo") return "Quest-Änderung rückgängig gemacht.";
         if (name == "quest_redo") return "Quest-Änderung wiederholt.";
         if (name == "quest_save") return "Quest gespeichert.";
@@ -7597,6 +7762,7 @@ private:
         if (predicateTab_->visible || factTab_->visible) returnToCondition();
         if (questTab_->visible || conditionTab_->visible || questPanel_.visible()) refreshQuestTab();
         if (overviewTab_->visible) refreshOverview();
+        scenes_.refresh(!session_.play().running());
         if (conditionTab_->visible) refreshConditionTab();
         refreshLogic();
         if (effectTab_->visible || effectStructureTab_->visible || effectTimelineTab_->visible || effectCurveTab_->visible || effectBurstTab_->visible || effectRibbonTab_->visible || effectReferenceTab_->visible) refreshEffectTab();
@@ -7845,6 +8011,7 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
                      "       [--room N] [--rule N] [--view-click X Y] [--view-orbit DX DY] [--view-pan DX DY] [--view-zoom STEPS]\n"
                      "       [--joint-select first|second|kind|axis|pivot|motor|servo-joint|servo-trigger|servo-phase ROW] [--joint-offset X|Y|Z VALUE] [--servo-value target|speed|effort|rule VALUE] [--spring-value stiffness|damping|equilibrium VALUE] [--break-value force|torque VALUE] [--body-value mass|bounce|friction VALUE]\n"
                      "       [--effect-asset ID] [--effect-layer ID] [--effect-reference ID] [--effect-layer-id ID] [--effect-value intensity|size|rate VALUE] [--effect-time duration|start|end|seek VALUE] [--effect-curve progress|factor|seek VALUE] [--effect-burst seconds|count|seek VALUE] [--effect-ribbon x|y|z|width|seek VALUE] (screenshot only)\n"
+                     "       [--scene ID] [--scene-time MS] [--scene-drag PATH MS] [--scene-end PATH MS] [--scene-track NAME] [--scene-field NAME] [--scene-value VALUE] [--scene-name ID] (screenshot only)\n"
                      "       [--object-click ID] [--gizmo-drag X|Y|Z|Alle AMOUNT] [--gizmo-cancel X|Y|Z|Alle AMOUNT]  OR  --mcp PROJECT_DIR [--effect-cache]\n"
                      "       [--resize-from WINDOW_W WINDOW_H FRAMEBUFFER_W FRAMEBUFFER_H] (repeatable, screenshot only)\n"
                      "Without PROJECT_DIR the start screen creates or opens a project.\n";
@@ -7921,6 +8088,12 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
             clicks.push_back({11,argv[++i],arg=="--quest-id"?54.f:55.f});
         else if ((arg == "--graph-node" || arg == "--graph-edge" || arg == "--graph-field") && i+1 < argc)
             clicks.push_back({arg == "--graph-node" ? 30 : arg == "--graph-edge" ? 31 : 32,argv[++i]});
+        else if ((arg == "--scene" || arg == "--scene-field" || arg == "--scene-value" || arg == "--scene-track" || arg == "--scene-name") && i+1 < argc) {
+            const int kind = arg == "--scene" ? 40 : arg == "--scene-field" ? 41 : arg == "--scene-value" ? 42 : arg == "--scene-track" ? 43 : 46;
+            clicks.push_back({kind, argv[++i]});
+        }
+        else if ((arg == "--scene-drag" || arg == "--scene-end") && i+2 < argc) { clicks.push_back({arg == "--scene-drag" ? 44 : 45, argv[i+1], std::strtof(argv[i+2], nullptr), 0}); i += 2; }
+        else if (arg == "--scene-time" && i+1 < argc) clicks.push_back({47, {}, std::strtof(argv[++i], nullptr), 0});
         else if (arg == "--graph-value" && i+1 < argc) clicks.push_back({33,argv[++i]});
         else if (arg == "--graph-kind" && i+1 < argc) clicks.push_back({34,argv[++i]});
         else if (arg == "--condition-row" && i+1 < argc) clicks.push_back({25,argv[++i]});
@@ -8134,7 +8307,8 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
         input.synchronize(outputGeometry);
         if ((!drags.empty() || !clicks.empty()) && !shell.frame(input.geometry(), &target, 1.f/60.f)) return 1; // camera + layout
         for (const auto& action : clicks)
-            if (!(action.kind >= 30 && action.kind <= 34 ? shell.clickGraph(input,action.text,action.kind) :
+            if (!(action.kind >= 40 && action.kind <= 47 ? shell.frame(input.geometry(), &target, 0.f) && shell.clickScene(input,action.text,action.kind,action.x) :
+                  action.kind >= 30 && action.kind <= 34 ? shell.clickGraph(input,action.text,action.kind) :
                   action.kind == 26 ? shell.clickFactChoice(input,action.text) :
                   action.kind == 25 ? shell.clickConditionRow(input,action.text) :
                   action.kind >= 22 && action.kind <= 24 ? shell.clickQuestRow(input,action.text,action.kind) :

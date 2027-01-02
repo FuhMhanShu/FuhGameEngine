@@ -288,6 +288,7 @@ std::string Session::encodeState(const State& state) const {
 bool Session::open(const std::filesystem::path& root, std::string& error, LevelGenerators generators) {
     if (effectDraft_.dirty()) return fail(error, "Save or discard the open effect before switching projects");
     if (questDraft_.dirty()) return fail(error, "Save or discard the open quest before switching projects");
+    if (cinematicDraft_.dirty()) return fail(error, "Save or discard the open cinematic before switching projects");
     State state;
     std::vector<LevelPlacement> placements;
     std::unique_ptr<Runtime> runtime;
@@ -306,6 +307,7 @@ bool Session::open(const std::filesystem::path& root, std::string& error, LevelG
     play_.stop();
     effectDraft_.reset();
     questDraft_.reset();
+    cinematicDraft_.reset();
     pendingAssetManifestBase_.clear(); pendingAssetLevel_.clear();
     levelPath_ = state.manifest.startLevel;
     root_ = std::move(canonicalRoot); manifest_ = std::move(state.manifest); level_ = std::move(state.level);
@@ -352,6 +354,7 @@ bool Session::loadPlayGame(std::string& error) {
 bool Session::startPlay(std::string& error) {
     // Quest runtime reads saved assets, not a half-authored document.
     if (questDraft_.dirty()) return fail(error, "Save or discard the quest before playing");
+    if (cinematicDraft_.dirty()) return fail(error, "Save or discard the cinematic before playing");
     if (!pendingAssetManifestBase_.empty() && std::any_of(manifest_.assets.begin(), manifest_.assets.end(), [](const auto& asset) {
             return project::isQuestPath(asset.path);
         })) return fail(error, "Save the staged asset registration before playing (project_save)");
@@ -376,7 +379,7 @@ bool Session::followLevelLoad(std::string& error) {
 bool Session::dirty() const {
     if (!runtime_) return false;
     const auto encoded = encodeState({level_, manifest_});
-    return effectDraft_.dirty() || questDraft_.dirty() || encoded.empty() || encoded != savedState_;
+    return effectDraft_.dirty() || questDraft_.dirty() || cinematicDraft_.dirty() || encoded.empty() || encoded != savedState_;
 }
 std::shared_ptr<const fuhglgraphics::procedural::GeneratedWorld> Session::world() const {
     return runtime_ ? runtime_->world : nullptr;
@@ -474,6 +477,12 @@ bool Session::replace(State state, std::string& error) {
         });
     if (removedQuest && questDraft_.dirty())
         return fail(error, "Save or discard the quest before undoing its asset registration");
+    const bool removedScene = !cinematicDraft_.assetId().empty() &&
+        std::none_of(state.manifest.assets.begin(), state.manifest.assets.end(), [&](const auto& asset) {
+            return asset.id == cinematicDraft_.assetId() && asset.path == cinematicDraft_.relativePath();
+        });
+    if (removedScene && cinematicDraft_.dirty())
+        return fail(error, "Save or discard the cinematic before undoing its asset registration");
     std::unique_ptr<Runtime> runtime;
     std::vector<LevelPlacement> placements;
     if (!prepare(state, root_, runtime, placements, error)) return false;
@@ -481,6 +490,7 @@ bool Session::replace(State state, std::string& error) {
     level_ = std::move(state.level); manifest_ = std::move(state.manifest);
     if (removedEffect) { effectPreview_.stop(); effectDraft_.reset(); }
     if (removedQuest) questDraft_.reset();
+    if (removedScene) cinematicDraft_.reset();
     if (!findPlacement(placements_, selection_)) selection_.clear();
     return true;
 }
@@ -2876,6 +2886,7 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
     } else if (tool == "project_save" && noArgs()) {
         if (effectDraft_.dirty()) return fail(error, "Save the unsaved effect first (effect_save)");
         if (questDraft_.dirty()) return fail(error, "Save the unsaved quest first (quest_save)");
+        if (cinematicDraft_.dirty()) return fail(error, "Save the unsaved cinematic first (cinematic_save)");
         if (std::any_of(manifest_.assets.begin(), manifest_.assets.end(), [](const auto& asset) {
                 return project::isQuestPath(asset.path);
             })) {

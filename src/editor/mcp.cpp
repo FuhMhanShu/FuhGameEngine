@@ -311,6 +311,18 @@ Json toolCatalog() {
         schema(obj({{"asset",id},{"definition",obj({{"type",str("object")}})}}),arr({str("asset"),str("definition")})));
     add("cinematic_create", "Create scenes/<id>.cinematic.json with a title and register it, without overwriting files. Undoable registration; call project_save afterwards.",
         schema(obj({{"id",id},{"name",id}}),arr({str("id"),str("name")})));
+    add("cinematic_open", "Open a cutscene by asset ID to work on it, with undo and without writing the file; refuses to discard unsaved changes. cinematic_at then shows the draft.", schema(obj({{"asset",id}}),arr({str("asset")})));
+    add("cinematic_inspect", "Read the open cutscene, whether it is unsaved and whether undo or redo are possible.", empty);
+    add("cinematic_edit", "1..128 operations as one undo step, no file write. A path names things by track, ID and field: duration, shots/wide, shots/wide/keys/1/fov, sky/0/light. set {path, value; null = default}, "
+        "add {path of a list: shots, fades, captions, actors, effects, lights, sky, looks, pictures, choices, cues, shots/ID/keys, actors/ID/keys, choices/ID/options; at = moment in ms; value = fields that differ}, remove {path}, duplicate {path}, move {path, by = ms}, "
+        "template {kind: ride (camera in a curve around a place), talk (close, with a subtitle) or title; at; place}. The answer names what was made.",
+        schema(obj({{"operations",obj({{"type",str("array")},{"items",obj({{"type",str("object")}})},{"minItems",numberValue(1)},{"maxItems",numberValue(128)}})}}),arr({str("operations")})));
+    add("cinematic_form", "Fields of one thing of the open cutscene with label, kind, value and choices; path \"\" = the cutscene itself. Change them with cinematic_edit set.", schema(obj({{"path",obj({{"type",str("string")}})}}),arr({str("path")})));
+    add("cinematic_check", "What looks wrong in the open cutscene: places, models, effects, sounds and pictures that are not there, gaps between shots, words too short to read.", empty);
+    add("cinematic_undo", "Undo one change of the open cutscene (separate from project history).", empty);
+    add("cinematic_redo", "Redo one change of the open cutscene.", empty);
+    add("cinematic_save", "Write the open cutscene to its file, refusing if somebody else changed it.", empty);
+    add("cinematic_close", "Close the open cutscene; unsaved changes need discard=true.", schema(obj({{"discard",boolType}}),arr({str("discard")})));
     add("effect_create", "Create a new fire or sparks recipe in a clean stopped project, without overwriting files. Undoable asset registration; call project_save before effect_open. Undo removes registration, not the file.",
         schema(obj({{"id",id},{"name",id},{"template",enumOf({str("fire"),str("sparks")})}}),
             arr({str("id"),str("name"),str("template")})));
