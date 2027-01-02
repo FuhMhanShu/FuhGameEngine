@@ -467,6 +467,10 @@ void applyMeshSettings(const MeshSettings& settings, ModelMesh& model) {
     for (auto& frame : model.frames) change(frame);
     for (auto& frame : model.distant) change(frame);
     change(model.surface);
+    // Material selection follows the same colours as the edited vertices.
+    if (tinted) for (auto& material : model.materials)
+        for (std::size_t k = 0; k < 3; ++k)
+            material.color[k] = std::min(1.f, material.color[k] * float(settings.tint[k]));
     for (std::size_t i = 0; i + floats <= model.surface.vertices.size(); i += floats) { // stones keep their size
         model.surface.vertices[i + 9] *= scale;
         model.surface.vertices[i + 10] *= scale;
@@ -640,6 +644,9 @@ bool bakeLevelMeshes(MeshLibrary& library, const fs::path& root, const Manifest&
             item.detailPercent = 0; // percent is a property of the mesh, not of the placement
             item.mesh = wholeFrame(*mesh);
             if (mesh->frames.size() > 1 && mesh->seconds > 0.f) item.animated = mesh;
+            // A wholeFrame with a separate textured surface has incompatible UVs.
+            // Keep the existing fallback for mixed surfaces and imported animations.
+            else if (mesh->surface.vertices.empty()) item.materials = mesh->materials;
             item.model = worldOf(*node);
             const float inf = std::numeric_limits<float>::infinity();
             item.bounds.minimum = {inf, inf, inf}; item.bounds.maximum = {-inf, -inf, -inf};

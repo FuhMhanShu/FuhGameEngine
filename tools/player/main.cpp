@@ -246,6 +246,17 @@ constexpr std::size_t wholeStill = 3000, wholeAnimated = 2000; // triangles
 int detailLevels(const fuhgl::render::MeshData& mesh, int levels) {
     return std::size_t(fuhgl::render::triangleCount(mesh)) < wholeStill ? 1 : levels;
 }
+// Resolve the same authored colour rules for runtime models and placed static meshes.
+std::vector<fuhglgraphics::procedural::DetailRule> detailRules(const std::vector<project::ModelMaterial>& materials) {
+    using namespace fuhglgraphics::procedural;
+    std::vector<DetailRule> rules;
+    for (const auto& rule : materials)
+        for (int k = 0; k < int(DetailMaterial::Count); ++k)
+            if (const auto kind = static_cast<DetailMaterial>(k); rule.material == detailMaterialName(kind))
+                rules.push_back({{rule.color[0], rule.color[1], rule.color[2]}, kind});
+    return rules;
+}
+
 // Three detail levels per frame. An animation is simplified once for all its frames: faster to
 // load and without flicker. `distant`: made for the last level by whoever knows the figure. Empty when a mesh cannot be uploaded.
 std::vector<fuhgl::render::LodMesh> lodFrames(project::SimplifyCache& cache, const std::vector<fuhgl::render::MeshData>& frames, const std::vector<fuhgl::render::MeshData>& distant = {}, int most = 3) {
@@ -387,6 +398,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     for (const auto& prop : periodProps) {
         if (prop.mesh.vertices.empty()) continue;
         fuhgl::render::Mesh* mesh = nullptr;
+        bool detail = false;
         if (prop.animated) {
             auto& frames = animatedMeshes[prop.animated.get()];
             if (frames.empty()) for (const auto& frame : prop.animated->frames) { frames.emplace_back(); frames.back().setMeshData(frame); }
@@ -395,10 +407,18 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         } else {
             periodMeshes.emplace_back();
             mesh = &periodMeshes.back();
-            mesh->setMeshData(prop.mesh);
+            const auto rules = high ? detailRules(prop.materials) : std::vector<fuhglgraphics::procedural::DetailRule>{};
+            detail = !rules.empty();
+            if (detail) {
+                // Project only the uploaded copy; the baked collision mesh and bounds stay unchanged.
+                std::vector<fuhgl::render::MeshData> frames{prop.mesh};
+                fuhglgraphics::procedural::projectDetail(frames, rules);
+                mesh->setMeshData(frames.front());
+            } else mesh->setMeshData(prop.mesh);
         }
         auto& entry = graph.root().createChild("prop").attach<scene::MeshComponent>().addMesh(mesh);
         entry.localOffset = prop.model;
+        if (detail) surfaces.applyDetail(entry);
         visuals.push_back({prop.placement, &entry, mesh});
         const physics::StaticBox box{{prop.bounds.minimum, prop.bounds.maximum}};
         if (!box.bounds.valid()) continue;
@@ -672,11 +692,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
         look.marks = model.marks;
         std::copy(std::begin(model.fit), std::end(model.fit), look.fit);
         look.foot = runtime::footprint(model);
-        std::vector<fuhglgraphics::procedural::DetailRule> rules;
-        for (const auto& rule : model.materials)
-            for (int k = 0; k < int(fuhglgraphics::procedural::DetailMaterial::Count); ++k)
-                if (const auto kind = static_cast<fuhglgraphics::procedural::DetailMaterial>(k); rule.material == fuhglgraphics::procedural::detailMaterialName(kind))
-                    rules.push_back({{rule.color[0], rule.color[1], rule.color[2]}, kind});
+        const auto rules = detailRules(model.materials);
         look.besideEffect = model.besideEffect;
         look.shine = {model.shine[0], model.shine[1], model.shine[2]};
         look.detail = high && !rules.empty();

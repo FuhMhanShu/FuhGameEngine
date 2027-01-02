@@ -60,6 +60,7 @@ struct PlacedPeriodProp {
     fuhgl::math::Mat4 model{};                      ///< node world matrix
     fuhglgraphics::procedural::AssetBounds bounds;  ///< world-space AABB (rest pose)
     std::vector<fuhglgraphics::procedural::PropLightHint> lights; ///< world space
+    std::vector<ModelMaterial> materials;           ///< colour-to-relief rules for still, frame-only mesh.model placements
 };
 
 /// Collect and bake every period prop component of a materialized level.
