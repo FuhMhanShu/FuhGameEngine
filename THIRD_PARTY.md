@@ -3,7 +3,7 @@
 | Bibliothek | Gepinnte Revision | Lizenz |
 | --- | --- | --- |
 | FuhGlGraphics | 3582e34931be942a9a5654fa630e921840695650 | [PolyForm Noncommercial 1.0.0](licenses/FuhGlGraphics.txt) |
-| FuhGLCore | 285895f2e1af53fc21f2dcdc4192152cd30476ec | [PolyForm Noncommercial 1.0.0](licenses/FuhGLCore.txt) |
+| FuhGLCore | a7428f9b7cf1cc8dcf412f45c2d5363f4de193c7 | [PolyForm Noncommercial 1.0.0](licenses/FuhGLCore.txt) |
 | [Bullet Physics (3.25, native CPU-Module, Maintainer-Fork)](https://github.com/FuhMhanShu/bullet3) | 2c204c49e56ed15ec5fcfa71d199ab6d6570b3f5 | [zlib](licenses/Bullet.txt), zusätzliche Dateihinweise unten |
 | [miniaudio](https://github.com/mackron/miniaudio) (Audio-Backend, vendored single-header) | 0.11.26, `877ea4a7c2601c7b0f2a44e83dfac42e6470fea6` | Public Domain / MIT-0, siehe [third_party/miniaudio/LICENSE.miniaudio.txt](third_party/miniaudio/LICENSE.miniaudio.txt) |
 | [stb_vorbis](https://github.com/nothings/stb) (OGG-Vorbis-Dekoder, vendored single-header) | 1.25, `21866938dc8288aec83f31bb02e655a0d3847cd7` | Public Domain / MIT, siehe [third_party/stb/LICENSE.stb_vorbis.txt](third_party/stb/LICENSE.stb_vorbis.txt) |
@@ -15,6 +15,13 @@ verwendet den bestehenden feedbackfreien G8-Decal-Quellkopiepfad auf allen Defer
 Die FGGX-Längen- und Indexprüfungen aus #251 bleiben erhalten. Lizenzdatei und Build-Abhängigkeiten
 sind gegenüber dem vorherigen Graphics-Pin unverändert. Keine neue Bibliothek,
 keine kommerzielle Rechtefreigabe.
+
+Aktueller Materialkarten-Pin: [Graphics #253](https://github.com/FuhMhanShu/FuhGlGraphics/pull/253) und
+[Core #88](https://github.com/FuhMhanShu/FuhGLCore/pull/88), entsprechend den CMake-Standardwerten.
+Die Lizenzdateien im Verzeichnis `licenses/` stimmen bytegenau mit `LICENSE` der beiden genannten
+Revisionen überein (einschließlich Required Notices). Keine Änderung am ausgeführten Build und keine
+kommerzielle Freigabe. Die CI prüft die Konsistenz der drei festgepinnten Git-Revisionen in dieser
+Tabelle über `python3 tools/check_dependency_pins.py`.
 
 ## Bullet Physics
 

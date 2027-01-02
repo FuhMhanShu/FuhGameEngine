@@ -160,6 +160,8 @@ Leben in der Landschaft (umhergehende Kulisse `runtime::Roamer`, Vogelschwärme 
 
 Bausteine für Fähigkeiten (`Hero::armour`, `Blast::point`): `src/runtime/hero.cpp`, `combat.cpp`, `module_bodies.cpp`, nachgewiesen in `tests/hero_test.cpp`.
 
+Mittelmarkierung (`GameHud::reticle`, `HudReticle`): Spielbild, neutraler Standard ohne Markierung, zentriert und ohne Eingabefläche. `runtime_game_hud` prüft Fenstergrößen, Modaldialoge, ungültige Werte und Klickdurchlässigkeit; tatsächlicher Player-Smoke prüft die Testfarbe in der Bildmitte. Routine-UI-Verwendung der vorhandenen Bild-/Batch2D-API, keine neue Renderingmethode oder Fremdinhalte.
+
 Gezeichnetes HUD (`hud::GameHud`, `HudPainter`, `HudStyle`, `HudFont`, `runtime::HudRenderer`, `NativeModule::hud`, `PickTarget::active`): `src/hud/game_hud.cpp`, `src/runtime/hud_renderer.cpp`, `src/project/native_modules.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/game_hud_test.cpp` (Bilder, Bezahlbarkeit, Anordnung ohne Überlappung in fünf Fenstergrößen, Klicks, Umbruch) und in der CI von FuhTowerDefense (Bauen, Lernen und Plündern über Knöpfe).
 
 Schadenszahlen (`runtime::DamageNumbers`): `src/runtime/damage_numbers.cpp`, `tools/player/main.cpp`, nachgewiesen in `tests/damage_numbers_test.cpp` (Treffer, stetiger Schaden, Heilung, letzter Schlag, Höchstzahl).
